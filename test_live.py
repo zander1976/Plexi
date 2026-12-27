@@ -62,6 +62,13 @@ class Playing(unittest.TestCase):
             time.sleep(0.02)
         self.fail(f"never said '{words}', but {self.said}")
 
+    def wait_until(self, is_so, seconds=20):
+        until = time.monotonic() + seconds
+        while not is_so():
+            self.assertTrue(self.thread.is_alive(), "live.py stopped by itself")
+            self.assertLess(time.monotonic(), until, "this takes too long")
+            time.sleep(0.05)
+
     def change(self, file, old, new):
         path = self.game / f"{file}.tiny"
         text = path.read_text()
@@ -80,8 +87,7 @@ class Playing(unittest.TestCase):
 
     def all_crates(self):
         """Wait until all have been dropped."""
-        while self.memory("physics_bodies")[0] != 10006:
-            pass
+        self.wait_until(lambda: self.memory("physics_bodies")[0] == 10006)
 
     def heights(self):
         count, data = self.memory("physics_bodies")
@@ -110,8 +116,7 @@ class Crates(Playing):
         self.change("heap", "vec3(0, 0, 0), vec3(0, 0, 0), 0))", "vec3(0, 0, 0), vec3(0, 0, 0), 0, 0))")
         self.change("plough", "vec3(0, 0, 0), vec3(0, 0, 0), 0))", "vec3(0, 0, 0), vec3(0, 0, 0), 0, 0))")
         self.wait_for("full speed")
-        while self.live.builds:
-            time.sleep(0.05)
+        self.wait_until(lambda: not self.live.builds)
         count, data = self.memory("physics_bodies")
         size = len(data) // count
         self.assertEqual((count, size), (10006, 64))
@@ -159,8 +164,7 @@ class Crates(Playing):
         for power in range(1, 25):
             self.change("plough", f"{power}0000)" if power > 1 else "40000)", f"{power + 1}0000)")
             time.sleep(0.15 if power % 3 else 0.6)
-        while self.live.builds or self.live.text != self.live.maybe:
-            time.sleep(0.05)
+        self.wait_until(lambda: not self.live.builds and self.live.text == self.live.maybe)
         self.assertEqual(self.memory("physics_bodies")[0], 10006)
         self.live.start_again.set()
         self.assertLess(min(self.memory("physics_bodies")[0] for _ in range(3)), 10006)

@@ -8,6 +8,7 @@
  *     run                       play
  *     run 600 picture.bmp       no window: 600 frames with made-up input, then save the last one.
  *                               Everything is fixed, so the same game always prints the same line.
+ *     run time 600              no window: how many microseconds a frame takes, and what came out
  *     run live FILE             play, and do what is asked on stdin. live.py uses this, see there.
  *                               FILE is where all memory goes once a second, and with every new version */
 #include <SDL.h>
@@ -18,6 +19,9 @@
 #include <string.h>
 #include <unistd.h>
 #include "game.h"
+#ifdef GAME_WATCHES_MEMORY
+#include "memory.h"
+#endif
 
 enum { WIDTH = 800, HEIGHT = 600 };
 
@@ -65,18 +69,62 @@ static int failed(void)
 }
 
 #ifndef GAME_IS_LIVE
+static void made_up_input(int frame)
+{
+    int goes_right = frame / 90 % 2 == 0;
+    host_buttons now = {0};
+    now.left = now.up = !goes_right;
+    now.right = now.down = goes_right;
+    now.fire = 1;
+    step(now, 1.0f / 60);
+}
+
+static int compare_times(const void *a, const void *b)
+{
+    double x = *(const double *)a, y = *(const double *)b;
+    return (x > y) - (x < y);
+}
+
+static int measure(int frames)
+{
+    double *took = calloc((size_t)frames + 1, sizeof *took), all = 0;
+    if (!took) {
+        return 1;
+    }
+    game = host_game_doors;
+    game.start();
+    for (int frame = 0; frame < frames; frame++) {
+#ifdef GAME_WATCHES_MEMORY
+        memory_watch(true);
+#endif
+        uint64_t start = SDL_GetPerformanceCounter();
+        made_up_input(frame);
+        took[frame] = (double)(SDL_GetPerformanceCounter() - start) * 1e6 / (double)SDL_GetPerformanceFrequency();
+        all += took[frame];
+#ifdef GAME_WATCHES_MEMORY
+        memory_watch(false);
+        if (frame == frames - 1) {
+            memory_report();
+        }
+#endif
+    }
+    double sum = 0;
+    for (int32_t i = 0; i < game.boxes(); i++) {
+        sum += game.box(i).x + game.box(i).y * 3;
+    }
+    qsort(took, (size_t)frames, sizeof *took, compare_times);
+    printf("%.2f %.2f %.2f %.17g\n", took[frames / 2], all / frames, took[frames * 99 / 100], sum);
+    free(took);
+    return 0;
+}
+
 static int rehearse(int frames, const char *picture)
 {
     game = host_game_doors;
     uint64_t checksum = 14695981039346656037u;
     game.start();
     for (int frame = 0; frame < frames; frame++) {
-        int goes_right = frame / 90 % 2 == 0;
-        host_buttons now = {0};
-        now.left = now.up = !goes_right;
-        now.right = now.down = goes_right;
-        now.fire = 1;
-        step(now, 1.0f / 60);
+        made_up_input(frame);
         for (int32_t i = 0; i < game.boxes(); i++) {
             host_box b = game.box(i);
             const unsigned char *bytes = (const unsigned char *)&b;
@@ -276,6 +324,9 @@ int main(int argc, char **argv)
         return failed();
     }
 #endif
+    if (argc == 3 && strcmp(argv[1], "time") == 0) {
+        return measure(atoi(argv[2]));
+    }
     return argc == 3 ? rehearse(atoi(argv[1]), argv[2]) : play();
 #endif
 }

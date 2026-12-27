@@ -64,8 +64,9 @@ def c_type(name):
 
 
 class Emitter:
-    def __init__(self, module, name, is_live=False):
+    def __init__(self, module, name, is_live=False, knows_lines=False):
         self.is_live = is_live
+        self.knows_lines = knows_lines      # every line of C says which line of tiny it is for
         self.module = module
         self.name = name
         self.promising = {f.name for f in module.functions if f.promises}
@@ -101,21 +102,27 @@ class Emitter:
         everything = self.everything() if needs_everything else []
         self.uses_threads = bool(self.searched) or any("each_row_(" in line or "run_together_(" in line for line in functions)
         if self.promising:
-            out.append(PROMISES)
+            out.append(self.from_file(PROMISES, "promises.c"))
         if files or needs_everything:
-            out.append(FILES)
+            out.append(self.from_file(FILES, "files.c"))
         if needs_everything:
-            out.append(LOAD_EVERYTHING)
+            out.append(self.from_file(LOAD_EVERYTHING, "everything.c"))
         if self.uses_threads:
-            out.append(THREADS)
+            out.append(self.from_file(THREADS, "threads.c"))
         if self.searched:
-            out.append(FIND_TOUCHING)
+            out.append(self.from_file(FIND_TOUCHING, "touching.c"))
+        if self.knows_lines:
+            out.append('#line 1 "memory.c"')
         for name in self.module.groups:
             out += self.group(name)
         out += everything
         out += [self.signature(f) + ";" for f in self.module.functions if f.name in self.module.hidden]
         out += [self.signature(f, "asked_") + ";" for f in self.module.functions if f.promises]
-        return "\n".join(out + functions + (self.live_doors() if self.is_live else []))
+        return "\n".join(out + functions + (self.live_doors() if self.is_live else [])
+                         + (self.memory_map() if self.knows_lines else []))
+
+    def from_file(self, text, name):
+        return f'#line 1 "{name}"\n{text}' if self.knows_lines else text
 
     def signature(self, function, part=""):
         """A function with promises has three parts. `does_` does the work. `asked_` checks everything around that,
@@ -134,6 +141,23 @@ class Emitter:
         if kind == "vec3" or kind not in self.module.layouts:
             return kind
         return "{" + ", ".join(f"{self.words(f.type)} {f.name}" for f in self.module.layouts[kind]) + "}"
+
+    def memory_map(self):
+        """Tells host/memory.c which field is where. Only used if that is built too."""
+        rows = []
+        for name, group in self.module.groups.items():
+            shown = self.module.shown[name].replace(" ", "_") + ("_as_it_was" if name.endswith("_past_") else "")
+            kind = c_type(group.type)
+            if group.type not in self.module.layouts or group.type == "vec3":
+                rows.append(f'{{"{shown}", {name}_data, sizeof {name}_data, sizeof({kind}), 0, sizeof({kind})}}')
+                continue
+            for field in self.module.layouts[group.type]:
+                where = f"{name}_data.{field.name}" if self.by_field(name) else f"{name}_data"
+                each = c_type(field.type) if self.by_field(name) else kind
+                offset = "0" if self.by_field(name) else f"offsetof({kind}, {field.name})"
+                rows.append(f'{{"{shown}.{field.name}", {where}, sizeof {where}, sizeof({each}), {offset}, sizeof({c_type(field.type)})}}')
+        return ["#ifdef GAME_WATCHES_MEMORY", "#include <stddef.h>", '#include "memory.h"', "const memory_field memory_map[] = {",
+                *[f"    {row}," for row in rows], "};", f"const int memory_map_count = {len(rows)};", "#endif", ""]
 
     def everything(self):
         """Functions that turn all memory into one row of bytes and back: for each group how many, then the items.
@@ -270,6 +294,7 @@ class FunctionEmitter:
         self.out = []
         self.temps = 0
         self.depth = 0
+        self.at = 1                 # the line of tiny this is about
         self.inside = []            # lines that must run again for each row, before the value can be used
         self.before = []            # functions that do some rows of a group
         self.known = {p.name: c_type(p.type) for p in function.params}      # C variables those may need
@@ -322,7 +347,10 @@ class FunctionEmitter:
         return name[:-len("_turn_")] if name.endswith(("_turn_", "_past_")) else name
 
     def write(self, *lines):
-        self.out += ["    " * self.depth + line for line in lines]
+        self.out += [self.lined("    " * self.depth + line) for line in lines]
+
+    def lined(self, text):
+        return f'#line {self.at} "{self.function.file}.tiny"\n{text}' if self.emitter.knows_lines else text
 
     def block(self, statements):
         self.depth += 1
@@ -345,6 +373,11 @@ class FunctionEmitter:
     # Statements
 
     def statement(self, node):
+        outer, self.at = self.at, getattr(node, "line", self.at)
+        self.any_statement(node)
+        self.at = outer
+
+    def any_statement(self, node):
         if isinstance(node, meaning.Return):
             self.write(f"return {self.value(node.value)};")
         elif isinstance(node, meaning.Run):
@@ -561,10 +594,10 @@ class FunctionEmitter:
         if given:
             inside = " ".join(f"{self.known[v]} {v};" for v in given)
             self.before.append(f"typedef struct {{ {inside} }} {name}given;")
-        self.before.append("\n".join([
+        self.before.append("\n".join(self.lined(line) for line in [
             f"static void {name}(int32_t from_, int32_t to_, MAYBE const void *given_)", "{",
             *[f"    MAYBE const {self.known[v]} {v} = ((const {name}given *)given_)->{v};" for v in given],
-            "    for (int32_t row_ = from_; row_ < to_; row_++) {", *["        " + line for line in body], "    }", "}", ""]))
+            "    for (int32_t row_ = from_; row_ < to_; row_++) {", *["        " + line for line in body], "    }", "}", ""] if line or not self.emitter.knows_lines))
         took = self.temp()
         self.write("{", f"    static int64_t {took};")
         if given:
@@ -685,6 +718,6 @@ class FunctionEmitter:
         return f"({left} {op} {right})"
 
 
-def emit(module, name, is_live=False):
-    emitter = Emitter(module, name, is_live)
+def emit(module, name, is_live=False, knows_lines=False):
+    emitter = Emitter(module, name, is_live, knows_lines)
     return emitter.header(), emitter.source()

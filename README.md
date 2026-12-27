@@ -14,6 +14,8 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 test_lexer.py                  compare the lexer written in tiny with the Python one
     python3 prove.py examples/crates       do functions keep what they promise, whatever goes in?
     python3 test_prove.py                  does the prover calculate like the real program?
+    python3 report.py examples/crates      where does the time go, and why?
+    python3 test_report.py                 does the report count what really happens?
     python3 bench/threads.py               see when running files at the same time helps
     python3 bench/crates.py                how fast a heap of crates moves, next to handwritten C
     python3 test_live.py                   change a game while it runs, and break it on purpose
@@ -160,6 +162,20 @@ They are used three times:
 
 What a proof does not say: that you promised the right thing, or that floats that are infinite or not a number
 are fine when they go in. It cannot follow memory, loops or text yet, and it can run out of time. Then it says so.
+
+## The report
+
+    python3 report.py examples/crates
+
+It is for people, and for an LLM that wants to make a game faster. It says how long a frame takes, which lines
+take that time, which memory each line really uses, and whether packing something the other way is faster.
+
+- Time for each line is measured by the processor, through the tools of Xcode.
+- Cache misses for each line are not something macOS gives away. So clang tells about every access that is left
+  after optimizing, and `host/memory.c` follows those through a model of the cache. That gives the same numbers
+  every time. The accesses are real, the cache is a model.
+- An idea is safe to try: packing can never change the answer, and for other changes there are the tests,
+  the checksum of a game without a window, and the promises.
 
 ## Files
 

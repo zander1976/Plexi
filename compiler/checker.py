@@ -360,6 +360,11 @@ class FunctionChecker:
     # Statements
 
     def statement(self, node):
+        checked = self.any_statement(node)
+        checked.line = node.line        # so the report can say which line takes long
+        return checked
+
+    def any_statement(self, node):
         if isinstance(node, tree.Promise):
             raise CompileError(node.line, "what a function expects and promises comes first, before anything it does")
         if isinstance(node, tree.Return):

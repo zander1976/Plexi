@@ -6,8 +6,10 @@ takes over when it is ready. Both give exactly the same answers, the good one is
 
 All memory moves along to the next version, by name. Things of start() are not done again: press R for that.
 """
+import os
 import queue
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -46,8 +48,7 @@ class Live:
         except KeyboardInterrupt:
             pass
         finally:
-            for _, process, _ in self.builds:
-                process.kill()
+            self.stop_builds()
             if self.window and self.window.poll() is None:
                 self.window.kill()
         return 0
@@ -83,10 +84,7 @@ class Live:
         changed = [f"{name}.tiny" for name in sorted({*before, *text}) if before.get(name) != text.get(name)]
         self.what = ", ".join(changed) if before else self.path.name
         self.changed_at, self.times = time.monotonic(), []
-        for _, process, _ in self.builds:
-            process.kill()
-            process.wait()
-        self.builds = []
+        self.stop_builds()
         self.version += 1
         folder = self.folder / str(self.version)
         try:
@@ -99,8 +97,19 @@ class Live:
             return
         for kind, how in (("running", "-O0"), ("full speed", "-O2")):
             library = folder / f"{how[1:]}.so"
-            self.builds.append((kind, subprocess.Popen(["cc", *code, "-w", how, "-shared", "-fPIC", "-o", str(library)]),
+            self.builds.append((kind, subprocess.Popen(["cc", *code, "-w", how, "-shared", "-fPIC", "-o", str(library)],
+                                                        start_new_session=True),
                                 library))
+
+    def stop_builds(self):
+        """Also what the C compiler started itself, or that would still write in a folder that is gone."""
+        for _, process, _ in self.builds:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except OSError:
+                pass                        # it was done already
+            process.wait()
+        self.builds = []
 
     # Versions
 
@@ -115,16 +124,13 @@ class Live:
             return
         self.use(library)
         if not self.builds or kind == "full speed":
-            for _, other, _ in self.builds:
-                other.kill()
-                other.wait()
-            self.builds = []
+            self.stop_builds()
         self.times.append(f"{kind} after {time.monotonic() - self.changed_at:.2f} s")
         if not self.builds:
             self.say(f"{self.what}: {', '.join(self.times)}")
             for old in self.folder.iterdir():
                 if old.is_dir() and old.name != str(self.version):
-                    shutil.rmtree(old)
+                    shutil.rmtree(old, ignore_errors=True)
 
     def use(self, library):
         if self.window is None:

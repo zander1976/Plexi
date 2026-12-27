@@ -39,11 +39,13 @@ def check_game(module):
             raise CompileError(1, f"a game needs def {name}({'float dt' if wanted else ''}) in main")
 
 
-def write_c(source, name, folder, is_live=False):
+def write_c(source, name, folder, is_live=False, knows_lines=False, change=None):
     """tiny in, C out. Returns what the C compiler needs to know to build it."""
     module = understand(source)
+    if change:
+        change(module)
     check_game(module)
-    header, code = emit(module, name, is_live)
+    header, code = emit(module, name, is_live, knows_lines)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{name}.h").write_text(header)
     (folder / f"{name}.c").write_text(code)

@@ -80,12 +80,8 @@ static void *helper_(void *unused)
             }
             continue;
         }
-        /* The next job often comes right away, and sleeping is slow. So look around for a moment first. */
+        /* Sleep right away. Looking around for a while first made games slower, and took twice the power. */
         int round = atomic_load(&pool_.round);
-        pthread_mutex_unlock(&pool_.lock);
-        for (int64_t until = clock_() + WORTH_IT_; atomic_load(&pool_.round) == round && clock_() < until;) {
-        }
-        pthread_mutex_lock(&pool_.lock);
         while (atomic_load(&pool_.round) == round) {
             pthread_cond_wait(&pool_.wake, &pool_.lock);
         }

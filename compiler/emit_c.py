@@ -1,5 +1,6 @@
 """Step 4: meaning in, plain C out. This is the only file that knows about packing."""
 from . import meaning
+from .checker import contains
 
 C_TYPES = {"int": "int32_t", "float": "float", "bool": "bool", "byte": "uint8_t", None: "void"}
 
@@ -66,6 +67,112 @@ MAYBE static inline bool load_(uint8_t *data, int32_t room, int32_t *count, text
 """
 
 
+THREADS = """
+/* Runs turns at the same time. The answer is the same with or without threads, so use them only
+ * when that is faster: waking a thread takes longer than a small turn.
+ * TINY_THREADS=0 never uses them, TINY_THREADS=1 always does. */
+#include <pthread.h>
+#include <stdatomic.h>
+#include <time.h>
+#include <unistd.h>
+
+enum { MOST_HELPERS_ = 15, WORTH_IT_ = 50000 };     /* nanoseconds that threads must be able to save */
+
+static struct {
+    pthread_mutex_t lock;
+    pthread_cond_t wake, done;
+    void (*const *turns)(void);
+    int64_t *took;
+    int count, helpers, busy;
+    unsigned round;
+    atomic_int next;
+} pool_ = {.lock = PTHREAD_MUTEX_INITIALIZER, .wake = PTHREAD_COND_INITIALIZER, .done = PTHREAD_COND_INITIALIZER};
+
+static int64_t clock_(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return now.tv_sec * 1000000000LL + now.tv_nsec;
+}
+
+static void take_turns_(void)
+{
+    for (;;) {
+        int at = atomic_fetch_add(&pool_.next, 1);
+        if (at >= pool_.count) {
+            return;
+        }
+        int64_t start = clock_();
+        pool_.turns[at]();
+        pool_.took[at] = clock_() - start;
+    }
+}
+
+static void *helper_(void *first_round)
+{
+    unsigned seen = (unsigned)(uintptr_t)first_round;
+    for (;;) {
+        pthread_mutex_lock(&pool_.lock);
+        while (pool_.round == seen) {
+            pthread_cond_wait(&pool_.wake, &pool_.lock);
+        }
+        seen = pool_.round;
+        pthread_mutex_unlock(&pool_.lock);
+        take_turns_();
+        pthread_mutex_lock(&pool_.lock);
+        if (--pool_.busy == 0) {
+            pthread_cond_signal(&pool_.done);
+        }
+        pthread_mutex_unlock(&pool_.lock);
+    }
+    return NULL;
+}
+
+/* took holds how long each turn took last time, and starts at 0. */
+static void run_together_(void (*const *turns)(void), int count, int64_t *took)
+{
+    int64_t total = 0, longest = 0;
+    for (int i = 0; i < count; i++) {
+        total += took[i];
+        longest = took[i] > longest ? took[i] : longest;
+    }
+#ifdef TINY_THREADS
+    bool threads = TINY_THREADS;
+#else
+    bool threads = total - longest > WORTH_IT_;
+#endif
+    pool_.turns = turns;
+    pool_.count = count;
+    pool_.took = took;
+    atomic_store(&pool_.next, 0);
+    if (!threads) {
+        take_turns_();
+        return;
+    }
+    long cores = sysconf(_SC_NPROCESSORS_ONLN);
+    while (pool_.helpers < MOST_HELPERS_ && pool_.helpers < cores - 1 && pool_.helpers < count - 1) {
+        pthread_t thread;
+        if (pthread_create(&thread, NULL, helper_, (void *)(uintptr_t)pool_.round) != 0) {
+            break;
+        }
+        pthread_detach(thread);
+        pool_.helpers++;
+    }
+    pthread_mutex_lock(&pool_.lock);
+    pool_.busy = pool_.helpers;
+    pool_.round++;
+    pthread_cond_broadcast(&pool_.wake);
+    pthread_mutex_unlock(&pool_.lock);
+    take_turns_();
+    pthread_mutex_lock(&pool_.lock);
+    while (pool_.busy > 0) {
+        pthread_cond_wait(&pool_.done, &pool_.lock);
+    }
+    pthread_mutex_unlock(&pool_.lock);
+}
+"""
+
+
 def c_type(name):
     return C_TYPES.get(name, name)
 
@@ -86,22 +193,27 @@ class Emitter:
             out.append(f"typedef struct {{ {inside} }} {name};")
         out.append("")
         for name in self.module.groups:
-            out += [line + ";" for line in self.door_signatures(name)]
-        out += [self.signature(f) + ";" for f in self.module.functions]
+            if name not in self.module.hidden:
+                out += [line + ";" for line in self.door_signatures(name)]
+        out += [self.signature(f) + ";" for f in self.module.functions if f.name not in self.module.hidden]
         return "\n".join(out + ["", "#endif", ""])
 
     def source(self):
         out = [f'#include "{self.name}.h"', "#include <stdio.h>", "#include <stdlib.h>",
                "#include <string.h>", SUPPORT]
+        if contains([f.body for f in self.module.functions], meaning.Together):
+            out.append(THREADS)
         for name in self.module.groups:
             out += self.group(name)
+        out += [self.signature(f) + ";" for f in self.module.functions if f.name in self.module.hidden]
         for function in self.module.functions:
             out += FunctionEmitter(self, function).lines()
         return "\n".join(out)
 
     def signature(self, function):
         params = ", ".join(f"{c_type(p.type)} {p.name}" for p in function.params) or "void"
-        return f"{c_type(function.returns)} {self.name}_{function.name}({params})"
+        hidden = "static " if function.name in self.module.hidden else ""
+        return f"{hidden}{c_type(function.returns)} {self.name}_{function.name}({params})"
 
     # Memory
 
@@ -133,9 +245,18 @@ class Emitter:
     def door_signatures(self, name):
         """How C code reads and writes items without knowing the packing."""
         kind = c_type(self.module.groups[name].type)
-        return [f"{kind} {self.name}_{name}_get(int32_t index)",
-                f"void {self.name}_{name}_put(int32_t index, {kind} value)",
-                f"int32_t {self.name}_{name}_count(void)"]
+        hidden = "MAYBE static " if name in self.module.hidden else ""
+        return [f"{hidden}{kind} {self.name}_{name}_get(int32_t index)",
+                f"{hidden}void {self.name}_{name}_put(int32_t index, {kind} value)",
+                f"{hidden}int32_t {self.name}_{name}_count(void)"]
+
+    def copy_group(self, copy, original):
+        columns = [""]
+        if self.by_field(original):
+            columns = [f".{f.name}" for f in self.module.layouts[self.module.groups[original].type]]
+        return [f"{copy}_count = {original}_count;"] + [
+            f"memcpy({copy}_data{c}, {original}_data{c}, (size_t){original}_count * sizeof {original}_data{c}[0]);"
+            for c in columns]
 
     def location(self, name, index, fields):
         if self.by_field(name):
@@ -210,6 +331,8 @@ class FunctionEmitter:
             self.remove(node)
         elif isinstance(node, meaning.Clear):
             self.write(f"{node.memory}_count = 0;")
+        elif isinstance(node, meaning.Together):
+            self.together(node)
         elif isinstance(node, meaning.Repeat):
             self.repeat(node)
         elif isinstance(node, meaning.Add):
@@ -259,6 +382,21 @@ class FunctionEmitter:
             self.depth -= 1
         self.block(node.body)
         self.write("}")
+
+    def together(self, node):
+        for copy, original in node.copies:
+            self.write(*self.emitter.copy_group(copy, original))
+        turns, took = self.temp(), self.temp()
+        names = ", ".join(f"{self.emitter.name}_{name}" for name in node.turns)
+        self.write(f"static void (*const {turns}[])(void) = {{{names}}};",
+                   f"static int64_t {took}[{len(node.turns)}];",
+                   f"run_together_({turns}, {len(node.turns)}, {took});")
+        for outbox, mailbox in node.mail:
+            shown, room = self.emitter.module.shown[mailbox], self.emitter.module.groups[mailbox].count
+            self.write(f'full_({mailbox}_count + {outbox}_count - 1, {room}, "{shown}", "delivering messages");',
+                       f"memcpy({mailbox}_data + {mailbox}_count, {outbox}_data, "
+                       f"(size_t){outbox}_count * sizeof *{outbox}_data);",
+                       f"{mailbox}_count += {outbox}_count;", f"{outbox}_count = 0;")
 
     def repeat(self, node):
         # The question may need lines of its own, and those must run again every time round.

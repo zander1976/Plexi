@@ -7,6 +7,7 @@ from .errors import CompileError
 from .lexer import lex
 from .parser import parse
 from .report import report
+from .together import arrange
 
 
 def read_files(path):
@@ -30,7 +31,7 @@ def understand(source):
         except CompileError as error:
             error.file = name
             raise
-    return check(programs)
+    return arrange(check(programs))
 
 
 def compile_text(source, name):

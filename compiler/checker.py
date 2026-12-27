@@ -73,7 +73,7 @@ class Checker:
         for file in sorted(self.talking):
             if self.turns.get(self.full_name(file, "update"), 0) != 1:
                 raise CompileError(1, f"{file} uses messages, so main must call {file}.update() in exactly one place")
-        return meaning.Module(self.layouts, self.groups, self.starts, self.varies, self.shown,
+        return meaning.Module(self.layouts, self.groups, self.starts, self.varies, self.owners, set(), self.shown,
                               list(self.done.values()))
 
     @staticmethod
@@ -304,6 +304,8 @@ class FunctionChecker:
             return meaning.Run(call)
         if isinstance(node, tree.Remove):
             return self.remove(node)
+        if isinstance(node, tree.Together):
+            return self.together(node)
         if isinstance(node, tree.Tell):
             return self.tell(node)
         if isinstance(node, tree.Announce):
@@ -363,6 +365,20 @@ class FunctionChecker:
     def resizes(self, name):
         self.module.varies.add(name)
         self.result.resizes.add(name)
+
+    def together(self, node):
+        self.changes_memory(node.line)
+        if self.file != "main":
+            raise CompileError(node.line, "only main can let files run together")
+        turns = []
+        for one in node.body:
+            if not isinstance(one, tree.Run) or not one.call.name.endswith(".update"):
+                raise CompileError(one.line, "together can only hold turns, like ball.update()")
+            name = self.statement(one).call.name
+            if name in turns:
+                raise CompileError(one.line, f"'{one.call.name}' cannot run together with itself")
+            turns.append(name)
+        return meaning.Together(turns)
 
     def tell(self, node):
         if node.file not in self.module.programs:

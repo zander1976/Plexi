@@ -18,8 +18,11 @@
 //   announce   announce goal(left_side, is_ball)         anyone who cares, this happened
 //
 // A file never changes the memory of another file. It reacts to messages in its own turn, before
-// anything else in its update. main gives everyone one turn per step, and since nobody can touch
-// what is not theirs, it does not matter who goes first.
+// anything else in its update.
+//
+// All files have their turn together. Each one sees the others as they were when the step began, and
+// messages arrive at the start of the next step. So what you know about others is always one step
+// old. Better say what must change (push it a bit to the left) than what it must become.
 
 constant step = 0.0083333       // the world always moves 1/120 of a second, however fast the screen is
 
@@ -56,12 +59,14 @@ def start() {
 }
 
 def step_world() {
-    paddles.update()
-    ball.update()
-    levels.update()
-    physics.update()
-    points.update()
-    screen.update()
+    together {
+        paddles.update()
+        ball.update()
+        levels.update()
+        physics.update()
+        points.update()
+        screen.update()
+    }
 }
 
 def update(float dt) {

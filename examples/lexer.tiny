@@ -88,7 +88,8 @@ def is_keyword(text word) -> bool {
             word == "choose" or word == "when" or word == "add" or word == "to" or
             word == "count" or word == "part" or word == "repeat" or
             word == "until" or word == "clear" or word == "inbox" or
-            word == "tell" or word == "told" or word == "announce" or word == "announces")
+            word == "tell" or word == "told" or word == "announce" or word == "announces" or
+            word == "together")
 }
 
 

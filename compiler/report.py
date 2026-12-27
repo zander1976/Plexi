@@ -9,7 +9,12 @@ def size_of(kind, layouts):
 
 def report(module):
     out = []
+    copied = []
     for name, group in module.groups.items():
+        if name in module.hidden:
+            if name.endswith("_past_"):
+                copied.append(module.shown[name])
+            continue
         count, each = group.count or 1, size_of(group.type, module.layouts)
         out.append(f"{module.shown[name]}: {'inbox for ' if group.is_inbox else 'room for ' if group.is_room else ''}{count:,} {group.type}, {each} bytes each, {count * each:,} bytes, "
                    f"packed by {group.packing}")
@@ -22,4 +27,6 @@ def report(module):
                 where = f"starts at {start:>9,}, next one {each} bytes later"
             out.append(f"  {item.name:<12} {size:>3} bytes  {where}")
             start += size
+    if copied:
+        out.append(f"copied at the start of every together: {', '.join(copied)}")
     return "\n".join(out)

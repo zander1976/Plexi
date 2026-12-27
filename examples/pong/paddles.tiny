@@ -22,14 +22,14 @@ def computer_wants(float y) -> float {
     return maths.between((target - y) * 6, -computer_speed, computer_speed)
 }
 
+// Slow down close to a wall, so it stops there and not a step too late.
 def stopped_at_walls(float y, float speed) -> float {
-    when y <= highest and speed < 0 { speed = 0 }
-    when y >= lowest and speed > 0 { speed = 0 }
-    return speed
+    return maths.between(speed, (highest - y) * 25, (lowest - y) * 25)
 }
 
 def add_paddle(int side, float x) {
-    tell physics appear(body(is_paddle, side, vec3(x, middle_y, 0), vec3(0, 0, 0), vec3(8, 48, 0), 0, 0, 1))
+    tell physics appear(body(is_paddle, side, vec3(x, middle_y, 0), vec3(0, 0, 0), vec3(8, 48, 0), 0, 0, 1,
+                             physics.any_pace()))
 }
 
 def start() {

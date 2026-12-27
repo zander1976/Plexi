@@ -11,7 +11,7 @@ from pathlib import Path
 from compiler import CompileError, emit, read_files, understand
 
 HERE = Path(__file__).parent
-FLAGS = ["-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-Wall", "-Wextra"]
+FLAGS = ["-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-Wall", "-Wextra", "-pthread"]
 MEMORY = ("controls", "boxes", "score")
 FUNCTIONS = ("start", "update")
 

@@ -11,6 +11,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 measure.py 1000000             the same with a million
     python3 test_language.py               check the language rules
     python3 test_lexer.py                  compare the lexer written in tiny with the Python one
+    python3 bench/threads.py               see when running files at the same time helps
     python3 test_game.py                   the games play out the same in both packings
 
 Needs Python 3 and gcc or clang, on Linux or macOS. Games need SDL2. `measure.py` also counts cache
@@ -28,7 +29,7 @@ and reacts to what it cares about. A new rule never means changing physics or an
 
 ## How it works
 
-text -> `lexer` -> tokens -> `parser` -> tree -> `checker` -> meaning -> `emit_c` -> C
+text -> `lexer` -> tokens -> `parser` -> tree -> `checker` -> meaning -> `together` -> meaning -> `emit_c` -> C
 
 Each step is one file. Only `emit_c.py` knows about packing. `bench/` holds the handwritten C.
 
@@ -58,9 +59,28 @@ To change something in another file, send a message. A message is just a layout.
 - main must give every file that uses messages its turn in exactly one place.
 - Telling a file something it does not understand is an error before the program runs.
 - 1000 messages of one kind can wait. One more stops the program and says which mailbox is full.
+- Told in one step, handled in the next, if the files run together.
 - News that nobody has read yet disappears at the next turn of the one who announced it. So give everyone
   a turn every step. The compiler cannot check that, `test_game.py` does for pong.
 - `boxes = inbox for 3000 box` is a mailbox you read yourself. The host uses one to draw.
+
+## At the same time
+
+    together {
+        paddles.update()
+        ball.update()
+        physics.update()
+    }
+
+- Every file sees its own memory as it is now, and all others as they were when the block began.
+- Messages arrive when the block is done. News can be read from the next block on.
+- So the order inside does not matter, and the answer is the same with or without threads. The program
+  times itself and only uses threads if they can save more than 50 microseconds.
+- What you know about others is one step old. Say what must change (`push`), not what it must become.
+  Setting the speed of a ball to what it was a step ago would undo a bounce.
+- Memory that is read by one file while its owner changes it is copied first. `tiny.py` lists what.
+
+One file is still one thread. A single big physics file does not get faster this way.
 
 ## Rules
 
@@ -91,4 +111,4 @@ including index checks.
 
 The parser, checker and C writer in tiny. Writing files, printing, a name table, loading binary
 layouts, recursion with a limit, `many`, scratch memory, going through pairs,
-lasting IDs, dividing ints, more than one core. Int overflow wraps around silently.
+lasting IDs, dividing ints, one file on more than one core. Int overflow wraps around silently.

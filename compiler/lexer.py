@@ -8,7 +8,7 @@ KEYWORDS = {"layout", "memory", "def", "return", "remove", "where", "sum", "pack
             "and", "or", "not", "many", "constant", "room", "for", "load", "from", "otherwise",
             "stop", "in", "order", "as", "at", "choose", "when", "add", "to", "count", "part",
             "repeat", "until", "clear", "inbox",
-            "tell", "told", "announce", "announces"}
+            "tell", "told", "announce", "announces", "together"}
 SYMBOLS = ["->", "<=", ">=", "==", "!=", "{", "}", "(", ")", ",", ".", "=", "+", "-", "*", "/", "<", ">"]
 
 

@@ -10,6 +10,13 @@ layout body {
     float give          // how easily it is pushed: 0 never moves, 1 is light
     float drag          // how quickly it slows down by itself
     int   solid         // 0 notices touches but lets everything through
+    pace  allowed
+}
+
+// The slowest and fastest something can go along x and y. Standing still is always allowed.
+layout pace {
+    vec3 least
+    vec3 most
 }
 
 layout touch {
@@ -20,7 +27,7 @@ layout touch {
     int  other_kind
     int  other_number
     int  began          // 1 if we were not touching yet in the step before
-    vec3 push           // how far I must move to get out
+    vec3 out            // how far I must move to get out
     vec3 kick           // how my velocity changes
 }
 
@@ -35,16 +42,16 @@ layout leave {
     int number
 }
 
-layout jump {
-    int  kind
-    int  number
-    vec3 position
-}
-
 layout go {
     int  kind
     int  number
     vec3 velocity
+}
+
+layout push {
+    int  kind
+    int  number
+    vec3 change         // added to the velocity
 }
 
 memory {
@@ -57,12 +64,26 @@ when told leave as it { remove bodies where kind == it.kind and number == it.num
 
 when told appear as it { add it.what to bodies }
 
-when told jump as it { bodies.position = it.position where kind == it.kind and number == it.number }
-
 when told go as it { bodies.velocity = it.velocity where kind == it.kind and number == it.number }
+
+when told push as it { bodies.velocity = bodies.velocity + it.change where kind == it.kind and number == it.number }
 
 
 // Questions
+
+def any_pace() -> pace {
+    return pace(vec3(0, 0, 0), vec3(5000, 5000, 5000))
+}
+
+def paced(float speed, float least, float most) -> float {
+    when speed > 0 { speed = maths.between(speed, least, most) }
+    when speed < 0 { speed = maths.between(speed, -most, -least) }
+    return speed
+}
+
+def allowed_speed(vec3 v, pace allowed) -> vec3 {
+    return vec3(paced(v.x, allowed.least.x, allowed.most.x), paced(v.y, allowed.least.y, allowed.most.y), 0)
+}
 
 def moved(vec3 position, vec3 velocity) -> vec3 {
     return position + velocity * step
@@ -106,17 +127,17 @@ def is_new(body a, body b) -> int {
 // One step
 
 def meet(body a, int i, body b, int j, vec3 deep) {
-    push = vec3(0, 0, 0)
+    out = vec3(0, 0, 0)
     kick = vec3(0, 0, 0)
     when a.solid == 1 and b.solid == 1 {
         way = way_out(a.position, b.position, deep)
-        push = way * (maths.without_sign(maths.dot(deep, way)) / (a.give + b.give))
+        out = way * (maths.without_sign(maths.dot(deep, way)) / (a.give + b.give))
         closing = maths.dot(b.velocity - a.velocity, way)
         when closing > 0 { kick = way * (closing * 2 / (a.give + b.give)) }
     }
     began = is_new(a, b)
-    add touch(i, a.kind, a.number, j, b.kind, b.number, began, push * a.give, kick * a.give) to touches
-    add touch(j, b.kind, b.number, i, a.kind, a.number, began, push * -b.give, kick * -b.give) to touches
+    add touch(i, a.kind, a.number, j, b.kind, b.number, began, out * a.give, kick * a.give) to touches
+    add touch(j, b.kind, b.number, i, a.kind, a.number, began, out * -b.give, kick * -b.give) to touches
 }
 
 def find_touches() {
@@ -136,16 +157,16 @@ def find_touches() {
 def answer_touches() {
     in order touches as hit {
         me = hit.me
-        bodies.me.position = bodies.me.position + hit.push
+        bodies.me.position = bodies.me.position + hit.out
         bodies.me.velocity = bodies.me.velocity + hit.kick
     }
 }
 
 def update() {
-    bodies.velocity = slowed(bodies.velocity, bodies.drag)
+    bodies.velocity = allowed_speed(slowed(bodies.velocity, bodies.drag), bodies.allowed)
     bodies.position = moved(bodies.position, bodies.velocity)
     find_touches()
     answer_touches()
     in order touches as it { announce touch(it.me, it.my_kind, it.my_number, it.other, it.other_kind,
-                                            it.other_number, it.began, it.push, it.kick) }
+                                            it.other_number, it.began, it.out, it.kick) }
 }

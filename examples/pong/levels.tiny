@@ -12,10 +12,12 @@ layout spot {
 
 memory {
     current = int
+    made    = int               // how many crates there ever were. A number is never used twice, so a
+                                // late message can never reach the wrong crate
     spots   = room for 100 spot
 }
 
-when physics announces touch as hit where my_kind == is_crate and other_kind == is_goal {
+when physics announces touch as hit where my_kind == is_crate and other_kind == is_goal and began == 1 {
     take_away(hit.my_number)
 }
 
@@ -28,11 +30,13 @@ when points announces won as it {
 }
 
 def add_wall(int number, float y) {
-    tell physics appear(body(is_wall, number, vec3(middle_x, y, 0), vec3(0, 0, 0), vec3(400, 5, 0), 0, 0, 1))
+    tell physics appear(body(is_wall, number, vec3(middle_x, y, 0), vec3(0, 0, 0), vec3(400, 5, 0), 0, 0, 1,
+                             physics.any_pace()))
 }
 
 def add_goal(int side, float x) {
-    tell physics appear(body(is_goal, side, vec3(x, middle_y, 0), vec3(0, 0, 0), vec3(40, 400, 0), 0, 0, 0))
+    tell physics appear(body(is_goal, side, vec3(x, middle_y, 0), vec3(0, 0, 0), vec3(40, 400, 0), 0, 0, 0,
+                             physics.any_pace()))
 }
 
 def take_away(int number) {
@@ -42,9 +46,10 @@ def take_away(int number) {
 def set_up(int wanted) {
     current = wanted
     in order physics.bodies as thing where kind == is_crate { take_away(thing.number) }
-    in order spots as it at place where level == wanted {
-        tell physics appear(body(is_crate, place, vec3(it.x, it.y, 0), vec3(0, 0, 0),
-                                 vec3(it.half, it.half, 0), 0.4, 0.96, 1))
+    in order spots as it where level == wanted {
+        tell physics appear(body(is_crate, made, vec3(it.x, it.y, 0), vec3(0, 0, 0),
+                                 vec3(it.half, it.half, 0), 0.4, 0.96, 1, physics.any_pace()))
+        made = made + 1
     }
 }
 

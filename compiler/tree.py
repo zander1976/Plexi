@@ -94,6 +94,12 @@ class Repeat:           # repeat until question { ... }, the question comes firs
 
 
 @dataclass
+class Together:         # together { ball.update() ... }, all at the same time
+    body: list
+    line: int
+
+
+@dataclass
 class Tell:             # tell physics jump(is_ball, 0, middle)
     file: str
     message: object

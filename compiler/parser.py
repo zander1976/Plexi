@@ -173,6 +173,8 @@ class Parser:
             group = self.memory_name()
             self.expect("where")
             return tree.Remove(group, self.expression(), line)
+        if self.accept("together"):
+            return tree.Together(self.block(self.statement), line)
         if self.accept("tell"):
             return tree.Tell(self.name("the name of a file").text, self.message(), line)
         if self.accept("announce"):

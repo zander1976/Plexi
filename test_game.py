@@ -33,41 +33,47 @@ def plays_the_same(path):
     return results["field"] == results["item"]
 
 
-def watch(files, folder, steps):
-    """Play pong while checking that every message is handled exactly once."""
+def watch(files, folder, steps, extra=()):
+    """Play pong while checking that every message is handled exactly once. Return (fine, what it said)."""
     header, source = compile_text(files, "pong")
     (folder / "pong.h").write_text(header)
     (folder / "pong.c").write_text(source)
-    subprocess.run(["cc", "-std=gnu11", "-O1", "-ffp-contract=off", "-fwrapv", f"-I{folder}", str(folder / "pong.c"),
-                    str(HERE / "bench/watch_pong.c"), "-lm", "-o", str(folder / "watch")], check=True)
+    subprocess.run(["cc", "-std=gnu11", "-O1", "-ffp-contract=off", "-fwrapv", "-pthread", *extra, f"-I{folder}",
+                    str(folder / "pong.c"), str(HERE / "bench/watch_pong.c"), "-lm", "-o", str(folder / "watch")],
+                   check=True)
     done = subprocess.run([folder / "watch", str(steps)], capture_output=True, text=True)
     return done.returncode == 0, (done.stdout + done.stderr).strip()
 
 
-def any_order_works(tries, steps=100000):
-    """The files of pong only talk through messages, so main can run them in any order."""
+def together_is_safe(tries, steps=20000):
+    """Files that run together must give the same game in any order, with threads or without."""
     files = read_files(HERE / "examples/pong")
-    calls = [f"    {name}.update()\n" for name in ("paddles", "ball", "levels", "physics", "points", "screen")]
+    calls = [f"        {name}.update()\n" for name in ("paddles", "ball", "levels", "physics", "points", "screen")]
     assert files["main"].count("".join(calls)) == 1
     orders = list(permutations(calls))
     if tries < len(orders):
         orders = random.Random(1).sample(orders, tries)
-    good = 0
     with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        fine, wanted = watch(files, folder, steps, ["-DTINY_THREADS=0"])
+        print("pong without threads:", wanted)
+        same = 0
         for order in orders:
             main = files["main"].replace("".join(calls), "".join(order))
-            fine, said = watch({**files, "main": main}, Path(name), steps)
-            good += fine
-            if not fine:
-                print(" ".join(call.strip() for call in order), "->", said)
-    print(f"pong works with its files in another order: {good} of {len(orders)}")
-    return good == len(orders)
+            same += watch({**files, "main": main}, folder, steps, ["-DTINY_THREADS=0"]) == (True, wanted)
+        print(f"exactly the same with its files in another order: {same} of {len(orders)}")
+        threads = watch(files, folder, steps, ["-DTINY_THREADS=1"]) == (True, wanted)
+        print("exactly the same on threads:", "yes" if threads else "NO")
+        # This tool reports two threads using the same memory, even if the answer happens to be right.
+        clean, said = watch(files, folder, steps, ["-DTINY_THREADS=1", "-fsanitize=thread", "-g"])
+        print("no two threads use the same memory:", "yes" if clean and said == wanted else "NO\n" + said[:2000])
+    return fine and same == len(orders) and threads and clean and said == wanted
 
 
 def main():
     same = [plays_the_same(HERE / "examples" / game) for game in GAMES]
     print("Same game in both packings:", "yes" if all(same) else "NO")
-    orders = any_order_works(int(sys.argv[1]) if len(sys.argv) > 1 else 20)
+    orders = together_is_safe(int(sys.argv[1]) if len(sys.argv) > 1 else 20)
     return 0 if all(same) and orders else 1
 
 

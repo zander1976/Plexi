@@ -333,6 +333,63 @@ class Messages(unittest.TestCase):
             self.assertIn(message, str(caught.exception))
 
 
+class Together(unittest.TestCase):
+    """a and b read each other while both change. Each must see the other as it was."""
+    ONE = """memory { n = 3 int
+    heard = int }
+    when told more as it { heard = heard * 10 + it.amount }
+    def seen() -> int { return n.0 }
+    def update() {
+        n = n + OTHER.n.0
+        n.1 = OTHER.seen()
+        tell OTHER more(ME)
+        tell OTHER more(ME + 1)
+    }
+    def start(int first) { n.0 = first }"""
+    MAIN = """layout more { int amount }
+    def go() { together {
+        a.update()
+        b.update()
+    } }
+    def start() { a.start(1)
+ b.start(10) }
+    def read_a(int i) -> int { return a.n.i }
+    def read_b(int i) -> int { return b.n.i }
+    def heard() -> int { return a.heard }"""
+
+    def files(self, **changed):
+        return {"main": self.MAIN, "a": self.ONE.replace("OTHER", "b").replace("ME", "1"),
+                "b": self.ONE.replace("OTHER", "a").replace("ME", "3"), **changed}
+
+    def test_others_are_seen_as_they_were(self):
+        swapped = self.MAIN.replace("a.update()\n        b.update()", "b.update()\n        a.update()")
+        self.assertNotEqual(swapped, self.MAIN)
+        for main in (self.MAIN, swapped):
+            header, source = compile_text(self.files(main=main), "t")
+            with tempfile.TemporaryDirectory() as folder:
+                done = build_and_run(Path(folder), header, source, """
+                    t_start(); t_go(); printf("%d %d %d %d %d ", t_read_a(0), t_read_b(0), t_read_a(1), t_read_b(1), t_heard());
+                    t_go(); printf("%d %d %d %d %d", t_read_a(0), t_read_b(0), t_read_a(1), t_read_b(1), t_heard());""")
+            self.assertEqual((done.stdout, done.stderr), ("11 11 10 1 0 22 22 11 11 34", ""))
+
+    CASES = [
+        ("main", "def go() { together { \n a.update() \n a.update() \n } }", "cannot run together with itself"),
+        ("main", "def go() { together { \n a.start(1) \n } }", "together can only hold turns"),
+        ("a", "def seen() -> int { return 1 }\ndef update() { together { } }", "only main can let files run together"),
+        ("a", "def seen() -> int { return 1 }\nwhen told more as it { }\ndef start(int x) { }\n"
+              "def update() { add 1 to b.box }", "cannot be added to while files run together"),
+    ]
+
+    def test_errors(self):
+        for file, code, message in self.CASES:
+            files = self.files()
+            files["b"] = files["b"].replace("heard = int", "heard = int\n box = inbox for 5 int")
+            files[file] = ("layout more { int amount }\n" if file == "main" else "memory { n = 3 int\nheard = int }\n") + code
+            with self.subTest(message=message), self.assertRaises(CompileError) as caught:
+                compile_text(files, "t")
+            self.assertIn(message, str(caught.exception))
+
+
 class Errors(unittest.TestCase):
     CASES = {
         "def f(int health) -> int { return things.health.n }": "both a field and a variable",

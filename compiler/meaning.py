@@ -128,6 +128,13 @@ class Clear:
 
 
 @dataclass
+class Together:
+    turns: list                                     # names of functions
+    copies: list = field(default_factory=list)      # (copy, original), made before they start
+    mail: list = field(default_factory=list)        # (outbox, mailbox), delivered when all are done
+
+
+@dataclass
 class Repeat:
     until: object
     body: list
@@ -197,5 +204,7 @@ class Module:
     groups: dict        # name -> tree.Group
     starts: dict        # name -> Const or None
     varies: set         # groups whose count can change while running
+    owners: dict        # memory or function -> file
+    hidden: set         # made by the compiler, C code outside cannot use these
     shown: dict         # name -> how the source writes it: physics_touches -> physics.touches
     functions: list     # in the order they must be written

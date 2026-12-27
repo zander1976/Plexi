@@ -1,4 +1,5 @@
-// Ten thousand crates in a heap. Arrow keys or WASD move the plough, space is a blast, escape to quit.
+// Ten thousand crates in a heap. Arrow keys or WASD move the plough, space is a blast.
+// F5 saves everything and F9 goes back to it, also tomorrow. Escape to quit.
 //
 //   main      the clock, and what the host needs
 //   physics   where everything is, and what things do to each other when they touch
@@ -20,6 +21,8 @@ layout buttons {
     int  up
     int  down
     int  fire
+    int  keep                   // F5: remember everything
+    int  back                   // F9: go back to that
     vec3 luck                   // three new random numbers from 0 to 1, every frame
 }
 
@@ -58,6 +61,8 @@ def update(float dt) {
         step_world()
         spare = spare - step
     }
+    when controls.keep == 1 { save everything to "saved/quick" otherwise { stop "cannot write in the folder saved" } }
+    when controls.back == 1 { load everything from "saved/quick" otherwise { } }       // nothing saved yet
     score = count(physics.bodies)
     clear boxes
     screen.draw()

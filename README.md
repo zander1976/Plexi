@@ -33,7 +33,7 @@ and reacts to what it cares about. A new rule never means changing physics or an
 
 text -> `lexer` -> tokens -> `parser` -> tree -> `checker` -> meaning -> `together` -> meaning -> `emit_c` -> C
 
-Each step is one file. Only `emit_c.py` knows about packing. `threads.c` and `touching.c` are put in front of
+Each step is one file. Only `emit_c.py` knows about packing. `files.c`, `threads.c` and `touching.c` are put in front of
 programs that need them. `bench/` holds the handwritten C.
 
 ## More than one file
@@ -119,6 +119,25 @@ On an M4 Max, one step of 10,000 crates in a heap takes 1.4 ms on one core and a
 Handwritten C on one core takes 0.6 ms, because it works out each pair once. With 100,000 crates tiny takes
 4.4 ms and that C 6.6 ms.
 
+## Files
+
+    load drawing from "levels/", number, ".txt" otherwise { ... }
+    save bodies to "saved/bodies" otherwise { ... }
+    save everything to "saved/quick" otherwise { ... }
+
+- Works for a group, one single thing, or `everything`. Bytes stay as they are, so those can be text.
+- A file name is text and ints behind each other. A game runs in its own folder, so start from there.
+- If anything is wrong, `otherwise` runs and memory has not changed. The file can be missing, too big, damaged,
+  or made for other fields. Those last two are also reported.
+- What is in a file does not depend on packing. Change the packing and old files still work. Change the fields
+  and they do not.
+- `everything` is all memory of all files, also messages that still wait. Go back to it and the same
+  things happen again, exactly. Only main can do this.
+- Nothing can be saved inside `together`, because another file could be loading it. Loading is fine.
+- A file only gets its name when it is complete. So a crash while saving leaves the old one.
+
+The levels of pong are drawings in `examples/pong/levels`. For a new one, add a file with the next number.
+
 ## Rules
 
 - A name is a value. There are no pointers.
@@ -136,7 +155,6 @@ Handwritten C on one core takes 0.6 ms, because it works out each pair once. Wit
 - `choose` runs the first `when` that is true, and needs an `otherwise`. A single `when` can stand alone.
 - `repeat until question { }` asks before every round. Nothing stops it if the answer is never yes.
 - `clear touches` empties a group.
-- `load source from path otherwise { }` must say what happens if the file is missing or too big.
 - `part(source, start, length)` looks at bytes without copying. It can only be compared, or given
   to a function that returns a value, so it can never outlive what it looks at.
 - A variable first set inside `{ }` is gone after the `}`.
@@ -146,6 +164,5 @@ including index checks.
 
 ## Not built yet
 
-The parser, checker and C writer in tiny. Writing files, printing, a name table, loading binary
-layouts, recursion with a limit, `many`, scratch memory, lasting IDs, dividing ints.
-Int overflow wraps around silently.
+The parser, checker and C writer in tiny. Printing, a name table, recursion with a limit, `many`, scratch memory,
+lasting IDs, dividing ints. Int overflow wraps around silently.

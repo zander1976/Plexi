@@ -3,8 +3,8 @@
 
 constant player_speed   = 440.0
 constant computer_speed = 270.0
-constant highest = 98.0
-constant lowest  = 542.0
+constant highest = 114.0         // the ball just fits between a paddle and the wall, so it is never crushed
+constant lowest  = 526.0
 
 def player_wants() -> float {
     speed = 0.0

@@ -22,6 +22,9 @@ def build(source, name, folder, extra=()):
     missing += [f for f in FUNCTIONS if f not in [g.name for g in module.functions]]
     if missing:
         raise CompileError(1, f"a game needs {', '.join(missing)}. See host/sdl.c")
+    fields = {f.name for f in module.layouts.get(module.groups["controls"].type, [])}
+    if {"keep", "back"} <= fields:
+        extra = [*extra, "-DGAME_KEEPS"]
     header, source = emit(module, name)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{name}.h").write_text(header)
@@ -34,6 +37,11 @@ def build(source, name, folder, extra=()):
     return program
 
 
+def home(path):
+    """A game runs in its own folder, so it finds its files wherever it is started from."""
+    return path if path.is_dir() else path.parent
+
+
 def main():
     if len(sys.argv) not in (2, 4):
         print(__doc__)
@@ -44,7 +52,8 @@ def main():
     except CompileError as error:
         print(f"{path}, {error}")
         return 1
-    return subprocess.run([program, *sys.argv[2:]]).returncode
+    picture = [sys.argv[2], Path(sys.argv[3]).absolute()] if len(sys.argv) == 4 else []
+    return subprocess.run([program, *picture], cwd=home(path)).returncode
 
 
 if __name__ == "__main__":

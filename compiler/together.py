@@ -67,6 +67,9 @@ class Arranger:
                     raise self.error(function, node.line, f"'{self.module.shown[node.memory]}' cannot be added to while "
                                                           f"files run together. Use tell, or do this after the together")
                 self.sent.add((node.memory, function.file))
+            elif isinstance(node, meaning.Save):
+                raise self.error(function, node.line, "nothing can be saved while files run together, because another "
+                                                      "one could be loading it. Let main do this after the together")
             elif isinstance(node, WRITES):
                 self.written.add(node.memory)
             elif isinstance(node, meaning.SetPlace):

@@ -130,6 +130,10 @@ static int play(void)
         pressed.up = keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W];
         pressed.down = keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S];
         pressed.fire = keys[SDL_SCANCODE_SPACE];
+#ifdef GAME_KEEPS                               /* play.py looks if controls has keep and back */
+        pressed.keep = keys[SDL_SCANCODE_F5];
+        pressed.back = keys[SDL_SCANCODE_F9];
+#endif
         step(pressed, dt > 0.05f ? 0.05f : dt);     /* a long pause is not one huge step */
         if (GAME_(score_get)(0) != shown) {
             char title[64];

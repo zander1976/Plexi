@@ -202,11 +202,134 @@ class Answers(unittest.TestCase):
             t_go((text){(const uint8_t *)"/tmp/no_such_file", 17});
             printf("%d ", t_letters_count());
             t_go((text){(const uint8_t *)"/tmp", 4});
-            printf("%d", t_letters_count());""", "4 1 0 0 0")
+            printf("%d", t_letters_count());""", "4 1 4 4 4")
 
     def test_part_outside_stops_with_a_message(self):
         result = run(self.LOAD, 'printf("%d", t_matches());', "item")
         self.assertIn("goes outside letters, which has 0 bytes", result.stderr)
+
+
+class Disk(unittest.TestCase):
+    """What is saved comes back exactly, in either packing, and a wrong file changes nothing."""
+    CODE = """
+        def keep(int n) {
+            save things to "FOLDER/things", n otherwise { value.0 = 1 }
+            save few to "FOLDER/few" otherwise { value.0 = 1 }
+            save one to "FOLDER/one" otherwise { value.0 = 1 }
+            save letters to "FOLDER/letters" otherwise { value.0 = 1 }
+            save value to "FOLDER/no/such/place" otherwise { value.1 = 2 }
+        }
+        def back(int n) {
+            load things from "FOLDER/things", n, "" otherwise { value.2 = 3 }
+            load few from "FOLDER/few" otherwise { value.3 = 4 }
+            load one from "FOLDER/one" otherwise { value.4 = 5 }
+            load letters from "FOLDER/letters" otherwise { value.5 = 6 }
+        }
+        def few_as_others() { load others from "FOLDER/few" otherwise { value.6 = 8 } }
+        def things_as_few() { load few from "FOLDER/things-3" otherwise { value.8 = 9 } }
+        def value_as_few() {
+            save value to "FOLDER/value" otherwise { }
+            load few from "FOLDER/value" otherwise { value.9 = 10 }
+        }
+        def fill(thing it) { things.4 = it
+            one = it
+            add it to few
+            add "a" to letters
+            add newline to letters
+        }
+        def empty(thing it) { things.4 = it
+            one = it
+            clear few
+            clear letters }
+        def v(int i) -> int { return value.i }"""
+    FILL = "t_fill((thing){{1.5f, -2, 3}, {0.1f, 7}, 42}); t_keep(-3); t_empty((thing){{0, 0, 0}, {0, 0}, 0});"
+    SHOW = """{ thing a = t_things_get(4), b = t_few_count() ? t_few_get(0) : (thing){{0, 0, 0}, {0, 0}, 0}, c = t_one_get(0);
+        printf("%g %g %d %d ", a.place.y, a.inside.x, a.health, t_things_count());
+        printf("%d %g %d ", t_few_count(), b.place.x, b.inside.n);
+        printf("%g %d %d ", c.place.z, c.health, t_letters_count());
+        for (int i = 0; i < 10; i++) printf("%d ", t_v(i)); }"""
+    SAME = ["-2", "0.1", "42", "5", "1", "1.5", "7", "3", "42", "2"]
+
+    def test_there_and_back(self):
+        for first in ("item", "field"):
+            for second in ("item", "field"):
+                with self.subTest(first=first, second=second), tempfile.TemporaryDirectory() as folder:
+                    code = self.CODE.replace("FOLDER", folder)
+                    saved = run(code, self.FILL + self.SHOW, first)
+                    self.assertEqual(saved.stdout.split()[:10], "0 0 0 5 0 0 0 0 0 0".split())
+                    self.assertEqual(Path(folder, "letters").read_bytes(), b"a\n")
+                    back = run(code, "t_back(-3);" + self.SHOW, second)
+                    self.assertEqual(back.stdout.split(), self.SAME + ["7"] * 10)
+                    self.assertEqual((saved.stderr, back.stderr), ("", ""))
+                    self.assertEqual(sorted(p.name for p in Path(folder).iterdir()),
+                                     ["few", "letters", "one", "things-3"])
+
+    def test_wrong_files_change_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            code = self.CODE.replace("FOLDER", folder)
+            run(code, self.FILL, "field")
+            wrong = run(code, "t_back(-3); t_back(5); t_few_as_others(); t_things_as_few(); t_value_as_few();" + self.SHOW, "field")
+            self.assertEqual(wrong.stdout.split(), self.SAME + "7 7 3 7 7 7 8 7 9 10".split())
+            self.assertIn("this file was not saved from {vec3 place, {float x, int n} inside, int health}", wrong.stderr)
+            good = Path(folder, "few").read_bytes()
+            for name, damaged in {"short": good[:-1], "long": good + b"x", "head": good[:20], "empty": b"",
+                                  "count": good.replace(b"\x01\0\0\0", b"\xff\xff\xff\xff", 1)}.items():
+                with self.subTest(name=name):
+                    self.assertNotEqual(damaged, good)
+                    Path(folder, "few").write_bytes(damaged)
+                    self.assertEqual(run(code, "t_back(-3);" + self.SHOW, "item").stdout.split()[4:14],
+                                     "0 0 0 3 42 2 7 7 7 4".split())
+
+    CASES = {
+        'def f() { save things to "x" }': "say what happens",
+        'def f() { save things from "x" otherwise { } }': "expected 'to'",
+        'def f() { save nothing to "x" otherwise { } }': "'nothing' is not in memory",
+        'def f() -> int { save things to "x" otherwise { } \n return 1 }': "cannot save anything",
+        'def f() { save things to 3 otherwise { } }': "starts with text",
+        'def f() { save things to "x", 1.5 otherwise { } }': "made of text and ints",
+        'def f() { load few from "x", value otherwise { } }': "made of text and ints",
+        'def f() { in order few as it { load few from "x" otherwise { } } }': "cannot grow or shrink",
+    }
+
+    def test_errors(self):
+        for code, message in self.CASES.items():
+            with self.subTest(code=code), self.assertRaises(CompileError) as caught:
+                compile_text(BASE.replace("PACKING", "item") + code, "t")
+            self.assertIn(message, str(caught.exception))
+
+    def test_everything(self):
+        """Go back in time, also for messages that still wait, and what happens next is the same again."""
+        with tempfile.TemporaryDirectory() as folder:
+            files = {"main": """layout more { int amount }
+                def go() { together { a.update()
+ b.update() } }
+                def keep() { save everything to "FOLDER/all" otherwise { stop "no" } }
+                def really_back() { load everything from "FOLDER/all" otherwise { a.fail() } }
+                def heard() -> int { return b.heard + a.n * 100 }""".replace("FOLDER", folder),
+                     "a": "memory { n = int }\ndef update() { n = n + 1\n tell b more(n) }\ndef fail() { n = -1 }",
+                     "b": "memory { heard = int }\nwhen told more as it { heard = heard * 2 + it.amount }\ndef update() { }"}
+            header, source = compile_text(files, "t")
+            show = 'printf("%d ", t_heard());'
+            done = build_and_run(Path(folder), header, source, "t_really_back();" + show + "t_a_n_put(0, 0);"
+                                 "t_go(); t_go(); t_keep();" + show + ("t_go();" + show) * 2 + "t_really_back();" + show
+                                 + ("t_go();" + show) * 2 + """
+                FILE *f = fopen("FOLDER/all", "ab"); fputc(1, f); fclose(f); t_really_back();""".replace("FOLDER", folder) + show)
+            self.assertEqual(done.stdout.split(), "-100 201 304 411 201 304 411 -89".split())
+            self.assertIn("this file is damaged", done.stderr)
+
+    def test_only_main_has_everything(self):
+        with self.assertRaises(CompileError) as caught:
+            compile_text({"main": "", "a": 'def f() { load everything from "x" otherwise { } }'}, "t")
+        self.assertIn("only main can save or load everything", str(caught.exception))
+        with self.assertRaises(CompileError) as caught:
+            compile_text(BASE.replace("PACKING", "item") + 'def f() { in order few as it { load everything from "x" otherwise { } } }', "t")
+        self.assertIn("cannot grow or shrink", str(caught.exception))
+
+    def test_only_between_steps(self):
+        with self.assertRaises(CompileError) as caught:
+            compile_text({"main": "def go() { together { a.update() } }",
+                          "a": 'memory { n = int }\ndef update() { save n to "n" otherwise { } }'}, "t")
+        self.assertIn("nothing can be saved while files run together", str(caught.exception))
 
 
 class Files(unittest.TestCase):

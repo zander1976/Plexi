@@ -1,10 +1,12 @@
 """Step 4: meaning in, plain C out. This is the only file that knows about packing.
-threads.c and touching.c are put in front of programs that need them."""
+files.c, threads.c and touching.c are put in front of programs that need them."""
 import re
 from pathlib import Path
 
 from . import meaning
-from .checker import TOUCHING, find_all
+from .checker import EVERYTHING, TOUCHING, find_all
+from .errors import CompileError
+from .report import size_of
 
 C_TYPES = {"int": "int32_t", "float": "float", "bool": "bool", "byte": "uint8_t", None: "void"}
 
@@ -47,31 +49,11 @@ MAYBE static inline bool same_text_(text a, text b)
 {
     return a.count == b.count && memcmp(a.start, b.start, (size_t)a.count) == 0;
 }
-
-/* Reads a whole file. False if it is missing, unreadable or too big, and then count is 0. */
-MAYBE static inline bool load_(uint8_t *data, int32_t room, int32_t *count, text path)
-{
-    char name[4096];
-    *count = 0;
-    if (path.count >= (int32_t)sizeof name || memchr(path.start, 0, (size_t)path.count)) {
-        return false;
-    }
-    memcpy(name, path.start, (size_t)path.count);
-    name[path.count] = 0;
-    FILE *file = fopen(name, "rb");
-    if (!file) {
-        return false;
-    }
-    size_t got = fread(data, 1, (size_t)room, file);
-    bool good = fgetc(file) == EOF && !ferror(file);
-    fclose(file);
-    *count = good ? (int32_t)got : 0;
-    return good;
-}
 """
 
 
 THREADS = (Path(__file__).parent / "threads.c").read_text()
+FILES = (Path(__file__).parent / "files.c").read_text()
 FIND_TOUCHING = (Path(__file__).parent / "touching.c").read_text()
 
 
@@ -107,12 +89,17 @@ class Emitter:
                "#include <string.h>", SUPPORT]
         # The code of the functions comes first, to know what it needs.
         functions = [line for function in self.module.functions for line in FunctionEmitter(self, function).lines()]
+        if any(find_all([f.body for f in self.module.functions], (meaning.Load, meaning.Save))):
+            out.append(FILES)
+        everything = self.everything() if any(
+            n.memory == EVERYTHING for n in find_all([f.body for f in self.module.functions], (meaning.Load, meaning.Save))) else []
         if self.searched or any("each_row_(" in line or "run_together_(" in line for line in functions):
             out.append(THREADS)
         if self.searched:
             out.append(FIND_TOUCHING)
         for name in self.module.groups:
             out += self.group(name)
+        out += everything
         out += [self.signature(f) + ";" for f in self.module.functions if f.name in self.module.hidden]
         return "\n".join(out + functions)
 
@@ -122,6 +109,44 @@ class Emitter:
         return f"{hidden}{c_type(function.returns)} {self.name}_{function.name}({params})"
 
     # Memory
+
+    def shape(self, kind):
+        """What one item looks like, for the first line of a file. Bytes are kept as they are."""
+        def words(kind):
+            if kind == "vec3" or kind not in self.module.layouts:
+                return kind
+            return "{" + ", ".join(f"{words(f.type)} {f.name}" for f in self.module.layouts[kind]) + "}"
+        return "NULL" if kind == "byte" else f'"{words(kind)}"'
+
+    def everything(self):
+        """Functions that turn all memory into one row of bytes and back: for each group how many, then the items.
+        What together makes is left out, because that is empty or old when nothing runs together."""
+        groups = [(name, group, c_type(group.type)) for name, group in self.module.groups.items()
+                  if name not in self.module.hidden]
+        most = sum(4 + (group.count or 1) * size_of(group.type, self.module.layouts) for _, group, _ in groups)
+        if most >= 2**31:
+            raise CompileError(1, "everything together is more than 2 GB, and that is too big to save at once")
+        shape = ", ".join(f"{group.count or 1} {self.shape(group.type).strip(chr(34)).replace('NULL', 'byte')} {name}"
+                          for name, group, _ in groups)
+        size, write, check, read = [], [], [], []
+        for name, group, kind in groups:
+            count = group.count or 1
+            loop = f"    for (int32_t row_ = 0; row_ < {name}_count; row_++) {{"
+            size.append(f"    size += sizeof(int32_t) + (size_t){name}_count * sizeof({kind});")
+            write += [f"    fwrite(&{name}_count, sizeof(int32_t), 1, file);", loop,
+                      f"        const {kind} item = {self.whole_item(name, 'row_')};",
+                      "        fwrite(&item, sizeof item, 1, file);", "    }"]
+            check.append(f"    good = good && skip_(&data, end, {0 if group.is_room else count}, {count}, sizeof({kind}));")
+            read += [f"    memcpy(&{name}_count, data, sizeof(int32_t));", "    data += sizeof(int32_t);", loop,
+                     f"        {kind} item;", "        memcpy(&item, data, sizeof item);", "        data += sizeof item;",
+                     *["        " + line for line in self.write_item(name, "row_", "item")], "    }",
+                     *["    " + line for line in self.moved(name)]]
+        return [f'static const char everything_shape_[] = "everything {{{shape}}}";', f"enum {{ EVERYTHING_MOST_ = {most} }};", "",
+                "MAYBE static int32_t everything_size_(void)", "{", "    size_t size = 0;", *size, "    return (int32_t)size;", "}", "",
+                "MAYBE static void everything_write_(FILE *file)", "{", *write, "}", "",
+                "MAYBE static bool everything_fits_(const uint8_t *data, int32_t size)", "{",
+                "    const uint8_t *end = data + size;", "    bool good = true;", *check, "    return good && data == end;", "}", "",
+                "MAYBE static void everything_read_(const uint8_t *data)", "{", *read, "}", ""]
 
     def by_field(self, name):
         group = self.module.groups[name]
@@ -269,6 +294,8 @@ class FunctionEmitter:
             self.add(node)
         elif isinstance(node, meaning.Load):
             self.load(node)
+        elif isinstance(node, meaning.Save):
+            self.save(node)
         elif isinstance(node, meaning.Stop):
             self.stop(node)
         elif isinstance(node, meaning.InOrder):
@@ -296,11 +323,63 @@ class FunctionEmitter:
                    *self.emitter.write_item(name, f"{name}_count", item), f"{name}_count++;",
                    *self.emitter.moved(name))
 
-    def load(self, node):
-        name, room = node.memory, self.emitter.module.groups[node.memory].count
-        self.write(f"if (!load_({name}_data, {room}, &{name}_count, {self.value(node.path)})) {{")
+    def file_name(self, node):
+        """Write down the pieces of a file name. Return what C needs to know about them."""
+        name = self.temp()
+        pieces = ", ".join(f"{{.words = {self.value(p)}}}" if p.type == "text" else
+                           f"{{.number = {self.value(p)}, .is_number = true}}" for p in node.path)
+        self.write(f"const piece_ {name}[] = {{{pieces}}};")
+        return f"{name}, {len(node.path)}"
+
+    def load_everything(self, node):
+        path, size, data = self.file_name(node), self.temp(), self.temp()
+        self.write(f"int32_t {size};", f"uint8_t *{data} = load_({path}, everything_shape_, 1, 0, EVERYTHING_MOST_, &{size}, "
+                                       f'"{self.line(node.line)}");',
+                   f"const bool {data}good = {data} && everything_fits_({data}, {size});",
+                   f"if ({data}good) {{", f"    everything_read_({data});", "}", f"free({data});", f"if (!{data}good) {{")
         self.block(node.otherwise)
-        self.write("}", *self.emitter.moved(name))
+        self.write("}")
+
+    def save_everything(self, node):
+        path, full_name, file = self.file_name(node), self.temp(), self.temp()
+        self.write(f"char {full_name}[LONGEST_NAME_];",
+                   f"FILE *{file} = save_start_({full_name}, {path}, everything_shape_, everything_size_());",
+                   f"if ({file}) {{", f"    everything_write_({file});", "}", f"if (!save_end_({full_name}, {file})) {{")
+        self.block(node.otherwise)
+        self.write("}")
+
+    def load(self, node):
+        if node.memory == EVERYTHING:
+            self.load_everything(node)
+            return
+        name, group = node.memory, self.emitter.module.groups[node.memory]
+        kind, most = c_type(group.type), group.count or 1
+        path, found, items, item = self.file_name(node), self.temp(), self.temp(), self.temp()
+        self.write(f"int32_t {found};",
+                   f"uint8_t *{items} = load_({path}, {self.emitter.shape(group.type)}, sizeof({kind}), "
+                   f'{0 if group.is_room else most}, {most}, &{found}, "{self.line(node.line)}");',
+                   f"if ({items}) {{", f"    {name}_count = {found};", "    " + self.loop(name),
+                   f"        {kind} {item};",
+                   f"        memcpy(&{item}, {items} + (size_t)row_ * sizeof {item}, sizeof {item});",
+                   *["        " + line for line in self.emitter.write_item(name, "row_", item)],
+                   "    }", f"    free({items});", *["    " + line for line in self.emitter.moved(name)], "} else {")
+        self.block(node.otherwise)
+        self.write("}")
+
+    def save(self, node):
+        if node.memory == EVERYTHING:
+            self.save_everything(node)
+            return
+        name, kind = node.memory, self.emitter.module.groups[node.memory].type
+        path, full_name, file, item = self.file_name(node), self.temp(), self.temp(), self.temp()
+        self.write(f"char {full_name}[LONGEST_NAME_];",
+                   f"FILE *{file} = save_start_({full_name}, {path}, {self.emitter.shape(kind)}, {name}_count);",
+                   self.loop(name)[:-1].replace("; row_ <", f"; {file} && row_ <") + "{",
+                   f"    const {c_type(kind)} {item} = {self.emitter.whole_item(name, 'row_')};",
+                   f"    fwrite(&{item}, sizeof {item}, 1, {file});", "}",
+                   f"if (!save_end_({full_name}, {file})) {{")
+        self.block(node.otherwise)
+        self.write("}")
 
     def moved_by(self, node):
         return self.emitter.moved(node.target.memory, node.target.fields[0] if node.target.fields else None)

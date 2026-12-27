@@ -195,7 +195,9 @@ class Parser:
             self.expect("to")
             return tree.Add(value, self.memory_name(), line)
         if self.accept("load"):
-            return self.load(line)
+            return self.file(tree.Load, "from", line)
+        if self.accept("save"):
+            return self.file(tree.Save, "to", line)
         if self.accept("stop"):
             return tree.Stop(self.text("a message in quotes"), line)
         if self.accept("in"):
@@ -219,14 +221,16 @@ class Parser:
             raise CompileError(self.now.line, f"expected {what} but found '{self.now.text}'")
         return self.next().text
 
-    def load(self, line):
+    def file(self, kind, word, line):
         group = self.memory_name()
-        self.expect("from")
-        path = self.expression()
+        self.expect(word)
+        path = [self.expression()]
+        while self.accept(","):
+            path.append(self.expression())
         if self.now.text != "otherwise":
-            raise CompileError(line, "a file can be missing, so say what happens: otherwise { ... }")
+            raise CompileError(line, "files can go wrong, so say what happens then: otherwise { ... }")
         self.expect("otherwise")
-        return tree.Load(group, path, self.block(self.statement), line)
+        return kind(group, path, self.block(self.statement), line)
 
     def in_order(self, line):
         self.expect("order")

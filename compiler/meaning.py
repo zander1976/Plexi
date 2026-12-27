@@ -151,8 +151,17 @@ class Add:
 @dataclass
 class Load:
     memory: str
-    path: object
+    path: list          # of text and int
     otherwise: list
+    line: int
+
+
+@dataclass
+class Save:
+    memory: str
+    path: list
+    otherwise: list
+    line: int
 
 
 @dataclass

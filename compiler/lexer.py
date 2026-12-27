@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from .errors import CompileError
 
 KEYWORDS = {"layout", "memory", "def", "return", "remove", "where", "sum", "packed", "by",
-            "and", "or", "not", "many", "constant", "room", "for", "load", "from", "otherwise",
+            "and", "or", "not", "many", "constant", "room", "for", "load", "save", "from", "otherwise",
             "stop", "in", "order", "as", "at", "choose", "when", "add", "to", "count", "part",
             "repeat", "until", "clear", "inbox",
             "tell", "told", "announce", "announces", "together", "touching"}

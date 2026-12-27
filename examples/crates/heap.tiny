@@ -3,18 +3,22 @@
 constant all_crates = 10000
 constant next_to_each_other = 125
 
+layout progress {
+    int   made
+    int   row
+    vec3  spot                  // where the next crate goes
+    float wobble                // jumps around between 0 and 1
+}
+
 memory {
-    made   = int
-    row    = int
-    spot   = vec3               // where the next crate goes
-    wobble = float              // jumps around between 0 and 1
+    now = progress
 }
 
 def start() {
-    made = 0
-    row = 0
-    spot = vec3(20, 480, 0)
-    wobble = 0.37
+    now.made = 0
+    now.row = 0
+    now.spot = vec3(20, 480, 0)
+    now.wobble = 0.37
 }
 
 def wall(int number, float x, float y, float half_x, float half_y) {
@@ -22,32 +26,32 @@ def wall(int number, float x, float y, float half_x, float half_y) {
 }
 
 def next_wobble() {
-    wobble = wobble * (1 - wobble) * 3.99
+    now.wobble = now.wobble * (1 - now.wobble) * 3.99
 }
 
 def drop_one() {
     next_wobble()
-    size = 2.1 + wobble * 0.8
+    size = 2.1 + now.wobble * 0.8
     next_wobble()
-    place = spot + vec3(wobble * 0.4, 0, 0)
-    tell physics appear(body(is_crate, made, place, vec3(size, size, 0), vec3(0, 0, 0), vec3(0, 0, 0), 1))
-    made = made + 1
-    spot.x = spot.x + 6.1
+    place = now.spot + vec3(now.wobble * 0.4, 0, 0)
+    tell physics appear(body(is_crate, now.made, place, vec3(size, size, 0), vec3(0, 0, 0), vec3(0, 0, 0), 1))
+    now.made = now.made + 1
+    now.spot.x = now.spot.x + 6.1
 }
 
 def drop_row() {
-    until_here = made + next_to_each_other
-    repeat until made == until_here { drop_one() }
-    spot = vec3(20, spot.y - 6, 0)
-    row = row + 1
+    until_here = now.made + next_to_each_other
+    repeat until now.made == until_here { drop_one() }
+    now.spot = vec3(20, now.spot.y - 6, 0)
+    now.row = now.row + 1
 }
 
 def update() {
-    when row == 0 {
+    when now.row == 0 {
         wall(1, 400, 640, 500, 60)
         wall(2, -50, 0, 60, 2000)
         wall(3, 850, 0, 60, 2000)
         wall(4, 400, -260, 500, 60)         // a lid, out of sight
     }
-    when made < all_crates { drop_row() }
+    when now.made < all_crates { drop_row() }
 }

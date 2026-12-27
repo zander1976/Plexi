@@ -10,7 +10,7 @@ from itertools import permutations
 from pathlib import Path
 
 from compiler import compile_text, read_files
-from play import HERE, build
+from play import HERE, build, home
 
 FRAMES = "3000"
 GAMES = ["swarm.tiny", "pong.tiny", "pong"]
@@ -25,7 +25,8 @@ def plays_the_same(path):
             folder = Path(name) / packing
             source = {file: text.replace("packed by field", f"packed by {packing}") for file, text in files.items()}
             program = build(source, path.stem, folder, ["-Werror", "-fsanitize=address,undefined"])
-            done = subprocess.run([program, FRAMES, folder / "last.bmp"], capture_output=True, text=True)
+            done = subprocess.run([program, FRAMES, folder / "last.bmp"], capture_output=True, text=True,
+                                  cwd=home(path))
             results[packing] = done.stdout + done.stderr
             print(f"{path.name}, packed by {packing}: {results[packing].strip()}")
             if done.returncode:
@@ -45,11 +46,33 @@ def heap_is_safe():
             by = "item" if way == "packed by item" else "field"
             source = {file: text.replace("packed by field", f"packed by {by}") for file, text in files.items()}
             program = build(source, "crates", Path(name) / "crates", ["-Werror", *extra])
-            done = subprocess.run([program, "90", Path(name) / "last.bmp"], capture_output=True, text=True)
+            done = subprocess.run([program, "90", Path(name) / "last.bmp"], capture_output=True, text=True,
+                                  cwd=HERE / "examples/crates")
             said = (done.stdout + done.stderr).strip()
             print(f"crates, {way}: {said[:2000]}")
             seen.add((done.returncode, said))
     return len(seen) == 1 and next(iter(seen))[0] == 0
+
+
+def time_travel():
+    """Save halfway through a step where crates are still on their way, play on, go back, play on again."""
+    with tempfile.TemporaryDirectory() as name:
+        folder, said = Path(name), []
+        (folder / "saved").mkdir()
+        for packing in ("field", "item"):       # the second one goes on with what the first one saved
+            files = {file: text.replace("packed by field", f"packed by {packing}")
+                     for file, text in read_files(HERE / "examples/crates").items()}
+            header, source = compile_text(files, "crates")
+            (folder / "crates.h").write_text(header)
+            (folder / "crates.c").write_text(source)
+            subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-pthread", "-Wall", "-Wextra",
+                            "-Werror", f"-I{folder}", str(folder / "crates.c"), str(HERE / "bench/travel.c"), "-o",
+                            str(folder / "travel")], check=True)
+            done = subprocess.run([folder / "travel"] + ["again"] * bool(said), capture_output=True, text=True, cwd=folder)
+            said += done.stdout.splitlines() if done.returncode == 0 else [f"stopped with {done.returncode}", done.stderr]
+            print(done.stderr.strip().replace("\n", ", "))
+        print("saved and went back:", *said, sep="\n  ")
+    return len(said) == 3 and len(set(said)) == 1
 
 
 def watch(files, folder, steps, extra=()):
@@ -60,7 +83,8 @@ def watch(files, folder, steps, extra=()):
     subprocess.run(["cc", "-std=gnu11", "-O1", "-ffp-contract=off", "-fwrapv", "-pthread", *extra, f"-I{folder}",
                     str(folder / "pong.c"), str(HERE / "bench/watch_pong.c"), "-lm", "-o", str(folder / "watch")],
                    check=True)
-    done = subprocess.run([folder / "watch", str(steps)], capture_output=True, text=True)
+    done = subprocess.run([folder / "watch", str(steps)], capture_output=True, text=True,
+                          cwd=HERE / "examples/pong")
     return done.returncode == 0, (done.stdout + done.stderr).strip()
 
 
@@ -94,8 +118,10 @@ def main():
     print("Same game in both packings:", "yes" if all(same) else "NO")
     heap = heap_is_safe()
     print("Same heap every way:", "yes" if heap else "NO")
+    travel = time_travel()
+    print("Same future after going back, also in a new run with another packing:", "yes" if travel else "NO")
     orders = together_is_safe(int(sys.argv[1]) if len(sys.argv) > 1 else 20)
-    return 0 if all(same) and heap and orders else 1
+    return 0 if all(same) and heap and travel and orders else 1
 
 
 if __name__ == "__main__":

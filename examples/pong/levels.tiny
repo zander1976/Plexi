@@ -1,20 +1,14 @@
 // What is on the court. Win and you go to the next level, lose and you play the same one again.
-// A level is only a list of places for crates, so a new level is a few more lines in start.
-
-constant last_level = 3
-
-layout spot {
-    int   level
-    float x
-    float y
-    float half
-}
+//
+// Every level is a drawing in the folder levels, which you can change in any text editor. o is a small crate,
+// O a bigger one and # the biggest. The rest is empty. One letter is 10 wide and 20 high.
+// To make a new level, add a file with the next number. The drawing is read each time a level begins.
 
 memory {
     current = int
     made    = int               // how many crates there ever were. A number is never used twice, so a
                                 // late message can never reach the wrong crate
-    spots   = room for 100 spot
+    drawing = room for 10000 byte
 }
 
 when physics announces touch as hit where my_kind == is_crate and other_kind == is_goal and began == 1 {
@@ -24,7 +18,6 @@ when physics announces touch as hit where my_kind == is_crate and other_kind == 
 when points announces won as it {
     choose {
         when it.side == right_side { set_up(current) }
-        when current == last_level { set_up(1) }
         otherwise { set_up(current + 1) }
     }
 }
@@ -43,44 +36,39 @@ def take_away(int number) {
     tell physics leave(is_crate, number)
 }
 
-def set_up(int wanted) {
+def add_crate(float x, float y, float half) {
+    tell physics appear(body(is_crate, made, vec3(x, y, 0), vec3(0, 0, 0), vec3(half, half, 0), 0.4, 0.96, 1,
+                             physics.any_pace()))
+    made = made + 1
+}
+
+// After the last level there is no file, and then it starts again at 1.
+def read_drawing(int wanted) {
     current = wanted
+    load drawing from "levels/", wanted, ".txt" otherwise {
+        current = 1
+        load drawing from "levels/1.txt" otherwise { stop "cannot read levels/1.txt" }
+    }
+}
+
+def set_up(int wanted) {
     in order physics.bodies as thing where kind == is_crate { take_away(thing.number) }
-    in order spots as it where level == wanted {
-        tell physics appear(body(is_crate, made, vec3(it.x, it.y, 0), vec3(0, 0, 0),
-                                 vec3(it.half, it.half, 0), 0.4, 0.96, 1, physics.any_pace()))
-        made = made + 1
+    read_drawing(wanted)
+    x = 0.0
+    y = 50.0
+    in order drawing as letter {
+        when letter == "o" { add_crate(x, y, 16) }
+        when letter == "O" { add_crate(x, y, 20) }
+        when letter == "#" { add_crate(x, y, 22) }
+        x = x + 10
+        when letter == newline {
+            x = 0
+            y = y + 20
+        }
     }
 }
 
 def start() {
-    clear spots
-    // 1: a gate
-    add spot(1, 400, 150, 22) to spots
-    add spot(1, 400, 210, 16) to spots
-    add spot(1, 400, 430, 16) to spots
-    add spot(1, 400, 490, 22) to spots
-    // 2: two rows
-    add spot(2, 330, 130, 16) to spots
-    add spot(2, 330, 230, 22) to spots
-    add spot(2, 330, 410, 22) to spots
-    add spot(2, 330, 510, 16) to spots
-    add spot(2, 470, 130, 16) to spots
-    add spot(2, 470, 230, 22) to spots
-    add spot(2, 470, 410, 22) to spots
-    add spot(2, 470, 510, 16) to spots
-    // 3: a diamond around the ball
-    add spot(3, 400, 160, 20) to spots
-    add spot(3, 460, 215, 20) to spots
-    add spot(3, 520, 270, 20) to spots
-    add spot(3, 520, 370, 20) to spots
-    add spot(3, 460, 425, 20) to spots
-    add spot(3, 400, 480, 20) to spots
-    add spot(3, 340, 425, 20) to spots
-    add spot(3, 280, 370, 20) to spots
-    add spot(3, 280, 270, 20) to spots
-    add spot(3, 340, 215, 20) to spots
-
     add_wall(1, 45)
     add_wall(2, 595)
     add_goal(left_side, -40)

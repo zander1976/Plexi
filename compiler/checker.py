@@ -10,6 +10,7 @@ NUMBERS = ("int", "float")
 BASIC = ("int", "float", "bool", "byte", "text")
 BYTES = {"newline": 10, "tab": 9, "carriage_return": 13, "quote": 34}     # hard to type inside quotes
 VEC3 = [tree.Field("float", axis, 0) for axis in "xyz"]
+EVERYTHING = "everything"
 MAILBOX = 1000          # how many messages of one kind can wait. Too many stops the program with a message
 TOUCHING = "touching "   # goes before the name of a group, see meaning.py
 RESERVED = set("""auto break case char const continue default do double else enum extern for goto if
@@ -331,6 +332,8 @@ class FunctionChecker:
             return self.add(node)
         if isinstance(node, tree.Load):
             return self.load(node)
+        if isinstance(node, tree.Save):
+            return self.save(node)
         if isinstance(node, tree.Stop):
             return meaning.Stop(node.message, node.line)
         if isinstance(node, tree.InOrder):
@@ -412,15 +415,45 @@ class FunctionChecker:
 
     def load(self, node):
         self.changes_memory(node.line)
-        name, group = self.group_named(node.group, node.line)
-        self.must_be_mine(name, node.line)
-        if group.type != "byte" or not group.is_room:
-            raise CompileError(node.line, "for now a file can only be loaded into 'room for' bytes")
-        path = self.one(node.path, "text", node.line)
-        if contains(path, meaning.Part):
+        name = self.whole_memory(node.group, node.line)
+        if name == EVERYTHING:
+            self.result.resizes |= set(self.module.groups)
+        else:
+            self.must_be_mine(name, node.line)
+            if self.module.groups[name].is_room:
+                self.resizes(name)
+        return meaning.Load(name, self.file_name(node), self.block(node.otherwise), node.line)
+
+    def save(self, node):
+        if self.source.returns:
+            raise CompileError(node.line, f"'{self.source.name}' returns a value, so it cannot save anything")
+        name = self.whole_memory(node.group, node.line)
+        if name != EVERYTHING:
+            self.can_read(name, node.line)
+        return meaning.Save(name, self.file_name(node), self.block(node.otherwise), node.line)
+
+    def whole_memory(self, name, line):
+        """A group, one single thing, or everything: all memory of all files, also messages that still wait."""
+        full = self.module.find(self.file, name)
+        if name == EVERYTHING and full not in self.module.groups:
+            if self.file != "main":
+                raise CompileError(line, "only main can save or load everything, because it belongs to all files")
+            self.result.touches_memory = True
+            return name
+        if full not in self.module.groups:
+            raise CompileError(line, f"'{name}' is not in memory")
+        self.result.touches_memory = True
+        return full
+
+    def file_name(self, node):
+        pieces = [self.expression(piece) for piece in node.path]
+        if pieces[0].type != "text":
+            raise CompileError(node.line, "a file name starts with text, like \"levels/\", number, \".txt\"")
+        if any(p.type not in ("text", "int") or p.group is not None for p in pieces):
+            raise CompileError(node.line, "a file name is made of text and ints")
+        if contains(pieces, meaning.Part):
             raise CompileError(node.line, "a file name cannot be a part of memory yet")
-        self.resizes(name)
-        return meaning.Load(name, path, self.block(node.otherwise))
+        return pieces
 
     def in_order(self, node):
         name, group = self.group_named(node.group, node.line)

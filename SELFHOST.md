@@ -35,7 +35,7 @@ Two places need care:
 Needed, in this order:
 1. Done: `repeat until question { }`, for closing several unfinished things on one token, searching for a name.
 2. Adding text to bytes (`add "return " to out`), today only one byte at a time.
-3. `save out to path otherwise { }`: the partner of `load`.
+3. Done: `save out to path otherwise { }`, the partner of `load`.
 4. Writing an int as digits, for line numbers and counts.
 5. A `start` that receives the file name, so no C `main` is needed.
 

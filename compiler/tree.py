@@ -133,9 +133,17 @@ class Add:              # add token(1, 2) to tokens
 
 
 @dataclass
-class Load:             # load source from path otherwise { ... }
+class Load:             # load source from "levels/", number, ".txt" otherwise { ... }
     group: str
-    path: object
+    path: list          # text and ints, put behind each other
+    otherwise: list
+    line: int
+
+
+@dataclass
+class Save:             # save source to path otherwise { ... }
+    group: str
+    path: list
     otherwise: list
     line: int
 

@@ -83,7 +83,7 @@ def is_keyword(text word) -> bool {
             word == "remove" or word == "where" or word == "sum" or word == "packed" or
             word == "by" or word == "and" or word == "or" or word == "not" or
             word == "many" or word == "constant" or word == "room" or word == "for" or
-            word == "load" or word == "from" or word == "otherwise" or word == "stop" or
+            word == "load" or word == "save" or word == "from" or word == "otherwise" or word == "stop" or
             word == "in" or word == "order" or word == "as" or word == "at" or
             word == "choose" or word == "when" or word == "add" or word == "to" or
             word == "count" or word == "part" or word == "repeat" or

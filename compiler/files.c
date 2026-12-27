@@ -40,10 +40,15 @@ static uint8_t *read_file_(const piece_ *pieces, int count, size_t most, size_t 
 {
     char name[LONGEST_NAME_];
     FILE *file = file_name_(name, pieces, count) ? fopen(name, "rb") : NULL;
-    uint8_t *data = file ? malloc(most + 1) : NULL;
+    long size = file && fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
+    uint8_t *data = NULL;
+    if (size >= 0 && (unsigned long)size <= most && fseek(file, 0, SEEK_SET) == 0) {
+        data = malloc((size_t)size + 1);
+    }
     if (data) {
-        *got = fread(data, 1, most + 1, file);
-        if (*got > most || ferror(file)) {
+        *got = fread(data, 1, (size_t)size + 1, file);
+        data[size] = 0;         /* so the lines at the start can be read as text */
+        if (*got != (size_t)size || ferror(file)) {
             free(data);
             data = NULL;
         }
@@ -122,18 +127,3 @@ MAYBE static bool save_end_(const char *name, FILE *file)
     return good;
 }
 
-/* Steps over one group in a file with everything. False if that cannot be right. */
-MAYBE static bool skip_(const uint8_t **data, const uint8_t *end, int32_t least, int32_t most, size_t each)
-{
-    int32_t count;
-    if ((size_t)(end - *data) < sizeof count) {
-        return false;
-    }
-    memcpy(&count, *data, sizeof count);
-    *data += sizeof count;
-    if (count < least || count > most || (size_t)(end - *data) < (size_t)count * each) {
-        return false;
-    }
-    *data += (size_t)count * each;
-    return true;
-}

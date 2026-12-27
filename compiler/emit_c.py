@@ -1,5 +1,5 @@
 """Step 4: meaning in, plain C out. This is the only file that knows about packing.
-files.c, threads.c and touching.c are put in front of programs that need them."""
+files.c, everything.c, threads.c and touching.c are put in front of programs that need them."""
 import re
 from pathlib import Path
 
@@ -54,6 +54,7 @@ MAYBE static inline bool same_text_(text a, text b)
 
 THREADS = (Path(__file__).parent / "threads.c").read_text()
 FILES = (Path(__file__).parent / "files.c").read_text()
+LOAD_EVERYTHING = (Path(__file__).parent / "everything.c").read_text()
 FIND_TOUCHING = (Path(__file__).parent / "touching.c").read_text()
 
 
@@ -62,7 +63,8 @@ def c_type(name):
 
 
 class Emitter:
-    def __init__(self, module, name):
+    def __init__(self, module, name, is_live=False):
+        self.is_live = is_live
         self.module = module
         self.name = name
         self.searched = {n.memory for n in find_all([f.body for f in module.functions], meaning.InPairs)}
@@ -82,6 +84,9 @@ class Emitter:
             if name not in self.module.hidden:
                 out += [line + ";" for line in self.door_signatures(name)]
         out += [self.signature(f) + ";" for f in self.module.functions if f.name not in self.module.hidden]
+        if self.is_live:
+            out += [f"bool {self.name}_live_keep_(const char *path);", f"bool {self.name}_live_back_(const char *path);",
+                    f"void {self.name}_live_stop_(void);"]
         return "\n".join(out + ["", "#endif", ""])
 
     def source(self):
@@ -89,11 +94,15 @@ class Emitter:
                "#include <string.h>", SUPPORT]
         # The code of the functions comes first, to know what it needs.
         functions = [line for function in self.module.functions for line in FunctionEmitter(self, function).lines()]
-        if any(find_all([f.body for f in self.module.functions], (meaning.Load, meaning.Save))):
+        files = list(find_all([f.body for f in self.module.functions], (meaning.Load, meaning.Save)))
+        needs_everything = self.is_live or any(n.memory == EVERYTHING for n in files)
+        everything = self.everything() if needs_everything else []
+        self.uses_threads = bool(self.searched) or any("each_row_(" in line or "run_together_(" in line for line in functions)
+        if files or needs_everything:
             out.append(FILES)
-        everything = self.everything() if any(
-            n.memory == EVERYTHING for n in find_all([f.body for f in self.module.functions], (meaning.Load, meaning.Save))) else []
-        if self.searched or any("each_row_(" in line or "run_together_(" in line for line in functions):
+        if needs_everything:
+            out.append(LOAD_EVERYTHING)
+        if self.uses_threads:
             out.append(THREADS)
         if self.searched:
             out.append(FIND_TOUCHING)
@@ -101,7 +110,7 @@ class Emitter:
             out += self.group(name)
         out += everything
         out += [self.signature(f) + ";" for f in self.module.functions if f.name in self.module.hidden]
-        return "\n".join(out + functions)
+        return "\n".join(out + functions + (self.live_doors() if self.is_live else []))
 
     def signature(self, function):
         params = ", ".join(f"{c_type(p.type)} {p.name}" for p in function.params) or "void"
@@ -112,11 +121,12 @@ class Emitter:
 
     def shape(self, kind):
         """What one item looks like, for the first line of a file. Bytes are kept as they are."""
-        def words(kind):
-            if kind == "vec3" or kind not in self.module.layouts:
-                return kind
-            return "{" + ", ".join(f"{words(f.type)} {f.name}" for f in self.module.layouts[kind]) + "}"
-        return "NULL" if kind == "byte" else f'"{words(kind)}"'
+        return "NULL" if kind == "byte" else f'"{self.words(kind)}"'
+
+    def words(self, kind):
+        if kind == "vec3" or kind not in self.module.layouts:
+            return kind
+        return "{" + ", ".join(f"{self.words(f.type)} {f.name}" for f in self.module.layouts[kind]) + "}"
 
     def everything(self):
         """Functions that turn all memory into one row of bytes and back: for each group how many, then the items.
@@ -126,27 +136,40 @@ class Emitter:
         most = sum(4 + (group.count or 1) * size_of(group.type, self.module.layouts) for _, group, _ in groups)
         if most >= 2**31:
             raise CompileError(1, "everything together is more than 2 GB, and that is too big to save at once")
-        shape = ", ".join(f"{group.count or 1} {self.shape(group.type).strip(chr(34)).replace('NULL', 'byte')} {name}"
-                          for name, group, _ in groups)
-        size, write, check, read = [], [], [], []
+        shape = ", ".join(f"{'room ' * group.is_room}{group.count or 1} {self.words(group.type)} {name}" for name, group, _ in groups)
+        size, write, setters, table = [], [], [], []
         for name, group, kind in groups:
-            count = group.count or 1
-            loop = f"    for (int32_t row_ = 0; row_ < {name}_count; row_++) {{"
             size.append(f"    size += sizeof(int32_t) + (size_t){name}_count * sizeof({kind});")
-            write += [f"    fwrite(&{name}_count, sizeof(int32_t), 1, file);", loop,
+            write += [f"    fwrite(&{name}_count, sizeof(int32_t), 1, file);",
+                      f"    for (int32_t row_ = 0; row_ < {name}_count; row_++) {{",
                       f"        const {kind} item = {self.whole_item(name, 'row_')};",
                       "        fwrite(&item, sizeof item, 1, file);", "    }"]
-            check.append(f"    good = good && skip_(&data, end, {0 if group.is_room else count}, {count}, sizeof({kind}));")
-            read += [f"    memcpy(&{name}_count, data, sizeof(int32_t));", "    data += sizeof(int32_t);", loop,
-                     f"        {kind} item;", "        memcpy(&item, data, sizeof item);", "        data += sizeof item;",
-                     *["        " + line for line in self.write_item(name, "row_", "item")], "    }",
-                     *["    " + line for line in self.moved(name)]]
-        return [f'static const char everything_shape_[] = "everything {{{shape}}}";', f"enum {{ EVERYTHING_MOST_ = {most} }};", "",
+            setters += [f"MAYBE static void {name}_set_(const uint8_t *items, int32_t count)", "{",
+                        *[f"    {name}_count = count;"] * group.is_room,
+                        "    for (int32_t row_ = 0; row_ < count; row_++) {", f"        {kind} item;",
+                        "        memcpy(&item, items + (size_t)row_ * sizeof item, sizeof item);",
+                        *["        " + line for line in self.write_item(name, "row_", "item")], "    }",
+                        *["    " + line for line in self.moved(name)], "}", ""]
+            table.append(f'    {{"{name}", "{self.words(group.type)}", {0 if group.is_room else group.count or 1}, '
+                         f"{group.count or 1}, sizeof({kind}), {name}_set_}},")
+        return [f'MAYBE static const char everything_shape_[] = "everything {{{shape}}}";', "",
                 "MAYBE static int32_t everything_size_(void)", "{", "    size_t size = 0;", *size, "    return (int32_t)size;", "}", "",
-                "MAYBE static void everything_write_(FILE *file)", "{", *write, "}", "",
-                "MAYBE static bool everything_fits_(const uint8_t *data, int32_t size)", "{",
-                "    const uint8_t *end = data + size;", "    bool good = true;", *check, "    return good && data == end;", "}", "",
-                "MAYBE static void everything_read_(const uint8_t *data)", "{", *read, "}", ""]
+                "MAYBE static void everything_write_(FILE *file)", "{", *write, "}", "", *setters,
+                "MAYBE static const memory_ everything_[] = {", *table, "};",
+                f"enum {{ MEMORIES_ = {len(groups)} }};", ""]
+
+    def live_doors(self):
+        """What host/game.c needs to carry all memory over from one version of the program to the next."""
+        stop = "    stop_threads_();" if self.uses_threads else "    /* there are no threads */"
+        return [f"bool {self.name}_live_keep_(const char *path)", "{",
+                "    const piece_ pieces[] = {{.words = {(const uint8_t *)path, (int32_t)strlen(path)}}};",
+                "    char name[LONGEST_NAME_];",
+                "    FILE *file = save_start_(name, pieces, 1, everything_shape_, everything_size_());",
+                "    if (file) {", "        everything_write_(file);", "    }", "    return save_end_(name, file);", "}", "",
+                f"bool {self.name}_live_back_(const char *path)", "{",
+                "    const piece_ pieces[] = {{.words = {(const uint8_t *)path, (int32_t)strlen(path)}}};",
+                '    return load_everything_(pieces, 1, everything_, MEMORIES_, "going on");', "}", "",
+                f"void {self.name}_live_stop_(void)", "{", stop, "}", ""]
 
     def by_field(self, name):
         group = self.module.groups[name]
@@ -332,11 +355,8 @@ class FunctionEmitter:
         return f"{name}, {len(node.path)}"
 
     def load_everything(self, node):
-        path, size, data = self.file_name(node), self.temp(), self.temp()
-        self.write(f"int32_t {size};", f"uint8_t *{data} = load_({path}, everything_shape_, 1, 0, EVERYTHING_MOST_, &{size}, "
-                                       f'"{self.line(node.line)}");',
-                   f"const bool {data}good = {data} && everything_fits_({data}, {size});",
-                   f"if ({data}good) {{", f"    everything_read_({data});", "}", f"free({data});", f"if (!{data}good) {{")
+        path = self.file_name(node)
+        self.write(f'if (!load_everything_({path}, everything_, MEMORIES_, "{self.line(node.line)}")) {{')
         self.block(node.otherwise)
         self.write("}")
 
@@ -614,6 +634,6 @@ class FunctionEmitter:
         return f"({left} {op} {right})"
 
 
-def emit(module, name):
-    emitter = Emitter(module, name)
+def emit(module, name, is_live=False):
+    emitter = Emitter(module, name, is_live)
     return emitter.header(), emitter.source()

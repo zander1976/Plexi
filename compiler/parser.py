@@ -106,9 +106,12 @@ class Parser:
     def constant(self):
         name = self.name("a constant name")
         self.expect("=")
+        sign = "-" if self.accept("-") else ""
         if self.now.kind not in ("int", "float"):
             raise CompileError(self.now.line, "a constant must be a plain number")
-        return tree.Constant(name.text, self.atom(), name.line)
+        number = self.atom()
+        number.text = sign + number.text
+        return tree.Constant(name.text, number, name.line)
 
     def layout(self):
         name = self.name("a layout name")

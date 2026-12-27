@@ -30,6 +30,8 @@ static struct {
     pthread_cond_t wake, done;
     job_ *jobs;
     int helpers, working;           /* all there are, and those that have something to do */
+    pthread_t threads[MOST_HELPERS_];
+    bool stop;
     atomic_int round;               /* goes up with every new job */
 } pool_ = {.lock = PTHREAD_MUTEX_INITIALIZER, .wake = PTHREAD_COND_INITIALIZER, .done = PTHREAD_COND_INITIALIZER};
 
@@ -60,7 +62,7 @@ static void *helper_(void *unused)
 {
     (void)unused;
     pthread_mutex_lock(&pool_.lock);
-    for (;;) {
+    while (!pool_.stop) {
         job_ *job = pool_.jobs;
         while (job && (job->joined >= job->most || atomic_load(&job->next) >= job->count)) {
             job = job->after;
@@ -88,6 +90,7 @@ static void *helper_(void *unused)
             pthread_cond_wait(&pool_.wake, &pool_.lock);
         }
     }
+    pthread_mutex_unlock(&pool_.lock);
     return NULL;
 }
 
@@ -123,11 +126,9 @@ static int64_t share_(job_ *job, int64_t expected)
     }
     job->most = wanted;
     while (pool_.helpers < wanted) {
-        pthread_t thread;
-        if (pthread_create(&thread, NULL, helper_, NULL) != 0) {
+        if (pthread_create(&pool_.threads[pool_.helpers], NULL, helper_, NULL) != 0) {
             break;
         }
-        pthread_detach(thread);
         pool_.helpers++;
     }
     job->after = pool_.jobs;
@@ -184,6 +185,21 @@ MAYBE static void each_row_(void (*work)(int32_t, int32_t, const void *), const 
         work(0, count, given);
     }
     *took = clock_() - start;
+}
+
+/* Before this program is replaced by a newer version of itself. */
+MAYBE static void stop_threads_(void)
+{
+    pthread_mutex_lock(&pool_.lock);
+    pool_.stop = true;
+    atomic_fetch_add(&pool_.round, 1);
+    pthread_cond_broadcast(&pool_.wake);
+    pthread_mutex_unlock(&pool_.lock);
+    for (int i = 0; i < pool_.helpers; i++) {
+        pthread_join(pool_.threads[i], NULL);
+    }
+    pool_.helpers = 0;
+    pool_.stop = false;
 }
 
 typedef struct {

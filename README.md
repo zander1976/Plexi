@@ -14,10 +14,27 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 test_lexer.py                  compare the lexer written in tiny with the Python one
     python3 bench/threads.py               see when running files at the same time helps
     python3 bench/crates.py                how fast a heap of crates moves, next to handwritten C
+    python3 test_live.py                   change a game while it runs, and break it on purpose
     python3 test_game.py                   the games play out the same in both packings
 
 Needs Python 3 and gcc or clang, on Linux or macOS. Games need SDL2. `measure.py` also counts cache
 misses if valgrind is installed. `SELFHOST.md` is the plan for writing tiny in tiny.
+
+## Change a game while you play it
+
+    python3 play.py examples/crates            play, and edit the files meanwhile
+    python3 play.py examples/crates release    the fastest version, in build/release, to keep or give away
+
+Save a file and the game goes on with it after about 0.2 seconds. That is a quick build. A good one takes
+over a moment later. Nothing is interpreted, and both give exactly the same answers.
+
+- All memory moves along by name. A new field is 0. A renamed one is a new one.
+- `start()` is not done again, so what it sets stays as it was. Press R to start over.
+- With a mistake in the code, the old version keeps running. The mistake is in the terminal and in the title.
+- If the game stops or is stuck, change something. It goes on in a new window, from at most a second before.
+
+`live.py` watches and builds. The window (`host/sdl.c`) only knows the game through `host/game.h`, so the game
+can be replaced while the window stays open. `test_live.py` tests all this without a window.
 
 ## Games
 
@@ -33,7 +50,7 @@ and reacts to what it cares about. A new rule never means changing physics or an
 
 text -> `lexer` -> tokens -> `parser` -> tree -> `checker` -> meaning -> `together` -> meaning -> `emit_c` -> C
 
-Each step is one file. Only `emit_c.py` knows about packing. `files.c`, `threads.c` and `touching.c` are put in front of
+Each step is one file. Only `emit_c.py` knows about packing. `files.c`, `everything.c`, `threads.c` and `touching.c` are put in front of
 programs that need them. `bench/` holds the handwritten C.
 
 ## More than one file
@@ -130,7 +147,7 @@ Handwritten C on one core takes 0.6 ms, because it works out each pair once. Wit
 - If anything is wrong, `otherwise` runs and memory has not changed. The file can be missing, too big, damaged,
   or made for other fields. Those last two are also reported.
 - What is in a file does not depend on packing. Change the packing and old files still work. Change the fields
-  and they do not.
+  and they do not, except in a file with `everything`: there all memory and all fields are found by name.
 - `everything` is all memory of all files, also messages that still wait. Go back to it and the same
   things happen again, exactly. Only main can do this.
 - Nothing can be saved inside `together`, because another file could be loading it. Loading is fine.

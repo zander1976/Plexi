@@ -1,23 +1,27 @@
-/* Opens a window and runs a game written in tiny. Built by play.py, which sets GAME and GAME_HEADER.
+/* Opens a window and runs a game written in tiny. Built by play.py.
  *
- * The two only meet in memory:
- *   controls   filled in here before every update
- *   boxes      drawn here after every update
+ * The two only meet in memory, see game.h and game.c:
+ *   controls   filled in before every update
+ *   boxes      drawn after every update
  *   score      shown in the window title
  *
  *     run                       play
  *     run 600 picture.bmp       no window: 600 frames with made-up input, then save the last one.
- *                               Everything is fixed, so the same game always prints the same line. */
-#include GAME_HEADER
+ *                               Everything is fixed, so the same game always prints the same line.
+ *     run live FILE             play, and do what is asked on stdin. live.py uses this, see there.
+ *                               FILE is where all memory goes once a second, and with every new version */
 #include <SDL.h>
+#include <dlfcn.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
-
-#define JOIN_(a, b) a##_##b
-#define JOIN(a, b) JOIN_(a, b)
-#define GAME_(name) JOIN(GAME, name)
+#include <string.h>
+#include <unistd.h>
+#include "game.h"
 
 enum { WIDTH = 800, HEIGHT = 600 };
+
+static host_game game;
 
 static uint32_t seed = 1;
 
@@ -29,13 +33,12 @@ static float random_float(void)     /* xorshift, from 0 up to but not including 
     return (float)(seed >> 8) / 16777216.0f;
 }
 
-static void step(buttons now, float dt)      /* everything in now is set, except luck */
+static void step(host_buttons now, float dt) /* everything in now is set, except luck */
 {
-    now.luck.x = random_float();
-    now.luck.y = random_float();
-    now.luck.z = random_float();
-    GAME_(controls_put)(0, now);
-    GAME_(update)(dt);
+    for (int i = 0; i < 3; i++) {
+        now.luck[i] = random_float();
+    }
+    game.step(&now, dt);
 }
 
 static uint8_t shade(float value)
@@ -47,10 +50,10 @@ static void draw(SDL_Renderer *renderer)
 {
     SDL_SetRenderDrawColor(renderer, 12, 12, 20, 255);
     SDL_RenderClear(renderer);
-    for (int32_t i = 0; i < GAME_(boxes_count)(); i++) {
-        box b = GAME_(boxes_get)(i);
+    for (int32_t i = 0; i < game.boxes(); i++) {
+        host_box b = game.box(i);
         SDL_FRect area = {b.x, b.y, b.width, b.height};
-        SDL_SetRenderDrawColor(renderer, shade(b.color.x), shade(b.color.y), shade(b.color.z), 255);
+        SDL_SetRenderDrawColor(renderer, shade(b.red), shade(b.green), shade(b.blue), 255);
         SDL_RenderFillRectF(renderer, &area);
     }
 }
@@ -61,19 +64,21 @@ static int failed(void)
     return 1;
 }
 
+#ifndef GAME_IS_LIVE
 static int rehearse(int frames, const char *picture)
 {
+    game = host_game_doors;
     uint64_t checksum = 14695981039346656037u;
-    GAME_(start)();
+    game.start();
     for (int frame = 0; frame < frames; frame++) {
         int goes_right = frame / 90 % 2 == 0;
-        buttons now = {0};
+        host_buttons now = {0};
         now.left = now.up = !goes_right;
         now.right = now.down = goes_right;
         now.fire = 1;
         step(now, 1.0f / 60);
-        for (int32_t i = 0; i < GAME_(boxes_count)(); i++) {
-            box b = GAME_(boxes_get)(i);
+        for (int32_t i = 0; i < game.boxes(); i++) {
+            host_box b = game.box(i);
             const unsigned char *bytes = (const unsigned char *)&b;
             for (size_t at = 0; at < sizeof b; at++) {
                 checksum = (checksum ^ bytes[at]) * 1099511628211u;
@@ -90,10 +95,86 @@ static int rehearse(int frames, const char *picture)
     if (SDL_SaveBMP(surface, picture) != 0) {
         return failed();
     }
-    printf("score %d, boxes %d, checksum %016llx\n", GAME_(score_get)(0), GAME_(boxes_count)(),
+    printf("score %d, boxes %d, checksum %016llx\n", game.score(), game.boxes(),
            (unsigned long long)checksum);
     return 0;
 }
+#endif
+
+#ifdef GAME_IS_LIVE
+static const char *memory_file;         /* NULL if this is not live */
+static void *library;
+static char wrong[200];                 /* what is wrong with the newest version, for the title */
+
+/* Lets another version of the game go on where this one is. */
+static bool change_game(const char *path, bool carries_on)
+{
+    void *newer = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    const host_game *doors = newer ? dlsym(newer, "host_game_doors") : NULL;
+    if (!doors) {
+        fprintf(stderr, "%s\n", dlerror());
+        return false;
+    }
+    if (library) {
+        if (carries_on) {
+            game.keep(memory_file);
+        }
+        game.stop();
+        dlclose(library);
+    }
+    library = newer;
+    game = *doors;
+    if (!carries_on || !game.back(memory_file)) {
+        game.start();
+    }
+    return true;
+}
+
+/* One question on every line, and one line as the answer. */
+static bool answer(char *line)
+{
+    if (strncmp(line, "go on with ", 11) == 0) {
+        wrong[0] = 0;
+        printf("%s\n", change_game(line + 11, true) ? "yes" : "no");
+    } else if (strncmp(line, "start with ", 11) == 0) {
+        printf("%s\n", change_game(line + 11, false) ? "yes" : "no");
+    } else if (strncmp(line, "wrong ", 6) == 0) {
+        snprintf(wrong, sizeof wrong, "%s", line + 6);
+        printf("yes\n");
+    } else if (strcmp(line, "keep") == 0) {
+        printf("%s\n", game.keep(memory_file) ? "yes" : "no");
+    } else {
+        return false;
+    }
+    fflush(stdout);
+    return true;
+}
+
+/* False if nobody is there any more. */
+static bool listen(void)
+{
+    static char lines[8192];
+    static size_t length;
+    struct pollfd input = {.fd = STDIN_FILENO, .events = POLLIN};
+    while (poll(&input, 1, library ? 0 : 1000) > 0) {
+        ssize_t got = read(STDIN_FILENO, lines + length, sizeof lines - 1 - length);
+        if (got <= 0) {
+            return false;
+        }
+        length += (size_t)got;
+        lines[length] = 0;
+        for (char *end; (end = strchr(lines, '\n'));) {
+            *end = 0;
+            if (!answer(lines)) {
+                return false;
+            }
+            length -= (size_t)(end + 1 - lines);
+            memmove(lines, end + 1, length + 1);
+        }
+    }
+    return true;
+}
+#endif
 
 static int play(void)
 {
@@ -108,7 +189,17 @@ static int play(void)
     }
     SDL_RenderSetLogicalSize(renderer, WIDTH, HEIGHT);
     seed = (uint32_t)SDL_GetPerformanceCounter() | 1;
-    GAME_(start)();
+#ifdef GAME_IS_LIVE
+    while (!library) {
+        if (!listen()) {
+            return 1;
+        }
+    }
+    int frame = 0;
+#else
+    game = host_game_doors;
+    game.start();
+#endif
     uint64_t before = SDL_GetPerformanceCounter();
     int32_t shown = -1;
     for (;;) {
@@ -119,25 +210,49 @@ static int play(void)
                 SDL_Quit();
                 return 0;
             }
+#ifdef GAME_IS_LIVE
+            if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_r && !event.key.repeat) {
+                printf("again\n");        /* live.py will tell us to start with a fresh copy */
+                fflush(stdout);
+            }
+#endif
         }
+#ifdef GAME_IS_LIVE
+        if (!listen()) {
+            SDL_Quit();
+            return 0;
+        }
+        if (++frame % 60 == 0) {
+            game.keep(memory_file);         /* if the game stops or hangs, it can go on from here */
+        }
+#endif
         uint64_t now = SDL_GetPerformanceCounter();
         float dt = (float)(now - before) / (float)SDL_GetPerformanceFrequency();
         before = now;
         const uint8_t *keys = SDL_GetKeyboardState(NULL);
-        buttons pressed = {0};
+        host_buttons pressed = {0};
         pressed.left = keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A];
         pressed.right = keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D];
         pressed.up = keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W];
         pressed.down = keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S];
         pressed.fire = keys[SDL_SCANCODE_SPACE];
-#ifdef GAME_KEEPS                               /* play.py looks if controls has keep and back */
         pressed.keep = keys[SDL_SCANCODE_F5];
         pressed.back = keys[SDL_SCANCODE_F9];
-#endif
         step(pressed, dt > 0.05f ? 0.05f : dt);     /* a long pause is not one huge step */
-        if (GAME_(score_get)(0) != shown) {
+#ifdef GAME_IS_LIVE
+        static char shown_wrong[sizeof wrong];
+        if (strcmp(wrong, shown_wrong) != 0) {
+            strcpy(shown_wrong, wrong);
+            shown = game.score() + 1;       /* so the title is written again */
+        }
+        if (game.score() != shown && wrong[0]) {
+            shown = game.score();
+            SDL_SetWindowTitle(window, wrong);
+        }
+#endif
+        if (game.score() != shown) {
             char title[64];
-            shown = GAME_(score_get)(0);
+            shown = game.score();
             snprintf(title, sizeof title, "tiny - score %d", shown);
             SDL_SetWindowTitle(window, title);
         }
@@ -148,5 +263,19 @@ static int play(void)
 
 int main(int argc, char **argv)
 {
+#ifdef GAME_IS_LIVE
+    if (argc != 3 || strcmp(argv[1], "live") != 0) {
+        return 2;
+    }
+    memory_file = argv[2];
+    return play();
+#else
+#ifdef GAME_FINDS_HOME                      /* a finished game has its files next to it */
+    char *here = SDL_GetBasePath();
+    if (here && chdir(here) != 0) {
+        return failed();
+    }
+#endif
     return argc == 3 ? rehearse(atoi(argv[1]), argv[2]) : play();
+#endif
 }

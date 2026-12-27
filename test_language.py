@@ -1,4 +1,5 @@
 """python3 test_language.py     the rules: right answers in both packings, and clear errors"""
+import random
 import subprocess
 import tempfile
 import unittest
@@ -184,6 +185,10 @@ class Answers(unittest.TestCase):
     def test_minus_a_whole_number_can_be_a_float(self):
         self.check("def f(float x) -> float { return -3 + x - -1 - - -2 }", 'printf("%g", t_f(0));', "-4")
 
+    def test_constants_can_be_negative(self):
+        self.check("constant cold = -4\nconstant low = -0.5\ndef f(float x) -> float { return x - low - cold }",
+                   'printf("%g", t_f(1));', "5.5")
+
     def test_and_stops_early(self):
         self.check("def f(int i) -> bool { return i >= 0 and value.i == 7 }",
                    'printf("%d %d", t_f(-1), t_f(1));', "0 1")
@@ -316,6 +321,77 @@ class Disk(unittest.TestCase):
                 FILE *f = fopen("FOLDER/all", "ab"); fputc(1, f); fclose(f); t_really_back();""".replace("FOLDER", folder) + show)
             self.assertEqual(done.stdout.split(), "-100 201 304 411 201 304 411 -89".split())
             self.assertIn("this file is damaged", done.stderr)
+
+    OLD = """layout spot { float x
+ float y }
+    layout thing { int kind
+ spot where_
+ int gone
+ vec3 color
+ float size
+ int count_ }
+    memory { things = room for 5 thing, packed by field
+        lost = int
+        score = 3 int
+        letters = room for 9 byte }"""
+    NEW = """layout spot { float y
+ float z
+ float x }
+    layout thing { vec3 color
+ float kind
+ int size
+ int fresh
+ spot where_ }
+    memory { letters = room for 9 byte
+        extra = 2 int(7)
+        score = 2 int
+        things = room for 3 thing }"""
+
+    def test_everything_finds_its_place_by_name(self):
+        """Fields moved, gone, new and of another type. Memory gone, new and smaller."""
+        with tempfile.TemporaryDirectory() as folder:
+            both = f'''
+                def keep() {{ save everything to "{folder}/all" otherwise {{ stop "no" }} }}
+                def back() {{ load everything from "{folder}/all" otherwise {{ score.0 = -1 }} }}
+                def letter() {{ add "z" to letters }}'''
+            old = (self.OLD + both + """
+                def add_one(int i) { add thing(i, spot(1.5, 2.5), 9, vec3(1, 2, 3), 7.9, 4) to things }"""
+                   ).replace("where_", "place").replace("count_", "amount")
+            header, source = compile_text(old, "t")
+            done = build_and_run(Path(folder), header, source, """
+                for (int i = 0; i < 4; i++) t_add_one(i);
+                t_letter(); t_letter(); t_score_put(1, 5); t_score_put(2, 6); t_keep();""")
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            header, source = compile_text((self.NEW + both).replace("where_", "place"), "t")
+            show = """t_back(); printf("%d %d %d %d %d ", t_letters_count(), t_extra_get(1), t_score_get(0), t_score_get(1), t_things_count());
+                if (t_things_count()) { thing a = t_things_get(2);
+                printf("%g %g %g %g %d %d %g %g %g", a.color.x, a.color.y, a.color.z, a.kind, a.size, a.fresh, a.place.y, a.place.z, a.place.x); }"""
+            done = build_and_run(Path(folder), header, source, show)
+            self.assertEqual(done.stdout.split(), "2 7 0 5 3 1 2 3 2 7 0 2.5 0 1.5".split())
+            for words in ("things has only room for 3 now, so 1 are gone", "score has only room for 2 now",
+                          "things.fresh is new, so it is 0", "things.z is new"):
+                self.assertIn(words, done.stderr)
+            self.assertNotIn("things.x", done.stderr)
+            # Whatever happens to the file: it is used or it is refused, and nothing breaks.
+            good, luck = Path(folder, "all").read_bytes(), random.Random(1)
+            older = good.replace(b"room ", b"")                 # how it was written before there was live editing
+            Path(folder, "all").write_bytes(older)
+            again = subprocess.run([Path(folder, "run")], capture_output=True, text=True)
+            self.assertEqual(again.stdout, done.stdout)
+            refused = 0
+            for _ in range(600):
+                bad = bytearray(good)
+                for _ in range(luck.randint(1, 3)):
+                    at = luck.randrange(len(bad))
+                    bad[at:at + luck.randint(0, 3)] = luck.choice([b"", b"{", b"}", b" ", b"\0", b"\xff\xff", b"int", b", "])
+                Path(folder, "all").write_bytes(bad)
+                result = subprocess.run([Path(folder, "run")], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+                refused += result.stdout.startswith("0 7 -1 0 0")
+            self.assertGreater(refused, 300)
+            Path(folder, "all").write_bytes(b"made by tiny\neverything {1 int other}\n\x08\0\0\0\1\0\0\0\1\0\0\0")
+            other = subprocess.run([Path(folder, "run")], capture_output=True, text=True)
+            self.assertIn("this file is from another program", other.stderr)
 
     def test_only_main_has_everything(self):
         with self.assertRaises(CompileError) as caught:

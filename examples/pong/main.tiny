@@ -1,0 +1,76 @@
+// Pong in parts. W and S or the up and down arrows to move, escape to quit.
+//
+//   main      the clock. Tells every other file when to run, and holds what the host needs
+//   things    the names of the kinds of thing there are
+//   maths     small questions about numbers. Remembers nothing
+//   physics   where everything is, how it moves, what touches what. Knows nothing about pong
+//   paddles   how both paddles are steered. Remembers nothing
+//   ball      serving, and what a paddle does to the ball
+//   points    who has how many points, and who won
+//   levels    where the crates are in each level
+//   screen    what it all looks like
+//
+// How they talk, which the compiler checks:
+//
+//   ask        read the memory of another file, or call a function that returns a value.
+//              You get the answer right away, and nothing can change.
+//   tell       tell physics jump(is_ball, 0, middle)     one file, please do this
+//   announce   announce goal(left_side, is_ball)         anyone who cares, this happened
+//
+// A file never changes the memory of another file. It reacts to messages in its own turn, before
+// anything else in its update. main gives everyone one turn per step, and since nobody can touch
+// what is not theirs, it does not matter who goes first.
+
+constant step = 0.0083333       // the world always moves 1/120 of a second, however fast the screen is
+
+layout buttons {
+    int  left
+    int  right
+    int  up
+    int  down
+    int  fire
+    vec3 luck                   // three new random numbers from 0 to 1, every frame
+}
+
+layout box {
+    float x
+    float y
+    float width
+    float height
+    vec3  color
+}
+
+memory {
+    controls = buttons          // filled in by the host
+    boxes    = inbox for 3000 box       // drawn by the host
+    score    = int              // shown by the host
+    spare    = float            // time that has passed but is not simulated yet
+}
+
+def start() {
+    spare = 0
+    levels.start()
+    paddles.start()
+    ball.start()
+    screen.start()
+}
+
+def step_world() {
+    paddles.update()
+    ball.update()
+    levels.update()
+    physics.update()
+    points.update()
+    screen.update()
+}
+
+def update(float dt) {
+    spare = spare + dt
+    repeat until spare < step {
+        step_world()
+        spare = spare - step
+    }
+    score = points.tally.left
+    clear boxes
+    screen.draw()
+}

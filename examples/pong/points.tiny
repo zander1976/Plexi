@@ -1,0 +1,48 @@
+// Who has how many points. A ball or a crate that gets past the other side is a point.
+
+constant points_to_win = 5
+
+layout scoreboard {
+    int left
+    int right
+}
+
+layout goal {
+    int side            // the side that gets the point
+    int kind            // the kind of thing that went in
+}
+
+layout won {
+    int side
+}
+
+memory {
+    tally = scoreboard
+}
+
+when physics announces touch as hit where (my_kind == is_goal and began == 1 and
+                                           (other_kind == is_ball or other_kind == is_crate)) {
+    side = other_side(hit.my_number)
+    announce goal(side, hit.other_kind)
+    choose {
+        when side == left_side { tally.left = tally.left + 1 }
+        otherwise { tally.right = tally.right + 1 }
+    }
+}
+
+def win(int side) {
+    announce won(side)
+    tally = scoreboard(0, 0)
+}
+
+def other_side(int side) -> int {
+    return left_side + right_side - side
+}
+
+def update() {
+    choose {
+        when tally.left >= points_to_win { win(left_side) }
+        when tally.right >= points_to_win { win(right_side) }
+        otherwise { }
+    }
+}

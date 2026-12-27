@@ -1,0 +1,87 @@
+// What is on the court. Win and you go to the next level, lose and you play the same one again.
+// A level is only a list of places for crates, so a new level is a few more lines in start.
+
+constant last_level = 3
+
+layout spot {
+    int   level
+    float x
+    float y
+    float half
+}
+
+memory {
+    current = int
+    spots   = room for 100 spot
+}
+
+when physics announces touch as hit where my_kind == is_crate and other_kind == is_goal {
+    take_away(hit.my_number)
+}
+
+when points announces won as it {
+    choose {
+        when it.side == right_side { set_up(current) }
+        when current == last_level { set_up(1) }
+        otherwise { set_up(current + 1) }
+    }
+}
+
+def add_wall(int number, float y) {
+    tell physics appear(body(is_wall, number, vec3(middle_x, y, 0), vec3(0, 0, 0), vec3(400, 5, 0), 0, 0, 1))
+}
+
+def add_goal(int side, float x) {
+    tell physics appear(body(is_goal, side, vec3(x, middle_y, 0), vec3(0, 0, 0), vec3(40, 400, 0), 0, 0, 0))
+}
+
+def take_away(int number) {
+    tell physics leave(is_crate, number)
+}
+
+def set_up(int wanted) {
+    current = wanted
+    in order physics.bodies as thing where kind == is_crate { take_away(thing.number) }
+    in order spots as it at place where level == wanted {
+        tell physics appear(body(is_crate, place, vec3(it.x, it.y, 0), vec3(0, 0, 0),
+                                 vec3(it.half, it.half, 0), 0.4, 0.96, 1))
+    }
+}
+
+def start() {
+    clear spots
+    // 1: a gate
+    add spot(1, 400, 150, 22) to spots
+    add spot(1, 400, 210, 16) to spots
+    add spot(1, 400, 430, 16) to spots
+    add spot(1, 400, 490, 22) to spots
+    // 2: two rows
+    add spot(2, 330, 130, 16) to spots
+    add spot(2, 330, 230, 22) to spots
+    add spot(2, 330, 410, 22) to spots
+    add spot(2, 330, 510, 16) to spots
+    add spot(2, 470, 130, 16) to spots
+    add spot(2, 470, 230, 22) to spots
+    add spot(2, 470, 410, 22) to spots
+    add spot(2, 470, 510, 16) to spots
+    // 3: a diamond around the ball
+    add spot(3, 400, 160, 20) to spots
+    add spot(3, 460, 215, 20) to spots
+    add spot(3, 520, 270, 20) to spots
+    add spot(3, 520, 370, 20) to spots
+    add spot(3, 460, 425, 20) to spots
+    add spot(3, 400, 480, 20) to spots
+    add spot(3, 340, 425, 20) to spots
+    add spot(3, 280, 370, 20) to spots
+    add spot(3, 280, 270, 20) to spots
+    add spot(3, 340, 215, 20) to spots
+
+    add_wall(1, 45)
+    add_wall(2, 595)
+    add_goal(left_side, -40)
+    add_goal(right_side, 840)
+    set_up(1)
+}
+
+// Nothing to do in its turn but react to messages.
+def update() { }

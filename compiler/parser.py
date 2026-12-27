@@ -1,0 +1,331 @@
+"""Step 2: tokens in, tree out. One method per piece of grammar."""
+from . import tree
+from .errors import CompileError
+
+
+class Parser:
+    def __init__(self, tokens):
+        self.tokens = tokens
+        self.at = 0
+
+    # Small helpers
+
+    @property
+    def now(self):
+        return self.tokens[self.at]
+
+    def next(self):
+        token = self.now
+        self.at += 1
+        return token
+
+    def accept(self, text):
+        if self.now.kind in ("symbol", "keyword") and self.now.text == text:
+            return self.next()
+        return None
+
+    def expect(self, text):
+        token = self.accept(text)
+        if token is None:
+            raise CompileError(self.now.line, f"expected '{text}' but found '{self.now.text}'")
+        return token
+
+    def name(self, what):
+        if self.now.kind != "name":
+            raise CompileError(self.now.line, f"expected {what} but found '{self.now.text}'")
+        return self.next()
+
+    def memory_name(self):
+        """touches, or physics.touches for memory in another file"""
+        name = self.name("a memory name").text
+        return f"{name}.{self.name('a memory name').text}" if self.accept(".") else name
+
+    def skip_lines(self):
+        while self.now.kind == "newline":
+            self.next()
+
+    def end_line(self):
+        if self.now.kind == "newline":
+            self.next()
+        elif self.now.text != "}":
+            raise CompileError(self.now.line, f"expected the line to end but found '{self.now.text}'")
+
+    def block(self, read_one):
+        """{ one per line }"""
+        self.expect("{")
+        items = []
+        self.skip_lines()
+        while not self.accept("}"):
+            items.append(read_one())
+            self.end_line()
+            self.skip_lines()
+        return items
+
+    # Top level
+
+    def program(self):
+        constants, layouts, groups, functions, listeners = [], [], [], [], []
+        self.skip_lines()
+        while self.now.kind != "end":
+            if self.accept("layout"):
+                layouts.append(self.layout())
+            elif self.accept("constant"):
+                constants.append(self.constant())
+            elif self.accept("memory"):
+                groups.extend(self.block(self.group))
+            elif self.accept("def"):
+                functions.append(self.function())
+            elif self.accept("when"):
+                listeners.append(self.listener())
+            else:
+                raise CompileError(self.now.line,
+                                   f"expected constant, layout, memory, def or when but found '{self.now.text}'")
+            self.end_line()
+            self.skip_lines()
+        return tree.Program(constants, layouts, groups, functions, listeners)
+
+    def listener(self):
+        line = self.now.line
+        sender = None
+        if not self.accept("told"):
+            sender = self.name("told, or the name of a file").text
+            self.expect("announces")
+        layout = self.name("what kind of message").text
+        self.expect("as")
+        item = self.name("a name for the message").text
+        where = self.expression() if self.accept("where") else None
+        return tree.Listener(sender, layout, item, where, self.block(self.statement), line)
+
+    def message(self):
+        line = self.now.line
+        value = self.atom()
+        if not isinstance(value, tree.Call) or "." in value.name:
+            raise CompileError(line, "a message is written like goal(1, 2), where goal is a layout")
+        return value
+
+    def constant(self):
+        name = self.name("a constant name")
+        self.expect("=")
+        if self.now.kind not in ("int", "float"):
+            raise CompileError(self.now.line, "a constant must be a plain number")
+        return tree.Constant(name.text, self.atom(), name.line)
+
+    def layout(self):
+        name = self.name("a layout name")
+        return tree.Layout(name.text, self.block(self.field), name.line)
+
+    def field(self):
+        if self.now.kind == "int" or self.now.text == "many":
+            raise CompileError(self.now.line, "a count inside a layout is not built yet")
+        kind = self.name("a type")
+        name = self.name("a field name")
+        return tree.Field(kind.text, name.text, name.line)
+
+    def group(self):
+        name = self.name("a memory name")
+        self.expect("=")
+        if self.now.text == "many":
+            raise CompileError(self.now.line, "'many' in memory is not built yet, give a count")
+        is_inbox = self.accept("inbox") is not None
+        is_room = is_inbox or self.accept("room") is not None
+        if is_room:
+            self.expect("for")
+            if self.now.kind != "int":
+                raise CompileError(self.now.line, "'room for' and 'inbox for' need a count")
+        count = int(self.next().text) if self.now.kind == "int" else None
+        kind = self.name("a type")
+        start = None
+        if self.accept("("):
+            start = self.expression()
+            self.expect(")")
+        packing = "item"
+        if self.accept(","):
+            self.expect("packed")
+            self.expect("by")
+            word = self.name("item or field")
+            if word.text not in ("item", "field"):
+                raise CompileError(word.line, "packing is 'by item' or 'by field'")
+            packing = word.text
+        return tree.Group(name.text, count, kind.text, packing, start, is_room, is_inbox, name.line)
+
+    def function(self):
+        name = self.name("a function name")
+        self.expect("(")
+        params = []
+        while not self.accept(")"):
+            if params:
+                self.expect(",")
+            if self.now.text == "many":
+                raise CompileError(self.now.line, "'many' parameters are not built yet")
+            kind = self.name("a type")
+            param = self.name("a parameter name")
+            params.append(tree.Field(kind.text, param.text, param.line))
+        returns = self.name("a return type").text if self.accept("->") else None
+        return tree.Function(name.text, params, returns, self.block(self.statement), name.line)
+
+    # Statements
+
+    def statement(self):
+        line = self.now.line
+        if self.accept("return"):
+            return tree.Return(self.expression(), line)
+        if self.accept("remove"):
+            group = self.memory_name()
+            self.expect("where")
+            return tree.Remove(group, self.expression(), line)
+        if self.accept("tell"):
+            return tree.Tell(self.name("the name of a file").text, self.message(), line)
+        if self.accept("announce"):
+            return tree.Announce(self.message(), line)
+        if self.accept("clear"):
+            return tree.Clear(self.memory_name(), line)
+        if self.accept("repeat"):
+            self.expect("until")
+            return tree.Repeat(self.expression(), self.block(self.statement), line)
+        if self.accept("add"):
+            value = self.expression()
+            self.expect("to")
+            return tree.Add(value, self.memory_name(), line)
+        if self.accept("load"):
+            return self.load(line)
+        if self.accept("stop"):
+            return tree.Stop(self.text("a message in quotes"), line)
+        if self.accept("in"):
+            return self.in_order(line)
+        if self.accept("when"):
+            return tree.Choose([self.case()], [], line)
+        if self.accept("choose"):
+            return self.choose(line)
+        target = self.atom()
+        if isinstance(target, tree.Call):
+            return tree.Run(target, line)
+        if not isinstance(target, tree.Path):
+            raise CompileError(line, "expected a statement")
+        self.expect("=")
+        value = self.expression()
+        where = self.expression() if self.accept("where") else None
+        return tree.Assign(target, value, where, line)
+
+    def text(self, what):
+        if self.now.kind != "text":
+            raise CompileError(self.now.line, f"expected {what} but found '{self.now.text}'")
+        return self.next().text
+
+    def load(self, line):
+        group = self.memory_name()
+        self.expect("from")
+        path = self.expression()
+        if self.now.text != "otherwise":
+            raise CompileError(line, "a file can be missing, so say what happens: otherwise { ... }")
+        self.expect("otherwise")
+        return tree.Load(group, path, self.block(self.statement), line)
+
+    def in_order(self, line):
+        self.expect("order")
+        group = self.memory_name()
+        self.expect("as")
+        item = self.name("a name for each item").text
+        place = self.name("a name for the position").text if self.accept("at") else None
+        where = self.expression() if self.accept("where") else None
+        return tree.InOrder(group, item, place, where, self.block(self.statement), line)
+
+    def case(self):
+        question = self.expression()
+        return question, self.block(self.statement)
+
+    def choose(self, line):
+        self.expect("{")
+        self.skip_lines()
+        cases = []
+        while self.accept("when"):
+            cases.append(self.case())
+            self.skip_lines()
+        if not cases or self.now.text != "otherwise":
+            raise CompileError(line, "choose needs at least one 'when', then an 'otherwise' at the end")
+        self.expect("otherwise")
+        otherwise = self.block(self.statement)
+        self.skip_lines()
+        self.expect("}")
+        return tree.Choose(cases, otherwise, line)
+
+    # Expressions, loosest binding first
+
+    LEVELS = [["or"], ["and"], ["<", "<=", ">", ">=", "==", "!="], ["+", "-"], ["*", "/"]]
+
+    def expression(self, level=0):
+        if level == len(self.LEVELS):
+            return self.unary()
+        left = self.expression(level + 1)
+        while self.now.kind in ("symbol", "keyword") and self.now.text in self.LEVELS[level]:
+            op = self.next()
+            left = tree.Binary(op.text, left, self.expression(level + 1), op.line)
+        return left
+
+    def unary(self):
+        line = self.now.line
+        for op in ("-", "not"):
+            if self.accept(op):
+                return tree.Unary(op, self.unary(), line)
+        return self.atom()
+
+    def atom(self):
+        token = self.next()
+        if token.kind in ("int", "float"):
+            return tree.Number(token.text, token.kind == "float", token.line)
+        if token.kind == "text":
+            return tree.Text(token.text, token.line)
+        if token.text == "(" and token.kind == "symbol":
+            inside = self.expression()
+            self.expect(")")
+            return inside
+        if token.kind == "keyword" and token.text == "count":
+            self.expect("(")
+            group = self.memory_name()
+            self.expect(")")
+            return tree.Count(group, token.line)
+        if token.kind == "keyword" and token.text == "part":
+            self.expect("(")
+            group = self.memory_name()
+            self.expect(",")
+            start = self.expression()
+            self.expect(",")
+            length = self.expression()
+            self.expect(")")
+            return tree.Part(group, start, length, token.line)
+        if token.kind == "keyword" and token.text == "sum":
+            self.expect("(")
+            inside = self.expression()
+            self.expect(")")
+            return tree.Sum(inside, token.line)
+        if token.kind == "name":
+            if self.accept("("):
+                return tree.Call(token.text, self.arguments(), token.line)
+            parts = self.path_parts(token.text)
+            if len(parts) == 2 and isinstance(parts[1], str) and self.accept("("):
+                return tree.Call(".".join(parts), self.arguments(), token.line)     # maths.between(...)
+            return tree.Path(parts, token.line)
+        raise CompileError(token.line, f"expected a value but found '{token.text}'")
+
+    def arguments(self):
+        args = []
+        while not self.accept(")"):
+            if args:
+                self.expect(",")
+            args.append(self.expression())
+        return args
+
+    def path_parts(self, first):
+        parts = [first]
+        while self.accept("."):
+            if self.now.kind == "int":
+                parts.append(int(self.next().text))
+            elif self.now.kind in ("name", "keyword"):
+                parts.append(self.next().text)
+            else:
+                raise CompileError(self.now.line,
+                                   "after a dot, use a field, a number or a variable (no math in a path)")
+        return parts
+
+
+def parse(tokens):
+    return Parser(tokens).program()

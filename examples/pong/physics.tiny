@@ -1,0 +1,151 @@
+// Where everything is. This is the only file that can move something.
+// It knows about bodies, and nothing about pong: it never asks what kind of thing a body is.
+
+layout body {
+    int   kind          // kind and number together are its name, see things
+    int   number
+    vec3  position      // the middle
+    vec3  velocity
+    vec3  half          // from the middle to the edges
+    float give          // how easily it is pushed: 0 never moves, 1 is light
+    float drag          // how quickly it slows down by itself
+    int   solid         // 0 notices touches but lets everything through
+}
+
+layout touch {
+    int  me             // my place in bodies, right until physics runs again
+    int  my_kind
+    int  my_number
+    int  other
+    int  other_kind
+    int  other_number
+    int  began          // 1 if we were not touching yet in the step before
+    vec3 push           // how far I must move to get out
+    vec3 kick           // how my velocity changes
+}
+
+// What physics can be told
+
+layout appear {
+    body what
+}
+
+layout leave {
+    int kind
+    int number
+}
+
+layout jump {
+    int  kind
+    int  number
+    vec3 position
+}
+
+layout go {
+    int  kind
+    int  number
+    vec3 velocity
+}
+
+memory {
+    bodies  = room for 200 body, packed by field
+    touches = room for 1000 touch       // when two things touch, there is one for each of them
+    earlier = room for 1000 touch       // the touches of the step before
+}
+
+when told leave as it { remove bodies where kind == it.kind and number == it.number }
+
+when told appear as it { add it.what to bodies }
+
+when told jump as it { bodies.position = it.position where kind == it.kind and number == it.number }
+
+when told go as it { bodies.velocity = it.velocity where kind == it.kind and number == it.number }
+
+
+// Questions
+
+def moved(vec3 position, vec3 velocity) -> vec3 {
+    return position + velocity * step
+}
+
+def slowed(vec3 velocity, float drag) -> vec3 {
+    return velocity * (1 - drag * step)
+}
+
+// How far two bodies overlap along x and y. They touch if both are more than 0.
+def overlap(vec3 a, vec3 a_half, vec3 b, vec3 b_half) -> vec3 {
+    return vec3(a_half.x + b_half.x - maths.without_sign(a.x - b.x),
+                a_half.y + b_half.y - maths.without_sign(a.y - b.y), 0)
+}
+
+// The shortest way out for a: straight along x or along y, away from b.
+def way_out(vec3 a, vec3 b, vec3 deep) -> vec3 {
+    way = vec3(1, 0, 0)
+    choose {
+        when deep.x < deep.y {
+            when a.x < b.x { way = vec3(-1, 0, 0) }
+        }
+        otherwise {
+            way = vec3(0, 1, 0)
+            when a.y < b.y { way = vec3(0, -1, 0) }
+        }
+    }
+    return way
+}
+
+def is_new(body a, body b) -> int {
+    answer = 1
+    in order earlier as old {
+        when (old.my_kind == a.kind and old.my_number == a.number and
+              old.other_kind == b.kind and old.other_number == b.number) { answer = 0 }
+    }
+    return answer
+}
+
+
+// One step
+
+def meet(body a, int i, body b, int j, vec3 deep) {
+    push = vec3(0, 0, 0)
+    kick = vec3(0, 0, 0)
+    when a.solid == 1 and b.solid == 1 {
+        way = way_out(a.position, b.position, deep)
+        push = way * (maths.without_sign(maths.dot(deep, way)) / (a.give + b.give))
+        closing = maths.dot(b.velocity - a.velocity, way)
+        when closing > 0 { kick = way * (closing * 2 / (a.give + b.give)) }
+    }
+    began = is_new(a, b)
+    add touch(i, a.kind, a.number, j, b.kind, b.number, began, push * a.give, kick * a.give) to touches
+    add touch(j, b.kind, b.number, i, a.kind, a.number, began, push * -b.give, kick * -b.give) to touches
+}
+
+def find_touches() {
+    clear earlier
+    in order touches as it { add it to earlier }
+    clear touches
+    in order bodies as a at i {
+        in order bodies as b at j {
+            when i < j and a.give + b.give > 0 {
+                deep = overlap(a.position, a.half, b.position, b.half)
+                when deep.x > 0 and deep.y > 0 { meet(a, i, b, j, deep) }
+            }
+        }
+    }
+}
+
+def answer_touches() {
+    in order touches as hit {
+        me = hit.me
+        bodies.me.position = bodies.me.position + hit.push
+        bodies.me.velocity = bodies.me.velocity + hit.kick
+    }
+}
+
+def update() {
+    bodies.velocity = slowed(bodies.velocity, bodies.drag)
+    bodies.position = moved(bodies.position, bodies.velocity)
+    find_touches()
+    answer_touches()
+    in order touches as it { announce touch(it.me, it.my_kind, it.my_number, it.other, it.other_kind,
+                                            it.other_number, it.began, it.push, it.kick) }
+}

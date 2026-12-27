@@ -1,0 +1,47 @@
+// Both paddles. There is no memory here: where they are is known by physics, and how fast they
+// should go follows from the buttons and the ball.
+
+constant player_speed   = 440.0
+constant computer_speed = 270.0
+constant highest = 98.0
+constant lowest  = 542.0
+
+def player_wants() -> float {
+    speed = 0.0
+    when main.controls.up == 1 { speed = speed - player_speed }
+    when main.controls.down == 1 { speed = speed + player_speed }
+    return speed
+}
+
+// Follow the ball when it comes this way, otherwise go back to the middle.
+def computer_wants(float y) -> float {
+    target = middle_y
+    in order physics.bodies as thing {
+        when thing.kind == is_ball and thing.velocity.x > 0 { target = thing.position.y }
+    }
+    return maths.between((target - y) * 6, -computer_speed, computer_speed)
+}
+
+def stopped_at_walls(float y, float speed) -> float {
+    when y <= highest and speed < 0 { speed = 0 }
+    when y >= lowest and speed > 0 { speed = 0 }
+    return speed
+}
+
+def add_paddle(int side, float x) {
+    tell physics appear(body(is_paddle, side, vec3(x, middle_y, 0), vec3(0, 0, 0), vec3(8, 48, 0), 0, 0, 1))
+}
+
+def start() {
+    add_paddle(left_side, 40)
+    add_paddle(right_side, 760)
+}
+
+def update() {
+    in order physics.bodies as thing where kind == is_paddle {
+        speed = player_wants()
+        when thing.number == right_side { speed = computer_wants(thing.position.y) }
+        speed = stopped_at_walls(thing.position.y, speed)
+        tell physics go(is_paddle, thing.number, vec3(0, speed, 0))
+    }
+}

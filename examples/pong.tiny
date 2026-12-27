@@ -1,0 +1,404 @@
+// Pong, with loose crates in the way. W and S or the up and down arrows to move, escape to quit.
+// Get the ball past the other side for a point. A crate that gets past also counts. First to 9.
+//
+// Everything in the world is one body in one list. Each step of the world goes:
+//
+//   steer      decide who wants to go where
+//   physics    move every body, find which ones touch, and write that down in touches
+//   rules      each rule reads touches and reacts. Rules never call each other
+//
+// and when the world is up to date, draw turns it into boxes.
+//
+// touches is how things tell each other what happened. When two bodies meet, each one gets its own
+// message: who I am, who I met, and what that does to me. So physics does not know what a goal is,
+// and a goal does not know what a ball weighs.
+
+constant step         = 0.0083333     // physics always moves 1/120 of a second, however fast the screen is
+constant middle_x     = 400.0
+constant middle_y     = 300.0
+constant paddle_speed = 440.0
+constant points_to_win = 9
+
+// What a body is
+constant is_wall       = 1
+constant is_ball       = 2
+constant is_left       = 3            // the left paddle, which is you
+constant is_right      = 4
+constant is_left_goal  = 5
+constant is_right_goal = 6
+constant is_crate      = 7
+constant is_gone       = 8            // to be taken out at the end of this step
+
+// Shared with the host
+
+layout buttons {
+    int  left
+    int  right
+    int  up
+    int  down
+    int  fire
+    vec3 luck
+}
+
+layout box {
+    float x
+    float y
+    float width
+    float height
+    vec3  color
+}
+
+// The world
+
+layout body {
+    int   kind
+    vec3  position      // the middle
+    vec3  velocity
+    vec3  half          // from the middle to the edges
+    vec3  color
+    float give          // how easily it is pushed: 0 never moves, 1 is light
+    int   solid         // 0 notices touches but lets everything through
+    float glow
+}
+
+layout touch {
+    int  me
+    int  my_kind
+    int  other
+    int  other_kind
+    vec3 push           // how far I must move to get out
+    vec3 kick           // how my velocity changes
+}
+
+layout spark {
+    vec3  position
+    vec3  velocity
+    float life
+}
+
+layout match {
+    int   left_points
+    int   right_points
+    float serve         // seconds until the ball starts moving
+    float direction     // which way it will go: -1 is left, 1 is right
+    float spare         // time that has passed but is not simulated yet
+}
+
+memory {
+    controls = buttons
+    score    = int
+    boxes    = room for 3000 box
+
+    now      = match
+    bodies   = room for 100 body, packed by field
+    touches  = room for 10000 touch
+    sparks   = room for 2000 spark, packed by field
+    pips     = 9 int                  // the places for points at the top
+    corners  = 4 vec3
+}
+
+
+// Questions
+
+def size_of_number(float x) -> float {
+    when x < 0 { x = -x }
+    return x
+}
+
+def between(float x, float low, float high) -> float {
+    when x < low { x = low }
+    when x > high { x = high }
+    return x
+}
+
+def moved(vec3 position, vec3 velocity, float dt) -> vec3 {
+    return position + velocity * dt
+}
+
+def faded(float glow, float dt) -> float {
+    return between(glow - dt * 4, 0, 1)
+}
+
+def is_paddle(int kind) -> bool {
+    return kind == is_left or kind == is_right
+}
+
+def can_score(int kind) -> bool {
+    return kind == is_ball or kind == is_crate
+}
+
+// How far two bodies overlap along x and y. They touch if both are more than 0.
+def overlap(vec3 a, vec3 a_half, vec3 b, vec3 b_half) -> vec3 {
+    return vec3(a_half.x + b_half.x - size_of_number(a.x - b.x),
+                a_half.y + b_half.y - size_of_number(a.y - b.y), 0)
+}
+
+// The shortest way out for a: straight along x or along y, away from b.
+def way_out(vec3 a, vec3 b, vec3 deep) -> vec3 {
+    way = vec3(1, 0, 0)
+    choose {
+        when deep.x < deep.y {
+            when a.x < b.x { way = vec3(-1, 0, 0) }
+        }
+        otherwise {
+            way = vec3(0, 1, 0)
+            when a.y < b.y { way = vec3(0, -1, 0) }
+        }
+    }
+    return way
+}
+
+def dot(vec3 a, vec3 b) -> float {
+    return a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+// The ball always keeps going sideways, or the game would get stuck.
+def lively(float speed) -> float {
+    when speed > 0 { speed = between(speed, 280, 640) }
+    when speed < 0 { speed = between(speed, -640, -280) }
+    return speed
+}
+
+def chase(float y, float target) -> float {
+    return between((target - y) * 6, -270, 270)
+}
+
+
+// Physics. It knows about bodies, and nothing about pong.
+
+def find_touches() {
+    clear touches
+    in order bodies as a at i {
+        in order bodies as b at j {
+            when i < j and a.give + b.give > 0 {
+                deep = overlap(a.position, a.half, b.position, b.half)
+                when deep.x > 0 and deep.y > 0 {
+                    push = vec3(0, 0, 0)
+                    kick = vec3(0, 0, 0)
+                    when a.solid == 1 and b.solid == 1 {
+                        way = way_out(a.position, b.position, deep)
+                        push = way * (size_of_number(dot(deep, way)) / (a.give + b.give))
+                        closing = dot(b.velocity - a.velocity, way)
+                        when closing > 0 { kick = way * (closing * 2 / (a.give + b.give)) }
+                    }
+                    add touch(i, a.kind, j, b.kind, push * a.give, kick * a.give) to touches
+                    add touch(j, b.kind, i, a.kind, push * -b.give, kick * -b.give) to touches
+                }
+            }
+        }
+    }
+}
+
+def answer_touches() {
+    in order touches as hit {
+        me = hit.me
+        bodies.me.position = bodies.me.position + hit.push
+        bodies.me.velocity = bodies.me.velocity + hit.kick
+    }
+}
+
+def physics() {
+    bodies.position = moved(bodies.position, bodies.velocity, step)
+    find_touches()
+    answer_touches()
+}
+
+
+// Setting up
+
+def add_wall(int kind, float x, float y, vec3 half, int solid) {
+    add body(kind, vec3(x, y, 0), vec3(0, 0, 0), half, vec3(0.3, 0.32, 0.42), 0, solid, 0) to bodies
+}
+
+def add_paddle(int kind, float x, vec3 color) {
+    add body(kind, vec3(x, middle_y, 0), vec3(0, 0, 0), vec3(8, 48, 0), color, 0, 1, 0) to bodies
+}
+
+def add_crate(float x, float y, float half) {
+    add body(is_crate, vec3(x, y, 0), vec3(0, 0, 0), vec3(half, half, 0),
+             vec3(0.62, 0.42, 0.24), 0.4, 1, 0) to bodies
+}
+
+def serve(float direction) {
+    now.serve = 0.7
+    now.direction = direction
+    bodies.position = vec3(middle_x, middle_y, 0) where kind == is_ball
+    bodies.velocity = vec3(0, 0, 0) where kind == is_ball
+}
+
+def start() {
+    now.left_points = 0
+    now.right_points = 0
+    corners.0 = vec3(1, 1, 0)
+    corners.1 = vec3(-1, 1, 0)
+    corners.2 = vec3(-1, -1, 0)
+    corners.3 = vec3(1, -1, 0)
+
+    clear bodies
+    clear sparks
+    add_wall(is_wall, middle_x, 45, vec3(400, 5, 0), 1)
+    add_wall(is_wall, middle_x, 595, vec3(400, 5, 0), 1)
+    add_wall(is_left_goal, -40, middle_y, vec3(40, 400, 0), 0)
+    add_wall(is_right_goal, 840, middle_y, vec3(40, 400, 0), 0)
+    add_paddle(is_left, 40, vec3(0.3, 0.8, 0.55))
+    add_paddle(is_right, 760, vec3(0.95, 0.45, 0.4))
+    add body(is_ball, vec3(middle_x, middle_y, 0), vec3(0, 0, 0), vec3(7, 7, 0),
+             vec3(0.95, 0.95, 1), 1, 1, 0) to bodies
+    add_crate(330, 130, 16)
+    add_crate(330, 230, 22)
+    add_crate(330, 410, 22)
+    add_crate(330, 510, 16)
+    add_crate(470, 130, 16)
+    add_crate(470, 230, 22)
+    add_crate(470, 410, 22)
+    add_crate(470, 510, 16)
+    serve(-1)
+}
+
+
+// Steering. Paddles only say how fast they want to go, physics moves them.
+
+def steer_left() {
+    speed = 0.0
+    when controls.up == 1 { speed = speed - paddle_speed }
+    when controls.down == 1 { speed = speed + paddle_speed }
+    bodies.velocity.y = speed where kind == is_left
+}
+
+def steer_right() {
+    target = middle_y
+    in order bodies as thing {
+        when thing.kind == is_ball and thing.velocity.x > 0 { target = thing.position.y }
+    }
+    bodies.velocity.y = chase(bodies.position.y, target) where kind == is_right
+}
+
+def launch() {
+    when now.serve > 0 {
+        now.serve = now.serve - step
+        when now.serve <= 0 {
+            bodies.velocity = vec3(now.direction * 320, controls.luck.y * 300 - 150, 0) where kind == is_ball
+        }
+    }
+}
+
+
+// Rules. Each one reads the messages it cares about.
+
+def rule_paddles_aim_the_ball() {
+    in order touches as hit {
+        when hit.my_kind == is_ball and is_paddle(hit.other_kind) and hit.kick.x != 0 {
+            me = hit.me
+            other = hit.other
+            bodies.me.velocity.x = bodies.me.velocity.x * 1.06
+            bodies.me.velocity.y = (bodies.me.velocity.y +
+                                    (bodies.me.position.y - bodies.other.position.y) * 5)
+        }
+    }
+}
+
+def rule_hits_glow() {
+    in order touches as hit {
+        when hit.other_kind == is_ball {
+            me = hit.me
+            bodies.me.glow = 1
+        }
+    }
+}
+
+def rule_hits_spark() {
+    in order touches as hit {
+        when hit.my_kind == is_ball and dot(hit.kick, hit.kick) > 0 and count(sparks) < 1900 {
+            me = hit.me
+            in order corners as corner {
+                add spark(bodies.me.position, corner * 70 + hit.kick * 0.15, 0.5) to sparks
+            }
+        }
+    }
+}
+
+def rule_goals_score() {
+    in order touches as hit {
+        when can_score(hit.other_kind) {
+            when hit.my_kind == is_left_goal { now.right_points = now.right_points + 1 }
+            when hit.my_kind == is_right_goal { now.left_points = now.left_points + 1 }
+        }
+    }
+}
+
+def rule_goals_swallow() {
+    in order touches as hit {
+        when hit.my_kind == is_left_goal or hit.my_kind == is_right_goal {
+            other = hit.other
+            when hit.other_kind == is_crate { bodies.other.kind = is_gone }
+            when hit.other_kind == is_ball {
+                choose {
+                    when hit.my_kind == is_left_goal { serve(1) }
+                    otherwise { serve(-1) }
+                }
+            }
+        }
+    }
+}
+
+// These hold all the time, so they need no messages.
+def keep_order() {
+    bodies.velocity.x = lively(bodies.velocity.x) where kind == is_ball
+    bodies.velocity.y = between(bodies.velocity.y, -430, 430) where kind == is_ball
+    bodies.velocity = bodies.velocity * 0.992 where kind == is_crate
+    bodies.position.y = between(bodies.position.y, 98, 542) where is_paddle(kind)
+    bodies.glow = faded(bodies.glow, step)
+    remove bodies where kind == is_gone
+}
+
+
+// The loop
+
+def step_world() {
+    steer_left()
+    steer_right()
+    launch()
+    physics()
+    rule_paddles_aim_the_ball()
+    rule_hits_glow()
+    rule_hits_spark()
+    rule_goals_score()
+    rule_goals_swallow()
+    keep_order()
+}
+
+def draw_points(float x, float gap, int points, vec3 color) {
+    in order pips as nothing at place {
+        when place < points { add box(x, 14, 14, 14, color) to boxes }
+        x = x + gap
+    }
+}
+
+def draw() {
+    clear boxes
+    in order sparks as glow_dot {
+        add box(glow_dot.position.x - 1.5, glow_dot.position.y - 1.5, 3, 3,
+                vec3(2, 1.5, 0.7) * glow_dot.life) to boxes
+    }
+    in order bodies as thing {
+        add box(thing.position.x - thing.half.x, thing.position.y - thing.half.y,
+                thing.half.x * 2, thing.half.y * 2,
+                thing.color + vec3(0.35, 0.35, 0.35) * thing.glow) to boxes
+    }
+    draw_points(32, 22, now.left_points, vec3(0.3, 0.8, 0.55))
+    draw_points(754, -22, now.right_points, vec3(0.95, 0.45, 0.4))
+}
+
+def update(float dt) {
+    now.spare = now.spare + dt
+    repeat until now.spare < step {
+        step_world()
+        now.spare = now.spare - step
+    }
+    sparks.position = moved(sparks.position, sparks.velocity, dt)
+    sparks.life = sparks.life - dt
+    remove sparks where life <= 0
+    when now.left_points >= points_to_win or now.right_points >= points_to_win { start() }
+    score = now.left_points
+    draw()
+}

@@ -1,0 +1,16 @@
+// Questions about numbers. Nothing here remembers anything, so it can be used from anywhere.
+
+def without_sign(float x) -> float {
+    when x < 0 { x = -x }
+    return x
+}
+
+def between(float x, float low, float high) -> float {
+    when x < low { x = low }
+    when x > high { x = high }
+    return x
+}
+
+def dot(vec3 a, vec3 b) -> float {
+    return a.x * b.x + a.y * b.y + a.z * b.z
+}

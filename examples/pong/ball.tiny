@@ -1,0 +1,76 @@
+// The ball: waiting for a serve, flying, and being aimed by a paddle.
+
+constant serve_wait = 0.7
+
+layout plan {
+    float wait          // seconds until the serve, 0 or less when it is flying
+    float direction     // which way it will be served: -1 is left, 1 is right
+}
+
+memory {
+    next_serve = plan
+    aimed      = vec3       // the velocity a paddle just gave it, or 0
+}
+
+when points announces goal as it where kind == is_ball {
+    choose {
+        when it.side == left_side { get_ready(1) }
+        otherwise { get_ready(-1) }
+    }
+}
+
+// Hit with the edge of the paddle, it leaves at an angle. And it speeds up.
+when physics announces touch as hit where my_kind == is_ball and other_kind == is_paddle and kick.x != 0 {
+    me = hit.me
+    other = hit.other
+    speed = physics.bodies.me.velocity
+    off_center = physics.bodies.me.position.y - physics.bodies.other.position.y
+    aimed = vec3(speed.x * 1.06, speed.y + off_center * 5, 0)
+}
+
+// It always keeps going sideways, or the game would get stuck.
+def lively(vec3 speed) -> vec3 {
+    x = speed.x
+    when x > 0 { x = maths.between(x, 280, 640) }
+    when x < 0 { x = maths.between(x, -640, -280) }
+    return vec3(x, maths.between(speed.y, -430, 430), 0)
+}
+
+def set_speed(vec3 speed) {
+    tell physics go(is_ball, 0, speed)
+}
+
+def get_ready(float direction) {
+    next_serve.wait = serve_wait
+    next_serve.direction = direction
+    tell physics jump(is_ball, 0, vec3(middle_x, middle_y, 0))
+}
+
+def start() {
+    tell physics appear(body(is_ball, 0, vec3(middle_x, middle_y, 0), vec3(0, 0, 0), vec3(7, 7, 0), 1, 0, 1))
+    get_ready(-1)
+}
+
+def wait_to_serve() {
+    next_serve.wait = next_serve.wait - step
+    choose {
+        when next_serve.wait > 0 { set_speed(vec3(0, 0, 0)) }
+        otherwise { set_speed(vec3(next_serve.direction * 320, main.controls.luck.y * 300 - 150, 0)) }
+    }
+}
+
+def fly() {
+    in order physics.bodies as thing where kind == is_ball {
+        speed = thing.velocity
+        when aimed.x != 0 { speed = aimed }
+        set_speed(lively(speed))
+    }
+}
+
+def update() {
+    choose {
+        when next_serve.wait > 0 { wait_to_serve() }
+        otherwise { fly() }
+    }
+    aimed = vec3(0, 0, 0)
+}

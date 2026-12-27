@@ -1,0 +1,219 @@
+"""What the parser produces. Plain data, no behaviour."""
+from dataclasses import dataclass
+
+
+@dataclass
+class Field:
+    type: str
+    name: str
+    line: int
+
+
+@dataclass
+class Layout:
+    name: str
+    fields: list
+    line: int
+
+
+@dataclass
+class Group:            # living = 10000 enemy, packed by field
+    name: str
+    count: object       # None means exactly one
+    type: str
+    packing: str        # "item" or "field"
+    start: object       # starting value, or None for zero
+    is_room: bool       # room for 10000 enemy: starts empty
+    is_inbox: bool      # inbox for 100 push: also a room, and other files can add to it
+    line: int
+
+
+@dataclass
+class Constant:
+    name: str
+    value: object
+    line: int
+
+
+@dataclass
+class Function:
+    name: str
+    params: list
+    returns: object     # None means it returns nothing
+    body: list
+    line: int
+
+
+@dataclass
+class Program:
+    constants: list
+    layouts: list
+    groups: list
+    functions: list
+    listeners: list
+
+
+@dataclass
+class Listener:         # when points announces goal as it where kind == is_ball { ... }
+    sender: object      # the file, or None for "when told"
+    layout: str
+    item: str
+    where: object
+    body: list
+    line: int
+
+
+# Statements
+
+@dataclass
+class Assign:
+    target: object
+    value: object
+    where: object
+    line: int
+
+
+@dataclass
+class Remove:
+    group: str
+    where: object
+    line: int
+
+
+@dataclass
+class Clear:            # clear touches
+    group: str
+    line: int
+
+
+@dataclass
+class Repeat:           # repeat until question { ... }, the question comes first every time
+    until: object
+    body: list
+    line: int
+
+
+@dataclass
+class Tell:             # tell physics jump(is_ball, 0, middle)
+    file: str
+    message: object
+    line: int
+
+
+@dataclass
+class Announce:         # announce goal(left_side, is_ball)
+    message: object
+    line: int
+
+
+@dataclass
+class Return:
+    value: object
+    line: int
+
+
+@dataclass
+class Run:              # calling a function for what it does
+    call: object
+    line: int
+
+
+@dataclass
+class Add:              # add token(1, 2) to tokens
+    value: object
+    group: str
+    line: int
+
+
+@dataclass
+class Load:             # load source from path otherwise { ... }
+    group: str
+    path: object
+    otherwise: list
+    line: int
+
+
+@dataclass
+class Stop:
+    message: str
+    line: int
+
+
+@dataclass
+class InOrder:          # in order source as letter at place { ... }
+    group: str
+    item: str
+    place: object       # None if not asked for
+    where: object       # None means all of them
+    body: list
+    line: int
+
+
+@dataclass
+class Choose:           # the first case that is true runs, and only that one
+    cases: list         # (question, statements)
+    otherwise: list
+    line: int
+
+
+# Expressions
+
+@dataclass
+class Text:
+    text: str
+    line: int
+
+
+@dataclass
+class Count:
+    group: str
+    line: int
+
+
+@dataclass
+class Part:             # part(source, start, length)
+    group: str
+    start: object
+    length: object
+    line: int
+
+
+@dataclass
+class Number:
+    text: str
+    is_float: bool
+    line: int
+
+
+@dataclass
+class Path:             # living.0.health is ["living", 0, "health"]
+    parts: list
+    line: int
+
+
+@dataclass
+class Call:
+    name: str
+    args: list
+    line: int
+
+
+@dataclass
+class Sum:
+    value: object
+    line: int
+
+
+@dataclass
+class Binary:
+    op: str
+    left: object
+    right: object
+    line: int
+
+
+@dataclass
+class Unary:
+    op: str
+    value: object
+    line: int

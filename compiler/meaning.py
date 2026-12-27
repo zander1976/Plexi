@@ -1,0 +1,201 @@
+"""What the checker produces: every name resolved, every type known.
+
+`group` on an expression says how many values it stands for:
+None is one value, "living" is one value for each item in living.
+"""
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Const:
+    text: str
+    type: str
+    group: object = None
+
+
+@dataclass
+class Text:
+    text: str
+    type: str = "text"
+    group: object = None
+
+
+@dataclass
+class Count:
+    memory: str
+    type: str = "int"
+    group: object = None
+
+
+@dataclass
+class Part:
+    memory: str
+    start: object
+    length: object
+    line: int
+    type: str = "text"
+    group: object = None
+
+
+@dataclass
+class Local:
+    name: str
+    type: str
+    group: object = None
+
+
+@dataclass
+class Place:            # somewhere in memory
+    memory: str
+    index: object       # an expression, or None for "each item"
+    fields: list
+    type: str
+    group: object
+    line: int
+
+
+@dataclass
+class Inside:           # a field of a value that is not in memory
+    value: object
+    fields: list
+    type: str
+    group: object = None
+
+
+@dataclass
+class Call:
+    name: str
+    args: list
+    type: object
+    group: object
+
+
+@dataclass
+class Make:             # vec3(1, 2, 3)
+    type: str
+    args: list
+    group: object
+
+
+@dataclass
+class Sum:
+    value: object
+    type: str
+    group: object = None
+
+
+@dataclass
+class Binary:
+    op: str
+    left: object
+    right: object
+    type: str
+    group: object
+
+
+@dataclass
+class Unary:
+    op: str
+    value: object
+    type: str
+    group: object
+
+
+@dataclass
+class SetLocal:
+    name: str
+    type: str
+    value: object
+    is_new: bool
+
+
+@dataclass
+class SetPlace:
+    target: Place
+    value: object
+    where: object
+
+
+@dataclass
+class Remove:
+    memory: str
+    where: object
+
+
+@dataclass
+class Clear:
+    memory: str
+
+
+@dataclass
+class Repeat:
+    until: object
+    body: list
+
+
+@dataclass
+class Add:
+    memory: str
+    value: object
+    line: int
+
+
+@dataclass
+class Load:
+    memory: str
+    path: object
+    otherwise: list
+
+
+@dataclass
+class Stop:
+    message: str
+    line: int
+
+
+@dataclass
+class InOrder:
+    memory: str
+    item: str
+    type: str
+    place: object
+    where: object
+    body: list
+
+
+@dataclass
+class Choose:
+    cases: list
+    otherwise: list
+
+
+@dataclass
+class Return:
+    value: object
+
+
+@dataclass
+class Run:
+    call: Call
+
+
+@dataclass
+class Function:
+    name: str
+    params: list
+    returns: object
+    file: str
+    body: list = field(default_factory=list)
+    touches_memory: bool = False
+    announces: bool = False
+    resizes: set = field(default_factory=set)       # groups whose count this can change
+
+
+@dataclass
+class Module:
+    layouts: dict       # name -> list of tree.Field, in the order they must be written
+    groups: dict        # name -> tree.Group
+    starts: dict        # name -> Const or None
+    varies: set         # groups whose count can change while running
+    shown: dict         # name -> how the source writes it: physics_touches -> physics.touches
+    functions: list     # in the order they must be written

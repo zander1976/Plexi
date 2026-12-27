@@ -1,0 +1,218 @@
+// A small game. Arrow keys or A and D to move, space to shoot, escape to quit.
+//
+// The game never calls the screen or the keyboard. Before each update the host fills in
+// controls, and after it the host draws whatever is in boxes. See host/sdl.c.
+
+constant screen_width  = 800.0
+constant screen_height = 600.0
+constant ship_y        = 560.0
+constant ship_size     = 14.0
+constant most_sparks   = 19000
+
+// Shared with the host
+
+layout buttons {
+    int  left
+    int  right
+    int  up
+    int  down
+    int  fire
+    vec3 luck           // three new random numbers from 0 to 1, every frame
+}
+
+layout box {
+    float x
+    float y
+    float width
+    float height
+    vec3  color
+}
+
+// Only the game knows about these
+
+layout ship {
+    float x
+    float reload        // seconds until it can shoot again
+    float next_rock     // seconds until another rock appears
+    int   lives
+}
+
+layout rock {
+    vec3  position
+    vec3  velocity
+    float size
+    int   health
+}
+
+layout shot {
+    vec3 position
+    vec3 velocity
+    int  power
+}
+
+layout spark {
+    vec3  position
+    vec3  velocity
+    float life
+}
+
+memory {
+    controls   = buttons
+    score      = int
+    boxes      = room for 25000 box
+
+    player     = ship
+    rocks      = room for 500 rock, packed by field
+    shots      = room for 500 shot, packed by field
+    sparks     = room for 20000 spark, packed by field
+    directions = 12 vec3
+}
+
+
+// Questions
+
+def moved(vec3 position, vec3 velocity, float dt) -> vec3 {
+    return position + velocity * dt
+}
+
+def is_near(vec3 a, vec3 b, float reach) -> bool {
+    gap = a - b
+    return gap.x * gap.x + gap.y * gap.y < reach * reach
+}
+
+def kept_inside(float x) -> float {
+    when x < ship_size { x = ship_size }
+    when x > screen_width - ship_size { x = screen_width - ship_size }
+    return x
+}
+
+
+// Changes
+
+def start() {
+    player.x = screen_width * 0.5
+    player.reload = 0
+    player.next_rock = 0
+    player.lives = 3
+    score = 0
+    clear rocks
+    clear shots
+
+    directions.0  = vec3(1, 0, 0)
+    directions.1  = vec3(0.87, 0.5, 0)
+    directions.2  = vec3(0.5, 0.87, 0)
+    directions.3  = vec3(0, 1, 0)
+    directions.4  = vec3(-0.5, 0.87, 0)
+    directions.5  = vec3(-0.87, 0.5, 0)
+    directions.6  = vec3(-1, 0, 0)
+    directions.7  = vec3(-0.87, -0.5, 0)
+    directions.8  = vec3(-0.5, -0.87, 0)
+    directions.9  = vec3(0, -1, 0)
+    directions.10 = vec3(0.5, -0.87, 0)
+    directions.11 = vec3(0.87, -0.5, 0)
+}
+
+def burst(vec3 center, vec3 push, float speed) {
+    when count(sparks) < most_sparks {
+        in order directions as direction {
+            add spark(center, direction * speed + push, 0.8) to sparks
+        }
+    }
+}
+
+def steer(float dt) {
+    when controls.left == 1 { player.x = player.x - 420 * dt }
+    when controls.right == 1 { player.x = player.x + 420 * dt }
+    player.x = kept_inside(player.x)
+    player.reload = player.reload - dt
+    when controls.fire == 1 and player.reload <= 0 {
+        add shot(vec3(player.x, ship_y, 0), vec3(0, -640, 0), 1) to shots
+        player.reload = 0.12
+    }
+}
+
+def drop_rocks(float dt) {
+    player.next_rock = player.next_rock - dt
+    when player.next_rock <= 0 {
+        size = 12 + controls.luck.y * 22
+        add rock(vec3(controls.luck.x * screen_width, 0 - size, 0),
+                 vec3(controls.luck.z * 80 - 40, 90 + controls.luck.y * 110, 0),
+                 size, 2) to rocks
+        player.next_rock = 0.35
+    }
+}
+
+def move_all(float dt) {
+    rocks.position = moved(rocks.position, rocks.velocity, dt)
+    shots.position = moved(shots.position, shots.velocity, dt)
+    sparks.velocity = sparks.velocity + vec3(0, 260, 0) * dt
+    sparks.position = moved(sparks.position, sparks.velocity, dt)
+    sparks.life = sparks.life - dt
+}
+
+def shoot_rocks() {
+    in order shots as bullet at s {
+        in order rocks as stone at r {
+            when (shots.s.power > 0 and rocks.r.health > 0 and
+                  is_near(bullet.position, stone.position, stone.size + 3)) {
+                shots.s.power = 0
+                rocks.r.health = rocks.r.health - 1
+                burst(bullet.position, stone.velocity, 90)
+                when rocks.r.health == 0 {
+                    score = score + 1
+                    burst(stone.position, stone.velocity, 160)
+                    burst(stone.position, stone.velocity, 240)
+                }
+            }
+        }
+    }
+}
+
+def crash_rocks() {
+    nose = vec3(player.x, ship_y, 0)
+    in order rocks as stone at r {
+        when rocks.r.health > 0 and is_near(nose, stone.position, stone.size + ship_size) {
+            rocks.r.health = 0
+            player.lives = player.lives - 1
+            burst(nose, vec3(0, -120, 0), 200)
+            burst(nose, vec3(0, -120, 0), 320)
+        }
+    }
+}
+
+def clean_up() {
+    remove rocks where health <= 0 or position.y > screen_height + size
+    remove shots where power == 0 or position.y < 0
+    remove sparks where life <= 0
+}
+
+def draw() {
+    clear boxes
+    in order sparks as glow {
+        add box(glow.position.x - 1.5, glow.position.y - 1.5, 3, 3,
+                vec3(1.25, 0.75, 0.25) * glow.life) to boxes
+    }
+    in order rocks as stone {
+        add box(stone.position.x - stone.size, stone.position.y - stone.size,
+                stone.size * 2, stone.size * 2, vec3(0.45, 0.42, 0.5)) to boxes
+    }
+    in order shots as bullet {
+        add box(bullet.position.x - 2, bullet.position.y - 7, 4, 14, vec3(0.6, 0.95, 1)) to boxes
+    }
+    add box(player.x - ship_size, ship_y - 6, ship_size * 2, 14, vec3(0.3, 0.8, 0.55)) to boxes
+    add box(player.x - 4, ship_y - 16, 8, 12, vec3(0.5, 1, 0.75)) to boxes
+    when player.lives > 0 { add box(12, 12, 16, 8, vec3(0.3, 0.8, 0.55)) to boxes }
+    when player.lives > 1 { add box(34, 12, 16, 8, vec3(0.3, 0.8, 0.55)) to boxes }
+    when player.lives > 2 { add box(56, 12, 16, 8, vec3(0.3, 0.8, 0.55)) to boxes }
+}
+
+def update(float dt) {
+    steer(dt)
+    drop_rocks(dt)
+    move_all(dt)
+    shoot_rocks()
+    crash_rocks()
+    clean_up()
+    when player.lives <= 0 { start() }
+    draw()
+}

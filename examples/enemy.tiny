@@ -1,0 +1,41 @@
+// One file owns all the enemies. Nothing outside can touch this memory.
+
+layout enemy {
+    vec3 position
+    vec3 velocity
+    int  health
+}
+
+memory {
+    living = 10000 enemy, packed by field
+}
+
+def moved(vec3 position, vec3 velocity, float dt) -> vec3 {
+    return position + velocity * dt
+}
+
+def hurt(int health, int amount) -> int {
+    return health - amount
+}
+
+def move(float dt) {
+    living.position = moved(living.position, living.velocity, dt)
+}
+
+def burn(int amount) {
+    living.health = hurt(living.health, amount)
+}
+
+def bury() {
+    remove living where health <= 0
+}
+
+def total_health() -> int {
+    return sum(living.health)
+}
+
+def update(float dt) {
+    move(dt)
+    burn(1)
+    bury()
+}

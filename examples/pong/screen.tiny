@@ -1,0 +1,90 @@
+// What everything looks like. It reads the world and never changes it, so the game plays exactly
+// the same without this file.
+
+layout spark {
+    vec3  position
+    vec3  velocity
+    float life
+}
+
+layout flash {
+    vec3  position
+    vec3  half
+    float life
+}
+
+memory {
+    sparks  = room for 2000 spark, packed by field
+    flashes = room for 200 flash
+    corners = 4 vec3
+    pips    = 5 int             // one place for every point there can be
+}
+
+when physics announces touch as hit where my_kind == is_ball and began == 1 {
+    me = hit.me
+    other = hit.other
+    spray(physics.bodies.me.position, hit.kick)
+    when hit.other_kind != is_goal {
+        light_up(physics.bodies.other.position, physics.bodies.other.half)
+    }
+}
+
+def color_of(int kind, int number) -> vec3 {
+    color = vec3(0.3, 0.32, 0.42)
+    choose {
+        when kind == is_ball { color = vec3(0.95, 0.95, 1) }
+        when kind == is_crate { color = vec3(0.62, 0.42, 0.24) }
+        when kind == is_paddle and number == left_side { color = vec3(0.3, 0.8, 0.55) }
+        when kind == is_paddle { color = vec3(0.95, 0.45, 0.4) }
+        otherwise { }
+    }
+    return color
+}
+
+def start() {
+    corners.0 = vec3(1, 1, 0)
+    corners.1 = vec3(-1, 1, 0)
+    corners.2 = vec3(-1, -1, 0)
+    corners.3 = vec3(1, -1, 0)
+}
+
+def light_up(vec3 position, vec3 half) {
+    when count(flashes) < 200 { add flash(position, half, 0.25) to flashes }
+}
+
+def spray(vec3 position, vec3 kick) {
+    when count(sparks) < 1990 {
+        in order corners as corner { add spark(position, corner * 70 + kick * 0.15, 0.5) to sparks }
+    }
+}
+
+def update() {
+    sparks.position = sparks.position + sparks.velocity * step
+    sparks.life = sparks.life - step
+    flashes.life = flashes.life - step
+    remove sparks where life <= 0
+    remove flashes where life <= 0
+}
+
+def paint(vec3 position, vec3 half, vec3 color) {
+    add box(position.x - half.x, position.y - half.y, half.x * 2, half.y * 2, color) to main.boxes
+}
+
+def paint_points(float x, float gap, int number, vec3 color) {
+    in order pips as pip at place {
+        when place < number { paint(vec3(x, 21, 0), vec3(7, 7, 0), color) }
+        x = x + gap
+    }
+}
+
+def draw() {
+    in order sparks as it { paint(it.position, vec3(1.5, 1.5, 0), vec3(2, 1.5, 0.7) * it.life) }
+    in order physics.bodies as thing where kind != is_goal {
+        paint(thing.position, thing.half, color_of(thing.kind, thing.number))
+    }
+    in order flashes as it {
+        when it.life > 0.17 { paint(it.position, it.half, vec3(1, 1, 0.9)) }
+    }
+    paint_points(39, 22, points.tally.left, color_of(is_paddle, left_side))
+    paint_points(761, -22, points.tally.right, color_of(is_paddle, right_side))
+}

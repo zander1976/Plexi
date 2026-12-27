@@ -1,0 +1,239 @@
+// Splits source text into tokens. The same job as compiler/lexer.py.
+// It looks at each letter once, in order, and remembers what it is in the middle of.
+
+// What kind of token
+constant kind_name    = 1
+constant kind_keyword = 2
+constant kind_int     = 3
+constant kind_float   = 4
+constant kind_text    = 5
+constant kind_symbol  = 6
+constant kind_newline = 7
+constant kind_end     = 8
+
+// What we are in the middle of
+constant between     = 0
+constant in_word     = 1
+constant in_int      = 2      // a whole number that could still become a fraction
+constant in_digits   = 3      // an index, or the digits after the dot
+constant seen_dot    = 4      // a whole number, then a dot
+constant seen_slash  = 5      // one slash, so maybe a comment
+constant in_comment  = 6
+constant in_text     = 7
+constant failed      = 8
+constant seen_bang   = 9      // a !, which only means something before =
+
+// What went wrong
+constant bad_letter   = 1
+constant bad_name     = 2
+constant text_open    = 3
+constant text_strange = 4
+
+layout token {
+    int kind
+    int start
+    int length
+    int line
+}
+
+layout progress {
+    int state
+    int line
+    int depth
+    int trouble
+}
+
+memory {
+    source = room for 4000000 byte
+    tokens = room for 2000000 token
+    now    = progress
+}
+
+
+// Questions about one letter
+
+def is_letter(byte letter) -> bool {
+    return (letter >= "a" and letter <= "z") or (letter >= "A" and letter <= "Z")
+}
+
+def is_digit(byte letter) -> bool {
+    return letter >= "0" and letter <= "9"
+}
+
+def is_word_part(byte letter) -> bool {
+    return is_letter(letter) or is_digit(letter) or letter == "_"
+}
+
+def is_space(byte letter) -> bool {
+    return letter == " " or letter == tab or letter == carriage_return
+}
+
+def is_plain(byte letter) -> bool {
+    return letter >= " " and letter <= "~"
+}
+
+def is_symbol(byte letter) -> bool {
+    return (letter == "{" or letter == "}" or letter == "(" or letter == ")" or
+            letter == "," or letter == "." or letter == "=" or letter == "+" or
+            letter == "-" or letter == "*" or letter == "<" or letter == ">")
+}
+
+def is_keyword(text word) -> bool {
+    return (word == "layout" or word == "memory" or word == "def" or word == "return" or
+            word == "remove" or word == "where" or word == "sum" or word == "packed" or
+            word == "by" or word == "and" or word == "or" or word == "not" or
+            word == "many" or word == "constant" or word == "room" or word == "for" or
+            word == "load" or word == "from" or word == "otherwise" or word == "stop" or
+            word == "in" or word == "order" or word == "as" or word == "at" or
+            word == "choose" or word == "when" or word == "add" or word == "to" or
+            word == "count" or word == "part" or word == "repeat" or
+            word == "until" or word == "clear" or word == "inbox" or
+            word == "tell" or word == "told" or word == "announce" or word == "announces")
+}
+
+
+// Questions about the token before this one
+
+def last_is(text wanted) -> bool {
+    last = count(tokens) - 1
+    return (last >= 0 and tokens.last.kind == kind_symbol and
+            part(source, tokens.last.start, tokens.last.length) == wanted)
+}
+
+def joins_last(byte letter, int place) -> bool {
+    last = count(tokens) - 1
+    before = place - 1
+    return (last >= 0 and tokens.last.start == before and
+            ((letter == ">" and last_is("-")) or
+             (letter == "=" and (last_is("=") or last_is("<") or last_is(">")))))
+}
+
+
+// Building tokens
+
+def start_token(int kind, int start, int length) {
+    add token(kind, start, length, now.line) to tokens
+}
+
+def grow_token(int amount) {
+    last = count(tokens) - 1
+    tokens.last.length = tokens.last.length + amount
+}
+
+def fail(int trouble) {
+    now.state = failed
+    now.trouble = trouble
+}
+
+def finish_word() {
+    now.state = between
+    last = count(tokens) - 1
+    final = tokens.last.start + tokens.last.length - 1
+    when is_keyword(part(source, tokens.last.start, tokens.last.length)) {
+        tokens.last.kind = kind_keyword
+    }
+    when source.final == "_" { fail(bad_name) }
+}
+
+// The letter at place does not continue what we were in the middle of, so close it.
+def finish(int place) {
+    before = place - 1
+    choose {
+        when now.state == in_word { finish_word() }
+        when now.state == in_text { fail(text_open) }
+        when now.state == seen_bang { fail(bad_letter) }
+        when now.state == seen_dot or now.state == seen_slash {
+            now.state = between
+            start_token(kind_symbol, before, 1)
+        }
+        otherwise { now.state = between }
+    }
+}
+
+def end_line(int place) {
+    when now.depth <= 0 { start_token(kind_newline, place, 0) }
+    now.line = now.line + 1
+}
+
+// Nothing is in progress. Decide what this letter starts.
+def begin(byte letter, int place) {
+    after = place + 1
+    choose {
+        when letter == newline { end_line(place) }
+        when is_space(letter) { }
+        when is_letter(letter) {
+            now.state = in_word
+            start_token(kind_name, place, 1)
+        }
+        when is_digit(letter) {
+            choose {
+                when last_is(".") { now.state = in_digits }
+                otherwise { now.state = in_int }
+            }
+            start_token(kind_int, place, 1)
+        }
+        when letter == quote {
+            now.state = in_text
+            start_token(kind_text, after, 0)
+        }
+        when letter == "/" { now.state = seen_slash }
+        when letter == "!" { now.state = seen_bang }
+        when joins_last(letter, place) { grow_token(1) }
+        when is_symbol(letter) {
+            when letter == "(" { now.depth = now.depth + 1 }
+            when letter == ")" { now.depth = now.depth - 1 }
+            start_token(kind_symbol, place, 1)
+        }
+        otherwise { fail(bad_letter) }
+    }
+}
+
+// Either this letter continues what we are in the middle of, or it starts something new.
+def take(byte letter, int place) {
+    choose {
+        when now.state == failed { }
+        when now.state == in_comment and not (letter == newline) { }
+        when now.state == in_word and is_word_part(letter) { grow_token(1) }
+        when now.state == in_int and is_digit(letter) { grow_token(1) }
+        when now.state == in_digits and is_digit(letter) { grow_token(1) }
+        when now.state == in_int and letter == "." { now.state = seen_dot }
+        when now.state == seen_dot and is_digit(letter) {
+            last = count(tokens) - 1
+            tokens.last.kind = kind_float
+            grow_token(2)
+            now.state = in_digits
+        }
+        when now.state == seen_slash and letter == "/" { now.state = in_comment }
+        when now.state == seen_bang and letter == "=" {
+            now.state = between
+            before = place - 1
+            start_token(kind_symbol, before, 2)
+        }
+        when now.state == in_text and letter == quote { now.state = between }
+        when now.state == in_text and is_plain(letter) { grow_token(1) }
+        when now.state == in_text and not (letter == newline) { fail(text_strange) }
+        otherwise {
+            finish(place)
+            when now.state == between { begin(letter, place) }
+        }
+    }
+}
+
+def finish_file() {
+    size = count(source)
+    last = size - 1
+    finish(size)
+    when now.state == between {
+        when size > 0 and not (source.last == newline) { end_line(size) }
+        start_token(kind_end, size, 0)
+    }
+}
+
+def read(text path) {
+    load source from path otherwise { stop "cannot read the source file" }
+    now.line = 1
+    in order source as letter at place {
+        take(letter, place)
+    }
+    when not (now.state == failed) { finish_file() }
+}

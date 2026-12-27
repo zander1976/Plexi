@@ -1,0 +1,13 @@
+// What kind of thing a body is. Its number says which one.
+
+constant is_wall   = 1
+constant is_ball   = 2
+constant is_paddle = 3          // number is the side it is on
+constant is_goal   = 4          // number is the side it is on
+constant is_crate  = 5
+
+constant left_side  = 1
+constant right_side = 2
+
+constant middle_x = 400.0
+constant middle_y = 320.0

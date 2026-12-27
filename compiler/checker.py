@@ -1,0 +1,709 @@
+"""Step 3: tree in, meaning out. Every rule of the language is enforced here."""
+from dataclasses import fields as parts_of
+from dataclasses import is_dataclass
+
+from . import meaning, tree
+from .errors import CompileError
+from .lexer import KEYWORDS
+
+NUMBERS = ("int", "float")
+BASIC = ("int", "float", "bool", "byte", "text")
+BYTES = {"newline": 10, "tab": 9, "carriage_return": 13, "quote": 34}     # hard to type inside quotes
+VEC3 = [tree.Field("float", axis, 0) for axis in "xyz"]
+MAILBOX = 1000          # how many messages of one kind can wait. Too many stops the program with a message
+RESERVED = set("""auto break case char const continue default do double else enum extern for goto if
+inline long register restrict short signed sizeof static struct switch typedef union unsigned void
+volatile while main bool int float vec3 item field true false byte text
+""".split()) | set(BYTES)
+
+
+class Checker:
+    """Layouts and constants are shared by all files. Memory and functions belong to the file they are in."""
+
+    def __init__(self, programs):
+        self.programs = programs        # {file: tree.Program}
+        self.owners = {}                # memory or function -> the file it belongs to
+        self.shown = {}
+        self.talking = set()            # files that listen or announce
+        self.turns = {}                 # update of a file -> how many places call it
+        self.layouts = {"vec3": VEC3}
+        self.groups = {}
+        self.starts = {}
+        self.varies = set()
+        self.constants = {name: meaning.Const(str(value), "byte") for name, value in BYTES.items()}
+        self.sources = {}
+        self.done = {}
+        self.in_progress = []
+        self.used = set(RESERVED)
+
+    def claim(self, name, line):
+        if name in self.used:
+            raise CompileError(line, f"the name '{self.shown.get(name, name)}' is already taken")
+        self.used.add(name)
+
+    @staticmethod
+    def full_name(file, name):
+        """What main has keeps its short name, so a program of one file is nothing special."""
+        return name if file == "main" else f"{file}_{name}"
+
+    def own(self, file, name, line):
+        full = self.full_name(file, name)
+        self.claim(full, line)
+        self.owners[full] = file
+        self.shown[full] = name if file == "main" else f"{file}.{name}"
+        return full
+
+    def find(self, file, name):
+        """The full name of what this file calls `touches` or `physics.touches`."""
+        other, dot, rest = name.partition(".")
+        if not dot:
+            return self.full_name(file, name)
+        return self.full_name(other, rest) if other in self.programs else None
+
+    def run(self):
+        self.go_through(self.programs, self.add_file)
+        self.go_through(self.programs, lambda file: [self.add_constant(c) for c in self.programs[file].constants])
+        self.add_layouts()
+        self.go_through(self.programs, lambda file: [self.add_group(file, g) for g in self.programs[file].groups])
+        self.go_through(self.programs, self.add_mailboxes)
+        self.go_through(self.programs, self.add_turn)
+        self.go_through(self.programs, lambda file: [self.add_function(file, f) for f in self.programs[file].functions])
+        for name in self.sources:
+            self.function(name, 0)
+        for file in sorted(self.talking):
+            if self.turns.get(self.full_name(file, "update"), 0) != 1:
+                raise CompileError(1, f"{file} uses messages, so main must call {file}.update() in exactly one place")
+        return meaning.Module(self.layouts, self.groups, self.starts, self.varies, self.shown,
+                              list(self.done.values()))
+
+    @staticmethod
+    def go_through(files, work):
+        for file in files:
+            try:
+                work(file)
+            except CompileError as error:
+                error.file = error.file or file         # the innermost one is right
+                raise
+
+    # Declarations
+
+    def add_file(self, file):
+        if file != "main":
+            if not (file.isascii() and file.replace("_", "").isalnum() and file[0].isalpha()) or file in KEYWORDS:
+                raise CompileError(1, f"'{file}' cannot be used as a file name")
+            self.claim(file, 1)
+
+    def add_constant(self, constant):
+        self.claim(constant.name, constant.line)
+        self.constants[constant.name] = self.number(constant.value)
+
+    def add_function(self, file, function):
+        self.sources[self.own(file, function.name, function.line)] = function
+
+    def add_layouts(self):
+        """A layout can use one from another file, so take whichever is ready first."""
+        waiting = [(file, layout) for file, program in self.programs.items() for layout in program.layouts]
+        while waiting:
+            ready = next((w for w in waiting if all(f.type in BASIC or f.type in self.layouts
+                                                    for f in w[1].fields)), waiting[0])
+            waiting.remove(ready)
+            self.go_through([ready[0]], lambda file: self.add_layout(ready[1]))
+
+    def add_layout(self, layout):
+        self.claim(layout.name, layout.line)
+        if not layout.fields:
+            raise CompileError(layout.line, f"layout '{layout.name}' has no fields")
+        seen = set()
+        for item in layout.fields:
+            self.check_stored_type(item.type, item.line)
+            if item.name in seen:
+                raise CompileError(item.line, f"field '{item.name}' appears twice")
+            if item.name in RESERVED:
+                raise CompileError(item.line, f"the name '{item.name}' is already taken")
+            seen.add(item.name)
+        self.layouts[layout.name] = layout.fields
+
+    def add_group(self, file, group):
+        name = self.own(file, group.name, group.line)
+        if group.type != "byte":
+            self.check_stored_type(group.type, group.line)
+        if group.is_room:
+            self.varies.add(name)
+            if group.start is not None:
+                raise CompileError(group.line, "this starts empty, so it cannot have a starting value")
+        if group.count == 0:
+            raise CompileError(group.line, "the count must be at least 1")
+        self.starts[name] = None
+        if group.start is not None:
+            if not isinstance(group.start, tree.Number) or group.type not in NUMBERS:
+                raise CompileError(group.line, "a starting value must be a plain number")
+            self.starts[name] = self.fit(self.number(group.start), group.type, group.line)
+        self.groups[name] = group
+
+    def check_type(self, name, line):
+        if name not in BASIC and name not in self.layouts:
+            raise CompileError(line, f"unknown type '{name}'")
+
+    def check_stored_type(self, name, line):
+        self.check_type(name, line)
+        if name in ("bool", "byte", "text"):
+            raise CompileError(line, f"{name} in a layout is not built yet")
+
+    # Messages. A message is a layout, sent by adding it to memory that the compiler makes for it.
+    # These names end in an underscore, so they can never be the same as a name in the source.
+
+    def add_mailboxes(self, file):
+        program = self.programs[file]
+        told = {node.layout: node.line for node in program.listeners if node.sender is None}
+        news = {node.message.name: node.line for node in find_all([program.functions, program.listeners], tree.Announce)}
+        for kind, wanted, words in (("told", told, f"{file}'s {{}} messages"), ("news", news, f"{file}'s {{}} news")):
+            for layout, line in wanted.items():
+                if layout not in self.layouts:
+                    raise CompileError(line, f"there is no layout called '{layout}', and a message needs one")
+                name = f"{kind}_{layout}_"
+                self.add_group(file, tree.Group(name, MAILBOX, layout, "item", None, True, kind == "told", line))
+                self.shown[self.full_name(file, name)] = words.format(layout)
+        if news or program.listeners:
+            self.talking.add(file)
+
+    def add_turn(self, file):
+        """update() is the turn of a file: drop its old news, react to messages, then do its own work."""
+        if file not in self.talking:
+            return
+        program = self.programs[file]
+        lines = [node.line for node in program.listeners] or [1]
+        if file == "main":
+            raise CompileError(lines[0], "main gives the turns, so it cannot listen or announce. It can tell")
+        update = next((f for f in program.functions if f.name == "update"), None)
+        if update is None or update.params or update.returns:
+            raise CompileError(lines[0], "a file that listens or announces needs a 'def update() { }', which is its turn")
+        before, after = [], []
+        for name in [g for g in self.groups if self.owners[g] == file and g.endswith("_")]:
+            clear = tree.Clear(name if file == "main" else name[len(file) + 1:], update.line)
+            (after if self.groups[name].is_inbox else before).append(clear)
+        for node in program.listeners:
+            group = f"told_{node.layout}_"
+            if node.sender is not None:
+                group = f"{node.sender}.news_{node.layout}_"
+                if node.sender not in self.programs:
+                    raise CompileError(node.line, f"there is no file called '{node.sender}'")
+                if node.sender == file:
+                    raise CompileError(node.line, "a file cannot listen to its own news")
+                if self.find(file, group) not in self.groups:
+                    raise CompileError(node.line, f"{node.sender} never announces '{node.layout}'")
+            before.append(tree.InOrder(group, node.item, None, node.where, node.body, node.line))
+        update.body[:0] = before + after
+
+    # Functions
+
+    def function(self, name, line):
+        if name in self.done:
+            return self.done[name]
+        if name in self.in_progress:
+            raise CompileError(line, f"'{self.shown[name]}' ends up calling itself, which is not allowed yet")
+        source = self.sources[name]
+        self.in_progress.append(name)
+        file = self.owners[name]
+        checked = meaning.Function(name, source.params, source.returns, file)
+        self.go_through([file], lambda _: FunctionChecker(self, source, checked).run())
+        self.in_progress.pop()
+        self.done[name] = checked
+        return checked
+
+    # Shared by declarations and functions
+
+    @staticmethod
+    def number(node):
+        if not node.is_float and int(node.text) > 2**31 - 1:
+            raise CompileError(node.line, f"{node.text} does not fit in an int")
+        return meaning.Const(node.text, "float" if node.is_float else "int")
+
+    @staticmethod
+    def fit(value, wanted, line):
+        """Check a type. A whole number written in the source may be used as a float."""
+        if value.type == wanted:
+            return value
+        if wanted == "float" and isinstance(value, meaning.Const) and value.type == "int":
+            return meaning.Const(value.text + ".0", "float")
+        if wanted == "byte":
+            as_byte = byte_from(value)
+            if as_byte is not None:
+                return as_byte
+        raise CompileError(line, f"expected {wanted} but this is {value.type or 'nothing'}")
+
+
+def byte_from(value):
+    """"a" or 97 written in the source can be used as a byte. Anything else is None."""
+    if isinstance(value, meaning.Text) and len(value.text) == 1:
+        return meaning.Const(str(ord(value.text)), "byte")
+    if isinstance(value, meaning.Const) and value.type == "int" and 0 <= int(value.text) < 256:
+        return meaning.Const(value.text, "byte")
+    return None
+
+
+def find_all(value, kind):
+    """Every node of this kind inside value, however deep."""
+    if isinstance(value, kind):
+        yield value
+    if isinstance(value, (list, tuple)):
+        for v in value:
+            yield from find_all(v, kind)
+    elif is_dataclass(value):
+        for part in parts_of(value):
+            yield from find_all(getattr(value, part.name), kind)
+
+
+def contains(value, kind):
+    return next(find_all(value, kind), None) is not None
+
+
+class FunctionChecker:
+    def __init__(self, module, source, result):
+        self.module = module
+        self.source = source
+        self.result = result
+        self.file = result.file
+        self.locals = {}
+        self.fixed = set()          # names that cannot be set again
+        self.where_group = None     # inside "where", bare names can be fields of this
+        self.where_item = None      # the same, for one item that has a name
+
+    def run(self):
+        for param in self.source.params:
+            self.module.check_type(param.type, param.line)
+            self.new_local(param.name, param.type, param.line)
+        if self.source.returns:
+            self.module.check_type(self.source.returns, self.source.line)
+            if self.source.returns == "text":
+                raise CompileError(self.source.line, "returning text is not built yet")
+        for statement in self.source.body:
+            self.result.body.append(self.statement(statement))
+        ends_in_return = bool(self.source.body) and isinstance(self.source.body[-1], tree.Return)
+        if self.source.returns and not ends_in_return:
+            raise CompileError(self.source.line, f"'{self.source.name}' must end with a return")
+
+    def new_local(self, name, kind, line):
+        if name in self.module.used or name in self.locals or self.module.find(self.file, name) in self.module.used:
+            raise CompileError(line, f"the name '{name}' is already taken")
+        self.locals[name] = kind
+
+    # Statements
+
+    def statement(self, node):
+        if isinstance(node, tree.Return):
+            if node is not self.source.body[-1]:
+                raise CompileError(node.line, "return must be the last line")
+            if not self.source.returns:
+                raise CompileError(node.line, "this function does not say it returns anything")
+            return meaning.Return(self.one(node.value, self.source.returns, node.line))
+        if isinstance(node, tree.Run):
+            call = self.call(node.call)
+            if not isinstance(call, meaning.Call) or call.type is not None:
+                raise CompileError(node.line, "this result is never used")
+            self.changes_memory(node.line)
+            return meaning.Run(call)
+        if isinstance(node, tree.Remove):
+            return self.remove(node)
+        if isinstance(node, tree.Tell):
+            return self.tell(node)
+        if isinstance(node, tree.Announce):
+            self.result.announces = True
+            return self.add(tree.Add(node.message, f"news_{node.message.name}_", node.line))
+        if isinstance(node, tree.Clear):
+            self.changes_memory(node.line)
+            name, _ = self.group_named(node.group, node.line)
+            self.must_be_mine(name, node.line)
+            self.resizes(name)
+            return meaning.Clear(name)
+        if isinstance(node, tree.Repeat):
+            return meaning.Repeat(self.one(node.until, "bool", node.line), self.block(node.body))
+        if isinstance(node, tree.Add):
+            return self.add(node)
+        if isinstance(node, tree.Load):
+            return self.load(node)
+        if isinstance(node, tree.Stop):
+            return meaning.Stop(node.message, node.line)
+        if isinstance(node, tree.InOrder):
+            return self.in_order(node)
+        if isinstance(node, tree.Choose):
+            return self.choose(node)
+        return self.assign(node)
+
+    def block(self, statements):
+        """A variable first set inside { } is gone after the }."""
+        before = dict(self.locals)
+        checked = [self.statement(s) for s in statements]
+        self.locals = before
+        return checked
+
+    def group_named(self, name, line):
+        """Return (full name, group)."""
+        full = self.module.find(self.file, name)
+        group = self.module.groups.get(full)
+        if group is None or group.count is None:
+            raise CompileError(line, f"'{name}' is not a group in memory")
+        self.result.touches_memory = True
+        return full, group
+
+    def is_mine(self, full):
+        return self.module.owners[full] == self.file
+
+    def must_be_mine(self, full, line):
+        """The rule that keeps many files sane: every piece of memory is changed by one file only."""
+        if not self.is_mine(full):
+            owner, shown = self.module.owners[full], self.module.shown.get(full, full)
+            raise CompileError(line, f"'{shown}' belongs to {owner}, so only {owner} can change it. "
+                                     f"Add a message to an inbox of {owner} instead")
+
+    def can_read(self, full, line):
+        if self.module.groups[full].is_inbox and not self.is_mine(full):
+            owner = self.module.owners[full]
+            raise CompileError(line, f"'{self.module.shown[full]}' is an inbox, so only {owner} can read it")
+
+    def resizes(self, name):
+        self.module.varies.add(name)
+        self.result.resizes.add(name)
+
+    def tell(self, node):
+        if node.file not in self.module.programs:
+            raise CompileError(node.line, f"there is no file called '{node.file}'")
+        if node.file == self.file:
+            raise CompileError(node.line, "tell is for another file. This one can just do it")
+        group = f"{node.file}.told_{node.message.name}_"
+        if self.module.find(self.file, group) not in self.module.groups:
+            raise CompileError(node.line, f"{node.file} does not understand '{node.message.name}'. "
+                                          f"It needs a 'when told {node.message.name} as ... {{ }}'")
+        return self.add(tree.Add(node.message, group, node.line))
+
+    def add(self, node):
+        self.changes_memory(node.line)
+        name, group = self.group_named(node.group, node.line)
+        if not group.is_inbox:
+            self.must_be_mine(name, node.line)
+        value = self.one(node.value, group.type, node.line)
+        self.resizes(name)
+        return meaning.Add(name, value, node.line)
+
+    def load(self, node):
+        self.changes_memory(node.line)
+        name, group = self.group_named(node.group, node.line)
+        self.must_be_mine(name, node.line)
+        if group.type != "byte" or not group.is_room:
+            raise CompileError(node.line, "for now a file can only be loaded into 'room for' bytes")
+        path = self.one(node.path, "text", node.line)
+        if contains(path, meaning.Part):
+            raise CompileError(node.line, "a file name cannot be a part of memory yet")
+        self.resizes(name)
+        return meaning.Load(name, path, self.block(node.otherwise))
+
+    def in_order(self, node):
+        name, group = self.group_named(node.group, node.line)
+        self.can_read(name, node.line)
+        before, fixed, resized = dict(self.locals), set(self.fixed), self.result.resizes
+        self.new_local(node.item, group.type, node.line)
+        self.fixed.add(node.item)
+        if node.place:
+            self.new_local(node.place, "int", node.line)
+            self.fixed.add(node.place)
+        where = None
+        if node.where is not None:
+            self.where_item = node.item
+            where = self.one(node.where, "bool", node.line)
+            self.where_item = None
+        self.result.resizes = set()
+        body = self.block(node.body)
+        if name in self.result.resizes:
+            raise CompileError(node.line, f"'{node.group}' cannot grow or shrink while going through it")
+        self.result.resizes |= resized
+        self.locals, self.fixed = before, fixed
+        return meaning.InOrder(name, node.item, group.type, node.place, where, body)
+
+    def choose(self, node):
+        cases = [(self.one(question, "bool", node.line), self.block(body)) for question, body in node.cases]
+        return meaning.Choose(cases, self.block(node.otherwise))
+
+    def changes_memory(self, line):
+        if self.source.returns:
+            raise CompileError(line, f"'{self.source.name}' returns a value, so it cannot change memory")
+        self.result.touches_memory = True
+
+    def remove(self, node):
+        self.changes_memory(node.line)
+        name, _ = self.group_named(node.group, node.line)
+        self.must_be_mine(name, node.line)
+        self.resizes(name)
+        return meaning.Remove(name, self.where(node.where, name, node.line))
+
+    def where(self, node, group, line):
+        self.where_group = group
+        condition = self.expression(node)
+        self.where_group = None
+        if condition.type != "bool":
+            raise CompileError(line, "'where' needs a yes or no question")
+        if condition.group not in (None, group):
+            raise CompileError(line, f"this 'where' asks about '{self.module.shown[condition.group]}', "
+                                     f"not '{self.module.shown[group]}'")
+        return condition
+
+    def assign(self, node):
+        if self.memory_at(node.target.parts)[0] is None:
+            return self.assign_local(node)
+        self.changes_memory(node.line)
+        target = self.path(node.target)
+        self.must_be_mine(target.memory, node.line)
+        value = self.module.fit(self.expression(node.value), target.type, node.line)
+        if value.group is not None and value.group != target.group:
+            if target.group is None:
+                raise CompileError(node.line, "many values cannot go into one place")
+            raise CompileError(node.line, f"'{self.module.shown[target.group]}' and "
+                                          f"'{self.module.shown[value.group]}' are different groups")
+        where = None
+        if node.where is not None:
+            if target.group is None:
+                raise CompileError(node.line, "'where' needs a whole group on the left")
+            where = self.where(node.where, target.group, node.line)
+        return meaning.SetPlace(target, value, where)
+
+    def assign_local(self, node):
+        if len(node.target.parts) > 1 or node.where is not None:
+            raise CompileError(node.line, f"'{node.target.parts[0]}' is not in memory")
+        name = node.target.parts[0]
+        if name in self.fixed:
+            raise CompileError(node.line, f"'{name}' is set by 'in order' and cannot be changed")
+        value = self.expression(node.value)
+        if value.type == "text":
+            raise CompileError(node.line, "keeping text in a variable is not built yet")
+        if value.group is not None:
+            raise CompileError(node.line, "keeping many values in a variable needs scratch memory, "
+                                          "which is not built yet")
+        if value.type is None:
+            raise CompileError(node.line, "this function returns nothing")
+        is_new = name not in self.locals
+        if is_new:
+            self.new_local(name, value.type, node.line)
+        value = self.module.fit(value, self.locals[name], node.line)
+        return meaning.SetLocal(name, self.locals[name], value, is_new)
+
+    # Expressions
+
+    def one(self, node, wanted, line):
+        value = self.module.fit(self.expression(node), wanted, line)
+        if value.group is not None:
+            raise CompileError(line, "expected one value but this is many")
+        return value
+
+    def expression(self, node):
+        if isinstance(node, tree.Number):
+            return self.module.number(node)
+        if isinstance(node, tree.Text):
+            return meaning.Text(node.text)
+        if isinstance(node, tree.Count):
+            name, _ = self.group_named(node.group, node.line)
+            self.can_read(name, node.line)
+            return meaning.Count(name)
+        if isinstance(node, tree.Part):
+            return self.part(node)
+        if isinstance(node, tree.Path):
+            return self.path(node)
+        if isinstance(node, tree.Call):
+            return self.call(node)
+        if isinstance(node, tree.Sum):
+            return self.sum(node)
+        if isinstance(node, tree.Unary):
+            return self.unary(node)
+        return self.binary(node)
+
+    def part(self, node):
+        name, group = self.group_named(node.group, node.line)
+        self.can_read(name, node.line)
+        if group.type != "byte":
+            raise CompileError(node.line, "part works on bytes")
+        start, length = (self.one(n, "int", node.line) for n in (node.start, node.length))
+        return meaning.Part(name, start, length, node.line)
+
+    def sum(self, node):
+        value = self.expression(node.value)
+        if value.group is None:
+            raise CompileError(node.line, "sum needs many values but this is one")
+        if value.type not in NUMBERS:
+            raise CompileError(node.line, f"sum works on int or float, not {value.type}")
+        return meaning.Sum(value, value.type)
+
+    def unary(self, node):
+        value = self.expression(node.value)
+        allowed = ("bool",) if node.op == "not" else ("int", "float", "vec3")
+        if value.type not in allowed:
+            raise CompileError(node.line, f"'{node.op}' does not work on {value.type}")
+        if node.op == "-" and isinstance(value, meaning.Const):     # so -1 can be used as a float, like 1
+            text = value.text[1:] if value.text.startswith("-") else "-" + value.text
+            return meaning.Const(text, value.type)
+        return meaning.Unary(node.op, value, value.type, value.group)
+
+    def binary(self, node):
+        left, right = self.expression(node.left), self.expression(node.right)
+        if left.type == "float":
+            right = self.as_float(right)
+        if right.type == "float":
+            left = self.as_float(left)
+        if left.type == "vec3" and node.op in "*/":
+            right = self.as_float(right)
+        if right.type == "vec3" and node.op == "*":
+            left = self.as_float(left)
+        if left.type == "byte":
+            right = byte_from(right) or right
+        if right.type == "byte":
+            left = byte_from(left) or left
+        if node.op in ("and", "or") and contains(right, meaning.Sum):
+            raise CompileError(node.line, f"put this sum in a variable before using it after '{node.op}'")
+        kind = self.result_type(node.op, left.type, right.type)
+        if kind is None:
+            raise CompileError(node.line, f"'{node.op}' does not work on {left.type} and {right.type}")
+        return meaning.Binary(node.op, left, right, kind, self.shared_group([left, right], node.line))
+
+    @staticmethod
+    def as_float(value):
+        if isinstance(value, meaning.Const) and value.type == "int":
+            return meaning.Const(value.text + ".0", "float")
+        return value
+
+    @staticmethod
+    def result_type(op, left, right):
+        if op in ("and", "or"):
+            return "bool" if left == right == "bool" else None
+        if op in ("<", "<=", ">", ">=", "==", "!="):
+            if left == right == "text":
+                return "bool" if op in ("==", "!=") else None
+            return "bool" if left == right and left in NUMBERS + ("byte",) else None
+        if op in "+-":
+            return left if left == right and left in ("int", "float", "vec3") else None
+        if op == "/":       # dividing ints needs a rule for zero, so it is not built yet
+            return left if left in ("float", "vec3") and right == "float" else None
+        table = {("int", "int"): "int", ("float", "float"): "float",
+                 ("vec3", "float"): "vec3", ("float", "vec3"): "vec3"}
+        return table.get((left, right))
+
+    def shared_group(self, values, line):
+        groups = sorted({v.group for v in values if v.group is not None})
+        if len(groups) > 1:
+            raise CompileError(line, f"'{self.module.shown[groups[0]]}' and "
+                                     f"'{self.module.shown[groups[1]]}' are different groups")
+        return groups[0] if groups else None
+
+    def call(self, node):
+        args = [self.expression(arg) for arg in node.args]
+        group = self.shared_group(args, node.line)
+        if node.name in self.module.layouts:
+            wanted = [f.type for f in self.module.layouts[node.name]]
+            return meaning.Make(node.name, self.fit_all(node, args, wanted), group)
+        name = self.module.find(self.file, node.name)
+        if name not in self.module.sources:
+            raise CompileError(node.line, f"there is no function called '{node.name}'")
+        function = self.module.function(name, node.line)
+        if function.returns is None and function.file != self.file != "main":
+            raise CompileError(node.line, f"'{node.name}' changes things in {function.file}, and only main can "
+                                          f"tell another file to do that. Add a message to an inbox instead")
+        args = self.fit_all(node, args, [p.type for p in function.params])
+        self.result.resizes |= function.resizes
+        self.module.turns[name] = self.module.turns.get(name, 0) + 1
+        if function.announces and function.file != self.file and not name.endswith("_update"):
+            raise CompileError(node.line, f"{function.file} can only announce during its turn, which is update()")
+        self.result.announces |= function.announces
+        # A part is a view of memory, so it must never meet code that could change that memory.
+        if function.returns is None and any(isinstance(a, meaning.Part) for a in args):
+            raise CompileError(node.line, "a part can only go to a function that returns a value")
+        if function.touches_memory:
+            if group is not None:
+                raise CompileError(node.line, f"'{node.name}' uses memory, so it cannot run on many at once")
+            self.result.touches_memory = True
+        if group is not None and function.returns is None:
+            raise CompileError(node.line, f"'{node.name}' returns nothing, so it cannot run on many")
+        return meaning.Call(name, args, function.returns, group)
+
+    def fit_all(self, node, args, wanted):
+        if len(args) != len(wanted):
+            raise CompileError(node.line, f"'{node.name}' takes {len(wanted)} values but got {len(args)}")
+        return [self.module.fit(a, w, node.line) for a, w in zip(args, wanted)]
+
+    # Paths
+
+    def memory_at(self, parts):
+        """Return (full name, rest of the path) if this path starts at memory, or (None, parts)."""
+        if parts[0] in self.locals:
+            return None, parts
+        for size in (1, 2):
+            name = self.module.find(self.file, ".".join(map(str, parts[:size])))
+            if len(parts) >= size and name in self.module.groups:
+                return name, parts[size:]
+        return None, parts
+
+    def path(self, node):
+        first = node.parts[0]
+        fields = self.fields_of(self.where_group) if self.where_group else {}
+        if self.where_item:
+            fields = {f.name for f in self.module.layouts.get(self.locals[self.where_item], [])}
+        if first in fields:
+            if first in self.locals or self.module.find(self.file, first) in self.module.groups:
+                raise CompileError(node.line, f"'{first}' is both a field and a variable, rename one")
+            if self.where_item:
+                item = meaning.Local(self.where_item, self.locals[self.where_item])
+                return meaning.Inside(item, node.parts, self.walk(item.type, node.parts, node.line))
+            return self.place(self.where_group, None, node.parts, node.line)
+        if first in self.locals:
+            local = meaning.Local(first, self.locals[first])
+            if len(node.parts) == 1:
+                return local
+            kind = self.walk(local.type, node.parts[1:], node.line)
+            return meaning.Inside(local, node.parts[1:], kind)
+        if first in self.module.constants and len(node.parts) == 1:
+            return self.module.constants[first]
+        name, rest = self.memory_at(node.parts)
+        if name:
+            self.can_read(name, node.line)
+            return self.memory_path(name, rest, node.line)
+        if first in self.module.programs and len(node.parts) > 1:
+            raise CompileError(node.line, f"{first} has no memory called '{node.parts[1]}'")
+        raise CompileError(node.line, f"unknown name '{first}'")
+
+    def memory_path(self, name, rest, line):
+        shown = self.module.shown[name]
+        self.result.touches_memory = True
+        group = self.module.groups[name]
+        if group.count is None:
+            return self.place(name, meaning.Const("0", "int"), rest, line)
+        if not rest:
+            return self.place(name, None, rest, line)
+        head = rest[0]
+        if isinstance(head, int):
+            if head >= group.count:
+                raise CompileError(line, f"'{shown}' has {group.count} items, so the last one is "
+                                         f"{group.count - 1}, not {head}")
+            return self.place(name, meaning.Const(str(head), "int"), rest[1:], line)
+        is_field = head in self.fields_of(name)
+        if is_field and head in self.locals:
+            raise CompileError(line, f"'{head}' is both a field and a variable, rename one")
+        if is_field:
+            return self.place(name, None, rest, line)
+        if head in self.locals:
+            if self.locals[head] != "int":
+                raise CompileError(line, f"'{head}' is {self.locals[head]}, but an index must be int")
+            return self.place(name, meaning.Local(head, "int"), rest[1:], line)
+        raise CompileError(line, f"'{shown}' has no field called '{head}', and there is no such variable")
+
+    def place(self, name, index, fields, line):
+        kind = self.walk(self.module.groups[name].type, fields, line)
+        return meaning.Place(name, index, fields, kind, name if index is None else None, line)
+
+    def fields_of(self, group):
+        return {f.name for f in self.module.layouts.get(self.module.groups[group].type, [])}
+
+    def walk(self, kind, fields, line):
+        for name in fields:
+            found = [f.type for f in self.module.layouts.get(kind, []) if f.name == name]
+            if not found:
+                raise CompileError(line, f"{kind} has no field called '{name}'")
+            kind = found[0]
+        return kind
+
+
+def check(programs):
+    return Checker(programs).run()

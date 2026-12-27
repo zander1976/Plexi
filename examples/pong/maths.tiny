@@ -1,11 +1,14 @@
 // Questions about numbers. Nothing here remembers anything, so it can be used from anywhere.
 
 def without_sign(float x) -> float {
+    promises result >= 0 and (result == x or result == -x)
     when x < 0 { x = -x }
     return x
 }
 
 def between(float x, float low, float high) -> float {
+    expects low <= high
+    promises result >= low and result <= high
     when x < low { x = low }
     when x > high { x = high }
     return x

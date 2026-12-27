@@ -78,7 +78,7 @@ def release(path):
         shutil.copytree(path, folder, ignore=shutil.ignore_patterns("*.tiny", "saved", ".*"))
         if (path / "saved").is_dir():
             (folder / "saved").mkdir()
-    program = build(read_files(path), path.stem, HERE / "build" / "games", ["-O3", "-DGAME_FINDS_HOME"])
+    program = build(read_files(path), path.stem, HERE / "build" / "games", ["-O3", "-DGAME_FINDS_HOME", "-DTINY_CHECKS=0"])
     folder.mkdir(parents=True, exist_ok=True)
     return shutil.copy2(program, folder / path.stem)
 

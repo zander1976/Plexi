@@ -1,5 +1,5 @@
 """What the parser produces. Plain data, no behaviour."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -42,6 +42,15 @@ class Function:
     params: list
     returns: object     # None means it returns nothing
     body: list
+    line: int
+    promises: list = field(default_factory=list)    # of Promise, also what it expects
+
+
+@dataclass
+class Promise:          # promises result >= 0
+    is_expected: bool   # expects x >= 0
+    value: object
+    words: str          # how the source writes it
     line: int
 
 

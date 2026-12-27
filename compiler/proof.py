@@ -1,0 +1,203 @@
+"""Meaning in, a question for a solver out: is there any input that breaks a promise?
+
+This follows a function without running it, with unknown values for what goes in. Everything works like in the C
+that emit_c.py writes: floats of 32 bits that round, ints of 32 bits that wrap around. So a proof is about
+the real program, not about numbers as we learn them at school.
+
+Ordinary numbers go in: not infinite, and not `not a number`. What comes out of a sum can be both.
+Works for functions that only look at what goes in. Memory and loops are for later."""
+import z3
+
+from . import meaning
+
+FLOAT, NEAREST = z3.Float32(), z3.RNE()
+
+
+class CannotFollow(Exception):
+    """Why this function is too much for the proof."""
+
+
+def number(text, kind):
+    if kind == "float":
+        return z3.simplify(z3.fpToFP(NEAREST, z3.RealVal(text), FLOAT))
+    return z3.BitVecVal(int(text), 8 if kind == "byte" else 32)
+
+
+def unknown(kind, name, layouts):
+    """Something that can be anything. A layout is a dict, with one of these for every field."""
+    if kind == "float":
+        return z3.FP(name, FLOAT)
+    if kind == "int":
+        return z3.BitVec(name, 32)
+    if kind == "bool":
+        return z3.Bool(name)
+    if kind in layouts:
+        return {f.name: unknown(f.type, f"{name}.{f.name}", layouts) for f in layouts[kind]}
+    raise CannotFollow(f"{kind} goes in")
+
+
+def leaves(value):
+    if isinstance(value, dict):
+        for part in value.values():
+            yield from leaves(part)
+    else:
+        yield value
+
+
+def choose(question, yes, no):
+    if isinstance(yes, dict):
+        return {name: choose(question, yes[name], no[name]) for name in yes}
+    return yes if yes is no else z3.If(question, yes, no)
+
+
+class Follower:
+    """Follows one function. Collects everything that must be true on the way."""
+
+    def __init__(self, module, function):
+        self.module, self.function = module, function
+        self.functions = {f.name: f for f in module.functions}
+        self.known = []             # what we may count on
+        self.duties = []            # (words, when we get there, what must be true then)
+        self.inputs = {p.name: unknown(p.type, p.name, module.layouts) for p in function.params}
+        for value in leaves(self.inputs):
+            if z3.is_fp(value):
+                self.known.append(z3.Not(z3.Or(z3.fpIsInf(value), z3.fpIsNaN(value))))
+        for promise in function.promises:
+            if promise.is_expected:
+                self.known.append(self.value(promise.value, self.inputs, z3.BoolVal(True), function))
+        self.result = self.follow(function, dict(self.inputs), z3.BoolVal(True), True)
+
+    def follow(self, function, names, here, is_ours):
+        """What this function gives back. `here` is when we get to this place at all."""
+        came_in = dict(names)
+        for before in function.before:
+            came_in[before.name] = self.value(before.value, came_in, here, function)
+        result = self.statements(function.body, names, here, function)
+        came_in["result"] = result
+        for promise in function.promises:
+            if is_ours and not promise.is_expected:
+                true = self.value(promise.value, came_in, here, function)
+                self.duties.append((f"promises {promise.words}", here, true))
+        return result
+
+    def statements(self, body, names, here, function):
+        """Changes names. Gives back what is returned."""
+        for node in body:
+            if isinstance(node, meaning.Return):
+                return self.value(node.value, names, here, function)
+            if isinstance(node, meaning.SetLocal):
+                names[node.name] = self.value(node.value, names, here, function)
+            elif isinstance(node, meaning.Choose):
+                self.choices(node.cases, node.otherwise, names, here, function)
+            else:
+                raise CannotFollow({"InOrder": "it goes through memory", "Repeat": "it has a loop",
+                                    "Stop": "it can stop the program"}.get(type(node).__name__, "it changes memory"))
+        return None
+
+    def choices(self, cases, otherwise, names, here, function):
+        if not cases:
+            self.statements(otherwise, names, here, function)
+            return
+        question, body = cases[0]
+        yes = self.value(question, names, here, function)
+        one, other = dict(names), dict(names)
+        self.statements(body, one, z3.And(here, yes), function)
+        self.choices(cases[1:], otherwise, other, z3.And(here, z3.Not(yes)), function)
+        for name in names:
+            names[name] = choose(yes, one[name], other[name])
+
+    # Values
+
+    def value(self, node, names, here, function):
+        work = getattr(self, "value_" + type(node).__name__.lower(), None)
+        if work is None:
+            raise CannotFollow("it looks at memory")
+        return work(node, names, here, function)
+
+    def value_const(self, node, *_):
+        return number(node.text, node.type)
+
+    def value_local(self, node, names, *_):
+        return names[node.name]
+
+    def value_inside(self, node, *rest):
+        value = self.value(node.value, *rest)
+        for name in node.fields:
+            value = value[name]
+        return value
+
+    def value_make(self, node, *rest):
+        return {f.name: self.value(a, *rest) for f, a in zip(self.module.layouts[node.type], node.args)}
+
+    def value_unary(self, node, *rest):
+        value = self.value(node.value, *rest)
+        if node.op == "not":
+            return z3.Not(value)
+        if node.type == "vec3":
+            return {axis: z3.fpMul(NEAREST, v, number("-1", "float")) for axis, v in value.items()}
+        return -value
+
+    def value_binary(self, node, names, here, function):
+        left = self.value(node.left, names, here, function)
+        if node.op in ("and", "or"):        # the right side is only looked at if the left side did not decide
+            there = z3.And(here, left if node.op == "and" else z3.Not(left))
+            right = self.value(node.right, names, there, function)
+            return (z3.And if node.op == "and" else z3.Or)(left, right)
+        right = self.value(node.right, names, here, function)
+        if node.type == "vec3":
+            if node.left.type == "float":
+                left, right = right, left
+            return {axis: self.sum(node.op, v, right[axis] if isinstance(right, dict) else right) for axis, v in left.items()}
+        return self.sum(node.op, left, right, is_byte=node.left.type == "byte")
+
+    @staticmethod
+    def sum(op, a, b, is_byte=False):
+        if op in ("+", "-", "*", "/"):
+            if z3.is_fp(a):
+                return {"+": z3.fpAdd, "-": z3.fpSub, "*": z3.fpMul, "/": z3.fpDiv}[op](NEAREST, a, b)
+            return {"+": a + b, "-": a - b, "*": a * b}[op]
+        if op in ("==", "!="):
+            same = z3.fpEQ(a, b) if z3.is_fp(a) else a == b
+            return same if op == "==" else z3.Not(same)
+        if is_byte:
+            return {"<": z3.ULT, "<=": z3.ULE, ">": z3.UGT, ">=": z3.UGE}[op](a, b)
+        return {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b}[op]
+
+    def value_call(self, node, names, here, function):
+        called = self.functions[node.name]
+        values = {p.name: self.value(a, names, here, function) for p, a in zip(called.params, node.args)}
+        for promise in called.promises:
+            if promise.is_expected:
+                true = self.value(promise.value, values, here, called)
+                shown = self.module.shown[called.name]
+                self.duties.append((f"line {node.line}: {shown} expects {promise.words}", here, true))
+        return self.follow(called, values, here, False)
+
+
+def text_of(value):
+    """A value from the solver as C can read it, exactly."""
+    if z3.is_fp(value):
+        bits = z3.simplify(z3.fpToIEEEBV(value)).as_long()
+        return f"0x{bits:08x}"
+    if z3.is_bool(value):
+        return "1" if z3.is_true(value) else "0"
+    return str(value.as_signed_long())
+
+
+def prove(module, function, seconds):
+    """Return ("proven", None), ("broken", inputs) or ("unknown", why)."""
+    try:
+        follower = Follower(module, function)
+    except CannotFollow as reason:
+        return "unknown", str(reason)
+    for words, here, true in follower.duties:
+        solver = z3.SolverFor("QF_FPBV")
+        solver.set("timeout", int(seconds * 1000))
+        solver.add(*follower.known, here, z3.Not(true))
+        answer = solver.check()
+        if answer == z3.sat:
+            model = solver.model()
+            return "broken", [text_of(model.eval(v, model_completion=True)) for v in leaves(follower.inputs)]
+        if answer == z3.unknown:
+            return "unknown", f"no answer in {seconds:g} seconds about: {words}"
+    return "proven", None

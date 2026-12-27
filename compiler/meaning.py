@@ -69,6 +69,7 @@ class Call:
     args: list
     type: object
     group: object
+    line: int = 0
 
 
 @dataclass
@@ -206,12 +207,23 @@ class Run:
 
 
 @dataclass
+class Promise:
+    is_expected: bool
+    value: object       # one bool. It can use the params as they came in, and `result`
+    words: str
+    line: int
+    shown: list         # (words, value) for each value in it that is worth showing when it is broken
+
+
+@dataclass
 class Function:
     name: str
     params: list
     returns: object
     file: str
     body: list = field(default_factory=list)
+    promises: list = field(default_factory=list)
+    before: list = field(default_factory=list)      # SetLocal, for each before( ) in a promise
     touches_memory: bool = False
     announces: bool = False
     resizes: set = field(default_factory=set)       # groups whose count this can change, and searches it can do

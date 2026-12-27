@@ -214,6 +214,81 @@ class Answers(unittest.TestCase):
         self.assertIn("goes outside letters, which has 0 bytes", result.stderr)
 
 
+class Promises(unittest.TestCase):
+    CODE = """
+        def between(float x, float low, float high) -> float {
+            expects low <= high
+            promises result >= low and result <= high
+            when x < low { x = low }
+            when x > high { x = high }
+            return x
+        }
+        def bad(int n) -> int {
+            promises result == n * 2        // n is what came in, not what became of it
+            n = n + 1
+            return n * 2 - n / 1
+        }
+        def ask(float low) -> float { return 1 + between(5, low, 3) }
+        def grow(vec3 way) {
+            expects way.x > 0
+            promises count(few) == before(count(few)) + 1 and value.2 == before(value.2)
+            add things.0 to few
+            value.2 = value.2 + seen(way)
+        }
+        def seen(vec3 way) -> int {
+            promises result == 0 or way.y > 9
+            when way.y == 0 { few_seen = 0 }
+            n = 0
+            when way.y > 5 { n = 1 }
+            return n
+        }
+        def each() { value = twice(value) }
+        def twice(int n) -> int { expects n < 9 and not (n == 3)
+            return n * 2 }
+        """.replace("n * 2 - n / 1", "n * 2").replace("            when way.y == 0 { few_seen = 0 }\n", "")
+
+    def says(self, main, wanted, code=0):
+        for packing in ("item", "field"):
+            for checks in (1, 0):
+                header, source = compile_text(BASE.replace("PACKING", packing) + self.CODE, "t")
+                with tempfile.TemporaryDirectory() as folder:
+                    done = build_and_run(Path(folder), header, f"#define TINY_CHECKS {checks}\n" + source, main)
+                if checks:
+                    self.assertEqual(done.stderr, wanted)
+                else:
+                    self.assertEqual((done.returncode, done.stderr), (0, ""))
+
+    def test_kept(self):
+        self.says('printf("%g", t_ask(2)); t_grow((vec3){1, 0, 0}); t_each();', "")
+
+    def test_broken(self):
+        self.says("t_ask(4);", "line 31: between expects low <= high, but low is 4, high is 3\n")
+        self.says("t_between(1, 0.1f, 0);", "C code: between expects low <= high, but low is 0.1, high is 0\n")
+        self.says("t_bad(4);", "line 27: bad promises result == n * 2, but result is 10, n is 4\n")
+        self.says("t_grow((vec3){0, 0, 0});", "C code: grow expects way.x > 0, but way.x is 0\n")
+        self.says("t_grow((vec3){1, 6, 0});", "line 39: seen promises result == 0 or way.y > 9, but result is 1, way.y is 6\n")
+        self.says("t_grow((vec3){1, 10, 0});", "line 34: grow promises count(few) == before(count(few)) + 1 and value.2 == before(value.2), "
+                  "but count(few) is 1, count(few) before is 0, value.2 is 8, value.2 before is 7\n")
+        self.says("t_value_put(4, 3); t_each();", "line 44: twice expects n < 9 and not (n == 3), but n is 3\n")
+
+    CASES = {
+        "def f(int n) -> int { n = 1 \n expects n > 0 \n return n }": "comes first",
+        "def f(int n) { promises result > 0 }": "unknown name 'result'",
+        "def f(int n) -> int { expects result > 0 \n return n }": "unknown name 'result'",
+        "def f(int n) -> int { expects n \n return n }": "expected bool",
+        "def f(int result) -> int { promises result > 0 \n return 1 }": "already taken",
+        "def f(int n) -> int { promises before(result) > 0 \n return n }": "unknown name 'result'",
+        "def f(int n) -> int { expects before(n) > 0 \n return n }": "no function called 'before'",
+        "def f(int n) -> int { promises f(n) > 0 \n return n }": "calling itself",
+    }
+
+    def test_errors(self):
+        for code, message in self.CASES.items():
+            with self.subTest(code=code), self.assertRaises(CompileError) as caught:
+                compile_text(BASE.replace("PACKING", "item") + code, "t")
+            self.assertIn(message, str(caught.exception))
+
+
 class Disk(unittest.TestCase):
     """What is saved comes back exactly, in either packing, and a wrong file changes nothing."""
     CODE = """

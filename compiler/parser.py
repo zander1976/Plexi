@@ -170,12 +170,18 @@ class Parser:
             param = self.name("a parameter name")
             params.append(tree.Field(kind.text, param.text, param.line))
         returns = self.name("a return type").text if self.accept("->") else None
-        return tree.Function(name.text, params, returns, self.block(self.statement), name.line)
+        body = self.block(self.statement)
+        first = next((i for i, one in enumerate(body) if not isinstance(one, tree.Promise)), len(body))
+        return tree.Function(name.text, params, returns, body[first:], name.line, body[:first])
 
     # Statements
 
     def statement(self):
         line = self.now.line
+        if self.now.text in ("expects", "promises") and self.now.kind == "keyword":
+            is_expected = self.next().text == "expects"
+            start = self.at
+            return tree.Promise(is_expected, self.expression(), self.words(start), line)
         if self.accept("return"):
             return tree.Return(self.expression(), line)
         if self.accept("remove"):
@@ -218,6 +224,18 @@ class Parser:
         value = self.expression()
         where = self.expression() if self.accept("where") else None
         return tree.Assign(target, value, where, line)
+
+    def words(self, start):
+        """The source from this token up to here, in one line."""
+        out = ""
+        for token in self.tokens[start:self.at]:
+            if token.kind == "newline":
+                continue
+            text = f'"{token.text}"' if token.kind == "text" else token.text
+            is_tight = text in (")", ",", ".") or out.endswith(("(", ".")) or out == "" or \
+                (text == "(" and out[-1].isalnum() and out.split()[-1] not in ("and", "or", "not"))
+            out += text if is_tight else " " + text
+        return out
 
     def text(self, what):
         if self.now.kind != "text":

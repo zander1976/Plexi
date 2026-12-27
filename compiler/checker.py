@@ -266,6 +266,37 @@ def contains(value, kind):
     return next(find_all(value, kind), None) is not None
 
 
+def worth_showing(value, names, before):
+    """The values inside a condition that explain why it is not true, with how the source calls them."""
+    kept = {b.name: b.value for b in before}
+    printable = ("int", "float", "vec3", "bool")
+    if isinstance(value, meaning.Local) and value.name in kept:
+        for words, _ in worth_showing(kept[value.name], names, before):
+            if value.type in printable:
+                yield f"{words} before", value
+            break
+    elif isinstance(value, (meaning.Local, meaning.Inside)):
+        fields = []
+        inner = value
+        while isinstance(inner, meaning.Inside):
+            fields, inner = inner.fields + fields, inner.value
+        if isinstance(inner, meaning.Local) and value.type in printable:
+            yield ".".join([inner.name] + fields), value
+        elif not isinstance(inner, meaning.Local):
+            yield from worth_showing(inner, names, before)
+    elif isinstance(value, meaning.Count):
+        yield f"count({names[value.memory]})", value
+    elif isinstance(value, meaning.Place):
+        index = [] if value.index is None or names[value.memory] and value.index == meaning.Const("0", "int") else \
+            [getattr(value.index, "name", None) or value.index.text]
+        if value.type in printable and value.group is None:
+            yield ".".join([names[value.memory]] + index + value.fields), value
+    elif isinstance(value, (meaning.Binary, meaning.Unary, meaning.Call, meaning.Make)):
+        for part in ([value.left, value.right] if isinstance(value, meaning.Binary) else
+                     [value.value] if isinstance(value, meaning.Unary) else value.args):
+            yield from worth_showing(part, names, before)
+
+
 class FunctionChecker:
     def __init__(self, module, source, result):
         self.module = module
@@ -276,6 +307,7 @@ class FunctionChecker:
         self.fixed = set()          # names that cannot be set again
         self.where_group = None     # inside "where", bare names can be fields of this
         self.where_item = None      # the same, for one item that has a name
+        self.in_promise = False     # before( ) only means something there
 
     def run(self):
         for param in self.source.params:
@@ -285,11 +317,40 @@ class FunctionChecker:
             self.module.check_type(self.source.returns, self.source.line)
             if self.source.returns == "text":
                 raise CompileError(self.source.line, "returning text is not built yet")
+        for promise in self.source.promises:
+            self.promise(promise)
         for statement in self.source.body:
             self.result.body.append(self.statement(statement))
         ends_in_return = bool(self.source.body) and isinstance(self.source.body[-1], tree.Return)
         if self.source.returns and not ends_in_return:
             raise CompileError(self.source.line, f"'{self.source.name}' must end with a return")
+
+    def promise(self, node):
+        before = dict(self.locals)
+        if not node.is_expected:
+            self.in_promise = True
+            if self.source.returns:
+                self.new_local("result", self.source.returns, node.line)
+        value = self.one(node.value, "bool", node.line)
+        self.in_promise = False
+        self.locals = before
+        shown = {}
+        for words, part in worth_showing(value, self.module.shown, self.result.before):
+            shown.setdefault(words, part)
+        self.result.promises.append(meaning.Promise(node.is_expected, value, node.words, node.line, list(shown.items())))
+
+    def before(self, node):
+        """before(count(bodies)) in a promise is how it was when the function began."""
+        if len(node.args) != 1:
+            raise CompileError(node.line, "before needs one value")
+        now, self.locals = self.locals, {name: kind for name, kind in self.locals.items() if name != "result"}
+        value = self.expression(node.args[0])
+        self.locals = now
+        if value.group is not None or value.type is None or value.type == "text":
+            raise CompileError(node.line, "before needs one value that can be kept")
+        name = f"before{len(self.result.before)}_"
+        self.result.before.append(meaning.SetLocal(name, value.type, value, True))
+        return meaning.Local(name, value.type)
 
     def new_local(self, name, kind, line):
         if name in self.module.used or name in self.locals or self.module.find(self.file, name) in self.module.used:
@@ -299,6 +360,8 @@ class FunctionChecker:
     # Statements
 
     def statement(self, node):
+        if isinstance(node, tree.Promise):
+            raise CompileError(node.line, "what a function expects and promises comes first, before anything it does")
         if isinstance(node, tree.Return):
             if node is not self.source.body[-1]:
                 raise CompileError(node.line, "return must be the last line")
@@ -709,6 +772,8 @@ class FunctionChecker:
         return groups[0] if groups else None
 
     def call(self, node):
+        if self.in_promise and node.name == "before":
+            return self.before(node)
         args = [self.expression(arg) for arg in node.args]
         group = self.shared_group(args, node.line)
         if node.name in self.module.layouts:
@@ -736,7 +801,7 @@ class FunctionChecker:
             self.result.touches_memory = True
         if group is not None and function.returns is None:
             raise CompileError(node.line, f"'{node.name}' returns nothing, so it cannot run on many")
-        return meaning.Call(name, args, function.returns, group)
+        return meaning.Call(name, args, function.returns, group, node.line)
 
     def fit_all(self, node, args, wanted):
         if len(args) != len(wanted):

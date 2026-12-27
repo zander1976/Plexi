@@ -57,7 +57,7 @@ class Arranger:
             return
         function = self.functions[name]
         self.needed[name, mode] = function
-        for node in every_node(function.body):
+        for node in every_node(function):
             if isinstance(node, meaning.Call):
                 inner = self.mode_of(function, mode, node.name)
                 if inner:
@@ -97,7 +97,7 @@ class Arranger:
         made = deepcopy(function)
         made.name = f"{function.name}_{mode}_"
         self.module.hidden.add(made.name)
-        for node in every_node(made.body):
+        for node in every_node(made):
             if isinstance(node, meaning.Call):
                 inner = self.mode_of(function, mode, node.name)
                 if inner:
@@ -116,7 +116,7 @@ class Arranger:
         return f"{mailbox}from_{sender}_"
 
     def run(self):
-        blocks = list(find_all([f.body for f in self.module.functions], meaning.Together))
+        blocks = list(find_all(self.module.functions, meaning.Together))
         for block in blocks:
             for name in block.turns:
                 self.visit(name, "turn")

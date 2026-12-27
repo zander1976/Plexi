@@ -136,6 +136,15 @@ class Crates(Playing):
         self.assertEqual(self.memory("physics_bodies")[0], 10006)
         self.assertEqual(self.memory("heap_now")[0], 1)
 
+    def test_goes_on_after_a_broken_promise(self):
+        self.all_crates()
+        self.change("physics", "deep * stiff + closing * dull", "deep * stiff + closing * dull - 1000")
+        self.change("physics", "when not (strength > 0)", "when not (strength > -9000)")
+        self.wait_for("stopped")
+        self.change("physics", "when not (strength > -9000)", "when not (strength > 0)")
+        self.wait_for("full speed")
+        self.assertEqual(self.memory("physics_bodies")[0], 10006)
+
     def test_goes_on_after_it_was_stuck(self):
         self.all_crates()
         self.change("main", "        spare = spare - step\n", "        spare = spare + step\n")

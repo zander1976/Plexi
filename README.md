@@ -12,12 +12,14 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 measure.py 1000000             the same with a million
     python3 test_language.py               check the language rules
     python3 test_lexer.py                  compare the lexer written in tiny with the Python one
+    python3 prove.py examples/crates       do functions keep what they promise, whatever goes in?
+    python3 test_prove.py                  does the prover calculate like the real program?
     python3 bench/threads.py               see when running files at the same time helps
     python3 bench/crates.py                how fast a heap of crates moves, next to handwritten C
     python3 test_live.py                   change a game while it runs, and break it on purpose
     python3 test_game.py                   the games play out the same in both packings
 
-Needs Python 3 and gcc or clang, on Linux or macOS. Games need SDL2. `measure.py` also counts cache
+Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `prove.py`. Games need SDL2. `measure.py` also counts cache
 misses if valgrind is installed. `SELFHOST.md` is the plan for writing tiny in tiny.
 
 ## Change a game while you play it
@@ -50,7 +52,7 @@ and reacts to what it cares about. A new rule never means changing physics or an
 
 text -> `lexer` -> tokens -> `parser` -> tree -> `checker` -> meaning -> `together` -> meaning -> `emit_c` -> C
 
-Each step is one file. Only `emit_c.py` knows about packing. `files.c`, `everything.c`, `threads.c` and `touching.c` are put in front of
+Each step is one file. Only `emit_c.py` knows about packing. `promises.c`, `files.c`, `everything.c`, `threads.c` and `touching.c` are put in front of
 programs that need them. `bench/` holds the handwritten C.
 
 ## More than one file
@@ -135,6 +137,29 @@ Or go through the pairs, one after another. Each pair comes once, the one earlie
 On an M4 Max, one step of 10,000 crates in a heap takes 1.4 ms on one core and about 0.7 to 1.1 ms on all.
 Handwritten C on one core takes 0.6 ms, because it works out each pair once. With 100,000 crates tiny takes
 4.4 ms and that C 6.6 ms.
+
+## Promises
+
+    def between(float x, float low, float high) -> float {
+        expects low <= high
+        promises result >= low and result <= high
+        ...
+    }
+
+`expects` is what must be true of what goes in, and `promises` is what is then true of what comes out. They come
+first in a function. In a promise, `result` is what is returned, a param is what came in, even if the function
+changed it, and `before(count(bodies))` is how something was when the function began.
+
+They are used three times:
+1. While you play. The program stops at the first one that is broken, and shows the values. If a function gets
+   what it does not expect, that is the mistake of the line that called it, so that line is named.
+   A release leaves these checks out. Then nothing is checked, so play first.
+2. `prove.py` tries 300,000 inputs, and makes what breaks a promise as simple as it can.
+3. `prove.py` then looks for a proof that no input can break it, also for everything it calls. The proof is about
+   the real program: floats that round and ints that wrap around.
+
+What a proof does not say: that you promised the right thing, or that floats that are infinite or not a number
+are fine when they go in. It cannot follow memory, loops or text yet, and it can run out of time. Then it says so.
 
 ## Files
 

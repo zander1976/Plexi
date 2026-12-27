@@ -76,12 +76,16 @@ def any_pace() -> pace {
 }
 
 def paced(float speed, float least, float most) -> float {
+    expects least >= 0 and least <= most
+    promises maths.without_sign(result) <= most
     when speed > 0 { speed = maths.between(speed, least, most) }
     when speed < 0 { speed = maths.between(speed, -most, -least) }
     return speed
 }
 
 def allowed_speed(vec3 v, pace allowed) -> vec3 {
+    expects allowed.least.x >= 0 and allowed.least.x <= allowed.most.x
+    expects allowed.least.y >= 0 and allowed.least.y <= allowed.most.y
     return vec3(paced(v.x, allowed.least.x, allowed.most.x), paced(v.y, allowed.least.y, allowed.most.y), 0)
 }
 
@@ -101,6 +105,7 @@ def overlap(vec3 a, vec3 a_half, vec3 b, vec3 b_half) -> vec3 {
 
 // The shortest way out for a: straight along x or along y, away from b.
 def way_out(vec3 a, vec3 b, vec3 deep) -> vec3 {
+    promises maths.dot(result, result) == 1
     way = vec3(1, 0, 0)
     choose {
         when deep.x < deep.y {

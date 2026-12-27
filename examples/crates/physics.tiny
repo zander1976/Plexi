@@ -49,11 +49,14 @@ when told blast as it { bodies.velocity = bodies.velocity + blown(bodies.positio
 // Questions
 
 def without_sign(float x) -> float {
+    promises result >= 0 and (result == x or result == -x)
     when x < 0 { x = -x }
     return x
 }
 
 def between(float x, float low, float high) -> float {
+    expects low <= high
+    promises result >= low and result <= high
     when x < low { x = low }
     when x > high { x = high }
     return x
@@ -66,13 +69,16 @@ def blown(vec3 position, vec3 from_here, float power) -> vec3 {
 
 // How strongly two things push apart: harder when they overlap more or come closer, but they never pull.
 def pressed(float deep, float closing) -> float {
+    promises result >= 0
     strength = deep * stiff + closing * dull
-    when strength < 0 { strength = 0 }
+    when not (strength > 0) { strength = 0 }        // also if it is not a number, after something absurd
     return strength
 }
 
 // Rubbing slows down sliding, but never more than how hard they are pressed together allows.
 def rubbed(float sliding, float strength) -> float {
+    expects strength >= 0
+    promises without_sign(result) <= strength
     return between(sliding * dull, -strength * rough, strength * rough)
 }
 

@@ -1,5 +1,5 @@
 """Step 4: meaning in, plain C out. This is the only file that knows about packing.
-files.c, everything.c, threads.c and touching.c are put in front of programs that need them."""
+promises.c, files.c, everything.c, threads.c and touching.c are put in front of programs that need them."""
 import re
 from pathlib import Path
 
@@ -55,6 +55,7 @@ MAYBE static inline bool same_text_(text a, text b)
 THREADS = (Path(__file__).parent / "threads.c").read_text()
 FILES = (Path(__file__).parent / "files.c").read_text()
 LOAD_EVERYTHING = (Path(__file__).parent / "everything.c").read_text()
+PROMISES = (Path(__file__).parent / "promises.c").read_text()
 FIND_TOUCHING = (Path(__file__).parent / "touching.c").read_text()
 
 
@@ -67,8 +68,9 @@ class Emitter:
         self.is_live = is_live
         self.module = module
         self.name = name
-        self.searched = {n.memory for n in find_all([f.body for f in module.functions], meaning.InPairs)}
-        self.searched |= {n.group for n in find_all([f.body for f in module.functions], meaning.Sum) if n.group}
+        self.promising = {f.name for f in module.functions if f.promises}
+        self.searched = {n.memory for n in find_all(module.functions, meaning.InPairs)}
+        self.searched |= {n.group for n in find_all(module.functions, meaning.Sum) if n.group}
 
     # Files
 
@@ -94,10 +96,12 @@ class Emitter:
                "#include <string.h>", SUPPORT]
         # The code of the functions comes first, to know what it needs.
         functions = [line for function in self.module.functions for line in FunctionEmitter(self, function).lines()]
-        files = list(find_all([f.body for f in self.module.functions], (meaning.Load, meaning.Save)))
+        files = list(find_all(self.module.functions, (meaning.Load, meaning.Save)))
         needs_everything = self.is_live or any(n.memory == EVERYTHING for n in files)
         everything = self.everything() if needs_everything else []
         self.uses_threads = bool(self.searched) or any("each_row_(" in line or "run_together_(" in line for line in functions)
+        if self.promising:
+            out.append(PROMISES)
         if files or needs_everything:
             out.append(FILES)
         if needs_everything:
@@ -110,12 +114,15 @@ class Emitter:
             out += self.group(name)
         out += everything
         out += [self.signature(f) + ";" for f in self.module.functions if f.name in self.module.hidden]
+        out += [self.signature(f, "asked_") + ";" for f in self.module.functions if f.promises]
         return "\n".join(out + functions + (self.live_doors() if self.is_live else []))
 
-    def signature(self, function):
-        params = ", ".join(f"{c_type(p.type)} {p.name}" for p in function.params) or "void"
-        hidden = "static " if function.name in self.module.hidden else ""
-        return f"{hidden}{c_type(function.returns)} {self.name}_{function.name}({params})"
+    def signature(self, function, part=""):
+        """A function with promises has three parts. `does_` does the work. `asked_` checks everything around that,
+        and knows where the question came from. The one with the plain name is for C code outside."""
+        params = [f"{c_type(p.type)} {p.name}" for p in function.params] + ["const char *asker_"] * (part == "asked_")
+        hidden = "MAYBE static " if part or function.name in self.module.hidden else ""
+        return f"{hidden}{c_type(function.returns)} {self.name}_{function.name}{part and '_' + part}({', '.join(params) or 'void'})"
 
     # Memory
 
@@ -271,7 +278,48 @@ class FunctionEmitter:
         for statement in self.function.body:
             self.statement(statement)
         body = ["    " + line for line in self.out]
-        return self.before + [self.emitter.signature(self.function), "{"] + body + ["}", ""]
+        part = "does_" if self.function.promises else ""
+        lines = self.before + [self.emitter.signature(self.function, part), "{"] + body + ["}", ""]
+        return lines + (self.checks() if part else [])
+
+    def checks(self):
+        """The two other parts of a function with promises."""
+        function, name = self.function, f"{self.emitter.name}_{self.function.name}"
+        self.out, args = [], [p.name for p in function.params]
+        self.check([p for p in function.promises if p.is_expected])
+        for before in function.before:
+            self.statement(before)
+        self.out += [f"(void){before.name};" for before in function.before]
+        result = f"{c_type(function.returns)} result = " if function.returns else ""
+        self.write(f"{result}{name}_does_({', '.join(args)});")
+        self.check([p for p in function.promises if not p.is_expected])
+        if result:
+            self.write("return result;")
+        back = "return " if result else ""
+        return [self.emitter.signature(function, "asked_"), "{", "    (void)asker_;", *["    " + line for line in self.out], "}", "",
+                self.emitter.signature(function), "{", f"    {back}{name}_asked_({', '.join(args + [self.quoted('C code')])});", "}", ""]
+
+    def check(self, promises):
+        for promise in promises:
+            self.write("if (TINY_CHECKS) {")
+            self.depth += 1
+            self.write(f"if (!({self.condition(promise.value)})) {{", "    told_ told = {0};")
+            self.depth += 1
+            for words, value in promise.shown:
+                self.write(f"tell_{value.type}_(&told, {self.quoted(words)}, {self.value(value)});")
+            verb = "expects" if promise.is_expected else "promises"
+            where = "asker_" if promise.is_expected else self.quoted(self.line(promise.line))
+            words = f"{self.emitter.module.shown.get(self.original(), self.original())} {verb} {promise.words}"
+            self.write(f"broken_({where}, {self.quoted(words)}, &told);")
+            self.depth -= 1
+            self.write("}")
+            self.depth -= 1
+            self.write("}")
+
+    def original(self):
+        """The name without what together put behind it."""
+        name = self.function.name
+        return name[:-len("_turn_")] if name.endswith(("_turn_", "_past_")) else name
 
     def write(self, *lines):
         self.out += ["    " * self.depth + line for line in lines]
@@ -477,7 +525,7 @@ class FunctionEmitter:
 
     @staticmethod
     def quoted(text):
-        return '"' + text.replace("\\", "\\\\") + '"'
+        return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
     def store(self, target, index, value):
         if target.fields:
@@ -590,6 +638,9 @@ class FunctionEmitter:
 
     def value_call(self, node, inside_loop):
         args = ", ".join(self.value(a, inside_loop) for a in node.args)
+        if node.name in self.emitter.promising:
+            args += f"{', ' if args else ''}{self.quoted(self.line(node.line))}"
+            return f"{self.emitter.name}_{node.name}_asked_({args})"
         return f"{self.emitter.name}_{node.name}({args})"
 
     def value_make(self, node, inside_loop):

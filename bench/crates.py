@@ -64,7 +64,7 @@ def main():
             (folder / "heap.c").write_text(source)
 
             def run(code, *extra, settle=240, rounds=30):
-                subprocess.run(["cc", "-std=gnu11", "-O3", "-ffp-contract=off", "-fwrapv", "-pthread", *extra,
+                subprocess.run(["cc", "-std=gnu11", "-O3", "-ffp-contract=off", "-fwrapv", "-pthread", "-DTINY_CHECKS=0", *extra,
                                 f"-DCOLUMNS={columns}", f"-DROOM={columns * 40 + 3}", f"-DSETTLE={settle}",
                                 f"-DROUNDS={rounds}", f"-I{folder}", str(code), str(folder / "main.c"), "-lm",
                                 "-o", str(folder / "run")], check=True)

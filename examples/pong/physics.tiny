@@ -55,7 +55,7 @@ layout push {
 }
 
 memory {
-    bodies  = room for 200 body, packed by field
+    bodies  = room for 200 body, packed by field, touching by position and half
     touches = room for 1000 touch       // when two things touch, there is one for each of them
     earlier = room for 1000 touch       // the touches of the step before
 }
@@ -93,7 +93,7 @@ def slowed(vec3 velocity, float drag) -> vec3 {
     return velocity * (1 - drag * step)
 }
 
-// How far two bodies overlap along x and y. They touch if both are more than 0.
+// How far two bodies that touch overlap along x and y.
 def overlap(vec3 a, vec3 a_half, vec3 b, vec3 b_half) -> vec3 {
     return vec3(a_half.x + b_half.x - maths.without_sign(a.x - b.x),
                 a_half.y + b_half.y - maths.without_sign(a.y - b.y), 0)
@@ -144,13 +144,8 @@ def find_touches() {
     clear earlier
     in order touches as it { add it to earlier }
     clear touches
-    in order bodies as a at i {
-        in order bodies as b at j {
-            when i < j and a.give + b.give > 0 {
-                deep = overlap(a.position, a.half, b.position, b.half)
-                when deep.x > 0 and deep.y > 0 { meet(a, i, b, j, deep) }
-            }
-        }
+    in order touching bodies as a at i and b at j {
+        when a.give + b.give > 0 { meet(a, i, b, j, overlap(a.position, a.half, b.position, b.half)) }
     }
 }
 

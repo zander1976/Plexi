@@ -138,15 +138,21 @@ class Parser:
         if self.accept("("):
             start = self.expression()
             self.expect(")")
-        packing = "item"
-        if self.accept(","):
+        packing, box = "item", None
+        while self.accept(","):
+            if self.accept("touching"):
+                self.expect("by")
+                box = [self.name("the field that says where the middle is").text]
+                self.expect("and")
+                box.append(self.name("the field that says how far it is from the middle to the edges").text)
+                continue
             self.expect("packed")
             self.expect("by")
             word = self.name("item or field")
             if word.text not in ("item", "field"):
                 raise CompileError(word.line, "packing is 'by item' or 'by field'")
             packing = word.text
-        return tree.Group(name.text, count, kind.text, packing, start, is_room, is_inbox, name.line)
+        return tree.Group(name.text, count, kind.text, packing, start, is_room, is_inbox, name.line, box)
 
     def function(self):
         name = self.name("a function name")
@@ -224,12 +230,25 @@ class Parser:
 
     def in_order(self, line):
         self.expect("order")
+        if self.accept("touching"):
+            return self.in_pairs(line)
         group = self.memory_name()
         self.expect("as")
         item = self.name("a name for each item").text
         place = self.name("a name for the position").text if self.accept("at") else None
         where = self.expression() if self.accept("where") else None
         return tree.InOrder(group, item, place, where, self.block(self.statement), line)
+
+    def in_pairs(self, line):
+        group = self.memory_name()
+        self.expect("as")
+        items, places = [], []
+        for which in ("one", "the other"):
+            if items:
+                self.expect("and")
+            items.append(self.name(f"a name for {which}").text)
+            places.append(self.name("a name for the position").text if self.accept("at") else None)
+        return tree.InPairs(group, items, places, self.block(self.statement), line)
 
     def case(self):
         question = self.expression()
@@ -282,9 +301,10 @@ class Parser:
             return inside
         if token.kind == "keyword" and token.text == "count":
             self.expect("(")
+            is_touching = self.accept("touching") is not None
             group = self.memory_name()
             self.expect(")")
-            return tree.Count(group, token.line)
+            return tree.Count(group, token.line, is_touching)
         if token.kind == "keyword" and token.text == "part":
             self.expect("(")
             group = self.memory_name()
@@ -299,6 +319,8 @@ class Parser:
             inside = self.expression()
             self.expect(")")
             return tree.Sum(inside, token.line)
+        if token.kind == "keyword" and token.text == "touching":
+            return tree.Touching(tree.Path(self.path_parts(self.name("a memory name").text), token.line), token.line)
         if token.kind == "name":
             if self.accept("("):
                 return tree.Call(token.text, self.arguments(), token.line)

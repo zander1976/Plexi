@@ -15,7 +15,7 @@ from compiler import compile_text
 
 HERE = Path(__file__).parent
 CPU = "-march=x86-64-v3" if platform.machine() in ("x86_64", "AMD64") else "-mcpu=native"
-FLAGS = ["-std=gnu11", "-O3", CPU, "-ffp-contract=off", "-fwrapv", "-Wall", "-Wextra",
+FLAGS = ["-std=gnu11", "-O3", CPU, "-ffp-contract=off", "-fwrapv", "-pthread", "-Wall", "-Wextra",
          "-falign-functions=64", "-falign-loops=64"]    # so luck in code placement favours nobody
 JOBS = ["move", "burn", "bury", "total", "update"]
 VERSIONS = [("tiny", "item"), ("hand", "item"), ("tiny", "field"), ("hand", "field")]

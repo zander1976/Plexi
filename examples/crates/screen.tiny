@@ -1,0 +1,21 @@
+// The faster something moves, the brighter it is.
+
+def hot(vec3 velocity) -> float {
+    speed = velocity.x * velocity.x + velocity.y * velocity.y
+    return speed / (speed + 20000)
+}
+
+def color_of(int kind, vec3 velocity) -> vec3 {
+    heat = hot(velocity)
+    color = vec3(0.45, 0.29, 0.16) + vec3(0.55, 0.5, 0.2) * heat
+    when kind == is_wall { color = vec3(0.22, 0.24, 0.32) }
+    when kind == is_plough { color = vec3(0.3, 0.8, 0.95) }
+    return color
+}
+
+def draw() {
+    in order physics.bodies as it {
+        add box(it.position.x - it.half.x, it.position.y - it.half.y, it.half.x * 2, it.half.y * 2,
+                color_of(it.kind, it.velocity)) to main.boxes
+    }
+}

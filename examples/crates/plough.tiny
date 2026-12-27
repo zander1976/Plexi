@@ -1,0 +1,34 @@
+// A block that nothing can stop. It starts under the crates, so none of them appear inside it.
+
+constant plough_speed = 260.0
+
+memory {
+    wait = float                // until it can blast again
+}
+
+def start() {
+    wait = 2
+}
+
+def pressed(int less, int more, float place, float low, float high) -> float {
+    way = 0.0
+    when less == 1 and place > low { way = -plough_speed }
+    when more == 1 and place < high { way = plough_speed }
+    return way
+}
+
+def update() {
+    when count(physics.bodies) == 0 {
+        tell physics appear(body(is_plough, 0, vec3(400, 545, 0), vec3(36, 22, 0), vec3(0, 0, 0), vec3(0, 0, 0), 0))
+    }
+    in order physics.bodies as it where kind == is_plough {
+        steer = vec3(pressed(main.controls.left, main.controls.right, it.position.x, 50, 750),
+                     pressed(main.controls.up, main.controls.down, it.position.y, 30, 552), 0)
+        tell physics go(is_plough, 0, steer)
+        when main.controls.fire == 1 and wait < 0 {
+            tell physics blast(it.position, 40000)
+            wait = 1.5
+        }
+    }
+    wait = wait - step
+}

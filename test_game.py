@@ -33,6 +33,25 @@ def plays_the_same(path):
     return results["field"] == results["item"]
 
 
+def heap_is_safe():
+    """Ten thousand crates. How they are shared between cores, and how touching is found, must not matter."""
+    files = read_files(HERE / "examples/crates")
+    ways = {"tiny picks": [], "packed by item": ["-fsanitize=address,undefined"], "no threads": ["-DTINY_THREADS=0"],
+            "always threads": ["-DTINY_THREADS=1"], "comparing all with all": ["-DTINY_SEARCH=0"],
+            "looking for races": ["-DTINY_THREADS=1", "-fsanitize=thread", "-g"]}
+    seen = set()
+    with tempfile.TemporaryDirectory() as name:
+        for way, extra in ways.items():
+            by = "item" if way == "packed by item" else "field"
+            source = {file: text.replace("packed by field", f"packed by {by}") for file, text in files.items()}
+            program = build(source, "crates", Path(name) / "crates", ["-Werror", *extra])
+            done = subprocess.run([program, "90", Path(name) / "last.bmp"], capture_output=True, text=True)
+            said = (done.stdout + done.stderr).strip()
+            print(f"crates, {way}: {said[:2000]}")
+            seen.add((done.returncode, said))
+    return len(seen) == 1 and next(iter(seen))[0] == 0
+
+
 def watch(files, folder, steps, extra=()):
     """Play pong while checking that every message is handled exactly once. Return (fine, what it said)."""
     header, source = compile_text(files, "pong")
@@ -73,8 +92,10 @@ def together_is_safe(tries, steps=20000):
 def main():
     same = [plays_the_same(HERE / "examples" / game) for game in GAMES]
     print("Same game in both packings:", "yes" if all(same) else "NO")
+    heap = heap_is_safe()
+    print("Same heap every way:", "yes" if heap else "NO")
     orders = together_is_safe(int(sys.argv[1]) if len(sys.argv) > 1 else 20)
-    return 0 if all(same) and orders else 1
+    return 0 if all(same) and heap and orders else 1
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 
 `group` on an expression says how many values it stands for:
 None is one value, "living" is one value for each item in living.
+"touching living" is one value for each item that touches an item in living, so a list for each of them.
 """
 from dataclasses import dataclass, field
 
@@ -171,6 +172,15 @@ class InOrder:
 
 
 @dataclass
+class InPairs:          # both ways round is one pair, and the first is always earlier in memory
+    memory: str
+    items: list
+    places: list
+    type: str
+    body: list
+
+
+@dataclass
 class Choose:
     cases: list
     otherwise: list
@@ -195,7 +205,7 @@ class Function:
     body: list = field(default_factory=list)
     touches_memory: bool = False
     announces: bool = False
-    resizes: set = field(default_factory=set)       # groups whose count this can change
+    resizes: set = field(default_factory=set)       # groups whose count this can change, and searches it can do
 
 
 @dataclass

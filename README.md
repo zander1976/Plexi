@@ -4,6 +4,7 @@ A first version of the language, to test one idea: code says *what*, the memory
 declaration says *where*, and changing *where* cannot change the answer.
 
     python3 play.py examples/swarm.tiny    play a small game
+    python3 play.py examples/crates        ten thousand crates, a plough, and space to blast them
     python3 play.py examples/pong          play pong, with crates and levels, in nine small files
     python3 play.py examples/pong.tiny     an earlier pong, all in one file
     python3 tiny.py examples/enemy.tiny    write C to build/ and print the memory layout
@@ -12,6 +13,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 test_language.py               check the language rules
     python3 test_lexer.py                  compare the lexer written in tiny with the Python one
     python3 bench/threads.py               see when running files at the same time helps
+    python3 bench/crates.py                how fast a heap of crates moves, next to handwritten C
     python3 test_game.py                   the games play out the same in both packings
 
 Needs Python 3 and gcc or clang, on Linux or macOS. Games need SDL2. `measure.py` also counts cache
@@ -31,7 +33,8 @@ and reacts to what it cares about. A new rule never means changing physics or an
 
 text -> `lexer` -> tokens -> `parser` -> tree -> `checker` -> meaning -> `together` -> meaning -> `emit_c` -> C
 
-Each step is one file. Only `emit_c.py` knows about packing. `bench/` holds the handwritten C.
+Each step is one file. Only `emit_c.py` knows about packing. `threads.c` and `touching.c` are put in front of
+programs that need them. `bench/` holds the handwritten C.
 
 ## More than one file
 
@@ -80,7 +83,41 @@ To change something in another file, send a message. A message is just a layout.
   Setting the speed of a ball to what it was a step ago would undo a bounce.
 - Memory that is read by one file while its owner changes it is copied first. `tiny.py` lists what.
 
-One file is still one thread. A single big physics file does not get faster this way.
+## Many cores in one file
+
+There is nothing to write for this. `bodies.position = moved(bodies.position, bodies.velocity)` says what
+happens to every body, and no body has to wait for another. So the program cuts the group in pieces and
+gives them to whoever is free, if it was slow enough last time to be worth it.
+
+`in order`, and `sum` of a whole group, still happen one after another. Adding floats in another order gives
+another answer.
+
+## Touching
+
+Say once, where the memory is made, which fields hold the middle and how far it is to the edges:
+
+    bodies = room for 10000 body, packed by field, touching by position and half
+
+Then ask. For each body, over all others that touch it:
+
+    bodies.shoved = sum(shove(bodies, touching bodies))
+    bodies.friends = count(touching bodies)
+
+Or go through the pairs, one after another. Each pair comes once, the one earlier in memory first:
+
+    in order touching bodies as a at i and b at j { ... }
+
+- `shove(me, other)` says what the other does to me. The other works out its own side. So every body only
+  changes itself, and cores never get in each other's way. The price is that each pair is worked out twice.
+- The answer is exactly what comparing all with all in order would give. How it is found is not your problem.
+- Things that only just meet at the edge do not touch. Flat things (size 0 along z) touch if they have the
+  same z, so other values of z are other layers.
+- Only the file that owns a group can ask what touches in it.
+- One huge thing among many small ones is fine, like a wall. Many different sizes work, but slower.
+
+On an M4 Max, one step of 10,000 crates in a heap takes 1.4 ms on one core and about 0.7 to 1.1 ms on all.
+Handwritten C on one core takes 0.6 ms, because it works out each pair once. With 100,000 crates tiny takes
+4.4 ms and that C 6.6 ms.
 
 ## Rules
 
@@ -110,5 +147,5 @@ including index checks.
 ## Not built yet
 
 The parser, checker and C writer in tiny. Writing files, printing, a name table, loading binary
-layouts, recursion with a limit, `many`, scratch memory, going through pairs,
-lasting IDs, dividing ints, one file on more than one core. Int overflow wraps around silently.
+layouts, recursion with a limit, `many`, scratch memory, lasting IDs, dividing ints.
+Int overflow wraps around silently.

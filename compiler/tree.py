@@ -26,6 +26,7 @@ class Group:            # living = 10000 enemy, packed by field
     is_room: bool       # room for 10000 enemy: starts empty
     is_inbox: bool      # inbox for 100 push: also a room, and other files can add to it
     line: int
+    box: object = None  # touching by position and half: the names of those two fields
 
 
 @dataclass
@@ -156,6 +157,15 @@ class InOrder:          # in order source as letter at place { ... }
 
 
 @dataclass
+class InPairs:          # in order touching bodies as a at i and b at j { ... }
+    group: str
+    items: list         # two names
+    places: list        # two names, None if not asked for
+    body: list
+    line: int
+
+
+@dataclass
 class Choose:           # the first case that is true runs, and only that one
     cases: list         # (question, statements)
     otherwise: list
@@ -174,6 +184,7 @@ class Text:
 class Count:
     group: str
     line: int
+    is_touching: bool = False   # count(touching bodies): for each body, how many others touch it
 
 
 @dataclass
@@ -194,6 +205,12 @@ class Number:
 @dataclass
 class Path:             # living.0.health is ["living", 0, "health"]
     parts: list
+    line: int
+
+
+@dataclass
+class Touching:         # touching bodies.position: for each body, all others that touch it
+    path: Path
     line: int
 
 

@@ -37,7 +37,7 @@ def build_and_run(folder, header, source, main):
     (folder / "t.c").write_text(source)
     (folder / "main.c").write_text('#include "t.h"\n#include <stdio.h>\nint main(void)\n{\n'
                                    + main + "\nreturn 0;\n}\n")
-    subprocess.run(["gcc", "-std=gnu11", "-O2", "-fwrapv", "-Wall", "-Wextra", "-Werror",
+    subprocess.run(["gcc", "-std=gnu11", "-O2", "-fwrapv", "-pthread", "-Wall", "-Wextra", "-Werror",
                     "-fsanitize=address,undefined", f"-I{folder}", str(folder / "t.c"),
                     str(folder / "main.c"), "-o", str(folder / "run")], check=True)
     return subprocess.run([folder / "run"], capture_output=True, text=True)
@@ -388,6 +388,127 @@ class Together(unittest.TestCase):
             with self.subTest(message=message), self.assertRaises(CompileError) as caught:
                 compile_text(files, "t")
             self.assertIn(message, str(caught.exception))
+
+
+class Touching(unittest.TestCase):
+    """The fast search must give exactly what comparing all with each other gives, whatever the world looks like."""
+    CODE = """
+    layout crate { int kind
+ vec3 at_
+ vec3 half
+ vec3 push
+ float weight
+ int friends }
+    memory {
+        crates = room for 700 crate, packed by PACKING, touching by middle and half
+        pairs  = room for 300000 pair
+    }
+    layout pair { int one
+ int two }
+    def put(crate c) { add c to crates }
+    def empty() { clear crates }
+    def shove(crate me, crate it) -> vec3 { return (me.middle - it.middle) * it.weight }
+    def look(float slow) {
+        crates.friends = count(touching crates)
+        crates.push = sum(shove(crates, touching crates) * slow) where kind == 1
+        crates.weight = crates.weight + sum(touching crates.weight) * 0.1
+        clear pairs
+        in order touching crates as a at i and b at j { when a.kind + b.kind > 1 { add pair(i, j) to pairs } }
+    }
+    def move(vec3 by_) { crates.middle = crates.middle + by_ * crates.weight }
+    def total() -> vec3 { return sum(crates.push) }
+    """.replace("at_", "middle").replace("by_", "way")
+    MAIN = """
+    static unsigned seed = 1;
+    #define LUCK(x) seed = seed * 1664525u + 1013904223u; float x = (seed >> 8) / 16777216.0f;
+    static unsigned long long hash = 14695981039346656037u;
+    #define MIX(v) do { unsigned bits_; __typeof__(v) v_ = v; memcpy(&bits_, &v_, 4); hash = (hash ^ bits_) * 1099511628211u; } while (0)
+    long friends = 0;
+    for (int world = 0; world < 60; world++) {
+        t_empty();
+        int many = world < 5 ? world : 20 + world * 11;
+        if (world == 40) many = 700;
+        float wide = 10 + 40 * (world % 7), deep = world % 3 ? 0 : 60, far = world % 5 == 4 ? 1e7f : 0;
+        for (int i = 0; i < many; i++) {
+            LUCK(a) LUCK(b) LUCK(c1) LUCK(d) LUCK(e) LUCK(f)
+            float size = 1 + a * (world % 4) * 3;
+            if (world % 2 && i % 97 == 5) size = 200;
+            if (world == 33) size = 0.5f;
+            crate c = {i % 3, {b * wide - 90, c1 * wide, d * deep}, {size, 1 + e, world % 3 == 1 ? 0 : 1}, {0, 0, 0}, 0.5f + f, 0};
+            if (world == 33) c.middle = (vec3){(float)(i % 25), (float)(i / 25), 0};   /* exactly side by side */
+            if (world % 3 == 1) c.middle.z = i % 2;       /* flat, in two layers */
+            if (i % 50 == 7) c.middle.x += far;
+            if (i == 11 && world % 6 == 5) c.middle.y = 0.0f / 0.0f * 1;
+            if (i == 12 && world % 6 == 5) c.half.x = 1.0f / 0.0f;
+            if (i == 13 && world % 6 == 5) c.half.x = -1;
+            t_put(c);
+        }
+        for (int step = 0; step < 3; step++) {
+            t_look(0.25f);
+            t_move((vec3){0.5f, -0.25f, 0});
+            for (int i = 0; i < t_crates_count(); i++) {
+                crate c = t_crates_get(i);
+                friends += c.friends;
+                if (c.push.x == c.push.x && c.push.y == c.push.y) { MIX(c.push.x); MIX(c.push.y); }
+                if (c.weight == c.weight) MIX(c.weight);
+                MIX(c.friends);
+            }
+            for (int i = 0; i < t_pairs_count(); i++) { pair p = t_pairs_get(i); MIX(p.one); MIX(p.two); }
+        }
+    }
+    printf("%ld %016llx", friends, hash);"""
+
+    def test_same_as_comparing_all(self):
+        seen = {}
+        for packing in ("item", "field"):
+            header, source = compile_text(self.CODE.replace("PACKING", packing), "t")
+            for extra in ("", "#define TINY_SEARCH 0", "#define TINY_THREADS 0", "#define TINY_THREADS 1"):
+                with tempfile.TemporaryDirectory() as folder:
+                    done = build_and_run(Path(folder), header.replace("#ifndef", "#include <string.h>\n#ifndef", 1),
+                                         extra + "\n" + source, self.MAIN)
+                self.assertEqual(done.stderr, "")
+                seen[packing, extra] = done.stdout
+        self.assertEqual(len(set(seen.values())), 1, seen)
+        self.assertGreater(int(done.stdout.split()[0]), 100000)
+
+    def test_by_hand(self):
+        header, source = compile_text(self.CODE.replace("PACKING", "field"), "t")
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), header, source, """
+                for (int i = 0; i < 4; i++) t_put((crate){1, {i * 1.5f + (i == 3), 0, 0}, {1, 1, 1}, {0, 0, 0}, 1, 0});
+                t_look(1);
+                for (int i = 0; i < 4; i++) printf("%d %g ", t_crates_get(i).friends, t_crates_get(i).push.x);
+                printf("%d %d %d", t_pairs_count(), t_pairs_get(1).one, t_pairs_get(1).two);""")
+        self.assertEqual(done.stdout, "1 -1.5 2 0 1 1.5 0 0 2 1 2")
+
+    CASES = {
+        "def f() { crates.friends = touching crates.kind }": "use sum( )",
+        "def f() { n = sum(touching crates.kind) }": "scratch memory",
+        "def f() { crates.0.friends = sum(touching crates.kind) }": "many values cannot go into one place",
+        "def f() -> int { return sum(sum(touching crates.kind)) }": "cannot change memory",
+        "def f() { remove crates where sum(touching crates.kind) == 1 }": "in a field first",
+        "def f() { remove crates where count(touching crates) == 1 }": "in a field first",
+        "def f() { pairs.one = sum(touching pairs.one) }": "first say how big things in 'pairs' are",
+        "def f() { in order touching crates as a and b { remove crates where kind == 1 } }": "cannot grow or shrink",
+        "def f() { in order touching crates as a and b { look(1) } }": "asks again what touches",
+        "def f() { in order touching crates as a and b { a = b } }": "cannot be changed",
+        "memory { more = 5 crate, touching by middle and weight }": "no vec3 'weight'",
+        "memory { more = crate, touching by middle and half }": "nothing to touch",
+        "memory { more = 5 crate, touching by middle and half } \n"
+        "def f() { crates.kind = sum(touching more.kind) }": "different groups",
+    }
+
+    def test_errors(self):
+        for code, message in self.CASES.items():
+            with self.subTest(code=code), self.assertRaises(CompileError) as caught:
+                compile_text(self.CODE.replace("PACKING", "item") + code, "t")
+            self.assertIn(message, str(caught.exception))
+
+    def test_only_the_owner_can_ask(self):
+        with self.assertRaises(CompileError) as caught:
+            compile_text({"main": "def f() { in order touching b.crates as x and y { } }",
+                          "b": self.CODE.replace("PACKING", "item")}, "t")
+        self.assertIn("only b can ask", str(caught.exception))
 
 
 class Errors(unittest.TestCase):

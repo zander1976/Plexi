@@ -1,6 +1,10 @@
-"""Step 4: meaning in, plain C out. This is the only file that knows about packing."""
+"""Step 4: meaning in, plain C out. This is the only file that knows about packing.
+threads.c and touching.c are put in front of programs that need them."""
+import re
+from pathlib import Path
+
 from . import meaning
-from .checker import contains
+from .checker import TOUCHING, find_all
 
 C_TYPES = {"int": "int32_t", "float": "float", "bool": "bool", "byte": "uint8_t", None: "void"}
 
@@ -67,110 +71,8 @@ MAYBE static inline bool load_(uint8_t *data, int32_t room, int32_t *count, text
 """
 
 
-THREADS = """
-/* Runs turns at the same time. The answer is the same with or without threads, so use them only
- * when that is faster: waking a thread takes longer than a small turn.
- * TINY_THREADS=0 never uses them, TINY_THREADS=1 always does. */
-#include <pthread.h>
-#include <stdatomic.h>
-#include <time.h>
-#include <unistd.h>
-
-enum { MOST_HELPERS_ = 15, WORTH_IT_ = 50000 };     /* nanoseconds that threads must be able to save */
-
-static struct {
-    pthread_mutex_t lock;
-    pthread_cond_t wake, done;
-    void (*const *turns)(void);
-    int64_t *took;
-    int count, helpers, busy;
-    unsigned round;
-    atomic_int next;
-} pool_ = {.lock = PTHREAD_MUTEX_INITIALIZER, .wake = PTHREAD_COND_INITIALIZER, .done = PTHREAD_COND_INITIALIZER};
-
-static int64_t clock_(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return now.tv_sec * 1000000000LL + now.tv_nsec;
-}
-
-static void take_turns_(void)
-{
-    for (;;) {
-        int at = atomic_fetch_add(&pool_.next, 1);
-        if (at >= pool_.count) {
-            return;
-        }
-        int64_t start = clock_();
-        pool_.turns[at]();
-        pool_.took[at] = clock_() - start;
-    }
-}
-
-static void *helper_(void *first_round)
-{
-    unsigned seen = (unsigned)(uintptr_t)first_round;
-    for (;;) {
-        pthread_mutex_lock(&pool_.lock);
-        while (pool_.round == seen) {
-            pthread_cond_wait(&pool_.wake, &pool_.lock);
-        }
-        seen = pool_.round;
-        pthread_mutex_unlock(&pool_.lock);
-        take_turns_();
-        pthread_mutex_lock(&pool_.lock);
-        if (--pool_.busy == 0) {
-            pthread_cond_signal(&pool_.done);
-        }
-        pthread_mutex_unlock(&pool_.lock);
-    }
-    return NULL;
-}
-
-/* took holds how long each turn took last time, and starts at 0. */
-static void run_together_(void (*const *turns)(void), int count, int64_t *took)
-{
-    int64_t total = 0, longest = 0;
-    for (int i = 0; i < count; i++) {
-        total += took[i];
-        longest = took[i] > longest ? took[i] : longest;
-    }
-#ifdef TINY_THREADS
-    bool threads = TINY_THREADS;
-#else
-    bool threads = total - longest > WORTH_IT_;
-#endif
-    pool_.turns = turns;
-    pool_.count = count;
-    pool_.took = took;
-    atomic_store(&pool_.next, 0);
-    if (!threads) {
-        take_turns_();
-        return;
-    }
-    long cores = sysconf(_SC_NPROCESSORS_ONLN);
-    while (pool_.helpers < MOST_HELPERS_ && pool_.helpers < cores - 1 && pool_.helpers < count - 1) {
-        pthread_t thread;
-        if (pthread_create(&thread, NULL, helper_, (void *)(uintptr_t)pool_.round) != 0) {
-            break;
-        }
-        pthread_detach(thread);
-        pool_.helpers++;
-    }
-    pthread_mutex_lock(&pool_.lock);
-    pool_.busy = pool_.helpers;
-    pool_.round++;
-    pthread_cond_broadcast(&pool_.wake);
-    pthread_mutex_unlock(&pool_.lock);
-    take_turns_();
-    pthread_mutex_lock(&pool_.lock);
-    while (pool_.busy > 0) {
-        pthread_cond_wait(&pool_.done, &pool_.lock);
-    }
-    pthread_mutex_unlock(&pool_.lock);
-}
-"""
+THREADS = (Path(__file__).parent / "threads.c").read_text()
+FIND_TOUCHING = (Path(__file__).parent / "touching.c").read_text()
 
 
 def c_type(name):
@@ -181,6 +83,8 @@ class Emitter:
     def __init__(self, module, name):
         self.module = module
         self.name = name
+        self.searched = {n.memory for n in find_all([f.body for f in module.functions], meaning.InPairs)}
+        self.searched |= {n.group for n in find_all([f.body for f in module.functions], meaning.Sum) if n.group}
 
     # Files
 
@@ -201,14 +105,16 @@ class Emitter:
     def source(self):
         out = [f'#include "{self.name}.h"', "#include <stdio.h>", "#include <stdlib.h>",
                "#include <string.h>", SUPPORT]
-        if contains([f.body for f in self.module.functions], meaning.Together):
+        # The code of the functions comes first, to know what it needs.
+        functions = [line for function in self.module.functions for line in FunctionEmitter(self, function).lines()]
+        if self.searched or any("each_row_(" in line or "run_together_(" in line for line in functions):
             out.append(THREADS)
+        if self.searched:
+            out.append(FIND_TOUCHING)
         for name in self.module.groups:
             out += self.group(name)
         out += [self.signature(f) + ";" for f in self.module.functions if f.name in self.module.hidden]
-        for function in self.module.functions:
-            out += FunctionEmitter(self, function).lines()
-        return "\n".join(out)
+        return "\n".join(out + functions)
 
     def signature(self, function):
         params = ", ".join(f"{c_type(p.type)} {p.name}" for p in function.params) or "void"
@@ -233,13 +139,14 @@ class Emitter:
                    f"{{ [0 ... {count - 1}] = {self.constant(start)} }};"]
         else:
             out = [f"static _Alignas(64) {kind} {name}_data[{count}];"]
-        out += [f"static int32_t {name}_count = {0 if group.is_room else count};", ""]
+        out += [f"static int32_t {name}_count = {0 if group.is_room else count};"]
+        out += [f"static near_ {name}_near_;"] * (name in self.searched) + [""]
         read, write, size = self.door_signatures(name)
         out += [size, "{", f"    return {name}_count;", "}", ""]
         out += [read, "{", f"    index = checked_(index, {name}_count, \"{self.module.shown[name]}\", \"C code\");",
                 f"    return {self.whole_item(name, 'index')};", "}", ""]
         out += [write, "{", f"    index = checked_(index, {name}_count, \"{self.module.shown[name]}\", \"C code\");"]
-        out += ["    " + line for line in self.write_item(name, "index", "value")] + ["}", ""]
+        out += ["    " + line for line in self.write_item(name, "index", "value") + self.moved(name)] + ["}", ""]
         return out
 
     def door_signatures(self, name):
@@ -256,7 +163,22 @@ class Emitter:
             columns = [f".{f.name}" for f in self.module.layouts[self.module.groups[original].type]]
         return [f"{copy}_count = {original}_count;"] + [
             f"memcpy({copy}_data{c}, {original}_data{c}, (size_t){original}_count * sizeof {original}_data{c}[0]);"
-            for c in columns]
+            for c in columns] + self.moved(copy)
+
+    def moved(self, name, field=None):
+        """What to do after a change, so the next question about touching looks again."""
+        middle, half = self.module.groups[name].box or (None, None)
+        if name not in self.searched or field not in (None, middle, half):
+            return []
+        return [f"{name}_near_.fresh = false;"] + [f"{name}_near_.sized = false;"] * (field != middle)
+
+    def find_touching(self, name):
+        group = self.module.groups[name]
+        kind, places = c_type(group.type), []
+        for field in group.box:
+            step = "vec3" if self.by_field(name) else kind
+            places.append(f"&{self.location(name, 0, [field])}, sizeof({step})")
+        return f"find_touching_(&{name}_near_, {', '.join(places)}, {name}_count, {group.count}, sizeof({kind}));"
 
     def location(self, name, index, fields):
         if self.by_field(name):
@@ -282,6 +204,10 @@ class Emitter:
         return node.text + "f" if node.type == "float" else node.text
 
 
+def is_list(node):
+    return bool(node.group) and node.group.startswith(TOUCHING)
+
+
 class FunctionEmitter:
     def __init__(self, emitter, function):
         self.emitter = emitter
@@ -289,12 +215,15 @@ class FunctionEmitter:
         self.out = []
         self.temps = 0
         self.depth = 0
+        self.inside = []            # lines that must run again for each row, before the value can be used
+        self.before = []            # functions that do some rows of a group
+        self.known = {p.name: c_type(p.type) for p in function.params}      # C variables those may need
 
     def lines(self):
         for statement in self.function.body:
             self.statement(statement)
         body = ["    " + line for line in self.out]
-        return [self.emitter.signature(self.function), "{"] + body + ["}", ""]
+        return self.before + [self.emitter.signature(self.function), "{"] + body + ["}", ""]
 
     def write(self, *lines):
         self.out += ["    " * self.depth + line for line in lines]
@@ -326,11 +255,12 @@ class FunctionEmitter:
             self.write(f"{self.value(node.call)};")
         elif isinstance(node, meaning.SetLocal):
             kind = c_type(node.type) + " " if node.is_new else ""
+            self.known[node.name] = c_type(node.type)
             self.write(f"{kind}{node.name} = {self.value(node.value)};")
         elif isinstance(node, meaning.Remove):
             self.remove(node)
         elif isinstance(node, meaning.Clear):
-            self.write(f"{node.memory}_count = 0;")
+            self.write(f"{node.memory}_count = 0;", *self.emitter.moved(node.memory))
         elif isinstance(node, meaning.Together):
             self.together(node)
         elif isinstance(node, meaning.Repeat):
@@ -343,6 +273,8 @@ class FunctionEmitter:
             self.stop(node)
         elif isinstance(node, meaning.InOrder):
             self.in_order(node)
+        elif isinstance(node, meaning.InPairs):
+            self.in_pairs(node)
         elif isinstance(node, meaning.Choose):
             self.choose(node.cases, node.otherwise)
         elif node.target.group is None:
@@ -352,7 +284,7 @@ class FunctionEmitter:
                 name = self.temp()
                 self.write(f"const int32_t {name} = {index};")
                 index = name
-            self.store(node.target, index, value, "")
+            self.write(*self.store(node.target, index, value), *self.moved_by(node))
         else:
             self.set_each(node)
 
@@ -361,19 +293,24 @@ class FunctionEmitter:
         item = self.temp()
         self.write(f"const {c_type(group.type)} {item} = {self.value(node.value)};",
                    f'full_({name}_count, {group.count}, {self.where(name, node.line)});',
-                   *self.emitter.write_item(name, f"{name}_count", item), f"{name}_count++;")
+                   *self.emitter.write_item(name, f"{name}_count", item), f"{name}_count++;",
+                   *self.emitter.moved(name))
 
     def load(self, node):
         name, room = node.memory, self.emitter.module.groups[node.memory].count
         self.write(f"if (!load_({name}_data, {room}, &{name}_count, {self.value(node.path)})) {{")
         self.block(node.otherwise)
-        self.write("}")
+        self.write("}", *self.emitter.moved(name))
+
+    def moved_by(self, node):
+        return self.emitter.moved(node.target.memory, node.target.fields[0] if node.target.fields else None)
 
     def stop(self, node):
         self.write(f'fprintf(stderr, "%s: %s\\n", {self.quoted(self.line(node.line))}, {self.quoted(node.message)});', "exit(1);")
 
     def in_order(self, node):
         place = node.place or self.temp()
+        self.known |= {place: "int32_t", node.item: c_type(node.type)}
         self.write(f"for (int32_t {place} = 0; {place} < {node.memory}_count; {place}++) {{",
                    f"    MAYBE const {c_type(node.type)} {node.item} = {self.emitter.whole_item(node.memory, place)};")
         if node.where:
@@ -382,6 +319,22 @@ class FunctionEmitter:
             self.depth -= 1
         self.block(node.body)
         self.write("}")
+
+    def in_pairs(self, node):
+        name, kind = node.memory, c_type(node.type)
+        one, other = (place or self.temp() for place in node.places)
+        self.known |= {one: "int32_t", other: "int32_t", node.items[0]: kind, node.items[1]: kind}
+        at = self.temp()
+        self.write(self.emitter.find_touching(name), self.loop(name, one),
+                   f"    for (int32_t {at} = 0; {at} < {name}_near_.amount[{one}]; {at}++) {{",
+                   f"        const int32_t {other} = touching_(&{name}_near_, {one})[{at}];",
+                   f"        if ({other} < {one}) continue;",
+                   *[f"        MAYBE const {kind} {item} = {self.emitter.whole_item(name, place)};"
+                     for item, place in zip(node.items, (one, other))])
+        self.depth += 1
+        self.block(node.body)
+        self.depth -= 1
+        self.write("    }", "}")
 
     def together(self, node):
         for copy, original in node.copies:
@@ -396,7 +349,7 @@ class FunctionEmitter:
             self.write(f'full_({mailbox}_count + {outbox}_count - 1, {room}, "{shown}", "delivering messages");',
                        f"memcpy({mailbox}_data + {mailbox}_count, {outbox}_data, "
                        f"(size_t){outbox}_count * sizeof *{outbox}_data);",
-                       f"{mailbox}_count += {outbox}_count;", f"{outbox}_count = 0;")
+                       f"{mailbox}_count += {outbox}_count;", f"{outbox}_count = 0;", *self.emitter.moved(mailbox))
 
     def repeat(self, node):
         # The question may need lines of its own, and those must run again every time round.
@@ -427,27 +380,49 @@ class FunctionEmitter:
     def quoted(text):
         return '"' + text.replace("\\", "\\\\") + '"'
 
-    def store(self, target, index, value, indent):
+    def store(self, target, index, value):
         if target.fields:
-            self.write(f"{indent}{self.emitter.location(target.memory, index, target.fields)} = {value};")
-            return
+            return [f"{self.emitter.location(target.memory, index, target.fields)} = {value};"]
         name = self.temp()
-        self.write(f"{indent}{c_type(target.type)} {name} = {value};")
-        self.write(*[indent + line for line in self.emitter.write_item(target.memory, index, name)])
+        return [f"{c_type(target.type)} {name} = {value};", *self.emitter.write_item(target.memory, index, name)]
 
-    def loop(self, group):
-        return f"for (int32_t row_ = 0; row_ < {group}_count; row_++) {{"
+    @staticmethod
+    def loop(group, row="row_"):
+        return f"for (int32_t {row} = 0; {row} < {group}_count; {row}++) {{"
 
     def set_each(self, node):
         # Values that are the same for every item are worked out before the loop starts.
         # So the loop never sees memory it has already changed.
+        name, kind = node.target.memory, c_type(node.target.type)
+        self.inside = []
         value = self.value(node.value, inside_loop=True)
-        where = self.condition(node.where, inside_loop=True) if node.where else None
-        self.write(self.loop(node.target.memory))
-        if where:
-            self.write(f"    if (!({where})) continue;")
-        self.store(node.target, "row_", value, "    ")
-        self.write("}")
+        skip = [f"if (!({self.condition(node.where, inside_loop=True)})) continue;"] if node.where else []
+        if any(n.group == name for n in find_all(node.value, meaning.Sum)):
+            # Items look at each other here, so keep the new values apart until all of them are known.
+            new = f"(({kind} *){name}_near_.scratch)[row_]"
+            self.each_row(name, skip + self.inside + [f"{new} = {value};"])
+            self.each_row(name, skip + self.store(node.target, "row_", new))
+        else:
+            self.each_row(name, skip + self.inside + self.store(node.target, "row_", value))
+        self.write(*self.moved_by(node))
+
+    def each_row(self, group, body):
+        """Rows do not depend on each other, so they go in a function that can do any part of them."""
+        name = f"{self.function.name}_rows{len(self.before)}_"
+        text = "\n".join(body)
+        given = [v for v in self.known if re.search(rf"(?<![\w.]){v}(?!\w)", text)]
+        if given:
+            inside = " ".join(f"{self.known[v]} {v};" for v in given)
+            self.before.append(f"typedef struct {{ {inside} }} {name}given;")
+        self.before.append("\n".join([
+            f"static void {name}(int32_t from_, int32_t to_, MAYBE const void *given_)", "{",
+            *[f"    MAYBE const {self.known[v]} {v} = ((const {name}given *)given_)->{v};" for v in given],
+            "    for (int32_t row_ = from_; row_ < to_; row_++) {", *["        " + line for line in body], "    }", "}", ""]))
+        took = self.temp()
+        self.write("{", f"    static int64_t {took};")
+        if given:
+            self.write(f"    const {name}given given_ = {{{', '.join(given)}}};")
+        self.write(f"    each_row_({name}, {'&given_' if given else 'NULL'}, {group}_count, 1, &{took});", "}")
 
     def remove(self, node):
         where = self.condition(node.where, inside_loop=True)
@@ -458,7 +433,8 @@ class FunctionEmitter:
                      f"            {c_type(self.emitter.module.groups[name].type)} {item} = "
                      f"{self.emitter.whole_item(name, 'row_')};",
                    *["            " + line for line in self.emitter.write_item(name, kept, item)],
-                   "        }", f"        {kept}++;", "    }", "}", f"{name}_count = {kept};")
+                   "        }", f"        {kept}++;", "    }", "}", f"{name}_count = {kept};",
+                   *self.emitter.moved(name))
 
     # Expressions
 
@@ -474,6 +450,7 @@ class FunctionEmitter:
             text = self.value(node)
             name = self.temp()
             self.write(f"const {c_type(node.type)} {name} = {text};")
+            self.known[name] = c_type(node.type)
             return name
         return getattr(self, "value_" + type(node).__name__.lower())(node, inside_loop)
 
@@ -487,7 +464,7 @@ class FunctionEmitter:
         return ".".join([self.value(node.value, inside_loop)] + node.fields)
 
     def value_place(self, node, _):
-        index = "row_" if node.group else self.index(node)
+        index = "other_" if is_list(node) else "row_" if node.group else self.index(node)
         if node.fields:
             return self.emitter.location(node.memory, index, node.fields)
         if node.group is None:
@@ -521,10 +498,22 @@ class FunctionEmitter:
         return f"({node.type}){{{args}}}"
 
     def value_sum(self, node, _):
+        outside, self.inside = self.inside, []
         value = self.value(node.value, inside_loop=True)
+        inside, self.inside = self.inside, outside
         name = self.temp()
-        self.write(f"{c_type(node.type)} {name} = 0;", self.loop(node.value.group),
-                   f"    {name} += {value};", "}")
+        zero = "{0, 0, 0}" if node.type == "vec3" else "0"
+        more = f"{name} = vec3_add({name}, {value});" if node.type == "vec3" else f"{name} += {value};"
+        start = f"{c_type(node.type)} {name} = {zero};"
+        each = ["    " + line for line in inside + [more]]
+        if not is_list(node.value):
+            self.write(start, self.loop(node.value.group), *each, "}")
+            return name
+        group, rows, at = node.group, self.temp(), self.temp()
+        self.write(self.emitter.find_touching(group))
+        self.inside += [start, f"const int32_t *{rows} = touching_(&{group}_near_, row_);",
+                        f"for (int32_t {at} = 0; {at} < {group}_near_.amount[row_]; {at}++) {{",
+                        f"    MAYBE const int32_t other_ = {rows}[{at}];", *each, "}"]
         return name
 
     def value_unary(self, node, inside_loop):

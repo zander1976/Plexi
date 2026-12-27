@@ -11,6 +11,7 @@ BASIC = ("int", "float", "bool", "byte", "text")
 BYTES = {"newline": 10, "tab": 9, "carriage_return": 13, "quote": 34}     # hard to type inside quotes
 VEC3 = [tree.Field("float", axis, 0) for axis in "xyz"]
 MAILBOX = 1000          # how many messages of one kind can wait. Too many stops the program with a message
+TOUCHING = "touching "   # goes before the name of a group, see meaning.py
 RESERVED = set("""auto break case char const continue default do double else enum extern for goto if
 inline long register restrict short signed sizeof static struct switch typedef union unsigned void
 volatile while main bool int float vec3 item field true false byte text
@@ -133,6 +134,13 @@ class Checker:
                 raise CompileError(group.line, "this starts empty, so it cannot have a starting value")
         if group.count == 0:
             raise CompileError(group.line, "the count must be at least 1")
+        if group.box:
+            found = {f.name: f.type for f in self.layouts.get(group.type, [])}
+            if group.count is None:
+                raise CompileError(group.line, "one thing alone has nothing to touch, give a count")
+            for part in group.box:
+                if found.get(part) != "vec3":
+                    raise CompileError(group.line, f"touching needs two vec3 fields, and {group.type} has no vec3 '{part}'")
         self.starts[name] = None
         if group.start is not None:
             if not isinstance(group.start, tree.Number) or group.type not in NUMBERS:
@@ -327,6 +335,8 @@ class FunctionChecker:
             return meaning.Stop(node.message, node.line)
         if isinstance(node, tree.InOrder):
             return self.in_order(node)
+        if isinstance(node, tree.InPairs):
+            return self.in_pairs(node)
         if isinstance(node, tree.Choose):
             return self.choose(node)
         return self.assign(node)
@@ -434,6 +444,37 @@ class FunctionChecker:
         self.locals, self.fixed = before, fixed
         return meaning.InOrder(name, node.item, group.type, node.place, where, body)
 
+    def in_pairs(self, node):
+        name, group = self.touching_group(node.group, node.line)
+        before, fixed, resized = dict(self.locals), set(self.fixed), self.result.resizes
+        for item, kind in list(zip(node.items, [group.type] * 2)) + [(p, "int") for p in node.places if p]:
+            self.new_local(item, kind, node.line)
+            self.fixed.add(item)
+        self.result.resizes = set()
+        body = self.block(node.body)
+        if name in self.result.resizes:
+            raise CompileError(node.line, f"'{node.group}' cannot grow or shrink while going through it")
+        if TOUCHING + name in self.result.resizes:
+            raise CompileError(node.line, f"this asks again what touches in '{node.group}' while going through the answer")
+        self.result.resizes |= resized | {TOUCHING + name}
+        self.locals, self.fixed = before, fixed
+        return meaning.InPairs(name, node.items, node.places, group.type, body)
+
+    def touching_group(self, name, line):
+        """Looking for what touches uses notes that belong to the group, so only its owner can do that."""
+        full, _ = self.group_named(name, line)
+        return full, self.may_ask_touching(full, line)
+
+    def may_ask_touching(self, full, line):
+        name, group = self.module.shown[full], self.module.groups[full]
+        if group.box is None:
+            raise CompileError(line, f"first say how big things in '{name}' are, where it is made: "
+                                     f"touching by position and half")
+        self.changes_memory(line)
+        if not self.is_mine(full):
+            raise CompileError(line, f"only {self.module.owners[full]} can ask what touches in '{name}'")
+        return group
+
     def choose(self, node):
         cases = [(self.one(question, "bool", node.line), self.block(body)) for question, body in node.cases]
         return meaning.Choose(cases, self.block(node.otherwise))
@@ -454,6 +495,8 @@ class FunctionChecker:
         self.where_group = group
         condition = self.expression(node)
         self.where_group = None
+        if any(n.group and n.group.startswith(TOUCHING) for n in find_all(condition, (meaning.Place, meaning.Const))):
+            raise CompileError(line, "put what you want to know about touching in a field first, then use that after where")
         if condition.type != "bool":
             raise CompileError(line, "'where' needs a yes or no question")
         if condition.group not in (None, group):
@@ -468,6 +511,7 @@ class FunctionChecker:
         target = self.path(node.target)
         self.must_be_mine(target.memory, node.line)
         value = self.module.fit(self.expression(node.value), target.type, node.line)
+        self.no_list(value, node.line)
         if value.group is not None and value.group != target.group:
             if target.group is None:
                 raise CompileError(node.line, "many values cannot go into one place")
@@ -487,6 +531,7 @@ class FunctionChecker:
         if name in self.fixed:
             raise CompileError(node.line, f"'{name}' is set by 'in order' and cannot be changed")
         value = self.expression(node.value)
+        self.no_list(value, node.line)
         if value.type == "text":
             raise CompileError(node.line, "keeping text in a variable is not built yet")
         if value.group is not None:
@@ -513,6 +558,10 @@ class FunctionChecker:
             return self.module.number(node)
         if isinstance(node, tree.Text):
             return meaning.Text(node.text)
+        if isinstance(node, tree.Count) and node.is_touching:
+            name, _ = self.touching_group(node.group, node.line)
+            self.result.resizes.add(TOUCHING + name)
+            return meaning.Sum(meaning.Const("1", "int", TOUCHING + name), "int", name)
         if isinstance(node, tree.Count):
             name, _ = self.group_named(node.group, node.line)
             self.can_read(name, node.line)
@@ -521,6 +570,8 @@ class FunctionChecker:
             return self.part(node)
         if isinstance(node, tree.Path):
             return self.path(node)
+        if isinstance(node, tree.Touching):
+            return self.touching(node)
         if isinstance(node, tree.Call):
             return self.call(node)
         if isinstance(node, tree.Sum):
@@ -541,9 +592,25 @@ class FunctionChecker:
         value = self.expression(node.value)
         if value.group is None:
             raise CompileError(node.line, "sum needs many values but this is one")
-        if value.type not in NUMBERS:
-            raise CompileError(node.line, f"sum works on int or float, not {value.type}")
-        return meaning.Sum(value, value.type)
+        if value.type not in NUMBERS + ("vec3",):
+            raise CompileError(node.line, f"sum works on int, float or vec3, not {value.type}")
+        # Adding up what touches an item gives one value for each item.
+        is_list = value.group.startswith(TOUCHING)
+        return meaning.Sum(value, value.type, value.group[len(TOUCHING):] if is_list else None)
+
+    def touching(self, node):
+        value = self.path(node.path)
+        if not isinstance(value, meaning.Place) or value.group is None:
+            raise CompileError(node.line, "touching needs a whole group, like touching bodies")
+        self.may_ask_touching(value.memory, node.line)
+        self.result.resizes.add(TOUCHING + value.memory)
+        value.group = TOUCHING + value.memory
+        return value
+
+    @staticmethod
+    def no_list(value, line):
+        if value.group and value.group.startswith(TOUCHING):
+            raise CompileError(line, "each of them can touch many others, so use sum( ) to make it one value")
 
     def unary(self, node):
         value = self.expression(node.value)
@@ -600,7 +667,10 @@ class FunctionChecker:
 
     def shared_group(self, values, line):
         groups = sorted({v.group for v in values if v.group is not None})
+        if len(groups) == 2 and groups[1] == TOUCHING + groups[0] or groups[1:] and groups[0] == TOUCHING + groups[1]:
+            return TOUCHING + min(groups, key=len)      # each item, with each that touches it
         if len(groups) > 1:
+            groups = [g.removeprefix(TOUCHING) for g in groups]
             raise CompileError(line, f"'{self.module.shown[groups[0]]}' and "
                                      f"'{self.module.shown[groups[1]]}' are different groups")
         return groups[0] if groups else None

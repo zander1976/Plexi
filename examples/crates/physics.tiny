@@ -1,0 +1,117 @@
+// Things that touch push each other apart, a bit like springs. Nobody decides who goes first:
+// everything looks at the world as it is, works out its own push, and only then does anything move.
+
+constant small_steps = 4                // for every step of the world. More makes the heap stiffer
+constant small_step  = 0.0020833
+constant falling     = 500.0
+constant stiff       = 60000.0          // how hard they push for every bit they overlap
+constant dull        = 70.0             // how much of a bounce is lost
+constant rough       = 0.5              // how well they grip, compared to how hard they are pressed
+
+layout body {
+    int   kind
+    int   number
+    vec3  position      // the middle
+    vec3  half          // from the middle to the edges
+    vec3  velocity
+    vec3  shoved        // by everything it touches, all added up
+    float give          // 0 never moves by itself, 1 does
+}
+
+// What physics can be told
+
+layout appear {
+    body what
+}
+
+layout go {
+    int  kind
+    int  number
+    vec3 velocity
+}
+
+layout blast {
+    vec3  position
+    float power
+}
+
+memory {
+    bodies = room for 10100 body, packed by field, touching by position and half
+}
+
+when told appear as it { add it.what to bodies }
+
+when told go as it { bodies.velocity = it.velocity where kind == it.kind and number == it.number }
+
+when told blast as it { bodies.velocity = bodies.velocity + blown(bodies.position, it.position, it.power) where give > 0 }
+
+
+// Questions
+
+def without_sign(float x) -> float {
+    when x < 0 { x = -x }
+    return x
+}
+
+def between(float x, float low, float high) -> float {
+    when x < low { x = low }
+    when x > high { x = high }
+    return x
+}
+
+def blown(vec3 position, vec3 from_here, float power) -> vec3 {
+    gap = position - from_here
+    return gap * (power / (gap.x * gap.x + gap.y * gap.y + 800))
+}
+
+// How strongly two things push apart: harder when they overlap more or come closer, but they never pull.
+def pressed(float deep, float closing) -> float {
+    strength = deep * stiff + closing * dull
+    when strength < 0 { strength = 0 }
+    return strength
+}
+
+// Rubbing slows down sliding, but never more than how hard they are pressed together allows.
+def rubbed(float sliding, float strength) -> float {
+    return between(sliding * dull, -strength * rough, strength * rough)
+}
+
+// What another thing that touches me does to me. The way out is where we overlap the least.
+def shove(body me, body other) -> vec3 {
+    gap = me.position - other.position
+    speed = other.velocity - me.velocity
+    deep_x = me.half.x + other.half.x - without_sign(gap.x)
+    deep_y = me.half.y + other.half.y - without_sign(gap.y)
+    side = 1.0
+    push = vec3(0, 0, 0)
+    choose {
+        when deep_x < deep_y {
+            when gap.x < 0 { side = -1 }
+            strength = pressed(deep_x, speed.x * side)
+            push = vec3(strength * side, rubbed(speed.y, strength), 0)
+        }
+        otherwise {
+            when gap.y < 0 { side = -1 }
+            strength = pressed(deep_y, speed.y * side)
+            push = vec3(rubbed(speed.x, strength), strength * side, 0)
+        }
+    }
+    return push
+}
+
+
+// One step
+
+def move_a_bit() {
+    bodies.shoved = sum(shove(bodies, touching bodies))
+    bodies.velocity = bodies.velocity + (bodies.shoved + vec3(0, falling, 0)) * small_step where give > 0
+    bodies.position = bodies.position + bodies.velocity * small_step
+}
+
+def update() {
+    done = 0
+    repeat until done == small_steps {
+        move_a_bit()
+        done = done + 1
+    }
+}

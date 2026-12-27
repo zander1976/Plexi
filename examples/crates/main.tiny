@@ -1,0 +1,64 @@
+// Ten thousand crates in a heap. Arrow keys or WASD move the plough, space is a blast, escape to quit.
+//
+//   main      the clock, and what the host needs
+//   physics   where everything is, and what things do to each other when they touch
+//   heap      drops the crates
+//   plough    how it is steered, and when it blasts
+//   screen    what it all looks like
+//
+// Nothing here says how to find what touches, or what each core of the computer does.
+
+constant step = 0.0083333       // the world always moves 1/120 of a second, however fast the screen is
+
+constant is_wall   = 1
+constant is_plough = 2
+constant is_crate  = 3
+
+layout buttons {
+    int  left
+    int  right
+    int  up
+    int  down
+    int  fire
+    vec3 luck                   // three new random numbers from 0 to 1, every frame
+}
+
+layout box {
+    float x
+    float y
+    float width
+    float height
+    vec3  color
+}
+
+memory {
+    controls = buttons          // filled in by the host
+    boxes    = inbox for 10100 box      // drawn by the host
+    score    = int              // shown by the host
+    spare    = float            // time that has passed but is not simulated yet
+}
+
+def start() {
+    spare = 0
+    heap.start()
+    plough.start()
+}
+
+def step_world() {
+    together {
+        heap.update()
+        plough.update()
+        physics.update()
+    }
+}
+
+def update(float dt) {
+    spare = spare + dt
+    repeat until spare < step {
+        step_world()
+        spare = spare - step
+    }
+    score = count(physics.bodies)
+    clear boxes
+    screen.draw()
+}

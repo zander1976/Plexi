@@ -21,7 +21,7 @@ def build(folder, text):
     (folder / "lexer.h").write_text(header)
     (folder / "lexer.c").write_text(code)
     program = folder / "show_tokens"
-    subprocess.run(["gcc", "-std=gnu11", "-O2", "-fwrapv", "-Wall", "-Wextra", "-Werror",
+    subprocess.run(["gcc", "-std=gnu11", "-O2", "-fwrapv", "-pthread", "-Wall", "-Wextra", "-Werror",
                     "-fsanitize=address,undefined", f"-I{folder}", str(folder / "lexer.c"),
                     str(HERE / "bench/show_tokens.c"), "-o", str(program)], check=True)
     return program
@@ -52,7 +52,7 @@ def from_tiny(program, folder, source):
 def compare(program, folder, rounds):
     """Return (sources tried, how many were errors, first source that disagrees)."""
     sources = [p.read_text() for p in sorted((HERE / "examples").rglob("*.tiny"))]
-    sources += ["", "\n", "x", "(\n", "1.", "/", '"', "x_"]
+    sources += ["", "\n", "x", "(\n", "1.", "/", '"', "x_", '"."1.5']
     rng = random.Random(1)
     for _ in range(rounds):
         sources.append("".join(rng.choice(PIECES) for _ in range(rng.randint(1, 14))))

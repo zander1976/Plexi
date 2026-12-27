@@ -1,0 +1,38 @@
+// Questions about numbers. Nothing here remembers anything.
+
+def between(float x, float low, float high) -> float {
+    expects low <= high
+    promises result >= low and result <= high
+    when x < low { x = low }
+    when x > high { x = high }
+    return x
+}
+
+def apart(vec3 a, vec3 b) -> float {
+    promises result >= 0
+    gap = a - b
+    return root(gap.x * gap.x + gap.y * gap.y)
+}
+
+// From one place to another, one long. Nowhere if they are the same.
+def way_to(vec3 a, vec3 b) -> vec3 {
+    gap = b - a
+    size = apart(a, b)
+    way = vec3(0, 0, 0)
+    when size > 0.001 { way = gap / size }
+    return way
+}
+
+// Any way, that stays the same for a while. Everyone changes at another moment.
+def some_way(int who, int now, float slow) -> vec3 {
+    expects slow > 0
+    turn = as_int((as_float(now) + luck(who, about_turn) * 1000) / slow)
+    return vec3(luck(who * 7 + about_way, turn) - 0.5, luck(who * 7 + about_turn, turn) - 0.5, 0) * 2
+}
+
+// From 1 close by to 0 at the edge.
+def felt(float distance, float reach) -> float {
+    expects reach > 0
+    promises result >= 0 and result <= 1
+    return between(1 - distance / reach, 0, 1)
+}

@@ -1,0 +1,80 @@
+// Where everything is. It knows nothing about orcs or gnomes.
+
+constant left_edge   = 14.0
+constant right_edge  = 786.0
+constant top_edge    = 50.0
+constant bottom_edge = 586.0
+
+layout body {
+    int   kind
+    int   number
+    vec3  position
+    vec3  half
+    vec3  wanted        // how it walks by itself
+    vec3  thrown        // how it still flies from the last bang
+    vec3  shoved        // by everything it touches
+    float give          // 0 stands like a rock, 1 can be pushed away
+}
+
+// What physics can be told
+
+layout appear {
+    int   kind
+    int   number
+    vec3  position
+    vec3  half
+    float give
+}
+
+layout leave {
+    int kind
+    int number
+}
+
+layout walk {
+    int  kind
+    int  number
+    vec3 wanted
+}
+
+layout throw {
+    vec3  position
+    float reach
+    float power
+}
+
+memory {
+    bodies = room for 600 body, packed by field, touching by position and half
+}
+
+when told leave as it { remove bodies where kind == it.kind and number == it.number }
+
+when told appear as it {
+    add body(it.kind, it.number, it.position, it.half, vec3(0, 0, 0), vec3(0, 0, 0), vec3(0, 0, 0), it.give) to bodies
+}
+
+when told walk as it { bodies.wanted = it.wanted where kind == it.kind and number == it.number }
+
+when told throw as it {
+    bodies.thrown = bodies.thrown + thrown_by(it, bodies.position) where give > 0
+}
+
+def thrown_by(throw it, vec3 here) -> vec3 {
+    expects it.reach > 0
+    return maths.way_to(it.position, here) * (it.power * maths.felt(maths.apart(it.position, here), it.reach))
+}
+
+// Out of each other, a bit every step
+def shove(body me, body other) -> vec3 {
+    return maths.way_to(other.position, me.position) * (90 * me.give)
+}
+
+def inside(vec3 position) -> vec3 {
+    return vec3(maths.between(position.x, left_edge, right_edge), maths.between(position.y, top_edge, bottom_edge), 0)
+}
+
+def update() {
+    bodies.shoved = sum(shove(bodies, touching bodies))
+    bodies.position = inside(bodies.position + (bodies.wanted + bodies.thrown + bodies.shoved) * step)
+    bodies.thrown = bodies.thrown * 0.94
+}

@@ -3,6 +3,7 @@
     python3 test_game.py 720     also try pong with its files in every possible order, not just 20 of them
 """
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -13,7 +14,7 @@ from compiler import compile_text, read_files
 from play import HERE, build, home
 
 FRAMES = "3000"
-GAMES = ["swarm.tiny", "pong.tiny", "pong"]
+GAMES = ["swarm.tiny", "pong.tiny", "pong", "orcs"]
 
 
 def plays_the_same(path):
@@ -75,40 +76,39 @@ def time_travel():
     return len(said) == 3 and len(set(said)) == 1
 
 
-def watch(files, folder, steps, extra=()):
-    """Play pong while checking that every message is handled exactly once. Return (fine, what it said)."""
-    header, source = compile_text(files, "pong")
-    (folder / "pong.h").write_text(header)
-    (folder / "pong.c").write_text(source)
+def watch(game, files, folder, steps, extra=()):
+    """Play a game while checking that nothing gets lost between the files. Return (fine, what it said)."""
+    header, source = compile_text(files, game)
+    (folder / f"{game}.h").write_text(header)
+    (folder / f"{game}.c").write_text(source)
     subprocess.run(["cc", "-std=gnu11", "-O1", "-ffp-contract=off", "-fwrapv", "-pthread", *extra, f"-I{folder}",
-                    str(folder / "pong.c"), str(HERE / "bench/watch_pong.c"), "-lm", "-o", str(folder / "watch")],
+                    str(folder / f"{game}.c"), str(HERE / f"bench/watch_{game}.c"), "-lm", "-o", str(folder / "watch")],
                    check=True)
     done = subprocess.run([folder / "watch", str(steps)], capture_output=True, text=True,
-                          cwd=HERE / "examples/pong")
+                          cwd=HERE / "examples" / game)
     return done.returncode == 0, (done.stdout + done.stderr).strip()
 
 
-def together_is_safe(tries, steps=20000):
+def together_is_safe(game, tries, steps=20000):
     """Files that run together must give the same game in any order, with threads or without."""
-    files = read_files(HERE / "examples/pong")
-    calls = [f"        {name}.update()\n" for name in ("paddles", "ball", "levels", "physics", "points", "screen")]
-    assert files["main"].count("".join(calls)) == 1
-    orders = list(permutations(calls))
-    if tries < len(orders):
-        orders = random.Random(1).sample(orders, tries)
+    files = read_files(HERE / "examples" / game)
+    calls = re.findall(r"        \w+\.update\(\)\n", files["main"])
+    assert files["main"].count("".join(calls)) == 1 and len(calls) > 2
+    luck = random.Random(1)
+    orders = [luck.sample(calls, len(calls)) for _ in range(tries)] if tries < 720 or len(calls) > 6 else list(permutations(calls))
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
-        fine, wanted = watch(files, folder, steps, ["-DTINY_THREADS=0"])
-        print("pong without threads:", wanted)
+        fine, wanted = watch(game, files, folder, steps, ["-DTINY_THREADS=0"])
+        print(f"{game} without threads:", wanted)
         same = 0
         for order in orders:
             main = files["main"].replace("".join(calls), "".join(order))
-            same += watch({**files, "main": main}, folder, steps, ["-DTINY_THREADS=0"]) == (True, wanted)
+            same += watch(game, {**files, "main": main}, folder, steps, ["-DTINY_THREADS=0"]) == (True, wanted)
         print(f"exactly the same with its files in another order: {same} of {len(orders)}")
-        threads = watch(files, folder, steps, ["-DTINY_THREADS=1"]) == (True, wanted)
+        threads = watch(game, files, folder, steps, ["-DTINY_THREADS=1"]) == (True, wanted)
         print("exactly the same on threads:", "yes" if threads else "NO")
         # This tool reports two threads using the same memory, even if the answer happens to be right.
-        clean, said = watch(files, folder, steps, ["-DTINY_THREADS=1", "-fsanitize=thread", "-g"])
+        clean, said = watch(game, files, folder, steps, ["-DTINY_THREADS=1", "-fsanitize=thread", "-g"])
         print("no two threads use the same memory:", "yes" if clean and said == wanted else "NO\n" + said[:2000])
     return fine and same == len(orders) and threads and clean and said == wanted
 
@@ -120,7 +120,8 @@ def main():
     print("Same heap every way:", "yes" if heap else "NO")
     travel = time_travel()
     print("Same future after going back, also in a new run with another packing:", "yes" if travel else "NO")
-    orders = together_is_safe(int(sys.argv[1]) if len(sys.argv) > 1 else 20)
+    tries = int(sys.argv[1]) if len(sys.argv) > 1 else 20
+    orders = all([together_is_safe(game, tries) for game in ("pong", "orcs")])
     return 0 if all(same) and heap and travel and orders else 1
 
 

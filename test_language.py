@@ -189,6 +189,46 @@ class Answers(unittest.TestCase):
         self.check("constant cold = -4\nconstant low = -0.5\ndef f(float x) -> float { return x - low - cold }",
                    'printf("%g", t_f(1));', "5.5")
 
+    def test_basics(self):
+        self.check("""def f(int a, int b) -> float { return luck(a, b) }
+            def g(float x) -> float { return root(x) + as_float(as_int(x)) }
+            def h(float x) -> int { return as_int(x) }
+            def each() { value = as_int(luck(value, 1) * 0.5) + as_int(root(as_float(value + 9))) }
+            def total() -> int { return sum(value) }""", """
+            double all = 0, next = 0; int low = 0, high = 0; float before = 0.5f;
+            for (int i = 0; i < 100000; i++) {
+                float x = t_f(i % 100, i / 100);
+                if (!(x >= 0 && x < 1)) printf("bad ");
+                all += x; low += x < 0.1f; high += x >= 0.9f; next += (x - 0.5) * (before - 0.5); before = x;
+            }
+            printf("%d %d %d %d ", all > 49700 && all < 50300, low > 9700 && low < 10300, high > 9700 && high < 10300, next < 300 && next > -300);
+            printf("%d %g %d %d %d ", t_f(3, 4) == t_f(3, 4) && t_f(3, 4) != t_f(4, 3), t_g(2.25f), t_h(-3.9f), t_h(3e10f), t_h(0.0f / 0.0f * 1));
+            t_each(); printf("%d", t_total());""", "1 1 1 1 1 3.5 -3 2147483647 0 40")
+
+    def test_find(self):
+        self.check("""def fill() { in order value as n at i { value.i = i * 3 }
+            in order things as n at i { things.i = thing(vec3(0, 0, 0), inner(1, i), (i - 2) * (i - 2)) } }
+        def first(int least) -> int { answer = 0 - 1
+            find value as n at i where n >= least { answer = i }
+            return answer }
+        def closest(float goal) -> int { answer = 0 - 1
+            find value as n at i where not (n == 9) nearest apart(as_float(n), goal) { answer = i } otherwise { answer = 99 }
+            return answer }
+        def none() -> int { answer = 0
+            find value as n where n > 1000 nearest 1 { answer = 1 } otherwise { answer = 2 }
+            return answer }
+        def apart(float a, float b) -> float { x = a - b
+            when x < 0 { x = -x }
+            return x }
+        def grow() { find things as it where health == 1 { add it to few
+            things.0.health = it.inside.n } }
+        def again() { find few as it at i nearest 0 { clear few } }
+        def health(int i) -> int { return things.i.health }""", """t_fill();
+            printf("%d %d %d ", t_first(7), t_first(0), t_first(100));
+            printf("%d %d %d %d ", t_closest(8), t_closest(13), t_closest(-50), t_none());
+            t_grow(); printf("%d %d ", t_few_count(), t_health(0)); t_again(); printf("%d", t_few_count());""",
+                   "3 0 -1 2 4 0 2 1 1 0")
+
     def test_and_stops_early(self):
         self.check("def f(int i) -> bool { return i >= 0 and value.i == 7 }",
                    'printf("%d %d", t_f(-1), t_f(1));', "0 1")
@@ -816,6 +856,11 @@ class Errors(unittest.TestCase):
         "def f() { when value.0 == 1 { x = 1 } \n value.0 = x }": "unknown name 'x'",
         "def g(text t) { } \n def f() { g(part(letters, 0, 1)) }": "returns a value",
         "def f() { t = \"hello\" }": "not built yet",
+        "def f() { find value as n nearest n { } }": "expected float",
+        "def f() { find value as n { n = 1 } }": "cannot be changed",
+        "def f() { find value as n { } \n value.0 = n }": "unknown name 'n'",
+        "def root(float x) -> float { return x }": "already taken",
+        "def f() { value.0 = luck(1) }": "takes 2 values",
         "def f() -> bool { return value.0 == \"a\" }": "does not work on int and text",
         "def f() -> bool { return value.0 == 7 and sum(value) == 1 }": "put this sum in a variable",
         "def f() { value.0 = 1 \n when value.0 == 1 { return 1 } }": "return must be the last line",

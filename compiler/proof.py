@@ -163,6 +163,24 @@ class Follower:
             return {"<": z3.ULT, "<=": z3.ULE, ">": z3.UGT, ">=": z3.UGE}[op](a, b)
         return {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b}[op]
 
+    def value_basic(self, node, *rest):
+        values = [self.value(a, *rest) for a in node.args]
+        if node.name == "root":
+            return z3.fpSqrt(NEAREST, values[0])
+        if node.name == "as_float":
+            return z3.fpSignedToFP(NEAREST, values[0], FLOAT)
+        if node.name == "luck":             # the same as luck_ in emit_c.py
+            big = lambda n: z3.BitVecVal(n, 32)
+            x = values[0] * big(2654435761) ^ (values[1] + big(2246822519)) * big(3266489917)
+            x = (x ^ z3.LShR(x, 16)) * big(2246822507)
+            x = (x ^ z3.LShR(x, 13)) * big(3266489909)
+            x = x ^ z3.LShR(x, 16)
+            return z3.fpMul(NEAREST, z3.fpSignedToFP(NEAREST, z3.LShR(x, 8), FLOAT), z3.FPVal(2.0 ** -24, FLOAT))
+        x, most, least = values[0], z3.BitVecVal(2**31 - 1, 32), z3.BitVecVal(-2**31, 32)       # as_int
+        edge = z3.FPVal(2.0 ** 31, FLOAT)
+        return z3.If(z3.fpIsNaN(x), z3.BitVecVal(0, 32), z3.If(x >= edge, most, z3.If(
+            x <= z3.fpNeg(edge), least, z3.fpToSBV(z3.RTZ(), x, z3.BitVecSort(32)))))
+
     def value_call(self, node, names, here, function):
         called = self.functions[node.name]
         values = {p.name: self.value(a, names, here, function) for p, a in zip(called.params, node.args)}

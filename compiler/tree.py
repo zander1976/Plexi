@@ -174,6 +174,18 @@ class InOrder:          # in order source as letter at place { ... }
 
 
 @dataclass
+class Find:             # find bodies as it at i where kind == is_beer nearest apart(me, it.position) { ... } otherwise { ... }
+    group: str
+    item: str
+    place: object
+    where: object
+    nearest: object     # the one for which this is smallest, or None for the first one
+    body: list
+    otherwise: list
+    line: int
+
+
+@dataclass
 class InPairs:          # in order touching bodies as a at i and b at j { ... }
     group: str
     items: list         # two names

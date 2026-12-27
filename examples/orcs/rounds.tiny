@@ -1,0 +1,49 @@
+// Who is there at the start, and who has won.
+
+layout join {
+    int  kind
+    vec3 position
+}
+
+memory {
+    playing = int               // 0 until everyone has been told to come
+    quiet   = float             // seconds since somebody won
+    orcs_won   = int
+    gnomes_won = int
+}
+
+def bring(int kind, float x, float width) {
+    n = 0
+    repeat until n == 20 {
+        place = vec3(x + luck(n + 100 * kind, main.ticks + about_place) * width, 80 + luck(n + 100 * kind, main.ticks + about_way) * 480, 0)
+        choose {
+            when kind == is_orc { tell orcs join(kind, place) }
+            otherwise { tell gnomes join(kind, place) }
+        }
+        n = n + 1
+    }
+}
+
+def new_round() {
+    bring(is_orc, 30, 220)
+    bring(is_gnome, 550, 220)
+    playing = 1
+    quiet = 0
+}
+
+def update() {
+    choose {
+        when playing == 0 { new_round() }
+        when count(orcs.orcs) == 0 or count(gnomes.gnomes) == 0 { quiet = quiet + step }
+        otherwise { quiet = 0 }
+    }
+    when quiet > 4 {
+        choose {
+            when count(orcs.orcs) > 0 { orcs_won = orcs_won + 1 }
+            otherwise { gnomes_won = gnomes_won + 1 }
+        }
+        when count(orcs.orcs) == 0 { bring(is_orc, 30, 220) }
+        when count(gnomes.gnomes) == 0 { bring(is_gnome, 550, 220) }
+        quiet = 0
+    }
+}

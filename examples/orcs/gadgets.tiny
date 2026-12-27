@@ -1,0 +1,84 @@
+// What gnomes build. It shoots at the closest orc. Shooting and shaking make it hot, and a hot gadget can explode.
+// That shakes the next one.
+
+constant shoots_every = 1.1             // seconds
+constant shot_reach   = 170.0
+constant shot_hurt    = 0.06
+constant bang_reach   = 95.0
+constant bang_hurt    = 1.5
+
+layout gadget {
+    int   number
+    float heat          // from 0 to 1. Then it is sure to explode
+    float wait          // until the next shot
+}
+
+layout bang {
+    vec3  position
+    float reach
+    float hurt
+}
+
+layout shot {
+    int   kind
+    int   number
+    float hurt
+    vec3  position      // from
+    vec3  goal          // to
+}
+
+memory {
+    gadgets = room for 100 gadget
+    made    = int
+}
+
+when gnomes announces built as it {
+    tell physics appear(is_gadget, made, it.position, vec3(13, 13, 0), 0)
+    add gadget(made, luck(made, about_risk) * 0.3, 1) to gadgets
+    made = made + 1
+}
+
+when orcs announces punch as it { shake(it.position, 40, it.hurt * 0.9) }
+
+def shake(vec3 here, float reach, float hotter) {
+    in order physics.bodies as it where kind == is_gadget {
+        more = hotter * maths.felt(maths.apart(it.position, here), reach)
+        when more > 0 { gadgets.heat = gadgets.heat + more where number == it.number }
+    }
+}
+
+def explodes(gadget it, int now) -> bool {
+    return it.heat > 1 or luck(it.number * 3 + about_risk, now) < (it.heat - 0.4) * 0.006
+}
+
+def explode(int who, vec3 here) {
+    announce bang(here, bang_reach, bang_hurt)
+    tell physics throw(here, bang_reach * 1.6, 420)
+    tell physics leave(is_gadget, who)
+    shake(here, bang_reach, 0.8)
+    gadgets.heat = -100 where number == who
+}
+
+def shoot(gadget it, int i, vec3 here) {
+    find physics.bodies as orc_there where kind == is_orc nearest maths.apart(here, orc_there.position) {
+        when maths.apart(here, orc_there.position) < shot_reach {
+            announce shot(is_orc, orc_there.number, shot_hurt, here, orc_there.position)
+            gadgets.i.heat = it.heat + 0.035
+        }
+    }
+    gadgets.i.wait = shoots_every * (0.8 + luck(it.number + about_shot, main.ticks) * 0.4)
+}
+
+def update() {
+    gadgets.wait = gadgets.wait - step
+    in order gadgets as it at i {
+        find physics.bodies as him where kind == is_gadget and number == it.number {
+            choose {
+                when explodes(it, main.ticks) { explode(it.number, him.position) }
+                when it.wait < 0 { shoot(it, i, him.position) }
+                otherwise { }
+            }
+        }
+    }
+    remove gadgets where heat < -50
+}

@@ -13,10 +13,12 @@ VEC3 = [tree.Field("float", axis, 0) for axis in "xyz"]
 EVERYTHING = "everything"
 MAILBOX = 1000          # how many messages of one kind can wait. Too many stops the program with a message
 TOUCHING = "touching "   # goes before the name of a group, see meaning.py
+BASICS = {"luck": (["int", "int"], "float"), "root": (["float"], "float"), "as_float": (["int"], "float"),
+          "as_int": (["float"], "int")}
 RESERVED = set("""auto break case char const continue default do double else enum extern for goto if
 inline long register restrict short signed sizeof static struct switch typedef union unsigned void
 volatile while main bool int float vec3 item field true false byte text
-""".split()) | set(BYTES)
+""".split()) | set(BYTES) | set(BASICS)
 
 
 class Checker:
@@ -120,7 +122,7 @@ class Checker:
             self.check_stored_type(item.type, item.line)
             if item.name in seen:
                 raise CompileError(item.line, f"field '{item.name}' appears twice")
-            if item.name in RESERVED:
+            if item.name in RESERVED - set(BASICS):
                 raise CompileError(item.line, f"the name '{item.name}' is already taken")
             seen.add(item.name)
         self.layouts[layout.name] = layout.fields
@@ -291,7 +293,7 @@ def worth_showing(value, names, before):
             [getattr(value.index, "name", None) or value.index.text]
         if value.type in printable and value.group is None:
             yield ".".join([names[value.memory]] + index + value.fields), value
-    elif isinstance(value, (meaning.Binary, meaning.Unary, meaning.Call, meaning.Make)):
+    elif isinstance(value, (meaning.Binary, meaning.Unary, meaning.Call, meaning.Make, meaning.Basic)):
         for part in ([value.left, value.right] if isinstance(value, meaning.Binary) else
                      [value.value] if isinstance(value, meaning.Unary) else value.args):
             yield from worth_showing(part, names, before)
@@ -408,6 +410,8 @@ class FunctionChecker:
             return self.in_order(node)
         if isinstance(node, tree.InPairs):
             return self.in_pairs(node)
+        if isinstance(node, tree.Find):
+            return self.find(node)
         if isinstance(node, tree.Choose):
             return self.choose(node)
         return self.assign(node)
@@ -544,6 +548,25 @@ class FunctionChecker:
         self.result.resizes |= resized
         self.locals, self.fixed = before, fixed
         return meaning.InOrder(name, node.item, group.type, node.place, where, body)
+
+    def find(self, node):
+        name, group = self.group_named(node.group, node.line)
+        self.can_read(name, node.line)
+        before, fixed = dict(self.locals), set(self.fixed)
+        self.new_local(node.item, group.type, node.line)
+        self.fixed.add(node.item)
+        if node.place:
+            self.new_local(node.place, "int", node.line)
+            self.fixed.add(node.place)
+        where = None
+        if node.where is not None:
+            outer, self.where_item = self.where_item, node.item
+            where = self.one(node.where, "bool", node.line)
+            self.where_item = outer
+        nearest = None if node.nearest is None else self.one(node.nearest, "float", node.line)
+        body = self.block(node.body)
+        self.locals, self.fixed = before, fixed
+        return meaning.Find(name, node.item, group.type, node.place, where, nearest, body, self.block(node.otherwise))
 
     def in_pairs(self, node):
         name, group = self.touching_group(node.group, node.line)
@@ -784,6 +807,9 @@ class FunctionChecker:
         if node.name in self.module.layouts:
             wanted = [f.type for f in self.module.layouts[node.name]]
             return meaning.Make(node.name, self.fit_all(node, args, wanted), group)
+        if node.name in BASICS:
+            wanted, kind = BASICS[node.name]
+            return meaning.Basic(node.name, self.fit_all(node, args, wanted), kind, group)
         name = self.module.find(self.file, node.name)
         if name not in self.module.sources:
             raise CompileError(node.line, f"there is no function called '{node.name}'")

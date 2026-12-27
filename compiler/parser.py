@@ -211,6 +211,8 @@ class Parser:
             return tree.Stop(self.text("a message in quotes"), line)
         if self.accept("in"):
             return self.in_order(line)
+        if self.accept("find"):
+            return self.find(line)
         if self.accept("when"):
             return tree.Choose([self.case()], [], line)
         if self.accept("choose"):
@@ -263,6 +265,19 @@ class Parser:
         place = self.name("a name for the position").text if self.accept("at") else None
         where = self.expression() if self.accept("where") else None
         return tree.InOrder(group, item, place, where, self.block(self.statement), line)
+
+    def find(self, line):
+        group = self.memory_name()
+        self.expect("as")
+        item = self.name("a name for what is found").text
+        place = self.name("a name for the position").text if self.accept("at") else None
+        where = self.expression() if self.accept("where") else None
+        nearest = self.expression() if self.accept("nearest") else None
+        body, otherwise = self.block(self.statement), []
+        if self.now.text == "otherwise" and self.now.kind == "keyword":
+            self.next()
+            otherwise = self.block(self.statement)
+        return tree.Find(group, item, place, where, nearest, body, otherwise, line)
 
     def in_pairs(self, line):
         group = self.memory_name()

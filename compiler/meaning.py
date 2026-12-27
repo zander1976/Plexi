@@ -73,6 +73,14 @@ class Call:
 
 
 @dataclass
+class Basic:            # luck, root, as_float, as_int: what every file knows
+    name: str
+    args: list
+    type: str
+    group: object
+
+
+@dataclass
 class Make:             # vec3(1, 2, 3)
     type: str
     args: list
@@ -179,6 +187,18 @@ class InOrder:
     place: object
     where: object
     body: list
+
+
+@dataclass
+class Find:
+    memory: str
+    item: str
+    type: str
+    place: object
+    where: object
+    nearest: object
+    body: list
+    otherwise: list
 
 
 @dataclass

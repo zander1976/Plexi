@@ -21,12 +21,12 @@ DRIVER = r"""
 static uint32_t slots_[SLOTS + 1];
 static const char kinds_[] = KINDS;
 static const uint32_t favourites_[] = {FAVOURITES};
-static uint32_t luck_ = 2463534242u;
+static uint32_t dice_ = 2463534242u;
 
-static uint32_t next_luck_(void)
+static uint32_t next_dice_(void)
 {
-    luck_ ^= luck_ << 13; luck_ ^= luck_ >> 17; luck_ ^= luck_ << 5;
-    return luck_;
+    dice_ ^= dice_ << 13; dice_ ^= dice_ >> 17; dice_ ^= dice_ << 5;
+    return dice_;
 }
 static float float_of_(uint32_t bits) { float x; memcpy(&x, &bits, 4); return x; }
 static uint32_t bits_of_(float x) { uint32_t bits; memcpy(&bits, &x, 4); return bits; }
@@ -43,7 +43,7 @@ static int one_try_(void)
 
 static uint32_t any_(char kind)
 {
-    uint32_t luck = next_luck_(), more = next_luck_();
+    uint32_t luck = next_dice_(), more = next_dice_();
     if (kind == 'b') return luck >> 9 & 1;
     if (luck % 4 == 0) {                                /* numbers that are in the program, and right next to those */
         uint32_t x = favourites_[more % (sizeof favourites_ / 4)];

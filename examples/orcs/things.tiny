@@ -1,0 +1,17 @@
+// What kind of thing a body is. Its number says which one, and is never used again.
+
+constant is_orc    = 1
+constant is_gnome  = 2
+constant is_beer   = 3
+constant is_gadget = 4
+constant is_hand   = 5
+
+constant step = 0.0166667       // the world always moves 1/60 of a second
+
+// Different questions about luck need different numbers.
+constant about_way   = 1
+constant about_turn  = 2
+constant about_mind  = 3
+constant about_risk  = 4
+constant about_place = 5
+constant about_shot  = 6

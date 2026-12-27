@@ -1,0 +1,155 @@
+// What it all looks like. Every picture is a drawing in the folder pictures, one letter for one dot.
+
+constant dot = 3.0
+
+layout pixel {
+    int   kind
+    vec3  place         // from the middle of the picture
+    vec3  color
+}
+
+layout flash {
+    vec3  position
+    float size
+    float life          // from 1 to 0
+}
+
+layout line {
+    vec3  from_here
+    vec3  to_there
+    float life
+}
+
+layout stain {
+    vec3 position
+    vec3 color
+}
+
+memory {
+    drawing = room for 1000 byte
+    pixels  = room for 1000 pixel
+    flashes = room for 200 flash
+    lines   = room for 200 line
+    stains  = room for 400 stain
+}
+
+when gadgets announces bang as it {
+    when count(flashes) < 200 { add flash(it.position, it.reach, 1) to flashes }
+    when count(stains) < 400 { add stain(it.position, vec3(0.1, 0.1, 0.09)) to stains }
+}
+
+when gadgets announces shot as it { when count(lines) < 200 { add line(it.position, it.goal, 1) to lines } }
+
+when orcs announces dead as it { when count(stains) < 400 { add stain(it.position, vec3(0.16, 0.28, 0.12)) to stains } }
+
+when gnomes announces dead as it { when count(stains) < 400 { add stain(it.position, vec3(0.34, 0.12, 0.1)) to stains } }
+
+def color_of(byte letter) -> vec3 {
+    color = vec3(-1, 0, 0)
+    choose {
+        when letter == "g" { color = vec3(0.35, 0.62, 0.25) }
+        when letter == "w" { color = vec3(0.93, 0.93, 0.9) }
+        when letter == "W" { color = vec3(0.98, 0.95, 0.75) }
+        when letter == "k" { color = vec3(0.05, 0.05, 0.05) }
+        when letter == "b" { color = vec3(0.45, 0.28, 0.15) }
+        when letter == "d" { color = vec3(0.22, 0.15, 0.1) }
+        when letter == "r" { color = vec3(0.85, 0.15, 0.12) }
+        when letter == "p" { color = vec3(0.95, 0.75, 0.6) }
+        when letter == "P" { color = vec3(0.95, 0.55, 0.45) }
+        when letter == "B" { color = vec3(0.2, 0.35, 0.75) }
+        when letter == "y" { color = vec3(0.95, 0.72, 0.15) }
+        when letter == "s" { color = vec3(0.55, 0.58, 0.62) }
+        otherwise { }
+    }
+    return color
+}
+
+def cut(int kind) {
+    x = -5.0
+    y = -5.0
+    in order drawing as letter {
+        color = color_of(letter)
+        when color.x >= 0 { add pixel(kind, vec3(x, y, 0) * dot, color) to pixels }
+        x = x + 1
+        when letter == newline {
+            x = -5
+            y = y + 1
+        }
+    }
+}
+
+def start() {
+    load drawing from "pictures/orc.txt" otherwise { stop "cannot read pictures/orc.txt" }
+    cut(is_orc)
+    load drawing from "pictures/gnome.txt" otherwise { stop "cannot read pictures/gnome.txt" }
+    cut(is_gnome)
+    load drawing from "pictures/beer.txt" otherwise { stop "cannot read pictures/beer.txt" }
+    cut(is_beer)
+    load drawing from "pictures/gadget.txt" otherwise { stop "cannot read pictures/gadget.txt" }
+    cut(is_gadget)
+}
+
+def update() {
+    flashes.life = flashes.life - step * 2.5
+    lines.life = lines.life - step * 7
+    remove flashes where life <= 0
+    remove lines where life <= 0
+}
+
+def paint(vec3 middle, float width, float height, vec3 color) {
+    add box(middle.x - width / 2, middle.y - height / 2, width, height, color) to main.boxes
+}
+
+def picture(int what, vec3 middle, vec3 tint) {
+    whole = vec3(as_float(as_int(middle.x)) + dot / 2, as_float(as_int(middle.y)) + dot / 2, 0)      // or there are gaps between dots
+    in order pixels as it where kind == what {
+        paint(whole + it.place, dot, dot, vec3(it.color.x + tint.x, it.color.y + tint.y, it.color.z + tint.z))
+    }
+}
+
+def tint_of(int what, int who) -> vec3 {
+    tint = vec3(0, 0, 0)
+    when what == is_orc {
+        find orcs.orcs as it where number == who {
+            tint = vec3(it.drunk * 0.12, 0, 0)
+            when it.crazy > 0 { tint = vec3(0.6, -0.25, -0.15) }
+        }
+    }
+    when what == is_gadget {
+        find gadgets.gadgets as it where number == who { tint = vec3(it.heat * 0.5, 0, it.heat * -0.2) }
+    }
+    return tint
+}
+
+def draw_line(line it) {
+    n = 0
+    way = (it.to_there - it.from_here) / 12
+    repeat until n == 12 {
+        paint(it.from_here + way * as_float(n), 3, 3, vec3(1, 0.9, 0.4) * it.life)
+        n = n + 1
+    }
+}
+
+def tally(int amount, float x, float way, vec3 color) {
+    n = 0
+    repeat until n == amount {
+        paint(vec3(x + way * as_float(n), 16, 0), 6, 12, color)
+        n = n + 1
+    }
+}
+
+def draw() {
+    paint(vec3(400, 318, 0), 800, 564, vec3(0.2, 0.3, 0.14))
+    in order stains as it { paint(it.position, 22, 12, it.color) }
+    in order physics.bodies as it { picture(it.kind, it.position, tint_of(it.kind, it.number)) }
+    in order lines as it { draw_line(it) }
+    in order flashes as it {
+        size = it.size * (1.3 - it.life) * 1.6
+        paint(it.position, size, size, vec3(1, 0.55, 0.1) * it.life)
+        paint(it.position, size * 0.6, size * 0.6, vec3(1, 0.95, 0.6) * it.life)
+    }
+    paint(hand.place, 18, 3, vec3(1, 1, 1))
+    paint(hand.place, 3, 18, vec3(1, 1, 1))
+    tally(count(orcs.orcs), 20, 9, vec3(0.35, 0.62, 0.25))
+    tally(count(gnomes.gnomes), 780, -9, vec3(0.85, 0.15, 0.12))
+}

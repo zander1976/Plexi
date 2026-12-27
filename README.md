@@ -4,6 +4,7 @@ A first version of the language, to test one idea: code says *what*, the memory
 declaration says *where*, and changing *where* cannot change the answer.
 
     python3 play.py examples/swarm.tiny    play a small game
+    python3 play.py examples/orcs          orcs drink and go crazy, gnomes build things that explode
     python3 play.py examples/crates        ten thousand crates, a plough, and space to blast them
     python3 play.py examples/pong          play pong, with crates and levels, in nine small files
     python3 play.py examples/pong.tiny     an earlier pong, all in one file
@@ -23,6 +24,7 @@ declaration says *where*, and changing *where* cannot change the answer.
 
 Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `prove.py`. Games need SDL2. `measure.py` also counts cache
 misses if valgrind is installed. `SELFHOST.md` is the plan for writing tiny in tiny.
+`LEARNED.md` is what building games taught us, and what hurts most.
 
 ## Change a game while you play it
 
@@ -210,6 +212,10 @@ The levels of pong are drawings in `examples/pong/levels`. For a new one, add a 
 - `in order source as letter at place { }` visits items one after another. That group cannot
   grow or shrink meanwhile.
 - `in order bodies as it where kind == is_ball { }` visits only some. After `where`, fields need no `it.`
+- `find bodies as it at i where kind == is_beer nearest apart(me, it.position) { } otherwise { }` finds one: the
+  one for which that number is smallest, or the first one without `nearest`.
+- `luck(who, when)` is a number from 0 up to 1. The same question has the same answer, always. So use numbers that
+  are different each time you want new luck. `root(x)`, `as_float(n)` and `as_int(x)` exist too.
 - `choose` runs the first `when` that is true, and needs an `otherwise`. A single `when` can stand alone.
 - `repeat until question { }` asks before every round. Nothing stops it if the answer is never yes.
 - `clear touches` empties a group.

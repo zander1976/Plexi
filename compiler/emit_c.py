@@ -26,6 +26,25 @@ MAYBE static inline int32_t checked_(int32_t index, int32_t count, const char *n
     return index;
 }
 
+/* A number from 0 up to but not including 1. The same question always has the same answer. */
+MAYBE static inline float luck_(int32_t a, int32_t b)
+{
+    uint32_t x = (uint32_t)a * 2654435761u ^ ((uint32_t)b + 2246822519u) * 3266489917u;
+    x = (x ^ x >> 16) * 2246822507u;
+    x = (x ^ x >> 13) * 3266489909u;
+    x ^= x >> 16;
+    return (float)(x >> 8) * 0x1p-24f;
+}
+
+MAYBE static inline float root_(float x) { return __builtin_sqrtf(x); }
+MAYBE static inline float as_float_(int32_t x) { return (float)x; }
+
+/* Without what is behind the dot. The nearest there is if it does not fit, and 0 if it is not a number. */
+MAYBE static inline int32_t as_int_(float x)
+{
+    return x >= 2147483648.0f ? INT32_MAX : x <= -2147483648.0f ? INT32_MIN : x == x ? (int32_t)x : 0;
+}
+
 MAYBE static inline void full_(int32_t count, int32_t room, const char *name, const char *where)
 {
     if (count >= room) {
@@ -404,6 +423,8 @@ class FunctionEmitter:
             self.stop(node)
         elif isinstance(node, meaning.InOrder):
             self.in_order(node)
+        elif isinstance(node, meaning.Find):
+            self.find(node)
         elif isinstance(node, meaning.InPairs):
             self.in_pairs(node)
         elif isinstance(node, meaning.Choose):
@@ -498,6 +519,37 @@ class FunctionEmitter:
             self.write(f"if (!({self.condition(node.where)})) continue;")
             self.depth -= 1
         self.block(node.body)
+        self.write("}")
+
+    def find(self, node):
+        """Look first, and only then do something. So that may change the group it looked in."""
+        name, kind = node.memory, c_type(node.type)
+        found, best, at = self.temp(), self.temp(), self.temp()
+        place = node.place or self.temp()
+        self.known |= {place: "int32_t", node.item: kind, found: "int32_t", best: "float"}
+        self.write("{")
+        self.depth += 1
+        self.write(f"int32_t {found} = -1;", *[f"float {best} = 0;"] * bool(node.nearest), self.loop(name, at),
+                   f"    MAYBE const int32_t {place} = {at};",
+                   f"    MAYBE const {kind} {node.item} = {self.emitter.whole_item(name, at)};")
+        self.depth += 1
+        if node.where:
+            self.write(f"if (!({self.condition(node.where)})) continue;")
+        if node.nearest:
+            distance = self.temp()
+            self.write(f"const float {distance} = {self.value(node.nearest)};",
+                       f"if ({found} >= 0 && !({distance} < {best})) continue;", f"{best} = {distance};", f"{found} = {at};")
+        else:
+            self.write(f"{found} = {at};", "break;")
+        self.depth -= 1
+        self.write("}", f"if ({found} >= 0) {{", f"    MAYBE const int32_t {place} = {found};",
+                   f"    MAYBE const {kind} {node.item} = {self.emitter.whole_item(name, found)};")
+        self.block(node.body)
+        if node.otherwise:
+            self.write("} else {")
+            self.block(node.otherwise)
+        self.write("}")
+        self.depth -= 1
         self.write("}")
 
     def in_pairs(self, node):
@@ -675,6 +727,9 @@ class FunctionEmitter:
             args += f"{', ' if args else ''}{self.quoted(self.line(node.line))}"
             return f"{self.emitter.name}_{node.name}_asked_({args})"
         return f"{self.emitter.name}_{node.name}({args})"
+
+    def value_basic(self, node, inside_loop):
+        return f"{node.name}_({', '.join(self.value(a, inside_loop) for a in node.args)})"
 
     def value_make(self, node, inside_loop):
         args = ", ".join(self.value(a, inside_loop) for a in node.args)

@@ -1,0 +1,48 @@
+// Beer stands around until an orc drinks it. More comes from a cart, or from you.
+
+constant cart_every = 1.4               // seconds
+
+layout drunk_up {
+    vec3 position
+}
+
+layout mug {
+    int number
+}
+
+layout drop_beer {
+    vec3 position
+}
+
+memory {
+    mugs = room for 100 mug
+    made = int
+    wait = float
+}
+
+when told drop_beer as it { place(it.position) }
+
+// Two orcs can sip from the same beer in one step. Only the first one gets it.
+when orcs announces sip as it {
+    find mugs as one where number == it.beer {
+        find physics.bodies as him where kind == is_beer and number == it.beer { announce drunk_up(him.position) }
+        remove mugs where number == it.beer
+        tell physics leave(is_beer, it.beer)
+    }
+}
+
+def place(vec3 position) {
+    when count(mugs) < 60 {
+        tell physics appear(is_beer, made, position, vec3(7, 7, 0), 0.4)
+        add mug(made) to mugs
+        made = made + 1
+    }
+}
+
+def update() {
+    wait = wait - step
+    when wait < 0 {
+        wait = cart_every
+        place(vec3(40 + luck(made, about_place) * 720, 80 + luck(made, about_way) * 480, 0))
+    }
+}

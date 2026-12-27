@@ -1,0 +1,21 @@
+// You. Arrows move your hand, space puts a beer down.
+
+constant hand_speed = 380.0
+
+memory {
+    place = vec3
+    wait  = float
+}
+
+def start() { place = vec3(400, 300, 0) }
+
+def axis(int less, int more) -> float { return as_float(more - less) * hand_speed * step }
+
+def update() {
+    place = physics.inside(place + vec3(axis(main.controls.left, main.controls.right), axis(main.controls.up, main.controls.down), 0))
+    wait = wait - step
+    when main.controls.fire == 1 and wait < 0 {
+        wait = 0.5
+        tell beer drop_beer(place)
+    }
+}

@@ -1,0 +1,69 @@
+// Orcs against gnomes. Orcs drink, and some go crazy. Gnomes build gadgets, and some explode.
+// You move a hand with the arrows, and put down beer with space. F5 saves, F9 goes back.
+//
+//   things    names of kinds                    maths    questions about numbers
+//   physics   where everything is               orcs     thirst, moods and fists
+//   gnomes    fear and work                     gadgets  shots, heat and bangs
+//   beer      what orcs want                    hand     you
+//   rounds    who is there, and who won         screen   what it looks like
+//
+// Nobody says what happens. An orc says he hit something, a gadget says it exploded, and whoever cares reacts.
+
+layout buttons {
+    int  left
+    int  right
+    int  up
+    int  down
+    int  fire
+    int  keep
+    int  back
+    vec3 luck
+}
+
+layout box {
+    float x
+    float y
+    float width
+    float height
+    vec3  color
+}
+
+memory {
+    controls = buttons
+    boxes    = inbox for 60000 box
+    score    = int              // rounds that orcs won, and 100 for each round of the gnomes
+    spare    = float
+    ticks    = int              // how many steps the world has taken
+}
+
+def start() {
+    hand.start()
+    screen.start()
+}
+
+def step_world() {
+    ticks = ticks + 1
+    together {
+        rounds.update()
+        orcs.update()
+        gnomes.update()
+        gadgets.update()
+        beer.update()
+        hand.update()
+        physics.update()
+        screen.update()
+    }
+}
+
+def update(float dt) {
+    spare = spare + dt
+    repeat until spare < step {
+        step_world()
+        spare = spare - step
+    }
+    when controls.keep == 1 { save everything to "saved/quick" otherwise { stop "cannot write in the folder saved" } }
+    when controls.back == 1 { load everything from "saved/quick" otherwise { } }
+    score = rounds.orcs_won + rounds.gnomes_won * 100
+    clear boxes
+    screen.draw()
+}

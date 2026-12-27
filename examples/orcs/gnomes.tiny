@@ -1,0 +1,72 @@
+// Gnomes are afraid of crazy orcs, and like to build. What they build shoots at orcs. Mostly.
+
+constant gnome_speed = 62.0
+constant scared_at   = 110.0            // how close a crazy orc can come
+constant build_time  = 5.0              // seconds
+constant most_gadgets = 8
+
+layout gnome {
+    int   number
+    float work          // seconds until the gadget is done
+    float health
+}
+
+layout built {
+    vec3 position
+}
+
+memory {
+    gnomes = room for 200 gnome
+    made   = int
+}
+
+when told join as it where kind == is_gnome {
+    tell physics appear(is_gnome, made, it.position, vec3(9, 13, 0), 1)
+    add gnome(made, build_time * (1 + luck(made, about_mind) * 2), 1) to gnomes
+    made = made + 1
+}
+
+when orcs announces punch as it { hurt_around(it.position, 34, it.hurt) }
+
+when gadgets announces bang as it { hurt_around(it.position, it.reach, it.hurt) }
+
+def hurt_around(vec3 here, float reach, float hurt) {
+    in order physics.bodies as him where kind == is_gnome {
+        pain = hurt * maths.felt(maths.apart(him.position, here), reach)
+        when pain > 0 { gnomes.health = gnomes.health - pain where number == him.number }
+    }
+}
+
+def live(gnome it, int i, vec3 here) {
+    way = maths.some_way(it.number, main.ticks, 200) * 0.6
+    is_scared = 0
+    in order orcs.orcs as him where crazy > 0 {
+        find physics.bodies as his where kind == is_orc and number == him.number {
+            when maths.apart(here, his.position) < scared_at {
+                is_scared = 1
+                way = maths.way_to(his.position, here) * 1.6
+            }
+        }
+    }
+    tell physics walk(is_gnome, it.number, way * gnome_speed)
+    when is_scared == 0 { gnomes.i.work = it.work - step }
+    when it.work < 0 {
+        when count(gadgets.gadgets) < most_gadgets { announce built(here + vec3(0, -26, 0)) }
+        gnomes.i.work = build_time * (1 + luck(it.number, main.ticks) * 2)
+    }
+}
+
+def bury() {
+    in order gnomes as it where health <= 0 {
+        find physics.bodies as him where kind == is_gnome and number == it.number { announce dead(is_gnome, him.position) }
+        tell physics leave(is_gnome, it.number)
+    }
+    remove gnomes where health <= 0
+}
+
+def update() {
+    bury()
+    in order gnomes as it at i {
+        find physics.bodies as him where kind == is_gnome and number == it.number { live(it, i, him.position) }
+    }
+}

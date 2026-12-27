@@ -1,0 +1,30 @@
+# What building games taught us about tiny
+
+## Assumptions that were wrong
+- **Waiting busily is faster.** Idle cores looked around for work for 50 microseconds before they went to sleep.
+  The report showed that this was two thirds of all work done. Without it the heap of crates is 15% faster and takes
+  half the power.
+- **Every file can save its own memory.** Then messages that still wait are lost. Only everything together is right.
+- **macOS tells which line misses the cache.** It does not. Following every access through a model does.
+- **The gnomes would need help.** They won 31 of 34 rounds. Half an hour of play takes a second and a half without
+  a window, so tuning by playing thousands of rounds works better than guessing.
+
+## What worked better than expected
+- Orcs, gnomes, gadgets and beer never needed to know how the others work. A bang is announced once, and orcs,
+  gnomes and the screen each do their own thing with it. The order of the files never mattered.
+- `luck(who, when)` as a question. No dice to keep, so any core can ask, and a game can be played again exactly.
+- Pictures and levels as drawings in text files.
+
+## What hurts, from most to least
+1. **Two files that know the same orc.** Physics knows where he is, `orcs` knows how drunk he is. To bring that
+   together we search by number, everywhere: `find physics.bodies as him where kind == is_orc and number == ...`.
+   It is the most repeated line in the game, and the reason why time grows faster than the armies: 1,080 beings take
+   0.4 ms, 3,200 take 3.4 ms. Names that last have to be part of the language.
+2. **The closest one of a kind.** `find ... nearest` says it well, but looks at everybody. Like with `touching`, how
+   it is found could be faster without a change in the game.
+3. **Names get in each other's way.** `where number == number` cannot be said, a variable cannot be called `beer` if
+   there is a file `beer`, and a memory `now` in main takes that name from everyone.
+4. **A long line can only go on inside `( )`.**
+5. **And then.** An orc that drinks, then sings, then falls over is three states and three timers by hand. The turn
+   based games are made of this.
+6. **No sound, no mouse and no letters on the screen yet.**

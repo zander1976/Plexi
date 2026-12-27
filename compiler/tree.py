@@ -27,6 +27,7 @@ class Group:            # living = 10000 enemy, packed by field
     is_inbox: bool      # inbox for 100 push: also a room, and other files can add to it
     line: int
     box: object = None  # touching by position and half: the names of those two fields
+    names: object = None    # named by kind and number: the fields that together are a name
 
 
 @dataclass
@@ -81,6 +82,7 @@ class Assign:
     value: object
     where: object
     line: int
+    names: object = None    # named is_orc, 7
 
 
 @dataclass
@@ -88,6 +90,7 @@ class Remove:
     group: str
     where: object
     line: int
+    names: object = None
 
 
 @dataclass
@@ -183,6 +186,7 @@ class Find:             # find bodies as it at i where kind == is_beer nearest a
     body: list
     otherwise: list
     line: int
+    names: object = None
 
 
 @dataclass

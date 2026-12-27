@@ -110,13 +110,13 @@ def picture(int what, vec3 middle, vec3 tint) {
 def tint_of(int what, int who) -> vec3 {
     tint = vec3(0, 0, 0)
     when what == is_orc {
-        find orcs.orcs as it where number == who {
+        find orcs.orcs as it named who {
             tint = vec3(it.drunk * 0.12, 0, 0)
             when it.crazy > 0 { tint = vec3(0.6, -0.25, -0.15) }
         }
     }
     when what == is_gadget {
-        find gadgets.gadgets as it where number == who { tint = vec3(it.heat * 0.5, 0, it.heat * -0.2) }
+        find gadgets.gadgets as it named who { tint = vec3(it.heat * 0.5, 0, it.heat * -0.2) }
     }
     return tint
 }

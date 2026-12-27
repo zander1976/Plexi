@@ -141,7 +141,7 @@ class Parser:
         if self.accept("("):
             start = self.expression()
             self.expect(")")
-        packing, box = "item", None
+        packing, box, names = "item", None, None
         while self.accept(","):
             if self.accept("touching"):
                 self.expect("by")
@@ -149,13 +149,19 @@ class Parser:
                 self.expect("and")
                 box.append(self.name("the field that says how far it is from the middle to the edges").text)
                 continue
+            if self.accept("named"):
+                self.expect("by")
+                names = [self.name("a field").text]
+                while self.accept("and"):
+                    names.append(self.name("a field").text)
+                continue
             self.expect("packed")
             self.expect("by")
             word = self.name("item or field")
             if word.text not in ("item", "field"):
                 raise CompileError(word.line, "packing is 'by item' or 'by field'")
             packing = word.text
-        return tree.Group(name.text, count, kind.text, packing, start, is_room, is_inbox, name.line, box)
+        return tree.Group(name.text, count, kind.text, packing, start, is_room, is_inbox, name.line, box, names)
 
     def function(self):
         name = self.name("a function name")
@@ -185,9 +191,10 @@ class Parser:
         if self.accept("return"):
             return tree.Return(self.expression(), line)
         if self.accept("remove"):
-            group = self.memory_name()
-            self.expect("where")
-            return tree.Remove(group, self.expression(), line)
+            group, names = self.memory_name(), self.names()
+            if not names and self.now.text != "where":
+                self.expect("where")
+            return tree.Remove(group, self.expression() if self.accept("where") else None, line, names)
         if self.accept("together"):
             return tree.Together(self.block(self.statement), line)
         if self.accept("tell"):
@@ -223,9 +230,18 @@ class Parser:
         if not isinstance(target, tree.Path):
             raise CompileError(line, "expected a statement")
         self.expect("=")
-        value = self.expression()
+        value, names = self.expression(), self.names()
         where = self.expression() if self.accept("where") else None
-        return tree.Assign(target, value, where, line)
+        return tree.Assign(target, value, where, line, names)
+
+    def names(self):
+        """named is_orc, 7"""
+        if not self.accept("named"):
+            return None
+        names = [self.expression()]
+        while self.accept(","):
+            names.append(self.expression())
+        return names
 
     def words(self, start):
         """The source from this token up to here, in one line."""
@@ -271,13 +287,14 @@ class Parser:
         self.expect("as")
         item = self.name("a name for what is found").text
         place = self.name("a name for the position").text if self.accept("at") else None
+        names = self.names()
         where = self.expression() if self.accept("where") else None
         nearest = self.expression() if self.accept("nearest") else None
         body, otherwise = self.block(self.statement), []
         if self.now.text == "otherwise" and self.now.kind == "keyword":
             self.next()
             otherwise = self.block(self.statement)
-        return tree.Find(group, item, place, where, nearest, body, otherwise, line)
+        return tree.Find(group, item, place, where, nearest, body, otherwise, line, names)
 
     def in_pairs(self, line):
         group = self.memory_name()

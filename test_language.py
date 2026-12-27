@@ -704,6 +704,93 @@ class Together(unittest.TestCase):
             self.assertIn(message, str(caught.exception))
 
 
+class Names(unittest.TestCase):
+    """Finding by name must give exactly what looking at all in order gives, whatever was changed in between."""
+    CODE = """
+    layout one { int kind
+ int number
+ int value
+ float x }
+    memory { ones = room for 300 one, packed by PACKING, named by kind and number
+        seen = int }
+    def put(int kind, int number, int value) { add one(kind, number, value, 0) to ones }
+    def look(int a, int b) { seen = 0 - 1
+        find ones as it at i named a, b { seen = it.value + i * 1000 } otherwise { seen = 0 - 2 } }
+    def look_more(int number, int least) { seen = 0 - 1
+        find ones as it named 1, number where value > least nearest it.x { seen = it.value } }
+    def set(int kind, int number, int more) { ones.value = ones.value + more named kind, number }
+    def set_some(int number) { ones.x = ones.x - 1 named number - 1 + 1, number where value > 5 }
+    def rename(int a, int b, int c) { ones.number = c named a, b }
+    def drop(int a, int b) { remove ones named a, b }
+    def drop_some(int a, int b) { remove ones named a, b where value > 50 }
+    def empty() { clear ones }
+    """
+    MAIN = """
+    unsigned seed = 1, hash = 2166136261u;
+    #define LUCK(n) (int)((seed = seed * 1664525u + 1013904223u) >> 9) % (n)
+    for (int i = 0; i < 30000; i++) {
+        int a = LUCK(4), b = LUCK(40), c = LUCK(100), what = LUCK(100);
+        if (what < 25) { if (t_ones_count() < 300) t_put(a - 1, b - 5, c); }
+        else if (what < 28) t_drop(a - 1, b - 5);
+        else if (what < 30) t_drop_some(a - 1, b - 5);
+        else if (what < 34) t_rename(a - 1, b - 5, LUCK(40));
+        else if (what < 50) t_set(a - 1, b - 5, c);
+        else if (what < 55) t_set_some(a);
+        else if (what < 60) t_look_more(b, c);
+        else if (what == 60 && c < 5) t_empty();
+        else t_look(a - 1, b - 5);
+        hash = (hash ^ (unsigned)t_seen_get(0)) * 16777619u;
+        if (i % 100 == 0) for (int k = 0; k < t_ones_count(); k++) {
+            one o = t_ones_get(k);
+            hash = (((hash ^ (unsigned)o.number) * 16777619u) ^ (unsigned)(o.value + (int)o.x)) * 16777619u;
+        }
+    }
+    printf("%u", hash);"""
+
+    def test_same_as_looking_at_all(self):
+        seen = set()
+        for packing in ("item", "field"):
+            header, source = compile_text(self.CODE.replace("PACKING", packing), "t")
+            for how in ("", "#define TINY_NAMES 0\n"):
+                with tempfile.TemporaryDirectory() as folder:
+                    done = build_and_run(Path(folder), header, how + source, self.MAIN)
+                self.assertEqual(done.stderr, "")
+                seen.add(done.stdout)
+        self.assertEqual(len(seen), 1)
+
+    def test_from_other_files_together(self):
+        """b and c both look in a, while a changes. They see the names as they were."""
+        look = "memory { got = int }\ndef update() { got = 0 - 1\n find a.all as it named OWN { got = it.value } }"
+        files = {"main": "layout one { int number\n int value }\ndef go() { together { a.update()\n b.update()\n c.update() } }",
+                 "a": "memory { all = room for 9 one, named by number }\ndef update() { all.number = all.number + 1\n"
+                      " find all as it named 2 { all.value = it.value * 10 named it.number } }\ndef put(int n) { add one(n, n + 5) to all }",
+                 "b": look.replace("OWN", "1"), "c": look.replace("OWN", "2")}
+        header, source = compile_text(files | {"main": files["main"] + "\ndef put(int n) { a.put(n) }"}, "t")
+        for threads in (0, 1):
+            with tempfile.TemporaryDirectory() as folder:
+                done = build_and_run(Path(folder), header, f"#define TINY_THREADS {threads}\n" + source, """
+                    t_put(1); for (int i = 0; i < 3; i++) { t_go(); printf("%d %d ", t_b_got_get(0), t_c_got_get(0)); }""")
+            self.assertEqual((done.stdout, done.stderr), ("6 -1 -1 60 -1 -1 ", ""))
+
+    CASES = {
+        "def f() { find ones as it named 1 { } }": "a name in 'ones' is kind and number, so that is 2, not 1",
+        "def f() { find ones as it named 1, 1.5 { } }": "expected int but this is float",
+        "def f() { find ones as it named it.kind, 1 { } }": "unknown name 'it'",
+        "def f() { ones.0.x = 1 named 1, 1 }": "needs a whole group",
+        "def f() { x = 1 named 1 }": "is not in memory",
+        "memory { extra = 5 one }\ndef f() { find extra as it named 1 { } }": "first say what the name",
+        "memory { extra = 5 one, named by x }": "has no int 'x'",
+        "memory { extra = one, named by kind }": "needs no name",
+        "def f() { remove ones }": "expected 'where'",
+    }
+
+    def test_errors(self):
+        for code, message in self.CASES.items():
+            with self.subTest(code=code), self.assertRaises(CompileError) as caught:
+                compile_text(self.CODE.replace("PACKING", "item") + code, "t")
+            self.assertIn(message, str(caught.exception))
+
+
 class Touching(unittest.TestCase):
     """The fast search must give exactly what comparing all with each other gives, whatever the world looks like."""
     CODE = """

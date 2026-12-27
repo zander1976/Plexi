@@ -124,12 +124,14 @@ class SetPlace:
     target: Place
     value: object
     where: object
+    names: object = None    # one int for each field of the name
 
 
 @dataclass
 class Remove:
     memory: str
     where: object
+    names: object = None
 
 
 @dataclass
@@ -199,6 +201,7 @@ class Find:
     nearest: object
     body: list
     otherwise: list
+    names: object = None
 
 
 @dataclass

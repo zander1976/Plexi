@@ -28,7 +28,7 @@ layout shot {
 }
 
 memory {
-    gadgets = room for 100 gadget
+    gadgets = room for 100 gadget, named by number
     made    = int
 }
 
@@ -43,7 +43,7 @@ when orcs announces punch as it { shake(it.position, 40, it.hurt * 0.9) }
 def shake(vec3 here, float reach, float hotter) {
     in order physics.bodies as it where kind == is_gadget {
         more = hotter * maths.felt(maths.apart(it.position, here), reach)
-        when more > 0 { gadgets.heat = gadgets.heat + more where number == it.number }
+        when more > 0 { gadgets.heat = gadgets.heat + more named it.number }
     }
 }
 
@@ -56,7 +56,7 @@ def explode(int who, vec3 here) {
     tell physics throw(here, bang_reach * 1.6, 420)
     tell physics leave(is_gadget, who)
     shake(here, bang_reach, 0.8)
-    gadgets.heat = -100 where number == who
+    gadgets.heat = -100 named who
 }
 
 def shoot(gadget it, int i, vec3 here) {
@@ -72,7 +72,7 @@ def shoot(gadget it, int i, vec3 here) {
 def update() {
     gadgets.wait = gadgets.wait - step
     in order gadgets as it at i {
-        find physics.bodies as him where kind == is_gadget and number == it.number {
+        find physics.bodies as him named is_gadget, it.number {
             choose {
                 when explodes(it, main.ticks) { explode(it.number, him.position) }
                 when it.wait < 0 { shoot(it, i, him.position) }

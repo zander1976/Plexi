@@ -144,6 +144,15 @@ class Checker:
             for part in group.box:
                 if found.get(part) != "vec3":
                     raise CompileError(group.line, f"touching needs two vec3 fields, and {group.type} has no vec3 '{part}'")
+        if group.names:
+            found = {f.name: f.type for f in self.layouts.get(group.type, [])}
+            if group.count is None:
+                raise CompileError(group.line, "one thing alone needs no name to be found, give a count")
+            for part in group.names:
+                if found.get(part) != "int":
+                    raise CompileError(group.line, f"a name is made of ints, and {group.type} has no int '{part}'")
+            if len(group.names) > 3 or len(set(group.names)) < len(group.names):
+                raise CompileError(group.line, "a name is one, two or three different fields")
         self.starts[name] = None
         if group.start is not None:
             if not isinstance(group.start, tree.Number) or group.type not in NUMBERS:
@@ -552,6 +561,7 @@ class FunctionChecker:
     def find(self, node):
         name, group = self.group_named(node.group, node.line)
         self.can_read(name, node.line)
+        names = self.names(node, name)          # first, so these are never fields of what we look for
         before, fixed = dict(self.locals), set(self.fixed)
         self.new_local(node.item, group.type, node.line)
         self.fixed.add(node.item)
@@ -566,7 +576,20 @@ class FunctionChecker:
         nearest = None if node.nearest is None else self.one(node.nearest, "float", node.line)
         body = self.block(node.body)
         self.locals, self.fixed = before, fixed
-        return meaning.Find(name, node.item, group.type, node.place, where, nearest, body, self.block(node.otherwise))
+        return meaning.Find(name, node.item, group.type, node.place, where, nearest, body, self.block(node.otherwise), names)
+
+    def names(self, node, full):
+        """What comes after named: one int for each field of the name."""
+        if node.names is None:
+            return None
+        wanted, shown = self.module.groups[full].names, self.module.shown[full]
+        if not wanted:
+            raise CompileError(node.line, f"first say what the name of a thing in '{shown}' is, where it is made: "
+                                          f"named by number")
+        if len(node.names) != len(wanted):
+            raise CompileError(node.line, f"a name in '{shown}' is {' and '.join(wanted)}, so that is {len(wanted)}, "
+                                          f"not {len(node.names)}")
+        return [self.one(n, "int", node.line) for n in node.names]
 
     def in_pairs(self, node):
         name, group = self.touching_group(node.group, node.line)
@@ -613,7 +636,8 @@ class FunctionChecker:
         name, _ = self.group_named(node.group, node.line)
         self.must_be_mine(name, node.line)
         self.resizes(name)
-        return meaning.Remove(name, self.where(node.where, name, node.line))
+        names = self.names(node, name)
+        return meaning.Remove(name, None if node.where is None else self.where(node.where, name, node.line), names)
 
     def where(self, node, group, line):
         self.where_group = group
@@ -646,10 +670,12 @@ class FunctionChecker:
             if target.group is None:
                 raise CompileError(node.line, "'where' needs a whole group on the left")
             where = self.where(node.where, target.group, node.line)
-        return meaning.SetPlace(target, value, where)
+        if node.names is not None and target.group is None:
+            raise CompileError(node.line, "'named' needs a whole group on the left")
+        return meaning.SetPlace(target, value, where, self.names(node, target.memory))
 
     def assign_local(self, node):
-        if len(node.target.parts) > 1 or node.where is not None:
+        if len(node.target.parts) > 1 or node.where is not None or node.names is not None:
             raise CompileError(node.line, f"'{node.target.parts[0]}' is not in memory")
         name = node.target.parts[0]
         if name in self.fixed:

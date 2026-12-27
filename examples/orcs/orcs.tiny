@@ -35,7 +35,7 @@ layout dead {
 }
 
 memory {
-    orcs = room for 200 orc
+    orcs = room for 200 orc, named by number
     made = int
 }
 
@@ -47,12 +47,12 @@ when told join as it where kind == is_orc {
 
 when gadgets announces bang as it { hurt_around(it.position, it.reach, it.hurt, -1) }
 
-when gadgets announces shot as it where kind == is_orc { orcs.health = orcs.health - it.hurt where number == it.number }
+when gadgets announces shot as it where kind == is_orc { orcs.health = orcs.health - it.hurt named it.number }
 
 def hurt_around(vec3 here, float reach, float hurt, int but_not) {
     in order physics.bodies as him where kind == is_orc and number != but_not {
         pain = hurt * maths.felt(maths.apart(him.position, here), reach)
-        when pain > 0 { orcs.health = orcs.health - pain where number == him.number }
+        when pain > 0 { orcs.health = orcs.health - pain named him.number }
     }
 }
 
@@ -98,14 +98,14 @@ def live(orc it, int i, vec3 here) {
 // The orc who gets the beer is the closest one. Two can want the same.
 when beer announces drunk_up as it {
     find physics.bodies as him where kind == is_orc nearest maths.apart(him.position, it.position) {
-        orcs.drunk = orcs.drunk + one_beer where number == him.number
-        orcs.health = maths.between(orcs.health + 0.2, 0, 1) where number == him.number
+        orcs.drunk = orcs.drunk + one_beer named him.number
+        orcs.health = maths.between(orcs.health + 0.2, 0, 1) named him.number
     }
 }
 
 def bury() {
     in order orcs as it where health <= 0 {
-        find physics.bodies as him where kind == is_orc and number == it.number { announce dead(is_orc, him.position) }
+        find physics.bodies as him named is_orc, it.number { announce dead(is_orc, him.position) }
         tell physics leave(is_orc, it.number)
     }
     remove orcs where health <= 0
@@ -120,6 +120,6 @@ def update() {
     orcs.crazy = orcs.crazy - step
     orcs.drunk = soberer(orcs.drunk)
     in order orcs as it at i {
-        find physics.bodies as him where kind == is_orc and number == it.number { live(it, i, him.position) }
+        find physics.bodies as him named is_orc, it.number { live(it, i, him.position) }
     }
 }

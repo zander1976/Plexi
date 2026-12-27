@@ -55,18 +55,18 @@ layout push {
 }
 
 memory {
-    bodies  = room for 200 body, packed by field, touching by position and half
+    bodies  = room for 200 body, packed by field, named by kind and number, touching by position and half
     touches = room for 1000 touch       // when two things touch, there is one for each of them
     earlier = room for 1000 touch       // the touches of the step before
 }
 
-when told leave as it { remove bodies where kind == it.kind and number == it.number }
+when told leave as it { remove bodies named it.kind, it.number }
 
 when told appear as it { add it.what to bodies }
 
-when told go as it { bodies.velocity = it.velocity where kind == it.kind and number == it.number }
+when told go as it { bodies.velocity = it.velocity named it.kind, it.number }
 
-when told push as it { bodies.velocity = bodies.velocity + it.change where kind == it.kind and number == it.number }
+when told push as it { bodies.velocity = bodies.velocity + it.change named it.kind, it.number }
 
 
 // Questions

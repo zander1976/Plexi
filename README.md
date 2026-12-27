@@ -56,7 +56,7 @@ and reacts to what it cares about. A new rule never means changing physics or an
 
 text -> `lexer` -> tokens -> `parser` -> tree -> `checker` -> meaning -> `together` -> meaning -> `emit_c` -> C
 
-Each step is one file. Only `emit_c.py` knows about packing. `promises.c`, `files.c`, `everything.c`, `threads.c` and `touching.c` are put in front of
+Each step is one file. Only `emit_c.py` knows about packing. `promises.c`, `files.c`, `everything.c`, `names.c`, `threads.c` and `touching.c` are put in front of
 programs that need them. `bench/` holds the handwritten C.
 
 ## More than one file
@@ -141,6 +141,28 @@ Or go through the pairs, one after another. Each pair comes once, the one earlie
 On an M4 Max, one step of 10,000 crates in a heap takes 1.4 ms on one core and about 0.7 to 1.1 ms on all.
 Handwritten C on one core takes 0.6 ms, because it works out each pair once. With 100,000 crates tiny takes
 4.4 ms and that C 6.6 ms.
+
+## Names that last
+
+Physics knows where an orc is, `orcs` knows how drunk he is. Where he sits in memory can change, his number never does.
+So memory says what the name of a thing is, and everyone can ask for it:
+
+```
+memory {
+    bodies = room for 600 body, packed by field, named by kind and number
+}
+...
+find physics.bodies as him named is_orc, it.number { ... } otherwise { ... }
+bodies.wanted = it.wanted named it.kind, it.number
+remove bodies named it.kind, it.number
+```
+
+A name is one, two or three ints. After `named` comes your own value, never a field of what you look for. A `where` can
+still follow. If two things have the same name, `find` takes the first one, and the other two take all.
+
+It gives exactly what looking at all of them in order gives (`-DTINY_NAMES=0` does that, and the tests compare), only
+sooner. `python3 bench/many_orcs.py` on an M4 Max: 1,080 orcs and gnomes take 0.2 ms a step instead of 0.4, and 3,200
+take 1.5 ms instead of 3.1. The rest is mostly looking for the closest one.
 
 ## Promises
 
@@ -229,4 +251,4 @@ including index checks.
 ## Not built yet
 
 The parser, checker and C writer in tiny. Printing, a name table, recursion with a limit, `many`, scratch memory,
-lasting IDs, dividing ints. Int overflow wraps around silently.
+dividing ints. Int overflow wraps around silently.

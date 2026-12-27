@@ -107,10 +107,12 @@ def together_is_safe(game, tries, steps=20000):
         print(f"exactly the same with its files in another order: {same} of {len(orders)}")
         threads = watch(game, files, folder, steps, ["-DTINY_THREADS=1"]) == (True, wanted)
         print("exactly the same on threads:", "yes" if threads else "NO")
+        by_looking = watch(game, files, folder, steps, ["-DTINY_NAMES=0"]) == (True, wanted)
+        print("exactly the same when names are found by looking at all:", "yes" if by_looking else "NO")
         # This tool reports two threads using the same memory, even if the answer happens to be right.
         clean, said = watch(game, files, folder, steps, ["-DTINY_THREADS=1", "-fsanitize=thread", "-g"])
         print("no two threads use the same memory:", "yes" if clean and said == wanted else "NO\n" + said[:2000])
-    return fine and same == len(orders) and threads and clean and said == wanted
+    return fine and same == len(orders) and threads and by_looking and clean and said == wanted
 
 
 def main():

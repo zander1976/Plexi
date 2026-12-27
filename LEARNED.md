@@ -16,13 +16,12 @@
 - Pictures and levels as drawings in text files.
 
 ## What hurts, from most to least
-1. **Two files that know the same orc.** Physics knows where he is, `orcs` knows how drunk he is. To bring that
-   together we search by number, everywhere: `find physics.bodies as him where kind == is_orc and number == ...`.
-   It is the most repeated line in the game, and the reason why time grows faster than the armies: 1,080 beings take
-   0.4 ms, 3,200 take 3.4 ms. Names that last have to be part of the language.
+1. **Two files that know the same orc.** Solved with `named by`. Physics knows where he is, `orcs` knows how drunk he
+   is, and bringing that together was the most repeated line in the game. It was only half of the reason why time grows
+   faster than the armies: 3,200 beings went from 3.1 ms to 1.5 ms. The other half is number 2.
 2. **The closest one of a kind.** `find ... nearest` says it well, but looks at everybody. Like with `touching`, how
    it is found could be faster without a change in the game.
-3. **Names get in each other's way.** `where number == number` cannot be said, a variable cannot be called `beer` if
+3. **Names get in each other's way.** `where number == number` cannot be said (`named number` can), a variable cannot be called `beer` if
    there is a file `beer`, and a memory `now` in main takes that name from everyone.
 4. **A long line can only go on inside `( )`.**
 5. **And then.** An orc that drinks, then sings, then falls over is three states and three timers by hand. The turn

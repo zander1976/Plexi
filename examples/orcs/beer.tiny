@@ -15,7 +15,7 @@ layout drop_beer {
 }
 
 memory {
-    mugs = room for 100 mug
+    mugs = room for 100 mug, named by number
     made = int
     wait = float
 }
@@ -24,9 +24,9 @@ when told drop_beer as it { place(it.position) }
 
 // Two orcs can sip from the same beer in one step. Only the first one gets it.
 when orcs announces sip as it {
-    find mugs as one where number == it.beer {
-        find physics.bodies as him where kind == is_beer and number == it.beer { announce drunk_up(him.position) }
-        remove mugs where number == it.beer
+    find mugs as one named it.beer {
+        find physics.bodies as him named is_beer, it.beer { announce drunk_up(him.position) }
+        remove mugs named it.beer
         tell physics leave(is_beer, it.beer)
     }
 }

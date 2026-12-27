@@ -36,12 +36,12 @@ layout blast {
 }
 
 memory {
-    bodies = room for 10100 body, packed by field, touching by position and half
+    bodies = room for 10100 body, packed by field, named by kind and number, touching by position and half
 }
 
 when told appear as it { add it.what to bodies }
 
-when told go as it { bodies.velocity = it.velocity where kind == it.kind and number == it.number }
+when told go as it { bodies.velocity = it.velocity named it.kind, it.number }
 
 when told blast as it { bodies.velocity = bodies.velocity + blown(bodies.position, it.position, it.power) where give > 0 }
 

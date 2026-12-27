@@ -44,16 +44,16 @@ layout throw {
 }
 
 memory {
-    bodies = room for 600 body, packed by field, touching by position and half
+    bodies = room for 600 body, packed by field, named by kind and number, touching by position and half
 }
 
-when told leave as it { remove bodies where kind == it.kind and number == it.number }
+when told leave as it { remove bodies named it.kind, it.number }
 
 when told appear as it {
     add body(it.kind, it.number, it.position, it.half, vec3(0, 0, 0), vec3(0, 0, 0), vec3(0, 0, 0), it.give) to bodies
 }
 
-when told walk as it { bodies.wanted = it.wanted where kind == it.kind and number == it.number }
+when told walk as it { bodies.wanted = it.wanted named it.kind, it.number }
 
 when told throw as it {
     bodies.thrown = bodies.thrown + thrown_by(it, bodies.position) where give > 0

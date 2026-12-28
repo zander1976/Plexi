@@ -28,7 +28,7 @@
 
 ## What worked better than expected
 - `keg` was written in one go, and all checks of its robot held the first time it ran: nobody lost, no gold below zero, no two
-  gadgets in one place. The compiler said no thirteen times before that. Most of those were about names.
+  gadgets in one place. The compiler said no nine times before that. Four of those were about names.
 - Orcs, gnomes, gadgets and beer never needed to know how the others work. A bang is announced once, and orcs,
   gnomes and the screen each do their own thing with it. The order of the files never mattered.
 - `luck(who, when)` as a question. No dice to keep, so any core can ask, and a game can be played again exactly.

@@ -206,6 +206,7 @@ class InOrder:
     place: object
     where: object
     body: list
+    nearest: object = None
 
 
 @dataclass

@@ -728,13 +728,14 @@ class FunctionChecker:
             self.where_item = node.item
             where = self.one(node.where, "bool", node.line)
             self.where_item = None
+        nearest = self.nearest(node, name, where)
         self.result.resizes = set()
         body = self.block(node.body)
         if name in self.result.resizes:
             raise CompileError(node.line, f"'{node.group}' cannot grow or shrink while going through it")
         self.result.resizes |= resized
         self.locals, self.fixed = before, fixed
-        return meaning.InOrder(name, node.item, group.type, node.place, where, body)
+        return meaning.InOrder(name, node.item, group.type, node.place, where, body, nearest)
 
     def each(self, node):
         """All items at once. Whatever the body does, it can only change the item itself, so nobody gets in the way."""
@@ -797,6 +798,11 @@ class FunctionChecker:
                         kind = other
         return meaning.NearestTo(place, within, field, kind)
 
+    def nearest(self, node, name, where):
+        if isinstance(node.nearest, tree.NearestTo):
+            return self.nearest_to(node, name, node.item, where)
+        return None if node.nearest is None else self.one(node.nearest, "float", node.line)
+
     def find(self, node):
         name, group = self.group_named(node.group, node.line)
         self.can_read(name, node.line)
@@ -812,10 +818,7 @@ class FunctionChecker:
             outer, self.where_item = self.where_item, node.item
             where = self.one(node.where, "bool", node.line)
             self.where_item = outer
-        if isinstance(node.nearest, tree.NearestTo):
-            nearest = self.nearest_to(node, name, node.item, where)
-        else:
-            nearest = None if node.nearest is None else self.one(node.nearest, "float", node.line)
+        nearest = self.nearest(node, name, where)
         body = self.block(node.body)
         self.locals, self.fixed = before, fixed
         return meaning.Find(name, node.item, group.type, node.place, where, nearest, body, self.block(node.otherwise), names)

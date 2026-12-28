@@ -1,5 +1,5 @@
 """Step 4: meaning in, plain C out. This is the only file that knows about packing.
-promises.c, files.c, everything.c, names.c, near.c, threads.c, each.c and touching.c are put in front of programs that need them."""
+promises.c, files.c, everything.c, names.c, near.c, order.c, threads.c, each.c and touching.c are put in front of programs that need them."""
 import re
 from pathlib import Path
 
@@ -127,6 +127,7 @@ LOAD_EVERYTHING = (Path(__file__).parent / "everything.c").read_text()
 PROMISES = (Path(__file__).parent / "promises.c").read_text()
 NAMES = (Path(__file__).parent / "names.c").read_text()
 NEAR = (Path(__file__).parent / "near.c").read_text()
+ORDER = (Path(__file__).parent / "order.c").read_text()
 EACH = (Path(__file__).parent / "each.c").read_text()
 FIND_TOUCHING = (Path(__file__).parent / "touching.c").read_text()
 
@@ -210,6 +211,8 @@ class Emitter:
             out.append(self.from_file(NAMES, "names.c"))
         if self.near:
             out.append(self.from_file(NEAR, "near.c"))
+        if any("numbers_ " in line for line in functions):
+            out.append(self.from_file(ORDER, "order.c"))
         if self.uses_threads:
             out.append(self.from_file(THREADS, "threads.c"))
         if any("boxes_ " in line for line in functions):
@@ -706,6 +709,9 @@ class FunctionEmitter:
     def in_order(self, node):
         place = node.place or self.temp()
         self.known |= {place: "int32_t", node.item: c_type(node.type)}
+        if node.nearest:
+            self.in_turns(node, place)
+            return
         self.write(f"for (int32_t {place} = 0; {place} < {node.memory}_count; {place}++) {{",
                    f"    MAYBE const {c_type(node.type)} {node.item} = {self.emitter.whole_item(node.memory, place)};")
         if node.where:
@@ -713,6 +719,39 @@ class FunctionEmitter:
             self.write(f"if (!({self.condition(node.where)})) continue;")
             self.depth -= 1
         self.block(node.body)
+        self.write("}")
+
+    def in_turns(self, node, place):
+        """Who comes and who comes first is decided before the first one comes."""
+        near = node.nearest if isinstance(node.nearest, meaning.NearestTo) else None
+        turns, here, limit, turn = self.temp(), self.temp(), self.temp(), self.temp()
+        item = f"MAYBE const {c_type(node.type)} {node.item} = {self.emitter.whole_item(node.memory, place)};"
+        self.write("{")
+        self.depth += 1
+        if near:
+            self.write(f"const vec3 {here} = {self.value(near.place)};")
+            if near.within is not None:
+                self.write(f"float {limit} = {self.value(near.within)};", f"{limit} = {limit} >= 0 ? {limit} * {limit} : -1.0f;")
+            self.known |= {here: "vec3", limit: "float"}
+        self.write(f"__attribute__((cleanup(drop_numbers_))) numbers_ {turns} = make_numbers_({node.memory}_count);",
+                   f"for (int32_t {place} = 0; {place} < {node.memory}_count; {place}++) {{", "    " + item)
+        self.depth += 1
+        if node.where:
+            self.write(f"if (!({self.condition(node.where)})) continue;")
+        if near:
+            other = f"{node.item}.{near.field}"
+            self.write(f"const vec3 {turn}v = {{{other}.x - {here}.x, {other}.y - {here}.y, {other}.z - {here}.z}};",
+                       f"const float {turn} = {turn}v.x * {turn}v.x + {turn}v.y * {turn}v.y + {turn}v.z * {turn}v.z;",
+                       *[f"if (!({turn} <= {limit})) continue;"] * (near.within is not None))
+        else:
+            self.write(f"const float {turn} = {self.value(node.nearest)};")
+        self.write(f"give_number_(&{turns}, {turn}, {place});")
+        self.depth -= 1
+        self.write("}", f"sort_numbers_(&{turns});", f"for (int32_t {turn} = 0; {turn} < {turns}.count; {turn}++) {{",
+                   f"    const int32_t {place} = {turns}.items[{turn}].at;", "    " + item)
+        self.block(node.body)
+        self.write("}")
+        self.depth -= 1
         self.write("}")
 
     def find(self, node):

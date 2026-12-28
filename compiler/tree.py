@@ -227,6 +227,7 @@ class InOrder:          # in order source as letter at place { ... }
     where: object       # None means all of them
     body: list
     line: int
+    nearest: object = None      # the one for which this is smallest comes first
 
 
 @dataclass

@@ -346,7 +346,8 @@ class Parser:
         item = self.name("a name for each item").text
         place = self.name("a name for the position").text if self.accept("at") else None
         where = self.expression() if self.accept("where") else None
-        return tree.InOrder(group, item, place, where, self.block(self.statement), line)
+        nearest = self.nearest()
+        return tree.InOrder(group, item, place, where, self.block(self.statement), line, nearest)
 
     def find(self, line):
         group = self.memory_name()
@@ -355,14 +356,17 @@ class Parser:
         place = self.name("a name for the position").text if self.accept("at") else None
         names = self.names()
         where = self.expression() if self.accept("where") else None
-        nearest = None
-        if self.accept("nearest"):
-            nearest = self.nearest_to() if self.accept("to") else self.expression()
+        nearest = self.nearest()
         body, otherwise = self.block(self.statement), []
         if self.now.text == "otherwise" and self.now.kind == "keyword":
             self.next()
             otherwise = self.block(self.statement)
         return tree.Find(group, item, place, where, nearest, body, otherwise, line, names)
+
+    def nearest(self):
+        if not self.accept("nearest"):
+            return None
+        return self.nearest_to() if self.accept("to") else self.expression()
 
     def nearest_to(self):
         place, within = self.expression(), None

@@ -1,6 +1,7 @@
 """python3 test_language.py     the rules: right answers in both packings, and clear errors"""
 import os
 import random
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -1393,6 +1394,56 @@ class Touching(unittest.TestCase):
             compile_text({"main": "def f() { in order touching b.crates as x and y { } }",
                           "b": self.CODE.replace("PACKING", "item")}, "t")
         self.assertIn("only b can ask", str(caught.exception))
+
+
+class NearestFirst(unittest.TestCase):
+    """in order ... nearest: the smallest comes first, and who is the same comes in the order of memory."""
+
+    def test_like_sorting(self):
+        dice = random.Random(5)
+        for packing in ("item", "field"):
+            for count in (0, 1, 39, 40, 700):
+                values = [dice.choice([dice.uniform(-9, 9), dice.randint(-3, 3), 0.0, -0.0, 1e30, -1e-30]) for _ in range(count)]
+                code = f"""layout dot {{ float far
+                        int number
+                        vec3 place }}
+                    memory {{ dots = room for 700 dot, packed by {packing}
+                        seen = room for 9000 int }}
+                    def put(float far) {{ add dot(far, count(dots), vec3(far, 0, 0)) to dots }}
+                    def go() {{
+                        in order dots as it at i where rest(number, 7) != 2 nearest it.far {{ add i to seen
+                            dots.i.far = -it.far
+                            dots.i.number = it.number + 1 }}
+                        add -1 to seen
+                        dots.number = 0
+                        in order dots as it at i nearest to vec3(1, 0, 0) within 2 {{ add i to seen
+                            in order dots as other at k where i == 0 and it.far == other.far nearest -as_float(k) {{ add k to seen }} }}
+                    }}"""
+                with tempfile.TemporaryDirectory() as folder:
+                    header, source = compile_text(code, "t")
+                    puts = "".join(f"t_put({float(v)!r}f);" for v in values)
+                    done = build_and_run(Path(folder), header, source, puts + 'printf("%d,", t_seen_count()); t_go(); for (int i = 0; i < t_seen_count(); i++) printf("%d,", t_seen_get(i));')
+                self.assertEqual(done.stderr, "")
+                values = [struct.unpack("f", struct.pack("f", v))[0] for v in values]
+                wanted = [0] + sorted((i for i in range(count) if i % 7 != 2), key=lambda i: values[i]) + [-1]
+                now = [v if i % 7 == 2 else -v for i, v in enumerate(values)]
+                for i in sorted((i for i in range(count) if abs(values[i] - 1) <= 2), key=lambda i: round_to_float((round_to_float(values[i] - 1)) ** 2)):
+                    wanted.append(i)
+                    if i == 0:
+                        wanted += [k for k in reversed(range(count)) if now[k] == now[0]]
+                self.assertEqual([int(n) for n in done.stdout.split(",")[:-1]], wanted, (packing, count))
+
+    def test_errors(self):
+        for code, message in {"in order dots as it nearest it.number { }": "expected float",
+                              "in order dots as it nearest it.far { remove dots where far > 1 }": "cannot grow or shrink",
+                              "in order dots as it nearest to it.place { }": "the same for all"}.items():
+            with self.subTest(code=code), self.assertRaises(CompileError) as caught:
+                compile_text("layout dot { float far\n int number\n vec3 place }\nmemory { dots = room for 9 dot }\ndef f() { " + code + " }", "t")
+            self.assertIn(message, str(caught.exception))
+
+
+def round_to_float(value):
+    return struct.unpack("f", struct.pack("f", value))[0]
 
 
 class Many(unittest.TestCase):

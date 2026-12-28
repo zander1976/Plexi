@@ -69,6 +69,13 @@ class Meeting:          # when orcs.all as orc meets kegs.all as keg within 1.5 
 
 
 @dataclass
+class Contract:         # contract { shows all, near   told hurt   announces died   uses land, disk   promises count(all) < 100 }
+    lists: dict         # shows, told, announces, uses -> [(name, line)]
+    promises: list
+    line: int
+
+
+@dataclass
 class Program:
     constants: list
     layouts: list
@@ -79,6 +86,7 @@ class Program:
     outside: list
     stories: list
     meetings: list
+    contract: object    # or None
 
 
 @dataclass

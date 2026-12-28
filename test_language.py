@@ -2095,6 +2095,87 @@ def big(float x) -> float { return x }"""}
             self.assertIn(message, str(caught.exception))
 
 
+class Contracts(unittest.TestCase):
+    """What a file says about itself is exactly what it does."""
+    FILES = {"main": """layout hurt { int who }
+layout died { int who }
+memory { seen = int }
+def start() { bank.start() }
+def turn() { bank.update()
+ shop.update()
+ seen = bank.total() + bank.gold.0 }
+""", "bank": """contract {
+    shows gold, total
+    told hurt
+    announces died
+    promises gold.0 <= 3
+    promises sum(gold) >= before(sum(gold))
+}
+memory { gold = 4 int
+ secret = int }
+when told hurt as it { gold.0 = gold.0 + it.who
+ announce died(it.who) }
+def total() -> int { return sum(gold) }
+def start() { gold.1 = 5 }
+def update() { }
+""", "shop": """contract {
+    announces hurt
+    told hurt
+    uses bank
+}
+when bank announces died as it { announce hurt(1) }
+when told hurt as it { }
+def update() { tell bank hurt(1) }
+"""}
+
+    def build(self, c_code, **change):
+        files = {name: text.replace(*change[name]) if name in change else text for name, text in self.FILES.items()}
+        header, source = compile_text(files, "t")
+        with tempfile.TemporaryDirectory() as folder:
+            return build_and_run(Path(folder), header, source, c_code)
+
+    def test_kept(self):
+        for turns, wanted in ((1, "5"), (3, "9")):
+            result = self.build(f't_start(); for (int i = 0; i < {turns}; i++) t_turn(); printf("%d", t_seen_get(0));')
+            self.assertEqual((result.stdout, result.stderr), (wanted, ""))
+
+    def test_a_broken_promise_stops_the_game(self):
+        result = self.build("t_start(); for (int i = 0; i < 9; i++) t_turn();")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("gold.0 <= 3", result.stderr)
+        result = self.build("t_start(); t_turn();", bank=("def update() { }", "def update() { gold.1 = 0 }"))
+        self.assertIn("before(sum(gold))", result.stderr)
+
+    def test_errors(self):
+        for change, message in (
+            ({"main": ("bank.gold.0", "bank.secret")}, "bank does not show 'secret' in its contract"),
+            ({"bank": ("shows gold, total", "shows gold")}, "bank does not show 'total'"),
+            ({"bank": ("shows gold, total", "shows gold, total, silver")}, "nothing with that name"),
+            ({"bank": ("    told hurt\n", "")}, "bank listens to hurt, but its contract does not say: told hurt"),
+            ({"bank": ("announces died", "announces died, hurt")}, "never does that"),
+            ({"shop": ("    uses bank\n", "")}, "shop uses bank, but its contract does not say: uses bank"),
+            ({"shop": ("uses bank", "uses bank, disk")}, "says: uses disk"),
+            ({"shop": ("def update() { ", "memory { x = int }\ndef update() { save x to \"x\" otherwise { }\n ")}, "uses disk"),
+            ({"shop": ("uses bank", "eats bread")}, "a contract has shows, told, announces, uses and promises"),
+            ({"shop": ("when bank", "contract { uses bank }\nwhen bank")}, "one contract"),
+        ):
+            with self.subTest(change=change), self.assertRaises(CompileError) as caught:
+                self.build("", **change)
+            self.assertIn(message, str(caught.exception))
+
+    def test_what_the_tool_prints_is_a_contract(self):
+        """Every game in examples, with in each file the contract that it really has."""
+        from compiler import read_files, understand
+        from contract import written
+        for game in sorted(p for p in (Path(__file__).parent / "examples").iterdir() if (p / "main.tiny").exists()):
+            with self.subTest(game=game.name):
+                files = read_files(game)
+                real = understand(files).contracts
+                module = understand(files)
+                made = {name: text if "contract {" in text else written(module, name) + "\n" + text for name, text in files.items()}
+                self.assertEqual(understand(made).contracts, real)
+
+
 class Errors(unittest.TestCase):
     CASES = {
         "def f(int health) -> int { return things.health.n }": "both a field and a variable",

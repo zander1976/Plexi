@@ -46,6 +46,7 @@ class Checker:
         self.doors = {}                 # full name -> (C name, tree.Function)
         self.stories = {}               # full name -> tree.Story
         self.prefix = {}                # file -> how many statements of its update() are about messages
+        self.reached = {}               # file -> {what it uses of other files: the line}
         self.done = {}
         self.in_progress = []
         self.used = set()               # memory and functions by full name, layouts and constants
@@ -84,6 +85,7 @@ class Checker:
         self.go_through(self.programs, lambda file: [self.add_story(file, s) for s in self.programs[file].stories])
         self.go_through(self.programs, self.add_mailboxes)
         self.go_through(self.programs, self.add_outside)
+        self.go_through(self.programs, self.add_promises)
         self.go_through(self.programs, self.add_turn)
         self.go_through(self.programs, self.add_step)
         self.go_through(self.programs, lambda file: [self.add_function(file, f) for f in self.programs[file].functions])
@@ -95,8 +97,10 @@ class Checker:
         for file in sorted(self.talking):
             if self.turns.get(self.full_name(file, "update"), 0) != 1:
                 raise CompileError(1, f"{file} uses messages or stories, so main must call {file}.update() in exactly one place")
+        contracts = {file: self.contract_of(file) for file in self.programs}
+        self.go_through(self.programs, lambda file: self.keep_contract(file, contracts[file]))
         return meaning.Module(self.layouts, self.groups, self.starts, self.varies, self.owners, getattr(self, "hidden", set()), self.shown,
-                              list(self.done.values()), self.outside)
+                              list(self.done.values()), self.outside, contracts)
 
     @staticmethod
     def go_through(files, work):
@@ -327,6 +331,62 @@ class Checker:
         self.check_type(name, line)
         if name in ("byte", "text"):
             raise CompileError(line, f"{name} in a layout is not built yet")
+
+    # Contracts. What a file says about itself has to be exactly what it does. So whoever reads only that knows enough.
+
+    def add_promises(self, file):
+        """What a file promises about its memory is true after each of its turns."""
+        contract = self.programs[file].contract
+        if contract and contract.promises:
+            update = next((f for f in self.programs[file].functions if f.name == "update"), None)
+            if update is None:
+                raise CompileError(contract.line, "what a file promises is looked at after its turn, so it needs an update()")
+            update.promises += contract.promises
+
+    def reach(self, file, full, line):
+        """Somebody uses what belongs to another file."""
+        owner, name = self.owners[full], self.name_in_file(full)
+        if owner == file:
+            return
+        self.reached.setdefault(file, {}).setdefault(full, line)
+        contract = self.programs[owner].contract
+        if contract and not name.endswith("_") and name not in TURNS and name not in {n for n, _ in contract.lists["shows"]}:
+            raise CompileError(line, f"{owner} does not show '{name}' in its contract, so only {owner} can use it")
+
+    def name_in_file(self, full):
+        source = self.sources.get(full)
+        return source.name if source else full if self.owners[full] == "main" else full[len(self.owners[full]) + 1:]
+
+    def contract_of(self, file):
+        """What this file really does: {word: names}."""
+        program = self.programs[file]
+        others = {self.name_in_file(full) for reached in self.reached.values() for full in reached if self.owners[full] == file}
+        mine = [name[len(self.full_name(file, "")):] for name in self.groups if self.owners[name] == file and name.endswith("_")]
+        everything = [program.functions, program.listeners, program.stories, program.meetings]
+        uses = {self.owners[full] for full in self.reached.get(file, {})}
+        uses |= {"disk"} if any(contains(everything, kind) for kind in (tree.Load, tree.Save)) else set()
+        uses |= {"C"} if program.outside else set()
+        return {"shows": sorted(n for n in others if not n.endswith("_") and n not in TURNS),
+                "told": sorted(n[5:-1] for n in mine if n.startswith("told_")),
+                "announces": sorted(n[5:-1] for n in mine if n.startswith("news_")), "uses": sorted(uses)}
+
+    def keep_contract(self, file, real):
+        contract = self.programs[file].contract
+        if contract is None:
+            return
+        for name, line in contract.lists["shows"]:
+            full = self.full_name(file, name)
+            if full not in self.groups and full not in self.sources and full not in self.doors:
+                raise CompileError(line, f"the contract shows '{name}', but there is nothing with that name here")
+        for word, does in (("told", "listens to"), ("announces", "announces"), ("uses", "uses")):
+            said = dict(contract.lists[word])
+            for name in real[word]:
+                if name not in said:
+                    where = next((line for full, line in self.reached.get(file, {}).items() if word == "uses" and self.owners[full] == name), contract.line)
+                    raise CompileError(where, f"{file} {does} {name}, but its contract does not say: {word} {name}")
+            for name, line in said.items():
+                if name not in real[word]:
+                    raise CompileError(line, f"the contract says: {word} {name}. But {file} never does that")
 
     # Messages. A message is a layout, sent by adding it to memory that the compiler makes for it.
     # These names end in an underscore, so they can never be the same as a name in the source.
@@ -752,6 +812,7 @@ class FunctionChecker:
         group = self.module.groups.get(full)
         if group is None or group.count is None:
             raise CompileError(line, f"'{name}' is not a group in memory")
+        self.module.reach(self.file, full, line)
         self.result.touches_memory = True
         return full, group
 
@@ -842,6 +903,7 @@ class FunctionChecker:
             return name
         if full not in self.module.groups:
             raise CompileError(line, f"'{name}' is not in memory")
+        self.module.reach(self.file, full, line)
         self.result.touches_memory = True
         return full
 
@@ -1325,6 +1387,7 @@ class FunctionChecker:
         if name not in self.module.sources:
             raise CompileError(node.line, f"there is no function called '{node.name}'")
         name = self.module.which(name, args, node.line)
+        self.module.reach(self.file, name, node.line)
         function = self.module.function(name, node.line)
         if function.changes and function.file != self.file != "main":
             raise CompileError(node.line, f"'{node.name}' changes things in {function.file}, and only main can "
@@ -1354,6 +1417,7 @@ class FunctionChecker:
             raise CompileError(node.line, f"'{node.name}' is outside, so its answer can be different every time. "
                                           f"Only a function without -> can use it")
         self.only_mine(node.line, "nothing outside can be used")
+        self.module.reach(self.file, name, node.line)
         self.result.touches_memory = True
         door, function = self.module.doors[name]
         if len(node.args) != len(function.params):
@@ -1371,6 +1435,7 @@ class FunctionChecker:
         if group is None or rest or group.count is None or group.type != param.type:
             raise CompileError(node.line, f"'{node.name}' wants a whole group of {param.type}")
         self.can_read(full, node.line)
+        self.module.reach(self.file, full, node.line)
         if group.packing == "field" and group.type in self.module.layouts:
             raise CompileError(node.line, f"'{self.module.shown[full]}' is packed by field, and C needs whole items after another")
         return meaning.WholeGroup(full)
@@ -1415,6 +1480,7 @@ class FunctionChecker:
         name, rest = self.memory_at(node.parts)
         if name:
             self.can_read(name, node.line)
+            self.module.reach(self.file, name, node.line)
             return self.memory_path(name, rest, node.line)
         if first in self.module.programs and len(node.parts) > 1:
             raise CompileError(node.line, f"{first} has no memory called '{node.parts[1]}'")

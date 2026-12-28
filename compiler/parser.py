@@ -16,6 +16,9 @@ def join_lines(tokens):
     return kept
 
 
+CONTRACT = ("shows", "told", "announces", "uses")
+
+
 class Parser:
     def __init__(self, tokens):
         self.tokens = join_lines(tokens)
@@ -97,6 +100,7 @@ class Parser:
 
     def program(self):
         constants, layouts, groups, functions, listeners, uses, outside, stories, meetings = [], [], [], [], [], [], [], [], []
+        contract = None
         self.skip_lines()
         while self.now.kind != "end":
             if self.accept("layout"):
@@ -117,6 +121,10 @@ class Parser:
             elif self.now.text == "use" and self.now.kind == "keyword":
                 line = self.next().line
                 uses.append((self.name("the name of a package").text, line))
+            elif self.now.text == "contract" and self.now.kind == "name":
+                if contract:
+                    raise CompileError(self.now.line, "a file has one contract, and this is the second one")
+                contract = self.contract()
             elif self.now.text == "story" and self.now.kind == "name":
                 stories.append(self.story())
             elif self.accept("outside"):
@@ -127,7 +135,7 @@ class Parser:
                                    f"expected constant, layout, memory, def or when but found '{self.now.text}'")
             self.end_line()
             self.skip_lines()
-        return tree.Program(constants, layouts, groups, functions, listeners, uses, outside, stories, meetings)
+        return tree.Program(constants, layouts, groups, functions, listeners, uses, outside, stories, meetings, contract)
 
     def listener(self):
         line = self.now.line
@@ -142,6 +150,23 @@ class Parser:
         item = self.name("a name for the message").text
         where = self.expression() if self.accept("where") else None
         return tree.Listener(sender, layout, item, where, self.block(self.statement), line)
+
+    def contract(self):
+        line, lists, promises = self.next().line, {word: [] for word in CONTRACT}, []
+
+        def one_line():
+            word = self.now
+            if word.text == "promises":
+                promises.append(self.statement())
+            elif word.text in CONTRACT:
+                self.next()
+                lists[word.text].append((self.name("a name").text, word.line))
+                while self.accept(","):
+                    lists[word.text].append((self.name("a name").text, word.line))
+            else:
+                raise CompileError(word.line, f"a contract has {', '.join(CONTRACT)} and promises, not '{word.text}'")
+        self.block(one_line)
+        return tree.Contract(lists, promises, line)
 
     def meeting(self, line):
         groups, items = [self.memory_name()], []

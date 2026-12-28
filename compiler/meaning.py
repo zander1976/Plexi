@@ -354,3 +354,4 @@ class Module:
     shown: dict         # name -> how the source writes it: physics_touches -> physics.touches
     functions: list     # in the order they must be written
     outside: dict       # library -> {C name: tree.Function}
+    contracts: dict     # file -> {shows, told, announces, uses: [names]}, as it really is

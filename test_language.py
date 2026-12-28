@@ -363,6 +363,10 @@ class Comfort(unittest.TestCase):
                       "def g(int n) -> int { return n }\ndef f(float x) -> int { return x.g() }": "begins with a float",
                       "def f() { x = nobody.g() }": "unknown name 'nobody'"})
 
+    def test_a_file_for_vec3(self):
+        self.says({"main": "def go(vec3 v) -> float { return v.scaled(3).x + vec3.scaled(v, 2).y + vec3(1, 2, 3).z }",
+                   "vec3": "def scaled(vec3 v, float by_much) -> vec3 { return v * by_much }"}, 'printf("%g", t_go((vec3){1, 2, 3}));', "10")
+
     def test_how_long_memory_lives(self):
         self.says({"main": "constant step = 0.5\ndef go() { a.update() }\ndef over() { a.over() }", "a": """layout spot { int x
                 int y }

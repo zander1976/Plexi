@@ -109,7 +109,7 @@ class Checker:
 
     def add_file(self, file):
         if file != "main":
-            if not (file.isascii() and file.replace("_", "").isalnum() and file[0].isalpha()) or file in ALWAYS | TYPES | {"told"}:
+            if not (file.isascii() and file.replace("_", "").isalnum() and file[0].isalpha()) or file in ALWAYS | TYPES - set(matrix.LAYOUTS) | {"told"}:
                 raise CompileError(1, f"'{file}' cannot be used as a file name")
 
     def add_constant(self, constant):

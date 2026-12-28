@@ -16,6 +16,8 @@ from compiler import CompileError, emit, matrix, meaning, read_files, understand
 from compiler.checker import find_all
 
 TRIES = 300000
+# A question can never go outside. So what is outside is not needed here, and it may be missing.
+MAY_MISS = ["-undefined", "dynamic_lookup"] if sys.platform == "darwin" else ["-Wl,--unresolved-symbols=ignore-all"]
 DRIVER = r"""
 /* Slots hold everything that goes in, as bits. */
 static uint32_t slots_[SLOTS + 1];
@@ -178,7 +180,7 @@ class Attacker:
         (self.folder / "tried.c").write_text("#define TINY_TRY\n" + self.code + driver)
         program = self.folder / f"try_{function.name}"
         subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-pthread", "-w", f"-I{self.folder}",
-                        str(self.folder / "tried.c"), "-o", str(program)], check=True)
+                        str(self.folder / "tried.c"), *MAY_MISS, "-o", str(program)], check=True)
         return program
 
 

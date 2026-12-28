@@ -147,7 +147,8 @@ points()                // 12
 
 A function without an arrow can change memory. So you see from the outside which ones do.
 
-There is no stack and no heap to think about, and nothing to give back. `room for 100 orc` is a row of 100 places, one after the
+There is no stack and no heap to think about, and nothing to give back. (What tiny itself needs to find things fast does come from the
+heap of C.) `room for 100 orc` is a row of 100 places, one after the
 other. Its address is known before the program runs. `python3 tiny.py GAME` prints where every byte is.
 
 **To think about.** You have to say how many there can be. That feels like a limit, but a computer has one too. Here you meet it as a

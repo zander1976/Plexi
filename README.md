@@ -396,7 +396,9 @@ The levels of pong are drawings in `examples/pong/levels`. For a new one, add a 
 
 ## How long memory lives
 
-There is no stack and no heap to think about. All memory is there from the start, with a place you can look up. What can end is a
+There is no stack and no heap to think about. All memory that you name is there from the start, with a place you can look up. The tables
+that `named by`, `near by` and `touching by` use, and room for messages from many cores, do come from the heap of C. They are kept and
+used again. What can end is a
 time: a level, a menu, a step. So memory can say for how long it is.
 
     memory { best = int }                           // as long as the program runs

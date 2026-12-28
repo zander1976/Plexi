@@ -4,7 +4,8 @@ memory {
     honks = int
     high  = float
     nopes = int
-    ends  = int                 // 1 lost, 2 won
+    lost  = bool
+    won   = bool
 }
 
 when jam announces drove_off as it {
@@ -14,16 +15,20 @@ when jam announces drove_off as it {
 
 when jam announces refused as it { nopes = nopes + 1 }
 
-when jam announces finished as it { ends = it.is_won + 1 }
+when jam announces finished as it {
+    won = it.is_won
+    lost = not it.is_won
+}
 
 def update() { }
 
 def play() {
     when honks > 0 { raylib.play("sounds/honk.wav", 0.35, high) }
     when nopes > 0 { raylib.play("sounds/nope.wav", 0.5, 1) }
-    when ends == 1 { raylib.play("sounds/lost.wav", 0.6, 1) }
-    when ends == 2 { raylib.play("sounds/won.wav", 0.6, 1) }
+    when lost { raylib.play("sounds/lost.wav", 0.6, 1) }
+    when won { raylib.play("sounds/won.wav", 0.6, 1) }
     honks = 0
     nopes = 0
-    ends = 0
+    lost = false
+    won = false
 }

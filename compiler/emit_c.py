@@ -87,6 +87,40 @@ MAYBE static const char *for_outside_(text words, char *room, const char *where)
 }
 """
 
+DIVIDE = """
+/* Rounds down, also below 0. So -1 / 8 is -1, and the rest is always from 0 up to b if b is more than 0. */
+MAYBE static _Noreturn void by_zero_(const char *where)
+{
+#ifdef TINY_TRY
+    broken_(where, "divides by 0", &(told_){0});
+#else
+    fprintf(stderr, "%s: this divides by 0\\n", where);
+    exit(1);
+#endif
+}
+
+MAYBE static inline int32_t rest_(int32_t a, int32_t b, const char *where)
+{
+    if (b == 0) {
+        by_zero_(where);
+    }
+    int32_t rest = b == -1 ? 0 : a % b;
+    return rest != 0 && (rest ^ b) < 0 ? rest + b : rest;
+}
+
+MAYBE static inline int32_t divided_(int32_t a, int32_t b, const char *where)
+{
+    if (b == 0) {
+        by_zero_(where);
+    }
+    if (b == -1) {
+        return (int32_t)(0u - (uint32_t)a);
+    }
+    int32_t rest = a % b;
+    return a / b - (rest != 0 && (rest ^ b) < 0);
+}
+"""
+
 THREADS = (Path(__file__).parent / "threads.c").read_text()
 FILES = (Path(__file__).parent / "files.c").read_text()
 LOAD_EVERYTHING = (Path(__file__).parent / "everything.c").read_text()
@@ -99,6 +133,11 @@ FIND_TOUCHING = (Path(__file__).parent / "touching.c").read_text()
 
 def c_type(name):
     return C_TYPES.get(name, name)
+
+
+def kept_type(name):
+    """In memory a yes or no is as wide as an int, so there are never gaps between fields."""
+    return "int32_t" if name == "bool" else c_type(name)
 
 
 class Emitter:
@@ -135,7 +174,7 @@ class Emitter:
         out = [f"#ifndef {guard}", f"#define {guard}", "#include <stdbool.h>", "#include <stdint.h>", "",
                "typedef struct { const uint8_t *start; int32_t count; } text;"]
         for name, fields in self.module.layouts.items():
-            inside = " ".join(f"{c_type(f.type)} {f.name};" for f in fields)
+            inside = " ".join(f"{kept_type(f.type)} {f.name};" for f in fields)
             out.append(f"typedef struct {{ {inside} }} {name};")
         out.append("")
         for name in self.module.groups:
@@ -158,8 +197,11 @@ class Emitter:
         self.uses_threads = bool(self.searched) or any("each_row_(" in line or "run_together_(" in line for line in functions)
         if any(self.module.outside.values()):
             out += [OUTSIDE] + [line for library in self.module.outside for line in outside_signatures(self.module, library)] + [""]
-        if self.promising:
+        divides = any(n.name in ("divided", "rest") for n in find_all(self.module.functions, meaning.Basic))
+        if self.promising or divides:
             out.append(self.from_file(PROMISES, "promises.c"))
+        if divides:
+            out.append(DIVIDE)
         if files or needs_everything:
             out.append(self.from_file(FILES, "files.c"))
         if needs_everything:
@@ -210,22 +252,22 @@ class Emitter:
         rows = []
         for name, group in self.module.groups.items():
             shown = self.module.shown[name].replace(" ", "_") + ("_as_it_was" if name.endswith("_past_") else "")
-            kind = c_type(group.type)
+            kind = kept_type(group.type)
             if group.type not in self.module.layouts or group.type == "vec3":
                 rows.append(f'{{"{shown}", {name}_data, sizeof {name}_data, sizeof({kind}), 0, sizeof({kind})}}')
                 continue
             for field in self.module.layouts[group.type]:
                 where = f"{name}_data.{field.name}" if self.by_field(name) else f"{name}_data"
-                each = c_type(field.type) if self.by_field(name) else kind
+                each = kept_type(field.type) if self.by_field(name) else kind
                 offset = "0" if self.by_field(name) else f"offsetof({kind}, {field.name})"
-                rows.append(f'{{"{shown}.{field.name}", {where}, sizeof {where}, sizeof({each}), {offset}, sizeof({c_type(field.type)})}}')
+                rows.append(f'{{"{shown}.{field.name}", {where}, sizeof {where}, sizeof({each}), {offset}, sizeof({kept_type(field.type)})}}')
         return ["#ifdef GAME_WATCHES_MEMORY", "#include <stddef.h>", '#include "memory.h"', "const memory_field memory_map[] = {",
                 *[f"    {row}," for row in rows], "};", f"const int memory_map_count = {len(rows)};", "#endif", ""]
 
     def everything(self):
         """Functions that turn all memory into one row of bytes and back: for each group how many, then the items.
         What together makes is left out, because that is empty or old when nothing runs together."""
-        groups = [(name, group, c_type(group.type)) for name, group in self.module.groups.items()
+        groups = [(name, group, kept_type(group.type)) for name, group in self.module.groups.items()
                   if name not in self.module.hidden]
         most = sum(4 + (group.count or 1) * size_of(group.type, self.module.layouts) for _, group, _ in groups)
         if most >= 2**31:
@@ -271,10 +313,10 @@ class Emitter:
 
     def group(self, name):
         group = self.module.groups[name]
-        kind, count = c_type(group.type), group.count or 1
+        kind, count = kept_type(group.type), group.count or 1
         start = self.module.starts[name]
         if self.by_field(name):
-            columns = " ".join(f"{c_type(f.type)} {f.name}[{count}];" for f in self.module.layouts[group.type])
+            columns = " ".join(f"{kept_type(f.type)} {f.name}[{count}];" for f in self.module.layouts[group.type])
             out = [f"static _Alignas(64) struct {{ {columns} }} {name}_data;"]
         elif start:
             out = [f"static _Alignas(64) {kind} {name}_data[{count}] = "
@@ -304,7 +346,7 @@ class Emitter:
 
     def door_signatures(self, name):
         """How C code reads and writes items without knowing the packing."""
-        kind = c_type(self.module.groups[name].type)
+        kind = kept_type(self.module.groups[name].type)
         hidden = "MAYBE static " if name in self.module.hidden else ""
         return [f"{hidden}{kind} {self.name}_{name}_get(int32_t index)",
                 f"{hidden}void {self.name}_{name}_put(int32_t index, {kind} value)",
@@ -551,7 +593,7 @@ class FunctionEmitter:
         given = [v for v in known if re.search(rf"(?<![\w.]){v}(?!\w)", text) and v not in (row, node.item)]
         made = [f"static boxes_ {worker}{box};" for box in sending.values()]
         if is_apart:
-            types = {f.name: c_type(f.type) for f in emitter.module.layouts[node.type]}
+            types = {f.name: kept_type(f.type) for f in emitter.module.layouts[node.type]}
             made.append(f"static struct {{ {' '.join(f'{types[f]} {f};' for f in fields)} }} {worker}new_[{emitter.module.groups[name].count}];")
         if given:
             made.append(f"typedef struct {{ {' '.join(f'{known[v]} {v};' for v in given)} }} {worker}given;")
@@ -627,7 +669,7 @@ class FunctionEmitter:
             self.load_everything(node)
             return
         name, group = node.memory, self.emitter.module.groups[node.memory]
-        kind, most = c_type(group.type), group.count or 1
+        kind, most = kept_type(group.type), group.count or 1
         path, found, items, item = self.file_name(node), self.temp(), self.temp(), self.temp()
         self.write(f"int32_t {found};",
                    f"uint8_t *{items} = load_({path}, {self.emitter.shape(group.type)}, sizeof({kind}), "
@@ -649,7 +691,7 @@ class FunctionEmitter:
         self.write(f"char {full_name}[LONGEST_NAME_];",
                    f"FILE *{file} = save_start_({full_name}, {path}, {self.emitter.shape(kind)}, {name}_count);",
                    self.loop(name)[:-1].replace("; row_ <", f"; {file} && row_ <") + "{",
-                   f"    const {c_type(kind)} {item} = {self.emitter.whole_item(name, 'row_')};",
+                   f"    const {kept_type(kind)} {item} = {self.emitter.whole_item(name, 'row_')};",
                    f"    fwrite(&{item}, sizeof {item}, 1, {file});", "}",
                    f"if (!save_end_({full_name}, {file})) {{")
         self.block(node.otherwise)
@@ -972,7 +1014,10 @@ class FunctionEmitter:
         return f"{node.name}({', '.join(args)})"
 
     def value_basic(self, node, inside_loop):
-        return f"{node.name}_({', '.join(self.value(a, inside_loop) for a in node.args)})"
+        args = [self.value(a, inside_loop) for a in node.args]
+        if node.name in ("divided", "rest"):
+            args.append(self.quoted(self.line(node.line)))
+        return f"{node.name}_({', '.join(args)})"
 
     def value_make(self, node, inside_loop):
         args = ", ".join(self.value(a, inside_loop) for a in node.args)

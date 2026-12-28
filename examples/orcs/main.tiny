@@ -14,20 +14,20 @@
 use raylib
 
 layout buttons {
-    int  left
-    int  right
-    int  up
-    int  down
-    int  fire
-    int  clicked
+    bool left
+    bool right
+    bool up
+    bool down
+    bool fire
+    bool clicked
     vec3 mouse
 }
 
 memory {
     controls = buttons
     score    = int              // rounds that orcs won, and 100 for each round of the gnomes
-    over     = int              // 1 to stop, 1 in again to start over
-    again    = int
+    over     = bool             // true stops, and true in again starts over
+    again    = bool
     spare    = float
     ticks    = int              // how many steps the world has taken
 }
@@ -51,27 +51,21 @@ def step_world() {
         screen.update()
         sounds.update()
     }
-    controls.clicked = 0        // one click is for one step, however many there are in a frame
-}
-
-def as_number(bool is_so) -> int {
-    answer = 0
-    when is_so { answer = 1 }
-    return answer
+    controls.clicked = false        // one click is for one step, however many there are in a frame
 }
 
 def listen() {
-    controls.left  = as_number(raylib.is_down("left"))
-    controls.right = as_number(raylib.is_down("right"))
-    controls.up    = as_number(raylib.is_down("up"))
-    controls.down  = as_number(raylib.is_down("down"))
-    controls.fire  = as_number(raylib.is_down("space"))
+    controls.left  = raylib.is_down("left")
+    controls.right = raylib.is_down("right")
+    controls.up    = raylib.is_down("up")
+    controls.down  = raylib.is_down("down")
+    controls.fire  = raylib.is_down("space")
     controls.mouse = raylib.mouse()
-    when raylib.is_clicked() { controls.clicked = 1 }
+    when raylib.is_clicked() { controls.clicked = true }
     when raylib.is_pressed("f5") { save everything to "saved/quick" otherwise { stop "cannot write in the folder saved" } }
     when raylib.is_pressed("f9") { load everything from "saved/quick" otherwise { } }
-    again = as_number(raylib.is_pressed("r"))
-    over  = as_number(raylib.wants_to_stop())
+    again = raylib.is_pressed("r")
+    over  = raylib.wants_to_stop()
 }
 
 // The world, without you and without anything to see or hear

@@ -8,7 +8,7 @@ constant all_moves = 20                 // in a level
 layout car {
     int   number                        // never used again
     int   kind
-    int   is_bus
+    bool  is_bus
     vec3  place                         // what you see: columns and rows, but also in between
     float size
     float turn                          // a little shake, from -1 to 1
@@ -24,7 +24,7 @@ layout drove_off {
 
 layout refused { int who }
 
-layout finished { int is_won }
+layout finished { bool is_won }
 
 memory {
     cars    = room for 200 car, named by number
@@ -44,9 +44,9 @@ memory {
 
 // Places
 
-def row_of(int spot) -> int { return as_int(as_float(spot) / 8) }
+def row_of(int spot) -> int { return spot / wide }
 
-def column_of(int spot) -> int { return spot - row_of(spot) * wide }
+def column_of(int spot) -> int { return rest(spot, wide) }
 
 def spot_at(int column, int row) -> int {
     spot = -1
@@ -95,8 +95,8 @@ def fits(int spot, int kind, int gone) -> bool {
 }
 
 def is_jammed() -> bool {               // nobody can go now
-    answer = 1 > 0
-    in order street as who at spot { when fits(spot, kind_at(spot), -1) { answer = 1 > 2 } }
+    answer = true
+    in order street as who at spot { when fits(spot, kind_at(spot), -1) { answer = false } }
     return answer
 }
 
@@ -186,7 +186,7 @@ def mark() {
         mark_line(spot, 0, 1)
     }
     in order street as who at spot {                        // a bus takes its row along
-        find cars as it named who where is_bus == 1 and leaves.spot > 0 {
+        find cars as it named who where is_bus and leaves.spot > 0 {
             leaves.spot = 1
             column = 0
             repeat until column == wide {
@@ -208,7 +208,7 @@ def send_away() {
             n = n + 1
         }
         when leaves.spot == 2 {
-            cars.is_bus = 1 named who
+            cars.is_bus = true named who
             shake(who)
             points = points + 20 * chain
         }
@@ -216,7 +216,7 @@ def send_away() {
 }
 
 def new_car(vec3 place) {
-    add car(made, as_int(luck(made, main.ticks) * as_float(car_kinds)), 0, place, 1, 0) to cars
+    add car(made, as_int(luck(made, main.ticks) * as_float(car_kinds)), false, place, 1, 0) to cars
     made = made + 1
 }
 
@@ -314,13 +314,13 @@ story play(int a, int b) {
             wait settle()
             choose {
                 when points >= goal_of(level) {
-                    announce finished(1)
+                    announce finished(true)
                     wait show(2)
                     level = level + 1
                     wait new_level()
                 }
                 when moves == 0 {
-                    announce finished(0)
+                    announce finished(false)
                     wait show(3)
                     level = 1
                     wait new_level()
@@ -343,14 +343,14 @@ def touched_place() -> int {
 
 def listen() {
     spot = touched_place()
-    when main.finger.is_new == 1 or (main.finger.is_down == 1 and chosen >= 0) {
+    when main.finger.is_new or (main.finger.is_down and chosen >= 0) {
         quiet = 0
         choose {
             when is_next_to(chosen, spot) {
                 play(chosen, spot)
                 chosen = -1
             }
-            when main.finger.is_new == 1 { chosen = spot }
+            when main.finger.is_new { chosen = spot }
             otherwise { }
         }
     }

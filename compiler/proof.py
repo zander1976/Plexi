@@ -20,6 +20,8 @@ class CannotFollow(Exception):
 def number(text, kind):
     if kind == "float":
         return z3.simplify(z3.fpToFP(NEAREST, z3.RealVal(text), FLOAT))
+    if kind == "bool":
+        return z3.BoolVal(text == "true")
     return z3.BitVecVal(int(text), 8 if kind == "byte" else 32)
 
 
@@ -165,6 +167,12 @@ class Follower:
 
     def value_basic(self, node, *rest):
         values = [self.value(a, *rest) for a in node.args]
+        if node.name in ("divided", "rest"):
+            self.duties.append((f"line {node.line}: never divides by 0", rest[1], values[1] != 0))
+            a, b = values
+            left = z3.SRem(a, b)
+            is_below = z3.And(left != 0, (left ^ b) < 0)
+            return z3.If(is_below, left + b, left) if node.name == "rest" else z3.If(is_below, a / b - 1, a / b)
         if node.name == "root":
             return z3.fpSqrt(NEAREST, values[0])
         if node.name == "as_float":

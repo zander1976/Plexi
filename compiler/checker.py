@@ -14,7 +14,7 @@ EVERYTHING = "everything"
 MAILBOX = 1000          # how many messages of one kind can wait. Too many stops the program with a message
 TOUCHING = "touching "   # goes before the name of a group, see meaning.py
 BASICS = {"luck": (["int", "int"], "float"), "root": (["float"], "float"), "as_float": (["int"], "float"),
-          "as_int": (["float"], "int")}
+          "as_int": (["float"], "int"), "rest": (["int", "int"], "int")}
 RESERVED = set("""auto break case char const continue default do double else enum extern for goto if
 inline long register restrict short signed sizeof static struct switch typedef union unsigned void
 volatile while main bool int float vec3 item field true false byte text
@@ -35,6 +35,7 @@ class Checker:
         self.starts = {}
         self.varies = set()
         self.constants = {name: meaning.Const(str(value), "byte") for name, value in BYTES.items()}
+        self.constants |= {word: meaning.Const(word, "bool") for word in ("true", "false")}
         self.sources = {}
         self.outside = {}               # library -> {C name: tree.Function}
         self.doors = {}                 # full name -> (C name, tree.Function)
@@ -248,10 +249,14 @@ class Checker:
         self.starts[name] = None
         if group.start is not None:
             start, sign = group.start, ""
+            if group.type == "bool" and isinstance(start, tree.Path) and start.parts in (["true"], ["false"]):
+                self.starts[name] = self.constants[start.parts[0]]
+                self.groups[name] = group
+                return
             if isinstance(start, tree.Unary) and start.op == "-":
                 start, sign = start.value, "-"
             if not isinstance(start, tree.Number) or group.type not in NUMBERS:
-                raise CompileError(group.line, "a starting value must be a plain number")
+                raise CompileError(group.line, "a starting value must be a plain number, or true for a bool")
             self.starts[name] = self.fit(self.number(tree.Number(sign + start.text, start.is_float, start.line)),
                                          group.type, group.line)
         self.groups[name] = group
@@ -262,7 +267,7 @@ class Checker:
 
     def check_stored_type(self, name, line):
         self.check_type(name, line)
-        if name in ("bool", "byte", "text"):
+        if name in ("byte", "text"):
             raise CompileError(line, f"{name} in a layout is not built yet")
 
     # Messages. A message is a layout, sent by adding it to memory that the compiler makes for it.
@@ -1046,10 +1051,18 @@ class FunctionChecker:
             left = byte_from(left) or left
         if node.op in ("and", "or") and contains(right, meaning.Sum):
             raise CompileError(node.line, f"put this sum in a variable before using it after '{node.op}'")
+        if node.op == "/" and left.type == right.type == "int":
+            return self.divided("divided", [left, right], node.line)
         kind = self.result_type(node.op, left.type, right.type)
         if kind is None:
             raise CompileError(node.line, f"'{node.op}' does not work on {left.type} and {right.type}")
         return meaning.Binary(node.op, left, right, kind, self.shared_group([left, right], node.line))
+
+    def divided(self, name, args, line):
+        """For ints: divided rounds down, and rest is what is left then."""
+        if isinstance(args[1], meaning.Const) and int(args[1].text) == 0:
+            raise CompileError(line, "nothing can be divided by 0")
+        return meaning.Basic(name, args, "int", self.shared_group(args, line), line)
 
     @staticmethod
     def as_float(value):
@@ -1064,10 +1077,12 @@ class FunctionChecker:
         if op in ("<", "<=", ">", ">=", "==", "!="):
             if left == right == "text":
                 return "bool" if op in ("==", "!=") else None
+            if left == right == "bool":
+                return "bool" if op in ("==", "!=") else None
             return "bool" if left == right and left in NUMBERS + ("byte",) else None
         if op in "+-":
             return left if left == right and left in ("int", "float", "vec3") else None
-        if op == "/":       # dividing ints needs a rule for zero, so it is not built yet
+        if op == "/":
             return left if left in ("float", "vec3") and right == "float" else None
         table = {("int", "int"): "int", ("float", "float"): "float",
                  ("vec3", "float"): "vec3", ("float", "vec3"): "vec3"}
@@ -1093,6 +1108,8 @@ class FunctionChecker:
             return meaning.Make(node.name, self.fit_all(node, args, wanted), group)
         if node.name in BASICS:
             wanted, kind = BASICS[node.name]
+            if node.name == "rest":
+                return self.divided("rest", self.fit_all(node, args, wanted), node.line)
             return meaning.Basic(node.name, self.fit_all(node, args, wanted), kind, group)
         name = self.module.find(self.file, node.name)
         if name in self.module.doors:

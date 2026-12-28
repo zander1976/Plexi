@@ -48,6 +48,13 @@ def helper(pair p) -> pair { when p.n > 100 { p = pair(1, p.v * 2, 3) }
     return pair(p.a, vec3(p.v.y * p.a, 1, p.a), 0 - p.n) }
 def f5(float x, float y, int n) -> float { return root(x) + luck(n, 3) * as_float(n) - luck(3, n) }
 def i3(float x, float y, int n) -> int { return as_int(x) + as_int(y / x) * 3 }
+def i4(float x, float y, int n) -> int { m = as_int(x)
+    when m == 0 { m = 3 }
+    return n / m * 5 + rest(n, m) + rest(m, -1) - n / -7 }
+def f6(float x, float y, int n) -> float { yes = (x < y) == (n > 2)
+    out = 1.0
+    when yes != false { out = 2 }
+    return out }
 def i0(float x, float y, int n) -> int { return n * n * 7 - n + 2147483647 }
 def i1(float x, float y, int n) -> int { when x <= y or x >= 100 { n = -n }
     when x != x { n = 5 }
@@ -100,7 +107,7 @@ class Prover(unittest.TestCase):
                         same = z3.simplify(z3.fpToIEEEBV(said)).as_long() == bits(real)
                     self.assertTrue(same, f"{function.name}({x!r}, {y!r}, {n}) is {real!r}, but the prover says {said}")
                     tried += 1
-        self.assertEqual(tried, 4000)
+        self.assertEqual(tried, 4800)
 
     def judged(self, code):
         with tempfile.TemporaryDirectory() as name:
@@ -120,6 +127,8 @@ class Prover(unittest.TestCase):
             ("def f(float x) -> float { expects x < 0 and x > 0\n return x }", "yes", ""),
             ("def g(int n) -> int { expects n > 0\n return n }\ndef f(int n) -> int { return g(n) }", "NO", "line 3: g expects n > 0"),
             ("def g(int n) -> int { expects n > 0\n return n }\ndef f(int n) -> bool { return n > 0 and g(n) == 1 }", "yes", ""),
+            ("def f(int a, int b) -> int { return a / (b - 7) }", "NO", "line 1: divides by 0. Try b is 7"),
+            ("def f(int a, int b) -> int { when b == 7 { b = 8 }\n return rest(a, b - 7) }", "yes", "proven"),
             ("memory { m = 3 int }\ndef f(int n) -> int { promises result == n\n return n + m.0 }", "?", "uses memory"),
             ("def f(int n) -> int { promises result == 9\n repeat until n == 9 { n = 9 }\n return n }", "?", "it has a loop"),
         ]:

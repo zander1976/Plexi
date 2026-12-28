@@ -35,8 +35,8 @@ def check_game(module):
     """A game has to have what host/game.c uses."""
     if has_own_window(module):
         for name in ("over", "again", "score"):
-            if name in module.groups and (module.groups[name].type != "int" or module.groups[name].count is not None):
-                raise CompileError(1, f"{name} in the memory of main must be one int, because play.py looks at it")
+            if name in module.groups and (module.groups[name].type not in ("int", "bool") or module.groups[name].count is not None):
+                raise CompileError(1, f"{name} in the memory of main must be one int or bool, because play.py looks at it")
     for name, fields in ({} if has_own_window(module) else FIELDS).items():
         if name not in module.groups:
             raise CompileError(1, f"a game needs {name} in the memory of main. See host/game.c")

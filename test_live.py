@@ -22,7 +22,7 @@ def memory_of(path, name):
     at = 4
     for each, group in re.findall(r"\d+ (\{(?:[^{}]|\{[^{}]*\})*\}|\w+) (\w+)", shape.decode()):
         count, = struct.unpack_from("i", rest, at)
-        size = sum({"int": 4, "float": 4, "vec3": 12, "byte": 1}[t] for t in re.findall(r"\b(int|float|vec3|byte)\b(?= \w|$)", each))
+        size = sum({"int": 4, "float": 4, "bool": 4, "vec3": 12, "byte": 1}[t] for t in re.findall(r"\b(int|float|bool|vec3|byte)\b(?= \w|$)", each))
         if group == name:
             return count, rest[at + 4:at + 4 + count * size]
         at += 4 + count * size

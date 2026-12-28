@@ -903,7 +903,7 @@ class Stories(unittest.TestCase):
         "story s() { wait 1\n f() }\ndef f() { clear s }": "removes from its own stories",
         "story s() -> int { }": "cannot return",
         "story s() { return 1 }": "does not say it returns",
-        "story s() { x = 1 > 2\n wait 1 }": "bool in a layout",
+        "story s() { x = \"a\"\n wait 1 }": "keeping text",
         "story s() { when 1 > 0 { x = 1 }\n when 1 > 0 { x = 2.5 } }": "can only be one thing",
         "story s(int log) { }": "already taken",
         "story s(int a, int a) { }": "same name",
@@ -924,6 +924,102 @@ class Stories(unittest.TestCase):
                                 "only a can begin")):
             with self.subTest(files=files), self.assertRaises(CompileError) as caught:
                 compile_text(files, "t")
+            self.assertIn(message, str(caught.exception))
+
+
+class SmallTypes(unittest.TestCase):
+    """Yes and no, and dividing ints."""
+    CODE = """
+        layout door { int number
+         bool is_open
+         vec3 place
+         bool is_locked }
+        memory { doors = room for 9 door, packed by PACKING
+            lamps = 5 bool
+            is_day = bool(true)
+            is_late = bool }
+        def put(int number, bool is_open) { add door(number, is_open, vec3(1, 2, 3), not is_open) to doors }
+        def turn() {
+            each doors where is_open { is_locked = number == 2 }
+            doors.is_open = false where number > 2
+            lamps.1 = is_day
+            in order lamps as lamp at i { when i == 4 { lamps.i = not lamp } }
+            is_day = is_day == is_late
+            find doors as it where is_open and not is_locked { is_late = it.is_open != false }
+        }
+        def keep(int how) { choose {
+            when how == 0 { save everything to "kept" otherwise { stop "no" } }
+            when how == 1 { load everything from "kept" otherwise { stop "no" } }
+            when how == 2 { save doors to "doors" otherwise { stop "no" } }
+            otherwise { load doors from "doors" otherwise { stop "no" } } } }
+        def divide(int a, int b) -> int { return a / b }
+        def left(int a, int b) -> int { return rest(a, b) }
+        """
+
+    def play(self, main):
+        said = set()
+        for packing in ("item", "field"):
+            header, source = compile_text(self.CODE.replace("PACKING", packing), "t")
+            with tempfile.TemporaryDirectory() as folder:
+                old = Path.cwd()
+                os.chdir(folder)
+                try:
+                    done = build_and_run(Path(folder), header, source, main)
+                finally:
+                    os.chdir(old)
+            said.add((done.stdout, done.stderr))
+        self.assertEqual(len(said), 1)
+        return said.pop()
+
+    SHOW = """
+        #define SHOW() for (int i = 0; i < t_doors_count(); i++) printf("%d%d%d ", t_doors_get(i).number, t_doors_get(i).is_open, t_doors_get(i).is_locked); \\
+            for (int i = 0; i < 5; i++) printf("%d", t_lamps_get(i)); printf(" %d%d|", t_is_day_get(0), t_is_late_get(0));
+        t_put(1, true); t_put(2, true); t_put(3, true); t_put(4, false);
+    """
+
+    def test_yes_and_no(self):
+        self.assertEqual(self.play(self.SHOW + "SHOW() t_turn(); SHOW()"), ("110 210 310 401 00000 10|110 211 300 401 01001 01|", ""))
+
+    def test_saved(self):
+        said, trouble = self.play(self.SHOW + "t_turn(); t_keep(0); t_keep(2); SHOW() t_turn(); t_put(5, 1); t_keep(3); SHOW() t_keep(1); SHOW()")
+        first, second, third = said.strip("|").split("|")
+        self.assertEqual((first, trouble), (third, ""))
+        self.assertEqual(first.split()[:4], second.split()[:4])
+
+    def test_an_int_becomes_a_bool(self):
+        """While a game is changed, 7 becomes yes and 0 becomes no. And back, yes is 1."""
+        one = "layout lamp { int number\n KIND is_on }\nmemory { lamps = room for 3 lamp }\ndef put(int n, KIND on) { add lamp(n, on) to lamps }\n" \
+              "def keep() { save everything to \"FOLDER/kept\" otherwise { } }\ndef back() { load everything from \"FOLDER/kept\" otherwise { } }"
+        with tempfile.TemporaryDirectory() as folder:
+            for kind, main, wanted in (("int", "t_put(1, 7); t_put(2, 0); t_keep();", ""),
+                                       ("bool", 'SHOW t_keep();', "1 0 "), ("int", "SHOW", "1 0 ")):
+                header, source = compile_text(one.replace("KIND", kind).replace("FOLDER", folder), "t")
+                with tempfile.TemporaryDirectory() as built:
+                    done = build_and_run(Path(built), header, source, main.replace(
+                        "SHOW", 't_back(); for (int i = 0; i < t_lamps_count(); i++) printf("%d ", t_lamps_get(i).is_on);'))
+                self.assertEqual((done.stdout, done.stderr), (wanted, ""))
+
+    def test_rounds_down(self):
+        numbers = [0, 1, 2, 7, 8, 9, -1, -7, -8, -9, 2**31 - 1, -2**31]
+        main = f"const int all[] = {{{', '.join(map(str, numbers[:-1]))}, INT32_MIN}};" + """
+            for (int i = 0; i < 12; i++) for (int k = 1; k < 12; k++) printf("%d %d ", t_divide(all[i], all[k]), t_left(all[i], all[k]));"""
+        wrap = lambda x: (x + 2**31) % 2**32 - 2**31
+        wanted = [x for a in numbers for b in numbers[1:] for x in (wrap(a // b), a % b)]
+        self.assertEqual(self.play(main.replace('"t.h"', '"t.h"')), (" ".join(map(str, wanted)) + " ", ""))
+
+    def test_by_zero(self):
+        self.assertIn("this divides by 0", self.play("t_divide(1, 0);")[1])
+        self.assertIn("this divides by 0", self.play("t_left(1, 0);")[1])
+
+    CASES = {"def f(int a) -> int { return a / 0 }": "nothing can be divided by 0", "def f(int a) -> int { return rest(a, 0) }": "divided by 0",
+             "def f(int a) -> float { return a / 2 }": "expected float", "def f() { is_day = 1 }": "expected bool",
+             "memory { x = bool(1) }": "or true for a bool", "def f() { true = false }": "already taken", "memory { false = int }": "already taken",
+             "def f(bool a) -> bool { return a < true }": "does not work on bool"}
+
+    def test_errors(self):
+        for code, message in self.CASES.items():
+            with self.subTest(code=code), self.assertRaises(CompileError) as caught:
+                compile_text(self.CODE.replace("PACKING", "item") + code, "t")
             self.assertIn(message, str(caught.exception))
 
 
@@ -1338,7 +1434,7 @@ class Errors(unittest.TestCase):
         "def f() -> bool { return value.0 == \"a\" }": "does not work on int and text",
         "def f() -> bool { return value.0 == 7 and sum(value) == 1 }": "put this sum in a variable",
         "def f() { value.0 = 1 \n when value.0 == 1 { return 1 } }": "return must be the last line",
-        "layout bad { bool x }": "not built yet",
+        "layout bad { byte x }": "not built yet",
         "layout a { b x } \n layout b { a x }": "unknown type 'b'",
     }
 

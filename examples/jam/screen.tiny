@@ -45,7 +45,7 @@ def draw_details(int kind, vec3 m, float s) {
             part_of(m, s, 0, 4, 32, 16, white)
             part_of(m, s, 0, -9, 24, 8, glass)
             part_of(m, s, 0, 16, 22, 6, glass)
-            blink = luck(as_int(as_float(main.ticks) / 12), 5)
+            blink = luck(main.ticks / 12, 5)
             part_of(m, s, -6, 3, 10, 6, vec3(1, 0.2 + blink * 0.4, 0.2))
             part_of(m, s, 6, 3, 10, 6, vec3(0.3, 0.6 - blink * 0.4, 1))
         }
@@ -96,7 +96,7 @@ def draw_car(car it) {
     color = color_of(it.kind)
     part_of(middle + vec3(3, 5, 0), it.size, 0, 0, 38, 56, vec3(0.13, 0.14, 0.16))
     choose {
-        when it.is_bus == 1 { draw_bus(middle, it.size, color) }
+        when it.is_bus { draw_bus(middle, it.size, color) }
         otherwise {
             draw_wheels(middle, it.size, 16, 15)
             part_of(middle, it.size, 0, 0, 34, 46, color)

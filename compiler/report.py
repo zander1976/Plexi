@@ -4,7 +4,7 @@
 def size_of(kind, layouts):
     if kind in layouts:
         return sum(size_of(f.type, layouts) for f in layouts[kind])
-    return {"int": 4, "float": 4, "byte": 1}[kind]
+    return {"int": 4, "float": 4, "bool": 4, "byte": 1}[kind]
 
 
 def report(module):

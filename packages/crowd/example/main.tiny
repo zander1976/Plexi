@@ -10,8 +10,8 @@ constant fireflies = 6000
 constant step      = 0.0166667
 
 memory {
-    over  = int
-    again = int
+    over  = bool
+    again = bool
     spare = float
     ticks = int
     mouse = vec3
@@ -34,7 +34,7 @@ def update(float dt) {
         step_world()
         spare = spare - step
     }
-    when raylib.is_pressed("r") { again = 1 }
-    when raylib.wants_to_stop() { over = 1 }
+    again = raylib.is_pressed("r")
+    over = raylib.wants_to_stop()
     flies.draw()
 }

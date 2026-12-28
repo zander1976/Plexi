@@ -17,25 +17,30 @@ memory {
 
 def start() { place = vec3(400, 300, 0) }
 
-def axis(int less, int more) -> float { return as_float(more - less) * hand_speed * step }
+def axis(bool less, bool more) -> float {
+    way = 0.0
+    when less { way = way - 1 }
+    when more { way = way + 1 }
+    return way * hand_speed * step
+}
 
 def click(vec3 here) {
-    is_orc_there = 0
+    is_orc_there = false
     find physics.bodies as him where kind == is_orc nearest to here within finger {
-        is_orc_there = 1
+        is_orc_there = true
         chosen = him.number
         announce poked(him.number)
     }
-    when is_orc_there == 0 { tell beer drop_beer(physics.inside(here)) }
+    when not is_orc_there { tell beer drop_beer(physics.inside(here)) }
 }
 
 def update() {
     when maths.apart(mouse, main.controls.mouse) > 0 { place = main.controls.mouse }
     mouse = main.controls.mouse
     place = physics.inside(place + vec3(axis(main.controls.left, main.controls.right), axis(main.controls.up, main.controls.down), 0))
-    when main.controls.clicked == 1 { click(main.controls.mouse) }
+    when main.controls.clicked { click(main.controls.mouse) }
     wait = wait - step
-    when main.controls.fire == 1 and wait < 0 {
+    when main.controls.fire and wait < 0 {
         wait = 0.5
         tell beer drop_beer(place)
     }

@@ -43,7 +43,7 @@ static bool take_(const char **text, const char *wanted)
 /* Steps over a type, and says how many bytes it is. 0 if this is not a type. */
 static size_t take_type_(const char **text, int depth)
 {
-    static const struct { const char *name; size_t size; } basic[] = {{"int", 4}, {"float", 4}, {"vec3", 12}, {"byte", 1}};
+    static const struct { const char *name; size_t size; } basic[] = {{"int", 4}, {"float", 4}, {"bool", 4}, {"vec3", 12}, {"byte", 1}};
     if (!take_(text, "{")) {
         word_ word = take_word_(text);
         for (size_t i = 0; i < sizeof basic / sizeof *basic; i++) {
@@ -83,10 +83,14 @@ static bool next_field_(const char **text, const char **type, word_ *name, size_
 static void convert_(const char *new_type, uint8_t *to, const char *old_type, const uint8_t *from, bool is_first, const char *shown)
 {
     if (*new_type != '{' && *old_type != '{') {
-        word_ is = take_word_(&new_type), was = take_word_(&old_type), whole = {"int", 3}, broken = {"float", 5};
+        word_ is = take_word_(&new_type), was = take_word_(&old_type), whole = {"int", 3}, broken = {"float", 5}, yes_or_no = {"bool", 4};
         if (same_word_(is, was)) {
             const char *type = is.at;
             memcpy(to, from, take_type_(&type, 0));
+        } else if ((same_word_(is, yes_or_no) && same_word_(was, whole)) || (same_word_(is, whole) && same_word_(was, yes_or_no))) {
+            int32_t number;
+            memcpy(&number, from, sizeof number);
+            memcpy(to, &(int32_t){same_word_(is, whole) ? number : number != 0}, sizeof number);
         } else if (same_word_(is, broken) && same_word_(was, whole)) {
             int32_t number;
             memcpy(&number, from, sizeof number);

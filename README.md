@@ -350,6 +350,9 @@ The levels of pong are drawings in `examples/pong/levels`. For a new one, add a 
   one for which that number is smallest, or the first one without `nearest`.
 - `luck(who, when)` is a number from 0 up to 1. The same question has the same answer, always. So use numbers that
   are different each time you want new luck. `root(x)`, `as_float(n)` and `as_int(x)` exist too.
+- `true` and `false` are bools. A bool can be a field or in memory, like `is_open = bool(true)`.
+- `7 / 2` is 3. Dividing ints rounds down, also below 0, so `-1 / 8` is -1. `rest(7, 2)` is what is left, 1. Dividing by 0
+  stops the program with the line, and `prove.py` can show that it never happens.
 - `choose` runs the first `when` that is true, and needs an `otherwise`. A single `when` can stand alone.
 - `repeat until question { }` asks before every round. Nothing stops it if the answer is never yes.
 - `clear touches` empties a group.
@@ -362,5 +365,5 @@ including index checks.
 
 ## Not built yet
 
-The parser, checker and C writer in tiny. Printing, recursion with a limit, `many`, scratch memory,
-dividing ints. Int overflow wraps around silently.
+The parser, checker and C writer in tiny. Printing, recursion with a limit, `many`, scratch memory.
+Int overflow wraps around silently.

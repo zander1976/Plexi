@@ -13,25 +13,19 @@ constant step = 0.0166667
 
 layout finger_now {
     vec3 place
-    int  is_new                 // it just came down
-    int  is_down
+    bool is_new                 // it just came down
+    bool is_down
 }
 
 memory {
-    over   = int
-    again  = int
+    over   = bool
+    again  = bool
     spare  = float
     ticks  = int
     finger = finger_now
 }
 
 def start() { }
-
-def as_number(bool is_so) -> int {
-    answer = 0
-    when is_so { answer = 1 }
-    return answer
-}
 
 def step_world() {
     ticks = ticks + 1
@@ -40,7 +34,7 @@ def step_world() {
         smoke.update()
         sounds.update()
     }
-    finger.is_new = 0
+    finger.is_new = false
 }
 
 // The world, without anyone to see it
@@ -54,10 +48,10 @@ def live(float dt) {
 
 def update(float dt) {
     finger.place = raylib.mouse()
-    finger.is_down = as_number(raylib.is_held())
-    when raylib.is_clicked() { finger.is_new = 1 }
-    again = as_number(raylib.is_pressed("r"))
-    over = as_number(raylib.wants_to_stop())
+    finger.is_down = raylib.is_held()
+    when raylib.is_clicked() { finger.is_new = true }
+    again = raylib.is_pressed("r")
+    over = raylib.wants_to_stop()
     live(dt)
     sounds.play()
     screen.draw()

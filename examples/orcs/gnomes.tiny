@@ -57,10 +57,10 @@ def way_of(int who, vec3 here) -> vec3 {
 }
 
 def is_scared(vec3 here) -> bool {
-    answer = 1 > 2
+    answer = false
     in order orcs.orcs as him where crazy > 0 {
         find physics.bodies as his named is_orc, him.number {
-            when maths.apart(here, his.position) < scared_at { answer = 1 > 0 }
+            when maths.apart(here, his.position) < scared_at { answer = true }
         }
     }
     return answer

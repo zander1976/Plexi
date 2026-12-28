@@ -87,6 +87,7 @@ class Basic:            # luck, root, as_float, as_int: what every file knows
     args: list
     type: str
     group: object
+    line: int = 0       # for those that can go wrong: divided and rest
 
 
 @dataclass

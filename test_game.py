@@ -161,6 +161,16 @@ def maps_are_kept():
         return same and others
 
 
+def it_learns():
+    """The network knows what each weight does to its mistake, gets better, and does exactly the same on any number of cores."""
+    files, said = read_files(HERE / "examples/learn"), set()
+    with tempfile.TemporaryDirectory() as name:
+        for extra in (["-O2", "-DTINY_THREADS=0"], ["-O2", "-DTINY_THREADS=1"], ["-fsanitize=address,undefined"]):
+            said.add(watch("learn", files, Path(name), 150, extra))
+    print("learn:", *next(iter(said)))
+    return len(said) == 1 and next(iter(said))[0]
+
+
 def main():
     same = [plays_the_same(HERE / "examples" / game) for game in GAMES]
     print("Same game in both packings:", "yes" if all(same) else "NO")
@@ -172,9 +182,11 @@ def main():
     print("Same future after going back, also in a new run with another packing:", "yes" if travel else "NO")
     maps = maps_are_kept()
     print("A painted map is kept:", "yes" if maps else "NO")
+    learns = it_learns()
+    print("It learns, and the same every way:", "yes" if learns else "NO")
     tries = int(sys.argv[1]) if len(sys.argv) > 1 else 20
     orders = all([together_is_safe(game, tries) for game in ("pong", "orcs", "jam", "keg", "village")])
-    return 0 if all(same) and heap and each and travel and maps and orders else 1
+    return 0 if all(same) and heap and each and travel and maps and learns and orders else 1
 
 
 if __name__ == "__main__":

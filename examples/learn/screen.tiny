@@ -1,0 +1,38 @@
+// Two pictures, and how the mistake becomes smaller.
+
+constant dot = 11                                   // how big one place of the picture is
+
+memory { flat = room for 4000 quad, packed by item }
+
+def box(vec3 corner, float wide_x, float high_y, vec3 color) {
+    add quad(corner, corner + vec3(wide_x, 0, 0), corner + vec3(wide_x, high_y, 0), corner + vec3(0, high_y, 0), color) to flat
+}
+
+def corner_of(int which, float left) -> vec3 {
+    return vec3(left + as_float(rest(which, grid) * dot), 80 + as_float(which / grid * dot), 0)
+}
+
+def draw() {
+    clear flat
+    size = as_float(dot) + 0.5
+    in order net.wanted as it at i { box(corner_of(i, 40), size, size, it) }
+    count i below places {
+        a = i * colors
+        b = a + 1
+        c = a + 2
+        box(corner_of(i, 520), size, size, vec3(net.last.a.out, net.last.b.out, net.last.c.out))
+    }
+    in order net.mistakes as it at i {              // as root, or you would only see the beginning
+        tall = root(it) * 160
+        when tall > 80 { tall = 80 }
+        box(vec3(40 + as_float(i) * 1.84, 625 - tall, 0), 1.84, tall, vec3(0.95, 0.7, 0.3))
+    }
+    raylib.begin(wide, high, "Learn", vec3(0.1, 0.12, 0.16))
+    raylib.quads(flat)
+    white = vec3(0.95, 0.94, 0.88)
+    raylib.words("what it should be", vec3(40, 40, 0), 24, white)
+    raylib.words("what it knows after", vec3(520, 40, 0), 24, white)
+    raylib.number(net.steps, vec3(750, 40, 0), 24, vec3(1, 0.8, 0.45))
+    raylib.words("steps", vec3(830, 40, 0), 24, white)
+    raylib.show()
+}

@@ -1,0 +1,27 @@
+// A small network learns to paint a gnome. On the left is what it should be, on the right is what it knows by now.
+//
+//   net       how it answers, how wrong that is, and how it gets a little better
+//   teacher   the picture that it has to learn
+//   screen    what you see
+//
+// R forgets everything and starts over. Hold the mouse or a finger on a picture to make it do ten steps at once.
+
+use raylib
+use space
+
+constant wide = 1000
+constant high = 640
+
+memory {
+    is_fast = bool
+    over  = bool
+    again = bool
+}
+
+def listen() {
+    is_fast = raylib.is_held() or raylib.is_down("space")
+    again = raylib.is_pressed("r")
+    over = raylib.wants_to_stop()
+}
+
+def draw() { screen.draw() }

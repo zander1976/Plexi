@@ -1,0 +1,22 @@
+// The picture. For every place from -1 to 1 it knows the color, so this is a question and not a file.
+
+def is_in(vec3 here, vec3 middle, float wide_x, float high_y) -> bool {
+    gap = here - middle
+    return gap.x * gap.x / (wide_x * wide_x) + gap.y * gap.y / (high_y * high_y) < 1
+}
+
+def color_at(vec3 here) -> vec3 {
+    color = vec3(0.45, 0.72, 0.9)                                                   // the sky
+    when here.y > 0.62 { color = vec3(0.35, 0.6, 0.28) }                            // grass
+    when is_in(here, vec3(0, 0.75, 0), 0.62, 0.5) { color = vec3(0.25, 0.35, 0.6) } // his coat
+    when is_in(here, vec3(0, 0.05, 0), 0.4, 0.4) { color = vec3(0.95, 0.75, 0.6) }  // head
+    beard = is_in(here, vec3(0, 0.38, 0), 0.4, 0.42) and here.y > 0.16
+    when beard { color = vec3(0.95, 0.94, 0.9) }
+    side = here.x
+    when side < 0 { side = -side }
+    when is_in(vec3(side, here.y, 0), vec3(0.16, 0, 0), 0.055, 0.075) { color = vec3(0.12, 0.1, 0.12) }     // eyes
+    when is_in(here, vec3(0, 0.14, 0), 0.1, 0.09) { color = vec3(0.9, 0.5, 0.42) }  // nose
+    when here.y < -0.12 and here.y > -0.95 and side < (here.y + 0.95) * 0.58 { color = vec3(0.82, 0.16, 0.14) }     // hat
+    when here.y < -0.1 and here.y > -0.26 and side < 0.5 { color = vec3(0.68, 0.1, 0.1) }
+    return color
+}

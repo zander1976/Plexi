@@ -6,6 +6,7 @@ takes over when it is ready. Both give exactly the same answers, the good one is
 
 All memory moves along to the next version, by name. Things of start() are not done again: press R for that.
 """
+import fcntl
 import os
 import queue
 import shutil
@@ -40,6 +41,16 @@ class Live:
         self.changed_at, self.what, self.times = 0, "", []
 
     def run(self):
+        self.folder.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.folder.with_name(f"{self.path.stem}.lock"), "w") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:                 # somebody plays this already, and two would throw away each other's files
+                self.folder = self.folder.with_name(f"{self.path.stem}-{os.getpid()}")
+                self.memory = self.folder / "memory"
+            return self.play()
+
+    def play(self):
         shutil.rmtree(self.folder, ignore_errors=True)
         self.folder.mkdir(parents=True)
         self.say(f"Change {self.path.name} while you play. R starts over, escape stops.")
@@ -52,6 +63,8 @@ class Live:
             self.stop_builds()
             if self.window and self.window.poll() is None:
                 self.window.kill()
+            if self.folder.name != self.path.stem:
+                shutil.rmtree(self.folder, ignore_errors=True)
         return 0
 
     def look(self):

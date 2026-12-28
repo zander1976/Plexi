@@ -80,6 +80,11 @@ def build_outside(module, folder, at, is_silent):
         place, found = what_is_outside(library, at)
         (folder / f"outside_{library}.h").write_text(outside_header(module, library))
         is_silent_too = is_silent and "silent" in found
+        if not is_silent_too and "mac" in found and sys.platform == "darwin" and os.environ.get("TINY_RAYLIB") != "1":
+            files += [str(place / file) for file in found["mac"]]
+            flags.append("-fobjc-arc")
+            libraries += [word for name in found.get("frameworks", []) for word in ("-framework", name)]
+            continue
         files += [str(place / file) for file in found["silent" if is_silent_too else "code"]]
         for need in [] if is_silent_too else found.get("needs", []):
             try:

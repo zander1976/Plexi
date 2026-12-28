@@ -7,6 +7,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 play.py examples/orcs          orcs drink and go crazy, gnomes build things that explode
     python3 play.py examples/keg           keep orcs away from the beer, and paint your own maps
     python3 play.py examples/village       gnomes chop trees and build a village in real 3D, and orcs come
+    python3 play.py examples/learn         a small network learns to paint a gnome, while you watch
     python3 play.py examples/jam           cars, and three of the same drive away
     python3 play.py examples/fireflies     six thousand of them, all following each other
     python3 play.py examples/crates        ten thousand crates, a plough, and space to blast them
@@ -32,7 +33,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 test_package.py                wrong ways are found
     python3 test_game.py                   the games play out the same in both packings
 
-Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `prove.py`. Games need SDL2, and village, keg, jam, orcs and fireflies need raylib (`brew install raylib`). `measure.py` also counts cache
+Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `prove.py`. The older games need SDL2. Village, keg, jam, orcs, fireflies and learn need nothing else on a Mac, and elsewhere raylib. `measure.py` also counts cache
 misses if valgrind is installed. `SELFHOST.md` is the plan for writing tiny in tiny.
 `LEARNED.md` is what building games taught us, and what hurts most.
 
@@ -310,6 +311,9 @@ disagree, it does not build. `package.toml` says which C files belong to it and 
   in the memory of main is not 0. If `again` is not 0 while you edit, it starts over.
 - The package raylib has no opening or loading: say what you want to see and hear each frame. So it also works when
   the game changes while you play.
+- On a Mac, `packages/raylib/mac.m` does the same work with Metal, and nothing has to be installed. No game knows the difference, and
+  a rehearsal has the same checksum. `TINY_RAYLIB=1 python3 play.py ...` still uses raylib. A package can have more ways like that:
+  `code`, `mac`, `silent` and `web` in its `package.toml`.
 - `TINY_SILENT=1 python3 play.py ...` uses the silent version of a package, without a window. Tests do that too.
 
 ## Packages, and more than one way to do something

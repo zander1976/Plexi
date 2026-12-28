@@ -483,6 +483,9 @@ class Emitter:
         return node.text + "f" if node.type == "float" else node.text
 
 
+WORK = (meaning.Basic, meaning.Call, meaning.Make, meaning.Sum, meaning.Count, meaning.Part, meaning.Text)      # more than + - * / of what is there
+
+
 def is_list(node):
     return bool(node.group) and node.group.startswith(TOUCHING)
 
@@ -1065,7 +1068,8 @@ class FunctionEmitter:
         name, kind = node.target.memory, c_type(node.target.type)
         self.inside = []
         value = self.value(node.value, inside_loop=True)
-        skip = [f"if (!({self.condition(node.where, inside_loop=True)})) continue;"] if node.where else []
+        question = self.condition(node.where, inside_loop=True) if node.where else None
+        skip = [f"if (!({question})) continue;"] if question else []
         if node.names and not self.inside:
             loop, same = self.named_loop(node, "row_")
             self.write(loop, *["    " + line for line in [f"if (!({same})) continue;"] + skip
@@ -1079,8 +1083,21 @@ class FunctionEmitter:
             self.each_row(name, skip + self.inside + [f"{new} = {value};"])
             self.each_row(name, skip + self.store(node.target, "row_", new))
         else:
-            self.each_row(name, skip + self.inside + self.store(node.target, "row_", value))
+            store = self.store(node.target, "row_", value)
+            if self.can_always_write(node) and not self.inside:
+                place = self.emitter.location(name, "row_", node.target.fields)
+                skip, store = [], [f"{place} = ({question}) ? {value} : {place};"]
+            self.each_row(name, skip + self.inside + store)
         self.write(*self.moved_by(node))
+
+    def can_always_write(self, node):
+        """Is it fine to write the old value where nothing changes? Nobody else looks at this memory now, so yes, if working out the new
+        value can never go wrong. Then there is no jump for each row, and the processor can do several at once. C may not decide
+        that by itself. Packed by item it is not faster, so there it stays as it is."""
+        return bool(node.where) and not node.names and self.emitter.by_field(node.target.memory) and bool(node.target.fields) and \
+            node.target.type in ("int", "float", "bool") and \
+            not any(find_all(node.value, WORK)) and \
+            all(n.group or isinstance(n.index, meaning.Const) for n in find_all(node.value, meaning.Place))
 
     def each_row(self, group, body):
         """Rows do not depend on each other, so they go in a function that can do any part of them."""

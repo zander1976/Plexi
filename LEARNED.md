@@ -45,6 +45,11 @@
 - **Health is a number.** Not if it is `not a number`. Then `health <= 0` is false too, and that thing can never die. The prover found this in four files
   of the village. `not (health > 0)` is safe.
 
+- **We can explain why it is fast.** Two of the seven lessons were wrong at first. In one, clang had thrown away the work because nobody used the answer. In the
+  other we said that `where` needs no jump, and it did. Now it does not: tiny writes the old value back where nothing changes, which clang may not decide by
+  itself. A line like `all.health = all.health - 1 where life > 0` became 3 to 10 times faster when packed by field.
+- **A clock counts.** The usual one on a Mac only counts whole microseconds. Short measurements need the raw one.
+
 ## What worked better than expected
 - One rule, only the owner changes memory, was made to keep files apart. It turned out to be what makes `together` safe, and what makes a proof about one
   file a proof about the whole game.

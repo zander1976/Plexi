@@ -60,6 +60,13 @@ class Machines(unittest.TestCase):
         self.assertIn("files", self.machine.asked_by(self.at("save levels")))
         self.assertIn("other cores", self.machine.asked_by(self.at("dots.speed")))
 
+    def test_the_c_in_between(self):
+        text = self.machine.one_line(self.at("root"))
+        self.assertIn("In C", text)
+        self.assertLess(text.index("In C"), text.index("root_("))
+        self.assertLess(text.index("root_("), text.index("For the processor"))
+        self.assertNotIn("n_data", text.partition("For the processor")[0])         # nothing of another line
+
     def test_words(self):
         for text, kind, many in (("ldr s0, [x8]", "read", False), ("ldp q0, q1, [x8]", "read", True), ("fadd.4s v0, v0, v1", "math", True),
                                  ("fdiv s1, s2, s3", "slow", False), ("b.ne LBB1_2", "jump", False), ("bl _malloc", "call", False),

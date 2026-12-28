@@ -585,6 +585,8 @@ Nothing here is far from what the processor does. A layout is bytes after each o
 
 And if something is still too slow, there is a door: `outside` calls C, and so also anything you tuned by hand.
 
+Why is one line fast and another slow? `python3 lessons.py` lets you guess first, and then measures it on your own computer. It is about C as much as about tiny.
+
 ## 13. Read a game
 
     python3 read.py examples/meadow 60

@@ -20,6 +20,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 test_language.py               check the language rules
     python3 test_lexer.py                  compare the lexer written in tiny with the Python one
     python3 prove.py examples/crates       do functions keep what they promise, whatever goes in?
+    python3 lessons.py                     how a computer really works: guess, measure, and why
     python3 read.py examples/meadow 60     a game as a story, and play it by writing moves
     python3 contract.py examples/village   what is between the files, on one page
     python3 machine.py examples/village    what goes to the system, and the instructions for each line
@@ -366,6 +367,14 @@ are fine when they go in. It cannot follow memory, loops or text yet, and it can
 
 A file can promise something about its memory in a `contract`, also about every item, like `all.health > 0`. `prove.py` then looks if every turn of that
 file keeps it, whatever others say. That is enough for the whole game, see [PROOFS.md](PROOFS.md). All ten promises of `examples/village` are proven.
+
+## To write better C, too
+
+`lessons/` has seven short pages. Each has two ways in C to get the same answer. You guess which one is faster, your own computer measures it, and then the page
+says why, what to take along to C, and how tiny makes you think about it. For example: following pointers through a mixed list was more than 100 times
+slower here than walking through an array.
+
+`machine.py GAME FILE:LINE` shows one line three times: in tiny, in C, and as instructions with what they mean.
 
 ## When two things meet
 

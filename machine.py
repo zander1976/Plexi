@@ -2,7 +2,7 @@
 
     python3 machine.py examples/village                     what asks the system for something, and the longest lines
     python3 machine.py examples/village gnomes              every line of gnomes.tiny, with how much work it is
-    python3 machine.py examples/village gnomes:140          the instructions of one line, with what they mean
+    python3 machine.py examples/village gnomes:140          one line in tiny, in C, and as instructions, with what they mean
     python3 machine.py examples/village gnomes:140 -O1      the same, but built in another way
 
 This is the code of `play.py GAME release`. It needs clang, which is what a Mac has. report.py says which lines take the time.
@@ -67,14 +67,35 @@ def is_many(text):
 
 
 def assembly(path, extra=()):
-    """The text that clang makes of a game, as it is when you give it away."""
+    """(the C of a game, what clang makes of it), as it is when you give it away."""
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         parts = write_c(read_files(path), path.stem, folder, knows_lines=True, at=home(path), is_silent=True)
         flags = [word for word in parts.game if not word.endswith(".c")]
         subprocess.run(["cc", *flags, "-w", "-O3", "-g", "-DTINY_CHECKS=0", "-fno-asynchronous-unwind-tables", *extra, "-S", "-o",
                         str(folder / "code.s"), str(folder / f"{path.stem}.c")], check=True)
-        return (folder / "code.s").read_text(errors="replace")
+        return (folder / f"{path.stem}.c").read_text(), (folder / "code.s").read_text(errors="replace")
+
+
+def lines_of_c(text):
+    """{(file, line): {function: lines of C}}"""
+    found, where, name, before, depth = defaultdict(lambda: defaultdict(list)), None, None, "", 0
+    for row in text.splitlines():
+        marked = re.match(r'\s*#line (\d+) "(\w+)\.(\w+)"', row)
+        if marked:
+            where = (marked[2], int(marked[1])) if marked[3] == "tiny" else None
+            continue
+        depth_before, depth = depth, depth + row.count("{") - row.count("}")
+        if row == "{" and depth_before == 0:
+            name = (re.findall(r"(\w+)\(", before) or [None])[0]
+            if where and name:
+                found[where][name].append(before)
+        elif depth == 0:
+            name = None
+        elif where and name and row.strip():
+            found[where][name].append(row)
+        before = row
+    return found
 
 
 def take_apart(text):
@@ -102,7 +123,8 @@ def take_apart(text):
 class Machine:
     def __init__(self, path, extra=()):
         self.path, self.name = path, path.stem
-        self.functions = take_apart(assembly(path, extra))
+        c, text = assembly(path, extra)
+        self.c, self.functions = lines_of_c(c), take_apart(text)
         self.source = {file: text.splitlines() for file, text in read_files(path).items()}
         self.known = {}
 
@@ -155,6 +177,12 @@ class Machine:
         if not found:
             return "\n".join(out + ["There are no instructions of this line. Either it says nothing to do, or clang found a way without it."])
         name, code = next(iter(found.items()))
+        ways = self.c.get(where, {})
+        in_c = ways.get(name) or max(ways.values(), key=len, default=[])
+        if in_c:
+            least = min(len(row) - len(row.lstrip()) for row in in_c)
+            out += ["In C", "", *[f"    {row[least:]}" for row in in_c], ""]
+        out += ["For the processor", ""]
         for text in code:
             kind, words = meaning_of(text)
             calls = [n for n in re.findall(r"\b_([A-Za-z_]\w*)", text)]

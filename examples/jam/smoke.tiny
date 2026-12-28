@@ -1,0 +1,28 @@
+// What cars leave behind.
+
+layout puff {
+    vec3  place
+    vec3  speed
+    float size
+    float life                  // from 1 to 0
+}
+
+memory {
+    puffs = room for 600 puff, packed by field
+    made  = int
+}
+
+when jam announces drove_off as it {
+    n = 0
+    repeat until n == 5 or count(puffs) >= 600 {
+        made = made + 1
+        add puff(it.place + vec3(luck(made, 1) - 0.5, 0.4, 0), vec3(luck(made, 2) - 0.5, luck(made, 3) * 0.8, 0), 8 + luck(made, 4) * 10, 1) to puffs
+        n = n + 1
+    }
+}
+
+def update() {
+    puffs.place = puffs.place + puffs.speed * step
+    puffs.life = puffs.life - step * 1.8
+    remove puffs where life <= 0
+}

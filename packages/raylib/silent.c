@@ -37,6 +37,7 @@ void raylib_words_around(const char *what, vec3 middle, float size, vec3 color)
 void raylib_number(int32_t what, vec3 corner, float size, vec3 color) { SEEN((float)what, XYZ(corner), size, XYZ(color)); }
 vec3 raylib_mouse(void) { return made_up_mouse(); }
 bool raylib_is_clicked(void) { return made_up_click(); }
+bool raylib_is_held(void) { return made_up_click(); }
 bool raylib_is_down(const char *key) { return made_up_down(key_called(key)); }
 bool raylib_is_pressed(const char *key) { return key_called(key) < 0; }
 

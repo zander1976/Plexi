@@ -23,6 +23,7 @@ outside raylib {
 
     def mouse() -> vec3
     def is_clicked() -> bool                                    // only in the frame when it goes down
+    def is_held() -> bool                                       // as long as the button, or a finger, is down
     def is_down(text key) -> bool                               // "a", "7", "left", "space", "enter", "shift", "f5"
     def is_pressed(text key) -> bool                            // only in the frame when it goes down
 

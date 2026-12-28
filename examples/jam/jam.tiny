@@ -1,0 +1,381 @@
+// The street: 8 by 8 places, and a car on each. A place is a number from 0 to 63, row after row.
+
+constant wide      = 8
+constant places    = 64
+constant car_kinds = 6
+constant all_moves = 20                 // in a level
+
+layout car {
+    int   number                        // never used again
+    int   kind
+    int   is_bus
+    vec3  place                         // what you see: columns and rows, but also in between
+    float size
+    float turn                          // a little shake, from -1 to 1
+}
+
+// What the street announces
+
+layout drove_off {
+    vec3 place
+    int  kind
+    int  chain                          // the first cars that go are 1, and what falls together after that is 2, 3, ...
+}
+
+layout refused { int who }
+
+layout finished { int is_won }
+
+memory {
+    cars    = room for 200 car, named by number
+    street  = 64 int(-1)                // which car is on each place, or -1
+    leaves  = 64 int                    // 1 for a car that goes, 2 for one that becomes a bus
+    made    = int
+    chosen  = int(-1)                   // the place you touched first
+    quiet   = float                     // seconds since you did something
+
+    level   = int(1)
+    points  = int
+    moves   = int
+    chain   = int
+    banner  = int                       // 1 a new level, 2 won, 3 lost, 4 nobody can move
+    showing = float                     // how far the banner is there, from 0 to 1
+}
+
+// Places
+
+def row_of(int spot) -> int { return as_int(as_float(spot) / 8) }
+
+def column_of(int spot) -> int { return spot - row_of(spot) * wide }
+
+def spot_at(int column, int row) -> int {
+    spot = -1
+    when column >= 0 and column < wide and row >= 0 and row < wide { spot = column + row * wide }
+    return spot
+}
+
+def seen_at(int spot) -> vec3 { return vec3(as_float(column_of(spot)), as_float(row_of(spot)), 0) }
+
+def kind_at(int spot) -> int {
+    kind = -1
+    when spot >= 0 { find cars as it named street.spot { kind = it.kind } }
+    return kind
+}
+
+def is_next_to(int a, int b) -> bool {
+    across = column_of(a) - column_of(b)
+    down = row_of(a) - row_of(b)
+    return a >= 0 and b >= 0 and across * across + down * down == 1
+}
+
+def goal_of(int now) -> int { return 600 + now * 200 }
+
+// Three of the same
+
+// How many of this kind stand in this direction, one after another? The place `gone` does not count.
+def in_a_row(int spot, int across, int down, int kind, int gone) -> int {
+    found = 0
+    column = column_of(spot) + across
+    row = row_of(spot) + down
+    here = spot_at(column, row)
+    repeat until here < 0 or here == gone or kind_at(here) != kind {
+        found = found + 1
+        column = column + across
+        row = row + down
+        here = spot_at(column, row)
+    }
+    return found
+}
+
+// Would a car of this kind be one of three here?
+def fits(int spot, int kind, int gone) -> bool {
+    across = in_a_row(spot, -1, 0, kind, gone) + in_a_row(spot, 1, 0, kind, gone)
+    down = in_a_row(spot, 0, -1, kind, gone) + in_a_row(spot, 0, 1, kind, gone)
+    return kind >= 0 and (across >= 2 or down >= 2)
+}
+
+def is_jammed() -> bool {               // nobody can go now
+    answer = 1 > 0
+    in order street as who at spot { when fits(spot, kind_at(spot), -1) { answer = 1 > 2 } }
+    return answer
+}
+
+def helps(int a, int b) -> bool {
+    return b >= 0 and (fits(b, kind_at(a), a) or fits(a, kind_at(b), b))
+}
+
+// Two places to swap, as x and y. x is -1 if there are none.
+def good_move(int first) -> vec3 {
+    answer = vec3(-1, -1, 0)
+    tried = 0
+    repeat until tried == places or answer.x >= 0 {
+        spot = tried + first
+        when spot >= places { spot = spot - places }
+        right = spot_at(column_of(spot) + 1, row_of(spot))
+        below = spot_at(column_of(spot), row_of(spot) + 1)
+        when helps(spot, below) { answer = vec3(as_float(spot), as_float(below), 0) }
+        when helps(spot, right) { answer = vec3(as_float(spot), as_float(right), 0) }
+        tried = tried + 1
+    }
+    return answer
+}
+
+// What one car can do
+
+def easy(float far) -> float { return far * far * (3 - far * 2) }
+
+story slide(int who, vec3 begin, vec3 goal) {
+    take 0.2 as far { cars.place = begin + (goal - begin) * easy(far) named who }
+}
+
+story drop(int who, vec3 begin, vec3 goal) {
+    take root(goal.y - begin.y) * 0.16 as far { cars.place = begin + (goal - begin) * (far * far) named who }
+    take 0.12 as far { cars.place = goal - vec3(0, far * (1 - far) * 0.3, 0) named who }
+}
+
+story drive_off(int who, float later) {
+    wait later
+    take 0.12 as far { cars.size = 1 + far * 0.25 named who }
+    find cars as it named who { announce drove_off(it.place, it.kind, chain) }
+    begin = vec3(0, 0, 0)
+    find cars as it named who { begin = it.place }
+    take 0.4 as far { cars.place = begin - vec3(0, far * far * 14, 0) named who }
+    remove cars named who
+}
+
+story shake(int who) {
+    take 0.4 as far { cars.turn = luck(as_int(far * 20), who) * 2 - 1 named who }
+    cars.turn = 0 named who
+}
+
+// What the whole street can do
+
+def is_still() -> bool { return count(slide) == 0 and count(drop) == 0 and count(drive_off) == 0 }
+
+def swap(int a, int b) {
+    one = street.a
+    other = street.b
+    street.a = other
+    street.b = one
+    slide(one, seen_at(a), seen_at(b))
+    slide(other, seen_at(b), seen_at(a))
+}
+
+// Everyone in this line of three or more goes. In a line of four, one stays as a bus.
+def mark_line(int spot, int across, int down) {
+    kind = kind_at(spot)
+    more = in_a_row(spot, across, down, kind, -1)
+    when kind >= 0 and more >= 2 and in_a_row(spot, -across, -down, kind, -1) == 0 {
+        n = 0
+        repeat until n > more {
+            here = spot + (across + down * wide) * n
+            when leaves.here == 0 { leaves.here = 1 }
+            n = n + 1
+        }
+        when more >= 3 {
+            here = spot + (across + down * wide)
+            leaves.here = 2
+        }
+    }
+}
+
+def mark() {
+    leaves = 0
+    in order street as who at spot {
+        mark_line(spot, 1, 0)
+        mark_line(spot, 0, 1)
+    }
+    in order street as who at spot {                        // a bus takes its row along
+        find cars as it named who where is_bus == 1 and leaves.spot > 0 {
+            leaves.spot = 1
+            column = 0
+            repeat until column == wide {
+                here = column + row_of(spot) * wide
+                when leaves.here == 0 { leaves.here = 1 }
+                column = column + 1
+            }
+        }
+    }
+}
+
+def send_away() {
+    n = 0
+    in order street as who at spot {
+        when leaves.spot == 1 {
+            drive_off(who, as_float(n) * 0.03)
+            street.spot = -1
+            points = points + 10 * chain
+            n = n + 1
+        }
+        when leaves.spot == 2 {
+            cars.is_bus = 1 named who
+            shake(who)
+            points = points + 20 * chain
+        }
+    }
+}
+
+def new_car(vec3 place) {
+    add car(made, as_int(luck(made, main.ticks) * as_float(car_kinds)), 0, place, 1, 0) to cars
+    made = made + 1
+}
+
+// From the bottom of each column up: whoever is there drops to the lowest free place, and new cars come after them.
+def close_gaps() {
+    column = 0
+    repeat until column == wide {
+        free = wide - 1
+        row = wide - 1
+        repeat until row < 0 {
+            spot = spot_at(column, row)
+            when street.spot >= 0 {
+                when free > row {
+                    goal = spot_at(column, free)
+                    street.goal = street.spot
+                    drop(street.spot, seen_at(spot), seen_at(goal))
+                    street.spot = -1
+                }
+                free = free - 1
+            }
+            row = row - 1
+        }
+        above = -1
+        repeat until free < 0 {
+            spot = spot_at(column, free)
+            begin = vec3(as_float(column), as_float(above) - 0.3, 0)
+            street.spot = made
+            drop(made, begin, seen_at(spot))
+            new_car(begin)
+            above = above - 1
+            free = free - 1
+        }
+        column = column + 1
+    }
+}
+
+// The game itself
+
+story show(int which) {
+    banner = which
+    take 0.25 as far { showing = easy(far) }
+    wait 1.3
+    take 0.25 as far { showing = 1 - easy(far) }
+    banner = 0
+}
+
+// Cars go as long as there are three of the same, and then there must be something left to do.
+story settle() {
+    close_gaps()
+    wait until is_still()
+    repeat until is_jammed() {
+        chain = chain + 1
+        mark()
+        send_away()
+        wait until count(drive_off) == 0
+        close_gaps()
+        wait until is_still()
+    }
+    pair = good_move(0)
+    when pair.x < 0 {
+        wait show(4)
+        wait clean_street()
+        wait settle()
+    }
+}
+
+story clean_street() {
+    in order street as who at spot { when who >= 0 { drive_off(who, as_float(spot) * 0.012) } }
+    street = -1
+    wait until count(drive_off) == 0
+}
+
+story new_level() {
+    points = 0
+    moves = all_moves
+    chain = 0
+    wait show(1)
+    wait clean_street()
+    wait settle()
+    points = 0
+}
+
+story play(int a, int b) {
+    swap(a, b)
+    wait until is_still()
+    choose {
+        when is_jammed() {
+            announce refused(street.a)
+            swap(a, b)
+            wait until is_still()
+        }
+        otherwise {
+            moves = moves - 1
+            chain = 0
+            wait settle()
+            choose {
+                when points >= goal_of(level) {
+                    announce finished(1)
+                    wait show(2)
+                    level = level + 1
+                    wait new_level()
+                }
+                when moves == 0 {
+                    announce finished(0)
+                    wait show(3)
+                    level = 1
+                    wait new_level()
+                }
+                otherwise { }
+            }
+        }
+    }
+}
+
+// You
+
+def touched_place() -> int {
+    column = (main.finger.place.x - street_left) / place_size
+    row = (main.finger.place.y - street_top) / place_size
+    spot = -1
+    when column >= 0 and row >= 0 { spot = spot_at(as_int(column), as_int(row)) }
+    return spot
+}
+
+def listen() {
+    spot = touched_place()
+    when main.finger.is_new == 1 or (main.finger.is_down == 1 and chosen >= 0) {
+        quiet = 0
+        choose {
+            when is_next_to(chosen, spot) {
+                play(chosen, spot)
+                chosen = -1
+            }
+            when main.finger.is_new == 1 { chosen = spot }
+            otherwise { }
+        }
+    }
+}
+
+def help() {
+    quiet = quiet + step
+    when quiet > 6 {
+        quiet = 3
+        pair = good_move(as_int(luck(1, main.ticks) * 63))
+        a = as_int(pair.x)
+        b = as_int(pair.y)
+        when a >= 0 {
+            shake(street.a)
+            shake(street.b)
+        }
+    }
+}
+
+def is_your_turn() -> bool { return count(play) == 0 and count(new_level) == 0 }
+
+def update() {
+    when made == 0 and is_your_turn() { new_level() }
+    when is_your_turn() {
+        listen()
+        help()
+    }
+}

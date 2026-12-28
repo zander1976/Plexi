@@ -1,0 +1,64 @@
+// Jam. The street is full of cars, and three of the same can drive away together.
+// Drag a car to the one next to it, or tap one and then the other. Four in a row make a bus, and a bus takes its whole
+// row along.
+//
+//   jam       the street, and the rules. Everything that takes time is a story there
+//   screen    what it looks like
+//   smoke     what cars leave behind
+//   sounds    what it sounds like
+
+use raylib
+
+constant step = 0.0166667
+
+layout finger_now {
+    vec3 place
+    int  is_new                 // it just came down
+    int  is_down
+}
+
+memory {
+    over   = int
+    again  = int
+    spare  = float
+    ticks  = int
+    finger = finger_now
+}
+
+def start() { }
+
+def as_number(bool is_so) -> int {
+    answer = 0
+    when is_so { answer = 1 }
+    return answer
+}
+
+def step_world() {
+    ticks = ticks + 1
+    together {
+        jam.update()
+        smoke.update()
+        sounds.update()
+    }
+    finger.is_new = 0
+}
+
+// The world, without anyone to see it
+def live(float dt) {
+    spare = spare + dt
+    repeat until spare < step {
+        step_world()
+        spare = spare - step
+    }
+}
+
+def update(float dt) {
+    finger.place = raylib.mouse()
+    finger.is_down = as_number(raylib.is_held())
+    when raylib.is_clicked() { finger.is_new = 1 }
+    again = as_number(raylib.is_pressed("r"))
+    over = as_number(raylib.wants_to_stop())
+    live(dt)
+    sounds.play()
+    screen.draw()
+}

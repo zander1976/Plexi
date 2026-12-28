@@ -263,7 +263,7 @@ class Checker:
     def add_mailboxes(self, file):
         program = self.programs[file]
         told = {node.layout: node.line for node in program.listeners if node.sender is None}
-        news = {node.message.name: node.line for node in find_all([program.functions, program.listeners], tree.Announce)}
+        news = {node.message.name: node.line for node in find_all([program.functions, program.listeners, program.stories], tree.Announce)}
         for kind, wanted, words in (("told", told, f"{file}'s {{}} messages"), ("news", news, f"{file}'s {{}} news")):
             for layout, line in wanted.items():
                 if layout not in self.layouts:

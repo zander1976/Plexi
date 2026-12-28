@@ -1,0 +1,29 @@
+// The world remembers what was loud, and main plays it when the world stands still.
+
+memory {
+    honks = int
+    high  = float
+    nopes = int
+    ends  = int                 // 1 lost, 2 won
+}
+
+when jam announces drove_off as it {
+    honks = honks + 1
+    high = 0.7 + as_float(it.kind) * 0.06 + as_float(it.chain) * 0.12
+}
+
+when jam announces refused as it { nopes = nopes + 1 }
+
+when jam announces finished as it { ends = it.is_won + 1 }
+
+def update() { }
+
+def play() {
+    when honks > 0 { raylib.play("sounds/honk.wav", 0.35, high) }
+    when nopes > 0 { raylib.play("sounds/nope.wav", 0.5, 1) }
+    when ends == 1 { raylib.play("sounds/lost.wav", 0.6, 1) }
+    when ends == 2 { raylib.play("sounds/won.wav", 0.6, 1) }
+    honks = 0
+    nopes = 0
+    ends = 0
+}

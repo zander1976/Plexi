@@ -1,0 +1,181 @@
+// What it looks like. A car is drawn from above, with a few boxes and circles.
+
+constant street_left = 256.0
+constant street_top  = 36.0
+constant place_size  = 66.0
+
+def middle_of(vec3 place) -> vec3 {
+    return vec3(street_left + (place.x + 0.5) * place_size, street_top + (place.y + 0.5) * place_size, 0)
+}
+
+def part_of(vec3 middle, float size, float x, float y, float width, float height, vec3 color) {
+    raylib.box(vec3(middle.x + (x - width / 2) * size, middle.y + (y - height / 2) * size, 0), width * size, height * size, color)
+}
+
+def color_of(int kind) -> vec3 {
+    color = vec3(0.93, 0.93, 0.95)                      // 5, the white van
+    when kind == 0 { color = vec3(0.98, 0.78, 0.12) }   // taxi
+    when kind == 1 { color = vec3(0.16, 0.38, 0.85) }   // police
+    when kind == 2 { color = vec3(0.86, 0.16, 0.14) }   // fire truck
+    when kind == 3 { color = vec3(0.25, 0.68, 0.32) }   // jeep
+    when kind == 4 { color = vec3(0.62, 0.28, 0.78) }   // race car
+    return color
+}
+
+def draw_wheels(vec3 at_middle, float size, float x, float y) {
+    dark = vec3(0.06, 0.06, 0.07)
+    part_of(at_middle, size, -x, -y, 7, 12, dark)
+    part_of(at_middle, size, x, -y, 7, 12, dark)
+    part_of(at_middle, size, -x, y, 7, 12, dark)
+    part_of(at_middle, size, x, y, 7, 12, dark)
+}
+
+def draw_details(int kind, vec3 m, float s) {
+    glass = vec3(0.12, 0.17, 0.24)
+    white = vec3(0.96, 0.96, 0.98)
+    choose {
+        when kind == 0 {                                // checkers, and a sign
+            part_of(m, s, 0, -8, 24, 9, glass)
+            part_of(m, s, 0, 15, 22, 6, glass)
+            part_of(m, s, 0, 3, 18, 8, vec3(0.1, 0.1, 0.1))
+            part_of(m, s, -4, 3, 6, 4, vec3(1, 0.9, 0.4))
+            part_of(m, s, 5, 3, 6, 4, vec3(1, 0.9, 0.4))
+        }
+        when kind == 1 {                                // white doors, and lights that take turns
+            part_of(m, s, 0, 4, 32, 16, white)
+            part_of(m, s, 0, -9, 24, 8, glass)
+            part_of(m, s, 0, 16, 22, 6, glass)
+            blink = luck(as_int(as_float(main.ticks) / 12), 5)
+            part_of(m, s, -6, 3, 10, 6, vec3(1, 0.2 + blink * 0.4, 0.2))
+            part_of(m, s, 6, 3, 10, 6, vec3(0.3, 0.6 - blink * 0.4, 1))
+        }
+        when kind == 2 {                                // a ladder
+            part_of(m, s, 0, -16, 26, 7, glass)
+            part_of(m, s, -6, 6, 3, 34, white)
+            part_of(m, s, 6, 6, 3, 34, white)
+            part_of(m, s, 0, -4, 12, 3, white)
+            part_of(m, s, 0, 4, 12, 3, white)
+            part_of(m, s, 0, 12, 12, 3, white)
+        }
+        when kind == 3 {                                // open, with a spare wheel
+            part_of(m, s, 0, -8, 26, 5, glass)
+            part_of(m, s, 0, 4, 24, 16, vec3(0.15, 0.4, 0.2))
+            part_of(m, s, -6, 4, 8, 9, vec3(0.6, 0.45, 0.3))
+            part_of(m, s, 6, 4, 8, 9, vec3(0.6, 0.45, 0.3))
+            raylib.circle(m + vec3(0, 20, 0) * s, 8 * s, vec3(0.08, 0.08, 0.08))
+            raylib.circle(m + vec3(0, 20, 0) * s, 3 * s, vec3(0.6, 0.6, 0.6))
+        }
+        when kind == 4 {                                // stripes and a wing
+            part_of(m, s, -4, 0, 4, 50, white)
+            part_of(m, s, 4, 0, 4, 50, white)
+            part_of(m, s, 0, 0, 18, 13, glass)
+            part_of(m, s, 0, 24, 38, 5, vec3(0.4, 0.15, 0.55))
+        }
+        otherwise {                                     // a van, mostly roof
+            part_of(m, s, 0, -17, 26, 7, glass)
+            part_of(m, s, 0, 6, 24, 30, vec3(0.8, 0.82, 0.86))
+            part_of(m, s, 0, 6, 16, 5, vec3(0.95, 0.4, 0.2))
+        }
+    }
+}
+
+def draw_bus(vec3 m, float s, vec3 color) {
+    draw_wheels(m, s, 18, 17)
+    part_of(m, s, 0, 0, 40, 60, color)
+    part_of(m, s, 0, 0, 34, 54, color * 0.8)
+    part_of(m, s, 0, -23, 32, 7, vec3(0.12, 0.17, 0.24))
+    n = 0
+    repeat until n == 3 {
+        part_of(m, s, 0, -10 + as_float(n) * 14, 28, 7, vec3(1, 0.95, 0.75))
+        n = n + 1
+    }
+}
+
+def draw_car(car it) {
+    middle = middle_of(it.place) + vec3(it.turn * 3, 0, 0)
+    color = color_of(it.kind)
+    part_of(middle + vec3(3, 5, 0), it.size, 0, 0, 38, 56, vec3(0.13, 0.14, 0.16))
+    choose {
+        when it.is_bus == 1 { draw_bus(middle, it.size, color) }
+        otherwise {
+            draw_wheels(middle, it.size, 16, 15)
+            part_of(middle, it.size, 0, 0, 34, 46, color)
+            part_of(middle, it.size, 0, 0, 28, 54, color)
+            part_of(middle, it.size, -10, -26, 6, 3, vec3(1, 1, 0.8))
+            part_of(middle, it.size, 10, -26, 6, 3, vec3(1, 1, 0.8))
+            draw_details(it.kind, middle, it.size)
+        }
+    }
+}
+
+def draw_street() {
+    raylib.box(vec3(street_left - 8, street_top - 8, 0), place_size * 8 + 16, place_size * 8 + 16, vec3(0.75, 0.75, 0.72))
+    raylib.box(vec3(street_left, street_top, 0), place_size * 8, place_size * 8, vec3(0.2, 0.21, 0.24))
+    column = 1
+    repeat until column == wide {
+        row = 0
+        repeat until row == wide {
+            raylib.box(vec3(street_left + as_float(column) * place_size - 1, street_top + (as_float(row) + 0.3) * place_size, 0),
+                       2, place_size * 0.4, vec3(0.42, 0.42, 0.4))
+            row = row + 1
+        }
+        column = column + 1
+    }
+    when jam.chosen >= 0 {
+        corner = middle_of(jam.seen_at(jam.chosen)) - vec3(place_size / 2, place_size / 2, 0)
+        raylib.box(corner, place_size, place_size, vec3(0.45, 0.47, 0.35))
+    }
+}
+
+def draw_side() {
+    raylib.words("JAM", vec3(24, 28, 0), 72, vec3(0.98, 0.78, 0.12))
+    raylib.words("three of the same drive away", vec3(26, 100, 0), 14, vec3(0.65, 0.7, 0.75))
+    raylib.words("level", vec3(26, 150, 0), 20, vec3(0.65, 0.7, 0.75))
+    raylib.number(jam.level, vec3(130, 144, 0), 32, vec3(1, 1, 1))
+    raylib.words("moves", vec3(26, 200, 0), 20, vec3(0.65, 0.7, 0.75))
+    raylib.number(jam.moves, vec3(130, 194, 0), 32, vec3(1, 1, 1))
+    raylib.words("points", vec3(26, 250, 0), 20, vec3(0.65, 0.7, 0.75))
+    raylib.number(jam.points, vec3(130, 244, 0), 32, vec3(1, 1, 1))
+    raylib.words("goal", vec3(26, 300, 0), 20, vec3(0.65, 0.7, 0.75))
+    raylib.number(jam.goal_of(jam.level), vec3(130, 294, 0), 32, vec3(1, 1, 1))
+    bar = as_float(jam.points) / as_float(jam.goal_of(jam.level))
+    when bar > 1 { bar = 1 }
+    raylib.box(vec3(26, 344, 0), 200, 14, vec3(0.1, 0.12, 0.15))
+    raylib.box(vec3(26, 344, 0), 200 * bar, 14, vec3(0.3, 0.8, 0.4))
+    when jam.chain > 1 {
+        raylib.words("honk honk!", vec3(26, 400, 0), 26, vec3(0.98, 0.5, 0.2))
+        raylib.words("times", vec3(26, 440, 0), 20, vec3(0.65, 0.7, 0.75))
+        raylib.number(jam.chain, vec3(100, 432, 0), 40, vec3(1, 1, 1))
+    }
+}
+
+def draw_banner() {
+    y = 300 - (1 - jam.showing) * 400
+    raylib.box(vec3(street_left - 8, y - 60, 0), place_size * 8 + 16, 120, vec3(0.05, 0.06, 0.1))
+    middle = vec3(street_left + place_size * 4, y - 14, 0)
+    below = middle + vec3(0, 44, 0)
+    choose {
+        when jam.banner == 1 {
+            raylib.words_around("Rush hour!", middle, 48, vec3(1, 0.85, 0.3))
+            raylib.words_around("get enough cars out in 20 moves", below, 20, vec3(0.8, 0.85, 0.9))
+        }
+        when jam.banner == 2 { raylib.words_around("The road is free!", middle, 48, vec3(0.5, 1, 0.5)) }
+        when jam.banner == 3 {
+            raylib.words_around("Stuck", middle, 48, vec3(1, 0.4, 0.3))
+            raylib.words_around("back to level 1", below, 20, vec3(0.8, 0.85, 0.9))
+        }
+        otherwise { raylib.words_around("Nobody can move. All out!", middle, 34, vec3(1, 0.85, 0.3)) }
+    }
+}
+
+def draw() {
+    raylib.begin(800, 600, "Jam", vec3(0.16, 0.2, 0.25))
+    draw_street()
+    in order jam.cars as it where size <= 1 and place.y > -0.99 { draw_car(it) }
+    in order smoke.puffs as it { raylib.circle(middle_of(it.place), it.size * (1.4 - it.life), vec3(0.75, 0.75, 0.78) * (0.4 + it.life * 0.5)) }
+    in order jam.cars as it where size > 1 { draw_car(it) }                     // whoever drives off is above the rest
+    raylib.box(vec3(street_left - 8, 0, 0), place_size * 8 + 16, street_top - 8, vec3(0.16, 0.2, 0.25))
+    draw_side()
+    when jam.banner > 0 { draw_banner() }
+    raylib.show()
+}

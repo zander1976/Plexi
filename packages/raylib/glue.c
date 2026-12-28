@@ -135,6 +135,11 @@ bool raylib_is_clicked(void)
     return host_rehearses ? made_up_click() : is_open && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 }
 
+bool raylib_is_held(void)
+{
+    return host_rehearses ? made_up_click() : is_open && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+}
+
 bool raylib_is_down(const char *key)
 {
     int number = key_called(key);

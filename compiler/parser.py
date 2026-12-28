@@ -173,13 +173,14 @@ class Parser:
         self.expect("as")
         items.append(self.name("a name for the first one").text)
         self.expect_word("meets")
+        only_nearest = self.now.text == "nearest" and self.is_name(self.after) and self.after.text != "as" and self.next() is not None
         groups.append(self.memory_name())
         self.expect("as")
         items.append(self.name("a name for the second one").text)
         self.expect_word("within")
         within = self.expression()
         where = self.expression() if self.accept("where") else None
-        return tree.Meeting(groups, items, within, where, self.block(self.statement), line)
+        return tree.Meeting(groups, items, within, where, self.block(self.statement), line, only_nearest)
 
     def message(self):
         line = self.now.line

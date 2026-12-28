@@ -1,5 +1,11 @@
 // The world remembers what was loud, and main plays it when the world stands still. What is far away is not so loud.
 
+contract {
+    shows play
+    told chopped
+    uses camera, kegs, land, main, raylib, things, town
+}
+
 memory {
     chop = float
     boom = float

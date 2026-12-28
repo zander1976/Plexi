@@ -232,6 +232,11 @@ when told pay as it { """ + what + " }"
                 line = next(line for line in done.stdout.splitlines() if "bank: " in line)
                 self.assertEqual(line.split()[0], wanted, done.stdout)
 
+    def test_a_whole_game(self):
+        done = subprocess.run([sys.executable, HERE / "prove.py", HERE / "examples/meadow"], capture_output=True, text=True)
+        self.assertEqual({line.split()[0] for line in done.stdout.splitlines()}, {"yes"}, done.stdout + done.stderr)
+        self.assertEqual(done.stdout.count("every turn keeps it"), 7)
+
     def judged(self, code):
         with tempfile.TemporaryDirectory() as name:
             path = Path(name) / "t.tiny"

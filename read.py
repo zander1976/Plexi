@@ -108,7 +108,7 @@ class Book:
         self.out = []
         self.numbers = {}                   # layout -> [(path, type)]
         self.counts, self.values, self.words = {}, {}, []
-        self.told, self.most = Counter(), Counter()
+        self.told, self.most, self.first = Counter(), Counter(), {}
         self.strange, self.happened, self.last = [], [0], 0
         self.items = {}
 
@@ -203,6 +203,7 @@ class Book:
             elif what == "count":
                 name, count = rest[0], int(rest[1])
                 self.most[name] = max(self.most[name], count)
+                self.first.setdefault(name, count)
                 is_told = name in has_words or self.tells_all or not has_words      # what is only there to draw is not a story
                 if is_told and self.counts.get(name) != count and (count or self.counts.get(name)):
                     lines.append(f"{self.module.shown[name]}: " + (f"{self.counts[name]} became {count}" if name in self.counts else str(count)))
@@ -266,7 +267,7 @@ class Book:
             out.append(f"  Never happened: {', '.join(never)}")
         for name, most in self.most.items():
             group = self.module.groups[name]
-            if group.is_room and most >= group.count * 0.9:
+            if group.is_room and most >= group.count * 0.9 > self.first[name]:         # a group that begins full is meant like that
                 self.add_strange(f"{self.module.shown[name]} is almost full: {most} of {group.count}")
         out += [f"  Strange: {words}" for words in self.strange]
         return "\n".join(out)

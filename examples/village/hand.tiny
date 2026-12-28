@@ -1,5 +1,10 @@
 // What you mean when you touch something.
 
+contract {
+    shows buttons, placing, under
+    uses camera, gnomes, land, main, orcs, space, things, town
+}
+
 layout button {
     int  what                                       // a kind of building, or one of the two below
     vec3 corner

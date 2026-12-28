@@ -1,0 +1,44 @@
+// What happens when two things meet. The two do not know each other. Only this file knows both.
+
+contract {
+    uses dog, score, sheep, wolves
+}
+
+when dog.all as dog meets sheep.all as sheep within 70 {
+    tell sheep scared(sheep.number, dog.place, fear_of(dog))
+}
+
+when dog.all as dog meets wolves.all as wolf within 60 {
+    tell wolves chased(wolf.number, dog.place)
+}
+
+when wolves.all as wolf meets sheep.all as sheep within 45 {
+    tell sheep scared(sheep.number, wolf.place, fear_of(wolf))
+}
+
+when wolves.all as wolf meets nearest sheep.all as sheep within 12 where wolf.is_hungry {
+    tell wolves catches(wolf.number, sheep.number)
+}
+
+when wolves.all as one meets wolves.all as other within 60 {       // every two of them, once
+    tell wolves crowded(one.number, other.place)
+    tell wolves crowded(other.number, one.place)
+}
+
+when wolves.all as wolf meets nearest sheep.all as sheep within 400 where wolf.is_hungry {
+    tell wolves smells(wolf.number, sheep.place)
+}
+
+when score.doors as door meets sheep.all as sheep within 34 {
+    tell sheep went_home(sheep.number)
+}
+
+// One word for two kinds of things. What it is given says which one.
+def fear_of(dog it) -> float { return 0.3 }
+def fear_of(wolf it) -> float {
+    fear = 0.1
+    when it.is_hungry { fear = 0.22 }
+    return fear
+}
+
+def update() { }

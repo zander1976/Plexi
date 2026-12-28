@@ -1,0 +1,77 @@
+// They eat, and run away from whatever comes too close.
+
+contract {
+    shows all
+    told bitten, went_home, scared
+    announces is_home, lost
+    uses main, vec3
+    promises count(all) <= 40
+    promises all.life > 0
+    promises all.life <= 3
+}
+
+layout woolly {
+    says "sheep {number} {is_afraid: eats, runs} at {place}, life {life}"
+    int  number
+    vec3 place
+    vec3 speed
+    int  life
+    bool is_afraid
+}
+layout bitten {
+    says "a wolf bites sheep {number}"
+    int number
+}
+layout scared {                                     // by something in this place
+    says ""
+    int  number
+    vec3 by
+    float how_much
+}
+layout went_home {                                  // it stands in the door
+    says ""
+    int number
+}
+layout is_home {
+    says "sheep {number} is home"
+    int number
+}
+layout lost {
+    says "sheep {number} is gone"
+    int number
+}
+
+memory { all = room for 40 woolly, packed by field, named by number, near by place }
+
+def start() {
+    count i below 40 {
+        when count(all) < 40 { add woolly(i, vec3(80 + luck(i, 1) * 480, 60 + luck(i, 2) * 480, 0), vec3, 3, false) to all }
+    }
+}
+
+when told bitten as it { all.life = all.life - 1 named it.number where life > 0 }
+
+when told went_home as it {
+    find all as one named it.number { announce is_home(one.number) }
+    remove all named it.number                                  // so if it is told twice, it still happens once
+}
+
+when told scared as it {
+    find all as one at i named it.number {
+        all.i.speed = one.speed + (one.place - it.by).way() * it.how_much
+        all.i.is_afraid = true
+    }
+}
+
+def update() {
+    in order all as it where life == 0 { announce lost(it.number) }
+    remove all where life <= 0
+    each all as me at i {
+        speed = me.speed * 0.9 + vec3(luck(i, main.ticks) - 0.5, luck(i, main.ticks + 7) - 0.5, 0) * 0.1
+        find all as other where other.number != me.number nearest to me.place within 16 {
+            speed = me.speed + (me.place - other.place).way() * 0.25        // not on top of each other
+        }
+        place = (me.place + me.speed).inside_the_fence()
+        is_afraid = me.speed.length() > 0.7
+    }
+}

@@ -1,5 +1,14 @@
 // Trees and buildings. Each has a number that never changes, so a gnome can remember which one is his.
 
+contract {
+    shows all, beside, is_free, reach_of
+    told built, hit, planned
+    announces broken, finished
+    uses gnomes, land, main, space
+    promises all.health > 0
+    promises all.done <= 1
+}
+
 layout thing {
     says "thing {number}: a {kind: , tree, house, tower, mill} at {place}, {health} of {most} left, done {done}"
     int   number
@@ -103,12 +112,12 @@ when told hit as it {
 
 def update() {
     when main.again { start() }
-    remove all where health <= 0
+    remove all where not (health > 0)               // also if it is not a number any more
     all.shake = all.shake * 0.88
     when rest(main.ticks, 300) == 0 and count(all) < 150 {              // new trees, but slowly
         here = vec3(luck(main.ticks, 22) - 0.5, 0, luck(main.ticks, 23) - 0.5) * 66
         when is_free(here, 1) and here.length() > 14 { make(a_tree, here, 3, 0.05) }
     }
     all.done = all.done + 0.0006 where kind == a_tree and done < 1
-    all.done = 1 where done > 1
+    all.done = 1 where not (done <= 1)
 }

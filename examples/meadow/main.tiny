@@ -1,0 +1,26 @@
+// Bring the sheep home. You are the dog. Sheep run away from you, and wolves do too.
+//
+// This small game shows how files fit together. Sheep know nothing about wolves, wolves know nothing about dogs, and rules.tiny
+// says what happens when they meet. Read the contracts first: they are all you need to know to change one of the files.
+
+use raylib
+
+contract {
+    shows finger, over, ticks
+    uses dog, picture, raylib, rules, score, sheep, wolves
+}
+
+constant wide = 900
+constant high = 600
+
+memory {
+    finger = vec3
+    over   = bool
+}
+
+def listen() {
+    finger = raylib.mouse()
+    over = raylib.wants_to_stop()
+}
+
+def draw() { picture.draw() }

@@ -67,6 +67,7 @@ class Meeting:          # when orcs.all as orc meets kegs.all as keg within 1.5 
     where: object
     body: list
     line: int
+    only_nearest: bool = False      # each of the first group only meets the one that is closest
 
 
 @dataclass
@@ -265,6 +266,7 @@ class Find:             # find bodies as it at i where kind == is_beer nearest a
     otherwise: list
     line: int
     names: object = None
+    has_bare_fields: bool = True
 
 
 @dataclass

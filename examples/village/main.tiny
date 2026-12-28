@@ -14,6 +14,11 @@
 use raylib
 use space
 
+contract {
+    shows again, finger, scroll, ticks, turn, wheel
+    uses camera, gnomes, hand, kegs, land, letters, orcs, raylib, screen, sounds, things, town
+}
+
 constant wide = 1000
 constant high = 640
 

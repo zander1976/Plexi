@@ -1,5 +1,10 @@
 // An island with hills. It is made once, and after that everybody only asks how high it is.
 
+contract {
+    shows apart, aside, dry_place, dry_step, flat, ground, high_at, is_dry, on_ground
+    uses shapes, space
+}
+
 constant half_size = 40                             // from the middle to the edge
 
 memory { ground = room for 6400 quad, packed by item }

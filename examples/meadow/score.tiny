@@ -1,0 +1,27 @@
+// Who is home, and who is not coming any more.
+
+contract {
+    shows colors, doors, numbers
+    uses sheep
+    promises numbers.0 >= 0
+    promises numbers.1 >= 0
+}
+
+layout door { vec3 place }
+
+memory {
+    doors   = 1 door
+    numbers = 2 int                                 // home, and lost
+    colors  = 2 vec3
+}
+
+def start() {
+    doors.place = vec3(850, 300, 0)
+    colors.0 = vec3(0.3, 0.9, 0.4)
+    colors.1 = vec3(1, 0.35, 0.3)
+}
+
+when sheep announces is_home as it { when numbers.0 < 1000 { numbers.0 = numbers.0 + 1 } }
+when sheep announces lost as it { when numbers.1 < 1000 { numbers.1 = numbers.1 + 1 } }
+
+def update() { }

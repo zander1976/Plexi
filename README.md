@@ -20,6 +20,9 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 test_language.py               check the language rules
     python3 test_lexer.py                  compare the lexer written in tiny with the Python one
     python3 prove.py examples/crates       do functions keep what they promise, whatever goes in?
+    python3 read.py examples/meadow 60     a game as a story, and play it by writing moves
+    python3 contract.py examples/village   what is between the files, on one page
+    python3 machine.py examples/village    what goes to the system, and the instructions for each line
     python3 test_prove.py                  does the prover calculate like the real program?
     python3 report.py examples/crates      where does the time go, and why?
     python3 test_report.py                 does the report count what really happens?
@@ -361,6 +364,18 @@ They are used three times:
 What a proof does not say: that you promised the right thing, or that floats that are infinite or not a number
 are fine when they go in. It cannot follow memory, loops or text yet, and it can run out of time. Then it says so.
 
+A file can promise something about its memory in a `contract`, also about every item, like `all.health > 0`. `prove.py` then looks if every turn of that
+file keeps it, whatever others say. That is enough for the whole game, see [PROOFS.md](PROOFS.md). All ten promises of `examples/village` are proven.
+
+## When two things meet
+
+    when wolves.all as wolf meets nearest sheep.all as sheep within 12 where wolf.is_hungry {
+        tell wolves catches(wolf.number, sheep.number)
+    }
+
+This is in a third file, so wolves and sheep do not have to know each other. `examples/meadow` is a small game that is made like this, with a contract
+in every file. Two functions can have one name if they are for different kinds of things: `fear_of(dog it)` and `fear_of(wolf it)`.
+
 ## The report
 
     python3 report.py examples/crates
@@ -396,8 +411,9 @@ The levels of pong are drawings in `examples/pong/levels`. For a new one, add a 
 
 ## How long memory lives
 
-There is no stack and no heap to think about. All memory that you name is there from the start, with a place you can look up. The tables
-that `named by`, `near by` and `touching by` use, and room for messages from many cores, do come from the heap of C. They are kept and
+There is no stack and no heap to think about. All memory that you name is there from the start, with a place you can look up, and so are the
+tables that `named by`, `near by` and `touching by` use. `tiny.py` prints the total. Files, sorting more than 32 things, what touches what, and
+messages from many cores do use the heap of C, because nobody knows how much that will be. Most of that is kept and
 used again. What can end is a
 time: a level, a menu, a step. So memory can say for how long it is.
 

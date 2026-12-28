@@ -247,7 +247,7 @@ def judge_contract(module, file, seconds, solver):
         if example is None:
             out.append(("?", promise.words, f"not proven{', ' * bool(name)}{module.shown.get(name, name)}: {words}"))
         else:
-            out.append(("?", promise.words, f"{module.shown[name]} may not keep it" + (f", for example if {example}" if example else "")))
+            out.append(("?", promise.words, f"{module.shown[name]} may not keep it: {words}" + (f". For example if {example}" if example else "")))
     return out
 
 
@@ -269,7 +269,7 @@ def main():
         print(f"{sys.argv[1]}, {error}")
         return 1
     for function in module.functions:           # what is from the contract comes at the end
-        if function.file in module.kept and module.shown[function.name].rpartition(".")[2] == "update" and function.name not in module.hidden:
+        if function.file in module.kept and function.name not in module.hidden and module.shown[function.name].endswith("update"):
             function.promises = function.promises[:-len(module.kept[function.file])]
     # What together made are copies of functions that are here already.
     functions = [f for f in module.functions if f.name not in module.hidden and

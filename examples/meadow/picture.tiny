@@ -1,0 +1,26 @@
+// Everything you see.
+
+contract {
+    shows draw
+    uses dog, raylib, score, sheep, vec3, wolves
+}
+
+def draw() {
+    raylib.begin(wide, high, "Meadow", vec3(0.16, 0.3, 0.16))
+    in order score.doors as it { raylib.circle(it.place, 34, vec3(0.45, 0.3, 0.18)) }
+    in order sheep.all as it {
+        raylib.circle(it.place, 8, vec3(0.93, 0.93, 0.88) * (0.4 + as_float(it.life) * 0.2))
+        raylib.circle(it.place + it.speed.way() * 7, 4, vec3(0.15, 0.13, 0.13))
+    }
+    in order wolves.all as it {
+        color = vec3(0.4, 0.42, 0.5)
+        when it.is_hungry { color = vec3(0.85, 0.3, 0.25) }
+        raylib.circle(it.place, 10, color)
+        raylib.circle(it.place + it.speed.way() * 9, 5, color * 0.7)
+    }
+    in order dog.all as it { raylib.circle(it.place, 11, vec3(0.95, 0.7, 0.3)) }
+    in order score.numbers as number, score.colors as color at i {
+        raylib.number(number, vec3(20 + as_float(i) * 70, 14, 0), 30, color)
+    }
+    raylib.show()
+}

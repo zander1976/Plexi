@@ -1,5 +1,15 @@
 // Everyone who works for you. All of them decide at the same time, and each only changes himself. What he does to others he tells them.
 
+contract {
+    shows all
+    told hit, newcomer, pick, send
+    announces died
+    uses land, main, orcs, sounds, space, things, town
+    promises count(all) <= most_gnomes
+    promises all.health > 0
+    promises all.busy >= 0
+}
+
 layout gnome {
     says "gnome {number} {job: rests, walks, chops, brings wood, builds, fights} at {place}, health {health}"
     int   number
@@ -90,8 +100,8 @@ when told hit as it { all.health = all.health - it.amount named it.number }
 
 def update() {
     when main.again { start() }
-    in order all as it where health <= 0 { announce died(it.place) }
-    remove all where health <= 0
+    in order all as it where not (health > 0) { announce died(it.place) }
+    remove all where not (health > 0)
     when town.is_over { all.job = rests }
     each all as me {
         to = me.goal

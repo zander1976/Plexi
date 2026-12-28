@@ -454,9 +454,11 @@ class Checker:
         where, places = node.where, (None, None)
         if names[0] == names[1]:
             places = ("first_", "second_")
-            once = tree.Binary("<", tree.Path([places[0]], node.line), tree.Path([places[1]], node.line), node.line)
+            once = tree.Binary("!=" if node.only_nearest else "<", tree.Path([places[0]], node.line), tree.Path([places[1]], node.line), node.line)
             where = once if where is None else tree.Binary("and", once, where, node.line)
-        inner = tree.InOrder(node.groups[1], other, places[1], where, node.body, node.line, tree.NearestTo(here, node.within), [], False)
+        near = tree.NearestTo(here, node.within)
+        inner = tree.Find(node.groups[1], other, places[1], where, near, node.body, [], node.line, has_bare_fields=False) if node.only_nearest else \
+            tree.InOrder(node.groups[1], other, places[1], where, node.body, node.line, near, [], False)
         return tree.InOrder(node.groups[0], one, places[0], None, [inner], node.line)
 
     def place_of(self, name, line):
@@ -1042,7 +1044,7 @@ class FunctionChecker:
             self.fixed.add(node.place)
         where = None
         if node.where is not None:
-            outer, self.where_item = self.where_item, node.item
+            outer, self.where_item = self.where_item, node.item if node.has_bare_fields else None
             where = self.one(node.where, "bool", node.line)
             self.where_item = outer
         nearest = self.nearest(node, name, where)

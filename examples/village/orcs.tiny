@@ -1,5 +1,14 @@
 // They come over the sea, walk to the closest building, and break it. If a gnome is closer, he is first.
 
+contract {
+    shows all
+    told hit, landing
+    uses gnomes, kegs, land, main, sounds, space, things
+    promises count(all) <= 200
+    promises all.health > 0
+    promises all.busy >= 0
+}
+
 layout orc {
     says "orc {number} at {place}, health {health} of {most}"
     int   number
@@ -45,7 +54,7 @@ when kegs announces bang as it { all.health = all.health - 5 where land.apart(pl
 
 def update() {
     when main.again { start() }
-    remove all where health <= 0
+    remove all where not (health > 0)
     each all as me {
         to = vec3
         stop_at = 0.5

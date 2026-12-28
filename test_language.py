@@ -2031,6 +2031,36 @@ def update() {
             self.assertEqual(len(answers), 1, (many, packing, near))
             self.assertGreater(len(answers.pop()), 10)
 
+    def test_only_the_nearest(self):
+        rules = self.RULES.replace("meets keg.all", "meets nearest keg.all").replace("meets orc.all", "meets nearest orc.all")
+        by_hand = """layout note { int a
+ int b }
+memory { notes = room for 30000 note
+ twins = room for 30000 note }
+def far(vec3 a, vec3 b) -> float { return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z) }
+def update() {
+ in order orc.all as o { find keg.all as k where (k.kind == o.kind or k.kind == 1) and far(k.place, o.place) <= o.reach * o.reach nearest far(k.place, o.place) {
+   add note(o.number, k.number) to notes
+   tell keg seen(k.number, 1) } }
+ in order orc.all as o at i { find orc.all as k at j where i != j and far(k.place, o.place) <= 9.0 nearest far(k.place, o.place) { add note(o.number, k.number) to twins } }
+}
+"""
+        self.assertEqual(self.notes(rules), self.notes(by_hand))
+
+    def notes(self, rules):
+        files = {"main": self.MAIN.replace("TOGETHER", ""), "rules": rules + "layout seen { int number\n int kind }\nlayout seen_orc { int number\n int kind }\n"}
+        for name, seed in (("orc", 1), ("keg", 50)):
+            text = self.THINGS.replace("ORC", name + "_thing").replace("PACKING", "item").replace("NEAR", ", near by place").replace("MANY", "200").replace("SEED", str(seed))
+            text = text.replace("all.it.number.kind = it.kind", "all.kind = it.kind where number == it.number")
+            files[name] = text.replace("told seen", "told seen_orc") if name == "orc" else text
+        header, source = compile_text(files, "t")
+        show = "".join(f'for (int i = 0; i < t_rules_{g}_count(); i++) printf("%d,%d ", t_rules_{g}_get(i).a, t_rules_{g}_get(i).b);' for g in ("notes", "twins"))
+        with tempfile.TemporaryDirectory() as folder:
+            result = build_and_run(Path(folder), header, source, "t_start(); for (int n = 0; n < 3; n++) t_turn();" + show)
+        self.assertEqual(result.stderr, "")
+        self.assertGreater(len(result.stdout), 100)
+        return result.stdout
+
     def test_errors(self):
         for rule, message in {
             "when orc.all as o meets nobody.all as k within 1 { }": "not a group in memory",

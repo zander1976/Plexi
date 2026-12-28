@@ -1,5 +1,9 @@
 // Buttons, words and bars, on top of the world.
 
+contract {
+    uses camera, gnomes, hand, orcs, raylib, things, town
+}
+
 memory { flat = room for 900 quad, packed by item }
 
 def box(vec3 corner, float wide_x, float high_y, vec3 color) {

@@ -10,6 +10,7 @@ Memory begins as anything it could be. A loop is followed once, from any state i
 the loop changes, except what the contract of the file promises. So such a promise has to be true again after every round. That
 works because of one rule of tiny: only the owner changes memory. Nobody else can break the promise, so nobody else is looked at."""
 import struct
+import time
 
 import z3
 
@@ -96,10 +97,13 @@ class Every:
 class Follower:
     """Follows one function. Collects everything that must be true on the way."""
 
-    def __init__(self, module, function, keeps=(), at_the_start=False, without=()):
+    def __init__(self, module, function, keeps=(), at_the_start=False, without=(), is_rough=False):
         """keeps are promises of a contract. Then this is about those, and nothing else. without has (promise, line): a promise that
         is not true all the time in the loop in that line, so there we do not count on it."""
         self.without = without
+        # Rough: what floats become after adding or dividing can be anything, and so can the answer of a function. That is much
+        # less to think about. What is true then is always true.
+        self.is_rough = is_rough
         self.module, self.function, self.keeps = module, function, keeps
         self.always = []            # true for what is unknown, wherever we are
         self.is_quiet = False       # only what comes out matters now, and duties were there already
@@ -559,6 +563,10 @@ class Follower:
         work = getattr(self, "value_" + type(node).__name__.lower(), None)
         if work is None:
             raise CannotFollow("it looks at text")
+        if self.is_rough and node.type in ("float", *matrix.LAYOUTS) and isinstance(node, (meaning.Binary, meaning.Basic, meaning.Unary)) \
+                and not (isinstance(node, meaning.Binary) and isinstance(node.right, meaning.Const) and node.op in "+-") or \
+                self.is_rough and isinstance(node, meaning.Call) and node.type is not None:
+            return self.new(node.type, "something")
         return work(node, names, here, function)
 
     def value_const(self, node, *_):
@@ -732,6 +740,8 @@ def example(follower, model, words):
                 continue                        # it does not matter for this
             if name != "item":
                 seen[name] = in_words(told)     # the last time that we saw it
+    ours = lambda name: not name.startswith("count(") or name[6:-1] in words or name[6:-1].split(".")[0] == follower.function.file
+    seen = {name: value for name, value in seen.items() if ours(name)}
     first = sorted(seen, key=lambda name: (name.endswith("messages)"), name not in words))
     return ", ".join(f"{name} is {seen[name]}" for name in first[:5])
 
@@ -760,9 +770,19 @@ def prove(module, function, seconds):
 def prove_contract(module, promises, turns, starts, seconds):
     """Which promises of a file are true after every turn, all taken together? [None if proven, or (function, words, example)].
 
-    This begins with all of them, everywhere, and leaves out what is not kept. What is left at the end keeps itself."""
-    why, without = [None] * len(promises), {f.name: set() for f in turns}
-    again = True
+    First roughly, because that is quick. What cannot be proven like that gets a precise look."""
+    why = look_at_contract(module, promises, turns, starts, seconds, True)
+    if any(why):
+        precise = look_at_contract(module, promises, turns, starts, seconds, False)
+        why = [None if rough is None else found for rough, found in zip(why, precise)]
+    return why
+
+
+def look_at_contract(module, promises, turns, starts, seconds, is_rough):
+    """This begins with all of them, everywhere, and leaves out what is not kept. What is left at the end keeps itself."""
+    why, without, until = [None] * len(promises), {f.name: set() for f in turns}, time.monotonic() + seconds * (6 + 3 * len(promises))
+    done = {f.name: 0 for f in turns}       # how many of the questions about it have an answer that cannot change any more
+    again, first = True, {}                 # promise -> where it was not kept for the first time. That explains the most
     while again and None in why:
         again = False
         left = [i for i, reason in enumerate(why) if reason is None]
@@ -770,22 +790,32 @@ def prove_contract(module, promises, turns, starts, seconds):
             name = function.name
             try:
                 follower = Follower(module, function, [promises[i] for i in left], name in starts,
-                                    {(left.index(i), line) for i, line in without[name] if i in left})
+                                    {(left.index(i), line) for i, line in without[name] if i in left}, is_rough)
             except CannotFollow as reason:
                 return [reason_ or (name, str(reason), None) for reason_ in why]
-            for words, here, true, known, (at, line) in follower.duties:
+            for number_, (words, here, true, known, (at, line)) in enumerate(follower.duties):
+                if number_ < done[name]:
+                    continue
+                if time.monotonic() > until:
+                    return [reason_ or (name, "this takes too long", None) for reason_ in why]
                 solver = z3.SolverFor("QF_FPBV")
                 solver.set("timeout", int(seconds * 1000))
                 solver.add(*follower.facts(known), here, z3.Not(true))
                 answer = solver.check()
                 if answer == z3.unsat:
                     continue
+                if answer == z3.sat:
+                    first.setdefault((name, left[at]), (name, words, example(follower, solver.model(), words)))
                 if line is not None:
+                    # Nothing counted on it before this loop, so all before it is still right.
+                    done[name] = next(i for i, duty in enumerate(follower.duties) if duty[4][1] == line)
                     without[name].add((left[at], line))
                 else:
-                    why[left[at]] = (name, words, example(follower, solver.model(), words) if answer == z3.sat else None)
+                    done = {other: 0 for other in done}
+                    why[left[at]] = first.get((name, left[at]), (name, words, None))
                 again = True
                 break
             if again:
                 break
+            done[name] = len(follower.duties)
     return why

@@ -2,6 +2,11 @@
 //
 // A block is one mat4: pose.right, pose.up and pose.back are its sides, so they also say how big it is. pose.place is its middle.
 
+contract {
+    shows joint, light, on, standing
+    uses space
+}
+
 layout block {
     mat4 pose
     vec3 color

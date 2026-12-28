@@ -1,5 +1,12 @@
 // A tower throws a keg at the closest orc. It flies like everything that is thrown, and then it is not a keg any more.
 
+contract {
+    shows flying, pieces
+    announces bang, thrown
+    uses land, main, orcs, things
+    promises pieces.left > 0
+}
+
 layout keg {
     vec3 place
     vec3 speed
@@ -38,7 +45,7 @@ def update() {
     pieces.place = pieces.place + pieces.speed
     pieces.speed = pieces.speed - vec3(0, pull, 0)
     pieces.left = pieces.left - 0.025
-    remove pieces where left <= 0
+    remove pieces where not (left > 0)
     in order things.all as it where kind == a_tower and done >= 1 {
         when rest(main.ticks + it.number * 37, throw_time) == 0 and count(flying) < 200 {
             find orcs.all as one nearest to it.place within 14 {

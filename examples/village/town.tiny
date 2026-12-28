@@ -1,5 +1,13 @@
 // Wood, waves, winning and losing.
 
+contract {
+    shows has_won, houses, is_over, price, until_wave, wood
+    told brought, wish
+    announces too_poor, wave_comes
+    uses gnomes, main, orcs, things
+    promises wood >= 0
+}
+
 layout brought { says "a gnome brings {wood} wood"
     int wood }
 layout wish {                                       // hand would like this here
@@ -36,13 +44,14 @@ def houses() -> int {
     return amount
 }
 
-when told brought as it { wood = wood + it.wood }
+when told brought as it { when it.wood > 0 and it.wood < 10 and wood < 9999 { wood = wood + it.wood } }
 
 when told wish as it {
-    good = wood >= price(it.kind) and things.is_free(it.place, things.reach_of(it.kind)) and not is_over
+    cost = price(it.kind)
+    good = wood >= cost and cost > 0 and things.is_free(it.place, things.reach_of(it.kind)) and not is_over
     choose {
         when good {
-            wood = wood - price(it.kind)
+            wood = wood - cost
             tell things planned(it.kind, it.place)
         }
         otherwise { announce too_poor(it.kind) }

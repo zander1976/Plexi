@@ -1,5 +1,11 @@
 // Where you look from, and the other way around: what is under a dot on the screen.
 
+contract {
+    shows goal, on_land, on_level, on_screen, view
+    told pulled
+    uses land, main, space
+}
+
 layout pulled { vec3 by_how_much }
 
 constant height_seen = 0.11                         // in turns, from the bottom of the screen to the top

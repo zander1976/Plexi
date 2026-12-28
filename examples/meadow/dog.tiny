@@ -1,0 +1,21 @@
+// You.
+
+contract {
+    shows all
+    uses main, vec3
+}
+
+layout dog {
+    says "the dog is at {place}"
+    vec3 place
+}
+
+memory { all = 1 dog }                              // a group of one, so others can meet it
+
+def update() {
+    gap = main.finger - all.0.place
+    choose {
+        when gap.length() > 5 { all.place = all.0.place + gap.way() * 5 }
+        otherwise { all.place = main.finger }
+    }
+}

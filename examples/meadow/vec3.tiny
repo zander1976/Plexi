@@ -1,0 +1,21 @@
+// What a place or a way can do. The name of this file is the name of the layout, so v.length() finds it.
+
+def length(vec3 v) -> float {
+    promises result >= 0 or result != result
+    return root(v.x * v.x + v.y * v.y + v.z * v.z)
+}
+
+def way(vec3 v) -> vec3 {                           // the same direction, and 1 long
+    size = v.length()
+    out = vec3
+    when size > 0.0001 { out = v / size }
+    return out
+}
+
+def inside_the_fence(vec3 v) -> vec3 {
+    when v.x < 12 { v.x = 12 }
+    when v.x > 888 { v.x = 888 }
+    when v.y < 12 { v.y = 12 }
+    when v.y > 588 { v.y = 588 }
+    return v
+}

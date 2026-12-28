@@ -1,6 +1,10 @@
 // What everything looks like. All of it is blocks, also a gnome. Every part is put on another one, so if a gnome turns, his
 // arms and his hat come along: hat = gnome * where a hat is on a gnome.
 
+contract {
+    uses camera, gnomes, hand, kegs, land, main, orcs, raylib, shapes, space, things
+}
+
 constant eighth = 0.125                             // of a turn. A block that lies on its edge is a roof
 
 memory {

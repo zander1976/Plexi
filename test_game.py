@@ -16,7 +16,7 @@ from compiler import clock
 from play import HERE, build, build_outside, home
 
 FRAMES = "3000"
-GAMES = ["swarm.tiny", "pong.tiny", "pong", "orcs", "jam", "keg", "village"]
+GAMES = ["swarm.tiny", "pong.tiny", "pong", "orcs", "jam", "keg", "village", "meadow"]
 
 
 def plays_the_same(path):
@@ -185,7 +185,7 @@ def main():
     learns = it_learns()
     print("It learns, and the same every way:", "yes" if learns else "NO")
     tries = int(sys.argv[1]) if len(sys.argv) > 1 else 20
-    orders = all([together_is_safe(game, tries) for game in ("pong", "orcs", "jam", "keg", "village")])
+    orders = all([together_is_safe(game, tries) for game in ("pong", "orcs", "jam", "keg", "village", "meadow")])
     return 0 if all(same) and heap and each and travel and maps and learns and orders else 1
 
 

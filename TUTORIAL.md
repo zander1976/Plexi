@@ -147,8 +147,8 @@ points()                // 12
 
 A function without an arrow can change memory. So you see from the outside which ones do.
 
-There is no stack and no heap to think about, and nothing to give back. (What tiny itself needs to find things fast does come from the
-heap of C.) `room for 100 orc` is a row of 100 places, one after the
+There is no stack and no heap to think about, and nothing to give back. (Only files, sorting many things, and lists that
+nobody knows the length of use the heap of C.) `room for 100 orc` is a row of 100 places, one after the
 other. Its address is known before the program runs. `python3 tiny.py GAME` prints where every byte is.
 
 **To think about.** You have to say how many there can be. That feels like a limit, but a computer has one too. Here you meet it as a
@@ -243,6 +243,34 @@ everybody can only change himself. So it does not matter who is first, and it ru
 **To think about.** Most languages begin with one thing after another, and add the rest later, with locks. What if "all at once" is the
 ordinary case, and you only say so when the order matters? In tiny those are `each` and `in order`.
 
+Two lists can go along with each other. Number 1 of one comes with number 1 of the other:
+
+```tiny
+memory {
+    prices  = 3 int
+    amounts = 3 int
+    total   = int
+}
+def shop() {
+    count i below 3 {
+        prices.i = i + 1
+        amounts.i = 10
+    }
+    total = 0
+    in order prices as price, amounts as amount { total = total + price * amount }
+}
+```
+
+```do
+shop()
+```
+
+```ask
+total                   // 60
+```
+
+What if one is longer? Stopping at the end of the shortest would be easy, and it would hide a mistake. So the program stops, and says which list has how many.
+
 ## 7. Files that talk
 
 A file owns its memory. Everybody can read it, and only the owner changes it. If you want something from another file, you tell it.
@@ -302,6 +330,65 @@ matter which file is first.
 
 **To think about.** This is what people build by hand with events, signals and observers. It is also how a small operating system works:
 programs that own something, and messages between them. So maybe a game and an operating system are the same kind of thing.
+
+### When two things meet
+
+An orc walks into a keg. Is that about orcs or about kegs? It is about both, so it goes in a third file:
+
+```tiny
+// main.tiny
+def start() {
+    orcs.start()
+    kegs.start()
+}
+def turn() {
+    together {
+        orcs.update()
+        rules.update()
+    }
+}
+// orcs.tiny
+layout orc { int number
+    vec3 place
+    int life }
+layout ouch { int number
+    int amount }
+memory { all = room for 10 orc, named by number }
+def start() { count i below 3 { add orc(i, vec3(as_float(i) * 10, 0, 0), 9) to all } }
+when told ouch as it { all.life = all.life - it.amount named it.number }
+def update() { }
+// kegs.tiny
+layout keg { vec3 place
+    int beer }
+memory { all = room for 10 keg }
+def start() { add keg(vec3(11, 0, 0), 4) to all }
+// rules.tiny
+when orcs.all as orc meets kegs.all as keg within 1.5 {
+    tell orcs ouch(orc.number, strength(keg))
+}
+def strength(keg it) -> int { return it.beer }
+def strength(orc it) -> int { return it.life / 3 }
+def update() { }
+```
+
+```do
+start()
+turn()
+turn()
+```
+
+```ask
+orcs.all.0.life         // 9
+orcs.all.1.life         // 5
+```
+
+Orcs do not know that there are kegs. Take `rules.tiny` away and both still work. `meets nearest` only gives the closest one, and a group can meet itself:
+then every pair comes once.
+
+There are two functions called `strength` here. What you give says which one is meant. That is decided before the program runs, so it costs nothing.
+
+**A trap.** A message arrives one step later. If a wolf bites because `rules` saw that he is hungry, `rules` sees it again in the next step, and he bites
+twice. So let the one who owns the answer decide: tell the wolf that he *can* bite, and he tells the sheep. We made this mistake twice in one evening.
 
 ## 8. Things that take time
 
@@ -423,6 +510,44 @@ between(-5, 0, 1)       // 0
 A comment can lie. This cannot: while you play, every promise is checked, and `python3 prove.py` looks for a proof that no number in the
 world can break it.
 
+A whole file can promise something too, in its contract:
+
+```tiny
+// main.tiny
+def start() { bank.start() }
+def turn(int amount) {
+    tell bank pay(amount)
+    bank.update()
+}
+// bank.tiny
+contract {
+    shows gold
+    told pay
+    promises gold >= 0 and gold <= 1000
+}
+layout pay { int amount }
+memory { gold = int(5) }
+when told pay as it { when it.amount > 0 and it.amount < 100 and gold < 900 { gold = gold + it.amount } }
+def start() { }
+def update() { }
+```
+
+```do
+start()
+turn(20)
+turn(-20)
+```
+
+```ask
+bank.gold               // 25
+```
+
+Others can use only what it `shows`. It understands only what it says after `told`. If the code does something else, it does not compile, so a contract is never
+old. `python3 contract.py GAME` prints them for all files: a whole game on one page, also if nobody wrote a contract yet.
+
+And the promise can be proven. Only `bank` can change the memory of `bank`, so nobody has to look at the rest of the game. Try it without
+`it.amount > 0`: `prove.py` shows a number that breaks it.
+
 ## 11. Moving in three dimensions
 
 A `mat4` says where something is and how it stands. Its columns have names: `right`, `up`, `back` and `place`.
@@ -455,6 +580,25 @@ Nothing here is far from what the processor does. A layout is bytes after each o
 `each` is a loop, cut in pieces for the cores. You can look at every step:
 
     python3 tiny.py examples/village        the bytes, and the C, in build/village.c
+    python3 machine.py examples/village orcs:49     the instructions of one line, and what goes to the system
     python3 report.py examples/crates       which line takes how long, and which memory it waits for
 
 And if something is still too slow, there is a door: `outside` calls C, and so also anything you tuned by hand.
+
+## 13. Read a game
+
+    python3 read.py examples/meadow 60
+
+That plays 60 seconds without a window, and writes down what happens: "A wolf bites sheep 29." A layout can say how it is told:
+
+```tiny
+layout bitten { says "a wolf bites sheep {number}"
+    int number }
+def wound(bitten it) -> int { return it.number }
+```
+
+```ask
+wound(bitten(3))        // 3
+```
+
+Moves are lines with a time, like `2 tell gnomes send(chops, 60, vec3(5, 0, 12))`. So a person, or an AI, can play by reading and writing.

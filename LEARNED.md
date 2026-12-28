@@ -36,7 +36,18 @@
 - **A test only looks.** A random finger in `keg` pressed "save", and a map that ships with the game was changed. Try things on a copy.
 - **An allocator is a place.** It is a time. "Until the level is over" is what you want to say, and where the bytes are follows from that.
 
+- **Watching a game shows what is wrong.** Reading it showed more. In one evening of `read.py`: gnomes that stand idle after they built something, three
+  wolves on exactly the same spot, and every bite happening twice. None of that is easy to see on a screen.
+- **Generated code is as good as it looks in C.** `machine.py` showed 231 instructions for one plus. The code that shares work between cores was
+  copied into every line. In one place it is just as fast, and the program became smaller.
+- **A prover is right because it proves.** 600 random programs were compared with it. They found a mistake in the compiler, and planting a mistake in
+  the prover showed that the first version of the test was blind for loops.
+- **Health is a number.** Not if it is `not a number`. Then `health <= 0` is false too, and that thing can never die. The prover found this in four files
+  of the village. `not (health > 0)` is safe.
+
 ## What worked better than expected
+- One rule, only the owner changes memory, was made to keep files apart. It turned out to be what makes `together` safe, and what makes a proof about one
+  file a proof about the whole game.
 - `examples/learn` had every slope right the first time, to six digits. The formulas say "for every cell", and so does `each`.
 - The robot of `village` played a million and a half steps, and said why the game was too hard: gnomes went on chopping while an orc hit
   them. It also found one who was born in the water.

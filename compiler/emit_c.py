@@ -458,7 +458,9 @@ class FunctionEmitter:
     def lines(self):
         for statement in self.function.body:
             self.statement(statement)
-        body = ["    " + line for line in self.out]
+        text = "\n".join(self.out)            # hit(orc a, wall b) can be about what they are, and never look at b
+        body = [f"    (void){p.name};" for p in self.function.params if not re.search(rf"\b{p.name}\b", text)] + \
+            ["    " + line for line in self.out]
         part = "does_" if self.function.promises else ""
         lines = self.before + [self.emitter.signature(self.function, part), "{"] + body + ["}", ""]
         return lines + (self.checks() if part else [])

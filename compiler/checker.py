@@ -20,6 +20,7 @@ C_WORDS = set("""auto break case char const continue default do double else enum
 inline long register restrict short signed sizeof static struct switch typedef union unsigned void
 volatile while main
 """.split())
+TURNS = {"update", "start", "listen", "stepped", "draw"}      # of these, a file has only one
 CALLED = set(BASICS) | LIKE_CALLS          # what is written like a call, so no function or layout can have that name
 
 
@@ -40,6 +41,7 @@ class Checker:
         self.constants = {name: meaning.Const(str(value), "byte") for name, value in BYTES.items()}
         self.constants |= {word: meaning.Const(word, "bool") for word in ("true", "false")}
         self.sources = {}
+        self.same_name = {}             # function -> all that have this name, each for other kinds of things
         self.outside = {}               # library -> {C name: tree.Function}
         self.doors = {}                 # full name -> (C name, tree.Function)
         self.stories = {}               # full name -> tree.Story
@@ -118,7 +120,46 @@ class Checker:
 
     def add_function(self, file, function):
         self.cannot_be_called(function.name, function.line)
-        self.sources[self.own(file, function.name, function.line)] = function
+        full = self.full_name(file, function.name)
+        if full not in self.sources:
+            self.sources[self.own(file, function.name, function.line)] = function
+            self.same_name[full] = [full]
+            return
+        # The same word for other kinds of things. Which one is meant is clear from what it is given.
+        kinds = [p.type for p in function.params]
+        if function.name in TURNS or any([p.type for p in self.sources[name].params] == kinds for name in self.same_name[full]):
+            raise CompileError(function.line, f"the name '{function.name}' is already taken" + (
+                "" if function.name in TURNS else f", also for {self.words_for(kinds)}"))
+        name = f"{full}__{'_'.join(kinds) or 'nothing'}"
+        self.claim(name, function.line)
+        self.owners[name] = file
+        self.sources[name] = function
+        self.same_name[full].append(name)
+        for one in self.same_name[full]:
+            self.shown[one] = f"{'' if file == 'main' else file + '.'}{function.name}{self.words_for([p.type for p in self.sources[one].params])}"
+
+    @staticmethod
+    def words_for(kinds):
+        return f"({', '.join(kind or 'nothing' for kind in kinds)})"
+
+    def which(self, name, args, line):
+        """Of the functions with this name, the one for these kinds of things. It is decided here, so while running it costs nothing."""
+        names = self.same_name[name]
+        if len(names) == 1:
+            return name
+        fits = []
+        for one in names:
+            wanted = [p.type for p in self.sources[one].params]
+            if wanted == [a.type for a in args]:
+                return one
+            if len(wanted) == len(args) and all(a.type == w or w == "float" and a.type == "int" and isinstance(a, meaning.Const)
+                                                for a, w in zip(args, wanted)):
+                fits.append(one)
+        if len(fits) == 1:
+            return fits[0]
+        given, some = self.words_for([a.type for a in args]), " and ".join(self.shown[one] for one in fits or names)
+        raise CompileError(line, f"{given} fits both {some}. Write 1.0 for a float" if fits else
+                                 f"there is no '{self.sources[name].name}' for {given}. There is {some}")
 
     def cannot_be_called(self, name, line):
         if name in CALLED or name in self.layouts:
@@ -1248,8 +1289,8 @@ class FunctionChecker:
         places = [self.file, self.module.homes.get(kind), kind, *[package for user in (self.file, "main") for package, _ in self.module.programs[user].uses]]
         for file in places:
             full = self.module.full_name(file, name) if file in self.module.programs else None
-            made = self.module.sources.get(full)
-            if made and made.params and made.params[0].type == kind:
+            made = [self.module.sources[one] for one in self.module.same_name.get(full, [])]
+            if any(one.params and one.params[0].type == kind for one in made):
                 return tree.Call(name if file == self.file else f"{file}.{name}", [first, *node.args], node.line)
         if is_file:
             return node
@@ -1283,6 +1324,7 @@ class FunctionChecker:
         name = self.module.find(self.file, node.name)
         if name not in self.module.sources:
             raise CompileError(node.line, f"there is no function called '{node.name}'")
+        name = self.module.which(name, args, node.line)
         function = self.module.function(name, node.line)
         if function.changes and function.file != self.file != "main":
             raise CompileError(node.line, f"'{node.name}' changes things in {function.file}, and only main can "

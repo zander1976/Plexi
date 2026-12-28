@@ -2039,6 +2039,62 @@ def update() {
             self.assertIn(message, str(caught.exception))
 
 
+class SameName(unittest.TestCase):
+    """One word for different kinds of things. What it is given says which one."""
+    CODE = """layout orc { vec3 place
+ int life }
+layout wall { vec3 place
+ float high }
+memory { all = 3 orc, packed by PACKING
+ total = int }
+def hit(orc a, wall b) -> int { return 1 }
+def hit(orc a, orc b) -> int { return 2 + hit(a, wall) }
+def hit(wall a, orc b) -> int { return b.hit(a) * 10 }
+def hit() -> int { return 4 }
+def size(int n) -> float { return 1 }
+def size(float x) -> float { return x * 2 }
+def size(vec3 v) -> float { return v.x }
+def note(int n) { total = total + n }
+def note(orc a) { total = total + a.life }
+def go() { note(5)
+ all.life = 7
+ note(all.0) }
+def sizes() { all.place.x = all.life.size()
+ all.place.y = size(all.place.x) }
+"""
+
+    def test_says_which(self):
+        for packing in ("item", "field"):
+            main = """t_go(); t_sizes();
+            printf("%d %d %g %g", t_a(), t_total_get(0), t_all_get(1).place.y, t_all_get(1).place.x);"""
+            code = self.CODE.replace("PACKING", packing) + "def a() -> int { return hit(all.0, all.1) * 1000 + wall.hit(orc) * 10 + hit() }"
+            result = run(code, main, packing)
+            self.assertEqual((result.stdout + result.stderr).strip(), "3104 12 2 1")
+
+    def test_in_another_file(self):
+        files = {"main": """def start() { x = shapes.big(2.5) + shapes.big(1) + dot(1, 2, 3).big()
+ total = as_int(x) }
+memory { total = int }""", "shapes": """layout dot { float x
+ float y
+ float z }
+def big(int n) -> float { return as_float(n) }
+def big(dot d) -> float { return d.z }
+def big(float x) -> float { return x }"""}
+        header, source = compile_text(files, "t")
+        with tempfile.TemporaryDirectory() as folder:
+            result = build_and_run(Path(folder), header, source, 't_start(); printf("%d", t_total_get(0));')
+        self.assertEqual(result.stdout, "6")
+
+    def test_errors(self):
+        for code, message in {"def f() -> int { return hit(1, 2) }": "no 'hit' for (int, int). There is hit(orc, wall) and hit(orc, orc)",
+                              "def hit(orc x, wall y) { }": "already taken, also for (orc, wall)",
+                              "def two(int a, float b) { }\ndef two(float a, int b) { }\ndef f() { two(1, 2) }": "fits both",
+                              "def update() { }\ndef update(int n) { }": "already taken"}.items():
+            with self.subTest(code=code), self.assertRaises(CompileError) as caught:
+                run(self.CODE.replace("PACKING", "item") + code, "", "item")
+            self.assertIn(message, str(caught.exception))
+
+
 class Errors(unittest.TestCase):
     CASES = {
         "def f(int health) -> int { return things.health.n }": "both a field and a variable",

@@ -53,19 +53,16 @@ static void sort_rows_(int32_t *where, int32_t *rows, int32_t groups, int32_t co
     where[0] = 0;
 }
 
-MAYBE static void near_ready_(near_by_ *near, int32_t count, int32_t room, vec3 (*place)(int32_t), int32_t (*kind)(int32_t))
+MAYBE static void near_ready_(near_by_ *near, int32_t count, int32_t room, vec3 (*place)(int32_t), int32_t (*kind)(int32_t),
+                              uint8_t *memory)
 {
     if (!TINY_NEAR || near->fresh) {
         return;
     }
     if (!near->in_cells) {
         near->cells_room = room < MOST_ACROSS_ ? MOST_ACROSS_ : room;
-        near->cells = malloc((size_t)(near->cells_room + 1) * sizeof(int32_t));
-        near->in_cells = malloc((size_t)room * 3 * sizeof(int32_t));
-        if (!near->cells || !near->in_cells) {
-            fprintf(stderr, "not enough memory to find what is near\n");
-            exit(1);
-        }
+        near->cells = carve_(&memory, (size_t)near->cells_room + 1, sizeof(int32_t));
+        near->in_cells = carve_(&memory, (size_t)room * 3, sizeof(int32_t));
         near->in_kinds = near->in_cells + room;
     }
     int32_t *notes = near->in_cells + (size_t)room * 2;

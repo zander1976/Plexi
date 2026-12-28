@@ -6,7 +6,7 @@ from pathlib import Path
 from . import matrix, meaning
 from .checker import EVERYTHING, TOUCHING, find_all
 from .errors import CompileError
-from .report import size_of
+from .report import notes_for_names, notes_for_near, notes_for_touching, size_of
 
 C_TYPES = {"int": "int32_t", "float": "float", "bool": "bool", "byte": "uint8_t", None: "void"}
 
@@ -34,6 +34,14 @@ MAYBE static inline float luck_(int32_t a, int32_t b)
     x = (x ^ x >> 13) * 3266489909u;
     x ^= x >> 16;
     return (float)(x >> 8) * 0x1p-24f;
+}
+
+/* The next piece of memory that was set apart for notes. Every piece begins at a new line of the cache. */
+MAYBE static void *carve_(uint8_t **notes, size_t count, size_t each)
+{
+    void *piece = *notes;
+    *notes += (count * each + 63) / 64 * 64;
+    return piece;
 }
 
 MAYBE static inline float root_(float x) { return __builtin_sqrtf(x); }
@@ -379,16 +387,18 @@ class Emitter:
         else:
             out = [f"static _Alignas(64) {kind} {name}_data[{count}];"]
         out += [f"static int32_t {name}_count = {0 if group.is_room else count};"]
-        out += [f"static near_ {name}_near_;"] * (name in self.searched)
+        if name in self.searched:
+            out += [f"static near_ {name}_near_;",
+                    f"static _Alignas(64) uint8_t {name}_near_notes_[{notes_for_touching(count, size_of(group.type, self.module.layouts))}];"]
         if name in self.near:
             place, kind_field = (group.near + [None])[:2]
-            out += [f"static near_by_ {name}_by_;", f"static vec3 {name}_place_(int32_t row)", "{",
+            out += [f"static near_by_ {name}_by_;", f"static _Alignas(64) uint8_t {name}_by_notes_[{notes_for_near(count)}];", f"static vec3 {name}_place_(int32_t row)", "{",
                     f"    return {self.location(name, 'row', [place])};", "}"]
             if kind_field:
                 out += [f"static int32_t {name}_kind_(int32_t row)", "{", f"    return {self.location(name, 'row', [kind_field])};", "}"]
         if name in self.named:
             parts = [self.location(name, "row", [f]) for f in group.names] + ["0", "0"]
-            out += [f"static names_ {name}_names_;", f"static uint32_t {name}_mixed_(int32_t row)", "{",
+            out += [f"static names_ {name}_names_;", f"static _Alignas(64) uint8_t {name}_names_notes_[{notes_for_names(count)}];", f"static uint32_t {name}_mixed_(int32_t row)", "{",
                     f"    return mix_name_({', '.join(parts[:3])});", "}"]
         out += [""]
         read, write, size = self.door_signatures(name)
@@ -428,12 +438,12 @@ class Emitter:
 
     def names_ready(self, name):
         group = self.module.groups[name]
-        return f"names_ready_(&{name}_names_, {name}_count, {group.count}, {name}_mixed_);"
+        return f"names_ready_(&{name}_names_, {name}_count, {group.count}, {name}_mixed_, {name}_names_notes_);"
 
     def near_ready(self, name):
         group = self.module.groups[name]
         kind = f"{name}_kind_" if len(group.near) > 1 else "NULL"
-        return f"near_ready_(&{name}_by_, {name}_count, {group.count}, {name}_place_, {kind});"
+        return f"near_ready_(&{name}_by_, {name}_count, {group.count}, {name}_place_, {kind}, {name}_by_notes_);"
 
     def all_ready(self, value):
         """Before many cores look at the same memory, everything that helps to find things there has to be ready."""
@@ -447,7 +457,7 @@ class Emitter:
         for field in group.box:
             step = "vec3" if self.by_field(name) else kind
             places.append(f"&{self.location(name, 0, [field])}, sizeof({step})")
-        return f"find_touching_(&{name}_near_, {', '.join(places)}, {name}_count, {group.count}, sizeof({kind}));"
+        return f"find_touching_(&{name}_near_, {', '.join(places)}, {name}_count, {group.count}, sizeof({kind}), {name}_near_notes_);"
 
     def location(self, name, index, fields):
         if self.by_field(name):

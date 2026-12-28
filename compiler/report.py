@@ -14,6 +14,41 @@ def size_of(kind, layouts):
     return {"int": 4, "float": 4, "bool": 4, "byte": 1}[kind]
 
 
+# To find things quickly there are notes next to a group. How big those are is known before the program runs, so they are
+# memory like all other memory. Each piece begins at a new line of the cache, see carve_ in emit_c.py.
+
+def pieces(*bytes_):
+    return sum((size + 63) // 64 * 64 for size in bytes_)
+
+
+def notes_for_names(room):
+    buckets = 8
+    while buckets < room:
+        buckets *= 2
+    return pieces(buckets * 4, buckets * 4, room * 4)
+
+
+def notes_for_near(room):
+    return pieces((max(room, 256) + 1) * 4, room * 3 * 4)
+
+
+def notes_for_touching(room, each):
+    return pieces(room * 4, (room * 4 + 11) * 4, (room // 128 + 1) * 16, *[room * 4] * 3, room * each, *[(room + 4) * 4] * 7)
+
+
+def notes(module):
+    """{group: bytes}, only for what the program asks."""
+    from .emit_c import Emitter
+    asked, out = Emitter(module, "x"), {}
+    for name, group in module.groups.items():
+        room = group.count or 1
+        size = (notes_for_names(room) if name in asked.named else 0) + (notes_for_near(room) if name in asked.near else 0) + (
+            notes_for_touching(room, size_of(group.type, module.layouts)) if name in asked.searched else 0)
+        if size:
+            out[name] = size
+    return out
+
+
 def report(module):
     out = []
     copied = []
@@ -36,4 +71,8 @@ def report(module):
             start += size
     if copied:
         out.append(f"copied at the start of every together: {', '.join(copied)}")
+    sizes = {name: (group.count or 1) * size_of(group.type, module.layouts) for name, group in module.groups.items()}
+    copies, extra = sum(size for name, size in sizes.items() if name in module.hidden), sum(notes(module).values())
+    out.append(f"all together: {sum(sizes.values()) - copies:,} bytes for what is above, {copies:,} for copies and messages that are on their way, "
+               f"and {extra:,} to find things quickly. That is all there when the program starts")
     return "\n".join(out)

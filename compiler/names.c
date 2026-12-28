@@ -42,7 +42,7 @@ MAYBE static inline void named_one_more_(names_ *names, int32_t row, uint32_t mi
     }
 }
 
-MAYBE static void names_ready_(names_ *names, int32_t count, int32_t room, uint32_t (*mixed)(int32_t row))
+MAYBE static void names_ready_(names_ *names, int32_t count, int32_t room, uint32_t (*mixed)(int32_t row), uint8_t *notes)
 {
     if (!TINY_NAMES || (names->fresh && names->count == count)) {
         return;
@@ -52,13 +52,9 @@ MAYBE static void names_ready_(names_ *names, int32_t count, int32_t room, uint3
         while (names->buckets < room) {
             names->buckets *= 2;
         }
-        names->first = malloc((size_t)names->buckets * sizeof(int32_t));
-        names->last = malloc((size_t)names->buckets * sizeof(int32_t));
-        names->next = malloc((size_t)room * sizeof(int32_t));
-        if (!names->first || !names->last || !names->next) {
-            fprintf(stderr, "not enough memory to find things by name\n");
-            exit(1);
-        }
+        names->first = carve_(&notes, (size_t)names->buckets, sizeof(int32_t));
+        names->last = carve_(&notes, (size_t)names->buckets, sizeof(int32_t));
+        names->next = carve_(&notes, (size_t)room, sizeof(int32_t));
     }
     memset(names->first, -1, (size_t)names->buckets * sizeof(int32_t));
     names->count = 0;

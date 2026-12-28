@@ -47,15 +47,6 @@ static void no_memory_(void)
     exit(1);
 }
 
-static void *room_(size_t count, size_t each)
-{
-    void *made = calloc(count, each);
-    if (!made) {
-        no_memory_();
-    }
-    return made;
-}
-
 static inline vec3 middle_(const near_ *near, int32_t row)
 {
     return *(const vec3 *)(near->middles + near->middle_step * (size_t)row);
@@ -293,7 +284,7 @@ static void look_around_mixed_(int32_t first, int32_t last, const void *near)
 }
 
 static void find_touching_(near_ *near, const void *middles, size_t middle_step, const void *halves, size_t half_step,
-                           int32_t count, int32_t room, size_t each)
+                           int32_t count, int32_t room, size_t each, uint8_t *notes)
 {
     if (near->fresh) {
         return;
@@ -301,17 +292,17 @@ static void find_touching_(near_ *near, const void *middles, size_t middle_step,
     if (!near->rows) {
         size_t rows = (size_t)room;
         near->room = room;
-        near->cell_of = room_(rows, sizeof *near->cell_of);
-        near->start = room_(rows * 4 + 8 + 3, sizeof *near->start);
-        near->found = room_(rows / STRETCH_ + 1, sizeof *near->found);
-        near->stretch = room_(rows, sizeof *near->stretch);
-        near->first = room_(rows, sizeof *near->first);
-        near->amount = room_(rows, sizeof *near->amount);
-        near->scratch = room_(rows, each);
+        near->cell_of = carve_(&notes, rows, sizeof *near->cell_of);
+        near->start = carve_(&notes, rows * 4 + 8 + 3, sizeof *near->start);
+        near->found = carve_(&notes, rows / STRETCH_ + 1, sizeof *near->found);
+        near->stretch = carve_(&notes, rows, sizeof *near->stretch);
+        near->first = carve_(&notes, rows, sizeof *near->first);
+        near->amount = carve_(&notes, rows, sizeof *near->amount);
+        near->scratch = carve_(&notes, rows, each);
         for (int i = 0; i < 6; i++) {
-            near->spots[i] = room_(rows + 4, sizeof *near->spots[i]);       /* 4 more, because they are read in fours */
+            near->spots[i] = carve_(&notes, rows + 4, sizeof *near->spots[i]);       /* 4 more, because they are read in fours */
         }
-        near->rows = room_(rows + 4, sizeof *near->rows);
+        near->rows = carve_(&notes, rows + 4, sizeof *near->rows);
     }
     near->fresh = true;
     near->count = count;

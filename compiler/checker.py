@@ -1203,7 +1203,7 @@ class FunctionChecker:
         if is_file and first.parts[0] not in self.locals:
             return node
         kind = self.expression(first).type
-        places = [self.file, self.module.homes.get(kind), kind, *[package for package, _ in self.module.programs[self.file].uses]]
+        places = [self.file, self.module.homes.get(kind), kind, *[package for user in (self.file, "main") for package, _ in self.module.programs[user].uses]]
         for file in places:
             full = self.module.full_name(file, name) if file in self.module.programs else None
             made = self.module.sources.get(full)
@@ -1211,7 +1211,9 @@ class FunctionChecker:
                 return tree.Call(name if file == self.file else f"{file}.{name}", [first, *node.args], node.line)
         if is_file:
             return node
-        raise CompileError(node.line, f"there is no function '{name}' that begins with a {kind}")
+        others = [file for file in self.module.programs if file != "main" and self.module.full_name(file, name) in self.module.sources]
+        hint = f". There is one in {others[0]}, so write {others[0]}.{name}( )" if others else ""
+        raise CompileError(node.line, f"there is no function '{name}' that begins with a {kind}{hint}")
 
     def call(self, node):
         if node.before is not None:

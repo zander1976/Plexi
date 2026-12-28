@@ -1,0 +1,70 @@
+// Wood, waves, winning and losing.
+
+layout brought { int wood }
+layout wish {                                       // hand would like this here
+    int  kind
+    vec3 place
+}
+layout too_poor { int kind }
+layout wave_comes { int number }
+
+constant first_wave = 5400                          // steps, and 60 of those are a second
+constant between_waves = 4200
+constant houses_to_win = 12
+
+memory level {
+    wood     = int(6)
+    wave     = int
+    until_wave = int(5400)
+    is_over  = bool
+    has_won  = bool
+}
+
+def price(int kind) -> int {
+    wood_needed = 6
+    when kind == a_tower { wood_needed = 10 }
+    return wood_needed
+}
+
+def houses() -> int {
+    amount = 0
+    in order things.all as it where kind == a_house and done >= 1 { amount = amount + 1 }
+    return amount
+}
+
+when told brought as it { wood = wood + it.wood }
+
+when told wish as it {
+    good = wood >= price(it.kind) and things.is_free(it.place, things.reach_of(it.kind)) and not is_over
+    choose {
+        when good {
+            wood = wood - price(it.kind)
+            tell things planned(it.kind, it.place)
+        }
+        otherwise { announce too_poor(it.kind) }
+    }
+}
+
+when things announces finished as it where kind == a_house {
+    count i below 2 { tell gnomes newcomer(it.place + vec3(as_float(i) - 0.5, 0, 3)) }
+}
+
+when things announces broken as it where kind == a_mill { is_over = true }
+
+def update() {
+    when main.again { clear level }
+    when not is_over {
+        until_wave = until_wave - 1
+        when until_wave <= 0 {
+            wave = wave + 1
+            until_wave = between_waves
+            announce wave_comes(wave)
+            tell orcs landing(wave + wave * wave / 8, 6 + as_float(wave), wave)
+        }
+        when count(gnomes.all) == 0 and main.ticks > 10 { is_over = true }
+        when houses() >= houses_to_win {
+            is_over = true
+            has_won = true
+        }
+    }
+}

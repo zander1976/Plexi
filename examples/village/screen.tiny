@@ -4,16 +4,15 @@
 constant eighth = 0.125                             // of a turn. A block that lies on its edge is a roof
 
 memory {
-    blocks = room for 6000 block, packed by item
-    sides  = room for 36000 quad, packed by item
+    blocks = room for 12000 block, packed by item
+    sides  = room for 72500 quad, packed by item
 }
 
 def put(mat4 pose, vec3 color) { add block(pose, color) to blocks }
 
-def draw_gnome(mat4 body, int number, float swing) {
+def draw_gnome(mat4 body, int number, float swing, float chop, int wood) {
     coat = vec3(0.25 + luck(number, 5) * 0.5, 0.2 + luck(number, 6) * 0.3, 0.3 + luck(number, 7) * 0.5)
     hat = vec3(0.82, 0.16, 0.14)
-    when number == 0 { hat = vec3(0.2, 0.7, 0.25) }
     skin = vec3(0.95, 0.73, 0.58)
     dark = vec3(0.23, 0.17, 0.14)
     white = vec3(0.95, 0.94, 0.9)
@@ -32,13 +31,62 @@ def draw_gnome(mat4 body, int number, float swing) {
     put(shapes.on(top, vec3(0, 0.44, 0.05), vec3(0.08, 0.12, 0.08)), hat)
     count i below 2 {                               // left and right
         side = as_float(i * 2 - 1)
-        arm = shapes.joint(body, vec3(side * 0.31, 0.74, 0), sideways, swing * side)
+        up = swing * side
+        when chop > 0 and i == 1 { up = 0.12 + chop * 0.4 }
+        arm = shapes.joint(body, vec3(side * 0.31, 0.74, 0), sideways, up)
+        when chop > 0 and i == 1 {                  // his axe
+            put(shapes.on(arm, vec3(0, -0.44, -0.55), vec3(0.06, 0.06, 0.7)), dark * 1.6)
+            put(shapes.on(arm, vec3(0, -0.56, -0.86), vec3(0.05, 0.28, 0.2)), vec3(0.7, 0.72, 0.76))
+        }
         put(shapes.on(arm, vec3(0, -0.36, 0), vec3(0.13, 0.38, 0.15)), coat * 0.88)
         put(shapes.on(arm, vec3(0, -0.46, 0), vec3(0.12, 0.1, 0.13)), skin)
         leg = shapes.joint(body, vec3(side * 0.13, 0.32, 0), sideways, -swing * side)
         put(shapes.on(leg, vec3(0, -0.3, 0), vec3(0.17, 0.3, 0.18)), vec3(0.3, 0.32, 0.45))
         put(shapes.on(leg, vec3(0, -0.32, -0.05), vec3(0.18, 0.12, 0.3)), dark)
     }
+    when wood > 0 { put(body * space.moved(vec3(0, 0.95, 0.32)) * space.turned(vec3(0, 1, 0), 0.25) * space.sized(vec3(0.24, 0.24, 1.1)), vec3(0.5, 0.33, 0.2)) }
+}
+
+def draw_orc(mat4 body, int number, float swing, float chop) {
+    skin = vec3(0.35, 0.55, 0.25) * (0.85 + luck(number, 8) * 0.3)
+    leather = vec3(0.36, 0.24, 0.16)
+    iron = vec3(0.5, 0.52, 0.56)
+    bone = vec3(0.93, 0.9, 0.78)
+    sideways = vec3(1, 0, 0)
+    put(shapes.on(body, vec3(0, 0.45, 0), vec3(0.8, 0.75, 0.5)), leather)
+    put(shapes.on(body, vec3(0, 0.85, -0.02), vec3(0.95, 0.38, 0.58)), skin)
+    put(shapes.on(body, vec3(0, 1.2, -0.14), vec3(0.46, 0.42, 0.44)), skin * 1.08)
+    put(shapes.on(body, vec3(0, 1.18, -0.38), vec3(0.4, 0.16, 0.08)), skin * 0.9)                // jaw
+    count i below 2 {
+        side = as_float(i * 2 - 1)
+        put(shapes.on(body, vec3(side * 0.14, 1.26, -0.42), vec3(0.06, 0.14, 0.06)), bone)      // teeth
+        put(shapes.on(body, vec3(side * 0.1, 1.44, -0.37), vec3(0.08, 0.06, 0.02)), vec3(1, 0.85, 0.2))
+        put(shapes.on(body, vec3(side * 0.5, 1.08, 0), vec3(0.34, 0.2, 0.44)), iron)            // shoulders
+        up = swing * side
+        when chop > 0 and i == 1 { up = 0.1 + chop * 0.42 }
+        arm = shapes.joint(body, vec3(side * 0.56, 1.1, 0), sideways, up)
+        put(shapes.on(arm, vec3(0, -0.62, 0), vec3(0.24, 0.64, 0.26)), skin)
+        when i == 1 { put(shapes.on(arm, vec3(0, -0.72, -0.5), vec3(0.17, 0.17, 1)), leather * 0.8) }       // club
+        leg = shapes.joint(body, vec3(side * 0.22, 0.5, 0), sideways, -swing * side)
+        put(shapes.on(leg, vec3(0, -0.5, 0), vec3(0.28, 0.5, 0.3)), skin * 0.8)
+    }
+}
+
+def draw_tower(mat4 pose, int now) {
+    stone = vec3(0.62, 0.61, 0.6)
+    wood = vec3(0.45, 0.3, 0.18)
+    put(shapes.on(pose, vec3(0, -1, 0), vec3(1.9, 1.7, 1.9)), stone * 0.9)
+    put(shapes.on(pose, vec3(0, 0.7, 0), vec3(1.5, 2.2, 1.5)), stone)
+    put(shapes.on(pose, vec3(0, 2.7, 0), vec3(2.1, 0.3, 2.1)), wood)
+    count i below 4 {
+        corner = pose * space.turned(vec3(0, 1, 0), as_float(i) / 4)
+        put(shapes.on(corner, vec3(0.85, 3, 0.85), vec3(0.2, 1.3, 0.2)), wood)
+        put(shapes.on(corner, vec3(0, 3, 0.95), vec3(1.7, 0.35, 0.12)), wood * 1.15)
+    }
+    top = pose * space.turned(vec3(0, 1, 0), 0.125)
+    put(shapes.on(pose, vec3(0, 4.3, 0), vec3(2.5, 0.3, 2.5)), vec3(0.62, 0.28, 0.2))
+    put(shapes.on(top, vec3(0, 4.6, 0), vec3(1.3, 0.45, 1.3)), vec3(0.66, 0.3, 0.22))
+    draw_keg(pose * space.moved(vec3(0, 3, 0)))
 }
 
 def draw_house(mat4 house, int number) {
@@ -133,34 +181,66 @@ def make_sides() {
     }
 }
 
-// Is this close to the line from the eye to you? Then you would not see yourself.
-def is_in_the_way(vec3 here) -> bool {
-    line = camera.goal - camera.eye
-    gap = here - camera.eye
-    far = space.length(vec3(line.x, 0, line.z))
-    ahead = (gap.x * line.x + gap.z * line.z) / far
-    aside = (gap.x * line.z - gap.z * line.x) / far
-    return ahead > -1.2 and ahead < far - 1.5 and aside > -1.3 and aside < 1.3
+// A ring on the ground, made of small stones.
+def draw_ring(vec3 here, float size, vec3 color) {
+    count i below 12 {
+        turn = as_float(i) / 12 + as_float(rest(main.ticks, 600)) / 600
+        spot = land.on_ground(here + vec3(space.sine(turn), 0, space.cosine(turn)) * size)
+        put(space.moved(spot) * space.turned(vec3(0, 1, 0), turn) * space.sized(vec3(0.16, 0.1, 0.08)), color)
+    }
+}
+
+def draw_thing(int kind, int number, vec3 place, float done, float shake) {
+    turn = as_float(number) * 0.31                  // everything stands another way
+    when kind == a_mill { turn = -0.06 }
+    when kind != a_tree { turn = luck(number, 30) * 0.2 - 0.1 + 0.5 }
+    pose = space.moved(place) * space.turned(vec3(0, 1, 0), turn) * space.turned(vec3(1, 0, 0), shake * space.sine(as_float(rest(main.ticks, 10)) / 10) * 0.006)
+    when done < 1 { pose = pose * space.sized(vec3(1, 0.12 + done * 0.88, 1)) }         // it grows out of the ground
+    when kind == a_tree and done < 1 { pose = pose * space.sized(vec3(0.3 + done * 0.7, 1, 0.3 + done * 0.7)) }
+    choose {
+        when kind == a_house { draw_house(pose, number) }
+        when kind == a_tree { draw_tree(pose, number) }
+        when kind == a_mill { draw_mill(pose, main.ticks) }
+        otherwise { draw_tower(pose, main.ticks) }
+    }
+}
+
+// How far an arm is up: down fast, and up again slowly.
+def arm_up(int busy, int whole) -> float {
+    return as_float(busy) / as_float(whole)
+}
+
+def draw_walker(vec3 place, vec3 ahead, float walked) -> mat4 {
+    bounce = space.sine(walked * 0.9)
+    when bounce < 0 { bounce = -bounce }
+    return shapes.standing(place + vec3(0, bounce * 0.05, 0), ahead)
 }
 
 def draw() {
     clear blocks
     clear sides
-    in order land.things as it {
-        turn = as_float(it.number) * 0.31           // everything stands another way
-        when it.kind == thing_mill { turn = -0.38 }
-        pose = space.moved(it.place) * space.turned(vec3(0, 1, 0), turn)
-        when it.kind == thing_house { draw_house(pose, it.number) }
-        when it.kind == thing_tree and not is_in_the_way(it.place) { draw_tree(pose, it.number) }
-        when it.kind == thing_mill { draw_mill(pose, main.ticks) }
-        when it.kind == thing_keg { draw_keg(pose) }
-    }
+    in order things.all as it { draw_thing(it.kind, it.number, it.place, it.done, it.shake) }
     in order gnomes.all as it {
         draw_shadow(it.place, 0.32)
-        bounce = space.sine(it.walked * 0.9)
-        steps = space.sine(it.walked * 0.45) * 0.1
-        when bounce < 0 { bounce = -bounce }
-        draw_gnome(shapes.standing(it.place + vec3(0, bounce * 0.05, 0), it.ahead), it.number, steps)
+        when it.is_picked { draw_ring(it.place, 0.6, vec3(1, 0.95, 0.4)) }
+        draw_gnome(draw_walker(it.place, it.ahead, it.walked), it.number, space.sine(it.walked * 0.45) * 0.1, arm_up(it.busy, swing_time), it.wood)
+    }
+    in order orcs.all as it {
+        draw_shadow(it.place, 0.5)
+        draw_orc(draw_walker(it.place, it.ahead, it.walked), it.number, space.sine(it.walked * 0.35) * 0.09, arm_up(it.busy, orc_time))
+    }
+    in order kegs.flying as it {
+        roll = as_float(rest(main.ticks, 30)) / 30
+        draw_keg(space.moved(it.place) * space.turned(vec3(1, 0, 0), roll) * space.sized(vec3(0.7, 0.7, 0.7)))
+    }
+    in order kegs.pieces as it {
+        put(space.moved(it.place) * space.turned(vec3(1, 1, 0), it.left * 2) * space.sized(vec3(0.3, 0.3, 0.3) * it.left), vec3(1, 0.4 + it.left * 0.5, 0.15))
+    }
+    when hand.placing > 0 {
+        color = vec3(0.4, 1, 0.4)
+        reach = things.reach_of(hand.placing)
+        when not things.is_free(hand.under, reach) { color = vec3(1, 0.3, 0.25) }
+        draw_ring(hand.under, reach, color)
     }
     make_sides()
     sea = vec3(0.25, 0.55, 0.75)
@@ -168,5 +248,4 @@ def draw() {
     raylib.begin(wide, high, "Village", vec3(0.62, 0.82, 0.95))
     raylib.solids(camera.view, land.ground)
     raylib.solids(camera.view, sides)
-    raylib.show()
 }

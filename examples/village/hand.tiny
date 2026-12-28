@@ -1,0 +1,123 @@
+// What you mean when you touch something.
+
+layout button {
+    int  what                                       // a kind of building, or one of the two below
+    vec3 corner
+    vec3 size
+}
+
+constant pick_all = 10
+constant pick_none = 11
+
+memory {
+    buttons  = room for 8 button
+    was_down = bool
+    pulls    = bool                                 // the finger moves, so this is not a tap
+    began    = vec3
+    before   = vec3
+    under    = vec3                                 // the place on the hills under your finger
+}
+
+memory level { placing = int }                      // what you are about to build, or 0
+
+def start() {
+    clear buttons
+    x = 20.0
+    count i below 4 {
+        what = a_house
+        when i == 1 { what = a_tower }
+        when i == 2 { what = pick_all }
+        when i == 3 { what = pick_none }
+        add button(what, vec3(x, as_float(high) - 74, 0), vec3(118, 54, 0)) to buttons
+        x = x + 130
+    }
+}
+
+def button_at(vec3 dot) -> int {
+    what = 0
+    in order buttons as it {
+        when dot.x >= it.corner.x and dot.x < it.corner.x + it.size.x and dot.y >= it.corner.y and dot.y < it.corner.y + it.size.y { what = it.what }
+    }
+    return what
+}
+
+def tap_button(int what) {
+    placing = 0
+    choose {
+        when what == pick_all { tell gnomes pick(-2) }
+        when what == pick_none { tell gnomes pick(-1) }
+        otherwise { placing = what }
+    }
+}
+
+// The closest of everything under your finger decides what you want.
+def tap_world(vec3 dot) {
+    here = camera.on_land(dot)
+    is_done = false
+    find gnomes.all as one nearest dot_gap(one.place, dot) {
+        when dot_gap(one.place, dot) < 24 {
+            tell gnomes pick(one.number)
+            is_done = true
+        }
+    }
+    when not is_done {
+        find orcs.all as one nearest dot_gap(one.place, dot) {
+            when dot_gap(one.place, dot) < 30 {
+                tell gnomes send(fights, one.number, one.place)
+                is_done = true
+            }
+        }
+    }
+    when not is_done {
+        find things.all as one nearest land.apart(here, one.place) - one.reach {
+            when land.apart(here, one.place) < one.reach + 0.6 {
+                when one.kind == a_tree {
+                    tell gnomes send(chops, one.number, one.place)
+                    is_done = true
+                }
+                when one.kind != a_tree and one.done < 1 {
+                    tell gnomes send(builds, one.number, one.place)
+                    is_done = true
+                }
+            }
+        }
+    }
+    when not is_done { tell gnomes send(walks, 0, here) }
+}
+
+def dot_gap(vec3 here, vec3 dot) -> float {         // between the middle of someone and your finger, on the screen
+    seen = camera.on_screen(here + vec3(0, 0.6, 0))
+    seen.z = dot.z
+    return (seen - dot).length()
+}
+
+def tap(vec3 dot) {
+    what = button_at(dot)
+    choose {
+        when what > 0 { tap_button(what) }
+        when placing > 0 {
+            tell town wish(placing, camera.on_land(dot))
+            placing = 0
+        }
+        otherwise { tap_world(dot) }
+    }
+}
+
+def update() {
+    when main.again { clear level }
+    dot = main.finger.place
+    under = camera.on_land(dot)
+    when main.finger.is_new {
+        began = dot
+        before = dot
+        pulls = false
+        when not main.finger.is_down { tap(dot) }   // down and up again within one step
+    }
+    when main.finger.is_down {
+        when (dot - began).length() > 9 and button_at(began) == 0 { pulls = true }
+        when pulls { tell camera pulled(land.flat(camera.on_level(before, camera.goal.y) - camera.on_level(dot, camera.goal.y))) }
+        before = dot
+    }
+    when was_down and not main.finger.is_down and not main.finger.is_new and not pulls { tap(before) }
+    was_down = main.finger.is_down
+}

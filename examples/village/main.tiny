@@ -1,11 +1,15 @@
-// A village in real 3D. You are the gnome with the green hat. Walk around, there is nothing you have to do.
+// A village in real 3D. Your gnomes chop trees and build houses, and orcs come over the sea to break them.
 //
-//   land      hills, and what stands on them     gnomes   everyone who walks
-//   camera    where you look from                shapes   blocks, and how light falls on them
-//   screen    what everything looks like
+//   land      hills and water                    camera   where you look from, and what is under your finger
+//   things    trees, houses, towers              hand     what you tap
+//   gnomes    everyone who works for you         shapes   blocks, and how light falls on them
+//   orcs      everyone who does not              screen   what everything looks like
+//   kegs      what towers throw                  letters  buttons and words on top of that
+//   town      wood, waves, winning and losing    sounds   what you hear
+//   kinds     names for numbers
 //
-// Arrows or W A S D walk. Or hold the mouse or a finger: you walk, and turn to that side. A wheel or two fingers zoom.
-// R starts over.
+// Tap a gnome, then what he has to do: a tree, a place, something that is not finished, or an orc. If you picked nobody, the closest
+// one without work goes. Pull to move, two fingers or a wheel to zoom, Q and E to turn. R starts over.
 
 use raylib
 use space
@@ -14,30 +18,39 @@ constant wide = 1000
 constant high = 640
 
 memory {
-    forward = float                                 // what you want: 1 is ahead, -1 is back
-    aside   = float                                 // 1 is to the right
-    wheel   = float(1)
-    over    = bool
-    again   = bool
+    finger = finger_now
+    wheel  = float(1)
+    scroll = vec3                                   // the arrows
+    turn   = float                                  // Q and E
+    over   = bool
+    again  = bool
 }
 
 def listen() {
-    forward = 0
-    aside = 0
-    when raylib.is_down("up") or raylib.is_down("w") { forward = 1 }
-    when raylib.is_down("down") or raylib.is_down("s") { forward = -0.5 }
-    when raylib.is_down("left") or raylib.is_down("a") { aside = -1 }
-    when raylib.is_down("right") or raylib.is_down("d") { aside = 1 }
-    when raylib.is_held() {
-        finger = raylib.mouse()
-        forward = 1
-        aside = finger.x / as_float(wide) * 2.4 - 1.2
-    }
+    finger.place = raylib.mouse()
+    finger.is_down = raylib.is_held()
+    when raylib.is_clicked() { finger.is_new = true }
     wheel = wheel * raylib.zoom()
+    scroll = vec3
+    when raylib.is_down("left") or raylib.is_down("a") { scroll.x = -1 }
+    when raylib.is_down("right") or raylib.is_down("d") { scroll.x = 1 }
+    when raylib.is_down("up") or raylib.is_down("w") { scroll.y = 1 }
+    when raylib.is_down("down") or raylib.is_down("s") { scroll.y = -1 }
+    turn = 0
+    when raylib.is_down("q") { turn = 1 }
+    when raylib.is_down("e") { turn = -1 }
     again = raylib.is_pressed("r")
     over = raylib.wants_to_stop()
 }
 
-def stepped() { wheel = 1 }
+def stepped() {
+    finger.is_new = false
+    wheel = 1
+}
 
-def draw() { screen.draw() }
+def draw() {
+    sounds.play()
+    screen.draw()
+    letters.draw()
+    raylib.show()
+}

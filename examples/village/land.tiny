@@ -1,22 +1,8 @@
-// An island with hills, and everything on it that never moves. It is made once.
+// An island with hills. It is made once, and after that everybody only asks how high it is.
 
 constant half_size = 40                             // from the middle to the edge
-constant thing_house = 1
-constant thing_tree = 2
-constant thing_mill = 3
-constant thing_keg = 4
 
-layout thing {
-    int   kind
-    int   number
-    vec3  place
-    float reach                                     // nobody comes closer to the middle than this
-}
-
-memory {
-    things = room for 200 thing
-    ground = room for 6400 quad, packed by item
-}
+memory { ground = room for 6400 quad, packed by item }
 
 def high_at(float x, float z) -> float {
     far = root(x * x + z * z) / as_float(half_size)
@@ -24,34 +10,48 @@ def high_at(float x, float z) -> float {
     return hills + 1.7 - far * far * far * far * 5
 }
 
-def on_ground(vec3 at_place) -> vec3 { return vec3(at_place.x, high_at(at_place.x, at_place.z), at_place.z) }
-
-def is_free(vec3 here, float space_for) -> bool {
-    free = here.y > 0.7 and space.length(vec3(here.x - 3, 0, here.z - 14)) > space_for + 3      // you begin there
-    in order things as it {
-        gap = here - it.place
-        when gap.x * gap.x + gap.z * gap.z < (it.reach + space_for) * (it.reach + space_for) { free = false }
-    }
-    return free
-}
-
-// Not through a house. Slide along it.
-def beside(vec3 here) -> vec3 {
-    in order things as it {
-        gap = vec3(here.x - it.place.x, 0, here.z - it.place.z)
-        far = space.length(gap)
-        when far < it.reach { here = it.place + space.way(gap) * it.reach }
-    }
+def on_ground(vec3 here) -> vec3 {
+    here.y = high_at(here.x, here.z)
     return here
 }
 
-def place(int kind, int many_times, float size) {
-    count i below many_times {
-        here = vec3(luck(i, kind * 10) - 0.5, 0, luck(i, kind * 10 + 1) - 0.5) * as_float(half_size) * 1.5
-        when kind == thing_mill { here = vec3(-11, 0, -13) }
-        here = on_ground(here)
-        when is_free(here, size + 0.8) { add thing(kind, i, here, size) to things }
+def flat(vec3 v) -> vec3 {                          // without how high it is
+    v.y = 0
+    return v
+}
+
+def apart(vec3 a, vec3 b) -> float { return flat(a - b).length() }
+
+def is_dry(vec3 here) -> bool { return high_at(here.x, here.z) > 0.3 }
+
+def aside(vec3 ahead, float turns) -> vec3 { return space.turned(vec3(0, 1, 0), turns) * ahead }
+
+// The first step from here that stays dry: straight on, or else more and more to one side.
+def dry_step(vec3 here, vec3 ahead, float size, float side) -> vec3 {
+    found = here
+    is_found = false
+    count i below 6 {
+        next = here + ahead.aside(as_float(i) * 0.08 * side) * size
+        when not is_found and next.is_dry() {
+            found = next
+            is_found = true
+        }
     }
+    return found
+}
+
+// The closest dry place to this one, going round in ever larger circles.
+def dry_place(vec3 here) -> vec3 {
+    found = here
+    is_found = here.is_dry()
+    count i below 60 {
+        next = here + aside(vec3(0, 0, 1), as_float(i) * 0.13) * as_float(i) * 0.12
+        when not is_found and next.is_dry() {
+            found = next
+            is_found = true
+        }
+    }
+    return found
 }
 
 def ground_color(vec3 middle, int number) -> vec3 {
@@ -62,23 +62,19 @@ def ground_color(vec3 middle, int number) -> vec3 {
 }
 
 def start() {
-    clear things
     clear ground
-    place(thing_mill, 1, 2.2)
-    place(thing_house, 16, 2.4)
-    place(thing_tree, 75, 0.7)
-    place(thing_keg, 26, 0.6)
     side = half_size * 2
-    count i below side * side {
-        x = as_float(rest(i, side) - half_size)
-        z = as_float(i / side - half_size)
-        a = on_ground(vec3(x, 0, z))
-        b = on_ground(vec3(x + 1, 0, z))
-        c = on_ground(vec3(x + 1, 0, z + 1))
-        d = on_ground(vec3(x, 0, z + 1))
-        middle = (a + c) / 2
-        when middle.y > -1.5 {
-            add quad(a, b, c, d, ground_color(middle, i) * shapes.light(space.across(c - a, b - d))) to ground
+    count row below side {
+        count column below side {
+            corner = vec3(as_float(column - half_size), 0, as_float(row - half_size))
+            a = on_ground(corner)
+            b = on_ground(corner + vec3(1, 0, 0))
+            c = on_ground(corner + vec3(1, 0, 1))
+            d = on_ground(corner + vec3(0, 0, 1))
+            middle = (a + c) / 2
+            when middle.y > -1.5 {
+                add quad(a, b, c, d, ground_color(middle, row * side + column) * shapes.light(space.across(c - a, b - d))) to ground
+            }
         }
     }
 }

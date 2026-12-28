@@ -1,0 +1,41 @@
+// The world remembers what was loud, and main plays it when the world stands still. What is far away is not so loud.
+
+memory {
+    chop = float
+    boom = float
+    coin = int
+    nope = int
+    horn = int
+}
+
+def loud_at(vec3 here) -> float {
+    loud = 1 - land.apart(here, camera.goal) / 40
+    when loud < 0 { loud = 0 }
+    return loud
+}
+
+when told chopped as it { when loud_at(it.place) > chop { chop = loud_at(it.place) } }
+
+when kegs announces bang as it { when loud_at(it.place) > boom { boom = loud_at(it.place) } }
+
+when town announces too_poor as it { nope = 1 }
+
+when town announces wave_comes as it { horn = 1 }
+
+when things announces finished as it { coin = 1 }
+
+def update() { }
+
+def play() {
+    pitch = 0.85 + luck(main.ticks, 60) * 0.3
+    when chop > 0 { raylib.play("sounds/chop.wav", chop * 0.4, pitch) }
+    when boom > 0 { raylib.play("sounds/boom.wav", boom * 0.6, pitch) }
+    when coin > 0 { raylib.play("sounds/coin.wav", 0.4, 1) }
+    when nope > 0 { raylib.play("sounds/nope.wav", 0.4, 1) }
+    when horn > 0 { raylib.play("sounds/horn.wav", 0.7, 1) }
+    chop = 0
+    boom = 0
+    coin = 0
+    nope = 0
+    horn = 0
+}

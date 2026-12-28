@@ -1,50 +1,185 @@
-// Everyone who walks. Nobody here knows what a gnome looks like, only where he is and where he goes.
-
-constant how_many = 40
+// Everyone who works for you. All of them decide at the same time, and each only changes himself. What he does to others he tells them.
 
 layout gnome {
-    int   number                                    // you are 0
+    int   number
     vec3  place
     vec3  ahead                                     // where his nose points
-    vec3  goal
-    float speed
     float walked                                    // how far in all, and his legs follow that
+    int   job
+    int   target                                    // the number of a thing or of an orc
+    vec3  goal
+    int   busy                                      // steps until his arm comes down again
+    int   wood                                      // 1 if he carries some
+    float health
+    bool  is_picked
+    int   old_job                                   // what he was doing before an orc came
+    int   old_target
+    int   detour                                    // steps that he still walks along the water
 }
 
-memory { all = room for 40 gnome, packed by field }
+layout pick {                                       // hand says so
+    int  number                                     // -1 is nobody, and -2 is everybody
+}
+layout send {                                       // for all who are picked. If that is nobody, the closest one goes
+    int  job
+    int  target
+    vec3 goal
+}
+layout newcomer { vec3 place }
+layout chopped { vec3 place }
+layout died { vec3 place }
 
-def start() {
-    clear all
-    count i below how_many {
-        here = land.on_ground(vec3(luck(i, 1) - 0.5, 0, luck(i, 2) - 0.5) * 36)
-        when i == 0 { here = land.on_ground(vec3(3, 0, 14)) }
-        add gnome(i, land.beside(here), vec3(0, 0, -1), here, 0, 0) to all
+constant swing_time = 28
+constant most_gnomes = 60
+
+memory { next_number = int }
+
+memory level { all = room for 60 gnome, packed by field, named by number, near by place }
+
+def add_one(vec3 here) {
+    when count(all) < most_gnomes {
+        next_number = next_number + 1
+        add gnome(next_number, land.on_ground(land.dry_place(here)), vec3(0, 0, 1), 0, rests, 0, here, 0, 0, 10, false, rests, 0, 0) to all
     }
 }
 
-def next_goal(int who, float walked) -> vec3 {
-    when_asked = as_int(walked * 10)
-    return vec3(luck(who, when_asked) - 0.5, 0, luck(when_asked, who) - 0.5) * 50
+def start() {
+    clear level
+    count i below 5 { add_one(vec3(as_float(i) * 1.1 - 2.2, 0, 6)) }
 }
+
+when told newcomer as it { add_one(it.place) }
+
+when told pick as it {
+    all.is_picked = false
+    when it.number == -2 { all.is_picked = true }
+    all.is_picked = true named it.number
+}
+
+when told send as it {
+    picked = 0
+    in order all as one at i where is_picked {
+        picked = picked + 1
+        aside = vec3(space.cosine(as_float(picked) * 0.382), 0, space.sine(as_float(picked) * 0.382)) * root(as_float(picked - 1)) * 0.7
+        all.i.job = it.job
+        all.i.target = it.target
+        all.i.goal = it.goal + aside
+    }
+    when picked == 0 {
+        find all as one at i where job == rests nearest to it.goal {
+            all.i.job = it.job
+            all.i.target = it.target
+            all.i.goal = it.goal
+        }
+    }
+}
+
+when told hit as it { all.health = all.health - it.amount named it.number }
 
 def update() {
     when main.again { start() }
+    in order all as it where health <= 0 { announce died(it.place) }
+    remove all where health <= 0
+    when town.is_over { all.job = rests }
     each all as me {
-        wanted = 0.045 + luck(me.number, 9) * 0.03
-        gap = me.goal - me.place
-        gap.y = 0
-        when me.number == 0 {
-            wanted = main.forward * 0.09
-            ahead = space.turned(vec3(0, 1, 0), -main.aside * 0.007) * me.ahead
+        to = me.goal
+        stop_at = 0.15                              // how close is there
+        when me.busy > 0 { busy = me.busy - 1 }
+        when me.job == chops {
+            find things.all as one named me.target {
+                to = one.place
+                stop_at = one.reach + 0.45
+                when me.busy == 0 and land.apart(me.place, to) < stop_at + 0.1 {
+                    busy = swing_time
+                    tell sounds chopped(one.place)
+                    when luck(me.number, main.ticks) < 0.3 {
+                        tell things hit(one.number, 1)
+                        wood = 1
+                        job = brings
+                        goal = one.place
+                    }
+                }
+            } otherwise {                           // it is gone, so take one close by
+                job = rests
+                find things.all as other where kind == a_tree and done >= 1 nearest to me.goal within 14 {
+                    job = chops
+                    target = other.number
+                    goal = other.place
+                }
+            }
         }
-        when me.number > 0 {
-            ahead = space.way(me.ahead + space.way(gap) * 0.06)
-            when space.length(gap) < 1 or luck(me.number, main.ticks) < 0.002 { goal = next_goal(me.number, me.walked) }
+        when me.job == brings {
+            find things.all as one where kind == a_mill nearest to me.place {
+                to = one.place
+                stop_at = one.reach + 0.5
+                when land.apart(me.place, to) < stop_at + 0.1 {
+                    tell town brought(me.wood)
+                    wood = 0
+                    job = chops
+                }
+            } otherwise { job = rests }
         }
-        speed = me.speed + (wanted - me.speed) * 0.12
-        next = land.on_ground(land.beside(me.place + me.ahead * me.speed))
-        when next.y > 0.3 { place = next }          // nobody likes to swim
-        when next.y <= 0.3 { goal = vec3(0, 0, 0) }
-        walked = me.walked + me.speed
+        when me.job == builds {
+            find things.all as one named me.target {
+                to = one.place
+                stop_at = one.reach + 0.45
+                when one.done >= 1 { job = rests }
+                when me.busy == 0 and one.done < 1 and land.apart(me.place, to) < stop_at + 0.1 {
+                    busy = swing_time
+                    tell things built(one.number, 5)
+                    tell sounds chopped(one.place)
+                }
+            } otherwise { job = rests }
+        }
+        when me.job == fights {
+            find orcs.all as one named me.target {
+                to = one.place
+                stop_at = 0.75
+                when me.busy == 0 and land.apart(me.place, to) < 0.95 {
+                    busy = swing_time
+                    tell orcs hit(one.number, 2)
+                    tell sounds chopped(one.place)
+                }
+            } otherwise {                           // back to work
+                job = me.old_job
+                target = me.old_target
+                old_job = rests
+            }
+        }
+        when me.job == rests { to = me.place }
+        when me.job != fights and me.job != walks {
+            find orcs.all as one nearest to me.place within 5 {
+                old_job = me.job
+                old_target = me.target
+                job = fights
+                target = one.number
+            }
+        }
+        when me.health < 10 { health = me.health + 0.002 }
+        gap = land.flat(to - me.place)
+        far = gap.length()
+        next = me.place
+        when far > stop_at {
+            ahead = (me.ahead + gap.way() * 0.2).way()
+            side = as_float(rest(me.number, 2) * 2 - 1)
+            way = gap.way()
+            when me.detour > 0 {
+                detour = me.detour - 1
+                way = land.aside(way, side * 0.22)
+            }
+            when me.detour == 0 and not land.is_dry(me.place + way * 0.2) { detour = 60 }
+            next = land.dry_step(next, way, 0.055, side)
+            walked = me.walked + 0.055
+        }
+        when far <= stop_at {
+            when far > 0.2 { ahead = (me.ahead + gap.way() * 0.2).way() }
+            when me.job == walks { job = rests }
+        }
+        find all as other where other.number != me.number nearest to me.place within 0.55 {     // nobody stands on somebody else
+            next = next + (me.place - other.place + vec3(luck(me.number, 1) - 0.5, 0, luck(me.number, 2) - 0.5) * 0.05).way() * 0.02
+        }
+        next = land.on_ground(things.beside(next))
+        when next.y > 0.25 { place = next }         // nobody likes to swim
+        when next.y <= 0.25 and me.job == walks { job = rests }
     }
 }

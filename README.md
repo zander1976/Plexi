@@ -6,7 +6,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 play.py examples/swarm.tiny    play a small game
     python3 play.py examples/orcs          orcs drink and go crazy, gnomes build things that explode
     python3 play.py examples/keg           keep orcs away from the beer, and paint your own maps
-    python3 play.py examples/village       walk around in a village in real 3D
+    python3 play.py examples/village       gnomes chop trees and build a village in real 3D, and orcs come
     python3 play.py examples/jam           cars, and three of the same drive away
     python3 play.py examples/fireflies     six thousand of them, all following each other
     python3 play.py examples/crates        ten thousand crates, a plough, and space to blast them
@@ -406,7 +406,7 @@ back, nothing can be forgotten, and nothing can be used after it is gone, becaus
 ## A dot before a function
 
 `here.length()` is `length(here)`, and `v.scaled(2).scaled(3).x` works too. The function is looked for in this file, in the file where
-that layout was made, in a file with its name, and in the packages this file uses. It is only another way to write it: a layout has no
+that layout was made, in a file with its name, and in the packages that this file or main uses. It is only another way to write it: a layout has no
 functions of its own, and what is called is known before the program runs.
 
 ## Rules

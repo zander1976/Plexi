@@ -173,7 +173,7 @@ def main():
     maps = maps_are_kept()
     print("A painted map is kept:", "yes" if maps else "NO")
     tries = int(sys.argv[1]) if len(sys.argv) > 1 else 20
-    orders = all([together_is_safe(game, tries) for game in ("pong", "orcs", "jam", "keg")])
+    orders = all([together_is_safe(game, tries) for game in ("pong", "orcs", "jam", "keg", "village")])
     return 0 if all(same) and heap and each and travel and maps and orders else 1
 
 

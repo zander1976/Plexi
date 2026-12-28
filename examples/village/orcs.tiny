@@ -1,0 +1,87 @@
+// They come over the sea, walk to the closest building, and break it. If a gnome is closer, he is first.
+
+layout orc {
+    int   number
+    vec3  place
+    vec3  ahead
+    float walked
+    int   busy
+    float health
+    float most
+}
+
+layout landing {                                    // town says how many come, and where
+    int   how_many
+    float health
+    int   seed
+}
+
+constant orc_time = 40
+
+memory { next_number = int }
+
+memory level { all = room for 200 orc, packed by field, named by number, near by place }
+
+def start() { clear level }
+
+when told landing as it {
+    from = luck(it.seed, 40)
+    count i below it.how_many {
+        when count(all) < 200 {
+            turn = from + (luck(i, it.seed) - 0.5) * 0.08
+            here = vec3(space.sine(turn), 0, space.cosine(turn)) * 46
+            count n below 80 { when land.high_at(here.x, here.z) < -0.2 { here = here * 0.99 } }
+            next_number = next_number + 1
+            add orc(next_number, land.on_ground(here), here.way() * -1, 0, 0, it.health, it.health) to all
+        }
+    }
+}
+
+when told hit as it { all.health = all.health - it.amount named it.number }
+
+when kegs announces bang as it { all.health = all.health - 5 where land.apart(place, it.place) < 1.9 }
+
+def update() {
+    when main.again { start() }
+    remove all where health <= 0
+    each all as me {
+        to = vec3
+        stop_at = 0.5
+        far = 1000.0
+        when me.busy > 0 { busy = me.busy - 1 }
+        who = 0                                     // 1 is a gnome, 2 a building
+        which = 0
+        find things.all as one where kind != a_tree nearest land.apart(me.place, one.place) - one.reach {
+            to = one.place
+            far = land.apart(me.place, to) - one.reach
+            stop_at = one.reach + 0.5
+            who = 2
+            which = one.number
+        }
+        find gnomes.all as one nearest to me.place within 6 {
+            when land.apart(me.place, one.place) < far {
+                to = one.place
+                stop_at = 0.75
+                who = 1
+                which = one.number
+            }
+        }
+        gap = land.flat(to - me.place)
+        next = me.place
+        when who > 0 { ahead = (me.ahead + gap.way() * 0.12).way() }
+        when gap.length() > stop_at and who > 0 {
+            next = next + gap.way() * 0.032
+            walked = me.walked + 0.032
+        }
+        when gap.length() <= stop_at + 0.15 and me.busy == 0 and who > 0 {
+            busy = orc_time
+            when who == 1 { tell gnomes hit(which, 1) }
+            when who == 2 { tell things hit(which, 1) }
+            tell sounds chopped(me.place)
+        }
+        find all as other where other.number != me.number nearest to me.place within 0.7 {
+            next = next + (me.place - other.place + vec3(luck(me.number, 1) - 0.5, 0, luck(me.number, 2) - 0.5) * 0.05).way() * 0.02
+        }
+        place = land.on_ground(things.beside(next))
+    }
+}

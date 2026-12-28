@@ -1,0 +1,109 @@
+// Trees and buildings. Each has a number that never changes, so a gnome can remember which one is his.
+
+layout thing {
+    int   number
+    int   kind
+    vec3  place
+    float reach                                     // nobody comes closer to the middle than this
+    float health                                    // for a tree: how much wood is left
+    float most
+    float done                                      // from 0 to 1. It is only something when it is 1
+    float shake                                     // somebody just hit it
+}
+
+layout planned {                                    // town says this can be made
+    int  kind
+    vec3 place
+}
+layout built {
+    int  number
+    int  amount                                     // in hundredths
+}
+layout finished {
+    int  kind
+    vec3 place
+}
+layout broken {
+    int  kind
+    vec3 place
+}
+
+memory {
+    next_number = int
+}
+
+memory level { all = room for 400 thing, named by number, near by place and kind }
+
+def reach_of(int kind) -> float {
+    reach = 0.6
+    when kind == a_house { reach = 2.3 }
+    when kind == a_tower { reach = 1.3 }
+    when kind == a_mill { reach = 2.3 }
+    return reach
+}
+
+def is_free(vec3 here, float reach) -> bool {
+    free = land.high_at(here.x, here.z) > 0.7
+    in order all as it { when land.apart(here, it.place) < it.reach + reach + 0.5 { free = false } }
+    return free
+}
+
+// Not through a house. Slide along it.
+def beside(vec3 here) -> vec3 {
+    find all as it where land.apart(here, it.place) < it.reach {
+        here = it.place + land.flat(here - it.place).way() * it.reach
+    }
+    return here
+}
+
+def make(int kind, vec3 here, float health, float done) {
+    next_number = next_number + 1
+    add thing(next_number, kind, land.on_ground(here), reach_of(kind), health, health, done, 0) to all
+}
+
+def start() {
+    clear level
+    next_number = 0
+    make(a_mill, vec3(0, 0, 2), 60, 1)
+    make(a_house, vec3(-7, 0, 5), 30, 1)
+    count i below 260 {
+        here = vec3(luck(i, 20) - 0.5, 0, luck(i, 21) - 0.5) * 66
+        when is_free(here, 0.6) and here.length() > 9 and count(all) < 130 { make(a_tree, here, 3, 1) }
+    }
+}
+
+when told planned as it {
+    make(it.kind, it.place, 30, 0)
+    tell gnomes send(builds, next_number, it.place)
+}
+
+when told built as it {
+    find all as one at i named it.number {
+        all.i.done = one.done + as_float(it.amount) / 100
+        all.i.shake = 1
+        when all.i.done >= 1 and one.done < 1 {
+            all.i.done = 1
+            announce finished(one.kind, one.place)
+        }
+    }
+}
+
+when told hit as it {
+    find all as one at i named it.number {
+        all.i.health = one.health - it.amount
+        all.i.shake = 1
+        when all.i.health <= 0 and one.health > 0 { announce broken(one.kind, one.place) }
+    }
+}
+
+def update() {
+    when main.again { start() }
+    remove all where health <= 0
+    all.shake = all.shake * 0.88
+    when rest(main.ticks, 300) == 0 and count(all) < 150 {              // new trees, but slowly
+        here = vec3(luck(main.ticks, 22) - 0.5, 0, luck(main.ticks, 23) - 0.5) * 66
+        when is_free(here, 1) and here.length() > 14 { make(a_tree, here, 3, 0.05) }
+    }
+    all.done = all.done + 0.0006 where kind == a_tree and done < 1
+    all.done = 1 where done > 1
+}

@@ -1,0 +1,56 @@
+// A tower throws a keg at the closest orc. It flies like everything that is thrown, and then it is not a keg any more.
+
+layout keg {
+    vec3 place
+    vec3 speed
+}
+layout piece {                                      // what flies around after a bang
+    vec3  place
+    vec3  speed
+    float left                                      // from 1 to 0
+}
+
+constant throw_time = 110                           // steps between two
+constant fly_time = 45
+constant pull = 0.012                               // how much faster it falls each step
+
+memory level {
+    flying = room for 200 keg
+    pieces = room for 600 piece, packed by field
+}
+
+def start() { clear level }
+
+def update() {
+    when main.again { start() }
+    in order flying as it where place.y < land.high_at(place.x, place.z) {
+        announce bang(it.place)
+        count i below 14 {
+            when count(pieces) < 600 {
+                way = vec3(luck(i, main.ticks) - 0.5, luck(i, main.ticks + 1) * 0.7, luck(i, main.ticks + 2) - 0.5)
+                add piece(it.place, way * 0.3, 1) to pieces
+            }
+        }
+    }
+    remove flying where place.y < land.high_at(place.x, place.z)
+    flying.place = flying.place + flying.speed
+    flying.speed = flying.speed - vec3(0, pull, 0)
+    pieces.place = pieces.place + pieces.speed
+    pieces.speed = pieces.speed - vec3(0, pull, 0)
+    pieces.left = pieces.left - 0.025
+    remove pieces where left <= 0
+    in order things.all as it where kind == a_tower and done >= 1 {
+        when rest(main.ticks + it.number * 37, throw_time) == 0 and count(flying) < 200 {
+            find orcs.all as one nearest to it.place within 14 {
+                from = it.place + vec3(0, 3.6, 0)
+                gap = one.place - from
+                time = as_float(fly_time)
+                speed = gap / time
+                speed.y = gap.y / time + pull * time / 2
+                add keg(from, speed) to flying
+                announce thrown(from)
+            }
+        }
+    }
+}
+layout thrown { vec3 place }

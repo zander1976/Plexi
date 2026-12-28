@@ -1,0 +1,67 @@
+// Buttons, words and bars, on top of the world.
+
+memory { flat = room for 900 quad, packed by item }
+
+def box(vec3 corner, float wide_x, float high_y, vec3 color) {
+    add quad(corner, corner + vec3(wide_x, 0, 0), corner + vec3(wide_x, high_y, 0), corner + vec3(0, high_y, 0), color) to flat
+}
+
+def bar(vec3 here, float how_much, vec3 color) {
+    dot = camera.on_screen(here)
+    when dot.z > 0 and dot.x > 0 and dot.x < as_float(wide) and count(flat) < 800 {
+        dot = dot - vec3(16, 0, 0)
+        box(dot, 32, 5, vec3(0.12, 0.12, 0.12))
+        box(dot + vec3(1, 1, 0), 30 * how_much, 3, color)
+    }
+}
+
+def words(vec3 middle, text what) { raylib.words_around(what, middle, 20, vec3(0.95, 0.94, 0.88)) }
+
+def draw() {
+    clear flat
+    in order things.all as it where kind != a_tree {
+        top = it.place + vec3(0, 4.4, 0)
+        when it.done < 1 { bar(top, it.done, vec3(0.95, 0.8, 0.3)) }
+        when it.done >= 1 and it.health < it.most { bar(top, it.health / it.most, vec3(0.4, 0.85, 0.35)) }
+    }
+    in order gnomes.all as it where health < 10 { bar(it.place + vec3(0, 1.9, 0), it.health / 10, vec3(0.4, 0.85, 0.35)) }
+    in order orcs.all as it where health < most { bar(it.place + vec3(0, 2.3, 0), it.health / it.most, vec3(0.9, 0.3, 0.25)) }
+    in order hand.buttons as it {
+        color = vec3(0.2, 0.23, 0.3)
+        when it.what == hand.placing { color = vec3(0.45, 0.4, 0.15) }
+        box(it.corner, it.size.x, it.size.y, color)
+    }
+    box(vec3(0, 0, 0), as_float(wide), 40, vec3(0.13, 0.15, 0.2))
+    raylib.quads(flat)
+    in order hand.buttons as it {
+        middle = it.corner + it.size / 2
+        cost = it.what == a_house or it.what == a_tower
+        when cost {
+            raylib.number(town.price(it.what), middle + vec3(10, 6, 0), 16, vec3(0.85, 0.68, 0.4))
+            raylib.words("wood", middle + vec3(-34, 6, 0), 16, vec3(0.85, 0.68, 0.4))
+            middle = middle - vec3(0, 11, 0)
+        }
+        when it.what == a_house { words(middle, "house") }
+        when it.what == a_tower { words(middle, "tower") }
+        when it.what == pick_all { words(middle, "everybody") }
+        when it.what == pick_none { words(middle, "nobody") }
+    }
+    white = vec3(0.95, 0.94, 0.88)
+    raylib.words("wood", vec3(20, 11, 0), 20, white)
+    raylib.number(town.wood, vec3(80, 11, 0), 20, vec3(1, 0.8, 0.45))
+    raylib.words("gnomes", vec3(160, 11, 0), 20, white)
+    raylib.number(count(gnomes.all), vec3(245, 11, 0), 20, vec3(1, 0.8, 0.45))
+    raylib.words("houses, of 12", vec3(320, 11, 0), 20, white)
+    raylib.number(town.houses(), vec3(465, 11, 0), 20, vec3(1, 0.8, 0.45))
+    raylib.words("orcs come in", vec3(740, 11, 0), 20, white)
+    raylib.number(town.until_wave / 60, vec3(880, 11, 0), 20, vec3(1, 0.5, 0.4))
+    when hand.placing > 0 { words(vec3(500, 540, 0), "tap where it has to be") }
+    when town.is_over {
+        middle = vec3(500, 250, 0)
+        choose {
+            when town.has_won { raylib.words_around("Your village is big enough. Nobody dares to come here now.", middle, 30, vec3(1, 0.9, 0.5)) }
+            otherwise { raylib.words_around("The orcs won.", middle, 40, vec3(1, 0.5, 0.4)) }
+        }
+        words(middle + vec3(0, 45, 0), "press R to start over")
+    }
+}

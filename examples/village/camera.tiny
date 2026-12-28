@@ -1,9 +1,14 @@
-// Where you look from: behind you and a bit higher, and it follows slowly.
+// Where you look from, and the other way around: what is under a dot on the screen.
 
-memory {
-    eye  = vec3
-    goal = vec3
-    far  = float(6)
+layout pulled { vec3 by_how_much }
+
+constant height_seen = 0.11                         // in turns, from the bottom of the screen to the top
+
+memory level {
+    goal = vec3                                     // what is in the middle
+    far  = float(21)
+    turn = float(0.04)
+    pose = mat4                                     // how the camera itself stands
     view = mat4                                     // where things in the world are on the screen
 }
 
@@ -13,16 +18,54 @@ def limit(float x, float low, float most) -> float {
     return x
 }
 
-def update() {
-    far = limit(far / main.wheel, 2.5, 30)
-    find gnomes.all as you where number == 0 {
-        wanted = you.place - you.ahead * far + vec3(0, 0.9 + far * 0.38, 0)
-        lowest = land.high_at(wanted.x, wanted.z) + 0.5
-        when wanted.y < lowest { wanted.y = lowest }
-        slow = 0.08
-        when main.ticks < 2 or main.again { slow = 1.0 }
-        eye = eye + (wanted - eye) * slow
-        goal = goal + (you.place + vec3(0, 1, 0) + you.ahead * 1.5 - goal) * (slow + slow * (1 - slow))
+def on_screen(vec3 here) -> vec3 {
+    seen = view * vec4(here, 1)
+    return vec3((seen.x / seen.w + 1) * as_float(wide) / 2, (1 - seen.y / seen.w) * as_float(high) / 2, seen.w)
+}
+
+// Which way you look through this dot.
+def through(vec3 dot) -> vec3 {
+    size = space.sine(height_seen / 2) / space.cosine(height_seen / 2)
+    x = (dot.x / as_float(wide) * 2 - 1) * size * as_float(wide) / as_float(high)
+    y = (1 - dot.y / as_float(high) * 2) * size
+    return (pose.right * x + pose.up * y - pose.back).way()
+}
+
+// Where that comes through something flat that is this high.
+def on_level(vec3 dot, float level) -> vec3 {
+    ahead = through(dot)
+    steps = 200.0
+    when ahead.y < -0.01 { steps = (level - pose.place.y) / ahead.y }
+    return pose.place + ahead * limit(steps, 0, 200)
+}
+
+// Where it reaches the hills: first in big steps, then in ever smaller ones.
+def on_land(vec3 dot) -> vec3 {
+    ahead = through(dot)
+    here = pose.place
+    step_size = 1.0
+    count i below 160 {
+        next = here + ahead * step_size
+        ground_here = land.high_at(next.x, next.z)
+        when ground_here < 0 { ground_here = 0 }
+        choose {
+            when next.y > ground_here { here = next }
+            otherwise { step_size = step_size / 2 }
+        }
     }
-    view = space.lens(0.15, as_float(wide) / as_float(high), 0.2, 200) * space.seen_from(eye, goal)
+    return here
+}
+
+when told pulled as it { goal = goal + it.by_how_much }
+
+def update() {
+    when main.again { clear level }
+    far = limit(far / main.wheel, 6, 45)
+    turn = turn + main.turn * 0.006
+    goal = goal + space.turned(vec3(0, 1, 0), turn) * vec3(main.scroll.x, 0, -main.scroll.y) * far * 0.018
+    goal = vec3(limit(goal.x, -34, 34), 0, limit(goal.z, -34, 34))
+    goal.y = land.high_at(goal.x, goal.z)
+    when goal.y < 0 { goal.y = 0 }
+    pose = space.facing(goal + space.turned(vec3(0, 1, 0), turn) * vec3(0, far * 0.72, far), goal)
+    view = space.lens(height_seen, as_float(wide) / as_float(high), 0.5, 250) * pose.undone()
 }

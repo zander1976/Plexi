@@ -355,3 +355,4 @@ class Module:
     functions: list     # in the order they must be written
     outside: dict       # library -> {C name: tree.Function}
     contracts: dict     # file -> {shows, told, announces, uses: [names]}, as it really is
+    says: dict          # layout -> how to tell it in words, see says.py

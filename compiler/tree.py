@@ -15,6 +15,7 @@ class Layout:
     name: str
     fields: list
     line: int
+    says: object = None     # how to tell it in words, see says.py
 
 
 @dataclass

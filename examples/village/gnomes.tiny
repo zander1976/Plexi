@@ -1,6 +1,7 @@
 // Everyone who works for you. All of them decide at the same time, and each only changes himself. What he does to others he tells them.
 
 layout gnome {
+    says "gnome {number} {job: rests, walks, chops, brings wood, builds, fights} at {place}, health {health}"
     int   number
     vec3  place
     vec3  ahead                                     // where his nose points
@@ -12,7 +13,7 @@ layout gnome {
     int   wood                                      // 1 if he carries some
     float health
     bool  is_picked
-    int   old_job                                   // what he was doing before an orc came
+    int   old_job                                   // what he was doing before an orc came, or before he had to build
     int   old_target
     int   detour                                    // steps that he still walks along the water
 }
@@ -21,13 +22,17 @@ layout pick {                                       // hand says so
     int  number                                     // -1 is nobody, and -2 is everybody
 }
 layout send {                                       // for all who are picked. If that is nobody, the closest one goes
+    says "you send whoever you picked: {job: rest, walk, chop, bring wood, build, fight} {target} at {goal}"
     int  job
     int  target
     vec3 goal
 }
-layout newcomer { vec3 place }
-layout chopped { vec3 place }
-layout died { vec3 place }
+layout newcomer { says "a new gnome comes to {place}"
+    vec3 place }
+layout chopped { says ""
+    vec3 place }
+layout died { says "a gnome dies at {place}"
+    vec3 place }
 
 constant swing_time = 28
 constant most_gnomes = 60
@@ -57,6 +62,13 @@ when told pick as it {
 }
 
 when told send as it {
+    when it.job == builds {                         // who was chopping goes back to that when it is done
+        all.old_job = rests where is_picked or job == rests
+        in order all as one at i where is_picked and (job == chops or job == brings) {
+            all.i.old_job = chops
+            all.i.old_target = one.target
+        }
+    }
     picked = 0
     in order all as one at i where is_picked {
         picked = picked + 1
@@ -123,7 +135,11 @@ def update() {
             find things.all as one named me.target {
                 to = one.place
                 stop_at = one.reach + 0.45
-                when one.done >= 1 { job = rests }
+                when one.done >= 1 {
+                    job = me.old_job
+                    target = me.old_target
+                    old_job = rests
+                }
                 when me.busy == 0 and one.done < 1 and land.apart(me.place, to) < stop_at + 0.1 {
                     busy = swing_time
                     tell things built(one.number, 5)

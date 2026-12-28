@@ -53,4 +53,5 @@ def update() {
         }
     }
 }
-layout thrown { vec3 place }
+layout thrown { says "a tower throws a keg"
+    vec3 place }

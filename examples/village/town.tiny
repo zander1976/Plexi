@@ -1,12 +1,16 @@
 // Wood, waves, winning and losing.
 
-layout brought { int wood }
+layout brought { says "a gnome brings {wood} wood"
+    int wood }
 layout wish {                                       // hand would like this here
+    says "you want a {kind: , tree, house, tower, mill} at {place}"
     int  kind
     vec3 place
 }
-layout too_poor { int kind }
-layout wave_comes { int number }
+layout too_poor { says "but there is no place, or not enough wood"
+    int kind }
+layout wave_comes { says "wave {number} begins"
+    int number }
 
 constant first_wave = 5400                          // steps, and 60 of those are a second
 constant between_waves = 4200

@@ -154,8 +154,9 @@ def kept_type(name):
 
 
 class Emitter:
-    def __init__(self, module, name, is_live=False, knows_lines=False):
+    def __init__(self, module, name, is_live=False, knows_lines=False, reads=False):
         self.is_live = is_live
+        self.reads = reads                  # it tells every message and what is in memory, see read.py
         self.knows_lines = knows_lines      # every line of C says which line of tiny it is for
         self.module = module
         self.name = name
@@ -241,6 +242,8 @@ class Emitter:
         for name in self.module.groups:
             out += self.group(name)
         out += everything
+        if self.reads:
+            out += self.telling()
         out += [self.signature(f) + ";" for f in self.module.functions if f.name in self.module.hidden]
         out += [self.signature(f, "asked_") + ";" for f in self.module.functions if f.promises]
         return "\n".join(out + functions + (self.live_doors() if self.is_live else [])
@@ -266,6 +269,38 @@ class Emitter:
         if kind == "vec3" or kind not in self.module.layouts:
             return kind
         return "{" + ", ".join(f"{self.words(f.type)} {f.name}" for f in self.module.layouts[kind]) + "}"
+
+    def every_number(self, kind, path=()):
+        """[(path, type)] of all that is in a thing like this, in the order of memory."""
+        if kind not in self.module.layouts:
+            return [(path, kind)]
+        return [one for f in self.module.layouts[kind] for one in self.every_number(f.type, (*path, f.name))]
+
+    def telling(self):
+        """Everything as one line of numbers. read.py makes words of it."""
+        out = ["extern FILE *tells_;", "extern int32_t tells_step_;", ""]
+        marks = {"int": "%d", "bool": "%d", "byte": "%d", "float": "%.7g"}
+        for kind in dict.fromkeys(g.type for g in self.module.groups.values()):
+            flat = self.every_number(kind)
+            words = "\\t".join(marks[k] for _, k in flat)
+            values = ", ".join(f"(double)item{''.join('.' + p for p in path)}" if k == "float" else f"item{''.join('.' + p for p in path)}"
+                               for path, k in flat)
+            out += [f"MAYBE static void words_of_{kind}_({kept_type(kind)} item)", "{", f'    fprintf(tells_, "\\t{words}\\n", {values});', "}", ""]
+        out += [f"void {self.name}_tell_memory_(void)", "{"]
+        for name, group in self.module.groups.items():
+            if name in self.module.hidden or name.endswith("_") or name in self.module.layouts:      # not messages and stories
+                continue
+            if group.count is not None:
+                out.append(f'    fprintf(tells_, "%d\\tcount\\t{name}\\t%d\\n", tells_step_, {name}_count);')
+            if group.count is None or group.type in self.module.says:
+                out += [f"    for (int32_t i = 0; i < {name}_count; i++) {{", f'        fprintf(tells_, "%d\\titem\\t{name}\\t%d", tells_step_, i);',
+                        f"        words_of_{group.type}_({self.whole_item(name, 'i')});", "    }"]
+        return out + ["}", ""]
+
+    def tells(self, name, item, sender):
+        """The line of C that tells this message."""
+        kind = self.module.groups[name].type
+        return [f'fprintf(tells_, "%d\\tmessage\\t{name}\\t{sender}", tells_step_);', f"words_of_{kind}_({item});"]
 
     def memory_map(self):
         """Tells host/memory.c which field is where. Only used if that is built too."""
@@ -508,7 +543,9 @@ class FunctionEmitter:
         self.out += [self.lined("    " * self.depth + line) for line in lines]
 
     def lined(self, text):
-        return f'#line {self.at} "{self.function.file}.tiny"\n{text}' if self.emitter.knows_lines else text
+        if not self.emitter.knows_lines:
+            return text
+        return f'#line {self.at} "{self.function.file}.tiny"\n{text}' if self.at else f'#line 1 "clock.c"\n{text}'
 
     def block(self, statements):
         outside = dict(self.known)
@@ -671,6 +708,9 @@ class FunctionEmitter:
 
     def append(self, name, item, line):
         group = self.emitter.module.groups[name]
+        if self.emitter.reads and name.endswith("_") and not self.function.name.endswith("_turn_"):
+            sender = "you" if self.function.name == "player_does" else self.function.file
+            self.write(*self.emitter.tells(name, item, sender))
         self.write(f'full_({name}_count, {group.count}, {self.where(name, line)});',
                    *self.emitter.write_item(name, f"{name}_count", item), f"{name}_count++;",
                    *[f"named_one_more_(&{name}_names_, {name}_count - 1, {name}_mixed_({name}_count - 1));"] * (
@@ -933,6 +973,13 @@ class FunctionEmitter:
         self.write(f"static void (*const {turns}[])(void) = {{{names}}};",
                    f"static int64_t {took}[{len(node.turns)}];",
                    f"run_together_({turns}, {len(node.turns)}, {took});")
+        # Nothing was told while they were busy, because then the order would be different every time.
+        files = [name.removesuffix("_update_turn_") for name in node.turns] if self.emitter.reads else []
+        news = [(name, name, file) for file in files for name in self.emitter.module.groups if name.startswith(f"{file}_news_") and
+                not name.endswith("_past_") and name not in self.emitter.module.hidden and self.emitter.module.owners[name] == file]
+        mail = [(outbox, mailbox, outbox.removeprefix(f"{mailbox}from_")[:-1]) for outbox, mailbox in node.mail] if self.emitter.reads else []
+        for place, name, sender in news + mail:
+            self.write(self.loop(place), *self.emitter.tells(name, f"{place}_data[row_]", sender), "}")
         for outbox, mailbox in node.mail:
             shown, room = self.emitter.module.shown[mailbox], self.emitter.module.groups[mailbox].count
             self.write(f'full_({mailbox}_count + {outbox}_count - 1, {room}, "{shown}", "delivering messages");',
@@ -1188,6 +1235,6 @@ def outside_header(module, library):
     return "\n".join(lines)
 
 
-def emit(module, name, is_live=False, knows_lines=False):
-    emitter = Emitter(module, name, is_live, knows_lines)
+def emit(module, name, is_live=False, knows_lines=False, reads=False):
+    emitter = Emitter(module, name, is_live, knows_lines, reads)
     return emitter.header(), emitter.source()

@@ -43,6 +43,7 @@ static vec3 made_up_mouse(void)
     return (vec3){(float)back_and_forth(rehearsed * 7, 800), (float)back_and_forth(rehearsed * 5, 600), 0};
 }
 
+#ifndef TINY_READS
 static bool made_up_click(void) { return rehearsed % 45 == 30; }
 
 static bool made_up_down(int key)
@@ -50,6 +51,13 @@ static bool made_up_down(int key)
     bool goes_right = rehearsed / 90 % 2 == 0;
     return key == SPACE || ((key == RIGHT || key == DOWN) && goes_right) || ((key == LEFT || key == UP) && !goes_right);
 }
+
+#else
+/* read.py: somebody wrote down what the finger does, and wants to know what there is to see and hear. */
+void reads_finger(float *x, float *y);
+bool reads_click(void), reads_hold(void), reads_down(const char *key), reads_pressed(const char *key);
+void reads_shown(const char *how, const char *words);
+#endif
 
 /* Everything that goes out */
 

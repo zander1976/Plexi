@@ -199,8 +199,18 @@ class Parser:
         return tree.Constant(name.text, number, name.line)
 
     def layout(self):
-        name = self.name("a layout name")
-        return tree.Layout(name.text, self.block(self.field), name.line)
+        name, says = self.name("a layout name"), []
+
+        def one_line():
+            if self.now.text == "says" and self.after.kind == "text":
+                self.next()
+                says.append(self.text("words in quotes"))
+                return None
+            return self.field()
+        fields = [field for field in self.block(one_line) if field]
+        if len(says) > 1:
+            raise CompileError(name.line, f"'{name.text}' says two things")
+        return tree.Layout(name.text, fields, name.line, says[0] if says else None)
 
     def field(self):
         if self.now.kind == "int" or self.now.text == "many":

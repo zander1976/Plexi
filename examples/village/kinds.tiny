@@ -21,10 +21,12 @@ layout finger_now {
 // Messages
 
 layout hit {                                        // to things, gnomes and orcs
+    says "{from} hit number {number} of {to}, {amount} less"
     int   number
     float amount
 }
 layout bang {                                       // a keg broke here
+    says "a keg breaks at {place}"
     vec3 place
 }
 layout start_over { int now }

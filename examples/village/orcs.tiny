@@ -1,6 +1,7 @@
 // They come over the sea, walk to the closest building, and break it. If a gnome is closer, he is first.
 
 layout orc {
+    says "orc {number} at {place}, health {health} of {most}"
     int   number
     vec3  place
     vec3  ahead
@@ -11,6 +12,7 @@ layout orc {
 }
 
 layout landing {                                    // town says how many come, and where
+    says "{how_many} orcs come over the sea, each with health {health}"
     int   how_many
     float health
     int   seed

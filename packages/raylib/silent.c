@@ -2,6 +2,12 @@
 #include <unistd.h>
 #include "shared.h"
 
+#ifdef TINY_READS
+#define TELL(how, words) reads_shown(how, words)
+#else
+#define TELL(how, words) (void)(words)
+#endif
+
 void raylib_begin(int32_t width, int32_t height, const char *title, vec3 color)
 {
     SEEN((float)width, (float)height, XYZ(color));
@@ -32,23 +38,46 @@ void raylib_line(vec3 start, vec3 finish, float thick, vec3 color) { SEEN(XYZ(st
 
 void raylib_words(const char *what, vec3 corner, float size, vec3 color)
 {
+    TELL("word", what);
     SEEN(XYZ(corner), size, XYZ(color));
     SEEN_TEXT(what);
 }
 
 void raylib_words_around(const char *what, vec3 middle, float size, vec3 color)
 {
+    TELL("word", what);
     SEEN(XYZ(middle), size, XYZ(color));
     SEEN_TEXT(what);
 }
 
-void raylib_number(int32_t what, vec3 corner, float size, vec3 color) { SEEN((float)what, XYZ(corner), size, XYZ(color)); }
-vec3 raylib_mouse(void) { return made_up_mouse(); }
+void raylib_number(int32_t what, vec3 corner, float size, vec3 color)
+{
+    char words[16];
+    snprintf(words, sizeof words, "%d", what);
+    TELL("word", words);
+    SEEN((float)what, XYZ(corner), size, XYZ(color));
+}
+
 float raylib_zoom(void) { return 1; }
+#ifdef TINY_READS
+vec3 raylib_mouse(void)
+{
+    vec3 at = {0, 0, 0};
+    reads_finger(&at.x, &at.y);
+    return at;
+}
+
+bool raylib_is_clicked(void) { return reads_click(); }
+bool raylib_is_held(void) { return reads_hold(); }
+bool raylib_is_down(const char *key) { return key_called(key) > 0 && reads_down(key); }
+bool raylib_is_pressed(const char *key) { return key_called(key) > 0 && reads_pressed(key); }
+#else
+vec3 raylib_mouse(void) { return made_up_mouse(); }
 bool raylib_is_clicked(void) { return made_up_click(); }
 bool raylib_is_held(void) { return made_up_click(); }
 bool raylib_is_down(const char *key) { return made_up_down(key_called(key)); }
 bool raylib_is_pressed(const char *key) { return key_called(key) < 0; }
+#endif
 
 void raylib_play(const char *file, float loud, float high)
 {
@@ -58,6 +87,7 @@ void raylib_play(const char *file, float loud, float high)
         exit(1);
     }
     fclose(there);
+    TELL("sound", file);
     SEEN(loud, high);
     SEEN_TEXT(file);
 }

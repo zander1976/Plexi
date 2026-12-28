@@ -95,7 +95,7 @@ def build_outside(module, folder, at, is_silent):
     return files, flags, libraries
 
 
-def write_c(source, name, folder, is_live=False, knows_lines=False, change=None, at=HERE, is_silent=None):
+def write_c(source, name, folder, is_live=False, knows_lines=False, change=None, at=HERE, is_silent=None, reads=False):
     """tiny in, C out. Returns Parts. `at` is where the game is, to find its packages. Silent is without a window
     or sound, for tests. TINY_SILENT=1 does that for everything."""
     if is_silent is None:
@@ -104,7 +104,7 @@ def write_c(source, name, folder, is_live=False, knows_lines=False, change=None,
     if change:
         change(module)
     check_game(module)
-    header, code = emit(module, name, is_live, knows_lines)
+    header, code = emit(module, name, is_live, knows_lines, reads)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{name}.h").write_text(header)
     (folder / f"{name}.c").write_text(code)

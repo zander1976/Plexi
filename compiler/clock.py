@@ -11,6 +11,7 @@ A start() that nobody calls is called at the start, main's own as the last one. 
 somewhere is left alone, so main can always do all of this by itself.
 """
 from . import tree
+from .checker import find_all
 from .lexer import lex
 from .parser import parse
 
@@ -21,7 +22,6 @@ ORDER = [lambda turns: turns]       # the tests put another one here, because th
 
 
 def called(programs):
-    from .checker import find_all
     return {call.name for program in programs.values() for call in find_all([program.functions, program.stories, program.listeners, program.meetings], tree.Call)}
 
 
@@ -54,6 +54,9 @@ def add_clock(programs):
     if not any(f.name == "start" for f in main.functions):
         lines.append("def start() { }")
     made = parse(lex("\n".join(lines) + "\n"))
+    for node in find_all(made, object):         # nobody wrote these lines, so they are not a line of main
+        if hasattr(node, "line"):
+            node.line = 0
     main.constants += made.constants
     main.groups += made.groups
     main.functions += made.functions

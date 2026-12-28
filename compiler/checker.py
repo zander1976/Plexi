@@ -2,7 +2,7 @@
 from dataclasses import fields as parts_of
 from dataclasses import is_dataclass
 
-from . import matrix, meaning, story, tree
+from . import matrix, meaning, says, story, tree
 from .errors import CompileError
 from .lexer import ALWAYS, LIKE_CALLS
 
@@ -34,6 +34,7 @@ class Checker:
         self.talking = set()            # files that listen or announce
         self.turns = {}                 # update of a file -> how many places call it
         self.layouts = dict(matrix.LAYOUTS)
+        self.says = {}                  # layout -> how to tell it in words
         self.homes = {}                 # layout -> the file it was made in
         self.groups = {}
         self.starts = {}
@@ -100,7 +101,7 @@ class Checker:
         contracts = {file: self.contract_of(file) for file in self.programs}
         self.go_through(self.programs, lambda file: self.keep_contract(file, contracts[file]))
         return meaning.Module(self.layouts, self.groups, self.starts, self.varies, self.owners, getattr(self, "hidden", set()), self.shown,
-                              list(self.done.values()), self.outside, contracts)
+                              list(self.done.values()), self.outside, contracts, self.says)
 
     @staticmethod
     def go_through(files, work):
@@ -273,6 +274,9 @@ class Checker:
                 raise CompileError(item.line, f"the name '{item.name}' is already taken")
             seen.add(item.name)
         self.layouts[layout.name] = layout.fields
+        if layout.says is not None:
+            says.check(self.layouts, layout.fields, layout.says, layout.line)
+            self.says[layout.name] = layout.says
 
     def add_group(self, file, group):
         name = self.own(file, group.name, group.line)

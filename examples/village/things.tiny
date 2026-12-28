@@ -1,6 +1,7 @@
 // Trees and buildings. Each has a number that never changes, so a gnome can remember which one is his.
 
 layout thing {
+    says "thing {number}: a {kind: , tree, house, tower, mill} at {place}, {health} of {most} left, done {done}"
     int   number
     int   kind
     vec3  place
@@ -12,18 +13,22 @@ layout thing {
 }
 
 layout planned {                                    // town says this can be made
+    says "they will build a {kind: , tree, house, tower, mill} at {place}"
     int  kind
     vec3 place
 }
 layout built {
+    says "{from} work on thing {number}"
     int  number
     int  amount                                     // in hundredths
 }
 layout finished {
+    says "a {kind: , tree, house, tower, mill} is finished at {place}"
     int  kind
     vec3 place
 }
 layout broken {
+    says "the {kind: , tree, house, tower, mill} at {place} is gone"
     int  kind
     vec3 place
 }

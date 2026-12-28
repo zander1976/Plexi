@@ -321,7 +321,7 @@ class Run:
 @dataclass
 class Promise:
     is_expected: bool
-    value: object       # one bool. It can use the params as they came in, and `result`
+    value: object       # a bool, or one for every item of a group. It can use the params as they came in, and `result`
     words: str
     line: int
     shown: list         # (words, value) for each value in it that is worth showing when it is broken
@@ -357,3 +357,4 @@ class Module:
     outside: dict       # library -> {C name: tree.Function}
     contracts: dict     # file -> {shows, told, announces, uses: [names]}, as it really is
     says: dict          # layout -> how to tell it in words, see says.py
+    kept: dict          # file -> what its contract promises, true after each of its turns

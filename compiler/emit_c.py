@@ -531,7 +531,15 @@ class FunctionEmitter:
         for promise in promises:
             self.write("if (TINY_CHECKS) {")
             self.depth += 1
-            self.write(f"if (!({self.condition(promise.value)})) {{", "    told_ told = {0};")
+            if promise.value.group:                 # about every item, so tell which one is wrong
+                wrong, self.inside = self.temp(), []
+                question = self.condition(promise.value, inside_loop=True)
+                self.write(f"int32_t {wrong} = -1;", self.loop(promise.value.group), *["    " + line for line in self.inside],
+                           f"    if (!({question})) {{", f"        {wrong} = row_;", "        break;", "    }", "}")
+                self.write(f"if ({wrong} >= 0) {{", "    told_ told = {0};",
+                           f"    tell_int_(&told, {self.quoted('the item of ' + self.emitter.module.shown[promise.value.group].removesuffix(' '))}, {wrong});")
+            else:
+                self.write(f"if (!({self.condition(promise.value)})) {{", "    told_ told = {0};")
             self.depth += 1
             for words, value in promise.shown:
                 self.write(f"tell_{value.type}_(&told, {self.quoted(words)}, {self.value(value)});")
@@ -581,8 +589,10 @@ class FunctionEmitter:
 
     def statement(self, node):
         outer, self.at = self.at, getattr(node, "line", self.at)
+        outside = dict(self.known) if isinstance(node, (meaning.InOrder, meaning.InPairs, meaning.Find)) else None
         self.any_statement(node)
         self.at = outer
+        self.known = self.known if outside is None else outside         # the names that it gave are gone after it
 
     def any_statement(self, node):
         if isinstance(node, meaning.Return):

@@ -47,6 +47,7 @@ class Checker:
         self.doors = {}                 # full name -> (C name, tree.Function)
         self.stories = {}               # full name -> tree.Story
         self.prefix = {}                # file -> how many statements of its update() are about messages
+        self.kept = {}                  # file -> how many of the promises of its update() are from its contract
         self.reached = {}               # file -> {what it uses of other files: the line}
         self.done = {}
         self.in_progress = []
@@ -101,7 +102,8 @@ class Checker:
         contracts = {file: self.contract_of(file) for file in self.programs}
         self.go_through(self.programs, lambda file: self.keep_contract(file, contracts[file]))
         return meaning.Module(self.layouts, self.groups, self.starts, self.varies, self.owners, getattr(self, "hidden", set()), self.shown,
-                              list(self.done.values()), self.outside, contracts, self.says)
+                              list(self.done.values()), self.outside, contracts, self.says,
+                              {file: self.done[f"{file}_update" if file != "main" else "update"].promises[-many:] for file, many in self.kept.items()})
 
     @staticmethod
     def go_through(files, work):
@@ -346,6 +348,7 @@ class Checker:
             if update is None:
                 raise CompileError(contract.line, "what a file promises is looked at after its turn, so it needs an update()")
             update.promises += contract.promises
+            self.kept[file] = len(contract.promises)
 
     def reach(self, file, full, line):
         """Somebody uses what belongs to another file."""
@@ -617,7 +620,10 @@ class FunctionChecker:
             if self.source.returns:
                 self.new_local("result", self.source.returns, node.line)
         self.is_asking = True
-        value = self.one(node.value, "bool", node.line)
+        value = self.expression(node.value)
+        if value.type != "bool" or value.group and value.group.startswith(TOUCHING):
+            raise CompileError(node.line, f"expected bool but this is {value.type or 'nothing'}" if value.type != "bool" else
+                               "what touches is too much for a promise. Put it in a field first")
         self.in_promise = self.is_asking = False
         self.locals = before
         shown = {}

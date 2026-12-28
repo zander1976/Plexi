@@ -1914,6 +1914,15 @@ class Clock(unittest.TestCase):
         self.assertEqual(done, "1 0 0")
 
 
+class SameWords(unittest.TestCase):
+    def test_a_name_is_gone_after_its_loop(self):
+        """test_prove.py found this one with a random program."""
+        for before in ("in order things as who { value.0 = who.health }", "find things as who { value.0 = who.health }"):
+            code = f"def f() {{ {before}\n each things as me {{ find others as who where who.health > me.health {{ health = who.health }} }} }}"
+            result = run(code, 't_f(); printf("%d", t_things_get(1).health);', "field")
+            self.assertEqual((result.stdout, result.stderr), ("0", ""))
+
+
 class TwoLists(unittest.TestCase):
     """Lists that go along: number 3 comes with number 3."""
     CODE = """layout person { int number

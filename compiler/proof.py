@@ -5,10 +5,16 @@ that emit_c.py writes: floats of 32 bits that round, ints of 32 bits that wrap a
 the real program, not about numbers as we learn them at school.
 
 Ordinary numbers go in: not infinite, and not `not a number`. What comes out of a sum can be both.
-Works for functions that only look at what goes in. Memory and loops are for later."""
+
+Memory begins as anything it could be. A loop is followed once, from any state it could be in. Then nothing is known about what
+the loop changes, except what the contract of the file promises. So such a promise has to be true again after every round. That
+works because of one rule of tiny: only the owner changes memory. Nobody else can break the promise, so nobody else is looked at."""
+import struct
+
 import z3
 
 from . import matrix, meaning
+from .checker import TOUCHING, find_all
 
 LONGEST_LOOP = 100
 FLOAT, NEAREST = z3.Float32(), z3.RNE()
@@ -48,16 +54,58 @@ def leaves(value):
 
 
 def choose(question, yes, no):
+    if yes is no:
+        return yes
     if isinstance(yes, dict):
         return {name: choose(question, yes[name], no[name]) for name in yes}
-    return yes if yes is no else z3.If(question, yes, no)
+    if isinstance(yes, Cells):
+        return Cells(lambda at: choose(question, yes.get(at), no.get(at)))
+    return z3.If(question, yes, no)
+
+
+def each_leaf(value, work):
+    return {name: each_leaf(part, work) for name, part in value.items()} if isinstance(value, dict) else work(value)
+
+
+class Cells:
+    """One field of a group: give it a number, and it says what is there. After a change this is a new one, that asks the old one."""
+
+    def __init__(self, ask):
+        self.ask, self.known = ask, []
+
+    def get(self, at):
+        for before, value in self.known:
+            if before.eq(at):
+                return value
+        value = self.ask(at)
+        self.known.append((at, value))
+        return value
+
+
+GROUP = "@"                 # goes before the name of a group, among the names
+ROW = "@row"                # which item it is about, where the source is about all of them
+
+
+class Every:
+    """Something that is true for every item. It is only used for the items that matter."""
+
+    def __init__(self, group, question):
+        self.group, self.question, self.done = group, question, []
 
 
 class Follower:
     """Follows one function. Collects everything that must be true on the way."""
 
-    def __init__(self, module, function):
-        self.module, self.function = module, function
+    def __init__(self, module, function, keeps=(), at_the_start=False, without=()):
+        """keeps are promises of a contract. Then this is about those, and nothing else. without has (promise, line): a promise that
+        is not true all the time in the loop in that line, so there we do not count on it."""
+        self.without = without
+        self.module, self.function, self.keeps = module, function, keeps
+        self.always = []            # true for what is unknown, wherever we are
+        self.is_quiet = False       # only what comes out matters now, and duties were there already
+        self.made = 0
+        self.asked = {}             # group -> every number that was asked for
+        self.shows = []             # (words, value), to tell what goes wrong
         self.functions = {f.name: f for f in module.functions}
         self.known = []             # what we may count on
         self.duties = []            # (words, when we get there, what must be true then)
@@ -68,20 +116,379 @@ class Follower:
         for promise in function.promises:
             if promise.is_expected:
                 self.known.append(self.value(promise.value, self.inputs, z3.BoolVal(True), function))
-        self.result = self.follow(function, dict(self.inputs), z3.BoolVal(True), True)
+        names, yes = dict(self.inputs), z3.BoolVal(True)
+        if function.touches_memory:
+            for name in module.groups:
+                if not name.endswith("_past_"):
+                    names[GROUP + name] = self.at_first(name) if at_the_start else self.anything(name, module.shown[name])
+        if not at_the_start:
+            self.assume_kept(names, yes, None)
+        self.names = names
+        self.result = self.follow(function, names, yes, True)
 
     def follow(self, function, names, here, is_ours):
         """What this function gives back. `here` is when we get to this place at all."""
         came_in = dict(names)
         for before in function.before:
             came_in[before.name] = self.value(before.value, came_in, here, function)
+        names |= {before.name: came_in[before.name] for before in function.before}
         result = self.statements(function.body, names, here, function)
+        came_in |= {name: value for name, value in names.items() if name.startswith(GROUP)}
         came_in["result"] = result
-        for promise in function.promises:
-            if is_ours and not promise.is_expected:
-                true = self.value(promise.value, came_in, here, function)
-                self.duties.append((f"promises {promise.words}", here, true))
+        if is_ours and self.keeps:
+            self.keep(came_in, here, "", None)
+        for promise in function.promises if is_ours and not self.keeps else []:
+            if not promise.is_expected:
+                self.duty(f"promises {promise.words}", here, self.is_true(promise, came_in, here, function))
         return result
+
+    # What is known, and what has to be true
+
+    def know(self, fact):
+        """From here on. What comes before may not count on it."""
+        if not self.is_quiet:
+            self.known.append(fact)
+
+    def duty(self, words, here, true, kept=None):
+        if self.is_quiet:
+            return
+        if self.keeps and not kept:          # if this is not true the program stops, and then no promise is broken
+            self.know(z3.Implies(here, true))
+            return
+        self.duties.append((words, here, true, len(self.known), kept))
+
+    def new(self, kind, name):
+        self.made += 1
+        return unknown(kind, f"{name}'{self.made}", self.module.layouts)
+
+    def is_true(self, promise, names, here, function):
+        """One yes or no. If it is about every item, then about any item, and that is just as good."""
+        if promise.value.group is None:
+            return self.value(promise.value, names, here, function)
+        row = self.new("int", "the item")
+        self.shows.append(("item", row))
+        inside = self.is_there(promise.value.group, row, names)
+        return z3.Implies(inside, self.value(promise.value, {**names, ROW: row}, z3.And(here, inside), function))
+
+    def kept_at(self, line):
+        return [(at, promise) for at, promise in enumerate(self.keeps) if (at, line) not in self.without]
+
+    def keep(self, names, here, where, line):
+        for at, promise in self.kept_at(line):
+            self.duty(f"{promise.words}{where}", here, self.is_true(promise, names, here, self.function), (at, line))
+
+    def assume_kept(self, names, here, line):
+        for _, promise in self.kept_at(line):
+            if promise.value.group is None:
+                self.know(z3.Implies(here, self.quietly(promise.value, names)))
+                continue
+            names = dict(names)
+            self.know(Every(promise.value.group, lambda row, promise=promise, names=names: z3.Implies(
+                z3.And(here, self.is_there(promise.value.group, row, names)), self.quietly(promise.value, {**names, ROW: row}))))
+
+    def quietly(self, value, names):
+        was, self.is_quiet = self.is_quiet, True
+        result = self.value(value, names, z3.BoolVal(True), self.function)
+        self.is_quiet = was
+        return result
+
+    def facts(self, until):
+        """Everything that is known by then. What is true for every item is said about each item that was asked for."""
+        out = []
+        for fact in self.known[:until]:
+            if not isinstance(fact, Every):
+                out.append(fact)
+                continue
+            for _ in range(3):                  # an answer can ask for another item
+                for row in list(self.asked.get(fact.group, [])):
+                    if not any(row.eq(before) for before, _ in fact.done):
+                        fact.done.append((row, fact.question(row)))
+            out += [true for _, true in fact.done]
+        return out + self.always
+
+    # Memory. A group is how many there are, and Cells for every field. One single thing is a group of one.
+
+    def is_there(self, group, row, names):
+        return z3.And(row >= 0, row < names[GROUP + group]["count"])
+
+    def anything(self, name, shown):
+        """What can be in memory: whatever fits in it."""
+        group = self.module.groups[name]
+        room = number(str(group.count or 1), "int")
+        count = self.new("int", f"count({shown})") if group.is_room else room
+        if group.is_room:
+            self.always.append(z3.And(count >= 0, count <= room))
+            self.shows.append((f"count({shown})", count))
+        return {"count": count, "data": self.unknown_cells(name, group.type, shown, group.count is None)}
+
+    def unknown_cells(self, name, kind, shown, is_one=False):
+        if kind in self.module.layouts:
+            return {f.name: self.unknown_cells(name, f.type, f"{shown}.{f.name}", is_one) for f in self.module.layouts[kind]}
+        reads = []
+
+        def ask(at):
+            value = self.new(kind, shown)
+            for before, was in reads:           # the same place has the same thing in it
+                self.always.append(z3.Implies(before == at, was == value))
+            reads.append((at, value))
+            if is_one:
+                self.shows.append((shown, value))
+            return value
+        return Cells(ask)
+
+    def at_first(self, name):
+        """What is there when the program begins."""
+        group, start = self.module.groups[name], self.module.starts[name]
+        zero = lambda kind: {f.name: zero(f.type) for f in self.module.layouts[kind]} if kind in self.module.layouts else \
+            number("false" if kind == "bool" else "0", kind)
+        value = number(start.text, group.type) if start else zero(group.type)
+        return {"count": number("0" if group.is_room else str(group.count or 1), "int"),
+                "data": each_leaf(value, lambda leaf: Cells(lambda at: leaf))}
+
+    def look(self, group, fields, at, names):
+        data = names[GROUP + group]["data"]
+        for name in fields:
+            data = data[name]
+        asked = self.asked.setdefault(group, [])
+        if not any(at.eq(before) for before in asked):
+            asked.append(at)
+        return each_leaf(data, lambda cells: cells.get(at))
+
+    def put(self, group, fields, names, change):
+        """change(at, old) gives what is there now. old is only the part that fields say."""
+        def inside(data, fields):
+            if fields:
+                return {**data, fields[0]: inside(data[fields[0]], fields[1:])}
+            known = Cells(lambda at: change(at, each_leaf(data, lambda cells: cells.get(at))))
+            return self.leaves_of(data, known, [])
+        now = names[GROUP + group]
+        names[GROUP + group] = {**now, "data": inside(now["data"], fields)}
+
+    def leaves_of(self, data, known, path):
+        if isinstance(data, dict):
+            return {name: self.leaves_of(part, known, path + [name]) for name, part in data.items()}
+
+        def ask(at):
+            value = known.get(at)
+            for name in path:
+                value = value[name]
+            return value
+        return Cells(ask)
+
+    def index(self, node, names, here, function):
+        at = self.value(node.index, names, here, function)
+        if not (isinstance(node.index, meaning.Const) and node.memory not in self.module.varies):
+            self.duty(f"line {node.line}: {self.module.shown[node.memory]} has this item", here, self.is_there(node.memory, at, names))
+        return at
+
+    def value_place(self, node, names, here, function):
+        if node.group and node.group.startswith(TOUCHING):
+            raise CannotFollow("it looks at what touches")
+        return self.look(node.memory, node.fields, names[ROW] if node.group else self.index(node, names, here, function), names)
+
+    def value_count(self, node, names, *_):
+        return names[GROUP + node.memory]["count"]
+
+    def value_sum(self, node, *_):
+        return self.new(node.type, "a sum")     # it can be anything
+
+    def value_outside(self, node, *rest):
+        for arg in node.args:
+            if arg.type not in ("text", "many"):
+                self.value(arg, *rest)
+        return self.new(node.type, node.name) if node.type else None
+
+    # Statements that change memory
+
+    def set_place(self, node, names, here, function):
+        target = node.target
+        if target.group is None:
+            at = self.index(target, names, here, function)
+            new = self.value(node.value, names, here, function)
+            self.put(target.memory, target.fields, names, lambda i, old: choose(i == at, new, old))
+            return
+        old_names = dict(names)
+
+        def question(row, here):
+            those = {**old_names, ROW: row}
+            is_meant = [self.is_there(target.memory, row, old_names)]
+            for field, value in zip(self.module.groups[target.memory].names or [], node.names or []):
+                is_meant.append(self.look(target.memory, [field], row, those) == self.value(value, old_names, here, function))
+            if node.where:
+                is_meant.append(self.value(node.where, those, z3.And(here, *is_meant), function))
+            return z3.And(*is_meant), those
+        row = self.new("int", "any item")
+        is_meant, those = question(row, here)
+        self.value(node.value, those, z3.And(here, is_meant), function)        # for the duties
+
+        def change(at, old):
+            was, self.is_quiet = self.is_quiet, True
+            is_meant, those = question(at, here)
+            new = self.value(node.value, those, here, function)
+            self.is_quiet = was
+            return choose(is_meant, new, old)
+        self.put(target.memory, target.fields, names, change)
+
+    def add(self, node, names, here, function):
+        new, now = self.value(node.value, names, here, function), names[GROUP + node.memory]
+        room = number(str(self.module.groups[node.memory].count), "int")
+        self.know(z3.Implies(here, now["count"] < room))        # or the program stops here
+        self.put(node.memory, [], names, lambda at, old: choose(at == now["count"], new, old))
+        names[GROUP + node.memory] = {**names[GROUP + node.memory], "count": now["count"] + 1}
+
+    def remove(self, node, names, here, function):
+        """What is left was there before, in another place, and was not meant."""
+        old_names, now, name = dict(names), names[GROUP + node.memory], node.memory
+        count = self.new("int", f"count({self.module.shown[name]})")
+        self.always.append(z3.And(count >= 0, count <= now["count"]))
+
+        def came_from(at, _):
+            was, self.is_quiet = self.is_quiet, True
+            row = self.new("int", "before")
+            those, meant = {**old_names, ROW: row}, []
+            for field, value in zip(self.module.groups[name].names or [], node.names or []):
+                meant.append(self.look(name, [field], row, those) == self.value(value, old_names, here, function))
+            if node.where:
+                meant.append(self.value(node.where, those, here, function))
+            self.always.append(z3.Implies(z3.And(at >= 0, at < count), z3.And(row >= 0, row < now["count"], z3.Not(z3.And(*meant)))))
+            found = self.look(name, [], row, old_names)
+            self.is_quiet = was
+            return found
+        self.put(name, [], names, came_from)
+        names[GROUP + name] = {**names[GROUP + name], "count": count}
+
+    def each(self, node, names, here, function):
+        """Everybody at once, so follow one of them. What all others were does not change meanwhile."""
+        old_names = dict(names)
+
+        def one(row, here):
+            those = {**old_names, node.item: self.look(node.memory, [], row, old_names)}
+            those |= {other.item: self.look(other.memory, [], row, old_names) for other in node.others}
+            if node.place:
+                those[node.place] = row
+            here = z3.And(here, self.is_there(node.memory, row, old_names))
+            is_meant = z3.And(here, self.value(node.where, those, here, function)) if node.where else here
+            before = those[node.item]
+            self.statements(node.body, those, is_meant, function)
+            return choose(is_meant, those[node.item], before)
+        one(self.new("int", "any item"), here)
+
+        def change(at, _):
+            was, self.is_quiet = self.is_quiet, True
+            found = one(at, here)
+            self.is_quiet = was
+            return found
+        self.put(node.memory, [], names, change)
+
+    # Loops: once, from anywhere
+
+    def changes(self, body):
+        """(names of variables, groups) that this can change."""
+        waiting, seen, variables, groups = [body], set(), set(), set()
+        while waiting:
+            now = waiting.pop()
+            for node in find_all(now, object):
+                if isinstance(node, meaning.SetLocal) and now is body:
+                    variables.add(node.name)
+                elif isinstance(node, meaning.SetMine) and now is body:
+                    variables.add(node.item)
+                elif isinstance(node, meaning.SetPlace):
+                    groups.add(node.target.memory)
+                elif isinstance(node, (meaning.Add, meaning.Remove, meaning.Clear, meaning.Reset, meaning.Load, meaning.Each)):
+                    groups.add(node.memory)
+                elif isinstance(node, meaning.Call) and node.name not in seen:
+                    seen.add(node.name)
+                    waiting.append(self.functions[node.name].body)
+        return variables, groups
+
+    def forget(self, body, names, here, line):
+        """After any number of rounds. What the file promises is still true then, if every round keeps it."""
+        variables, groups = self.changes(body)
+        for name in variables & set(names):
+            names[name] = each_leaf(names[name], lambda leaf: z3.FreshConst(leaf.sort(), name))
+        for name in groups:
+            if GROUP + name in names:
+                names[GROUP + name] = self.anything(name, self.module.shown[name])
+        self.assume_kept(names, here, line)
+
+    def loop(self, node, names, here, function, begin):
+        """begin(names) says what is so in a round: (when there is one, what is known then)"""
+        self.keep(names, here, f", before the loop in line {node.line}", node.line)
+        self.forget(node.body, names, here, node.line)
+        those = dict(names)
+        there = begin(those)
+        self.statements(node.body, those, there, function)
+        self.keep(those, there, f", after a round of the loop in line {node.line}", node.line)
+        self.forget(node.body, names, here, node.line)
+
+    def in_order(self, node, names, here, function):
+        def begin(those):
+            row = self.new("int", "any item")
+            there = z3.And(here, self.is_there(node.memory, row, those))
+            for name, item in [(node.memory, node.item), *[(o.memory, o.item) for o in node.others]]:
+                those[item] = self.look(name, [], row, those)
+            for name in self.module.layouts.get(self.module.groups[node.memory].type, []):
+                if name.type in ("int", "float", "bool"):
+                    self.shows.append((f"{node.item}.{name.name}", those[node.item][name.name]))
+            if node.place:
+                those[node.place] = row
+            if isinstance(node.nearest, meaning.NearestTo):
+                for value in filter(None, (node.nearest.place, node.nearest.within)):
+                    self.value(value, those, here, function)
+            if node.where:
+                there = z3.And(there, self.value(node.where, those, there, function))
+            return there
+        self.loop(node, names, here, function, begin)
+
+    def in_pairs(self, node, names, here, function):
+        def begin(those):
+            rows = [self.new("int", "any item") for _ in node.items]
+            for item, place, row in zip(node.items, node.places, rows):
+                those[item] = self.look(node.memory, [], row, those)
+                those |= {place: row} if place else {}
+            return z3.And(here, rows[0] < rows[1], *[self.is_there(node.memory, row, those) for row in rows])
+        self.loop(node, names, here, function, begin)
+
+    def repeat(self, node, names, here, function):
+        self.loop(node, names, here, function,
+                  lambda those: z3.And(here, z3.Not(self.value(node.until, those, here, function))))
+        self.know(z3.Implies(here, self.quietly(node.until, names)))
+
+    def find(self, node, names, here, function):
+        found, row = self.new("bool", "found"), self.new("int", "what is found")
+        there = z3.And(here, found)
+        one, other = dict(names), dict(names)
+        one[node.item] = self.look(node.memory, [], row, names)
+        if node.place:
+            one[node.place] = row
+        true = [self.is_there(node.memory, row, names)]
+        for field, value in zip(self.module.groups[node.memory].names or [], node.names or []):
+            true.append(self.look(node.memory, [field], row, names) == self.value(value, names, here, function))
+        if isinstance(node.nearest, meaning.NearestTo):
+            for value in filter(None, (node.nearest.place, node.nearest.within)):
+                self.value(value, names, here, function)
+        if node.where:
+            true.append(self.value(node.where, one, z3.And(here, *true), function))
+        self.always.append(z3.Implies(there, z3.And(*true)))
+        self.statements(node.body, one, there, function)
+        self.statements(node.otherwise, other, z3.And(here, z3.Not(found)), function)
+        self.join(names, found, one, other)
+
+    def file(self, node, names, here, function):
+        """The disk can say no. If not, memory is whatever was in the file."""
+        works, other = self.new("bool", "the disk works"), dict(names)
+        self.statements(node.otherwise, other, z3.And(here, z3.Not(works)), function)
+        one = dict(names)
+        if isinstance(node, meaning.Load):
+            for name in [node.memory] if node.memory in self.module.groups else self.module.groups:
+                if GROUP + name in one:
+                    one[GROUP + name] = self.anything(name, self.module.shown[name])
+        self.join(names, works, one, other)
+
+    @staticmethod
+    def join(names, question, yes, no):
+        for name in names:
+            names[name] = choose(question, yes[name], no[name])
 
     def statements(self, body, names, here, function):
         """Changes names. Gives back what is returned."""
@@ -95,21 +502,42 @@ class Follower:
                 self.count_up(node, names, here, function)
             elif isinstance(node, meaning.Choose):
                 self.choices(node.cases, node.otherwise, names, here, function)
+            elif isinstance(node, meaning.SetMine):
+                names[node.item] = self.changed(names[node.item], node.fields, self.value(node.value, names, here, function))
+            elif isinstance(node, meaning.Run):
+                self.value(node.call, names, here, function)
+            elif isinstance(node, meaning.Stop):
+                self.know(z3.Not(here))
+            elif isinstance(node, meaning.Clear):
+                names[GROUP + node.memory] = {**names[GROUP + node.memory], "count": number("0", "int")}
+            elif isinstance(node, meaning.Reset):
+                names[GROUP + node.memory] = self.at_first(node.memory)
+            elif isinstance(node, (meaning.Load, meaning.Save)):
+                self.file(node, names, here, function)
+            elif type(node) in self.WAYS:
+                self.WAYS[type(node)](self, node, names, here, function)
             else:
-                raise CannotFollow({"InOrder": "it goes through memory", "Repeat": "it has a loop",
-                                    "Stop": "it can stop the program"}.get(type(node).__name__, "it changes memory"))
+                raise CannotFollow("it lets files run together")
         return None
+
+    WAYS = {meaning.SetPlace: set_place, meaning.Add: add, meaning.Remove: remove, meaning.Each: each, meaning.InOrder: in_order,
+            meaning.InPairs: in_pairs, meaning.Repeat: repeat, meaning.Find: find}
 
     def changed(self, whole, fields, new):
         return {**whole, fields[0]: self.changed(whole[fields[0]], fields[1:], new)} if fields else new
 
     def count_up(self, node, names, here, function):
-        """If the source says how often, this can go through all of them."""
-        if not (isinstance(node.first, meaning.Const) and isinstance(node.last, meaning.Const)):
-            raise CannotFollow("it has a loop, and how long that takes depends on something")
-        numbers = range(int(node.first.text), int(node.last.text) + (not node.is_below))
-        if len(numbers) > LONGEST_LOOP:
-            raise CannotFollow(f"it has a loop of more than {LONGEST_LOOP} rounds")
+        """If the source says how often, and that is not long, this goes through all of them."""
+        numbers = range(int(node.first.text), int(node.last.text) + (not node.is_below)) if isinstance(node.first, meaning.Const) and \
+            isinstance(node.last, meaning.Const) else None
+        if numbers is None or len(numbers) > (8 if self.changes(node.body)[1] else LONGEST_LOOP):
+            first, last = (self.value(v, names, here, function) for v in (node.first, node.last))
+
+            def begin(those):
+                at = those[node.name] = self.new("int", node.name)
+                return z3.And(here, at >= first, at < last if node.is_below else at <= last)
+            self.loop(node, names, here, function, begin)
+            return
         for i in numbers:
             names[node.name] = number(str(i), "int")
             self.statements(node.body, names, here, function)
@@ -123,15 +551,14 @@ class Follower:
         one, other = dict(names), dict(names)
         self.statements(body, one, z3.And(here, yes), function)
         self.choices(cases[1:], otherwise, other, z3.And(here, z3.Not(yes)), function)
-        for name in names:
-            names[name] = choose(yes, one[name], other[name])
+        self.join(names, yes, one, other)
 
     # Values
 
     def value(self, node, names, here, function):
         work = getattr(self, "value_" + type(node).__name__.lower(), None)
         if work is None:
-            raise CannotFollow("it looks at memory")
+            raise CannotFollow("it looks at text")
         return work(node, names, here, function)
 
     def value_const(self, node, *_):
@@ -204,7 +631,7 @@ class Follower:
         kind, what = node.name.split("_")
         whole, at, size = values[0], values[1], matrix.SIZES[kind]
         if not isinstance(node.args[1], meaning.Const):
-            self.duties.append((f"line {node.line}: a {kind} has this part", here, z3.And(at >= 0, at < size)))
+            self.duty(f"line {node.line}: a {kind} has this part", here, z3.And(at >= 0, at < size))
         parts = [dict(zip("xyzw", c)) for c in self.columns(whole)] if kind == "mat4" else list(whole.values())
         if what == "with":
             parts = [choose(at == i, values[2], part) for i, part in enumerate(parts)]
@@ -230,7 +657,7 @@ class Follower:
     def value_basic(self, node, *rest):
         values = [self.value(a, *rest) for a in node.args]
         if node.name in ("divided", "rest"):
-            self.duties.append((f"line {node.line}: never divides by 0", rest[1], values[1] != 0))
+            self.duty(f"line {node.line}: never divides by 0", rest[1], values[1] != 0)
             a, b = values
             left = z3.SRem(a, b)
             is_below = z3.And(left != 0, (left ^ b) < 0)
@@ -267,12 +694,16 @@ class Follower:
     def value_call(self, node, names, here, function):
         called = self.functions[node.name]
         values = {p.name: self.value(a, names, here, function) for p, a in zip(called.params, node.args)}
+        values |= {name: value for name, value in names.items() if name.startswith(GROUP) and name != ROW}
         for promise in called.promises:
             if promise.is_expected:
                 true = self.value(promise.value, values, here, called)
                 shown = self.module.shown[called.name]
-                self.duties.append((f"line {node.line}: {shown} expects {promise.words}", here, true))
-        return self.follow(called, values, here, False)
+                self.duty(f"line {node.line}: {shown} expects {promise.words}", here, true)
+        result = self.follow(called, values, here, False)
+        if called.changes:
+            names |= {name: value for name, value in values.items() if name.startswith(GROUP) and name != ROW}
+        return result
 
 
 def text_of(value):
@@ -285,20 +716,76 @@ def text_of(value):
     return str(value.as_signed_long())
 
 
+def in_words(value):
+    if z3.is_fp(value):
+        return "%g" % struct.unpack("f", struct.pack("I", z3.simplify(z3.fpToIEEEBV(value)).as_long()))[0]
+    return str(z3.is_true(value)).lower() if z3.is_bool(value) else str(value.as_signed_long())
+
+
+def example(follower, model, words):
+    """A few of the values with which it goes wrong: what the promise is about first."""
+    seen = {}
+    for name, value in follower.shows:
+        for leaf in leaves(value):
+            told = model.eval(leaf)
+            if z3.is_fprm_value(told) or not (z3.is_bv_value(told) or z3.is_fp_value(told) or z3.is_true(told) or z3.is_false(told)):
+                continue                        # it does not matter for this
+            if name != "item":
+                seen[name] = in_words(told)     # the last time that we saw it
+    first = sorted(seen, key=lambda name: (name.endswith("messages)"), name not in words))
+    return ", ".join(f"{name} is {seen[name]}" for name in first[:5])
+
+
 def prove(module, function, seconds):
-    """Return ("proven", None), ("broken", inputs) or ("unknown", why)."""
+    """Return ("proven", None), ("broken", inputs), ("maybe", an example) or ("unknown", why)."""
     try:
         follower = Follower(module, function)
     except CannotFollow as reason:
         return "unknown", str(reason)
-    for words, here, true in follower.duties:
+    for words, here, true, known, _ in follower.duties:
         solver = z3.SolverFor("QF_FPBV")
         solver.set("timeout", int(seconds * 1000))
-        solver.add(*follower.known, here, z3.Not(true))
+        solver.add(*follower.facts(known), here, z3.Not(true))
         answer = solver.check()
+        if answer == z3.sat and function.touches_memory:
+            return "maybe", (words, example(follower, solver.model(), words))
         if answer == z3.sat:
             model = solver.model()
             return "broken", [text_of(model.eval(v, model_completion=True)) for v in leaves(follower.inputs)]
         if answer == z3.unknown:
             return "unknown", f"no answer in {seconds:g} seconds about: {words}"
     return "proven", None
+
+
+def prove_contract(module, promises, turns, starts, seconds):
+    """Which promises of a file are true after every turn, all taken together? [None if proven, or (function, words, example)].
+
+    This begins with all of them, everywhere, and leaves out what is not kept. What is left at the end keeps itself."""
+    why, without = [None] * len(promises), {f.name: set() for f in turns}
+    again = True
+    while again and None in why:
+        again = False
+        left = [i for i, reason in enumerate(why) if reason is None]
+        for function in turns:
+            name = function.name
+            try:
+                follower = Follower(module, function, [promises[i] for i in left], name in starts,
+                                    {(left.index(i), line) for i, line in without[name] if i in left})
+            except CannotFollow as reason:
+                return [reason_ or (name, str(reason), None) for reason_ in why]
+            for words, here, true, known, (at, line) in follower.duties:
+                solver = z3.SolverFor("QF_FPBV")
+                solver.set("timeout", int(seconds * 1000))
+                solver.add(*follower.facts(known), here, z3.Not(true))
+                answer = solver.check()
+                if answer == z3.unsat:
+                    continue
+                if line is not None:
+                    without[name].add((left[at], line))
+                else:
+                    why[left[at]] = (name, words, example(follower, solver.model(), words) if answer == z3.sat else None)
+                again = True
+                break
+            if again:
+                break
+    return why

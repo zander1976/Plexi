@@ -3,6 +3,9 @@
     python3 prove.py examples/crates            every function that expects or promises something
     python3 prove.py examples/crates 60         think up to 60 seconds about each promise, instead of 10
 
+If a file has a contract with promises, this also looks if every turn of that file keeps them, whatever it is told. That is enough
+for the whole game, because nobody else can change the memory of that file.
+
 First it tries a lot of inputs, and makes what breaks a promise as simple as possible. If nothing breaks, it
 looks for a proof that nothing can. That needs the solver z3: python3 -m venv .venv; .venv/bin/pip install z3-solver
 """
@@ -188,7 +191,11 @@ def judge(module, attacker, function, seconds, solver):
     """Return (mark, words). The mark is yes, NO or ?"""
     promises = [p for p in function.promises if not p.is_expected]
     if function.touches_memory or function.returns is None:
-        return "?", "uses memory, so this is only checked while the program runs"
+        if solver is None:
+            return "?", "uses memory, and there is no z3 to prove it"
+        answer, more = solver.prove(module, function, seconds)
+        return ("yes", "proven, whatever is in memory") if answer == "proven" else \
+            ("?", f"not proven: {more}" if answer == "unknown" else f"not proven: {more[0]}. It could go wrong{' if ' + more[1] if more[1] else ', depending on what is in memory'}")
     if any(p.type not in ("int", "float", "bool") and p.type not in module.layouts for p in function.params):
         return "?", "text goes in, so this is only checked while the program runs"
     program = attacker.build(function)
@@ -206,7 +213,42 @@ def judge(module, attacker, function, seconds, solver):
         return "?", f"MISTAKE IN prove.py: the solver says {' '.join(more)} breaks it, but the program says {said}"
     if answer == "unknown":
         return "?", f"{tried}. Not proven: {more}"
-    return "yes", "proven for all inputs" if promises else "proven: everything it asks from others is fine"
+    ends = ", as long as its loop ends" * any(find_all(function.body, meaning.Repeat))
+    return "yes", f"proven for all inputs{ends}" if promises else f"proven: everything it asks from others is fine{ends}"
+
+
+def turns_of(module, file):
+    """Every way in which the memory of a file can change: its start, its turn, and what main can call."""
+    short = lambda f: module.shown[f.name].rpartition(".")[2]
+    outside = {call.name for f in module.functions if f.file != file and f.name not in module.hidden for call in find_all(f.body, meaning.Call)}
+    mine = [f for f in module.functions if f.file == file and f.name not in module.hidden and f.changes
+            and (f.name in outside or short(f) in ("start", "update"))]
+    return sorted(mine, key=lambda f: (short(f) != "start", short(f) != "update"))
+
+
+def judge_contract(module, file, seconds, solver):
+    """[(mark, what, words)], one for each promise."""
+    promises = module.kept[file]
+    is_old = [any(n.name.startswith("before") and n.name.endswith("_") for n in find_all(p.value, meaning.Local)) for p in promises]
+    asked = [p for p, old in zip(promises, is_old) if not old]
+    turns = turns_of(module, file)
+    starts = {f.name for f in turns if module.shown[f.name].rpartition(".")[2] == "start"} or None
+    if solver and starts is None:           # then nothing happens before the first turn, so that is where it has to be true
+        turns = [meaning.Function(f"{file}_begins_", [], None, file, touches_memory=True), *turns]
+        module.shown[turns[0].name], starts = f"the beginning of {file}", {turns[0].name}
+    why = iter(solver.prove_contract(module, asked, turns, starts, seconds) if solver else [("", "there is no z3 to prove it", None)] * len(asked))
+    out = []
+    for promise, old in zip(promises, is_old):
+        found = ("", "it compares with before, so this is only checked while the program runs", None) if old else next(why)
+        if found is None:
+            out.append(("yes", promise.words, "proven: true from the start, and every turn keeps it"))
+            continue
+        name, words, example = found
+        if example is None:
+            out.append(("?", promise.words, f"not proven{', ' * bool(name)}{module.shown.get(name, name)}: {words}"))
+        else:
+            out.append(("?", promise.words, f"{module.shown[name]} may not keep it" + (f", for example if {example}" if example else "")))
+    return out
 
 
 def main():
@@ -226,6 +268,9 @@ def main():
     except CompileError as error:
         print(f"{sys.argv[1]}, {error}")
         return 1
+    for function in module.functions:           # what is from the contract comes at the end
+        if function.file in module.kept and module.shown[function.name].rpartition(".")[2] == "update" and function.name not in module.hidden:
+            function.promises = function.promises[:-len(module.kept[function.file])]
     # What together made are copies of functions that are here already.
     functions = [f for f in module.functions if f.name not in module.hidden and
                  (f.promises or any(b.name in {"divided", "rest"} | matrix.PARTS for b in find_all(f.body, meaning.Basic)) or any(c.name in {g.name for g in module.functions if any(p.is_expected for p in g.promises)}
@@ -237,7 +282,10 @@ def main():
             mark, words = judge(module, attacker, function, float(sys.argv[2]) if len(sys.argv) > 2 else 10, proof)
             print(f"{mark:<4}{module.shown[function.name]:<28}{words}", flush=True)
             broken += mark == "NO"
-    if not functions:
+        for file in module.kept:
+            for mark, promise, words in judge_contract(module, file, float(sys.argv[2]) if len(sys.argv) > 2 else 10, proof):
+                print(f"{mark:<4}{file + ': ' + promise:<28}  {words}", flush=True)
+    if not functions and not module.kept:
         print("Nothing here expects or promises anything yet, divides ints, or looks up a part of a vector.")
     return 1 if broken else 0
 

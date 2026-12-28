@@ -62,6 +62,15 @@ class Program:
     groups: list
     functions: list
     listeners: list
+    uses: list          # (package, line)
+    outside: list
+
+
+@dataclass
+class Outside:          # outside raylib { def circle(vec3 middle, float size) }
+    library: str
+    functions: list     # tree.Function without a body
+    line: int
 
 
 @dataclass

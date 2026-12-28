@@ -17,9 +17,10 @@ import time
 from pathlib import Path
 
 from compiler import CompileError, read_files
-from play import FLAGS, HERE, home, sdl, write_c
+from play import FLAGS, HERE, home, write_c
 
 LOOK_EVERY = 0.02       # seconds
+OPEN_ENDS = ["-undefined", "dynamic_lookup"] * (sys.platform == "darwin")    # what is outside is in the window
 PATIENCE = 3            # seconds without an answer, and then the game must be stuck
 
 
@@ -29,6 +30,7 @@ class Live:
         self.folder = HERE / "build" / "live" / path.stem
         self.memory = self.folder / "memory"
         self.window = None
+        self.parts, self.looks = None, None     # what the newest version needs around it, and what the open window has
         self.answers, self.start_again = queue.Queue(), threading.Event()
         self.text = self.maybe = None       # what is being used, and what we saw a moment ago
         self.version = 0
@@ -39,8 +41,6 @@ class Live:
     def run(self):
         shutil.rmtree(self.folder, ignore_errors=True)
         self.folder.mkdir(parents=True)
-        subprocess.run(["cc", *FLAGS, "-O2", "-DGAME_IS_LIVE", str(HERE / "host/sdl.c"), "-o", str(self.folder / "window"),
-                        *sdl(), *["-ldl"] * (sys.platform == "linux")], check=True)
         self.say(f"Change {self.path.name} while you play. R starts over, escape stops.")
         try:
             while self.look():
@@ -88,7 +88,7 @@ class Live:
         self.version += 1
         folder = self.folder / str(self.version)
         try:
-            code = write_c(text, self.path.stem, folder, is_live=True)
+            self.parts = write_c(text, self.path.stem, folder, is_live=True, at=home(self.path))
         except CompileError as error:
             words = f"{error.file or 'main'}.tiny, line {error.line}: {error.message}"
             self.say(words)
@@ -97,7 +97,8 @@ class Live:
             return
         for kind, how in (("running", "-O0"), ("full speed", "-O2")):
             library = folder / f"{how[1:]}.so"
-            self.builds.append((kind, subprocess.Popen(["cc", *code, "-w", how, "-shared", "-fPIC", "-o", str(library)],
+            self.builds.append((kind, subprocess.Popen(["cc", *self.parts.game, "-w", how, "-shared", "-fPIC", *OPEN_ENDS, "-o",
+                                                         str(library)],
                                                         start_new_session=True),
                                 library))
 
@@ -133,6 +134,11 @@ class Live:
                     shutil.rmtree(old, ignore_errors=True)
 
     def use(self, library):
+        if self.window and self.looks != self.parts.looks:      # the C code around the game is different now
+            if self.ask("keep"):
+                self.window.stdin.close()
+                self.window.wait()
+            self.window = None
         if self.window is None:
             self.open_window()
         if not self.ask(f"go on with {library}"):               # stuck: go on in a new window
@@ -142,6 +148,11 @@ class Live:
 
     def open_window(self):
         self.answers = queue.Queue()
+        if self.looks != self.parts.looks:
+            subprocess.run(["cc", *FLAGS, "-O2", "-DGAME_IS_LIVE", *self.parts.host, *self.parts.host_flags, "-o",
+                            str(self.folder / "window"), *self.parts.libraries,
+                            *["-ldl", "-rdynamic"] * (sys.platform == "linux")], check=True)
+            self.looks = self.parts.looks
         self.window = subprocess.Popen([self.folder / "window", "live", self.memory], cwd=home(self.path), text=True,
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         threading.Thread(target=self.hear, args=(self.window, self.answers), daemon=True).start()

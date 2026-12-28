@@ -22,7 +22,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 test_live.py                   change a game while it runs, and break it on purpose
     python3 test_game.py                   the games play out the same in both packings
 
-Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `prove.py`. Games need SDL2. `measure.py` also counts cache
+Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `prove.py`. Games need SDL2, and orcs needs raylib. `measure.py` also counts cache
 misses if valgrind is installed. `SELFHOST.md` is the plan for writing tiny in tiny.
 `LEARNED.md` is what building games taught us, and what hurts most.
 
@@ -164,6 +164,31 @@ It gives exactly what looking at all of them in order gives (`-DTINY_NAMES=0` do
 sooner. `python3 bench/many_orcs.py` on an M4 Max: 1,080 orcs and gnomes take 0.2 ms a step instead of 0.4, and 3,200
 take 1.5 ms instead of 3.1. The rest is mostly looking for the closest one.
 
+## Outside
+
+`tiny` cannot do everything, and C can. Say what is there, and what it is called:
+
+```
+outside raylib {
+    def circle(vec3 middle, float size, vec3 color)
+    def mouse() -> vec3
+}
+```
+
+A game that says `use raylib` gets the package in `packages/raylib`, and then `raylib.circle(here, 20, red)` draws one.
+The function in C is `raylib_circle`. The compiler writes `outside_raylib.h` from what the source says, so if the two
+disagree, it does not build. `package.toml` says which C files belong to it and what has to be installed.
+
+- C can do anything, so nothing that we promise holds there. That is why a function with `->` cannot go outside, and
+  nothing that runs `together` can. Remember what has to happen, and do it when the world stands still. See
+  `examples/orcs/sounds.tiny`.
+- Outside understands int, float, bool, vec3 and text. Text can be a `part` of memory, and C gets a copy.
+- A game without `boxes` finds its own way to the screen. `play.py` calls `start()` and then `update(dt)`, until `over`
+  in the memory of main is not 0. If `again` is not 0 while you edit, it starts over.
+- The package raylib has no opening or loading: say what you want to see and hear each frame. So it also works when
+  the game changes while you play.
+- `TINY_SILENT=1 python3 play.py ...` uses the silent version of a package, without a window. Tests do that too.
+
 ## Promises
 
     def between(float x, float low, float high) -> float {
@@ -225,7 +250,7 @@ The levels of pong are drawings in `examples/pong/levels`. For a new one, add a 
 - A name is a value. There are no pointers.
 - A function written for one item runs on each item when given many.
 - A function with `->` returns a value and cannot change memory.
-- A function without `->` may change memory.
+- A function without `->` may change memory. If it does, only its own file and main can call it.
 - The right side is worked out before memory changes.
 - A dot goes inside. After an array: a number, a variable or a field.
 - If a field and a variable share a name, it is an error.

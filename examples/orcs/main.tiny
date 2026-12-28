@@ -1,13 +1,17 @@
 // Orcs against gnomes. Orcs drink, and some go crazy. Gnomes build gadgets, and some explode.
-// You move a hand with the arrows, and put down beer with space. F5 saves, F9 goes back.
+// Click an orc to hear him and to see who he is. Click anywhere else, or press space, to put down a beer.
+// F5 saves, F9 goes back, R starts over.
 //
 //   things    names of kinds                    maths    questions about numbers
 //   physics   where everything is               orcs     thirst, moods and fists
 //   gnomes    fear and work                     gadgets  shots, heat and bangs
 //   beer      what orcs want                    hand     you
-//   rounds    who is there, and who won         screen   what it looks like
+//   rounds    who is there, and who won         names    of orcs
+//   screen    what it looks like                sounds   what it sounds like
 //
 // Nobody says what happens. An orc says he hit something, a gadget says it exploded, and whoever cares reacts.
+
+use raylib
 
 layout buttons {
     int  left
@@ -15,23 +19,15 @@ layout buttons {
     int  up
     int  down
     int  fire
-    int  keep
-    int  back
-    vec3 luck
-}
-
-layout box {
-    float x
-    float y
-    float width
-    float height
-    vec3  color
+    int  clicked
+    vec3 mouse
 }
 
 memory {
     controls = buttons
-    boxes    = inbox for 60000 box
     score    = int              // rounds that orcs won, and 100 for each round of the gnomes
+    over     = int              // 1 to stop, 1 in again to start over
+    again    = int
     spare    = float
     ticks    = int              // how many steps the world has taken
 }
@@ -39,6 +35,7 @@ memory {
 def start() {
     hand.start()
     screen.start()
+    names.start()
 }
 
 def step_world() {
@@ -52,18 +49,44 @@ def step_world() {
         hand.update()
         physics.update()
         screen.update()
+        sounds.update()
     }
+    controls.clicked = 0        // one click is for one step, however many there are in a frame
 }
 
-def update(float dt) {
+def as_number(bool is_so) -> int {
+    answer = 0
+    when is_so { answer = 1 }
+    return answer
+}
+
+def listen() {
+    controls.left  = as_number(raylib.is_down("left"))
+    controls.right = as_number(raylib.is_down("right"))
+    controls.up    = as_number(raylib.is_down("up"))
+    controls.down  = as_number(raylib.is_down("down"))
+    controls.fire  = as_number(raylib.is_down("space"))
+    controls.mouse = raylib.mouse()
+    when raylib.is_clicked() { controls.clicked = 1 }
+    when raylib.is_pressed("f5") { save everything to "saved/quick" otherwise { stop "cannot write in the folder saved" } }
+    when raylib.is_pressed("f9") { load everything from "saved/quick" otherwise { } }
+    again = as_number(raylib.is_pressed("r"))
+    over  = as_number(raylib.wants_to_stop())
+}
+
+// The world, without you and without anything to see or hear
+def live(float dt) {
     spare = spare + dt
     repeat until spare < step {
         step_world()
         spare = spare - step
     }
-    when controls.keep == 1 { save everything to "saved/quick" otherwise { stop "cannot write in the folder saved" } }
-    when controls.back == 1 { load everything from "saved/quick" otherwise { } }
     score = rounds.orcs_won + rounds.gnomes_won * 100
-    clear boxes
+}
+
+def update(float dt) {
+    listen()
+    live(dt)
+    sounds.play()
     screen.draw()
 }

@@ -6,7 +6,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
-from compiler import checker, compile_text, read_files  # noqa: E402
+from compiler import checker, compile_text, read_files, understand  # noqa: E402
+from play import build_outside  # noqa: E402
 
 checker.MAILBOX = 20000         # everybody comes in the same step, and the game itself never needs that
 
@@ -15,6 +16,10 @@ MAIN = """
 #include <stdio.h>
 #include <time.h>
 #include <stdlib.h>
+#include "outside.h"
+int host_rehearses;
+const char *host_picture, *host_wrong = "";
+void host_seen(const void *bytes, size_t count) { (void)bytes; (void)count; }
 static int by_size(const void *a, const void *b) { double x = *(double *)a - *(double *)b; return (x > 0) - (x < 0); }
 int main(void) {
     static double took[300];
@@ -47,7 +52,9 @@ def step_time(each, extra):
         (folder / "orcs.h").write_text(header)
         (folder / "orcs.c").write_text(source)
         (folder / "main.c").write_text(MAIN)
-        subprocess.run(["cc", "-std=gnu11", "-O3", "-mcpu=native", "-ffp-contract=off", "-fwrapv", "-pthread", *extra,
+        silent, flags, _ = build_outside(understand(files), folder, HERE, True)
+        outside = [f"-I{folder}", f"-I{HERE / 'host'}", *silent, *flags]
+        subprocess.run(["cc", "-std=gnu11", "-O3", "-mcpu=native", "-ffp-contract=off", "-fwrapv", "-pthread", *extra, *outside,
                         str(folder / "orcs.c"), str(folder / "main.c"), "-o", str(folder / "many")], check=True)
         done = subprocess.run([folder / "many"], capture_output=True, text=True, cwd=HERE / "examples/orcs")
         if done.returncode:

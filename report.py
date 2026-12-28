@@ -20,7 +20,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from compiler import CompileError, read_files, understand
-from play import HERE, home, sdl, write_c
+from play import HERE, home, write_c
 
 XCODE = Path("/Applications/Xcode.app/Contents/Developer")
 WHAT_C_DOES = {"touching.c": "(finding what touches)", "threads.c": "(sharing work between cores)", "memory.c": "(moving memory)",
@@ -39,10 +39,13 @@ class Report:
         print(words, flush=True)
         self.out.append(words)
 
+    def parts(self, folder, change=None):
+        return write_c(self.source, self.name, folder, knows_lines=True, change=change, at=home(self.path), is_silent=True)
+
     def build(self, folder, *extra, change=None):
-        code = write_c(self.source, self.name, folder, knows_lines=True, change=change)
-        subprocess.run(["cc", *code, "-w", "-O3", "-g", "-DTINY_CHECKS=0", f"-I{HERE / 'host'}", *extra,
-                        str(HERE / "host/sdl.c"), "-o", str(folder / "game"), *sdl()], check=True)
+        parts = self.parts(folder, change)
+        subprocess.run(["cc", *parts.game, "-w", "-O3", "-g", "-DTINY_CHECKS=0", *extra, *parts.host, *parts.host_flags,
+                        "-o", str(folder / "game"), *parts.libraries], check=True)
         return folder / "game"
 
     def time(self, game, runs=RUNS, frames=None):
@@ -141,18 +144,19 @@ class Report:
     def part_memory(self, folder):
         frames = min(self.frames, 120)              # following every access is slow
         wanted = self.time(self.build(folder), 1, frames)[3]
-        code = write_c(self.source, self.name, folder, knows_lines=True)
+        made = self.parts(folder)
         flags = ["-std=gnu11", "-O3", "-g", "-w", "-DTINY_CHECKS=0", "-DTINY_THREADS=0", "-DGAME_WATCHES_MEMORY", f"-I{HERE / 'host'}",
                  f"-I{folder}", "-ffp-contract=off", "-fwrapv"]
         parts = []
         # Without vectors, because clang does not tell about the widest ones. The memory used is the same.
         watched = ["-fsanitize-coverage=func,trace-loads,trace-stores", "-fno-vectorize", "-fno-slp-vectorize"]
-        for source, more in ((folder / f"{self.name}.c", watched), (HERE / "host/memory.c", []), (HERE / "host/sdl.c", sdl()[:-2]),
-                             (HERE / "host/game.c", [c for c in code if c.startswith("-D")])):
+        for source, more in ((folder / f"{self.name}.c", watched), (HERE / "host/memory.c", []),
+                             *[(Path(file), made.host_flags) for file in made.host],
+                             (HERE / "host/game.c", [c for c in made.game if c.startswith("-D")])):
             parts.append(folder / (source.stem + ".watched.o"))
             subprocess.run(["cc", *flags, *more, "-c", str(source), "-o", str(parts[-1])], check=True)
         game = folder / "watched"
-        subprocess.run(["cc", "-g", "-pthread", *map(str, parts), "-o", str(game), *sdl()], check=True)
+        subprocess.run(["cc", "-g", "-pthread", *map(str, parts), "-o", str(game), *made.libraries], check=True)
         said = subprocess.run([game, "time", str(frames)], check=True, capture_output=True, text=True, cwd=home(self.path)).stdout
         assert said.split()[-1] == wanted, "watching memory changed the game"
         rows = [line.split() for line in said.splitlines()]

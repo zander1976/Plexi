@@ -1,0 +1,35 @@
+// What you hear. Sound is outside, so nothing can be heard while the world moves. This only remembers what happened,
+// and main asks for it when the world stands still.
+
+memory {
+    burps = int
+    booms = int
+    shots = int
+    roars = int
+}
+
+when beer announces drunk_up as it { burps = burps + 1 }
+
+when hand announces poked as it { burps = burps + 1 }
+
+when gadgets announces bang as it { booms = booms + 1 }
+
+when gadgets announces shot as it { shots = shots + 1 }
+
+when orcs announces crazed as it { roars = roars + 1 }
+
+def update() { }
+
+// Never twice exactly the same
+def pitch(int which) -> float { return 0.75 + luck(which + about_sound, main.ticks) * 0.5 }
+
+def play() {
+    when burps > 0 { raylib.play("sounds/burp.wav", 0.8, pitch(1)) }
+    when booms > 0 { raylib.play("sounds/boom.wav", 0.9, pitch(2)) }
+    when shots > 0 { raylib.play("sounds/shot.wav", 0.15, pitch(3)) }
+    when roars > 0 { raylib.play("sounds/roar.wav", 0.7, pitch(4)) }
+    burps = 0
+    booms = 0
+    shots = 0
+    roars = 0
+}

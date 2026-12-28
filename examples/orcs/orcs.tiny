@@ -29,6 +29,10 @@ layout punch {
     float hurt
 }
 
+layout crazed {
+    int who
+}
+
 layout dead {
     int  kind
     vec3 position
@@ -90,6 +94,7 @@ def live(orc it, int i, vec3 here) {
         otherwise { walk_to_beer(it, here) }
     }
     when goes_crazy(it, main.ticks) {
+        announce crazed(it.number)
         orcs.i.crazy = crazy_for
         orcs.i.drunk = it.drunk * 0.4
     }

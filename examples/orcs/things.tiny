@@ -15,3 +15,5 @@ constant about_mind  = 3
 constant about_risk  = 4
 constant about_place = 5
 constant about_shot  = 6
+constant about_name  = 7
+constant about_sound = 8

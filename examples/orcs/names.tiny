@@ -1,0 +1,29 @@
+// Every orc has a name. The number of an orc is never used again, so his name stays his.
+
+layout name {
+    int start           // where it is in letters
+    int length
+}
+
+memory {
+    letters = room for 4000 byte
+    names   = room for 200 name
+}
+
+def start() {
+    load letters from "names.txt" otherwise { stop "cannot read names.txt" }
+    begin = 0
+    in order letters as letter at i {
+        when letter == newline {
+            when i > begin { add name(begin, i - begin) to names }
+            begin = i + 1
+        }
+    }
+}
+
+def write(int who, vec3 middle, float size, vec3 color) {
+    which = as_int(luck(who, about_name) * as_float(count(names)))
+    in order names as it at i {
+        when i == which { raylib.words_around(part(letters, it.start, it.length), middle, size, color) }
+    }
+}

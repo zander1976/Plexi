@@ -1,4 +1,4 @@
-"""Build a game written in tiny and run it. Needs SDL2 (brew install sdl2).
+"""Build a game written in tiny and run it. Needs SDL2 (brew install sdl2), or what the packages it uses need.
 
     python3 play.py examples/crates                         play it, and change it while it runs
     python3 play.py examples/crates release                 build it as fast as possible, to keep or give away
@@ -7,24 +7,36 @@
 A game is one file, or a folder with a main.tiny. While you play, every file you save is used right away.
 R starts the game over. If something is wrong, it says so here and in the title of the window.
 """
+import os
 import shutil
 import subprocess
 import sys
+import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 
-from compiler import CompileError, emit, read_files, understand
+from compiler import CompileError, emit, find_package, outside_header, read_files, understand
 
 HERE = Path(__file__).parent
-FLAGS = ["-std=gnu11", "-ffp-contract=off", "-fwrapv", "-Wall", "-Wextra", "-pthread"]
+FLAGS = ["-std=gnu11", "-ffp-contract=off", "-fwrapv", "-Wall", "-Wextra", "-Wno-unused-parameter", "-pthread"]
 FUNCTIONS = {"start": [], "update": ["float"]}
 FIELDS = {"controls": ["left", "right", "up", "down", "fire", "luck"], "boxes": ["x", "y", "width", "height", "color"],
           "score": []}
 TYPES = {"controls": "buttons", "boxes": "box", "score": "int"}
 
 
+def has_own_window(module):
+    """Without boxes there is nothing for our window to show, so then a package has to open one."""
+    return "boxes" not in module.groups and any(module.outside.values())
+
+
 def check_game(module):
     """A game has to have what host/game.c uses."""
-    for name, fields in FIELDS.items():
+    if has_own_window(module):
+        for name in ("over", "again", "score"):
+            if name in module.groups and (module.groups[name].type != "int" or module.groups[name].count is not None):
+                raise CompileError(1, f"{name} in the memory of main must be one int, because play.py looks at it")
+    for name, fields in ({} if has_own_window(module) else FIELDS).items():
         if name not in module.groups:
             raise CompileError(1, f"a game needs {name} in the memory of main. See host/game.c")
         kind = module.groups[name].type
@@ -39,8 +51,49 @@ def check_game(module):
             raise CompileError(1, f"a game needs def {name}({'float dt' if wanted else ''}) in main")
 
 
-def write_c(source, name, folder, is_live=False, knows_lines=False, change=None):
-    """tiny in, C out. Returns what the C compiler needs to know to build it."""
+@dataclass
+class Parts:
+    """What the C compiler needs to know. The game and what is around it can be built apart."""
+    game: list          # flags and files
+    host: list          # files
+    host_flags: list
+    libraries: list
+    looks: tuple        # if this is different, a window that is open cannot be used for this version
+
+
+def what_is_outside(library, at):
+    """(folder, what package.toml says about this library)"""
+    for folder in filter(None, (find_package(library, at), at)):
+        about = folder / "package.toml"
+        found = tomllib.loads(about.read_text()).get("outside", {}).get(library) if about.exists() else None
+        if found:
+            return folder, found
+    raise CompileError(1, f"nobody says how to build '{library}', which is outside. That goes in package.toml, "
+                          f"as [outside.{library}]")
+
+
+def build_outside(module, folder, at, is_silent):
+    """(C files, flags, libraries) of everything that is written in C."""
+    files, flags, libraries = [], [], []
+    for library in module.outside:
+        place, found = what_is_outside(library, at)
+        (folder / f"outside_{library}.h").write_text(outside_header(module, library))
+        is_silent_too = is_silent and "silent" in found
+        files += [str(place / file) for file in found["silent" if is_silent_too else "code"]]
+        for need in [] if is_silent_too else found.get("needs", []):
+            try:
+                for kind, out in (("--cflags", flags), ("--libs", libraries)):
+                    out += subprocess.run(["pkg-config", kind, need], check=True, capture_output=True, text=True).stdout.split()
+            except (OSError, subprocess.CalledProcessError):
+                raise CompileError(1, f"{library} needs {need}, and that is not here. {found.get('help', '')}") from None
+    return files, flags, libraries
+
+
+def write_c(source, name, folder, is_live=False, knows_lines=False, change=None, at=HERE, is_silent=None):
+    """tiny in, C out. Returns Parts. `at` is where the game is, to find its packages. Silent is without a window
+    or sound, for tests. TINY_SILENT=1 does that for everything."""
+    if is_silent is None:
+        is_silent = os.environ.get("TINY_SILENT") == "1"
     module = understand(source)
     if change:
         change(module)
@@ -49,21 +102,32 @@ def write_c(source, name, folder, is_live=False, knows_lines=False, change=None)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{name}.h").write_text(header)
     (folder / f"{name}.c").write_text(code)
-    fields = {f.name for f in module.layouts["buttons"]}
-    return [*FLAGS, f"-DGAME={name}", f'-DGAME_HEADER="{name}.h"', f"-I{folder}", str(folder / f"{name}.c"),
-            str(HERE / "host/game.c"), *["-DGAME_KEEPS"] * ({"keep", "back"} <= fields),
-            *["-DGAME_IS_LIVE"] * is_live]
+    files, flags, libraries = build_outside(module, folder, at, is_silent)
+    headers = [outside_header(module, library) for library in module.outside]
+    if has_own_window(module):
+        host = "plain.c"
+        knows = ["-DGAME_IS_PLAIN", *[f"-D{word}" for memory, word in
+                 (("over", "GAME_ENDS"), ("again", "GAME_STARTS_OVER"), ("score", "GAME_SCORES")) if memory in module.groups]]
+    else:
+        host = "sdl.c"
+        knows = ["-DGAME_KEEPS"] * ({"keep", "back"} <= {f.name for f in module.layouts["buttons"]})
+        flags, libraries = flags + sdl("--cflags"), libraries + sdl("--libs")
+    game = [*FLAGS, f"-DGAME={name}", f'-DGAME_HEADER="{name}.h"', f"-I{folder}", str(folder / f"{name}.c"),
+            str(HERE / "host/game.c"), *knows, *["-DGAME_IS_LIVE"] * is_live]
+    return Parts(game, [str(HERE / "host" / host), *files], [f"-I{folder}", f"-I{HERE / 'host'}", *flags], libraries,
+                 (host, *headers, *[Path(file).read_text() for file in files]))
 
 
-def sdl():
-    done = subprocess.run(["sdl2-config", "--cflags", "--libs"], check=True, capture_output=True, text=True)
+def sdl(what):
+    done = subprocess.run(["sdl2-config", what], check=True, capture_output=True, text=True)
     return done.stdout.split()
 
 
-def build(source, name, folder, extra=()):
-    code = write_c(source, name, folder)
+def build(source, name, folder, extra=(), at=HERE, is_silent=None):
+    parts = write_c(source, name, folder, at=at, is_silent=is_silent)
     program = folder / name
-    subprocess.run(["cc", *code, "-O2", *extra, str(HERE / "host/sdl.c"), "-o", str(program), *sdl()], check=True)
+    subprocess.run(["cc", *parts.game, "-O2", *extra, *parts.host, *parts.host_flags, "-o", str(program), *parts.libraries],
+                   check=True)
     return program
 
 
@@ -77,10 +141,11 @@ def release(path):
     folder = HERE / "build" / "release" / path.stem
     shutil.rmtree(folder, ignore_errors=True)
     if path.is_dir():
-        shutil.copytree(path, folder, ignore=shutil.ignore_patterns("*.tiny", "saved", ".*"))
+        shutil.copytree(path, folder, ignore=shutil.ignore_patterns("*.tiny", "*.py", "saved", "packages", "package.toml", ".*"))
         if (path / "saved").is_dir():
             (folder / "saved").mkdir()
-    program = build(read_files(path), path.stem, HERE / "build" / "games", ["-O3", "-DGAME_FINDS_HOME", "-DTINY_CHECKS=0"])
+    program = build(read_files(path), path.stem, HERE / "build" / "games", ["-O3", "-DGAME_FINDS_HOME", "-DTINY_CHECKS=0"],
+                    home(path))
     folder.mkdir(parents=True, exist_ok=True)
     return shutil.copy2(program, folder / path.stem)
 
@@ -98,7 +163,7 @@ def main():
         if len(sys.argv) == 3:
             print("Built", release(path))
             return 0
-        program = build(read_files(path), path.stem, HERE / "build" / "games")
+        program = build(read_files(path), path.stem, HERE / "build" / "games", at=home(path))
     except CompileError as error:
         print(f"{path}, {error}")
         return 1

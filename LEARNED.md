@@ -26,4 +26,6 @@
 4. **A long line can only go on inside `( )`.**
 5. **And then.** An orc that drinks, then sings, then falls over is three states and three timers by hand. The turn
    based games are made of this.
-6. **No sound, no mouse and no letters on the screen yet.**
+6. **No sound, no mouse and no letters.** Solved with `outside raylib`. Two things turned out to matter: sound cannot
+   happen while files run together, so the world only remembers that something was loud. And a package that has to be
+   opened first breaks when the game changes while it runs, so this one does not.

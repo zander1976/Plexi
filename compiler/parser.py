@@ -64,7 +64,7 @@ class Parser:
     # Top level
 
     def program(self):
-        constants, layouts, groups, functions, listeners = [], [], [], [], []
+        constants, layouts, groups, functions, listeners, uses, outside = [], [], [], [], [], [], []
         self.skip_lines()
         while self.now.kind != "end":
             if self.accept("layout"):
@@ -77,12 +77,18 @@ class Parser:
                 functions.append(self.function())
             elif self.accept("when"):
                 listeners.append(self.listener())
+            elif self.now.text == "use" and self.now.kind == "keyword":
+                line = self.next().line
+                uses.append((self.name("the name of a package").text, line))
+            elif self.accept("outside"):
+                library = self.name("the name of what is outside")
+                outside.append(tree.Outside(library.text, self.block(self.outside), library.line))
             else:
                 raise CompileError(self.now.line,
                                    f"expected constant, layout, memory, def or when but found '{self.now.text}'")
             self.end_line()
             self.skip_lines()
-        return tree.Program(constants, layouts, groups, functions, listeners)
+        return tree.Program(constants, layouts, groups, functions, listeners, uses, outside)
 
     def listener(self):
         line = self.now.line
@@ -163,7 +169,21 @@ class Parser:
             packing = word.text
         return tree.Group(name.text, count, kind.text, packing, start, is_room, is_inbox, name.line, box, names)
 
+    def outside(self):
+        self.expect("def")
+        name, params, returns = self.promised()
+        if self.now.text == "{":
+            raise CompileError(name.line, "what is outside is written in C, so it has no { } here")
+        return tree.Function(name.text, params, returns, [], name.line, [])
+
     def function(self):
+        name, params, returns = self.promised()
+        body = self.block(self.statement)
+        first = next((i for i, one in enumerate(body) if not isinstance(one, tree.Promise)), len(body))
+        return tree.Function(name.text, params, returns, body[first:], name.line, body[:first])
+
+    def promised(self):
+        """name(int a, int b) -> int"""
         name = self.name("a function name")
         self.expect("(")
         params = []
@@ -175,10 +195,7 @@ class Parser:
             kind = self.name("a type")
             param = self.name("a parameter name")
             params.append(tree.Field(kind.text, param.text, param.line))
-        returns = self.name("a return type").text if self.accept("->") else None
-        body = self.block(self.statement)
-        first = next((i for i, one in enumerate(body) if not isinstance(one, tree.Promise)), len(body))
-        return tree.Function(name.text, params, returns, body[first:], name.line, body[:first])
+        return name, params, self.name("a return type").text if self.accept("->") else None
 
     # Statements
 

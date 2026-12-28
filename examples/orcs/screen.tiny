@@ -97,7 +97,7 @@ def update() {
 }
 
 def paint(vec3 middle, float width, float height, vec3 color) {
-    add box(middle.x - width / 2, middle.y - height / 2, width, height, color) to main.boxes
+    raylib.box(vec3(middle.x - width / 2, middle.y - height / 2, 0), width, height, color)
 }
 
 def picture(int what, vec3 middle, vec3 tint) {
@@ -138,7 +138,44 @@ def tally(int amount, float x, float way, vec3 color) {
     }
 }
 
+def mood_of(orc it) -> int {
+    mood = 0
+    when it.drunk > 0.25 { mood = 1 }
+    when it.drunk > 0.6 { mood = 2 }
+    when it.drunk > 1.1 { mood = 3 }
+    when it.crazy > 0 { mood = 4 }
+    return mood
+}
+
+def write_mood(int mood, vec3 middle) {
+    choose {
+        when mood == 0 { raylib.words_around("sober, and not happy about it", middle, 14, vec3(0.6, 0.7, 0.8)) }
+        when mood == 1 { raylib.words_around("merry", middle, 14, vec3(0.95, 0.85, 0.4)) }
+        when mood == 2 { raylib.words_around("drunk", middle, 14, vec3(0.95, 0.65, 0.3)) }
+        when mood == 3 { raylib.words_around("very drunk. Stay away", middle, 14, vec3(0.95, 0.45, 0.25)) }
+        otherwise { raylib.words_around("CRAZY", middle, 14, vec3(1, 0.2, 0.15)) }
+    }
+}
+
+// The orc you look at: a ring around him, his name, and how he feels.
+def draw_chosen(int who) {
+    find orcs.orcs as it named who {
+        find physics.bodies as him named is_orc, who {
+            raylib.ring(him.position, 24, 2, vec3(1, 1, 0.7))
+            names.write(who, him.position + vec3(0, -34, 0), 20, vec3(1, 1, 0.85))
+            paint(him.position + vec3(0, 31, 0), 32, 5, vec3(0.1, 0.1, 0.1))
+            paint(him.position + vec3(0, 31, 0), 30 * maths.between(it.health, 0, 1), 3, vec3(0.4, 0.85, 0.3))
+        }
+        names.write(who, vec3(400, 10, 0), 20, vec3(1, 1, 1))
+        write_mood(mood_of(it), vec3(400, 27, 0))
+    } otherwise {
+        names.write(who, vec3(400, 10, 0), 20, vec3(0.6, 0.6, 0.6))
+        raylib.words_around("drinks in a better place now", vec3(400, 27, 0), 14, vec3(0.6, 0.6, 0.6))
+    }
+}
+
 def draw() {
+    raylib.begin(800, 600, "Orcs against gnomes", vec3(0.05, 0.05, 0.08))
     paint(vec3(400, 318, 0), 800, 564, vec3(0.2, 0.3, 0.14))
     in order stains as it { paint(it.position, 22, 12, it.color) }
     in order physics.bodies as it { picture(it.kind, it.position, tint_of(it.kind, it.number)) }
@@ -152,4 +189,6 @@ def draw() {
     paint(hand.place, 3, 18, vec3(1, 1, 1))
     tally(count(orcs.orcs), 20, 9, vec3(0.35, 0.62, 0.25))
     tally(count(gnomes.gnomes), 780, -9, vec3(0.85, 0.15, 0.12))
+    when hand.chosen >= 0 { draw_chosen(hand.chosen) }
+    raylib.show()
 }

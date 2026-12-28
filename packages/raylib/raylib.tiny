@@ -1,0 +1,30 @@
+// A window, shapes, letters, the mouse, keys and sound. Colors go from 0 to 1.
+//
+// Nothing has to be opened or loaded first. Say what you want to see and hear, and C remembers the rest. So it also
+// works when the game changes while you play it.
+//
+//     raylib.begin(800, 600, "My game", vec3(0, 0, 0))
+//     raylib.circle(raylib.mouse(), 20, vec3(1, 0, 0))
+//     raylib.show()
+
+outside raylib {
+    def begin(int width, int height, text title, vec3 color)    // an empty picture
+    def show()                                                  // waits until the screen is ready for the next one
+    def wants_to_stop() -> bool                                 // escape, or the button that closes the window
+
+    def box(vec3 corner, float width, float height, vec3 color)
+    def circle(vec3 middle, float size, vec3 color)             // size is from the middle to the edge
+    def ring(vec3 middle, float size, float thick, vec3 color)
+    def line(vec3 start, vec3 finish, float thick, vec3 color)
+
+    def words(text what, vec3 corner, float size, vec3 color)
+    def words_around(text what, vec3 middle, float size, vec3 color)
+    def number(int what, vec3 corner, float size, vec3 color)
+
+    def mouse() -> vec3
+    def is_clicked() -> bool                                    // only in the frame when it goes down
+    def is_down(text key) -> bool                               // "a", "7", "left", "space", "enter", "shift", "f5"
+    def is_pressed(text key) -> bool                            // only in the frame when it goes down
+
+    def play(text file, float loud, float high)                 // 1 and 1 is how it was recorded
+}

@@ -3,6 +3,12 @@
 #include "orcs.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include "outside.h"
+
+/* Nobody plays, and nothing is drawn. But the game knows about both. */
+int host_rehearses;
+const char *host_picture, *host_wrong = "";
+void host_seen(const void *bytes, size_t count) { (void)bytes; (void)count; }
 
 enum { ORC = 1, GNOME, BEER, GADGET };
 
@@ -38,7 +44,7 @@ int main(int argc, char **argv)
             b.fire = at % 300 < 30;
         }
         orcs_controls_put(0, b);
-        orcs_update(0.0166668f);
+        orcs_live(0.0166668f);
         for (int32_t i = 0; i < orcs_orcs_orcs_count(); i++) {
             orc o = orcs_orcs_orcs_get(i);
             int bodies = bodies_of(ORC, o.number);

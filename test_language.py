@@ -791,6 +791,67 @@ class Names(unittest.TestCase):
             self.assertIn(message, str(caught.exception))
 
 
+class Outside(unittest.TestCase):
+    """What is written in C: values go there and back, and only at moments when that is safe."""
+    BLOCK = "outside c { def say(text what, int n, vec3 v)\n def pick(int n) -> vec3\n def ready(bool b) -> bool\n def tick() }"
+    C = """
+        #include <stdio.h>
+        #include "outside.h"
+        void c_say(const char *what, int32_t n, vec3 v) { printf("%s %d %g %g|", what, n, v.x, v.z); }
+        vec3 c_pick(int32_t n) { return (vec3){n, n * 2, n * 3}; }
+        bool c_ready(bool b) { return !b; }
+        void c_tick(void) { printf("tick|"); }"""
+
+    def play(self, files, main):
+        from compiler import outside_header, understand
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            header, source = compile_text(files, "t")
+            (folder / "outside.h").write_text(outside_header(understand(files), "c"))
+            (folder / "c.c").write_text(self.C)
+            subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-c", f"-I{folder}", str(folder / "c.c"), "-o",
+                            str(folder / "c.o")], check=True)
+            (folder / "t.h").write_text(header)
+            (folder / "t.c").write_text(source)
+            (folder / "main.c").write_text('#include "t.h"\n#include <stdio.h>\nint main(void) {' + main + "}")
+            subprocess.run(["gcc", "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-pthread", "-fsanitize=address,undefined",
+                            f"-I{folder}", *(str(folder / f) for f in ("t.c", "main.c", "c.o")), "-o", str(folder / "run")], check=True)
+            return subprocess.run([folder / "run"], capture_output=True, text=True)
+
+    def test_there_and_back(self):
+        lib = "memory { letters = room for 2000 byte }\n" + self.BLOCK + "\ndef fill(int n) { repeat until count(letters) == n { add 97 to letters } }"
+        main = """use lib
+        def go(int n) { lib.fill(n)
+            lib.say(part(lib.letters, 1, n - 1), n, lib.pick(n))
+            other.draw() }"""
+        other = 'def draw() { when lib.ready(1 > 2) { lib.say("yes", 1, vec3(1, 2, 3)) }\n lib.tick() }'
+        done = self.play({"main": main, "lib": lib, "other": other}, "t_go(4); t_go(1200);")
+        self.assertEqual(done.stdout, "aaa 4 4 12|yes 1 1 3|tick|")
+        self.assertIn("line 3: this text has 1199 letters, and only 1000 can go outside", done.stderr)
+
+    CASES = {
+        "def f() -> bool { return ready(1 > 2) }": "Only a function without -> can use it",
+        "def f() { expects ready(1 > 2) }": "Only a function without -> can use it",
+        "def f() { ready(1 > 2) }": "never used",
+        "memory { many_things = 5 vec3 }\ndef f() { say(\"a\", 1, many_things) }": "cannot run on many",
+        "def f() { together { a.update() } }": "nothing outside can be used while files run together",
+        "def f() { say(1, 1, vec3(1, 1, 1)) }": "expected text",
+        "outside c { def tick() }": "outside already",
+        "outside d { def g() { } }": "it has no { } here",
+        "outside d { def g(byte b) }": "outside only understands",
+        "outside d { def g() -> text }": "cannot give text back",
+        "use nothing": "no package called 'nothing'",
+        "def tick() { }": "already taken",
+    }
+
+    def test_errors(self):
+        for code, message in self.CASES.items():
+            with self.subTest(code=code), self.assertRaises(CompileError) as caught:
+                compile_text({"main": self.BLOCK + "\n" + code, "a": "def update() { deep() }\ndef deep() { door.knock() }",
+                              "door": "outside wood { def knock() }"}, "t")
+            self.assertIn(message, str(caught.exception))
+
+
 class Touching(unittest.TestCase):
     """The fast search must give exactly what comparing all with each other gives, whatever the world looks like."""
     CODE = """

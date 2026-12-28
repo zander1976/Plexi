@@ -36,6 +36,8 @@ class Checker:
         self.varies = set()
         self.constants = {name: meaning.Const(str(value), "byte") for name, value in BYTES.items()}
         self.sources = {}
+        self.outside = {}               # library -> {C name: tree.Function}
+        self.doors = {}                 # full name -> (C name, tree.Function)
         self.done = {}
         self.in_progress = []
         self.used = set(RESERVED)
@@ -70,6 +72,7 @@ class Checker:
         self.add_layouts()
         self.go_through(self.programs, lambda file: [self.add_group(file, g) for g in self.programs[file].groups])
         self.go_through(self.programs, self.add_mailboxes)
+        self.go_through(self.programs, self.add_outside)
         self.go_through(self.programs, self.add_turn)
         self.go_through(self.programs, lambda file: [self.add_function(file, f) for f in self.programs[file].functions])
         for name in self.sources:
@@ -78,7 +81,7 @@ class Checker:
             if self.turns.get(self.full_name(file, "update"), 0) != 1:
                 raise CompileError(1, f"{file} uses messages, so main must call {file}.update() in exactly one place")
         return meaning.Module(self.layouts, self.groups, self.starts, self.varies, self.owners, set(), self.shown,
-                              list(self.done.values()))
+                              list(self.done.values()), self.outside)
 
     @staticmethod
     def go_through(files, work):
@@ -103,6 +106,23 @@ class Checker:
 
     def add_function(self, file, function):
         self.sources[self.own(file, function.name, function.line)] = function
+
+    def add_outside(self, file):
+        for name, line in self.programs[file].uses:
+            if name not in self.programs:
+                raise CompileError(line, f"there is no package called '{name}'")
+        for block in self.programs[file].outside:
+            known = self.outside.setdefault(block.library, {})
+            for function in block.functions:
+                for kind in [p.type for p in function.params] + [function.returns or "int"]:
+                    if kind not in ("int", "float", "bool", "vec3", "text") or function.returns == "text":
+                        raise CompileError(function.line, "outside only understands int, float, bool, vec3 and text, "
+                                                          "and cannot give text back")
+                name = f"{block.library}_{function.name}"
+                if name in known:
+                    raise CompileError(function.line, f"'{function.name}' is outside already")
+                known[name] = function
+                self.doors[self.own(file, function.name, function.line)] = name, function
 
     def add_layouts(self):
         """A layout can use one from another file, so take whichever is ready first."""
@@ -155,9 +175,13 @@ class Checker:
                 raise CompileError(group.line, "a name is one, two or three different fields")
         self.starts[name] = None
         if group.start is not None:
-            if not isinstance(group.start, tree.Number) or group.type not in NUMBERS:
+            start, sign = group.start, ""
+            if isinstance(start, tree.Unary) and start.op == "-":
+                start, sign = start.value, "-"
+            if not isinstance(start, tree.Number) or group.type not in NUMBERS:
                 raise CompileError(group.line, "a starting value must be a plain number")
-            self.starts[name] = self.fit(self.number(group.start), group.type, group.line)
+            self.starts[name] = self.fit(self.number(tree.Number(sign + start.text, start.is_float, start.line)),
+                                         group.type, group.line)
         self.groups[name] = group
 
     def check_type(self, name, line):
@@ -318,6 +342,7 @@ class FunctionChecker:
         self.fixed = set()          # names that cannot be set again
         self.where_group = None     # inside "where", bare names can be fields of this
         self.where_item = None      # the same, for one item that has a name
+        self.is_asking = False      # in anything a function expects or promises
         self.in_promise = False     # before( ) only means something there
 
     def run(self):
@@ -342,8 +367,9 @@ class FunctionChecker:
             self.in_promise = True
             if self.source.returns:
                 self.new_local("result", self.source.returns, node.line)
+        self.is_asking = True
         value = self.one(node.value, "bool", node.line)
-        self.in_promise = False
+        self.in_promise = self.is_asking = False
         self.locals = before
         shown = {}
         for words, part in worth_showing(value, self.module.shown, self.result.before):
@@ -386,9 +412,10 @@ class FunctionChecker:
             return meaning.Return(self.one(node.value, self.source.returns, node.line))
         if isinstance(node, tree.Run):
             call = self.call(node.call)
-            if not isinstance(call, meaning.Call) or call.type is not None:
+            if not isinstance(call, (meaning.Call, meaning.Outside)) or call.type is not None:
                 raise CompileError(node.line, "this result is never used")
-            self.changes_memory(node.line)
+            self.may_change_memory(node.line)
+            self.result.changes |= isinstance(call, meaning.Call) and self.module.function(call.name, node.line).changes
             return meaning.Run(call)
         if isinstance(node, tree.Remove):
             return self.remove(node)
@@ -468,6 +495,8 @@ class FunctionChecker:
         for one in node.body:
             if not isinstance(one, tree.Run) or not one.call.name.endswith(".update"):
                 raise CompileError(one.line, "together can only hold turns, like ball.update()")
+            if self.module.find(self.file, one.call.name) in self.module.doors:
+                raise CompileError(one.line, "what is outside cannot run together with anything")
             name = self.statement(one).call.name
             if name in turns:
                 raise CompileError(one.line, f"'{one.call.name}' cannot run together with itself")
@@ -627,6 +656,10 @@ class FunctionChecker:
         return meaning.Choose(cases, self.block(node.otherwise))
 
     def changes_memory(self, line):
+        self.may_change_memory(line)
+        self.result.changes = True
+
+    def may_change_memory(self, line):
         if self.source.returns:
             raise CompileError(line, f"'{self.source.name}' returns a value, so it cannot change memory")
         self.result.touches_memory = True
@@ -837,10 +870,12 @@ class FunctionChecker:
             wanted, kind = BASICS[node.name]
             return meaning.Basic(node.name, self.fit_all(node, args, wanted), kind, group)
         name = self.module.find(self.file, node.name)
+        if name in self.module.doors:
+            return self.go_outside(node, name, args, group)
         if name not in self.module.sources:
             raise CompileError(node.line, f"there is no function called '{node.name}'")
         function = self.module.function(name, node.line)
-        if function.returns is None and function.file != self.file != "main":
+        if function.changes and function.file != self.file != "main":
             raise CompileError(node.line, f"'{node.name}' changes things in {function.file}, and only main can "
                                           f"tell another file to do that. Add a message to an inbox instead")
         args = self.fit_all(node, args, [p.type for p in function.params])
@@ -859,6 +894,18 @@ class FunctionChecker:
         if group is not None and function.returns is None:
             raise CompileError(node.line, f"'{node.name}' returns nothing, so it cannot run on many")
         return meaning.Call(name, args, function.returns, group, node.line)
+
+    def go_outside(self, node, name, args, group):
+        """C can do anything, so nothing we promise holds there. That is why a function with -> can never use it,
+        and nothing that runs together. together.py looks after that second part."""
+        if self.source.returns or self.is_asking:
+            raise CompileError(node.line, f"'{node.name}' is outside, so its answer can be different every time. "
+                                          f"Only a function without -> can use it")
+        if group is not None:
+            raise CompileError(node.line, f"'{node.name}' is outside, so it cannot run on many at once")
+        self.result.touches_memory = True
+        door, function = self.module.doors[name]
+        return meaning.Outside(door, self.fit_all(node, args, [p.type for p in function.params]), function.returns, node.line)
 
     def fit_all(self, node, args, wanted):
         if len(args) != len(wanted):

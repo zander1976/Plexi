@@ -19,6 +19,8 @@ typedef struct {
     int32_t (*boxes)(void);
     host_box (*box)(int32_t index);
     int32_t (*score)(void);
+    bool (*over)(void);                 /* only for plain.c: main says it is done */
+    bool (*again)(void);                /* or that it wants to start over */
     /* only while editing */
     bool (*keep)(const char *path);     /* all memory to a file */
     bool (*back)(const char *path);     /* and from a file, also one of an older version */

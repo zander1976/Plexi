@@ -10,8 +10,8 @@ import tempfile
 from itertools import permutations
 from pathlib import Path
 
-from compiler import compile_text, read_files
-from play import HERE, build, home
+from compiler import compile_text, read_files, understand
+from play import HERE, build, build_outside, home
 
 FRAMES = "3000"
 GAMES = ["swarm.tiny", "pong.tiny", "pong", "orcs"]
@@ -25,7 +25,7 @@ def plays_the_same(path):
         for packing in ("field", "item"):
             folder = Path(name) / packing
             source = {file: text.replace("packed by field", f"packed by {packing}") for file, text in files.items()}
-            program = build(source, path.stem, folder, ["-Werror", "-fsanitize=address,undefined"])
+            program = build(source, path.stem, folder, ["-Werror", "-fsanitize=address,undefined"], home(path), is_silent=True)
             done = subprocess.run([program, FRAMES, folder / "last.bmp"], capture_output=True, text=True,
                                   cwd=home(path))
             results[packing] = done.stdout + done.stderr
@@ -81,8 +81,9 @@ def watch(game, files, folder, steps, extra=()):
     header, source = compile_text(files, game)
     (folder / f"{game}.h").write_text(header)
     (folder / f"{game}.c").write_text(source)
+    silent, flags, _ = build_outside(understand(files), folder, HERE, True)
     subprocess.run(["cc", "-std=gnu11", "-O1", "-ffp-contract=off", "-fwrapv", "-pthread", *extra, f"-I{folder}",
-                    str(folder / f"{game}.c"), str(HERE / f"bench/watch_{game}.c"), "-lm", "-o", str(folder / "watch")],
+                    str(folder / f"{game}.c"), str(HERE / f"bench/watch_{game}.c"), *silent, *flags, f"-I{HERE / 'host'}", "-lm", "-o", str(folder / "watch")],
                    check=True)
     done = subprocess.run([folder / "watch", str(steps)], capture_output=True, text=True,
                           cwd=HERE / "examples" / game)

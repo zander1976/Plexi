@@ -1,5 +1,6 @@
 /* Goes between the window and one game written in tiny. Built with the game by play.py, which sets GAME,
- * GAME_HEADER, GAME_KEEPS if controls has keep and back, and GAME_IS_LIVE while editing. */
+ * GAME_HEADER, GAME_KEEPS if controls has keep and back,
+ * GAME_IS_PLAIN if it does not use our window (GAME_ENDS, GAME_STARTS_OVER, GAME_SCORES say what it has then), and GAME_IS_LIVE while editing. */
 #include GAME_HEADER
 #include <stddef.h>
 #include "game.h"
@@ -8,6 +9,40 @@
 #define JOIN(a, b) JOIN_(a, b)
 #define GAME_(name) JOIN(GAME, name)
 
+#ifdef GAME_IS_PLAIN
+static void step(const host_buttons *b, float dt)
+{
+    (void)b;
+    GAME_(update)(dt);
+}
+
+static bool over(void)
+{
+#ifdef GAME_ENDS
+    return GAME_(over_get)(0) != 0;
+#else
+    return false;
+#endif
+}
+
+static bool again(void)
+{
+#ifdef GAME_STARTS_OVER
+    return GAME_(again_get)(0) != 0;
+#else
+    return false;
+#endif
+}
+
+static int32_t score(void)
+{
+#ifdef GAME_SCORES
+    return GAME_(score_get)(0);
+#else
+    return 0;
+#endif
+}
+#else
 static void step(const host_buttons *b, float dt)
 {
     buttons now = {0};
@@ -35,9 +70,15 @@ static int32_t score(void)
 {
     return GAME_(score_get)(0);
 }
+#endif
 
 const host_game host_game_doors = {
-    .start = GAME_(start), .step = step, .boxes = GAME_(boxes_count), .box = one_box, .score = score,
+    .start = GAME_(start), .step = step, .score = score,
+#ifdef GAME_IS_PLAIN
+    .over = over, .again = again,
+#else
+    .boxes = GAME_(boxes_count), .box = one_box,
+#endif
 #ifdef GAME_IS_LIVE
     .keep = GAME_(live_keep_), .back = GAME_(live_back_), .stop = GAME_(live_stop_),
 #endif

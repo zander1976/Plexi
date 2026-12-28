@@ -71,6 +71,22 @@ MAYBE static inline bool same_text_(text a, text b)
 """
 
 
+OUTSIDE = """
+enum { LONGEST_WORDS_ = 1000 };
+
+/* Text in C ends with a zero, and a part of memory does not. So C gets a copy. */
+MAYBE static const char *for_outside_(text words, char *room, const char *where)
+{
+    if (words.count > LONGEST_WORDS_) {
+        fprintf(stderr, "%s: this text has %d letters, and only %d can go outside\\n", where, words.count, LONGEST_WORDS_);
+        exit(1);
+    }
+    memcpy(room, words.start, (size_t)words.count);
+    room[words.count] = 0;
+    return room;
+}
+"""
+
 THREADS = (Path(__file__).parent / "threads.c").read_text()
 FILES = (Path(__file__).parent / "files.c").read_text()
 LOAD_EVERYTHING = (Path(__file__).parent / "everything.c").read_text()
@@ -123,6 +139,8 @@ class Emitter:
         needs_everything = self.is_live or any(n.memory == EVERYTHING for n in files)
         everything = self.everything() if needs_everything else []
         self.uses_threads = bool(self.searched) or any("each_row_(" in line or "run_together_(" in line for line in functions)
+        if any(self.module.outside.values()):
+            out += [OUTSIDE] + [line for library in self.module.outside for line in outside_signatures(self.module, library)] + [""]
         if self.promising:
             out.append(self.from_file(PROMISES, "promises.c"))
         if files or needs_everything:
@@ -778,6 +796,12 @@ class FunctionEmitter:
             return f"{self.emitter.name}_{node.name}_asked_({args})"
         return f"{self.emitter.name}_{node.name}({args})"
 
+    def value_outside(self, node, _):
+        args = [f"for_outside_({self.value(a)}, (char[LONGEST_WORDS_ + 1]){{0}}, {self.quoted(self.line(node.line))})"
+                if a.type == "text" and not isinstance(a, meaning.Text) else
+                self.quoted(a.text) if a.type == "text" else self.value(a) for a in node.args]
+        return f"{node.name}({', '.join(args)})"
+
     def value_basic(self, node, inside_loop):
         return f"{node.name}_({', '.join(self.value(a, inside_loop) for a in node.args)})"
 
@@ -821,6 +845,19 @@ class FunctionEmitter:
             return ("!" if node.op == "!=" else "") + f"same_text_({left}, {right})"
         op = {"and": "&&", "or": "||"}.get(node.op, node.op)
         return f"({left} {op} {right})"
+
+
+def outside_signatures(module, library):
+    kind = lambda name: "const char *" if name == "text" else c_type(name)
+    return [f"{kind(f.returns)} {name}({', '.join(kind(p.type) for p in f.params) or 'void'});"
+            for name, f in module.outside[library].items()]
+
+
+def outside_header(module, library):
+    """For the C code on the other side. If that is different from what the source says, C does not build it."""
+    lines = ["/* Made by the compiler from what the source says is outside. */", "#pragma once", "#include <stdbool.h>",
+             "#include <stdint.h>", "typedef struct { float x, y, z; } vec3;", *outside_signatures(module, library), ""]
+    return "\n".join(lines)
 
 
 def emit(module, name, is_live=False, knows_lines=False):

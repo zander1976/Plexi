@@ -172,5 +172,48 @@ class Crates(Playing):
         self.assertIsNone(self.live.window.poll())
 
 
+class Orcs(Playing):
+    """A game with its own window, from a package. The silent one, so nothing is really shown."""
+    GAME = "orcs"
+
+    def setUp(self):
+        os.environ["TINY_SILENT"] = "1"
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        del os.environ["TINY_SILENT"]
+
+    def ticks(self):
+        return struct.unpack("i", self.memory("ticks")[1])[0]
+
+    def test_changes_and_starts_over(self):
+        self.wait_until(lambda: self.ticks() > 60)
+        window = self.live.window
+        self.change("orcs", "constant orc_speed    = 46.0", "constant orc_speed    = 90.0")
+        self.wait_for("full speed")
+        self.assertIs(self.live.window, window)
+        self.wait_until(lambda: self.ticks() > 180)
+        self.live.start_again.set()
+        self.wait_until(lambda: self.ticks() < 120)
+        self.assertIs(self.live.window, window)
+
+    def test_other_c_code_needs_another_window(self):
+        self.wait_until(lambda: self.ticks() > 180)
+        window = self.live.window
+        shutil.copytree(HERE / "packages/raylib", self.game / "packages/raylib")
+        self.live.text = None                       # as if a file changed
+        self.wait_for("full speed")
+        self.assertIs(self.live.window, window)     # it is still the same C
+        package = self.game / "packages/raylib"
+        (package / "silent.c").write_text((package / "silent.c").read_text() + "\nvoid raylib_nap(int32_t n) { (void)n; }\n")
+        text = (package / "raylib.tiny").read_text()
+        (package / "raylib.tiny").write_text(text.replace("    def show()", "    def nap(int n)\n    def show()", 1))
+        self.change("main", "    screen.draw()\n", "    screen.draw()\n    raylib.nap(1)\n")
+        self.wait_for("full speed")
+        self.assertIsNot(self.live.window, window)
+        self.assertGreater(self.ticks(), 180)       # and the game went on
+
+
 if __name__ == "__main__":
     unittest.main()

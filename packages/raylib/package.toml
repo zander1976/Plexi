@@ -1,0 +1,8 @@
+about = "A window, shapes, letters, the mouse, keys and sound"
+version = "1"
+
+[outside.raylib]
+code = ["glue.c"]           # C that is built with the game
+silent = ["silent.c"]       # the same without a window or sound, for tests
+needs = ["raylib"]          # what pkg-config calls the library
+help = "brew install raylib"

@@ -12,7 +12,6 @@
 // Nobody says what happens. An orc says he hit something, a gadget says it exploded, and whoever cares reacts.
 
 use raylib
-use crowd
 
 layout buttons {
     int  left
@@ -41,9 +40,6 @@ def start() {
 
 def step_world() {
     ticks = ticks + 1
-    crowd.forget()
-    in order physics.bodies as it { crowd.put(it.kind, it.number, it.position) }
-    crowd.settle()
     together {
         rounds.update()
         orcs.update()

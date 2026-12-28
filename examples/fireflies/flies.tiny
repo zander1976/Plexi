@@ -11,7 +11,7 @@ layout fly {
 }
 
 memory {
-    all = room for 10000 fly
+    all = room for 10000 fly, near by place and color
 }
 
 def hatch() {
@@ -40,12 +40,12 @@ def steered(vec3 place, vec3 speed, vec3 goal, vec3 danger) -> vec3 {
 }
 
 def update() {
-    in order all as it at i {
-        other = crowd.closest(next_color(it.color), it.place)
-        when other.number >= 0 { all.i.goal = other.place }
+    each all {
+        wanted = next_color(color)
+        find all as other where color == wanted nearest to place { goal = other.place }
+        speed = steered(place, speed, goal, main.mouse)
+        place = place + speed * step
     }
-    all.speed = steered(all.place, all.speed, all.goal, main.mouse)
-    all.place = all.place + all.speed * step
 }
 
 def color_of(int color) -> vec3 {

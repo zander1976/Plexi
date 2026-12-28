@@ -17,6 +17,10 @@
 - **The trial of a contract was good enough.** It never had kinds that are 64 apart, and one planted bug lived there. Planting
   bugs tests the test.
 
+- **Files are what runs at the same time.** They are, but a game has ten files and thousands of things. Nearly all the
+  speed came from splitting groups, not files.
+- **1,000 messages are enough for a mailbox.** Not when a whole army sends at once. Now the compiler looks who can send.
+
 ## What worked better than expected
 - Orcs, gnomes, gadgets and beer never needed to know how the others work. A bang is announced once, and orcs,
   gnomes and the screen each do their own thing with it. The order of the files never mattered.
@@ -27,8 +31,9 @@
 1. **Two files that know the same orc.** Solved with `named by`. Physics knows where he is, `orcs` knows how drunk he
    is, and bringing that together was the most repeated line in the game. It was only half of the reason why time grows
    faster than the armies: 3,200 beings went from 3.1 ms to 1.5 ms. The other half is number 2.
-2. **The closest one of a kind.** The package `crowd` does it fast, but the game has to fill it every step. And asking
-   it for everyone is a loop on one core, because a function that looks at memory cannot run on many at once.
+2. **The closest one of a kind.** Solved with `near by` and `each`. First we made a package for it, and that was the wrong
+   place: the game had to copy everyone into it every step, and only one core could ask. How things are found belongs
+   where memory is made. 3,200 orcs and gnomes take 0.5 ms a step now, and 4.2 ms without all this.
 3. **Names get in each other's way.** `where number == number` cannot be said (`named number` can), a variable cannot be called `beer` if
    there is a file `beer`, and a memory `now` in main takes that name from everyone.
 4. **A long line can only go on inside `( )`.**

@@ -37,25 +37,6 @@ def hurt_around(vec3 here, float reach, float hurt) {
     }
 }
 
-def live(gnome it, int i, vec3 here) {
-    way = maths.some_way(it.number, main.ticks, 200) * 0.6
-    is_scared = 0
-    in order orcs.orcs as him where crazy > 0 {
-        find physics.bodies as his named is_orc, him.number {
-            when maths.apart(here, his.position) < scared_at {
-                is_scared = 1
-                way = maths.way_to(his.position, here) * 1.6
-            }
-        }
-    }
-    tell physics walk(is_gnome, it.number, way * gnome_speed)
-    when is_scared == 0 { gnomes.i.work = it.work - step }
-    when it.work < 0 {
-        when count(gadgets.gadgets) < most_gadgets { announce built(here + vec3(0, -26, 0)) }
-        gnomes.i.work = build_time * (1 + luck(it.number, main.ticks) * 2)
-    }
-}
-
 def bury() {
     in order gnomes as it where health <= 0 {
         find physics.bodies as him named is_gnome, it.number { announce dead(is_gnome, him.position) }
@@ -64,9 +45,40 @@ def bury() {
     remove gnomes where health <= 0
 }
 
+// Away from crazy orcs, or else just around. This is where a gnome is and what he wants, so all gnomes can do it at once.
+def way_of(int who, vec3 here) -> vec3 {
+    way = maths.some_way(who, main.ticks, 200) * 0.6
+    in order orcs.orcs as him where crazy > 0 {
+        find physics.bodies as his named is_orc, him.number {
+            when maths.apart(here, his.position) < scared_at { way = maths.way_to(his.position, here) * 1.6 }
+        }
+    }
+    return way
+}
+
+def is_scared(vec3 here) -> bool {
+    answer = 1 > 2
+    in order orcs.orcs as him where crazy > 0 {
+        find physics.bodies as his named is_orc, him.number {
+            when maths.apart(here, his.position) < scared_at { answer = 1 > 0 }
+        }
+    }
+    return answer
+}
+
 def update() {
     bury()
-    in order gnomes as it at i {
-        find physics.bodies as him named is_gnome, it.number { live(it, i, him.position) }
+    each gnomes {
+        find physics.bodies as him named is_gnome, number {
+            tell physics walk(is_gnome, number, way_of(number, him.position) * gnome_speed)
+            choose {
+                when work < 0 {
+                    when count(gadgets.gadgets) < most_gadgets { announce built(him.position + vec3(0, -26, 0)) }
+                    work = build_time * (1 + luck(number, main.ticks) * 2)
+                }
+                when not is_scared(him.position) { work = work - step }
+                otherwise { }
+            }
+        }
     }
 }

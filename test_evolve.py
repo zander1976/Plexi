@@ -15,7 +15,7 @@ class Evolving(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.game = Path(self.temporary.name) / "flies"
-        shutil.copytree(HERE / "examples/fireflies", self.game)
+        shutil.copytree(HERE / "packages/crowd/example", self.game)
         (self.game / "chosen.toml").unlink(missing_ok=True)
         main = self.game / "main.tiny"
         main.write_text(main.read_text().replace("constant fireflies = 6000", "constant fireflies = 900"))

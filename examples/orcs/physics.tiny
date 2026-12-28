@@ -44,7 +44,7 @@ layout throw {
 }
 
 memory {
-    bodies = room for 600 body, packed by field, named by kind and number, touching by position and half
+    bodies = room for 600 body, packed by field, near by position and kind, named by kind and number, touching by position and half
 }
 
 when told leave as it { remove bodies named it.kind, it.number }

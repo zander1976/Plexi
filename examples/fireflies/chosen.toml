@@ -1,8 +1,0 @@
-# Made by evolve.py, for: the usual frame. 44995.8 µs -> 1158.0 µs on the computer that tried it.
-# None of this changes the game. Throw this file away and everything is as the source says.
-
-[ways]
-"crowd" = "mixed"
-
-[packing]
-"crowd.people" = "field"

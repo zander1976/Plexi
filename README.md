@@ -24,7 +24,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 test_live.py                   change a game while it runs, and break it on purpose
     python3 web.py examples/jam            make one web page of a game, for phones, friends and cars
     python3 test_web.py                    the game on that page is the same, to the last bit
-    python3 evolve.py examples/fireflies   find what fits a game best
+    python3 evolve.py packages/crowd/example   find what fits a game best
     python3 package.py                     add packages, and see if they do what they say
     python3 test_evolve.py                 finding the best never changes the game
     python3 test_package.py                wrong ways are found
@@ -64,7 +64,8 @@ and reacts to what it cares about. A new rule never means changing physics or an
 
 text -> `lexer` -> tokens -> `parser` -> tree -> `checker` -> meaning -> `together` -> meaning -> `emit_c` -> C
 
-Each step is one file. Only `emit_c.py` knows about packing. `promises.c`, `files.c`, `everything.c`, `names.c`, `threads.c` and `touching.c` are put in front of
+Each step is one file. Only `emit_c.py` knows about packing. `promises.c`, `files.c`, `everything.c`, `names.c`, `near.c`, `threads.c`, `each.c` and
+`touching.c` are put in front of
 programs that need them. `bench/` holds the handwritten C.
 
 ## More than one file
@@ -130,6 +131,32 @@ says how many there are, `find drink as it where who == 7` finds one, `remove dr
 `python3 web.py examples/jam` makes `build/web/jam.html`: one file with the game, its pictures and its sounds. It needs no
 server. `serve` shows it to everything on your network. It is the same game to the last bit, only on one core. What it asks
 from the page is in `host/web/web.c`, and that is six small functions. A package works there if it has a `web` file.
+
+## Each
+
+A loop over a group goes one by one, even if the order does not matter. `each` says that it does not:
+
+```
+memory { flies = room for 10000 fly, near by place and color }
+
+each flies as me at i where tired < 1 {
+    wanted = next_color(color)
+    find flies as other where color == wanted nearest to place within 80 { goal = other.place }
+    place = place + (goal - place) * 0.1
+    when me.tired > 0.9 { announce yawn(place) }
+}
+```
+
+All of them do this at once, on as many cores as help. Inside, a bare name is a field of the item itself.
+
+- Everyone sees all others as they were before this began, so it never matters who is first.
+- An item can only change its own fields. That is why no locks are needed.
+- It can send messages and `add` new items. They arrive in the order of the items, whatever the cores did.
+- It can only use functions with `->`. So everything that changes is visible right there.
+
+`near by place` says where a thing is, so `nearest to` does not have to look at everyone. `near by place and kind` also finds
+what is rare without looking everywhere. Both only change how long it takes (`-DTINY_NEAR=0` looks at all). In a frame with
+6,000 fireflies that all look for each other, this took 45 ms for looking at all on one core, and takes 0.22 ms now.
 
 ## At the same time
 
@@ -202,8 +229,7 @@ A name is one, two or three ints. After `named` comes your own value, never a fi
 still follow. If two things have the same name, `find` takes the first one, and the other two take all.
 
 It gives exactly what looking at all of them in order gives (`-DTINY_NAMES=0` does that, and the tests compare), only
-sooner. `python3 bench/many_orcs.py` on an M4 Max: 1,080 orcs and gnomes take 0.2 ms a step instead of 0.4, and 3,200
-take 1.5 ms instead of 3.1. The rest is mostly looking for the closest one.
+sooner. `python3 bench/many_orcs.py` shows how much that and `near by` help, see below.
 
 ## Outside
 
@@ -247,7 +273,8 @@ same to the last bit. So any way can be used in any game, and it does not matter
 
 `python3 evolve.py GAME` then finds what fits a game: the way of each package, how memory is packed, how many cores, and
 more. You say what counts: `fast`, `smooth`, `battery` or `memory`. The result goes in `chosen.toml`, and never changes
-what happens in the game. On an M4 Max, a frame with 6,000 fireflies goes from 45 ms to 1.1 ms, not counting the drawing itself.
+what happens in the game. In `packages/crowd/example`, a frame with
+6,000 fireflies goes from 45 ms to 1.1 ms on an M4 Max, not counting the drawing itself.
 
 ## Promises
 

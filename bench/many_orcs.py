@@ -1,5 +1,5 @@
 """python3 bench/many_orcs.py     how long one step of orcs/ takes with far more orcs and gnomes than the game
-has, for each way to find the closest one, and with names or by looking at all"""
+has, with everything that helps to find someone, and without"""
 import subprocess
 import sys
 import tempfile
@@ -7,8 +7,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
-from choices import Choices  # noqa: E402
-from compiler import checker, compile_text, understand  # noqa: E402
+from compiler import checker, compile_text, read_files, understand  # noqa: E402
 from play import build_outside  # noqa: E402
 
 checker.MAILBOX = 20000         # everybody comes in the same step, and the game itself never needs that
@@ -46,8 +45,8 @@ int main(void) {
 }"""
 
 
-def step_time(each, extra=(), way="simple"):
-    files = Choices(ways={"crowd": way}).files(HERE / "examples/orcs")
+def step_time(each, extra=()):
+    files = read_files(HERE / "examples/orcs")
     for file, text in files.items():
         for kind in ("orc", "gnome"):
             text = text.replace(f"room for 200 {kind},", f"room for {each * 3 + 200} {kind},")
@@ -69,11 +68,10 @@ def step_time(each, extra=(), way="simple"):
         return done.stdout.split()
 
 
-WAYS = ["simple", "lists", "strips", "grid", "mixed"]
-print("Microseconds for one step" + "".join(f"{way:>9}" for way in WAYS) + "   best, without names")
+WAYS = {"tiny picks": [], "one core": ["-DTINY_THREADS=0"], "without near": ["-DTINY_NEAR=0"], "without names": ["-DTINY_NAMES=0"],
+        "without both": ["-DTINY_NEAR=0", "-DTINY_NAMES=0"]}
+print("Microseconds for one step" + "".join(f"{way:>15}" for way in WAYS))
 for each in (20, 100, 540, 1600):
-    results = [step_time(each, way=way) for way in WAYS]
-    best = min(range(len(WAYS)), key=lambda i: float(results[i][0]))
-    slow = step_time(each, ["-DTINY_NAMES=0"], WAYS[best])
-    same = len({tuple(r[1:]) for r in [*results, slow]}) == 1
-    print(f"{each * 2:>18} beings" + "".join(f"{r[0]:>9}" for r in results) + f"{slow[0]:>12}  {'all the same game' if same else 'NOT THE SAME'}")
+    results = [step_time(each, extra) for extra in WAYS.values()]
+    same = len({tuple(r[1:]) for r in results}) == 1
+    print(f"{each * 2:>18} beings" + "".join(f"{r[0]:>15}" for r in results) + f"  {'all the same game' if same else 'NOT THE SAME'}")

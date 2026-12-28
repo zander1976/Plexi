@@ -55,6 +55,24 @@ def heap_is_safe():
     return len(seen) == 1 and next(iter(seen))[0] == 0
 
 
+def each_is_safe():
+    """Fireflies all look for each other at once. How many cores do that, and how they look, must not matter."""
+    path = HERE / "examples/fireflies"
+    files = read_files(path)
+    files["main"] = files["main"].replace("constant fireflies = 6000", "constant fireflies = 1500")
+    ways = {"tiny picks": [], "no threads": ["-DTINY_THREADS=0"], "always threads": ["-DTINY_THREADS=1", "-fsanitize=address,undefined"],
+            "looking at all": ["-DTINY_NEAR=0"], "looking for races": ["-DTINY_THREADS=1", "-fsanitize=thread", "-g"]}
+    seen = set()
+    with tempfile.TemporaryDirectory() as name:
+        for way, extra in ways.items():
+            program = build(files, "fireflies", Path(name), ["-Werror", *extra], path, is_silent=True)
+            done = subprocess.run([program, "200"], capture_output=True, text=True, cwd=path)
+            said = (done.stdout + done.stderr).strip()
+            print(f"fireflies, {way}: {said[:2000]}")
+            seen.add((done.returncode, said))
+    return len(seen) == 1 and next(iter(seen))[0] == 0
+
+
 def time_travel():
     """Save halfway through a step where crates are still on their way, play on, go back, play on again."""
     with tempfile.TemporaryDirectory() as name:
@@ -121,11 +139,13 @@ def main():
     print("Same game in both packings:", "yes" if all(same) else "NO")
     heap = heap_is_safe()
     print("Same heap every way:", "yes" if heap else "NO")
+    each = each_is_safe()
+    print("Same fireflies every way:", "yes" if each else "NO")
     travel = time_travel()
     print("Same future after going back, also in a new run with another packing:", "yes" if travel else "NO")
     tries = int(sys.argv[1]) if len(sys.argv) > 1 else 20
     orders = all([together_is_safe(game, tries) for game in ("pong", "orcs", "jam")])
-    return 0 if all(same) and heap and travel and orders else 1
+    return 0 if all(same) and heap and each and travel and orders else 1
 
 
 if __name__ == "__main__":

@@ -1,0 +1,136 @@
+// What gnomes build. Shooting makes it hot, and too hot goes bang. That hurts orcs, but it also shakes the next gadget.
+// So put a fan between them, or let one rest.
+
+layout gadget {
+    int   number
+    int   kind
+    int   spot
+    vec3  place
+    vec3  goal                                      // what it shot at last
+    float done                                      // from 0 to 1, by gnomes
+    float heat                                      // from 0 to 1, and then it goes bang
+    float wait_for                                  // seconds until it can shoot again
+    float kick                                      // it just shot, for the screen
+    bool  is_resting
+}
+
+layout bomb {
+    vec3  begin
+    vec3  goal
+    float far                                       // from 0 to 1
+}
+
+// Please
+
+layout hammer { int number
+                float seconds }
+layout shake { int number
+               float much }
+layout toggle { int spot }
+layout sell { int spot }
+
+// This happened
+
+layout blast { vec3  place
+               float reach
+               float much
+               bool  is_gadget }
+layout gone { int spot }
+layout sold { int spot
+              int kind }
+layout shot { int  kind
+              vec3 begin
+              vec3 goal }
+
+memory {
+    gadgets = room for 400 gadget, named by number, near by place
+    bombs   = room for 200 bomb
+    made    = int
+}
+
+when town announces bought as it {
+    place = land.middle_of(it.spot)
+    add gadget(made, it.kind, it.spot, place, place + vec3(1, 0, 0), 0, 0, 0, 0, false) to gadgets
+    made = made + 1
+}
+
+def build_time(int kind) -> float {
+    seconds = 3.0
+    when kind == is_mortar { seconds = 6 }
+    return seconds
+}
+
+when told hammer as it {
+    find gadgets as gizmo at i named it.number { gadgets.i.done = maths.between(gizmo.done + it.seconds / build_time(gizmo.kind), 0, 1) }
+}
+
+when told shake as it { gadgets.heat = gadgets.heat + it.much named it.number }
+
+when told toggle as it {
+    in order gadgets as gizmo at i where spot == it.spot { gadgets.i.is_resting = not gizmo.is_resting }
+}
+
+when told sell as it {
+    in order gadgets as gizmo where spot == it.spot {
+        announce sold(it.spot, gizmo.kind)
+        announce gone(it.spot)
+    }
+    remove gadgets where spot == it.spot
+}
+
+when rounds announces fresh as it {
+    clear gadgets
+    clear bombs
+}
+
+def flat(vec3 place) -> vec3 { return vec3(place.x, place.y, 0) }
+
+def reach_of(gadget me) -> float { return kinds.reach_of(me.kind) + me.place.z }
+
+def cooling(gadget me) -> float {
+    cool = 0.045
+    when me.is_resting { cool = 0.09 }
+    in order gadgets as other where kind == is_fan and done >= 1 and maths.apart(other.place, me.place) < 1.6 { cool = cool + 0.07 }
+    return cool
+}
+
+def is_ready(gadget me) -> bool { return me.done >= 1 and me.kind != is_fan and me.wait_for <= 0 and not me.is_resting }
+
+def update() {
+    each gadgets as me {
+        heat = maths.between(heat - cooling(me) * step, 0, 2)
+        kick = maths.between(kick - step * 5, 0, 1)
+        wait_for = wait_for - step
+        when is_ready(me) {
+            find orcs.orcs as him nearest to flat(place) within reach_of(me) {
+                kick = 1
+                goal = him.place
+                announce shot(kind, place, him.place)
+                choose {
+                    when kind == is_popgun {
+                        tell orcs hurt(him.number, 1)
+                        heat = heat + 0.075
+                        wait_for = 0.7
+                    }
+                    otherwise {
+                        add bomb(place, him.place, 0) to bombs
+                        heat = heat + 0.17
+                        wait_for = 2.2
+                    }
+                }
+            }
+        }
+    }
+    bombs.far = bombs.far + step / 0.8
+    in order bombs as it where far >= 1 { announce blast(it.goal, 1.5, 3.5, false) }
+    remove bombs where far >= 1
+    in order gadgets as it where heat > 1 {
+        announce blast(it.place, 2.2, 5, true)
+        announce gone(it.spot)
+        in order gadgets as other at i {
+            gadgets.i.heat = gadgets.i.heat + 0.4 * maths.felt(maths.apart(it.place, other.place), 2.2)
+        }
+        gadgets.heat = -100 named it.number
+    }
+    remove gadgets where heat < -50
+}

@@ -47,6 +47,7 @@ def f4(float x, float y, int n) -> float {
 def helper(pair p) -> pair { when p.n > 100 { p = pair(1, p.v * 2, 3) }
     return pair(p.a, vec3(p.v.y * p.a, 1, p.a), 0 - p.n) }
 def f5(float x, float y, int n) -> float { return root(x) + luck(n, 3) * as_float(n) - luck(3, n) }
+def i5(float x, float y, int n) -> int { return as_int(as_byte(n)) * 3 - as_int(as_byte(as_int(x) + 97)) }
 def i3(float x, float y, int n) -> int { return as_int(x) + as_int(y / x) * 3 }
 def i4(float x, float y, int n) -> int { m = as_int(x)
     when m == 0 { m = 3 }
@@ -107,7 +108,7 @@ class Prover(unittest.TestCase):
                         same = z3.simplify(z3.fpToIEEEBV(said)).as_long() == bits(real)
                     self.assertTrue(same, f"{function.name}({x!r}, {y!r}, {n}) is {real!r}, but the prover says {said}")
                     tried += 1
-        self.assertEqual(tried, 4800)
+        self.assertEqual(tried, 5200)
 
     def judged(self, code):
         with tempfile.TemporaryDirectory() as name:

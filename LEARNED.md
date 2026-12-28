@@ -21,7 +21,14 @@
   speed came from splitting groups, not files.
 - **1,000 messages are enough for a mailbox.** Not when a whole army sends at once. Now the compiler looks who can send.
 
+- **Main is where a game begins.** Each game had the same thirty lines there, about time and turns. Now the language has them,
+  and it turned out that main had very little left to say.
+- **We know how hard our own game is.** A robot played a million steps of `keg`. The second wave was a wall, and whoever got past it
+  always won. No bug was found that way, but the game became better.
+
 ## What worked better than expected
+- `keg` was written in one go, and all checks of its robot held the first time it ran: nobody lost, no gold below zero, no two
+  gadgets in one place. The compiler said no thirteen times before that. Most of those were about names.
 - Orcs, gnomes, gadgets and beer never needed to know how the others work. A bang is announced once, and orcs,
   gnomes and the screen each do their own thing with it. The order of the files never mattered.
 - `luck(who, when)` as a question. No dice to keep, so any core can ask, and a game can be played again exactly.
@@ -37,6 +44,7 @@
 3. **Names get in each other's way.** `where number == number` cannot be said (`named number` can), a variable cannot be called `beer` if
    there is a file `beer`, and a memory `now` in main takes that name from everyone.
 4. **A long line can only go on inside `( )`.**
+   `keg` hit both again: a layout `shake` means that nobody can have a variable `shake`. This is now what costs the most time.
 5. **And then.** Solved with `story`. `jam` is made of nine of them, and there is no state or timer by hand. The best part
    was not planned: because a running story is an item in memory, "is everything still?" is just counting.
 6. **No sound, no mouse and no letters.** Solved with `outside raylib`. Two things turned out to matter: sound cannot

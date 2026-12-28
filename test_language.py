@@ -957,6 +957,14 @@ class SmallTypes(unittest.TestCase):
         def left(int a, int b) -> int { return rest(a, b) }
         """
 
+    def test_bytes(self):
+        code = """memory { signs = room for 9 byte }
+            def put(int n) { add as_byte(n) to signs }
+            def sum_of(int i) -> int { return as_int(signs.i) * 1000 + 1 }"""
+        done = run(code, """for (int i = -300; i < 600; i += 100) t_put(i);
+            for (int i = 0; i < 9; i++) printf("%d ", t_sum_of(i));""", "item")
+        self.assertEqual((done.stdout, done.stderr), ("1 1 1 1 100001 200001 255001 255001 255001 ", ""))
+
     def play(self, main):
         said = set()
         for packing in ("item", "field"):
@@ -1040,6 +1048,24 @@ class Each(unittest.TestCase):
             said.add(done.stdout)
         self.assertEqual(len(said), 1, said)
         return said.pop()
+
+    def test_tell_each_other(self):
+        """Inside each, an item reaches another one of its own file with a message. It arrives in the next turn."""
+        code = """layout bee { int number
+ float food }
+layout gift { int who
+ float food }
+memory { bees = room for 3000 bee, named by number, packed by PACKING }
+def put(int number) { add bee(number, as_float(number)) to bees }
+when told gift as it { bees.food = (bees.food + it.food) * 0.75 named it.who }
+def update() { each bees { when food > 1 {
+    tell main gift(rest(number * 7 + 1, 3000), food / 2)
+    food = food / 2 } } }"""
+        files = {"main": "def go() { hive.update() }\ndef put(int n) { hive.put(n) }", "hive": code.replace("tell main", "tell hive")}
+        main = """for (int i = 0; i < 3000; i++) t_put(i);
+            for (int i = 0; i < 20; i++) { t_go(); if (i == 0) printf("%g ", t_hive_bees_get(15).food); if (i == 1) printf("%g|", t_hive_bees_get(15).food); }
+            for (int i = 0; i < 3000; i++) printf("%a ", t_hive_bees_get(i).food);"""
+        self.assertTrue(self.play(files, main).startswith("7.5 3.1875|"))    # 2 gives him half of 2: (7.5 + 1) * 0.75, and then half again
 
     ANT = """layout ant { int number
  int kind

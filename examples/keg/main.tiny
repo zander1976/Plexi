@@ -1,0 +1,46 @@
+// Keg. Orcs come for the beer of the gnomes. Gnomes dig gold, and build gadgets that get too hot.
+// Everything works with a mouse, and with a finger. The map can be painted in the game, with the button paint.
+//
+//   land      the map, and the way          rounds   waves, winning and losing
+//   orcs      thirst                        town     gnomes, gold and beer
+//   gadgets   shots, heat and bangs         hand     you
+//   smoke     what flies around             screen   how a flat map looks like a world
+//   sounds    what you hear                 kinds, maths   names and numbers
+//
+// F5 saves, F9 goes back, R starts over.
+
+use raylib
+
+layout finger_now {
+    vec3 place
+    bool is_new                                     // it just came down
+    bool is_down
+}
+
+memory {
+    finger = finger_now
+    over   = bool
+    again  = bool
+    score  = int
+}
+
+def listen() {
+    finger.place = raylib.mouse()
+    finger.is_down = raylib.is_held()
+    when raylib.is_clicked() { finger.is_new = true }
+    when raylib.is_pressed("f5") { save everything to "saved/quick" otherwise { stop "cannot write in the folder saved" } }
+    when raylib.is_pressed("f9") { load everything from "saved/quick" otherwise { } }
+    again = raylib.is_pressed("r")
+    over = raylib.wants_to_stop()
+}
+
+def stepped() {
+    finger.is_new = false                           // a tap is for one step, however many there are in a frame
+    when hand.wants_to_keep { land.keep() }         // no file can do this while they all run together
+    score = rounds.best
+}
+
+def draw() {
+    sounds.play()
+    screen.draw()
+}

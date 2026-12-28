@@ -29,7 +29,7 @@ simple model.
 lock, and messages still come in order. It is short enough to be the normal way, not the special one.
 *Before us:* shaders on graphics cards, ISPC, Futhark, and parallel loops everywhere. Those leave it to you not to break it,
 or do not allow messages.
-*Proof so far:* fireflies and gnomes, with a race detector watching.
+*Proof so far:* fireflies, gnomes, and orcs that hit each other, with a race detector watching.
 
 ## Same answer everywhere
 Files that run together see each other as at the start of the step, and messages arrive in a fixed order. So the number of

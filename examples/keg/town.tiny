@@ -1,0 +1,201 @@
+// The gnomes: their gold, their beer and their day. A propeller hat flies over everything, so they never need a road.
+
+constant gnome_price = 40
+constant most_gnomes = 12
+
+layout gnome {
+    int   number
+    vec3  place
+    int   job                                       // the number of the gadget he builds, or -1
+    bool  has_gold
+    bool  is_busy                                   // hammers or digs
+}
+
+layout beer {
+    int   number
+    vec3  place
+    float left                                      // seconds of drinking
+}
+
+// Please
+
+layout hire { bool now }
+layout pour { int spot }
+layout sip { int number
+             float much }
+layout take_keg { int who }
+
+// This happened
+
+layout bought { int kind
+                int spot }
+layout too_poor { int spot }
+layout dry { bool now }
+layout coin { vec3 place
+              int  gold }
+
+memory {
+    gnomes = room for 12 gnome, named by number
+    beers  = room for 40 beer, named by number, near by place
+    made   = int
+    gold   = int
+    kegs   = int                                    // in the cellar
+    away   = int                                    // on the back of an orc
+    is_dry = bool(true)                             // this was said already
+}
+
+def home() -> vec3 { return land.middle_of(land.nearest_spot(cellar, vec3(0, 0, 0))) }
+
+def place_of(int who) -> vec3 {
+    place = vec3(0, 0, 0)
+    find gnomes as it named who { place = it.place }
+    return place
+}
+
+// A gadget that is not done, and that nobody else is busy with. -1 if there is none.
+def site_for(int who) -> int {
+    here = place_of(who)
+    site = -1
+    find gadgets.gadgets as it where done < 1 and not is_helped(it.number, who) nearest maths.apart(here, it.place) { site = it.number }
+    return site
+}
+
+def is_helped(int site, int who) -> bool {
+    answer = false
+    in order gnomes as it where job == site and number != who { answer = true }
+    return answer
+}
+
+def is_waiting(int site) -> bool {
+    answer = false
+    find gadgets.gadgets as it named site { answer = it.done < 1 }
+    return answer
+}
+
+// The day of a gnome
+
+story fly(int who, vec3 goal) {
+    begin = place_of(who)
+    take 0.2 + maths.apart(begin, goal) / 2.6 as far {
+        gnomes.place = begin + (goal - begin) * far + vec3(0, 0, far * (1 - far) * 4) named who
+    }
+}
+
+story dig(int who, int hole) {
+    wait fly(who, land.middle_of(hole) + vec3(luck(who, 1) - 0.5, 0.6, 0))
+    gnomes.is_busy = true named who
+    wait 2.5
+    gnomes.is_busy = false named who
+    gnomes.has_gold = true named who
+    wait fly(who, home() + vec3(luck(who, 2) - 0.5, 0.6, 0))
+    gnomes.has_gold = false named who
+    gold = gold + 6
+    announce coin(place_of(who), 6)
+}
+
+story build(int who, int site) {
+    gnomes.job = site named who
+    goal = place_of(who)
+    find gadgets.gadgets as it named site { goal = it.place + vec3(-0.4, 0.45, 0) }
+    wait fly(who, goal)
+    gnomes.is_busy = true named who
+    repeat until not is_waiting(site) {
+        tell gadgets hammer(site, 0.2)
+        wait 0.2
+    }
+    gnomes.is_busy = false named who
+    gnomes.job = -1 named who
+}
+
+story live(int who) {
+    repeat until who < 0 {
+        site = site_for(who)
+        hole = land.nearest_spot(mine, place_of(who))
+        choose {
+            when site >= 0 { wait build(who, site) }
+            when hole >= 0 { wait dig(who, hole) }
+            otherwise { wait 1 }
+        }
+    }
+}
+
+def add_gnome() {
+    add gnome(made, home() + vec3(luck(made, 3) - 0.5, 0.6, 0), -1, false, false) to gnomes
+    live(made)
+    made = made + 1
+}
+
+when told hire as it {
+    when gold >= gnome_price and count(gnomes) < most_gnomes {
+        gold = gold - gnome_price
+        add_gnome()
+    }
+}
+
+// Buying
+
+when land announces staked as it {
+    choose {
+        when kinds.price_of(it.kind) <= gold {
+            gold = gold - kinds.price_of(it.kind)
+            announce bought(it.kind, it.spot)
+        }
+        otherwise { announce too_poor(it.spot) }
+    }
+}
+
+when told pour as it {
+    when gold >= kinds.price_of(is_beer) and count(beers) < 40 and land.is_walkable(it.spot) {
+        gold = gold - kinds.price_of(is_beer)
+        add beer(made, land.middle_of(it.spot), 9) to beers
+        made = made + 1
+    }
+}
+
+when gadgets announces sold as it { gold = gold + kinds.price_of(it.kind) / 2 }
+
+// Beer
+
+when told sip as it { beers.left = beers.left - it.much named it.number }
+
+when told take_keg as it {
+    kegs = kegs - 1
+    away = away + 1
+}
+
+when orcs announces died as it {
+    reward = 4
+    when it.kind == is_brute { reward = 15 }
+    gold = gold + reward
+    announce coin(it.place, reward)
+    when it.has_keg {
+        kegs = kegs + 1
+        away = away - 1
+    }
+}
+
+when orcs announces got_away as it { away = away - 1 }
+
+when rounds announces fresh as it {
+    remove live where who >= 0
+    remove fly where who >= 0
+    remove dig where who >= 0
+    remove build where who >= 0
+    clear gnomes
+    clear beers
+    gold = 120
+    kegs = 10
+    away = 0
+    is_dry = false
+    when not it.to_paint {
+        repeat until count(gnomes) == 3 { add_gnome() }
+    }
+}
+
+def update() {
+    remove beers where left <= 0
+    when kegs + away <= 0 and not is_dry {
+        is_dry = true
+        announce dry(true)
+    }
+}

@@ -39,6 +39,9 @@ MAYBE static inline float luck_(int32_t a, int32_t b)
 MAYBE static inline float root_(float x) { return __builtin_sqrtf(x); }
 MAYBE static inline float as_float_(int32_t x) { return (float)x; }
 
+MAYBE static inline int32_t byte_as_int_(uint8_t x) { return x; }
+MAYBE static inline uint8_t as_byte_(int32_t x) { return x < 0 ? 0 : x > 255 ? 255 : (uint8_t)x; }     /* the nearest there is */
+
 /* Without what is behind the dot. The nearest there is if it does not fit, and 0 if it is not a number. */
 MAYBE static inline int32_t as_int_(float x)
 {

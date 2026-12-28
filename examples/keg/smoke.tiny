@@ -1,0 +1,71 @@
+// What flies around for a moment, and changes nothing.
+
+layout puff {
+    vec3  place
+    vec3  speed
+    vec3  color
+    float size
+    float life                                      // from 1 to 0
+    float quick                                     // how fast it goes
+}
+
+layout streak {
+    vec3  begin
+    vec3  goal
+    float life
+}
+
+layout note {                                       // a number that floats up
+    vec3  place
+    int   gold
+    float life
+}
+
+memory {
+    puffs   = room for 1500 puff, packed by field
+    streaks = room for 200 streak
+    notes   = room for 100 note
+    made    = int
+}
+
+def spread_out(vec3 here, int many_of_them, float wild, float size, vec3 color) {
+    goal = made + many_of_them
+    repeat until made == goal {
+        speed = vec3(luck(made, 1) - 0.5, luck(made, 2) - 0.5, luck(made, 3) * 0.8) * wild
+        when count(puffs) < 1500 { add puff(here, speed, color * (0.7 + luck(made, 4) * 0.4), size * (0.5 + luck(made, 5)), 1, 1 + luck(made, 6)) to puffs }
+        made = made + 1
+    }
+}
+
+when gadgets announces blast as it {
+    spread_out(it.place, 14, 4, 9, vec3(0.45, 0.42, 0.4))
+    spread_out(it.place, 12, 3, 7, vec3(1, 0.6, 0.15))
+    when it.is_gadget { spread_out(it.place + vec3(0, 0, 0.5), 25, 6, 8, vec3(1, 0.35, 0.1)) }
+}
+
+when gadgets announces shot as it {
+    when it.kind == is_popgun and count(streaks) < 200 { add streak(it.begin + vec3(0, 0, 0.7), it.goal + vec3(0, 0, 0.4), 1) to streaks }
+    spread_out(it.begin + vec3(0, 0, 0.9), 3, 0.8, 5, vec3(0.8, 0.8, 0.8))
+}
+
+when orcs announces died as it { spread_out(it.place + vec3(0, 0, 0.3), 10, 2, 5, vec3(0.45, 0.62, 0.25)) }
+
+when orcs announces gone_crazy as it { spread_out(it.place + vec3(0, 0, 0.8), 12, 2, 4, vec3(1, 0.2, 0.2)) }
+
+when town announces coin as it { when count(notes) < 100 { add note(it.place, it.gold, 1) to notes } }
+
+when rounds announces fresh as it {
+    clear puffs
+    clear streaks
+    clear notes
+}
+
+def update() {
+    puffs.place = puffs.place + puffs.speed * step
+    puffs.life = puffs.life - puffs.quick * step
+    streaks.life = streaks.life - step * 9
+    notes.life = notes.life - step * 0.9
+    remove puffs where life <= 0
+    remove streaks where life <= 0
+    remove notes where life <= 0
+}

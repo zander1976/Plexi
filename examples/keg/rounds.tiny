@@ -1,0 +1,78 @@
+// Waves of orcs, and whether you play, paint or have lost.
+
+constant is_playing  = 0
+constant is_painting = 1
+constant is_lost     = 2
+constant is_won      = 3
+constant last_wave   = 12
+constant pause       = 14.0                         // seconds before the next wave
+
+layout begin_again { bool to_paint }
+layout call_wave { bool now }
+layout fresh { bool to_paint }                      // everybody forgets what was
+layout wave_comes { int which }
+
+memory {
+    mode  = int
+    wave  = int                                     // which one came last
+    until_next = float(20)
+    best  = int
+    is_begun = bool
+}
+
+def size_of(int which) -> int { return 3 + which + which * which / 5 }
+
+// How much an orc of this wave can take
+def strength_in(int which) -> float { return 0.9 + as_float(which) * 0.1 + as_float(which * which) * 0.035 }
+
+def kind_of(int which, int number) -> int {
+    kind = is_grunt
+    dice = luck(which * 100 + number, about_kind)
+    when which >= 2 and dice < 0.35 { kind = is_runner }
+    when which >= 4 and dice > 1 - as_float(which) * 0.03 { kind = is_brute }
+    return kind
+}
+
+story send(int which) {
+    sent = 0
+    repeat until sent == size_of(which) {
+        tell orcs come(kind_of(which, sent), land.some_door(as_int(luck(which * 100 + sent, about_door) * 100)), strength_in(which))
+        sent = sent + 1
+        wait 0.5 + luck(sent, which) * 0.8
+    }
+}
+
+when told begin_again as it {
+    mode = is_playing
+    when it.to_paint { mode = is_painting }
+    remove send where which > 0
+    wave = 0
+    until_next = 20
+    announce fresh(it.to_paint)
+}
+
+when told call_wave as it { until_next = 0 }
+
+when town announces dry as it { when mode == is_playing { mode = is_lost } }
+
+def is_quiet() -> bool { return count(send) == 0 and count(orcs.orcs) == 0 }
+
+def update() {
+    when not is_begun {
+        is_begun = true
+        announce fresh(false)
+    }
+    when mode == is_playing and is_quiet() {
+        choose {
+            when wave == last_wave { mode = is_won }
+            when until_next > 0 { until_next = until_next - step }
+            otherwise {
+                wave = wave + 1
+                when wave > best { best = wave }
+                until_next = pause
+                announce wave_comes(wave)
+                send(wave)
+            }
+        }
+    }
+}

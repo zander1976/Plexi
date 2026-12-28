@@ -37,7 +37,7 @@ def in_browser_engine(path, frames):
 
 class SameGame(unittest.TestCase):
     def test_all_games(self):
-        for game, frames in (("jam", 3000), ("orcs", 3000), ("fireflies", 200), ("pong", 3000), ("pong.tiny", 3000), ("swarm.tiny", 1000), ("crates", 90)):
+        for game, frames in (("jam", 3000), ("orcs", 3000), ("keg", 3000), ("fireflies", 200), ("pong", 3000), ("pong.tiny", 3000), ("swarm.tiny", 1000), ("crates", 90)):
             path = HERE / "examples" / game
             with self.subTest(game=game), tempfile.TemporaryDirectory() as folder:
                 program = play.build(play.Choices().files(path), path.stem, Path(folder), at=home(path), is_silent=True)

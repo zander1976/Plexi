@@ -1,0 +1,43 @@
+// What a map is made of. These are the letters in the files in maps/, as numbers.
+constant grass  = 46        // .
+constant road   = 61        // =   orcs like this better than grass
+constant water  = 126       // ~
+constant trees  = 84        // T
+constant hill   = 94        // ^   a gadget sees further from here
+constant mine   = 36        // $   where gnomes find gold
+constant door   = 68        // D   where orcs come from
+constant cellar = 75        // K   where the beer is
+
+// What gnomes build
+constant is_popgun = 1
+constant is_mortar = 2
+constant is_fan    = 3
+constant is_beer   = 4      // not built, but put down
+
+constant is_grunt  = 1
+constant is_runner = 2
+constant is_brute  = 3
+
+// Different questions about luck need different numbers.
+constant about_turn  = 2
+constant about_way   = 1
+constant about_aim   = 3
+constant about_kind  = 4
+constant about_crazy = 5
+constant about_door  = 6
+constant about_sound = 7
+
+def price_of(int kind) -> int {
+    price = 10                                      // beer
+    when kind == is_popgun { price = 30 }
+    when kind == is_mortar { price = 70 }
+    when kind == is_fan { price = 25 }
+    return price
+}
+
+def reach_of(int kind) -> float {
+    reach = 1.6                                     // how far a fan blows
+    when kind == is_popgun { reach = 3.2 }
+    when kind == is_mortar { reach = 4.6 }
+    return reach
+}

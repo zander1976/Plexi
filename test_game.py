@@ -4,6 +4,7 @@
 """
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,7 +16,7 @@ from compiler import clock
 from play import HERE, build, build_outside, home
 
 FRAMES = "3000"
-GAMES = ["swarm.tiny", "pong.tiny", "pong", "orcs", "jam"]
+GAMES = ["swarm.tiny", "pong.tiny", "pong", "orcs", "jam", "keg"]
 
 
 def plays_the_same(path):
@@ -143,6 +144,23 @@ def together_is_safe(game, tries, steps=20000):
     return fine and same == len(orders) and threads and by_looking and clean and said == wanted
 
 
+def maps_are_kept():
+    """Paint a map in the editor of keg, save it, look at others and come back. Also in the next run of the program."""
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        shutil.copytree(HERE / "examples/keg", folder / "keg")
+        files, said = read_files(HERE / "examples/keg"), []
+        watch("keg", files, folder, 1)
+        for skill in ("3", "4"):
+            done = subprocess.run([folder / "watch", "2000", skill], capture_output=True, text=True, cwd=folder / "keg")
+            said.append(done.stdout + done.stderr)
+        drawing = (folder / "keg/maps/7.txt").read_text()
+        rows = drawing.split("\n")
+        same = said[0] == said[1] == drawing and len(rows) == 21 and {len(row) for row in rows[:20]} == {20} and "~" in drawing
+        others = all((folder / f"keg/maps/{n}.txt").read_bytes() == (HERE / f"examples/keg/maps/{n}.txt").read_bytes() for n in (1, 2, 3))
+        return same and others
+
+
 def main():
     same = [plays_the_same(HERE / "examples" / game) for game in GAMES]
     print("Same game in both packings:", "yes" if all(same) else "NO")
@@ -152,9 +170,11 @@ def main():
     print("Same fireflies every way:", "yes" if each else "NO")
     travel = time_travel()
     print("Same future after going back, also in a new run with another packing:", "yes" if travel else "NO")
+    maps = maps_are_kept()
+    print("A painted map is kept:", "yes" if maps else "NO")
     tries = int(sys.argv[1]) if len(sys.argv) > 1 else 20
-    orders = all([together_is_safe(game, tries) for game in ("pong", "orcs", "jam")])
-    return 0 if all(same) and heap and each and travel and orders else 1
+    orders = all([together_is_safe(game, tries) for game in ("pong", "orcs", "jam", "keg")])
+    return 0 if all(same) and heap and each and travel and maps and orders else 1
 
 
 if __name__ == "__main__":

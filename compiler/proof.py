@@ -177,6 +177,11 @@ class Follower:
             return z3.fpSqrt(NEAREST, values[0])
         if node.name == "as_float":
             return z3.fpSignedToFP(NEAREST, values[0], FLOAT)
+        if node.name == "byte_as_int":
+            return z3.ZeroExt(32 - values[0].size(), values[0])
+        if node.name == "as_byte":
+            byte = lambda n: z3.BitVecVal(n, 8)
+            return z3.If(values[0] < 0, byte(0), z3.If(values[0] > 255, byte(255), z3.Extract(7, 0, values[0])))
         if node.name == "luck":             # the same as luck_ in emit_c.py
             big = lambda n: z3.BitVecVal(n, 32)
             x = values[0] * big(2654435761) ^ (values[1] + big(2246822519)) * big(3266489917)

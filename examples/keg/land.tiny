@@ -1,0 +1,334 @@
+// The map: 20 by 20 places, and a letter for each. It is a drawing that you can read, so a map is just a text file.
+// It also knows the way: how far each place is from the beer, and from where the orcs came in.
+
+constant wide     = 20
+constant places   = 400
+constant nowhere  = 1000000
+constant to_beer  = 0                               // which half of `far`
+constant to_doors = 400
+
+// Please
+
+layout paint { int spot
+               int letter }
+
+layout open_map { int which }
+
+layout empty_map { int which }
+
+layout wish { int kind                              // may this be built here?
+              int spot }
+
+// This happened
+
+layout staked { int kind                            // yes, and now nobody else can
+                int spot }
+
+layout in_the_way { int spot }                      // no
+
+memory {
+    drawing = room for 420 byte                     // each row ends with a new line
+    which_map = int(1)
+    taken   = 400 bool                              // by a gadget
+    far     = 800 int                               // to the beer, and then to the nearest door
+    is_new  = bool(true)
+}
+
+// Places. Outside of the map is -1.
+
+def spot_in(int column, int row) -> int {
+    spot = -1
+    when column >= 0 and column < wide and row >= 0 and row < wide { spot = column + row * wide }
+    return spot
+}
+
+def spot_at(vec3 place) -> int {
+    spot = -1
+    when place.x >= 0 and place.y >= 0 { spot = spot_in(as_int(place.x), as_int(place.y)) }
+    return spot
+}
+
+def letter_at(int spot) -> int {
+    letter = 0
+    when spot >= 0 and count(drawing) == places + wide {
+        there = spot + spot / wide
+        letter = as_int(drawing.there)
+    }
+    return letter
+}
+
+def height_of(int spot) -> float {
+    height = 0.0
+    when letter_at(spot) == hill { height = 1 }
+    return height
+}
+
+def middle_of(int spot) -> vec3 {
+    return vec3(as_float(rest(spot, wide)) + 0.5, as_float(spot / wide) + 0.5, height_of(spot))
+}
+
+def is_walkable(int spot) -> bool {
+    letter = letter_at(spot)
+    answer = letter == road or letter == grass or letter == door or letter == cellar
+    when answer { answer = not taken.spot }
+    return answer
+}
+
+def is_free(int spot) -> bool {                     // a gadget could be here
+    letter = letter_at(spot)
+    answer = letter == grass or letter == hill
+    when answer { answer = not taken.spot }
+    return answer
+}
+
+def nearest_spot(int letter, vec3 here) -> int {
+    best = -1
+    closest = 1000000.0
+    spot = 0
+    repeat until spot == places {
+        gap = maths.apart(middle_of(spot), here)
+        when letter_at(spot) == letter and gap < closest {
+            best = spot
+            closest = gap
+        }
+        spot = spot + 1
+    }
+    return best
+}
+
+// Any of the doors, a different one for each number.
+def some_door(int number) -> int {
+    doors = 0
+    spot = 0
+    repeat until spot == places {
+        when letter_at(spot) == door { doors = doors + 1 }
+        spot = spot + 1
+    }
+    answer = -1
+    when doors > 0 {
+        skip = rest(number, doors)
+        spot = 0
+        repeat until spot == places {
+            when letter_at(spot) == door {
+                when skip == 0 { answer = spot }
+                skip = skip - 1
+            }
+            spot = spot + 1
+        }
+    }
+    return answer
+}
+
+// The way. From each place there are nine ways to go, and number 4 is to stay.
+
+def next_to(int spot, int way) -> int {
+    return spot_in(rest(spot, wide) + rest(way, 3) - 1, spot / wide + way / 3 - 1)
+}
+
+def can_go(int spot, int way) -> bool {
+    across = rest(way, 3) - 1
+    down = way / 3 - 1
+    answer = is_walkable(next_to(spot, way))
+    when answer and across != 0 and down != 0 {     // not through a corner
+        answer = is_walkable(next_to(spot, 4 + across)) and is_walkable(next_to(spot, 4 + down * 3))
+    }
+    return answer
+}
+
+def effort(int spot, int way) -> int {
+    more = 3
+    when letter_at(next_to(spot, way)) != grass { more = 2 }
+    choose {
+        when rest(way, 2) == 0 { more = more * 7 }
+        otherwise { more = more * 5 }
+    }
+    return more
+}
+
+// Where to go from here? 4 if no other place is closer.
+def best_way(int spot, int where_to) -> int {
+    best = 4
+    self = where_to + spot
+    closest = far.self
+    way = 0
+    repeat until way == 9 {
+        when way != 4 and can_go(spot, way) {
+            there = where_to + next_to(spot, way)
+            when far.there + effort(spot, way) <= closest {
+                closest = far.there + effort(spot, way)
+                best = way
+            }
+        }
+        way = way + 1
+    }
+    return best
+}
+
+def look_from(int spot, int where_to) -> bool {     // true if this place turns out to be closer than we thought
+    is_closer = false
+    when is_walkable(spot) {
+        way = best_way(spot, where_to)
+        when way != 4 {
+            self = where_to + spot
+            there = where_to + next_to(spot, way)
+            is_closer = far.there + effort(spot, way) < far.self
+        }
+    }
+    return is_closer
+}
+
+def improve(int spot, int where_to) {
+    self = where_to + spot
+    there = where_to + next_to(spot, best_way(spot, where_to))
+    far.self = far.there + effort(spot, best_way(spot, where_to))
+}
+
+// Start with only the goal, and let each place look at its neighbors until nobody finds anything better.
+def measure(int letter, int where_to) {
+    spot = 0
+    repeat until spot == places {
+        self = where_to + spot
+        far.self = nowhere
+        when letter_at(spot) == letter { far.self = 0 }
+        spot = spot + 1
+    }
+    is_done = false
+    repeat until is_done {
+        is_done = true
+        spot = 0
+        repeat until spot == places {
+            back = places - 1 - spot
+            when look_from(spot, where_to) {
+                improve(spot, where_to)
+                is_done = false
+            }
+            when look_from(back, where_to) {
+                improve(back, where_to)
+                is_done = false
+            }
+            spot = spot + 1
+        }
+    }
+}
+
+def find_ways() {
+    measure(cellar, to_beer)
+    measure(door, to_doors)
+}
+
+def can_reach(int spot) -> bool {
+    self = to_beer + spot
+    other = to_doors + spot
+    return spot >= 0 and far.self < nowhere and far.other < nowhere
+}
+
+// Can orcs get in from all doors, and is nobody locked in?
+def is_open() -> bool {
+    answer = some_door(0) >= 0
+    spot = 0
+    repeat until spot == places {
+        when letter_at(spot) == door and not can_reach(spot) { answer = false }
+        spot = spot + 1
+    }
+    in order orcs.orcs as him { when not can_reach(spot_at(him.place)) { answer = false } }
+    return answer
+}
+
+def is_ready() -> bool { return is_open() and nearest_spot(mine, vec3(0, 0, 0)) >= 0 }
+
+when told wish as it {
+    spot = it.spot
+    is_good = is_free(spot)
+    in order orcs.orcs as him { when spot_at(him.place) == spot { is_good = false } }
+    when is_good {
+        taken.spot = true
+        when letter_at(spot) == grass { find_ways() }
+        when not is_open() {
+            is_good = false
+            taken.spot = false
+            find_ways()
+        }
+    }
+    choose {
+        when is_good { announce staked(it.kind, spot) }
+        otherwise { announce in_the_way(spot) }
+    }
+}
+
+when town announces too_poor as it { give_back(it.spot) }
+
+when gadgets announces gone as it { give_back(it.spot) }
+
+def give_back(int spot) {
+    taken.spot = false
+    find_ways()
+}
+
+when rounds announces fresh as it {
+    taken = false
+    find_ways()
+}
+
+// Making maps
+
+def put(int spot, int letter) {
+    there = spot + spot / wide
+    drawing.there = as_byte(letter)
+}
+
+when told paint as it {
+    old = letter_at(it.spot)
+    when it.letter == cellar {                      // there is one, so this moves it
+        spot = nearest_spot(cellar, vec3(0, 0, 0))
+        when spot >= 0 { put(spot, grass) }
+    }
+    when old != cellar { put(it.spot, it.letter) }
+    find_ways()
+}
+
+def make_empty() {
+    clear drawing
+    row = 0
+    repeat until row == wide {
+        column = 0
+        repeat until column == wide {
+            add grass to drawing
+            column = column + 1
+        }
+        add newline to drawing
+        row = row + 1
+    }
+    put(wide * 10 + 16, cellar)
+}
+
+def is_a_map() -> bool {
+    answer = count(drawing) == places + wide
+    spot = 0
+    repeat until spot == places or not answer {
+        letter = letter_at(spot)
+        answer = (letter == grass or letter == road or letter == water or letter == trees or letter == hill or letter == mine or
+                 letter == door or letter == cellar)
+        spot = spot + 1
+    }
+    return answer
+}
+
+def open_drawing(int which) {
+    which_map = which
+    load drawing from "maps/", which, ".txt" otherwise { make_empty() }
+    when not is_a_map() { make_empty() }
+    find_ways()
+}
+
+when told open_map as it { open_drawing(it.which) }
+
+when told empty_map as it {
+    make_empty()
+    find_ways()
+}
+
+def keep() { save drawing to "maps/", which_map, ".txt" otherwise { stop "cannot write in the folder maps" } }
+
+def start() { open_drawing(1) }
+
+def update() { }

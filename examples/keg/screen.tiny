@@ -1,0 +1,454 @@
+// How a flat map looks like a world. Everything is made of flat pieces with four corners, all in one group, and raylib gets
+// that group with one call. What is further to the front is drawn later, so it covers what is behind it.
+
+constant most_pieces = 30000
+
+constant see_hill   = 1
+constant see_tree   = 2
+constant see_mine   = 3
+constant see_door   = 4
+constant see_cellar = 5
+constant see_gadget = 6
+constant see_orc    = 7
+constant see_gnome  = 8
+constant see_beer   = 9
+constant see_puff   = 10
+constant see_bomb   = 11
+
+layout thing {                                      // something that stands on the map
+    float depth                                     // how far to the front
+    int   kind
+    int   which                                     // where it is in the group it comes from, or the spot
+}
+
+memory {
+    pieces = room for 30000 quad
+    things = room for 4000 thing
+}
+
+// Pieces
+
+def flat_piece(vec3 a, vec3 b, vec3 c, vec3 d, vec3 color) { when count(pieces) < most_pieces { add quad(a, b, c, d, color) to pieces } }
+
+def right(float x, float y) -> vec3 { return vec3(x, y, 0) }
+
+// Straight on the screen. x and y are from the middle.
+def slab(vec3 m, float x, float y, float width, float height, vec3 color) {
+    w = width / 2
+    h = height / 2
+    flat_piece(m + vec3(x - w, y - h, 0), m + vec3(x + w, y - h, 0), m + vec3(x + w, y + h, 0), m + vec3(x - w, y + h, 0), color)
+}
+
+// Nearly round
+def ball(vec3 m, float x, float y, float width, float height, vec3 color) {
+    w = width / 2
+    h = height / 2
+    o = m + vec3(x, y, 0)
+    flat_piece(o + right(-w * 0.45, -h), o + right(w * 0.45, -h), o + right(w, -h * 0.45), o + right(-w, -h * 0.45), color)
+    flat_piece(o + right(-w, -h * 0.45), o + right(w, -h * 0.45), o + right(w, h * 0.45), o + right(-w, h * 0.45), color)
+    flat_piece(o + right(-w, h * 0.45), o + right(w, h * 0.45), o + right(w * 0.45, h), o + right(-w * 0.45, h), color)
+}
+
+def stick(vec3 a, vec3 b, float thick, vec3 color) {
+    way = maths.way_to(a, b) * (thick / 2)
+    side = vec3(-way.y, way.x, 0)
+    flat_piece(a + side, b + side, b - side, a - side, color)
+}
+
+def shadow(vec3 m, float width) { ball(m, 0, 0, width, width / 2, vec3(0.2, 0.32, 0.16)) }
+
+// A flat piece of the world, with its middle at `place`
+def tile(vec3 place, float half, vec3 color) {
+    flat_piece(hand.seen_at(place + vec3(-half, -half, 0)), hand.seen_at(place + vec3(half, -half, 0)),
+               hand.seen_at(place + vec3(half, half, 0)), hand.seen_at(place + vec3(-half, half, 0)), color)
+}
+
+// A block of the world. We only ever see its top and two of its sides.
+def block(vec3 place, float half, float height, vec3 color) {
+    up = vec3(0, 0, height)
+    left = place + vec3(-half, half, 0)
+    front = place + vec3(half, half, 0)
+    side = place + vec3(half, -half, 0)
+    flat_piece(hand.seen_at(left + up), hand.seen_at(front + up), hand.seen_at(front), hand.seen_at(left), color * 0.72)
+    flat_piece(hand.seen_at(front + up), hand.seen_at(side + up), hand.seen_at(side), hand.seen_at(front), color * 0.55)
+    tile(place + up, half, color)
+}
+
+// The ground
+
+def color_of(int letter, int spot) -> vec3 {
+    color = vec3(0.36, 0.56, 0.24)
+    when letter == road { color = vec3(0.62, 0.5, 0.33) }
+    when letter == water { color = vec3(0.2, 0.42, 0.66) + vec3(1, 1, 1) * (luck(spot, main.ticks / 24) * 0.05) }
+    when letter == door { color = vec3(0.35, 0.22, 0.2) }
+    when letter == cellar { color = vec3(0.6, 0.5, 0.38) }
+    when letter == mine { color = vec3(0.45, 0.43, 0.4) }
+    return color * (0.94 + luck(spot, 1) * 0.1)
+}
+
+def draw_ground() {
+    spot = 0
+    repeat until spot == places {
+        letter = land.letter_at(spot)
+        place = land.middle_of(spot)
+        tile(vec3(place.x, place.y, 0), 0.5, color_of(letter, spot))
+        depth = place.x + place.y
+        when letter == hill { add thing(depth - 0.5, see_hill, spot) to things }
+        when letter == trees { add thing(depth, see_tree, spot) to things }
+        when letter == mine { add thing(depth, see_mine, spot) to things }
+        when letter == door { add thing(depth - 0.7, see_door, spot) to things }
+        when letter == cellar { add thing(depth - 0.4, see_cellar, spot) to things }
+        spot = spot + 1
+    }
+}
+
+def draw_edge() {                                   // the map is a slice of earth
+    block(vec3(10, 10, -1.2), 10, 1.2, vec3(0.42, 0.32, 0.22))
+}
+
+// What stands on it
+
+def draw_tree(int spot) {
+    n = 0
+    repeat until n == 2 {
+        place = land.middle_of(spot) + vec3(luck(spot, n) - 0.5, luck(spot, n + 5) - 0.5, 0) * 0.5
+        m = hand.seen_at(place)
+        tall = 0.8 + luck(spot, n + 9) * 0.5
+        green = vec3(0.13, 0.36, 0.17) * (0.8 + luck(spot, n + 3) * 0.4)
+        shadow(m, 18)
+        slab(m, 0, -3, 4, 8, vec3(0.35, 0.24, 0.15))
+        flat_piece(m + right(-10, -6), m + right(0, -26 * tall), m + right(0, -26 * tall), m + right(10, -6), green)
+        flat_piece(m + right(-8, -15 * tall), m + right(0, -35 * tall), m + right(0, -35 * tall), m + right(8, -15 * tall), green * 1.2)
+        n = n + 1
+    }
+}
+
+def draw_mine(int spot) {
+    m = hand.seen_at(land.middle_of(spot))
+    ball(m, 0, -6, 38, 26, vec3(0.42, 0.4, 0.38))
+    ball(m, -4, -12, 24, 18, vec3(0.52, 0.5, 0.47))
+    ball(m, 2, -3, 16, 15, vec3(0.08, 0.07, 0.07))
+    ball(m, -12, -3, 5, 5, vec3(1, 0.82, 0.25))
+    ball(m, 13, -9, 4, 4, vec3(1, 0.82, 0.25))
+    ball(m, 1, -17, 4, 4, vec3(1, 0.82, 0.25))
+}
+
+def draw_door(int spot) {
+    m = hand.seen_at(land.middle_of(spot))
+    slab(m, -13, -14, 5, 30, vec3(0.3, 0.2, 0.15))
+    slab(m, 13, -14, 5, 30, vec3(0.3, 0.2, 0.15))
+    slab(m, 0, -29, 34, 6, vec3(0.38, 0.26, 0.18))
+    ball(m, 0, -31, 10, 9, vec3(0.9, 0.88, 0.8))
+    slab(m, -2, -31, 2, 2, vec3(0.1, 0.1, 0.1))
+    slab(m, 2, -31, 2, 2, vec3(0.1, 0.1, 0.1))
+}
+
+def draw_keg(vec3 m, float s) {
+    ball(m, 0, -5 * s, 11 * s, 12 * s, vec3(0.62, 0.38, 0.17))
+    slab(m, 0, -8 * s, 10 * s, 1.6 * s, vec3(0.3, 0.28, 0.27))
+    slab(m, 0, -2.5 * s, 10 * s, 1.6 * s, vec3(0.3, 0.28, 0.27))
+}
+
+def draw_cellar(int spot) {
+    m = hand.seen_at(land.middle_of(spot))
+    slab(m, 0, -20, 34, 3, vec3(0.55, 0.2, 0.16))
+    slab(m, -15, -10, 3, 20, vec3(0.4, 0.28, 0.18))
+    slab(m, 15, -10, 3, 20, vec3(0.4, 0.28, 0.18))
+    n = 0
+    repeat until n >= town.kegs or n == 10 {
+        row = 0
+        when n >= 4 { row = 1 }
+        when n >= 7 { row = 2 }
+        when n >= 9 { row = 3 }
+        first = row * 4 - row * (row - 1) / 2
+        draw_keg(m + vec3((as_float(n - first) - as_float(3 - row) / 2) * 8.5, 5 - as_float(row) * 8, 0), 0.8)
+        n = n + 1
+    }
+}
+
+def draw_bar(vec3 m, float y, float width, float full, vec3 color) {
+    slab(m, 0, y, width + 2, 4, vec3(0.08, 0.08, 0.08))
+    slab(m, (full - 1) * width / 2, y, width * full, 2.4, color)
+}
+
+def draw_gadget(gadget it) {
+    m = hand.seen_at(it.place)
+    hot = maths.between(it.heat, 0, 1)
+    dark = vec3(0.25, 0.26, 0.3) + (vec3(1, 0.25, 0.1) - vec3(0.25, 0.26, 0.3)) * (hot * hot)
+    when it.is_resting { dark = dark * 0.6 + vec3(0.1, 0.16, 0.3) }
+    way = maths.way_to(m, hand.seen_at(it.goal))
+    tremble = vec3(luck(it.number, main.ticks) - 0.5, luck(it.number + 1, main.ticks) - 0.5, 0) * (maths.between(hot - 0.7, 0, 1) * 9)
+    choose {
+        when it.done < 1 {                          // a frame that fills up
+            block(it.place, 0.38, it.done * 0.9, vec3(0.6, 0.45, 0.28))
+            stick(m + right(-14, 0), m + right(-14, -20), 2, vec3(0.75, 0.6, 0.35))
+            stick(m + right(14, 0), m + right(14, -20), 2, vec3(0.75, 0.6, 0.35))
+            stick(m + right(-14, -18), m + right(14, -8), 2, vec3(0.75, 0.6, 0.35))
+            draw_bar(m, -26, 24, it.done, vec3(0.95, 0.85, 0.4))
+        }
+        when it.kind == is_popgun {
+            block(it.place, 0.33, 0.55, vec3(0.62, 0.46, 0.28))
+            top = m + right(0, -12) + tremble
+            ball(top, 0, 0, 16, 12, dark * 0.8)
+            stick(top + right(0, -3) - way * 4, top + right(0, -3) + way * (15 - it.kick * 6), 5, dark)
+            ball(top, 0, -4, 8, 8, dark * 1.3)
+        }
+        when it.kind == is_mortar {
+            block(it.place, 0.42, 0.45, vec3(0.55, 0.55, 0.57))
+            top = m + right(0, -9 + it.kick * 3) + tremble
+            stick(top, top + right(way.x * 9, -14), 13, dark)
+            ball(top, way.x * 9, -14, 13, 8, dark * 0.45)
+            ball(top, 0, 1, 16, 10, dark * 0.85)
+        }
+        otherwise {
+            block(it.place, 0.28, 0.25, vec3(0.5, 0.52, 0.56))
+            stick(m + right(0, -4), m + right(0, -22), 4, vec3(0.7, 0.72, 0.76))
+            turn = as_float(rest(main.ticks * 5 + it.number * 40, 120)) / 60 - 1
+            when it.is_resting { turn = 0.4 }
+            wide_now = 22 * (1 - turn * turn) + 3
+            ball(m, 0, -23, 28, 26, vec3(0.32, 0.36, 0.42))
+            slab(m, 0, -23, wide_now, 6, vec3(0.75, 0.9, 1))
+            slab(m, 0, -23, 6, 26 - wide_now, vec3(0.75, 0.9, 1))
+            ball(m, 0, -23, 6, 6, vec3(0.95, 0.4, 0.3))
+        }
+    }
+    when it.done >= 1 and hot > 0.05 { draw_bar(m, 6, 24, hot, vec3(0.4 + hot * 0.6, 0.9 - hot * 0.7, 0.2)) }
+}
+
+def draw_orc(orc it) {
+    size = 1.0
+    skin = vec3(0.4, 0.62, 0.25)
+    when it.kind == is_runner {
+        size = 0.8
+        skin = vec3(0.6, 0.72, 0.3)
+    }
+    when it.kind == is_brute {
+        size = 1.5
+        skin = vec3(0.3, 0.48, 0.3)
+    }
+    when it.crazy > 0 { skin = vec3(0.8, 0.35, 0.2) }
+    when it.sees_red > 0 { skin = skin + vec3(0.4, 0.2, 0.2) }
+    m = hand.seen_at(it.place)
+    shadow(m, 17 * size)
+    beat = rest(main.ticks + it.number * 7, 20)
+    foot = -2.0
+    when beat < 10 { foot = 2 }
+    when it.is_drinking { foot = 0 }
+    slab(m, -3 * size, -2 + foot / 2, 4 * size, 5 * size, vec3(0.3, 0.2, 0.15))
+    slab(m, 3 * size, -2 - foot / 2, 4 * size, 5 * size, vec3(0.3, 0.2, 0.15))
+    lean = it.drunk * (luck(it.number, main.ticks / 20) - 0.5) * 7
+    ball(m, lean / 2, -9 * size, 14 * size, 13 * size, vec3(0.42, 0.28, 0.2))
+    ball(m, lean / 2 - 7 * size, -9 * size + foot / 2, 5 * size, 7 * size, skin * 0.9)
+    ball(m, lean / 2 + 7 * size, -9 * size - foot / 2, 5 * size, 7 * size, skin * 0.9)
+    ball(m, lean, -17 * size, 12 * size, 10 * size, skin)
+    slab(m, lean - 2.5 * size, -18 * size, 2 * size, 2 * size, vec3(0.1, 0.05, 0.05))
+    slab(m, lean + 2.5 * size, -18 * size, 2 * size, 2 * size, vec3(0.1, 0.05, 0.05))
+    slab(m, lean - 3 * size, -13.5 * size, 1.6 * size, 3 * size, vec3(1, 1, 0.9))
+    slab(m, lean + 3 * size, -13.5 * size, 1.6 * size, 3 * size, vec3(1, 1, 0.9))
+    when it.has_keg { draw_keg(m + vec3(lean, -20 * size, 0), 1) }
+    when it.is_drinking { draw_mug(m + vec3(8 * size, -10 * size, 0), 1) }
+    when it.health < 1 { draw_bar(m, -30 * size, 18 * size, maths.between(it.health, 0, 1), vec3(0.4, 0.9, 0.3)) }
+}
+
+def draw_mug(vec3 m, float full) {
+    slab(m, 4, -4, 4, 5, vec3(0.7, 0.7, 0.72))
+    slab(m, 0, -4, 7, 9, vec3(0.95, 0.7, 0.2))
+    ball(m, 0, -9, 9, 4 + full, vec3(1, 1, 0.95))
+}
+
+def draw_gnome(gnome it) {
+    ground = hand.seen_at(vec3(it.place.x, it.place.y, 0))
+    m = hand.seen_at(it.place)
+    shadow(ground, 11)
+    bob = 0.0
+    when it.is_busy { bob = luck(it.number, main.ticks / 6) * 3 }
+    ball(m, 0, -5, 9, 9, vec3(0.25, 0.4, 0.75))
+    ball(m, 0, -11 + bob, 8, 7, vec3(0.95, 0.78, 0.62))
+    flat_piece(m + right(-4, -10 + bob), m + right(4, -10 + bob), m + right(1, -4 + bob), m + right(-1, -4 + bob), vec3(0.95, 0.95, 0.95))
+    flat_piece(m + right(-5, -13 + bob), m + right(0, -23 + bob), m + right(0, -23 + bob), m + right(5, -13 + bob), vec3(0.85, 0.18, 0.15))
+    when not it.is_busy { slab(m, 0, -23, 4 + luck(it.number, main.ticks) * 12, 1.6, vec3(0.9, 0.9, 0.95)) }
+    when it.is_busy { stick(m + right(4, -6), m + right(10, -12 + bob * 3), 2.5, vec3(0.6, 0.6, 0.65)) }
+    when it.has_gold { ball(m, 6, -4, 7, 6, vec3(1, 0.82, 0.25)) }
+}
+
+def list_things() {
+    in order gadgets.gadgets as it at i { add thing(it.place.x + it.place.y, see_gadget, i) to things }
+    in order orcs.orcs as it at i { add thing(it.place.x + it.place.y, see_orc, i) to things }
+    in order town.gnomes as it at i { add thing(it.place.x + it.place.y + it.place.z, see_gnome, i) to things }
+    in order town.beers as it at i { add thing(it.place.x + it.place.y, see_beer, i) to things }
+    in order smoke.puffs as it at i { add thing(it.place.x + it.place.y + 0.3, see_puff, i) to things }
+    in order gadgets.bombs as it at i { add thing(100, see_bomb, i) to things }
+}
+
+def draw_thing(int kind, int which) {
+    choose {
+        when kind == see_hill { block(land.middle_of(which) - vec3(0, 0, 1), 0.5, 1, color_of(grass, which) * 1.15) }
+        when kind == see_tree { draw_tree(which) }
+        when kind == see_mine { draw_mine(which) }
+        when kind == see_door { draw_door(which) }
+        when kind == see_cellar { draw_cellar(which) }
+        when kind == see_gadget { draw_gadget(gadgets.gadgets.which) }
+        when kind == see_orc { draw_orc(orcs.orcs.which) }
+        when kind == see_gnome { draw_gnome(town.gnomes.which) }
+        when kind == see_beer { draw_mug(hand.seen_at(town.beers.which.place), town.beers.which.left / 9) }
+        when kind == see_puff {
+            it = smoke.puffs.which
+            ball(hand.seen_at(it.place), 0, 0, it.size * (1.5 - it.life), it.size * (1.5 - it.life), it.color * (0.4 + it.life * 0.6))
+        }
+        otherwise {
+            it = gadgets.bombs.which
+            up = vec3(0, 0, it.far * (1 - it.far) * 14 + 0.8)
+            ball(hand.seen_at(it.begin + (it.goal - it.begin) * it.far + up), 0, 0, 8, 8, vec3(0.1, 0.1, 0.12))
+        }
+    }
+}
+
+// How far would it reach?
+def draw_reach(vec3 middle, float reach) {
+    flat_one = vec3(middle.x, middle.y, 0)
+    before = flat_one + vec3(reach, 0, 0)
+    n = 0
+    repeat until n == 32 {                          // a circle from only root: the next dot is a quarter of a quarter turn on
+        gap = before - flat_one
+        next = flat_one + vec3(gap.x * 0.980785 - gap.y * 0.19509, gap.x * 0.19509 + gap.y * 0.980785, 0)
+        stick(hand.seen_at(before), hand.seen_at(next), 1.6, vec3(0.9, 0.95, 0.7))
+        before = next
+        n = n + 1
+    }
+}
+
+def draw_hand() {
+    when hand.over >= 0 {
+        place = land.middle_of(hand.over)
+        is_good = land.is_free(hand.over)
+        when hand.holding == is_beer { is_good = land.is_walkable(hand.over) }
+        color = vec3(0.95, 0.4, 0.3)
+        when is_good or rounds.mode == is_painting { color = vec3(0.95, 0.95, 0.6) }
+        tile(place, 0.5, color)
+        tile(place, 0.42, color_of(land.letter_at(hand.over), hand.over) * 1.15)
+        when is_good and hand.holding < is_beer and rounds.mode == is_playing { draw_reach(place, kinds.reach_of(hand.holding) + place.z) }
+        in order gadgets.gadgets as it where spot == hand.over { draw_reach(place, gadgets.reach_of(it)) }
+    }
+}
+
+def draw_world() {
+    clear pieces
+    clear things
+    draw_edge()
+    draw_ground()
+    draw_hand()
+    list_things()
+    in order things as it nearest it.depth { draw_thing(it.kind, it.which) }
+    in order smoke.streaks as it { stick(hand.seen_at(it.begin), hand.seen_at(it.goal), 2.5 * it.life, vec3(1, 0.95, 0.6)) }
+    raylib.quads(pieces)
+    in order smoke.notes as it {
+        raylib.number(it.gold, hand.seen_at(it.place) + vec3(0, -34 - (1 - it.life) * 24, 0), 14, vec3(1, 0.85, 0.3))
+    }
+}
+
+// Buttons
+
+def is_letter(int what) -> bool { return what > 30 }
+
+def draw_picture(int what, vec3 m) {
+    where_it_is = hand.place_under(m, 0)
+    model = gadget(0, what, 0, where_it_is, where_it_is + vec3(1, 0, 0), 1, 0, 0, 0, false)
+    choose {
+        when what < is_beer { draw_gadget(model) }
+        when what == is_beer { draw_mug(m, 1) }
+        when what == do_hire { draw_gnome(gnome(0, where_it_is, -1, false, true)) }
+        otherwise { }
+    }
+    when is_letter(what) {
+        tile(where_it_is, 0.5, color_of(what, 0))
+        when what == hill { block(where_it_is, 0.5, 1, color_of(grass, 0) * 1.15) }
+        when what == mine { ball(m, 0, -4, 24, 16, vec3(0.52, 0.5, 0.47)) }
+        when what == mine { ball(m, 0, -4, 8, 8, vec3(1, 0.82, 0.25)) }
+        when what == trees { flat_piece(m + right(-10, 2), m + right(0, -24), m + right(0, -24), m + right(10, 2), vec3(0.13, 0.36, 0.17)) }
+        when what == door { ball(m, 0, -6, 14, 13, vec3(0.9, 0.88, 0.8)) }
+        when what == cellar { draw_keg(m, 1.5) }
+    }
+}
+
+def draw_buttons() {
+    clear pieces
+    in order hand.buttons as it {
+        color = vec3(0.2, 0.22, 0.27)
+        when it.what == hand.holding { color = vec3(0.45, 0.38, 0.2) }
+        when it.what == do_play and not land.is_ready() { color = vec3(0.3, 0.15, 0.15) }
+        raylib.box(it.corner, it.width, 54, color)
+        draw_picture(it.what, it.corner + vec3(24, 36, 0))
+    }
+    raylib.quads(pieces)
+    in order hand.buttons as it {
+        price = 0
+        when it.what <= is_beer { price = kinds.price_of(it.what) }
+        when it.what == do_hire { price = gnome_price }
+        when price > 0 {
+            color = vec3(1, 0.85, 0.3)
+            when price > town.gold { color = vec3(0.6, 0.35, 0.3) }
+            raylib.number(price, it.corner + vec3(56, 18, 0), 20, color)
+        }
+        middle = it.corner + vec3(it.width / 2, 27, 0)
+        white = vec3(0.92, 0.93, 0.95)
+        choose {
+            when it.what == do_sell { raylib.words_around("sell", middle, 20, white) }
+            when it.what == do_wave { raylib.words_around("next!", middle, 20, white) }
+            when it.what == do_paint { raylib.words_around("paint", middle, 20, white) }
+            when it.what == do_play { raylib.words_around("play", middle, 20, white) }
+            when it.what == do_keep { raylib.words_around("save", middle, 20, white) }
+            when it.what == do_before { raylib.words_around("<", middle, 26, white) }
+            when it.what == do_next { raylib.words_around(">", middle, 26, white) }
+            when it.what == do_empty { raylib.words_around("empty", middle, 18, white) }
+            otherwise { }
+        }
+    }
+}
+
+def draw_top() {
+    grey = vec3(0.65, 0.7, 0.75)
+    white = vec3(1, 1, 1)
+    raylib.words("gold", vec3(12, 12, 0), 18, grey)
+    raylib.number(town.gold, vec3(58, 6, 0), 28, vec3(1, 0.85, 0.3))
+    raylib.words("kegs", vec3(12, 44, 0), 18, grey)
+    raylib.number(town.kegs, vec3(58, 38, 0), 28, white)
+    raylib.words("wave", vec3(690, 12, 0), 18, grey)
+    raylib.number(rounds.wave, vec3(744, 6, 0), 28, white)
+    when rounds.is_quiet() and rounds.mode == is_playing {
+        raylib.words("next in", vec3(676, 44, 0), 18, grey)
+        raylib.number(as_int(rounds.until_next) + 1, vec3(744, 38, 0), 28, white)
+    }
+}
+
+def draw_paint_top() {
+    grey = vec3(0.65, 0.7, 0.75)
+    raylib.words("map", vec3(12, 12, 0), 18, grey)
+    raylib.number(land.which_map, vec3(58, 6, 0), 28, vec3(1, 1, 1))
+    when hand.kept > 0 { raylib.words("saved", vec3(12, 44, 0), 18, vec3(0.5, 1, 0.5)) }
+    choose {
+        when land.some_door(0) < 0 { raylib.words("a door for the orcs is missing", vec3(536, 12, 0), 16, vec3(1, 0.6, 0.4)) }
+        when not land.is_open() { raylib.words("orcs cannot get to the beer", vec3(552, 12, 0), 16, vec3(1, 0.6, 0.4)) }
+        when not land.is_ready() { raylib.words("a gold mine is missing", vec3(596, 12, 0), 16, vec3(1, 0.6, 0.4)) }
+        otherwise { }
+    }
+}
+
+def draw() {
+    raylib.begin(800, 600, "Keg", vec3(0.1, 0.12, 0.16))
+    draw_world()
+    raylib.box(vec3(0, 534, 0), 800, 66, vec3(0.13, 0.14, 0.18))
+    draw_buttons()
+    choose {
+        when rounds.mode == is_painting { draw_paint_top() }
+        otherwise { draw_top() }
+    }
+    when rounds.mode == is_lost or rounds.mode == is_won {
+        raylib.box(vec3(150, 220, 0), 500, 130, vec3(0.05, 0.06, 0.1))
+        choose {
+            when rounds.mode == is_won { raylib.words_around("The beer is safe!", vec3(400, 265, 0), 44, vec3(0.5, 1, 0.5)) }
+            otherwise { raylib.words_around("No more beer", vec3(400, 265, 0), 44, vec3(1, 0.45, 0.3)) }
+        }
+        raylib.words_around("tap to try again", vec3(400, 320, 0), 20, vec3(0.8, 0.85, 0.9))
+    }
+    raylib.show()
+}

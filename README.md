@@ -5,6 +5,7 @@ declaration says *where*, and changing *where* cannot change the answer.
 
     python3 play.py examples/swarm.tiny    play a small game
     python3 play.py examples/orcs          orcs drink and go crazy, gnomes build things that explode
+    python3 play.py examples/keg           keep orcs away from the beer, and paint your own maps
     python3 play.py examples/jam           cars, and three of the same drive away
     python3 play.py examples/fireflies     six thousand of them, all following each other
     python3 play.py examples/crates        ten thousand crates, a plough, and space to blast them
@@ -30,7 +31,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 test_package.py                wrong ways are found
     python3 test_game.py                   the games play out the same in both packings
 
-Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `prove.py`. Games need SDL2, and orcs and fireflies need raylib (`brew install raylib`). `measure.py` also counts cache
+Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `prove.py`. Games need SDL2, and keg, jam, orcs and fireflies need raylib (`brew install raylib`). `measure.py` also counts cache
 misses if valgrind is installed. `SELFHOST.md` is the plan for writing tiny in tiny.
 `LEARNED.md` is what building games taught us, and what hurts most.
 
@@ -77,6 +78,18 @@ A program is one file, or a folder with a `main.tiny`. `examples/pong` shows how
 - A function with `->` can be called from anywhere. One that changes memory can only be called from its
   own file, or from main.
 - Layouts and constants are shared by all files.
+
+## Files run by themselves
+
+Nobody has to write the loop of a game. If main has no `update(float dt)`, each file with an `update()` gets its turn, 60 times
+a second, all together. A `start()` runs once. Main only says what is special about this game, and may leave out all of it:
+
+    def listen() { }     before the steps of a frame: what does the player do?
+    def stepped() { }    after each step
+    def draw() { }       after the steps: show it
+
+`main.ticks` counts the steps, and `constant step` is how many seconds one takes. If main has its own `update(float dt)`, or
+something calls the `update()` of a file, then nothing happens by itself. See `compiler/clock.py`.
 
 ## Messages
 
@@ -126,6 +139,18 @@ says how many there are, `find drink as it where who == 7` finds one, `remove dr
 - If the source changes while you play, a story goes on at the same line. If that line is gone, it ends.
 - `wait` and `take` are only special inside a story. To wait for seconds there must be a constant `step`.
 
+## A world that looks 3D
+
+`examples/keg` is a tower defence game. The world is flat with heights: a place is a column, a row and how high. One function,
+`hand.seen_at`, says where that is on the screen. The rest is order: what is further to the front is drawn later.
+
+    in order things as it nearest it.depth { draw_thing(it.kind, it.which) }
+
+Everything is made of flat pieces in one group, and raylib gets that group with one call. A map is a drawing of 20 lines in
+`examples/keg/maps`. The button "paint" in the game changes it with a mouse or a finger, and "save" writes that file.
+Orcs find their way without searching: each place knows how far it is from the beer, so an orc looks at the eight places
+around him. That is worked out again only if something is built. `bench/watch_keg.c` is a robot that plays it with a finger.
+
 ## On a web page
 
 `python3 web.py examples/jam` makes `build/web/jam.html`: one file with the game, its pictures and its sounds. It needs no
@@ -152,6 +177,8 @@ All of them do this at once, on as many cores as help. Inside, a bare name is a 
 - Everyone sees all others as they were before this began, so it never matters who is first.
 - An item can only change its own fields. That is why no locks are needed.
 - It can send messages and `add` new items. They arrive in the order of the items, whatever the cores did.
+- To reach another item of its own group, it can `tell` its own file. That arrives in the next turn. A crazy orc in
+  `examples/keg` hits others that way.
 - It can only use functions with `->`. So everything that changes is visible right there.
 
 `near by place` says where a thing is, so `nearest to` does not have to look at everyone. `near by place and kind` also finds
@@ -250,6 +277,8 @@ disagree, it does not build. `package.toml` says which C files belong to it and 
   nothing that runs `together` can. Remember what has to happen, and do it when the world stands still. See
   `examples/orcs/sounds.tiny`.
 - Outside understands int, float, bool, vec3 and text. Text can be a `part` of memory, and C gets a copy.
+- `def quads(many quad all)` gives C a whole group with one call: `raylib.quads(screen.pieces)`. In C that is a pointer and a
+  count, and nothing is copied. The group must be packed by item.
 - A game without `boxes` finds its own way to the screen. `play.py` calls `start()` and then `update(dt)`, until `over`
   in the memory of main is not 0. If `again` is not 0 while you edit, it starts over.
 - The package raylib has no opening or loading: say what you want to see and hear each frame. So it also works when
@@ -346,10 +375,13 @@ The levels of pong are drawings in `examples/pong/levels`. For a new one, add a 
 - `in order source as letter at place { }` visits items one after another. That group cannot
   grow or shrink meanwhile.
 - `in order bodies as it where kind == is_ball { }` visits only some. After `where`, fields need no `it.`
+- `in order things as it nearest it.depth { }` visits the one with the smallest number first, and `nearest to here within 5` the
+  closest one. Who comes, and in which order, is decided before the first one. With the same number, memory decides.
 - `find bodies as it at i where kind == is_beer nearest apart(me, it.position) { } otherwise { }` finds one: the
   one for which that number is smallest, or the first one without `nearest`.
 - `luck(who, when)` is a number from 0 up to 1. The same question has the same answer, always. So use numbers that
   are different each time you want new luck. `root(x)`, `as_float(n)` and `as_int(x)` exist too.
+- `as_int(letter)` is the number of a byte, and `as_byte(n)` makes one, or the nearest there is.
 - `true` and `false` are bools. A bool can be a field or in memory, like `is_open = bool(true)`.
 - `7 / 2` is 3. Dividing ints rounds down, also below 0, so `-1 / 8` is -1. `rest(7, 2)` is what is left, 1. Dividing by 0
   stops the program with the line, and `prove.py` can show that it never happens.
@@ -365,5 +397,6 @@ including index checks.
 
 ## Not built yet
 
-The parser, checker and C writer in tiny. Printing, recursion with a limit, `many`, scratch memory.
+The parser, checker and C writer in tiny. Printing, recursion with a limit, `many` for functions in tiny, scratch memory, and
+real 3D: `examples/keg` only looks like it.
 Int overflow wraps around silently.

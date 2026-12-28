@@ -1,0 +1,51 @@
+// The world remembers what was loud, and main plays it when the world stands still.
+
+memory {
+    booms = int
+    bangs = int
+    shots = int
+    roars = int
+    coins = int
+    nopes = int
+    horns = int
+}
+
+when gadgets announces blast as it {
+    choose {
+        when it.is_gadget { bangs = bangs + 1 }
+        otherwise { booms = booms + 1 }
+    }
+}
+
+when gadgets announces shot as it { shots = shots + 1 }
+
+when orcs announces gone_crazy as it { roars = roars + 1 }
+
+when town announces coin as it { coins = coins + 1 }
+
+when town announces too_poor as it { nopes = nopes + 1 }
+
+when land announces in_the_way as it { nopes = nopes + 1 }
+
+when rounds announces wave_comes as it { horns = horns + 1 }
+
+def update() { }
+
+def pitch(int which) -> float { return 0.8 + luck(which + about_sound, main.ticks) * 0.4 }
+
+def play() {
+    when shots > 0 { raylib.play("sounds/shot.wav", 0.12, pitch(1)) }
+    when booms > 0 { raylib.play("sounds/boom.wav", 0.4, pitch(2) + 0.4) }
+    when bangs > 0 { raylib.play("sounds/boom.wav", 1, pitch(3) - 0.2) }
+    when roars > 0 { raylib.play("sounds/roar.wav", 0.5, pitch(4)) }
+    when coins > 0 { raylib.play("sounds/coin.wav", 0.15, pitch(5)) }
+    when nopes > 0 { raylib.play("sounds/nope.wav", 0.5, 1) }
+    when horns > 0 { raylib.play("sounds/horn.wav", 0.5, 1) }
+    booms = 0
+    bangs = 0
+    shots = 0
+    roars = 0
+    coins = 0
+    nopes = 0
+    horns = 0
+}

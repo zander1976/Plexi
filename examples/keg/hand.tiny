@@ -1,0 +1,160 @@
+// You. A button is something to hold (then tap the map), or something that happens right away.
+
+constant map_left   = 400.0                         // where the first corner of the map is on the screen
+constant map_top    = 74.0
+constant half_wide  = 20.0                          // of one place on the screen
+constant half_high  = 10.0
+constant hill_high  = 13.0
+
+// What a button does. Below 10 it is what gnomes build, and above 30 it is a letter of the map.
+constant do_hire   = 10
+constant do_sell   = 11
+constant do_wave   = 12
+constant do_paint  = 13
+constant do_play   = 14
+constant do_keep   = 15
+constant do_before = 16
+constant do_next   = 17
+constant do_empty  = 18
+
+layout button {
+    int   what
+    vec3  corner
+    float width
+}
+
+memory {
+    buttons = room for 20 button
+    holding = int(1)                                // what a tap on the map does
+    over    = int(-1)                               // the place under the mouse
+    wants_to_keep = bool
+    kept    = float                                 // seconds to say so
+}
+
+// Where is a place on the screen, and which place is there?
+
+def seen_at(vec3 place) -> vec3 {
+    return vec3(map_left + (place.x - place.y) * half_wide, map_top + (place.x + place.y) * half_high - place.z * hill_high, 0)
+}
+
+def place_under(vec3 dot, float height) -> vec3 {
+    across = (dot.x - map_left) / half_wide
+    down = (dot.y - map_top + height * hill_high) / half_high
+    return vec3((down + across) / 2, (down - across) / 2, 0)
+}
+
+def spot_under(vec3 dot) -> int {
+    spot = land.spot_at(place_under(dot, 1))        // the top of a hill is in front of what is behind it
+    when land.height_of(spot) < 1 { spot = land.spot_at(place_under(dot, 0)) }
+    return spot
+}
+
+// Buttons
+
+def add_button(int what, float width) {
+    left = 8.0
+    in order buttons as it { left = it.corner.x + it.width + 6 }
+    add button(what, vec3(left, 540, 0), width) to buttons
+}
+
+def lay_out() {
+    clear buttons
+    choose {
+        when rounds.mode == is_painting {
+            add_button(grass, 52)
+            add_button(road, 52)
+            add_button(water, 52)
+            add_button(trees, 52)
+            add_button(hill, 52)
+            add_button(mine, 52)
+            add_button(door, 52)
+            add_button(cellar, 52)
+            add_button(do_before, 42)
+            add_button(do_next, 42)
+            add_button(do_empty, 58)
+            add_button(do_keep, 58)
+            add_button(do_play, 58)
+        }
+        otherwise {
+            add_button(is_popgun, 92)
+            add_button(is_mortar, 92)
+            add_button(is_fan, 92)
+            add_button(is_beer, 92)
+            add_button(do_hire, 92)
+            add_button(do_sell, 78)
+            add_button(do_wave, 92)
+            add_button(do_paint, 86)
+        }
+    }
+}
+
+def button_under(vec3 dot) -> int {
+    what = -1
+    in order buttons as it {
+        when dot.x >= it.corner.x and dot.x < it.corner.x + it.width and dot.y >= it.corner.y { what = it.what }
+    }
+    return what
+}
+
+def push(int what) {
+    choose {
+        when what == do_hire { tell town hire(true) }
+        when what == do_wave { tell rounds call_wave(true) }
+        when what == do_paint {
+            tell rounds begin_again(true)
+            holding = road
+        }
+        when what == do_play {
+            when land.is_ready() {
+                tell rounds begin_again(false)
+                holding = is_popgun
+            }
+        }
+        when what == do_keep {
+            wants_to_keep = true
+            kept = 2
+        }
+        when what == do_before { tell land open_map(rest(land.which_map + 7, 9) + 1) }
+        when what == do_next { tell land open_map(rest(land.which_map, 9) + 1) }
+        when what == do_empty { tell land empty_map(1) }
+        otherwise { holding = what }
+    }
+}
+
+def is_built_on(int here) -> bool {
+    answer = false
+    in order gadgets.gadgets as it where spot == here { answer = true }
+    return answer
+}
+
+def tap(int spot) {
+    choose {
+        when holding == do_sell { tell gadgets sell(spot) }
+        when is_built_on(spot) { tell gadgets toggle(spot) }
+        when holding == is_beer { tell town pour(spot) }
+        otherwise { tell land wish(holding, spot) }
+    }
+}
+
+def update() {
+    wants_to_keep = false
+    kept = maths.between(kept - step, 0, 9)
+    lay_out()
+    dot = main.finger.place
+    over = -1
+    when dot.y < 536 { over = spot_under(dot) }
+    choose {
+        when main.finger.is_new and dot.y >= 536 { when button_under(dot) >= 0 { push(button_under(dot)) } }
+        when rounds.mode == is_painting {
+            when main.finger.is_down and over >= 0 and holding > 30 {
+                when land.letter_at(over) != holding { tell land paint(over, holding) }
+            }
+        }
+        when main.finger.is_new and rounds.mode != is_playing {
+            tell rounds begin_again(false)
+            holding = is_popgun
+        }
+        when main.finger.is_new and over >= 0 { tap(over) }
+        otherwise { }
+    }
+}

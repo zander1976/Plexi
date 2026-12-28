@@ -1,0 +1,156 @@
+// Orcs come for the beer. Each one takes a keg from the cellar and runs. If you stop him, the gnomes get it back.
+// A beer that lies on the way is too good to walk past. After that he is drunk, and some go crazy.
+
+layout orc {
+    int   number
+    int   kind
+    vec3  place
+    vec3  aim                                       // he does not walk exactly in the middle
+    float health                                    // from 1 to 0
+    float strong
+    float drunk
+    float crazy                                     // seconds
+    float sees_red                                  // just hurt, for the screen
+    bool  has_keg
+    bool  is_drinking
+    bool  is_away
+}
+
+// Please
+
+layout come { int kind
+              int spot
+              float strong }
+
+layout hurt { int number
+              float much }
+
+// This happened
+
+layout died { vec3 place
+              int  kind
+              bool has_keg }
+
+layout got_away { bool has_keg }
+layout gone_crazy { vec3 place }
+
+memory {
+    orcs = room for 400 orc, named by number, near by place
+    made = int
+}
+
+def speed_of(orc me) -> float {
+    speed = 1.0
+    when me.kind == is_runner { speed = 1.7 }
+    when me.kind == is_brute { speed = 0.65 }
+    when me.has_keg { speed = speed * 0.8 }
+    when me.drunk > 0.3 { speed = speed * 0.7 }
+    return speed
+}
+
+def strength_of(int kind) -> float {
+    strong = 3.0
+    when kind == is_runner { strong = 1.8 }
+    when kind == is_brute { strong = 12 }
+    return strong
+}
+
+when told come as it {
+    when it.spot >= 0 and count(orcs) < 400 {
+        aim = vec3(luck(made, about_aim) - 0.5, luck(made, about_way) - 0.5, 0) * 0.5
+        add orc(made, it.kind, land.middle_of(it.spot) + aim, aim, 1, strength_of(it.kind) * it.strong, 0, 0, 0, false, false, false) to orcs
+        made = made + 1
+    }
+}
+
+when told hurt as it {
+    find orcs as him at i named it.number {
+        orcs.i.health = him.health - it.much / him.strong
+        orcs.i.sees_red = 0.15
+    }
+}
+
+when gadgets announces blast as it {
+    in order orcs as him at i {
+        pain = it.much * maths.felt(maths.apart(him.place, it.place), it.reach)
+        when pain > 0 {
+            orcs.i.health = him.health - pain / him.strong
+            orcs.i.sees_red = 0.15
+        }
+    }
+}
+
+when rounds announces fresh as it { clear orcs }
+
+// Where he goes if nothing keeps him busy. A drunk orc walks in curls.
+def goal_of(orc me) -> vec3 {
+    where_to = to_beer
+    when me.has_keg { where_to = to_doors }
+    spot = land.spot_at(me.place)
+    goal = me.place
+    when spot >= 0 {
+        there = land.next_to(spot, land.best_way(spot, where_to))
+        when there >= 0 { goal = land.middle_of(there) + me.aim * (1 - me.drunk * 0.5) }
+    }
+    return vec3(goal.x, goal.y, 0)
+}
+
+def walked(orc me, vec3 goal) -> vec3 {
+    gap = maths.apart(me.place, goal)
+    far = speed_of(me) * step
+    place = goal
+    when gap > far { place = me.place + maths.way_to(me.place, goal) * far }
+    return place
+}
+
+def is_on(orc me, int letter) -> bool { return land.letter_at(land.spot_at(me.place)) == letter }
+
+def update() {
+    each orcs as me {
+        sees_red = maths.between(sees_red - step, 0, 1)
+        drunk = maths.between(drunk - step * 0.02, 0, 2)
+        is_drinking = false
+        find town.beers as mug where me.drunk < 0.9 and me.crazy <= 0 nearest to place within 0.9 {
+            is_drinking = true
+            tell town sip(mug.number, step)
+            drunk = drunk + step * 0.45
+            when drunk >= 0.9 {
+                drunk = 1.4
+                when luck(number, about_crazy) < 0.5 {
+                    crazy = 7
+                    announce gone_crazy(place)
+                }
+            }
+        }
+        choose {
+            when is_drinking { }
+            when crazy > 0 {
+                crazy = crazy - step
+                find orcs as other where other.number != me.number nearest to place within 2.5 {
+                    choose {
+                        when maths.apart(place, other.place) < 0.5 { tell orcs hurt(other.number, step * 2.5) }
+                        when land.is_walkable(land.spot_at(walked(me, other.place))) { place = walked(me, other.place) }
+                        otherwise { }
+                    }
+                } otherwise {
+                    find gadgets.gadgets as gizmo nearest to place within 1.6 { tell gadgets shake(gizmo.number, step * 0.25) }
+                    place = walked(me, goal_of(me))
+                }
+            }
+            when is_on(me, cellar) and not has_keg {
+                when town.kegs > 0 and luck(number, main.ticks) < 0.05 {
+                    tell town take_keg(number)
+                    has_keg = true
+                }
+            }
+            when is_on(me, door) and has_keg {
+                is_away = true
+                announce got_away(has_keg)
+            }
+            otherwise { place = walked(me, goal_of(me)) }
+        }
+    }
+    remove orcs where is_away
+    in order orcs as him where health <= 0 { announce died(him.place, him.kind, him.has_keg) }
+    remove orcs where health <= 0
+}

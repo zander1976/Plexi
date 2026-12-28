@@ -14,7 +14,7 @@ EVERYTHING = "everything"
 MAILBOX = 1000          # how many messages of one kind can wait. Too many stops the program with a message
 TOUCHING = "touching "   # goes before the name of a group, see meaning.py
 BASICS = {"luck": (["int", "int"], "float"), "root": (["float"], "float"), "as_float": (["int"], "float"),
-          "as_int": (["float"], "int"), "rest": (["int", "int"], "int")}
+          "as_int": (["float"], "int"), "rest": (["int", "int"], "int"), "as_byte": (["int"], "byte")}
 RESERVED = set("""auto break case char const continue default do double else enum extern for goto if
 inline long register restrict short signed sizeof static struct switch typedef union unsigned void
 volatile while main bool int float vec3 item field true false byte text
@@ -652,7 +652,7 @@ class FunctionChecker:
     def tell(self, node):
         if node.file not in self.module.programs:
             raise CompileError(node.line, f"there is no file called '{node.file}'")
-        if node.file == self.file:
+        if node.file == self.file and not self.mine:        # inside each, this is how one item reaches another
             raise CompileError(node.line, "tell is for another file. This one can just do it")
         group = f"{node.file}.told_{node.message.name}_"
         if self.module.find(self.file, group) not in self.module.groups:
@@ -1114,6 +1114,8 @@ class FunctionChecker:
         if node.name in self.module.layouts:
             wanted = [f.type for f in self.module.layouts[node.name]]
             return meaning.Make(node.name, self.fit_all(node, args, wanted), group)
+        if node.name == "as_int" and len(args) == 1 and args[0].type == "byte":
+            return meaning.Basic("byte_as_int", args, "int", group)
         if node.name in BASICS:
             wanted, kind = BASICS[node.name]
             if node.name == "rest":

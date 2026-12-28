@@ -5,6 +5,7 @@ declaration says *where*, and changing *where* cannot change the answer.
 
     python3 play.py examples/swarm.tiny    play a small game
     python3 play.py examples/orcs          orcs drink and go crazy, gnomes build things that explode
+    python3 play.py examples/jam           cars, and three of the same drive away
     python3 play.py examples/fireflies     six thousand of them, all following each other
     python3 play.py examples/crates        ten thousand crates, a plough, and space to blast them
     python3 play.py examples/pong          play pong, with crates and levels, in nine small files
@@ -21,6 +22,8 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 bench/threads.py               see when running files at the same time helps
     python3 bench/crates.py                how fast a heap of crates moves, next to handwritten C
     python3 test_live.py                   change a game while it runs, and break it on purpose
+    python3 web.py examples/jam            make one web page of a game, for phones, friends and cars
+    python3 test_web.py                    the game on that page is the same, to the last bit
     python3 evolve.py examples/fireflies   find what fits a game best
     python3 package.py                     add packages, and see if they do what they say
     python3 test_evolve.py                 finding the best never changes the game
@@ -94,6 +97,39 @@ To change something in another file, send a message. A message is just a layout.
 - News that nobody has read yet disappears at the next turn of the one who announced it. So give everyone
   a turn every step. The compiler cannot check that, `test_game.py` does for pong.
 - `boxes = inbox for 3000 box` is a mailbox you read yourself. The host uses one to draw.
+
+## Stories
+
+A story is a function that takes time:
+
+```
+story drink(int who) {
+    orcs.mood = drinking named who
+    wait 2                                          // seconds
+    take 0.5 as far { orcs.tilt = far named who }   // every step for half a second, and far goes from 0 to 1
+    wait until count(beers) > 0
+    wait sing(who)                                  // until that story is over
+}
+...
+drink(it.number)                                    // begins one, and does not wait for it
+```
+
+There is no thread and no hidden stack. A story that is running is one item in a group with its name. So `count(drink)`
+says how many there are, `find drink as it where who == 7` finds one, `remove drink where who == 7` stops it, and
+`save everything` saves it in the middle of a sentence. In `examples/jam`, "wait until all cars have stopped" is
+`count(slide) == 0 and count(drop) == 0`.
+
+- Stories move once a step, in the turn of their file, after its messages. Only that file can begin them.
+- What a story sets stays known in all of it. Each name has one type.
+- A story cannot wait while it goes through a group. Give each of them a story of its own.
+- If the source changes while you play, a story goes on at the same line. If that line is gone, it ends.
+- `wait` and `take` are only special inside a story. To wait for seconds there must be a constant `step`.
+
+## On a web page
+
+`python3 web.py examples/jam` makes `build/web/jam.html`: one file with the game, its pictures and its sounds. It needs no
+server. `serve` shows it to everything on your network. It is the same game to the last bit, only on one core. What it asks
+from the page is in `host/web/web.c`, and that is six small functions. A package works there if it has a `web` file.
 
 ## At the same time
 
@@ -299,5 +335,5 @@ including index checks.
 
 ## Not built yet
 
-The parser, checker and C writer in tiny. Printing, a name table, recursion with a limit, `many`, scratch memory,
+The parser, checker and C writer in tiny. Printing, recursion with a limit, `many`, scratch memory,
 dividing ints. Int overflow wraps around silently.

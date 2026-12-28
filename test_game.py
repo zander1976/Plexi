@@ -14,7 +14,7 @@ from compiler import compile_text, read_files, understand
 from play import HERE, build, build_outside, home
 
 FRAMES = "3000"
-GAMES = ["swarm.tiny", "pong.tiny", "pong", "orcs"]
+GAMES = ["swarm.tiny", "pong.tiny", "pong", "orcs", "jam"]
 
 
 def plays_the_same(path):
@@ -124,7 +124,7 @@ def main():
     travel = time_travel()
     print("Same future after going back, also in a new run with another packing:", "yes" if travel else "NO")
     tries = int(sys.argv[1]) if len(sys.argv) > 1 else 20
-    orders = all([together_is_safe(game, tries) for game in ("pong", "orcs")])
+    orders = all([together_is_safe(game, tries) for game in ("pong", "orcs", "jam")])
     return 0 if all(same) and heap and travel and orders else 1
 
 

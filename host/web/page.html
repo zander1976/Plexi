@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>TITLE</title>
+<style>
+html, body { margin: 0; height: 100%; background: #0c0c14; overflow: hidden; }
+canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#trouble { position: fixed; inset: auto 0 0 0; padding: 12px; color: #fff; background: #922; font: 15px sans-serif; white-space: pre-wrap; }
+#trouble:empty { display: none; }
+</style>
+</head>
+<body>
+<canvas></canvas>
+<div id="trouble"></div>
+<script>
+RUNTIME
+</script>
+<script>
+"use strict";
+const GAME = GAME_PARTS;         // {name, wasm, files, kinds}, bytes as base64
+const canvas = document.querySelector("canvas"), trouble = document.querySelector("#trouble");
+const bytesOf = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+const files = Object.fromEntries(Object.entries(GAME.files).map(([name, text]) => [name, bytesOf(text)]));
+
+// Saved games stay in this browser.
+const keep = {
+    get(name) { try { const found = localStorage.getItem(`${GAME.name}/${name}`); return found === null ? null : bytesOf(found); } catch { return null; } },
+    set(name, bytes) {
+        let text = "";
+        for (const byte of bytes) text += String.fromCharCode(byte);
+        try { localStorage.setItem(`${GAME.name}/${name}`, btoa(text)); return true; } catch { return false; }
+    },
+    remove(name) { try { localStorage.removeItem(`${GAME.name}/${name}`); } catch { /* then it was never there */ } },
+};
+
+// A page may only make sound after somebody touched it.
+const sounds = {
+    known: new Map(), place: null,
+    wake() {
+        const Place = window.AudioContext || window.webkitAudioContext;
+        if (!this.place && Place) {
+            this.place = new Place();
+            for (const [name, bytes] of Object.entries(files)) {
+                if (/\.(wav|mp3|ogg)$/.test(name)) this.place.decodeAudioData(bytes.slice().buffer, (sound) => this.known.set(name, sound), () => {});
+            }
+        }
+        if (this.place && this.place.state !== "running") this.place.resume().catch(() => {});
+    },
+    play(name, loud, high) {
+        const sound = this.known.get(name);
+        if (!sound || !this.place || this.place.state !== "running") return;
+        const source = this.place.createBufferSource(), volume = this.place.createGain();
+        source.buffer = sound;
+        source.playbackRate.value = high;
+        volume.gain.value = loud;
+        source.connect(volume).connect(this.place.destination);
+        source.start();
+    },
+};
+for (const name of ["pointerdown", "pointerup", "keydown"]) addEventListener(name, () => sounds.wake());
+
+const OUTSIDE = Object.assign({}, ...[PACKAGES].map((make) => make({ canvas, sounds })));
+
+// Only for games that leave boxes, and have no package that draws.
+const drawsBoxes = GAME.boxes, pen = drawsBoxes ? canvas.getContext("2d", { alpha: false }) : null, keys = new Set();
+if (drawsBoxes) {
+    addEventListener("keydown", (e) => { keys.add(e.code); if (/^(Arrow|Space|F5|F9)/.test(e.code)) e.preventDefault(); });
+    addEventListener("keyup", (e) => keys.delete(e.code));
+    canvas.addEventListener("pointerdown", () => keys.add("Space"));
+    canvas.addEventListener("pointerup", () => keys.delete("Space"));
+}
+const shade = (x) => Math.max(0, Math.min(255, Math.floor(x * 255)));
+let lastColor = "";
+function box(x, y, width, height, red, green, blue) {
+    const color = `rgb(${shade(red)},${shade(green)},${shade(blue)})`;
+    if (color !== lastColor) pen.fillStyle = lastColor = color;
+    pen.fillRect(x, y, width, height);
+}
+function clear() {
+    const sharp = window.devicePixelRatio || 1;
+    canvas.width = Math.round(canvas.clientWidth * sharp);
+    canvas.height = Math.round(canvas.clientHeight * sharp);
+    const size = Math.min(canvas.width / 800, canvas.height / 600);
+    pen.setTransform(size, 0, 0, size, (canvas.width - 800 * size) / 2, (canvas.height - 600 * size) / 2);
+    lastColor = "";
+    box(0, 0, 800, 600, 0.05, 0.05, 0.08);
+}
+
+let said = "";
+try {
+    const game = wakeGame(bytesOf(GAME.wasm), { files, keep, outside: OUTSIDE, kinds: GAME.kinds, box, say: (words) => { said += words; console.log(words); }, now: () => performance.now() });
+    const any = (...names) => names.some((name) => keys.has(name)) ? 1 : 0;
+    let before = performance.now();
+    game.start();
+    const next = (now) => {
+        try {
+            if (drawsBoxes) clear();
+            const answer = game.frame(Math.max(0, Math.min(0.05, (now - before) / 1000)), any("ArrowLeft", "KeyA"), any("ArrowRight", "KeyD"),
+                                      any("ArrowUp", "KeyW"), any("ArrowDown", "KeyS"), any("Space"), any("F5"), any("F9"));
+            before = now;
+            if (answer === 2) location.reload();
+            else if (answer === 0) requestAnimationFrame(next);
+        } catch (error) { trouble.textContent = said || String(error); }
+    };
+    requestAnimationFrame(next);
+} catch (error) { trouble.textContent = said || String(error); }
+</script>
+</body>
+</html>

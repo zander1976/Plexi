@@ -4,5 +4,6 @@ version = "1"
 [outside.raylib]
 code = ["glue.c"]           # C that is built with the game
 silent = ["silent.c"]       # the same without a window or sound, for tests
+web = "web.js"              # the same on a web page
 needs = ["raylib"]          # what pkg-config calls the library
 help = "brew install raylib"

@@ -32,8 +32,8 @@
 3. **Names get in each other's way.** `where number == number` cannot be said (`named number` can), a variable cannot be called `beer` if
    there is a file `beer`, and a memory `now` in main takes that name from everyone.
 4. **A long line can only go on inside `( )`.**
-5. **And then.** An orc that drinks, then sings, then falls over is three states and three timers by hand. The turn
-   based games are made of this.
+5. **And then.** Solved with `story`. `jam` is made of nine of them, and there is no state or timer by hand. The best part
+   was not planned: because a running story is an item in memory, "is everything still?" is just counting.
 6. **No sound, no mouse and no letters.** Solved with `outside raylib`. Two things turned out to matter: sound cannot
    happen while files run together, so the world only remembers that something was loud. And a package that has to be
    opened first breaks when the game changes while it runs, so this one does not.

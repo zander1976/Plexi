@@ -878,6 +878,21 @@ class Stories(unittest.TestCase):
             }"""
         self.assertEqual(self.play(story, main), "1 28 4 4 0 (0) " * 2)
 
+    def test_the_source_changes_in_the_middle(self):
+        """It goes on at the same line, wherever that is now. If that line is gone, the story ends."""
+        first = "story s() { say(1)\n wait 0.5\n say(2)\n wait 1\n say(3) }"
+        cases = {first: "1 2 3 ", "story s() { wait 0.25\n say(9)\n wait 0.5\n more = 4\n say(more)\n wait 1\n say(33) }": "1 4 33 ",
+                 "story s() { say(9)\n wait 0.75\n say(8) }": "1 "}
+        with tempfile.TemporaryDirectory() as folder:
+            for second, wanted in cases.items():
+                for story, main in ((first, "t_go(); t_go(); t_keep();"),
+                                    (second, "t_back(); for (int i = 0; i < 9; i++) t_go(); for (int i = 0; i < t_a_log_count(); i++) "
+                                             'printf("%d ", t_a_log_get(i)); printf("%d", t_a_s_count());')):
+                    header, source = compile_text({"main": self.MAIN.replace('"kept"', f'"{folder}/kept"'), "a": self.A + story + self.BEGIN % "s()"}, "t")
+                    with tempfile.TemporaryDirectory() as built:
+                        done = build_and_run(Path(built), header, source, main)
+                self.assertEqual(done.stdout, wanted + "0", second)
+
     CASES = {
         "def f() { wait 2 }": "only a story can wait",
         "story s() { in order log as n { wait 1 } }": "cannot wait while it goes through a group",

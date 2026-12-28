@@ -33,7 +33,13 @@
 - **Sine is sine.** Every computer has its own, and they differ in the last bit. Then a game in a browser is another game. So
   `packages/space` works it out itself.
 
+- **A test only looks.** A random finger in `keg` pressed "save", and a map that ships with the game was changed. Try things on a copy.
+- **An allocator is a place.** It is a time. "Until the level is over" is what you want to say, and where the bytes are follows from that.
+
 ## What worked better than expected
+- `examples/learn` had every slope right the first time, to six digits. The formulas say "for every cell", and so does `each`.
+- The robot of `village` played a million and a half steps, and said why the game was too hard: gnomes went on chopping while an orc hit
+  them. It also found one who was born in the water.
 - `keg` was written in one go, and all checks of its robot held the first time it ran: nobody lost, no gold below zero, no two
   gadgets in one place. The compiler said no nine times before that. Four of those were about names.
 - Orcs, gnomes, gadgets and beer never needed to know how the others work. A bang is announced once, and orcs,

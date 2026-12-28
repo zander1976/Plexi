@@ -16,6 +16,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 tiny.py examples/enemy.tiny    write C to build/ and print the memory layout
     python3 measure.py                     compare with handwritten C, 10,000 enemies
     python3 measure.py 1000000             the same with a million
+    python3 test_tutorial.py               is everything in TUTORIAL.md true?
     python3 test_language.py               check the language rules
     python3 test_lexer.py                  compare the lexer written in tiny with the Python one
     python3 prove.py examples/crates       do functions keep what they promise, whatever goes in?
@@ -35,6 +36,7 @@ declaration says *where*, and changing *where* cannot change the answer.
 
 Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `prove.py`. The older games need SDL2. Village, keg, jam, orcs, fireflies and learn need nothing else on a Mac, and elsewhere raylib. `measure.py` also counts cache
 misses if valgrind is installed. `SELFHOST.md` is the plan for writing tiny in tiny.
+`TUTORIAL.md` explains the language from the beginning, and `test_tutorial.py` checks every example in it.
 `LEARNED.md` is what building games taught us, and what hurts most.
 
 ## Change a game while you play it

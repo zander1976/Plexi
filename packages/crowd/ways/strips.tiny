@@ -1,0 +1,105 @@
+// The ground is cut in strips from top to bottom. Look at the own strip, then at both sides, and stop when the next ones
+// are too far away. Simpler than squares, and good for a crowd that is not that big.
+
+constant strips_across = 256
+constant strips_cells  = 256
+
+layout someone {
+    int  kind
+    int  number
+    vec3 place
+}
+
+memory {
+    people = room for 10000 someone
+    first  = 256 int              // by cell. -1 is nobody
+    after  = 10000 int              // by person, who is next in the same cell
+    corner = vec3                   // where the first cell begins
+    size   = float(1)               // of a cell
+}
+
+def forget() { clear people }
+
+def put(int kind, int number, vec3 place) { add someone(kind, number, place) to people }
+
+def lower(float a, float b) -> float {
+    when b < a { a = b }
+    return a
+}
+
+def column(float x) -> int {         // someone outside is in the last one on that side
+    at_column = (x - corner.x) / size
+    when not (at_column > 0) { at_column = 0 }
+    return as_int(lower(at_column, 255.5))
+}
+
+def settle() {
+    first = -1
+    when count(people) > 0 {
+        low = people.0.place
+        high = low
+        in order people as it {
+            low = vec3(lower(low.x, it.place.x), lower(low.y, it.place.y), 0)
+            high = vec3(-lower(-high.x, -it.place.x), -lower(-high.y, -it.place.y), 0)
+        }
+        corner = low
+        wide = high.x - low.x
+        cells = root(as_float(count(people))) * 2
+        when cells > 256 { cells = 256 }
+        size = wide / cells + 0.001
+    }
+    i = count(people) - 1
+    repeat until i < 0 {                                // from the end, so the first one comes first
+        cell = column(people.i.place.x)
+        after.i = first.cell
+        first.cell = i
+        i = i - 1
+    }
+}
+
+def apart(vec3 a, vec3 b) -> float {
+    gap = a - b
+    return gap.x * gap.x + gap.y * gap.y
+}
+
+// The better one of the best so far and everyone in this cell. If they are equally close, the one that came first.
+def best_in(int cell, int best, int wanted, vec3 here) -> int {
+    how_far = 0.0
+    when best >= 0 { how_far = apart(here, people.best.place) }
+    i = first.cell
+    repeat until i < 0 {
+        when people.i.kind == wanted {
+            far = apart(here, people.i.place)
+            when best < 0 or far < how_far or (far == how_far and i < best) {
+                best = i
+                how_far = far
+            }
+        }
+        i = after.i
+    }
+    return best
+}
+
+// Is everything in this ring, and further, surely too far away? A little less than the real distance, because floats round.
+def is_done(int ring, int best, vec3 here) -> bool {
+    answer = ring > strips_across
+    when best >= 0 and ring > 1 {
+        least = (as_float(ring) - 1.01) * size
+        when least * least > apart(here, people.best.place) { answer = 1 > 0 }
+    }
+    return answer
+}
+
+def closest(int wanted, vec3 here) -> someone {
+    best = -1
+    ring = 0
+    middle = column(here.x)
+    repeat until count(people) == 0 or is_done(ring, best, here) {
+        when middle - ring >= 0 { best = best_in(middle - ring, best, wanted, here) }
+        when middle + ring < strips_across and ring > 0 { best = best_in(middle + ring, best, wanted, here) }
+        ring = ring + 1
+    }
+    answer = someone(wanted, -1, here)
+    when best >= 0 { answer = people.best }
+    return answer
+}

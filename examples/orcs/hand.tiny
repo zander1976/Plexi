@@ -21,12 +21,11 @@ def axis(int less, int more) -> float { return as_float(more - less) * hand_spee
 
 def click(vec3 here) {
     is_orc_there = 0
-    find physics.bodies as him where kind == is_orc nearest maths.apart(him.position, here) {
-        when maths.apart(him.position, here) < finger {
-            is_orc_there = 1
-            chosen = him.number
-            announce poked(him.number)
-        }
+    him = crowd.closest(is_orc, here)
+    when him.number >= 0 and maths.apart(him.place, here) < finger {
+        is_orc_there = 1
+        chosen = him.number
+        announce poked(him.number)
     }
     when is_orc_there == 0 { tell beer drop_beer(physics.inside(here)) }
 }

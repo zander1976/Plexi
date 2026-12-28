@@ -1,0 +1,39 @@
+// Who of this kind is closest to me?
+//
+//     crowd.forget()                                                       once a step, before anyone asks
+//     in order bodies as it { crowd.put(it.kind, it.number, it.position) }
+//     crowd.settle()
+//     ...
+//     beer = crowd.closest(is_beer, here)
+//     when beer.number >= 0 { ... }
+//
+// This is the contract. It looks at everyone, so anyone can see that it is right. The files in the folder ways do the
+// same in a smarter way, and `python3 package.py try packages/crowd` checks that. If two are equally close, it is the
+// one that came first. Up and down (z) does not count.
+
+layout someone {
+    int  kind
+    int  number         // -1 is nobody
+    vec3 place
+}
+
+memory {
+    people = room for 10000 someone
+}
+
+def forget() { clear people }
+
+def put(int kind, int number, vec3 place) { add someone(kind, number, place) to people }
+
+def settle() { }
+
+def apart(vec3 a, vec3 b) -> float {
+    gap = a - b
+    return gap.x * gap.x + gap.y * gap.y
+}
+
+def closest(int wanted, vec3 here) -> someone {
+    best = someone(wanted, -1, here)
+    find people as it where kind == wanted nearest apart(here, it.place) { best = it }
+    return best
+}

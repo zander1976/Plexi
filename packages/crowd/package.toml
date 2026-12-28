@@ -1,0 +1,3 @@
+about = "Who of this kind is closest to me?"
+version = "1"
+same_answer = true          # every way in the folder ways gives exactly the same answers, so any game can use any of them

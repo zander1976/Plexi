@@ -9,6 +9,14 @@
 - **The gnomes would need help.** They won 31 of 34 rounds. Half an hour of play takes a second and a half without
   a window, so tuning by playing thousands of rounds works better than guessing.
 
+- **A grid is the fast way to find who is closest.** For 6,000 fireflies it is, 40 times faster than looking at all. For
+  3,200 orcs and gnomes it is 13 times *slower*, because an orc looks for beer, and beer is rare: a grid looks everywhere
+  before it knows that something is not there. Lists for what is rare and squares for what is common is good at both.
+- **Evolution finds what nobody thinks of.** Not yet. Changing one thing at a time found nearly the same with a quarter of
+  the tries, because our choices hardly depend on each other. Writing one better way gained more than any search.
+- **The trial of a contract was good enough.** It never had kinds that are 64 apart, and one planted bug lived there. Planting
+  bugs tests the test.
+
 ## What worked better than expected
 - Orcs, gnomes, gadgets and beer never needed to know how the others work. A bang is announced once, and orcs,
   gnomes and the screen each do their own thing with it. The order of the files never mattered.
@@ -19,8 +27,8 @@
 1. **Two files that know the same orc.** Solved with `named by`. Physics knows where he is, `orcs` knows how drunk he
    is, and bringing that together was the most repeated line in the game. It was only half of the reason why time grows
    faster than the armies: 3,200 beings went from 3.1 ms to 1.5 ms. The other half is number 2.
-2. **The closest one of a kind.** `find ... nearest` says it well, but looks at everybody. Like with `touching`, how
-   it is found could be faster without a change in the game.
+2. **The closest one of a kind.** The package `crowd` does it fast, but the game has to fill it every step. And asking
+   it for everyone is a loop on one core, because a function that looks at memory cannot run on many at once.
 3. **Names get in each other's way.** `where number == number` cannot be said (`named number` can), a variable cannot be called `beer` if
    there is a file `beer`, and a memory `now` in main takes that name from everyone.
 4. **A long line can only go on inside `( )`.**

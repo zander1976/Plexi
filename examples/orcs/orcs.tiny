@@ -71,9 +71,12 @@ def wobble(orc it, int now) -> vec3 {
 
 def walk_crazy(orc it, vec3 here) {
     target = maths.some_way(it.number, main.ticks, 40)
-    find physics.bodies as victim where (kind == is_gnome or kind == is_gadget) nearest maths.apart(here, victim.position) {
-        target = target + maths.way_to(here, victim.position)
+    victim = crowd.closest(is_gnome, here)
+    gadget_there = crowd.closest(is_gadget, here)
+    when gadget_there.number >= 0 and (victim.number < 0 or maths.apart(here, gadget_there.place) < maths.apart(here, victim.place)) {
+        victim = gadget_there
     }
+    when victim.number >= 0 { target = target + maths.way_to(here, victim.place) }
     tell physics walk(is_orc, it.number, target * crazy_speed)
     announce punch(it.number, here, orc_punch * step)
     hurt_around(here, arm, orc_punch * step, it.number)
@@ -81,9 +84,10 @@ def walk_crazy(orc it, vec3 here) {
 
 def walk_to_beer(orc it, vec3 here) {
     way = maths.some_way(it.number, main.ticks, 120)
-    find physics.bodies as full where kind == is_beer nearest maths.apart(here, full.position) {
-        way = maths.way_to(here, full.position) + way * 0.5         // never quite straight, or he gets stuck behind something
-        when maths.apart(here, full.position) < long_arm { announce sip(full.number) }
+    full = crowd.closest(is_beer, here)
+    when full.number >= 0 {
+        way = maths.way_to(here, full.place) + way * 0.5            // never quite straight, or he gets stuck behind something
+        when maths.apart(here, full.place) < long_arm { announce sip(full.number) }
     }
     tell physics walk(is_orc, it.number, way * orc_speed + wobble(it, main.ticks))
 }
@@ -102,7 +106,8 @@ def live(orc it, int i, vec3 here) {
 
 // The orc who gets the beer is the closest one. Two can want the same.
 when beer announces drunk_up as it {
-    find physics.bodies as him where kind == is_orc nearest maths.apart(him.position, it.position) {
+    him = crowd.closest(is_orc, it.position)
+    when him.number >= 0 {
         orcs.drunk = orcs.drunk + one_beer named him.number
         orcs.health = maths.between(orcs.health + 0.2, 0, 1) named him.number
     }

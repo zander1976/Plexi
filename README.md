@@ -5,6 +5,7 @@ declaration says *where*, and changing *where* cannot change the answer.
 
     python3 play.py examples/swarm.tiny    play a small game
     python3 play.py examples/orcs          orcs drink and go crazy, gnomes build things that explode
+    python3 play.py examples/fireflies     six thousand of them, all following each other
     python3 play.py examples/crates        ten thousand crates, a plough, and space to blast them
     python3 play.py examples/pong          play pong, with crates and levels, in nine small files
     python3 play.py examples/pong.tiny     an earlier pong, all in one file
@@ -20,9 +21,13 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 bench/threads.py               see when running files at the same time helps
     python3 bench/crates.py                how fast a heap of crates moves, next to handwritten C
     python3 test_live.py                   change a game while it runs, and break it on purpose
+    python3 evolve.py examples/fireflies   find what fits a game best
+    python3 package.py                     add packages, and see if they do what they say
+    python3 test_evolve.py                 finding the best never changes the game
+    python3 test_package.py                wrong ways are found
     python3 test_game.py                   the games play out the same in both packings
 
-Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `prove.py`. Games need SDL2, and orcs needs raylib. `measure.py` also counts cache
+Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `prove.py`. Games need SDL2, and orcs and fireflies need raylib (`brew install raylib`). `measure.py` also counts cache
 misses if valgrind is installed. `SELFHOST.md` is the plan for writing tiny in tiny.
 `LEARNED.md` is what building games taught us, and what hurts most.
 
@@ -188,6 +193,25 @@ disagree, it does not build. `package.toml` says which C files belong to it and 
 - The package raylib has no opening or loading: say what you want to see and hear each frame. So it also works when
   the game changes while you play.
 - `TINY_SILENT=1 python3 play.py ...` uses the silent version of a package, without a window. Tests do that too.
+
+## Packages, and more than one way to do something
+
+    python3 package.py add examples/mygame https://somewhere/dice.git v1.2
+    python3 package.py look packages/crowd
+    python3 package.py try packages/crowd
+
+A package is a folder with one `.tiny` file. It comes from a folder or from git, at one exact commit, and
+`packages/lock.toml` in the game remembers which. There is no website that knows them all. Because `tiny` has no other way
+out than `load`, `save` and `outside`, `look` can say what a package can reach before you use it: "reads files", "runs C
+code", or nothing at all. C code can do anything, so only add that from people you trust.
+
+A package can be a contract. `crowd.tiny` finds the closest one of a kind by looking at everyone, so anyone can see it is
+right. The files in `ways` do the same, smarter. `trial.tiny` gives them all a hard time, and every answer must be the
+same to the last bit. So any way can be used in any game, and it does not matter who wrote it, a person or an LLM.
+
+`python3 evolve.py GAME` then finds what fits a game: the way of each package, how memory is packed, how many cores, and
+more. You say what counts: `fast`, `smooth`, `battery` or `memory`. The result goes in `chosen.toml`, and never changes
+what happens in the game. On an M4 Max, a frame with 6,000 fireflies goes from 45 ms to 1.1 ms, not counting the drawing itself.
 
 ## Promises
 

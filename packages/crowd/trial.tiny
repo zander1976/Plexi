@@ -1,0 +1,59 @@
+// What every way has to go through. package.py plays this with the simple version and with each other one, and all
+// answers must be the same, to the last bit.
+
+use crowd
+
+memory {
+    answers = room for 100000 float
+}
+
+def spot(int who, int seed, float wide, float high, int is_rough) -> vec3 {
+    here = vec3((luck(who * 2, seed) - 0.5) * wide, (luck(who * 2 + 1, seed) - 0.5) * high, luck(who, seed))
+    when is_rough == 1 { here = vec3(as_float(as_int(here.x)), as_float(as_int(here.y)), 0) }        // many equally close
+    return here
+}
+
+def ask(int kind, vec3 here) {
+    found = crowd.closest(kind, here)
+    add as_float(found.kind) to answers
+    add as_float(found.number) to answers
+    add found.place.x to answers
+    add found.place.y to answers
+    add found.place.z to answers
+}
+
+// Every seed is another crowd: from nobody to thousands, on a dot, a line or a field, also far away from 0.
+def trial(int seed) {
+    clear answers
+    size = luck(1, seed)
+    people = as_int(size * size * size * size * 4000)
+    kinds = as_int(luck(2, seed) * 6) + 1
+    apart = 1                                       // from one kind to the next
+    when luck(10, seed) < 0.4 { apart = 64 }
+    when luck(10, seed) < 0.2 { apart = -1000 }
+    wide = luck(3, seed) * 1000
+    high = luck(4, seed) * 1000
+    when luck(5, seed) < 0.15 { wide = 0 }
+    when luck(6, seed) < 0.15 { high = 0 }
+    is_rough = as_int(luck(7, seed) * 2)
+    middle = vec3(luck(8, seed) - 0.5, luck(9, seed) - 0.5, 0) * 5000
+    round = 0
+    repeat until round == 2 {                       // the second time it must have forgotten the first
+        crowd.forget()
+        i = 0
+        repeat until i >= people {
+            crowd.put((as_int(luck(i, seed + 5000) * as_float(kinds)) - 1) * apart, i, middle + spot(i, seed + round, wide, high, is_rough))
+            i = i + 1
+        }
+        crowd.settle()
+        i = 0
+        repeat until i == 60 {
+            far = 1.0
+            when i > 40 { far = 4 }                 // also from outside the crowd
+            ask((as_int(luck(i, seed + 9000) * as_float(kinds + 1)) - 1) * apart, middle + spot(i + 10000, seed, wide * far, high * far, is_rough))
+            i = i + 1
+        }
+        people = as_int(as_float(people) * 0.6)
+        round = round + 1
+    }
+}

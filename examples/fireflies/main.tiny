@@ -1,0 +1,40 @@
+// Fireflies of three colors. Red follows the closest green one, green follows blue, and blue follows red. Nobody
+// catches anyone, but it makes ribbons. The mouse frightens them.
+//
+// Who is closest is asked thousands of times in every step, so how the package crowd does that matters a lot here.
+
+use raylib
+use crowd
+
+constant fireflies = 6000
+constant step      = 0.0166667
+
+memory {
+    over  = int
+    again = int
+    spare = float
+    ticks = int
+    mouse = vec3
+}
+
+def start() { flies.hatch() }
+
+def step_world() {
+    ticks = ticks + 1
+    crowd.forget()
+    in order flies.all as it at i { crowd.put(it.color, i, it.place) }
+    crowd.settle()
+    flies.update()
+}
+
+def update(float dt) {
+    mouse = raylib.mouse()
+    spare = spare + dt
+    repeat until spare < step {
+        step_world()
+        spare = spare - step
+    }
+    when raylib.is_pressed("r") { again = 1 }
+    when raylib.wants_to_stop() { over = 1 }
+    flies.draw()
+}

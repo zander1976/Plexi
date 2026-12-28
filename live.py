@@ -16,7 +16,8 @@ import threading
 import time
 from pathlib import Path
 
-from compiler import CompileError, read_files
+from choices import Choices
+from compiler import CompileError
 from play import FLAGS, HERE, home, write_c
 
 LOOK_EVERY = 0.02       # seconds
@@ -74,7 +75,8 @@ class Live:
 
     def look_at_files(self):
         try:
-            text = read_files(self.path)
+            chosen = Choices.read(home(self.path))
+            text = chosen.files(self.path)
         except (OSError, UnicodeDecodeError, CompileError):
             return                          # someone is just writing it
         seen_twice, self.maybe = text == self.maybe, text
@@ -88,7 +90,7 @@ class Live:
         self.version += 1
         folder = self.folder / str(self.version)
         try:
-            self.parts = write_c(text, self.path.stem, folder, is_live=True, at=home(self.path))
+            self.parts = write_c(text, self.path.stem, folder, is_live=True, at=home(self.path), change=chosen.change)
         except CompileError as error:
             words = f"{error.file or 'main'}.tiny, line {error.line}: {error.message}"
             self.say(words)
@@ -97,7 +99,7 @@ class Live:
             return
         for kind, how in (("running", "-O0"), ("full speed", "-O2")):
             library = folder / f"{how[1:]}.so"
-            self.builds.append((kind, subprocess.Popen(["cc", *self.parts.game, "-w", how, "-shared", "-fPIC", *OPEN_ENDS, "-o",
+            self.builds.append((kind, subprocess.Popen(["cc", *self.parts.game, "-w", *chosen.flags(), how, "-shared", "-fPIC", *OPEN_ENDS, "-o",
                                                          str(library)],
                                                         start_new_session=True),
                                 library))

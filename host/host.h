@@ -18,7 +18,11 @@ static host_game game;
 static inline double microseconds(void)
 {
     struct timespec now;
+#ifdef __APPLE__
+    clock_gettime(CLOCK_UPTIME_RAW, &now);      /* the other one only knows whole microseconds here */
+#else
     clock_gettime(CLOCK_MONOTONIC, &now);
+#endif
     return (double)now.tv_sec * 1e6 + (double)now.tv_nsec / 1e3;
 }
 

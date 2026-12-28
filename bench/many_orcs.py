@@ -1,4 +1,5 @@
-"""python3 bench/many_orcs.py     how long one step of orcs/ takes with far more orcs and gnomes than the game has"""
+"""python3 bench/many_orcs.py     how long one step of orcs/ takes with far more orcs and gnomes than the game
+has, for each way to find the closest one, and with names or by looking at all"""
 import subprocess
 import sys
 import tempfile
@@ -6,7 +7,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
-from compiler import checker, compile_text, read_files, understand  # noqa: E402
+from choices import Choices  # noqa: E402
+from compiler import checker, compile_text, understand  # noqa: E402
 from play import build_outside  # noqa: E402
 
 checker.MAILBOX = 20000         # everybody comes in the same step, and the game itself never needs that
@@ -20,6 +22,11 @@ MAIN = """
 int host_rehearses;
 const char *host_picture, *host_wrong = "";
 void host_seen(const void *bytes, size_t count) { (void)bytes; (void)count; }
+#ifdef __APPLE__
+#define CLOCK CLOCK_UPTIME_RAW
+#else
+#define CLOCK CLOCK_MONOTONIC
+#endif
 static int by_size(const void *a, const void *b) { double x = *(double *)a - *(double *)b; return (x > 0) - (x < 0); }
 int main(void) {
     static double took[300];
@@ -27,7 +34,7 @@ int main(void) {
     orcs_start();
     for (int i = 0; i < 300; i++) {
         struct timespec a, b;
-        clock_gettime(CLOCK_MONOTONIC, &a); orcs_step_world(); clock_gettime(CLOCK_MONOTONIC, &b);
+        clock_gettime(CLOCK, &a); orcs_step_world(); clock_gettime(CLOCK, &b);
         took[i] = (b.tv_sec - a.tv_sec) * 1e6 + (b.tv_nsec - a.tv_nsec) / 1e3;
         for (int k = 0; k < orcs_physics_bodies_count(); k++) {
             union { float f; unsigned u; } x = { orcs_physics_bodies_get(k).position.x };
@@ -35,12 +42,12 @@ int main(void) {
         }
     }
     qsort(took, 300, sizeof *took, by_size);
-    printf("%.0f %u %d", took[150], sum, orcs_physics_bodies_count());
+    printf("%.1f %u %d", took[150], sum, orcs_physics_bodies_count());
 }"""
 
 
-def step_time(each, extra):
-    files = read_files(HERE / "examples/orcs")
+def step_time(each, extra=(), way="simple"):
+    files = Choices(ways={"crowd": way}).files(HERE / "examples/orcs")
     for file, text in files.items():
         for kind in ("orc", "gnome"):
             text = text.replace(f"room for 200 {kind},", f"room for {each * 3 + 200} {kind},")
@@ -62,7 +69,11 @@ def step_time(each, extra):
         return done.stdout.split()
 
 
-for each in (20, 540, 1600):
-    fast, slow = step_time(each, []), step_time(each, ["-DTINY_NAMES=0"])
-    print(f"{each * 2:>5} beings: {fast[0]:>6} µs by name, {slow[0]:>6} µs looking at all, "
-          f"{'same' if fast[1:] == slow[1:] else 'NOT THE SAME'} ({fast[2]} bodies at the end)")
+WAYS = ["simple", "lists", "strips", "grid", "mixed"]
+print("Microseconds for one step" + "".join(f"{way:>9}" for way in WAYS) + "   best, without names")
+for each in (20, 100, 540, 1600):
+    results = [step_time(each, way=way) for way in WAYS]
+    best = min(range(len(WAYS)), key=lambda i: float(results[i][0]))
+    slow = step_time(each, ["-DTINY_NAMES=0"], WAYS[best])
+    same = len({tuple(r[1:]) for r in [*results, slow]}) == 1
+    print(f"{each * 2:>18} beings" + "".join(f"{r[0]:>9}" for r in results) + f"{slow[0]:>12}  {'all the same game' if same else 'NOT THE SAME'}")

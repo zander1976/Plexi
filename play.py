@@ -15,7 +15,8 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from compiler import CompileError, emit, find_package, outside_header, read_files, understand
+from choices import Choices
+from compiler import CompileError, emit, find_package, outside_header, understand
 
 HERE = Path(__file__).parent
 FLAGS = ["-std=gnu11", "-ffp-contract=off", "-fwrapv", "-Wall", "-Wextra", "-Wno-unused-parameter", "-pthread"]
@@ -123,8 +124,8 @@ def sdl(what):
     return done.stdout.split()
 
 
-def build(source, name, folder, extra=(), at=HERE, is_silent=None):
-    parts = write_c(source, name, folder, at=at, is_silent=is_silent)
+def build(source, name, folder, extra=(), at=HERE, is_silent=None, change=None):
+    parts = write_c(source, name, folder, at=at, is_silent=is_silent, change=change)
     program = folder / name
     subprocess.run(["cc", *parts.game, "-O2", *extra, *parts.host, *parts.host_flags, "-o", str(program), *parts.libraries],
                    check=True)
@@ -141,11 +142,12 @@ def release(path):
     folder = HERE / "build" / "release" / path.stem
     shutil.rmtree(folder, ignore_errors=True)
     if path.is_dir():
-        shutil.copytree(path, folder, ignore=shutil.ignore_patterns("*.tiny", "*.py", "saved", "packages", "package.toml", ".*"))
+        shutil.copytree(path, folder, ignore=shutil.ignore_patterns("*.tiny", "*.py", "saved", "packages", "package.toml", "chosen.toml", ".*"))
         if (path / "saved").is_dir():
             (folder / "saved").mkdir()
-    program = build(read_files(path), path.stem, HERE / "build" / "games", ["-O3", "-DGAME_FINDS_HOME", "-DTINY_CHECKS=0"],
-                    home(path))
+    chosen = Choices.read(home(path))
+    program = build(chosen.files(path), path.stem, HERE / "build" / "games",
+                    ["-O3", "-DGAME_FINDS_HOME", "-DTINY_CHECKS=0", *chosen.flags()], home(path), change=chosen.change)
     folder.mkdir(parents=True, exist_ok=True)
     return shutil.copy2(program, folder / path.stem)
 
@@ -163,7 +165,8 @@ def main():
         if len(sys.argv) == 3:
             print("Built", release(path))
             return 0
-        program = build(read_files(path), path.stem, HERE / "build" / "games", at=home(path))
+        chosen = Choices.read(home(path))
+        program = build(chosen.files(path), path.stem, HERE / "build" / "games", chosen.flags(), home(path), change=chosen.change)
     except CompileError as error:
         print(f"{path}, {error}")
         return 1

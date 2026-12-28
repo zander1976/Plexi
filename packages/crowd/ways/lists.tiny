@@ -1,0 +1,71 @@
+// Everyone of one kind is in a list, so the others are never looked at. Good for a small crowd of many kinds.
+
+constant most_lists = 64
+
+layout someone {
+    int  kind
+    int  number
+    vec3 place
+}
+
+memory {
+    people = room for 10000 someone
+    first  = 64 int                 // by list
+    last   = 64 int
+    after  = 10000 int              // by person. -1 is the end
+}
+
+def list_of(int kind) -> int {      // different kinds can share one
+    list = kind
+    repeat until list < most_lists { list = list - most_lists }
+    repeat until list >= 0 { list = list + most_lists }
+    return list
+}
+
+def forget() {
+    clear people
+    first = -1
+}
+
+def put(int kind, int number, vec3 place) {
+    i = count(people)
+    list = list_of(kind)
+    add someone(kind, number, place) to people
+    after.i = -1
+    choose {
+        when first.list < 0 { first.list = i }
+        otherwise {
+            before = last.list
+            after.before = i
+        }
+    }
+    last.list = i
+}
+
+def settle() { }
+
+def apart(vec3 a, vec3 b) -> float {
+    gap = a - b
+    return gap.x * gap.x + gap.y * gap.y
+}
+
+def closest(int wanted, vec3 here) -> someone {
+    best = -1
+    how_far = 0.0
+    list = list_of(wanted)
+    i = -1
+    when count(people) > 0 { i = first.list }
+    repeat until i < 0 {
+        when people.i.kind == wanted {
+            far = apart(here, people.i.place)
+            when best < 0 or far < how_far {
+                best = i
+                how_far = far
+            }
+        }
+        i = after.i
+    }
+    answer = someone(wanted, -1, here)
+    when best >= 0 { answer = people.best }
+    return answer
+}

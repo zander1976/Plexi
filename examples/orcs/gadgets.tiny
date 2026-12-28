@@ -60,11 +60,10 @@ def explode(int who, vec3 here) {
 }
 
 def shoot(gadget it, int i, vec3 here) {
-    find physics.bodies as orc_there where kind == is_orc nearest maths.apart(here, orc_there.position) {
-        when maths.apart(here, orc_there.position) < shot_reach {
-            announce shot(is_orc, orc_there.number, shot_hurt, here, orc_there.position)
-            gadgets.i.heat = it.heat + 0.035
-        }
+    target = crowd.closest(is_orc, here)
+    when target.number >= 0 and maths.apart(here, target.place) < shot_reach {
+        announce shot(is_orc, target.number, shot_hurt, here, target.place)
+        gadgets.i.heat = it.heat + 0.035
     }
     gadgets.i.wait = shoots_every * (0.8 + luck(it.number + about_shot, main.ticks) * 0.4)
 }

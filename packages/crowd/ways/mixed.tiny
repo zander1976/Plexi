@@ -1,0 +1,187 @@
+// Both: whoever is rare is in a list, and whoever is common is looked for in squares, like in grid. A grid alone is very
+// slow at finding what is hardly there, because it looks everywhere before it knows.
+
+constant mixed_across = 64
+constant mixed_cells  = 4096
+constant mixed_lists  = 64
+constant rare         = 100          // a list this long is as slow as looking in squares
+
+layout someone {
+    int  kind
+    int  number
+    vec3 place
+}
+
+memory {
+    people = room for 10000 someone
+    first  = 4096 int              // by cell. -1 is nobody
+    after  = 10000 int              // by person, who is next in the same cell
+    list_first = 64 int             // by kind, and different kinds can share one
+    list_last  = 64 int
+    list_size  = 64 int
+    list_after = 10000 int          // by person
+    corner = vec3                   // where the first cell begins
+    size   = float(1)               // of a cell
+}
+
+def list_of(int kind) -> int {      // different kinds can share one
+    list = kind
+    repeat until list < mixed_lists { list = list - mixed_lists }
+    repeat until list >= 0 { list = list + mixed_lists }
+    return list
+}
+
+def forget() {
+    clear people
+    list_first = -1
+    list_size = 0
+}
+
+def put(int kind, int number, vec3 place) {
+    i = count(people)
+    list = list_of(kind)
+    add someone(kind, number, place) to people
+    list_after.i = -1
+    choose {
+        when list_first.list < 0 { list_first.list = i }
+        otherwise {
+            before = list_last.list
+            list_after.before = i
+        }
+    }
+    list_last.list = i
+    list_size.list = list_size.list + 1
+}
+
+def lower(float a, float b) -> float {
+    when b < a { a = b }
+    return a
+}
+
+def column(float x) -> int {         // someone outside is in the last one on that side
+    at_column = (x - corner.x) / size
+    when not (at_column > 0) { at_column = 0 }
+    return as_int(lower(at_column, 63.5))
+}
+
+def row(float y) -> int {
+    at_row = (y - corner.y) / size
+    when not (at_row > 0) { at_row = 0 }
+    return as_int(lower(at_row, 63.5))
+}
+
+def settle() {
+    first = -1
+    when count(people) > 0 {
+        low = people.0.place
+        high = low
+        in order people as it {
+            low = vec3(lower(low.x, it.place.x), lower(low.y, it.place.y), 0)
+            high = vec3(-lower(-high.x, -it.place.x), -lower(-high.y, -it.place.y), 0)
+        }
+        corner = low
+        wide = high.x - low.x
+        when high.y - low.y > wide { wide = high.y - low.y }
+        cells = root(as_float(count(people)))           // about one person in each
+        when cells > 64 { cells = 64 }
+        size = wide / cells + 0.001
+    }
+    i = count(people) - 1
+    repeat until i < 0 {                                // from the end, so the first one comes first
+        cell = column(people.i.place.x) + row(people.i.place.y) * mixed_across
+        after.i = first.cell
+        first.cell = i
+        i = i - 1
+    }
+}
+
+def apart(vec3 a, vec3 b) -> float {
+    gap = a - b
+    return gap.x * gap.x + gap.y * gap.y
+}
+
+// The better one of the best so far and everyone in this cell. If they are equally close, the one that came first.
+def best_in(int cell, int best, int wanted, vec3 here) -> int {
+    how_far = 0.0
+    when best >= 0 { how_far = apart(here, people.best.place) }
+    i = first.cell
+    repeat until i < 0 {
+        when people.i.kind == wanted {
+            far = apart(here, people.i.place)
+            when best < 0 or far < how_far or (far == how_far and i < best) {
+                best = i
+                how_far = far
+            }
+        }
+        i = after.i
+    }
+    return best
+}
+
+// Is everything in this ring, and further, surely too far away? A little less than the real distance, because floats round.
+def is_done(int ring, int best, vec3 here) -> bool {
+    answer = ring > mixed_across
+    when best >= 0 and ring > 1 {
+        least = (as_float(ring) - 1.01) * size
+        when least * least > apart(here, people.best.place) { answer = 1 > 0 }
+    }
+    return answer
+}
+
+def best_in_list(int list, int wanted, vec3 here) -> int {
+    best = -1
+    how_far = 0.0
+    i = list_first.list
+    repeat until i < 0 {
+        when people.i.kind == wanted {
+            far = apart(here, people.i.place)
+            when best < 0 or far < how_far {
+                best = i
+                how_far = far
+            }
+        }
+        i = list_after.i
+    }
+    return best
+}
+
+def best_in_squares(int wanted, vec3 here) -> int {
+    best = -1
+    ring = 0
+    middle = column(here.x)
+    level = row(here.y)
+    repeat until count(people) == 0 or is_done(ring, best, here) {
+        y = level - ring
+        when y < 0 { y = 0 }
+        repeat until y > level + ring or y >= mixed_across {
+            whole = ring
+            when y == level - ring or y == level + ring { whole = 0 }       // the top and bottom of a ring are full
+            x = middle - ring
+            repeat until x > middle + ring {
+                when x >= 0 and x < mixed_across { best = best_in(x + y * mixed_across, best, wanted, here) }
+                choose {
+                    when whole == 0 { x = x + 1 }
+                    otherwise { x = x + ring * 2 }
+                }
+            }
+            y = y + 1
+        }
+        ring = ring + 1
+    }
+    return best
+}
+
+def closest(int wanted, vec3 here) -> someone {
+    best = -1
+    list = list_of(wanted)
+    size_of_list = 0
+    when count(people) > 0 { size_of_list = list_size.list }
+    choose {
+        when size_of_list == 0 { }
+        when size_of_list < rare { best = best_in_list(list, wanted, here) }
+        otherwise { best = best_in_squares(wanted, here) }
+    }
+    answer = someone(wanted, -1, here)
+    when best >= 0 { answer = people.best }
+    return answer
+}

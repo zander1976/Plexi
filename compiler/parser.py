@@ -44,6 +44,12 @@ class Parser:
             raise CompileError(self.now.line, f"expected '{text}' but found '{self.now.text}'")
         return token
 
+    def expect_word(self, text):
+        """A word that only means something here, so everywhere else it can be a name."""
+        if self.now.kind != "name" or self.now.text != text:
+            raise CompileError(self.now.line, f"expected '{text}' but found '{self.now.text}'")
+        return self.next()
+
     @property
     def after(self):
         return self.tokens[min(self.at + 1, len(self.tokens) - 1)]
@@ -90,7 +96,7 @@ class Parser:
     # Top level
 
     def program(self):
-        constants, layouts, groups, functions, listeners, uses, outside, stories = [], [], [], [], [], [], [], []
+        constants, layouts, groups, functions, listeners, uses, outside, stories, meetings = [], [], [], [], [], [], [], [], []
         self.skip_lines()
         while self.now.kind != "end":
             if self.accept("layout"):
@@ -106,7 +112,8 @@ class Parser:
             elif self.accept("def"):
                 functions.append(self.function())
             elif self.accept("when"):
-                listeners.append(self.listener())
+                rule = self.listener()
+                (meetings if isinstance(rule, tree.Meeting) else listeners).append(rule)
             elif self.now.text == "use" and self.now.kind == "keyword":
                 line = self.next().line
                 uses.append((self.name("the name of a package").text, line))
@@ -120,11 +127,13 @@ class Parser:
                                    f"expected constant, layout, memory, def or when but found '{self.now.text}'")
             self.end_line()
             self.skip_lines()
-        return tree.Program(constants, layouts, groups, functions, listeners, uses, outside, stories)
+        return tree.Program(constants, layouts, groups, functions, listeners, uses, outside, stories, meetings)
 
     def listener(self):
         line = self.now.line
         sender = None
+        if self.after.text in (".", "as"):
+            return self.meeting(line)
         if not self.accept("told"):
             sender = self.name("told, or the name of a file").text
             self.expect("announces")
@@ -133,6 +142,19 @@ class Parser:
         item = self.name("a name for the message").text
         where = self.expression() if self.accept("where") else None
         return tree.Listener(sender, layout, item, where, self.block(self.statement), line)
+
+    def meeting(self, line):
+        groups, items = [self.memory_name()], []
+        self.expect("as")
+        items.append(self.name("a name for the first one").text)
+        self.expect_word("meets")
+        groups.append(self.memory_name())
+        self.expect("as")
+        items.append(self.name("a name for the second one").text)
+        self.expect_word("within")
+        within = self.expression()
+        where = self.expression() if self.accept("where") else None
+        return tree.Meeting(groups, items, within, where, self.block(self.statement), line)
 
     def message(self):
         line = self.now.line
@@ -403,10 +425,20 @@ class Parser:
         group = self.memory_name()
         self.expect("as")
         item = self.name("a name for each item").text
+        others = self.others()
         place = self.name("a name for the position").text if self.accept("at") else None
         where = self.expression() if self.accept("where") else None
         nearest = self.nearest()
-        return tree.InOrder(group, item, place, where, self.block(self.statement), line, nearest)
+        return tree.InOrder(group, item, place, where, self.block(self.statement), line, nearest, others)
+
+    def others(self):
+        """in order names as name, ages as age: lists that go along"""
+        others = []
+        while self.accept(","):
+            group = self.memory_name()
+            self.expect("as")
+            others.append((group, self.name("a name for each item").text))
+        return others
 
     def find(self, line):
         group = self.memory_name()
@@ -438,9 +470,10 @@ class Parser:
         self.next()
         group = self.memory_name()
         item = self.name("a name for each item").text if self.accept("as") else None
+        others = self.others() if item else []
         place = self.name("a name for the position").text if self.accept("at") else None
         where = self.expression() if self.accept("where") else None
-        return tree.Each(group, item, place, where, self.block(self.statement), line)
+        return tree.Each(group, item, place, where, self.block(self.statement), line, others)
 
     def in_pairs(self, line):
         group = self.memory_name()

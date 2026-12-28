@@ -1914,6 +1914,131 @@ class Clock(unittest.TestCase):
         self.assertEqual(done, "1 0 0")
 
 
+class TwoLists(unittest.TestCase):
+    """Lists that go along: number 3 comes with number 3."""
+    CODE = """layout person { int number
+ float size }
+memory {
+    people = room for 6 person, packed by PACKING
+    ages   = room for 6 int
+    pay    = 4 int
+    more   = 4 float
+    told   = room for 10 int
+}
+def start() {
+    count i from 1 to 3 { add person(i, 0) to people
+ add i * 10 to ages }
+    count i below 4 { pay.i = i
+ more.i = i * 0.5 }
+}
+def tell_all() { in order people as p, ages as age at i where age > 10 { add p.number * 1000 + age + i to told } }
+def old_first() { in order ages as age, people as p nearest 0.0 - as_float(age) { add p.number to told } }
+def grow() { each people as p, ages as age { size = age * 0.5 + number } }
+def three() { in order pay as a, more as b { when b > 1 { add a to told } } }
+"""
+
+    def test_go_along(self):
+        show = 'for (int i = 0; i < t_told_count(); i++) printf("%d ", t_told_get(i));'
+        for packing in ("item", "field"):
+            code = self.CODE.replace("PACKING", packing)
+            main = f"t_start(); t_tell_all(); t_old_first(); t_three(); {show} t_grow(); printf(\"%g\", t_people_get(2).size);"
+            code = code.replace("age * 0.5", "as_float(age) * 0.5").replace("+ number", "+ as_float(number)").replace("i * 0.5", "as_float(i) * 0.5")
+            result = run(code, main, packing)
+            self.assertEqual((result.stdout + result.stderr).strip(), "2021 3032 3 2 1 3 18")
+
+    def test_not_equally_long(self):
+        code = self.CODE[:self.CODE.index("def start")].replace("PACKING", "item") + \
+            "def start() { add 1 to ages }\ndef f() { in order people as p, ages as age { } }"
+        result = run(code, "t_start(); t_f();", "item")
+        self.assertIn("people has 0 items and ages has 1, so they cannot go together", result.stderr)
+        for line, message in {"in order pay as a, value as b { }": "'pay' has 4 items and 'value' has 10",
+                              "in order pay as a, pay as b { }": "there twice",
+                              "in order people as p, ages as a { add 1 to ages }": "cannot grow or shrink",
+                              "in order pay as a, more as b { b = 1 }": "cannot be changed"}.items():
+            with self.subTest(line=line), self.assertRaises(CompileError) as caught:
+                run(self.CODE[:self.CODE.index("def start")].replace("PACKING", "item") + f"def f() {{ {line} }}", "", "item")
+            self.assertIn(message, str(caught.exception))
+
+
+class Meets(unittest.TestCase):
+    """What happens when two things meet is said in a third file. Compared with looking at every pair."""
+    THINGS = """layout ORC { int number
+ int kind
+ vec3 place
+ float reach }
+memory { all = room for 300 ORC, packed by PACKING NEAR }
+when told seen as it { all.it.number.kind = it.kind }
+def start() { count i below MANY { add ORC(i, rest(i, 3), vec3(luck(i, SEED) * 40, luck(i, SEED + 1) * 40, luck(i, SEED + 2) * 3), luck(i, SEED + 3) * 4) to all } }
+def update() { all.place = all.place + vec3(0.1, 0, 0) }
+"""
+    MAIN = """def start() { orc.start()
+ keg.start() }
+def turn() { TOGETHER orc.update()
+ keg.update()
+ rules.update() }
+"""
+    RULES = """layout note { int a
+ int b }
+memory { notes = room for 30000 note
+ twins = room for 30000 note }
+when orc.all as o meets keg.all as k within o.reach where k.kind == o.kind or k.kind == 1 { add note(o.number, k.number) to notes
+ tell keg seen(k.number, 1) }
+when orc.all as one meets orc.all as other within 3 { add note(one.number, other.number) to twins }
+def update() { }
+"""
+    BY_HAND = """layout note { int a
+ int b }
+memory { notes = room for 30000 note
+ twins = room for 30000 note }
+def far(vec3 a, vec3 b) -> float { return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z) }
+def update() {
+ in order orc.all as o { in order keg.all as k where (k.kind == o.kind or k.kind == 1) and far(k.place, o.place) <= o.reach * o.reach nearest far(k.place, o.place) {
+   add note(o.number, k.number) to notes
+   tell keg seen(k.number, 1) } }
+ in order orc.all as o at i { in order orc.all as k at j where i < j and far(k.place, o.place) <= 9.0 nearest far(k.place, o.place) { add note(o.number, k.number) to twins } }
+}
+"""
+
+    def test_same_as_every_pair(self):
+        show = "".join(f'for (int i = 0; i < t_rules_{g}_count(); i++) printf("%d,%d ", t_rules_{g}_get(i).a, t_rules_{g}_get(i).b); printf("| ");' for g in ("notes", "twins"))
+        for many, packing, near, together in ((5, "item", "", False), (200, "field", "", True), (200, "item", ", near by place", False),
+                                              (250, "field", ", near by place and kind", True)):
+            answers = set()
+            for rules, extra in ((self.RULES, ["-DTINY_NEAR=1"]), (self.RULES, ["-DTINY_NEAR=0"]), (self.BY_HAND, [])):
+                files = {"main": self.MAIN.replace("TOGETHER", "together {" if together else ""), "rules": rules}
+                files["main"] = files["main"].replace("rules.update() }", "rules.update() } }" if together else "rules.update() }")
+                for name, seed in (("orc", 1), ("keg", 50)):
+                    text = self.THINGS.replace("ORC", name + "_thing").replace("PACKING", packing).replace("NEAR", near)
+                    text = text.replace("MANY", str(many)).replace("SEED", str(seed)).replace("seen as it { all.it.number.kind = it.kind }",
+                                                                                               "seen as it { all.kind = it.kind where number == it.number }")
+                    files[name] = text.replace("told seen", f"told seen_{name}").replace("seen(", f"seen_{name}(") if name == "orc" else text
+                files["rules"] = files["rules"] + "layout seen { int number\n int kind }\nlayout seen_orc { int number\n int kind }\n"
+                header, source = compile_text(files, "t")
+                with tempfile.TemporaryDirectory() as folder:
+                    source = "\n".join(f"#define {e[2:].replace('=', ' ')}" for e in extra) + "\n" + source
+                    result = build_and_run(Path(folder), header, source, "t_start(); for (int n = 0; n < 4; n++) t_turn();" + show)
+                self.assertEqual(result.stderr, "")
+                answers.add(result.stdout)
+            self.assertEqual(len(answers), 1, (many, packing, near))
+            self.assertGreater(len(answers.pop()), 10)
+
+    def test_errors(self):
+        for rule, message in {
+            "when orc.all as o meets nobody.all as k within 1 { }": "not a group in memory",
+            "when orc.all as o meets keg.all as k { }": "expected 'within'",
+            "when orc.all as o meets keg.all as k within 1 { k.kind = 1 }": "cannot be changed",
+            "when orc.all as o meets keg.all as k within 1 { keg.all.kind = 1 }": "belongs to keg",
+            "when orc.all as o meets keg.all as k within 1 where kind == 1 { }": "unknown name 'kind'",
+        }.items():
+            files = {"main": self.MAIN.replace("TOGETHER", ""), "rules": rule + "\ndef update() { }\nlayout seen { int number\n int kind }"}
+            for name in ("orc", "keg"):
+                files[name] = self.THINGS.replace("ORC", name + "_thing").replace("PACKING", "item").replace("NEAR", "").replace(
+                    "MANY", "5").replace("SEED", "1").replace("when told seen as it { all.it.number.kind = it.kind }", "")
+            with self.subTest(rule=rule), self.assertRaises(CompileError) as caught:
+                compile_text(files, "t")
+            self.assertIn(message, str(caught.exception))
+
+
 class Errors(unittest.TestCase):
     CASES = {
         "def f(int health) -> int { return things.health.n }": "both a field and a variable",

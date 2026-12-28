@@ -59,6 +59,16 @@ class Promise:          # promises result >= 0
 
 
 @dataclass
+class Meeting:          # when orcs.all as orc meets kegs.all as keg within 1.5 where Q { ... }
+    groups: list        # two of them
+    items: list         # what they are called
+    within: object
+    where: object
+    body: list
+    line: int
+
+
+@dataclass
 class Program:
     constants: list
     layouts: list
@@ -68,6 +78,7 @@ class Program:
     uses: list          # (package, line)
     outside: list
     stories: list
+    meetings: list
 
 
 @dataclass
@@ -78,6 +89,7 @@ class Each:             # each gnomes as me at i where work < 0 { work = 5 }, al
     where: object
     body: list
     line: int
+    others: list = field(default_factory=list)
 
 
 @dataclass
@@ -229,6 +241,8 @@ class InOrder:          # in order source as letter at place { ... }
     body: list
     line: int
     nearest: object = None      # the one for which this is smallest comes first
+    others: list = field(default_factory=list)      # (group, item): lists that go along, so number 3 comes with number 3
+    has_bare_fields: bool = True    # after where, health is the health of the item
 
 
 @dataclass

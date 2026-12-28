@@ -18,7 +18,7 @@ from . import meaning
 from .checker import find_all
 from .errors import CompileError
 
-READS = (meaning.Place, meaning.Count, meaning.Part, meaning.InOrder, meaning.InPairs, meaning.Find)
+READS = (meaning.Place, meaning.Count, meaning.Part, meaning.InOrder, meaning.InPairs, meaning.Find, meaning.Along)
 WRITES = (meaning.Remove, meaning.Clear, meaning.Reset, meaning.Add, meaning.Load, meaning.Each)
 
 

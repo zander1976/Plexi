@@ -68,11 +68,11 @@ def reaches(text):
     found = []
     for block in program.outside:
         found.append(f"runs C code ({block.library}), which can do anything")
-    if next(find_all(program.functions + program.listeners, tree.Load), None):
+    if next(find_all(program.functions + program.listeners + program.stories + program.meetings, tree.Load), None):
         found.append("reads files")
-    if next(find_all(program.functions + program.listeners, tree.Save), None):
+    if next(find_all(program.functions + program.listeners + program.stories + program.meetings, tree.Save), None):
         found.append("writes files")
-    if next(find_all(program.functions + program.listeners, tree.Stop), None):
+    if next(find_all(program.functions + program.listeners + program.stories + program.meetings, tree.Stop), None):
         found.append("can stop the game")
     found += [f"uses the package {name}, so look at that too" for name, _ in program.uses]
     return found

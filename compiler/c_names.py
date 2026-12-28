@@ -17,7 +17,7 @@ def give_c_names(module):
     from . import meaning
     fields_taken = C_WORDS
     taken = C_WORDS | set(module.layouts) | {name + more for name in module.groups for more in ("_data", "_count")}
-    named = (meaning.Local, meaning.SetLocal, meaning.InOrder, meaning.InPairs, meaning.Find, meaning.Each, meaning.SetMine,
+    named = (meaning.Local, meaning.SetLocal, meaning.InOrder, meaning.Along, meaning.InPairs, meaning.Find, meaning.Each, meaning.SetMine,
              meaning.CountUp)
     local = lambda name: name + "_" if isinstance(name, str) and name in taken else name
     field = lambda name: name + "_" if name in fields_taken else name

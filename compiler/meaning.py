@@ -214,6 +214,15 @@ class Stop:
 
 
 @dataclass
+class Along:            # a second list that goes along with an InOrder or an Each
+    memory: str
+    item: str
+    type: str
+    is_sure: bool       # both always have the same number of items
+    line: int
+
+
+@dataclass
 class InOrder:
     memory: str
     item: str
@@ -222,6 +231,7 @@ class InOrder:
     where: object
     body: list
     nearest: object = None
+    others: list = field(default_factory=list)      # of Along
 
 
 @dataclass
@@ -260,6 +270,7 @@ class Each:             # every item changes only itself, and sees all others as
     place: object
     where: object
     body: list
+    others: list = field(default_factory=list)      # of Along
 
 
 @dataclass

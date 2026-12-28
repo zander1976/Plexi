@@ -22,7 +22,7 @@ ORDER = [lambda turns: turns]       # the tests put another one here, because th
 
 def called(programs):
     from .checker import find_all
-    return {call.name for program in programs.values() for call in find_all([program.functions, program.stories, program.listeners], tree.Call)}
+    return {call.name for program in programs.values() for call in find_all([program.functions, program.stories, program.listeners, program.meetings], tree.Call)}
 
 
 def named(program, name):

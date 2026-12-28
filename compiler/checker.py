@@ -293,7 +293,7 @@ class Checker:
     def add_mailboxes(self, file):
         program = self.programs[file]
         told = {node.layout: node.line for node in program.listeners if node.sender is None}
-        news = {node.message.name: node.line for node in find_all([program.functions, program.listeners, program.stories], tree.Announce)}
+        news = {node.message.name: node.line for node in find_all([program.functions, program.listeners, program.stories, program.meetings], tree.Announce)}
         for kind, wanted, words in (("told", told, f"{file}'s {{}} messages"), ("news", news, f"{file}'s {{}} news")):
             for layout, line in wanted.items():
                 if layout not in self.layouts:
@@ -301,7 +301,7 @@ class Checker:
                 name = f"{kind}_{layout}_"
                 self.add_group(file, tree.Group(name, MAILBOX, layout, "item", None, True, kind == "told", line))
                 self.shown[self.full_name(file, name)] = words.format(layout)
-        if news or program.listeners:
+        if news or program.listeners or program.meetings:
             self.talking.add(file)
 
     def add_turn(self, file):
@@ -309,12 +309,12 @@ class Checker:
         if file not in self.talking:
             return
         program = self.programs[file]
-        lines = [node.line for node in program.listeners + program.stories] or [1]
+        lines = [node.line for node in program.listeners + program.stories + program.meetings] or [1]
         if file == "main":
             raise CompileError(lines[0], "main gives the turns, so it cannot listen or announce. It can tell")
         update = next((f for f in program.functions if f.name == "update"), None)
         if update is None or update.params or update.returns:
-            raise CompileError(lines[0], "a file that listens, announces or has stories needs a 'def update() { }', which is its turn")
+            raise CompileError(lines[0], "a file that listens, announces, has stories or says what happens when two things meet needs a 'def update() { }', which is its turn")
         before, after = [], []
         for name in [g for g in self.groups if self.owners[g] == file and g.endswith("_")]:
             clear = tree.Clear(name if file == "main" else name[len(file) + 1:], update.line)
@@ -330,8 +330,36 @@ class Checker:
                 if self.find(file, group) not in self.groups:
                     raise CompileError(node.line, f"{node.sender} never announces '{node.layout}'")
             before.append(tree.InOrder(group, node.item, None, node.where, node.body, node.line))
+        after += [self.meeting(file, node) for node in program.meetings]
         update.body[:0] = before + after
         self.prefix[file] = len(before + after)
+
+    def meeting(self, file, node):
+        """Two things of different files meet, and a third file says what happens then. It is a loop in a loop: for each of the
+        first group in order, those of the second one that are near, the nearest first. In one group every pair comes once."""
+        names = [self.find(file, group) for group in node.groups]
+        for name, shown in zip(names, node.groups):
+            if name not in self.groups or self.groups[name].count is None:
+                raise CompileError(node.line, f"'{shown}' is not a group in memory")
+        one, other = node.items
+        here = tree.Path([one, self.place_of(names[0], node.line)], node.line)
+        where, places = node.where, (None, None)
+        if names[0] == names[1]:
+            places = ("first_", "second_")
+            once = tree.Binary("<", tree.Path([places[0]], node.line), tree.Path([places[1]], node.line), node.line)
+            where = once if where is None else tree.Binary("and", once, where, node.line)
+        inner = tree.InOrder(node.groups[1], other, places[1], where, node.body, node.line, tree.NearestTo(here, node.within), [], False)
+        return tree.InOrder(node.groups[0], one, places[0], None, [inner], node.line)
+
+    def place_of(self, name, line):
+        """The field that says where a thing in this group is."""
+        group = self.groups[name]
+        if group.near:
+            return group.near[0]
+        places = [f.name for f in self.layouts.get(group.type, []) if f.type == "vec3"]
+        if len(places) != 1:
+            raise CompileError(line, f"say where a thing in '{self.shown[name]}' is, where it is made: near by position")
+        return places[0]
 
     def lives(self, file, life):
         """The memory of this file that is gone when this is over."""
@@ -792,22 +820,41 @@ class FunctionChecker:
         before, fixed, resized = dict(self.locals), set(self.fixed), self.result.resizes
         self.new_local(node.item, group.type, node.line)
         self.fixed.add(node.item)
+        others = self.along(node, name, group)
         if node.place:
             self.new_local(node.place, "int", node.line)
             self.fixed.add(node.place)
         where = None
         if node.where is not None:
-            self.where_item = node.item
+            self.where_item = node.item if node.has_bare_fields else None
             where = self.one(node.where, "bool", node.line)
             self.where_item = None
         nearest = self.nearest(node, name, where)
         self.result.resizes = set()
         body = self.block(node.body)
-        if name in self.result.resizes:
-            raise CompileError(node.line, f"'{node.group}' cannot grow or shrink while going through it")
+        for full in [name] + [o.memory for o in others]:
+            if full in self.result.resizes:
+                raise CompileError(node.line, f"'{self.module.shown[full]}' cannot grow or shrink while going through it")
         self.result.resizes |= resized
         self.locals, self.fixed = before, fixed
-        return meaning.InOrder(name, node.item, group.type, node.place, where, body, nearest)
+        return meaning.InOrder(name, node.item, group.type, node.place, where, body, nearest, others)
+
+    def along(self, node, name, group):
+        """Lists that go along have to be equally long. If that is only known when it runs, the program looks then."""
+        others = []
+        for shown, item in node.others:
+            other, its = self.group_named(shown, node.line)
+            self.can_read(other, node.line)
+            if other == name:
+                raise CompileError(node.line, f"'{shown}' is there twice")
+            is_sure = not (group.is_room or its.is_room)
+            if is_sure and its.count != group.count:
+                raise CompileError(node.line, f"'{node.group}' has {group.count} items and '{shown}' has {its.count}, "
+                                              f"so they cannot go together")
+            self.new_local(item, its.type, node.line)
+            self.fixed.add(item)
+            others.append(meaning.Along(other, item, its.type, is_sure, node.line))
+        return others
 
     def each(self, node):
         """All items at once. Whatever the body does, it can only change the item itself, so nobody gets in the way."""
@@ -824,6 +871,7 @@ class FunctionChecker:
         if node.item:
             del self.locals[item]
             self.new_local(item, group.type, node.line)
+        others = self.along(node, name, group)
         if node.place:
             self.new_local(node.place, "int", node.line)
         self.fixed = set(self.locals)           # everything from outside is shared by all of them
@@ -834,7 +882,7 @@ class FunctionChecker:
         self.result.resizes |= resized
         self.mine = None
         self.locals, self.fixed = before, fixed
-        return meaning.Each(name, item, group.type, node.place, where, body)
+        return meaning.Each(name, item, group.type, node.place, where, body, others)
 
     def only_mine(self, line, what):
         if self.mine:
@@ -843,13 +891,7 @@ class FunctionChecker:
     def nearest_to(self, node, name, item, where):
         """nearest to here. If memory is near by a kind and the question asks for one, that helps to find it."""
         group = self.module.groups[name]
-        if group.near:
-            field = group.near[0]
-        else:
-            places = [f.name for f in self.module.layouts.get(group.type, []) if f.type == "vec3"]
-            if len(places) != 1:
-                raise CompileError(node.line, f"say where a thing in '{self.module.shown[name]}' is, where it is made: near by position")
-            field = places[0]
+        field = self.module.place_of(name, node.line)
         place = self.one(node.nearest.place, "vec3", node.line)
         within = None if node.nearest.within is None else self.one(node.nearest.within, "float", node.line)
         for value in (place, within):

@@ -56,6 +56,14 @@ MAYBE static inline void full_(int32_t count, int32_t room, const char *name, co
     }
 }
 
+MAYBE static inline void equally_long_(int32_t a, int32_t b, const char *first, const char *second, const char *where)
+{
+    if (a != b) {
+        fprintf(stderr, "%s: %s has %d items and %s has %d, so they cannot go together\\n", where, first, a, second, b);
+        exit(1);
+    }
+}
+
 MAYBE static inline text part_(const uint8_t *data, int32_t count, int32_t start, int32_t length,
                          const char *name, const char *where)
 {
@@ -154,13 +162,15 @@ class Emitter:
         self.named = {n.memory for n in find_all(module.functions, meaning.Find) if n.names}
         self.named |= {n.target.memory for n in find_all(module.functions, meaning.SetPlace) if n.names}
         self.functions = {f.name: f for f in module.functions}
-        self.near = {n.memory for n in find_all(module.functions, meaning.Find) if self.uses_near(n)}
+        self.near = {n.memory for n in find_all(module.functions, (meaning.Find, meaning.InOrder)) if self.uses_near(n)}
         self.promising = {f.name for f in module.functions if f.promises}
         self.searched = {n.memory for n in find_all(module.functions, meaning.InPairs)}
         self.searched |= {n.group for n in find_all(module.functions, meaning.Sum) if n.group}
 
     def uses_near(self, find):
-        return isinstance(find.nearest, meaning.NearestTo) and bool(self.module.groups[find.memory].near) and not find.names
+        is_far = isinstance(find, meaning.InOrder) and isinstance(find.nearest, meaning.NearestTo) and find.nearest.within is None
+        return isinstance(find.nearest, meaning.NearestTo) and bool(self.module.groups[find.memory].near) and not is_far and \
+            not getattr(find, "names", None)
 
     def reached(self, value):
         """Every node in here, and in all functions that this can end up in."""
@@ -392,8 +402,8 @@ class Emitter:
 
     def all_ready(self, value):
         """Before many cores look at the same memory, everything that helps to find things there has to be ready."""
-        finds = [n for n in self.reached(value) if isinstance(n, meaning.Find)]
-        return [self.names_ready(n) for n in sorted({f.memory for f in finds if f.names})] + \
+        finds = [n for n in self.reached(value) if isinstance(n, (meaning.Find, meaning.InOrder))]
+        return [self.names_ready(n) for n in sorted({f.memory for f in finds if getattr(f, "names", None)})] + \
             [self.near_ready(n) for n in sorted({f.memory for f in finds if self.uses_near(f)})]
 
     def find_touching(self, name):
@@ -587,6 +597,7 @@ class FunctionEmitter:
         what is new is kept apart until everyone is done."""
         emitter, name, kind = self.emitter, node.memory, c_type(node.type)
         self.write(*emitter.all_ready([node.where, node.body]))
+        self.equally_long(node)
         fields = list(dict.fromkeys(n.fields[0] for n in find_all(node.body, meaning.SetMine)))
         sends = list(dict.fromkeys(n.memory for n in find_all(node.body, meaning.Add)))
         look = (meaning.Place, meaning.InOrder, meaning.Find, meaning.InPairs, meaning.Part)
@@ -599,7 +610,7 @@ class FunctionEmitter:
         self.sending = {memory: f"box{i}_" for i, memory in enumerate(sends)}
         row = node.place or "row_"
         self.known |= {row: "int32_t", node.item: kind}
-        self.write(f"MAYBE {kind} {node.item} = {emitter.whole_item(name, row)};")
+        self.write(f"MAYBE {kind} {node.item} = {emitter.whole_item(name, row)};", *[line.strip() for line in self.others(node, row)])
         if node.where:
             self.write(f"if ({self.condition(node.where)}) {{")
             self.block(node.body)
@@ -611,7 +622,7 @@ class FunctionEmitter:
         body, self.out, self.depth, self.known, sending = self.out, outer, depth, known, self.sending
         self.sending = {}
         text = "\n".join(body)
-        given = [v for v in known if re.search(rf"(?<![\w.]){v}(?!\w)", text) and v not in (row, node.item)]
+        given = [v for v in known if re.search(rf"(?<![\w.]){v}(?!\w)", text) and v not in (row, node.item, *[o.item for o in node.others])]
         made = [f"static boxes_ {worker}{box};" for box in sending.values()]
         if is_apart:
             types = {f.name: kept_type(f.type) for f in emitter.module.layouts[node.type]}
@@ -727,11 +738,12 @@ class FunctionEmitter:
     def in_order(self, node):
         place = node.place or self.temp()
         self.known |= {place: "int32_t", node.item: c_type(node.type)}
+        self.equally_long(node)
         if node.nearest:
             self.in_turns(node, place)
             return
         self.write(f"for (int32_t {place} = 0; {place} < {node.memory}_count; {place}++) {{",
-                   f"    MAYBE const {c_type(node.type)} {node.item} = {self.emitter.whole_item(node.memory, place)};")
+                   f"    MAYBE const {c_type(node.type)} {node.item} = {self.emitter.whole_item(node.memory, place)};", *self.others(node, place))
         if node.where:
             self.depth += 1
             self.write(f"if (!({self.condition(node.where)})) continue;")
@@ -739,11 +751,21 @@ class FunctionEmitter:
         self.block(node.body)
         self.write("}")
 
+    def equally_long(self, node):
+        for other in node.others:
+            self.known[other.item] = c_type(other.type)
+            if not other.is_sure:
+                shown = self.emitter.module.shown
+                self.write(f'equally_long_({node.memory}_count, {other.memory}_count, "{shown[node.memory]}", {self.where(other.memory, other.line)});')
+
+    def others(self, node, place):
+        return [f"    MAYBE const {c_type(o.type)} {o.item} = {self.emitter.whole_item(o.memory, place)};" for o in node.others]
+
     def in_turns(self, node, place):
         """Who comes and who comes first is decided before the first one comes."""
         near = node.nearest if isinstance(node.nearest, meaning.NearestTo) else None
         turns, here, limit, turn = self.temp(), self.temp(), self.temp(), self.temp()
-        item = f"MAYBE const {c_type(node.type)} {node.item} = {self.emitter.whole_item(node.memory, place)};"
+        items = [f"    MAYBE const {c_type(node.type)} {node.item} = {self.emitter.whole_item(node.memory, place)};", *self.others(node, place)]
         self.write("{")
         self.depth += 1
         if near:
@@ -751,8 +773,10 @@ class FunctionEmitter:
             if near.within is not None:
                 self.write(f"float {limit} = {self.value(near.within)};", f"{limit} = {limit} >= 0 ? {limit} * {limit} : -1.0f;")
             self.known |= {here: "vec3", limit: "float"}
-        self.write(f"__attribute__((cleanup(drop_numbers_))) numbers_ {turns} = make_numbers_({node.memory}_count);",
-                   f"for (int32_t {place} = 0; {place} < {node.memory}_count; {place}++) {{", "    " + item)
+        loop = f"for (int32_t {place} = 0; {place} < {node.memory}_count; {place}++) {{"
+        if near and self.emitter.uses_near(node):
+            loop = f"for (int32_t {place}; ({place} = near_next_(&{self.walk(node, here, limit)}, {limit})) >= 0;) {{"
+        self.write(f"__attribute__((cleanup(drop_numbers_))) numbers_ {turns};", f"begin_numbers_(&{turns});", loop, *items)
         self.depth += 1
         if node.where:
             self.write(f"if (!({self.condition(node.where)})) continue;")
@@ -766,7 +790,7 @@ class FunctionEmitter:
         self.write(f"give_number_(&{turns}, {turn}, {place});")
         self.depth -= 1
         self.write("}", f"sort_numbers_(&{turns});", f"for (int32_t {turn} = 0; {turn} < {turns}.count; {turn}++) {{",
-                   f"    const int32_t {place} = {turns}.items[{turn}].at;", "    " + item)
+                   f"    const int32_t {place} = {turns}.items[{turn}].at;", *items)
         self.block(node.body)
         self.write("}")
         self.depth -= 1
@@ -817,14 +841,7 @@ class FunctionEmitter:
         if node.names:
             loop, same = self.named_loop(node, at)
         elif self.emitter.uses_near(node):
-            walk, wanted = self.temp(), "NULL"
-            if near.kind is not None:
-                wanted = self.temp()
-                self.write(f"const int32_t {wanted} = {self.value(near.kind)};")
-                wanted = f"&{wanted}"
-            self.write(self.emitter.near_ready(name),
-                       f"near_walk_ {walk} = near_begin_(&{name}_by_, {name}_count, {here}, {wanted}, {limit});")
-            loop = f"for (int32_t {at}; ({at} = near_next_(&{walk}, {best})) >= 0;) {{"
+            loop = f"for (int32_t {at}; ({at} = near_next_(&{self.walk(node, here, limit)}, {best})) >= 0;) {{"
         else:
             loop = self.loop(name, at)
         self.write(loop, f"    MAYBE const int32_t {place} = {at};", f"    MAYBE const {kind} {node.item} = {self.emitter.whole_item(name, at)};")
@@ -841,6 +858,17 @@ class FunctionEmitter:
         self.depth -= 1
         self.write("}")
         self.what_was_found(node, found, place)
+
+    def walk(self, node, here, limit):
+        """Goes from what is near to what is far. Returns what C calls it."""
+        name, walk, wanted = node.memory, self.temp(), "NULL"
+        if node.nearest.kind is not None:
+            wanted = self.temp()
+            self.write(f"const int32_t {wanted} = {self.value(node.nearest.kind)};")
+            wanted = f"&{wanted}"
+        self.write(self.emitter.near_ready(name),
+                   f"near_walk_ {walk} = near_begin_(&{name}_by_, {name}_count, {here}, {wanted}, {limit});")
+        return walk
 
     def what_was_found(self, node, found, place):
         name, kind = node.memory, c_type(node.type)
@@ -895,7 +923,7 @@ class FunctionEmitter:
         # Several files can look for names in the same memory, so all of that must be ready before they start.
         self.write(*map(self.emitter.names_ready, sorted(self.emitter.named)))
         # What only its owner looks at can wait until it does, because it may move first.
-        shared = {n.memory for f in self.emitter.module.functions for n in find_all(f, meaning.Find) if self.emitter.uses_near(n)
+        shared = {n.memory for f in self.emitter.module.functions for n in find_all(f, (meaning.Find, meaning.InOrder)) if self.emitter.uses_near(n)
                   and (f.file != self.emitter.module.owners[n.memory] or f.name.endswith("_past_"))}
         self.write(*map(self.emitter.near_ready, sorted(shared)))
         turns, took = self.temp(), self.temp()

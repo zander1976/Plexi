@@ -216,7 +216,7 @@ class Checker:
     def tell_story(self, name):
         """Its variables are only known when it has been checked. Then they become fields, and the story a function."""
         node, file = self.stories[name], self.owners[name]
-        checked = meaning.Function(f"{name}_move_", [tree.Field("int", story.ROW, node.line)], None, file)
+        checked = meaning.Function(f"{name}_move_", [tree.Field("int", story.ROW, node.line)], None, file, line=node.line)
         checker = FunctionChecker(self, tree.Function(node.name, node.params, None, node.body, node.line, []), checked)
         checker.kept = {}
         checker.run()
@@ -495,7 +495,7 @@ class Checker:
         source = self.sources[name]
         self.in_progress.append(name)
         file = self.owners[name]
-        checked = meaning.Function(name, source.params, source.returns, file)
+        checked = meaning.Function(name, source.params, source.returns, file, line=source.line)
         self.go_through([file], lambda _: FunctionChecker(self, source, checked).run())
         self.in_progress.pop()
         self.done[name] = checked

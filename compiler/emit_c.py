@@ -484,7 +484,7 @@ class FunctionEmitter:
         self.out = []
         self.temps = 0
         self.depth = 0
-        self.at = 1                 # the line of tiny this is about
+        self.at = function.line     # the line of tiny this is about
         self.inside = []            # lines that must run again for each row, before the value can be used
         self.sending = {}           # inside each: memory -> the box where new items wait
         self.before = []            # functions that do some rows of a group
@@ -497,7 +497,7 @@ class FunctionEmitter:
         body = [f"    (void){p.name};" for p in self.function.params if not re.search(rf"\b{p.name}\b", text)] + \
             ["    " + line for line in self.out]
         part = "does_" if self.function.promises else ""
-        lines = self.before + [self.emitter.signature(self.function, part), "{"] + body + ["}", ""]
+        lines = self.before + [self.lined(self.emitter.signature(self.function, part)), "{"] + body + ["}", ""]
         return lines + (self.checks() if part else [])
 
     def checks(self):
@@ -514,7 +514,7 @@ class FunctionEmitter:
         if result:
             self.write("return result;")
         back = "return " if result else ""
-        return [self.emitter.signature(function, "asked_"), "{", "    (void)asker_;", *["    " + line for line in self.out], "}", "",
+        return [self.lined(self.emitter.signature(function, "asked_")), "{", "    (void)asker_;", *["    " + line for line in self.out], "}", "",
                 self.emitter.signature(function), "{", f"    {back}{name}_asked_({', '.join(args + [self.quoted('C code')])});", "}", ""]
 
     def check(self, promises):

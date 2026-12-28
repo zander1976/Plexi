@@ -24,7 +24,7 @@ from compiler.report import goes_outside
 from play import HERE, home, write_c
 
 XCODE = Path("/Applications/Xcode.app/Contents/Developer")
-WHAT_C_DOES = {"touching.c": "(finding what touches)", "threads.c": "(sharing work between cores)", "near.c": "(finding what is near)", "names.c": "(finding by name)", "memory.c": "(moving memory)",
+WHAT_C_DOES = {"touching.c": "(finding what touches)", "threads.c": "(sharing work between cores)", "near.c": "(finding what is near)", "names.c": "(finding by name)", "memory.c": "(moving memory)", "clock.c": "(the clock)", "each.c": "(what a group sends)",
                "everything.c": "(files)", "files.c": "(files)", "promises.c": "(promises)"}
 RUNS = 5
 

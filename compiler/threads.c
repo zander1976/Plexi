@@ -153,7 +153,7 @@ static int64_t share_(job_ *job, int64_t expected)
 
 /* Does something for every row. weight is how many items one row stands for.
  * took remembers how much work it was the last time, and starts at 0. */
-MAYBE static void each_row_(void (*work)(int32_t, int32_t, const void *), const void *given, int32_t count,
+MAYBE static __attribute__((noinline)) void each_row_(void (*work)(int32_t, int32_t, const void *), const void *given, int32_t count,
                             int32_t weight, int64_t *took)
 {
 #ifdef TINY_THREADS

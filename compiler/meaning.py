@@ -341,6 +341,7 @@ class Function:
     changes: bool = False       # memory, itself or through what it calls
     shrinks: set = field(default_factory=set)       # groups it can take something out of
     resizes: set = field(default_factory=set)       # groups whose count this can change, and searches it can do
+    line: int = 1
 
 
 @dataclass

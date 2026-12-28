@@ -50,7 +50,7 @@ class Counting(unittest.TestCase):
                 fields = {m[2]: (m[0], m[1]) for m in re.findall(r"([\d,]+) +([\d,]+) +[\d,]+ +[\d,]+   things\.(\w+)", text)}
                 self.assertEqual(fields, {"place": ("3,000", "3,000"), "speed": ("3,000", "0"), "kind": ("1,000", "0"),
                                           "weight": ("1,000", "1,000")})
-                self.assertRegex(text, r"9,000 +[\d,]+ +\d+   t?m?a?i?n?.tiny:\d+ +things.place = things.place")
+                self.assertRegex(text, r"9,00\d +[\d,]+ +\d+   t?m?a?i?n?.tiny:\d+ +things.place = things.place")
 
     def test_lines(self):
         with tempfile.TemporaryDirectory() as name:

@@ -79,10 +79,11 @@ def assembly(path, extra=()):
 
 def take_apart(text):
     """{function: Function}. An instruction belongs to the line of tiny that it came from, also if that is a function in between."""
-    functions, now, line = {}, None, None
+    functions, now, line, name = {}, None, None, None
     for row in text.splitlines():
         if re.match(r"_?[A-Za-z]\w*:", row) and not re.match(r"(Lfunc|Ltmp|LBB|Lloh|l_)", row):
-            now, line = functions.setdefault(row.split(":")[0].removeprefix("_"), Function()), None
+            name = row.split(":")[0].removeprefix("_")
+            now, line = functions.setdefault(name, Function()), None
         elif now is None or not row.startswith("\t") or row.lstrip().startswith((";", "#", "//")):
             continue
         elif row.startswith("\t.loc"):
@@ -94,7 +95,7 @@ def take_apart(text):
         else:
             code = re.sub(r"\s*(;|##|//).*", "", row).strip().replace("\t", " ")
             now.lines[line].append(code)
-            now.uses[line] |= {name for name in re.findall(r"\b_([A-Za-z_]\w*)", code)}
+            now.uses[line] |= set(re.findall(r"\b_([A-Za-z_]\w*)", code)) - {name}         # a jump inside itself says nothing
     return functions
 
 

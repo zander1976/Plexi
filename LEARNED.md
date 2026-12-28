@@ -28,6 +28,11 @@
 - **We know how hard our own game is.** A robot played a million steps of `keg`. The second wave was a wall, and whoever got past it
   always won. No bug was found that way, but the game became better.
 
+- **A matrix is a grid of numbers.** It is four things with a name: right, up, back and place. In all of `examples/village` nobody
+  asks for a number in one. And with `m.place` there is no question if rows or columns come first.
+- **Sine is sine.** Every computer has its own, and they differ in the last bit. Then a game in a browser is another game. So
+  `packages/space` works it out itself.
+
 ## What worked better than expected
 - `keg` was written in one go, and all checks of its robot held the first time it ran: nobody lost, no gold below zero, no two
   gadgets in one place. The compiler said no nine times before that. Four of those were about names.
@@ -43,8 +48,9 @@
 2. **The closest one of a kind.** Solved with `near by` and `each`. First we made a package for it, and that was the wrong
    place: the game had to copy everyone into it every step, and only one core could ask. How things are found belongs
    where memory is made. 3,200 orcs and gnomes take 0.5 ms a step now, and 4.2 ms without all this.
-3. **Names get in each other's way.** `where number == number` cannot be said (`named number` can), a variable cannot be called `beer` if
-   there is a file `beer`, and a memory `now` in main takes that name from everyone.
+3. **Names get in each other's way.** `where number == number` cannot be said (`named number` can), and a variable cannot be
+   called `beer` if there is a file `beer`. A memory `now` in main took that name from everyone, even from a package. That is solved.
+   The compiler said no four times to `village`, and every time it was about a name: `room`, `part`, `to` and `gnomes`.
 4. **A long line can only go on inside `( )`.**
    `keg` hit both again: a layout `shake` means that nobody can have a variable `shake`. This is now what costs the most time.
 5. **And then.** Solved with `story`. `jam` is made of nine of them, and there is no state or timer by hand. The best part

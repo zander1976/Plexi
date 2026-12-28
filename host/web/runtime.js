@@ -17,6 +17,7 @@ function wakeGame(bytes, { files = {}, keep = null, outside = {}, kinds = {}, bo
     };
     const read = {
         vec3: (at) => { const v = new Float32Array(memory.buffer, at, 3); return { x: v[0], y: v[1], z: v[2] }; },
+        vec4: (at) => new Float32Array(memory.buffer, at, 4), mat4: (at) => new Float32Array(memory.buffer, at, 16),
         text: textAt, bool: (x) => x !== 0, int: (x) => x, float: (x) => x,
     };
     const host = {

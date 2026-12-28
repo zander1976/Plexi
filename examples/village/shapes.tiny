@@ -1,0 +1,27 @@
+// Questions about blocks and light. Nothing here remembers anything.
+//
+// A block is one mat4: pose.right, pose.up and pose.back are its sides, so they also say how big it is. pose.place is its middle.
+
+layout block {
+    mat4 pose
+    vec3 color
+}
+
+// How bright something is that points this way. The sun is behind your shoulder, and the sky gives some light too.
+def light(vec3 side) -> float {
+    ahead = space.way(side)
+    sun = space.along(ahead, vec3(-0.45, 0.78, 0.44))
+    when sun < 0 { sun = 0 }
+    return 0.5 + ahead.y * 0.1 + sun * 0.5
+}
+
+// A block that stands on this place of something else.
+def on(mat4 what, vec3 foot, vec3 size) -> mat4 {
+    return what * mat4(vec3(size.x, 0, 0), vec3(0, size.y, 0), vec3(0, 0, size.z), foot + vec3(0, size.y / 2, 0))
+}
+
+// Something that can swing around this place of something else, like an arm at a shoulder.
+def joint(mat4 what, vec3 here, vec3 axis, float turns) -> mat4 { return what * space.moved(here) * space.turned(axis, turns) }
+
+// Standing upright, with its front this way.
+def standing(vec3 here, vec3 ahead) -> mat4 { return space.facing(here, here + vec3(ahead.x, 0, ahead.z)) }

@@ -1,0 +1,102 @@
+// Moving, turning and looking in three dimensions.
+//
+// A mat4 says where something is and how it stands: which way its right side, its top and its back point, and its place.
+// The rightmost one happens first. So this is a small box, that is turned, and then put on the table:
+//
+//     table * space.moved(vec3(0, 1, 0)) * space.turned(vec3(0, 1, 0), 0.125) * space.sized(vec3(0.2, 0.2, 0.2))
+//
+// y is up. A turn is counted in whole turns: 0.25 is a quarter, and 1 is back where you were. Seen from where the axis points
+// to, it goes against the clock.
+//
+// Sine and the others are worked out here, and not by the computer it runs on. So they are the same everywhere, to the last bit.
+
+// Numbers
+
+def rest_of(float turns) -> float {                 // whole turns bring you nowhere, so from -1 to 1 is left
+    promises result > -1 and result < 1
+    out = 0.0                                       // a bigger one is always whole, because a float has no room for more
+    when turns > -8388608 and turns < 8388608 { out = turns - as_float(as_int(turns)) }
+    return out
+}
+
+def sine(float turns) -> float {
+    t = rest_of(turns)
+    when t > 0.5 { t = t - 1 }
+    when t < -0.5 { t = t + 1 }
+    when t > 0.25 { t = 0.5 - t }                   // the second quarter is the first one backwards
+    when t < -0.25 { t = -0.5 - t }
+    x = t * 6.2831853                               // how far that is around a circle, if the middle is 1 away
+    s = x * x
+    return x * (1 + s * (-0.16666667 + s * (0.0083333333 + s * (-0.00019841270 + s * (0.0000027557319 - s * 0.000000025052108)))))
+}
+
+def cosine(float turns) -> float { return sine(rest_of(turns) + 0.25) }
+
+// Ways. A way is a vec3 that is 1 long.
+
+def along(vec3 a, vec3 b) -> float { return a.x * b.x + a.y * b.y + a.z * b.z }     // how much two ways are the same
+
+def across(vec3 a, vec3 b) -> vec3 {                // the way that is square to both
+    return vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+}
+
+def length(vec3 v) -> float { return root(along(v, v)) }
+
+def way(vec3 v) -> vec3 {                           // the same way, but 1 long. Nowhere stays nowhere
+    size = length(v)
+    out = vec3(0, 0, 0)
+    when size > 0 { out = v / size }
+    return out
+}
+
+// Things
+
+def still() -> mat4 { return mat4(vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1), vec3(0, 0, 0)) }
+
+def moved(vec3 by_how_much) -> mat4 { return mat4(vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1), by_how_much) }
+
+def sized(vec3 size) -> mat4 { return mat4(vec3(size.x, 0, 0), vec3(0, size.y, 0), vec3(0, 0, size.z), vec3(0, 0, 0)) }
+
+def turned(vec3 axis, float turns) -> mat4 {
+    a = way(axis)
+    s = sine(turns)
+    c = cosine(turns)
+    k = 1 - c
+    return mat4(vec3(a.x * a.x * k + c, a.x * a.y * k + a.z * s, a.x * a.z * k - a.y * s),
+                vec3(a.x * a.y * k - a.z * s, a.y * a.y * k + c, a.y * a.z * k + a.x * s),
+                vec3(a.x * a.z * k + a.y * s, a.y * a.z * k - a.x * s, a.z * a.z * k + c), vec3(0, 0, 0))
+}
+
+// Standing here, with its front to the goal and its head up.
+def facing(vec3 here, vec3 goal) -> mat4 {
+    back = way(here - goal)
+    right = way(across(vec3(0, 1, 0), back))
+    when along(right, right) < 0.5 { right = vec3(1, 0, 0) }        // straight up or down, so any side will do
+    return mat4(right, across(back, right), back, here)
+}
+
+// The one that brings everything back. Not for a lens, and not for something without any size.
+def undone(mat4 m) -> mat4 {
+    a = across(m.up, m.back)
+    b = across(m.back, m.right)
+    c = across(m.right, m.up)
+    size = along(m.right, a)
+    a = a / size
+    b = b / size
+    c = c / size
+    return mat4(vec3(a.x, b.x, c.x), vec3(a.y, b.y, c.y), vec3(a.z, b.z, c.z),
+                vec3(-along(a, m.place), -along(b, m.place), -along(c, m.place)))
+}
+
+// Looking. A camera is lens * seen_from: first where things are for the eye, then where that is on the screen.
+
+def seen_from(vec3 eye, vec3 goal) -> mat4 { return undone(facing(eye, goal)) }
+
+// How much you see from top to bottom, in turns. The shape is how wide the picture is for how high it is.
+def lens(float turns, float shape, float near, float far) -> mat4 {
+    expects turns > 0 and turns < 0.5 and shape > 0
+    expects near > 0 and far > near
+    f = cosine(turns / 2) / sine(turns / 2)
+    return mat4(vec4(f / shape, 0, 0, 0), vec4(0, f, 0, 0), vec4(0, 0, (far + near) / (near - far), -1),
+                vec4(0, 0, 2 * far * near / (near - far), 0))
+}

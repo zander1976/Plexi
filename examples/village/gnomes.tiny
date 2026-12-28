@@ -1,0 +1,52 @@
+// Everyone who walks. Nobody here knows what a gnome looks like, only where he is and where he goes.
+
+constant how_many = 40
+
+layout gnome {
+    int   number                                    // you are 0
+    vec3  place
+    vec3  ahead                                     // where his nose points
+    vec3  goal
+    float speed
+    float walked                                    // how far in all, and his legs follow that
+}
+
+memory { all = room for 40 gnome, packed by field }
+
+def start() {
+    clear all
+    i = 0
+    repeat until i == how_many {
+        here = land.on_ground(vec3(luck(i, 1) - 0.5, 0, luck(i, 2) - 0.5) * 36)
+        when i == 0 { here = land.on_ground(vec3(3, 0, 14)) }
+        add gnome(i, land.beside(here), vec3(0, 0, -1), here, 0, 0) to all
+        i = i + 1
+    }
+}
+
+def next_goal(int who, float walked) -> vec3 {
+    when_asked = as_int(walked * 10)
+    return vec3(luck(who, when_asked) - 0.5, 0, luck(when_asked, who) - 0.5) * 50
+}
+
+def update() {
+    when main.again { start() }
+    each all as me {
+        wanted = 0.045 + luck(me.number, 9) * 0.03
+        gap = me.goal - me.place
+        gap = vec3(gap.x, 0, gap.z)
+        when me.number == 0 {
+            wanted = main.forward * 0.09
+            ahead = space.turned(vec3(0, 1, 0), -main.aside * 0.007) * me.ahead
+        }
+        when me.number > 0 {
+            ahead = space.way(me.ahead + space.way(gap) * 0.06)
+            when space.length(gap) < 1 or luck(me.number, main.ticks) < 0.002 { goal = next_goal(me.number, me.walked) }
+        }
+        speed = me.speed + (wanted - me.speed) * 0.12
+        next = land.on_ground(land.beside(me.place + me.ahead * me.speed))
+        when next.y > 0.3 { place = next }          // nobody likes to swim
+        when next.y <= 0.3 { goal = vec3(0, 0, 0) }
+        walked = me.walked + me.speed
+    }
+}

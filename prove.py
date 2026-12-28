@@ -12,7 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from compiler import CompileError, emit, meaning, read_files, understand
+from compiler import CompileError, emit, matrix, meaning, read_files, understand
 from compiler.checker import find_all
 
 TRIES = 300000
@@ -226,7 +226,7 @@ def main():
         return 1
     # What together made are copies of functions that are here already.
     functions = [f for f in module.functions if f.name not in module.hidden and
-                 (f.promises or any(b.name in ("divided", "rest") for b in find_all(f.body, meaning.Basic)) or any(c.name in {g.name for g in module.functions if any(p.is_expected for p in g.promises)}
+                 (f.promises or any(b.name in {"divided", "rest"} | matrix.PARTS for b in find_all(f.body, meaning.Basic)) or any(c.name in {g.name for g in module.functions if any(p.is_expected for p in g.promises)}
                                     for c in find_all(f.body, meaning.Call)))]
     broken = 0
     with tempfile.TemporaryDirectory() as folder:
@@ -236,7 +236,7 @@ def main():
             print(f"{mark:<4}{module.shown[function.name]:<28}{words}", flush=True)
             broken += mark == "NO"
     if not functions:
-        print("Nothing here expects or promises anything yet, or divides ints.")
+        print("Nothing here expects or promises anything yet, divides ints, or looks up a part of a vector.")
     return 1 if broken else 0
 
 

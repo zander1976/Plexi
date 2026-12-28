@@ -64,6 +64,46 @@
         pen.textBaseline = base;
         pen.fillText(what, x, y);
     };
+    // Solids are drawn on a canvas of their own by the graphics card, and that goes in the picture like any other thing.
+    // The card reads the group as it is in memory: one quad after another, and it makes the corners itself.
+    let solid = null, isFirst = true;
+    const wakeSolid = () => {
+        const own = document.createElement("canvas"), gl = own.getContext("webgl2", { antialias: true, alpha: true });
+        if (!gl) throw new Error("this browser has no WebGL 2, and solids need that");
+        const program = gl.createProgram();
+        for (const [kind, text] of [[gl.VERTEX_SHADER, `#version 300 es
+            uniform mat4 camera;
+            layout(location = 0) in vec3 a; layout(location = 1) in vec3 b; layout(location = 2) in vec3 c; layout(location = 3) in vec3 d;
+            layout(location = 4) in vec3 color;
+            flat out vec3 paint;
+            void main() {
+                int k = gl_VertexID;
+                paint = color;
+                gl_Position = camera * vec4(k == 0 ? a : k == 1 ? b : k == 2 ? c : d, 1.0);
+            }`], [gl.FRAGMENT_SHADER, `#version 300 es
+            precision mediump float;
+            flat in vec3 paint;
+            out vec4 seen;
+            void main() { seen = vec4(paint, 1.0); }`]]) {
+            const shader = gl.createShader(kind);
+            gl.shaderSource(shader, text);
+            gl.compileShader(shader);
+            if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(shader));
+            gl.attachShader(program, shader);
+        }
+        gl.linkProgram(program);
+        gl.useProgram(program);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        for (let i = 0; i < 5; i++) {
+            gl.enableVertexAttribArray(i);
+            gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 60, i * 12);
+            gl.vertexAttribDivisor(i, 1);
+        }
+        gl.enable(gl.DEPTH_TEST);
+        // A phone can take the graphics card away. Then all of this is made again for the next picture.
+        own.addEventListener("webglcontextlost", () => { solid = null; });
+        return { own, gl, camera: gl.getUniformLocation(program, "camera") };
+    };
     return {
         raylib_begin(width, height, title, color) {
             wide = width;
@@ -75,6 +115,7 @@
                 canvas.height = h;
             }
             last = "";
+            isFirst = true;
             pen.setTransform(1, 0, 0, 1, 0, 0);
             paint(color);
             pen.fillRect(0, 0, w, h);
@@ -110,6 +151,21 @@
                 }
                 pen.fill();
             }
+        },
+        raylib_solids(camera, { count, floats }) {
+            solid = solid || wakeSolid();
+            const { own, gl } = solid, w = Math.max(1, Math.round(wide * size)), h = Math.max(1, Math.round(high * size));
+            if (own.width !== w || own.height !== h) {
+                own.width = w;
+                own.height = h;
+            }
+            gl.viewport(0, 0, w, h);
+            gl.clear(gl.COLOR_BUFFER_BIT | (isFirst ? gl.DEPTH_BUFFER_BIT : 0));
+            isFirst = false;
+            gl.uniformMatrix4fv(solid.camera, false, camera);
+            gl.bufferData(gl.ARRAY_BUFFER, floats, gl.STREAM_DRAW);
+            gl.drawArraysInstanced(gl.TRIANGLE_FAN, 0, 4, count);
+            pen.drawImage(own, 0, 0, wide, high);
         },
         raylib_circle(middle, far, color) {
             if (!(far > 0)) return;

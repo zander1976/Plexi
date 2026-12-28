@@ -7,7 +7,8 @@
 //     raylib.circle(raylib.mouse(), 20, vec3(1, 0, 0))
 //     raylib.show()
 
-// Something flat with four corners, in the order you would walk around it. Give a whole group of these at once.
+// Something flat with four corners, in the order you would walk around it. Give a whole group of these at once: to quads if
+// the corners are on the screen, and to solids if they are somewhere in a world.
 layout quad {
     vec3 a
     vec3 b
@@ -23,6 +24,7 @@ outside raylib {
 
     def box(vec3 corner, float width, float height, vec3 color)
     def quads(many quad all)                                    // thousands of these are fine
+    def solids(mat4 camera, many quad all)                      // what is behind something else is hidden. See packages/space
     def circle(vec3 middle, float size, vec3 color)             // size is from the middle to the edge
     def ring(vec3 middle, float size, float thick, vec3 color)
     def line(vec3 start, vec3 finish, float thick, vec3 color)

@@ -46,6 +46,155 @@ def build_and_run(folder, header, source, main):
     return subprocess.run([folder / "run"], capture_output=True, text=True)
 
 
+MATRIX = """
+layout body { mat4 pose
+ vec4 paint
+ int number }
+memory {
+    bodies = 3 body, packed by PACKING
+    poses  = 2 mat4, packed by PACKING
+    camera = mat4, packed by PACKING
+}
+def fill() {
+    camera = mat4(vec3(1, 2, 3), vec3(4, 5, 6), vec3(7, 8, 9), vec3(10, 11, 12))
+    poses.1 = mat4(vec4(2, 0, 0, 5), vec4(0, 3, 0, 6), vec4(0, 0, 4, 7), vec4(1, 2, 3, 8))
+    bodies.pose = camera
+}
+"""
+
+
+class Matrices(unittest.TestCase):
+    """Compared with the numbers in a plain grid in C: m[column][row]."""
+
+    def says(self, code, main, wanted):
+        for packing in ("item", "field"):
+            with self.subTest(packing=packing):
+                result = run(MATRIX.replace("PACKING", packing) + code, "t_fill();\n" + main, packing)
+                self.assertEqual((result.stdout + result.stderr).strip(), wanted)
+
+    def test_every_number_by_name_and_by_number(self):
+        names = [f"camera.{c}.{r}" for c in ("right", "up", "back", "place") for r in "xyz"]
+        numbers = [f"camera.{c}.{r}" for c in range(4) for r in range(4)]
+        mixed = [f"camera.{c}.{r}" for c in range(4) for r in "xyzw"]
+        code = "".join(f"def a{i}() -> float {{ return {n} }}\n" for i, n in enumerate(names + numbers + mixed + ["camera.place_w", "camera.place.1"]))
+        code += "def cell(int i, int j) -> float { return camera.i.j }\ndef in_one(int i, int j) -> float { m = camera\n return m.i.j * 2 }"
+        main = "".join(f'printf("%g ", t_a{i}());' for i in range(12 + 16 + 16 + 2))
+        main += 'printf("|"); for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) printf("%g %g ", t_cell(i, j), t_in_one(i, j));'
+        grid = [1, 2, 3, 0, 4, 5, 6, 0, 7, 8, 9, 0, 10, 11, 12, 1]
+        wanted = list(range(1, 13)) + grid * 2 + [1, 11]
+        self.says(code, main, " ".join(map(str, wanted)) + " |" + " ".join(f"{n} {n * 2}" for n in grid))
+
+    def test_changing_one_number(self):
+        self.says("""def put(int i, int j, float x) { camera.i.j = x
+            poses.j.i.w = x
+            bodies.2.pose.i.3 = x
+            bodies.pose.j.y = x where number == 7
+            bodies.1.paint.i = x
+            each bodies { pose.i.j = pose.i.j + x
+                pose.3.1 = 77
+                pose.0 = vec4(1, 1, 1, x) } }
+        def fixed() { camera.3.3 = 5
+            camera.0.1 = 6
+            camera.up.z = 7
+            camera.2 = vec4(1, 2, 3, 4)
+            bodies.1.number = 7 }
+        def cell(int i, int j) -> float { return camera.i.j }
+        def pose_at(int b, int i, int j) -> float { return poses.b.i.j }
+        def body_at(int b, int i, int j) -> float { return bodies.b.pose.i.j }
+        def paint_cell(int b, int i) -> float { return bodies.b.paint.i }""",
+                  """t_fixed(); t_put(2, 1, 50);
+        for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) printf("%g ", t_cell(i, j));
+        printf("| %g %g | ", t_pose_at(1, 2, 3), t_pose_at(1, 2, 2));
+        for (int b = 1; b < 3; b++) for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) printf("%g ", t_body_at(b, i, j));
+        printf("| %g %g", t_paint_cell(1, 2), t_paint_cell(1, 1));""",
+                  "1 6 3 0 4 5 7 0 1 50 3 4 10 11 12 5 | 50 4 | 1 1 1 50 4 50 6 0 7 58 9 0 10 77 12 1 "
+                  "1 1 1 50 4 5 6 0 7 58 9 50 10 77 12 1 | 50 0")
+
+    def test_times(self):
+        self.says("""def go() { camera = poses.1 * camera
+            bodies.pose = camera * bodies.pose
+            bodies.paint = camera * vec4(1, 2, 3, 4) / 2 - -vec4(vec3(1, 1, 1), 1) }
+        def cell(int i, int j) -> float { return camera.i.j }
+        def body_at(int i, int j) -> float { return bodies.2.pose.i.j }
+        def paint_cell(int i) -> float { return bodies.0.paint.i }
+        def point(vec3 v) -> vec3 { return camera * v }
+        def way(vec3 v) -> vec3 { return vec3(camera * vec4(v, 0)) }
+        def total() -> vec4 { return sum(bodies.paint) }""",
+                  """static float p[4][4] = {{2, 0, 0, 5}, {0, 3, 0, 6}, {0, 0, 4, 7}, {1, 2, 3, 8}};
+        static float c[4][4] = {{1, 2, 3, 0}, {4, 5, 6, 0}, {7, 8, 9, 0}, {10, 11, 12, 1}}, a[4][4], b[4][4];
+        for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) for (int k = 0; k < 4; k++) a[i][j] += p[k][j] * c[i][k];
+        for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) for (int k = 0; k < 4; k++) b[i][j] += a[k][j] * c[i][k];
+        t_go();
+        vec3 v = t_point((vec3){1, 2, 3}), w = t_way((vec3){1, 2, 3});
+        float at[3] = {v.x, v.y, v.z}, way[3] = {w.x, w.y, w.z}, four[4] = {1, 2, 3, 4}, sum = 0;
+        int bad = 0;
+        for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) bad += (t_cell(i, j) != a[i][j]) + (t_body_at(i, j) != b[i][j]);
+        for (int j = 0; j < 4; j++) {
+            float paint = 0, three = a[0][j] + a[1][j] * 2 + a[2][j] * 3;
+            for (int k = 0; k < 4; k++) paint += a[k][j] * four[k];
+            bad += t_paint_cell(j) != paint / 2 + 1;
+            if (j < 3) bad += (at[j] != three + a[3][j]) + (way[j] != three);
+            sum = 3 * (paint / 2 + 1);
+        }
+        printf("%d %d %g", bad, t_total().w == sum, a[3][3]);""", "0 1 208")
+
+    def test_a_part_that_is_not_there(self):
+        self.says("def cell(int i, int j) -> float { return camera.i.j }", "t_cell(3, 4);", "line 32: a vec4 has no part 4, the last one is 3")
+        self.says("def cell(int i, int j) -> float { return camera.i.j }", "t_cell(-1, 0);", "line 32: a mat4 has no part -1, the last one is 3")
+        for code, message in {
+            "x = camera.4.0": "a mat4 has no part 4", "x = camera.0.4": "a vec4 has no part 4", "x = camera.place.3": "a vec3 has no part 3",
+            "x = camera.left": "mat4 has no field called 'left'", "x = camera.place.w": "vec3 has no field called 'w'",
+            "far = 1.5\n x = camera.far.0": "'far' is float, but an index", "x = 1\n k = camera.x.x": "'x' is both a field and a variable",
+            "x = 1\n k = camera.2.x": "'x' is both a field and a variable", "x = camera + camera": "'+' does not work on mat4 and mat4",
+            "x = vec3(1, 1, 1) * camera": "'*' does not work on vec3 and mat4", "x = mat4(1, 2)": "made of four columns",
+            "x = vec4(camera.0, 1)": "'vec4' takes 4 values but got 2", "camera.i.0 = 1": "unknown name|no field called 'i'",
+            "camera.3 = vec3(1, 2, 3)": "expected vec4 but this is vec3", "camera.3.3 = true": "expected float but this is bool",
+            "one.health.0 = 1": "int has no field called '0'", "m = camera\n m.0.0 = 1": "'m' is not in memory",
+        }.items():
+            with self.subTest(code=code):
+                with self.assertRaisesRegex(CompileError, message.replace("+", r"\+").replace("*", r"\*").replace("(", r"\(")):
+                    compile_text(BASE.replace("PACKING", "item") + MATRIX.replace("PACKING", "item") + "def f() { " + code + " }", "t")
+
+    def test_one_can_go_outside_and_in_a_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.says("""outside c { def show(mat4 m, vec4 v, many mat4 all) }
+            memory { views = 2 mat4 }
+            def go() { show(camera * poses.1, vec4(1, 2, 3, 4), views)
+                save camera to "FOLDER/camera" otherwise { }
+                camera = poses.1
+                load camera from "FOLDER/camera" otherwise { }
+                show(camera, vec4(1, 2, 3, 4), views) }""".replace("FOLDER", folder), """t_go(); return 0; }
+            void c_show(mat4 m, vec4 v, const mat4 *all, int32_t count);
+            void c_show(mat4 m, vec4 v, const mat4 *all, int32_t count) {
+                const float *x = &m.right.x;
+                printf("%g %g %g %d %d|", x[0], x[15], v.w, count, all[1].right.x == 0); }
+            int other(void); int other(void) {""", "52 8 4 2 1|1 1 4 2 1|")
+
+    def test_names_in_main_are_free_in_other_files(self):
+        files = {"main": "memory { m = int(5) }\ndef go(int n) -> int { return a.twice(n) + m }",
+                 "a": "def twice(int m) -> int { go = m + main.m\n return go * 2 }"}
+        header, source = compile_text(files, "t")
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(build_and_run(Path(folder), header, source, 'printf("%d", t_go(3));').stdout, "21")
+
+    def test_a_story_can_look_inside(self):
+        files = {"main": "constant step = 0.5\ndef update() { a.update() }", "a": """memory { camera = mat4
+            seen = room for 9 float }
+            story go(int j) { m = mat4(vec3(1, 2, 3), vec3(4, 5, 6), vec3(7, 8, 9), vec3(10, 11, 12))
+                i = 1
+                repeat until i == 4 { wait 0.5
+                    camera.i.j = m.i.j * 2
+                    add camera.i.j to seen
+                    i = i + 1 }
+                camera = m }
+            def update() { when count(go) == 0 { go(2) } }"""}
+        header, source = compile_text(files, "t")
+        with tempfile.TemporaryDirectory() as folder:
+            result = build_and_run(Path(folder), header, source, """for (int i = 0; i < 5; i++) t_update();
+                for (int i = 0; i < 3; i++) printf("%g ", t_a_seen_get(i)); printf("%g", t_a_camera_get(0).up.z);""")
+        self.assertEqual(result.stdout + result.stderr, "12 18 24 6")
+
+
 class Answers(unittest.TestCase):
     def check(self, code, main, wanted):
         for packing in ("item", "field"):

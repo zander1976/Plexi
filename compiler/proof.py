@@ -8,7 +8,7 @@ Ordinary numbers go in: not infinite, and not `not a number`. What comes out of 
 Works for functions that only look at what goes in. Memory and loops are for later."""
 import z3
 
-from . import meaning
+from . import matrix, meaning
 
 FLOAT, NEAREST = z3.Float32(), z3.RNE()
 
@@ -135,7 +135,7 @@ class Follower:
         value = self.value(node.value, *rest)
         if node.op == "not":
             return z3.Not(value)
-        if node.type == "vec3":
+        if node.type in matrix.VECTORS:
             return {axis: z3.fpMul(NEAREST, v, number("-1", "float")) for axis, v in value.items()}
         return -value
 
@@ -146,11 +146,55 @@ class Follower:
             right = self.value(node.right, names, there, function)
             return (z3.And if node.op == "and" else z3.Or)(left, right)
         right = self.value(node.right, names, here, function)
-        if node.type == "vec3":
+        if node.left.type == "mat4":
+            return self.times(left, right, node.right.type)
+        if node.type in matrix.VECTORS:
             if node.left.type == "float":
                 left, right = right, left
             return {axis: self.sum(node.op, v, right[axis] if isinstance(right, dict) else right) for axis, v in left.items()}
         return self.sum(node.op, left, right, is_byte=node.left.type == "byte")
+
+    # A vec4 or mat4 as lists, and back
+
+    @staticmethod
+    def columns(m):
+        return [[*m[name].values(), m[name + "_w"]] for name in matrix.COLUMNS]
+
+    @staticmethod
+    def from_columns(columns):
+        out = {}
+        for name, column in zip(matrix.COLUMNS, columns):
+            out |= {name: dict(zip("xyz", column)), name + "_w": column[3]}
+        return out
+
+    def times(self, m, right, kind):
+        """In the same order as matrix.c, because floats round."""
+        columns, one = self.columns(m), number("1.0", "float")
+        if kind == "mat4":
+            return self.from_columns([list(self.times(m, dict(zip("xyzw", c)), "vec4").values()) for c in self.columns(right)])
+        given, out = list(right.values()), {}
+        for row, axis in enumerate("xyz" if kind == "vec3" else "xyzw"):
+            parts = [z3.fpMul(NEAREST, columns[i][row], v) for i, v in enumerate(given)] + [columns[3][row]] * (kind == "vec3")
+            total = parts[0]
+            for part in parts[1:]:
+                total = z3.fpAdd(NEAREST, total, part)
+            out[axis] = total
+        return out
+
+    def part_of(self, node, values, here):
+        """m.i, and m after a change there."""
+        kind, what = node.name.split("_")
+        whole, at, size = values[0], values[1], matrix.SIZES[kind]
+        if not isinstance(node.args[1], meaning.Const):
+            self.duties.append((f"line {node.line}: a {kind} has this part", here, z3.And(at >= 0, at < size)))
+        parts = [dict(zip("xyzw", c)) for c in self.columns(whole)] if kind == "mat4" else list(whole.values())
+        if what == "with":
+            parts = [choose(at == i, values[2], part) for i, part in enumerate(parts)]
+            return self.from_columns([list(p.values()) for p in parts]) if kind == "mat4" else dict(zip("xyzw", parts))
+        found = parts[-1]
+        for i in range(size - 2, -1, -1):
+            found = choose(at == i, parts[i], found)
+        return found
 
     @staticmethod
     def sum(op, a, b, is_byte=False):
@@ -173,6 +217,14 @@ class Follower:
             left = z3.SRem(a, b)
             is_below = z3.And(left != 0, (left ^ b) < 0)
             return z3.If(is_below, left + b, left) if node.name == "rest" else z3.If(is_below, a / b - 1, a / b)
+        if node.name in matrix.PARTS:
+            return self.part_of(node, values, rest[1])
+        if node.name == "vec3_of":
+            return {axis: values[0][axis] for axis in "xyz"}
+        if node.name == "vec4_of":
+            return {**values[0], "w": values[1]}
+        if node.name == "mat4_of":
+            return self.from_columns([list(v.values()) for v in values])
         if node.name == "root":
             return z3.fpSqrt(NEAREST, values[0])
         if node.name == "as_float":

@@ -2,14 +2,13 @@
 from dataclasses import fields as parts_of
 from dataclasses import is_dataclass
 
-from . import meaning, story, tree
+from . import matrix, meaning, story, tree
 from .errors import CompileError
 from .lexer import KEYWORDS
 
 NUMBERS = ("int", "float")
 BASIC = ("int", "float", "bool", "byte", "text")
 BYTES = {"newline": 10, "tab": 9, "carriage_return": 13, "quote": 34}     # hard to type inside quotes
-VEC3 = [tree.Field("float", axis, 0) for axis in "xyz"]
 EVERYTHING = "everything"
 MAILBOX = 1000          # how many messages of one kind can wait. Too many stops the program with a message
 TOUCHING = "touching "   # goes before the name of a group, see meaning.py
@@ -17,7 +16,7 @@ BASICS = {"luck": (["int", "int"], "float"), "root": (["float"], "float"), "as_f
           "as_int": (["float"], "int"), "rest": (["int", "int"], "int"), "as_byte": (["int"], "byte")}
 RESERVED = set("""auto break case char const continue default do double else enum extern for goto if
 inline long register restrict short signed sizeof static struct switch typedef union unsigned void
-volatile while main bool int float vec3 item field true false byte text
+volatile while main bool int float vec3 vec4 mat4 item field true false byte text
 """.split()) | set(BYTES) | set(BASICS)
 
 
@@ -30,7 +29,7 @@ class Checker:
         self.shown = {}
         self.talking = set()            # files that listen or announce
         self.turns = {}                 # update of a file -> how many places call it
-        self.layouts = {"vec3": VEC3}
+        self.layouts = dict(matrix.LAYOUTS)
         self.groups = {}
         self.starts = {}
         self.varies = set()
@@ -124,10 +123,11 @@ class Checker:
                 for param in function.params:
                     if param.is_many and (param.type not in self.layouts or param.type == "vec3") and param.type not in ("int", "float", "byte"):
                         raise CompileError(function.line, f"many {param.type} cannot go outside, only layouts, ints, floats and bytes")
-                for kind in [p.type for p in function.params if not p.is_many] + [function.returns or "int"]:
-                    if kind not in ("int", "float", "bool", "vec3", "text") or function.returns == "text":
-                        raise CompileError(function.line, "outside only understands int, float, bool, vec3 and text, "
-                                                          "and cannot give text back")
+                simple = ("int", "float", "bool", "vec3")
+                if any(p.type not in simple + ("vec4", "mat4", "text") for p in function.params if not p.is_many) or \
+                        function.returns not in simple + (None,):
+                    raise CompileError(function.line, "outside only understands int, float, bool, vec3, vec4, mat4 and text, "
+                                                      "and cannot give text back, or a vec4 or mat4")
                 name = f"{block.library}_{function.name}"
                 if name in known:
                     raise CompileError(function.line, f"'{function.name}' is outside already")
@@ -473,7 +473,8 @@ class FunctionChecker:
         return meaning.Local(name, value.type)
 
     def new_local(self, name, kind, line):
-        if name in self.module.used or name in self.locals or self.module.find(self.file, name) in self.module.used:
+        is_of_main = self.file != "main" and self.module.owners.get(name) == "main"      # here that is main.name, so nobody mixes them up
+        if name in self.module.used and not is_of_main or name in self.locals or self.module.find(self.file, name) in self.module.used:
             raise CompileError(line, f"the name '{name}' is already taken")
         self.locals[name] = kind
 
@@ -910,8 +911,10 @@ class FunctionChecker:
         first = node.target.parts[0]
         if first in self.locals or self.module.find(self.file, first) in self.module.groups:
             raise CompileError(node.line, f"'{first}' is both a field and a variable, rename one")
-        kind = self.walk(self.locals[self.mine], node.target.parts, node.line)
-        return meaning.SetMine(self.mine, node.target.parts, kind, self.one(node.value, kind, node.line))
+        fields, more, kind = self.dig(self.locals[self.mine], node.target.parts, node.line)
+        value, kept = self.one(node.value, kind, node.line), self.dig(self.locals[self.mine], fields, node.line)[2]
+        mine = meaning.Inside(meaning.Local(self.mine, self.locals[self.mine]), fields, kept)
+        return meaning.SetMine(self.mine, fields, kept, matrix.change(mine, more, value, node.line))
 
     def assign(self, node):
         if self.mine and node.target.parts[0] in {f.name for f in self.module.layouts[self.locals[self.mine]]}:
@@ -923,9 +926,12 @@ class FunctionChecker:
         if self.memory_at(node.target.parts)[0] is None:
             return self.assign_local(node)
         self.changes_memory(node.line)
-        target = self.path(node.target)
+        target, more = self.path(node.target), []
+        while isinstance(target, meaning.Basic):        # m.i.j is a part of a part of m
+            more.insert(0, (target.args[1], target.args[0].type))
+            target = target.args[0]
         self.must_be_mine(target.memory, node.line)
-        value = self.module.fit(self.expression(node.value), target.type, node.line)
+        value = self.module.fit(self.expression(node.value), matrix.INSIDE[more[-1][1]] if more else target.type, node.line)
         self.no_list(value, node.line)
         if value.group is not None and value.group != target.group:
             if target.group is None:
@@ -939,7 +945,7 @@ class FunctionChecker:
             where = self.where(node.where, target.group, node.line)
         if node.names is not None and target.group is None:
             raise CompileError(node.line, "'named' needs a whole group on the left")
-        return meaning.SetPlace(target, value, where, self.names(node, target.memory))
+        return meaning.SetPlace(target, matrix.change(target, more, value, node.line), where, self.names(node, target.memory))
 
     def assign_local(self, node):
         if len(node.target.parts) > 1 or node.where is not None or node.names is not None:
@@ -1011,8 +1017,8 @@ class FunctionChecker:
         value = self.expression(node.value)
         if value.group is None:
             raise CompileError(node.line, "sum needs many values but this is one")
-        if value.type not in NUMBERS + ("vec3",):
-            raise CompileError(node.line, f"sum works on int, float or vec3, not {value.type}")
+        if value.type not in NUMBERS + matrix.VECTORS:
+            raise CompileError(node.line, f"sum works on int, float, vec3 or vec4, not {value.type}")
         # Adding up what touches an item gives one value for each item.
         is_list = value.group.startswith(TOUCHING)
         return meaning.Sum(value, value.type, value.group[len(TOUCHING):] if is_list else None)
@@ -1033,7 +1039,7 @@ class FunctionChecker:
 
     def unary(self, node):
         value = self.expression(node.value)
-        allowed = ("bool",) if node.op == "not" else ("int", "float", "vec3")
+        allowed = ("bool",) if node.op == "not" else NUMBERS + matrix.VECTORS
         if value.type not in allowed:
             raise CompileError(node.line, f"'{node.op}' does not work on {value.type}")
         if node.op == "-" and isinstance(value, meaning.Const):     # so -1 can be used as a float, like 1
@@ -1047,9 +1053,9 @@ class FunctionChecker:
             right = self.as_float(right)
         if right.type == "float":
             left = self.as_float(left)
-        if left.type == "vec3" and node.op in "*/":
+        if left.type in matrix.VECTORS and node.op in "*/":
             right = self.as_float(right)
-        if right.type == "vec3" and node.op == "*":
+        if right.type in matrix.VECTORS and node.op == "*":
             left = self.as_float(left)
         if left.type == "byte":
             right = byte_from(right) or right
@@ -1087,12 +1093,10 @@ class FunctionChecker:
                 return "bool" if op in ("==", "!=") else None
             return "bool" if left == right and left in NUMBERS + ("byte",) else None
         if op in "+-":
-            return left if left == right and left in ("int", "float", "vec3") else None
+            return left if left == right and left in NUMBERS + matrix.VECTORS else None
         if op == "/":
-            return left if left in ("float", "vec3") and right == "float" else None
-        table = {("int", "int"): "int", ("float", "float"): "float",
-                 ("vec3", "float"): "vec3", ("float", "vec3"): "vec3"}
-        return table.get((left, right))
+            return left if left in ("float",) + matrix.VECTORS and right == "float" else None
+        return left if left == right and left in NUMBERS else matrix.times(left, right)
 
     def shared_group(self, values, line):
         groups = sorted({v.group for v in values if v.group is not None})
@@ -1111,6 +1115,10 @@ class FunctionChecker:
             return self.go_outside(node, self.module.find(self.file, node.name))
         args = [self.expression(arg) for arg in node.args]
         group = self.shared_group(args, node.line)
+        if node.name in matrix.LAYOUTS:
+            made = matrix.make(node.name, args, group, node.line)
+            if made:
+                return made
         if node.name in self.module.layouts:
             wanted = [f.type for f in self.module.layouts[node.name]]
             return meaning.Make(node.name, self.fit_all(node, args, wanted), group)
@@ -1202,14 +1210,13 @@ class FunctionChecker:
                 raise CompileError(node.line, f"'{first}' is both a field and a variable, rename one")
             if item_here:
                 item = meaning.Local(item_here, self.locals[item_here])
-                return meaning.Inside(item, node.parts, self.walk(item.type, node.parts, node.line))
+                return self.inside(item, node.parts, node.line)
             return self.place(self.where_group, None, node.parts, node.line)
         if first in self.locals:
             local = meaning.Local(first, self.locals[first])
             if len(node.parts) == 1:
                 return local
-            kind = self.walk(local.type, node.parts[1:], node.line)
-            return meaning.Inside(local, node.parts[1:], kind)
+            return self.inside(local, node.parts[1:], node.line)
         if first in self.module.constants and len(node.parts) == 1:
             return self.module.constants[first]
         name, rest = self.memory_at(node.parts)
@@ -1246,19 +1253,22 @@ class FunctionChecker:
         raise CompileError(line, f"'{shown}' has no field called '{head}', and there is no such variable")
 
     def place(self, name, index, fields, line):
-        kind = self.walk(self.module.groups[name].type, fields, line)
-        return meaning.Place(name, index, fields, kind, name if index is None else None, line)
+        start = self.module.groups[name].type
+        fields, more, _ = self.dig(start, fields, line)
+        place = meaning.Place(name, index, fields, self.dig(start, fields, line)[2], name if index is None else None, line)
+        return matrix.look(place, more, line)
+
+    def inside(self, value, path, line):
+        fields, more, _ = self.dig(value.type, path, line)
+        if fields:
+            value = meaning.Inside(value, fields, self.dig(value.type, fields, line)[2])
+        return matrix.look(value, more, line)
 
     def fields_of(self, group):
         return {f.name for f in self.module.layouts.get(self.module.groups[group].type, [])}
 
-    def walk(self, kind, fields, line):
-        for name in fields:
-            found = [f.type for f in self.module.layouts.get(kind, []) if f.name == name]
-            if not found:
-                raise CompileError(line, f"{kind} has no field called '{name}'")
-            kind = found[0]
-        return kind
+    def dig(self, kind, path, line):
+        return matrix.dig(self.module.layouts, self.locals, kind, path, line)
 
 
 def check(programs):

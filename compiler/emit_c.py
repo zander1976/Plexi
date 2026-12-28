@@ -1,9 +1,9 @@
 """Step 4: meaning in, plain C out. This is the only file that knows about packing.
-promises.c, files.c, everything.c, names.c, near.c, order.c, threads.c, each.c and touching.c are put in front of programs that need them."""
+promises.c, files.c, everything.c, matrix.c, names.c, near.c, order.c, threads.c, each.c and touching.c are put in front of programs that need them."""
 import re
 from pathlib import Path
 
-from . import meaning
+from . import matrix, meaning
 from .checker import EVERYTHING, TOUCHING, find_all
 from .errors import CompileError
 from .report import size_of
@@ -128,6 +128,7 @@ THREADS = (Path(__file__).parent / "threads.c").read_text()
 FILES = (Path(__file__).parent / "files.c").read_text()
 LOAD_EVERYTHING = (Path(__file__).parent / "everything.c").read_text()
 PROMISES = (Path(__file__).parent / "promises.c").read_text()
+MATRIX = (Path(__file__).parent / "matrix.c").read_text()
 NAMES = (Path(__file__).parent / "names.c").read_text()
 NEAR = (Path(__file__).parent / "near.c").read_text()
 ORDER = (Path(__file__).parent / "order.c").read_text()
@@ -202,8 +203,11 @@ class Emitter:
         if any(self.module.outside.values()):
             out += [OUTSIDE] + [line for library in self.module.outside for line in outside_signatures(self.module, library)] + [""]
         divides = any(n.name in ("divided", "rest") for n in find_all(self.module.functions, meaning.Basic))
-        if self.promising or divides:
+        has_matrix = any(re.search(r"\b(vec4|mat4|vec3_of|vec3_part|vec3_with)_", line) for line in functions)
+        if self.promising or divides or has_matrix:
             out.append(self.from_file(PROMISES, "promises.c"))
+        if has_matrix:
+            out.append(self.from_file(MATRIX, "matrix.c"))
         if divides:
             out.append(DIVIDE)
         if files or needs_everything:
@@ -1060,7 +1064,7 @@ class FunctionEmitter:
 
     def value_basic(self, node, inside_loop):
         args = [self.value(a, inside_loop) for a in node.args]
-        if node.name in ("divided", "rest"):
+        if node.name in {"divided", "rest"} | matrix.PARTS:
             args.append(self.quoted(self.line(node.line)))
         return f"{node.name}_({', '.join(args)})"
 
@@ -1073,8 +1077,9 @@ class FunctionEmitter:
         value = self.value(node.value, inside_loop=True)
         inside, self.inside = self.inside, outside
         name = self.temp()
-        zero = "{0, 0, 0}" if node.type == "vec3" else "0"
-        more = f"{name} = vec3_add({name}, {value});" if node.type == "vec3" else f"{name} += {value};"
+        is_vector = node.type in matrix.VECTORS
+        zero = "{0}" if is_vector else "0"
+        more = f"{name} = {node.type}_add({name}, {value});" if is_vector else f"{name} += {value};"
         start = f"{c_type(node.type)} {name} = {zero};"
         each = ["    " + line for line in inside + [more]]
         if not is_list(node.value):
@@ -1091,15 +1096,17 @@ class FunctionEmitter:
         value = self.value(node.value, inside_loop)
         if node.op == "not":
             return f"(!{value})"
-        return f"vec3_scale({value}, -1.0f)" if node.type == "vec3" else f"(-{value})"
+        return f"{node.type}_scale({value}, -1.0f)" if node.type in matrix.VECTORS else f"(-{value})"
 
     def value_binary(self, node, inside_loop):
         left, right = self.value(node.left, inside_loop), self.value(node.right, inside_loop)
-        if node.type == "vec3":
+        if node.left.type == "mat4":
+            return f"mat4_{node.right.type}_({left}, {right})"
+        if node.type in matrix.VECTORS:
             if node.left.type == "float":
                 left, right = right, left
             name = {"+": "add", "-": "sub", "*": "scale", "/": "divide"}[node.op]
-            return f"vec3_{name}({left}, {right})"
+            return f"{node.type}_{name}({left}, {right})"
         if node.left.type == "text":
             return ("!" if node.op == "!=" else "") + f"same_text_({left}, {right})"
         op = {"and": "&&", "or": "||"}.get(node.op, node.op)
@@ -1120,9 +1127,10 @@ def outside_header(module, library):
         if name in wanted:
             wanted |= {f.type for f in module.layouts[name]}
     shapes = [f"typedef struct {{ {' '.join(f'{kept_type(f.type)} {f.name};' for f in fields)} }} {name};"
-              for name, fields in module.layouts.items() if name in wanted and name != "vec3"]
+              for name, fields in module.layouts.items() if name in wanted and name not in matrix.LAYOUTS]
+    matrix_shapes = [f"typedef struct {{ {' '.join(f'{f.type} {f.name};' for f in fields)} }} {name};" for name, fields in matrix.LAYOUTS.items()]
     lines = ["/* Made by the compiler from what the source says is outside. */", "#pragma once", "#include <stdbool.h>",
-             "#include <stdint.h>", "typedef struct { float x, y, z; } vec3;", *shapes, *outside_signatures(module, library), ""]
+             "#include <stdint.h>", *matrix_shapes, *shapes, *outside_signatures(module, library), ""]
     return "\n".join(lines)
 
 

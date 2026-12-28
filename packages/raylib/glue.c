@@ -27,7 +27,7 @@ void raylib_begin(int32_t width, int32_t height, const char *title, vec3 color)
     snprintf(now, sizeof now, "%s", host_wrong[0] ? host_wrong : title);
     if (!is_open) {
         SetTraceLogLevel(LOG_WARNING);
-        SetConfigFlags(host_rehearses ? FLAG_WINDOW_HIDDEN : FLAG_VSYNC_HINT | FLAG_WINDOW_HIGHDPI);
+        SetConfigFlags(FLAG_MSAA_4X_HINT | (host_rehearses ? FLAG_WINDOW_HIDDEN : FLAG_VSYNC_HINT | FLAG_WINDOW_HIGHDPI));
         InitWindow(width, height, now);
         if (!IsWindowReady()) {
             fprintf(stderr, "raylib: cannot open a window\n");
@@ -96,6 +96,40 @@ void raylib_quads(const quad *all, int32_t count)
         rlVertex2f(d.x, d.y);
         rlEnd();
     }
+}
+
+/* The camera already says where everything is on the screen, from -1 to 1. So nothing that raylib does itself may be left. */
+void raylib_solids(mat4 camera, const quad *all, int32_t count)
+{
+    host_seen(&camera, sizeof camera);
+    SEEN((float)count);
+    host_seen(all, (size_t)count * sizeof *all);
+    rlDrawRenderBatchActive();
+    Matrix view = rlGetMatrixModelview(), lens = rlGetMatrixProjection();
+    const vec3 *c[] = {&camera.right, &camera.up, &camera.back, &camera.place};
+    rlSetMatrixProjection((Matrix){
+        c[0]->x, c[1]->x, c[2]->x, c[3]->x, c[0]->y, c[1]->y, c[2]->y, c[3]->y, c[0]->z, c[1]->z, c[2]->z, c[3]->z,
+        camera.right_w, camera.up_w, camera.back_w, camera.place_w});
+    rlSetMatrixModelview((Matrix){1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1});
+    rlEnableDepthTest();
+    rlDisableBackfaceCulling();
+    for (int32_t i = 0; i < count; i++) {
+        const quad *q = &all[i];
+        const vec3 corners[] = {q->a, q->b, q->c, q->a, q->c, q->d};
+        Color color = paint(q->color);
+        rlCheckRenderBatchLimit(6);
+        rlBegin(RL_TRIANGLES);
+        rlColor4ub(color.r, color.g, color.b, 255);
+        for (int k = 0; k < 6; k++) {
+            rlVertex3f(corners[k].x, corners[k].y, corners[k].z);
+        }
+        rlEnd();
+    }
+    rlDrawRenderBatchActive();
+    rlDisableDepthTest();
+    rlEnableBackfaceCulling();
+    rlSetMatrixModelview(view);
+    rlSetMatrixProjection(lens);
 }
 
 void raylib_circle(vec3 middle, float size, vec3 color)

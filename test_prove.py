@@ -52,6 +52,13 @@ def i3(float x, float y, int n) -> int { return as_int(x) + as_int(y / x) * 3 }
 def i4(float x, float y, int n) -> int { m = as_int(x)
     when m == 0 { m = 3 }
     return n / m * 5 + rest(n, m) + rest(m, -1) - n / -7 }
+def f7(float x, float y, int n) -> float {
+    m = mat4(vec3(x, y, 1), vec3(0.3, x, y), vec3(y, 2, x), vec3(x, x, y)) * mat4(vec4(x, 1, y, 2), vec4(1, y, 2, x), vec4(y, y, 1, 0.1), vec4(1, 2, x, y))
+    v = m * vec4(vec3(x, 0.7, y), 1.5) - vec4(y, x, 1, 2) / 3
+    p = m * vec3(v)
+    i = rest(n, 4)
+    j = rest(n / 4, 4)
+    return m.i.j + v.i * p.z + m.3.j * m.i.x - -v.w + p.1 }
 def f6(float x, float y, int n) -> float { yes = (x < y) == (n > 2)
     out = 1.0
     when yes != false { out = 2 }
@@ -108,7 +115,7 @@ class Prover(unittest.TestCase):
                         same = z3.simplify(z3.fpToIEEEBV(said)).as_long() == bits(real)
                     self.assertTrue(same, f"{function.name}({x!r}, {y!r}, {n}) is {real!r}, but the prover says {said}")
                     tried += 1
-        self.assertEqual(tried, 5200)
+        self.assertEqual(tried, 5600)
 
     def judged(self, code):
         with tempfile.TemporaryDirectory() as name:
@@ -130,6 +137,9 @@ class Prover(unittest.TestCase):
             ("def g(int n) -> int { expects n > 0\n return n }\ndef f(int n) -> bool { return n > 0 and g(n) == 1 }", "yes", ""),
             ("def f(int a, int b) -> int { return a / (b - 7) }", "NO", "line 1: divides by 0. Try b is 7"),
             ("def f(int a, int b) -> int { when b == 7 { b = 8 }\n return rest(a, b - 7) }", "yes", "proven"),
+            ("def f(mat4 m, int i) -> float { return m.i.0 }", "NO", "a mat4 has no part"),
+            ("def f(mat4 m, int i) -> float { expects i >= 0 and i < 4\n return m.i.0 }", "yes", "proven"),
+            ("def f(vec3 a) -> bool { promises result\n m = mat4(vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1), vec3(0, 0, 0))\n b = m * a\n return b.x == a.x and b.z == a.z }", "yes", "proven"),
             ("memory { m = 3 int }\ndef f(int n) -> int { promises result == n\n return n + m.0 }", "?", "uses memory"),
             ("def f(int n) -> int { promises result == 9\n repeat until n == 9 { n = 9 }\n return n }", "?", "it has a loop"),
         ]:

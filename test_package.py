@@ -1,4 +1,7 @@
 """python3 test_package.py     packages, and whether a wrong way to do something is really found"""
+import ctypes
+import math
+import random
 import shutil
 import subprocess
 import tempfile
@@ -6,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import package
+from compiler import compile_text
 from package import HERE, Trouble
 
 CROWD = HERE / "packages/crowd"
@@ -49,6 +53,79 @@ class Trials(unittest.TestCase):
                     path.unlink()
                 (self.folder / f"ways/{way}.tiny").write_text(text.replace(old, new))
                 self.assertFalse(package.try_ways(self.folder, say=self.said.append), "this bug was not found")
+
+
+class Space(unittest.TestCase):
+    """The package space, next to what mathematics says."""
+
+    def test_like_mathematics(self):
+        main = """use space
+        memory { m = mat4 }
+        def sine(float x) -> float { return space.sine(x) }
+        def cosine(float x) -> float { return space.cosine(x) }
+        def turn(vec3 axis, float x) { m = space.turned(axis, x) }
+        def look(vec3 eye, vec3 goal) { m = space.facing(eye, goal) }
+        def see(vec3 eye, vec3 goal) { m = space.seen_from(eye, goal) }
+        def both(vec3 a, vec3 b, float x, vec3 size) { n = space.moved(a) * space.turned(b, x) * space.sized(size)
+            m = space.undone(n) * n }
+        def lens(float turns, float shape, float near, float far) { m = space.lens(turns, shape, near, far) }
+        def number(int i, int j) -> float { return m.i.j }"""
+        header, source = compile_text({"main": main, "space": (HERE / "packages/space/space.tiny").read_text()}, "t")
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            (folder / "t.h").write_text(header)
+            (folder / "t.c").write_text(source)
+            subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-shared", "-fPIC", f"-I{folder}", str(folder / "t.c"),
+                            "-o", str(folder / "t.so")], check=True)
+            t = ctypes.CDLL(str(folder / "t.so"))
+        real = ctypes.c_float
+
+        class Vec3(ctypes.Structure):
+            _fields_ = [(axis, real) for axis in "xyz"]
+
+        for name in ("sine", "cosine", "number"):
+            getattr(t, f"t_{name}").restype = real
+        t.t_sine.argtypes = t.t_cosine.argtypes = [real]
+        t.t_turn.argtypes, t.t_lens.argtypes = [Vec3, real], [real] * 4
+        t.t_look.argtypes = t.t_see.argtypes = [Vec3, Vec3]
+        t.t_both.argtypes = [Vec3, Vec3, real, Vec3]
+        now = lambda: [[t.t_number(i, j) for j in range(4)] for i in range(4)]
+        through = lambda m, v: [sum(m[i][j] * v[i] for i in range(4)) for j in range(4)]
+        luck = random.Random(1)
+        some = lambda: [luck.uniform(-5, 5) for _ in range(3)]
+        long = lambda v: math.sqrt(sum(x * x for x in v))
+        for i in range(-4000, 4001):
+            x = real(i / 1000).value
+            self.assertAlmostEqual(t.t_sine(x), math.sin(x * math.tau), delta=1e-6)
+            self.assertAlmostEqual(t.t_cosine(x), math.cos(x * math.tau), delta=1e-6)
+        for _ in range(300):
+            axis, v, x = some(), some(), luck.uniform(-3, 3)
+            t.t_turn(Vec3(*axis), x)
+            k, s, c = [a / long(axis) for a in axis], math.sin(x * math.tau), math.cos(x * math.tau)
+            kv = sum(a * b for a, b in zip(k, v))
+            square = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]]
+            for got, wanted in zip(through(now(), v + [1]), [v[i] * c + square[i] * s + k[i] * kv * (1 - c) for i in range(3)] + [1]):
+                self.assertAlmostEqual(got, wanted, delta=1e-4)
+            t.t_both(Vec3(*some()), Vec3(*axis), x, Vec3(*[luck.uniform(0.2, 3) for _ in range(3)]))
+            for i, column in enumerate(now()):
+                for j, number in enumerate(column):
+                    self.assertAlmostEqual(number, float(i == j), delta=1e-4)
+            eye, goal = some(), some()
+            t.t_see(Vec3(*eye), Vec3(*goal))        # the goal is straight ahead, and what is above it is above it
+            view = now()
+            far = long([a - b for a, b in zip(eye, goal)])
+            for got, wanted in zip(through(view, goal + [1]), [0, 0, -far, 1]):
+                self.assertAlmostEqual(got, wanted, delta=1e-4)
+            above = through(view, [goal[0], goal[1] + 1, goal[2], 1])
+            self.assertAlmostEqual(above[0], 0, delta=1e-4)
+            self.assertGreater(above[1], 0)
+        t.t_look(Vec3(1, 2, 3), Vec3(1, -5, 3))     # straight down
+        self.assertEqual([c[:3] for c in now()], [[1, 0, 0], [0, 0, -1], [0, 1, 0], [1, 2, 3]])
+        t.t_lens(0.25, 2, 1, 9)                     # the edges of what you see are the edges of the screen
+        for v, wanted in (([2, 1, -1, 1], [1, 1, -1]), ([-18, -9, -9, 1], [-1, -1, 1])):
+            x, y, z, w = through(now(), v)
+            for got, right in zip((x / w, y / w, z / w), wanted):
+                self.assertAlmostEqual(got, right, delta=1e-5)
 
 
 class Adding(unittest.TestCase):

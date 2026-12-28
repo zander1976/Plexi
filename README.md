@@ -6,6 +6,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 play.py examples/swarm.tiny    play a small game
     python3 play.py examples/orcs          orcs drink and go crazy, gnomes build things that explode
     python3 play.py examples/keg           keep orcs away from the beer, and paint your own maps
+    python3 play.py examples/village       walk around in a village in real 3D
     python3 play.py examples/jam           cars, and three of the same drive away
     python3 play.py examples/fireflies     six thousand of them, all following each other
     python3 play.py examples/crates        ten thousand crates, a plough, and space to blast them
@@ -31,7 +32,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 test_package.py                wrong ways are found
     python3 test_game.py                   the games play out the same in both packings
 
-Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `prove.py`. Games need SDL2, and keg, jam, orcs and fireflies need raylib (`brew install raylib`). `measure.py` also counts cache
+Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `prove.py`. Games need SDL2, and village, keg, jam, orcs and fireflies need raylib (`brew install raylib`). `measure.py` also counts cache
 misses if valgrind is installed. `SELFHOST.md` is the plan for writing tiny in tiny.
 `LEARNED.md` is what building games taught us, and what hurts most.
 
@@ -65,7 +66,7 @@ and reacts to what it cares about. A new rule never means changing physics or an
 
 text -> `lexer` -> tokens -> `parser` -> tree -> `checker` -> meaning -> `together` -> meaning -> `emit_c` -> C
 
-Each step is one file. Only `emit_c.py` knows about packing. `promises.c`, `files.c`, `everything.c`, `names.c`, `near.c`, `threads.c`, `each.c` and
+Each step is one file. Only `emit_c.py` knows about packing. `promises.c`, `files.c`, `everything.c`, `matrix.c`, `names.c`, `near.c`, `order.c`, `threads.c`, `each.c` and
 `touching.c` are put in front of
 programs that need them. `bench/` holds the handwritten C.
 
@@ -154,6 +155,28 @@ mouse, zoom with a wheel or two fingers, or tap the small map.
 
 Orcs find their way without searching: each place knows how far it is from the beer, so an orc looks at the eight places
 around him. That is worked out again only if something is built. `bench/watch_keg.c` is a robot that plays it with a finger.
+
+## Real 3D
+
+A `mat4` says where something is and how it stands. It has four columns, and each has a name for what it means:
+
+    m.right    m.up    m.back       which way those sides point, and how big it is that way
+    m.place                         where it is
+    m.place.x                       a number, and m.3.0 is the same one: column first, then row
+    m.i.j                           any of them, in a loop. Wrong numbers stop the program with the line
+
+`a * b` puts one after the other, and the rightmost happens first. `m * v` moves a `vec3` along, as a place. For a way instead of
+a place, use `vec3(m * vec4(v, 0))`. A `vec4` has x, y, z and w. The fourth row (`m.3.3`, or `m.place_w`) is only there for a lens.
+So `m * v` with a `vec3` leaves that row out, and with a `vec4` you get everything.
+
+`use space` has what makes them: `moved`, `turned`, `sized`, `facing`, `seen_from`, `lens` and `undone`, all written in tiny. Turns are
+whole turns, so 0.25 is a quarter. Its sine is its own, because the one of the computer is not the same everywhere.
+
+    arm = body * space.moved(shoulder) * space.turned(sideways, swing)
+    raylib.solids(camera.view, screen.sides)        // what is behind something else is hidden
+
+In `examples/village` everything is a block with one `mat4`. If a gnome turns, his arms and hat come along, because they are made as
+`gnome * something`. An orc or gnome himself needs no matrix, only a place and a way he looks. The matrix is made to draw him.
 
 ## On a web page
 
@@ -280,7 +303,7 @@ disagree, it does not build. `package.toml` says which C files belong to it and 
 - C can do anything, so nothing that we promise holds there. That is why a function with `->` cannot go outside, and
   nothing that runs `together` can. Remember what has to happen, and do it when the world stands still. See
   `examples/orcs/sounds.tiny`.
-- Outside understands int, float, bool, vec3 and text. Text can be a `part` of memory, and C gets a copy.
+- Outside understands int, float, bool, vec3, vec4, mat4 and text. Text can be a `part` of memory, and C gets a copy.
 - `def quads(many quad all)` gives C a whole group with one call: `raylib.quads(screen.pieces)`. In C that is a pointer and a
   count, and nothing is copied. The group must be packed by item.
 - A game without `boxes` finds its own way to the screen. `play.py` calls `start()` and then `update(dt)`, until `over`
@@ -401,6 +424,6 @@ including index checks.
 
 ## Not built yet
 
-The parser, checker and C writer in tiny. Printing, recursion with a limit, `many` for functions in tiny, scratch memory, and
-real 3D: `examples/keg` only looks like it.
+The parser, checker and C writer in tiny. Printing, recursion with a limit, `many` for functions in tiny, and scratch memory.
+In 3D: pictures on things, shapes from a file, smooth light and real shadows. Everything has one flat color.
 Int overflow wraps around silently.

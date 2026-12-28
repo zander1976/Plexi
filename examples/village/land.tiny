@@ -1,0 +1,88 @@
+// An island with hills, and everything on it that never moves. It is made once.
+
+constant half_size = 40                             // from the middle to the edge
+constant thing_house = 1
+constant thing_tree = 2
+constant thing_mill = 3
+constant thing_keg = 4
+
+layout thing {
+    int   kind
+    int   number
+    vec3  place
+    float reach                                     // nobody comes closer to the middle than this
+}
+
+memory {
+    things = room for 200 thing
+    ground = room for 6400 quad, packed by item
+}
+
+def high_at(float x, float z) -> float {
+    far = root(x * x + z * z) / as_float(half_size)
+    hills = space.sine(x * 0.023 + 0.1) * space.sine(z * 0.031) * 1.6 + space.sine(x * 0.06 + z * 0.04) * 0.45
+    return hills + 1.7 - far * far * far * far * 5
+}
+
+def on_ground(vec3 at_place) -> vec3 { return vec3(at_place.x, high_at(at_place.x, at_place.z), at_place.z) }
+
+def is_free(vec3 here, float space_for) -> bool {
+    free = here.y > 0.7 and space.length(vec3(here.x - 3, 0, here.z - 14)) > space_for + 3      // you begin there
+    in order things as it {
+        gap = here - it.place
+        when gap.x * gap.x + gap.z * gap.z < (it.reach + space_for) * (it.reach + space_for) { free = false }
+    }
+    return free
+}
+
+// Not through a house. Slide along it.
+def beside(vec3 here) -> vec3 {
+    in order things as it {
+        gap = vec3(here.x - it.place.x, 0, here.z - it.place.z)
+        far = space.length(gap)
+        when far < it.reach { here = it.place + space.way(gap) * it.reach }
+    }
+    return here
+}
+
+def place(int kind, int many_times, float size) {
+    i = 0
+    repeat until i == many_times {
+        here = vec3(luck(i, kind * 10) - 0.5, 0, luck(i, kind * 10 + 1) - 0.5) * as_float(half_size) * 1.5
+        when kind == thing_mill { here = vec3(-11, 0, -13) }
+        here = on_ground(here)
+        when is_free(here, size + 0.8) { add thing(kind, i, here, size) to things }
+        i = i + 1
+    }
+}
+
+def ground_color(vec3 middle, int number) -> vec3 {
+    color = vec3(0.36, 0.62, 0.25)
+    when middle.y < 0.55 { color = vec3(0.87, 0.78, 0.52) }         // sand
+    when middle.y > 2.6 { color = vec3(0.47, 0.66, 0.32) }
+    return color * (0.94 + luck(number, 3) * 0.12)
+}
+
+def start() {
+    clear things
+    clear ground
+    place(thing_mill, 1, 2.2)
+    place(thing_house, 16, 2.4)
+    place(thing_tree, 75, 0.7)
+    place(thing_keg, 26, 0.6)
+    side = half_size * 2
+    i = 0
+    repeat until i == side * side {
+        x = as_float(rest(i, side) - half_size)
+        z = as_float(i / side - half_size)
+        a = on_ground(vec3(x, 0, z))
+        b = on_ground(vec3(x + 1, 0, z))
+        c = on_ground(vec3(x + 1, 0, z + 1))
+        d = on_ground(vec3(x, 0, z + 1))
+        middle = (a + c) / 2
+        when middle.y > -1.5 {
+            add quad(a, b, c, d, ground_color(middle, i) * shapes.light(space.across(c - a, b - d))) to ground
+        }
+        i = i + 1
+    }
+}

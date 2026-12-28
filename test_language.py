@@ -343,6 +343,53 @@ class Comfort(unittest.TestCase):
             def update() { when out == 0 and count(go) == 0 { go(entity(vec3(1000, 0, 0), 3)) } }"""},
                   'for (int i = 0; i < 4; i++) t_update(); printf("%g", t_a_out_get(0));', "1542")
 
+    def test_a_dot_before_a_function(self):
+        self.says({"main": """use space
+            memory { orcs = 3 orc, packed by PACKING }
+            def scaled(vec3 v, float by_much) -> vec3 { return v * by_much }
+            def twice(int n) -> int { return n * 2 }
+            def go(vec3 v) -> float { a = v.scaled(2).scaled(3).x
+                b = (v + v).length() + space.way(v).x
+                orc = orcs.1.name()
+                file = orc.twice() + orcs.1.number.twice().twice()
+                return a + b * 10 + as_float(file) * 1000 }
+            def fill() { count i below 3 { orcs.i = orc(i + 1, vec3(1, 2, 3)) }
+                orcs.place = orcs.place.scaled(10) }
+            def number() -> int { return sum(orcs.name()) + as_int(orcs.2.place.y) }""",
+            "things": "layout orc { int number\n vec3 place }\ndef name(orc o) -> int { return o.number * 100 }",
+            "space": (Path(__file__).parent / "packages/space/space.tiny").read_text()},
+            't_fill(); printf("%g %d", t_go((vec3){3, 0, 0}), t_number());', "408088 620")
+        self.refuses({"def f(vec3 v) -> float { return v.length() }": "there is no function 'length' that begins with a vec3",
+                      "def g(int n) -> int { return n }\ndef f(float x) -> int { return x.g() }": "begins with a float",
+                      "def f() { x = nobody.g() }": "unknown name 'nobody'"})
+
+    def test_how_long_memory_lives(self):
+        self.says({"main": "constant step = 0.5\ndef go() { a.update() }\ndef over() { a.over() }", "a": """layout spot { int x
+                int y }
+            memory { kept = int }
+            memory level { spots = 3 spot, packed by PACKING
+                found = room for 5 spot, packed by PACKING
+                lives = int(3)
+                is_on = bool(true)
+                line = 4 int(7)
+                here = spot }
+            memory step { seen = room for 2 int }
+            def update() { kept = kept + 1
+                spots.1.x = 5
+                add spot(1, 2) to found
+                lives = lives - 1
+                is_on = false
+                line.2 = 0
+                here.y = 9
+                add 1 to seen
+                add 2 to seen }
+            def over() { clear level }
+            def look() -> int { return lives * 100000 + sum(line) * 1000 + sum(spots.x) * 100 + count(found) * 10 + here.y }"""},
+                  't_go(); t_go(); printf("%d %d ", t_a_look(), t_a_seen_count()); t_over(); printf("%d %d %d", t_a_look(), t_a_kept_get(0), t_a_is_on_get(0));',
+                  "121529 2 328000 2 1")
+        self.refuses({"memory level { a = int }\ndef f() { clear levels }": "'levels' is not a group", "memory step { a = room for 3 int }": "main has no steps",
+                      "memory level { a = int }\nmemory { level = int }": "already taken"})
+
     def test_long_lines(self):
         self.says("""def go(int a, int b) -> int {
             total = a +

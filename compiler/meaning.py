@@ -158,6 +158,11 @@ class Clear:
 
 
 @dataclass
+class Reset:            # as it was when the program began
+    memory: str
+
+
+@dataclass
 class Together:
     turns: list                                     # names of functions
     copies: list = field(default_factory=list)      # (copy, original), made before they start

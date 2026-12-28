@@ -388,6 +388,27 @@ take that time, which memory each line really uses, and whether packing somethin
 
 The levels of pong are drawings in `examples/pong/levels`. For a new one, add a file with the next number.
 
+## How long memory lives
+
+There is no stack and no heap to think about. All memory is there from the start, with a place you can look up. What can end is a
+time: a level, a menu, a step. So memory can say for how long it is.
+
+    memory { best = int }                           // as long as the program runs
+    memory level {                                  // until you say: clear level
+        orcs  = room for 500 orc
+        lives = int(3)
+    }
+    memory step { seen = room for 100 int }         // empty again each time update() begins
+
+`clear level` empties all rooms in it and makes the rest what it was in the beginning, so `lives` is 3 again. Nothing has to be given
+back, nothing can be forgotten, and nothing can be used after it is gone, because there are no pointers to it.
+
+## A dot before a function
+
+`here.length()` is `length(here)`, and `v.scaled(2).scaled(3).x` works too. The function is looked for in this file, in the file where
+that layout was made, in a file with its name, and in the packages this file uses. It is only another way to write it: a layout has no
+functions of its own, and what is called is known before the program runs.
+
 ## Rules
 
 - A name is a value. There are no pointers.

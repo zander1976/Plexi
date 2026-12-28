@@ -30,6 +30,7 @@ class Group:            # living = 10000 enemy, packed by field
     box: object = None  # touching by position and half: the names of those two fields
     names: object = None    # named by kind and number: the fields that together are a name
     near: object = None     # near by position and kind: where it is, and maybe what it is
+    life: object = None     # memory level { ... }: all of that is gone at once, with clear level
 
 
 @dataclass
@@ -315,6 +316,14 @@ class Touching:         # touching bodies.position: for each body, all others th
 class Call:
     name: str
     args: list
+    line: int
+    before: object = None       # what is before the last dot: v.scaled(3) is maybe scaled(v, 3), or scaled(3) in a file v
+
+
+@dataclass
+class Inside:           # way(v).x
+    value: object
+    parts: list
     line: int
 
 

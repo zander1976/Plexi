@@ -539,6 +539,12 @@ class FunctionEmitter:
             self.remove(node)
         elif isinstance(node, meaning.Clear):
             self.write(f"{node.memory}_count = 0;", *self.emitter.moved(node.memory))
+        elif isinstance(node, meaning.Reset):
+            start = self.emitter.module.starts[node.memory]
+            whole = [f"memset(&{node.memory}_data, 0, sizeof {node.memory}_data);"]
+            if start:
+                whole = [self.loop(node.memory), f"    {node.memory}_data[row_] = {self.emitter.constant(start)};", "}"]
+            self.write(*whole, *self.emitter.moved(node.memory))
         elif isinstance(node, meaning.Together):
             self.together(node)
         elif isinstance(node, meaning.Repeat):

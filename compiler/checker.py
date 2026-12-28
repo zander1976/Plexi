@@ -33,6 +33,7 @@ class Checker:
         self.talking = set()            # files that listen or announce
         self.turns = {}                 # update of a file -> how many places call it
         self.layouts = dict(matrix.LAYOUTS)
+        self.homes = {}                 # layout -> the file it was made in
         self.groups = {}
         self.starts = {}
         self.varies = set()
@@ -82,6 +83,7 @@ class Checker:
         self.go_through(self.programs, self.add_mailboxes)
         self.go_through(self.programs, self.add_outside)
         self.go_through(self.programs, self.add_turn)
+        self.go_through(self.programs, self.add_step)
         self.go_through(self.programs, lambda file: [self.add_function(file, f) for f in self.programs[file].functions])
         for name in self.stories:
             self.go_through([self.owners[name]], lambda _: self.tell_story(name))
@@ -209,6 +211,7 @@ class Checker:
                                                     for f in w[1].fields)), waiting[0])
             waiting.remove(ready)
             self.go_through([ready[0]], lambda file: self.add_layout(ready[1]))
+            self.homes[ready[1].name] = ready[0]
 
     def add_layout(self, layout):
         if layout.name in CALLED | C_WORDS:
@@ -329,6 +332,25 @@ class Checker:
             before.append(tree.InOrder(group, node.item, None, node.where, node.body, node.line))
         update.body[:0] = before + after
         self.prefix[file] = len(before + after)
+
+    def lives(self, file, life):
+        """The memory of this file that is gone when this is over."""
+        return [name for name, group in self.groups.items() if group.life == life and self.owners[name] == file]
+
+    def add_step(self, file):
+        """What is in memory step { } is only for one turn, so update() begins without it."""
+        for name in {g.life: g for g in self.programs[file].groups if g.life}:
+            if self.full_name(file, name) in self.groups:
+                raise CompileError(1, f"the name '{name}' is already taken")
+        groups = [g for g in self.programs[file].groups if g.life == "step"]
+        if not groups:
+            return
+        update = next((f for f in self.programs[file].functions if f.name == "update" and not f.params), None)
+        if file == "main" or update is None:
+            raise CompileError(groups[0].line, "main has no steps of its own, so say there when it is over, with clear" if file == "main" else
+                               "memory step is emptied when update() begins, and there is no update() here")
+        update.body.insert(0, tree.Clear("step", update.line))
+        self.prefix[file] = self.prefix.get(file, 0) + 1
 
     # Functions
 
@@ -540,6 +562,10 @@ class FunctionChecker:
             self.only_mine(node.line, "it can only change itself")
         if isinstance(node, tree.Clear):
             self.changes_memory(node.line)
+            if self.module.find(self.file, node.group) not in self.module.groups:
+                names = self.module.lives(self.file, node.group)
+                if names:
+                    return self.clear_all(names)
             name, _ = self.group_named(node.group, node.line)
             self.must_be_mine(name, node.line)
             self.resizes(name)
@@ -568,6 +594,16 @@ class FunctionChecker:
         if isinstance(node, tree.Choose):
             return self.choose(node)
         return self.assign(node)
+
+    def clear_all(self, names):
+        """clear level: rooms are empty, and all else is what it was in the beginning."""
+        out = []
+        for name in names:
+            if self.module.groups[name].is_room:
+                self.resizes(name)
+                self.result.shrinks.add(name)
+            out.append((meaning.Clear if self.module.groups[name].is_room else meaning.Reset)(name))
+        return meaning.Choose([(meaning.Const("true", "bool"), out)], [])
 
     def count_up(self, node):
         first, last = self.one(node.first, "int", node.line), self.one(node.last, "int", node.line)
@@ -1048,6 +1084,8 @@ class FunctionChecker:
             return self.touching(node)
         if isinstance(node, tree.Call):
             return self.call(node)
+        if isinstance(node, tree.Inside):
+            return self.inside(self.expression(node.value), node.parts, node.line)
         if isinstance(node, tree.Sum):
             return self.sum(node)
         if isinstance(node, tree.Unary):
@@ -1157,7 +1195,27 @@ class FunctionChecker:
                                      f"'{self.module.shown[groups[1]]}' are different groups")
         return groups[0] if groups else None
 
+    def with_dot(self, node):
+        """here.length() is length(here). It is looked for in this file, in the one where that kind of thing was made, in a file
+        with its name, and in the packages that this file uses. If the word before the dot is a file, it is about that file."""
+        name, first = node.name.rpartition(".")[2], node.before
+        is_file = isinstance(first, tree.Path) and len(first.parts) == 1 and first.parts[0] in self.module.programs
+        if is_file and first.parts[0] not in self.locals:
+            return node
+        kind = self.expression(first).type
+        places = [self.file, self.module.homes.get(kind), kind, *[package for package, _ in self.module.programs[self.file].uses]]
+        for file in places:
+            full = self.module.full_name(file, name) if file in self.module.programs else None
+            made = self.module.sources.get(full)
+            if made and made.params and made.params[0].type == kind:
+                return tree.Call(name if file == self.file else f"{file}.{name}", [first, *node.args], node.line)
+        if is_file:
+            return node
+        raise CompileError(node.line, f"there is no function '{name}' that begins with a {kind}")
+
     def call(self, node):
+        if node.before is not None:
+            node = self.with_dot(node)
         if self.in_promise and node.name == "before":
             return self.before(node)
         if self.module.find(self.file, node.name) in self.module.doors:

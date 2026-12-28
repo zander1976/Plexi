@@ -98,7 +98,11 @@ class Parser:
             elif self.accept("constant"):
                 constants.append(self.constant())
             elif self.accept("memory"):
-                groups.extend(self.block(self.group))
+                life = self.next().text if self.is_name(self.now) else None
+                made = self.block(self.group)
+                for group in made:
+                    group.life = life
+                groups.extend(made)
             elif self.accept("def"):
                 functions.append(self.function())
             elif self.accept("when"):
@@ -497,7 +501,7 @@ class Parser:
         if token.text == "(" and token.kind == "symbol":
             inside = self.expression()
             self.expect(")")
-            return inside
+            return self.behind(inside)
         is_called = self.now.text == "(" and self.now.kind == "symbol"
         if is_called and token.kind == "keyword" and token.text == "count":
             self.expect("(")
@@ -523,12 +527,24 @@ class Parser:
             return tree.Touching(tree.Path(self.path_parts(self.name("a memory name").text), token.line), token.line)
         if self.is_name(token):
             if self.accept("("):
-                return tree.Call(token.text, self.arguments(), token.line)
+                return self.behind(tree.Call(token.text, self.arguments(), token.line))
             parts = self.path_parts(token.text)
-            if len(parts) == 2 and isinstance(parts[1], str) and self.accept("("):
-                return tree.Call(".".join(parts), self.arguments(), token.line)     # maths.between(...)
+            if len(parts) > 1 and isinstance(parts[-1], str) and self.accept("("):      # maths.between(...) or here.length()
+                return self.behind(tree.Call(".".join(map(str, parts)), self.arguments(), token.line, tree.Path(parts[:-1], token.line)))
             return tree.Path(parts, token.line)
         raise CompileError(token.line, f"expected a value but found '{token.text}'")
+
+    def behind(self, value):
+        """way(v).x and (a + b).length(), as many as there are"""
+        while self.now.text == "." and self.now.kind == "symbol":
+            line = self.now.line
+            parts = self.path_parts(None)[1:]
+            is_call = isinstance(parts[-1], str) and self.accept("(")
+            inside = parts[:-1] if is_call else parts
+            value = tree.Inside(value, inside, line) if inside else value
+            if is_call:
+                value = tree.Call(f"?.{parts[-1]}", self.arguments(), line, value)
+        return value
 
     def arguments(self):
         args = []

@@ -28,6 +28,7 @@ class Group:            # living = 10000 enemy, packed by field
     line: int
     box: object = None  # touching by position and half: the names of those two fields
     names: object = None    # named by kind and number: the fields that together are a name
+    near: object = None     # near by position and kind: where it is, and maybe what it is
 
 
 @dataclass
@@ -65,6 +66,22 @@ class Program:
     uses: list          # (package, line)
     outside: list
     stories: list
+
+
+@dataclass
+class Each:             # each gnomes as me at i where work < 0 { work = 5 }, all at once
+    group: str
+    item: object
+    place: object
+    where: object
+    body: list
+    line: int
+
+
+@dataclass
+class NearestTo:        # find ... nearest to here within 50
+    place: object
+    within: object
 
 
 @dataclass

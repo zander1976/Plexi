@@ -927,6 +927,196 @@ class Stories(unittest.TestCase):
             self.assertIn(message, str(caught.exception))
 
 
+class Each(unittest.TestCase):
+    """All items at once. It must not matter how many cores help, how memory is packed, or how near things are found."""
+    WAYS = [("", "item"), ("#define TINY_THREADS 0\n", "field"), ("#define TINY_THREADS 1\n", "item"),
+            ("#define TINY_THREADS 1\n", "field"), ("#define TINY_NEAR 0\n#define TINY_NAMES 0\n", "item")]
+
+    def play(self, code, main):
+        said = set()
+        for how, packing in self.WAYS:
+            files = {f: t.replace("PACKING", packing) for f, t in (code if isinstance(code, dict) else {"main": code}).items()}
+            header, source = compile_text(files, "t")
+            with tempfile.TemporaryDirectory() as folder:
+                done = build_and_run(Path(folder), header, how + source, main)
+            self.assertEqual(done.stderr, "")
+            said.add(done.stdout)
+        self.assertEqual(len(said), 1, said)
+        return said.pop()
+
+    ANT = """layout ant { int number
+ int kind
+ int friend
+ vec3 place
+ float food }
+layout note { int who
+ int what }
+memory { ants = room for 3000 ant, packed by PACKING, near by place and kind, named by number
+    notes = room for 9000 note
+    total = int }
+def put(int number, int kind, vec3 place) { add ant(number, kind, 0, place, 1) to ants }
+"""
+
+    def test_everyone_sees_how_it_was(self):
+        code = self.ANT + """
+            def go() {
+                each ants as me at i where number != 3 {
+                    before = i - 1
+                    when before >= 0 { friend = ants.before.friend + 1 }
+                    food = food * 2
+                    food = food + as_float(friend)
+                }
+            }"""
+        main = """for (int i = 0; i < 6; i++) t_put(i, 0, (vec3){0, 0, 0});
+            t_go(); t_go();
+            for (int i = 0; i < 6; i++) printf("%d/%g ", t_ants_get(i).friend, t_ants_get(i).food);"""
+        self.assertEqual(self.play(code, main), "0/4 1/7 2/8 0/1 1/7 2/8 ")
+
+    def test_messages_keep_their_order(self):
+        code = self.ANT + """
+            def go() {
+                each ants as me at i {
+                    n = 0
+                    repeat until n == kind { add note(number, n) to notes
+                        n = n + 1 }
+                    when number == 700 { add ant(5000, 9, 1, place, 7) to ants }
+                    kind = kind + 1
+                }
+            }"""
+        main = """for (int i = 0; i < 2500; i++) t_put(i, i % 3, (vec3){0, 0, 0});
+            t_go();
+            int at = 0, bad = 0;
+            for (int i = 0; i < 2500; i++) for (int k = 0; k < i % 3; k++, at++) bad += t_notes_get(at).who != i || t_notes_get(at).what != k;
+            printf("%d %d %d %d %d", at == t_notes_count(), bad, t_ants_count(), t_ants_get(2500).number, t_ants_get(2500).kind);"""
+        self.assertEqual(self.play(code, main), "1 0 2501 5000 9")
+
+    def test_nearest_is_the_same_as_looking_at_all(self):
+        code = self.ANT + """
+            def pick(int a, int b, vec3 here, float far) -> int {
+                answer = -1
+                find ants as it at i where kind == a nearest to here { answer = i }
+                find ants as it at i where number > b and kind == a nearest to here within far { answer = answer * 7 + i }
+                find ants as it at i nearest to here within far { answer = answer * 7 + i } otherwise { answer = answer - 5 }
+                find ants as it named b nearest to here within far { answer = answer * 7 + it.kind }
+                return answer
+            }
+            def go() {
+                each ants as me {
+                    find ants as it at i where kind == me.kind and number != me.number nearest to place { friend = i } otherwise { friend = -1 }
+                    friend = friend * 7 + pick(kind + 1, number, place, food)
+                }
+            }
+            def move(int seed) {
+                ants.place = ants.place + shift(ants.number, seed)
+                ants.kind = ants.kind + 1 where number == seed
+                remove ants where number == seed * 3
+            }
+            def shift(int who, int seed) -> vec3 { return vec3(luck(who, seed) - 0.5, luck(seed, who) - 0.5, 0) * 9 }"""
+        main = """
+            unsigned seed = 1, hash = 2166136261u;
+            #define LUCK(n) ((int)((seed = seed * 1664525u + 1013904223u) >> 9) % (n))
+            for (int round = 0; round < 60; round++) {
+                while (t_ants_count()) { t_empty(); }
+                int count = round % 6 == 0 ? LUCK(20) : LUCK(round % 5 ? 300 : 2000), wide = 1 + LUCK(900), high = LUCK(3) ? 1 + LUCK(900) : 1, kinds = 1 + LUCK(200);
+                float middle = LUCK(4) ? 0 : 1e6f, part = LUCK(2) ? 1 : 0.37f;
+                if (LUCK(3)) kinds = 1 + LUCK(3);
+                for (int i = 0; i < count; i++) {
+                    float x = LUCK(wide) * part, y = LUCK(high) * part, z = LUCK(5) ? 0 : LUCK(50);
+                    vec3 place = {middle + x, y - middle, z};
+                    int kind = LUCK(kinds) - 1;
+                    if (round == 13 && i == 5) place.x = 0.0f / (float)(LUCK(1));       /* no number */
+                    if (round == 14 && i == 5) place.y = 1.0f / (float)(LUCK(1));       /* no end */
+                    if (round == 15) place.x *= 1e30f;
+                    t_put(i, kind, place);
+                }
+                for (int k = 0; k < 3; k++) {
+                    t_go();
+                    for (int i = 0; i < t_ants_count(); i++) hash = (hash ^ (unsigned)t_ants_get(i).friend) * 16777619u;
+                    for (int q = 0; q < 30; q++) {
+                        int a = LUCK(4) - 1, b = LUCK(100), x = LUCK(2000) - 500, y = LUCK(2000) - 500, far = LUCK(60) - 5;
+                        hash = (hash ^ (unsigned)t_pick(a, b, (vec3){middle + x, y - middle, 0}, far)) * 16777619u;
+                    }
+                    t_move(LUCK(50));
+                }
+            }
+            printf("%u", hash);"""
+        self.play(code.replace("def move", "def empty() { clear ants }\ndef move"), main.replace("0.0f / (float)(LUCK(1))", "__builtin_nanf(\"\")").replace("1.0f / (float)(LUCK(1))", "__builtin_inff()"))
+
+    def test_in_files_that_run_together(self):
+        a = """layout ant { int number
+ vec3 place }
+layout hello { int who }
+memory { ants = room for 900 ant, packed by PACKING, near by place
+    got = int }
+when told hello as it { got = got * 31 + it.who }
+def put(int number, vec3 place) { add ant(number, place) to ants }
+def update() { each ants as me { place = place + vec3(1, 0, 0) } }"""
+        b = """layout bee { int number
+ int sees }
+memory { bees = room for 900 bee, packed by PACKING }
+def put(int number) { add bee(number, 0) to bees }
+def look(vec3 here) -> int { answer = -1
+ find a.ants as it nearest to here { answer = it.number }
+ return answer }
+def update() { each bees { sees = sees * 3 + look(vec3(as_float(number) * 0.7, 0, 0))
+ tell a hello(number) } }"""
+        main = """def put(int n) { a.put(n, vec3(as_float(n), 0, 0))
+ b.put(n)
+ c.put(n) }
+def go() { together { a.update()
+ b.update()
+ c.update() } }"""
+        c = b.replace("layout bee { int number\n int sees }\n", "").replace("tell a hello(number)", "tell a hello(number + 1000)")
+        out = self.play({"main": main, "a": a, "b": b, "c": c}, """for (int i = 0; i < 700; i++) t_put(i);
+            for (int i = 0; i < 4; i++) t_go();
+            unsigned hash = 1; for (int i = 0; i < 700; i++) hash = hash * 31 + (unsigned)(t_b_bees_get(i).sees * 2 + t_c_bees_get(i).sees);
+            printf("%d %u %d", t_b_bees_get(100).sees, hash, t_a_got_get(0));""")
+        self.assertEqual(out.split()[0], str(((70 * 3 + 69) * 3 + 68) * 3 + 67))
+
+    def test_in_a_story(self):
+        code = {"main": "constant step = 0.5\ndef go() { together { a.update() } }", "a": """layout ant { int number
+ float food }
+memory { ants = 300 ant, packed by PACKING }
+story feed(float much) { n = 2
+ repeat until n == 0 { wait 0.5
+  each ants at i { more = much * as_float(i)
+   food = food + more }
+  n = n - 1 } }
+def update() { when ants.1.food == 0 and count(feed) == 0 { feed(2) } }"""}
+        self.assertEqual(self.play(code, 'for (int i = 0; i < 8; i++) t_go(); printf("%g %g", t_a_ants_get(1).food, t_a_ants_get(299).food);'), "4 1196")
+
+    CASES = {
+        "each ants { total = 1 }": "it can only change its own fields",
+        "each ants { ants.0.food = 1 }": "it can only change its own fields",
+        "each ants as me { me.food = 1 }": "write food = ..., without 'me'",
+        "each ants { clear notes }": "it can only change itself",
+        "each ants { remove ants where food > 1 }": "it cannot remove anything",
+        "each ants { put(1, 1, place) }": "only use functions with ->",
+        "each ants { each ants { food = 1 } }": "each inside each",
+        "each ants { food = 1 where food > 2 }": "needs no 'where'",
+        "x = 1\n each ants { x = 2 }": "'x' from outside cannot be changed",
+        "food = 1\n each ants { food = 2 }": "both a field and a variable",
+        "each ants { food = place }": "expected float",
+        "each ants { colour = 1 }\n total = colour": "unknown name 'colour'",
+        "each total { total = 1 }": "not a group",
+        "find ants as it nearest to it.place { }": "cannot use 'it'",
+        "find ants as it nearest to 5 { }": "expected vec3",
+        "find ants as it nearest to vec3(1, 1, 1) within 1 > 2 { }": "expected float",
+        "find notes as it nearest to vec3(1, 1, 1) { }": "say where a thing in 'notes' is",
+        "in order ants as it { each ants { add ant(1, 1, 1, place, 1) to ants } }": "cannot grow or shrink",
+    }
+
+    def test_errors(self):
+        for code, message in self.CASES.items():
+            with self.subTest(code=code), self.assertRaises(CompileError) as caught:
+                compile_text(self.ANT.replace("PACKING", "item") + "def f() { " + code + " }", "t")
+            self.assertIn(message, str(caught.exception))
+        for code, message in (("near by kind", "no vec3 'kind'"), ("near by place and food", "no int 'food'")):
+            with self.assertRaises(CompileError) as caught:
+                compile_text(self.ANT.replace("PACKING", "item").replace("near by place and kind", code), "t")
+            self.assertIn(message, str(caught.exception))
+
+
 class Outside(unittest.TestCase):
     """What is written in C: values go there and back, and only at moments when that is safe."""
     BLOCK = "outside c { def say(text what, int n, vec3 v)\n def pick(int n) -> vec3\n def ready(bool b) -> bool\n def tick() }"

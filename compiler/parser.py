@@ -150,7 +150,7 @@ class Parser:
         if self.accept("("):
             start = self.expression()
             self.expect(")")
-        packing, box, names = "item", None, None
+        packing, box, names, near = "item", None, None, None
         while self.accept(","):
             if self.accept("touching"):
                 self.expect("by")
@@ -164,13 +164,20 @@ class Parser:
                 while self.accept("and"):
                     names.append(self.name("a field").text)
                 continue
+            if self.now.text == "near" and self.now.kind == "name":
+                self.next()
+                self.expect("by")
+                near = [self.name("the field that says where it is").text]
+                if self.accept("and"):
+                    near.append(self.name("the field that says what it is").text)
+                continue
             self.expect("packed")
             self.expect("by")
             word = self.name("item or field")
             if word.text not in ("item", "field"):
                 raise CompileError(word.line, "packing is 'by item' or 'by field'")
             packing = word.text
-        return tree.Group(name.text, count, kind.text, packing, start, is_room, is_inbox, name.line, box, names)
+        return tree.Group(name.text, count, kind.text, packing, start, is_room, is_inbox, name.line, box, names, near)
 
     def story(self):
         self.next()
@@ -250,6 +257,8 @@ class Parser:
             return self.in_order(line)
         if self.accept("find"):
             return self.find(line)
+        if self.now.text == "each" and self.now.kind == "name" and self.tokens[self.at + 1].kind == "name":
+            return self.each(line)
         if self.accept("when"):
             return tree.Choose([self.case()], [], line)
         if self.accept("choose"):
@@ -342,12 +351,29 @@ class Parser:
         place = self.name("a name for the position").text if self.accept("at") else None
         names = self.names()
         where = self.expression() if self.accept("where") else None
-        nearest = self.expression() if self.accept("nearest") else None
+        nearest = None
+        if self.accept("nearest"):
+            nearest = self.nearest_to() if self.accept("to") else self.expression()
         body, otherwise = self.block(self.statement), []
         if self.now.text == "otherwise" and self.now.kind == "keyword":
             self.next()
             otherwise = self.block(self.statement)
         return tree.Find(group, item, place, where, nearest, body, otherwise, line, names)
+
+    def nearest_to(self):
+        place, within = self.expression(), None
+        if self.now.text == "within" and self.now.kind == "name":
+            self.next()
+            within = self.expression()
+        return tree.NearestTo(place, within)
+
+    def each(self, line):
+        self.next()
+        group = self.memory_name()
+        item = self.name("a name for each item").text if self.accept("as") else None
+        place = self.name("a name for the position").text if self.accept("at") else None
+        where = self.expression() if self.accept("where") else None
+        return tree.Each(group, item, place, where, self.block(self.statement), line)
 
     def in_pairs(self, line):
         group = self.memory_name()

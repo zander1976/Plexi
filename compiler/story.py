@@ -14,9 +14,14 @@ from zlib import crc32
 from . import meaning, tree
 from .errors import CompileError
 
+
+def find_all(value, kind):
+    from .checker import find_all as look       # checker.py uses this file too
+    return look(value, kind)
+
 ENDED = -1
 ROW = "row_i_"          # which running story this is about
-SCOPES = (meaning.InOrder, meaning.Find, meaning.InPairs)
+SCOPES = (meaning.InOrder, meaning.Find, meaning.InPairs, meaning.Each)
 BOOKKEEPING = [("int", "at_"), ("float", "waited_"), ("float", "goal_"), ("int", "child_")]
 
 
@@ -169,6 +174,8 @@ class Teller:
         if isinstance(node, SCOPES):
             inside = node.items + node.places if isinstance(node, meaning.InPairs) else [node.item, node.place]
             hidden = hidden | {n for n in inside if n}
+            if isinstance(node, meaning.Each):              # all items have variables of their own
+                hidden = hidden | {n.name for n in find_all(node.body, meaning.SetLocal)}
         made = replace(node, **{part.name: self.remember(getattr(node, part.name), hidden) for part in parts_of(node)})
         if hasattr(node, "line"):
             made.line = node.line

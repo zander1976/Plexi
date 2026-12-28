@@ -62,7 +62,8 @@ class Arena:
                 continue
             both = [group.packing, "item" if group.packing == "field" else "field"]
             genes.append((f"{module.shown[name]} packed by", [(kind, ("packing", module.shown[name], kind)) for kind in both]))
-        for switch, is_used in (("search", any(g.box for g in module.groups.values())), ("names", any(g.names for g in module.groups.values()))):
+        for switch, is_used in (("search", any(g.box for g in module.groups.values())), ("names", any(g.names for g in module.groups.values())),
+                                ("near", any(g.near for g in module.groups.values()))):
             if is_used:
                 genes.append((switch, [("the smart way", None), ("looking at all", ("switches", switch, 0))]))
         genes.append(("cores", [("tiny picks", None), ("one", ("switches", "threads", 0)), ("always all", ("switches", "threads", 1))]))

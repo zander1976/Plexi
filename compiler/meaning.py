@@ -229,6 +229,32 @@ class Choose:
 
 
 @dataclass
+class Each:             # every item changes only itself, and sees all others as they were
+    memory: str
+    item: str
+    type: str
+    place: object
+    where: object
+    body: list
+
+
+@dataclass
+class SetMine:          # a field of the item of an Each
+    item: str
+    fields: list
+    type: str
+    value: object
+
+
+@dataclass
+class NearestTo:
+    place: object
+    within: object
+    field: str          # of the group: where an item is
+    kind: object        # what the kind must be, if memory is near by one and the question says so
+
+
+@dataclass
 class Wait:             # these two are only there until story.py has seen them
     seconds: object
     until: object

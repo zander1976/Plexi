@@ -23,7 +23,7 @@ from compiler import CompileError, read_files, understand
 from play import HERE, home, write_c
 
 XCODE = Path("/Applications/Xcode.app/Contents/Developer")
-WHAT_C_DOES = {"touching.c": "(finding what touches)", "threads.c": "(sharing work between cores)", "memory.c": "(moving memory)",
+WHAT_C_DOES = {"touching.c": "(finding what touches)", "threads.c": "(sharing work between cores)", "near.c": "(finding what is near)", "names.c": "(finding by name)", "memory.c": "(moving memory)",
                "everything.c": "(files)", "files.c": "(files)", "promises.c": "(promises)"}
 RUNS = 5
 

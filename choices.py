@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from compiler import CompileError, find_package, read_files
 
-SWITCHES = {"search": "TINY_SEARCH", "names": "TINY_NAMES", "threads": "TINY_THREADS"}
+SWITCHES = {"search": "TINY_SEARCH", "names": "TINY_NAMES", "near": "TINY_NEAR", "threads": "TINY_THREADS"}
 
 
 @dataclass

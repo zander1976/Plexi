@@ -1,5 +1,5 @@
 """Step 4: meaning in, plain C out. This is the only file that knows about packing.
-promises.c, files.c, everything.c, names.c, threads.c and touching.c are put in front of programs that need them."""
+promises.c, files.c, everything.c, names.c, near.c, threads.c, each.c and touching.c are put in front of programs that need them."""
 import re
 from pathlib import Path
 
@@ -92,6 +92,8 @@ FILES = (Path(__file__).parent / "files.c").read_text()
 LOAD_EVERYTHING = (Path(__file__).parent / "everything.c").read_text()
 PROMISES = (Path(__file__).parent / "promises.c").read_text()
 NAMES = (Path(__file__).parent / "names.c").read_text()
+NEAR = (Path(__file__).parent / "near.c").read_text()
+EACH = (Path(__file__).parent / "each.c").read_text()
 FIND_TOUCHING = (Path(__file__).parent / "touching.c").read_text()
 
 
@@ -107,9 +109,24 @@ class Emitter:
         self.name = name
         self.named = {n.memory for n in find_all(module.functions, meaning.Find) if n.names}
         self.named |= {n.target.memory for n in find_all(module.functions, meaning.SetPlace) if n.names}
+        self.functions = {f.name: f for f in module.functions}
+        self.near = {n.memory for n in find_all(module.functions, meaning.Find) if self.uses_near(n)}
         self.promising = {f.name for f in module.functions if f.promises}
         self.searched = {n.memory for n in find_all(module.functions, meaning.InPairs)}
         self.searched |= {n.group for n in find_all(module.functions, meaning.Sum) if n.group}
+
+    def uses_near(self, find):
+        return isinstance(find.nearest, meaning.NearestTo) and bool(self.module.groups[find.memory].near) and not find.names
+
+    def reached(self, value):
+        """Every node in here, and in all functions that this can end up in."""
+        waiting, seen = [value], set()
+        while waiting:
+            for node in find_all(waiting.pop(), object):
+                yield node
+                if isinstance(node, meaning.Call) and node.name not in seen:
+                    seen.add(node.name)
+                    waiting.append(self.functions[node.name])
 
     # Files
 
@@ -149,8 +166,12 @@ class Emitter:
             out.append(self.from_file(LOAD_EVERYTHING, "everything.c"))
         if self.named:
             out.append(self.from_file(NAMES, "names.c"))
+        if self.near:
+            out.append(self.from_file(NEAR, "near.c"))
         if self.uses_threads:
             out.append(self.from_file(THREADS, "threads.c"))
+        if any("boxes_ " in line for line in functions):
+            out.append(self.from_file(EACH, "each.c"))
         if self.searched:
             out.append(self.from_file(FIND_TOUCHING, "touching.c"))
         if self.knows_lines:
@@ -262,6 +283,12 @@ class Emitter:
             out = [f"static _Alignas(64) {kind} {name}_data[{count}];"]
         out += [f"static int32_t {name}_count = {0 if group.is_room else count};"]
         out += [f"static near_ {name}_near_;"] * (name in self.searched)
+        if name in self.near:
+            place, kind_field = (group.near + [None])[:2]
+            out += [f"static near_by_ {name}_by_;", f"static vec3 {name}_place_(int32_t row)", "{",
+                    f"    return {self.location(name, 'row', [place])};", "}"]
+            if kind_field:
+                out += [f"static int32_t {name}_kind_(int32_t row)", "{", f"    return {self.location(name, 'row', [kind_field])};", "}"]
         if name in self.named:
             parts = [self.location(name, "row", [f]) for f in group.names] + ["0", "0"]
             out += [f"static names_ {name}_names_;", f"static uint32_t {name}_mixed_(int32_t row)", "{",
@@ -295,6 +322,8 @@ class Emitter:
         """What to do after a change, so the next question about touching looks again."""
         names = [f"{name}_names_.fresh = false;"] if name in self.named and (
             field is None or field in self.module.groups[name].names) and not is_added else []
+        if name in self.near and (field is None or field in self.module.groups[name].near):
+            names.append(f"{name}_by_.fresh = false;")
         middle, half = self.module.groups[name].box or (None, None)
         if name not in self.searched or field not in (None, middle, half):
             return names
@@ -303,6 +332,17 @@ class Emitter:
     def names_ready(self, name):
         group = self.module.groups[name]
         return f"names_ready_(&{name}_names_, {name}_count, {group.count}, {name}_mixed_);"
+
+    def near_ready(self, name):
+        group = self.module.groups[name]
+        kind = f"{name}_kind_" if len(group.near) > 1 else "NULL"
+        return f"near_ready_(&{name}_by_, {name}_count, {group.count}, {name}_place_, {kind});"
+
+    def all_ready(self, value):
+        """Before many cores look at the same memory, everything that helps to find things there has to be ready."""
+        finds = [n for n in self.reached(value) if isinstance(n, meaning.Find)]
+        return [self.names_ready(n) for n in sorted({f.memory for f in finds if f.names})] + \
+            [self.near_ready(n) for n in sorted({f.memory for f in finds if self.uses_near(f)})]
 
     def find_touching(self, name):
         group = self.module.groups[name]
@@ -349,6 +389,7 @@ class FunctionEmitter:
         self.depth = 0
         self.at = 1                 # the line of tiny this is about
         self.inside = []            # lines that must run again for each row, before the value can be used
+        self.sending = {}           # inside each: memory -> the box where new items wait
         self.before = []            # functions that do some rows of a group
         self.known = {p.name: c_type(p.type) for p in function.params}      # C variables those may need
 
@@ -461,6 +502,10 @@ class FunctionEmitter:
             self.find(node)
         elif isinstance(node, meaning.InPairs):
             self.in_pairs(node)
+        elif isinstance(node, meaning.Each):
+            self.each(node)
+        elif isinstance(node, meaning.SetMine):
+            self.write(f"{'.'.join([node.item] + node.fields)} = {self.value(node.value)};")
         elif isinstance(node, meaning.Choose):
             self.choose(node.cases, node.otherwise)
         elif node.target.group is None:
@@ -474,11 +519,83 @@ class FunctionEmitter:
         else:
             self.set_each(node)
 
+    def each(self, node):
+        """A function that does some of the items, like for any other change of a whole group. If they look at each other,
+        what is new is kept apart until everyone is done."""
+        emitter, name, kind = self.emitter, node.memory, c_type(node.type)
+        self.write(*emitter.all_ready([node.where, node.body]))
+        fields = list(dict.fromkeys(n.fields[0] for n in find_all(node.body, meaning.SetMine)))
+        sends = list(dict.fromkeys(n.memory for n in find_all(node.body, meaning.Add)))
+        look = (meaning.Place, meaning.InOrder, meaning.Find, meaning.InPairs, meaning.Part)
+        is_apart = bool(fields) and any(isinstance(n, look) and n.memory == name for n in emitter.reached([node.where, node.body]))
+        worker = f"{self.function.name}_rows{len(self.before)}_"
+        self.before.append("")                  # keeps this place, because inside there can be more
+        place_in_before = len(self.before) - 1
+        outer, self.out, depth, self.depth = self.out, [], self.depth, 2
+        known, self.known = self.known, dict(self.known)
+        self.sending = {memory: f"box{i}_" for i, memory in enumerate(sends)}
+        row = node.place or "row_"
+        self.known |= {row: "int32_t", node.item: kind}
+        self.write(f"MAYBE {kind} {node.item} = {emitter.whole_item(name, row)};")
+        if node.where:
+            self.write(f"if ({self.condition(node.where)}) {{")
+            self.block(node.body)
+        else:
+            self.write("{")
+            self.block(node.body)
+        store = [f"{worker}new_[{row}].{f} = {node.item}.{f};" if is_apart else f"{emitter.location(name, row, [f])} = {node.item}.{f};" for f in fields]
+        self.write(*([] if is_apart else ["    " + line for line in store]), "}", *(store if is_apart else []))
+        body, self.out, self.depth, self.known, sending = self.out, outer, depth, known, self.sending
+        self.sending = {}
+        text = "\n".join(body)
+        given = [v for v in known if re.search(rf"(?<![\w.]){v}(?!\w)", text) and v not in (row, node.item)]
+        made = [f"static boxes_ {worker}{box};" for box in sending.values()]
+        if is_apart:
+            types = {f.name: c_type(f.type) for f in emitter.module.layouts[node.type]}
+            made.append(f"static struct {{ {' '.join(f'{types[f]} {f};' for f in fields)} }} {worker}new_[{emitter.module.groups[name].count}];")
+        if given:
+            made.append(f"typedef struct {{ {' '.join(f'{known[v]} {v};' for v in given)} }} {worker}given;")
+        made += [f"static void {worker}(int32_t from_, int32_t to_, MAYBE const void *given_)", "{",
+                 *[f"    MAYBE const {known[v]} {v} = ((const {worker}given *)given_)->{v};" for v in given],
+                 *[f"    box_of_ *{box} = open_box_(&{worker}{box}, from_);" for box in sending.values()],
+                 f"    for (int32_t {row} = from_; {row} < to_; {row}++) {{"]
+        self.before[place_in_before] = "\n".join([self.lined(line) for line in made] + body + [self.lined(line) for line in ("    }", "}", "")])
+        took = self.temp()
+        self.write("{", f"    static int64_t {took};")
+        if given:
+            self.write(f"    const {worker}given given_ = {{{', '.join(given)}}};")
+        self.write(f"    each_row_({worker}, {'&given_' if given else 'NULL'}, {name}_count, 8, &{took});", "}")
+        if is_apart:
+            self.each_row(name, [f"{emitter.location(name, 'row_', [f])} = {worker}new_[row_].{f};" for f in fields])
+        self.write(*dict.fromkeys(line for f in fields for line in emitter.moved(name, f)))
+        for memory, box in sending.items():
+            self.empty_boxes(memory, f"{worker}{box}", next(n.line for n in find_all(node.body, meaning.Add) if n.memory == memory))
+
+    def empty_boxes(self, name, boxes, line):
+        kind, item = c_type(self.emitter.module.groups[name].type), self.temp()
+        count, at, box = self.temp(), self.temp(), self.temp()
+        self.write(f"for (int {at} = 0, {count} = sort_boxes_(&{boxes}); {at} < {count}; {at}++) {{",
+                   f"    for (int32_t {box} = 0; {box} < {boxes}.boxes[{at}].count; {box}++) {{",
+                   f"        const {kind} {item} = ((const {kind} *)(const void *){boxes}.boxes[{at}].bytes)[{box}];")
+        self.depth += 2
+        self.append(name, item, line)
+        self.depth -= 2
+        self.write("    }", "}")
+
     def add(self, node):
         name, group = node.memory, self.emitter.module.groups[node.memory]
+        if name in self.sending:
+            item = self.temp()
+            self.write(f"const {c_type(group.type)} {item} = {self.value(node.value)};",
+                       f"put_in_box_({self.sending[name]}, &{item}, sizeof {item});")
+            return
         item = self.temp()
-        self.write(f"const {c_type(group.type)} {item} = {self.value(node.value)};",
-                   f'full_({name}_count, {group.count}, {self.where(name, node.line)});',
+        self.write(f"const {c_type(group.type)} {item} = {self.value(node.value)};")
+        self.append(name, item, node.line)
+
+    def append(self, name, item, line):
+        group = self.emitter.module.groups[name]
+        self.write(f'full_({name}_count, {group.count}, {self.where(name, line)});',
                    *self.emitter.write_item(name, f"{name}_count", item), f"{name}_count++;",
                    *[f"named_one_more_(&{name}_names_, {name}_count - 1, {name}_mixed_({name}_count - 1));"] * (
                        name in self.emitter.named), *self.emitter.moved(name, is_added=True))
@@ -564,6 +681,9 @@ class FunctionEmitter:
         self.known |= {place: "int32_t", node.item: kind, found: "int32_t", best: "float"}
         self.write("{")
         self.depth += 1
+        if isinstance(node.nearest, meaning.NearestTo):
+            self.find_near(node, found, best, at, place)
+            return
         loop, same = self.named_loop(node, at) if node.names else (self.loop(name, at), None)
         self.write(f"int32_t {found} = -1;", *[f"float {best} = 0;"] * bool(node.nearest), loop,
                    f"    MAYBE const int32_t {place} = {at};",
@@ -580,7 +700,52 @@ class FunctionEmitter:
         else:
             self.write(f"{found} = {at};", "break;")
         self.depth -= 1
-        self.write("}", f"if ({found} >= 0) {{", f"    MAYBE const int32_t {place} = {found};",
+        self.write("}")
+        self.what_was_found(node, found, place)
+
+    def find_near(self, node, found, best, at, place):
+        """The nearest to one place, and the first one if two are equally near."""
+        name, kind, near = node.memory, c_type(node.type), node.nearest
+        here, limit = self.temp(), self.temp()
+        self.write(f"int32_t {found} = -1;", f"const vec3 {here} = {self.value(near.place)};")
+        self.known |= {here: "vec3", limit: "float"}
+        if near.within is None:
+            self.write(f"const float {limit} = __builtin_inff();")
+        else:
+            self.write(f"float {limit} = {self.value(near.within)};", f"{limit} = {limit} >= 0 ? {limit} * {limit} : -1.0f;")
+        self.write(f"float {best} = {limit};")
+        same = None
+        if node.names:
+            loop, same = self.named_loop(node, at)
+        elif self.emitter.uses_near(node):
+            walk, wanted = self.temp(), "NULL"
+            if near.kind is not None:
+                wanted = self.temp()
+                self.write(f"const int32_t {wanted} = {self.value(near.kind)};")
+                wanted = f"&{wanted}"
+            self.write(self.emitter.near_ready(name),
+                       f"near_walk_ {walk} = near_begin_(&{name}_by_, {name}_count, {here}, {wanted}, {limit});")
+            loop = f"for (int32_t {at}; ({at} = near_next_(&{walk}, {best})) >= 0;) {{"
+        else:
+            loop = self.loop(name, at)
+        self.write(loop, f"    MAYBE const int32_t {place} = {at};", f"    MAYBE const {kind} {node.item} = {self.emitter.whole_item(name, at)};")
+        self.depth += 1
+        distance, other = self.temp(), f"{node.item}.{near.field}"
+        self.write(f"const vec3 {distance}v = {{{other}.x - {here}.x, {other}.y - {here}.y, {other}.z - {here}.z}};",
+                   f"const float {distance} = {distance}v.x * {distance}v.x + {distance}v.y * {distance}v.y + {distance}v.z * {distance}v.z;",
+                   f"if (!({distance} < {best} || ({distance} == {best} && ({found} < 0 || {at} < {found})))) continue;")
+        if same:
+            self.write(f"if (!({same})) continue;")
+        if node.where:
+            self.write(f"if (!({self.condition(node.where)})) continue;")
+        self.write(f"{best} = {distance};", f"{found} = {at};")
+        self.depth -= 1
+        self.write("}")
+        self.what_was_found(node, found, place)
+
+    def what_was_found(self, node, found, place):
+        name, kind = node.memory, c_type(node.type)
+        self.write(f"if ({found} >= 0) {{", f"    MAYBE const int32_t {place} = {found};",
                    f"    MAYBE const {kind} {node.item} = {self.emitter.whole_item(name, found)};")
         self.block(node.body)
         if node.otherwise:
@@ -630,6 +795,10 @@ class FunctionEmitter:
             self.write(*self.emitter.copy_group(copy, original))
         # Several files can look for names in the same memory, so all of that must be ready before they start.
         self.write(*map(self.emitter.names_ready, sorted(self.emitter.named)))
+        # What only its owner looks at can wait until it does, because it may move first.
+        shared = {n.memory for f in self.emitter.module.functions for n in find_all(f, meaning.Find) if self.emitter.uses_near(n)
+                  and (f.file != self.emitter.module.owners[n.memory] or f.name.endswith("_past_"))}
+        self.write(*map(self.emitter.near_ready, sorted(shared)))
         turns, took = self.temp(), self.temp()
         names = ", ".join(f"{self.emitter.name}_{name}" for name in node.turns)
         self.write(f"static void (*const {turns}[])(void) = {{{names}}};",

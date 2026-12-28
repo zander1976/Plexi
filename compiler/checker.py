@@ -237,6 +237,14 @@ class Checker:
                     raise CompileError(group.line, f"a name is made of ints, and {group.type} has no int '{part}'")
             if len(group.names) > 3 or len(set(group.names)) < len(group.names):
                 raise CompileError(group.line, "a name is one, two or three different fields")
+        if group.near:
+            found = {f.name: f.type for f in self.layouts.get(group.type, [])}
+            if group.count is None:
+                raise CompileError(group.line, "one thing alone has nobody near, give a count")
+            if found.get(group.near[0]) != "vec3":
+                raise CompileError(group.line, f"near needs a vec3 that says where it is, and {group.type} has no vec3 '{group.near[0]}'")
+            if len(group.near) > 1 and found.get(group.near[1]) != "int":
+                raise CompileError(group.line, f"a kind is an int, and {group.type} has no int '{group.near[1]}'")
         self.starts[name] = None
         if group.start is not None:
             start, sign = group.start, ""
@@ -407,6 +415,7 @@ class FunctionChecker:
         self.fixed = set()          # names that cannot be set again
         self.where_group = None     # inside "where", bare names can be fields of this
         self.where_item = None      # the same, for one item that has a name
+        self.mine = None            # inside "each", bare names are fields of this item, and it can change those
         self.kept = None            # in a story: variable -> (type, line)
         self.is_asking = False      # in anything a function expects or promises
         self.in_promise = False     # before( ) only means something there
@@ -462,7 +471,7 @@ class FunctionChecker:
 
     def keep(self, name, kind, line):
         """A story has to remember this while it waits, so the name has one type everywhere."""
-        if self.kept is not None and self.kept.setdefault(name, (kind, line))[0] != kind:
+        if self.kept is not None and not self.mine and self.kept.setdefault(name, (kind, line))[0] != kind:
             raise CompileError(line, f"in a story '{name}' can only be one thing, and before it was {self.kept[name][0]}")
 
     # Statements
@@ -492,6 +501,7 @@ class FunctionChecker:
             if not isinstance(call, (meaning.Call, meaning.Outside)) or call.type is not None:
                 raise CompileError(node.line, "this result is never used")
             self.may_change_memory(node.line)
+            self.only_mine(node.line, "it can only use functions with ->. What changes must be visible here")
             if isinstance(call, meaning.Call):
                 called = self.module.function(call.name, node.line)
                 self.result.changes |= called.changes
@@ -506,6 +516,8 @@ class FunctionChecker:
         if isinstance(node, tree.Announce):
             self.result.announces = True
             return self.add(tree.Add(node.message, f"news_{node.message.name}_", node.line))
+        if isinstance(node, (tree.Clear, tree.Load, tree.Save)):
+            self.only_mine(node.line, "it can only change itself")
         if isinstance(node, tree.Clear):
             self.changes_memory(node.line)
             name, _ = self.group_named(node.group, node.line)
@@ -529,12 +541,15 @@ class FunctionChecker:
             return self.in_pairs(node)
         if isinstance(node, tree.Find):
             return self.find(node)
+        if isinstance(node, tree.Each):
+            return self.each(node)
         if isinstance(node, tree.Choose):
             return self.choose(node)
         return self.assign(node)
 
     def begin(self, call):
         """sing(7): from the next time that stories move, one more is running."""
+        self.only_mine(call.line, "it cannot begin a story yet. Do that in order")
         name = self.module.find(self.file, call.name)
         if not self.is_mine(name):
             raise CompileError(call.line, f"only {self.module.owners[name]} can begin its own stories. Tell it what happened")
@@ -644,6 +659,8 @@ class FunctionChecker:
             self.must_be_mine(name, node.line)
         value = self.one(node.value, group.type, node.line)
         self.resizes(name)
+        if self.mine and name.endswith("_"):            # a mailbox, and all items can send at the same time
+            group.count += self.mine_count
         return meaning.Add(name, value, node.line)
 
     def load(self, node):
@@ -711,6 +728,67 @@ class FunctionChecker:
         self.locals, self.fixed = before, fixed
         return meaning.InOrder(name, node.item, group.type, node.place, where, body)
 
+    def each(self, node):
+        """All items at once. Whatever the body does, it can only change the item itself, so nobody gets in the way."""
+        self.changes_memory(node.line)
+        if self.mine:
+            raise CompileError(node.line, "each inside each does not work, because then two would change the same item")
+        name, group = self.group_named(node.group, node.line)
+        self.must_be_mine(name, node.line)
+        if group.type not in self.module.layouts or group.type == "vec3":
+            raise CompileError(node.line, f"each changes fields, and '{node.group}' has none")
+        before, fixed, resized = dict(self.locals), set(self.fixed), self.result.resizes
+        item = node.item or "me_"
+        self.locals[item] = group.type
+        if node.item:
+            del self.locals[item]
+            self.new_local(item, group.type, node.line)
+        if node.place:
+            self.new_local(node.place, "int", node.line)
+        self.fixed = set(self.locals)           # everything from outside is shared by all of them
+        self.mine, self.mine_count = item, group.count
+        self.result.resizes = set()
+        where = None if node.where is None else self.one(node.where, "bool", node.line)
+        body = self.block(node.body)
+        self.result.resizes |= resized
+        self.mine = None
+        self.locals, self.fixed = before, fixed
+        return meaning.Each(name, item, group.type, node.place, where, body)
+
+    def only_mine(self, line, what):
+        if self.mine:
+            raise CompileError(line, f"inside each, all items work at once, so {what}")
+
+    def nearest_to(self, node, name, item, where):
+        """nearest to here. If memory is near by a kind and the question asks for one, that helps to find it."""
+        group = self.module.groups[name]
+        if group.near:
+            field = group.near[0]
+        else:
+            places = [f.name for f in self.module.layouts.get(group.type, []) if f.type == "vec3"]
+            if len(places) != 1:
+                raise CompileError(node.line, f"say where a thing in '{self.module.shown[name]}' is, where it is made: near by position")
+            field = places[0]
+        place = self.one(node.nearest.place, "vec3", node.line)
+        within = None if node.nearest.within is None else self.one(node.nearest.within, "float", node.line)
+        for value in (place, within):
+            if any(local.name in (item, node.place) for local in find_all(value, meaning.Local)):
+                raise CompileError(node.line, f"'nearest to' is about a place that is the same for all, so it cannot use '{item}'")
+        kind, waiting = None, [where] if group.near and len(group.near) > 1 else []
+        while waiting:
+            part = waiting.pop()
+            if isinstance(part, meaning.Binary) and part.op == "and":
+                waiting += [part.left, part.right]
+            elif isinstance(part, meaning.Binary) and part.op == "==":
+                for one, other in ((part.left, part.right), (part.right, part.left)):
+                    is_kind = isinstance(one, meaning.Inside) and one.fields == [group.near[1]] and \
+                        isinstance(one.value, meaning.Local) and one.value.name == item
+                    # It is worked out before looking, so only what can never go wrong.
+                    if is_kind and (isinstance(other, meaning.Const) or (isinstance(other, meaning.Local) and other.name != node.place) or (
+                            isinstance(other, meaning.Inside) and isinstance(other.value, meaning.Local) and other.value.name != item)):
+                        kind = other
+        return meaning.NearestTo(place, within, field, kind)
+
     def find(self, node):
         name, group = self.group_named(node.group, node.line)
         self.can_read(name, node.line)
@@ -726,7 +804,10 @@ class FunctionChecker:
             outer, self.where_item = self.where_item, node.item
             where = self.one(node.where, "bool", node.line)
             self.where_item = outer
-        nearest = None if node.nearest is None else self.one(node.nearest, "float", node.line)
+        if isinstance(node.nearest, tree.NearestTo):
+            nearest = self.nearest_to(node, name, node.item, where)
+        else:
+            nearest = None if node.nearest is None else self.one(node.nearest, "float", node.line)
         body = self.block(node.body)
         self.locals, self.fixed = before, fixed
         return meaning.Find(name, node.item, group.type, node.place, where, nearest, body, self.block(node.otherwise), names)
@@ -771,6 +852,7 @@ class FunctionChecker:
             raise CompileError(line, f"first say how big things in '{name}' are, where it is made: "
                                      f"touching by position and half")
         self.changes_memory(line)
+        self.only_mine(line, "ask what touches in a line of its own, before this")
         if not self.is_mine(full):
             raise CompileError(line, f"only {self.module.owners[full]} can ask what touches in '{name}'")
         return group
@@ -790,6 +872,7 @@ class FunctionChecker:
 
     def remove(self, node):
         self.changes_memory(node.line)
+        self.only_mine(node.line, "it cannot remove anything. Set a field, and remove them after this")
         name, _ = self.group_named(node.group, node.line)
         self.must_be_mine(name, node.line)
         self.resizes(name)
@@ -810,7 +893,22 @@ class FunctionChecker:
                                      f"not '{self.module.shown[group]}'")
         return condition
 
+    def set_mine(self, node):
+        if node.where is not None or node.names is not None:
+            raise CompileError(node.line, "this is about one item, so it needs no 'where' or 'named'")
+        first = node.target.parts[0]
+        if first in self.locals or self.module.find(self.file, first) in self.module.groups:
+            raise CompileError(node.line, f"'{first}' is both a field and a variable, rename one")
+        kind = self.walk(self.locals[self.mine], node.target.parts, node.line)
+        return meaning.SetMine(self.mine, node.target.parts, kind, self.one(node.value, kind, node.line))
+
     def assign(self, node):
+        if self.mine and node.target.parts[0] in {f.name for f in self.module.layouts[self.locals[self.mine]]}:
+            return self.set_mine(node)
+        if self.mine and node.target.parts[0] == self.mine:
+            raise CompileError(node.line, f"write {'.'.join(map(str, node.target.parts[1:])) or 'the field'} = ..., without '{self.mine}'")
+        if self.memory_at(node.target.parts)[0] is not None:
+            self.only_mine(node.line, "it can only change its own fields. For something else, send a message")
         if self.memory_at(node.target.parts)[0] is None:
             return self.assign_local(node)
         self.changes_memory(node.line)
@@ -837,6 +935,7 @@ class FunctionChecker:
             raise CompileError(node.line, f"'{node.target.parts[0]}' is not in memory")
         name = node.target.parts[0]
         if name in self.fixed:
+            self.only_mine(node.line, f"'{name}' from outside cannot be changed")
             raise CompileError(node.line, f"'{name}' is set by 'in order' and cannot be changed")
         value = self.expression(node.value)
         self.no_list(value, node.line)
@@ -1015,7 +1114,8 @@ class FunctionChecker:
             raise CompileError(node.line, "a part can only go to a function that returns a value")
         if function.touches_memory:
             if group is not None:
-                raise CompileError(node.line, f"'{node.name}' uses memory, so it cannot run on many at once")
+                raise CompileError(node.line, f"'{node.name}' uses memory, so it cannot run on many at once. "
+                                              f"Use each")
             self.result.touches_memory = True
         if group is not None and function.returns is None:
             raise CompileError(node.line, f"'{node.name}' returns nothing, so it cannot run on many")
@@ -1029,6 +1129,7 @@ class FunctionChecker:
                                           f"Only a function without -> can use it")
         if group is not None:
             raise CompileError(node.line, f"'{node.name}' is outside, so it cannot run on many at once")
+        self.only_mine(node.line, "nothing outside can be used")
         self.result.touches_memory = True
         door, function = self.module.doors[name]
         return meaning.Outside(door, self.fit_all(node, args, [p.type for p in function.params]), function.returns, node.line)
@@ -1053,13 +1154,14 @@ class FunctionChecker:
     def path(self, node):
         first = node.parts[0]
         fields = self.fields_of(self.where_group) if self.where_group else {}
-        if self.where_item:
-            fields = {f.name for f in self.module.layouts.get(self.locals[self.where_item], [])}
+        item_here = self.where_item or (None if self.where_group else self.mine)
+        if item_here:
+            fields = {f.name for f in self.module.layouts.get(self.locals[item_here], [])}
         if first in fields:
             if first in self.locals or self.module.find(self.file, first) in self.module.groups:
                 raise CompileError(node.line, f"'{first}' is both a field and a variable, rename one")
-            if self.where_item:
-                item = meaning.Local(self.where_item, self.locals[self.where_item])
+            if item_here:
+                item = meaning.Local(item_here, self.locals[item_here])
                 return meaning.Inside(item, node.parts, self.walk(item.type, node.parts, node.line))
             return self.place(self.where_group, None, node.parts, node.line)
         if first in self.locals:

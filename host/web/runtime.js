@@ -2,7 +2,8 @@
 "use strict";
 
 // files: {name: Uint8Array}. keep: where saved files go, with get, set and remove, or null.
-// outside: {C name: function}, and kinds: {C name: [kinds of what goes in, kind that comes out]}.
+// outside: {C name: function}, and kinds: {C name: [kinds of what goes in, kind that comes out]}. A whole group is the number
+// of ints and floats in one item. The page gets it as {count, each, floats, ints}, and may only look at it during the call.
 function wakeGame(bytes, { files = {}, keep = null, outside = {}, kinds = {}, box = () => {}, say = () => {}, now = () => 0 }) {
     let memory;
     const kept = new Map(Object.entries(files));
@@ -48,7 +49,13 @@ function wakeGame(bytes, { files = {}, keep = null, outside = {}, kinds = {}, bo
         // A vec3 comes as a place in memory, and one that goes back gets such a place first. That is how C does it here.
         host[name] = (...values) => {
             const back = result === "vec3" ? values.shift() : 0;
-            const answer = work(...values.map((value, i) => read[given[i]](value)));
+            let at = 0;
+            const answer = work(...given.map((kind) => {
+                const value = values[at++];
+                if (typeof kind !== "number") return read[kind](value);
+                const count = values[at++];
+                return { count, each: kind, floats: new Float32Array(memory.buffer, value, count * kind), ints: new Int32Array(memory.buffer, value, count * kind) };
+            }));
             if (result === "vec3") new Float32Array(memory.buffer, back, 3).set([answer.x, answer.y, answer.z]);
             else return result === null ? undefined : Number(answer);
         };

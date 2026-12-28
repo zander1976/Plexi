@@ -18,6 +18,7 @@ void raylib_show(void)
 
 bool raylib_wants_to_stop(void) { return false; }
 void raylib_box(vec3 corner, float width, float height, vec3 color) { SEEN(XYZ(corner), width, height, XYZ(color)); }
+void raylib_quads(const quad *all, int32_t count) { SEEN((float)count); host_seen(all, (size_t)count * sizeof *all); }
 void raylib_circle(vec3 middle, float size, vec3 color) { SEEN(XYZ(middle), size, XYZ(color)); }
 void raylib_ring(vec3 middle, float size, float thick, vec3 color) { SEEN(XYZ(middle), size, thick, XYZ(color)); }
 void raylib_line(vec3 start, vec3 finish, float thick, vec3 color) { SEEN(XYZ(start), XYZ(finish), thick, XYZ(color)); }

@@ -20,6 +20,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from compiler import CompileError, read_files, understand
+from compiler.report import goes_outside
 from play import HERE, home, write_c
 
 XCODE = Path("/Applications/Xcode.app/Contents/Developer")
@@ -199,7 +200,7 @@ class Report:
 
     def part_packing(self, folder):
         module = understand(self.source)
-        groups = [n for n, g in module.groups.items() if n not in module.hidden and (g.count or 1) >= 64
+        groups = [n for n, g in module.groups.items() if n not in module.hidden and n not in goes_outside(module) and (g.count or 1) >= 64
                   and len(module.layouts.get(g.type, [])) > 1 and g.type != "vec3" and not n.endswith("_")]
         self.say("4. PACKED THE OTHER WAY. The answer is the same, only the time is not. A few percent is noise.\n")
         if not groups:

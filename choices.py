@@ -4,6 +4,7 @@ import tomllib
 from dataclasses import dataclass, field
 
 from compiler import CompileError, find_package, read_files
+from compiler.report import goes_outside
 
 SWITCHES = {"search": "TINY_SEARCH", "names": "TINY_NAMES", "near": "TINY_NEAR", "threads": "TINY_THREADS"}
 
@@ -58,8 +59,9 @@ class Choices:
 
     def change(self, module):
         """Pack memory another way. Names that are gone from the game do not matter any more."""
+        fixed = goes_outside(module)
         for name, shown in module.shown.items():
-            if shown in self.packing and name in module.groups and not name.endswith("_"):
+            if shown in self.packing and name not in fixed and name in module.groups and not name.endswith("_"):
                 for one in (name, f"{name}_past_"):
                     if one in module.groups:
                         module.groups[one].packing = self.packing[shown]

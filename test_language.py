@@ -1224,13 +1224,13 @@ class Outside(unittest.TestCase):
         bool c_ready(bool b) { return !b; }
         void c_tick(void) { printf("tick|"); }"""
 
-    def play(self, files, main):
+    def play(self, files, main, outside=None):
         from compiler import outside_header, understand
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             header, source = compile_text(files, "t")
             (folder / "outside.h").write_text(outside_header(understand(files), "c"))
-            (folder / "c.c").write_text(self.C)
+            (folder / "c.c").write_text(outside or self.C)
             subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-c", f"-I{folder}", str(folder / "c.c"), "-o",
                             str(folder / "c.o")], check=True)
             (folder / "t.h").write_text(header)
@@ -1395,6 +1395,83 @@ class Touching(unittest.TestCase):
         self.assertIn("only b can ask", str(caught.exception))
 
 
+class Many(unittest.TestCase):
+    """C can look at a whole group with one call."""
+    LIB = """layout dot { vec3 place
+            int kind }
+        layout ant { vec3 place
+            int kind }
+        memory { dots = room for 5 dot
+            split = room for 5 dot, packed by field
+            ants = room for 5 ant
+            small = room for 9 byte
+            scores = 3 float
+            alone = dot }
+        outside c { def show(many dot all, int scale, many float s, many byte b) }"""
+
+    def test_c_gets_all(self):
+        fill = """
+        def fill(int n) { repeat until count(dots) == n { add dot(vec3(1, 2, as_float(count(dots))), count(dots) * 2) to dots
+                add 97 to small }
+            scores = 1.5 }"""
+        main = """use lib
+        def go(int n) { lib.fill(n)
+            lib.show(lib.dots, 10, lib.scores, lib.small) }"""
+        outside = """
+            #include <stdio.h>
+            #include "outside.h"
+            void c_show(const dot *all, int32_t count, int32_t scale, const float *s, int32_t scores, const uint8_t *b, int32_t letters)
+            {
+                for (int i = 0; i < count; i++) printf("%g %d,", all[i].place.z, all[i].kind * scale);
+                printf(" %d %g %d %.*s|", scores, s[2], letters, letters, (const char *)b);
+            }"""
+        done = Outside.play(self, {"main": main, "lib": self.LIB + fill}, "t_go(0); t_go(3); t_go(5);", outside)
+        self.assertEqual((done.stdout, done.stderr), (" 3 1.5 0 |0 0,1 20,2 40, 3 1.5 3 aaa|0 0,1 20,2 40,3 60,4 80, 3 1.5 5 aaaaa|", ""))
+
+    def test_errors(self):
+        for given, message in {"split": "packed by", "ants": "dot", "scores": "dot", "alone": "whole group", "1": "whole group"}.items():
+            with self.subTest(given=given), self.assertRaises(CompileError) as caught:
+                compile_text({"main": self.LIB + f"\ndef go() {{ show({given}, 1, scores, small) }}"}, "t")
+            self.assertIn(message, str(caught.exception))
+
+
+class Clock(unittest.TestCase):
+    """Files run by themselves, and main only adds what is special."""
+    A = """memory { turns = int
+            seen = int
+            begun = int }
+        def start() { begun = begun + 1 }
+        def update() { turns = turns + 1
+            seen = b.turns }"""
+    B = "memory { turns = int }\ndef update() { turns = turns + 1 }"
+
+    def play(self, files, main, shown):
+        with tempfile.TemporaryDirectory() as folder:
+            header, source = compile_text(files, "t")
+            return build_and_run(Path(folder), header, source, main + f'printf("{" ".join(["%d"] * len(shown))}", {", ".join(shown)});').stdout
+
+    def test_nothing_in_main(self):
+        shown = ["t_a_turns_get(0)", "t_b_turns_get(0)", "t_a_seen_get(0)", "t_a_begun_get(0)", "t_ticks_get(0)"]
+        done = self.play({"main": "// nothing", "a": self.A, "b": self.B}, "t_start(); t_update(0.051f); t_update(0.001f);", shown)
+        self.assertEqual(done, "3 3 2 1 3")
+
+    def test_what_main_adds(self):
+        main = """constant step = 0.1
+            memory { log = int }
+            def start() { log = a.begun }
+            def listen() { log = log * 10 + 2 }
+            def stepped() { log = log * 10 + a.turns + 2 }
+            def draw() { log = log * 10 + 9 }"""
+        done = self.play({"main": main, "a": self.A, "b": self.B}, "t_start(); t_update(0.21f); t_update(0.01f);", ["t_log_get(0)"])
+        self.assertEqual(done, "1234929")
+
+    def test_left_alone(self):
+        main = "memory { time = float }\ndef update(float dt) { time = dt\n a.update() }\ndef start() { }"
+        done = self.play({"main": main, "a": self.A, "b": self.B}, "t_start(); t_update(1);",
+                         ["t_a_turns_get(0)", "t_b_turns_get(0)", "t_a_begun_get(0)"])
+        self.assertEqual(done, "1 0 0")
+
+
 class Errors(unittest.TestCase):
     CASES = {
         "def f(int health) -> int { return things.health.n }": "both a field and a variable",
@@ -1412,7 +1489,7 @@ class Errors(unittest.TestCase):
         "def f() { value = sum(3) }": "sum needs many values",
         "def f() { value.0 = nope }": "unknown name 'nope'",
         "def f() { value.0 = 3000000000 }": "does not fit",
-        "def f(many int n) { }": "not built yet",
+        "def f(many int n) { }": "only works for what is outside",
         "def g() { value.0 = 1 } \n def f() -> int { g() \n return 1 }": "cannot change memory",
         "def f() { in order few as x { clear few } }": "cannot grow or shrink",
         "def f() -> int { clear few \n return 1 }": "cannot change memory",

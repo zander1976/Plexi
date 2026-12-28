@@ -191,7 +191,7 @@ class Parser:
 
     def outside(self):
         self.expect("def")
-        name, params, returns = self.promised()
+        name, params, returns = self.promised(is_outside=True)
         if self.now.text == "{":
             raise CompileError(name.line, "what is outside is written in C, so it has no { } here")
         return tree.Function(name.text, params, returns, [], name.line, [])
@@ -202,7 +202,7 @@ class Parser:
         first = next((i for i, one in enumerate(body) if not isinstance(one, tree.Promise)), len(body))
         return tree.Function(name.text, params, returns, body[first:], name.line, body[:first])
 
-    def promised(self):
+    def promised(self, is_outside=False):
         """name(int a, int b) -> int"""
         name = self.name("a function name")
         self.expect("(")
@@ -210,11 +210,15 @@ class Parser:
         while not self.accept(")"):
             if params:
                 self.expect(",")
-            if self.now.text == "many":
-                raise CompileError(self.now.line, "'many' parameters are not built yet")
+            is_many = self.now.text == "many"
+            if is_many and not is_outside:
+                raise CompileError(self.now.line, "'many' only works for what is outside. Here, name the memory itself")
+            if is_many:
+                self.next()
             kind = self.name("a type")
             param = self.name("a parameter name")
             params.append(tree.Field(kind.text, param.text, param.line))
+            params[-1].is_many = is_many
         return name, params, self.name("a return type").text if self.accept("->") else None
 
     # Statements

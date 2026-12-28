@@ -28,30 +28,6 @@ memory {
     score    = int              // rounds that orcs won, and 100 for each round of the gnomes
     over     = bool             // true stops, and true in again starts over
     again    = bool
-    spare    = float
-    ticks    = int              // how many steps the world has taken
-}
-
-def start() {
-    hand.start()
-    screen.start()
-    names.start()
-}
-
-def step_world() {
-    ticks = ticks + 1
-    together {
-        rounds.update()
-        orcs.update()
-        gnomes.update()
-        gadgets.update()
-        beer.update()
-        hand.update()
-        physics.update()
-        screen.update()
-        sounds.update()
-    }
-    controls.clicked = false        // one click is for one step, however many there are in a frame
 }
 
 def listen() {
@@ -68,19 +44,12 @@ def listen() {
     over  = raylib.wants_to_stop()
 }
 
-// The world, without you and without anything to see or hear
-def live(float dt) {
-    spare = spare + dt
-    repeat until spare < step {
-        step_world()
-        spare = spare - step
-    }
+def stepped() {
+    controls.clicked = false                    // one click is for one step, however many there are in a frame
     score = rounds.orcs_won + rounds.gnomes_won * 100
 }
 
-def update(float dt) {
-    listen()
-    live(dt)
+def draw() {
     sounds.play()
     screen.draw()
 }

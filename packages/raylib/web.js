@@ -74,6 +74,22 @@
             const x = Math.round(corner.x * size), y = Math.round(corner.y * size);
             pen.fillRect(x / size, y / size, (Math.round((corner.x + width) * size) - x) / size, (Math.round((corner.y + height) * size) - y) / size);
         },
+        raylib_quads({ count, each, floats }) {
+            // A little bigger, or there are seams between those that touch.
+            const more = 0.35 / size;
+            for (let i = 0, at = 0; i < count; i++, at += each) {
+                let mx = 0, my = 0;
+                for (let k = 0; k < 12; k += 3) { mx += floats[at + k] / 4; my += floats[at + k + 1] / 4; }
+                paint({ x: floats[at + 12], y: floats[at + 13], z: floats[at + 14] });
+                pen.beginPath();
+                for (let k = 0; k < 12; k += 3) {
+                    const x = floats[at + k], y = floats[at + k + 1];
+                    const px = x + (x > mx + 0.01 ? more : x < mx - 0.01 ? -more : 0), py = y + (y > my + 0.01 ? more : y < my - 0.01 ? -more : 0);
+                    if (k) pen.lineTo(px, py); else pen.moveTo(px, py);
+                }
+                pen.fill();
+            }
+        },
         raylib_circle(middle, far, color) {
             if (!(far > 0)) return;
             paint(color);

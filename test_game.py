@@ -11,6 +11,7 @@ from itertools import permutations
 from pathlib import Path
 
 from compiler import compile_text, read_files, understand
+from compiler import clock
 from play import HERE, build, build_outside, home
 
 FRAMES = "3000"
@@ -112,7 +113,10 @@ def together_is_safe(game, tries, steps=20000):
     """Files that run together must give the same game in any order, with threads or without."""
     files = read_files(HERE / "examples" / game)
     calls = re.findall(r"        \w+\.update\(\)\n", files["main"])
-    assert files["main"].count("".join(calls)) == 1 and len(calls) > 2
+    by_itself = not calls                   # then the language gives the turns, see compiler/clock.py
+    if by_itself:
+        calls = [name for name, text in files.items() if name != "main" and "def update()" in text]
+    assert (by_itself or files["main"].count("".join(calls)) == 1) and len(calls) > 2
     luck = random.Random(1)
     orders = [luck.sample(calls, len(calls)) for _ in range(tries)] if tries < 720 or len(calls) > 6 else list(permutations(calls))
     with tempfile.TemporaryDirectory() as name:
@@ -121,8 +125,13 @@ def together_is_safe(game, tries, steps=20000):
         print(f"{game} without threads:", wanted)
         same = 0
         for order in orders:
-            main = files["main"].replace("".join(calls), "".join(order))
+            main = files["main"]
+            if by_itself:
+                clock.ORDER[0] = lambda turns, order=order: sorted(turns, key=order.index)
+            else:
+                main = main.replace("".join(calls), "".join(order))
             same += watch(game, {**files, "main": main}, folder, steps, ["-DTINY_THREADS=0"]) == (True, wanted)
+        clock.ORDER[0] = lambda turns: turns
         print(f"exactly the same with its files in another order: {same} of {len(orders)}")
         threads = watch(game, files, folder, steps, ["-DTINY_THREADS=1"]) == (True, wanted)
         print("exactly the same on threads:", "yes" if threads else "NO")

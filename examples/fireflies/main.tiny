@@ -6,31 +6,17 @@
 use raylib
 
 constant fireflies = 6000
-constant step      = 0.0166667
 
 memory {
     over  = bool
     again = bool
-    spare = float
-    ticks = int
     mouse = vec3
 }
 
-def start() { flies.hatch() }
-
-def step_world() {
-    ticks = ticks + 1
-    flies.update()
-}
-
-def update(float dt) {
+def listen() {
     mouse = raylib.mouse()
-    spare = spare + dt
-    repeat until spare < step {
-        step_world()
-        spare = spare - step
-    }
     again = raylib.is_pressed("r")
     over = raylib.wants_to_stop()
-    flies.draw()
 }
+
+def draw() { flies.draw() }

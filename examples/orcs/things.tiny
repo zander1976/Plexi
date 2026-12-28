@@ -6,8 +6,6 @@ constant is_beer   = 3
 constant is_gadget = 4
 constant is_hand   = 5
 
-constant step = 0.0166667       // the world always moves 1/60 of a second
-
 // Different questions about luck need different numbers.
 constant about_way   = 1
 constant about_turn  = 2

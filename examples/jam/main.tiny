@@ -9,8 +9,6 @@
 
 use raylib
 
-constant step = 0.0166667
-
 layout finger_now {
     vec3 place
     bool is_new                 // it just came down
@@ -20,39 +18,20 @@ layout finger_now {
 memory {
     over   = bool
     again  = bool
-    spare  = float
-    ticks  = int
     finger = finger_now
 }
 
-def start() { }
-
-def step_world() {
-    ticks = ticks + 1
-    together {
-        jam.update()
-        smoke.update()
-        sounds.update()
-    }
-    finger.is_new = false
-}
-
-// The world, without anyone to see it
-def live(float dt) {
-    spare = spare + dt
-    repeat until spare < step {
-        step_world()
-        spare = spare - step
-    }
-}
-
-def update(float dt) {
+def listen() {
     finger.place = raylib.mouse()
     finger.is_down = raylib.is_held()
     when raylib.is_clicked() { finger.is_new = true }
     again = raylib.is_pressed("r")
     over = raylib.wants_to_stop()
-    live(dt)
+}
+
+def stepped() { finger.is_new = false }         // a tap is for one step, however many there are in a frame
+
+def draw() {
     sounds.play()
     screen.draw()
 }

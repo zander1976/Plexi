@@ -14,7 +14,7 @@ memory {
     all = room for 10000 fly, near by place and color
 }
 
-def hatch() {
+def start() {
     i = 0
     repeat until i == fireflies {
         add fly(vec3(luck(i, 1) * 800, luck(i, 2) * 600, 0), vec3(0, 0, 0), vec3(400, 300, 0), as_int(luck(i, 3) * 3)) to all

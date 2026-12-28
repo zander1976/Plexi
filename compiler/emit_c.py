@@ -1007,6 +1007,9 @@ class FunctionEmitter:
             return f"{self.emitter.name}_{node.name}_asked_({args})"
         return f"{self.emitter.name}_{node.name}({args})"
 
+    def value_wholegroup(self, node, _):
+        return f"{node.memory}_data, {node.memory}_count"
+
     def value_outside(self, node, _):
         args = [f"for_outside_({self.value(a)}, (char[LONGEST_WORDS_ + 1]){{0}}, {self.quoted(self.line(node.line))})"
                 if a.type == "text" and not isinstance(a, meaning.Text) else
@@ -1063,14 +1066,21 @@ class FunctionEmitter:
 
 def outside_signatures(module, library):
     kind = lambda name: "const char *" if name == "text" else c_type(name)
-    return [f"{kind(f.returns)} {name}({', '.join(kind(p.type) for p in f.params) or 'void'});"
+    given = lambda p: f"const {kept_type(p.type)} *, int32_t" if p.is_many else kind(p.type)
+    return [f"{kind(f.returns)} {name}({', '.join(map(given, f.params)) or 'void'});"
             for name, f in module.outside[library].items()]
 
 
 def outside_header(module, library):
     """For the C code on the other side. If that is different from what the source says, C does not build it."""
+    wanted = {p.type for f in module.outside[library].values() for p in f.params if p.is_many}
+    for name in reversed(module.layouts):           # a layout can have others inside
+        if name in wanted:
+            wanted |= {f.type for f in module.layouts[name]}
+    shapes = [f"typedef struct {{ {' '.join(f'{kept_type(f.type)} {f.name};' for f in fields)} }} {name};"
+              for name, fields in module.layouts.items() if name in wanted and name != "vec3"]
     lines = ["/* Made by the compiler from what the source says is outside. */", "#pragma once", "#include <stdbool.h>",
-             "#include <stdint.h>", "typedef struct { float x, y, z; } vec3;", *outside_signatures(module, library), ""]
+             "#include <stdint.h>", "typedef struct { float x, y, z; } vec3;", *shapes, *outside_signatures(module, library), ""]
     return "\n".join(lines)
 
 

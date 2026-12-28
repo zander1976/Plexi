@@ -7,6 +7,7 @@ class Field:
     type: str
     name: str
     line: int
+    is_many: bool = False   # only for what is outside: a whole group
 
 
 @dataclass

@@ -33,7 +33,7 @@ int main(void) {
     orcs_start();
     for (int i = 0; i < 300; i++) {
         struct timespec a, b;
-        clock_gettime(CLOCK, &a); orcs_step_world(); clock_gettime(CLOCK, &b);
+        clock_gettime(CLOCK, &a); orcs_one_step(); clock_gettime(CLOCK, &b);
         took[i] = (b.tv_sec - a.tv_sec) * 1e6 + (b.tv_nsec - a.tv_nsec) / 1e3;
         for (int k = 0; k < orcs_physics_bodies_count(); k++) {
             union { float f; unsigned u; } x = { orcs_physics_bodies_get(k).position.x };

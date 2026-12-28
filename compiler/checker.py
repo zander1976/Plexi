@@ -121,7 +121,10 @@ class Checker:
         for block in self.programs[file].outside:
             known = self.outside.setdefault(block.library, {})
             for function in block.functions:
-                for kind in [p.type for p in function.params] + [function.returns or "int"]:
+                for param in function.params:
+                    if param.is_many and (param.type not in self.layouts or param.type == "vec3") and param.type not in ("int", "float", "byte"):
+                        raise CompileError(function.line, f"many {param.type} cannot go outside, only layouts, ints, floats and bytes")
+                for kind in [p.type for p in function.params if not p.is_many] + [function.returns or "int"]:
                     if kind not in ("int", "float", "bool", "vec3", "text") or function.returns == "text":
                         raise CompileError(function.line, "outside only understands int, float, bool, vec3 and text, "
                                                           "and cannot give text back")
@@ -1101,6 +1104,8 @@ class FunctionChecker:
     def call(self, node):
         if self.in_promise and node.name == "before":
             return self.before(node)
+        if self.module.find(self.file, node.name) in self.module.doors:
+            return self.go_outside(node, self.module.find(self.file, node.name))
         args = [self.expression(arg) for arg in node.args]
         group = self.shared_group(args, node.line)
         if node.name in self.module.layouts:
@@ -1112,8 +1117,6 @@ class FunctionChecker:
                 return self.divided("rest", self.fit_all(node, args, wanted), node.line)
             return meaning.Basic(node.name, self.fit_all(node, args, wanted), kind, group)
         name = self.module.find(self.file, node.name)
-        if name in self.module.doors:
-            return self.go_outside(node, name, args, group)
         if name not in self.module.sources:
             raise CompileError(node.line, f"there is no function called '{node.name}'")
         function = self.module.function(name, node.line)
@@ -1138,18 +1141,33 @@ class FunctionChecker:
             raise CompileError(node.line, f"'{node.name}' returns nothing, so it cannot run on many")
         return meaning.Call(name, args, function.returns, group, node.line)
 
-    def go_outside(self, node, name, args, group):
+    def go_outside(self, node, name):
         """C can do anything, so nothing we promise holds there. That is why a function with -> can never use it,
         and nothing that runs together. together.py looks after that second part."""
         if self.source.returns or self.is_asking:
             raise CompileError(node.line, f"'{node.name}' is outside, so its answer can be different every time. "
                                           f"Only a function without -> can use it")
-        if group is not None:
-            raise CompileError(node.line, f"'{node.name}' is outside, so it cannot run on many at once")
         self.only_mine(node.line, "nothing outside can be used")
         self.result.touches_memory = True
         door, function = self.module.doors[name]
-        return meaning.Outside(door, self.fit_all(node, args, [p.type for p in function.params]), function.returns, node.line)
+        if len(node.args) != len(function.params):
+            raise CompileError(node.line, f"'{node.name}' takes {len(function.params)} values but got {len(node.args)}")
+        args = [self.whole_group(arg, p, node) if p.is_many else self.module.fit(self.expression(arg), p.type, node.line)
+                for arg, p in zip(node.args, function.params)]
+        if any(a.group is not None for a in args):
+            raise CompileError(node.line, f"'{node.name}' is outside, so it cannot run on many at once")
+        return meaning.Outside(door, args, function.returns, node.line)
+
+    def whole_group(self, arg, param, node):
+        """C gets the place where it begins and how many there are. It can look, but it may not keep it."""
+        full, rest = self.memory_at(arg.parts) if isinstance(arg, tree.Path) else (None, [])
+        group = self.module.groups.get(full)
+        if group is None or rest or group.count is None or group.type != param.type:
+            raise CompileError(node.line, f"'{node.name}' wants a whole group of {param.type}")
+        self.can_read(full, node.line)
+        if group.packing == "field" and group.type in self.module.layouts:
+            raise CompileError(node.line, f"'{self.module.shown[full]}' is packed by field, and C needs whole items after another")
+        return meaning.WholeGroup(full)
 
     def fit_all(self, node, args, wanted):
         if len(args) != len(wanted):

@@ -75,6 +75,28 @@ void raylib_box(vec3 corner, float width, float height, vec3 color)
     DrawRectangleV(flat(corner), (Vector2){width, height}, paint(color));
 }
 
+void raylib_quads(const quad *all, int32_t count)
+{
+    SEEN((float)count);
+    host_seen(all, (size_t)count * sizeof *all);
+    for (int32_t i = 0; i < count; i++) {
+        const quad *q = &all[i];
+        float turn = (q->c.x - q->a.x) * (q->d.y - q->b.y) - (q->c.y - q->a.y) * (q->d.x - q->b.x);
+        vec3 b = turn > 0 ? q->d : q->b, d = turn > 0 ? q->b : q->d;       /* raylib only shows one side */
+        Color color = paint(q->color);
+        rlCheckRenderBatchLimit(6);
+        rlBegin(RL_TRIANGLES);
+        rlColor4ub(color.r, color.g, color.b, 255);
+        rlVertex2f(q->a.x, q->a.y);
+        rlVertex2f(b.x, b.y);
+        rlVertex2f(q->c.x, q->c.y);
+        rlVertex2f(q->a.x, q->a.y);
+        rlVertex2f(q->c.x, q->c.y);
+        rlVertex2f(d.x, d.y);
+        rlEnd();
+    }
+}
+
 void raylib_circle(vec3 middle, float size, vec3 color)
 {
     SEEN(XYZ(middle), size, XYZ(color));

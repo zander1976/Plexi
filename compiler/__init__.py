@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 from .checker import check
+from .clock import add_clock
 from .emit_c import emit, outside_header
 from .errors import CompileError
 from .lexer import lex
@@ -57,7 +58,7 @@ def understand(source):
         except CompileError as error:
             error.file = name
             raise
-    return arrange(check(programs))
+    return arrange(check(add_clock(programs)))
 
 
 def compile_text(source, name):

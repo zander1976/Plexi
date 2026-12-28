@@ -27,6 +27,7 @@ from pathlib import Path
 
 from choices import Choices, may_be_swapped
 from compiler import CompileError, find_package, read_files, understand
+from compiler.report import goes_outside
 from play import HERE, home, write_c
 
 GOALS = {"fast": ("the usual frame", "µs"), "smooth": ("the slowest of every hundred frames", "µs"),
@@ -51,13 +52,14 @@ class Arena:
     def find_genes(self):
         files, genes = read_files(self.path), []
         module = understand(files)
+        fixed = goes_outside(module)
         for name in sorted(files):
             folder = find_package(name, home(self.path)) if name != "main" else None
             if folder and may_be_swapped(folder) and files[name] == (folder / f"{name}.tiny").read_text():
                 ways = ["simple"] + sorted(p.stem for p in (folder / "ways").glob("*.tiny"))
                 genes.append((f"{name} works by", [(way, ("ways", name, way)) for way in ways]))
         for name, group in module.groups.items():
-            if name in module.hidden or name.endswith("_") or (group.count or 1) < 64 or group.type == "vec3" or \
+            if name in fixed or name in module.hidden or name.endswith("_") or (group.count or 1) < 64 or group.type == "vec3" or \
                     len(module.layouts.get(group.type, [])) < 2:
                 continue
             both = [group.packing, "item" if group.packing == "field" else "field"]

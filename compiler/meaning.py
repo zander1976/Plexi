@@ -73,6 +73,13 @@ class Call:
 
 
 @dataclass
+class WholeGroup:       # only something for C
+    memory: str
+    type: str = "many"
+    group: object = None
+
+
+@dataclass
 class Outside:          # a function in C
     name: str
     args: list

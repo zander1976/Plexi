@@ -1,6 +1,13 @@
 """Print where every byte goes."""
 
 
+def goes_outside(module):
+    """Groups that C looks at as a whole. Those must stay packed by item."""
+    from . import meaning
+    from .checker import find_all
+    return {n.memory for n in find_all(module.functions, meaning.WholeGroup)}
+
+
 def size_of(kind, layouts):
     if kind in layouts:
         return sum(size_of(f.type, layouts) for f in layouts[kind])

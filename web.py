@@ -17,6 +17,7 @@ from pathlib import Path
 
 from choices import Choices
 from compiler import CompileError, understand
+from compiler.report import size_of
 from play import HERE, has_own_window, home, what_is_outside, write_c
 
 WEB = HERE / "host/web"
@@ -64,7 +65,7 @@ def build(path, is_silent=False, extra=()):
     wasm = folder / "game.wasm"
     subprocess.run([linked, *objects, "--no-entry", "--allow-undefined", "--strip-all", "--gc-sections", "-z", "stack-size=1048576",
                     "-o", str(wasm)], check=True)
-    kinds = {} if is_silent else {name: [[p.type for p in f.params], f.returns]
+    kinds = {} if is_silent else {name: [[size_of(p.type, module.layouts) // 4 if p.is_many else p.type for p in f.params], f.returns]
                                   for functions in module.outside.values() for name, f in functions.items()}
     return wasm.read_bytes(), kinds, module
 

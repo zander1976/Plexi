@@ -5,8 +5,10 @@
 //   orcs      thirst                        town     gnomes, gold and beer
 //   gadgets   shots, heat and bangs         hand     you
 //   smoke     what flies around             screen   how a flat map looks like a world
-//   sounds    what you hear                 kinds, maths   names and numbers
+//   camera    where you look                sounds   what you hear
+//   kinds, maths   names and numbers
 //
+// Pull the map to move it, or use the arrows. A wheel or two fingers zoom.
 // F5 saves, F9 goes back, R starts over.
 
 use raylib
@@ -19,6 +21,8 @@ layout finger_now {
 
 memory {
     finger = finger_now
+    wheel  = float(1)                               // how much bigger you want to see it
+    scroll = vec3                                   // the arrows
     over   = bool
     again  = bool
     score  = int
@@ -27,6 +31,12 @@ memory {
 def listen() {
     finger.place = raylib.mouse()
     finger.is_down = raylib.is_held()
+    wheel = wheel * raylib.zoom()
+    scroll = vec3(0, 0, 0)
+    when raylib.is_down("left") or raylib.is_down("a") { scroll.x = -1 }
+    when raylib.is_down("right") or raylib.is_down("d") { scroll.x = 1 }
+    when raylib.is_down("up") or raylib.is_down("w") { scroll.y = -1 }
+    when raylib.is_down("down") or raylib.is_down("s") { scroll.y = 1 }
     when raylib.is_clicked() { finger.is_new = true }
     when raylib.is_pressed("f5") { save everything to "saved/quick" otherwise { stop "cannot write in the folder saved" } }
     when raylib.is_pressed("f9") { load everything from "saved/quick" otherwise { } }
@@ -36,6 +46,7 @@ def listen() {
 
 def stepped() {
     finger.is_new = false                           // a tap is for one step, however many there are in a frame
+    wheel = 1
     when hand.wants_to_keep { land.keep() }         // no file can do this while they all run together
     score = rounds.best
 }

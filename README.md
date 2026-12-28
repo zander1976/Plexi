@@ -146,8 +146,12 @@ says how many there are, `find drink as it where who == 7` finds one, `remove dr
 
     in order things as it nearest it.depth { draw_thing(it.kind, it.which) }
 
-Everything is made of flat pieces in one group, and raylib gets that group with one call. A map is a drawing of 20 lines in
+Everything is made of flat pieces in one group, and raylib gets that group with one call. A map is a drawing made of letters in
 `examples/keg/maps`. The button "paint" in the game changes it with a mouse or a finger, and "save" writes that file.
+The camera is one step at the end: `pieces.a = pieces.a * zoom + corner`, and the same for the other three corners. The rest of
+the game draws the whole world and does not know that you only see a part. A map can be 64 by 64. Pull it with a finger or the
+mouse, zoom with a wheel or two fingers, or tap the small map.
+
 Orcs find their way without searching: each place knows how far it is from the beer, so an orc looks at the eight places
 around him. That is worked out again only if something is built. `bench/watch_keg.c` is a robot that plays it with a finger.
 

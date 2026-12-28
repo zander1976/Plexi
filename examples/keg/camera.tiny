@@ -1,0 +1,155 @@
+// Which part of the map you see. All others can forget about this: the world is drawn as if there is no camera, and then
+// all pieces move at once.
+//
+// A finger that moves pulls the map along. A finger that does not is a tap, and that is for the hand.
+
+constant view_x   = 400.0                           // the middle of what you see of the world, on the screen
+constant view_y   = 274.0
+constant view_end = 536.0                           // the buttons start here
+constant closest_zoom = 2.5
+constant small_end = 794.0                          // the right of the small map
+constant small_y  = 450.0
+constant small_wide = 156.0
+constant knob_x   = 8.0                             // two buttons, for screens without a wheel
+constant knob_in  = 440.0
+constant knob_out = 486.0
+constant knob_size = 40.0
+
+// What the finger holds
+constant holds_nothing = 0
+constant holds_map     = 1
+constant holds_small   = 2
+constant holds_in      = 3
+constant holds_out     = 4
+constant holds_button  = 5
+
+layout tapped { vec3 dot }
+
+memory {
+    middle  = vec3                                  // the place in the middle of the view
+    zoom    = float(1)
+    holds   = int
+    begin   = vec3                                  // where the finger came down
+    before  = vec3                                  // where it was one step ago
+    is_dragging = bool
+    shown   = int                                   // the map we know
+}
+
+// From the picture of the whole world to the screen, and back
+
+def corner() -> vec3 { return vec3(view_x, view_y, 0) - hand.seen_at(middle) * zoom }
+
+def on_screen(vec3 dot) -> vec3 { return dot * zoom + corner() }
+
+def on_picture(vec3 dot) -> vec3 { return (dot - corner()) / zoom }
+
+def place_at(vec3 dot) -> vec3 { return hand.place_under(on_picture(dot), 0) }
+
+def is_seen(vec3 place, float edge) -> bool {       // edge is how much bigger a thing is than its place
+    dot = on_screen(hand.seen_at(place))
+    return dot.x > -edge * zoom and dot.x < 800 + edge * zoom and dot.y > -edge * zoom and dot.y < view_end + edge * zoom
+}
+
+// The small map
+
+def has_small() -> bool { return land.wide + land.high > 48 }
+
+def small_step() -> float { return small_wide / as_float(land.wide + land.high) }
+
+def small_x() -> float { return small_end - as_float(land.wide) * small_step() }
+
+def small_at(vec3 place) -> vec3 {
+    return vec3(small_x() + (place.x - place.y) * small_step(), small_y + (place.x + place.y) * small_step() / 2, 0)
+}
+
+def small_place(vec3 dot) -> vec3 {
+    across = (dot.x - small_x()) / small_step()
+    down = (dot.y - small_y) / small_step() * 2
+    return vec3((down + across) / 2, (down - across) / 2, 0)
+}
+
+def is_inside(vec3 place) -> bool {
+    return place.x >= 0 and place.y >= 0 and place.x <= as_float(land.wide) and place.y <= as_float(land.high)
+}
+
+def is_on_knob(vec3 dot, float top) -> bool {
+    return dot.x >= knob_x and dot.x < knob_x + knob_size and dot.y >= top and dot.y < top + knob_size
+}
+
+def what_is_at(vec3 dot) -> int {
+    what = holds_map
+    when has_small() and is_inside(small_place(dot)) { what = holds_small }
+    when is_on_knob(dot, knob_in) { what = holds_in }
+    when is_on_knob(dot, knob_out) { what = holds_out }
+    when dot.y >= view_end { what = holds_button }
+    return what
+}
+
+// Looking somewhere else
+
+def least_zoom() -> float {                         // all of the map
+    return maths.between(39 / as_float(land.wide + land.high), 0.2, 1)
+}
+
+def look_at(vec3 place) {
+    middle = vec3(maths.between(place.x, 0, as_float(land.wide)), maths.between(place.y, 0, as_float(land.high)), 0)
+}
+
+def zoom_by(float much, vec3 dot) {                 // what is under the dot stays there
+    there = place_at(dot)
+    zoom = maths.between(zoom * much, least_zoom(), closest_zoom)
+    look_at(middle + there - place_at(dot))
+}
+
+def look_at_new_map() {
+    now = land.which_map * 10000 + land.wide * 100 + land.high
+    when now != shown {
+        shown = now
+        zoom = maths.between(least_zoom(), 0.2, 1)
+        look_at(vec3(as_float(land.wide), as_float(land.high), 0) / 2)
+    }
+}
+
+when rounds announces fresh as it {                 // a big map starts at the beer
+    when has_small() and not it.to_paint {
+        zoom = 1
+        look_at(town.home())
+    }
+}
+
+def can_drag() -> bool { return rounds.mode != is_painting or hand.holding == do_move }
+
+def pull() {
+    dot = main.finger.place
+    when main.wheel != 1 or maths.apart(begin, dot) > 8 { is_dragging = true }
+    when is_dragging and can_drag() { look_at(middle + place_at(before) - place_at(dot)) }
+}
+
+def update() {
+    look_at_new_map()
+    dot = main.finger.place
+    when main.finger.is_new {
+        holds = what_is_at(dot)
+        begin = dot
+        before = dot
+        is_dragging = false
+        when holds == holds_in { zoom_by(1.15, vec3(view_x, view_y, 0)) }
+        when holds == holds_out { zoom_by(1 / 1.15, vec3(view_x, view_y, 0)) }
+    }
+    choose {
+        when holds == holds_map { when main.finger.is_down { pull() } }
+        when holds == holds_small { look_at(small_place(dot)) }
+        when holds == holds_in { zoom_by(1.015, vec3(view_x, view_y, 0)) }
+        when holds == holds_out { zoom_by(1 / 1.015, vec3(view_x, view_y, 0)) }
+        otherwise { }
+    }
+    when main.wheel != 1 and dot.y < view_end { zoom_by(main.wheel, dot) }
+    when main.scroll.x != 0 or main.scroll.y != 0 {
+        look_at(middle + place_at(main.scroll * (step * 600)) - place_at(vec3(0, 0, 0)))
+    }
+    before = dot
+    when holds != holds_nothing and not main.finger.is_down {
+        when holds == holds_map and not is_dragging { announce tapped(begin) }
+        holds = holds_nothing
+    }
+}

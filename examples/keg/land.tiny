@@ -1,11 +1,10 @@
-// The map: 20 by 20 places, and a letter for each. It is a drawing that you can read, so a map is just a text file.
+// The map: at most 64 by 64 places, and a letter for each. It is a drawing that you can read, so a map is just a text file.
 // It also knows the way: how far each place is from the beer, and from where the orcs came in.
 
-constant wide     = 20
-constant places   = 400
+constant most_wide = 64
 constant nowhere  = 1000000
 constant to_beer  = 0                               // which half of `far`
-constant to_doors = 400
+constant to_doors = 4096
 
 // Please
 
@@ -15,6 +14,8 @@ layout paint { int spot
 layout open_map { int which }
 
 layout empty_map { int which }
+
+layout resize { int more }                          // places on each side, or less
 
 layout wish { int kind                              // may this be built here?
               int spot }
@@ -27,18 +28,23 @@ layout staked { int kind                            // yes, and now nobody else 
 layout in_the_way { int spot }                      // no
 
 memory {
-    drawing = room for 420 byte                     // each row ends with a new line
+    drawing = room for 4160 byte                    // each row ends with a new line
+    wide    = int(20)
+    high    = int(20)
+    places  = int                                   // wide times high
     which_map = int(1)
-    taken   = 400 bool                              // by a gadget
-    far     = 800 int                               // to the beer, and then to the nearest door
-    is_new  = bool(true)
+    taken   = 4096 bool                             // by a gadget
+    far     = 8192 int                              // to the beer, and then to the nearest door
+    waiting = 4096 int                              // places with neighbors that may be closer than they think, a circle
+    waits   = 4096 bool
+    old_drawing = room for 4160 byte
 }
 
 // Places. Outside of the map is -1.
 
 def spot_in(int column, int row) -> int {
     spot = -1
-    when column >= 0 and column < wide and row >= 0 and row < wide { spot = column + row * wide }
+    when column >= 0 and column < wide and row >= 0 and row < high { spot = column + row * wide }
     return spot
 }
 
@@ -50,7 +56,7 @@ def spot_at(vec3 place) -> int {
 
 def letter_at(int spot) -> int {
     letter = 0
-    when spot >= 0 and count(drawing) == places + wide {
+    when spot >= 0 and spot < places {              // it can be a place of the map before this one
         there = spot + spot / wide
         letter = as_int(drawing.there)
     }
@@ -96,14 +102,19 @@ def nearest_spot(int letter, vec3 here) -> int {
     return best
 }
 
-// Any of the doors, a different one for each number.
-def some_door(int number) -> int {
+def count_doors() -> int {
     doors = 0
     spot = 0
     repeat until spot == places {
         when letter_at(spot) == door { doors = doors + 1 }
         spot = spot + 1
     }
+    return doors
+}
+
+// Any of the doors, a different one for each number.
+def some_door(int number) -> int {
+    doors = count_doors()
     answer = -1
     when doors > 0 {
         skip = rest(number, doors)
@@ -164,49 +175,48 @@ def best_way(int spot, int where_to) -> int {
     return best
 }
 
-def look_from(int spot, int where_to) -> bool {     // true if this place turns out to be closer than we thought
-    is_closer = false
-    when is_walkable(spot) {
-        way = best_way(spot, where_to)
-        when way != 4 {
-            self = where_to + spot
-            there = where_to + next_to(spot, way)
-            is_closer = far.there + effort(spot, way) < far.self
-        }
-    }
-    return is_closer
-}
-
-def improve(int spot, int where_to) {
-    self = where_to + spot
-    there = where_to + next_to(spot, best_way(spot, where_to))
-    far.self = far.there + effort(spot, best_way(spot, where_to))
-}
-
-// Start with only the goal, and let each place look at its neighbors until nobody finds anything better.
+// Start with only the goal. Whoever gets closer tells his neighbors, until nobody has news.
 def measure(int letter, int where_to) {
+    first = 0
+    last = 0
     spot = 0
     repeat until spot == places {
         self = where_to + spot
         far.self = nowhere
-        when letter_at(spot) == letter { far.self = 0 }
+        waits.spot = false
+        when letter_at(spot) == letter {
+            far.self = 0
+            waiting.last = spot
+            waits.spot = true
+            last = last + 1
+        }
         spot = spot + 1
     }
-    is_done = false
-    repeat until is_done {
-        is_done = true
-        spot = 0
-        repeat until spot == places {
-            back = places - 1 - spot
-            when look_from(spot, where_to) {
-                improve(spot, where_to)
-                is_done = false
+    todo = last
+    last = rest(last, 4096)
+    repeat until todo == 0 {
+        spot = waiting.first
+        waits.spot = false
+        first = rest(first + 1, 4096)
+        todo = todo - 1
+        self = where_to + spot
+        way = 0
+        repeat until way == 9 {
+            when way != 4 and can_go(spot, way) {
+                next = next_to(spot, way)
+                there = where_to + next
+                closer = far.self + effort(next, 8 - way)       // the way back
+                when closer < far.there {
+                    far.there = closer
+                    when not waits.next {
+                        waiting.last = next
+                        waits.next = true
+                        last = rest(last + 1, 4096)
+                        todo = todo + 1
+                    }
+                }
             }
-            when look_from(back, where_to) {
-                improve(back, where_to)
-                is_done = false
-            }
-            spot = spot + 1
+            way = way + 1
         }
     }
 }
@@ -277,19 +287,22 @@ def put(int spot, int letter) {
 }
 
 when told paint as it {
-    old = letter_at(it.spot)
-    when it.letter == cellar {                      // there is one, so this moves it
+    old = letter_at(it.spot)                        // 0 if there is no such place
+    when old > 0 and it.letter == cellar {                      // there is one, so this moves it
         spot = nearest_spot(cellar, vec3(0, 0, 0))
         when spot >= 0 { put(spot, grass) }
     }
-    when old != cellar { put(it.spot, it.letter) }
+    when old > 0 and old != cellar { put(it.spot, it.letter) }
     find_ways()
 }
 
-def make_empty() {
+def set_size(int new_wide, int new_high) {
+    wide = new_wide
+    high = new_high
+    places = wide * high
     clear drawing
     row = 0
-    repeat until row == wide {
+    repeat until row == high {
         column = 0
         repeat until column == wide {
             add grass to drawing
@@ -298,32 +311,64 @@ def make_empty() {
         add newline to drawing
         row = row + 1
     }
-    put(wide * 10 + 16, cellar)
+}
+
+def make_empty(int new_wide, int new_high) {
+    set_size(new_wide, new_high)
+    put(spot_in(wide * 4 / 5, high / 2), cellar)
+}
+
+when told resize as it {
+    old_wide = wide
+    new_wide = wide + it.more
+    new_high = high + it.more
+    when new_wide >= 12 and new_high >= 12 and new_wide <= most_wide and new_high <= most_wide {
+        clear old_drawing
+        in order drawing as letter { add letter to old_drawing }
+        set_size(new_wide, new_high)
+        in order old_drawing as letter at there {
+            column = rest(there, old_wide + 1)
+            spot = spot_in(column, there / (old_wide + 1))
+            when column < old_wide and spot >= 0 { put(spot, as_int(letter)) }
+        }
+        when nearest_spot(cellar, vec3(0, 0, 0)) < 0 { put(spot_in(wide / 2, high / 2), cellar) }
+        find_ways()
+    }
+}
+
+// How big is it? The first row says how wide, and then all of them must be.
+def find_size() {
+    wide = 0
+    in order drawing as letter at there { when letter == newline and wide == 0 { wide = there } }
+    high = count(drawing) / (wide + 1)
+    places = wide * high
 }
 
 def is_a_map() -> bool {
-    answer = count(drawing) == places + wide
-    spot = 0
-    repeat until spot == places or not answer {
-        letter = letter_at(spot)
-        answer = (letter == grass or letter == road or letter == water or letter == trees or letter == hill or letter == mine or
-                 letter == door or letter == cellar)
-        spot = spot + 1
+    answer = wide >= 12 and high >= 12 and wide <= most_wide and high <= most_wide and count(drawing) == places + high
+    when answer {
+        in order drawing as letter at there {
+            is_end = rest(there, wide + 1) == wide
+            is_known = (letter == "." or letter == "=" or letter == "~" or letter == "T" or letter == "^" or letter == "$" or
+                        letter == "D" or letter == "K")
+            when is_end != (letter == newline) or (not is_end and not is_known) { answer = false }
+        }
     }
     return answer
 }
 
 def open_drawing(int which) {
     which_map = which
-    load drawing from "maps/", which, ".txt" otherwise { make_empty() }
-    when not is_a_map() { make_empty() }
+    load drawing from "maps/", which, ".txt" otherwise { make_empty(20, 20) }
+    find_size()
+    when not is_a_map() { make_empty(20, 20) }
     find_ways()
 }
 
 when told open_map as it { open_drawing(it.which) }
 
 when told empty_map as it {
-    make_empty()
+    make_empty(wide, high)
     find_ways()
 }
 

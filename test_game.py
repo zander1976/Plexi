@@ -156,7 +156,7 @@ def maps_are_kept():
             said.append(done.stdout + done.stderr)
         drawing = (folder / "keg/maps/7.txt").read_text()
         rows = drawing.split("\n")
-        same = said[0] == said[1] == drawing and len(rows) == 21 and {len(row) for row in rows[:20]} == {20} and "~" in drawing
+        same = said[0] == said[1] == drawing and len({len(row) for row in rows[:-1]}) == 1 and rows[-1] == "" and "~" in drawing
         others = all((folder / f"keg/maps/{n}.txt").read_bytes() == (HERE / f"examples/keg/maps/{n}.txt").read_bytes() for n in (1, 2, 3))
         return same and others
 

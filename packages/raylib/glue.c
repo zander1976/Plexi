@@ -1,4 +1,5 @@
 /* Between raylib.tiny and raylib. Everything is opened and loaded when it is first needed. */
+#include <math.h>
 #include <raylib.h>
 #include <rlgl.h>
 #include "shared.h"
@@ -150,6 +151,11 @@ vec3 raylib_mouse(void)
     }
     Vector2 at = GetMousePosition();
     return (vec3){at.x, at.y, 0};
+}
+
+float raylib_zoom(void)
+{
+    return host_rehearses || !is_open ? 1 : powf(1.1f, GetMouseWheelMove());
 }
 
 bool raylib_is_clicked(void)

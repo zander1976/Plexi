@@ -1,7 +1,7 @@
 // How a flat map looks like a world. Everything is made of flat pieces with four corners, all in one group, and raylib gets
 // that group with one call. What is further to the front is drawn later, so it covers what is behind it.
 
-constant most_pieces = 30000
+constant most_pieces = 60000
 
 constant see_hill   = 1
 constant see_tree   = 2
@@ -22,8 +22,8 @@ layout thing {                                      // something that stands on 
 }
 
 memory {
-    pieces = room for 30000 quad
-    things = room for 4000 thing
+    pieces = room for 60000 quad
+    things = room for 8000 thing
 }
 
 // Pieces
@@ -88,28 +88,39 @@ def color_of(int letter, int spot) -> vec3 {
 
 def draw_ground() {
     spot = 0
-    repeat until spot == places {
-        letter = land.letter_at(spot)
+    repeat until spot == land.places {
         place = land.middle_of(spot)
-        tile(vec3(place.x, place.y, 0), 0.5, color_of(letter, spot))
-        depth = place.x + place.y
-        when letter == hill { add thing(depth - 0.5, see_hill, spot) to things }
-        when letter == trees { add thing(depth, see_tree, spot) to things }
-        when letter == mine { add thing(depth, see_mine, spot) to things }
-        when letter == door { add thing(depth - 0.7, see_door, spot) to things }
-        when letter == cellar { add thing(depth - 0.4, see_cellar, spot) to things }
+        when camera.is_seen(place, 45) { draw_place(spot, place) }
         spot = spot + 1
     }
 }
 
+def draw_place(int spot, vec3 place) {
+    letter = land.letter_at(spot)
+    tile(vec3(place.x, place.y, 0), 0.5, color_of(letter, spot))
+    depth = place.x + place.y
+    when letter == hill { add thing(depth - 0.5, see_hill, spot) to things }
+    when letter == trees { add thing(depth, see_tree, spot) to things }
+    when letter == mine { add thing(depth, see_mine, spot) to things }
+    when letter == door { add thing(depth - 0.7, see_door, spot) to things }
+    when letter == cellar { add thing(depth - 0.4, see_cellar, spot) to things }
+}
+
 def draw_edge() {                                   // the map is a slice of earth
-    block(vec3(10, 10, -1.2), 10, 1.2, vec3(0.42, 0.32, 0.22))
+    x = as_float(land.wide)
+    y = as_float(land.high)
+    deep = vec3(0, 0, -1.2)
+    front = vec3(x, y, 0)
+    earth = vec3(0.42, 0.32, 0.22)
+    flat_piece(hand.seen_at(vec3(0, y, 0)), hand.seen_at(front), hand.seen_at(front + deep), hand.seen_at(vec3(0, y, 0) + deep), earth * 0.72)
+    flat_piece(hand.seen_at(front), hand.seen_at(vec3(x, 0, 0)), hand.seen_at(vec3(x, 0, 0) + deep), hand.seen_at(front + deep), earth * 0.55)
 }
 
 // What stands on it
 
 def draw_tree(int spot) {
     n = 0
+    when camera.zoom < 0.6 { n = 1 }                // from far away, one tree is enough
     repeat until n == 2 {
         place = land.middle_of(spot) + vec3(luck(spot, n) - 0.5, luck(spot, n + 5) - 0.5, 0) * 0.5
         m = hand.seen_at(place)
@@ -331,6 +342,16 @@ def draw_hand() {
     }
 }
 
+// All at once, from the picture of the whole world to what the camera sees.
+def move_pieces() {
+    zoom = camera.zoom
+    corner = camera.corner()
+    pieces.a = pieces.a * zoom + corner
+    pieces.b = pieces.b * zoom + corner
+    pieces.c = pieces.c * zoom + corner
+    pieces.d = pieces.d * zoom + corner
+}
+
 def draw_world() {
     clear pieces
     clear things
@@ -340,9 +361,71 @@ def draw_world() {
     list_things()
     in order things as it nearest it.depth { draw_thing(it.kind, it.which) }
     in order smoke.streaks as it { stick(hand.seen_at(it.begin), hand.seen_at(it.goal), 2.5 * it.life, vec3(1, 0.95, 0.6)) }
+    move_pieces()
     raylib.quads(pieces)
     in order smoke.notes as it {
-        raylib.number(it.gold, hand.seen_at(it.place) + vec3(0, -34 - (1 - it.life) * 24, 0), 14, vec3(1, 0.85, 0.3))
+        raylib.number(it.gold, camera.on_screen(hand.seen_at(it.place)) + vec3(0, -34 - (1 - it.life) * 24, 0), 14, vec3(1, 0.85, 0.3))
+    }
+}
+
+// The small map, and two buttons to zoom
+
+def small_piece(float left, float top, float width, float height, vec3 color) {
+    flat_piece(camera.small_at(vec3(left, top, 0)), camera.small_at(vec3(left + width, top, 0)),
+               camera.small_at(vec3(left + width, top + height, 0)), camera.small_at(vec3(left, top + height, 0)), color)
+}
+
+def draw_small() {
+    row = 0
+    repeat until row == land.high {
+        begin = 0
+        column = 1
+        repeat until column > land.wide {           // what is the same in a row is one piece
+            letter = land.letter_at(land.spot_in(begin, row))
+            when column == land.wide or land.letter_at(land.spot_in(column, row)) != letter {
+                color = small_color(letter)
+                small_piece(as_float(begin), as_float(row), as_float(column - begin), 1, color)
+                begin = column
+            }
+            column = column + 1
+        }
+        row = row + 1
+    }
+    in order gadgets.gadgets as it { slab(camera.small_at(it.place), 0, 0, 3, 3, vec3(1, 1, 1)) }
+    in order orcs.orcs as it { slab(camera.small_at(it.place), 0, 0, 3, 3, vec3(1, 0.25, 0.15)) }
+    a = camera.small_at(camera.place_at(vec3(0, 0, 0)))             // what you see now
+    b = camera.small_at(camera.place_at(vec3(800, view_end, 0)))
+    a = vec3(maths.between(a.x, small_end - small_wide, small_end), maths.between(a.y, small_y, small_y + small_wide / 2), 0)
+    b = vec3(maths.between(b.x, small_end - small_wide, small_end), maths.between(b.y, small_y, small_y + small_wide / 2), 0)
+    stick(a, vec3(b.x, a.y, 0), 1.2, vec3(1, 1, 0.7))
+    stick(vec3(b.x, a.y, 0), b, 1.2, vec3(1, 1, 0.7))
+    stick(b, vec3(a.x, b.y, 0), 1.2, vec3(1, 1, 0.7))
+    stick(vec3(a.x, b.y, 0), a, 1.2, vec3(1, 1, 0.7))
+}
+
+def small_color(int letter) -> vec3 {
+    color = vec3(0.3, 0.48, 0.2)
+    when letter == road { color = vec3(0.7, 0.57, 0.38) }
+    when letter == water { color = vec3(0.2, 0.42, 0.66) }
+    when letter == trees { color = vec3(0.12, 0.3, 0.14) }
+    when letter == hill { color = vec3(0.45, 0.66, 0.3) }
+    when letter == mine { color = vec3(1, 0.82, 0.25) }
+    when letter == door { color = vec3(0.95, 0.3, 0.2) }
+    when letter == cellar { color = vec3(1, 1, 1) }
+    return color
+}
+
+def draw_view_buttons() {
+    dark = vec3(0.2, 0.22, 0.27)
+    white = vec3(0.92, 0.93, 0.95)
+    raylib.box(vec3(knob_x, knob_in, 0), knob_size, knob_size, dark)
+    raylib.box(vec3(knob_x, knob_out, 0), knob_size, knob_size, dark)
+    raylib.words_around("+", vec3(knob_x + knob_size / 2, knob_in + knob_size / 2, 0), 28, white)
+    raylib.words_around("-", vec3(knob_x + knob_size / 2, knob_out + knob_size / 2, 0), 28, white)
+    when camera.has_small() {
+        clear pieces
+        draw_small()
+        raylib.quads(pieces)
     }
 }
 
@@ -399,13 +482,22 @@ def draw_buttons() {
             when it.what == do_keep { raylib.words_around("save", middle, 20, white) }
             when it.what == do_before { raylib.words_around("<", middle, 26, white) }
             when it.what == do_next { raylib.words_around(">", middle, 26, white) }
-            when it.what == do_empty { raylib.words_around("empty", middle, 18, white) }
+            when it.what == do_empty { raylib.words_around("empty", middle, 16, white) }
+            when it.what == do_move { raylib.words_around("move", middle, 16, white) }
+            when it.what == do_smaller { raylib.words_around("-", middle, 26, white) }
+            when it.what == do_bigger { raylib.words_around("+", middle, 26, white) }
             otherwise { }
         }
     }
 }
 
+def draw_back() {                                   // so the numbers can be read on any map
+    raylib.box(vec3(0, 0, 0), 136, 74, vec3(0.1, 0.12, 0.16))
+    raylib.box(vec3(664, 0, 0), 136, 74, vec3(0.1, 0.12, 0.16))
+}
+
 def draw_top() {
+    draw_back()
     grey = vec3(0.65, 0.7, 0.75)
     white = vec3(1, 1, 1)
     raylib.words("gold", vec3(12, 12, 0), 18, grey)
@@ -421,6 +513,9 @@ def draw_top() {
 }
 
 def draw_paint_top() {
+    raylib.box(vec3(0, 0, 0), 136, 74, vec3(0.1, 0.12, 0.16))
+    when not land.is_ready() { raylib.box(vec3(526, 0, 0), 274, 40, vec3(0.1, 0.12, 0.16)) }
+    raylib.number(land.wide, vec3(90, 12, 0), 18, vec3(0.65, 0.7, 0.75))
     grey = vec3(0.65, 0.7, 0.75)
     raylib.words("map", vec3(12, 12, 0), 18, grey)
     raylib.number(land.which_map, vec3(58, 6, 0), 28, vec3(1, 1, 1))
@@ -436,6 +531,7 @@ def draw_paint_top() {
 def draw() {
     raylib.begin(800, 600, "Keg", vec3(0.1, 0.12, 0.16))
     draw_world()
+    draw_view_buttons()
     raylib.box(vec3(0, 534, 0), 800, 66, vec3(0.13, 0.14, 0.18))
     draw_buttons()
     choose {

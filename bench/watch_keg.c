@@ -12,7 +12,8 @@ int host_rehearses;
 const char *host_picture, *host_wrong = "";
 void host_seen(const void *bytes, size_t count) { (void)bytes; (void)count; }
 
-enum { PLACES = 400, HIRE = 10, SELL, WAVE, PAINT, PLAY, KEEP, BEFORE, NEXT, EMPTY };
+#define PLACES keg_land_places_get(0)
+enum { HIRE = 10, SELL, WAVE, PAINT, PLAY, KEEP, BEFORE, NEXT, EMPTY, MOVE, SMALLER, BIGGER };
 
 static unsigned long long dice_now = 88172645463325252u;
 static int dice(int most)
@@ -40,9 +41,23 @@ static finger_now tap_button(int what)
     return (finger_now){0};
 }
 
-static finger_now tap_spot(int spot) { return tap(keg_hand_seen_at(keg_land_middle_of(spot))); }
+static int later = -1;                      /* first look there, and then tap */
 
-static int good_spot(float reach)           /* free, and with much road around it */
+static finger_now tap_spot(int spot)
+{
+    vec3 there = keg_land_middle_of(spot), dot = keg_camera_on_screen(keg_hand_seen_at(there));
+    if (dot.x > 2 && dot.x < 798 && dot.y > 2 && dot.y < 530 && keg_camera_what_is_at(dot) == 1) {
+        return tap(dot);
+    }
+    if (!keg_camera_has_small() || later == spot) {     /* a second time does not help */
+        later = -1;
+        return (finger_now){0};
+    }
+    later = spot;
+    return tap(keg_camera_small_at(there));
+}
+
+static int good_spot(float reach)           /* free, and with much road around it, best close to the beer */
 {
     int best = -1;
     float most = 0;
@@ -55,7 +70,8 @@ static int good_spot(float reach)           /* free, and with much road around i
         for (int other = 0; other < PLACES; other++) {
             int letter = keg_land_letter_at(other);
             vec3 there = keg_land_middle_of(other);
-            score += (letter == '=' || letter == 'K') && hypotf(here.x - there.x, here.y - there.y) < reach + here.z;
+            bool is_near = (letter == '=' || letter == 'K') && hypotf(here.x - there.x, here.y - there.y) < reach + here.z;
+            score += is_near ? 30.0f / (30.0f + (float)keg_land_far_get(other) / 10) : 0;   /* all come by where the beer is */
         }
         if (score > most) {
             most = score;
@@ -102,6 +118,12 @@ static int wants = -1, wants_spot = -1;
 
 static finger_now play_to_win(void)
 {
+    if (later >= 0) {
+        int spot = later;
+        finger_now f = tap_spot(spot);
+        later = -1;
+        return f;
+    }
     if (wants_spot >= 0) {
         int spot = wants_spot;
         wants_spot = -1;
@@ -139,11 +161,13 @@ static finger_now be_silly(void)
     return dice(3) ? tap_spot(dice(PLACES)) : tap_button(all[dice(11)]);
 }
 
+static bool is_close(float a, float b) { return fabsf(a - b) < 0.5f; }
+
 static finger_now use_editor(int turn)           /* a few taps in the editor, and back */
 {
     static const char letters[] = ".=~T^$DK";
-    return turn == 11 ? tap_button(dice(6) ? NEXT : EMPTY) : turn == 0 ? tap_button(PLAY) :
-        turn % 2 ? tap_button(letters[dice(8)]) : tap_spot(dice(PLACES));
+    return turn > 10 ? tap_button(dice(12) ? NEXT : EMPTY) : turn == 0 ? tap_button(PLAY) :
+        turn % 2 ? tap_button(letters[dice(8)]) : dice(25) == 0 ? tap_button(dice(2) ? SMALLER : BIGGER) : tap_spot(dice(PLACES));
 }
 
 static int step(finger_now f)
@@ -180,7 +204,9 @@ int main(int argc, char **argv)
 {
     int steps = argc > 1 ? atoi(argv[1]) : 100000, skill = argc > 2 ? atoi(argv[2]) : 2;
     int games = 0, won = 0, waves = 0, painting = 0, before = 0, shots = 0, bangs = 0, crazy = 0, most_orcs = 0, stolen = 0, painted = 0, far_off = 0;
-    int refused = 0, reached[13] = {0};
+    int refused = 0, map_games[10] = {0}, map_waves[10] = {0}, map_won[10] = {0}, drags = 0, dragging = 0, biggest = 0;
+    vec3 finger = {0}, pull = {0};
+    int reached[13] = {0};
     unsigned long long path = 14695981039346656037u;
     keg_start();
     if (skill > 2) return editor_only(steps, skill == 3);
@@ -189,13 +215,17 @@ int main(int argc, char **argv)
         finger_now f = {0};
         if (mode != before && mode >= 2) {
             games++;
+            int map = keg_land_which_map_get(0);
+            map_games[map]++;
+            map_waves[map] += keg_rounds_wave_get(0);
+            map_won[map] += mode == 3;
             won += mode == 3;
             waves += keg_rounds_wave_get(0);
             reached[keg_rounds_wave_get(0)]++;
         }
         if (at % 12 == 0 && skill) {
             if (mode == 1) {
-                f = use_editor(painting = painting > 0 ? painting - 1 : 11);
+                f = use_editor(painting = painting == 11 && dice(2) ? 0 : painting > 0 ? painting - 1 : 11 + dice(5));
                 painted++;
             } else if (mode >= 2) {
                 f = dice(3) ? tap((vec3){400, 300, 0}) : tap_button(PAINT);
@@ -206,10 +236,36 @@ int main(int argc, char **argv)
         } else if (mode >= 2 && at % 12 == 0) {
             f = tap((vec3){400, 300, 0});
         }
+        if (dragging) {                         /* pull the map around, or a wheel */
+            dragging--;
+            finger = (vec3){finger.x + pull.x, finger.y + pull.y, 0};
+            f = (finger_now){finger, 0, 1};
+        } else if (mode == 0 && at % 12 == 5 && dice(80) == 0) {
+            finger = (vec3){(float)(100 + dice(500)), (float)(100 + dice(300)), 0};
+            pull = (vec3){(float)(dice(21) - 10), (float)(dice(21) - 10), 0};
+            f = tap(finger);
+            dragging = 6;
+            drags++;
+        }
+        vec3 there = keg_camera_place_at((vec3){300, 200, 0});
+        bool zooms = mode == 0 && dice(400) == 0;
+        if (zooms) keg_wheel_put(0, dice(2) ? 1.2f : 0.8f);
         before = mode;
+        if (zooms) f.place = (vec3){300, 200, 0};
         keg_finger_put(0, f);
         keg_live(0.0166668f);
 
+        vec3 look = keg_camera_middle_get(0), after = keg_camera_place_at((vec3){300, 200, 0});
+        float zoom = keg_camera_zoom_get(0);
+        int wide = keg_land_wide_get(0), high = keg_land_high_get(0);
+        static int size, settled;
+        settled = size == wide * 100 + high ? settled + 1 : 0;
+        size = wide * 100 + high;
+        if (settled > 3) if (look.x < 0 || look.y < 0 || look.x > wide || look.y > high || zoom < 0.2f || zoom > 2.5f) return wrong(at, "the camera, times 1000", (int)(zoom * 1000));
+        bool is_inside = look.x > 1 && look.y > 1 && look.x < wide - 1 && look.y < high - 1;
+        if (zooms && settled > 3 && is_inside && !dragging && !f.is_new && !keg_camera_is_dragging_get(0) && !(is_close(after.x, there.x) && is_close(after.y, there.y)))
+            return wrong(at, "zooming moved what is under the mouse", (int)(after.x * 1000));
+        biggest = PLACES > biggest ? PLACES : biggest;
         for (int32_t i = 0; i < keg_gadgets_news_shot__count(); i++, shots++) {}
         for (int32_t i = 0; i < keg_gadgets_news_blast__count(); i++) bangs += keg_gadgets_news_blast__get(i).is_gadget;
         crazy += keg_orcs_news_gone_crazy__count();
@@ -244,10 +300,11 @@ int main(int argc, char **argv)
         path = (path ^ (unsigned)keg_town_gold_get(0)) * 1099511628211u;
     }
     printf("%d games, %d won, %.1f waves in each, most orcs %d, shots %d, gadgets exploded %d, went crazy %d, kegs stolen %d, not allowed there %d, "
-           "taps in the editor %d, path %016llx\n", games, won, games ? (double)waves / games : 0.0, most_orcs, shots, bangs, crazy, stolen, refused, painted, path);
+           "taps in the editor %d, pulled the map %d, biggest map %d, path %016llx\n", games, won, games ? (double)waves / games : 0.0, most_orcs, shots, bangs, crazy, stolen, refused, painted, drags, biggest, path);
     if (argc > 2) {
         for (int i = 1; i <= 12; i++) printf("%d ", reached[i]);
         printf("games ended in wave 1 to 12\n");
+        for (int i = 1; i < 10; i++) printf("map %d: %d games, %d won, %.1f waves\n", i, map_games[i], map_won[i], map_games[i] ? (double)map_waves[i] / map_games[i] : 0.0);
     }
     return 0;
 }

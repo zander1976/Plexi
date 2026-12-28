@@ -23,6 +23,8 @@
 
 - **Main is where a game begins.** Each game had the same thirty lines there, about time and turns. Now the language has them,
   and it turned out that main had very little left to say.
+- **A tap is short.** One that began and ended within one step painted nothing in the editor of `keg`, because the camera was told a
+  step before the hand. Only a robot taps that fast, and a phone that is slow.
 - **We know how hard our own game is.** A robot played a million steps of `keg`. The second wave was a wall, and whoever got past it
   always won. No bug was found that way, but the game became better.
 

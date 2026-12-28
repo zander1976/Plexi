@@ -183,7 +183,7 @@ when rounds announces fresh as it {
     remove build where who >= 0
     clear gnomes
     clear beers
-    gold = 120
+    gold = 60 + 60 * land.count_doors()             // more doors are harder to watch
     kegs = 10
     away = 0
     is_dry = false

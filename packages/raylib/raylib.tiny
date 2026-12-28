@@ -32,6 +32,7 @@ outside raylib {
     def number(int what, vec3 corner, float size, vec3 color)
 
     def mouse() -> vec3
+    def zoom() -> float                                         // what a wheel or two fingers ask for. 1 is nothing
     def is_clicked() -> bool                                    // only in the frame when it goes down
     def is_held() -> bool                                       // as long as the button, or a finger, is down
     def is_down(text key) -> bool                               // "a", "7", "left", "space", "enter", "shift", "f5"

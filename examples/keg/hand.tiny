@@ -1,8 +1,7 @@
 // You. A button is something to hold (then tap the map), or something that happens right away.
 
-constant map_left   = 400.0                         // where the first corner of the map is on the screen
-constant map_top    = 74.0
-constant half_wide  = 20.0                          // of one place on the screen
+// The picture of the whole world. The camera shows a part of it.
+constant half_wide  = 20.0                          // of one place in the picture
 constant half_high  = 10.0
 constant hill_high  = 13.0
 
@@ -16,6 +15,9 @@ constant do_keep   = 15
 constant do_before = 16
 constant do_next   = 17
 constant do_empty  = 18
+constant do_move   = 19
+constant do_smaller = 20
+constant do_bigger = 21
 
 layout button {
     int   what
@@ -31,19 +33,20 @@ memory {
     kept    = float                                 // seconds to say so
 }
 
-// Where is a place on the screen, and which place is there?
+// Where is a place in the picture, and which place is there?
 
 def seen_at(vec3 place) -> vec3 {
-    return vec3(map_left + (place.x - place.y) * half_wide, map_top + (place.x + place.y) * half_high - place.z * hill_high, 0)
+    return vec3((place.x - place.y) * half_wide, (place.x + place.y) * half_high - place.z * hill_high, 0)
 }
 
 def place_under(vec3 dot, float height) -> vec3 {
-    across = (dot.x - map_left) / half_wide
-    down = (dot.y - map_top + height * hill_high) / half_high
+    across = dot.x / half_wide
+    down = (dot.y + height * hill_high) / half_high
     return vec3((down + across) / 2, (down - across) / 2, 0)
 }
 
-def spot_under(vec3 dot) -> int {
+def spot_under(vec3 place_on_screen) -> int {
+    dot = camera.on_picture(place_on_screen)
     spot = land.spot_at(place_under(dot, 1))        // the top of a hill is in front of what is behind it
     when land.height_of(spot) < 1 { spot = land.spot_at(place_under(dot, 0)) }
     return spot
@@ -61,19 +64,22 @@ def lay_out() {
     clear buttons
     choose {
         when rounds.mode == is_painting {
-            add_button(grass, 52)
-            add_button(road, 52)
-            add_button(water, 52)
-            add_button(trees, 52)
-            add_button(hill, 52)
-            add_button(mine, 52)
-            add_button(door, 52)
-            add_button(cellar, 52)
-            add_button(do_before, 42)
-            add_button(do_next, 42)
-            add_button(do_empty, 58)
-            add_button(do_keep, 58)
-            add_button(do_play, 58)
+            add_button(grass, 44)
+            add_button(road, 44)
+            add_button(water, 44)
+            add_button(trees, 44)
+            add_button(hill, 44)
+            add_button(mine, 44)
+            add_button(door, 44)
+            add_button(cellar, 44)
+            add_button(do_move, 50)
+            add_button(do_before, 32)
+            add_button(do_next, 32)
+            add_button(do_smaller, 32)
+            add_button(do_bigger, 32)
+            add_button(do_empty, 52)
+            add_button(do_keep, 52)
+            add_button(do_play, 52)
         }
         otherwise {
             add_button(is_popgun, 92)
@@ -116,6 +122,8 @@ def push(int what) {
         }
         when what == do_before { tell land open_map(rest(land.which_map + 7, 9) + 1) }
         when what == do_next { tell land open_map(rest(land.which_map, 9) + 1) }
+        when what == do_smaller { tell land resize(-4) }
+        when what == do_bigger { tell land resize(4) }
         when what == do_empty { tell land empty_map(1) }
         otherwise { holding = what }
     }
@@ -136,25 +144,35 @@ def tap(int spot) {
     }
 }
 
+when camera announces tapped as it {
+    spot = spot_under(it.dot)
+    choose {
+        when rounds.mode == is_painting {               // so quick that it was never seen to be down
+            when spot >= 0 and holding > 30 { tell land paint(spot, holding) }
+        }
+        when rounds.mode != is_playing {
+            tell rounds begin_again(false)
+            holding = is_popgun
+        }
+        when spot >= 0 { tap(spot) }
+        otherwise { }
+    }
+}
+
 def update() {
     wants_to_keep = false
     kept = maths.between(kept - step, 0, 9)
     lay_out()
     dot = main.finger.place
     over = -1
-    when dot.y < 536 { over = spot_under(dot) }
+    when camera.what_is_at(dot) == holds_map { over = spot_under(dot) }
     choose {
-        when main.finger.is_new and dot.y >= 536 { when button_under(dot) >= 0 { push(button_under(dot)) } }
+        when main.finger.is_new and dot.y >= view_end { when button_under(dot) >= 0 { push(button_under(dot)) } }
         when rounds.mode == is_painting {
-            when main.finger.is_down and over >= 0 and holding > 30 {
+            when main.finger.is_down and camera.holds == holds_map and over >= 0 and holding > 30 {
                 when land.letter_at(over) != holding { tell land paint(over, holding) }
             }
         }
-        when main.finger.is_new and rounds.mode != is_playing {
-            tell rounds begin_again(false)
-            holding = is_popgun
-        }
-        when main.finger.is_new and over >= 0 { tap(over) }
         otherwise { }
     }
 }

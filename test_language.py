@@ -149,7 +149,7 @@ class Matrices(unittest.TestCase):
             "x = vec3(1, 1, 1) * camera": "'*' does not work on vec3 and mat4", "x = mat4(1, 2)": "made of four columns",
             "x = vec4(camera.0, 1)": "'vec4' takes 4 values but got 2", "camera.i.0 = 1": "unknown name|no field called 'i'",
             "camera.3 = vec3(1, 2, 3)": "expected vec4 but this is vec3", "camera.3.3 = true": "expected float but this is bool",
-            "one.health.0 = 1": "int has no field called '0'", "m = camera\n m.0.0 = 1": "'m' is not in memory",
+            "one.health.0 = 1": "int has no field called '0'", "m = camera\n m.0.0 = 1 > 2": "expected float but this is bool",
         }.items():
             with self.subTest(code=code):
                 with self.assertRaisesRegex(CompileError, message.replace("+", r"\+").replace("*", r"\*").replace("(", r"\(")):
@@ -193,6 +193,172 @@ class Matrices(unittest.TestCase):
             result = build_and_run(Path(folder), header, source, """for (int i = 0; i < 5; i++) t_update();
                 for (int i = 0; i < 3; i++) printf("%g ", t_a_seen_get(i)); printf("%g", t_a_camera_get(0).up.z);""")
         self.assertEqual(result.stdout + result.stderr, "12 18 24 6")
+
+
+class Comfort(unittest.TestCase):
+    """Names, counting, parts of variables, and long lines."""
+
+    def says(self, files, main, wanted):
+        for packing in ("item", "field"):
+            with self.subTest(packing=packing), tempfile.TemporaryDirectory() as folder:
+                made = {name: text.replace("PACKING", packing) for name, text in ({"main": files} if isinstance(files, str) else files).items()}
+                header, source = compile_text(made, "t")
+                result = build_and_run(Path(folder), header, source, main)
+                self.assertEqual((result.stdout + result.stderr).strip(), wanted)
+
+    def refuses(self, cases, before=""):
+        for code, message in cases.items():
+            with self.subTest(code=code):
+                with self.assertRaises(CompileError) as caught:
+                    compile_text(before + code, "t")
+                self.assertIn(message, str(caught.exception))
+
+    def test_every_word_can_be_a_name(self):
+        from compiler.c_names import C_WORDS
+        from compiler.lexer import ALWAYS, KEYWORDS
+        words = sorted((KEYWORDS - ALWAYS | C_WORDS | {"item", "field", "luck", "root", "wait", "take", "each", "near", "story", "below", "within"}) - {"int", "float", "bool", "true", "false", "return"})
+        for word in words:
+            main = f"""layout thing {{ int {word}
+                vec3 spot }}
+            memory {{ things = room for 5 thing, packed by PACKING }}
+            def go(int {word}) -> int {{
+                {word} = {word} + 1
+                {word} = ({word}) * 2 - {word}
+                t = thing({word}, vec3(1, 2, 3))
+                t.{word} = t.{word} + 1
+                return {word} * 100 + t.{word}
+            }}
+            def fill() {{
+                count {word} from 1 to 3 {{ add thing({word}, vec3(0, 0, 0)) to things }}
+                in order things as {word} {{ when {word}.{word} > 2 {{ tell other thing({word}.{word} * 10, {word}.spot) }} }}
+                in order things as it where {word} == 2 {{ tell other thing(it.{word} * 10, it.spot) }}
+                each_one()
+            }}
+            def each_one() {{ each things {{ {word} = {word} * 2 }} }}
+            def total() -> int {{ return sum(things.{word}) + sum(other.others.{word}) }}"""
+            other = f"""memory {{ others = room for 9 thing }}
+            def update() {{ }}
+            when told thing as {word} {{ add {word} to others }}"""
+            with self.subTest(word=word):
+                header, source = compile_text({"main": main.replace("PACKING", "field") + "\ndef turn() { other.update() }", "other": other}, "t")
+                with tempfile.TemporaryDirectory() as folder:
+                    result = build_and_run(Path(folder), header, source, 't_fill(); t_turn(); printf("%d %d", t_go(4), t_total());')
+                self.assertEqual(result.stdout + result.stderr, "506 62")
+
+    def test_a_name_of_a_file_a_function_or_a_layout(self):
+        self.says({"main": "memory { m = 2 int }\ndef go(int a) -> int { b = a + 1\n gnome = b * 2\n twice = a.twice(gnome)\n return twice + b }",
+                   "a": "memory { b = int }\nlayout gnome { int b }\ndef twice(int m) -> int { gnome = gnome(m)\n a = gnome.b * 2\n return a }",
+                   "b": ""}.copy() | {"main": "def go(int n) -> int { b = n + 1\n gnome = b * 2\n twice = a.twice(gnome)\n return twice + b }"},
+                  'printf("%d", t_go(3));', "20")
+        self.refuses({"def f() { m = 1.5 }": "expected int", "def f() { k = 3 }": "already taken", "def f(int m) { }": "already taken",
+                      "def f() { true = false }": "already taken", "def count(int n) -> int { return n }": "already taken",
+                      "def pair(int n) -> int { return n }": "already taken", "layout sum { int n }": "already taken",
+                      "def f() { count = 5 }\ndef g() -> int { return count }": "unknown name 'count'",
+                      "def f() { and = 5 }": "expected a value", "def f() { where = 5 }": "expected a value"},
+                     "constant k = 7\nlayout pair { int n }\nmemory { m = int }\n")
+
+    def test_counting(self):
+        self.says("""layout pair { int a
+            int b }
+        memory { seen = room for 100 int
+            ones = 4 pair, packed by PACKING }
+        def go(int n) { clear seen
+            count i from 1 to 4 { add i to seen }
+            count i below n { add i * 10 to seen }
+            count i from 2 below n { count j from i to n - 1 { add i * 100 + j to seen } }
+            count i from 5 to 4 { add 999 to seen }
+            count i below 0 { add 999 to seen }
+            count i from -2 below 0 { add i to seen }
+            m = n
+            count i below m { m = 0
+                add i to seen } }
+        def edge() { clear seen
+            count i from 2147483646 to 2147483647 { add i to seen } }
+        def all() { count i below count(ones) { ones.i.a = i * i }
+            each ones as me at place { count i from 1 to 3 { b = me.b * 10 + i * me.a + place } } }
+        def b(int i) -> int { return ones.i.b }""",
+                  """t_go(3); for (int i = 0; i < t_seen_count(); i++) printf("%d ", t_seen_get(i));
+        t_edge(); printf("| %d %d %d", t_seen_count(), t_seen_get(0), t_seen_get(1));
+        t_all(); printf(" | %d %d", t_b(1), t_b(2));""",
+                  "1 2 3 4 0 10 20 202 -2 -1 0 1 2 | 2 2147483646 2147483647 | 234 714")
+        self.refuses({"def f() { count i to 4 { } }": "say where it begins and ends", "def f() { count i from 1 to 4 { i = 2 } }": "'i' cannot be changed here",
+                      "def f() { count i below 1.5 { } }": "expected int", "def f() { count i below 3 { }\n x = i }": "unknown name 'i'",
+                      "def f() { count i below 3 { count i below 2 { } } }": "already taken", "def f() { count i from 1 { } }": "expected 'to'"})
+
+    def test_counting_in_a_story(self):
+        self.says({"main": "constant step = 0.5\ndef update() { a.update() }", "a": """memory { seen = room for 50 int }
+            story go(int n) { count i from 1 to n { wait 0.5
+                    count k below 2 { add i * 10 + k to seen
+                        wait 0.5 } }
+                count i below 2 { add i to seen } }
+            def update() { when count(seen) == 0 and count(go) == 0 { go(2) } }"""},
+                  'for (int i = 0; i < 9; i++) t_update(); for (int i = 0; i < t_a_seen_count(); i++) printf("%d ", t_a_seen_get(i));',
+                  "10 11 20 21 0 1")
+
+    def test_a_part_of_a_variable(self):
+        code = """layout entity { vec3 pos
+            vec3 dir
+            mat4 pose
+            int number
+            bool is_open }
+        memory { all = 3 entity, packed by PACKING }
+        def go(vec3 given, int i) -> float { e = entity
+            nothing = e.pos.x + e.dir.z + e.pose.place.y + as_float(e.number)
+            e.pos.y = 3
+            e.dir = given
+            e.dir.0 = e.dir.x * 2
+            e.pose.i.1 = 5
+            e.number = 4
+            e.is_open = true
+            given.z = 100
+            m = mat4
+            m.1.i = 7
+            when e.is_open { all_of_it = e.pos.y + e.dir.x * 10 + e.dir.z * 100 + e.pose.2.1 * 1000 + given.z * 100 + as_float(e.number) * 100000
+                nothing = nothing + all_of_it + m.up.z }
+            return nothing }
+        def store() { e = all.1
+            e.number = 8
+            all.2 = e
+            all.0 = entity
+            each all { spot = pos
+                spot.x = 5
+                pos = spot } }
+        def number(int i) -> int { return all.i.number + as_int(all.i.pos.x) }"""
+        self.says(code, 't_store(); printf("%g %d %d %d", t_go((vec3){1, 2, 3}, 2), t_number(0), t_number(1), t_number(2));', "415330 5 5 13")
+        self.refuses({"def f() { in order all as it { it.x = 1 } }": "begin with the name of that memory", "def f() { e = spot\n e.y = 1 }": "no field called 'y'",
+                      "def f() { e = spot\n e.x = 1.5 }": "expected int", "def f() { e.x = 1 }": "is not in memory", "def f() { e = spot\n each all { e.x = 2 } }": "cannot be changed",
+                      "def f() { e = nothing }": "unknown name 'nothing'"}, "layout spot { int x }\nmemory { all = 3 spot }\n")
+
+    def test_a_part_of_a_variable_in_a_story(self):
+        self.says({"main": "constant step = 0.5\ndef update() { a.update() }", "a": """layout entity { vec3 pos
+                int n }
+            memory { out = float }
+            story go(entity e) { mine = e
+                mine.pos.y = 5
+                wait 0.5
+                mine.n = mine.n + 1
+                e.pos.2 = 2
+                wait 0.5
+                out = mine.pos.y * 100 + as_float(mine.n) * 10 + e.pos.z + mine.pos.x }
+            def update() { when out == 0 and count(go) == 0 { go(entity(vec3(1000, 0, 0), 3)) } }"""},
+                  'for (int i = 0; i < 4; i++) t_update(); printf("%g", t_a_out_get(0));', "1542")
+
+    def test_long_lines(self):
+        self.says("""def go(int a, int b) -> int {
+            total = a +
+                b *              // twice
+                                 // and nothing here
+
+                2
+            other =
+                total
+            when a == 1 and
+                 b == 2 or
+                 not
+                 (a > 0) { total = total * 10 }
+            return total -
+                other }""", 'printf("%d %d", t_go(1, 2), t_go(3, 1));', "45 0")
+        self.refuses({"def f() { x = 1 +\n }": "line 2: expected a value but found '}'", "def f() { x = 1\n + 2 }": "line 2: expected a value"})
 
 
 class Answers(unittest.TestCase):
@@ -721,7 +887,6 @@ class Files(unittest.TestCase):
         "def f() { in order bank.wishes as it { } }": "is an inbox, so only bank can read it",
         "def f() { bank.update() }": "only main can tell another file",
         "def f() -> int { return bank.nothing.0 }": "bank has no memory called 'nothing'",
-        "def f() { bank = 1 }": "already taken",
         "def f() { bank.nothing() }": "there is no function called 'bank.nothing'",
     }
 

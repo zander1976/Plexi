@@ -499,10 +499,12 @@ class FunctionEmitter:
         return f'#line {self.at} "{self.function.file}.tiny"\n{text}' if self.emitter.knows_lines else text
 
     def block(self, statements):
+        outside = dict(self.known)
         self.depth += 1
         for statement in statements:
             self.statement(statement)
         self.depth -= 1
+        self.known = outside            # what began in here is gone after the }
 
     def temp(self):
         self.temps += 1
@@ -530,8 +532,9 @@ class FunctionEmitter:
             self.write(f"{self.value(node.call)};")
         elif isinstance(node, meaning.SetLocal):
             kind = c_type(node.type) + " " if node.is_new else ""
-            self.known[node.name] = c_type(node.type)
-            self.write(f"{kind}{node.name} = {self.value(node.value)};")
+            if not node.fields:
+                self.known[node.name] = c_type(node.type)
+            self.write(f"{kind}{'.'.join([node.name, *node.fields])} = {self.value(node.value)};")
         elif isinstance(node, meaning.Remove):
             self.remove(node)
         elif isinstance(node, meaning.Clear):
@@ -540,6 +543,8 @@ class FunctionEmitter:
             self.together(node)
         elif isinstance(node, meaning.Repeat):
             self.repeat(node)
+        elif isinstance(node, meaning.CountUp):
+            self.count_up(node)
         elif isinstance(node, meaning.Add):
             self.add(node)
         elif isinstance(node, meaning.Load):
@@ -907,6 +912,19 @@ class FunctionEmitter:
         self.depth -= 1
         self.block(node.body)
         self.write("}")
+
+    def count_up(self, node):
+        """Counted with 64 bits, so it also ends if the last one is the biggest int there is."""
+        at, end = self.temp(), self.temp()
+        self.known[node.name] = "int32_t"
+        self.write("{", f"    const int32_t {end} = {self.value(node.last)};",
+                   f"    for (int64_t {at} = {self.value(node.first)}; {at} {'<' if node.is_below else '<='} {end}; {at}++) {{",
+                   f"        MAYBE const int32_t {node.name} = (int32_t){at};")
+        self.depth += 1
+        self.block(node.body)
+        self.depth -= 1
+        self.write("    }", "}")
+        del self.known[node.name]
 
     def choose(self, cases, otherwise):
         question, body = cases[0]

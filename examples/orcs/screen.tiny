@@ -131,10 +131,8 @@ def draw_line(line it) {
 }
 
 def tally(int amount, float x, float way, vec3 color) {
-    n = 0
-    repeat until n == amount {
+    count n below amount {
         paint(vec3(x + way * as_float(n), 16, 0), 6, 12, color)
-        n = n + 1
     }
 }
 

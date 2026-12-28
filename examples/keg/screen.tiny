@@ -87,11 +87,9 @@ def color_of(int letter, int spot) -> vec3 {
 }
 
 def draw_ground() {
-    spot = 0
-    repeat until spot == land.places {
+    count spot below land.places {
         place = land.middle_of(spot)
         when camera.is_seen(place, 45) { draw_place(spot, place) }
-        spot = spot + 1
     }
 }
 
@@ -318,13 +316,11 @@ def draw_thing(int kind, int which) {
 def draw_reach(vec3 middle, float reach) {
     flat_one = vec3(middle.x, middle.y, 0)
     before = flat_one + vec3(reach, 0, 0)
-    n = 0
-    repeat until n == 32 {                          // a circle from only root: the next dot is a quarter of a quarter turn on
+    count n below 32 {                          // a circle from only root: the next dot is a quarter of a quarter turn on
         gap = before - flat_one
         next = flat_one + vec3(gap.x * 0.980785 - gap.y * 0.19509, gap.x * 0.19509 + gap.y * 0.980785, 0)
         stick(hand.seen_at(before), hand.seen_at(next), 1.6, vec3(0.9, 0.95, 0.7))
         before = next
-        n = n + 1
     }
 }
 
@@ -376,8 +372,7 @@ def small_piece(float left, float top, float width, float height, vec3 color) {
 }
 
 def draw_small() {
-    row = 0
-    repeat until row == land.high {
+    count row below land.high {
         begin = 0
         column = 1
         repeat until column > land.wide {           // what is the same in a row is one piece
@@ -389,7 +384,6 @@ def draw_small() {
             }
             column = column + 1
         }
-        row = row + 1
     }
     in order gadgets.gadgets as it { slab(camera.small_at(it.place), 0, 0, 3, 3, vec3(1, 1, 1)) }
     in order orcs.orcs as it { slab(camera.small_at(it.place), 0, 0, 3, 3, vec3(1, 0.25, 0.15)) }

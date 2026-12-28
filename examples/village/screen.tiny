@@ -30,15 +30,14 @@ def draw_gnome(mat4 body, int number, float swing) {
     put(shapes.on(top, vec3(0, 0.12, 0), vec3(0.31, 0.16, 0.3)), hat)
     put(shapes.on(top, vec3(0, 0.28, 0.02), vec3(0.18, 0.16, 0.17)), hat)
     put(shapes.on(top, vec3(0, 0.44, 0.05), vec3(0.08, 0.12, 0.08)), hat)
-    side = -1.0
-    repeat until side > 1 {
+    count i below 2 {                               // left and right
+        side = as_float(i * 2 - 1)
         arm = shapes.joint(body, vec3(side * 0.31, 0.74, 0), sideways, swing * side)
         put(shapes.on(arm, vec3(0, -0.36, 0), vec3(0.13, 0.38, 0.15)), coat * 0.88)
         put(shapes.on(arm, vec3(0, -0.46, 0), vec3(0.12, 0.1, 0.13)), skin)
         leg = shapes.joint(body, vec3(side * 0.13, 0.32, 0), sideways, -swing * side)
         put(shapes.on(leg, vec3(0, -0.3, 0), vec3(0.17, 0.3, 0.18)), vec3(0.3, 0.32, 0.45))
         put(shapes.on(leg, vec3(0, -0.32, -0.05), vec3(0.18, 0.12, 0.3)), dark)
-        side = side + 2
     }
 }
 
@@ -67,13 +66,11 @@ def draw_tree(mat4 tree, int number) {
     green = vec3(0.16, 0.42 + luck(number, 23) * 0.12, 0.22)
     big = 0.8 + luck(number, 24) * 0.5
     put(shapes.on(tree, vec3(0, -0.3, 0), vec3(0.28, 1.2, 0.28)), vec3(0.4, 0.27, 0.17))
-    i = 0
-    repeat until i == 4 {
+    count i below 4 {
         level = as_float(i)
         layer = tree * space.turned(vec3(0, 1, 0), level * eighth)
         wide_now = (1.7 - level * 0.4) * big
         put(shapes.on(layer, vec3(0, (0.7 + level * 0.62) * big, 0), vec3(wide_now, 0.62 * big, wide_now)), green * (1 + level * 0.09))
-        i = i + 1
     }
 }
 
@@ -87,25 +84,21 @@ def draw_mill(mat4 mill, int now) {
     put(shapes.on(mill, vec3(0, 0, -1.42), vec3(0.9, 1.5, 0.1)), wood)
     wheel = shapes.joint(mill, vec3(0, 5.1, -1.6), vec3(0, 0, 1), as_float(rest(now, 720)) / 720)
     put(wheel * space.sized(vec3(0.5, 0.5, 0.6)), wood)
-    i = 0
-    repeat until i == 4 {
+    count i below 4 {
         blade = wheel * space.turned(vec3(0, 0, 1), as_float(i) / 4)
         put(shapes.on(blade, vec3(0, 0, -0.15), vec3(0.14, 3.9, 0.12)), wood)
         put(shapes.on(blade * space.turned(vec3(0, 1, 0), 0.03), vec3(0.42, 0.7, -0.12), vec3(0.8, 3.1, 0.05)), white)
-        i = i + 1
     }
 }
 
 def draw_keg(mat4 keg) {
     wood = vec3(0.66, 0.42, 0.2)
     iron = vec3(0.36, 0.37, 0.4)
-    i = 0
-    repeat until i == 2 {                           // two blocks make eight sides
+    count i below 2 {                           // two blocks make eight sides
         round = keg * space.turned(vec3(0, 1, 0), as_float(i) * eighth)
         put(shapes.on(round, vec3(0, -0.05, 0), vec3(0.62, 0.95, 0.62)), wood)
         put(shapes.on(round, vec3(0, 0.12, 0), vec3(0.66, 0.08, 0.66)), iron)
         put(shapes.on(round, vec3(0, 0.66, 0), vec3(0.66, 0.08, 0.66)), iron)
-        i = i + 1
     }
 }
 

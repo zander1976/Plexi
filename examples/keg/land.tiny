@@ -90,24 +90,20 @@ def is_free(int spot) -> bool {                     // a gadget could be here
 def nearest_spot(int letter, vec3 here) -> int {
     best = -1
     closest = 1000000.0
-    spot = 0
-    repeat until spot == places {
+    count spot below places {
         gap = maths.apart(middle_of(spot), here)
         when letter_at(spot) == letter and gap < closest {
             best = spot
             closest = gap
         }
-        spot = spot + 1
     }
     return best
 }
 
 def count_doors() -> int {
     doors = 0
-    spot = 0
-    repeat until spot == places {
+    count spot below places {
         when letter_at(spot) == door { doors = doors + 1 }
-        spot = spot + 1
     }
     return doors
 }
@@ -118,13 +114,11 @@ def some_door(int number) -> int {
     answer = -1
     when doors > 0 {
         skip = rest(number, doors)
-        spot = 0
-        repeat until spot == places {
+        count spot below places {
             when letter_at(spot) == door {
                 when skip == 0 { answer = spot }
                 skip = skip - 1
             }
-            spot = spot + 1
         }
     }
     return answer
@@ -161,8 +155,7 @@ def best_way(int spot, int where_to) -> int {
     best = 4
     self = where_to + spot
     closest = far.self
-    way = 0
-    repeat until way == 9 {
+    count way below 9 {
         when way != 4 and can_go(spot, way) {
             there = where_to + next_to(spot, way)
             when far.there + effort(spot, way) <= closest {
@@ -170,7 +163,6 @@ def best_way(int spot, int where_to) -> int {
                 best = way
             }
         }
-        way = way + 1
     }
     return best
 }
@@ -179,8 +171,7 @@ def best_way(int spot, int where_to) -> int {
 def measure(int letter, int where_to) {
     first = 0
     last = 0
-    spot = 0
-    repeat until spot == places {
+    count spot below places {
         self = where_to + spot
         far.self = nowhere
         waits.spot = false
@@ -190,7 +181,6 @@ def measure(int letter, int where_to) {
             waits.spot = true
             last = last + 1
         }
-        spot = spot + 1
     }
     todo = last
     last = rest(last, 4096)
@@ -200,8 +190,7 @@ def measure(int letter, int where_to) {
         first = rest(first + 1, 4096)
         todo = todo - 1
         self = where_to + spot
-        way = 0
-        repeat until way == 9 {
+        count way below 9 {
             when way != 4 and can_go(spot, way) {
                 next = next_to(spot, way)
                 there = where_to + next
@@ -216,7 +205,6 @@ def measure(int letter, int where_to) {
                     }
                 }
             }
-            way = way + 1
         }
     }
 }
@@ -235,10 +223,8 @@ def can_reach(int spot) -> bool {
 // Can orcs get in from all doors, and is nobody locked in?
 def is_open() -> bool {
     answer = some_door(0) >= 0
-    spot = 0
-    repeat until spot == places {
+    count spot below places {
         when letter_at(spot) == door and not can_reach(spot) { answer = false }
-        spot = spot + 1
     }
     in order orcs.orcs as him { when not can_reach(spot_at(him.place)) { answer = false } }
     return answer
@@ -301,15 +287,11 @@ def set_size(int new_wide, int new_high) {
     high = new_high
     places = wide * high
     clear drawing
-    row = 0
-    repeat until row == high {
-        column = 0
-        repeat until column == wide {
+    count row below high {
+        count column below wide {
             add grass to drawing
-            column = column + 1
         }
         add newline to drawing
-        row = row + 1
     }
 }
 

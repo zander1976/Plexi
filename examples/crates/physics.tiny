@@ -115,9 +115,7 @@ def move_a_bit() {
 }
 
 def update() {
-    done = 0
-    repeat until done == small_steps {
+    count done below small_steps {
         move_a_bit()
-        done = done + 1
     }
 }

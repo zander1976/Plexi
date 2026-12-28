@@ -167,7 +167,7 @@ class Attacker:
     def build(self, function, driver=DRIVER):
         kinds, args, tell = "", [], ""
         for param in function.params:
-            letters, arg, words = slots(param.type, self.module.layouts, len(kinds), param.name)
+            letters, arg, words = slots(param.type, self.module.layouts, len(kinds), param.name.rstrip("_"))
             kinds += letters
             tell += words
             args.append(arg)

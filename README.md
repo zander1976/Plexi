@@ -395,6 +395,12 @@ The levels of pong are drawings in `examples/pong/levels`. For a new one, add a 
 - A function with `->` returns a value and cannot change memory.
 - A function without `->` may change memory. If it does, only its own file and main can call it.
 - The right side is worked out before memory changes.
+- `e = entity` makes an empty one: everything in it is 0. Then `e.pos = vec3(1, 2, 3)`, or `e.pos.y = 2` for only one part.
+- `count i from 1 to 4 { }` gives 1, 2, 3 and 4. `count i below 4 { }` gives 0, 1, 2 and 3, like places in memory. How far it goes is
+  decided once, before the first round, so it always ends. A story can `wait` in it.
+- A line that ends with something like `+`, `,`, `=`, `and` or `not` is not finished, and goes on in the next one. So does all in `( )`.
+- Any word can be a name, also `room`, `to` or `part`, except these: `and or not where when otherwise return layout memory def
+  constant choose`, the types, and `true` and `false`. A variable can also have the name of a function, a layout or a file.
 - A dot goes inside. After an array: a number, a variable or a field.
 - If a field and a variable share a name, it is an error.
 
@@ -413,7 +419,7 @@ The levels of pong are drawings in `examples/pong/levels`. For a new one, add a 
 - `7 / 2` is 3. Dividing ints rounds down, also below 0, so `-1 / 8` is -1. `rest(7, 2)` is what is left, 1. Dividing by 0
   stops the program with the line, and `prove.py` can show that it never happens.
 - `choose` runs the first `when` that is true, and needs an `otherwise`. A single `when` can stand alone.
-- `repeat until question { }` asks before every round. Nothing stops it if the answer is never yes.
+- `repeat until question { }` asks before every round. Nothing stops it if the answer is never yes. To count, use `count`.
 - `clear touches` empties a group.
 - `part(source, start, length)` looks at bytes without copying. It can only be compared, or given
   to a function that returns a value, so it can never outlive what it looks at.

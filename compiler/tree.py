@@ -253,6 +253,16 @@ class InPairs:          # in order touching bodies as a at i and b at j { ... }
 
 
 @dataclass
+class CountUp:          # count i from 1 to 4 { ... }, and count i below 4 { ... }
+    name: str
+    first: object
+    last: object
+    is_below: bool      # then it stops before the last one
+    body: list
+    line: int
+
+
+@dataclass
 class Choose:           # the first case that is true runs, and only that one
     cases: list         # (question, statements)
     otherwise: list

@@ -4,7 +4,7 @@ from dataclasses import is_dataclass
 
 from . import matrix, meaning, story, tree
 from .errors import CompileError
-from .lexer import KEYWORDS
+from .lexer import ALWAYS, LIKE_CALLS
 
 NUMBERS = ("int", "float")
 BASIC = ("int", "float", "bool", "byte", "text")
@@ -14,10 +14,13 @@ MAILBOX = 1000          # how many messages of one kind can wait. Too many stops
 TOUCHING = "touching "   # goes before the name of a group, see meaning.py
 BASICS = {"luck": (["int", "int"], "float"), "root": (["float"], "float"), "as_float": (["int"], "float"),
           "as_int": (["float"], "int"), "rest": (["int", "int"], "int"), "as_byte": (["int"], "byte")}
-RESERVED = set("""auto break case char const continue default do double else enum extern for goto if
+TYPES = {"int", "float", "bool", "byte", "text", *matrix.LAYOUTS}
+VALUES = {"true", "false"} | set(BYTES)
+C_WORDS = set("""auto break case char const continue default do double else enum extern for goto if
 inline long register restrict short signed sizeof static struct switch typedef union unsigned void
-volatile while main bool int float vec3 vec4 mat4 item field true false byte text
-""".split()) | set(BYTES) | set(BASICS)
+volatile while main
+""".split())
+CALLED = set(BASICS) | LIKE_CALLS          # what is written like a call, so no function or layout can have that name
 
 
 class Checker:
@@ -42,10 +45,10 @@ class Checker:
         self.prefix = {}                # file -> how many statements of its update() are about messages
         self.done = {}
         self.in_progress = []
-        self.used = set(RESERVED)
+        self.used = set()               # memory and functions by full name, layouts and constants
 
     def claim(self, name, line):
-        if name in self.used:
+        if name in self.used | TYPES | VALUES | ({"main"} if name == "main" else set()):
             raise CompileError(line, f"the name '{self.shown.get(name, name)}' is already taken")
         self.used.add(name)
 
@@ -56,6 +59,8 @@ class Checker:
 
     def own(self, file, name, line):
         full = self.full_name(file, name)
+        if name in self.constants or name in TYPES or full in self.programs:
+            raise CompileError(line, f"the name '{name}' is already taken")
         self.claim(full, line)
         self.owners[full] = file
         self.shown[full] = name if file == "main" else f"{file}.{name}"
@@ -102,16 +107,20 @@ class Checker:
 
     def add_file(self, file):
         if file != "main":
-            if not (file.isascii() and file.replace("_", "").isalnum() and file[0].isalpha()) or file in KEYWORDS:
+            if not (file.isascii() and file.replace("_", "").isalnum() and file[0].isalpha()) or file in ALWAYS | TYPES | {"told"}:
                 raise CompileError(1, f"'{file}' cannot be used as a file name")
-            self.claim(file, 1)
 
     def add_constant(self, constant):
         self.claim(constant.name, constant.line)
         self.constants[constant.name] = self.number(constant.value)
 
     def add_function(self, file, function):
+        self.cannot_be_called(function.name, function.line)
         self.sources[self.own(file, function.name, function.line)] = function
+
+    def cannot_be_called(self, name, line):
+        if name in CALLED or name in self.layouts:
+            raise CompileError(line, f"the name '{name}' is already taken")
 
     def add_outside(self, file):
         for name, line in self.programs[file].uses:
@@ -202,6 +211,8 @@ class Checker:
             self.go_through([ready[0]], lambda file: self.add_layout(ready[1]))
 
     def add_layout(self, layout):
+        if layout.name in CALLED | C_WORDS:
+            raise CompileError(layout.line, f"the name '{layout.name}' is already taken")
         self.claim(layout.name, layout.line)
         if not layout.fields:
             raise CompileError(layout.line, f"layout '{layout.name}' has no fields")
@@ -210,7 +221,7 @@ class Checker:
             self.check_stored_type(item.type, item.line)
             if item.name in seen:
                 raise CompileError(item.line, f"field '{item.name}' appears twice")
-            if item.name in RESERVED - set(BASICS):
+            if item.name in VALUES:
                 raise CompileError(item.line, f"the name '{item.name}' is already taken")
             seen.add(item.name)
         self.layouts[layout.name] = layout.fields
@@ -473,8 +484,8 @@ class FunctionChecker:
         return meaning.Local(name, value.type)
 
     def new_local(self, name, kind, line):
-        is_of_main = self.file != "main" and self.module.owners.get(name) == "main"      # here that is main.name, so nobody mixes them up
-        if name in self.module.used and not is_of_main or name in self.locals or self.module.find(self.file, name) in self.module.used:
+        # A function, a layout or a file is never written like a variable, so those can have the same name.
+        if name in self.locals or name in self.module.constants or name in TYPES - {"text", "byte"} or self.module.find(self.file, name) in self.module.groups:
             raise CompileError(line, f"the name '{name}' is already taken")
         self.locals[name] = kind
 
@@ -534,6 +545,8 @@ class FunctionChecker:
             self.resizes(name)
             self.result.shrinks.add(name)
             return meaning.Clear(name)
+        if isinstance(node, tree.CountUp):
+            return self.count_up(node)
         if isinstance(node, tree.Repeat):
             return meaning.Repeat(self.one(node.until, "bool", node.line), self.block(node.body))
         if isinstance(node, tree.Add):
@@ -555,6 +568,28 @@ class FunctionChecker:
         if isinstance(node, tree.Choose):
             return self.choose(node)
         return self.assign(node)
+
+    def count_up(self, node):
+        first, last = self.one(node.first, "int", node.line), self.one(node.last, "int", node.line)
+        before, fixed = dict(self.locals), self.fixed
+        self.new_local(node.name, "int", node.line)
+        self.fixed = self.fixed | {node.name}
+        if self.kept is None or self.mine:
+            made = meaning.CountUp(node.name, first, last, node.is_below, self.block(node.body))
+        else:                           # a story can wait in here, so it has to remember how far it is
+            self.keep(node.name, "int", node.line)
+            end = f"{node.name}_end_"
+            self.keep(end, "int", node.line)
+            number, one = meaning.Local(node.name, "int"), meaning.Const("1", "int")
+            more = meaning.SetLocal(node.name, "int", meaning.Binary("+", number, one, "int", None), False)
+            is_done = meaning.Binary(">=" if node.is_below else ">", number, meaning.Local(end, "int"), "bool", None)
+            steps = [meaning.SetLocal(end, "int", last, True), meaning.SetLocal(node.name, "int", first, True),
+                     meaning.Repeat(is_done, [*self.block(node.body), more])]
+            for one_step in [more, *steps]:
+                one_step.line = node.line
+            made = meaning.Choose([(meaning.Const("true", "bool"), steps)], [])
+        self.locals, self.fixed = before, fixed
+        return made
 
     def begin(self, call):
         """sing(7): from the next time that stories move, one more is running."""
@@ -948,12 +983,17 @@ class FunctionChecker:
         return meaning.SetPlace(target, matrix.change(target, more, value, node.line), where, self.names(node, target.memory))
 
     def assign_local(self, node):
-        if len(node.target.parts) > 1 or node.where is not None or node.names is not None:
+        parts = node.target.parts
+        is_part = len(parts) > 1 and parts[0] in self.locals
+        if len(parts) > 1 and not is_part or node.where is not None or node.names is not None:
             raise CompileError(node.line, f"'{node.target.parts[0]}' is not in memory")
         name = node.target.parts[0]
         if name in self.fixed:
             self.only_mine(node.line, f"'{name}' from outside cannot be changed")
-            raise CompileError(node.line, f"'{name}' is set by 'in order' and cannot be changed")
+            raise CompileError(node.line, f"'{name}' cannot be changed here, because it is not a variable. " + (
+                "To change what is in memory, begin with the name of that memory" if is_part else "A loop or a question gave it"))
+        if is_part:
+            return self.change_part(node, name, parts[1:])
         value = self.expression(node.value)
         self.no_list(value, node.line)
         if value.type == "text":
@@ -969,6 +1009,15 @@ class FunctionChecker:
             self.keep(name, value.type, node.line)
         value = self.module.fit(value, self.locals[name], node.line)
         return meaning.SetLocal(name, self.locals[name], value, is_new)
+
+    def change_part(self, node, name, path):
+        """spot.y = 3, for a variable"""
+        whole = meaning.Local(name, self.locals[name])
+        fields, more, kind = self.dig(whole.type, path, node.line)
+        kept = self.dig(whole.type, fields, node.line)[2]
+        inside = meaning.Inside(whole, fields, kept) if fields else whole
+        value = matrix.change(inside, more, self.one(node.value, kind, node.line), node.line)
+        return meaning.SetLocal(name, kept, value, False, fields)
 
     # Expressions
 
@@ -1225,6 +1274,8 @@ class FunctionChecker:
             return self.memory_path(name, rest, node.line)
         if first in self.module.programs and len(node.parts) > 1:
             raise CompileError(node.line, f"{first} has no memory called '{node.parts[1]}'")
+        if first in self.module.layouts and first not in self.module.stories and len(node.parts) == 1:
+            return self.module.zero(first)              # entity, without anything behind it, is one where everything is 0
         raise CompileError(node.line, f"unknown name '{first}'")
 
     def memory_path(self, name, rest, line):

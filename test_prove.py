@@ -141,6 +141,9 @@ class Prover(unittest.TestCase):
             ("def f(mat4 m, int i) -> float { expects i >= 0 and i < 4\n return m.i.0 }", "yes", "proven"),
             ("def f(vec3 a) -> bool { promises result\n m = mat4(vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1), vec3(0, 0, 0))\n b = m * a\n return b.x == a.x and b.z == a.z }", "yes", "proven"),
             ("memory { m = 3 int }\ndef f(int n) -> int { promises result == n\n return n + m.0 }", "?", "uses memory"),
+            ("def f(vec3 a) -> bool { promises result\n b = a\n b.y = 3\n b.0 = b.y\n return b.x == 3 and b.z == a.z and a.y == a.y }", "yes", "proven"),
+            ("def f(int n) -> int { expects n > 0 and n < 1000\n promises result == n * 16\n count i below 4 { n = n + n }\n return n }", "yes", "proven"),
+            ("def f(int n) -> int { promises result != 60\n count i from 1 to n { }\n return n }", "NO", "n is 60"),
             ("def f(int n) -> int { promises result == 9\n repeat until n == 9 { n = 9 }\n return n }", "?", "it has a loop"),
         ]:
             with self.subTest(code=code):

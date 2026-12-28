@@ -1,11 +1,24 @@
 """Step 2: tokens in, tree out. One method per piece of grammar."""
 from . import tree
 from .errors import CompileError
+from .lexer import ALWAYS, LIKE_CALLS
+
+# A line that ends with one of these is not finished, so the next one belongs to it.
+GOES_ON = {"+", "-", "*", "/", "<", "<=", ">", ">=", "==", "!=", "=", ",", ".", "->", "and", "or", "not"}
+
+
+def join_lines(tokens):
+    kept = []
+    for token in tokens:
+        if token.kind == "newline" and kept and kept[-1].kind in ("symbol", "keyword") and kept[-1].text in GOES_ON:
+            continue
+        kept.append(token)
+    return kept
 
 
 class Parser:
     def __init__(self, tokens):
-        self.tokens = tokens
+        self.tokens = join_lines(tokens)
         self.at = 0
         self.in_story = False       # wait and take are only special words there
 
@@ -31,8 +44,20 @@ class Parser:
             raise CompileError(self.now.line, f"expected '{text}' but found '{self.now.text}'")
         return token
 
+    @property
+    def after(self):
+        return self.tokens[min(self.at + 1, len(self.tokens) - 1)]
+
+    @staticmethod
+    def is_name(token):
+        return token.kind == "name" or token.kind == "keyword" and token.text not in ALWAYS
+
+    def accept_before(self, text, *following):
+        """This word, but only if one of these comes next. Otherwise it is a name that somebody gave."""
+        return self.accept(text) if self.after.text in following else None
+
     def name(self, what):
-        if self.now.kind != "name":
+        if not self.is_name(self.now):
             raise CompileError(self.now.line, f"expected {what} but found '{self.now.text}'")
         return self.next()
 
@@ -138,8 +163,8 @@ class Parser:
         self.expect("=")
         if self.now.text == "many":
             raise CompileError(self.now.line, "'many' in memory is not built yet, give a count")
-        is_inbox = self.accept("inbox") is not None
-        is_room = is_inbox or self.accept("room") is not None
+        is_inbox = self.accept_before("inbox", "for") is not None
+        is_room = is_inbox or self.accept_before("room", "for") is not None
         if is_room:
             self.expect("for")
             if self.now.kind != "int":
@@ -223,8 +248,17 @@ class Parser:
 
     # Statements
 
+    def begins_with_name(self):
+        """to = 5, order.x = 5 and clear(5) are not about the words to, order and clear."""
+        after = self.after.text if self.after.kind == "symbol" else ""
+        if self.in_story and self.now.text in ("wait", "take") and after == "(":
+            return False
+        return self.is_name(self.now) and (after in ("=", ".") or after == "(" and self.now.text not in LIKE_CALLS)
+
     def statement(self):
         line = self.now.line
+        if self.begins_with_name():
+            return self.change(line)
         if self.now.text in ("expects", "promises") and self.now.kind == "keyword":
             is_expected = self.next().text == "expects"
             start = self.at
@@ -261,17 +295,38 @@ class Parser:
             return self.in_order(line)
         if self.accept("find"):
             return self.find(line)
-        if self.now.text == "each" and self.now.kind == "name" and self.tokens[self.at + 1].kind == "name":
+        if self.now.text == "count" and self.is_name(self.after):
+            return self.count_up(line)
+        if self.now.text == "each" and self.now.kind == "name" and self.is_name(self.after):
             return self.each(line)
         if self.accept("when"):
             return tree.Choose([self.case()], [], line)
         if self.accept("choose"):
             return self.choose(line)
-        if self.now.text in ("wait", "take") and self.now.kind == "name" and self.tokens[self.at + 1].text not in ("=", "."):
+        if self.now.text in ("wait", "take") and self.now.kind == "name":
             if self.in_story:
                 return self.wait(line) if self.now.text == "wait" else self.take(line)
-            if self.tokens[self.at + 1].text != "(":
-                raise CompileError(line, f"only a story can {self.now.text}, because it takes time")
+            raise CompileError(line, f"only a story can {self.now.text}, because it takes time")
+        return self.change(line)
+
+    def count_up(self, line):
+        self.next()
+        name = self.name("a name for the number").text
+        first = tree.Number("0", False, line)
+        has_first = self.accept("from") is not None
+        if has_first:
+            first = self.expression()
+        is_below = self.now.text == "below" and self.now.kind == "name"
+        if is_below:
+            self.next()
+        elif not has_first:
+            raise CompileError(line, f"say where it begins and ends, like: count {name} from 1 to 4, or: count {name} below 4, which begins at 0")
+        else:
+            self.expect("to")
+        return tree.CountUp(name, first, self.expression(), is_below, self.block(self.statement), line)
+
+    def change(self, line):
+        """x = 5, or a function that does something"""
         target = self.atom()
         if isinstance(target, tree.Call):
             return tree.Run(target, line)
@@ -339,7 +394,7 @@ class Parser:
 
     def in_order(self, line):
         self.expect("order")
-        if self.accept("touching"):
+        if self.is_name(self.after) and self.after.text != "as" and self.accept("touching"):
             return self.in_pairs(line)
         group = self.memory_name()
         self.expect("as")
@@ -366,7 +421,7 @@ class Parser:
     def nearest(self):
         if not self.accept("nearest"):
             return None
-        return self.nearest_to() if self.accept("to") else self.expression()
+        return self.nearest_to() if self.after.text not in ("{", ".", "*", "/", "+") and self.accept("to") else self.expression()
 
     def nearest_to(self):
         place, within = self.expression(), None
@@ -443,13 +498,14 @@ class Parser:
             inside = self.expression()
             self.expect(")")
             return inside
-        if token.kind == "keyword" and token.text == "count":
+        is_called = self.now.text == "(" and self.now.kind == "symbol"
+        if is_called and token.kind == "keyword" and token.text == "count":
             self.expect("(")
-            is_touching = self.accept("touching") is not None
+            is_touching = self.after.text not in (")", ".") and self.accept("touching") is not None
             group = self.memory_name()
             self.expect(")")
             return tree.Count(group, token.line, is_touching)
-        if token.kind == "keyword" and token.text == "part":
+        if is_called and token.kind == "keyword" and token.text == "part":
             self.expect("(")
             group = self.memory_name()
             self.expect(",")
@@ -458,14 +514,14 @@ class Parser:
             length = self.expression()
             self.expect(")")
             return tree.Part(group, start, length, token.line)
-        if token.kind == "keyword" and token.text == "sum":
+        if is_called and token.kind == "keyword" and token.text == "sum":
             self.expect("(")
             inside = self.expression()
             self.expect(")")
             return tree.Sum(inside, token.line)
-        if token.kind == "keyword" and token.text == "touching":
+        if token.kind == "keyword" and token.text == "touching" and self.now.kind == "name":
             return tree.Touching(tree.Path(self.path_parts(self.name("a memory name").text), token.line), token.line)
-        if token.kind == "name":
+        if self.is_name(token):
             if self.accept("("):
                 return tree.Call(token.text, self.arguments(), token.line)
             parts = self.path_parts(token.text)

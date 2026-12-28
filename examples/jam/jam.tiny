@@ -188,11 +188,9 @@ def mark() {
     in order street as who at spot {                        // a bus takes its row along
         find cars as it named who where is_bus and leaves.spot > 0 {
             leaves.spot = 1
-            column = 0
-            repeat until column == wide {
+            count column below wide {
                 here = column + row_of(spot) * wide
                 when leaves.here == 0 { leaves.here = 1 }
-                column = column + 1
             }
         }
     }
@@ -222,8 +220,7 @@ def new_car(vec3 place) {
 
 // From the bottom of each column up: whoever is there drops to the lowest free place, and new cars come after them.
 def close_gaps() {
-    column = 0
-    repeat until column == wide {
+    count column below wide {
         free = wide - 1
         row = wide - 1
         repeat until row < 0 {
@@ -249,7 +246,6 @@ def close_gaps() {
             above = above - 1
             free = free - 1
         }
-        column = column + 1
     }
 }
 

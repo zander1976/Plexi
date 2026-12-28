@@ -134,6 +134,7 @@ class SetLocal:
     type: str
     value: object
     is_new: bool
+    fields: list = field(default_factory=list)      # e.place.y = 1 only changes that part, and type is the type of that part
 
 
 @dataclass
@@ -161,6 +162,15 @@ class Together:
     turns: list                                     # names of functions
     copies: list = field(default_factory=list)      # (copy, original), made before they start
     mail: list = field(default_factory=list)        # (outbox, mailbox), delivered when all are done
+
+
+@dataclass
+class CountUp:
+    name: str
+    first: object
+    last: object
+    is_below: bool
+    body: list
 
 
 @dataclass

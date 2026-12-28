@@ -15,10 +15,8 @@ memory {
 }
 
 def hatch() {
-    i = 0
-    repeat until i == fireflies {
+    count i below fireflies {
         add fly(vec3(luck(i, 1) * 800, luck(i, 2) * 600, 0), vec3(0, 0, 0), vec3(400, 300, 0), as_int(luck(i, 3) * 3)) to all
-        i = i + 1
     }
 }
 

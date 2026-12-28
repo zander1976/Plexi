@@ -10,6 +10,7 @@ import z3
 
 from . import matrix, meaning
 
+LONGEST_LOOP = 100
 FLOAT, NEAREST = z3.Float32(), z3.RNE()
 
 
@@ -88,13 +89,30 @@ class Follower:
             if isinstance(node, meaning.Return):
                 return self.value(node.value, names, here, function)
             if isinstance(node, meaning.SetLocal):
-                names[node.name] = self.value(node.value, names, here, function)
+                new = self.value(node.value, names, here, function)
+                names[node.name] = self.changed(names[node.name], node.fields, new) if node.fields else new
+            elif isinstance(node, meaning.CountUp):
+                self.count_up(node, names, here, function)
             elif isinstance(node, meaning.Choose):
                 self.choices(node.cases, node.otherwise, names, here, function)
             else:
                 raise CannotFollow({"InOrder": "it goes through memory", "Repeat": "it has a loop",
                                     "Stop": "it can stop the program"}.get(type(node).__name__, "it changes memory"))
         return None
+
+    def changed(self, whole, fields, new):
+        return {**whole, fields[0]: self.changed(whole[fields[0]], fields[1:], new)} if fields else new
+
+    def count_up(self, node, names, here, function):
+        """If the source says how often, this can go through all of them."""
+        if not (isinstance(node.first, meaning.Const) and isinstance(node.last, meaning.Const)):
+            raise CannotFollow("it has a loop, and how long that takes depends on something")
+        numbers = range(int(node.first.text), int(node.last.text) + (not node.is_below))
+        if len(numbers) > LONGEST_LOOP:
+            raise CannotFollow(f"it has a loop of more than {LONGEST_LOOP} rounds")
+        for i in numbers:
+            names[node.name] = number(str(i), "int")
+            self.statements(node.body, names, here, function)
 
     def choices(self, cases, otherwise, names, here, function):
         if not cases:

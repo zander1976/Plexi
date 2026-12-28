@@ -46,13 +46,11 @@ def beside(vec3 here) -> vec3 {
 }
 
 def place(int kind, int many_times, float size) {
-    i = 0
-    repeat until i == many_times {
+    count i below many_times {
         here = vec3(luck(i, kind * 10) - 0.5, 0, luck(i, kind * 10 + 1) - 0.5) * as_float(half_size) * 1.5
         when kind == thing_mill { here = vec3(-11, 0, -13) }
         here = on_ground(here)
         when is_free(here, size + 0.8) { add thing(kind, i, here, size) to things }
-        i = i + 1
     }
 }
 
@@ -71,8 +69,7 @@ def start() {
     place(thing_tree, 75, 0.7)
     place(thing_keg, 26, 0.6)
     side = half_size * 2
-    i = 0
-    repeat until i == side * side {
+    count i below side * side {
         x = as_float(rest(i, side) - half_size)
         z = as_float(i / side - half_size)
         a = on_ground(vec3(x, 0, z))
@@ -83,6 +80,5 @@ def start() {
         when middle.y > -1.5 {
             add quad(a, b, c, d, ground_color(middle, i) * shapes.light(space.across(c - a, b - d))) to ground
         }
-        i = i + 1
     }
 }

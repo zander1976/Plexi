@@ -180,7 +180,8 @@ class Teller:
         if hasattr(node, "line"):
             made.line = node.line
         if isinstance(node, meaning.SetLocal) and node.name in self.kept and node.name not in hidden:
-            made = self.set(node.name, node.type, made.value)
+            made = meaning.SetPlace(meaning.Place(self.full, meaning.Local(ROW, "int"), [node.name, *node.fields], node.type, None, self.line),
+                                    made.value, None)
             made.line = node.line
         return made
 

@@ -18,7 +18,7 @@ def update() {
     find gnomes.all as you where number == 0 {
         wanted = you.place - you.ahead * far + vec3(0, 0.9 + far * 0.38, 0)
         lowest = land.high_at(wanted.x, wanted.z) + 0.5
-        when wanted.y < lowest { wanted = vec3(wanted.x, lowest, wanted.z) }
+        when wanted.y < lowest { wanted.y = lowest }
         slow = 0.08
         when main.ticks < 2 or main.again { slow = 1.0 }
         eye = eye + (wanted - eye) * slow

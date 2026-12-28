@@ -2,6 +2,7 @@
 import re
 from pathlib import Path
 
+from .c_names import give_c_names
 from .checker import check
 from .clock import add_clock
 from .emit_c import emit, outside_header
@@ -58,7 +59,7 @@ def understand(source):
         except CompileError as error:
             error.file = name
             raise
-    return arrange(check(add_clock(programs)))
+    return give_c_names(arrange(check(add_clock(programs))))
 
 
 def compile_text(source, name):

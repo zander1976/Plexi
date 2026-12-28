@@ -48,11 +48,11 @@
 2. **The closest one of a kind.** Solved with `near by` and `each`. First we made a package for it, and that was the wrong
    place: the game had to copy everyone into it every step, and only one core could ask. How things are found belongs
    where memory is made. 3,200 orcs and gnomes take 0.5 ms a step now, and 4.2 ms without all this.
-3. **Names get in each other's way.** `where number == number` cannot be said (`named number` can), and a variable cannot be
-   called `beer` if there is a file `beer`. A memory `now` in main took that name from everyone, even from a package. That is solved.
-   The compiler said no four times to `village`, and every time it was about a name: `room`, `part`, `to` and `gnomes`.
-4. **A long line can only go on inside `( )`.**
-   `keg` hit both again: a layout `shake` means that nobody can have a variable `shake`. This is now what costs the most time.
+3. **Names get in each other's way.** Mostly solved. It cost the most time of all: the compiler said no four times to `village`, and
+   every time it was about a name: `room`, `part`, `to` and `gnomes`. Now a word only means something where that makes sense, and a
+   variable, a file and a function can share a name. What is left: `where number == number` cannot be said, but `named number` can.
+4. **A long line can only go on inside `( )`.** Solved. A line that ends with `+` or `and` goes on. And counting has a word of its own:
+   30 loops in the games became two lines shorter, and none of those can go on forever any more.
 5. **And then.** Solved with `story`. `jam` is made of nine of them, and there is no state or timer by hand. The best part
    was not planned: because a running story is an item in memory, "is everything still?" is just counting.
 6. **No sound, no mouse and no letters.** Solved with `outside raylib`. Two things turned out to matter: sound cannot

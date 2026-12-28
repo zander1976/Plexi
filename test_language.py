@@ -1,4 +1,5 @@
 """python3 test_language.py     the rules: right answers in both packings, and clear errors"""
+import os
 import random
 import subprocess
 import tempfile
@@ -788,6 +789,126 @@ class Names(unittest.TestCase):
         for code, message in self.CASES.items():
             with self.subTest(code=code), self.assertRaises(CompileError) as caught:
                 compile_text(self.CODE.replace("PACKING", "item") + code, "t")
+            self.assertIn(message, str(caught.exception))
+
+
+class Stories(unittest.TestCase):
+    """Functions that take time. A step is a quarter of a second here."""
+    MAIN = "constant step = 0.25\ndef go() { together { a.update() } }\ndef keep() { save everything to \"kept\" otherwise { } }\n" \
+           "def back() { load everything from \"kept\" otherwise { } }"
+    A = """
+    memory { log = room for 900 int
+        door = int }
+    def say(int n) { add n to log }
+    """
+
+    def play(self, story, main):
+        results = []
+        for how in ("", "#define TINY_THREADS 1\n"):
+            header, source = compile_text({"main": self.MAIN, "a": self.A + story}, "t")
+            with tempfile.TemporaryDirectory() as folder:
+                old = Path.cwd()
+                os.chdir(folder)
+                try:
+                    done = build_and_run(Path(folder), header, how + source, "int seen = 0; (void)seen;\n" + main)
+                finally:
+                    os.chdir(old)
+            self.assertEqual(done.stderr, "")
+            results.append(done.stdout)
+        self.assertEqual(len(set(results)), 1)
+        return results[0]
+
+    def steps(self, story, count):
+        main = f"for (int i = 0; i < {count}; i++) {{ t_go(); while (seen < t_a_log_count()) printf(\"%d \", t_a_log_get(seen++)); printf(\"| \"); }}"
+        return self.play(story, main).strip()
+
+    BEGIN = "\ndef update() { when count(log) == 0 { %s } }"
+
+    def test_waiting(self):
+        self.assertEqual(self.steps("story s(int n) { say(n)\n wait 0.5\n say(n + 1)\n wait 0.3\n say(n + 2) }" + self.BEGIN % "s(1)\n s(10)", 7),
+                         "| 1 10 | | 2 11 | | 3 12 | |")
+
+    def test_taking(self):
+        self.assertEqual(self.steps("story s() { say(0)\n take 1 as far { say(as_int(far * 100)) }\n say(7)\n take 0 as far { say(as_int(far)) } }"
+                                    + self.BEGIN % "s()", 8), "| 0 | 25 | 50 | 75 | 100 7 | 1 | |")
+
+    def test_questions_loops_and_choices(self):
+        story = """story s() { i = 0
+            say(5)
+            repeat until i == 3 {
+                i = i + 1
+                choose {
+                    when i == 2 { wait until door == 1
+                        say(20) }
+                    otherwise { wait 0.25
+                        say(i) }
+                }
+            }
+            say(99) }"""
+        story += "\ndef update() { when count(log) == 0 { s() }\n when count(log) == 2 { door = 1 } }"
+        self.assertEqual(self.steps(story, 6), "| 5 | 1 | 20 | 3 99 | |")
+
+    def test_waiting_for_another_story(self):
+        story = "story s(int n) { say(n)\n wait t(n + 1)\n say(n + 5) }\nstory t(int n) { say(n)\n wait n * 0.0 + 0.25\n say(0 - n) }"
+        with self.assertRaises(CompileError):       # an int is not a float, also here
+            self.steps(story, 1)
+        said = self.steps(story.replace("n * 0.0 + ", "") + self.BEGIN % "s(1)\n s(3)", 8).replace("| ", "")
+        self.assertEqual(sorted(said.split()[:4]), ["1", "2", "3", "4"])
+        self.assertEqual(said.split()[4:], ["-2", "-4", "6", "8", "|"])
+
+    def test_they_are_ordinary_memory(self):
+        story = "story s(int n) { wait 0.75\n say(n) }" + """
+            def update() {
+                when door == 0 { s(1)\n s(2)\n s(3) }
+                when door == 2 { say(count(s) * 100)
+                    remove s where n == 2
+                    find s as it where n == 3 { say(it.n * 1000) } }
+                door = door + 1 }"""
+        self.assertEqual(self.steps(story, 5), "| | 300 3000 | | 1 3 |")
+
+    def test_saved_in_the_middle(self):
+        story = "story s(int n) { far_away = n * 7\n wait 0.5\n say(far_away)\n take 0.5 as far { say(n) }\n say(0) }" + self.BEGIN % "s(4)\n say(1)"
+        main = """for (int i = 0; i < 3; i++) t_go();
+            t_keep();
+            for (int round = 0; round < 2; round++) {
+                for (int i = 0; i < 6; i++) t_go();
+                for (int i = 0; i < t_a_log_count(); i++) printf("%d ", t_a_log_get(i));
+                printf("(%d) ", t_a_s_count());
+                t_back();
+            }"""
+        self.assertEqual(self.play(story, main), "1 28 4 4 0 (0) " * 2)
+
+    CASES = {
+        "def f() { wait 2 }": "only a story can wait",
+        "story s() { in order log as n { wait 1 } }": "cannot wait while it goes through a group",
+        "story s() { take 1 as far { wait 1 } }": "cannot wait there",
+        "story s() { take 1 as far { far = 2 } }": "cannot be changed",
+        "story s() { wait 1\n clear s }": "removes from its own stories",
+        "story s() { wait 1\n f() }\ndef f() { remove s where n == 1 }\nstory more(int n) { }": "unknown name 'n'",
+        "story s() { wait 1\n f() }\ndef f() { clear s }": "removes from its own stories",
+        "story s() -> int { }": "cannot return",
+        "story s() { return 1 }": "does not say it returns",
+        "story s() { x = 1 > 2\n wait 1 }": "bool in a layout",
+        "story s() { when 1 > 0 { x = 1 }\n when 1 > 0 { x = 2.5 } }": "can only be one thing",
+        "story s(int log) { }": "already taken",
+        "story s(int a, int a) { }": "same name",
+        "story s(int n) { }\ndef f() { s(1.5) }": "expected int",
+        "story s() { wait t(1) }": "no function called 't'",
+        "story s() { wait 3 > 2 }": "expected float",
+    }
+
+    def test_errors(self):
+        for code, message in self.CASES.items():
+            with self.subTest(code=code), self.assertRaises(CompileError) as caught:
+                compile_text({"main": self.MAIN, "a": self.A + "def update() { }\n" + code}, "t")
+            self.assertIn(message, str(caught.exception))
+        for files, message in (({"main": "story s() { }"}, "main gives the turns"),
+                               ({"main": "def f() { a.update() }", "a": "story s() { wait 1 }\ndef update() { }"}, "how many seconds a step is"),
+                               ({"main": "", "a": "story s() { }"}, "update"),
+                               ({"main": "def f() { a.update() }", "a": "story s() { }\ndef update() { }", "b": "def update() { a.s() }"},
+                                "only a can begin")):
+            with self.subTest(files=files), self.assertRaises(CompileError) as caught:
+                compile_text(files, "t")
             self.assertIn(message, str(caught.exception))
 
 

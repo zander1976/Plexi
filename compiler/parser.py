@@ -7,6 +7,7 @@ class Parser:
     def __init__(self, tokens):
         self.tokens = tokens
         self.at = 0
+        self.in_story = False       # wait and take are only special words there
 
     # Small helpers
 
@@ -64,7 +65,7 @@ class Parser:
     # Top level
 
     def program(self):
-        constants, layouts, groups, functions, listeners, uses, outside = [], [], [], [], [], [], []
+        constants, layouts, groups, functions, listeners, uses, outside, stories = [], [], [], [], [], [], [], []
         self.skip_lines()
         while self.now.kind != "end":
             if self.accept("layout"):
@@ -80,6 +81,8 @@ class Parser:
             elif self.now.text == "use" and self.now.kind == "keyword":
                 line = self.next().line
                 uses.append((self.name("the name of a package").text, line))
+            elif self.now.text == "story" and self.now.kind == "name":
+                stories.append(self.story())
             elif self.accept("outside"):
                 library = self.name("the name of what is outside")
                 outside.append(tree.Outside(library.text, self.block(self.outside), library.line))
@@ -88,7 +91,7 @@ class Parser:
                                    f"expected constant, layout, memory, def or when but found '{self.now.text}'")
             self.end_line()
             self.skip_lines()
-        return tree.Program(constants, layouts, groups, functions, listeners, uses, outside)
+        return tree.Program(constants, layouts, groups, functions, listeners, uses, outside, stories)
 
     def listener(self):
         line = self.now.line
@@ -169,6 +172,16 @@ class Parser:
             packing = word.text
         return tree.Group(name.text, count, kind.text, packing, start, is_room, is_inbox, name.line, box, names)
 
+    def story(self):
+        self.next()
+        name, params, returns = self.promised()
+        if returns:
+            raise CompileError(name.line, "nobody stands still until a story is over, so it cannot return anything")
+        self.in_story = True
+        body = self.block(self.statement)
+        self.in_story = False
+        return tree.Story(name.text, params, body, name.line)
+
     def outside(self):
         self.expect("def")
         name, params, returns = self.promised()
@@ -241,6 +254,11 @@ class Parser:
             return tree.Choose([self.case()], [], line)
         if self.accept("choose"):
             return self.choose(line)
+        if self.now.text in ("wait", "take") and self.now.kind == "name" and self.tokens[self.at + 1].text not in ("=", "."):
+            if self.in_story:
+                return self.wait(line) if self.now.text == "wait" else self.take(line)
+            if self.tokens[self.at + 1].text != "(":
+                raise CompileError(line, f"only a story can {self.now.text}, because it takes time")
         target = self.atom()
         if isinstance(target, tree.Call):
             return tree.Run(target, line)
@@ -250,6 +268,24 @@ class Parser:
         value, names = self.expression(), self.names()
         where = self.expression() if self.accept("where") else None
         return tree.Assign(target, value, where, line, names)
+
+    def wait(self, line):
+        start = self.at
+        self.next()
+        if self.accept("until"):
+            question = self.expression()
+            return tree.Wait(None, question, self.words(start), line)
+        seconds = self.expression()
+        return tree.Wait(seconds, None, self.words(start), line)
+
+    def take(self, line):
+        start = self.at
+        self.next()
+        seconds = self.expression()
+        self.expect("as")
+        name = self.name("a name for how far it is, from 0 to 1").text
+        words = self.words(start)
+        return tree.Take(seconds, name, self.block(self.statement), words, line)
 
     def names(self):
         """named is_orc, 7"""

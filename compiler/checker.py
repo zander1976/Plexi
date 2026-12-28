@@ -2,7 +2,7 @@
 from dataclasses import fields as parts_of
 from dataclasses import is_dataclass
 
-from . import meaning, tree
+from . import meaning, story, tree
 from .errors import CompileError
 from .lexer import KEYWORDS
 
@@ -38,6 +38,8 @@ class Checker:
         self.sources = {}
         self.outside = {}               # library -> {C name: tree.Function}
         self.doors = {}                 # full name -> (C name, tree.Function)
+        self.stories = {}               # full name -> tree.Story
+        self.prefix = {}                # file -> how many statements of its update() are about messages
         self.done = {}
         self.in_progress = []
         self.used = set(RESERVED)
@@ -71,16 +73,20 @@ class Checker:
         self.go_through(self.programs, lambda file: [self.add_constant(c) for c in self.programs[file].constants])
         self.add_layouts()
         self.go_through(self.programs, lambda file: [self.add_group(file, g) for g in self.programs[file].groups])
+        self.go_through(self.programs, lambda file: [self.add_story(file, s) for s in self.programs[file].stories])
         self.go_through(self.programs, self.add_mailboxes)
         self.go_through(self.programs, self.add_outside)
         self.go_through(self.programs, self.add_turn)
         self.go_through(self.programs, lambda file: [self.add_function(file, f) for f in self.programs[file].functions])
+        for name in self.stories:
+            self.go_through([self.owners[name]], lambda _: self.tell_story(name))
         for name in self.sources:
             self.function(name, 0)
+        self.finish_stories()
         for file in sorted(self.talking):
             if self.turns.get(self.full_name(file, "update"), 0) != 1:
-                raise CompileError(1, f"{file} uses messages, so main must call {file}.update() in exactly one place")
-        return meaning.Module(self.layouts, self.groups, self.starts, self.varies, self.owners, set(), self.shown,
+                raise CompileError(1, f"{file} uses messages or stories, so main must call {file}.update() in exactly one place")
+        return meaning.Module(self.layouts, self.groups, self.starts, self.varies, self.owners, getattr(self, "hidden", set()), self.shown,
                               list(self.done.values()), self.outside)
 
     @staticmethod
@@ -123,6 +129,64 @@ class Checker:
                     raise CompileError(function.line, f"'{function.name}' is outside already")
                 known[name] = function
                 self.doors[self.own(file, function.name, function.line)] = name, function
+
+    # Stories, see story.py
+
+    def add_story(self, file, node):
+        name = self.own(file, node.name, node.line)
+        if file == "main":
+            raise CompileError(node.line, "main gives the turns, so it cannot have stories. Put this in another file")
+        for param in node.params:
+            self.check_stored_type(param.type, param.line)
+        if len({p.name for p in node.params}) < len(node.params):
+            raise CompileError(node.line, "two things here have the same name")
+        self.layouts[name] = [tree.Field("int", "id_", node.line), *node.params, *story.hidden_fields(node.line)]
+        self.groups[name] = tree.Group(name, MAILBOX, name, "item", None, True, False, node.line)
+        self.starts[name] = None
+        self.varies.add(name)
+        counter = f"{name}_begun"
+        self.claim(counter, node.line)
+        self.owners[counter], self.shown[counter] = file, f"{file}.{node.name}_begun"
+        self.groups[counter] = tree.Group(counter, None, "int", "item", None, False, False, node.line)
+        self.starts[counter] = None
+        self.stories[name] = node
+        self.talking.add(file)
+
+    def tell_story(self, name):
+        """Its variables are only known when it has been checked. Then they become fields, and the story a function."""
+        node, file = self.stories[name], self.owners[name]
+        checked = meaning.Function(f"{name}_move_", [tree.Field("int", story.ROW, node.line)], None, file)
+        checker = FunctionChecker(self, tree.Function(node.name, node.params, None, node.body, node.line, []), checked)
+        checker.kept = {}
+        checker.run()
+        if name in checked.shrinks:
+            raise CompileError(node.line, f"'{node.name}' removes from its own stories while they move. Let update() do that")
+        params = {p.name for p in node.params}
+        for variable, (kind, line) in checker.kept.items():
+            self.check_stored_type(kind, line)
+            if variable not in params:
+                self.layouts[name].append(tree.Field(kind, variable, line))
+        checked.body = story.Teller(name, set(checker.kept) | params, node.line).result(checked.body)
+        checked.touches_memory = checked.changes = True
+        self.hidden = getattr(self, "hidden", set()) | {checked.name}
+        self.done[checked.name] = checked
+
+    def zero(self, kind):
+        if kind in self.layouts:
+            return meaning.Make(kind, [self.zero(f.type) for f in self.layouts[kind]], None)
+        return meaning.Const("0.0" if kind == "float" else "0", kind)
+
+    def finish_stories(self):
+        """The variables of a story begin as 0, but which there are is only known now."""
+        for made in find_all(list(self.done.values()), meaning.Make):
+            if made.type in self.stories:
+                made.args = made.args + [self.zero(f.type) for f in self.layouts[made.type][len(made.args):]]
+        for name, node in reversed(self.stories.items()):
+            update, move = self.done[self.full_name(self.owners[name], "update")], self.done[f"{name}_move_"]
+            at = self.prefix[self.owners[name]]
+            update.body[at:at] = story.turn(name, move.name, node.line)
+            update.touches_memory = update.changes = True
+            update.announces |= move.announces
 
     def add_layouts(self):
         """A layout can use one from another file, so take whichever is ready first."""
@@ -215,12 +279,12 @@ class Checker:
         if file not in self.talking:
             return
         program = self.programs[file]
-        lines = [node.line for node in program.listeners] or [1]
+        lines = [node.line for node in program.listeners + program.stories] or [1]
         if file == "main":
             raise CompileError(lines[0], "main gives the turns, so it cannot listen or announce. It can tell")
         update = next((f for f in program.functions if f.name == "update"), None)
         if update is None or update.params or update.returns:
-            raise CompileError(lines[0], "a file that listens or announces needs a 'def update() { }', which is its turn")
+            raise CompileError(lines[0], "a file that listens, announces or has stories needs a 'def update() { }', which is its turn")
         before, after = [], []
         for name in [g for g in self.groups if self.owners[g] == file and g.endswith("_")]:
             clear = tree.Clear(name if file == "main" else name[len(file) + 1:], update.line)
@@ -237,6 +301,7 @@ class Checker:
                     raise CompileError(node.line, f"{node.sender} never announces '{node.layout}'")
             before.append(tree.InOrder(group, node.item, None, node.where, node.body, node.line))
         update.body[:0] = before + after
+        self.prefix[file] = len(before + after)
 
     # Functions
 
@@ -342,6 +407,7 @@ class FunctionChecker:
         self.fixed = set()          # names that cannot be set again
         self.where_group = None     # inside "where", bare names can be fields of this
         self.where_item = None      # the same, for one item that has a name
+        self.kept = None            # in a story: variable -> (type, line)
         self.is_asking = False      # in anything a function expects or promises
         self.in_promise = False     # before( ) only means something there
 
@@ -394,6 +460,11 @@ class FunctionChecker:
             raise CompileError(line, f"the name '{name}' is already taken")
         self.locals[name] = kind
 
+    def keep(self, name, kind, line):
+        """A story has to remember this while it waits, so the name has one type everywhere."""
+        if self.kept is not None and self.kept.setdefault(name, (kind, line))[0] != kind:
+            raise CompileError(line, f"in a story '{name}' can only be one thing, and before it was {self.kept[name][0]}")
+
     # Statements
 
     def statement(self, node):
@@ -410,12 +481,21 @@ class FunctionChecker:
             if not self.source.returns:
                 raise CompileError(node.line, "this function does not say it returns anything")
             return meaning.Return(self.one(node.value, self.source.returns, node.line))
+        if isinstance(node, tree.Wait):
+            return self.wait(node)
+        if isinstance(node, tree.Take):
+            return self.take(node)
+        if isinstance(node, tree.Run) and self.module.find(self.file, node.call.name) in self.module.stories:
+            return self.begin(node.call)
         if isinstance(node, tree.Run):
             call = self.call(node.call)
             if not isinstance(call, (meaning.Call, meaning.Outside)) or call.type is not None:
                 raise CompileError(node.line, "this result is never used")
             self.may_change_memory(node.line)
-            self.result.changes |= isinstance(call, meaning.Call) and self.module.function(call.name, node.line).changes
+            if isinstance(call, meaning.Call):
+                called = self.module.function(call.name, node.line)
+                self.result.changes |= called.changes
+                self.result.shrinks |= called.shrinks
             return meaning.Run(call)
         if isinstance(node, tree.Remove):
             return self.remove(node)
@@ -431,6 +511,7 @@ class FunctionChecker:
             name, _ = self.group_named(node.group, node.line)
             self.must_be_mine(name, node.line)
             self.resizes(name)
+            self.result.shrinks.add(name)
             return meaning.Clear(name)
         if isinstance(node, tree.Repeat):
             return meaning.Repeat(self.one(node.until, "bool", node.line), self.block(node.body))
@@ -451,6 +532,48 @@ class FunctionChecker:
         if isinstance(node, tree.Choose):
             return self.choose(node)
         return self.assign(node)
+
+    def begin(self, call):
+        """sing(7): from the next time that stories move, one more is running."""
+        name = self.module.find(self.file, call.name)
+        if not self.is_mine(name):
+            raise CompileError(call.line, f"only {self.module.owners[name]} can begin its own stories. Tell it what happened")
+        self.changes_memory(call.line)
+        self.resizes(name)
+        wanted = [p.type for p in self.module.stories[name].params]
+        args = self.fit_all(call, [self.expression(arg) for arg in call.args], wanted)
+        if any(a.group is not None for a in args):
+            raise CompileError(call.line, "this begins one story, so it cannot take many values")
+        counter = meaning.Place(f"{name}_begun", meaning.Const("0", "int"), [], "int", None, call.line)
+        made = meaning.Make(name, [counter, *args], None)
+        one_more = meaning.SetPlace(counter, meaning.Binary("+", counter, meaning.Const("1", "int"), "int", None), None)
+        # Two statements where the source has one
+        return meaning.Choose([(meaning.Const("true", "bool"), [meaning.Add(name, made, call.line), one_more])], [])
+
+    def step(self, line):
+        step = self.module.constants.get("step")
+        if step is None or step.type != "float":
+            raise CompileError(line, "to wait, say how many seconds a step is, like: constant step = 0.0166667")
+        return step
+
+    def wait(self, node):
+        self.changes_memory(node.line)
+        if node.until is not None:
+            return meaning.Wait(None, self.one(node.until, "bool", node.line), None, None, None, node.words)
+        if isinstance(node.seconds, tree.Call) and self.module.find(self.file, node.seconds.name) in self.module.stories:
+            name = self.module.find(self.file, node.seconds.name)
+            return meaning.Wait(None, None, name, self.begin(node.seconds), None, node.words)
+        return meaning.Wait(self.one(node.seconds, "float", node.line), None, None, None, self.step(node.line), node.words)
+
+    def take(self, node):
+        self.changes_memory(node.line)
+        seconds, before = self.one(node.seconds, "float", node.line), dict(self.locals)
+        self.new_local(node.name, "float", node.line)
+        self.keep(node.name, "float", node.line)
+        fixed, self.fixed = self.fixed, self.fixed | {node.name}
+        body = self.block(node.body)
+        self.locals, self.fixed = before, fixed
+        return meaning.Take(seconds, node.name, body, self.step(node.line), node.words)
 
     def block(self, statements):
         """A variable first set inside { } is gone after the }."""
@@ -532,6 +655,7 @@ class FunctionChecker:
             self.must_be_mine(name, node.line)
             if self.module.groups[name].is_room:
                 self.resizes(name)
+                self.result.shrinks.add(name)
         return meaning.Load(name, self.file_name(node), self.block(node.otherwise), node.line)
 
     def save(self, node):
@@ -669,6 +793,7 @@ class FunctionChecker:
         name, _ = self.group_named(node.group, node.line)
         self.must_be_mine(name, node.line)
         self.resizes(name)
+        self.result.shrinks.add(name)
         names = self.names(node, name)
         return meaning.Remove(name, None if node.where is None else self.where(node.where, name, node.line), names)
 
@@ -725,6 +850,7 @@ class FunctionChecker:
         is_new = name not in self.locals
         if is_new:
             self.new_local(name, value.type, node.line)
+            self.keep(name, value.type, node.line)
         value = self.module.fit(value, self.locals[name], node.line)
         return meaning.SetLocal(name, self.locals[name], value, is_new)
 

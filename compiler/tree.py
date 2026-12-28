@@ -64,6 +64,32 @@ class Program:
     listeners: list
     uses: list          # (package, line)
     outside: list
+    stories: list
+
+
+@dataclass
+class Story:            # story sing(int who) { ... }, a function that takes time
+    name: str
+    params: list
+    body: list
+    line: int
+
+
+@dataclass
+class Wait:             # wait 2, wait until count(beers) > 0, wait sing(7)
+    seconds: object     # a Call can be a story, the checker knows
+    until: object
+    words: str
+    line: int
+
+
+@dataclass
+class Take:             # take 0.5 as far { ... }, every step, and far goes to 1
+    seconds: object
+    name: str
+    body: list
+    words: str
+    line: int
 
 
 @dataclass

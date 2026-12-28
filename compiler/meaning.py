@@ -229,6 +229,25 @@ class Choose:
 
 
 @dataclass
+class Wait:             # these two are only there until story.py has seen them
+    seconds: object
+    until: object
+    story: object       # the full name of the story to wait for
+    begin: object
+    step: object        # how long one step is
+    words: str
+
+
+@dataclass
+class Take:
+    seconds: object
+    name: str
+    body: list
+    step: object
+    words: str
+
+
+@dataclass
 class Return:
     value: object
 
@@ -259,6 +278,7 @@ class Function:
     touches_memory: bool = False
     announces: bool = False
     changes: bool = False       # memory, itself or through what it calls
+    shrinks: set = field(default_factory=set)       # groups it can take something out of
     resizes: set = field(default_factory=set)       # groups whose count this can change, and searches it can do
 
 

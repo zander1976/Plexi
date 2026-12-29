@@ -88,6 +88,7 @@
 - A language with few doors can be recorded without asking the program. That was free: messages, `together` and `luck(who, when)` had made everything repeatable already.
 - A player on a network heard itself, and thought it was the other one. Only a test with two different players could see that.
 - The slow machine in tiny counts exactly the same steps and cache misses as the one in C. Two that were written apart and agree say more than one with many tests.
+- A machine that rounds down needs no more than a shift to divide by 8. One that rounds to 0, like C, needs two steps more.
 - WebAssembly forgets what memory is called. That is fine to travel with, and bad to tune with.
 - Writing the same compiler twice finds mistakes in the first one: the Python parser fell over a `{` without a `}`.
 

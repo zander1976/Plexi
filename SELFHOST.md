@@ -53,8 +53,8 @@ is 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `host
 - The C it makes is as fast as the C from Python: sorting a million numbers takes 2.56 ms and 2.54 ms, the way to the beer 0.96 and 1.13.
 - It compiles its own 2,350 lines to C in about 8 ms. The Python compiler needs 120. That is not quite fair, because it checks less.
 
-- As WebAssembly it is **about four times slower than as C**, measured in the jsc of this Mac: sorting a million numbers takes 14.1 ms and 3.7 ms, the way to the beer 5.2 and 1.2. `wasm-opt -O3` hardly helps.
-  Why is not known yet, and no other WebAssembly machine was tried.
+- As WebAssembly, in the jsc of this Mac, sorting a million numbers takes 5.0 ms and 3.8 as C, and the way to the beer 3.0 and 1.3. What clang makes for the same machine needs 2.3 for that last one.
+  It was four times slower at first. Two things did that: a question before each read was a call of a function, and so was every division. Dividing by 8 is a shift now, that rounds down just like tiny.
 
 ## What it cannot do yet
 

@@ -340,8 +340,18 @@ def keep_in(int w) { set_local(local_of(w)) }
 // The address of a row, without where the memory begins. That is in the step that reads or writes
 def row_of(int c, int w) {
     value(w)
-    constant_of(places.c.next)
-    op(108)
+    next = places.c.next
+    choose {
+        when next == 1 { }
+        when next == 4 {
+            constant_of(2)
+            op(116)
+        }
+        otherwise {
+            constant_of(next)
+            op(108)
+        }
+    }
 }
 
 def read_from(int c) {
@@ -536,6 +546,77 @@ def two_floats(int a, int code_number, bool gives_float) {
     when gives_float { op(188) }
 }
 
+// 3 if this is 8, and -1 if it is not 1, 2, 4 and so on
+def doublings(int number) -> int {
+    many = 0
+    repeat until number < 2 or rest(number, 2) == 1 {
+        number = number / 2
+        many = many + 1
+    }
+    when number != 1 { many = -1 }
+    return many
+}
+
+// Tiny rounds down, and a processor rounds to 0. By a number that is known and more than 0, that is quick
+def divide(int o, int a) {
+    by = 0
+    letter = first_letter(a + 1)
+    when is_digit(letter) { by = number_of_word(a + 1) }
+    shift = doublings(by)
+    spare = there.each_local + 2
+    is_div = is_word(o, "div")
+    value(a)
+    choose {
+        when by > 0 and shift >= 0 {
+            choose {
+                when is_div {
+                    constant_of(shift)
+                    op(117)
+                }
+                otherwise {
+                    constant_of(by - 1)
+                    op(113)
+                }
+            }
+        }
+        when by > 0 {                               // what is left is below 0, or it is right already
+            constant_of(by)
+            op(111)
+            set_local(spare)
+            choose {
+                when is_div {
+                    value(a)
+                    constant_of(by)
+                    op(109)
+                    get_local(spare)
+                    constant_of(31)
+                    op(117)
+                    op(106)
+                }
+                otherwise {
+                    get_local(spare)
+                    get_local(spare)
+                    constant_of(31)
+                    op(117)
+                    constant_of(by)
+                    op(113)
+                    op(106)
+                }
+            }
+        }
+        otherwise {
+            value(a + 1)
+            constant_of(now.line)
+            choose {
+                when is_div { call_it(imports + 2) }
+                otherwise { call_it(imports + 3) }
+            }
+        }
+    }
+}
+
+def number_of_word(int w) -> int { return digits_at(words.w.start, words.w.length) }
+
 // The steps that put one number in one register. Returns with nothing written if it is another one
 def write_number(int o, int a) {
     choose {
@@ -596,15 +677,7 @@ def write_number(int o, int a) {
             value(a + 1)
             call_it(imports + 4)
         }
-        when is_word(o, "div") or is_word(o, "rest") {
-            value(a)
-            value(a + 1)
-            constant_of(now.line)
-            choose {
-                when is_word(o, "div") { call_it(imports + 2) }
-                otherwise { call_it(imports + 3) }
-            }
-        }
+        when is_word(o, "div") or is_word(o, "rest") { divide(o, a) }
         when is_word(o, "get") {
             c = column_at(a)
             row_of(c, a + 1)
@@ -668,11 +741,16 @@ def write_step(int f, int step) {
             write_to(c)
         }
         when is_word(o, "check") {
-            m = memory_at(a)
+            m = memory_at(a)                    // the question is here, and only the words are in a function: most of the time there is nothing to say
+            value(b)
+            get_global(1 + m)
+            op(79)
+            begin_if()
             value(b)
             get_global(1 + m)
             where_is(m)
             call_it(imports)
+            close_if()
         }
         when is_word(o, "go") {
             op(12)
@@ -690,11 +768,16 @@ def write_step(int f, int step) {
         }
         when is_word(o, "append") {
             m = memory_at(a)
+            get_global(1 + m)
+            constant_of(digits_at(memories.m.room_start, memories.m.room_length))
+            op(78)
+            begin_if()
             constant_of(1)
             get_global(1 + m)
             constant_of(digits_at(memories.m.room_start, memories.m.room_length))
             where_is(m)
             call_it(imports + 1)
+            close_if()
             count k below memories.m.columns {
                 c = memories.m.first + k
                 get_global(1 + m)
@@ -842,7 +925,7 @@ def write_function(int f) {
     collect()
     make_spans()
     op(1)
-    unsigned(there.locals - functions.f.params + now.most + 2)
+    unsigned(there.locals - functions.f.params + now.most + 3)
     op(127)
     there.opens = 0
     step = 0

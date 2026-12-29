@@ -40,5 +40,7 @@ outside raylib {
     def is_down(text key) -> bool                               // "a", "7", "left", "space", "enter", "shift", "f5"
     def is_pressed(text key) -> bool                            // only in the frame when it goes down
 
+    def next_key() -> int                                       // the next one that went down in this frame, or 0. See packages/input
+
     def play(text file, float loud, float high)                 // 1 and 1 is how it was recorded
 }

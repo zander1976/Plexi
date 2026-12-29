@@ -617,6 +617,18 @@ class Answers(unittest.TestCase):
             t_go((text){(const uint8_t *)"/tmp", 4});
             printf("%d", t_letters_count());""", "4 1 4 4 4")
 
+    def test_news_before_the_turn(self):
+        """main can let a file make news of what comes in from outside. Everybody hears it once, in the next step, however many steps a frame has."""
+        keys = "layout pressed { int key }\nmemory { waits = room for 9 int }\ndef add_key(int key) { add key to waits }\n" \
+               "def listen() { in order waits as it { announce pressed(it) }\n clear waits }\ndef update() { }"
+        hears = "memory { sum = int\n many = int }\nwhen keys announces pressed as it { sum = sum * 10 + it.key\n many = many + 1 }\ndef update() { }"
+        source = {"main": "def listen() { keys.listen() }\ndef key(int n) { keys.add_key(n) }", "keys": keys, "ann": hears, "zed": hears}
+        header, code = compile_text(source, "t")
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), header, code, """t_start(); t_key(1); t_key(2); t_update(0.0f); t_key(3); t_update(0.051f); t_update(0.051f); t_key(4); t_update(0.02f);
+                printf("%d %d %d %d", t_ann_sum_get(0), t_zed_sum_get(0), t_ann_many_get(0), t_zed_many_get(0));""")
+            self.assertEqual((done.stdout, done.stderr), ("1234 1234 4 4", ""))
+
     def test_name_from_memory(self):
         """What a file is called can be in memory, even in the memory where the file goes."""
         with tempfile.TemporaryDirectory() as folder:

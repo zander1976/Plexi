@@ -71,12 +71,31 @@ bool raylib_is_clicked(void) { return reads_click(); }
 bool raylib_is_held(void) { return reads_hold(); }
 bool raylib_is_down(const char *key) { return key_called(key) > 0 && reads_down(key); }
 bool raylib_is_pressed(const char *key) { return key_called(key) > 0 && reads_pressed(key); }
+int32_t raylib_next_key(void)
+{
+    static const char *const others[] = {"left", "right", "up", "down", "space", "enter", "tab", "shift"};
+    static int frame = -1, at;
+    if (frame != rehearsed) {
+        frame = rehearsed;
+        at = 0;
+    }
+    while (at < 44) {
+        char letter[2] = {(char)(at < 26 ? 'a' + at : '0' + at - 26), 0};
+        const char *name = at < 36 ? letter : others[at - 36];
+        at++;
+        if (reads_pressed(name)) {
+            return key_called(name);
+        }
+    }
+    return 0;
+}
 #else
 vec3 raylib_mouse(void) { return made_up_mouse(); }
 bool raylib_is_clicked(void) { return made_up_click(); }
 bool raylib_is_held(void) { return made_up_click(); }
 bool raylib_is_down(const char *key) { return made_up_down(key_called(key)); }
 bool raylib_is_pressed(const char *key) { return key_called(key) < 0; }
+int32_t raylib_next_key(void) { return made_up_next_key(); }
 #endif
 
 void raylib_play(const char *file, float loud, float high)

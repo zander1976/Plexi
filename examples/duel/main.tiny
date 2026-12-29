@@ -1,0 +1,56 @@
+// Duel. Two gnomes on two computers throw kegs at each other. Arrows or WASD to walk, space to throw. First to 5.
+//
+// Start it twice on this computer and they find each other. For two computers, write the number of the other one, like 192.168.1.7,
+// in the file other.txt next to this one, on both.
+//
+//   main      the clock, which waits for the other player, and what you press
+//   gnomes    where they are and what they throw. It has no idea that there is a network
+//   screen    what it looks like
+
+use raylib
+use duet
+use net
+
+constant step = 0.0166667
+
+memory {
+    ticks   = int
+    waiting = float                 // time that has passed but did not happen yet
+    address = room for 100 byte
+    over    = bool
+    score   = int
+}
+
+def start() {
+    load address from "other.txt" otherwise { add "127.0.0.1" to address }
+    length = 0
+    in order address as letter { when letter > " " { length = length + 1 } }        // without the end of the line
+    duet.begin(net.open(part(address, 0, length), 7100))
+    gnomes.start()
+}
+
+// One number for all that you press
+def pressed() {
+    buttons = 0
+    when raylib.is_down("left") or raylib.is_down("a") { buttons = buttons + 1 }
+    when raylib.is_down("right") or raylib.is_down("d") { buttons = buttons + 2 }
+    when raylib.is_down("up") or raylib.is_down("w") { buttons = buttons + 4 }
+    when raylib.is_down("down") or raylib.is_down("s") { buttons = buttons + 8 }
+    when raylib.is_down("space") { buttons = buttons + 16 }
+    duet.listen(buttons)
+}
+
+def update(float dt) {
+    over = raylib.wants_to_stop()
+    pressed()
+    waiting = waiting + dt
+    when waiting > 0.25 { waiting = 0.25 }                          // whoever was away does not catch up for a minute
+    repeat until waiting < step or not duet.is_ready() {
+        duet.go()
+        ticks = ticks + 1
+        gnomes.move()
+        waiting = waiting - step
+    }
+    score = gnomes.gnomes.0.points + gnomes.gnomes.1.points
+    screen.draw()
+}

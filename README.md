@@ -9,6 +9,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 play.py examples/orcs          orcs drink and go crazy, gnomes build things that explode
     python3 play.py examples/keg           keep orcs away from the beer, and paint your own maps
     python3 play.py examples/village       gnomes chop trees and build a village in real 3D, and orcs come
+    python3 play.py examples/duel          start it twice: two gnomes, two players, one network
     python3 play.py examples/learn         a small network learns to paint a gnome, while you watch
     python3 play.py examples/jam           cars, and three of the same drive away
     python3 play.py examples/writer        a small language model learns to write tiny, and you look in its head
@@ -132,6 +133,42 @@ To change something in another file, send a message. A message is just a layout.
 - News that nobody has read yet disappears at the next turn of the one who announced it. So give everyone
   a turn every step. The compiler cannot check that, `test_game.py` does for pong.
 - `boxes = inbox for 3000 box` is a mailbox you read yourself. The host uses one to draw.
+
+### What comes in is a message too
+
+    use input
+    def listen() { input.listen() }                                         // in main, once in a frame
+
+    when input announces pressed as it where key == key_space { jump() }    // in any file that cares
+
+Keys and clicks come in at one place, and become news. News that comes between two steps waits for the next one, so a key is never missed and never counts twice.
+A file can only announce things in its own turn. There is one exception: main can let it do that before the step, if that file has its turn inside `together` (which is so when files run by themselves).
+
+## Keep everything on a tape
+
+    python3 play.py examples/keg record my.tape         play, and keep everything that comes in
+    python3 play.py examples/keg watch my.tape          the same again
+    python3 play.py examples/keg replay my.tape         the same without a window, as fast as it can
+
+    a frame takes 63.46 microseconds, 64.58 on average, and 1 in 100 takes more than 119.92
+    tape: 1201 frames, all the same
+
+A game does not have to do anything for this. A program in tiny has only a few doors: what is `outside`, files, the buttons and how long a frame took. The compiler knows all of them, so
+it can write down every answer. Give the same answers again, and the same things happen, to the last bit, also with many cores and the GPU.
+
+- Change the program, and play the tape again: `different from frame 812 on: orcs`. So you can make something faster and *know* that it still does the same, in a game that somebody really played.
+- A game that stopped with an error stops again at the same place, as often as you like.
+- The tape has the files in it that were read, and playing it never changes yours.
+- A program that asks things in another order still understands the tape. What the tape does not know becomes 0, and it says how often.
+- How memory is packed does not matter. A new or other field does: then that memory is different from the start.
+
+## With somebody else
+
+    use duet                                            // examples/duel has all of it, in three small files
+
+`packages/net` sends small messages to one other computer. `packages/duet` makes a game for two of that: both run the whole game, and only tell each other which buttons they press. That works because
+tiny gives the same answer to the same question everywhere. The tape works with it too, so you can play a game for two again, alone.
+It was tried with two programs on one Mac, over a line that lost one in three messages. Two different computers were not tried yet. Nothing is secret, and there is no way through a router.
 
 ## Stories
 

@@ -45,6 +45,7 @@ static NSString *const SHADERS = @""
 "fragment float4 solid_dot(seen s [[stage_in]]) { return s.color; }\n";
 
 static bool is_open, is_closed, held, clicked, down[KEYS], pressed[KEYS];
+static int fresh[32], fresh_count, fresh_next;           /* keys in the order they went down, until the next frame */
 static float zoomed = 1;
 static int size_x = 800, size_y = 600;
 static float background[3];
@@ -109,6 +110,9 @@ static void look_at_events(void)
             is_closed = is_closed || event.keyCode == 53;
             if (!event.isARepeat) {
                 pressed[key_of(event)] = true;
+                if (fresh_count < 32 && key_of(event) != 0) {
+                    fresh[fresh_count++] = key_of(event);
+                }
             }
             down[key_of(event)] = true;
             break;
@@ -479,6 +483,7 @@ void raylib_show(void)
         clicked = false;
         zoomed = 1;
         memset(pressed, 0, sizeof pressed);
+        fresh_count = fresh_next = 0;
         look_at_events();
     }
 }
@@ -600,6 +605,8 @@ bool raylib_is_pressed(const char *key)
     int number = key_called(key);
     return !host_rehearses && pressed[number];
 }
+
+int32_t raylib_next_key(void) { return host_rehearses ? made_up_next_key() : fresh_next < fresh_count ? fresh[fresh_next++] : 0; }
 
 /* Sounds. One small mixer: each voice walks through its sound at its own pace. */
 

@@ -214,6 +214,8 @@ bool raylib_is_pressed(const char *key)
     return !host_rehearses && is_open && IsKeyPressed(number);
 }
 
+int32_t raylib_next_key(void) { return host_rehearses ? made_up_next_key() : is_open ? GetKeyPressed() : 0; }
+
 /* Sounds. The same one can be heard a few times at once. */
 
 enum { MOST_SOUNDS = 100, AT_ONCE = 4 };

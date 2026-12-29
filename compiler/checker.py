@@ -32,6 +32,7 @@ class Checker:
         self.programs = programs        # {file: tree.Program}
         self.owners = {}                # memory or function -> the file it belongs to
         self.shown = {}
+        self.early_news = []            # (file, line, function) where main lets a file announce something before its turn
         self.talking = set()            # files that listen or announce
         self.turns = {}                 # update of a file -> how many places call it
         self.layouts = dict(matrix.LAYOUTS)
@@ -100,6 +101,12 @@ class Checker:
         for file in sorted(self.talking):
             if self.turns.get(self.full_name(file, "update"), 0) != 1:
                 raise CompileError(1, f"{file} uses messages or stories, so main must call {file}.update() in exactly one place")
+        together = {turn for node in find_all(list(self.done.values()), meaning.Together) for turn in node.turns}
+        for file, line, name in self.early_news:
+            if self.full_name(file, "update") not in together:
+                error = CompileError(line, f"{file} can only announce during its turn, which is update(). Or before it, if it has its turn inside together")
+                error.file = "main"
+                raise error
         contracts = {file: self.contract_of(file) for file in self.programs}
         self.go_through(self.programs, lambda file: self.keep_contract(file, contracts[file]))
         return meaning.Module(self.layouts, self.groups, self.starts, self.varies, self.owners, getattr(self, "hidden", set()), self.shown,
@@ -1413,7 +1420,9 @@ class FunctionChecker:
         self.result.resizes |= function.resizes
         self.module.turns[name] = self.module.turns.get(name, 0) + 1
         if function.announces and function.file != self.file and not name.endswith("_update"):
-            raise CompileError(node.line, f"{function.file} can only announce during its turn, which is update()")
+            if self.file != "main":
+                raise CompileError(node.line, f"{function.file} can only announce during its turn, which is update()")
+            self.module.early_news.append((function.file, node.line, name))
         self.result.announces |= function.announces
         # A part is a view of memory, so it must never meet code that could change that memory.
         if function.returns is None and any(isinstance(a, meaning.Part) for a in args):

@@ -85,6 +85,8 @@
 - Comparing every game bit by bit with the C found a mistake in the slow machine that no small test had found: a name that is written at two places.
 
 - A compiler does not need recursion, and not even a tree. Three rows of memory for what is not finished are enough. It compiled itself at the second try.
+- A language with few doors can be recorded without asking the program. That was free: messages, `together` and `luck(who, when)` had made everything repeatable already.
+- A player on a network heard itself, and thought it was the other one. Only a test with two different players could see that.
 - The slow machine in tiny counts exactly the same steps and cache misses as the one in C. Two that were written apart and agree say more than one with many tests.
 - WebAssembly forgets what memory is called. That is fine to travel with, and bad to tune with.
 - Writing the same compiler twice finds mistakes in the first one: the Python parser fell over a `{` without a `}`.

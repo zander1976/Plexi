@@ -1,0 +1,24 @@
+// Small messages to and from one other computer, or another program on this one. They can get lost, come twice or in another order: that is
+// how a network is. packages/duet deals with that, for a game with two players.
+//
+// What comes in is an answer from outside, like a key. So a game with a network can be kept on a tape and played again, alone.
+//
+//     me = net.open("127.0.0.1", 7100)            // "127.0.0.1" is this computer. Me is a number that nobody else has
+//     net.send(letters)
+//     repeat until not net.next() { ... net.part(0) ... }
+//
+// It only listens to that one other computer. Nothing is secret: do not send anything that nobody may read.
+
+layout packet {
+    int kind                // four numbers, and what they mean is up to you. as_bits makes a number of a float
+    int a
+    int b
+    int c
+}
+
+outside net {
+    def open(text other, int port) -> int       // 0 if that is not possible. The other can be a number like 192.168.1.7
+    def send(many packet all)                   // at most 80 at once
+    def next() -> bool                          // is there one more?
+    def part(int which) -> int                  // 0 to 3 of the one that next found
+}

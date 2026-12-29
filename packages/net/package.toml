@@ -1,0 +1,5 @@
+about = "Small messages to and from one other computer"
+version = "1"
+
+[outside.net]
+code = ["net.c"]

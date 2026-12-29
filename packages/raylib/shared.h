@@ -52,6 +52,17 @@ static bool made_up_down(int key)
     return key == SPACE || ((key == RIGHT || key == DOWN) && goes_right) || ((key == LEFT || key == UP) && !goes_right);
 }
 
+/* An arrow when made_up_down changes, and a space now and then. */
+static int made_up_next_key(void)
+{
+    static int told = -1;
+    if (told == rehearsed) {
+        return 0;
+    }
+    told = rehearsed;
+    return rehearsed % 90 == 0 ? (rehearsed / 90 % 2 == 0 ? RIGHT : LEFT) : rehearsed % 45 == 10 ? SPACE : 0;
+}
+
 #else
 /* read.py: somebody wrote down what the finger does, and wants to know what there is to see and hear. */
 void reads_finger(float *x, float *y);

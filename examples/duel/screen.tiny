@@ -1,0 +1,32 @@
+// What it looks like. Your own gnome has a red hat.
+
+def gnome_at(int who) {
+    here = gnomes.gnomes.who
+    hat = vec3(0.3, 0.5, 0.9)
+    when who == duet.who_am_i() { hat = vec3(0.9, 0.25, 0.2) }
+    lean = vec3(0, 0, 0)
+    when here.dizzy > 0 { lean = vec3(14, 8, 0) }
+    raylib.circle(here.place + vec3(0, 12, 0), 16, vec3(0.35, 0.3, 0.5))
+    raylib.circle(here.place + lean + vec3(0, -6, 0), 11, vec3(0.95, 0.8, 0.65))
+    raylib.line(here.place + lean + vec3(-11, -12, 0), here.place + lean + vec3(0, -34, 0), 8, hat)
+    raylib.line(here.place + lean + vec3(11, -12, 0), here.place + lean + vec3(0, -34, 0), 8, hat)
+    raylib.circle(here.place + here.looks * 22, 4, vec3(1, 1, 1))
+}
+
+def draw() {
+    raylib.begin(800, 600, "Duel", vec3(0.16, 0.24, 0.17))
+    in order gnomes.kegs as it {
+        raylib.circle(it.place, 10, vec3(0.55, 0.36, 0.2))
+        raylib.ring(it.place, 10, 3, vec3(0.75, 0.75, 0.75))
+    }
+    gnome_at(0)
+    gnome_at(1)
+    raylib.number(gnomes.gnomes.0.points, vec3(330, 16, 0), 36, vec3(1, 1, 1))
+    raylib.number(gnomes.gnomes.1.points, vec3(450, 16, 0), 36, vec3(1, 1, 1))
+    choose {
+        when not duet.is_open { raylib.words_around("There is no room on the network", vec3(400, 560, 0), 22, vec3(1, 0.7, 0.4)) }
+        when duet.silence > 60 { raylib.words_around("Waiting for the other player", vec3(400, 560, 0), 22, vec3(1, 1, 1)) }
+        otherwise { }
+    }
+    raylib.show()
+}

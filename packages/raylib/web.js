@@ -3,7 +3,9 @@
     const { canvas, sounds } = screen, pen = canvas.getContext("2d", { alpha: false });
     const NAMES = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", " ": "space", Enter: "enter", Tab: "tab", Shift: "shift" };
     const FONT = 'ui-rounded, "Trebuchet MS", "Segoe UI", sans-serif';
-    const down = new Set(), pressed = new Set();
+    const down = new Set(), pressed = new Set(), fresh = [];
+    const NUMBERS = { left: 263, right: 262, up: 265, down: 264, space: 32, enter: 257, tab: 258, shift: 340 };
+    const numberOf = (name) => NUMBERS[name] || (/^[a-z0-9]$/.test(name) ? name.toUpperCase().charCodeAt(0) : /^f([1-9]|1[0-2])$/.test(name) ? 289 + Number(name.slice(1)) : 0);
     let mouse = { x: 0, y: 0, z: 0 }, held = false, clicked = false, zoom = 1, wide = 800, high = 600, last = "";
     let size = 1, left = 0, top = 0;                  // how the picture sits on the canvas
 
@@ -50,7 +52,7 @@
     addEventListener("keydown", (event) => {
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         const name = nameOf(event);
-        if (!down.has(name)) pressed.add(name);
+        if (!down.has(name)) { pressed.add(name); if (numberOf(name)) fresh.push(numberOf(name)); }
         down.add(name);
         if (NAMES[event.key] || name === "f5" || name === "f9") event.preventDefault();
     });
@@ -128,6 +130,7 @@
             clicked = false;
             zoom = 1;
             pressed.clear();
+            fresh.length = 0;
         },
         raylib_wants_to_stop: () => false,
         raylib_box(corner, width, height, color) {
@@ -199,6 +202,7 @@
         raylib_is_held: () => held,
         raylib_is_down: (key) => down.has(key),
         raylib_is_pressed: (key) => pressed.has(key),
+        raylib_next_key: () => fresh.shift() || 0,
         raylib_play(file, loud, high) { sounds.play(file, loud, high); },
     };
 }

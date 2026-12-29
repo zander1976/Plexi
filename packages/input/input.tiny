@@ -1,0 +1,38 @@
+// What you do, as news. All that comes in goes through here, and whoever cares says what to do with it:
+//
+//     when input announces pressed as it where key == key_space { jump() }
+//     when input announces clicked as it { shoot(it.at) }
+//
+// main has to ask for it once in a frame:     def listen() { input.listen() }
+// And because it comes from outside, play.py can keep all of it on a tape, and play it again.
+
+use raylib
+
+// A letter is its capital, so W is 87. The digits are 48 to 57.
+constant key_space = 32
+constant key_enter = 257
+constant key_tab   = 258
+constant key_right = 262
+constant key_left  = 263
+constant key_down  = 264
+constant key_up    = 265
+constant key_shift = 340
+
+layout pressed {
+    int key
+}
+layout clicked {
+    vec3 at
+}
+
+def listen() {
+    key = raylib.next_key()
+    repeat until key == 0 {
+        announce pressed(key)
+        key = raylib.next_key()
+    }
+    when raylib.is_clicked() { announce clicked(raylib.mouse()) }
+}
+
+// Its turn. Nothing to do, but then old news goes away.
+def update() { }

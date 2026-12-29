@@ -1,0 +1,114 @@
+// Two players, each on a computer of their own, in the same game.
+//
+// Both run the whole game, and only tell each other which buttons they press. Tiny gives the same answer to the same question on every
+// computer, so both games stay the same to the last bit, and nobody has to send where things are. A step can only begin when it is known
+// what both do in it. That is why a button works a few steps later: in that time it travels.
+//
+//     def start() { duet.begin(net.open("127.0.0.1", 7100)) }
+//     def update(float dt) {
+//         duet.listen(buttons_now)                             // one number, for instance 1 for left and 2 for right
+//         ...
+//         repeat until time_left < step or not duet.is_ready() {
+//             duet.go()
+//             ... the step. duet.did(0) is what the first player does, and duet.did(1) the second
+//         }
+//     }
+//
+// If the other one is gone, is_ready stays false, and duet.silence says for how many frames.
+
+use net
+
+constant later = 4                  // steps between a button and what it does
+constant remembered = 64            // steps
+constant says_hello = 1
+constant says_buttons = 2
+constant says_heard = 3
+
+layout player {
+    int id
+    int told                        // up to which step we know what it does, this one not
+    int heard                       // up to which step it knows what we do
+}
+
+memory {
+    me     = player
+    other  = player
+    mine   = 64 int                 // what I do in each step. Step 70 is at place 6 again
+    theirs = 64 int
+    turn   = int                    // this step comes next
+    silence = int                   // frames without a word from the other one
+    is_open = bool
+    out    = room for 80 packet
+}
+
+// id is what net.open says. 0 is nobody
+def begin(int id) {
+    me = player(id, later, 0)
+    is_open = me.id != 0
+    other = player(0, later, 0)
+    turn = 0
+    silence = 0
+    count s below remembered {
+        mine.s = 0
+        theirs.s = 0
+    }
+}
+
+// Which one am I, 0 or 1? The same on both sides, because both know both numbers.
+def who_am_i() -> int {
+    answer = 0
+    when me.id > other.id { answer = 1 }
+    return answer
+}
+
+def is_ready() -> bool { return other.id != 0 and turn < other.told and turn < me.told }
+
+def take(int kind, int a, int b) {
+    choose {
+        when kind == says_hello and other.id == 0 { other.id = a }
+        when kind == says_buttons and a == other.told and a < turn + remembered - later {       // the next one, and nothing twice
+            place = rest(a, remembered)
+            theirs.place = b
+            other.told = a + 1
+        }
+        when kind == says_heard and a > other.heard and a <= me.told { other.heard = a }
+        otherwise { }
+    }
+}
+
+// Once in every frame
+def listen(int buttons) {
+    silence = silence + 1
+    repeat until not net.next() {
+        take(net.part(0), net.part(1), net.part(2))
+        silence = 0
+    }
+    // What I do now counts for a step that did not happen yet
+    when me.told <= turn + later {
+        place = rest(me.told, remembered)
+        mine.place = buttons
+        me.told = me.told + 1
+    }
+    // Everything that the other one did not say it heard, again. So it does not matter if some of it gets lost
+    clear out
+    add packet(says_hello, me.id, 0, 0) to out
+    add packet(says_heard, other.told, 0, 0) to out
+    first = other.heard
+    when first < later { first = later }
+    count s from first to me.told - 1 {
+        place = rest(s, remembered)
+        add packet(says_buttons, s, mine.place, 0) to out
+    }
+    net.send(out)
+}
+
+// The next step begins
+def go() { turn = turn + 1 }
+
+// What this player does in the step that go began
+def did(int who) -> int {
+    place = rest(turn - 1 + remembered, remembered)
+    answer = theirs.place
+    when who == who_am_i() { answer = mine.place }
+    return answer
+}

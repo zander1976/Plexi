@@ -2,6 +2,7 @@
 
 ./tiny selfhost                 Python makes A from the source. A makes B from the same source. B makes C. B and C must be the same
 ./tiny selfhost FILE [OUTPUT]   compile a program with B, to our language in the middle. vm.py can run that
+./tiny selfhost play GAME       compile a game with B, and play it. Only games that use packages/raylib, like examples/cellar
 ./tiny selfhost circle          the slow machine in tiny, as WebAssembly, runs the compiler in tiny, that makes a real program. See selfhost/from_wasm.sh
 ./tiny selfhost seed            write everything in selfhost/seed. From there on selfhost/build.sh needs only a C compiler, and no Python
 """
@@ -11,6 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+import play
 import vm
 from compiler import CompileError, middle, read_files, understand
 
@@ -89,6 +91,23 @@ def run_wasm(program, folder):
     return done.stdout + done.stderr
 
 
+def build_game(files, folder, at, is_silent=None):
+    """A game for host/game.c, compiled by B. play.py brings what is outside, and Python has no say in the game itself."""
+    b = chain()[1]
+    text = compiled(b, files)[0]
+    if not text.startswith("middle"):
+        raise SystemExit(text)
+    parts = play.write_c(files, "outside_only", folder, at=at, is_silent=is_silent)
+    (folder / "game.c").write_text(as_c(c_writer(b), text))
+    (folder / "game.h").write_text("#include <stdint.h>\nvoid game_start(void);\nvoid game_update(float dt);\n" +
+                                   "".join(f"int32_t game_{name}_get(int32_t row);\n" for name in ("over", "again", "score")))
+    knows = [word for word in parts.game if word.startswith("-DGAME_") and "HEADER" not in word]
+    program = folder / "game"
+    subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-w", "-DGAME=game", f'-DGAME_HEADER="{(folder / "game.h").absolute()}"', f"-I{HERE / 'selfhost'}",
+                    str(folder / "game.c"), str(HERE / "host/game.c"), *knows, *parts.host, *parts.host_flags, "-o", str(program), *parts.libraries], check=True)
+    return program
+
+
 def seed():
     """{file name: what is in it}"""
     b = chain()[1]
@@ -103,6 +122,10 @@ def main():
         for name, text in seed().items():
             (HERE / "selfhost/seed" / name).write_bytes(text)
         return 0
+    if sys.argv[1:2] == ["play"] and len(sys.argv) == 3:
+        path = Path(sys.argv[2])
+        program = build_game(read_files(path), HERE / "build/selfhost" / path.stem, play.home(path))
+        return subprocess.run([program.absolute()], cwd=play.home(path)).returncode
     if sys.argv[1:] == ["circle"]:
         return subprocess.run(["/bin/sh", str(HERE / "selfhost/from_wasm.sh")]).returncode
     try:

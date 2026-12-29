@@ -442,6 +442,56 @@ def total(int more) -> int { return size + more + helper(more) }
 def helper(int a) -> int { return a * width }
 """}
 
+# mat4 and vec4, and what a function expects and promises
+MATS = """use space
+layout box { mat4 pose
+    vec4 color }
+memory { boxes = 5 box
+    many = room for 9 vec4
+    view = mat4
+    out = room for 9000 byte }
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def tell(vec3 v) { number(as_bits(v.x))
+    number(as_bits(v.y))
+    number(as_bits(v.z)) }
+def tell4(vec4 v) { tell(vec3(v))
+    number(as_bits(v.w)) }
+def tell_all(mat4 m) { tell(m.right)
+    tell(m.up)
+    tell(m.back)
+    tell(m.place)
+    number(as_bits(m.right_w + m.up_w + m.back_w + m.place_w)) }
+def clamped(int n, int low, vec3 v) -> int {
+    expects low < 9 and v.x > -3       // yes
+    promises result >= low
+    promises result >= n or
+             low > n
+    old = n
+    n = 7
+    when old < low { old = low }
+    low = 100
+    return old
+}
+def start() {
+    view = space.lens(0.2, 1.5, 0.1, 100) * space.seen_from(vec3(1, 2, 3), vec3(0, 0.5, 0))
+    each boxes as b at i {
+        pose = space.moved(vec3(as_float(i), 0, 1)) * space.turned(vec3(0, 1, 0.5), 0.1 * as_float(i)) * space.sized(vec3(1, 2, 3))
+        color = vec4(1, 0.5, as_float(i), 1) * 0.25 + -vec4(vec3(1, 2, 3), 0.5)
+    }
+    in order boxes as b { tell_all(view * b.pose)
+        tell(b.pose * vec3(1, 2, 3))
+        tell4(view * vec4(b.pose.place, 1))
+        add b.color / 3 to many }
+    tell4(sum(many))
+    tell4(many.2 - many.0)
+    tell_all(space.undone(boxes.3.pose))
+    tell_all(mat4(many.0, many.1, many.2, many.3))
+    tell_all(mat4(vec3(1, 2, 3), many.1.w * vec3(1, 1, 1), vec3(4, 5, 6), vec3(7, 8, 9)))
+    number(clamped(1, 5, vec3(1, 1, 1)) + clamped(8, 5, vec3(1, 1, 1)))
+    save out to "out" otherwise { }
+}
+"""
+
 # Three files that run together and tell each other things
 TALKING = {"main": """memory { out = room for 90000 byte
     ticks = int }
@@ -689,6 +739,19 @@ class SelfHost(unittest.TestCase):
     def test_rows(self):
         """find, remove, sum, a field of all rows at once, and fields without anything in front behind where"""
         self.assertGreater(len(self.everywhere(ROWS)), 1000)
+
+    def test_matrices(self):
+        """mat4, with everything in packages/space. A promise is about what came in, also if the function changed it"""
+        files = {"main": MATS, "space": (selfhost.HERE / "packages/space/space.tiny").read_text()}
+        self.assertGreater(len(self.everywhere(files)), 400)
+        for old, new in (("clamped(8, 5, vec3(1, 1, 1))", "clamped(8, 5, vec3(-7, 1, 1))"), ("promises result >= low", "promises result > low + 1")):
+            text = self.made(files | {"main": MATS.replace(old, new)})
+            with self.assertRaises(vm.Wrong) as mine:
+                vm.Machine(text).call("start")
+            with self.assertRaises(vm.Wrong) as theirs:
+                vm.Machine(middle.lower(understand(files | {"main": MATS.replace(old, new)}))).call("start")
+            words = [str(one.exception).split(": ", 1)[1].replace(" ", "") for one in (theirs, mine)]        # Python also says from where it was asked, and what the numbers were
+            self.assertTrue(words[0].startswith(words[1]), words)
 
     def test_together(self):
         """Everybody sees the others as they were, and messages come in the same order"""

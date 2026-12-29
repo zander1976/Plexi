@@ -46,6 +46,166 @@ def say_value(int w) {
     }
 }
 
+// What is outside:   outside raylib_box vec3 float float vec3 -> bool     The ones before the arrow go in
+layout known_outside {
+    int start
+    int length
+    int first                   // of its kinds
+    int params
+    bool gives                  // and what it gives is the kind behind those
+}
+memory {
+    outsides = room for 1000 known_outside
+    kinds    = room for 5000 word
+}
+
+def read_outside() {
+    first = count(kinds)
+    params = 0
+    gives = false
+    in order words as one at w where w >= 2 {
+        choose {
+            when is_word(w, "->") { gives = true }
+            otherwise {
+                add one to kinds
+                when not gives { params = params + 1 }
+            }
+        }
+    }
+    add known_outside(words.1.start, words.1.length, first, params, gives) to outsides
+}
+
+def is_kind(int k, text wanted) -> bool { return part(source, kinds.k.start, kinds.k.length) == wanted }
+
+def say_kind_of(int k) {
+    choose {
+        when is_kind(k, "text") { say("const char *") }
+        when is_kind(k, "many") { say("const void *, int32_t") }
+        when is_kind(k, "int") { say("int32_t") }
+        otherwise { say_part(kinds.k.start, kinds.k.length) }
+    }
+}
+
+def write_outsides() {
+    in order outsides as one {
+        result = one.first + one.params
+        choose {
+            when one.gives { say_kind_of(result) }
+            otherwise { say("void") }
+        }
+        say(" ")
+        say_part(one.start, one.length)
+        say("(")
+        count k below one.params {
+            when k > 0 { say(", ") }
+            say_kind_of(one.first + k)
+        }
+        when one.params == 0 { say("void") }
+        say(");")
+        end_row()
+    }
+}
+
+// F($1), F($2), F($3)
+def say_floats(int from, int many) {
+    count k below many {
+        when k > 0 { say(", ") }
+        say("F(")
+        say_value(from + k)
+        say(")")
+    }
+}
+
+// Word w is the name, in quotes. What goes in comes behind it, all as single numbers. Those become what C knows.
+def write_outside(int w) {
+    f = -1
+    in order outsides as one at i { when part(source, one.start, one.length) == part(source, words.w.start + 1, words.w.length - 2) { f = i } }
+    when f < 0 { stop "nobody said what this looks like that is outside" }
+    result = outsides.f.first + outsides.f.params
+    is_vec3 = false
+    when outsides.f.gives {
+        is_vec3 = is_kind(result, "vec3")
+        when is_vec3 { say("{ vec3 it$ = ") }
+        when not is_vec3 {
+            say_value(0)
+            say(" = ")
+            when is_kind(result, "float") { say("bits(") }
+        }
+    }
+    say_part(outsides.f.start, outsides.f.length)
+    say("(")
+    at = w + 1
+    count n below outsides.f.params {
+        k = outsides.f.first + n
+        when n > 0 { say(", ") }
+        choose {
+            when is_kind(k, "text") {
+                say("for_outside(")
+                say_value(at)
+                say(", ")
+                say_value(at + 1)
+                say(", (char[longest_words + 1]){0}, ")
+                say_number(now.line)
+                say(")")
+                at = at + 2
+            }
+            when is_kind(k, "many") {
+                m = memory_at(at)
+                when memories.m.by_field and memories.m.columns > 1 { stop "a whole group can only go outside if it is packed by item" }
+                say("m$")
+                say_word(at)
+                say(", n$")
+                say_word(at)
+                at = at + 1
+            }
+            when is_kind(k, "float") {
+                say_floats(at, 1)
+                at = at + 1
+            }
+            when is_kind(k, "vec3") {
+                say("(vec3){")
+                say_floats(at, 3)
+                say("}")
+                at = at + 3
+            }
+            when is_kind(k, "vec4") {
+                say("(vec4){")
+                say_floats(at, 4)
+                say("}")
+                at = at + 4
+            }
+            when is_kind(k, "mat4") {
+                say("(mat4){")
+                count c below 4 {
+                    when c > 0 { say(", ") }
+                    say("{")
+                    say_floats(at + c * 4, 3)
+                    say("}, ")
+                    say_floats(at + c * 4 + 3, 1)
+                }
+                say("}")
+                at = at + 16
+            }
+            otherwise {
+                say_value(at)
+                at = at + 1
+            }
+        }
+    }
+    say(")")
+    when outsides.f.gives { when is_kind(result, "float") { say(")") } }
+    say(";")
+    when is_vec3 {
+        say(" ")
+        say_value(0)
+        say(" = bits(it$.x); ")
+        say_value(1)
+        say(" = bits(it$.y); ")
+        say_value(2)
+        say(" = bits(it$.z); }")
+    }
+}
+
 def say_word(int w) { say_part(words.w.start, words.w.length) }
 
 // "map", line
@@ -479,6 +639,7 @@ def write_step() {
                 say(";")
             }
         }
+        when is_word(o, "outside") { write_outside(a) }
         when is_word(o, "ret") {
             count k from a to count(words) - 1 {
                 say("r$")
@@ -604,6 +765,24 @@ def write_function() {
     end_row()
 }
 
+// A game does not begin by itself: host/game.c starts it, and gives it a turn for every picture on the screen
+def write_doors(bool has_start) {
+    say("void game_start(void) { begin_all(); ")
+    when has_start { say("f$start(); ") }
+    say("}")
+    end_row()
+    say("void game_update(float dt) { f$update(bits(dt)); }")
+    end_row()
+    in order memories as one at m where part(source, one.start, one.length) == "over" or part(source, one.start, one.length) == "score" or part(source, one.start, one.length) == "again" {
+        say("int32_t game_")
+        say_name(m)
+        say("_get(int32_t row) { return m$")
+        say_name(m)
+        say("[row]; }")
+        end_row()
+    }
+}
+
 def start() {
     load source from "program.middle" otherwise { stop "there is no program.middle" }
     say("#include ")
@@ -612,14 +791,18 @@ def start() {
     add quote to out
     end_row()
     has_start = false
+    has_update = false
     repeat until now.at >= count(source) {
         read_line()
+        when is_word(0, "outside") and first_letter(1) != quote { read_outside() }
         when is_word(0, "memory") { read_memory() }
         when is_word(0, "def") {
             say_head(true)
+            when is_word(1, "update") { has_update = is_word(3, "(dt)") }
             when is_word(1, "start") { has_start = true }
         }
     }
+    write_outsides()
     count m below count(memories) { write_memory(m) }
     now.at = 0
     repeat until now.at >= count(source) {
@@ -653,7 +836,8 @@ def start() {
     add quote to out
     say("; }")
     end_row()
-    when has_start {
+    when has_update { write_doors(has_start) }
+    when has_start and not has_update {
         say("int main(void) { begin_all(); f$start(); return 0; }")
         end_row()
     }

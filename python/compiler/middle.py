@@ -1098,6 +1098,8 @@ def read(text):
                 memory = Memory(name, json.loads(shown), owner, int(room), packing, [], "room" in more, "gpu" in more,
                                 more[more.index("start") + 1] if "start" in more else "0", more[more.index("box") + 1:] if "box" in more else [])
                 program.memories[name], function = memory, None
+            elif row.startswith("outside "):            # only for who makes C of it: see selfhost/to_c.tiny
+                continue
             elif row.startswith("looks at all "):
                 file, at = row.split()[3:]
                 program.looks_at_all.append((file, int(at)))

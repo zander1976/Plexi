@@ -12,7 +12,9 @@ constant type_float = 2
 constant type_bool  = 3
 constant type_byte  = 4
 constant type_text  = 5
-constant type_vec3  = 10        // the first layout, and everybody has it
+constant type_vec3  = 10        // the first layouts, and everybody has them
+constant type_vec4  = 11
+constant type_mat4  = 12
 constant first_shape = 10
 
 // How a function runs
@@ -26,6 +28,7 @@ constant in_name    = 2         // a name, and maybe a field
 constant in_source  = 3         // a number, the way it was written
 constant as_number  = 4         // n1 is the number
 constant as_words   = 5         // text in quotes
+constant as_group   = 6         // n1 is a whole group. Only what is outside can take that
 
 // What waits for its right side
 constant wait_sign   = 1
@@ -75,6 +78,11 @@ layout shape { int start
 layout named_type { int start
     int length
     int type
+}
+layout param { int start
+    int length
+    int type
+    bool is_many                // of something outside, that wants a whole group
 }
 layout known_file { int start
     int length
@@ -158,6 +166,7 @@ layout known_function { int file
     bool is_done
     int at                      // which word its name is
     bool looks                  // at any memory, or something it calls does
+    bool is_outside             // somebody else made it, in another language
 }
 layout call_made { int from
     int to
@@ -235,7 +244,7 @@ memory {
     constants = room for 2000 known_constant
     groups    = room for 1000 known_group
     functions = room for 3000 known_function
-    params    = room for 9000 named_type
+    params    = room for 9000 param
     calls     = room for 20000 call_made
     news      = room for 1000 kept_new
     mails     = room for 500 known_mail
@@ -248,6 +257,7 @@ memory {
     locals    = 1000 named_type
     values    = 500 value
     waits     = 500 waiting
+    promised  = room for 100 int            // of this function: which word each one begins with
     blocks    = 200 open_block
     my        = progress_here
     all       = 50 all_rows
@@ -662,6 +672,7 @@ def say_field(int type, int k) {
 // Number k of a value
 def say_value(int v, int k) {
     form = values.v.form
+    when form == as_group { say_group(values.v.n1) }
     when form == in_steps {
         say("%")
         say_number(values.v.n1 + k)
@@ -686,7 +697,9 @@ def say_value(int v, int k) {
 }
 
 def say_all(int v) {
-    count k below width(values.v.type) {
+    many = width(values.v.type)
+    when values.v.form == as_group { many = 1 }
+    count k below many {
         say(" ")
         say_value(v, k)
     }
@@ -827,7 +840,53 @@ def fits_byte(int v) -> bool {
     return number >= 0 and number < 256
 }
 
-def is_vector(int v) -> bool { return values.v.type == type_vec3 }
+def is_vector(int v) -> bool { return values.v.type == type_vec3 or values.v.type == type_vec4 }
+
+// A mat4 is four columns: right, up, back and place. Number i of what comes out is a row of it, times all of the vector.
+// A place has no fourth number, and it is moved by the last column.
+def do_matrix() {
+    a = my.values - 2
+    b = my.values - 1
+    type = values.b.type
+    when type != type_vec3 and type != type_vec4 and type != type_mat4 { wrong("a mat4 can only be multiplied with a vec3, a vec4 or a mat4") }
+    high = 4
+    when type == type_vec3 { high = 3 }
+    vectors = 1
+    when type == type_mat4 { vectors = 4 }
+    first = my.steps + 1
+    many = vectors * high
+    my.steps = my.steps + many + 1                  // the last one is for what is on its way
+    way = my.steps
+    when count(complaint) == 0 { count n below vectors { count i below high {
+        out_of = first + n * high + i
+        count c below 4 {
+            is_last = c == 3 and type == type_vec3
+            when not is_last {
+                when c == 0 { say_register(out_of) }
+                when c > 0 { say_register(way) }
+                say("mulf ")
+                say_value(a, c * 4 + i)
+                say(" ")
+                say_value(b, n * 4 + c)
+                end_row()
+            }
+            when c > 0 {
+                say_register(out_of)
+                say("addf %")
+                say_number(out_of)
+                say(" ")
+                when is_last { say_value(a, 12 + i) }
+                when not is_last {
+                    say("%")
+                    say_number(way)
+                }
+                end_row()
+            }
+        }
+    } } }
+    my.values = a
+    push(in_steps, first, 0, 0, 0, type)
+}
 
 // Three times the same, for x, y and z. With + and - both have three, with * and / one of them can be a float
 def do_vector(int sign) {
@@ -836,10 +895,12 @@ def do_vector(int sign) {
     when not is_vector(a) { fit(a, type_float) }
     when not is_vector(b) { fit(b, type_float) }
     is_both = is_vector(a) and is_vector(b)
-    is_good = is_both and sign <= 2 or not is_both and (sign == 3 or sign == 4 and is_vector(a))
+    type = values.a.type
+    when not is_vector(a) { type = values.b.type }
+    is_good = is_both and sign <= 2 and values.a.type == values.b.type or not is_both and (sign == 3 or sign == 4 and is_vector(a))
     when not is_good { wrong("this cannot be done with a vec3") }
     first = my.steps + 1
-    count k below 3 {
+    count k below width(type) {
         begin_step(1)
         when sign == 1 { say("addf") }
         when sign == 2 { say("subf") }
@@ -853,7 +914,7 @@ def do_vector(int sign) {
         my.steps = my.steps + 1
     }
     my.values = my.values - 2
-    push(in_steps, first, 0, 0, 0, type_vec3)
+    push(in_steps, first, 0, 0, 0, type)
 }
 
 // Part k of the second one, or of the first one if they change places. 2 * v is worked out as v * 2
@@ -866,9 +927,12 @@ def say_vector_part(int first, int second, int k, bool swapped) {
     }
 }
 
+def is_matrix(int v) -> bool { return values.v.type == type_mat4 }
+
 def do_sign(int sign) {
     choose {
         when sign >= 13 { do_bits(sign) }
+        when sign == 3 and is_matrix(my.values - 2) { do_matrix() }
         when is_vector(my.values - 2) or is_vector(my.values - 1) { do_vector(sign) }
         otherwise { do_plain_sign(sign) }
     }
@@ -981,9 +1045,10 @@ def got_value() {
             }
             when values.v.form == in_source { values.v.n3 = 1 - values.v.n3 }
             when values.v.type == type_float { one_to_one("negf", type_float) }
-            when values.v.type == type_vec3 {
+            when is_vector(v) {
+                type = values.v.type
                 first = my.steps + 1
-                count k below 3 {
+                count k below width(type) {
                     begin_step(1)
                     say("mulf ")
                     say_value(v, k)
@@ -992,7 +1057,7 @@ def got_value() {
                     my.steps = my.steps + 1
                 }
                 my.values = my.values - 1
-                push(in_steps, first, 0, 0, 0, type_vec3)
+                push(in_steps, first, 0, 0, 0, type)
             }
             otherwise {
                 fit(v, type_int)
@@ -1226,6 +1291,29 @@ def begin_paren(int kind, int a) {
     my.wants_value = true
 }
 
+def is_empty_one() -> bool {
+    t = my.at
+    start = tokens.t.start
+    length = tokens.t.length
+    return can_be_name() and type_here() >= first_shape and not is_next(".") and local_at(start, length) < 0 and group_at(start, length) < 0 and
+           constant_at(start, length) < 0 and not is_field_of_item(start, length)
+}
+
+// Does what is outside want a whole group now?
+def takes_a_group() -> bool {
+    w = my.waits - 1
+    found = false
+    when w >= 0 { when waits.w.kind == wait_call {
+        f = waits.w.n1
+        k = my.values - waits.w.n2
+        when k < functions.f.params {
+            p = functions.f.first + k
+            found = params.p.is_many
+        }
+    } }
+    return found
+}
+
 def take_value() {
     t = my.at
     choose {
@@ -1300,7 +1388,7 @@ def take_value() {
             when file != my.file {
                 made = type_none
                 given = 0
-                when called >= 0 and my.file > 0 { when functions.called.returns == type_none { wrong("this function of another file can change things, so only that file or main can call it") } }
+                when called >= 0 and my.file > 0 { when functions.called.returns == type_none and not functions.called.is_outside { wrong("this function of another file can change things, so only that file or main can call it") } }
             }
             forward()
             forward()
@@ -1310,6 +1398,28 @@ def take_value() {
                 when given > 0 { begin_paren(wait_given, given) }
                 otherwise { wrong("there is no function with this name") }
             }
+        }
+        when takes_a_group() {
+            group_name()
+            g = here.which
+            when g >= 0 {
+                when groups.g.is_single or groups.g.type < type_int { wrong("a whole group goes in here") }
+                push(as_group, g, 0, 0, 0, groups.g.type)
+            }
+            got_value()
+        }
+        when is_empty_one() {                   // hero, and not hero( ): one with nothing in it
+            type = type_here()
+            first = my.steps + 1
+            count k below width(type) {
+                my.steps = my.steps + 1
+                say_register(my.steps)
+                say("mov 0")
+                end_row()
+            }
+            push(in_steps, first, 0, 0, 0, type)
+            forward()
+            got_value()
         }
         when can_be_name() {
             when is_field_of_item(tokens.t.start, tokens.t.length) and local_at(tokens.t.start, tokens.t.length) >= 0 { wrong("this is both a field and a variable, rename one") }
@@ -1371,6 +1481,45 @@ def do_given(int given) {
     }
 }
 
+// vec4(place, 1)      vec3(of a vec4)      mat4(right, up, back, place), and those are all vec3 or all vec4
+def is_made_of_parts(int type, int many, int base) -> bool {
+    first = values.base.type
+    out_of = type == type_vec4 and many == 2 and first == type_vec3
+    when type == type_vec3 and many == 1 { out_of = first == type_vec4 }
+    when type == type_mat4 and many == 4 { out_of = first == type_vec3 or first == type_vec4 }
+    return out_of
+}
+
+def make_of_parts(int type, int many, int base) {
+    wide = values.base.type
+    when type == type_vec4 { fit(base + 1, type_float) }
+    when type == type_mat4 { count k below 4 { fit(base + k, wide) } }
+    first = my.steps + 1
+    when count(complaint) == 0 {
+        count k below many { count j below less_of(width(values.base.type), width(type)) {
+            v = base + k
+            when j < width(values.v.type) { keep_part(v, j) }
+            when j == 2 and type == type_mat4 and wide == type_vec3 {
+                my.steps = my.steps + 1
+                say_register(my.steps)
+                when k == 3 { say("mov 1.0") }
+                when k < 3 { say("mov 0.0") }
+                end_row()
+            }
+        } }
+    }
+    my.values = base
+    push(in_steps, first, 0, 0, 0, type)
+}
+
+def keep_part(int v, int j) {
+    my.steps = my.steps + 1
+    say_register(my.steps)
+    say("mov ")
+    say_value(v, j)
+    end_row()
+}
+
 // All that is between ( and ) is there. Its values are the last ones.
 def close_paren() {
     w = my.waits - 1
@@ -1412,6 +1561,7 @@ def close_paren() {
         when kind == wait_make {
             i = a - first_shape
             choose {
+                when is_made_of_parts(a, many, base) { make_of_parts(a, many, base) }
                 when many != shapes.i.fields { wrong("this layout has another number of fields") }
                 otherwise {
                     count k below many {
@@ -1442,6 +1592,7 @@ def close_paren() {
                     count k below many {
                         v = base + k
                         p = functions.a.first + k
+                        when (values.v.form == as_group) != params.p.is_many { wrong("this is another type than what is wanted here") }
                         fit(v, params.p.type)
                     }
                     returns = functions.a.returns
@@ -1451,8 +1602,22 @@ def close_paren() {
                         when returns == type_none { begin_row() }
                         otherwise { begin_step(width(returns)) }
                     }
-                    say("call ")
-                    say_function(a)
+                    choose {
+                        when functions.a.is_outside {
+                            when my.is_trial { add awkward(my.function, my.line, false) to awkwards }
+                            g = my.function
+                            when functions.g.returns != type_none { wrong("this is outside, so its answer can be different every time. A function that gives something back cannot ask it") }
+                            when my.each_group >= 0 { wrong("nothing outside can be used inside each") }
+                            say("outside ")
+                            add quote to out
+                            say_part(functions.a.start, functions.a.length)
+                            add quote to out
+                        }
+                        otherwise {
+                            say("call ")
+                            say_function(a)
+                        }
+                    }
                     count k below many { say_all(base + k) }
                     my.values = base
                     end_step(width(returns), returns)
@@ -1713,7 +1878,7 @@ def everybody_at(int t) -> int {
         }
         when g >= 0 { when not groups.g.is_single {
             when is_dot and is_for_all(g, tokens.behind.start, tokens.behind.length) { found = g }
-            when not is_dot and groups.g.type < first_shape { found = g }
+            when not is_dot and groups.g.type <= type_mat4 { found = g }
         } }
     }
     return found
@@ -1733,12 +1898,12 @@ def begin_sum() {
         t = t + 1
     }
     total = my.steps + 1
-    my.steps = my.steps + 3
+    my.steps = my.steps + 4
     when g < 0 { wrong("sum needs many values but this is one") }
     begin_rows(g)
     d = my.depth - 1
     all.d.total = total
-    count k below 3 {
+    count k below 4 {
         say_register(total + k)
         say("mov 0")
         end_row()
@@ -1754,7 +1919,7 @@ def begin_sum() {
 
 def end_sum(int v) {
     type = values.v.type
-    when values.v.form == as_words or not (type == type_int or type == type_float or type == type_vec3) { wrong("sum works on int, float or vec3") }
+    when values.v.form == as_words or not (type == type_int or type == type_float or type == type_vec3 or type == type_vec4) { wrong("sum works on int, float or vec3") }
     d = my.depth - 1
     total = all.d.total
     when count(complaint) == 0 { count k below width(type) {
@@ -3011,10 +3176,105 @@ def do_return() {
     when functions.f.returns == type_none { wrong("this function gives nothing back") }
     expression()
     fit(0, functions.f.returns)
+    when count(promised) > 0 { ask_promises(functions.f.returns) }
     say("    ret")
     say_all(0)
     end_row()
     my.has_returned = true
+}
+
+def skip_line() { repeat until kind_here() == kind_newline or is_here("}") or is_at_end() { forward() } }
+
+// expects n < 7 and v.x < 2      If it is not so the program stops, and says these words
+def do_expects() {
+    t = my.at
+    forward()
+    expression()
+    fit(0, type_bool)
+    behind = my.at - 1
+    new_labels(1)
+    jump("if", my.labels)
+    f = my.function
+    say("    stop ")
+    add quote to out
+    when my.file > 0 {
+        say_file()
+        say(".")
+    }
+    say_part(functions.f.short, functions.f.short_length)
+    say(" ")
+    after_blank = false
+    from = tokens.t.start
+    count k below tokens.behind.start + tokens.behind.length - from {
+        i = from + k
+        letter = source.i
+        choose {
+            when letter == newline or letter == " " { after_blank = true }
+            otherwise {
+                when after_blank { say(" ") }
+                after_blank = false
+                when letter == quote or letter == "\" { say("\") }
+                add letter to out
+            }
+        }
+    }
+    add quote to out
+    end_row()
+    put_label(my.labels)
+}
+
+// A promise is about what came in, also if the function changed that on the way
+def keep_params() {
+    count i below functions_params() { count k below width(locals.i.type) {
+        begin_row()
+        say("in_")
+        say_param(i, k)
+        say(" = mov ")
+        say_param(i, k)
+        end_row()
+    } }
+}
+
+def functions_params() -> int {
+    f = my.function
+    return functions.f.params
+}
+
+def say_param(int i, int k) {
+    say_part(locals.i.start, locals.i.length)
+    when locals.i.type == type_text or locals.i.type >= first_shape {
+        say(".")
+        say_field(locals.i.type, k)
+    }
+}
+
+// All is done, so now it can be seen if they are kept. What comes out is called result
+def ask_promises(int type) {
+    kept = my.locals
+    start = count(source)
+    add "result" to source
+    when type != type_none {
+        new_local(start, 6, type)
+        move_to(start, 6, 0, 0)
+    }
+    count i below functions_params() { count k below width(locals.i.type) {
+        begin_row()
+        say_param(i, k)
+        say(" = mov in_")
+        say_param(i, k)
+        end_row()
+    } }
+    behind = my.at
+    in order promised as at {
+        my.at = at
+        my.values = 0
+        say_line()
+        do_expects()
+    }
+    my.at = behind
+    my.locals = kept
+    my.values = 0
+    when type != type_none { push(in_name, start, 6, 0, 0, type) }
 }
 
 def do_stop() {
@@ -3059,6 +3319,7 @@ def close_block() {
     when kind == block_def {
         f = my.function
         when not my.has_returned and functions.f.returns != type_none { wrong("this function must return something at the end") }
+        when not my.has_returned and count(promised) > 0 { ask_promises(type_none) }
         when not my.has_returned { say("    ret")
             end_row() }
         end_row()
@@ -3165,6 +3426,13 @@ def statement() {
         when is_here("clear") { do_clear() }
         when is_here("return") { do_return() }
         when is_here("stop") { do_stop() }
+        when is_here("expects") { do_expects() }
+        when is_here("promises") {
+            when my.blocks > 1 { wrong("say this at the beginning of the function") }
+            when count(promised) == 0 { keep_params() }
+            add my.at to promised
+            skip_line()
+        }
         when is_here("load") { begin_file(true) }
         when is_here("save") { begin_file(false) }
         otherwise { wrong("this is not built yet here") }
@@ -3321,6 +3589,44 @@ def make_vec3() {
         add named_type(start + 4 + k, 1, type_float) to numbers
     }
     add shape(start, 4, 0, 3, 0, 3, true) to shapes
+    start = count(source)
+    add "vec4xyzw" to source
+    count k below 4 {
+        add named_type(start + 4 + k, 1, type_float) to fields
+        add named_type(start + 4 + k, 1, type_float) to numbers
+    }
+    add shape(start, 4, 3, 4, 3, 4, true) to shapes
+    first = count(fields)
+    begin = count(source)
+    add "mat4" to source
+    add_column("right.x")
+    add_column("up.x")
+    add_column("back.x")
+    add_column("place.x")
+    add shape(begin, 4, first, 8, 7, 16, true) to shapes
+}
+
+// right is a vec3, and right_w is the fourth number, that only a lens needs
+def add_column(text name) {
+    before = count(source)
+    add name to source
+    length = count(source) - before - 2
+    count k below 3 {
+        start = count(source)
+        add name to source
+        last = start + length + 1
+        source.last = as_byte(as_int(source.last) + k)
+        when k == 0 { add named_type(start, length, type_vec3) to fields }
+        add named_type(start, length + 2, type_float) to numbers
+    }
+    start = count(source)
+    add name to source
+    last = start + length
+    source.last = "_"
+    last = last + 1
+    source.last = "w"
+    add named_type(start, length + 2, type_float) to fields
+    add named_type(start, length + 2, type_float) to numbers
 }
 
 def say_type(int type) {
@@ -3328,6 +3634,11 @@ def say_type(int type) {
     when type == type_float { say("float") }
     when type == type_bool { say("bool") }
     when type == type_byte { say("byte") }
+    when type == type_text { say("text") }
+    when type >= first_shape {
+        i = type - first_shape
+        say_part(shapes.i.start, shapes.i.length)
+    }
 }
 
 def say_fields(int type) {
@@ -3368,6 +3679,7 @@ def read_group() {
     when type == type_none { wrong("nobody knows this type") }
     forward()
     begins = -1
+    begins_true = false
     minus = false
     when is_here("(") {
         forward()
@@ -3376,7 +3688,8 @@ def read_group() {
             forward()
         }
         begins = my.at
-        when kind_here() != kind_int and kind_here() != kind_float { wrong("memory begins with a plain number here") }
+        begins_true = is_here("true") and type == type_bool
+        when kind_here() != kind_int and kind_here() != kind_float and not begins_true and not (is_here("false") and type == type_bool) { wrong("memory begins with a plain number here") }
         forward()
         expect(")")
     }
@@ -3410,7 +3723,11 @@ def read_group() {
     when begins >= 0 {
         say(" start ")
         when minus { say("-") }
-        say_part(tokens.begins.start, tokens.begins.length)
+        choose {
+            when begins_true { say("1") }
+            when type == type_bool { say("0") }
+            otherwise { say_part(tokens.begins.start, tokens.begins.length) }
+        }
         when type == type_float and tokens.begins.kind == kind_int { say(".0") }
     }
     end_row()
@@ -3431,7 +3748,7 @@ def read_table(bool only_names) {
     expect("of")
     type = type_here()
     choose {
-        when only_names { when type == type_none or type > type_vec3 { type = type_vec3 + 1 } }        // the layout can come later
+        when only_names { when type == type_none or type > type_mat4 { type = type_mat4 + 1 } }        // the layout can come later
         otherwise { when type == type_none or type == type_text { wrong("nobody knows this type") } }
     }
     forward()
@@ -3478,15 +3795,15 @@ def read_table(bool only_names) {
                 }
             }
             when is_words { items = items + tokens.v.length }
-            when type <= type_vec3 and not is_words { items = items + 1 }
+            when type <= type_mat4 and not is_words { items = items + 1 }
             k = k + 1
             more = is_here(",")
             when more { forward() }
         }
-        when type > type_vec3 { items = items + 1 }
+        when type > type_mat4 { items = items + 1 }
         when not only_names {
             end_row()
-            when type > type_vec3 { when k != fields_of(type) { wrong("this layout has another number of fields") } }
+            when type > type_mat4 { when k != fields_of(type) { wrong("this layout has another number of fields") } }
         }
         when not is_here("}") and kind_here() != kind_newline { wrong("a row of a table is values with a , between them") }
         skip_lines()
@@ -3550,7 +3867,7 @@ def say_fixed_layout(int type) {
 }
 
 def field_type(int type, int k) -> int {
-    when type > type_vec3 {
+    when type > type_mat4 {
         i = type - first_shape
         f = shapes.i.first + k
         type = type_none
@@ -3706,6 +4023,45 @@ def read_memory() {
 }
 
 // def name(int a, text b) -> int
+// outside raylib { def box(vec3 corner, float width) }     The words in the middle say what C needs to know:   outside raylib_box vec3 float
+def read_outside() {
+    library = my.at
+    forward()
+    expect("{")
+    skip_lines()
+    repeat until is_here("}") or is_at_end() {
+        expect("def")
+        t = my.at
+        read_promise()
+        f = count(functions) - 1
+        when count(complaint) == 0 {
+            functions.f.is_outside = true
+            functions.f.is_done = true
+            begin = count(source)
+            add part(source, tokens.library.start, tokens.library.length) to source
+            add "_" to source
+            add part(source, tokens.t.start, tokens.t.length) to source
+            functions.f.start = begin
+            functions.f.length = count(source) - begin
+            say("outside ")
+            say_part(functions.f.start, functions.f.length)
+            count k below functions.f.params {
+                p = functions.f.first + k
+                say(" ")
+                when params.p.is_many { say("many") }
+                when not params.p.is_many { say_type(params.p.type) }
+            }
+            when functions.f.returns != type_none {
+                say(" -> ")
+                say_type(functions.f.returns)
+            }
+            end_row()
+        }
+        skip_lines()
+    }
+    forward()
+}
+
 def read_promise() {
     t = my.at
     can_have_name(t)
@@ -3713,12 +4069,14 @@ def read_promise() {
     expect("(")
     first = count(params)
     repeat until is_here(")") or is_at_end() {
+        is_many = is_here("many")
+        when is_many { forward() }
         type = type_here()
         when type == type_none { wrong("nobody knows this type") }
         forward()
         p = my.at
         can_have_name(p)
-        add named_type(tokens.p.start, tokens.p.length, type) to params
+        add param(tokens.p.start, tokens.p.length, type, is_many) to params
         forward()
         when is_here(",") { forward() }
     }
@@ -3732,7 +4090,7 @@ def read_promise() {
     }
     when function_at(tokens.t.start, tokens.t.length) >= 0 { wrong("two functions with one name are not built yet here") }
     whole_name(tokens.t.start, tokens.t.length)
-    add known_function(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, first, count(params) - first, returns, tokens.t.line, false, t, false) to functions
+    add known_function(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, first, count(params) - first, returns, tokens.t.line, false, t, false, false) to functions
 }
 
 def say_numbers(int type, bool with_name, int start, int length) {
@@ -3767,6 +4125,7 @@ def write_function() {
     my.locals = 0
     my.line = -1
     my.has_returned = false
+    clear promised
     my.each_group = -1
     my.bare_group = -1
     say("def ")
@@ -3865,6 +4224,11 @@ def go_through(int turn) {
                 skip_block()
             }
             when is_here("contract") { skip_block() }
+            when is_here("outside") {
+                forward()
+                when turn == 2 { read_outside() }
+                when turn != 2 { skip_block() }
+            }
             when is_here("table") {
                 forward()
                 when turn < 3 { read_table(turn == 1) }

@@ -1,6 +1,7 @@
 /* What a program from selfhost/to_c.tiny needs from C. One small function for each step of our language in the middle, see compiler/middle.py.
  * Every register is a number of 32 bits. If it is a float, these functions know that. */
 #include <math.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -116,10 +117,29 @@ static void stop(int line, const char *words)
     exit(1);
 }
 
+/* What is outside is ordinary C, and that wants these */
+typedef struct { float x, y, z; } vec3;
+typedef struct { float x, y, z, w; } vec4;
+typedef struct { vec3 right; float right_w; vec3 up; float up_w; vec3 back; float back_w; vec3 place; float place_w; } mat4;
+
 /* Text is where it begins and how long it is. Where, is how far from this byte, because that fits in a register. */
 static uint8_t here_;
 static inline int32_t place(const void *at) { return (int32_t)((intptr_t)at - (intptr_t)&here_); }
 static inline const uint8_t *at_place(int32_t place) { return (const uint8_t *)((intptr_t)&here_ + place); }
+
+/* Text in C ends with a zero, and a part of memory does not. So C gets a copy. */
+enum { longest_words = 1000 };
+static inline const char *for_outside(int32_t start, int32_t count, char *room, int line)
+{
+    if (count > longest_words) {
+        wrong_at(line);
+        fprintf(stderr, "this text has %d letters, and only %d can go outside\n", count, longest_words);
+        exit(1);
+    }
+    memcpy(room, at_place(start), (size_t)count);
+    room[count] = 0;
+    return room;
+}
 
 static inline int32_t do_sametext(int32_t a, int32_t a_count, int32_t b, int32_t b_count)
 {

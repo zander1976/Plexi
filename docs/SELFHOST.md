@@ -58,12 +58,12 @@ is 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `host
 
 ## What it cannot do yet
 
-It knows `constant`, `layout`, `table`, `memory`, `def`, `when`, `choose`, `repeat`, `count`, `in order`, `each`, `find`, `remove`, `sum`, a field of all rows at once, messages and news, `together`, `add`, `clear`, `load`, `save`, `stop`, bits (`has`, `with`, `without`), and int, float, bool, byte and text, `vec3`, layouts in layouts, and more than one file. The files go in as one text, main first, with a line like `file orcs` before each other one.
+It knows `constant`, `layout`, `table`, `memory`, `def`, `when`, `choose`, `repeat`, `count`, `in order`, `each`, `find`, `remove`, `sum`, a field of all rows at once, messages and news, `together`, `outside`, `vec4`, `mat4`, `expects` and `promises`, `add`, `clear`, `load`, `save`, `stop`, bits (`has`, `with`, `without`), and int, float, bool, byte and text, `vec3`, layouts in layouts, and more than one file. The files go in as one text, main first, with a line like `file orcs` before each other one.
 
 Since 29 December there is a rule: something new in the language is only done when both compilers know it.
 
-It does not know: stories, promises, `says`, `outside`, `mat4`, `nearest to`, `touching`, `near by`, `named by`, two functions with one name, and
-the GPU. It says so, with the line. So **none of the games can be compiled by it**, and Python is still the real compiler. It also does not run `each` on many cores.
+It does not know: stories, `says`, promises of a whole file, `inbox for`, `m.i` with a number that is only known later, `nearest to`, `touching`, `near by`, `named by`, two functions with one name, and
+the GPU. It says so, with the line. **The first real game that it can compile is `examples/cellar`**: `./tiny selfhost play examples/cellar`. In 5,000 frames that game is the same as the one that Python makes, to the last bit. The other games still need Python. It also does not run `each` on many cores.
 
 It checks less. It finds wrong types, wrong names, functions that call themselves, and who may change memory. There may be programs that Python refuses and this one takes. Its messages are shorter.
 
@@ -80,7 +80,7 @@ the one that begins last begins earlier.
 
 ## Next
 
-1. More of the language, in the order in which it pays: `outside`, `mat4`, `story`. After each one: does it still make itself?
+1. More of the language, for the next game: `inbox for`, `named by`, `near by`, stories. After each one: does it still make itself? And `outside` in WebAssembly, because now only the C knows it.
 2. When it can compile `meadow`, the smallest game with all ideas, compare every bit like `python/tests/test_vm.py` does.
 3. The rest of the checks, with the same words as Python. `python/tests/test_language.py` has them all.
 4. Only then can Python go.

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import selfhost
 from compiler import read_files
 from play import HERE, build, with_tape
 
@@ -49,6 +50,11 @@ class Cellar(unittest.TestCase):
         self.assertEqual(int(won[0]), kegs)
         self.assertEqual(self.run_it(self.build("one_core", "-DTINY_THREADS=0"), 5000), won)
         self.assertEqual(self.run_it(self.build("careful", "-fsanitize=address,undefined"), 1500), self.run_it(fast, 1500))
+
+    def test_tiny_in_tiny(self):
+        """The compiler that is written in tiny makes the same game, to the last bit."""
+        own = selfhost.build_game(read_files(self.home), self.home / "built_own", self.home, True)
+        self.assertEqual(self.run_it(own, 5000), self.run_it(self.build("fast"), 5000))
 
     def test_a_tape(self):
         tape = self.home / "tape"

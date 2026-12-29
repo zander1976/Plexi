@@ -674,6 +674,12 @@ class FunctionEmitter:
             self.count_up(node)
         elif isinstance(node, meaning.Add):
             self.add(node)
+        elif isinstance(node, meaning.AddText):
+            words, room = self.temp(), self.emitter.module.groups[node.memory].count
+            self.write(f"const text {words} = {self.value(node.value)};",
+                       f"full_({node.memory}_count + {words}.count - 1, {room}, {self.where(node.memory, node.line)});",
+                       f"memcpy({node.memory}_data + {node.memory}_count, {words}.start, (size_t){words}.count);",
+                       f"{node.memory}_count += {words}.count;")
         elif isinstance(node, meaning.Load):
             self.load(node)
         elif isinstance(node, meaning.Save):

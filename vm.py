@@ -8,6 +8,7 @@ python3 vm.py PROGRAM "fill(0, 1)" "sort()"          run these functions, one af
     --fetches 20            the first 20 times that something came from far away, one by one
     --stop main:12          stop at this line, and show all names and what they are
     --beside PROGRAM "f()"  run a second program at the same time, and tell what they do to each other
+    --save                  let it write files. Without this it only says that it did
     --json                  the same, for a program that reads it
 
 PROGRAM is a .tiny file, a folder with a game, or a .middle file.
@@ -161,11 +162,11 @@ class World:
 
 
 class Machine:
-    def __init__(self, program, cores=1, gpu=False, packing=(), world=None, first_core=0, watches=True, fetches=0, sources=None, answers=(), home="."):
+    def __init__(self, program, cores=1, gpu=False, packing=(), world=None, first_core=0, watches=True, fetches=0, sources=None, answers=(), home=".", saves=False):
         """program is our language in the middle, as text or as middle.Program. packing: {memory: "item" or "field"}."""
         self.program = middle.read(program) if isinstance(program, str) else program
         self.packing, self.sources, self.answers = dict(packing), sources or {}, dict(answers)
-        self.home = Path(home)                                  # where files are
+        self.home, self.saves = Path(home), saves               # where files are, and if it may write them. If not, it only says that it did
         for name in self.packing:
             if name not in self.program.memories:
                 raise Wrong(f"there is no memory called {name}")
@@ -294,7 +295,9 @@ class Machine:
                     add("more", 0, *map(reg, args[2:5]))
                 elif op == "piece":
                     add(op, 0, reg(args[1]), reg(args[2]) if len(args) > 2 else 0, len(args) - 1)
-                elif op == "load":
+                elif op == "addtext":
+                    add(op, 0, self.memory(args[0]), reg(args[1]), reg(args[2]))
+                elif op in ("load", "save"):
                     add(op, to[0], self.memory(args[0]))
                 elif op == "broken":
                     add(op, 0, self.string(args[1]), self.back[f.name] if args[0] == "expects" else 0)
@@ -411,8 +414,21 @@ class Machine:
         for piece in self.m.told[:self.m.told_count]:
             start, count = piece.values[0], piece.values[1]
             name += str(number(start, "int")).encode() if piece.kind == 1 else c.string_at(self.m.data + start, count)
-        _, to, index, *_ = self.steps[self.m.at]
+        op, to, index, *_ = self.steps[self.m.at]
         memory, file = self.c_memories[index], self.home / name.decode()
+        if op == OPS["save"]:
+            good = True
+            if self.saves:
+                try:
+                    fresh = file.with_name(file.name + ".new")
+                    fresh.write_bytes(c.string_at(self.m.data + memory.at, memory.count))
+                    fresh.rename(file)
+                except OSError:
+                    good = False
+            self.current()[to] = good
+            self.m.told_count, self.m.status = 0, RUNNING
+            self.m.at += 1
+            return
         found = file.read_bytes() if name and file.is_file() else None
         good = found is not None and (len(found) <= memory.room if memory.is_room else len(found) == memory.room)
         if good:
@@ -450,7 +466,7 @@ class Machine:
         shown = [m.shown for _, _, m in self.memories.values()]
         if op == "check":
             return f"{where}: {shown[a]}.{b} does not exist, {shown[a]} has {e} items"
-        if op in ("append", "mail"):
+        if op in ("append", "mail", "addtext"):
             return f"{'delivering messages' if op == 'mail' else where}: {shown[a]} is full, it has room for {b}"
         if op in ("div", "rest"):
             return f"{where}: this divides by 0"
@@ -655,11 +671,11 @@ def beside(runs, names, out=print):
 
 
 def main():
-    words, options, at = [], {"cores": 1, "gpu": False, "pack": {}, "fetches": 0, "stop": None, "beside": None, "json": False, "text": False}, 0
+    words, options = [], {"cores": 1, "gpu": False, "pack": {}, "fetches": 0, "stop": None, "beside": None, "json": False, "text": False, "save": False}
     args = sys.argv[1:]
     while args:
         word = args.pop(0)
-        if word in ("--gpu", "--json", "--text"):
+        if word in ("--gpu", "--json", "--text", "--save"):
             options[word[2:]] = True
         elif word in ("--cores", "--fetches"):
             options[word[2:]] = int(args.pop(0))
@@ -690,7 +706,7 @@ def main():
             if options["json"]:
                 print(json.dumps(result, indent=1))
             return 0
-        machine = Machine(program, options["cores"], options["gpu"], options["pack"], fetches=options["fetches"], sources=sources, home=home)
+        machine = Machine(program, options["cores"], options["gpu"], options["pack"], fetches=options["fetches"], sources=sources, home=home, saves=options["save"])
         for name, values in calls[:-1]:
             machine.call(name, *values)
         machine.forget()

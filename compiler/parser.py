@@ -33,7 +33,7 @@ class Parser:
 
     def next(self):
         token = self.now
-        self.at += 1
+        self.at = min(self.at + 1, len(self.tokens) - 1)        # behind the end is still the end
         return token
 
     def accept(self, text):

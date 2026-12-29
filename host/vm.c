@@ -14,7 +14,7 @@
 #define OPS(X) X(halt) X(mov) X(add) X(sub) X(mul) X(div) X(rest) X(addf) X(subf) X(mulf) X(divf) X(negf) X(root) X(lt) X(le) X(eq) X(ne) \
     X(ltf) X(lef) X(eqf) X(nef) X(not) X(and) X(or) X(choose) X(luck) X(float) X(int) X(byte) X(get) X(put) X(count) X(setcount) X(check) \
     X(append) X(reset) X(copy) X(mail) X(samecount) X(sametext) X(words) X(part) X(go) X(if) X(unless) X(call) X(ret) X(each) X(done) \
-    X(core) X(search) X(touching) X(begin) X(give) X(sort) X(turn) X(inside) X(stop) X(tell) X(broken) X(outside) X(cannot) X(piece) X(load) X(more)
+    X(core) X(search) X(touching) X(begin) X(give) X(sort) X(turn) X(inside) X(stop) X(tell) X(broken) X(outside) X(cannot) X(piece) X(load) X(save) X(addtext) X(more)
 enum {
 #define X(name) OP_##name,
     OPS(X)
@@ -622,7 +622,7 @@ static void passes(machine *m, const step *it, int32_t core, int32_t copy)
     }
     t->clock = start + m->speeds.width;
     int64_t done = begin + (it->op < OP_cannot ? takes[it->op] * TURN : 0);
-    bool reads = it->op == OP_get, writes = it->op == OP_put || it->op == OP_append || it->op == OP_mail || it->op == OP_copy || it->op == OP_reset;
+    bool reads = it->op == OP_get, writes = it->op == OP_put || it->op == OP_append || it->op == OP_addtext || it->op == OP_mail || it->op == OP_copy || it->op == OP_reset;
     bool behind = false;
     if (m->level && (reads || writes)) {                /* lines come one after the other, and this one has to come first */
         t->channel = later(t->channel, begin) + (m->level == 1 ? m->speeds.near_line : m->speeds.far_line);
@@ -968,7 +968,23 @@ int32_t vm_run(machine *m, int64_t most)
             }
             m->at++;
             break;
-        case OP_load: m->status = ASKS; break;
+        case OP_load:
+        case OP_save: m->status = ASKS; break;
+        case OP_addtext: {
+            memory *to = &m->memories[it->a];
+            int32_t count = I(c);
+            if (count > to->room - to->count) {
+                wrong(m, it->a, to->room, 0);
+                break;
+            }
+            memcpy(m->data + to->at + to->count, m->data + R(b), (size_t)count);
+            for (int32_t i = 0; i < count; i++) {
+                watched(m, to->first_column, to->count + i, true, it->line);
+            }
+            to->count += count;
+            m->at++;
+            break;
+        }
         case OP_broken: wrong(m, it->a, I(b), 0); break;        /* b: where the question came from */
         case OP_stop:
         case OP_cannot: wrong(m, it->a, 0, 0); break;

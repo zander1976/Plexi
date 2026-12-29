@@ -879,6 +879,12 @@ class FunctionChecker:
         name, group = self.group_named(node.group, node.line)
         if not group.is_inbox:
             self.must_be_mine(name, node.line)
+        if group.type == "byte" and not group.is_inbox:
+            words = self.expression(node.value)
+            if words.type == "text" and not (isinstance(words, meaning.Text) and len(words.text) == 1):       # one letter is a byte
+                self.only_mine(node.line, "it cannot add text to other memory yet. Do that in order")
+                self.resizes(name)
+                return meaning.AddText(name, words, node.line)
         value = self.one(node.value, group.type, node.line)
         self.resizes(name)
         if self.mine and name.endswith("_"):            # a mailbox, and all items can send at the same time

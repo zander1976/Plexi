@@ -398,7 +398,7 @@ class Follower:
                     variables.add(node.item)
                 elif isinstance(node, meaning.SetPlace):
                     groups.add(node.target.memory)
-                elif isinstance(node, (meaning.Add, meaning.Remove, meaning.Clear, meaning.Reset, meaning.Load, meaning.Each)):
+                elif isinstance(node, (meaning.Add, meaning.AddText, meaning.Remove, meaning.Clear, meaning.Reset, meaning.Load, meaning.Each)):
                     groups.add(node.memory)
                 elif isinstance(node, meaning.Call) and node.name not in seen:
                     seen.add(node.name)
@@ -521,7 +521,7 @@ class Follower:
             elif type(node) in self.WAYS:
                 self.WAYS[type(node)](self, node, names, here, function)
             else:
-                raise CannotFollow("it lets files run together")
+                raise CannotFollow("it adds text" if isinstance(node, meaning.AddText) else "it lets files run together")
         return None
 
     WAYS = {meaning.SetPlace: set_place, meaning.Add: add, meaning.Remove: remove, meaning.Each: each, meaning.InOrder: in_order,

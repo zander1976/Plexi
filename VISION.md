@@ -60,6 +60,8 @@ Everything below follows from that. The order is: what you write, what may be ch
 
 ## 5. Meaningful things made with it
 
+- **A compiler for a part of tiny, written in tiny** (`selfhost/`). It compiles itself, and gives the same again. From a seed of C that it made itself, it needs only a C compiler, and no Python.
+  Without recursion and without a tree. It cannot compile the games yet. See SELFHOST.md.
 - **A language model** (`examples/writer`): 3 layers, 524,288 weights. How it answers, how it learns and how it writes are all in tiny, in one file with not one word about cores or the GPU except in
   memory. It read the programs of this project for about a minute, and writes lines that look like tiny. They mean nothing. A real one is thousands to millions of times bigger.
 - **A contest** (`contest.py`): the contract says "in order, and still the same list", and nothing else. The results are in contest/RESULTS.md.
@@ -83,7 +85,7 @@ and can do nothing it did not ask for". C is right for "as fast as possible, tod
 
 Since 29 December it can be written down as text, and read back (`compiler/middle.py`). It is flat, one small step on each line, but it keeps the two things the others lose: memory has a name, a row and a field
 instead of an address, so another packing needs no compiler, and `each ... done` still says "all at once". `vm.py` runs that text and shows everything. C and Metal are still made from the meaning, not from
-the text. One day they could be made from the text, and then something else than tiny could be on top of it.
+the text. For the part of tiny that compiles itself, C is made from the text, and that C is as fast.
 
 **What nobody can control, us neither:** no Mac lets a program decide what is in the cache. You can only lay out memory and choose the order, and then measure. The NPU is closed: Apple decides what runs on it.
 

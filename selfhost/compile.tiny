@@ -1,0 +1,2108 @@
+// Tiny in tiny. It goes behind examples/lexer.tiny, and together they are one program: a compiler for a small part of tiny, big enough for itself.
+//
+// Words go in, our language in the middle comes out. See compiler/middle.py for what that looks like.
+//
+// A compiler usually has functions that call themselves, because things are inside each other. Here nothing calls itself. What is not finished waits
+// in a row of memory: values, signs that wait for their right side, and blocks that wait for their }. The last one in is the first one out.
+
+// Types. From 10 on it is a layout: 10 is the first one
+constant type_none  = 0
+constant type_int   = 1
+constant type_float = 2
+constant type_bool  = 3
+constant type_byte  = 4
+constant type_text  = 5
+constant first_shape = 10
+
+// Where a value is, before anybody asks for it
+constant in_steps   = 1         // %n1, and %n1+1 and so on if it has more numbers
+constant in_name    = 2         // a name, and maybe a field
+constant in_source  = 3         // a number, the way it was written
+constant as_number  = 4         // n1 is the number
+constant as_words   = 5         // text in quotes
+
+// What waits for its right side
+constant wait_sign   = 1
+constant wait_early  = 2        // and, or: the right side is only looked at when it matters
+constant wait_front  = 3        // - and not
+constant wait_paren  = 4
+constant wait_call   = 5
+constant wait_make   = 6
+constant wait_part   = 7
+constant wait_given  = 8        // functions that every program has
+
+// Blocks that wait for their }
+constant block_def    = 1
+constant block_when   = 2
+constant block_choose = 3
+constant block_case   = 4
+constant block_other  = 5
+constant block_repeat = 6
+constant block_count  = 7
+constant block_order  = 8
+constant block_file   = 9
+constant block_each   = 10
+
+// What a path leads to
+constant to_nothing  = 0
+constant to_local    = 1
+constant to_constant = 2
+constant to_memory   = 3
+
+// Which row of memory
+constant row_only  = 0          // there is just one
+constant row_name  = 1
+constant row_digit = 2
+constant row_all   = 3
+
+layout shape { int start
+    int length
+    int first
+    int fields
+}
+layout named_type { int start
+    int length
+    int type
+}
+layout known_constant { int start
+    int length
+    int from
+    int size
+    int minus
+    int type
+}
+layout known_group { int start
+    int length
+    int type
+    bool is_single
+    bool is_room
+    int many_start
+    int many_length
+}
+layout known_function { int start
+    int length
+    int first
+    int params
+    int returns
+    int line
+    bool is_done
+}
+layout call_made { int from
+    int to
+}
+layout kept_new { int number
+    int group
+}
+layout value { int form
+    int n1
+    int n2
+    int n3
+    int n4
+    int type
+}
+layout waiting { int kind
+    int n1
+    int n2
+    int n3
+    int level
+}
+layout open_block { int kind
+    int top
+    int after
+    int end
+    int test
+    int n1
+    int n2
+    int n3
+    int locals
+    bool is_below
+}
+layout path { int leads
+    int which
+    int row
+    int row_start
+    int row_length
+    int field
+    int field_length
+    int type
+}
+layout progress_here {
+    int at
+    int steps
+    int labels
+    int values
+    int waits
+    int blocks
+    int locals
+    int line
+    int function
+    int open
+    bool wants_value
+    bool goes_on
+    bool has_returned
+    int each_group                  // -1, or the group that all rows of are busy with
+    int item_start                  // what one row is called
+    int item_length
+    int trouble_line
+}
+
+memory {
+    shapes    = room for 1000 shape
+    fields    = room for 5000 named_type
+    constants = room for 2000 known_constant
+    groups    = room for 1000 known_group
+    functions = room for 3000 known_function
+    params    = room for 9000 named_type
+    calls     = room for 20000 call_made
+    news      = room for 1000 kept_new
+    locals    = 1000 named_type
+    values    = 500 value
+    waits     = 500 waiting
+    blocks    = 200 open_block
+    my        = progress_here
+    here      = path
+    aim       = path
+    out       = room for 8000000 byte
+    complaint   = room for 1000 byte
+}
+
+
+// Writing
+
+def say(text words) { add words to out }
+
+def say_number(int number) {
+    when number < 0 {
+        add "-" to out
+        number = -number
+    }
+    size = 1
+    repeat until number / size < 10 { size = size * 10 }
+    repeat until size == 0 {
+        add as_byte(48 + rest(number / size, 10)) to out
+        size = size / 10
+    }
+}
+
+def say_part(int start, int length) { add part(source, start, length) to out }
+
+def say_quoted(int start, int length) {
+    add quote to out
+    count k below length {
+        i = start + k
+        when source.i == "\" { add "\" to out }
+        add source.i to out
+    }
+    add quote to out
+}
+
+def say_label(int number) {
+    say("L")
+    say_number(number)
+}
+
+def end_row() { add newline to out }
+
+def begin_row() { say("    ") }
+
+
+// When something is wrong. Only the first thing is told, and then it goes to the end at once, so everything stops by itself.
+
+def wrong(text words) {
+    when count(complaint) == 0 {
+        t = my.at
+        my.trouble_line = tokens.t.line
+        add words to complaint
+    }
+    my.at = count(tokens) - 1
+    my.goes_on = false
+}
+
+
+// Reading words
+
+def same(int start, int length, int other, int other_length) -> bool {
+    return part(source, start, length) == part(source, other, other_length)
+}
+
+def is_here(text wanted) -> bool {
+    t = my.at
+    return tokens.t.kind != kind_text and part(source, tokens.t.start, tokens.t.length) == wanted
+}
+
+def is_next(text wanted) -> bool {
+    t = my.at + 1
+    return t < count(tokens) and tokens.t.kind != kind_text and part(source, tokens.t.start, tokens.t.length) == wanted
+}
+
+def kind_here() -> int {
+    t = my.at
+    return tokens.t.kind
+}
+
+def is_at_end() -> bool { return kind_here() == kind_end }
+
+def can_be_name() -> bool { return kind_here() == kind_name or kind_here() == kind_keyword }
+
+// After one of these a line is not finished.
+def is_unfinished() -> bool {
+    return is_here("+") or is_here("-") or is_here("*") or is_here("/") or is_here("<") or is_here("<=") or is_here(">") or is_here(">=") or
+           is_here("==") or is_here("!=") or is_here("=") or is_here(",") or is_here(".") or is_here("->") or is_here("and") or is_here("or") or is_here("not")
+}
+
+def forward() {
+    goes_on = is_unfinished()
+    when not is_at_end() { my.at = my.at + 1 }
+    when goes_on { repeat until kind_here() != kind_newline { my.at = my.at + 1 } }
+}
+
+def skip_lines() { repeat until kind_here() != kind_newline { my.at = my.at + 1 } }
+
+def expect(text wanted) {
+    choose {
+        when is_here(wanted) { forward() }
+        otherwise {
+            when count(complaint) == 0 {
+                wrong("expected '")
+                add wanted to complaint
+                add "'" to complaint
+            }
+        }
+    }
+}
+
+// Something gets this name, so it may not be a word that always means something else.
+def can_have_name(int t) {
+    when tokens.t.kind != kind_name and tokens.t.kind != kind_keyword { wrong("expected a name") }
+    word_start = tokens.t.start
+    word_length = tokens.t.length
+    when is_taken_word(part(source, word_start, word_length)) { wrong("this word always means something, so it cannot be a name") }
+}
+
+def is_taken_word(text word) -> bool {
+    return (word == "and" or word == "or" or word == "not" or word == "where" or word == "when" or word == "otherwise" or word == "return" or
+            word == "layout" or word == "memory" or word == "def" or word == "constant" or word == "choose")
+}
+
+// From a { to just behind its }
+def skip_block() {
+    depth = 0
+    ready = false
+    repeat until ready or is_at_end() {
+        when is_here("{") { depth = depth + 1 }
+        when is_here("}") {
+            depth = depth - 1
+            when depth == 0 { ready = true }
+        }
+        my.at = my.at + 1
+    }
+}
+
+
+// Looking for names
+
+def type_here() -> int {
+    t = my.at
+    found = type_none
+    when is_here("int") { found = type_int }
+    when is_here("float") { found = type_float }
+    when is_here("bool") { found = type_bool }
+    when is_here("byte") { found = type_byte }
+    when is_here("text") { found = type_text }
+    when found == type_none {
+        in order shapes as one at i {
+            when same(one.start, one.length, tokens.t.start, tokens.t.length) { found = first_shape + i }
+        }
+    }
+    return found
+}
+
+// How many registers it takes
+def width(int type) -> int {
+    many = 1
+    when type == type_none { many = 0 }
+    when type == type_text { many = 2 }
+    when type >= first_shape {
+        i = type - first_shape
+        many = shapes.i.fields
+    }
+    return many
+}
+
+def field_at(int type, int start, int length) -> int {
+    found = -1
+    when type >= first_shape {
+        i = type - first_shape
+        count k below shapes.i.fields {
+            f = shapes.i.first + k
+            when same(fields.f.start, fields.f.length, start, length) { found = f }
+        }
+    }
+    return found
+}
+
+def local_at(int start, int length) -> int {
+    found = -1
+    count i below my.locals { when same(locals.i.start, locals.i.length, start, length) { found = i } }
+    return found
+}
+
+def constant_at(int start, int length) -> int {
+    found = -1
+    in order constants as one at i { when same(one.start, one.length, start, length) { found = i } }
+    return found
+}
+
+def group_at(int start, int length) -> int {
+    found = -1
+    in order groups as one at i { when same(one.start, one.length, start, length) { found = i } }
+    return found
+}
+
+def function_at(int start, int length) -> int {
+    found = -1
+    in order functions as one at i { when same(one.start, one.length, start, length) { found = i } }
+    return found
+}
+
+// The functions that every program has. 0 is none of them
+def given_here() -> int {
+    found = 0
+    when is_here("rest") { found = 1 }
+    when is_here("luck") { found = 2 }
+    when is_here("root") { found = 3 }
+    when is_here("as_float") { found = 4 }
+    when is_here("as_int") { found = 5 }
+    when is_here("as_byte") { found = 6 }
+    return found
+}
+
+// The name of a group. Gives its number to here.which
+def group_name() {
+    t = my.at
+    here.which = group_at(tokens.t.start, tokens.t.length)
+    when here.which < 0 { wrong("there is no memory with this name") }
+    forward()
+}
+
+
+// Values
+
+def new_step() -> int { return my.steps + 1 }
+
+def push(int form, int a, int b, int c, int d, int type) {
+    v = my.values
+    values.v = value(form, a, b, c, d, type)
+    my.values = v + 1
+}
+
+// Makes a place for the next numbers, and writes them:    %5 =
+def begin_step(int many) {
+    say("    ")
+    count k below many {
+        say("%")
+        say_number(my.steps + k + 1)
+        say(" ")
+    }
+    say("= ")
+}
+
+def end_step(int many, int type) {
+    end_row()
+    push(in_steps, my.steps + 1, 0, 0, 0, type)
+    my.steps = my.steps + many
+}
+
+def say_field(int type, int k) {
+    choose {
+        when type == type_text {
+            when k == 0 { say("start") }
+            when k == 1 { say("count") }
+        }
+        otherwise {
+            i = type - first_shape
+            f = shapes.i.first + k
+            say_part(fields.f.start, fields.f.length)
+        }
+    }
+}
+
+// Number k of a value
+def say_value(int v, int k) {
+    form = values.v.form
+    when form == in_steps {
+        say("%")
+        say_number(values.v.n1 + k)
+    }
+    when form == in_name {
+        say_part(values.v.n1, values.v.n2)
+        when values.v.n4 > 0 {
+            say(".")
+            say_part(values.v.n3, values.v.n4)
+        }
+        when values.v.type == type_text or values.v.type >= first_shape {
+            say(".")
+            say_field(values.v.type, k)
+        }
+    }
+    when form == in_source {
+        when values.v.n3 == 1 { say("-") }
+        say_part(values.v.n1, values.v.n2)
+        when values.v.n4 == 1 { say(".0") }
+    }
+    when form == as_number { say_number(values.v.n1) }
+}
+
+def say_all(int v) {
+    count k below width(values.v.type) {
+        say(" ")
+        say_value(v, k)
+    }
+}
+
+// Makes the value fit where it goes: 1 where a float is wanted, "a" where a byte is.
+def fit(int v, int wanted) {
+    when values.v.form == as_words and wanted == type_byte and values.v.n2 == 1 {
+        i = values.v.n1
+        values.v = value(as_number, as_int(source.i), 0, 0, 0, type_byte)
+    }
+    when values.v.form == in_source and wanted == type_float and values.v.type == type_int {
+        values.v.n4 = 1
+        values.v.type = type_float
+    }
+    when values.v.form == as_words and wanted == type_text {
+        begin_step(2)
+        say("words ")
+        say_quoted(values.v.n1, values.v.n2)
+        end_row()
+        values.v = value(in_steps, my.steps + 1, 0, 0, 0, type_text)
+        my.steps = my.steps + 2
+    }
+    when values.v.type != wanted { wrong("this is another type than what is wanted here") }
+}
+
+// The two last values go in, one comes out. swapped: b op a
+def two_to_one(text op, int type, bool swapped) {
+    a = my.values - 2
+    b = my.values - 1
+    begin_step(1)
+    say(op)
+    say(" ")
+    choose {
+        when swapped {
+            say_value(b, 0)
+            say(" ")
+            say_value(a, 0)
+        }
+        otherwise {
+            say_value(a, 0)
+            say(" ")
+            say_value(b, 0)
+        }
+    }
+    my.values = my.values - 2
+    end_step(1, type)
+}
+
+def one_to_one(text op, int type) {
+    a = my.values - 1
+    begin_step(1)
+    say(op)
+    say(" ")
+    say_value(a, 0)
+    my.values = my.values - 1
+    end_step(1, type)
+}
+
+// 1 +   2 -   3 *   4 /   5 <   6 <=   7 >   8 >=   9 ==   10 !=   11 and   12 or
+def sign_here() -> int {
+    found = 0
+    when is_here("+") { found = 1 }
+    when is_here("-") { found = 2 }
+    when is_here("*") { found = 3 }
+    when is_here("/") { found = 4 }
+    when is_here("<") { found = 5 }
+    when is_here("<=") { found = 6 }
+    when is_here(">") { found = 7 }
+    when is_here(">=") { found = 8 }
+    when is_here("==") { found = 9 }
+    when is_here("!=") { found = 10 }
+    when is_here("and") { found = 11 }
+    when is_here("or") { found = 12 }
+    return found
+}
+
+// Who goes first. 1 is last
+def level_of(int sign) -> int {
+    level = 1
+    when sign == 11 { level = 2 }
+    when sign >= 5 and sign <= 10 { level = 3 }
+    when sign == 1 or sign == 2 { level = 4 }
+    when sign == 3 or sign == 4 { level = 5 }
+    return level
+}
+
+def do_sign(int sign) {
+    a = my.values - 2
+    b = my.values - 1
+    // the one that is still open becomes what the other is
+    when values.a.form == as_words { fit(a, values.b.type) }
+    when values.b.form == as_words { fit(b, values.a.type) }
+    when values.a.type == type_float and values.b.type == type_int { fit(b, type_float) }
+    when values.b.type == type_float and values.a.type == type_int { fit(a, type_float) }
+    type = values.a.type
+    when type != values.b.type { wrong("these two are different types") }
+    choose {
+        when type == type_text {
+            begin_step(1)
+            say("sametext")
+            say_all(a)
+            say_all(b)
+            my.values = my.values - 2
+            end_step(1, type_bool)
+            when sign == 10 { one_to_one("not", type_bool) }
+            when sign != 9 and sign != 10 { wrong("two texts are the same or not, there is nothing else to ask") }
+        }
+        when type == type_float {
+            when sign == 1 { two_to_one("addf", type, false) }
+            when sign == 2 { two_to_one("subf", type, false) }
+            when sign == 3 { two_to_one("mulf", type, false) }
+            when sign == 4 { two_to_one("divf", type, false) }
+            when sign == 5 { two_to_one("ltf", type_bool, false) }
+            when sign == 6 { two_to_one("lef", type_bool, false) }
+            when sign == 7 { two_to_one("ltf", type_bool, true) }
+            when sign == 8 { two_to_one("lef", type_bool, true) }
+            when sign == 9 { two_to_one("eqf", type_bool, false) }
+            when sign == 10 { two_to_one("nef", type_bool, false) }
+        }
+        when type == type_int or sign >= 5 and type < type_text {
+            when sign == 1 { two_to_one("add", type, false) }
+            when sign == 2 { two_to_one("sub", type, false) }
+            when sign == 3 { two_to_one("mul", type, false) }
+            when sign == 4 { two_to_one("div", type, false) }
+            when sign == 5 { two_to_one("lt", type_bool, false) }
+            when sign == 6 { two_to_one("le", type_bool, false) }
+            when sign == 7 { two_to_one("lt", type_bool, true) }
+            when sign == 8 { two_to_one("le", type_bool, true) }
+            when sign == 9 { two_to_one("eq", type_bool, false) }
+            when sign == 10 { two_to_one("ne", type_bool, false) }
+        }
+        otherwise { wrong("this cannot be done with this type") }
+    }
+}
+
+def push_wait(int kind, int a, int b, int c, int level) {
+    w = my.waits
+    waits.w = waiting(kind, a, b, c, level)
+    my.waits = w + 1
+}
+
+def last_wait() -> int {
+    kind = 0
+    when my.waits > 0 {
+        w = my.waits - 1
+        kind = waits.w.kind
+    }
+    return kind
+}
+
+// Everything that waits and goes before this level can be done now.
+def finish_waiting(int level) {
+    repeat until not (last_wait() == wait_sign or last_wait() == wait_early) or level_waiting() < level {
+        w = my.waits - 1
+        my.waits = w
+        choose {
+            when waits.w.kind == wait_sign { do_sign(waits.w.n1) }
+            otherwise {
+                v = my.values - 1
+                fit(v, type_bool)
+                say("    %")
+                say_number(waits.w.n2)
+                say(" = mov ")
+                say_value(v, 0)
+                end_row()
+                begin_row()
+                say_label(waits.w.n3)
+                say(":")
+                end_row()
+                values.v = value(in_steps, waits.w.n2, 0, 0, 0, type_bool)
+            }
+        }
+    }
+}
+
+def level_waiting() -> int {
+    w = my.waits - 1
+    return waits.w.level
+}
+
+// A value is complete. A - or a not in front of it can be done.
+def got_value() {
+    repeat until last_wait() != wait_front {
+        w = my.waits - 1
+        my.waits = w
+        v = my.values - 1
+        choose {
+            when waits.w.n1 == 1 {
+                fit(v, type_bool)
+                one_to_one("not", type_bool)
+            }
+            when values.v.form == in_source { values.v.n3 = 1 - values.v.n3 }
+            when values.v.type == type_float { one_to_one("negf", type_float) }
+            otherwise {
+                fit(v, type_int)
+                begin_step(1)
+                say("sub 0 ")
+                say_value(v, 0)
+                my.values = my.values - 1
+                end_step(1, type_int)
+            }
+        }
+    }
+    my.wants_value = false
+}
+
+
+// Paths: tail   it.kind   tokens.last.length   source.3   my.at
+
+// Inside `each map as me`, far is me.far
+def is_field_of_item(int start, int length) -> bool {
+    found = false
+    g = my.each_group
+    when g >= 0 { found = field_at(groups.g.type, start, length) >= 0 }
+    return found
+}
+
+def item_field_type(int start, int length) -> int {
+    g = my.each_group
+    f = field_at(groups.g.type, start, length)
+    return fields.f.type
+}
+
+// all.yes = false is about everyone, but only if yes is no variable
+def is_for_all(int g, int start, int length) -> bool {
+    return field_at(groups.g.type, start, length) >= 0 and local_at(start, length) < 0
+}
+
+def less_of(int one, int other) -> int {
+    when other < one { one = other }
+    return one
+}
+
+def read_path() {
+    t = my.at
+    start = tokens.t.start
+    length = tokens.t.length
+    here = path(to_nothing, -1, row_only, start, length, 0, 0, type_none)
+    mine = local_at(start, length)
+    fixed = constant_at(start, length)
+    forward()
+    choose {
+        when mine >= 0 {
+            here.leads = to_local
+            here.which = mine
+            here.type = locals.mine.type
+        }
+        when fixed >= 0 {
+            here.leads = to_constant
+            here.which = fixed
+            here.type = constants.fixed.type
+        }
+        when is_field_of_item(start, length) {
+            here = path(to_local, 0, row_only, my.item_start, my.item_length, start, length, item_field_type(start, length))
+        }
+        otherwise {
+            g = group_at(start, length)
+            when g >= 0 {
+                here.leads = to_memory
+                here.which = g
+                here.type = groups.g.type
+                when not groups.g.is_single {
+                    here.row = row_all
+                    next = my.at + 1
+                    next = less_of(next, count(tokens) - 1)
+                    when is_here(".") and not is_for_all(g, tokens.next.start, tokens.next.length) {
+                        forward()
+                        r = my.at
+                        here.row = row_name
+                        here.row_start = tokens.r.start
+                        here.row_length = tokens.r.length
+                        when tokens.r.kind == kind_int { here.row = row_digit }
+                        when here.row == row_name {
+                            index = local_at(tokens.r.start, tokens.r.length)
+                            choose {
+                                when index < 0 { wrong("a row is a number, or a variable that is an int") }
+                                otherwise { when locals.index.type != type_int { wrong("a row must be an int") } }
+                            }
+                        }
+                        forward()
+                    }
+                }
+            }
+        }
+    }
+    when is_here(".") and here.leads != to_nothing and here.field_length == 0 {
+        forward()
+        f = my.at
+        found = field_at(here.type, tokens.f.start, tokens.f.length)
+        choose {
+            when found < 0 { wrong("there is no field with this name") }
+            otherwise {
+                here.field = tokens.f.start
+                here.field_length = tokens.f.length
+                here.type = fields.found.type
+            }
+        }
+        forward()
+        when is_here(".") { wrong("a layout inside a layout is not built yet here") }
+    }
+}
+
+def say_memory(int g, int k, int field, int field_length) {
+    say_part(groups.g.start, groups.g.length)
+    choose {
+        when field_length > 0 {
+            say(".")
+            say_part(field, field_length)
+        }
+        when groups.g.type >= first_shape {
+            say(".")
+            say_field(groups.g.type, k)
+        }
+        otherwise { }
+    }
+}
+
+def say_row() {
+    choose {
+        when here.row == row_only { say("0") }
+        otherwise { say_part(here.row_start, here.row_length) }
+    }
+}
+
+def check_row() {
+    when here.row == row_name or here.row == row_digit {
+        g = here.which
+        say("    check ")
+        say_part(groups.g.start, groups.g.length)
+        say(" ")
+        say_row()
+        end_row()
+    }
+}
+
+// Reads what the path leads to
+def push_path() {
+    choose {
+        when here.leads == to_local { push(in_name, here.row_start, here.row_length, here.field, here.field_length, here.type) }
+        when here.leads == to_constant {
+            c = here.which
+            push(in_source, constants.c.from, constants.c.size, constants.c.minus, 0, constants.c.type)
+        }
+        when here.leads == to_memory and here.row != row_all {
+            check_row()
+            many = width(here.type)
+            first = my.steps + 1
+            count k below many {
+                begin_step(1)
+                say("get ")
+                say_memory(here.which, k, here.field, here.field_length)
+                say(" ")
+                say_row()
+                end_row()
+                my.steps = my.steps + 1
+            }
+            push(in_steps, first, 0, 0, 0, here.type)
+        }
+        otherwise { wrong("nobody knows this name, or it needs a row") }
+    }
+}
+
+// The words that are a value by themselves
+def push_word() -> int {
+    found = -1
+    when is_here("true") { found = 1 }
+    when is_here("false") { found = 0 }
+    return found
+}
+
+def letter_here() -> int {
+    found = -1
+    when is_here("newline") { found = 10 }
+    when is_here("tab") { found = 9 }
+    when is_here("quote") { found = 34 }
+    when is_here("carriage_return") { found = 13 }
+    return found
+}
+
+
+// Expressions. Either a value is wanted, or there is one and a sign can come.
+
+def begin_paren(int kind, int a) {
+    push_wait(kind, a, my.values, 0, 0)
+    my.open = my.open + 1
+    my.wants_value = true
+}
+
+def take_value() {
+    t = my.at
+    choose {
+        when is_here("-") {
+            push_wait(wait_front, 2, 0, 0, 9)
+            forward()
+        }
+        when is_here("not") {
+            push_wait(wait_front, 1, 0, 0, 9)
+            forward()
+        }
+        when is_here("(") {
+            forward()
+            begin_paren(wait_paren, 0)
+        }
+        when is_here(")") and last_wait() > wait_paren { my.wants_value = false }        // a function that wants nothing
+        when kind_here() == kind_int or kind_here() == kind_float {
+            type = type_int
+            when kind_here() == kind_float { type = type_float }
+            push(in_source, tokens.t.start, tokens.t.length, 0, 0, type)
+            forward()
+            got_value()
+        }
+        when kind_here() == kind_text {
+            push(as_words, tokens.t.start, tokens.t.length, 0, 0, type_text)
+            forward()
+            got_value()
+        }
+        when push_word() >= 0 {
+            push(as_number, push_word(), 0, 0, 0, type_bool)
+            forward()
+            got_value()
+        }
+        when letter_here() >= 0 {
+            push(as_number, letter_here(), 0, 0, 0, type_byte)
+            forward()
+            got_value()
+        }
+        when is_here("count") and is_next("(") {
+            forward()
+            forward()
+            group_name()
+            g = here.which
+            when g >= 0 {
+                begin_step(1)
+                say("count ")
+                say_part(groups.g.start, groups.g.length)
+                end_step(1, type_int)
+            }
+            expect(")")
+            got_value()
+        }
+        when is_here("part") and is_next("(") {
+            forward()
+            forward()
+            group_name()
+            expect(",")
+            begin_paren(wait_part, here.which)
+        }
+        when can_be_name() and is_next("(") {
+            made = type_here()
+            called = function_at(tokens.t.start, tokens.t.length)
+            given = given_here()
+            forward()
+            forward()
+            choose {
+                when made >= first_shape { begin_paren(wait_make, made) }
+                when called >= 0 { begin_paren(wait_call, called) }
+                when given > 0 { begin_paren(wait_given, given) }
+                otherwise { wrong("there is no function with this name") }
+            }
+        }
+        when can_be_name() {
+            read_path()
+            push_path()
+            got_value()
+        }
+        otherwise { wrong("expected a value") }
+    }
+}
+
+def do_given(int given) {
+    v = my.values - 1
+    type = values.v.type
+    choose {
+        when given <= 2 {
+            before = v - 1
+            fit(before, type_int)
+            fit(v, type_int)
+            when given == 1 { two_to_one("rest", type_int, false) }
+            when given == 2 { two_to_one("luck", type_float, false) }
+        }
+        when given == 3 {
+            fit(v, type_float)
+            one_to_one("root", type_float)
+        }
+        when given == 4 {
+            fit(v, type_int)
+            one_to_one("float", type_float)
+        }
+        when given == 5 and type == type_byte { one_to_one("mov", type_int) }
+        when given == 5 {
+            fit(v, type_float)
+            one_to_one("int", type_int)
+        }
+        otherwise {
+            fit(v, type_int)
+            one_to_one("byte", type_byte)
+        }
+    }
+}
+
+// All that is between ( and ) is there. Its values are the last ones.
+def close_paren() {
+    w = my.waits - 1
+    my.waits = w
+    my.open = my.open - 1
+    kind = waits.w.kind
+    base = waits.w.n2
+    many = my.values - base
+    a = waits.w.n1
+    choose {
+        when kind == wait_paren { when many != 1 { wrong("one value goes in here") } }
+        when kind == wait_given {
+            choose {
+                when a <= 2 and many != 2 or a > 2 and many != 1 { wrong("this function wants another number of values") }
+                otherwise { do_given(a) }
+            }
+        }
+        when kind == wait_part {
+            choose {
+                when many != 2 { wrong("part wants the memory, where it begins and how long it is") }
+                otherwise {
+                    begin_step(2)
+                    say("part ")
+                    say_part(groups.a.start, groups.a.length)
+                    count k below 2 {
+                        v = base + k
+                        say(" ")
+                        say_value(v, 0)
+                    }
+                    my.values = base
+                    end_step(2, type_text)
+                }
+            }
+        }
+        when kind == wait_make {
+            i = a - first_shape
+            choose {
+                when many != shapes.i.fields { wrong("this layout has another number of fields") }
+                otherwise {
+                    count k below many {
+                        v = base + k
+                        f = shapes.i.first + k
+                        fit(v, fields.f.type)
+                    }
+                    first = my.steps + 1
+                    count k below many {
+                        v = base + k
+                        begin_step(1)
+                        say("mov ")
+                        say_value(v, 0)
+                        end_row()
+                        my.steps = my.steps + 1
+                    }
+                    my.values = base
+                    push(in_steps, first, 0, 0, 0, a)
+                }
+            }
+        }
+        otherwise {
+            choose {
+                when many != functions.a.params { wrong("this function wants another number of values") }
+                otherwise {
+                    count k below many {
+                        v = base + k
+                        p = functions.a.first + k
+                        fit(v, params.p.type)
+                    }
+                    returns = functions.a.returns
+                    when returns == type_none { may_change() }
+                    add call_made(my.function, a) to calls
+                    choose {
+                        when returns == type_none { begin_row() }
+                        otherwise { begin_step(width(returns)) }
+                    }
+                    say("call ")
+                    say_part(functions.a.start, functions.a.length)
+                    count k below many { say_all(base + k) }
+                    my.values = base
+                    end_step(width(returns), returns)
+                }
+            }
+        }
+    }
+}
+
+def take_sign() {
+    sign = sign_here()
+    choose {
+        when sign >= 11 {
+            level = level_of(sign)
+            finish_waiting(level)
+            v = my.values - 1
+            fit(v, type_bool)
+            my.steps = my.steps + 1
+            my.labels = my.labels + 1
+            say("    %")
+            say_number(my.steps)
+            say(" = mov ")
+            say_value(v, 0)
+            end_row()
+            when sign == 11 { say("    unless %") }
+            when sign == 12 { say("    if %") }
+            say_number(my.steps)
+            say(" go ")
+            say_label(my.labels)
+            end_row()
+            my.values = my.values - 1
+            push_wait(wait_early, sign, my.steps, my.labels, level)
+            forward()
+            my.wants_value = true
+        }
+        when sign > 0 {
+            level = level_of(sign)
+            finish_waiting(level)
+            push_wait(wait_sign, sign, 0, 0, level)
+            forward()
+            my.wants_value = true
+        }
+        when is_here(")") and my.open > 0 {
+            finish_waiting(0)
+            forward()
+            close_paren()
+            got_value()
+        }
+        when is_here(",") and my.open > 0 {
+            finish_waiting(0)
+            forward()
+            my.wants_value = true
+        }
+        otherwise {
+            finish_waiting(0)
+            my.goes_on = false
+            when my.open > 0 { wrong("expected ')'") }
+        }
+    }
+}
+
+// Reads one expression. It is the only value then, number 0
+def expression() {
+    my.values = 0
+    my.waits = 0
+    my.open = 0
+    my.wants_value = true
+    my.goes_on = true
+    repeat until not my.goes_on {
+        choose {
+            when my.wants_value { take_value() }
+            otherwise { take_sign() }
+        }
+    }
+}
+
+
+// Statements
+
+def may_change() {
+    f = my.function
+    when functions.f.returns != type_none { wrong("a function that gives something back cannot change memory") }
+    when my.each_group >= 0 { wrong("inside each, only the row itself can change here") }
+}
+
+def new_labels(int many) { my.labels = my.labels + many }
+
+def open(int kind, int top, int after, int end, int test) {
+    b = my.blocks
+    blocks.b = open_block(kind, top, after, end, test, 0, 0, 0, my.locals, false)
+    my.blocks = b + 1
+}
+
+def go(int label) {
+    say("    go ")
+    say_label(label)
+    end_row()
+}
+
+// if %3 go L4
+def jump(text how, int label) {
+    begin_row()
+    say(how)
+    say(" ")
+    say_value(0, 0)
+    say(" go ")
+    say_label(label)
+    end_row()
+}
+
+def put_label(int label) {
+    begin_row()
+    say_label(label)
+    say(":")
+    end_row()
+}
+
+def say_line() {
+    t = my.at
+    when tokens.t.line != my.line {
+        my.line = tokens.t.line
+        say("  @")
+        say_number(my.line)
+        end_row()
+    }
+}
+
+def new_local(int start, int length, int type) {
+    when constant_at(start, length) >= 0 or group_at(start, length) >= 0 { wrong("this name is already taken") }
+    i = my.locals
+    locals.i = named_type(start, length, type)
+    my.locals = i + 1
+}
+
+// name = mov value, for all numbers of value 0
+def move_to(int start, int length, int field, int field_length) {
+    type = values.0.type
+    count k below width(type) {
+        begin_row()
+        say_part(start, length)
+        when field_length > 0 {
+            say(".")
+            say_part(field, field_length)
+        }
+        when type == type_text or type >= first_shape {
+            say(".")
+            say_field(type, k)
+        }
+        say(" = mov ")
+        say_value(0, k)
+        end_row()
+    }
+}
+
+def assign() {
+    can_have_name(my.at)
+    read_path()
+    aim = here
+    expect("=")
+    expression()
+    when aim.leads != to_nothing { fit(0, aim.type) }
+    choose {
+        when aim.leads == to_nothing {
+            when values.0.form == as_words { fit(0, type_text) }
+            when values.0.type == type_none { wrong("this function gives nothing back") }
+            new_local(aim.row_start, aim.row_length, values.0.type)
+            move_to(aim.row_start, aim.row_length, 0, 0)
+        }
+        when aim.leads == to_local { move_to(aim.row_start, aim.row_length, aim.field, aim.field_length) }
+        when aim.leads == to_constant { wrong("a constant stays what it is") }
+        otherwise {
+            may_change()
+            here = aim
+            g = aim.which
+            check_row()
+            when aim.row == row_all {
+                my.steps = my.steps + 1
+                new_labels(1)
+                say("    %")
+                say_number(my.steps)
+                say(" = each ")
+                say_part(groups.g.start, groups.g.length)
+                say(" ")
+                say_label(my.labels)
+                end_row()
+            }
+            count k below width(aim.type) {
+                say("    put ")
+                say_memory(g, k, aim.field, aim.field_length)
+                say(" ")
+                choose {
+                    when aim.row == row_all {
+                        say("%")
+                        say_number(my.steps)
+                    }
+                    otherwise { say_row() }
+                }
+                say(" ")
+                say_value(0, k)
+                end_row()
+            }
+            when aim.row == row_all {
+                say("    done ")
+                say_label(my.labels)
+                end_row()
+            }
+        }
+    }
+}
+
+def begin_case(int kind, int end) {
+    expression()
+    fit(0, type_bool)
+    new_labels(1)
+    jump("unless", my.labels)
+    open(kind, 0, my.labels, end, 0)
+    expect("{")
+}
+
+def begin_repeat() {
+    forward()
+    expect("until")
+    new_labels(2)
+    top = my.labels - 1
+    end = my.labels
+    put_label(top)
+    expression()
+    fit(0, type_bool)
+    jump("if", end)
+    open(block_repeat, top, 0, end, 0)
+    expect("{")
+}
+
+// count i below 4 { }     count i from 1 to 4 { }
+def begin_count() {
+    forward()
+    t = my.at
+    forward()
+    my.steps = my.steps + 2
+    at = my.steps - 1
+    last = my.steps
+    new_labels(2)
+    top = my.labels - 1
+    end = my.labels
+    my.values = 0
+    choose {
+        when is_here("from") {
+            forward()
+            expression()
+            fit(0, type_int)
+        }
+        otherwise { push(as_number, 0, 0, 0, 0, type_int) }
+    }
+    say("    %")
+    say_number(at)
+    say(" = mov")
+    say_all(0)
+    end_row()
+    is_below = is_here("below")
+    when not is_below and not is_here("to") { wrong("say how far it counts: below 4, or from 1 to 4") }
+    forward()
+    expression()
+    fit(0, type_int)
+    say("    %")
+    say_number(last)
+    say(" = mov")
+    say_all(0)
+    end_row()
+    my.values = 0
+    push(in_steps, at, 0, 0, 0, type_int)
+    push(in_steps, last, 0, 0, 0, type_int)
+    choose {
+        when is_below { two_to_one("lt", type_bool, false) }
+        otherwise { two_to_one("le", type_bool, false) }
+    }
+    jump("unless", end)
+    put_label(top)
+    open(block_count, top, 0, end, 0)
+    b = my.blocks - 1
+    blocks.b.n1 = at
+    blocks.b.n2 = last
+    blocks.b.is_below = is_below
+    new_local(tokens.t.start, tokens.t.length, type_int)
+    begin_row()
+    say_part(tokens.t.start, tokens.t.length)
+    say(" = mov %")
+    say_number(at)
+    end_row()
+    expect("{")
+}
+
+// in order tokens as one at i where one.kind == 3 { }
+def begin_order() {
+    forward()
+    expect("order")
+    group_name()
+    g = here.which
+    expect("as")
+    item = my.at
+    can_have_name(item)
+    forward()
+    place = -1
+    when is_here("at") {
+        forward()
+        place = my.at
+        forward()
+    }
+    new_labels(4)
+    top = my.labels - 3
+    after = my.labels - 2
+    test = my.labels - 1
+    end = my.labels
+    my.steps = my.steps + 1
+    row = my.steps
+    say("    %")
+    say_number(row)
+    say(" = mov 0")
+    end_row()
+    go(test)
+    put_label(top)
+    open(block_order, top, after, end, test)
+    b = my.blocks - 1
+    blocks.b.n1 = row
+    blocks.b.n2 = g
+    when g >= 0 {
+        type = groups.g.type
+        new_local(tokens.item.start, tokens.item.length, type)
+        count k below width(type) {
+            begin_row()
+            say_part(tokens.item.start, tokens.item.length)
+            when type >= first_shape {
+                say(".")
+                say_field(type, k)
+            }
+            say(" = get ")
+            say_memory(g, k, 0, 0)
+            say(" %")
+            say_number(row)
+            end_row()
+        }
+    }
+    when place >= 0 {
+        new_local(tokens.place.start, tokens.place.length, type_int)
+        begin_row()
+        say_part(tokens.place.start, tokens.place.length)
+        say(" = mov %")
+        say_number(row)
+        end_row()
+    }
+    when is_here("where") {
+        forward()
+        expression()
+        fit(0, type_bool)
+        jump("unless", after)
+    }
+    expect("{")
+}
+
+// each map as me at i where me.far > 3 { far = 3 }
+// Everybody sees all others as they were. So what is new is kept apart, and put back when all are done.
+def begin_each() {
+    may_change()
+    forward()
+    item = my.at
+    group_name()
+    g = here.which
+    named = is_here("as")
+    when named {
+        forward()
+        item = my.at
+        forward()
+    }
+    place = -1
+    when is_here("at") {
+        forward()
+        place = my.at
+        forward()
+    }
+    new_labels(2)
+    after = my.labels - 1
+    end = my.labels
+    my.steps = my.steps + 1
+    row = my.steps
+    open(block_each, 0, after, end, 0)
+    b = my.blocks - 1
+    blocks.b.n1 = row
+    blocks.b.n2 = g
+    when g >= 0 {
+        type = groups.g.type
+        say("    %")
+        say_number(row)
+        say(" = each ")
+        say_part(groups.g.start, groups.g.length)
+        say(" ")
+        say_label(end)
+        end_row()
+        when type < first_shape { wrong("each is only built for layouts here") }
+        when groups.g.is_single { wrong("each is for many, and here is only one") }
+        when named { new_local(tokens.item.start, tokens.item.length, type) }
+        my.each_group = g
+        my.item_start = tokens.item.start
+        my.item_length = tokens.item.length
+        number = count(news) + 1
+        add kept_new(number, g) to news
+        count k below width(type) {
+            begin_row()
+            say_part(tokens.item.start, tokens.item.length)
+            say(".")
+            say_field(type, k)
+            say(" = get ")
+            say_memory(g, k, 0, 0)
+            say(" %")
+            say_number(row)
+            end_row()
+        }
+    }
+    when place >= 0 {
+        new_local(tokens.place.start, tokens.place.length, type_int)
+        begin_row()
+        say_part(tokens.place.start, tokens.place.length)
+        say(" = mov %")
+        say_number(row)
+        end_row()
+    }
+    when is_here("where") {
+        forward()
+        expression()
+        fit(0, type_bool)
+        jump("unless", after)
+    }
+    expect("{")
+}
+
+def say_new(int number) {
+    say("new")
+    say_number(number)
+    say("_")
+}
+
+def end_each(int b) {
+    g = blocks.b.n2
+    row = blocks.b.n1
+    number = count(news)
+    my.each_group = -1
+    put_label(blocks.b.after)
+    count k below width(groups.g.type) {
+        say("    put ")
+        say_new(number)
+        say(".")
+        say_field(groups.g.type, k)
+        say(" %")
+        say_number(row)
+        say(" ")
+        say_part(my.item_start, my.item_length)
+        say(".")
+        say_field(groups.g.type, k)
+        end_row()
+    }
+    say("    done ")
+    say_label(blocks.b.end)
+    end_row()
+    new_labels(1)
+    my.steps = my.steps + 2
+    say("    %")
+    say_number(my.steps - 1)
+    say(" = each ")
+    say_part(groups.g.start, groups.g.length)
+    say(" ")
+    say_label(my.labels)
+    end_row()
+    count k below width(groups.g.type) {
+        say("    %")
+        say_number(my.steps)
+        say(" = get ")
+        say_new(number)
+        say(".")
+        say_field(groups.g.type, k)
+        say(" %")
+        say_number(my.steps - 1)
+        end_row()
+        say("    put ")
+        say_memory(g, k, 0, 0)
+        say(" %")
+        say_number(my.steps - 1)
+        say(" %")
+        say_number(my.steps)
+        end_row()
+    }
+    say("    done ")
+    say_label(my.labels)
+    end_row()
+}
+
+// The memory for that comes behind all functions, because only then we know how many there are.
+def write_news() {
+    in order news as one {
+        g = one.group
+        say("memory ")
+        say_new(one.number)
+        say(" ")
+        add quote to out
+        say_part(groups.g.start, groups.g.length)
+        say(", new")
+        add quote to out
+        say(" of main = ")
+        say_part(groups.g.many_start, groups.g.many_length)
+        say(" by item")
+        end_row()
+        say_fields(groups.g.type)
+    }
+}
+
+// load source from "a", 1, ".txt" otherwise { }     save out to path otherwise { }
+def begin_file(bool is_load) {
+    may_change()
+    forward()
+    group_name()
+    g = here.which
+    choose {
+        when is_load { expect("from") }
+        otherwise { expect("to") }
+    }
+    more = true
+    repeat until not more {
+        expression()
+        when values.0.form == as_words { fit(0, type_text) }
+        choose {
+            when values.0.type == type_text { say("    piece text") }
+            otherwise {
+                fit(0, type_int)
+                say("    piece int")
+            }
+        }
+        say_all(0)
+        end_row()
+        more = is_here(",")
+        when more { forward() }
+    }
+    my.values = 0
+    begin_step(1)
+    when is_load { say("load ") }
+    when not is_load { say("save ") }
+    when g >= 0 { say_part(groups.g.start, groups.g.length) }
+    end_step(1, type_bool)
+    new_labels(1)
+    jump("if", my.labels)
+    open(block_file, 0, my.labels, 0, 0)
+    expect("otherwise")
+    expect("{")
+}
+
+def do_add() {
+    may_change()
+    forward()
+    expression()
+    expect("to")
+    group_name()
+    g = here.which
+    when g >= 0 {
+        type = groups.g.type
+        is_words = values.0.type == type_text and type == type_byte
+        when values.0.form == as_words { when values.0.n2 == 1 { is_words = false } }
+        choose {
+            when is_words {
+                fit(0, type_text)
+                say("    addtext ")
+            }
+            otherwise {
+                fit(0, type)
+                say("    append ")
+            }
+        }
+        say_part(groups.g.start, groups.g.length)
+        say_all(0)
+        end_row()
+        when not groups.g.is_room { wrong("only a room can get more") }
+    }
+}
+
+def do_clear() {
+    may_change()
+    forward()
+    group_name()
+    g = here.which
+    when g >= 0 {
+        choose {
+            when groups.g.is_room {
+                say("    setcount ")
+                say_part(groups.g.start, groups.g.length)
+                say(" 0")
+            }
+            otherwise {
+                say("    reset ")
+                say_part(groups.g.start, groups.g.length)
+            }
+        }
+        end_row()
+    }
+}
+
+def do_return() {
+    forward()
+    f = my.function
+    when functions.f.returns == type_none { wrong("this function gives nothing back") }
+    expression()
+    fit(0, functions.f.returns)
+    say("    ret")
+    say_all(0)
+    end_row()
+    my.has_returned = true
+}
+
+def do_stop() {
+    forward()
+    t = my.at
+    when kind_here() != kind_text { wrong("say why it stops, in quotes") }
+    say("    stop ")
+    say_quoted(tokens.t.start, tokens.t.length)
+    end_row()
+    forward()
+}
+
+// step 5 = add step 5 and 1
+def one_more(int step) {
+    say("    %")
+    say_number(step)
+    say(" = add %")
+    say_number(step)
+    say(" 1")
+    end_row()
+}
+
+// if a is smaller than b, or the same, go on at the label
+def go_if(text how, int a, int b, int label) {
+    my.values = 0
+    push(in_steps, a, 0, 0, 0, type_int)
+    push(in_steps, b, 0, 0, 0, type_int)
+    two_to_one(how, type_bool, false)
+    jump("if", label)
+}
+
+def close_block() {
+    b = my.blocks - 1
+    my.blocks = b
+    kind = blocks.b.kind
+    top = blocks.b.top
+    after = blocks.b.after
+    end = blocks.b.end
+    row = blocks.b.n1
+    my.locals = blocks.b.locals
+    forward()
+    when kind == block_def {
+        f = my.function
+        when not my.has_returned and functions.f.returns != type_none { wrong("this function must return something at the end") }
+        when not my.has_returned { say("    ret")
+            end_row() }
+        end_row()
+    }
+    when kind == block_when or kind == block_file { put_label(after) }
+    when kind == block_choose { put_label(end) }
+    when kind == block_case {
+        go(end)
+        put_label(after)
+    }
+    when kind == block_each and my.each_group >= 0 { end_each(b) }
+    when kind == block_repeat {
+        go(top)
+        put_label(end)
+    }
+    when kind == block_count {
+        choose {
+            when blocks.b.is_below {
+                one_more(row)
+                go_if("lt", row, blocks.b.n2, top)
+            }
+            otherwise {
+                go_if("eq", row, blocks.b.n2, end)
+                one_more(row)
+                go(top)
+            }
+        }
+        put_label(end)
+    }
+    when kind == block_order {
+        g = blocks.b.n2
+        put_label(after)
+        one_more(row)
+        put_label(blocks.b.test)
+        my.steps = my.steps + 1
+        many = my.steps
+        say("    %")
+        say_number(many)
+        say(" = count ")
+        when g >= 0 { say_part(groups.g.start, groups.g.length) }
+        end_row()
+        go_if("lt", row, many, top)
+        put_label(end)
+    }
+}
+
+def is_in_choose() -> bool {
+    out_of = false
+    when my.blocks > 0 {
+        b = my.blocks - 1
+        out_of = blocks.b.kind == block_choose
+    }
+    return out_of
+}
+
+def statement() {
+    say_line()
+    b = my.blocks - 1
+    when my.has_returned and (not is_here("}") or blocks.b.kind != block_def) { wrong("return must be the last line of a function") }
+    choose {
+        when is_here("}") { close_block() }
+        when is_in_choose() {
+            choose {
+                when is_here("when") {
+                    forward()
+                    begin_case(block_case, blocks.b.end)
+                }
+                otherwise {
+                    expect("otherwise")
+                    expect("{")
+                    open(block_other, 0, 0, 0, 0)
+                }
+            }
+        }
+        when can_be_name() and (is_next("=") or is_next(".")) { assign() }
+        when can_be_name() and is_next("(") and not (is_here("return") or is_here("when") or is_here("add")) { expression() }
+        when is_here("when") {
+            forward()
+            begin_case(block_when, 0)
+        }
+        when is_here("choose") {
+            forward()
+            expect("{")
+            new_labels(1)
+            open(block_choose, 0, 0, my.labels, 0)
+        }
+        when is_here("repeat") { begin_repeat() }
+        when is_here("count") { begin_count() }
+        when is_here("in") { begin_order() }
+        when is_here("each") { begin_each() }
+        when is_here("add") { do_add() }
+        when is_here("clear") { do_clear() }
+        when is_here("return") { do_return() }
+        when is_here("stop") { do_stop() }
+        when is_here("load") { begin_file(true) }
+        when is_here("save") { begin_file(false) }
+        otherwise { wrong("this is not built yet here") }
+    }
+    skip_lines()
+}
+
+
+// What is not in a function
+
+def read_constant() {
+    t = my.at
+    can_have_name(t)
+    forward()
+    expect("=")
+    minus = 0
+    when is_here("-") {
+        minus = 1
+        forward()
+    }
+    n = my.at
+    type = type_int
+    when kind_here() == kind_float { type = type_float }
+    when kind_here() != kind_int and kind_here() != kind_float { wrong("a constant must be a plain number") }
+    add known_constant(tokens.t.start, tokens.t.length, tokens.n.start, tokens.n.length, minus, type) to constants
+    forward()
+}
+
+def read_layout() {
+    t = my.at
+    can_have_name(t)
+    forward()
+    expect("{")
+    skip_lines()
+    first = count(fields)
+    repeat until is_here("}") or is_at_end() {
+        type = type_here()
+        when type == type_none or type >= type_byte { wrong("a field is an int, float or bool here") }
+        forward()
+        f = my.at
+        can_have_name(f)
+        add named_type(tokens.f.start, tokens.f.length, type) to fields
+        forward()
+        skip_lines()
+    }
+    add shape(tokens.t.start, tokens.t.length, first, count(fields) - first) to shapes
+    forward()
+}
+
+def say_type(int type) {
+    when type == type_int { say("int") }
+    when type == type_float { say("float") }
+    when type == type_bool { say("bool") }
+    when type == type_byte { say("byte") }
+}
+
+def say_fields(int type) {
+    choose {
+        when type >= first_shape {
+            i = type - first_shape
+            count k below shapes.i.fields {
+                f = shapes.i.first + k
+                begin_row()
+                say_type(fields.f.type)
+                say(" ")
+                say_part(fields.f.start, fields.f.length)
+                end_row()
+            }
+        }
+        otherwise {
+            begin_row()
+            say_type(type)
+            end_row()
+        }
+    }
+}
+
+def read_group() {
+    t = my.at
+    can_have_name(t)
+    forward()
+    expect("=")
+    is_room = is_here("room")
+    when is_room {
+        forward()
+        expect("for")
+    }
+    many = my.at
+    is_single = kind_here() != kind_int
+    when not is_single { forward() }
+    type = type_here()
+    when type == type_none { wrong("nobody knows this type") }
+    forward()
+    begins = -1
+    minus = false
+    when is_here("(") {
+        forward()
+        when is_here("-") {
+            minus = true
+            forward()
+        }
+        begins = my.at
+        when kind_here() != kind_int and kind_here() != kind_float { wrong("memory begins with a plain number here") }
+        forward()
+        expect(")")
+    }
+    by_field = false
+    when is_here(",") {
+        forward()
+        expect("packed")
+        expect("by")
+        by_field = is_here("field")
+        forward()
+        when is_here(",") { wrong("this is not built yet here") }
+    }
+    when group_at(tokens.t.start, tokens.t.length) >= 0 { wrong("there are two memories with this name") }
+    add known_group(tokens.t.start, tokens.t.length, type, is_single, is_room, tokens.many.start, tokens.many.length) to groups
+    say("memory ")
+    say_part(tokens.t.start, tokens.t.length)
+    say(" ")
+    say_quoted(tokens.t.start, tokens.t.length)
+    say(" of main = ")
+    choose {
+        when is_single { say("1") }
+        otherwise { say_part(tokens.many.start, tokens.many.length) }
+    }
+    say(" by ")
+    when by_field { say("field") }
+    when not by_field { say("item") }
+    when is_room { say(" room") }
+    when begins >= 0 {
+        say(" start ")
+        when minus { say("-") }
+        say_part(tokens.begins.start, tokens.begins.length)
+        when type == type_float and tokens.begins.kind == kind_int { say(".0") }
+    }
+    end_row()
+    say_fields(type)
+}
+
+def read_memory() {
+    when not is_here("{") { wrong("memory that has a name of its own is not built yet here") }
+    forward()
+    skip_lines()
+    repeat until is_here("}") or is_at_end() {
+        read_group()
+        skip_lines()
+    }
+    forward()
+}
+
+// def name(int a, text b) -> int
+def read_promise() {
+    t = my.at
+    can_have_name(t)
+    forward()
+    expect("(")
+    first = count(params)
+    repeat until is_here(")") or is_at_end() {
+        type = type_here()
+        when type == type_none { wrong("nobody knows this type") }
+        forward()
+        p = my.at
+        can_have_name(p)
+        add named_type(tokens.p.start, tokens.p.length, type) to params
+        forward()
+        when is_here(",") { forward() }
+    }
+    forward()
+    returns = type_none
+    when is_here("->") {
+        forward()
+        returns = type_here()
+        when returns == type_none { wrong("nobody knows this type") }
+        forward()
+    }
+    when function_at(tokens.t.start, tokens.t.length) >= 0 { wrong("two functions with one name are not built yet here") }
+    add known_function(tokens.t.start, tokens.t.length, first, count(params) - first, returns, tokens.t.line, false) to functions
+}
+
+def say_numbers(int type, bool with_name, int start, int length) {
+    count k below width(type) {
+        last = count(out) - 1
+        when out.last != "(" { say(" ") }
+        choose {
+            when with_name {
+                say_part(start, length)
+                when type == type_text or type >= first_shape {
+                    say(".")
+                    say_field(type, k)
+                }
+            }
+            when type == type_text { say("int") }
+            when type >= first_shape {
+                i = type - first_shape
+                f = shapes.i.first + k
+                say_type(fields.f.type)
+            }
+            otherwise { say_type(type) }
+        }
+    }
+}
+
+def write_function() {
+    t = my.at
+    f = function_at(tokens.t.start, tokens.t.length)
+    my.function = f
+    my.steps = 0
+    my.labels = 0
+    my.locals = 0
+    my.line = -1
+    my.has_returned = false
+    my.each_group = -1
+    say("def ")
+    say_part(tokens.t.start, tokens.t.length)
+    say(" ")
+    say_quoted(tokens.t.start, tokens.t.length)
+    say(" (")
+    count k below functions.f.params {
+        p = functions.f.first + k
+        new_local(params.p.start, params.p.length, params.p.type)
+        say_numbers(params.p.type, true, params.p.start, params.p.length)
+    }
+    say(") -> (")
+    say_numbers(functions.f.returns, false, 0, 0)
+    say(") in main")
+    end_row()
+    repeat until is_here("{") or is_at_end() { my.at = my.at + 1 }
+    open(block_def, 0, 0, 0, 0)
+    forward()
+    skip_lines()
+    repeat until my.blocks == 0 or is_at_end() { statement() }
+    when my.blocks > 0 { wrong("a { has no }") }
+}
+
+// Three times from front to back: what things look like, then what there is, and then what it does. So the order in the source does not matter.
+def go_through(int turn) {
+    my.at = 0
+    skip_lines()
+    repeat until is_at_end() {
+        choose {
+            when is_here("constant") {
+                forward()
+                when turn == 1 { read_constant() }
+                when turn > 1 { repeat until kind_here() == kind_newline or is_at_end() { forward() } }
+            }
+            when is_here("layout") {
+                forward()
+                when turn == 1 { read_layout() }
+                when turn > 1 { skip_block() }
+            }
+            when is_here("memory") {
+                forward()
+                when turn == 2 { read_memory() }
+                when turn != 2 { skip_block() }
+            }
+            when is_here("def") {
+                forward()
+                when turn == 2 { read_promise() }
+                choose {
+                    when turn == 3 { write_function() }
+                    otherwise { skip_block() }
+                }
+            }
+            otherwise { wrong("expected constant, layout, memory or def") }
+        }
+        skip_lines()
+    }
+}
+
+// Registers belong to a function for ever, so no function may end up in itself. A function is done when all that it calls are done.
+def nobody_calls_himself() {
+    changed = true
+    repeat until not changed {
+        changed = false
+        count f below count(functions) {
+            when not functions.f.is_done {
+                ready = true
+                in order calls as call where call.from == f {
+                    other = call.to
+                    when not functions.other.is_done { ready = false }
+                }
+                when ready {
+                    functions.f.is_done = true
+                    changed = true
+                }
+            }
+        }
+    }
+    in order functions as one where not one.is_done {
+        when count(complaint) == 0 {
+            wrong("this function ends up calling itself")
+            my.trouble_line = one.line
+        }
+    }
+}
+
+def compile(text from, text into) {
+    read(from)
+    when now.state == failed {
+        add "this cannot be read" to complaint
+        my.trouble_line = now.line
+    }
+    say("middle 1")
+    end_row()
+    end_row()
+    when count(complaint) == 0 { go_through(1) }
+    when count(complaint) == 0 { go_through(2) }
+    end_row()
+    when count(complaint) == 0 { go_through(3) }
+    when count(complaint) == 0 { nobody_calls_himself() }
+    write_news()
+    when count(complaint) > 0 {
+        clear out
+        say("line ")
+        say_number(my.trouble_line)
+        say(": ")
+        say_trouble()
+        end_row()
+    }
+    save out to into otherwise { stop "cannot write the answer" }
+}
+
+def say_trouble() { add part(complaint, 0, count(complaint)) to out }
+
+def start() { compile("program.tiny", "program.middle") }

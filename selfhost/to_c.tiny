@@ -1,0 +1,787 @@
+// Our language in the middle goes in, C comes out. It is only for what selfhost/compile.tiny writes.
+//
+// Every step is one line in C, and what it does is in runtime.h. The C is ugly, and a C compiler does not mind.
+//     %5 = add %3 1       becomes     $5 = do_add($3, 1);
+//     put map.far i 7     becomes     at$map$far(v$i) = 7;
+
+layout word {
+    int start
+    int length
+}
+layout column {                 // one field of one memory
+    int owner
+    int start
+    int length
+    bool is_byte
+}
+layout known_memory {
+    int start
+    int length
+    int first
+    int columns
+    int room_start
+    int room_length
+    bool by_field
+    bool is_room
+    int begins                  // where the number starts that it begins with, or -1
+    int begins_length
+}
+layout progress {
+    int at                      // in the source
+    int line                    // of tiny
+    int equals                  // which word is the =, or -1
+    int function                // where its name is
+    int function_length
+    int most                    // the highest %
+    int next                    // which column
+}
+
+memory {
+    source  = room for 16000000 byte
+    words   = room for 5000 word            // of this line
+    names   = room for 5000 word            // of this function
+    memories = room for 3000 known_memory
+    columns = room for 9000 column
+    out     = room for 32000000 byte
+    now     = progress
+}
+
+def say(text letters) { add letters to out }
+
+def say_part(int start, int length) { add part(source, start, length) to out }
+
+def say_number(int number) {
+    size = 1
+    repeat until number / size < 10 { size = size * 10 }
+    repeat until size == 0 {
+        add as_byte(48 + rest(number / size, 10)) to out
+        size = size / 10
+    }
+}
+
+def end_row() { add newline to out }
+
+// Cuts the next line in words. What is in quotes is one word.
+def read_line() {
+    clear words
+    now.equals = -1
+    size = count(source)
+    ready = false
+    in_word = false
+    in_quotes = false
+    skips = false
+    repeat until ready {
+        at = now.at
+        ends = at >= size
+        letter = as_byte(10)
+        when not ends { letter = source.at }
+        choose {
+            when letter == newline { ready = true }
+            when skips { skips = false }
+            when in_quotes and letter == "\" { skips = true }
+            when letter == quote {
+                when not in_word { add word(at, 0) to words }
+                in_word = true
+                in_quotes = not in_quotes
+            }
+            when letter == " " and not in_quotes { in_word = false }
+            when not in_word {
+                add word(at, 0) to words
+                in_word = true
+            }
+            otherwise { }
+        }
+        when in_word and not ready {
+            last = count(words) - 1
+            words.last.length = at - words.last.start + 1
+        }
+        now.at = at + 1
+    }
+    in order words as one at i {
+        when part(source, one.start, one.length) == "=" and now.equals < 0 { now.equals = i }
+    }
+}
+
+def is_word(int w, text wanted) -> bool {
+    return w < count(words) and part(source, words.w.start, words.w.length) == wanted
+}
+
+def first_letter(int w) -> byte {
+    letter = as_byte(0)
+    when w < count(words) {
+        at = words.w.start
+        letter = source.at
+    }
+    return letter
+}
+
+def digits_at(int start, int length) -> int {
+    out_of = 0
+    count k below length {
+        at = start + k
+        when source.at >= "0" and source.at <= "9" { out_of = out_of * 10 + as_int(source.at) - 48 }
+    }
+    return out_of
+}
+
+def has_dot(int start, int length) -> bool {
+    found = false
+    count k below length {
+        at = start + k
+        when source.at == "." { found = true }
+    }
+    return found
+}
+
+// map.far becomes map$far
+def say_with_dollars(int start, int length) {
+    count k below length {
+        at = start + k
+        choose {
+            when source.at == "." { add "$" to out }
+            otherwise { add source.at to out }
+        }
+    }
+}
+
+// A register or a number
+def say_value(int w) {
+    letter = first_letter(w)
+    start = words.w.start
+    length = words.w.length
+    choose {
+        when letter == "%" {
+            say("$")
+            say_part(start + 1, length - 1)
+        }
+        when letter == "-" or (letter >= "0" and letter <= "9") {
+            choose {
+                when has_dot(start, length) {
+                    say("bits(")
+                    say_part(start, length)
+                    say("f)")
+                }
+                otherwise {
+                    say("(")
+                    say_part(start, length)
+                    say(")")
+                }
+            }
+        }
+        otherwise {
+            say("v$")
+            say_with_dollars(start, length)
+        }
+    }
+}
+
+def say_word(int w) { say_part(words.w.start, words.w.length) }
+
+// "map", line
+def say_where(int w) {
+    say(", ")
+    add quote to out
+    say_word(w)
+    add quote to out
+    say(", ")
+    say_number(now.line)
+}
+
+def memory_at(int w) -> int {
+    found = -1
+    in order memories as one at i {
+        when part(source, one.start, one.length) == part(source, words.w.start, words.w.length) { found = i }
+    }
+    return found
+}
+
+// at$map$far(     for column c of memory m
+def say_place(int m, int c) {
+    say("at$")
+    say_part(memories.m.start, memories.m.length)
+    when columns.c.length > 0 {
+        say("$")
+        say_part(columns.c.start, columns.c.length)
+    }
+    say("(")
+}
+
+
+// Memory
+
+def read_memory() {
+    m = count(memories)
+    start = words.1.start
+    length = words.1.length
+    by_field = false
+    is_room = false
+    begins = -1
+    begins_length = 0
+    room_start = 0
+    room_length = 0
+    // of main = 9 by item room start 5     but what it is called in quotes comes first
+    in order words as one at w {
+        before = w - 1
+        when w > 3 {
+            when is_word(before, "=") {
+                room_start = one.start
+                room_length = one.length
+            }
+            when is_word(before, "by") { by_field = is_word(w, "field") }
+            when is_word(w, "room") { is_room = true }
+            when is_word(before, "start") {
+                begins = one.start
+                begins_length = one.length
+            }
+        }
+    }
+    first = count(columns)
+    more = true
+    repeat until not more {
+        at = now.at
+        more = false
+        when at < count(source) { more = source.at == " " }
+        when more {
+            read_line()
+            is_byte = is_word(0, "byte")
+            choose {
+                when count(words) > 1 { add column(m, words.1.start, words.1.length, is_byte) to columns }
+                otherwise { add column(m, 0, 0, is_byte) to columns }
+            }
+        }
+    }
+    add known_memory(start, length, first, count(columns) - first, room_start, room_length, by_field, is_room, begins, begins_length) to memories
+}
+
+def say_kind(int c) {
+    choose {
+        when columns.c.is_byte { say("uint8_t ") }
+        otherwise { say("int32_t ") }
+    }
+}
+
+def say_name(int m) { say_part(memories.m.start, memories.m.length) }
+
+def write_memory(int m) {
+    first = memories.m.first
+    is_plain = columns.first.length == 0
+    when not is_plain and not memories.m.by_field { say("static struct { ") }
+    count k below memories.m.columns {
+        c = first + k
+        choose {
+            when is_plain or memories.m.by_field {
+                say("static ")
+                say_kind(c)
+                say("m$")
+                say_name(m)
+                when not is_plain {
+                    say("$")
+                    say_part(columns.c.start, columns.c.length)
+                }
+                say("[")
+                say_part(memories.m.room_start, memories.m.room_length)
+                say("];")
+                end_row()
+            }
+            otherwise {
+                say_kind(c)
+                say("f$")
+                say_part(columns.c.start, columns.c.length)
+                say("; ")
+            }
+        }
+    }
+    when not is_plain and not memories.m.by_field {
+        say("} m$")
+        say_name(m)
+        say("[")
+        say_part(memories.m.room_start, memories.m.room_length)
+        say("];")
+        end_row()
+    }
+    count k below memories.m.columns {
+        c = first + k
+        say("#define ")
+        say_place(m, c)
+        say("i) m$")
+        say_name(m)
+        when not is_plain and memories.m.by_field {
+            say("$")
+            say_part(columns.c.start, columns.c.length)
+        }
+        say("[i]")
+        when not is_plain and not memories.m.by_field {
+            say(".f$")
+            say_part(columns.c.start, columns.c.length)
+        }
+        end_row()
+    }
+    say("enum { room$")
+    say_name(m)
+    say(" = ")
+    say_part(memories.m.room_start, memories.m.room_length)
+    say(" };")
+    end_row()
+    say("static int32_t n$")
+    say_name(m)
+    choose {
+        when memories.m.is_room { say(" = 0;") }
+        otherwise {
+            say(" = room$")
+            say_name(m)
+            say(";")
+        }
+    }
+    end_row()
+    // as it was in the beginning
+    say("static void begin$")
+    say_name(m)
+    say("(void) { for (int32_t i = 0; i < room$")
+    say_name(m)
+    say("; i++) { ")
+    count k below memories.m.columns {
+        say_place(m, first + k)
+        say("i) = ")
+        choose {
+            when memories.m.begins >= 0 { say_begins(m) }
+            otherwise { say("0") }
+        }
+        say("; ")
+    }
+    say("} }")
+    end_row()
+}
+
+def say_begins(int m) {
+    choose {
+        when has_dot(memories.m.begins, memories.m.begins_length) {
+            say("bits(")
+            say_part(memories.m.begins, memories.m.begins_length)
+            say("f)")
+        }
+        otherwise { say_part(memories.m.begins, memories.m.begins_length) }
+    }
+}
+
+
+// Functions:   def visit "visit" (i steps) -> (int) in main
+
+def say_head(bool with_results) {
+    say("static void f$")
+    say_word(1)
+    say("(")
+    params = 0
+    results = 0
+    part_of = 0                                     // 0 before, 1 in the params, 2 between, 3 in the results
+    in order words as one at w {
+        when w >= 3 {
+            start = one.start
+            length = one.length
+            when source.start == "(" {
+                part_of = part_of + 1
+                start = start + 1
+                length = length - 1
+            }
+            end = start + length - 1
+            closes = false
+            when length > 0 { closes = source.end == ")" }
+            when closes { length = length - 1 }
+            when part_of == 1 and length > 0 {
+                when params > 0 { say(", ") }
+                say("int32_t v$")
+                say_with_dollars(start, length)
+                params = params + 1
+            }
+            when part_of == 3 and length > 0 { results = results + 1 }
+            when closes { part_of = part_of + 1 }
+        }
+    }
+    when params == 0 { say("void") }
+    say(")")
+    when with_results {
+        say(";")
+        end_row()
+        count k below results {
+            say("static int32_t r$")
+            say_word(1)
+            say("$")
+            say_number(k)
+            say(";")
+            end_row()
+        }
+    }
+}
+
+// Every register gets a line in C before the function begins to work. A name can be written more than once.
+def collect() {
+    clear names
+    now.most = 0
+    begin = now.at
+    ready = false
+    repeat until ready {
+        read_line()
+        when is_word(0, "def") or is_word(0, "memory") or now.at >= count(source) { ready = true }
+        when not ready and now.equals > 0 {
+            count w below now.equals {
+                choose {
+                    when first_letter(w) == "%" {
+                        number = digits_at(words.w.start, words.w.length)
+                        when number > now.most { now.most = number }
+                    }
+                    when not is_kept(w) { add word(words.w.start, words.w.length) to names }
+                    otherwise { }
+                }
+            }
+        }
+    }
+    now.at = begin
+}
+
+def is_kept(int w) -> bool {
+    found = false
+    in order names as one { when part(source, one.start, one.length) == part(source, words.w.start, words.w.length) { found = true } }
+    return found
+}
+
+// Is this one of the params? They are in the first line already.
+def is_param(int head, int head_end, int start, int length) -> bool {
+    found = false
+    count at from head to head_end - length {
+        when part(source, at, length) == part(source, start, length) {
+            before = at - 1
+            behind = at + length
+            when (source.before == " " or source.before == "(") and (source.behind == " " or source.behind == ")") { found = true }
+        }
+    }
+    return found
+}
+
+def say_values(int from, bool comma) {
+    needs = comma
+    count w from from to count(words) - 1 {
+        when needs { say(", ") }
+        say_value(w)
+        needs = true
+    }
+}
+
+def write_step() {
+    e = now.equals
+    o = e + 1                                       // the word that says what to do
+    a = o + 1
+    b = o + 2
+    d = o + 3
+    say("    ")
+    choose {
+        when is_word(o, "get") {
+            say_value(0)
+            say(" = at$")
+            say_with_dollars(words.a.start, words.a.length)
+            say("(")
+            say_value(b)
+            say(");")
+        }
+        when is_word(o, "put") {
+            say("at$")
+            say_with_dollars(words.a.start, words.a.length)
+            say("(")
+            say_value(b)
+            say(") = ")
+            say_value(d)
+            say(";")
+        }
+        when is_word(o, "count") {
+            say_value(0)
+            say(" = n$")
+            say_word(a)
+            say(";")
+        }
+        when is_word(o, "setcount") {
+            say("n$")
+            say_word(a)
+            say(" = ")
+            say_value(b)
+            say(";")
+        }
+        when is_word(o, "check") {
+            say("check(")
+            say_value(b)
+            say(", n$")
+            say_word(a)
+            say_where(a)
+            say(");")
+        }
+        when is_word(o, "append") {
+            m = memory_at(a)
+            say_full(a)
+            say("1")
+            say_full_end(a)
+            count k below memories.m.columns {
+                say_place(m, memories.m.first + k)
+                say("n$")
+                say_word(a)
+                say(") = ")
+                say_value(b + k)
+                say("; ")
+            }
+            say("n$")
+            say_word(a)
+            say("++;")
+        }
+        when is_word(o, "addtext") {
+            say_full(a)
+            say_value(d)
+            say_full_end(a)
+            say("memmove(m$")
+            say_word(a)
+            say(" + n$")
+            say_word(a)
+            say(", at_place(")
+            say_value(b)
+            say("), (size_t)")
+            say_value(d)
+            say("); n$")
+            say_word(a)
+            say(" += ")
+            say_value(d)
+            say(";")
+        }
+        when is_word(o, "reset") {
+            say("begin$")
+            say_word(a)
+            say("();")
+        }
+        when is_word(o, "words") {
+            say_value(0)
+            say(" = place(")
+            say_word(a)
+            say("); ")
+            say_value(1)
+            say(" = (int32_t)sizeof ")
+            say_word(a)
+            say(" - 1;")
+        }
+        when is_word(o, "part") {
+            say("inside_part(")
+            say_value(b)
+            say(", ")
+            say_value(d)
+            say(", n$")
+            say_word(a)
+            say_where(a)
+            say("); ")
+            say_value(0)
+            say(" = place(m$")
+            say_word(a)
+            say(" + ")
+            say_value(b)
+            say("); ")
+            say_value(1)
+            say(" = ")
+            say_value(d)
+            say(";")
+        }
+        when is_word(o, "go") {
+            say("goto ")
+            say_word(a)
+            say(";")
+        }
+        when is_word(o, "if") or is_word(o, "unless") {
+            say("if (")
+            when is_word(o, "unless") { say("!") }
+            say_value(a)
+            say(") goto ")
+            say_word(d)
+            say(";")
+        }
+        when is_word(o, "each") {
+            say("for (int32_t i$ = 0, all$ = n$")
+            say_word(a)
+            say("; i$ < all$; i$++) { ")
+            say_value(0)
+            say(" = i$;")
+        }
+        when is_word(o, "done") {
+            say_word(a)
+            say(":; }")
+        }
+        when is_word(o, "call") {
+            say("f$")
+            say_word(a)
+            say("(")
+            say_values(b, false)
+            say(");")
+            count k below e {
+                say(" ")
+                say_value(k)
+                say(" = r$")
+                say_word(a)
+                say("$")
+                say_number(k)
+                say(";")
+            }
+        }
+        when is_word(o, "ret") {
+            count k from a to count(words) - 1 {
+                say("r$")
+                say_part(now.function, now.function_length)
+                say("$")
+                say_number(k - a)
+                say(" = ")
+                say_value(k)
+                say("; ")
+            }
+            say("return;")
+        }
+        when is_word(o, "piece") {
+            say("piece_")
+            say_word(a)
+            say("(")
+            say_values(b, false)
+            say(");")
+        }
+        when is_word(o, "load") {
+            m = memory_at(a)
+            say_value(0)
+            say(" = load(m$")
+            say_word(a)
+            say(", &n$")
+            say_word(a)
+            say(", room$")
+            say_word(a)
+            choose {
+                when memories.m.is_room { say(", 1);") }
+                otherwise { say(", 0);") }
+            }
+        }
+        when is_word(o, "save") {
+            say_value(0)
+            say(" = save(m$")
+            say_word(a)
+            say(", n$")
+            say_word(a)
+            say(");")
+        }
+        when is_word(o, "stop") {
+            say("stop(")
+            say_number(now.line)
+            say(", ")
+            say_word(a)
+            say(");")
+        }
+        when e < 0 {                                // L4:
+            say_word(0)
+            say(";")
+        }
+        otherwise {
+            say_value(0)
+            say(" = do_")
+            say_word(o)
+            say("(")
+            say_values(a, false)
+            when is_word(o, "div") or is_word(o, "rest") {
+                say(", ")
+                say_number(now.line)
+            }
+            say(");")
+        }
+    }
+    end_row()
+}
+
+// full(how many more, n$map, room$map, "map", line);
+def say_full(int w) { say("full(") }
+
+def say_full_end(int w) {
+    say(", n$")
+    say_word(w)
+    say(", room$")
+    say_word(w)
+    say_where(w)
+    say("); ")
+}
+
+def write_function() {
+    say_head(false)
+    end_row()
+    say("{")
+    end_row()
+    now.function = words.1.start
+    now.function_length = words.1.length
+    head = words.3.start
+    head_end = now.at - 1
+    collect()
+    count k from 1 to now.most {
+        say("    int32_t $")
+        say_number(k)
+        say(" = 0;")
+        end_row()
+    }
+    in order names as one where not is_param(head, head_end, one.start, one.length) {
+        say("    int32_t v$")
+        say_with_dollars(one.start, one.length)
+        say(" = 0;")
+        end_row()
+    }
+    more = true
+    repeat until not more {
+        begin = now.at
+        more = begin < count(source)
+        when more {
+            read_line()
+            choose {
+                when is_word(0, "def") or is_word(0, "memory") {
+                    more = false
+                    now.at = begin
+                }
+                when first_letter(0) == "@" { now.line = digits_at(words.0.start, words.0.length) }
+                when count(words) > 0 { write_step() }
+                otherwise { }
+            }
+        }
+    }
+    say("}")
+    end_row()
+    end_row()
+}
+
+def start() {
+    load source from "program.middle" otherwise { stop "there is no program.middle" }
+    say("#include ")
+    add quote to out
+    say("runtime.h")
+    add quote to out
+    end_row()
+    has_start = false
+    repeat until now.at >= count(source) {
+        read_line()
+        when is_word(0, "memory") { read_memory() }
+        when is_word(0, "def") {
+            say_head(true)
+            when is_word(1, "start") { has_start = true }
+        }
+    }
+    count m below count(memories) { write_memory(m) }
+    now.at = 0
+    repeat until now.at >= count(source) {
+        read_line()
+        when is_word(0, "def") { write_function() }
+    }
+    say("static void begin_all(void)")
+    end_row()
+    say("{")
+    end_row()
+    in order memories as one at m where one.begins >= 0 {
+        say("    begin$")
+        say_name(m)
+        say("();")
+        end_row()
+    }
+    say("}")
+    end_row()
+    when has_start {
+        say("int main(void) { begin_all(); f$start(); return 0; }")
+        end_row()
+    }
+    save out to "program.c" otherwise { stop "cannot write program.c" }
+}

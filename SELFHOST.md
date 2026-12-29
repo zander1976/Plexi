@@ -1,58 +1,52 @@
-# Writing tiny in tiny
+# Tiny in tiny
 
-Done when the compiler, compiled by itself, writes exactly the same C as the version that compiled it.
-We keep C as the output: every machine has a C compiler, and it does the optimizing.
+**29 December 2026: it works, for a small part of tiny.** The compiler in `selfhost/` is written in tiny and compiles itself. What comes out is the same, byte for byte.
 
-## The idea: no recursion
+```
+sh selfhost/build.sh                 needs only a C compiler. No Python
+sh selfhost/build.sh a.tiny a        compiles a program
+python3 selfhost.py                  the same on the slow machine, vm.py
+```
 
-Compilers normally walk a tree with functions that call themselves, which tiny does not allow.
-We may not need it. Store the tree as a flat group, with children always before their parent:
+## How the chain goes
 
-    a + b * 2      ->      0: a    1: b    2: 2    3: * (1, 2)    4: + (0, 3)
+    compile.tiny  --Python-->  A  --A compiles compile.tiny-->  B  --B compiles compile.tiny-->  C          B and C are the same
 
-Then "visit children first" is just `in order nodes`. It is also how tiny wants games written: plain
-groups, visited front to back. If the compiler is pleasant to write this way, that is good evidence
-for the language. If it is not, we want to know early.
+| Part | What it does | Lines of tiny |
+|---|---|---|
+| `examples/lexer.tiny` | letters to words. It was there already, and did not have to change | 242 |
+| `selfhost/compile.tiny` | words to our language in the middle | about 2,100 |
+| `selfhost/to_c.tiny` | our language in the middle to C | about 800 |
+| `selfhost/runtime.h` | the only C that a person wrote: one small function for each step | 164 |
+| `selfhost/seed/` | the C that tiny made of itself. A new computer begins with this | |
 
-| Step    | In Python now              | In tiny                                                      |
-|---------|----------------------------|--------------------------------------------------------------|
-| lexer   | done                       | done, `examples/lexer.tiny`                                  |
-| parser  | methods calling each other | `in order tokens`, with a stack of unfinished things         |
-| checker | walks the tree             | `in order nodes`, each node writes its type into a group     |
-| C out   | builds nested strings      | `in order nodes`, one C variable per node: `int t3 = t1 * t2;` |
+## Is it any good?
 
-The last row gives ugly C, but the C compiler should remove the extra variables. `measure.py` will
-tell us if that is wrong.
+- **150 random programs** do exactly the same as when Python compiles them. 25 of them also as C. The contests keep their contracts. It says no to 26 wrong programs, all but one at the same line as Python.
+- Its own source was damaged in 60 ways, and it always came to an end, with an answer or with a no.
+- The C it makes is as fast as the C from Python: sorting a million numbers takes 2.56 ms and 2.54 ms, the way to the beer 0.96 and 1.13.
+- It compiles its own 2,350 lines to C in about 8 ms. The Python compiler needs 120. That is not quite fair, because it checks less.
 
-Two places need care:
-- `and` / `or` must not run the right side too early. The parser puts a marker node between the two sides.
-- The Python checker visits a function when it is first called. In tiny: collect all signatures first,
-  then repeat "does this touch memory?" until nothing changes. The C header already declares every
-  function, so the order they are written in does not matter.
+## What it cannot do yet
 
-## What the language is missing
+It knows `constant`, `layout`, `memory`, `def`, `when`, `choose`, `repeat`, `count`, `in order`, `each`, `add`, `clear`, `load`, `save`, `stop`, and int, float, bool, byte and text. All in one file.
 
-Needed, in this order:
-1. Done: `repeat until question { }`, for closing several unfinished things on one token, searching for a name.
-2. Adding text to bytes (`add "return " to out`), today only one byte at a time.
-3. Done: `save out to path otherwise { }`, the partner of `load`.
-4. Writing an int as digits, for line numbers and counts.
-5. A `start` that receives the file name, so no C `main` is needed.
+It does not know: more than one file, messages, `together`, stories, promises, `vec3` and `mat4`, layouts in layouts, `find`, `remove`, `sum`, `touching`, `near by`, `named by`, two functions with one name, and
+the GPU. It says so, with the line. So **none of the games can be compiled by it**, and Python is still the real compiler. It also does not run `each` on many cores.
 
-Done because games wanted them: `!=`, `-1` where a float is expected, `clear boxes`. Still missing: dividing ints.
+It checks less. It finds wrong types, wrong names, functions that call themselves, and who may change memory. There may be programs that Python refuses and this one takes. Its messages are shorter.
 
-Already enough: stacks (`stack.place = n` with a counter), names (`part(...) == part(...)`), enums (constants).
-A name table can be a plain search at first. Make it fast when it is measured to be slow.
+## No recursion, and that was fine
 
-## Steps
+Compilers usually walk a tree with functions that call themselves, and tiny does not allow that. The plan was to keep the tree as a flat group. It turned out that no tree is needed: the compiler reads the words
+three times from front to back, and what is not finished waits in a row of memory. There are three of those rows: values, signs that wait for their right side, and blocks that wait for their `}`.
 
-1. Add the four that are left to the Python compiler, each with tests.
-2. Parser in tiny. Check it like the lexer: same tree as Python on random programs, and planted bugs caught.
-3. C out in tiny, reading the Python checker's result. The C text will differ from Python's, so
-   compare what the programs do: `test_language.py` and `test_game.py` must pass.
-4. Checker in tiny. Same error message and line on every case in `test_language.py`.
-5. Join them: Python builds compiler A, A builds B, B builds C. B and C must be the same, byte for byte.
-6. Keep B's C output in the repo, so a new machine needs only a C compiler. Then Python can go.
+What was missing in the language was one thing: `add "return " to out`, all letters of a text behind each other in a room for bytes. Now it is there for everybody.
+What was annoying: a field and a variable cannot have the same name in a path, so `values.a.form` did not work with a field called `a`. And text cannot hold a quote, so that is `add quote to out`.
 
-Until step 5, every language change is made twice. So settle the syntax we are unsure of first,
-and let games decide it.
+## Next
+
+1. More of the language, in the order in which it pays: more than one file, then `vec3`, `find` and `remove`, then messages and `together`. After each one: does it still make itself?
+2. When it can compile `meadow`, the smallest game with all ideas, compare every bit like `test_vm.py` does.
+3. The rest of the checks, with the same words as Python. `test_language.py` has them all.
+4. Only then can Python go.

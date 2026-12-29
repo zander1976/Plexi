@@ -192,6 +192,13 @@ class Add:
 
 
 @dataclass
+class AddText:          # all letters of a text, behind each other in a room for bytes
+    memory: str
+    value: object
+    line: int
+
+
+@dataclass
 class Load:
     memory: str
     path: list          # of text and int

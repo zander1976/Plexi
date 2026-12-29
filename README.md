@@ -49,7 +49,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 test_game.py                   the games play out the same in both packings
 
 Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `prove.py`. The older games need SDL2. Village, keg, jam, orcs, fireflies and learn need nothing else on a Mac, and elsewhere raylib. `measure.py` also counts cache
-misses if valgrind is installed. `SELFHOST.md` is the plan for writing tiny in tiny.
+misses if valgrind is installed. `SELFHOST.md` tells how far tiny in tiny is: it compiles itself, but no games yet.
 `TUTORIAL.md` explains the language from the beginning, and `test_tutorial.py` checks every example in it.
 `LEARNED.md` is what building games taught us, and what hurts most.
 
@@ -496,6 +496,7 @@ take that time, which memory each line really uses, and whether packing somethin
     save everything to "saved/quick" otherwise { ... }
 
 - Works for a group, one single thing, or `everything`. Bytes stay as they are, so those can be text.
+- `add "hello" to out` puts all letters behind each other in a `room for` bytes. That is how a program makes text, and `save` writes it.
 - A file name is text and ints behind each other. A game runs in its own folder, so start from there.
 - If anything is wrong, `otherwise` runs and memory has not changed. The file can be missing, too big, damaged,
   or made for other fields. Those last two are also reported.
@@ -574,6 +575,6 @@ including index checks.
 
 ## Not built yet
 
-The parser, checker and C writer in tiny. Printing, recursion with a limit, `many` for functions in tiny, and scratch memory.
+A compiler in tiny for all of tiny: the one in `selfhost/` knows a part. Printing, recursion with a limit, `many` for functions in tiny, and scratch memory.
 In 3D: pictures on things, shapes from a file, smooth light and real shadows. Everything has one flat color.
 Int overflow wraps around silently.

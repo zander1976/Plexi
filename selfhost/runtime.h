@@ -1,0 +1,164 @@
+/* What a program from selfhost/to_c.tiny needs from C. One small function for each step of our language in the middle, see compiler/middle.py.
+ * Every register is a number of 32 bits. If it is a float, these functions know that. */
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static inline float F(int32_t bits) { float x; memcpy(&x, &bits, 4); return x; }
+static inline int32_t bits(float x) { int32_t b; memcpy(&b, &x, 4); return b; }
+
+static inline int32_t do_mov(int32_t a) { return a; }
+static inline int32_t do_add(int32_t a, int32_t b) { return (int32_t)((uint32_t)a + (uint32_t)b); }
+static inline int32_t do_sub(int32_t a, int32_t b) { return (int32_t)((uint32_t)a - (uint32_t)b); }
+static inline int32_t do_mul(int32_t a, int32_t b) { return (int32_t)((uint32_t)a * (uint32_t)b); }
+static inline int32_t do_lt(int32_t a, int32_t b) { return a < b; }
+static inline int32_t do_le(int32_t a, int32_t b) { return a <= b; }
+static inline int32_t do_eq(int32_t a, int32_t b) { return a == b; }
+static inline int32_t do_ne(int32_t a, int32_t b) { return a != b; }
+static inline int32_t do_addf(int32_t a, int32_t b) { return bits(F(a) + F(b)); }
+static inline int32_t do_subf(int32_t a, int32_t b) { return bits(F(a) - F(b)); }
+static inline int32_t do_mulf(int32_t a, int32_t b) { return bits(F(a) * F(b)); }
+static inline int32_t do_divf(int32_t a, int32_t b) { return bits(F(a) / F(b)); }
+static inline int32_t do_ltf(int32_t a, int32_t b) { return F(a) < F(b); }
+static inline int32_t do_lef(int32_t a, int32_t b) { return F(a) <= F(b); }
+static inline int32_t do_eqf(int32_t a, int32_t b) { return F(a) == F(b); }
+static inline int32_t do_nef(int32_t a, int32_t b) { return F(a) != F(b); }
+static inline int32_t do_negf(int32_t a) { return bits(-F(a)); }
+static inline int32_t do_root(int32_t a) { return bits(sqrtf(F(a))); }
+static inline int32_t do_not(int32_t a) { return !a; }
+static inline int32_t do_float(int32_t a) { return bits((float)a); }
+static inline int32_t do_byte(int32_t a) { return a < 0 ? 0 : a > 255 ? 255 : a; }
+
+static inline int32_t do_int(int32_t a)
+{
+    float x = F(a);
+    return x >= 2147483648.0f ? INT32_MAX : x <= -2147483648.0f ? INT32_MIN : x == x ? (int32_t)x : 0;
+}
+
+static inline int32_t do_luck(int32_t a, int32_t b)
+{
+    uint32_t x = (uint32_t)a * 2654435761u ^ ((uint32_t)b + 2246822519u) * 3266489917u;
+    x = (x ^ x >> 16) * 2246822507u;
+    x = (x ^ x >> 13) * 3266489909u;
+    x ^= x >> 16;
+    return bits((float)(x >> 8) * 0x1p-24f);
+}
+
+static void by_zero(int line)
+{
+    fprintf(stderr, "line %d: this divides by 0\n", line);
+    exit(1);
+}
+
+static inline int32_t do_rest(int32_t a, int32_t b, int line)
+{
+    if (b == 0) {
+        by_zero(line);
+    }
+    int32_t rest = b == -1 ? 0 : a % b;
+    return rest != 0 && (rest ^ b) < 0 ? rest + b : rest;
+}
+
+static inline int32_t do_div(int32_t a, int32_t b, int line)
+{
+    if (b == 0) {
+        by_zero(line);
+    }
+    if (b == -1) {
+        return do_sub(0, a);
+    }
+    int32_t rest = a % b;
+    return a / b - (rest != 0 && (rest ^ b) < 0);
+}
+
+/* Memory */
+
+static inline void check(int32_t row, int32_t count, const char *name, int line)
+{
+    if (row < 0 || row >= count) {
+        fprintf(stderr, "line %d: %s.%d does not exist, %s has %d items\n", line, name, row, name, count);
+        exit(1);
+    }
+}
+
+static inline void full(int32_t more, int32_t count, int32_t room, const char *name, int line)
+{
+    if (more > room - count) {
+        fprintf(stderr, "line %d: %s is full, it has room for %d\n", line, name, room);
+        exit(1);
+    }
+}
+
+static void stop(int line, const char *words)
+{
+    fprintf(stderr, "line %d: %s\n", line, words);
+    exit(1);
+}
+
+/* Text is where it begins and how long it is. Where, is how far from this byte, because that fits in a register. */
+static uint8_t here_;
+static inline int32_t place(const void *at) { return (int32_t)((intptr_t)at - (intptr_t)&here_); }
+static inline const uint8_t *at_place(int32_t place) { return (const uint8_t *)((intptr_t)&here_ + place); }
+
+static inline int32_t do_sametext(int32_t a, int32_t a_count, int32_t b, int32_t b_count)
+{
+    return a_count == b_count && memcmp(at_place(a), at_place(b), (size_t)a_count) == 0;
+}
+
+static inline void inside_part(int32_t start, int32_t length, int32_t count, const char *name, int line)
+{
+    if (start < 0 || length < 0 || (int64_t)start + length > count) {
+        fprintf(stderr, "line %d: part(%s, %d, %d) goes outside %s, which has %d bytes\n", line, name, start, length, name, count);
+        exit(1);
+    }
+}
+
+/* Files. The name comes in pieces */
+static char name_[4096];
+static size_t name_size_;
+
+static void piece_text(int32_t start, int32_t count)
+{
+    if (name_size_ + (size_t)count + sizeof ".new" > sizeof name_) {
+        stop(0, "the name of a file is too long");
+    }
+    memcpy(name_ + name_size_, at_place(start), (size_t)count);
+    name_size_ += (size_t)count;
+    name_[name_size_] = 0;
+}
+
+static void piece_int(int32_t number)
+{
+    char digits[16];
+    piece_text(place(digits), snprintf(digits, sizeof digits, "%d", number));
+}
+
+static int32_t load(uint8_t *memory, int32_t *count, int32_t room, int is_room)
+{
+    name_size_ = 0;
+    FILE *file = fopen(name_, "rb");
+    long size = file && fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
+    int32_t good = size >= 0 && (is_room ? size <= room : size == room) && fseek(file, 0, SEEK_SET) == 0;
+    if (good) {
+        good = fread(memory, 1, (size_t)size, file) == (size_t)size;
+        *count = (int32_t)size;
+    }
+    if (file) {
+        fclose(file);
+    }
+    return good;
+}
+
+/* First a new file, that takes the name of the old one when it is complete. */
+static int32_t save(const uint8_t *memory, int32_t count)
+{
+    char fresh[sizeof name_ + 8];
+    snprintf(fresh, sizeof fresh, "%s.new", name_);
+    name_size_ = 0;
+    FILE *file = fopen(fresh, "wb");
+    int32_t good = file && fwrite(memory, 1, (size_t)count, file) == (size_t)count;
+    good = file && fclose(file) == 0 && good;
+    return good && rename(fresh, name_) == 0;
+}

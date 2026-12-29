@@ -32,6 +32,7 @@ class Group:            # living = 10000 enemy, packed by field
     names: object = None    # named by kind and number: the fields that together are a name
     near: object = None     # near by position and kind: where it is, and maybe what it is
     life: object = None     # memory level { ... }: all of that is gone at once, with clear level
+    on_gpu: bool = False    # on gpu: the GPU may work on it, if that is faster
 
 
 @dataclass

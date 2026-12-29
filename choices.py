@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from compiler import CompileError, find_package, read_files
 from compiler.report import goes_outside
 
-SWITCHES = {"search": "TINY_SEARCH", "names": "TINY_NAMES", "near": "TINY_NEAR", "threads": "TINY_THREADS"}
+SWITCHES = {"search": "TINY_SEARCH", "names": "TINY_NAMES", "near": "TINY_NEAR", "threads": "TINY_THREADS", "gpu": "TINY_GPU"}
 
 
 @dataclass

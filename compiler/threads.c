@@ -61,6 +61,9 @@ static void work_on_(job_ *job)
 static void *helper_(void *unused)
 {
     (void)unused;
+#ifdef SMALL_IS_ZERO_
+    small_is_zero_();
+#endif
     pthread_mutex_lock(&pool_.lock);
     while (!pool_.stop) {
         job_ *job = pool_.jobs;

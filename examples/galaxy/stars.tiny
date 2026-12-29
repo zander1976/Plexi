@@ -1,0 +1,58 @@
+// Where the stars are, and how they pull.
+//
+// `on gpu` is the only word here about the GPU. Take it away and nothing changes, except how long it takes.
+
+constant many  = 20000
+constant pull  = 5.4            // how strong
+constant soft  = 40.0           // stars that are very close do not pull harder than this
+
+layout star {
+    vec3 place
+    vec3 speed
+    int  home                   // which of the two galaxies it comes from
+}
+
+memory { all = 20000 star, packed by field, on gpu }
+
+def start() {
+    each all as me at i {
+        home = rest(i, 2)
+        far = 6 + 150 * luck(i, 1) * luck(i, 1)
+        turn = luck(i, 2)
+        way = vec3(space.cosine(turn), space.sine(turn), 0)
+        middle = vec3(330, 270, 0)
+        drift = vec3(9, 5, 0)
+        when home == 1 {
+            middle = vec3(670, 430, 0)
+            drift = vec3(-9, -5, 0)
+        }
+        place = middle + way * far + vec3(0, 0, luck(i, 3) * 12 - 6)
+        round = root(pull * many / 2 * far * far / (far * far * far + 30000))       // fast enough not to fall in
+        speed = drift + vec3(-way.y, way.x, 0) * round
+    }
+}
+
+def update() {
+    each all as me {
+        total = vec3(0, 0, 0)
+        in order all as it {
+            gap = it.place - me.place
+            far = gap.x * gap.x + gap.y * gap.y + gap.z * gap.z + soft
+            total = total + gap / (far * root(far))
+        }
+        away = me.place - main.mouse
+        far = away.x * away.x + away.y * away.y + 400
+        speed = speed + (total * pull + away * (main.push * 1500 / far)) * step
+        place = place + speed * step
+    }
+}
+
+def draw() {
+    raylib.begin(1000, 700, "Galaxy", vec3(0.01, 0.01, 0.04))
+    in order all as it {
+        color = vec3(1, 0.78, 0.5)
+        when it.home == 1 { color = vec3(0.5, 0.75, 1) }
+        raylib.box(it.place - vec3(0.8, 0.8, 0), 1.6, 1.6, color)
+    }
+    raylib.show()
+}

@@ -19,7 +19,7 @@ from pathlib import Path
 
 from choices import Choices
 from compiler import CompileError
-from play import FLAGS, HERE, home, write_c
+from play import FLAGS, HERE, home, on_gpu, write_c
 
 LOOK_EVERY = 0.02       # seconds
 OPEN_ENDS = ["-undefined", "dynamic_lookup"] * (sys.platform == "darwin")    # what is outside is in the window
@@ -112,7 +112,7 @@ class Live:
             return
         for kind, how in (("running", "-O0"), ("full speed", "-O2")):
             library = folder / f"{how[1:]}.so"
-            self.builds.append((kind, subprocess.Popen(["cc", *self.parts.game, "-w", *chosen.flags(), how, "-shared", "-fPIC", *OPEN_ENDS, "-o",
+            self.builds.append((kind, subprocess.Popen(["cc", *self.parts.game, *on_gpu(folder / f"{self.path.stem}.c"), "-w", *chosen.flags(), how, "-shared", "-fPIC", *OPEN_ENDS, "-o",
                                                          str(library)],
                                                         start_new_session=True),
                                 library))

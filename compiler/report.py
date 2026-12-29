@@ -49,6 +49,14 @@ def notes(module):
     return out
 
 
+def who_goes(module):
+    """For memory on gpu: ([(file, line)] that the GPU can do, [(file, line, why)] that it cannot)"""
+    from .emit_c import Emitter
+    emitter = Emitter(module, "x")
+    emitter.source()
+    return list(dict.fromkeys(emitter.gpu.goes)), list(dict.fromkeys(emitter.gpu.stays))        # together makes some functions twice
+
+
 def report(module):
     out = []
     copied = []
@@ -59,7 +67,7 @@ def report(module):
             continue
         count, each = group.count or 1, size_of(group.type, module.layouts)
         out.append(f"{module.shown[name]}: {'inbox for ' if group.is_inbox else 'room for ' if group.is_room else ''}{count:,} {group.type}, {each} bytes each, {count * each:,} bytes, "
-                   f"packed by {group.packing}")
+                   f"packed by {group.packing}{', on gpu' * group.on_gpu}")
         start = 0
         for item in module.layouts.get(group.type, []):
             size = size_of(item.type, module.layouts)
@@ -71,6 +79,10 @@ def report(module):
             start += size
     if copied:
         out.append(f"copied at the start of every together: {', '.join(copied)}")
+    if any(group.on_gpu for group in module.groups.values()):
+        goes, stays = who_goes(module)
+        out += [f"may go to the GPU: {', '.join(f'{file}.tiny line {line}' for file, line in goes) or 'nothing'}"]
+        out += [f"stays on the cores: {file}.tiny line {line}, because it {why}" for file, line, why in stays]
     sizes = {name: (group.count or 1) * size_of(group.type, module.layouts) for name, group in module.groups.items()}
     copies, extra = sum(size for name, size in sizes.items() if name in module.hidden), sum(notes(module).values())
     out.append(f"all together: {sum(sizes.values()) - copies:,} bytes for what is above, {copies:,} for copies and messages that are on their way, "

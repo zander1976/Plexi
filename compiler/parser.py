@@ -237,7 +237,7 @@ class Parser:
         if self.accept("("):
             start = self.expression()
             self.expect(")")
-        packing, box, names, near = "item", None, None, None
+        packing, box, names, near, on_gpu = "item", None, None, None, False
         while self.accept(","):
             if self.accept("touching"):
                 self.expect("by")
@@ -258,13 +258,18 @@ class Parser:
                 if self.accept("and"):
                     near.append(self.name("the field that says what it is").text)
                 continue
+            if self.now.text == "on" and self.now.kind == "name":
+                self.next()
+                self.expect_word("gpu")
+                on_gpu = True
+                continue
             self.expect("packed")
             self.expect("by")
             word = self.name("item or field")
             if word.text not in ("item", "field"):
                 raise CompileError(word.line, "packing is 'by item' or 'by field'")
             packing = word.text
-        return tree.Group(name.text, count, kind.text, packing, start, is_room, is_inbox, name.line, box, names, near)
+        return tree.Group(name.text, count, kind.text, packing, start, is_room, is_inbox, name.line, box, names, near, None, on_gpu)
 
     def story(self):
         self.next()

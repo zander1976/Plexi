@@ -9,6 +9,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 play.py examples/village       gnomes chop trees and build a village in real 3D, and orcs come
     python3 play.py examples/learn         a small network learns to paint a gnome, while you watch
     python3 play.py examples/jam           cars, and three of the same drive away
+    python3 play.py examples/galaxy        twenty thousand stars that all pull each other, on the GPU
     python3 play.py examples/fireflies     six thousand of them, all following each other
     python3 play.py examples/crates        ten thousand crates, a plough, and space to blast them
     python3 play.py examples/pong          play pong, with crates and levels, in nine small files
@@ -27,6 +28,8 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 test_prove.py                  does the prover calculate like the real program?
     python3 report.py examples/crates      where does the time go, and why?
     python3 test_report.py                 does the report count what really happens?
+    python3 bench/gpu.py                   one core, all cores or the GPU: which is fastest for what?
+    python3 test_gpu.py                    does the GPU give the same bits as the cores?
     python3 bench/threads.py               see when running files at the same time helps
     python3 bench/crates.py                how fast a heap of crates moves, next to handwritten C
     python3 test_live.py                   change a game while it runs, and break it on purpose
@@ -73,7 +76,7 @@ and reacts to what it cares about. A new rule never means changing physics or an
 
 text -> `lexer` -> tokens -> `parser` -> tree -> `checker` -> meaning -> `together` -> meaning -> `emit_c` -> C
 
-Each step is one file. Only `emit_c.py` knows about packing. `promises.c`, `files.c`, `everything.c`, `matrix.c`, `names.c`, `near.c`, `order.c`, `threads.c`, `each.c` and
+Each step is one file. Only `emit_c.py` knows about packing. For memory `on gpu`, `emit_gpu.py` writes the same meaning once more for the GPU, and `host/gpu.m` runs it. `promises.c`, `files.c`, `everything.c`, `matrix.c`, `names.c`, `near.c`, `order.c`, `threads.c`, `each.c` and
 `touching.c` are put in front of
 programs that need them. `bench/` holds the handwritten C.
 
@@ -218,6 +221,32 @@ All of them do this at once, on as many cores as help. Inside, a bare name is a 
 `near by place` says where a thing is, so `nearest to` does not have to look at everyone. `near by place and kind` also finds
 what is rare without looking everywhere. Both only change how long it takes (`-DTINY_NEAR=0` looks at all). In a frame with
 6,000 fireflies that all look for each other, this took 45 ms for looking at all on one core, and takes 0.22 ms now.
+
+## On the GPU
+
+```
+memory { all = 20000 star, packed by field, on gpu }
+```
+
+That is all. `each`, and a change of a whole group like `all.place = all.place + all.speed * step`, already say that every item can go at once, and
+that is what a GPU does. The code stays the same, and so does the answer, to the last bit. So tiny can try the cores and the GPU while the
+game runs, and let the fastest do it. It looks again now and then.
+
+- A trip to the GPU takes about 0.1 ms, however small the work is. So few things, or simple things, stay on the cores.
+- `tiny.py` tells which lines may go, and why others stay: sending, adding, putting in order, text, and what touches what are for the cores.
+- If something is wrong (an item that is not there, a broken promise), the GPU changes nothing. The cores do it again and tell you.
+- Numbers closer to 0 than 1.2e-38 are 0 in a program with memory `on gpu`, on the cores too, because a GPU has none of those. In a web page they are still there.
+- `-DTINY_GPU=0` never uses it, `-DTINY_GPU=1` always. It needs a Mac. Everywhere else the cores do it.
+- `report.py`, `machine.py` and `evolve.py` only look at the cores for now.
+
+One step on an M4 Max, in milliseconds (`bench/gpu.py`, and `examples/galaxy`):
+
+| | one core | all cores | GPU |
+|---|---|---|---|
+| move 1,000,000 things | 0.48 | 0.10 | 0.24 |
+| 200 sums for each of 1,000,000 | 64 | 5.9 | 0.34 |
+| 100,000 look for the nearest | 47 | 4.1 | 1.8 |
+| 16,000 all pull each other | 188 | 16 | 4.8 |
 
 ## At the same time
 

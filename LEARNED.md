@@ -50,6 +50,12 @@
   itself. A line like `all.health = all.health - 1 where life > 0` became 3 to 10 times faster when packed by field.
 - **A clock counts.** The usual one on a Mac only counts whole microseconds. Short measurements need the raw one.
 
+- **A GPU can give the same bits.** Everybody says it cannot. It can on this Mac, for + - * / and root, if two sums are never fused into one and if the cores also
+  leave out numbers below 1.2e-38. 3 million pairs of numbers and 12 random programs agree, and so do all weights of a network after 300 steps of learning.
+- **The right answer hides that nothing happened.** Twice the GPU did not understand our code, the cores did the work, and every test said "same bits". Now the
+  tests count how often the GPU really did something.
+- **Know what is in your measurement.** The galaxy seemed ten times too slow. The window for tests sleeps 16 ms to be like a screen, and that was in it.
+
 ## What worked better than expected
 - One rule, only the owner changes memory, was made to keep files apart. It turned out to be what makes `together` safe, and what makes a proof about one
   file a proof about the whole game.

@@ -1,0 +1,26 @@
+// Two galaxies that meet. Every star pulls every other star: 20,000 stars are 400 million pulls for each picture.
+//
+// Hold space to push the stars away from the mouse. R starts again.
+
+use raylib
+use space
+
+constant wide = 1000.0
+constant high = 700.0
+
+memory {
+    over  = bool
+    again = bool
+    mouse = vec3
+    push  = float
+}
+
+def listen() {
+    mouse = raylib.mouse()
+    push = 0
+    when raylib.is_down("space") { push = 1 }
+    again = raylib.is_pressed("r")
+    over = raylib.wants_to_stop()
+}
+
+def draw() { stars.draw() }

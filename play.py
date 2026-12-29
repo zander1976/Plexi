@@ -20,6 +20,7 @@ from compiler import CompileError, emit, find_package, outside_header, understan
 
 HERE = Path(__file__).parent
 FLAGS = ["-std=gnu11", "-ffp-contract=off", "-fwrapv", "-Wall", "-Wextra", "-Wno-unused-parameter", "-pthread"]
+GPU = ["-DTINY_GPU_HERE", "-fobjc-arc", f"-I{HERE / 'host'}", str(HERE / "host/gpu.m"), "-framework", "Metal", "-framework", "Foundation"]
 FUNCTIONS = {"start": [], "update": ["float"]}
 FIELDS = {"controls": ["left", "right", "up", "down", "fire", "luck"], "boxes": ["x", "y", "width", "height", "color"],
           "score": []}
@@ -124,6 +125,11 @@ def write_c(source, name, folder, is_live=False, knows_lines=False, change=None,
                  (host, *headers, *[Path(file).read_text() for file in files]))
 
 
+def on_gpu(file):
+    """What to add when some memory is on gpu. Only a Mac has a gpu.m for now. Everywhere else the cores do it, with the same answer."""
+    return GPU if sys.platform == "darwin" and "TINY_GPU_HERE" in file.read_text() else []
+
+
 def sdl(what):
     done = subprocess.run(["sdl2-config", what], check=True, capture_output=True, text=True)
     return done.stdout.split()
@@ -132,7 +138,7 @@ def sdl(what):
 def build(source, name, folder, extra=(), at=HERE, is_silent=None, change=None):
     parts = write_c(source, name, folder, at=at, is_silent=is_silent, change=change)
     program = folder / name
-    subprocess.run(["cc", *parts.game, "-O2", *extra, *parts.host, *parts.host_flags, "-o", str(program), *parts.libraries],
+    subprocess.run(["cc", *parts.game, *on_gpu(folder / f"{name}.c"), "-O2", *extra, *parts.host, *parts.host_flags, "-o", str(program), *parts.libraries],
                    check=True)
     return program
 

@@ -150,6 +150,23 @@ NEAR = (Path(__file__).parent / "near.c").read_text()
 ORDER = (Path(__file__).parent / "order.c").read_text()
 EACH = (Path(__file__).parent / "each.c").read_text()
 FIND_TOUCHING = (Path(__file__).parent / "touching.c").read_text()
+GPU = (Path(__file__).parent / "gpu.c").read_text()
+SMALL_IS_ZERO = """
+#define SMALL_IS_ZERO_
+enum { GPU_PAGE_ = 16384 };                 /* a GPU shares whole pages of memory with the processor */
+
+/* A GPU has no numbers between 0 and 1.2e-38. So that both always say the same, here those are 0 too. */
+MAYBE static __attribute__((constructor)) void small_is_zero_(void)
+{
+#if defined(__aarch64__)
+    uint64_t how;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(how));
+    __asm__ volatile("msr fpcr, %0" : : "r"(how | 1u << 24));
+#elif defined(__SSE2__)
+    __builtin_ia32_ldmxcsr(__builtin_ia32_stmxcsr() | 0x8040);
+#endif
+}
+"""
 
 
 def c_type(name):
@@ -175,6 +192,10 @@ class Emitter:
         self.promising = {f.name for f in module.functions if f.promises}
         self.searched = {n.memory for n in find_all(module.functions, meaning.InPairs)}
         self.searched |= {n.group for n in find_all(module.functions, meaning.Sum) if n.group}
+        self.gpu = None
+        if any(group.on_gpu for group in module.groups.values()):
+            from .emit_gpu import Kernels
+            self.gpu = Kernels(self)
 
     def uses_near(self, find):
         is_far = isinstance(find, meaning.InOrder) and isinstance(find.nearest, meaning.NearestTo) and find.nearest.within is None
@@ -239,8 +260,12 @@ class Emitter:
             out.append(self.from_file(NEAR, "near.c"))
         if any("numbers_ " in line for line in functions):
             out.append(self.from_file(ORDER, "order.c"))
+        if self.gpu:
+            out.append(SMALL_IS_ZERO)
         if self.uses_threads:
             out.append(self.from_file(THREADS, "threads.c"))
+        if self.gpu and self.gpu.kernels:
+            out += self.gpu_code() + [self.from_file(GPU, "gpu.c")]
         if any("boxes_ " in line for line in functions):
             out.append(self.from_file(EACH, "each.c"))
         if self.searched:
@@ -310,6 +335,17 @@ class Emitter:
         kind = self.module.groups[name].type
         return [f'fprintf(tells_, "%d\\tmessage\\t{name}\\t{sender}", tells_step_);', f"words_of_{kind}_({item});"]
 
+    def gpu_code(self):
+        """Metal builds this when the program runs, so it is a text in the program."""
+        rows = [FunctionEmitter.quoted(line + "\n").replace("\n", "\\n") for line in self.gpu.source().splitlines()]
+        return ["#ifdef TINY_GPU_HERE", "#ifndef TINY_CHECKS", "#define TINY_CHECKS 1", "#endif", "#ifndef TINY_NEAR", "#define TINY_NEAR 1", "#endif",
+                "#define AS_TEXT_(x) #x", "#define THE_TEXT_(x) AS_TEXT_(x)", "static const char gpu_code_[] =",
+                *[f'    "#define {word} " THE_TEXT_({word}) "\\n"' for word in ("TINY_CHECKS", "TINY_NEAR")],
+                *["    " + row for row in rows], "    ;", "#endif", ""]
+
+    def page(self, name):
+        return f"{name}_page_"
+
     def memory_map(self):
         """Tells host/memory.c which field is where. Only used if that is built too."""
         rows = []
@@ -360,6 +396,8 @@ class Emitter:
     def live_doors(self):
         """What host/game.c needs to carry all memory over from one version of the program to the next."""
         stop = "    stop_threads_();" if self.uses_threads else "    /* there are no threads */"
+        if self.gpu and self.gpu.kernels:
+            stop += "\n#ifdef TINY_GPU_HERE\n    gpu_stop_();\n#endif"
         return [f"bool {self.name}_live_keep_(const char *path)", "{",
                 "    const piece_ pieces[] = {{.words = {(const uint8_t *)path, (int32_t)strlen(path)}}};",
                 "    char name[LONGEST_NAME_];",
@@ -378,7 +416,13 @@ class Emitter:
         group = self.module.groups[name]
         kind, count = kept_type(group.type), group.count or 1
         start = self.module.starts[name]
-        if self.by_field(name):
+        if self.gpu and name in self.gpu.memories:
+            columns = " ".join(f"{kept_type(f.type)} {f.name}[{count}];" for f in self.module.layouts[group.type]) if self.by_field(name) else \
+                f"{kind} items[{count}];"
+            begins = f" = {{ .items = {{ [0 ... {count - 1}] = {self.constant(start)} }} }}" if start else ""
+            out = [f"static struct {{ _Alignas(GPU_PAGE_) {columns} }} {self.page(name)}{begins};",
+                   f"#define {name}_data {self.page(name)}{'' if self.by_field(name) else '.items'}"]
+        elif self.by_field(name):
             columns = " ".join(f"{kept_type(f.type)} {f.name}[{count}];" for f in self.module.layouts[group.type])
             out = [f"static _Alignas(64) struct {{ {columns} }} {name}_data;"]
         elif start:
@@ -392,7 +436,7 @@ class Emitter:
                     f"static _Alignas(64) uint8_t {name}_near_notes_[{notes_for_touching(count, size_of(group.type, self.module.layouts))}];"]
         if name in self.near:
             place, kind_field = (group.near + [None])[:2]
-            out += [f"static near_by_ {name}_by_;", f"static _Alignas(64) uint8_t {name}_by_notes_[{notes_for_near(count)}];", f"static vec3 {name}_place_(int32_t row)", "{",
+            out += [f"static near_by_ {name}_by_;", self.near_notes(name, count), f"static vec3 {name}_place_(int32_t row)", "{",
                     f"    return {self.location(name, 'row', [place])};", "}"]
             if kind_field:
                 out += [f"static int32_t {name}_kind_(int32_t row)", "{", f"    return {self.location(name, 'row', [kind_field])};", "}"]
@@ -408,6 +452,12 @@ class Emitter:
         out += [write, "{", f"    index = checked_(index, {name}_count, \"{self.module.shown[name]}\", \"C code\");"]
         out += ["    " + line for line in self.write_item(name, "index", "value") + self.moved(name)] + ["}", ""]
         return out
+
+    def near_notes(self, name, count):
+        if self.gpu and name in self.gpu.near:
+            return f"static struct {{ _Alignas(GPU_PAGE_) uint8_t bytes[{notes_for_near(count)}]; }} {name}_by_notes_page_;\n" \
+                   f"#define {name}_by_notes_ {name}_by_notes_page_.bytes"
+        return f"static _Alignas(64) uint8_t {name}_by_notes_[{notes_for_near(count)}];"
 
     def door_signatures(self, name):
         """How C code reads and writes items without knowing the packing."""
@@ -638,7 +688,7 @@ class FunctionEmitter:
         elif isinstance(node, meaning.InPairs):
             self.in_pairs(node)
         elif isinstance(node, meaning.Each):
-            self.each(node)
+            self.maybe_on_gpu(node, node.memory, self.each)
         elif isinstance(node, meaning.SetMine):
             self.write(f"{'.'.join([node.item] + node.fields)} = {self.value(node.value)};")
         elif isinstance(node, meaning.Choose):
@@ -652,7 +702,37 @@ class FunctionEmitter:
                 index = name
             self.write(*self.store(node.target, index, value), *self.moved_by(node))
         else:
-            self.set_each(node)
+            self.maybe_on_gpu(node, node.target.memory, self.set_each)
+
+    def maybe_on_gpu(self, node, memory, on_cores):
+        """The GPU may do this if its memory says so. It gives the same answer, so gpu.c lets the fastest of the two do it."""
+        gpu, known = self.emitter.gpu, dict(self.known)
+        from_source = {name: kind for name, kind in known.items() if not re.fullmatch(r"temp\d+_v?", name)}
+        kernel = gpu.try_kernel(self.function, node, from_source) if gpu and self.emitter.module.groups[memory].on_gpu else None
+        if not kernel:
+            on_cores(node)
+            return
+        self.write(*[self.emitter.near_ready(name) for name in kernel.near], "{")
+        self.depth += 1
+        self.write("#ifdef TINY_GPU_HERE")
+        before, setup = kernel.in_c(self.value)
+        self.before += ["#ifdef TINY_GPU_HERE", *before, "#endif"]
+        self.write("static race_ race_here_;", *setup, "if (!gpu_did_(&race_here_, &gpu_work_here_))", "#endif", "{", "#ifdef TINY_GPU_HERE",
+                   "    const int64_t gpu_waits_ = clock_();", "#endif")
+        self.depth += 1
+        on_cores(node)
+        self.depth -= 1
+        self.write("#ifdef TINY_GPU_HERE", "    cores_did_(&race_here_, gpu_waits_);", "#endif", "}")
+        self.depth -= 1
+        self.known = known              # what was worked out on the way is gone after the }
+        self.write("}", *self.moved_after(node, memory))
+
+    def moved_after(self, node, memory):
+        """The cores say this too, but they may not have done anything."""
+        if isinstance(node, meaning.SetPlace):
+            return self.moved_by(node)
+        fields = dict.fromkeys(n.fields[0] for n in find_all(node.body, meaning.SetMine))
+        return list(dict.fromkeys(line for f in fields for line in self.emitter.moved(memory, f)))
 
     def each(self, node):
         """A function that does some of the items, like for any other change of a whole group. If they look at each other,

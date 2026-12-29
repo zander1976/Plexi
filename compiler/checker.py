@@ -1,8 +1,8 @@
 """Step 3: tree in, meaning out. Every rule of the language is enforced here."""
 from dataclasses import fields as parts_of
-from dataclasses import is_dataclass
+from dataclasses import is_dataclass, replace
 
-from . import matrix, meaning, says, story, tree
+from . import many, matrix, meaning, says, story, tree
 from .errors import CompileError
 from .lexer import ALWAYS, LIKE_CALLS
 
@@ -32,6 +32,7 @@ class Checker:
         self.programs = programs        # {file: tree.Program}
         self.owners = {}                # memory or function -> the file it belongs to
         self.shown = {}
+        self.takes_many = set()         # functions that take a whole group. Only versions of them are made, see many.py
         self.early_news = []            # (file, line, function) where main lets a file announce something before its turn
         self.talking = set()            # files that listen or announce
         self.turns = {}                 # update of a file -> how many places call it
@@ -95,8 +96,9 @@ class Checker:
         self.go_through(self.programs, lambda file: [self.add_function(file, f) for f in self.programs[file].functions])
         for name in self.stories:
             self.go_through([self.owners[name]], lambda _: self.tell_story(name))
-        for name in self.sources:
-            self.function(name, 0)
+        for name in list(self.sources):
+            if name not in self.takes_many:
+                self.function(name, 0)
         self.finish_stories()
         for file in sorted(self.talking):
             if self.turns.get(self.full_name(file, "update"), 0) != 1:
@@ -136,6 +138,15 @@ class Checker:
     def add_function(self, file, function):
         self.cannot_be_called(function.name, function.line)
         full = self.full_name(file, function.name)
+        if any(p.is_many for p in function.params):
+            if full in self.sources:
+                raise CompileError(function.line, f"the name '{function.name}' is already taken")
+            for param in function.params:
+                if param.is_many and param.type not in TYPES and param.type not in self.layouts:
+                    raise CompileError(param.line, f"unknown type '{param.type}'")
+            self.takes_many.add(full)
+        elif full in self.takes_many:
+            raise CompileError(function.line, f"the name '{function.name}' is already taken")
         if full not in self.sources:
             self.sources[self.own(file, function.name, function.line)] = function
             self.same_name[full] = [full]
@@ -1391,6 +1402,8 @@ class FunctionChecker:
             return self.before(node)
         if self.module.find(self.file, node.name) in self.module.doors:
             return self.go_outside(node, self.module.find(self.file, node.name))
+        if self.module.find(self.file, node.name) in self.module.takes_many:
+            node = self.with_memory(node)
         args = [self.expression(arg) for arg in node.args]
         group = self.shared_group(args, node.line)
         if node.name in matrix.LAYOUTS:
@@ -1435,6 +1448,47 @@ class FunctionChecker:
         if group is not None and function.returns is None:
             raise CompileError(node.line, f"'{node.name}' returns nothing, so it cannot run on many")
         return meaning.Call(name, args, function.returns, group, node.line)
+
+    def with_memory(self, node):
+        """mean(orcs.mood) becomes a call of a mean that is made for orcs.mood."""
+        name = self.module.find(self.file, node.name)
+        function, file = self.module.sources[name], self.module.owners[name]
+        if len(node.args) != len(function.params):
+            raise CompileError(node.line, f"'{node.name}' takes {len(function.params)} values but got {len(node.args)}")
+        given, words, others = {}, [], []
+        for arg, param in zip(node.args, function.params):
+            if not param.is_many:
+                others.append(arg)
+                continue
+            full, fields = self.memory_at(arg.parts) if isinstance(arg, tree.Path) else (None, [])
+            group = self.module.groups.get(full)
+            if group is None or group.count is None or any(not isinstance(f, str) or f in self.locals for f in fields) or \
+                    self.type_of_field(group.type, fields, node.line) != param.type:
+                raise CompileError(node.line, f"'{node.name}' wants a whole group of {param.type}, or one field of a group that is {param.type}")
+            self.can_read(full, node.line)
+            self.module.reach(self.file, full, node.line)
+            owner = self.module.owners[full]
+            short = full if owner == "main" else full[len(owner) + 1:]
+            given[param.name] = (short if owner == file else f"{owner}.{short}", list(fields))
+            words.append("_".join([full, *fields]))
+        made = f"{name}__{'__'.join(words)}"
+        if made not in self.module.sources:
+            memories = {n if o == "main" else n[len(o) + 1:] for n, o in self.module.owners.items() if o == file and n in self.module.groups}
+            self.module.sources[made] = many.version(function, given, memories, node.line)
+            self.module.same_name[made] = [made]
+            self.module.owners[made] = file
+            self.module.shown[made] = self.module.shown[name]
+            self.module.used.add(made)
+        short = made if file == "main" else made[len(file) + 1:]
+        return replace(node, name=short if file == self.file else f"{file}.{short}", args=others)
+
+    def type_of_field(self, kind, fields, line):
+        for field in fields:
+            if kind in many.VECTORS and field in many.VECTORS[kind]:
+                kind = "float"
+                continue
+            kind = next((f.type for f in self.module.layouts.get(kind, []) if f.name == field), None)
+        return kind
 
     def go_outside(self, node, name):
         """C can do anything, so nothing we promise holds there. That is why a function with -> can never use it,

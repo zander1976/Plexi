@@ -1,0 +1,170 @@
+// Questions about numbers, answered with + - * / and root only. So every computer gives the same answer, to the last bit, and a game
+// for two stays the same on both sides. Nothing here remembers anything.
+//
+// Sine and cosine are in packages/space, with turns instead of degrees.
+
+constant biggest = 340282350000000000000000000000000000000.0
+constant log_of_2 = 0.6931471806
+
+def without_sign(float x) -> float {
+    promises result >= 0 or x != x
+    when x < 0 { x = -x }
+    return x + 0                                    // or -0 stays -0
+}
+
+def least(float a, float b) -> float {
+    when b < a { a = b }
+    return a
+}
+
+def most(float a, float b) -> float {
+    when b > a { a = b }
+    return a
+}
+
+def between(float x, float low, float high) -> float {
+    expects low <= high
+    when x < low { x = low }
+    when x > high { x = high }
+    return x
+}
+
+// 2.7 is 2, and -2.3 is -3
+def down(float x) -> float {
+    out = x                                         // a number bigger than this is whole already
+    when x > -8388608 and x < 8388608 {
+        out = as_float(as_int(x))
+        when out > x { out = out - 1 }
+    }
+    return out
+}
+
+def nearest_whole(float x) -> float { return down(x + 0.5) }
+
+// 2 to this power, for whole numbers from -126 to 127. That is only putting the number at the right place in the float
+def two_to(int power) -> float { return from_bits((power + 127) * 8388608) }
+
+// e to this power
+def grown(float x) -> float {
+    out = 0.0
+    choose {
+        when x != x { out = x }
+        when x > 88.72 { out = biggest }            // and not endless, so you can go on with it
+        when x < -87.3 { out = 0 }
+        otherwise {
+            // A whole number of doublings, and what is left is small: from -0.35 to 0.35
+            doublings = as_int(nearest_whole(x / log_of_2))
+            when doublings > 127 { doublings = 127 }
+            r = x - as_float(doublings) * 0.693359375
+            r = r + as_float(doublings) * 0.00021219444
+            series = 1 + r * (1 + r * (0.5 + r * (0.16666667 + r * (0.041666667 + r * (0.0083333333 + r * (0.0013888889 + r * 0.00019841270))))))
+            out = series * two_to(doublings)
+        }
+    }
+    return out
+}
+
+// To what power is e this? Of 0 it is as low as it goes, and below 0 there is no answer, so that is 0
+def log(float x) -> float {
+    out = 0.0
+    choose {
+        when x == 0 { out = -biggest }
+        when x > 0 {
+            power = 0
+            when x < 0.00000000000000000000000000000000000002 {                                 // so small that it has less than 24 bits
+                x = x * 16777216
+                power = -24
+            }
+            bits = as_bits(x)
+            power = power + bits / 8388608 - 127
+            m = from_bits(rest(bits, 8388608) + 1065353216)                 // from 1 to 2
+            when m > 1.4142136 {
+                m = m / 2
+                power = power + 1
+            }
+            // log(m) is twice the sum of z, z to the third / 3, z to the fifth / 5 and so on
+            f = m - 1
+            z = f / (2 + f)
+            s = z * z
+            half = f * f * 0.5
+            series = s * (0.66666667 + s * (0.4 + s * (0.28571429 + s * (0.22222222 + s * 0.18181818))))
+            p = as_float(power)
+            out = p * 0.693359375 + ((f - (half - z * (half + series))) - p * 0.00021219444)
+        }
+        otherwise { }
+    }
+    return out
+}
+
+// x to the power y. For x below 0 only if y is whole
+def power(float x, float y) -> float {
+    out = 0.0
+    choose {
+        when y == 0 { out = 1 }
+        when y == down(y) and y > -64 and y < 64 {                          // by multiplying, because that is closer
+            many = as_int(without_sign(y))
+            out = 1
+            by = x
+            repeat until many == 0 {
+                when rest(many, 2) == 1 { out = out * by }
+                by = by * by
+                many = many / 2
+            }
+            when y < 0 { out = 1 / out }
+        }
+        when x > 0 { out = grown(y * log(x)) }
+        when x < 0 and y == down(y) {
+            out = grown(y * log(-x))
+            when down(y / 2) * 2 != y { out = -out }
+        }
+        otherwise { }
+    }
+    return out
+}
+
+// How far around is this way, counted in turns? From 0 up to 1. To the right is 0, and 0.25 is where y is more.
+def turns_of(float x, float y) -> float {
+    out = 0.0
+    a = without_sign(x)
+    b = without_sign(y)
+    when a > 0 or b > 0 {
+        small = least(a, b) / most(a, b)            // from 0 to 1, and with one step more from 0 to 0.42
+        extra = 0.0
+        when small > 0.41421356 {
+            small = (small - 1) / (small + 1)
+            extra = 0.125
+        }
+        s = small * small
+        series = small + small * s * (-0.33333333 + s * (0.2 + s * (-0.14285714 + s * (0.11111111 + s * (-0.090909091 + s * (0.076923077 - s * 0.05))))))
+        out = extra + series * 0.15915494
+        when b > a { out = 0.25 - out }
+        when x < 0 { out = 0.5 - out }
+        when y < 0 { out = 1 - out }
+        when out >= 1 { out = out - 1 }
+    }
+    return out
+}
+
+// Luck in the shape of a bell: 0 on average, mostly between -1 and 1, and hardly ever more than 3 away. The same question has the same answer
+def bell(int who, int time) -> float {
+    a = luck(who, time * 2) 
+    b = luck(who, time * 2 + 1)
+    turn = (b - 0.5) * 6.2831853                    // the cosine of a quarter less, from -0.5 to 0.5 of a turn
+    s = turn * turn / 4
+    // the sine of half of it, twice. So it is right everywhere in the circle
+    half_turn = turn / 2
+    sine = half_turn * (1 + s * (-0.16666667 + s * (0.0083333333 + s * (-0.00019841270 + s * 0.0000027557319))))
+    return root(-2 * log(1 - a)) * (1 - 2 * sine * sine)
+}
+
+// The log of 1 * 2 * 3 * ... * (x - 1), also for what is in between. For x above 0
+def log_of_product(float x) -> float {
+    expects x > 0
+    less = 0.0
+    repeat until x >= 7 {
+        less = less + log(x)
+        x = x + 1
+    }
+    t = 1 / (x * x)
+    return (x - 0.5) * log(x) - x + 0.91893853 + (0.083333333 + t * (-0.0027777778 + t * 0.00079365079)) / x - less
+}

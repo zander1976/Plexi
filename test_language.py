@@ -617,6 +617,46 @@ class Answers(unittest.TestCase):
             t_go((text){(const uint8_t *)"/tmp", 4});
             printf("%d", t_letters_count());""", "4 1 4 4 4")
 
+    def test_many_for_functions(self):
+        """A function gets a whole group, or one field of it. In both packings, also through another function, and names never get in each other's way."""
+        tools = """def mean(many float all) -> float { expects count(all) > 0
+                return sum(all) / as_float(count(all)) }
+            def spread(many float all) -> float { middle = mean(all)
+                total = 0.0
+                in order all as x at i { total = total + (x - middle) * (all.i - middle) }
+                return root(total / as_float(count(all))) }
+            def best(many vec3 all) -> int { which = -1
+                find all as it at i where it.y > 2 nearest -it.y { which = i } otherwise { }
+                return which }
+            def squares(many float all) -> float { return sum(all * all) }
+            def wide(many vec3 all) -> float { return sum(all.x) + all.1.z }
+            def moods(many orc all, float from_) -> int { n = 0
+                in order all as one where mood > from_ and one.i < 4 { n = n + 1 }
+                count i below count(all) { when all.i.i == i { n = n + 10 } }
+                return n }
+            """.replace("from_", "low")
+        for packing in ("item", "field"):
+            source = {"main": f"""layout orc {{ float mood
+                    vec3 at
+                    int i }}
+                memory {{ orcs = room for 9 orc, packed by {packing}
+                    xs = 5 float
+                    out = 9 float }}
+                def go() {{
+                    count k below 5 {{ xs.k = as_float(k * k)
+                        add orc(as_float(k) * 0.5, vec3(1, as_float(k), 3), k) to orcs }}
+                    out.0 = tools.mean(xs)
+                    out.1 = tools.mean(orcs.mood)
+                    out.2 = tools.spread(orcs.at.y)
+                    out.3 = as_float(tools.best(orcs.at))
+                    out.4 = tools.squares(orcs.mood)
+                    out.5 = tools.wide(orcs.at)
+                    out.6 = as_float(tools.moods(orcs, 0.6)) }}""", "tools": tools}
+            header, code = compile_text(source, "t")
+            with tempfile.TemporaryDirectory() as folder:
+                done = build_and_run(Path(folder), header, code, 't_go(); for (int i = 0; i < 7; i++) printf("%g ", t_out_get(i));')
+                self.assertEqual((done.stdout, done.stderr), ("6 1 1.41421 4 7.5 8 52 ", ""))
+
     def test_news_before_the_turn(self):
         """main can let a file make news of what comes in from outside. Everybody hears it once, in the next step, however many steps a frame has."""
         keys = "layout pressed { int key }\nmemory { waits = room for 9 int }\ndef add_key(int key) { add key to waits }\n" \
@@ -2262,7 +2302,12 @@ class Errors(unittest.TestCase):
         "def f() { value = sum(3) }": "sum needs many values",
         "def f() { value.0 = nope }": "unknown name 'nope'",
         "def f() { value.0 = 3000000000 }": "does not fit",
-        "def f(many int n) { }": "only works for what is outside",
+        "def f(many nothing n) { }": "unknown type",
+        "def f(many int n) -> int { return count(n) }\ndef g() { value.0 = f(7) }": "wants a whole group of int",
+        "def f(many int n) -> int { return count(n) }\ndef g() { value.0 = f(things.0.health) }": "wants a whole group of int",
+        "def f(many int n) -> int { return count(n) }\ndef g() { value.0 = f(things.where_it_is) }": "wants a whole group of int",
+        "def f(many int n) { n.0 = 1 }\ndef g() { f(things.health) }": "can only look at it",
+        "def f(many int n) -> int { return count(n) }\ndef f(int n) { }": "already taken",
         "def g() { value.0 = 1 } \n def f() -> int { g() \n return 1 }": "cannot change memory",
         "def f() { in order few as x { clear few } }": "cannot grow or shrink",
         "def f() -> int { clear few \n return 1 }": "cannot change memory",

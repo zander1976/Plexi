@@ -303,8 +303,6 @@ class Parser:
             if params:
                 self.expect(",")
             is_many = self.now.text == "many"
-            if is_many and not is_outside:
-                raise CompileError(self.now.line, "'many' only works for what is outside. Here, name the memory itself")
             if is_many:
                 self.next()
             kind = self.name("a type")

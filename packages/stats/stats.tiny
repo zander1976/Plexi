@@ -1,0 +1,318 @@
+// What a lot of numbers say together. Give a group of numbers, or one field of a group:
+//
+//     stats.mean(prices)           stats.middle(orcs.mood)         stats.goes_with(orcs.beers, orcs.mood)
+//
+// Nothing is copied and nothing is sorted. For each group that you ask about, the compiler makes a version of its own.
+// "By chance" is always the same question: if there is nothing going on, how often do you still see something as big as this?
+// 0.01 is one in a hundred.
+
+use numbers
+
+// One group
+
+def mean(many float all) -> float {
+    expects count(all) > 0
+    return all.0 + from_first(all)
+}
+
+// How far the mean is from the first one. Numbers around 100 that differ by 0.001 have most of their digits in common, and seen from the
+// first one those are gone. So this has more digits than the mean itself, and what is below counts from here.
+def from_first(many float all) -> float {
+    expects count(all) > 0
+    first = all.0
+    total = 0.0
+    lost = 0.0
+    in order all as x {                             // what does not fit in the total is remembered, and goes along with the next one
+        more = x - first - lost
+        sum_now = total + more
+        lost = sum_now - total - more
+        total = sum_now
+    }
+    return total / as_float(count(all))
+}
+
+// How far they are from the mean, squared, on average. By count - 1, because the mean was made of these same numbers
+def variance(many float all) -> float {
+    expects count(all) > 1
+    middle = from_first(all)
+    total = 0.0
+    lost = 0.0
+    in order all as x {
+        away = x - all.0 - middle
+        more = away * away - lost
+        sum_now = total + more
+        lost = sum_now - total - more
+        total = sum_now
+    }
+    return total / as_float(count(all) - 1)
+}
+
+def spread(many float all) -> float { return root(variance(all)) }          // others say: standard deviation
+
+def least(many float all) -> float {
+    expects count(all) > 0
+    out = all.0
+    in order all as x { when x < out { out = x } }
+    return out
+}
+
+def most(many float all) -> float {
+    expects count(all) > 0
+    out = all.0
+    in order all as x { when x > out { out = x } }
+    return out
+}
+
+def how_many_between(many float all, float low, float high) -> int {        // with low, without high
+    out = 0
+    in order all as x { when x >= low and x < high { out = out + 1 } }
+    return out
+}
+
+// The bits of floats are in the same order as the floats, if you turn those below 0 around.
+def order_of(float x) -> int {
+    out = as_bits(x)
+    when out < 0 { out = -2147483647 - 1 - out }
+    return out
+}
+
+def float_at(int place) -> float {
+    when place < 0 { place = -2147483647 - 1 - place }
+    return from_bits(place)
+}
+
+// The one that has exactly this many before it, if they stood in order. 0 is the smallest. Without sorting: it halves where the answer can be,
+// and counts how many are below. After 32 times there is one float left.
+def in_place(many float all, int wanted) -> float {
+    expects wanted >= 0 and wanted < count(all)
+    low = order_of(least(all))
+    high = order_of(most(all))
+    repeat until low >= high {
+        middle = low / 2 + high / 2 + (rest(low, 2) + rest(high, 2)) / 2                // low + high does not always fit in an int
+        up_to = 0
+        in order all as x { when order_of(x) <= middle { up_to = up_to + 1 } }
+        choose {
+            when up_to > wanted { high = middle }
+            otherwise { low = middle + 1 }
+        }
+    }
+    return float_at(low)
+}
+
+// 0.25 is the one that a quarter is below. If that is between two, so is the answer
+def at_part(many float all, float how_far) -> float {
+    expects count(all) > 0 and how_far >= 0 and how_far <= 1
+    spot = how_far * as_float(count(all) - 1)
+    first = as_int(spot)
+    out = in_place(all, first)
+    more = spot - as_float(first)
+    when more > 0 { out = out + (in_place(all, first + 1) - out) * more }
+    return out
+}
+
+def middle(many float all) -> float { return at_part(all, 0.5) }            // others say: median
+
+
+// Two groups that belong together: number 3 of one and number 3 of the other are about the same thing
+
+// 1 is always more of both, -1 is more of one and less of the other, 0 is nothing to see. Others say: correlation
+def goes_with(many float a, many float b) -> float {
+    expects count(a) == count(b) and count(a) > 1
+    middle_a = from_first(a)
+    middle_b = from_first(b)
+    both = 0.0
+    only_a = 0.0
+    only_b = 0.0
+    in order a as x at i {
+        away_a = x - a.0 - middle_a
+        away_b = b.i - b.0 - middle_b
+        both = both + away_a * away_b
+        only_a = only_a + away_a * away_a
+        only_b = only_b + away_b * away_b
+    }
+    out = 0.0
+    when only_a > 0 and only_b > 0 { out = both / root(only_a) / root(only_b) }
+    return out
+}
+
+// The straight line that is closest: b is about start + a * slope
+def slope(many float a, many float b) -> float {
+    expects count(a) == count(b) and count(a) > 1
+    out = 0.0
+    wide = spread(a)
+    when wide > 0 { out = goes_with(a, b) * spread(b) / wide }
+    return out
+}
+
+def start_of_line(many float a, many float b) -> float { return mean(b) - slope(a, b) * mean(a) }
+
+// Is that line there by chance?
+def line_by_chance(many float a, many float b) -> float {
+    expects count(a) == count(b) and count(a) > 2
+    r = goes_with(a, b)
+    left = as_float(count(a) - 2)
+    out = 0.0
+    when r * r < 1 { out = chance_t(r * root(left / (1 - r * r)), left) }
+    return out
+}
+
+
+// Two groups that are about different things. Are they really different on average? (Welch)
+
+def difference(many float a, many float b) -> float { return a.0 - b.0 + (from_first(a) - from_first(b)) }
+
+def t_of(many float a, many float b) -> float {
+    expects count(a) > 1 and count(b) > 1
+    part_a = variance(a) / as_float(count(a))
+    part_b = variance(b) / as_float(count(b))
+    out = 0.0
+    when part_a + part_b > 0 { out = difference(a, b) / root(part_a + part_b) }
+    return out
+}
+
+def different_by_chance(many float a, many float b) -> float {
+    expects count(a) > 1 and count(b) > 1
+    part_a = variance(a) / as_float(count(a))
+    part_b = variance(b) / as_float(count(b))
+    under = part_a * part_a / as_float(count(a) - 1) + part_b * part_b / as_float(count(b) - 1)
+    out = 1.0
+    when under > 0 { out = chance_t(t_of(a, b), (part_a + part_b) * (part_a + part_b) / under) }
+    return out
+}
+
+
+// More than two groups: kind says of each number in which group it is, from 0 up to kinds. Do the groups differ? (one-way anova)
+
+def kinds_by_chance(many float all, many int kind, int kinds) -> float {
+    expects count(all) == count(kind) and kinds > 1 and count(all) > kinds
+    middle = from_first(all)
+    between_them = 0.0
+    inside = 0.0
+    count k below kinds {
+        total = 0.0
+        many_here = 0
+        in order all as x at i { when kind.i == k {
+            total = total + (x - all.0 - middle)
+            many_here = many_here + 1
+        } }
+        when many_here > 0 {
+            here = total / as_float(many_here)
+            between_them = between_them + here * here * as_float(many_here)
+            in order all as x at i { when kind.i == k { inside = inside + (x - all.0 - middle - here) * (x - all.0 - middle - here) } }
+        }
+    }
+    top = as_float(kinds - 1)
+    bottom = as_float(count(all) - kinds)
+    out = 0.0
+    when inside > 0 { out = chance_f(between_them / top / (inside / bottom), top, bottom) }
+    return out
+}
+
+
+// Chances. What is this far away, or further
+
+// A bell: t is how many spreads away, on either side
+def chance_bell(float t) -> float { return lower_part_missing(0.5, t * t / 2) }
+
+def chance_t(float t, float left) -> float { return piece_of_beta(left / 2, 0.5, left / (left + t * t), t * t / (left + t * t)) }
+
+def chance_f(float f, float top, float bottom) -> float {
+    out = 1.0
+    when f > 0 { out = piece_of_beta(bottom / 2, top / 2, bottom / (bottom + top * f), top * f / (bottom + top * f)) }
+    return out
+}
+
+def chance_squares(float x, float left) -> float {                          // others say: chi-square
+    out = 1.0
+    when x > 0 { out = lower_part_missing(left / 2, x / 2) }
+    return out
+}
+
+// The piece of a beta curve from 0 to x. Left_over is 1 - x, but whoever asks knows more digits of it. As a fraction in a fraction in a fraction, until it stops changing (Lentz)
+def piece_of_beta(float a, float b, float x, float left_over) -> float {
+    expects a > 0 and b > 0
+    promises result >= 0 and result <= 1
+    out = 0.0
+    choose {
+        when not (x > 0) { out = 0 }
+        when x >= 1 { out = 1 }
+        when x < (a + 1) / (a + b + 2) { out = beta_height(a, b, x, left_over) * beta_fraction(a, b, x) / a }
+        otherwise { out = 1 - beta_height(b, a, left_over, x) * beta_fraction(b, a, left_over) / b }
+    }
+    return numbers.least(numbers.most(out, 0), 1)
+}
+
+def beta_height(float a, float b, float x, float left_over) -> float {
+    return numbers.grown(numbers.log_of_product(a + b) - numbers.log_of_product(a) - numbers.log_of_product(b) + a * numbers.log(x) + b * numbers.log(left_over))
+}
+
+def not_zero(float x) -> float {
+    when x < 0.0000000000000000000000000000001 and x > -0.0000000000000000000000000000001 { x = 0.0000000000000000000000000000001 }
+    return x
+}
+
+def beta_fraction(float a, float b, float x) -> float {
+    c = 1.0
+    d = 1 / not_zero(1 - (a + b) * x / (a + 1))
+    out = d
+    changes = true
+    m = 1
+    repeat until not changes or m > 300 {
+        k = as_float(m)
+        up = k * (b - k) * x / ((a + 2 * k - 1) * (a + 2 * k))
+        d = 1 / not_zero(1 + up * d)
+        c = not_zero(1 + up / c)
+        out = out * (d * c)
+        up = -(a + k) * (a + b + k) * x / ((a + 2 * k) * (a + 2 * k + 1))
+        d = 1 / not_zero(1 + up * d)
+        c = not_zero(1 + up / c)
+        by = d * c
+        out = out * by
+        changes = numbers.without_sign(by - 1) > 0.0000002
+        m = m + 1
+    }
+    return out
+}
+
+// What is above x of a gamma curve
+def lower_part_missing(float a, float x) -> float {
+    expects a > 0
+    out = 1.0
+    height = 0.0
+    when x > 0 { height = numbers.grown(a * numbers.log(x) - x - numbers.log_of_product(a)) }
+    choose {
+        when not (x > 0) { out = 1 }
+        when x < a + 1 {                            // a sum
+            one = 1 / a
+            total = one
+            n = a
+            repeat until one < total * 0.00000003 {
+                n = n + 1
+                one = one * x / n
+                total = total + one
+            }
+            out = 1 - total * height
+        }
+        otherwise {                                 // a fraction again
+            b = x + 1 - a
+            c = 1000000000000000000000000000000.0
+            d = 1 / not_zero(b)
+            h = d
+            changes = true
+            i = 1
+            repeat until not changes or i > 300 {
+                k = as_float(i)
+                up = -k * (k - a)
+                b = b + 2
+                d = 1 / not_zero(up * d + b)
+                c = not_zero(b + up / c)
+                by = d * c
+                h = h * by
+                changes = numbers.without_sign(by - 1) > 0.0000002
+                i = i + 1
+            }
+            out = height * h
+        }
+    }
+    return numbers.least(numbers.most(out, 0), 1)
+}

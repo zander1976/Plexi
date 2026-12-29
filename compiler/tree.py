@@ -7,7 +7,7 @@ class Field:
     type: str
     name: str
     line: int
-    is_many: bool = False   # only for what is outside: a whole group
+    is_many: bool = False   # a whole group, see many.py
 
 
 @dataclass

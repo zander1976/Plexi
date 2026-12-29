@@ -954,6 +954,7 @@ def stop_text(int start) -> int {
 }
 
 def write_function(int f) {
+    note_file()
     clear names
     read_params(functions.f.params)
     collect()
@@ -974,7 +975,7 @@ def write_function(int f) {
                     more = false
                     now.at = before
                 }
-                when first_letter(0) == "@" { now.line = digits_at(words.0.start, words.0.length) }
+                when first_letter(0) == "@" { note_line() }
                 when count(words) > 0 {
                     close_at(step * 2)
                     open_at(step)
@@ -1542,6 +1543,14 @@ def start() {
     add part(pool, 0, count(pool)) to body
     count m below count(memories) { write_table(m) }
     end_section(11)
+    // For words when something is wrong: the names of all files but main, one on each line. No machine looks at this, only host.js
+    unsigned(5)
+    add "files" to body
+    in order file_names as one where one.length > 0 {
+        add part(source, one.start, one.length) to body
+        add newline to body
+    }
+    end_section(0)
     save out to "program.wasm" otherwise { stop "cannot write program.wasm" }
 }
 

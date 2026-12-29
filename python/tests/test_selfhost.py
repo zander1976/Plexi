@@ -258,6 +258,110 @@ def totals(report, many=3):
     return [sum(int(row[k]) for row in rows) for k in range(1, many + 1)]
 
 
+# vec3, layouts in layouts, and tables of them
+NEST = """layout ball { spot at
+    vec3 color
+    int hits }
+layout spot { vec3 place
+    vec3 speed
+    bool is_far }
+constant gravity = -9.5
+table kinds of ball {
+    spot(vec3(1, 2, 3), vec3(0, 0, 0), true), vec3(0.5, 1, 0), 3
+}
+memory { balls = 5 ball, packed by field
+    others = room for 5 ball
+    camera = vec3
+    out = room for 9000 byte }
+table ways of vec3 { vec3(1, 0, 0), vec3(0, 1, 0)
+    vec3(0, 0, -1) }
+def along(vec3 a, vec3 b) -> float { return a.x * b.x + a.y * b.y + a.z * b.z }
+def moved(spot s, float dt) -> spot {
+    s.speed.y = s.speed.y + gravity * dt
+    s.place = s.place + s.speed * dt
+    s.is_far = along(s.place, s.place) > 30
+    return s
+}
+def number(float x) { n = as_bits(x)
+    count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def tell_it(vec3 v) { number(v.x)
+    number(v.y)
+    number(v.z) }
+def start() {
+    each balls as b at i {
+        at = spot(vec3(as_float(i), 1, 0) * 2, vec3(1, 0, as_float(i)), false)
+        color = -ways.0 / 3 + 0.5 * vec3(1, 2, 3)
+        hits = i }
+    camera = vec3(1, 2, 3)
+    camera.y = 7
+    balls.2.at.speed.z = 100
+    balls.3.at = kinds.0.at
+    count round below 4 {
+        each balls as b { at = moved(b.at, 0.1)
+            when b.at.is_far { hits = hits + 1 }
+            color.x = color.x + at.place.x }
+    }
+    in order balls as b { tell_it(b.at.place)
+        tell_it(b.at.speed)
+        tell_it(b.color)
+        add as_byte(b.hits) to out
+        when b.hits > 3 { add b to others } }
+    in order others as o { tell_it(o.at.place - camera) }
+    in order ways as w { tell_it(w) }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+# Two files that both have kegs, size and width
+FILES = {"main": """layout spot { int x
+    vec3 at
+}
+memory {
+    kegs = 4 spot
+    size = int
+    out = room for 1000 byte
+}
+constant width = 5
+def update_all() {
+    orcs.step(2)
+    kegs.1.x = orcs.total(4) + orcs.width
+    kegs.2.x = orcs.kegs.0.x
+    kegs.3.x = orcs.size + width
+    in order kegs as one { orcs.step(one.x) }
+}
+def number(int n) {
+    when n < 0 { add "-" to out }
+    when n < 0 { n = -n }
+    size = 1000000
+    repeat until size == 0 {
+        add as_byte(48 + rest(n / size, 10)) to out
+        size = size / 10
+    }
+    add " " to out
+}
+def start() {
+    update_all()
+    in order kegs as one { number(one.x) }
+    in order orcs.kegs as one { number(one.x) }
+    number(orcs.size)
+    save out to "out" otherwise { }
+}
+""", "orcs": """constant width = 7
+constant deep = 2
+memory {
+    kegs = 3 spot
+    size = int
+}
+def step(int by) {
+    size = size + by * deep
+    kegs.0.x = main.size + size
+    each kegs as one { x = x + 1 }
+}
+def total(int more) -> int { return size + more + helper(more) }
+def helper(int a) -> int { return a * width }
+"""}
+
+
 class SelfHost(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -394,6 +498,37 @@ class SelfHost(unittest.TestCase):
     def test_spill(self):
         """Everybody at once, into the same places"""
         self.assertEqual(len(self.everywhere(SPILL)), (50 * 2 + 7 + 300 + 1) * 4)
+
+    def test_nested(self):
+        """vec3 and layouts in layouts are only numbers next to each other"""
+        self.assertEqual(len(self.everywhere(NEST)), 5 * 37 + 2 * 12 + 3 * 12)
+
+    def test_files(self):
+        """Names belong to their file, and what goes wrong says which file."""
+        self.assertEqual(self.everywhere(FILES), b"0000000 0000043 0000005 0000009 0000119 0000005 0000005 0000118 ")
+        text = self.made(FILES | {"orcs": FILES["orcs"].replace("return a * width", "return a / (size - size)")})
+        to_c, to_wasm = selfhost.c_writer(self.b), selfhost.wasm_writer(self.b)
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "p.c").write_text(selfhost.as_c(to_c, text))
+            subprocess.run(["cc", "-std=gnu11", "-w", f"-I{selfhost.HERE / 'selfhost'}", str(folder / "p.c"), "-o", str(folder / "p")], check=True)
+            said = [subprocess.run([folder / "p"], cwd=folder, capture_output=True, text=True).stderr]
+            (folder / "run.middle").write_text(text)
+            for one in (text, self.made(selfhost.part("run"))):
+                (folder / "p.wasm").write_bytes(selfhost.as_wasm(to_wasm, one))
+                said.append(selfhost.run_wasm(folder / "p.wasm", folder))
+            said[-1] = (folder / "run.report").read_text().splitlines()[0]          # the slow machine says it in its report
+            with self.assertRaises(vm.Wrong) as wrong:
+                vm.Machine(text, home=folder).call("start")
+            said.append(str(wrong.exception))
+        line = 1 + FILES["orcs"][:FILES["orcs"].index("return a * width")].count("\n")
+        self.assertEqual({one.strip() for one in said}, {f"orcs.tiny, line {line}: this divides by 0"})
+        for main, orcs in (("orcs.kegs.0.x = 1", ""), ("orcs.nothing()", ""), ("x = orcs.nothing", ""), ("", "main.update_all()"), ("", "main.kegs.0.x = 2"), ("", "x = main.nothing"), ("", "clear main.out")):
+            files = FILES | {"main": FILES["main"] + f"def more() {{\n    {main}\n}}\n", "orcs": FILES["orcs"] + f"def more() {{\n    {orcs}\n}}\n"}
+            with self.assertRaises(CompileError, msg=main + orcs) as theirs:
+                understand(files)
+            where = f"line {theirs.exception.line}: "
+            self.assertTrue(self.made(files).startswith(where if main else "orcs.tiny, " + where), (self.made(files), where))
 
     def test_numbers(self):
         """A number in the source is the float that is closest to it, exactly, and not nearly."""

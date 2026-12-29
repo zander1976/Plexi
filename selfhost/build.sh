@@ -3,6 +3,7 @@
 #
 #   sh selfhost/build.sh            the seed builds the compiler, the compiler builds itself, and both have to be the same
 #   sh selfhost/build.sh a.tiny b   compiles the program a.tiny to b. Only what selfhost/compile.tiny knows
+#   sh selfhost/build.sh folder b   the same for a folder with a main.tiny
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
@@ -33,7 +34,19 @@ to_program "$work/new_tiny.c" "$work/new_tiny"
 to_program "$work/new_to_c.c" "$work/new_to_c"
 
 if [ $# -eq 2 ]; then
-    to_c new_ "$1" "$work/made.c"
+    program="$1"
+    if [ -d "$1" ]; then            # all files as one text: main first, and a line with its name before each other one
+        program="$work/together.tiny"
+        cat "$1/main.tiny" > "$program"
+        for file in "$1"/*.tiny; do
+            name=$(basename "$file" .tiny)
+            if [ "$name" != main ]; then
+                printf '\nfile %s\n' "$name" >> "$program"
+                cat "$file" >> "$program"
+            fi
+        done
+    fi
+    to_c new_ "$program" "$work/made.c"
     to_program "$work/made.c" "$2"
     exit 0
 fi

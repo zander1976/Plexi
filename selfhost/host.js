@@ -19,12 +19,19 @@ function run_tiny(bytes, files, start = "start") {
         save(name, size, from, many) { return files.set(text(name, size), here(from, many).slice()) ? 1 : 0; },
         wrong(kind, line, a, b, c, name, size) {
             const memory_name = text(name, size);
-            said = `line ${line}: ` + [, `${memory_name}.${a} does not exist, ${memory_name} has ${b} items`, `${memory_name} is full, it has room for ${a}`, "this divides by 0",
+            const file = names[Math.floor(line / 20000)];               // which file is in the number too: see lines_a_file in middle.tiny
+            said = (file ? `${file}.tiny, ` : "") + `line ${line % 20000}: ` + [, `${memory_name}.${a} does not exist, ${memory_name} has ${b} items`, `${memory_name} is full, it has room for ${a}`, "this divides by 0",
                 `part(${memory_name}, ${a}, ${b}) goes outside ${memory_name}, which has ${c} bytes`, memory_name][kind];
             throw new Error(said);
         },
     };
-    const program = new WebAssembly.Instance(new WebAssembly.Module(bytes), { tiny }).exports;
+    const module = new WebAssembly.Module(bytes);
+    const names = [""];                         // of all files but main
+    for (const part of WebAssembly.Module.customSections(module, "files")) {
+        for (const letter of new Uint8Array(part)) letter === 10 ? names.push("") : names[names.length - 1] += String.fromCharCode(letter);
+        names.unshift("");
+    }
+    const program = new WebAssembly.Instance(module, { tiny }).exports;
     memory = program.memory;
     program.begin_all();
     try { program[start](); } catch (error) { if (!said) throw error; }

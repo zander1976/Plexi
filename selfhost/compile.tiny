@@ -12,6 +12,7 @@ constant type_float = 2
 constant type_bool  = 3
 constant type_byte  = 4
 constant type_text  = 5
+constant type_vec3  = 10        // the first layout, and everybody has it
 constant first_shape = 10
 
 // Where a value is, before anybody asks for it
@@ -61,19 +62,33 @@ layout shape { int start
     int length
     int first
     int fields
+    int first_number                // all numbers in it, also those of layouts inside, one after the other
+    int numbers
+    bool is_ready
 }
 layout named_type { int start
     int length
     int type
 }
-layout known_constant { int start
+layout known_file { int start
+    int length
+    int line                    // of the line that says its name. 0 for main
+}
+layout piece_of_text { int start
+    int length
+}
+layout known_constant { int file
+    int start
     int length
     int from
     int size
     int minus
     int type
 }
-layout known_group { int start
+layout known_group { int file
+    int short                   // what its own file calls it
+    int short_length
+    int start                   // the whole name: orcs_kegs
     int length
     int type
     bool is_single
@@ -82,7 +97,10 @@ layout known_group { int start
     int many_length
     bool is_table
 }
-layout known_function { int start
+layout known_function { int file
+    int short
+    int short_length
+    int start
     int length
     int first
     int params
@@ -147,11 +165,15 @@ layout progress_here {
     int item_start                  // what one row is called
     int item_length
     int trouble_line
+    int file                        // which one we are in. 0 is main
 }
 
 memory {
+    files     = room for 200 known_file
+    whole     = piece_of_text       // what whole_name made
     shapes    = room for 1000 shape
-    fields    = room for 5000 named_type
+    fields    = room for 5000 named_type      // a type below 0 is a word, -t for word t, that nobody knew yet
+    numbers   = room for 20000 named_type     // speed.x is one of them
     constants = room for 2000 known_constant
     groups    = room for 1000 known_group
     functions = room for 3000 known_function
@@ -331,7 +353,7 @@ def width(int type) -> int {
     when type == type_text { many = 2 }
     when type >= first_shape {
         i = type - first_shape
-        many = shapes.i.fields
+        many = shapes.i.numbers
     }
     return many
 }
@@ -354,22 +376,98 @@ def local_at(int start, int length) -> int {
     return found
 }
 
+def constant_in(int file, int start, int length) -> int {
+    found = -1
+    in order constants as one at i { when one.file == file { when same(one.start, one.length, start, length) { found = i } } }
+    return found
+}
+
+def group_in(int file, int start, int length) -> int {
+    found = -1
+    in order groups as one at i { when one.file == file { when same(one.short, one.short_length, start, length) { found = i } } }
+    return found
+}
+
+def function_in(int file, int start, int length) -> int {
+    found = -1
+    in order functions as one at i { when one.file == file { when same(one.short, one.short_length, start, length) { found = i } } }
+    return found
+}
+
+// The constant of this file, or else the only one there is
 def constant_at(int start, int length) -> int {
-    found = -1
-    in order constants as one at i { when same(one.start, one.length, start, length) { found = i } }
+    found = constant_in(my.file, start, length)
+    when found < 0 {
+        many = 0
+        in order constants as one at i { when same(one.start, one.length, start, length) {
+            found = i
+            many = many + 1
+        } }
+        when many > 1 { found = -1 }
+    }
     return found
 }
 
-def group_at(int start, int length) -> int {
+def group_at(int start, int length) -> int { return group_in(my.file, start, length) }
+
+def function_at(int start, int length) -> int { return function_in(my.file, start, length) }
+
+def file_called(int start, int length) -> int {
     found = -1
-    in order groups as one at i { when same(one.start, one.length, start, length) { found = i } }
+    in order files as one at i { when same(one.start, one.length, start, length) { found = i } }
     return found
 }
 
-def function_at(int start, int length) -> int {
+// orcs.kegs or orcs.count_them( ): which file is this about? -1 if it is about something of our own
+def other_file() -> int {
+    t = my.at
+    behind = my.at + 2
     found = -1
-    in order functions as one at i { when same(one.start, one.length, start, length) { found = i } }
+    when is_next(".") and behind < count(tokens) {
+        start = tokens.t.start
+        length = tokens.t.length
+        found = file_called(start, length)
+        when local_at(start, length) >= 0 or group_at(start, length) >= 0 or is_field_of_item(start, length) { found = -1 }
+        when tokens.behind.kind != kind_name and tokens.behind.kind != kind_keyword { found = -1 }
+    }
     return found
+}
+
+def is_call_elsewhere() -> bool {
+    behind = my.at + 3
+    found = false
+    when other_file() >= 0 and behind < count(tokens) { found = part(source, tokens.behind.start, tokens.behind.length) == "(" and tokens.behind.kind == kind_symbol }
+    return found
+}
+
+// Kegs of the file orcs is called orcs_kegs everywhere else. That is nowhere in the source, so it is put behind the source.
+def whole_name(int start, int length) {
+    f = my.file
+    whole = piece_of_text(start, length)
+    when f > 0 {
+        begin = count(source)
+        add part(source, files.f.start, files.f.length) to source
+        add "_" to source
+        add part(source, start, length) to source
+        whole = piece_of_text(begin, count(source) - begin)
+    }
+}
+
+// "orcs.kegs", for people
+def say_shown(int start, int length) {
+    f = my.file
+    add quote to out
+    when f > 0 {
+        say_part(files.f.start, files.f.length)
+        say(".")
+    }
+    say_part(start, length)
+    add quote to out
+}
+
+def say_file() {
+    f = my.file
+    say_part(files.f.start, files.f.length)
 }
 
 // The functions that every program has. 0 is none of them
@@ -392,8 +490,14 @@ def given_here() -> int {
 
 // The name of a group. Gives its number to here.which
 def group_name() {
+    file = my.file
+    when other_file() >= 0 {
+        file = other_file()
+        forward()
+        forward()
+    }
     t = my.at
-    here.which = group_at(tokens.t.start, tokens.t.length)
+    here.which = group_in(file, tokens.t.start, tokens.t.length)
     when here.which < 0 { wrong("there is no memory with this name") }
     forward()
 }
@@ -434,8 +538,8 @@ def say_field(int type, int k) {
         }
         otherwise {
             i = type - first_shape
-            f = shapes.i.first + k
-            say_part(fields.f.start, fields.f.length)
+            f = shapes.i.first_number + k
+            say_part(numbers.f.start, numbers.f.length)
         }
     }
 }
@@ -608,9 +712,49 @@ def fits_byte(int v) -> bool {
     return number >= 0 and number < 256
 }
 
+def is_vector(int v) -> bool { return values.v.type == type_vec3 }
+
+// Three times the same, for x, y and z. With + and - both have three, with * and / one of them can be a float
+def do_vector(int sign) {
+    a = my.values - 2
+    b = my.values - 1
+    when not is_vector(a) { fit(a, type_float) }
+    when not is_vector(b) { fit(b, type_float) }
+    is_both = is_vector(a) and is_vector(b)
+    is_good = is_both and sign <= 2 or not is_both and (sign == 3 or sign == 4 and is_vector(a))
+    when not is_good { wrong("this cannot be done with a vec3") }
+    first = my.steps + 1
+    count k below 3 {
+        begin_step(1)
+        when sign == 1 { say("addf") }
+        when sign == 2 { say("subf") }
+        when sign == 3 { say("mulf") }
+        when sign == 4 { say("divf") }
+        say(" ")
+        say_vector_part(b, a, k, sign == 3 and is_vector(b))
+        say(" ")
+        say_vector_part(a, b, k, sign == 3 and is_vector(b))
+        end_row()
+        my.steps = my.steps + 1
+    }
+    my.values = my.values - 2
+    push(in_steps, first, 0, 0, 0, type_vec3)
+}
+
+// Part k of the second one, or of the first one if they change places. 2 * v is worked out as v * 2
+def say_vector_part(int first, int second, int k, bool swapped) {
+    v = second
+    when swapped { v = first }
+    choose {
+        when is_vector(v) { say_value(v, k) }
+        otherwise { say_value(v, 0) }
+    }
+}
+
 def do_sign(int sign) {
     choose {
         when sign >= 13 { do_bits(sign) }
+        when is_vector(my.values - 2) or is_vector(my.values - 1) { do_vector(sign) }
         otherwise { do_plain_sign(sign) }
     }
 }
@@ -711,7 +855,7 @@ def level_waiting() -> int {
 
 // A value is complete. A - or a not in front of it can be done.
 def got_value() {
-    repeat until last_wait() != wait_front {
+    repeat until last_wait() != wait_front or my.values == 0 {      // 0 is only possible when something is wrong
         w = my.waits - 1
         my.waits = w
         v = my.values - 1
@@ -722,6 +866,19 @@ def got_value() {
             }
             when values.v.form == in_source { values.v.n3 = 1 - values.v.n3 }
             when values.v.type == type_float { one_to_one("negf", type_float) }
+            when values.v.type == type_vec3 {
+                first = my.steps + 1
+                count k below 3 {
+                    begin_step(1)
+                    say("mulf ")
+                    say_value(v, k)
+                    say(" -1.0")
+                    end_row()
+                    my.steps = my.steps + 1
+                }
+                my.values = my.values - 1
+                push(in_steps, first, 0, 0, 0, type_vec3)
+            }
             otherwise {
                 fit(v, type_int)
                 begin_step(1)
@@ -763,12 +920,23 @@ def less_of(int one, int other) -> int {
 }
 
 def read_path() {
+    file = my.file
+    when other_file() >= 0 {
+        file = other_file()
+        forward()
+        forward()
+    }
     t = my.at
     start = tokens.t.start
     length = tokens.t.length
     here = path(to_nothing, -1, row_only, start, length, 0, 0, type_none)
     mine = local_at(start, length)
     fixed = constant_at(start, length)
+    when group_in(file, start, length) >= 0 { fixed = -1 }
+    when file != my.file {
+        mine = -1
+        fixed = constant_in(file, start, length)
+    }
     forward()
     choose {
         when mine >= 0 {
@@ -781,11 +949,11 @@ def read_path() {
             here.which = fixed
             here.type = constants.fixed.type
         }
-        when is_field_of_item(start, length) {
+        when file == my.file and is_field_of_item(start, length) {
             here = path(to_local, 0, row_only, my.item_start, my.item_length, start, length, item_field_type(start, length))
         }
         otherwise {
-            g = group_at(start, length)
+            g = group_in(file, start, length)
             when g >= 0 {
                 here.leads = to_memory
                 here.which = g
@@ -820,29 +988,32 @@ def read_path() {
             }
         }
     }
-    when is_here(".") and here.leads != to_nothing and here.field_length == 0 {
+    repeat until not is_here(".") or here.leads == to_nothing {      // place.x is one piece of the source, so it can be written as one
         forward()
         f = my.at
         found = field_at(here.type, tokens.f.start, tokens.f.length)
         choose {
             when found < 0 { wrong("there is no field with this name") }
             otherwise {
-                here.field = tokens.f.start
-                here.field_length = tokens.f.length
+                when here.field_length == 0 { here.field = tokens.f.start }
+                here.field_length = tokens.f.start + tokens.f.length - here.field
                 here.type = fields.found.type
             }
         }
         forward()
-        when is_here(".") { wrong("a layout inside a layout is not built yet here") }
     }
 }
 
-def say_memory(int g, int k, int field, int field_length) {
+def say_memory(int g, int k, int field, int field_length, int type) {
     say_part(groups.g.start, groups.g.length)
     choose {
         when field_length > 0 {
             say(".")
             say_part(field, field_length)
+            when type >= first_shape {
+                say(".")
+                say_field(type, k)
+            }
         }
         when groups.g.type >= first_shape {
             say(".")
@@ -898,7 +1069,7 @@ def push_path() {
             count k below many {
                 begin_step(1)
                 say("get ")
-                say_memory(here.which, k, here.field, here.field_length)
+                say_memory(here.which, k, here.field, here.field_length, here.type)
                 say(" ")
                 say_row()
                 end_row()
@@ -995,10 +1166,22 @@ def take_value() {
             expect(",")
             begin_paren(wait_part, here.which)
         }
-        when can_be_name() and is_next("(") {
+        when can_be_name() and is_next("(") or is_call_elsewhere() {
+            file = my.file
+            when is_call_elsewhere() {
+                file = other_file()
+                forward()
+                forward()
+            }
+            t = my.at
             made = type_here()
-            called = function_at(tokens.t.start, tokens.t.length)
+            called = function_in(file, tokens.t.start, tokens.t.length)
             given = given_here()
+            when file != my.file {
+                made = type_none
+                given = 0
+                when called >= 0 and my.file > 0 { when functions.called.returns == type_none { wrong("this function of another file can change things, so only that file or main can call it") } }
+            }
             forward()
             forward()
             choose {
@@ -1114,11 +1297,13 @@ def close_paren() {
                     first = my.steps + 1
                     count k below many {
                         v = base + k
-                        begin_step(1)
-                        say("mov ")
-                        say_value(v, 0)
-                        end_row()
-                        my.steps = my.steps + 1
+                        count j below width(values.v.type) {
+                            begin_step(1)
+                            say("mov ")
+                            say_value(v, j)
+                            end_row()
+                            my.steps = my.steps + 1
+                        }
                     }
                     my.values = base
                     push(in_steps, first, 0, 0, 0, a)
@@ -1265,13 +1450,14 @@ def say_line() {
     when tokens.t.line != my.line {
         my.line = tokens.t.line
         say("  @")
-        say_number(my.line)
+        f = my.file
+        say_number(my.line - files.f.line)
         end_row()
     }
 }
 
 def new_local(int start, int length, int type) {
-    when constant_at(start, length) >= 0 or group_at(start, length) >= 0 { wrong("this name is already taken") }
+    when constant_in(my.file, start, length) >= 0 or group_at(start, length) >= 0 { wrong("this name is already taken") }
     i = my.locals
     locals.i = named_type(start, length, type)
     my.locals = i + 1
@@ -1299,7 +1485,10 @@ def move_to(int start, int length, int field, int field_length) {
 
 // A table is the same for ever
 def not_a_table(int g) {
-    when g >= 0 { when groups.g.is_table { wrong("this is a table, and a table never changes") } }
+    when g >= 0 {
+        when groups.g.is_table { wrong("this is a table, and a table never changes") }
+        when groups.g.file != my.file { wrong("this belongs to another file, so only that one can change it") }
+    }
 }
 
 def assign() {
@@ -1337,7 +1526,7 @@ def assign() {
             }
             count k below width(aim.type) {
                 say("    put ")
-                say_memory(g, k, aim.field, aim.field_length)
+                say_memory(g, k, aim.field, aim.field_length, aim.type)
                 say(" ")
                 choose {
                     when aim.row == row_all {
@@ -1525,7 +1714,7 @@ def get_item(int item, int g, int type, int row) {
             say_field(type, k)
         }
         say(" = get ")
-        say_memory(g, k, 0, 0)
+        say_memory(g, k, 0, 0, 0)
         say(" %")
         say_number(row)
         end_row()
@@ -1638,7 +1827,7 @@ def begin_each() {
             say_part(tokens.item.start, tokens.item.length)
             say_part_of(type, k)
             say(" = get ")
-            say_memory(g, k, 0, 0)
+            say_memory(g, k, 0, 0, 0)
             say(" %")
             say_number(row)
             end_row()
@@ -1714,7 +1903,7 @@ def end_each(int b) {
         say_number(my.steps - 1)
         end_row()
         say("    put ")
-        say_memory(g, k, 0, 0)
+        say_memory(g, k, 0, 0, 0)
         say(" %")
         say_number(my.steps - 1)
         say(" %")
@@ -1734,10 +1923,17 @@ def write_news() {
         say_new(one.number)
         say(" ")
         add quote to out
-        say_part(groups.g.start, groups.g.length)
+        my.file = groups.g.file
+        when my.file > 0 {
+            say_file()
+            say(".")
+        }
+        say_part(groups.g.short, groups.g.short_length)
         say(", new")
         add quote to out
-        say(" of main = ")
+        say(" of ")
+        say_file()
+        say(" = ")
         say_part(groups.g.many_start, groups.g.many_length)
         say(" by item")
         end_row()
@@ -1802,7 +1998,7 @@ def do_spill() {
             when my.each_group == here.which { wrong("inside each, an item can only spill into other memory") }
             check_row()
             say("    spill ")
-            say_memory(here.which, 0, here.field, here.field_length)
+            say_memory(here.which, 0, here.field, here.field_length, here.type)
             say(" ")
             say_row()
             say(" ")
@@ -1837,6 +2033,7 @@ def do_add() {
         say_all(0)
         end_row()
         when not groups.g.is_room { wrong("only a room can get more") }
+        not_a_table(g)
     }
 }
 
@@ -1994,6 +2191,7 @@ def statement() {
                 }
             }
         }
+        when is_call_elsewhere() { expression() }
         when can_be_name() and (is_next("=") or is_next(".")) { assign() }
         when can_be_name() and is_next("(") and not (is_here("return") or is_here("when") or is_here("add")) { expression() }
         when is_here("when") {
@@ -2049,7 +2247,7 @@ def read_bit(int t) {
         which = which * 10 + as_int(source.i) - 48
     }
     when which > 31 { wrong("an int has bit(0) to bit(31)") }
-    add known_constant(tokens.t.start, tokens.t.length, -1, bit(which), 0, type_int) to constants
+    add known_constant(my.file, tokens.t.start, tokens.t.length, -1, bit(which), 0, type_int) to constants
     forward()
     expect(")")
 }
@@ -2064,7 +2262,7 @@ def read_number(int t) {
     type = type_int
     when kind_here() == kind_float { type = type_float }
     when kind_here() != kind_int and kind_here() != kind_float { wrong("a constant must be a plain number") }
-    add known_constant(tokens.t.start, tokens.t.length, tokens.n.start, tokens.n.length, minus, type) to constants
+    add known_constant(my.file, tokens.t.start, tokens.t.length, tokens.n.start, tokens.n.length, minus, type) to constants
     forward()
 }
 
@@ -2077,16 +2275,101 @@ def read_layout() {
     first = count(fields)
     repeat until is_here("}") or is_at_end() {
         type = type_here()
-        when type == type_none or type >= type_byte { wrong("a field is an int, float or bool here") }
+        word = my.at
+        when type == type_byte or type == type_text { wrong("a field is an int, float, bool or a layout") }
         forward()
         f = my.at
         can_have_name(f)
+        when type == type_none { type = -word }
         add named_type(tokens.f.start, tokens.f.length, type) to fields
         forward()
         skip_lines()
     }
-    add shape(tokens.t.start, tokens.t.length, first, count(fields) - first) to shapes
+    add shape(tokens.t.start, tokens.t.length, first, count(fields) - first, 0, 0, false) to shapes
     forward()
+}
+
+// A layout can have others inside, also ones that come later. Those that only have what is ready are ready too, until nothing changes.
+def finish_layouts() {
+    changed = true
+    repeat until not changed {
+        changed = false
+        count i below count(shapes) {
+            when not shapes.i.is_ready { when can_be_ready(i) {
+                gather_numbers(i)
+                changed = true
+            } }
+        }
+    }
+    in order shapes as one where not one.is_ready {
+        when count(complaint) == 0 {
+            wrong("nobody knows the type of one of these fields, or it has itself inside")
+            my.trouble_line = line_of(one.start)
+        }
+    }
+}
+
+def line_of(int start) -> int {
+    line = 1
+    count i below start { when source.i == newline { line = line + 1 } }
+    return line
+}
+
+// Which layout is this word? -1 is none
+def shape_called(int t) -> int {
+    found = -1
+    in order shapes as one at i { when same(one.start, one.length, tokens.t.start, tokens.t.length) { found = i } }
+    return found
+}
+
+def can_be_ready(int i) -> bool {
+    good = true
+    count k below shapes.i.fields {
+        f = shapes.i.first + k
+        type = fields.f.type
+        when type < 0 {
+            other = shape_called(-type)
+            when other < 0 { good = false }
+            when other >= 0 { when not shapes.other.is_ready { good = false } }
+        }
+    }
+    return good
+}
+
+def gather_numbers(int i) {
+    first = count(numbers)
+    count k below shapes.i.fields {
+        f = shapes.i.first + k
+        when fields.f.type < 0 { fields.f.type = first_shape + shape_called(-fields.f.type) }
+        type = fields.f.type
+        choose {
+            when type < first_shape { add named_type(fields.f.start, fields.f.length, type) to numbers }
+            otherwise {
+                other = type - first_shape
+                count j below shapes.other.numbers {                // speed.x is nowhere in the source, so it is put behind the source
+                    n = shapes.other.first_number + j
+                    start = count(source)
+                    add part(source, fields.f.start, fields.f.length) to source
+                    add "." to source
+                    add part(source, numbers.n.start, numbers.n.length) to source
+                    add named_type(start, count(source) - start, numbers.n.type) to numbers
+                }
+            }
+        }
+    }
+    shapes.i.first_number = first
+    shapes.i.numbers = count(numbers) - first
+    shapes.i.is_ready = true
+}
+
+def make_vec3() {
+    start = count(source)
+    add "vec3xyz" to source
+    count k below 3 {
+        add named_type(start + 4 + k, 1, type_float) to fields
+        add named_type(start + 4 + k, 1, type_float) to numbers
+    }
+    add shape(start, 4, 0, 3, 0, 3, true) to shapes
 }
 
 def say_type(int type) {
@@ -2100,12 +2383,12 @@ def say_fields(int type) {
     choose {
         when type >= first_shape {
             i = type - first_shape
-            count k below shapes.i.fields {
-                f = shapes.i.first + k
+            count k below shapes.i.numbers {
+                f = shapes.i.first_number + k
                 begin_row()
-                say_type(fields.f.type)
+                say_type(numbers.f.type)
                 say(" ")
-                say_part(fields.f.start, fields.f.length)
+                say_part(numbers.f.start, numbers.f.length)
                 end_row()
             }
         }
@@ -2156,12 +2439,15 @@ def read_group() {
         when is_here(",") { wrong("this is not built yet here") }
     }
     when group_at(tokens.t.start, tokens.t.length) >= 0 { wrong("there are two memories with this name") }
-    add known_group(tokens.t.start, tokens.t.length, type, is_single, is_room, tokens.many.start, tokens.many.length, false) to groups
+    whole_name(tokens.t.start, tokens.t.length)
+    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, is_single, is_room, tokens.many.start, tokens.many.length, false) to groups
     say("memory ")
-    say_part(tokens.t.start, tokens.t.length)
+    say_part(whole.start, whole.length)
     say(" ")
-    say_quoted(tokens.t.start, tokens.t.length)
-    say(" of main = ")
+    say_shown(tokens.t.start, tokens.t.length)
+    say(" of ")
+    say_file()
+    say(" = ")
     choose {
         when is_single { say("1") }
         otherwise { say_part(tokens.many.start, tokens.many.length) }
@@ -2194,7 +2480,7 @@ def read_table(bool only_names) {
     expect("of")
     type = type_here()
     choose {
-        when only_names { when type == type_none or type >= first_shape { type = first_shape } }        // the layout can come later
+        when only_names { when type == type_none or type > type_vec3 { type = type_vec3 + 1 } }        // the layout can come later
         otherwise { when type == type_none or type == type_text { wrong("nobody knows this type") } }
     }
     forward()
@@ -2215,8 +2501,8 @@ def read_table(bool only_names) {
             n = my.at
             when only_names {
                 can_have_name(n)
-                when constant_at(tokens.n.start, tokens.n.length) >= 0 { wrong("this name is already taken") }
-                add known_constant(tokens.n.start, tokens.n.length, -1, items, 0, type_int) to constants
+                when constant_in(my.file, tokens.n.start, tokens.n.length) >= 0 { wrong("this name is already taken") }
+                add known_constant(my.file, tokens.n.start, tokens.n.length, -1, items, 0, type_int) to constants
             }
             forward()
             forward()
@@ -2232,18 +2518,24 @@ def read_table(bool only_names) {
             is_words = kind_here() == kind_text and type == type_byte
             choose {
                 when only_names { repeat until is_here(",") or is_here("}") or kind_here() == kind_newline or is_at_end() { skip_value() } }
-                otherwise { say_fixed(field_type(type, k)) }
+                otherwise {
+                    kind = field_type(type, k)
+                    choose {
+                        when kind >= first_shape { say_fixed_layout(kind) }
+                        otherwise { say_fixed(kind) }
+                    }
+                }
             }
             when is_words { items = items + tokens.v.length }
-            when type < first_shape and not is_words { items = items + 1 }
+            when type <= type_vec3 and not is_words { items = items + 1 }
             k = k + 1
             more = is_here(",")
             when more { forward() }
         }
-        when type >= first_shape { items = items + 1 }
+        when type > type_vec3 { items = items + 1 }
         when not only_names {
             end_row()
-            when type >= first_shape { when k != width(type) { wrong("this layout has another number of fields") } }
+            when type > type_vec3 { when k != fields_of(type) { wrong("this layout has another number of fields") } }
         }
         when not is_here("}") and kind_here() != kind_newline { wrong("a row of a table is values with a , between them") }
         skip_lines()
@@ -2265,8 +2557,49 @@ def skip_value() {
     }
 }
 
+def fields_of(int type) -> int {
+    i = type - first_shape
+    return shapes.i.fields
+}
+
+// vec3(1, 2, 3) in a table, or spot(vec3(1, 2, 3), true). What is not finished waits in a row, because nothing here can call itself.
+layout half_made { int type
+    int k
+}
+memory { halves = room for 100 half_made }
+
+def begin_half(int type) {
+    when type_here() != type { wrong("this is another type than what is wanted here") }
+    forward()
+    expect("(")
+    add half_made(type, 0) to halves
+}
+
+def say_fixed_layout(int type) {
+    clear halves
+    begin_half(type)
+    repeat until count(halves) == 0 {
+        take last of halves as now_at {
+            choose {
+                when now_at.k == fields_of(now_at.type) { expect(")") }
+                otherwise {
+                    when now_at.k > 0 { expect(",") }
+                    i = now_at.type - first_shape
+                    f = shapes.i.first + now_at.k
+                    kind = fields.f.type
+                    add half_made(now_at.type, now_at.k + 1) to halves
+                    choose {
+                        when kind >= first_shape { begin_half(kind) }
+                        otherwise { say_fixed(kind) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 def field_type(int type, int k) -> int {
-    when type >= first_shape {
+    when type > type_vec3 {
         i = type - first_shape
         f = shapes.i.first + k
         type = type_none
@@ -2279,12 +2612,15 @@ def begin_table(int t, int type, bool by_field) {
     when group_at(tokens.t.start, tokens.t.length) >= 0 { wrong("there are two memories with this name") }
     i = at_table
     at_table = i + 1
-    add known_group(tokens.t.start, tokens.t.length, type, false, false, 0, 0, true) to groups
+    whole_name(tokens.t.start, tokens.t.length)
+    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, false, false, 0, 0, true) to groups
     say("memory ")
-    say_part(tokens.t.start, tokens.t.length)
+    say_part(whole.start, whole.length)
     say(" ")
-    say_quoted(tokens.t.start, tokens.t.length)
-    say(" of main = ")
+    say_shown(tokens.t.start, tokens.t.length)
+    say(" of ")
+    say_file()
+    say(" = ")
     when i < count(row_counts) { say_number(row_counts.i) }
     choose {
         when by_field { say(" by field") }
@@ -2444,7 +2780,8 @@ def read_promise() {
         forward()
     }
     when function_at(tokens.t.start, tokens.t.length) >= 0 { wrong("two functions with one name are not built yet here") }
-    add known_function(tokens.t.start, tokens.t.length, first, count(params) - first, returns, tokens.t.line, false) to functions
+    whole_name(tokens.t.start, tokens.t.length)
+    add known_function(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, first, count(params) - first, returns, tokens.t.line, false) to functions
 }
 
 def say_numbers(int type, bool with_name, int start, int length) {
@@ -2462,8 +2799,8 @@ def say_numbers(int type, bool with_name, int start, int length) {
             when type == type_text { say("int") }
             when type >= first_shape {
                 i = type - first_shape
-                f = shapes.i.first + k
-                say_type(fields.f.type)
+                f = shapes.i.first_number + k
+                say_type(numbers.f.type)
             }
             otherwise { say_type(type) }
         }
@@ -2481,9 +2818,9 @@ def write_function() {
     my.has_returned = false
     my.each_group = -1
     say("def ")
-    say_part(tokens.t.start, tokens.t.length)
+    say_part(functions.f.start, functions.f.length)
     say(" ")
-    say_quoted(tokens.t.start, tokens.t.length)
+    say_shown(tokens.t.start, tokens.t.length)
     say(" (")
     count k below functions.f.params {
         p = functions.f.first + k
@@ -2492,7 +2829,8 @@ def write_function() {
     }
     say(") -> (")
     say_numbers(functions.f.returns, false, 0, 0)
-    say(") in main")
+    say(") in ")
+    say_file()
     end_row()
     repeat until is_here("{") or is_at_end() { my.at = my.at + 1 }
     open(block_def, 0, 0, 0, 0)
@@ -2505,6 +2843,7 @@ def write_function() {
 // Three times from front to back: what things look like, then what there is, and then what it does. So the order in the source does not matter.
 def go_through(int turn) {
     my.at = 0
+    my.file = 0
     skip_lines()
     repeat until is_at_end() {
         choose {
@@ -2530,6 +2869,17 @@ def go_through(int turn) {
                     when turn == 3 { write_function() }
                     otherwise { skip_block() }
                 }
+            }
+            when is_here("file") and can_be_name() {
+                n = my.at + 1
+                when turn == 1 { add known_file(tokens.n.start, tokens.n.length, tokens.n.line) to files }
+                my.file = file_called(tokens.n.start, tokens.n.length)
+                forward()
+                forward()
+            }
+            when is_here("use") and can_be_name() {             // who puts the files together has found it already
+                forward()
+                forward()
             }
             when is_here("table") {
                 forward()
@@ -2578,7 +2928,11 @@ def compile(text from, text into) {
     say("middle 1")
     end_row()
     end_row()
+    add known_file(count(source), 4, 0) to files
+    add "main" to source
+    make_vec3()
     when count(complaint) == 0 { go_through(1) }
+    when count(complaint) == 0 { finish_layouts() }
     when count(complaint) == 0 { go_through(2) }
     end_row()
     when count(complaint) == 0 { go_through(3) }
@@ -2586,8 +2940,14 @@ def compile(text from, text into) {
     write_news()
     when count(complaint) > 0 {
         clear out
+        file = 0
+        in order files as one at i { when one.line < my.trouble_line { file = i } }
+        when file > 0 {
+            say_part(files.file.start, files.file.length)
+            say(".tiny, ")
+        }
         say("line ")
-        say_number(my.trouble_line)
+        say_number(my.trouble_line - files.file.line)
         say(": ")
         say_trouble()
         end_row()

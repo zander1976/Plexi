@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 import vm
-from compiler import CompileError, middle, understand
+from compiler import CompileError, middle, read_files, understand
 
 HERE = Path(__file__).resolve().parent.parent
 JSC = "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"        # every Mac has it
@@ -29,10 +29,18 @@ def part(name):
     return (HERE / "selfhost/middle.tiny").read_text() + (HERE / f"selfhost/{name}.tiny").read_text()
 
 
+def together(files):
+    """All files as one text, the way selfhost/compile.tiny reads them: main first, and before each other one a line with its name. build.sh does the same"""
+    if isinstance(files, str):
+        return files
+    others = sorted(set(files) - {"main"})
+    return files["main"] + "".join(f"\nfile {name}\n{files[name]}" for name in others)
+
+
 def compiled(compiler, text):
     """Let this compiler (in our language in the middle) compile this text. Returns (what it wrote, the machine)"""
     with tempfile.TemporaryDirectory() as folder:
-        (Path(folder) / "program.tiny").write_text(text)
+        (Path(folder) / "program.tiny").write_text(together(text))
         machine = vm.Machine(compiler, home=folder, saves=True, watches=False)
         machine.call("start")
         return (Path(folder) / "program.middle").read_text(), machine
@@ -103,7 +111,7 @@ def main():
         print(error)
         return 1
     if len(sys.argv) > 1:
-        made, _ = compiled(b, Path(sys.argv[1]).read_text())
+        made, _ = compiled(b, read_files(sys.argv[1]))
         Path(sys.argv[2]).write_text(made) if len(sys.argv) > 2 else print(made, end="")
         return not made.startswith("middle")
     print(f"the source: {source().count(chr(10)):,} lines of tiny\nA, made by Python: {a.count(chr(10)):,} lines\nB, made by A: {b.count(chr(10)):,} lines\n"

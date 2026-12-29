@@ -64,7 +64,7 @@ def say_place(int m, int c) {
     say_part(memories.m.start, memories.m.length)
     when columns.c.length > 0 {
         say("$")
-        say_part(columns.c.start, columns.c.length)
+        say_with_dollars(columns.c.start, columns.c.length)
     }
     say("(")
 }
@@ -117,7 +117,7 @@ def write_memory(int m) {
                 say_name(m)
                 when not is_plain {
                     say("$")
-                    say_part(columns.c.start, columns.c.length)
+                    say_with_dollars(columns.c.start, columns.c.length)
                 }
                 say("[")
                 say_part(memories.m.room_start, memories.m.room_length)
@@ -129,7 +129,7 @@ def write_memory(int m) {
             otherwise {
                 say_kind(c)
                 say("f$")
-                say_part(columns.c.start, columns.c.length)
+                say_with_dollars(columns.c.start, columns.c.length)
                 say("; ")
             }
         }
@@ -152,12 +152,12 @@ def write_memory(int m) {
         say_name(m)
         when not is_plain and memories.m.by_field {
             say("$")
-            say_part(columns.c.start, columns.c.length)
+            say_with_dollars(columns.c.start, columns.c.length)
         }
         say("[i]")
         when not is_plain and not memories.m.by_field {
             say(".f$")
-            say_part(columns.c.start, columns.c.length)
+            say_with_dollars(columns.c.start, columns.c.length)
         }
         end_row()
     }
@@ -560,6 +560,7 @@ def say_full_end(int w) {
 }
 
 def write_function() {
+    note_file()
     say_head(false)
     end_row()
     say("{")
@@ -592,7 +593,7 @@ def write_function() {
                     more = false
                     now.at = begin
                 }
-                when first_letter(0) == "@" { now.line = digits_at(words.0.start, words.0.length) }
+                when first_letter(0) == "@" { note_line() }
                 when count(words) > 0 { write_step() }
                 otherwise { }
             }
@@ -636,6 +637,21 @@ def start() {
         end_row()
     }
     say("}")
+    end_row()
+    // Which file a line is from. It comes last, because only now all files are known
+    say("static const char *file_name(int file) { return ")
+    in order file_names as one at i where i > 0 {
+        say("file == ")
+        say_number(i)
+        say(" ? ")
+        add quote to out
+        say_part(one.start, one.length)
+        add quote to out
+        say(" : ")
+    }
+    add quote to out
+    add quote to out
+    say("; }")
     end_row()
     when has_start {
         say("int main(void) { begin_all(); f$start(); return 0; }")

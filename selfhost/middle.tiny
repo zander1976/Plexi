@@ -32,7 +32,10 @@ layout progress {
     int function_length
     int most                    // the highest %
     int next                    // which column
+    int file                    // which one this function is from. 0 is main
 }
+
+constant lines_a_file = 20000   // line 12 of file 2 is 40012, so one number says both
 
 memory {
     source  = room for 16000000 byte
@@ -41,6 +44,7 @@ memory {
     memories = room for 3000 known_memory
     columns = room for 9000 column
     given   = room for 1000000 word         // the numbers of all tables
+    file_names = room for 1000 word
     out     = room for 32000000 byte
     now     = progress
 }
@@ -100,6 +104,22 @@ def read_line() {
         when part(source, one.start, one.length) == "=" and now.equals < 0 { now.equals = i }
     }
 }
+
+// A function begins, and the last word of its line is the file it is from
+def note_file() {
+    when count(file_names) == 0 { add word(0, 0) to file_names }        // main has no name, because "line 12" is enough
+    w = count(words) - 1
+    now.file = -1
+    when is_word(w, "main") { now.file = 0 }
+    in order file_names as one at i { when part(source, one.start, one.length) == part(source, words.w.start, words.w.length) { now.file = i } }
+    when now.file < 0 {
+        now.file = count(file_names)
+        add word(words.w.start, words.w.length) to file_names
+    }
+}
+
+// @12
+def note_line() { now.line = now.file * lines_a_file + digits_at(words.0.start, words.0.length) }
 
 def is_word(int w, text wanted) -> bool {
     return w < count(words) and part(source, words.w.start, words.w.length) == wanted

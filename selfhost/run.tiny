@@ -66,7 +66,7 @@ memory {
     cells     = 14000000 int                    // all other memory
     file      = room for 32000000 byte          // on its way in or out
     path      = room for 4000 byte
-    lines     = 100000 counts
+    lines     = 200000 counts                   // of ten files
     small     = 1024 int                        // 128 KB: 128 sets of 8 lines, the last one used comes first
     big       = 131072 int                      // 16 MB: 8192 sets of 16
     vm        = machine
@@ -609,6 +609,7 @@ def read_program() {
             when is_word(0, "memory") { is_inside = false }         // all memory is known already
             when is_word(0, "def") {
                 is_inside = true
+                note_file()
                 end_reading(first)
                 f = f + 1
                 first = count(steps)
@@ -629,7 +630,7 @@ def read_program() {
                     add known_number(0, functions.f.params + k) to own_registers
                 }
             }
-            when first_letter(0) == "@" { now.line = digits_at(words.0.start, words.0.length) }
+            when first_letter(0) == "@" { note_line() }
             when is_inside and count(words) > 0 {
                 line = now.line
                 lines.line.function = f
@@ -699,8 +700,13 @@ def begin_wrong(int line) {
     vm.runs = false
     clear path
     clear out
+    which = line / lines_a_file
+    when which > 0 {
+        say_part(file_names.which.start, file_names.which.length)
+        say(".tiny, ")
+    }
     say("line ")
-    say_signed(line)
+    say_signed(rest(line, lines_a_file))
     say(": ")
 }
 
@@ -1043,7 +1049,7 @@ def write_report() {
     say("line          steps         reads         writes        big cache     memory        function")
     end_row()
     in order lines as one at i where one.steps > 0 {
-        say_column(i)
+        say_column(rest(i, lines_a_file))
         say_column(one.steps)
         say_column(one.reads)
         say_column(one.writes)

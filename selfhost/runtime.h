@@ -50,9 +50,21 @@ static inline int32_t do_luck(int32_t a, int32_t b)
     return bits((float)(x >> 8) * 0x1p-24f);
 }
 
+/* Which file a line is from is in the number too: see lines_a_file in middle.tiny */
+static const char *file_name(int file);
+
+static void wrong_at(int line)
+{
+    if (line >= 20000) {
+        fprintf(stderr, "%s.tiny, ", file_name(line / 20000));
+    }
+    fprintf(stderr, "line %d: ", line % 20000);
+}
+
 static void by_zero(int line)
 {
-    fprintf(stderr, "line %d: this divides by 0\n", line);
+    wrong_at(line);
+    fprintf(stderr, "this divides by 0\n");
     exit(1);
 }
 
@@ -82,7 +94,8 @@ static inline int32_t do_div(int32_t a, int32_t b, int line)
 static inline void check(int32_t row, int32_t count, const char *name, int line)
 {
     if (row < 0 || row >= count) {
-        fprintf(stderr, "line %d: %s.%d does not exist, %s has %d items\n", line, name, row, name, count);
+        wrong_at(line);
+        fprintf(stderr, "%s.%d does not exist, %s has %d items\n", name, row, name, count);
         exit(1);
     }
 }
@@ -90,14 +103,16 @@ static inline void check(int32_t row, int32_t count, const char *name, int line)
 static inline void full(int32_t more, int32_t count, int32_t room, const char *name, int line)
 {
     if (more > room - count) {
-        fprintf(stderr, "line %d: %s is full, it has room for %d\n", line, name, room);
+        wrong_at(line);
+        fprintf(stderr, "%s is full, it has room for %d\n", name, room);
         exit(1);
     }
 }
 
 static void stop(int line, const char *words)
 {
-    fprintf(stderr, "line %d: %s\n", line, words);
+    wrong_at(line);
+    fprintf(stderr, "%s\n", words);
     exit(1);
 }
 
@@ -114,7 +129,8 @@ static inline int32_t do_sametext(int32_t a, int32_t a_count, int32_t b, int32_t
 static inline void inside_part(int32_t start, int32_t length, int32_t count, const char *name, int line)
 {
     if (start < 0 || length < 0 || (int64_t)start + length > count) {
-        fprintf(stderr, "line %d: part(%s, %d, %d) goes outside %s, which has %d bytes\n", line, name, start, length, name, count);
+        wrong_at(line);
+        fprintf(stderr, "part(%s, %d, %d) goes outside %s, which has %d bytes\n", name, start, length, name, count);
         exit(1);
     }
 }

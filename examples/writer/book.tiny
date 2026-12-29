@@ -1,0 +1,55 @@
+// What it reads, and what it writes.
+
+memory {
+    source  = room for 600000 byte, on gpu          // letters are numbers here: 0 is a space, and 95 is the end of a line
+    learned = int                                   // the rest of the book is never learned, to see if it understands or only remembers
+    written = room for 4000 int
+    page    = room for 4000 byte                    // the same as real letters, to show
+}
+
+def start() {
+    load source from "text.txt" otherwise { stop "there is no text.txt. python3 examples/writer/book.py makes it" }
+    in order source as letter at i {
+        number = as_int(letter) - 32
+        when number < 0 or number > 94 { number = 95 }
+        source.i = as_byte(number)
+    }
+    learned = count(source) / 10 * 9
+}
+
+def begin(int seed) {                               // it needs something to go on with: the first 8 letters of a line somewhere in the book
+    clear written
+    clear page
+    at = learned + as_int(luck(seed, 77) * as_float(count(source) - learned - 1000))
+    repeat until source.at == 95 { at = at + 1 }
+    count i from 0 to 8 {
+        here = at + i
+        put(as_int(source.here))
+    }
+}
+
+def put(int letter) {
+    add letter to written
+    add as_byte(letter + 32) to page
+}
+
+// One more letter. Heat is how wild it is: near 0 it always takes what is most likely, and 1 is as the chances are.
+def write(int seed, float heat) {
+    place = count(written) - 1
+    when place > 63 { place = 63 }
+    from = place * known
+    total = 0.0
+    count i below known {
+        a = from + i
+        total = total + brain.shrinks((brain.says.a.score - brain.ends.place.most) / heat)
+    }
+    left = luck(seed, count(written)) * total
+    chosen = -1
+    count i below known {
+        a = from + i
+        left = left - brain.shrinks((brain.says.a.score - brain.ends.place.most) / heat)
+        when chosen < 0 and left < 0 { chosen = i }
+    }
+    when chosen < 0 { chosen = 0 }
+    when count(written) < 4000 { put(chosen) }
+}

@@ -1,0 +1,698 @@
+// A small language model. It reads 64 letters and says what the next one could be. The big ones work the same way, with more of everything.
+//
+//     letters   every letter is a row of 128 numbers, and so is every place in the text. Added up, that is what a place knows
+//     look      every place looks back at all places before it. How much depends on what one asks (ask) and what the other has (have)
+//     think     every place thinks about what it knows now, alone
+//     again     3 layers of look and think. Each adds a little to what a place knows
+//     say       what a place knows becomes a score for each letter, and the scores become chances
+//
+// Learning goes the same way back. Each number asks: how much more wrong would the end be, if I was a little more? That is its blame.
+//
+// Everything here is `each`: one number, and how to work it out from the numbers before it. So there is not one word about cores or the GPU,
+// except `on gpu` in memory.
+
+constant known   = 96           // letters: from space to ~, and the end of a line
+constant places  = 64           // how far back it can look
+constant texts   = 32           // pieces of text at once
+constant spots   = 2048         // texts * places
+constant numbers    = 128          // numbers for each spot
+constant heads   = 4            // four can look at different things at the same time
+constant part    = 32           // numbers / heads
+constant ideas   = 384          // numbers * 3, to think with
+constant layers  = 3
+constant layer_spots = 262144   // spots * numbers
+constant layer_ideas = 786432   // spots * ideas
+constant layer_looks = 524288   // texts * heads * places * places
+constant layer_rows  = 8192     // texts * heads * places
+
+layout spot {
+    int letter
+    int next                    // what comes after it, the right answer
+}
+
+layout number {
+    float is
+    float blame
+}
+
+layout glance {                 // how much one place looks at another
+    float score
+    float is
+    float blame
+}
+
+layout loud {
+    float is
+    float mean
+}
+
+layout row {                    // for all glances of one place
+    float most
+    float total
+    float mean
+}
+
+layout chance {
+    float score
+    float is
+    float blame
+}
+
+layout weight {
+    float is
+    float matters
+    float went
+    float usual
+}
+
+memory {
+    spot_of  = 2048 spot, packed by field, on gpu
+    knows    = 1048576 number, packed by field, on gpu          // (layers + 1) * spots * numbers
+    level1   = 8192 loud, on gpu                                // how loud each spot is, to make all equally loud
+    level2   = 6144 loud, on gpu
+    calm1    = 1048576 number, packed by field, on gpu          // knows, equally loud. The last part is for saying
+    asks     = 786432 number, packed by field, on gpu           // layers * spots * numbers
+    has      = 786432 number, packed by field, on gpu
+    gives    = 786432 number, packed by field, on gpu
+    looks    = 1572864 glance, packed by field, on gpu          // layers * texts * heads * places * places
+    rows     = 24576 row, packed by field, on gpu
+    seen     = 786432 number, packed by field, on gpu
+    between  = 786432 number, packed by field, on gpu           // after looking, before thinking
+    calm2    = 786432 number, packed by field, on gpu
+    thinks   = 2359296 number, packed by field, on gpu          // layers * spots * ideas
+    says     = 196608 chance, packed by field, on gpu           // spots * known
+    ends     = 2048 row, packed by field, on gpu                // for all chances of one spot
+
+    letters  = 12288 weight, packed by field, on gpu            // known * numbers
+    order    = 8192 weight, packed by field, on gpu             // places * numbers
+    to_ask   = 49152 weight, packed by field, on gpu            // layers * numbers * numbers
+    to_have  = 49152 weight, packed by field, on gpu
+    to_give  = 49152 weight, packed by field, on gpu
+    to_seen  = 49152 weight, packed by field, on gpu
+    to_idea  = 147456 weight, packed by field, on gpu           // layers * ideas * numbers
+    to_know  = 147456 weight, packed by field, on gpu           // layers * numbers * ideas
+    to_say   = 12288 weight, packed by field, on gpu            // known * numbers
+}
+
+// e to the power x, for x below 0: (1 + x / 256) 256 times itself, only a bit more precise
+def shrinks(float x) -> float {
+    when x < -60 { x = -60 }
+    y = x / 256
+    out = 1 + y * (1 + y * (0.5 + y * (0.16666667 + y * 0.041666667)))
+    count i below 8 { out = out * out }
+    return out
+}
+
+def start() {
+    each letters as me at i { is = (luck(i, 1) + luck(i, 2) - 1) * 0.1 }
+    each order as me at i { is = (luck(i, 3) + luck(i, 4) - 1) * 0.1 }
+    each to_ask as me at i { is = (luck(i, 5) + luck(i, 6) - 1) * 0.2 }
+    each to_have as me at i { is = (luck(i, 7) + luck(i, 8) - 1) * 0.2 }
+    each to_give as me at i { is = (luck(i, 9) + luck(i, 10) - 1) * 0.2 }
+    each to_seen as me at i { is = (luck(i, 11) + luck(i, 12) - 1) * 0.08 }
+    each to_idea as me at i { is = (luck(i, 13) + luck(i, 14) - 1) * 0.2 }
+    each to_know as me at i { is = (luck(i, 15) + luck(i, 16) - 1) * 0.05 }
+    each to_say as me at i { is = 0 }
+}
+
+// 32 pieces from anywhere between these two letters of the book.
+def open_book(int seed, int from, int until) {
+    each spot_of as me at i {
+        begin = from + as_int(luck(seed, i / places) * as_float(until - from - places - 1))
+        here = begin + rest(i, places)
+        after = here + 1
+        letter = as_int(book.source.here)
+        next = as_int(book.source.after)
+    }
+}
+
+// The last 64 letters of what it wrote itself. They go in the first piece, and the others do not matter then.
+def look_at_own_words() {
+    first = count(book.written) - places
+    when first < 0 { first = 0 }
+    each spot_of as me at i {
+        at = first + rest(i, places)
+        letter = 0
+        when at < count(book.written) { letter = book.written.at }
+    }
+}
+
+// Forward: what comes next?
+def answer() {
+    each knows as me at i where i < layer_spots {
+        here = i / numbers
+        k = rest(i, numbers)
+        a = spot_of.here.letter * numbers + k
+        b = rest(here, places) * numbers + k
+        is = letters.a.is + order.b.is
+    }
+    count layer below layers {
+        each level1 as me at i where i / spots == layer {
+            total = 0.0
+            count k below numbers {
+                a = i * numbers + k
+                total = total + knows.a.is * knows.a.is
+            }
+            is = root(total / as_float(numbers) + 0.00001)
+        }
+        each calm1 as me at i where i / layer_spots == layer {
+            here = i / numbers
+            is = knows.i.is / level1.here.is
+        }
+        each asks as me at i where i / layer_spots == layer {
+            j = i - layer * layer_spots
+            from = layer * layer_spots + j / numbers * numbers
+            row = layer * numbers * numbers + rest(j, numbers) * numbers
+            total = 0.0
+            count k below numbers {
+                a = from + k
+                w = row + k
+                total = total + calm1.a.is * to_ask.w.is
+            }
+            is = total
+        }
+        each has as me at i where i / layer_spots == layer {
+            j = i - layer * layer_spots
+            from = layer * layer_spots + j / numbers * numbers
+            row = layer * numbers * numbers + rest(j, numbers) * numbers
+            total = 0.0
+            count k below numbers {
+                a = from + k
+                w = row + k
+                total = total + calm1.a.is * to_have.w.is
+            }
+            is = total
+        }
+        each gives as me at i where i / layer_spots == layer {
+            j = i - layer * layer_spots
+            from = layer * layer_spots + j / numbers * numbers
+            row = layer * numbers * numbers + rest(j, numbers) * numbers
+            total = 0.0
+            count k below numbers {
+                a = from + k
+                w = row + k
+                total = total + calm1.a.is * to_give.w.is
+            }
+            is = total
+        }
+        each looks as me at i where i / layer_looks == layer {
+            j = i - layer * layer_looks
+            row = j / places
+            other = rest(j, places)                                     // nobody can look at what comes later
+            place = rest(row, places)
+            when other <= place {
+                start = layer * layer_spots + row / (heads * places) * places * numbers + rest(row / places, heads) * part
+                a = start + place * numbers
+                b = start + other * numbers
+                total = 0.0
+                count k below part {
+                    a_k = a + k
+                    b_k = b + k
+                    total = total + asks.a_k.is * has.b_k.is
+                }
+                score = total * 0.17677669                              // 1 / root(part)
+            }
+        }
+        each rows as me at i where i / layer_rows == layer {
+            place = rest(i, places)
+            from = i * places
+            top_score = looks.from.score
+            count k from 1 to place {
+                a = from + k
+                when looks.a.score > top_score { top_score = looks.a.score }
+            }
+            sum_of = 0.0
+            count k from 0 to place {
+                a = from + k
+                sum_of = sum_of + shrinks(looks.a.score - top_score)
+            }
+            most = top_score
+            total = sum_of
+        }
+        each looks as me at i where i / layer_looks == layer {
+            row = i / places
+            out = 0.0
+            when rest(i, places) <= rest(row, places) { out = shrinks(me.score - rows.row.most) / rows.row.total }
+            is = out
+        }
+        each seen as me at i where i / layer_spots == layer {
+            j = i - layer * layer_spots
+            here = j / numbers
+            k = rest(j, numbers)
+            place = rest(here, places)
+            glance_at = layer * layer_looks + ((here / places * heads + k / part) * places + place) * places
+            start = i - place * numbers
+            total = 0.0
+            count other from 0 to place {
+                a = glance_at + other
+                b = start + other * numbers
+                total = total + looks.a.is * gives.b.is
+            }
+            is = total
+        }
+        each between as me at i where i / layer_spots == layer {
+            j = i - layer * layer_spots
+            from = layer * layer_spots + j / numbers * numbers
+            row = layer * numbers * numbers + rest(j, numbers) * numbers
+            total = 0.0
+            count k below numbers {
+                a = from + k
+                w = row + k
+                total = total + seen.a.is * to_seen.w.is
+            }
+            is = knows.i.is + total
+        }
+        each level2 as me at i where i / spots == layer {
+            total = 0.0
+            count k below numbers {
+                a = i * numbers + k
+                total = total + between.a.is * between.a.is
+            }
+            is = root(total / as_float(numbers) + 0.00001)
+        }
+        each calm2 as me at i where i / layer_spots == layer {
+            here = i / numbers
+            is = between.i.is / level2.here.is
+        }
+        each thinks as me at i where i / layer_ideas == layer {
+            j = i - layer * layer_ideas
+            from = layer * layer_spots + j / ideas * numbers
+            row = layer * ideas * numbers + rest(j, ideas) * numbers
+            total = 0.0
+            count k below numbers {
+                a = from + k
+                w = row + k
+                total = total + calm2.a.is * to_idea.w.is
+            }
+            when total < 0 { total = 0 }                                // an idea is there, or it is not
+            is = total
+        }
+        each knows as me at i where i / layer_spots == layer + 1 {
+            j = i - (layer + 1) * layer_spots
+            from = layer * layer_ideas + j / numbers * ideas
+            row = layer * numbers * ideas + rest(j, numbers) * ideas
+            before = i - layer_spots
+            total = 0.0
+            count k below ideas {
+                a = from + k
+                w = row + k
+                total = total + thinks.a.is * to_know.w.is
+            }
+            is = between.before.is + total
+        }
+    }
+    each level1 as me at i where i / spots == layers {
+        total = 0.0
+        count k below numbers {
+            a = i * numbers + k
+            total = total + knows.a.is * knows.a.is
+        }
+        is = root(total / as_float(numbers) + 0.00001)
+    }
+    each calm1 as me at i where i / layer_spots == layers {
+        here = i / numbers
+        is = knows.i.is / level1.here.is
+    }
+    each says as me at i {
+        from = layers * layer_spots + i / known * numbers
+        row = rest(i, known) * numbers
+        total = 0.0
+        count k below numbers {
+            a = from + k
+            w = row + k
+            total = total + calm1.a.is * to_say.w.is
+        }
+        score = total
+    }
+    each ends as me at i {
+        from = i * known
+        top_score = says.from.score
+        count k below known {
+            a = from + k
+            when says.a.score > top_score { top_score = says.a.score }
+        }
+        sum_of = 0.0
+        count k below known {
+            a = from + k
+            sum_of = sum_of + shrinks(says.a.score - top_score)
+        }
+        most = top_score
+        total = sum_of
+    }
+    each says as me at i {
+        here = i / known
+        is = shrinks(me.score - ends.here.most) / ends.here.total
+    }
+}
+
+// Backward: who is to blame?
+def ask_who_is_to_blame() {
+    each says as me at i {
+        here = i / known
+        right = 0.0
+        when spot_of.here.next == rest(i, known) { right = 1 }
+        blame = (me.is - right) / as_float(spots)
+    }
+    each calm1 as me at i where i / layer_spots == layers {
+        j = i - layers * layer_spots
+        from = j / numbers * known
+        k = rest(j, numbers)
+        total = 0.0
+        count letter below known {
+            a = from + letter
+            w = letter * numbers + k
+            total = total + says.a.blame * to_say.w.is
+        }
+        blame = total
+    }
+    each level1 as me at i where i / spots == layers {
+        total = 0.0
+        count k below numbers {
+            a = i * numbers + k
+            total = total + calm1.a.is * calm1.a.blame
+        }
+        mean = total / as_float(numbers)
+    }
+    each knows as me at i where i / layer_spots == layers {
+        here = i / numbers
+        blame = (calm1.i.blame - calm1.i.is * level1.here.mean) / level1.here.is
+    }
+    count back below layers {
+        layer = layers - 1 - back
+        each thinks as me at i where i / layer_ideas == layer {
+            j = i - layer * layer_ideas
+            from = (layer + 1) * layer_spots + j / ideas * numbers
+            column = layer * numbers * ideas + rest(j, ideas)
+            total = 0.0
+            when me.is > 0 {
+                count k below numbers {
+                    a = from + k
+                    w = column + k * ideas
+                    total = total + knows.a.blame * to_know.w.is
+                }
+            }
+            blame = total
+        }
+        each calm2 as me at i where i / layer_spots == layer {
+            j = i - layer * layer_spots
+            from = layer * layer_ideas + j / numbers * ideas
+            column = layer * ideas * numbers + rest(j, numbers)
+            total = 0.0
+            count k below ideas {
+                a = from + k
+                w = column + k * numbers
+                total = total + thinks.a.blame * to_idea.w.is
+            }
+            blame = total
+        }
+        each level2 as me at i where i / spots == layer {
+            total = 0.0
+            count k below numbers {
+                a = i * numbers + k
+                total = total + calm2.a.is * calm2.a.blame
+            }
+            mean = total / as_float(numbers)
+        }
+        each between as me at i where i / layer_spots == layer {
+            here = i / numbers
+            after = i + layer_spots
+            blame = knows.after.blame + (calm2.i.blame - calm2.i.is * level2.here.mean) / level2.here.is
+        }
+        each seen as me at i where i / layer_spots == layer {
+            j = i - layer * layer_spots
+            from = i - rest(j, numbers)
+            column = layer * numbers * numbers + rest(j, numbers)
+            total = 0.0
+            count k below numbers {
+                a = from + k
+                w = column + k * numbers
+                total = total + between.a.blame * to_seen.w.is
+            }
+            blame = total
+        }
+        each looks as me at i where i / layer_looks == layer {
+            j = i - layer * layer_looks
+            row = j / places
+            other = rest(j, places)
+            place = rest(row, places)
+            when other <= place {
+                start = layer * layer_spots + row / (heads * places) * places * numbers + rest(row / places, heads) * part
+                a = start + place * numbers
+                b = start + other * numbers
+                total = 0.0
+                count k below part {
+                    a_k = a + k
+                    b_k = b + k
+                    total = total + seen.a_k.blame * gives.b_k.is
+                }
+                blame = total
+            }
+        }
+        each rows as me at i where i / layer_rows == layer {
+            from = i * places
+            sum_of = 0.0
+            count k from 0 to rest(i, places) {
+                a = from + k
+                sum_of = sum_of + looks.a.is * looks.a.blame
+            }
+            mean = sum_of
+        }
+        each looks as me at i where i / layer_looks == layer {          // from now on it is about the score
+            row = i / places
+            blame = me.is * (me.blame - rows.row.mean) * 0.17677669
+        }
+        each asks as me at i where i / layer_spots == layer {           // who asked, and got something wrong
+            j = i - layer * layer_spots
+            here = j / numbers
+            place = rest(here, places)
+            glance_at = layer * layer_looks + ((here / places * heads + rest(j, numbers) / part) * places + place) * places
+            start = i - place * numbers
+            total = 0.0
+            count other from 0 to place {
+                a = glance_at + other
+                b = start + other * numbers
+                total = total + looks.a.blame * has.b.is
+            }
+            blame = total
+        }
+        each has as me at i where i / layer_spots == layer {            // everyone later could have looked here
+            j = i - layer * layer_spots
+            here = j / numbers
+            place = rest(here, places)
+            glance_at = layer * layer_looks + (here / places * heads + rest(j, numbers) / part) * places * places + place
+            start = i - place * numbers
+            total = 0.0
+            count later from place to places - 1 {
+                a = glance_at + later * places
+                b = start + later * numbers
+                total = total + looks.a.blame * asks.b.is
+            }
+            blame = total
+        }
+        each gives as me at i where i / layer_spots == layer {
+            j = i - layer * layer_spots
+            here = j / numbers
+            place = rest(here, places)
+            glance_at = layer * layer_looks + (here / places * heads + rest(j, numbers) / part) * places * places + place
+            start = i - place * numbers
+            total = 0.0
+            count later from place to places - 1 {
+                a = glance_at + later * places
+                b = start + later * numbers
+                total = total + looks.a.is * seen.b.blame
+            }
+            blame = total
+        }
+        each calm1 as me at i where i / layer_spots == layer {
+            j = i - layer * layer_spots
+            from = i - rest(j, numbers)
+            column = layer * numbers * numbers + rest(j, numbers)
+            total = 0.0
+            count k below numbers {
+                a = from + k
+                w = column + k * numbers
+                total = total + asks.a.blame * to_ask.w.is + has.a.blame * to_have.w.is + gives.a.blame * to_give.w.is
+            }
+            blame = total
+        }
+        each level1 as me at i where i / spots == layer {
+            total = 0.0
+            count k below numbers {
+                a = i * numbers + k
+                total = total + calm1.a.is * calm1.a.blame
+            }
+            mean = total / as_float(numbers)
+        }
+        each knows as me at i where i / layer_spots == layer {
+            here = i / numbers
+            blame = between.i.blame + (calm1.i.blame - calm1.i.is * level1.here.mean) / level1.here.is
+        }
+    }
+}
+
+// How much does each weight matter? The blame of what it makes, times what goes in, for all spots together.
+def weigh() {
+    each to_ask as me at i {
+        layer = i / (numbers * numbers)
+        j = i - layer * numbers * numbers
+        a = layer * layer_spots + j / numbers
+        b = layer * layer_spots + rest(j, numbers)
+        total = 0.0
+        count here below spots {
+            a_here = a + here * numbers
+            b_here = b + here * numbers
+            total = total + asks.a_here.blame * calm1.b_here.is
+        }
+        matters = total
+    }
+    each to_have as me at i {
+        layer = i / (numbers * numbers)
+        j = i - layer * numbers * numbers
+        a = layer * layer_spots + j / numbers
+        b = layer * layer_spots + rest(j, numbers)
+        total = 0.0
+        count here below spots {
+            a_here = a + here * numbers
+            b_here = b + here * numbers
+            total = total + has.a_here.blame * calm1.b_here.is
+        }
+        matters = total
+    }
+    each to_give as me at i {
+        layer = i / (numbers * numbers)
+        j = i - layer * numbers * numbers
+        a = layer * layer_spots + j / numbers
+        b = layer * layer_spots + rest(j, numbers)
+        total = 0.0
+        count here below spots {
+            a_here = a + here * numbers
+            b_here = b + here * numbers
+            total = total + gives.a_here.blame * calm1.b_here.is
+        }
+        matters = total
+    }
+    each to_seen as me at i {
+        layer = i / (numbers * numbers)
+        j = i - layer * numbers * numbers
+        a = layer * layer_spots + j / numbers
+        b = layer * layer_spots + rest(j, numbers)
+        total = 0.0
+        count here below spots {
+            a_here = a + here * numbers
+            b_here = b + here * numbers
+            total = total + between.a_here.blame * seen.b_here.is
+        }
+        matters = total
+    }
+    each to_idea as me at i {
+        layer = i / (ideas * numbers)
+        j = i - layer * ideas * numbers
+        a = layer * layer_ideas + j / numbers
+        b = layer * layer_spots + rest(j, numbers)
+        total = 0.0
+        count here below spots {
+            a_here = a + here * ideas
+            b_here = b + here * numbers
+            total = total + thinks.a_here.blame * calm2.b_here.is
+        }
+        matters = total
+    }
+    each to_know as me at i {
+        layer = i / (numbers * ideas)
+        j = i - layer * numbers * ideas
+        a = (layer + 1) * layer_spots + j / ideas
+        b = layer * layer_ideas + rest(j, ideas)
+        total = 0.0
+        count here below spots {
+            a_here = a + here * numbers
+            b_here = b + here * ideas
+            total = total + knows.a_here.blame * thinks.b_here.is
+        }
+        matters = total
+    }
+    each to_say as me at i {
+        layer = i / (known * numbers)
+        j = i - layer * known * numbers
+        a = layer * 0 + j / numbers
+        b = layers * layer_spots + rest(j, numbers)
+        total = 0.0
+        count here below spots {
+            a_here = a + here * known
+            b_here = b + here * numbers
+            total = total + says.a_here.blame * calm1.b_here.is
+        }
+        matters = total
+    }
+    each letters as me at i {
+        letter = i / numbers
+        k = rest(i, numbers)
+        total = 0.0
+        count here below spots {
+            a = here * numbers + k
+            when spot_of.here.letter == letter { total = total + knows.a.blame }
+        }
+        matters = total
+    }
+    each order as me at i {
+        total = 0.0
+        count piece below texts {
+            a = piece * layer_spots / texts + i
+            total = total + knows.a.blame
+        }
+        matters = total
+    }
+}
+
+// A step against what matters. If a weight keeps going the same way the step is big, and if it shakes it is small.
+def better(weight w, float speed, float begin_went, float begin_usual) -> weight {
+    w.went = w.went * 0.9 + w.matters * 0.1
+    w.usual = w.usual * 0.99 + w.matters * w.matters * 0.01
+    w.is = w.is - speed * (w.went / begin_went) / (root(w.usual / begin_usual) + 0.00000001) - speed * 0.01 * w.is
+    return w
+}
+
+def power(float x, int times) -> float {
+    out = 1.0
+    when times > 2000 { times = 2000 }
+    count i below times { out = out * x }
+    return out
+}
+
+def learn(int step_number, float speed) {
+    answer()
+    ask_who_is_to_blame()
+    weigh()
+    a = 1 - power(0.9, step_number)                 // in the beginning both are still too small, because they began at 0
+    b = 1 - power(0.99, step_number)
+    letters = better(letters, speed, a, b)
+    order = better(order, speed, a, b)
+    to_ask = better(to_ask, speed, a, b)
+    to_have = better(to_have, speed, a, b)
+    to_give = better(to_give, speed, a, b)
+    to_seen = better(to_seen, speed, a, b)
+    to_idea = better(to_idea, speed, a, b)
+    to_know = better(to_know, speed, a, b)
+    to_say = better(to_say, speed, a, b)
+}
+
+// How wrong it is: how surprised, on average, by the letter that really came. It would be 4.56 for somebody who knows nothing.
+def surprise() -> float {
+    total = 0.0
+    in order spot_of as it at i {
+        a = i * known + it.next
+        total = total - natural_log(says.a.is)
+    }
+    return total / as_float(spots)
+}
+
+def natural_log(float x) -> float {                 // halves until it is close to 1, and then a few terms
+    when x < 0.0000000001 { x = 0.0000000001 }
+    halves = 0
+    repeat until x > 0.7 {
+        x = x * 2
+        halves = halves + 1
+    }
+    y = (x - 1) / (x + 1)
+    z = y * y
+    return 2 * y * (1 + z * (0.33333333 + z * (0.2 + z * (0.14285714 + z * 0.11111111)))) - as_float(halves) * 0.69314718
+}

@@ -8,7 +8,7 @@
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t builder;
-atomic_int gpu_trips_;
+atomic_int gpu_trips_, gpu_journeys_;
 static atomic_int state;                /* 0 not asked, 1 busy, 2 ready, 3 there is no GPU, or it does not understand the code */
 static id<MTLDevice> device;
 static id<MTLCommandQueue> queue;
@@ -73,55 +73,85 @@ static id<MTLBuffer> buffer_for(gpu_memory_ memory)
     return found;
 }
 
-static bool run(const gpu_work_ *work)
+/* Of this trip. Files that run together can each make their own. */
+static _Thread_local struct {
+    void *pool, *commands, *encoder, *wrong;
+    const char *name;
+    uint32_t count;
+    bool is_apart;
+} trip;
+
+extern void *objc_autoreleasePoolPush(void);
+extern void objc_autoreleasePoolPop(void *);
+
+void gpu_begin_(void)
 {
-    NSString *name = @(work->name);
+    trip.pool = objc_autoreleasePoolPush();
     id<MTLBuffer> wrong = [device newBufferWithLength:4 options:MTLResourceStorageModeShared];
-    *(uint32_t *)wrong.contents = 0;
     id<MTLCommandBuffer> commands = [queue commandBuffer];
-    id<MTLComputeCommandEncoder> now = [commands computeCommandEncoder];
+    *(uint32_t *)wrong.contents = 0;
+    trip.encoder = (__bridge_retained void *)[commands computeCommandEncoder];
+    trip.commands = (__bridge_retained void *)commands;
+    trip.wrong = (__bridge_retained void *)wrong;
+    trip.count = 0;
+}
+
+void gpu_add_(const char *code, const gpu_work_ *work)
+{
+    (void)code;
+    id<MTLComputeCommandEncoder> now = (__bridge id<MTLComputeCommandEncoder>)trip.encoder;
+    uint32_t number = ++trip.count;
+    trip.name = work->name;
+    trip.is_apart = work->is_apart;
+    if (work->rows <= 0) {
+        return;
+    }
     if (work->given_size <= 4096) {
         [now setBytes:work->given length:work->given_size atIndex:0];
     } else {
         [now setBuffer:[device newBufferWithBytes:work->given length:work->given_size options:MTLResourceStorageModeShared] offset:0 atIndex:0];
     }
-    [now setBuffer:wrong offset:0 atIndex:1];
+    [now setBuffer:(__bridge id<MTLBuffer>)trip.wrong offset:0 atIndex:1];
+    [now setBytes:&number length:sizeof number atIndex:29];
     if (work->is_apart) {
         [now setBuffer:buffer_for(work->apart) offset:0 atIndex:30];
     }
     for (int i = 0; i < work->count; i++) {
-        id<MTLBuffer> memory = buffer_for(work->memories[i]);
-        if (!memory) {
-            return false;
-        }
-        [now setBuffer:memory offset:0 atIndex:(NSUInteger)i + 2];
+        [now setBuffer:buffer_for(work->memories[i]) offset:0 atIndex:(NSUInteger)i + 2];
     }
+    NSString *name = @(work->name);
     for (int part = 0; part < (work->is_apart ? 2 : 1); part++) {
         id<MTLComputePipelineState> kernel = kernels[part ? [name stringByAppendingString:@"back_"] : name];
         NSUInteger most = kernel.maxTotalThreadsPerThreadgroup;
         [now setComputePipelineState:kernel];
         [now dispatchThreads:MTLSizeMake((NSUInteger)work->rows, 1, 1) threadsPerThreadgroup:MTLSizeMake(most < 256 ? most : 256, 1, 1)];
     }
-    [now endEncoding];
-    [commands commit];
-    [commands waitUntilCompleted];
-    if (commands.status != MTLCommandBufferStatusCompleted) {
-        fprintf(stderr, "the GPU did not finish %s: %s\n", work->name, commands.error.localizedDescription.UTF8String);
-        if (!work->is_apart) {
-            exit(1);                    /* some rows have changed and others have not, so there is no way back */
-        }
-        return false;
-    }
-    atomic_fetch_add(&gpu_trips_, 1);
-    return *(uint32_t *)wrong.contents == 0;
 }
 
-bool gpu_run_(const char *code, const gpu_work_ *work)
+int32_t gpu_end_(void)
 {
-    (void)code;
-    @autoreleasepool {
-        return run(work);
+    int32_t done = INT32_MAX;
+    {
+        id<MTLComputeCommandEncoder> now = (__bridge_transfer id<MTLComputeCommandEncoder>)trip.encoder;
+        id<MTLCommandBuffer> commands = (__bridge_transfer id<MTLCommandBuffer>)trip.commands;
+        id<MTLBuffer> wrong = (__bridge_transfer id<MTLBuffer>)trip.wrong;
+        [now endEncoding];
+        [commands commit];
+        [commands waitUntilCompleted];
+        if (commands.status != MTLCommandBufferStatusCompleted) {
+            fprintf(stderr, "the GPU did not finish %s: %s\n", trip.name, commands.error.localizedDescription.UTF8String);
+            if (trip.count > 1 || !trip.is_apart) {
+                exit(1);                /* some rows have changed and others have not, so there is no way back */
+            }
+            done = 0;
+        } else if (*(uint32_t *)wrong.contents) {
+            done = (int32_t)*(uint32_t *)wrong.contents - 1;
+        }
     }
+    objc_autoreleasePoolPop(trip.pool);
+    atomic_fetch_add(&gpu_trips_, (int)trip.count);
+    atomic_fetch_add(&gpu_journeys_, 1);
+    return done;
 }
 
 void gpu_stop_(void)

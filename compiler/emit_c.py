@@ -549,13 +549,13 @@ class FunctionEmitter:
         self.depth = 0
         self.at = function.line     # the line of tiny this is about
         self.inside = []            # lines that must run again for each row, before the value can be used
+        self.trip = None            # ("gpu" or "cores", {id of a change: Kernel}) while writing one trip
         self.sending = {}           # inside each: memory -> the box where new items wait
         self.before = []            # functions that do some rows of a group
         self.known = {p.name: c_type(p.type) for p in function.params}      # C variables those may need
 
     def lines(self):
-        for statement in self.function.body:
-            self.statement(statement)
+        self.statements(self.function.body)
         text = "\n".join(self.out)            # hit(orc a, wall b) can be about what they are, and never look at b
         body = [f"    (void){p.name};" for p in self.function.params if not re.search(rf"\b{p.name}\b", text)] + \
             ["    " + line for line in self.out]
@@ -621,8 +621,7 @@ class FunctionEmitter:
     def block(self, statements):
         outside = dict(self.known)
         self.depth += 1
-        for statement in statements:
-            self.statement(statement)
+        self.statements(statements)
         self.depth -= 1
         self.known = outside            # what began in here is gone after the }
 
@@ -704,28 +703,105 @@ class FunctionEmitter:
         else:
             self.maybe_on_gpu(node, node.target.memory, self.set_each)
 
-    def maybe_on_gpu(self, node, memory, on_cores):
-        """The GPU may do this if its memory says so. It gives the same answer, so gpu.c lets the fastest of the two do it."""
-        gpu, known = self.emitter.gpu, dict(self.known)
-        from_source = {name: kind for name, kind in known.items() if not re.fullmatch(r"temp\d+_v?", name)}
-        kernel = gpu.try_kernel(self.function, node, from_source) if gpu and self.emitter.module.groups[memory].on_gpu else None
-        if not kernel:
-            on_cores(node)
-            return
-        self.write(*[self.emitter.near_ready(name) for name in kernel.near], "{")
+    # One trip to the GPU
+
+    def statements(self, nodes):
+        """What can go to the GPU and comes right after each other goes in one trip, because the trip takes longer than most work."""
+        waiting = list(nodes)
+        while waiting:
+            trip = []
+            if self.emitter.gpu and self.trip is None:
+                while len(trip) < len(waiting) and isinstance(waiting[len(trip)], (meaning.Each, meaning.SetPlace, meaning.CountUp)):
+                    kernels = self.kernels_for(waiting[len(trip)], bool(trip))
+                    if not kernels:
+                        break
+                    trip.append(kernels)
+            if trip:
+                self.one_trip(waiting[:len(trip)], {at: k for kernels in trip for at, k in kernels.items()})
+                waiting = waiting[len(trip):]
+            else:
+                self.statement(waiting.pop(0))
+
+    def kernels_for(self, node, is_later):
+        """{id of a change: its Kernel} for this statement, or {} if any of it has to be done by the cores."""
+        gpu, known, kept = self.emitter.gpu, dict(self.known), self.emitter.gpu.keep()
+        pure = (meaning.Const, meaning.Local, meaning.Binary, meaning.Unary, meaning.Basic)
+
+        def go(node, is_later):
+            if isinstance(node, (meaning.Each, meaning.SetPlace)):
+                memory = node.memory if isinstance(node, meaning.Each) else node.target.memory
+                if isinstance(node, meaning.SetPlace) and node.target.group is None or not self.emitter.module.groups[memory].on_gpu:
+                    return None
+                from_source = {name: kind for name, kind in self.known.items() if not re.fullmatch(r"temp\d+_v?", name)}
+                kernel = gpu.try_kernel(self.function, node, from_source)
+                # The cores make the notes that find who is near, and those would be old after an earlier change.
+                return None if not kernel or (is_later and (kernel.near or kernel.wanted)) else {id(node): kernel}
+            if isinstance(node, meaning.CountUp) and all(isinstance(n, pure) for n in find_all([node.first, node.last], object)):
+                self.known[node.name] = "int32_t"
+                found = {}
+                for inner in node.body:
+                    if isinstance(inner, meaning.SetLocal) and all(isinstance(n, pure) for n in find_all(inner.value, object)):
+                        if inner.is_new:
+                            self.known[inner.name] = c_type(inner.type)
+                        elif inner.name in known:
+                            return None             # what the cores go on with has to be the same after one or two tries
+                        continue
+                    more = go(inner, True)
+                    if not more:
+                        return None
+                    found |= more
+                return found
+            return None
+
+        found = go(node, is_later)
+        self.known = known
+        if not found:
+            gpu.back_to(kept)
+        return found or {}
+
+    def one_trip(self, nodes, kernels):
+        """First say everything to the GPU, and go. If it is not worth it, or if something went wrong somewhere, the cores do what is left."""
+        known, made = dict(self.known), list(kernels.values())
+        self.write(*dict.fromkeys(self.emitter.near_ready(name) for kernel in made for name in kernel.near), "{")
         self.depth += 1
-        self.write("#ifdef TINY_GPU_HERE")
-        before, setup = kernel.in_c(self.value)
-        self.before += ["#ifdef TINY_GPU_HERE", *before, "#endif"]
-        self.write("static race_ race_here_;", *setup, "if (!gpu_did_(&race_here_, &gpu_work_here_))", "#endif", "{", "#ifdef TINY_GPU_HERE",
-                   "    const int64_t gpu_waits_ = clock_();", "#endif")
+        self.before += ["#ifdef TINY_GPU_HERE", *[line for kernel in made for line in kernel.before()], "#endif"]
+        size = " + ".join(kernel.size() for kernel in made)
+        self.write("int32_t gpu_did_ = 0;", "#ifdef TINY_GPU_HERE", "static race_ race_here_;", "const int64_t gpu_from_ = clock_();",
+                   f"const bool gpu_goes_here_ = gpu_goes_(&race_here_, {size});", "if (gpu_goes_here_) {", "    gpu_begin_();")
         self.depth += 1
-        on_cores(node)
+        self.trip = "gpu", kernels
+        for node in nodes:
+            self.statement(node)
         self.depth -= 1
-        self.write("#ifdef TINY_GPU_HERE", "    cores_did_(&race_here_, gpu_waits_);", "#endif", "}")
+        self.write("    gpu_did_ = gpu_came_back_(&race_here_, gpu_from_);", "}", "#endif", "if (gpu_did_ != INT32_MAX) {", "    MAYBE int32_t gpu_at_ = 0;")
+        self.known = dict(known)
+        self.depth += 1
+        self.trip = "cores", kernels
+        for node in nodes:
+            self.statement(node)
+        self.depth -= 1
+        self.trip = None
+        self.write("#ifdef TINY_GPU_HERE", "    cores_did_(&race_here_, gpu_from_, gpu_goes_here_);", "#endif", "}")
         self.depth -= 1
         self.known = known              # what was worked out on the way is gone after the }
-        self.write("}", *self.moved_after(node, memory))
+        self.write("}")
+
+    def maybe_on_gpu(self, node, memory, on_cores):
+        who, kernels = self.trip or (None, {})
+        if id(node) not in kernels:
+            on_cores(node)
+            return
+        kernel = kernels[id(node)]
+        if who == "gpu":
+            self.write("{")
+            self.depth += 1
+            self.write(*kernel.setup(self.value), "gpu_add_(gpu_code_, &gpu_work_here_);", *self.moved_after(node, memory))
+        else:
+            self.write("if (gpu_at_++ >= gpu_did_) {")
+            self.depth += 1
+            on_cores(node)
+        self.depth -= 1
+        self.write("}")
 
     def moved_after(self, node, memory):
         """The cores say this too, but they may not have done anything."""

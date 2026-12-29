@@ -1,0 +1,46 @@
+// THE CONTRACT. A list goes in. The same list comes out in order. That is all, and nothing here says how.
+//
+// contest.py puts its programs behind this file. What they do is their own business, as long as `is_right()` says yes.
+
+layout item { int is }
+
+memory {
+    list = 1000 item, packed by field               // contest.py puts another number here
+    was  = int                                      // what was in it, as one number that does not depend on the order
+}
+
+// Lists of five kinds, because the best way depends on what comes in.
+def fill(int kind, int seed) {
+    each list as me at i {
+        value = as_int((luck(i, seed) - 0.5) * 65536) * 65536 + as_int(luck(i, seed + 1) * 65536)      // 0: anything
+        when kind == 1 { value = i * 3                                                                 // 1: nearly in order
+            when luck(i, seed) < 0.01 { value = as_int(luck(i, seed + 1) * as_float(length)) * 3 } }
+        when kind == 2 { value = (length - i) * 3 }                                                    // 2: the wrong way round
+        when kind == 3 { value = as_int(luck(i, seed) * 10) }                                          // 3: only ten different ones
+        when kind == 4 { value = as_int(luck(i, seed) * 60000) }                                       // 4: small numbers
+        is = value
+    }
+    was = all_of_it()
+}
+
+def mixed(int x) -> int {                           // two different lists have the same sum of these about once in four billion times
+    x = (x + x / 65536 * 7) * 73244475
+    x = (x + x / 65536 * 5) * 73244475
+    return x + x / 65536
+}
+
+def all_of_it() -> int {
+    total = 0
+    in order list as it { total = total + mixed(it.is) }
+    return total
+}
+
+def is_right() -> bool {
+    good = all_of_it() == was
+    before = list.0.is
+    in order list as it {
+        when it.is < before { good = false }
+        before = it.is
+    }
+    return good
+}

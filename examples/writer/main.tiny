@@ -1,0 +1,65 @@
+// A language model that learns to write tiny, in tiny. Its book is text.txt: the programs of this project. In the beginning it knows nothing.
+// After two minutes it writes lines that look like real ones. They mean nothing, because it is ten thousand times smaller than the big ones.
+//
+//   brain    how it answers, who is to blame for a wrong answer, and how it gets better
+//   book     what it reads, and what it writes itself
+//   screen   you look in its head while it learns and writes
+//
+// Space stops the writing, so it learns faster, and starts it again. The left and right arrows turn its head. R forgets everything.
+
+use raylib
+use space
+
+constant wide = 1200
+constant high = 760
+constant all_steps = 3000
+
+memory {
+    steps     = int
+    surprised = float(4.56)
+    again     = bool
+    over      = bool
+    hurry     = bool
+    turn      = float(0.06)
+}
+
+def listen() {
+    again = raylib.is_pressed("r")
+    over = raylib.wants_to_stop()
+    when raylib.is_pressed("space") { hurry = not hurry }
+    when raylib.is_down("left") { turn = turn - 0.004 }
+    when raylib.is_down("right") { turn = turn + 0.004 }
+}
+
+def speed_at(int step_number) -> float {            // first carefully, then fast, and slower and slower at the end
+    out = 0.002 * (1.03 - as_float(step_number) / as_float(all_steps))
+    when out < 0.00006 { out = 0.00006 }
+    when step_number < 100 { out = out * as_float(step_number) / 100 }
+    return out
+}
+
+def learn() {
+    steps = steps + 1
+    brain.open_book(steps, 0, book.learned)
+    brain.learn(steps, speed_at(steps))
+}
+
+def write(int seed, float heat) {
+    brain.look_at_own_words()
+    brain.answer()
+    book.write(seed, heat)
+}
+
+def stepped() {
+    when steps < all_steps {
+        learn()
+        when rest(steps, 20) == 1 { surprised = surprised * 0.8 + brain.surprise() * 0.2 }
+    }
+    when not hurry and rest(ticks, 3) == 0 {
+        when count(book.written) == 0 or count(book.written) > 900 { book.begin(ticks) }
+        write(ticks, 0.7)
+        screen.remember()
+    }
+}
+
+def draw() { screen.draw() }

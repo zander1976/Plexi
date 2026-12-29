@@ -1,0 +1,102 @@
+# All ideas of tiny on one page
+
+*28 December 2026. "Works" means it runs and there is a test for it. "Tried" means we did it once and it is not part of tiny. "Idea" means nobody has built it here.*
+
+## The one sentence
+
+**You say what has to be true. Where it lives, how it is done, and who does it can be changed by anybody, and by programs, because none of that can change the answer.**
+
+Everything below follows from that. The order is: what you write, what may be changed under it, who does the changing, and who watches.
+
+## 1. What you write
+
+| Idea | State | How we know | Who was there before |
+|---|---|---|---|
+| Only the owner changes memory. Everybody else sees it as it was, or sends a message | works | proof by hand in PROOFS.md, race detector, 6 games in 20 orders | Smalltalk, Erlang, Lustre |
+| All at once is normal: `each`. One after the other is what you have to ask for: `in order` | works | same bits on one core, 16 cores and the GPU | shaders, ISPC, Futhark, APL |
+| Files are independent and run at the same time | works | same bits with and without threads | actors, Bloom |
+| Two things meet in a third file: `when wolves meet sheep` | works | `examples/meadow` | CLOS, Jai talks, collision rules in engines |
+| What waits is data: a story is an item in a group, so it can be counted and saved | works | `examples/jam` | Lua, Temporal |
+| No heap, no pointers, no recursion. All memory you name is known before the start | works | `tiny.py` prints the total | Fortran 77, MISRA C, Zig in part |
+| How long memory lives has a name: `memory level`, `memory step` | works | tests | arenas in C, Jai's temporary storage |
+| Small enough to read all of it. A game can also be read, and played, as text | works | `read.py`, TUTORIAL.md | Smalltalk, text adventures |
+
+## 2. What can change without changing the answer
+
+| Idea | State | How we know | Who was there before |
+|---|---|---|---|
+| How memory is packed: `packed by field` or `item` | works | 0.94 to 1.03 times hand-written C, one case 1.2 | Jai, Odin, databases |
+| How things are found: `near by`, `named by`, `touching by` | works | the slow way stays in, and says the same | database indexes |
+| Cores or GPU: `on gpu`. A running game tries both and keeps the fastest | works, only on a Mac | same bits. A small language model learns 11 times faster than on all cores | Halide, Taichi, Legion. We did not find one that races them while it runs, but we did not look hard |
+| What comes behind each other goes to the GPU in one trip, and if one goes wrong the cores go on from there | works | `test_gpu.py` | graphs in Metal, CUDA and TensorFlow |
+| The NPU | tried | twice as fast as the cores on a middle network, but about 0.001 off. So this one *does* change the answer, and has to be said in the code | Core ML |
+| More than one computer | idea | the "ranges" way of `contest.py` is already how Hadoop would divide it, only between cores | MapReduce |
+
+## 3. Who changes it
+
+| Idea | State | How we know | Who was there before |
+|---|---|---|---|
+| A contract with many ways: one simple and surely right, others clever | works | `packages/crowd`, five ways, 400 trials | Eiffel, PetaBricks |
+| Programs that write themselves compete under a contract | works for sorting | `contest.py`: see below | genetic programming, PetaBricks, AlphaDev, AlphaEvolve |
+| A person or an AI puts in a way of their own, and nobody has to trust it | works | `contest/ways/one_read.tiny` is written by an AI, and is judged like all others | AlphaEvolve |
+| Evolution of a whole game: packing, ways, cores | works | `evolve.py`, 45 ms became 1.1 ms in fireflies | autotuners |
+| An AI that sits with a problem for a night, by itself | idea | the contest is the place for it. Nobody has connected one | AlphaEvolve |
+| Another contract than sorting: finding a way, packing textures, multiplying matrices | idea | | |
+| Different ways for different sizes, chosen when it runs | idea | the table in contest/RESULTS.md shows that it would pay | PetaBricks, every good `sort` |
+
+## 4. Who watches
+
+| Idea | State | How we know | Who was there before |
+|---|---|---|---|
+| Promises are checked, and then proven | works in part | village 10 of 10, meadow 7 of 7. It gives up on sums over a group | Dafny, SPARK |
+| Change the program while it runs | works | `play.py` | Smalltalk, Lisp, Erlang |
+| See each line as tiny, C and assembly, and where time and cache go | works, for the cores | `machine.py`, `report.py` | Compiler Explorer, Instruments |
+| Teach how a computer works by guessing and measuring | works, no student has tried it | `lessons.py` | |
+| An AI reads what happens as a story, and as numbers | half | `read.py` and `report.py` print text. Nothing gives an AI all of it at once, while it runs | |
+| A machine of our own, that runs a program slowly and shows every fetch, cache miss and trip | idea | `report.py` does this for the cache with a tool of clang | Valgrind, gem5 |
+
+## 5. Meaningful things made with it
+
+- **A language model** (`examples/writer`): 3 layers, 524,288 weights. How it answers, how it learns and how it writes are all in tiny, in one file with not one word about cores or the GPU except in
+  memory. It read the programs of this project for about a minute, and writes lines that look like tiny. They mean nothing. A real one is thousands to millions of times bigger.
+- **A contest** (`contest.py`): the contract says "in order, and still the same list", and nothing else. The results are in contest/RESULTS.md.
+- Eleven games and demos, one of them in real 3D.
+
+## What should be in the middle? WebAssembly, the JVM, LLVM, MLIR, or our own?
+
+There already is something of our own in the middle: what `checker.py` hands over, the *meaning* (`compiler/meaning.py`). C, WebAssembly and Metal are all made from it. That should stay the middle, because
+of what the others have thrown away when you get to them:
+
+| | "all at once" | how memory is packed | a promise | GPU | runs nearly everywhere |
+|---|---|---|---|---|---|
+| our meaning | yes | not decided yet | yes | yes | only through the others |
+| MLIR | yes | can be | no | yes | no, and it is big |
+| LLVM | no, only loops | decided | no | in parts | yes |
+| WebAssembly | no, only loops | decided | no | not itself, through WebGPU | yes |
+| JVM | no | decided by the JVM | no | no | yes |
+
+If memory is decided and the loop is a loop, nobody can try the GPU or another packing any more. So: **our own in the middle, and the others as places to go.** WebAssembly is right for "runs anywhere,
+and can do nothing it did not ask for". C is right for "as fast as possible, today". MLIR is worth it on the day we want NVIDIA, AMD or a TPU.
+
+What the middle still misses is a way to write it down as text. Then it can be saved, compared, sent, and read by an AI, and a slow machine of our own can run it and show everything. That is the next big step.
+
+**What nobody can control, us neither:** no Mac lets a program decide what is in the cache. You can only lay out memory and choose the order, and then measure. The NPU is closed: Apple decides what runs on it.
+
+## Is it a breakthrough?
+
+No single line of these tables is new. What may be new is that they need each other:
+
+- Because only the owner changes memory, everything can go at once.
+- Because everything can go at once, the GPU gives the same bits.
+- Because it is the same bits, a program can try any way and see right away if it is wrong.
+- Because wrong is always caught, it does not matter who wrote it. So genes and an AI can be let loose on it.
+
+That chain is what we would show to somebody. It would be broken by one honest example where the first line makes an ordinary program impossible or ugly. We have only made games, a sorter and two networks, and only
+one person and an AI have used it. So that is not known.
+
+## What hurts now
+
+1. Constants are the same for all files. The language model could not have a constant `size`, because a package had a variable with that name. This cost the most time today.
+2. `each` cannot write somewhere else, only in itself. Sorting on the GPU needs exactly that, and so the GPU was 17 times slower than the best way on the cores.
+3. No layout with a size of its own. The three layers of the language model are one long list, and the places in it are worked out by hand.
+4. A program for another computer than a Mac has no GPU.

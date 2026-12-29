@@ -168,6 +168,21 @@ class Gpu(unittest.TestCase):
             self.assertEqual(found["one core"][0], found["the GPU"][0], source)
             self.assertGreater(found["the GPU"][2], 0)
 
+    def test_one_trip(self):
+        """Changes behind each other go together. If the third is wrong, the first two have happened, and the cores go on from there."""
+        begin = "layout dot { float x\n int n }\nmemory { all = 1000 dot, packed by field, on gpu\n more = 500 dot, on gpu\n few = 10 int }\ndef step() { "
+        body = "each all as me at i { n = n + i }\n more.x = more.x + 1\n count k below 4 { shift = k * 3\n each all as me at i { at = rest(i + shift, 1000)\n x = x * 0.5 + as_float(all.at.n) }\n" \
+               " each more as me at i { x = x + all.i.x } }\n all.n = all.n - WHAT }"
+        see = seen("all", "dot") + seen("more", "dot")
+        found = run_all(begin + body.replace("WHAT", "7"), f"for (int i = 0; i < 9; i++) {{ t_step(); {see} }}")
+        self.assertEqual({wrong for _, wrong, _ in found.values()}, {""})
+        self.assertEqual(len({out for out, _, _ in found.values()}), 1, found)
+        self.assertEqual(found["the GPU"][2], 9 * 11)
+        source = begin.replace("few = 10 int", "few = 10 int\n safe = int") + body.replace("WHAT", "100 / (all.n - 500)")
+        found = run_all(source, f"t_step(); {see}")
+        self.assertEqual({(out, wrong) for out, wrong, _ in found.values()}, {("", found["one core"][1])})
+        self.assertIn("divides by 0", found["the GPU"][1])
+
     def test_small_numbers(self):
         """The GPU has nothing between 0 and 1.2e-38, so here the cores do not either."""
         source = "layout dot { float x\n float y }\nmemory { all = 1000 dot, packed by field, on gpu\n step = int }\n" \

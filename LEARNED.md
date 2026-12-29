@@ -56,7 +56,14 @@
   tests count how often the GPU really did something.
 - **Know what is in your measurement.** The galaxy seemed ten times too slow. The window for tests sleeps 16 ms to be like a screen, and that was in it.
 
+- **The first turns lie.** The race between cores and GPU chose wrong for a small network, because the first turns are slow (threads still sleep) and it believed them for
+  too long. Now both warm up, and the best of a few tries counts.
+- **Reading twice is what costs.** The genes found the best number of bits for sorting, but always counted before each move. An AI saw that all counts can be made in one read. The
+  genes could not find that, because no gene was about it. A search only finds what somebody thought of putting in it.
+
 ## What worked better than expected
+- The language model had its blame right the first time it ran: 9 kinds of weights, checked by moving single ones.
+- No recipe out of all that the genes made ever broke the sorting contract. The first ones did not compile, all for the same reason.
 - One rule, only the owner changes memory, was made to keep files apart. It turned out to be what makes `together` safe, and what makes a proof about one
   file a proof about the whole game.
 - `examples/learn` had every slope right the first time, to six digits. The formulas say "for every cell", and so does `each`.

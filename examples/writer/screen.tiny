@@ -1,0 +1,113 @@
+// In its head. Four floors: what the last letter knows when it comes in, and after each of the three layers. Every block is one of 128 numbers.
+// Orange is more than 0, blue is less. Below it is what it writes, and how much it looks back at each letter before it chooses the next one.
+
+constant floor_wide = 16
+
+
+layout block {
+    vec3 place
+    float tall
+    vec3 color
+}
+
+memory {
+    view   = mat4
+    blocks = 512 block                              // floors * numbers
+    sides  = room for 2000 quad, packed by item
+    glances = 64 float                              // how much the last letter looks at each of the ones before it
+}
+
+def bright(float x) -> float {                      // from 0 to 1, whatever it is
+    when x < 0 { x = -x }
+    return x / (x + 1)
+}
+
+def remember() {                                    // it goes there slowly, so you can follow it
+    last = count(book.written) - 2                  // that is the one that had to choose
+    when last > 63 { last = 63 }
+    here = last
+    each blocks as me at i {
+        k = i / numbers * layer_spots + here * numbers + rest(i, numbers)
+        value = brain.knows.k.is
+        strong = bright(value)
+        shade = vec3(0.35, 0.6, 1)
+        when value > 0 { shade = vec3(1, 0.62, 0.25) }
+        color = shade * (0.25 + 0.75 * strong)
+        tall = tall * 0.6 + (0.08 + strong * 1.5) * 0.4
+        place = vec3(as_float(rest(i, floor_wide)) - 7.5, as_float(i / numbers) * 3.2, as_float(rest(i, numbers) / floor_wide) - 3.5)
+    }
+    count other below places {
+        total = 0.0
+        when other <= here {
+            count head below heads {
+                a = (layers - 1) * layer_looks + (head * places + here) * places + other
+                total = total + brain.looks.a.is
+            }
+        }
+        glances.other = total / as_float(heads)
+    }
+}
+
+def stand(block it) {                               // the top and the two sides that you can see
+    w = 0.4
+    a = it.place + vec3(-w, it.tall, -w)
+    b = it.place + vec3(w, it.tall, -w)
+    c = it.place + vec3(w, it.tall, w)
+    d = it.place + vec3(-w, it.tall, w)
+    low = vec3(0, -it.tall, 0)
+    add quad(a, b, c, d, it.color) to sides
+    add quad(d, c, c + low, d + low, it.color * 0.75) to sides
+    choose {
+        when main.turn > 0 { add quad(b, c, c + low, b + low, it.color * 0.55) to sides }
+        otherwise { add quad(a, d, d + low, a + low, it.color * 0.55) to sides }
+    }
+}
+
+def draw() {
+    white = vec3(0.95, 0.94, 0.88)
+    gold = vec3(1, 0.8, 0.45)
+    raylib.begin(wide, high, "Writer", vec3(0.05, 0.06, 0.09))
+    ahead = vec3(space.sine(main.turn), 0, space.cosine(main.turn))
+    aside = vec3(ahead.z, 0, -ahead.x) * 9.5        // so the head is on the left, however it turns
+    view = space.lens(0.1, as_float(wide) / as_float(high), 1, 200) * space.seen_from(ahead * 40 + aside + vec3(0, 19, 0), aside + vec3(0, 3.4, 0))
+    clear sides
+    in order blocks as it { stand(it) }
+    raylib.solids(view, sides)
+
+    raylib.words("step", vec3(24, 24, 0), 22, white)
+    raylib.number(main.steps, vec3(80, 24, 0), 22, gold)
+    raylib.words("surprise, in hundredths. It began with 456", vec3(24, 52, 0), 18, white * 0.7)
+    raylib.number(as_int(main.surprised * 100), vec3(24, 74, 0), 34, gold)
+
+    first = 0                                       // the last lines of what it wrote
+    lines = 0
+    in order book.written as it { when it == 95 { lines = lines + 1 } }
+    skip = lines - 21
+    line = 0
+    down = 0
+    in order book.written as it at i {
+        when it == 95 or i == count(book.written) - 1 {
+            when line >= skip and i > first {
+                long = i - first
+                when long > 62 { long = 62 }
+                raylib.words(part(book.page, first, long), vec3(690, 24 + as_float(down) * 24, 0), 17, white)
+            }
+            when line >= skip { down = down + 1 }
+            line = line + 1
+            first = i + 1
+        }
+    }
+
+    from = count(book.written) - 65                 // the 64 letters it could see, and how much it looked at each
+    when from < 0 { from = 0 }
+    raylib.words("what it looks at now", vec3(24, 596, 0), 18, white * 0.7)
+    in order glances as it at i {
+        letter = from + i
+        when letter < count(book.page) - 1 {
+            x = 24 + as_float(i) * 18
+            raylib.box(vec3(x, 712 - it * 80, 0), 15, it * 80 + 1, vec3(1, 0.62, 0.25) * (0.3 + it))
+            when book.written.letter < 95 { raylib.words(part(book.page, letter, 1), vec3(x + 2, 718, 0), 22, white) }
+        }
+    }
+    raylib.show()
+}

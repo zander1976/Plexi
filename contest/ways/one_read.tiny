@@ -1,0 +1,59 @@
+// Written by an AI (Claude), after looking at what the genes found. They read the whole list twice for each turn: once to count, and once
+// to move. But how often each digit comes does not change when the order does. So this counts all three digits in one read. And it moves
+// from the list itself, and in the last turn straight back into it, so nothing is copied only to be there.
+
+memory {
+    half1 = LENGTH int
+    half2 = LENGTH int
+    low   = 2048 int
+    middle = 2048 int
+    high  = 1024 int
+}
+
+def sort() {
+    low = 0
+    middle = 0
+    high = 0
+    in order list as it {
+        a = rest(it.is, 2048)
+        b = rest(it.is / 2048, 2048)
+        c = it.is / 4194304 + 512                   // the sign is in this one
+        low.a = low.a + 1
+        middle.b = middle.b + 1
+        high.c = high.c + 1
+    }
+    sum1 = 0
+    sum2 = 0
+    sum3 = 0
+    count k below 2048 {
+        many = low.k
+        low.k = sum1
+        sum1 = sum1 + many
+        many = middle.k
+        middle.k = sum2
+        sum2 = sum2 + many
+    }
+    count k below 1024 {
+        many = high.k
+        high.k = sum3
+        sum3 = sum3 + many
+    }
+    in order list as it {
+        a = rest(it.is, 2048)
+        goes = low.a
+        low.a = goes + 1
+        half1.goes = it.is
+    }
+    in order half1 as x {
+        b = rest(x / 2048, 2048)
+        goes = middle.b
+        middle.b = goes + 1
+        half2.goes = x
+    }
+    in order half2 as x {
+        c = x / 4194304 + 512
+        goes = high.c
+        high.c = goes + 1
+        list.goes.is = x
+    }
+}

@@ -1,5 +1,7 @@
 # tiny
 
+**All ideas on one page, and which of them work: [VISION.md](VISION.md).**
+
 A first version of the language, to test one idea: code says *what*, the memory
 declaration says *where*, and changing *where* cannot change the answer.
 
@@ -9,6 +11,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 play.py examples/village       gnomes chop trees and build a village in real 3D, and orcs come
     python3 play.py examples/learn         a small network learns to paint a gnome, while you watch
     python3 play.py examples/jam           cars, and three of the same drive away
+    python3 play.py examples/writer        a small language model learns to write tiny, and you look in its head
     python3 play.py examples/galaxy        twenty thousand stars that all pull each other, on the GPU
     python3 play.py examples/fireflies     six thousand of them, all following each other
     python3 play.py examples/crates        ten thousand crates, a plough, and space to blast them
@@ -28,6 +31,9 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 test_prove.py                  does the prover calculate like the real program?
     python3 report.py examples/crates      where does the time go, and why?
     python3 test_report.py                 does the report count what really happens?
+    python3 contest.py                     programs that write themselves compete in sorting, under one contract
+    python3 test_contest.py                does every one of them keep the contract?
+    python3 test_writer.py                 does the language model learn the right thing?
     python3 bench/gpu.py                   one core, all cores or the GPU: which is fastest for what?
     python3 test_gpu.py                    does the GPU give the same bits as the cores?
     python3 bench/threads.py               see when running files at the same time helps
@@ -233,6 +239,7 @@ that is what a GPU does. The code stays the same, and so does the answer, to the
 game runs, and let the fastest do it. It looks again now and then.
 
 - A trip to the GPU takes about 0.1 ms, however small the work is. So few things, or simple things, stay on the cores.
+- Changes that come right behind each other go in one trip, also in a `count`. If one of them goes wrong, those before it have happened, and the cores go on from there.
 - `tiny.py` tells which lines may go, and why others stay: sending, adding, putting in order, text, and what touches what are for the cores.
 - If something is wrong (an item that is not there, a broken promise), the GPU changes nothing. The cores do it again and tell you.
 - Numbers closer to 0 than 1.2e-38 are 0 in a program with memory `on gpu`, on the cores too, because a GPU has none of those. In a web page they are still there.
@@ -370,6 +377,13 @@ same to the last bit. So any way can be used in any game, and it does not matter
 more. You say what counts: `fast`, `smooth`, `battery` or `memory`. The result goes in `chosen.toml`, and never changes
 what happens in the game. In `packages/crowd/example`, a frame with
 6,000 fireflies goes from 45 ms to 1.1 ms on an M4 Max, not counting the drawing itself.
+
+## A contest
+
+`contest/sort.tiny` is a contract: a list goes in, and the same list comes out in order. It says nothing about how. `python3 contest.py 1000000 any` makes
+programs from genes, all of them ordinary tiny: how many files help, how they divide the work, by which method, and how many bits at a time. The contract throws
+out what is wrong, the fastest have children, and in the end the winner is in `build/contest/best`, to read. Put a file with a `def sort()` in `contest/ways`, and it
+competes too. It does not matter who wrote it. What won for which list is in [contest/RESULTS.md](contest/RESULTS.md).
 
 ## Promises
 

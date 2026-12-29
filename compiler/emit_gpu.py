@@ -16,7 +16,7 @@ from .checker import TOUCHING, find_all
 from .emit_c import MATRIX, NEAR, SUPPORT, FunctionEmitter, c_type, kept_type
 
 PAGE = 16384            # a GPU shares whole pages with the processor
-MOST_MEMORIES = 26      # and it can hold on to 31 pieces of memory at once
+MOST_MEMORIES = 25      # and it can hold on to 31 pieces of memory at once
 
 # Names that mean something in the language of the GPU. Everything that comes from the source gets another name if it is one.
 GPU_WORDS = re.compile(r"\b(alignas|and|array|as_type|bitand|bitor|catch|class|compl|const_cast|constant|constexpr|decltype|delete|device|"
@@ -278,7 +278,7 @@ class Kernels:
         self.emitter = emitter
         self.memories, self.near, self.functions = {}, set(), {}        # of all kernels together
         self.kernels, self.goes, self.stays = [], [], []                # stays: (file, line, why)
-        self.using = set()
+        self.using, self.made = set(), 0
         self.renamed = renamer(emitter.module.layouts)
 
     # What a kernel turns out to need
@@ -297,9 +297,16 @@ class Kernels:
             self.using = outer
         self.using |= self.functions[name][2]
 
+    def keep(self):
+        return dict(self.memories), set(self.near), dict(self.functions), len(self.kernels), len(self.goes)
+
+    def back_to(self, kept):
+        self.memories, self.near, self.functions = kept[:3]
+        del self.kernels[kept[3]:], self.goes[kept[4]:]
+
     def try_kernel(self, function, node, known):
         """A Kernel, or None if the cores have to do this."""
-        kept = dict(self.memories), set(self.near), dict(self.functions)
+        kept = self.keep()
         line = getattr(node, "line", 0) or getattr(getattr(node, "target", None), "line", 0) or function.line
         try:
             self.using = set()
@@ -307,7 +314,7 @@ class Kernels:
             if len(kernel.memories) + 2 * len(kernel.near) > MOST_MEMORIES:
                 raise CannotGo("looks at too many different memories")
         except CannotGo as why:
-            self.memories, self.near, self.functions = kept
+            self.back_to(kept)
             self.stays.append((function.file, line, str(why)))
             return None
         self.goes.append((function.file, line))
@@ -334,8 +341,8 @@ class Kernels:
         emitter, groups = self.emitter, list(self.memories)
         mine = self.layouts() + [f"struct {name}_shape_ {{ {self.shape(name)} }};" for name in groups]
         memory = ["struct memory_ {", *[f"    device {name}_shape_ *{name}_at_;\n    int32_t {name}_count_;" for name in groups],
-                  *[f"    thread const near_by_ *{name}_by_;" for name in sorted(self.near)], "    device metal::atomic_uint *wrong_;", "};",
-                  "static inline void wrong_(thread const memory_ &m_) { metal::atomic_store_explicit(m_.wrong_, 1u, metal::memory_order_relaxed); }"]
+                  *[f"    thread const near_by_ *{name}_by_;" for name in sorted(self.near)], "    device metal::atomic_uint *wrong_;", "    uint number_;", "};",
+                  "static inline void wrong_(thread const memory_ &m_) { metal::atomic_store_explicit(m_.wrong_, m_.number_, metal::memory_order_relaxed); }"]
         for name in groups:
             memory += [f"#define {name}_data (*m_.{name}_at_){'' if emitter.by_field(name) else '.items_'}", f"#define {name}_count m_.{name}_count_"]
         vectors = [line.replace("MAYBE ", "") for line in SUPPORT.splitlines() if line.startswith("MAYBE static inline vec3 vec3_")]
@@ -356,7 +363,8 @@ class Kernel:
         self.gpu, self.emitter = gpu, gpu.emitter
         self.is_each = isinstance(node, meaning.Each)
         self.memory = node.memory if self.is_each else node.target.memory
-        self.name = f"{function.name}_gpu{len(gpu.kernels)}_"
+        self.name = f"{function.name}_gpu{gpu.made}_"
+        gpu.made += 1
         gpu.uses(self.memory)
         row = Row(gpu, function)
         row.known = dict(known)
@@ -432,8 +440,9 @@ class Kernel:
         places = [f"device {name}_shape_ *{name}_at_ [[buffer({i + 2})]]" for i, name in enumerate(self.memories)]
         places += [f"device const int32_t *{name}_notes_ [[buffer({i + 2 + len(self.memories)})]]" for i, name in enumerate(self.near)]
         renamed = self.gpu.renamed
+        stop = "    if (metal::atomic_load_explicit(wrong_at_, metal::memory_order_relaxed) != 0) return;"      # also from an earlier kernel
         begin = ["    memory_ m_ = {};", *[f"    m_.{name}_at_ = {name}_at_;\n    m_.{name}_count_ = given_.{name}_count_;" for name in self.memories],
-                 "    m_.wrong_ = wrong_at_;"]
+                 "    m_.wrong_ = wrong_at_;\n    m_.number_ = number_at_;"]
         for name in self.near:
             room = self.emitter.module.groups[name].count
             begin += [f"    near_by_ {name}_near_here_ = {{ given_.{name}_flat_ != 0, given_.{name}_across_, given_.{name}_down_, given_.{name}_left_, "
@@ -441,27 +450,33 @@ class Kernel:
                       f"{name}_notes_ + given_.{name}_begin_ + {room}, given_.{name}_kinds_ }};", f"    m_.{name}_by_ = &{name}_near_here_;"]
         shape = f"struct {self.name}new_ {{ {' '.join(f'{t} {f};' for f, t in self.fields)} }};"
         head = lambda name, wrong: [f"kernel void {name}(constant {self.name}given_ &given_ [[buffer(0)]], {wrong} [[buffer(1)]],",
-                                    f"    device {self.name}new_ *new_ [[buffer(30)]], {', '.join(places)}{',' * bool(places)} uint at_ [[thread_position_in_grid]])", "{"]
+                                    f"    device {self.name}new_ *new_ [[buffer(30)]], constant uint &number_at_ [[buffer(29)]], {', '.join(places)}{',' * bool(places)} uint at_ [[thread_position_in_grid]])", "{"]
         given = [renamed(f"    MAYBE const {t} {v} = given_.{v};") for v, t in self.given]
         row = [renamed(f"    const int32_t {self.at} = (int32_t)at_;")]
         put = self.store if self.is_apart else self.direct
         out = [renamed(shape), renamed(f"struct {self.name}given_ {self.given_struct()};"),
-               *head(self.name, "device metal::atomic_uint *wrong_at_"), *begin, *given, *row, *map(renamed, self.body),
+               *head(self.name, "device metal::atomic_uint *wrong_at_"), stop, *begin, *given, *row, *map(renamed, self.body),
                *[renamed("    " + line) for line in put], "}", ""]
         if self.is_apart:
             out += [*head(self.name + "back_", "device metal::atomic_uint *wrong_at_"),
-                    "    if (metal::atomic_load_explicit(wrong_at_, metal::memory_order_relaxed) != 0) return;", *begin[:1 + len(self.memories)], *row,
+                    stop, *begin[:1 + len(self.memories)], *row,
                     *[renamed("    " + line) for line in self.back], "}", ""]
         return out
 
-    def in_c(self, value):
-        """(what goes before the function, what sets up and asks the GPU). value writes a value as C, for what is the same for each row."""
+    def size(self):
+        """How much looking around this is, as C. The GPU cannot draw while it does this, so gpu.c wants to know."""
+        return f"(int64_t){self.memory}_count * (1{''.join(f' + {name}_count' for name in self.scans)})"
+
+    def before(self):
         room = self.emitter.module.groups[self.memory].count or 1
-        before = [f"typedef struct {self.given_struct()} {self.name}given_;"]
-        new = "{NULL, 0}"
+        out = [f"typedef struct {self.given_struct()} {self.name}given_;"]
         if self.is_apart:
-            before.append(f"static struct {{ _Alignas(GPU_PAGE_) struct {{ {' '.join(f'{t} {f};' for f, t in self.fields)} }} rows[{room}]; }} {self.name}new_;")
-            new = f"{{&{self.name}new_, sizeof {self.name}new_}}"
+            out.append(f"static struct {{ _Alignas(GPU_PAGE_) struct {{ {' '.join(f'{t} {f};' for f, t in self.fields)} }} rows[{room}]; }} {self.name}new_;")
+        return out
+
+    def setup(self, value):
+        """What the GPU has to know. value writes a value as C, for what is the same for each row."""
+        new = f"{{&{self.name}new_, sizeof {self.name}new_}}" if self.is_apart else "{NULL, 0}"
         same = {name: value(node) for name, _, node in self.wanted}
         given = [f".{v} = {same.get(v, v)}" for v, _ in self.given] + [f".{name}_count_ = {name}_count" for name in self.memories]
         for n in self.near:
@@ -470,10 +485,8 @@ class Kernel:
                       f".{n}_top_ = {by}.top", f".{n}_size_ = {by}.size", f".{n}_begin_ = (int32_t)({by}.in_cells - {by}.cells)"]
         memories = [f"{{&{self.emitter.page(name)}, sizeof {self.emitter.page(name)}}}" for name in self.memories]
         memories += [f"{{&{name}_by_notes_page_, sizeof {name}_by_notes_page_}}" for name in self.near]
-        scans = " + ".join(f"{name}_count" for name in self.scans) or "1"
-        setup = [f"{self.name}given_ gpu_given_ = {{{', '.join(given)}}};",
-                 *[f"memcpy(gpu_given_.{n}_kinds_, {n}_by_.kinds, sizeof gpu_given_.{n}_kinds_);" for n in self.near],
-                 f"const gpu_memory_ gpu_memories_[] = {{{', '.join(memories)}}};",
-                 f"const gpu_work_ gpu_work_here_ = {{\"{self.name}\", {str(self.is_apart).lower()}, {self.memory}_count, {scans}, "
-                 f"&gpu_given_, sizeof gpu_given_, gpu_memories_, {len(memories)}, {new}}};"]
-        return before, setup
+        return [f"{self.name}given_ gpu_given_ = {{{', '.join(given)}}};",
+                *[f"memcpy(gpu_given_.{n}_kinds_, {n}_by_.kinds, sizeof gpu_given_.{n}_kinds_);" for n in self.near],
+                f"const gpu_memory_ gpu_memories_[] = {{{', '.join(memories)}}};",
+                f"const gpu_work_ gpu_work_here_ = {{\"{self.name}\", {str(self.is_apart).lower()}, {self.memory}_count, "
+                f"&gpu_given_, sizeof gpu_given_, gpu_memories_, {len(memories)}, {new}}};"]

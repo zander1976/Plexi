@@ -36,8 +36,8 @@ or do not allow messages.
 can see which one did it.
 *Before us:* Futhark, Halide, Taichi, Mojo and CUDA all put loops on a GPU. Halide also keeps what and how apart. Most let you choose the place in the code, and
 say that the last bits can differ. We have not looked hard for one that races them inside the running program.
-*Proof so far:* `examples/galaxy`, `examples/learn` and 12 random programs, on one Mac. *Not solved:* every `each` is a trip of its own. A step of `learn` makes
-twelve, so a small network is faster on the cores. Those should go together in one trip.
+*Proof so far:* `examples/galaxy`, `examples/learn` and 12 random programs, on one Mac. Loops behind each other go in one trip.
+*Not solved:* an item cannot write in another item, and sorting on the GPU needs that.
 
 ## MLIR, and the part for networks (NPU)
 We tried both on 28 December 2026, outside of the compiler.

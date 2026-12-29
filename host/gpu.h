@@ -10,7 +10,7 @@ typedef struct { void *start; size_t size; } gpu_memory_;       /* starts at a p
 typedef struct {
     const char *name;
     bool is_apart;              /* what is new goes in `apart` first, and only gets its place if nothing went wrong */
-    int32_t rows, looks;        /* how many, and how many others each of them looks at */
+    int32_t rows;
     const void *given;
     size_t given_size;
     const gpu_memory_ *memories;
@@ -19,6 +19,10 @@ typedef struct {
 } gpu_work_;
 
 bool gpu_ready_(const char *code, bool waits);                  /* the first time this starts building it, next to everything else */
-bool gpu_run_(const char *code, const gpu_work_ *work);         /* false: nothing has changed */
+/* One trip: begin, add as much as you want, end. Nothing happens before the end, and then all of it in this order. */
+void gpu_begin_(void);
+void gpu_add_(const char *code, const gpu_work_ *work);
+int32_t gpu_end_(void);                                         /* how many were done before one went wrong. INT32_MAX is all */
 void gpu_stop_(void);
-extern atomic_int gpu_trips_;       /* how often it did something, for tests */
+extern atomic_int gpu_trips_;       /* how many changes it made, for tests */
+extern atomic_int gpu_journeys_;    /* and in how many trips */

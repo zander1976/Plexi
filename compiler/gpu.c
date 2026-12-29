@@ -12,58 +12,75 @@
 
 enum { GPU_WORTH_IT_ = 60000 };                 /* nanoseconds on the cores. For less it is never worth the trip */
 
+enum { WARMING_UP_ = 3, TRIES_ = 4 };           /* the first turns are slow for both: threads still sleep, kernels are new */
+
 typedef struct {
-    int64_t cores, gpu, turns, look_again;      /* how long it takes, in nanoseconds, and when to try the slower one */
-    int tried;
-    bool never;
+    int64_t cores, gpu;                         /* how long it takes, in nanoseconds */
+    int64_t turns, look_again;
+    int cores_turns, gpu_turns, tries;          /* tries: how often the slower one still gets a chance now */
+    bool never, gpu_is_best;
 } race_;
 
 static const char gpu_code_[];
 
-static bool gpu_goes_(race_ *race, const gpu_work_ *work)
+/* One slow turn says little, because something else can be busy. So the best of a few tries counts, and later a slow average. */
+static int64_t time_of_(int64_t before, int64_t took, int turn, bool is_try)
 {
-    if (TINY_GPU == 0 || race->never || work->rows <= 0) {
+    return turn <= WARMING_UP_ ? took : turn <= WARMING_UP_ + TRIES_ || is_try ? (took < before ? took : before) : (before * 7 + took) / 8;
+}
+
+/* size is how many times anything looks at anything */
+static bool gpu_goes_(race_ *race, int64_t size)
+{
+    if (TINY_GPU == 0 || race->never || size <= 0) {
         return false;
     }
     if (TINY_GPU == 1) {
         return gpu_ready_(gpu_code_, true);
     }
     /* Everybody looks at everybody: that can take seconds, and as long as it does nothing can be drawn. */
-    if (race->cores < GPU_WORTH_IT_ || (int64_t)work->rows * work->looks > 2000000000 || !gpu_ready_(gpu_code_, false)) {
+    if (race->cores < GPU_WORTH_IT_ || size > 2000000000 || !gpu_ready_(gpu_code_, false)) {
         return false;
     }
     race->turns++;
-    if (race->tried < 4) {
+    if (race->cores_turns < WARMING_UP_ + TRIES_) {
+        return false;
+    }
+    if (race->gpu_turns < WARMING_UP_ + TRIES_) {
         return true;
     }
-    bool is_gpu = race->gpu < race->cores;
-    if (race->turns < race->look_again) {
-        return is_gpu;
+    if (race->tries > 0) {
+        race->tries--;
+        return !race->gpu_is_best;
     }
-    int64_t slow = is_gpu ? race->cores : race->gpu, fast = is_gpu ? race->gpu : race->cores;
-    race->look_again = race->turns + 60 + 50 * (slow / (fast + 1));     /* so looking again costs at most 2 percent */
-    return !is_gpu;
+    race->gpu_is_best = race->gpu < race->cores;
+    if (race->turns >= race->look_again) {
+        int64_t slow = race->gpu_is_best ? race->cores : race->gpu, fast = race->gpu_is_best ? race->gpu : race->cores;
+        race->look_again = race->turns + 100 + 50 * TRIES_ * (slow / (fast + 1));   /* so looking again costs about 2 percent */
+        *(race->gpu_is_best ? &race->cores : &race->gpu) = INT64_MAX;
+        race->tries = TRIES_ - 1;
+        return !race->gpu_is_best;
+    }
+    return race->gpu_is_best;
 }
 
-/* Returns if the GPU did it. If not, nothing has changed and the cores have to. */
-static bool gpu_did_(race_ *race, const gpu_work_ *work)
+/* Returns how many of the changes are done. INT32_MAX is all of them. Whatever comes after that has not happened, and the cores have to do it. */
+static int32_t gpu_came_back_(race_ *race, int64_t start)
 {
-    if (!gpu_goes_(race, work)) {
-        return false;
-    }
-    int64_t start = clock_();
-    if (!gpu_run_(gpu_code_, work)) {
+    int32_t done = gpu_end_();
+    if (done != INT32_MAX) {
         race->never = true;             /* the cores will tell what is wrong */
-        return false;
+        return done;
     }
     int64_t took = clock_() - start;
-    race->gpu = race->tried++ < 4 ? took : (race->gpu * 3 + took) / 4;  /* the first ones are slow, everything is new */
-    return true;
+    race->gpu = time_of_(race->gpu, took, ++race->gpu_turns, race->gpu == INT64_MAX || (race->tries > 0 && !race->gpu_is_best));
+    return done;
 }
 
-static void cores_did_(race_ *race, int64_t start)
+static void cores_did_(race_ *race, int64_t start, bool gpu_tried)
 {
-    int64_t took = clock_() - start;
-    race->cores = race->cores ? (race->cores * 3 + took) / 4 : took;
+    if (!gpu_tried) {
+        race->cores = time_of_(race->cores, clock_() - start, ++race->cores_turns, race->cores == INT64_MAX || (race->tries > 0 && race->gpu_is_best));
+    }
 }
 #endif

@@ -10,6 +10,8 @@
   ./tiny replay GAME my.tape         the same without a window: is everything still the same?
 
   ./tiny add GAME PACKAGE [VERSION]  use a package, from this folder, another one, or git
+  ./tiny get GAME                    bring back exactly the packages in packages/lock.toml
+  ./tiny update GAME                 take the newest of what came from git
   ./tiny packages                    what comes with tiny
   ./tiny check GAME                  is it right? Nothing is built
   ./tiny layout FILE                 where everything is in memory
@@ -143,6 +145,8 @@ def main():
     if what == "add" and len(args) in (2, 3):
         known = HERE / "packages" / args[1]
         return run("package", "add", args[0], str(known) if known.exists() else args[1], *args[2:])
+    if what in ("get", "update") and len(args) == 1:
+        return run("package", what, args[0])
     if what == "test":
         return test(args)
     if what in AS_IT_IS:

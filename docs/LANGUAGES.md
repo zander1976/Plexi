@@ -374,3 +374,29 @@ Read by me, or searched for the exact words, unless it says otherwise.
 - Jai, status: https://en.wikipedia.org/wiki/Jai_(programming_language)
 - [JaiPrimer]: https://github.com/BSVino/JaiPrimer/blob/master/JaiPrimer.md
 - [Elm story]: https://derw.substack.com/p/whatever-happened-to-elm-anyway and on the closed door: https://dev.to/kspeakman/elm-019-broke-us--khn
+
+## SPSS, R and MATLAB: about all of it, and never about one
+
+In SPSS you write `COMPUTE bmi = weight / (height * height).` and it happens for every person. There is no loop, and no number of the person. That is not a small thing: because
+nobody said "first this one, then that one", it does not matter who does it. A GPU or an NPU has thousands of hands and wants to hear exactly that.
+
+| | SPSS | R, MATLAB | tiny now |
+|---|---|---|---|
+| something for each row | `COMPUTE b = a * 2.` | `b <- a * 2` | `each people as me { b = a * 2 }` |
+| only some of them | `IF (age > 60) old = 1.` | `old[age > 60] <- 1` | `each people as me where age > 60 { old = true }` |
+| one number about all | `DESCRIPTIVES a.` | `mean(a)` | `stats.mean(people.a)` |
+| one number about each kind | `AGGREGATE /BREAK=town` | `tapply(a, town, mean)` | **not there.** You count per town yourself |
+| only for now, leave some out | `SELECT IF`, `FILTER BY` | `people[people$age > 60, ]` | **half.** `where` works in a loop, but you cannot give "people above 60" to a function |
+| other rows of the same thing | `LAG(a)` | `a[-1]` | in `each` with a number, but nobody says it is about neighbours |
+| tables times tables | `MATRIX` | `A %*% B` | only 4 by 4. `examples/learn` does it by hand |
+
+What those three do worse: R and MATLAB make a copy for each step in between, and you do not see how much memory that takes. SPSS cannot do anything it was not made for. And in none of them
+do you see where the numbers are.
+
+**What is worth taking, in this order.** All of it is about all rows at once, so it can go to a GPU:
+
+1. `stats.mean(people.age where town == 3)`: a group with a `where`, given to a function. `many` makes a version of the function already, so the `where` can go in its loops.
+2. `each people by town as here { towns.here.average = mean(age) }`: one answer per kind.
+3. Sums on the GPU. `each` goes there now, and `sum` over a whole group stays on one core.
+4. Big tables, `a * b` for any size. That is what an NPU is made of.
+

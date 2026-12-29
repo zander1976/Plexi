@@ -5,6 +5,8 @@
     ./tiny package add GAME FROM                     put a package in GAME/packages. FROM is a folder or a git link
     ./tiny package add GAME FROM VERSION             a version is a tag or a commit
     ./tiny package check GAME                        are its packages still exactly what was added?
+    ./tiny package get GAME                          bring back those that are in lock.toml and not here. Exactly those, or not at all
+    ./tiny package update GAME                       take the newest of what came from git
 
 A package is a folder:
 
@@ -261,11 +263,41 @@ def check(game, say=print):
     return good
 
 
+def get(game, say=print):
+    """Bring back what lock.toml says, exactly that. So packages do not have to be in the git of a game."""
+    good = True
+    for name, one in sorted(read_lock(game).items()):
+        goal = game / "packages" / name
+        if goal.exists():
+            continue
+        with tempfile.TemporaryDirectory() as place:
+            fresh = Path(place) / "package"
+            fetch(one["from"], one["version"] or None, fresh)
+            if fingerprint(fresh) != one["fingerprint"]:
+                say(f"{name} is NOT what it was when it was added, so it stays away")
+                good = False
+                continue
+            shutil.copytree(fresh, goal)
+        say(f"{name} is back")
+    return good
+
+
+def update(game, say=print):
+    """The newest of everything that came from git. What you changed yourself stays as it is."""
+    for name, one in sorted(read_lock(game).items()):
+        if one["version"]:
+            before = one["version"]
+            add(game, one["from"], say=lambda words: None)
+            after = read_lock(game)[name]["version"]
+            say(f"{name} was the newest already" if before == after else f"{name} went from {before[:12]} to {after[:12]}")
+    return True
+
+
 def main():
     words = sys.argv[1:]
     try:
-        if len(words) == 2 and words[0] in ("look", "try", "check") and Path(words[1]).is_dir():
-            return 1 if {"look": look, "try": try_ways, "check": check}[words[0]](Path(words[1])) is False else 0
+        if len(words) == 2 and words[0] in ("look", "try", "check", "get", "update") and Path(words[1]).is_dir():
+            return 1 if {"look": look, "try": try_ways, "check": check, "get": get, "update": update}[words[0]](Path(words[1])) is False else 0
         if len(words) in (3, 4) and words[0] == "add" and Path(words[1]).is_dir():
             add(Path(words[1]), *words[2:])
             return 0

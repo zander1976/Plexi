@@ -182,6 +182,35 @@ class Adding(unittest.TestCase):
         with self.assertRaisesRegex(Trouble, "git"):
             package.add(self.game, str(folder), "v7", say=self.say)
 
+    def test_back_and_newer(self):
+        folder = self.dice(6)
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "six")
+        said, name = [], "dice"
+        package.add(self.game, str(folder), say=said.append)
+        goal = self.game / "packages" / name
+        before = package.fingerprint(goal)
+        shutil.rmtree(goal)
+        self.assertTrue(package.get(self.game, said.append))
+        self.assertEqual((package.fingerprint(goal), said[-1]), (before, f"{name} is back"))
+        package.update(self.game, said.append)
+        self.assertEqual(said[-1], f"{name} was the newest already")
+        code = folder / f"{name}.tiny"
+        code.write_text(code.read_text() + "\n// newer\n")
+        self.git("commit", "-qam", "newer")
+        shutil.rmtree(goal)
+        package.get(self.game, said.append)                         # get is about what was, and update about what is
+        self.assertEqual(package.fingerprint(goal), before)
+        package.update(self.game, said.append)
+        self.assertIn(" went from ", said[-1])
+        self.assertIn("// newer", (goal / f"{name}.tiny").read_text())
+        lock = self.game / "packages/lock.toml"
+        lock.write_text(lock.read_text().replace(package.read_lock(self.game)[name]["fingerprint"], "0" * 64))
+        shutil.rmtree(goal)
+        self.assertFalse(package.get(self.game, said.append))       # somebody changed what is there: it stays away
+        self.assertFalse(goal.exists())
+
     def test_what_is_refused(self):
         folder = self.dice(6)
         for source, version in (("--upload-pack=x", None), (str(folder), "--force"), (str(folder), "v1")):

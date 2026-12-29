@@ -7,6 +7,8 @@
 //
 // Only this file moves anything. It has its turn like every other file, and it does not know what an apple is.
 //
+// A pile never becomes completely quiet: each touch is looked at once in a small step, so balls in it keep trembling, about 0.1 a second.
+//
 // A ball that weighs 0 is held by something: nothing can move it, except its own speed.
 
 layout ball {
@@ -106,7 +108,7 @@ def pull(float dt) {
 }
 
 // Two that touch. What they weigh together times how fast they come decides what each gets, so nothing is lost in between
-def hit(int i, int j, bool tells) {
+def hit(int i, int j) {
     a = balls.i
     b = balls.j
     apart = b.place - a.place
@@ -144,7 +146,7 @@ def update() {
         each balls as it where it.light > 0 { speed = it.speed + falls * (dt / 2) }
         pull(dt)
         each balls as it { place = it.place + it.speed * dt }
-        in order touching balls as a at i and b at j { hit(i, j, true) }
+        in order touching balls as a at i and b at j { hit(i, j) }
         each balls as it where it.light > 0 { speed = it.speed + falls * (dt / 2) }
     }
 }

@@ -399,7 +399,25 @@ disagree, it does not build. `package.toml` says which C files belong to it and 
   `code`, `mac`, `silent` and `web` in its `package.toml`.
 - `TINY_SILENT=1 ./tiny play ...` uses the silent version of a package, without a window. Tests do that too.
 
+## A function for a whole group
+
+    def mean(many float all) -> float { return sum(all) / as_float(count(all)) }
+
+    mean(prices)            a group of floats
+    mean(orcs.mood)         one field of a group
+    mean(orcs.place.x)      or a part of a field
+
+The compiler makes a version of the function for each group that you give it, so nothing is copied, and it works however that group is packed. The function can only look at it.
+A field can have the same name as a variable in the function: that is sorted out.
+
+With this, `packages/stats` can say what R and SPSS say: `mean`, `middle`, `spread`, `at_part`, `goes_with` (correlation), `slope`, `different_by_chance` (t test), `kinds_by_chance` (anova).
+It was compared with Python for groups of 3 to 5,000. `packages/numbers` has powers, logarithms and angles, and `packages/physics` balls and springs.
+
 ## Packages, and more than one way to do something
+
+    ./tiny packages                                 what comes with tiny
+    ./tiny get mygame                               bring back exactly what is in packages/lock.toml
+    ./tiny update mygame                            the newest of what came from git
 
     ./tiny package add examples/mygame https://somewhere/dice.git v1.2
     ./tiny package look packages/crowd
@@ -625,6 +643,6 @@ including index checks.
 
 ## Not built yet
 
-A compiler in tiny for all of tiny: the one in `selfhost/` knows a part. Printing, recursion with a limit, `many` for functions in tiny, and scratch memory.
+A compiler in tiny for all of tiny: the one in `selfhost/` knows a part. Printing, recursion with a limit, and scratch memory.
 In 3D: pictures on things, shapes from a file, smooth light and real shadows. Everything has one flat color.
 Int overflow wraps around silently.

@@ -30,7 +30,8 @@ class Problem:
 
     def source(self, recipe, size):
         if "own" in recipe:
-            return {"main": self.begin(recipe, size) + (HERE / f"contest/ways/{self.name}/{recipe['own']}.tiny").read_text().replace("LENGTH", str(size))}
+            return {"main": self.begin(recipe, size) + (HERE / f"contest/ways/{self.name}/{recipe['own']}.tiny").read_text().replace("LENGTH", str(size)).replace(
+                "GRID", str((size + 2) ** 2)).replace("WIDE", str(size + 2)).replace("CELLS", str(size * size))}
         return self.program(self.without_what_does_nothing(recipe), size)
 
     def cores(self, recipe):

@@ -1,0 +1,56 @@
+// Written by an AI (Claude), after vm.py showed what the flood waits for. Not for memory: 71 % of its time went to one line, the `when` that
+// asks if a place is free and was not seen before. That goes either way about as often, so the processor guesses, and is wrong 380,000 times.
+//
+// Here nothing is left to guess. Each place goes in the waiting line, always. If it was not new, the line does not get longer, and the
+// next one is written over it. Around the map is a wall, so nobody asks where the edge is. And a wall is a place that is close already.
+
+constant wide = WIDE                        // side + 2
+
+memory {
+    near = GRID int                         // the map with a wall around it: how far, or -1 for a wall
+    line = GRID int
+    tail = int
+}
+
+def visit(int at, int steps) {
+    old = near.at
+    new = old
+    longer = 0
+    when old > steps {
+        new = steps
+        longer = 1
+    }
+    near.at = new
+    end = tail
+    line.end = at
+    tail = end + longer
+}
+
+def way() {
+    near = -1
+    tail = 0
+    count y below side {
+        count x below side {
+            i = y * side + x
+            at = (y + 1) * wide + x + 1
+            ground = map.i.ground
+            when ground != wall { near.at = nowhere }
+            when ground == beer { visit(at, 0) }
+        }
+    }
+    head = 0
+    repeat until head == tail {
+        at = line.head
+        head = head + 1
+        steps = near.at + 1
+        visit(at - 1, steps)
+        visit(at + 1, steps)
+        visit(at - wide, steps)
+        visit(at + wide, steps)
+    }
+    each map as me at i {
+        at = (i / side + 1) * wide + rest(i, side) + 1
+        far = near.at
+        when far < 0 { far = nowhere }
+    }
+}

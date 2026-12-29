@@ -57,6 +57,14 @@ def who_goes(module):
     return list(dict.fromkeys(emitter.gpu.goes)), list(dict.fromkeys(emitter.gpu.stays))        # together makes some functions twice
 
 
+def trips_begin(module):
+    """Where a new trip to the GPU begins: {(file, line)}. What can go and is not in here goes along with the one before."""
+    from .emit_c import Emitter
+    emitter = Emitter(module, "x")
+    emitter.source()
+    return emitter.gpu.begins
+
+
 def report(module):
     out = []
     copied = []

@@ -80,6 +80,10 @@
 - `luck(who, when)` as a question. No dice to keep, so any core can ask, and a game can be played again exactly.
 - Pictures and levels as drawings in text files.
 
+- The slow machine was wrong about time three times, and each time that taught us how a real core works. It does not wait for a write. It loses a lot when it guesses a
+  jump wrong. And waiting only costs something if the next step needs what is on its way. Counting cache misses, which is what we began with, says little about any of that.
+- Comparing every game bit by bit with the C found a mistake in the slow machine that no small test had found: a name that is written at two places.
+
 ## What hurts, from most to least
 1. **Two files that know the same orc.** Solved with `named by`. Physics knows where he is, `orcs` knows how drunk he
    is, and bringing that together was the most repeated line in the game. It was only half of the reason why time grows

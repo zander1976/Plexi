@@ -1,6 +1,6 @@
 # All ideas of tiny on one page
 
-*28 December 2026. "Works" means it runs and there is a test for it. "Tried" means we did it once and it is not part of tiny. "Idea" means nobody has built it here.*
+*29 December 2026. "Works" means it runs and there is a test for it. "Tried" means we did it once and it is not part of tiny. "Idea" means nobody has built it here.*
 
 ## The one sentence
 
@@ -54,8 +54,9 @@ Everything below follows from that. The order is: what you write, what may be ch
 | Change the program while it runs | works | `play.py` | Smalltalk, Lisp, Erlang |
 | See each line as tiny, C and assembly, and where time and cache go | works, for the cores | `machine.py`, `report.py` | Compiler Explorer, Instruments |
 | Teach how a computer works by guessing and measuring | works, no student has tried it | `lessons.py` | |
-| An AI reads what happens as a story, and as numbers | half | `read.py` and `report.py` print text. Nothing gives an AI all of it at once, while it runs | |
-| A machine of our own, that runs a program slowly and shows every fetch, cache miss and trip | idea | `report.py` does this for the cache with a tool of clang | Valgrind, gem5 |
+| An AI reads what happens as a story, and as numbers | half | `read.py` and `report.py` print text. `vm.py --json` gives fetches, guesses and time by line, and it can stop anywhere. Nothing puts all three together | |
+| A machine of our own, that runs a program slowly and shows every fetch, cache miss, wrong guess and trip | works | `vm.py`: same bits as the C for ten games. Its clock is a guess, see README | Valgrind, gem5, llvm-mca |
+| It says *why*, and somebody makes a better way from that | works, once | the flood waited for wrong guesses, not for memory. `no_guess.tiny` takes 1.2 ms instead of 2.7. An AI read the report and wrote it | VTune for people |
 
 ## 5. Meaningful things made with it
 
@@ -80,7 +81,9 @@ of what the others have thrown away when you get to them:
 If memory is decided and the loop is a loop, nobody can try the GPU or another packing any more. So: **our own in the middle, and the others as places to go.** WebAssembly is right for "runs anywhere,
 and can do nothing it did not ask for". C is right for "as fast as possible, today". MLIR is worth it on the day we want NVIDIA, AMD or a TPU.
 
-What the middle still misses is a way to write it down as text. Then it can be saved, compared, sent, and read by an AI, and a slow machine of our own can run it and show everything. That is the next big step.
+Since 29 December it can be written down as text, and read back (`compiler/middle.py`). It is flat, one small step on each line, but it keeps the two things the others lose: memory has a name, a row and a field
+instead of an address, so another packing needs no compiler, and `each ... done` still says "all at once". `vm.py` runs that text and shows everything. C and Metal are still made from the meaning, not from
+the text. One day they could be made from the text, and then something else than tiny could be on top of it.
 
 **What nobody can control, us neither:** no Mac lets a program decide what is in the cache. You can only lay out memory and choose the order, and then measure. The NPU is closed: Apple decides what runs on it.
 

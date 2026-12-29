@@ -277,6 +277,7 @@ class Kernels:
     def __init__(self, emitter):
         self.emitter = emitter
         self.memories, self.near, self.functions = {}, set(), {}        # of all kernels together
+        self.begins = set()             # (file, line) of the first statement of each trip
         self.kernels, self.goes, self.stays = [], [], []                # stays: (file, line, why)
         self.using, self.made = set(), 0
         self.renamed = renamer(emitter.module.layouts)

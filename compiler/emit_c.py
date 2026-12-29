@@ -762,6 +762,7 @@ class FunctionEmitter:
     def one_trip(self, nodes, kernels):
         """First say everything to the GPU, and go. If it is not worth it, or if something went wrong somewhere, the cores do what is left."""
         known, made = dict(self.known), list(kernels.values())
+        self.emitter.gpu.begins.add((self.function.file, getattr(nodes[0], "line", 0)))
         self.write(*dict.fromkeys(self.emitter.near_ready(name) for kernel in made for name in kernel.near), "{")
         self.depth += 1
         self.before += ["#ifdef TINY_GPU_HERE", *[line for kernel in made for line in kernel.before()], "#endif"]

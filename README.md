@@ -87,6 +87,8 @@ Each step is one file. Only `emit_c.py` knows about packing. For memory `on gpu`
 `touching.c` are put in front of
 programs that need them. `bench/` holds the handwritten C.
 
+`compiler/middle.py` writes the same meaning as flat text, one small step on each line, and `vm.py` runs that. See [the slow machine](#the-slow-machine).
+
 ## More than one file
 
 A program is one file, or a folder with a `main.tiny`. `examples/pong` shows how it is meant to be used.
@@ -395,6 +397,40 @@ there is: `team cores 6 memory 24`, or that work counts: `team battery`. What ca
 - Times mean nothing when a computer is busy, so a contest waits until it is quiet, at most 20 minutes (`CONTEST_WAITS=60` for longer), and tells you if it gave up.
 - In a team they are programs of their own that begin at the same moment, not yet files of one program. And how much of the GPU or of the way to memory they use is not
   counted apart. It only shows in the time.
+
+## The slow machine
+
+A clock says how long something takes. It does not say why. `vm.py` runs a program one small step at a time on a machine that we made ourselves, and shows what
+every line waits for. An AI can read it too, with `--json`.
+
+```
+python3 vm.py examples/meadow "start()" "one_step()"            what takes the time in the last one, and because of what
+python3 vm.py examples/meadow "start()" --text                  the program in our language in the middle. Change it, and run the .middle file
+python3 vm.py contest/way.tiny "fill(0, 1)" "is_right()" --stop main:57       stop at a line, and show all names
+        --fetches 20        what came from far away, one by one
+        --pack map by field try another packing. The answer cannot change, only the fetches
+        --cores 6   --gpu   pretend
+        --beside PROGRAM "f()"      two programs at once: who throws whose memory out of the cache?
+```
+
+    def visit "visit" (i steps) -> () in main
+      @66
+        check map i                     stops if there is no row i
+        %1 = get map.ground i           a fetch. Memory has a name, a row and a field here, and no address
+        %2 = ne %1 1
+        unless %2 go L2                 a jump, so a core has to guess
+
+It pretends to have the caches of a fast core of an M4 Max (128 KB of its own, 16 MB for six cores), a guesser for jumps, and a clock that knows which step
+needs what. What it is good for: the flood in `contest.py way` seemed to wait for memory. The machine said no, it is one `when` that goes either way, and the
+core guesses wrong 380,000 times. `contest/ways/way/no_guess.tiny` leaves nothing to guess, and takes 1.2 ms instead of 2.7.
+
+- **The answer is exact.** Ten games give the same bits as the C, and the same words when something is wrong. Programs from genes keep their contract (`test_vm.py`).
+- **Its clock is a guess.** For 118 programs on one core that were not used to set it: half were within 1.3 times the real time, nine of ten within 1.8, and the worst was 2.8 times off.
+  It put them in nearly the right order (0.93, where 1 is perfect). Of two programs that are close it can name the wrong one, and it did. So it says where to look, and `contest.py` decides.
+- With more cores, its time was never compared with a real clock. The time of a GPU it does not know at all, only the number of trips.
+- C does several rows at once in simple loops. The machine does not, so those look too slow. Where a program finds things with notes (`near by`, `named by`, touching) it looks
+  at all of them. The report says at which lines.
+- It does not write files, `load everything` does not work, and everything outside answers 0. The sizes and speeds are of one Mac: `bench/waiting.c` measures them.
 
 ## Promises
 

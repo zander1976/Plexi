@@ -10,11 +10,14 @@ NUMBERS = ("int", "float")
 BASIC = ("int", "float", "bool", "byte", "text")
 BYTES = {"newline": 10, "tab": 9, "carriage_return": 13, "quote": 34}     # hard to type inside quotes
 EVERYTHING = "everything"
+BIT_WORDS = ("has", "with", "without")
 MAILBOX = 1000          # how many messages of one kind can wait. Too many stops the program with a message
 TOUCHING = "touching "   # goes before the name of a group, see meaning.py
 BASICS = {"luck": (["int", "int"], "float"), "root": (["float"], "float"), "as_float": (["int"], "float"),
           "as_int": (["float"], "int"), "rest": (["int", "int"], "int"), "as_byte": (["int"], "byte"),
-          "as_bits": (["float"], "int"), "from_bits": (["int"], "float")}        # the same 32 bits, looked at in another way
+          "as_bits": (["float"], "int"), "from_bits": (["int"], "float"),
+          "bit": (["int"], "int"), "shifted": (["int", "int"], "int"),
+          "both_bits": (["int", "int"], "int"), "different_bits": (["int", "int"], "int")}        # the same 32 bits, looked at in another way
 TYPES = {"int", "float", "bool", "byte", "text", *matrix.LAYOUTS}
 VALUES = {"true", "false"} | set(BYTES)
 C_WORDS = set("""auto break case char const continue default do double else enum extern for goto if
@@ -1316,6 +1319,8 @@ class FunctionChecker:
 
     def binary(self, node):
         left, right = self.expression(node.left), self.expression(node.right)
+        if node.op in BIT_WORDS:
+            return self.bits(node, left, right)
         if left.type == "float":
             right = self.as_float(right)
         if right.type == "float":
@@ -1336,6 +1341,20 @@ class FunctionChecker:
         if kind is None:
             raise CompileError(node.line, f"'{node.op}' does not work on {left.type} and {right.type}")
         return meaning.Binary(node.op, left, right, kind, self.shared_group([left, right], node.line))
+
+    def bits(self, node, left, right):
+        """has, with and without. What comes out of the last two is the kind of the left side, so it fits where that came from."""
+        if not {left.type, right.type} <= {"int", "byte"}:
+            raise CompileError(node.line, f"'{node.op}' looks at bits, so it wants int or byte, not {left.type} and {right.type}")
+        fits = right.type == "byte" or isinstance(right, meaning.Const) and 0 <= int(right.text) <= 255
+        if left.type == "byte" and node.op == "with" and not fits:
+            raise CompileError(node.line, "a byte has only 8 bits, and what comes after 'with' can have more")
+        group = self.shared_group([left, right], node.line)
+        both = [meaning.Basic("byte_as_int", [v], "int", v.group) if v.type == "byte" else v for v in (left, right)]
+        if node.op == "has":
+            return meaning.Basic("has", both, "bool", group)
+        made = meaning.Basic(node.op, both, "int", group)
+        return meaning.Basic("as_byte", [made], "byte", group) if left.type == "byte" else made
 
     def divided(self, name, args, line):
         """For ints: divided rounds down, and rest is what is left then."""

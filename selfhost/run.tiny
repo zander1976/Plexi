@@ -125,6 +125,10 @@ constant do_piece_number = 49
 constant do_load = 50
 constant do_save = 51
 constant do_stop = 52
+constant do_both = 53
+constant do_either = 54
+constant do_differ = 55
+constant do_shift = 56
 
 
 // Reading the program
@@ -355,6 +359,10 @@ def plain_op(int o) -> int {
         when is_word(o, "mul") { out_of = do_mul }
         when is_word(o, "div") { out_of = do_div }
         when is_word(o, "rest") { out_of = do_rest }
+        when is_word(o, "both") { out_of = do_both }
+        when is_word(o, "either") { out_of = do_either }
+        when is_word(o, "differ") { out_of = do_differ }
+        when is_word(o, "shift") { out_of = do_shift }
         when is_word(o, "eq") { out_of = do_eq }
         when is_word(o, "ne") { out_of = do_ne }
         when is_word(o, "lt") { out_of = do_lt }
@@ -888,6 +896,10 @@ def middle_step(int s) {
             c = registers.c
             when b < 0 or c < 0 or b > counted.a - c { goes_outside(a, b, c, line) }
         }
+        when one.op == do_both { registers.to = both_bits(registers.a, registers.b) }
+        when one.op == do_either { registers.to = registers.a with registers.b }
+        when one.op == do_differ { registers.to = different_bits(registers.a, registers.b) }
+        when one.op == do_shift { registers.to = shifted(registers.a, registers.b) }
         when one.op == do_and { put_yes(to, registers.a != 0 and registers.b != 0) }
         when one.op == do_or { put_yes(to, registers.a != 0 or registers.b != 0) }
         when one.op == do_choose {

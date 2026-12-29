@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define OPS(X) X(halt) X(mov) X(add) X(sub) X(mul) X(div) X(rest) X(addf) X(subf) X(mulf) X(divf) X(negf) X(root) X(lt) X(le) X(eq) X(ne) \
+#define OPS(X) X(halt) X(mov) X(add) X(sub) X(mul) X(div) X(rest) X(both) X(either) X(differ) X(shift) X(addf) X(subf) X(mulf) X(divf) X(negf) X(root) X(lt) X(le) X(eq) X(ne) \
     X(ltf) X(lef) X(eqf) X(nef) X(not) X(and) X(or) X(choose) X(luck) X(float) X(int) X(byte) X(get) X(put) X(count) X(setcount) X(check) \
     X(append) X(reset) X(copy) X(mail) X(samecount) X(sametext) X(words) X(part) X(go) X(if) X(unless) X(call) X(ret) X(each) X(done) \
     X(core) X(search) X(touching) X(begin) X(give) X(sort) X(turn) X(inside) X(stop) X(tell) X(broken) X(outside) X(cannot) X(piece) X(load) X(save) X(addtext) X(more)
@@ -597,12 +597,12 @@ static uint32_t *next_row(machine *m)
  * goes by until everything up to here is done belongs to the line that held it up. */
 enum { A = 1, B = 2, C = 4 };
 static const uint8_t looks_at[] = {
-    [OP_mov] = A, [OP_more] = A, [OP_add] = A | B, [OP_sub] = A | B, [OP_mul] = A | B, [OP_div] = A | B, [OP_rest] = A | B, [OP_addf] = A | B, [OP_subf] = A | B,
+    [OP_mov] = A, [OP_more] = A, [OP_add] = A | B, [OP_sub] = A | B, [OP_mul] = A | B, [OP_div] = A | B, [OP_rest] = A | B, [OP_both] = A | B, [OP_either] = A | B, [OP_differ] = A | B, [OP_shift] = A | B, [OP_addf] = A | B, [OP_subf] = A | B,
     [OP_mulf] = A | B, [OP_divf] = A | B, [OP_negf] = A, [OP_root] = A, [OP_lt] = A | B, [OP_le] = A | B, [OP_eq] = A | B, [OP_ne] = A | B, [OP_ltf] = A | B,
     [OP_lef] = A | B, [OP_eqf] = A | B, [OP_nef] = A | B, [OP_not] = A, [OP_and] = A | B, [OP_or] = A | B, [OP_choose] = A | B | C, [OP_luck] = A | B,
     [OP_float] = A, [OP_int] = A, [OP_byte] = A, [OP_get] = B, [OP_put] = B | C, [OP_check] = B, [OP_if] = A, [OP_unless] = A, [OP_cannot] = 0};
 static const uint8_t takes[] = {                        /* turns until the answer is there */
-    [OP_add] = 1, [OP_sub] = 1, [OP_mul] = 3, [OP_div] = 8, [OP_rest] = 8, [OP_addf] = 3, [OP_subf] = 3, [OP_mulf] = 4, [OP_divf] = 8, [OP_root] = 10,
+    [OP_add] = 1, [OP_sub] = 1, [OP_mul] = 3, [OP_div] = 8, [OP_rest] = 8, [OP_both] = 1, [OP_either] = 1, [OP_differ] = 1, [OP_shift] = 1, [OP_addf] = 3, [OP_subf] = 3, [OP_mulf] = 4, [OP_divf] = 8, [OP_root] = 10,
     [OP_lt] = 1, [OP_le] = 1, [OP_eq] = 1, [OP_ne] = 1, [OP_ltf] = 2, [OP_lef] = 2, [OP_eqf] = 2, [OP_nef] = 2, [OP_not] = 1, [OP_and] = 1, [OP_or] = 1,
     [OP_choose] = 1, [OP_luck] = 10, [OP_float] = 3, [OP_int] = 3, [OP_byte] = 1, [OP_cannot] = 0};
 
@@ -761,6 +761,10 @@ int32_t vm_run(machine *m, int64_t most)
             }
             SET(b == -1 ? 0u - (uint32_t)a : (uint32_t)(a / b - goes_down));
         }
+        case OP_both: SET(R(a) & R(b));
+        case OP_either: SET(R(a) | R(b));
+        case OP_differ: SET(R(a) ^ R(b));
+        case OP_shift: { int32_t by = I(b); SET(by > 31 || by < -31 ? 0 : by < 0 ? (uint32_t)R(a) >> -by : (uint32_t)R(a) << by); }
         case OP_addf: SETF(F(a) + F(b));
         case OP_subf: SETF(F(a) - F(b));
         case OP_mulf: SETF(F(a) * F(b));

@@ -51,6 +51,17 @@ static inline float as_float_(int32_t x) { return (float)x; }
 static inline int32_t as_bits_(float x) { return as_type<int32_t>(x); }
 static inline float from_bits_(int32_t bits) { return as_type<float>(bits); }
 static inline int32_t byte_as_int_(uint8_t x) { return x; }
+static inline bool has_(int32_t a, int32_t b) { return (a & b) == b; }
+static inline int32_t with_(int32_t a, int32_t b) { return a | b; }
+static inline int32_t without_(int32_t a, int32_t b) { return a & ~b; }
+static inline int32_t both_bits_(int32_t a, int32_t b) { return a & b; }
+static inline int32_t different_bits_(int32_t a, int32_t b) { return a ^ b; }
+/* Up if by is more than 0, down if it is less. What falls off is gone, and zeros come in. */
+static inline int32_t shifted_(int32_t a, int32_t by)
+{
+    return by > 31 || by < -31 ? 0 : (int32_t)(by < 0 ? (uint32_t)a >> -by : (uint32_t)a << by);
+}
+static inline int32_t bit_(int32_t which) { return which < 0 ? 0 : shifted_(1, which); }
 static inline uint8_t as_byte_(int32_t x) { return x < 0 ? 0 : x > 255 ? 255 : (uint8_t)x; }
 static inline int32_t as_int_(float x)
 {

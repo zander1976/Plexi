@@ -65,6 +65,9 @@ def f6(float x, float y, int n) -> float { yes = (x < y) == (n > 2)
     out = 1.0
     when yes != false { out = 2 }
     return out }
+def i6(float x, float y, int n) -> int { m = as_int(x)
+    when n has 5 or m has bit(n) { m = m with n without 8 }
+    return different_bits(shifted(m, n), both_bits(shifted(n, m), bit(m) - 1)) }
 def i0(float x, float y, int n) -> int { return n * n * 7 - n + 2147483647 }
 def i1(float x, float y, int n) -> int { when x <= y or x >= 100 { n = -n }
     when x != x { n = 5 }
@@ -117,7 +120,7 @@ class Prover(unittest.TestCase):
                         same = z3.simplify(z3.fpToIEEEBV(said)).as_long() == bits(real)
                     self.assertTrue(same, f"{function.name}({x!r}, {y!r}, {n}) is {real!r}, but the prover says {said}")
                     tried += 1
-        self.assertEqual(tried, 5600)
+        self.assertEqual(tried, 6000)
 
     # Memory. Random programs run for real. Whatever happened must be possible for the prover, with all that it takes for granted.
 

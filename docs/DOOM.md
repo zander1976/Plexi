@@ -48,7 +48,7 @@ Tried on 29 December, with the compiler.
 
 | what Doom needs | how often | now | what to do |
 |---|---|---|---|
-| **Bits**: `&`, `|`, `<<`, `>>` | shifts alone in 395 lines | **nothing.** The compiler does not know the signs | words may be nicer than signs: `flags has is_shootable`. For the rest, functions `both_bits(a, b)` and `shifted(a, 3)` |
+| **Bits**: `&`, `|`, `<<`, `>>` | shifts alone in 395 lines | **done, in both compilers**, as words: `flags has is_shootable`, `flags with is_solid`, `flags without is_solid` | `both_bits(a, b)`, `different_bits(a, b)` and `shifted(a, 3)` do the rest |
 | **A table in the source** | 967 states, sine, and more | **no.** Only one value for all | read it from a text file at the start, or allow it in `memory` |
 | **Numbers of 2 bytes** | everywhere in the levels | put together from two bytes | a layout that says how a *file* looks, with `short` in it, only for loading |
 | **A picture from memory to the screen** | 64,000 bytes, each frame | the language can give a whole group to C, but the window has no function for it | `raylib.picture(many byte dots, ...)`. Small |
@@ -56,7 +56,7 @@ Tried on 29 December, with the compiler.
 | **A function in a table** | the states: `A_Chase`, `A_Pain`, 59 of them | no | `choose` with a number. It is longer, and you see all of them at once |
 | **Take the last one off a row** | the row that waits | no. A fixed row and a counter | `take last of waiting as here { }`. We ran into this ourselves |
 
-Not one of these asks for a new way of thinking. Bits, pictures and tables are the three that really stop us.
+Not one of these asks for a new way of thinking. Bits, pictures and tables were the three that really stopped us. Bits are there now.
 
 ## The plan
 

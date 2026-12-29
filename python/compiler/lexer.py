@@ -9,7 +9,7 @@ KEYWORDS = {"layout", "memory", "def", "return", "remove", "where", "sum", "pack
             "stop", "in", "order", "as", "at", "choose", "when", "add", "to", "count", "part",
             "repeat", "until", "clear", "inbox",
             "tell", "told", "announce", "announces", "together", "touching", "expects", "promises", "find", "nearest", "named",
-            "use", "outside"}
+            "use", "outside", "has", "with", "without"}
 # These mean something wherever they are. All other words above can also be a name, where only a name makes sense.
 ALWAYS = {"and", "or", "not", "where", "when", "otherwise", "return", "layout", "memory", "def", "constant", "choose"}
 LIKE_CALLS = {"count", "part", "sum", "add", "expects", "promises"}       # with a ( behind them these are never a function of yours

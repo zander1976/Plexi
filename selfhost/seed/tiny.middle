@@ -545,7 +545,25 @@ def is_keyword "is_keyword" (word.start word.count) -> (bool) in main
     %191 = sametext word.start word.count %189 %190
     %188 = mov %191
     L47:
-    ret %188
+    %192 = mov %188
+    if %192 go L48
+    %193 %194 = words "has"
+    %195 = sametext word.start word.count %193 %194
+    %192 = mov %195
+    L48:
+    %196 = mov %192
+    if %196 go L49
+    %197 %198 = words "with"
+    %199 = sametext word.start word.count %197 %198
+    %196 = mov %199
+    L49:
+    %200 = mov %196
+    if %200 go L50
+    %201 %202 = words "without"
+    %203 = sametext word.start word.count %201 %202
+    %200 = mov %203
+    L50:
+    ret %200
   @95
 
 def last_is "last_is" (wanted.start wanted.count) -> (bool) in main
@@ -1127,133 +1145,142 @@ def say_number "say_number" (number) -> () in main
   @420
     L1:
   @421
-    size = mov 1
+    %3 = lt number 0
+    unless %3 go L2
   @422
-    L2:
-    %3 = div number size
-    %4 = lt %3 10
-    if %4 go L3
-    %5 = mul size 10
-    size = mov %5
-    go L2
-    L3:
+    append out 50
   @423
-    L4:
-    %6 = eq size 0
-    if %6 go L5
+    number = mov 147483648
   @424
-    %7 = div number size
-    %8 = rest %7 10
-    %9 = add 48 %8
-    %10 = byte %9
-    append out %10
+    L2:
   @425
-    %11 = div size 10
-    size = mov %11
+    size = mov 1
   @426
-    go L4
-    L5:
+    L3:
+    %4 = div number size
+    %5 = lt %4 10
+    if %5 go L4
+    %6 = mul size 10
+    size = mov %6
+    go L3
+    L4:
   @427
+    L5:
+    %7 = eq size 0
+    if %7 go L6
+  @428
+    %8 = div number size
+    %9 = rest %8 10
+    %10 = add 48 %9
+    %11 = byte %10
+    append out %11
+  @429
+    %12 = div size 10
+    size = mov %12
+  @430
+    go L5
+    L6:
+  @431
     ret
 
 def say_part "say_part" (start length) -> () in main
-  @429
+  @433
     %1 %2 = part source start length
     addtext out %1 %2
     ret
 
 def say_quoted "say_quoted" (start length) -> () in main
-  @432
+  @436
     append out 34
-  @433
+  @437
     %1 = mov 0
     %2 = mov length
     %3 = lt %1 %2
     unless %3 go L2
     L1:
     k = mov %1
-  @434
+  @438
     %4 = add start k
     i = mov %4
-  @435
+  @439
     check source i
     %5 = get source i
     %6 = eq %5 92
     unless %6 go L3
     append out 92
     L3:
-  @436
+  @440
     check source i
     %7 = get source i
     append out %7
-  @437
+  @441
     %1 = add %1 1
     %8 = lt %1 %2
     if %8 go L1
     L2:
-  @438
+  @442
     append out 34
-  @439
+  @443
     ret
 
 def say_label "say_label" (number) -> () in main
-  @442
+  @446
     %1 %2 = words "L"
     call say %1 %2
-  @443
+  @447
     call say_number number
-  @444
+  @448
     ret
 
 def end_row "end_row" () -> () in main
-  @446
+  @450
     append out 10
     ret
 
 def begin_row "begin_row" () -> () in main
-  @448
+  @452
     %1 %2 = words "    "
     call say %1 %2
     ret
 
 def wrong "wrong" (words.start words.count) -> () in main
-  @454
+  @458
     %1 = count complaint
     %2 = eq %1 0
     unless %2 go L1
-  @455
+  @459
     %3 = get my.at 0
     t = mov %3
-  @456
+  @460
     check tokens t
     %4 = get tokens.line t
     put my.trouble_line 0 %4
-  @457
+  @461
     addtext complaint words.start words.count
-  @458
+  @462
     L1:
-  @459
+  @463
     %5 = count tokens
     %6 = sub %5 1
     put my.at 0 %6
-  @460
+  @464
     put my.goes_on 0 0
-  @461
+  @465
     ret
 
 def same "same" (start length other other_length) -> (bool) in main
-  @467
+  @471
     %1 %2 = part source start length
     %3 %4 = part source other other_length
     %5 = sametext %1 %2 %3 %4
     ret %5
-  @468
+  @472
 
 def is_here "is_here" (wanted.start wanted.count) -> (bool) in main
-  @471
+  @475
     %1 = get my.at 0
     t = mov %1
-  @472
+  @476
     check tokens t
     %2 = get tokens.kind t
     %3 = ne %2 5
@@ -1268,14 +1295,14 @@ def is_here "is_here" (wanted.start wanted.count) -> (bool) in main
     %4 = mov %9
     L1:
     ret %4
-  @473
+  @477
 
 def is_next "is_next" (wanted.start wanted.count) -> (bool) in main
-  @476
+  @480
     %1 = get my.at 0
     %2 = add %1 1
     t = mov %2
-  @477
+  @481
     %3 = count tokens
     %4 = lt t %3
     %5 = mov %4
@@ -1296,26 +1323,26 @@ def is_next "is_next" (wanted.start wanted.count) -> (bool) in main
     %8 = mov %13
     L2:
     ret %8
-  @478
+  @482
 
 def kind_here "kind_here" () -> (int) in main
-  @481
+  @485
     %1 = get my.at 0
     t = mov %1
-  @482
+  @486
     check tokens t
     %2 = get tokens.kind t
     ret %2
-  @483
+  @487
 
 def is_at_end "is_at_end" () -> (bool) in main
-  @485
+  @489
     %1 = call kind_here
     %2 = eq %1 8
     ret %2
 
 def can_be_name "can_be_name" () -> (bool) in main
-  @487
+  @491
     %1 = call kind_here
     %2 = eq %1 1
     %3 = mov %2
@@ -1327,7 +1354,7 @@ def can_be_name "can_be_name" () -> (bool) in main
     ret %3
 
 def is_unfinished "is_unfinished" () -> (bool) in main
-  @491
+  @495
     %1 %2 = words "+"
     %3 = call is_here %1 %2
     %4 = mov %3
@@ -1427,13 +1454,13 @@ def is_unfinished "is_unfinished" () -> (bool) in main
     %64 = mov %67
     L16:
     ret %64
-  @493
+  @497
 
 def forward "forward" () -> () in main
-  @496
+  @500
     %1 = call is_unfinished
     goes_on = mov %1
-  @497
+  @501
     %2 = call is_at_end
     %3 = not %2
     unless %3 go L1
@@ -1441,7 +1468,7 @@ def forward "forward" () -> () in main
     %5 = add %4 1
     put my.at 0 %5
     L1:
-  @498
+  @502
     unless goes_on go L2
     L3:
     %6 = call kind_here
@@ -1453,11 +1480,11 @@ def forward "forward" () -> () in main
     go L3
     L4:
     L2:
-  @499
+  @503
     ret
 
 def skip_lines "skip_lines" () -> () in main
-  @501
+  @505
     L1:
     %1 = call kind_here
     %2 = ne %1 7
@@ -1470,35 +1497,35 @@ def skip_lines "skip_lines" () -> () in main
     ret
 
 def expect "expect" (wanted.start wanted.count) -> () in main
-  @504
-  @505
+  @508
+  @509
     %1 = call is_here wanted.start wanted.count
     unless %1 go L2
     call forward
     go L1
     L2:
-  @506
-  @507
+  @510
+  @511
     %2 = count complaint
     %3 = eq %2 0
     unless %3 go L3
-  @508
+  @512
     %4 %5 = words "expected '"
     call wrong %4 %5
-  @509
-    addtext complaint wanted.start wanted.count
-  @510
-    append complaint 39
-  @511
-    L3:
-  @512
   @513
-    L1:
+    addtext complaint wanted.start wanted.count
   @514
+    append complaint 39
+  @515
+    L3:
+  @516
+  @517
+    L1:
+  @518
     ret
 
 def can_have_name "can_have_name" (t) -> () in main
-  @518
+  @522
     check tokens t
     %1 = get tokens.kind t
     %2 = ne %1 1
@@ -1513,26 +1540,26 @@ def can_have_name "can_have_name" (t) -> () in main
     %6 %7 = words "expected a name"
     call wrong %6 %7
     L2:
-  @519
+  @523
     check tokens t
     %8 = get tokens.start t
     word_start = mov %8
-  @520
+  @524
     check tokens t
     %9 = get tokens.length t
     word_length = mov %9
-  @521
+  @525
     %10 %11 = part source word_start word_length
     %12 = call is_taken_word %10 %11
     unless %12 go L3
     %13 %14 = words "this word always means something, so it cannot be a name"
     call wrong %13 %14
     L3:
-  @522
+  @526
     ret
 
 def is_taken_word "is_taken_word" (word.start word.count) -> (bool) in main
-  @525
+  @529
     %1 %2 = words "and"
     %3 = sametext word.start word.count %1 %2
     %4 = mov %3
@@ -1602,14 +1629,14 @@ def is_taken_word "is_taken_word" (word.start word.count) -> (bool) in main
     %44 = mov %47
     L11:
     ret %44
-  @527
+  @531
 
 def skip_block "skip_block" () -> () in main
-  @531
+  @535
     depth = mov 0
-  @532
+  @536
     ready = mov 0
-  @533
+  @537
     L1:
     %1 = mov ready
     if %1 go L3
@@ -1617,77 +1644,77 @@ def skip_block "skip_block" () -> () in main
     %1 = mov %2
     L3:
     if %1 go L2
-  @534
+  @538
     %3 %4 = words "{"
     %5 = call is_here %3 %4
     unless %5 go L4
     %6 = add depth 1
     depth = mov %6
     L4:
-  @535
+  @539
     %7 %8 = words "}"
     %9 = call is_here %7 %8
     unless %9 go L5
-  @536
+  @540
     %10 = sub depth 1
     depth = mov %10
-  @537
+  @541
     %11 = eq depth 0
     unless %11 go L6
     ready = mov 1
     L6:
-  @538
+  @542
     L5:
-  @539
+  @543
     %12 = get my.at 0
     %13 = add %12 1
     put my.at 0 %13
-  @540
+  @544
     go L1
     L2:
-  @541
+  @545
     ret
 
 def type_here "type_here" () -> (int) in main
-  @547
+  @551
     %1 = get my.at 0
     t = mov %1
-  @548
+  @552
     found = mov 0
-  @549
+  @553
     %2 %3 = words "int"
     %4 = call is_here %2 %3
     unless %4 go L1
     found = mov 1
     L1:
-  @550
+  @554
     %5 %6 = words "float"
     %7 = call is_here %5 %6
     unless %7 go L2
     found = mov 2
     L2:
-  @551
+  @555
     %8 %9 = words "bool"
     %10 = call is_here %8 %9
     unless %10 go L3
     found = mov 3
     L3:
-  @552
+  @556
     %11 %12 = words "byte"
     %13 = call is_here %11 %12
     unless %13 go L4
     found = mov 4
     L4:
-  @553
+  @557
     %14 %15 = words "text"
     %16 = call is_here %14 %15
     unless %16 go L5
     found = mov 5
     L5:
-  @554
+  @558
     %17 = eq found 0
     unless %17 go L6
-  @555
+  @559
     %18 = mov 0
     %19 = count shapes
     %20 = lt %18 %19
@@ -1698,7 +1725,7 @@ def type_here "type_here" () -> (int) in main
     one.first = get shapes.first %18
     one.fields = get shapes.fields %18
     i = mov %18
-  @556
+  @560
     check tokens t
     %21 = get tokens.start t
     check tokens t
@@ -1708,58 +1735,58 @@ def type_here "type_here" () -> (int) in main
     %24 = add 10 i
     found = mov %24
     L10:
-  @557
+  @561
     L8:
     %18 = add %18 1
     %25 = count shapes
     %26 = lt %18 %25
     if %26 go L7
     L9:
-  @558
+  @562
     L6:
-  @559
+  @563
     ret found
-  @560
+  @564
 
 def width "width" (type) -> (int) in main
-  @564
+  @568
     many = mov 1
-  @565
+  @569
     %1 = eq type 0
     unless %1 go L1
     many = mov 0
     L1:
-  @566
+  @570
     %2 = eq type 5
     unless %2 go L2
     many = mov 2
     L2:
-  @567
+  @571
     %3 = le 10 type
     unless %3 go L3
-  @568
+  @572
     %4 = sub type 10
     i = mov %4
-  @569
+  @573
     check shapes i
     %5 = get shapes.fields i
     many = mov %5
-  @570
+  @574
     L3:
-  @571
+  @575
     ret many
-  @572
+  @576
 
 def field_at "field_at" (type start length) -> (int) in main
-  @575
+  @579
     found = mov -1
-  @576
+  @580
     %1 = le 10 type
     unless %1 go L1
-  @577
+  @581
     %2 = sub type 10
     i = mov %2
-  @578
+  @582
     %3 = mov 0
     check shapes i
     %5 = get shapes.fields i
@@ -1768,12 +1795,12 @@ def field_at "field_at" (type start length) -> (int) in main
     unless %6 go L3
     L2:
     k = mov %3
-  @579
+  @583
     check shapes i
     %7 = get shapes.first i
     %8 = add %7 k
     f = mov %8
-  @580
+  @584
     check fields f
     %9 = get fields.start f
     check fields f
@@ -1782,21 +1809,21 @@ def field_at "field_at" (type start length) -> (int) in main
     unless %11 go L4
     found = mov f
     L4:
-  @581
+  @585
     %3 = add %3 1
     %12 = lt %3 %4
     if %12 go L2
     L3:
-  @582
+  @586
     L1:
-  @583
+  @587
     ret found
-  @584
+  @588
 
 def local_at "local_at" (start length) -> (int) in main
-  @587
+  @591
     found = mov -1
-  @588
+  @592
     %1 = mov 0
     %3 = get my.locals 0
     %2 = mov %3
@@ -1816,14 +1843,14 @@ def local_at "local_at" (start length) -> (int) in main
     %8 = lt %1 %2
     if %8 go L1
     L2:
-  @589
+  @593
     ret found
-  @590
+  @594
 
 def constant_at "constant_at" (start length) -> (int) in main
-  @593
+  @597
     found = mov -1
-  @594
+  @598
     %1 = mov 0
     %2 = count constants
     %3 = lt %1 %2
@@ -1846,14 +1873,14 @@ def constant_at "constant_at" (start length) -> (int) in main
     %6 = lt %1 %5
     if %6 go L1
     L3:
-  @595
+  @599
     ret found
-  @596
+  @600
 
 def group_at "group_at" (start length) -> (int) in main
-  @599
+  @603
     found = mov -1
-  @600
+  @604
     %1 = mov 0
     %2 = count groups
     %3 = lt %1 %2
@@ -1877,14 +1904,14 @@ def group_at "group_at" (start length) -> (int) in main
     %6 = lt %1 %5
     if %6 go L1
     L3:
-  @601
+  @605
     ret found
-  @602
+  @606
 
 def function_at "function_at" (start length) -> (int) in main
-  @605
+  @609
     found = mov -1
-  @606
+  @610
     %1 = mov 0
     %2 = count functions
     %3 = lt %1 %2
@@ -1908,99 +1935,123 @@ def function_at "function_at" (start length) -> (int) in main
     %6 = lt %1 %5
     if %6 go L1
     L3:
-  @607
+  @611
     ret found
-  @608
+  @612
 
 def given_here "given_here" () -> (int) in main
-  @612
+  @616
     found = mov 0
-  @613
+  @617
     %1 %2 = words "rest"
     %3 = call is_here %1 %2
     unless %3 go L1
     found = mov 1
     L1:
-  @614
+  @618
     %4 %5 = words "luck"
     %6 = call is_here %4 %5
     unless %6 go L2
     found = mov 2
     L2:
-  @615
+  @619
     %7 %8 = words "root"
     %9 = call is_here %7 %8
     unless %9 go L3
     found = mov 3
     L3:
-  @616
+  @620
     %10 %11 = words "as_float"
     %12 = call is_here %10 %11
     unless %12 go L4
     found = mov 4
     L4:
-  @617
+  @621
     %13 %14 = words "as_int"
     %15 = call is_here %13 %14
     unless %15 go L5
     found = mov 5
     L5:
-  @618
+  @622
     %16 %17 = words "as_byte"
     %18 = call is_here %16 %17
     unless %18 go L6
     found = mov 6
     L6:
-  @619
+  @623
     %19 %20 = words "as_bits"
     %21 = call is_here %19 %20
     unless %21 go L7
     found = mov 7
     L7:
-  @620
+  @624
     %22 %23 = words "from_bits"
     %24 = call is_here %22 %23
     unless %24 go L8
     found = mov 8
     L8:
-  @621
+  @625
+    %25 %26 = words "bit"
+    %27 = call is_here %25 %26
+    unless %27 go L9
+    found = mov 9
+    L9:
+  @626
+    %28 %29 = words "shifted"
+    %30 = call is_here %28 %29
+    unless %30 go L10
+    found = mov 10
+    L10:
+  @627
+    %31 %32 = words "both_bits"
+    %33 = call is_here %31 %32
+    unless %33 go L11
+    found = mov 11
+    L11:
+  @628
+    %34 %35 = words "different_bits"
+    %36 = call is_here %34 %35
+    unless %36 go L12
+    found = mov 12
+    L12:
+  @629
     ret found
-  @622
+  @630
 
 def group_name "group_name" () -> () in main
-  @626
+  @634
     %1 = get my.at 0
     t = mov %1
-  @627
+  @635
     check tokens t
     %2 = get tokens.start t
     check tokens t
     %3 = get tokens.length t
     %4 = call group_at %2 %3
     put here.which 0 %4
-  @628
+  @636
     %5 = get here.which 0
     %6 = lt %5 0
     unless %6 go L1
     %7 %8 = words "there is no memory with this name"
     call wrong %7 %8
     L1:
-  @629
+  @637
     call forward
-  @630
+  @638
     ret
 
 def new_step "new_step" () -> (int) in main
-  @635
+  @643
     %1 = get my.steps 0
     %2 = add %1 1
     ret %2
 
 def push "push" (form a b c d type) -> () in main
-  @638
+  @646
     %1 = get my.values 0
     v = mov %1
-  @639
+  @647
     %2 = mov form
     %3 = mov a
     %4 = mov b
@@ -2014,144 +2065,144 @@ def push "push" (form a b c d type) -> () in main
     put values.n3 v %5
     put values.n4 v %6
     put values.type v %7
-  @640
+  @648
     %8 = add v 1
     put my.values 0 %8
-  @641
+  @649
     ret
 
 def begin_step "begin_step" (many) -> () in main
-  @645
+  @653
     %1 %2 = words "    "
     call say %1 %2
-  @646
+  @654
     %3 = mov 0
     %4 = mov many
     %5 = lt %3 %4
     unless %5 go L2
     L1:
     k = mov %3
-  @647
+  @655
     %6 %7 = words "%"
     call say %6 %7
-  @648
+  @656
     %8 = get my.steps 0
     %9 = add %8 k
     %10 = add %9 1
     call say_number %10
-  @649
+  @657
     %11 %12 = words " "
     call say %11 %12
-  @650
+  @658
     %3 = add %3 1
     %13 = lt %3 %4
     if %13 go L1
     L2:
-  @651
+  @659
     %14 %15 = words "= "
     call say %14 %15
-  @652
+  @660
     ret
 
 def end_step "end_step" (many type) -> () in main
-  @655
+  @663
     call end_row
-  @656
+  @664
     %1 = get my.steps 0
     %2 = add %1 1
     call push 1 %2 0 0 0 type
-  @657
+  @665
     %3 = get my.steps 0
     %4 = add %3 many
     put my.steps 0 %4
-  @658
+  @666
     ret
 
 def say_field "say_field" (type k) -> () in main
-  @661
-  @662
+  @669
+  @670
     %1 = eq type 5
     unless %1 go L2
-  @663
+  @671
     %2 = eq k 0
     unless %2 go L3
     %3 %4 = words "start"
     call say %3 %4
     L3:
-  @664
+  @672
     %5 = eq k 1
     unless %5 go L4
     %6 %7 = words "count"
     call say %6 %7
     L4:
-  @665
+  @673
     go L1
     L2:
-  @666
-  @667
+  @674
+  @675
     %8 = sub type 10
     i = mov %8
-  @668
+  @676
     check shapes i
     %9 = get shapes.first i
     %10 = add %9 k
     f = mov %10
-  @669
+  @677
     check fields f
     %11 = get fields.start f
     check fields f
     %12 = get fields.length f
     call say_part %11 %12
-  @670
-  @671
+  @678
+  @679
     L1:
-  @672
+  @680
     ret
 
 def say_value "say_value" (v k) -> () in main
-  @676
+  @684
     check values v
     %1 = get values.form v
     form = mov %1
-  @677
+  @685
     %2 = eq form 1
     unless %2 go L1
-  @678
+  @686
     %3 %4 = words "%"
     call say %3 %4
-  @679
+  @687
     check values v
     %5 = get values.n1 v
     %6 = add %5 k
     call say_number %6
-  @680
+  @688
     L1:
-  @681
+  @689
     %7 = eq form 2
     unless %7 go L2
-  @682
+  @690
     check values v
     %8 = get values.n1 v
     check values v
     %9 = get values.n2 v
     call say_part %8 %9
-  @683
+  @691
     check values v
     %10 = get values.n4 v
     %11 = lt 0 %10
     unless %11 go L3
-  @684
+  @692
     %12 %13 = words "."
     call say %12 %13
-  @685
+  @693
     check values v
     %14 = get values.n3 v
     check values v
     %15 = get values.n4 v
     call say_part %14 %15
-  @686
+  @694
     L3:
-  @687
+  @695
     check values v
     %16 = get values.type v
     %17 = eq %16 5
@@ -2163,21 +2214,21 @@ def say_value "say_value" (v k) -> () in main
     %18 = mov %20
     L4:
     unless %18 go L5
-  @688
+  @696
     %21 %22 = words "."
     call say %21 %22
-  @689
+  @697
     check values v
     %23 = get values.type v
     call say_field %23 k
-  @690
+  @698
     L5:
-  @691
+  @699
     L2:
-  @692
+  @700
     %24 = eq form 3
     unless %24 go L6
-  @693
+  @701
     check values v
     %25 = get values.n3 v
     %26 = eq %25 1
@@ -2185,13 +2236,13 @@ def say_value "say_value" (v k) -> () in main
     %27 %28 = words "-"
     call say %27 %28
     L7:
-  @694
+  @702
     check values v
     %29 = get values.n1 v
     check values v
     %30 = get values.n2 v
     call say_part %29 %30
-  @695
+  @703
     check values v
     %31 = get values.n4 v
     %32 = eq %31 1
@@ -2199,20 +2250,20 @@ def say_value "say_value" (v k) -> () in main
     %33 %34 = words ".0"
     call say %33 %34
     L8:
-  @696
+  @704
     L6:
-  @697
+  @705
     %35 = eq form 4
     unless %35 go L9
     check values v
     %36 = get values.n1 v
     call say_number %36
     L9:
-  @698
+  @706
     ret
 
 def say_all "say_all" (v) -> () in main
-  @701
+  @709
     %1 = mov 0
     check values v
     %3 = get values.type v
@@ -2222,21 +2273,21 @@ def say_all "say_all" (v) -> () in main
     unless %5 go L2
     L1:
     k = mov %1
-  @702
+  @710
     %6 %7 = words " "
     call say %6 %7
-  @703
+  @711
     call say_value v k
-  @704
+  @712
     %1 = add %1 1
     %8 = lt %1 %2
     if %8 go L1
     L2:
-  @705
+  @713
     ret
 
 def fit "fit" (v wanted) -> () in main
-  @709
+  @717
     check values v
     %1 = get values.form v
     %2 = eq %1 5
@@ -2253,11 +2304,11 @@ def fit "fit" (v wanted) -> () in main
     %5 = mov %7
     L2:
     unless %5 go L3
-  @710
+  @718
     check values v
     %8 = get values.n1 v
     i = mov %8
-  @711
+  @719
     check source i
     %9 = get source i
     %10 = mov %9
@@ -2274,9 +2325,9 @@ def fit "fit" (v wanted) -> () in main
     put values.n3 v %14
     put values.n4 v %15
     put values.type v %16
-  @712
+  @720
     L3:
-  @713
+  @721
     check values v
     %17 = get values.form v
     %18 = eq %17 3
@@ -2293,273 +2344,544 @@ def fit "fit" (v wanted) -> () in main
     %21 = mov %23
     L5:
     unless %21 go L6
-  @714
+  @722
     check values v
     put values.n4 v 1
-  @715
+  @723
     check values v
     put values.type v 2
-  @716
-    L6:
-  @717
-    check values v
-    %24 = get values.form v
-    %25 = eq %24 5
-    %26 = mov %25
-    unless %26 go L7
-    %27 = eq wanted 5
-    %26 = mov %27
-    L7:
-    unless %26 go L8
-  @718
-    call begin_step 2
-  @719
-    %28 %29 = words "words "
-    call say %28 %29
-  @720
-    check values v
-    %30 = get values.n1 v
-    check values v
-    %31 = get values.n2 v
-    call say_quoted %30 %31
-  @721
-    call end_row
-  @722
-    %32 = get my.steps 0
-    %33 = add %32 1
-    %34 = mov 1
-    %35 = mov %33
-    %36 = mov 0
-    %37 = mov 0
-    %38 = mov 0
-    %39 = mov 5
-    check values v
-    put values.form v %34
-    put values.n1 v %35
-    put values.n2 v %36
-    put values.n3 v %37
-    put values.n4 v %38
-    put values.type v %39
-  @723
-    %40 = get my.steps 0
-    %41 = add %40 2
-    put my.steps 0 %41
   @724
-    L8:
+    L6:
   @725
     check values v
-    %42 = get values.type v
-    %43 = ne %42 wanted
-    unless %43 go L9
-    %44 %45 = words "this is another type than what is wanted here"
-    call wrong %44 %45
-    L9:
+    %24 = get values.form v
+    %25 = eq %24 4
+    %26 = mov %25
+    unless %26 go L7
+    %27 = eq wanted 2
+    %26 = mov %27
+    L7:
+    %28 = mov %26
+    unless %28 go L8
+    check values v
+    %29 = get values.type v
+    %30 = eq %29 1
+    %28 = mov %30
+    L8:
+    unless %28 go L9
   @726
+    call begin_step 1
+  @727
+    %31 %32 = words "float "
+    call say %31 %32
+  @728
+    check values v
+    %33 = get values.n1 v
+    call say_number %33
+  @729
+    call end_row
+  @730
+    %34 = get my.steps 0
+    %35 = add %34 1
+    %36 = mov 1
+    %37 = mov %35
+    %38 = mov 0
+    %39 = mov 0
+    %40 = mov 0
+    %41 = mov 2
+    check values v
+    put values.form v %36
+    put values.n1 v %37
+    put values.n2 v %38
+    put values.n3 v %39
+    put values.n4 v %40
+    put values.type v %41
+  @731
+    %42 = get my.steps 0
+    %43 = add %42 1
+    put my.steps 0 %43
+  @732
+    L9:
+  @733
+    check values v
+    %44 = get values.form v
+    %45 = eq %44 5
+    %46 = mov %45
+    unless %46 go L10
+    %47 = eq wanted 5
+    %46 = mov %47
+    L10:
+    unless %46 go L11
+  @734
+    call begin_step 2
+  @735
+    %48 %49 = words "words "
+    call say %48 %49
+  @736
+    check values v
+    %50 = get values.n1 v
+    check values v
+    %51 = get values.n2 v
+    call say_quoted %50 %51
+  @737
+    call end_row
+  @738
+    %52 = get my.steps 0
+    %53 = add %52 1
+    %54 = mov 1
+    %55 = mov %53
+    %56 = mov 0
+    %57 = mov 0
+    %58 = mov 0
+    %59 = mov 5
+    check values v
+    put values.form v %54
+    put values.n1 v %55
+    put values.n2 v %56
+    put values.n3 v %57
+    put values.n4 v %58
+    put values.type v %59
+  @739
+    %60 = get my.steps 0
+    %61 = add %60 2
+    put my.steps 0 %61
+  @740
+    L11:
+  @741
+    check values v
+    %62 = get values.type v
+    %63 = ne %62 wanted
+    unless %63 go L12
+    %64 %65 = words "this is another type than what is wanted here"
+    call wrong %64 %65
+    L12:
+  @742
     ret
 
 def two_to_one "two_to_one" (op.start op.count type swapped) -> () in main
-  @730
+  @746
     %1 = get my.values 0
     %2 = sub %1 2
     a = mov %2
-  @731
+  @747
     %3 = get my.values 0
     %4 = sub %3 1
     b = mov %4
-  @732
+  @748
     call begin_step 1
-  @733
+  @749
     call say op.start op.count
-  @734
+  @750
     %5 %6 = words " "
     call say %5 %6
-  @735
-  @736
+  @751
+  @752
     unless swapped go L2
-  @737
+  @753
     call say_value b 0
-  @738
+  @754
     %7 %8 = words " "
     call say %7 %8
-  @739
+  @755
     call say_value a 0
-  @740
+  @756
     go L1
     L2:
-  @741
-  @742
+  @757
+  @758
     call say_value a 0
-  @743
+  @759
     %9 %10 = words " "
     call say %9 %10
-  @744
+  @760
     call say_value b 0
-  @745
-  @746
+  @761
+  @762
     L1:
-  @747
+  @763
     %11 = get my.values 0
     %12 = sub %11 2
     put my.values 0 %12
-  @748
+  @764
     call end_step 1 type
-  @749
+  @765
     ret
 
 def one_to_one "one_to_one" (op.start op.count type) -> () in main
-  @752
+  @768
     %1 = get my.values 0
     %2 = sub %1 1
     a = mov %2
-  @753
+  @769
     call begin_step 1
-  @754
+  @770
     call say op.start op.count
-  @755
+  @771
     %3 %4 = words " "
     call say %3 %4
-  @756
+  @772
     call say_value a 0
-  @757
+  @773
     %5 = get my.values 0
     %6 = sub %5 1
     put my.values 0 %6
-  @758
+  @774
     call end_step 1 type
-  @759
+  @775
     ret
 
 def sign_here "sign_here" () -> (int) in main
-  @763
+  @779
     found = mov 0
-  @764
+  @780
     %1 %2 = words "+"
     %3 = call is_here %1 %2
     unless %3 go L1
     found = mov 1
     L1:
-  @765
+  @781
     %4 %5 = words "-"
     %6 = call is_here %4 %5
     unless %6 go L2
     found = mov 2
     L2:
-  @766
+  @782
     %7 %8 = words "*"
     %9 = call is_here %7 %8
     unless %9 go L3
     found = mov 3
     L3:
-  @767
+  @783
     %10 %11 = words "/"
     %12 = call is_here %10 %11
     unless %12 go L4
     found = mov 4
     L4:
-  @768
+  @784
     %13 %14 = words "<"
     %15 = call is_here %13 %14
     unless %15 go L5
     found = mov 5
     L5:
-  @769
+  @785
     %16 %17 = words "<="
     %18 = call is_here %16 %17
     unless %18 go L6
     found = mov 6
     L6:
-  @770
+  @786
     %19 %20 = words ">"
     %21 = call is_here %19 %20
     unless %21 go L7
     found = mov 7
     L7:
-  @771
+  @787
     %22 %23 = words ">="
     %24 = call is_here %22 %23
     unless %24 go L8
     found = mov 8
     L8:
-  @772
+  @788
     %25 %26 = words "=="
     %27 = call is_here %25 %26
     unless %27 go L9
     found = mov 9
     L9:
-  @773
+  @789
     %28 %29 = words "!="
     %30 = call is_here %28 %29
     unless %30 go L10
     found = mov 10
     L10:
-  @774
+  @790
     %31 %32 = words "and"
     %33 = call is_here %31 %32
     unless %33 go L11
     found = mov 11
     L11:
-  @775
+  @791
     %34 %35 = words "or"
     %36 = call is_here %34 %35
     unless %36 go L12
     found = mov 12
     L12:
-  @776
+  @792
+    %37 %38 = words "has"
+    %39 = call is_here %37 %38
+    unless %39 go L13
+    found = mov 13
+    L13:
+  @793
+    %40 %41 = words "with"
+    %42 = call is_here %40 %41
+    unless %42 go L14
+    found = mov 14
+    L14:
+  @794
+    %43 %44 = words "without"
+    %45 = call is_here %43 %44
+    unless %45 go L15
+    found = mov 15
+    L15:
+  @795
     ret found
-  @777
+  @796
 
 def level_of "level_of" (sign) -> (int) in main
-  @781
+  @800
     level = mov 1
-  @782
+  @801
     %1 = eq sign 11
     unless %1 go L1
     level = mov 2
     L1:
-  @783
+  @802
     %2 = le 5 sign
     %3 = mov %2
     unless %3 go L2
     %4 = le sign 10
     %3 = mov %4
     L2:
-    unless %3 go L3
-    level = mov 3
+    %5 = mov %3
+    if %5 go L3
+    %6 = eq sign 13
+    %5 = mov %6
     L3:
-  @784
-    %5 = eq sign 1
-    %6 = mov %5
-    if %6 go L4
-    %7 = eq sign 2
-    %6 = mov %7
+    unless %5 go L4
+    level = mov 3
     L4:
-    unless %6 go L5
-    level = mov 4
+  @803
+    %7 = eq sign 1
+    %8 = mov %7
+    if %8 go L5
+    %9 = eq sign 2
+    %8 = mov %9
     L5:
-  @785
-    %8 = eq sign 3
-    %9 = mov %8
-    if %9 go L6
-    %10 = eq sign 4
-    %9 = mov %10
+    %10 = mov %8
+    if %10 go L6
+    %11 = le 14 sign
+    %10 = mov %11
     L6:
-    unless %9 go L7
-    level = mov 5
+    unless %10 go L7
+    level = mov 4
     L7:
-  @786
+  @804
+    %12 = eq sign 3
+    %13 = mov %12
+    if %13 go L8
+    %14 = eq sign 4
+    %13 = mov %14
+    L8:
+    unless %13 go L9
+    level = mov 5
+    L9:
+  @805
     ret level
-  @787
+  @806
 
-def do_sign "do_sign" (sign) -> () in main
-  @790
+def do_bits "do_bits" (sign) -> () in main
+  @810
     %1 = get my.values 0
     %2 = sub %1 2
     a = mov %2
-  @791
+  @811
     %3 = get my.values 0
     %4 = sub %3 1
     b = mov %4
-  @793
+  @812
+    check values a
+    %5 = get values.type a
+    type = mov %5
+  @813
+    %6 = call is_bits type
+    %7 = not %6
+    %8 = mov %7
+    if %8 go L1
+    check values b
+    %9 = get values.type b
+    %10 = call is_bits %9
+    %11 = not %10
+    %8 = mov %11
+    L1:
+    unless %8 go L2
+    %12 %13 = words "only an int or a byte has bits"
+    call wrong %12 %13
+    L2:
+  @814
+    %14 = eq sign 14
+    %15 = mov %14
+    unless %15 go L3
+    %16 = eq type 4
+    %15 = mov %16
+    L3:
+    %17 = mov %15
+    unless %17 go L4
+    check values b
+    %18 = get values.type b
+    %19 = eq %18 1
+    %17 = mov %19
+    L4:
+    %20 = mov %17
+    unless %20 go L5
+    %21 = call fits_byte b
+    %22 = not %21
+    %20 = mov %22
+    L5:
+    unless %20 go L6
+    %23 %24 = words "a byte has only 8 bits"
+    call wrong %23 %24
+    L6:
+  @815
+  @816
+    %25 = eq sign 13
+    unless %25 go L8
+  @817
+    %26 %27 = words "both"
+    call two_to_one %26 %27 1 0
+  @818
+    %28 = get my.values 0
+    %29 = add %28 1
+    put my.values 0 %29
+  @819
+    %30 %31 = words "eq"
+    call two_to_one %30 %31 3 0
+  @820
+    go L7
+    L8:
+  @821
+    %32 = eq sign 14
+    unless %32 go L9
+    %33 %34 = words "either"
+    call two_to_one %33 %34 type 0
+    go L7
+    L9:
+  @822
+  @823
+    call begin_step 1
+  @824
+    %35 %36 = words "differ "
+    call say %35 %36
+  @825
+    call say_value b 0
+  @826
+    %37 %38 = words " -1"
+    call say %37 %38
+  @827
+    put my.values 0 b
+  @828
+    call end_step 1 1
+  @829
+    %39 %40 = words "both"
+    call two_to_one %39 %40 type 0
+  @830
+  @831
+    L7:
+  @832
+    ret
+
+def is_bits "is_bits" (type) -> (bool) in main
+  @834
+    %1 = eq type 1
+    %2 = mov %1
+    if %2 go L1
+    %3 = eq type 4
+    %2 = mov %3
+    L1:
+    ret %2
+
+def fits_byte "fits_byte" (v) -> (bool) in main
+  @838
+    number = mov -1
+  @839
+    check values v
+    %1 = get values.form v
+    %2 = eq %1 4
+    unless %2 go L1
+    check values v
+    %3 = get values.n1 v
+    number = mov %3
+    L1:
+  @840
+    check values v
+    %4 = get values.form v
+    %5 = eq %4 3
+    %6 = mov %5
+    unless %6 go L2
+    check values v
+    %7 = get values.n3 v
+    %8 = eq %7 0
+    %6 = mov %8
+    L2:
+    unless %6 go L3
+  @841
+    number = mov 0
+  @842
+    %9 = mov 0
+    check values v
+    %11 = get values.n2 v
+    %10 = mov %11
+    %12 = lt %9 %10
+    unless %12 go L5
+    L4:
+    k = mov %9
+  @843
+    check values v
+    %13 = get values.n1 v
+    %14 = add %13 k
+    i = mov %14
+  @844
+    %15 = lt number 256
+    unless %15 go L6
+    %16 = mul number 10
+    check source i
+    %17 = get source i
+    %18 = mov %17
+    %19 = add %16 %18
+    %20 = sub %19 48
+    number = mov %20
+    L6:
+  @845
+    %9 = add %9 1
+    %21 = lt %9 %10
+    if %21 go L4
+    L5:
+  @846
+    L3:
+  @847
+    %22 = le 0 number
+    %23 = mov %22
+    unless %23 go L7
+    %24 = lt number 256
+    %23 = mov %24
+    L7:
+    ret %23
+  @848
+
+def do_sign "do_sign" (sign) -> () in main
+  @851
+  @852
+    %1 = le 13 sign
+    unless %1 go L2
+    call do_bits sign
+    go L1
+    L2:
+  @853
+    call do_plain_sign sign
+  @854
+    L1:
+  @855
+    ret
+
+def do_plain_sign "do_plain_sign" (sign) -> () in main
+  @858
+    %1 = get my.values 0
+    %2 = sub %1 2
+    a = mov %2
+  @859
+    %3 = get my.values 0
+    %4 = sub %3 1
+    b = mov %4
+  @861
     check values a
     %5 = get values.form a
     %6 = eq %5 5
@@ -2568,7 +2890,7 @@ def do_sign "do_sign" (sign) -> () in main
     %7 = get values.type b
     call fit a %7
     L1:
-  @794
+  @862
     check values b
     %8 = get values.form b
     %9 = eq %8 5
@@ -2577,7 +2899,7 @@ def do_sign "do_sign" (sign) -> () in main
     %10 = get values.type a
     call fit b %10
     L2:
-  @795
+  @863
     check values a
     %11 = get values.type a
     %12 = eq %11 2
@@ -2591,7 +2913,7 @@ def do_sign "do_sign" (sign) -> () in main
     unless %13 go L4
     call fit b 2
     L4:
-  @796
+  @864
     check values b
     %16 = get values.type b
     %17 = eq %16 2
@@ -2605,11 +2927,11 @@ def do_sign "do_sign" (sign) -> () in main
     unless %18 go L6
     call fit a 2
     L6:
-  @797
+  @865
     check values a
     %21 = get values.type a
     type = mov %21
-  @798
+  @866
     check values b
     %22 = get values.type b
     %23 = ne type %22
@@ -2617,32 +2939,32 @@ def do_sign "do_sign" (sign) -> () in main
     %24 %25 = words "these two are different types"
     call wrong %24 %25
     L7:
-  @799
-  @800
+  @867
+  @868
     %26 = eq type 5
     unless %26 go L9
-  @801
+  @869
     call begin_step 1
-  @802
+  @870
     %27 %28 = words "sametext"
     call say %27 %28
-  @803
+  @871
     call say_all a
-  @804
+  @872
     call say_all b
-  @805
+  @873
     %29 = get my.values 0
     %30 = sub %29 2
     put my.values 0 %30
-  @806
+  @874
     call end_step 1 3
-  @807
+  @875
     %31 = eq sign 10
     unless %31 go L10
     %32 %33 = words "not"
     call one_to_one %32 %33 3
     L10:
-  @808
+  @876
     %34 = ne sign 9
     %35 = mov %34
     unless %35 go L11
@@ -2653,76 +2975,76 @@ def do_sign "do_sign" (sign) -> () in main
     %37 %38 = words "two texts are the same or not, there is nothing else to ask"
     call wrong %37 %38
     L12:
-  @809
+  @877
     go L8
     L9:
-  @810
+  @878
     %39 = eq type 2
     unless %39 go L13
-  @811
+  @879
     %40 = eq sign 1
     unless %40 go L14
     %41 %42 = words "addf"
     call two_to_one %41 %42 type 0
     L14:
-  @812
+  @880
     %43 = eq sign 2
     unless %43 go L15
     %44 %45 = words "subf"
     call two_to_one %44 %45 type 0
     L15:
-  @813
+  @881
     %46 = eq sign 3
     unless %46 go L16
     %47 %48 = words "mulf"
     call two_to_one %47 %48 type 0
     L16:
-  @814
+  @882
     %49 = eq sign 4
     unless %49 go L17
     %50 %51 = words "divf"
     call two_to_one %50 %51 type 0
     L17:
-  @815
+  @883
     %52 = eq sign 5
     unless %52 go L18
     %53 %54 = words "ltf"
     call two_to_one %53 %54 3 0
     L18:
-  @816
+  @884
     %55 = eq sign 6
     unless %55 go L19
     %56 %57 = words "lef"
     call two_to_one %56 %57 3 0
     L19:
-  @817
+  @885
     %58 = eq sign 7
     unless %58 go L20
     %59 %60 = words "ltf"
     call two_to_one %59 %60 3 1
     L20:
-  @818
+  @886
     %61 = eq sign 8
     unless %61 go L21
     %62 %63 = words "lef"
     call two_to_one %62 %63 3 1
     L21:
-  @819
+  @887
     %64 = eq sign 9
     unless %64 go L22
     %65 %66 = words "eqf"
     call two_to_one %65 %66 3 0
     L22:
-  @820
+  @888
     %67 = eq sign 10
     unless %67 go L23
     %68 %69 = words "nef"
     call two_to_one %68 %69 3 0
     L23:
-  @821
+  @889
     go L8
     L13:
-  @822
+  @890
     %70 = eq type 1
     %71 = mov %70
     if %71 go L24
@@ -2735,82 +3057,82 @@ def do_sign "do_sign" (sign) -> () in main
     %71 = mov %73
     L24:
     unless %71 go L26
-  @823
+  @891
     %75 = eq sign 1
     unless %75 go L27
     %76 %77 = words "add"
     call two_to_one %76 %77 type 0
     L27:
-  @824
+  @892
     %78 = eq sign 2
     unless %78 go L28
     %79 %80 = words "sub"
     call two_to_one %79 %80 type 0
     L28:
-  @825
+  @893
     %81 = eq sign 3
     unless %81 go L29
     %82 %83 = words "mul"
     call two_to_one %82 %83 type 0
     L29:
-  @826
+  @894
     %84 = eq sign 4
     unless %84 go L30
     %85 %86 = words "div"
     call two_to_one %85 %86 type 0
     L30:
-  @827
+  @895
     %87 = eq sign 5
     unless %87 go L31
     %88 %89 = words "lt"
     call two_to_one %88 %89 3 0
     L31:
-  @828
+  @896
     %90 = eq sign 6
     unless %90 go L32
     %91 %92 = words "le"
     call two_to_one %91 %92 3 0
     L32:
-  @829
+  @897
     %93 = eq sign 7
     unless %93 go L33
     %94 %95 = words "lt"
     call two_to_one %94 %95 3 1
     L33:
-  @830
+  @898
     %96 = eq sign 8
     unless %96 go L34
     %97 %98 = words "le"
     call two_to_one %97 %98 3 1
     L34:
-  @831
+  @899
     %99 = eq sign 9
     unless %99 go L35
     %100 %101 = words "eq"
     call two_to_one %100 %101 3 0
     L35:
-  @832
+  @900
     %102 = eq sign 10
     unless %102 go L36
     %103 %104 = words "ne"
     call two_to_one %103 %104 3 0
     L36:
-  @833
+  @901
     go L8
     L26:
-  @834
+  @902
     %105 %106 = words "this cannot be done with this type"
     call wrong %105 %106
-  @835
+  @903
     L8:
-  @836
+  @904
     ret
 
 def push_wait "push_wait" (kind a b c level) -> () in main
-  @839
+  @907
     %1 = get my.waits 0
     w = mov %1
-  @840
+  @908
     %2 = mov kind
     %3 = mov a
     %4 = mov b
@@ -2822,35 +3144,35 @@ def push_wait "push_wait" (kind a b c level) -> () in main
     put waits.n2 w %4
     put waits.n3 w %5
     put waits.level w %6
-  @841
+  @909
     %7 = add w 1
     put my.waits 0 %7
-  @842
+  @910
     ret
 
 def last_wait "last_wait" () -> (int) in main
-  @845
+  @913
     kind = mov 0
-  @846
+  @914
     %1 = get my.waits 0
     %2 = lt 0 %1
     unless %2 go L1
-  @847
+  @915
     %3 = get my.waits 0
     %4 = sub %3 1
     w = mov %4
-  @848
+  @916
     check waits w
     %5 = get waits.kind w
     kind = mov %5
-  @849
+  @917
     L1:
-  @850
+  @918
     ret kind
-  @851
+  @919
 
 def finish_waiting "finish_waiting" (level) -> () in main
-  @855
+  @923
     L1:
     %1 = call last_wait
     %2 = eq %1 1
@@ -2868,14 +3190,14 @@ def finish_waiting "finish_waiting" (level) -> () in main
     %7 = mov %9
     L4:
     if %7 go L2
-  @856
+  @924
     %10 = get my.waits 0
     %11 = sub %10 1
     w = mov %11
-  @857
+  @925
     put my.waits 0 w
-  @858
-  @859
+  @926
+  @927
     check waits w
     %12 = get waits.kind w
     %13 = eq %12 1
@@ -2885,39 +3207,39 @@ def finish_waiting "finish_waiting" (level) -> () in main
     call do_sign %14
     go L5
     L6:
-  @860
-  @861
+  @928
+  @929
     %15 = get my.values 0
     %16 = sub %15 1
     v = mov %16
-  @862
+  @930
     call fit v 3
-  @863
+  @931
     %17 %18 = words "    %"
     call say %17 %18
-  @864
+  @932
     check waits w
     %19 = get waits.n2 w
     call say_number %19
-  @865
+  @933
     %20 %21 = words " = mov "
     call say %20 %21
-  @866
+  @934
     call say_value v 0
-  @867
+  @935
     call end_row
-  @868
+  @936
     call begin_row
-  @869
+  @937
     check waits w
     %22 = get waits.n3 w
     call say_label %22
-  @870
+  @938
     %23 %24 = words ":"
     call say %23 %24
-  @871
+  @939
     call end_row
-  @872
+  @940
     check waits w
     %25 = get waits.n2 w
     %26 = mov 1
@@ -2933,57 +3255,57 @@ def finish_waiting "finish_waiting" (level) -> () in main
     put values.n3 v %29
     put values.n4 v %30
     put values.type v %31
-  @873
-  @874
+  @941
+  @942
     L5:
-  @875
+  @943
     go L1
     L2:
-  @876
+  @944
     ret
 
 def level_waiting "level_waiting" () -> (int) in main
-  @879
+  @947
     %1 = get my.waits 0
     %2 = sub %1 1
     w = mov %2
-  @880
+  @948
     check waits w
     %3 = get waits.level w
     ret %3
-  @881
+  @949
 
 def got_value "got_value" () -> () in main
-  @885
+  @953
     L1:
     %1 = call last_wait
     %2 = ne %1 3
     if %2 go L2
-  @886
+  @954
     %3 = get my.waits 0
     %4 = sub %3 1
     w = mov %4
-  @887
+  @955
     put my.waits 0 w
-  @888
+  @956
     %5 = get my.values 0
     %6 = sub %5 1
     v = mov %6
-  @889
-  @890
+  @957
+  @958
     check waits w
     %7 = get waits.n1 w
     %8 = eq %7 1
     unless %8 go L4
-  @891
+  @959
     call fit v 3
-  @892
+  @960
     %9 %10 = words "not"
     call one_to_one %9 %10 3
-  @893
+  @961
     go L3
     L4:
-  @894
+  @962
     check values v
     %11 = get values.form v
     %12 = eq %11 3
@@ -2995,7 +3317,7 @@ def got_value "got_value" () -> () in main
     put values.n3 v %14
     go L3
     L5:
-  @895
+  @963
     check values v
     %15 = get values.type v
     %16 = eq %15 2
@@ -3004,40 +3326,40 @@ def got_value "got_value" () -> () in main
     call one_to_one %17 %18 2
     go L3
     L6:
-  @896
-  @897
+  @964
+  @965
     call fit v 1
-  @898
+  @966
     call begin_step 1
-  @899
+  @967
     %19 %20 = words "sub 0 "
     call say %19 %20
-  @900
+  @968
     call say_value v 0
-  @901
+  @969
     %21 = get my.values 0
     %22 = sub %21 1
     put my.values 0 %22
-  @902
+  @970
     call end_step 1 1
-  @903
-  @904
+  @971
+  @972
     L3:
-  @905
+  @973
     go L1
     L2:
-  @906
+  @974
     put my.wants_value 0 0
-  @907
+  @975
     ret
 
 def is_field_of_item "is_field_of_item" (start length) -> (bool) in main
-  @914
+  @982
     found = mov 0
-  @915
+  @983
     %1 = get my.each_group 0
     g = mov %1
-  @916
+  @984
     %2 = le 0 g
     unless %2 go L1
     check groups g
@@ -3046,27 +3368,27 @@ def is_field_of_item "is_field_of_item" (start length) -> (bool) in main
     %5 = le 0 %4
     found = mov %5
     L1:
-  @917
+  @985
     ret found
-  @918
+  @986
 
 def item_field_type "item_field_type" (start length) -> (int) in main
-  @921
+  @989
     %1 = get my.each_group 0
     g = mov %1
-  @922
+  @990
     check groups g
     %2 = get groups.type g
     %3 = call field_at %2 start length
     f = mov %3
-  @923
+  @991
     check fields f
     %4 = get fields.type f
     ret %4
-  @924
+  @992
 
 def is_for_all "is_for_all" (g start length) -> (bool) in main
-  @928
+  @996
     check groups g
     %1 = get groups.type g
     %2 = call field_at %1 start length
@@ -3078,31 +3400,31 @@ def is_for_all "is_for_all" (g start length) -> (bool) in main
     %4 = mov %6
     L1:
     ret %4
-  @929
+  @997
 
 def less_of "less_of" (one other) -> (int) in main
-  @932
+  @1000
     %1 = lt other one
     unless %1 go L1
     one = mov other
     L1:
-  @933
+  @1001
     ret one
-  @934
+  @1002
 
 def read_path "read_path" () -> () in main
-  @937
+  @1005
     %1 = get my.at 0
     t = mov %1
-  @938
+  @1006
     check tokens t
     %2 = get tokens.start t
     start = mov %2
-  @939
+  @1007
     check tokens t
     %3 = get tokens.length t
     length = mov %3
-  @940
+  @1008
     %4 = mov 0
     %5 = mov -1
     %6 = mov 0
@@ -3119,47 +3441,47 @@ def read_path "read_path" () -> () in main
     put here.field 0 %9
     put here.field_length 0 %10
     put here.type 0 %11
-  @941
+  @1009
     %12 = call local_at start length
     mine = mov %12
-  @942
+  @1010
     %13 = call constant_at start length
     fixed = mov %13
-  @943
+  @1011
     call forward
-  @944
-  @945
+  @1012
+  @1013
     %14 = le 0 mine
     unless %14 go L2
-  @946
+  @1014
     put here.leads 0 1
-  @947
+  @1015
     put here.which 0 mine
-  @948
+  @1016
     check locals mine
     %15 = get locals.type mine
     put here.type 0 %15
-  @949
+  @1017
     go L1
     L2:
-  @950
+  @1018
     %16 = le 0 fixed
     unless %16 go L3
-  @951
+  @1019
     put here.leads 0 2
-  @952
+  @1020
     put here.which 0 fixed
-  @953
+  @1021
     check constants fixed
     %17 = get constants.type fixed
     put here.type 0 %17
-  @954
+  @1022
     go L1
     L3:
-  @955
+  @1023
     %18 = call is_field_of_item start length
     unless %18 go L4
-  @956
+  @1024
     %19 = get my.item_start 0
     %20 = get my.item_length 0
     %21 = call item_field_type start length
@@ -3179,41 +3501,41 @@ def read_path "read_path" () -> () in main
     put here.field 0 %27
     put here.field_length 0 %28
     put here.type 0 %29
-  @957
+  @1025
     go L1
     L4:
-  @958
-  @959
+  @1026
+  @1027
     %30 = call group_at start length
     g = mov %30
-  @960
+  @1028
     %31 = le 0 g
     unless %31 go L5
-  @961
+  @1029
     put here.leads 0 3
-  @962
+  @1030
     put here.which 0 g
-  @963
+  @1031
     check groups g
     %32 = get groups.type g
     put here.type 0 %32
-  @964
+  @1032
     check groups g
     %33 = get groups.is_single g
     %34 = not %33
     unless %34 go L6
-  @965
+  @1033
     put here.row 0 3
-  @966
+  @1034
     %35 = get my.at 0
     %36 = add %35 1
     next = mov %36
-  @967
+  @1035
     %37 = count tokens
     %38 = sub %37 1
     %39 = call less_of next %38
     next = mov %39
-  @968
+  @1036
     %40 %41 = words "."
     %42 = call is_here %40 %41
     %43 = mov %42
@@ -3227,48 +3549,48 @@ def read_path "read_path" () -> () in main
     %43 = mov %47
     L7:
     unless %43 go L8
-  @969
+  @1037
     call forward
-  @970
+  @1038
     %48 = get my.at 0
     r = mov %48
-  @971
+  @1039
     put here.row 0 1
-  @972
+  @1040
     check tokens r
     %49 = get tokens.start r
     put here.row_start 0 %49
-  @973
+  @1041
     check tokens r
     %50 = get tokens.length r
     put here.row_length 0 %50
-  @974
+  @1042
     check tokens r
     %51 = get tokens.kind r
     %52 = eq %51 3
     unless %52 go L9
     put here.row 0 2
     L9:
-  @975
+  @1043
     %53 = get here.row 0
     %54 = eq %53 1
     unless %54 go L10
-  @976
+  @1044
     check tokens r
     %55 = get tokens.start r
     check tokens r
     %56 = get tokens.length r
     %57 = call local_at %55 %56
     index = mov %57
-  @977
-  @978
+  @1045
+  @1046
     %58 = lt index 0
     unless %58 go L12
     %59 %60 = words "a row is a number, or a variable that is an int"
     call wrong %59 %60
     go L11
     L12:
-  @979
+  @1047
     check locals index
     %61 = get locals.type index
     %62 = ne %61 1
@@ -3276,22 +3598,22 @@ def read_path "read_path" () -> () in main
     %63 %64 = words "a row must be an int"
     call wrong %63 %64
     L13:
-  @980
+  @1048
     L11:
-  @981
+  @1049
     L10:
-  @982
+  @1050
     call forward
-  @983
+  @1051
     L8:
-  @984
+  @1052
     L6:
-  @985
+  @1053
     L5:
-  @986
-  @987
+  @1054
+  @1055
     L1:
-  @988
+  @1056
     %65 %66 = words "."
     %67 = call is_here %65 %66
     %68 = mov %67
@@ -3307,12 +3629,12 @@ def read_path "read_path" () -> () in main
     %71 = mov %73
     L15:
     unless %71 go L16
-  @989
+  @1057
     call forward
-  @990
+  @1058
     %74 = get my.at 0
     f = mov %74
-  @991
+  @1059
     %75 = get here.type 0
     check tokens f
     %76 = get tokens.start f
@@ -3320,87 +3642,87 @@ def read_path "read_path" () -> () in main
     %77 = get tokens.length f
     %78 = call field_at %75 %76 %77
     found = mov %78
-  @992
-  @993
+  @1060
+  @1061
     %79 = lt found 0
     unless %79 go L18
     %80 %81 = words "there is no field with this name"
     call wrong %80 %81
     go L17
     L18:
-  @994
-  @995
+  @1062
+  @1063
     check tokens f
     %82 = get tokens.start f
     put here.field 0 %82
-  @996
+  @1064
     check tokens f
     %83 = get tokens.length f
     put here.field_length 0 %83
-  @997
+  @1065
     check fields found
     %84 = get fields.type found
     put here.type 0 %84
-  @998
-  @999
+  @1066
+  @1067
     L17:
-  @1000
+  @1068
     call forward
-  @1001
+  @1069
     %85 %86 = words "."
     %87 = call is_here %85 %86
     unless %87 go L19
     %88 %89 = words "a layout inside a layout is not built yet here"
     call wrong %88 %89
     L19:
-  @1002
+  @1070
     L16:
-  @1003
+  @1071
     ret
 
 def say_memory "say_memory" (g k field field_length) -> () in main
-  @1006
+  @1074
     check groups g
     %1 = get groups.start g
     check groups g
     %2 = get groups.length g
     call say_part %1 %2
-  @1007
-  @1008
+  @1075
+  @1076
     %3 = lt 0 field_length
     unless %3 go L2
-  @1009
+  @1077
     %4 %5 = words "."
     call say %4 %5
-  @1010
+  @1078
     call say_part field field_length
-  @1011
+  @1079
     go L1
     L2:
-  @1012
+  @1080
     check groups g
     %6 = get groups.type g
     %7 = le 10 %6
     unless %7 go L3
-  @1013
+  @1081
     %8 %9 = words "."
     call say %8 %9
-  @1014
+  @1082
     check groups g
     %10 = get groups.type g
     call say_field %10 k
-  @1015
+  @1083
     go L1
     L3:
-  @1016
-  @1017
+  @1084
+  @1085
     L1:
-  @1018
+  @1086
     ret
 
 def say_row "say_row" () -> () in main
-  @1021
-  @1022
+  @1089
+  @1090
     %1 = get here.row 0
     %2 = eq %1 0
     unless %2 go L2
@@ -3408,17 +3730,17 @@ def say_row "say_row" () -> () in main
     call say %3 %4
     go L1
     L2:
-  @1023
+  @1091
     %5 = get here.row_start 0
     %6 = get here.row_length 0
     call say_part %5 %6
-  @1024
+  @1092
     L1:
-  @1025
+  @1093
     ret
 
 def check_row "check_row" () -> () in main
-  @1028
+  @1096
     %1 = get here.row 0
     %2 = eq %1 1
     %3 = mov %2
@@ -3428,33 +3750,33 @@ def check_row "check_row" () -> () in main
     %3 = mov %5
     L1:
     unless %3 go L2
-  @1029
+  @1097
     %6 = get here.which 0
     g = mov %6
-  @1030
+  @1098
     %7 %8 = words "    check "
     call say %7 %8
-  @1031
+  @1099
     check groups g
     %9 = get groups.start g
     check groups g
     %10 = get groups.length g
     call say_part %9 %10
-  @1032
+  @1100
     %11 %12 = words " "
     call say %11 %12
-  @1033
+  @1101
     call say_row
-  @1034
+  @1102
     call end_row
-  @1035
+  @1103
     L2:
-  @1036
+  @1104
     ret
 
 def push_path "push_path" () -> () in main
-  @1040
-  @1041
+  @1108
+  @1109
     %1 = get here.leads 0
     %2 = eq %1 1
     unless %2 go L2
@@ -3466,195 +3788,208 @@ def push_path "push_path" () -> () in main
     call push 2 %3 %4 %5 %6 %7
     go L1
     L2:
-  @1042
+  @1110
     %8 = get here.leads 0
     %9 = eq %8 2
     unless %9 go L3
-  @1043
+  @1111
     %10 = get here.which 0
     c = mov %10
-  @1044
+  @1112
+  @1113
     check constants c
     %11 = get constants.from c
+    %12 = lt %11 0
+    unless %12 go L5
     check constants c
-    %12 = get constants.size c
+    %13 = get constants.size c
+    call push 4 %13 0 0 0 1
+    go L4
+    L5:
+  @1114
     check constants c
-    %13 = get constants.minus c
+    %14 = get constants.from c
     check constants c
-    %14 = get constants.type c
-    call push 3 %11 %12 %13 0 %14
-  @1045
+    %15 = get constants.size c
+    check constants c
+    %16 = get constants.minus c
+    check constants c
+    %17 = get constants.type c
+    call push 3 %14 %15 %16 0 %17
+  @1115
+    L4:
+  @1116
     go L1
     L3:
-  @1046
-    %15 = get here.leads 0
-    %16 = eq %15 3
-    %17 = mov %16
-    unless %17 go L4
-    %18 = get here.row 0
-    %19 = ne %18 3
-    %17 = mov %19
-    L4:
-    unless %17 go L5
-  @1047
-    call check_row
-  @1048
-    %20 = get here.type 0
-    %21 = call width %20
-    many = mov %21
-  @1049
-    %22 = get my.steps 0
-    %23 = add %22 1
-    first = mov %23
-  @1050
-    %24 = mov 0
-    %25 = mov many
-    %26 = lt %24 %25
-    unless %26 go L7
+  @1117
+    %18 = get here.leads 0
+    %19 = eq %18 3
+    %20 = mov %19
+    unless %20 go L6
+    %21 = get here.row 0
+    %22 = ne %21 3
+    %20 = mov %22
     L6:
-    k = mov %24
-  @1051
+    unless %20 go L7
+  @1118
+    call check_row
+  @1119
+    %23 = get here.type 0
+    %24 = call width %23
+    many = mov %24
+  @1120
+    %25 = get my.steps 0
+    %26 = add %25 1
+    first = mov %26
+  @1121
+    %27 = mov 0
+    %28 = mov many
+    %29 = lt %27 %28
+    unless %29 go L9
+    L8:
+    k = mov %27
+  @1122
     call begin_step 1
-  @1052
-    %27 %28 = words "get "
-    call say %27 %28
-  @1053
-    %29 = get here.which 0
-    %30 = get here.field 0
-    %31 = get here.field_length 0
-    call say_memory %29 k %30 %31
-  @1054
-    %32 %33 = words " "
-    call say %32 %33
-  @1055
+  @1123
+    %30 %31 = words "get "
+    call say %30 %31
+  @1124
+    %32 = get here.which 0
+    %33 = get here.field 0
+    %34 = get here.field_length 0
+    call say_memory %32 k %33 %34
+  @1125
+    %35 %36 = words " "
+    call say %35 %36
+  @1126
     call say_row
-  @1056
+  @1127
     call end_row
-  @1057
-    %34 = get my.steps 0
-    %35 = add %34 1
-    put my.steps 0 %35
-  @1058
-    %24 = add %24 1
-    %36 = lt %24 %25
-    if %36 go L6
-    L7:
-  @1059
-    %37 = get here.type 0
-    call push 1 first 0 0 0 %37
-  @1060
+  @1128
+    %37 = get my.steps 0
+    %38 = add %37 1
+    put my.steps 0 %38
+  @1129
+    %27 = add %27 1
+    %39 = lt %27 %28
+    if %39 go L8
+    L9:
+  @1130
+    %40 = get here.type 0
+    call push 1 first 0 0 0 %40
+  @1131
     go L1
-    L5:
-  @1061
-    %38 %39 = words "nobody knows this name, or it needs a row"
-    call wrong %38 %39
-  @1062
+    L7:
+  @1132
+    %41 %42 = words "nobody knows this name, or it needs a row"
+    call wrong %41 %42
+  @1133
     L1:
-  @1063
+  @1134
     ret
 
 def push_word "push_word" () -> (int) in main
-  @1067
+  @1138
     found = mov -1
-  @1068
+  @1139
     %1 %2 = words "true"
     %3 = call is_here %1 %2
     unless %3 go L1
     found = mov 1
     L1:
-  @1069
+  @1140
     %4 %5 = words "false"
     %6 = call is_here %4 %5
     unless %6 go L2
     found = mov 0
     L2:
-  @1070
+  @1141
     ret found
-  @1071
+  @1142
 
 def letter_here "letter_here" () -> (int) in main
-  @1074
+  @1145
     found = mov -1
-  @1075
+  @1146
     %1 %2 = words "newline"
     %3 = call is_here %1 %2
     unless %3 go L1
     found = mov 10
     L1:
-  @1076
+  @1147
     %4 %5 = words "tab"
     %6 = call is_here %4 %5
     unless %6 go L2
     found = mov 9
     L2:
-  @1077
+  @1148
     %7 %8 = words "quote"
     %9 = call is_here %7 %8
     unless %9 go L3
     found = mov 34
     L3:
-  @1078
+  @1149
     %10 %11 = words "carriage_return"
     %12 = call is_here %10 %11
     unless %12 go L4
     found = mov 13
     L4:
-  @1079
+  @1150
     ret found
-  @1080
+  @1151
 
 def begin_paren "begin_paren" (kind a) -> () in main
-  @1086
+  @1157
     %1 = get my.values 0
     call push_wait kind a %1 0 0
-  @1087
+  @1158
     %2 = get my.open 0
     %3 = add %2 1
     put my.open 0 %3
-  @1088
+  @1159
     put my.wants_value 0 1
-  @1089
+  @1160
     ret
 
 def take_value "take_value" () -> () in main
-  @1092
+  @1163
     %1 = get my.at 0
     t = mov %1
-  @1093
-  @1094
+  @1164
+  @1165
     %2 %3 = words "-"
     %4 = call is_here %2 %3
     unless %4 go L2
-  @1095
+  @1166
     call push_wait 3 2 0 0 9
-  @1096
+  @1167
     call forward
-  @1097
+  @1168
     go L1
     L2:
-  @1098
+  @1169
     %5 %6 = words "not"
     %7 = call is_here %5 %6
     unless %7 go L3
-  @1099
+  @1170
     call push_wait 3 1 0 0 9
-  @1100
+  @1171
     call forward
-  @1101
+  @1172
     go L1
     L3:
-  @1102
+  @1173
     %8 %9 = words "("
     %10 = call is_here %8 %9
     unless %10 go L4
-  @1103
+  @1174
     call forward
-  @1104
+  @1175
     call begin_paren 4 0
-  @1105
+  @1176
     go L1
     L4:
-  @1106
+  @1177
     %11 %12 = words ")"
     %13 = call is_here %11 %12
     %14 = mov %13
@@ -3667,7 +4002,7 @@ def take_value "take_value" () -> () in main
     put my.wants_value 0 0
     go L1
     L6:
-  @1107
+  @1178
     %17 = call kind_here
     %18 = eq %17 3
     %19 = mov %18
@@ -3677,73 +4012,73 @@ def take_value "take_value" () -> () in main
     %19 = mov %21
     L7:
     unless %19 go L8
-  @1108
+  @1179
     type = mov 1
-  @1109
+  @1180
     %22 = call kind_here
     %23 = eq %22 4
     unless %23 go L9
     type = mov 2
     L9:
-  @1110
+  @1181
     check tokens t
     %24 = get tokens.start t
     check tokens t
     %25 = get tokens.length t
     call push 3 %24 %25 0 0 type
-  @1111
+  @1182
     call forward
-  @1112
+  @1183
     call got_value
-  @1113
+  @1184
     go L1
     L8:
-  @1114
+  @1185
     %26 = call kind_here
     %27 = eq %26 5
     unless %27 go L10
-  @1115
+  @1186
     check tokens t
     %28 = get tokens.start t
     check tokens t
     %29 = get tokens.length t
     call push 5 %28 %29 0 0 5
-  @1116
+  @1187
     call forward
-  @1117
+  @1188
     call got_value
-  @1118
+  @1189
     go L1
     L10:
-  @1119
+  @1190
     %30 = call push_word
     %31 = le 0 %30
     unless %31 go L11
-  @1120
+  @1191
     %32 = call push_word
     call push 4 %32 0 0 0 3
-  @1121
+  @1192
     call forward
-  @1122
+  @1193
     call got_value
-  @1123
+  @1194
     go L1
     L11:
-  @1124
+  @1195
     %33 = call letter_here
     %34 = le 0 %33
     unless %34 go L12
-  @1125
+  @1196
     %35 = call letter_here
     call push 4 %35 0 0 0 4
-  @1126
+  @1197
     call forward
-  @1127
+  @1198
     call got_value
-  @1128
+  @1199
     go L1
     L12:
-  @1129
+  @1200
     %36 %37 = words "count"
     %38 = call is_here %36 %37
     %39 = mov %38
@@ -3753,42 +4088,42 @@ def take_value "take_value" () -> () in main
     %39 = mov %42
     L13:
     unless %39 go L14
-  @1130
+  @1201
     call forward
-  @1131
+  @1202
     call forward
-  @1132
+  @1203
     call group_name
-  @1133
+  @1204
     %43 = get here.which 0
     g = mov %43
-  @1134
+  @1205
     %44 = le 0 g
     unless %44 go L15
-  @1135
+  @1206
     call begin_step 1
-  @1136
+  @1207
     %45 %46 = words "count "
     call say %45 %46
-  @1137
+  @1208
     check groups g
     %47 = get groups.start g
     check groups g
     %48 = get groups.length g
     call say_part %47 %48
-  @1138
+  @1209
     call end_step 1 1
-  @1139
+  @1210
     L15:
-  @1140
+  @1211
     %49 %50 = words ")"
     call expect %49 %50
-  @1141
+  @1212
     call got_value
-  @1142
+  @1213
     go L1
     L14:
-  @1143
+  @1214
     %51 %52 = words "part"
     %53 = call is_here %51 %52
     %54 = mov %53
@@ -3798,22 +4133,22 @@ def take_value "take_value" () -> () in main
     %54 = mov %57
     L16:
     unless %54 go L17
-  @1144
+  @1215
     call forward
-  @1145
+  @1216
     call forward
-  @1146
+  @1217
     call group_name
-  @1147
+  @1218
     %58 %59 = words ","
     call expect %58 %59
-  @1148
+  @1219
     %60 = get here.which 0
     call begin_paren 7 %60
-  @1149
+  @1220
     go L1
     L17:
-  @1150
+  @1221
     %61 = call can_be_name
     %62 = mov %61
     unless %62 go L18
@@ -3822,213 +4157,256 @@ def take_value "take_value" () -> () in main
     %62 = mov %65
     L18:
     unless %62 go L19
-  @1151
+  @1222
     %66 = call type_here
     made = mov %66
-  @1152
+  @1223
     check tokens t
     %67 = get tokens.start t
     check tokens t
     %68 = get tokens.length t
     %69 = call function_at %67 %68
     called = mov %69
-  @1153
+  @1224
     %70 = call given_here
     given = mov %70
-  @1154
+  @1225
     call forward
-  @1155
+  @1226
     call forward
-  @1156
-  @1157
+  @1227
+  @1228
     %71 = le 10 made
     unless %71 go L21
     call begin_paren 6 made
     go L20
     L21:
-  @1158
+  @1229
     %72 = le 0 called
     unless %72 go L22
     call begin_paren 5 called
     go L20
     L22:
-  @1159
+  @1230
     %73 = lt 0 given
     unless %73 go L23
     call begin_paren 8 given
     go L20
     L23:
-  @1160
+  @1231
     %74 %75 = words "there is no function with this name"
     call wrong %74 %75
-  @1161
+  @1232
     L20:
-  @1162
+  @1233
     go L1
     L19:
-  @1163
+  @1234
     %76 = call can_be_name
     unless %76 go L24
-  @1164
+  @1235
     call read_path
-  @1165
+  @1236
     call push_path
-  @1166
+  @1237
     call got_value
-  @1167
+  @1238
     go L1
     L24:
-  @1168
+  @1239
     %77 %78 = words "expected a value"
     call wrong %77 %78
-  @1169
+  @1240
     L1:
-  @1170
+  @1241
     ret
 
 def do_given "do_given" (given) -> () in main
-  @1173
+  @1244
     %1 = get my.values 0
     %2 = sub %1 1
     v = mov %2
-  @1174
+  @1245
     check values v
     %3 = get values.type v
     type = mov %3
-  @1175
-  @1176
-    %4 = le given 2
+  @1246
+  @1247
+    %4 = eq given 9
     unless %4 go L2
-  @1177
-    %5 = sub v 1
-    before = mov %5
-  @1178
-    call fit before 1
-  @1179
+  @1248
     call fit v 1
-  @1180
-    %6 = eq given 1
-    unless %6 go L3
-    %7 %8 = words "rest"
-    call two_to_one %7 %8 1 0
-    L3:
-  @1181
-    %9 = eq given 2
-    unless %9 go L4
-    %10 %11 = words "luck"
-    call two_to_one %10 %11 2 0
-    L4:
-  @1182
+  @1249
+    call begin_step 1
+  @1250
+    %5 %6 = words "le 0 "
+    call say %5 %6
+  @1251
+    call say_value v 0
+  @1252
+    call end_step 1 1
+  @1253
+    %7 %8 = words "shift"
+    call two_to_one %7 %8 1 1
+  @1254
     go L1
     L2:
-  @1183
-    %12 = eq given 3
-    unless %12 go L5
-  @1184
-    call fit v 2
-  @1185
-    %13 %14 = words "root"
-    call one_to_one %13 %14 2
-  @1186
-    go L1
+  @1255
+    %9 = le given 2
+    %10 = mov %9
+    if %10 go L3
+    %11 = le 10 given
+    %10 = mov %11
+    L3:
+    unless %10 go L4
+  @1256
+    %12 = sub v 1
+    before = mov %12
+  @1257
+    call fit before 1
+  @1258
+    call fit v 1
+  @1259
+    %13 = eq given 1
+    unless %13 go L5
+    %14 %15 = words "rest"
+    call two_to_one %14 %15 1 0
     L5:
-  @1187
-    %15 = eq given 4
-    unless %15 go L6
-  @1188
-    call fit v 1
-  @1189
-    %16 %17 = words "float"
-    call one_to_one %16 %17 2
-  @1190
-    go L1
+  @1260
+    %16 = eq given 2
+    unless %16 go L6
+    %17 %18 = words "luck"
+    call two_to_one %17 %18 2 0
     L6:
-  @1191
-    %18 = eq given 7
-    unless %18 go L7
-  @1192
-    call fit v 2
-  @1193
-    %19 %20 = words "mov"
-    call one_to_one %19 %20 1
-  @1194
-    go L1
+  @1261
+    %19 = eq given 10
+    unless %19 go L7
+    %20 %21 = words "shift"
+    call two_to_one %20 %21 1 0
     L7:
-  @1195
-    %21 = eq given 8
-    unless %21 go L8
-  @1196
-    call fit v 1
-  @1197
-    %22 %23 = words "mov"
-    call one_to_one %22 %23 2
-  @1198
-    go L1
+  @1262
+    %22 = eq given 11
+    unless %22 go L8
+    %23 %24 = words "both"
+    call two_to_one %23 %24 1 0
     L8:
-  @1199
-    %24 = eq given 5
-    %25 = mov %24
+  @1263
+    %25 = eq given 12
     unless %25 go L9
-    %26 = eq type 4
-    %25 = mov %26
+    %26 %27 = words "differ"
+    call two_to_one %26 %27 1 0
     L9:
-    unless %25 go L10
-    %27 %28 = words "mov"
-    call one_to_one %27 %28 1
+  @1264
+    go L1
+    L4:
+  @1265
+    %28 = eq given 3
+    unless %28 go L10
+  @1266
+    call fit v 2
+  @1267
+    %29 %30 = words "root"
+    call one_to_one %29 %30 2
+  @1268
     go L1
     L10:
-  @1200
-    %29 = eq given 5
-    unless %29 go L11
-  @1201
-    call fit v 2
-  @1202
-    %30 %31 = words "int"
-    call one_to_one %30 %31 1
-  @1203
+  @1269
+    %31 = eq given 4
+    unless %31 go L11
+  @1270
+    call fit v 1
+  @1271
+    %32 %33 = words "float"
+    call one_to_one %32 %33 2
+  @1272
     go L1
     L11:
-  @1204
-  @1205
+  @1273
+    %34 = eq given 7
+    unless %34 go L12
+  @1274
+    call fit v 2
+  @1275
+    %35 %36 = words "mov"
+    call one_to_one %35 %36 1
+  @1276
+    go L1
+    L12:
+  @1277
+    %37 = eq given 8
+    unless %37 go L13
+  @1278
     call fit v 1
-  @1206
-    %32 %33 = words "byte"
-    call one_to_one %32 %33 4
-  @1207
-  @1208
+  @1279
+    %38 %39 = words "mov"
+    call one_to_one %38 %39 2
+  @1280
+    go L1
+    L13:
+  @1281
+    %40 = eq given 5
+    %41 = mov %40
+    unless %41 go L14
+    %42 = eq type 4
+    %41 = mov %42
+    L14:
+    unless %41 go L15
+    %43 %44 = words "mov"
+    call one_to_one %43 %44 1
+    go L1
+    L15:
+  @1282
+    %45 = eq given 5
+    unless %45 go L16
+  @1283
+    call fit v 2
+  @1284
+    %46 %47 = words "int"
+    call one_to_one %46 %47 1
+  @1285
+    go L1
+    L16:
+  @1286
+  @1287
+    call fit v 1
+  @1288
+    %48 %49 = words "byte"
+    call one_to_one %48 %49 4
+  @1289
+  @1290
     L1:
-  @1209
+  @1291
     ret
 
 def close_paren "close_paren" () -> () in main
-  @1213
+  @1295
     %1 = get my.waits 0
     %2 = sub %1 1
     w = mov %2
-  @1214
+  @1296
     put my.waits 0 w
-  @1215
+  @1297
     %3 = get my.open 0
     %4 = sub %3 1
     put my.open 0 %4
-  @1216
+  @1298
     check waits w
     %5 = get waits.kind w
     kind = mov %5
-  @1217
+  @1299
     check waits w
     %6 = get waits.n2 w
     base = mov %6
-  @1218
+  @1300
     %7 = get my.values 0
     %8 = sub %7 base
     many = mov %8
-  @1219
+  @1301
     check waits w
     %9 = get waits.n1 w
     a = mov %9
-  @1220
-  @1221
+  @1302
+  @1303
     %10 = eq kind 4
     unless %10 go L2
     %11 = ne many 1
@@ -4038,464 +4416,479 @@ def close_paren "close_paren" () -> () in main
     L3:
     go L1
     L2:
-  @1222
+  @1304
     %14 = eq kind 8
     unless %14 go L4
-  @1223
-  @1224
+  @1305
+  @1306
     %15 = le a 2
     %16 = mov %15
-    unless %16 go L6
-    %17 = ne many 2
+    if %16 go L6
+    %17 = le 10 a
     %16 = mov %17
     L6:
     %18 = mov %16
-    if %18 go L7
-    %19 = lt 2 a
-    %20 = mov %19
-    unless %20 go L8
-    %21 = ne many 1
-    %20 = mov %21
-    L8:
-    %18 = mov %20
+    unless %18 go L7
+    %19 = ne many 2
+    %18 = mov %19
     L7:
-    unless %18 go L9
-    %22 %23 = words "this function wants another number of values"
-    call wrong %22 %23
-    go L5
+    %20 = mov %18
+    if %20 go L8
+    %21 = lt 2 a
+    %22 = mov %21
+    unless %22 go L9
+    %23 = lt a 10
+    %22 = mov %23
     L9:
-  @1225
+    %24 = mov %22
+    unless %24 go L10
+    %25 = ne many 1
+    %24 = mov %25
+    L10:
+    %20 = mov %24
+    L8:
+    unless %20 go L11
+    %26 %27 = words "this function wants another number of values"
+    call wrong %26 %27
+    go L5
+    L11:
+  @1307
     call do_given a
-  @1226
+  @1308
     L5:
-  @1227
+  @1309
     go L1
     L4:
-  @1228
-    %24 = eq kind 7
-    unless %24 go L10
-  @1229
-  @1230
-    %25 = ne many 2
-    unless %25 go L12
-    %26 %27 = words "part wants the memory, where it begins and how long it is"
-    call wrong %26 %27
-    go L11
-    L12:
-  @1231
-  @1232
-    call begin_step 2
-  @1233
-    %28 %29 = words "part "
-    call say %28 %29
-  @1234
-    check groups a
-    %30 = get groups.start a
-    check groups a
-    %31 = get groups.length a
-    call say_part %30 %31
-  @1235
-    %32 = mov 0
-    %33 = mov 2
-    %34 = lt %32 %33
-    unless %34 go L14
-    L13:
-    k = mov %32
-  @1236
-    %35 = add base k
-    v = mov %35
-  @1237
-    %36 %37 = words " "
-    call say %36 %37
-  @1238
-    call say_value v 0
-  @1239
-    %32 = add %32 1
-    %38 = lt %32 %33
-    if %38 go L13
+  @1310
+    %28 = eq kind 7
+    unless %28 go L12
+  @1311
+  @1312
+    %29 = ne many 2
+    unless %29 go L14
+    %30 %31 = words "part wants the memory, where it begins and how long it is"
+    call wrong %30 %31
+    go L13
     L14:
-  @1240
-    put my.values 0 base
-  @1241
-    call end_step 2 5
-  @1242
-  @1243
-    L11:
-  @1244
-    go L1
-    L10:
-  @1245
-    %39 = eq kind 6
-    unless %39 go L15
-  @1246
-    %40 = sub a 10
-    i = mov %40
-  @1247
-  @1248
-    check shapes i
-    %41 = get shapes.fields i
-    %42 = ne many %41
-    unless %42 go L17
-    %43 %44 = words "this layout has another number of fields"
-    call wrong %43 %44
-    go L16
-    L17:
-  @1249
-  @1250
-    %45 = mov 0
-    %46 = mov many
-    %47 = lt %45 %46
-    unless %47 go L19
-    L18:
-    k = mov %45
-  @1251
-    %48 = add base k
-    v = mov %48
-  @1252
-    check shapes i
-    %49 = get shapes.first i
-    %50 = add %49 k
-    f = mov %50
-  @1253
-    check fields f
-    %51 = get fields.type f
-    call fit v %51
-  @1254
-    %45 = add %45 1
-    %52 = lt %45 %46
-    if %52 go L18
-    L19:
-  @1255
-    %53 = get my.steps 0
-    %54 = add %53 1
-    first = mov %54
-  @1256
-    %55 = mov 0
-    %56 = mov many
-    %57 = lt %55 %56
-    unless %57 go L21
-    L20:
-    k = mov %55
-  @1257
-    %58 = add base k
-    v = mov %58
-  @1258
-    call begin_step 1
-  @1259
-    %59 %60 = words "mov "
-    call say %59 %60
-  @1260
-    call say_value v 0
-  @1261
-    call end_row
-  @1262
-    %61 = get my.steps 0
-    %62 = add %61 1
-    put my.steps 0 %62
-  @1263
-    %55 = add %55 1
-    %63 = lt %55 %56
-    if %63 go L20
-    L21:
-  @1264
-    put my.values 0 base
-  @1265
-    call push 1 first 0 0 0 a
-  @1266
-  @1267
-    L16:
-  @1268
-    go L1
+  @1313
+  @1314
+    call begin_step 2
+  @1315
+    %32 %33 = words "part "
+    call say %32 %33
+  @1316
+    check groups a
+    %34 = get groups.start a
+    check groups a
+    %35 = get groups.length a
+    call say_part %34 %35
+  @1317
+    %36 = mov 0
+    %37 = mov 2
+    %38 = lt %36 %37
+    unless %38 go L16
     L15:
-  @1269
-  @1270
-  @1271
-    check functions a
-    %64 = get functions.params a
-    %65 = ne many %64
-    unless %65 go L23
-    %66 %67 = words "this function wants another number of values"
-    call wrong %66 %67
-    go L22
+    k = mov %36
+  @1318
+    %39 = add base k
+    v = mov %39
+  @1319
+    %40 %41 = words " "
+    call say %40 %41
+  @1320
+    call say_value v 0
+  @1321
+    %36 = add %36 1
+    %42 = lt %36 %37
+    if %42 go L15
+    L16:
+  @1322
+    put my.values 0 base
+  @1323
+    call end_step 2 5
+  @1324
+  @1325
+    L13:
+  @1326
+    go L1
+    L12:
+  @1327
+    %43 = eq kind 6
+    unless %43 go L17
+  @1328
+    %44 = sub a 10
+    i = mov %44
+  @1329
+  @1330
+    check shapes i
+    %45 = get shapes.fields i
+    %46 = ne many %45
+    unless %46 go L19
+    %47 %48 = words "this layout has another number of fields"
+    call wrong %47 %48
+    go L18
+    L19:
+  @1331
+  @1332
+    %49 = mov 0
+    %50 = mov many
+    %51 = lt %49 %50
+    unless %51 go L21
+    L20:
+    k = mov %49
+  @1333
+    %52 = add base k
+    v = mov %52
+  @1334
+    check shapes i
+    %53 = get shapes.first i
+    %54 = add %53 k
+    f = mov %54
+  @1335
+    check fields f
+    %55 = get fields.type f
+    call fit v %55
+  @1336
+    %49 = add %49 1
+    %56 = lt %49 %50
+    if %56 go L20
+    L21:
+  @1337
+    %57 = get my.steps 0
+    %58 = add %57 1
+    first = mov %58
+  @1338
+    %59 = mov 0
+    %60 = mov many
+    %61 = lt %59 %60
+    unless %61 go L23
+    L22:
+    k = mov %59
+  @1339
+    %62 = add base k
+    v = mov %62
+  @1340
+    call begin_step 1
+  @1341
+    %63 %64 = words "mov "
+    call say %63 %64
+  @1342
+    call say_value v 0
+  @1343
+    call end_row
+  @1344
+    %65 = get my.steps 0
+    %66 = add %65 1
+    put my.steps 0 %66
+  @1345
+    %59 = add %59 1
+    %67 = lt %59 %60
+    if %67 go L22
     L23:
-  @1272
-  @1273
-    %68 = mov 0
-    %69 = mov many
-    %70 = lt %68 %69
-    unless %70 go L25
-    L24:
-    k = mov %68
-  @1274
-    %71 = add base k
-    v = mov %71
-  @1275
+  @1346
+    put my.values 0 base
+  @1347
+    call push 1 first 0 0 0 a
+  @1348
+  @1349
+    L18:
+  @1350
+    go L1
+    L17:
+  @1351
+  @1352
+  @1353
     check functions a
-    %72 = get functions.first a
-    %73 = add %72 k
-    p = mov %73
-  @1276
-    check params p
-    %74 = get params.type p
-    call fit v %74
-  @1277
-    %68 = add %68 1
-    %75 = lt %68 %69
-    if %75 go L24
+    %68 = get functions.params a
+    %69 = ne many %68
+    unless %69 go L25
+    %70 %71 = words "this function wants another number of values"
+    call wrong %70 %71
+    go L24
     L25:
-  @1278
-    check functions a
-    %76 = get functions.returns a
-    returns = mov %76
-  @1279
-    %77 = eq returns 0
-    unless %77 go L26
-    call may_change
+  @1354
+  @1355
+    %72 = mov 0
+    %73 = mov many
+    %74 = lt %72 %73
+    unless %74 go L27
     L26:
-  @1280
-    %78 = get my.function 0
-    %79 = mov %78
-    %80 = mov a
-    append calls %79 %80
-  @1281
-  @1282
+    k = mov %72
+  @1356
+    %75 = add base k
+    v = mov %75
+  @1357
+    check functions a
+    %76 = get functions.first a
+    %77 = add %76 k
+    p = mov %77
+  @1358
+    check params p
+    %78 = get params.type p
+    call fit v %78
+  @1359
+    %72 = add %72 1
+    %79 = lt %72 %73
+    if %79 go L26
+    L27:
+  @1360
+    check functions a
+    %80 = get functions.returns a
+    returns = mov %80
+  @1361
     %81 = eq returns 0
     unless %81 go L28
-    call begin_row
-    go L27
+    call may_change
     L28:
-  @1283
-    %82 = call width returns
-    call begin_step %82
-  @1284
-    L27:
-  @1285
-    %83 %84 = words "call "
-    call say %83 %84
-  @1286
-    check functions a
-    %85 = get functions.start a
-    check functions a
-    %86 = get functions.length a
-    call say_part %85 %86
-  @1287
-    %87 = mov 0
-    %88 = mov many
-    %89 = lt %87 %88
-    unless %89 go L30
-    L29:
-    k = mov %87
-    %90 = add base k
-    call say_all %90
-    %87 = add %87 1
-    %91 = lt %87 %88
-    if %91 go L29
+  @1362
+    %82 = get my.function 0
+    %83 = mov %82
+    %84 = mov a
+    append calls %83 %84
+  @1363
+  @1364
+    %85 = eq returns 0
+    unless %85 go L30
+    call begin_row
+    go L29
     L30:
-  @1288
+  @1365
+    %86 = call width returns
+    call begin_step %86
+  @1366
+    L29:
+  @1367
+    %87 %88 = words "call "
+    call say %87 %88
+  @1368
+    check functions a
+    %89 = get functions.start a
+    check functions a
+    %90 = get functions.length a
+    call say_part %89 %90
+  @1369
+    %91 = mov 0
+    %92 = mov many
+    %93 = lt %91 %92
+    unless %93 go L32
+    L31:
+    k = mov %91
+    %94 = add base k
+    call say_all %94
+    %91 = add %91 1
+    %95 = lt %91 %92
+    if %95 go L31
+    L32:
+  @1370
     put my.values 0 base
-  @1289
-    %92 = call width returns
-    call end_step %92 returns
-  @1290
-  @1291
-    L22:
-  @1292
-  @1293
+  @1371
+    %96 = call width returns
+    call end_step %96 returns
+  @1372
+  @1373
+    L24:
+  @1374
+  @1375
     L1:
-  @1294
+  @1376
     ret
 
 def take_sign "take_sign" () -> () in main
-  @1297
+  @1379
     %1 = call sign_here
     sign = mov %1
-  @1298
-  @1299
-    %2 = le 11 sign
-    unless %2 go L2
-  @1300
-    %3 = call level_of sign
-    level = mov %3
-  @1301
-    call finish_waiting level
-  @1302
-    %4 = get my.values 0
-    %5 = sub %4 1
-    v = mov %5
-  @1303
-    call fit v 3
-  @1304
-    %6 = get my.steps 0
-    %7 = add %6 1
-    put my.steps 0 %7
-  @1305
-    %8 = get my.labels 0
-    %9 = add %8 1
-    put my.labels 0 %9
-  @1306
-    %10 %11 = words "    %"
-    call say %10 %11
-  @1307
-    %12 = get my.steps 0
-    call say_number %12
-  @1308
-    %13 %14 = words " = mov "
-    call say %13 %14
-  @1309
-    call say_value v 0
-  @1310
-    call end_row
-  @1311
-    %15 = eq sign 11
-    unless %15 go L3
-    %16 %17 = words "    unless %"
-    call say %16 %17
-    L3:
-  @1312
-    %18 = eq sign 12
-    unless %18 go L4
-    %19 %20 = words "    if %"
-    call say %19 %20
-    L4:
-  @1313
-    %21 = get my.steps 0
-    call say_number %21
-  @1314
-    %22 %23 = words " go "
-    call say %22 %23
-  @1315
-    %24 = get my.labels 0
-    call say_label %24
-  @1316
-    call end_row
-  @1317
-    %25 = get my.values 0
-    %26 = sub %25 1
-    put my.values 0 %26
-  @1318
-    %27 = get my.steps 0
-    %28 = get my.labels 0
-    call push_wait 2 sign %27 %28 level
-  @1319
-    call forward
-  @1320
-    put my.wants_value 0 1
-  @1321
-    go L1
+  @1380
+  @1381
+    %2 = eq sign 11
+    %3 = mov %2
+    if %3 go L2
+    %4 = eq sign 12
+    %3 = mov %4
     L2:
-  @1322
-    %29 = lt 0 sign
-    unless %29 go L5
-  @1323
-    %30 = call level_of sign
-    level = mov %30
-  @1324
+    unless %3 go L3
+  @1382
+    %5 = call level_of sign
+    level = mov %5
+  @1383
     call finish_waiting level
-  @1325
-    call push_wait 1 sign 0 0 level
-  @1326
-    call forward
-  @1327
-    put my.wants_value 0 1
-  @1328
-    go L1
+  @1384
+    %6 = get my.values 0
+    %7 = sub %6 1
+    v = mov %7
+  @1385
+    call fit v 3
+  @1386
+    %8 = get my.steps 0
+    %9 = add %8 1
+    put my.steps 0 %9
+  @1387
+    %10 = get my.labels 0
+    %11 = add %10 1
+    put my.labels 0 %11
+  @1388
+    %12 %13 = words "    %"
+    call say %12 %13
+  @1389
+    %14 = get my.steps 0
+    call say_number %14
+  @1390
+    %15 %16 = words " = mov "
+    call say %15 %16
+  @1391
+    call say_value v 0
+  @1392
+    call end_row
+  @1393
+    %17 = eq sign 11
+    unless %17 go L4
+    %18 %19 = words "    unless %"
+    call say %18 %19
+    L4:
+  @1394
+    %20 = eq sign 12
+    unless %20 go L5
+    %21 %22 = words "    if %"
+    call say %21 %22
     L5:
-  @1329
-    %31 %32 = words ")"
-    %33 = call is_here %31 %32
-    %34 = mov %33
-    unless %34 go L6
-    %35 = get my.open 0
-    %36 = lt 0 %35
-    %34 = mov %36
-    L6:
-    unless %34 go L7
-  @1330
-    call finish_waiting 0
-  @1331
+  @1395
+    %23 = get my.steps 0
+    call say_number %23
+  @1396
+    %24 %25 = words " go "
+    call say %24 %25
+  @1397
+    %26 = get my.labels 0
+    call say_label %26
+  @1398
+    call end_row
+  @1399
+    %27 = get my.values 0
+    %28 = sub %27 1
+    put my.values 0 %28
+  @1400
+    %29 = get my.steps 0
+    %30 = get my.labels 0
+    call push_wait 2 sign %29 %30 level
+  @1401
     call forward
-  @1332
-    call close_paren
-  @1333
-    call got_value
-  @1334
-    go L1
-    L7:
-  @1335
-    %37 %38 = words ","
-    %39 = call is_here %37 %38
-    %40 = mov %39
-    unless %40 go L8
-    %41 = get my.open 0
-    %42 = lt 0 %41
-    %40 = mov %42
-    L8:
-    unless %40 go L9
-  @1336
-    call finish_waiting 0
-  @1337
-    call forward
-  @1338
+  @1402
     put my.wants_value 0 1
-  @1339
+  @1403
     go L1
-    L9:
-  @1340
-  @1341
+    L3:
+  @1404
+    %31 = lt 0 sign
+    unless %31 go L6
+  @1405
+    %32 = call level_of sign
+    level = mov %32
+  @1406
+    call finish_waiting level
+  @1407
+    call push_wait 1 sign 0 0 level
+  @1408
+    call forward
+  @1409
+    put my.wants_value 0 1
+  @1410
+    go L1
+    L6:
+  @1411
+    %33 %34 = words ")"
+    %35 = call is_here %33 %34
+    %36 = mov %35
+    unless %36 go L7
+    %37 = get my.open 0
+    %38 = lt 0 %37
+    %36 = mov %38
+    L7:
+    unless %36 go L8
+  @1412
     call finish_waiting 0
-  @1342
-    put my.goes_on 0 0
-  @1343
+  @1413
+    call forward
+  @1414
+    call close_paren
+  @1415
+    call got_value
+  @1416
+    go L1
+    L8:
+  @1417
+    %39 %40 = words ","
+    %41 = call is_here %39 %40
+    %42 = mov %41
+    unless %42 go L9
     %43 = get my.open 0
     %44 = lt 0 %43
-    unless %44 go L10
-    %45 %46 = words "expected ')'"
-    call wrong %45 %46
+    %42 = mov %44
+    L9:
+    unless %42 go L10
+  @1418
+    call finish_waiting 0
+  @1419
+    call forward
+  @1420
+    put my.wants_value 0 1
+  @1421
+    go L1
     L10:
-  @1344
-  @1345
+  @1422
+  @1423
+    call finish_waiting 0
+  @1424
+    put my.goes_on 0 0
+  @1425
+    %45 = get my.open 0
+    %46 = lt 0 %45
+    unless %46 go L11
+    %47 %48 = words "expected ')'"
+    call wrong %47 %48
+    L11:
+  @1426
+  @1427
     L1:
-  @1346
+  @1428
     ret
 
 def expression "expression" () -> () in main
-  @1350
+  @1432
     put my.values 0 0
-  @1351
+  @1433
     put my.waits 0 0
-  @1352
+  @1434
     put my.open 0 0
-  @1353
+  @1435
     put my.wants_value 0 1
-  @1354
+  @1436
     put my.goes_on 0 1
-  @1355
+  @1437
     L1:
     %1 = get my.goes_on 0
     %2 = not %1
     if %2 go L2
-  @1356
-  @1357
+  @1438
+  @1439
     %3 = get my.wants_value 0
     unless %3 go L4
     call take_value
     go L3
     L4:
-  @1358
+  @1440
     call take_sign
-  @1359
+  @1441
     L3:
-  @1360
+  @1442
     go L1
     L2:
-  @1361
+  @1443
     ret
 
 def may_change "may_change" () -> () in main
-  @1367
+  @1449
     %1 = get my.function 0
     f = mov %1
-  @1368
+  @1450
     check functions f
     %2 = get functions.returns f
     %3 = ne %2 0
@@ -4503,28 +4896,28 @@ def may_change "may_change" () -> () in main
     %4 %5 = words "a function that gives something back cannot change memory"
     call wrong %4 %5
     L1:
-  @1369
+  @1451
     %6 = get my.each_group 0
     %7 = le 0 %6
     unless %7 go L2
     %8 %9 = words "inside each, only the row itself can change here"
     call wrong %8 %9
     L2:
-  @1370
+  @1452
     ret
 
 def new_labels "new_labels" (many) -> () in main
-  @1372
+  @1454
     %1 = get my.labels 0
     %2 = add %1 many
     put my.labels 0 %2
     ret
 
 def open "open" (kind top after end test) -> () in main
-  @1375
+  @1457
     %1 = get my.blocks 0
     b = mov %1
-  @1376
+  @1458
     %2 = get my.locals 0
     %3 = mov kind
     %4 = mov top
@@ -4547,85 +4940,85 @@ def open "open" (kind top after end test) -> () in main
     put blocks.n3 b %10
     put blocks.locals b %11
     put blocks.is_below b %12
-  @1377
+  @1459
     %13 = add b 1
     put my.blocks 0 %13
-  @1378
+  @1460
     ret
 
 def go "go" (label) -> () in main
-  @1381
+  @1463
     %1 %2 = words "    go "
     call say %1 %2
-  @1382
+  @1464
     call say_label label
-  @1383
+  @1465
     call end_row
-  @1384
+  @1466
     ret
 
 def jump "jump" (how.start how.count label) -> () in main
-  @1388
+  @1470
     call begin_row
-  @1389
+  @1471
     call say how.start how.count
-  @1390
+  @1472
     %1 %2 = words " "
     call say %1 %2
-  @1391
+  @1473
     call say_value 0 0
-  @1392
+  @1474
     %3 %4 = words " go "
     call say %3 %4
-  @1393
+  @1475
     call say_label label
-  @1394
+  @1476
     call end_row
-  @1395
+  @1477
     ret
 
 def put_label "put_label" (label) -> () in main
-  @1398
+  @1480
     call begin_row
-  @1399
+  @1481
     call say_label label
-  @1400
+  @1482
     %1 %2 = words ":"
     call say %1 %2
-  @1401
+  @1483
     call end_row
-  @1402
+  @1484
     ret
 
 def say_line "say_line" () -> () in main
-  @1405
+  @1487
     %1 = get my.at 0
     t = mov %1
-  @1406
+  @1488
     check tokens t
     %2 = get tokens.line t
     %3 = get my.line 0
     %4 = ne %2 %3
     unless %4 go L1
-  @1407
+  @1489
     check tokens t
     %5 = get tokens.line t
     put my.line 0 %5
-  @1408
+  @1490
     %6 %7 = words "  @"
     call say %6 %7
-  @1409
+  @1491
     %8 = get my.line 0
     call say_number %8
-  @1410
+  @1492
     call end_row
-  @1411
+  @1493
     L1:
-  @1412
+  @1494
     ret
 
 def new_local "new_local" (start length type) -> () in main
-  @1415
+  @1497
     %1 = call constant_at start length
     %2 = le 0 %1
     %3 = mov %2
@@ -4638,10 +5031,10 @@ def new_local "new_local" (start length type) -> () in main
     %6 %7 = words "this name is already taken"
     call wrong %6 %7
     L2:
-  @1416
+  @1498
     %8 = get my.locals 0
     i = mov %8
-  @1417
+  @1499
     %9 = mov start
     %10 = mov length
     %11 = mov type
@@ -4649,18 +5042,18 @@ def new_local "new_local" (start length type) -> () in main
     put locals.start i %9
     put locals.length i %10
     put locals.type i %11
-  @1418
+  @1500
     %12 = add i 1
     put my.locals 0 %12
-  @1419
+  @1501
     ret
 
 def move_to "move_to" (start length field field_length) -> () in main
-  @1423
+  @1505
     check values 0
     %1 = get values.type 0
     type = mov %1
-  @1424
+  @1506
     %2 = mov 0
     %4 = call width type
     %3 = mov %4
@@ -4668,21 +5061,21 @@ def move_to "move_to" (start length field field_length) -> () in main
     unless %5 go L2
     L1:
     k = mov %2
-  @1425
+  @1507
     call begin_row
-  @1426
+  @1508
     call say_part start length
-  @1427
+  @1509
     %6 = lt 0 field_length
     unless %6 go L3
-  @1428
+  @1510
     %7 %8 = words "."
     call say %7 %8
-  @1429
+  @1511
     call say_part field field_length
-  @1430
+  @1512
     L3:
-  @1431
+  @1513
     %9 = eq type 5
     %10 = mov %9
     if %10 go L4
@@ -4690,35 +5083,35 @@ def move_to "move_to" (start length field field_length) -> () in main
     %10 = mov %11
     L4:
     unless %10 go L5
-  @1432
+  @1514
     %12 %13 = words "."
     call say %12 %13
-  @1433
+  @1515
     call say_field type k
-  @1434
+  @1516
     L5:
-  @1435
+  @1517
     %14 %15 = words " = mov "
     call say %14 %15
-  @1436
+  @1518
     call say_value 0 k
-  @1437
+  @1519
     call end_row
-  @1438
+  @1520
     %2 = add %2 1
     %16 = lt %2 %3
     if %16 go L1
     L2:
-  @1439
+  @1521
     ret
 
 def assign "assign" () -> () in main
-  @1442
+  @1524
     %1 = get my.at 0
     call can_have_name %1
-  @1443
+  @1525
     call read_path
-  @1444
+  @1526
     %2 = get here.leads 0
     %3 = get here.which 0
     %4 = get here.row 0
@@ -4735,31 +5128,31 @@ def assign "assign" () -> () in main
     put aim.field 0 %7
     put aim.field_length 0 %8
     put aim.type 0 %9
-  @1445
+  @1527
     %10 %11 = words "="
     call expect %10 %11
-  @1446
+  @1528
     call expression
-  @1447
+  @1529
     %12 = get aim.leads 0
     %13 = ne %12 0
     unless %13 go L1
     %14 = get aim.type 0
     call fit 0 %14
     L1:
-  @1448
-  @1449
+  @1530
+  @1531
     %15 = get aim.leads 0
     %16 = eq %15 0
     unless %16 go L3
-  @1450
+  @1532
     check values 0
     %17 = get values.form 0
     %18 = eq %17 5
     unless %18 go L4
     call fit 0 5
     L4:
-  @1451
+  @1533
     check values 0
     %19 = get values.type 0
     %20 = eq %19 0
@@ -4767,20 +5160,20 @@ def assign "assign" () -> () in main
     %21 %22 = words "this function gives nothing back"
     call wrong %21 %22
     L5:
-  @1452
+  @1534
     %23 = get aim.row_start 0
     %24 = get aim.row_length 0
     check values 0
     %25 = get values.type 0
     call new_local %23 %24 %25
-  @1453
+  @1535
     %26 = get aim.row_start 0
     %27 = get aim.row_length 0
     call move_to %26 %27 0 0
-  @1454
+  @1536
     go L2
     L3:
-  @1455
+  @1537
     %28 = get aim.leads 0
     %29 = eq %28 1
     unless %29 go L6
@@ -4791,7 +5184,7 @@ def assign "assign" () -> () in main
     call move_to %30 %31 %32 %33
     go L2
     L6:
-  @1456
+  @1538
     %34 = get aim.leads 0
     %35 = eq %34 2
     unless %35 go L7
@@ -4799,10 +5192,10 @@ def assign "assign" () -> () in main
     call wrong %36 %37
     go L2
     L7:
-  @1457
-  @1458
+  @1539
+  @1540
     call may_change
-  @1459
+  @1541
     %38 = get aim.leads 0
     %39 = get aim.which 0
     %40 = get aim.row 0
@@ -4819,47 +5212,47 @@ def assign "assign" () -> () in main
     put here.field 0 %43
     put here.field_length 0 %44
     put here.type 0 %45
-  @1460
+  @1542
     %46 = get aim.which 0
     g = mov %46
-  @1461
+  @1543
     call check_row
-  @1462
+  @1544
     %47 = get aim.row 0
     %48 = eq %47 3
     unless %48 go L8
-  @1463
+  @1545
     %49 = get my.steps 0
     %50 = add %49 1
     put my.steps 0 %50
-  @1464
+  @1546
     call new_labels 1
-  @1465
+  @1547
     %51 %52 = words "    %"
     call say %51 %52
-  @1466
+  @1548
     %53 = get my.steps 0
     call say_number %53
-  @1467
+  @1549
     %54 %55 = words " = each "
     call say %54 %55
-  @1468
+  @1550
     check groups g
     %56 = get groups.start g
     check groups g
     %57 = get groups.length g
     call say_part %56 %57
-  @1469
+  @1551
     %58 %59 = words " "
     call say %58 %59
-  @1470
+  @1552
     %60 = get my.labels 0
     call say_label %60
-  @1471
+  @1553
     call end_row
-  @1472
+  @1554
     L8:
-  @1473
+  @1555
     %61 = mov 0
     %63 = get aim.type 0
     %64 = call width %63
@@ -4868,183 +5261,183 @@ def assign "assign" () -> () in main
     unless %65 go L10
     L9:
     k = mov %61
-  @1474
+  @1556
     %66 %67 = words "    put "
     call say %66 %67
-  @1475
+  @1557
     %68 = get aim.field 0
     %69 = get aim.field_length 0
     call say_memory g k %68 %69
-  @1476
+  @1558
     %70 %71 = words " "
     call say %70 %71
-  @1477
-  @1478
+  @1559
+  @1560
     %72 = get aim.row 0
     %73 = eq %72 3
     unless %73 go L12
-  @1479
+  @1561
     %74 %75 = words "%"
     call say %74 %75
-  @1480
+  @1562
     %76 = get my.steps 0
     call say_number %76
-  @1481
+  @1563
     go L11
     L12:
-  @1482
+  @1564
     call say_row
-  @1483
+  @1565
     L11:
-  @1484
+  @1566
     %77 %78 = words " "
     call say %77 %78
-  @1485
+  @1567
     call say_value 0 k
-  @1486
+  @1568
     call end_row
-  @1487
+  @1569
     %61 = add %61 1
     %79 = lt %61 %62
     if %79 go L9
     L10:
-  @1488
+  @1570
     %80 = get aim.row 0
     %81 = eq %80 3
     unless %81 go L13
-  @1489
+  @1571
     %82 %83 = words "    done "
     call say %82 %83
-  @1490
+  @1572
     %84 = get my.labels 0
     call say_label %84
-  @1491
+  @1573
     call end_row
-  @1492
+  @1574
     L13:
-  @1493
-  @1494
+  @1575
+  @1576
     L2:
-  @1495
+  @1577
     ret
 
 def begin_case "begin_case" (kind end) -> () in main
-  @1498
+  @1580
     call expression
-  @1499
+  @1581
     call fit 0 3
-  @1500
+  @1582
     call new_labels 1
-  @1501
+  @1583
     %1 = get my.labels 0
     %2 %3 = words "unless"
     call jump %2 %3 %1
-  @1502
+  @1584
     %4 = get my.labels 0
     call open kind 0 %4 end 0
-  @1503
+  @1585
     %5 %6 = words "{"
     call expect %5 %6
-  @1504
+  @1586
     ret
 
 def begin_repeat "begin_repeat" () -> () in main
-  @1507
+  @1589
     call forward
-  @1508
+  @1590
     %1 %2 = words "until"
     call expect %1 %2
-  @1509
+  @1591
     call new_labels 2
-  @1510
+  @1592
     %3 = get my.labels 0
     %4 = sub %3 1
     top = mov %4
-  @1511
+  @1593
     %5 = get my.labels 0
     end = mov %5
-  @1512
+  @1594
     call put_label top
-  @1513
+  @1595
     call expression
-  @1514
+  @1596
     call fit 0 3
-  @1515
+  @1597
     %6 %7 = words "if"
     call jump %6 %7 end
-  @1516
+  @1598
     call open 6 top 0 end 0
-  @1517
+  @1599
     %8 %9 = words "{"
     call expect %8 %9
-  @1518
+  @1600
     ret
 
 def begin_count "begin_count" () -> () in main
-  @1522
+  @1604
     call forward
-  @1523
+  @1605
     %1 = get my.at 0
     t = mov %1
-  @1524
+  @1606
     call forward
-  @1525
+  @1607
     %2 = get my.steps 0
     %3 = add %2 2
     put my.steps 0 %3
-  @1526
+  @1608
     %4 = get my.steps 0
     %5 = sub %4 1
     at = mov %5
-  @1527
+  @1609
     %6 = get my.steps 0
     last = mov %6
-  @1528
+  @1610
     call new_labels 2
-  @1529
+  @1611
     %7 = get my.labels 0
     %8 = sub %7 1
     top = mov %8
-  @1530
+  @1612
     %9 = get my.labels 0
     end = mov %9
-  @1531
+  @1613
     put my.values 0 0
-  @1532
-  @1533
+  @1614
+  @1615
     %10 %11 = words "from"
     %12 = call is_here %10 %11
     unless %12 go L2
-  @1534
+  @1616
     call forward
-  @1535
+  @1617
     call expression
-  @1536
+  @1618
     call fit 0 1
-  @1537
+  @1619
     go L1
     L2:
-  @1538
+  @1620
     call push 4 0 0 0 0 1
-  @1539
+  @1621
     L1:
-  @1540
+  @1622
     %13 %14 = words "    %"
     call say %13 %14
-  @1541
+  @1623
     call say_number at
-  @1542
+  @1624
     %15 %16 = words " = mov"
     call say %15 %16
-  @1543
+  @1625
     call say_all 0
-  @1544
+  @1626
     call end_row
-  @1545
+  @1627
     %17 %18 = words "below"
     %19 = call is_here %17 %18
     is_below = mov %19
-  @1546
+  @1628
     %20 = not is_below
     %21 = mov %20
     unless %21 go L3
@@ -5057,106 +5450,106 @@ def begin_count "begin_count" () -> () in main
     %26 %27 = words "say how far it counts: below 4, or from 1 to 4"
     call wrong %26 %27
     L4:
-  @1547
+  @1629
     call forward
-  @1548
+  @1630
     call expression
-  @1549
+  @1631
     call fit 0 1
-  @1550
+  @1632
     %28 %29 = words "    %"
     call say %28 %29
-  @1551
+  @1633
     call say_number last
-  @1552
+  @1634
     %30 %31 = words " = mov"
     call say %30 %31
-  @1553
+  @1635
     call say_all 0
-  @1554
+  @1636
     call end_row
-  @1555
+  @1637
     put my.values 0 0
-  @1556
+  @1638
     call push 1 at 0 0 0 1
-  @1557
+  @1639
     call push 1 last 0 0 0 1
-  @1558
-  @1559
+  @1640
+  @1641
     unless is_below go L6
     %32 %33 = words "lt"
     call two_to_one %32 %33 3 0
     go L5
     L6:
-  @1560
+  @1642
     %34 %35 = words "le"
     call two_to_one %34 %35 3 0
-  @1561
+  @1643
     L5:
-  @1562
+  @1644
     %36 %37 = words "unless"
     call jump %36 %37 end
-  @1563
+  @1645
     call put_label top
-  @1564
+  @1646
     call open 7 top 0 end 0
-  @1565
+  @1647
     %38 = get my.blocks 0
     %39 = sub %38 1
     b = mov %39
-  @1566
+  @1648
     check blocks b
     put blocks.n1 b at
-  @1567
+  @1649
     check blocks b
     put blocks.n2 b last
-  @1568
+  @1650
     check blocks b
     put blocks.is_below b is_below
-  @1569
+  @1651
     check tokens t
     %40 = get tokens.start t
     check tokens t
     %41 = get tokens.length t
     call new_local %40 %41 1
-  @1570
+  @1652
     call begin_row
-  @1571
+  @1653
     check tokens t
     %42 = get tokens.start t
     check tokens t
     %43 = get tokens.length t
     call say_part %42 %43
-  @1572
+  @1654
     %44 %45 = words " = mov %"
     call say %44 %45
-  @1573
+  @1655
     call say_number at
-  @1574
+  @1656
     call end_row
-  @1575
+  @1657
     %46 %47 = words "{"
     call expect %46 %47
-  @1576
+  @1658
     ret
 
 def count_and_go "count_and_go" (row g how.start how.count label) -> () in main
-  @1580
+  @1662
     %1 = get my.steps 0
     %2 = add %1 1
     put my.steps 0 %2
-  @1581
+  @1663
     %3 = get my.steps 0
     many = mov %3
-  @1582
+  @1664
     %4 %5 = words "    %"
     call say %4 %5
-  @1583
+  @1665
     call say_number many
-  @1584
+  @1666
     %6 %7 = words " = count "
     call say %6 %7
-  @1585
+  @1667
     %8 = le 0 g
     unless %8 go L1
     check groups g
@@ -5165,119 +5558,119 @@ def count_and_go "count_and_go" (row g how.start how.count label) -> () in main
     %10 = get groups.length g
     call say_part %9 %10
     L1:
-  @1586
+  @1668
     call end_row
-  @1587
+  @1669
     put my.values 0 0
-  @1588
+  @1670
     call push 1 row 0 0 0 1
-  @1589
+  @1671
     call push 1 many 0 0 0 1
-  @1590
+  @1672
     %11 %12 = words "lt"
     call two_to_one %11 %12 3 0
-  @1591
+  @1673
     call jump how.start how.count label
-  @1592
+  @1674
     ret
 
 def begin_order "begin_order" () -> () in main
-  @1596
+  @1678
     call forward
-  @1597
+  @1679
     %1 %2 = words "order"
     call expect %1 %2
-  @1598
+  @1680
     call group_name
-  @1599
+  @1681
     %3 = get here.which 0
     g = mov %3
-  @1600
+  @1682
     %4 %5 = words "as"
     call expect %4 %5
-  @1601
+  @1683
     %6 = get my.at 0
     item = mov %6
-  @1602
+  @1684
     call can_have_name item
-  @1603
+  @1685
     call forward
-  @1604
+  @1686
     place = mov -1
-  @1605
+  @1687
     %7 %8 = words "at"
     %9 = call is_here %7 %8
     unless %9 go L1
-  @1606
+  @1688
     call forward
-  @1607
+  @1689
     %10 = get my.at 0
     place = mov %10
-  @1608
+  @1690
     call forward
-  @1609
+  @1691
     L1:
-  @1610
+  @1692
     call new_labels 3
-  @1611
+  @1693
     %11 = get my.labels 0
     %12 = sub %11 2
     top = mov %12
-  @1612
+  @1694
     %13 = get my.labels 0
     %14 = sub %13 1
     after = mov %14
-  @1613
+  @1695
     %15 = get my.labels 0
     end = mov %15
-  @1614
+  @1696
     %16 = get my.steps 0
     %17 = add %16 1
     put my.steps 0 %17
-  @1615
+  @1697
     %18 = get my.steps 0
     row = mov %18
-  @1616
+  @1698
     %19 %20 = words "    %"
     call say %19 %20
-  @1617
+  @1699
     call say_number row
-  @1618
+  @1700
     %21 %22 = words " = mov 0"
     call say %21 %22
-  @1619
+  @1701
     call end_row
-  @1620
+  @1702
     %23 %24 = words "unless"
     call count_and_go row g %23 %24 end
-  @1621
+  @1703
     call put_label top
-  @1622
+  @1704
     call open 8 top after end 0
-  @1623
+  @1705
     %25 = get my.blocks 0
     %26 = sub %25 1
     b = mov %26
-  @1624
+  @1706
     check blocks b
     put blocks.n1 b row
-  @1625
+  @1707
     check blocks b
     put blocks.n2 b g
-  @1626
+  @1708
     %27 = le 0 g
     unless %27 go L2
-  @1627
+  @1709
     check groups g
     %28 = get groups.type g
     type = mov %28
-  @1628
+  @1710
     check tokens item
     %29 = get tokens.start item
     check tokens item
     %30 = get tokens.length item
     call new_local %29 %30 type
-  @1629
+  @1711
     %31 = mov 0
     %33 = call width type
     %32 = mov %33
@@ -5285,203 +5678,203 @@ def begin_order "begin_order" () -> () in main
     unless %34 go L4
     L3:
     k = mov %31
-  @1630
+  @1712
     call begin_row
-  @1631
+  @1713
     check tokens item
     %35 = get tokens.start item
     check tokens item
     %36 = get tokens.length item
     call say_part %35 %36
-  @1632
+  @1714
     %37 = le 10 type
     unless %37 go L5
-  @1633
+  @1715
     %38 %39 = words "."
     call say %38 %39
-  @1634
+  @1716
     call say_field type k
-  @1635
+  @1717
     L5:
-  @1636
+  @1718
     %40 %41 = words " = get "
     call say %40 %41
-  @1637
+  @1719
     call say_memory g k 0 0
-  @1638
+  @1720
     %42 %43 = words " %"
     call say %42 %43
-  @1639
+  @1721
     call say_number row
-  @1640
+  @1722
     call end_row
-  @1641
+  @1723
     %31 = add %31 1
     %44 = lt %31 %32
     if %44 go L3
     L4:
-  @1642
+  @1724
     L2:
-  @1643
+  @1725
     %45 = le 0 place
     unless %45 go L6
-  @1644
+  @1726
     check tokens place
     %46 = get tokens.start place
     check tokens place
     %47 = get tokens.length place
     call new_local %46 %47 1
-  @1645
+  @1727
     call begin_row
-  @1646
+  @1728
     check tokens place
     %48 = get tokens.start place
     check tokens place
     %49 = get tokens.length place
     call say_part %48 %49
-  @1647
+  @1729
     %50 %51 = words " = mov %"
     call say %50 %51
-  @1648
+  @1730
     call say_number row
-  @1649
+  @1731
     call end_row
-  @1650
+  @1732
     L6:
-  @1651
+  @1733
     %52 %53 = words "where"
     %54 = call is_here %52 %53
     unless %54 go L7
-  @1652
+  @1734
     call forward
-  @1653
+  @1735
     call expression
-  @1654
+  @1736
     call fit 0 3
-  @1655
+  @1737
     %55 %56 = words "unless"
     call jump %55 %56 after
-  @1656
+  @1738
     L7:
-  @1657
+  @1739
     %57 %58 = words "{"
     call expect %57 %58
-  @1658
+  @1740
     ret
 
 def begin_each "begin_each" () -> () in main
-  @1663
+  @1745
     call may_change
-  @1664
+  @1746
     call forward
-  @1665
+  @1747
     %1 = get my.at 0
     item = mov %1
-  @1666
+  @1748
     call group_name
-  @1667
+  @1749
     %2 = get here.which 0
     g = mov %2
-  @1668
+  @1750
     %3 %4 = words "as"
     %5 = call is_here %3 %4
     named = mov %5
-  @1669
+  @1751
     unless named go L1
-  @1670
+  @1752
     call forward
-  @1671
+  @1753
     %6 = get my.at 0
     item = mov %6
-  @1672
+  @1754
     call forward
-  @1673
+  @1755
     L1:
-  @1674
+  @1756
     place = mov -1
-  @1675
+  @1757
     %7 %8 = words "at"
     %9 = call is_here %7 %8
     unless %9 go L2
-  @1676
+  @1758
     call forward
-  @1677
+  @1759
     %10 = get my.at 0
     place = mov %10
-  @1678
+  @1760
     call forward
-  @1679
+  @1761
     L2:
-  @1680
+  @1762
     call new_labels 2
-  @1681
+  @1763
     %11 = get my.labels 0
     %12 = sub %11 1
     after = mov %12
-  @1682
+  @1764
     %13 = get my.labels 0
     end = mov %13
-  @1683
+  @1765
     %14 = get my.steps 0
     %15 = add %14 1
     put my.steps 0 %15
-  @1684
+  @1766
     %16 = get my.steps 0
     row = mov %16
-  @1685
+  @1767
     call open 10 0 after end 0
-  @1686
+  @1768
     %17 = get my.blocks 0
     %18 = sub %17 1
     b = mov %18
-  @1687
+  @1769
     check blocks b
     put blocks.n1 b row
-  @1688
+  @1770
     check blocks b
     put blocks.n2 b g
-  @1689
+  @1771
     %19 = le 0 g
     unless %19 go L3
-  @1690
+  @1772
     check groups g
     %20 = get groups.type g
     type = mov %20
-  @1691
+  @1773
     %21 %22 = words "    %"
     call say %21 %22
-  @1692
+  @1774
     call say_number row
-  @1693
+  @1775
     %23 %24 = words " = each "
     call say %23 %24
-  @1694
+  @1776
     check groups g
     %25 = get groups.start g
     check groups g
     %26 = get groups.length g
     call say_part %25 %26
-  @1695
+  @1777
     %27 %28 = words " "
     call say %27 %28
-  @1696
+  @1778
     call say_label end
-  @1697
+  @1779
     call end_row
-  @1698
+  @1780
     %29 = lt type 10
     unless %29 go L4
     %30 %31 = words "each is only built for layouts here"
     call wrong %30 %31
     L4:
-  @1699
+  @1781
     check groups g
     %32 = get groups.is_single g
     unless %32 go L5
     %33 %34 = words "each is for many, and here is only one"
     call wrong %33 %34
     L5:
-  @1700
+  @1782
     unless named go L6
     check tokens item
     %35 = get tokens.start item
@@ -5489,25 +5882,25 @@ def begin_each "begin_each" () -> () in main
     %36 = get tokens.length item
     call new_local %35 %36 type
     L6:
-  @1701
+  @1783
     put my.each_group 0 g
-  @1702
+  @1784
     check tokens item
     %37 = get tokens.start item
     put my.item_start 0 %37
-  @1703
+  @1785
     check tokens item
     %38 = get tokens.length item
     put my.item_length 0 %38
-  @1704
+  @1786
     %39 = count news
     %40 = add %39 1
     number = mov %40
-  @1705
+  @1787
     %41 = mov number
     %42 = mov g
     append news %41 %42
-  @1706
+  @1788
     %43 = mov 0
     %45 = call width type
     %44 = mov %45
@@ -5515,116 +5908,116 @@ def begin_each "begin_each" () -> () in main
     unless %46 go L8
     L7:
     k = mov %43
-  @1707
+  @1789
     call begin_row
-  @1708
+  @1790
     check tokens item
     %47 = get tokens.start item
     check tokens item
     %48 = get tokens.length item
     call say_part %47 %48
-  @1709
+  @1791
     %49 %50 = words "."
     call say %49 %50
-  @1710
+  @1792
     call say_field type k
-  @1711
+  @1793
     %51 %52 = words " = get "
     call say %51 %52
-  @1712
+  @1794
     call say_memory g k 0 0
-  @1713
+  @1795
     %53 %54 = words " %"
     call say %53 %54
-  @1714
+  @1796
     call say_number row
-  @1715
+  @1797
     call end_row
-  @1716
+  @1798
     %43 = add %43 1
     %55 = lt %43 %44
     if %55 go L7
     L8:
-  @1717
+  @1799
     L3:
-  @1718
+  @1800
     %56 = le 0 place
     unless %56 go L9
-  @1719
+  @1801
     check tokens place
     %57 = get tokens.start place
     check tokens place
     %58 = get tokens.length place
     call new_local %57 %58 1
-  @1720
+  @1802
     call begin_row
-  @1721
+  @1803
     check tokens place
     %59 = get tokens.start place
     check tokens place
     %60 = get tokens.length place
     call say_part %59 %60
-  @1722
+  @1804
     %61 %62 = words " = mov %"
     call say %61 %62
-  @1723
+  @1805
     call say_number row
-  @1724
+  @1806
     call end_row
-  @1725
+  @1807
     L9:
-  @1726
+  @1808
     %63 %64 = words "where"
     %65 = call is_here %63 %64
     unless %65 go L10
-  @1727
+  @1809
     call forward
-  @1728
+  @1810
     call expression
-  @1729
+  @1811
     call fit 0 3
-  @1730
+  @1812
     %66 %67 = words "unless"
     call jump %66 %67 after
-  @1731
+  @1813
     L10:
-  @1732
+  @1814
     %68 %69 = words "{"
     call expect %68 %69
-  @1733
+  @1815
     ret
 
 def say_new "say_new" (number) -> () in main
-  @1736
+  @1818
     %1 %2 = words "new"
     call say %1 %2
-  @1737
+  @1819
     call say_number number
-  @1738
+  @1820
     %3 %4 = words "_"
     call say %3 %4
-  @1739
+  @1821
     ret
 
 def end_each "end_each" (b) -> () in main
-  @1742
+  @1824
     check blocks b
     %1 = get blocks.n2 b
     g = mov %1
-  @1743
+  @1825
     check blocks b
     %2 = get blocks.n1 b
     row = mov %2
-  @1744
+  @1826
     %3 = count news
     number = mov %3
-  @1745
+  @1827
     put my.each_group 0 -1
-  @1746
+  @1828
     check blocks b
     %4 = get blocks.after b
     call put_label %4
-  @1747
+  @1829
     %5 = mov 0
     check groups g
     %7 = get groups.type g
@@ -5634,84 +6027,84 @@ def end_each "end_each" (b) -> () in main
     unless %9 go L2
     L1:
     k = mov %5
-  @1748
+  @1830
     %10 %11 = words "    put "
     call say %10 %11
-  @1749
+  @1831
     call say_new number
-  @1750
+  @1832
     %12 %13 = words "."
     call say %12 %13
-  @1751
+  @1833
     check groups g
     %14 = get groups.type g
     call say_field %14 k
-  @1752
+  @1834
     %15 %16 = words " %"
     call say %15 %16
-  @1753
+  @1835
     call say_number row
-  @1754
+  @1836
     %17 %18 = words " "
     call say %17 %18
-  @1755
+  @1837
     %19 = get my.item_start 0
     %20 = get my.item_length 0
     call say_part %19 %20
-  @1756
+  @1838
     %21 %22 = words "."
     call say %21 %22
-  @1757
+  @1839
     check groups g
     %23 = get groups.type g
     call say_field %23 k
-  @1758
+  @1840
     call end_row
-  @1759
+  @1841
     %5 = add %5 1
     %24 = lt %5 %6
     if %24 go L1
     L2:
-  @1760
+  @1842
     %25 %26 = words "    done "
     call say %25 %26
-  @1761
+  @1843
     check blocks b
     %27 = get blocks.end b
     call say_label %27
-  @1762
+  @1844
     call end_row
-  @1763
+  @1845
     call new_labels 1
-  @1764
+  @1846
     %28 = get my.steps 0
     %29 = add %28 2
     put my.steps 0 %29
-  @1765
+  @1847
     %30 %31 = words "    %"
     call say %30 %31
-  @1766
+  @1848
     %32 = get my.steps 0
     %33 = sub %32 1
     call say_number %33
-  @1767
+  @1849
     %34 %35 = words " = each "
     call say %34 %35
-  @1768
+  @1850
     check groups g
     %36 = get groups.start g
     check groups g
     %37 = get groups.length g
     call say_part %36 %37
-  @1769
+  @1851
     %38 %39 = words " "
     call say %38 %39
-  @1770
+  @1852
     %40 = get my.labels 0
     call say_label %40
-  @1771
+  @1853
     call end_row
-  @1772
+  @1854
     %41 = mov 0
     check groups g
     %43 = get groups.type g
@@ -5721,71 +6114,71 @@ def end_each "end_each" (b) -> () in main
     unless %45 go L4
     L3:
     k = mov %41
-  @1773
+  @1855
     %46 %47 = words "    %"
     call say %46 %47
-  @1774
+  @1856
     %48 = get my.steps 0
     call say_number %48
-  @1775
+  @1857
     %49 %50 = words " = get "
     call say %49 %50
-  @1776
+  @1858
     call say_new number
-  @1777
+  @1859
     %51 %52 = words "."
     call say %51 %52
-  @1778
+  @1860
     check groups g
     %53 = get groups.type g
     call say_field %53 k
-  @1779
+  @1861
     %54 %55 = words " %"
     call say %54 %55
-  @1780
+  @1862
     %56 = get my.steps 0
     %57 = sub %56 1
     call say_number %57
-  @1781
+  @1863
     call end_row
-  @1782
+  @1864
     %58 %59 = words "    put "
     call say %58 %59
-  @1783
+  @1865
     call say_memory g k 0 0
-  @1784
+  @1866
     %60 %61 = words " %"
     call say %60 %61
-  @1785
+  @1867
     %62 = get my.steps 0
     %63 = sub %62 1
     call say_number %63
-  @1786
+  @1868
     %64 %65 = words " %"
     call say %64 %65
-  @1787
+  @1869
     %66 = get my.steps 0
     call say_number %66
-  @1788
+  @1870
     call end_row
-  @1789
+  @1871
     %41 = add %41 1
     %67 = lt %41 %42
     if %67 go L3
     L4:
-  @1790
+  @1872
     %68 %69 = words "    done "
     call say %68 %69
-  @1791
+  @1873
     %70 = get my.labels 0
     call say_label %70
-  @1792
+  @1874
     call end_row
-  @1793
+  @1875
     ret
 
 def write_news "write_news" () -> () in main
-  @1797
+  @1879
     %1 = mov 0
     %2 = count news
     %3 = lt %1 %2
@@ -5793,96 +6186,96 @@ def write_news "write_news" () -> () in main
     L1:
     one.number = get news.number %1
     one.group = get news.group %1
-  @1798
+  @1880
     g = mov one.group
-  @1799
+  @1881
     %4 %5 = words "memory "
     call say %4 %5
-  @1800
+  @1882
     call say_new one.number
-  @1801
+  @1883
     %6 %7 = words " "
     call say %6 %7
-  @1802
+  @1884
     append out 34
-  @1803
+  @1885
     check groups g
     %8 = get groups.start g
     check groups g
     %9 = get groups.length g
     call say_part %8 %9
-  @1804
+  @1886
     %10 %11 = words ", new"
     call say %10 %11
-  @1805
+  @1887
     append out 34
-  @1806
+  @1888
     %12 %13 = words " of main = "
     call say %12 %13
-  @1807
+  @1889
     check groups g
     %14 = get groups.many_start g
     check groups g
     %15 = get groups.many_length g
     call say_part %14 %15
-  @1808
+  @1890
     %16 %17 = words " by item"
     call say %16 %17
-  @1809
+  @1891
     call end_row
-  @1810
+  @1892
     check groups g
     %18 = get groups.type g
     call say_fields %18
-  @1811
+  @1893
     L2:
     %1 = add %1 1
     %19 = count news
     %20 = lt %1 %19
     if %20 go L1
     L3:
-  @1812
+  @1894
     ret
 
 def begin_file "begin_file" (is_load) -> () in main
-  @1816
+  @1898
     call may_change
-  @1817
+  @1899
     call forward
-  @1818
+  @1900
     call group_name
-  @1819
+  @1901
     %1 = get here.which 0
     g = mov %1
-  @1820
-  @1821
+  @1902
+  @1903
     unless is_load go L2
     %2 %3 = words "from"
     call expect %2 %3
     go L1
     L2:
-  @1822
+  @1904
     %4 %5 = words "to"
     call expect %4 %5
-  @1823
+  @1905
     L1:
-  @1824
+  @1906
     more = mov 1
-  @1825
+  @1907
     L3:
     %6 = not more
     if %6 go L4
-  @1826
+  @1908
     call expression
-  @1827
+  @1909
     check values 0
     %7 = get values.form 0
     %8 = eq %7 5
     unless %8 go L5
     call fit 0 5
     L5:
-  @1828
-  @1829
+  @1910
+  @1911
     check values 0
     %9 = get values.type 0
     %10 = eq %9 5
@@ -5891,46 +6284,46 @@ def begin_file "begin_file" (is_load) -> () in main
     call say %11 %12
     go L6
     L7:
-  @1830
-  @1831
+  @1912
+  @1913
     call fit 0 1
-  @1832
+  @1914
     %13 %14 = words "    piece int"
     call say %13 %14
-  @1833
-  @1834
+  @1915
+  @1916
     L6:
-  @1835
+  @1917
     call say_all 0
-  @1836
+  @1918
     call end_row
-  @1837
+  @1919
     %15 %16 = words ","
     %17 = call is_here %15 %16
     more = mov %17
-  @1838
+  @1920
     unless more go L8
     call forward
     L8:
-  @1839
+  @1921
     go L3
     L4:
-  @1840
+  @1922
     put my.values 0 0
-  @1841
+  @1923
     call begin_step 1
-  @1842
+  @1924
     unless is_load go L9
     %18 %19 = words "load "
     call say %18 %19
     L9:
-  @1843
+  @1925
     %20 = not is_load
     unless %20 go L10
     %21 %22 = words "save "
     call say %21 %22
     L10:
-  @1844
+  @1926
     %23 = le 0 g
     unless %23 go L11
     check groups g
@@ -5939,49 +6332,49 @@ def begin_file "begin_file" (is_load) -> () in main
     %25 = get groups.length g
     call say_part %24 %25
     L11:
-  @1845
+  @1927
     call end_step 1 3
-  @1846
+  @1928
     call new_labels 1
-  @1847
+  @1929
     %26 = get my.labels 0
     %27 %28 = words "if"
     call jump %27 %28 %26
-  @1848
+  @1930
     %29 = get my.labels 0
     call open 9 0 %29 0 0
-  @1849
+  @1931
     %30 %31 = words "otherwise"
     call expect %30 %31
-  @1850
+  @1932
     %32 %33 = words "{"
     call expect %32 %33
-  @1851
+  @1933
     ret
 
 def do_add "do_add" () -> () in main
-  @1854
+  @1936
     call may_change
-  @1855
+  @1937
     call forward
-  @1856
+  @1938
     call expression
-  @1857
+  @1939
     %1 %2 = words "to"
     call expect %1 %2
-  @1858
+  @1940
     call group_name
-  @1859
+  @1941
     %3 = get here.which 0
     g = mov %3
-  @1860
+  @1942
     %4 = le 0 g
     unless %4 go L1
-  @1861
+  @1943
     check groups g
     %5 = get groups.type g
     type = mov %5
-  @1862
+  @1944
     check values 0
     %6 = get values.type 0
     %7 = eq %6 5
@@ -5991,7 +6384,7 @@ def do_add "do_add" () -> () in main
     %8 = mov %9
     L2:
     is_words = mov %8
-  @1863
+  @1945
     check values 0
     %10 = get values.form 0
     %11 = eq %10 5
@@ -6003,37 +6396,37 @@ def do_add "do_add" () -> () in main
     is_words = mov 0
     L4:
     L3:
-  @1864
-  @1865
+  @1946
+  @1947
     unless is_words go L6
-  @1866
+  @1948
     call fit 0 5
-  @1867
+  @1949
     %14 %15 = words "    addtext "
     call say %14 %15
-  @1868
+  @1950
     go L5
     L6:
-  @1869
-  @1870
+  @1951
+  @1952
     call fit 0 type
-  @1871
+  @1953
     %16 %17 = words "    append "
     call say %16 %17
-  @1872
-  @1873
+  @1954
+  @1955
     L5:
-  @1874
+  @1956
     check groups g
     %18 = get groups.start g
     check groups g
     %19 = get groups.length g
     call say_part %18 %19
-  @1875
+  @1957
     call say_all 0
-  @1876
+  @1958
     call end_row
-  @1877
+  @1959
     check groups g
     %20 = get groups.is_room g
     %21 = not %20
@@ -6041,71 +6434,71 @@ def do_add "do_add" () -> () in main
     %22 %23 = words "only a room can get more"
     call wrong %22 %23
     L7:
-  @1878
+  @1960
     L1:
-  @1879
+  @1961
     ret
 
 def do_clear "do_clear" () -> () in main
-  @1882
+  @1964
     call may_change
-  @1883
+  @1965
     call forward
-  @1884
+  @1966
     call group_name
-  @1885
+  @1967
     %1 = get here.which 0
     g = mov %1
-  @1886
+  @1968
     %2 = le 0 g
     unless %2 go L1
-  @1887
-  @1888
+  @1969
+  @1970
     check groups g
     %3 = get groups.is_room g
     unless %3 go L3
-  @1889
+  @1971
     %4 %5 = words "    setcount "
     call say %4 %5
-  @1890
+  @1972
     check groups g
     %6 = get groups.start g
     check groups g
     %7 = get groups.length g
     call say_part %6 %7
-  @1891
+  @1973
     %8 %9 = words " 0"
     call say %8 %9
-  @1892
+  @1974
     go L2
     L3:
-  @1893
-  @1894
+  @1975
+  @1976
     %10 %11 = words "    reset "
     call say %10 %11
-  @1895
+  @1977
     check groups g
     %12 = get groups.start g
     check groups g
     %13 = get groups.length g
     call say_part %12 %13
-  @1896
-  @1897
+  @1978
+  @1979
     L2:
-  @1898
+  @1980
     call end_row
-  @1899
+  @1981
     L1:
-  @1900
+  @1982
     ret
 
 def do_return "do_return" () -> () in main
-  @1903
+  @1985
     call forward
-  @1904
+  @1986
     %1 = get my.function 0
     f = mov %1
-  @1905
+  @1987
     check functions f
     %2 = get functions.returns f
     %3 = eq %2 0
@@ -6113,127 +6506,127 @@ def do_return "do_return" () -> () in main
     %4 %5 = words "this function gives nothing back"
     call wrong %4 %5
     L1:
-  @1906
+  @1988
     call expression
-  @1907
+  @1989
     check functions f
     %6 = get functions.returns f
     call fit 0 %6
-  @1908
+  @1990
     %7 %8 = words "    ret"
     call say %7 %8
-  @1909
+  @1991
     call say_all 0
-  @1910
+  @1992
     call end_row
-  @1911
+  @1993
     put my.has_returned 0 1
-  @1912
+  @1994
     ret
 
 def do_stop "do_stop" () -> () in main
-  @1915
+  @1997
     call forward
-  @1916
+  @1998
     %1 = get my.at 0
     t = mov %1
-  @1917
+  @1999
     %2 = call kind_here
     %3 = ne %2 5
     unless %3 go L1
     %4 %5 = words "say why it stops, in quotes"
     call wrong %4 %5
     L1:
-  @1918
+  @2000
     %6 %7 = words "    stop "
     call say %6 %7
-  @1919
+  @2001
     check tokens t
     %8 = get tokens.start t
     check tokens t
     %9 = get tokens.length t
     call say_quoted %8 %9
-  @1920
+  @2002
     call end_row
-  @1921
+  @2003
     call forward
-  @1922
+  @2004
     ret
 
 def one_more "one_more" (step) -> () in main
-  @1926
+  @2008
     %1 %2 = words "    %"
     call say %1 %2
-  @1927
+  @2009
     call say_number step
-  @1928
+  @2010
     %3 %4 = words " = add %"
     call say %3 %4
-  @1929
+  @2011
     call say_number step
-  @1930
+  @2012
     %5 %6 = words " 1"
     call say %5 %6
-  @1931
+  @2013
     call end_row
-  @1932
+  @2014
     ret
 
 def go_if "go_if" (how.start how.count a b label) -> () in main
-  @1936
+  @2018
     put my.values 0 0
-  @1937
+  @2019
     call push 1 a 0 0 0 1
-  @1938
+  @2020
     call push 1 b 0 0 0 1
-  @1939
+  @2021
     call two_to_one how.start how.count 3 0
-  @1940
+  @2022
     %1 %2 = words "if"
     call jump %1 %2 label
-  @1941
+  @2023
     ret
 
 def close_block "close_block" () -> () in main
-  @1944
+  @2026
     %1 = get my.blocks 0
     %2 = sub %1 1
     b = mov %2
-  @1945
+  @2027
     put my.blocks 0 b
-  @1946
+  @2028
     check blocks b
     %3 = get blocks.kind b
     kind = mov %3
-  @1947
+  @2029
     check blocks b
     %4 = get blocks.top b
     top = mov %4
-  @1948
+  @2030
     check blocks b
     %5 = get blocks.after b
     after = mov %5
-  @1949
+  @2031
     check blocks b
     %6 = get blocks.end b
     end = mov %6
-  @1950
+  @2032
     check blocks b
     %7 = get blocks.n1 b
     row = mov %7
-  @1951
+  @2033
     check blocks b
     %8 = get blocks.locals b
     put my.locals 0 %8
-  @1952
+  @2034
     call forward
-  @1953
+  @2035
     %9 = eq kind 1
     unless %9 go L1
-  @1954
+  @2036
     %10 = get my.function 0
     f = mov %10
-  @1955
+  @2037
     %11 = get my.has_returned 0
     %12 = not %11
     %13 = mov %12
@@ -6247,20 +6640,20 @@ def close_block "close_block" () -> () in main
     %16 %17 = words "this function must return something at the end"
     call wrong %16 %17
     L3:
-  @1956
+  @2038
     %18 = get my.has_returned 0
     %19 = not %18
     unless %19 go L4
     %20 %21 = words "    ret"
     call say %20 %21
-  @1957
+  @2039
     call end_row
     L4:
-  @1958
+  @2040
     call end_row
-  @1959
+  @2041
     L1:
-  @1960
+  @2042
     %22 = eq kind 2
     %23 = mov %22
     if %23 go L5
@@ -6270,21 +6663,21 @@ def close_block "close_block" () -> () in main
     unless %23 go L6
     call put_label after
     L6:
-  @1961
+  @2043
     %25 = eq kind 3
     unless %25 go L7
     call put_label end
     L7:
-  @1962
+  @2044
     %26 = eq kind 4
     unless %26 go L8
-  @1963
+  @2045
     call go end
-  @1964
+  @2046
     call put_label after
-  @1965
+  @2047
     L8:
-  @1966
+  @2048
     %27 = eq kind 10
     %28 = mov %27
     unless %28 go L9
@@ -6295,101 +6688,101 @@ def close_block "close_block" () -> () in main
     unless %28 go L10
     call end_each b
     L10:
-  @1967
+  @2049
     %31 = eq kind 6
     unless %31 go L11
-  @1968
+  @2050
     call go top
-  @1969
+  @2051
     call put_label end
-  @1970
+  @2052
     L11:
-  @1971
+  @2053
     %32 = eq kind 7
     unless %32 go L12
-  @1972
-  @1973
+  @2054
+  @2055
     check blocks b
     %33 = get blocks.is_below b
     unless %33 go L14
-  @1974
+  @2056
     call one_more row
-  @1975
+  @2057
     check blocks b
     %34 = get blocks.n2 b
     %35 %36 = words "lt"
     call go_if %35 %36 row %34 top
-  @1976
+  @2058
     go L13
     L14:
-  @1977
-  @1978
+  @2059
+  @2060
     check blocks b
     %37 = get blocks.n2 b
     %38 %39 = words "eq"
     call go_if %38 %39 row %37 end
-  @1979
+  @2061
     call one_more row
-  @1980
+  @2062
     call go top
-  @1981
-  @1982
+  @2063
+  @2064
     L13:
-  @1983
+  @2065
     call put_label end
-  @1984
+  @2066
     L12:
-  @1985
+  @2067
     %40 = eq kind 8
     unless %40 go L15
-  @1986
+  @2068
     check blocks b
     %41 = get blocks.n2 b
     g = mov %41
-  @1987
+  @2069
     call put_label after
-  @1988
+  @2070
     call one_more row
-  @1989
+  @2071
     %42 %43 = words "if"
     call count_and_go row g %42 %43 top
-  @1990
+  @2072
     call put_label end
-  @1991
+  @2073
     L15:
-  @1992
+  @2074
     ret
 
 def is_in_choose "is_in_choose" () -> (bool) in main
-  @1995
+  @2077
     out_of = mov 0
-  @1996
+  @2078
     %1 = get my.blocks 0
     %2 = lt 0 %1
     unless %2 go L1
-  @1997
+  @2079
     %3 = get my.blocks 0
     %4 = sub %3 1
     b = mov %4
-  @1998
+  @2080
     check blocks b
     %5 = get blocks.kind b
     %6 = eq %5 3
     out_of = mov %6
-  @1999
+  @2081
     L1:
-  @2000
+  @2082
     ret out_of
-  @2001
+  @2083
 
 def statement "statement" () -> () in main
-  @2004
+  @2086
     call say_line
-  @2005
+  @2087
     %1 = get my.blocks 0
     %2 = sub %1 1
     b = mov %2
-  @2006
+  @2088
     %3 = get my.has_returned 0
     %4 = mov %3
     unless %4 go L1
@@ -6409,47 +6802,47 @@ def statement "statement" () -> () in main
     %12 %13 = words "return must be the last line of a function"
     call wrong %12 %13
     L3:
-  @2007
-  @2008
+  @2089
+  @2090
     %14 %15 = words "}"
     %16 = call is_here %14 %15
     unless %16 go L5
     call close_block
     go L4
     L5:
-  @2009
+  @2091
     %17 = call is_in_choose
     unless %17 go L6
-  @2010
-  @2011
+  @2092
+  @2093
     %18 %19 = words "when"
     %20 = call is_here %18 %19
     unless %20 go L8
-  @2012
+  @2094
     call forward
-  @2013
+  @2095
     check blocks b
     %21 = get blocks.end b
     call begin_case 4 %21
-  @2014
+  @2096
     go L7
     L8:
-  @2015
-  @2016
+  @2097
+  @2098
     %22 %23 = words "otherwise"
     call expect %22 %23
-  @2017
+  @2099
     %24 %25 = words "{"
     call expect %24 %25
-  @2018
+  @2100
     call open 5 0 0 0 0
-  @2019
-  @2020
+  @2101
+  @2102
     L7:
-  @2021
+  @2103
     go L4
     L6:
-  @2022
+  @2104
     %26 = call can_be_name
     %27 = mov %26
     unless %27 go L9
@@ -6467,7 +6860,7 @@ def statement "statement" () -> () in main
     call assign
     go L4
     L11:
-  @2023
+  @2105
     %35 = call can_be_name
     %36 = mov %35
     unless %36 go L12
@@ -6498,199 +6891,301 @@ def statement "statement" () -> () in main
     call expression
     go L4
     L16:
-  @2024
+  @2106
     %53 %54 = words "when"
     %55 = call is_here %53 %54
     unless %55 go L17
-  @2025
+  @2107
     call forward
-  @2026
+  @2108
     call begin_case 2 0
-  @2027
+  @2109
     go L4
     L17:
-  @2028
+  @2110
     %56 %57 = words "choose"
     %58 = call is_here %56 %57
     unless %58 go L18
-  @2029
+  @2111
     call forward
-  @2030
+  @2112
     %59 %60 = words "{"
     call expect %59 %60
-  @2031
+  @2113
     call new_labels 1
-  @2032
+  @2114
     %61 = get my.labels 0
     call open 3 0 0 %61 0
-  @2033
+  @2115
     go L4
     L18:
-  @2034
+  @2116
     %62 %63 = words "repeat"
     %64 = call is_here %62 %63
     unless %64 go L19
     call begin_repeat
     go L4
     L19:
-  @2035
+  @2117
     %65 %66 = words "count"
     %67 = call is_here %65 %66
     unless %67 go L20
     call begin_count
     go L4
     L20:
-  @2036
+  @2118
     %68 %69 = words "in"
     %70 = call is_here %68 %69
     unless %70 go L21
     call begin_order
     go L4
     L21:
-  @2037
+  @2119
     %71 %72 = words "each"
     %73 = call is_here %71 %72
     unless %73 go L22
     call begin_each
     go L4
     L22:
-  @2038
+  @2120
     %74 %75 = words "add"
     %76 = call is_here %74 %75
     unless %76 go L23
     call do_add
     go L4
     L23:
-  @2039
+  @2121
     %77 %78 = words "clear"
     %79 = call is_here %77 %78
     unless %79 go L24
     call do_clear
     go L4
     L24:
-  @2040
+  @2122
     %80 %81 = words "return"
     %82 = call is_here %80 %81
     unless %82 go L25
     call do_return
     go L4
     L25:
-  @2041
+  @2123
     %83 %84 = words "stop"
     %85 = call is_here %83 %84
     unless %85 go L26
     call do_stop
     go L4
     L26:
-  @2042
+  @2124
     %86 %87 = words "load"
     %88 = call is_here %86 %87
     unless %88 go L27
     call begin_file 1
     go L4
     L27:
-  @2043
+  @2125
     %89 %90 = words "save"
     %91 = call is_here %89 %90
     unless %91 go L28
     call begin_file 0
     go L4
     L28:
-  @2044
+  @2126
     %92 %93 = words "this is not built yet here"
     call wrong %92 %93
-  @2045
+  @2127
     L4:
-  @2046
+  @2128
     call skip_lines
-  @2047
+  @2129
     ret
 
 def read_constant "read_constant" () -> () in main
-  @2053
+  @2135
     %1 = get my.at 0
     t = mov %1
-  @2054
+  @2136
     call can_have_name t
-  @2055
+  @2137
     call forward
-  @2056
+  @2138
     %2 %3 = words "="
     call expect %2 %3
-  @2057
-    minus = mov 0
-  @2058
-    %4 %5 = words "-"
+  @2139
+  @2140
+    %4 %5 = words "bit"
     %6 = call is_here %4 %5
-    unless %6 go L1
-  @2059
-    minus = mov 1
-  @2060
-    call forward
-  @2061
+    %7 = mov %6
+    unless %7 go L2
+    %8 %9 = words "("
+    %10 = call is_next %8 %9
+    %7 = mov %10
+    L2:
+    unless %7 go L3
+    call read_bit t
+    go L1
+    L3:
+  @2141
+    call read_number t
+  @2142
     L1:
-  @2062
-    %7 = get my.at 0
-    n = mov %7
-  @2063
+  @2143
+    ret
+
+def read_bit "read_bit" (t) -> () in main
+  @2147
+    call forward
+  @2148
+    call forward
+  @2149
+    %1 = get my.at 0
+    n = mov %1
+  @2150
+    which = mov 0
+  @2151
+    %2 = call kind_here
+    %3 = ne %2 3
+    %4 = mov %3
+    if %4 go L1
+    check tokens n
+    %5 = get tokens.length n
+    %6 = lt 2 %5
+    %4 = mov %6
+    L1:
+    unless %4 go L2
+    %7 %8 = words "an int has bit(0) to bit(31)"
+    call wrong %7 %8
+    L2:
+  @2152
+    %9 = mov 0
+    check tokens n
+    %11 = get tokens.length n
+    %12 = call less_of %11 2
+    %10 = mov %12
+    %13 = lt %9 %10
+    unless %13 go L4
+    L3:
+    k = mov %9
+  @2153
+    check tokens n
+    %14 = get tokens.start n
+    %15 = add %14 k
+    i = mov %15
+  @2154
+    %16 = mul which 10
+    check source i
+    %17 = get source i
+    %18 = mov %17
+    %19 = add %16 %18
+    %20 = sub %19 48
+    which = mov %20
+  @2155
+    %9 = add %9 1
+    %21 = lt %9 %10
+    if %21 go L3
+    L4:
+  @2156
+    %22 = lt 31 which
+    unless %22 go L5
+    %23 %24 = words "an int has bit(0) to bit(31)"
+    call wrong %23 %24
+    L5:
+  @2157
+    check tokens t
+    %25 = get tokens.start t
+    check tokens t
+    %26 = get tokens.length t
+    %27 = le 0 which
+    %28 = shift %27 which
+    %29 = mov %25
+    %30 = mov %26
+    %31 = mov -1
+    %32 = mov %28
+    %33 = mov 0
+    %34 = mov 1
+    append constants %29 %30 %31 %32 %33 %34
+  @2158
+    call forward
+  @2159
+    %35 %36 = words ")"
+    call expect %35 %36
+  @2160
+    ret
+
+def read_number "read_number" (t) -> () in main
+  @2163
+    minus = mov 0
+  @2164
+    %1 %2 = words "-"
+    %3 = call is_here %1 %2
+    unless %3 go L1
+  @2165
+    minus = mov 1
+  @2166
+    call forward
+  @2167
+    L1:
+  @2168
+    %4 = get my.at 0
+    n = mov %4
+  @2169
     type = mov 1
-  @2064
-    %8 = call kind_here
-    %9 = eq %8 4
-    unless %9 go L2
+  @2170
+    %5 = call kind_here
+    %6 = eq %5 4
+    unless %6 go L2
     type = mov 2
     L2:
-  @2065
+  @2171
+    %7 = call kind_here
+    %8 = ne %7 3
+    %9 = mov %8
+    unless %9 go L3
     %10 = call kind_here
-    %11 = ne %10 3
-    %12 = mov %11
-    unless %12 go L3
-    %13 = call kind_here
-    %14 = ne %13 4
-    %12 = mov %14
+    %11 = ne %10 4
+    %9 = mov %11
     L3:
-    unless %12 go L4
-    %15 %16 = words "a constant must be a plain number"
-    call wrong %15 %16
+    unless %9 go L4
+    %12 %13 = words "a constant must be a plain number"
+    call wrong %12 %13
     L4:
-  @2066
+  @2172
     check tokens t
-    %17 = get tokens.start t
+    %14 = get tokens.start t
     check tokens t
-    %18 = get tokens.length t
+    %15 = get tokens.length t
     check tokens n
-    %19 = get tokens.start n
+    %16 = get tokens.start n
     check tokens n
-    %20 = get tokens.length n
+    %17 = get tokens.length n
+    %18 = mov %14
+    %19 = mov %15
+    %20 = mov %16
     %21 = mov %17
-    %22 = mov %18
-    %23 = mov %19
-    %24 = mov %20
-    %25 = mov minus
-    %26 = mov type
-    append constants %21 %22 %23 %24 %25 %26
-  @2067
+    %22 = mov minus
+    %23 = mov type
+    append constants %18 %19 %20 %21 %22 %23
+  @2173
     call forward
-  @2068
+  @2174
     ret
 
 def read_layout "read_layout" () -> () in main
-  @2071
+  @2177
     %1 = get my.at 0
     t = mov %1
-  @2072
+  @2178
     call can_have_name t
-  @2073
+  @2179
     call forward
-  @2074
+  @2180
     %2 %3 = words "{"
     call expect %2 %3
-  @2075
+  @2181
     call skip_lines
-  @2076
+  @2182
     %4 = count fields
     first = mov %4
-  @2077
+  @2183
     L1:
     %5 %6 = words "}"
     %7 = call is_here %5 %6
@@ -6700,10 +7195,10 @@ def read_layout "read_layout" () -> () in main
     %8 = mov %9
     L3:
     if %8 go L2
-  @2078
+  @2184
     %10 = call type_here
     type = mov %10
-  @2079
+  @2185
     %11 = eq type 0
     %12 = mov %11
     if %12 go L4
@@ -6714,14 +7209,14 @@ def read_layout "read_layout" () -> () in main
     %14 %15 = words "a field is an int, float or bool here"
     call wrong %14 %15
     L5:
-  @2080
+  @2186
     call forward
-  @2081
+  @2187
     %16 = get my.at 0
     f = mov %16
-  @2082
+  @2188
     call can_have_name f
-  @2083
+  @2189
     check tokens f
     %17 = get tokens.start f
     check tokens f
@@ -6730,14 +7225,14 @@ def read_layout "read_layout" () -> () in main
     %20 = mov %18
     %21 = mov type
     append fields %19 %20 %21
-  @2084
+  @2190
     call forward
-  @2085
+  @2191
     call skip_lines
-  @2086
+  @2192
     go L1
     L2:
-  @2087
+  @2193
     check tokens t
     %22 = get tokens.start t
     check tokens t
@@ -6749,48 +7244,48 @@ def read_layout "read_layout" () -> () in main
     %28 = mov first
     %29 = mov %25
     append shapes %26 %27 %28 %29
-  @2088
+  @2194
     call forward
-  @2089
+  @2195
     ret
 
 def say_type "say_type" (type) -> () in main
-  @2092
+  @2198
     %1 = eq type 1
     unless %1 go L1
     %2 %3 = words "int"
     call say %2 %3
     L1:
-  @2093
+  @2199
     %4 = eq type 2
     unless %4 go L2
     %5 %6 = words "float"
     call say %5 %6
     L2:
-  @2094
+  @2200
     %7 = eq type 3
     unless %7 go L3
     %8 %9 = words "bool"
     call say %8 %9
     L3:
-  @2095
+  @2201
     %10 = eq type 4
     unless %10 go L4
     %11 %12 = words "byte"
     call say %11 %12
     L4:
-  @2096
+  @2202
     ret
 
 def say_fields "say_fields" (type) -> () in main
-  @2099
-  @2100
+  @2205
+  @2206
     %1 = le 10 type
     unless %1 go L2
-  @2101
+  @2207
     %2 = sub type 10
     i = mov %2
-  @2102
+  @2208
     %3 = mov 0
     check shapes i
     %5 = get shapes.fields i
@@ -6799,120 +7294,120 @@ def say_fields "say_fields" (type) -> () in main
     unless %6 go L4
     L3:
     k = mov %3
-  @2103
+  @2209
     check shapes i
     %7 = get shapes.first i
     %8 = add %7 k
     f = mov %8
-  @2104
+  @2210
     call begin_row
-  @2105
+  @2211
     check fields f
     %9 = get fields.type f
     call say_type %9
-  @2106
+  @2212
     %10 %11 = words " "
     call say %10 %11
-  @2107
+  @2213
     check fields f
     %12 = get fields.start f
     check fields f
     %13 = get fields.length f
     call say_part %12 %13
-  @2108
+  @2214
     call end_row
-  @2109
+  @2215
     %3 = add %3 1
     %14 = lt %3 %4
     if %14 go L3
     L4:
-  @2110
+  @2216
     go L1
     L2:
-  @2111
-  @2112
+  @2217
+  @2218
     call begin_row
-  @2113
+  @2219
     call say_type type
-  @2114
+  @2220
     call end_row
-  @2115
-  @2116
+  @2221
+  @2222
     L1:
-  @2117
+  @2223
     ret
 
 def read_group "read_group" () -> () in main
-  @2120
+  @2226
     %1 = get my.at 0
     t = mov %1
-  @2121
+  @2227
     call can_have_name t
-  @2122
+  @2228
     call forward
-  @2123
+  @2229
     %2 %3 = words "="
     call expect %2 %3
-  @2124
+  @2230
     %4 %5 = words "room"
     %6 = call is_here %4 %5
     is_room = mov %6
-  @2125
+  @2231
     unless is_room go L1
-  @2126
+  @2232
     call forward
-  @2127
+  @2233
     %7 %8 = words "for"
     call expect %7 %8
-  @2128
+  @2234
     L1:
-  @2129
+  @2235
     %9 = get my.at 0
     many = mov %9
-  @2130
+  @2236
     %10 = call kind_here
     %11 = ne %10 3
     is_single = mov %11
-  @2131
+  @2237
     %12 = not is_single
     unless %12 go L2
     call forward
     L2:
-  @2132
+  @2238
     %13 = call type_here
     type = mov %13
-  @2133
+  @2239
     %14 = eq type 0
     unless %14 go L3
     %15 %16 = words "nobody knows this type"
     call wrong %15 %16
     L3:
-  @2134
+  @2240
     call forward
-  @2135
+  @2241
     begins = mov -1
-  @2136
+  @2242
     minus = mov 0
-  @2137
+  @2243
     %17 %18 = words "("
     %19 = call is_here %17 %18
     unless %19 go L4
-  @2138
+  @2244
     call forward
-  @2139
+  @2245
     %20 %21 = words "-"
     %22 = call is_here %20 %21
     unless %22 go L5
-  @2140
+  @2246
     minus = mov 1
-  @2141
+  @2247
     call forward
-  @2142
+  @2248
     L5:
-  @2143
+  @2249
     %23 = get my.at 0
     begins = mov %23
-  @2144
+  @2250
     %24 = call kind_here
     %25 = ne %24 3
     %26 = mov %25
@@ -6925,43 +7420,43 @@ def read_group "read_group" () -> () in main
     %29 %30 = words "memory begins with a plain number here"
     call wrong %29 %30
     L7:
-  @2145
+  @2251
     call forward
-  @2146
+  @2252
     %31 %32 = words ")"
     call expect %31 %32
-  @2147
+  @2253
     L4:
-  @2148
+  @2254
     by_field = mov 0
-  @2149
+  @2255
     %33 %34 = words ","
     %35 = call is_here %33 %34
     unless %35 go L8
-  @2150
+  @2256
     call forward
-  @2151
+  @2257
     %36 %37 = words "packed"
     call expect %36 %37
-  @2152
+  @2258
     %38 %39 = words "by"
     call expect %38 %39
-  @2153
+  @2259
     %40 %41 = words "field"
     %42 = call is_here %40 %41
     by_field = mov %42
-  @2154
+  @2260
     call forward
-  @2155
+  @2261
     %43 %44 = words ","
     %45 = call is_here %43 %44
     unless %45 go L9
     %46 %47 = words "this is not built yet here"
     call wrong %46 %47
     L9:
-  @2156
+  @2262
     L8:
-  @2157
+  @2263
     check tokens t
     %48 = get tokens.start t
     check tokens t
@@ -6972,7 +7467,7 @@ def read_group "read_group" () -> () in main
     %52 %53 = words "there are two memories with this name"
     call wrong %52 %53
     L10:
-  @2158
+  @2264
     check tokens t
     %54 = get tokens.start t
     check tokens t
@@ -6989,79 +7484,79 @@ def read_group "read_group" () -> () in main
     %63 = mov %56
     %64 = mov %57
     append groups %58 %59 %60 %61 %62 %63 %64
-  @2159
+  @2265
     %65 %66 = words "memory "
     call say %65 %66
-  @2160
+  @2266
     check tokens t
     %67 = get tokens.start t
     check tokens t
     %68 = get tokens.length t
     call say_part %67 %68
-  @2161
+  @2267
     %69 %70 = words " "
     call say %69 %70
-  @2162
+  @2268
     check tokens t
     %71 = get tokens.start t
     check tokens t
     %72 = get tokens.length t
     call say_quoted %71 %72
-  @2163
+  @2269
     %73 %74 = words " of main = "
     call say %73 %74
-  @2164
-  @2165
+  @2270
+  @2271
     unless is_single go L12
     %75 %76 = words "1"
     call say %75 %76
     go L11
     L12:
-  @2166
+  @2272
     check tokens many
     %77 = get tokens.start many
     check tokens many
     %78 = get tokens.length many
     call say_part %77 %78
-  @2167
+  @2273
     L11:
-  @2168
+  @2274
     %79 %80 = words " by "
     call say %79 %80
-  @2169
+  @2275
     unless by_field go L13
     %81 %82 = words "field"
     call say %81 %82
     L13:
-  @2170
+  @2276
     %83 = not by_field
     unless %83 go L14
     %84 %85 = words "item"
     call say %84 %85
     L14:
-  @2171
+  @2277
     unless is_room go L15
     %86 %87 = words " room"
     call say %86 %87
     L15:
-  @2172
+  @2278
     %88 = le 0 begins
     unless %88 go L16
-  @2173
+  @2279
     %89 %90 = words " start "
     call say %89 %90
-  @2174
+  @2280
     unless minus go L17
     %91 %92 = words "-"
     call say %91 %92
     L17:
-  @2175
+  @2281
     check tokens begins
     %93 = get tokens.start begins
     check tokens begins
     %94 = get tokens.length begins
     call say_part %93 %94
-  @2176
+  @2282
     %95 = eq type 2
     %96 = mov %95
     unless %96 go L18
@@ -7074,17 +7569,17 @@ def read_group "read_group" () -> () in main
     %99 %100 = words ".0"
     call say %99 %100
     L19:
-  @2177
+  @2283
     L16:
-  @2178
+  @2284
     call end_row
-  @2179
+  @2285
     call say_fields type
-  @2180
+  @2286
     ret
 
 def read_memory "read_memory" () -> () in main
-  @2183
+  @2289
     %1 %2 = words "{"
     %3 = call is_here %1 %2
     %4 = not %3
@@ -7092,11 +7587,11 @@ def read_memory "read_memory" () -> () in main
     %5 %6 = words "memory that has a name of its own is not built yet here"
     call wrong %5 %6
     L1:
-  @2184
+  @2290
     call forward
-  @2185
+  @2291
     call skip_lines
-  @2186
+  @2292
     L2:
     %7 %8 = words "}"
     %9 = call is_here %7 %8
@@ -7106,33 +7601,33 @@ def read_memory "read_memory" () -> () in main
     %10 = mov %11
     L4:
     if %10 go L3
-  @2187
+  @2293
     call read_group
-  @2188
+  @2294
     call skip_lines
-  @2189
+  @2295
     go L2
     L3:
-  @2190
+  @2296
     call forward
-  @2191
+  @2297
     ret
 
 def read_promise "read_promise" () -> () in main
-  @2195
+  @2301
     %1 = get my.at 0
     t = mov %1
-  @2196
+  @2302
     call can_have_name t
-  @2197
+  @2303
     call forward
-  @2198
+  @2304
     %2 %3 = words "("
     call expect %2 %3
-  @2199
+  @2305
     %4 = count params
     first = mov %4
-  @2200
+  @2306
     L1:
     %5 %6 = words ")"
     %7 = call is_here %5 %6
@@ -7142,23 +7637,23 @@ def read_promise "read_promise" () -> () in main
     %8 = mov %9
     L3:
     if %8 go L2
-  @2201
+  @2307
     %10 = call type_here
     type = mov %10
-  @2202
+  @2308
     %11 = eq type 0
     unless %11 go L4
     %12 %13 = words "nobody knows this type"
     call wrong %12 %13
     L4:
-  @2203
+  @2309
     call forward
-  @2204
+  @2310
     %14 = get my.at 0
     p = mov %14
-  @2205
+  @2311
     call can_have_name p
-  @2206
+  @2312
     check tokens p
     %15 = get tokens.start p
     check tokens p
@@ -7167,41 +7662,41 @@ def read_promise "read_promise" () -> () in main
     %18 = mov %16
     %19 = mov type
     append params %17 %18 %19
-  @2207
+  @2313
     call forward
-  @2208
+  @2314
     %20 %21 = words ","
     %22 = call is_here %20 %21
     unless %22 go L5
     call forward
     L5:
-  @2209
+  @2315
     go L1
     L2:
-  @2210
+  @2316
     call forward
-  @2211
+  @2317
     returns = mov 0
-  @2212
+  @2318
     %23 %24 = words "->"
     %25 = call is_here %23 %24
     unless %25 go L6
-  @2213
+  @2319
     call forward
-  @2214
+  @2320
     %26 = call type_here
     returns = mov %26
-  @2215
+  @2321
     %27 = eq returns 0
     unless %27 go L7
     %28 %29 = words "nobody knows this type"
     call wrong %28 %29
     L7:
-  @2216
+  @2322
     call forward
-  @2217
+  @2323
     L6:
-  @2218
+  @2324
     check tokens t
     %30 = get tokens.start t
     check tokens t
@@ -7212,7 +7707,7 @@ def read_promise "read_promise" () -> () in main
     %34 %35 = words "two functions with one name are not built yet here"
     call wrong %34 %35
     L8:
-  @2219
+  @2325
     check tokens t
     %36 = get tokens.start t
     check tokens t
@@ -7229,11 +7724,11 @@ def read_promise "read_promise" () -> () in main
     %46 = mov %40
     %47 = mov 0
     append functions %41 %42 %43 %44 %45 %46 %47
-  @2220
+  @2326
     ret
 
 def say_numbers "say_numbers" (type with_name start length) -> () in main
-  @2223
+  @2329
     %1 = mov 0
     %3 = call width type
     %2 = mov %3
@@ -7241,11 +7736,11 @@ def say_numbers "say_numbers" (type with_name start length) -> () in main
     unless %4 go L2
     L1:
     k = mov %1
-  @2224
+  @2330
     %5 = count out
     %6 = sub %5 1
     last = mov %6
-  @2225
+  @2331
     check out last
     %7 = get out last
     %8 = ne %7 40
@@ -7253,12 +7748,12 @@ def say_numbers "say_numbers" (type with_name start length) -> () in main
     %9 %10 = words " "
     call say %9 %10
     L3:
-  @2226
-  @2227
+  @2332
+  @2333
     unless with_name go L5
-  @2228
+  @2334
     call say_part start length
-  @2229
+  @2335
     %11 = eq type 5
     %12 = mov %11
     if %12 go L6
@@ -7266,100 +7761,100 @@ def say_numbers "say_numbers" (type with_name start length) -> () in main
     %12 = mov %13
     L6:
     unless %12 go L7
-  @2230
+  @2336
     %14 %15 = words "."
     call say %14 %15
-  @2231
+  @2337
     call say_field type k
-  @2232
+  @2338
     L7:
-  @2233
+  @2339
     go L4
     L5:
-  @2234
+  @2340
     %16 = eq type 5
     unless %16 go L8
     %17 %18 = words "int"
     call say %17 %18
     go L4
     L8:
-  @2235
+  @2341
     %19 = le 10 type
     unless %19 go L9
-  @2236
+  @2342
     %20 = sub type 10
     i = mov %20
-  @2237
+  @2343
     check shapes i
     %21 = get shapes.first i
     %22 = add %21 k
     f = mov %22
-  @2238
+  @2344
     check fields f
     %23 = get fields.type f
     call say_type %23
-  @2239
+  @2345
     go L4
     L9:
-  @2240
+  @2346
     call say_type type
-  @2241
+  @2347
     L4:
-  @2242
+  @2348
     %1 = add %1 1
     %24 = lt %1 %2
     if %24 go L1
     L2:
-  @2243
+  @2349
     ret
 
 def write_function "write_function" () -> () in main
-  @2246
+  @2352
     %1 = get my.at 0
     t = mov %1
-  @2247
+  @2353
     check tokens t
     %2 = get tokens.start t
     check tokens t
     %3 = get tokens.length t
     %4 = call function_at %2 %3
     f = mov %4
-  @2248
+  @2354
     put my.function 0 f
-  @2249
+  @2355
     put my.steps 0 0
-  @2250
+  @2356
     put my.labels 0 0
-  @2251
+  @2357
     put my.locals 0 0
-  @2252
+  @2358
     put my.line 0 -1
-  @2253
+  @2359
     put my.has_returned 0 0
-  @2254
+  @2360
     put my.each_group 0 -1
-  @2255
+  @2361
     %5 %6 = words "def "
     call say %5 %6
-  @2256
+  @2362
     check tokens t
     %7 = get tokens.start t
     check tokens t
     %8 = get tokens.length t
     call say_part %7 %8
-  @2257
+  @2363
     %9 %10 = words " "
     call say %9 %10
-  @2258
+  @2364
     check tokens t
     %11 = get tokens.start t
     check tokens t
     %12 = get tokens.length t
     call say_quoted %11 %12
-  @2259
+  @2365
     %13 %14 = words " ("
     call say %13 %14
-  @2260
+  @2366
     %15 = mov 0
     check functions f
     %17 = get functions.params f
@@ -7368,12 +7863,12 @@ def write_function "write_function" () -> () in main
     unless %18 go L2
     L1:
     k = mov %15
-  @2261
+  @2367
     check functions f
     %19 = get functions.first f
     %20 = add %19 k
     p = mov %20
-  @2262
+  @2368
     check params p
     %21 = get params.start p
     check params p
@@ -7381,7 +7876,7 @@ def write_function "write_function" () -> () in main
     check params p
     %23 = get params.type p
     call new_local %21 %22 %23
-  @2263
+  @2369
     check params p
     %24 = get params.type p
     check params p
@@ -7389,24 +7884,24 @@ def write_function "write_function" () -> () in main
     check params p
     %26 = get params.length p
     call say_numbers %24 1 %25 %26
-  @2264
+  @2370
     %15 = add %15 1
     %27 = lt %15 %16
     if %27 go L1
     L2:
-  @2265
+  @2371
     %28 %29 = words ") -> ("
     call say %28 %29
-  @2266
+  @2372
     check functions f
     %30 = get functions.returns f
     call say_numbers %30 0 0 0
-  @2267
+  @2373
     %31 %32 = words ") in main"
     call say %31 %32
-  @2268
+  @2374
     call end_row
-  @2269
+  @2375
     L3:
     %33 %34 = words "{"
     %35 = call is_here %33 %34
@@ -7421,13 +7916,13 @@ def write_function "write_function" () -> () in main
     put my.at 0 %39
     go L3
     L4:
-  @2270
+  @2376
     call open 1 0 0 0 0
-  @2271
+  @2377
     call forward
-  @2272
+  @2378
     call skip_lines
-  @2273
+  @2379
     L6:
     %40 = get my.blocks 0
     %41 = eq %40 0
@@ -7440,38 +7935,38 @@ def write_function "write_function" () -> () in main
     call statement
     go L6
     L7:
-  @2274
+  @2380
     %44 = get my.blocks 0
     %45 = lt 0 %44
     unless %45 go L9
     %46 %47 = words "a { has no }"
     call wrong %46 %47
     L9:
-  @2275
+  @2381
     ret
 
 def go_through "go_through" (turn) -> () in main
-  @2279
+  @2385
     put my.at 0 0
-  @2280
+  @2386
     call skip_lines
-  @2281
+  @2387
     L1:
     %1 = call is_at_end
     if %1 go L2
-  @2282
-  @2283
+  @2388
+  @2389
     %2 %3 = words "constant"
     %4 = call is_here %2 %3
     unless %4 go L4
-  @2284
+  @2390
     call forward
-  @2285
+  @2391
     %5 = eq turn 1
     unless %5 go L5
     call read_constant
     L5:
-  @2286
+  @2392
     %6 = lt 1 turn
     unless %6 go L6
     L7:
@@ -7487,95 +7982,95 @@ def go_through "go_through" (turn) -> () in main
     go L7
     L8:
     L6:
-  @2287
+  @2393
     go L3
     L4:
-  @2288
+  @2394
     %11 %12 = words "layout"
     %13 = call is_here %11 %12
     unless %13 go L10
-  @2289
+  @2395
     call forward
-  @2290
+  @2396
     %14 = eq turn 1
     unless %14 go L11
     call read_layout
     L11:
-  @2291
+  @2397
     %15 = lt 1 turn
     unless %15 go L12
     call skip_block
     L12:
-  @2292
+  @2398
     go L3
     L10:
-  @2293
+  @2399
     %16 %17 = words "memory"
     %18 = call is_here %16 %17
     unless %18 go L13
-  @2294
+  @2400
     call forward
-  @2295
+  @2401
     %19 = eq turn 2
     unless %19 go L14
     call read_memory
     L14:
-  @2296
+  @2402
     %20 = ne turn 2
     unless %20 go L15
     call skip_block
     L15:
-  @2297
+  @2403
     go L3
     L13:
-  @2298
+  @2404
     %21 %22 = words "def"
     %23 = call is_here %21 %22
     unless %23 go L16
-  @2299
+  @2405
     call forward
-  @2300
+  @2406
     %24 = eq turn 2
     unless %24 go L17
     call read_promise
     L17:
-  @2301
-  @2302
+  @2407
+  @2408
     %25 = eq turn 3
     unless %25 go L19
     call write_function
     go L18
     L19:
-  @2303
+  @2409
     call skip_block
-  @2304
+  @2410
     L18:
-  @2305
+  @2411
     go L3
     L16:
-  @2306
+  @2412
     %26 %27 = words "expected constant, layout, memory or def"
     call wrong %26 %27
-  @2307
+  @2413
     L3:
-  @2308
+  @2414
     call skip_lines
-  @2309
+  @2415
     go L1
     L2:
-  @2310
+  @2416
     ret
 
 def nobody_calls_himself "nobody_calls_himself" () -> () in main
-  @2314
+  @2420
     changed = mov 1
-  @2315
+  @2421
     L1:
     %1 = not changed
     if %1 go L2
-  @2316
+  @2422
     changed = mov 0
-  @2317
+  @2423
     %2 = mov 0
     %4 = count functions
     %3 = mov %4
@@ -7583,14 +8078,14 @@ def nobody_calls_himself "nobody_calls_himself" () -> () in main
     unless %5 go L4
     L3:
     f = mov %2
-  @2318
+  @2424
     check functions f
     %6 = get functions.is_done f
     %7 = not %6
     unless %7 go L5
-  @2319
+  @2425
     ready = mov 1
-  @2320
+  @2426
     %8 = mov 0
     %9 = count calls
     %10 = lt %8 %9
@@ -7600,42 +8095,42 @@ def nobody_calls_himself "nobody_calls_himself" () -> () in main
     call.to = get calls.to %8
     %11 = eq call.from f
     unless %11 go L7
-  @2321
+  @2427
     other = mov call.to
-  @2322
+  @2428
     check functions other
     %12 = get functions.is_done other
     %13 = not %12
     unless %13 go L9
     ready = mov 0
     L9:
-  @2323
+  @2429
     L7:
     %8 = add %8 1
     %14 = count calls
     %15 = lt %8 %14
     if %15 go L6
     L8:
-  @2324
+  @2430
     unless ready go L10
-  @2325
+  @2431
     check functions f
     put functions.is_done f 1
-  @2326
+  @2432
     changed = mov 1
-  @2327
+  @2433
     L10:
-  @2328
+  @2434
     L5:
-  @2329
+  @2435
     %2 = add %2 1
     %16 = lt %2 %3
     if %16 go L3
     L4:
-  @2330
+  @2436
     go L1
     L2:
-  @2331
+  @2437
     %17 = mov 0
     %18 = count functions
     %19 = lt %17 %18
@@ -7650,116 +8145,116 @@ def nobody_calls_himself "nobody_calls_himself" () -> () in main
     one.is_done = get functions.is_done %17
     %20 = not one.is_done
     unless %20 go L12
-  @2332
+  @2438
     %21 = count complaint
     %22 = eq %21 0
     unless %22 go L14
-  @2333
+  @2439
     %23 %24 = words "this function ends up calling itself"
     call wrong %23 %24
-  @2334
+  @2440
     put my.trouble_line 0 one.line
-  @2335
+  @2441
     L14:
-  @2336
+  @2442
     L12:
     %17 = add %17 1
     %25 = count functions
     %26 = lt %17 %25
     if %26 go L11
     L13:
-  @2337
+  @2443
     ret
 
 def compile "compile" (from.start from.count into.start into.count) -> () in main
-  @2340
+  @2446
     call read from.start from.count
-  @2341
+  @2447
     %1 = get now.state 0
     %2 = eq %1 8
     unless %2 go L1
-  @2342
+  @2448
     %3 %4 = words "this cannot be read"
     addtext complaint %3 %4
-  @2343
+  @2449
     %5 = get now.line 0
     put my.trouble_line 0 %5
-  @2344
+  @2450
     L1:
-  @2345
+  @2451
     %6 %7 = words "middle 1"
     call say %6 %7
-  @2346
+  @2452
     call end_row
-  @2347
+  @2453
     call end_row
-  @2348
+  @2454
     %8 = count complaint
     %9 = eq %8 0
     unless %9 go L2
     call go_through 1
     L2:
-  @2349
+  @2455
     %10 = count complaint
     %11 = eq %10 0
     unless %11 go L3
     call go_through 2
     L3:
-  @2350
+  @2456
     call end_row
-  @2351
+  @2457
     %12 = count complaint
     %13 = eq %12 0
     unless %13 go L4
     call go_through 3
     L4:
-  @2352
+  @2458
     %14 = count complaint
     %15 = eq %14 0
     unless %15 go L5
     call nobody_calls_himself
     L5:
-  @2353
+  @2459
     call write_news
-  @2354
+  @2460
     %16 = count complaint
     %17 = lt 0 %16
     unless %17 go L6
-  @2355
+  @2461
     setcount out 0
-  @2356
+  @2462
     %18 %19 = words "line "
     call say %18 %19
-  @2357
+  @2463
     %20 = get my.trouble_line 0
     call say_number %20
-  @2358
+  @2464
     %21 %22 = words ": "
     call say %21 %22
-  @2359
+  @2465
     call say_trouble
-  @2360
+  @2466
     call end_row
-  @2361
+  @2467
     L6:
-  @2362
+  @2468
     piece text into.start into.count
     %23 = save out
     if %23 go L7
     stop "cannot write the answer"
     L7:
-  @2363
+  @2469
     ret
 
 def say_trouble "say_trouble" () -> () in main
-  @2365
+  @2471
     %1 = count complaint
     %2 %3 = part complaint 0 %1
     addtext out %2 %3
     ret
 
 def start "start" () -> () in main
-  @2367
+  @2473
     %1 %2 = words "program.tiny"
     %3 %4 = words "program.middle"
     call compile %1 %2 %3 %4

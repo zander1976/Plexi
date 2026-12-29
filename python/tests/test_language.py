@@ -257,6 +257,31 @@ class Comfort(unittest.TestCase):
                       "def f() { and = 5 }": "expected a value", "def f() { where = 5 }": "expected a value"},
                      "constant k = 7\nlayout pair { int n }\nmemory { m = int }\n")
 
+    def test_bits(self):
+        code = """constant solid = bit(0)
+            constant shot = bit(1)
+            constant top = bit(31)
+            layout thing { int traits }
+            memory { things = 3 thing, packed by PACKING
+                small = 2 byte }
+            def traits(int a, int b) -> int { return a with b without solid }
+            def about(int a, int b) -> bool { return a has b }
+            def moved(int a, int by) -> int { return shifted(a, by) }
+            def go() {
+                things.0.traits = solid with shot
+                things.1.traits = (shot with
+                    top)
+                small.0 = small.0 with shot with 128
+                small.1 = small.0 without shot
+                each things where not (traits has solid) { traits = traits with bit(4) }
+            }
+            def some(int n) -> int { return both_bits(things.n.traits, 255) * 1000 + different_bits(as_int(small.0), as_int(small.1)) }"""
+        self.says(code, 't_go(); printf("%d %d %d %d ", t_some(0), t_some(1), t_some(2), t_traits(12, 3)); printf("%d%d%d ", t_about(6, 2), t_about(6, 3), t_about(6, 0));'
+                        'printf("%d %d %d %d %d", t_moved(-1, -31), t_moved(1, 31), t_moved(5, 32), t_moved(5, -32), t_moved(5, INT32_MIN));',
+                  "3002 18002 16002 14 101 1 -2147483648 0 0 0")
+        self.refuses({"def f() -> int { return 1.5 with 2 }": "wants int or byte", "def f() -> bool { return true has 1 }": "wants int or byte", "constant c = bit(32)": "bit(0) to bit(31)",
+                      "memory { b = 2 byte }\ndef f() { b.0 = b.0 with 256 }": "only 8 bits", "def bit(int n) -> int { return n }": "already taken"})
+
     def test_counting(self):
         self.says("""layout pair { int a
             int b }

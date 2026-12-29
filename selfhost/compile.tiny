@@ -176,6 +176,10 @@ def say_number(int number) {
         add "-" to out
         number = -number
     }
+    when number < 0 {               // the lowest one, there is no such number above 0
+        add "2" to out
+        number = 147483648
+    }
     size = 1
     repeat until number / size < 10 { size = size * 10 }
     repeat until size == 0 {
@@ -376,6 +380,10 @@ def given_here() -> int {
     when is_here("as_byte") { found = 6 }
     when is_here("as_bits") { found = 7 }
     when is_here("from_bits") { found = 8 }
+    when is_here("bit") { found = 9 }
+    when is_here("shifted") { found = 10 }
+    when is_here("both_bits") { found = 11 }
+    when is_here("different_bits") { found = 12 }
     return found
 }
 
@@ -472,6 +480,14 @@ def fit(int v, int wanted) {
         values.v.n4 = 1
         values.v.type = type_float
     }
+    when values.v.form == as_number and wanted == type_float and values.v.type == type_int {
+        begin_step(1)
+        say("float ")
+        say_number(values.v.n1)
+        end_row()
+        values.v = value(in_steps, my.steps + 1, 0, 0, 0, type_float)
+        my.steps = my.steps + 1
+    }
     when values.v.form == as_words and wanted == type_text {
         begin_step(2)
         say("words ")
@@ -516,7 +532,7 @@ def one_to_one(text op, int type) {
     end_step(1, type)
 }
 
-// 1 +   2 -   3 *   4 /   5 <   6 <=   7 >   8 >=   9 ==   10 !=   11 and   12 or
+// 1 +   2 -   3 *   4 /   5 <   6 <=   7 >   8 >=   9 ==   10 !=   11 and   12 or   13 has   14 with   15 without
 def sign_here() -> int {
     found = 0
     when is_here("+") { found = 1 }
@@ -531,6 +547,9 @@ def sign_here() -> int {
     when is_here("!=") { found = 10 }
     when is_here("and") { found = 11 }
     when is_here("or") { found = 12 }
+    when is_here("has") { found = 13 }
+    when is_here("with") { found = 14 }
+    when is_here("without") { found = 15 }
     return found
 }
 
@@ -538,13 +557,62 @@ def sign_here() -> int {
 def level_of(int sign) -> int {
     level = 1
     when sign == 11 { level = 2 }
-    when sign >= 5 and sign <= 10 { level = 3 }
-    when sign == 1 or sign == 2 { level = 4 }
+    when sign >= 5 and sign <= 10 or sign == 13 { level = 3 }
+    when sign == 1 or sign == 2 or sign >= 14 { level = 4 }
     when sign == 3 or sign == 4 { level = 5 }
     return level
 }
 
+// has, with and without. A byte is a number from 0 to 255 in a step, so it can go in like an int
+def do_bits(int sign) {
+    a = my.values - 2
+    b = my.values - 1
+    type = values.a.type
+    when not is_bits(type) or not is_bits(values.b.type) { wrong("only an int or a byte has bits") }
+    when sign == 14 and type == type_byte and values.b.type == type_int and not fits_byte(b) { wrong("a byte has only 8 bits") }
+    choose {
+        when sign == 13 {
+            two_to_one("both", type_int, false)
+            my.values = my.values + 1           // the right side is still there, and it has to be what comes out
+            two_to_one("eq", type_bool, false)
+        }
+        when sign == 14 { two_to_one("either", type, false) }
+        otherwise {
+            begin_step(1)
+            say("differ ")
+            say_value(b, 0)
+            say(" -1")
+            my.values = b
+            end_step(1, type_int)
+            two_to_one("both", type, false)
+        }
+    }
+}
+
+def is_bits(int type) -> bool { return type == type_int or type == type_byte }
+
+// Is this a number in the source, from 0 to 255?
+def fits_byte(int v) -> bool {
+    number = -1
+    when values.v.form == as_number { number = values.v.n1 }
+    when values.v.form == in_source and values.v.n3 == 0 {
+        number = 0
+        count k below values.v.n2 {
+            i = values.v.n1 + k
+            when number < 256 { number = number * 10 + as_int(source.i) - 48 }
+        }
+    }
+    return number >= 0 and number < 256
+}
+
 def do_sign(int sign) {
+    choose {
+        when sign >= 13 { do_bits(sign) }
+        otherwise { do_plain_sign(sign) }
+    }
+}
+
+def do_plain_sign(int sign) {
     a = my.values - 2
     b = my.values - 1
     // the one that is still open becomes what the other is
@@ -799,7 +867,10 @@ def push_path() {
         when here.leads == to_local { push(in_name, here.row_start, here.row_length, here.field, here.field_length, here.type) }
         when here.leads == to_constant {
             c = here.which
-            push(in_source, constants.c.from, constants.c.size, constants.c.minus, 0, constants.c.type)
+            choose {
+                when constants.c.from < 0 { push(as_number, constants.c.size, 0, 0, 0, type_int) }         // made with bit( )
+                otherwise { push(in_source, constants.c.from, constants.c.size, constants.c.minus, 0, constants.c.type) }
+            }
         }
         when here.leads == to_memory and here.row != row_all {
             check_row()
@@ -931,12 +1002,23 @@ def do_given(int given) {
     v = my.values - 1
     type = values.v.type
     choose {
-        when given <= 2 {
+        when given == 9 {                       // below 0 there is none, and a shift of 0 stays 0
+            fit(v, type_int)
+            begin_step(1)
+            say("le 0 ")
+            say_value(v, 0)
+            end_step(1, type_int)
+            two_to_one("shift", type_int, true)
+        }
+        when given <= 2 or given >= 10 {
             before = v - 1
             fit(before, type_int)
             fit(v, type_int)
             when given == 1 { two_to_one("rest", type_int, false) }
             when given == 2 { two_to_one("luck", type_float, false) }
+            when given == 10 { two_to_one("shift", type_int, false) }
+            when given == 11 { two_to_one("both", type_int, false) }
+            when given == 12 { two_to_one("differ", type_int, false) }
         }
         when given == 3 {
             fit(v, type_float)
@@ -979,7 +1061,7 @@ def close_paren() {
         when kind == wait_paren { when many != 1 { wrong("one value goes in here") } }
         when kind == wait_given {
             choose {
-                when a <= 2 and many != 2 or a > 2 and many != 1 { wrong("this function wants another number of values") }
+                when (a <= 2 or a >= 10) and many != 2 or a > 2 and a < 10 and many != 1 { wrong("this function wants another number of values") }
                 otherwise { do_given(a) }
             }
         }
@@ -1054,7 +1136,7 @@ def close_paren() {
 def take_sign() {
     sign = sign_here()
     choose {
-        when sign >= 11 {
+        when sign == 11 or sign == 12 {
             level = level_of(sign)
             finish_waiting(level)
             v = my.values - 1
@@ -1812,6 +1894,30 @@ def read_constant() {
     can_have_name(t)
     forward()
     expect("=")
+    choose {
+        when is_here("bit") and is_next("(") { read_bit(t) }
+        otherwise { read_number(t) }
+    }
+}
+
+// constant solid = bit(0)
+def read_bit(int t) {
+    forward()
+    forward()
+    n = my.at
+    which = 0
+    when kind_here() != kind_int or tokens.n.length > 2 { wrong("an int has bit(0) to bit(31)") }
+    count k below less_of(tokens.n.length, 2) {
+        i = tokens.n.start + k
+        which = which * 10 + as_int(source.i) - 48
+    }
+    when which > 31 { wrong("an int has bit(0) to bit(31)") }
+    add known_constant(tokens.t.start, tokens.t.length, -1, bit(which), 0, type_int) to constants
+    forward()
+    expect(")")
+}
+
+def read_number(int t) {
     minus = 0
     when is_here("-") {
         minus = 1

@@ -58,7 +58,9 @@ is 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `host
 
 ## What it cannot do yet
 
-It knows `constant`, `layout`, `memory`, `def`, `when`, `choose`, `repeat`, `count`, `in order`, `each`, `add`, `clear`, `load`, `save`, `stop`, and int, float, bool, byte and text. All in one file.
+It knows `constant`, `layout`, `memory`, `def`, `when`, `choose`, `repeat`, `count`, `in order`, `each`, `add`, `clear`, `load`, `save`, `stop`, bits (`has`, `with`, `without`), and int, float, bool, byte and text. All in one file.
+
+Since 29 December there is a rule: something new in the language is only done when both compilers know it.
 
 It does not know: more than one file, messages, `together`, stories, promises, `vec3` and `mat4`, layouts in layouts, `find`, `remove`, `sum`, `touching`, `near by`, `named by`, two functions with one name, and
 the GPU. It says so, with the line. So **none of the games can be compiled by it**, and Python is still the real compiler. It also does not run `each` on many cores.

@@ -23,10 +23,14 @@ def expression(luck, kind, depth):
         return luck.choice([lambda: f"({e('int')} {luck.choice(['<', '<=', '>', '>=', '==', '!='])} {e('int')})",
                             lambda: f"({e('float')} {luck.choice(['<', '<=', '>', '>=', '==', '!='])} {e('float')} + x)",
                             lambda: f"({e('bool')} and {e('bool')} or {e('bool')})", lambda: f"not ({e('bool')})",
+                            lambda: f"({e('int')} has {luck.choice(['flag', 'high', 'letters.k', e('int')])})", lambda: "(letters.k has flag)",
                             lambda: f"(n != 0 and {e('int')} / n > 3 or {e('bool')})"])()
     if kind == "int":
         return luck.choice([lambda: f"{e('int')} {luck.choice('+-*')} {e('int')} {luck.choice('+-*')} {e('int')}", lambda: f"({e('int')} - {e('int')}) * {e('int')}",
                             lambda: f"rest({e('int')}, 9)", lambda: f"rest(as_bits(x + {e('float')}) / 2, 1000)", lambda: f"({e('int')}) / 5", lambda: f"-({e('int')})", lambda: f"as_int({e('float')} * 1.0)",
+                            lambda: f"({e('int')} {luck.choice(['with', 'without'])} {e('int')} {luck.choice(['with', 'without', '+'])} flag)", lambda: f"both_bits({e('int')}, {e('int')})",
+                            lambda: f"different_bits({e('int')}, {e('int')})", lambda: f"shifted({e('int')}, {luck.choice(['3', '-3', '31', '-31', '32', '-40', 'n', e('int')])})",
+                            lambda: f"bit({e('int')})", lambda: f"as_int(letters.k {luck.choice(['with', 'without'])} letters.2)",
                             lambda: f"more({e('int')}, {e('float')}, letters.k)"])()
     return luck.choice([lambda: f"{e('float')} {luck.choice('+-*/')} {e('float')} {luck.choice('+-*/')} x", lambda: f"(x - {e('float')}) * {e('float')}",
                         lambda: f"as_float({e('int')})", lambda: f"from_bits(as_bits(x * {e('float')}) - 1)", lambda: f"root({e('float')} * 1.0)", lambda: f"-(x + {e('float')})"])()
@@ -34,6 +38,8 @@ def expression(luck, kind, depth):
 
 BEGIN = """constant big = 70000
 constant tiny_bit = 0.001
+constant flag = bit(4)
+constant high = bit(31)
 layout thing { int number
     float real
     bool yes }
@@ -268,7 +274,8 @@ def each_number() {
                            (6, "def g() { h() }\ndef h() { g() }"), (6, "def g() -> int { return g() }"), (6, "def g() { map.3.nope = 1 }"), (6, "def g() { when 1 { } }"),
                            (7, "def g() -> int {\n t = 5\n return 1 }"), (6, "def g() { add 0.5 to r }"), (6, "def g() { add 1 to map }"), (6, "def g() { t = 1 + true }"),
                            (6, "def g() { x = (1 + 2 }"), (6, "def g() { t = 1 +* 2 }"), (6, "def g() { map = 3 }"), (6, "def f(int b) -> int { return b }"), (6, "def g() { each map as me { t = 1 } }"),
-                           (6, "def g() -> int { x = 1 }"), (6, "hello"), (6, "def g() { stop 3 }"), (6, "def g() {"), (6, "def g() { t = \"a\" }"), (6, "def g() { $ }"), (7, "def g() { when true { z = 1 }\n t = z }"), (6, "def g() { when = 1 }"), (6, "layout q { int memory }")):
+                           (6, "def g() -> int { x = 1 }"), (6, "hello"), (6, "def g() { stop 3 }"), (6, "def g() {"), (6, "def g() { t = \"a\" }"), (6, "def g() { $ }"), (7, "def g() { when true { z = 1 }\n t = z }"), (6, "def g() { when = 1 }"), (6, "layout q { int memory }"), (6, "constant c = bit(32)"), (6, "def g() { t = 1 with 0.5 }"), (6, "def g() { when true has 1 { } }"),
+                           (6, "memory { s = room for 3 byte }\ndef g() { add quote with 256 to s }")):
             text = self.made(good + code + "\n")
             self.assertRegex(text, r"^line \d+: \w", code)
             with self.assertRaises(CompileError, msg=code) as theirs:

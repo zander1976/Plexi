@@ -25,6 +25,7 @@ from .checker import TOUCHING, find_all
 #   r register or number, f memory.field, m memory, l label, n function, s text in quotes, w word, * any number of registers
 STEPS = {
     "mov": ("r", "r"), "add": ("r", "rr"), "sub": ("r", "rr"), "mul": ("r", "rr"), "div": ("r", "rr"), "rest": ("r", "rr"),
+    "both": ("r", "rr"), "either": ("r", "rr"), "differ": ("r", "rr"), "shift": ("r", "rr"),      # bits. A shift by less than 0 goes down
     "addf": ("r", "rr"), "subf": ("r", "rr"), "mulf": ("r", "rr"), "divf": ("r", "rr"), "negf": ("r", "r"), "root": ("r", "r"),
     "lt": ("r", "rr"), "le": ("r", "rr"), "eq": ("r", "rr"), "ne": ("r", "rr"),
     "ltf": ("r", "rr"), "lef": ("r", "rr"), "eqf": ("r", "rr"), "nef": ("r", "rr"),
@@ -42,7 +43,8 @@ STEPS = {
 }
 # Nobody notices if these did not happen, as long as nobody uses what comes out.
 PURE = {"mov", "add", "sub", "mul", "addf", "subf", "mulf", "divf", "negf", "root", "lt", "le", "eq", "ne", "ltf", "lef", "eqf", "nef", "not", "and", "or",
-        "choose", "luck", "float", "int", "byte", "get", "count", "words", "sametext"}
+        "both", "either", "differ", "shift", "choose", "luck", "float", "int", "byte", "get", "count", "words", "sametext"}
+BITS = {"with": "either", "both_bits": "both", "different_bits": "differ", "shifted": "shift"}
 FLOAT = {"add": "addf", "sub": "subf", "mul": "mulf", "lt": "ltf", "le": "lef", "eq": "eqf", "ne": "nef"}
 
 
@@ -792,6 +794,14 @@ class Lower:
             return [self.one({"divided": "div", "as_float": "float", "as_int": "int", "as_byte": "byte"}.get(name, name), *[a[0] for a in args])]
         if name in ("byte_as_int", "as_bits", "from_bits"):
             return args[0]
+        if name in BITS:
+            return [self.one(BITS[name], *[a[0] for a in args])]
+        if name == "has":
+            return [self.one("eq", self.one("both", args[0][0], args[1][0]), args[1][0])]
+        if name == "without":
+            return [self.one("both", args[0][0], self.one("differ", args[1][0], "-1"))]
+        if name == "bit":                                           # below 0 there is none, and a shift of 0 stays 0
+            return [self.one("shift", self.one("le", "0", args[0][0]), args[0][0])]
         if name == "vec3_of":
             return args[0][:3]
         if name in ("vec4_of", "mat4_of"):

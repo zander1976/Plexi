@@ -91,7 +91,7 @@ def is_keyword(text word) -> bool {
             word == "tell" or word == "told" or word == "announce" or word == "announces" or
             word == "together" or word == "touching" or word == "expects" or word == "promises" or
             word == "find" or word == "nearest" or word == "named" or
-            word == "use" or word == "outside")
+            word == "use" or word == "outside" or word == "has" or word == "with" or word == "without")
 }
 
 

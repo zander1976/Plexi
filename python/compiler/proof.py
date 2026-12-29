@@ -686,6 +686,13 @@ class Follower:
             return z3.fpBVToFP(values[0], FLOAT)
         if node.name == "as_bits":
             raise CannotFollow("it looks at the bits of a float")
+        if node.name in ("has", "with", "without", "both_bits", "different_bits"):
+            a, b = values
+            return {"has": (a & b) == b, "with": a | b, "without": a & ~b, "both_bits": a & b, "different_bits": a ^ b}[node.name]
+        if node.name == "shifted":              # by 32 or more there is nothing left, for z3 too
+            return z3.If(values[1] < 0, z3.LShR(values[0], -values[1]), values[0] << values[1])
+        if node.name == "bit":
+            return z3.If(values[0] < 0, z3.BitVecVal(0, 32), z3.BitVecVal(1, 32) << values[0])
         if node.name == "byte_as_int":
             return z3.ZeroExt(32 - values[0].size(), values[0])
         if node.name == "as_byte":

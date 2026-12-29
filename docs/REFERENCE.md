@@ -621,6 +621,12 @@ functions of its own, and what is called is known before the program runs.
 - `in order bodies as it where kind == is_ball { }` visits only some. After `where`, fields need no `it.`
 - `in order things as it nearest it.depth { }` visits the one with the smallest number first, and `nearest to here within 5` the
   closest one. Who comes, and in which order, is decided before the first one. With the same number, memory decides.
+- **Bits.** `constant is_solid = bit(0)` is a number with only one bit on, and an int has `bit(0)` to `bit(31)`. `traits has is_solid` asks if it is
+  on, `traits with is_solid` is the same number with that bit on, and `traits without is_solid` with it off. They only look, so write
+  `traits = traits with is_solid` to keep it. Asked about more bits at once, `has` wants all of them. A byte works too, with 8 bits.
+  In C these are `(a & b) == b`, `a | b` and `a & ~b`. For the rest there are functions: `both_bits(a, b)` is `a & b`, `different_bits(a, b)` is `a ^ b`,
+  and `shifted(n, 3)` moves all bits 3 up, `shifted(n, -3)` 3 down. Zeros come in, and after 32 places nothing is left.
+  `has` goes with `<` and `==`, `with` and `without` go with `+`. A line that ends with one of these three does not go on, because they can be names.
 - `find bodies as it at i where kind == is_beer nearest apart(me, it.position) { } otherwise { }` finds one: the
   one for which that number is smallest, or the first one without `nearest`.
 - `luck(who, when)` is a number from 0 up to 1. The same question has the same answer, always. So use numbers that

@@ -537,6 +537,27 @@ def two(int a, int code_number) {
     op(code_number)
 }
 
+// WebAssembly shifts by 33 as if it were 1. Here nothing is left then, and by less than 0 it goes the other way.
+def shift(int a) {
+    two(a, 116)
+    value(a)
+    constant_of(0)
+    value(a + 1)
+    op(107)
+    op(118)
+    value(a + 1)
+    constant_of(0)
+    op(78)
+    op(27)                  // up if it is 0 or more, or else down
+    constant_of(0)
+    value(a + 1)
+    constant_of(31)
+    op(106)
+    constant_of(63)
+    op(73)
+    op(27)                  // and that, if it is from -31 to 31
+}
+
 def two_floats(int a, int code_number, bool gives_float) {
     value(a)
     op(190)
@@ -624,6 +645,10 @@ def write_number(int o, int a) {
         when is_word(o, "add") { two(a, 106) }
         when is_word(o, "sub") { two(a, 107) }
         when is_word(o, "mul") { two(a, 108) }
+        when is_word(o, "both") { two(a, 113) }
+        when is_word(o, "either") { two(a, 114) }
+        when is_word(o, "differ") { two(a, 115) }
+        when is_word(o, "shift") { shift(a) }
         when is_word(o, "lt") { two(a, 72) }
         when is_word(o, "le") { two(a, 76) }
         when is_word(o, "eq") { two(a, 70) }

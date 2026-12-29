@@ -51,6 +51,17 @@ MAYBE static inline float as_float_(int32_t x) { return (float)x; }
 MAYBE static inline int32_t as_bits_(float x) { int32_t bits; memcpy(&bits, &x, sizeof bits); return bits; }
 MAYBE static inline float from_bits_(int32_t bits) { float x; memcpy(&x, &bits, sizeof x); return x; }
 MAYBE static inline int32_t byte_as_int_(uint8_t x) { return x; }
+MAYBE static inline bool has_(int32_t a, int32_t b) { return (a & b) == b; }
+MAYBE static inline int32_t with_(int32_t a, int32_t b) { return a | b; }
+MAYBE static inline int32_t without_(int32_t a, int32_t b) { return a & ~b; }
+MAYBE static inline int32_t both_bits_(int32_t a, int32_t b) { return a & b; }
+MAYBE static inline int32_t different_bits_(int32_t a, int32_t b) { return a ^ b; }
+/* Up if by is more than 0, down if it is less. What falls off is gone, and zeros come in. */
+MAYBE static inline int32_t shifted_(int32_t a, int32_t by)
+{
+    return by > 31 || by < -31 ? 0 : (int32_t)(by < 0 ? (uint32_t)a >> -by : (uint32_t)a << by);
+}
+MAYBE static inline int32_t bit_(int32_t which) { return which < 0 ? 0 : shifted_(1, which); }
 MAYBE static inline uint8_t as_byte_(int32_t x) { return x < 0 ? 0 : x > 255 ? 255 : (uint8_t)x; }     /* the nearest there is */
 
 /* Without what is behind the dot. The nearest there is if it does not fit, and 0 if it is not a number. */

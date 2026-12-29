@@ -192,6 +192,15 @@ class Parser:
     def constant(self):
         name = self.name("a constant name")
         self.expect("=")
+        if self.now.text == "bit" and self.after.text == "(":       # constant is_solid = bit(0)
+            self.next()
+            self.expect("(")
+            which = self.next()
+            if which.kind != "int" or int(which.text) > 31:
+                raise CompileError(which.line, "an int has bit(0) to bit(31)")
+            self.expect(")")
+            value = 1 << int(which.text)
+            return tree.Constant(name.text, tree.Number(str(value - (1 << 32) if value >> 31 else value), False, name.line), name.line)
         sign = "-" if self.accept("-") else ""
         if self.now.kind not in ("int", "float"):
             raise CompileError(self.now.line, "a constant must be a plain number")
@@ -546,7 +555,7 @@ class Parser:
 
     # Expressions, loosest binding first
 
-    LEVELS = [["or"], ["and"], ["<", "<=", ">", ">=", "==", "!="], ["+", "-"], ["*", "/"]]
+    LEVELS = [["or"], ["and"], ["<", "<=", ">", ">=", "==", "!=", "has"], ["+", "-", "with", "without"], ["*", "/"]]
 
     def expression(self, level=0):
         if level == len(self.LEVELS):

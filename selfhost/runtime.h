@@ -13,6 +13,10 @@ static inline int32_t do_mov(int32_t a) { return a; }
 static inline int32_t do_add(int32_t a, int32_t b) { return (int32_t)((uint32_t)a + (uint32_t)b); }
 static inline int32_t do_sub(int32_t a, int32_t b) { return (int32_t)((uint32_t)a - (uint32_t)b); }
 static inline int32_t do_mul(int32_t a, int32_t b) { return (int32_t)((uint32_t)a * (uint32_t)b); }
+static inline int32_t do_both(int32_t a, int32_t b) { return a & b; }
+static inline int32_t do_either(int32_t a, int32_t b) { return a | b; }
+static inline int32_t do_differ(int32_t a, int32_t b) { return a ^ b; }
+static inline int32_t do_shift(int32_t a, int32_t by) { return by > 31 || by < -31 ? 0 : (int32_t)(by < 0 ? (uint32_t)a >> -by : (uint32_t)a << by); }
 static inline int32_t do_lt(int32_t a, int32_t b) { return a < b; }
 static inline int32_t do_le(int32_t a, int32_t b) { return a <= b; }
 static inline int32_t do_eq(int32_t a, int32_t b) { return a == b; }

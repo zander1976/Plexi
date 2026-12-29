@@ -1,0 +1,69 @@
+# Doom, and what it asks of our language
+
+We read the source of Doom that id Software gave away (`github.com/id-Software/DOOM`, 45,090 lines in the `.c` files, version 1.10). The question was: how would we make this, and what has to change in the language
+before we can? Nothing was copied, and Doom does not run in our language yet.
+
+## First: what may we do with it?
+
+- **The code** is GPL version 2. Reading and learning is fine. Whoever translates it line by line makes something that falls under the GPL too. So: study it, write our own game, and keep any real port in a repository of its own, with the GPL.
+- **The pictures, sounds and levels** were never given away. The README of Doom says you need the real data. For testing there is Freedoom, made by others to be free. Its licence has to be read before we use it.
+
+## What Doom already does like us
+
+It was written in 1993, and it is closer to us than most games of today.
+
+| in Doom | here |
+|---|---|
+| `D_PostEvent`: all input goes in one row, and is handled once in a tic | `packages/input`. Ben remembered this one right |
+| `ticcmd_t`: what a player does in a tic is a handful of numbers | the one number that `packages/duet` sends |
+| a demo is only those numbers, and the game plays again | the tape. Ours also has files, time and everything else that comes in |
+| network: everybody runs the whole game. `consistancy` compares where a player is, to see if it went wrong | `duet`. Our tape compares *all* memory, and says which part is different |
+| asks for 6 MB at the start and then divides it itself | all memory is there at the start, and named |
+| 967 states in a table say what a monster does next | data, not code. Good for us |
+| `MAXVISSPRITES 128`, `MAXVISPLANES 128`: it says how much there can be | `room for 128 sprite`. We stop with a message instead of drawing something wrong |
+
+## What we would do differently
+
+**1. One thing with 30 fields becomes a few rows.** `mobj_t` has where it is, how it looks, how it thinks, and six pointers to others. Moving needs a few of those, and fetches all of them.
+We would have places, looks and minds as groups of their own, or one group `packed by field`.
+
+**2. Pointers become names.** `target` points at a monster, and when that one dies somebody has to know. Here it is a number with `named by`, and "is it still there?" is a question with an answer.
+
+**3. The rule about who is first goes away.** `P_RunThinkers` goes through all things in a list, and each one changes the world at once. So who was born first shoots first. All dice come from one row of 256 numbers, that everyone
+takes the next one of, in 79 places. That makes it impossible to use two cores. With `each`, messages and `luck(who, when)`, all monsters think at once. **The price:** the old demos of Doom would not play right any more. It would be a game *like* Doom.
+
+**4. Recursion.** It has three functions that call themselves: drawing the tree of walls, looking if a monster sees you, and spreading sound. We made our own of two of those kinds without recursion:
+
+- the tree: a row of what still waits, with the far side below the near side;
+- sound: go through all doors until nothing changes any more. This is how *ants* would do it, and it can run on many cores.
+
+On 200 random trees and 200 random maps they gave exactly the same as functions that call themselves. So for Doom, recursion is not needed.
+
+**5. The tree of walls may go too.** Doom needs it to draw from near to far, once for each wall. A graphics card would turn it around: each of the 320 columns of the screen asks for itself which wall it sees. That is
+`each columns as me`, and no column needs another.
+
+## What is missing in the language
+
+Tried on 29 December, with the compiler.
+
+| what Doom needs | how often | now | what to do |
+|---|---|---|---|
+| **Bits**: `&`, `|`, `<<`, `>>` | shifts alone in 395 lines | **nothing.** The compiler does not know the signs | words may be nicer than signs: `flags has is_shootable`. For the rest, functions `both_bits(a, b)` and `shifted(a, 3)` |
+| **A table in the source** | 967 states, sine, and more | **no.** Only one value for all | read it from a text file at the start, or allow it in `memory` |
+| **Numbers of 2 bytes** | everywhere in the levels | put together from two bytes | a layout that says how a *file* looks, with `short` in it, only for loading |
+| **A picture from memory to the screen** | 64,000 bytes, each frame | the language can give a whole group to C, but the window has no function for it | `raylib.picture(many byte dots, ...)`. Small |
+| **Bits after the dot, exact** (16.16) | `FixedMul`, everywhere | needs 64 bits in between, and we have 32 | floats. They are the same on every computer for us, and that was the reason for 16.16 |
+| **A function in a table** | the states: `A_Chase`, `A_Pain`, 59 of them | no | `choose` with a number. It is longer, and you see all of them at once |
+| **Take the last one off a row** | the row that waits | no. A fixed row and a counter | `take last of waiting as here { }`. We ran into this ourselves |
+
+Not one of these asks for a new way of thinking. Bits, pictures and tables are the three that really stop us.
+
+## The plan
+
+1. Bits, `picture`, tables, and "take the last one". Each is small, and other games want them too.
+2. A room of our own: a level as a drawing in a text file, walls by asking each column. On the cores first, then `on gpu`, with the same answer.
+3. Monsters: a table of states, all thinking at once, and sound that spreads.
+4. Two players with `duet`, and a tape of every game.
+5. Only then, and in a repository of its own: read real levels.
+
+After that, Quake is the next one to read. It is GPL as well, and it asks for other things: a world that is really 3D, and games written in a language of their own that runs on a small machine inside. We have that machine.

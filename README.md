@@ -62,7 +62,7 @@ You need a C compiler and Python 3.11 or newer. A Mac needs nothing else. On Lin
 3. [Reference](docs/REFERENCE.md): all rules and tools
 4. [Vision](docs/VISION.md): all ideas on one page, and which of them really work
 5. [Tiny in tiny](docs/SELFHOST.md): how far it is on its own feet
-6. [Learned](docs/LEARNED.md): what went wrong, and what that taught us. [Proofs](docs/PROOFS.md) and [other languages](docs/LANGUAGES.md) are about just that
+6. [Learned](docs/LEARNED.md): what went wrong, and what that taught us. [Proofs](docs/PROOFS.md) and [other languages](docs/LANGUAGES.md) are about just that. [Doom](docs/DOOM.md) is what we have to learn for that game
 
 ## What it cannot do yet
 

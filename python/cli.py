@@ -1,0 +1,155 @@
+"""tiny: a small language for games
+
+  ./tiny new mygame                  a new game, that works right away
+  ./tiny play examples/keg           play it, and change it while you play
+  ./tiny release examples/keg        a folder to give away
+  ./tiny web examples/jam            one web page with everything in it
+
+  ./tiny record GAME my.tape         play, and keep all that comes in
+  ./tiny watch GAME my.tape          the same again
+  ./tiny replay GAME my.tape         the same without a window: is everything still the same?
+
+  ./tiny add GAME PACKAGE [VERSION]  use a package, from this folder, another one, or git
+  ./tiny packages                    what comes with tiny
+  ./tiny check GAME                  is it right? Nothing is built
+  ./tiny layout FILE                 where everything is in memory
+  ./tiny contract GAME               what is between the files, on one page
+  ./tiny prove GAME                  do functions keep what they promise?
+  ./tiny report GAME                 where the time goes, on your processor
+
+  ./tiny vm PROGRAM "go()"           run it on the slow machine, that shows what every line waits for
+  ./tiny selfhost                    the compiler that is written in tiny compiles itself
+  ./tiny test                        the quick tests. ./tiny test all, ./tiny test timing, or ./tiny test NAME
+
+Also there: choices contest evolve improve lessons machine measure read package. With only a name they say how they work.
+"""
+import runpy
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+PYTHON = HERE / "python"
+TESTS = PYTHON / "tests"
+QUICK = ["stats", "package", "tape", "physics"]            # a few seconds each
+TIMING = ["report", "machine", "evolve", "contest", "gpu", "live", "net", "game"]       # they need the computer for themselves, or look at the clock
+AS_IT_IS = {"layout", "contest", "evolve", "improve", "lessons", "machine", "measure", "prove", "read", "report", "selfhost", "vm", "web", "contract", "package"}
+
+START = """// Move with the arrows. Change something in here while you play, and save it.
+
+use raylib
+
+memory {
+    here = vec3(400, 300, 0)
+    over = bool
+}
+
+def listen() {
+    over = raylib.wants_to_stop()
+    when raylib.is_down("left") { here.x = here.x - 5 }
+    when raylib.is_down("right") { here.x = here.x + 5 }
+    when raylib.is_down("up") { here.y = here.y - 5 }
+    when raylib.is_down("down") { here.y = here.y + 5 }
+}
+
+def draw() {
+    raylib.begin(800, 600, "NAME", vec3(0.1, 0.12, 0.2))
+    raylib.circle(here, 24, vec3(1, 0.7, 0.3))
+    raylib.show()
+}
+"""
+
+
+def run(module, *args):
+    sys.argv = [module, *args]
+    try:
+        runpy.run_module(module, run_name="__main__")
+    except SystemExit as done:
+        return done.code or 0
+    return 0
+
+
+def new(name):
+    from compiler import understand
+    folder = Path(name)
+    if folder.exists():
+        print(f"{folder} is there already")
+        return 1
+    folder.mkdir(parents=True)
+    (folder / "main.tiny").write_text(START.replace("NAME", folder.name))
+    print(f"Made {folder}/main.tiny. Now: ./tiny play {folder}")
+    return 0
+
+
+def check(path):
+    from compiler import CompileError, read_files, understand
+    try:
+        understand(read_files(Path(path)))
+    except CompileError as error:
+        print(f"{error.file or 'main'}.tiny, line {error.line}: {error.message}")
+        return 1
+    print("Nothing is wrong.")
+    return 0
+
+
+def packages():
+    import tomllib
+    for folder in sorted((HERE / "packages").iterdir()):
+        about = folder / "package.toml"
+        if about.exists():
+            print(f"{folder.name:<10} {tomllib.loads(about.read_text()).get('about', '')}")
+    return 0
+
+
+def test(names):
+    every = sorted(p.stem[5:] for p in TESTS.glob("test_*.py"))
+    names = names or ["quick"]
+    wanted = {"quick": QUICK, "timing": TIMING, "all": every, "calm": [n for n in every if n not in TIMING]}.get(names[0], names)
+    bad = []
+    for name in wanted:
+        if name not in every:
+            print(f"there is no test {name}. There are: {', '.join(every)}")
+            return 1
+        print(f"{name:<10}", end=" ", flush=True)
+        extra = names[1:] if names[0] == name else []
+        if extra:
+            wanted[1:] = []
+        done = subprocess.run([sys.executable, str(TESTS / f"test_{name}.py"), *extra], capture_output=True, text=True, cwd=HERE, env={**__import__("os").environ, "PYTHONPATH": str(PYTHON)})
+        print("good" if done.returncode == 0 else "NOT GOOD")
+        if done.returncode:
+            bad.append(name)
+            print(done.stdout[-3000:] + done.stderr[-3000:])
+        if extra:
+            break
+    return len(bad)
+
+
+def main():
+    sys.path.insert(0, str(PYTHON))
+    what, args = sys.argv[1] if len(sys.argv) > 1 else "", sys.argv[2:]
+    if what == "play" and args:
+        return run("play", *args)
+    if what == "release" and len(args) == 1:
+        return run("play", args[0], "release")
+    if what in ("record", "watch", "replay") and len(args) in (2, 3):
+        return run("play", args[0], what, *args[1:])
+    if what == "new" and len(args) == 1:
+        return new(args[0])
+    if what == "check" and len(args) == 1:
+        return check(args[0])
+    if what == "packages":
+        return packages()
+    if what == "add" and len(args) in (2, 3):
+        known = HERE / "packages" / args[1]
+        return run("package", "add", args[0], str(known) if known.exists() else args[1], *args[2:])
+    if what == "test":
+        return test(args)
+    if what in AS_IT_IS:
+        return run(what, *args)
+    print(__doc__, end="")
+    return what != ""
+
+
+if __name__ == "__main__":
+    sys.exit(main())

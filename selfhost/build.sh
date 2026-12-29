@@ -46,5 +46,5 @@ echo "The compiler built itself, and it is the same."
 if cmp -s "$work/again_tiny.c" "$here/seed/tiny.c" && cmp -s "$work/again_to_c.c" "$here/seed/to_c.c"; then
     echo "The seed is up to date."
 else
-    echo "The source is newer than the seed. If all is well: python3 selfhost.py seed"
+    echo "The source is newer than the seed. If all is well: ./tiny selfhost seed"
 fi

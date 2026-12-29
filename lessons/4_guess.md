@@ -45,7 +45,7 @@ number was not what we expected.
 ## In tiny
 
 `where` says who, and not how. With `packed by field` all lives are next to each other, and then clang asks the question for several orcs at once, without a
-jump for each. Packed by item it does not, and the jump stays. `python3 machine.py GAME FILE:LINE` shows which one you got.
+jump for each. Packed by item it does not, and the jump stays. `./tiny machine GAME FILE:LINE` shows which one you got.
 
 ```tiny
 layout orc {

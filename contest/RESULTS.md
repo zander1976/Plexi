@@ -1,6 +1,6 @@
 # Which way is best for what?
 
-Made on 28 December 2026 by the first `contest.py`, that only looked at time. `python3 contest.py table` makes a new one, with a winner for memory, work and one core too. Microseconds, on the computer that ran it. C++ is `std::sort` on one core, and only the sorting itself is timed.
+Made on 28 December 2026 by the first `python/contest.py`, that only looked at time. `./tiny contest table` makes a new one, with a winner for memory, work and one core too. Microseconds, on the computer that ran it. C++ is `std::sort` on one core, and only the sorting itself is timed.
 The ways of tiny also copy the list in and out in that time.
 
 | how many | kind | the best way found | tiny | C++ | GPU net | programs tried |

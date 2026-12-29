@@ -1,0 +1,630 @@
+# Reference
+
+**All ideas on one page, and which of them work: [VISION.md](VISION.md).**
+
+A first version of the language, to test one idea: code says *what*, the memory
+declaration says *where*, and changing *where* cannot change the answer.
+
+    ./tiny play examples/swarm.tiny    play a small game
+    ./tiny play examples/orcs          orcs drink and go crazy, gnomes build things that explode
+    ./tiny play examples/keg           keep orcs away from the beer, and paint your own maps
+    ./tiny play examples/village       gnomes chop trees and build a village in real 3D, and orcs come
+    ./tiny play examples/duel          start it twice: two gnomes, two players, one network
+    ./tiny play examples/learn         a small network learns to paint a gnome, while you watch
+    ./tiny play examples/jam           cars, and three of the same drive away
+    ./tiny play examples/writer        a small language model learns to write tiny, and you look in its head
+    ./tiny play examples/galaxy        twenty thousand stars that all pull each other, on the GPU
+    ./tiny play examples/fireflies     six thousand of them, all following each other
+    ./tiny play examples/crates        ten thousand crates, a plough, and space to blast them
+    ./tiny play examples/pong          play pong, with crates and levels, in nine small files
+    ./tiny play examples/pong.tiny     an earlier pong, all in one file
+    ./tiny layout examples/enemy.tiny    write C to build/ and print the memory layout
+    ./tiny measure                     compare with handwritten C, 10,000 enemies
+    ./tiny measure 1000000             the same with a million
+    ./tiny test tutorial               is everything in TUTORIAL.md true?
+    ./tiny test language               check the language rules
+    ./tiny test lexer                  compare the lexer written in tiny with the Python one
+    ./tiny prove examples/crates       do functions keep what they promise, whatever goes in?
+    ./tiny lessons                     how a computer really works: guess, measure, and why
+    ./tiny read examples/meadow 60     a game as a story, and play it by writing moves
+    ./tiny contract examples/village   what is between the files, on one page
+    ./tiny machine examples/village    what goes to the system, and the instructions for each line
+    ./tiny test prove                  does the prover calculate like the real program?
+    ./tiny report examples/crates      where does the time go, and why?
+    ./tiny test report                 does the report count what really happens?
+    ./tiny contest sort                programs that write themselves compete under one contract. Also: way, pull
+    ./tiny contest team                three jobs at the same moment: which ways work well together?
+    ./tiny test contest                does every one of them keep the contract?
+    ./tiny test writer                 does the language model learn the right thing?
+    python3 bench/gpu.py                   one core, all cores or the GPU: which is fastest for what?
+    ./tiny test gpu                    does the GPU give the same bits as the cores?
+    python3 bench/threads.py               see when running files at the same time helps
+    python3 bench/crates.py                how fast a heap of crates moves, next to handwritten C
+    ./tiny test live                   change a game while it runs, and break it on purpose
+    ./tiny web examples/jam            make one web page of a game, for phones, friends and cars
+    ./tiny test web                    the game on that page is the same, to the last bit
+    ./tiny evolve packages/crowd/example   find what fits a game best
+    ./tiny package                     add packages, and see if they do what they say
+    ./tiny test evolve                 finding the best never changes the game
+    ./tiny test package                wrong ways are found
+    ./tiny test game                   the games play out the same in both packings
+
+Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `python/prove.py`. The older games need SDL2. Village, keg, jam, orcs, fireflies and learn need nothing else on a Mac, and elsewhere raylib. `python/measure.py` also counts cache
+misses if valgrind is installed. `SELFHOST.md` tells how far tiny in tiny is: compiler, slow machine
+and WebAssembly writer are all in tiny and make themselves, but no games yet.
+`TUTORIAL.md` explains the language from the beginning, and `python/tests/test_tutorial.py` checks every example in it.
+`LEARNED.md` is what building games taught us, and what hurts most.
+
+## Change a game while you play it
+
+    ./tiny play examples/crates            play, and edit the files meanwhile
+    ./tiny play examples/crates release    the fastest version, in build/release, to keep or give away
+
+Save a file and the game goes on with it after about 0.2 seconds. That is a quick build. A good one takes
+over a moment later. Nothing is interpreted, and both give exactly the same answers.
+
+- All memory moves along by name. A new field is 0. A renamed one is a new one.
+- `start()` is not done again, so what it sets stays as it was. Press R to start over.
+- With a mistake in the code, the old version keeps running. The mistake is in the terminal and in the title.
+- If the game stops or is stuck, change something. It goes on in a new window, from at most a second before.
+
+`python/live.py` watches and builds. The window (`host/sdl.c`) only knows the game through `host/game.h`, so the game
+can be replaced while the window stays open. `python/tests/test_live.py` tests all this without a window.
+
+## Games
+
+A game never calls the screen or keyboard. It owns `controls`, `boxes` and `score` in memory, and has
+`start()` and `update(float dt)`. `host/sdl.c` fills `controls` before each update and draws `boxes`
+after it. So a game can run without a window, and a test can replay it exactly.
+
+Things tell each other what happened by leaving messages in memory. In `pong.tiny`, physics moves every
+body and writes `touches`: who I am, who I met, what it does to me. Then each rule goes through `touches`
+and reacts to what it cares about. A new rule never means changing physics or another rule.
+
+## How it works
+
+text -> `lexer` -> tokens -> `parser` -> tree -> `checker` -> meaning -> `together` -> meaning -> `emit_c` -> C
+
+Each step is one file. Only `emit_c.py` knows about packing. For memory `on gpu`, `emit_gpu.py` writes the same meaning once more for the GPU, and `host/gpu.m` runs it. `promises.c`, `files.c`, `everything.c`, `matrix.c`, `names.c`, `near.c`, `order.c`, `threads.c`, `each.c` and
+`touching.c` are put in front of
+programs that need them. `bench/` holds the handwritten C.
+
+`python/compiler/middle.py` writes the same meaning as flat text, one small step on each line, and `python/vm.py` runs that. See [the slow machine](#the-slow-machine).
+
+## More than one file
+
+A program is one file, or a folder with a `main.tiny`. `examples/pong` shows how it is meant to be used.
+
+- Memory and functions belong to their file. From another file, write `physics.touches`.
+- Everyone can read memory. Only the file it belongs to can change it.
+- A function with `->` can be called from anywhere. One that changes memory can only be called from its
+  own file, or from main.
+- Layouts and constants are shared by all files.
+
+## Files run by themselves
+
+Nobody has to write the loop of a game. If main has no `update(float dt)`, each file with an `update()` gets its turn, 60 times
+a second, all together. A `start()` runs once. Main only says what is special about this game, and may leave out all of it:
+
+    def listen() { }     before the steps of a frame: what does the player do?
+    def stepped() { }    after each step
+    def draw() { }       after the steps: show it
+
+`main.ticks` counts the steps, and `constant step` is how many seconds one takes. If main has its own `update(float dt)`, or
+something calls the `update()` of a file, then nothing happens by itself. See `python/compiler/clock.py`.
+
+## Messages
+
+Ask a question and you get the answer right away: read `physics.bodies`, or call a function with `->`.
+To change something in another file, send a message. A message is just a layout.
+
+    tell physics jump(is_ball, 0, middle)           one file, please do this
+    announce goal(left_side, is_ball)               anyone who cares, this happened
+
+    when told jump as it { ... }
+    when points announces goal as it where kind == is_ball { ... }
+
+- `update()` is the turn of a file. Its messages are handled first, one kind at a time in the order they
+  are written in the file. Then the rest of `update` runs. Emptying mailboxes and old news is automatic.
+- main must give every file that uses messages its turn in exactly one place.
+- Telling a file something it does not understand is an error before the program runs.
+- 1000 messages of one kind can wait. One more stops the program and says which mailbox is full.
+- Told in one step, handled in the next, if the files run together.
+- News that nobody has read yet disappears at the next turn of the one who announced it. So give everyone
+  a turn every step. The compiler cannot check that, `python/tests/test_game.py` does for pong.
+- `boxes = inbox for 3000 box` is a mailbox you read yourself. The host uses one to draw.
+
+### What comes in is a message too
+
+    use input
+    def listen() { input.listen() }                                         // in main, once in a frame
+
+    when input announces pressed as it where key == key_space { jump() }    // in any file that cares
+
+Keys and clicks come in at one place, and become news. News that comes between two steps waits for the next one, so a key is never missed and never counts twice.
+A file can only announce things in its own turn. There is one exception: main can let it do that before the step, if that file has its turn inside `together` (which is so when files run by themselves).
+
+## Keep everything on a tape
+
+    ./tiny play examples/keg record my.tape         play, and keep everything that comes in
+    ./tiny play examples/keg watch my.tape          the same again
+    ./tiny play examples/keg replay my.tape         the same without a window, as fast as it can
+
+    a frame takes 63.46 microseconds, 64.58 on average, and 1 in 100 takes more than 119.92
+    tape: 1201 frames, all the same
+
+A game does not have to do anything for this. A program in tiny has only a few doors: what is `outside`, files, the buttons and how long a frame took. The compiler knows all of them, so
+it can write down every answer. Give the same answers again, and the same things happen, to the last bit, also with many cores and the GPU.
+
+- Change the program, and play the tape again: `different from frame 812 on: orcs`. So you can make something faster and *know* that it still does the same, in a game that somebody really played.
+- A game that stopped with an error stops again at the same place, as often as you like.
+- The tape has the files in it that were read, and playing it never changes yours.
+- A program that asks things in another order still understands the tape. What the tape does not know becomes 0, and it says how often.
+- How memory is packed does not matter. A new or other field does: then that memory is different from the start.
+
+## With somebody else
+
+    use duet                                            // examples/duel has all of it, in three small files
+
+`packages/net` sends small messages to one other computer. `packages/duet` makes a game for two of that: both run the whole game, and only tell each other which buttons they press. That works because
+tiny gives the same answer to the same question everywhere. The tape works with it too, so you can play a game for two again, alone.
+It was tried with two programs on one Mac, over a line that lost one in three messages. Two different computers were not tried yet. Nothing is secret, and there is no way through a router.
+
+## Stories
+
+A story is a function that takes time:
+
+```
+story drink(int who) {
+    orcs.mood = drinking named who
+    wait 2                                          // seconds
+    take 0.5 as far { orcs.tilt = far named who }   // every step for half a second, and far goes from 0 to 1
+    wait until count(beers) > 0
+    wait sing(who)                                  // until that story is over
+}
+...
+drink(it.number)                                    // begins one, and does not wait for it
+```
+
+There is no thread and no hidden stack. A story that is running is one item in a group with its name. So `count(drink)`
+says how many there are, `find drink as it where who == 7` finds one, `remove drink where who == 7` stops it, and
+`save everything` saves it in the middle of a sentence. In `examples/jam`, "wait until all cars have stopped" is
+`count(slide) == 0 and count(drop) == 0`.
+
+- Stories move once a step, in the turn of their file, after its messages. Only that file can begin them.
+- What a story sets stays known in all of it. Each name has one type.
+- A story cannot wait while it goes through a group. Give each of them a story of its own.
+- If the source changes while you play, a story goes on at the same line. If that line is gone, it ends.
+- `wait` and `take` are only special inside a story. To wait for seconds there must be a constant `step`.
+
+## A world that looks 3D
+
+`examples/keg` is a tower defence game. The world is flat with heights: a place is a column, a row and how high. One function,
+`hand.seen_at`, says where that is on the screen. The rest is order: what is further to the front is drawn later.
+
+    in order things as it nearest it.depth { draw_thing(it.kind, it.which) }
+
+Everything is made of flat pieces in one group, and raylib gets that group with one call. A map is a drawing made of letters in
+`examples/keg/maps`. The button "paint" in the game changes it with a mouse or a finger, and "save" writes that file.
+The camera is one step at the end: `pieces.a = pieces.a * zoom + corner`, and the same for the other three corners. The rest of
+the game draws the whole world and does not know that you only see a part. A map can be 64 by 64. Pull it with a finger or the
+mouse, zoom with a wheel or two fingers, or tap the small map.
+
+Orcs find their way without searching: each place knows how far it is from the beer, so an orc looks at the eight places
+around him. That is worked out again only if something is built. `bench/watch_keg.c` is a robot that plays it with a finger.
+
+## Real 3D
+
+A `mat4` says where something is and how it stands. It has four columns, and each has a name for what it means:
+
+    m.right    m.up    m.back       which way those sides point, and how big it is that way
+    m.place                         where it is
+    m.place.x                       a number, and m.3.0 is the same one: column first, then row
+    m.i.j                           any of them, in a loop. Wrong numbers stop the program with the line
+
+`a * b` puts one after the other, and the rightmost happens first. `m * v` moves a `vec3` along, as a place. For a way instead of
+a place, use `vec3(m * vec4(v, 0))`. A `vec4` has x, y, z and w. The fourth row (`m.3.3`, or `m.place_w`) is only there for a lens.
+So `m * v` with a `vec3` leaves that row out, and with a `vec4` you get everything.
+
+`use space` has what makes them: `moved`, `turned`, `sized`, `facing`, `seen_from`, `lens` and `undone`, all written in tiny. Turns are
+whole turns, so 0.25 is a quarter. Its sine is its own, because the one of the computer is not the same everywhere.
+
+    arm = body * space.moved(shoulder) * space.turned(sideways, swing)
+    raylib.solids(camera.view, screen.sides)        // what is behind something else is hidden
+
+In `examples/village` everything is a block with one `mat4`. If a gnome turns, his arms and hat come along, because they are made as
+`gnome * something`. An orc or gnome himself needs no matrix, only a place and a way he looks. The matrix is made to draw him.
+
+## On a web page
+
+`./tiny web examples/jam` makes `build/web/jam.html`: one file with the game, its pictures and its sounds. It needs no
+server. `serve` shows it to everything on your network. It is the same game to the last bit, only on one core. What it asks
+from the page is in `host/web/web.c`, and that is six small functions. A package works there if it has a `web` file.
+
+## Each
+
+A loop over a group goes one by one, even if the order does not matter. `each` says that it does not:
+
+```
+memory { flies = room for 10000 fly, near by place and color }
+
+each flies as me at i where tired < 1 {
+    wanted = next_color(color)
+    find flies as other where color == wanted nearest to place within 80 { goal = other.place }
+    place = place + (goal - place) * 0.1
+    when me.tired > 0.9 { announce yawn(place) }
+}
+```
+
+All of them do this at once, on as many cores as help. Inside, a bare name is a field of the item itself.
+
+- Everyone sees all others as they were before this began, so it never matters who is first.
+- An item can only change its own fields. That is why no locks are needed.
+- It can send messages and `add` new items. They arrive in the order of the items, whatever the cores did.
+- To reach another item of its own group, it can `tell` its own file. That arrives in the next turn. A crazy orc in
+  `examples/keg` hits others that way.
+- It can only use functions with `->`. So everything that changes is visible right there.
+
+`near by place` says where a thing is, so `nearest to` does not have to look at everyone. `near by place and kind` also finds
+what is rare without looking everywhere. Both only change how long it takes (`-DTINY_NEAR=0` looks at all). In a frame with
+6,000 fireflies that all look for each other, this took 45 ms for looking at all on one core, and takes 0.22 ms now.
+
+## On the GPU
+
+```
+memory { all = 20000 star, packed by field, on gpu }
+```
+
+That is all. `each`, and a change of a whole group like `all.place = all.place + all.speed * step`, already say that every item can go at once, and
+that is what a GPU does. The code stays the same, and so does the answer, to the last bit. So tiny can try the cores and the GPU while the
+game runs, and let the fastest do it. It looks again now and then.
+
+- A trip to the GPU takes about 0.1 ms, however small the work is. So few things, or simple things, stay on the cores.
+- Changes that come right behind each other go in one trip, also in a `count`. If one of them goes wrong, those before it have happened, and the cores go on from there.
+- `tiny.py` tells which lines may go, and why others stay: sending, adding, putting in order, text, and what touches what are for the cores.
+- If something is wrong (an item that is not there, a broken promise), the GPU changes nothing. The cores do it again and tell you.
+- Numbers closer to 0 than 1.2e-38 are 0 in a program with memory `on gpu`, on the cores too, because a GPU has none of those. In a web page they are still there.
+- `-DTINY_GPU=0` never uses it, `-DTINY_GPU=1` always. It needs a Mac. Everywhere else the cores do it.
+- `python/report.py`, `python/machine.py` and `python/evolve.py` only look at the cores for now.
+
+One step on an M4 Max, in milliseconds (`bench/gpu.py`, and `examples/galaxy`):
+
+| | one core | all cores | GPU |
+|---|---|---|---|
+| move 1,000,000 things | 0.48 | 0.10 | 0.24 |
+| 200 sums for each of 1,000,000 | 64 | 5.9 | 0.34 |
+| 100,000 look for the nearest | 47 | 4.1 | 1.8 |
+| 16,000 all pull each other | 188 | 16 | 4.8 |
+
+## At the same time
+
+    together {
+        paddles.update()
+        ball.update()
+        physics.update()
+    }
+
+- Every file sees its own memory as it is now, and all others as they were when the block began.
+- Messages arrive when the block is done. News can be read from the next block on.
+- So the order inside does not matter, and the answer is the same with or without threads. The program
+  times itself and only uses threads if they can save more than 50 microseconds.
+- What you know about others is one step old. Say what must change (`push`), not what it must become.
+  Setting the speed of a ball to what it was a step ago would undo a bounce.
+- Memory that is read by one file while its owner changes it is copied first. `tiny.py` lists what.
+
+## Many cores in one file
+
+There is nothing to write for this. `bodies.position = moved(bodies.position, bodies.velocity)` says what
+happens to every body, and no body has to wait for another. So the program cuts the group in pieces and
+gives them to whoever is free, if it was slow enough last time to be worth it.
+
+`in order`, and `sum` of a whole group, still happen one after another. Adding floats in another order gives
+another answer.
+
+## Touching
+
+Say once, where the memory is made, which fields hold the middle and how far it is to the edges:
+
+    bodies = room for 10000 body, packed by field, touching by position and half
+
+Then ask. For each body, over all others that touch it:
+
+    bodies.shoved = sum(shove(bodies, touching bodies))
+    bodies.friends = count(touching bodies)
+
+Or go through the pairs, one after another. Each pair comes once, the one earlier in memory first:
+
+    in order touching bodies as a at i and b at j { ... }
+
+- `shove(me, other)` says what the other does to me. The other works out its own side. So every body only
+  changes itself, and cores never get in each other's way. The price is that each pair is worked out twice.
+- The answer is exactly what comparing all with all in order would give. How it is found is not your problem.
+- Things that only just meet at the edge do not touch. Flat things (size 0 along z) touch if they have the
+  same z, so other values of z are other layers.
+- Only the file that owns a group can ask what touches in it.
+- One huge thing among many small ones is fine, like a wall. Many different sizes work, but slower.
+
+On an M4 Max, one step of 10,000 crates in a heap takes 1.4 ms on one core and about 0.7 to 1.1 ms on all.
+Handwritten C on one core takes 0.6 ms, because it works out each pair once. With 100,000 crates tiny takes
+4.4 ms and that C 6.6 ms.
+
+## Names that last
+
+Physics knows where an orc is, `orcs` knows how drunk he is. Where he sits in memory can change, his number never does.
+So memory says what the name of a thing is, and everyone can ask for it:
+
+```
+memory {
+    bodies = room for 600 body, packed by field, named by kind and number
+}
+...
+find physics.bodies as him named is_orc, it.number { ... } otherwise { ... }
+bodies.wanted = it.wanted named it.kind, it.number
+remove bodies named it.kind, it.number
+```
+
+A name is one, two or three ints. After `named` comes your own value, never a field of what you look for. A `where` can
+still follow. If two things have the same name, `find` takes the first one, and the other two take all.
+
+It gives exactly what looking at all of them in order gives (`-DTINY_NAMES=0` does that, and the tests compare), only
+sooner. `python3 bench/many_orcs.py` shows how much that and `near by` help, see below.
+
+## Outside
+
+`tiny` cannot do everything, and C can. Say what is there, and what it is called:
+
+```
+outside raylib {
+    def circle(vec3 middle, float size, vec3 color)
+    def mouse() -> vec3
+}
+```
+
+A game that says `use raylib` gets the package in `packages/raylib`, and then `raylib.circle(here, 20, red)` draws one.
+The function in C is `raylib_circle`. The compiler writes `outside_raylib.h` from what the source says, so if the two
+disagree, it does not build. `package.toml` says which C files belong to it and what has to be installed.
+
+- C can do anything, so nothing that we promise holds there. That is why a function with `->` cannot go outside, and
+  nothing that runs `together` can. Remember what has to happen, and do it when the world stands still. See
+  `examples/orcs/sounds.tiny`.
+- Outside understands int, float, bool, vec3, vec4, mat4 and text. Text can be a `part` of memory, and C gets a copy.
+- `def quads(many quad all)` gives C a whole group with one call: `raylib.quads(screen.pieces)`. In C that is a pointer and a
+  count, and nothing is copied. The group must be packed by item.
+- A game without `boxes` finds its own way to the screen. `python/play.py` calls `start()` and then `update(dt)`, until `over`
+  in the memory of main is not 0. If `again` is not 0 while you edit, it starts over.
+- The package raylib has no opening or loading: say what you want to see and hear each frame. So it also works when
+  the game changes while you play.
+- On a Mac, `packages/raylib/mac.m` does the same work with Metal, and nothing has to be installed. No game knows the difference, and
+  a rehearsal has the same checksum. `TINY_RAYLIB=1 ./tiny play ...` still uses raylib. A package can have more ways like that:
+  `code`, `mac`, `silent` and `web` in its `package.toml`.
+- `TINY_SILENT=1 ./tiny play ...` uses the silent version of a package, without a window. Tests do that too.
+
+## Packages, and more than one way to do something
+
+    ./tiny package add examples/mygame https://somewhere/dice.git v1.2
+    ./tiny package look packages/crowd
+    ./tiny package try packages/crowd
+
+A package is a folder with one `.tiny` file. It comes from a folder or from git, at one exact commit, and
+`packages/lock.toml` in the game remembers which. There is no website that knows them all. Because `tiny` has no other way
+out than `load`, `save` and `outside`, `look` can say what a package can reach before you use it: "reads files", "runs C
+code", or nothing at all. C code can do anything, so only add that from people you trust.
+
+A package can be a contract. `crowd.tiny` finds the closest one of a kind by looking at everyone, so anyone can see it is
+right. The files in `ways` do the same, smarter. `trial.tiny` gives them all a hard time, and every answer must be the
+same to the last bit. So any way can be used in any game, and it does not matter who wrote it, a person or an LLM.
+
+`./tiny evolve GAME` then finds what fits a game: the way of each package, how memory is packed, how many cores, and
+more. You say what counts: `fast`, `smooth`, `battery` or `memory`. The result goes in `chosen.toml`, and never changes
+what happens in the game. In `packages/crowd/example`, a frame with
+6,000 fireflies goes from 45 ms to 1.1 ms on an M4 Max, not counting the drawing itself.
+
+## Contests, and more than one way to win
+
+A contract in `contest/` says what goes in and what has to come out, and nothing about how. There are three: `sort` (the same list, in order), `way` (how many
+steps to the closest beer, for each place of a map) and `pull` (everyone pulls everyone). `./tiny contest sort` makes programs from genes, all of them
+ordinary tiny. The contract throws out what is wrong, and the good ones have children.
+
+There is not one winner, because "the best" depends on what you have little of: `fastest`, `least memory`, `least work` (of all cores added up, that is what
+empties a battery), `one core`, and `balanced`. For each child we first pick what counts, so good ones of every sort stay alive. Their source is in `build/contest/`.
+
+`./tiny contest team` runs all three jobs at the same moment, and looks for who fits with whom. What counts is when the last one is done. You can say what
+there is: `team cores 6 memory 24`, or that work counts: `team battery`. What came out is in [contest/TEAM.md](../contest/TEAM.md).
+
+- Put a file with the right `def` in `contest/ways/NAME/`, and it competes too. It does not matter who wrote it.
+- Times mean nothing when a computer is busy, so a contest waits until it is quiet, at most 20 minutes (`CONTEST_WAITS=60` for longer), and tells you if it gave up.
+- In a team they are programs of their own that begin at the same moment, not yet files of one program. And how much of the GPU or of the way to memory they use is not
+  counted apart. It only shows in the time.
+
+## The slow machine
+
+A clock says how long something takes. It does not say why. `python/vm.py` runs a program one small step at a time on a machine that we made ourselves, and shows what
+every line waits for. An AI can read it too, with `--json`.
+
+```
+./tiny vm examples/meadow "start()" "one_step()"            what takes the time in the last one, and because of what
+./tiny vm examples/meadow "start()" --text                  the program in our language in the middle. Change it, and run the .middle file
+./tiny vm contest/way.tiny "fill(0, 1)" "is_right()" --stop main:57       stop at a line, and show all names
+        --fetches 20        what came from far away, one by one
+        --pack map by field try another packing. The answer cannot change, only the fetches
+        --cores 6   --gpu   pretend
+        --beside PROGRAM "f()"      two programs at once: who throws whose memory out of the cache?
+```
+
+    def visit "visit" (i steps) -> () in main
+      @66
+        check map i                     stops if there is no row i
+        %1 = get map.ground i           a fetch. Memory has a name, a row and a field here, and no address
+        %2 = ne %1 1
+        unless %2 go L2                 a jump, so a core has to guess
+
+It pretends to have the caches of a fast core of an M4 Max (128 KB of its own, 16 MB for six cores), a guesser for jumps, and a clock that knows which step
+needs what. What it is good for: the flood in `python/contest.py way` seemed to wait for memory. The machine said no, it is one `when` that goes either way, and the
+core guesses wrong 380,000 times. `contest/ways/way/no_guess.tiny` leaves nothing to guess, and takes 1.2 ms instead of 2.7.
+
+- **The answer is exact.** Ten games give the same bits as the C, and the same words when something is wrong. Programs from genes keep their contract (`python/tests/test_vm.py`).
+- **Its clock is a guess.** For 118 programs on one core that were not used to set it: half were within 1.3 times the real time, nine of ten within 1.8, and the worst was 2.8 times off.
+  It put them in nearly the right order (0.93, where 1 is perfect). Of two programs that are close it can name the wrong one, and it did. So it says where to look, and `python/contest.py` decides.
+- With more cores, its time was never compared with a real clock. The time of a GPU it does not know at all, only the number of trips.
+- C does several rows at once in simple loops. The machine does not, so those look too slow. Where a program finds things with notes (`near by`, `named by`, touching) it looks
+  at all of them. The report says at which lines.
+- It does not write files, `load everything` does not work, and everything outside answers 0. The sizes and speeds are of one Mac: `bench/waiting.c` measures them.
+
+## Somebody who keeps trying
+
+`python/improve.py` is for a person or an AI that sits with a contest for a while. `./tiny improve sort brief` prints the contract, the best way so far, what it waits for, and what was tried before.
+`./tiny improve sort judge FILE "the idea"` says if a new way is right and faster. If so it is kept in `contest/ways/`, and either way it goes in the diary next to it.
+`./tiny improve sort ask COMMAND 10` does that ten times with whatever command you give it. It sends nothing anywhere by itself.
+
+- What comes back is not trusted. It runs on the slow machine first, so it cannot hang the computer, touch files or ask anything outside. And it may not change the question: a sorter that
+  makes all numbers 0, and also what the contract remembers, is thrown out.
+- What counts is all kinds of lists together, where twice as fast on one is worth as much as on any other. Less than 2 percent is not kept, because that can be luck.
+
+## Promises
+
+    def between(float x, float low, float high) -> float {
+        expects low <= high
+        promises result >= low and result <= high
+        ...
+    }
+
+`expects` is what must be true of what goes in, and `promises` is what is then true of what comes out. They come
+first in a function. In a promise, `result` is what is returned, a param is what came in, even if the function
+changed it, and `before(count(bodies))` is how something was when the function began.
+
+They are used three times:
+1. While you play. The program stops at the first one that is broken, and shows the values. If a function gets
+   what it does not expect, that is the mistake of the line that called it, so that line is named.
+   A release leaves these checks out. Then nothing is checked, so play first.
+2. `python/prove.py` tries 300,000 inputs, and makes what breaks a promise as simple as it can.
+3. `python/prove.py` then looks for a proof that no input can break it, also for everything it calls. The proof is about
+   the real program: floats that round and ints that wrap around.
+
+What a proof does not say: that you promised the right thing, or that floats that are infinite or not a number
+are fine when they go in. It cannot follow memory, loops or text yet, and it can run out of time. Then it says so.
+
+A file can promise something about its memory in a `contract`, also about every item, like `all.health > 0`. `python/prove.py` then looks if every turn of that
+file keeps it, whatever others say. That is enough for the whole game, see [PROOFS.md](PROOFS.md). All ten promises of `examples/village` are proven.
+
+## To write better C, too
+
+`lessons/` has seven short pages. Each has two ways in C to get the same answer. You guess which one is faster, your own computer measures it, and then the page
+says why, what to take along to C, and how tiny makes you think about it. For example: following pointers through a mixed list was more than 100 times
+slower here than walking through an array.
+
+`python/machine.py GAME FILE:LINE` shows one line three times: in tiny, in C, and as instructions with what they mean.
+
+## When two things meet
+
+    when wolves.all as wolf meets nearest sheep.all as sheep within 12 where wolf.is_hungry {
+        tell wolves catches(wolf.number, sheep.number)
+    }
+
+This is in a third file, so wolves and sheep do not have to know each other. `examples/meadow` is a small game that is made like this, with a contract
+in every file. Two functions can have one name if they are for different kinds of things: `fear_of(dog it)` and `fear_of(wolf it)`.
+
+## The report
+
+    ./tiny report examples/crates
+
+It is for people, and for an LLM that wants to make a game faster. It says how long a frame takes, which lines
+take that time, which memory each line really uses, and whether packing something the other way is faster.
+
+- Time for each line is measured by the processor, through the tools of Xcode.
+- Cache misses for each line are not something macOS gives away. So clang tells about every access that is left
+  after optimizing, and `host/memory.c` follows those through a model of the cache. That gives the same numbers
+  every time. The accesses are real, the cache is a model.
+- An idea is safe to try: packing can never change the answer, and for other changes there are the tests,
+  the checksum of a game without a window, and the promises.
+
+## Files
+
+    load drawing from "levels/", number, ".txt" otherwise { ... }
+    save bodies to "saved/bodies" otherwise { ... }
+    save everything to "saved/quick" otherwise { ... }
+
+- Works for a group, one single thing, or `everything`. Bytes stay as they are, so those can be text.
+- `add "hello" to out` puts all letters behind each other in a `room for` bytes. That is how a program makes text, and `save` writes it.
+- A file name is text and ints behind each other. A game runs in its own folder, so start from there.
+- If anything is wrong, `otherwise` runs and memory has not changed. The file can be missing, too big, damaged,
+  or made for other fields. Those last two are also reported.
+- What is in a file does not depend on packing. Change the packing and old files still work. Change the fields
+  and they do not, except in a file with `everything`: there all memory and all fields are found by name.
+- `everything` is all memory of all files, also messages that still wait. Go back to it and the same
+  things happen again, exactly. Only main can do this.
+- Nothing can be saved inside `together`, because another file could be loading it. Loading is fine.
+- A file only gets its name when it is complete. So a crash while saving leaves the old one.
+
+The levels of pong are drawings in `examples/pong/levels`. For a new one, add a file with the next number.
+
+## How long memory lives
+
+There is no stack and no heap to think about. All memory that you name is there from the start, with a place you can look up, and so are the
+tables that `named by`, `near by` and `touching by` use. `tiny.py` prints the total. Files, sorting more than 32 things, what touches what, and
+messages from many cores do use the heap of C, because nobody knows how much that will be. Most of that is kept and
+used again. What can end is a
+time: a level, a menu, a step. So memory can say for how long it is.
+
+    memory { best = int }                           // as long as the program runs
+    memory level {                                  // until you say: clear level
+        orcs  = room for 500 orc
+        lives = int(3)
+    }
+    memory step { seen = room for 100 int }         // empty again each time update() begins
+
+`clear level` empties all rooms in it and makes the rest what it was in the beginning, so `lives` is 3 again. Nothing has to be given
+back, nothing can be forgotten, and nothing can be used after it is gone, because there are no pointers to it.
+
+## A dot before a function
+
+`here.length()` is `length(here)`, and `v.scaled(2).scaled(3).x` works too. The function is looked for in this file, in the file where
+that layout was made, in a file with its name, and in the packages that this file or main uses. It is only another way to write it: a layout has no
+functions of its own, and what is called is known before the program runs.
+
+## Rules
+
+- A name is a value. There are no pointers.
+- A function written for one item runs on each item when given many.
+- A function with `->` returns a value and cannot change memory.
+- A function without `->` may change memory. If it does, only its own file and main can call it.
+- The right side is worked out before memory changes.
+- `e = entity` makes an empty one: everything in it is 0. Then `e.pos = vec3(1, 2, 3)`, or `e.pos.y = 2` for only one part.
+- `count i from 1 to 4 { }` gives 1, 2, 3 and 4. `count i below 4 { }` gives 0, 1, 2 and 3, like places in memory. How far it goes is
+  decided once, before the first round, so it always ends. A story can `wait` in it.
+- A line that ends with something like `+`, `,`, `=`, `and` or `not` is not finished, and goes on in the next one. So does all in `( )`.
+- Any word can be a name, also `room`, `to` or `part`, except these: `and or not where when otherwise return layout memory def
+  constant choose`, the types, and `true` and `false`. A variable can also have the name of a function, a layout or a file.
+- A dot goes inside. After an array: a number, a variable or a field.
+- If a field and a variable share a name, it is an error.
+
+- `room for 100 token` starts empty. `add token(...) to tokens` fills it. If it is full, the program stops.
+- `in order source as letter at place { }` visits items one after another. That group cannot
+  grow or shrink meanwhile.
+- `in order bodies as it where kind == is_ball { }` visits only some. After `where`, fields need no `it.`
+- `in order things as it nearest it.depth { }` visits the one with the smallest number first, and `nearest to here within 5` the
+  closest one. Who comes, and in which order, is decided before the first one. With the same number, memory decides.
+- `find bodies as it at i where kind == is_beer nearest apart(me, it.position) { } otherwise { }` finds one: the
+  one for which that number is smallest, or the first one without `nearest`.
+- `luck(who, when)` is a number from 0 up to 1. The same question has the same answer, always. So use numbers that
+  are different each time you want new luck. `root(x)`, `as_float(n)` and `as_int(x)` exist too.
+- `as_int(letter)` is the number of a byte, and `as_byte(n)` makes one, or the nearest there is.
+- `as_bits(x)` gives the 32 bits of a float as an int, and `from_bits(n)` makes a float of them again.
+- A file name can come from memory: `load level from part(path, 0, count(path))`.
+- `true` and `false` are bools. A bool can be a field or in memory, like `is_open = bool(true)`.
+- `7 / 2` is 3. Dividing ints rounds down, also below 0, so `-1 / 8` is -1. `rest(7, 2)` is what is left, 1. Dividing by 0
+  stops the program with the line, and `python/prove.py` can show that it never happens.
+- `choose` runs the first `when` that is true, and needs an `otherwise`. A single `when` can stand alone.
+- `repeat until question { }` asks before every round. Nothing stops it if the answer is never yes. To count, use `count`.
+- `clear touches` empties a group.
+- `part(source, start, length)` looks at bytes without copying. It can only be compared, or given
+  to a function that returns a value, so it can never outlive what it looks at.
+- A variable first set inside `{ }` is gone after the `}`.
+
+In a `where`, anything that is the same for every item is worked out once, before the loop,
+including index checks.
+
+## Not built yet
+
+A compiler in tiny for all of tiny: the one in `selfhost/` knows a part. Printing, recursion with a limit, `many` for functions in tiny, and scratch memory.
+In 3D: pictures on things, shapes from a file, smooth light and real shadows. Everything has one flat color.
+Int overflow wraps around silently.

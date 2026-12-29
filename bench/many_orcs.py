@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE / "python"))
 from compiler import checker, compile_text, read_files, understand  # noqa: E402
 from play import build_outside  # noqa: E402
 

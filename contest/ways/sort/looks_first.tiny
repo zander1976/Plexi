@@ -1,0 +1,85 @@
+// Written by an AI (Claude), after the brief of improve.py. In one_read each of the three turns takes about as long as the others. But the lists of the
+// contest are often small numbers, and then the last turn, or the last two, only copy. The counts are known before anything moves, so this looks at
+// them first. With two turns the numbers come back where they were by themselves.
+
+memory {
+    half1 = LENGTH int
+    half2 = LENGTH int
+    low   = 2048 int
+    middle = 2048 int
+    high  = 1024 int
+}
+
+def sort() {
+    low = 0
+    middle = 0
+    high = 0
+    in order list as it {
+        a = rest(it.is, 2048)
+        b = rest(it.is / 2048, 2048)
+        c = it.is / 4194304 + 512                   // the sign is in this one
+        low.a = low.a + 1
+        middle.b = middle.b + 1
+        high.c = high.c + 1
+    }
+    first = list.0.is
+    b = rest(first / 2048, 2048)
+    c = first / 4194304 + 512
+    same_middle = middle.b == LENGTH                // everybody has this digit, so moving by it changes nothing
+    same_high = high.c == LENGTH
+    sum1 = 0
+    sum2 = 0
+    sum3 = 0
+    count k below 2048 {
+        many = low.k
+        low.k = sum1
+        sum1 = sum1 + many
+        many = middle.k
+        middle.k = sum2
+        sum2 = sum2 + many
+    }
+    count k below 1024 {
+        many = high.k
+        high.k = sum3
+        sum3 = sum3 + many
+    }
+    choose {
+        when same_high and same_middle {
+            by_low()
+            in order half1 as x at i { list.i.is = x }
+        }
+        when same_high {
+            by_low()
+            in order half1 as x {
+                b = rest(x / 2048, 2048)
+                goes = middle.b
+                middle.b = goes + 1
+                list.goes.is = x
+            }
+        }
+        otherwise {
+            by_low()
+            in order half1 as x {
+                b = rest(x / 2048, 2048)
+                goes = middle.b
+                middle.b = goes + 1
+                half2.goes = x
+            }
+            in order half2 as x {
+                c = x / 4194304 + 512
+                goes = high.c
+                high.c = goes + 1
+                list.goes.is = x
+            }
+        }
+    }
+}
+
+def by_low() {
+    in order list as it {
+        a = rest(it.is, 2048)
+        goes = low.a
+        low.a = goes + 1
+        half1.goes = it.is
+    }
+}

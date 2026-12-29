@@ -432,6 +432,16 @@ core guesses wrong 380,000 times. `contest/ways/way/no_guess.tiny` leaves nothin
   at all of them. The report says at which lines.
 - It does not write files, `load everything` does not work, and everything outside answers 0. The sizes and speeds are of one Mac: `bench/waiting.c` measures them.
 
+## Somebody who keeps trying
+
+`improve.py` is for a person or an AI that sits with a contest for a while. `python3 improve.py sort brief` prints the contract, the best way so far, what it waits for, and what was tried before.
+`python3 improve.py sort judge FILE "the idea"` says if a new way is right and faster. If so it is kept in `contest/ways/`, and either way it goes in the diary next to it.
+`python3 improve.py sort ask COMMAND 10` does that ten times with whatever command you give it. It sends nothing anywhere by itself.
+
+- What comes back is not trusted. It runs on the slow machine first, so it cannot hang the computer, touch files or ask anything outside. And it may not change the question: a sorter that
+  makes all numbers 0, and also what the contract remembers, is thrown out.
+- What counts is all kinds of lists together, where twice as fast on one is worth as much as on any other. Less than 2 percent is not kept, because that can be luck.
+
 ## Promises
 
     def between(float x, float low, float high) -> float {

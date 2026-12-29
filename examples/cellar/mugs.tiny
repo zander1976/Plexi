@@ -1,0 +1,61 @@
+// Everything that flies. A mug and who is hit by it both ask the same question about the same moment, so they always agree.
+
+layout mug {
+    vec3  place
+    vec3  speed
+    int   whose                         // a gnome, or -1 for an orc
+    int   age
+}
+layout splash {                         // what is left of a mug, for a moment
+    vec3 place
+    int  age
+}
+
+memory {
+    mugs     = room for 200 mug
+    splashes = room for 200 splash
+}
+
+def start() {
+    clear mugs
+    clear splashes
+}
+
+def is_near(vec3 a, vec3 b) -> bool {
+    apart = a - b
+    return apart.x * apart.x + apart.y * apart.y < 0.12
+}
+
+def hits_orc(vec3 place) -> bool {
+    found = false
+    in order orcs.orcs as it where life > 0 { when is_near(it.place, place) { found = true } }
+    return found
+}
+
+def hero_hit_by(vec3 place) -> int {
+    found = -1
+    in order heroes.heroes as it at who where is_here and beer > 0 { when is_near(it.place, place) { found = who } }
+    return found
+}
+
+def update() {
+    each mugs as it {
+        next = it.place + it.speed * step
+        age = it.age + 1
+        hero = -1
+        when it.whose < 0 { hero = hero_hit_by(it.place) }
+        ends = hero >= 0 or it.whose >= 0 and hits_orc(it.place) or not level.is_open(next)
+        when hero >= 0 { tell heroes ouch(hero) }
+        when ends {
+            tell level noise_there(it.place, 6)
+            add splash(it.place, 0) to splashes
+            age = 1000
+        }
+        when not ends { place = next }
+    }
+    remove mugs where age >= 300
+    each splashes as it { age = it.age + 1 }
+    remove splashes where age > 14
+}
+
+when told mug as it { add it to mugs }

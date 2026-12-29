@@ -1,0 +1,376 @@
+// All pictures. 256 colors: 16 kinds, and each of them from nearly black to bright. A byte is one color: kind * 16 + how bright.
+// So making something darker never needs a new color, only a smaller number in the last 4 bits.
+
+constant gray   = 0
+constant brown  = 1
+constant green  = 2
+constant red    = 3
+constant yellow = 4
+constant blue   = 5
+constant skin   = 6
+constant moss   = 7
+constant wood   = 8
+constant fire   = 9
+
+constant wall_side = 64                      // of a picture on a wall
+constant dots_in_wall = 4096
+
+table kinds_of_color of vec3 {          // the brightest one
+    vec3(0.85, 0.85, 0.9)
+    vec3(0.8, 0.5, 0.28)
+    vec3(0.5, 0.85, 0.3)
+    vec3(1, 0.2, 0.15)
+    vec3(1, 0.8, 0.25)
+    vec3(0.35, 0.5, 1)
+    vec3(1, 0.75, 0.6)
+    vec3(0.45, 0.65, 0.35)
+    vec3(0.95, 0.65, 0.35)
+    vec3(1, 0.55, 0.1)
+    vec3(1, 1, 1), vec3(1, 1, 1), vec3(1, 1, 1), vec3(1, 1, 1), vec3(1, 1, 1), vec3(1, 1, 1)
+}
+
+// 16 by 16 letters each. The name is where it begins, and see ink( ) for the letters
+table pictures of byte {
+    orc_front =
+        ".....GGGG......."
+        "....GggggG......"
+        "...ggkggkgg....."
+        "...gggggggg....."
+        "....gwggwg......"
+        "....ggggggb....."
+        "..bbbbbbbbbb...."
+        ".ggbbbrrbbbgg..."
+        ".gg.bbrrbb.gg..."
+        ".gg.bbbbbb.gg..."
+        ".g..bBBBBb..g..."
+        "....bbbbbb......"
+        "....gg..gg......"
+        "....gg..gg......"
+        "....BB..BB......"
+        "...BBB..BBB....."
+    orc_left =
+        ".....GGGG......."
+        "....GggggG......"
+        "...ggkggkgg....."
+        "...gggggggg....."
+        "....gwggwg......"
+        "...bggggggb....."
+        "..bbbbbbbbbb...."
+        "..gbbbrrbbbggg.."
+        ".gg.bbrrbb..gg.."
+        ".gg.bbbbbb......"
+        "....bBBBBb......"
+        "....bbbbbb......"
+        "...ggg...gg....."
+        "...gg....BB....."
+        "...BB...BBB....."
+        "..BBB..........."
+    orc_right =
+        "......GGGG......"
+        ".....GggggG....."
+        "....ggkggkgg...."
+        "....gggggggg...."
+        ".....gwggwg....."
+        "....bggggggb...."
+        "...bbbbbbbbbb..."
+        ".gggbbbrrbbbg..."
+        ".gg..bbrrbb.gg.."
+        ".....bbbbbb.gg.."
+        ".....bBBBBb....."
+        ".....bbbbbb....."
+        "....gg...ggg...."
+        "....BB....gg...."
+        "....BBB...BB...."
+        "..........BBB..."
+    orc_aims =
+        ".....GGGG...ss.."
+        "....GggggG..syy."
+        "...ggkggkgg.syy."
+        "...gggggggg.ggg."
+        "....gwwwwg..gg.."
+        "....gggggg.gg..."
+        "..bbbbbbbbbgg..."
+        ".ggbbbrrbbbg...."
+        ".gg.bbrrbb......"
+        ".gg.bbbbbb......"
+        ".g..bBBBBb......"
+        "....bbbbbb......"
+        "....gg..gg......"
+        "....gg..gg......"
+        "....BB..BB......"
+        "...BBB..BBB....."
+    orc_threw =
+        ".....GGGG......."
+        "....GggggG......"
+        "...ggkggkgg....."
+        "...gggggggg....."
+        "....gwwwwg......"
+        "....gwwwwg......"
+        "..bbbbbbbbb....."
+        ".ggbbbrrbbbg...."
+        ".gg.bbrrbb.gg..."
+        ".gg.bbbbbb..gg.."
+        ".g..bBBBBb...gg."
+        "....bbbbbb......"
+        "....gg..gg......"
+        "...gg....gg....."
+        "...BB....BB....."
+        "..BBB....BBB...."
+    orc_hurt =
+        "................"
+        "......GGGG......"
+        ".yy..GggggGyy..."
+        "..y.ggwggwgg...."
+        ".y..gggggggg.y.."
+        ".....gkkkkg....."
+        "...bbggggggbb..."
+        ".ggbbbrrbbbbbgg."
+        "gg...brrbb....gg"
+        "g....bbbbb.....g"
+        "....bBBBBb......"
+        "....bbbbbb......"
+        "...gg...gg......"
+        "..gg....gg......"
+        "..BB....BB......"
+        ".BBB....BBB....."
+    orc_lies =
+        "................"
+        "................"
+        "................"
+        "................"
+        "................"
+        "................"
+        "................"
+        "................"
+        "................"
+        "................"
+        "................"
+        "...........y...."
+        "..GGG..bbbb.y..."
+        ".GkggGbbrrbbggB."
+        ".ggggGbbrrbbggBB"
+        "yyyyyybbbbbbyyBB"
+    mug_flies =
+        "................"
+        "................"
+        "................"
+        "................"
+        "....wwwwww......"
+        "...wwwwwwww....."
+        "...yyyyyyyysss.."
+        "...yYyyyYyy..s.."
+        "...yYyyyYyy..s.."
+        "...yYyyyYyy..s.."
+        "...yYyyyYyysss.."
+        "...yyyyyyyy....."
+        "....ssssss......"
+        "................"
+        "................"
+        "................"
+    wet =
+        "................"
+        "................"
+        "......w........."
+        "..w......w......"
+        ".....ww........."
+        "...wwyyww..w...."
+        "..w.yyyyyw......"
+        ".w.yyywyyyy....."
+        "...yywwwyyyw...."
+        "..wyyyyyyyy....."
+        "....yyyyyw..w..."
+        "..w..wyyw......."
+        ".......w..w....."
+        "....w..........."
+        "................"
+        "................"
+    keg_stands =
+        "................"
+        "................"
+        "................"
+        "....bbbbbbb....."
+        "...bBbbbbbBb...."
+        "..ssssssssssss.."
+        "..bBbbbBbbbBbb.."
+        "..bBbbbBbbbBbb.."
+        "..bBbbbBbbbBbb.."
+        "..bBbbyyybbBbb.."
+        "..bBbbyyybbBbb.."
+        "..bBbbbYbbbBbb.."
+        "..bBbbbBbbbBbb.."
+        "..ssssssssssss.."
+        "...bBbbbbbBb...."
+        "....bbbbbbb....."
+    gnome =
+        ".......r........"
+        "......rrr......."
+        ".....rrrr......."
+        "....rrrrrr......"
+        "...rrrrrrrr....."
+        "...pppppppp....."
+        "...ppkppkpp....."
+        "...wppPPppw....."
+        "...wwwwwwww....."
+        "..uuwwwwwwuu...."
+        ".uuuuwwwwuuuu..."
+        ".pp.uuwwuu.pp..."
+        "....uyyyyu......"
+        "....uu..uu......"
+        "....bb..bb......"
+        "...bbb..bbb....."
+    lamp =
+        ".......s........"
+        ".......s........"
+        "......sss......."
+        ".....yyyyy......"
+        "....yywwwyy....."
+        "....ywwwwwy....."
+        "....yywwwyy....."
+        ".....yyyyy......"
+        "......sss......."
+        "................"
+        "................"
+        "................"
+        "................"
+        "................"
+        "................"
+        "................"
+    hand =
+        "................"
+        "................"
+        "................"
+        "................"
+        "...wwwwww......."
+        "..wwwwwwwww....."
+        "..yyyyyyyyyss..."
+        "..yYyyYyyYy.s..."
+        "..yYyyYyyYy.pp.."
+        "..yYyyYyyYypppp."
+        "..yYyyYyyYypppp."
+        "..yyyyyyyyy.ppp."
+        "...sssssss..ppp."
+        "...........uuuu."
+        "...........uuuu."
+        "..........uuuuu."
+}
+
+memory {
+    colors = 256 vec3
+    walls  = 32768 byte                 // 8 pictures of 64 by 64. The last two are for the floor and the ceiling
+}
+
+def start() {
+    each colors as color at i {
+        kind = i / 16
+        color = kinds_of_color.kind * (as_float(rest(i, 16)) + 0.4) / 15.4
+    }
+    each walls as dot at i { dot = drawn(i / dots_in_wall, rest(i, wall_side), rest(i / wall_side, wall_side)) }
+}
+
+def bright(int kind, float how) -> byte {
+    level = as_int(how * 15)
+    when level < 1 { level = 1 }
+    when level > 15 { level = 15 }
+    return as_byte(kind * 16 + level)
+}
+
+// Bricks: every second row begins half a brick later. How far is it to the nearest seam?
+def seam(int x, int y, int wide, int high) -> int {
+    x = rest(x + rest(y / high, 2) * wide / 2, wide)
+    y = rest(y, high)
+    far = x
+    when wide - 1 - x < far { far = wide - 1 - x }
+    when y < far { far = y }
+    when high - 1 - y < far { far = high - 1 - y }
+    return far
+}
+
+def drawn(int kind, int x, int y) -> byte {
+    grain = luck(y * 64 + x, kind)
+    color = gray
+    how = 0.5
+    when kind <= 2 or kind == 5 {       // stone
+        brick = (x + rest(y / 16, 2) * 16) / 32 + y / 16 * 8
+        how = 0.45 + luck(brick, 3) * 0.2 + grain * 0.12
+        when seam(x, y, 32, 16) == 0 { how = 0.15 }
+        when seam(x, y, 32, 16) == 1 { how = how + 0.1 }
+    }
+    when kind == 2 and luck(x / 4 + y / 4 * 16, 9) * 40 + 12 < as_float(y) {
+        color = moss
+        how = 0.35 + grain * 0.35
+    }
+    when kind == 3 {                    // planks
+        color = wood
+        how = 0.45 + luck(x / 16, 4) * 0.15 + grain * 0.08 + luck(x, 5) * 0.12
+        when rest(x, 16) == 0 { how = 0.12 }
+        when (y == 6 or y == 57) and rest(x, 16) > 5 and rest(x, 16) < 9 {
+            color = gray
+            how = 0.8
+        }
+    }
+    when kind == 4 {                    // two barrels on two others
+        color = brown
+        away_x = as_float(rest(x, 32)) - 15.5
+        away_y = as_float(rest(y, 32)) - 15.5
+        far = root(away_x * away_x + away_y * away_y)
+        how = 0.55 + luck(rest(x, 32) / 5, 6) * 0.15 + grain * 0.06
+        when far > 11 {
+            color = gray
+            how = 0.55
+        }
+        when far > 13 {
+            color = brown
+            how = 0.4
+        }
+        when far > 15.5 { how = 0.05 }
+        when far < 2.2 { how = 0.15 }
+    }
+    when kind == 5 {                    // and a torch
+        away = as_float(x) - 31.5
+        up = 38 - as_float(y)
+        when away > -2 and away < 2 and y >= 36 and y < 54 {
+            color = wood
+            how = 0.5
+        }
+        when up > 0 and up < 22 and away * away < (22 - up) * up * 0.3 {
+            color = fire
+            how = 0.75 + grain * 0.25
+            when away * away < (16 - up) * up * 0.12 {
+                color = yellow
+                how = 1
+            }
+        }
+    }
+    when kind == 6 {                    // the floor
+        color = brown
+        how = 0.3 + luck(x / 32 + y / 32 * 2, 7) * 0.08 + grain * 0.12
+        when seam(x, y, 32, 32) == 0 { how = 0.12 }
+    }
+    when kind == 7 {                    // the ceiling
+        how = 0.2 + grain * 0.1
+        when rest(y, 16) == 0 { how = 0.08 }
+    }
+    return bright(color, how)
+}
+
+// Which color a letter is. Nothing is 0
+def ink(byte letter) -> int {
+    color = 0
+    choose {
+        when letter == "g" { color = green * 16 + 11 }
+        when letter == "G" { color = green * 16 + 7 }
+        when letter == "b" { color = brown * 16 + 10 }
+        when letter == "B" { color = brown * 16 + 5 }
+        when letter == "r" { color = red * 16 + 13 }
+        when letter == "y" { color = yellow * 16 + 15 }
+        when letter == "Y" { color = yellow * 16 + 10 }
+        when letter == "w" { color = gray * 16 + 15 }
+        when letter == "k" { color = gray * 16 + 1 }
+        when letter == "s" { color = gray * 16 + 9 }
+        when letter == "u" { color = blue * 16 + 11 }
+        when letter == "p" { color = skin * 16 + 14 }
+        when letter == "P" { color = skin * 16 + 9 }
+        otherwise { }
+    }
+    return color
+}

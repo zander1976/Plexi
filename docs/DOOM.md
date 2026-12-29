@@ -58,6 +58,23 @@ Tried on 29 December, with the compiler.
 
 Not one of these asks for a new way of thinking. Bits, pictures and tables were the three that really stopped us. All three are there now.
 
+## What came of it: `examples/cellar`
+
+Built on 29 December. Orcs took the beer, and one or two gnomes carry it home. It is our own, and nothing in it comes from Doom except ideas.
+
+- **Every column asks for its wall, then every dot for its color.** `each columns` and `each dots`. Doom could not do that, because it had one core and had to draw every dot only once. 64,000 dots with floor, ceiling,
+  walls and things take about 0.16 ms a frame on all cores of this Mac (measured at a quiet moment, but not a real contest), and the GPU makes exactly the same picture.
+- **What an orc does is a table of 8 rows**, with names instead of numbers.
+- **Light, noise and smell are one idea**: a cell takes the strongest of its four neighbours, minus one, and all cells do that at once. So a throw is heard around the corner a bit later, and orcs follow where you *went*.
+  Doom does noise with a function that calls itself.
+- **All pictures are letters in the source.** The name of a picture is a constant that says where it begins.
+- **A bot plays it, and wins.** It gives the same buttons as a player, so it can test the game, alone or two of them over the network. `./tiny test cellar`.
+
+What went wrong was worth more than what went right. One keg was counted twice: the cellar asked "who stands here?" about the start of the step, and the gnome asked after it had walked. When things happen at once, both sides
+have to ask **about the same moment**. That is true in every language with threads or a network.
+
+What the language did not make easy: all constants share one set of names, also with packages. And a field and a variable with one name still bite each other.
+
 ## The plan
 
 1. Bits, `picture`, tables, and "take the last one". Each is small, and other games want them too.

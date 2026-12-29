@@ -1,0 +1,172 @@
+// What a gnome sees. It goes in three steps, and in each of them nobody has to wait for anybody else:
+// every column of the screen asks for its wall, every thing works out where it is on the screen, and then every dot asks for its color.
+
+constant dots_across = 320
+constant dots_down   = 200
+constant view_wide        = 0.66             // how far to the side the last column looks
+constant big_as         = 242.0            // how many dots high something of one cell is, if it is one cell away
+
+layout column {
+    vec3  way                           // where it looks. One long in the way you look, so far is straight ahead and nothing gets round
+    float far
+    int   kind
+    int   strip                           // in the picture on the wall
+    float light
+    float top                           // of the wall, in dots
+    float high
+}
+layout shown {                          // something that stands around, or flies
+    float left
+    float top
+    float size
+    float far
+    float light
+    int   picture
+}
+
+memory {
+    columns = 320 column
+    things  = room for 200 shown
+    dots    = 64000 byte
+    eye     = vec3
+    ahead   = vec3
+    horizon = float
+}
+
+def light_of(vec3 place) -> float {
+    at = level.cell_at(place)
+    out_of = 0.0
+    when at >= 0 and at < all_cells { out_of = as_float(level.cells.at.light) }
+    return out_of
+}
+
+// What a cell has, and what is left of that from here
+def left_of(float light, float far) -> float { return (0.25 + light / 15 * 0.95) / (1 + far * 0.1) }
+
+def put(vec3 place, float up, float size, int picture, float extra) {
+    apart = place - eye
+    far = apart.x * ahead.x + apart.y * ahead.y
+    when far > 0.2 {
+        aside = apart.y * ahead.x - apart.x * ahead.y
+        high = size * big_as / far
+        middle = 160 + aside * big_as / far
+        add shown(middle - high / 2, horizon + big_as / far * (0.5 - up) - high, high, far, left_of(light_of(place) + extra, far), picture) to things
+    }
+}
+
+def put_all(int me) {
+    clear things
+    in order level.plan as letter at i where letter == "l" { put(level.middle_of(i), 0.6, 0.4, lamp, 15) }
+    in order level.kegs as it { put(it.place, 0, 0.55, keg_stands, 3) }
+    in order orcs.orcs as it {
+        now = it.now
+        put(it.place, 0, 0.85, orcs.states.now.picture, 0)
+    }
+    in order mugs.mugs as it { put(it.place, 0.35, 0.28, mug_flies, 6) }
+    in order mugs.splashes as it { put(it.place, 0.3 - as_float(it.age) * 0.02, 0.3 + as_float(it.age) * 0.02, wet, 4) }
+    in order heroes.heroes as it at who where who != me and is_here and beer > 0 { put(it.place, 0, 0.7, gnome, 2) }
+}
+
+def look(int me) {
+    here = heroes.heroes.me
+    eye = here.place
+    ahead = here.looks
+    horizon = 100 + space.sine(space.rest_of(here.walked * 0.7)) * 2.5
+    right = vec3(-ahead.y, ahead.x, 0)
+    each columns as c at i {
+        toward = ahead + right * ((as_float(i) + 0.5) / 160 - 1) * view_wide
+        wall = level.look(eye, toward)
+        way = toward
+        far = wall.far
+        kind = wall.kind
+        strip = as_int(wall.along * 64)
+        before = wall.before
+        glow = as_float(level.cells.before.light)
+        when wall.is_side { glow = glow * 0.75 }
+        light = left_of(glow, wall.far)
+        when wall.kind == 5 { light = light + 0.35 }
+        size = big_as / wall.far
+        top = horizon - size / 2
+        high = size
+    }
+}
+
+// A dot that is not a wall is on the floor or on the ceiling. How far that is depends only on the row.
+def flat_dot(int x, float y) -> int {
+    away = y - horizon
+    which = 6
+    when away < 0 {
+        away = -away
+        which = 7
+    }
+    when away < 0.5 { away = 0.5 }
+    far = big_as / 2 / away
+    place = eye + columns.x.way * far
+    u = as_int((place.x - as_float(as_int(place.x))) * 64)
+    v = as_int((place.y - as_float(as_int(place.y))) * 64)
+    at = which * 4096 + rest(v, 64) * 64 + rest(u, 64)
+    return darker(as_int(art.walls.at), left_of(light_of(place), far), x + as_int(y))
+}
+
+// The same kind of color, and less of it. Every other dot rounds the other way, so there are no hard edges
+def darker(int color, float light, int x) -> int {
+    how = as_float(both_bits(color, 15)) * light
+    level = as_int(how + 0.25 + as_float(both_bits(x, 1)) * 0.5)
+    when level > 15 { level = 15 }
+    return both_bits(color, 240) + level
+}
+
+def seen(int x, int line) -> int {
+    y = as_float(line) + 0.5
+    down = y - columns.x.top
+    color = 0
+    choose {
+        when down >= 0 and down < columns.x.high {
+            at = columns.x.kind * 4096 + as_int(down / columns.x.high * 64) * 64 + columns.x.strip
+            color = darker(as_int(art.walls.at), columns.x.light, x + line)
+        }
+        otherwise { color = flat_dot(x, y) }
+    }
+    nearest_yet = columns.x.far
+    across = as_float(x) + 0.5
+    in order things as it where far < nearest_yet and across >= left and across < left + size and y >= top and y < top + size {
+        u = as_int((across - it.left) / it.size * 16)
+        v = as_int((y - it.top) / it.size * 16)
+        at = it.picture + v * 16 + u
+        mark = art.ink(art.pictures.at)
+        when mark > 0 {
+            color = darker(mark, it.light, x + line)
+            nearest_yet = it.far
+        }
+    }
+    return color
+}
+
+def draw(int me) {
+    look(me)
+    put_all(me)
+    each dots as dot at i { dot = as_byte(seen(rest(i, dots_across), i / dots_across)) }
+    here = heroes.heroes.me
+    raylib.begin(960, 640, "The cellar", vec3(0.03, 0.02, 0.02))
+    raylib.picture(dots, dots_across, art.colors, vec3(0, 0, 0), 960)
+    words = vec3(1, 0.8, 0.3)
+    raylib.words("kegs", vec3(24, 608, 0), 20, words)
+    raylib.number(heroes.carried, vec3(80, 604, 0), 26, vec3(1, 1, 1))
+    raylib.words("still there", vec3(150, 608, 0), 20, words)
+    raylib.number(count(level.kegs), vec3(260, 604, 0), 26, vec3(1, 1, 1))
+    raylib.words("beer", vec3(710, 608, 0), 20, words)
+    count k below full {
+        how = 0.15
+        when k < here.beer { how = 1 }
+        raylib.box(vec3(764 + as_float(k) * 22, 608, 0), 16, 20, vec3(1, 0.75, 0.2) * how)
+    }
+    when here.dizzy > 0 { raylib.box(vec3(0, 0, 0), 960, 8 + here.dizzy * 40, vec3(0.8, 0.1, 0.1)) }
+    when heroes.is_done > 0 {
+        choose {
+            when count(level.kegs) == 0 { raylib.words_around("All the beer is home!", vec3(480, 260, 0), 60, words) }
+            otherwise { raylib.words_around("They drank yours too.", vec3(480, 260, 0), 60, words) }
+        }
+    }
+    when not main.is_alone and not duet.is_ready() { raylib.words_around("waiting for the other one", vec3(480, 60, 0), 26, words) }
+    raylib.show()
+}

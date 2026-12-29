@@ -1,0 +1,222 @@
+// The cellar itself. Light, noise and smell all go the same way: a cell looks at the four next to it, and all cells do that at once.
+
+constant cells_across = 32
+constant cells_down = 20
+constant all_cells = 640
+
+constant most_light = 15
+
+layout cell {
+    int kind                            // 0 is open, and else which picture is on the wall
+    int light
+    int noise                           // how far it still goes. It is one less in each cell, and one less in each step
+    int smell                           // of gnomes. Where it is stronger, there they went
+}
+layout seen_wall {
+    float far                           // how many times the way that was asked for
+    int   kind
+    float along                         // from 0 to 1, where on that wall
+    bool  is_side                       // walls to the east and west are a bit darker, so you see the corners
+    int   before                        // the last open cell
+}
+layout keg { vec3 place }
+layout noise_there {                    // a message
+    vec3 place
+    int  loud
+}
+
+// # stone   M moss   W wood   B barrels   T a torch   l a lamp   k a keg   o an orc   1 2 gnomes
+table plan of byte {
+    "################################"
+    "#1.l.#.....#......l......W....k#"
+    "#2...#..o..M.............W..o..#"
+    "#....T.....M..BB....BB...W.....#"
+    "#....#.....M..BB....BB...W..l..#"
+    "##.###..l..#......o......W.....#"
+    "#......................o......##"
+    "#..l.......#.............WWW.WW#"
+    "#....#######T####.####T###.....#"
+    "##.###.....#....#.#.....l#..o..#"
+    "#......o...#.k..#.#......#.....#"
+    "#.B........T.o..#.#..BB..#..k..#"
+    "#.B..#.....#....M.M..BB..#.....#"
+    "#....#..l..#..l.M.M......M#.####"
+    "#.k..#.....#....M.M...o.......l#"
+    "######.#####.####.##.#####.....#"
+    "#............l..........l#..o..#"
+    "#..o..BB..........BB...........#"
+    "#.k...BB....o.....BB..k..#..k..#"
+    "################################"
+}
+
+memory {
+    cells = 640 cell
+    kegs  = room for 40 keg
+}
+
+def wall_of(byte letter) -> int {
+    kind = 0
+    when letter == "#" { kind = 1 }
+    when letter == "M" { kind = 2 }
+    when letter == "W" { kind = 3 }
+    when letter == "B" { kind = 4 }
+    when letter == "T" { kind = 5 }
+    return kind
+}
+
+def middle_of(int at) -> vec3 { return vec3(as_float(rest(at, cells_across)) + 0.5, as_float(at / cells_across) + 0.5, 0) }
+def cell_at(vec3 place) -> int { return as_int(place.y) * cells_across + as_int(place.x) }
+
+def is_open(vec3 place) -> bool {
+    at = cell_at(place)
+    return at >= 0 and at < all_cells and cells.at.kind == 0
+}
+
+def strongest(int a, int b, int c, int d) -> int {
+    when b > a { a = b }
+    when c > a { a = c }
+    when d > a { a = d }
+    return a
+}
+
+// The four next to it. The cells at the edge are all walls, and nobody asks for those
+def light_near(int at) -> int {
+    left = at - 1
+    right = at + 1
+    up = at - cells_across
+    low = at + cells_across
+    return strongest(cells.left.light, cells.right.light, cells.up.light, cells.low.light)
+}
+def noise_near(int at) -> int {
+    left = at - 1
+    right = at + 1
+    up = at - cells_across
+    low = at + cells_across
+    return strongest(cells.left.noise, cells.right.noise, cells.up.noise, cells.low.noise)
+}
+def smell_near(int at) -> int {
+    left = at - 1
+    right = at + 1
+    up = at - cells_across
+    low = at + cells_across
+    return strongest(cells.left.smell, cells.right.smell, cells.up.smell, cells.low.smell)
+}
+
+def start() {
+    clear kegs
+    each cells as me at i {
+        kind = wall_of(plan.i)
+        light = 0
+        noise = 0
+        smell = 0
+        when plan.i == "T" or plan.i == "l" { light = most_light }
+    }
+    count round below most_light {
+        each cells as me at i where me.kind == 0 {
+            next = light_near(i) - 1
+            when next > light { light = next }
+        }
+    }
+    in order plan as letter at i where letter == "k" { add keg(middle_of(i)) to kegs }
+}
+
+def one_less(int n) -> int {
+    n = n - 1
+    when n < 0 { n = 0 }
+    return n
+}
+
+def update() {
+    each cells as me at i where me.kind == 0 {
+        noise = one_less(noise_near(i))
+        smell = one_less(smell_near(i))
+        count who below 2 {
+            when heroes.heroes.who.is_here and cell_at(heroes.heroes.who.place) == i { smell = 60 }
+        }
+    }
+    each kegs as it { when heroes.who_takes(it.place) >= 0 { place = vec3(0, 0, 0) } }
+    remove kegs where place.x == 0
+}
+
+when told noise_there as heard {
+    at = cell_at(heard.place)
+    when at >= 0 and at < all_cells { cells.at.noise = heard.loud }
+}
+
+// Walk along the way from cell to cell, until there is a wall. In each cell the nearest edge decides which one is next.
+def look(vec3 from, vec3 way) -> seen_wall {
+    x = as_int(from.x)
+    y = as_int(from.y)
+    each_x = 1000000.0                   // how far from one edge to the next
+    each_y = 1000000.0
+    when way.x != 0 { each_x = root(1 / (way.x * way.x)) }
+    when way.y != 0 { each_y = root(1 / (way.y * way.y)) }
+    step_x = 1
+    step_y = 1
+    next_x = (as_float(x) + 1 - from.x) * each_x
+    next_y = (as_float(y) + 1 - from.y) * each_y
+    when way.x < 0 {
+        step_x = -1
+        next_x = (from.x - as_float(x)) * each_x
+    }
+    when way.y < 0 {
+        step_y = -1
+        next_y = (from.y - as_float(y)) * each_y
+    }
+    found = seen_wall(0, 0, 0, false, y * cells_across + x)
+    at = found.before
+    tries = 0
+    repeat until found.kind != 0 or tries > 60 or at < 0 or at >= all_cells {
+        found.before = at
+        choose {
+            when next_x < next_y {
+                found.far = next_x
+                found.is_side = true
+                next_x = next_x + each_x
+                x = x + step_x
+            }
+            otherwise {
+                found.far = next_y
+                found.is_side = false
+                next_y = next_y + each_y
+                y = y + step_y
+            }
+        }
+        at = y * cells_across + x
+        when at >= 0 and at < all_cells { found.kind = cells.at.kind }
+        tries = tries + 1
+    }
+    place = from.x + way.x * found.far
+    when found.is_side { place = from.y + way.y * found.far }
+    found.along = place - as_float(as_int(place))
+    return found
+}
+
+// Is there nothing in between?
+def can_see(vec3 from, vec3 to) -> bool {
+    apart = to - from
+    wall = look(from, apart)
+    return wall.far > 1
+}
+
+// Which cell next to this one smells most? That way they went.
+def follow(vec3 place, float chance) -> vec3 {
+    at = cell_at(place)
+    best = at
+    most = 0
+    first = as_int(chance * 4)
+    count k below 4 {
+        side = rest(k + first, 4)
+        next = at + 1
+        when side == 1 { next = at - 1 }
+        when side == 2 { next = at + cells_across }
+        when side == 3 { next = at - cells_across }
+        when next >= 0 and next < all_cells {
+            when cells.next.kind == 0 and cells.next.smell > most {
+                most = cells.next.smell
+                best = next
+            }
+        }
+    }
+    return middle_of(best)
+}

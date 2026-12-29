@@ -1,0 +1,117 @@
+// What an orc does is a table: which picture, how many steps, what comes after that, and what it does then. That is how Doom did it.
+// All orcs think at once. Each one only changes itself, and it sees the others as they were.
+
+constant idles  = 0
+constant looks_around = 1
+constant walks_on = 2
+constant throws = 3
+
+constant orc_walks = 1.5
+
+layout state {
+    int picture                         // where it begins in art.pictures
+    int wait
+    int next
+    int does                            // when it begins
+}
+table states of state {
+    stand  = orc_front, 20, stand,  looks_around
+    walk_1 = orc_left,  10, walk_2, walks_on
+    walk_2 = orc_right, 10, walk_1, walks_on
+    aim    = orc_aims,  30, throw,  idles
+    throw  = orc_threw, 14, walk_1, throws
+    pain   = orc_hurt,  16, walk_1, idles
+    fall   = orc_hurt,  10, lie,    idles
+    lie    = orc_lies, 1000000, lie, idles
+}
+
+layout orc {
+    vec3 place
+    vec3 goal                           // the middle of the next cell
+    int  now                            // a row of states
+    int  left                           // steps until the next one
+    int  life
+}
+
+memory { orcs = room for 60 orc }
+
+def start() {
+    clear orcs
+    in order level.plan as letter at i where letter == "o" {
+        add orc(level.middle_of(i), level.middle_of(i), stand, 1 + rest(i, 20), 2) to orcs
+    }
+}
+
+// The nearest gnome that it can see, or -1
+def sees(vec3 from) -> int {
+    found = -1
+    best = 9.0
+    in order heroes.heroes as it at who where is_here and beer > 0 {
+        far = heroes.flat_far(it.place, from)
+        when far < best and level.can_see(from, it.place) {
+            best = far
+            found = who
+        }
+    }
+    return found
+}
+
+def is_hit(vec3 place) -> bool {
+    found = false
+    in order mugs.mugs as it where whose >= 0 { when mugs.is_near(it.place, place) { found = true } }
+    return found
+}
+
+def hears(vec3 place) -> bool {
+    at = level.cell_at(place)
+    return level.cells.at.noise > 0
+}
+
+// Not all in one place: away from the one that is too close
+def pushed(vec3 place, int me) -> vec3 {
+    by = vec3(0, 0, 0)
+    in order orcs as it at i where life > 0 {
+        far = heroes.flat_far(it.place, place)
+        when i != me and far < 0.6 and far > 0.01 { by = by + (place - it.place) / far * 0.01 }
+    }
+    return heroes.moved(place, by)
+}
+
+def update() {
+    each orcs as me at i {
+        chance = luck(i, main.ticks)
+        then = me.now
+        when me.left <= 0 { then = states.then.next }
+        begins = me.left <= 0
+        who = -1
+        when begins { who = sees(me.place) }
+
+        does = states.then.does
+        when begins and does == looks_around and (who >= 0 or hears(me.place)) { then = walk_1 }
+        when begins and does == walks_on and who >= 0 and chance < 0.25 { then = aim }
+        when begins and does == throws and who >= 0 {
+            to = heroes.heroes.who.place - me.place
+            tell mugs mug(me.place, to / (root(to.x * to.x + to.y * to.y) + 0.001) * 5, -1, 0)
+        }
+        when me.life > 0 and is_hit(me.place) {
+            life = me.life - 1
+            then = pain
+            when life == 0 { then = fall }
+            begins = true
+            tell level noise_there(me.place, 10)
+        }
+
+        now = then
+        left = me.left - 1
+        when begins { left = states.then.wait }
+
+        when me.life > 0 and states.then.does == walks_on {
+            apart = me.goal - me.place
+            far = root(apart.x * apart.x + apart.y * apart.y)
+            choose {
+                when far < 0.1 { goal = level.follow(me.place, chance) }
+                otherwise { place = pushed(me.place + apart / far * orc_walks * step, i) }
+            }
+        }
+    }
+}

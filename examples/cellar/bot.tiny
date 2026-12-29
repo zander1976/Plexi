@@ -1,0 +1,78 @@
+// Plays by itself. Press B, or let a test do it. It only gives what a player gives: which buttons are down.
+// How it finds a keg is the same as how orcs find a gnome: something spreads from cell to cell, all cells at once.
+
+memory {
+    near_keg = 640 int                  // more is closer to a keg
+    is_on    = bool
+}
+
+def switch() { is_on = not is_on }
+
+def around(int at) -> int {
+    left = at - 1
+    right = at + 1
+    up = at - cells_across
+    low = at + cells_across
+    return level.strongest(near_keg.left, near_keg.right, near_keg.up, near_keg.low)
+}
+
+def spread() {
+    each near_keg as it at i {
+        it = 0
+        find level.kegs as k where level.cell_at(k.place) == i { it = 200 }
+    }
+    count round below 90 {
+        each near_keg as it at i where level.is_open(level.middle_of(i)) {
+            more = around(i) - 1
+            when more > it { it = more }
+        }
+    }
+}
+
+// Which cell next to this one is the best?
+def next_place(vec3 place) -> vec3 {
+    at = level.cell_at(place)
+    best = at
+    count k below 4 {
+        next = at + 1
+        when k == 1 { next = at - 1 }
+        when k == 2 { next = at + cells_across }
+        when k == 3 { next = at - cells_across }
+        when level.is_open(level.middle_of(next)) and near_keg.next > near_keg.best { best = next }
+    }
+    return level.middle_of(best)
+}
+
+def nearest_orc(vec3 place) -> vec3 {
+    found = vec3(0, 0, 0)
+    best = 7.0
+    in order orcs.orcs as it where life > 0 {
+        far = heroes.flat_far(it.place, place)
+        when far < best and level.can_see(place, it.place) {
+            best = far
+            found = it.place
+        }
+    }
+    return found
+}
+
+def keys_for(int who) -> int {
+    here = heroes.heroes.who
+    keys = 0
+    orc = nearest_orc(here.place)
+    goal = next_place(here.place)
+    when orc.x > 0 { goal = orc }
+    apart = goal - here.place
+    far = root(apart.x * apart.x + apart.y * apart.y) + 0.0001
+    aside = (apart.y * here.looks.x - apart.x * here.looks.y) / far
+    along = (apart.x * here.looks.x + apart.y * here.looks.y) / far
+    when aside > 0.06 or along < 0 and aside >= 0 { keys = keys with goes_right }
+    when aside < -0.06 or along < 0 and aside < 0 { keys = keys with goes_left }
+    when along > 0.9 {
+        choose {
+            when orc.x > 0 { keys = keys with throws_mug }
+            otherwise { keys = keys with goes_on }
+        }
+    }
+    return keys
+}

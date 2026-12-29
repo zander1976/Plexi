@@ -34,6 +34,7 @@ You need a C compiler and Python 3.11 or newer. A Mac needs nothing else. On Lin
 ```
 ./tiny play examples/keg            keep orcs away from the beer
 ./tiny play examples/village        a village in 3D, and orcs come
+./tiny play examples/cellar         a dark cellar full of orcs, and seven kegs. Press B and it plays itself
 ./tiny new mygame                   a game of your own
 ./tiny                              everything else
 ```

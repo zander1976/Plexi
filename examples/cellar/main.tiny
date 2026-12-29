@@ -1,0 +1,123 @@
+// The cellar. Orcs took the beer. Walk in, and carry every keg home.
+//
+// Arrows or WASD to walk and turn, Q and E to step aside, space throws a mug. Alone, or with two: write the address of the other
+// computer, like 192.168.1.7, in the file other.txt next to this one, on both. With 127.0.0.1 two windows on one computer find each other.
+//
+//   main      the clock, and what you press
+//   level     what stands where, and how light, noise and smell go through it
+//   heroes    the two gnomes
+//   mugs      what flies
+//   orcs      what they do is one table. All of them think at once
+//   bot       plays by itself, if you press B
+//   art       all pictures. There is no picture in a file, everything is letters in a table, or worked out
+//   sight     every column of the screen asks for its wall, and then every dot for its color
+
+use raylib
+use space
+use duet
+use net
+
+constant step = 0.0166667
+
+constant goes_left  = bit(0)
+constant goes_right = bit(1)
+constant goes_on    = bit(2)
+constant goes_back  = bit(3)
+constant goes_aside = bit(4)            // with left or right: a step, and not a turn
+constant throws_mug = bit(5)
+
+memory {
+    ticks    = int
+    waiting  = float                    // time that has passed but did not happen yet
+    address  = room for 100 byte
+    is_alone = bool
+    me       = int
+    pressed  = 2 int                    // what both do in this step, one bit for each
+    over     = bool
+    score    = int
+    trace    = room for 100000 int      // every step as one number. Both computers have to have the same
+}
+
+def start() {
+    is_alone = false
+    load address from "other.txt" otherwise { is_alone = true }
+    length = 0
+    in order address as letter { when letter > " " { length = length + 1 } }        // without the end of the line
+    when not is_alone { duet.begin(net.open(part(address, 0, length), 7200)) }
+    begin()
+}
+
+def begin() {
+    ticks = 0
+    clear trace
+    art.start()
+    level.start()
+    heroes.start()
+    orcs.start()
+    mugs.start()
+}
+
+// One number for all that you press
+def ask_keys() {
+    keys = 0
+    when raylib.is_down("left") or raylib.is_down("a") { keys = keys with goes_left }
+    when raylib.is_down("right") or raylib.is_down("d") { keys = keys with goes_right }
+    when raylib.is_down("up") or raylib.is_down("w") { keys = keys with goes_on }
+    when raylib.is_down("down") or raylib.is_down("s") { keys = keys with goes_back }
+    when raylib.is_down("q") { keys = keys with goes_left with goes_aside }
+    when raylib.is_down("e") { keys = keys with goes_right with goes_aside }
+    when raylib.is_down("space") { keys = keys with throws_mug }
+    when raylib.is_pressed("b") { bot.switch() }
+    when bot.is_on {
+        when rest(ticks, 30) == 0 { bot.spread() }
+        keys = bot.keys_for(me)
+    }
+    choose {
+        when is_alone { pressed.0 = keys }
+        otherwise {
+            duet.listen(keys)
+            me = duet.who_am_i()
+        }
+    }
+}
+
+// Mixes everything that matters. If one bit is different anywhere, this is a different number
+def mixed(int all, int more) -> int { return different_bits(all * 31, shifted(all, -7)) + more }
+
+def step_as_one() -> int {
+    all = ticks
+    in order heroes.heroes as it { all = mixed(mixed(mixed(all, as_bits(it.place.x)), as_bits(it.place.y)), it.beer) }
+    in order orcs.orcs as it { all = mixed(mixed(mixed(all, as_bits(it.place.x)), as_bits(it.place.y)), it.now) }
+    in order mugs.mugs as it { all = mixed(all, as_bits(it.place.x)) }
+    return mixed(all, heroes.carried)
+}
+
+def one_step() {
+    when not is_alone {
+        pressed.0 = duet.did(0)
+        pressed.1 = duet.did(1)
+        duet.go()
+    }
+    ticks = ticks + 1
+    together {                          // all of them see how it was, and what they tell each other arrives in the next step
+        level.update()
+        heroes.update()
+        mugs.update()
+        orcs.update()
+    }
+    when count(trace) < 100000 { add step_as_one() to trace }
+    when heroes.is_done > 240 { begin() }
+}
+
+def update(float dt) {
+    over = raylib.wants_to_stop()
+    ask_keys()
+    waiting = waiting + dt
+    when waiting > 0.25 { waiting = 0.25 }                          // whoever was away does not catch up for a minute
+    repeat until waiting < step or not (is_alone or duet.is_ready()) {
+        one_step()
+        waiting = waiting - step
+    }
+    score = heroes.carried
+    sight.draw(me)
+}

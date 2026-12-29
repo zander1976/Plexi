@@ -1,0 +1,114 @@
+// The two gnomes. The second one is only there if somebody plays it.
+
+constant hero_walks = 3.2                    // cells in a second
+constant hero_turns = 0.45                   // rounds in a second
+constant hero_wide = 0.24
+constant full = 8                       // as much beer as a gnome can carry
+
+layout hero {
+    vec3  place
+    vec3  looks
+    float turn                          // where it looks, from 0 to 1
+    float walked                        // how far, for the way the picture goes up and down
+    float ready                         // seconds until it can throw again
+    float dizzy
+    int   beer                          // what it still has in it. Every mug that hits spills some
+    bool  is_here
+}
+layout ouch { int who }                 // a message
+
+memory {
+    heroes  = 2 hero
+    carried = int
+    is_done = int                       // for how many steps it has been over
+}
+
+def start() {
+    carried = 0
+    is_done = 0
+    count who below 2 {
+        heroes.who = hero
+        heroes.who.beer = full
+        heroes.who.looks = vec3(1, 0, 0)
+        heroes.who.is_here = who == 0 or not main.is_alone
+    }
+    in order level.plan as letter at i {
+        when letter == "1" { heroes.0.place = level.middle_of(i) }
+        when letter == "2" { heroes.1.place = level.middle_of(i) }
+    }
+}
+
+def is_free(vec3 place) -> bool {
+    return level.is_open(place + vec3(hero_wide, hero_wide, 0)) and level.is_open(place + vec3(-hero_wide, hero_wide, 0)) and
+           level.is_open(place + vec3(hero_wide, -hero_wide, 0)) and level.is_open(place + vec3(-hero_wide, -hero_wide, 0))
+}
+
+// First one way and then the other, so who walks into a wall goes along it
+def moved(vec3 place, vec3 by) -> vec3 {
+    next = place + vec3(by.x, 0, 0)
+    when is_free(next) { place = next }
+    next = place + vec3(0, by.y, 0)
+    when is_free(next) { place = next }
+    return place
+}
+
+def flat_far(vec3 a, vec3 b) -> float {
+    apart = a - b
+    return root(apart.x * apart.x + apart.y * apart.y)
+}
+
+// Who stands here, or -1
+def who_takes(vec3 place) -> int {
+    found = -1
+    in order heroes as it at who where is_here and beer > 0 { when flat_far(it.place, place) < 0.6 { found = who } }
+    return found
+}
+
+def walk(int who) {
+    here = heroes.who
+    keys = main.pressed.who
+    ahead = 0.0
+    side = 0.0
+    when keys has goes_on { ahead = ahead + 1 }
+    when keys has goes_back { ahead = ahead - 0.7 }
+    way = 0.0
+    when keys has goes_left { way = way - 1 }
+    when keys has goes_right { way = way + 1 }
+    choose {
+        when keys has goes_aside { side = way * 0.8 }
+        otherwise { here.turn = space.rest_of(here.turn + way * hero_turns * step) }
+    }
+    here.looks = vec3(space.cosine(here.turn), space.sine(here.turn), 0)
+    before = here.place
+    here.place = moved(before, (here.looks * ahead + vec3(-here.looks.y, here.looks.x, 0) * side) * hero_walks * step)
+    here.walked = here.walked + flat_far(before, here.place)
+    here.ready = here.ready - step
+    here.dizzy = here.dizzy - step
+    when keys has throws_mug and here.ready <= 0 {
+        here.ready = 0.4
+        tell mugs mug(here.place + here.looks * 0.3, here.looks * 9, who, 0)
+        tell level noise_there(here.place, 12)
+    }
+    heroes.who = here
+}
+
+def update() {
+    // Before anybody walks. level asks the same at this moment, and it only knows where we stood when this step began
+    in order level.kegs as it {
+        who = who_takes(it.place)
+        when who >= 0 {
+            carried = carried + 1
+            when heroes.who.beer < full { heroes.who.beer = heroes.who.beer + 1 }
+        }
+    }
+    count who below 2 { when heroes.who.is_here and heroes.who.beer > 0 { walk(who) } }
+    alive = 0
+    in order heroes as it where is_here and beer > 0 { alive = alive + 1 }
+    when alive == 0 or count(level.kegs) == 0 { is_done = is_done + 1 }
+}
+
+when told ouch as it {
+    who = it.who
+    heroes.who.dizzy = 0.4
+    when heroes.who.beer > 0 { heroes.who.beer = heroes.who.beer - 1 }
+}

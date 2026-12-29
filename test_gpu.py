@@ -183,6 +183,15 @@ class Gpu(unittest.TestCase):
         self.assertEqual({(out, wrong) for out, wrong, _ in found.values()}, {("", found["one core"][1])})
         self.assertIn("divides by 0", found["the GPU"][1])
 
+    def test_names(self):
+        """A layout can be called like a field of something else, or like a word of the GPU."""
+        source = "layout place { float right\n int n }\nlayout quad { vec3 x }\nmemory { all = 500 place, on gpu\n more = 500 quad, on gpu }\n" \
+                 "def step() { each all as me at i { right = right + 1\n n = n + i }\n each more as me at i { x = x + vec3(1, all.i.right, 2) } }"
+        found = run_all(source, "t_step(); t_step(); " + seen("all", "place") + seen("more", "quad"))
+        self.assertEqual({wrong for _, wrong, _ in found.values()}, {""})
+        self.assertEqual(len({out for out, _, _ in found.values()}), 1, found)
+        self.assertEqual(found["the GPU"][2], 4)
+
     def test_small_numbers(self):
         """The GPU has nothing between 0 and 1.2e-38, so here the cores do not either."""
         source = "layout dot { float x\n float y }\nmemory { all = 1000 dot, packed by field, on gpu\n step = int }\n" \

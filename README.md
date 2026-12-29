@@ -31,7 +31,8 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 test_prove.py                  does the prover calculate like the real program?
     python3 report.py examples/crates      where does the time go, and why?
     python3 test_report.py                 does the report count what really happens?
-    python3 contest.py                     programs that write themselves compete in sorting, under one contract
+    python3 contest.py sort                programs that write themselves compete under one contract. Also: way, pull
+    python3 contest.py team                three jobs at the same moment: which ways work well together?
     python3 test_contest.py                does every one of them keep the contract?
     python3 test_writer.py                 does the language model learn the right thing?
     python3 bench/gpu.py                   one core, all cores or the GPU: which is fastest for what?
@@ -378,12 +379,22 @@ more. You say what counts: `fast`, `smooth`, `battery` or `memory`. The result g
 what happens in the game. In `packages/crowd/example`, a frame with
 6,000 fireflies goes from 45 ms to 1.1 ms on an M4 Max, not counting the drawing itself.
 
-## A contest
+## Contests, and more than one way to win
 
-`contest/sort.tiny` is a contract: a list goes in, and the same list comes out in order. It says nothing about how. `python3 contest.py 1000000 any` makes
-programs from genes, all of them ordinary tiny: how many files help, how they divide the work, by which method, and how many bits at a time. The contract throws
-out what is wrong, the fastest have children, and in the end the winner is in `build/contest/best`, to read. Put a file with a `def sort()` in `contest/ways`, and it
-competes too. It does not matter who wrote it. What won for which list is in [contest/RESULTS.md](contest/RESULTS.md).
+A contract in `contest/` says what goes in and what has to come out, and nothing about how. There are three: `sort` (the same list, in order), `way` (how many
+steps to the closest beer, for each place of a map) and `pull` (everyone pulls everyone). `python3 contest.py sort` makes programs from genes, all of them
+ordinary tiny. The contract throws out what is wrong, and the good ones have children.
+
+There is not one winner, because "the best" depends on what you have little of: `fastest`, `least memory`, `least work` (of all cores added up, that is what
+empties a battery), `one core`, and `balanced`. For each child we first pick what counts, so good ones of every sort stay alive. Their source is in `build/contest/`.
+
+`python3 contest.py team` runs all three jobs at the same moment, and looks for who fits with whom. What counts is when the last one is done. You can say what
+there is: `team cores 6 memory 24`, or that work counts: `team battery`. What came out is in [contest/TEAM.md](contest/TEAM.md).
+
+- Put a file with the right `def` in `contest/ways/NAME/`, and it competes too. It does not matter who wrote it.
+- Times mean nothing when a computer is busy, so a contest waits until it is quiet, at most 20 minutes (`CONTEST_WAITS=60` for longer), and tells you if it gave up.
+- In a team they are programs of their own that begin at the same moment, not yet files of one program. And how much of the GPU or of the way to memory they use is not
+  counted apart. It only shows in the time.
 
 ## Promises
 

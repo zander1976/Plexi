@@ -61,6 +61,10 @@
 - **Reading twice is what costs.** The genes found the best number of bits for sorting, but always counted before each move. An AI saw that all counts can be made in one read. The
   genes could not find that, because no gene was about it. A search only finds what somebody thought of putting in it.
 
+- **The fastest alone is not the fastest together.** The fastest sort wants 16 cores and 132 MB. Next to two others it was slower than a sort with one core and 12 MB is alone.
+- **A contest finds mistakes in the compiler.** It makes hundreds of programs nobody would write. A layout called `place` did not work on the GPU, and only the contest noticed.
+- **Know who else is at home.** Half of the times we measured one evening were nonsense, because this Mac was building other things. Now a contest looks first.
+
 ## What worked better than expected
 - The language model had its blame right the first time it ran: 9 kinds of weights, checked by moving single ones.
 - No recipe out of all that the genes made ever broke the sorting contract. The first ones did not compile, all for the same reason.

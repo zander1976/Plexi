@@ -1,7 +1,7 @@
 
 /* Shares work between cores. The answer is the same with or without threads, so use them only when
  * that is faster: waking a thread takes longer than a small piece of work.
- * TINY_THREADS=0 never uses them, TINY_THREADS=1 always does.
+ * TINY_THREADS=0 never uses them, TINY_THREADS=1 always does. TINY_CORES=4 uses at most 4 cores.
  *
  * A job is a number of rows that can be done in any order. Whoever has a job puts it on the list,
  * works on it like everyone else, and waits for the last helper to be done. So a job can have jobs
@@ -100,6 +100,9 @@ static int cores_(void)
     if (cores == 0) {
         long found = sysconf(_SC_NPROCESSORS_ONLN);
         cores = found < 1 ? 1 : found > MOST_HELPERS_ + 1 ? MOST_HELPERS_ + 1 : (int)found;
+#ifdef TINY_CORES                       /* never more than this, because others need some too */
+        cores = cores > TINY_CORES ? TINY_CORES : cores;
+#endif
         atomic_store(&known, cores);
     }
     return cores;

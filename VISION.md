@@ -37,11 +37,13 @@ Everything below follows from that. The order is: what you write, what may be ch
 | Idea | State | How we know | Who was there before |
 |---|---|---|---|
 | A contract with many ways: one simple and surely right, others clever | works | `packages/crowd`, five ways, 400 trials | Eiffel, PetaBricks |
-| Programs that write themselves compete under a contract | works for sorting | `contest.py`: see below | genetic programming, PetaBricks, AlphaDev, AlphaEvolve |
-| A person or an AI puts in a way of their own, and nobody has to trust it | works | `contest/ways/one_read.tiny` is written by an AI, and is judged like all others | AlphaEvolve |
+| Programs that write themselves compete under a contract | works for three contracts | `contest.py`: see below | genetic programming, PetaBricks, AlphaDev, AlphaEvolve |
+| More than one winner: fastest, least memory, least work, one core | works | `contest.py sort` | multi-objective search, for example NSGA-II |
+| A team: ways are chosen for how they do together, not alone | works for three jobs | contest/TEAM.md: as fast as the three fastest, with 3 cores instead of 18 and an eighth of the memory | co-scheduling in big computers. We did not look far |
+| A person or an AI puts in a way of their own, and nobody has to trust it | works | `contest/ways/sort/one_read.tiny` is written by an AI, and is judged like all others | AlphaEvolve |
 | Evolution of a whole game: packing, ways, cores | works | `evolve.py`, 45 ms became 1.1 ms in fireflies | autotuners |
 | An AI that sits with a problem for a night, by itself | idea | the contest is the place for it. Nobody has connected one | AlphaEvolve |
-| Another contract than sorting: finding a way, packing textures, multiplying matrices | idea | | |
+| The team as one program: three files, each with its own way, chosen by `evolve.py` | idea | now they are three programs | |
 | Different ways for different sizes, chosen when it runs | idea | the table in contest/RESULTS.md shows that it would pay | PetaBricks, every good `sort` |
 
 ## 4. Who watches

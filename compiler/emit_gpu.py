@@ -354,7 +354,7 @@ class Kernels:
         heads, bodies = [line for f in ready for line in f[0]], [line for f in ready for line in f[1]]
         return "\n".join(["#include <metal_stdlib>", "#pragma METAL fp math_mode(safe)", "#pragma METAL fp contract(off)",
                           "#define MAYBE __attribute__((unused))", "#define __builtin_inff() INFINITY", "#define NOTHING_ nullptr",
-                          *map(renamed, mine), *vectors, *[near_for_gpu()] * bool(self.near), *memory, HELPERS, VEC3_PART, VEC4_PART if "vec4" in emitter.module.layouts else "",
+                          *map(renamed, mine + vectors), *[near_for_gpu()] * bool(self.near), *memory, HELPERS, VEC3_PART, VEC4_PART if "vec4" in emitter.module.layouts else "",
                           *map(renamed, getters + heads + bodies), *[line for k in self.kernels for line in k.lines()]])
 
 

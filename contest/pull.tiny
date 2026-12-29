@@ -1,0 +1,47 @@
+// THE CONTRACT. Everyone is pulled by everyone, and then takes a step. All see each other as they were before.
+//
+// `is_right()` works it out again for 16 of them, the slow way, and wants the same bits.
+
+layout thing {
+    vec3 place
+    vec3 speed
+}
+
+memory {
+    all = 1000 thing, packed by item
+    old = 16 thing                                  // what those 16 have to become
+}
+
+def fill(int kind, int seed) {
+    each all as me at i {
+        place = vec3(luck(i, seed), luck(i, seed + 1), luck(i, seed + 2)) * 100
+        speed = vec3(0, 0, 0)
+    }
+    count k below 16 {
+        i = k * (count(all) / 16)
+        it = all.i
+        new_speed = it.speed + pulled(it.place) * 0.001
+        old.k = thing(it.place + new_speed * 0.01, new_speed)
+    }
+}
+
+def pulled(vec3 here) -> vec3 {
+    total = vec3(0, 0, 0)
+    in order all as it {
+        gap = it.place - here
+        far = gap.x * gap.x + gap.y * gap.y + gap.z * gap.z + 1
+        total = total + gap / (far * root(far))
+    }
+    return total
+}
+
+def same(vec3 a, vec3 b) -> bool { return a.x == b.x and a.y == b.y and a.z == b.z }
+
+def is_right() -> bool {
+    good = true
+    in order old as wanted at k {
+        i = k * (count(all) / 16)
+        when not same(all.i.place, wanted.place) or not same(all.i.speed, wanted.speed) { good = false }
+    }
+    return good
+}

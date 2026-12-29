@@ -442,6 +442,108 @@ def total(int more) -> int { return size + more + helper(more) }
 def helper(int a) -> int { return a * width }
 """}
 
+# Three files that run together and tell each other things
+TALKING = {"main": """memory { out = room for 90000 byte
+    ticks = int }
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def show() {
+    number(count(walls.bricks))
+    in order walls.bricks as b { number(b.at)
+        number(b.hurt) }
+    in order ball.balls as b { number(as_bits(b.place.x))
+        number(b.hits) }
+    number(score.points)
+    number(score.last)
+}
+def start() {
+    walls.start()
+    ball.start()
+    count i below 12 {
+        ticks = ticks + 1
+        when i == 3 { tell score bonus(100, 7) }
+        together {
+            ball.update()
+            score.update()
+            walls.update()
+        }
+        show()
+    }
+    save out to "out" otherwise { }
+}
+
+""",
+           "ball": """layout one_ball { vec3 place
+    vec3 speed
+    int hits }
+layout bounce { int who
+    float how }
+memory { balls = 9 one_ball, packed by field
+    lost = int }
+def start() {
+    count i below 9 { balls.i = one_ball(vec3(as_float(i), 0, 0), vec3(0.5 + as_float(i) * 0.25, 0, 0), 0) }
+}
+def wall_at(vec3 place) -> int {
+    found = -1
+    find walls.bricks as b at i where b.at == as_int(place.x) and walls.is_good(i) { found = i }
+    return found
+}
+def update() {
+    each balls as b at i {
+        w = wall_at(b.place)
+        place = b.place + b.speed
+        when w >= 0 {
+            tell walls hit(w, 1 + i)
+            tell score hit(w, i)
+            speed = b.speed * -1
+            hits = b.hits + 1
+        }
+        when b.place.x > 14 { place = vec3(0, 0, 0) }
+    }
+    lost = lost + 1
+    when rest(lost, 4) == 0 { announce bounce(lost, 0.5) }
+    when score.points > 40 { announce bounce(-lost, 1) }
+}
+when told slow as it where it.much > 0 { balls.speed = balls.speed * 0.9 }
+
+""",
+           "walls": """contract {
+    shows bricks, start, is_good
+    told hit
+    uses ball, score
+}
+layout brick { int at
+    int hurt }
+layout hit { int which
+    int hard }
+memory { bricks = room for 20 brick }
+def start() { count i below 10 { add brick(i + 2, 0) to bricks } }
+def is_good(int i) -> bool { return bricks.i.hurt < 9 }
+when told hit as it {
+    i = it.which
+    bricks.i.hurt = bricks.i.hurt + it.hard
+    tell score hit(-1, it.hard)
+}
+def update() {
+    remove bricks where hurt > 20
+    when count(bricks) < 9 { tell ball slow(1) }
+}
+
+""",
+           "score": """layout slow { int much }
+layout bonus { int much
+    int from }
+memory { points = int
+    last = int }
+def change(int by) { points = points + by
+    last = last * 31 + by }
+when told hit as it where it.which < 0 { change(it.hard) }
+when ball announces bounce as it { last = last * 7 + it.who }
+when told bonus as it { change(it.much)
+    last = last + it.from }
+when told hit as it where which >= 0 { last = last * 3 + it.hard }
+def update() { when ball.lost > 5 { points = points + count(walls.bricks) } }
+"""}
+
 
 class SelfHost(unittest.TestCase):
     @classmethod
@@ -587,6 +689,19 @@ class SelfHost(unittest.TestCase):
     def test_rows(self):
         """find, remove, sum, a field of all rows at once, and fields without anything in front behind where"""
         self.assertGreater(len(self.everywhere(ROWS)), 1000)
+
+    def test_together(self):
+        """Everybody sees the others as they were, and messages come in the same order"""
+        self.assertGreater(len(self.everywhere(TALKING)), 1000)
+        for file, code in (("main", "def more() { tell ball hit(1, 2) }"), ("main", "when told hit as it { }"), ("main", "def more() { tell nobody hit(1, 2) }"), ("main", "def more() { together { ball.start() } }"),
+                           ("main", "def more() { together { ball.update()\n ball.update() } }"), ("ball", "def more() { together { walls.update() } }"), ("ball", "def more() { tell ball slow(1) }"),
+                           ("ball", "def more() -> int { tell walls hit(1, 2)\n return 1 }"), ("ball", "when ball announces bounce as it { }"), ("ball", "when told nothing as it { }"), ("ball", "when nobody announces hit as it { }"),
+                           ("ball", "when told hit as it { save balls to \"a\" otherwise { } }"), ("ball", "def more() { each balls { tell walls hit(1, 0.5) } }")):
+            files = TALKING | {file: TALKING[file] + code + "\n"}
+            with self.assertRaises(CompileError, msg=code) as theirs:
+                understand(files)
+            said, where = self.made(files), f"line {theirs.exception.line}: "
+            self.assertTrue(said.startswith(where if file == "main" else f"{file}.tiny, " + where), (code, said[:200], str(theirs.exception)))
 
     def test_files(self):
         """Names belong to their file, and what goes wrong says which file."""

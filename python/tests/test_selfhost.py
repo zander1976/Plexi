@@ -168,6 +168,32 @@ def start() {
 """
 
 
+PLAIN = """memory { dots = 200 byte
+  heights = 50 int
+  parts = 50 float
+  lights = 9 bool
+  out = room for 9000 byte }
+def color(int x, int y) -> byte { return as_byte(65 + rest(x * y, 20)) }
+def start() {
+    each dots as dot at i { dot = color(rest(i, 20), i / 20) }
+    each dots as dot at i where rest(i, 7) == 0 and i > 0 {
+        before = i - 1
+        dot = dots.before }
+    each heights as h at i { h = i * i }
+    each heights as h at i { other = 49 - i
+        h = h + heights.other
+        h = h * 2 }
+    each parts as p at i { p = as_float(heights.i) / 7 }
+    each lights as l at i { l = i > 3 }
+    in order dots as d { add d to out }
+    in order heights as h { add as_byte(rest(h, 251)) to out }
+    in order parts as p { add as_byte(rest(as_bits(p), 256)) to out }
+    in order lights as l { when l { add "x" to out } }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+
 SHOW = """
 memory { out = room for 90000 byte }
 def show(int n) {
@@ -326,6 +352,10 @@ class SelfHost(unittest.TestCase):
         """A row that waits, and the last one goes first."""
         out = self.everywhere(LAST)
         self.assertTrue(out.startswith(b"empty BA01"), out)
+
+    def test_each_number(self):
+        """each for what has no fields"""
+        self.assertIn(b"AACDEFGHHJKL", self.everywhere(PLAIN))
 
     def test_numbers(self):
         """A number in the source is the float that is closest to it, exactly, and not nearly."""

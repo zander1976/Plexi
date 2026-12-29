@@ -17,6 +17,8 @@ layout quad {
     vec3 color
 }
 
+// A picture from memory: every byte is one dot, and says which of the colors it has. Row after row, and across is how many are in a row.
+// It is as wide as you say, and as high as fits with that. 64,000 of these in each frame are fine.
 outside raylib {
     def begin(int width, int height, text title, vec3 color)    // an empty picture
     def show()                                                  // waits until the screen is ready for the next one
@@ -27,6 +29,7 @@ outside raylib {
     def solids(mat4 camera, many quad all)                      // what is behind something else is hidden. See packages/space
     def circle(vec3 middle, float size, vec3 color)             // size is from the middle to the edge
     def ring(vec3 middle, float size, float thick, vec3 color)
+    def picture(many byte dots, int across, many vec3 colors, vec3 corner, float wide)      // see below
     def line(vec3 start, vec3 finish, float thick, vec3 color)
 
     def words(text what, vec3 corner, float size, vec3 color)

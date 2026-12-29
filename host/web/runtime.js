@@ -3,7 +3,7 @@
 
 // files: {name: Uint8Array}. keep: where saved files go, with get, set and remove, or null.
 // outside: {C name: function}, and kinds: {C name: [kinds of what goes in, kind that comes out]}. A whole group is the number
-// of ints and floats in one item. The page gets it as {count, each, floats, ints}, and may only look at it during the call.
+// of ints and floats in one item, or 0 for bytes. The page gets it as {count, each, floats, ints}, and may only look at it during the call.
 function wakeGame(bytes, { files = {}, keep = null, outside = {}, kinds = {}, box = () => {}, say = () => {}, now = () => 0 }) {
     let memory;
     const kept = new Map(Object.entries(files));
@@ -55,6 +55,7 @@ function wakeGame(bytes, { files = {}, keep = null, outside = {}, kinds = {}, bo
                 const value = values[at++];
                 if (typeof kind !== "number") return read[kind](value);
                 const count = values[at++];
+                if (kind === 0) return { count, bytes: new Uint8Array(memory.buffer, value, count) };
                 return { count, each: kind, floats: new Float32Array(memory.buffer, value, count * kind), ints: new Int32Array(memory.buffer, value, count * kind) };
             }));
             if (result === "vec3") new Float32Array(memory.buffer, back, 3).set([answer.x, answer.y, answer.z]);

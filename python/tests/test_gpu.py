@@ -168,6 +168,24 @@ class Gpu(unittest.TestCase):
             self.assertEqual(found["one core"][0], found["the GPU"][0], source)
             self.assertGreater(found["the GPU"][2], 0)
 
+    def test_each_number(self):
+        """each dots as dot { dot = ... }, for what has no fields"""
+        source = """memory { dots = 64000 byte, on gpu
+ heights = 5000 int, on gpu
+ places = 3000 vec3, on gpu }
+def color(int x, int y) -> byte { return as_byte(rest(x * y + x, 256)) }
+def start() { each dots as d at i { d = color(rest(i, 320), i / 320) }
+  each heights as h at i { h = i * i * 7 } }
+def go() { each dots as d at i where rest(i, 7) != 0 { before = i - 1
+   d = dots.before }
+  each heights as h where h > 40 { h = h / 3 }
+  each places as p at i { p = p * 0.5 + vec3(as_float(i), 1, as_float(heights.i)) } }
+"""
+        see = "static uint8_t b[64000]; for (int i = 0; i < 64000; i++) b[i] = t_dots_get(i); see(b, 64000);"
+        said = run_all(source, "t_start(); t_go(); t_go(); " + seen("heights", "int") + seen("places", "vec3") + see)
+        self.assertEqual(len({words for words, wrong, _ in said.values()}), 1, said)
+        self.assertGreater(said["the GPU"][2], 0)
+
     def test_one_trip(self):
         """Changes behind each other go together. If the third is wrong, the first two have happened, and the cores go on from there."""
         begin = "layout dot { float x\n int n }\nmemory { all = 1000 dot, packed by field, on gpu\n more = 500 dot, on gpu\n few = 10 int }\ndef step() { "

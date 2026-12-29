@@ -203,8 +203,8 @@ class Checker:
             known = self.outside.setdefault(block.library, {})
             for function in block.functions:
                 for param in function.params:
-                    if param.is_many and (param.type not in self.layouts or param.type == "vec3") and param.type not in ("int", "float", "byte"):
-                        raise CompileError(function.line, f"many {param.type} cannot go outside, only layouts, ints, floats and bytes")
+                    if param.is_many and param.type not in self.layouts and param.type not in ("int", "float", "byte"):
+                        raise CompileError(function.line, f"many {param.type} cannot go outside, only layouts, vec3, ints, floats and bytes")
                 simple = ("int", "float", "bool", "vec3")
                 if any(p.type not in simple + ("vec4", "mat4", "text") for p in function.params if not p.is_many) or \
                         function.returns not in simple + (None,):
@@ -1069,8 +1069,8 @@ class FunctionChecker:
             raise CompileError(node.line, "each inside each does not work, because then two would change the same item")
         name, group = self.group_named(node.group, node.line)
         self.must_be_mine(name, node.line)
-        if group.type not in self.module.layouts or group.type == "vec3":
-            raise CompileError(node.line, f"each changes fields, and '{node.group}' has none")
+        if group.type not in self.module.layouts and not node.item:
+            raise CompileError(node.line, f"'{node.group}' has no fields, so give an item a name: each {node.group} as it {{ it = ... }}")
         before, fixed, resized = dict(self.locals), set(self.fixed), self.result.resizes
         item = node.item or "me_"
         self.locals[item] = group.type
@@ -1236,8 +1236,12 @@ class FunctionChecker:
         return meaning.SetMine(self.mine, fields, kept, matrix.change(mine, more, value, node.line))
 
     def assign(self, node):
-        if self.mine and node.target.parts[0] in {f.name for f in self.module.layouts[self.locals[self.mine]]}:
+        if self.mine and node.target.parts[0] in {f.name for f in self.module.layouts.get(self.locals[self.mine], [])}:
             return self.set_mine(node)
+        if self.mine and node.target.parts == [self.mine] and self.locals[self.mine] in BASIC + ("vec3",):       # it has no fields that matter, so it is about all of it
+            if node.where is not None or node.names is not None:
+                raise CompileError(node.line, "this is about one item, so it needs no 'where' or 'named'")
+            return meaning.SetMine(self.mine, [], self.locals[self.mine], self.one(node.value, self.locals[self.mine], node.line))
         if self.mine and node.target.parts[0] == self.mine:
             raise CompileError(node.line, f"write {'.'.join(map(str, node.target.parts[1:])) or 'the field'} = ..., without '{self.mine}'")
         if self.memory_at(node.target.parts)[0] is not None:

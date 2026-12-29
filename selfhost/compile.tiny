@@ -1625,7 +1625,7 @@ def begin_each() {
         say(" ")
         say_label(end)
         end_row()
-        when type < first_shape { wrong("each is only built for layouts here") }
+        when type < first_shape and not named { wrong("this has no fields, so give an item a name with as") }
         when groups.g.is_single { wrong("each is for many, and here is only one") }
         when named { new_local(tokens.item.start, tokens.item.length, type) }
         my.each_group = g
@@ -1636,8 +1636,7 @@ def begin_each() {
         count k below width(type) {
             begin_row()
             say_part(tokens.item.start, tokens.item.length)
-            say(".")
-            say_field(type, k)
+            say_part_of(type, k)
             say(" = get ")
             say_memory(g, k, 0, 0)
             say(" %")
@@ -1662,6 +1661,14 @@ def begin_each() {
     expect("{")
 }
 
+// .far, or nothing if it is only a number
+def say_part_of(int type, int k) {
+    when type >= first_shape {
+        say(".")
+        say_field(type, k)
+    }
+}
+
 def say_new(int number) {
     say("new")
     say_number(number)
@@ -1677,14 +1684,12 @@ def end_each(int b) {
     count k below width(groups.g.type) {
         say("    put ")
         say_new(number)
-        say(".")
-        say_field(groups.g.type, k)
+        say_part_of(groups.g.type, k)
         say(" %")
         say_number(row)
         say(" ")
         say_part(my.item_start, my.item_length)
-        say(".")
-        say_field(groups.g.type, k)
+        say_part_of(groups.g.type, k)
         end_row()
     }
     say("    done ")
@@ -1704,8 +1709,7 @@ def end_each(int b) {
         say_number(my.steps)
         say(" = get ")
         say_new(number)
-        say(".")
-        say_field(groups.g.type, k)
+        say_part_of(groups.g.type, k)
         say(" %")
         say_number(my.steps - 1)
         end_row()

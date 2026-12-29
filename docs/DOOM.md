@@ -51,12 +51,12 @@ Tried on 29 December, with the compiler.
 | **Bits**: `&`, `|`, `<<`, `>>` | shifts alone in 395 lines | **done, in both compilers**, as words: `flags has is_shootable`, `flags with is_solid`, `flags without is_solid` | `both_bits(a, b)`, `different_bits(a, b)` and `shifted(a, 3)` do the rest |
 | **A table in the source** | 967 states, sine, and more | **done, in both compilers**: `table states of state { stand = 12, 10, look }` | the name of a row is a constant, like `S_POSS_STND` in Doom, and nobody has to keep two lists the same |
 | **Numbers of 2 bytes** | everywhere in the levels | put together from two bytes | a layout that says how a *file* looks, with `short` in it, only for loading |
-| **A picture from memory to the screen** | 64,000 bytes, each frame | the language can give a whole group to C, but the window has no function for it | `raylib.picture(many byte dots, ...)`. Small |
+| **A picture from memory to the screen** | 64,000 bytes, each frame | **done**: `raylib.picture(dots, 320, colors, corner, 640)` | every byte says which color. `each dots as dot at i { }` fills it on all cores or on the GPU |
 | **Bits after the dot, exact** (16.16) | `FixedMul`, everywhere | needs 64 bits in between, and we have 32 | floats. They are the same on every computer for us, and that was the reason for 16.16 |
 | **A function in a table** | the states: `A_Chase`, `A_Pain`, 59 of them | no | `choose` with a number. It is longer, and you see all of them at once |
 | **Take the last one off a row** | the row that waits | **done, in both compilers** | `take last of waiting as here { }`. We ran into this ourselves |
 
-Not one of these asks for a new way of thinking. Bits, pictures and tables were the three that really stopped us. Bits and tables are there now.
+Not one of these asks for a new way of thinking. Bits, pictures and tables were the three that really stopped us. All three are there now.
 
 ## The plan
 

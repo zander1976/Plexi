@@ -14,10 +14,10 @@
 #include <unistd.h>
 #include "shared.h"
 
-enum { FRAMES = 3, SAMPLES = 4, ATLAS = 1024, TALL = 96, FIRST = 32, LAST = 126, MOST_DRAWS = 400, KEYS = 400 };
+enum { FRAMES = 3, SAMPLES = 4, ATLAS = 1024, TALL = 96, FIRST = 32, LAST = 126, MOST_DRAWS = 400, MOST_PICTURES = 16, KEYS = 400 };
 
 typedef struct { float x, y, u, v; uint8_t color[4]; } corner;
-typedef struct { bool is_solid; size_t start; int count; mat4 camera; } draw;
+typedef struct { bool is_solid; size_t start; int count; mat4 camera; int picture; } draw;          /* picture: 1 is the first, 0 is none */
 typedef struct { float left, top, size_x, size_y, before, after; } letter;     /* in the atlas, and where that goes, for a size of 1 */
 
 static NSString *const SHADERS = @""
@@ -34,6 +34,10 @@ static NSString *const SHADERS = @""
 "    constexpr sampler soft(filter::linear, mip_filter::linear);\n"
 "    float there = s.in_atlas.x < 0 ? 1 : atlas.sample(soft, s.in_atlas).r;\n"
 "    return float4(s.color.rgb, there);\n"
+"}\n"
+"fragment float4 picture_dot(seen s [[stage_in]], texture2d<float> dots [[texture(0)]]) {\n"
+"    constexpr sampler hard(filter::nearest);\n"
+"    return dots.sample(hard, s.in_atlas);\n"
 "}\n"
 "vertex seen solid_corner(uint i [[vertex_id]], uint which [[instance_id]], const device piece *all [[buffer(0)]], constant float4x4 &camera [[buffer(1)]]) {\n"
 "    constexpr uint order[] = {0, 1, 2, 0, 2, 3};\n"
@@ -53,10 +57,12 @@ static NSWindow *window;
 static CAMetalLayer *layer;
 static id<MTLDevice> device;
 static id<MTLCommandQueue> queue;
-static id<MTLRenderPipelineState> flat_way, solid_way;
+static id<MTLRenderPipelineState> flat_way, solid_way, picture_way;
 static id<MTLDepthStencilState> no_depth, with_depth;
 static id<MTLTexture> atlas, colors, depths, paper;             /* paper is for a rehearsal, that has no window */
 static id<MTLBuffer> bytes[FRAMES];
+static id<MTLTexture> pictures[FRAMES][MOST_PICTURES];
+static int picture_count;
 static dispatch_semaphore_t free_frames;
 static int frame;
 static size_t used;
@@ -257,6 +263,7 @@ static void wake(const char *title)
         broken(error.localizedDescription.UTF8String);
     }
     flat_way = way_to_draw(library, @"flat_corner", @"flat_dot", false);
+    picture_way = way_to_draw(library, @"flat_corner", @"picture_dot", false);
     solid_way = way_to_draw(library, @"solid_corner", @"solid_dot", true);
     MTLDepthStencilDescriptor *depth = [MTLDepthStencilDescriptor new];
     no_depth = [device newDepthStencilStateWithDescriptor:depth];
@@ -294,7 +301,7 @@ static corner *corners(int count)
         return NULL;
     }
     draw *last = draw_count ? &draws[draw_count - 1] : NULL;
-    if (last && !last->is_solid) {                          /* goes on right behind it */
+    if (last && !last->is_solid && !last->picture) {                          /* goes on right behind it */
         last->count += count;
         return room_for((size_t)count * sizeof(corner), 4);
     }
@@ -376,12 +383,12 @@ static void draw_all(id<MTLCommandBuffer> work, id<MTLTexture> target)
     [to setViewport:(MTLViewport){((double)target.width - w) / 2, ((double)target.height - h) / 2, w, h, 0, 1}];
     NSUInteger left = (NSUInteger)(((double)target.width - w) / 2), top = (NSUInteger)(((double)target.height - h) / 2);
     [to setScissorRect:(MTLScissorRect){left, top, MIN((NSUInteger)ceil(w), target.width - left), MIN((NSUInteger)ceil(h), target.height - top)}];
-    [to setFragmentTexture:atlas atIndex:0];
     float size[2] = {(float)size_x, (float)size_y};
     for (int i = 0; i < draw_count; i++) {
         const draw *one = &draws[i];
         [to setVertexBuffer:bytes[frame] offset:one->start atIndex:0];
-        [to setRenderPipelineState:one->is_solid ? solid_way : flat_way];
+        [to setRenderPipelineState:one->is_solid ? solid_way : one->picture ? picture_way : flat_way];
+        [to setFragmentTexture:one->picture ? pictures[frame][one->picture - 1] : atlas atIndex:0];
         [to setDepthStencilState:one->is_solid ? with_depth : no_depth];
         if (one->is_solid) {
             [to setVertexBytes:&one->camera length:sizeof one->camera atIndex:1];
@@ -437,7 +444,7 @@ void raylib_begin(int32_t width, int32_t height, const char *title, vec3 color)
         dispatch_semaphore_wait(free_frames, DISPATCH_TIME_FOREVER);
         frame = (frame + 1) % FRAMES;
         used = 0;
-        draw_count = 0;
+        draw_count = picture_count = 0;
         background[0] = color.x, background[1] = color.y, background[2] = color.z;
     }
 }
@@ -518,7 +525,47 @@ void raylib_solids(mat4 camera, const quad *all, int32_t count)
     }
     uint8_t *to = room_for((size_t)count * sizeof *all, 16);
     memcpy(to, all, (size_t)count * sizeof *all);
-    draws[draw_count++] = (draw){true, (size_t)(to - (uint8_t *)bytes[frame].contents), count, camera};
+    draws[draw_count++] = (draw){.is_solid = true, .start = (size_t)(to - (uint8_t *)bytes[frame].contents), .count = count, .camera = camera};
+}
+
+void raylib_picture(const uint8_t *dots, int32_t count, int32_t across, const vec3 *colors, int32_t color_count, vec3 corner_of, float wide)
+{
+#define corner corner_of
+    SEEN_PICTURE();
+#undef corner
+    if (!is_open || count <= 0) {
+        return;
+    }
+    if (picture_count == MOST_PICTURES || draw_count == MOST_DRAWS) {
+        broken("there are too many pictures in one frame");
+    }
+    static uint8_t *room;
+    static int32_t size;
+    if (count > size) {
+        room = realloc(room, (size_t)count * 4);
+        size = count;
+    }
+    if (!room) {
+        broken("there is no memory for this picture");
+    }
+    picture_dots(dots, count, colors, color_count, room);
+    NSUInteger w = (NSUInteger)across, h = (NSUInteger)(count / across);
+    @autoreleasepool {
+        id<MTLTexture> to = pictures[frame][picture_count];             /* the graphics card is done with it, begin() waited for that */
+        if (!to || to.width != w || to.height != h) {
+            MTLTextureDescriptor *what = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:w height:h mipmapped:NO];
+            to = pictures[frame][picture_count] = [device newTextureWithDescriptor:what];
+        }
+        [to replaceRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0 withBytes:room bytesPerRow:w * 4];
+    }
+    picture_count++;
+    float left = corner_of.x, top = corner_of.y, right = left + wide, bottom = top + wide * (float)h / (float)w;
+    const float all[6][4] = {{left, top, 0, 0}, {right, top, 1, 0}, {right, bottom, 1, 1}, {left, top, 0, 0}, {right, bottom, 1, 1}, {left, bottom, 0, 1}};
+    corner *made = room_for(6 * sizeof(corner), 16);
+    for (int i = 0; i < 6; i++) {
+        made[i] = (corner){all[i][0], all[i][1], all[i][2], all[i][3], {255, 255, 255, 255}};
+    }
+    draws[draw_count++] = (draw){.start = (size_t)((uint8_t *)made - (uint8_t *)bytes[frame].contents), .count = 6, .picture = picture_count};
 }
 
 static void round_shape(vec3 middle, float inside, float outside, vec3 color)

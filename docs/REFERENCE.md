@@ -260,6 +260,7 @@ All of them do this at once, on as many cores as help. Inside, a bare name is a 
 
 - Everyone sees all others as they were before this began, so it never matters who is first.
 - An item can only change its own fields. That is why no locks are needed.
+- What has no fields needs a name: `each dots as dot at i { dot = color_of(i) }`.
 - It can send messages and `add` new items. They arrive in the order of the items, whatever the cores did.
 - To reach another item of its own group, it can `tell` its own file. That arrives in the next turn. A crazy orc in
   `examples/keg` hits others that way.

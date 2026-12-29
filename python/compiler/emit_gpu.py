@@ -13,7 +13,7 @@ import re
 
 from . import matrix, meaning
 from .checker import TOUCHING, find_all
-from .emit_c import MATRIX, NEAR, SUPPORT, FunctionEmitter, c_type, kept_type
+from .emit_c import MATRIX, NEAR, SUPPORT, FunctionEmitter, c_type, changed_fields, kept_type, part_of
 
 PAGE = 16384            # a GPU shares whole pages with the processor
 MOST_MEMORIES = 25      # and it can hold on to 31 pieces of memory at once
@@ -406,22 +406,22 @@ class Kernel:
         """The item is worked out, and written back when all is well. Returns how to keep it apart."""
         if any(not other.is_sure for other in node.others):
             raise CannotGo("goes through two lists that may not be equally long")
-        fields = list(dict.fromkeys(n.fields[0] for n in find_all(node.body, meaning.SetMine)))
+        fields = changed_fields(node)
         if not fields:
             raise CannotGo("changes nothing")
         for other in node.others:
             self.gpu.uses(other.memory)
-        types = {f.name: kept_type(f.type) for f in self.emitter.module.layouts[node.type]}
-        self.fields = [(f, types[f]) for f in fields]
+        types = {"": kept_type(node.type)} | {f.name: kept_type(f.type) for f in self.emitter.module.layouts.get(node.type, [])}
+        self.fields = [(f or "all_", types[f]) for f in fields]
         row.known |= {self.at: "int32_t", node.item: c_type(node.type)}
         row.write(f"MAYBE {c_type(node.type)} {node.item} = {self.emitter.whole_item(self.memory, self.at)};",
                   *[line.strip() for line in row.others(node, self.at)])
         row.write(f"if ({row.condition(node.where)}) {{" if node.where else "{")
         row.block(node.body)
         row.write("}")
-        self.back = [f"{self.emitter.location(self.memory, self.at, [f])} = new_[{self.at}].{f};" for f in fields]
-        self.direct = [f"{self.emitter.location(self.memory, self.at, [f])} = {node.item}.{f};" for f in fields]
-        return [f"new_[{self.at}].{f} = {node.item}.{f};" for f in fields]
+        self.back = [f"{self.emitter.location(self.memory, self.at, [f] * bool(f))} = new_[{self.at}].{f or 'all_'};" for f in fields]
+        self.direct = [f"{self.emitter.location(self.memory, self.at, [f] * bool(f))} = {part_of(node.item, f)};" for f in fields]
+        return [f"new_[{self.at}].{f or 'all_'} = {part_of(node.item, f)};" for f in fields]
 
     def change(self, row, node):
         if node.names:

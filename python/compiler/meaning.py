@@ -286,7 +286,7 @@ class Each:             # every item changes only itself, and sees all others as
 
 
 @dataclass
-class SetMine:          # a field of the item of an Each
+class SetMine:          # a field of the item of an Each. Without fields it is all of it, if that is only a number
     item: str
     fields: list
     type: str

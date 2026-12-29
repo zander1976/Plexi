@@ -9,6 +9,8 @@
     let mouse = { x: 0, y: 0, z: 0 }, held = false, clicked = false, zoom = 1, wide = 800, high = 600, last = "";
     let size = 1, left = 0, top = 0;                  // how the picture sits on the canvas
 
+    let shown = null, shownPen = null, shownDots = null;        // the last picture from memory
+
     const paint = (c) => {
         const shade = (x) => Math.max(0, Math.min(255, Math.floor(x * 255)));
         const now = `rgb(${shade(c.x)},${shade(c.y)},${shade(c.z)})`;
@@ -169,6 +171,27 @@
             gl.bufferData(gl.ARRAY_BUFFER, floats, gl.STREAM_DRAW);
             gl.drawArraysInstanced(gl.TRIANGLE_FAN, 0, 4, count);
             pen.drawImage(own, 0, 0, wide, high);
+        },
+        raylib_picture({ bytes }, across, { count, floats }, corner, shownWide) {
+            const rows = bytes.length / across;
+            if (!shown || shown.width !== across || shown.height !== rows) {
+                shown = document.createElement("canvas");
+                shown.width = across;
+                shown.height = rows;
+                shownPen = shown.getContext("2d");
+                shownDots = shownPen.createImageData(across, rows);
+            }
+            const shade = (x) => Math.max(0, Math.min(255, Math.floor(x * 255)));
+            const known = new Uint32Array(256).fill(0xffff00ff);        // a color that is not there is pink
+            for (let i = 0; i < Math.min(count, 256); i++) {
+                known[i] = (0xff000000 | shade(floats[i * 3 + 2]) << 16 | shade(floats[i * 3 + 1]) << 8 | shade(floats[i * 3])) >>> 0;
+            }
+            const to = new Uint32Array(shownDots.data.buffer);
+            for (let i = 0; i < bytes.length; i++) to[i] = known[bytes[i]];
+            shownPen.putImageData(shownDots, 0, 0);
+            pen.imageSmoothingEnabled = false;
+            pen.drawImage(shown, corner.x, corner.y, shownWide, shownWide * rows / across);
+            pen.imageSmoothingEnabled = true;
         },
         raylib_circle(middle, far, color) {
             if (!(far > 0)) return;

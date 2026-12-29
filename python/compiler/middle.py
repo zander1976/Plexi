@@ -701,10 +701,10 @@ class Lower:
     def do_each(self, node):
         memory, outside = node.memory, dict(self.scope)
         self.equally_long(node)
-        fields = list(dict.fromkeys(n.fields[0] for n in find_all(node.body, meaning.SetMine)))
+        fields = list(dict.fromkeys((n.fields or [""])[0] for n in find_all(node.body, meaning.SetMine)))
         look = (meaning.Place, meaning.InOrder, meaning.Find, meaning.InPairs, meaning.Part)
         is_apart = bool(fields) and any(isinstance(n, look) and n.memory == memory for n in self.reached([node.where, node.body]))
-        fresh = self.new_values(memory, fields) if is_apart else None
+        fresh = self.new_values(memory, [f for f in fields if f]) if is_apart else None
         row, end = self.new(node.place, "int")[0] if node.place else self.temp(), self.label()
         self.add_lines = {}
         self.step("each", [memory, end], [row])
@@ -715,11 +715,11 @@ class Lower:
             self.step("unless", [self.value(node.where)[0], skip])
         self.block(node.body)
         stem = names[0].split(".")[0]
-        mine = lambda f: [n for n in names if n == f"{stem}.{f}" or n.startswith(f"{stem}.{f}.")]
+        mine = lambda f: names if not f else [n for n in names if n == f"{stem}.{f}" or n.startswith(f"{stem}.{f}.")]
         if is_apart:
             self.put_label(skip)
         for f in fields:
-            refs = self.refs(memory, [f])
+            refs = self.refs(memory, [f] * bool(f))
             for ref, name in zip(refs, mine(f)):
                 self.step("put", [fresh + ref[len(memory):] if fresh else ref, row, name])
         if not is_apart:
@@ -728,7 +728,7 @@ class Lower:
         self.add_lines = None
         if fresh:
             self.rows(memory, lambda *_: [self.step("put", [ref, self.row, self.one("get", fresh + ref[len(memory):], self.row)])
-                                          for f in fields for ref in self.refs(memory, [f])], True)
+                                          for f in fields for ref in self.refs(memory, [f] * bool(f))], True)
         self.scope = outside
 
     # Values. Each gives a list of registers and numbers, one for each number that is in it

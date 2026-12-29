@@ -32,6 +32,7 @@ void raylib_solids(mat4 camera, const quad *all, int32_t count)
     host_seen(all, (size_t)count * sizeof *all);
 }
 
+void raylib_picture(const uint8_t *dots, int32_t count, int32_t across, const vec3 *colors, int32_t color_count, vec3 corner, float wide) { SEEN_PICTURE(); }
 void raylib_circle(vec3 middle, float size, vec3 color) { SEEN(XYZ(middle), size, XYZ(color)); }
 void raylib_ring(vec3 middle, float size, float thick, vec3 color) { SEEN(XYZ(middle), size, thick, XYZ(color)); }
 void raylib_line(vec3 start, vec3 finish, float thick, vec3 color) { SEEN(XYZ(start), XYZ(finish), thick, XYZ(color)); }

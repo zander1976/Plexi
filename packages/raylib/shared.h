@@ -70,8 +70,35 @@ bool reads_click(void), reads_hold(void), reads_down(const char *key), reads_pre
 void reads_shown(const char *how, const char *words);
 #endif
 
+/* A picture from memory as red, green, blue and 255 for each dot. A color that is not there is pink, so you see it. */
+static int32_t picture_rows(int32_t count, int32_t across)
+{
+    if (across < 1 || count % across != 0) {
+        fprintf(stderr, "raylib: a picture of %d dots cannot have %d in every row\n", count, across);
+        exit(1);
+    }
+    return count / across;
+}
+
+__attribute__((unused)) static void picture_dots(const uint8_t *dots, int32_t count, const vec3 *colors, int32_t color_count, uint8_t *to)
+{
+    uint8_t known[256][4];
+    for (int i = 0; i < 256; i++) {
+        const float all[3] = {i < color_count ? colors[i].x : 1, i < color_count ? colors[i].y : 0, i < color_count ? colors[i].z : 1};
+        for (int k = 0; k < 3; k++) {
+            known[i][k] = all[k] <= 0 ? 0 : all[k] >= 1 ? 255 : (uint8_t)(all[k] * 255);
+        }
+        known[i][3] = 255;
+    }
+    for (int32_t i = 0; i < count; i++) {
+        memcpy(to + (size_t)i * 4, known[dots[i]], 4);
+    }
+}
+
 /* Everything that goes out */
 
 #define SEEN(...) do { const float seen_[] = {__VA_ARGS__}; host_seen(__func__, sizeof __func__); host_seen(seen_, sizeof seen_); } while (0)
+#define SEEN_PICTURE() do { SEEN((float)across, (float)picture_rows(count, across), XYZ(corner), wide); host_seen(dots, (size_t)count); \
+                            host_seen(colors, (size_t)color_count * sizeof *colors); } while (0)
 #define SEEN_TEXT(what) host_seen(what, strlen(what))
 #define XYZ(v) (v).x, (v).y, (v).z

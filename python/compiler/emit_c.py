@@ -596,6 +596,15 @@ class Emitter:
 WORK = (meaning.Basic, meaning.Call, meaning.Make, meaning.Sum, meaning.Count, meaning.Part, meaning.Text)      # more than + - * / of what is there
 
 
+def changed_fields(each):
+    """What an each changes. If it has no fields, that is one with no name."""
+    return list(dict.fromkeys((n.fields or [""])[0] for n in find_all(each.body, meaning.SetMine)))
+
+
+def part_of(item, field):
+    return f"{item}.{field}" if field else item
+
+
 def is_list(node):
     return bool(node.group) and node.group.startswith(TOUCHING)
 
@@ -876,8 +885,7 @@ class FunctionEmitter:
         """The cores say this too, but they may not have done anything."""
         if isinstance(node, meaning.SetPlace):
             return self.moved_by(node)
-        fields = dict.fromkeys(n.fields[0] for n in find_all(node.body, meaning.SetMine))
-        return list(dict.fromkeys(line for f in fields for line in self.emitter.moved(memory, f)))
+        return list(dict.fromkeys(line for f in changed_fields(node) for line in self.emitter.moved(memory, f or None)))
 
     def each(self, node):
         """A function that does some of the items, like for any other change of a whole group. If they look at each other,
@@ -885,7 +893,7 @@ class FunctionEmitter:
         emitter, name, kind = self.emitter, node.memory, c_type(node.type)
         self.write(*emitter.all_ready([node.where, node.body]))
         self.equally_long(node)
-        fields = list(dict.fromkeys(n.fields[0] for n in find_all(node.body, meaning.SetMine)))
+        fields = changed_fields(node)
         sends = list(dict.fromkeys(n.memory for n in find_all(node.body, meaning.Add)))
         look = (meaning.Place, meaning.InOrder, meaning.Find, meaning.InPairs, meaning.Part)
         is_apart = bool(fields) and any(isinstance(n, look) and n.memory == name for n in emitter.reached([node.where, node.body]))
@@ -904,7 +912,7 @@ class FunctionEmitter:
         else:
             self.write("{")
             self.block(node.body)
-        store = [f"{worker}new_[{row}].{f} = {node.item}.{f};" if is_apart else f"{emitter.location(name, row, [f])} = {node.item}.{f};" for f in fields]
+        store = [f"{worker}new_[{row}].{f or 'all_'} = {part_of(node.item, f)};" if is_apart else f"{emitter.location(name, row, [f] * bool(f))} = {part_of(node.item, f)};" for f in fields]
         self.write(*([] if is_apart else ["    " + line for line in store]), "}", *(store if is_apart else []))
         body, self.out, self.depth, self.known, sending = self.out, outer, depth, known, self.sending
         self.sending = {}
@@ -912,8 +920,8 @@ class FunctionEmitter:
         given = [v for v in known if re.search(rf"(?<![\w.]){v}(?!\w)", text) and v not in (row, node.item, *[o.item for o in node.others])]
         made = [f"static boxes_ {worker}{box};" for box in sending.values()]
         if is_apart:
-            types = {f.name: kept_type(f.type) for f in emitter.module.layouts[node.type]}
-            made.append(f"static struct {{ {' '.join(f'{types[f]} {f};' for f in fields)} }} {worker}new_[{emitter.module.groups[name].count}];")
+            types = {"": kept_type(node.type)} | {f.name: kept_type(f.type) for f in emitter.module.layouts.get(node.type, [])}
+            made.append(f"static struct {{ {' '.join(f'{types[f]} {f or "all_"};' for f in fields)} }} {worker}new_[{emitter.module.groups[name].count}];")
         if given:
             made.append(f"typedef struct {{ {' '.join(f'{known[v]} {v};' for v in given)} }} {worker}given;")
         made += [f"static void {worker}(int32_t from_, int32_t to_, MAYBE const void *given_)", "{",
@@ -927,8 +935,8 @@ class FunctionEmitter:
             self.write(f"    const {worker}given given_ = {{{', '.join(given)}}};")
         self.write(f"    each_row_({worker}, {'&given_' if given else 'NULL'}, {name}_count, 8, &{took});", "}")
         if is_apart:
-            self.each_row(name, [f"{emitter.location(name, 'row_', [f])} = {worker}new_[row_].{f};" for f in fields])
-        self.write(*dict.fromkeys(line for f in fields for line in emitter.moved(name, f)))
+            self.each_row(name, [f"{emitter.location(name, 'row_', [f] * bool(f))} = {worker}new_[row_].{f or 'all_'};" for f in fields])
+        self.write(*dict.fromkeys(line for f in fields for line in emitter.moved(name, f or None)))
         for memory, box in sending.items():
             self.empty_boxes(memory, f"{worker}{box}", next(n.line for n in find_all(node.body, meaning.Add) if n.memory == memory))
 

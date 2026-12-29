@@ -132,6 +132,35 @@ void raylib_solids(mat4 camera, const quad *all, int32_t count)
     rlSetMatrixProjection(lens);
 }
 
+/* The same texture again if it has the same size. One picture after another of other sizes works too, only slower. */
+void raylib_picture(const uint8_t *dots, int32_t count, int32_t across, const vec3 *colors, int32_t color_count, vec3 corner, float wide)
+{
+    SEEN_PICTURE();
+    static Texture2D shown;
+    static uint8_t *room;
+    static int32_t size;
+    int32_t rows = count / across;
+    if (count > size) {
+        room = realloc(room, (size_t)count * 4);
+        size = count;
+    }
+    if (!room) {
+        return;
+    }
+    picture_dots(dots, count, colors, color_count, room);
+    rlDrawRenderBatchActive();                  /* what was drawn with the old one has to be there first */
+    if (shown.width != across || shown.height != rows) {
+        if (shown.id) {
+            UnloadTexture(shown);
+        }
+        shown = LoadTextureFromImage((Image){room, across, rows, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8});
+        SetTextureFilter(shown, TEXTURE_FILTER_POINT);
+    } else {
+        UpdateTexture(shown, room);
+    }
+    DrawTexturePro(shown, (Rectangle){0, 0, (float)across, (float)rows}, (Rectangle){corner.x, corner.y, wide, wide * (float)rows / (float)across}, (Vector2){0, 0}, 0, WHITE);
+}
+
 void raylib_circle(vec3 middle, float size, vec3 color)
 {
     SEEN(XYZ(middle), size, XYZ(color));

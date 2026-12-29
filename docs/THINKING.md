@@ -140,7 +140,7 @@ The best ideas were often somewhere else already. What we looked at, and what it
 | **SPSS, APL** | talk about all of it, never about number 7 | half. See the end of [other languages](LANGUAGES.md) |
 | **Spreadsheets** | the most used programming language there is. A cell says what it *is*, not when to work it out | **not yet.** `always total = sum(kegs.beer)`, and it is only counted again if a keg changed |
 | **Bookkeeping** | nothing appears and nothing disappears. What leaves one book arrives in another, since the year 1494 in print | **not yet.** `keeps gold`: the compiler checks that gold only moves, and is never made by a mistake |
-| **Ants** | they do not talk. They leave a smell on the ground, and others read the ground | **not yet.** Many add to one place, at once: `spill 1 into ground.here`. It is also what a graphics card is good at, and what we miss most there |
+| **Ants** | they do not talk. They leave a smell on the ground, and others read the ground | **done.** Many add to one place, at once: `spill 1 into ground.here`. No locks and no messages, because adding whole numbers gives the same in any order. A graphics card is good at this too, but ours only does it on the cores so far |
 | **Inform**, for stories you read | rules with exceptions: "instead of eating the lamp, say no". The most exact rule wins | **maybe.** Rules for what meets what, where a special one goes before a common one |
 | **A kitchen** | everything is cut and stands ready before the fire goes on | memory at the start. It works |
 | **Sheet music** | many play at once and nobody gives orders. They share the time | stories, a little |

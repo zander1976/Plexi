@@ -178,6 +178,13 @@ class Clear:            # clear touches
 
 
 @dataclass
+class Spill:            # spill 1 into ground.here: many can do that at once, and it all counts
+    value: object
+    target: object
+    line: int
+
+
+@dataclass
 class DropLast:         # one less in this room. Part of take last, see parser.py
     group: str
     line: int

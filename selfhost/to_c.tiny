@@ -326,6 +326,19 @@ def write_step() {
             say_value(b)
             say(");")
         }
+        when is_word(o, "spill") {
+            say("at$")
+            say_with_dollars(words.a.start, words.a.length)
+            say("(")
+            say_value(b)
+            say(") = do_add(at$")
+            say_with_dollars(words.a.start, words.a.length)
+            say("(")
+            say_value(b)
+            say("), ")
+            say_value(d)
+            say(");")
+        }
         when is_word(o, "put") {
             say("at$")
             say_with_dollars(words.a.start, words.a.length)

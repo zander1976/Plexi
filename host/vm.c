@@ -12,7 +12,7 @@
 #include <string.h>
 
 #define OPS(X) X(halt) X(mov) X(add) X(sub) X(mul) X(div) X(rest) X(both) X(either) X(differ) X(shift) X(addf) X(subf) X(mulf) X(divf) X(negf) X(root) X(lt) X(le) X(eq) X(ne) \
-    X(ltf) X(lef) X(eqf) X(nef) X(not) X(and) X(or) X(choose) X(luck) X(float) X(int) X(byte) X(get) X(put) X(count) X(setcount) X(check) \
+    X(ltf) X(lef) X(eqf) X(nef) X(not) X(and) X(or) X(choose) X(luck) X(float) X(int) X(byte) X(get) X(put) X(spill) X(count) X(setcount) X(check) \
     X(append) X(reset) X(copy) X(mail) X(samecount) X(sametext) X(words) X(part) X(go) X(if) X(unless) X(call) X(ret) X(each) X(done) \
     X(core) X(search) X(touching) X(begin) X(give) X(sort) X(turn) X(inside) X(stop) X(tell) X(broken) X(outside) X(cannot) X(piece) X(load) X(save) X(addtext) X(more)
 enum {
@@ -600,7 +600,7 @@ static const uint8_t looks_at[] = {
     [OP_mov] = A, [OP_more] = A, [OP_add] = A | B, [OP_sub] = A | B, [OP_mul] = A | B, [OP_div] = A | B, [OP_rest] = A | B, [OP_both] = A | B, [OP_either] = A | B, [OP_differ] = A | B, [OP_shift] = A | B, [OP_addf] = A | B, [OP_subf] = A | B,
     [OP_mulf] = A | B, [OP_divf] = A | B, [OP_negf] = A, [OP_root] = A, [OP_lt] = A | B, [OP_le] = A | B, [OP_eq] = A | B, [OP_ne] = A | B, [OP_ltf] = A | B,
     [OP_lef] = A | B, [OP_eqf] = A | B, [OP_nef] = A | B, [OP_not] = A, [OP_and] = A | B, [OP_or] = A | B, [OP_choose] = A | B | C, [OP_luck] = A | B,
-    [OP_float] = A, [OP_int] = A, [OP_byte] = A, [OP_get] = B, [OP_put] = B | C, [OP_check] = B, [OP_if] = A, [OP_unless] = A, [OP_cannot] = 0};
+    [OP_float] = A, [OP_int] = A, [OP_byte] = A, [OP_get] = B, [OP_put] = B | C, [OP_spill] = B | C, [OP_check] = B, [OP_if] = A, [OP_unless] = A, [OP_cannot] = 0};
 static const uint8_t takes[] = {                        /* turns until the answer is there */
     [OP_add] = 1, [OP_sub] = 1, [OP_mul] = 3, [OP_div] = 8, [OP_rest] = 8, [OP_both] = 1, [OP_either] = 1, [OP_differ] = 1, [OP_shift] = 1, [OP_addf] = 3, [OP_subf] = 3, [OP_mulf] = 4, [OP_divf] = 8, [OP_root] = 10,
     [OP_lt] = 1, [OP_le] = 1, [OP_eq] = 1, [OP_ne] = 1, [OP_ltf] = 2, [OP_lef] = 2, [OP_eqf] = 2, [OP_nef] = 2, [OP_not] = 1, [OP_and] = 1, [OP_or] = 1,
@@ -622,7 +622,7 @@ static void passes(machine *m, const step *it, int32_t core, int32_t copy)
     }
     t->clock = start + m->speeds.width;
     int64_t done = begin + (it->op < OP_cannot ? takes[it->op] * TURN : 0);
-    bool reads = it->op == OP_get, writes = it->op == OP_put || it->op == OP_append || it->op == OP_addtext || it->op == OP_mail || it->op == OP_copy || it->op == OP_reset;
+    bool reads = it->op == OP_get, writes = it->op == OP_put || it->op == OP_spill || it->op == OP_append || it->op == OP_addtext || it->op == OP_mail || it->op == OP_copy || it->op == OP_reset;
     bool behind = false;
     if (m->level && (reads || writes)) {                /* lines come one after the other, and this one has to come first */
         t->channel = later(t->channel, begin) + (m->level == 1 ? m->speeds.near_line : m->speeds.far_line);
@@ -790,6 +790,12 @@ int32_t vm_run(machine *m, int64_t most)
         case OP_get:
             watched(m, it->a, I(b), false, it->line);
             SET(load(m, it->a, I(b)));
+        case OP_spill:                                          /* one step, so nobody can come in between */
+            watched(m, it->a, I(b), false, it->line);
+            store(m, it->a, I(b), load(m, it->a, I(b)) + R(c));
+            watched(m, it->a, I(b), true, it->line);
+            m->at++;
+            break;
         case OP_put:
             store(m, it->a, I(b), R(c));
             watched(m, it->a, I(b), true, it->line);

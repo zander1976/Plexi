@@ -129,6 +129,7 @@ constant do_both = 53
 constant do_either = 54
 constant do_differ = 55
 constant do_shift = 56
+constant do_spill = 57
 
 
 // Reading the program
@@ -437,7 +438,7 @@ def read_step(int f) {
     d = 0
     to = 0
     plain = plain_op(o)
-    is_second = is_word(o, "put") or is_word(o, "check") or is_word(o, "get") or is_word(o, "setcount") or is_word(o, "addtext") or is_word(o, "part")
+    is_second = is_word(o, "put") or is_word(o, "spill") or is_word(o, "check") or is_word(o, "get") or is_word(o, "setcount") or is_word(o, "addtext") or is_word(o, "part")
     is_first = is_word(o, "if") or is_word(o, "unless")
     when plain >= 0 or is_first {
         find_register(o + 1)
@@ -474,6 +475,7 @@ def read_step(int f) {
             when columns.p.is_byte { op = op + 1 }
             write_op(op, to, p, b, c, 0, 1)
         }
+        when is_word(o, "spill") { write_op(do_spill, 0, column_at(o + 1), b, c, 0, 1) }
         when is_word(o, "check") { write_op(do_check, 0, m, b, 0, 0, 1) }
         when is_word(o, "go") { write_op(do_go, label_of(o + 1), 0, 0, 0, 0, 1) }
         when is_word(o, "if") { write_op(do_if, label_of(o + 3), a, 0, 0, 0, 1) }
@@ -909,6 +911,16 @@ def middle_step(int s) {
             b = registers.b
             c = registers.c
             when b < 0 or c < 0 or b > counted.a - c { goes_outside(a, b, c, line) }
+        }
+        when one.op == do_spill {
+            row = registers.b
+            spot = places.a
+            cell = spot.at + row * spot.next
+            cells.cell = cells.cell + registers.c
+            lines.line.reads = lines.line.reads + 1
+            touch(spot.real + row * spot.real_next, line)
+            lines.line.writes = lines.line.writes + 1
+            touch(spot.real + row * spot.real_next, line)
         }
         when one.op == do_both { registers.to = both_bits(registers.a, registers.b) }
         when one.op == do_either { registers.to = registers.a with registers.b }

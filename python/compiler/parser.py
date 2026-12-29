@@ -406,6 +406,11 @@ class Parser:
             return tree.Choose([self.case()], [], line)
         if self.accept("choose"):
             return self.choose(line)
+        if self.now.text == "spill" and self.now.kind == "name":
+            self.next()
+            value = self.expression()
+            self.expect_word("into")
+            return tree.Spill(value, tree.Path(self.path_parts(self.name("a place in memory").text), line), line)
         if self.now.text == "take" and self.after.text == "last" and self.tokens[self.at + 2].text == "of":
             return self.take_last(line)
         if self.now.text in ("wait", "take") and self.now.kind == "name":

@@ -1785,6 +1785,33 @@ def begin_file(bool is_load) {
     expect("{")
 }
 
+// spill 1 into ground.here: this much more in one int. Inside each everybody can do that at once
+def do_spill() {
+    f = my.function
+    when functions.f.returns != type_none { wrong("a function that gives something back cannot change memory") }
+    forward()
+    expression()
+    fit(0, type_int)
+    expect("into")
+    read_path()
+    choose {
+        when here.leads != to_memory or here.row == row_all { wrong("say where, like: spill 1 into ground.here") }
+        otherwise {
+            when here.type != type_int { wrong("only an int can be spilled into") }
+            not_a_table(here.which)
+            when my.each_group == here.which { wrong("inside each, an item can only spill into other memory") }
+            check_row()
+            say("    spill ")
+            say_memory(here.which, 0, here.field, here.field_length)
+            say(" ")
+            say_row()
+            say(" ")
+            say_value(0, 0)
+            end_row()
+        }
+    }
+}
+
 def do_add() {
     may_change()
     forward()
@@ -1985,6 +2012,7 @@ def statement() {
         when is_here("take") and is_next("last") { begin_last() }
         when is_here("each") { begin_each() }
         when is_here("add") { do_add() }
+        when is_here("spill") { do_spill() }
         when is_here("clear") { do_clear() }
         when is_here("return") { do_return() }
         when is_here("stop") { do_stop() }

@@ -759,6 +759,15 @@ def write_step(int f, int step) {
     d = o + 3
     choose {
         when count(words) == 1 and first_letter(0) == "L" { }
+        when is_word(o, "spill") {
+            c = column_at(a)
+            row_of(c, b)
+            row_of(c, b)
+            read_from(c)
+            value(d)
+            op(106)
+            write_to(c)
+        }
         when is_word(o, "put") {
             c = column_at(a)
             row_of(c, b)

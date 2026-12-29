@@ -194,6 +194,40 @@ def start() {
 """
 
 
+SPILL = """layout ant { int at
+    int carries }
+layout ground { int smell
+    int food }
+memory { ants = 300 ant, packed by field
+    field = 50 ground
+    small = 7 int, packed by item
+    one = int
+    out = room for 9000 byte }
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def start() {
+    each ants as a at i { at = rest(i * 7919, 50)
+        carries = rest(i, 5) }
+    count round below 5 {
+        each ants as a at i {
+            here = a.at
+            spill a.carries - 1 into field.here.smell
+            spill 1 into field.here.food
+            digit = rest(a.at, 7)
+            spill 1 into small.digit
+            spill i into one
+            at = rest(a.at + 17, 50) }
+    }
+    spill 5 into small.3
+    in order field as f { number(f.smell)
+        number(f.food) }
+    in order small as s { number(s) }
+    in order ants as a { number(a.at) }
+    number(one)
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+
 SHOW = """
 memory { out = room for 90000 byte }
 def show(int n) {
@@ -357,6 +391,10 @@ class SelfHost(unittest.TestCase):
         """each for what has no fields"""
         self.assertIn(b"AACDEFGHHJKL", self.everywhere(PLAIN))
 
+    def test_spill(self):
+        """Everybody at once, into the same places"""
+        self.assertEqual(len(self.everywhere(SPILL)), (50 * 2 + 7 + 300 + 1) * 4)
+
     def test_numbers(self):
         """A number in the source is the float that is closest to it, exactly, and not nearly."""
         luck, to_wasm = random.Random(5), selfhost.wasm_writer(self.b)
@@ -422,7 +460,8 @@ def each_number() {
                            (6, "def g() { h() }\ndef h() { g() }"), (6, "def g() -> int { return g() }"), (6, "def g() { map.3.nope = 1 }"), (6, "def g() { when 1 { } }"),
                            (7, "def g() -> int {\n t = 5\n return 1 }"), (6, "def g() { add 0.5 to r }"), (6, "def g() { add 1 to map }"), (6, "def g() { t = 1 + true }"),
                            (6, "def g() { x = (1 + 2 }"), (6, "def g() { t = 1 +* 2 }"), (6, "def g() { map = 3 }"), (6, "def f(int b) -> int { return b }"), (6, "def g() { each map as me { t = 1 } }"),
-                           (6, "def g() -> int { x = 1 }"), (6, "hello"), (6, "def g() { stop 3 }"), (6, "def g() {"), (6, "def g() { t = \"a\" }"), (6, "def g() { $ }"), (7, "def g() { when true { z = 1 }\n t = z }"), (6, "def g() { when = 1 }"), (6, "layout q { int memory }"), (6, "constant c = bit(32)"), (6, "def g() { take last of map as m { } }"), (6, "def g() -> int { take last of r as m { }\n return 1 }"),
+                           (6, "def g() -> int { x = 1 }"), (6, "hello"), (6, "def g() { stop 3 }"), (6, "def g() {"), (6, "def g() { t = \"a\" }"), (6, "def g() { $ }"), (7, "def g() { when true { z = 1 }\n t = z }"), (6, "def g() { when = 1 }"), (6, "layout q { int memory }"), (6, "constant c = bit(32)"), (6, "def g() { spill 1 into map }"), (6, "def g() { spill 0.5 into t }"), (6, "def g() -> int { spill 1 into t\n return 1 }"),
+                           (6, "def g() { each map as m { spill 1 into map.0.n } }"), (6, "def g() { take last of map as m { } }"), (6, "def g() -> int { take last of r as m { }\n return 1 }"),
                            (6, "table e of int { 1 }\ndef g() { e.0 = 2 }"), (6, "table e of p { 1, 2, 3 }"), (6, "table e of p { 1 }"), (6, "table e of int { 0.5 }"), (6, "table e of byte { 256 }"),
                            (7, "constant a = 3\ntable e of int { a = 1 }"), (6, "table e of int { t }"), (6, "table e of p { 1, 2 }\ndef g() { each e { n = 1 } }"), (6, "table map of int { 1 }"), (6, "def g() { t = 1 with 0.5 }"), (6, "def g() { when true has 1 { } }"),
                            (6, "memory { s = room for 3 byte }\ndef g() { add quote with 256 to s }")):

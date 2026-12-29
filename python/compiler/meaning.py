@@ -158,6 +158,15 @@ class Clear:
 
 
 @dataclass
+class Spill:            # this much more in one int. All rows of an each can do it at once
+    memory: str
+    index: object
+    fields: list
+    value: object
+    line: int
+
+
+@dataclass
 class DropLast:         # one less, and somebody asked already if there is one
     memory: str
 

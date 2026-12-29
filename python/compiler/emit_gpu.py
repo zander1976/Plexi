@@ -27,7 +27,7 @@ GPU_WORDS = re.compile(r"\b(alignas|and|array|as_type|bitand|bitor|catch|class|c
 
 NO = {meaning.Add: "adds or tells something", meaning.AddText: "adds text", meaning.Load: "loads a file", meaning.Save: "saves a file", meaning.Stop: "can stop the program",
       meaning.Outside: "calls C code", meaning.Text: "uses text", meaning.Part: "uses text", meaning.WholeGroup: "calls C code",
-      meaning.InPairs: "goes through pairs", meaning.Remove: "removes something", meaning.Clear: "clears memory", meaning.DropLast: "takes the last one", meaning.Reset: "clears memory"}
+      meaning.InPairs: "goes through pairs", meaning.Remove: "removes something", meaning.Clear: "clears memory", meaning.DropLast: "takes the last one", meaning.Spill: "spills into other memory", meaning.Reset: "clears memory"}
 
 HELPERS = r"""
 static inline int32_t checked_(int32_t index, int32_t count, thread const memory_ &m_)

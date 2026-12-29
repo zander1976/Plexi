@@ -286,7 +286,7 @@ class Emitter:
             out.append(self.from_file(THREADS, "threads.c"))
         if self.gpu and self.gpu.kernels:
             out += self.gpu_code() + [self.from_file(GPU, "gpu.c")]
-        if any("boxes_ " in line for line in functions):
+        if any("boxes_ " in line or "MOST_PIECES_" in line for line in functions):
             out.append(self.from_file(EACH, "each.c"))
         if self.searched:
             out.append(self.from_file(FIND_TOUCHING, "touching.c"))
@@ -596,6 +596,9 @@ class Emitter:
 WORK = (meaning.Basic, meaning.Call, meaning.Make, meaning.Sum, meaning.Count, meaning.Part, meaning.Text)      # more than + - * / of what is there
 
 
+FEW_PLACES = 1024           # to spill into. That many are quickly added up for each piece, and of more it is rare that two cores want the same
+
+
 def changed_fields(each):
     """What an each changes. If it has no fields, that is one with no name."""
     return list(dict.fromkeys((n.fields or [""])[0] for n in find_all(each.body, meaning.SetMine)))
@@ -620,6 +623,7 @@ class FunctionEmitter:
         self.inside = []            # lines that must run again for each row, before the value can be used
         self.trip = None            # ("gpu" or "cores", {id of a change: Kernel}) while writing one trip
         self.sending = {}           # inside each: memory -> the box where new items wait
+        self.spilling = {}          # inside each: (memory, field) -> the box of this piece, or None if everybody adds in memory itself
         self.before = []            # functions that do some rows of a group
         self.known = {p.name: c_type(p.type) for p in function.params}      # C variables those may need
 
@@ -729,6 +733,8 @@ class FunctionEmitter:
             self.remove(node)
         elif isinstance(node, meaning.Clear):
             self.write(f"{node.memory}_count = 0;", *self.emitter.moved(node.memory))
+        elif isinstance(node, meaning.Spill):
+            self.spill(node)
         elif isinstance(node, meaning.DropLast):
             self.write(f"{node.memory}_count--;", *self.emitter.moved(node.memory))
         elif isinstance(node, meaning.Reset):
@@ -903,6 +909,11 @@ class FunctionEmitter:
         outer, self.out, depth, self.depth = self.out, [], self.depth, 2
         known, self.known = self.known, dict(self.known)
         self.sending = {memory: f"box{i}_" for i, memory in enumerate(sends)}
+        spills = {(n.memory, tuple(n.fields)): n for n in find_all(node.body, meaning.Spill)}
+        outer_spills, self.spilling = self.spilling, {}
+        for at, (memory, spot) in enumerate(spills):            # few places: every piece has its own, or all cores wait for one line of memory
+            room = emitter.module.groups[memory].count or 1
+            self.spilling[memory, spot] = f"spill{at}_" if room <= FEW_PLACES else None
         row = node.place or "row_"
         self.known |= {row: "int32_t", node.item: kind}
         self.write(f"MAYBE {kind} {node.item} = {emitter.whole_item(name, row)};", *[line.strip() for line in self.others(node, row)])
@@ -916,9 +927,13 @@ class FunctionEmitter:
         self.write(*([] if is_apart else ["    " + line for line in store]), "}", *(store if is_apart else []))
         body, self.out, self.depth, self.known, sending = self.out, outer, depth, known, self.sending
         self.sending = {}
+        spilling, self.spilling = self.spilling, outer_spills
+        few = [(memory, spot, box, emitter.module.groups[memory].count or 1) for (memory, spot), box in spilling.items() if box]
         text = "\n".join(body)
         given = [v for v in known if re.search(rf"(?<![\w.]){v}(?!\w)", text) and v not in (row, node.item, *[o.item for o in node.others])]
         made = [f"static boxes_ {worker}{box};" for box in sending.values()]
+        for _, _, box, room in few:
+            made.append(f"static int32_t {worker}{box}[MOST_PIECES_][{room}];\nstatic atomic_int {worker}{box}used;")
         if is_apart:
             types = {"": kept_type(node.type)} | {f.name: kept_type(f.type) for f in emitter.module.layouts.get(node.type, [])}
             made.append(f"static struct {{ {' '.join(f'{types[f]} {f or "all_"};' for f in fields)} }} {worker}new_[{emitter.module.groups[name].count}];")
@@ -927,6 +942,7 @@ class FunctionEmitter:
         made += [f"static void {worker}(int32_t from_, int32_t to_, MAYBE const void *given_)", "{",
                  *[f"    MAYBE const {known[v]} {v} = ((const {worker}given *)given_)->{v};" for v in given],
                  *[f"    box_of_ *{box} = open_box_(&{worker}{box}, from_);" for box in sending.values()],
+                 *[f"    int32_t *{box} = memset({worker}{box}[atomic_fetch_add(&{worker}{box}used, 1)], 0, sizeof *{worker}{box});" for _, _, box, _ in few],
                  f"    for (int32_t {row} = from_; {row} < to_; {row}++) {{"]
         self.before[place_in_before] = "\n".join([self.lined(line) for line in made] + body + [self.lined(line) for line in ("    }", "}", "")])
         took = self.temp()
@@ -934,11 +950,30 @@ class FunctionEmitter:
         if given:
             self.write(f"    const {worker}given given_ = {{{', '.join(given)}}};")
         self.write(f"    each_row_({worker}, {'&given_' if given else 'NULL'}, {name}_count, 8, &{took});", "}")
+        for memory, field, box, room in few:
+            piece, at = self.temp(), self.temp()
+            self.write(f"for (int {piece} = 0, all_ = atomic_exchange(&{worker}{box}used, 0); {piece} < all_; {piece}++) {{",
+                       f"    for (int32_t {at} = 0; {at} < {memory}_count; {at}++) {{", f"        {emitter.location(memory, at, list(field))} += {worker}{box}[{piece}][{at}];", "    }", "}")
+        for memory, field in spilling:
+            self.write(*emitter.moved(memory, field[0] if field else None))
         if is_apart:
             self.each_row(name, [f"{emitter.location(name, 'row_', [f] * bool(f))} = {worker}new_[row_].{f or 'all_'};" for f in fields])
         self.write(*dict.fromkeys(line for f in fields for line in emitter.moved(name, f or None)))
         for memory, box in sending.items():
             self.empty_boxes(memory, f"{worker}{box}", next(n.line for n in find_all(node.body, meaning.Add) if n.memory == memory))
+
+    def spill(self, node):
+        place = meaning.Place(node.memory, node.index, node.fields, "int", None, node.line)
+        row, value = self.temp(), self.value(node.value)
+        self.write(f"const int32_t {row} = {self.index(place)};")
+        here = self.emitter.location(node.memory, row, node.fields)
+        box = self.spilling.get((node.memory, tuple(node.fields)), "")
+        if box:
+            self.write(f"{box}[{row}] += {value};")
+        elif box is None:
+            self.write(f"__atomic_fetch_add(&{here}, {value}, __ATOMIC_RELAXED);")
+        else:
+            self.write(f"{here} += {value};", *self.emitter.moved(node.memory, node.fields[0] if node.fields else None))
 
     def empty_boxes(self, name, boxes, line):
         kind, item = c_type(self.emitter.module.groups[name].type), self.temp()

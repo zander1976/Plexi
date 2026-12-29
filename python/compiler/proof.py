@@ -382,7 +382,7 @@ class Follower:
         old_names = dict(names)
 
         def one(row, here):
-            those = {**old_names, node.item: self.look(node.memory, [], row, old_names)}
+            those = {**old_names, "each ": True, node.item: self.look(node.memory, [], row, old_names)}
             those |= {other.item: self.look(other.memory, [], row, old_names) for other in node.others}
             if node.place:
                 those[node.place] = row
@@ -414,7 +414,7 @@ class Follower:
                     variables.add(node.item)
                 elif isinstance(node, meaning.SetPlace):
                     groups.add(node.target.memory)
-                elif isinstance(node, (meaning.Add, meaning.AddText, meaning.Remove, meaning.Clear, meaning.DropLast, meaning.Reset, meaning.Load, meaning.Each)):
+                elif isinstance(node, (meaning.Add, meaning.AddText, meaning.Remove, meaning.Clear, meaning.DropLast, meaning.Spill, meaning.Reset, meaning.Load, meaning.Each)):
                     groups.add(node.memory)
                 elif isinstance(node, meaning.Call) and node.name not in seen:
                     seen.add(node.name)
@@ -530,6 +530,11 @@ class Follower:
                 self.know(z3.Not(here))
             elif isinstance(node, meaning.Clear):
                 names[GROUP + node.memory] = {**names[GROUP + node.memory], "count": number("0", "int")}
+            elif isinstance(node, meaning.Spill):
+                if names.get("each "):
+                    raise CannotFollow("everybody spills something into one place")
+                target = meaning.Place(node.memory, node.index, node.fields, "int", None, node.line)
+                self.set_place(meaning.SetPlace(target, meaning.Binary("+", target, node.value, "int", None), None), names, here, function)
             elif isinstance(node, meaning.DropLast):
                 names[GROUP + node.memory] = {**names[GROUP + node.memory], "count": names[GROUP + node.memory]["count"] - 1}
             elif isinstance(node, meaning.Reset):

@@ -31,7 +31,7 @@ STEPS = {
     "ltf": ("r", "rr"), "lef": ("r", "rr"), "eqf": ("r", "rr"), "nef": ("r", "rr"),
     "not": ("r", "r"), "and": ("r", "rr"), "or": ("r", "rr"), "choose": ("r", "rrr"),       # choose a b c is b if a, and c if not
     "luck": ("r", "rr"), "float": ("r", "r"), "int": ("r", "r"), "byte": ("r", "r"),
-    "get": ("r", "fr"), "put": ("", "frr"), "count": ("r", "m"), "setcount": ("", "mr"), "check": ("", "mr"),
+    "get": ("r", "fr"), "put": ("", "frr"), "spill": ("", "frr"), "count": ("r", "m"), "setcount": ("", "mr"), "check": ("", "mr"),
     "append": ("", "m*"), "addtext": ("", "mrr"), "reset": ("", "m"), "copy": ("", "mm"), "mail": ("", "mm"), "samecount": ("", "mm"),
     "sametext": ("r", "rrrr"), "words": ("rr", "s"), "part": ("rr", "mrr"),
     "go": ("", "l"), "if": ("", "rl"), "unless": ("", "rl"), "label": ("", "l"), "call": ("*", "n*"), "ret": ("", "*"),
@@ -331,6 +331,10 @@ class Lower:
             return
         values = self.fit(self.value(node.value), self.whole.flat(node.value.type), self.whole.flat(target.type))
         self.write(target.memory, self.index(target), values, target.fields)
+
+    def do_spill(self, node):
+        row = self.index(meaning.Place(node.memory, node.index, node.fields, "int", None, node.line))
+        self.step("spill", [self.refs(node.memory, node.fields)[0], row, self.value(node.value)[0]])
 
     def do_droplast(self, node):
         self.step("setcount", [node.memory, self.one("sub", self.one("count", node.memory), "1")])
@@ -958,7 +962,7 @@ def once(steps):
             if op == "check":
                 continue
             s = Step("mov", s.to, [known[key]], s.line)
-        elif op == "put":
+        elif op in ("put", "spill"):
             known = {k: v for k, v in known.items() if not (k[0] == "get" and k[1] == s.args[0])}
         elif op in ("call", "core", "done", "each"):
             known = {k: v for k, v in known.items() if k[0] not in ("get", "count", "check", "sametext")}

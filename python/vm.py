@@ -262,6 +262,8 @@ class Machine:
                     labels[args[0]] = len(self.steps) - 1
                 elif op == "get":
                     add("get", to[0], self.field(args[0]), reg(args[1]))
+                elif op == "spill":
+                    add("spill", 0, self.field(args[0]), reg(args[1]), reg(args[2]))
                 elif op == "put":
                     add("put", 0, self.field(args[0]), reg(args[1]), reg(args[2]))
                 elif op == "count":

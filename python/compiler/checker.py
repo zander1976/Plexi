@@ -36,6 +36,7 @@ class Checker:
         self.owners = {}                # memory or function -> the file it belongs to
         self.shown = {}
         self.takes_many = set()         # functions that take a whole group. Only versions of them are made, see many.py
+        self.spills = []                # (file, [the each around it], memory, its field, line)
         self.early_news = []            # (file, line, function) where main lets a file announce something before its turn
         self.talking = set()            # files that listen or announce
         self.turns = {}                 # update of a file -> how many places call it
@@ -130,11 +131,25 @@ class Checker:
                 error = CompileError(line, f"{file} can only announce during its turn, which is update(). Or before it, if it has its turn inside together")
                 error.file = "main"
                 raise error
+        for spill in self.spills:
+            self.go_through([spill[0]], lambda _: self.nobody_looks(*spill[1:]))
         contracts = {file: self.contract_of(file) for file in self.programs}
         self.go_through(self.programs, lambda file: self.keep_contract(file, contracts[file]))
         return meaning.Module(self.layouts, self.groups, self.starts, self.varies, self.owners, getattr(self, "hidden", set()), self.shown,
                               list(self.done.values()), self.outside, contracts, self.says,
                               {file: self.done[f"{file}_update" if file != "main" else "update"].promises[-many:] for file, many in self.kept.items()})
+
+    def nobody_looks(self, around, memory, fields, line):
+        """While all are still spilling, half of it is there. So in the same each nobody can look at it."""
+        waiting, seen = [around[0].where, around[0].body], set()
+        while waiting:
+            for node in find_all(waiting.pop(), object):
+                looks = isinstance(node, meaning.Place) and node.memory == memory and (not fields or not node.fields or node.fields[:1] == fields)
+                if looks or isinstance(node, (meaning.InOrder, meaning.Find)) and node.memory == memory or isinstance(node, meaning.Sum) and node.value.group == memory:
+                    raise CompileError(line, f"in this each, something also looks at '{self.shown[memory]}'. Nobody knows how much is spilled there already, so do that in an each behind this one")
+                if isinstance(node, meaning.Call) and node.name not in seen:
+                    seen.add(node.name)
+                    waiting.append(self.done[node.name])
 
     @staticmethod
     def go_through(files, work):
@@ -809,6 +824,8 @@ class FunctionChecker:
             self.resizes(name)
             self.result.shrinks.add(name)
             return meaning.Clear(name)
+        if isinstance(node, tree.Spill):
+            return self.spill(node)
         if isinstance(node, tree.DropLast):
             self.only_mine(node.line, "it can only change itself")
             self.changes_memory(node.line)
@@ -1104,13 +1121,34 @@ class FunctionChecker:
             self.new_local(node.place, "int", node.line)
         self.fixed = set(self.locals)           # everything from outside is shared by all of them
         self.mine, self.mine_count = item, group.count
+        self.mine_memory, self.mine_each = name, []
         self.result.resizes = set()
         where = None if node.where is None else self.one(node.where, "bool", node.line)
         body = self.block(node.body)
         self.result.resizes |= resized
         self.mine = None
         self.locals, self.fixed = before, fixed
-        return meaning.Each(name, item, group.type, node.place, where, body, others)
+        made = meaning.Each(name, item, group.type, node.place, where, body, others)
+        self.mine_each.append(made)
+        return made
+
+    def spill(self, node):
+        """spill 1 into ground.here. Adding whole numbers gives the same in any order, so inside each it can go into other memory too."""
+        self.may_change_memory(node.line)
+        self.result.changes = True
+        target = self.path(node.target)
+        if not isinstance(target, meaning.Place) or target.group is not None:
+            raise CompileError(node.line, "say where, like: spill 1 into ground.here")
+        self.must_be_mine(target.memory, node.line)
+        if target.type != "int":
+            raise CompileError(node.line, f"only an int can be spilled into, and this is {target.type}. " + (
+                "Floats round, so then it would matter who is first" if target.type == "float" else "That has no more or less"))
+        if self.mine and target.memory == self.mine_memory:
+            raise CompileError(node.line, "inside each, an item can only spill into other memory. In its own, the others would not know what they see")
+        value = self.one(node.value, "int", node.line)
+        if self.mine:
+            self.module.spills.append((self.file, self.mine_each, target.memory, target.fields[:1], node.line))
+        return meaning.Spill(target.memory, target.index, target.fields, value, node.line)
 
     def only_mine(self, line, what):
         if self.mine:

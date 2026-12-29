@@ -38,6 +38,35 @@ def in_c(module, calls, home):
     return dict(zip(groups, map(bytes.fromhex, done.stdout.splitlines()))), done.stderr
 
 
+SPILL = """layout ant { int at
+    int carries }
+layout ground { int smell
+    int food
+    float warm }
+memory { ants = 600 ant, packed by PACKING
+    field = 5000 ground, packed by PACKING
+    small = 7 int
+    one = int }
+def start() {
+    each ants at i { at = i * 7919
+        carries = rest(i, 5) }
+    each ants as a { at = rest(a.at, 5000) }
+}
+def go() {
+    each ants as a at i {
+        here = a.at
+        spill a.carries - 1 into field.here.smell
+        when field.here.warm == 0 { spill 1 into field.here.food }
+        digit = rest(a.at, 7)
+        spill 1 into small.digit
+        spill i into one
+        at = rest(a.at + 17, 5000)
+    }
+    spill 5 into small.3
+}
+"""
+
+
 def plain(value):               # what is not a number can have different bits, and nobody can see that in tiny
     return 0x7fc00000 if value & 0x7fffffff > 0x7f800000 else value
 
@@ -86,6 +115,10 @@ class Vm(unittest.TestCase):
         machine.call("step", 1)
         s = machine.summary()
         self.assertEqual((s["gpu_trips"], s["could_go_to_gpu"]), (5, 8))        # as many as host/gpu.m counts for this
+
+    def test_spill(self):
+        for packing in ("item", "field"):
+            self.same(SPILL.replace("PACKING", packing), [("start", "", 1), ("go", "", 3)])
 
     def test_numbers(self):
         code = re.search(r'CODE = """(.*?)"""', (HERE / "python/tests/test_prove.py").read_text(), re.DOTALL)[1]

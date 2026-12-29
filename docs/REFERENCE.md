@@ -264,6 +264,9 @@ All of them do this at once, on as many cores as help. Inside, a bare name is a 
 - It can send messages and `add` new items. They arrive in the order of the items, whatever the cores did.
 - To reach another item of its own group, it can `tell` its own file. That arrives in the next turn. A crazy orc in
   `examples/keg` hits others that way.
+- It can `spill 1 into ground.here`: so much more in one int of other memory. All can do that at once, also into the same place, because adding whole
+  numbers gives the same in any order. So counting, heat maps and smells need no messages and no locks. Floats round, so they are not allowed: spill thousandths, or
+  other small whole parts. Nobody can look at that memory in the same `each`, because half of it would be there. In C this is an *atomic add*, on a graphics card a *scatter*.
 - It can only use functions with `->`. So everything that changes is visible right there.
 
 `near by place` says where a thing is, so `nearest to` does not have to look at everyone. `near by place and kind` also finds

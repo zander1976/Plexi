@@ -268,6 +268,24 @@ class Comfort(unittest.TestCase):
                 compile_text({"main": code, "a": "constant much = 1", "b": "constant much = 2"}, "t")
             self.assertIn(message, str(caught.exception))
 
+    def test_spill(self):
+        before = """layout ant { int at
+            int carries }
+            memory { ants = 50 ant, packed by PACKING
+                small = 7 int
+                part = float
+                one = int }
+            """
+        self.says(before + """def go() { each ants as a at i { digit = rest(i, 7)
+            spill i into small.digit
+            when i > 40 { spill 1 into one }
+            carries = i }
+            spill 2 into one }""", 't_go(); printf("%d %d %d", t_small_get(0), t_small_get(6), t_one_get(0)); printf(" %d", t_ants_get(49).carries);', f"{sum(range(0, 50, 7))} {sum(range(6, 50, 7))} 11 49")
+        self.refuses({"def f() { spill 1.5 into small.0 }": "expected int", "def f() { spill 1 into part }": "only an int", "def f() { each ants as a { spill 1 into ants.3.at } }": "only spill into other",
+                      "def f() { spill 1 into small }": "say where", "def f() { each ants as a { spill 1 into small.2\n carries = small.1 } }": "also looks",
+                      "def s() -> int { return sum(small) }\ndef f() { each ants as a { spill 1 into small.2\n carries = 1 } }\ndef g() { each ants as a { spill 1 into small.2\n x = small.3 } }": "also looks",
+                      "def f() -> int { spill 1 into one\n return 1 }": "cannot change", "def f() { spill 1 into small.9 }": "7 items"}, before.replace("PACKING", "item"))
+
     def test_bits(self):
         code = """constant solid = bit(0)
             constant shot = bit(1)

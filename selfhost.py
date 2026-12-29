@@ -2,8 +2,11 @@
 
 python3 selfhost.py                 Python makes A from the source. A makes B from the same source. B makes C. B and C must be the same
 python3 selfhost.py FILE [OUTPUT]   compile a program with B, to our language in the middle. vm.py can run that
-python3 selfhost.py seed            write B as C in selfhost/seed. From there on selfhost/build.sh needs only a C compiler, and no Python
+python3 selfhost.py circle          the slow machine in tiny, as WebAssembly, runs the compiler in tiny, that makes a real program. See selfhost/from_wasm.sh
+python3 selfhost.py seed            write everything in selfhost/seed. From there on selfhost/build.sh needs only a C compiler, and no Python
 """
+import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -12,11 +15,18 @@ import vm
 from compiler import CompileError, middle, understand
 
 HERE = Path(__file__).parent
+JSC = "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"        # every Mac has it
+PARTS = ("to_c", "to_wasm", "run")
 
 
 def source():
     """The compiler is these two files, one behind the other."""
     return (HERE / "examples/lexer.tiny").read_text() + (HERE / "selfhost/compile.tiny").read_text()
+
+
+def part(name):
+    """One of the programs that read our language in the middle"""
+    return (HERE / "selfhost/middle.tiny").read_text() + (HERE / f"selfhost/{name}.tiny").read_text()
 
 
 def compiled(compiler, text):
@@ -41,28 +51,52 @@ def chain(text=None):
 
 def c_writer(b):
     """The program that makes C from our language in the middle, compiled by B."""
-    return compiled(b, (HERE / "selfhost/to_c.tiny").read_text())[0]
+    return compiled(b, part("to_c"))[0]
 
 
-def as_c(writer, text):
+def wasm_writer(b):
+    return compiled(b, part("to_wasm"))[0]
+
+
+def written(writer, text, name):
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "program.middle").write_text(text)
         vm.Machine(writer, home=folder, saves=True, watches=False).call("start")
-        return (Path(folder) / "program.c").read_text()
+        return (Path(folder) / name).read_bytes()
+
+
+def as_c(writer, text):
+    return written(writer, text, "program.c").decode()
+
+
+def as_wasm(writer, text):
+    return written(writer, text, "program.wasm")
+
+
+def run_wasm(program, folder):
+    """Run this file with WebAssembly. Its files are in this folder. Returns what went wrong, or nothing."""
+    node = shutil.which("node")
+    start = [node] if node else [JSC]
+    done = subprocess.run([*start, str(HERE / "selfhost/host.js"), *([] if node else ["--"]), str(program), str(folder)], capture_output=True, text=True)
+    return done.stdout + done.stderr
 
 
 def seed():
-    """{file name: C}"""
+    """{file name: what is in it}"""
     b = chain()[1]
-    writer = c_writer(b)
-    return {"tiny.c": as_c(writer, b), "to_c.c": as_c(writer, writer)}
+    programs = {"tiny": b, **{name: compiled(b, part(name))[0] for name in PARTS}}
+    made = {f"{name}.c": as_c(programs["to_c"], programs[name]).encode() for name in ("tiny", "to_c")}
+    made |= {f"{name}.middle": programs[name].encode() for name in ("tiny", "to_c", "to_wasm")}
+    return made | {f"{name}.wasm": as_wasm(programs["to_wasm"], text) for name, text in programs.items()}
 
 
 def main():
     if sys.argv[1:] == ["seed"]:
         for name, text in seed().items():
-            (HERE / "selfhost/seed" / name).write_text(text)
+            (HERE / "selfhost/seed" / name).write_bytes(text)
         return 0
+    if sys.argv[1:] == ["circle"]:
+        return subprocess.run(["/bin/sh", str(HERE / "selfhost/from_wasm.sh")]).returncode
     try:
         a, b, c, machine = chain()
     except (CompileError, vm.Wrong) as error:

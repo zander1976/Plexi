@@ -49,7 +49,8 @@ declaration says *where*, and changing *where* cannot change the answer.
     python3 test_game.py                   the games play out the same in both packings
 
 Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `prove.py`. The older games need SDL2. Village, keg, jam, orcs, fireflies and learn need nothing else on a Mac, and elsewhere raylib. `measure.py` also counts cache
-misses if valgrind is installed. `SELFHOST.md` tells how far tiny in tiny is: it compiles itself, but no games yet.
+misses if valgrind is installed. `SELFHOST.md` tells how far tiny in tiny is: compiler, slow machine
+and WebAssembly writer are all in tiny and make themselves, but no games yet.
 `TUTORIAL.md` explains the language from the beginning, and `test_tutorial.py` checks every example in it.
 `LEARNED.md` is what building games taught us, and what hurts most.
 
@@ -570,6 +571,8 @@ functions of its own, and what is called is known before the program runs.
 - `luck(who, when)` is a number from 0 up to 1. The same question has the same answer, always. So use numbers that
   are different each time you want new luck. `root(x)`, `as_float(n)` and `as_int(x)` exist too.
 - `as_int(letter)` is the number of a byte, and `as_byte(n)` makes one, or the nearest there is.
+- `as_bits(x)` gives the 32 bits of a float as an int, and `from_bits(n)` makes a float of them again.
+- A file name can come from memory: `load level from part(path, 0, count(path))`.
 - `true` and `false` are bools. A bool can be a field or in memory, like `is_open = bool(true)`.
 - `7 / 2` is 3. Dividing ints rounds down, also below 0, so `-1 / 8` is -1. `rest(7, 2)` is what is left, 1. Dividing by 0
   stops the program with the line, and `prove.py` can show that it never happens.

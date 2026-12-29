@@ -13,7 +13,8 @@ EVERYTHING = "everything"
 MAILBOX = 1000          # how many messages of one kind can wait. Too many stops the program with a message
 TOUCHING = "touching "   # goes before the name of a group, see meaning.py
 BASICS = {"luck": (["int", "int"], "float"), "root": (["float"], "float"), "as_float": (["int"], "float"),
-          "as_int": (["float"], "int"), "rest": (["int", "int"], "int"), "as_byte": (["int"], "byte")}
+          "as_int": (["float"], "int"), "rest": (["int", "int"], "int"), "as_byte": (["int"], "byte"),
+          "as_bits": (["float"], "int"), "from_bits": (["int"], "float")}        # the same 32 bits, looked at in another way
 TYPES = {"int", "float", "bool", "byte", "text", *matrix.LAYOUTS}
 VALUES = {"true", "false"} | set(BYTES)
 C_WORDS = set("""auto break case char const continue default do double else enum extern for goto if
@@ -931,8 +932,6 @@ class FunctionChecker:
             raise CompileError(node.line, "a file name starts with text, like \"levels/\", number, \".txt\"")
         if any(p.type not in ("text", "int") or p.group is not None for p in pieces):
             raise CompileError(node.line, "a file name is made of text and ints")
-        if contains(pieces, meaning.Part):
-            raise CompileError(node.line, "a file name cannot be a part of memory yet")
         return pieces
 
     def in_order(self, node):

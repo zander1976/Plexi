@@ -1,0 +1,1431 @@
+// Our language in the middle goes in, WebAssembly comes out: the bytes themselves, that a browser or any other WebAssembly machine can run.
+// It goes behind selfhost/middle.tiny.
+//
+// WebAssembly has no "go to line 7". It only has blocks that you can leave at the end, and loops that you can begin again. So first this finds out from
+// where to where each label is needed, and makes a block or a loop of that. If two would overlap, the one that begins last begins earlier.
+
+layout text_known {                 // a text that is in memory before the program begins
+    int start
+    int length
+    int at
+    int size
+}
+layout known_function {
+    int start
+    int length
+    int params
+    int results
+    int first_result                // which global
+}
+layout label_known {
+    int place                       // the step it is at
+    int first                       // the first jump to it
+    int last
+}
+layout span {
+    int from
+    int ends                        // twice the step, and one more if it ends behind it
+    int label
+    bool is_loop
+    bool is_open
+}
+layout open_span {
+    int label
+    int ends
+    bool is_loop
+}
+layout address {
+    int at
+    int next
+}
+layout progress_there {
+    int locals                      // params and names. After those come the %
+    int each_local
+    int next_text
+    int opens
+    int most_label
+    int top                         // of memory
+}
+
+memory {
+    texts     = room for 20000 text_known
+    pool      = room for 2000000 byte
+    functions = room for 5000 known_function
+    labels    = 60000 label_known
+    spans     = room for 60000 span
+    opens     = 5000 open_span
+    places    = room for 9000 address           // of each column
+    body      = room for 16000000 byte
+    code      = room for 16000000 byte
+    there     = progress_there
+}
+
+constant pool_begins = 8192
+constant imports = 3
+constant helpers = 10
+constant most_params = 60
+
+
+// Bytes
+
+def op(int number) { add as_byte(number) to body }
+
+// 7 bits at a time, the lowest first
+def unsigned(int number) {
+    more = true
+    repeat until not more {
+        low = rest(number, 128)
+        number = number / 128
+        more = number != 0
+        when more { low = low + 128 }
+        add as_byte(low) to body
+    }
+}
+
+def signed(int number) {
+    more = true
+    repeat until not more {
+        low = rest(number, 128)
+        number = number / 128
+        more = not (number == 0 and low < 64 or number == -1 and low >= 64)
+        when more { low = low + 128 }
+        add as_byte(low) to body
+    }
+}
+
+def constant_of(int number) {
+    op(65)
+    signed(number)
+}
+
+def get_local(int number) {
+    op(32)
+    unsigned(number)
+}
+
+def set_local(int number) {
+    op(33)
+    unsigned(number)
+}
+
+def get_global(int number) {
+    op(35)
+    unsigned(number)
+}
+
+def set_global(int number) {
+    op(36)
+    unsigned(number)
+}
+
+def call_it(int number) {
+    op(16)
+    unsigned(number)
+}
+
+def close_if() { op(11) }
+
+def begin_if() {
+    op(4)
+    op(64)
+}
+
+// What is in body goes to out, as a piece with a number and a size
+def end_section(int number) {
+    add as_byte(number) to out
+    size = count(body)
+    more = true
+    repeat until not more {
+        low = rest(size, 128)
+        size = size / 128
+        more = size != 0
+        when more { low = low + 128 }
+        add as_byte(low) to out
+    }
+    add part(body, 0, count(body)) to out
+    clear body
+}
+
+// What is in body is one function. It goes to code
+def end_function() {
+    op(11)
+    size = count(body)
+    more = true
+    repeat until not more {
+        low = rest(size, 128)
+        size = size / 128
+        more = size != 0
+        when more { low = low + 128 }
+        add as_byte(low) to code
+    }
+    add part(body, 0, count(body)) to code
+    clear body
+}
+
+
+// What is known before the code is written
+
+def keep_text(int start, int length, bool has_quotes) {
+    at = count(pool)
+    from = start
+    many = length
+    when has_quotes {
+        from = start + 1
+        many = length - 2
+    }
+    skips = false
+    count k below many {
+        i = from + k
+        letter = source.i
+        choose {
+            when has_quotes and not skips and letter == "\" { skips = true }
+            otherwise {
+                add letter to pool
+                skips = false
+            }
+        }
+    }
+    add text_known(start, length, pool_begins + at, count(pool) - at) to texts
+}
+
+// count what is between ( and ) from word w on. Params are kept as names too, because they are the first locals.
+def read_head() {
+    params = 0
+    results = 0
+    part_of = 0
+    in order words as one at w {
+        when w >= 3 {
+            start = one.start
+            length = one.length
+            when source.start == "(" {
+                part_of = part_of + 1
+                start = start + 1
+                length = length - 1
+            }
+            end = start + length - 1
+            closes = false
+            when length > 0 { closes = source.end == ")" }
+            when closes { length = length - 1 }
+            when part_of == 1 and length > 0 {
+                add word(start, length) to names
+                params = params + 1
+            }
+            when part_of == 3 and length > 0 { results = results + 1 }
+            when closes { part_of = part_of + 1 }
+        }
+    }
+    add known_function(words.1.start, words.1.length, params, results, 0) to functions
+}
+
+def look_first() {
+    now.at = 0
+    repeat until now.at >= count(source) {
+        read_line()
+        when is_word(0, "memory") { read_memory() }
+        when is_word(0, "def") { read_head() }
+        when now.equals > 0 {
+            o = now.equals + 1
+            a = o + 1
+            when is_word(o, "words") { keep_text(words.a.start, words.a.length, true) }
+        }
+    }
+    in order memories as one { keep_text(one.start, one.length, false) }
+}
+
+def width_of(int c) -> int {
+    out_of = 4
+    when columns.c.is_byte { out_of = 1 }
+    return out_of
+}
+
+def give_places() {
+    top = (pool_begins + count(pool)) / 16 * 16 + 16
+    in order memories as one {
+        room = digits_at(one.room_start, one.room_length)
+        item = 0
+        count k below one.columns { item = item + width_of(one.first + k) }
+        inside = 0
+        count k below one.columns {
+            size = width_of(one.first + k)
+            choose {
+                when one.by_field { add address(top + inside * room, size) to places }
+                otherwise { add address(top + inside, item) to places }
+            }
+            inside = inside + size
+        }
+        top = (top + item * room) / 16 * 16 + 16
+    }
+    there.top = top
+    global = 1 + count(memories)
+    count f below count(functions) {
+        functions.f.first_result = global
+        global = global + functions.f.results
+    }
+}
+
+def function_at(int w) -> int {
+    found = -1
+    in order functions as one at i {
+        when part(source, one.start, one.length) == part(source, words.w.start, words.w.length) { found = i }
+    }
+    return found
+}
+
+// map.far
+def column_at(int w) -> int {
+    start = words.w.start
+    length = words.w.length
+    dot = length
+    count k below length {
+        at = start + k
+        when source.at == "." and dot == length { dot = k }
+    }
+    found = -1
+    in order memories as one {
+        when part(source, one.start, one.length) == part(source, start, dot) {
+            count k below one.columns {
+                c = one.first + k
+                when dot == length { found = c }
+                when dot < length {
+                    when part(source, columns.c.start, columns.c.length) == part(source, start + dot + 1, length - dot - 1) { found = c }
+                }
+            }
+        }
+    }
+    return found
+}
+
+
+// Registers
+
+def local_of(int w) -> int {
+    found = -1
+    letter = first_letter(w)
+    when letter == "%" { found = there.locals + digits_at(words.w.start, words.w.length) - 1 }
+    when letter != "%" {
+        in order names as one at i {
+            when part(source, one.start, one.length) == part(source, words.w.start, words.w.length) { found = i }
+        }
+    }
+    return found
+}
+
+def is_digit(byte letter) -> bool { return letter >= "0" and letter <= "9" }
+
+def number_of(int start, int length) -> int {
+    at = start
+    out_of = digits_at(start, length)
+    when source.at == "-" { out_of = -out_of }
+    return out_of
+}
+
+def value(int w) {
+    letter = first_letter(w)
+    choose {
+        when letter == "-" or is_digit(letter) {
+            choose {
+                when has_dot(words.w.start, words.w.length) {
+                    find_bits(words.w.start, words.w.length)
+                    constant_of(nearest.bits)
+                }
+                otherwise { constant_of(number_of(words.w.start, words.w.length)) }
+            }
+        }
+        otherwise { get_local(local_of(w)) }
+    }
+}
+
+def keep_in(int w) { set_local(local_of(w)) }
+
+// The address of a row, without where the memory begins. That is in the step that reads or writes
+def row_of(int c, int w) {
+    value(w)
+    constant_of(places.c.next)
+    op(108)
+}
+
+def read_from(int c) {
+    choose {
+        when columns.c.is_byte {
+            op(45)
+            op(0)
+        }
+        otherwise {
+            op(40)
+            op(2)
+        }
+    }
+    unsigned(places.c.at)
+}
+
+def write_to(int c) {
+    choose {
+        when columns.c.is_byte {
+            op(58)
+            op(0)
+        }
+        otherwise {
+            op(54)
+            op(2)
+        }
+    }
+    unsigned(places.c.at)
+}
+
+// For words when something is wrong: the line, and what memory is called
+def where_is(int m) {
+    t = count(texts) - count(memories) + m
+    constant_of(now.line)
+    constant_of(texts.t.at)
+    constant_of(texts.t.size)
+}
+
+
+// Blocks and loops
+
+def note_jump(int w, int step) {
+    l = digits_at(words.w.start, words.w.length)
+    when labels.l.first < 0 { labels.l.first = step }
+    labels.l.last = step
+}
+
+def note_place(int w, int step) {
+    l = digits_at(words.w.start, words.w.length)
+    labels.l.place = step
+    when l > there.most_label { there.most_label = l }
+}
+
+// Reads the function once: which registers, and which labels
+def collect() {
+    begin = now.at
+    now.most = 0
+    count l below there.most_label + 1 { labels.l = label_known(-1, -1, -1) }
+    there.most_label = 0
+    ready = false
+    step = 0
+    repeat until ready {
+        before = now.at
+        ready = before >= count(source)
+        when not ready {
+            read_line()
+            when is_word(0, "def") or is_word(0, "memory") {
+                ready = true
+                now.at = before
+            }
+        }
+        when not ready and count(words) > 0 and not (first_letter(0) == "@") {
+            o = now.equals + 1
+            count w below now.equals {
+                choose {
+                    when first_letter(w) == "%" {
+                        number = digits_at(words.w.start, words.w.length)
+                        when number > now.most { now.most = number }
+                    }
+                    when local_of(w) < 0 { add word(words.w.start, words.w.length) to names }
+                    otherwise { }
+                }
+            }
+            when is_word(o, "go") { note_jump(o + 1, step) }
+            when is_word(o, "if") or is_word(o, "unless") { note_jump(o + 3, step) }
+            when is_word(o, "done") { note_place(o + 1, step) }
+            when count(words) == 1 and first_letter(0) == "L" { note_place(0, step) }
+            step = step + 1
+        }
+    }
+    now.at = begin
+    there.locals = count(names)
+    there.each_local = there.locals + now.most
+}
+
+def make_spans() {
+    clear spans
+    count l from 0 to there.most_label {
+        one = labels.l
+        when one.first >= 0 and one.first < one.place { add span(one.first, one.place * 2, l, false, false) to spans }
+        when one.last >= one.place and one.place >= 0 { add span(one.place, one.last * 2 + 1, l, true, false) to spans }
+    }
+    moved = true
+    repeat until not moved {
+        moved = false
+        count x below count(spans) {
+            count y below count(spans) {
+                when spans.x.from < spans.y.from and spans.y.from * 2 < spans.x.ends and spans.x.ends < spans.y.ends {
+                    when spans.y.is_loop { stop "something jumps into the middle of a loop, and WebAssembly cannot do that" }
+                    spans.y.from = spans.x.from
+                    moved = true
+                }
+            }
+        }
+    }
+}
+
+def push_open(int label, int ends, bool is_loop) {
+    n = there.opens
+    opens.n = open_span(label, ends, is_loop)
+    there.opens = n + 1
+    choose {
+        when is_loop { op(3) }
+        otherwise { op(2) }
+    }
+    op(64)
+}
+
+def last_ends() -> int {
+    out_of = -9
+    when there.opens > 0 {
+        n = there.opens - 1
+        out_of = opens.n.ends
+    }
+    return out_of
+}
+
+def close_at(int ends) {
+    repeat until last_ends() != ends {
+        op(11)
+        there.opens = there.opens - 1
+    }
+}
+
+// Those that begin here. The one that ends last is around the others
+def open_at(int step) {
+    more = true
+    repeat until not more {
+        best = -1
+        best_ends = -1
+        in order spans as one at i {
+            when one.from == step and not one.is_open and one.ends > best_ends {
+                best = i
+                best_ends = one.ends
+            }
+        }
+        more = best >= 0
+        when more {
+            spans.best.is_open = true
+            push_open(spans.best.label, best_ends, spans.best.is_loop)
+        }
+    }
+}
+
+// How many blocks to leave
+def depth_of(int w, int step) -> int {
+    l = digits_at(words.w.start, words.w.length)
+    back = labels.l.place <= step
+    found = -1
+    count k below there.opens {
+        n = there.opens - 1 - k
+        when found < 0 and opens.n.label == l and opens.n.is_loop == back { found = k }
+    }
+    return found
+}
+
+
+// One step
+
+def two(int a, int code_number) {
+    value(a)
+    value(a + 1)
+    op(code_number)
+}
+
+def two_floats(int a, int code_number, bool gives_float) {
+    value(a)
+    op(190)
+    value(a + 1)
+    op(190)
+    op(code_number)
+    when gives_float { op(188) }
+}
+
+// The steps that put one number in one register. Returns with nothing written if it is another one
+def write_number(int o, int a) {
+    choose {
+        when is_word(o, "mov") { value(a) }
+        when is_word(o, "add") { two(a, 106) }
+        when is_word(o, "sub") { two(a, 107) }
+        when is_word(o, "mul") { two(a, 108) }
+        when is_word(o, "lt") { two(a, 72) }
+        when is_word(o, "le") { two(a, 76) }
+        when is_word(o, "eq") { two(a, 70) }
+        when is_word(o, "ne") { two(a, 71) }
+        when is_word(o, "addf") { two_floats(a, 146, true) }
+        when is_word(o, "subf") { two_floats(a, 147, true) }
+        when is_word(o, "mulf") { two_floats(a, 148, true) }
+        when is_word(o, "divf") { two_floats(a, 149, true) }
+        when is_word(o, "ltf") { two_floats(a, 93, false) }
+        when is_word(o, "lef") { two_floats(a, 95, false) }
+        when is_word(o, "eqf") { two_floats(a, 91, false) }
+        when is_word(o, "nef") { two_floats(a, 92, false) }
+        when is_word(o, "not") {
+            value(a)
+            op(69)
+        }
+        when is_word(o, "and") { two(a, 113) }
+        when is_word(o, "or") { two(a, 114) }
+        when is_word(o, "choose") {
+            value(a + 1)
+            value(a + 2)
+            value(a)
+            op(27)
+        }
+        when is_word(o, "negf") or is_word(o, "root") {
+            value(a)
+            op(190)
+            choose {
+                when is_word(o, "negf") { op(140) }
+                otherwise { op(145) }
+            }
+            op(188)
+        }
+        when is_word(o, "float") {
+            value(a)
+            op(178)
+            op(188)
+        }
+        when is_word(o, "int") {                // the nearest there is, and 0 if it is not a number: the same as in tiny
+            value(a)
+            op(190)
+            op(252)
+            op(0)
+        }
+        when is_word(o, "byte") {
+            value(a)
+            call_it(imports + 7)
+        }
+        when is_word(o, "luck") {
+            value(a)
+            value(a + 1)
+            call_it(imports + 4)
+        }
+        when is_word(o, "div") or is_word(o, "rest") {
+            value(a)
+            value(a + 1)
+            constant_of(now.line)
+            choose {
+                when is_word(o, "div") { call_it(imports + 2) }
+                otherwise { call_it(imports + 3) }
+            }
+        }
+        when is_word(o, "get") {
+            c = column_at(a)
+            row_of(c, a + 1)
+            read_from(c)
+        }
+        when is_word(o, "count") { get_global(1 + memory_at(a)) }
+        when is_word(o, "sametext") {
+            count k below 4 { value(a + k) }
+            call_it(imports + 5)
+        }
+        when is_word(o, "load") {
+            m = memory_at(a)
+            f = memories.m.first
+            constant_of(1024)
+            get_global(0)
+            constant_of(places.f.at)
+            room = digits_at(memories.m.room_start, memories.m.room_length)
+            when not memories.m.is_room { room = -room }        // exactly that many
+            constant_of(room)
+            constant_of(0)
+            set_global(0)
+            call_it(0)
+            set_local(there.each_local)
+            get_local(there.each_local)                         // how many bytes came, or -1
+            constant_of(0)
+            op(78)
+            set_local(there.each_local + 1)
+            get_local(there.each_local + 1)
+            begin_if()
+            get_local(there.each_local)
+            set_global(1 + m)
+            close_if()
+            get_local(there.each_local + 1)
+        }
+        when is_word(o, "save") {
+            m = memory_at(a)
+            f = memories.m.first
+            constant_of(1024)
+            get_global(0)
+            constant_of(places.f.at)
+            get_global(1 + m)
+            constant_of(0)
+            set_global(0)
+            call_it(1)
+        }
+        otherwise { stop "to_wasm does not know this step" }
+    }
+}
+
+def write_step(int f, int step) {
+    o = now.equals + 1
+    a = o + 1
+    b = o + 2
+    d = o + 3
+    choose {
+        when count(words) == 1 and first_letter(0) == "L" { }
+        when is_word(o, "put") {
+            c = column_at(a)
+            row_of(c, b)
+            value(d)
+            write_to(c)
+        }
+        when is_word(o, "check") {
+            m = memory_at(a)
+            value(b)
+            get_global(1 + m)
+            where_is(m)
+            call_it(imports)
+        }
+        when is_word(o, "go") {
+            op(12)
+            unsigned(depth_of(a, step))
+        }
+        when is_word(o, "if") or is_word(o, "unless") {
+            value(a)
+            when is_word(o, "unless") { op(69) }
+            op(13)
+            unsigned(depth_of(d, step))
+        }
+        when is_word(o, "setcount") {
+            value(b)
+            set_global(1 + memory_at(a))
+        }
+        when is_word(o, "append") {
+            m = memory_at(a)
+            constant_of(1)
+            get_global(1 + m)
+            constant_of(digits_at(memories.m.room_start, memories.m.room_length))
+            where_is(m)
+            call_it(imports + 1)
+            count k below memories.m.columns {
+                c = memories.m.first + k
+                get_global(1 + m)
+                constant_of(places.c.next)
+                op(108)
+                value(b + k)
+                write_to(c)
+            }
+            get_global(1 + m)
+            constant_of(1)
+            op(106)
+            set_global(1 + m)
+        }
+        when is_word(o, "addtext") {
+            m = memory_at(a)
+            c = memories.m.first
+            value(d)
+            get_global(1 + m)
+            constant_of(digits_at(memories.m.room_start, memories.m.room_length))
+            where_is(m)
+            call_it(imports + 1)
+            get_global(1 + m)
+            constant_of(places.c.at)
+            op(106)
+            value(b)
+            value(d)
+            op(252)
+            op(10)
+            op(0)
+            op(0)
+            get_global(1 + m)
+            value(d)
+            op(106)
+            set_global(1 + m)
+        }
+        when is_word(o, "reset") { call_it(imports + helpers + memory_at(a)) }
+        when is_word(o, "words") {
+            t = there.next_text
+            there.next_text = t + 1
+            constant_of(texts.t.at)
+            keep_in(0)
+            constant_of(texts.t.size)
+            keep_in(1)
+        }
+        when is_word(o, "part") {
+            m = memory_at(a)
+            c = memories.m.first
+            value(b)
+            value(d)
+            get_global(1 + m)
+            where_is(m)
+            call_it(imports + 6)
+            value(b)
+            constant_of(places.c.at)
+            op(106)
+            value(d)
+            keep_in(1)
+            keep_in(0)
+        }
+        when is_word(o, "each") {
+            e = there.each_local
+            constant_of(0)
+            set_local(e)
+            get_global(1 + memory_at(a))
+            set_local(e + 1)
+            push_open(-1, -1, false)
+            push_open(-1, -1, true)
+            get_local(e)
+            get_local(e + 1)
+            op(78)
+            op(13)
+            op(1)
+            get_local(e)
+            keep_in(0)
+        }
+        when is_word(o, "done") {
+            e = there.each_local
+            get_local(e)
+            constant_of(1)
+            op(106)
+            set_local(e)
+            op(12)
+            op(0)
+            op(11)
+            op(11)
+            there.opens = there.opens - 2
+        }
+        when is_word(o, "call") {
+            count w from b to count(words) - 1 { value(w) }
+            g = function_at(a)
+            call_it(imports + helpers + count(memories) + g)
+            count k below now.equals {
+                get_global(functions.g.first_result + k)
+                keep_in(k)
+            }
+        }
+        when is_word(o, "ret") {
+            count w from a to count(words) - 1 {
+                value(w)
+                set_global(functions.f.first_result + w - a)
+            }
+            op(15)
+        }
+        when is_word(o, "piece") {
+            choose {
+                when is_word(a, "text") {
+                    value(b)
+                    value(d)
+                    call_it(imports + 8)
+                }
+                otherwise {
+                    value(b)
+                    call_it(imports + 9)
+                }
+            }
+        }
+        when is_word(o, "stop") {
+            count k below 1 { constant_of(5) }
+            constant_of(now.line)
+            constant_of(0)
+            constant_of(0)
+            constant_of(0)
+            t = stop_text(words.a.start)
+            constant_of(texts.t.at)
+            constant_of(texts.t.size)
+            call_it(2)
+            op(0)
+        }
+        otherwise {
+            write_number(o, a)
+            keep_in(0)
+        }
+    }
+}
+
+def stop_text(int start) -> int {
+    found = 0
+    in order texts as one at i { when one.start == start { found = i } }
+    return found
+}
+
+def write_function(int f) {
+    clear names
+    read_params(functions.f.params)
+    collect()
+    make_spans()
+    op(1)
+    unsigned(there.locals - functions.f.params + now.most + 2)
+    op(127)
+    there.opens = 0
+    step = 0
+    more = true
+    repeat until not more {
+        before = now.at
+        more = before < count(source)
+        when more {
+            read_line()
+            choose {
+                when is_word(0, "def") or is_word(0, "memory") {
+                    more = false
+                    now.at = before
+                }
+                when first_letter(0) == "@" { now.line = digits_at(words.0.start, words.0.length) }
+                when count(words) > 0 {
+                    close_at(step * 2)
+                    open_at(step)
+                    write_step(f, step)
+                    close_at(step * 2 + 1)
+                    step = step + 1
+                }
+                otherwise { }
+            }
+        }
+    }
+    when there.opens > 0 { stop "a block has no end" }
+    end_function()
+}
+
+// The params of the line that was just read are the first names
+def read_params(int params) {
+    count k below params {
+        w = 3 + k
+        start = words.w.start
+        length = words.w.length
+        when source.start == "(" {
+            start = start + 1
+            length = length - 1
+        }
+        end = start + length - 1
+        when source.end == ")" { length = length - 1 }
+        add word(start, length) to names
+    }
+}
+
+
+// The small functions that every program gets. They do what the functions in runtime.h do
+
+def wrong(int kind) {               // kind, line, three numbers, a name
+    constant_of(kind)
+}
+
+def write_helpers() {
+    // 0: check(row, count, line, name, name size)
+    op(0)
+    get_local(0)
+    get_local(1)
+    op(79)
+    begin_if()
+    wrong(1)
+    get_local(2)
+    get_local(0)
+    get_local(1)
+    constant_of(0)
+    get_local(3)
+    get_local(4)
+    call_it(2)
+    op(0)
+    close_if()
+    end_function()
+    // 1: full(more, count, room, line, name, name size)
+    op(0)
+    get_local(0)
+    get_local(2)
+    get_local(1)
+    op(107)
+    op(74)
+    begin_if()
+    wrong(2)
+    get_local(3)
+    get_local(2)
+    constant_of(0)
+    constant_of(0)
+    get_local(4)
+    get_local(5)
+    call_it(2)
+    op(0)
+    close_if()
+    end_function()
+    // 2: div(a, b, line)
+    by_zero()
+    get_local(1)
+    constant_of(-1)
+    op(70)
+    begin_if()
+    constant_of(0)
+    get_local(0)
+    op(107)
+    op(15)
+    close_if()
+    get_local(0)
+    get_local(1)
+    op(109)
+    rounds_down()
+    op(107)
+    end_function()
+    // 3: rest(a, b, line)
+    by_zero()
+    get_local(1)
+    constant_of(-1)
+    op(70)
+    begin_if()
+    constant_of(0)
+    op(15)
+    close_if()
+    get_local(0)
+    get_local(1)
+    op(111)
+    get_local(1)
+    rounds_down()
+    op(108)
+    op(106)
+    end_function()
+    // 4: luck(a, b)
+    op(1)
+    op(1)
+    op(127)
+    get_local(0)
+    constant_of(-1640531535)
+    op(108)
+    get_local(1)
+    constant_of(-2048144777)
+    op(106)
+    constant_of(-1028477379)
+    op(108)
+    op(115)
+    set_local(2)
+    mix(16, -2048144789)
+    mix(13, -1028477387)
+    get_local(2)
+    get_local(2)
+    constant_of(16)
+    op(118)
+    op(115)
+    constant_of(8)
+    op(118)
+    op(179)
+    constant_of(864026624)                      // 2 to the power -24, as bits
+    op(190)
+    op(148)
+    op(188)
+    end_function()
+    // 5: same(a, a count, b, b count)
+    op(1)
+    op(1)
+    op(127)
+    get_local(1)
+    get_local(3)
+    op(71)
+    begin_if()
+    constant_of(0)
+    op(15)
+    close_if()
+    op(2)
+    op(64)
+    op(3)
+    op(64)
+    get_local(4)
+    get_local(1)
+    op(78)
+    op(13)
+    op(1)
+    count k below 2 {
+        get_local(k * 2)
+        get_local(4)
+        op(106)
+        op(45)
+        op(0)
+        op(0)
+    }
+    op(71)
+    begin_if()
+    constant_of(0)
+    op(15)
+    close_if()
+    get_local(4)
+    constant_of(1)
+    op(106)
+    set_local(4)
+    op(12)
+    op(0)
+    op(11)
+    op(11)
+    constant_of(1)
+    end_function()
+    // 6: inside_part(start, length, count, line, name, name size)
+    op(0)
+    get_local(0)
+    constant_of(0)
+    op(72)
+    get_local(1)
+    constant_of(0)
+    op(72)
+    op(114)
+    get_local(0)
+    get_local(2)
+    get_local(1)
+    op(107)
+    op(74)
+    op(114)
+    begin_if()
+    wrong(4)
+    get_local(3)
+    get_local(0)
+    get_local(1)
+    get_local(2)
+    get_local(4)
+    get_local(5)
+    call_it(2)
+    op(0)
+    close_if()
+    end_function()
+    // 7: byte(a)
+    op(0)
+    get_local(0)
+    constant_of(0)
+    op(72)
+    begin_if()
+    constant_of(0)
+    op(15)
+    close_if()
+    get_local(0)
+    constant_of(255)
+    op(74)
+    begin_if()
+    constant_of(255)
+    op(15)
+    close_if()
+    get_local(0)
+    end_function()
+    // 8: piece(start, count)
+    op(0)
+    get_global(0)
+    get_local(1)
+    op(106)
+    constant_of(4000)
+    op(74)
+    begin_if()
+    op(0)
+    close_if()
+    constant_of(1024)
+    get_global(0)
+    op(106)
+    get_local(0)
+    get_local(1)
+    op(252)
+    op(10)
+    op(0)
+    op(0)
+    get_global(0)
+    get_local(1)
+    op(106)
+    set_global(0)
+    end_function()
+}
+
+// One letter at the end of the name of a file. The number of the letter is on top already, below it is the address
+def end_letter() {
+    op(58)
+    op(0)
+    op(0)
+    get_global(0)
+    constant_of(1)
+    op(106)
+    set_global(0)
+}
+
+def name_end() {
+    constant_of(1024)
+    get_global(0)
+    op(106)
+}
+
+// 9: piece(number). First how big it is, 1 or 10 or 100, and then from the first digit to the last
+def write_number_piece() {
+    op(1)
+    op(2)
+    op(127)
+    constant_of(1)
+    set_local(1)
+    get_local(0)
+    constant_of(0)
+    op(72)
+    begin_if()
+    name_end()
+    constant_of(45)
+    end_letter()
+    close_if()
+    op(3)
+    op(64)
+    get_local(0)
+    get_local(1)
+    op(109)
+    constant_of(9)
+    op(106)
+    constant_of(18)
+    op(75)
+    begin_if()
+    get_local(1)
+    constant_of(10)
+    op(108)
+    set_local(1)
+    op(12)
+    op(1)
+    close_if()
+    op(11)
+    op(3)
+    op(64)
+    get_local(0)
+    get_local(1)
+    op(109)
+    constant_of(10)
+    op(111)
+    op(34)
+    unsigned(2)
+    constant_of(0)
+    op(72)
+    begin_if()
+    constant_of(0)
+    get_local(2)
+    op(107)
+    set_local(2)
+    close_if()
+    name_end()
+    get_local(2)
+    constant_of(48)
+    op(106)
+    end_letter()
+    get_local(1)
+    constant_of(10)
+    op(109)
+    op(34)
+    unsigned(1)
+    op(13)
+    op(0)
+    op(11)
+    end_function()
+}
+
+def by_zero() {
+    op(1)
+    op(1)
+    op(127)
+    get_local(1)
+    op(69)
+    begin_if()
+    wrong(3)
+    get_local(2)
+    count k below 5 { constant_of(0) }
+    call_it(2)
+    op(0)
+    close_if()
+}
+
+// 1 if the answer was rounded up, and tiny always rounds down
+def rounds_down() {
+    get_local(0)
+    get_local(1)
+    op(111)
+    op(34)
+    unsigned(3)
+    constant_of(0)
+    op(71)
+    get_local(3)
+    get_local(1)
+    op(115)
+    constant_of(0)
+    op(72)
+    op(113)
+}
+
+def mix(int shift, int times) {
+    get_local(2)
+    get_local(2)
+    constant_of(shift)
+    op(118)
+    op(115)
+    constant_of(times)
+    op(108)
+    set_local(2)
+}
+
+// Makes one memory what it was in the beginning
+def write_begin(int m) {
+    one = memories.m
+    room = digits_at(one.room_start, one.room_length)
+    first = one.first
+    at = places.first.at
+    choose {
+        when one.begins < 0 {
+            op(0)
+            size = 0
+            count k below one.columns { size = size + width_of(one.first + k) * room }
+            constant_of(at)
+            constant_of(0)
+            constant_of(size)
+            op(252)
+            op(11)
+            op(0)
+        }
+        otherwise {
+            op(1)
+            op(1)
+            op(127)
+            op(3)
+            op(64)
+            get_local(0)
+            constant_of(places.first.next)
+            op(108)
+            choose {
+                when has_dot(one.begins, one.begins_length) {
+                    find_bits(one.begins, one.begins_length)
+                    constant_of(nearest.bits)
+                }
+                otherwise { constant_of(number_of(one.begins, one.begins_length)) }
+            }
+            write_to(first)
+            get_local(0)
+            constant_of(1)
+            op(106)
+            op(34)
+            unsigned(0)
+            constant_of(room)
+            op(72)
+            op(13)
+            op(0)
+            op(11)
+        }
+    }
+    end_function()
+}
+
+def say_name(int start, int length) {
+    unsigned(length)
+    add part(source, start, length) to body
+}
+
+def say_text(text letters) { add letters to body }
+
+// Types: number k takes k numbers and gives nothing. After those come the ones that give one number
+def write_types() {
+    unsigned(most_params * 2)
+    count gives below 2 {
+        count k below most_params {
+            op(96)
+            unsigned(k)
+            count j below k { op(127) }
+            unsigned(gives)
+            when gives == 1 { op(127) }
+        }
+    }
+    end_section(1)
+}
+
+def import_it(text name, int size, int type) {
+    unsigned(4)
+    say_text("tiny")
+    unsigned(size)
+    say_text(name)
+    op(0)
+    unsigned(type)
+}
+
+def write_exports() {
+    unsigned(count(functions) + 2)
+    unsigned(6)
+    say_text("memory")
+    op(2)
+    op(0)
+    unsigned(9)
+    say_text("begin_all")
+    op(0)
+    unsigned(imports + helpers + count(memories) + count(functions))
+    in order functions as one at i {
+        say_name(one.start, one.length)
+        op(0)
+        unsigned(imports + helpers + count(memories) + i)
+    }
+    end_section(7)
+}
+
+def start() {
+    load source from "program.middle" otherwise { stop "there is no program.middle" }
+    there.most_label = count(labels) - 1
+    look_first()
+    now.at = 0
+    repeat until now.at >= count(source) {                      // what stop says is text too
+        read_line()
+        when is_word(0, "stop") { keep_stop() }
+    }
+    order_texts()
+    give_places()
+    // 0, a, s, m, and version 1
+    op(0)
+    say_text("asm")
+    op(1)
+    count k below 3 { op(0) }
+    add part(body, 0, count(body)) to out
+    clear body
+    write_types()
+    unsigned(imports)
+    import_it("load", 4, most_params + 4)
+    import_it("save", 4, most_params + 4)
+    import_it("wrong", 5, 7)
+    end_section(2)
+    unsigned(helpers + count(memories) + count(functions) + 1)
+    unsigned(5)
+    unsigned(6)
+    unsigned(most_params + 3)
+    unsigned(most_params + 3)
+    unsigned(most_params + 2)
+    unsigned(most_params + 4)
+    unsigned(6)
+    unsigned(most_params + 1)
+    unsigned(2)
+    unsigned(1)
+    count m below count(memories) { unsigned(0) }
+    in order functions as one {
+        when one.params >= most_params { stop "a function has too many params for to_wasm" }
+        unsigned(one.params)
+    }
+    unsigned(0)
+    end_section(3)
+    unsigned(1)
+    op(0)
+    unsigned(there.top / 65536 + 1)
+    end_section(5)
+    results = 0
+    in order functions as one { results = results + one.results }
+    unsigned(1 + count(memories) + results)
+    count g below 1 + count(memories) + results {
+        op(127)
+        op(1)
+        begins = 0
+        m = g - 1
+        when m >= 0 and m < count(memories) {
+            when not memories.m.is_room { begins = digits_at(memories.m.room_start, memories.m.room_length) }
+        }
+        constant_of(begins)
+        op(11)
+    }
+    end_section(6)
+    write_exports()
+    write_helpers()
+    write_number_piece()
+    count m below count(memories) { write_begin(m) }
+    now.at = 0
+    f = 0
+    repeat until now.at >= count(source) {
+        read_line()
+        when is_word(0, "def") {
+            write_function(f)
+            f = f + 1
+        }
+    }
+    op(0)
+    in order memories as one at m where one.begins >= 0 { call_it(imports + helpers + m) }
+    end_function()
+    unsigned(helpers + count(memories) + count(functions) + 1)
+    add part(code, 0, count(code)) to body
+    end_section(10)
+    unsigned(1)
+    op(0)
+    constant_of(pool_begins)
+    op(11)
+    unsigned(count(pool))
+    add part(pool, 0, count(pool)) to body
+    end_section(11)
+    save out to "program.wasm" otherwise { stop "cannot write program.wasm" }
+}
+
+def keep_stop() { keep_text(words.1.start, words.1.length, true) }
+
+// The names of memory have to be the last texts
+def order_texts() { in order memories as one { keep_text(one.start, one.length, false) } }

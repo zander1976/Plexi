@@ -1,0 +1,1036 @@
+// The slow machine, written in tiny. It reads our language in the middle from run.middle, runs it from start, and writes in run.report
+// what every line did: how many steps, how often it read and wrote memory, and how often that was not in the small cache.
+// It goes behind selfhost/middle.tiny.
+//
+// It has one core and no GPU. host/vm.c knows much more: many cores, the GPU, wrong guesses, and time. This one fits in a browser.
+
+layout step {
+    int op
+    int to                          // registers, or a place to go to
+    int a
+    int b
+    int c
+    int d
+    int line
+    int weight                      // 1, or 0 if it only helps the step before
+}
+layout known_function {
+    int start
+    int length
+    int params                      // the first register of them
+    int params_count
+    int results
+    int results_count
+    int first                       // step
+    int back                        // where to go when it is done
+}
+layout place {
+    int at                          // in bytes or in cells
+    int next
+    int real                        // the address it would have
+    int real_next
+    int owner
+}
+layout known_number {
+    int bits
+    int register
+}
+layout counts {
+    int steps
+    int reads
+    int writes
+    int near                        // came from the big cache
+    int far                         // came from memory
+    int function
+}
+layout machine {
+    int at
+    bool runs
+    int function                    // that is being read
+    int base
+    int registers
+    int first_name                  // register of the first name that is no param
+    int text_line                   // where the number of a line in the middle is
+    int found                       // register that was looked for
+}
+
+memory {
+    steps     = room for 400000 step
+    functions = room for 5000 known_function
+    places    = room for 9000 place
+    counted   = 3000 int                        // how many items a memory has
+    numbers   = room for 20000 known_number
+    label_at  = 60000 int
+    registers = 400000 int
+    bytes     = room for 120000000 byte           // all memory of bytes, and all text
+    cells     = 14000000 int                    // all other memory
+    file      = room for 32000000 byte          // on its way in or out
+    path      = room for 4000 byte
+    lines     = 100000 counts
+    small     = 1024 int                        // 128 KB: 128 sets of 8 lines, the last one used comes first
+    big       = 131072 int                      // 16 MB: 8192 sets of 16
+    vm        = machine
+}
+
+constant do_mov = 0
+constant do_go = 1
+constant do_if = 2
+constant do_unless = 3
+constant do_check = 4
+constant do_get = 5
+constant do_get_byte = 6
+constant do_put = 7
+constant do_put_byte = 8
+constant do_add = 9
+constant do_sub = 10
+constant do_mul = 11
+constant do_eq = 12
+constant do_ne = 13
+constant do_lt = 14
+constant do_le = 15
+constant do_call = 16
+constant do_ret = 17
+constant do_same = 18
+constant do_count = 19
+constant do_not = 20
+constant do_full = 21
+constant do_grow = 22
+constant do_setcount = 23
+constant do_div = 24
+constant do_rest = 25
+constant do_byte = 26
+constant do_copy = 27
+constant do_inside = 28
+constant do_each = 29
+constant do_done = 30
+constant do_reset = 31
+constant do_addf = 32
+constant do_subf = 33
+constant do_mulf = 34
+constant do_divf = 35
+constant do_ltf = 36
+constant do_lef = 37
+constant do_eqf = 38
+constant do_nef = 39
+constant do_negf = 40
+constant do_root = 41
+constant do_float = 42
+constant do_int = 43
+constant do_luck = 44
+constant do_and = 45
+constant do_or = 46
+constant do_choose = 47
+constant do_piece = 48
+constant do_piece_number = 49
+constant do_load = 50
+constant do_save = 51
+constant do_stop = 52
+
+
+// Reading the program
+
+def is_digit(byte letter) -> bool { return letter >= "0" and letter <= "9" }
+
+def number_of(int start, int length) -> int {
+    at = start
+    out_of = digits_at(start, length)
+    when source.at == "-" { out_of = -out_of }
+    return out_of
+}
+
+def new_register() -> int { return vm.registers }
+
+// After this, vm.base is the register that always has this number in it
+def find_number(int bits) {
+    found = -1
+    in order numbers as one { when one.bits == bits { found = one.register } }
+    when found < 0 {
+        found = new_register()
+        vm.registers = found + 1
+        registers.found = bits
+        add known_number(bits, found) to numbers
+    }
+    vm.found = found
+}
+
+def read_head() {
+    params = 0
+    results = 0
+    part_of = 0
+    in order words as one at w {
+        when w >= 3 {
+            start = one.start
+            length = one.length
+            when source.start == "(" {
+                part_of = part_of + 1
+                start = start + 1
+                length = length - 1
+            }
+            end = start + length - 1
+            closes = false
+            when length > 0 { closes = source.end == ")" }
+            when closes { length = length - 1 }
+            when part_of == 1 and length > 0 { params = params + 1 }
+            when part_of == 3 and length > 0 { results = results + 1 }
+            when closes { part_of = part_of + 1 }
+        }
+    }
+    at = vm.registers
+    add known_function(words.1.start, words.1.length, at, params, at + params, results, 0, -1) to functions
+    vm.registers = at + params + results
+}
+
+def look_first() {
+    now.at = 0
+    repeat until now.at >= count(source) {
+        read_line()
+        when is_word(0, "memory") { read_memory() }
+        when is_word(0, "def") { read_head() }
+    }
+}
+
+def width_of(int c) -> int {
+    out_of = 4
+    when columns.c.is_byte { out_of = 1 }
+    return out_of
+}
+
+// What is a byte goes in bytes and the rest in cells. The address is what it would be if it was not in two parts, for the caches.
+def place_memory() {
+    cell = 0
+    real = 0
+    in order memories as one at m {
+        room = digits_at(one.room_start, one.room_length)
+        counted.m = room
+        when one.is_room { counted.m = 0 }
+        item = 0
+        item_cells = 0
+        item_bytes = 0
+        count k below one.columns {
+            size = width_of(one.first + k)
+            item = item + size
+            choose {
+                when size == 1 { item_bytes = item_bytes + 1 }
+                otherwise { item_cells = item_cells + 1 }
+            }
+        }
+        inside = 0
+        inside_cells = 0
+        inside_bytes = 0
+        count k below one.columns {
+            size = width_of(one.first + k)
+            at = cell + inside_cells
+            next = item_cells
+            when size == 1 {
+                at = count(bytes) + inside_bytes
+                next = item_bytes
+            }
+            when one.by_field {
+                when size == 1 { at = count(bytes) + inside_bytes * room }
+                when size == 4 { at = cell + inside_cells * room }
+                next = 1
+            }
+            choose {
+                when one.by_field { add place(at, next, real + inside * room, size, m) to places }
+                otherwise { add place(at, next, real + inside, item, m) to places }
+            }
+            inside = inside + size
+            when size == 1 { inside_bytes = inside_bytes + 1 }
+            when size == 4 { inside_cells = inside_cells + 1 }
+        }
+        cell = cell + item_cells * room
+        when cell > count(cells) { stop "this program has more memory than selfhost/run.tiny has room for" }
+        count k below item_bytes * room { add as_byte(0) to bytes }
+        real = (real + item * room + 127) / 128 * 128
+        when one.begins >= 0 { begin_again(m) }
+    }
+}
+
+// Every number what it was in the beginning
+def begin_again(int m) {
+    one = memories.m
+    bits = 0
+    when one.begins >= 0 {
+        choose {
+            when has_dot(one.begins, one.begins_length) {
+                find_bits(one.begins, one.begins_length)
+                bits = nearest.bits
+            }
+            otherwise { bits = number_of(one.begins, one.begins_length) }
+        }
+    }
+    count k below one.columns {
+        c = one.first + k
+        count row below digits_at(one.room_start, one.room_length) {
+            at = places.c.at + row * places.c.next
+            choose {
+                when columns.c.is_byte { bytes.at = as_byte(bits) }
+                otherwise { cells.at = bits }
+            }
+        }
+    }
+}
+
+def function_at(int w) -> int {
+    found = -1
+    in order functions as one at i {
+        when part(source, one.start, one.length) == part(source, words.w.start, words.w.length) { found = i }
+    }
+    return found
+}
+
+// map.far
+def column_at(int w) -> int {
+    start = words.w.start
+    length = words.w.length
+    dot = length
+    count k below length {
+        at = start + k
+        when source.at == "." and dot == length { dot = k }
+    }
+    found = -1
+    in order memories as one {
+        when part(source, one.start, one.length) == part(source, start, dot) {
+            count k below one.columns {
+                c = one.first + k
+                when dot == length { found = c }
+                when dot < length {
+                    when part(source, columns.c.start, columns.c.length) == part(source, start + dot + 1, length - dot - 1) { found = c }
+                }
+            }
+        }
+    }
+    return found
+}
+
+def name_at(int w) -> int {
+    found = -1
+    in order names as one at i {
+        when part(source, one.start, one.length) == part(source, words.w.start, words.w.length) { found = i }
+    }
+    return found
+}
+
+// After this, vm.found is the register of word w. A name gets one when it is seen for the first time, and a % too
+def find_register(int w) {
+    letter = first_letter(w)
+    choose {
+        when letter == "-" or is_digit(letter) {
+            choose {
+                when has_dot(words.w.start, words.w.length) {
+                    find_bits(words.w.start, words.w.length)
+                    find_number(nearest.bits)
+                }
+                otherwise { find_number(number_of(words.w.start, words.w.length)) }
+            }
+        }
+        otherwise {
+            i = name_at(w)
+            when i < 0 {
+                i = count(names)
+                add word(words.w.start, words.w.length) to names
+                vm.registers = vm.registers + 1
+                add known_number(0, vm.registers - 1) to own_registers
+            }
+            vm.found = own_registers.i.register
+        }
+    }
+}
+
+memory { own_registers = room for 5000 known_number }          // the register of each name
+
+def write_op(int op, int to, int a, int b, int c, int d, int weight) {
+    add step(op, to, a, b, c, d, now.line, weight) to steps
+}
+
+def move(int to, int from, int weight) { write_op(do_mov, to, from, 0, 0, 0, weight) }
+
+// The steps that put one number in one register, and only look at other registers
+def plain_op(int o) -> int {
+    out_of = -1
+    choose {
+        when is_word(o, "mov") { out_of = do_mov }
+        when is_word(o, "add") { out_of = do_add }
+        when is_word(o, "sub") { out_of = do_sub }
+        when is_word(o, "mul") { out_of = do_mul }
+        when is_word(o, "div") { out_of = do_div }
+        when is_word(o, "rest") { out_of = do_rest }
+        when is_word(o, "eq") { out_of = do_eq }
+        when is_word(o, "ne") { out_of = do_ne }
+        when is_word(o, "lt") { out_of = do_lt }
+        when is_word(o, "le") { out_of = do_le }
+        when is_word(o, "not") { out_of = do_not }
+        when is_word(o, "and") { out_of = do_and }
+        when is_word(o, "or") { out_of = do_or }
+        when is_word(o, "choose") { out_of = do_choose }
+        when is_word(o, "addf") { out_of = do_addf }
+        when is_word(o, "subf") { out_of = do_subf }
+        when is_word(o, "mulf") { out_of = do_mulf }
+        when is_word(o, "divf") { out_of = do_divf }
+        when is_word(o, "ltf") { out_of = do_ltf }
+        when is_word(o, "lef") { out_of = do_lef }
+        when is_word(o, "eqf") { out_of = do_eqf }
+        when is_word(o, "nef") { out_of = do_nef }
+        when is_word(o, "negf") { out_of = do_negf }
+        when is_word(o, "root") { out_of = do_root }
+        when is_word(o, "float") { out_of = do_float }
+        when is_word(o, "int") { out_of = do_int }
+        when is_word(o, "byte") { out_of = do_byte }
+        when is_word(o, "luck") { out_of = do_luck }
+        when is_word(o, "sametext") { out_of = do_same }
+        otherwise { }
+    }
+    return out_of
+}
+
+def label_of(int w) -> int { return digits_at(words.w.start, words.w.length) }
+
+// What is in quotes goes to bytes. Then the number of the first letter and how many there are, in two registers
+def keep_text(int w, int to, int to_size) {
+    first = count(bytes)
+    skips = false
+    count k from 1 to words.w.length - 2 {
+        i = words.w.start + k
+        letter = source.i
+        choose {
+            when not skips and letter == "\" { skips = true }
+            otherwise {
+                add letter to bytes
+                skips = false
+            }
+        }
+    }
+    find_number(first)
+    move(to, vm.found, 1)
+    find_number(count(bytes) - first)
+    move(to_size, vm.found, 0)
+}
+
+def read_step(int f) {
+    o = now.equals + 1
+    // The registers behind the name of the step, as far as there are any
+    a = 0
+    b = 0
+    c = 0
+    d = 0
+    to = 0
+    plain = plain_op(o)
+    is_second = is_word(o, "put") or is_word(o, "check") or is_word(o, "get") or is_word(o, "setcount") or is_word(o, "addtext") or is_word(o, "part")
+    is_first = is_word(o, "if") or is_word(o, "unless")
+    when plain >= 0 or is_first {
+        find_register(o + 1)
+        a = vm.found
+    }
+    when (plain >= 0 or is_second) and count(words) > o + 2 {
+        find_register(o + 2)
+        b = vm.found
+    }
+    when (plain >= 0 or is_second) and count(words) > o + 3 {
+        find_register(o + 3)
+        c = vm.found
+    }
+    when plain >= 0 and count(words) > o + 4 {
+        find_register(o + 4)
+        d = vm.found
+    }
+    when now.equals > 0 and not is_word(o, "call") {
+        find_register(0)
+        to = vm.found
+    }
+    m = -1
+    when count(words) > o + 1 { m = memory_at(o + 1) }
+    choose {
+        when count(words) == 1 and first_letter(0) == "L" {
+            l = label_of(0)
+            label_at.l = count(steps)
+        }
+        when plain >= 0 { write_op(plain, to, a, b, c, d, 1) }
+        when is_word(o, "get") or is_word(o, "put") {
+            p = column_at(o + 1)
+            op = do_get
+            when is_word(o, "put") { op = do_put }
+            when columns.p.is_byte { op = op + 1 }
+            write_op(op, to, p, b, c, 0, 1)
+        }
+        when is_word(o, "check") { write_op(do_check, 0, m, b, 0, 0, 1) }
+        when is_word(o, "go") { write_op(do_go, label_of(o + 1), 0, 0, 0, 0, 1) }
+        when is_word(o, "if") { write_op(do_if, label_of(o + 3), a, 0, 0, 0, 1) }
+        when is_word(o, "unless") { write_op(do_unless, label_of(o + 3), a, 0, 0, 0, 1) }
+        when is_word(o, "count") { write_op(do_count, to, m, 0, 0, 0, 1) }
+        when is_word(o, "setcount") { write_op(do_setcount, 0, m, b, 0, 0, 1) }
+        when is_word(o, "reset") { write_op(do_reset, 0, m, 0, 0, 0, 1) }
+        when is_word(o, "words") {
+            find_register(1)
+            keep_text(o + 1, to, vm.found)
+        }
+        when is_word(o, "part") {
+            p = memories.m.first
+            find_register(1)
+            size = vm.found
+            write_op(do_inside, 0, m, b, c, 0, 1)
+            find_number(places.p.at)
+            write_op(do_add, vm.registers, vm.found, b, 0, 0, 0)
+            move(size, c, 0)
+            move(to, vm.registers, 0)
+            vm.registers = vm.registers + 1
+        }
+        when is_word(o, "append") {
+            find_number(1)
+            write_op(do_full, 0, m, vm.found, 0, 0, 1)
+            here = vm.registers
+            vm.registers = here + 1
+            write_op(do_count, here, m, 0, 0, 0, 0)
+            count k below memories.m.columns {
+                p = memories.m.first + k
+                find_register(o + 2 + k)
+                op = do_put
+                when columns.p.is_byte { op = op + 1 }
+                write_op(op, 0, p, here, vm.found, 0, 0)
+            }
+            find_number(1)
+            write_op(do_grow, 0, m, vm.found, 0, 0, 0)
+        }
+        when is_word(o, "addtext") {
+            write_op(do_full, 0, m, c, 0, 0, 1)
+            write_op(do_copy, 0, m, b, c, 0, 0)
+            write_op(do_grow, 0, m, c, 0, 0, 0)
+        }
+        when is_word(o, "each") {
+            write_op(do_each, to, m, vm.registers, label_of(o + 2), 0, 1)
+            vm.registers = vm.registers + 2
+        }
+        when is_word(o, "done") {
+            l = label_of(o + 1)
+            label_at.l = count(steps)
+            write_op(do_done, l, 0, 0, 0, 0, 1)
+        }
+        when is_word(o, "call") {
+            g = function_at(o + 1)
+            count k below functions.g.params_count {
+                find_register(o + 2 + k)
+                move(functions.g.params + k, vm.found, 0)
+            }
+            write_op(do_call, g, 0, 0, 0, 0, 1)
+            count k below now.equals {
+                find_register(k)
+                move(vm.found, functions.g.results + k, 0)
+            }
+        }
+        when is_word(o, "ret") {
+            count k below functions.f.results_count {
+                find_register(o + 1 + k)
+                move(functions.f.results + k, vm.found, 0)
+            }
+            write_op(do_ret, f, 0, 0, 0, 0, 1)
+        }
+        when is_word(o, "piece") {
+            find_register(o + 2)
+            a = vm.found
+            choose {
+                when is_word(o + 1, "text") {
+                    find_register(o + 3)
+                    write_op(do_piece, 0, a, vm.found, 0, 0, 1)
+                }
+                otherwise { write_op(do_piece_number, 0, a, 0, 0, 0, 1) }
+            }
+        }
+        when is_word(o, "load") { write_op(do_load, to, m, 0, 0, 0, 1) }
+        when is_word(o, "save") { write_op(do_save, to, m, 0, 0, 0, 1) }
+        when is_word(o, "stop") {
+            w = o + 1
+            write_op(do_stop, 0, words.w.start + 1, words.w.length - 2, 0, 0, 1)
+        }
+        otherwise {
+            say("run.tiny does not know the step in line ")
+            say_number(vm.text_line)
+            say(" of the middle")
+            end_row()
+            save out to "run.report" otherwise { }
+            stop "run.tiny does not know one of the steps, see run.report"
+        }
+    }
+}
+
+// Labels are known now, so everything that goes to one can know where that is. An each and its done have to know each other
+def end_reading(int first) {
+    count s from first to count(steps) - 1 {
+        op = steps.s.op
+        choose {
+            when op == do_go or op == do_if or op == do_unless {
+                l = steps.s.to
+                steps.s.to = label_at.l
+            }
+            when op == do_each {
+                l = steps.s.c
+                ends = label_at.l
+                steps.s.c = ends + 1
+                steps.ends.to = s + 1
+                steps.ends.a = steps.s.to
+                steps.ends.b = steps.s.b
+            }
+            otherwise { }
+        }
+    }
+}
+
+def read_program() {
+    now.at = 0
+    f = -1
+    first = 0
+    is_inside = false
+    repeat until now.at >= count(source) {
+        read_line()
+        vm.text_line = vm.text_line + 1
+        choose {
+            when is_word(0, "memory") { is_inside = false }         // all memory is known already
+            when is_word(0, "def") {
+                is_inside = true
+                end_reading(first)
+                f = f + 1
+                first = count(steps)
+                functions.f.first = first
+                clear names
+                clear own_registers
+                count k below functions.f.params_count {
+                    w = 3 + k
+                    start = words.w.start
+                    length = words.w.length
+                    when source.start == "(" {
+                        start = start + 1
+                        length = length - 1
+                    }
+                    end = start + length - 1
+                    when source.end == ")" { length = length - 1 }
+                    add word(start, length) to names
+                    add known_number(0, functions.f.params + k) to own_registers
+                }
+            }
+            when first_letter(0) == "@" { now.line = digits_at(words.0.start, words.0.length) }
+            when is_inside and count(words) > 0 {
+                line = now.line
+                lines.line.function = f
+                read_step(f)
+            }
+            otherwise { }
+        }
+    }
+    end_reading(first)
+}
+
+
+// The caches
+
+// Is this line in the small one? If it is the last one used of its set, which it nearly always is, this is quick.
+def touch(int address, int line) {
+    tag = address / 128 + 1
+    set = rest(tag, 128) * 8
+    when small.set != tag { look_further(tag, set, line) }
+}
+
+def look_further(int tag, int set, int line) {
+    // The one that is found or the last one makes room, and all before it move up one
+    found = 7
+    is_there = false
+    count k below 8 {
+        at = set + 7 - k
+        when small.at == tag {
+            found = 7 - k
+            is_there = true
+        }
+    }
+    count k below found {
+        at = set + found - k
+        before = at - 1
+        small.at = small.before
+    }
+    small.set = tag
+    when not is_there {
+        set = rest(tag, 8192) * 16
+        found = 15
+        count k below 16 {
+            at = set + 15 - k
+            when big.at == tag {
+                found = 15 - k
+                is_there = true
+            }
+        }
+        count k below found {
+            at = set + found - k
+            before = at - 1
+            big.at = big.before
+        }
+        big.set = tag
+        choose {
+            when is_there { lines.line.near = lines.line.near + 1 }
+            otherwise { lines.line.far = lines.line.far + 1 }
+        }
+    }
+}
+
+
+// Running
+
+// line 12: map.90 does not exist, map has 81 items
+def begin_wrong(int line) {
+    vm.runs = false
+    clear path
+    clear out
+    say("line ")
+    say_signed(line)
+    say(": ")
+}
+
+def say_signed(int number) {
+    choose {
+        when number == -2147483647 - 1 { say("-2147483648") }
+        when number < 0 {
+            say("-")
+            say_small(-number)
+        }
+        otherwise { say_small(number) }
+    }
+}
+
+def say_small(int number) {
+    size = 1
+    repeat until number / size < 10 { size = size * 10 }
+    repeat until size == 0 {
+        add as_byte(48 + rest(number / size, 10)) to out
+        size = size / 10
+    }
+}
+
+def say_memory(int m) { say_part(memories.m.start, memories.m.length) }
+
+def no_such_row(int m, int row, int line) {
+    begin_wrong(line)
+    say_memory(m)
+    say(".")
+    say_signed(row)
+    say(" does not exist, ")
+    say_memory(m)
+    say(" has ")
+    say_signed(counted.m)
+    say(" items")
+}
+
+def is_full(int m, int line) {
+    begin_wrong(line)
+    say_memory(m)
+    say(" is full, it has room for ")
+    say_part(memories.m.room_start, memories.m.room_length)
+}
+
+def goes_outside(int m, int start, int length, int line) {
+    begin_wrong(line)
+    say("part(")
+    say_memory(m)
+    say(", ")
+    say_signed(start)
+    say(", ")
+    say_signed(length)
+    say(") goes outside ")
+    say_memory(m)
+    say(", which has ")
+    say_signed(counted.m)
+    say(" bytes")
+}
+
+def by_zero(int line) {
+    begin_wrong(line)
+    say("this divides by 0")
+}
+
+def room_of(int m) -> int { return digits_at(memories.m.room_start, memories.m.room_length) }
+
+def load_it(int m, int to) {
+    p = memories.m.first
+    is_good = true
+    load file from part(path, 0, count(path)) otherwise { is_good = false }
+    clear path
+    when is_good {
+        is_good = count(file) == room_of(m) or (memories.m.is_room and count(file) < room_of(m))
+    }
+    registers.to = 0
+    when is_good {
+        registers.to = 1
+        counted.m = count(file)
+        at = places.p.at
+        count k below count(file) {
+            bytes.at = file.k
+            at = at + 1
+        }
+    }
+}
+
+def save_it(int m, int to) {
+    p = memories.m.first
+    clear file
+    add part(bytes, places.p.at, counted.m) to file
+    is_good = true
+    save file to part(path, 0, count(path)) otherwise { is_good = false }
+    clear path
+    registers.to = 0
+    when is_good { registers.to = 1 }
+}
+
+def add_digits(int number) {
+    kept = count(out)
+    say_signed(number)
+    count k below count(out) - kept {
+        i = kept + k
+        letter = out.i
+        add letter to path
+    }
+    clear out
+}
+
+// The steps that a program does not take often, or that take long anyway
+def rare_step(int s) {
+    one = steps.s
+    to = one.to
+    a = one.a
+    b = one.b
+    c = one.c
+    choose {
+        when one.op == do_piece {
+            b = registers.b
+            a = registers.a
+            add part(bytes, a, b) to path
+        }
+        when one.op == do_piece_number { add_digits(registers.a) }
+        when one.op == do_load { load_it(a, to) }
+        when one.op == do_save { save_it(a, to) }
+        when one.op == do_reset {
+            begin_again(a)
+        }
+        when one.op == do_stop {
+            begin_wrong(one.line)
+            say_part(a, b)
+        }
+        when one.op == do_copy {
+            p = memories.a.first
+            b = registers.b
+            to = places.p.at + counted.a
+            line = one.line
+            count k below registers.c {
+                bytes.to = bytes.b
+                when rest(k, 128) == 0 {
+                    touch(places.p.real + counted.a + k, line)
+                }
+                to = to + 1
+                b = b + 1
+            }
+            lines.line.writes = lines.line.writes + registers.c
+        }
+        when one.op == do_root {
+            x = root(from_bits(registers.a))
+            registers.to = as_bits(x)
+        }
+        when one.op == do_luck {
+            x = luck(registers.a, registers.b)
+            registers.to = as_bits(x)
+        }
+        when one.op == do_int { registers.to = as_int(from_bits(registers.a)) }
+        when one.op == do_float { registers.to = as_bits(as_float(registers.a)) }
+        when one.op == do_negf { registers.to = as_bits(-from_bits(registers.a)) }
+        otherwise {
+            x = from_bits(registers.a)
+            y = from_bits(registers.b)
+            choose {
+                when one.op == do_addf { registers.to = as_bits(x + y) }
+                when one.op == do_subf { registers.to = as_bits(x - y) }
+                when one.op == do_mulf { registers.to = as_bits(x * y) }
+                when one.op == do_divf { registers.to = as_bits(x / y) }
+                when one.op == do_ltf { put_yes(to, x < y) }
+                when one.op == do_lef { put_yes(to, x <= y) }
+                when one.op == do_eqf { put_yes(to, x == y) }
+                otherwise { put_yes(to, x != y) }
+            }
+        }
+    }
+}
+
+def put_yes(int to, bool yes) {
+    registers.to = 0
+    when yes { registers.to = 1 }
+}
+
+def middle_step(int s) {
+    one = steps.s
+    to = one.to
+    a = one.a
+    b = one.b
+    c = one.c
+    line = one.line
+    choose {
+        when one.op == do_same {
+            d = one.d
+            a = registers.a
+            c = registers.c
+            put_yes(to, part(bytes, a, registers.b) == part(bytes, c, registers.d))
+        }
+        when one.op == do_count { registers.to = counted.a }
+        when one.op == do_not { put_yes(to, registers.a == 0) }
+        when one.op == do_full { when registers.b > room_of(a) - counted.a { is_full(a, line) } }
+        when one.op == do_grow { counted.a = counted.a + registers.b }
+        when one.op == do_setcount { counted.a = registers.b }
+        when one.op == do_div or one.op == do_rest {
+            choose {
+                when registers.b == 0 { by_zero(line) }
+                when one.op == do_div { registers.to = registers.a / registers.b }
+                otherwise { registers.to = rest(registers.a, registers.b) }
+            }
+        }
+        when one.op == do_byte { registers.to = as_int(as_byte(registers.a)) }
+        when one.op == do_inside {
+            b = registers.b
+            c = registers.c
+            when b < 0 or c < 0 or b > counted.a - c { goes_outside(a, b, c, line) }
+        }
+        when one.op == do_and { put_yes(to, registers.a != 0 and registers.b != 0) }
+        when one.op == do_or { put_yes(to, registers.a != 0 or registers.b != 0) }
+        when one.op == do_choose {
+            d = b
+            when registers.a == 0 { d = c }
+            registers.to = registers.d
+        }
+        when one.op == do_each {
+            registers.b = 0
+            end = b + 1
+            registers.end = counted.a
+            registers.to = 0
+            when counted.a <= 0 { vm.at = c }
+        }
+        when one.op == do_done {
+            end = b + 1
+            row = registers.b + 1
+            registers.b = row
+            when row < registers.end {
+                registers.a = row
+                vm.at = to
+            }
+        }
+        otherwise { rare_step(s) }
+    }
+}
+
+// Those that come most, are here
+def run() {
+    repeat until not vm.runs {
+        s = vm.at
+        one = steps.s
+        to = one.to
+        a = one.a
+        b = one.b
+        line = one.line
+        vm.at = s + 1
+        lines.line.steps = lines.line.steps + one.weight
+        choose {
+            when one.op == do_mov { registers.to = registers.a }
+            when one.op == do_check {
+                row = registers.b
+                when row < 0 or row >= counted.a { no_such_row(a, row, line) }
+            }
+            when one.op == do_get {
+                row = registers.b
+                spot = places.a
+                cell = spot.at + row * spot.next
+                registers.to = cells.cell
+                lines.line.reads = lines.line.reads + 1
+                touch(spot.real + row * spot.real_next, line)
+            }
+            when one.op == do_get_byte {
+                row = registers.b
+                spot = places.a
+                cell = spot.at + row * spot.next
+                registers.to = as_int(bytes.cell)
+                lines.line.reads = lines.line.reads + 1
+                touch(spot.real + row * spot.real_next, line)
+            }
+            when one.op == do_unless { when registers.a == 0 { vm.at = to } }
+            when one.op == do_if { when registers.a != 0 { vm.at = to } }
+            when one.op == do_go { vm.at = to }
+            when one.op == do_eq { put_yes(to, registers.a == registers.b) }
+            when one.op == do_ne { put_yes(to, registers.a != registers.b) }
+            when one.op == do_lt { put_yes(to, registers.a < registers.b) }
+            when one.op == do_le { put_yes(to, registers.a <= registers.b) }
+            when one.op == do_add { registers.to = registers.a + registers.b }
+            when one.op == do_sub { registers.to = registers.a - registers.b }
+            when one.op == do_mul { registers.to = registers.a * registers.b }
+            when one.op == do_put {
+                row = registers.b
+                spot = places.a
+                cell = spot.at + row * spot.next
+                c = one.c
+                cells.cell = registers.c
+                lines.line.writes = lines.line.writes + 1
+                touch(spot.real + row * spot.real_next, line)
+            }
+            when one.op == do_put_byte {
+                row = registers.b
+                spot = places.a
+                cell = spot.at + row * spot.next
+                c = one.c
+                bytes.cell = as_byte(registers.c)
+                lines.line.writes = lines.line.writes + 1
+                touch(spot.real + row * spot.real_next, line)
+            }
+            when one.op == do_call {
+                functions.to.back = s + 1
+                vm.at = functions.to.first
+            }
+            when one.op == do_ret {
+                vm.at = functions.to.back
+                when vm.at < 0 { vm.runs = false }
+            }
+            otherwise { middle_step(s) }
+        }
+    }
+}
+
+
+// What it found
+
+def say_column(int number) {
+    before = count(out)
+    say_signed(number)
+    wide = count(out) - before
+    count k below 14 - wide { say_blank() }
+}
+
+def say_blank() { add " " to out }
+
+def write_report() {
+    say("line          steps         reads         writes        big cache     memory        function")
+    end_row()
+    in order lines as one at i where one.steps > 0 {
+        say_column(i)
+        say_column(one.steps)
+        say_column(one.reads)
+        say_column(one.writes)
+        say_column(one.near)
+        say_column(one.far)
+        f = one.function
+        say_part(functions.f.start, functions.f.length)
+        end_row()
+    }
+    save out to "run.report" otherwise { stop "cannot write run.report" }
+}
+
+def start() {
+    load source from "run.middle" otherwise { stop "there is no run.middle" }
+    vm.registers = 1
+    look_first()
+    place_memory()
+    read_program()
+    first = -1
+    in order functions as one { when part(source, one.start, one.length) == "start" { first = one.first } }
+    when first < 0 { stop "this program has no start" }
+    vm.at = first
+    vm.runs = true
+    run()
+    // If something went wrong, that is in out already, and it is the first line
+    when count(out) > 0 { end_row() }
+    write_report()
+}

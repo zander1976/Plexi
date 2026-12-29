@@ -374,6 +374,8 @@ def given_here() -> int {
     when is_here("as_float") { found = 4 }
     when is_here("as_int") { found = 5 }
     when is_here("as_byte") { found = 6 }
+    when is_here("as_bits") { found = 7 }
+    when is_here("from_bits") { found = 8 }
     return found
 }
 
@@ -944,6 +946,14 @@ def do_given(int given) {
             fit(v, type_int)
             one_to_one("float", type_float)
         }
+        when given == 7 {
+            fit(v, type_float)
+            one_to_one("mov", type_int)
+        }
+        when given == 8 {
+            fit(v, type_int)
+            one_to_one("mov", type_float)
+        }
         when given == 5 and type == type_byte { one_to_one("mov", type_int) }
         when given == 5 {
             fit(v, type_float)
@@ -1323,6 +1333,22 @@ def begin_count() {
     expect("{")
 }
 
+// Is this row still in the group?
+def count_and_go(int row, int g, text how, int label) {
+    my.steps = my.steps + 1
+    many = my.steps
+    say("    %")
+    say_number(many)
+    say(" = count ")
+    when g >= 0 { say_part(groups.g.start, groups.g.length) }
+    end_row()
+    my.values = 0
+    push(in_steps, row, 0, 0, 0, type_int)
+    push(in_steps, many, 0, 0, 0, type_int)
+    two_to_one("lt", type_bool, false)
+    jump(how, label)
+}
+
 // in order tokens as one at i where one.kind == 3 { }
 def begin_order() {
     forward()
@@ -1339,10 +1365,9 @@ def begin_order() {
         place = my.at
         forward()
     }
-    new_labels(4)
-    top = my.labels - 3
-    after = my.labels - 2
-    test = my.labels - 1
+    new_labels(3)
+    top = my.labels - 2
+    after = my.labels - 1
     end = my.labels
     my.steps = my.steps + 1
     row = my.steps
@@ -1350,9 +1375,9 @@ def begin_order() {
     say_number(row)
     say(" = mov 0")
     end_row()
-    go(test)
+    count_and_go(row, g, "unless", end)             // the question comes here too, so nobody jumps into the middle of the round
     put_label(top)
-    open(block_order, top, after, end, test)
+    open(block_order, top, after, end, 0)
     b = my.blocks - 1
     blocks.b.n1 = row
     blocks.b.n2 = g
@@ -1719,15 +1744,7 @@ def close_block() {
         g = blocks.b.n2
         put_label(after)
         one_more(row)
-        put_label(blocks.b.test)
-        my.steps = my.steps + 1
-        many = my.steps
-        say("    %")
-        say_number(many)
-        say(" = count ")
-        when g >= 0 { say_part(groups.g.start, groups.g.length) }
-        end_row()
-        go_if("lt", row, many, top)
+        count_and_go(row, g, "if", top)
         put_label(end)
     }
 }

@@ -1,5 +1,6 @@
 """python3 test_selfhost.py     the compiler written in tiny compiles itself, and says the same as the one in Python"""
 import random
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -25,10 +26,10 @@ def expression(luck, kind, depth):
                             lambda: f"(n != 0 and {e('int')} / n > 3 or {e('bool')})"])()
     if kind == "int":
         return luck.choice([lambda: f"{e('int')} {luck.choice('+-*')} {e('int')} {luck.choice('+-*')} {e('int')}", lambda: f"({e('int')} - {e('int')}) * {e('int')}",
-                            lambda: f"rest({e('int')}, 9)", lambda: f"({e('int')}) / 5", lambda: f"-({e('int')})", lambda: f"as_int({e('float')} * 1.0)",
+                            lambda: f"rest({e('int')}, 9)", lambda: f"rest(as_bits(x + {e('float')}) / 2, 1000)", lambda: f"({e('int')}) / 5", lambda: f"-({e('int')})", lambda: f"as_int({e('float')} * 1.0)",
                             lambda: f"more({e('int')}, {e('float')}, letters.k)"])()
     return luck.choice([lambda: f"{e('float')} {luck.choice('+-*/')} {e('float')} {luck.choice('+-*/')} x", lambda: f"(x - {e('float')}) * {e('float')}",
-                        lambda: f"as_float({e('int')})", lambda: f"root({e('float')} * 1.0)", lambda: f"-(x + {e('float')})"])()
+                        lambda: f"as_float({e('int')})", lambda: f"from_bits(as_bits(x * {e('float')}) - 1)", lambda: f"root({e('float')} * 1.0)", lambda: f"-(x + {e('float')})"])()
 
 
 BEGIN = """constant big = 70000
@@ -72,6 +73,36 @@ def program(luck):
         if at == 6:
             lines += ["    all.k = one", "    ints.20 = count(more_things)", "    alone = m", "    all.yes = false", "    add part(letters, 1, 3) to letters"]
     return BEGIN + "def go(int n, float x, int k) {\n    m = n - 1\n    one = all.k\n" + "\n".join(lines) + "\n    ints.30 = n\n    ints.31 = m\n    floats.30 = one.real\n}\n"
+
+
+SHOW = """
+memory { out = room for 90000 byte }
+def show(int n) {
+    when n < 0 { add "-" to out }
+    size = 1
+    repeat until n / size / 10 == 0 or n < 0 and n / size / 10 == -1 { size = size * 10 }
+    repeat until size == 0 { digit = rest(n / size, 10)
+        add as_byte(48 + digit) to out
+        size = size / 10 }
+    add " " to out
+}
+def start() {
+    ready()
+    go(NUMBER, 0.75, WHICH)
+    in order ints as one { show(one) }
+    in order floats as one { when one == one { show(as_bits(one)) } }
+    in order bools as one { when one { add "yes " to out } }
+    in order more_things as one { show(one.number) }
+    add part(letters, 0, count(letters)) to out
+    save out to "out", -17, ".txt" otherwise { stop "no" }
+}
+"""
+
+
+def totals(report, many=3):
+    """All lines together: steps, reads, writes, from the big cache, from memory"""
+    rows = [line.split() for line in report.splitlines()[1:]]
+    return [sum(int(row[k]) for row in rows) for k in range(1, many + 1)]
 
 
 class SelfHost(unittest.TestCase):
@@ -130,54 +161,102 @@ class SelfHost(unittest.TestCase):
                     machine.call(name)
                     self.assertTrue(machine.call("is_right"), (recipe, kind))
 
-    def test_as_c(self):
-        """The same random programs as C, made by tiny. They write what they found in a file, and so does the slow machine."""
-        luck, writer = random.Random(3), selfhost.c_writer(self.b)
+    def test_every_way(self):
+        """The same random programs as C, as WebAssembly, and in the slow machine that is written in tiny. They write what they found in a file, and so does host/vm.c."""
+        luck, to_c, to_wasm = random.Random(3), selfhost.c_writer(self.b), selfhost.wasm_writer(self.b)
+        slow = selfhost.as_wasm(to_wasm, self.made(selfhost.part("run")))
         for at in range(25):
-            source = program(luck).replace("def start()", "def ready()") + """
-memory { out = room for 90000 byte }
-def show(int n) {
-    when n < 0 { add "-" to out }
-    size = 1
-    repeat until n / size / 10 == 0 or n < 0 and n / size / 10 == -1 { size = size * 10 }
-    repeat until size == 0 { digit = rest(n / size, 10)
-        add as_byte(48 + digit) to out
-        size = size / 10 }
-    add " " to out
-}
-def start() {
-    ready()
-    go(NUMBER, 0.75, WHICH)
-    in order ints as one { show(one) }
-    in order floats as one { show(as_int(one * 1000)) }
-    in order bools as one { when one { add "yes " to out } }
-    in order more_things as one { show(one.number) }
-    add part(letters, 0, count(letters)) to out
-    save out to "out", 1, ".txt" otherwise { stop "no" }
-}
-""".replace("NUMBER", str(luck.randrange(-99, 99))).replace("WHICH", str(at % 12))            # from 9 on there is no such row
-            text = self.made(source)
+            source = program(luck).replace("def start()", "def ready()") + SHOW.replace("NUMBER", str(luck.randrange(-99, 99))).replace("WHICH", str(at % 12))
+            text = self.made(source)                                # from 9 on there is no such row
             self.assertTrue(text.startswith("middle"), text)
             with tempfile.TemporaryDirectory() as folder:
                 folder, said = Path(folder), ""
-                (folder / "p.c").write_text(selfhost.as_c(writer, text))
+                (folder / "p.c").write_text(selfhost.as_c(to_c, text))
+                (folder / "p.wasm").write_bytes(selfhost.as_wasm(to_wasm, text))
+                (folder / "run.wasm").write_bytes(slow)
+                (folder / "run.middle").write_text(text)
                 subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-w", "-fsanitize=address", f"-I{selfhost.HERE / 'selfhost'}", str(folder / "p.c"), "-o",
                                 str(folder / "p")], check=True)
-                done = subprocess.run([folder / "p"], cwd=folder, capture_output=True, text=True)
-                found = (folder / "out1.txt").read_bytes() if not done.stderr else b""
-                (folder / "out1.txt").unlink(missing_ok=True)
+
+                def found():
+                    file = folder / "out-17.txt"
+                    out = file.read_bytes() if file.exists() else b""
+                    file.unlink(missing_ok=True)
+                    return out
+
+                machine = vm.Machine(text, home=folder, saves=True)
                 try:
-                    vm.Machine(text, home=folder, saves=True).call("start")
+                    machine.call("start")
                 except vm.Wrong as error:
                     said = f"{error}\n"
-                self.assertEqual(done.stderr, said)
-                self.assertEqual((folder / "out1.txt").read_bytes() if not said else b"", found)
+                right = found()
                 self.assertEqual(bool(said), at % 12 >= 9, said)
+                self.assertEqual(bool(right), not said)
+                self.assertEqual(subprocess.run([folder / "p"], cwd=folder, capture_output=True, text=True).stderr, said)
+                self.assertEqual(found(), right, source)
+                self.assertEqual(selfhost.run_wasm(folder / "p.wasm", folder), said)
+                self.assertEqual(found(), right, source)
+                self.assertEqual(selfhost.run_wasm(folder / "run.wasm", folder), "")
+                self.assertEqual(found(), right, source)
+                report = (folder / "run.report").read_text()
+                self.assertEqual(report.splitlines(True)[0] if said else "", said)
+                if not said:                                        # and both slow machines count the same
+                    self.assertEqual(totals(report), [machine.summary()[n] for n in ("steps", "reads", "writes")])
+
+    def test_numbers(self):
+        """A number in the source is the float that is closest to it, exactly, and not nearly."""
+        luck, to_wasm = random.Random(5), selfhost.wasm_writer(self.b)
+        words = ["0.1", "0.3", "16777217.0", "16777219.0", "0.000001", "3.14159265358979", "123456.789", "0.5", "1.0", "0.0", "2147483647.0", "0.99999997", "0.99999999", "0.000000000000000000000000001"]
+        words += [f"{luck.randrange(10 ** luck.randrange(1, 9))}.{luck.randrange(10 ** 9):09}" for _ in range(300)]
+        source = f"memory {{ all = {len(words)} int\n out = room for 9000 byte }}\n" + "def start() {\n" + "".join(f"    x = {w}\n    all.{i} = as_bits(x)\n" for i, w in enumerate(words)) + """
+    each_number()
+    save out to "out" otherwise { stop "no" }
+}
+def each_number() {
+    in order all as one { count k below 4 {
+        add as_byte(rest(one, 256)) to out
+        one = one / 256 } }
+}
+"""
+        text = self.made(source.replace("in order all as one { count", "in order all as it { one = it\n count"))
+        self.assertTrue(text.startswith("middle"), text)
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "p.wasm").write_bytes(selfhost.as_wasm(to_wasm, text))
+            self.assertEqual(selfhost.run_wasm(folder / "p.wasm", folder), "")
+            self.assertEqual((folder / "out").read_bytes(), b"".join(vm.bits(w).to_bytes(4, "little") for w in words))
+
+    def test_circle(self):
+        """The slow machine in tiny runs the compiler in tiny, and that makes itself. No Python, and nothing made for this processor."""
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run(["/bin/sh", str(selfhost.HERE / "selfhost/from_wasm.sh"), folder], capture_output=True, text=True)
+            self.assertIn("compiled it again, and it is the same.", done.stdout, done.stderr)
+            self.assertEqual((Path(folder) / "tiny.middle").read_text(), self.b)
+            # Without the slow machine in between it is the same as well, and the program that writes WebAssembly can write itself
+            (Path(folder) / "program.middle").unlink()
+            seed = selfhost.HERE / "selfhost/seed"
+            self.assertEqual(selfhost.run_wasm(seed / "tiny.wasm", folder), "")
+            self.assertEqual((Path(folder) / "program.middle").read_text(), self.b)
+            shutil.copy(seed / "to_wasm.middle", Path(folder) / "program.middle")
+            self.assertEqual(selfhost.run_wasm(seed / "to_wasm.wasm", folder), "")
+            self.assertEqual((Path(folder) / "program.wasm").read_bytes(), (seed / "to_wasm.wasm").read_bytes())
+
+    def test_same_caches(self):
+        """The compiler compiles itself in both slow machines, and they see the same memory come from the same place."""
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "program.tiny").write_text(selfhost.source())
+            (folder / "run.middle").write_text(self.b)
+            self.assertEqual(selfhost.run_wasm(selfhost.HERE / "selfhost/seed/run.wasm", folder), "")
+            machine = vm.Machine(self.b, home=folder)
+            machine.call("start")
+            s = machine.summary()
+            self.assertEqual(totals((folder / "run.report").read_text(), 5), [s["steps"], s["reads"], s["writes"], s["near"] + s["near_puts"], s["far"] + s["far_puts"]])
 
     def test_without_python(self):
         """The seed is what the source makes, and with it a C compiler is enough."""
         for name, text in selfhost.seed().items():
-            self.assertEqual(text, (selfhost.HERE / "selfhost/seed" / name).read_text(), "python3 selfhost.py seed")
+            self.assertEqual(text, (selfhost.HERE / "selfhost/seed" / name).read_bytes(), "python3 selfhost.py seed")
         done = subprocess.run(["/bin/sh", str(selfhost.HERE / "selfhost/build.sh")], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"})
         self.assertIn("it is the same.\nThe seed is up to date.", done.stdout, done.stderr)
 

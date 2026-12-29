@@ -24,10 +24,11 @@ to_c() {            # tiny in, C out, with the compiler and the C writer that ar
 }
 
 cat "$root/examples/lexer.tiny" "$here/compile.tiny" > "$work/source.tiny"
+cat "$here/middle.tiny" "$here/to_c.tiny" > "$work/to_c.tiny"
 to_program "$here/seed/tiny.c" "$work/seed_tiny"
 to_program "$here/seed/to_c.c" "$work/seed_to_c"
 to_c seed_ "$work/source.tiny" "$work/new_tiny.c"
-to_c seed_ "$here/to_c.tiny" "$work/new_to_c.c"
+to_c seed_ "$work/to_c.tiny" "$work/new_to_c.c"
 to_program "$work/new_tiny.c" "$work/new_tiny"
 to_program "$work/new_to_c.c" "$work/new_to_c"
 
@@ -38,7 +39,7 @@ if [ $# -eq 2 ]; then
 fi
 
 to_c new_ "$work/source.tiny" "$work/again_tiny.c"
-to_c new_ "$here/to_c.tiny" "$work/again_to_c.c"
+to_c new_ "$work/to_c.tiny" "$work/again_to_c.c"
 cmp "$work/new_tiny.c" "$work/again_tiny.c"
 cmp "$work/new_to_c.c" "$work/again_to_c.c"
 echo "The compiler built itself, and it is the same."

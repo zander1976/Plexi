@@ -617,6 +617,24 @@ class Answers(unittest.TestCase):
             t_go((text){(const uint8_t *)"/tmp", 4});
             printf("%d", t_letters_count());""", "4 1 4 4 4")
 
+    def test_name_from_memory(self):
+        """What a file is called can be in memory, even in the memory where the file goes."""
+        with tempfile.TemporaryDirectory() as folder:
+            code = f"""memory {{ path = room for 300 byte
+                data = room for 40 byte
+                bits = int }}
+            def go() {{
+                add "x{folder}/hello.txtz" to path
+                add "some words" to data
+                save data to part(path, 1, count(path) - 2) otherwise {{ stop "not saved" }}
+                clear data
+                load data from part(path, 1, count(path) - 6), ".txt" otherwise {{ stop "not there" }}
+                load path from part(path, 1, count(path) - 2) otherwise {{ stop "not there either" }}
+                bits = as_bits(from_bits(as_bits(0.5) + 1))
+            }}"""
+            result = run(code, 't_go(); printf("%d %d %d", t_data_count(), t_path_count(), t_bits_get(0));', "item")
+            self.assertEqual((result.stdout, result.stderr), ("10 10 1056964609", ""))
+
     def test_part_outside_stops_with_a_message(self):
         result = run(self.LOAD, 'printf("%d", t_matches());', "item")
         self.assertIn("goes outside letters, which has 0 bytes", result.stderr)

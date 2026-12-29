@@ -682,6 +682,10 @@ class Follower:
             return z3.fpSqrt(NEAREST, values[0])
         if node.name == "as_float":
             return z3.fpSignedToFP(NEAREST, values[0], FLOAT)
+        if node.name == "from_bits":
+            return z3.fpBVToFP(values[0], FLOAT)
+        if node.name == "as_bits":
+            raise CannotFollow("it looks at the bits of a float")
         if node.name == "byte_as_int":
             return z3.ZeroExt(32 - values[0].size(), values[0])
         if node.name == "as_byte":

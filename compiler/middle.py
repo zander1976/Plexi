@@ -790,7 +790,7 @@ class Lower:
         args, name = [self.value(a) for a in node.args], node.name
         if name in ("luck", "root", "divided", "rest", "as_float", "as_int", "as_byte"):
             return [self.one({"divided": "div", "as_float": "float", "as_int": "int", "as_byte": "byte"}.get(name, name), *[a[0] for a in args])]
-        if name in ("byte_as_int",):
+        if name in ("byte_as_int", "as_bits", "from_bits"):
             return args[0]
         if name == "vec3_of":
             return args[0][:3]

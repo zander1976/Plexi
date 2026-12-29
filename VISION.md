@@ -62,6 +62,7 @@ Everything below follows from that. The order is: what you write, what may be ch
 
 - **A compiler for a part of tiny, written in tiny** (`selfhost/`). It compiles itself, and gives the same again. From a seed of C that it made itself, it needs only a C compiler, and no Python.
   Without recursion and without a tree. It cannot compile the games yet. See SELFHOST.md.
+- **The full circle.** The slow machine and a WebAssembly writer are in tiny too. WebAssembly runs the slow machine, that runs the compiler, that makes a real program, that makes the same again.
 - **A language model** (`examples/writer`): 3 layers, 524,288 weights. How it answers, how it learns and how it writes are all in tiny, in one file with not one word about cores or the GPU except in
   memory. It read the programs of this project for about a minute, and writes lines that look like tiny. They mean nothing. A real one is thousands to millions of times bigger.
 - **A contest** (`contest.py`): the contract says "in order, and still the same list", and nothing else. The results are in contest/RESULTS.md.

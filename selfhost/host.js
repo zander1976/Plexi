@@ -1,0 +1,52 @@
+// The outside world for a program that selfhost/to_wasm.tiny made. It is this small: read a file, write a file, and say what went wrong.
+//
+//     jsc selfhost/host.js -- program.wasm FOLDER          jsc comes with every Mac, but not where you would look: see selfhost.py
+//     node selfhost/host.js program.wasm FOLDER
+//
+// In a browser: run_tiny(bytes, files). Files is a Map from names to Uint8Array, and what the program saves is in there afterwards.
+
+function run_tiny(bytes, files, start = "start") {
+    let memory, said = "";
+    const here = (at, size) => new Uint8Array(memory.buffer, at, size);
+    const text = (at, size) => { let out = ""; for (const letter of here(at, size)) out += String.fromCharCode(letter); return out; };
+    const tiny = {
+        load(name, size, to, room) {            // how many bytes, or -1. If room is less than 0 it has to be exactly that many
+            const file = files.get(text(name, size));
+            if (!file || (room < 0 ? file.length !== -room : file.length > room)) return -1;
+            here(to, file.length).set(file);
+            return file.length;
+        },
+        save(name, size, from, many) { return files.set(text(name, size), here(from, many).slice()) ? 1 : 0; },
+        wrong(kind, line, a, b, c, name, size) {
+            const memory_name = text(name, size);
+            said = `line ${line}: ` + [, `${memory_name}.${a} does not exist, ${memory_name} has ${b} items`, `${memory_name} is full, it has room for ${a}`, "this divides by 0",
+                `part(${memory_name}, ${a}, ${b}) goes outside ${memory_name}, which has ${c} bytes`, memory_name][kind];
+            throw new Error(said);
+        },
+    };
+    const program = new WebAssembly.Instance(new WebAssembly.Module(bytes), { tiny }).exports;
+    memory = program.memory;
+    program.begin_all();
+    try { program[start](); } catch (error) { if (!said) throw error; }
+    return { said, program };
+}
+
+// Files that are really there. They are written when the program is done
+class Folder {
+    constructor(read, write) { this.read = read; this.write = write; this.fresh = new Map(); }
+    get(name) { if (this.fresh.has(name)) return this.fresh.get(name); try { return this.read(name); } catch { return undefined; } }
+    set(name, bytes) { this.fresh.set(name, bytes); return true; }
+    keep() { for (const [name, bytes] of this.fresh) this.write(name, bytes); }
+}
+
+if (typeof readFile === "function" || typeof process === "object") {
+    const is_node = typeof process === "object";
+    const [program, folder = "."] = is_node ? process.argv.slice(2) : arguments;
+    const fs = is_node ? require("fs") : null;
+    const read = is_node ? path => new Uint8Array(fs.readFileSync(path)) : path => readFile(path, "binary");
+    const write = is_node ? fs.writeFileSync : writeFile;
+    const files = new Folder(name => read(`${folder}/${name}`), (name, bytes) => write(`${folder}/${name}`, bytes));
+    const { said } = run_tiny(read(program), files);
+    files.keep();
+    if (said) { is_node ? console.log(said) : print(said); is_node ? process.exit(1) : quit(1); }
+}

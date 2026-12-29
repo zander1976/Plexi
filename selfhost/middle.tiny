@@ -1,0 +1,261 @@
+// Reads our language in the middle. It goes in front of what does something with it: to_c.tiny, to_wasm.tiny and run.tiny.
+
+layout word {
+    int start
+    int length
+}
+layout column {                 // one field of one memory
+    int owner
+    int start
+    int length
+    bool is_byte
+}
+layout known_memory {
+    int start
+    int length
+    int first
+    int columns
+    int room_start
+    int room_length
+    bool by_field
+    bool is_room
+    int begins                  // where the number starts that it begins with, or -1
+    int begins_length
+}
+layout progress {
+    int at                      // in the source
+    int line                    // of tiny
+    int equals                  // which word is the =, or -1
+    int function                // where its name is
+    int function_length
+    int most                    // the highest %
+    int next                    // which column
+}
+
+memory {
+    source  = room for 16000000 byte
+    words   = room for 5000 word            // of this line
+    names   = room for 5000 word            // of this function
+    memories = room for 3000 known_memory
+    columns = room for 9000 column
+    out     = room for 32000000 byte
+    now     = progress
+}
+
+def say(text letters) { add letters to out }
+
+def say_part(int start, int length) { add part(source, start, length) to out }
+
+def say_number(int number) {
+    size = 1
+    repeat until number / size < 10 { size = size * 10 }
+    repeat until size == 0 {
+        add as_byte(48 + rest(number / size, 10)) to out
+        size = size / 10
+    }
+}
+
+def end_row() { add newline to out }
+
+// Cuts the next line in words. What is in quotes is one word.
+def read_line() {
+    clear words
+    now.equals = -1
+    size = count(source)
+    ready = false
+    in_word = false
+    in_quotes = false
+    skips = false
+    repeat until ready {
+        at = now.at
+        ends = at >= size
+        letter = as_byte(10)
+        when not ends { letter = source.at }
+        choose {
+            when letter == newline { ready = true }
+            when skips { skips = false }
+            when in_quotes and letter == "\" { skips = true }
+            when letter == quote {
+                when not in_word { add word(at, 0) to words }
+                in_word = true
+                in_quotes = not in_quotes
+            }
+            when letter == " " and not in_quotes { in_word = false }
+            when not in_word {
+                add word(at, 0) to words
+                in_word = true
+            }
+            otherwise { }
+        }
+        when in_word and not ready {
+            last = count(words) - 1
+            words.last.length = at - words.last.start + 1
+        }
+        now.at = at + 1
+    }
+    in order words as one at i {
+        when part(source, one.start, one.length) == "=" and now.equals < 0 { now.equals = i }
+    }
+}
+
+def is_word(int w, text wanted) -> bool {
+    return w < count(words) and part(source, words.w.start, words.w.length) == wanted
+}
+
+def first_letter(int w) -> byte {
+    letter = as_byte(0)
+    when w < count(words) {
+        at = words.w.start
+        letter = source.at
+    }
+    return letter
+}
+
+def digits_at(int start, int length) -> int {
+    out_of = 0
+    count k below length {
+        at = start + k
+        when source.at >= "0" and source.at <= "9" { out_of = out_of * 10 + as_int(source.at) - 48 }
+    }
+    return out_of
+}
+
+def has_dot(int start, int length) -> bool {
+    found = false
+    count k below length {
+        at = start + k
+        when source.at == "." { found = true }
+    }
+    return found
+}
+
+def memory_at(int w) -> int {
+    found = -1
+    in order memories as one at i {
+        when part(source, one.start, one.length) == part(source, words.w.start, words.w.length) { found = i }
+    }
+    return found
+}
+
+def read_memory() {
+    m = count(memories)
+    start = words.1.start
+    length = words.1.length
+    by_field = false
+    is_room = false
+    begins = -1
+    begins_length = 0
+    room_start = 0
+    room_length = 0
+    // of main = 9 by item room start 5     but what it is called in quotes comes first
+    in order words as one at w {
+        before = w - 1
+        when w > 3 {
+            when is_word(before, "=") {
+                room_start = one.start
+                room_length = one.length
+            }
+            when is_word(before, "by") { by_field = is_word(w, "field") }
+            when is_word(w, "room") { is_room = true }
+            when is_word(before, "start") {
+                begins = one.start
+                begins_length = one.length
+            }
+        }
+    }
+    first = count(columns)
+    more = true
+    repeat until not more {
+        at = now.at
+        more = false
+        when at < count(source) { more = source.at == " " }
+        when more {
+            read_line()
+            is_byte = is_word(0, "byte")
+            choose {
+                when count(words) > 1 { add column(m, words.1.start, words.1.length, is_byte) to columns }
+                otherwise { add column(m, 0, 0, is_byte) to columns }
+            }
+        }
+    }
+    add known_memory(start, length, first, count(columns) - first, room_start, room_length, by_field, is_room, begins, begins_length) to memories
+}
+
+// A number like 0.3 as the 32 bits of the float that is closest to it. The digits are kept apart and doubled again and again, so nothing gets lost.
+memory {
+    digits = 200 int                        // behind the dot
+    nearest = float_so_far
+}
+layout float_so_far {
+    int bits
+    int whole                               // the first 25 bits: 24 to keep, and one to know which way to round
+    int many
+    int power                               // of the first one
+    bool has_more                           // was there anything behind those 25?
+}
+
+def take_bit(int bit, int power) {
+    choose {
+        when nearest.many == 25 { when bit == 1 { nearest.has_more = true } }
+        when nearest.many > 0 or bit == 1 {
+            when nearest.many == 0 { nearest.power = power }
+            nearest.whole = nearest.whole * 2 + bit
+            nearest.many = nearest.many + 1
+        }
+        otherwise { }
+    }
+}
+
+def find_bits(int start, int length) {
+    nearest = float_so_far(0, 0, 0, 0, false)
+    whole = 0
+    size = 0
+    is_behind = false
+    is_minus = false
+    count k below length {
+        at = start + k
+        letter = source.at
+        choose {
+            when letter == "-" { is_minus = true }
+            when letter == "." { is_behind = true }
+            when is_behind and size < 200 {
+                digits.size = as_int(letter) - 48
+                size = size + 1
+            }
+            otherwise { whole = whole * 10 + as_int(letter) - 48 }
+        }
+    }
+    two = 1073741824                        // 2 to the power 30
+    count k below 31 {
+        take_bit(rest(whole / two, 2), 30 - k)
+        two = less_or_one(two / 2)
+    }
+    count k from 1 to 175 {
+        over = 0
+        count j below size {
+            d = size - 1 - j
+            twice = digits.d * 2 + over
+            over = twice / 10
+            digits.d = rest(twice, 10)
+        }
+        take_bit(over, -k)
+    }
+    count j below size { when digits.j > 0 { nearest.has_more = true } }
+    when nearest.many == 25 {
+        kept = nearest.whole / 2
+        when rest(nearest.whole, 2) == 1 and (nearest.has_more or rest(kept, 2) == 1) { kept = kept + 1 }
+        when kept == 16777216 {
+            kept = 8388608
+            nearest.power = nearest.power + 1
+        }
+        nearest.bits = (nearest.power + 127) * 8388608 + kept - 8388608
+    }
+    when is_minus { nearest.bits = nearest.bits - 2147483647 - 1 }
+}
+
+def less_or_one(int number) -> int {
+    when number < 1 { number = 1 }
+    return number
+}
+
+

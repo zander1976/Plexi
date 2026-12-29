@@ -48,6 +48,8 @@ static inline float luck_(int32_t a, int32_t b)
 }
 static inline float root_(float x) { return metal::precise::sqrt(x); }
 static inline float as_float_(int32_t x) { return (float)x; }
+static inline int32_t as_bits_(float x) { return as_type<int32_t>(x); }
+static inline float from_bits_(int32_t bits) { return as_type<float>(bits); }
 static inline int32_t byte_as_int_(uint8_t x) { return x; }
 static inline uint8_t as_byte_(int32_t x) { return x < 0 ? 0 : x > 255 ? 255 : (uint8_t)x; }
 static inline int32_t as_int_(float x)

@@ -47,6 +47,8 @@ MAYBE static void *carve_(uint8_t **notes, size_t count, size_t each)
 MAYBE static inline float root_(float x) { return __builtin_sqrtf(x); }
 MAYBE static inline float as_float_(int32_t x) { return (float)x; }
 
+MAYBE static inline int32_t as_bits_(float x) { int32_t bits; memcpy(&bits, &x, sizeof bits); return bits; }
+MAYBE static inline float from_bits_(int32_t bits) { float x; memcpy(&x, &bits, sizeof x); return x; }
 MAYBE static inline int32_t byte_as_int_(uint8_t x) { return x; }
 MAYBE static inline uint8_t as_byte_(int32_t x) { return x < 0 ? 0 : x > 255 ? 255 : (uint8_t)x; }     /* the nearest there is */
 

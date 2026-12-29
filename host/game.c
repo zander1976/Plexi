@@ -1,5 +1,6 @@
 /* Goes between the window and one game written in tiny. Built with the game by play.py, which sets GAME,
  * GAME_HEADER, GAME_KEEPS if controls has keep and back,
+ * GAME_TAPES if all that comes in can be kept on a tape, see compiler/tape.c,
  * GAME_IS_PLAIN if it does not use our window (GAME_ENDS, GAME_STARTS_OVER, GAME_SCORES say what it has then), and GAME_IS_LIVE while editing. */
 #include GAME_HEADER
 #include <stddef.h>
@@ -72,8 +73,30 @@ static int32_t score(void)
 }
 #endif
 
+#ifdef GAME_TAPES
+void GAME_(tape_frame_)(void);
+void GAME_(tape_hear_)(void *value, size_t size);
+
+static void start_(void)
+{
+    GAME_(start)();
+    GAME_(tape_frame_)();
+}
+
+static void step_(const host_buttons *b, float dt)
+{
+    struct { host_buttons buttons; float dt; } now = {*b, dt};
+    GAME_(tape_hear_)(&now, sizeof now);
+    step(&now.buttons, now.dt);
+    GAME_(tape_frame_)();
+}
+#else
+#define start_ GAME_(start)
+#define step_ step
+#endif
+
 const host_game host_game_doors = {
-    .start = GAME_(start), .step = step, .score = score,
+    .start = start_, .step = step_, .score = score,
 #ifdef GAME_IS_PLAIN
     .over = over, .again = again,
 #else

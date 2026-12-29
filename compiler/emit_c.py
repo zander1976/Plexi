@@ -152,6 +152,7 @@ NEAR = (Path(__file__).parent / "near.c").read_text()
 ORDER = (Path(__file__).parent / "order.c").read_text()
 EACH = (Path(__file__).parent / "each.c").read_text()
 FIND_TOUCHING = (Path(__file__).parent / "touching.c").read_text()
+TAPE = (Path(__file__).parent / "tape.c").read_text()
 GPU = (Path(__file__).parent / "gpu.c").read_text()
 SMALL_IS_ZERO = """
 #define SMALL_IS_ZERO_
@@ -181,8 +182,9 @@ def kept_type(name):
 
 
 class Emitter:
-    def __init__(self, module, name, is_live=False, knows_lines=False, reads=False):
+    def __init__(self, module, name, is_live=False, knows_lines=False, reads=False, tapes=False):
         self.is_live = is_live
+        self.tapes = tapes                  # all that comes in can be kept and played back, see tape.c
         self.reads = reads                  # it tells every message and what is in memory, see read.py
         self.knows_lines = knows_lines      # every line of C says which line of tiny it is for
         self.module = module
@@ -242,8 +244,12 @@ class Emitter:
         needs_everything = self.is_live or any(n.memory == EVERYTHING for n in files)
         everything = self.everything() if needs_everything else []
         self.uses_threads = bool(self.searched) or any("each_row_(" in line or "run_together_(" in line for line in functions)
+        if self.tapes:
+            out += ["#define TINY_TAPE_", self.from_file(TAPE, "tape.c")]
         if any(self.module.outside.values()):
             out += [OUTSIDE] + [line for library in self.module.outside for line in outside_signatures(self.module, library)] + [""]
+            if self.tapes:
+                out += [line for functions in self.module.outside.values() for name, f in functions.items() if f.returns for line in self.heard(name, f)]
         divides = any(n.name in ("divided", "rest") for n in find_all(self.module.functions, meaning.Basic))
         has_matrix = any(re.search(r"\b(vec4|mat4|vec3_of|vec3_part|vec3_with)_", line) for line in functions)
         if self.promising or divides or has_matrix:
@@ -277,6 +283,8 @@ class Emitter:
         for name in self.module.groups:
             out += self.group(name)
         out += everything
+        if self.tapes:
+            out += self.fingerprints()
         if self.reads:
             out += self.telling()
         out += [self.signature(f) + ";" for f in self.module.functions if f.name in self.module.hidden]
@@ -394,6 +402,35 @@ class Emitter:
                 "MAYBE static void everything_write_(FILE *file)", "{", *write, "}", "", *setters,
                 "MAYBE static const memory_ everything_[] = {", *table, "};",
                 f"enum {{ MEMORIES_ = {len(groups)} }};", ""]
+
+    def heard(self, name, function):
+        """The same as what is outside, but the tape hears the answer."""
+        kinds = [f"const {kept_type(p.type)} *" if p.is_many else "const char *" if p.type == "text" else c_type(p.type) + " " for p in function.params]
+        params = [f"{kind}a{i}" + (f", int32_t n{i}" if p.is_many else "") for i, (kind, p) in enumerate(zip(kinds, function.params))]
+        given = ", ".join(f"a{i}, n{i}" if p.is_many else f"a{i}" for i, p in enumerate(function.params))
+        bytes_of = [f"a{i}, (size_t)n{i} * sizeof *a{i}" if p.is_many else f"a{i}, strlen(a{i})" if p.type == "text" else f"&a{i}, sizeof a{i}"
+                    for i, p in enumerate(function.params)]
+        if function.returns == "text":
+            raise CompileError(function.line, f"'{function.name}' gives text, and a tape cannot keep that yet")
+        return [f"MAYBE static {c_type(function.returns)} heard_{name}_({', '.join(params) or 'void'})", "{", f'    uint32_t question = TAPE_NAME_("{name}");',
+                *[f"    question = tape_name_({one}, question);" for one in bytes_of], f"    {c_type(function.returns)} answer = {name}({given});",
+                "    tape_hear_(question, &answer, sizeof answer);", "    return answer;", "}", ""]
+
+    def fingerprints(self):
+        """One number for each memory, that is the same if all of it is the same, however it is packed."""
+        out, table = [], []
+        for name, group in self.module.groups.items():
+            if name in self.module.hidden:
+                continue
+            kind = kept_type(group.type)
+            hash_all = [f"    hash = tape_mix_(hash, {name}_data, (size_t){name}_count * sizeof({kind}));"] if not self.by_field(name) else [
+                f"    for (int32_t row_ = 0; row_ < {name}_count; row_++) {{", f"        {kind} item = {self.whole_item(name, 'row_')};",
+                "        hash = tape_mix_(hash, &item, sizeof item);", "    }"]
+            out += [f"static uint64_t {name}_finger_(void)", "{", f"    uint64_t hash = (uint64_t){name}_count + 1;", *hash_all, "    return hash;", "}", ""]
+            table.append(f'    {{{name}_finger_, "{self.module.shown[name]}"}},')
+        return out + ["const tape_memory_ tape_memories_[] = {", *table, "    {NULL, NULL}", "};", f"const int tape_memory_count_ = {len(table)};", "",
+                      f"void {self.name}_tape_frame_(void) {{ tape_does_(); tape_frame_ends_(); }}",
+                      f'void {self.name}_tape_hear_(void *value, size_t size) {{ tape_hear_(TAPE_NAME_("frame"), value, size); }}', ""]
 
     def live_doors(self):
         """What host/game.c needs to carry all memory over from one version of the program to the next."""
@@ -1363,7 +1400,8 @@ class FunctionEmitter:
         args = [f"for_outside_({self.value(a)}, (char[LONGEST_WORDS_ + 1]){{0}}, {self.quoted(self.line(node.line))})"
                 if a.type == "text" and not isinstance(a, meaning.Text) else
                 self.quoted(a.text) if a.type == "text" else self.value(a) for a in node.args]
-        return f"{node.name}({', '.join(args)})"
+        name = f"heard_{node.name}_" if self.emitter.tapes and node.type else node.name
+        return f"{name}({', '.join(args)})"
 
     def value_basic(self, node, inside_loop):
         args = [self.value(a, inside_loop) for a in node.args]
@@ -1437,6 +1475,6 @@ def outside_header(module, library):
     return "\n".join(lines)
 
 
-def emit(module, name, is_live=False, knows_lines=False, reads=False):
-    emitter = Emitter(module, name, is_live, knows_lines, reads)
+def emit(module, name, is_live=False, knows_lines=False, reads=False, tapes=False):
+    emitter = Emitter(module, name, is_live, knows_lines, reads, tapes)
     return emitter.header(), emitter.source()

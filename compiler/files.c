@@ -56,6 +56,9 @@ static uint8_t *read_file_(const piece_ *pieces, int count, size_t most, size_t 
     if (file) {
         fclose(file);
     }
+#ifdef TINY_TAPE_
+    data = tape_file_(name, data, got);
+#endif
     return data;
 }
 
@@ -103,7 +106,11 @@ MAYBE static FILE *save_start_(char *name, const piece_ *pieces, int count, cons
     }
     char new_name[LONGEST_NAME_];
     snprintf(new_name, sizeof new_name, "%.*s.new", LONGEST_NAME_ - 5, name);
+#ifdef TINY_TAPE_
+    FILE *file = fopen(tape_does_() == TAPE_PLAYS_ ? "/dev/null" : new_name, "wb");      /* a tape never changes your files */
+#else
     FILE *file = fopen(new_name, "wb");
+#endif
     if (file && shape) {
         fprintf(file, "%s%s\n", MADE_BY_, shape);
         fwrite(&items, sizeof items, 1, file);
@@ -111,7 +118,7 @@ MAYBE static FILE *save_start_(char *name, const piece_ *pieces, int count, cons
     return file;
 }
 
-MAYBE static bool save_end_(const char *name, FILE *file)
+static bool save_done_(const char *name, FILE *file)
 {
     if (!file) {
         return false;
@@ -127,3 +134,18 @@ MAYBE static bool save_end_(const char *name, FILE *file)
     return good;
 }
 
+MAYBE static bool save_end_(const char *name, FILE *file)
+{
+#ifdef TINY_TAPE_
+    int32_t good = 0;
+    if (tape_does_() != TAPE_PLAYS_) {
+        good = save_done_(name, file);
+    } else if (file) {
+        fclose(file);
+    }
+    tape_hear_(tape_name_(name, strlen(name), TAPE_NAME_("save ")), &good, sizeof good);
+    return good != 0;
+#else
+    return save_done_(name, file);
+#endif
+}

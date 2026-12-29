@@ -3,11 +3,15 @@
     python3 play.py examples/crates                         play it, and change it while it runs
     python3 play.py examples/crates release                 build it as fast as possible, to keep or give away
     python3 play.py examples/swarm.tiny 600 picture.bmp     no window, save what frame 600 looks like
+    python3 play.py examples/crates record TAPE             play it, and keep everything that comes in: keys, mouse, files and time
+    python3 play.py examples/crates replay TAPE [PICTURE]   the same again, without a window. Is everything still the same? How fast is it?
+    python3 play.py examples/crates watch TAPE              the same again, and look at it
 
 A game is one file, or a folder with a main.tiny. While you play, every file you save is used right away.
 R starts the game over. If something is wrong, it says so here and in the title of the window.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -96,7 +100,7 @@ def build_outside(module, folder, at, is_silent):
     return files, flags, libraries
 
 
-def write_c(source, name, folder, is_live=False, knows_lines=False, change=None, at=HERE, is_silent=None, reads=False):
+def write_c(source, name, folder, is_live=False, knows_lines=False, change=None, at=HERE, is_silent=None, reads=False, tapes=False):
     """tiny in, C out. Returns Parts. `at` is where the game is, to find its packages. Silent is without a window
     or sound, for tests. TINY_SILENT=1 does that for everything."""
     if is_silent is None:
@@ -105,7 +109,7 @@ def write_c(source, name, folder, is_live=False, knows_lines=False, change=None,
     if change:
         change(module)
     check_game(module)
-    header, code = emit(module, name, is_live, knows_lines, reads)
+    header, code = emit(module, name, is_live, knows_lines, reads, tapes)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{name}.h").write_text(header)
     (folder / f"{name}.c").write_text(code)
@@ -119,8 +123,8 @@ def write_c(source, name, folder, is_live=False, knows_lines=False, change=None,
         host = "sdl.c"
         knows = ["-DGAME_KEEPS"] * ({"keep", "back"} <= {f.name for f in module.layouts["buttons"]})
         flags, libraries = flags + sdl("--cflags"), libraries + sdl("--libs")
-    game = [*FLAGS, f"-DGAME={name}", f'-DGAME_HEADER="{name}.h"', f"-I{folder}", str(folder / f"{name}.c"),
-            str(HERE / "host/game.c"), *knows, *["-DGAME_IS_LIVE"] * is_live]
+    game = [*FLAGS, f"-DGAME={name}", f'-DGAME_HEADER="{folder.absolute() / name}.h"', f"-I{folder}", str(folder / f"{name}.c"),
+            str(HERE / "host/game.c"), *knows, *["-DGAME_IS_LIVE"] * is_live, *["-DGAME_TAPES"] * tapes]
     return Parts(game, [str(HERE / "host" / host), *files], [f"-I{folder}", f"-I{HERE / 'host'}", *flags], libraries,
                  (host, *headers, *[Path(file).read_text() for file in files]))
 
@@ -135,8 +139,8 @@ def sdl(what):
     return done.stdout.split()
 
 
-def build(source, name, folder, extra=(), at=HERE, is_silent=None, change=None):
-    parts = write_c(source, name, folder, at=at, is_silent=is_silent, change=change)
+def build(source, name, folder, extra=(), at=HERE, is_silent=None, change=None, tapes=False):
+    parts = write_c(source, name, folder, at=at, is_silent=is_silent, change=change, tapes=tapes)
     program = folder / name
     subprocess.run(["cc", *parts.game, *on_gpu(folder / f"{name}.c"), "-O2", *extra, *parts.host, *parts.host_flags, "-o", str(program), *parts.libraries],
                    check=True)
@@ -146,6 +150,43 @@ def build(source, name, folder, extra=(), at=HERE, is_silent=None, change=None):
 def home(path):
     """A game runs in its own folder, so it finds its files wherever it is started from."""
     return path if path.is_dir() else path.parent
+
+
+def frames_on(tape):
+    """How many frames a tape has, also one that never ended because the game stopped in it. See compiler/tape.c for what is on it."""
+    data = tape.read_bytes()
+    if not data.startswith(b"tiny tape 1\n"):
+        raise CompileError(1, f"{tape} is not a tape")
+    at, names = 16, int.from_bytes(data[12:16], "little")
+    for _ in range(names):
+        at = data.index(b"\n", at) + 1
+    frames, is_open = 0, False
+    while at < len(data):
+        is_open = data[at:at + 1] != b"f"
+        if is_open:
+            at += 9 + max(int.from_bytes(data[at + 5:at + 9], "little", signed=True), 0)
+        else:
+            at += 5 + 12 * int.from_bytes(data[at + 1:at + 5], "little")
+            frames += at <= len(data)
+    return frames + is_open
+
+
+def with_tape(path, what, tape, picture=None):
+    """Keep a tape, play it, or look at it. Returns (what the program printed, its return code)"""
+    chosen = Choices.read(home(path))
+    program = build(chosen.files(path), path.stem, HERE / "build" / "tapes" / what, chosen.flags(), home(path), True if what == "replay" else None, chosen.change, True)
+    tape = Path(tape).absolute()
+    settings = {**os.environ, "TINY_RECORD" if what == "record" else "TINY_REPLAY": str(tape)}
+    if what != "replay":
+        return "", subprocess.run([program], cwd=home(path), env=settings).returncode
+    frames = frames_on(tape) - 1                                # the first one is start()
+    said = subprocess.run([program, *([str(frames), str(Path(picture).absolute())] if picture else ["time", str(frames)])], cwd=home(path), env=settings,
+                          capture_output=True, text=True)
+    out = said.stdout
+    if not picture and said.stdout and re.match(r"[\d.]+ [\d.]+ [\d.]+ ", said.stdout):
+        usual, average, slow = said.stdout.split()[:3]
+        out = f"a frame takes {usual} microseconds, {average} on average, and 1 in 100 takes more than {slow}\n" + said.stdout.split("\n", 1)[1]
+    return said.stderr + out, said.returncode
 
 
 def release(path):
@@ -165,6 +206,14 @@ def release(path):
 
 def main():
     path = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+    if len(sys.argv) in (4, 5) and path.exists() and sys.argv[2] in ("record", "replay", "watch"):
+        try:
+            said, code = with_tape(path.absolute(), sys.argv[2], *sys.argv[3:])
+        except (CompileError, OSError) as error:
+            print(f"{path}, {error}" if isinstance(error, CompileError) else error)
+            return 1
+        print(said, end="")
+        return code
     if len(sys.argv) not in (2, 3, 4) or not path.exists() or (len(sys.argv) == 3 and sys.argv[2] != "release"):
         print(__doc__)
         return 2

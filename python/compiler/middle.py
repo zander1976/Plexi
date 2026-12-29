@@ -68,6 +68,7 @@ class Memory:
     on_gpu: bool = False
     start: str = "0"
     box: list = field(default_factory=list)         # middle and half, if it can be asked what touches
+    values: list = field(default_factory=list)      # of a table: every number, item after item
 
 
 @dataclass
@@ -91,6 +92,14 @@ class Program:
         return write(self)
 
 
+def flat_rows(rows):
+    for one in rows:
+        if isinstance(one, list):
+            yield from flat_rows(one)
+        else:
+            yield one
+
+
 def is_number(word):
     return re.fullmatch(r"-?(\d.*|inf|nan)", word) is not None
 
@@ -111,6 +120,8 @@ class Lowerer:
             start = module.starts[name]
             self.memory(name, module.shown[name], module.owners[name], group.count or 1, group.packing, group.type, group.is_room, group.on_gpu,
                         {"true": "1", "false": "0"}.get(start.text, start.text) if start else "0", list(group.box or []))
+            if group.rows:
+                self.program.memories[name].values = [{"true": "1", "false": "0"}.get(one.text, one.text) for one in flat_rows(group.rows)]
 
     def memory(self, name, shown, owner, room, packing, kind, is_room=False, on_gpu=False, start="0", box=()):
         fields = [(path, prim) for path, prim in self.flat(kind)]
@@ -1041,6 +1052,8 @@ def write(program):
         more = " room" * m.is_room + " gpu" * m.on_gpu + (f" start {m.start}" if m.start != "0" else "") + (f" box {' '.join(m.box)}" if m.box else "")
         out += [f"memory {m.name} {json.dumps(m.shown)} of {m.owner} = {m.room} by {m.packing}{more}"]
         out += [f"    {kind} {path}".rstrip() for path, kind in m.fields]
+        wide = len(m.fields) if len(m.fields) > 1 else 20
+        out += ["    = " + " ".join(m.values[at:at + wide]) for at in range(0, len(m.values), wide)]
     out += [""] + [f"looks at all {file} {line}" for file, line in program.looks_at_all]
     for f in program.functions.values():
         out += ["", f"def {f.name} {json.dumps(f.shown)} ({' '.join(f.params)}) -> ({' '.join(f.returns)}) in {f.file}"]
@@ -1087,6 +1100,9 @@ def read(text):
                 program.functions[name] = function
             elif function is None:
                 kind, *path = row.split()
+                if kind == "=":
+                    memory.values += path
+                    continue
                 memory.fields.append((path[0] if path else "", kind))
             elif row.strip().startswith("@"):
                 line = int(row.strip()[1:])

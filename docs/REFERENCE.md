@@ -621,6 +621,19 @@ functions of its own, and what is called is known before the program runs.
 - `in order bodies as it where kind == is_ball { }` visits only some. After `where`, fields need no `it.`
 - `in order things as it nearest it.depth { }` visits the one with the smallest number first, and `nearest to here within 5` the
   closest one. Who comes, and in which order, is decided before the first one. With the same number, memory decides.
+- **Tables.** What is known before the program runs and never changes stands in the source, outside of functions:
+
+  ```
+  table states of state {              // the fields of a layout, with a , between them
+      stand = 12, 10, look             // stand is a constant now: the number of this row, 0
+      look  = 13, 10, stand
+  }
+  table level of byte { "#..#"         // all letters behind each other
+                        "####" }
+  ```
+
+  You read it like memory: `states.s.wait`, `states.stand.next`, `count(level)`, `in order states as one`. A `table` can say `packed by field` too. Nobody can change it, so
+  every core can read it at once without waiting, and a function with `->` that looks at nothing else still works on many at once.
 - **Bits.** `constant is_solid = bit(0)` is a number with only one bit on, and an int has `bit(0)` to `bit(31)`. `traits has is_solid` asks if it is
   on, `traits with is_solid` is the same number with that bit on, and `traits without is_solid` with it off. They only look, so write
   `traits = traits with is_solid` to keep it. Asked about more bits at once, `has` wants all of them. A byte works too, with 8 bits.

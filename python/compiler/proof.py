@@ -121,10 +121,9 @@ class Follower:
             if promise.is_expected:
                 self.known.append(self.value(promise.value, self.inputs, z3.BoolVal(True), function))
         names, yes = dict(self.inputs), z3.BoolVal(True)
-        if function.touches_memory:
-            for name in module.groups:
-                if not name.endswith("_past_"):
-                    names[GROUP + name] = self.at_first(name) if at_the_start else self.anything(name, module.shown[name])
+        for name, group in module.groups.items():
+            if group.rows or function.touches_memory and not name.endswith("_past_"):
+                names[GROUP + name] = self.at_first(name) if at_the_start or group.rows else self.anything(name, module.shown[name])
         if not at_the_start:
             self.assume_kept(names, yes, None)
         self.names = names
@@ -245,9 +244,26 @@ class Follower:
         group, start = self.module.groups[name], self.module.starts[name]
         zero = lambda kind: {f.name: zero(f.type) for f in self.module.layouts[kind]} if kind in self.module.layouts else \
             number("false" if kind == "bool" else "0", kind)
+        if group.rows:
+            return {"count": number(str(group.count), "int"), "data": self.from_table(group.type, group.rows)}
         value = number(start.text, group.type) if start else zero(group.type)
         return {"count": number("0" if group.is_room else str(group.count or 1), "int"),
                 "data": each_leaf(value, lambda leaf: Cells(lambda at: leaf))}
+
+    def from_table(self, kind, rows):
+        if kind in self.module.layouts:
+            return {f.name: self.from_table(f.type, [row[i] for row in rows]) for i, f in enumerate(self.module.layouts[kind])}
+        values = [number(row.text, kind) for row in rows]
+
+        def ask(at):
+            if z3.is_bv_value(z3.simplify(at)):
+                row = z3.simplify(at).as_signed_long()
+                return values[row] if 0 <= row < len(values) else values[0]         # there is a duty that says it is never outside
+            found = values[-1]
+            for row in range(len(values) - 2, -1, -1):
+                found = z3.If(at == row, values[row], found)
+            return found
+        return Cells(ask)
 
     def look(self, group, fields, at, names):
         data = names[GROUP + group]["data"]

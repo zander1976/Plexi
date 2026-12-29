@@ -88,6 +88,7 @@ class Checker:
     def run(self):
         self.go_through(self.programs, self.add_file)
         self.go_through(self.programs, lambda file: [self.add_constant(c) for c in self.programs[file].constants])
+        self.go_through(self.programs, lambda file: [self.name_rows(g) for g in self.programs[file].groups if g.rows])
         self.add_layouts()
         self.go_through(self.programs, lambda file: [self.add_group(file, g) for g in self.programs[file].groups])
         self.go_through(self.programs, lambda file: [self.add_story(file, s) for s in self.programs[file].stories])
@@ -302,10 +303,62 @@ class Checker:
             says.check(self.layouts, layout.fields, layout.says, layout.line)
             self.says[layout.name] = layout.says
 
+    def name_rows(self, table):
+        """The name of a row is a constant: its number. So a row can speak of one that comes later."""
+        at = 0
+        for name, line, values in table.rows:
+            if name:
+                self.add_constant(tree.Constant(name, tree.Number(str(at), False, line), line))
+            at += self.items_in(table, values)
+
+    @staticmethod
+    def items_in(table, values):
+        return sum(len(v.text) if isinstance(v, tree.Text) else 1 for v in values) if table.type in BASIC + ("vec3",) else 1
+
+    def add_rows(self, table):
+        """Of a layout, a line is one item. Of a number, every value is one, and a text is all its letters."""
+        items = []
+        for _, line, values in table.rows:
+            if table.type in ("text", "bool") or table.type not in BASIC + ("vec3",):
+                values = values if table.type in BASIC else [tree.Call(table.type, values, line)]
+            for value in values:
+                if isinstance(value, tree.Text) and table.type == "byte":
+                    items += [meaning.Const(str(ord(letter)), "byte") for letter in value.text]
+                else:
+                    items.append(self.fixed_value(value, table.type, line))
+        table.rows, table.count = items, len(items)
+
+    def fixed_value(self, node, kind, line):
+        """What is known before the program runs: a Const, or a list of those for a layout."""
+        if isinstance(node, tree.Path) and len(node.parts) == 1 and node.parts[0] in self.constants:
+            return self.fit(self.constants[node.parts[0]], kind, line)
+        if isinstance(node, tree.Number):
+            return self.fit(self.number(node), kind, line)
+        if isinstance(node, tree.Unary) and node.op == "-":
+            value = self.fixed_value(node.value, kind, line)
+            if isinstance(value, meaning.Const) and kind in NUMBERS:
+                return meaning.Const(value.text[1:] if value.text.startswith("-") else "-" + value.text, kind)
+        if isinstance(node, tree.Text) and kind == "byte" and len(node.text) == 1:
+            return meaning.Const(str(ord(node.text)), "byte")
+        if isinstance(node, tree.Binary) and node.op in ("with", "without") and kind == "int":
+            a, b = (int(self.fixed_value(side, kind, line).text) for side in (node.left, node.right))
+            return meaning.Const(str(a | b if node.op == "with" else a & ~b), "int")
+        if isinstance(node, tree.Call) and node.name == "bit" and len(node.args) == 1 and kind == "int":
+            which = int(self.fixed_value(node.args[0], "int", line).text)
+            return meaning.Const(str(0 if not 0 <= which <= 31 else -(1 << 31) if which == 31 else 1 << which), "int")
+        if isinstance(node, tree.Call) and node.name == kind and kind in self.layouts:
+            fields = self.layouts[kind]
+            if len(node.args) != len(fields):
+                raise CompileError(line, f"a {kind} has {len(fields)} fields, and here are {len(node.args)} values")
+            return [self.fixed_value(value, f.type, line) for value, f in zip(node.args, fields)]
+        raise CompileError(line, f"a table is made before the program runs, so this has to be a plain {kind}, or a constant")
+
     def add_group(self, file, group):
         name = self.own(file, group.name, group.line)
         if group.type != "byte":
             self.check_stored_type(group.type, group.line)
+        if group.rows:
+            self.add_rows(group)
         if group.is_room:
             self.varies.add(name)
             if group.start is not None:
@@ -855,6 +908,8 @@ class FunctionChecker:
 
     def must_be_mine(self, full, line):
         """The rule that keeps many files sane: every piece of memory is changed by one file only."""
+        if self.module.groups[full].rows:
+            raise CompileError(line, f"'{self.module.shown.get(full, full)}' is a table, and a table never changes")
         if not self.is_mine(full):
             owner, shown = self.module.owners[full], self.module.shown.get(full, full)
             raise CompileError(line, f"'{shown}' belongs to {owner}, so only {owner} can change it. "
@@ -1589,8 +1644,9 @@ class FunctionChecker:
 
     def memory_path(self, name, rest, line):
         shown = self.module.shown[name]
-        self.result.touches_memory = True
         group = self.module.groups[name]
+        if not group.rows:              # a table is always the same, so who only looks there does not depend on memory
+            self.result.touches_memory = True
         if group.count is None:
             return self.place(name, meaning.Const("0", "int"), rest, line)
         if not rest:
@@ -1610,6 +1666,11 @@ class FunctionChecker:
             if self.locals[head] != "int":
                 raise CompileError(line, f"'{head}' is {self.locals[head]}, but an index must be int")
             return self.place(name, meaning.Local(head, "int"), rest[1:], line)
+        known = self.module.constants.get(head)         # states.stand.picture, where stand is a constant or the name of a row
+        if known and known.type == "int":
+            if int(known.text) < 0:
+                raise CompileError(line, f"'{head}' is {known.text}, and the first item is 0")
+            return self.memory_path(name, [int(known.text), *rest[1:]], line)
         raise CompileError(line, f"'{shown}' has no field called '{head}', and there is no such variable")
 
     def place(self, name, index, fields, line):

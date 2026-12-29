@@ -54,6 +54,7 @@ constant row_only  = 0          // there is just one
 constant row_name  = 1
 constant row_digit = 2
 constant row_all   = 3
+constant row_known = 4          // a constant, and row_start says which
 
 layout shape { int start
     int length
@@ -78,6 +79,7 @@ layout known_group { int start
     bool is_room
     int many_start
     int many_length
+    bool is_table
 }
 layout known_function { int start
     int length
@@ -800,7 +802,13 @@ def read_path() {
                         when tokens.r.kind == kind_int { here.row = row_digit }
                         when here.row == row_name {
                             index = local_at(tokens.r.start, tokens.r.length)
+                            known = constant_at(tokens.r.start, tokens.r.length)
                             choose {
+                                when index < 0 and known >= 0 {
+                                    here.row = row_known
+                                    here.row_start = known
+                                    when constants.known.type != type_int { wrong("a row must be an int") }
+                                }
                                 when index < 0 { wrong("a row is a number, or a variable that is an int") }
                                 otherwise { when locals.index.type != type_int { wrong("a row must be an int") } }
                             }
@@ -846,12 +854,22 @@ def say_memory(int g, int k, int field, int field_length) {
 def say_row() {
     choose {
         when here.row == row_only { say("0") }
+        when here.row == row_known {
+            c = here.row_start
+            choose {
+                when constants.c.from < 0 { say_number(constants.c.size) }
+                otherwise {
+                    when constants.c.minus == 1 { say("-") }
+                    say_part(constants.c.from, constants.c.size)
+                }
+            }
+        }
         otherwise { say_part(here.row_start, here.row_length) }
     }
 }
 
 def check_row() {
-    when here.row == row_name or here.row == row_digit {
+    when here.row != row_only and here.row != row_all {
         g = here.which
         say("    check ")
         say_part(groups.g.start, groups.g.length)
@@ -1278,6 +1296,11 @@ def move_to(int start, int length, int field, int field_length) {
     }
 }
 
+// A table is the same for ever
+def not_a_table(int g) {
+    when g >= 0 { when groups.g.is_table { wrong("this is a table, and a table never changes") } }
+}
+
 def assign() {
     can_have_name(my.at)
     read_path()
@@ -1298,6 +1321,7 @@ def assign() {
             may_change()
             here = aim
             g = aim.which
+            not_a_table(g)
             check_row()
             when aim.row == row_all {
                 my.steps = my.steps + 1
@@ -1505,6 +1529,7 @@ def begin_each() {
     item = my.at
     group_name()
     g = here.which
+    not_a_table(g)
     named = is_here("as")
     when named {
         forward()
@@ -1657,6 +1682,7 @@ def begin_file(bool is_load) {
     forward()
     group_name()
     g = here.which
+    when is_load { not_a_table(g) }
     choose {
         when is_load { expect("from") }
         otherwise { expect("to") }
@@ -1723,6 +1749,7 @@ def do_clear() {
     forward()
     group_name()
     g = here.which
+    not_a_table(g)
     when g >= 0 {
         choose {
             when groups.g.is_room {
@@ -2019,7 +2046,7 @@ def read_group() {
         when is_here(",") { wrong("this is not built yet here") }
     }
     when group_at(tokens.t.start, tokens.t.length) >= 0 { wrong("there are two memories with this name") }
-    add known_group(tokens.t.start, tokens.t.length, type, is_single, is_room, tokens.many.start, tokens.many.length) to groups
+    add known_group(tokens.t.start, tokens.t.length, type, is_single, is_room, tokens.many.start, tokens.many.length, false) to groups
     say("memory ")
     say_part(tokens.t.start, tokens.t.length)
     say(" ")
@@ -2041,6 +2068,233 @@ def read_group() {
     }
     end_row()
     say_fields(type)
+}
+
+// table states of state { stand = 12, 10, look }
+// First only the names of the rows are read, because a row can speak of one that comes later. A name is the number of the row.
+memory {
+    row_counts = room for 1000 int          // of each table
+    at_table = int                          // which one is next
+}
+
+def read_table(bool only_names) {
+    t = my.at
+    can_have_name(t)
+    forward()
+    expect("of")
+    type = type_here()
+    choose {
+        when only_names { when type == type_none or type >= first_shape { type = first_shape } }        // the layout can come later
+        otherwise { when type == type_none or type == type_text { wrong("nobody knows this type") } }
+    }
+    forward()
+    by_field = false
+    when is_here(",") {
+        forward()
+        expect("packed")
+        expect("by")
+        by_field = is_here("field")
+        forward()
+    }
+    when not only_names { begin_table(t, type, by_field) }
+    expect("{")
+    skip_lines()
+    items = 0
+    repeat until is_here("}") or is_at_end() {
+        when can_be_name() and is_next("=") {
+            n = my.at
+            when only_names {
+                can_have_name(n)
+                when constant_at(tokens.n.start, tokens.n.length) >= 0 { wrong("this name is already taken") }
+                add known_constant(tokens.n.start, tokens.n.length, -1, items, 0, type_int) to constants
+            }
+            forward()
+            forward()
+        }
+        choose {
+            when only_names { items = items + 0 }
+            otherwise { say("    =") }
+        }
+        k = 0
+        more = true
+        repeat until not more {
+            v = my.at
+            is_words = kind_here() == kind_text and type == type_byte
+            choose {
+                when only_names { repeat until is_here(",") or is_here("}") or kind_here() == kind_newline or is_at_end() { skip_value() } }
+                otherwise { say_fixed(field_type(type, k)) }
+            }
+            when is_words { items = items + tokens.v.length }
+            when type < first_shape and not is_words { items = items + 1 }
+            k = k + 1
+            more = is_here(",")
+            when more { forward() }
+        }
+        when type >= first_shape { items = items + 1 }
+        when not only_names {
+            end_row()
+            when type >= first_shape { when k != width(type) { wrong("this layout has another number of fields") } }
+        }
+        when not is_here("}") and kind_here() != kind_newline { wrong("a row of a table is values with a , between them") }
+        skip_lines()
+    }
+    forward()
+    when items == 0 { wrong("a table cannot change, so an empty one is of no use") }
+    when only_names { add items to row_counts }
+}
+
+// bit(3) is one value, and what is in it does not matter yet
+def skip_value() {
+    depth = 0
+    ready = false
+    repeat until ready or is_at_end() {
+        when is_here("(") { depth = depth + 1 }
+        when is_here(")") { depth = depth - 1 }
+        forward()
+        ready = depth <= 0
+    }
+}
+
+def field_type(int type, int k) -> int {
+    when type >= first_shape {
+        i = type - first_shape
+        f = shapes.i.first + k
+        type = type_none
+        when k < shapes.i.fields { type = fields.f.type }
+    }
+    return type
+}
+
+def begin_table(int t, int type, bool by_field) {
+    when group_at(tokens.t.start, tokens.t.length) >= 0 { wrong("there are two memories with this name") }
+    i = at_table
+    at_table = i + 1
+    add known_group(tokens.t.start, tokens.t.length, type, false, false, 0, 0, true) to groups
+    say("memory ")
+    say_part(tokens.t.start, tokens.t.length)
+    say(" ")
+    say_quoted(tokens.t.start, tokens.t.length)
+    say(" of main = ")
+    when i < count(row_counts) { say_number(row_counts.i) }
+    choose {
+        when by_field { say(" by field") }
+        otherwise { say(" by item") }
+    }
+    end_row()
+    say_fields(type)
+}
+
+// A value that is known before the program runs. Behind it comes a , or the end of the line
+def say_fixed(int type) {
+    t = my.at
+    c = constant_at(tokens.t.start, tokens.t.length)
+    choose {
+        when type == type_byte and kind_here() == kind_text {
+            count k below tokens.t.length {
+                i = tokens.t.start + k
+                say(" ")
+                say_number(as_int(source.i))
+            }
+            forward()
+        }
+        when type == type_byte and letter_here() >= 0 {
+            say(" ")
+            say_number(letter_here())
+            forward()
+        }
+        when type == type_bool {
+            when push_word() < 0 { wrong("this is true or false") }
+            say(" ")
+            say_number(rest(push_word(), 2))
+            forward()
+        }
+        when type == type_float { say_fixed_float() }
+        when type == type_int or type == type_byte {
+            fixed_int()
+            repeat until not (is_here("with") or is_here("without")) {
+                keep = plain_int
+                adds = is_here("with")
+                forward()
+                fixed_int()
+                choose {
+                    when adds { plain_int = keep with plain_int }
+                    otherwise { plain_int = keep without plain_int }
+                }
+            }
+            when type == type_byte and (plain_int < 0 or plain_int > 255) { wrong("a byte is a number from 0 to 255") }
+            say(" ")
+            say_number(plain_int)
+        }
+        otherwise { wrong("this layout has another number of fields") }
+    }
+}
+
+def say_fixed_float() {
+    minus = is_here("-")
+    when minus { forward() }
+    t = my.at
+    start = tokens.t.start
+    length = tokens.t.length
+    is_whole = kind_here() == kind_int
+    c = constant_at(start, length)
+    choose {
+        when kind_here() == kind_int or kind_here() == kind_float { }
+        when c >= 0 {
+            when constants.c.from < 0 { wrong("this is a number of bits or of a row, and not a float") }
+            start = constants.c.from
+            length = constants.c.size
+            is_whole = constants.c.type == type_int
+            when constants.c.minus == 1 { minus = not minus }
+        }
+        otherwise { wrong("a table is made before the program runs, so this has to be a plain number or a constant") }
+    }
+    say(" ")
+    when minus { say("-") }
+    when start >= 0 { say_part(start, length) }
+    when is_whole { say(".0") }
+    forward()
+}
+
+memory { plain_int = int }          // what fixed_int found
+
+def fixed_int() {
+    minus = is_here("-")
+    when minus { forward() }
+    t = my.at
+    c = constant_at(tokens.t.start, tokens.t.length)
+    plain_int = 0
+    choose {
+        when kind_here() == kind_int { plain_int = digits_from(tokens.t.start, tokens.t.length) }
+        when is_here("bit") and is_next("(") {
+            forward()
+            forward()
+            n = my.at
+            when kind_here() != kind_int { wrong("an int has bit(0) to bit(31)") }
+            plain_int = bit(digits_from(tokens.n.start, tokens.n.length))
+            forward()
+            when not is_here(")") { wrong("expected ')'") }
+        }
+        when c >= 0 {
+            when constants.c.type != type_int { wrong("this is another type than what is wanted here") }
+            choose {
+                when constants.c.from < 0 { plain_int = constants.c.size }
+                otherwise { plain_int = digits_from(constants.c.from, constants.c.size) }
+            }
+            when constants.c.minus == 1 { plain_int = -plain_int }
+        }
+        otherwise { wrong("a table is made before the program runs, so this has to be a plain number or a constant") }
+    }
+    when minus { plain_int = -plain_int }
+    forward()
+}
+
+def digits_from(int start, int length) -> int {
+    number = 0
+    count k below length {
+        i = start + k
+        number = number * 10 + as_int(source.i) - 48
+    }
+    return number
 }
 
 def read_memory() {
@@ -2167,7 +2421,12 @@ def go_through(int turn) {
                     otherwise { skip_block() }
                 }
             }
-            otherwise { wrong("expected constant, layout, memory or def") }
+            when is_here("table") {
+                forward()
+                when turn < 3 { read_table(turn == 1) }
+                when turn == 3 { skip_block() }
+            }
+            otherwise { wrong("expected constant, layout, table, memory or def") }
         }
         skip_lines()
     }

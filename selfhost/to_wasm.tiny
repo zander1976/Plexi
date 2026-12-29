@@ -1523,14 +1523,41 @@ def start() {
     unsigned(helpers + count(memories) + count(functions) + 1)
     add part(code, 0, count(code)) to body
     end_section(10)
-    unsigned(1)
+    tables = 0
+    in order memories as one where one.given_many > 0 { tables = tables + 1 }
+    unsigned(1 + tables)
     op(0)
     constant_of(pool_begins)
     op(11)
     unsigned(count(pool))
     add part(pool, 0, count(pool)) to body
+    count m below count(memories) { write_table(m) }
     end_section(11)
     save out to "program.wasm" otherwise { stop "cannot write program.wasm" }
+}
+
+// A table is there before the program begins, just like the texts
+def write_table(int m) {
+    one = memories.m
+    when one.given_many > 0 {
+        first = one.first
+        rows = one.given_many / one.columns
+        item = 0
+        count k below one.columns { item = item + width_of(first + k) }
+        op(0)
+        constant_of(places.first.at)
+        op(11)
+        unsigned(item * rows)
+        choose {
+            when one.by_field { count k below one.columns { count row below rows { write_given(one.given + row * one.columns + k, width_of(first + k)) } } }
+            otherwise { count row below rows { count k below one.columns { write_given(one.given + row * one.columns + k, width_of(first + k)) } } }
+        }
+    }
+}
+
+def write_given(int i, int size) {
+    find_given(i)
+    count k below size { add as_byte(both_bits(shifted(nearest.bits, -8 * k), 255)) to body }
 }
 
 def keep_stop() { keep_text(words.1.start, words.1.length, true) }

@@ -125,6 +125,8 @@ class Parser:
                 if contract:
                     raise CompileError(self.now.line, "a file has one contract, and this is the second one")
                 contract = self.contract()
+            elif self.now.text == "table" and self.now.kind == "name":
+                groups.append(self.table())
             elif self.now.text == "story" and self.now.kind == "name":
                 stories.append(self.story())
             elif self.accept("outside"):
@@ -279,6 +281,33 @@ class Parser:
                 raise CompileError(word.line, "packing is 'by item' or 'by field'")
             packing = word.text
         return tree.Group(name.text, count, kind.text, packing, start, is_room, is_inbox, name.line, box, names, near, None, on_gpu)
+
+    def table(self):
+        """table states of state { look = 12, 10, stand }"""
+        self.next()
+        name = self.name("a name for the table")
+        self.expect_word("of")
+        kind, packing = self.name("a type"), "item"
+        if self.accept(","):
+            self.expect("packed")
+            self.expect("by")
+            packing = self.name("item or field").text
+            if packing not in ("item", "field"):
+                raise CompileError(name.line, "packing is 'by item' or 'by field'")
+        rows = self.block(self.table_row)
+        if not rows:
+            raise CompileError(name.line, "a table cannot change, so an empty one is of no use")
+        return tree.Group(name.text, len(rows), kind.text, packing, None, False, False, name.line, rows=rows)
+
+    def table_row(self):
+        name = None
+        if self.is_name(self.now) and self.after.text == "=" and self.after.kind == "symbol":
+            name = self.name("a name for this row")
+            self.expect("=")
+        line, values = self.now.line, [self.expression()]
+        while self.accept(","):
+            values.append(self.expression())
+        return name and name.text, line, values
 
     def story(self):
         self.next()

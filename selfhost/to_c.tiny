@@ -81,6 +81,28 @@ def say_kind(int c) {
 
 def say_name(int m) { say_part(memories.m.start, memories.m.length) }
 
+// What is in a table: every number, or of each item only number `from`. C fills one struct after the other by itself
+def say_given(int m, int from, int step) {
+    when memories.m.given_many > 0 {
+        say(" = {")
+        count k below memories.m.given_many / step {
+            find_given(memories.m.given + k * step + from)
+            when k > 0 { say(", ") }
+            choose {
+                when nearest.bits < 0 {
+                    say("(int32_t)(")
+                    say_number(shifted(nearest.bits, -1))
+                    say("u * 2u + ")
+                    say_number(both_bits(nearest.bits, 1))
+                    say("u)")
+                }
+                otherwise { say_number(nearest.bits) }
+            }
+        }
+        say("}")
+    }
+}
+
 def write_memory(int m) {
     first = memories.m.first
     is_plain = columns.first.length == 0
@@ -99,7 +121,9 @@ def write_memory(int m) {
                 }
                 say("[")
                 say_part(memories.m.room_start, memories.m.room_length)
-                say("];")
+                say("]")
+                say_given(m, k, memories.m.columns)
+                say(";")
                 end_row()
             }
             otherwise {
@@ -115,7 +139,9 @@ def write_memory(int m) {
         say_name(m)
         say("[")
         say_part(memories.m.room_start, memories.m.room_length)
-        say("];")
+        say("]")
+        say_given(m, 0, 1)
+        say(";")
         end_row()
     }
     count k below memories.m.columns {

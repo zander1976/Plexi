@@ -21,6 +21,8 @@ layout known_memory {
     bool is_room
     int begins                  // where the number starts that it begins with, or -1
     int begins_length
+    int given                   // of a table: where its numbers begin in all that is given, item after item
+    int given_many
 }
 layout progress {
     int at                      // in the source
@@ -38,6 +40,7 @@ memory {
     names   = room for 5000 word            // of this function
     memories = room for 3000 known_memory
     columns = room for 9000 column
+    given   = room for 1000000 word         // the numbers of all tables
     out     = room for 32000000 byte
     now     = progress
 }
@@ -164,6 +167,7 @@ def read_memory() {
         }
     }
     first = count(columns)
+    given_from = count(given)
     more = true
     repeat until not more {
         at = now.at
@@ -173,12 +177,25 @@ def read_memory() {
             read_line()
             is_byte = is_word(0, "byte")
             choose {
+                when is_word(0, "=") { in order words as one where one.start != words.0.start { add one to given } }
                 when count(words) > 1 { add column(m, words.1.start, words.1.length, is_byte) to columns }
                 otherwise { add column(m, 0, 0, is_byte) to columns }
             }
         }
     }
-    add known_memory(start, length, first, count(columns) - first, room_start, room_length, by_field, is_room, begins, begins_length) to memories
+    add known_memory(start, length, first, count(columns) - first, room_start, room_length, by_field, is_room, begins, begins_length, given_from, count(given) - given_from) to memories
+}
+
+// Number i of the tables, as 32 bits. Afterwards it is in nearest.bits
+def find_given(int i) {
+    start = given.i.start
+    choose {
+        when has_dot(start, given.i.length) { find_bits(start, given.i.length) }
+        otherwise {
+            nearest.bits = digits_at(start, given.i.length)
+            when source.start == "-" { nearest.bits = -nearest.bits }
+        }
+    }
 }
 
 // A number like 0.3 as the 32 bits of the float that is closest to it. The digits are kept apart and doubled again and again, so nothing gets lost.

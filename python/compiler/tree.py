@@ -33,6 +33,7 @@ class Group:            # living = 10000 enemy, packed by field
     near: object = None     # near by position and kind: where it is, and maybe what it is
     life: object = None     # memory level { ... }: all of that is gone at once, with clear level
     on_gpu: bool = False    # on gpu: the GPU may work on it, if that is faster
+    rows: object = None     # table states of state { look = 12, 10, stand }: [(name or None, line, values)]. Nobody can change it. The checker makes it one Const or list for each item
 
 
 @dataclass

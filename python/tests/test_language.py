@@ -282,6 +282,54 @@ class Comfort(unittest.TestCase):
         self.refuses({"def f() -> int { return 1.5 with 2 }": "wants int or byte", "def f() -> bool { return true has 1 }": "wants int or byte", "constant c = bit(32)": "bit(0) to bit(31)",
                       "memory { b = 2 byte }\ndef f() { b.0 = b.0 with 256 }": "only 8 bits", "def bit(int n) -> int { return n }": "already taken"})
 
+    def test_tables(self):
+        code = """constant solid = bit(0)
+constant slow = bit(3)
+layout state { int picture
+    int wait
+    int next }
+layout kind { vec3 size
+    bool flies
+    int traits
+    float speed }
+
+table states of state, packed by PACKING {
+    stand = 12, 10, look       // what it does
+    look  = 13, 11, turn
+    turn  = 14,
+            15, stand
+}
+table kinds of kind {
+    vec3(1, 2, 0.5), true, solid with slow, -1
+    vec3(0, 0, 0), false, bit(1), 2.5
+}
+table level of byte {
+    "#.#"
+    "..#"
+}
+table sines of float { 0, 0.5, -0.5
+    1 }
+
+def after(int s, int many) -> int {
+    count i below many { s = states.s.next }
+    return s
+}
+def wall(int at) -> bool { return level.at == "." and at < 4 }
+def sine(int n) -> float { return sines.2 + as_float(n) * 0 }
+def total() -> int { return sum(states.wait) }
+def seen() -> int { found = 0
+  in order kinds as k { when k.traits has solid and k.flies { found = found + 1 } }
+  when kinds.1.speed == 2.5 and count(kinds) == 2 { found = found + 2 }
+  return found }
+memory { t = int }
+"""
+        self.says(code, 'printf("%d %d %d %d %.2f %d %d", t_after(0, 3), t_after(2, 1), t_wall(1), t_wall(4), t_sine(-1), t_total(), t_seen());', "0 0 1 0 -0.50 36 3")
+        self.says({"main": "def go() -> int { return other.rows.big.n + big }", "other": "layout one { int n }\ntable rows of one { 3\n big = 5 }"}, 'printf("%d", t_go());', "6")
+        self.refuses({"def f() { states.0.wait = 1 }": "never changes", "table e of int { }": "no use", "table e of state { 1, 2 }": "3 fields", "table e of int { 1.5 }": "expected int",
+                      "table e of int { root(2) }": "before the program runs", "def f() { each states { wait = 1 } }": "never changes", "table states of int { 1 }": "already taken",
+                      "table e of int { again = 1\n again = 2 }": "already taken", "def f() { load states from \"x\" otherwise { } }": "never changes", "def f() { clear states }": "never changes",
+                      "def f() -> int { return states.3.wait }": "3 items"}, code.replace("PACKING", "item"))
+
     def test_counting(self):
         self.says("""layout pair { int a
             int b }

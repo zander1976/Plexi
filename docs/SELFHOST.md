@@ -58,7 +58,7 @@ is 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `host
 
 ## What it cannot do yet
 
-It knows `constant`, `layout`, `memory`, `def`, `when`, `choose`, `repeat`, `count`, `in order`, `each`, `add`, `clear`, `load`, `save`, `stop`, bits (`has`, `with`, `without`), and int, float, bool, byte and text. All in one file.
+It knows `constant`, `layout`, `table`, `memory`, `def`, `when`, `choose`, `repeat`, `count`, `in order`, `each`, `add`, `clear`, `load`, `save`, `stop`, bits (`has`, `with`, `without`), and int, float, bool, byte and text. All in one file.
 
 Since 29 December there is a rule: something new in the language is only done when both compilers know it.
 

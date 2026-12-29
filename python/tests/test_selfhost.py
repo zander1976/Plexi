@@ -81,6 +81,56 @@ def program(luck):
     return BEGIN + "def go(int n, float x, int k) {\n    m = n - 1\n    one = all.k\n" + "\n".join(lines) + "\n    ints.30 = n\n    ints.31 = m\n    floats.30 = one.real\n}\n"
 
 
+TABLES = """constant solid = bit(0)
+constant slow = bit(3)
+constant half = 0.5
+def go(int a) -> int { return states.a.next }
+table states of state, packed by field {
+    stand = 12, -10, look, true, 1       // what it does
+    look  = 13, solid with slow, turn, false, -0.0
+    turn  = bit(31),
+            -2147483647, stand, true, -half
+}
+table others of state {
+    1, 2, turn, true, 3.25
+    9, 8, 7, false, 0.1
+}
+table level of byte, packed by item {
+    "#.#"
+    newline, 200
+    "..#"
+}
+table numbers of int { ten = 10, 20, 30
+  last = 40 }
+layout state { int picture
+    int wait
+    int next
+    bool yes
+    float part }
+memory { out = room for 9000 byte }
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def start() {
+  in order states as s { number(s.picture)
+    number(s.wait)
+    number(go(s.next))
+    when s.yes { number(7) }
+    number(as_bits(s.part)) }
+  in order others as s { number(s.picture)
+    number(s.wait)
+    number(s.next)
+    when s.yes { number(7) }
+    number(as_bits(s.part)) }
+  in order level as b { add b to out }
+  number(count(level))
+  number(numbers.last)
+  number(last)
+  each_one = count(numbers)
+  number(each_one)
+  save out to "out" otherwise { stop "no" }
+}
+"""
+
+
 SHOW = """
 memory { out = room for 90000 byte }
 def show(int n) {
@@ -209,6 +259,32 @@ class SelfHost(unittest.TestCase):
                 if not said:                                        # and both slow machines count the same
                     self.assertEqual(totals(report), [machine.summary()[n] for n in ("steps", "reads", "writes")])
 
+    def everywhere(self, source):
+        """What a program saves in out: compiled by Python, and by tiny in tiny as C, as WebAssembly and in both slow machines."""
+        text, to_c, to_wasm = self.made(source), selfhost.c_writer(self.b), selfhost.wasm_writer(self.b)
+        self.assertTrue(text.startswith("middle"), text)
+        found = {}
+        for way in ("Python", "vm.c", "C", "wasm", "run.tiny"):
+            with tempfile.TemporaryDirectory() as folder:
+                folder, said = Path(folder), ""
+                if way in ("Python", "vm.c"):
+                    vm.Machine(middle.lower(understand(source)) if way == "Python" else text, home=folder, saves=True).call("start")
+                elif way == "C":
+                    (folder / "p.c").write_text(selfhost.as_c(to_c, text))
+                    subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-w", "-fsanitize=address,undefined", f"-I{selfhost.HERE / 'selfhost'}", str(folder / "p.c"), "-o", str(folder / "p")], check=True)
+                    said = subprocess.run([folder / "p"], cwd=folder, capture_output=True, text=True).stderr
+                else:
+                    (folder / "p.wasm").write_bytes(selfhost.as_wasm(to_wasm, text if way == "wasm" else self.made(selfhost.part("run"))))
+                    (folder / "run.middle").write_text(text)
+                    said = selfhost.run_wasm(folder / "p.wasm", folder)
+                self.assertEqual(said, "", way)
+                found[way] = (folder / "out").read_bytes()
+        self.assertEqual(len(set(found.values())), 1, found)
+        return found["C"]
+
+    def test_tables(self):
+        self.assertIn(b"#.#\n\xc8..#", self.everywhere(TABLES))
+
     def test_numbers(self):
         """A number in the source is the float that is closest to it, exactly, and not nearly."""
         luck, to_wasm = random.Random(5), selfhost.wasm_writer(self.b)
@@ -274,7 +350,9 @@ def each_number() {
                            (6, "def g() { h() }\ndef h() { g() }"), (6, "def g() -> int { return g() }"), (6, "def g() { map.3.nope = 1 }"), (6, "def g() { when 1 { } }"),
                            (7, "def g() -> int {\n t = 5\n return 1 }"), (6, "def g() { add 0.5 to r }"), (6, "def g() { add 1 to map }"), (6, "def g() { t = 1 + true }"),
                            (6, "def g() { x = (1 + 2 }"), (6, "def g() { t = 1 +* 2 }"), (6, "def g() { map = 3 }"), (6, "def f(int b) -> int { return b }"), (6, "def g() { each map as me { t = 1 } }"),
-                           (6, "def g() -> int { x = 1 }"), (6, "hello"), (6, "def g() { stop 3 }"), (6, "def g() {"), (6, "def g() { t = \"a\" }"), (6, "def g() { $ }"), (7, "def g() { when true { z = 1 }\n t = z }"), (6, "def g() { when = 1 }"), (6, "layout q { int memory }"), (6, "constant c = bit(32)"), (6, "def g() { t = 1 with 0.5 }"), (6, "def g() { when true has 1 { } }"),
+                           (6, "def g() -> int { x = 1 }"), (6, "hello"), (6, "def g() { stop 3 }"), (6, "def g() {"), (6, "def g() { t = \"a\" }"), (6, "def g() { $ }"), (7, "def g() { when true { z = 1 }\n t = z }"), (6, "def g() { when = 1 }"), (6, "layout q { int memory }"), (6, "constant c = bit(32)"),
+                           (6, "table e of int { 1 }\ndef g() { e.0 = 2 }"), (6, "table e of p { 1, 2, 3 }"), (6, "table e of p { 1 }"), (6, "table e of int { 0.5 }"), (6, "table e of byte { 256 }"),
+                           (7, "constant a = 3\ntable e of int { a = 1 }"), (6, "table e of int { t }"), (6, "table e of p { 1, 2 }\ndef g() { each e { n = 1 } }"), (6, "table map of int { 1 }"), (6, "def g() { t = 1 with 0.5 }"), (6, "def g() { when true has 1 { } }"),
                            (6, "memory { s = room for 3 byte }\ndef g() { add quote with 256 to s }")):
             text = self.made(good + code + "\n")
             self.assertRegex(text, r"^line \d+: \w", code)

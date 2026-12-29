@@ -343,7 +343,7 @@ class Emitter:
             out += [f"MAYBE static void words_of_{kind}_({kept_type(kind)} item)", "{", f'    fprintf(tells_, "\\t{words}\\n", {values});', "}", ""]
         out += [f"void {self.name}_tell_memory_(void)", "{"]
         for name, group in self.module.groups.items():
-            if name in self.module.hidden or name.endswith("_") or name in self.module.layouts:      # not messages and stories
+            if name in self.module.hidden or name.endswith("_") or group.rows or name in self.module.layouts:      # not messages and stories
                 continue
             if group.count is not None:
                 out.append(f'    fprintf(tells_, "%d\\tcount\\t{name}\\t%d\\n", tells_step_, {name}_count);')
@@ -389,7 +389,7 @@ class Emitter:
         """Functions that turn all memory into one row of bytes and back: for each group how many, then the items.
         What together makes is left out, because that is empty or old when nothing runs together."""
         groups = [(name, group, kept_type(group.type)) for name, group in self.module.groups.items()
-                  if name not in self.module.hidden]
+                  if name not in self.module.hidden and not group.rows]
         most = sum(4 + (group.count or 1) * size_of(group.type, self.module.layouts) for _, group, _ in groups)
         if most >= 2**31:
             raise CompileError(1, "everything together is more than 2 GB, and that is too big to save at once")
@@ -432,7 +432,7 @@ class Emitter:
         """One number for each memory, that is the same if all of it is the same, however it is packed."""
         out, table = [], []
         for name, group in self.module.groups.items():
-            if name in self.module.hidden:
+            if name in self.module.hidden or group.rows:
                 continue
             kind = kept_type(group.type)
             hash_all = [f"    hash = tape_mix_(hash, {name}_data, (size_t){name}_count * sizeof({kind}));"] if not self.by_field(name) else [
@@ -467,20 +467,23 @@ class Emitter:
         group = self.module.groups[name]
         kind, count = kept_type(group.type), group.count or 1
         start = self.module.starts[name]
+        filled = "" if not group.rows else " = {" + ", ".join(
+            f".{f.name} = {{{', '.join(self.fixed(row[i]) for row in group.rows)}}}" for i, f in enumerate(self.module.layouts[group.type])) + "}" if self.by_field(name) else \
+            " = {" + ", ".join(map(self.fixed, group.rows)) + "}"
         if self.gpu and name in self.gpu.memories:
             columns = " ".join(f"{kept_type(f.type)} {f.name}[{count}];" for f in self.module.layouts[group.type]) if self.by_field(name) else \
                 f"{kind} items[{count}];"
-            begins = f" = {{ .items = {{ [0 ... {count - 1}] = {self.constant(start)} }} }}" if start else ""
+            begins = f" = {{ .items = {{ [0 ... {count - 1}] = {self.constant(start)} }} }}" if start else filled if self.by_field(name) or not filled else f" = {{.items{filled}}}"
             out = [f"static struct {{ _Alignas(GPU_PAGE_) {columns} }} {self.page(name)}{begins};",
                    f"#define {name}_data {self.page(name)}{'' if self.by_field(name) else '.items'}"]
         elif self.by_field(name):
             columns = " ".join(f"{kept_type(f.type)} {f.name}[{count}];" for f in self.module.layouts[group.type])
-            out = [f"static _Alignas(64) struct {{ {columns} }} {name}_data;"]
+            out = [f"static _Alignas(64) struct {{ {columns} }} {name}_data{filled};"]
         elif start:
             out = [f"static _Alignas(64) {kind} {name}_data[{count}] = "
                    f"{{ [0 ... {count - 1}] = {self.constant(start)} }};"]
         else:
-            out = [f"static _Alignas(64) {kind} {name}_data[{count}];"]
+            out = [f"static _Alignas(64) {kind} {name}_data[{count}]{filled};"]
         out += [f"static int32_t {name}_count = {0 if group.is_room else count};"]
         if name in self.searched:
             out += [f"static near_ {name}_near_;",
@@ -500,9 +503,15 @@ class Emitter:
         out += [size, "{", f"    return {name}_count;", "}", ""]
         out += [read, "{", f"    index = checked_(index, {name}_count, \"{self.module.shown[name]}\", \"C code\");",
                 f"    return {self.whole_item(name, 'index')};", "}", ""]
+        if group.rows:
+            return out
         out += [write, "{", f"    index = checked_(index, {name}_count, \"{self.module.shown[name]}\", \"C code\");"]
         out += ["    " + line for line in self.write_item(name, "index", "value") + self.moved(name)] + ["}", ""]
         return out
+
+    def fixed(self, value):
+        """A value of a table in C"""
+        return f"{{{', '.join(map(self.fixed, value))}}}" if isinstance(value, list) else self.constant(value)
 
     def near_notes(self, name, count):
         if self.gpu and name in self.gpu.near:
@@ -515,7 +524,7 @@ class Emitter:
         kind = kept_type(self.module.groups[name].type)
         hidden = "MAYBE static " if name in self.module.hidden else ""
         return [f"{hidden}{kind} {self.name}_{name}_get(int32_t index)",
-                f"{hidden}void {self.name}_{name}_put(int32_t index, {kind} value)",
+                "" if self.module.groups[name].rows else f"{hidden}void {self.name}_{name}_put(int32_t index, {kind} value)",
                 f"{hidden}int32_t {self.name}_{name}_count(void)"]
 
     def copy_group(self, copy, original):

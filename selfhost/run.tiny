@@ -247,6 +247,20 @@ def place_memory() {
         count k below item_bytes * room { add as_byte(0) to bytes }
         real = (real + item * room + 127) / 128 * 128
         when one.begins >= 0 { begin_again(m) }
+        when one.given_many > 0 { fill_table(m) }
+    }
+}
+
+def fill_table(int m) {
+    one = memories.m
+    count i below one.given_many {
+        c = one.first + rest(i, one.columns)
+        at = places.c.at + i / one.columns * places.c.next
+        find_given(one.given + i)
+        choose {
+            when columns.c.is_byte { bytes.at = as_byte(nearest.bits) }
+            otherwise { cells.at = nearest.bits }
+        }
     }
 }
 

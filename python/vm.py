@@ -383,6 +383,8 @@ class Machine:
             if m.start != "0":
                 for row in range(m.room):
                     LIB.vm_put(self.m, first, row, bits(m.start))
+            for at, value in enumerate(m.values):
+                LIB.vm_put(self.m, first + at % len(m.fields), at // len(m.fields), bits(value))
         self.where_of = {index: where for where, index in self.lines.items()}
 
     # Running

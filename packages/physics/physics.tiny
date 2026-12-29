@@ -1,0 +1,150 @@
+// Balls that fall, bounce, and hang on springs. In three dimensions, or in two if nothing has a z.
+//
+//     tell physics appear(ball(is_apple, 7, place, speed, 1, 2, 0.5))         // it has a name: what it is, and which one
+//     tell physics tie(spring(is_apple, 7, is_branch, 0, 3, 40, 0.5))
+//     tell physics push(is_apple, 7, vec3(0, 5, 0))
+//     when physics announces bump as it where my_kind == is_apple { ... }
+//
+// Only this file moves anything. It has its turn like every other file, and it does not know what an apple is.
+//
+// A ball that weighs 0 is held by something: nothing can move it, except its own speed.
+
+layout ball {
+    int   kind
+    int   number
+    vec3  place
+    vec3  speed                     // for each second
+    float size                      // from the middle to the edge
+    float weight
+    float bounce                    // 1 comes back as fast as it came, 0 stays
+}
+layout known_ball {
+    int   kind
+    int   number
+    vec3  place
+    vec3  speed
+    vec3  half                      // the box around it, for finding what touches
+    float light                     // 1 / weight, and 0 for what is held
+    float bounce
+}
+layout spring {
+    int   kind
+    int   number
+    int   other_kind
+    int   other_number
+    float long                      // how long it wants to be
+    float strong                    // how hard it pulls for each piece that it is too long
+    float slow                      // takes speed out of it. 0 keeps swinging
+}
+
+// What it can be told
+layout appear { ball what }
+layout leave {
+    int kind
+    int number
+}
+layout tie { spring what }
+layout push {                       // weight times speed. A light ball gets faster
+    int  kind
+    int  number
+    vec3 how_much
+}
+layout fall { vec3 how_fast }       // for everything, each second a second
+
+// What it says
+layout bump {                       // both of them hear it, so each only has to look at my_
+    int   my_kind
+    int   my_number
+    int   other_kind
+    int   other_number
+    vec3  spot
+    float hard
+}
+
+memory {
+    balls   = room for 20000 known_ball, touching by place and half, named by kind and number
+    springs = room for 20000 spring
+    falls   = vec3
+}
+
+constant pieces = 4                 // each step is done in this many small ones, so strong springs stay quiet
+
+when told appear as it {
+    b = it.what
+    light = 0.0
+    when b.weight > 0 { light = 1 / b.weight }
+    add known_ball(b.kind, b.number, b.place, b.speed, vec3(b.size, b.size, b.size), light, b.bounce) to balls
+}
+when told leave as it {
+    remove balls where kind == it.kind and number == it.number
+    remove springs where kind == it.kind and number == it.number or other_kind == it.kind and other_number == it.number
+}
+when told tie as it { add it.what to springs }
+when told push as it { find balls as b at i named it.kind, it.number { balls.i.speed = b.speed + it.how_much * b.light } otherwise { } }
+when told fall as it { falls = it.how_fast }
+
+def along(vec3 a, vec3 b) -> float { return a.x * b.x + a.y * b.y + a.z * b.z }
+
+def pull(float dt) {
+    in order springs as s {
+        a = -1
+        b = -1
+        find balls as one at i named s.kind, s.number { a = i } otherwise { }
+        find balls as one at i named s.other_kind, s.other_number { b = i } otherwise { }
+        when a >= 0 and b >= 0 {
+            apart = balls.b.place - balls.a.place
+            far = root(along(apart, apart))
+            when far > 0 {
+                way = apart / far
+                faster = along(balls.b.speed - balls.a.speed, way)
+                hard = ((far - s.long) * s.strong + faster * s.slow) * dt
+                balls.a.speed = balls.a.speed + way * (hard * balls.a.light)
+                balls.b.speed = balls.b.speed - way * (hard * balls.b.light)
+            }
+        }
+    }
+}
+
+// Two that touch. What they weigh together times how fast they come decides what each gets, so nothing is lost in between
+def hit(int i, int j, bool tells) {
+    a = balls.i
+    b = balls.j
+    apart = b.place - a.place
+    far = root(along(apart, apart))
+    deep = a.half.x + b.half.x - far
+    light = a.light + b.light
+    when deep > 0 and light > 0 {
+        way = vec3(0, 1, 0)
+        when far > 0 { way = apart / far }
+        coming = along(a.speed - b.speed, way)
+        when coming > 0 {
+            bounces = a.bounce * b.bounce
+            hard = coming * (1 + bounces) / light
+            balls.i.speed = a.speed - way * (hard * a.light)
+            balls.j.speed = b.speed + way * (hard * b.light)
+            when hard > 0.01 {
+                spot = a.place + way * a.half.x
+                announce bump(a.kind, a.number, b.kind, b.number, spot, hard)
+                announce bump(b.kind, b.number, a.kind, a.number, spot, hard)
+            }
+        }
+        // And out of each other, the lightest the most. Not all at once, or a pile would shake
+        when deep > 0.001 {
+            out = way * ((deep - 0.001) * 0.6 / light)
+            balls.i.place = a.place - out * a.light
+            balls.j.place = b.place + out * b.light
+        }
+    }
+}
+
+def update() {
+    dt = step / as_float(pieces)
+    count k below pieces {
+        // Half of the fall before and half after it moved: then a throw is exactly the curve that it should be
+        each balls as it where it.light > 0 { speed = it.speed + falls * (dt / 2) }
+        pull(dt)
+        each balls as it { place = it.place + it.speed * dt }
+        in order touching balls as a at i and b at j { hit(i, j, true) }
+        each balls as it where it.light > 0 { speed = it.speed + falls * (dt / 2) }
+    }
+}

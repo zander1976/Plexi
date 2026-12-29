@@ -51,9 +51,36 @@ declaration says *where*, and changing *where* cannot change the answer.
 
 Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `python/prove.py`. The older games need SDL2. Village, keg, jam, orcs, fireflies and learn need nothing else on a Mac, and elsewhere raylib. `python/measure.py` also counts cache
 misses if valgrind is installed. `SELFHOST.md` tells how far tiny in tiny is: compiler, slow machine
-and WebAssembly writer are all in tiny and make themselves, but no games yet.
+and WebAssembly writer are all in tiny and make themselves. The C writer also makes one whole game, `examples/cellar`.
 `TUTORIAL.md` explains the language from the beginning, and `python/tests/test_tutorial.py` checks every example in it.
 `LEARNED.md` is what building games taught us, and what hurts most.
+
+## What each part is
+
+What it is, what it is meant for, and what you can take with you to any other language. The long version of the last column is in [Thinking](THINKING.md).
+
+| part | what it is | meant for | take with you |
+|---|---|---|---|
+| More than one file | A file owns its memory and its functions | programs that are too big for one head | only one piece of code changes a thing. All others ask |
+| Files run by themselves | The clock of a game, made for you | not writing the same loop in every game | equal steps of time. Then a slow computer gives the same game |
+| Messages | A layout on its way to another file | changing what is not yours | let messages arrive at a fixed moment, and nobody has to be first |
+| Keep everything on a tape | All that came in, written down | finding a mistake that happens once a week | if all input goes through one door, you can play any day again |
+| With somebody else | The same game on two computers | two players | send what people press, and not where everything is. That needs the same answer everywhere |
+| Stories | Code that waits, and is a row in memory while it does | everything that takes longer than one moment | do not build a machine of states by hand if your language has `async` |
+| Each | All rows at once, and each only changes itself | worlds, and many cores | read the old, write the new, and you need no lock |
+| Bits and tables (in Rules) | Facts and switches as data | animations, weapons, maps | a table is easier to check than ten `if`s |
+| On the GPU | The same `each`, on thousands of small cores | a hundred thousand of something | the trip there and back costs more than small work |
+| At the same time | `together`, for files | using all cores without thinking of them | copy what others look at, and then let everybody go |
+| Touching | Who is close to whom, found quickly | bodies that bump | put things in a grid by place. Do not compare everybody with everybody |
+| Names that last | A number for a thing, also when rows move | "the orc that hit me" | keep a name, not a pointer. A name can say that it is gone |
+| Outside | The door to C | windows, sound, network, and code that you tuned | keep the door small, and all that comes in can be on a tape |
+| Packages, and more than one way to do something | A folder somebody else can use, and which way is best for you | not making everything yourself | say what you want, and let the way be a choice |
+| Contests, and more than one way to win | Many ways under one contract, measured | finding out what is really quick | there is no best. There is quickest, smallest, and least work |
+| The slow machine | A processor that counts, and a cache you can look into | seeing why a line is slow | most of the time is waiting for memory |
+| Promises | What has to be true, checked while you play, and proven if possible | mistakes that you cannot see | an `assert` at the place where it goes wrong saves an evening |
+| When two things meet | A rule in a third file, about two others | wolves and sheep that do not know each other | what is about two things belongs to neither |
+| The report | What each line costs, and which memory it waits for | the day it is too slow | measure before you change something |
+| How long memory lives | Memory for a level, a step, or for ever | everything that ends | what ends together lives together |
 
 ## Change a game while you play it
 

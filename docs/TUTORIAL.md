@@ -3,9 +3,12 @@
 This goes from the first number to a game in 3D. You do not have to know how to program. Every example in here is really run by
 `python/tests/test_tutorial.py`, and every answer behind `//` is checked. So if this text is wrong, a test fails.
 
-Each part ends with **To think about**: what we chose, what that costs, and what could still be different.
+Each part begins with what it is for. Many have a **To think about**: what we chose, what that costs, and what could still be different.
+And each ends with **Take with you**: what is still true when you write C, Python, Rust or anything else tomorrow.
 
 ## 1. A question
+
+*For everything that you want to know. Most of a program can be questions, and those are the easy part: you can try one without the rest.*
 
 A recipe says what goes in and what comes out. So does this:
 
@@ -30,7 +33,11 @@ nothing in the world changes. The same question with the same world always has t
 **To think about.** 7 apples for 2 people is 3 each and 1 left, like children learn it. Many languages do that too, but below zero
 they do something odd: there -1 / 8 is 0. Here it is -1, so a map does not have a double street at zero.
 
+**Take with you.** Keep what you ask apart from what you change. A function that only answers can be tried, moved, kept and run on another core, in every language. Look at your own code: which functions could be like that, and are not?
+
 ## 2. When, and how often
+
+*For answers that depend on something, and for work that is done more than once.*
 
 ```tiny
 def bigger(int a, int b) -> int {
@@ -70,7 +77,11 @@ is gone after the `}`.
 **To think about.** `count` decides how far it goes before it begins, so it always ends. `repeat until question { }` can go on forever.
 Should a language make you say which of the two you want? Here you do, just by the word you pick.
 
+**Take with you.** If you know how often, say how often. A loop with a clear end cannot hang, and both the reader and the compiler know more.
+
 ## 3. Things
+
+*For numbers that belong together. A place is three numbers, and nobody wants to give them away one by one.*
 
 A layout says what a thing is made of. That is the same as a form with empty lines.
 
@@ -106,7 +117,11 @@ thing behind your back. `who.drunk()` is only another way to write `drunk(who)`.
 **To think about.** Classes put what a thing is and what it can do in one box, and then you need rules for who may open it. Here a file
 is the box. It has the layouts, the memory and the functions about one subject, and that is all there is.
 
+**Take with you.** Copy small things. In most languages, two names for one thing is where the hard mistakes live. And a copy of 16 bytes is often quicker than going to look for the original.
+
 ## 4. Memory
+
+*For what has to be there in the next moment. This is the only place where anything stays.*
 
 Questions remember nothing. What stays is in memory, and you say what is there before anything runs:
 
@@ -154,7 +169,11 @@ other. Its address is known before the program runs. `./tiny layout GAME` prints
 **To think about.** You have to say how many there can be. That feels like a limit, but a computer has one too. Here you meet it as a
 clear message, and not as a game that gets slower and then stops.
 
+**Take with you.** Ask of every list: how many can there be, really? If you know, ask for all of it once, at the start. That is quicker, it can never run out halfway, and you find out on the first day and not on the last.
+
 ## 5. What it says, and how it is found
+
+*For speed. First make it right, and then say how it is kept. Nothing else has to change.*
 
 This is the main idea. The code says *what*. Memory says *how it is kept*, and changing that can never change an answer.
 
@@ -201,7 +220,11 @@ honey_of(77)            // -1
 Take all three away, and the answers are the same. It only takes longer. That is also why a computer, or an LLM, may try what is
 fastest: it cannot break your game. `./tiny evolve GAME` does that.
 
+**Take with you.** Memory is slow and the processor is not, so what lies next to what matters more than how clever the code is. In C, C++ or Rust, try one array for each field when a loop only looks at one of them. In Python, that is what numpy does.
+
 ## 6. All at once
+
+*For worlds in which much happens at the same moment. And for all the cores of your computer, that mostly do nothing.*
 
 A formula in mathematics has no order. "Every bee flies a little to the closest other bee" is true for all of them at the same time.
 
@@ -271,7 +294,11 @@ total                   // 60
 
 What if one is longer? Stopping at the end of the shortest would be easy, and it would hide a mistake. So the program stops, and says which list has how many.
 
+**Take with you.** Read the old world, write the new one. With two copies nobody needs a lock, in any language. It also takes away the kind of mistake that you only see on Tuesdays.
+
 ## 7. Files that talk
+
+*For programs that are too big to keep in your head. You only have to know one file, and what it says to others.*
 
 A file owns its memory. Everybody can read it, and only the owner changes it. If you want something from another file, you tell it.
 
@@ -390,7 +417,11 @@ There are two functions called `strength` here. What you give says which one is 
 **A trap.** A message arrives one step later. If a wolf bites because `rules` saw that he is hungry, `rules` sees it again in the next step, and he bites
 twice. So let the one who owns the answer decide: tell the wolf that he *can* bite, and he tells the sheep. We made this mistake twice in one evening.
 
+**Take with you.** Everything has one owner. If only one piece of code can change something, you know where to look when it is wrong. And if messages arrive at a fixed moment, it does not matter who was first.
+
 ## 8. Things that take time
+
+*For everything that is a series of moments: opening a door, a fight between two orcs, a talk with an innkeeper.*
 
 ```tiny
 // main.tiny
@@ -435,7 +466,11 @@ orcs.mood               // 2
 A story is written like a recipe: do this, wait, do that. While it waits, everything else goes on. A story that runs is one item in
 memory. So you can count them, find one, stop one, and save the game in the middle of a sentence.
 
+**Take with you.** If you have a variable called `state` and a big `switch`, you are writing a story by hand. Many languages have something for that: `async`, generators, coroutines. If yours can also save one halfway, use it.
+
 ## 9. How long memory lives
+
+*For things that end: a level, a round, one step.*
 
 ```tiny
 // main.tiny
@@ -490,7 +525,11 @@ every single thing.
 **To think about.** A menu and a level are never there together, so they could use the same bytes. The compiler could see that by
 itself, or you could say so. That is not built yet.
 
+**Take with you.** Put together what ends together, and then throw it away in one go. In C that is called an arena, and it is most of what you need instead of `free`.
+
 ## 10. Promises
+
+*For what has to be true, always. You write it once, where you can see it, and the computer watches.*
 
 ```tiny
 def between(float x, float low, float high) -> float {
@@ -548,7 +587,11 @@ old. `./tiny contract GAME` prints them for all files: a whole game on one page,
 And the promise can be proven. Only `bank` can change the memory of `bank`, so nobody has to look at the rest of the game. Try it without
 `it.amount > 0`: `python/prove.py` shows a number that breaks it.
 
+**Take with you.** Write what you expect as an `assert`, at the top of the function. It costs a line, and it finds the mistake where it is made, and not an hour later somewhere else.
+
 ## 11. Moving in three dimensions
+
+*For games in 3D, and for everything that hangs on something else: a hand on an arm, a moon around a planet.*
 
 A `mat4` says where something is and how it stands. Its columns have names: `right`, `up`, `back` and `place`.
 
@@ -574,7 +617,11 @@ A turn is a whole turn: 0.5 is half around. The hand comes along with the gnome,
 
 `examples/village` is a whole game made like this, and `examples/learn` uses only what is in parts 1 to 6 to build a network that learns.
 
+**Take with you.** Every engine does it with this same matrix. If something stands in the wrong place, look at the four columns: they are just three directions and a place.
+
 ## 12. Down to the machine
+
+*For the day when it is too slow, or when you just want to know.*
 
 Nothing here is far from what the processor does. A layout is bytes after each other. A group is an array, or one array for each field.
 `each` is a loop, cut in pieces for the cores. You can look at every step:
@@ -587,7 +634,74 @@ And if something is still too slow, there is a door: `outside` calls C, and so a
 
 Why is one line fast and another slow? `./tiny lessons` lets you guess first, and then measures it on your own computer. It is about C as much as about tiny.
 
-## 13. Read a game
+**Take with you.** Measure first. Everybody guesses wrong about what is slow, and we did too, many times: see [Learned](LEARNED.md).
+
+## 13. Rules in a table
+
+*For everything that is a list of facts: what an animation does next, what a weapon costs, which wall is where. Facts are easier to read, to change and to check than code.*
+
+```tiny
+constant can_open  = bit(0)
+constant can_burn  = bit(1)
+
+layout state {
+    int wait                                    // this many steps
+    int next                                    // and then this row
+    int can
+}
+
+table states of state {
+    asleep = 3, awake, 0
+    awake  = 1, angry, can_open
+    angry  = 2, asleep, can_open with can_burn
+}
+
+memory {
+    now  = int
+    left = int
+}
+
+def step() {
+    at = now
+    left = left - 1
+    when left < 0 {
+        row = states.at.next
+        now = row
+        left = states.row.wait
+    }
+}
+
+def burns(int which) -> bool { return states.which.can has can_burn }
+```
+
+```ask
+states.angry.wait       // 2
+burns(awake)            // false
+burns(angry)            // true
+```
+
+```do
+step()
+step()
+step()
+```
+
+```ask
+now                     // 2
+now == angry            // true
+```
+
+A table is there before the program begins, and it never changes. The name of a row is its number, so one row can speak of another. `bit(1)` is one switch out
+of 32 in a single int, `with` puts switches together, and `has` asks for them.
+
+**To think about.** Doom keeps all its monsters like this: one long table of states, and a few lines of code that walk through it. The table is the game, and
+the code is only the clock. When is a table better than code, and when does it become a bad language of its own?
+
+**Take with you.** Before you write the fifth `if` that looks like the other four, make a table. It works in every language. In C it is a `static const` array.
+
+## 14. Read a game
+
+*For everyone who cannot see the screen: a test, a computer that plays, or a person who only reads.*
 
     ./tiny read examples/meadow 60
 
@@ -604,3 +718,5 @@ wound(bitten(3))        // 3
 ```
 
 Moves are lines with a time, like `2 tell gnomes send(chops, 60, vec3(5, 0, 12))`. So a person, or an AI, can play by reading and writing.
+
+**Take with you.** If a program can say in words what happened, you can test it, search in it, and ask somebody for help. A line in a log that says what it means is worth more than a hundred numbers.

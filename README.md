@@ -25,7 +25,7 @@ when beer announces spilled as it {                     // files talk with messa
 - The same input gives the same game. So the compiler can **record any game on a tape** and play it again exactly, without the game knowing. It can also tell from which
   frame on, and in which memory, a changed program does something else.
 - Change a game while you play it. Prove that a function keeps its promise. See what each line waits for.
-- A part of the compiler, the machine that runs it slowly, and the one that writes WebAssembly are written in tiny, and make themselves.
+- Tiny is written in tiny: a compiler that builds a whole game, the machine that runs it slowly, and the one that writes WebAssembly. They make themselves.
 
 ## Try it
 
@@ -67,7 +67,7 @@ You need a C compiler and Python 3.11 or newer. A Mac needs nothing else. On Lin
 
 ## What it cannot do yet
 
-It is young. The compiler in tiny knows only a part of the language, so games still need the one in Python. The GPU only works on a Mac. There is no Windows version.
+It is young. The compiler in tiny knows most of the language, and one of the games: `./tiny selfhost play examples/cellar` is the same game, to the last bit. The other games still need the one in Python. The GPU only works on a Mac. There is no Windows version.
 Most of it was only tried on one computer.
 
 ## Tests

@@ -60,8 +60,8 @@ Everything below follows from that. The order is: what you write, what may be ch
 
 ## 5. Meaningful things made with it
 
-- **A compiler for a part of tiny, written in tiny** (`selfhost/`). It compiles itself, and gives the same again. From a seed of C that it made itself, it needs only a C compiler, and no Python.
-  Without recursion and without a tree. It cannot compile the games yet. See SELFHOST.md.
+- **A compiler for most of tiny, written in tiny** (`selfhost/`). It compiles itself, and gives the same again. From a seed of C that it made itself, it needs only a C compiler, and no Python.
+  Without recursion and without a tree. It also compiles a whole game, `examples/cellar`, and that plays the same as the one that Python makes, to the last bit. See SELFHOST.md.
 - **A tape of everything that comes in**, made by the compiler and not by the game. It plays any game again to the last bit, and says from which frame and in which memory a changed program is different. See the reference.
 - **A game for two computers that only sends buttons**, because the same question has the same answer everywhere.
 - **The full circle.** The slow machine and a WebAssembly writer are in tiny too. WebAssembly runs the slow machine, that runs the compiler, that makes a real program, that makes the same again.

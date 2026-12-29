@@ -91,6 +91,10 @@
 - A machine that rounds down needs no more than a shift to divide by 8. One that rounds to 0, like C, needs two steps more.
 - WebAssembly forgets what memory is called. That is fine to travel with, and bad to tune with.
 - Writing the same compiler twice finds mistakes in the first one: the Python parser fell over a `{` without a `}`.
+- When files run together, a function can run in three ways: alone, in its own turn, or asked by somebody else about how it was. The first compiler copies its tree for that. The one in tiny has
+  no tree, so it reads the same words again with one number changed. That was less work, and it was right the first time.
+- Who has to be copied is only known after everything was read. So a program with `together` is compiled twice: once to find out, and once to keep. Simple, and it costs less than a second.
+- A whole game is a better test than twenty small ones. The cellar found three things that no small program had asked for: an empty `hero` as a value, `bool(true)` in memory, and the names of types for C.
 
 ## What hurts, from most to least
 1. **Two files that know the same orc.** Solved with `named by`. Physics knows where he is, `orcs` knows how drunk he

@@ -332,6 +332,9 @@ class Lower:
         values = self.fit(self.value(node.value), self.whole.flat(node.value.type), self.whole.flat(target.type))
         self.write(target.memory, self.index(target), values, target.fields)
 
+    def do_droplast(self, node):
+        self.step("setcount", [node.memory, self.one("sub", self.one("count", node.memory), "1")])
+
     def do_clear(self, node):
         self.step("setcount", [node.memory, "0"])
 

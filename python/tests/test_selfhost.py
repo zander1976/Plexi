@@ -131,6 +131,43 @@ def start() {
 """
 
 
+LAST = """layout place { int x
+    int y }
+memory { waiting = room for 500 place, packed by field
+  numbers = room for 10 int
+  seen = 400 int
+  out = room for 9000 byte }
+def visit(int x, int y) {
+    when x >= 0 and y >= 0 and x < 20 and y < 20 {
+        at = y * 20 + x
+        when seen.at == 0 and rest(x * 7 + y * 3, 5) != 0 {
+            seen.at = 1
+            add place(x, y) to waiting } } }
+def start() {
+    visit(1, 0)
+    steps = 0
+    repeat until count(waiting) == 0 {
+        take last of waiting as here {
+            visit(here.x + 1, here.y)
+            visit(here.x - 1, here.y)
+            visit(here.x, here.y + 1)
+            visit(here.x, here.y - 1)
+            steps = steps * 3 + here.x * 20 + here.y }
+    }
+    take last of numbers as n { add "wrong" to out }
+    take last of numbers as n { add "wrong" to out } otherwise { add "empty " to out }
+    add 65 to numbers
+    add 66 to numbers
+    take last of numbers as n { add as_byte(n) to out
+      take last of numbers as m { add as_byte(m) to out }
+    } otherwise { add "wrong" to out }
+    in order seen as s { add as_byte(48 + s) to out }
+    count k below 4 { add as_byte(both_bits(shifted(steps, -8 * k), 255)) to out }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+
 SHOW = """
 memory { out = room for 90000 byte }
 def show(int n) {
@@ -285,6 +322,11 @@ class SelfHost(unittest.TestCase):
     def test_tables(self):
         self.assertIn(b"#.#\n\xc8..#", self.everywhere(TABLES))
 
+    def test_take_last(self):
+        """A row that waits, and the last one goes first."""
+        out = self.everywhere(LAST)
+        self.assertTrue(out.startswith(b"empty BA01"), out)
+
     def test_numbers(self):
         """A number in the source is the float that is closest to it, exactly, and not nearly."""
         luck, to_wasm = random.Random(5), selfhost.wasm_writer(self.b)
@@ -350,7 +392,7 @@ def each_number() {
                            (6, "def g() { h() }\ndef h() { g() }"), (6, "def g() -> int { return g() }"), (6, "def g() { map.3.nope = 1 }"), (6, "def g() { when 1 { } }"),
                            (7, "def g() -> int {\n t = 5\n return 1 }"), (6, "def g() { add 0.5 to r }"), (6, "def g() { add 1 to map }"), (6, "def g() { t = 1 + true }"),
                            (6, "def g() { x = (1 + 2 }"), (6, "def g() { t = 1 +* 2 }"), (6, "def g() { map = 3 }"), (6, "def f(int b) -> int { return b }"), (6, "def g() { each map as me { t = 1 } }"),
-                           (6, "def g() -> int { x = 1 }"), (6, "hello"), (6, "def g() { stop 3 }"), (6, "def g() {"), (6, "def g() { t = \"a\" }"), (6, "def g() { $ }"), (7, "def g() { when true { z = 1 }\n t = z }"), (6, "def g() { when = 1 }"), (6, "layout q { int memory }"), (6, "constant c = bit(32)"),
+                           (6, "def g() -> int { x = 1 }"), (6, "hello"), (6, "def g() { stop 3 }"), (6, "def g() {"), (6, "def g() { t = \"a\" }"), (6, "def g() { $ }"), (7, "def g() { when true { z = 1 }\n t = z }"), (6, "def g() { when = 1 }"), (6, "layout q { int memory }"), (6, "constant c = bit(32)"), (6, "def g() { take last of map as m { } }"), (6, "def g() -> int { take last of r as m { }\n return 1 }"),
                            (6, "table e of int { 1 }\ndef g() { e.0 = 2 }"), (6, "table e of p { 1, 2, 3 }"), (6, "table e of p { 1 }"), (6, "table e of int { 0.5 }"), (6, "table e of byte { 256 }"),
                            (7, "constant a = 3\ntable e of int { a = 1 }"), (6, "table e of int { t }"), (6, "table e of p { 1, 2 }\ndef g() { each e { n = 1 } }"), (6, "table map of int { 1 }"), (6, "def g() { t = 1 with 0.5 }"), (6, "def g() { when true has 1 { } }"),
                            (6, "memory { s = room for 3 byte }\ndef g() { add quote with 256 to s }")):

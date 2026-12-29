@@ -330,6 +330,29 @@ memory { t = int }
                       "table e of int { again = 1\n again = 2 }": "already taken", "def f() { load states from \"x\" otherwise { } }": "never changes", "def f() { clear states }": "never changes",
                       "def f() -> int { return states.3.wait }": "3 items"}, code.replace("PACKING", "item"))
 
+    def test_take_last(self):
+        code = """layout place { int x
+            int y }
+            memory { waiting = room for 9 place, packed by PACKING, named by x
+                total = int }
+            def fill() { count i below 5 { add place(i, i * 10) to waiting } }
+            def go() -> int { return total }
+            def work() {
+                take last of waiting as here { total = total * 100 + here.y } otherwise { total = -total }
+                find waiting as w named 4 { total = 9999 }
+            }"""
+        self.says(code, 't_fill(); t_work(); printf("%d ", t_go()); t_work(); printf("%d ", t_go()); t_work(); t_work(); t_work(); t_work(); printf("%d %d", t_go(), t_waiting_count());', self.last_total())
+        self.refuses({"def f() { take last of one as o { } }": "always has 3 items", "def f() -> int { take last of r as o { }\n return 1 }": "cannot change memory",
+                      "def f() { in order r as x { take last of r as o { } } }": "", "def f() { take last of r as o { o = 1.5 } }": "expected int"}, "memory { one = 3 int\n r = room for 3 int }\n")
+
+    @staticmethod
+    def last_total():
+        total, said = 0, []
+        for at, y in enumerate((40, 30, 20, 10, 0)):
+            total = (total * 100 + y + 2**31) % 2**32 - 2**31
+            said += [str(total)] * (at < 2)
+        return " ".join([*said, str(-total), "0"])
+
     def test_counting(self):
         self.says("""layout pair { int a
             int b }

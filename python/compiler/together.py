@@ -19,7 +19,7 @@ from .checker import find_all
 from .errors import CompileError
 
 READS = (meaning.Place, meaning.Count, meaning.Part, meaning.InOrder, meaning.InPairs, meaning.Find, meaning.Along)
-WRITES = (meaning.Remove, meaning.Clear, meaning.Reset, meaning.Add, meaning.AddText, meaning.Load, meaning.Each)
+WRITES = (meaning.Remove, meaning.Clear, meaning.DropLast, meaning.Reset, meaning.Add, meaning.AddText, meaning.Load, meaning.Each)
 
 
 def every_node(value):

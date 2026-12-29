@@ -42,6 +42,7 @@ constant block_count  = 7
 constant block_order  = 8
 constant block_file   = 9
 constant block_each   = 10
+constant block_last   = 11
 
 // What a path leads to
 constant to_nothing  = 0
@@ -1455,6 +1456,82 @@ def count_and_go(int row, int g, text how, int label) {
     jump(how, label)
 }
 
+// take last of waiting as here { } otherwise { }
+def begin_last() {
+    may_change()
+    forward()
+    forward()
+    expect("of")
+    group_name()
+    g = here.which
+    expect("as")
+    item = my.at
+    can_have_name(item)
+    forward()
+    new_labels(2)
+    after = my.labels - 1
+    end = my.labels
+    row = my.steps + 1
+    is_there = row + 1
+    my.steps = is_there
+    when g >= 0 {
+        when not groups.g.is_room { wrong("only a room can get smaller") }
+        say_register(row)
+        say("count ")
+        say_part(groups.g.start, groups.g.length)
+        end_row()
+        say_register(is_there)
+        say("lt 0 %")
+        say_number(row)
+        end_row()
+        say("    unless %")
+        say_number(is_there)
+        say(" go ")
+        say_label(after)
+        end_row()
+        say_register(row)
+        say("sub %")
+        say_number(row)
+        say(" 1")
+        end_row()
+    }
+    open(block_last, 0, after, end, 0)
+    when g >= 0 {
+        type = groups.g.type
+        new_local(tokens.item.start, tokens.item.length, type)
+        get_item(item, g, type, row)
+        say("    setcount ")
+        say_part(groups.g.start, groups.g.length)
+        say(" %")
+        say_number(row)
+        end_row()
+    }
+    expect("{")
+}
+
+def say_register(int row) {
+    say("    %")
+    say_number(row)
+    say(" = ")
+}
+
+// one.start = get tokens.start %5     for every number in it
+def get_item(int item, int g, int type, int row) {
+    count k below width(type) {
+        begin_row()
+        say_part(tokens.item.start, tokens.item.length)
+        when type >= first_shape {
+            say(".")
+            say_field(type, k)
+        }
+        say(" = get ")
+        say_memory(g, k, 0, 0)
+        say(" %")
+        say_number(row)
+        end_row()
+    }
+}
+
 // in order tokens as one at i where one.kind == 3 { }
 def begin_order() {
     forward()
@@ -1490,19 +1567,7 @@ def begin_order() {
     when g >= 0 {
         type = groups.g.type
         new_local(tokens.item.start, tokens.item.length, type)
-        count k below width(type) {
-            begin_row()
-            say_part(tokens.item.start, tokens.item.length)
-            when type >= first_shape {
-                say(".")
-                say_field(type, k)
-            }
-            say(" = get ")
-            say_memory(g, k, 0, 0)
-            say(" %")
-            say_number(row)
-            end_row()
-        }
+        get_item(item, g, type, row)
     }
     when place >= 0 {
         new_local(tokens.place.start, tokens.place.length, type_int)
@@ -1825,6 +1890,18 @@ def close_block() {
         end_row()
     }
     when kind == block_when or kind == block_file { put_label(after) }
+    when kind == block_last {
+        choose {
+            when is_here("otherwise") {
+                go(end)
+                put_label(after)
+                forward()
+                expect("{")
+                open(block_file, 0, end, 0, 0)
+            }
+            otherwise { put_label(after) }
+        }
+    }
     when kind == block_choose { put_label(end) }
     when kind == block_case {
         go(end)
@@ -1901,6 +1978,7 @@ def statement() {
         when is_here("repeat") { begin_repeat() }
         when is_here("count") { begin_count() }
         when is_here("in") { begin_order() }
+        when is_here("take") and is_next("last") { begin_last() }
         when is_here("each") { begin_each() }
         when is_here("add") { do_add() }
         when is_here("clear") { do_clear() }

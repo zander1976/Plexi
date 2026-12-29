@@ -414,7 +414,7 @@ class Follower:
                     variables.add(node.item)
                 elif isinstance(node, meaning.SetPlace):
                     groups.add(node.target.memory)
-                elif isinstance(node, (meaning.Add, meaning.AddText, meaning.Remove, meaning.Clear, meaning.Reset, meaning.Load, meaning.Each)):
+                elif isinstance(node, (meaning.Add, meaning.AddText, meaning.Remove, meaning.Clear, meaning.DropLast, meaning.Reset, meaning.Load, meaning.Each)):
                     groups.add(node.memory)
                 elif isinstance(node, meaning.Call) and node.name not in seen:
                     seen.add(node.name)
@@ -530,6 +530,8 @@ class Follower:
                 self.know(z3.Not(here))
             elif isinstance(node, meaning.Clear):
                 names[GROUP + node.memory] = {**names[GROUP + node.memory], "count": number("0", "int")}
+            elif isinstance(node, meaning.DropLast):
+                names[GROUP + node.memory] = {**names[GROUP + node.memory], "count": names[GROUP + node.memory]["count"] - 1}
             elif isinstance(node, meaning.Reset):
                 names[GROUP + node.memory] = self.at_first(node.memory)
             elif isinstance(node, (meaning.Load, meaning.Save)):

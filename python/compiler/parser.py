@@ -406,11 +406,29 @@ class Parser:
             return tree.Choose([self.case()], [], line)
         if self.accept("choose"):
             return self.choose(line)
+        if self.now.text == "take" and self.after.text == "last" and self.tokens[self.at + 2].text == "of":
+            return self.take_last(line)
         if self.now.text in ("wait", "take") and self.now.kind == "name":
             if self.in_story:
                 return self.wait(line) if self.now.text == "wait" else self.take(line)
             raise CompileError(line, f"only a story can {self.now.text}, because it takes time")
         return self.change(line)
+
+    def take_last(self, line):
+        """take last of waiting as here { } otherwise { }. It is a when, and in it: here = the last one, and there is one less."""
+        for _ in range(3):
+            self.next()
+        group = self.memory_name()
+        self.expect("as")
+        item = self.name("a name for the last one").text
+        body, otherwise = self.block(self.statement), []
+        if self.now.text == "otherwise" and self.now.kind == "keyword":
+            self.next()
+            otherwise = self.block(self.statement)
+        row, count = f"{item}_last_", tree.Count(group, line, False)
+        ready = [tree.Assign(tree.Path([row], line), tree.Binary("-", count, tree.Number("1", False, line), line), None, line),
+                 tree.Assign(tree.Path([item], line), tree.Path([*group.split("."), row], line), None, line), tree.DropLast(group, line)]
+        return tree.Choose([(tree.Binary(">", count, tree.Number("0", False, line), line), ready + body)], otherwise, line)
 
     def count_up(self, line):
         self.next()

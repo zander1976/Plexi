@@ -787,6 +787,16 @@ class FunctionChecker:
             self.resizes(name)
             self.result.shrinks.add(name)
             return meaning.Clear(name)
+        if isinstance(node, tree.DropLast):
+            self.only_mine(node.line, "it can only change itself")
+            self.changes_memory(node.line)
+            name, group = self.group_named(node.group, node.line)
+            self.must_be_mine(name, node.line)
+            if not group.is_room:
+                raise CompileError(node.line, f"'{node.group}' always has {group.count} items. Only a 'room for' can get smaller")
+            self.resizes(name)
+            self.result.shrinks.add(name)
+            return meaning.DropLast(name)
         if isinstance(node, tree.CountUp):
             return self.count_up(node)
         if isinstance(node, tree.Repeat):

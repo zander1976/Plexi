@@ -158,6 +158,11 @@ class Clear:
 
 
 @dataclass
+class DropLast:         # one less, and somebody asked already if there is one
+    memory: str
+
+
+@dataclass
 class Reset:            # as it was when the program began
     memory: str
 

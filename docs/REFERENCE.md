@@ -652,6 +652,9 @@ functions of its own, and what is called is known before the program runs.
   stops the program with the line, and `python/prove.py` can show that it never happens.
 - `choose` runs the first `when` that is true, and needs an `otherwise`. A single `when` can stand alone.
 - `repeat until question { }` asks before every round. Nothing stops it if the answer is never yes. To count, use `count`.
+- `take last of waiting as here { } otherwise { }` takes the last one off a room: in the `{ }` it has a name, and there is one less. If it was empty, the
+  `otherwise` runs, if there is one. With `repeat until count(waiting) == 0` this does what other languages do with a function that calls itself: what still has to
+  be done waits in memory, where you can see it.
 - `clear touches` empties a group.
 - `part(source, start, length)` looks at bytes without copying. It can only be compared, or given
   to a function that returns a value, so it can never outlive what it looks at.

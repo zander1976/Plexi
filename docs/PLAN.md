@@ -4,7 +4,7 @@ What we are working on, in order. Ticked means: built, tested, and saved in git.
 
 - [x] 1. Bits as words: `has`, `with`, `without`
 - [x] 2. Tables in the source: `table states of state { ... }`
-- [ ] 3. Take the last one off a row: `take last of waiting as here { } otherwise { }`
+- [x] 3. Take the last one off a row: `take last of waiting as here { } otherwise { }`
 - [ ] 4. A picture from memory on the screen: `raylib.picture`. Python only, our own compiler cannot build games yet
 - [ ] 5. A room of our own, `examples/cellar`: each column of the screen asks for its wall
 - [ ] 6. Monsters in the cellar: a table of states, all thinking at once, and sound that spreads

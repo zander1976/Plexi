@@ -178,6 +178,12 @@ class Clear:            # clear touches
 
 
 @dataclass
+class DropLast:         # one less in this room. Part of take last, see parser.py
+    group: str
+    line: int
+
+
+@dataclass
 class Repeat:           # repeat until question { ... }, the question comes first every time
     until: object
     body: list

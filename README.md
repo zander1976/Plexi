@@ -58,10 +58,11 @@ You need a C compiler and Python 3.11 or newer. A Mac needs nothing else. On Lin
 ## Read
 
 1. [Tutorial](docs/TUTORIAL.md): learn it, one step at a time
-2. [Reference](docs/REFERENCE.md): all rules and tools
-3. [Vision](docs/VISION.md): all ideas on one page, and which of them really work
-4. [Tiny in tiny](docs/SELFHOST.md): how far it is on its own feet
-5. [Learned](docs/LEARNED.md): what went wrong, and what that taught us. [Proofs](docs/PROOFS.md) and [other languages](docs/LANGUAGES.md) are about just that
+2. [Thinking in memory, cores and messages](docs/THINKING.md): what it is all for, and what to take with you to other languages
+3. [Reference](docs/REFERENCE.md): all rules and tools
+4. [Vision](docs/VISION.md): all ideas on one page, and which of them really work
+5. [Tiny in tiny](docs/SELFHOST.md): how far it is on its own feet
+6. [Learned](docs/LEARNED.md): what went wrong, and what that taught us. [Proofs](docs/PROOFS.md) and [other languages](docs/LANGUAGES.md) are about just that
 
 ## What it cannot do yet
 

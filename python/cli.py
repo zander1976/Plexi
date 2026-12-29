@@ -34,7 +34,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 PYTHON = HERE / "python"
 TESTS = PYTHON / "tests"
-QUICK = ["stats", "package", "tape", "physics"]            # a few seconds each
+QUICK = ["cli", "stats", "package", "tape", "physics"]            # a few seconds each
 TIMING = ["report", "machine", "evolve", "contest", "gpu", "live", "net", "game"]       # they need the computer for themselves, or look at the clock
 AS_IT_IS = {"layout", "contest", "evolve", "improve", "lessons", "machine", "measure", "prove", "read", "report", "selfhost", "vm", "web", "contract", "package"}
 
@@ -43,9 +43,11 @@ START = """// Move with the arrows. Change something in here while you play, and
 use raylib
 
 memory {
-    here = vec3(400, 300, 0)
+    here = vec3
     over = bool
 }
+
+def start() { here = vec3(400, 300, 0) }
 
 def listen() {
     over = raylib.wants_to_stop()

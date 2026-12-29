@@ -106,7 +106,7 @@ one person and an AI have used it. So that is not known.
 
 ## What hurts now
 
-1. Constants are the same for all files. The language model could not have a constant `size`, because a package had a variable with that name. This cost the most time today.
+1. ~~Constants are the same for all files.~~ Repaired on 29 December: a constant belongs to its file, and `level.size` says which one is meant.
 2. `each` cannot write somewhere else, only in itself. Sorting on the GPU needs exactly that, and so the GPU was 17 times slower than the best way on the cores.
 3. No layout with a size of its own. The three layers of the language model are one long list, and the places in it are worked out by hand.
 4. A program for another computer than a Mac has no GPU.

@@ -73,7 +73,7 @@ Built on 29 December. Orcs took the beer, and one or two gnomes carry it home. I
 What went wrong was worth more than what went right. One keg was counted twice: the cellar asked "who stands here?" about the start of the step, and the gnome asked after it had walked. When things happen at once, both sides
 have to ask **about the same moment**. That is true in every language with threads or a network.
 
-What the language did not make easy: all constants share one set of names, also with packages. And a field and a variable with one name still bite each other.
+What the language did not make easy: all constants shared one set of names, also with packages. That is repaired now: a constant belongs to its file. And a field and a variable with one name still bite each other.
 
 ## The plan
 

@@ -257,6 +257,17 @@ class Comfort(unittest.TestCase):
                       "def f() { and = 5 }": "expected a value", "def f() { where = 5 }": "expected a value"},
                      "constant k = 7\nlayout pair { int n }\nmemory { m = int }\n")
 
+    def test_a_constant_belongs_to_a_file(self):
+        files = {"main": "constant size = 3\nconstant step = 0.5\ndef go() -> int { return size * 1000 + a.size * 100 + a.all() + deep }",
+                 "a": "constant size = 5\nconstant deep = 7\ntable t of int { deep, main.size, b.lens\n last = 9 }\ndef all() -> int { lens = 1\n return size * 10 + lens + t.last - t.0 }",
+                 "b": "constant lens = 4\ndef size() -> int { return 1 }"}
+        self.says(files, 'printf("%d", t_go());', str(3 * 1000 + 5 * 100 + 5 * 10 + 1 + 9 - 7 + 7))
+        for code, message in (("def f() -> int { return much }", "say which one: a.much"), ("def f() -> int { return a.nothing }", "has no memory called 'nothing'"), ("constant x = 1\ndef x() { }", "already taken"),
+                              ("constant x = 1\ndef f() { x = 2 }", "already taken")):
+            with self.assertRaises(CompileError) as caught:
+                compile_text({"main": code, "a": "constant much = 1", "b": "constant much = 2"}, "t")
+            self.assertIn(message, str(caught.exception))
+
     def test_bits(self):
         code = """constant solid = bit(0)
             constant shot = bit(1)

@@ -29,7 +29,7 @@ CALLED = set(BASICS) | LIKE_CALLS          # what is written like a call, so no 
 
 
 class Checker:
-    """Layouts and constants are shared by all files. Memory and functions belong to the file they are in."""
+    """Layouts are shared by all files. Memory, functions and constants belong to the file they are in."""
 
     def __init__(self, programs):
         self.programs = programs        # {file: tree.Program}
@@ -71,12 +71,29 @@ class Checker:
 
     def own(self, file, name, line):
         full = self.full_name(file, name)
-        if name in self.constants or name in TYPES or full in self.programs:
+        if self.own_constant(file, name) or name in TYPES or full in self.programs:
             raise CompileError(line, f"the name '{name}' is already taken")
         self.claim(full, line)
         self.owners[full] = file
         self.shown[full] = name if file == "main" else f"{file}.{name}"
         return full
+
+    def own_constant(self, file, name):
+        """A constant of this file, or a word like newline that is one everywhere"""
+        return self.constants.get(name if name in VALUES else self.full_name(file, name))
+
+    def constant(self, file, name, line):
+        """step is the one of this file, and else the only one there is. level.size says which one is meant. None if there is none."""
+        other, dot, rest_of_name = name.partition(".")
+        if dot:
+            return self.constants.get(self.full_name(other, rest_of_name)) if other in self.programs else None
+        if self.own_constant(file, name):
+            return self.own_constant(file, name)
+        have = [other for other in self.programs if self.full_name(other, name) in self.constants]
+        if len(have) > 1:
+            raise CompileError(line, f"'{name}' is a constant in {have[0]} and in {have[1]}, so say which one: {have[0]}.{name}" if have[0] != "main" else
+                               f"'{name}' is a constant in main and in {have[1]}, so say which one: main.{name}")
+        return self.constants[self.full_name(have[0], name)] if have else None
 
     def find(self, file, name):
         """The full name of what this file calls `touches` or `physics.touches`."""
@@ -87,8 +104,8 @@ class Checker:
 
     def run(self):
         self.go_through(self.programs, self.add_file)
-        self.go_through(self.programs, lambda file: [self.add_constant(c) for c in self.programs[file].constants])
-        self.go_through(self.programs, lambda file: [self.name_rows(g) for g in self.programs[file].groups if g.rows])
+        self.go_through(self.programs, lambda file: [self.add_constant(file, c) for c in self.programs[file].constants])
+        self.go_through(self.programs, lambda file: [self.name_rows(file, g) for g in self.programs[file].groups if g.rows])
         self.add_layouts()
         self.go_through(self.programs, lambda file: [self.add_group(file, g) for g in self.programs[file].groups])
         self.go_through(self.programs, lambda file: [self.add_story(file, s) for s in self.programs[file].stories])
@@ -135,9 +152,13 @@ class Checker:
             if not (file.isascii() and file.replace("_", "").isalnum() and file[0].isalpha()) or file in ALWAYS | TYPES - set(matrix.LAYOUTS) | {"told"}:
                 raise CompileError(1, f"'{file}' cannot be used as a file name")
 
-    def add_constant(self, constant):
-        self.claim(constant.name, constant.line)
-        self.constants[constant.name] = self.number(constant.value)
+    def add_constant(self, file, constant):
+        full = self.full_name(file, constant.name)
+        self.shown.setdefault(full, constant.name)
+        if self.own_constant(file, constant.name) or constant.name in TYPES or full in self.programs or constant.name in self.programs:
+            raise CompileError(constant.line, f"the name '{constant.name}' is already taken")
+        self.claim(full, constant.line)
+        self.constants[full] = self.number(constant.value)
 
     def add_function(self, file, function):
         self.cannot_be_called(function.name, function.line)
@@ -303,19 +324,19 @@ class Checker:
             says.check(self.layouts, layout.fields, layout.says, layout.line)
             self.says[layout.name] = layout.says
 
-    def name_rows(self, table):
+    def name_rows(self, file, table):
         """The name of a row is a constant: its number. So a row can speak of one that comes later."""
         at = 0
         for name, line, values in table.rows:
             if name:
-                self.add_constant(tree.Constant(name, tree.Number(str(at), False, line), line))
+                self.add_constant(file, tree.Constant(name, tree.Number(str(at), False, line), line))
             at += self.items_in(table, values)
 
     @staticmethod
     def items_in(table, values):
         return sum(len(v.text) if isinstance(v, tree.Text) else 1 for v in values) if table.type in BASIC + ("vec3",) else 1
 
-    def add_rows(self, table):
+    def add_rows(self, file, table):
         """Of a layout, a line is one item. Of a number, every value is one, and a text is all its letters."""
         items = []
         for _, line, values in table.rows:
@@ -325,32 +346,33 @@ class Checker:
                 if isinstance(value, tree.Text) and table.type == "byte":
                     items += [meaning.Const(str(ord(letter)), "byte") for letter in value.text]
                 else:
-                    items.append(self.fixed_value(value, table.type, line))
+                    items.append(self.fixed_value(file, value, table.type, line))
         table.rows, table.count = items, len(items)
 
-    def fixed_value(self, node, kind, line):
+    def fixed_value(self, file, node, kind, line):
         """What is known before the program runs: a Const, or a list of those for a layout."""
-        if isinstance(node, tree.Path) and len(node.parts) == 1 and node.parts[0] in self.constants:
-            return self.fit(self.constants[node.parts[0]], kind, line)
+        known = self.constant(file, ".".join(map(str, node.parts)), line) if isinstance(node, tree.Path) and len(node.parts) <= 2 else None
+        if known:
+            return self.fit(known, kind, line)
         if isinstance(node, tree.Number):
             return self.fit(self.number(node), kind, line)
         if isinstance(node, tree.Unary) and node.op == "-":
-            value = self.fixed_value(node.value, kind, line)
+            value = self.fixed_value(file, node.value, kind, line)
             if isinstance(value, meaning.Const) and kind in NUMBERS:
                 return meaning.Const(value.text[1:] if value.text.startswith("-") else "-" + value.text, kind)
         if isinstance(node, tree.Text) and kind == "byte" and len(node.text) == 1:
             return meaning.Const(str(ord(node.text)), "byte")
         if isinstance(node, tree.Binary) and node.op in ("with", "without") and kind == "int":
-            a, b = (int(self.fixed_value(side, kind, line).text) for side in (node.left, node.right))
+            a, b = (int(self.fixed_value(file, side, kind, line).text) for side in (node.left, node.right))
             return meaning.Const(str(a | b if node.op == "with" else a & ~b), "int")
         if isinstance(node, tree.Call) and node.name == "bit" and len(node.args) == 1 and kind == "int":
-            which = int(self.fixed_value(node.args[0], "int", line).text)
+            which = int(self.fixed_value(file, node.args[0], "int", line).text)
             return meaning.Const(str(0 if not 0 <= which <= 31 else -(1 << 31) if which == 31 else 1 << which), "int")
         if isinstance(node, tree.Call) and node.name == kind and kind in self.layouts:
             fields = self.layouts[kind]
             if len(node.args) != len(fields):
                 raise CompileError(line, f"a {kind} has {len(fields)} fields, and here are {len(node.args)} values")
-            return [self.fixed_value(value, f.type, line) for value, f in zip(node.args, fields)]
+            return [self.fixed_value(file, value, f.type, line) for value, f in zip(node.args, fields)]
         raise CompileError(line, f"a table is made before the program runs, so this has to be a plain {kind}, or a constant")
 
     def add_group(self, file, group):
@@ -358,7 +380,7 @@ class Checker:
         if group.type != "byte":
             self.check_stored_type(group.type, group.line)
         if group.rows:
-            self.add_rows(group)
+            self.add_rows(file, group)
         if group.is_room:
             self.varies.add(name)
             if group.start is not None:
@@ -723,7 +745,7 @@ class FunctionChecker:
 
     def new_local(self, name, kind, line):
         # A function, a layout or a file is never written like a variable, so those can have the same name.
-        if name in self.locals or name in self.module.constants or name in TYPES - {"text", "byte"} or self.module.find(self.file, name) in self.module.groups:
+        if name in self.locals or self.module.own_constant(self.file, name) or name in TYPES - {"text", "byte"} or self.module.find(self.file, name) in self.module.groups:
             raise CompileError(line, f"the name '{name}' is already taken")
         self.locals[name] = kind
 
@@ -872,7 +894,7 @@ class FunctionChecker:
         return meaning.Choose([(meaning.Const("true", "bool"), [meaning.Add(name, made, call.line), one_more])], [])
 
     def step(self, line):
-        step = self.module.constants.get("step")
+        step = self.module.constant(self.file, "step", line)
         if step is None or step.type != "float":
             raise CompileError(line, "to wait, say how many seconds a step is, like: constant step = 0.0166667")
         return step
@@ -1643,13 +1665,16 @@ class FunctionChecker:
             if len(node.parts) == 1:
                 return local
             return self.inside(local, node.parts[1:], node.line)
-        if first in self.module.constants and len(node.parts) == 1:
-            return self.module.constants[first]
+        if len(node.parts) == 1 and self.module.own_constant(self.file, first):
+            return self.module.own_constant(self.file, first)
         name, rest = self.memory_at(node.parts)
         if name:
             self.can_read(name, node.line)
             self.module.reach(self.file, name, node.line)
             return self.memory_path(name, rest, node.line)
+        known = self.module.constant(self.file, ".".join(map(str, node.parts)), node.line) if len(node.parts) <= 2 else None
+        if known:
+            return known
         if first in self.module.programs and len(node.parts) > 1:
             raise CompileError(node.line, f"{first} has no memory called '{node.parts[1]}'")
         if first in self.module.layouts and first not in self.module.stories and len(node.parts) == 1:
@@ -1680,7 +1705,7 @@ class FunctionChecker:
             if self.locals[head] != "int":
                 raise CompileError(line, f"'{head}' is {self.locals[head]}, but an index must be int")
             return self.place(name, meaning.Local(head, "int"), rest[1:], line)
-        known = self.module.constants.get(head)         # states.stand.picture, where stand is a constant or the name of a row
+        known = self.module.constant(self.file, head, line)         # states.stand.picture, where stand is a constant or the name of a row
         if known and known.type == "int":
             if int(known.text) < 0:
                 raise CompileError(line, f"'{head}' is {known.text}, and the first item is 0")

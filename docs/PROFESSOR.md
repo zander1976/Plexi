@@ -56,7 +56,7 @@ Julia. I think the combination is new, and I am not sure of that.
 
 - The proofs about the language are by hand and not checked by a machine. The compiler is only tested.
 - Nobody besides me and an AI has written a program in it. So I do not know if it is easy.
-- No recursion, no text in variables, and names of constants are the same for all files.
+- No recursion, no text in variables.
 - A message arrives a step later. That is easy to forget, and it gave us the same mistake twice.
 - `python/prove.py` needs a minute for a file of 200 lines, and gives up on sums over a group.
 - An AI wrote most of the compiler, from my ideas and with my decisions.

@@ -99,7 +99,7 @@ A program is one file, or a folder with a `main.tiny`. `examples/pong` shows how
 - Everyone can read memory. Only the file it belongs to can change it.
 - A function with `->` can be called from anywhere. One that changes memory can only be called from its
   own file, or from main.
-- Layouts and constants are shared by all files.
+- Layouts are shared by all files. A constant belongs to its file, like memory: `size` is the one of this file, or else the only one there is. If two other files have one, say which: `level.size`.
 
 ## Files run by themselves
 

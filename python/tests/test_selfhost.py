@@ -312,6 +312,87 @@ def start() {
 }
 """
 
+# Something for every row, without saying how
+ROWS = """layout thing { vec3 place
+    vec3 speed
+    int life
+    int kind
+    bool is_big }
+memory {
+    all = room for 100 thing, packed by field
+    fixed = 7 thing
+    heights = 20 float
+    counts = room for 30 int
+    small = 5 byte
+    out = room for 9000 byte
+}
+constant limit = 3
+def far(vec3 a, vec3 b) -> float {
+    d = a - b
+    return d.x * d.x + d.y * d.y + d.z * d.z
+}
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def tell_it(vec3 v) {
+    number(as_bits(v.x))
+    number(as_bits(v.y))
+    number(as_bits(v.z))
+}
+def moved(vec3 p, vec3 v, float by) -> vec3 { return p + v * by }
+def total() -> int { return sum(all.life) + sum(fixed.life * 2) + sum(all.kind) }
+def looks_for(int wanted) -> int {
+    answer = -1
+    in order all as it at i where kind == wanted and life > 1 { answer = answer + i * it.life }
+    return answer
+}
+def show() {
+    in order all as one { tell_it(one.place)
+        number(one.life) }
+    in order fixed as one { tell_it(one.speed) }
+    in order heights as one { number(as_bits(one)) }
+    number(total())
+    tell_it(sum(all.place))
+    number(count(all))
+}
+def start() {
+    count i below 40 { add thing(vec3(as_float(i), as_float(i * i), 1), vec3(1, luck(i, 3), 0.5), rest(i * 7, 5), rest(i, 4), i > 20) to all }
+    count i below 7 { fixed.i.life = i * i }
+    all.place = moved(all.place, all.speed, 0.25)
+    all.life = all.life - 1 where is_big and life > limit
+    all.place.y = 100.0 / as_float(all.life) where life != 0
+    all.speed = vec3(0, 1, 0) where kind == 2
+    fixed.speed = vec3(1, 2, 3) * as_float(fixed.life)
+    heights = 4
+    heights = heights * 0.5 + sum(heights)
+    small = as_byte(9)
+    show()
+    remove all where life == 0 or place.x > 30.5
+    show()
+    find all as it at i where kind == 3 { number(i)
+        tell_it(it.place) } otherwise { number(-5) }
+    find all as it where life > 100 { number(1) } otherwise { number(-7) }
+    find all as it at i nearest far(it.place, vec3(9, 9, 9)) { number(i)
+        number(it.kind) }
+    find all as it at i where is_big nearest far(it.place, vec3(9, 9, 9)) { number(i) } otherwise { number(3) }
+    find counts as c { number(c) } otherwise { number(77) }
+    each fixed as f at i {
+        find all as it at k where it.life == i { life = it.kind + 100 + k } otherwise { life = -1 }
+        is_big = sum(all.life) > 40 and life > 100
+    }
+    number(looks_for(2))
+    number(sum(fixed.life))
+    in order fixed as f where is_big { number(f.life) }
+    remove fixed where life == -1
+    number(count(fixed))
+    clear fixed
+    add thing(vec3(1, 2, 3), vec3(1, 2, 3), 4, 5, true) to fixed
+    number(sum(fixed.kind) + count(fixed))
+    remove all where true
+    find all as it { number(1) } otherwise { number(2) }
+    number(sum(all.life))
+    save out to "out" otherwise { }
+}
+"""
+
 # Two files that both have kegs, size and width
 FILES = {"main": """layout spot { int x
     vec3 at
@@ -503,6 +584,10 @@ class SelfHost(unittest.TestCase):
         """vec3 and layouts in layouts are only numbers next to each other"""
         self.assertEqual(len(self.everywhere(NEST)), 5 * 37 + 2 * 12 + 3 * 12)
 
+    def test_rows(self):
+        """find, remove, sum, a field of all rows at once, and fields without anything in front behind where"""
+        self.assertGreater(len(self.everywhere(ROWS)), 1000)
+
     def test_files(self):
         """Names belong to their file, and what goes wrong says which file."""
         self.assertEqual(self.everywhere(FILES), b"0000000 0000043 0000005 0000009 0000119 0000005 0000005 0000118 ")
@@ -593,10 +678,11 @@ def each_number() {
         elsewhere = 0
         for line, code in ((6, "def g() { x = f(1, 2) }"), (6, "def g() { x = nothing }"), (6, "def g() { x = f(0.5) }"), (6, "def g() -> int { t = 1\n return 1 }"),
                            (6, "def g() { h() }\ndef h() { g() }"), (6, "def g() -> int { return g() }"), (6, "def g() { map.3.nope = 1 }"), (6, "def g() { when 1 { } }"),
-                           (7, "def g() -> int {\n t = 5\n return 1 }"), (6, "def g() { add 0.5 to r }"), (6, "def g() { add 1 to map }"), (6, "def g() { t = 1 + true }"),
+                           (7, "def g() -> int {\n t = 5\n return 1 }"), (6, "def g() { add 0.5 to r }"), (6, "def g() { add 1 to map }"), (6, "def g() { add 1 to t }"), (6, "def g() { t = 1 + true }"),
                            (6, "def g() { x = (1 + 2 }"), (6, "def g() { t = 1 +* 2 }"), (6, "def g() { map = 3 }"), (6, "def f(int b) -> int { return b }"), (6, "def g() { each map as me { t = 1 } }"),
                            (6, "def g() -> int { x = 1 }"), (6, "hello"), (6, "def g() { stop 3 }"), (6, "def g() {"), (6, "def g() { t = \"a\" }"), (6, "def g() { $ }"), (7, "def g() { when true { z = 1 }\n t = z }"), (6, "def g() { when = 1 }"), (6, "layout q { int memory }"), (6, "constant c = bit(32)"), (6, "def g() { spill 1 into map }"), (6, "def g() { spill 0.5 into t }"), (6, "def g() -> int { spill 1 into t\n return 1 }"),
-                           (6, "def g() { each map as m { spill 1 into map.0.n } }"), (6, "def g() { take last of map as m { } }"), (6, "def g() -> int { take last of r as m { }\n return 1 }"),
+                           (6, "def g() { each map as m { spill 1 into map.0.n } }"), (6, "def g() { take last of map as m { } }"), (6, "def g() { remove t where true }"), (6, "def g() { clear t }"), (6, "def g() { remove r }"), (6, "def g() { find map as m where n { } }"), (6, "def g() { t = sum(3) }"), (6, "def g() { t = sum(map.0.n) }"),
+                           (6, "def g() -> int { map.n = map.far\n return 1 }"), (6, "def g() { map.n = 1 where far }"), (6, "def g() { n = 1\n find map as m where n == 1 { } }"), (6, "def g() { find map as m { m = 3 } }"), (6, "def g() -> int { take last of r as m { }\n return 1 }"),
                            (6, "table e of int { 1 }\ndef g() { e.0 = 2 }"), (6, "table e of p { 1, 2, 3 }"), (6, "table e of p { 1 }"), (6, "table e of int { 0.5 }"), (6, "table e of byte { 256 }"),
                            (7, "constant a = 3\ntable e of int { a = 1 }"), (6, "table e of int { t }"), (6, "table e of p { 1, 2 }\ndef g() { each e { n = 1 } }"), (6, "table map of int { 1 }"), (6, "def g() { t = 1 with 0.5 }"), (6, "def g() { when true has 1 { } }"),
                            (6, "memory { s = room for 3 byte }\ndef g() { add quote with 256 to s }")):

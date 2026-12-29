@@ -30,6 +30,7 @@ constant wait_paren  = 4
 constant wait_call   = 5
 constant wait_make   = 6
 constant wait_part   = 7
+constant wait_sum    = 9
 constant wait_given  = 8        // functions that every program has
 
 // Blocks that wait for their }
@@ -76,6 +77,16 @@ layout known_file { int start
 }
 layout piece_of_text { int start
     int length
+}
+layout all_rows {               // bodies.speed = bodies.speed * 2   or   sum(bodies.weight): something for every row
+    int group
+    int start                   // what a row is called. Nobody can write that name
+    int length
+    int row
+    int top
+    int after
+    int end
+    int total                   // of sum: where it is added up
 }
 layout known_constant { int file
     int start
@@ -162,6 +173,10 @@ layout progress_here {
     bool goes_on
     bool has_returned
     int each_group                  // -1, or the group that all rows of are busy with
+    int bare_group                  // -1, or the group that a field without anything in front is of
+    int bare_start                  // and what that row is called
+    int bare_length
+    int depth                       // how many all_rows are busy
     int item_start                  // what one row is called
     int item_length
     int trouble_line
@@ -185,6 +200,7 @@ memory {
     waits     = 500 waiting
     blocks    = 200 open_block
     my        = progress_here
+    all       = 50 all_rows
     here      = path
     aim       = path
     out       = room for 8000000 byte
@@ -274,9 +290,22 @@ def is_at_end() -> bool { return kind_here() == kind_end }
 def can_be_name() -> bool { return kind_here() == kind_name or kind_here() == kind_keyword }
 
 // After one of these a line is not finished.
-def is_unfinished() -> bool {
-    return is_here("+") or is_here("-") or is_here("*") or is_here("/") or is_here("<") or is_here("<=") or is_here(">") or is_here(">=") or
-           is_here("==") or is_here("!=") or is_here("=") or is_here(",") or is_here(".") or is_here("->") or is_here("and") or is_here("or") or is_here("not")
+def is_unfinished() -> bool { return is_open_end(my.at) }
+
+def is_open_end(int t) -> bool {
+    word = tokens.t
+    length = word.length
+    found = false
+    when length <= 3 and word.kind != kind_text and length > 0 {
+        i = word.start
+        first = source.i
+        found = first == "+" or first == "-" or first == "*" or first == "/" or first == "<" or first == ">" or first == "=" or first == "," or first == "."
+        when first == "!" { found = length == 2 }
+        when first == "a" { found = part(source, word.start, length) == "and" }
+        when first == "o" { found = part(source, word.start, length) == "or" }
+        when first == "n" { found = part(source, word.start, length) == "not" }
+    }
+    return found
 }
 
 def forward() {
@@ -898,13 +927,13 @@ def got_value() {
 // Inside `each map as me`, far is me.far
 def is_field_of_item(int start, int length) -> bool {
     found = false
-    g = my.each_group
+    g = my.bare_group
     when g >= 0 { found = field_at(groups.g.type, start, length) >= 0 }
     return found
 }
 
 def item_field_type(int start, int length) -> int {
-    g = my.each_group
+    g = my.bare_group
     f = field_at(groups.g.type, start, length)
     return fields.f.type
 }
@@ -950,7 +979,7 @@ def read_path() {
             here.type = constants.fixed.type
         }
         when file == my.file and is_field_of_item(start, length) {
-            here = path(to_local, 0, row_only, my.item_start, my.item_length, start, length, item_field_type(start, length))
+            here = path(to_local, 0, row_only, my.bare_start, my.bare_length, start, length, item_field_type(start, length))
         }
         otherwise {
             g = group_in(file, start, length)
@@ -983,6 +1012,10 @@ def read_path() {
                             }
                         }
                         forward()
+                    }
+                    d = my.depth - 1
+                    when here.row == row_all and d >= 0 {
+                        when all.d.group == g { here = path(to_local, 0, row_only, all.d.start, all.d.length, 0, 0, groups.g.type) }
                     }
                 }
             }
@@ -1159,6 +1192,7 @@ def take_value() {
             expect(")")
             got_value()
         }
+        when is_here("sum") and is_next("(") { begin_sum() }
         when is_here("part") and is_next("(") {
             forward()
             forward()
@@ -1192,6 +1226,7 @@ def take_value() {
             }
         }
         when can_be_name() {
+            when is_field_of_item(tokens.t.start, tokens.t.length) and local_at(tokens.t.start, tokens.t.length) >= 0 { wrong("this is both a field and a variable, rename one") }
             read_path()
             push_path()
             got_value()
@@ -1266,6 +1301,10 @@ def close_paren() {
                 when (a <= 2 or a >= 10) and many != 2 or a > 2 and a < 10 and many != 1 { wrong("this function wants another number of values") }
                 otherwise { do_given(a) }
             }
+        }
+        when kind == wait_sum {
+            when many != 1 { wrong("one value goes in here") }
+            end_sum(base)
         }
         when kind == wait_part {
             choose {
@@ -1491,11 +1530,484 @@ def not_a_table(int g) {
     }
 }
 
+// Something for every row
+
+// The next row, and what it is called while it is there: row_, or row__ if there is one already
+def begin_rows(int g) {
+    d = my.depth
+    my.depth = d + 1
+    begin = count(source)
+    add "row" to source
+    count k below d + 1 { add "_" to source }
+    new_labels(3)
+    my.steps = my.steps + 1
+    all.d = all_rows(g, begin, count(source) - begin, my.steps, my.labels - 2, my.labels - 1, my.labels, 0)
+}
+
+def end_rows() { my.depth = my.depth - 1 }
+
+// row_.speed = get bodies.speed %5     for every number in it
+def get_row(int start, int length, int g, int row) {
+    when g >= 0 { count k below width(groups.g.type) {
+        begin_row()
+        say_part(start, length)
+        say_part_of(groups.g.type, k)
+        say(" = get ")
+        say_memory(g, k, 0, 0, 0)
+        say(" %")
+        say_number(row)
+        end_row()
+    } }
+}
+
+// Goes there if there is such a row, or else if there is not. This leaves all values alone, so it can be in the middle of something
+def rows_left(int row, int g, text how, int label) {
+    many = my.steps + 1
+    my.steps = many + 1
+    say_register(many)
+    say("count ")
+    when g >= 0 { say_part(groups.g.start, groups.g.length) }
+    end_row()
+    say_register(many + 1)
+    say("lt %")
+    say_number(row)
+    say(" %")
+    say_number(many)
+    end_row()
+    begin_row()
+    say(how)
+    say(" %")
+    say_number(many + 1)
+    say(" go ")
+    say_label(label)
+    end_row()
+}
+
+// Behind where, a field is one of the row that the question is about
+def ask_where(int g, int start, int length, int after) {
+    when is_here("where") {
+        group = my.bare_group
+        kept_start = my.bare_start
+        kept_length = my.bare_length
+        my.bare_group = g
+        my.bare_start = start
+        my.bare_length = length
+        forward()
+        expression()
+        fit(0, type_bool)
+        jump("unless", after)
+        my.bare_group = group
+        my.bare_start = kept_start
+        my.bare_length = kept_length
+    }
+}
+
+// Is this bodies.speed, or bodies that are only numbers, and not one row of it? -1 or which group
+def everybody_at(int t) -> int {
+    found = -1
+    next = less_of(t + 1, count(tokens) - 1)
+    behind = less_of(t + 2, count(tokens) - 1)
+    before = t
+    when t > 0 { before = t - 1 }
+    is_dot = part(source, tokens.next.start, tokens.next.length) == "." and tokens.next.kind == kind_symbol
+    when tokens.t.kind == kind_name or tokens.t.kind == kind_keyword {
+        g = group_at(tokens.t.start, tokens.t.length)
+        file = file_called(tokens.before.start, tokens.before.length)
+        when part(source, tokens.before.start, tokens.before.length) == "." and t > 1 {
+            before = t - 2
+            file = file_called(tokens.before.start, tokens.before.length)
+            g = -1
+            when file >= 0 { g = group_in(file, tokens.t.start, tokens.t.length) }
+        }
+        when g >= 0 { when not groups.g.is_single {
+            when is_dot and is_for_all(g, tokens.behind.start, tokens.behind.length) { found = g }
+            when not is_dot and groups.g.type < first_shape { found = g }
+        } }
+    }
+    return found
+}
+
+// sum(bodies.weight)
+def begin_sum() {
+    forward()
+    forward()
+    g = -1
+    t = my.at
+    open = 1
+    repeat until open == 0 or g >= 0 or t >= count(tokens) - 1 {
+        g = everybody_at(t)
+        when part(source, tokens.t.start, tokens.t.length) == "(" { open = open + 1 }
+        when part(source, tokens.t.start, tokens.t.length) == ")" { open = open - 1 }
+        t = t + 1
+    }
+    total = my.steps + 1
+    my.steps = my.steps + 3
+    when g < 0 { wrong("sum needs many values but this is one") }
+    begin_rows(g)
+    d = my.depth - 1
+    all.d.total = total
+    count k below 3 {
+        say_register(total + k)
+        say("mov 0")
+        end_row()
+    }
+    say_register(all.d.row)
+    say("mov 0")
+    end_row()
+    rows_left(all.d.row, g, "unless", all.d.end)
+    put_label(all.d.top)
+    get_row(all.d.start, all.d.length, g, all.d.row)
+    begin_paren(wait_sum, 0)
+}
+
+def end_sum(int v) {
+    type = values.v.type
+    when values.v.form == as_words or not (type == type_int or type == type_float or type == type_vec3) { wrong("sum works on int, float or vec3") }
+    d = my.depth - 1
+    total = all.d.total
+    when count(complaint) == 0 { count k below width(type) {
+        say_register(total + k)
+        choose {
+            when type == type_int { say("add %") }
+            otherwise { say("addf %") }
+        }
+        say_number(total + k)
+        say(" ")
+        say_value(v, k)
+        end_row()
+    } }
+    one_more(all.d.row)
+    rows_left(all.d.row, all.d.group, "if", all.d.top)
+    put_label(all.d.end)
+    end_rows()
+    my.values = v
+    push(in_steps, total, 0, 0, 0, type)
+}
+
+// Where is the where of this line? -1 if there is none. And does the line look at every row?
+def where_ahead() -> int {
+    found = -1
+    t = my.at
+    is_done = false
+    repeat until is_done {
+        when part(source, tokens.t.start, tokens.t.length) == "where" and tokens.t.kind == kind_keyword { found = t }
+        is_done = found >= 0 or tokens.t.kind == kind_newline or tokens.t.kind == kind_end
+        when tokens.t.kind == kind_newline and t > 0 {
+            before = t - 1
+            is_done = not is_open_end(before)
+        }
+        when not is_done { t = t + 1 }
+    }
+    return found
+}
+
+def line_is_about(int g) -> bool {
+    found = false
+    t = my.at
+    is_done = false
+    repeat until is_done {
+        when everybody_at(t) == g { found = true }
+        is_done = found or tokens.t.kind == kind_newline or tokens.t.kind == kind_end
+        when tokens.t.kind == kind_newline and t > 0 {
+            before = t - 1
+            is_done = not is_open_end(before)
+        }
+        when not is_done { t = t + 1 }
+    }
+    return found
+}
+
+// bodies.speed = bodies.speed * 2 where give > 0
+// Everybody sees all others as they were, so like each this keeps what is new apart until all are done.
+def assign_all() {
+    may_change()
+    g = aim.which
+    not_a_table(g)
+    question = where_ahead()
+    begin_rows(g)
+    d = my.depth - 1
+    row = all.d.row
+    fresh = count(news) + 1
+    add kept_new(fresh, g) to news
+    say_register(row)
+    say("each ")
+    say_part(groups.g.start, groups.g.length)
+    say(" ")
+    say_label(all.d.end)
+    end_row()
+    get_row(all.d.start, all.d.length, g, row)
+    begin = my.at
+    when question >= 0 {                        // first the question, because maybe there is no answer for the others
+        my.at = question
+        ask_where(g, all.d.start, all.d.length, all.d.after)
+    }
+    behind = my.at
+    my.at = begin
+    expression()
+    fit(0, aim.type)
+    when question >= 0 {
+        when my.at != question { wrong("expected where, or the end of the line") }
+        my.at = behind
+    }
+    here = path(to_local, 0, row_only, all.d.start, all.d.length, aim.field, aim.field_length, aim.type)
+    when count(complaint) == 0 { choose {
+        when aim.type < first_shape and aim.field_length == 0 { move_to(all.d.start, all.d.length, 0, 0) }
+        otherwise { move_to(all.d.start, all.d.length, aim.field, aim.field_length) }
+    } }
+    put_label(all.d.after)
+    count k below width(aim.type) {
+        say("    put ")
+        say_new(fresh)
+        say_aim(k)
+        say(" %")
+        say_number(row)
+        say(" ")
+        say_part(all.d.start, all.d.length)
+        say_aim(k)
+        end_row()
+    }
+    say("    done ")
+    say_label(all.d.end)
+    end_row()
+    end_rows()
+    new_labels(1)
+    my.steps = my.steps + 2
+    say_register(my.steps - 1)
+    say("each ")
+    say_part(groups.g.start, groups.g.length)
+    say(" ")
+    say_label(my.labels)
+    end_row()
+    count k below width(aim.type) {
+        say_register(my.steps)
+        say("get ")
+        say_new(fresh)
+        say_aim(k)
+        say(" %")
+        say_number(my.steps - 1)
+        end_row()
+        say("    put ")
+        say_memory(g, k, aim.field, aim.field_length, aim.type)
+        say(" %")
+        say_number(my.steps - 1)
+        say(" %")
+        say_number(my.steps)
+        end_row()
+    }
+    say("    done ")
+    say_label(my.labels)
+    end_row()
+}
+
+// Number k of what is being set, in one row: .speed.x
+def say_aim(int k) {
+    choose {
+        when aim.field_length > 0 {
+            say(".")
+            say_part(aim.field, aim.field_length)
+            when aim.type >= first_shape {
+                say(".")
+                say_field(aim.type, k)
+            }
+        }
+        otherwise { say_part_of(aim.type, k) }
+    }
+}
+
+// remove orcs where life <= 0     All that stay move to the front, and keep their order
+def do_remove() {
+    may_change()
+    forward()
+    group_name()
+    g = here.which
+    not_a_table(g)
+    when g >= 0 { when groups.g.is_single { wrong("there is only one of this") } }
+    when not is_here("where") { wrong("say which ones: remove orcs where life <= 0") }
+    kept = my.steps + 1
+    my.steps = kept
+    begin_rows(g)
+    d = my.depth - 1
+    row = all.d.row
+    new_labels(1)
+    stays = my.labels
+    say_register(kept)
+    say("mov 0")
+    end_row()
+    say_register(row)
+    say("mov 0")
+    end_row()
+    rows_left(row, g, "unless", all.d.end)
+    put_label(all.d.top)
+    get_row(all.d.start, all.d.length, g, row)
+    ask_where(g, all.d.start, all.d.length, stays)
+    go(all.d.after)
+    put_label(stays)
+    when g >= 0 { count k below width(groups.g.type) {
+        say("    put ")
+        say_memory(g, k, 0, 0, 0)
+        say(" %")
+        say_number(kept)
+        say(" ")
+        say_part(all.d.start, all.d.length)
+        say_part_of(groups.g.type, k)
+        end_row()
+    } }
+    one_more(kept)
+    put_label(all.d.after)
+    one_more(row)
+    rows_left(row, g, "if", all.d.top)
+    put_label(all.d.end)
+    end_rows()
+    say("    setcount ")
+    when g >= 0 { say_part(groups.g.start, groups.g.length) }
+    say(" %")
+    say_number(kept)
+    end_row()
+}
+
+// find kegs as k at i where k.place.x > 3 nearest far(k.place) { } otherwise { }     The first one, or the one with the smallest number
+def begin_find() {
+    forward()
+    group_name()
+    g = here.which
+    expect("as")
+    item = my.at
+    can_have_name(item)
+    forward()
+    place = -1
+    when is_here("at") {
+        forward()
+        place = my.at
+        forward()
+    }
+    new_labels(5)
+    top = my.labels - 4
+    after = my.labels - 3
+    is_found = my.labels - 2
+    missing = my.labels - 1
+    end = my.labels
+    row = my.steps + 1
+    found = row + 1
+    best = row + 2
+    my.steps = best
+    say_register(row)
+    say("mov 0")
+    end_row()
+    say_register(found)
+    say("mov -1")
+    end_row()
+    say_register(best)
+    say("mov 0")
+    end_row()
+    open(block_last, 0, missing, end, 0)
+    rows_left(row, g, "unless", missing)
+    put_label(top)
+    start = tokens.item.start
+    length = tokens.item.length
+    when g >= 0 { new_local(start, length, groups.g.type) }
+    when place >= 0 { new_local(tokens.place.start, tokens.place.length, type_int) }
+    get_row(start, length, g, row)
+    when place >= 0 { say_place_is(place, row) }
+    ask_where(g, start, length, after)
+    has_nearest = is_here("nearest")
+    choose {
+        when has_nearest {
+            when is_next("to") { wrong("nearest to is not built yet here, so say what has to be small: nearest far(it.place, here)") }
+            forward()
+            expression()
+            when values.0.type == type_int and values.0.form != in_source { one_to_one("float", type_float) }
+            fit(0, type_float)
+            far = my.steps + 1
+            my.steps = my.steps + 4
+            say_register(far)
+            say("mov ")
+            say_value(0, 0)
+            end_row()
+            say_register(far + 1)
+            say("lt %")
+            say_number(found)
+            say(" 0")
+            end_row()
+            say_register(far + 2)
+            say("ltf %")
+            say_number(far)
+            say(" %")
+            say_number(best)
+            end_row()
+            say_register(far + 3)
+            say("either %")
+            say_number(far + 1)
+            say(" %")
+            say_number(far + 2)
+            end_row()
+            say("    unless %")
+            say_number(far + 3)
+            say(" go ")
+            say_label(after)
+            end_row()
+            say_register(best)
+            say("mov %")
+            say_number(far)
+            end_row()
+            say_register(found)
+            say("mov %")
+            say_number(row)
+            end_row()
+        }
+        otherwise { go(is_found) }
+    }
+    put_label(after)
+    one_more(row)
+    rows_left(row, g, "if", top)
+    when has_nearest {
+        my.steps = my.steps + 1
+        say_register(my.steps)
+        say("lt %")
+        say_number(found)
+        say(" 0")
+        end_row()
+        say("    if %")
+        say_number(my.steps)
+        say(" go ")
+        say_label(missing)
+        end_row()
+        say_register(row)
+        say("mov %")
+        say_number(found)
+        end_row()
+        get_row(start, length, g, row)
+        when place >= 0 { say_place_is(place, row) }
+    }
+    when not has_nearest {
+        go(missing)
+        put_label(is_found)
+    }
+    expect("{")
+}
+
+// i = mov %5
+def say_place_is(int place, int row) {
+    begin_row()
+    say_part(tokens.place.start, tokens.place.length)
+    say(" = mov %")
+    say_number(row)
+    end_row()
+}
+
 def assign() {
     can_have_name(my.at)
     read_path()
     aim = here
     expect("=")
+    is_all = false
+    when aim.leads == to_memory and aim.row == row_all { is_all = where_ahead() >= 0 or line_is_about(aim.which) }
+    choose {
+        when is_all { assign_all() }
+        otherwise { assign_one() }
+    }
+}
+
+def assign_one() {
     expression()
     when aim.leads != to_nothing { fit(0, aim.type) }
     choose {
@@ -1766,12 +2278,7 @@ def begin_order() {
         say_number(row)
         end_row()
     }
-    when is_here("where") {
-        forward()
-        expression()
-        fit(0, type_bool)
-        jump("unless", after)
-    }
+    ask_where(g, tokens.item.start, tokens.item.length, after)
     expect("{")
 }
 
@@ -1820,6 +2327,9 @@ def begin_each() {
         my.each_group = g
         my.item_start = tokens.item.start
         my.item_length = tokens.item.length
+        my.bare_group = g
+        my.bare_start = my.item_start
+        my.bare_length = my.item_length
         number = count(news) + 1
         add kept_new(number, g) to news
         count k below width(type) {
@@ -1841,12 +2351,7 @@ def begin_each() {
         say_number(row)
         end_row()
     }
-    when is_here("where") {
-        forward()
-        expression()
-        fit(0, type_bool)
-        jump("unless", after)
-    }
+    ask_where(g, tokens.item.start, tokens.item.length, after)
     expect("{")
 }
 
@@ -1869,6 +2374,7 @@ def end_each(int b) {
     row = blocks.b.n1
     number = count(news)
     my.each_group = -1
+    my.bare_group = -1
     put_label(blocks.b.after)
     count k below width(groups.g.type) {
         say("    put ")
@@ -2032,7 +2538,7 @@ def do_add() {
         say_part(groups.g.start, groups.g.length)
         say_all(0)
         end_row()
-        when not groups.g.is_room { wrong("only a room can get more") }
+        when groups.g.is_single { wrong("there is only one of this") }
         not_a_table(g)
     }
 }
@@ -2044,17 +2550,10 @@ def do_clear() {
     g = here.which
     not_a_table(g)
     when g >= 0 {
-        choose {
-            when groups.g.is_room {
-                say("    setcount ")
-                say_part(groups.g.start, groups.g.length)
-                say(" 0")
-            }
-            otherwise {
-                say("    reset ")
-                say_part(groups.g.start, groups.g.length)
-            }
-        }
+        when groups.g.is_single { wrong("there is only one of this") }
+        say("    setcount ")
+        say_part(groups.g.start, groups.g.length)
+        say(" 0")
         end_row()
     }
 }
@@ -2207,6 +2706,8 @@ def statement() {
         when is_here("repeat") { begin_repeat() }
         when is_here("count") { begin_count() }
         when is_here("in") { begin_order() }
+        when is_here("find") { begin_find() }
+        when is_here("remove") { do_remove() }
         when is_here("take") and is_next("last") { begin_last() }
         when is_here("each") { begin_each() }
         when is_here("add") { do_add() }
@@ -2817,6 +3318,7 @@ def write_function() {
     my.line = -1
     my.has_returned = false
     my.each_group = -1
+    my.bare_group = -1
     say("def ")
     say_part(functions.f.start, functions.f.length)
     say(" ")

@@ -13,6 +13,13 @@ each screen as dot at i { dot = as_byte(color_of(...)) }        // every dot wor
 raylib.picture(screen, across, colors, corner, 1280)            // and there it is
 ```
 
+A dot in a `picture` is a byte that says which of 256 colors it has, as in 1996. For all colors there is `raylib.photo`: every dot is an int, `red + green * 256 + blue * 65536`, and each of the three goes from 0 to 255.
+
+```plexi
+memory { dots = 256000 int, on gpu }
+raylib.photo(dots, across, corner, 1280)
+```
+
 There is no device, no queue, no buffer, no pipeline and no shader language. Which memory goes along, when it has to be ready, and what has to wait for what: the compiler already knows, because `each` says that
 nobody waits for anybody, and because all memory has a name. In Vulkan and DirectX 12 those are the hundreds of lines where most mistakes are made.
 
@@ -31,6 +38,9 @@ Everything below that goes through three doors, and each is small enough to writ
 
 We write the bytes of WebAssembly ourselves already, and SPIR-V is about as hard: a list of simple steps on numbered values, and blocks that fit in each other. So there is no LLVM and nobody else's shader compiler in it,
 and it is written in Plexi.
+
+**A card has only 31 places for memory**, and the new look of Quake reads more memories than that in one go. So with more than 25, the compiler writes down where they all are in one list, and gives the card the list.
+Nobody has to know: `each` stays `each`. In Vulkan there are more places on most cards, so our own compiler has no list yet.
 
 ## Vulkan, and what it taught us
 

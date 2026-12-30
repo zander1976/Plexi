@@ -33,6 +33,7 @@ outside raylib {
     def circle(vec3 middle, float size, vec3 color)             // size is from the middle to the edge
     def ring(vec3 middle, float size, float thick, vec3 color)
     def picture(many byte dots, int across, many vec3 colors, vec3 corner, float wide)      // see below
+    def photo(many int dots, int across, vec3 corner, float wide)                           // the same in real colors: red + green * 256 + blue * 65536
     def line(vec3 start, vec3 finish, float thick, vec3 color)
 
     def words(text what, vec3 corner, float size, vec3 color)

@@ -149,8 +149,18 @@ void gpu_add_(const char *code, const gpu_work_ *work)
     if (work->is_apart) {
         [now setBuffer:buffer_for(work->apart) offset:0 atIndex:30];
     }
+    uint64_t places[256];
     for (int i = 0; i < work->count; i++) {
-        [now setBuffer:buffer_for(work->memories[i]) offset:0 atIndex:(NSUInteger)i + 2];
+        id<MTLBuffer> memory = buffer_for(work->memories[i]);
+        if (work->is_listed) {
+            places[i] = memory.gpuAddress;
+            [now useResource:memory usage:MTLResourceUsageRead | MTLResourceUsageWrite];
+        } else {
+            [now setBuffer:memory offset:0 atIndex:(NSUInteger)i + 2];
+        }
+    }
+    if (work->is_listed) {
+        [now setBytes:places length:(NSUInteger)work->count * sizeof *places atIndex:2];
     }
     NSString *name = @(work->name);
     for (int part = 0; part < (work->is_apart ? 2 : 1); part++) {

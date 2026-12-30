@@ -10,11 +10,17 @@ def byte_at(int at) -> int { return as_int(bytes.at) }
 
 // Where this file begins
 def find_file(text name) -> int {
+    found = look_for(name)
+    when found < 0 { stop "a file is not in pak0.pak" }
+    return found
+}
+
+// The same, or -1
+def look_for(text name) -> int {
     head = read pak_head from bytes at 0
     found = -1
     in order pak_row from bytes at head.list for head.long as row {
         when found < 0 and part(bytes, row.name, count(name)) == name and byte_at(row.name + count(name)) == 0 { found = row.place }
     }
-    when found < 0 { stop "a file is not in pak0.pak" }
     return found
 }

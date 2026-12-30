@@ -127,7 +127,7 @@ class Quake(unittest.TestCase):
         path.write_text(path.read_text().replace(old, new))
 
     def no_picture(self):
-        self.change("main", "    glow.look_around(walk.eye(), walk.ahead())\n    sight.draw(as_float(ticks) * step)\n", "")
+        self.change("main", "    look()\n", "")
 
     def roam(self, long):
         self.change("main", "    ticks   = int\n", "    ticks   = int\n    frames = int\n    wrong = int\n")
@@ -420,7 +420,7 @@ def is_named(int f, text what) -> bool { return part(names, facts.f.known_as, fa
                 self.assertGreater(int(self.run_it(f"bot{level}", minutes * 3600)[0]), 0)
 
     def test_shadows(self):
-        """Somebody stands on a floor with a lamp above it. In the new look some of the floor gets darker, but not much of the picture.
+        """Somebody stands on a floor with a lamp above it. In the new look some of the floor is darker than without shadows, but not much of the picture.
         And a shot makes it lighter. On the cores and on the GPU it is the same picture."""
         main = """
 def stand_near() {
@@ -434,7 +434,7 @@ def stand_near() {
             when g > much { much = g }
         } }
         p = it.place + vec3(150, 0, 30)
-        when much > best and walk.is_free(p) and ray.sees(p, it.place) {
+        when much > best and walk.is_free(p) and ray.sees(p, it.place) and has_sky(p, UNDER_SKY) {
             best = much
             spot = p
             goal = it.place
@@ -443,11 +443,23 @@ def stand_near() {
     walk.visit(spot)
     walk.steer(goal - spot, false, SHOOTS, goal - vec3(0, 0, 10), 0)
 }
+def has_sky(vec3 p, bool is_needed) -> bool {
+    out = not is_needed
+    w = ray.look(p, vec3(0, 0, 8000)).wall
+    when w >= 0 {
+        k = level.walls.w.picture
+        when level.pictures.k.looks == level.looks_sky { out = true }
+    }
+    return out
+}
 def bright_as() -> int {
     n = 0.0
-    in order sight.screen as x {
-        k = as_int(x)
-        n = n + level.colors.k.y
+    choose {
+        when glow.is_new { in order photo.dots as x { n = n + as_float(rest(x / 256, 256)) / 255 } }
+        otherwise { in order sight.screen as x {
+            k = as_int(x)
+            n = n + level.colors.k.y
+        } }
     }
     return as_int(n * 100)
 }
@@ -458,14 +470,23 @@ def bright_as() -> int {
         self.change("main", "        monsters.go(step)\n", "")
         text, look = (self.home / "main.plexi").read_text() + main, (self.home / "glow.plexi").read_text()
         found = {}
-        for name, is_new, shoots in (("new", True, False), ("old", False, False), ("shot", True, True)):
+        for name, is_new, shoots in (("new", True, False), ("old", False, False), ("shot", True, True), ("dry for rain", True, False), ("rain", True, False), ("flat", True, False), ("bare", True, False)):
             (self.home / "glow.plexi").write_text(look if is_new else look.replace("bool(true)", "bool(false)"))
-            (self.home / "main.plexi").write_text(text.replace("SHOOTS", "true" if shoots else "false"))
+            (self.home / "main.plexi").write_text(text.replace("SHOOTS", "true" if shoots else "false").replace("UNDER_SKY", "true" if "rain" in name else "false"))
+            if name in ("rain", "flat"):
+                file, old, new = ("rain", "is_on  = bool", "is_on  = bool(true)") if name == "rain" else ("photo", "sight.least_of(close, 1) * 3.5", "0.0")
+                kept = (self.home / f"{file}.plexi").read_text()
+                self.change(file, old, new)
+            if name == "bare":
+                self.change("glow", "constant close         = 900.0", "constant close         = 0.0")
             found[name] = int(self.run_it("shadows", 3, "-DPLEXI_GPU=0")[0])
             if sys.platform == "darwin":
                 self.assertEqual(int(self.run_it("shadows_too", 3, "-DPLEXI_GPU=1")[0]), found[name], name)
-        self.assertLess(found["new"], found["old"] * 0.999)
-        self.assertGreater(found["new"], found["old"] * 0.7)
+            if name in ("rain", "flat"):
+                (self.home / f"{file}.plexi").write_text(kept)
+                self.assertNotEqual(found[name], found["dry for rain" if name == "rain" else "new"], name)
+        self.assertGreater(found["bare"], found["new"] * 1.002)
+        self.assertLess(found["bare"], found["new"] * 1.3)
         self.assertGreater(found["shot"], found["new"] * 1.02)
 
     def test_every_way_the_same(self):

@@ -108,6 +108,22 @@
         own.addEventListener("webglcontextlost", () => { solid = null; });
         return { own, gl, camera: gl.getUniformLocation(program, "camera") };
     };
+    const showDots = (count, across, corner, shownWide, dot) => {
+        const rows = count / across;
+        if (!shown || shown.width !== across || shown.height !== rows) {
+            shown = document.createElement("canvas");
+            shown.width = across;
+            shown.height = rows;
+            shownPen = shown.getContext("2d");
+            shownDots = shownPen.createImageData(across, rows);
+        }
+        const to = new Uint32Array(shownDots.data.buffer);
+        for (let i = 0; i < count; i++) to[i] = dot(i);
+        shownPen.putImageData(shownDots, 0, 0);
+        pen.imageSmoothingEnabled = false;
+        pen.drawImage(shown, corner.x, corner.y, shownWide, shownWide * rows / across);
+        pen.imageSmoothingEnabled = true;
+    };
     return {
         raylib_begin(width, height, title, color) {
             wide = width;
@@ -173,25 +189,15 @@
             pen.drawImage(own, 0, 0, wide, high);
         },
         raylib_picture({ bytes }, across, { count, floats }, corner, shownWide) {
-            const rows = bytes.length / across;
-            if (!shown || shown.width !== across || shown.height !== rows) {
-                shown = document.createElement("canvas");
-                shown.width = across;
-                shown.height = rows;
-                shownPen = shown.getContext("2d");
-                shownDots = shownPen.createImageData(across, rows);
-            }
             const shade = (x) => Math.max(0, Math.min(255, Math.floor(x * 255)));
             const known = new Uint32Array(256).fill(0xffff00ff);        // a color that is not there is pink
             for (let i = 0; i < Math.min(count, 256); i++) {
                 known[i] = (0xff000000 | shade(floats[i * 3 + 2]) << 16 | shade(floats[i * 3 + 1]) << 8 | shade(floats[i * 3])) >>> 0;
             }
-            const to = new Uint32Array(shownDots.data.buffer);
-            for (let i = 0; i < bytes.length; i++) to[i] = known[bytes[i]];
-            shownPen.putImageData(shownDots, 0, 0);
-            pen.imageSmoothingEnabled = false;
-            pen.drawImage(shown, corner.x, corner.y, shownWide, shownWide * rows / across);
-            pen.imageSmoothingEnabled = true;
+            showDots(bytes.length, across, corner, shownWide, (i) => known[bytes[i]]);
+        },
+        raylib_photo({ count, ints }, across, corner, shownWide) {
+            showDots(count, across, corner, shownWide, (i) => (0xff000000 | ints[i]) >>> 0);
         },
         raylib_circle(middle, far, color) {
             if (!(far > 0)) return;

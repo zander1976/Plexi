@@ -140,7 +140,16 @@ is known which three lamps shine on them most. A dot on a wall with somebody bet
 - A lamp is not a point: every dot asks another place in it. That makes shadows soft, for nothing.
 - 3 ms for a picture of 640 by 400 on the GPU of an M4 Max, and 1.5 without. On the cores it is the same picture, to the last bit, and 70 ms.
 - *What is not right:* light that bounced around the corner is not known for each lamp, so a shadow never goes below 30 percent. That number is picked by eye.
-- *Before us:* Doom 3 made all light while you play, and Quake 2 RTX follows every ray. Taking single lamps out of light that was made before is done in games too. We did not look up who was first.
+
+**A ray that goes on is a mirror** (`examples/quake/photo.plexi`). Because every dot is a ray, things that are hard with triangles are one more question here.
+
+- *Water:* one ray goes on below it, one goes back up, and the flatter you look, the more you see of the second. *Fog:* how far did it go? *Colored light* was in the files all the time, but a picture of 256 colors could not show it.
+- *Light that bounces:* the lamps in the files bounced three times already, when the level was made. Shots and explosions did not. Now each of them sends 12 rays, and where one lands there is a small lamp with the color of that wall (Keller, 1997).
+- *Bumps:* nobody made them for these pictures. But what is dark in a picture of a wall is deep, most of the time. The light in the file does not say where it came from, so for each wall the game finds the lamp that gives it most, once, at the beginning.
+- *Rain* (key R): there is no list of drops. The world is full of thin walls that nobody sees, and rain runs down on them. A ray asks each one it goes through: is there a drop here, now? A map of 128 by 128 rays straight up says where the sky is,
+  so it rains through a hole in a roof, and only there. Puddles use the same mirror as water.
+- All of it together: 5 to 6.5 ms for a picture of 640 by 400 on the GPU of an M4 Max, 28 to 46 on the cores. It is the same picture, to the last bit. The old look takes 1.1 and 14.
+- *A lesson:* the first version of the bumps did nothing at all, because the lamps were still off when the game looked for them. The pictures looked great, and we believed them. A test that took the bumps away and asked "is it another picture?" said no.
 
 ## Same answer everywhere
 Files that run together see each other as at the start of the step, and messages arrive in a fixed order. So the number of

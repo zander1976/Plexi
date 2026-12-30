@@ -133,9 +133,8 @@ void raylib_solids(mat4 camera, const quad *all, int32_t count)
 }
 
 /* The same texture again if it has the same size. One picture after another of other sizes works too, only slower. */
-void raylib_picture(const uint8_t *dots, int32_t count, int32_t across, const vec3 *colors, int32_t color_count, vec3 corner, float wide)
+static void show_dots(const uint8_t *dots, const vec3 *colors, int32_t color_count, const int32_t *photo, int32_t count, int32_t across, vec3 corner, float wide)
 {
-    SEEN_PICTURE();
     static Texture2D shown;
     static uint8_t *room;
     static int32_t size;
@@ -147,7 +146,11 @@ void raylib_picture(const uint8_t *dots, int32_t count, int32_t across, const ve
     if (!room) {
         return;
     }
-    picture_dots(dots, count, colors, color_count, room);
+    if (photo) {
+        photo_dots(photo, count, room);
+    } else {
+        picture_dots(dots, count, colors, color_count, room);
+    }
     rlDrawRenderBatchActive();                  /* what was drawn with the old one has to be there first */
     if (shown.width != across || shown.height != rows) {
         if (shown.id) {
@@ -159,6 +162,18 @@ void raylib_picture(const uint8_t *dots, int32_t count, int32_t across, const ve
         UpdateTexture(shown, room);
     }
     DrawTexturePro(shown, (Rectangle){0, 0, (float)across, (float)rows}, (Rectangle){corner.x, corner.y, wide, wide * (float)rows / (float)across}, (Vector2){0, 0}, 0, WHITE);
+}
+
+void raylib_picture(const uint8_t *dots, int32_t count, int32_t across, const vec3 *colors, int32_t color_count, vec3 corner, float wide)
+{
+    SEEN_PICTURE();
+    show_dots(dots, colors, color_count, NULL, count, across, corner, wide);
+}
+
+void raylib_photo(const int32_t *dots, int32_t count, int32_t across, vec3 corner, float wide)
+{
+    SEEN_PHOTO();
+    show_dots(NULL, NULL, 0, dots, count, across, corner, wide);
 }
 
 void raylib_circle(vec3 middle, float size, vec3 color)

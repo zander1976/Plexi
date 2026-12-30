@@ -10,6 +10,7 @@ constant most_blockers = 40
 constant most_solids   = 24000
 constant round         = 7.0                // a lamp is not a point, so a shadow is soft. Every dot asks another place in it
 constant far_away      = 20000.0            // the sun
+constant rays_of_a_glow = 12                // so many of its rays bounce
 constant close         = 900.0              // who is further away than this from you has no shadow
 
 layout lamp {                               // one that is always there
@@ -22,6 +23,13 @@ layout lamp {                               // one that is always there
 layout glow {
     vec3  place
     float reach
+    vec3  color                             // the most of it is 1
+}
+layout bounce {                             // a spot on a wall that shines a bit, because something else shines on it
+    vec3  place
+    vec3  aims
+    vec3  color
+    float size                              // how much wall this one stands for
 }
 layout blocker {                            // a ball around somebody, and the triangles in it
     vec3  middle
@@ -43,10 +51,12 @@ memory {
     is_new   = bool(true)
     all      = room for 1000 lamp
     glows    = room for 24 glow
+    bounces  = room for 60 bounce
     blockers = room for 40 blocker
     bodies   = room for 40 actor            // the same ones
     shades   = room for 120 shade           // those of one lamp are behind each other
     spares   = room for 120 shade
+    leads    = 14000 int, on gpu            // which lamp shines on this wall most. -1: none
     whose    = room for 24000 one_three, packed by field, on gpu
     solids   = 24000 solid, packed by field, on gpu
 }
@@ -71,6 +81,25 @@ def begin() {
             when bright > 0 and bright < far_away { add lamp(f.place, bright, fades, aims, f.lamp) to all }
         }
     }
+    find_leads()
+}
+
+def find_leads() {
+    n = count(level.walls)
+    each leads as me at i where i < n {
+        w = level.walls.i
+        here = w.middle + w.front * 2
+        best = -1
+        much = 5.0
+        when w.light >= 0 { in order all as l at k {
+            more = could_give(l, here, w.front)
+            when more > much { when gets_to(l, here) {
+                much = more
+                best = k
+            } }
+        } }
+        me = best
+    }
 }
 
 // "45 -65 0": so far around, and so far up
@@ -82,6 +111,12 @@ def along_mangle(vec3 turns) -> vec3 {
 
 // How much light does this lamp give to a wall here that looks that way? As in the program that made the light of the level
 def given_by(lamp l, vec3 here, vec3 normal) -> float {
+    k = l.shine
+    return could_give(l, here, normal) * lamps.shines.k
+}
+
+// And if it is on?
+def could_give(lamp l, vec3 here, vec3 normal) -> float {
     to = l.place - here
     far = space.length(to) + 0.01
     straight = space.along(to, normal) / far
@@ -90,8 +125,7 @@ def given_by(lamp l, vec3 here, vec3 normal) -> float {
     when l.bright < far_away and straight > 0 { out = (l.bright - far * l.fades) * (0.5 + 0.5 * straight) * 0.5 }
     when l.aims.x != 0 or l.aims.y != 0 or l.aims.z != 0 { when space.along(l.aims, to) > -0.94 * far { out = 0 } }
     when out < 0 { out = 0 }
-    k = l.shine
-    return out * lamps.shines.k
+    return out
 }
 
 // Is there nothing in between? The sun comes through the sky, and that is a wall with clouds on it
@@ -109,23 +143,64 @@ def gets_to(lamp l, vec3 here) -> bool {
 
 // Everybody who can have a shadow, and what glows now
 def look_around(vec3 eye, vec3 ahead) {
+    of_fire = vec3(1, 0.8, 0.5)
+    of_lightning = vec3(0.6, 0.75, 1)
     clear glows
-    when gun.kick < 0.1 and gun.shot > 0 and gun.holds != gun.axe and walk.life > 0 { add glow(eye + ahead * 24, 230) to glows }
-    in order gun.flying as it where it.kind == gun.rocket or it.kind == gun.lava { when count(glows) < 12 { add glow(it.place, 200) to glows } }
-    in order gun.blasts as it { when count(glows) < 20 { add glow(it.place + vec3(0, 0, 10), 350 - it.old * 550) to glows } }
+    when gun.kick < 0.1 and gun.shot > 0 and gun.holds != gun.axe and walk.life > 0 { add glow(eye + ahead * 24, 230, of_fire) to glows }
+    in order gun.flying as it where it.kind == gun.rocket or it.kind == gun.lava { when count(glows) < 12 { add glow(it.place, 200, of_fire) to glows } }
+    in order gun.blasts as it { when count(glows) < 20 { add glow(it.place + vec3(0, 0, 10), 350 - it.old * 550, of_fire) to glows } }
     in order gun.bolts as it { when count(glows) < 23 {
-        add glow(it.from + ahead * 30, 200) to glows
-        add glow(it.to - space.way(it.to - it.from) * 12, 220) to glows
+        add glow(it.from + ahead * 30, 200, of_lightning) to glows
+        add glow(it.to - space.way(it.to - it.from) * 12, 220, of_lightning) to glows
     } }
     clear blockers
     clear bodies
     clear shades
+    clear bounces
     when is_new {
         in order monsters.all as it at i where space.length(it.place - eye) < close { when count(bodies) < most_blockers - 10 { add sight.body_of(it, i) to bodies } }
         in order items.all as it where space.length(it.place - eye) < close * 0.6 { when count(bodies) < most_blockers { add sight.thing_of(it) to bodies } }
+        let_bounce()
         make_solid()
         find_lamps()
     }
+}
+
+// Light that hits a red wall goes on, and then it is red. A few rays of each glow find a wall, and that spot is a small lamp from now on. Keller did it like this in 1997. The
+// lamps that never move bounced already, when the level was made
+def let_bounce() {
+    clear bounces
+    in order glows as g { when count(bounces) + rays_of_a_glow <= 60 { count k below rays_of_a_glow {
+        high = 1 - (as_float(k) + 0.5) * 2 / as_float(rays_of_a_glow)       // evenly to all sides: as the seeds of a sunflower, around a ball
+        out = root(1 - high * high)
+        turn = space.rest_of(as_float(k) * 0.381966)
+        way = vec3(space.cosine(turn) * out, space.sine(turn) * out, high)
+        seen = ray.look(g.place, way * g.reach)
+        when seen.wall >= 0 and seen.far < 1 {
+            w = seen.wall
+            p = level.walls.w.picture
+            side = space.way(seen.normal)
+            when space.along(side, way) > 0 { side = -side }
+            far = seen.far * g.reach
+            when level.pictures.p.looks == level.looks_plain {
+                c = photo.middle_of(p)
+                light = g.color * ((g.reach - far) * 4 / as_float(rays_of_a_glow))
+                add bounce(g.place + way * (far - 1), side, vec3(c.x * light.x, c.y * light.y, c.z * light.z), far * far) to bounces
+            }
+        }
+    } } }
+}
+
+def bounced(vec3 here, vec3 normal) -> vec3 {
+    out = vec3(0, 0, 0)
+    in order bounces as b {
+        to = b.place - here
+        far = space.along(to, to) + 400                                     // very close it would be too bright, because a spot is not a dot
+        there = -space.along(to, b.aims)
+        straight = space.along(to, normal)
+        when there > 0 and straight > 0 { out = out + b.color * (there * straight / far * sight.least_of(b.size / far, 1)) }
+    }
+    return out
 }
 
 def corner_of(int who, int corner) -> vec3 {
@@ -227,6 +302,48 @@ def is_hit(blocker b, vec3 here, vec3 to) -> bool {
     return found
 }
 
+layout met {
+    float near                              // how far along the ray
+    int   skin                              // the color there
+    float light
+}
+
+// Who is on this ray, and what color is it there? For a mirror
+def who_is(vec3 here, vec3 way, float far) -> met {
+    best = met(far, 0, 0)
+    in order blockers as b at who {
+        t = space.along(b.middle - here, way) / space.along(way, way)
+        when t > 0 { when space.length(here + way * t - b.middle) < b.size {
+            count k below b.pieces {
+                i = b.first + k
+                s = solids.i
+                p = space.across(way, s.two)
+                size = space.along(s.one, p)
+                when size > 0.0001 or size < -0.0001 {
+                    apart = here - s.corner
+                    a = space.along(apart, p) / size
+                    q = space.across(apart, s.one)
+                    c = space.along(way, q) / size
+                    near = space.along(s.two, q) / size
+                    when a >= 0 and c >= 0 and a + c <= 1 and near > 0 and near < best.near {
+                        n = whose.i.piece
+                        f = models.threes.n
+                        x = rest(as_int(f.u.x * (1 - a - c) + f.u.y * a + f.u.z * c), f.wide)
+                        y = rest(as_int(f.v.x * (1 - a - c) + f.v.y * a + f.v.z * c), f.high)
+                        dot = models.skin_at(f.skin + y * f.wide + x)
+                        when dot != 255 {
+                            best.near = near
+                            best.skin = dot
+                            best.light = bodies.who.light * 0.8
+                        }
+                    }
+                }
+            }
+        } }
+    }
+    return best
+}
+
 // How much light is missing here, because somebody stands in it?
 def missing(vec3 here, vec3 normal, int dot) -> float {
     out = 0.0
@@ -251,8 +368,8 @@ def missing(vec3 here, vec3 normal, int dot) -> float {
 }
 
 // And how much more is there, because something goes bang?
-def extra(vec3 here, vec3 normal) -> float {
-    out = 0.0
+def extra(vec3 here, vec3 normal) -> vec3 {
+    out = vec3(0, 0, 0)
     in order glows as g {
         to = g.place - here
         far = space.length(to) + 0.01
@@ -263,10 +380,10 @@ def extra(vec3 here, vec3 normal) -> float {
                 much = much * (0.3 + 0.9 * straight)
                 when much > 0 { when not ray.sees(here, g.place) or is_behind(here, to) { much = 0 } }
             }
-            when much > 0 { out = out + much }
+            when much > 0 { out = out + g.color * much }
         }
     }
-    return out
+    return out + bounced(here, normal)
 }
 // The same for somebody, and roughly
 def at_somebody(vec3 here) -> float {

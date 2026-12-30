@@ -21,7 +21,8 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [x] 13b. Sound, things to pick up, six weapons, armor, keys, and monsters that open doors
 - [x] 13d. Water, slime and lava, trains, torches, traps, and lights that flicker or switch. Who dies can open a door, so the last level has an end
 - [x] 13c. Our own compiler writes SPIR-V, and with Vulkan everything is the same to the last bit, Quake too: `./plexi test vulkan`
-- [ ] 13k. A modern Quake, when the old one is done. The old look stays, as a choice. Done: shadows from rays, soft and with the real shape (`glow.plexi`), and light from shots and explosions. M is the old look. Still to do, in this order: water that mirrors, fog, light that bounces once, bumps and shine on walls (made from the pictures that are there), rain, better models
+- [x] 13k. A modern Quake, when the old one is done. The old look stays (key M). Soft shadows from rays with the real shape, light from shots and explosions that bounces once (`glow.plexi`), real colors, colored light from the files, water that mirrors, fog, smooth walls close by, bumps and shine made from the pictures that are there (`photo.plexi`), rain and puddles (`rain.plexi`, key R). 5 to 6.5 ms a picture. Better models need somebody who can draw: that is 13m
+- [ ] 13m. Better models for the monsters. *Open for Ben:* draw our own, or look for free ones?
 - [ ] 13e. Show the picture with Vulkan too, a computer with its own card, and then DirectX 12. How is in [GRAPHICS.md](GRAPHICS.md)
 - [x] 14. A layout for a *file*: say once how the bytes lie, and read, write and check it. In both compilers. `examples/quake` uses it, and our own compiler builds that game too
 - [x] 13f. Our own compiler uses all cores for `each`

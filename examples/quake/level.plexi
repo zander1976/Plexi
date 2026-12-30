@@ -43,6 +43,8 @@ layout wall {
     int   light_high
     int   lamp                              // see `lamps`
     int   lamp_too                          // or -1. Its light lies right behind the first one
+    vec3  middle
+    vec3  front                             // the way it looks
 }
 layout side {                               // of a wall. Inside is where along(place, inside) >= from
     vec3  inside
@@ -56,6 +58,7 @@ layout picture {
     int small
     int least
     int looks
+    bool is_clear                           // you can look into it
 }
 layout model {                              // 0 is the level, and the others are doors, lifts and so on
     vec3 low
@@ -81,6 +84,8 @@ layout fact {                               // something that stands in the leve
     float needs                             // how many times, for a counter
     float harm
     float light                             // of a lamp: how bright
+    vec3  fog_color                         // of the whole level
+    float fog_thick
     float sun                               // the same for the whole level
     vec3  turns                             // and to where
     int   flags
@@ -111,9 +116,12 @@ memory {
     new      = fact                         // the one that we are reading about
     facts    = room for 2000 fact
     names    = room for 80000 byte
+    tints_at = int                          // where the colors of the light are, or -1
     begin_at = vec3
     begin_to = float                        // which way you look, in degrees
 }
+
+def take_last(int many) { count i below many { take last of word as letter { } } }
 
 def open(int number) {
     clear word
@@ -126,6 +134,10 @@ def open(int number) {
     add ".bsp" to word
     base = pak.find_file(part(word, 0, count(word)))
     head = read level_head from pak.bytes at base
+    long = count(word) - 4
+    take_last(4)
+    add ".lit" to word
+    tints_at = pak.look_for(part(word, 0, long + 4))
     open_colors()
     open_cuts(base, head)
     open_pictures(base + head.pictures)
@@ -172,7 +184,7 @@ def open_pictures(int list) {                       // first how many, then wher
     clear pictures
     clear dots
     in order int from pak.bytes at list + 4 for (read int from pak.bytes at list) * 4 as far {
-        made = picture(16, 16, 0, 0, 0, 0, looks_plain)
+        made = picture(16, 16, 0, 0, 0, 0, looks_plain, false)
         when far >= 0 {
             it = read picture_in_file from pak.bytes at list + far
             size = it.wide * it.high
@@ -186,7 +198,10 @@ def open_pictures(int list) {                       // first how many, then wher
             add part(pak.bytes, list + far + it.half, size / 4) to dots
             add part(pak.bytes, list + far + it.small, size / 16) to dots
             add part(pak.bytes, list + far + it.least, size / 64) to dots
-            when part(pak.bytes, it.name, 1) == "*" { made.looks = looks_wet }
+            when part(pak.bytes, it.name, 1) == "*" {
+                made.looks = looks_wet
+                made.is_clear = part(pak.bytes, it.name, 5) != "*lava" and part(pak.bytes, it.name, 5) != "*tele" and part(pak.bytes, it.name, 5) != "*slim"
+            }
             when part(pak.bytes, it.name, 3) == "sky" { made.looks = looks_sky }
         }
         add made to pictures
@@ -264,6 +279,9 @@ def open_walls(int base, level_head head) {
         made.lamp_too = it.lamp_too
         when it.lamp == 255 { made.light = -1 }
         when it.lamp_too == 255 { made.lamp_too = -1 }
+        made.middle = middle
+        made.front = plane.normal
+        when it.side != 0 { made.front = -made.front }
         add made to walls
     }
 }
@@ -354,6 +372,12 @@ def learn() {
         when is_key("delay") { new.delay = number }
         when is_key("dmg") { new.harm = number }
         when is_key("light") { new.light = number }
+        when is_key("fog") or is_key("_fog") {
+            second = after_space(0)
+            third = after_space(second)
+            new.fog_thick = number
+            new.fog_color = vec3(number_at(second), number_at(third), number_at(after_space(third)))
+        }
         when is_key("_sunlight") { new.sun = number }
         when is_key("mangle") or is_key("_sun_mangle") or is_key("_sunlight_mangle") {
             second = after_space(0)

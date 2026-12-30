@@ -13,6 +13,7 @@ C_TYPES = {"int": "int32_t", "float": "float", "bool": "bool", "byte": "uint8_t"
 
 SUPPORT = """
 #pragma GCC diagnostic ignored "-Wtautological-compare"       /* a function that got the same memory twice compares it with itself */
+#pragma GCC diagnostic ignored "-Wunused-variable"            /* and nobody has to look at everything that has a name */
 #define MAYBE __attribute__((unused))     /* not every program needs every helper */
 MAYBE static inline vec3 vec3_add(vec3 a, vec3 b) { return (vec3){a.x + b.x, a.y + b.y, a.z + b.z}; }
 MAYBE static inline vec3 vec3_sub(vec3 a, vec3 b) { return (vec3){a.x - b.x, a.y - b.y, a.z - b.z}; }

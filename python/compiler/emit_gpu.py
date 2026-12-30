@@ -17,7 +17,8 @@ from .checker import TOUCHING, find_all
 from .emit_c import MATRIX, NEAR, SUPPORT, FunctionEmitter, c_type, changed_fields, kept_type, part_of
 
 PAGE = 16384            # a GPU shares whole pages with the processor
-MOST_MEMORIES = 25      # and it can hold on to 31 pieces of memory at once
+MOST_IN_HAND = 25       # it can hold on to 31 pieces of memory at once. If a kernel looks at more, it gets a list of where they are
+MOST_MEMORIES = 200
 
 # Names that mean something in the language of the GPU. Everything that comes from the source gets another name if it is one.
 GPU_WORDS = re.compile(r"\b(alignas|and|array|as_type|bitand|bitor|catch|class|compl|const_cast|constant|constexpr|decltype|delete|device|"
@@ -392,6 +393,7 @@ class Kernel:
         store = self.each(row, node) if self.is_each else self.change(row, node)
         self.memories = [name for name in gpu.memories if name in gpu.using]
         self.near = [name for name in sorted(gpu.near) if name in gpu.using]
+        self.is_listed = len(self.memories) + 2 * len(self.near) > MOST_IN_HAND
         self.wanted = row.wanted
         text = "\n".join(row.out + store)
         everything = text + "\n".join("\n".join(f[1]) for f in gpu.functions.values() if f)
@@ -458,24 +460,26 @@ class Kernel:
 
     def lines(self):
         """The one or two kernels. The second puts what is new in its place, but only if nothing went wrong for any row."""
-        places = [f"device {name}_shape_ *{name}_at_ [[buffer({i + 2})]]" for i, name in enumerate(self.memories)]
-        places += [f"device const int32_t *{name}_notes_ [[buffer({i + 2 + len(self.memories)})]]" for i, name in enumerate(self.near)]
+        places = [f"device {name}_shape_ *{name}_at_" for name in self.memories] + [f"device const int32_t *{name}_notes_" for name in self.near]
+        listed = [f"struct {self.name}places_ {{ {' '.join(f'{one};' for one in places)} }};"] if self.is_listed else []
+        found = "places_." if self.is_listed else ""
+        places = [f"constant {self.name}places_ &places_ [[buffer(2)]]"] if self.is_listed else [f"{one} [[buffer({i + 2})]]" for i, one in enumerate(places)]
         renamed = self.gpu.renamed
         stop = "    if (metal::atomic_load_explicit(wrong_at_, metal::memory_order_relaxed) != 0) return;"      # also from an earlier kernel
-        begin = ["    memory_ m_ = {};", *[f"    m_.{name}_at_ = {name}_at_;\n    m_.{name}_count_ = given_.{name}_count_;" for name in self.memories],
+        begin = ["    memory_ m_ = {};", *[f"    m_.{name}_at_ = {found}{name}_at_;\n    m_.{name}_count_ = given_.{name}_count_;" for name in self.memories],
                  "    m_.wrong_ = wrong_at_;\n    m_.number_ = number_at_;"]
         for name in self.near:
             room = self.emitter.module.groups[name].count
             begin += [f"    near_by_ {name}_near_here_ = {{ given_.{name}_flat_ != 0, given_.{name}_across_, given_.{name}_down_, given_.{name}_left_, "
-                      f"given_.{name}_top_, given_.{name}_size_, {name}_notes_, {name}_notes_ + given_.{name}_begin_, "
-                      f"{name}_notes_ + given_.{name}_begin_ + {room}, given_.{name}_kinds_ }};", f"    m_.{name}_by_ = &{name}_near_here_;"]
+                      f"given_.{name}_top_, given_.{name}_size_, {found}{name}_notes_, {found}{name}_notes_ + given_.{name}_begin_, "
+                      f"{found}{name}_notes_ + given_.{name}_begin_ + {room}, given_.{name}_kinds_ }};", f"    m_.{name}_by_ = &{name}_near_here_;"]
         shape = f"struct {self.name}new_ {{ {' '.join(f'{t} {f};' for f, t in self.fields)} }};"
         head = lambda name, wrong: [f"kernel void {name}(constant {self.name}given_ &given_ [[buffer(0)]], {wrong} [[buffer(1)]],",
                                     f"    device {self.name}new_ *new_ [[buffer(30)]], constant uint &number_at_ [[buffer(29)]], {', '.join(places)}{',' * bool(places)} uint at_ [[thread_position_in_grid]])", "{"]
         given = [renamed(f"    MAYBE const {t} {v} = given_.{v};") for v, t in self.given]
         row = [renamed(f"    const int32_t {self.at} = (int32_t)at_{' + given_.first_' * self.is_part};")]
         put = self.store if self.is_apart else self.direct
-        out = [renamed(shape), renamed(f"struct {self.name}given_ {self.given_struct()};"),
+        out = [renamed(shape), *listed, renamed(f"struct {self.name}given_ {self.given_struct()};"),
                *head(self.name, "device metal::atomic_uint *wrong_at_"), stop, *begin, *given, *row, *map(renamed, self.body),
                *[renamed("    " + line) for line in put], "}", ""]
         if self.is_apart:
@@ -511,4 +515,4 @@ class Kernel:
                 *[f"memcpy(gpu_given_.{n}_kinds_, {n}_by_.kinds, sizeof gpu_given_.{n}_kinds_);" for n in self.near],
                 f"const gpu_memory_ gpu_memories_[] = {{{', '.join(memories)}}};",
                 f"const gpu_work_ gpu_work_here_ = {{\"{self.name}\", {str(self.is_apart).lower()}, {'gpu_rows_.count' if rows else f'{self.memory}_count'}, "
-                f"&gpu_given_, sizeof gpu_given_, gpu_memories_, {len(memories)}, {new}, {str(self.can_again).lower()}}};"]
+                f"&gpu_given_, sizeof gpu_given_, gpu_memories_, {len(memories)}, {new}, {str(self.can_again).lower()}, {str(self.is_listed).lower()}}};"]

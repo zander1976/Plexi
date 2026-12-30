@@ -2,7 +2,7 @@
 //
 // First: sh examples/quake/get.sh
 // Arrows or WASD to walk and turn, Q and E to step aside, T and G to look up and down, space to jump, F or the mouse to shoot, 1 to 6 for
-// another gun, 7 for the axe and 8 for lightning, N for the next level. B lets a bot play, and M is the old look or the new one.
+// another gun, 7 for the axe and 8 for lightning, N for the next level. B lets a bot play, and M is the old look or the new one. R makes it rain, if there is a sky.
 //
 //   main      the clock, and what you press
 //   formats   how those files look
@@ -18,6 +18,8 @@
 //   items     what lies around for you
 //   lamps     lights that flicker, and lights that go on and off
 //   glow      shadows, and light that moves. Press M for the old look
+//   photo     the new look: colored light, bumps, water that mirrors, and fog
+//   rain      where you can see the sky. Press R
 //   sounds    what you hear
 //   models    the triangles they are made of
 //   bot       plays by itself, press B
@@ -64,6 +66,7 @@ def go_to(int number) {
     items.begin()
     bot.begin()
     glow.begin()
+    photo.begin()
     level.shift_models()
 }
 
@@ -75,6 +78,7 @@ def update(float dt) {
     }
     walk.listen()
     when raylib.is_pressed("m") { glow.turn_new(not glow.is_new) }
+    when raylib.is_pressed("r") { rain.turn_on(not rain.is_on) }
     when raylib.is_pressed("b") { bot.turn_on(not bot.is_on) }
     waiting = waiting + dt
     when waiting > 0.1 { waiting = 0.1 }
@@ -106,7 +110,20 @@ def update(float dt) {
         which = rest(which + 1, count(levels) / 8)
         go_to(which)
     }
-    glow.look_around(walk.eye(), walk.ahead())
-    sight.draw(as_float(ticks) * step)
+    look()
     score = sight.middle
+}
+
+def look() {
+    time = as_float(ticks) * step
+    glow.look_around(walk.eye(), walk.ahead())
+    sight.prepare()
+    choose {
+        when glow.is_new {
+            when rain.is_on { rain.look_up(walk.eye()) }
+            photo.draw(time)
+        }
+        otherwise { sight.draw(time) }
+    }
+    sight.show()
 }

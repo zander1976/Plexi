@@ -95,6 +95,17 @@ __attribute__((unused)) static void picture_dots(const uint8_t *dots, int32_t co
     }
 }
 
+__attribute__((unused)) static void photo_dots(const int32_t *dots, int32_t count, uint8_t *to)
+{
+    for (int32_t i = 0; i < count; i++) {
+        uint32_t one = (uint32_t)dots[i];
+        to[i * 4] = one & 255;
+        to[i * 4 + 1] = one >> 8 & 255;
+        to[i * 4 + 2] = one >> 16 & 255;
+        to[i * 4 + 3] = 255;
+    }
+}
+
 /* A sound from memory. */
 
 static void check_sound(int32_t count, int32_t from, int32_t length, int32_t size, int32_t pace)
@@ -118,6 +129,7 @@ static float speaker_at(const uint8_t *from, int32_t size, int32_t at)
 #define SEEN(...) do { const float seen_[] = {__VA_ARGS__}; host_seen(__func__, sizeof __func__); host_seen(seen_, sizeof seen_); } while (0)
 #define SEEN_PICTURE() do { SEEN((float)across, (float)picture_rows(count, across), XYZ(corner), wide); host_seen(dots, (size_t)count); \
                             host_seen(colors, (size_t)color_count * sizeof *colors); } while (0)
+#define SEEN_PHOTO() do { SEEN((float)across, (float)picture_rows(count, across), XYZ(corner), wide); host_seen(dots, (size_t)count * 4); } while (0)
 #define SEEN_TEXT(what) host_seen(what, strlen(what))
 #define SEEN_SOUND() do { SEEN((float)size, (float)pace, loud, high); check_sound(count, from, length, size, pace); \
                           host_seen(all + from, (size_t)length); } while (0)

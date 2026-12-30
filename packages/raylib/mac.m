@@ -528,11 +528,8 @@ void raylib_solids(mat4 camera, const quad *all, int32_t count)
     draws[draw_count++] = (draw){.is_solid = true, .start = (size_t)(to - (uint8_t *)bytes[frame].contents), .count = count, .camera = camera};
 }
 
-void raylib_picture(const uint8_t *dots, int32_t count, int32_t across, const vec3 *colors, int32_t color_count, vec3 corner_of, float wide)
+static void show_dots(const uint8_t *dots, const vec3 *known, int32_t color_count, const int32_t *photo, int32_t count, int32_t across, vec3 corner_of, float wide)
 {
-#define corner corner_of
-    SEEN_PICTURE();
-#undef corner
     if (!is_open || count <= 0) {
         return;
     }
@@ -548,7 +545,11 @@ void raylib_picture(const uint8_t *dots, int32_t count, int32_t across, const ve
     if (!room) {
         broken("there is no memory for this picture");
     }
-    picture_dots(dots, count, colors, color_count, room);
+    if (photo) {
+        photo_dots(photo, count, room);
+    } else {
+        picture_dots(dots, count, known, color_count, room);
+    }
     NSUInteger w = (NSUInteger)across, h = (NSUInteger)(count / across);
     @autoreleasepool {
         id<MTLTexture> to = pictures[frame][picture_count];             /* the graphics card is done with it, begin() waited for that */
@@ -567,6 +568,20 @@ void raylib_picture(const uint8_t *dots, int32_t count, int32_t across, const ve
     }
     draws[draw_count++] = (draw){.start = (size_t)((uint8_t *)made - (uint8_t *)bytes[frame].contents), .count = 6, .picture = picture_count};
 }
+
+#define corner corner_of
+void raylib_picture(const uint8_t *dots, int32_t count, int32_t across, const vec3 *colors, int32_t color_count, vec3 corner_of, float wide)
+{
+    SEEN_PICTURE();
+    show_dots(dots, colors, color_count, NULL, count, across, corner_of, wide);
+}
+
+void raylib_photo(const int32_t *dots, int32_t count, int32_t across, vec3 corner_of, float wide)
+{
+    SEEN_PHOTO();
+    show_dots(NULL, NULL, 0, dots, count, across, corner_of, wide);
+}
+#undef corner
 
 static void round_shape(vec3 middle, float inside, float outside, vec3 color)
 {

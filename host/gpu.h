@@ -17,6 +17,7 @@ typedef struct {
     int count;
     gpu_memory_ apart;
     bool can_again;             /* it does not look at what was there, so if it stops halfway the cores can do it all again */
+    bool is_listed;             /* there are too many memories to hand over one by one, so it gets one list that says where they are */
 } gpu_work_;
 
 bool gpu_ready_(const char *code, bool waits);                  /* the first time this starts building it, next to everything else */

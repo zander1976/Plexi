@@ -1,0 +1,119 @@
+// Rain, if you want it: press R. It falls where you can see the sky from below, and nowhere else.
+//
+// A drop is not something that is moved. The world is full of thin walls that you cannot see, one behind the other, and rain runs down on them. A ray that goes through
+// asks each of them: is there a drop here, now? So there is no list of drops, a million is as quick as none, and if you walk by, they stand where they should.
+
+constant cells   = 128                      // to both sides
+constant cell    = 16.0
+constant nowhere = -99999.0
+constant between = 48.0                     // two of those walls
+constant falls   = 750.0                    // in a second
+constant apart   = 5.0                      // two drops next to each other
+constant long    = 90.0                     // and two behind each other
+
+memory {
+    is_on  = bool
+    floors = 16384 float, on gpu            // for each spot around you: how high is what the rain falls on?
+    corner = vec3                           // where the first spot is
+}
+
+def turn_on(bool on) { is_on = on }
+
+// First up. If that is the sky, then down again
+def look_up(vec3 eye) {
+    corner = vec3(as_float(level.down(eye.x / cell) - cells / 2) * cell, as_float(level.down(eye.y / cell) - cells / 2) * cell, 0)
+    each floors as me at i {
+        me = nowhere
+        count k below 4 { when me == nowhere {                              // higher up, if this is inside of a wall
+            here = corner + vec3((as_float(rest(i, cells)) + 0.5) * cell, (as_float(i / cells) + 0.5) * cell, eye.z + 8 + as_float(k) * 120)
+            over = ray.look(here, vec3(0, 0, 8000))
+            when over.wall >= 0 {
+                w = over.wall
+                p = level.walls.w.picture
+                when level.pictures.p.looks == level.looks_sky { me = here.z - ray.look(here, vec3(0, 0, -8000)).far * 8000 }
+            }
+        } }
+    }
+}
+
+def floor_at(vec3 place) -> float {
+    out = nowhere * -1
+    x = as_int((place.x - corner.x) / cell)
+    y = as_int((place.y - corner.y) / cell)
+    when place.x > corner.x and place.y > corner.y and x < cells and y < cells {
+        k = y * cells + x
+        when floors.k != nowhere { out = floors.k }
+    }
+    return out
+}
+
+def part_of(float x) -> float { return x - as_float(level.down(x)) }
+
+// How much rain is there on this ray?
+def seen(vec3 eye, vec3 way, float far, float time) -> float {
+    sum = 0.0
+    from = eye.x
+    fast = way.x
+    aside = eye.y
+    along = way.y
+    is_other = way.x * way.x < way.y * way.y
+    when is_other {
+        from = eye.y
+        fast = way.y
+        aside = eye.x
+        along = way.x
+    }
+    first = level.down(from / between)
+    count n below 8 {
+        k = first - n
+        when fast > 0 { k = first + 1 + n }
+        t = (as_float(k) * between - from) / fast
+        when t < far and t > 0 {
+            z = eye.z + way.z * t
+            side = (aside + along * t) / apart
+            column = level.down(side)
+            run = (z + time * falls) / long + luck(column, k) * 7
+            row = level.down(run)
+            middle = 0.2 + 0.6 * luck(column * 31 + row, k)
+            off = part_of(side) - middle
+            wide = 0.012 + t * 0.00025                               // never thinner than a dot of the screen
+            when off < wide and off > -wide and part_of(run) < 0.2 {
+                there = eye + way * t
+                when z > floor_at(there) { sum = sum + 0.4 * sight.least_of(t / 80, 1) * (1 - part_of(run) * 4) }
+            }
+        }
+    }
+    return sight.least_of(sum, 1)
+}
+
+// How wet is the floor here? In a puddle it is 1
+def wet_at(vec3 place) -> float {
+    out = 0.0
+    high = place.z - floor_at(place)
+    when high > -12 and high < 12 {
+        x = level.down(place.x / 70)
+        y = level.down(place.y / 70)
+        a = part_of(place.x / 70)
+        b = part_of(place.y / 70)
+        a = a * a * (3 - 2 * a)
+        b = b * b * (3 - 2 * b)
+        n = (luck(x, y) * (1 - a) + luck(x + 1, y) * a) * (1 - b) + (luck(x, y + 1) * (1 - a) + luck(x + 1, y + 1) * a) * b
+        out = 0.25 + sight.least_of(sight.most_of((n - 0.45) * 6, 0), 0.75)
+    }
+    return out
+}
+
+// A drop makes a ring in a puddle
+def ring_at(vec3 place, float time) -> vec3 {
+    x = level.down(place.x / 14)
+    y = level.down(place.y / 14)
+    turn = time * 2.2 + luck(x, y) * 9
+    n = level.down(turn)
+    old = part_of(turn)
+    off = vec3(part_of(place.x / 14) - 0.3 - 0.4 * luck(x + n * 7, y), part_of(place.y / 14) - 0.3 - 0.4 * luck(x, y + n * 7), 0) * 14
+    far = space.length(off) + 0.01
+    edge = far - old * 5
+    out = vec3(0, 0, 0)
+    when edge < 0.7 and edge > -0.7 { out = off * ((1 - old) * 0.25 / far) }
+    return out
+}

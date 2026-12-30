@@ -1,0 +1,333 @@
+// The new look. Every dot has a real color here, and not one of 256. Press M for the old one.
+//
+// For somebody who made a picture of all rays, most of this is one question more:
+//   colored light   was made for every wall already, in the file next to the level
+//   water           goes on straight ahead, and also back up, as in a mirror. The flatter you look, the more it is a mirror
+//   bumps           nobody made them for these pictures. But what is dark in a picture of a wall is deep, most of the time
+//   fog             is how much air there was in between
+
+constant glows_itself = 224                 // from this color on, darkness does nothing: eyes, fire, buttons
+
+memory {
+    dots   = 256000 int, on gpu             // red + green * 256 + blue * 65536
+    plain  = 256 vec3                       // the colors as they are in the file
+    heights = 256 float                     // how bright each color is
+    tints  = room for 6000000 byte          // red, green and blue for every spot of light
+    is_colored = bool
+    middles = room for 1000 vec3            // the color of each picture, if you look from far away
+    fog    = vec3
+    thick  = float
+}
+
+def begin() {
+    at = pak.find_file("gfx/palette.lmp")
+    each plain as me at i { me = vec3(as_float(pak.byte_at(at + i * 3)), as_float(pak.byte_at(at + i * 3 + 1)), as_float(pak.byte_at(at + i * 3 + 2))) / 255 }
+    each heights as me at i { me = plain.i.x * 0.3 + plain.i.y * 0.6 + plain.i.z * 0.1 }
+    clear middles
+    in order level.pictures as p { add mixed(p) to middles }
+    clear tints
+    is_colored = level.tints_at >= 0
+    when is_colored { add part(pak.bytes, level.tints_at + 8, count(level.lights) * 3) to tints }
+    fog = vec3(0, 0, 0)
+    thick = 0
+    in order level.facts as f where fog_thick > 0 {
+        fog = f.fog_color
+        thick = f.fog_thick / 64
+    }
+}
+
+def mixed(picture p) -> vec3 {
+    sum = vec3(0, 0, 0)
+    count i below 64 {
+        c = level.dot_at(p.large + (i / 8) * p.high / 8 * p.wide + rest(i, 8) * p.wide / 8)
+        sum = sum + plain.c
+    }
+    return sum / 64
+}
+def middle_of(int picture) -> vec3 { return middles.picture }
+
+def tint_at(int at) -> vec3 {
+    out = vec3(0, 0, 0)
+    choose {
+        when is_colored {
+            k = at * 3
+            out = vec3(as_float(tint_of(k)), as_float(tint_of(k + 1)), as_float(tint_of(k + 2)))
+        }
+        otherwise { out = vec3(1, 1, 1) * level.glow_at(at) }
+    }
+    return out
+}
+def tint_of(int k) -> int { return as_int(tints.k) }
+
+def between_four(int at, int wide, float a, float b) -> vec3 {
+    below = at + wide
+    above_it = tint_at(at) * (1 - a) + tint_at(at + 1) * a
+    below_it = tint_at(below) * (1 - a) + tint_at(below + 1) * a
+    return above_it * (1 - b) + below_it * b
+}
+
+// As sight.light_at, in three colors
+def light_at(int wall, float u, float v) -> vec3 {
+    w = level.walls.wall
+    light = vec3(0, 0, 0)
+    when w.light >= 0 {
+        x = sight.least_of(sight.most_of((u - as_float(w.u_low)) / 16, 0), as_float(w.light_wide) - 1.001)
+        y = sight.least_of(sight.most_of((v - as_float(w.v_low)) / 16, 0), as_float(w.light_high) - 1.001)
+        a = x - as_float(as_int(x))
+        b = y - as_float(as_int(y))
+        at = w.light + as_int(y) * w.light_wide + as_int(x)
+        one = w.lamp
+        two = w.lamp_too
+        light = between_four(at, w.light_wide, a, b) * lamps.shines.one
+        when two >= 0 { light = light + between_four(at + w.light_wide * w.light_high, w.light_wide, a, b) * lamps.shines.two }
+    }
+    return light
+}
+
+def shined_on(int color, vec3 light) -> vec3 {
+    c = plain.color
+    when color < glows_itself { c = vec3(c.x * light.x, c.y * light.y, c.z * light.z) / 128 }
+    return c
+}
+
+// Close by, or if the picture is stretched, one dot of a picture is many on the screen. Then a color between four of them looks better than squares
+def smooth(picture p, float u, float v, vec3 light, hit seen, vec3 way, float fine, float dense) -> vec3 {
+    out = vec3(0, 0, 0)
+    choose {
+        when seen.far * fine * dense < 0.8 {
+            x = level.down(u - 0.5)
+            y = level.down(v - 0.5)
+            a = u - 0.5 - as_float(x)
+            b = v - 0.5 - as_float(y)
+            left = rest(x, p.wide)
+            next = rest(x + 1, p.wide)
+            row = p.large + rest(y, p.high) * p.wide
+            below = p.large + rest(y + 1, p.high) * p.wide
+            above_it = shined_on(level.dot_at(row + left), light) * (1 - a) + shined_on(level.dot_at(row + next), light) * a
+            below_it = shined_on(level.dot_at(below + left), light) * (1 - a) + shined_on(level.dot_at(below + next), light) * a
+            out = above_it * (1 - b) + below_it * b
+        }
+        otherwise { out = shined_on(sight.dot_of_wall(p, u, v, seen, way, fine), light) }
+    }
+    return out
+}
+
+// What is on this wall, and how is it lit?
+def wall_color(hit seen, vec3 eye, vec3 way, float time, float fine, int dot_of) -> vec3 {
+    color = vec3(0, 0, 0)
+    when seen.wall >= 0 {
+        which = seen.wall
+        w = level.walls.which
+        look = w.picture
+        p = level.pictures.look
+        n = seen.by
+        there = eye + way * seen.far
+        place = there - level.models.n.shift
+        u = space.along(place, w.u_way) + w.u_from
+        v = space.along(place, w.v_way) + w.v_from
+        choose {
+            when p.looks == level.looks_sky {
+                k = sight.sky(p, way, time)
+                color = plain.k
+            }
+            otherwise {
+                light = vec3(128, 128, 128)
+                mirrors = 0.0
+                when p.looks == level.looks_plain {
+                    side = space.way(seen.normal)
+                    when space.along(side, way) > 0 { side = -side }
+                    light = light_at(seen.wall, u, v)
+                    top = sight.most(light) + 0.01
+                    light = light * (sight.most_of(top - glow.missing(there + side, side, dot_of), top * 0.3) / top)
+                    close = 1.6 - seen.far * fine * space.length(w.u_way)               // far away nobody sees a bump
+                    choose {
+                        when close > 0 {
+                            bump = bumpy(p, w, u, v, side, sight.least_of(close, 1) * 3.5)
+                            more = on_bump(which, there, way, side, bump)
+                            light = light * sight.most_of(more.x, 0.3)
+                            mirrors = more.y
+                            light = light + glow.extra(there + side, bump)
+                        }
+                        otherwise { light = light + glow.extra(there + side, side) }
+                    }
+                }
+                when p.looks != level.looks_plain {
+                    old = u
+                    u = u + space.sine(space.rest_of((v * 0.125 + time) * 0.159155)) * 8
+                    v = v + space.sine(space.rest_of((old * 0.125 + time) * 0.159155)) * 8
+                    when not p.is_clear { light = light * 1.4 }                         // lava, slime, and the other side of a door to somewhere else
+                }
+                color = smooth(p, u, v, light, seen, way, fine, space.length(w.u_way))
+                color = color + light * (mirrors * (color.x + color.y + color.z) / 300)
+            }
+        }
+    }
+    return color
+}
+
+// Nine dots, and how much each one counts here. So a bump is round, and not made of squares
+def share(int k, float x) -> float {
+    out = x * x / 2
+    when k == 0 { out = (1 - x) * (1 - x) / 2 }
+    when k == 1 { out = 0.5 + x - x * x }
+    return out
+}
+def climbs(int k, float x) -> float {
+    out = x
+    when k == 0 { out = x - 1 }
+    when k == 1 { out = 1 - 2 * x }
+    return out
+}
+
+// Which way does the wall look here, if dark is deep?
+def bumpy(picture p, wall w, float u, float v, vec3 side, float much) -> vec3 {
+    x = level.down(u)
+    y = level.down(v)
+    a = u - as_float(x)
+    b = v - as_float(y)
+    up_u = 0.0
+    up_v = 0.0
+    count k below 9 {
+        across = rest(k, 3)
+        c = level.dot_at(p.large + rest(y + k / 3 - 1, p.high) * p.wide + rest(x + across - 1, p.wide))
+        h = heights.c
+        up_u = up_u + h * climbs(across, a) * share(k / 3, b)
+        up_v = up_v + h * share(across, a) * climbs(k / 3, b)
+    }
+    return space.way(side - (w.u_way * up_u + w.v_way * up_v) * much)
+}
+
+// The light in the file came from everywhere. Most of it came from one lamp, and so one side of a bump gets more of it, and the other less. x is how much, and y is what it mirrors
+def on_bump(int which, vec3 there, vec3 way, vec3 side, vec3 bump) -> vec3 {
+    out = vec3(1, 0, 0)
+    n = glow.leads.which
+    when n >= 0 {
+        to = space.way(glow.all.n.place - there)
+        out.x = 1 + (space.along(bump, to) - space.along(side, to)) * 1.3
+        half = space.way(to - space.way(way))
+        s = space.along(half, bump)
+        when s > 0 {
+            s = s * s
+            s = s * s
+            s = s * s
+            s = s * s
+            out.y = s * s
+        }
+    }
+    return out
+}
+
+// Air is not nothing. In the file it says how thick it is
+def through_air(vec3 color, float far) -> vec3 {
+    x = far * thick
+    x = x * x
+    left = 1 / (1 + x + x * x / 2 + x * x * x / 6)          // nearly the same as e to the power -x
+    return color * left + fog * (1 - left)
+}
+
+// The flatter you look at water, the more it is a mirror
+def shine_of(vec3 way, vec3 side) -> float {
+    flatter = 1 + space.along(way, side) / space.length(way)
+    return flatter * flatter * flatter * flatter
+}
+
+// What is there, if this ray bounces off here?
+def mirrored(vec3 here, vec3 way, vec3 side, float time, float fine, int dot_of) -> vec3 {
+    back = way - side * (2 * space.along(way, side))
+    other = ray.look(here, back)
+    color = wall_color(other, here, back, time, fine, dot_of)
+    who = glow.who_is(here, back, other.far)
+    when who.near < other.far {
+        other.far = who.near
+        color = shined_on(who.skin, vec3(who.light, who.light, who.light))
+    }
+    return through_air(color, other.far * space.length(back))
+}
+
+def is_water(int wall) -> bool {
+    out = false
+    when wall >= 0 {
+        p = level.walls.wall.picture
+        out = level.pictures.p.is_clear
+    }
+    return out
+}
+
+// A screen makes dark colors too dark, so they go up first. The same as in level.bright
+def for_screen(float x) -> int {
+    c = sight.least_of(x * 0.3 + root(x) * 0.7, 1)
+    return as_int(c * 255)
+}
+def as_shown(vec3 c) -> int { return for_screen(c.x) + for_screen(c.y) * 256 + for_screen(c.z) * 65536 }
+
+def draw(float time) {
+    eye = walk.eye()
+    ahead = walk.ahead()
+    right = space.way(space.across(ahead, vec3(0, 0, 1)))
+    up = space.across(right, ahead)
+    fine = 2 / as_float(sight.across)
+    is_under = water.deep == water.eyes
+    sways = 0.0
+    when is_under { sways = 4 }
+    red = walk.red
+    is_raining = rain.is_on and not is_under
+    drop_light = vec3(0.6, 0.66, 0.75) * sight.least_of(sight.light_below(eye) / 200, 0.7)
+    each dots as dot at i {
+        left = as_float(rest(i, sight.across)) + 0.5
+        top = as_float(i / sight.across) + 0.5
+        h = left + space.sine(space.rest_of(top / 160 + time * 0.3)) * sways
+        k = top + space.sine(space.rest_of(left / 160 + time * 0.3)) * sways
+        h = sight.least_of(sight.most_of(h, 0.5), as_float(sight.across) - 0.5)
+        k = sight.least_of(sight.most_of(k, 0.5), as_float(sight.lines) - 0.5)
+        way = ahead + right * (h * fine - 1) + up * ((as_float(sight.lines) / 2 - k) * fine)
+        long = space.length(way)
+        seen = ray.look(eye, way)
+        color = wall_color(seen, eye, way, time, fine, i)
+        wet = seen
+        is_wet = is_water(seen.wall) and not is_under
+        when is_wet {                                                       // what is below it
+            begins = seen.far + 0.5 / long
+            seen = ray.look(eye + way * begins, way)
+            seen.far = seen.far + begins
+            color = wall_color(seen, eye, way, time, fine, i)
+        }
+        thing = sight.thing_at(h, k, as_int(k) / sight.tile * sight.tiles_across + as_int(h) / sight.tile, 1 / seen.far)
+        far = seen.far
+        when thing.color >= 0 {
+            far = 1 / thing.near
+            color = shined_on(thing.skin, vec3(thing.light, thing.light, thing.light))
+        }
+        when is_wet and far > wet.far {
+            there = eye + way * wet.far
+            own = wall_color(wet, eye, way, time, fine, i)
+            deep = 1 - 1 / (1 + (far - wet.far) * long * 0.012)
+            color = color * (1 - deep) + own * (0.15 + deep * 0.6)
+            // It moves a little, so the mirror is not flat
+            side = space.way(wet.normal)
+            when space.along(side, way) > 0 { side = -side }
+            side = space.way(side + vec3(space.sine(space.rest_of(there.x / 90 + there.y / 210 + time * 0.4)), space.sine(space.rest_of(there.y / 70 - there.x / 170 + time * 0.31)), 0) * 0.02)
+            much = shine_of(way, side) * 0.8 + 0.06
+            color = color * (1 - much) + mirrored(there + side, way, side, time, fine, i) * much
+            far = wet.far
+        }
+        when is_raining and seen.wall >= 0 and not is_wet and thing.color < 0 and far < 1500 {
+            when seen.normal.z > 0.7 or seen.normal.z < -0.7 and way.z < 0 {
+                there = eye + way * far
+                much = rain.wet_at(there)
+                when much > 0 {
+                    color = color * (1 - much * 0.45)                       // wet stone is darker
+                    when much > 0.3 {
+                        side = space.way(vec3(0, 0, 1) + rain.ring_at(there, time))
+                        shine = (shine_of(way, side) * 0.8 + 0.08) * much
+                        color = color * (1 - shine) + mirrored(there + side, way, side, time, fine, i) * shine
+                    }
+                }
+            }
+        }
+        color = through_air(color, far * long)
+        when is_raining { color = color + drop_light * rain.seen(eye, way, far, time) }
+        when is_under { color = color * 0.5 + vec3(0.05, 0.16, 0.2) * 0.5 }
+        color = color * (1 - red) + vec3(0.8, 0, 0) * red
+        dot = as_shown(color)
+    }
+}

@@ -296,13 +296,15 @@ def most_of(float a, float b) -> float {
 def least_of(float a, float b) -> float { return -most_of(-a, -b) }
 
 layout painted {
-    int   color
+    int   color                             // -1: nobody
     float near
+    int   skin                              // the same before it got darker
+    float light
 }
 
 // Which of the triangles in this tile is nearest here, and what color has its skin?
 def thing_at(float x, float y, int at, float wall_near) -> painted {
-    best = painted(-1, wall_near)
+    best = painted(-1, wall_near, 0, 0)
     k = chains.at
     repeat until k < 0 {
         i = links.k.flat_one
@@ -319,6 +321,8 @@ def thing_at(float x, float y, int at, float wall_near) -> painted {
                 dot = models.skin_at(f.skin + v * f.wide + u)
                 when dot != 255 {                                    // a hole
                     best.near = near
+                    best.skin = dot
+                    best.light = f.light
                     dark = between(as_int((255 - f.light) / 4), 0, 63)
                     best.color = level.darker_at(dark * 256 + dot)
                 }
@@ -326,6 +330,31 @@ def thing_at(float x, float y, int at, float wall_near) -> painted {
         }
     }
     return best
+}
+
+// Which color does the picture on a wall have here?
+def dot_of_wall(picture p, float u, float v, hit seen, vec3 way, float fine) -> int {
+    // Far away, one dot of the screen covers many of the picture. Then a smaller picture is quieter, and in fewer pieces of memory
+    slant = space.along(way, seen.normal)
+    when slant < 0 { slant = -slant }
+    big = seen.far * fine / (slant * 0.7 + 0.3)
+    begins = p.large
+    smaller = 1
+    when big > 1.2 {
+        begins = p.half
+        smaller = 2
+    }
+    when big > 2.4 {
+        begins = p.small
+        smaller = 4
+    }
+    when big > 4.8 {
+        begins = p.least
+        smaller = 8
+    }
+    x = rest(level.down(u), p.wide) / smaller
+    y = rest(level.down(v), p.high) / smaller
+    return level.dot_at(begins + y * (p.wide / smaller) + x)
 }
 
 def color_of(hit seen, vec3 eye, vec3 way, float time, float fine, int dot_of) -> int {
@@ -348,34 +377,15 @@ def color_of(hit seen, vec3 eye, vec3 way, float time, float fine, int dot_of) -
                     when space.along(side, way) > 0 { side = -side }
                     there = eye + way * seen.far + side
                     light = light_at(seen.wall, u, v)
-                    light = most_of(light - glow.missing(there, side, dot_of), light * 0.3) + glow.extra(there, side)
+                    light = most_of(light - glow.missing(there, side, dot_of), light * 0.3) + most(glow.extra(there, side))
                 }
                 when p.looks == level.looks_wet {
                     old = u
                     u = u + space.sine(space.rest_of((v * 0.125 + time) * 0.159155)) * 8
                     v = v + space.sine(space.rest_of((old * 0.125 + time) * 0.159155)) * 8
+                    light = 127                                         // as it is in the file
                 }
-                // Far away, one dot of the screen covers many of the picture. Then a smaller picture is quieter, and in fewer pieces of memory
-                slant = space.along(way, seen.normal)
-                when slant < 0 { slant = -slant }
-                big = seen.far * fine / (slant * 0.7 + 0.3)
-                begins = p.large
-                smaller = 1
-                when big > 1.2 {
-                    begins = p.half
-                    smaller = 2
-                }
-                when big > 2.4 {
-                    begins = p.small
-                    smaller = 4
-                }
-                when big > 4.8 {
-                    begins = p.least
-                    smaller = 8
-                }
-                x = rest(level.down(u), p.wide) / smaller
-                y = rest(level.down(v), p.high) / smaller
-                dot = (level.dot_at(begins + y * (p.wide / smaller) + x))
+                dot = dot_of_wall(p, u, v, seen, way, fine)
                 dark = as_int((255 - light) / 4)
                 when dark < 0 { dark = 0 }
                 when dark > 63 { dark = 63 }
@@ -405,14 +415,22 @@ def tint() {
     each shown as me at i { me = mix(mix(level.colors.i, wet, much), vec3(1, 0, 0), walk.red) }
 }
 
+// Who is there, and where are their triangles on the screen? For both looks
+def prepare() {
+    eye = walk.eye()
+    ahead = walk.ahead()
+    right = space.way(space.across(ahead, vec3(0, 0, 1)))
+    cast(eye, ahead)
+    flatten(eye, right, space.across(right, ahead), ahead)
+}
+
+// The old look
 def draw(float time) {
     eye = walk.eye()
     ahead = walk.ahead()
     right = space.way(space.across(ahead, vec3(0, 0, 1)))
     up = space.across(right, ahead)
     fine = 2 / as_float(across)
-    cast(eye, ahead)
-    flatten(eye, right, up, ahead)
     tint()
     sways = 0.0
     when water.deep == water.eyes { sways = 4 }
@@ -433,10 +451,16 @@ def draw(float time) {
         when color < 0 { color = color_of(seen, eye, way, time, fine, i) }
         dot = as_byte(color)
     }
-    seen = ray.look(eye, ahead)
+}
+
+def show() {
+    seen = ray.look(walk.eye(), walk.ahead())
     middle = seen.wall
     raylib.begin(1280, 800, "Quake in Plexi", vec3(0, 0, 0))
-    raylib.picture(screen, across, shown, vec3(0, 0, 0), 1280)
+    choose {
+        when glow.is_new { raylib.photo(photo.dots, across, vec3(0, 0, 0), 1280) }
+        otherwise { raylib.picture(screen, across, shown, vec3(0, 0, 0), 1280) }
+    }
     raylib.number(walk.life, vec3(40, 740, 0), 40, vec3(1, 0.75, 0.3))
     raylib.words("life", vec3(40, 720, 0), 18, vec3(0.8, 0.6, 0.3))
     when walk.armor > 0 {

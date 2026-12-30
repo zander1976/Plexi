@@ -6,7 +6,7 @@
  *   score      shown in the window title
  *
  *     run                       play
- *     run 600 picture.bmp       no window: 600 frames with made-up input, then save the last one.
+ *     run 600 picture.bmp       no window: 600 frames with made-up input, then save the last one. Without a name no picture.
  *                               Everything is fixed, so the same game always prints the same line.
  *     run time 600              no window: how many microseconds a frame takes, and what came out
  *     run live FILE             play, and do what is asked on stdin. live.py uses this, see there.
@@ -92,15 +92,17 @@ static int rehearse(int frames, const char *picture)
             }
         }
     }
-    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, WIDTH, HEIGHT, 32, SDL_PIXELFORMAT_ARGB8888);
-    SDL_Renderer *renderer = surface ? SDL_CreateSoftwareRenderer(surface) : NULL;
-    if (!renderer) {
-        return failed();
-    }
-    draw(renderer);
-    SDL_RenderPresent(renderer);
-    if (SDL_SaveBMP(surface, picture) != 0) {
-        return failed();
+    if (picture) {
+        SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, WIDTH, HEIGHT, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_Renderer *renderer = surface ? SDL_CreateSoftwareRenderer(surface) : NULL;
+        if (!renderer) {
+            return failed();
+        }
+        draw(renderer);
+        SDL_RenderPresent(renderer);
+        if (SDL_SaveBMP(surface, picture) != 0) {
+            return failed();
+        }
     }
     printf("score %d, boxes %d, checksum %016llx\n", game.score(), game.boxes(),
            (unsigned long long)checksum);
@@ -211,6 +213,6 @@ int main(int argc, char **argv)
     if (argc == 3 && strcmp(argv[1], "time") == 0) {
         return measure(atoi(argv[2]), made_up_input, sum_of_boxes);
     }
-    return argc == 3 ? rehearse(atoi(argv[1]), argv[2]) : play();
+    return argc > 1 ? rehearse(atoi(argv[1]), argc > 2 ? argv[2] : NULL) : play();
 #endif
 }

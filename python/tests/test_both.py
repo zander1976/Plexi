@@ -128,13 +128,13 @@ class Both(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("sdl2-config"), "SDL is not here")
     def test_games_without_a_package_for_the_window(self):
-        """host/sdl.c draws the boxes of these two. No window here, only made-up input, and at the end where all boxes are"""
-        for name in ("pong.plexi", "crates"):
+        """host/sdl.c draws the boxes of these. No window here, only made-up input. The checksum is about every box that was drawn"""
+        for name in ("pong.plexi", "swarm.plexi", "crates"):
             with self.subTest(game=name), tempfile.TemporaryDirectory() as folder:
                 path, folder = HERE / "examples" / name, Path(folder)
                 files, home = read_files(path), play.home(path)
                 programs = play.build(files, "t", folder / "theirs", [], home, True), selfhost.build_game(files, folder, home, True)
-                said = [subprocess.run([Path(p).absolute(), "time", "300"], cwd=home, capture_output=True, text=True, check=True).stdout.split()[-1] for p in programs]
+                said = [subprocess.run([Path(p).absolute(), "300"], cwd=home, capture_output=True, text=True, check=True).stdout for p in programs]
                 self.assertEqual(*said)
 
 

@@ -1,0 +1,698 @@
+// Functions that take time. The same job as python/compiler/story.py. It goes behind selfhost/compile.plexi.
+//
+// Every story that is running is one row in a memory with the name of the story: what it was told, its own variables, and where it is.
+// The story itself becomes a function that moves one of them a bit on. It is cut in pieces, one behind the other, where it waits or goes back.
+// Each piece begins with a question: is it my turn? `at_` says whose turn it is. So the function has one loop around all pieces and no jump
+// goes into the middle of anything, and that is the only kind of jump that WebAssembly knows.
+
+constant fixed_parts = 5            // id_, at_, waited_, goal_, child_: what every story has, besides what it was told
+
+layout story_known {
+    int group                       // the memory with all that are running
+    int begun                       // how many have begun ever
+    int function
+    int shape
+    int told                        // how many things it was told
+}
+layout story_part {                 // a variable that has to last
+    int story
+    int start
+    int length
+    int type
+}
+memory {
+    stories = room for 200 story_known
+    story_parts = room for 5000 story_part
+    tale = story_now
+}
+layout story_now {
+    int which                       // -1: this function is no story
+    int at                          // the step that says which piece is next
+    int pieces                      // how many there are so far
+    int more                        // the label of the loop
+    int rest                        // the label where it stops until the next time
+    int next                        // the label of the next piece
+}
+
+def add_story_field(text name, int type) {
+    begin = count(source)
+    add name to source
+    add named_type(begin, count(source) - begin, type) to fields
+}
+
+// story drink(int who) {
+def read_story() {
+    when my.file == 0 { wrong("main gives the turns, so it cannot have stories. Put this in another file") }
+    t = my.at
+    first_param = count(params)
+    read_promise()
+    f = count(functions) - 1
+    when count(complaint) == 0 {
+        first = count(fields)
+        add_story_field("id_", type_int)
+        count p from first_param to count(params) - 1 { add named_type(params.p.start, params.p.length, params.p.type) to fields }
+        add_story_field("at_", type_int)
+        add_story_field("waited_", type_float)
+        add_story_field("goal_", type_float)
+        add_story_field("child_", type_int)
+        begin = functions.f.start
+        length = functions.f.length
+        add shape(tokens.t.start, 0, first, count(fields) - first, 0, 0, false, my.file) to shapes       // its name is no word for anybody else
+        s = count(shapes) - 1
+        gather_numbers(s)
+        type = first_shape + s
+        add story_known(count(groups), count(groups) + 1, f, s, count(params) - first_param) to stories
+        add known_group(my.file, tokens.t.start, tokens.t.length, begin, length, type, false, true, 0, 0, false, false, true, 1000, false, false, false, 0, 0, 0, 0, -1, true) to groups
+        counter = count(source)
+        add part(source, begin, length) to source
+        add "_begun" to source
+        size = count(source) - counter
+        short = size - 6 - tokens.t.length
+        add known_group(my.file, counter + short, size - short, counter, size, type_int, true, false, 0, 0, false, false, true, 0, false, false, false, 0, 0, 0, 0, -1, true) to groups
+        move = count(source)
+        add part(source, begin, length) to source
+        add "_move_" to source
+        functions.f.start = move
+        functions.f.length = count(source) - move
+        functions.f.story = count(stories)
+    }
+}
+
+// Which variables it has is known when all was read once. Then its rows get a place for each of them
+def finish_stories() {
+    in order stories as one at n {
+        s = one.shape
+        first = count(fields)
+        count k below shapes.s.fields {
+            f = shapes.s.first + k
+            add fields.f to fields
+        }
+        in order story_parts as it where it.story == n { add named_type(it.start, it.length, it.type) to fields }
+        shapes.s.first = first
+        shapes.s.fields = count(fields) - first
+        gather_numbers(s)
+    }
+}
+
+def is_told(int start, int length) -> bool {
+    found = false
+    f = my.function
+    count k below functions.f.params {
+        p = functions.f.first + k
+        when same(params.p.start, params.p.length, start, length) { found = true }
+    }
+    return found
+}
+
+def is_story_part(int start, int length) -> bool {
+    n = tale.which
+    found = is_told(start, length)
+    in order story_parts as it where it.story == n { when same(it.start, it.length, start, length) { found = true } }
+    return found
+}
+
+// A variable got a value for the first time. In the row there is a place for it
+def keep_part_of_story(int start, int length, int type) {
+    when tale.which >= 0 and my.each_group < 0 and my.is_trial {
+        when not is_story_part(start, length) { add story_part(tale.which, start, length, type) to story_parts }
+    }
+}
+
+def say_story() {
+    n = tale.which
+    say_group(stories.n.group)
+}
+
+// put jam_show.begin.x row_i_ %5      right behind the change, so the row is always as the story is
+def put_part_of_story(int start, int length, int field, int field_length) {
+    when tale.which >= 0 and my.each_group < 0 { when is_story_part(start, length) {
+        type = values.0.type
+        count k below width(type) {
+            say("    put ")
+            say_story()
+            say(".")
+            say_part(start, length)
+            when field_length > 0 {
+                say(".")
+                say_part(field, field_length)
+            }
+            when type >= first_shape {
+                say(".")
+                say_field(type, k)
+            }
+            say(" row_i_ ")
+            say_value(0, k)
+            end_row()
+        }
+    } }
+}
+
+def begin_story(int n) {
+    tale.which = n
+    tale.pieces = 0
+    tale.at = my.steps + 1
+    my.steps = my.steps + 1
+    new_labels(3)
+    tale.more = my.labels - 2
+    tale.rest = my.labels - 1
+    tale.next = my.labels
+    s = stories.n.shape
+    note_use(stories.n.group, true)
+    count k below shapes.s.numbers {
+        i = shapes.s.first_number + k
+        is_mine = k > 0 and (i < part_begins(n) or i >= part_begins(n) + 4)
+        when is_mine {
+            begin_row()
+            say_part(numbers.i.start, numbers.i.length)
+            say(" = get ")
+            say_story()
+            say(".")
+            say_part(numbers.i.start, numbers.i.length)
+            say(" row_i_")
+            end_row()
+        }
+    }
+    say_register(tale.at)
+    say("get ")
+    say_story()
+    say(".at_ row_i_")
+    end_row()
+    put_label(tale.more)
+    ask_turn(0)
+}
+
+// The first number of at_, waited_, goal_ and child_
+def part_begins(int n) -> int {
+    s = stories.n.shape
+    many = 1
+    count k from 1 to stories.n.told {
+        f = shapes.s.first + k
+        many = many + width(fields.f.type)
+    }
+    return shapes.s.first_number + many
+}
+
+def end_story() {
+    set_turn(-1)
+    go(tale.rest)
+    put_label(tale.next)            // no piece has this number
+    set_turn(-1)
+    put_label(tale.rest)
+    tale.which = -1
+}
+
+def new_piece() -> int { return tale.pieces + 1 }
+
+def set_turn(int piece) {
+    say_register(tale.at)
+    say("mov ")
+    say_number(piece)
+    end_row()
+    say("    put ")
+    say_story()
+    say(".at_ row_i_ ")
+    say_number(piece)
+    end_row()
+}
+
+// Go on with that piece, now
+def go_to_piece(int piece) {
+    set_turn(piece)
+    go(tale.more)
+}
+
+def ask_turn(int piece) {
+    my.steps = my.steps + 1
+    say_register(my.steps)
+    say("eq %")
+    say_number(tale.at)
+    say(" ")
+    say_number(piece)
+    end_row()
+    jump_unless(my.steps, tale.next)
+}
+
+// What comes now is another piece
+def begin_piece(int piece) {
+    put_label(tale.next)
+    new_labels(1)
+    tale.next = my.labels
+    ask_turn(piece)
+}
+
+// Does it wait somewhere between here and the end of this block?
+def waits_ahead() -> bool {
+    t = my.at
+    found = false
+    depth = 0
+    is_done = false
+    repeat until is_done or tokens.t.kind == kind_end {
+        n = t + 1
+        when is_token(t, "{") { depth = depth + 1 }
+        when is_token(t, "}") {
+            depth = depth - 1
+            is_done = depth <= 0
+        }
+        when is_token(t, "wait") and not is_token(n, "=") and not is_token(n, ".") { found = true }
+        when is_token(t, "take") and not is_token(n, "last") and not is_token(n, "=") and not is_token(n, ".") { found = true }
+        t = n
+    }
+    return found and tale.which >= 0 and my.each_group < 0
+}
+
+def set_story(text field) {                 // the last value goes in goal_ or waited_
+    say("    put ")
+    say_story()
+    say(field)
+    say(" row_i_ ")
+}
+
+// The seconds that were just found: from now on this waits so long
+def begin_waiting() {
+    fit(0, type_float)
+    set_story(".goal_")
+    say_value(0, 0)
+    end_row()
+    set_story(".waited_")
+    say("0.0")
+    end_row()
+    rest = new_piece()
+    tale.pieces = rest
+    set_turn(rest)
+    go(tale.rest)
+    begin_piece(rest)
+    c = step_of_game()
+    when c < 0 { wrong("to wait, say how many seconds a step is, like: constant step = 0.0166667") }
+    when c >= 0 {
+        my.steps = my.steps + 3
+        say_register(my.steps - 2)
+        say("get ")
+        say_story()
+        say(".waited_ row_i_")
+        end_row()
+        say_register(my.steps - 1)
+        say("addf %")
+        say_number(my.steps - 2)
+        say(" ")
+        say_part(constants.c.from, constants.c.size)
+        end_row()
+        set_story(".waited_")
+        say("%")
+        say_number(my.steps - 1)
+        end_row()
+        say_register(my.steps)
+        say("get ")
+        say_story()
+        say(".goal_ row_i_")
+        end_row()
+    }
+}
+
+def step_of_game() -> int {
+    found = -1
+    in order constants as one at i where one.type == type_float { when part(source, one.start, one.length) == "step" { found = i } }
+    return found
+}
+
+def rest_if_less(int step) { jump_if(step, tale.rest) }
+
+// Rest until the next time, if this step is 0
+def rest_unless(int step) {
+    jump_unless(step, tale.rest)
+}
+
+// wait 2      wait until count(beers) > 0      wait sing(who)
+def do_wait() {
+    may_change()
+    forward()
+    f = -1
+    t = my.at
+    when is_next("(") { f = function_at(tokens.t.start, tokens.t.length) }
+    choose {
+        when is_here("until") {
+            forward()
+            rest = new_piece()
+            tale.pieces = rest
+            set_turn(rest)
+            begin_piece(rest)
+            expression()
+            fit(0, type_bool)
+            jump("unless", tale.rest)
+        }
+        when is_story(f) { wait_for_story(f) }
+        otherwise {
+            expression()
+            begin_waiting()
+            say_op("lef", my.steps, my.steps - 1)
+            rest_unless(my.steps)
+        }
+    }
+}
+
+def is_story(int f) -> bool {
+    found = false
+    when f >= 0 { found = functions.f.story > 0 }
+    return found
+}
+
+def wait_for_story(int f) {
+    n = functions.f.story - 1
+    g = stories.n.group
+    my.steps = my.steps + 1
+    say_register(my.steps)
+    say("get ")
+    say_group(stories.n.begun)
+    say(" 0")
+    end_row()
+    set_story(".child_")
+    say("%")
+    say_number(my.steps)
+    end_row()
+    expression()
+    rest = new_piece()
+    tale.pieces = rest
+    set_turn(rest)
+    begin_piece(rest)
+    // Is there still one with that number? Then it is not over
+    child = my.steps + 1
+    row = my.steps + 2
+    my.steps = my.steps + 2
+    new_labels(2)
+    top = my.labels - 1
+    end = my.labels
+    say_register(child)
+    say("get ")
+    say_story()
+    say(".child_ row_i_")
+    end_row()
+    say_register(row)
+    say("mov 0")
+    end_row()
+    rows_left(row, g, "unless", end)
+    put_label(top)
+    my.steps = my.steps + 1
+    say_register(my.steps)
+    say("get ")
+    say_group(g)
+    say(".id_ %")
+    say_number(row)
+    end_row()
+    say_op("eq", my.steps, child)
+    jump_if(my.steps, tale.rest)
+    one_more(row)
+    rows_left(row, g, "if", top)
+    put_label(end)
+}
+
+// take 0.5 as far { orcs.tilt = far named who }      every step, and far goes from 0 to 1
+def begin_take() {
+    may_change()
+    forward()
+    expression()
+    begin_waiting()
+    expect("as")
+    t = my.at
+    can_have_name(t)
+    forward()
+    goal = my.steps
+    waited = my.steps - 1
+    say_op("divf", waited, goal)
+    far = my.steps
+    new_labels(1)
+    my.steps = my.steps + 1
+    say_register(my.steps)
+    say("ltf %")
+    say_number(far)
+    say(" 1.0")
+    end_row()
+    is_less = my.steps
+    jump_if(is_less, my.labels)
+    say_register(far)
+    say("mov 1.0")
+    end_row()
+    put_label(my.labels)
+    open(block_take, 0, 0, 0, is_less)
+    new_local(tokens.t.start, tokens.t.length, type_float)
+    keep_part_of_story(tokens.t.start, tokens.t.length, type_float)
+    my.values = 0
+    push(in_steps, far, 0, 0, 0, type_float)
+    move_to(tokens.t.start, tokens.t.length, 0, 0)
+    expect("{")
+}
+
+// repeat, when, choose and count, if something waits inside. All pieces of them come one behind the other
+def begin_slow_repeat() {
+    forward()
+    expect("until")
+    head = new_piece()
+    after = head + 1
+    tale.pieces = after
+    set_turn(head)
+    begin_piece(head)
+    expression()
+    fit(0, type_bool)
+    leave_unless_not(after)
+    open(block_slow, head, after, 0, 0)
+    expect("{")
+}
+
+// If the last value is true, go on with that piece
+def leave_unless_not(int piece) {
+    new_labels(1)
+    on = my.labels
+    jump("unless", on)
+    go_to_piece(piece)
+    put_label(on)
+}
+
+def begin_slow_when(int end) {
+    expression()
+    fit(0, type_bool)
+    after = new_piece()
+    tale.pieces = after
+    new_labels(1)
+    on = my.labels
+    jump("if", on)
+    go_to_piece(after)
+    put_label(on)
+    open(block_slow, -1, after, end, 0)
+    expect("{")
+}
+
+def begin_slow_choose() {
+    forward()
+    expect("{")
+    after = new_piece()
+    tale.pieces = after
+    open(block_choose, 0, after, 0, 1)
+}
+
+// count i below 4 { ... wait 1 ... }
+def begin_slow_count() {
+    forward()
+    t = my.at
+    start = tokens.t.start
+    length = tokens.t.length
+    forward()
+    my.values = 0
+    choose {
+        when is_here("from") {
+            forward()
+            expression()
+            fit(0, type_int)
+        }
+        otherwise { push(as_number, 0, 0, 0, 0, type_int) }
+    }
+    keep_value(0)
+    first = my.steps
+    is_below = is_here("below")
+    when not is_below and not is_here("to") { wrong("say how far it counts: below 4, or from 1 to 4") }
+    forward()
+    expression()
+    fit(0, type_int)
+    keep_value(0)
+    last = my.steps
+    begin = count(source)                                   // how far it goes is known once, and has to last too
+    add part(source, start, length) to source
+    add "_end_" to source
+    size = count(source) - begin
+    open(block_slow, 0, 0, 0, 0)
+    b = my.blocks - 1
+    new_local(start, length, type_int)
+    keep_part_of_story(start, length, type_int)
+    my.values = 0
+    push(in_steps, first, 0, 0, 0, type_int)
+    move_to(start, length, 0, 0)
+    keep_part_of_story(begin, size, type_int)
+    my.values = 0
+    push(in_steps, last, 0, 0, 0, type_int)
+    move_to(begin, size, 0, 0)
+    head = new_piece()
+    after = head + 1
+    tale.pieces = after
+    blocks.b.top = head
+    blocks.b.after = after
+    blocks.b.n1 = start
+    blocks.b.n2 = length
+    blocks.b.n3 = 1
+    set_turn(head)
+    begin_piece(head)
+    my.values = 0
+    push(in_name, start, length, 0, 0, type_int)
+    push(in_name, begin, size, 0, 0, type_int)
+    choose {
+        when is_below { two_to_one("le", type_bool, true) }
+        otherwise { two_to_one("lt", type_bool, true) }
+    }
+    leave_unless_not(after)
+    expect("{")
+}
+
+def close_slow(open_block block) {
+    when block.n3 == 1 {                                    // i = i + 1
+        my.steps = my.steps + 1
+        say_register(my.steps)
+        say("add ")
+        say_part(block.n1, block.n2)
+        say(" 1")
+        end_row()
+        my.values = 0
+        push(in_steps, my.steps, 0, 0, 0, type_int)
+        move_to(block.n1, block.n2, 0, 0)
+    }
+    choose {
+        when block.top > 0 { go_to_piece(block.top) }       // around once more
+        when block.end > 0 { go_to_piece(block.end) }       // one case of a choose
+        otherwise { set_turn(block.after) }
+    }
+    begin_piece(block.after)
+}
+
+// sing(7): from the next time that stories move, one more is running. What goes in are the values from base on
+def begin_one(int n, int base, int many) {
+    g = stories.n.group
+    may_change()
+    when groups.g.file != my.file { wrong("only the file that has these stories can begin one. Tell it what happened") }
+    note_use(g, true)
+    note_use(stories.n.begun, true)
+    my.steps = my.steps + 2
+    say_register(my.steps - 1)
+    say("get ")
+    say_group(stories.n.begun)
+    say(" 0")
+    end_row()
+    say_register(my.steps)
+    say("add %")
+    say_number(my.steps - 1)
+    say(" 1")
+    end_row()
+    say("    append ")
+    say_group(g)
+    say(" %")
+    say_number(my.steps - 1)
+    said = 1
+    count k below many {
+        v = base + k
+        said = said + width(values.v.type)
+        say_all(v)
+    }
+    count k from said to width(groups.g.type) - 1 { say(" 0") }
+    end_row()
+    say("    put ")
+    say_group(stories.n.begun)
+    say(" 0 %")
+    say_number(my.steps)
+    end_row()
+}
+
+// What update() does with them: move all that are there now, and forget those that ended
+def move_stories() {
+    in order stories as one at n {
+        f = one.function
+        g = one.group
+        when functions.f.file == my.file {
+            note_use(g, true)
+            when my.mode == alone { add call_made(my.function, f) to calls }
+            row = my.steps + 1
+            many = my.steps + 2
+            kept = my.steps + 3
+            my.steps = my.steps + 3
+            new_labels(6)
+            top = my.labels - 5
+            end = my.labels - 4
+            again = my.labels - 3
+            stays = my.labels - 2
+            next = my.labels - 1
+            done = my.labels
+            say_register(row)
+            say("mov 0")
+            end_row()
+            say_register(many)
+            say("count ")
+            say_group(g)
+            end_row()
+            put_label(top)
+            go_if("le", many, row, end)
+            say("    call ")
+            say_function(f)
+            say(" %")
+            say_number(row)
+            end_row()
+            one_more(row)
+            go(top)
+            put_label(end)
+            say_register(row)
+            say("mov 0")
+            end_row()
+            say_register(kept)
+            say("mov 0")
+            end_row()
+            rows_left(row, g, "unless", done)
+            put_label(again)
+            my.steps = my.steps + 2
+            say_register(my.steps - 1)
+            say("get ")
+            say_group(g)
+            say(".at_ %")
+            say_number(row)
+            end_row()
+            say_register(my.steps)
+            say("lt %")
+            say_number(my.steps - 1)
+            say(" 0")
+            end_row()
+            jump_if(my.steps, next)
+            say_op("eq", kept, row)
+            jump_if(my.steps, stays)
+            my.steps = my.steps + 1
+            count k below width(groups.g.type) {
+                say_register(my.steps)
+                say("get ")
+                say_group(g)
+                say_part_of(groups.g.type, k)
+                say(" %")
+                say_number(row)
+                end_row()
+                say("    put ")
+                say_group(g)
+                say_part_of(groups.g.type, k)
+                say(" %")
+                say_number(kept)
+                say(" %")
+                say_number(my.steps)
+                end_row()
+            }
+            put_label(stays)
+            one_more(kept)
+            put_label(next)
+            one_more(row)
+            rows_left(row, g, "if", again)
+            put_label(done)
+            say("    setcount ")
+            say_group(g)
+            say(" %")
+            say_number(kept)
+            end_row()
+        }
+    }
+}

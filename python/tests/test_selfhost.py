@@ -824,6 +824,92 @@ def update() { }
 """}
 MEET["main"] = MEET["main"].replace("it.place.x.flat()", "flat(it.place.x)") + "def flat(float x) -> float { return as_float(as_int(x / 3)) }\n"
 
+STORIES = {"main": """// Functions that take time, with every kind of waiting inside every kind of block
+constant step = 0.1
+memory { out = room for 90000 byte }
+def write(int n) { add n as int to out }
+def start() {
+    count i below 90 {
+        when i == 3 { crowd.begin_all() }
+        when i == 40 { crowd.stop_one(2) }
+        together {
+            crowd.update()
+            bell.update()
+        }
+        in order crowd.said as it { write(i * 100000 + it) }
+        crowd.forget()
+        write(count(crowd.walk) * 10000 + count(crowd.sing) * 100 + count(crowd.steps))
+    }
+    in order crowd.all as it { write(as_bits(it.place.x + it.place.y * 3)) }
+    write(bell.heard)
+    save out to "out" otherwise { stop "cannot save" }
+}
+""", "crowd": """layout one { vec3 place
+    int number }
+layout ring { int who }
+memory {
+    all = 5 one, named by number
+    said = room for 900 int
+    gate = bool
+}
+story sing(int who, int lines) {
+    count line below lines {
+        add who * 1000 + line to said
+        wait 0.2 + luck(who, line) * 0.2
+    }
+    announce ring(who)
+}
+story walk(int who, vec3 goal) {
+    begin = vec3(0, 0, 0)
+    find all as it named who { begin = it.place }
+    take 0.7 as far {
+        all.place = begin + (goal - begin) * far named who
+        middle = far * 2
+        when middle > 1 { begin.y = begin.y + 0.01 }
+    }
+    add who * 1000 + 500 to said
+}
+story steps(int who) {
+    tries = 0
+    repeat until tries >= 3 {
+        tries = tries + 1
+        choose {
+            when who == 1 { wait walk(who, vec3(as_float(tries), 1, 0)) }
+            when who == 2 {
+                sing(who, 2)
+                when tries > 1 { wait until count(sing) == 0 }
+            }
+            when who == 3 { add 77 to said }
+            otherwise {
+                count k from 1 to tries {
+                    when k == 2 { wait 0.3 }
+                    add who * 1000 + k * 10 + tries to said
+                }
+            }
+        }
+    }
+    when who == 3 {
+        wait sing(9, 3)
+        gate = true
+    }
+    wait until gate
+    add who * 1000 + 999 to said
+}
+def begin_all() {
+    count i below 5 {
+        all.i = one(vec3(as_float(i), 0, 0), i)
+        steps(i)
+    }
+    walk(4, vec3(9, 9, 0))
+}
+def stop_one(int n) { remove sing where who == n and lines == 2 }
+def forget() { clear said }
+def update() { }
+""", "bell": """memory { heard = int }
+when crowd announces ring as it { heard = heard * 3 + it.who }
+def update() { }
+"""}
+
 
 class SelfHost(unittest.TestCase):
     @classmethod
@@ -961,6 +1047,9 @@ class SelfHost(unittest.TestCase):
     def test_things_that_meet(self):
         """Nearest first, when two things meet, one name for more functions, a dot before a function, and memory that ends"""
         self.assertGreater(len(self.everywhere(MEET)), 400)
+
+    def test_stories(self):
+        self.assertGreater(len(self.everywhere(STORIES)), 400)
 
     def test_file_layouts_that_are_wrong(self):
         for line, words in (("h = read nobody from out at 0", "there is no file layout with"), ("add h as nobody to out", "there is no file layout with")):

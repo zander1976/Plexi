@@ -55,6 +55,8 @@ constant block_each   = 10
 constant block_last   = 11
 constant block_pairs  = 12
 constant block_near   = 13
+constant block_take   = 14
+constant block_slow   = 15           // of a story: something waits inside
 
 // What a path leads to
 constant to_nothing  = 0
@@ -189,6 +191,7 @@ layout known_function { int file
     int at                      // which word its name is
     bool looks                  // at any memory, or something it calls does
     bool is_outside             // somebody else made it, in another language
+    int story                   // 0 is none, or else which one it is, and then 1 more
     bool changes                // memory, or something it calls does
 }
 layout call_made { int from
@@ -1847,32 +1850,37 @@ def close_paren() {
                         when (values.v.form == as_group) != params.p.is_many { wrong("this is another type than what is wanted here") }
                         fit(v, params.p.type)
                     }
+                    is_begun = functions.a.story > 0
                     returns = functions.a.returns
-                    when returns == type_none { may_change() }
-                    when my.mode == alone { add call_made(my.function, a) to calls }
-                    choose {
-                        when returns == type_none { begin_row() }
-                        otherwise { begin_step(width(returns)) }
-                    }
-                    choose {
-                        when functions.a.is_outside {
-                            when my.is_trial { add awkward(my.function, my.line, false) to awkwards }
-                            g = my.function
-                            when functions.g.returns != type_none { wrong("this is outside, so its answer can be different every time. A function that gives something back cannot ask it") }
-                            when my.each_group >= 0 { wrong("nothing outside can be used inside each") }
-                            say("outside ")
-                            add quote to out
-                            say_part(functions.a.start, functions.a.length)
-                            add quote to out
+                    when is_begun { begin_one(functions.a.story - 1, base, many) }
+                    when not is_begun {
+                        when returns == type_none { may_change() }
+                        when my.mode == alone { add call_made(my.function, a) to calls }
+                        choose {
+                            when returns == type_none { begin_row() }
+                            otherwise { begin_step(width(returns)) }
                         }
-                        otherwise {
-                            say("call ")
-                            say_function(a)
+                        choose {
+                            when functions.a.is_outside {
+                                when my.is_trial { add awkward(my.function, my.line, false) to awkwards }
+                                g = my.function
+                                when functions.g.returns != type_none { wrong("this is outside, so its answer can be different every time. A function that gives something back cannot ask it") }
+                                when my.each_group >= 0 { wrong("nothing outside can be used inside each") }
+                                say("outside ")
+                                add quote to out
+                                say_part(functions.a.start, functions.a.length)
+                                add quote to out
+                            }
+                            otherwise {
+                                say("call ")
+                                say_function(a)
+                            }
                         }
+                        count k below many { say_all(base + k) }
                     }
-                    count k below many { say_all(base + k) }
                     my.values = base
-                    end_step(width(returns), returns)
+                    when is_begun { push(in_steps, my.steps, 0, 0, 0, type_none) }
+                    when not is_begun { end_step(width(returns), returns) }
                 }
             }
         }
@@ -2028,6 +2036,7 @@ def move_to(int start, int length, int field, int field_length) {
         say_value(0, k)
         end_row()
     }
+    put_part_of_story(start, length, field, field_length)
 }
 
 // A table is the same for ever
@@ -2751,6 +2760,7 @@ def assign_one() {
             when values.0.form == as_words { fit(0, type_text) }
             when values.0.type == type_none { wrong("this function gives nothing back") }
             new_local(aim.row_start, aim.row_length, values.0.type)
+            keep_part_of_story(aim.row_start, aim.row_length, values.0.type)
             move_to(aim.row_start, aim.row_length, 0, 0)
         }
         when aim.leads == to_local { move_to(aim.row_start, aim.row_length, aim.field, aim.field_length) }
@@ -3588,7 +3598,7 @@ def write_news() {
         say(" of ")
         say_file()
         say(" = ")
-        say_part(groups.g.many_start, groups.g.many_length)
+        say_most(g)
         say(" by item")
         end_row()
         say_fields(groups.g.type)
@@ -3801,6 +3811,7 @@ def begin_turn() {
         my.at = one.at
         write_meeting()
     }
+    move_stories()
     my.at = kept
     my.line = -1
 }
@@ -3953,7 +3964,7 @@ def write_group_line(int g, bool is_past) {
     say_file()
     say(" = ")
     when groups.g.is_single { say("1") }
-    when groups.g.is_mail { say_number(groups.g.more) }
+    when groups.g.is_mail and not groups.g.is_single { say_number(groups.g.more) }
     when not groups.g.is_single and not groups.g.is_mail { say_part(groups.g.many_start, groups.g.many_length) }
     say(" by ")
     when groups.g.by_field { say("field") }
@@ -4277,6 +4288,9 @@ def close_block() {
     row = blocks.b.n1
     my.locals = blocks.b.locals
     forward()
+    when kind == block_slow { close_slow(blocks.b) }
+    when kind == block_take { rest_if_less(blocks.b.test) }
+    when kind == block_def and tale.which >= 0 { end_story() }
     when kind == block_def {
         f = my.function
         when not my.has_returned and functions.f.returns != type_none { wrong("this function must return something at the end") }
@@ -4298,7 +4312,8 @@ def close_block() {
             otherwise { put_label(after) }
         }
     }
-    when kind == block_choose { put_label(end) }
+    when kind == block_choose and blocks.b.test == 1 { close_slow(blocks.b) }
+    when kind == block_choose and blocks.b.test == 0 { put_label(end) }
     when kind == block_case {
         go(end)
         put_label(after)
@@ -4354,6 +4369,25 @@ def is_in_choose() -> bool {
     return out_of
 }
 
+// Of a story: does something wait inside this one?
+def is_slow_one() -> bool {
+    found = tale.which >= 0 and (is_here("when") or is_here("choose") or is_here("repeat") or is_here("count")) and not is_next("=") and not is_next(".") and not is_next("(")
+    when found { found = waits_ahead() }
+    return found
+}
+
+def begin_slow() {
+    choose {
+        when is_here("when") {
+            forward()
+            begin_slow_when(0)
+        }
+        when is_here("choose") { begin_slow_choose() }
+        when is_here("repeat") { begin_slow_repeat() }
+        otherwise { begin_slow_count() }
+    }
+}
+
 def statement() {
     say_line()
     b = my.blocks - 1
@@ -4364,7 +4398,10 @@ def statement() {
             choose {
                 when is_here("when") {
                     forward()
-                    begin_case(block_case, blocks.b.end)
+                    choose {
+                        when blocks.b.test == 1 { begin_slow_when(blocks.b.after) }
+                        otherwise { begin_case(block_case, blocks.b.end) }
+                    }
                 }
                 otherwise {
                     expect("otherwise")
@@ -4373,6 +4410,9 @@ def statement() {
                 }
             }
         }
+        when tale.which >= 0 and is_here("wait") and not is_next("=") and not is_next(".") { do_wait() }
+        when tale.which >= 0 and is_here("take") and not is_next("=") and not is_next(".") and not is_next("last") { begin_take() }
+        when is_slow_one() { begin_slow() }
         when is_call_elsewhere() { expression() }
         when can_be_name() and (is_next("=") or is_next(".")) { assign() }
         when can_be_name() and is_next("(") and not (is_here("return") or is_here("when") or is_here("add")) { expression() }
@@ -5174,7 +5214,7 @@ def read_promise() {
         add as_byte(48 + rest(before, 10)) to source
         whole = piece_of_text(begin, count(source) - begin)
     }
-    add known_function(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, first, count(params) - first, returns, tokens.t.line, false, t, false, false, false) to functions
+    add known_function(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, first, count(params) - first, returns, tokens.t.line, false, t, false, false, 0, false) to functions
 }
 
 def say_numbers(int type, bool with_name, int start, int length) {
@@ -5219,11 +5259,13 @@ def write_function() {
     say(" ")
     say_shown(tokens.t.start, tokens.t.length)
     say(" (")
+    tale.which = -1
     count k below functions.f.params {
         p = functions.f.first + k
         new_local(params.p.start, params.p.length, params.p.type)
-        say_numbers(params.p.type, true, params.p.start, params.p.length)
+        when functions.f.story == 0 { say_numbers(params.p.type, true, params.p.start, params.p.length) }
     }
+    when functions.f.story > 0 { say("row_i_") }
     say(") -> (")
     say_numbers(functions.f.returns, false, 0, 0)
     say(") in ")
@@ -5231,6 +5273,7 @@ def write_function() {
     end_row()
     repeat until is_here("{") or is_at_end() { my.at = my.at + 1 }
     open(block_def, 0, 0, 0, 0)
+    when functions.f.story > 0 { begin_story(functions.f.story - 1) }
     forward()
     skip_lines()
     when is_word_at(t, "update") and functions.f.params == 0 and my.file > 0 { begin_turn() }
@@ -5292,6 +5335,14 @@ def go_through(int turn) {
                 forward()
                 when turn == 2 { read_memory() }
                 when turn != 2 { skip_block() }
+            }
+            when is_here("story") {
+                forward()
+                when turn == 2 { read_story() }
+                choose {
+                    when turn == 3 { write_function() }
+                    otherwise { skip_block() }
+                }
             }
             when is_here("def") {
                 forward()
@@ -5426,7 +5477,7 @@ def compile(text from, text into) {
         }
         when is_word_at(i, "together") { my.is_trial = true }
     }
-    when count(mails) > 0 { my.is_trial = true }
+    when count(mails) > 0 or count(stories) > 0 { my.is_trial = true }
     when my.is_trial and count(complaint) == 0 {            // once to find out, and then again to keep
         size = count(out)
         go_through(3)
@@ -5436,6 +5487,7 @@ def compile(text from, text into) {
         repeat until count(out) <= size { take last of out as letter { } }
         clear news
         my.is_trial = false
+        when count(complaint) == 0 { finish_stories() }
     }
     when count(complaint) == 0 { go_through(3) }
     when count(complaint) == 0 { nobody_calls_himself() }

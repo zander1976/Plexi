@@ -1278,7 +1278,7 @@ class SelfHost(unittest.TestCase):
 
     def test_a_chart(self):
         """packages/chart: a picture with many numbers in it, the same to the last letter"""
-        found = self.everywhere({"main": CHART, "chart": (selfhost.HERE / "packages/chart/chart.plexi").read_text()})
+        found = self.everywhere({"main": CHART, "chart": (selfhost.HERE / "packages/chart/chart.plexi").read_text(), "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()})
         self.assertGreater(len(found), 5000)
 
     def test_equations(self):

@@ -7,7 +7,7 @@
 //   net       784 dots, 256 cells, 256 cells, 10 answers: how it learns
 //   floats    1. floats of 32 bits
 //             2. floats of 16 bits, on the NPU, with packages/npu
-//   bytes     3. whole numbers of 8 bits, and all weights of a cell share one size
+//   bytes     3. 8 bits with a point in them, and all weights of a cell share one size
 //   signs     4. only -1, 0 and 1, and cells that are on or off
 //   gates     5. no weights at all, only gates like AND and XOR. That is another network
 //   chip      the finished gates, only bits
@@ -85,10 +85,10 @@ def start() {
     begin = page.milliseconds()
     count i below 10 {
         bytes.go()
-        see = see + as_float(bytes.out3.0)
+        see = see + bytes.out3.0
     }
     ms = as_float(page.milliseconds() - begin) / 10
-    each scores as x at i { x = as_float(bytes.out3.i) }
+    each scores as x at i { x = bytes.out3.i }
     tell("8 bits, one size for a cell", took, ms, 267)
 
     begin = page.milliseconds()

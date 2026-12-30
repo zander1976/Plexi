@@ -1004,6 +1004,31 @@ class Answers(unittest.TestCase):
                 self.assertLess(found[20], 1e-6)
                 self.assertLess(found[21], 1e-6)
 
+    def test_a_point_in_the_bits(self):
+        """weights = 9 bits 8/2: read, written, added, in every kind of loop, and from another file. ./plexi test points has the rest"""
+        source = {"main": """memory { weights = 9 bits 8/2
+                seen = room for 9 bits 5/3
+                wide = 2 bits 16/4 }
+            def fill() {
+                each weights as w at i { w = as_float(i) * 0.3 - 1 }
+                clear seen
+                in order weights as w where w > 0 { add w * 2 to seen }
+                wide.0 = weights.8 * weights.8
+                wide.1 = 1000
+                other.fill()
+            }
+            def total() -> float {
+                total = 0.0
+                count i below count(seen) { total = total + seen.i * weights.i }
+                in order other.near as x { total = total + x }
+                return total + other.near.1 + wide.0 + wide.1
+            }""", "other": """memory { near = 3 bits 6/2 }
+            def fill() { each near as near_now at i {
+                when i > 0 { near_now = main.weights.i * 0.5 } } }"""}
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(source, "t"), "t_fill(); t_fill(); printf(\"%g\", t_total());")
+        self.assertAlmostEqual(float(done.stdout), 7.574951171875, delta=1e-4)
+
     def test_only_some_rows(self):
         """mean(people.age where town == 3): only those rows go to the function. And two times in one line, and what is around it can be anything."""
         source = {"main": """layout person { int town

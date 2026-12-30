@@ -887,6 +887,26 @@ functions of its own, and what is called is known before the program runs.
   In C these are `(a & b) == b`, `a | b` and `a & ~b`. For the rest there are functions: `both_bits(a, b)` is `a & b`, `different_bits(a, b)` is `a ^ b`,
   and `shifted(n, 3)` moves all bits 3 up, `shifted(n, -3)` 3 down. Zeros come in, and after 32 places nothing is left.
   `has` goes with `<` and `==`, `with` and `without` go with `+`. A line that ends with one of these three does not go on, because they can be names.
+- **Numbers of a few bits, with a point in them.** `weights = 784 bits 8/2` are numbers of 8 bits, and 2 of those stand before the point. So they go from -2 to 1.984, in steps of 1/64. It is written like the mask of an address on a
+  network: that says how many bits are the street, and how many are the house. You use them like a float, and they *are* floats, only rounded to the closest one when you write them down. Too big or too small stops at the end.
+
+  ```plexi
+  memory {
+      weights = 784 bits 8/2
+      seen    = 784 bits 8/1
+      loud    = room for 100 bits 16/4                // more than 8 bits take 4 bytes, and 24 is the most
+  }
+
+  def go() -> float {
+      total = 0.0
+      count j below 784 { total = total + weights.j * seen.j }
+      return total * 0.3
+  }
+  ```
+
+  The point is known when the program is built, so nobody has to carry it along. And Plexi knows more: 784 of these times each other always fit in 24 bits, so a float never has to round here. Then whole numbers give the same answer, to the
+  last bit, and those can go 16 at once. So `total` is a whole number until `total * 0.3`. With 1,100 of them that is not sure any more, and then it adds floats. The answer is right in both, only the time is not the same. `sum(weights)`, or all of
+  them to a function, is not possible yet: ask for one at a time.
 - **Memory of bits.** `on = 8000 bit` means the same as `on = 8000 bool`, but it takes 1,000 bytes instead of 8,000: 32 of them are in one int. You write what happens to one,
   and Plexi does 32 at once:
 

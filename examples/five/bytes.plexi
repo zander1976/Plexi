@@ -1,20 +1,22 @@
-// The third way: whole numbers of 8 bits. All 784 weights of a cell share one size, that is written down once, like the first half of an address that a whole street
-// shares. (Others say: block floating point, or int8.) After learning nothing here is a float any more.
+// The third way: 8 bits for every number, and one of them stands before the point. So they go from -1 to 0.992, in 256 steps.
 //
-// A sum of whole numbers is the same in any order. So it does not matter who adds what first, and there is nothing to round until the end.
+// The weights of one cell can be small or big. So each cell has one number of its own for how big, that is written down once, like the first half of an address that a whole
+// street shares. (Others say: block floating point, or int8.)
+//
+// It reads like the first way, with floats. But 784 of those times each other always fit in 24 bits, and Plexi knows that. So it adds whole numbers, and 16 of them at once.
 
 constant asked = 10000
 
 memory {
-    first  = 200704 byte, on gpu            // 128 is nothing, 1 is the lowest and 255 the highest
-    second = 65536 byte, on gpu
-    third  = 2560 byte, on gpu
-    added  = 522 int, on gpu                // for each cell of all three layers
-    much   = 522 int, on gpu                // how much one of its sum is worth, for who comes behind it
-    out1   = 2560000 byte, on gpu
-    out2   = 2560000 byte, on gpu
-    out3   = 100000 int, on gpu
-    size   = 522 float                      // only while they are made
+    first  = 200704 bits 8/1, on gpu
+    second = 65536 bits 8/1, on gpu
+    third  = 2560 bits 8/1, on gpu
+    seen   = 7840000 bits 8/1, on gpu
+    out1   = 2560000 bits 8/1, on gpu
+    out2   = 2560000 bits 8/1, on gpu
+    out3   = 100000 float, on gpu
+    size   = 522 float, on gpu              // for each cell of all three layers: how much its sum is worth for who comes behind it
+    added  = 522 float, on gpu              // and what is always added
 }
 
 def highest_of(int cell) -> float {
@@ -38,52 +40,52 @@ def highest_of(int cell) -> float {
     }
     return top
 }
-def whole(float x, float one) -> byte { return as_byte(as_int(x / one + 128.5)) }
 
 def begin() {
-    each size as x at i { x = highest_of(i) / 127 }         // what 1 means in this cell
+    each size as x at i { x = highest_of(i) * 1.008 }
     top1 = 0.0
     top2 = 0.0
     in order net.out1 as x { when x > top1 { top1 = x } }   // the last hundred digits that it learned from say how big an answer gets
     in order net.out2 as x { when x > top2 { top2 = x } }
+    each seen as x at i { x = as_float(as_int(digits.test_dots.i)) / 256 }
     each first as x at i {
         c = i / digits.dots
         a = c * (digits.dots + 1) + rest(i, digits.dots)
-        x = whole(net.one.a.is, size.c)
+        x = net.one.a.is / size.c
     }
     each second as x at i {
         c = i / net.wide
         a = c * (net.wide + 1) + rest(i, net.wide)
         d = c + net.wide
-        x = whole(net.two.a.is, size.d)
+        x = net.two.a.is / size.d
     }
     each third as x at i {
         c = i / net.wide
         a = c * (net.wide + 1) + rest(i, net.wide)
         d = c + net.wide * 2
-        x = whole(net.three.a.is, size.d)
+        x = net.three.a.is / size.d
+    }
+    each size as x at i {
+        choose {
+            when i < net.wide { x = x / top1 }
+            when i < net.wide * 2 { x = x * top1 / top2 }
+            otherwise { x = x * top2 }
+        }
     }
     each added as x at i {
         choose {
             when i < net.wide {
                 a = i * (digits.dots + 1) + digits.dots
-                x = as_int(net.one.a.is / size.i * 255)
+                x = net.one.a.is / top1
             }
             when i < net.wide * 2 {
                 a = (i - net.wide) * (net.wide + 1) + net.wide
-                x = as_int(net.two.a.is / size.i * 255 / top1)
+                x = net.two.a.is / top2
             }
             otherwise {
                 a = (i - net.wide * 2) * (net.wide + 1) + net.wide
-                x = as_int(net.three.a.is / size.i * 255 / top2)
+                x = net.three.a.is
             }
-        }
-    }
-    each much as x at i {                                   // times 256 * 262144, so it is a whole number too
-        choose {
-            when i < net.wide { x = as_int(size.i / top1 * 67108864) }
-            when i < net.wide * 2 { x = as_int(size.i * top1 / top2 * 67108864) }
-            otherwise { x = as_int(size.i * 67108) }
         }
     }
 }
@@ -93,40 +95,42 @@ def go() {
         c = rest(i, net.wide)
         from = i / net.wide * digits.dots
         w = c * digits.dots
-        total = added.c
+        total = 0.0
         count j below digits.dots {
             a = from + j
             b = w + j
-            total = total + as_int(digits.test_dots.a) * (as_int(first.b) - 128)
+            total = total + seen.a * first.b
         }
+        total = total * size.c + added.c
         when total < 0 { total = 0 }
-        x = as_byte(shifted(shifted(total, -8) * much.c, -18))
+        x = total
     }
     each out2 as x at i {
         c = rest(i, net.wide)
         from = i / net.wide * net.wide
         w = c * net.wide
         d = c + net.wide
-        total = added.d
+        total = 0.0
         count j below net.wide {
             a = from + j
             b = w + j
-            total = total + as_int(out1.a) * (as_int(second.b) - 128)
+            total = total + out1.a * second.b
         }
+        total = total * size.d + added.d
         when total < 0 { total = 0 }
-        x = as_byte(shifted(shifted(total, -8) * much.d, -18))
+        x = total
     }
     each out3 as x at i {
         c = rest(i, net.kinds)
         from = i / net.kinds * net.wide
         w = c * net.wide
         d = c + net.wide * 2
-        total = added.d
+        total = 0.0
         count j below net.wide {
             a = from + j
             b = w + j
-            total = total + as_int(out2.a) * (as_int(third.b) - 128)
+            total = total + out2.a * third.b
         }
-        x = total / 256 * much.d
+        x = total * size.d + added.d
     }
 }

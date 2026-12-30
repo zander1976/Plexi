@@ -103,6 +103,23 @@ We tried both on 28 December 2026, outside of the compiler.
 - *Whole numbers can be added in any order,* so 8 bits went 15 times faster on a core. Floats cannot: they have to be added one after the other, or the answer is different on another computer. That is the price of floats that nobody talks about.
 - So with 8 bits one core does what all cores together needed for floats before, and more, and the GPU is quicker with 8 bits than the NPU with 16 (5.6 ms).
 
+### A mask for the point
+Ben asked if a number could have a mask, as an address on a network has: so many bits are the street, and the rest is the house. `weights = 200704 bits 8/1` is that. It means "a float, rounded to the closest of these 256", so there is nothing new to learn.
+
+What makes it quick is a small proof. `total = total + weights.a * seen.b`, 784 times: each of those is at most 128 * 128 steps, and all together stay below 2 to the power of 24. A float has room for exactly so many. So it would never round, and
+then whole numbers in any order give the same answer. If the proof fails, it stays with floats. So whoever writes the program never has to choose between right and quick.
+
+| ms for 10,000 answers, 9830 right | one core | all cores | GPU |
+|---|---|---|---|
+| 8 bits by hand, with shifts and 262144 in it (132 lines) | 55 | 4.7 | 3.5 |
+| `bits 8/1`, and it reads like the one with floats | 45 | 4.1 | 4.4 to 7 |
+| the same, but added as floats | 1349 | 124 | |
+
+- A dice wrote 1,800 programs with such sums. Each ran with whole numbers and with floats, and not one bit was different. The first 30 found a mistake: `total = 0.0` inside a loop did not begin again.
+- *Before us:* fixed point is as old as computers, and Doom did everything in 16/16. Ada has types for it. That the compiler goes from floats to whole numbers because it can prove that nobody sees it: we have not found that elsewhere, but did not look
+  hard enough for a paper.
+- *Not yet:* 4 bits still take a byte, and the proof stops at 1,024 numbers of 8 bits. A language model has longer rows than that. Then the sum has to be cut in pieces.
+
 ### And then learning without floats
 Ben's next question: can it learn in bits too? `examples/five/voting.plexi` has the same 32,000 gates with the same wires, and there is no float in it.
 

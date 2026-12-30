@@ -18,7 +18,7 @@ contexts:
       scope: entity.name.function.plexi
     - match: '(?<=\blayout )\s*[A-Za-z]\w*'
       scope: entity.name.type.plexi
-    - match: '(?<![\w.])(carriage_return|false|newline|quote|tab|true)\b'
+    - match: '(?<![\w.])(bits|carriage_return|false|newline|quote|tab|true)\b'
       scope: constant.language.plexi
     - match: '(?<![\w.])(bool|byte|float|int|mat4|short|text|ushort|vec3|vec4)\b(?!\s*(=(?!=)|\.))'
       scope: storage.type.plexi

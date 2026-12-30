@@ -29,7 +29,7 @@
     },
     {
       "name": "constant.language.plexi",
-      "match": "(?<![\\w.])(carriage_return|false|newline|quote|tab|true)\\b"
+      "match": "(?<![\\w.])(bits|carriage_return|false|newline|quote|tab|true)\\b"
     },
     {
       "name": "storage.type.plexi",

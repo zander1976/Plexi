@@ -80,6 +80,7 @@ WORDS = {
 }
 
 KINDS = {
+    "bits": "In memory, `weights = 784 bits 8/2`: numbers of 8 bits, and 2 of them stand before the point. From -2 to 1.984, in steps of 1/64. It is a float that is rounded when you write it down.",
     "int": "A whole number, 4 bytes: from -2,147,483,648 to 2,147,483,647.",
     "float": "A number with a fraction, 4 bytes. About 7 digits are right.",
     "bool": "`true` or `false`.",

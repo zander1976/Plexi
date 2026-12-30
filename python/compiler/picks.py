@@ -14,6 +14,7 @@ Without a field it is about the numbers themselves:   stats.mean(prices where pr
 That is a copy, and you can see it in ./plexi layout. selfhost/picks.plexi does the same job in plexi itself."""
 from .bits import as_bools, pack
 from .errors import CompileError
+from .points import with_points
 from .lexer import Token
 from .rates import take_steps
 from .slopes import take_slopes
@@ -49,6 +50,7 @@ def look_around(files):
 
 def pick(files, same=None, slow=None):
     """files: {name: tokens}. In same come pairs of words that are the same memory, for who wants to know what every word means (an editor)"""
+    files = with_points(files, same)
     files = as_bools(files) if same is not None else pack(files, slow)              # an editor wants to see what was written
     files = take_slopes(files, look_around, same if same is not None else [])
     files = take_steps(files, look_around, same if same is not None else [])

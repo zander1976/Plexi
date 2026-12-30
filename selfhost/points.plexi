@@ -1,0 +1,347 @@
+// Numbers of a few bits, with a point in them:   weights = 784 bits 8/2
+// The first half of python/compiler/points.py, and the same words come out. It goes between selfhost/touching.plexi and selfhost/slopes.plexi.
+//
+// 8 bits, and 2 of them stand before the point. It means the same as a float that is rounded when it is written down. So the memory becomes one of bytes (or ints, with more than
+// 8 bits), what is read goes through out_of_8_2( ), and what is written goes through into_8_2( ).
+//
+// The second half, sums that are counted with whole numbers, is not here yet. That is never about the answer, only about how long it takes.
+
+constant most_bits_of_point = 24            // a float has room for so many
+
+layout point_kind {
+    int file                                // the name of the file, or -1: main
+    int name                                // of the memory, or of who it is called in a loop
+    int bits
+    int before                              // the point
+    int deep                                // for who it is called in a loop: how deep the { of that is. 0: that { is still to come
+    bool can_change
+}
+layout point_need {                         // two functions for this file
+    int bits
+    int before
+}
+layout point_now {
+    int  file
+    int  found                              // which of point_kinds the last question found
+    int  ends                               // and where that name ends
+    int  next                               // where to go on reading
+}
+
+memory {
+    point_kinds = room for 2000 point_kind
+    point_items = room for 200 point_kind
+    point_needs = room for 200 point_need   // of this file
+    point_ends  = room for 200 int          // where a ) has to come
+    point       = point_now
+}
+
+def number_in(int t) -> int {               // what this word says as a number
+    n = 0
+    count k below tokens.t.length {
+        i = tokens.t.start + k
+        n = n * 10 + as_int(source.i) - 48
+    }
+    return n
+}
+
+def is_point_kind(int k) -> bool {          // bits 8/2
+    good = is_token(k, "bits") and k + 3 < count(tokens) and k > 1 and is_token(k + 2, "/")
+    when good {
+        a = k + 1
+        b = k + 3
+        good = tokens.a.kind == kind_int and tokens.b.kind == kind_int
+    }
+    return good
+}
+
+def find_point_kinds() {
+    clear point_kinds
+    file = -1
+    deep = 0
+    is_memory = false
+    in order tokens as one at k where one.kind != kind_text {
+        when deep == 0 and is_token(k, "file") and is_name_token(k + 1) and not is_token(k + 1, "layout") { file = k + 1 }
+        when is_token(k, "{") { deep = deep + 1 }
+        when is_token(k, "}") {
+            deep = deep - 1
+            when deep == 0 { is_memory = false }
+        }
+        when deep == 0 and is_token(k, "memory") { is_memory = true }
+        when is_point_kind(k) {
+            bits = number_in(k + 1)
+            before = number_in(k + 3)
+            when not is_memory or deep != 1 { bad("a number with a point in its bits is only for memory. Everywhere else it is a float: weights = 784 bits 8/2", one.line) }
+            when bits < 2 or bits > most_bits_of_point or before > bits { bad("from 2 to 24 bits, and not more of them before the point than there are", one.line) }
+            begins = k
+            repeat until rate_begins(begins) { begins = begins - 1 }
+            add point_kind(file, begins, bits, before, 0, true) to point_kinds
+        }
+    }
+}
+
+// Is one of these memories written here? Then point.found says which one, or it is -1
+def find_point(int k) {
+    point.found = -1
+    when is_name_token(k) and not is_token(k - 1, ".") {
+        in order point_kinds as one at i {
+            when is_same_file(one.file, point.file) and same_word(one.name, k) {
+                point.found = i
+                point.ends = k + 1
+            }
+        }
+        when point.found < 0 and is_token(k + 1, ".") and is_name_token(k + 2) {
+            in order point_kinds as one at i where not is_same_file(one.file, point.file) {
+                good = one.file < 0 and is_token(k, "main")
+                when one.file >= 0 { good = same_word(one.file, k) }
+                when good { when same_word(one.name, k + 2) {
+                    point.found = i
+                    point.ends = k + 3
+                } }
+            }
+        }
+    }
+}
+
+def end_of_value(int from) -> int {         // with the line, or with the } around it
+    deep = 0
+    k = from
+    repeat until k >= count(tokens) - 1 or deep <= 0 and (tokens.k.kind == kind_newline or is_token(k, "}")) {
+        when is_token(k, "(") { deep = deep + 1 }
+        when is_token(k, ")") { deep = deep - 1 }
+        k = k + 1
+    }
+    return k
+}
+
+def put_point_name(text what, point_need it) {
+    put(what)
+    put_number(it.bits)
+    put("_")
+    put_number(it.before)
+    put("(")
+}
+def call_point(text what, point_kind it, int line) {
+    need = point_need(it.bits, it.before)
+    is_known = false
+    in order point_needs as one { when one.bits == need.bits and one.before == need.before { is_known = true } }
+    when not is_known { add need to point_needs }
+    put_point_name(what, need)
+    put_words(line)
+}
+def close_point(int line) {
+    put(")")
+    put_words(line)
+}
+
+// The two functions for each mask that this file uses
+def write_point_needs(int line) {
+    in order point_needs as it {
+        half = 1
+        count k below it.bits - 1 { half = half * 2 }
+        steps = 1
+        count k below it.bits - it.before { steps = steps * 2 }
+        put_row("")
+        put("def ")
+        put_point_name("out_of_", it)
+        choose {
+            when it.bits <= 8 { put("byte") }
+            otherwise { put("int") }
+        }
+        put(" b_x) -> float { return as_float(")
+        choose {
+            when it.bits > 8 { put("b_x") }
+            otherwise {                                         // 255 is -1, so a memory full of zeros is really 0
+                put("different_bits(both_bits(as_int(b_x), ")
+                put_number(half * 2 - 1)
+                put("), ")
+                put_number(half)
+                put(") - ")
+                put_number(half)
+            }
+        }
+        put(") / ")
+        put_number(steps)
+        put_row(" }")
+        put("def ")
+        put_point_name("into_", it)
+        put("float b_x) -> ")
+        choose {
+            when it.bits <= 8 { put("byte") }
+            otherwise { put("int") }
+        }
+        put(" { b_x = b_x * ")
+        put_number(steps)
+        put_row(" + 0.5")
+        put("when b_x < ")
+        put_number(-half)
+        put(" { b_x = ")
+        put_number(-half)
+        put_row(" }")
+        put("when b_x > ")
+        put_number(half - 1)
+        put(" { b_x = ")
+        put_number(half - 1)
+        put_row(" }")
+        put_row("b_n = as_int(b_x)")
+        put_row("when as_float(b_n) > b_x { b_n = b_n - 1 }")
+        choose {
+            when it.bits <= 8 { put_row("return as_byte(both_bits(b_n, 255)) }") }
+            otherwise { put_row("return b_n }") }
+        }
+        put_words(line)
+    }
+    clear point_needs
+}
+
+def item_of_point(int k) -> int {           // is this what one of them is called in a loop?
+    found = -1
+    when is_name_token(k) and not is_token(k - 1, ".") { in order point_items as one at i { when same_word(one.name, k) { found = i } } }
+    return found
+}
+
+// After `count(` comes the whole memory, and a few others want all of it too
+def wants_all(int k, int ends) -> bool {
+    before = k - 1
+    return is_token(ends, ")") and is_token(before, "(") and is_token(k - 2, "count") or is_token(before, "clear") or is_token(before, "save") or is_token(before, "load") or
+        is_token(before, "to") or is_token(before, "remove") or is_token(ends, "from") or is_token(ends, "to") or is_token(ends, "where")
+}
+
+// One word, or a few that belong together. Then point.next is where it goes on
+def read_point(int k, bool is_memory, bool is_first) {
+    line = tokens.k.line
+    point.next = k + 1
+    find_point(k)
+    item = item_of_point(k)
+    choose {
+        when is_memory and is_point_kind(k) {
+            choose {
+                when number_in(k + 1) <= 8 { put("byte") }
+                otherwise { put("int") }
+            }
+            put_words(line)
+            point.next = k + 4
+        }
+        when is_memory { add tokens.k to later }
+        when point.found >= 0 and (item < 0 or is_token(point.ends, ".")) { read_point_memory(k, is_first) }
+        when item >= 0 {
+            it = point_items.item
+            choose {
+                when is_first and is_token(k + 1, "=") {
+                    when not it.can_change { bad("this can only change in an each", line) }
+                    copy_to_later(k, k + 2)
+                    call_point("into_", it, line)
+                    add end_of_value(k + 2) to point_ends
+                    point.next = k + 2
+                }
+                otherwise {
+                    call_point("out_of_", it, line)
+                    add tokens.k to later
+                    close_point(line)
+                }
+            }
+        }
+        when is_first and is_token(k, "add") {                          // add x to weights
+            to_where = -1
+            count j from k + 1 to end_of_value(k) - 1 { when is_token(j, "to") { to_where = j } }
+            when to_where >= 0 { find_point(to_where + 1) }
+            add tokens.k to later
+            when point.found >= 0 {
+                f = point.found
+                call_point("into_", point_kinds.f, line)
+                add to_where to point_ends
+            }
+        }
+        otherwise { add tokens.k to later }
+    }
+}
+
+def read_point_memory(int k, bool is_first) {
+    line = tokens.k.line
+    f = point.found
+    it = point_kinds.f
+    ends = point.ends
+    choose {
+        when is_token(ends, ".") and is_first and is_token(ends + 2, "=") {         // weights.i = ...
+            copy_to_later(k, ends + 3)
+            call_point("into_", it, line)
+            add end_of_value(ends + 3) to point_ends
+            point.next = ends + 3
+        }
+        when is_token(ends, ".") {
+            call_point("out_of_", it, line)
+            copy_to_later(k, ends + 2)
+            close_point(line)
+            point.next = ends + 2
+        }
+        when is_token(ends, "as") and is_name_token(ends + 1) {
+            it.name = ends + 1
+            it.deep = 0
+            it.can_change = is_token(k - 1, "each")
+            add it to point_items
+            copy_to_later(k, ends + 2)
+            point.next = ends + 2
+        }
+        otherwise {
+            when not wants_all(k, ends) { bad("this has bits with a point, so ask for one at a time: weights.i, or each weights as x", line) }
+            copy_to_later(k, ends)
+            point.next = ends
+        }
+    }
+}
+
+def add_points() {
+    any = false
+    count k below count(tokens) - 1 { when not any { any = is_point_kind(k) } }
+    when any and now.state != failed and count(bad_shape) == 0 {
+        find_point_kinds()
+        when count(bad_shape) == 0 { read_points() }
+    }
+}
+
+def read_points() {
+    clear unfolded
+    clear later
+    clear point_needs
+    clear point_items
+    clear point_ends
+    state = now.state
+    point.file = -1
+    inside = 0
+    k = 0
+    is_memory = false
+    repeat until k >= count(tokens) or count(bad_shape) > 0 {
+        is_more = count(point_ends) > 0
+        repeat until not is_more {
+            last = count(point_ends) - 1
+            is_more = false
+            when last >= 0 { is_more = point_ends.last == k }
+            when is_more {
+                take last of point_ends as gone { }
+                close_point(tokens.k.line)
+            }
+        }
+        is_first = rate_begins(k)
+        when inside == 0 and is_token(k, "file") and is_name_token(k + 1) and not is_token(k + 1, "layout") {
+            write_point_needs(tokens.k.line)
+            point.file = k + 1
+        }
+        when k == count(tokens) - 1 { write_point_needs(tokens.k.line) }
+        when inside == 0 and is_token(k, "memory") { is_memory = true }
+        when is_token(k, "{") {
+            inside = inside + 1
+            each point_items as one where deep == 0 { deep = inside }
+        }
+        when is_token(k, "}") {
+            remove point_items where deep == inside
+            inside = inside - 1
+            when inside == 0 { is_memory = false }
+        }
+        read_point(k, is_memory, is_first)
+        k = point.next
+    }
+    now.state = state
+    when count(bad_shape) == 0 {
+        clear tokens
+        in order later as one { add one to tokens }
+    }
+}

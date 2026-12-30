@@ -12,6 +12,7 @@ from .in_files import spell_out
 from .lexer import lex
 from .parser import parse
 from .picks import pick
+from .points import count_whole
 from .report import report
 from .together import arrange
 
@@ -90,7 +91,7 @@ def understand(source, slow=None):
     module = check(spell_out(add_clock(programs)))
     if plain:
         module.contracts, module.as_written = plain.contracts, plain
-    return give_c_names(arrange(module))
+    return give_c_names(arrange(count_whole(module)))
 
 
 def compile_text(source, name):

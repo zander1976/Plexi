@@ -96,7 +96,23 @@ Plexi opens `pak0.pak`, the one file that Quake itself reads, and makes groups o
 - **Lights that flicker**: every wall knows which lamp shines on it, and a lamp is one number. So a whole room goes dark because one number changed. `lamps.plexi`.
 - **Trains** are doors that take the next two places when they arrive. That was 15 lines.
 - **Who calls whom** was not finished: monsters call too when they die, and they can go through a teleporter. Without that the last level had no end. A test plays it now: three waves of monsters, and then the door opens.
-- Not there yet: the lightning gun, fish, and monsters do not hit each other. LibreQuake has no pictures for two of the monsters, so others stand in for them.
+- **A bot that plays it, press B.** `bot.plexi`, about 630 lines. It does not know the level. From where it stands it tries every way to walk, jump, fall, swim or ride, and from there again, all at once with one `each`, until it
+  knows every place it can get to: five to thirty-five thousand. Then it picks what it wants (the way out, or else a key, a button, something nobody used yet), gives every place the number of steps to there, and walks down.
+  It has the same legs, gun and doors as you. **It finishes eight of the nine levels**, in half a minute to forty minutes of the game. In level 8 it dies in the last hall, and that stays shut then. In Quake the whole level begins again when you die.
+- **What the bot found.** At least five of these levels could not be finished by anybody, and no test had noticed. Each time it got stuck, the game was missing something that Quake does:
+
+  | where it got stuck | what was wrong |
+  |---|---|
+  | a key was gone | who died lost the keys, and they were not in the level any more |
+  | a trap that never opens again | "call that one in 4 seconds" was not read from the file |
+  | rubble in the way | something can also make others disappear, and a door can call somebody |
+  | a crusher in the corridor | a trigger that rests for 5 seconds fired in every step, and a door that stays where it goes does not go back for you |
+  | a lift that nobody can take | one that waits until it is called is an ordinary lift from then on |
+  | water with an edge of 32 | Quake forgets to pull you down until your feet are dry, and its levels count on that |
+  | the last boss | who stands on a floor that sinks goes down with it, and lava burns monsters too |
+
+  So a bot that wants to get to the end is a better test than one that walks at random for 40,000 steps. That one only showed that you are never in a wall.
+- Not there yet: the lightning gun, buttons that you have to shoot, fish, and monsters do not hit each other. LibreQuake has no pictures for two of the monsters, so others stand in for them.
   A death knight looks like a knight, and an enforcer like a soldier. Both compilers can build it, and it is the same game.
 
 **Reading files, before and after.** The first version counted bytes by hand, as C does. Then the language got `file layout`, and the reader was written again:

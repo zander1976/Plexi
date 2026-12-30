@@ -26,6 +26,7 @@ memory {
     red       = float                       // how much it hurt just now
     stands_on = int                         // a model. 0 is the level itself
     stuck_in  = int                         // a door or a lift that has you between it and the wall. It looks at this, and goes back
+    climbs    = bool                        // out of the water, over the side
     respawns  = float
     lives     = int                         // how often you began again
     armor     = int
@@ -45,6 +46,7 @@ def begin() {
     red = 0.0
     stands_on = 0
     stuck_in = 0
+    climbs = false
     respawns = 0.0
     keys = 0
     says = 0
@@ -58,6 +60,32 @@ def eye() -> vec3 {
 def ahead() -> vec3 {
     flat = space.cosine(space.rest_of(tilt))
     return vec3(space.cosine(space.rest_of(turn)) * flat, space.sine(space.rest_of(turn)) * flat, space.sine(space.rest_of(tilt)))
+}
+
+// Somebody else has the buttons: go that way, whatever you look at
+def steer(vec3 head, bool jumps, int whom, int which_gun) {
+    turning = 0
+    tilting = 0
+    fires = whom >= 0
+    asks_gun = which_gun
+    swims = water.deep >= water.waist
+    when head.x != 0 or head.y != 0 { when whom < 0 { turn = monsters.turn_to(head) } }
+    tilt = 0.0
+    when whom >= 0 {
+        to = monsters.all.whom.place + vec3(0, 0, 8) - eye()
+        turn = monsters.turn_to(to)
+        tilt = monsters.turn_to(vec3(flat_length(to), to.z, 0))
+    }
+    wants = vec3(0, 0, 0)
+    flat = space.way(vec3(head.x, head.y, 0))
+    look = vec3(space.cosine(turn), space.sine(turn), 0)
+    when head.x != 0 or head.y != 0 { wants = vec3(space.along(flat, look), space.along(flat, vec3(look.y, -look.x, 0)), 0) }
+    when jumps { wants.z = 1 }
+    when swims and (head.x != 0 or head.y != 0 or head.z != 0) {        // there you go where you look
+        turn = monsters.turn_to(head)
+        tilt = monsters.turn_to(vec3(flat_length(head), head.z, 0))
+        wants = vec3(1, 0, 0)
+    }
 }
 
 def listen() {
@@ -243,7 +271,7 @@ def take_it() {
 }
 
 def suffer(float time) {
-    all_harm = sum(monsters.all.harm) + gun.hurts_you + triggers.hurts + water.hurts_you
+    all_harm = sum(monsters.all.harm) + sum(movers.movers.hurts) + gun.hurts_you + triggers.hurts + water.hurts_you
     kept = as_int(as_float(all_harm) * keeps_out)
     when kept > armor { kept = armor }
     when life > 0 { armor = armor - kept }
@@ -261,7 +289,9 @@ def suffer(float time) {
     when life <= 0 {
         respawns = respawns + time
         when respawns > 3 {
+            has = keys                      // the keys do not lie in the level any more, so without them nobody could go on
             begin()
+            keys = has
             armor = 0
             lives = lives + 1
         }
@@ -349,13 +379,21 @@ def swim(float time) {
     when water.deep == water.waist and wants.x > 0 {
         flat = vec3(space.cosine(turn), space.sine(turn), 0) * 24
         low = bumps(place, flat, false)
-        high = bumps(place + vec3(0, 0, 36), flat, false)
-        when low.far < 1 and high.far == 1 and not high.is_stuck { v.z = 250 }
+        high = bumps(place + vec3(0, 0, 60), flat, false)
+        when low.far < 1 and high.far == 1 and not high.is_stuck { climbs = true }
     }
     best = stepping(v, time)
     when wants.z > 0 or v.z > 0 { best = fly(place, v, time) }
     place = best.place
     speed = best.speed
+}
+
+// Quake forgets to pull you down until your feet are dry. That is just enough for a side that is 32 high, and its levels count on it
+def climb(float time) {
+    way = vec3(space.cosine(turn), space.sine(turn), 0) * 50
+    best = fly(place, vec3(way.x, way.y, 225), time)
+    place = best.place
+    speed = vec3(way.x, way.y, 225)
 }
 
 // Is there ground below? Then stay on it, also when it goes down
@@ -389,7 +427,9 @@ def go(float time) {
     before = place
     when life <= 0 { wants = vec3(0, 0, 0) }
     look_about(time)
+    when water.deep == water.dry or life <= 0 { climbs = false }
     choose {
+        when climbs { climb(time) }
         when water.deep >= water.waist { swim(time) }
         otherwise { on_foot(time) }
     }

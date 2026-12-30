@@ -98,6 +98,7 @@
 - An editor needs to know what every name means, and the compiler had always found that out and thrown it away. Writing it down was enough. A second parser for editors, which is how it is often done, is a second opinion.
 - Let a name be text that also knows where it was written. Everything that only wants text did not notice, so no rule of the language had to change.
 - To understand half a program: leave out the line that cannot be read, keep its `{` and `}`, and look again.
+- A test that walks at random shows that nothing breaks. A bot that wants to get somewhere shows that it *works*. In one night it found seven things that made levels of Quake impossible to finish, and every other test was green.
 - The one who explains a language makes the mistakes that show where it is wrong. I wrote `{ vec3 place   int health }` in the help, and the compiler said no.
 
 ## What hurts, from most to least

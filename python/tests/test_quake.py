@@ -62,7 +62,7 @@ VISITS = """def update(float dt) {
     when n < count(movers.movers) {
         m = movers.movers.n.model
         f = movers.movers.n.fact
-        by_hand = movers.movers.n.by_hand and movers.movers.n.speed > 30
+        when rest(frames, 1200) == 1 { by_hand = movers.movers.n.by_hand and movers.movers.n.speed > 30 and level.facts.f.known_long == 0 }        // a lift with a name was called, and can be anywhere
         goal = (level.models.m.low + level.models.m.high) * 0.5 + movers.movers.n.first
         size = level.models.m.high - level.models.m.low
         when movers.movers.n.kind != movers.is_lift {                   // next to it, not in it
@@ -143,7 +143,7 @@ class Quake(unittest.TestCase):
         self.assertEqual(self.run_it("walks", 40000)[0], "0")
 
     def test_doors_and_lifts(self):
-        more = "".join(f"    {name} = int\n" for name in ("frames", "asked", "opened", "lifts", "carried", "should_shut", "closed", "was_open")) + "    before = float\n    highest = float\n"
+        more = "".join(f"    {name} = int\n" for name in ("frames", "asked", "opened", "lifts", "carried", "should_shut", "closed", "was_open")) + "    by_hand = bool\n    before = float\n    highest = float\n"
         self.change("main", "    ticks   = int\n", "    ticks   = int\n" + more)
         self.change("main", "def update(float dt) {\n", VISITS)
         self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
@@ -361,6 +361,19 @@ def is_named(int f, text what) -> bool { return part(names, facts.f.known_as, fa
                 if words:
                     self.assertNotEqual(done.returncode, 0)
                     self.assertIn(words, done.stderr)
+
+    def test_a_bot_finishes_levels(self):
+        """It finds its own way: keys, buttons, lifts, water and jumps. If a door, a lift or a trigger stops working, it does not get there any more."""
+        plays = {0: 1, 1: 8, 2: 8, 3: 16, 4: 8, 5: 45, 6: 25, 7: 10}          # minutes of the game, at most. In 8 it dies in a hall that stays shut
+        self.change("main", "    ticks   = int\n", "    ticks   = int\n    ends = int\n")
+        self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
+        self.change("main", "    when triggers.is_done {\n", "    when triggers.is_done and ends == 0 {\n        ends = ticks\n        bot.turn_on(false)\n    }\n    when false {\n")
+        self.change("main", "    score = sight.middle\n", "    score = ends\n")
+        main = (self.home / "main.plexi").read_text()
+        for level, minutes in plays.items():
+            with self.subTest(level=level):
+                (self.home / "main.plexi").write_text(main.replace("    which = 0\n    gun.arm()\n    go_to(0)\n", f"    which = {level}\n    gun.arm()\n    go_to({level})\n    bot.turn_on(true)\n"))
+                self.assertGreater(int(self.run_it(f"bot{level}", minutes * 3600)[0]), 0)
 
     def test_every_way_the_same(self):
         self.roam(20)

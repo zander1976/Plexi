@@ -1,6 +1,10 @@
 // Places that do something when you walk in, and everybody who calls somebody else by name.
 
 layout call { int fact }                    // this one calls its target, in this step
+layout later {                              // and this one will, when its time has come
+    int fact
+    int left                                // steps
+}
 layout send {                               // a teleporter
     int   fact
     int   model
@@ -11,9 +15,12 @@ layout send {                               // a teleporter
 
 memory {
     calls    = room for 500 call
+    waiting  = room for 200 later
+    gone     = room for 100 int             // facts that disappear in this step
     sends    = room for 100 send
     used     = 2000 bool                    // this one works only once, and that was it
     counted  = 2000 int
+    rested   = 2000 int                     // from which step on it works again
     sent_by  = int                          // the teleporter that you walked into, or -1
     pushes   = vec3                         // so fast it blows you away. All 0: nothing does
     is_done  = bool                         // you found the way out
@@ -22,8 +29,11 @@ memory {
 
 def begin() {
     clear calls
+    clear waiting
+    clear gone
     each used as it { it = false }
     each counted as it { it = 0 }
+    each rested as it { it = 0 }
     sent_by = -1
     is_done = false
     pushes = vec3(0, 0, 0)
@@ -58,7 +68,24 @@ def is_inside(int m, vec3 p) -> bool {
     return p.x > low.x - 16 and p.x < high.x + 16 and p.y > low.y - 16 and p.y < high.y + 16 and p.z > low.z - 32 and p.z < high.z + 24
 }
 
-def call_from(int fact) { when level.facts.fact.target_long > 0 { add call(fact) to calls } }
+def call_from(int fact) {
+    f = level.facts.fact
+    when f.target_long > 0 or f.kills_long > 0 {
+        choose {
+            when f.delay > 0 { add later(fact, as_int(f.delay / main.step) + 1) to waiting }
+            otherwise { do_call(fact) }
+        }
+    }
+}
+def do_call(int fact) {
+    who = level.facts.fact
+    when who.target_long > 0 { add call(fact) to calls }
+    when who.kills_long > 0 {
+        in order level.facts as it at i where known_long > 0 and count(gone) < 100 {
+            when part(level.names, it.known_as, it.known_long) == part(level.names, who.kills, who.kills_long) { add i to gone }
+        }
+    }
+}
 
 def works(send it) -> bool {
     f = it.fact
@@ -72,11 +99,26 @@ def sender_at(vec3 here) -> int {
     return found
 }
 
+// Lava that somebody made, and what crushes. It burns once in a second, everybody
+def burns(vec3 p) -> int {
+    n = 0
+    when rest(main.ticks, 72) == 0 {
+        in order level.facts as f where model > 0 {
+            when level.is_called(f, "trigger_hurt") { when is_inside(f.model, p) { n = n + as_int(movers.or_else(f.harm, 5)) } }
+        }
+    }
+    return n
+}
+
 def go() {
     clear calls
     hurts = 0
     pushes = vec3(0, 0, 0)
-    in order movers.movers as it where fires { add call(it.fact) to calls }
+    clear gone
+    each waiting as me { left = me.left - 1 }
+    in order waiting as it where left == 0 { do_call(it.fact) }
+    remove waiting where left <= 0
+    in order movers.movers as it where fires { call_from(it.fact) }
     in order monsters.all as it where says == monsters.says_dead { call_from(it.fact) }
     in order items.taken_from as it { call_from(it) }
     in order level.facts as f at i where model > 0 {
@@ -85,25 +127,28 @@ def go() {
                 choose {
                     when level.is_called(f, "trigger_push") { pushes = movers.way_of(f.turn) * (movers.or_else(f.speed, 1000) * 10) }
                     when level.is_called(f, "trigger_changelevel") { is_done = true }
-                    when level.is_called(f, "trigger_hurt") { when rest(main.ticks, 72) == 0 { hurts = hurts + as_int(movers.or_else(f.harm, 5)) } }
+                    when level.is_called(f, "trigger_hurt") { }         // see burns
+                    when main.ticks < rested.i { }
                     otherwise {
-                        add call(i) to calls
+                        call_from(i)
+                        rested.i = main.ticks + as_int(movers.or_else(f.wait, 0.2) / main.step)
                         when not level.is_called(f, "trigger_multiple") { used.i = true }
                     }
                 }
             }
         }
     }
+    hurts = burns(walk.place)
     // Some only pass it on, and one waits until it was called often enough. So the row grows while we go through it
     k = 0
     repeat until k >= count(calls) or k > 200 {
         n = calls.k.fact
         in order level.facts as f at i where known_long > 0 and model == 0 {
             when level.wants_you(level.facts.n, f) {
-                when level.is_called(f, "trigger_relay") { add call(i) to calls }
+                when level.is_called(f, "trigger_relay") { call_from(i) }
                 when level.is_called(f, "trigger_counter") {
                     counted.i = counted.i + 1
-                    when as_float(counted.i) == movers.or_else(f.needs, 2) { add call(i) to calls }
+                    when as_float(counted.i) == movers.or_else(f.needs, 2) { call_from(i) }
                 }
             }
         }

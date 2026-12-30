@@ -2,7 +2,7 @@
 //
 // First: sh examples/quake/get.sh
 // Arrows or WASD to walk and turn, Q and E to step aside, T and G to look up and down, space to jump, F or the mouse to shoot, 1 to 6 for
-// another gun, N for the next level.
+// another gun, N for the next level. B lets a bot play.
 //
 //   main      the clock, and what you press
 //   formats   how those files look
@@ -19,6 +19,7 @@
 //   lamps     lights that flicker, and lights that go on and off
 //   sounds    what you hear
 //   models    the triangles they are made of
+//   bot       plays by itself, press B
 //   sight     every dot asks a ray for its color
 //
 // How the files look, and how walking feels, comes from the source of Quake: Copyright (C) 1996-1997 Id Software, Inc.
@@ -59,6 +60,7 @@ def go_to(int number) {
     monsters.begin()
     gun.begin()
     items.begin()
+    bot.begin()
     level.shift_models()
 }
 
@@ -69,11 +71,17 @@ def update(float dt) {
         go_to(which)
     }
     walk.listen()
+    when raylib.is_pressed("b") { bot.turn_on(not bot.is_on) }
     waiting = waiting + dt
     when waiting > 0.1 { waiting = 0.1 }
     repeat until waiting < step {
         ticks = ticks + 1
+        when bot.is_on {
+            bot.go(step)
+            walk.steer(bot.head, bot.jumps, bot.whom, bot.best_gun())
+        }
         triggers.go()
+        level.forget()
         movers.go(step)
         level.shift_models()
         lamps.go()

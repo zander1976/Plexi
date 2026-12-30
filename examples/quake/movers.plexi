@@ -14,6 +14,7 @@ constant closing = 3
 
 constant starts_open = bit(0)
 constant not_linked  = bit(2)
+constant closes_too  = bit(5)               // called again, it goes back
 constant wants_gold  = bit(3)
 constant wants_silver = bit(4)
 
@@ -31,8 +32,9 @@ layout mover {
     int   state
     int   group                             // doors that touch go together
     bool  by_hand                           // it opens if you are near. Others wait until they are called
-    bool  fires                             // a button that was just pressed in
+    bool  fires                             // a button that was just pressed in, or a door that begins to open
     int   turned                            // in this step: 1 it went off, 2 it is there
+    int   hurts                             // you, in this step, because you are in between
     int   key                               // 0: no key needed. 1 is silver, 2 is gold
     int   goes_to                           // a train: the fact about the corner where it goes
 }
@@ -179,8 +181,22 @@ def is_near(mover me, vec3 p) -> bool {
         wide = 0
         up = 40
         high.z = level.models.n.high.z
+        when me.state == open or me.state == closing { low.z = level.models.n.high.z + me.now.z + 32 }     // who stands under it does not keep it up
     }
     return p.x > low.x - wide and p.x < high.x + wide and p.y > low.y - wide and p.y < high.y + wide and p.z > low.z - 32 and p.z < high.z + up
+}
+
+// How far does the floor under this place move in this step? For monsters. You have walk.ride
+def carries(vec3 p) -> vec3 {
+    out = vec3(0, 0, 0)
+    in order movers as it where moved.x != 0 or moved.y != 0 or moved.z != 0 {
+        n = it.model
+        low = level.models.n.low + it.now
+        high = level.models.n.high + it.now
+        feet = p.z - 24 - high.z + it.moved.z
+        when p.x > low.x - 16 and p.x < high.x + 16 and p.y > low.y - 16 and p.y < high.y + 16 and feet > -12 and feet < 12 { out = it.moved }
+    }
+    return out
 }
 
 def may_open(mover it) -> bool { return it.key == 0 or walk.keys has bit(it.key) }
@@ -213,15 +229,26 @@ def go(float time) {
         asked = is_asked(me.group)
         is_blocked = walk.stuck_in == me.model
         doing = me.state
+        here = me.first
+        there = me.second
+        is_mine = me.by_hand
         rests = me.left - time
         pressed = false
-        // Something is in the way, so go back
-        when is_blocked and me.state == closing { doing = opening }
-        when is_blocked and me.state == opening and me.kind != is_train { doing = closing }
+        // Something is in the way, so go back. But a door that stays where it goes, goes on, and squeezes
+        presses = is_blocked and me.wait < 0 and me.kind == is_door
+        harm = 0
+        f = me.fact
+        when presses { harm = as_int(or_else(level.facts.f.harm, 2)) }
+        hurts = harm
+        when is_blocked and not presses and me.state == closing { doing = opening }
+        when is_blocked and not presses and me.state == opening and me.kind != is_train { doing = closing }
+        toggles = asked and level.facts.f.flags has closes_too and me.kind == is_door and not me.by_hand
+        when toggles and me.state == opening { doing = closing }
         when me.state == shut and asked { doing = opening }
         when me.state == closing and asked and not is_blocked { doing = opening }
         when me.state == open and me.kind != is_train {
             when asked { rests = me.wait }
+            when toggles { doing = closing }
             when me.wait >= 0 and rests <= 0 and not asked { doing = closing }
         }
         when me.kind == is_train and me.state == open and me.wait >= 0 and rests <= 0 {
@@ -230,14 +257,24 @@ def go(float time) {
             when corner >= 0 {
                 doing = opening
                 goes_to = corner
-                first = me.second
-                second = place_at(corner, me.model)
+                here = me.second
+                there = place_at(corner, me.model)
                 wait = level.facts.corner.wait
             }
         }
+        // A lift that waited at the top comes down for the first who calls it. From then on it is a lift like any other
+        when me.kind == is_lift and not me.by_hand and me.state == shut and asked {
+            here = me.second
+            there = me.first
+            is_mine = true
+            doing = closing
+        }
+        first = here
+        second = there
+        by_hand = is_mine
         goal = me.now
-        when doing == opening { goal = me.second }
-        when doing == closing { goal = me.first }
+        when doing == opening { goal = there }
+        when doing == closing { goal = here }
         apart = goal - me.now
         far = space.length(apart)
         next = me.now
@@ -260,8 +297,8 @@ def go(float time) {
         turned = 0
         when doing != me.state and (doing == opening or doing == closing) { turned = 1 }
         when doing != me.state and (doing == open or doing == shut) { turned = 2 }
+        fires = pressed or me.kind == is_door and me.state == shut and doing == opening
         state = doing
         left = rests
-        fires = pressed
     }
 }

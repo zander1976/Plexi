@@ -30,7 +30,8 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 15. Save, and it runs: only compile the function that changed, to our language in the middle, and let the slow machine take over at once
 - [ ] 16. While it runs there, count what is slow. An AI or `evolve` looks at that, changes how things are packed and where they run, and only then machine code is made
 - [ ] 17. Know what you can see from where, and light that moves
-- [ ] 18. A bot that plays a level of Quake from beginning to end
+- [x] 18. A bot that plays a level of Quake from beginning to end: eight of the nine
+- [ ] 18b. When you die, the level begins again, as in Quake. Now you come back in the same one, and in level 8 that can be on the wrong side of a door
 - [ ] 19. Go back in time, for more players over a bad network
 - [ ] 20. Our language in the middle to CUDA. It needs a computer with an NVIDIA card to test it
 - [ ] 21. Neural networks: a bigger model than `examples/writer`, against PyTorch and MLX on the same computer
@@ -51,6 +52,7 @@ What we decided early and what gets in the way now. When an example or a tool is
 - [x] `walk.plexi` took the same steps as Quake in one long function. Now it is a few small questions: `slowed`, `hurried`, `stepping`. What it does is the same, and swimming was easy to add
 - [x] `find_file("progs/dog.mdl", 13)`: who writes a text had to count its letters. Now `count(name)` does. Both compilers
 - [x] `weapons.holds` did not work when `holds` is in memory. It needed a line more, and that line said nothing. Both compilers
+- [ ] In `each`, `me.state` is the new value once you wrote `state = ...`, and only others are how they were. That is in the reference now, but it still made a mistake in Quake. Should it be an error to ask for it then?
 - [ ] `a.(b + 1)` still does not work. Our own compiler reads a path once from left to right, and that is worth keeping
 - [ ] `where number == number` cannot be said
 - [ ] The server for editors is in Python. In Plexi it needs a way to read what comes in while it runs, like `outside` does for a window

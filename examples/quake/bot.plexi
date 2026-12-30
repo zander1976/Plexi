@@ -1,0 +1,631 @@
+// Somebody who plays the level by itself, with the same legs and the same gun as you. Press B, and look.
+//
+// It does not know the level. From where it stands it tries every way to go, and from there again, until it knows each place it can get to.
+// All those tries can happen at once, because nobody waits for anybody. Then it picks what it wants most: the way out. Is that not among
+// them, then a key, a button, or a place that does something. Every place gets the number of steps to there, and then it only walks down.
+// When something changed it looks again, because behind a door is more.
+//
+// It is also a test. A level that it cannot finish is probably wrong.
+
+constant ways = 18                          // 8 to walk, 8 to leap, 1 up through water, 1 that carries you
+constant long_step = 32.0
+
+constant walks  = 0
+constant hops   = 1
+constant leaps  = 2
+constant rides  = 3
+constant swims  = 4
+constant flies  = 5                         // a leap that only just goes well
+
+constant never = 60000
+constant slots = 131072
+
+layout trial {                              // from here, that way
+    int  spot
+    int  way
+    vec3 place
+    int  kind                               // -1: you cannot go there. -2: you can, and then you burn
+}
+layout passage {
+    int to
+    int kind
+}
+layout goal_here {
+    int  fact                               // -1: none
+    int  mover                              // or -1
+    vec3 low
+    vec3 high
+}
+
+memory {
+    is_on     = bool
+    spots     = room for 60000 vec3         // the feet are 24 lower
+    links     = room for 1080000 passage        // `ways` for each spot
+    trials    = room for 1080000 trial
+    risks     = room for 60000 int          // how many ways from here go into the fire
+    slot      = 131072 int                   // which spot is around here? By the numbers of its place
+    steps     = 60000 int                   // from each spot to what it wants
+    steps_new = 60000 int
+    opens     = 256 bool                    // this model goes away when you come near
+    failed    = 2000 int                    // how often it did not work with this one
+    died      = 2000 int                    // and how often it died for it
+    goal      = goal_here
+    now       = int                         // the spot where it is, or was
+    next      = int
+    how       = int                         // it gets there
+    since     = float                       // it wanted to go there
+    trying    = float                       // for how long, to get what it wants
+    plans     = int
+    needs_plan = bool
+    lives     = int
+    keys      = int
+    head      = vec3                        // where to, in the world
+    jumps     = bool
+    whom      = int                         // it shoots at this one
+}
+
+def begin() {
+    goal = goal_here(-1, -1, vec3(0, 0, 0), vec3(0, 0, 0))
+    each failed as x { x = 0 }
+    each died as x { x = 0 }
+    clear spots
+    next = -1
+    whom = -1
+}
+
+def turn_on(bool on) {
+    is_on = on
+    begin()
+}
+
+// The level, and what will not go away
+def bumps(vec3 from, vec3 way) -> bump {
+    found = walk.slide(from, way, level.models.0.to_walk)
+    in order level.models as m at i where i > 0 and is_solid {
+        when not opens.i {
+            here = from - m.shift
+            when ray.meets(here, way, m.low - vec3(16, 16, 64), m.high + vec3(16, 16, 24), 1) {
+                other = walk.slide(here, way, m.to_walk)
+                when other.is_stuck or other.far < found.far { found = other }
+            }
+        }
+    }
+    return found
+}
+
+def is_bad(vec3 place) -> bool {
+    what = water.wet_at(place - vec3(0, 0, 20))
+    return what == level.is_lava or what == level.is_slime
+}
+
+// Up first, then ahead, then down until there is ground. Where are you then?
+def tried(vec3 from, vec3 way, float high, int kind, float deep) -> trial {
+    out = trial(0, 0, from, -1)
+    up = bumps(from, vec3(0, 0, high))
+    place = from + vec3(0, 0, high * up.far)
+    ahead = bumps(place, way)
+    when not up.is_stuck and (ahead.far == 1 or ahead.far * walk.flat_length(way) > 12) {
+        place = place + way * ahead.far
+        down = bumps(place, vec3(0, 0, -deep))
+        place.z = place.z - deep * down.far
+        is_wet = water.wet_at(place) != 0
+        when down.far < 1 and down.normal.z > 0.7 or is_wet {
+            out.place = place + vec3(0, 0, 0.1)
+            out.kind = kind
+        }
+        when is_bad(place) { out.kind = -2 }
+    }
+    return out
+}
+
+table compass of vec3 {
+    vec3(1, 0, 0)
+    vec3(0.7071, 0.7071, 0)
+    vec3(0, 1, 0)
+    vec3(-0.7071, 0.7071, 0)
+    vec3(-1, 0, 0)
+    vec3(-0.7071, -0.7071, 0)
+    vec3(0, -1, 0)
+    vec3(0.7071, -0.7071, 0)
+}
+
+// On top of a lift that is up. Which one? -1: none
+def on_top(vec3 p) -> int {
+    found = -1
+    in order movers.movers as it at i where kind == movers.is_lift and by_hand {
+        n = it.model
+        low = level.models.n.low
+        high = level.models.n.high
+        apart = p.z - 24 - high.z - it.second.z
+        when p.x > low.x - 16 and p.x < high.x + 16 and p.y > low.y - 16 and p.y < high.y + 16 and apart > -8 and apart < 24 { found = i }
+    }
+    return found
+}
+
+def going(vec3 from, int way) -> trial {
+    out = trial(0, 0, from, -1)
+    is_wet = water.wet_at(from) != 0
+    when way < 8 {
+        out = tried(from, compass.way * long_step, walk.high_step, walks, 3000)
+        high = 42.0
+        when is_wet and water.wet_at(from + vec3(0, 0, 36)) == 0 { high = 90 }     // out of the water, over the side
+        when out.kind == -1 {
+            out = tried(from, compass.way * long_step, high, hops, 90)
+            when high > 80 and out.kind >= 0 { when water.wet_at(vec3(from.x, from.y, out.place.z - 58)) == 0 { out.kind = -1 } }     // that side is too high
+        }
+        lift = on_top(from)
+        there = from + compass.way * long_step
+        when lift >= 0 and out.kind >= 0 and out.place.z < from.z - 30 { when on_top(there) == lift { out.place = there } }
+    }
+    when way >= 8 and way < 16 and not is_wet {
+        w = way - 8
+        plain = tried(from, compass.w * long_step, walk.high_step, walks, 70)
+        when plain.kind < 0 {                       // a hole
+            out = tried(from, compass.w * 96, 40, leaps, 90)
+            when out.kind < 0 { out = tried(from, compass.w * 128, 40, leaps, 90) }
+            when out.kind < 0 { out = tried(from, compass.w * 160, 40, flies, 70) }
+            when out.kind < 0 { out = tried(from, compass.w * 192, 40, flies, 40) }
+        }
+    }
+    when way == 16 and is_wet {
+        up = bumps(from, vec3(0, 0, 32))
+        when up.far == 1 and water.wet_at(from + vec3(0, 0, 36)) != 0 {
+            out.place = from + vec3(0, 0, 32)
+            out.kind = swims
+        }
+    }
+    when way == 17 {
+        in order movers.movers as it where kind == movers.is_lift and by_hand {
+            n = it.model
+            // Not at the side: there it can take you up against an edge
+            when from.x > level.models.n.low.x + 14 and from.x < level.models.n.high.x - 14 and from.y > level.models.n.low.y + 14 and from.y < level.models.n.high.y - 14 and
+                from.z - 24 < level.models.n.high.z + it.first.z + 24 and from.z - 24 > level.models.n.high.z + it.first.z - 64 {      // it looks through the lift, to the floor below
+                out.place = vec3(from.x, from.y, level.models.n.high.z + it.second.z + 24.1)
+                out.kind = rides
+            }
+        }
+        t = triggers.sender_at(from)
+        when t >= 0 {
+            out.place = triggers.sends.t.goes_to + vec3(0, 0, 24)
+            out.kind = rides
+        }
+    }
+    return out
+}
+
+def slot_of(vec3 p) -> int {
+    x = as_int(p.x + 8192) / 24
+    y = as_int(p.y + 8192) / 24
+    z = as_int(p.z + 8192) / 24
+    return rest(x * 7919 + y * 104729 + z * 1299709, slots)
+}
+def is_same(vec3 a, vec3 b) -> bool {
+    return as_int(a.x + 8192) / 24 == as_int(b.x + 8192) / 24 and as_int(a.y + 8192) / 24 == as_int(b.y + 8192) / 24 and as_int(a.z + 8192) / 24 == as_int(b.z + 8192) / 24
+}
+
+// The spot that is there already, or -1 - the free slot where it can be
+def spot_at(vec3 p) -> int {
+    s = slot_of(p)
+    found = -1 - s
+    is_done = false
+    repeat until is_done {
+        n = slot.s
+        choose {
+            when n < 0 {
+                found = -1 - s
+                is_done = true
+            }
+            when is_same(spots.n, p) {
+                found = n
+                is_done = true
+            }
+            otherwise { s = rest(s + 1, slots) }
+        }
+    }
+    return found
+}
+
+def add_spot(vec3 p) {
+    s = -1 - spot_at(p)
+    slot.s = count(spots)
+    add p to spots
+    add 0 to risks
+    count k below ways { add passage(-1, 0) to links }
+}
+
+def explore() {
+    clear spots
+    clear risks
+    clear links
+    each slot as x { x = -1 }
+    each opens as x { x = false }
+    in order movers.movers as it {
+        n = it.model
+        when it.kind == movers.is_door and it.by_hand and movers.may_open(it) and not (it.state == movers.open and it.wait < 0) { opens.n = true }
+        when it.kind == movers.is_lift and it.by_hand { opens.n = true }
+    }
+    add_spot(walk.place)
+    begins = 0
+    repeat until begins >= count(spots) or count(spots) > 59000 {
+        clear trials
+        ends = count(spots)
+        when ends - begins > 1500 { ends = begins + 1500 }
+        count s from begins to ends - 1 { count w below ways { add trial(s, w, spots.s, -1) to trials } }
+        each trials as me {
+            s = me.spot
+            found = going(spots.s, me.way)
+            place = found.place
+            kind = found.kind
+        }
+        in order trials as it where kind == -2 {
+            s = it.spot
+            risks.s = risks.s + 1
+        }
+        in order trials as it where kind >= 0 {
+            to = spot_at(it.place)
+            when to < 0 and count(spots) < 60000 {
+                to = count(spots)
+                add_spot(it.place)
+            }
+            l = it.spot * ways + it.way
+            when to >= 0 and to != it.spot { links.l = passage(to, it.kind) }
+        }
+        begins = ends
+    }
+}
+
+def may_try(int f) -> bool { return failed.f < 3 and died.f < 5 }
+
+// How badly does it want this fact? 0: not at all, 1: most of all
+def wish(int f, int turn) -> bool {
+    it = level.facts.f
+    good = false
+    when turn == 0 { good = level.is_called(it, "trigger_changelevel") }
+    when turn == 2 and it.target_long > 0 and it.model > 0 and not triggers.used.f {
+        good = level.is_called(it, "trigger_once") or level.is_called(it, "trigger_multiple")
+    }
+    return good
+}
+
+def is_in(goal_here g, vec3 p) -> bool {
+    return p.x > g.low.x - 28 and p.x < g.high.x + 28 and p.y > g.low.y - 28 and p.y < g.high.y + 28 and p.z > g.low.z - 40 and p.z < g.high.z + 40
+}
+
+// The first spot from where you can get it. They were found from near to far, so that is a close one too
+def reached(goal_here g) -> int {
+    found = never
+    in order spots as p at i { when found == never and (is_in(g, p) or falls_to(g, i) >= 0) { found = i } }
+    return found
+}
+
+// Some things you only touch on the way down. Which way from this spot goes through it? -1: none
+def falls_to(goal_here g, int spot) -> int {
+    found = -1
+    from = spots.spot
+    when from.x > g.low.x - 60 and from.x < g.high.x + 60 and from.y > g.low.y - 60 and from.y < g.high.y + 60 and from.z > g.low.z {
+        count k below 8 {
+            l = spot * ways + k
+            t = links.l.to
+            when t >= 0 {
+                p = spots.t
+                when p.z < from.z - 60 and p.z < g.high.z and p.x > g.low.x - 10 and p.x < g.high.x + 10 and p.y > g.low.y - 10 and p.y < g.high.y + 10 { found = k }
+            }
+        }
+    }
+    return found
+}
+
+def pick(int turn) {
+    best = never
+    in order level.facts as f at i where model > 0 {
+        when wish(i, turn) and may_try(i) {
+            m = f.model
+            try = goal_here(i, -1, level.models.m.low, level.models.m.high)
+            n = reached(try) + failed.i * 1000
+            when n < best {
+                best = n
+                goal = try
+            }
+        }
+    }
+    when turn == 1 {
+        in order movers.movers as it at i where state == movers.shut and (kind == movers.is_button or kind == movers.is_door and by_hand) {
+            f = it.fact
+            when may_try(f) and level.facts.f.target_long > 0 and movers.may_open(it) {
+                m = it.model
+                try = goal_here(f, i, level.models.m.low, level.models.m.high)
+                n = reached(try) + failed.f * 1000
+                when n < best {
+                    best = n
+                    goal = try
+                }
+            }
+        }
+        in order items.all as it {
+            f = it.fact
+            w = it.what
+            when (items.goods.w.key > 0 or items.goods.w.gun > 0 or items.goods.w.much > 0 and gun.left_of(gun.holds) < 10 or items.goods.w.life > 0 and walk.life < 60) and items.is_wanted(items.goods.w) and may_try(f) {
+                p = items.middle_of(it)
+                try = goal_here(f, -1, p, p)
+                n = reached(try) + failed.f * 1000
+                when n < best {
+                    best = n
+                    goal = try
+                }
+            }
+        }
+    }
+    when turn == 3 {                                // somebody who calls when it dies
+        in order monsters.all as it where life > 0 {
+            f = it.fact
+            when may_try(f) {
+                try = goal_here(f, -1, it.place, it.place)
+                n = reached(try) + failed.f * 1000
+                when n < best {
+                    best = n
+                    goal = try
+                }
+            }
+        }
+    }
+}
+
+def cost_of(int kind) -> int {
+    out = 1
+    when kind == hops { out = 2 }
+    when kind == rides { out = 6 }
+    when kind == leaps { out = 20 }
+    when kind == flies { out = 40 }
+    return out
+}
+
+// How far is each spot from what it wants? Everybody looks at where it can go, until nothing changes
+def count_steps() {
+    each steps as x at i {
+        x = never
+        when i < count(spots) { when is_in(goal, spots.i) or falls_to(goal, i) >= 0 { x = 0 } }
+    }
+    changed = true
+    tries = 0
+    repeat until not changed or tries > 3000 {
+        each steps_new as x at i {
+            best = steps.i
+            when i < count(spots) {
+                count k below ways {
+                    l = i * ways + k
+                    t = links.l.to
+                    when t >= 0 {
+                        far = steps.t + cost_of(links.l.kind) + risks.t * 3
+                        when far < best { best = far }
+                    }
+                }
+            }
+            x = best
+        }
+        changed = sum(steps_new) != sum(steps)
+        each steps as x at i { x = steps_new.i }
+        tries = tries + 1
+    }
+}
+
+def plan() {
+    explore()
+    plans = plans + 1
+    goal.fact = -1
+    count turn below 4 { when goal.fact < 0 { pick(turn) } }
+    when goal.fact < 0 {
+        each failed as x { x = 0 }
+        each died as x { x = 0 }
+    }          // nothing left, so try everything again
+    when goal.fact >= 0 { count_steps() }
+    needs_plan = false
+    now = 0
+    next = -1
+    trying = 0
+    keys = walk.keys
+    lives = walk.lives
+}
+
+// Down to the next number
+def choose_next() {
+    best = never
+    next = -1
+    count k below ways {
+        l = now * ways + k
+        t = links.l.to
+        when t >= 0 {
+            far = steps.t + cost_of(links.l.kind) + risks.t * 3
+            when far <= best and steps.t < steps.now {
+                best = far
+                next = t
+                how = links.l.kind
+            }
+        }
+    }
+    since = 0
+}
+
+// That does not work, so it is not a way
+def forget_this() {
+    count k below ways {
+        l = now * ways + k
+        when links.l.to == next { links.l.to = -1 }
+    }
+    count_steps()
+    next = -1
+}
+
+def is_got() -> bool {
+    f = goal.fact
+    b = goal.mover
+    got = triggers.used.f or triggers.rested.f > main.ticks
+    when b >= 0 { got = movers.movers.b.state != movers.shut }
+    when b < 0 and level.facts.f.model == 0 {
+        got = true
+        in order items.all as it where fact == f { got = false }
+        in order monsters.all as it where fact == f and life > 0 { got = false }
+    }
+    return got
+}
+
+// Not the ones that go bang, because then it hurts itself. 0: the one it has is fine
+def best_gun() -> int {
+    best = gun.single
+    when gun.can(gun.double) { best = gun.double }
+    when gun.can(gun.nailer) { best = gun.nailer }
+    when gun.can(gun.big_nailer) { best = gun.big_nailer }
+    ask = best + 1
+    when best == gun.holds { ask = 0 }
+    return ask
+}
+
+def look_for_somebody() {
+    whom = -1
+    best = 1000.0
+    in order monsters.all as it at i where life > 0 {
+        far = space.length(it.place - walk.place)
+        when far < best {
+            when ray.sees(walk.eye(), it.place + vec3(0, 0, 10)) {
+                best = far
+                whom = i
+            }
+        }
+    }
+}
+
+def go(float time) {
+    when rest(main.ticks, 4) == 0 { look_for_somebody() }
+    since = since + time
+    trying = trying + time
+    head = vec3(0, 0, 0)
+    jumps = false
+    when walk.lives != lives and goal.fact >= 0 {   // that was not a good idea, so first something else
+        f = goal.fact
+        died.f = died.f + 1
+        goal.fact = -1
+        needs_plan = true
+        lives = walk.lives
+    }
+    is_steady = walk.on_ground or water.deep >= water.waist
+    when is_steady and (needs_plan or walk.lives != lives or walk.keys != keys or goal.fact < 0 and rest(main.ticks, 144) == 0 or count(spots) == 0) { plan() }
+    when is_steady and goal.fact >= 0 and walk.life > 0 {
+        when is_got() {
+            f = goal.fact
+            when goal.mover >= 0 or not triggers.used.f { failed.f = failed.f + 1 }           // once more is only for when there is nothing else
+            plan()
+        }
+        when trying > 90 {
+            f = goal.fact
+            when f >= 0 { failed.f = failed.f + 1 }
+            plan()
+        }
+    }
+    when goal.fact >= 0 and walk.life > 0 and not needs_plan { follow() }
+    // You slide on when you turn. So do not push to where you want to be, but against what is wrong with your speed
+    far = walk.flat_length(head)
+    when far > 0 and walk.on_ground {
+        fast = far * 8
+        when fast > 320 { fast = 320 }
+        head = head / far * fast - vec3(walk.speed.x, walk.speed.y, 0) * 0.8
+    }
+}
+
+// Is this place under a lift that is up, or coming? Then that one: the number of the mover, or else -1
+def under(vec3 p) -> int {
+    found = -1
+    in order movers.movers as it at i where kind == movers.is_lift and state != movers.shut {
+        n = it.model
+        low = level.models.n.low
+        high = level.models.n.high
+        when p.x > low.x - 17 and p.x < high.x + 17 and p.y > low.y - 17 and p.y < high.y + 17 and p.z - 24 < high.z + it.now.z - 8 and p.z > low.z + it.first.z - 24 { found = i }
+    }
+    return found
+}
+
+// Step back until it is down
+def wait_for(int lift) {
+    m = movers.movers.lift.model
+    head = vec3(0, 0, 0)
+    jumps = false
+    when under(walk.place) == lift {
+        apart = walk.place - (level.models.m.low + level.models.m.high) * 0.5
+        head = space.way(vec3(apart.x, apart.y, 0)) * 60
+        l = now * ways
+        best = 1000.0
+        count k below 8 {                           // to where it can stand
+            n = l + k
+            t = links.n.to
+            when t >= 0 {
+                when under(spots.t) != lift and space.length(spots.t - walk.place) < best {
+                    best = space.length(spots.t - walk.place)
+                    head = spots.t - walk.place
+                }
+            }
+        }
+    }
+}
+
+def follow() {
+    when next >= 0 {
+        apart = spots.next - walk.place
+        is_there = walk.flat_length(apart) < 14 and movers.plain(apart.z) < 45
+        when is_there {
+            now = next
+            next = -1
+        }
+    }
+    when next < 0 and steps.now > 0 { choose_next() }
+    choose {
+        when next >= 0 {
+            head = spots.next - walk.place
+            when how == rides {
+                t = triggers.sender_at(spots.now)
+                when t >= 0 {                       // not to where it brings you, but into it
+                    m = triggers.sends.t.model
+                    head = (level.models.m.low + level.models.m.high) * 0.5 - walk.place
+                }
+                when walk.flat_length(head) < 8 { head = vec3(0, 0, 0) }
+            }
+            jumps = how == hops and walk.flat_length(walk.speed) < 200 or (how == leaps or how == flies) and walk.flat_length(walk.speed) > 290 or water.deep >= water.waist and head.z > 0
+            waits = 3.0
+            when how == rides { waits = 12 }
+            lift = under(spots.next)
+            when lift >= 0 and how != rides and since < 15 {
+                wait_for(lift)
+                waits = 15
+            }
+            when since > waits { lost() }
+        }
+        when steps.now == 0 {                       // it is right here
+            head = (goal.low + goal.high) * 0.5 - walk.place
+            k = falls_to(goal, now)
+            when k >= 0 { head = compass.k * 40 + spots.now - walk.place }           // just step into it
+            jumps = since > 1.5
+            when since > 4 {
+                f = goal.fact
+                failed.f = failed.f + 1
+                plan()
+            }
+        }
+        otherwise { lost() }
+    }
+}
+
+// It is not where it thought. Which spot is close now?
+def lost() {
+    when next >= 0 { forget_this() }
+    best = 60.0
+    found = -1
+    in order spots as p at i where i < count(spots) {
+        far = space.length(p - walk.place)
+        when far < best and steps.i < never {
+            best = far
+            found = i
+        }
+    }
+    choose {
+        when found >= 0 { now = found }
+        otherwise { needs_plan = true }
+    }
+    since = 0
+}

@@ -224,7 +224,8 @@ def go(float time) {
         harm = 0
         throws = 0
         says = 0
-        hit = gun.harm_to(i)
+        hit = gun.harm_to(i) + triggers.burns(me.place)
+        place = me.place + movers.carries(me.place)
         life = me.life - hit
         f = me.fact
         when hit > 0 or (count(triggers.calls) > 0 and triggers.is_called_now(level.facts.f)) { is_awake = true }

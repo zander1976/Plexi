@@ -84,6 +84,9 @@ layout fact {                               // something that stands in the leve
     int   lamp                              // 0: a plain one
     int   target                            // who should do something, if this one does
     int   target_long
+    int   kills                             // who disappears then
+    int   kills_long
+    float delay                             // so many seconds later
     int   known_as                          // and this is what others call it
     int   known_long
 }
@@ -323,6 +326,11 @@ def learn() {
             new.target_long = long
             keep_word()
         }
+        when is_key("killtarget") {
+            new.kills = from
+            new.kills_long = long
+            keep_word()
+        }
         when is_key("targetname") {
             new.known_as = from
             new.known_long = long
@@ -340,6 +348,7 @@ def learn() {
         when is_key("height") { new.height = number }
         when is_key("health") { new.life = number }
         when is_key("count") { new.needs = number }
+        when is_key("delay") { new.delay = number }
         when is_key("dmg") { new.harm = number }
         when is_key("style") { new.lamp = as_int(number) }
         when is_key("spawnflags") { new.flags = as_int(number) }
@@ -391,6 +400,17 @@ def open_things(int base, level_head head) {
         when m > 0 and begins_with(it, "func_") {
             models.m.is_there = true
             models.m.is_solid = not is_called(it, "func_illusionary")
+        }
+    }
+}
+
+// Somebody made these disappear
+def forget() {
+    in order triggers.gone as f {
+        m = facts.f.model
+        when m > 0 {
+            models.m.is_there = false
+            models.m.is_solid = false
         }
     }
 }

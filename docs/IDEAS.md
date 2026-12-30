@@ -68,6 +68,28 @@ We tried both on 28 December 2026, outside of the compiler.
 - *What is left:* MLX is still 3 times faster. It adds with 32 threads that work as one, and lets work that does not depend on each other overlap. Plexi does each `each` after the one before it.
 - *The NPU:* others measured 47 to 62 words a second for this model there, with about 2 watt where the GPU takes 20. We did not measure that. So it is not for speed, it is for the battery.
 
+## One network, five ways to write down its numbers
+*30 December 2026, one Mac (M4 Max), `examples/five`.* Ben asked why a network needs floats, if it only adds things up. So here are five, that all learn the same 60,000 digits that people wrote, and are asked
+10,000 others. Learning and answering is all Plexi, except for the second one: that answers on the NPU. The times are for all 10,000 answers together. The computer was not quiet, so they are rough.
+
+| | right of 10,000 | weights in KB | one core, ms | all cores | GPU |
+|---|---|---|---|---|---|
+| floats of 32 bits | 9829 | 1052 | 1060 | 94 | 14 |
+| floats of 16 bits, NPU | 9829 | 526 | | | 5.7 (NPU) |
+| 8 bits, all weights of a cell share one size | 9830 | 267 | 760 | 69 | 12 |
+| only -1, 0 and 1, and cells that are on or off | 9686 | 69 | 17 | 1.6 | 0.7 |
+| only gates, like AND and XOR | 9677 | 375 | 33 | 3.5 | 0.7 |
+
+- **For answering, floats are not needed.** With 8 bits it knows the same digits: 9830 and 9829. All 784 weights of a cell share one size, like all houses of a street share the first half of an address.
+- **Without multiplying it is 60 times faster on a core,** and it costs 1.4 percent of the digits. 32 weights are two ints, and a sum is counting bits. But it has to learn like that from the beginning.
+- **Gates learn too.** A gate is four answers, for 00, 01, 10 and 11. While learning those are numbers between 0 and 1, and at the end they are rounded. 32,000 gates know 9677 digits, after 25 seconds of learning. The 375 KB are nearly
+  all for who looks at whom, as three ints for each gate. The gates themselves are 16 KB. The idea is from Petersen and others, 2022.
+- Whole numbers add up to the same in any order. So on one core, all cores and the GPU every answer is the same, and nobody has to forbid the compiler anything. With floats that costs speed: it is one reason why the first row is slow.
+- Learning still uses floats, in all five. The steps are so small that they vanish in 8 bits.
+- *What is not fair:* the last two are other networks than the first three, and one run each. 16 bits went to code of Apple, that knows the chip better than we do. And 8 bits could be faster: the processor has instructions for exactly this, and we do
+  not use them yet.
+- *What it showed about us:* for the first row Plexi picks the cores by itself, and the GPU is 4 times faster. It decides too early.
+
 ## Same answer everywhere
 Files that run together see each other as at the start of the step, and messages arrive in a fixed order. So the number of
 cores never shows. The same source gives the same game on this Mac and in WebAssembly, to the last bit.

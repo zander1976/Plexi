@@ -1,0 +1,153 @@
+// The fourth way: a weight is only -1, 0 or 1, and a cell is only on or off. So there is nothing left to multiply.
+//
+// 32 weights are two ints: one says where a 1 is, the other where a -1 is. A sum is: how many of the cells that are on have a 1, minus how many have a -1.
+// It has to learn like this from the beginning. Rounding a finished network to -1, 0 and 1 breaks it.
+
+use numbers
+
+constant asked = 10000
+constant dot_words = 25                     // 784 bits, and 16 that are never on
+constant cell_words = 8
+
+memory {
+    first_plus   = 6400 int, on gpu         // wide * dot_words
+    first_minus  = 6400 int, on gpu
+    second_plus  = 2048 int, on gpu
+    second_minus = 2048 int, on gpu
+    third_plus   = 80 int, on gpu
+    third_minus  = 80 int, on gpu
+    enough = 522 int, on gpu                // a cell is on if its sum is more than this
+    seen   = 250000 int, on gpu             // asked * dot_words
+    on1    = 80000 int, on gpu              // asked * cell_words
+    on2    = 80000 int, on gpu
+    out    = 100000 int, on gpu
+}
+
+// How many bits are on? First in pairs, then in fours, then in eights, and then all bytes at once
+def how_many(int n) -> int {
+    n = n - both_bits(shifted(n, -1), 1431655765)
+    n = both_bits(n, 858993459) + both_bits(shifted(n, -2), 858993459)
+    n = both_bits(n + shifted(n, -4), 252645135)
+    return shifted(n * 16843009, -24)
+}
+
+def begin() {
+    each first_plus as x at i {
+        x = 0
+        count k below 32 {
+            j = rest(i, dot_words) * 32 + k
+            when j < digits.dots {
+                a = i / dot_words * (digits.dots + 1) + j
+                when net.one.a.used > 0 { x = x with bit(k) }
+            }
+        }
+    }
+    each first_minus as x at i {
+        x = 0
+        count k below 32 {
+            j = rest(i, dot_words) * 32 + k
+            when j < digits.dots {
+                a = i / dot_words * (digits.dots + 1) + j
+                when net.one.a.used < 0 { x = x with bit(k) }
+            }
+        }
+    }
+    each second_plus as x at i {
+        x = 0
+        count k below 32 {
+            a = i / cell_words * (net.wide + 1) + rest(i, cell_words) * 32 + k
+            when net.two.a.used > 0 { x = x with bit(k) }
+        }
+    }
+    each second_minus as x at i {
+        x = 0
+        count k below 32 {
+            a = i / cell_words * (net.wide + 1) + rest(i, cell_words) * 32 + k
+            when net.two.a.used < 0 { x = x with bit(k) }
+        }
+    }
+    each third_plus as x at i {
+        x = 0
+        count k below 32 {
+            a = i / cell_words * (net.wide + 1) + rest(i, cell_words) * 32 + k
+            when net.three.a.used > 0 { x = x with bit(k) }
+        }
+    }
+    each third_minus as x at i {
+        x = 0
+        count k below 32 {
+            a = i / cell_words * (net.wide + 1) + rest(i, cell_words) * 32 + k
+            when net.three.a.used < 0 { x = x with bit(k) }
+        }
+    }
+    each enough as x at i {
+        choose {
+            when i < net.wide {
+                a = i * (digits.dots + 1) + digits.dots
+                x = as_int(numbers.down((0 - net.one.a.is) / net.middle.0))
+            }
+            when i < net.wide * 2 {
+                a = (i - net.wide) * (net.wide + 1) + net.wide
+                x = as_int(numbers.down((0 - net.two.a.is) / net.middle.1))
+            }
+            otherwise {
+                a = (i - net.wide * 2) * (net.wide + 1) + net.wide
+                x = as_int(net.three.a.is / net.middle.2 * 256)
+            }
+        }
+    }
+}
+
+def go() {
+    each seen as x at i {
+        x = 0
+        count k below 32 {
+            j = rest(i, dot_words) * 32 + k
+            when j < digits.dots {
+                a = i / dot_words * digits.dots + j
+                when as_int(digits.test_dots.a) > 127 { x = x with bit(k) }
+            }
+        }
+    }
+    each on1 as x at i {
+        x = 0
+        row = i / cell_words * dot_words
+        count k below 32 {
+            c = rest(i, cell_words) * 32 + k
+            total = 0
+            count j below dot_words {
+                a = row + j
+                w = c * dot_words + j
+                total = total + how_many(both_bits(seen.a, first_plus.w)) - how_many(both_bits(seen.a, first_minus.w))
+            }
+            when total > enough.c { x = x with bit(k) }
+        }
+    }
+    each on2 as x at i {
+        x = 0
+        row = i / cell_words * cell_words
+        count k below 32 {
+            c = rest(i, cell_words) * 32 + k
+            d = c + net.wide
+            total = 0
+            count j below cell_words {
+                a = row + j
+                w = c * cell_words + j
+                total = total + how_many(both_bits(on1.a, second_plus.w)) - how_many(both_bits(on1.a, second_minus.w))
+            }
+            when total > enough.d { x = x with bit(k) }
+        }
+    }
+    each out as x at i {
+        c = rest(i, net.kinds)
+        row = i / net.kinds * cell_words
+        d = c + net.wide * 2
+        total = 0
+        count j below cell_words {
+            a = row + j
+            w = c * cell_words + j
+            total = total + how_many(both_bits(on2.a, third_plus.w)) - how_many(both_bits(on2.a, third_minus.w))
+        }
+        x = total * 256 + enough.d
+    }
+}

@@ -21,6 +21,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi play examples/pong          play pong, with crates and levels, in nine small files
     ./plexi play examples/pong.plexi     an earlier pong, all in one file
     ./plexi run examples/chip           one network on the cores, the GPU and the NPU
+    ./plexi run examples/five           one network in five ways: 32 bits, 16, 8, only -1/0/1, and only gates
     ./plexi run examples/survey         not a game: read a table, count, and say what came out
     ./plexi layout examples/enemy.plexi    write C to build/ and print the memory layout
     ./plexi measure                     compare with handwritten C, 10,000 enemies

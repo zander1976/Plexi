@@ -36,11 +36,16 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 17. Know what you can see from where, and light that moves
 - [x] 18. A bot that plays a level of Quake from beginning to end: eight of the nine
 - [x] 18b. When you die, the level begins again, as in Quake. A bot may stay in the same one while it finds something to do, and then it begins again too. Buttons that you have to shoot, and an axe for when nothing is left. The bot knows both
+- [x] 13l. The lightning gun, and monsters that hit each other. The fish of level 5 wait: LibreQuake has no picture of one yet
 - [ ] 18c. A bot that fights well enough for level 8. It does not step aside when somebody shoots
 - [ ] 19. Go back in time, for more players over a bad network
 - [ ] 20. Our language in the middle to CUDA. It needs a computer with an NVIDIA card to test it
 - [ ] 21. Neural networks: a bigger model than `examples/writer`, against PyTorch and MLX on the same computer
 - [x] 21b. Talk with a real language model: `examples/talker` reads the file of Llama 3.2 (safetensors), its words and its 1.2 billion numbers, and thinks on the GPU. All in Plexi. 300 words in a row are the same as from MLX
+- [x] 21d. One network in five ways: floats of 32 and 16 bits, 8 bits, -1/0/1 and only gates. `examples/five`, and what came out is in IDEAS
+- [ ] 21e. Make 8 bits as fast as they can be: the processor and the GPU have instructions that multiply and add many small numbers at once
+- [ ] 21f. Who is quicker, the cores or the GPU, is decided too early: `examples/five` stays on the cores where the GPU is 4 times faster
+- [ ] 21g. The language model with -1, 0 and 1 or with gates. Somebody has to teach it like that from the beginning, so first a small one: `examples/writer`
 - [ ] 21c. Bigger models (more than 4 GB, and the family Qwen), and many words of the question at once
 - [x] 22. The NPU: `packages/npu` writes a network the way Core ML reads it, and `examples/chip` compares. All steps on the NPU, ten times faster than Plexi itself, and 0.001 off
 - [ ] 22b. The language model on the NPU. It needs more kinds of steps (attention, and memory of its own), and weights over 2 GB, so in parts. Others say: slower than the GPU, but with a tenth of the power

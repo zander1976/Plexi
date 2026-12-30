@@ -1,0 +1,132 @@
+// The third way: whole numbers of 8 bits. All 784 weights of a cell share one size, that is written down once, like the first half of an address that a whole street
+// shares. (Others say: block floating point, or int8.) After learning nothing here is a float any more.
+//
+// A sum of whole numbers is the same in any order. So it does not matter who adds what first, and there is nothing to round until the end.
+
+constant asked = 10000
+
+memory {
+    first  = 200704 byte, on gpu            // 128 is nothing, 1 is the lowest and 255 the highest
+    second = 65536 byte, on gpu
+    third  = 2560 byte, on gpu
+    added  = 522 int, on gpu                // for each cell of all three layers
+    much   = 522 int, on gpu                // how much one of its sum is worth, for who comes behind it
+    out1   = 2560000 byte, on gpu
+    out2   = 2560000 byte, on gpu
+    out3   = 100000 int, on gpu
+    size   = 522 float                      // only while they are made
+}
+
+def highest_of(int cell) -> float {
+    top = 0.000001
+    choose {
+        when cell < net.wide { count j below digits.dots {
+            a = cell * (digits.dots + 1) + j
+            x = net.size_of(net.one.a.is)
+            when x > top { top = x }
+        } }
+        when cell < net.wide * 2 { count j below net.wide {
+            a = (cell - net.wide) * (net.wide + 1) + j
+            x = net.size_of(net.two.a.is)
+            when x > top { top = x }
+        } }
+        otherwise { count j below net.wide {
+            a = (cell - net.wide * 2) * (net.wide + 1) + j
+            x = net.size_of(net.three.a.is)
+            when x > top { top = x }
+        } }
+    }
+    return top
+}
+def whole(float x, float one) -> byte { return as_byte(as_int(x / one + 128.5)) }
+
+def begin() {
+    each size as x at i { x = highest_of(i) / 127 }         // what 1 means in this cell
+    top1 = 0.0
+    top2 = 0.0
+    in order net.out1 as x { when x > top1 { top1 = x } }   // the last hundred digits that it learned from say how big an answer gets
+    in order net.out2 as x { when x > top2 { top2 = x } }
+    each first as x at i {
+        c = i / digits.dots
+        a = c * (digits.dots + 1) + rest(i, digits.dots)
+        x = whole(net.one.a.is, size.c)
+    }
+    each second as x at i {
+        c = i / net.wide
+        a = c * (net.wide + 1) + rest(i, net.wide)
+        d = c + net.wide
+        x = whole(net.two.a.is, size.d)
+    }
+    each third as x at i {
+        c = i / net.wide
+        a = c * (net.wide + 1) + rest(i, net.wide)
+        d = c + net.wide * 2
+        x = whole(net.three.a.is, size.d)
+    }
+    each added as x at i {
+        choose {
+            when i < net.wide {
+                a = i * (digits.dots + 1) + digits.dots
+                x = as_int(net.one.a.is / size.i * 255)
+            }
+            when i < net.wide * 2 {
+                a = (i - net.wide) * (net.wide + 1) + net.wide
+                x = as_int(net.two.a.is / size.i * 255 / top1)
+            }
+            otherwise {
+                a = (i - net.wide * 2) * (net.wide + 1) + net.wide
+                x = as_int(net.three.a.is / size.i * 255 / top2)
+            }
+        }
+    }
+    each much as x at i {                                   // times 256 * 262144, so it is a whole number too
+        choose {
+            when i < net.wide { x = as_int(size.i / top1 * 67108864) }
+            when i < net.wide * 2 { x = as_int(size.i * top1 / top2 * 67108864) }
+            otherwise { x = as_int(size.i * 67108) }
+        }
+    }
+}
+
+def go() {
+    each out1 as x at i {
+        c = rest(i, net.wide)
+        from = i / net.wide * digits.dots
+        w = c * digits.dots
+        total = added.c
+        count j below digits.dots {
+            a = from + j
+            b = w + j
+            total = total + as_int(digits.test_dots.a) * (as_int(first.b) - 128)
+        }
+        when total < 0 { total = 0 }
+        x = as_byte(shifted(shifted(total, -8) * much.c, -18))
+    }
+    each out2 as x at i {
+        c = rest(i, net.wide)
+        from = i / net.wide * net.wide
+        w = c * net.wide
+        d = c + net.wide
+        total = added.d
+        count j below net.wide {
+            a = from + j
+            b = w + j
+            total = total + as_int(out1.a) * (as_int(second.b) - 128)
+        }
+        when total < 0 { total = 0 }
+        x = as_byte(shifted(shifted(total, -8) * much.d, -18))
+    }
+    each out3 as x at i {
+        c = rest(i, net.kinds)
+        from = i / net.kinds * net.wide
+        w = c * net.wide
+        d = c + net.wide * 2
+        total = added.d
+        count j below net.wide {
+            a = from + j
+            b = w + j
+            total = total + as_int(out2.a) * (as_int(third.b) - 128)
+        }
+        x = total / 256 * much.d
+    }
+}

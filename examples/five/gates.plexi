@@ -1,0 +1,355 @@
+// The fifth way: no weights and no sums, only gates. AND, OR, XOR and the other thirteen: each looks at two bits and says one.
+//
+// A gate is nothing but four answers: what it says to 00, to 01, to 10 and to 11. While it learns, those four are numbers from 0 to 1, and what comes in is too. Then
+// the gate says something in between, and there is a slope to follow. In the end every number becomes 0 or 1, and what is left is an ordinary gate.
+// Which two bits a gate looks at is luck, and stays like that. At the end each of the ten answers has its own 800 gates, and the one with the most that are on wins.
+//
+// One int has 32 bits, so a core does the same gate for 32 digits at once. This could be burned into a chip as it is.
+// The idea is from Petersen, Borgelt, Kuehne and Deussen: Deep Differentiable Logic Gate Networks, 2022. Their gates choose out of 16. Four answers is the same, with less to learn.
+
+use numbers
+
+constant asked  = 10000
+constant many   = 8000                      // gates in a layer
+constant layers = 4
+constant senses = 1568                      // for each dot two bits: is there some ink, and is there much?
+constant batch  = 100
+constant groups = 800                       // gates for each of the ten answers
+constant words  = 313                       // 10,000 digits, 32 in each
+
+layout quarter {                            // one of the four answers
+    float is
+    float matters
+    float went
+    float size
+}
+
+memory {
+    quarters = 128000 quarter, packed by field, on gpu      // layers * many * 4
+    left     = 32000 int, on gpu                            // who a gate looks at, in the layer before it
+    right    = 32000 int, on gpu
+    left_of  = 32000 int, on gpu                            // and who looks at a gate, in the layer behind it
+    right_of = 32000 int, on gpu
+    given    = 156800 float, on gpu                         // batch * senses
+    name     = 100 int, on gpu
+    value    = 3200000 float, on gpu                        // layers * batch * many
+    blames   = 3200000 float, on gpu
+    chance   = 1000 float, on gpu
+    votes    = 1000 float, on gpu
+    steps    = int
+
+    truth    = 32000 int, on gpu                            // the finished gates: four bits
+    bits     = 490784 int, on gpu                           // words * senses
+    on       = 10016000 int, on gpu                         // layers * words * many
+    count_of = 3130 tally, on gpu
+    out      = 100000 int, on gpu
+}
+layout tally {                              // 32 numbers at once: the first bit of all of them, the second bit of all of them...
+    int b0
+    int b1
+    int b2
+    int b3
+    int b4
+    int b5
+    int b6
+    int b7
+    int b8
+    int b9
+}
+
+def begin() {
+    steps = 0
+    each quarters as me at i {
+        is = 0.2 + luck(i, 5) * 0.1                         // in the beginning a gate says nearly the same as its left bit, so all layers have something to say
+        when rest(i, 4) > 1 { is = 0.8 - luck(i, 5) * 0.1 }
+        went = 0
+        size = 0
+    }
+    each left as x at i { x = rest(i, many) }
+    each right as x at i { x = rest(i, many) }
+    count l below layers {                                  // shuffle, so everybody is looked at by exactly two
+        count k below many - 1 {
+            a = l * many + k
+            b = a + as_int(luck(a, 7) * as_float(many - k) * 0.9999)
+            c = a + as_int(luck(a, 8) * as_float(many - k) * 0.9999)
+            kept = left.a
+            left.a = left.b
+            left.b = kept
+            kept = right.a
+            right.a = right.c
+            right.c = kept
+        }
+    }
+    count i below layers * many {
+        k = rest(i, many)
+        a = i / many * many + left.i
+        b = i / many * many + right.i
+        left_of.a = k
+        right_of.b = k
+    }
+    count k below many {                                    // the first layer looks at the dots
+        left.k = as_int(luck(k, 11) * 1567.99)
+        right.k = as_int(luck(k, 12) * 1567.99)
+    }
+}
+
+def between_all(float a, float b, float q0, float q1, float q2, float q3) -> float {
+    return (1 - a) * ((1 - b) * q0 + b * q1) + a * ((1 - b) * q2 + b * q3)
+}
+
+def answer() {
+    each value as x at i where i < batch * many {
+        g = rest(i, many)
+        row = i / many * senses
+        a = row + left.g
+        b = row + right.g
+        q = g * 4
+        q1 = q + 1
+        q2 = q + 2
+        q3 = q + 3
+        x = between_all(given.a, given.b, quarters.q.is, quarters.q1.is, quarters.q2.is, quarters.q3.is)
+    }
+    count l from 1 to layers - 1 {
+        from = l * batch * many
+        to = from + batch * many
+        each value as x at i where i >= from and i < to {
+            g = l * many + rest(i, many)
+            row = i / many * many - batch * many
+            a = row + left.g
+            b = row + right.g
+            q = g * 4
+            q1 = q + 1
+            q2 = q + 2
+            q3 = q + 3
+            x = between_all(value.a, value.b, quarters.q.is, quarters.q1.is, quarters.q2.is, quarters.q3.is)
+        }
+    }
+    each votes as x at i {
+        from = (layers - 1) * batch * many + i * groups
+        total = 0.0
+        count k below groups {
+            a = from + k
+            total = total + value.a
+        }
+        x = total / 20
+    }
+    each chance as x at i {
+        row = i / 10 * 10
+        all = 0.0
+        count k below 10 {
+            a = row + k
+            all = all + numbers.grown(numbers.between(votes.a - votes.i, -60, 60))
+        }
+        x = 1 / all
+    }
+}
+
+def blame() {
+    each blames as x at i where i >= (layers - 1) * batch * many {
+        row = i / many - (layers - 1) * batch
+        k = rest(i, many) / groups
+        a = row * 10 + k
+        x = chance.a
+        when name.row == k { x = x - 1 }
+    }
+    count back from 2 to layers {
+        l = layers - back
+        from = l * batch * many
+        to = from + batch * many
+        each blames as x at i where i >= from and i < to {
+            g = (l + 1) * many + rest(i, many)
+            row = i / many * many
+            behind = row + batch * many
+            // the gate that has this one on its left
+            h = left_of.g
+            c = behind + h
+            w = (l + 1) * many + h
+            o = row + right.w
+            q = w * 4
+            q1 = q + 1
+            q2 = q + 2
+            q3 = q + 3
+            b = value.o
+            total = blames.c * ((1 - b) * (quarters.q2.is - quarters.q.is) + b * (quarters.q3.is - quarters.q1.is))
+            // and the one that has it on its right
+            h2 = right_of.g
+            c2 = behind + h2
+            w2 = (l + 1) * many + h2
+            o2 = row + left.w2
+            p = w2 * 4
+            p1 = p + 1
+            p2 = p + 2
+            p3 = p + 3
+            a = value.o2
+            total = total + blames.c2 * ((1 - a) * (quarters.p1.is - quarters.p.is) + a * (quarters.p3.is - quarters.p2.is))
+            x = total
+        }
+    }
+    each quarters as me at i {
+        w = i / 4
+        l = w / many
+        g = rest(w, many)
+        which = rest(i, 4)
+        total = 0.0
+        count row below batch {
+            a = 0.0
+            b = 0.0
+            choose {
+                when l == 0 {
+                    n = row * senses + left.w
+                    m = row * senses + right.w
+                    a = given.n
+                    b = given.m
+                }
+                otherwise {
+                    n = ((l - 1) * batch + row) * many + left.w
+                    m = ((l - 1) * batch + row) * many + right.w
+                    a = value.n
+                    b = value.m
+                }
+            }
+            when which < 2 { a = 1 - a }
+            when rest(which, 2) == 0 { b = 1 - b }
+            c = (l * batch + row) * many + g
+            total = total + blames.c * a * b
+        }
+        matters = total / as_float(batch)
+    }
+}
+
+def better(quarter w, float how_much) -> quarter {
+    w.went = w.went * 0.9 + w.matters * 0.1
+    w.size = w.size * 0.999 + w.matters * w.matters * 0.001
+    w.is = numbers.between(w.is - how_much * w.went / (root(w.size) + 0.0000001), 0, 1)
+    return w
+}
+
+def inked(int dot, int which) -> bool { return dot > 40 + which * 120 }
+
+def learn(int rounds) {
+    in_all = rounds * digits.learned / batch
+    count s below in_all {
+        steps = s
+        round = s * batch / digits.learned
+        each name as x at i {
+            p = digits.which(s * batch + i, round)
+            x = as_int(digits.learn_names.p)
+        }
+        each given as x at i {
+            c = rest(i, senses)
+            d = digits.which(s * batch + i / senses, round) * digits.dots + c / 2
+            x = 0
+            when inked(as_int(digits.learn_dots.d), rest(c, 2)) { x = 1 }
+        }
+        answer()
+        blame()
+        speed = 0.01 * (1 - as_float(s) / as_float(in_all) * 0.9)
+        when s < 100 { speed = speed * as_float(s) / 100 }
+        quarters = better(quarters, speed)
+    }
+}
+
+// From here there are only bits
+def finish() {
+    each truth as x at i {
+        x = 0
+        count k below 4 {
+            q = i * 4 + k
+            when quarters.q.is > 0.5 { x = x with bit(k) }
+        }
+    }
+}
+
+def all_or_nothing(int n, int which) -> int { return 0 - both_bits(shifted(n, 0 - which), 1) }
+def gate(int a, int b, int t) -> int {
+    no_a = different_bits(a, -1)
+    no_b = different_bits(b, -1)
+    low = both_bits(no_a, both_bits(no_b, all_or_nothing(t, 0)) with both_bits(b, all_or_nothing(t, 1)))
+    high = both_bits(a, both_bits(no_b, all_or_nothing(t, 2)) with both_bits(b, all_or_nothing(t, 3)))
+    return low with high
+}
+
+def go() {
+    each bits as x at i {
+        c = rest(i, senses)
+        x = 0
+        count k below 32 {
+            d = i / senses * 32 + k
+            when d < asked {
+                a = d * digits.dots + c / 2
+                when inked(as_int(digits.test_dots.a), rest(c, 2)) { x = x with bit(k) }
+            }
+        }
+    }
+    each on as x at i where i < words * many {
+        g = rest(i, many)
+        a = i / many * senses + left.g
+        b = i / many * senses + right.g
+        x = gate(bits.a, bits.b, truth.g)
+    }
+    count l from 1 to layers - 1 {
+        from = l * words * many
+        to = from + words * many
+        each on as x at i where i >= from and i < to {
+            g = l * many + rest(i, many)
+            row = i / many * many - words * many
+            a = row + left.g
+            b = row + right.g
+            x = gate(on.a, on.b, truth.g)
+        }
+    }
+    each count_of as t at i {                               // adds one bit to 32 numbers at once, 800 times: what is left over goes to the next bit
+        from = (layers - 1) * words * many + i * groups
+        t0 = 0
+        t1 = 0
+        t2 = 0
+        t3 = 0
+        t4 = 0
+        t5 = 0
+        t6 = 0
+        t7 = 0
+        t8 = 0
+        t9 = 0
+        count k below groups {
+            a = from + k
+            c = on.a
+            d = both_bits(t0, c)
+            t0 = different_bits(t0, c)
+            c = both_bits(t1, d)
+            t1 = different_bits(t1, d)
+            d = both_bits(t2, c)
+            t2 = different_bits(t2, c)
+            c = both_bits(t3, d)
+            t3 = different_bits(t3, d)
+            d = both_bits(t4, c)
+            t4 = different_bits(t4, c)
+            c = both_bits(t5, d)
+            t5 = different_bits(t5, d)
+            d = both_bits(t6, c)
+            t6 = different_bits(t6, c)
+            c = both_bits(t7, d)
+            t7 = different_bits(t7, d)
+            d = both_bits(t8, c)
+            t8 = different_bits(t8, c)
+            t9 = different_bits(t9, d)
+        }
+        b0 = t0
+        b1 = t1
+        b2 = t2
+        b3 = t3
+        b4 = t4
+        b5 = t5
+        b6 = t6
+        b7 = t7
+        b8 = t8
+        b9 = t9
+    }
+    each out as x at i {
+        d = i / 10
+        n = d / 32 * 10 + rest(i, 10)
+        k = 0 - rest(d, 32)
+        t = count_of.n
+        x = both_bits(shifted(t.b0, k), 1) + both_bits(shifted(t.b1, k), 1) * 2 + both_bits(shifted(t.b2, k), 1) * 4 + both_bits(shifted(t.b3, k), 1) * 8 + both_bits(shifted(t.b4, k), 1) * 16 +
+            both_bits(shifted(t.b5, k), 1) * 32 + both_bits(shifted(t.b6, k), 1) * 64 + both_bits(shifted(t.b7, k), 1) * 128 + both_bits(shifted(t.b8, k), 1) * 256 + both_bits(shifted(t.b9, k), 1) * 512
+    }
+}

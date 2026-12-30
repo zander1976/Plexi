@@ -1,0 +1,61 @@
+// The first way: 32 bits for every number, as everybody does while learning. All 10,000 digits at once
+
+constant asked = 10000
+
+memory {
+    first  = 200960 float, on gpu           // the weights, and nothing else
+    second = 65792 float, on gpu
+    third  = 2570 float, on gpu
+    seen   = 7840000 float, on gpu
+    out1   = 2560000 float, on gpu
+    out2   = 2560000 float, on gpu
+    out3   = 100000 float, on gpu
+}
+
+def begin() {
+    each first as x at i { x = net.one.i.is }
+    each second as x at i { x = net.two.i.is }
+    each third as x at i { x = net.three.i.is }
+    each seen as x at i { x = as_float(as_int(digits.test_dots.i)) / 255 }
+}
+
+def go() {
+    each out1 as x at i {
+        from = i / net.wide * digits.dots
+        w = rest(i, net.wide) * (digits.dots + 1)
+        always = w + digits.dots
+        total = first.always
+        count j below digits.dots {
+            a = from + j
+            b = w + j
+            total = total + seen.a * first.b
+        }
+        x = total
+        when total < 0 { x = 0 }
+    }
+    each out2 as x at i {
+        from = i / net.wide * net.wide
+        w = rest(i, net.wide) * (net.wide + 1)
+        always = w + net.wide
+        total = second.always
+        count j below net.wide {
+            a = from + j
+            b = w + j
+            total = total + out1.a * second.b
+        }
+        x = total
+        when total < 0 { x = 0 }
+    }
+    each out3 as x at i {
+        from = i / net.kinds * net.wide
+        w = rest(i, net.kinds) * (net.wide + 1)
+        always = w + net.wide
+        total = third.always
+        count j below net.wide {
+            a = from + j
+            b = w + j
+            total = total + out2.a * third.b
+        }
+        x = total
+    }
+}

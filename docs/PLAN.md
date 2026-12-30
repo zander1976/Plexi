@@ -53,7 +53,7 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [x] 24g. Say how fast something changes, and Plexi takes the steps, also when it is not a straight line: `each cars as it for 0.01 { place' = it.speed }`. In both compilers, on all cores and on the GPU. `examples/ride`: a car on springs, and 120 dampers that try to be the best while you drive
 - [ ] 24i. The same when things pull each other, like a rope: then all of them have to try together
 - [ ] 24j. The slope of a function, worked out by the compiler. Then a computer can look for the best damper, and `packages/net` can learn without somebody writing the slopes
-- [ ] 24k. A controller, that holds something where you want it (PID), and a pole that stands on a cart
+- [x] 24k. A controller: `examples/pole`, a pole that stands on a cart, and a map of 1,440 controllers that all get the same pushes
 - [ ] 24h. Bode pictures (how it answers slow and quick shaking), and a line that grows while a network learns
 - [ ] 24e. Sums on the GPU
 - [ ] 24d. Numbers with twice the digits (`double` in C). Every number here has about 7 digits, and who works with money or science often needs 15

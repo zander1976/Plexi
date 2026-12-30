@@ -1,0 +1,109 @@
+// A cart with a pole on it, and 1,440 more that nobody sees. A controller pushes the cart, so that the pole stays up.
+//
+// The controller is one line. It pushes harder if the pole leans more, and harder if it leans more and more. With only the first of the two it swings
+// wider and wider, because the push always comes too late.
+
+use space
+
+constant across = 48                        // so many different answers to "how much does leaning count"
+constant down   = 30                        // and to "how much does it count how fast that goes"
+constant mine   = 1440                      // and behind those, the cart on the screen
+constant most_lean  = 100.0                 // newton for each radian
+constant most_going = 30.0
+
+constant cart_weight = 1.0                  // kg
+constant pole_weight = 0.2
+constant half   = 0.6                       // meters, from the hinge to the middle of the pole
+constant gravity = 9.81
+constant late   = 0.05                      // seconds that the motor needs to do what it is told
+constant strongest = 25.0                   // newton
+constant fence  = 2.6                       // meters
+
+layout cart {
+    float for_lean                          // the two numbers of its controller
+    float for_going
+    float place
+    float speed
+    float lean                              // radians. 0 is straight up, and more is to the right
+    float going                             // how fast that changes
+    float push
+    float swings                            // how far it leans lately, times itself
+    float lies                              // seconds since it fell
+}
+
+memory {
+    carts = 1441 cart, packed by field
+    is_on = bool                            // the controller
+    shove = float                           // from outside: a finger, or the wind
+    goal  = float                           // where the cart should be
+}
+
+def start() {
+    is_on = true
+    each carts as it at i {
+        for_lean = (as_float(rest(i, across)) + 0.5) / as_float(across) * most_lean
+        for_going = (as_float(i / across) + 0.5) / as_float(down) * most_going
+        when i == mine {
+            for_lean = 80
+            for_going = 20
+        }
+        lean = 0.05
+    }
+}
+
+def between(float x, float low, float high) -> float {
+    when x < low { x = low }
+    when x > high { x = high }
+    return x
+}
+
+def sine(float angle) -> float { return space.sine(space.rest_of(angle / 6.2831853)) }
+def cosine(float angle) -> float { return space.cosine(space.rest_of(angle / 6.2831853)) }
+
+def update() {
+    each carts as it at i where it.lies == 0 for main.step {
+        wanted = it.for_lean * it.lean + it.for_going * it.going + 6 * (it.place - goal) + 8 * it.speed
+        when i == mine and not is_on { wanted = 0 }
+        push' = (between(wanted, 0 - strongest, strongest) - it.push) / late
+
+        // what a book says about a cart and a pole
+        s = sine(it.lean)
+        c = cosine(it.lean)
+        all = cart_weight + pole_weight
+        both = (it.push + shove + pole_weight * half * it.going * it.going * s) / all
+        turning = (gravity * s - c * both) / (half * (1.3333333 - pole_weight * c * c / all))
+        lean'  = it.going
+        going' = turning
+        place' = it.speed
+        speed' = both - pole_weight * half * turning * c / all
+
+        swings' = it.lean * it.lean - it.swings
+    }
+    each carts as it at i {
+        when it.lean > 1.5 or it.lean < -1.5 or it.lies > 0 {           // it fell. It lies there for a while, and then somebody puts it back
+            lies = it.lies + main.step
+            swings = 1
+        }
+        when it.place > fence or it.place < -fence {
+            place = between(it.place, 0 - fence, fence)
+            speed = 0
+        }
+        when it.lies > 1.5 {
+            lies = 0
+            lean = 0.05
+            going = 0
+            place = goal
+            speed = 0
+            push = 0
+        }
+    }
+    shove = 0
+}
+
+def push_all(float how_hard) { shove = how_hard }
+def switch() { is_on = not is_on }
+def go_to(float x) { goal = between(x, -2, 2) }
+def tune(float lean, float going) {
+    carts.mine.for_lean = between(lean, 0, most_lean)
+    carts.mine.for_going = between(going, 0, most_going)
+}

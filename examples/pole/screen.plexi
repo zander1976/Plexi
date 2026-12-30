@@ -1,0 +1,83 @@
+// The cart above, the map of all controllers below
+
+use raylib
+
+constant wide   = 960
+constant high   = 640
+constant meter  = 150.0                     // dots
+constant middle = 480.0
+constant rail   = 270.0
+constant map_left = 250.0
+constant map_top  = 350.0
+constant dot    = 8.0
+
+memory { shapes = room for 2000 quad }
+
+def night() -> vec3 { return vec3(0.07, 0.08, 0.11) }
+def paint() -> vec3 { return vec3(0.90, 0.35, 0.22) }
+def wood()  -> vec3 { return vec3(0.93, 0.76, 0.48) }
+def metal() -> vec3 { return vec3(0.55, 0.58, 0.65) }
+def paper() -> vec3 { return vec3(0.88, 0.89, 0.92) }
+def quiet() -> vec3 { return vec3(0.55, 0.57, 0.62) }
+def good()  -> vec3 { return vec3(0.35, 0.80, 0.50) }
+
+def is_in_map(vec3 it) -> bool { return it.x > map_left and it.x < map_left + dot * as_float(cart.across) and it.y > map_top and it.y < map_top + dot * as_float(cart.down) }
+def lean_at(float x) -> float { return (x - map_left) / (dot * as_float(cart.across)) * cart.most_lean }
+def going_at(float y) -> float { return (1 - (y - map_top) / (dot * as_float(cart.down))) * cart.most_going }
+
+def box_at(float x, float y, float across, float down, vec3 color) {
+    add quad(vec3(x, y, 0), vec3(x + across, y, 0), vec3(x + across, y + down, 0), vec3(x, y + down, 0), color) to shapes
+}
+
+def draw() {
+    raylib.begin(wide, high, "Pole", night())
+    now = cart.carts.1440
+    draw_cart(now)
+    draw_map(now)
+    raylib.show()
+}
+
+def draw_cart(cart now) {
+    x = middle + now.place * meter
+    goal = middle + cart.goal * meter
+    raylib.line(vec3(middle - cart.fence * meter - 50, rail, 0), vec3(middle + cart.fence * meter + 50, rail, 0), 3, metal())
+    raylib.line(vec3(goal, rail + 8, 0), vec3(goal, rail + 22, 0), 4, good())
+    raylib.box(vec3(x - 45, rail - 36, 0), 90, 26, paint())
+    raylib.circle(vec3(x - 26, rail - 9, 0), 9, metal())
+    raylib.circle(vec3(x + 26, rail - 9, 0), 9, metal())
+    foot = vec3(x, rail - 34, 0)
+    top = foot + vec3(cart.sine(now.lean), 0 - cart.cosine(now.lean), 0) * (cart.half * 2 * meter)
+    raylib.line(foot, top, 9, wood())
+    raylib.circle(foot, 6, paper())
+    when now.push > 0.3 or now.push < -0.3 { raylib.line(vec3(x, rail - 23, 0), vec3(x + now.push * 8, rail - 23, 0), 5, good()) }
+}
+
+// Bright: it stands still. Dark: it fell
+def draw_map(cart now) {
+    clear shapes
+    in order cart.carts as it at i where i < cart.mine {
+        light = 1 - root(it.swings) * 3
+        when light < 0 { light = 0 }
+        box_at(map_left + as_float(rest(i, cart.across)) * dot, map_top + as_float(cart.down - 1 - i / cart.across) * dot, dot - 1, dot - 1, vec3(0.12, 0.13, 0.18) + (good() - vec3(0.12, 0.13, 0.18)) * light)
+    }
+    raylib.quads(shapes)
+    spot = vec3(map_left + now.for_lean / cart.most_lean * dot * as_float(cart.across), map_top + (1 - now.for_going / cart.most_going) * dot * as_float(cart.down), 0)
+    raylib.circle(spot, 7, paint())
+    raylib.ring(spot, 9, 2, paper())
+
+    raylib.words("push harder if it leans", vec3(map_left + 90, map_top + 248, 0), 18, quiet())
+    raylib.words("push harder if", vec3(110, map_top + 90, 0), 18, quiet())
+    raylib.words("it leans more", vec3(110, map_top + 112, 0), 18, quiet())
+    raylib.words("and more", vec3(110, map_top + 134, 0), 18, quiet())
+    raylib.words("lean", vec3(670, map_top + 10, 0), 20, quiet())
+    raylib.number(as_int(now.for_lean + 0.5), vec3(760, map_top + 10, 0), 20, paper())
+    raylib.words("more", vec3(670, map_top + 40, 0), 20, quiet())
+    raylib.number(as_int(now.for_going + 0.5), vec3(760, map_top + 40, 0), 20, paper())
+    raylib.words("space: controller", vec3(670, map_top + 90, 0), 18, quiet())
+    choose {
+        when cart.is_on { raylib.words("on", vec3(820, map_top + 90, 0), 18, good()) }
+        otherwise { raylib.words("off", vec3(820, map_top + 90, 0), 18, paint()) }
+    }
+    raylib.words("left and right: push", vec3(670, map_top + 116, 0), 18, quiet())
+    raylib.words("a and d: go there", vec3(670, map_top + 142, 0), 18, quiet())
+}

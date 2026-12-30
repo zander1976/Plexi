@@ -115,7 +115,7 @@ class Both(unittest.TestCase):
 
     def test_games(self):
         """Real programs, without a window. The checksum is about everything that was drawn"""
-        for name in ("orcs", "meadow", "village", "jam", "keg", "ride"):
+        for name in ("orcs", "meadow", "village", "jam", "keg", "ride", "pole"):
             with self.subTest(game=name), tempfile.TemporaryDirectory() as folder:
                 path, folder = HERE / "examples" / name, Path(folder)
                 files, home = read_files(path), play.home(path)

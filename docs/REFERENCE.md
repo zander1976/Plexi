@@ -14,6 +14,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi play examples/jam           cars, and three of the same drive away
     ./plexi play examples/writer        a small language model learns to write plexi, and you look in its head
     ./plexi play examples/ride          a car on a bad road, and 120 dampers that try to be the best
+    ./plexi play examples/pole          a pole on a cart, a controller that keeps it up, and a map of all the others
     ./plexi play examples/galaxy        twenty thousand stars that all pull each other, on the GPU
     ./plexi play examples/fireflies     six thousand of them, all following each other
     ./plexi play examples/crates        ten thousand crates, a plough, and space to blast them
@@ -343,6 +344,7 @@ each cars as it for 0.01 {
 - If it is very stiff, or `for` is long, it can still fly away. Then take more and shorter steps: `count k below 4 { each cars as it for step / 4 { ... } }`.
 
 `examples/ride` is a car on springs, with a tyre that can leave the road. For what is a straight line, `packages/system` does the same with powers of s.
+`examples/pole` has a controller in it: a push that depends on how far a pole leans, and on how fast that changes.
 
 *What to take with you:* this is what `ode45` does in MATLAB and `solve_ivp` in Python. Any problem with a "how fast does it change" in it can be written like this, also with only first steps: how fast
 the speed changes is one line, how fast the place changes is the next.

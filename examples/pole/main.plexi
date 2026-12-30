@@ -1,0 +1,30 @@
+// A pole on a cart. It wants to fall, and a controller keeps it up.
+//
+//     left and right    push it
+//     space             the controller: on or off. Can you do it yourself?
+//     a and d           where the cart should be
+//     mouse             pick another controller in the map
+//
+// Every dot of the map is a cart of its own, that gets the same pushes as yours, with another controller. Where it is dark, the pole falls.
+//
+//   cart      the cart, the pole and the controller
+//   screen    what it looks like
+
+use raylib
+
+constant step = 0.0166667
+
+memory { over = bool }
+
+def listen() {
+    over = raylib.wants_to_stop()
+    when raylib.is_down("left") { cart.push_all(-9) }
+    when raylib.is_down("right") { cart.push_all(9) }
+    when raylib.is_pressed("space") { cart.switch() }
+    when raylib.is_pressed("a") { cart.go_to(cart.goal - 0.5) }
+    when raylib.is_pressed("d") { cart.go_to(cart.goal + 0.5) }
+    hand = raylib.mouse()
+    when raylib.is_held() and screen.is_in_map(hand) { cart.tune(screen.lean_at(hand.x), screen.going_at(hand.y)) }
+}
+
+def draw() { screen.draw() }

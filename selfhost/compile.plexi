@@ -65,6 +65,7 @@ constant row_only  = 0          // there is just one
 constant row_name  = 1
 constant row_digit = 2
 constant row_all   = 3
+constant row_step  = 5          // it was in memory, and row_start says in which step it is now
 constant row_known = 4          // a constant, and row_start says which
 
 layout shape { int start
@@ -1166,7 +1167,19 @@ def read_path() {
                         when here.row == row_name {
                             index = local_at(tokens.r.start, tokens.r.length)
                             known = constant_at(tokens.r.start, tokens.r.length)
+                            number = group_at(tokens.r.start, tokens.r.length)
+                            when number >= 0 { when not groups.number.is_single or groups.number.type != type_int { number = -1 } }
                             choose {
+                                when index < 0 and number >= 0 {        // weapons.holds, where holds is one int in memory
+                                    begin_step(1)
+                                    say("get ")
+                                    say_group(number)
+                                    say(" 0")
+                                    end_row()
+                                    my.steps = my.steps + 1
+                                    here.row = row_step
+                                    here.row_start = my.steps
+                                }
                                 when index < 0 and known >= 0 {
                                     here.row = row_known
                                     here.row_start = known
@@ -1224,6 +1237,10 @@ def say_memory(int g, int k, int field, int field_length, int type) {
 def say_row() {
     choose {
         when here.row == row_only { say("0") }
+        when here.row == row_step {
+            say("%")
+            say_number(here.row_start)
+        }
         when here.row == row_known {
             c = here.row_start
             choose {

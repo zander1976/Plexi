@@ -149,8 +149,7 @@ def choose_gun() {
 }
 
 def shoot() {
-    held = holds
-    w = weapons.held
+    w = weapons.holds
     waits = w.pause
     kick = 0.0
     is_loud = true

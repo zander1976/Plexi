@@ -45,7 +45,8 @@ What we decided early and what gets in the way now. When an example or a tool is
 - [ ] The files of `selfhost/` are glued together to one text. A program can be a folder, so this should be one
 - [ ] `walk.plexi` still takes the same steps as Quake. Think of it again from nothing
 - [x] `find_file("progs/dog.mdl", 13)`: who writes a text had to count its letters. Now `count(name)` does. Both compilers
-- [ ] `weapons.holds` does not work when `holds` is in memory, and neither does `a.(b + 1)`. Both need a line more, and that line says nothing
+- [x] `weapons.holds` did not work when `holds` is in memory. It needed a line more, and that line said nothing. Both compilers
+- [ ] `a.(b + 1)` still does not work. Our own compiler reads a path once from left to right, and that is worth keeping
 - [ ] `where number == number` cannot be said
 - [ ] The server for editors is in Python. In Plexi it needs a way to read what comes in while it runs, like `outside` does for a window
 - [ ] The checks of the new kinds above are only in Python. Our own compiler does not say them yet

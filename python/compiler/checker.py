@@ -776,7 +776,7 @@ def worth_showing(value, names, before):
         yield f"count({names[value.memory]})", value
     elif isinstance(value, meaning.Place):
         index = [] if value.index is None or names[value.memory] and value.index == meaning.Const("0", "int") else \
-            [getattr(value.index, "name", None) or value.index.text]
+            [names[value.index.memory] if isinstance(value.index, meaning.Place) else getattr(value.index, "name", None) or value.index.text]
         if value.type in printable and value.group is None:
             yield ".".join([names[value.memory]] + index + value.fields), value
     elif isinstance(value, (meaning.Binary, meaning.Unary, meaning.Call, meaning.Make, meaning.Basic)):
@@ -1833,6 +1833,8 @@ class FunctionChecker:
         if rest and group.count is not None and rest[0] not in self.fields_of(full):
             if rest[0] in self.locals:
                 self.note_local(rest[0])
+            elif self.own_number(rest[0]):
+                self.module.note(rest[0], "memory", self.own_number(rest[0]), "int")
             rest = rest[1:]                 # a constant is noted when it is looked up
         self.note_fields(group.type, rest)
 
@@ -1876,6 +1878,12 @@ class FunctionChecker:
             return self.module.zero(first)              # entity, without anything behind it, is one where everything is 0
         raise CompileError(node.line, f"unknown name '{first}'")
 
+    def own_number(self, name):
+        """Is this one single int in memory of this file? Then its full name"""
+        full = self.module.find(self.file, name) if isinstance(name, str) else None
+        group = self.module.groups.get(full)
+        return full if group and group.count is None and group.type == "int" else None
+
     def memory_path(self, name, rest, line):
         shown = self.module.shown[name]
         group = self.module.groups[name]
@@ -1900,6 +1908,10 @@ class FunctionChecker:
             if self.locals[head] != "int":
                 raise CompileError(line, f"'{head}' is {self.locals[head]}, but an index must be int")
             return self.place(name, meaning.Local(head, "int"), rest[1:], line)
+        number = self.own_number(head)
+        if number:                      # weapons.holds, where holds is one int in memory of this file
+            self.result.touches_memory = True
+            return self.place(name, meaning.Place(number, meaning.Const("0", "int"), [], "int", None, line), rest[1:], line)
         known = self.module.constant(self.file, head, line)         # states.stand.picture, where stand is a constant or the name of a row
         if known and known.type == "int":
             if int(known.text) < 0:

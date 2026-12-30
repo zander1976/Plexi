@@ -684,7 +684,7 @@ functions of its own, and what is called is known before the program runs.
   constant choose`, the types, and `true` and `false`. A variable can also have the name of a function, a layout or a file.
 - The fields of a layout stand below each other, or behind each other with a comma: `layout orc { vec3 place, int health }`.
 - `health = 3` makes a new variable if there was none. If nothing ever looks at it, `./plexi check` asks if you meant something else.
-- A dot goes inside. After an array: a number, a variable or a field.
+- A dot goes inside. After an array: a number, a variable, a field, or one int in memory of this file: `weapons.holds`.
 - If a field and a variable share a name, it is an error.
 
 - `room for 100 token` starts empty. `add token(...) to tokens` fills it. If it is full, the program stops.

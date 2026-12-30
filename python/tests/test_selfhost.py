@@ -619,6 +619,7 @@ layout trio { int a, vec3 b
 memory { out = room for 1000 byte
     got = room for 10 small
     h = head
+    chosen = int
     n = int }
 def long_of(text it) -> int { return count(it) * 10 }
 def ends(text word, int more) -> int {
@@ -648,6 +649,11 @@ def start() {
     when got.0.a == -32768 and got.0.b == 65535 and got.0.c == 0.1 and got.1.d.y == 8 and got.0.e == 255 and got.1.a == -1 { n = n + 100000 }
     add n as int to out
     add vec3(1, -2, 0.1) as vec3 to out
+    chosen = 1
+    got.chosen.a = got.chosen.a + 5
+    n = n + got.chosen.low + got.chosen.a
+    chosen = 0
+    n = n + as_int(got.chosen.d.y)
     three = trio(1, vec3(2, 3, 4), 0.5, 5)
     n = n + three.d + ends("four", 1) + ends(part(out, 0, 3), 2)
     add n as int to out

@@ -33,6 +33,8 @@ constant box_many_nails   = 35
 constant box_few_rockets  = 36
 constant box_many_rockets = 37
 constant fire             = 38          // and five more, one for each moment of an explosion
+constant burns            = 44          // a torch on the wall, and the next one is a bigger flame
+constant flies_lava       = 46
 
 layout shape {
     vec3 size                               // a byte times this, plus that, is a place
@@ -106,6 +108,9 @@ def start() {
     add_box("maps/b_rock0.bsp")
     add_box("maps/b_rock1.bsp")
     add_flames("progs/s_explod.spr")
+    add_shape("progs/flame.mdl", 0)
+    add_shape("progs/flame2.mdl", 0)
+    add_shape("progs/lavaball.mdl", 0)
 }
 
 def aside(skin_corner it, float half) -> float {                // the back of a skin is on the right half of its picture
@@ -120,9 +125,17 @@ def add_shape(text name, int which_skin) {
     skin_size = head.wide * head.high
     corners = at + 84 + head.skins * (4 + skin_size)            // for each corner: is it on the seam, and where in the skin
     list = corners + head.corners * 12
-    frame = list + head.triangles * 16 + 28                     // each picture of a movement begins with 28 bytes about it
+    frame = list + head.triangles * 16
+    begins = 28                                                 // each picture of a movement begins with so many bytes about it
+    frames = head.frames
+    is_group = read int from pak.bytes at frame
+    when is_group != 0 {                                        // a flame: one movement that goes round and round, and how long each picture stays
+        frames = read int from pak.bytes at frame + 4
+        frame = frame + 16 + frames * 4
+        begins = 24
+    }
     skin = count(skins)
-    add shape(head.size, head.from, head.corners, count(threes), head.triangles, frame, 28 + head.corners * 4, head.frames) to shapes
+    add shape(head.size, head.from, head.corners, count(threes), head.triangles, frame + begins, begins + head.corners * 4, frames) to shapes
     add part(pak.bytes, at + 88 + which_skin * (4 + skin_size), skin_size) to skins
     in order three_in_file from pak.bytes at list for head.triangles * 16 as it {
         a = read skin_corner number it.a from pak.bytes at corners

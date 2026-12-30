@@ -39,6 +39,7 @@ table flights of flight {
     ball     = models.flies_grenade, true, true, 2.5, 0, 40        // of an ogre
     spit     = models.flies_spit, false, false, 5, 9, 0
     flesh    = models.flies_flesh, true, false, 5, 10, 0
+    lava     = models.flies_lava, true, false, 5, 20, 0
 }
 
 layout struck {
@@ -197,6 +198,18 @@ def answer() {
     }
 }
 
+// Some levels shoot too: spikes out of a wall when somebody calls them, and balls of fire that jump out of the lava
+def traps() {
+    in order level.facts as f at i where model == 0 and count(flying) < 200 {
+        when level.is_called(f, "trap_spikeshooter") and triggers.is_called_now(f) {
+            add missile(nail, f.place, movers.way_of(f.turn) * 500, flights.nail.long, false) to flying
+        }
+        when level.is_called(f, "misc_fireball") and luck(i, main.ticks) < 0.003 {
+            add missile(lava, f.place, vec3(luck(i, main.ticks + 1) * 100 - 50, luck(i, main.ticks + 2) * 100 - 50, movers.or_else(f.speed, 1000)), flights.lava.long, false) to flying
+        }
+    }
+}
+
 def is_at_you(vec3 here) -> bool {
     apart = here - walk.place
     return movers.plain(apart.x) < 20 and movers.plain(apart.y) < 20 and movers.plain(apart.z) < 34
@@ -275,6 +288,7 @@ def go(float time) {
     choose_gun()
     when walk.fires and waits <= 0 and walk.life > 0 { when can(holds) { shoot() } }
     answer()
+    traps()
     fly(time)
     each blasts as me { old = me.old + time }
     remove blasts where old > 0.6

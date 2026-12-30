@@ -1,8 +1,14 @@
-// Lights that flicker, pulse and go out. Every wall knows which lamp shines on it, and here is how bright each lamp is now.
+// Lights that flicker, pulse and go out, and the torches on the wall. Every wall knows which lamp shines on it, and here is how bright each lamp is now.
 // A lamp is one number, so a room full of walls goes dark because one number changed.
 
 constant can_switch = 32                    // from here on a lamp is on or off, and whoever is called can change that
 constant beat = 52
+
+layout torch {
+    vec3  place
+    int   shape
+    float size
+}
 
 // Ten letters in a second: a is dark, m is as light as it was made, z is twice that. A space: begin again
 table beats of byte {
@@ -23,6 +29,7 @@ table beats of byte {
 memory {
     shines = 64 float                       // 1 is as light as it was made
     is_off = 64 bool
+    torches = room for 200 torch
 }
 
 def letter_at(int lamp, int moment) -> int {
@@ -37,6 +44,12 @@ def letter_at(int lamp, int moment) -> int {
 }
 
 def begin() {
+    clear torches
+    in order level.facts as f {
+        when level.begins_with(f, "light_torch") { add torch(f.place, models.burns, 1) to torches }
+        when level.begins_with(f, "light_flame_small") { add torch(f.place, models.burns + 1, 1) to torches }
+        when level.begins_with(f, "light_flame_large") { add torch(f.place, models.burns + 1, 1.7) to torches }
+    }
     each is_off as me at i {
         starts_off = false
         in order level.facts as f where lamp == i { when i >= can_switch and f.flags has bit(0) { starts_off = true } }

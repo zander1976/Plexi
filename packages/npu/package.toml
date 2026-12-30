@@ -1,0 +1,7 @@
+about = "A network on the NPU, the part of a chip that is made for that. Only on a Mac"
+version = "1"
+
+[outside.npu]
+code = ["none.c"]           # everywhere else there is none, and npu.state says so
+mac = ["mac.m"]             # Core ML. It is part of every Mac
+frameworks = ["Foundation", "CoreML"]

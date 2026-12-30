@@ -42,7 +42,10 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 21. Neural networks: a bigger model than `examples/writer`, against PyTorch and MLX on the same computer
 - [x] 21b. Talk with a real language model: `examples/talker` reads the file of Llama 3.2 (safetensors), its words and its 1.2 billion numbers, and thinks on the GPU. All in Plexi. 300 words in a row are the same as from MLX
 - [ ] 21c. Bigger models (more than 4 GB, and the family Qwen), and many words of the question at once
-- [ ] 22. The NPU and the TPU. They take whole tables of numbers and not steps, so first find out what of `each` fits
+- [x] 22. The NPU: `packages/npu` writes a network the way Core ML reads it, and `examples/chip` compares. All steps on the NPU, ten times faster than Plexi itself, and 0.001 off
+- [ ] 22b. The language model on the NPU. It needs more kinds of steps (attention, and memory of its own), and weights over 2 GB, so in parts. Others say: slower than the GPU, but with a tenth of the power
+- [ ] 22c. Why is our own network so much slower than Core ML on the same cores and GPU? What `examples/talker` learned about big sums should help everybody
+- [ ] 22d. The TPU
 - [x] 24. A program that is not a game: `./plexi run`, `packages/table`, `packages/page`, `packages/fit` for a line through many columns, and only some of the rows to a function. `examples/survey` asks what others ask in SPSS and R
 - [x] 24b. `packages/chart`: dots, lines and bars as a picture for a browser or a report
 - [x] 24c. `packages/matrix`: tables of any size times each other, and up to 300 equations at once

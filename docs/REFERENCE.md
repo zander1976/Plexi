@@ -19,6 +19,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi play examples/crates        ten thousand crates, a plough, and space to blast them
     ./plexi play examples/pong          play pong, with crates and levels, in nine small files
     ./plexi play examples/pong.plexi     an earlier pong, all in one file
+    ./plexi run examples/chip           one network on the cores, the GPU and the NPU
     ./plexi run examples/survey         not a game: read a table, count, and say what came out
     ./plexi layout examples/enemy.plexi    write C to build/ and print the memory layout
     ./plexi measure                     compare with handwritten C, 10,000 enemies
@@ -377,6 +378,27 @@ One step on an M4 Max, in milliseconds (`bench/gpu.py`, and `examples/galaxy`):
 | 200 sums for each of 1,000,000 | 64 | 5.9 | 0.34 |
 | 100,000 look for the nearest | 47 | 4.1 | 1.8 |
 | 16,000 all pull each other | 188 | 16 | 4.8 |
+
+## On the NPU
+
+The NPU of a chip can do only one thing, big tables of numbers times each other, but that very well and with little power. Nobody can write steps for it, as for a GPU. You
+hand over a whole network, and its size can never change. So this is not a word of the language but a package, `packages/npu`:
+
+```
+npu.begin(512, 256)                 // 512 numbers for each question, 256 questions at once
+npu.layer(weights, 512)             // of each cell all its weights, then the one that is always added
+npu.bend("softsign")                // or "relu", "sigmoid", "tanh"
+npu.finish(npu.on_npu)              // or on_gpu, on_cores
+when npu.state == npu.is_fine { npu.think(questions) }
+x = npu.part(0)                     // the first number of the first answer
+```
+
+- It has numbers with 16 bits, so about 3 digits. The answer is *not* the same as your own, and that is why Plexi never picks it by itself.
+- On a Mac this goes to Core ML, and that decides who does the work. `npu.runs_on(npu.on_npu)` says how many steps are really there. A small network stays on the cores.
+- Everywhere else `npu.state` is `is_not_there`. Then do it yourself.
+- `examples/chip` does the same network on everything there is. On an M4 Max, 8 layers of 512 for 256 questions: Plexi itself 3.5 ms, Core ML on the cores 1.8, on the GPU 1.0, on the NPU 0.33.
+
+*What to take with you:* the model is written byte by byte in `npu.plexi`, 300 lines without any library. What others call *protocol buffers* is only: which field, how long, and then what is in it.
 
 ## At the same time
 

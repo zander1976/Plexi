@@ -1,0 +1,110 @@
+// The same network five times: on the cores, the GPU and the NPU. Who is quick, and who is exact?
+//
+//     ./plexi run examples/chip
+//
+// 256 questions of 512 numbers, and 8 layers of 512 cells. The weights are only luck, so it knows nothing. But that is just as much work.
+// What Plexi does itself is written below, in `one_layer`. What the NPU gets is in packages/npu.
+
+use npu
+use page
+
+constant wide   = 512
+constant rows   = 256
+constant layers = 8
+constant times  = 200                       // each does it so often, and we take the average
+
+memory {
+    all     = 2101248 float, on gpu         // layers * wide * (wide + 1)
+    one     = 262656 float                  // the weights of one layer
+    asked   = 131072 float, on gpu          // rows * wide
+    before  = 131072 float, on gpu
+    after   = 131072 float, on gpu
+    right   = 131072 float                  // what comes out, with all digits
+}
+
+def start() {
+    each all as x at i { x = (luck(i, 1) - 0.5) * 0.16 }
+    each asked as x at i { x = luck(i, 2) * 2 - 1 }
+    page.words("who")
+    page.ends_at("ms", 34)
+    page.ends_at("off by at most", 52)
+    page.ends_at("steps on cores, GPU, NPU", 80)
+    page.next()
+    page.line(80)
+    myself()
+    ask_core_ml("Core ML, cores", npu.on_cores)
+    ask_core_ml("Core ML, GPU", npu.on_gpu)
+    ask_core_ml("Core ML, NPU", npu.on_npu)
+    page.show()
+}
+
+def one_layer(int which) {
+    each after as x at i {
+        row = i / wide * wide
+        weight = (which * wide + rest(i, wide)) * (wide + 1)
+        always = weight + wide
+        total = all.always
+        count j below wide {
+            a = row + j
+            w = weight + j
+            total = total + before.a * all.w
+        }
+        size = total
+        when size < 0 { size = -size }
+        x = total / (1 + size)
+    }
+    each before as x at i { x = after.i }
+}
+
+def myself() {
+    begin = 0
+    see = 0.0
+    count t from 0 to times {
+        when t == 1 { begin = page.milliseconds() }         // the first one gets everything ready
+        each before as x at i { x = asked.i }
+        count k below layers { one_layer(k) }
+        see = see + before.0                // now it has to be done
+    }
+    took = page.milliseconds() - begin
+    when see != see { stop "this is not a number" }
+    each right as x at i { x = before.i }
+    page.words("Plexi")
+    page.number(as_float(took) / as_float(times), 2, 34)
+    page.next()
+}
+
+def ask_core_ml(text name, int who) {
+    npu.begin(wide, rows)
+    count k below layers {
+        each one as x at i {
+            w = k * wide * (wide + 1) + i
+            x = all.w
+        }
+        npu.layer(one, wide)
+        npu.bend("softsign")
+    }
+    npu.finish(who)
+    page.words(name)
+    choose {
+        when npu.state == npu.is_fine {
+            npu.think(asked)
+            begin = page.milliseconds()
+            count t below times { npu.think(asked) }
+            took = page.milliseconds() - begin
+            worst = 0.0
+            in order right as x at i {
+                off = npu.part(i) - x
+                when off < 0 { off = -off }
+                when off > worst { worst = off }
+            }
+            page.number(as_float(took) / as_float(times), 2, 34)
+            page.number(worst, 5, 52)
+            count k below 3 { page.whole(npu.runs_on(k), 64 + k * 8) }
+        }
+        otherwise {
+            page.ends_at("no", 34)
+            npu.why()
+        }
+    }
+    page.next()
+}

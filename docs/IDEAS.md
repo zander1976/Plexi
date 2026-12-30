@@ -45,6 +45,9 @@ We tried both on 28 December 2026, outside of the compiler.
   but without the line that forbids fusing sums. So for a Mac it is two big tools more for the same result. For graphics cards of NVIDIA and AMD it would save much.
 - *The NPU* can only be reached through Core ML, and only with a whole network, not a loop. Eight layers of 512 wide, 256 at once, through Core ML: cores 0.55 ms,
   GPU 0.92, NPU 0.24. For 1024 wide and 1024 at once: 3.8, 2.3 and 2.0. The small network of `learn` stayed on the cores, also when we asked for the NPU.
+- *What the NPU taught us* (30 December): Core ML takes a model from memory, without files. It keeps looking at the weights after loading but does not hold on to them, so who lets go of them gets
+  answers as if all weights were 0, and no mistake is said. It knows the bend `softsign`, but only on the cores: every layer went there and back. As three small steps (how big, plus 1, divide)
+  it stays on the NPU, and that made the whole network six times faster, together with turning the table around over there and not on the cores.
 - It counts with 16 bits, and answers were up to 0.001 off. So it can never be a word in `memory`, because those do not change the answer. It has to be said in the
   code, where everyone can see that this answer is *about* right.
 

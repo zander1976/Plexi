@@ -1,0 +1,386 @@
+// A network on the NPU: the part of a chip that can do only one thing, tables of numbers times each other, and that very well and with little power.
+//
+//     npu.begin(14, 1600)                  14 numbers go in, for 1600 questions at once
+//     npu.layer(first_weights, 40)         40 cells. Of each cell all its weights, and then the one that is always added
+//     npu.bend("softsign")
+//     npu.layer(last_weights, 3)
+//     npu.finish(npu.on_npu)
+//     when npu.state != npu.is_fine { ... then do it yourself ... }
+//
+//     npu.think(questions)                 14 numbers of the first question, then 14 of the second one, ...
+//     x = npu.part(5 * 3 + 1)              of the sixth answer the second number
+//
+// Nobody can write steps for an NPU, like for a GPU. You hand over the whole network at once, and its size can never change. On a Mac that goes to Core ML, and it
+// decides who does the work: it can still be the cores. Ask npu.runs_on(). The NPU has numbers with 16 bits, about 3 digits, so the answers are a little
+// different from your own. That is why this is a package and not something that Plexi does by itself.
+//
+// What this file does is writing down the network in the way that Core ML reads it. That way is called *protocol buffers*. It is only: which field is this, how long is
+// it, and then what is in it, and that can be more fields. The weights go behind each other in other bytes.
+
+constant on_cores = 0
+constant on_gpu   = 1
+constant on_npu   = 2
+
+constant is_fine  = 0
+constant is_not_there = 1                   // no NPU here, or this Mac is too old
+constant is_not_taken = 2                   // Core ML does not want this network. npu.why() writes down what it says
+
+constant half_floats = 10                   // how Core ML calls the kinds of numbers
+constant whole_numbers = 23
+constant letters_kind = 2
+constant many_half_floats = 65552
+
+outside npu {
+    def open(many byte shape, many byte weights, int who) -> int
+    def think(many float questions)
+    def part(int which) -> float
+    def runs_on(int who) -> int             // how many steps of the network. on_cores, on_gpu or on_npu
+    def why()
+}
+
+memory {
+    shape   = room for 200000 byte          // what the network looks like
+    weights = room for 400000000 byte       // costs nothing as long as nobody uses it
+    opens   = room for 40 int               // of every field that we are in: where its length has to go
+    inputs  = int
+    rows    = int
+    wide    = int                           // how many numbers there are for each question now
+    steps   = int                           // each one has a number, and that is its name
+    pieces  = int                           // in weights
+    state   = int                           // after finish: is_fine, or what is wrong
+}
+
+// Numbers are written with 7 bits in each byte. The highest bit says: there is more
+def put(int n) {
+    repeat until n < 128 {
+        add as_byte(both_bits(n, 127) + 128) to shape
+        n = shifted(n, -7)
+    }
+    add as_byte(n) to shape
+}
+def number(int field, int n) {
+    put(field * 8)
+    put(n)
+}
+def words(int field, text it) {
+    put(field * 8 + 2)
+    put(count(it))
+    add it to shape
+}
+
+// A field with fields in it. How long it is we know at the end, so there have to be 5 places for that
+def open_field(int field) {
+    put(field * 8 + 2)
+    add count(shape) to opens
+    count i below 5 { add as_byte(0) to shape }
+}
+def close_field() {
+    take last of opens as here {
+        long = count(shape) - here - 5
+        count i below 5 {
+            at = here + i
+            shape.at = as_byte(both_bits(shifted(long, 0 - 7 * i), 127) + 128)
+        }
+        final = here + 4
+        shape.final = as_byte(shifted(long, -28))
+    }
+}
+def close_fields(int many) { count i below many { close_field() } }
+
+// The name of what comes out of a step: v12. What goes in is called in
+def name(int field, int step) {
+    choose {
+        when step == 0 { words(field, "in") }
+        otherwise {
+            size = 1
+            digits = 1
+            repeat until step / size < 10 {
+                size = size * 10
+                digits = digits + 1
+            }
+            put(field * 8 + 2)
+            put(digits + 1)
+            add "v" to shape
+            repeat until size == 0 {
+                add as_byte(48 + rest(step / size, 10)) to shape
+                size = size / 10
+            }
+        }
+    }
+}
+
+// What kind of table this is. Sizes that are 0 are not there
+def kind_of(int field, int kind, int a, int b, int c, int d) {
+    open_field(field)
+    open_field(1)
+    number(1, kind)
+    deep = 0
+    when a > 0 { deep = 1 }
+    when b > 0 { deep = 4 }
+    when deep > 0 { number(2, deep) }
+    when deep > 0 { side(a) }
+    when deep > 1 {
+        side(b)
+        side(c)
+        side(d)
+    }
+    close_fields(2)
+}
+def side(int long) {
+    open_field(3)
+    open_field(1)
+    number(1, long)
+    close_fields(2)
+}
+
+// A step of the network: what it is called, what goes in, and what comes out
+def begin_step(text what) {
+    open_field(3)
+    words(1, what)
+}
+def goes_in(text what, int step) {
+    open_field(2)
+    words(1, what)
+    open_field(2)
+    open_field(1)
+    name(1, step)
+    close_fields(3)
+}
+def comes_out(int kind, int a, int b, int c, int d) {
+    steps = steps + 1
+    open_field(3)
+    name(1, steps)
+    kind_of(2, kind, a, b, c, d)
+    close_field()
+}
+
+// A step that is only numbers that are always the same
+def begin_fixed(int kind, int a, int b, int c, int d) {
+    begin_step("const")
+    comes_out(kind, a, b, c, d)
+    open_field(5)
+    words(1, "val")
+    open_field(2)
+    kind_of(2, kind, a, b, c, d)
+}
+def fixed_whole(int many, int each_one) {               // two times 1, or 4 times 0. many is 0: only one, and not a row
+    begin_fixed(whole_numbers, many, 0, 0, 0)
+    open_field(3)
+    open_field(1)
+    open_field(2)
+    long = many
+    when long == 0 { long = 1 }
+    put(10)
+    put(long)
+    count i below long { put(each_one) }
+    close_fields(6)
+}
+def turned_around() {                                   // of 1, 2, 3 and 4 the second and the last change places
+    before = steps
+    begin_fixed(whole_numbers, 4, 0, 0, 0)
+    open_field(3)
+    open_field(1)
+    open_field(2)
+    put(10)
+    put(4)
+    put(0)
+    put(3)
+    put(2)
+    put(1)
+    close_fields(6)
+    begin_step("transpose")
+    goes_in("x", before)
+    goes_in("perm", steps)
+}
+def fixed_words(text it) {
+    begin_fixed(letters_kind, 0, 0, 0, 0)
+    open_field(3)
+    open_field(1)
+    open_field(4)
+    words(1, it)
+    close_fields(6)
+}
+
+// The weights. In front of every piece it says what is there
+def put_int(int n) { count i below 4 { add as_byte(both_bits(shifted(n, 0 - 8 * i), 255)) to weights } }
+def put_half(float x) {
+    n = half_of(x)
+    add as_byte(both_bits(n, 255)) to weights
+    add as_byte(shifted(n, -8)) to weights
+}
+def fill_up() { repeat until rest(count(weights), 64) == 0 { add as_byte(0) to weights } }
+
+// The same number with 16 bits: 1 for the sign, 5 for how big, 10 for the digits. The nearest there is, and halfway the even one
+def half_of(float x) -> int {
+    bits = as_bits(x)
+    sign = both_bits(shifted(bits, -16), 32768)
+    size = both_bits(shifted(bits, -23), 255) - 112
+    digits = both_bits(bits, 8388607)
+    out = 0
+    lost = 13
+    when size <= 0 {                                    // too small for a normal one: the 1 in front is written too
+        digits = digits + 8388608
+        lost = 14 - size
+        size = 0
+    }
+    when lost < 25 {
+        out = size * 1024 + shifted(digits, 0 - lost)
+        left = both_bits(digits, shifted(1, lost) - 1)
+        half = shifted(1, lost - 1)
+        when left > half or left == half and both_bits(out, 1) == 1 { out = out + 1 }
+    }
+    when out > 31744 or size > 30 { out = 31744 }       // too big for it
+    when size == 143 and digits > 0 { out = 32256 }     // not a number
+    return sign + out
+}
+
+def begin_piece(int many) {
+    fill_up()
+    pieces = pieces + 1
+    here = count(weights)
+    put_int(-559038737)
+    put_int(1)
+    put_int(many * 2)
+    put_int(0)
+    put_int(here + 64)
+    count i below 11 { put_int(0) }
+    open_field(5)
+    words(1, "@model_path/weights.bin")
+    number(2, here)
+    close_fields(4)
+}
+
+def begin(int numbers, int questions) {
+    expects numbers > 0 and questions > 0
+    clear shape
+    clear weights
+    clear opens
+    inputs = numbers
+    rows = questions
+    wide = numbers
+    steps = 0
+    pieces = 0
+    count i below 16 { put_int(0) }
+    number(1, 7)                                        // which Core ML has to be able to read this
+    open_field(502)                                     // a program
+    number(1, 1)
+    open_field(2)
+    words(1, "main")
+    open_field(2)
+    open_field(1)
+    words(1, "in")
+    kind_of(2, half_floats, 1, rows, 1, inputs)
+    close_field()
+    words(2, "CoreML6")
+    open_field(3)
+    words(1, "CoreML6")
+    open_field(2)
+    turned_around()                                     // we keep the numbers of a question together. The NPU wants all first numbers, then all second ones
+    comes_out(half_floats, 1, inputs, 1, rows)
+    close_field()
+}
+
+// Every cell looks at all numbers before it: weight 0 * number 0 + weight 1 * number 1 + ... + the last weight
+def layer(many float all, int cells) {
+    expects count(all) == cells * (wide + 1)
+    before = steps
+    long = wide + 1
+    begin_fixed(half_floats, cells, wide, 1, 1)
+    begin_piece(cells * wide)
+    count c below cells { count i below wide {
+        at = c * long + i
+        put_half(all.at)
+    } }
+    table_of = steps
+    begin_fixed(half_floats, cells, 0, 0, 0)
+    begin_piece(cells)
+    count c below cells {
+        at = c * long + wide
+        put_half(all.at)
+    }
+    fixed_whole(2, 1)
+    fixed_whole(4, 0)
+    fixed_whole(0, 1)
+    fixed_words("valid")
+    begin_step("conv")
+    goes_in("x", before)
+    goes_in("weight", table_of)
+    goes_in("bias", table_of + 1)
+    goes_in("strides", table_of + 2)
+    goes_in("dilations", table_of + 2)
+    goes_in("pad", table_of + 3)
+    goes_in("groups", table_of + 4)
+    goes_in("pad_type", table_of + 5)
+    wide = cells
+    comes_out(half_floats, 1, wide, 1, rows)
+    close_field()
+}
+
+// Not a straight line: "softsign" is x / (1 + how big x is). Also "relu", "sigmoid" and "tanh"
+def bend(text how) {
+    before = steps
+    choose {
+        when how == "softsign" {                        // Core ML has this one, but then not on the NPU. In three steps it is
+            one_step("abs", before)
+            size = steps
+            begin_fixed(half_floats, 0, 0, 0, 0)
+            open_field(3)
+            open_field(1)
+            open_field(7)
+            put(10)
+            put(2)
+            put(0)
+            put(60)                                     // 1.0 with 16 bits is 3C00
+            close_fields(6)
+            two_go_in("add", size, steps)
+            two_go_in("real_div", before, steps)
+        }
+        otherwise { one_step(how, before) }
+    }
+}
+def one_step(text what, int before) {
+    begin_step(what)
+    goes_in("x", before)
+    comes_out(half_floats, 1, wide, 1, rows)
+    close_field()
+}
+def two_go_in(text what, int left, int right) {
+    begin_step(what)
+    goes_in("x", left)
+    goes_in("y", right)
+    comes_out(half_floats, 1, wide, 1, rows)
+    close_field()
+}
+
+// What goes in and out, for who uses the program
+def feature(int field, int step, int numbers) {
+    open_field(field)
+    name(1, step)
+    open_field(3)
+    open_field(5)
+    number(1, 1)
+    number(1, rows)
+    number(1, 1)
+    number(1, numbers)
+    number(2, many_half_floats)
+    close_fields(3)
+}
+
+// Hands it over: npu.finish(npu.on_npu), or one of the others to compare. That takes a while, because Core ML makes something of it that the NPU understands
+def finish(int who) {
+    expects steps > 0
+    turned_around()
+    comes_out(half_floats, 1, rows, 1, wide)
+    close_field()
+    name(2, steps)
+    close_fields(5)
+    open_field(2)
+    feature(1, 0, inputs)
+    feature(10, steps, wide)
+    close_field()
+    fill_up()
+    weights.0 = as_byte(both_bits(pieces, 255))
+    weights.1 = as_byte(shifted(pieces, -8))
+    weights.4 = as_byte(2)
+    state = open(shape, weights, who)
+}

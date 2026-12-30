@@ -29,6 +29,9 @@ table goods of good {
     big_nail_gun = models.lies_big_nails, 0, 0, gun.nails, 30, gun.big_nailer, 0, false
     thrower      = models.lies_thrower, 0, 0, gun.rockets, 5, gun.thrower, 0, false
     launcher     = models.lies_launcher, 0, 0, gun.rockets, 5, gun.launcher, 0, false
+    few_cells    = models.box_few_cells, 0, 0, gun.cells, 6, 0, 0, true
+    many_cells   = models.box_many_cells, 0, 0, gun.cells, 12, 0, 0, true
+    lightning_gun = models.lies_lightning, 0, 0, gun.cells, 15, gun.lightning, 0, false
     silver_key   = models.key_silver, 0, 0, 0, 0, 0, 1, false
     gold_key     = models.key_gold, 0, 0, 0, 0, 0, 2, false
 }
@@ -64,6 +67,11 @@ def what_is(fact f) -> int {
         what = few_rockets
         when f.flags has bit(0) { what = many_rockets }
     }
+    when level.is_called(f, "item_cells") {
+        what = few_cells
+        when f.flags has bit(0) { what = many_cells }
+    }
+    when level.is_called(f, "weapon_lightning") { what = lightning_gun }
     when level.is_called(f, "item_armor1") { what = green_armor }
     when level.is_called(f, "item_armor2") { what = yellow_armor }
     when level.is_called(f, "item_armorInv") { what = red_armor }

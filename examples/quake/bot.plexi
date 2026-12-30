@@ -508,6 +508,9 @@ def best_of() -> int {
     when gun.can(gun.double) { best = gun.double }
     when gun.can(gun.nailer) { best = gun.nailer }
     when gun.can(gun.big_nailer) { best = gun.big_nailer }
+    when gun.can(gun.lightning) and whom >= 0 and water.deep < water.waist {
+        when space.length(monsters.all.whom.place - walk.place) < 550 { best = gun.lightning }
+    }
     return best
 }
 def best_gun() -> int {                         // 0: the one it has is fine

@@ -110,6 +110,7 @@ def listen() {
     when raylib.is_pressed("5") { asks_gun = 5 }
     when raylib.is_pressed("6") { asks_gun = 6 }
     when raylib.is_pressed("7") { asks_gun = 7 }
+    when raylib.is_pressed("8") { asks_gun = 8 }
 }
 
 // The same as in ray, for something as big as a player. The walls in this tree are thicker, so the player is only a dot
@@ -231,6 +232,18 @@ def nudged(vec3 goal, vec3 before) -> vec3 {
             when is_free(try) {
                 found = try
                 is_done = true
+            }
+        }
+    }
+    // Still stuck: a lift went up right through you, or a door closed. Then up, and one to the side, as SV_CheckStuck in Quake
+    when not is_done and not is_free(before) {
+        count k below 162 {
+            when not is_done {
+                try = goal + vec3(as_float(rest(k, 3) - 1), as_float(rest(k / 3, 3) - 1), as_float(k / 9))
+                when is_free(try) {
+                    found = try
+                    is_done = true
+                }
             }
         }
     }

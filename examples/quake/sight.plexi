@@ -152,6 +152,23 @@ def cast(vec3 eye, vec3 ahead) {
             add actor(it.shape, rest(main.ticks / 7 + i, models.shapes.n.frames), it.place, vec3(it.size, 0, 0), vec3(0, it.size, 0), vec3(0, 0, it.size), 255) to actors
         }
     }
+    in order gun.bolts as it {                                  // a chain of short pieces, and each is turned another way in every picture
+        from = it.from
+        shape = models.flies_big_bolt
+        when it.by == gun.you {
+            from = eye - up * 8 + ahead * 26
+            shape = models.flies_bolt
+        }
+        way = space.way(it.to - from)
+        side = space.way(space.across(vec3(0.1, 0, 1), way))
+        over = space.across(way, side)
+        pieces = as_int(space.length(it.to - from) / 30) + 1
+        count k below pieces { when count(actors) < 190 {
+            t = luck(main.ticks, k)
+            left = side * space.cosine(t) + over * space.sine(t)
+            add actor(shape, 0, from + way * (as_float(k) * 30), way, left, space.across(way, left), 255) to actors
+        } }
+    }
     in order gun.blasts as it {
         moment = as_int(it.old * 10)
         when moment < 6 and count(actors) < 190 and space.along(it.place - eye, ahead) > 20 { add actor(models.fire + moment, 0, it.place, -ahead, -right, up, 255) to actors }
@@ -200,7 +217,7 @@ def flattened(int who, int which, vec3 eye, vec3 right, vec3 up, vec3 ahead) -> 
         out.skin = t.skin
         out.wide = t.wide
         out.high = t.high
-        when s >= models.fire { out.light = 255 }                    // fire has light of its own
+        when s >= models.fire and s <= models.flies_lava or s == models.flies_bolt or s == models.flies_big_bolt { out.light = 255 }     // these have light of their own
     }
     return out
 }

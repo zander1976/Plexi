@@ -317,16 +317,38 @@ def is_named(int f, text what) -> bool { return part(names, facts.f.known_as, fa
     def test_every_gun(self):
         """The same fight for each of them. Shots never run out here."""
         self.change("gun", "    ammo.kind = ammo.kind - w.uses\n", "    ammo.kind = 50\n")
-        self.change("gun", "    holds = single\n", "    owns = 63\n    holds = GUN\n")
+        self.change("gun", "    holds = single\n", "    owns = 255\n    ammo.3 = 50\n    holds = GUN\n")
         self.change("gun", "    ammo.1 = 0\n    ammo.2 = 0\n", "    ammo.1 = 50\n    ammo.2 = 50\n")
         self.change("gun", "    choose_gun()\n", "")
         text = (self.home / "gun.plexi").read_text()
         self.a_fight()
-        for gun in range(1, 6):
+        for gun in (1, 2, 3, 4, 5, 7):
             with self.subTest(gun=gun):
                 (self.home / "gun.plexi").write_text(text.replace("GUN", str(gun)))
                 first, last = (int(self.run_it(f"gun{gun}", frames)[0]) for frames in (5, 32000))
                 self.assertLess(last // 100000, first // 100000 * 3 // 4)
+
+    def test_monsters_hit_each_other(self):
+        """One hit from another kind, and they fight until one is dead. Nobody touches you: you are not even there"""
+        self.change("main", "    ticks   = int\n", "    ticks   = int\n    begun = int\n")
+        self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
+        self.change("main", "    which = 0\n    gun.arm()\n    go_to(0)\n", "    which = 1\n    gun.arm()\n    go_to(1)\n")
+        self.change("main", "    score = sight.middle\n", """    walk.visit(vec3(5000, 5000, 5000))
+    when begun == 0 { begun = alive }
+    fights = 0
+    in order monsters.all as it where foe >= 0 and life > 0 { fights = fights + 1 }
+    score = (begun - alive) * 1000 + fights
+""")
+        first = int(self.run_it("calm", 3000)[0])
+        self.change("gun", "    answer()\n", """    answer()
+    when main.ticks == 20 { in order monsters.all as it at i {
+        find monsters.all as other at k where other.breed != it.breed nearest space.length(other.place - it.place) { add struck(i, 1, k) to hits }
+    } }
+""")
+        soon, late = (int(self.run_it("angry", frames)[0]) for frames in (40, 6000))
+        self.assertEqual(first, 0)
+        self.assertGreater(soon % 1000, 5)
+        self.assertGreater(late // 1000, 2)
 
     def test_a_fight(self):
         """Go from monster to monster. First only stand there, and then shoot."""

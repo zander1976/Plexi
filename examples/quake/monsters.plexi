@@ -91,6 +91,8 @@ layout monster {
     int   harm                              // to the player, in this step
     int   throws                            // in this step: something flies off
     int   fact
+    int   foe                               // -1: you. Or another monster, that hit this one
+    int   bites                             // the harm to that one, in this step
     int   says                              // in this step: 1 it saw you, 2 it attacks, 3 it hurts, 4 it dies
 }
 
@@ -122,6 +124,7 @@ def begin() {
             new.turn = space.rest_of(f.turn / 360)
             new.life = breeds.b.life
             new.fact = i
+            new.foe = -1
             add new to all
         }
     }
@@ -195,6 +198,14 @@ def stepped(vec3 from, vec3 way, int me, bool is_big, bool flies) -> try_step {
     return out
 }
 
+// Where is the one it is after?
+def goal_of(monster it) -> vec3 {
+    out = walk.place
+    whom = it.foe
+    when whom >= 0 { out = all.whom.place }
+    return out
+}
+
 // Straight to the player, and if that does not work, more and more to the side. Left or right first is luck
 def chased(monster it, int me, vec3 goal, float long) -> try_step {
     b = it.breed
@@ -223,11 +234,21 @@ def go(float time) {
         b = me.breed
         harm = 0
         throws = 0
+        bites = 0
         says = 0
         hit = gun.harm_to(i) + triggers.burns(me.place)
         place = me.place + movers.carries(me.place)
         life = me.life - hit
         f = me.fact
+        // Another kind of monster hit it? Then that is its enemy, until one of them is dead. Soldiers do not even trust each other
+        whom = me.foe
+        who = gun.who_hit(i)
+        when who >= 0 and who != i { when all.who.breed != b or b == soldier { whom = who } }
+        when whom >= 0 { when all.whom.life <= 0 { whom = -1 } }
+        foe = whom
+        goal = walk.place
+        when whom >= 0 { goal = all.whom.place }
+        is_there = walk.life > 0 or whom >= 0
         when hit > 0 or (count(triggers.calls) > 0 and triggers.is_called_now(level.facts.f)) { is_awake = true }
         when me.does != dies and me.life - hit <= 0 {
             does = dies
@@ -244,12 +265,12 @@ def go(float time) {
             long = pictures.row.long
             before = me.place
             next = me.moment + 1
-            to = walk.place - me.place
+            to = goal - me.place
             far = space.length(to)
             does_next = me.does
             eye = me.place + vec3(0, 0, 25)
             is_seen = false
-            when me.does != dies and walk.life > 0 and far < 1500 { is_seen = ray.sees(eye, walk.place + vec3(0, 0, 20)) }
+            when me.does != dies and is_there and far < 1500 { is_seen = ray.sees(eye, goal + vec3(0, 0, 20)) }
             when me.does == stands {
                 look = vec3(space.cosine(me.turn), space.sine(me.turn), 0)
                 when is_seen and (space.along(look, to) > 0 or far < 200) or me.is_awake or (gun.is_loud and far < 700) {
@@ -259,7 +280,7 @@ def go(float time) {
                 }
             }
             when me.does == runs {
-                step_to = chased(me, i, walk.place, breeds.b.fast)
+                step_to = chased(me, i, goal, breeds.b.fast)
                 when step_to.is_good {
                     place = step_to.place
                     turn = turn_to(step_to.place - me.place)
@@ -269,7 +290,7 @@ def go(float time) {
                     does_next = attacks
                     says = 2
                 }
-                when walk.life <= 0 { does_next = stands }
+                when not is_there { does_next = stands }
             }
             gate = triggers.sender_at(me.place)
             when gate >= 0 and me.life > 0 {
@@ -281,7 +302,10 @@ def go(float time) {
                 turn = turn_to(to)
                 when me.moment == long / 2 and is_seen {
                     choose {
-                        when far < breeds.b.reach + 20 { harm = breeds.b.harm }
+                        when far < breeds.b.reach + 20 {
+                            when whom < 0 { harm = breeds.b.harm }
+                            when whom >= 0 { bites = breeds.b.harm }
+                        }
                         when breeds.b.throws > 0 { throws = 1 }
                         otherwise { }
                     }

@@ -36,6 +36,12 @@ constant fire             = 38          // and five more, one for each moment of
 constant burns            = 44          // a torch on the wall, and the next one is a bigger flame
 constant flies_lava       = 46
 constant holds_axe        = 47
+constant holds_lightning  = 48
+constant lies_lightning   = 49
+constant flies_bolt       = 50          // yours, and the one of a shambler
+constant flies_big_bolt   = 51
+constant box_few_cells    = 52
+constant box_many_cells   = 53
 
 layout shape {
     vec3 size                               // a byte times this, plus that, is a place
@@ -59,8 +65,8 @@ layout three {                              // corners, and where those are in t
 }
 
 memory {
-    shapes = room for 50 shape
-    threes = room for 16000 three
+    shapes = room for 60 shape
+    threes = room for 20000 three
     skins  = room for 4000000 byte
     bones  = room for 4000 vec3             // corners that are not in the file like that
 }
@@ -113,6 +119,12 @@ def start() {
     add_shape("progs/flame2.mdl", 0)
     add_shape("progs/lavaball.mdl", 0)
     add_shape("progs/v_axe.mdl", 0)
+    add_shape("progs/v_light.mdl", 0)
+    add_shape("progs/g_light.mdl", 0)
+    add_shape("progs/bolt2.mdl", 0)
+    add_shape("progs/bolt.mdl", 0)
+    add_box("maps/b_batt0.bsp")
+    add_box("maps/b_batt1.bsp")
 }
 
 def aside(skin_corner it, float half) -> float {                // the back of a skin is on the right half of its picture

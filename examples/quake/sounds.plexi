@@ -25,6 +25,8 @@ constant you_land    = 54
 constant sends       = 55
 constant in_water    = 56                         // five, in the order of what `water` says
 constant swings      = 61                   // the axe
+constant crackles    = 62                   // lightning begins, and goes on
+constant hums        = 63
 
 layout clip {
     int from
@@ -127,6 +129,8 @@ def start() {
     add_clip("sound/player/lburn1.wav")
     add_clip("sound/player/drown1.wav")
     add_clip("sound/weapons/ax1.wav")
+    add_clip("sound/weapons/lstart.wav")
+    add_clip("sound/weapons/lhit.wav")
 }
 
 def play(int which, float loud) {
@@ -142,7 +146,9 @@ def go() {
     when gun.is_loud {
         mine = shot_1 + gun.holds
         when gun.holds == gun.axe { mine = swings }
-        play(mine, 0.8)
+        when gun.holds == gun.lightning { mine = crackles }
+        when gun.is_new_shot { play(mine, 0.8) }
+        when gun.holds == gun.lightning and rest(gun.shot, 5) == 0 { play(hums, 0.7) }
     }
     in order gun.blasts as it where old <= main.step * 1.5 { play_at(boom, it.place) }
     in order monsters.all as it where says > 0 { play_at(it.breed * 4 + it.says - 1, it.place) }

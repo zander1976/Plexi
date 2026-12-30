@@ -2,7 +2,7 @@
 //
 // First: sh examples/quake/get.sh
 // Arrows or WASD to walk and turn, Q and E to step aside, T and G to look up and down, space to jump, F or the mouse to shoot, 1 to 6 for
-// another gun and 7 for the axe, N for the next level. B lets a bot play.
+// another gun, 7 for the axe and 8 for lightning, N for the next level. B lets a bot play.
 //
 //   main      the clock, and what you press
 //   formats   how those files look

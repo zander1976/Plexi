@@ -54,7 +54,7 @@ def check_game(module):
     functions = {f.name: f for f in module.functions}
     for name, wanted in FUNCTIONS.items():
         if name not in functions or [p.type for p in functions[name].params] != wanted:
-            raise CompileError(1, f"a game needs def {name}({'float dt' if wanted else ''}) in main")
+            raise CompileError(1, f"a game needs def {name}({'float dt' if wanted else ''}) in main" + (". To run a program that is not a game: ./plexi run" if name == "update" and "start" in functions else ""))
 
 
 @dataclass
@@ -145,6 +145,28 @@ def build(source, name, folder, extra=(), at=HERE, is_silent=None, change=None, 
     subprocess.run(["cc", *parts.game, *on_gpu(folder / f"{name}.c"), "-O2", *extra, *parts.host, *parts.host_flags, "-o", str(program), *parts.libraries],
                    check=True)
     return program
+
+
+def build_plain(source, name, folder, at=HERE, extra=()):
+    """A program that is not a game: it has a start(), and that does everything."""
+    module = understand(source)
+    if not any(f.name == "start" and not f.params for f in module.functions):
+        raise CompileError(1, "this has no start(), so there is nothing to run")
+    header, code = emit(module, name)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{name}.h").write_text(header)
+    (folder / f"{name}.c").write_text(code)
+    files, flags, libraries = build_outside(module, folder, at, True)
+    program = folder / name
+    subprocess.run(["cc", *FLAGS, f"-DGAME={name}", f'-DGAME_HEADER="{folder.absolute() / name}.h"', f"-I{folder}", f"-I{HERE / 'host'}", str(folder / f"{name}.c"), *on_gpu(folder / f"{name}.c"),
+                    "-O2", *extra, str(HERE / "host/run.c"), *files, *flags, "-o", str(program), *libraries], check=True)
+    return program
+
+
+def run_plain(path):
+    chosen = Choices.read(home(path))
+    program = build_plain(chosen.files(path), path.stem, HERE / "build" / "programs", home(path), chosen.flags())
+    return subprocess.run([program], cwd=home(path)).returncode
 
 
 def home(path):

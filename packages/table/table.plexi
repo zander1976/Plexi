@@ -1,0 +1,178 @@
+// A table from a file, as every spreadsheet can write it (.csv): each row is a line, with commas in between. The first line says what the columns are.
+//
+//     table.open("people.csv")
+//     age = table.column("age")
+//     count r from 1 to table.rows() { add person(table.number(r, age)) to people }
+//
+// Row 0 is the line with the names, so the first real row is 1. A ; or a tab in between is fine too, and what is in quotes can have a comma in it.
+
+layout cell {
+    int from
+    int long
+}
+memory {
+    letters = room for 32000000 byte
+    cells   = room for 4000000 cell         // row after row
+    across  = int                           // how many are in a row
+    between = byte                          // what is between them
+    kinds   = room for 100000 cell          // see find_kinds
+    kind    = room for 1000000 int
+}
+
+def open(text name) {
+    clear letters
+    clear cells
+    load letters from name otherwise { stop "there is no such table, or it is too big" }
+    across = 0
+    find_between()
+    cut()
+    when across > 0 and rest(count(cells), across) != 0 { stop "not every row of this table is equally long" }
+}
+
+// What is there most in the first line?
+def find_between() {
+    commas = 0
+    dots = 0
+    tabs = 0
+    is_first = true
+    in order letters as letter {
+        when letter == newline { is_first = false }
+        when is_first and letter == "," { commas = commas + 1 }
+        when is_first and letter == ";" { dots = dots + 1 }
+        when is_first and letter == tab { tabs = tabs + 1 }
+    }
+    between = as_byte(44)
+    when dots > commas { between = as_byte(59) }
+    when tabs > commas and tabs > dots { between = tab }
+}
+
+def cut() {
+    from = 0
+    is_quoted = false
+    was_quoted = false
+    in_row = 0
+    in order letters as letter at i {
+        choose {
+            when letter == quote {
+                when i == from { was_quoted = true }
+                is_quoted = not is_quoted
+            }
+            when is_quoted { }
+            when letter == between or letter == newline {
+                when not (letter == newline and in_row == 0 and is_nothing(from, i)) {      // an empty line is not a row
+                    add_cell(from, i, was_quoted)
+                    in_row = in_row + 1
+                }
+                when letter == newline {
+                    when across == 0 { across = in_row }
+                    in_row = 0
+                }
+                from = i + 1
+                was_quoted = false
+            }
+            otherwise { }
+        }
+    }
+    when in_row > 0 or from < count(letters) { add_cell(from, count(letters), was_quoted) }      // the last line does not have to end
+    when across == 0 { across = count(cells) }
+}
+
+// Without the spaces around it, and without the quotes
+def add_cell(int from, int end, bool was_quoted) {
+    repeat until from >= end or not is_space(end - 1) { end = end - 1 }
+    when was_quoted and end - from >= 2 {
+        from = from + 1
+        end = end - 1
+    }
+    repeat until from >= end or not is_space(from) { from = from + 1 }
+    add cell(from, end - from) to cells
+}
+def is_nothing(int from, int end) -> bool { return from == end or (from + 1 == end and letters.from == carriage_return) }
+def is_space(int at) -> bool { return letters.at == " " or letters.at == carriage_return }
+
+def rows() -> int {                         // without the line that says what they are
+    out = 0
+    when across > 0 { out = count(cells) / across - 1 }
+    return out
+}
+
+def cell_at(int row, int column) -> cell {
+    expects column >= 0 and column < across
+    i = row * across + column
+    return cells.i
+}
+
+def is(int row, int column, text what) -> bool {
+    it = cell_at(row, column)
+    return part(letters, it.from, it.long) == what
+}
+def is_empty(int row, int column) -> bool {
+    it = cell_at(row, column)
+    return it.long == 0
+}
+
+// Which column has this name? It stops if there is none, because nothing good can come after that
+def column(text name) -> int {
+    found = -1
+    count c below across { when is(0, c, name) { found = c } }
+    when found < 0 { stop "this table has no column with that name" }
+    return found
+}
+
+// What is in it as a number. 0 if it is not one, and is_number says that
+def number(int row, int column) -> float {
+    it = cell_at(row, column)
+    n = 0.0
+    size = 1.0
+    sign = 1.0
+    is_behind = false
+    count k below it.long {
+        i = it.from + k
+        digit = as_int(letters.i) - 48
+        choose {
+            when digit >= 0 and digit < 10 {
+                n = n * 10 + as_float(digit)
+                when is_behind { size = size * 10 }
+            }
+            when letters.i == "." { is_behind = true }
+            when letters.i == "-" { sign = -1.0 }
+            otherwise { }
+        }
+    }
+    return n / size * sign
+}
+def whole(int row, int column) -> int { return as_int(number(row, column)) }
+
+def is_number(int row, int column) -> bool {
+    it = cell_at(row, column)
+    good = it.long > 0
+    digits = 0
+    dots = 0
+    count k below it.long {
+        i = it.from + k
+        choose {
+            when letters.i >= "0" and letters.i <= "9" { digits = digits + 1 }
+            when letters.i == "." { dots = dots + 1 }
+            when letters.i == "-" and k == 0 { }
+            otherwise { good = false }
+        }
+    }
+    return good and digits > 0 and dots < 2
+}
+
+// Words that come back, like a town: after find_kinds(town), kinds has every town once, and kind.r says which one row r has. The first one that comes is 0
+def find_kinds(int column) {
+    clear kinds
+    clear kind
+    add -1 to kind                          // of row 0
+    count r from 1 to rows() {
+        it = cell_at(r, column)
+        found = -1
+        in order kinds as one at i { when part(letters, one.from, one.long) == part(letters, it.from, it.long) { found = i } }
+        when found < 0 {
+            found = count(kinds)
+            add it to kinds
+        }
+        add found to kind
+    }
+}

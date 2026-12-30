@@ -219,7 +219,7 @@ class Everything(unittest.TestCase):
             known = next((k for k in looked.values() if k.file_of(path) and server.Server.belongs(path, k.places["main"][0])), None) or looked.setdefault(path, names.look(path))
             self.assertEqual([one.message for one in known.mistakes if not one.is_doubt], [], path)
             for token in lex(path.read_text(), path):
-                if token.kind == "name" and token.text not in fine and token.text not in ("net", "raylib"):       # outside net { }
+                if token.kind == "name" and token.text not in fine and token.text not in ("net", "raylib", "page"):       # outside net { }
                     seen += 1
                     self.assertIn((int(token.line), token.line.column), known.names[path], f"{path} line {token.line}: {token.text}")
         self.assertGreater(seen, 30000)

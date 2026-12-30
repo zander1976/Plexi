@@ -18,6 +18,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi play examples/crates        ten thousand crates, a plough, and space to blast them
     ./plexi play examples/pong          play pong, with crates and levels, in nine small files
     ./plexi play examples/pong.plexi     an earlier pong, all in one file
+    ./plexi run examples/survey         not a game: read a table, count, and say what came out
     ./plexi layout examples/enemy.plexi    write C to build/ and print the memory layout
     ./plexi measure                     compare with handwritten C, 10,000 enemies
     ./plexi measure 1000000             the same with a million
@@ -455,8 +456,40 @@ disagree, it does not build. `package.toml` says which C files belong to it and 
 The compiler makes a version of the function for each group that you give it, so nothing is copied, and it works however that group is packed. The function can only look at it.
 A field can have the same name as a variable in the function: that is sorted out.
 
+Only some of the rows? Say which:
+
+    average = stats.mean(people.age where town == 3 and age > 18)
+    link    = stats.goes_with(people.age where town == 3, people.mood where town == 3)
+    many    = count(people where town == 3)
+    high    = sum(prices where prices > 10)             a group of plain numbers is about the numbers themselves
+
+The rows are copied to memory of their own first, right before that line, and you can see that memory in `./plexi layout`. So this is for a line that is done once: not for the question of a `repeat until`,
+and not in an `each`. A function that gives something back cannot do it either, because it never changes memory.
+
 With this, `packages/stats` can say what R and SPSS say: `mean`, `middle`, `spread`, `at_part`, `goes_with` (correlation), `slope`, `different_by_chance` (t test), `kinds_by_chance` (anova).
-It was compared with Python for groups of 3 to 5,000. `packages/numbers` has powers, logarithms and angles, and `packages/physics` balls and springs.
+It was compared with Python for groups of 3 to 5,000.
+`packages/fit` is for one number that follows from up to 40 others (linear regression): slopes, how unsure they are, and how much it all explains. It was compared with exact fractions.
+
+**A program that is not a game** has a `start()` and no `update`. `./plexi run` makes it, runs it once in its own folder, and that is all. Two packages help:
+
+    use table
+    use page
+    use stats
+    memory { ages = room for 10000 float }
+    def start() {
+        table.open("people.csv")                        the first line says what the columns are
+        age = table.column("age")                       it stops if there is no such column
+        count r from 1 to table.rows() { add table.number(r, age) to ages }
+        page.words("average age")
+        page.number(stats.mean(ages), 1, 40)            1 digit behind the dot, and it ends at letter 40
+        page.next()
+        page.show()                                     or page.keep("answers.txt")
+    }
+
+An empty cell gives 0, and `table.is_number(r, age)` says if there really was a number, so look at that when people may leave something out. `table.find_kinds(town)` gives every word that comes back a number.
+A table can be 32 million letters and 4 million cells. A comma inside a number is not read. `examples/survey` has all of it.
+
+`packages/numbers` has powers, logarithms and angles, and `packages/physics` balls and springs.
 
 ## Packages, and more than one way to do something
 

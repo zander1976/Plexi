@@ -62,14 +62,15 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 - Eleven games were played side by side with both compilers for a few to a few dozen steps, and all memory was compared: the same. `examples/quake` and `examples/cellar` are the same after 200 and 5,000 frames. `examples/writer` compiles, but was too slow to compare.
 - Its own source was damaged in 60 ways, and it always came to an end, with an answer or with a no.
 - The C it makes is as fast as the C from Python, on one core: `one_read` sorts a million numbers in 2.44 ms with both, and the way to the beer takes 1.44 and 1.48. Measured on 29 December with `bench/own_compiler.py`.
-- It compiles its own 4,587 lines to C in about 12 ms. The Python compiler needs about 220. That is not quite fair, because it checks less.
+- On 29 December it compiled its own 4,587 lines to C in about 12 ms, and the Python compiler needed about 220. That was not quite fair, because it checked less. It has about 9,500 lines now, and was not measured again.
+- Since 30 December it uses all cores: each `each` is a function of its own that many can work on, and in `together` every file is. Who gets what is decided by `python/compiler/threads.c`, the same C for both compilers.
+  All tests also run that way with a detector that looks for two threads at the same memory, and Quake gives the same picture and the same memory as on one core.
 
 - As WebAssembly, in the jsc of this Mac, the same sorting takes 5.4 ms, and the way to the beer 4.1. So that is two to three times slower than C.
   It was four times slower at first. Two things did that: a question before each read was a call of a function, and so was every division. Dividing by 8 is a shift now, that rounds down just like Plexi.
 
 ## What it cannot do yet
 
-- **One core.** `each` and `together` run one after the other. The answers are the same, only slower. `on gpu` does work, with Vulkan: see [GRAPHICS.md](GRAPHICS.md).
 - **It looks at everyone.** `named by` and `near by` are true, but it does not use them to find things faster. `touching` does have a search with cells.
 - `save everything` makes a file that both can read, but this one only loads a file of exactly the same program. Python also takes one where fields were added or are gone.
 - No live editing, no tape and no reports: those are made of what Python writes.

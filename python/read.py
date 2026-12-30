@@ -87,6 +87,8 @@ def play(path, seconds, moves_text="", look_every=LOOK_EVERY, change=None, extra
         if error.file == "main" and 0 <= at < len(moves.source):
             raise CompileError(moves.source[at], f"in the moves: {error.message}") from None
         raise
+    if not any(f.name == "update" for f in module.functions):
+        raise CompileError(1, "this is not a game, so there is no story to read: nothing goes on in it. ./plexi run does what it says")
     header, source = emit(module, path.stem, reads=True)
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)

@@ -5,7 +5,7 @@ so a line that cannot be read is left out (only its { and } stay), and we look a
 """
 import difflib
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from compiler import CompileError, find_files, tree
@@ -15,6 +15,7 @@ from compiler.c_names import give_c_names
 from compiler.in_files import spell_out
 from compiler.lexer import Word, lex, words_of
 from compiler.parser import Parser
+from compiler.picks import pick
 from compiler.together import arrange
 
 HERE = Path(__file__).resolve().parent.parent
@@ -97,14 +98,17 @@ def tokens_of(path, text):
     return lex(text, path)
 
 
-def parsed(places, texts):
-    programs = {}
-    for name in sorted(places, key=lambda n: (n != "main", n)):
-        tokens = []
+def parsed(places, texts, same):
+    words, programs = {}, {}
+    names = sorted(places, key=lambda n: (n != "main", n))
+    for name in names:
+        words[name] = []
         for path in places[name]:
-            tokens = tokens[:-1] + tokens_of(path, texts[path])
+            words[name] = words[name][:-1] + tokens_of(path, texts[path])
+    words = pick(words, same)
+    for name in names:
         try:
-            programs[name] = Parser(tokens).program()
+            programs[name] = Parser(words[name]).program()
         except CompileError as error:
             error.file = name
             raise
@@ -148,9 +152,9 @@ def look(path, now=None, leave_out=None):
     if leave_out:
         mended[path] = without(mended[path], leave_out)
     for _ in range(TRIES):
-        notes, errors, now_at, checker = [], [], "reading", None
+        notes, errors, same, now_at, checker = [], [], [], "reading", None
         try:
-            programs = parsed(places, mended)
+            programs = parsed(places, mended, same)
             now_at = "checking"
             notes += in_file_names(programs)
             checker = Checker(spell_out(add_clock(programs)), notes, errors)
@@ -163,6 +167,7 @@ def look(path, now=None, leave_out=None):
             if not errors and stage is None:    # with a mistake in it, what comes after can be anything. Without one it is a mistake of ours
                 raise
         if checker:
+            notes += [replace(note, word=again) for again, first in same for note in notes if note.word is first]
             keep(known, checker, notes, mended)
         if errors and stage in (None, now_at) and (stage is None or stage == "reading"):
             known.mistakes += [mistake(error, places, texts) for error in errors]

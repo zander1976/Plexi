@@ -10,6 +10,7 @@ from .errors import CompileError
 from .in_files import spell_out
 from .lexer import lex
 from .parser import parse
+from .picks import pick
 from .report import report
 from .together import arrange
 
@@ -61,13 +62,15 @@ def read_files(path):
 def understand(source):
     """source is the text of one file, or {file name: text}."""
     files = {"main": source} if isinstance(source, str) else source
-    programs = {}
-    for name in sorted(files, key=lambda n: (n != "main", n)):
-        try:
-            programs[name] = parse(lex(files[name]))
-        except CompileError as error:
-            error.file = name
-            raise
+    words, programs = {}, {}
+    for step in (lambda name: words.update({name: lex(files[name])}), lambda name: programs.update({name: parse(picked[name])})):
+        for name in sorted(files, key=lambda n: (n != "main", n)):
+            try:
+                step(name)
+            except CompileError as error:
+                error.file = name
+                raise
+        picked = pick(words)
     return give_c_names(arrange(check(spell_out(add_clock(programs)))))
 
 

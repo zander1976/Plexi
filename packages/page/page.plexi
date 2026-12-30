@@ -1,0 +1,120 @@
+// Words and numbers in columns. First you write, and then you show it or keep it in a file.
+//
+//     page.words("Average age")
+//     page.number(average, 1, 40)          one digit behind the dot, and it ends at column 40
+//     page.next()
+//     page.show()
+
+outside page {
+    def print(many byte all)
+}
+
+memory {
+    letters = room for 4000000 byte
+    begins  = int                           // where this line begins
+}
+
+def words(text it) { add it to letters }
+
+// Go on at this column. The first one is 0
+def to(int column) {
+    many = column - (count(letters) - begins)
+    count k below many { add " " to letters }
+}
+
+def next() {
+    add newline to letters
+    begins = count(letters)
+}
+
+def line(int long) {                        // a line like this: --------
+    count k below long { add "-" to letters }
+    next()
+}
+
+// So many letters of something else, like a cell of a table:  page.piece(table.letters, it.from, it.long)
+def piece(many byte all, int from, int long) {
+    count k below long {
+        i = from + k
+        add all.i to letters
+    }
+}
+
+// It ends at this column. If it does not fit, it takes the place that it needs
+def number(float x, int digits, int column) {
+    size = 1
+    count k below digits { size = size * 10 }
+    is_minus = x < 0
+    when is_minus { x = -x }
+    choose {
+        when x != x { ends_at("?", column) }
+        when x * as_float(size) > 2000000000 { ends_at("too big", column) }
+        otherwise {
+            all = as_int(x * as_float(size) + 0.5)
+            is_minus = is_minus and all > 0
+            long = long_of(all / size)
+            when digits > 0 { long = long + 1 + digits }
+            when is_minus { long = long + 1 }
+            to(column - long)
+            when is_minus { add "-" to letters }
+            digits_of(all / size, long_of(all / size))
+            when digits > 0 {
+                add "." to letters
+                digits_of(rest(all, size), digits)
+            }
+        }
+    }
+}
+def whole(int n, int column) {
+    long = long_of(n)
+    when n < 0 { long = long + 1 }
+    to(column - long)
+    when n < 0 { add "-" to letters }
+    digits_of(n, long_of(n))
+}
+def ends_at(text it, int column) {
+    to(column - count(it))
+    add it to letters
+}
+
+def long_of(int n) -> int {
+    long = 1
+    repeat until n > -10 and n < 10 {
+        n = (n - rest_down(n)) / 10
+        long = long + 1
+    }
+    return long
+}
+def rest_down(int n) -> int {               // the last digit, with the sign of n. So it works for the smallest one too
+    r = rest(n, 10)
+    when n < 0 and r > 0 { r = r - 10 }
+    return r
+}
+def digits_of(int n, int many) {
+    count k below many {
+        left = n
+        count j below many - 1 - k { left = (left - rest_down(left)) / 10 }
+        digit = rest_down(left)
+        when digit < 0 { digit = -digit }
+        add as_byte(48 + digit) to letters
+    }
+}
+
+// How often you would see this by chance. Others write p < .001
+def chance(float p, int column) {
+    choose {
+        when p < 0.001 { ends_at("under 1 in 1000", column) }
+        otherwise { number(p, 3, column) }
+    }
+}
+
+def show() {
+    print(letters)
+    clear letters
+    begins = 0
+}
+def keep(text name) {
+    save letters to name otherwise { stop "this page cannot be kept there" }
+    clear letters
+    begins = 0
+}

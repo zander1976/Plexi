@@ -1,0 +1,156 @@
+// How does one number follow from many others? Mood, from age and beers and sleep, all at once. Others call it linear regression.
+// stats.slope does it for one column. With more, each slope says: if only this one changes, and all others stay as they are.
+//
+//     fit.begin(2)
+//     in order people as it {
+//         fit.put(0, it.age)
+//         fit.put(1, it.beers)
+//         fit.row(it.mood)                 // that is what we want to know
+//     }
+//     fit.solve()
+//
+//     fit.columns.1.slope                  one beer more is so much mood
+//     fit.columns.1.chance                 how often you see that when beer does nothing at all
+//     fit.start                            the mood with 0 everywhere
+//     fit.explains                         from 0, it says nothing, to 1, it says everything
+//
+// No row is kept, so there can be as many as you like. How: all rows so far are a triangle of numbers. A new row is turned into it, one column after the
+// other, until nothing of it is left except what the columns cannot explain. A turn makes no number longer, so little goes wrong in the last digits.
+// (Others say: Givens rotations.) The usual way multiplies all columns with each other first, and that costs half of the digits.
+
+use stats
+
+constant most_columns = 40
+constant wide = 41                          // and one that is always 1, for where the line starts
+
+layout finding {
+    float slope
+    float unsure                            // how far the slope can easily be off. Others say: standard error
+    float chance
+}
+memory {
+    columns  = 40 finding
+    start    = float
+    explains = float
+    off_by   = float                        // how far a row is from the line, most of the time
+    rows     = int
+
+    many     = int                          // how many columns are used, with the one that is always 1
+    now      = 41 float                   // the row that is coming in
+    first    = 41 float                   // the first row. All others are seen from there, that keeps digits
+    first_answer = float
+    triangle = 1681 float
+    answers  = 41 float                   // what belongs to each row of the triangle
+    size     = 41 float                   // of a column, squared
+    left     = float                        // what nothing explains, squared
+    back     = 1681 float             // the triangle turned around
+}
+
+def begin(int how_many) {
+    expects how_many > 0 and how_many <= most_columns
+    many = how_many + 1
+    rows = 0
+    left = 0
+    each triangle as x { x = 0 }
+    each answers as x { x = 0 }
+    each size as x { x = 0 }
+    each now as x { x = 0 }
+}
+
+def put(int column, float x) {
+    expects column >= 0 and column + 1 < many
+    i = column + 1
+    now.i = x
+}
+
+def row(float answer) {
+    when rows == 0 {
+        each first as x at i { x = now.i }
+        first_answer = answer
+    }
+    rows = rows + 1
+    each now as x at i { x = x - first.i }
+    now.0 = 1
+    each size as x at i { x = x + now.i * now.i }
+    rest_of_it = answer - first_answer
+    count k below many {
+        at = k * wide + k
+        long = root(triangle.at * triangle.at + now.k * now.k)
+        when now.k != 0 and long > 0 {
+            keeps = triangle.at / long
+            gives = now.k / long
+            count j from k to many - 1 {
+                i = k * wide + j
+                old = triangle.i
+                triangle.i = keeps * old + gives * now.j
+                now.j = keeps * now.j - gives * old
+            }
+            old_answer = answers.k
+            answers.k = keeps * old_answer + gives * rest_of_it
+            rest_of_it = keeps * rest_of_it - gives * old_answer
+        }
+    }
+    left = left + rest_of_it * rest_of_it
+}
+
+def solve() {
+    expects rows > many
+    count k below many {
+        at = k * wide + k
+        when triangle.at <= 0.0001 * root(size.k) { stop "one of these columns says nothing new: it is always the same, or it follows from the others" }
+    }
+    turn_around()
+    explained = 0.0
+    count k from 1 to many - 1 { explained = explained + answers.k * answers.k }
+    explains = 0
+    when explained + left > 0 { explains = explained / (explained + left) }
+    free = as_float(rows - many)
+    off_by = root(left / free)
+    start = first_answer + slope_of(0)
+    count c below many - 1 {
+        i = c + 1
+        slope = slope_of(i)
+        unsure = off_by * root(length_of(i))
+        chance = 0.0
+        when unsure > 0 { chance = stats.chance_t(slope / unsure, free) }
+        columns.c = finding(slope, unsure, chance)
+        start = start - slope * first.i
+    }
+}
+
+// What times the triangle gives 1 on the slope and 0 elsewhere
+def turn_around() {
+    each back as x { x = 0 }
+    count j below many {
+        corner = j * wide + j
+        back.corner = 1 / triangle.corner
+        count up below j {
+            i = j - 1 - up
+            total = 0.0
+            count k from i + 1 to j {
+                a = i * wide + k
+                b = k * wide + j
+                total = total + triangle.a * back.b
+            }
+            here = i * wide + j
+            own = i * wide + i
+            back.here = -total / triangle.own
+        }
+    }
+}
+def slope_of(int k) -> float {
+    total = 0.0
+    count j from k to many - 1 {
+        i = k * wide + j
+        total = total + back.i * answers.j
+    }
+    return total
+}
+def length_of(int k) -> float {
+    total = 0.0
+    count j from k to many - 1 {
+        i = k * wide + j
+        total = total + back.i * back.i
+    }
+    return total
+}

@@ -253,6 +253,9 @@ def pass_on() {
     }
 }
 
+// Rows that do not wait for each other can also go to many cores
+def can_split(int u) -> bool { return units.u.is_each and not units.u.stays }
+
 def is_kernel(int u) -> bool {
     m = units.u.rows_of
     goes = false
@@ -302,10 +305,15 @@ def cut_trips() {
     }
 }
 
-// Which each begins here? -1: this one is for the cores
-def kernel_at(int at) -> int {
+// Which each begins here?
+def each_at(int at) -> int {
     found = -1
     in order units as one at u where is_each { when one.from == at { found = u } }
+    return found
+}
+// -1: this one is for the cores
+def kernel_at(int at) -> int {
+    found = each_at(at)
     when found >= 0 { when not is_kernel(found) { found = -1 } }
     return found
 }

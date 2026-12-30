@@ -179,23 +179,25 @@ static inline void inside_part(int32_t start, int32_t length, int32_t count, con
 }
 
 /* Files. The name comes in pieces */
-static char name_[4096];
-static size_t name_size_;
+static _Thread_local char name_[4096];     /* files that run together can load at the same moment */
+static _Thread_local size_t name_size_;
 
-static void piece_text(int32_t start, int32_t count)
+static void piece_bytes_(const void *from, int32_t count)
 {
     if (name_size_ + (size_t)count + sizeof ".new" > sizeof name_) {
         stop(0, "the name of a file is too long");
     }
-    memcpy(name_ + name_size_, at_place(start), (size_t)count);
+    memcpy(name_ + name_size_, from, (size_t)count);
     name_size_ += (size_t)count;
     name_[name_size_] = 0;
 }
 
-static void piece_int(int32_t number)
+static void piece_text(int32_t start, int32_t count) { piece_bytes_(at_place(start), count); }
+
+static void piece_int(int32_t number)       /* digits are on the stack, and that can be too far away for place() */
 {
     char digits[16];
-    piece_text(place(digits), snprintf(digits, sizeof digits, "%d", number));
+    piece_bytes_(digits, snprintf(digits, sizeof digits, "%d", number));
 }
 
 static int32_t load(uint8_t *memory, int32_t *count, int32_t room, int is_room)

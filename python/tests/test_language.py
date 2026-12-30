@@ -753,6 +753,37 @@ class Answers(unittest.TestCase):
                         add t.one to all }}
                     def total() -> int {{ return sum(all.n) }}""", 't_go(); printf("%d", t_total());', "7")
 
+    def test_only_some_rows(self):
+        """mean(people.age where town == 3): only those rows go to the function. And two times in one line, and what is around it can be anything."""
+        source = {"main": """layout person { int town
+                vec3 at
+                float age }
+            memory { people = room for 90 person
+                xs = 9 float
+                out = 9 float }
+            def mean(many float all) -> float { return sum(all) / as_float(count(all)) }
+            def go() {
+                count k below 90 { add person(rest(k, 3), vec3(1, as_float(k), 0), as_float(k)) to people }
+                each xs as x at i { x = as_float(i) }
+                count t below 3 { out.t = mean(people.age where people.town == t and (age > 10 or town == 2)) }
+                out.3 = mean(people.at.y where age < 10) + mean(shop.prices where shop.prices > 2) * 100
+                when count(people where town == 1) == 30 { out.4 = sum(xs where not (xs > 3)) }
+                out.5 = shop.dearest(4)
+            }
+            def read(int i) -> float { return out.i }""",
+                  "shop": """memory { prices = 5 float }
+            def dearest(int n) -> float { return as_float(n) }
+            def fill() { each prices as x at i { x = as_float(i) } }"""}
+        source["main"] = source["main"].replace("each xs as x", "shop.fill()\n each xs as x")
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(source, "t"), "t_go(); for (int i = 0; i < 6; i++) printf(\"%g \", t_read(i));")
+        self.assertEqual((done.stderr, done.stdout.split()), ("", "49.5 50.5 45.5 354.5 6 4".split()))
+        for code, words in (("repeat until sum(value where value > 3) > 0 { }", "done once"), ("choose { when true { } when sum(value where value > 3) > 0 { } otherwise { } }", "done once"),
+                            ("value.0 = sum(k where k > 3)", "many rows"), ("value.0 = as_int(sum(things.nothing where health > 3))", "no field 'nothing'")):
+            with self.subTest(code=code), self.assertRaises(CompileError) as wrong:
+                compile_text(BASE.replace("PACKING", "item") + "def f() { k = 1\n " + code + " }", "t")
+            self.assertIn(words, str(wrong.exception))
+
     def test_many_for_functions(self):
         """A function gets a whole group, or one field of it. In both packings, also through another function, and names never get in each other's way."""
         tools = """def mean(many float all) -> float { expects count(all) > 0

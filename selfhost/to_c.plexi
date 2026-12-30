@@ -55,7 +55,10 @@ layout known_outside {
     int params
     bool gives                  // and what it gives is the kind behind those
 }
-layout writing { int kernel }   // which one we are in, or -1
+layout writing {
+    int  kernel                 // which one we are in, or -1
+    bool is_split               // this each is a function of its own
+}
 memory {
     there    = writing
     outsides = room for 1000 known_outside
@@ -428,12 +431,36 @@ def say_begins(int m) {
 
 // Functions:   def visit "visit" (i steps) -> (int) in main
 
-def say_head(bool with_results) {
-    say("static void f$")
+// One number comes back as it is. More of them come back together, in a struct
+def say_result(int f) {
+    results = units.f.results
+    choose {
+        when results == 0 { say("void") }
+        when results == 1 { say("int32_t") }
+        otherwise {
+            say("r$")
+            say_part(units.f.start, units.f.length)
+        }
+    }
+}
+
+def say_head(bool is_first) {
+    f = unit_called(1)
+    results = units.f.results
+    when is_first and results > 1 {
+        say("typedef struct { int32_t a[")
+        say_number(results)
+        say("]; } r$")
+        say_word(1)
+        say(";")
+        end_row()
+    }
+    say("static ")
+    say_result(f)
+    say(" f$")
     say_word(1)
     say("(")
     params = 0
-    results = 0
     part_of = 0                                     // 0 before, 1 in the params, 2 between, 3 in the results
     in order words as one at w {
         when w >= 3 {
@@ -454,36 +481,27 @@ def say_head(bool with_results) {
                 say_with_dollars(start, length)
                 params = params + 1
             }
-            when part_of == 3 and length > 0 { results = results + 1 }
             when closes { part_of = part_of + 1 }
         }
     }
     when params == 0 { say("void") }
     say(")")
-    when with_results {
+    when is_first {
         say(";")
         end_row()
-        count k below results {
-            say("static int32_t r$")
-            say_word(1)
-            say("$")
-            say_number(k)
-            say(";")
-            end_row()
-        }
     }
 }
 
 // Every register gets a line in C before the function begins to work. A name can be written more than once.
-def collect() {
+def collect(int ends) {
     clear names
     now.most = 0
     begin = now.at
     ready = false
     repeat until ready {
         read_line()
-        when is_word(0, "def") or is_word(0, "memory") or now.at >= count(source) { ready = true }
-        when not ready and now.equals > 0 {
+        when is_word(0, "def") or is_word(0, "memory") or now.at >= ends { ready = true }
+        when (not ready or now.at == ends) and now.equals > 0 {
             count w below now.equals {
                 choose {
                     when first_letter(w) == "%" {
@@ -527,6 +545,45 @@ def say_values(int from, bool comma) {
     }
 }
 
+// orcs_update_turn_     This is made for while files run together. Names of our own never end in a _
+def is_in_turn(int start, int length) -> bool {
+    found = false
+    when length > 6 { found = part(source, start + length - 6, 6) == "_turn_" }
+    return found
+}
+// call orcs_update_turn_     In a turn that is just a call. Outside of one, it is the turn of a file
+def is_turn(int w) -> bool {
+    found = false
+    when is_word(w - 1, "call") and not is_in_turn(now.function, now.function_length) { found = is_in_turn(words.w.start, words.w.length) }
+    return found
+}
+// Turns that stand behind each other are for as many cores: nobody changes what another one looks at. The line with the first one was read already
+def take_turns() {
+    say("{ static void (*const turns$[])(void) = {")
+    many = 0
+    more = true
+    repeat until not more {
+        say("f$")
+        say_word(1)
+        say(", ")
+        many = many + 1
+        behind = now.at
+        is_note = true
+        repeat until not is_note {
+            behind = now.at
+            read_line()
+            is_note = count(words) > 0 and first_letter(0) == "@"
+            when is_note { note_line() }
+        }
+        more = now.equals < 0 and is_turn(1)
+        when not more { now.at = behind }
+    }
+    say("}; static int64_t took$[")
+    say_number(many)
+    say("]; run_together_(turns$, ")
+    say_number(many)
+    say(", took$); }")
+}
 def write_step() {
     e = now.equals
     o = e + 1                                       // the word that says what to do
@@ -684,45 +741,70 @@ def write_step() {
         }
         when is_word(o, "each") {
             begin_trip()
-            say("for (int32_t i$ = 0, all$ = n$")
-            say_word(a)
-            say("; i$ < all$; i$++) { ")
-            say_value(0)
-            say(" = i$;")
+            u = each_at(now.at)
+            there.is_split = false
+            when u >= 0 { there.is_split = can_split(u) }
+            choose {
+                when there.is_split {
+                    share_rows(u)
+                    now.at = units.u.ends                   // what is in it has its own function
+                }
+                otherwise {
+                    say("for (int32_t i$ = 0, all$ = n$")
+                    say_word(a)
+                    say("; i$ < all$; i$++) { ")
+                    say_value(0)
+                    say(" = i$;")
+                }
+            }
         }
         when is_word(o, "done") {
-            say_word(a)
-            say(":; }")
+            when not there.is_split {
+                say_word(a)
+                say(":; }")
+            }
+            there.is_split = false
             end_trip()
         }
+        when e < 0 and is_turn(a) { take_turns() }
         when is_word(o, "call") {
+            when e == 1 {
+                say_value(0)
+                say(" = ")
+            }
+            when e > 1 {
+                say("{ const r$")
+                say_word(a)
+                say(" it$ = ")
+            }
             say("f$")
             say_word(a)
             say("(")
             say_values(b, false)
             say(");")
-            count k below e {
-                say(" ")
-                say_value(k)
-                say(" = r$")
-                say_word(a)
-                say("$")
-                say_number(k)
-                say(";")
+            when e > 1 {
+                count k below e {
+                    say(" ")
+                    say_value(k)
+                    say(" = it$.a[")
+                    say_number(k)
+                    say("];")
+                }
+                say(" }")
             }
         }
         when is_word(o, "outside") { write_outside(a) }
         when is_word(o, "ret") {
-            count k from a to count(words) - 1 {
-                say("r$")
+            many = count(words) - a
+            say("return ")
+            when many > 1 {
+                say("(r$")
                 say_part(now.function, now.function_length)
-                say("$")
-                say_number(k - a)
-                say(" = ")
-                say_value(k)
-                say("; ")
+                say("){{")
             }
-            say("return;")
+            say_values(a, false)
+            when many > 1 { say("}}") }
+            say(";")
         }
         when is_word(o, "piece") {
             say("piece_")
@@ -887,17 +969,113 @@ def say_full_end(int w) {
     say("); ")
 }
 
+// The rows of one each. Many cores can do it at once, and everyone has registers of their own
+def write_rows(int u) {
+    say("static void w$")
+    say_number(u)
+    say("(int32_t from$, int32_t to$, const void *all$)")
+    end_row()
+    say("{")
+    end_row()
+    say("    const int32_t *given$ = all$; (void)given$;")
+    end_row()
+    count k below units.u.given_many {
+        g = units.u.given + k
+        clear words
+        add known.g to words
+        say("    int32_t ")
+        say_value(0)
+        say(" = given$[")
+        say_number(k)
+        say("];")
+        end_row()
+    }
+    now.at = units.u.from
+    collect(units.u.ends)
+    count k from 1 to now.most {
+        when is_set_in(u, k) {
+            say("    int32_t $")
+            say_number(k)
+            say(" = 0;")
+            end_row()
+        }
+    }
+    in order names as one {
+        say("    int32_t v$")
+        say_with_dollars(one.start, one.length)
+        say(" = 0;")
+        end_row()
+    }
+    clear words
+    add word(units.u.start, units.u.length) to words
+    say("    for (int32_t i$ = from$; i$ < to$; i$++) { const int32_t ")
+    say_value(0)
+    say(" = i$;")
+    end_row()
+    repeat until now.at >= units.u.ends {
+        read_line()
+        choose {
+            when count(words) == 0 { }
+            when first_letter(0) == "@" { note_line() }
+            otherwise { write_step() }
+        }
+    }
+    say("    }")
+    end_row()
+    say("}")
+    end_row()
+}
+// Does %k get its value in here, and not before it?
+def is_set_in(int u, int k) -> bool {
+    good = digits_at(units.u.start, units.u.length) != k or part(source, units.u.start, 1) != "%"
+    count j below units.u.given_many {
+        g = units.u.given + j
+        when part(source, known.g.start, 1) == "%" { when digits_at(known.g.start, known.g.length) == k { good = false } }
+    }
+    return good
+}
+// The line of the function again:   def visit "visit" (i steps) -> (int) in main
+def read_head(int f) {
+    at = units.f.start
+    repeat until part(source, at, 4) == "def " { at = at - 1 }
+    now.at = at
+    read_line()
+}
+def share_rows(int u) {
+    say("{ static int64_t took$; const int32_t given$[] = {")
+    count k below units.u.given_many {
+        g = units.u.given + k
+        add known.g to words
+        say_value(count(words) - 1)
+        take last of words as gone { }
+        say(", ")
+    }
+    say("0}; each_row_(w$")
+    say_number(u)
+    say(", given$, n$")
+    say_name(units.u.rows_of)
+    say(", 1, &took$); }")
+}
+
 def write_function() {
     note_file()
+    now.function = words.1.start
+    now.function_length = words.1.length
+    f = unit_called(1)
+    begin = now.at
+    line = now.line
+    in order units as one at u where is_each { when one.owner == f and can_split(u) { write_rows(u) } }
+    now.at = begin
+    now.line = line
+    clear words
+    read_head(f)
     say_head(false)
     end_row()
     say("{")
     end_row()
-    now.function = words.1.start
-    now.function_length = words.1.length
     head = words.3.start
     head_end = now.at - 1
-    collect()
+    collect(count(source))
     count k from 1 to now.most {
         say("    int32_t $")
         say_number(k)
@@ -959,6 +1137,7 @@ def start() {
     end_row()
     has_start = false
     has_update = false
+    needs_cores = false
     small_is_zero = false
     there.kernel = -1
     repeat until now.at >= count(source) {
@@ -967,14 +1146,31 @@ def start() {
         when is_word(0, "memory") { read_memory() }
         when is_word(0, "middle") and count(words) > 2 { small_is_zero = true }
         when is_word(0, "def") {
-            say_head(true)
             when is_word(1, "update") { has_update = is_word(3, "(dt)") }
             when is_word(1, "start") { has_start = true }
         }
+        when is_turn(1) { needs_cores = true }
     }
     write_outsides()
     find_kernels()
-    when count(shares) > 0 { 
+    count u below count(units) { when can_split(u) { needs_cores = true } }
+    when needs_cores {
+        when small_is_zero {
+            say("#define SMALL_IS_ZERO_")
+            end_row()
+        }
+        say("#include ")
+        add quote to out
+        say("cores.h")
+        add quote to out
+        end_row()
+    }
+    now.at = 0
+    repeat until now.at >= count(source) {
+        read_line()
+        when is_word(0, "def") { say_head(true) }
+    }
+    when count(shares) > 0 {
         say("#include ")
         add quote to out
         say("trips.h")

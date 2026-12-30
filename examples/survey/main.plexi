@@ -1,0 +1,132 @@
+// 400 people said how old they are, how many beers they drink in a week and how they feel. This is the kind of question that others ask in SPSS, R or MATLAB.
+//
+//     ./plexi run examples/survey
+//
+// The people are made up. In docs/LANGUAGES.md is the same in SPSS and in R.
+
+use table
+use page
+use stats
+use fit
+
+layout person {
+    int   town
+    float age
+    float beers
+    float mood                      // 0 to 10
+}
+layout place {                      // one answer for each town
+    int   people
+    float age
+    float beers
+    float mood
+}
+
+memory {
+    people = room for 10000 person, packed by field
+    towns  = room for 100 place
+}
+
+def read_people() {
+    table.open("people.csv")
+    age = table.column("age")
+    beers = table.column("beers")
+    mood = table.column("mood")
+    table.find_kinds(table.column("town"))
+    count r from 1 to table.rows() { add person(table.kind.r, table.number(r, age), table.number(r, beers), table.number(r, mood)) to people }
+}
+
+def start() {
+    read_people()
+    in order table.kinds as it at t {
+        many = count(people where town == t)
+        age = stats.mean(people.age where people.town == t)
+        beers = stats.mean(people.beers where people.town == t)
+        mood = stats.mean(people.mood where people.town == t)
+        add place(many, age, beers, mood) to towns
+    }
+    show_towns()
+    show_questions()
+    show_both()
+    page.show()
+}
+
+def show_towns() {
+    page.words("town")
+    page.ends_at("people", 20)
+    page.ends_at("age", 30)
+    page.ends_at("beers", 40)
+    page.ends_at("mood", 50)
+    page.next()
+    page.line(50)
+    in order towns as it at t {
+        name = table.kinds.t
+        page.piece(table.letters, name.from, name.long)
+        page.whole(it.people, 20)
+        page.number(it.age, 1, 30)
+        page.number(it.beers, 1, 40)
+        page.number(it.mood, 2, 50)
+        page.next()
+    }
+    page.next()
+}
+
+def show_questions() {
+    page.words("Do people who drink more feel better?")
+    page.next()
+    page.words("  they go together")
+    page.number(stats.goes_with(people.beers, people.mood), 2, 50)
+    page.next()
+    page.words("  each beer more is so much mood")
+    page.number(stats.slope(people.beers, people.mood), 2, 50)
+    page.next()
+    page.words("  by chance")
+    page.chance(stats.line_by_chance(people.beers, people.mood), 50)
+    page.next()
+    page.words("  only people over 60")
+    page.number(stats.goes_with(people.beers where people.age > 60, people.mood where people.age > 60), 2, 50)
+    page.next()
+    page.next()
+    page.words("Do the towns drink the same?")
+    page.next()
+    page.words("  by chance")
+    page.chance(stats.kinds_by_chance(people.beers, people.town, count(towns)), 50)
+    page.next()
+    young = stats.mean(people.beers where people.age < 30)
+    old = stats.mean(people.beers where people.age >= 30)
+    chance = stats.different_by_chance(people.beers where people.age < 30, people.beers where people.age >= 30)
+    page.words("Under 30, and the others")
+    page.number(young, 2, 40)
+    page.number(old, 2, 50)
+    page.next()
+    page.words("  different by chance")
+    page.chance(chance, 50)
+    page.next()
+}
+
+// Old people may drink more, and be happier because they are old. So look at both at once: what does a beer do when the age stays the same?
+def show_both() {
+    fit.begin(2)
+    in order people as it {
+        fit.put(0, it.age)
+        fit.put(1, it.beers)
+        fit.row(it.mood)
+    }
+    fit.solve()
+    page.next()
+    page.words("Mood, from age and beers at once")
+    page.ends_at("slope", 40)
+    page.ends_at("by chance", 58)
+    page.next()
+    page.words("  ten years older")
+    page.number(fit.columns.0.slope * 10, 2, 40)
+    page.chance(fit.columns.0.chance, 58)
+    page.next()
+    page.words("  each beer more")
+    page.number(fit.columns.1.slope, 2, 40)
+    page.chance(fit.columns.1.chance, 58)
+    page.next()
+    page.words("  how much of the mood that explains, from 0 to 1")
+    page.number(fit.explains, 2, 58)
+    page.next()
+}

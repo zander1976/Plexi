@@ -1118,18 +1118,19 @@ class SelfHost(unittest.TestCase):
                     self.assertEqual(totals(report), [machine.summary()[n] for n in ("steps", "reads", "writes")])
 
     def everywhere(self, source):
-        """What a program saves in out: compiled by Python, and by plexi in plexi as C, as WebAssembly and in both slow machines."""
+        """What a program saves in out: compiled by Python, and by plexi in plexi as C on one core and on all, as WebAssembly and in both slow machines."""
         text, to_c, to_wasm = self.made(source), selfhost.c_writer(self.b), selfhost.wasm_writer(self.b)
         self.assertTrue(text.startswith("middle"), text)
         found = {}
-        for way in ("Python", "vm.c", "C", "wasm", "run.plexi"):
+        for way in ("Python", "vm.c", "C", "all cores", "wasm", "run.plexi"):
             with tempfile.TemporaryDirectory() as folder:
                 folder, said = Path(folder), ""
                 if way in ("Python", "vm.c"):
                     vm.Machine(middle.lower(understand(source)) if way == "Python" else text, home=folder, saves=True).call("start")
-                elif way == "C":
+                elif way in ("C", "all cores"):
+                    looks_for = ["-fsanitize=address,undefined"] if way == "C" else ["-DPLEXI_THREADS=1", "-fsanitize=thread"]       # two that touch the same memory
                     (folder / "p.c").write_text(selfhost.as_c(to_c, text))
-                    subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-w", "-fsanitize=address,undefined", f"-I{selfhost.HERE / 'selfhost'}", str(folder / "p.c"), "-o", str(folder / "p")], check=True)
+                    subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-w", *looks_for, f"-I{selfhost.HERE / 'selfhost'}", str(folder / "p.c"), "-o", str(folder / "p")], check=True)
                     said = subprocess.run([folder / "p"], cwd=folder, capture_output=True, text=True).stderr
                 else:
                     (folder / "p.wasm").write_bytes(selfhost.as_wasm(to_wasm, text if way == "wasm" else self.made(selfhost.part("run"))))
@@ -1395,7 +1396,7 @@ def each_number() {
                 at = luck.randrange(len(broken))
                 broken[at] = luck.choice(["", "{", "}", "(", ")", "def", "=", broken[at] + " " + broken[at], luck.choice(words), "when", "."])
             text = self.made(" ".join(broken))
-            self.assertRegex(text, r"^(middle 1|line \d+: \w)")
+            self.assertRegex(text, r"^(middle 1|(\w+\.plexi, )?line \d+: \w)")
 
 
 if __name__ == "__main__":

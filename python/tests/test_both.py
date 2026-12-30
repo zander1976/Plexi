@@ -16,6 +16,7 @@ import test_language
 import test_tutorial
 import vm
 from compiler import CompileError, lex, middle, parse, read_files, understand
+from compiler.picks import pick
 from lessons import lessons
 
 HERE = Path(__file__).resolve().parent.parent.parent
@@ -75,7 +76,7 @@ def asked(machine, name, given):
 def difference(source, text):
     """What the two do differently, or None"""
     theirs, mine = vm.Machine(middle.lower(understand(source)), home="/dev/null"), vm.Machine(text, home="/dev/null")
-    main = parse(lex(source if isinstance(source, str) else source["main"]))
+    main = parse(pick({name: lex(text) for name, text in ({"main": source} if isinstance(source, str) else source).items()})["main"])
     functions = [f for f in main.functions if all(p.type in GIVEN and not p.is_many for p in f.params)]
     functions.sort(key=lambda f: f.name != "start")
     for turn in range(3):

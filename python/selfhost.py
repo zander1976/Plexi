@@ -23,12 +23,12 @@ PARTS = ("to_c", "to_wasm", "to_spirv", "run")
 BEFORE = {"to_c": ("middle", "kernels"), "to_spirv": ("middle", "kernels")}       # what goes in front of it. The others only need middle.plexi
 
 
-BEHIND_EACH_OTHER = [("examples/lexer.plexi", "selfhost/in_files.plexi", "selfhost/touching.plexi", "selfhost/clock.plexi", "selfhost/compile.plexi", "selfhost/stories.plexi", "selfhost/checks.plexi", "selfhost/keep.plexi"),
+BEHIND_EACH_OTHER = [("examples/lexer.plexi", "selfhost/in_files.plexi", "selfhost/touching.plexi", "selfhost/picks.plexi", "selfhost/clock.plexi", "selfhost/compile.plexi", "selfhost/stories.plexi", "selfhost/checks.plexi", "selfhost/keep.plexi"),
                      *[tuple(f"selfhost/{file}.plexi" for file in (*BEFORE.get(name, ("middle",)), name)) for name in PARTS]]     # of each row, all together are one program
 
 
 def source():
-    """The compiler is these eight files, one behind the other."""
+    """The compiler is these nine files, one behind the other."""
     return "".join((HERE / name).read_text() for name in BEHIND_EACH_OTHER[0])
 
 
@@ -121,7 +121,7 @@ def build_game(files, folder, at, is_silent=None, gpu=()):
         raise SystemExit(text)
     parts = play.write_c(files, "outside_only", folder, at=at, is_silent=is_silent)
     (folder / "game.c").write_text(as_c(c_writer(b), text))
-    if gpu:
+    if gpu and "-DPLEXI_ONE_CORE" not in gpu:
         (folder / "program_spirv.h").write_bytes(written(spirv_writer(b), text, "program_spirv.h"))
         gpu = ["-DPLEXI_GPU_HERE", f"-I{HERE / 'host'}", f"-I{folder.absolute()}", str(HERE / "host/gpu_vulkan.c"), *gpu]
     (folder / "game.h").write_text("#include <stdint.h>\nvoid game_start(void);\nvoid game_update(float dt);\n" +

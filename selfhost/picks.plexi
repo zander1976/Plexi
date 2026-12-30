@@ -1,0 +1,272 @@
+// Only some rows of a memory, given to a function:   stats.mean(people.age where town == 3)
+// The same job as python/compiler/picks.py. It goes between selfhost/touching.plexi and selfhost/clock.plexi.
+//
+// The rows are copied to memory of their own right before the line where it says that, and the function gets that:
+//
+//     clear picked_1
+//     in order people as one_picked_1 where town == 3 { add one_picked_1.age to picked_1 }
+//     a = stats.mean(picked_1)
+//
+// Words go in and words come out. What the line itself says stays in `held` until the line is over, so what has to come before it can go first.
+
+layout picking {
+    int  file                   // the name of the file we are in, or -1: main
+    int  parens
+    int  made                   // how many in this file
+    int  group                  // where the memory is made that this one is about
+    int  first                  // where its name begins here
+    int  fields                 // where its fields begin, behind the name
+    int  type                   // of one row
+}
+memory {
+    later   = room for 2000000 token
+    held    = room for 20000 token
+    chooses = room for 1000 bool            // of every { that is open: is it of a choose?
+    pick    = picking
+}
+
+def fresh_word(text word, int kind, int line) {
+    add token(kind, count(source), count(word), line) to later
+    add word to source
+}
+
+// picked_3, or one_picked_3 for the row that we look at
+def picked_name(text before, int number, int line) {
+    begin = count(source)
+    add before to source
+    size = 1
+    repeat until number / size < 10 { size = size * 10 }
+    repeat until size == 0 {
+        add as_byte(48 + rest(number / size, 10)) to source
+        size = size / 10
+    }
+    add token(kind_name, begin, count(source) - begin, line) to later
+}
+
+def held_is(int k, text word) -> bool {
+    good = k < count(held)
+    when good { good = held.k.kind != kind_text and part(source, held.k.start, held.k.length) == word }
+    return good
+}
+
+def is_begin_of_row(int i) -> bool {
+    before = i - 1
+    good = i > 0
+    when good { good = is_token(before, "{") or is_token(before, ",") or tokens.before.kind == kind_newline }
+    return good
+}
+constant plain_float = -2                // the x of a vec3. Nobody wrote its type, so there is no word for it
+
+// Where the type of this field is written. -1: there is no such field
+def type_of_field(int type, int name) -> int {
+    found = -1
+    is_vector = is_token(type, "vec3") or is_token(type, "vec4")
+    when is_vector and (is_token(name, "x") or is_token(name, "y") or is_token(name, "z") or is_token(name, "w") and is_token(type, "vec4")) { found = plain_float }
+    depth = 0
+    is_here = false
+    in order tokens as one at i where one.kind != kind_text {
+        when depth == 0 and is_token(i, "layout") { is_here = same_word(i + 1, type) }
+        when is_token(i, "{") { depth = depth + 1 }
+        when is_token(i, "}") { depth = depth - 1 }
+        when depth == 1 and is_here and is_begin_of_row(i) and is_name_token(i) and is_name_token(i + 1) { when same_word(i + 1, name) { found = i } }
+    }
+    return found
+}
+
+// Where is this memory made? file is the name of a file, or -1 for main. -1: there is no such memory, or it is only one
+def made_at(int file, int name) -> int {
+    found = -1
+    depth = 0
+    is_memory = false
+    is_right = file < 0
+    in order tokens as one at i where one.kind != kind_text {
+        when depth == 0 and is_token(i, "file") and is_name_token(i + 1) and not is_token(i + 1, "layout") {
+            is_right = false
+            when file >= 0 { is_right = same_word(i + 1, file) }
+            when file < 0 { is_right = is_token(i + 1, "main") }
+        }
+        when depth == 0 and is_token(i, "memory") { is_memory = true }
+        when is_token(i, "{") { depth = depth + 1 }
+        when is_token(i, "}") {
+            depth = depth - 1
+            when depth == 0 { is_memory = false }
+        }
+        when depth == 1 and is_memory and is_right and is_name_token(i) and is_token(i + 1, "=") {
+            many = i + 2
+            when is_token(many, "room") or is_token(many, "inbox") { many = many + 2 }
+            when same_word(i, name) and tokens.many.kind == kind_int { found = i }
+        }
+    }
+    return found
+}
+def many_of(int made) -> int {
+    many = made + 2
+    when is_token(many, "room") or is_token(many, "inbox") { many = many + 2 }
+    return many
+}
+
+// The memory is what is in front of `where`: people.age, or orcs.all.mood
+def find_what(int at) {
+    pick.first = at
+    more = true
+    repeat until not more {
+        before = pick.first - 1
+        more = is_name_token(before) or is_token(before, ".")
+        when more { pick.first = before }
+    }
+    pick.group = -1
+    when pick.first < at {
+        pick.group = made_at(pick.file, pick.first)
+        pick.fields = pick.first + 1
+        when pick.group < 0 and pick.first + 2 < at {
+            pick.group = made_at(pick.first, pick.first + 2)
+            pick.fields = pick.first + 3
+        }
+    }
+}
+
+// people.age where people.town == 3: in there people is the one that we look at now. But not in people.3
+def is_about_one(int i, int size) -> bool {
+    good = is_name_token(i) and not is_token(i - 1, ".")
+    count k below size { when not same_word(i + k, pick.first + k) { good = false } }
+    n = i + size
+    when good and is_token(n, ".") { good = type_of_field(pick.type, n + 1) != -1 }
+    return good
+}
+
+def pick_rows(int at) {
+    line = tokens.at.line
+    find_what(at)
+    is_once = not (held_is(0, "repeat") or held_is(0, "in") or held_is(0, "each") or held_is(0, "find") or held_is(0, "return"))
+    when held_is(0, "when") and count(chooses) > 0 {
+        n = count(chooses) - 1
+        when chooses.n { is_once = false }
+    }
+    choose {
+        when pick.group < 0 { bad("only memory with many rows can have a 'where' here, like people.age where town == 3", line) }
+        when not is_once { bad("rows can only be picked in a line that is done once, so do it in a line of its own first: a = mean(people.age where town == 3)", line) }
+        otherwise { write_pick(at, line) }
+    }
+}
+
+def write_pick(int at, int line) {
+    many = many_of(pick.group)
+    pick.type = many + 1
+    pick.made = pick.made + 1
+    size = pick.fields - pick.first
+    fresh_word("clear", kind_keyword, line)
+    picked_name("picked_", pick.made, line)
+    fresh_word("end", kind_newline, line)
+    fresh_word("in", kind_keyword, line)
+    fresh_word("order", kind_keyword, line)
+    count k below size {
+        n = pick.first + k
+        add tokens.n to later
+    }
+    fresh_word("as", kind_keyword, line)
+    picked_name("one_picked_", pick.made, line)
+    // the question, up to the , or the ) that is not in it
+    deep = 0
+    i = at
+    repeat until i >= count(tokens) - 1 or deep == 0 and i > at and (is_token(i, ",") or is_token(i, ")")) {
+        when is_token(i, "(") { deep = deep + 1 }
+        when is_token(i, ")") { deep = deep - 1 }
+        choose {
+            when is_about_one(i, size) {
+                picked_name("one_picked_", pick.made, line)
+                i = i + size
+            }
+            otherwise {
+                add tokens.i to later
+                i = i + 1
+            }
+        }
+    }
+    fresh_word("{", kind_symbol, line)
+    fresh_word("add", kind_keyword, line)
+    picked_name("one_picked_", pick.made, line)
+    kind = pick.type
+    count k from pick.fields to at - 1 {
+        add tokens.k to later
+        when is_name_token(k) and kind != -1 {
+            kind = type_of_field(kind, k)
+            when kind == -1 { bad("this has no such field", line) }
+        }
+    }
+    fresh_word("to", kind_keyword, line)
+    picked_name("picked_", pick.made, line)
+    fresh_word("}", kind_symbol, line)
+    fresh_word("end", kind_newline, line)
+    // the line itself gets the name of the copy
+    count k below at - pick.first { take last of held as gone { } }
+    picked_name("picked_", pick.made, line)
+    take last of later as name { add name to held }
+    when kind != -1 {
+        put_row("")
+        put("file ")
+        when pick.file >= 0 { put_token(pick.file) }
+        when pick.file < 0 { put("main") }
+        put_row("")
+        put("memory { picked_")
+        put_number(pick.made)
+        put(" = room for ")
+        put_token(many)
+        put(" ")
+        when kind >= 0 { put_token(kind) }
+        when kind == plain_float { put("float") }
+        put_row(" }")
+    }
+    pick.first = i                                          // go on from here
+}
+def add_picks() {
+    any = false
+    parens = 0
+    in order tokens as one at i where one.kind != kind_text {
+        when is_token(i, "(") { parens = parens + 1 }
+        when is_token(i, ")") { parens = parens - 1 }
+        when parens > 0 and is_token(i, "where") { any = true }
+    }
+    when any and now.state != failed and count(bad_shape) == 0 { read_picks() }
+}
+
+def read_picks() {
+    clear unfolded
+    clear later
+    clear held
+    pick.file = -1
+    pick.made = 0
+    pick.parens = 0
+    at = 0
+    repeat until at >= count(tokens) or count(bad_shape) > 0 {
+        when is_token(at, "(") { pick.parens = pick.parens + 1 }
+        when is_token(at, ")") { pick.parens = pick.parens - 1 }
+        choose {
+            when is_token(at, "where") and pick.parens > 0 {
+                pick_rows(at)
+                at = pick.first
+            }
+            otherwise {
+                add tokens.at to held
+                when count(chooses) == 0 and is_token(at, "file") and count(held) == 1 and is_name_token(at + 1) and not is_token(at + 1, "layout") {
+                    pick.file = at + 1
+                    pick.made = 0
+                }
+                when pick.parens == 0 and (tokens.at.kind == kind_newline or is_token(at, "{") or is_token(at, "}")) {
+                    when is_token(at, "{") { add held_is(0, "choose") to chooses }
+                    when is_token(at, "}") { take last of chooses as gone { } }
+                    in order held as one { add one to later }
+                    clear held
+                }
+                at = at + 1
+            }
+        }
+    }
+    in order held as one { add one to later }
+    when count(bad_shape) == 0 {
+        clear tokens
+        in order later as one { add one to tokens }
+        from = count(source)
+        add part(unfolded, 0, count(unfolded)) to source
+        read_the_rest(from)
+    }
+}

@@ -1,22 +1,14 @@
 #include "runtime.h"
-static void f$is_letter(int32_t v$letter);
-static int32_t r$is_letter$0;
-static void f$is_digit(int32_t v$letter);
-static int32_t r$is_digit$0;
-static void f$is_word_part(int32_t v$letter);
-static int32_t r$is_word_part$0;
-static void f$is_space(int32_t v$letter);
-static int32_t r$is_space$0;
-static void f$is_plain(int32_t v$letter);
-static int32_t r$is_plain$0;
-static void f$is_symbol(int32_t v$letter);
-static int32_t r$is_symbol$0;
-static void f$is_keyword(int32_t v$word$start, int32_t v$word$count);
-static int32_t r$is_keyword$0;
-static void f$last_is(int32_t v$wanted$start, int32_t v$wanted$count);
-static int32_t r$last_is$0;
-static void f$joins_last(int32_t v$letter, int32_t v$place);
-static int32_t r$joins_last$0;
+#include "cores.h"
+static int32_t f$is_letter(int32_t v$letter);
+static int32_t f$is_digit(int32_t v$letter);
+static int32_t f$is_word_part(int32_t v$letter);
+static int32_t f$is_space(int32_t v$letter);
+static int32_t f$is_plain(int32_t v$letter);
+static int32_t f$is_symbol(int32_t v$letter);
+static int32_t f$is_keyword(int32_t v$word$start, int32_t v$word$count);
+static int32_t f$last_is(int32_t v$wanted$start, int32_t v$wanted$count);
+static int32_t f$joins_last(int32_t v$letter, int32_t v$place);
 static void f$start_token(int32_t v$kind, int32_t v$start, int32_t v$length);
 static void f$grow_token(int32_t v$amount);
 static void f$fail(int32_t v$trouble);
@@ -33,33 +25,21 @@ static void f$put_number(int32_t v$n);
 static void f$put_number_plain(int32_t v$n);
 static void f$new_line(int32_t v$line);
 static void f$bad(int32_t v$why$start, int32_t v$why$count, int32_t v$line);
-static void f$is_token(int32_t v$t, int32_t v$word$start, int32_t v$word$count);
-static int32_t r$is_token$0;
-static void f$is_name_token(int32_t v$t);
-static int32_t r$is_name_token$0;
-static void f$kind_of_token(int32_t v$t);
-static int32_t r$kind_of_token$0;
-static void f$bytes_of_kind(int32_t v$k);
-static int32_t r$bytes_of_kind$0;
+static int32_t f$is_token(int32_t v$t, int32_t v$word$start, int32_t v$word$count);
+static int32_t f$is_name_token(int32_t v$t);
+static int32_t f$kind_of_token(int32_t v$t);
+static int32_t f$bytes_of_kind(int32_t v$k);
 static void f$put_kind(int32_t v$k);
 static void f$put_meaning(int32_t v$k);
-static void f$same_word(int32_t v$a, int32_t v$b);
-static int32_t r$same_word$0;
-static void f$shape_of(int32_t v$t);
-static int32_t r$shape_of$0;
-static void f$after_place(int32_t v$from);
-static int32_t r$after_place$0;
-static void f$reads_here(int32_t v$t);
-static int32_t r$reads_here$0;
-static void f$is_between(int32_t v$t);
-static int32_t r$is_between$0;
-static void f$end_of(int32_t v$from);
-static int32_t r$end_of$0;
+static int32_t f$same_word(int32_t v$a, int32_t v$b);
+static int32_t f$shape_of(int32_t v$t);
+static int32_t f$after_place(int32_t v$from);
+static int32_t f$reads_here(int32_t v$t);
+static int32_t f$is_between(int32_t v$t);
+static int32_t f$end_of(int32_t v$from);
 static void f$read_piece(int32_t v$from);
-static void f$token_is_int(int32_t v$t);
-static int32_t r$token_is_int$0;
-static void f$whole_number(int32_t v$t);
-static int32_t r$whole_number$0;
+static int32_t f$token_is_int(int32_t v$t);
+static int32_t f$whole_number(int32_t v$t);
 static void f$find_shapes(void);
 static void f$put_shape(int32_t v$s);
 static void f$put_place(int32_t v$from, int32_t v$long, int32_t v$is_name);
@@ -77,14 +57,12 @@ static void f$write_writer(int32_t v$s, int32_t v$line);
 static void f$write_rows_of(int32_t v$s, int32_t v$line);
 static void f$write_needs(void);
 static void f$write_layout(int32_t v$s);
-static void f$shape_asked(int32_t v$t);
-static int32_t r$shape_asked$0;
+static int32_t f$shape_asked(int32_t v$t);
 static void f$must_be_shape(int32_t v$t);
 static void f$put_row_name(int32_t v$item, int32_t v$is_begin);
 static void f$finish_end(void);
 static void f$unfold_one(void);
-static void f$has_files(void);
-static int32_t r$has_files$0;
+static int32_t f$has_files(void);
 static void f$unfold_files(void);
 static void f$put_for(int32_t v$group, int32_t v$place, int32_t v$half, int32_t v$most, int32_t v$from);
 static void f$put_row(int32_t v$words$start, int32_t v$words$count);
@@ -94,10 +72,21 @@ static void f$write_helpers(void);
 static void f$write_search(void);
 static void f$write_answer(void);
 static void f$add_touching(void);
-static void f$is_plain_def(int32_t v$t, int32_t v$name$start, int32_t v$name$count);
-static int32_t r$is_plain_def$0;
-static void f$is_called_in(int32_t v$file, int32_t v$name$start, int32_t v$name$count);
-static int32_t r$is_called_in$0;
+static void f$fresh_word(int32_t v$word$start, int32_t v$word$count, int32_t v$kind, int32_t v$line);
+static void f$picked_name(int32_t v$before$start, int32_t v$before$count, int32_t v$number, int32_t v$line);
+static int32_t f$held_is(int32_t v$k, int32_t v$word$start, int32_t v$word$count);
+static int32_t f$is_begin_of_row(int32_t v$i);
+static int32_t f$type_of_field(int32_t v$type, int32_t v$name);
+static int32_t f$made_at(int32_t v$file, int32_t v$name);
+static int32_t f$many_of(int32_t v$made);
+static void f$find_what(int32_t v$at);
+static int32_t f$is_about_one(int32_t v$i, int32_t v$size);
+static void f$pick_rows(int32_t v$at);
+static void f$write_pick(int32_t v$at, int32_t v$line);
+static void f$add_picks(void);
+static void f$read_picks(void);
+static int32_t f$is_plain_def(int32_t v$t, int32_t v$name$start, int32_t v$name$count);
+static int32_t f$is_called_in(int32_t v$file, int32_t v$name$start, int32_t v$name$count);
 static void f$look_around(void);
 static void f$put_turns(int32_t v$name$start, int32_t v$name$count);
 static void f$put_hook(int32_t v$name$start, int32_t v$name$count);
@@ -112,79 +101,49 @@ static void f$say_label(int32_t v$number);
 static void f$end_row(void);
 static void f$begin_row(void);
 static void f$wrong(int32_t v$words$start, int32_t v$words$count);
-static void f$same(int32_t v$start, int32_t v$length, int32_t v$other, int32_t v$other_length);
-static int32_t r$same$0;
-static void f$is_here(int32_t v$wanted$start, int32_t v$wanted$count);
-static int32_t r$is_here$0;
-static void f$is_next(int32_t v$wanted$start, int32_t v$wanted$count);
-static int32_t r$is_next$0;
-static void f$kind_here(void);
-static int32_t r$kind_here$0;
-static void f$is_at_end(void);
-static int32_t r$is_at_end$0;
-static void f$can_be_name(void);
-static int32_t r$can_be_name$0;
-static void f$is_unfinished(void);
-static int32_t r$is_unfinished$0;
-static void f$is_open_end(int32_t v$t);
-static int32_t r$is_open_end$0;
+static int32_t f$same(int32_t v$start, int32_t v$length, int32_t v$other, int32_t v$other_length);
+static int32_t f$is_here(int32_t v$wanted$start, int32_t v$wanted$count);
+static int32_t f$is_next(int32_t v$wanted$start, int32_t v$wanted$count);
+static int32_t f$kind_here(void);
+static int32_t f$is_at_end(void);
+static int32_t f$can_be_name(void);
+static int32_t f$is_unfinished(void);
+static int32_t f$is_open_end(int32_t v$t);
 static void f$forward(void);
 static void f$skip_lines(void);
 static void f$expect(int32_t v$wanted$start, int32_t v$wanted$count);
 static void f$can_have_name(int32_t v$t);
-static void f$is_taken_word(int32_t v$word$start, int32_t v$word$count);
-static int32_t r$is_taken_word$0;
-static void f$is_layout_name(int32_t v$t);
-static int32_t r$is_layout_name$0;
-static void f$takes_memory_at(int32_t v$t, int32_t v$first);
-static int32_t r$takes_memory_at$0;
-static void f$is_given_name(int32_t v$t);
-static int32_t r$is_given_name$0;
+static int32_t f$is_taken_word(int32_t v$word$start, int32_t v$word$count);
+static int32_t f$is_layout_name(int32_t v$t);
+static int32_t f$takes_memory_at(int32_t v$t, int32_t v$first);
+static int32_t f$is_given_name(int32_t v$t);
 static void f$skip_block(void);
-static void f$type_here(void);
-static int32_t r$type_here$0;
-static void f$width(int32_t v$type);
-static int32_t r$width$0;
-static void f$field_at(int32_t v$type, int32_t v$start, int32_t v$length);
-static int32_t r$field_at$0;
-static void f$local_at(int32_t v$start, int32_t v$length);
-static int32_t r$local_at$0;
-static void f$is_count_of_text(void);
-static int32_t r$is_count_of_text$0;
-static void f$constant_in(int32_t v$file, int32_t v$start, int32_t v$length);
-static int32_t r$constant_in$0;
-static void f$group_in(int32_t v$file, int32_t v$start, int32_t v$length);
-static int32_t r$group_in$0;
-static void f$bound_as(int32_t v$start, int32_t v$length);
-static int32_t r$bound_as$0;
-static void f$function_in(int32_t v$file, int32_t v$start, int32_t v$length);
-static int32_t r$function_in$0;
-static void f$constant_at(int32_t v$start, int32_t v$length);
-static int32_t r$constant_at$0;
-static void f$group_at(int32_t v$start, int32_t v$length);
-static int32_t r$group_at$0;
-static void f$function_at(int32_t v$start, int32_t v$length);
-static int32_t r$function_at$0;
-static void f$file_called(int32_t v$start, int32_t v$length);
-static int32_t r$file_called$0;
-static void f$other_file(void);
-static int32_t r$other_file$0;
-static void f$is_call_elsewhere(void);
-static int32_t r$is_call_elsewhere$0;
+static int32_t f$type_here(void);
+static int32_t f$width(int32_t v$type);
+static int32_t f$field_at(int32_t v$type, int32_t v$start, int32_t v$length);
+static int32_t f$local_at(int32_t v$start, int32_t v$length);
+static int32_t f$is_count_of_text(void);
+static int32_t f$constant_in(int32_t v$file, int32_t v$start, int32_t v$length);
+static int32_t f$group_in(int32_t v$file, int32_t v$start, int32_t v$length);
+static int32_t f$bound_as(int32_t v$start, int32_t v$length);
+static int32_t f$function_in(int32_t v$file, int32_t v$start, int32_t v$length);
+static int32_t f$constant_at(int32_t v$start, int32_t v$length);
+static int32_t f$group_at(int32_t v$start, int32_t v$length);
+static int32_t f$function_at(int32_t v$start, int32_t v$length);
+static int32_t f$file_called(int32_t v$start, int32_t v$length);
+static int32_t f$other_file(void);
+static int32_t f$is_call_elsewhere(void);
 static void f$whole_name(int32_t v$start, int32_t v$length);
 static void f$note_use(int32_t v$g, int32_t v$is_change);
 static void f$say_group(int32_t v$g);
-static void f$mode_of(int32_t v$f, int32_t v$mode, int32_t v$from);
-static int32_t r$mode_of$0;
+static int32_t f$mode_of(int32_t v$f, int32_t v$mode, int32_t v$from);
 static void f$say_mode(int32_t v$mode);
 static void f$say_function(int32_t v$f);
 static void f$say_shown(int32_t v$start, int32_t v$length);
 static void f$say_file(void);
-static void f$given_here(void);
-static int32_t r$given_here$0;
+static int32_t f$given_here(void);
 static void f$group_name(void);
-static void f$new_step(void);
-static int32_t r$new_step$0;
+static int32_t f$new_step(void);
 static void f$push(int32_t v$form, int32_t v$a, int32_t v$b, int32_t v$c, int32_t v$d, int32_t v$type);
 static void f$begin_step(int32_t v$many);
 static void f$end_step(int32_t v$many, int32_t v$type);
@@ -194,89 +153,61 @@ static void f$say_all(int32_t v$v);
 static void f$fit(int32_t v$v, int32_t v$wanted);
 static void f$two_to_one(int32_t v$op$start, int32_t v$op$count, int32_t v$type, int32_t v$swapped);
 static void f$one_to_one(int32_t v$op$start, int32_t v$op$count, int32_t v$type);
-static void f$sign_here(void);
-static int32_t r$sign_here$0;
-static void f$level_of(int32_t v$sign);
-static int32_t r$level_of$0;
+static int32_t f$sign_here(void);
+static int32_t f$level_of(int32_t v$sign);
 static void f$do_bits(int32_t v$sign);
-static void f$is_bits(int32_t v$type);
-static int32_t r$is_bits$0;
-static void f$fits_byte(int32_t v$v);
-static int32_t r$fits_byte$0;
-static void f$is_vector(int32_t v$v);
-static int32_t r$is_vector$0;
+static int32_t f$is_bits(int32_t v$type);
+static int32_t f$fits_byte(int32_t v$v);
+static int32_t f$is_vector(int32_t v$v);
 static void f$do_matrix(void);
 static void f$do_vector(int32_t v$sign);
 static void f$say_vector_part(int32_t v$first, int32_t v$second, int32_t v$k, int32_t v$swapped);
-static void f$is_matrix(int32_t v$v);
-static int32_t r$is_matrix$0;
+static int32_t f$is_matrix(int32_t v$v);
 static void f$do_sign(int32_t v$sign);
 static void f$do_plain_sign(int32_t v$sign);
 static void f$push_wait(int32_t v$kind, int32_t v$a, int32_t v$b, int32_t v$c, int32_t v$level);
-static void f$last_wait(void);
-static int32_t r$last_wait$0;
+static int32_t f$last_wait(void);
 static void f$finish_waiting(int32_t v$level);
-static void f$level_waiting(void);
-static int32_t r$level_waiting$0;
+static int32_t f$level_waiting(void);
 static void f$got_value(void);
-static void f$is_field_ahead(void);
-static int32_t r$is_field_ahead$0;
+static int32_t f$is_field_ahead(void);
 static void f$take_field(void);
-static void f$is_dotted_call(void);
-static int32_t r$is_dotted_call$0;
+static int32_t f$is_dotted_call(void);
 static void f$begin_dotted(void);
-static void f$taking(int32_t v$owner, int32_t v$type);
-static int32_t r$taking$0;
+static int32_t f$taking(int32_t v$owner, int32_t v$type);
 static void f$finish_value(void);
-static void f$is_field_of_item(int32_t v$start, int32_t v$length);
-static int32_t r$is_field_of_item$0;
-static void f$item_field_type(int32_t v$start, int32_t v$length);
-static int32_t r$item_field_type$0;
-static void f$is_for_all(int32_t v$g, int32_t v$bound, int32_t v$start, int32_t v$length);
-static int32_t r$is_for_all$0;
-static void f$less_of(int32_t v$one, int32_t v$other);
-static int32_t r$less_of$0;
-static void f$is_touching_here(void);
-static int32_t r$is_touching_here$0;
-static void f$is_touching_at(int32_t v$t);
-static int32_t r$is_touching_at$0;
+static int32_t f$is_field_of_item(int32_t v$start, int32_t v$length);
+static int32_t f$item_field_type(int32_t v$start, int32_t v$length);
+static int32_t f$is_for_all(int32_t v$g, int32_t v$bound, int32_t v$start, int32_t v$length);
+static int32_t f$less_of(int32_t v$one, int32_t v$other);
+static int32_t f$is_touching_here(void);
+static int32_t f$is_touching_at(int32_t v$t);
 static void f$read_path(void);
-static void f$is_part_by_number(int32_t v$type, int32_t v$t);
-static int32_t r$is_part_by_number$0;
+static int32_t f$is_part_by_number(int32_t v$type, int32_t v$t);
 static void f$check_part(int32_t v$type, int32_t v$t);
-static void f$part_type(int32_t v$type);
-static int32_t r$part_type$0;
+static int32_t f$part_type(int32_t v$type);
 static void f$say_which(int32_t v$t);
 static void f$pick_part(int32_t v$t);
 static void f$say_memory(int32_t v$g, int32_t v$k, int32_t v$field, int32_t v$field_length, int32_t v$type);
 static void f$say_row(void);
 static void f$check_row(void);
 static void f$push_path(void);
-static void f$push_word(void);
-static int32_t r$push_word$0;
-static void f$letter_here(void);
-static int32_t r$letter_here$0;
+static int32_t f$push_word(void);
+static int32_t f$letter_here(void);
 static void f$begin_paren(int32_t v$kind, int32_t v$a);
-static void f$is_empty_one(void);
-static int32_t r$is_empty_one$0;
-static void f$takes_a_group(void);
-static int32_t r$takes_a_group$0;
+static int32_t f$is_empty_one(void);
+static int32_t f$takes_a_group(void);
 static void f$take_value(void);
 static void f$do_given(int32_t v$given);
-static void f$is_made_of_parts(int32_t v$type, int32_t v$many, int32_t v$base);
-static int32_t r$is_made_of_parts$0;
+static int32_t f$is_made_of_parts(int32_t v$type, int32_t v$many, int32_t v$base);
 static void f$make_of_parts(int32_t v$type, int32_t v$many, int32_t v$base);
 static void f$keep_part(int32_t v$v, int32_t v$j);
-static void f$takes_memory(int32_t v$f);
-static int32_t r$takes_memory$0;
+static int32_t f$takes_memory(int32_t v$f);
 static void f$make_version(int32_t v$f, int32_t v$base);
-static void f$tens(int32_t v$many);
-static int32_t r$tens$0;
+static int32_t f$tens(int32_t v$many);
 static void f$write_versions(void);
-static void f$that_fits(int32_t v$f, int32_t v$base);
-static int32_t r$that_fits$0;
-static void f$goes_to_changer(void);
-static int32_t r$goes_to_changer$0;
+static int32_t f$that_fits(int32_t v$f, int32_t v$base);
+static int32_t f$goes_to_changer(void);
 static void f$close_paren(void);
 static void f$take_sign(void);
 static void f$expression(void);
@@ -301,20 +232,15 @@ static void f$jump_unless(int32_t v$step, int32_t v$label);
 static void f$jump_if(int32_t v$step, int32_t v$label);
 static void f$keep_value(int32_t v$k);
 static void f$ask_named(int32_t v$g, int32_t v$start, int32_t v$length, int32_t v$after);
-static void f$place_field(int32_t v$g);
-static int32_t r$place_field$0;
+static int32_t f$place_field(int32_t v$g);
 static void f$ask_near(int32_t v$g, int32_t v$start, int32_t v$length, int32_t v$after);
 static void f$near_value(int32_t v$g, int32_t v$start, int32_t v$length, int32_t v$after);
-static void f$everybody_at(int32_t v$t);
-static int32_t r$everybody_at$0;
+static int32_t f$everybody_at(int32_t v$t);
 static void f$begin_sum(void);
 static void f$end_sum(int32_t v$v);
-static void f$where_ahead(void);
-static int32_t r$where_ahead$0;
-static void f$line_is_about(int32_t v$g);
-static int32_t r$line_is_about$0;
-static void f$is_touching_ahead(void);
-static int32_t r$is_touching_ahead$0;
+static int32_t f$where_ahead(void);
+static int32_t f$line_is_about(int32_t v$g);
+static int32_t f$is_touching_ahead(void);
 static void f$asks_touching(int32_t v$g);
 static void f$assign_all(void);
 static void f$say_aim(int32_t v$k);
@@ -339,17 +265,14 @@ static void f$begin_pairs(void);
 static void f$read_others(void);
 static void f$order_of(int32_t v$g);
 static void f$new_item(int32_t v$item, int32_t v$g, int32_t v$bound, int32_t v$row);
-static void f$type_of_item(int32_t v$g, int32_t v$bound);
-static int32_t r$type_of_item$0;
+static int32_t f$type_of_item(int32_t v$g, int32_t v$bound);
 static void f$get_item_of(int32_t v$item, int32_t v$g, int32_t v$bound, int32_t v$row);
 static void f$new_others(int32_t v$row);
 static void f$get_others(int32_t v$row);
 static void f$ask_equally_many(int32_t v$g);
 static void f$order_rows(int32_t v$g, int32_t v$item, int32_t v$place, int32_t v$bound);
-static void f$is_sign_at(int32_t v$t);
-static int32_t r$is_sign_at$0;
-static void f$is_nearest_ahead(void);
-static int32_t r$is_nearest_ahead$0;
+static int32_t f$is_sign_at(int32_t v$t);
+static int32_t f$is_nearest_ahead(void);
 static void f$say_turns(int32_t v$number, int32_t v$field$start, int32_t v$field$count);
 static void f$order_by_near(int32_t v$g, int32_t v$item, int32_t v$place, int32_t v$me, int32_t v$my_group, int32_t v$my_row, int32_t v$only_nearest, int32_t v$bound);
 static void f$write_meeting(void);
@@ -367,24 +290,20 @@ static void f$do_add(void);
 static void f$do_announce(void);
 static void f$do_tell(void);
 static void f$send(int32_t v$file, int32_t v$is_told);
-static void f$mail_at(int32_t v$file, int32_t v$type, int32_t v$to_owner);
-static int32_t r$mail_at$0;
+static int32_t f$mail_at(int32_t v$file, int32_t v$type, int32_t v$to_owner);
 static void f$new_mail(int32_t v$file, int32_t v$type, int32_t v$is_told);
 static void f$begin_turn(void);
 static void f$clear_mail(int32_t v$g);
 static void f$do_together(void);
-static void f$is_word_at(int32_t v$t, int32_t v$wanted$start, int32_t v$wanted$count);
-static int32_t r$is_word_at$0;
+static int32_t f$is_word_at(int32_t v$t, int32_t v$wanted$start, int32_t v$wanted$count);
 static void f$copy_group(int32_t v$g);
 static void f$bring(int32_t v$from, int32_t v$to);
 static void f$write_group_line(int32_t v$g, int32_t v$is_past);
 static void f$look_at_ways(void);
 static void f$new_outbox(int32_t v$g, int32_t v$file);
 static void f$sort_outboxes(void);
-static void f$is_before(int32_t v$a, int32_t v$a_length, int32_t v$b, int32_t v$b_length);
-static int32_t r$is_before$0;
-static void f$is_life(int32_t v$t);
-static int32_t r$is_life$0;
+static int32_t f$is_before(int32_t v$a, int32_t v$a_length, int32_t v$b, int32_t v$b_length);
+static int32_t f$is_life(int32_t v$t);
 static void f$begin_again(int32_t v$t);
 static void f$do_clear(void);
 static void f$clear_one(void);
@@ -394,20 +313,16 @@ static void f$do_expects(void);
 static void f$keep_params(void);
 static void f$keep_befores(void);
 static void f$take_before(void);
-static void f$is_before_here(void);
-static int32_t r$is_before_here$0;
-static void f$functions_params(void);
-static int32_t r$functions_params$0;
+static int32_t f$is_before_here(void);
+static int32_t f$functions_params(void);
 static void f$say_param(int32_t v$i, int32_t v$k);
 static void f$ask_promises(int32_t v$type);
 static void f$do_stop(void);
 static void f$one_more(int32_t v$step);
 static void f$go_if(int32_t v$how$start, int32_t v$how$count, int32_t v$a, int32_t v$b, int32_t v$label);
 static void f$close_block(void);
-static void f$is_in_choose(void);
-static int32_t r$is_in_choose$0;
-static void f$is_slow_one(void);
-static int32_t r$is_slow_one$0;
+static int32_t f$is_in_choose(void);
+static int32_t f$is_slow_one(void);
 static void f$begin_slow(void);
 static void f$statement(void);
 static void f$read_constant(void);
@@ -415,12 +330,9 @@ static void f$read_bit(int32_t v$t);
 static void f$read_number(int32_t v$t);
 static void f$read_layout(void);
 static void f$finish_layouts(void);
-static void f$line_of(int32_t v$start);
-static int32_t r$line_of$0;
-static void f$shape_called(int32_t v$t);
-static int32_t r$shape_called$0;
-static void f$can_be_ready(int32_t v$i);
-static int32_t r$can_be_ready$0;
+static int32_t f$line_of(int32_t v$start);
+static int32_t f$shape_called(int32_t v$t);
+static int32_t f$can_be_ready(int32_t v$i);
 static void f$gather_numbers(int32_t v$i);
 static void f$make_vec3(void);
 static void f$add_column(int32_t v$name$start, int32_t v$name$count);
@@ -430,30 +342,25 @@ static void f$add_name_field(void);
 static void f$read_group(void);
 static void f$read_table(int32_t v$only_names);
 static void f$skip_value(void);
-static void f$fields_of(int32_t v$type);
-static int32_t r$fields_of$0;
+static int32_t f$fields_of(int32_t v$type);
 static void f$begin_half(int32_t v$type);
 static void f$say_fixed_layout(int32_t v$type);
-static void f$field_type(int32_t v$type, int32_t v$k);
-static int32_t r$field_type$0;
+static int32_t f$field_type(int32_t v$type, int32_t v$k);
 static void f$begin_table(int32_t v$t, int32_t v$type, int32_t v$by_field);
 static void f$say_fixed(int32_t v$type);
 static void f$find_fixed(void);
 static void f$say_fixed_float(void);
 static void f$fixed_int(void);
-static void f$digits_from(int32_t v$start, int32_t v$length);
-static int32_t r$digits_from$0;
+static int32_t f$digits_from(int32_t v$start, int32_t v$length);
 static void f$read_memory(void);
-static void f$same_params(int32_t v$first);
-static int32_t r$same_params$0;
+static int32_t f$same_params(int32_t v$first);
 static void f$read_outside(void);
 static void f$read_promise(void);
 static void f$say_numbers(int32_t v$type, int32_t v$with_name, int32_t v$start, int32_t v$length);
 static void f$write_function(void);
 static void f$read_listener(void);
 static void f$read_listener_of(int32_t v$sender, int32_t v$is_told);
-static void f$is_for_versions(void);
-static int32_t r$is_for_versions$0;
+static int32_t f$is_for_versions(void);
 static void f$go_through(int32_t v$turn);
 static void f$nobody_changes_others(void);
 static void f$nobody_calls_himself(void);
@@ -464,34 +371,27 @@ static void f$start(void);
 static void f$add_story_field(int32_t v$name$start, int32_t v$name$count, int32_t v$type);
 static void f$read_story(void);
 static void f$finish_stories(void);
-static void f$is_told(int32_t v$start, int32_t v$length);
-static int32_t r$is_told$0;
-static void f$is_story_part(int32_t v$start, int32_t v$length);
-static int32_t r$is_story_part$0;
+static int32_t f$is_told(int32_t v$start, int32_t v$length);
+static int32_t f$is_story_part(int32_t v$start, int32_t v$length);
 static void f$keep_part_of_story(int32_t v$start, int32_t v$length, int32_t v$kind);
 static void f$say_story(void);
 static void f$put_part_of_story(int32_t v$start, int32_t v$length, int32_t v$field, int32_t v$field_length);
 static void f$begin_story(int32_t v$n);
-static void f$part_begins(int32_t v$n);
-static int32_t r$part_begins$0;
+static int32_t f$part_begins(int32_t v$n);
 static void f$end_story(void);
-static void f$new_piece(void);
-static int32_t r$new_piece$0;
+static int32_t f$new_piece(void);
 static void f$set_turn(int32_t v$piece);
 static void f$go_to_piece(int32_t v$piece);
 static void f$ask_turn(int32_t v$piece);
 static void f$begin_piece(int32_t v$piece);
-static void f$waits_ahead(void);
-static int32_t r$waits_ahead$0;
+static int32_t f$waits_ahead(void);
 static void f$set_story(int32_t v$field$start, int32_t v$field$count);
 static void f$begin_waiting(void);
-static void f$step_of_game(void);
-static int32_t r$step_of_game$0;
+static int32_t f$step_of_game(void);
 static void f$rest_if_less(int32_t v$step);
 static void f$rest_unless(int32_t v$step);
 static void f$do_wait(void);
-static void f$is_story(int32_t v$f);
-static int32_t r$is_story$0;
+static int32_t f$is_story(int32_t v$f);
 static void f$wait_for_story(int32_t v$f);
 static void f$begin_take(void);
 static void f$begin_slow_repeat(void);
@@ -505,8 +405,7 @@ static void f$move_stories(void);
 static void f$open_local(void);
 static void f$may_be_set(void);
 static void f$will_resize(int32_t v$g);
-static void f$is_busy_with(int32_t v$b, int32_t v$g);
-static int32_t r$is_busy_with$0;
+static int32_t f$is_busy_with(int32_t v$b, int32_t v$g);
 static void f$note_call(int32_t v$f);
 static void f$will_shrink(int32_t v$g);
 static void f$mark_callers(void);
@@ -515,49 +414,35 @@ static void f$nobody_resizes_in_loops(void);
 static void f$nobody_looks_for_all(void);
 static void f$note_look(int32_t v$g, int32_t v$is_change);
 static void f$end_checks_of_each(void);
-static void f$is_too_big(int32_t v$t);
-static int32_t r$is_too_big$0;
-static void f$is_nothing(int32_t v$v);
-static int32_t r$is_nothing$0;
+static int32_t f$is_too_big(int32_t v$t);
+static int32_t f$is_nothing(int32_t v$v);
 static void f$check_known_row(int32_t v$g, int32_t v$start, int32_t v$length, int32_t v$is_minus);
 static void f$check_group(int32_t v$g);
-static void f$is_announced(int32_t v$owner, int32_t v$shape_wanted);
-static int32_t r$is_announced$0;
+static int32_t f$is_announced(int32_t v$owner, int32_t v$shape_wanted);
 static void f$everybody_has_a_turn(void);
 static void f$may_wait(void);
 static void f$check_all(void);
-static void f$is_text_here(void);
-static int32_t r$is_text_here$0;
+static int32_t f$is_text_here(void);
 static void f$read_contract(void);
 static void f$keep_contract(void);
 static void f$note_reach(int32_t v$owner, int32_t v$word);
-static void f$has_contract(int32_t v$file);
-static int32_t r$has_contract$0;
-static void f$is_said(int32_t v$file, int32_t v$what, int32_t v$start, int32_t v$length);
-static int32_t r$is_said$0;
-static void f$is_turn_name(int32_t v$t);
-static int32_t r$is_turn_name$0;
+static int32_t f$has_contract(int32_t v$file);
+static int32_t f$is_said(int32_t v$file, int32_t v$what, int32_t v$start, int32_t v$length);
+static int32_t f$is_turn_name(int32_t v$t);
 static void f$contracts_are_true(void);
-static void f$says_word(int32_t v$file, int32_t v$wanted$start, int32_t v$wanted$count);
-static int32_t r$says_word$0;
-static void f$promise_is_about(void);
-static int32_t r$promise_is_about$0;
+static int32_t f$says_word(int32_t v$file, int32_t v$wanted$start, int32_t v$wanted$count);
+static int32_t f$promise_is_about(void);
 static void f$need_keeper(int32_t v$g, int32_t v$is_load);
 static void f$say_keeper(int32_t v$what$start, int32_t v$what$count, int32_t v$g);
 static void f$row(int32_t v$words$start, int32_t v$words$count);
 static void f$say_shape(int32_t v$type);
 static void f$say_field_name(int32_t v$type, int32_t v$k);
 static void f$say_type_name(int32_t v$type);
-static void f$most_of(int32_t v$g);
-static int32_t r$most_of$0;
-static void f$bytes_each(int32_t v$g);
-static int32_t r$bytes_each$0;
-static void f$is_kept(int32_t v$g);
-static int32_t r$is_kept$0;
-static void f$is_for_touching(int32_t v$g);
-static int32_t r$is_for_touching$0;
-static void f$is_outbox(int32_t v$g);
-static int32_t r$is_outbox$0;
+static int32_t f$most_of(int32_t v$g);
+static int32_t f$bytes_each(int32_t v$g);
+static int32_t f$is_kept(int32_t v$g);
+static int32_t f$is_for_touching(int32_t v$g);
+static int32_t f$is_outbox(int32_t v$g);
 static void f$say_head(int32_t v$g);
 static void f$begin_keeper(int32_t v$what$start, int32_t v$what$count, int32_t v$g, int32_t v$goes_in$start, int32_t v$goes_in$count, int32_t v$comes_out$start, int32_t v$comes_out$count);
 static void f$write_rows(int32_t v$g);
@@ -661,6 +546,38 @@ static int32_t m$bad_line[1];
 enum { room$bad_line = 1 };
 static int32_t n$bad_line = room$bad_line;
 static void begin$bad_line(void) { for (int32_t i = 0; i < room$bad_line; i++) { at$bad_line(i) = 0; } }
+static struct { int32_t f$kind; int32_t f$start; int32_t f$length; int32_t f$line; } m$later[2000000];
+#define at$later$kind(i) m$later[i].f$kind
+#define at$later$start(i) m$later[i].f$start
+#define at$later$length(i) m$later[i].f$length
+#define at$later$line(i) m$later[i].f$line
+enum { room$later = 2000000 };
+static int32_t n$later = 0;
+static void begin$later(void) { for (int32_t i = 0; i < room$later; i++) { at$later$kind(i) = 0; at$later$start(i) = 0; at$later$length(i) = 0; at$later$line(i) = 0; } }
+static struct { int32_t f$kind; int32_t f$start; int32_t f$length; int32_t f$line; } m$held[20000];
+#define at$held$kind(i) m$held[i].f$kind
+#define at$held$start(i) m$held[i].f$start
+#define at$held$length(i) m$held[i].f$length
+#define at$held$line(i) m$held[i].f$line
+enum { room$held = 20000 };
+static int32_t n$held = 0;
+static void begin$held(void) { for (int32_t i = 0; i < room$held; i++) { at$held$kind(i) = 0; at$held$start(i) = 0; at$held$length(i) = 0; at$held$line(i) = 0; } }
+static int32_t m$chooses[1000];
+#define at$chooses(i) m$chooses[i]
+enum { room$chooses = 1000 };
+static int32_t n$chooses = 0;
+static void begin$chooses(void) { for (int32_t i = 0; i < room$chooses; i++) { at$chooses(i) = 0; } }
+static struct { int32_t f$file; int32_t f$parens; int32_t f$made; int32_t f$group; int32_t f$first; int32_t f$fields; int32_t f$type; } m$pick[1];
+#define at$pick$file(i) m$pick[i].f$file
+#define at$pick$parens(i) m$pick[i].f$parens
+#define at$pick$made(i) m$pick[i].f$made
+#define at$pick$group(i) m$pick[i].f$group
+#define at$pick$first(i) m$pick[i].f$first
+#define at$pick$fields(i) m$pick[i].f$fields
+#define at$pick$type(i) m$pick[i].f$type
+enum { room$pick = 1 };
+static int32_t n$pick = room$pick;
+static void begin$pick(void) { for (int32_t i = 0; i < room$pick; i++) { at$pick$file(i) = 0; at$pick$parens(i) = 0; at$pick$made(i) = 0; at$pick$group(i) = 0; at$pick$first(i) = 0; at$pick$fields(i) = 0; at$pick$type(i) = 0; } }
 static struct { int32_t f$main_ends; int32_t f$turns; int32_t f$has_update; int32_t f$has_hooks; int32_t f$has_start; int32_t f$has_step; int32_t f$has_ticks; int32_t f$is_called; } m$clock[1];
 #define at$clock$main_ends(i) m$clock[i].f$main_ends
 #define at$clock$turns(i) m$clock[i].f$turns
@@ -1181,7 +1098,7 @@ static struct { int32_t f$type; int32_t f$field; } m$shapes_open[100];
 enum { room$shapes_open = 100 };
 static int32_t n$shapes_open = 0;
 static void begin$shapes_open(void) { for (int32_t i = 0; i < room$shapes_open; i++) { at$shapes_open$type(i) = 0; at$shapes_open$field(i) = 0; } }
-static void f$is_letter(int32_t v$letter)
+static int32_t f$is_letter(int32_t v$letter)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -1206,10 +1123,10 @@ static void f$is_letter(int32_t v$letter)
     L3:;
     $4 = do_mov($6);
     L2:;
-    r$is_letter$0 = $4; return;
+    return $4;
 }
 
-static void f$is_digit(int32_t v$letter)
+static int32_t f$is_digit(int32_t v$letter)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -1220,20 +1137,20 @@ static void f$is_digit(int32_t v$letter)
     $3 = do_le(v$letter, (57));
     $2 = do_mov($3);
     L1:;
-    r$is_digit$0 = $2; return;
+    return $2;
 }
 
-static void f$is_word_part(int32_t v$letter)
+static int32_t f$is_word_part(int32_t v$letter)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     int32_t $3 = 0;
     int32_t $4 = 0;
     int32_t $5 = 0;
-    f$is_letter(v$letter); $1 = r$is_letter$0;
+    $1 = f$is_letter(v$letter);
     $2 = do_mov($1);
     if ($2) goto L1;
-    f$is_digit(v$letter); $3 = r$is_digit$0;
+    $3 = f$is_digit(v$letter);
     $2 = do_mov($3);
     L1:;
     $4 = do_mov($2);
@@ -1241,10 +1158,10 @@ static void f$is_word_part(int32_t v$letter)
     $5 = do_eq(v$letter, (95));
     $4 = do_mov($5);
     L2:;
-    r$is_word_part$0 = $4; return;
+    return $4;
 }
 
-static void f$is_space(int32_t v$letter)
+static int32_t f$is_space(int32_t v$letter)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -1262,10 +1179,10 @@ static void f$is_space(int32_t v$letter)
     $5 = do_eq(v$letter, (13));
     $4 = do_mov($5);
     L2:;
-    r$is_space$0 = $4; return;
+    return $4;
 }
 
-static void f$is_plain(int32_t v$letter)
+static int32_t f$is_plain(int32_t v$letter)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -1276,10 +1193,10 @@ static void f$is_plain(int32_t v$letter)
     $3 = do_le(v$letter, (126));
     $2 = do_mov($3);
     L1:;
-    r$is_plain$0 = $2; return;
+    return $2;
 }
 
-static void f$is_symbol(int32_t v$letter)
+static int32_t f$is_symbol(int32_t v$letter)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -1360,10 +1277,10 @@ static void f$is_symbol(int32_t v$letter)
     $23 = do_eq(v$letter, (62));
     $22 = do_mov($23);
     L11:;
-    r$is_symbol$0 = $22; return;
+    return $22;
 }
 
-static void f$is_keyword(int32_t v$word$start, int32_t v$word$count)
+static int32_t f$is_keyword(int32_t v$word$start, int32_t v$word$count)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -1870,10 +1787,10 @@ static void f$is_keyword(int32_t v$word$start, int32_t v$word$count)
     $203 = do_sametext(v$word$start, v$word$count, $201, $202);
     $200 = do_mov($203);
     L50:;
-    r$is_keyword$0 = $200; return;
+    return $200;
 }
 
-static void f$last_is(int32_t v$wanted$start, int32_t v$wanted$count)
+static int32_t f$last_is(int32_t v$wanted$start, int32_t v$wanted$count)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -1909,10 +1826,10 @@ static void f$last_is(int32_t v$wanted$start, int32_t v$wanted$count)
     $12 = do_sametext($10, $11, v$wanted$start, v$wanted$count);
     $7 = do_mov($12);
     L2:;
-    r$last_is$0 = $7; return;
+    return $7;
 }
 
-static void f$joins_last(int32_t v$letter, int32_t v$place)
+static int32_t f$joins_last(int32_t v$letter, int32_t v$place)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -1962,7 +1879,7 @@ static void f$joins_last(int32_t v$letter, int32_t v$place)
     $10 = do_mov($9);
     if (!$10) goto L3;
     $11 = place("-"); $12 = (int32_t)sizeof "-" - 1;
-    f$last_is($11, $12); $13 = r$last_is$0;
+    $13 = f$last_is($11, $12);
     $10 = do_mov($13);
     L3:;
     $14 = do_mov($10);
@@ -1971,17 +1888,17 @@ static void f$joins_last(int32_t v$letter, int32_t v$place)
     $16 = do_mov($15);
     if (!$16) goto L5;
     $17 = place("="); $18 = (int32_t)sizeof "=" - 1;
-    f$last_is($17, $18); $19 = r$last_is$0;
+    $19 = f$last_is($17, $18);
     $20 = do_mov($19);
     if ($20) goto L6;
     $21 = place("<"); $22 = (int32_t)sizeof "<" - 1;
-    f$last_is($21, $22); $23 = r$last_is$0;
+    $23 = f$last_is($21, $22);
     $20 = do_mov($23);
     L6:;
     $24 = do_mov($20);
     if ($24) goto L7;
     $25 = place(">"); $26 = (int32_t)sizeof ">" - 1;
-    f$last_is($25, $26); $27 = r$last_is$0;
+    $27 = f$last_is($25, $26);
     $24 = do_mov($27);
     L7:;
     $16 = do_mov($24);
@@ -1990,7 +1907,7 @@ static void f$joins_last(int32_t v$letter, int32_t v$place)
     L4:;
     $8 = do_mov($14);
     L2:;
-    r$joins_last$0 = $8; return;
+    return $8;
 }
 
 static void f$start_token(int32_t v$kind, int32_t v$start, int32_t v$length)
@@ -2006,7 +1923,7 @@ static void f$start_token(int32_t v$kind, int32_t v$start, int32_t v$length)
     $4 = do_mov(v$length);
     $5 = do_mov($1);
     full(1, n$tokens, room$tokens, "tokens", 118); at$tokens$kind(n$tokens) = $2; at$tokens$start(n$tokens) = $3; at$tokens$length(n$tokens) = $4; at$tokens$line(n$tokens) = $5; n$tokens++;
-    return;
+    return ;
 }
 
 static void f$grow_token(int32_t v$amount)
@@ -2024,14 +1941,14 @@ static void f$grow_token(int32_t v$amount)
     $4 = do_add($3, v$amount);
     check(v$last, n$tokens, "tokens", 123);
     at$tokens$length(v$last) = $4;
-    return;
+    return ;
 }
 
 static void f$fail(int32_t v$trouble)
 {
     at$now$state((0)) = (8);
     at$now$trouble((0)) = v$trouble;
-    return;
+    return ;
 }
 
 static void f$finish_word(void)
@@ -2067,7 +1984,7 @@ static void f$finish_word(void)
     check(v$last, n$tokens, "tokens", 135);
     $8 = at$tokens$length(v$last);
     inside_part($7, $8, n$source, "source", 135); $9 = place(m$source + $7); $10 = $8;
-    f$is_keyword($9, $10); $11 = r$is_keyword$0;
+    $11 = f$is_keyword($9, $10);
     if (!$11) goto L1;
     check(v$last, n$tokens, "tokens", 136);
     at$tokens$kind(v$last) = (2);
@@ -2078,7 +1995,7 @@ static void f$finish_word(void)
     if (!$13) goto L2;
     f$fail((2));
     L2:;
-    return;
+    return ;
 }
 
 static void f$finish(int32_t v$place)
@@ -2131,7 +2048,7 @@ static void f$finish(int32_t v$place)
     L6:;
     at$now$state((0)) = (0);
     L1:;
-    return;
+    return ;
 }
 
 static void f$end_line(int32_t v$place)
@@ -2148,7 +2065,7 @@ static void f$end_line(int32_t v$place)
     $3 = at$now$line((0));
     $4 = do_add($3, (1));
     at$now$line((0)) = $4;
-    return;
+    return ;
 }
 
 static void f$begin(int32_t v$letter, int32_t v$place)
@@ -2180,20 +2097,20 @@ static void f$begin(int32_t v$letter, int32_t v$place)
     f$end_line(v$place);
     goto L1;
     L2:;
-    f$is_space(v$letter); $3 = r$is_space$0;
+    $3 = f$is_space(v$letter);
     if (!$3) goto L3;
     goto L1;
     L3:;
-    f$is_letter(v$letter); $4 = r$is_letter$0;
+    $4 = f$is_letter(v$letter);
     if (!$4) goto L4;
     at$now$state((0)) = (1);
     f$start_token((1), v$place, (1));
     goto L1;
     L4:;
-    f$is_digit(v$letter); $5 = r$is_digit$0;
+    $5 = f$is_digit(v$letter);
     if (!$5) goto L5;
     $6 = place("."); $7 = (int32_t)sizeof "." - 1;
-    f$last_is($6, $7); $8 = r$last_is$0;
+    $8 = f$last_is($6, $7);
     if (!$8) goto L7;
     at$now$state((0)) = (3);
     goto L6;
@@ -2219,12 +2136,12 @@ static void f$begin(int32_t v$letter, int32_t v$place)
     at$now$state((0)) = (9);
     goto L1;
     L10:;
-    f$joins_last(v$letter, v$place); $12 = r$joins_last$0;
+    $12 = f$joins_last(v$letter, v$place);
     if (!$12) goto L11;
     f$grow_token((1));
     goto L1;
     L11:;
-    f$is_symbol(v$letter); $13 = r$is_symbol$0;
+    $13 = f$is_symbol(v$letter);
     if (!$13) goto L12;
     $14 = do_eq(v$letter, (40));
     if (!$14) goto L13;
@@ -2243,7 +2160,7 @@ static void f$begin(int32_t v$letter, int32_t v$place)
     L12:;
     f$fail((1));
     L1:;
-    return;
+    return ;
 }
 
 static void f$take(int32_t v$letter, int32_t v$place)
@@ -2323,7 +2240,7 @@ static void f$take(int32_t v$letter, int32_t v$place)
     $9 = do_eq($8, (1));
     $10 = do_mov($9);
     if (!$10) goto L5;
-    f$is_word_part(v$letter); $11 = r$is_word_part$0;
+    $11 = f$is_word_part(v$letter);
     $10 = do_mov($11);
     L5:;
     if (!$10) goto L6;
@@ -2334,7 +2251,7 @@ static void f$take(int32_t v$letter, int32_t v$place)
     $13 = do_eq($12, (2));
     $14 = do_mov($13);
     if (!$14) goto L7;
-    f$is_digit(v$letter); $15 = r$is_digit$0;
+    $15 = f$is_digit(v$letter);
     $14 = do_mov($15);
     L7:;
     if (!$14) goto L8;
@@ -2345,7 +2262,7 @@ static void f$take(int32_t v$letter, int32_t v$place)
     $17 = do_eq($16, (3));
     $18 = do_mov($17);
     if (!$18) goto L9;
-    f$is_digit(v$letter); $19 = r$is_digit$0;
+    $19 = f$is_digit(v$letter);
     $18 = do_mov($19);
     L9:;
     if (!$18) goto L10;
@@ -2367,7 +2284,7 @@ static void f$take(int32_t v$letter, int32_t v$place)
     $25 = do_eq($24, (4));
     $26 = do_mov($25);
     if (!$26) goto L13;
-    f$is_digit(v$letter); $27 = r$is_digit$0;
+    $27 = f$is_digit(v$letter);
     $26 = do_mov($27);
     L13:;
     if (!$26) goto L14;
@@ -2420,7 +2337,7 @@ static void f$take(int32_t v$letter, int32_t v$place)
     $44 = do_eq($43, (7));
     $45 = do_mov($44);
     if (!$45) goto L21;
-    f$is_plain(v$letter); $46 = r$is_plain$0;
+    $46 = f$is_plain(v$letter);
     $45 = do_mov($46);
     L21:;
     if (!$45) goto L22;
@@ -2446,7 +2363,7 @@ static void f$take(int32_t v$letter, int32_t v$place)
     f$begin(v$letter, v$place);
     L25:;
     L1:;
-    return;
+    return ;
 }
 
 static void f$finish_file(void)
@@ -2484,7 +2401,7 @@ static void f$finish_file(void)
     L3:;
     f$start_token((8), v$size, (0));
     L1:;
-    return;
+    return ;
 }
 
 static void f$read(int32_t v$path$start, int32_t v$path$count)
@@ -2526,13 +2443,13 @@ static void f$read(int32_t v$path$start, int32_t v$path$count)
     if (!$9) goto L5;
     f$finish_file();
     L5:;
-    return;
+    return ;
 }
 
 static void f$put(int32_t v$words$start, int32_t v$words$count)
 {
     full(v$words$count, n$unfolded, room$unfolded, "unfolded", 312); memmove(m$unfolded + n$unfolded, at_place(v$words$start), (size_t)v$words$count); n$unfolded += v$words$count;
-    return;
+    return ;
 }
 
 static void f$put_token(int32_t v$t)
@@ -2563,7 +2480,7 @@ static void f$put_token(int32_t v$t)
     if (!$8) goto L2;
     full(1, n$unfolded, room$unfolded, "unfolded", 316); at$unfolded(n$unfolded) = (34); n$unfolded++;
     L2:;
-    return;
+    return ;
 }
 
 static void f$put_number(int32_t v$n)
@@ -2582,7 +2499,7 @@ static void f$put_number(int32_t v$n)
     L2:;
     f$put_number_plain(v$n);
     L1:;
-    return;
+    return ;
 }
 
 static void f$put_number_plain(int32_t v$n)
@@ -2618,7 +2535,7 @@ static void f$put_number_plain(int32_t v$n)
     v$size = do_mov($9);
     goto L3;
     L4:;
-    return;
+    return ;
 }
 
 static void f$new_line(int32_t v$line)
@@ -2626,7 +2543,7 @@ static void f$new_line(int32_t v$line)
     full(1, n$unfolded, room$unfolded, "unfolded", 336); at$unfolded(n$unfolded) = (10); n$unfolded++;
     full(1, n$came_from, room$came_from, "came_from", 337); at$came_from(n$came_from) = v$line; n$came_from++;
     at$fresh_line((0)) = v$line;
-    return;
+    return ;
 }
 
 static void f$bad(int32_t v$why$start, int32_t v$why$count, int32_t v$line)
@@ -2639,10 +2556,10 @@ static void f$bad(int32_t v$why$start, int32_t v$why$count, int32_t v$line)
     full(v$why$count, n$bad_shape, room$bad_shape, "bad_shape", 343); memmove(m$bad_shape + n$bad_shape, at_place(v$why$start), (size_t)v$why$count); n$bad_shape += v$why$count;
     at$bad_line((0)) = v$line;
     L1:;
-    return;
+    return ;
 }
 
-static void f$is_token(int32_t v$t, int32_t v$word$start, int32_t v$word$count)
+static int32_t f$is_token(int32_t v$t, int32_t v$word$start, int32_t v$word$count)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -2681,10 +2598,10 @@ static void f$is_token(int32_t v$t, int32_t v$word$start, int32_t v$word$count)
     $13 = do_sametext($11, $12, v$word$start, v$word$count);
     $8 = do_mov($13);
     L3:;
-    r$is_token$0 = $8; return;
+    return $8;
 }
 
-static void f$is_name_token(int32_t v$t)
+static int32_t f$is_name_token(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -2710,10 +2627,10 @@ static void f$is_name_token(int32_t v$t)
     L2:;
     $3 = do_mov($6);
     L1:;
-    r$is_name_token$0 = $3; return;
+    return $3;
 }
 
-static void f$kind_of_token(int32_t v$t)
+static int32_t f$kind_of_token(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -2736,39 +2653,39 @@ static void f$kind_of_token(int32_t v$t)
     int32_t v$k = 0;
     v$k = do_mov((-1));
     $1 = place("byte"); $2 = (int32_t)sizeof "byte" - 1;
-    f$is_token(v$t, $1, $2); $3 = r$is_token$0;
+    $3 = f$is_token(v$t, $1, $2);
     if (!$3) goto L1;
     v$k = do_mov((0));
     L1:;
     $4 = place("short"); $5 = (int32_t)sizeof "short" - 1;
-    f$is_token(v$t, $4, $5); $6 = r$is_token$0;
+    $6 = f$is_token(v$t, $4, $5);
     if (!$6) goto L2;
     v$k = do_mov((1));
     L2:;
     $7 = place("ushort"); $8 = (int32_t)sizeof "ushort" - 1;
-    f$is_token(v$t, $7, $8); $9 = r$is_token$0;
+    $9 = f$is_token(v$t, $7, $8);
     if (!$9) goto L3;
     v$k = do_mov((2));
     L3:;
     $10 = place("int"); $11 = (int32_t)sizeof "int" - 1;
-    f$is_token(v$t, $10, $11); $12 = r$is_token$0;
+    $12 = f$is_token(v$t, $10, $11);
     if (!$12) goto L4;
     v$k = do_mov((3));
     L4:;
     $13 = place("float"); $14 = (int32_t)sizeof "float" - 1;
-    f$is_token(v$t, $13, $14); $15 = r$is_token$0;
+    $15 = f$is_token(v$t, $13, $14);
     if (!$15) goto L5;
     v$k = do_mov((4));
     L5:;
     $16 = place("vec3"); $17 = (int32_t)sizeof "vec3" - 1;
-    f$is_token(v$t, $16, $17); $18 = r$is_token$0;
+    $18 = f$is_token(v$t, $16, $17);
     if (!$18) goto L6;
     v$k = do_mov((5));
     L6:;
-    r$kind_of_token$0 = v$k; return;
+    return v$k;
 }
 
-static void f$bytes_of_kind(int32_t v$k)
+static int32_t f$bytes_of_kind(int32_t v$k)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -2801,7 +2718,7 @@ static void f$bytes_of_kind(int32_t v$k)
     if (!$7) goto L5;
     v$n = do_mov((12));
     L5:;
-    r$bytes_of_kind$0 = v$n; return;
+    return v$n;
 }
 
 static void f$put_kind(int32_t v$k)
@@ -2856,7 +2773,7 @@ static void f$put_kind(int32_t v$k)
     $16 = place("int"); $17 = (int32_t)sizeof "int" - 1;
     f$put($16, $17);
     L1:;
-    return;
+    return ;
 }
 
 static void f$put_meaning(int32_t v$k)
@@ -2884,10 +2801,10 @@ static void f$put_meaning(int32_t v$k)
     $7 = place("int"); $8 = (int32_t)sizeof "int" - 1;
     f$put($7, $8);
     L1:;
-    return;
+    return ;
 }
 
-static void f$same_word(int32_t v$a, int32_t v$b)
+static int32_t f$same_word(int32_t v$a, int32_t v$b)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -2909,10 +2826,10 @@ static void f$same_word(int32_t v$a, int32_t v$b)
     $6 = at$tokens$length(v$b);
     inside_part($5, $6, n$source, "source", 389); $7 = place(m$source + $5); $8 = $6;
     $9 = do_sametext($3, $4, $7, $8);
-    r$same_word$0 = $9; return;
+    return $9;
 }
 
-static void f$shape_of(int32_t v$t)
+static int32_t f$shape_of(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -2930,7 +2847,7 @@ static void f$shape_of(int32_t v$t)
     int32_t v$one$first_piece = 0;
     int32_t v$one$pieces = 0;
     int32_t v$i = 0;
-    f$kind_of_token(v$t); $1 = r$kind_of_token$0;
+    $1 = f$kind_of_token(v$t);
     v$found = do_mov($1);
     $2 = n$tokens;
     $3 = do_lt(v$t, $2);
@@ -2947,7 +2864,7 @@ static void f$shape_of(int32_t v$t)
     v$i = do_mov($4);
     $7 = do_le((0), v$one$name);
     if (!$7) goto L3;
-    f$same_word(v$t, v$one$name); $8 = r$same_word$0;
+    $8 = f$same_word(v$t, v$one$name);
     if (!$8) goto L5;
     v$found = do_mov(v$i);
     L5:;
@@ -2958,10 +2875,10 @@ static void f$shape_of(int32_t v$t)
     if ($10) goto L2;
     L4:;
     L1:;
-    r$shape_of$0 = v$found; return;
+    return v$found;
 }
 
-static void f$after_place(int32_t v$from)
+static int32_t f$after_place(int32_t v$from)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -2974,17 +2891,17 @@ static void f$after_place(int32_t v$from)
     v$t = do_mov($1);
     L1:;
     $2 = place("."); $3 = (int32_t)sizeof "." - 1;
-    f$is_token(v$t, $2, $3); $4 = r$is_token$0;
+    $4 = f$is_token(v$t, $2, $3);
     $5 = do_not($4);
     if ($5) goto L2;
     $6 = do_add(v$t, (2));
     v$t = do_mov($6);
     goto L1;
     L2:;
-    r$after_place$0 = v$t; return;
+    return v$t;
 }
 
-static void f$reads_here(int32_t v$t)
+static int32_t f$reads_here(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -3003,31 +2920,31 @@ static void f$reads_here(int32_t v$t)
     int32_t $15 = 0;
     int32_t $16 = 0;
     $1 = place("read"); $2 = (int32_t)sizeof "read" - 1;
-    f$is_token(v$t, $1, $2); $3 = r$is_token$0;
+    $3 = f$is_token(v$t, $1, $2);
     $4 = do_mov($3);
     if (!$4) goto L1;
     $5 = do_add(v$t, (1));
-    f$is_name_token($5); $6 = r$is_name_token$0;
+    $6 = f$is_name_token($5);
     $4 = do_mov($6);
     L1:;
     $7 = do_mov($4);
     if (!$7) goto L2;
     $8 = do_add(v$t, (2));
     $9 = place("from"); $10 = (int32_t)sizeof "from" - 1;
-    f$is_token($8, $9, $10); $11 = r$is_token$0;
+    $11 = f$is_token($8, $9, $10);
     $12 = do_mov($11);
     if ($12) goto L3;
     $13 = do_add(v$t, (2));
     $14 = place("number"); $15 = (int32_t)sizeof "number" - 1;
-    f$is_token($13, $14, $15); $16 = r$is_token$0;
+    $16 = f$is_token($13, $14, $15);
     $12 = do_mov($16);
     L3:;
     $7 = do_mov($12);
     L2:;
-    r$reads_here$0 = $7; return;
+    return $7;
 }
 
-static void f$is_between(int32_t v$t)
+static int32_t f$is_between(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -3089,95 +3006,95 @@ static void f$is_between(int32_t v$t)
     int32_t $58 = 0;
     int32_t $59 = 0;
     $1 = place("+"); $2 = (int32_t)sizeof "+" - 1;
-    f$is_token(v$t, $1, $2); $3 = r$is_token$0;
+    $3 = f$is_token(v$t, $1, $2);
     $4 = do_mov($3);
     if ($4) goto L1;
     $5 = place("-"); $6 = (int32_t)sizeof "-" - 1;
-    f$is_token(v$t, $5, $6); $7 = r$is_token$0;
+    $7 = f$is_token(v$t, $5, $6);
     $4 = do_mov($7);
     L1:;
     $8 = do_mov($4);
     if ($8) goto L2;
     $9 = place("*"); $10 = (int32_t)sizeof "*" - 1;
-    f$is_token(v$t, $9, $10); $11 = r$is_token$0;
+    $11 = f$is_token(v$t, $9, $10);
     $8 = do_mov($11);
     L2:;
     $12 = do_mov($8);
     if ($12) goto L3;
     $13 = place("/"); $14 = (int32_t)sizeof "/" - 1;
-    f$is_token(v$t, $13, $14); $15 = r$is_token$0;
+    $15 = f$is_token(v$t, $13, $14);
     $12 = do_mov($15);
     L3:;
     $16 = do_mov($12);
     if ($16) goto L4;
     $17 = place("<"); $18 = (int32_t)sizeof "<" - 1;
-    f$is_token(v$t, $17, $18); $19 = r$is_token$0;
+    $19 = f$is_token(v$t, $17, $18);
     $16 = do_mov($19);
     L4:;
     $20 = do_mov($16);
     if ($20) goto L5;
     $21 = place("<="); $22 = (int32_t)sizeof "<=" - 1;
-    f$is_token(v$t, $21, $22); $23 = r$is_token$0;
+    $23 = f$is_token(v$t, $21, $22);
     $20 = do_mov($23);
     L5:;
     $24 = do_mov($20);
     if ($24) goto L6;
     $25 = place(">"); $26 = (int32_t)sizeof ">" - 1;
-    f$is_token(v$t, $25, $26); $27 = r$is_token$0;
+    $27 = f$is_token(v$t, $25, $26);
     $24 = do_mov($27);
     L6:;
     $28 = do_mov($24);
     if ($28) goto L7;
     $29 = place(">="); $30 = (int32_t)sizeof ">=" - 1;
-    f$is_token(v$t, $29, $30); $31 = r$is_token$0;
+    $31 = f$is_token(v$t, $29, $30);
     $28 = do_mov($31);
     L7:;
     $32 = do_mov($28);
     if ($32) goto L8;
     $33 = place("=="); $34 = (int32_t)sizeof "==" - 1;
-    f$is_token(v$t, $33, $34); $35 = r$is_token$0;
+    $35 = f$is_token(v$t, $33, $34);
     $32 = do_mov($35);
     L8:;
     $36 = do_mov($32);
     if ($36) goto L9;
     $37 = place("!="); $38 = (int32_t)sizeof "!=" - 1;
-    f$is_token(v$t, $37, $38); $39 = r$is_token$0;
+    $39 = f$is_token(v$t, $37, $38);
     $36 = do_mov($39);
     L9:;
     $40 = do_mov($36);
     if ($40) goto L10;
     $41 = place("and"); $42 = (int32_t)sizeof "and" - 1;
-    f$is_token(v$t, $41, $42); $43 = r$is_token$0;
+    $43 = f$is_token(v$t, $41, $42);
     $40 = do_mov($43);
     L10:;
     $44 = do_mov($40);
     if ($44) goto L11;
     $45 = place("or"); $46 = (int32_t)sizeof "or" - 1;
-    f$is_token(v$t, $45, $46); $47 = r$is_token$0;
+    $47 = f$is_token(v$t, $45, $46);
     $44 = do_mov($47);
     L11:;
     $48 = do_mov($44);
     if ($48) goto L12;
     $49 = place("has"); $50 = (int32_t)sizeof "has" - 1;
-    f$is_token(v$t, $49, $50); $51 = r$is_token$0;
+    $51 = f$is_token(v$t, $49, $50);
     $48 = do_mov($51);
     L12:;
     $52 = do_mov($48);
     if ($52) goto L13;
     $53 = place("with"); $54 = (int32_t)sizeof "with" - 1;
-    f$is_token(v$t, $53, $54); $55 = r$is_token$0;
+    $55 = f$is_token(v$t, $53, $54);
     $52 = do_mov($55);
     L13:;
     $56 = do_mov($52);
     if ($56) goto L14;
     $57 = place("without"); $58 = (int32_t)sizeof "without" - 1;
-    f$is_token(v$t, $57, $58); $59 = r$is_token$0;
+    $59 = f$is_token(v$t, $57, $58);
     $56 = do_mov($59);
     L14:;
-    r$is_between$0 = $56; return;
+    return $56;
 }
 
-static void f$end_of(int32_t v$from)
+static int32_t f$end_of(int32_t v$from)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -3275,24 +3192,24 @@ static void f$end_of(int32_t v$from)
     v$long = do_mov((1));
     $5 = do_mov(v$wants);
     if (!$5) goto L5;
-    f$reads_here(v$t); $6 = r$reads_here$0;
+    $6 = f$reads_here(v$t);
     $5 = do_mov($6);
     L5:;
     if (!$5) goto L6;
     v$long = do_mov((3));
     $7 = do_add(v$t, (2));
     $8 = place("from"); $9 = (int32_t)sizeof "from" - 1;
-    f$is_token($7, $8, $9); $10 = r$is_token$0;
+    $10 = f$is_token($7, $8, $9);
     if (!$10) goto L7;
     $11 = do_add(v$t, (3));
-    f$after_place($11); $12 = r$after_place$0;
+    $12 = f$after_place($11);
     $13 = do_add($12, (1));
     $14 = do_sub($13, v$t);
     v$long = do_mov($14);
     L7:;
     $15 = do_add(v$t, (2));
     $16 = place("number"); $17 = (int32_t)sizeof "number" - 1;
-    f$is_token($15, $16, $17); $18 = r$is_token$0;
+    $18 = f$is_token($15, $16, $17);
     if (!$18) goto L8;
     $19 = do_add(v$inner, (1));
     v$inner = do_mov($19);
@@ -3312,7 +3229,7 @@ static void f$end_of(int32_t v$from)
     $23 = do_mov(v$wants);
     if (!$23) goto L11;
     $24 = place("("); $25 = (int32_t)sizeof "(" - 1;
-    f$is_token(v$t, $24, $25); $26 = r$is_token$0;
+    $26 = f$is_token(v$t, $24, $25);
     $23 = do_mov($26);
     L11:;
     if (!$23) goto L12;
@@ -3323,11 +3240,11 @@ static void f$end_of(int32_t v$from)
     $28 = do_mov(v$wants);
     if (!$28) goto L13;
     $29 = place("-"); $30 = (int32_t)sizeof "-" - 1;
-    f$is_token(v$t, $29, $30); $31 = r$is_token$0;
+    $31 = f$is_token(v$t, $29, $30);
     $32 = do_mov($31);
     if ($32) goto L14;
     $33 = place("not"); $34 = (int32_t)sizeof "not" - 1;
-    f$is_token(v$t, $33, $34); $35 = r$is_token$0;
+    $35 = f$is_token(v$t, $33, $34);
     $32 = do_mov($35);
     L14:;
     $28 = do_mov($32);
@@ -3338,7 +3255,7 @@ static void f$end_of(int32_t v$from)
     $36 = do_mov(v$wants);
     if (!$36) goto L16;
     $37 = place(")"); $38 = (int32_t)sizeof ")" - 1;
-    f$is_token(v$t, $37, $38); $39 = r$is_token$0;
+    $39 = f$is_token(v$t, $37, $38);
     $36 = do_mov($39);
     L16:;
     $40 = do_mov($36);
@@ -3357,7 +3274,7 @@ static void f$end_of(int32_t v$from)
     goto L4;
     L19:;
     $43 = place("("); $44 = (int32_t)sizeof "(" - 1;
-    f$is_token(v$t, $43, $44); $45 = r$is_token$0;
+    $45 = f$is_token(v$t, $43, $44);
     if (!$45) goto L20;
     $46 = do_add(v$depth, (1));
     v$depth = do_mov($46);
@@ -3365,7 +3282,7 @@ static void f$end_of(int32_t v$from)
     goto L4;
     L20:;
     $47 = place(")"); $48 = (int32_t)sizeof ")" - 1;
-    f$is_token(v$t, $47, $48); $49 = r$is_token$0;
+    $49 = f$is_token(v$t, $47, $48);
     $50 = do_mov($49);
     if (!$50) goto L21;
     $51 = do_lt((0), v$depth);
@@ -3377,7 +3294,7 @@ static void f$end_of(int32_t v$from)
     goto L4;
     L22:;
     $53 = place(","); $54 = (int32_t)sizeof "," - 1;
-    f$is_token(v$t, $53, $54); $55 = r$is_token$0;
+    $55 = f$is_token(v$t, $53, $54);
     $56 = do_mov($55);
     if (!$56) goto L23;
     $57 = do_lt((0), v$depth);
@@ -3388,12 +3305,12 @@ static void f$end_of(int32_t v$from)
     goto L4;
     L24:;
     $58 = place("."); $59 = (int32_t)sizeof "." - 1;
-    f$is_token(v$t, $58, $59); $60 = r$is_token$0;
+    $60 = f$is_token(v$t, $58, $59);
     if (!$60) goto L25;
     v$long = do_mov((2));
     goto L4;
     L25:;
-    f$is_between(v$t); $61 = r$is_between$0;
+    $61 = f$is_between(v$t);
     if (!$61) goto L26;
     v$wants = do_mov((1));
     goto L4;
@@ -3402,14 +3319,14 @@ static void f$end_of(int32_t v$from)
     $63 = do_mov($62);
     if (!$63) goto L27;
     $64 = place("from"); $65 = (int32_t)sizeof "from" - 1;
-    f$is_token(v$t, $64, $65); $66 = r$is_token$0;
+    $66 = f$is_token(v$t, $64, $65);
     $63 = do_mov($66);
     L27:;
     if (!$63) goto L28;
     $67 = do_sub(v$inner, (1));
     v$inner = do_mov($67);
     $68 = do_add(v$t, (1));
-    f$after_place($68); $69 = r$after_place$0;
+    $69 = f$after_place($68);
     $70 = do_add($69, (1));
     $71 = do_sub($70, v$t);
     v$long = do_mov($71);
@@ -3425,7 +3342,7 @@ static void f$end_of(int32_t v$from)
     L29:;
     goto L1;
     L2:;
-    r$end_of$0 = v$t; return;
+    return v$t;
 }
 
 static void f$read_piece(int32_t v$from)
@@ -3536,34 +3453,34 @@ static void f$read_piece(int32_t v$from)
     v$new$should_be = do_mov($5);
     v$new$is_minus = do_mov($6);
     $7 = place("skip"); $8 = (int32_t)sizeof "skip" - 1;
-    f$is_token(v$t, $7, $8); $9 = r$is_token$0;
+    $9 = f$is_token(v$t, $7, $8);
     $10 = do_mov($9);
     if (!$10) goto L2;
-    f$is_name_token(v$t); $11 = r$is_name_token$0;
+    $11 = f$is_name_token(v$t);
     $10 = do_mov($11);
     L2:;
     $12 = do_mov($10);
     if (!$12) goto L3;
     $13 = do_add(v$t, (1));
-    f$token_is_int($13); $14 = r$token_is_int$0;
+    $14 = f$token_is_int($13);
     $12 = do_mov($14);
     L3:;
     if (!$12) goto L4;
     $15 = do_add(v$t, (1));
-    f$whole_number($15); $16 = r$whole_number$0;
+    $16 = f$whole_number($15);
     v$new$many = do_mov($16);
     $17 = do_add(v$t, (2));
     v$t = do_mov($17);
     goto L1;
     L4:;
-    f$token_is_int(v$t); $18 = r$token_is_int$0;
+    $18 = f$token_is_int(v$t);
     if (!$18) goto L5;
-    f$whole_number(v$t); $19 = r$whole_number$0;
+    $19 = f$whole_number(v$t);
     v$new$many = do_mov($19);
     $20 = do_add(v$t, (1));
     v$t = do_mov($20);
     L5:;
-    f$kind_of_token(v$t); $21 = r$kind_of_token$0;
+    $21 = f$kind_of_token(v$t);
     v$new$kind = do_mov($21);
     $22 = do_lt(v$new$kind, (0));
     if (!$22) goto L6;
@@ -3577,12 +3494,12 @@ static void f$read_piece(int32_t v$from)
     $27 = do_add(v$t, (2));
     v$t = do_mov($27);
     $28 = place("="); $29 = (int32_t)sizeof "=" - 1;
-    f$is_token(v$t, $28, $29); $30 = r$is_token$0;
+    $30 = f$is_token(v$t, $28, $29);
     if (!$30) goto L7;
     $31 = do_add(v$t, (1));
     v$t = do_mov($31);
     $32 = place("-"); $33 = (int32_t)sizeof "-" - 1;
-    f$is_token(v$t, $32, $33); $34 = r$is_token$0;
+    $34 = f$is_token(v$t, $32, $33);
     v$new$is_minus = do_mov($34);
     if (!v$new$is_minus) goto L8;
     $35 = do_add(v$t, (1));
@@ -3639,7 +3556,7 @@ static void f$read_piece(int32_t v$from)
     if (!$58) goto L14;
     check(v$s, n$file_shapes, "file_shapes", 493);
     $59 = at$file_shapes$size(v$s);
-    f$bytes_of_kind(v$new$kind); $60 = r$bytes_of_kind$0;
+    $60 = f$bytes_of_kind(v$new$kind);
     $61 = do_mul(v$new$many, $60);
     $62 = do_add($59, $61);
     check(v$s, n$file_shapes, "file_shapes", 493);
@@ -3652,7 +3569,7 @@ static void f$read_piece(int32_t v$from)
     at$file_shapes$pieces(v$s) = $64;
     full(1, n$file_pieces, room$file_pieces, "file_pieces", 495); at$file_pieces$kind(n$file_pieces) = v$new$kind; at$file_pieces$name(n$file_pieces) = v$new$name; at$file_pieces$many(n$file_pieces) = v$new$many; at$file_pieces$where_at(n$file_pieces) = v$new$where_at; at$file_pieces$should_be(n$file_pieces) = v$new$should_be; at$file_pieces$is_minus(n$file_pieces) = v$new$is_minus; n$file_pieces++;
     $65 = place(","); $66 = (int32_t)sizeof "," - 1;
-    f$is_token(v$t, $65, $66); $67 = r$is_token$0;
+    $67 = f$is_token(v$t, $65, $66);
     if (!$67) goto L15;
     $68 = do_add(v$t, (1));
     v$t = do_mov($68);
@@ -3663,7 +3580,7 @@ static void f$read_piece(int32_t v$from)
     $71 = do_mov($70);
     if (!$71) goto L16;
     $72 = place("}"); $73 = (int32_t)sizeof "}" - 1;
-    f$is_token(v$t, $72, $73); $74 = r$is_token$0;
+    $74 = f$is_token(v$t, $72, $73);
     $75 = do_not($74);
     $71 = do_mov($75);
     L16:;
@@ -3671,7 +3588,7 @@ static void f$read_piece(int32_t v$from)
     if (!$76) goto L17;
     $77 = do_sub(v$t, (1));
     $78 = place(","); $79 = (int32_t)sizeof "," - 1;
-    f$is_token($77, $78, $79); $80 = r$is_token$0;
+    $80 = f$is_token($77, $78, $79);
     $81 = do_not($80);
     $76 = do_mov($81);
     L17:;
@@ -3682,20 +3599,20 @@ static void f$read_piece(int32_t v$from)
     f$bad($83, $84, $82);
     L18:;
     at$file_at((0)) = v$t;
-    return;
+    return ;
 }
 
-static void f$token_is_int(int32_t v$t)
+static int32_t f$token_is_int(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     check(v$t, n$tokens, "tokens", 500);
     $1 = at$tokens$kind(v$t);
     $2 = do_eq($1, (3));
-    r$token_is_int$0 = $2; return;
+    return $2;
 }
 
-static void f$whole_number(int32_t v$t)
+static int32_t f$whole_number(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -3736,7 +3653,7 @@ static void f$whole_number(int32_t v$t)
     $12 = do_lt($1, $2);
     if ($12) goto L1;
     L2:;
-    r$whole_number$0 = v$n; return;
+    return v$n;
 }
 
 static void f$find_shapes(void)
@@ -3815,7 +3732,7 @@ static void f$find_shapes(void)
     if (!$3) goto L2;
     L1:;
     v$k = do_mov($1);
-    f$bytes_of_kind(v$k); $4 = r$bytes_of_kind$0;
+    $4 = f$bytes_of_kind(v$k);
     $5 = n$file_pieces;
     $6 = do_mov((-1));
     $7 = do_mov($4);
@@ -3842,19 +3759,19 @@ static void f$find_shapes(void)
     L3:;
     v$i = do_mov($17);
     $22 = place("file"); $23 = (int32_t)sizeof "file" - 1;
-    f$is_token(v$i, $22, $23); $24 = r$is_token$0;
+    $24 = f$is_token(v$i, $22, $23);
     $25 = do_mov($24);
     if (!$25) goto L5;
     $26 = do_add(v$i, (1));
     $27 = place("layout"); $28 = (int32_t)sizeof "layout" - 1;
-    f$is_token($26, $27, $28); $29 = r$is_token$0;
+    $29 = f$is_token($26, $27, $28);
     $25 = do_mov($29);
     L5:;
     $30 = do_mov($25);
     if (!$30) goto L6;
     $31 = do_add(v$i, (3));
     $32 = place("{"); $33 = (int32_t)sizeof "{" - 1;
-    f$is_token($31, $32, $33); $34 = r$is_token$0;
+    $34 = f$is_token($31, $32, $33);
     $30 = do_mov($34);
     L6:;
     $35 = do_mov($30);
@@ -3876,7 +3793,7 @@ static void f$find_shapes(void)
     L9:;
     $45 = at$file_at((0));
     $46 = place("}"); $47 = (int32_t)sizeof "}" - 1;
-    f$is_token($45, $46, $47); $48 = r$is_token$0;
+    $48 = f$is_token($45, $46, $47);
     $49 = do_mov($48);
     if ($49) goto L11;
     $50 = at$file_at((0));
@@ -3913,7 +3830,7 @@ static void f$find_shapes(void)
     $63 = do_lt($17, $18);
     if ($63) goto L3;
     L4:;
-    return;
+    return ;
 }
 
 static void f$put_shape(int32_t v$s)
@@ -3932,7 +3849,7 @@ static void f$put_shape(int32_t v$s)
     $3 = at$file_shapes$name(v$s);
     f$put_token($3);
     L1:;
-    return;
+    return ;
 }
 
 static void f$put_place(int32_t v$from, int32_t v$long, int32_t v$is_name)
@@ -3961,7 +3878,7 @@ static void f$put_place(int32_t v$from, int32_t v$long, int32_t v$is_name)
     $5 = do_mov(v$is_name);
     if (!$5) goto L4;
     $6 = place("."); $7 = (int32_t)sizeof "." - 1;
-    f$is_token(v$t, $6, $7); $8 = r$is_token$0;
+    $8 = f$is_token(v$t, $6, $7);
     $5 = do_mov($8);
     L4:;
     if (!$5) goto L5;
@@ -3975,7 +3892,7 @@ static void f$put_place(int32_t v$from, int32_t v$long, int32_t v$is_name)
     $11 = do_lt($1, $2);
     if ($11) goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$put_call(int32_t v$job, int32_t v$s, int32_t v$from, int32_t v$long)
@@ -4096,7 +4013,7 @@ static void f$put_call(int32_t v$job, int32_t v$s, int32_t v$from, int32_t v$lon
     v$k = do_mov($26);
     $29 = do_add(v$one$place, v$k);
     $30 = do_add(v$from, v$k);
-    f$same_word($29, $30); $31 = r$same_word$0;
+    $31 = f$same_word($29, $30);
     $32 = do_not($31);
     if (!$32) goto L16;
     v$same = do_mov((0));
@@ -4123,7 +4040,7 @@ static void f$put_call(int32_t v$job, int32_t v$s, int32_t v$from, int32_t v$lon
     $40 = do_mov(v$long);
     full(1, n$file_needs, room$file_needs, "file_needs", 574); at$file_needs$what(n$file_needs) = $37; at$file_needs$shape(n$file_needs) = $38; at$file_needs$place(n$file_needs) = $39; at$file_needs$place_long(n$file_needs) = $40; n$file_needs++;
     L18:;
-    return;
+    return ;
 }
 
 static void f$put_bytes(int32_t v$from, int32_t v$many)
@@ -4186,7 +4103,7 @@ static void f$put_bytes(int32_t v$from, int32_t v$many)
     $22 = do_lt($1, $2);
     if ($22) goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$put_read(int32_t v$kind, int32_t v$from)
@@ -4261,7 +4178,7 @@ static void f$put_read(int32_t v$kind, int32_t v$from)
     $22 = place("))"); $23 = (int32_t)sizeof "))" - 1;
     f$put($22, $23);
     L1:;
-    return;
+    return ;
 }
 
 static void f$put_wanted(int32_t v$p)
@@ -4311,7 +4228,7 @@ static void f$put_wanted(int32_t v$p)
     L4:;
     f$put_token(v$v);
     L2:;
-    return;
+    return ;
 }
 
 static void f$put_plain_wanted(int32_t v$p)
@@ -4340,7 +4257,7 @@ static void f$put_plain_wanted(int32_t v$p)
     $6 = at$tokens$length(v$v);
     inside_part($5, $6, n$source, "source", 632); $7 = place(m$source + $5); $8 = $6;
     full($8, n$unfolded, room$unfolded, "unfolded", 632); memmove(m$unfolded + n$unfolded, at_place($7), (size_t)$8); n$unfolded += $8;
-    return;
+    return ;
 }
 
 static void f$write_reader(int32_t v$s, int32_t v$line)
@@ -4540,7 +4457,7 @@ static void f$write_reader(int32_t v$s, int32_t v$line)
     $37 = do_mov((0));
     check(v$p, n$file_pieces, "file_pieces", 661);
     $39 = at$file_pieces$kind(v$p);
-    f$bytes_of_kind($39); $40 = r$bytes_of_kind$0;
+    $40 = f$bytes_of_kind($39);
     $38 = do_mov($40);
     $41 = do_lt($37, $38);
     if (!$41) goto L8;
@@ -4704,7 +4621,7 @@ static void f$write_reader(int32_t v$s, int32_t v$line)
     f$new_line(v$line);
     $121 = place("}"); $122 = (int32_t)sizeof "}" - 1;
     f$put($121, $122);
-    return;
+    return ;
 }
 
 static void f$put_value(int32_t v$p)
@@ -4738,7 +4655,7 @@ static void f$put_value(int32_t v$p)
     f$put_token($9);
     L3:;
     L1:;
-    return;
+    return ;
 }
 
 static void f$end_adding(int32_t v$line)
@@ -4752,7 +4669,7 @@ static void f$end_adding(int32_t v$line)
     $3 = at$file_room((0));
     $4 = at$file_room_long((0));
     f$put_place($3, $4, (0));
-    return;
+    return ;
 }
 
 static void f$write_bytes_of(int32_t v$p, int32_t v$axis, int32_t v$line)
@@ -4802,7 +4719,7 @@ static void f$write_bytes_of(int32_t v$p, int32_t v$axis, int32_t v$line)
     check(v$p, n$file_pieces, "file_pieces", 745);
     $1 = at$file_pieces$kind(v$p);
     v$kind = do_mov($1);
-    f$bytes_of_kind(v$kind); $2 = r$bytes_of_kind$0;
+    $2 = f$bytes_of_kind(v$kind);
     v$size = do_mov($2);
     $3 = do_le((0), v$axis);
     if (!$3) goto L1;
@@ -4874,7 +4791,7 @@ static void f$write_bytes_of(int32_t v$p, int32_t v$axis, int32_t v$line)
     $39 = do_lt($4, $5);
     if ($39) goto L2;
     L3:;
-    return;
+    return ;
 }
 
 static void f$write_room_check(int32_t v$s, int32_t v$p, int32_t v$line)
@@ -4964,14 +4881,14 @@ static void f$write_room_check(int32_t v$s, int32_t v$p, int32_t v$line)
     L6:;
     $26 = place(" does not fit in "); $27 = (int32_t)sizeof " does not fit in " - 1;
     f$put($26, $27);
-    f$bytes_of_kind(v$kind); $28 = r$bytes_of_kind$0;
+    $28 = f$bytes_of_kind(v$kind);
     f$put_number($28);
     $29 = place(" byte"); $30 = (int32_t)sizeof " byte" - 1;
     f$put($29, $30);
     full(1, n$unfolded, room$unfolded, "unfolded", 793); at$unfolded(n$unfolded) = (34); n$unfolded++;
     $31 = place(" }"); $32 = (int32_t)sizeof " }" - 1;
     f$put($31, $32);
-    return;
+    return ;
 }
 
 static void f$write_writer(int32_t v$s, int32_t v$line)
@@ -5156,7 +5073,7 @@ static void f$write_writer(int32_t v$s, int32_t v$line)
     f$new_line(v$line);
     $52 = place("}"); $53 = (int32_t)sizeof "}" - 1;
     f$put($52, $53);
-    return;
+    return ;
 }
 
 static void f$write_rows_of(int32_t v$s, int32_t v$line)
@@ -5221,7 +5138,7 @@ static void f$write_rows_of(int32_t v$s, int32_t v$line)
     f$new_line(v$line);
     $22 = place("}"); $23 = (int32_t)sizeof "}" - 1;
     f$put($22, $23);
-    return;
+    return ;
 }
 
 static void f$write_needs(void)
@@ -5294,7 +5211,7 @@ static void f$write_needs(void)
     L2:;
     n$file_needs = (0);
     at$fresh_line((0)) = (-1);
-    return;
+    return ;
 }
 
 static void f$write_layout(int32_t v$s)
@@ -5384,7 +5301,7 @@ static void f$write_layout(int32_t v$s)
     L6:;
     $22 = at$file_at((0));
     $23 = place("}"); $24 = (int32_t)sizeof "}" - 1;
-    f$is_token($22, $23, $24); $25 = r$is_token$0;
+    $25 = f$is_token($22, $23, $24);
     if ($25) goto L7;
     $26 = at$file_at((0));
     $27 = do_add($26, (1));
@@ -5401,21 +5318,21 @@ static void f$write_layout(int32_t v$s)
     $32 = at$file_at((0));
     $33 = do_add($32, (1));
     at$file_at((0)) = $33;
-    return;
+    return ;
 }
 
-static void f$shape_asked(int32_t v$t)
+static int32_t f$shape_asked(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     int32_t v$s = 0;
-    f$shape_of(v$t); $1 = r$shape_of$0;
+    $1 = f$shape_of(v$t);
     v$s = do_mov($1);
     $2 = do_lt(v$s, (0));
     if (!$2) goto L1;
     v$s = do_mov((0));
     L1:;
-    r$shape_asked$0 = v$s; return;
+    return v$s;
 }
 
 static void f$must_be_shape(int32_t v$t)
@@ -5425,7 +5342,7 @@ static void f$must_be_shape(int32_t v$t)
     int32_t $3 = 0;
     int32_t $4 = 0;
     int32_t $5 = 0;
-    f$shape_of(v$t); $1 = r$shape_of$0;
+    $1 = f$shape_of(v$t);
     $2 = do_lt($1, (0));
     if (!$2) goto L1;
     check(v$t, n$tokens, "tokens", 914);
@@ -5433,7 +5350,7 @@ static void f$must_be_shape(int32_t v$t)
     $4 = place("there is no file layout with this name"); $5 = (int32_t)sizeof "there is no file layout with this name" - 1;
     f$bad($4, $5, $3);
     L1:;
-    return;
+    return ;
 }
 
 static void f$put_row_name(int32_t v$item, int32_t v$is_begin)
@@ -5451,7 +5368,7 @@ static void f$put_row_name(int32_t v$item, int32_t v$is_begin)
     $3 = place("_in_file_row"); $4 = (int32_t)sizeof "_in_file_row" - 1;
     f$put($3, $4);
     L1:;
-    return;
+    return ;
 }
 
 static void f$finish_end(void)
@@ -5598,7 +5515,7 @@ static void f$finish_end(void)
     $21 = do_add($20, (1));
     at$file_at((0)) = $21;
     $22 = at$file_at((0));
-    f$end_of($22); $23 = r$end_of$0;
+    $23 = f$end_of($22);
     $24 = do_mov($23);
     $25 = do_mov((0));
     $26 = do_mov(v$s);
@@ -5610,7 +5527,7 @@ static void f$finish_end(void)
     $29 = do_eq(v$one$what, (2));
     if (!$29) goto L6;
     $30 = do_add(v$t, (1));
-    f$end_of($30); $31 = r$end_of$0;
+    $31 = f$end_of($30);
     v$long_ends = do_mov($31);
     f$new_line(v$line);
     $32 = place("count "); $33 = (int32_t)sizeof "count " - 1;
@@ -5642,7 +5559,7 @@ static void f$finish_end(void)
     at$file_at((0)) = $49;
     $50 = at$file_at((0));
     $51 = place("at"); $52 = (int32_t)sizeof "at" - 1;
-    f$is_token($50, $51, $52); $53 = r$is_token$0;
+    $53 = f$is_token($50, $51, $52);
     if (!$53) goto L8;
     f$new_line(v$line);
     $54 = at$file_at((0));
@@ -5689,7 +5606,7 @@ static void f$finish_end(void)
     $77 = do_add(v$one$place, v$one$place_long);
     at$file_at((0)) = $77;
     L3:;
-    return;
+    return ;
 }
 
 static void f$unfold_one(void)
@@ -5939,56 +5856,56 @@ static void f$unfold_one(void)
     L3:;
     v$added = do_mov((-1));
     $13 = place("add"); $14 = (int32_t)sizeof "add" - 1;
-    f$is_token(v$t, $13, $14); $15 = r$is_token$0;
+    $15 = f$is_token(v$t, $13, $14);
     $16 = do_mov($15);
     if (!$16) goto L4;
     $17 = do_add(v$t, (1));
     $18 = place("("); $19 = (int32_t)sizeof "(" - 1;
-    f$is_token($17, $18, $19); $20 = r$is_token$0;
+    $20 = f$is_token($17, $18, $19);
     $21 = do_not($20);
     $16 = do_mov($21);
     L4:;
     if (!$16) goto L5;
     $22 = do_add(v$t, (1));
-    f$end_of($22); $23 = r$end_of$0;
+    $23 = f$end_of($22);
     v$added = do_mov($23);
     L5:;
     $24 = do_mov(v$is_first);
     if (!$24) goto L7;
     $25 = place("file"); $26 = (int32_t)sizeof "file" - 1;
-    f$is_token(v$t, $25, $26); $27 = r$is_token$0;
+    $27 = f$is_token(v$t, $25, $26);
     $24 = do_mov($27);
     L7:;
     $28 = do_mov($24);
     if (!$28) goto L8;
     $29 = do_add(v$t, (1));
     $30 = place("layout"); $31 = (int32_t)sizeof "layout" - 1;
-    f$is_token($29, $30, $31); $32 = r$is_token$0;
+    $32 = f$is_token($29, $30, $31);
     $28 = do_mov($32);
     L8:;
     $33 = do_mov($28);
     if (!$33) goto L9;
     $34 = do_add(v$t, (3));
     $35 = place("{"); $36 = (int32_t)sizeof "{" - 1;
-    f$is_token($34, $35, $36); $37 = r$is_token$0;
+    $37 = f$is_token($34, $35, $36);
     $33 = do_mov($37);
     L9:;
     if (!$33) goto L10;
     $38 = do_add(v$t, (2));
-    f$shape_asked($38); $39 = r$shape_asked$0;
+    $39 = f$shape_asked($38);
     f$write_layout($39);
     goto L6;
     L10:;
     $40 = do_mov(v$is_first);
     if (!$40) goto L11;
     $41 = place("file"); $42 = (int32_t)sizeof "file" - 1;
-    f$is_token(v$t, $41, $42); $43 = r$is_token$0;
+    $43 = f$is_token(v$t, $41, $42);
     $40 = do_mov($43);
     L11:;
     $44 = do_mov($40);
     if (!$44) goto L12;
     $45 = do_add(v$t, (1));
-    f$is_name_token($45); $46 = r$is_name_token$0;
+    $46 = f$is_name_token($45);
     $44 = do_mov($46);
     L12:;
     if (!$44) goto L13;
@@ -6002,22 +5919,22 @@ static void f$unfold_one(void)
     at$file_at((0)) = $50;
     goto L6;
     L13:;
-    f$reads_here(v$t); $51 = r$reads_here$0;
+    $51 = f$reads_here(v$t);
     if (!$51) goto L14;
     $52 = do_add(v$t, (1));
     f$must_be_shape($52);
     $53 = do_add(v$t, (1));
-    f$shape_asked($53); $54 = r$shape_asked$0;
+    $54 = f$shape_asked($53);
     v$s = do_mov($54);
     $55 = do_add(v$t, (2));
     $56 = place("from"); $57 = (int32_t)sizeof "from" - 1;
-    f$is_token($55, $56, $57); $58 = r$is_token$0;
+    $58 = f$is_token($55, $56, $57);
     if (!$58) goto L16;
     $59 = do_add(v$t, (3));
-    f$after_place($59); $60 = r$after_place$0;
+    $60 = f$after_place($59);
     v$after = do_mov($60);
     $61 = place("at"); $62 = (int32_t)sizeof "at" - 1;
-    f$is_token(v$after, $61, $62); $63 = r$is_token$0;
+    $63 = f$is_token(v$after, $61, $62);
     $64 = do_not($63);
     if (!$64) goto L17;
     $65 = place("say where, like: read cut from bytes at 100"); $66 = (int32_t)sizeof "say where, like: read cut from bytes at 100" - 1;
@@ -6032,7 +5949,7 @@ static void f$unfold_one(void)
     $72 = do_add(v$after, (1));
     at$file_at((0)) = $72;
     $73 = at$file_at((0));
-    f$end_of($73); $74 = r$end_of$0;
+    $74 = f$end_of($73);
     $75 = do_mov($74);
     $76 = do_mov((0));
     $77 = do_mov(v$s);
@@ -6042,18 +5959,18 @@ static void f$unfold_one(void)
     goto L15;
     L16:;
     $80 = do_add(v$t, (3));
-    f$end_of($80); $81 = r$end_of$0;
+    $81 = f$end_of($80);
     v$from = do_mov($81);
     $82 = do_add(v$from, (1));
-    f$after_place($82); $83 = r$after_place$0;
+    $83 = f$after_place($82);
     v$after = do_mov($83);
     $84 = place("from"); $85 = (int32_t)sizeof "from" - 1;
-    f$is_token(v$from, $84, $85); $86 = r$is_token$0;
+    $86 = f$is_token(v$from, $84, $85);
     $87 = do_not($86);
     $88 = do_mov($87);
     if ($88) goto L18;
     $89 = place("at"); $90 = (int32_t)sizeof "at" - 1;
-    f$is_token(v$after, $89, $90); $91 = r$is_token$0;
+    $91 = f$is_token(v$after, $89, $90);
     $92 = do_not($91);
     $88 = do_mov($92);
     L18:;
@@ -6082,53 +5999,53 @@ static void f$unfold_one(void)
     goto L6;
     L14:;
     $109 = place("in"); $110 = (int32_t)sizeof "in" - 1;
-    f$is_token(v$t, $109, $110); $111 = r$is_token$0;
+    $111 = f$is_token(v$t, $109, $110);
     $112 = do_mov($111);
     if (!$112) goto L20;
     $113 = do_add(v$t, (1));
     $114 = place("order"); $115 = (int32_t)sizeof "order" - 1;
-    f$is_token($113, $114, $115); $116 = r$is_token$0;
+    $116 = f$is_token($113, $114, $115);
     $112 = do_mov($116);
     L20:;
     $117 = do_mov($112);
     if (!$117) goto L21;
     $118 = do_add(v$t, (2));
-    f$is_name_token($118); $119 = r$is_name_token$0;
+    $119 = f$is_name_token($118);
     $117 = do_mov($119);
     L21:;
     $120 = do_mov($117);
     if (!$120) goto L22;
     $121 = do_add(v$t, (3));
     $122 = place("from"); $123 = (int32_t)sizeof "from" - 1;
-    f$is_token($121, $122, $123); $124 = r$is_token$0;
+    $124 = f$is_token($121, $122, $123);
     $120 = do_mov($124);
     L22:;
     if (!$120) goto L23;
     $125 = do_add(v$t, (2));
     f$must_be_shape($125);
     $126 = do_add(v$t, (4));
-    f$after_place($126); $127 = r$after_place$0;
+    $127 = f$after_place($126);
     v$after = do_mov($127);
     $128 = do_add(v$after, (1));
-    f$end_of($128); $129 = r$end_of$0;
+    $129 = f$end_of($128);
     v$begin_ends = do_mov($129);
     $130 = do_add(v$begin_ends, (1));
-    f$end_of($130); $131 = r$end_of$0;
+    $131 = f$end_of($130);
     v$long_ends = do_mov($131);
     $132 = place("at"); $133 = (int32_t)sizeof "at" - 1;
-    f$is_token(v$after, $132, $133); $134 = r$is_token$0;
+    $134 = f$is_token(v$after, $132, $133);
     $135 = do_not($134);
     $136 = do_mov($135);
     if ($136) goto L24;
     $137 = place("for"); $138 = (int32_t)sizeof "for" - 1;
-    f$is_token(v$begin_ends, $137, $138); $139 = r$is_token$0;
+    $139 = f$is_token(v$begin_ends, $137, $138);
     $140 = do_not($139);
     $136 = do_mov($140);
     L24:;
     $141 = do_mov($136);
     if ($141) goto L25;
     $142 = place("as"); $143 = (int32_t)sizeof "as" - 1;
-    f$is_token(v$long_ends, $142, $143); $144 = r$is_token$0;
+    $144 = f$is_token(v$long_ends, $142, $143);
     $145 = do_not($144);
     $141 = do_mov($145);
     L25:;
@@ -6143,7 +6060,7 @@ static void f$unfold_one(void)
     $151 = do_add(v$after, (1));
     at$file_at((0)) = $151;
     $152 = do_add(v$t, (2));
-    f$shape_asked($152); $153 = r$shape_asked$0;
+    $153 = f$shape_asked($152);
     $154 = do_add(v$t, (4));
     $155 = do_sub(v$after, v$t);
     $156 = do_sub($155, (4));
@@ -6159,21 +6076,21 @@ static void f$unfold_one(void)
     $163 = do_mov($162);
     if (!$163) goto L27;
     $164 = place("as"); $165 = (int32_t)sizeof "as" - 1;
-    f$is_token(v$added, $164, $165); $166 = r$is_token$0;
+    $166 = f$is_token(v$added, $164, $165);
     $163 = do_mov($166);
     L27:;
     $167 = do_mov($163);
     if (!$167) goto L28;
     $168 = do_add(v$added, (2));
     $169 = place("to"); $170 = (int32_t)sizeof "to" - 1;
-    f$is_token($168, $169, $170); $171 = r$is_token$0;
+    $171 = f$is_token($168, $169, $170);
     $167 = do_mov($171);
     L28:;
     if (!$167) goto L29;
     $172 = do_add(v$added, (1));
     f$must_be_shape($172);
     $173 = do_add(v$added, (1));
-    f$shape_asked($173); $174 = r$shape_asked$0;
+    $174 = f$shape_asked($173);
     v$s = do_mov($174);
     $175 = place("in_file_added_"); $176 = (int32_t)sizeof "in_file_added_" - 1;
     f$put($175, $176);
@@ -6184,7 +6101,7 @@ static void f$unfold_one(void)
     at$file_at((0)) = $179;
     $180 = do_add(v$added, (3));
     $181 = do_add(v$added, (3));
-    f$after_place($181); $182 = r$after_place$0;
+    $182 = f$after_place($181);
     $183 = do_sub($182, v$added);
     $184 = do_sub($183, (3));
     $185 = do_mov(v$added);
@@ -6205,13 +6122,13 @@ static void f$unfold_one(void)
     L30:;
     f$put_token(v$t);
     $193 = place("."); $194 = (int32_t)sizeof "." - 1;
-    f$is_token(v$t, $193, $194); $195 = r$is_token$0;
+    $195 = f$is_token(v$t, $193, $194);
     $196 = do_not($195);
     $197 = do_mov($196);
     if (!$197) goto L31;
     $198 = do_add(v$t, (1));
     $199 = place("."); $200 = (int32_t)sizeof "." - 1;
-    f$is_token($198, $199, $200); $201 = r$is_token$0;
+    $201 = f$is_token($198, $199, $200);
     $202 = do_not($201);
     $197 = do_mov($202);
     L31:;
@@ -6222,10 +6139,10 @@ static void f$unfold_one(void)
     $205 = do_add(v$t, (1));
     at$file_at((0)) = $205;
     L6:;
-    return;
+    return ;
 }
 
-static void f$has_files(void)
+static int32_t f$has_files(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -6288,28 +6205,28 @@ static void f$has_files(void)
     L4:;
     if (!$5) goto L2;
     $7 = place("file"); $8 = (int32_t)sizeof "file" - 1;
-    f$is_token(v$t, $7, $8); $9 = r$is_token$0;
+    $9 = f$is_token(v$t, $7, $8);
     $10 = do_mov($9);
     if (!$10) goto L5;
     $11 = do_add(v$t, (1));
     $12 = place("layout"); $13 = (int32_t)sizeof "layout" - 1;
-    f$is_token($11, $12, $13); $14 = r$is_token$0;
+    $14 = f$is_token($11, $12, $13);
     $10 = do_mov($14);
     L5:;
     $15 = do_mov($10);
     if ($15) goto L6;
-    f$reads_here(v$t); $16 = r$reads_here$0;
+    $16 = f$reads_here(v$t);
     $15 = do_mov($16);
     L6:;
     $17 = do_mov($15);
     if ($17) goto L7;
     $18 = place("as"); $19 = (int32_t)sizeof "as" - 1;
-    f$is_token(v$t, $18, $19); $20 = r$is_token$0;
+    $20 = f$is_token(v$t, $18, $19);
     $21 = do_mov($20);
     if (!$21) goto L8;
     $22 = do_add(v$t, (2));
     $23 = place("to"); $24 = (int32_t)sizeof "to" - 1;
-    f$is_token($22, $23, $24); $25 = r$is_token$0;
+    $25 = f$is_token($22, $23, $24);
     $21 = do_mov($25);
     L8:;
     $17 = do_mov($21);
@@ -6317,12 +6234,12 @@ static void f$has_files(void)
     $26 = do_mov($17);
     if ($26) goto L9;
     $27 = place("order"); $28 = (int32_t)sizeof "order" - 1;
-    f$is_token(v$t, $27, $28); $29 = r$is_token$0;
+    $29 = f$is_token(v$t, $27, $28);
     $30 = do_mov($29);
     if (!$30) goto L10;
     $31 = do_add(v$t, (2));
     $32 = place("from"); $33 = (int32_t)sizeof "from" - 1;
-    f$is_token($31, $32, $33); $34 = r$is_token$0;
+    $34 = f$is_token($31, $32, $33);
     $30 = do_mov($34);
     L10:;
     $26 = do_mov($30);
@@ -6336,7 +6253,7 @@ static void f$has_files(void)
     $36 = do_lt($1, $35);
     if ($36) goto L1;
     L3:;
-    r$has_files$0 = v$found; return;
+    return v$found;
 }
 
 static void f$unfold_files(void)
@@ -6404,7 +6321,7 @@ static void f$unfold_files(void)
     $2 = do_ne($1, (8));
     $3 = do_mov($2);
     if (!$3) goto L1;
-    f$has_files(); $4 = r$has_files$0;
+    $4 = f$has_files();
     $3 = do_mov($4);
     L1:;
     if (!$3) goto L2;
@@ -6522,7 +6439,7 @@ static void f$unfold_files(void)
     L16:;
     L9:;
     L2:;
-    return;
+    return ;
 }
 
 static void f$put_for(int32_t v$group, int32_t v$place, int32_t v$half, int32_t v$most, int32_t v$from)
@@ -6614,14 +6531,14 @@ static void f$put_for(int32_t v$group, int32_t v$place, int32_t v$half, int32_t 
     $1 = do_add($1, (1));
     goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$put_row(int32_t v$words$start, int32_t v$words$count)
 {
     f$put(v$words$start, v$words$count);
     full(1, n$unfolded, room$unfolded, "unfolded", 1133); at$unfolded(n$unfolded) = (10); n$unfolded++;
-    return;
+    return ;
 }
 
 static void f$read_the_rest(int32_t v$from)
@@ -6693,7 +6610,7 @@ static void f$read_the_rest(int32_t v$from)
     $11 = do_add($11, (1));
     goto L5;
     L6:;
-    return;
+    return ;
 }
 
 static void f$write_shapes(void)
@@ -6739,7 +6656,7 @@ static void f$write_shapes(void)
     f$put_row($17, $18);
     $19 = place("bool is_deep }"); $20 = (int32_t)sizeof "bool is_deep }" - 1;
     f$put_row($19, $20);
-    return;
+    return ;
 }
 
 static void f$write_helpers(void)
@@ -6792,7 +6709,7 @@ static void f$write_helpers(void)
     f$put_row($21, $22);
     $23 = place("return cell }"); $24 = (int32_t)sizeof "return cell }" - 1;
     f$put_row($23, $24);
-    return;
+    return ;
 }
 
 static void f$write_search(void)
@@ -6961,7 +6878,7 @@ static void f$write_search(void)
     f$put_row($79, $80);
     $81 = place("}"); $82 = (int32_t)sizeof "}" - 1;
     f$put_row($81, $82);
-    return;
+    return ;
 }
 
 static void f$write_answer(void)
@@ -7142,7 +7059,7 @@ static void f$write_answer(void)
     f$put_row($85, $86);
     $87 = place("}"); $88 = (int32_t)sizeof "}" - 1;
     f$put_row($87, $88);
-    return;
+    return ;
 }
 
 static void f$add_touching(void)
@@ -7243,7 +7160,7 @@ static void f$add_touching(void)
     $14 = do_mov($13);
     if ($14) goto L5;
     $15 = place("{"); $16 = (int32_t)sizeof "{" - 1;
-    f$is_token(v$i, $15, $16); $17 = r$is_token$0;
+    $17 = f$is_token(v$i, $15, $16);
     $14 = do_mov($17);
     L5:;
     if (!$14) goto L6;
@@ -7251,11 +7168,11 @@ static void f$add_touching(void)
     v$line = do_mov($18);
     L6:;
     $19 = place("file"); $20 = (int32_t)sizeof "file" - 1;
-    f$is_token(v$i, $19, $20); $21 = r$is_token$0;
+    $21 = f$is_token(v$i, $19, $20);
     $22 = do_mov($21);
     if (!$22) goto L7;
     $23 = do_add(v$i, (1));
-    f$is_name_token($23); $24 = r$is_name_token$0;
+    $24 = f$is_name_token($23);
     $22 = do_mov($24);
     L7:;
     $25 = do_mov($22);
@@ -7268,19 +7185,19 @@ static void f$add_touching(void)
     v$file = do_mov($27);
     L9:;
     $28 = place("touching"); $29 = (int32_t)sizeof "touching" - 1;
-    f$is_token(v$i, $28, $29); $30 = r$is_token$0;
+    $30 = f$is_token(v$i, $28, $29);
     $31 = do_mov($30);
     if (!$31) goto L10;
     $32 = do_add(v$i, (1));
     $33 = place("by"); $34 = (int32_t)sizeof "by" - 1;
-    f$is_token($32, $33, $34); $35 = r$is_token$0;
+    $35 = f$is_token($32, $33, $34);
     $31 = do_mov($35);
     L10:;
     $36 = do_mov($31);
     if (!$36) goto L11;
     $37 = do_add(v$line, (1));
     $38 = place("="); $39 = (int32_t)sizeof "=" - 1;
-    f$is_token($37, $38, $39); $40 = r$is_token$0;
+    $40 = f$is_token($37, $38, $39);
     $36 = do_mov($40);
     L11:;
     if (!$36) goto L12;
@@ -7312,7 +7229,7 @@ static void f$add_touching(void)
     $52 = do_add(v$line, (2));
     v$most = do_mov($52);
     $53 = place("room"); $54 = (int32_t)sizeof "room" - 1;
-    f$is_token(v$most, $53, $54); $55 = r$is_token$0;
+    $55 = f$is_token(v$most, $53, $54);
     if (!$55) goto L16;
     $56 = do_add(v$most, (2));
     v$most = do_mov($56);
@@ -7330,10 +7247,1647 @@ static void f$add_touching(void)
     f$read_the_rest(v$begin);
     L17:;
     L2:;
-    return;
+    return ;
 }
 
-static void f$is_plain_def(int32_t v$t, int32_t v$name$start, int32_t v$name$count)
+static void f$fresh_word(int32_t v$word$start, int32_t v$word$count, int32_t v$kind, int32_t v$line)
+{
+    int32_t $1 = 0;
+    int32_t $2 = 0;
+    int32_t $3 = 0;
+    int32_t $4 = 0;
+    int32_t $5 = 0;
+    $1 = n$source;
+    $2 = do_mov(v$kind);
+    $3 = do_mov($1);
+    $4 = do_mov(v$word$count);
+    $5 = do_mov(v$line);
+    full(1, n$later, room$later, "later", 1332); at$later$kind(n$later) = $2; at$later$start(n$later) = $3; at$later$length(n$later) = $4; at$later$line(n$later) = $5; n$later++;
+    full(v$word$count, n$source, room$source, "source", 1333); memmove(m$source + n$source, at_place(v$word$start), (size_t)v$word$count); n$source += v$word$count;
+    return ;
+}
+
+static void f$picked_name(int32_t v$before$start, int32_t v$before$count, int32_t v$number, int32_t v$line)
+{
+    int32_t $1 = 0;
+    int32_t $2 = 0;
+    int32_t $3 = 0;
+    int32_t $4 = 0;
+    int32_t $5 = 0;
+    int32_t $6 = 0;
+    int32_t $7 = 0;
+    int32_t $8 = 0;
+    int32_t $9 = 0;
+    int32_t $10 = 0;
+    int32_t $11 = 0;
+    int32_t $12 = 0;
+    int32_t $13 = 0;
+    int32_t $14 = 0;
+    int32_t $15 = 0;
+    int32_t $16 = 0;
+    int32_t v$begin = 0;
+    int32_t v$size = 0;
+    $1 = n$source;
+    v$begin = do_mov($1);
+    full(v$before$count, n$source, room$source, "source", 1339); memmove(m$source + n$source, at_place(v$before$start), (size_t)v$before$count); n$source += v$before$count;
+    v$size = do_mov((1));
+    L1:;
+    $2 = do_div(v$number, v$size, 1341);
+    $3 = do_lt($2, (10));
+    if ($3) goto L2;
+    $4 = do_mul(v$size, (10));
+    v$size = do_mov($4);
+    goto L1;
+    L2:;
+    L3:;
+    $5 = do_eq(v$size, (0));
+    if ($5) goto L4;
+    $6 = do_div(v$number, v$size, 1343);
+    $7 = do_rest($6, (10), 1343);
+    $8 = do_add((48), $7);
+    $9 = do_byte($8);
+    full(1, n$source, room$source, "source", 1343); at$source(n$source) = $9; n$source++;
+    $10 = do_div(v$size, (10), 1344);
+    v$size = do_mov($10);
+    goto L3;
+    L4:;
+    $11 = n$source;
+    $12 = do_sub($11, v$begin);
+    $13 = do_mov((1));
+    $14 = do_mov(v$begin);
+    $15 = do_mov($12);
+    $16 = do_mov(v$line);
+    full(1, n$later, room$later, "later", 1346); at$later$kind(n$later) = $13; at$later$start(n$later) = $14; at$later$length(n$later) = $15; at$later$line(n$later) = $16; n$later++;
+    return ;
+}
+
+static int32_t f$held_is(int32_t v$k, int32_t v$word$start, int32_t v$word$count)
+{
+    int32_t $1 = 0;
+    int32_t $2 = 0;
+    int32_t $3 = 0;
+    int32_t $4 = 0;
+    int32_t $5 = 0;
+    int32_t $6 = 0;
+    int32_t $7 = 0;
+    int32_t $8 = 0;
+    int32_t $9 = 0;
+    int32_t $10 = 0;
+    int32_t v$good = 0;
+    $1 = n$held;
+    $2 = do_lt(v$k, $1);
+    v$good = do_mov($2);
+    if (!v$good) goto L1;
+    check(v$k, n$held, "held", 1351);
+    $3 = at$held$kind(v$k);
+    $4 = do_ne($3, (5));
+    $5 = do_mov($4);
+    if (!$5) goto L2;
+    check(v$k, n$held, "held", 1351);
+    $6 = at$held$start(v$k);
+    check(v$k, n$held, "held", 1351);
+    $7 = at$held$length(v$k);
+    inside_part($6, $7, n$source, "source", 1351); $8 = place(m$source + $6); $9 = $7;
+    $10 = do_sametext($8, $9, v$word$start, v$word$count);
+    $5 = do_mov($10);
+    L2:;
+    v$good = do_mov($5);
+    L1:;
+    return v$good;
+}
+
+static int32_t f$is_begin_of_row(int32_t v$i)
+{
+    int32_t $1 = 0;
+    int32_t $2 = 0;
+    int32_t $3 = 0;
+    int32_t $4 = 0;
+    int32_t $5 = 0;
+    int32_t $6 = 0;
+    int32_t $7 = 0;
+    int32_t $8 = 0;
+    int32_t $9 = 0;
+    int32_t $10 = 0;
+    int32_t $11 = 0;
+    int32_t $12 = 0;
+    int32_t v$before = 0;
+    int32_t v$good = 0;
+    $1 = do_sub(v$i, (1));
+    v$before = do_mov($1);
+    $2 = do_lt((0), v$i);
+    v$good = do_mov($2);
+    if (!v$good) goto L1;
+    $3 = place("{"); $4 = (int32_t)sizeof "{" - 1;
+    $5 = f$is_token(v$before, $3, $4);
+    $6 = do_mov($5);
+    if ($6) goto L2;
+    $7 = place(","); $8 = (int32_t)sizeof "," - 1;
+    $9 = f$is_token(v$before, $7, $8);
+    $6 = do_mov($9);
+    L2:;
+    $10 = do_mov($6);
+    if ($10) goto L3;
+    check(v$before, n$tokens, "tokens", 1358);
+    $11 = at$tokens$kind(v$before);
+    $12 = do_eq($11, (7));
+    $10 = do_mov($12);
+    L3:;
+    v$good = do_mov($10);
+    L1:;
+    return v$good;
+}
+
+static int32_t f$type_of_field(int32_t v$type, int32_t v$name)
+{
+    int32_t $1 = 0;
+    int32_t $2 = 0;
+    int32_t $3 = 0;
+    int32_t $4 = 0;
+    int32_t $5 = 0;
+    int32_t $6 = 0;
+    int32_t $7 = 0;
+    int32_t $8 = 0;
+    int32_t $9 = 0;
+    int32_t $10 = 0;
+    int32_t $11 = 0;
+    int32_t $12 = 0;
+    int32_t $13 = 0;
+    int32_t $14 = 0;
+    int32_t $15 = 0;
+    int32_t $16 = 0;
+    int32_t $17 = 0;
+    int32_t $18 = 0;
+    int32_t $19 = 0;
+    int32_t $20 = 0;
+    int32_t $21 = 0;
+    int32_t $22 = 0;
+    int32_t $23 = 0;
+    int32_t $24 = 0;
+    int32_t $25 = 0;
+    int32_t $26 = 0;
+    int32_t $27 = 0;
+    int32_t $28 = 0;
+    int32_t $29 = 0;
+    int32_t $30 = 0;
+    int32_t $31 = 0;
+    int32_t $32 = 0;
+    int32_t $33 = 0;
+    int32_t $34 = 0;
+    int32_t $35 = 0;
+    int32_t $36 = 0;
+    int32_t $37 = 0;
+    int32_t $38 = 0;
+    int32_t $39 = 0;
+    int32_t $40 = 0;
+    int32_t $41 = 0;
+    int32_t $42 = 0;
+    int32_t $43 = 0;
+    int32_t $44 = 0;
+    int32_t $45 = 0;
+    int32_t $46 = 0;
+    int32_t $47 = 0;
+    int32_t $48 = 0;
+    int32_t $49 = 0;
+    int32_t $50 = 0;
+    int32_t $51 = 0;
+    int32_t $52 = 0;
+    int32_t $53 = 0;
+    int32_t $54 = 0;
+    int32_t $55 = 0;
+    int32_t $56 = 0;
+    int32_t $57 = 0;
+    int32_t $58 = 0;
+    int32_t $59 = 0;
+    int32_t v$found = 0;
+    int32_t v$is_vector = 0;
+    int32_t v$depth = 0;
+    int32_t v$is_here = 0;
+    int32_t v$one$kind = 0;
+    int32_t v$one$start = 0;
+    int32_t v$one$length = 0;
+    int32_t v$one$line = 0;
+    int32_t v$i = 0;
+    v$found = do_mov((-1));
+    $1 = place("vec3"); $2 = (int32_t)sizeof "vec3" - 1;
+    $3 = f$is_token(v$type, $1, $2);
+    $4 = do_mov($3);
+    if ($4) goto L1;
+    $5 = place("vec4"); $6 = (int32_t)sizeof "vec4" - 1;
+    $7 = f$is_token(v$type, $5, $6);
+    $4 = do_mov($7);
+    L1:;
+    v$is_vector = do_mov($4);
+    $8 = do_mov(v$is_vector);
+    if (!$8) goto L2;
+    $9 = place("x"); $10 = (int32_t)sizeof "x" - 1;
+    $11 = f$is_token(v$name, $9, $10);
+    $12 = do_mov($11);
+    if ($12) goto L3;
+    $13 = place("y"); $14 = (int32_t)sizeof "y" - 1;
+    $15 = f$is_token(v$name, $13, $14);
+    $12 = do_mov($15);
+    L3:;
+    $16 = do_mov($12);
+    if ($16) goto L4;
+    $17 = place("z"); $18 = (int32_t)sizeof "z" - 1;
+    $19 = f$is_token(v$name, $17, $18);
+    $16 = do_mov($19);
+    L4:;
+    $20 = do_mov($16);
+    if ($20) goto L5;
+    $21 = place("w"); $22 = (int32_t)sizeof "w" - 1;
+    $23 = f$is_token(v$name, $21, $22);
+    $24 = do_mov($23);
+    if (!$24) goto L6;
+    $25 = place("vec4"); $26 = (int32_t)sizeof "vec4" - 1;
+    $27 = f$is_token(v$type, $25, $26);
+    $24 = do_mov($27);
+    L6:;
+    $20 = do_mov($24);
+    L5:;
+    $8 = do_mov($20);
+    L2:;
+    if (!$8) goto L7;
+    v$found = do_mov((-2));
+    L7:;
+    v$depth = do_mov((0));
+    v$is_here = do_mov((0));
+    $28 = do_mov((0));
+    $29 = n$tokens;
+    $30 = do_lt($28, $29);
+    if (!$30) goto L10;
+    L8:;
+    v$one$kind = at$tokens$kind($28);
+    v$one$start = at$tokens$start($28);
+    v$one$length = at$tokens$length($28);
+    v$one$line = at$tokens$line($28);
+    v$i = do_mov($28);
+    $31 = do_ne(v$one$kind, (5));
+    if (!$31) goto L9;
+    $32 = do_eq(v$depth, (0));
+    $33 = do_mov($32);
+    if (!$33) goto L11;
+    $34 = place("layout"); $35 = (int32_t)sizeof "layout" - 1;
+    $36 = f$is_token(v$i, $34, $35);
+    $33 = do_mov($36);
+    L11:;
+    if (!$33) goto L12;
+    $37 = do_add(v$i, (1));
+    $38 = f$same_word($37, v$type);
+    v$is_here = do_mov($38);
+    L12:;
+    $39 = place("{"); $40 = (int32_t)sizeof "{" - 1;
+    $41 = f$is_token(v$i, $39, $40);
+    if (!$41) goto L13;
+    $42 = do_add(v$depth, (1));
+    v$depth = do_mov($42);
+    L13:;
+    $43 = place("}"); $44 = (int32_t)sizeof "}" - 1;
+    $45 = f$is_token(v$i, $43, $44);
+    if (!$45) goto L14;
+    $46 = do_sub(v$depth, (1));
+    v$depth = do_mov($46);
+    L14:;
+    $47 = do_eq(v$depth, (1));
+    $48 = do_mov($47);
+    if (!$48) goto L15;
+    $48 = do_mov(v$is_here);
+    L15:;
+    $49 = do_mov($48);
+    if (!$49) goto L16;
+    $50 = f$is_begin_of_row(v$i);
+    $49 = do_mov($50);
+    L16:;
+    $51 = do_mov($49);
+    if (!$51) goto L17;
+    $52 = f$is_name_token(v$i);
+    $51 = do_mov($52);
+    L17:;
+    $53 = do_mov($51);
+    if (!$53) goto L18;
+    $54 = do_add(v$i, (1));
+    $55 = f$is_name_token($54);
+    $53 = do_mov($55);
+    L18:;
+    if (!$53) goto L19;
+    $56 = do_add(v$i, (1));
+    $57 = f$same_word($56, v$name);
+    if (!$57) goto L20;
+    v$found = do_mov(v$i);
+    L20:;
+    L19:;
+    L9:;
+    $28 = do_add($28, (1));
+    $58 = n$tokens;
+    $59 = do_lt($28, $58);
+    if ($59) goto L8;
+    L10:;
+    return v$found;
+}
+
+static int32_t f$made_at(int32_t v$file, int32_t v$name)
+{
+    int32_t $1 = 0;
+    int32_t $2 = 0;
+    int32_t $3 = 0;
+    int32_t $4 = 0;
+    int32_t $5 = 0;
+    int32_t $6 = 0;
+    int32_t $7 = 0;
+    int32_t $8 = 0;
+    int32_t $9 = 0;
+    int32_t $10 = 0;
+    int32_t $11 = 0;
+    int32_t $12 = 0;
+    int32_t $13 = 0;
+    int32_t $14 = 0;
+    int32_t $15 = 0;
+    int32_t $16 = 0;
+    int32_t $17 = 0;
+    int32_t $18 = 0;
+    int32_t $19 = 0;
+    int32_t $20 = 0;
+    int32_t $21 = 0;
+    int32_t $22 = 0;
+    int32_t $23 = 0;
+    int32_t $24 = 0;
+    int32_t $25 = 0;
+    int32_t $26 = 0;
+    int32_t $27 = 0;
+    int32_t $28 = 0;
+    int32_t $29 = 0;
+    int32_t $30 = 0;
+    int32_t $31 = 0;
+    int32_t $32 = 0;
+    int32_t $33 = 0;
+    int32_t $34 = 0;
+    int32_t $35 = 0;
+    int32_t $36 = 0;
+    int32_t $37 = 0;
+    int32_t $38 = 0;
+    int32_t $39 = 0;
+    int32_t $40 = 0;
+    int32_t $41 = 0;
+    int32_t $42 = 0;
+    int32_t $43 = 0;
+    int32_t $44 = 0;
+    int32_t $45 = 0;
+    int32_t $46 = 0;
+    int32_t $47 = 0;
+    int32_t $48 = 0;
+    int32_t $49 = 0;
+    int32_t $50 = 0;
+    int32_t $51 = 0;
+    int32_t $52 = 0;
+    int32_t $53 = 0;
+    int32_t $54 = 0;
+    int32_t $55 = 0;
+    int32_t $56 = 0;
+    int32_t $57 = 0;
+    int32_t $58 = 0;
+    int32_t $59 = 0;
+    int32_t $60 = 0;
+    int32_t $61 = 0;
+    int32_t $62 = 0;
+    int32_t $63 = 0;
+    int32_t $64 = 0;
+    int32_t $65 = 0;
+    int32_t $66 = 0;
+    int32_t v$found = 0;
+    int32_t v$depth = 0;
+    int32_t v$is_memory = 0;
+    int32_t v$is_right = 0;
+    int32_t v$one$kind = 0;
+    int32_t v$one$start = 0;
+    int32_t v$one$length = 0;
+    int32_t v$one$line = 0;
+    int32_t v$i = 0;
+    int32_t v$many = 0;
+    v$found = do_mov((-1));
+    v$depth = do_mov((0));
+    v$is_memory = do_mov((0));
+    $1 = do_lt(v$file, (0));
+    v$is_right = do_mov($1);
+    $2 = do_mov((0));
+    $3 = n$tokens;
+    $4 = do_lt($2, $3);
+    if (!$4) goto L3;
+    L1:;
+    v$one$kind = at$tokens$kind($2);
+    v$one$start = at$tokens$start($2);
+    v$one$length = at$tokens$length($2);
+    v$one$line = at$tokens$line($2);
+    v$i = do_mov($2);
+    $5 = do_ne(v$one$kind, (5));
+    if (!$5) goto L2;
+    $6 = do_eq(v$depth, (0));
+    $7 = do_mov($6);
+    if (!$7) goto L4;
+    $8 = place("file"); $9 = (int32_t)sizeof "file" - 1;
+    $10 = f$is_token(v$i, $8, $9);
+    $7 = do_mov($10);
+    L4:;
+    $11 = do_mov($7);
+    if (!$11) goto L5;
+    $12 = do_add(v$i, (1));
+    $13 = f$is_name_token($12);
+    $11 = do_mov($13);
+    L5:;
+    $14 = do_mov($11);
+    if (!$14) goto L6;
+    $15 = do_add(v$i, (1));
+    $16 = place("layout"); $17 = (int32_t)sizeof "layout" - 1;
+    $18 = f$is_token($15, $16, $17);
+    $19 = do_not($18);
+    $14 = do_mov($19);
+    L6:;
+    if (!$14) goto L7;
+    v$is_right = do_mov((0));
+    $20 = do_le((0), v$file);
+    if (!$20) goto L8;
+    $21 = do_add(v$i, (1));
+    $22 = f$same_word($21, v$file);
+    v$is_right = do_mov($22);
+    L8:;
+    $23 = do_lt(v$file, (0));
+    if (!$23) goto L9;
+    $24 = do_add(v$i, (1));
+    $25 = place("main"); $26 = (int32_t)sizeof "main" - 1;
+    $27 = f$is_token($24, $25, $26);
+    v$is_right = do_mov($27);
+    L9:;
+    L7:;
+    $28 = do_eq(v$depth, (0));
+    $29 = do_mov($28);
+    if (!$29) goto L10;
+    $30 = place("memory"); $31 = (int32_t)sizeof "memory" - 1;
+    $32 = f$is_token(v$i, $30, $31);
+    $29 = do_mov($32);
+    L10:;
+    if (!$29) goto L11;
+    v$is_memory = do_mov((1));
+    L11:;
+    $33 = place("{"); $34 = (int32_t)sizeof "{" - 1;
+    $35 = f$is_token(v$i, $33, $34);
+    if (!$35) goto L12;
+    $36 = do_add(v$depth, (1));
+    v$depth = do_mov($36);
+    L12:;
+    $37 = place("}"); $38 = (int32_t)sizeof "}" - 1;
+    $39 = f$is_token(v$i, $37, $38);
+    if (!$39) goto L13;
+    $40 = do_sub(v$depth, (1));
+    v$depth = do_mov($40);
+    $41 = do_eq(v$depth, (0));
+    if (!$41) goto L14;
+    v$is_memory = do_mov((0));
+    L14:;
+    L13:;
+    $42 = do_eq(v$depth, (1));
+    $43 = do_mov($42);
+    if (!$43) goto L15;
+    $43 = do_mov(v$is_memory);
+    L15:;
+    $44 = do_mov($43);
+    if (!$44) goto L16;
+    $44 = do_mov(v$is_right);
+    L16:;
+    $45 = do_mov($44);
+    if (!$45) goto L17;
+    $46 = f$is_name_token(v$i);
+    $45 = do_mov($46);
+    L17:;
+    $47 = do_mov($45);
+    if (!$47) goto L18;
+    $48 = do_add(v$i, (1));
+    $49 = place("="); $50 = (int32_t)sizeof "=" - 1;
+    $51 = f$is_token($48, $49, $50);
+    $47 = do_mov($51);
+    L18:;
+    if (!$47) goto L19;
+    $52 = do_add(v$i, (2));
+    v$many = do_mov($52);
+    $53 = place("room"); $54 = (int32_t)sizeof "room" - 1;
+    $55 = f$is_token(v$many, $53, $54);
+    $56 = do_mov($55);
+    if ($56) goto L20;
+    $57 = place("inbox"); $58 = (int32_t)sizeof "inbox" - 1;
+    $59 = f$is_token(v$many, $57, $58);
+    $56 = do_mov($59);
+    L20:;
+    if (!$56) goto L21;
+    $60 = do_add(v$many, (2));
+    v$many = do_mov($60);
+    L21:;
+    $61 = f$same_word(v$i, v$name);
+    $62 = do_mov($61);
+    if (!$62) goto L22;
+    check(v$many, n$tokens, "tokens", 1400);
+    $63 = at$tokens$kind(v$many);
+    $64 = do_eq($63, (3));
+    $62 = do_mov($64);
+    L22:;
+    if (!$62) goto L23;
+    v$found = do_mov(v$i);
+    L23:;
+    L19:;
+    L2:;
+    $2 = do_add($2, (1));
+    $65 = n$tokens;
+    $66 = do_lt($2, $65);
+    if ($66) goto L1;
+    L3:;
+    return v$found;
+}
+
+static int32_t f$many_of(int32_t v$made)
+{
+    int32_t $1 = 0;
+    int32_t $2 = 0;
+    int32_t $3 = 0;
+    int32_t $4 = 0;
+    int32_t $5 = 0;
+    int32_t $6 = 0;
+    int32_t $7 = 0;
+    int32_t $8 = 0;
+    int32_t $9 = 0;
+    int32_t v$many = 0;
+    $1 = do_add(v$made, (2));
+    v$many = do_mov($1);
+    $2 = place("room"); $3 = (int32_t)sizeof "room" - 1;
+    $4 = f$is_token(v$many, $2, $3);
+    $5 = do_mov($4);
+    if ($5) goto L1;
+    $6 = place("inbox"); $7 = (int32_t)sizeof "inbox" - 1;
+    $8 = f$is_token(v$many, $6, $7);
+    $5 = do_mov($8);
+    L1:;
+    if (!$5) goto L2;
+    $9 = do_add(v$many, (2));
+    v$many = do_mov($9);
+    L2:;
+    return v$many;
+}
+
+static void f$find_what(int32_t v$at)
+{
+    int32_t $1 = 0;
+    int32_t $2 = 0;
+    int32_t $3 = 0;
+    int32_t $4 = 0;
+    int32_t $5 = 0;
+    int32_t $6 = 0;
+    int32_t $7 = 0;
+    int32_t $8 = 0;
+    int32_t $9 = 0;
+    int32_t $10 = 0;
+    int32_t $11 = 0;
+    int32_t $12 = 0;
+    int32_t $13 = 0;
+    int32_t $14 = 0;
+    int32_t $15 = 0;
+    int32_t $16 = 0;
+    int32_t $17 = 0;
+    int32_t $18 = 0;
+    int32_t $19 = 0;
+    int32_t $20 = 0;
+    int32_t $21 = 0;
+    int32_t $22 = 0;
+    int32_t $23 = 0;
+    int32_t $24 = 0;
+    int32_t $25 = 0;
+    int32_t $26 = 0;
+    int32_t $27 = 0;
+    int32_t v$more = 0;
+    int32_t v$before = 0;
+    at$pick$first((0)) = v$at;
+    v$more = do_mov((1));
+    L1:;
+    $1 = do_not(v$more);
+    if ($1) goto L2;
+    $2 = at$pick$first((0));
+    $3 = do_sub($2, (1));
+    v$before = do_mov($3);
+    $4 = f$is_name_token(v$before);
+    $5 = do_mov($4);
+    if ($5) goto L3;
+    $6 = place("."); $7 = (int32_t)sizeof "." - 1;
+    $8 = f$is_token(v$before, $6, $7);
+    $5 = do_mov($8);
+    L3:;
+    v$more = do_mov($5);
+    if (!v$more) goto L4;
+    at$pick$first((0)) = v$before;
+    L4:;
+    goto L1;
+    L2:;
+    at$pick$group((0)) = (-1);
+    $9 = at$pick$first((0));
+    $10 = do_lt($9, v$at);
+    if (!$10) goto L5;
+    $11 = at$pick$file((0));
+    $12 = at$pick$first((0));
+    $13 = f$made_at($11, $12);
+    at$pick$group((0)) = $13;
+    $14 = at$pick$first((0));
+    $15 = do_add($14, (1));
+    at$pick$fields((0)) = $15;
+    $16 = at$pick$group((0));
+    $17 = do_lt($16, (0));
+    $18 = do_mov($17);
+    if (!$18) goto L6;
+    $19 = at$pick$first((0));
+    $20 = do_add($19, (2));
+    $21 = do_lt($20, v$at);
+    $18 = do_mov($21);
+    L6:;
+    if (!$18) goto L7;
+    $22 = at$pick$first((0));
+    $23 = at$pick$first((0));
+    $24 = do_add($23, (2));
+    $25 = f$made_at($22, $24);
+    at$pick$group((0)) = $25;
+    $26 = at$pick$first((0));
+    $27 = do_add($26, (3));
+    at$pick$fields((0)) = $27;
+    L7:;
+    L5:;
+    return ;
+}
+
+static int32_t f$is_about_one(int32_t v$i, int32_t v$size)
+{
+    int32_t $1 = 0;
+    int32_t $2 = 0;
+    int32_t $3 = 0;
+    int32_t $4 = 0;
+    int32_t $5 = 0;
+    int32_t $6 = 0;
+    int32_t $7 = 0;
+    int32_t $8 = 0;
+    int32_t $9 = 0;
+    int32_t $10 = 0;
+    int32_t $11 = 0;
+    int32_t $12 = 0;
+    int32_t $13 = 0;
+    int32_t $14 = 0;
+    int32_t $15 = 0;
+    int32_t $16 = 0;
+    int32_t $17 = 0;
+    int32_t $18 = 0;
+    int32_t $19 = 0;
+    int32_t $20 = 0;
+    int32_t $21 = 0;
+    int32_t $22 = 0;
+    int32_t $23 = 0;
+    int32_t $24 = 0;
+    int32_t $25 = 0;
+    int32_t v$good = 0;
+    int32_t v$k = 0;
+    int32_t v$n = 0;
+    $1 = f$is_name_token(v$i);
+    $2 = do_mov($1);
+    if (!$2) goto L1;
+    $3 = do_sub(v$i, (1));
+    $4 = place("."); $5 = (int32_t)sizeof "." - 1;
+    $6 = f$is_token($3, $4, $5);
+    $7 = do_not($6);
+    $2 = do_mov($7);
+    L1:;
+    v$good = do_mov($2);
+    $8 = do_mov((0));
+    $9 = do_mov(v$size);
+    $10 = do_lt($8, $9);
+    if (!$10) goto L3;
+    L2:;
+    v$k = do_mov($8);
+    $11 = do_add(v$i, v$k);
+    $12 = at$pick$first((0));
+    $13 = do_add($12, v$k);
+    $14 = f$same_word($11, $13);
+    $15 = do_not($14);
+    if (!$15) goto L4;
+    v$good = do_mov((0));
+    L4:;
+    $8 = do_add($8, (1));
+    $16 = do_lt($8, $9);
+    if ($16) goto L2;
+    L3:;
+    $17 = do_add(v$i, v$size);
+    v$n = do_mov($17);
+    $18 = do_mov(v$good);
+    if (!$18) goto L5;
+    $19 = place("."); $20 = (int32_t)sizeof "." - 1;
+    $21 = f$is_token(v$n, $19, $20);
+    $18 = do_mov($21);
+    L5:;
+    if (!$18) goto L6;
+    $22 = at$pick$type((0));
+    $23 = do_add(v$n, (1));
+    $24 = f$type_of_field($22, $23);
+    $25 = do_ne($24, (-1));
+    v$good = do_mov($25);
+    L6:;
+    return v$good;
+}
+
+static void f$pick_rows(int32_t v$at)
+{
+    int32_t $1 = 0;
+    int32_t $2 = 0;
+    int32_t $3 = 0;
+    int32_t $4 = 0;
+    int32_t $5 = 0;
+    int32_t $6 = 0;
+    int32_t $7 = 0;
+    int32_t $8 = 0;
+    int32_t $9 = 0;
+    int32_t $10 = 0;
+    int32_t $11 = 0;
+    int32_t $12 = 0;
+    int32_t $13 = 0;
+    int32_t $14 = 0;
+    int32_t $15 = 0;
+    int32_t $16 = 0;
+    int32_t $17 = 0;
+    int32_t $18 = 0;
+    int32_t $19 = 0;
+    int32_t $20 = 0;
+    int32_t $21 = 0;
+    int32_t $22 = 0;
+    int32_t $23 = 0;
+    int32_t $24 = 0;
+    int32_t $25 = 0;
+    int32_t $26 = 0;
+    int32_t $27 = 0;
+    int32_t $28 = 0;
+    int32_t $29 = 0;
+    int32_t $30 = 0;
+    int32_t $31 = 0;
+    int32_t $32 = 0;
+    int32_t $33 = 0;
+    int32_t $34 = 0;
+    int32_t $35 = 0;
+    int32_t $36 = 0;
+    int32_t $37 = 0;
+    int32_t v$line = 0;
+    int32_t v$is_once = 0;
+    int32_t v$n = 0;
+    check(v$at, n$tokens, "tokens", 1441);
+    $1 = at$tokens$line(v$at);
+    v$line = do_mov($1);
+    f$find_what(v$at);
+    $2 = place("repeat"); $3 = (int32_t)sizeof "repeat" - 1;
+    $4 = f$held_is((0), $2, $3);
+    $5 = do_mov($4);
+    if ($5) goto L1;
+    $6 = place("in"); $7 = (int32_t)sizeof "in" - 1;
+    $8 = f$held_is((0), $6, $7);
+    $5 = do_mov($8);
+    L1:;
+    $9 = do_mov($5);
+    if ($9) goto L2;
+    $10 = place("each"); $11 = (int32_t)sizeof "each" - 1;
+    $12 = f$held_is((0), $10, $11);
+    $9 = do_mov($12);
+    L2:;
+    $13 = do_mov($9);
+    if ($13) goto L3;
+    $14 = place("find"); $15 = (int32_t)sizeof "find" - 1;
+    $16 = f$held_is((0), $14, $15);
+    $13 = do_mov($16);
+    L3:;
+    $17 = do_mov($13);
+    if ($17) goto L4;
+    $18 = place("return"); $19 = (int32_t)sizeof "return" - 1;
+    $20 = f$held_is((0), $18, $19);
+    $17 = do_mov($20);
+    L4:;
+    $21 = do_not($17);
+    v$is_once = do_mov($21);
+    $22 = place("when"); $23 = (int32_t)sizeof "when" - 1;
+    $24 = f$held_is((0), $22, $23);
+    $25 = do_mov($24);
+    if (!$25) goto L5;
+    $26 = n$chooses;
+    $27 = do_lt((0), $26);
+    $25 = do_mov($27);
+    L5:;
+    if (!$25) goto L6;
+    $28 = n$chooses;
+    $29 = do_sub($28, (1));
+    v$n = do_mov($29);
+    check(v$n, n$chooses, "chooses", 1446);
+    $30 = at$chooses(v$n);
+    if (!$30) goto L7;
+    v$is_once = do_mov((0));
+    L7:;
+    L6:;
+    $31 = at$pick$group((0));
+    $32 = do_lt($31, (0));
+    if (!$32) goto L9;
+    $33 = place("only memory with many rows can have a 'where' here, like people.age where town == 3"); $34 = (int32_t)sizeof "only memory with many rows can have a 'where' here, like people.age where town == 3" - 1;
+    f$bad($33, $34, v$line);
+    goto L8;
+    L9:;
+    $35 = do_not(v$is_once);
+    if (!$35) goto L10;
+    $36 = place("rows can only be picked in a line that is done once, so do it in a line of its own first: a = mean(people.age where town == 3)"); $37 = (int32_t)sizeof "rows can only be picked in a line that is done once, so do it in a line of its own first: a = mean(people.age where town == 3)" - 1;
+    f$bad($36, $37, v$line);
+    goto L8;
+    L10:;
+    f$write_pick(v$at, v$line);
+    L8:;
+    return ;
+}
+
+static void f$write_pick(int32_t v$at, int32_t v$line)
+{
+    int32_t $1 = 0;
+    int32_t $2 = 0;
+    int32_t $3 = 0;
+    int32_t $4 = 0;
+    int32_t $5 = 0;
+    int32_t $6 = 0;
+    int32_t $7 = 0;
+    int32_t $8 = 0;
+    int32_t $9 = 0;
+    int32_t $10 = 0;
+    int32_t $11 = 0;
+    int32_t $12 = 0;
+    int32_t $13 = 0;
+    int32_t $14 = 0;
+    int32_t $15 = 0;
+    int32_t $16 = 0;
+    int32_t $17 = 0;
+    int32_t $18 = 0;
+    int32_t $19 = 0;
+    int32_t $20 = 0;
+    int32_t $21 = 0;
+    int32_t $22 = 0;
+    int32_t $23 = 0;
+    int32_t $24 = 0;
+    int32_t $25 = 0;
+    int32_t $26 = 0;
+    int32_t $27 = 0;
+    int32_t $28 = 0;
+    int32_t $29 = 0;
+    int32_t $30 = 0;
+    int32_t $31 = 0;
+    int32_t $32 = 0;
+    int32_t $33 = 0;
+    int32_t $34 = 0;
+    int32_t $35 = 0;
+    int32_t $36 = 0;
+    int32_t $37 = 0;
+    int32_t $38 = 0;
+    int32_t $39 = 0;
+    int32_t $40 = 0;
+    int32_t $41 = 0;
+    int32_t $42 = 0;
+    int32_t $43 = 0;
+    int32_t $44 = 0;
+    int32_t $45 = 0;
+    int32_t $46 = 0;
+    int32_t $47 = 0;
+    int32_t $48 = 0;
+    int32_t $49 = 0;
+    int32_t $50 = 0;
+    int32_t $51 = 0;
+    int32_t $52 = 0;
+    int32_t $53 = 0;
+    int32_t $54 = 0;
+    int32_t $55 = 0;
+    int32_t $56 = 0;
+    int32_t $57 = 0;
+    int32_t $58 = 0;
+    int32_t $59 = 0;
+    int32_t $60 = 0;
+    int32_t $61 = 0;
+    int32_t $62 = 0;
+    int32_t $63 = 0;
+    int32_t $64 = 0;
+    int32_t $65 = 0;
+    int32_t $66 = 0;
+    int32_t $67 = 0;
+    int32_t $68 = 0;
+    int32_t $69 = 0;
+    int32_t $70 = 0;
+    int32_t $71 = 0;
+    int32_t $72 = 0;
+    int32_t $73 = 0;
+    int32_t $74 = 0;
+    int32_t $75 = 0;
+    int32_t $76 = 0;
+    int32_t $77 = 0;
+    int32_t $78 = 0;
+    int32_t $79 = 0;
+    int32_t $80 = 0;
+    int32_t $81 = 0;
+    int32_t $82 = 0;
+    int32_t $83 = 0;
+    int32_t $84 = 0;
+    int32_t $85 = 0;
+    int32_t $86 = 0;
+    int32_t $87 = 0;
+    int32_t $88 = 0;
+    int32_t $89 = 0;
+    int32_t $90 = 0;
+    int32_t $91 = 0;
+    int32_t $92 = 0;
+    int32_t $93 = 0;
+    int32_t $94 = 0;
+    int32_t $95 = 0;
+    int32_t $96 = 0;
+    int32_t $97 = 0;
+    int32_t $98 = 0;
+    int32_t $99 = 0;
+    int32_t $100 = 0;
+    int32_t $101 = 0;
+    int32_t $102 = 0;
+    int32_t $103 = 0;
+    int32_t $104 = 0;
+    int32_t $105 = 0;
+    int32_t $106 = 0;
+    int32_t $107 = 0;
+    int32_t $108 = 0;
+    int32_t $109 = 0;
+    int32_t $110 = 0;
+    int32_t $111 = 0;
+    int32_t $112 = 0;
+    int32_t $113 = 0;
+    int32_t $114 = 0;
+    int32_t $115 = 0;
+    int32_t $116 = 0;
+    int32_t $117 = 0;
+    int32_t $118 = 0;
+    int32_t $119 = 0;
+    int32_t $120 = 0;
+    int32_t $121 = 0;
+    int32_t $122 = 0;
+    int32_t $123 = 0;
+    int32_t $124 = 0;
+    int32_t $125 = 0;
+    int32_t $126 = 0;
+    int32_t $127 = 0;
+    int32_t $128 = 0;
+    int32_t $129 = 0;
+    int32_t $130 = 0;
+    int32_t $131 = 0;
+    int32_t $132 = 0;
+    int32_t $133 = 0;
+    int32_t $134 = 0;
+    int32_t $135 = 0;
+    int32_t $136 = 0;
+    int32_t $137 = 0;
+    int32_t $138 = 0;
+    int32_t $139 = 0;
+    int32_t $140 = 0;
+    int32_t $141 = 0;
+    int32_t v$many = 0;
+    int32_t v$size = 0;
+    int32_t v$k = 0;
+    int32_t v$n = 0;
+    int32_t v$deep = 0;
+    int32_t v$i = 0;
+    int32_t v$kind = 0;
+    int32_t v$gone$kind = 0;
+    int32_t v$gone$start = 0;
+    int32_t v$gone$length = 0;
+    int32_t v$gone$line = 0;
+    int32_t v$name$kind = 0;
+    int32_t v$name$start = 0;
+    int32_t v$name$length = 0;
+    int32_t v$name$line = 0;
+    $1 = at$pick$group((0));
+    $2 = f$many_of($1);
+    v$many = do_mov($2);
+    $3 = do_add(v$many, (1));
+    at$pick$type((0)) = $3;
+    $4 = at$pick$made((0));
+    $5 = do_add($4, (1));
+    at$pick$made((0)) = $5;
+    $6 = at$pick$fields((0));
+    $7 = at$pick$first((0));
+    $8 = do_sub($6, $7);
+    v$size = do_mov($8);
+    $9 = place("clear"); $10 = (int32_t)sizeof "clear" - 1;
+    f$fresh_word($9, $10, (2), v$line);
+    $11 = at$pick$made((0));
+    $12 = place("picked_"); $13 = (int32_t)sizeof "picked_" - 1;
+    f$picked_name($12, $13, $11, v$line);
+    $14 = place("end"); $15 = (int32_t)sizeof "end" - 1;
+    f$fresh_word($14, $15, (7), v$line);
+    $16 = place("in"); $17 = (int32_t)sizeof "in" - 1;
+    f$fresh_word($16, $17, (2), v$line);
+    $18 = place("order"); $19 = (int32_t)sizeof "order" - 1;
+    f$fresh_word($18, $19, (2), v$line);
+    $20 = do_mov((0));
+    $21 = do_mov(v$size);
+    $22 = do_lt($20, $21);
+    if (!$22) goto L2;
+    L1:;
+    v$k = do_mov($20);
+    $23 = at$pick$first((0));
+    $24 = do_add($23, v$k);
+    v$n = do_mov($24);
+    check(v$n, n$tokens, "tokens", 1467);
+    $25 = at$tokens$kind(v$n);
+    $26 = at$tokens$start(v$n);
+    $27 = at$tokens$length(v$n);
+    $28 = at$tokens$line(v$n);
+    full(1, n$later, room$later, "later", 1467); at$later$kind(n$later) = $25; at$later$start(n$later) = $26; at$later$length(n$later) = $27; at$later$line(n$later) = $28; n$later++;
+    $20 = do_add($20, (1));
+    $29 = do_lt($20, $21);
+    if ($29) goto L1;
+    L2:;
+    $30 = place("as"); $31 = (int32_t)sizeof "as" - 1;
+    f$fresh_word($30, $31, (2), v$line);
+    $32 = at$pick$made((0));
+    $33 = place("one_picked_"); $34 = (int32_t)sizeof "one_picked_" - 1;
+    f$picked_name($33, $34, $32, v$line);
+    v$deep = do_mov((0));
+    v$i = do_mov(v$at);
+    L3:;
+    $35 = n$tokens;
+    $36 = do_sub($35, (1));
+    $37 = do_le($36, v$i);
+    $38 = do_mov($37);
+    if ($38) goto L5;
+    $39 = do_eq(v$deep, (0));
+    $40 = do_mov($39);
+    if (!$40) goto L6;
+    $41 = do_lt(v$at, v$i);
+    $40 = do_mov($41);
+    L6:;
+    $42 = do_mov($40);
+    if (!$42) goto L7;
+    $43 = place(","); $44 = (int32_t)sizeof "," - 1;
+    $45 = f$is_token(v$i, $43, $44);
+    $46 = do_mov($45);
+    if ($46) goto L8;
+    $47 = place(")"); $48 = (int32_t)sizeof ")" - 1;
+    $49 = f$is_token(v$i, $47, $48);
+    $46 = do_mov($49);
+    L8:;
+    $42 = do_mov($46);
+    L7:;
+    $38 = do_mov($42);
+    L5:;
+    if ($38) goto L4;
+    $50 = place("("); $51 = (int32_t)sizeof "(" - 1;
+    $52 = f$is_token(v$i, $50, $51);
+    if (!$52) goto L9;
+    $53 = do_add(v$deep, (1));
+    v$deep = do_mov($53);
+    L9:;
+    $54 = place(")"); $55 = (int32_t)sizeof ")" - 1;
+    $56 = f$is_token(v$i, $54, $55);
+    if (!$56) goto L10;
+    $57 = do_sub(v$deep, (1));
+    v$deep = do_mov($57);
+    L10:;
+    $58 = f$is_about_one(v$i, v$size);
+    if (!$58) goto L12;
+    $59 = at$pick$made((0));
+    $60 = place("one_picked_"); $61 = (int32_t)sizeof "one_picked_" - 1;
+    f$picked_name($60, $61, $59, v$line);
+    $62 = do_add(v$i, v$size);
+    v$i = do_mov($62);
+    goto L11;
+    L12:;
+    check(v$i, n$tokens, "tokens", 1483);
+    $63 = at$tokens$kind(v$i);
+    $64 = at$tokens$start(v$i);
+    $65 = at$tokens$length(v$i);
+    $66 = at$tokens$line(v$i);
+    full(1, n$later, room$later, "later", 1483); at$later$kind(n$later) = $63; at$later$start(n$later) = $64; at$later$length(n$later) = $65; at$later$line(n$later) = $66; n$later++;
+    $67 = do_add(v$i, (1));
+    v$i = do_mov($67);
+    L11:;
+    goto L3;
+    L4:;
+    $68 = place("{"); $69 = (int32_t)sizeof "{" - 1;
+    f$fresh_word($68, $69, (6), v$line);
+    $70 = place("add"); $71 = (int32_t)sizeof "add" - 1;
+    f$fresh_word($70, $71, (2), v$line);
+    $72 = at$pick$made((0));
+    $73 = place("one_picked_"); $74 = (int32_t)sizeof "one_picked_" - 1;
+    f$picked_name($73, $74, $72, v$line);
+    $75 = at$pick$type((0));
+    v$kind = do_mov($75);
+    $78 = at$pick$fields((0));
+    $76 = do_mov($78);
+    $79 = do_sub(v$at, (1));
+    $77 = do_mov($79);
+    $80 = do_le($76, $77);
+    if (!$80) goto L14;
+    L13:;
+    v$k = do_mov($76);
+    check(v$k, n$tokens, "tokens", 1493);
+    $81 = at$tokens$kind(v$k);
+    $82 = at$tokens$start(v$k);
+    $83 = at$tokens$length(v$k);
+    $84 = at$tokens$line(v$k);
+    full(1, n$later, room$later, "later", 1493); at$later$kind(n$later) = $81; at$later$start(n$later) = $82; at$later$length(n$later) = $83; at$later$line(n$later) = $84; n$later++;
+    $85 = f$is_name_token(v$k);
+    $86 = do_mov($85);
+    if (!$86) goto L15;
+    $87 = do_ne(v$kind, (-1));
+    $86 = do_mov($87);
+    L15:;
+    if (!$86) goto L16;
+    $88 = f$type_of_field(v$kind, v$k);
+    v$kind = do_mov($88);
+    $89 = do_eq(v$kind, (-1));
+    if (!$89) goto L17;
+    $90 = place("this has no such field"); $91 = (int32_t)sizeof "this has no such field" - 1;
+    f$bad($90, $91, v$line);
+    L17:;
+    L16:;
+    $92 = do_eq($76, $77);
+    if ($92) goto L14;
+    $76 = do_add($76, (1));
+    goto L13;
+    L14:;
+    $93 = place("to"); $94 = (int32_t)sizeof "to" - 1;
+    f$fresh_word($93, $94, (2), v$line);
+    $95 = at$pick$made((0));
+    $96 = place("picked_"); $97 = (int32_t)sizeof "picked_" - 1;
+    f$picked_name($96, $97, $95, v$line);
+    $98 = place("}"); $99 = (int32_t)sizeof "}" - 1;
+    f$fresh_word($98, $99, (6), v$line);
+    $100 = place("end"); $101 = (int32_t)sizeof "end" - 1;
+    f$fresh_word($100, $101, (7), v$line);
+    $102 = do_mov((0));
+    $104 = at$pick$first((0));
+    $105 = do_sub(v$at, $104);
+    $103 = do_mov($105);
+    $106 = do_lt($102, $103);
+    if (!$106) goto L19;
+    L18:;
+    v$k = do_mov($102);
+    $107 = n$held;
+    $108 = do_lt((0), $107);
+    if (!$108) goto L20;
+    $107 = do_sub($107, (1));
+    v$gone$kind = at$held$kind($107);
+    v$gone$start = at$held$start($107);
+    v$gone$length = at$held$length($107);
+    v$gone$line = at$held$line($107);
+    n$held = $107;
+    L20:;
+    $102 = do_add($102, (1));
+    $109 = do_lt($102, $103);
+    if ($109) goto L18;
+    L19:;
+    $110 = at$pick$made((0));
+    $111 = place("picked_"); $112 = (int32_t)sizeof "picked_" - 1;
+    f$picked_name($111, $112, $110, v$line);
+    $113 = n$later;
+    $114 = do_lt((0), $113);
+    if (!$114) goto L22;
+    $113 = do_sub($113, (1));
+    v$name$kind = at$later$kind($113);
+    v$name$start = at$later$start($113);
+    v$name$length = at$later$length($113);
+    v$name$line = at$later$line($113);
+    n$later = $113;
+    full(1, n$held, room$held, "held", 1506); at$held$kind(n$held) = v$name$kind; at$held$start(n$held) = v$name$start; at$held$length(n$held) = v$name$length; at$held$line(n$held) = v$name$line; n$held++;
+    L22:;
+    $115 = do_ne(v$kind, (-1));
+    if (!$115) goto L24;
+    $116 = place(""); $117 = (int32_t)sizeof "" - 1;
+    f$put_row($116, $117);
+    $118 = place("file "); $119 = (int32_t)sizeof "file " - 1;
+    f$put($118, $119);
+    $120 = at$pick$file((0));
+    $121 = do_le((0), $120);
+    if (!$121) goto L25;
+    $122 = at$pick$file((0));
+    f$put_token($122);
+    L25:;
+    $123 = at$pick$file((0));
+    $124 = do_lt($123, (0));
+    if (!$124) goto L26;
+    $125 = place("main"); $126 = (int32_t)sizeof "main" - 1;
+    f$put($125, $126);
+    L26:;
+    $127 = place(""); $128 = (int32_t)sizeof "" - 1;
+    f$put_row($127, $128);
+    $129 = place("memory { picked_"); $130 = (int32_t)sizeof "memory { picked_" - 1;
+    f$put($129, $130);
+    $131 = at$pick$made((0));
+    f$put_number($131);
+    $132 = place(" = room for "); $133 = (int32_t)sizeof " = room for " - 1;
+    f$put($132, $133);
+    f$put_token(v$many);
+    $134 = place(" "); $135 = (int32_t)sizeof " " - 1;
+    f$put($134, $135);
+    $136 = do_le((0), v$kind);
+    if (!$136) goto L27;
+    f$put_token(v$kind);
+    L27:;
+    $137 = do_eq(v$kind, (-2));
+    if (!$137) goto L28;
+    $138 = place("float"); $139 = (int32_t)sizeof "float" - 1;
+    f$put($138, $139);
+    L28:;
+    $140 = place(" }"); $141 = (int32_t)sizeof " }" - 1;
+    f$put_row($140, $141);
+    L24:;
+    at$pick$first((0)) = v$i;
+    return ;
+}
+
+static void f$add_picks(void)
+{
+    int32_t $1 = 0;
+    int32_t $2 = 0;
+    int32_t $3 = 0;
+    int32_t $4 = 0;
+    int32_t $5 = 0;
+    int32_t $6 = 0;
+    int32_t $7 = 0;
+    int32_t $8 = 0;
+    int32_t $9 = 0;
+    int32_t $10 = 0;
+    int32_t $11 = 0;
+    int32_t $12 = 0;
+    int32_t $13 = 0;
+    int32_t $14 = 0;
+    int32_t $15 = 0;
+    int32_t $16 = 0;
+    int32_t $17 = 0;
+    int32_t $18 = 0;
+    int32_t $19 = 0;
+    int32_t $20 = 0;
+    int32_t $21 = 0;
+    int32_t $22 = 0;
+    int32_t $23 = 0;
+    int32_t $24 = 0;
+    int32_t $25 = 0;
+    int32_t v$any = 0;
+    int32_t v$parens = 0;
+    int32_t v$one$kind = 0;
+    int32_t v$one$start = 0;
+    int32_t v$one$length = 0;
+    int32_t v$one$line = 0;
+    int32_t v$i = 0;
+    v$any = do_mov((0));
+    v$parens = do_mov((0));
+    $1 = do_mov((0));
+    $2 = n$tokens;
+    $3 = do_lt($1, $2);
+    if (!$3) goto L3;
+    L1:;
+    v$one$kind = at$tokens$kind($1);
+    v$one$start = at$tokens$start($1);
+    v$one$length = at$tokens$length($1);
+    v$one$line = at$tokens$line($1);
+    v$i = do_mov($1);
+    $4 = do_ne(v$one$kind, (5));
+    if (!$4) goto L2;
+    $5 = place("("); $6 = (int32_t)sizeof "(" - 1;
+    $7 = f$is_token(v$i, $5, $6);
+    if (!$7) goto L4;
+    $8 = do_add(v$parens, (1));
+    v$parens = do_mov($8);
+    L4:;
+    $9 = place(")"); $10 = (int32_t)sizeof ")" - 1;
+    $11 = f$is_token(v$i, $9, $10);
+    if (!$11) goto L5;
+    $12 = do_sub(v$parens, (1));
+    v$parens = do_mov($12);
+    L5:;
+    $13 = do_lt((0), v$parens);
+    $14 = do_mov($13);
+    if (!$14) goto L6;
+    $15 = place("where"); $16 = (int32_t)sizeof "where" - 1;
+    $17 = f$is_token(v$i, $15, $16);
+    $14 = do_mov($17);
+    L6:;
+    if (!$14) goto L7;
+    v$any = do_mov((1));
+    L7:;
+    L2:;
+    $1 = do_add($1, (1));
+    $18 = n$tokens;
+    $19 = do_lt($1, $18);
+    if ($19) goto L1;
+    L3:;
+    $20 = do_mov(v$any);
+    if (!$20) goto L8;
+    $21 = at$now$state((0));
+    $22 = do_ne($21, (8));
+    $20 = do_mov($22);
+    L8:;
+    $23 = do_mov($20);
+    if (!$23) goto L9;
+    $24 = n$bad_shape;
+    $25 = do_eq($24, (0));
+    $23 = do_mov($25);
+    L9:;
+    if (!$23) goto L10;
+    f$read_picks();
+    L10:;
+    return ;
+}
+
+static void f$read_picks(void)
+{
+    int32_t $1 = 0;
+    int32_t $2 = 0;
+    int32_t $3 = 0;
+    int32_t $4 = 0;
+    int32_t $5 = 0;
+    int32_t $6 = 0;
+    int32_t $7 = 0;
+    int32_t $8 = 0;
+    int32_t $9 = 0;
+    int32_t $10 = 0;
+    int32_t $11 = 0;
+    int32_t $12 = 0;
+    int32_t $13 = 0;
+    int32_t $14 = 0;
+    int32_t $15 = 0;
+    int32_t $16 = 0;
+    int32_t $17 = 0;
+    int32_t $18 = 0;
+    int32_t $19 = 0;
+    int32_t $20 = 0;
+    int32_t $21 = 0;
+    int32_t $22 = 0;
+    int32_t $23 = 0;
+    int32_t $24 = 0;
+    int32_t $25 = 0;
+    int32_t $26 = 0;
+    int32_t $27 = 0;
+    int32_t $28 = 0;
+    int32_t $29 = 0;
+    int32_t $30 = 0;
+    int32_t $31 = 0;
+    int32_t $32 = 0;
+    int32_t $33 = 0;
+    int32_t $34 = 0;
+    int32_t $35 = 0;
+    int32_t $36 = 0;
+    int32_t $37 = 0;
+    int32_t $38 = 0;
+    int32_t $39 = 0;
+    int32_t $40 = 0;
+    int32_t $41 = 0;
+    int32_t $42 = 0;
+    int32_t $43 = 0;
+    int32_t $44 = 0;
+    int32_t $45 = 0;
+    int32_t $46 = 0;
+    int32_t $47 = 0;
+    int32_t $48 = 0;
+    int32_t $49 = 0;
+    int32_t $50 = 0;
+    int32_t $51 = 0;
+    int32_t $52 = 0;
+    int32_t $53 = 0;
+    int32_t $54 = 0;
+    int32_t $55 = 0;
+    int32_t $56 = 0;
+    int32_t $57 = 0;
+    int32_t $58 = 0;
+    int32_t $59 = 0;
+    int32_t $60 = 0;
+    int32_t $61 = 0;
+    int32_t $62 = 0;
+    int32_t $63 = 0;
+    int32_t $64 = 0;
+    int32_t $65 = 0;
+    int32_t $66 = 0;
+    int32_t $67 = 0;
+    int32_t $68 = 0;
+    int32_t $69 = 0;
+    int32_t $70 = 0;
+    int32_t $71 = 0;
+    int32_t $72 = 0;
+    int32_t $73 = 0;
+    int32_t $74 = 0;
+    int32_t $75 = 0;
+    int32_t $76 = 0;
+    int32_t $77 = 0;
+    int32_t $78 = 0;
+    int32_t $79 = 0;
+    int32_t $80 = 0;
+    int32_t $81 = 0;
+    int32_t $82 = 0;
+    int32_t $83 = 0;
+    int32_t $84 = 0;
+    int32_t $85 = 0;
+    int32_t $86 = 0;
+    int32_t $87 = 0;
+    int32_t $88 = 0;
+    int32_t $89 = 0;
+    int32_t $90 = 0;
+    int32_t $91 = 0;
+    int32_t v$at = 0;
+    int32_t v$gone = 0;
+    int32_t v$one$kind = 0;
+    int32_t v$one$start = 0;
+    int32_t v$one$length = 0;
+    int32_t v$one$line = 0;
+    int32_t v$from = 0;
+    n$unfolded = (0);
+    n$later = (0);
+    n$held = (0);
+    at$pick$file((0)) = (-1);
+    at$pick$made((0)) = (0);
+    at$pick$parens((0)) = (0);
+    v$at = do_mov((0));
+    L1:;
+    $1 = n$tokens;
+    $2 = do_le($1, v$at);
+    $3 = do_mov($2);
+    if ($3) goto L3;
+    $4 = n$bad_shape;
+    $5 = do_lt((0), $4);
+    $3 = do_mov($5);
+    L3:;
+    if ($3) goto L2;
+    $6 = place("("); $7 = (int32_t)sizeof "(" - 1;
+    $8 = f$is_token(v$at, $6, $7);
+    if (!$8) goto L4;
+    $9 = at$pick$parens((0));
+    $10 = do_add($9, (1));
+    at$pick$parens((0)) = $10;
+    L4:;
+    $11 = place(")"); $12 = (int32_t)sizeof ")" - 1;
+    $13 = f$is_token(v$at, $11, $12);
+    if (!$13) goto L5;
+    $14 = at$pick$parens((0));
+    $15 = do_sub($14, (1));
+    at$pick$parens((0)) = $15;
+    L5:;
+    $16 = place("where"); $17 = (int32_t)sizeof "where" - 1;
+    $18 = f$is_token(v$at, $16, $17);
+    $19 = do_mov($18);
+    if (!$19) goto L7;
+    $20 = at$pick$parens((0));
+    $21 = do_lt((0), $20);
+    $19 = do_mov($21);
+    L7:;
+    if (!$19) goto L8;
+    f$pick_rows(v$at);
+    $22 = at$pick$first((0));
+    v$at = do_mov($22);
+    goto L6;
+    L8:;
+    check(v$at, n$tokens, "tokens", 1552);
+    $23 = at$tokens$kind(v$at);
+    $24 = at$tokens$start(v$at);
+    $25 = at$tokens$length(v$at);
+    $26 = at$tokens$line(v$at);
+    full(1, n$held, room$held, "held", 1552); at$held$kind(n$held) = $23; at$held$start(n$held) = $24; at$held$length(n$held) = $25; at$held$line(n$held) = $26; n$held++;
+    $27 = n$chooses;
+    $28 = do_eq($27, (0));
+    $29 = do_mov($28);
+    if (!$29) goto L9;
+    $30 = place("file"); $31 = (int32_t)sizeof "file" - 1;
+    $32 = f$is_token(v$at, $30, $31);
+    $29 = do_mov($32);
+    L9:;
+    $33 = do_mov($29);
+    if (!$33) goto L10;
+    $34 = n$held;
+    $35 = do_eq($34, (1));
+    $33 = do_mov($35);
+    L10:;
+    $36 = do_mov($33);
+    if (!$36) goto L11;
+    $37 = do_add(v$at, (1));
+    $38 = f$is_name_token($37);
+    $36 = do_mov($38);
+    L11:;
+    $39 = do_mov($36);
+    if (!$39) goto L12;
+    $40 = do_add(v$at, (1));
+    $41 = place("layout"); $42 = (int32_t)sizeof "layout" - 1;
+    $43 = f$is_token($40, $41, $42);
+    $44 = do_not($43);
+    $39 = do_mov($44);
+    L12:;
+    if (!$39) goto L13;
+    $45 = do_add(v$at, (1));
+    at$pick$file((0)) = $45;
+    at$pick$made((0)) = (0);
+    L13:;
+    $46 = at$pick$parens((0));
+    $47 = do_eq($46, (0));
+    $48 = do_mov($47);
+    if (!$48) goto L14;
+    check(v$at, n$tokens, "tokens", 1557);
+    $49 = at$tokens$kind(v$at);
+    $50 = do_eq($49, (7));
+    $51 = do_mov($50);
+    if ($51) goto L15;
+    $52 = place("{"); $53 = (int32_t)sizeof "{" - 1;
+    $54 = f$is_token(v$at, $52, $53);
+    $51 = do_mov($54);
+    L15:;
+    $55 = do_mov($51);
+    if ($55) goto L16;
+    $56 = place("}"); $57 = (int32_t)sizeof "}" - 1;
+    $58 = f$is_token(v$at, $56, $57);
+    $55 = do_mov($58);
+    L16:;
+    $48 = do_mov($55);
+    L14:;
+    if (!$48) goto L17;
+    $59 = place("{"); $60 = (int32_t)sizeof "{" - 1;
+    $61 = f$is_token(v$at, $59, $60);
+    if (!$61) goto L18;
+    $62 = place("choose"); $63 = (int32_t)sizeof "choose" - 1;
+    $64 = f$held_is((0), $62, $63);
+    full(1, n$chooses, room$chooses, "chooses", 1558); at$chooses(n$chooses) = $64; n$chooses++;
+    L18:;
+    $65 = place("}"); $66 = (int32_t)sizeof "}" - 1;
+    $67 = f$is_token(v$at, $65, $66);
+    if (!$67) goto L19;
+    $68 = n$chooses;
+    $69 = do_lt((0), $68);
+    if (!$69) goto L20;
+    $68 = do_sub($68, (1));
+    v$gone = at$chooses($68);
+    n$chooses = $68;
+    L20:;
+    L19:;
+    $70 = do_mov((0));
+    $71 = n$held;
+    $72 = do_lt($70, $71);
+    if (!$72) goto L24;
+    L22:;
+    v$one$kind = at$held$kind($70);
+    v$one$start = at$held$start($70);
+    v$one$length = at$held$length($70);
+    v$one$line = at$held$line($70);
+    full(1, n$later, room$later, "later", 1560); at$later$kind(n$later) = v$one$kind; at$later$start(n$later) = v$one$start; at$later$length(n$later) = v$one$length; at$later$line(n$later) = v$one$line; n$later++;
+    L23:;
+    $70 = do_add($70, (1));
+    $73 = n$held;
+    $74 = do_lt($70, $73);
+    if ($74) goto L22;
+    L24:;
+    n$held = (0);
+    L17:;
+    $75 = do_add(v$at, (1));
+    v$at = do_mov($75);
+    L6:;
+    goto L1;
+    L2:;
+    $76 = do_mov((0));
+    $77 = n$held;
+    $78 = do_lt($76, $77);
+    if (!$78) goto L27;
+    L25:;
+    v$one$kind = at$held$kind($76);
+    v$one$start = at$held$start($76);
+    v$one$length = at$held$length($76);
+    v$one$line = at$held$line($76);
+    full(1, n$later, room$later, "later", 1567); at$later$kind(n$later) = v$one$kind; at$later$start(n$later) = v$one$start; at$later$length(n$later) = v$one$length; at$later$line(n$later) = v$one$line; n$later++;
+    L26:;
+    $76 = do_add($76, (1));
+    $79 = n$held;
+    $80 = do_lt($76, $79);
+    if ($80) goto L25;
+    L27:;
+    $81 = n$bad_shape;
+    $82 = do_eq($81, (0));
+    if (!$82) goto L28;
+    n$tokens = (0);
+    $83 = do_mov((0));
+    $84 = n$later;
+    $85 = do_lt($83, $84);
+    if (!$85) goto L31;
+    L29:;
+    v$one$kind = at$later$kind($83);
+    v$one$start = at$later$start($83);
+    v$one$length = at$later$length($83);
+    v$one$line = at$later$line($83);
+    full(1, n$tokens, room$tokens, "tokens", 1570); at$tokens$kind(n$tokens) = v$one$kind; at$tokens$start(n$tokens) = v$one$start; at$tokens$length(n$tokens) = v$one$length; at$tokens$line(n$tokens) = v$one$line; n$tokens++;
+    L30:;
+    $83 = do_add($83, (1));
+    $86 = n$later;
+    $87 = do_lt($83, $86);
+    if ($87) goto L29;
+    L31:;
+    $88 = n$source;
+    v$from = do_mov($88);
+    $89 = n$unfolded;
+    inside_part((0), $89, n$unfolded, "unfolded", 1572); $90 = place(m$unfolded + (0)); $91 = $89;
+    full($91, n$source, room$source, "source", 1572); memmove(m$source + n$source, at_place($90), (size_t)$91); n$source += $91;
+    f$read_the_rest(v$from);
+    L28:;
+    return ;
+}
+
+static int32_t f$is_plain_def(int32_t v$t, int32_t v$name$start, int32_t v$name$count)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -7357,38 +8911,38 @@ static void f$is_plain_def(int32_t v$t, int32_t v$name$start, int32_t v$name$cou
     int32_t $20 = 0;
     int32_t $21 = 0;
     $1 = place("def"); $2 = (int32_t)sizeof "def" - 1;
-    f$is_token(v$t, $1, $2); $3 = r$is_token$0;
+    $3 = f$is_token(v$t, $1, $2);
     $4 = do_mov($3);
     if (!$4) goto L1;
     $5 = do_add(v$t, (1));
-    f$is_token($5, v$name$start, v$name$count); $6 = r$is_token$0;
+    $6 = f$is_token($5, v$name$start, v$name$count);
     $4 = do_mov($6);
     L1:;
     $7 = do_mov($4);
     if (!$7) goto L2;
     $8 = do_add(v$t, (2));
     $9 = place("("); $10 = (int32_t)sizeof "(" - 1;
-    f$is_token($8, $9, $10); $11 = r$is_token$0;
+    $11 = f$is_token($8, $9, $10);
     $7 = do_mov($11);
     L2:;
     $12 = do_mov($7);
     if (!$12) goto L3;
     $13 = do_add(v$t, (3));
     $14 = place(")"); $15 = (int32_t)sizeof ")" - 1;
-    f$is_token($13, $14, $15); $16 = r$is_token$0;
+    $16 = f$is_token($13, $14, $15);
     $12 = do_mov($16);
     L3:;
     $17 = do_mov($12);
     if (!$17) goto L4;
     $18 = do_add(v$t, (4));
     $19 = place("{"); $20 = (int32_t)sizeof "{" - 1;
-    f$is_token($18, $19, $20); $21 = r$is_token$0;
+    $21 = f$is_token($18, $19, $20);
     $17 = do_mov($21);
     L4:;
-    r$is_plain_def$0 = $17; return;
+    return $17;
 }
 
-static void f$is_called_in(int32_t v$file, int32_t v$name$start, int32_t v$name$count)
+static int32_t f$is_called_in(int32_t v$file, int32_t v$name$start, int32_t v$name$count)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -7426,25 +8980,25 @@ static void f$is_called_in(int32_t v$file, int32_t v$name$start, int32_t v$name$
     v$one$length = at$tokens$length($1);
     v$one$line = at$tokens$line($1);
     v$i = do_mov($1);
-    f$same_word(v$i, v$file); $4 = r$same_word$0;
+    $4 = f$same_word(v$i, v$file);
     $5 = do_mov($4);
     if (!$5) goto L4;
     $6 = do_add(v$i, (1));
     $7 = place("."); $8 = (int32_t)sizeof "." - 1;
-    f$is_token($6, $7, $8); $9 = r$is_token$0;
+    $9 = f$is_token($6, $7, $8);
     $5 = do_mov($9);
     L4:;
     $10 = do_mov($5);
     if (!$10) goto L5;
     $11 = do_add(v$i, (2));
-    f$is_token($11, v$name$start, v$name$count); $12 = r$is_token$0;
+    $12 = f$is_token($11, v$name$start, v$name$count);
     $10 = do_mov($12);
     L5:;
     $13 = do_mov($10);
     if (!$13) goto L6;
     $14 = do_add(v$i, (3));
     $15 = place("("); $16 = (int32_t)sizeof "(" - 1;
-    f$is_token($14, $15, $16); $17 = r$is_token$0;
+    $17 = f$is_token($14, $15, $16);
     $13 = do_mov($17);
     L6:;
     if (!$13) goto L7;
@@ -7456,7 +9010,7 @@ static void f$is_called_in(int32_t v$file, int32_t v$name$start, int32_t v$name$
     $19 = do_lt($1, $18);
     if ($19) goto L1;
     L3:;
-    r$is_called_in$0 = v$found; return;
+    return v$found;
 }
 
 static void f$look_around(void)
@@ -7603,30 +9157,30 @@ static void f$look_around(void)
     $17 = do_lt(v$i, $16);
     v$is_main = do_mov($17);
     $18 = place("{"); $19 = (int32_t)sizeof "{" - 1;
-    f$is_token(v$i, $18, $19); $20 = r$is_token$0;
+    $20 = f$is_token(v$i, $18, $19);
     if (!$20) goto L6;
     $21 = do_add(v$depth, (1));
     v$depth = do_mov($21);
     goto L5;
     L6:;
     $22 = place("}"); $23 = (int32_t)sizeof "}" - 1;
-    f$is_token(v$i, $22, $23); $24 = r$is_token$0;
+    $24 = f$is_token(v$i, $22, $23);
     if (!$24) goto L7;
     $25 = do_sub(v$depth, (1));
     v$depth = do_mov($25);
     goto L5;
     L7:;
     $26 = place("."); $27 = (int32_t)sizeof "." - 1;
-    f$is_token(v$i, $26, $27); $28 = r$is_token$0;
+    $28 = f$is_token(v$i, $26, $27);
     if (!$28) goto L8;
     $29 = do_add(v$i, (1));
     $30 = place("update"); $31 = (int32_t)sizeof "update" - 1;
-    f$is_token($29, $30, $31); $32 = r$is_token$0;
+    $32 = f$is_token($29, $30, $31);
     $33 = do_mov($32);
     if (!$33) goto L9;
     $34 = do_add(v$i, (2));
     $35 = place("("); $36 = (int32_t)sizeof "(" - 1;
-    f$is_token($34, $35, $36); $37 = r$is_token$0;
+    $37 = f$is_token($34, $35, $36);
     $33 = do_mov($37);
     L9:;
     if (!$33) goto L10;
@@ -7641,12 +9195,12 @@ static void f$look_around(void)
     L11:;
     if (!$39) goto L12;
     $40 = place("ticks"); $41 = (int32_t)sizeof "ticks" - 1;
-    f$is_token(v$i, $40, $41); $42 = r$is_token$0;
+    $42 = f$is_token(v$i, $40, $41);
     $43 = do_mov($42);
     if (!$43) goto L13;
     $44 = do_add(v$i, (1));
     $45 = place("="); $46 = (int32_t)sizeof "=" - 1;
-    f$is_token($44, $45, $46); $47 = r$is_token$0;
+    $47 = f$is_token($44, $45, $46);
     $43 = do_mov($47);
     L13:;
     if (!$43) goto L14;
@@ -7659,12 +9213,12 @@ static void f$look_around(void)
     goto L5;
     L15:;
     $49 = place("file"); $50 = (int32_t)sizeof "file" - 1;
-    f$is_token(v$i, $49, $50); $51 = r$is_token$0;
+    $51 = f$is_token(v$i, $49, $50);
     if (!$51) goto L16;
     $52 = do_mov(v$is_main);
     if (!$52) goto L17;
     $53 = do_add(v$i, (1));
-    f$is_name_token($53); $54 = r$is_name_token$0;
+    $54 = f$is_name_token($53);
     $52 = do_mov($54);
     L17:;
     if (!$52) goto L18;
@@ -7673,24 +9227,24 @@ static void f$look_around(void)
     goto L5;
     L16:;
     $55 = place("constant"); $56 = (int32_t)sizeof "constant" - 1;
-    f$is_token(v$i, $55, $56); $57 = r$is_token$0;
+    $57 = f$is_token(v$i, $55, $56);
     if (!$57) goto L19;
     $58 = do_add(v$i, (1));
     $59 = place("step"); $60 = (int32_t)sizeof "step" - 1;
-    f$is_token($58, $59, $60); $61 = r$is_token$0;
+    $61 = f$is_token($58, $59, $60);
     if (!$61) goto L20;
     at$clock$has_step((0)) = (1);
     L20:;
     goto L5;
     L19:;
     $62 = place("def"); $63 = (int32_t)sizeof "def" - 1;
-    f$is_token(v$i, $62, $63); $64 = r$is_token$0;
+    $64 = f$is_token(v$i, $62, $63);
     if (!$64) goto L21;
     $65 = do_mov(v$is_main);
     if (!$65) goto L22;
     $66 = do_add(v$i, (1));
     $67 = place("update"); $68 = (int32_t)sizeof "update" - 1;
-    f$is_token($66, $67, $68); $69 = r$is_token$0;
+    $69 = f$is_token($66, $67, $68);
     $65 = do_mov($69);
     L22:;
     if (!$65) goto L23;
@@ -7700,7 +9254,7 @@ static void f$look_around(void)
     if (!$70) goto L24;
     $71 = do_add(v$i, (1));
     $72 = place("start"); $73 = (int32_t)sizeof "start" - 1;
-    f$is_token($71, $72, $73); $74 = r$is_token$0;
+    $74 = f$is_token($71, $72, $73);
     $70 = do_mov($74);
     L24:;
     if (!$70) goto L25;
@@ -7709,17 +9263,17 @@ static void f$look_around(void)
     $75 = do_mov(v$is_main);
     if (!$75) goto L26;
     $76 = place("listen"); $77 = (int32_t)sizeof "listen" - 1;
-    f$is_plain_def(v$i, $76, $77); $78 = r$is_plain_def$0;
+    $78 = f$is_plain_def(v$i, $76, $77);
     $79 = do_mov($78);
     if ($79) goto L27;
     $80 = place("stepped"); $81 = (int32_t)sizeof "stepped" - 1;
-    f$is_plain_def(v$i, $80, $81); $82 = r$is_plain_def$0;
+    $82 = f$is_plain_def(v$i, $80, $81);
     $79 = do_mov($82);
     L27:;
     $83 = do_mov($79);
     if ($83) goto L28;
     $84 = place("draw"); $85 = (int32_t)sizeof "draw" - 1;
-    f$is_plain_def(v$i, $84, $85); $86 = r$is_plain_def$0;
+    $86 = f$is_plain_def(v$i, $84, $85);
     $83 = do_mov($86);
     L28:;
     $75 = do_mov($83);
@@ -7731,7 +9285,7 @@ static void f$look_around(void)
     $88 = do_mov($87);
     if (!$88) goto L30;
     $89 = place("update"); $90 = (int32_t)sizeof "update" - 1;
-    f$is_plain_def(v$i, $89, $90); $91 = r$is_plain_def$0;
+    $91 = f$is_plain_def(v$i, $89, $90);
     $88 = do_mov($91);
     L30:;
     if (!$88) goto L31;
@@ -7748,7 +9302,7 @@ static void f$look_around(void)
     $95 = do_lt($10, $94);
     if ($95) goto L1;
     L3:;
-    return;
+    return ;
 }
 
 static void f$put_turns(int32_t v$name$start, int32_t v$name$count)
@@ -7789,11 +9343,11 @@ static void f$put_turns(int32_t v$name$start, int32_t v$name$count)
     L1:;
     v$i = do_mov($1);
     $7 = place("file"); $8 = (int32_t)sizeof "file" - 1;
-    f$is_token(v$i, $7, $8); $9 = r$is_token$0;
+    $9 = f$is_token(v$i, $7, $8);
     $10 = do_mov($9);
     if (!$10) goto L3;
     $11 = do_add(v$i, (1));
-    f$is_name_token($11); $12 = r$is_name_token$0;
+    $12 = f$is_name_token($11);
     $10 = do_mov($12);
     L3:;
     if (!$10) goto L4;
@@ -7803,11 +9357,11 @@ static void f$put_turns(int32_t v$name$start, int32_t v$name$count)
     $14 = do_le((0), v$file);
     $15 = do_mov($14);
     if (!$15) goto L5;
-    f$is_plain_def(v$i, v$name$start, v$name$count); $16 = r$is_plain_def$0;
+    $16 = f$is_plain_def(v$i, v$name$start, v$name$count);
     $15 = do_mov($16);
     L5:;
     if (!$15) goto L6;
-    f$is_called_in(v$file, v$name$start, v$name$count); $17 = r$is_called_in$0;
+    $17 = f$is_called_in(v$file, v$name$start, v$name$count);
     $18 = do_not($17);
     if (!$18) goto L7;
     f$put_token(v$file);
@@ -7823,7 +9377,7 @@ static void f$put_turns(int32_t v$name$start, int32_t v$name$count)
     $1 = do_add($1, (1));
     goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$put_hook(int32_t v$name$start, int32_t v$name$count)
@@ -7844,7 +9398,7 @@ static void f$put_hook(int32_t v$name$start, int32_t v$name$count)
     if (!$4) goto L2;
     L1:;
     v$i = do_mov($1);
-    f$is_plain_def(v$i, v$name$start, v$name$count); $5 = r$is_plain_def$0;
+    $5 = f$is_plain_def(v$i, v$name$start, v$name$count);
     if (!$5) goto L3;
     f$put(v$name$start, v$name$count);
     $6 = place("()"); $7 = (int32_t)sizeof "()" - 1;
@@ -7854,7 +9408,7 @@ static void f$put_hook(int32_t v$name$start, int32_t v$name$count)
     $8 = do_lt($1, $2);
     if ($8) goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$rename_start(void)
@@ -7884,7 +9438,7 @@ static void f$rename_start(void)
     $1 = n$source;
     v$begin = do_mov($1);
     $2 = place("start_of_main"); $3 = (int32_t)sizeof "start_of_main" - 1;
-    full($3, n$source, room$source, "source", 1390); memmove(m$source + n$source, at_place($2), (size_t)$3); n$source += $3;
+    full($3, n$source, room$source, "source", 1662); memmove(m$source + n$source, at_place($2), (size_t)$3); n$source += $3;
     $4 = do_mov((0));
     $6 = at$clock$main_ends((0));
     $5 = do_mov($6);
@@ -7893,29 +9447,29 @@ static void f$rename_start(void)
     L1:;
     v$i = do_mov($4);
     $8 = place("def"); $9 = (int32_t)sizeof "def" - 1;
-    f$is_token(v$i, $8, $9); $10 = r$is_token$0;
+    $10 = f$is_token(v$i, $8, $9);
     $11 = do_mov($10);
     if (!$11) goto L3;
     $12 = do_add(v$i, (1));
     $13 = place("start"); $14 = (int32_t)sizeof "start" - 1;
-    f$is_token($12, $13, $14); $15 = r$is_token$0;
+    $15 = f$is_token($12, $13, $14);
     $11 = do_mov($15);
     L3:;
     if (!$11) goto L4;
     $16 = do_add(v$i, (1));
     v$t = do_mov($16);
-    check(v$t, n$tokens, "tokens", 1394);
+    check(v$t, n$tokens, "tokens", 1666);
     at$tokens$start(v$t) = v$begin;
     $17 = n$source;
     $18 = do_sub($17, v$begin);
-    check(v$t, n$tokens, "tokens", 1395);
+    check(v$t, n$tokens, "tokens", 1667);
     at$tokens$length(v$t) = $18;
     L4:;
     $4 = do_add($4, (1));
     $19 = do_lt($4, $5);
     if ($19) goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$write_clock(void)
@@ -8055,7 +9609,7 @@ static void f$write_clock(void)
     L4:;
     $62 = place("}"); $63 = (int32_t)sizeof "}" - 1;
     f$put_row($62, $63);
-    return;
+    return ;
 }
 
 static void f$add_clock(void)
@@ -8119,18 +9673,18 @@ static void f$add_clock(void)
     $17 = n$source;
     v$from = do_mov($17);
     $18 = n$unfolded;
-    inside_part((0), $18, n$unfolded, "unfolded", 1441); $19 = place(m$unfolded + (0)); $20 = $18;
-    full($20, n$source, room$source, "source", 1441); memmove(m$source + n$source, at_place($19), (size_t)$20); n$source += $20;
+    inside_part((0), $18, n$unfolded, "unfolded", 1713); $19 = place(m$unfolded + (0)); $20 = $18;
+    full($20, n$source, room$source, "source", 1713); memmove(m$source + n$source, at_place($19), (size_t)$20); n$source += $20;
     f$read_the_rest(v$from);
     L6:;
     L2:;
-    return;
+    return ;
 }
 
 static void f$say(int32_t v$words$start, int32_t v$words$count)
 {
-    full(v$words$count, n$out, room$out, "out", 1783); memmove(m$out + n$out, at_place(v$words$start), (size_t)v$words$count); n$out += v$words$count;
-    return;
+    full(v$words$count, n$out, room$out, "out", 2055); memmove(m$out + n$out, at_place(v$words$start), (size_t)v$words$count); n$out += v$words$count;
+    return ;
 }
 
 static void f$say_number(int32_t v$number)
@@ -8150,18 +9704,18 @@ static void f$say_number(int32_t v$number)
     int32_t v$size = 0;
     $1 = do_lt(v$number, (0));
     if (!$1) goto L1;
-    full(1, n$out, room$out, "out", 1787); at$out(n$out) = (45); n$out++;
+    full(1, n$out, room$out, "out", 2059); at$out(n$out) = (45); n$out++;
     $2 = do_sub((0), v$number);
     v$number = do_mov($2);
     L1:;
     $3 = do_lt(v$number, (0));
     if (!$3) goto L2;
-    full(1, n$out, room$out, "out", 1791); at$out(n$out) = (50); n$out++;
+    full(1, n$out, room$out, "out", 2063); at$out(n$out) = (50); n$out++;
     v$number = do_mov((147483648));
     L2:;
     v$size = do_mov((1));
     L3:;
-    $4 = do_div(v$number, v$size, 1795);
+    $4 = do_div(v$number, v$size, 2067);
     $5 = do_lt($4, (10));
     if ($5) goto L4;
     $6 = do_mul(v$size, (10));
@@ -8171,25 +9725,25 @@ static void f$say_number(int32_t v$number)
     L5:;
     $7 = do_eq(v$size, (0));
     if ($7) goto L6;
-    $8 = do_div(v$number, v$size, 1797);
-    $9 = do_rest($8, (10), 1797);
+    $8 = do_div(v$number, v$size, 2069);
+    $9 = do_rest($8, (10), 2069);
     $10 = do_add((48), $9);
     $11 = do_byte($10);
-    full(1, n$out, room$out, "out", 1797); at$out(n$out) = $11; n$out++;
-    $12 = do_div(v$size, (10), 1798);
+    full(1, n$out, room$out, "out", 2069); at$out(n$out) = $11; n$out++;
+    $12 = do_div(v$size, (10), 2070);
     v$size = do_mov($12);
     goto L5;
     L6:;
-    return;
+    return ;
 }
 
 static void f$say_part(int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
-    inside_part(v$start, v$length, n$source, "source", 1802); $1 = place(m$source + v$start); $2 = v$length;
-    full($2, n$out, room$out, "out", 1802); memmove(m$out + n$out, at_place($1), (size_t)$2); n$out += $2;
-    return;
+    inside_part(v$start, v$length, n$source, "source", 2074); $1 = place(m$source + v$start); $2 = v$length;
+    full($2, n$out, room$out, "out", 2074); memmove(m$out + n$out, at_place($1), (size_t)$2); n$out += $2;
+    return ;
 }
 
 static void f$say_quoted(int32_t v$start, int32_t v$length)
@@ -8204,7 +9758,7 @@ static void f$say_quoted(int32_t v$start, int32_t v$length)
     int32_t $8 = 0;
     int32_t v$k = 0;
     int32_t v$i = 0;
-    full(1, n$out, room$out, "out", 1805); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 2077); at$out(n$out) = (34); n$out++;
     $1 = do_mov((0));
     $2 = do_mov(v$length);
     $3 = do_lt($1, $2);
@@ -8213,21 +9767,21 @@ static void f$say_quoted(int32_t v$start, int32_t v$length)
     v$k = do_mov($1);
     $4 = do_add(v$start, v$k);
     v$i = do_mov($4);
-    check(v$i, n$source, "source", 1808);
+    check(v$i, n$source, "source", 2080);
     $5 = at$source(v$i);
     $6 = do_eq($5, (92));
     if (!$6) goto L3;
-    full(1, n$out, room$out, "out", 1808); at$out(n$out) = (92); n$out++;
+    full(1, n$out, room$out, "out", 2080); at$out(n$out) = (92); n$out++;
     L3:;
-    check(v$i, n$source, "source", 1809);
+    check(v$i, n$source, "source", 2081);
     $7 = at$source(v$i);
-    full(1, n$out, room$out, "out", 1809); at$out(n$out) = $7; n$out++;
+    full(1, n$out, room$out, "out", 2081); at$out(n$out) = $7; n$out++;
     $1 = do_add($1, (1));
     $8 = do_lt($1, $2);
     if ($8) goto L1;
     L2:;
-    full(1, n$out, room$out, "out", 1811); at$out(n$out) = (34); n$out++;
-    return;
+    full(1, n$out, room$out, "out", 2083); at$out(n$out) = (34); n$out++;
+    return ;
 }
 
 static void f$say_label(int32_t v$number)
@@ -8237,13 +9791,13 @@ static void f$say_label(int32_t v$number)
     $1 = place("L"); $2 = (int32_t)sizeof "L" - 1;
     f$say($1, $2);
     f$say_number(v$number);
-    return;
+    return ;
 }
 
 static void f$end_row(void)
 {
-    full(1, n$out, room$out, "out", 1819); at$out(n$out) = (10); n$out++;
-    return;
+    full(1, n$out, room$out, "out", 2091); at$out(n$out) = (10); n$out++;
+    return ;
 }
 
 static void f$begin_row(void)
@@ -8252,7 +9806,7 @@ static void f$begin_row(void)
     int32_t $2 = 0;
     $1 = place("    "); $2 = (int32_t)sizeof "    " - 1;
     f$say($1, $2);
-    return;
+    return ;
 }
 
 static void f$wrong(int32_t v$words$start, int32_t v$words$count)
@@ -8269,32 +9823,32 @@ static void f$wrong(int32_t v$words$start, int32_t v$words$count)
     if (!$2) goto L1;
     $3 = at$my$at((0));
     v$t = do_mov($3);
-    check(v$t, n$tokens, "tokens", 1829);
+    check(v$t, n$tokens, "tokens", 2101);
     $4 = at$tokens$line(v$t);
     at$my$trouble_line((0)) = $4;
-    full(v$words$count, n$complaint, room$complaint, "complaint", 1830); memmove(m$complaint + n$complaint, at_place(v$words$start), (size_t)v$words$count); n$complaint += v$words$count;
+    full(v$words$count, n$complaint, room$complaint, "complaint", 2102); memmove(m$complaint + n$complaint, at_place(v$words$start), (size_t)v$words$count); n$complaint += v$words$count;
     L1:;
     $5 = n$tokens;
     $6 = do_sub($5, (1));
     at$my$at((0)) = $6;
     at$my$goes_on((0)) = (0);
-    return;
+    return ;
 }
 
-static void f$same(int32_t v$start, int32_t v$length, int32_t v$other, int32_t v$other_length)
+static int32_t f$same(int32_t v$start, int32_t v$length, int32_t v$other, int32_t v$other_length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     int32_t $3 = 0;
     int32_t $4 = 0;
     int32_t $5 = 0;
-    inside_part(v$start, v$length, n$source, "source", 1840); $1 = place(m$source + v$start); $2 = v$length;
-    inside_part(v$other, v$other_length, n$source, "source", 1840); $3 = place(m$source + v$other); $4 = v$other_length;
+    inside_part(v$start, v$length, n$source, "source", 2112); $1 = place(m$source + v$start); $2 = v$length;
+    inside_part(v$other, v$other_length, n$source, "source", 2112); $3 = place(m$source + v$other); $4 = v$other_length;
     $5 = do_sametext($1, $2, $3, $4);
-    r$same$0 = $5; return;
+    return $5;
 }
 
-static void f$is_here(int32_t v$wanted$start, int32_t v$wanted$count)
+static int32_t f$is_here(int32_t v$wanted$start, int32_t v$wanted$count)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -8308,23 +9862,23 @@ static void f$is_here(int32_t v$wanted$start, int32_t v$wanted$count)
     int32_t v$t = 0;
     $1 = at$my$at((0));
     v$t = do_mov($1);
-    check(v$t, n$tokens, "tokens", 1845);
+    check(v$t, n$tokens, "tokens", 2117);
     $2 = at$tokens$kind(v$t);
     $3 = do_ne($2, (5));
     $4 = do_mov($3);
     if (!$4) goto L1;
-    check(v$t, n$tokens, "tokens", 1845);
+    check(v$t, n$tokens, "tokens", 2117);
     $5 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 1845);
+    check(v$t, n$tokens, "tokens", 2117);
     $6 = at$tokens$length(v$t);
-    inside_part($5, $6, n$source, "source", 1845); $7 = place(m$source + $5); $8 = $6;
+    inside_part($5, $6, n$source, "source", 2117); $7 = place(m$source + $5); $8 = $6;
     $9 = do_sametext($7, $8, v$wanted$start, v$wanted$count);
     $4 = do_mov($9);
     L1:;
-    r$is_here$0 = $4; return;
+    return $4;
 }
 
-static void f$is_next(int32_t v$wanted$start, int32_t v$wanted$count)
+static int32_t f$is_next(int32_t v$wanted$start, int32_t v$wanted$count)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -8347,73 +9901,73 @@ static void f$is_next(int32_t v$wanted$start, int32_t v$wanted$count)
     $4 = do_lt(v$t, $3);
     $5 = do_mov($4);
     if (!$5) goto L1;
-    check(v$t, n$tokens, "tokens", 1850);
+    check(v$t, n$tokens, "tokens", 2122);
     $6 = at$tokens$kind(v$t);
     $7 = do_ne($6, (5));
     $5 = do_mov($7);
     L1:;
     $8 = do_mov($5);
     if (!$8) goto L2;
-    check(v$t, n$tokens, "tokens", 1850);
+    check(v$t, n$tokens, "tokens", 2122);
     $9 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 1850);
+    check(v$t, n$tokens, "tokens", 2122);
     $10 = at$tokens$length(v$t);
-    inside_part($9, $10, n$source, "source", 1850); $11 = place(m$source + $9); $12 = $10;
+    inside_part($9, $10, n$source, "source", 2122); $11 = place(m$source + $9); $12 = $10;
     $13 = do_sametext($11, $12, v$wanted$start, v$wanted$count);
     $8 = do_mov($13);
     L2:;
-    r$is_next$0 = $8; return;
+    return $8;
 }
 
-static void f$kind_here(void)
+static int32_t f$kind_here(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     int32_t v$t = 0;
     $1 = at$my$at((0));
     v$t = do_mov($1);
-    check(v$t, n$tokens, "tokens", 1855);
+    check(v$t, n$tokens, "tokens", 2127);
     $2 = at$tokens$kind(v$t);
-    r$kind_here$0 = $2; return;
+    return $2;
 }
 
-static void f$is_at_end(void)
+static int32_t f$is_at_end(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
-    f$kind_here(); $1 = r$kind_here$0;
+    $1 = f$kind_here();
     $2 = do_eq($1, (8));
-    r$is_at_end$0 = $2; return;
+    return $2;
 }
 
-static void f$can_be_name(void)
+static int32_t f$can_be_name(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     int32_t $3 = 0;
     int32_t $4 = 0;
     int32_t $5 = 0;
-    f$kind_here(); $1 = r$kind_here$0;
+    $1 = f$kind_here();
     $2 = do_eq($1, (1));
     $3 = do_mov($2);
     if ($3) goto L1;
-    f$kind_here(); $4 = r$kind_here$0;
+    $4 = f$kind_here();
     $5 = do_eq($4, (2));
     $3 = do_mov($5);
     L1:;
-    r$can_be_name$0 = $3; return;
+    return $3;
 }
 
-static void f$is_unfinished(void)
+static int32_t f$is_unfinished(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     $1 = at$my$at((0));
-    f$is_open_end($1); $2 = r$is_open_end$0;
-    r$is_unfinished$0 = $2; return;
+    $2 = f$is_open_end($1);
+    return $2;
 }
 
-static void f$is_open_end(int32_t v$t)
+static int32_t f$is_open_end(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -8470,7 +10024,7 @@ static void f$is_open_end(int32_t v$t)
     int32_t v$found = 0;
     int32_t v$i = 0;
     int32_t v$first = 0;
-    check(v$t, n$tokens, "tokens", 1866);
+    check(v$t, n$tokens, "tokens", 2138);
     $1 = at$tokens$kind(v$t);
     $2 = at$tokens$start(v$t);
     $3 = at$tokens$length(v$t);
@@ -8494,7 +10048,7 @@ static void f$is_open_end(int32_t v$t)
     L2:;
     if (!$8) goto L3;
     v$i = do_mov(v$word$start);
-    check(v$i, n$source, "source", 1871);
+    check(v$i, n$source, "source", 2143);
     $10 = at$source(v$i);
     v$first = do_mov($10);
     $11 = do_eq(v$first, (43));
@@ -8546,27 +10100,27 @@ static void f$is_open_end(int32_t v$t)
     L12:;
     $30 = do_eq(v$first, (97));
     if (!$30) goto L13;
-    inside_part(v$word$start, v$length, n$source, "source", 1874); $31 = place(m$source + v$word$start); $32 = v$length;
+    inside_part(v$word$start, v$length, n$source, "source", 2146); $31 = place(m$source + v$word$start); $32 = v$length;
     $33 = place("and"); $34 = (int32_t)sizeof "and" - 1;
     $35 = do_sametext($31, $32, $33, $34);
     v$found = do_mov($35);
     L13:;
     $36 = do_eq(v$first, (111));
     if (!$36) goto L14;
-    inside_part(v$word$start, v$length, n$source, "source", 1875); $37 = place(m$source + v$word$start); $38 = v$length;
+    inside_part(v$word$start, v$length, n$source, "source", 2147); $37 = place(m$source + v$word$start); $38 = v$length;
     $39 = place("or"); $40 = (int32_t)sizeof "or" - 1;
     $41 = do_sametext($37, $38, $39, $40);
     v$found = do_mov($41);
     L14:;
     $42 = do_eq(v$first, (110));
     if (!$42) goto L15;
-    inside_part(v$word$start, v$length, n$source, "source", 1876); $43 = place(m$source + v$word$start); $44 = v$length;
+    inside_part(v$word$start, v$length, n$source, "source", 2148); $43 = place(m$source + v$word$start); $44 = v$length;
     $45 = place("not"); $46 = (int32_t)sizeof "not" - 1;
     $47 = do_sametext($43, $44, $45, $46);
     v$found = do_mov($47);
     L15:;
     L3:;
-    r$is_open_end$0 = v$found; return;
+    return v$found;
 }
 
 static void f$forward(void)
@@ -8581,9 +10135,9 @@ static void f$forward(void)
     int32_t $8 = 0;
     int32_t $9 = 0;
     int32_t v$goes_on = 0;
-    f$is_unfinished(); $1 = r$is_unfinished$0;
+    $1 = f$is_unfinished();
     v$goes_on = do_mov($1);
-    f$is_at_end(); $2 = r$is_at_end$0;
+    $2 = f$is_at_end();
     $3 = do_not($2);
     if (!$3) goto L1;
     $4 = at$my$at((0));
@@ -8592,7 +10146,7 @@ static void f$forward(void)
     L1:;
     if (!v$goes_on) goto L2;
     L3:;
-    f$kind_here(); $6 = r$kind_here$0;
+    $6 = f$kind_here();
     $7 = do_ne($6, (7));
     if ($7) goto L4;
     $8 = at$my$at((0));
@@ -8601,7 +10155,7 @@ static void f$forward(void)
     goto L3;
     L4:;
     L2:;
-    return;
+    return ;
 }
 
 static void f$skip_lines(void)
@@ -8611,7 +10165,7 @@ static void f$skip_lines(void)
     int32_t $3 = 0;
     int32_t $4 = 0;
     L1:;
-    f$kind_here(); $1 = r$kind_here$0;
+    $1 = f$kind_here();
     $2 = do_ne($1, (7));
     if ($2) goto L2;
     $3 = at$my$at((0));
@@ -8619,7 +10173,7 @@ static void f$skip_lines(void)
     at$my$at((0)) = $4;
     goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$expect(int32_t v$wanted$start, int32_t v$wanted$count)
@@ -8629,7 +10183,7 @@ static void f$expect(int32_t v$wanted$start, int32_t v$wanted$count)
     int32_t $3 = 0;
     int32_t $4 = 0;
     int32_t $5 = 0;
-    f$is_here(v$wanted$start, v$wanted$count); $1 = r$is_here$0;
+    $1 = f$is_here(v$wanted$start, v$wanted$count);
     if (!$1) goto L2;
     f$forward();
     goto L1;
@@ -8639,11 +10193,11 @@ static void f$expect(int32_t v$wanted$start, int32_t v$wanted$count)
     if (!$3) goto L3;
     $4 = place("expected '"); $5 = (int32_t)sizeof "expected '" - 1;
     f$wrong($4, $5);
-    full(v$wanted$count, n$complaint, room$complaint, "complaint", 1895); memmove(m$complaint + n$complaint, at_place(v$wanted$start), (size_t)v$wanted$count); n$complaint += v$wanted$count;
-    full(1, n$complaint, room$complaint, "complaint", 1896); at$complaint(n$complaint) = (39); n$complaint++;
+    full(v$wanted$count, n$complaint, room$complaint, "complaint", 2167); memmove(m$complaint + n$complaint, at_place(v$wanted$start), (size_t)v$wanted$count); n$complaint += v$wanted$count;
+    full(1, n$complaint, room$complaint, "complaint", 2168); at$complaint(n$complaint) = (39); n$complaint++;
     L3:;
     L1:;
-    return;
+    return ;
 }
 
 static void f$can_have_name(int32_t v$t)
@@ -8664,12 +10218,12 @@ static void f$can_have_name(int32_t v$t)
     int32_t $14 = 0;
     int32_t v$word_start = 0;
     int32_t v$word_length = 0;
-    check(v$t, n$tokens, "tokens", 1904);
+    check(v$t, n$tokens, "tokens", 2176);
     $1 = at$tokens$kind(v$t);
     $2 = do_ne($1, (1));
     $3 = do_mov($2);
     if (!$3) goto L1;
-    check(v$t, n$tokens, "tokens", 1904);
+    check(v$t, n$tokens, "tokens", 2176);
     $4 = at$tokens$kind(v$t);
     $5 = do_ne($4, (2));
     $3 = do_mov($5);
@@ -8678,22 +10232,22 @@ static void f$can_have_name(int32_t v$t)
     $6 = place("expected a name"); $7 = (int32_t)sizeof "expected a name" - 1;
     f$wrong($6, $7);
     L2:;
-    check(v$t, n$tokens, "tokens", 1905);
+    check(v$t, n$tokens, "tokens", 2177);
     $8 = at$tokens$start(v$t);
     v$word_start = do_mov($8);
-    check(v$t, n$tokens, "tokens", 1906);
+    check(v$t, n$tokens, "tokens", 2178);
     $9 = at$tokens$length(v$t);
     v$word_length = do_mov($9);
-    inside_part(v$word_start, v$word_length, n$source, "source", 1907); $10 = place(m$source + v$word_start); $11 = v$word_length;
-    f$is_taken_word($10, $11); $12 = r$is_taken_word$0;
+    inside_part(v$word_start, v$word_length, n$source, "source", 2179); $10 = place(m$source + v$word_start); $11 = v$word_length;
+    $12 = f$is_taken_word($10, $11);
     if (!$12) goto L3;
     $13 = place("this word always means something, so it cannot be a name"); $14 = (int32_t)sizeof "this word always means something, so it cannot be a name" - 1;
     f$wrong($13, $14);
     L3:;
-    return;
+    return ;
 }
 
-static void f$is_taken_word(int32_t v$word$start, int32_t v$word$count)
+static int32_t f$is_taken_word(int32_t v$word$start, int32_t v$word$count)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -8830,10 +10384,10 @@ static void f$is_taken_word(int32_t v$word$start, int32_t v$word$count)
     $55 = do_sametext(v$word$start, v$word$count, $53, $54);
     $52 = do_mov($55);
     L13:;
-    r$is_taken_word$0 = $52; return;
+    return $52;
 }
 
-static void f$is_layout_name(int32_t v$t)
+static int32_t f$is_layout_name(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -8866,11 +10420,11 @@ static void f$is_layout_name(int32_t v$t)
     v$one$numbers = at$shapes$numbers($1);
     v$one$is_ready = at$shapes$is_ready($1);
     v$one$file = at$shapes$file($1);
-    check(v$t, n$tokens, "tokens", 1917);
+    check(v$t, n$tokens, "tokens", 2189);
     $4 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 1917);
+    check(v$t, n$tokens, "tokens", 2189);
     $5 = at$tokens$length(v$t);
-    f$same(v$one$start, v$one$length, $4, $5); $6 = r$same$0;
+    $6 = f$same(v$one$start, v$one$length, $4, $5);
     if (!$6) goto L4;
     v$found = do_mov((1));
     L4:;
@@ -8880,10 +10434,10 @@ static void f$is_layout_name(int32_t v$t)
     $8 = do_lt($1, $7);
     if ($8) goto L1;
     L3:;
-    r$is_layout_name$0 = v$found; return;
+    return v$found;
 }
 
-static void f$takes_memory_at(int32_t v$t, int32_t v$first)
+static int32_t f$takes_memory_at(int32_t v$t, int32_t v$first)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -8951,14 +10505,14 @@ static void f$takes_memory_at(int32_t v$t, int32_t v$first)
     $4 = at$my$file((0));
     $5 = do_eq(v$one$file, $4);
     if (!$5) goto L2;
-    check(v$t, n$tokens, "tokens", 1924);
+    check(v$t, n$tokens, "tokens", 2196);
     $6 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 1924);
+    check(v$t, n$tokens, "tokens", 2196);
     $7 = at$tokens$length(v$t);
-    f$same(v$one$short, v$one$short_length, $6, $7); $8 = r$same$0;
+    $8 = f$same(v$one$short, v$one$short_length, $6, $7);
     $9 = do_mov($8);
     if (!$9) goto L4;
-    f$takes_memory(v$f); $10 = r$takes_memory$0;
+    $10 = f$takes_memory(v$f);
     $9 = do_mov($10);
     L4:;
     if (!$9) goto L5;
@@ -8978,7 +10532,7 @@ static void f$takes_memory_at(int32_t v$t, int32_t v$first)
     if (!$17) goto L7;
     L6:;
     v$p = do_mov($13);
-    check(v$p, n$params, "params", 1925);
+    check(v$p, n$params, "params", 2197);
     $18 = at$params$is_many(v$p);
     if (!$18) goto L8;
     v$found = do_mov((1));
@@ -8988,10 +10542,10 @@ static void f$takes_memory_at(int32_t v$t, int32_t v$first)
     $13 = do_add($13, (1));
     goto L6;
     L7:;
-    r$takes_memory_at$0 = v$found; return;
+    return v$found;
 }
 
-static void f$is_given_name(int32_t v$t)
+static int32_t f$is_given_name(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -9053,92 +10607,92 @@ static void f$is_given_name(int32_t v$t)
     int32_t $58 = 0;
     int32_t $59 = 0;
     $1 = place("count"); $2 = (int32_t)sizeof "count" - 1;
-    f$is_token(v$t, $1, $2); $3 = r$is_token$0;
+    $3 = f$is_token(v$t, $1, $2);
     $4 = do_mov($3);
     if ($4) goto L1;
     $5 = place("sum"); $6 = (int32_t)sizeof "sum" - 1;
-    f$is_token(v$t, $5, $6); $7 = r$is_token$0;
+    $7 = f$is_token(v$t, $5, $6);
     $4 = do_mov($7);
     L1:;
     $8 = do_mov($4);
     if ($8) goto L2;
     $9 = place("part"); $10 = (int32_t)sizeof "part" - 1;
-    f$is_token(v$t, $9, $10); $11 = r$is_token$0;
+    $11 = f$is_token(v$t, $9, $10);
     $8 = do_mov($11);
     L2:;
     $12 = do_mov($8);
     if ($12) goto L3;
     $13 = place("root"); $14 = (int32_t)sizeof "root" - 1;
-    f$is_token(v$t, $13, $14); $15 = r$is_token$0;
+    $15 = f$is_token(v$t, $13, $14);
     $12 = do_mov($15);
     L3:;
     $16 = do_mov($12);
     if ($16) goto L4;
     $17 = place("luck"); $18 = (int32_t)sizeof "luck" - 1;
-    f$is_token(v$t, $17, $18); $19 = r$is_token$0;
+    $19 = f$is_token(v$t, $17, $18);
     $16 = do_mov($19);
     L4:;
     $20 = do_mov($16);
     if ($20) goto L5;
     $21 = place("rest"); $22 = (int32_t)sizeof "rest" - 1;
-    f$is_token(v$t, $21, $22); $23 = r$is_token$0;
+    $23 = f$is_token(v$t, $21, $22);
     $20 = do_mov($23);
     L5:;
     $24 = do_mov($20);
     if ($24) goto L6;
     $25 = place("bit"); $26 = (int32_t)sizeof "bit" - 1;
-    f$is_token(v$t, $25, $26); $27 = r$is_token$0;
+    $27 = f$is_token(v$t, $25, $26);
     $24 = do_mov($27);
     L6:;
     $28 = do_mov($24);
     if ($28) goto L7;
     $29 = place("as_int"); $30 = (int32_t)sizeof "as_int" - 1;
-    f$is_token(v$t, $29, $30); $31 = r$is_token$0;
+    $31 = f$is_token(v$t, $29, $30);
     $28 = do_mov($31);
     L7:;
     $32 = do_mov($28);
     if ($32) goto L8;
     $33 = place("as_float"); $34 = (int32_t)sizeof "as_float" - 1;
-    f$is_token(v$t, $33, $34); $35 = r$is_token$0;
+    $35 = f$is_token(v$t, $33, $34);
     $32 = do_mov($35);
     L8:;
     $36 = do_mov($32);
     if ($36) goto L9;
     $37 = place("as_byte"); $38 = (int32_t)sizeof "as_byte" - 1;
-    f$is_token(v$t, $37, $38); $39 = r$is_token$0;
+    $39 = f$is_token(v$t, $37, $38);
     $36 = do_mov($39);
     L9:;
     $40 = do_mov($36);
     if ($40) goto L10;
     $41 = place("as_bits"); $42 = (int32_t)sizeof "as_bits" - 1;
-    f$is_token(v$t, $41, $42); $43 = r$is_token$0;
+    $43 = f$is_token(v$t, $41, $42);
     $40 = do_mov($43);
     L10:;
     $44 = do_mov($40);
     if ($44) goto L11;
     $45 = place("from_bits"); $46 = (int32_t)sizeof "from_bits" - 1;
-    f$is_token(v$t, $45, $46); $47 = r$is_token$0;
+    $47 = f$is_token(v$t, $45, $46);
     $44 = do_mov($47);
     L11:;
     $48 = do_mov($44);
     if ($48) goto L12;
     $49 = place("shifted"); $50 = (int32_t)sizeof "shifted" - 1;
-    f$is_token(v$t, $49, $50); $51 = r$is_token$0;
+    $51 = f$is_token(v$t, $49, $50);
     $48 = do_mov($51);
     L12:;
     $52 = do_mov($48);
     if ($52) goto L13;
     $53 = place("both_bits"); $54 = (int32_t)sizeof "both_bits" - 1;
-    f$is_token(v$t, $53, $54); $55 = r$is_token$0;
+    $55 = f$is_token(v$t, $53, $54);
     $52 = do_mov($55);
     L13:;
     $56 = do_mov($52);
     if ($56) goto L14;
     $57 = place("different_bits"); $58 = (int32_t)sizeof "different_bits" - 1;
-    f$is_token(v$t, $57, $58); $59 = r$is_token$0;
+    $59 = f$is_token(v$t, $57, $58);
     $56 = do_mov($59);
     L14:;
-    r$is_given_name$0 = $56; return;
+    return $56;
 }
 
 static void f$skip_block(void)
@@ -9163,18 +10717,18 @@ static void f$skip_block(void)
     L1:;
     $1 = do_mov(v$ready);
     if ($1) goto L3;
-    f$is_at_end(); $2 = r$is_at_end$0;
+    $2 = f$is_at_end();
     $1 = do_mov($2);
     L3:;
     if ($1) goto L2;
     $3 = place("{"); $4 = (int32_t)sizeof "{" - 1;
-    f$is_here($3, $4); $5 = r$is_here$0;
+    $5 = f$is_here($3, $4);
     if (!$5) goto L4;
     $6 = do_add(v$depth, (1));
     v$depth = do_mov($6);
     L4:;
     $7 = place("}"); $8 = (int32_t)sizeof "}" - 1;
-    f$is_here($7, $8); $9 = r$is_here$0;
+    $9 = f$is_here($7, $8);
     if (!$9) goto L5;
     $10 = do_sub(v$depth, (1));
     v$depth = do_mov($10);
@@ -9188,10 +10742,10 @@ static void f$skip_block(void)
     at$my$at((0)) = $13;
     goto L1;
     L2:;
-    return;
+    return ;
 }
 
-static void f$type_here(void)
+static int32_t f$type_here(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -9234,27 +10788,27 @@ static void f$type_here(void)
     v$t = do_mov($1);
     v$found = do_mov((0));
     $2 = place("int"); $3 = (int32_t)sizeof "int" - 1;
-    f$is_here($2, $3); $4 = r$is_here$0;
+    $4 = f$is_here($2, $3);
     if (!$4) goto L1;
     v$found = do_mov((1));
     L1:;
     $5 = place("float"); $6 = (int32_t)sizeof "float" - 1;
-    f$is_here($5, $6); $7 = r$is_here$0;
+    $7 = f$is_here($5, $6);
     if (!$7) goto L2;
     v$found = do_mov((2));
     L2:;
     $8 = place("bool"); $9 = (int32_t)sizeof "bool" - 1;
-    f$is_here($8, $9); $10 = r$is_here$0;
+    $10 = f$is_here($8, $9);
     if (!$10) goto L3;
     v$found = do_mov((3));
     L3:;
     $11 = place("byte"); $12 = (int32_t)sizeof "byte" - 1;
-    f$is_here($11, $12); $13 = r$is_here$0;
+    $13 = f$is_here($11, $12);
     if (!$13) goto L4;
     v$found = do_mov((4));
     L4:;
     $14 = place("text"); $15 = (int32_t)sizeof "text" - 1;
-    f$is_here($14, $15); $16 = r$is_here$0;
+    $16 = f$is_here($14, $15);
     if (!$16) goto L5;
     v$found = do_mov((5));
     L5:;
@@ -9274,11 +10828,11 @@ static void f$type_here(void)
     v$one$is_ready = at$shapes$is_ready($18);
     v$one$file = at$shapes$file($18);
     v$i = do_mov($18);
-    check(v$t, n$tokens, "tokens", 1963);
+    check(v$t, n$tokens, "tokens", 2235);
     $21 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 1963);
+    check(v$t, n$tokens, "tokens", 2235);
     $22 = at$tokens$length(v$t);
-    f$same(v$one$start, v$one$length, $21, $22); $23 = r$same$0;
+    $23 = f$same(v$one$start, v$one$length, $21, $22);
     if (!$23) goto L10;
     $24 = do_add((10), v$i);
     v$found = do_mov($24);
@@ -9290,10 +10844,10 @@ static void f$type_here(void)
     if ($26) goto L7;
     L9:;
     L6:;
-    r$type_here$0 = v$found; return;
+    return v$found;
 }
 
-static void f$width(int32_t v$type)
+static int32_t f$width(int32_t v$type)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -9315,14 +10869,14 @@ static void f$width(int32_t v$type)
     if (!$3) goto L3;
     $4 = do_sub(v$type, (10));
     v$i = do_mov($4);
-    check(v$i, n$shapes, "shapes", 1976);
+    check(v$i, n$shapes, "shapes", 2248);
     $5 = at$shapes$numbers(v$i);
     v$many = do_mov($5);
     L3:;
-    r$width$0 = v$many; return;
+    return v$many;
 }
 
-static void f$field_at(int32_t v$type, int32_t v$start, int32_t v$length)
+static int32_t f$field_at(int32_t v$type, int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -9346,22 +10900,22 @@ static void f$field_at(int32_t v$type, int32_t v$start, int32_t v$length)
     $2 = do_sub(v$type, (10));
     v$i = do_mov($2);
     $3 = do_mov((0));
-    check(v$i, n$shapes, "shapes", 1985);
+    check(v$i, n$shapes, "shapes", 2257);
     $5 = at$shapes$fields(v$i);
     $4 = do_mov($5);
     $6 = do_lt($3, $4);
     if (!$6) goto L3;
     L2:;
     v$k = do_mov($3);
-    check(v$i, n$shapes, "shapes", 1986);
+    check(v$i, n$shapes, "shapes", 2258);
     $7 = at$shapes$first(v$i);
     $8 = do_add($7, v$k);
     v$f = do_mov($8);
-    check(v$f, n$fields, "fields", 1987);
+    check(v$f, n$fields, "fields", 2259);
     $9 = at$fields$start(v$f);
-    check(v$f, n$fields, "fields", 1987);
+    check(v$f, n$fields, "fields", 2259);
     $10 = at$fields$length(v$f);
-    f$same($9, $10, v$start, v$length); $11 = r$same$0;
+    $11 = f$same($9, $10, v$start, v$length);
     if (!$11) goto L4;
     v$found = do_mov(v$f);
     L4:;
@@ -9370,10 +10924,10 @@ static void f$field_at(int32_t v$type, int32_t v$start, int32_t v$length)
     if ($12) goto L2;
     L3:;
     L1:;
-    r$field_at$0 = v$found; return;
+    return v$found;
 }
 
-static void f$local_at(int32_t v$start, int32_t v$length)
+static int32_t f$local_at(int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -9393,11 +10947,11 @@ static void f$local_at(int32_t v$start, int32_t v$length)
     if (!$4) goto L2;
     L1:;
     v$i = do_mov($1);
-    check(v$i, n$locals, "locals", 1995);
+    check(v$i, n$locals, "locals", 2267);
     $5 = at$locals$start(v$i);
-    check(v$i, n$locals, "locals", 1995);
+    check(v$i, n$locals, "locals", 2267);
     $6 = at$locals$length(v$i);
-    f$same($5, $6, v$start, v$length); $7 = r$same$0;
+    $7 = f$same($5, $6, v$start, v$length);
     if (!$7) goto L3;
     v$found = do_mov(v$i);
     L3:;
@@ -9405,10 +10959,10 @@ static void f$local_at(int32_t v$start, int32_t v$length)
     $8 = do_lt($1, $2);
     if ($8) goto L1;
     L2:;
-    r$local_at$0 = v$found; return;
+    return v$found;
 }
 
-static void f$is_count_of_text(void)
+static int32_t f$is_count_of_text(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -9447,11 +11001,11 @@ static void f$is_count_of_text(void)
     $3 = do_add(v$w, (1));
     v$end = do_mov($3);
     $4 = place("count"); $5 = (int32_t)sizeof "count" - 1;
-    f$is_here($4, $5); $6 = r$is_here$0;
+    $6 = f$is_here($4, $5);
     $7 = do_mov($6);
     if (!$7) goto L1;
     $8 = place("("); $9 = (int32_t)sizeof "(" - 1;
-    f$is_next($8, $9); $10 = r$is_next$0;
+    $10 = f$is_next($8, $9);
     $7 = do_mov($10);
     L1:;
     $11 = do_mov($7);
@@ -9462,36 +11016,36 @@ static void f$is_count_of_text(void)
     L2:;
     v$is_it = do_mov($11);
     if (!v$is_it) goto L3;
-    check(v$w, n$tokens, "tokens", 2004);
+    check(v$w, n$tokens, "tokens", 2276);
     $14 = at$tokens$start(v$w);
-    check(v$w, n$tokens, "tokens", 2004);
+    check(v$w, n$tokens, "tokens", 2276);
     $15 = at$tokens$length(v$w);
-    f$local_at($14, $15); $16 = r$local_at$0;
+    $16 = f$local_at($14, $15);
     v$i = do_mov($16);
     $17 = do_le((0), v$i);
     $18 = do_mov($17);
     if (!$18) goto L4;
-    check(v$end, n$tokens, "tokens", 2005);
+    check(v$end, n$tokens, "tokens", 2277);
     $19 = at$tokens$start(v$end);
-    check(v$end, n$tokens, "tokens", 2005);
+    check(v$end, n$tokens, "tokens", 2277);
     $20 = at$tokens$length(v$end);
-    inside_part($19, $20, n$source, "source", 2005); $21 = place(m$source + $19); $22 = $20;
+    inside_part($19, $20, n$source, "source", 2277); $21 = place(m$source + $19); $22 = $20;
     $23 = place(")"); $24 = (int32_t)sizeof ")" - 1;
     $25 = do_sametext($21, $22, $23, $24);
     $18 = do_mov($25);
     L4:;
     v$is_it = do_mov($18);
     if (!v$is_it) goto L5;
-    check(v$i, n$locals, "locals", 2006);
+    check(v$i, n$locals, "locals", 2278);
     $26 = at$locals$type(v$i);
     $27 = do_eq($26, (5));
     v$is_it = do_mov($27);
     L5:;
     L3:;
-    r$is_count_of_text$0 = v$is_it; return;
+    return v$is_it;
 }
 
-static void f$constant_in(int32_t v$file, int32_t v$start, int32_t v$length)
+static int32_t f$constant_in(int32_t v$file, int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -9525,7 +11079,7 @@ static void f$constant_in(int32_t v$file, int32_t v$start, int32_t v$length)
     v$i = do_mov($1);
     $4 = do_eq(v$one$file, v$file);
     if (!$4) goto L4;
-    f$same(v$one$start, v$one$length, v$start, v$length); $5 = r$same$0;
+    $5 = f$same(v$one$start, v$one$length, v$start, v$length);
     if (!$5) goto L5;
     v$found = do_mov(v$i);
     L5:;
@@ -9536,10 +11090,10 @@ static void f$constant_in(int32_t v$file, int32_t v$start, int32_t v$length)
     $7 = do_lt($1, $6);
     if ($7) goto L1;
     L3:;
-    r$constant_in$0 = v$found; return;
+    return v$found;
 }
 
-static void f$group_in(int32_t v$file, int32_t v$start, int32_t v$length)
+static int32_t f$group_in(int32_t v$file, int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -9613,7 +11167,7 @@ static void f$group_in(int32_t v$file, int32_t v$start, int32_t v$length)
     v$i = do_mov($1);
     $4 = do_eq(v$one$file, v$file);
     if (!$4) goto L4;
-    f$same(v$one$short, v$one$short_length, v$start, v$length); $5 = r$same$0;
+    $5 = f$same(v$one$short, v$one$short_length, v$start, v$length);
     if (!$5) goto L5;
     v$found = do_mov(v$i);
     L5:;
@@ -9628,19 +11182,19 @@ static void f$group_in(int32_t v$file, int32_t v$start, int32_t v$length)
     $8 = at$my$file((0));
     $9 = do_eq(v$file, $8);
     if (!$9) goto L6;
-    f$bound_as(v$start, v$length); $10 = r$bound_as$0;
+    $10 = f$bound_as(v$start, v$length);
     v$b = do_mov($10);
     L6:;
     $11 = do_le((0), v$b);
     if (!$11) goto L7;
-    check(v$b, n$bindings, "bindings", 2022);
+    check(v$b, n$bindings, "bindings", 2294);
     $12 = at$bindings$group(v$b);
     v$found = do_mov($12);
     L7:;
-    r$group_in$0 = v$found; return;
+    return v$found;
 }
 
-static void f$bound_as(int32_t v$start, int32_t v$length)
+static int32_t f$bound_as(int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -9683,11 +11237,11 @@ static void f$bound_as(int32_t v$start, int32_t v$length)
     $7 = do_eq(v$one$version, $6);
     if (!$7) goto L3;
     v$p = do_mov(v$one$param);
-    check(v$p, n$params, "params", 2032);
+    check(v$p, n$params, "params", 2304);
     $8 = at$params$start(v$p);
-    check(v$p, n$params, "params", 2032);
+    check(v$p, n$params, "params", 2304);
     $9 = at$params$length(v$p);
-    f$same($8, $9, v$start, v$length); $10 = r$same$0;
+    $10 = f$same($8, $9, v$start, v$length);
     if (!$10) goto L5;
     v$found = do_mov(v$i);
     L5:;
@@ -9698,10 +11252,10 @@ static void f$bound_as(int32_t v$start, int32_t v$length)
     if ($12) goto L2;
     L4:;
     L1:;
-    r$bound_as$0 = v$found; return;
+    return v$found;
 }
 
-static void f$function_in(int32_t v$file, int32_t v$start, int32_t v$length)
+static int32_t f$function_in(int32_t v$file, int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -9755,7 +11309,7 @@ static void f$function_in(int32_t v$file, int32_t v$start, int32_t v$length)
     v$i = do_mov($1);
     $4 = do_eq(v$one$file, v$file);
     if (!$4) goto L4;
-    f$same(v$one$short, v$one$short_length, v$start, v$length); $5 = r$same$0;
+    $5 = f$same(v$one$short, v$one$short_length, v$start, v$length);
     if (!$5) goto L5;
     v$found = do_mov(v$i);
     L5:;
@@ -9766,10 +11320,10 @@ static void f$function_in(int32_t v$file, int32_t v$start, int32_t v$length)
     $7 = do_lt($1, $6);
     if ($7) goto L1;
     L3:;
-    r$function_in$0 = v$found; return;
+    return v$found;
 }
 
-static void f$constant_at(int32_t v$start, int32_t v$length)
+static int32_t f$constant_at(int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -9793,7 +11347,7 @@ static void f$constant_at(int32_t v$start, int32_t v$length)
     int32_t v$one$type = 0;
     int32_t v$i = 0;
     $1 = at$my$file((0));
-    f$constant_in($1, v$start, v$length); $2 = r$constant_in$0;
+    $2 = f$constant_in($1, v$start, v$length);
     v$found = do_mov($2);
     $3 = do_lt(v$found, (0));
     if (!$3) goto L1;
@@ -9811,7 +11365,7 @@ static void f$constant_at(int32_t v$start, int32_t v$length)
     v$one$minus = at$constants$minus($4);
     v$one$type = at$constants$type($4);
     v$i = do_mov($4);
-    f$same(v$one$start, v$one$length, v$start, v$length); $7 = r$same$0;
+    $7 = f$same(v$one$start, v$one$length, v$start, v$length);
     if (!$7) goto L5;
     v$found = do_mov(v$i);
     $8 = do_add(v$many, (1));
@@ -9828,28 +11382,28 @@ static void f$constant_at(int32_t v$start, int32_t v$length)
     v$found = do_mov((-1));
     L6:;
     L1:;
-    r$constant_at$0 = v$found; return;
+    return v$found;
 }
 
-static void f$group_at(int32_t v$start, int32_t v$length)
+static int32_t f$group_at(int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     $1 = at$my$file((0));
-    f$group_in($1, v$start, v$length); $2 = r$group_in$0;
-    r$group_at$0 = $2; return;
+    $2 = f$group_in($1, v$start, v$length);
+    return $2;
 }
 
-static void f$function_at(int32_t v$start, int32_t v$length)
+static int32_t f$function_at(int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     $1 = at$my$file((0));
-    f$function_in($1, v$start, v$length); $2 = r$function_in$0;
-    r$function_at$0 = $2; return;
+    $2 = f$function_in($1, v$start, v$length);
+    return $2;
 }
 
-static void f$file_called(int32_t v$start, int32_t v$length)
+static int32_t f$file_called(int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -9872,7 +11426,7 @@ static void f$file_called(int32_t v$start, int32_t v$length)
     v$one$length = at$files$length($1);
     v$one$line = at$files$line($1);
     v$i = do_mov($1);
-    f$same(v$one$start, v$one$length, v$start, v$length); $4 = r$same$0;
+    $4 = f$same(v$one$start, v$one$length, v$start, v$length);
     if (!$4) goto L4;
     v$found = do_mov(v$i);
     L4:;
@@ -9882,10 +11436,10 @@ static void f$file_called(int32_t v$start, int32_t v$length)
     $6 = do_lt($1, $5);
     if ($6) goto L1;
     L3:;
-    r$file_called$0 = v$found; return;
+    return v$found;
 }
 
-static void f$other_file(void)
+static int32_t f$other_file(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -9923,7 +11477,7 @@ static void f$other_file(void)
     v$behind = do_mov($3);
     v$found = do_mov((-1));
     $4 = place("."); $5 = (int32_t)sizeof "." - 1;
-    f$is_next($4, $5); $6 = r$is_next$0;
+    $6 = f$is_next($4, $5);
     $7 = do_mov($6);
     if (!$7) goto L1;
     $8 = n$tokens;
@@ -9931,36 +11485,36 @@ static void f$other_file(void)
     $7 = do_mov($9);
     L1:;
     if (!$7) goto L2;
-    check(v$t, n$tokens, "tokens", 2074);
+    check(v$t, n$tokens, "tokens", 2346);
     $10 = at$tokens$start(v$t);
     v$start = do_mov($10);
-    check(v$t, n$tokens, "tokens", 2075);
+    check(v$t, n$tokens, "tokens", 2347);
     $11 = at$tokens$length(v$t);
     v$length = do_mov($11);
-    f$file_called(v$start, v$length); $12 = r$file_called$0;
+    $12 = f$file_called(v$start, v$length);
     v$found = do_mov($12);
-    f$local_at(v$start, v$length); $13 = r$local_at$0;
+    $13 = f$local_at(v$start, v$length);
     $14 = do_le((0), $13);
     $15 = do_mov($14);
     if ($15) goto L3;
-    f$group_at(v$start, v$length); $16 = r$group_at$0;
+    $16 = f$group_at(v$start, v$length);
     $17 = do_le((0), $16);
     $15 = do_mov($17);
     L3:;
     $18 = do_mov($15);
     if ($18) goto L4;
-    f$is_field_of_item(v$start, v$length); $19 = r$is_field_of_item$0;
+    $19 = f$is_field_of_item(v$start, v$length);
     $18 = do_mov($19);
     L4:;
     if (!$18) goto L5;
     v$found = do_mov((-1));
     L5:;
-    check(v$behind, n$tokens, "tokens", 2078);
+    check(v$behind, n$tokens, "tokens", 2350);
     $20 = at$tokens$kind(v$behind);
     $21 = do_ne($20, (1));
     $22 = do_mov($21);
     if (!$22) goto L6;
-    check(v$behind, n$tokens, "tokens", 2078);
+    check(v$behind, n$tokens, "tokens", 2350);
     $23 = at$tokens$kind(v$behind);
     $24 = do_ne($23, (2));
     $22 = do_mov($24);
@@ -9969,10 +11523,10 @@ static void f$other_file(void)
     v$found = do_mov((-1));
     L7:;
     L2:;
-    r$other_file$0 = v$found; return;
+    return v$found;
 }
 
-static void f$is_call_elsewhere(void)
+static int32_t f$is_call_elsewhere(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -9997,7 +11551,7 @@ static void f$is_call_elsewhere(void)
     $2 = do_add($1, (3));
     v$behind = do_mov($2);
     v$found = do_mov((0));
-    f$other_file(); $3 = r$other_file$0;
+    $3 = f$other_file();
     $4 = do_le((0), $3);
     $5 = do_mov($4);
     if (!$5) goto L1;
@@ -10006,23 +11560,23 @@ static void f$is_call_elsewhere(void)
     $5 = do_mov($7);
     L1:;
     if (!$5) goto L2;
-    check(v$behind, n$tokens, "tokens", 2086);
+    check(v$behind, n$tokens, "tokens", 2358);
     $8 = at$tokens$start(v$behind);
-    check(v$behind, n$tokens, "tokens", 2086);
+    check(v$behind, n$tokens, "tokens", 2358);
     $9 = at$tokens$length(v$behind);
-    inside_part($8, $9, n$source, "source", 2086); $10 = place(m$source + $8); $11 = $9;
+    inside_part($8, $9, n$source, "source", 2358); $10 = place(m$source + $8); $11 = $9;
     $12 = place("("); $13 = (int32_t)sizeof "(" - 1;
     $14 = do_sametext($10, $11, $12, $13);
     $15 = do_mov($14);
     if (!$15) goto L3;
-    check(v$behind, n$tokens, "tokens", 2086);
+    check(v$behind, n$tokens, "tokens", 2358);
     $16 = at$tokens$kind(v$behind);
     $17 = do_eq($16, (6));
     $15 = do_mov($17);
     L3:;
     v$found = do_mov($15);
     L2:;
-    r$is_call_elsewhere$0 = v$found; return;
+    return v$found;
 }
 
 static void f$whole_name(int32_t v$start, int32_t v$length)
@@ -10054,15 +11608,15 @@ static void f$whole_name(int32_t v$start, int32_t v$length)
     if (!$4) goto L1;
     $5 = n$source;
     v$begin = do_mov($5);
-    check(v$f, n$files, "files", 2096);
+    check(v$f, n$files, "files", 2368);
     $6 = at$files$start(v$f);
-    check(v$f, n$files, "files", 2096);
+    check(v$f, n$files, "files", 2368);
     $7 = at$files$length(v$f);
-    inside_part($6, $7, n$source, "source", 2096); $8 = place(m$source + $6); $9 = $7;
-    full($9, n$source, room$source, "source", 2096); memmove(m$source + n$source, at_place($8), (size_t)$9); n$source += $9;
-    full(1, n$source, room$source, "source", 2097); at$source(n$source) = (95); n$source++;
-    inside_part(v$start, v$length, n$source, "source", 2098); $10 = place(m$source + v$start); $11 = v$length;
-    full($11, n$source, room$source, "source", 2098); memmove(m$source + n$source, at_place($10), (size_t)$11); n$source += $11;
+    inside_part($6, $7, n$source, "source", 2368); $8 = place(m$source + $6); $9 = $7;
+    full($9, n$source, room$source, "source", 2368); memmove(m$source + n$source, at_place($8), (size_t)$9); n$source += $9;
+    full(1, n$source, room$source, "source", 2369); at$source(n$source) = (95); n$source++;
+    inside_part(v$start, v$length, n$source, "source", 2370); $10 = place(m$source + v$start); $11 = v$length;
+    full($11, n$source, room$source, "source", 2370); memmove(m$source + n$source, at_place($10), (size_t)$11); n$source += $11;
     $12 = n$source;
     $13 = do_sub($12, v$begin);
     $14 = do_mov(v$begin);
@@ -10070,7 +11624,7 @@ static void f$whole_name(int32_t v$start, int32_t v$length)
     at$whole$start((0)) = $14;
     at$whole$length((0)) = $15;
     L1:;
-    return;
+    return ;
 }
 
 static void f$note_use(int32_t v$g, int32_t v$is_change)
@@ -10111,7 +11665,7 @@ static void f$note_use(int32_t v$g, int32_t v$is_change)
     $2 = do_mov($4);
     L1:;
     if (!$2) goto L2;
-    check(v$f, n$functions, "functions", 2107);
+    check(v$f, n$functions, "functions", 2379);
     at$functions$changes(v$f) = (1);
     L2:;
     $5 = at$my$is_trial((0));
@@ -10127,20 +11681,20 @@ static void f$note_use(int32_t v$g, int32_t v$is_change)
     v$is_new = do_mov((1));
     $10 = do_le((0), v$last);
     if (!$10) goto L5;
-    check(v$last, n$uses, "uses", 2111);
+    check(v$last, n$uses, "uses", 2383);
     $11 = at$uses$function(v$last);
     $12 = at$my$function((0));
     $13 = do_ne($11, $12);
     $14 = do_mov($13);
     if ($14) goto L6;
-    check(v$last, n$uses, "uses", 2111);
+    check(v$last, n$uses, "uses", 2383);
     $15 = at$uses$group(v$last);
     $16 = do_ne($15, v$g);
     $14 = do_mov($16);
     L6:;
     $17 = do_mov($14);
     if ($17) goto L7;
-    check(v$last, n$uses, "uses", 2111);
+    check(v$last, n$uses, "uses", 2383);
     $18 = at$uses$is_change(v$last);
     $19 = do_ne($18, v$is_change);
     $17 = do_mov($19);
@@ -10152,10 +11706,10 @@ static void f$note_use(int32_t v$g, int32_t v$is_change)
     $21 = do_mov($20);
     $22 = do_mov(v$g);
     $23 = do_mov(v$is_change);
-    full(1, n$uses, room$uses, "uses", 2112); at$uses$function(n$uses) = $21; at$uses$group(n$uses) = $22; at$uses$is_change(n$uses) = $23; n$uses++;
+    full(1, n$uses, room$uses, "uses", 2384); at$uses$function(n$uses) = $21; at$uses$group(n$uses) = $22; at$uses$is_change(n$uses) = $23; n$uses++;
     L8:;
     L4:;
-    return;
+    return ;
 }
 
 static void f$say_group(int32_t v$g)
@@ -10175,12 +11729,12 @@ static void f$say_group(int32_t v$g)
     int32_t $13 = 0;
     int32_t $14 = 0;
     int32_t $15 = 0;
-    check(v$g, n$groups, "groups", 2118);
+    check(v$g, n$groups, "groups", 2390);
     $1 = at$groups$start(v$g);
-    check(v$g, n$groups, "groups", 2118);
+    check(v$g, n$groups, "groups", 2390);
     $2 = at$groups$length(v$g);
     f$say_part($1, $2);
-    check(v$g, n$groups, "groups", 2119);
+    check(v$g, n$groups, "groups", 2391);
     $3 = at$groups$has_past(v$g);
     $4 = do_mov($3);
     if (!$4) goto L1;
@@ -10192,7 +11746,7 @@ static void f$say_group(int32_t v$g)
     $9 = do_eq($8, (1));
     $10 = do_mov($9);
     if (!$10) goto L3;
-    check(v$g, n$groups, "groups", 2119);
+    check(v$g, n$groups, "groups", 2391);
     $11 = at$groups$file(v$g);
     $12 = at$my$file((0));
     $13 = do_ne($11, $12);
@@ -10207,10 +11761,10 @@ static void f$say_group(int32_t v$g)
     f$say($14, $15);
     L4:;
     f$note_use(v$g, (0));
-    return;
+    return ;
 }
 
-static void f$mode_of(int32_t v$f, int32_t v$mode, int32_t v$from)
+static int32_t f$mode_of(int32_t v$f, int32_t v$mode, int32_t v$from)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -10223,7 +11777,7 @@ static void f$mode_of(int32_t v$f, int32_t v$mode, int32_t v$from)
     int32_t v$out_of = 0;
     int32_t v$file = 0;
     v$out_of = do_mov((2));
-    check(v$f, n$functions, "functions", 2126);
+    check(v$f, n$functions, "functions", 2398);
     $1 = at$functions$file(v$f);
     v$file = do_mov($1);
     $2 = do_eq(v$mode, (1));
@@ -10238,7 +11792,7 @@ static void f$mode_of(int32_t v$f, int32_t v$mode, int32_t v$from)
     $5 = do_eq(v$mode, (0));
     $6 = do_mov($5);
     if ($6) goto L3;
-    check(v$f, n$functions, "functions", 2128);
+    check(v$f, n$functions, "functions", 2400);
     $7 = at$functions$looks(v$f);
     $8 = do_not($7);
     $6 = do_mov($8);
@@ -10246,7 +11800,7 @@ static void f$mode_of(int32_t v$f, int32_t v$mode, int32_t v$from)
     if (!$6) goto L4;
     v$out_of = do_mov((0));
     L4:;
-    r$mode_of$0 = v$out_of; return;
+    return v$out_of;
 }
 
 static void f$say_mode(int32_t v$mode)
@@ -10267,7 +11821,7 @@ static void f$say_mode(int32_t v$mode)
     $5 = place("_past_"); $6 = (int32_t)sizeof "_past_" - 1;
     f$say($5, $6);
     L2:;
-    return;
+    return ;
 }
 
 static void f$say_function(int32_t v$f)
@@ -10277,16 +11831,16 @@ static void f$say_function(int32_t v$f)
     int32_t $3 = 0;
     int32_t $4 = 0;
     int32_t $5 = 0;
-    check(v$f, n$functions, "functions", 2138);
+    check(v$f, n$functions, "functions", 2410);
     $1 = at$functions$start(v$f);
-    check(v$f, n$functions, "functions", 2138);
+    check(v$f, n$functions, "functions", 2410);
     $2 = at$functions$length(v$f);
     f$say_part($1, $2);
     $3 = at$my$mode((0));
     $4 = at$my$file((0));
-    f$mode_of(v$f, $3, $4); $5 = r$mode_of$0;
+    $5 = f$mode_of(v$f, $3, $4);
     f$say_mode($5);
-    return;
+    return ;
 }
 
 static void f$say_shown(int32_t v$start, int32_t v$length)
@@ -10300,20 +11854,20 @@ static void f$say_shown(int32_t v$start, int32_t v$length)
     int32_t v$f = 0;
     $1 = at$my$file((0));
     v$f = do_mov($1);
-    full(1, n$out, room$out, "out", 2145); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 2417); at$out(n$out) = (34); n$out++;
     $2 = do_lt((0), v$f);
     if (!$2) goto L1;
-    check(v$f, n$files, "files", 2147);
+    check(v$f, n$files, "files", 2419);
     $3 = at$files$start(v$f);
-    check(v$f, n$files, "files", 2147);
+    check(v$f, n$files, "files", 2419);
     $4 = at$files$length(v$f);
     f$say_part($3, $4);
     $5 = place("."); $6 = (int32_t)sizeof "." - 1;
     f$say($5, $6);
     L1:;
     f$say_part(v$start, v$length);
-    full(1, n$out, room$out, "out", 2151); at$out(n$out) = (34); n$out++;
-    return;
+    full(1, n$out, room$out, "out", 2423); at$out(n$out) = (34); n$out++;
+    return ;
 }
 
 static void f$say_file(void)
@@ -10324,15 +11878,15 @@ static void f$say_file(void)
     int32_t v$f = 0;
     $1 = at$my$file((0));
     v$f = do_mov($1);
-    check(v$f, n$files, "files", 2156);
+    check(v$f, n$files, "files", 2428);
     $2 = at$files$start(v$f);
-    check(v$f, n$files, "files", 2156);
+    check(v$f, n$files, "files", 2428);
     $3 = at$files$length(v$f);
     f$say_part($2, $3);
-    return;
+    return ;
 }
 
-static void f$given_here(void)
+static int32_t f$given_here(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -10373,66 +11927,66 @@ static void f$given_here(void)
     int32_t v$found = 0;
     v$found = do_mov((0));
     $1 = place("rest"); $2 = (int32_t)sizeof "rest" - 1;
-    f$is_here($1, $2); $3 = r$is_here$0;
+    $3 = f$is_here($1, $2);
     if (!$3) goto L1;
     v$found = do_mov((1));
     L1:;
     $4 = place("luck"); $5 = (int32_t)sizeof "luck" - 1;
-    f$is_here($4, $5); $6 = r$is_here$0;
+    $6 = f$is_here($4, $5);
     if (!$6) goto L2;
     v$found = do_mov((2));
     L2:;
     $7 = place("root"); $8 = (int32_t)sizeof "root" - 1;
-    f$is_here($7, $8); $9 = r$is_here$0;
+    $9 = f$is_here($7, $8);
     if (!$9) goto L3;
     v$found = do_mov((3));
     L3:;
     $10 = place("as_float"); $11 = (int32_t)sizeof "as_float" - 1;
-    f$is_here($10, $11); $12 = r$is_here$0;
+    $12 = f$is_here($10, $11);
     if (!$12) goto L4;
     v$found = do_mov((4));
     L4:;
     $13 = place("as_int"); $14 = (int32_t)sizeof "as_int" - 1;
-    f$is_here($13, $14); $15 = r$is_here$0;
+    $15 = f$is_here($13, $14);
     if (!$15) goto L5;
     v$found = do_mov((5));
     L5:;
     $16 = place("as_byte"); $17 = (int32_t)sizeof "as_byte" - 1;
-    f$is_here($16, $17); $18 = r$is_here$0;
+    $18 = f$is_here($16, $17);
     if (!$18) goto L6;
     v$found = do_mov((6));
     L6:;
     $19 = place("as_bits"); $20 = (int32_t)sizeof "as_bits" - 1;
-    f$is_here($19, $20); $21 = r$is_here$0;
+    $21 = f$is_here($19, $20);
     if (!$21) goto L7;
     v$found = do_mov((7));
     L7:;
     $22 = place("from_bits"); $23 = (int32_t)sizeof "from_bits" - 1;
-    f$is_here($22, $23); $24 = r$is_here$0;
+    $24 = f$is_here($22, $23);
     if (!$24) goto L8;
     v$found = do_mov((8));
     L8:;
     $25 = place("bit"); $26 = (int32_t)sizeof "bit" - 1;
-    f$is_here($25, $26); $27 = r$is_here$0;
+    $27 = f$is_here($25, $26);
     if (!$27) goto L9;
     v$found = do_mov((9));
     L9:;
     $28 = place("shifted"); $29 = (int32_t)sizeof "shifted" - 1;
-    f$is_here($28, $29); $30 = r$is_here$0;
+    $30 = f$is_here($28, $29);
     if (!$30) goto L10;
     v$found = do_mov((10));
     L10:;
     $31 = place("both_bits"); $32 = (int32_t)sizeof "both_bits" - 1;
-    f$is_here($31, $32); $33 = r$is_here$0;
+    $33 = f$is_here($31, $32);
     if (!$33) goto L11;
     v$found = do_mov((11));
     L11:;
     $34 = place("different_bits"); $35 = (int32_t)sizeof "different_bits" - 1;
-    f$is_here($34, $35); $36 = r$is_here$0;
+    $36 = f$is_here($34, $35);
     if (!$36) goto L12;
     v$found = do_mov((12));
     L12:;
-    r$given_here$0 = v$found; return;
+    return v$found;
 }
 
 static void f$group_name(void)
@@ -10463,31 +12017,31 @@ static void f$group_name(void)
     int32_t v$t = 0;
     $1 = at$my$file((0));
     v$file = do_mov($1);
-    f$other_file(); $2 = r$other_file$0;
+    $2 = f$other_file();
     $3 = do_le((0), $2);
     if (!$3) goto L1;
-    f$other_file(); $4 = r$other_file$0;
+    $4 = f$other_file();
     v$file = do_mov($4);
     f$forward();
     f$forward();
     L1:;
     $5 = at$my$at((0));
     v$t = do_mov($5);
-    check(v$t, n$tokens, "tokens", 2186);
+    check(v$t, n$tokens, "tokens", 2458);
     $6 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 2186);
+    check(v$t, n$tokens, "tokens", 2458);
     $7 = at$tokens$length(v$t);
-    f$group_in(v$file, $6, $7); $8 = r$group_in$0;
+    $8 = f$group_in(v$file, $6, $7);
     at$here$which((0)) = $8;
     at$my$bound((0)) = (-1);
     $9 = at$my$file((0));
     $10 = do_eq(v$file, $9);
     if (!$10) goto L2;
-    check(v$t, n$tokens, "tokens", 2188);
+    check(v$t, n$tokens, "tokens", 2460);
     $11 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 2188);
+    check(v$t, n$tokens, "tokens", 2460);
     $12 = at$tokens$length(v$t);
-    f$bound_as($11, $12); $13 = r$bound_as$0;
+    $13 = f$bound_as($11, $12);
     at$my$bound((0)) = $13;
     L2:;
     $14 = at$here$which((0));
@@ -10508,16 +12062,16 @@ static void f$group_name(void)
     f$wrong($21, $22);
     L5:;
     f$forward();
-    return;
+    return ;
 }
 
-static void f$new_step(void)
+static int32_t f$new_step(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     $1 = at$my$steps((0));
     $2 = do_add($1, (1));
-    r$new_step$0 = $2; return;
+    return $2;
 }
 
 static void f$push(int32_t v$form, int32_t v$a, int32_t v$b, int32_t v$c, int32_t v$d, int32_t v$type)
@@ -10539,7 +12093,7 @@ static void f$push(int32_t v$form, int32_t v$a, int32_t v$b, int32_t v$c, int32_
     $5 = do_mov(v$c);
     $6 = do_mov(v$d);
     $7 = do_mov(v$type);
-    check(v$v, n$values, "values", 2201);
+    check(v$v, n$values, "values", 2473);
     at$values$form(v$v) = $2;
     at$values$n1(v$v) = $3;
     at$values$n2(v$v) = $4;
@@ -10548,7 +12102,7 @@ static void f$push(int32_t v$form, int32_t v$a, int32_t v$b, int32_t v$c, int32_
     at$values$type(v$v) = $7;
     $8 = do_add(v$v, (1));
     at$my$values((0)) = $8;
-    return;
+    return ;
 }
 
 static void f$begin_step(int32_t v$many)
@@ -10591,7 +12145,7 @@ static void f$begin_step(int32_t v$many)
     L2:;
     $14 = place("= "); $15 = (int32_t)sizeof "= " - 1;
     f$say($14, $15);
-    return;
+    return ;
 }
 
 static void f$end_step(int32_t v$many, int32_t v$type)
@@ -10607,7 +12161,7 @@ static void f$end_step(int32_t v$many, int32_t v$type)
     $3 = at$my$steps((0));
     $4 = do_add($3, v$many);
     at$my$steps((0)) = $4;
-    return;
+    return ;
 }
 
 static void f$say_field(int32_t v$type, int32_t v$k)
@@ -10642,17 +12196,17 @@ static void f$say_field(int32_t v$type, int32_t v$k)
     L2:;
     $8 = do_sub(v$type, (10));
     v$i = do_mov($8);
-    check(v$i, n$shapes, "shapes", 2230);
+    check(v$i, n$shapes, "shapes", 2502);
     $9 = at$shapes$first_number(v$i);
     $10 = do_add($9, v$k);
     v$f = do_mov($10);
-    check(v$f, n$numbers, "numbers", 2231);
+    check(v$f, n$numbers, "numbers", 2503);
     $11 = at$numbers$start(v$f);
-    check(v$f, n$numbers, "numbers", 2231);
+    check(v$f, n$numbers, "numbers", 2503);
     $12 = at$numbers$length(v$f);
     f$say_part($11, $12);
     L1:;
-    return;
+    return ;
 }
 
 static void f$say_value(int32_t v$v, int32_t v$k)
@@ -10696,12 +12250,12 @@ static void f$say_value(int32_t v$v, int32_t v$k)
     int32_t $37 = 0;
     int32_t $38 = 0;
     int32_t v$form = 0;
-    check(v$v, n$values, "values", 2238);
+    check(v$v, n$values, "values", 2510);
     $1 = at$values$form(v$v);
     v$form = do_mov($1);
     $2 = do_eq(v$form, (6));
     if (!$2) goto L1;
-    check(v$v, n$values, "values", 2239);
+    check(v$v, n$values, "values", 2511);
     $3 = at$values$n1(v$v);
     f$say_group($3);
     L1:;
@@ -10709,36 +12263,36 @@ static void f$say_value(int32_t v$v, int32_t v$k)
     if (!$4) goto L2;
     $5 = place("%"); $6 = (int32_t)sizeof "%" - 1;
     f$say($5, $6);
-    check(v$v, n$values, "values", 2242);
+    check(v$v, n$values, "values", 2514);
     $7 = at$values$n1(v$v);
     $8 = do_add($7, v$k);
     f$say_number($8);
     L2:;
     $9 = do_eq(v$form, (2));
     if (!$9) goto L3;
-    check(v$v, n$values, "values", 2245);
+    check(v$v, n$values, "values", 2517);
     $10 = at$values$n1(v$v);
-    check(v$v, n$values, "values", 2245);
+    check(v$v, n$values, "values", 2517);
     $11 = at$values$n2(v$v);
     f$say_part($10, $11);
-    check(v$v, n$values, "values", 2246);
+    check(v$v, n$values, "values", 2518);
     $12 = at$values$n4(v$v);
     $13 = do_lt((0), $12);
     if (!$13) goto L4;
     $14 = place("."); $15 = (int32_t)sizeof "." - 1;
     f$say($14, $15);
-    check(v$v, n$values, "values", 2248);
+    check(v$v, n$values, "values", 2520);
     $16 = at$values$n3(v$v);
-    check(v$v, n$values, "values", 2248);
+    check(v$v, n$values, "values", 2520);
     $17 = at$values$n4(v$v);
     f$say_part($16, $17);
     L4:;
-    check(v$v, n$values, "values", 2250);
+    check(v$v, n$values, "values", 2522);
     $18 = at$values$type(v$v);
     $19 = do_eq($18, (5));
     $20 = do_mov($19);
     if ($20) goto L5;
-    check(v$v, n$values, "values", 2250);
+    check(v$v, n$values, "values", 2522);
     $21 = at$values$type(v$v);
     $22 = do_le((10), $21);
     $20 = do_mov($22);
@@ -10746,26 +12300,26 @@ static void f$say_value(int32_t v$v, int32_t v$k)
     if (!$20) goto L6;
     $23 = place("."); $24 = (int32_t)sizeof "." - 1;
     f$say($23, $24);
-    check(v$v, n$values, "values", 2252);
+    check(v$v, n$values, "values", 2524);
     $25 = at$values$type(v$v);
     f$say_field($25, v$k);
     L6:;
     L3:;
     $26 = do_eq(v$form, (3));
     if (!$26) goto L7;
-    check(v$v, n$values, "values", 2256);
+    check(v$v, n$values, "values", 2528);
     $27 = at$values$n3(v$v);
     $28 = do_eq($27, (1));
     if (!$28) goto L8;
     $29 = place("-"); $30 = (int32_t)sizeof "-" - 1;
     f$say($29, $30);
     L8:;
-    check(v$v, n$values, "values", 2257);
+    check(v$v, n$values, "values", 2529);
     $31 = at$values$n1(v$v);
-    check(v$v, n$values, "values", 2257);
+    check(v$v, n$values, "values", 2529);
     $32 = at$values$n2(v$v);
     f$say_part($31, $32);
-    check(v$v, n$values, "values", 2258);
+    check(v$v, n$values, "values", 2530);
     $33 = at$values$n4(v$v);
     $34 = do_eq($33, (1));
     if (!$34) goto L9;
@@ -10775,11 +12329,11 @@ static void f$say_value(int32_t v$v, int32_t v$k)
     L7:;
     $37 = do_eq(v$form, (4));
     if (!$37) goto L10;
-    check(v$v, n$values, "values", 2260);
+    check(v$v, n$values, "values", 2532);
     $38 = at$values$n1(v$v);
     f$say_number($38);
     L10:;
-    return;
+    return ;
 }
 
 static void f$say_all(int32_t v$v)
@@ -10796,11 +12350,11 @@ static void f$say_all(int32_t v$v)
     int32_t $10 = 0;
     int32_t v$many = 0;
     int32_t v$k = 0;
-    check(v$v, n$values, "values", 2264);
+    check(v$v, n$values, "values", 2536);
     $1 = at$values$type(v$v);
-    f$width($1); $2 = r$width$0;
+    $2 = f$width($1);
     v$many = do_mov($2);
-    check(v$v, n$values, "values", 2265);
+    check(v$v, n$values, "values", 2537);
     $3 = at$values$form(v$v);
     $4 = do_eq($3, (6));
     if (!$4) goto L1;
@@ -10819,7 +12373,7 @@ static void f$say_all(int32_t v$v)
     $10 = do_lt($5, $6);
     if ($10) goto L2;
     L3:;
-    return;
+    return ;
 }
 
 static void f$fit(int32_t v$v, int32_t v$wanted)
@@ -10901,7 +12455,7 @@ static void f$fit(int32_t v$v, int32_t v$wanted)
     int32_t $75 = 0;
     int32_t $76 = 0;
     int32_t v$i = 0;
-    check(v$v, n$values, "values", 2274);
+    check(v$v, n$values, "values", 2546);
     $1 = at$values$form(v$v);
     $2 = do_eq($1, (5));
     $3 = do_mov($2);
@@ -10911,16 +12465,16 @@ static void f$fit(int32_t v$v, int32_t v$wanted)
     L1:;
     $5 = do_mov($3);
     if (!$5) goto L2;
-    check(v$v, n$values, "values", 2274);
+    check(v$v, n$values, "values", 2546);
     $6 = at$values$n2(v$v);
     $7 = do_eq($6, (1));
     $5 = do_mov($7);
     L2:;
     if (!$5) goto L3;
-    check(v$v, n$values, "values", 2275);
+    check(v$v, n$values, "values", 2547);
     $8 = at$values$n1(v$v);
     v$i = do_mov($8);
-    check(v$i, n$source, "source", 2276);
+    check(v$i, n$source, "source", 2548);
     $9 = at$source(v$i);
     $10 = do_mov($9);
     $11 = do_mov((4));
@@ -10929,7 +12483,7 @@ static void f$fit(int32_t v$v, int32_t v$wanted)
     $14 = do_mov((0));
     $15 = do_mov((0));
     $16 = do_mov((4));
-    check(v$v, n$values, "values", 2276);
+    check(v$v, n$values, "values", 2548);
     at$values$form(v$v) = $11;
     at$values$n1(v$v) = $12;
     at$values$n2(v$v) = $13;
@@ -10937,7 +12491,7 @@ static void f$fit(int32_t v$v, int32_t v$wanted)
     at$values$n4(v$v) = $15;
     at$values$type(v$v) = $16;
     L3:;
-    check(v$v, n$values, "values", 2278);
+    check(v$v, n$values, "values", 2550);
     $17 = at$values$type(v$v);
     $18 = do_eq($17, (1));
     $19 = do_mov($18);
@@ -10947,12 +12501,12 @@ static void f$fit(int32_t v$v, int32_t v$wanted)
     L4:;
     $21 = do_mov($19);
     if (!$21) goto L5;
-    check(v$v, n$values, "values", 2278);
+    check(v$v, n$values, "values", 2550);
     $22 = at$values$form(v$v);
     $23 = do_eq($22, (3));
     $24 = do_mov($23);
     if ($24) goto L6;
-    check(v$v, n$values, "values", 2278);
+    check(v$v, n$values, "values", 2550);
     $25 = at$values$form(v$v);
     $26 = do_eq($25, (4));
     $24 = do_mov($26);
@@ -10960,13 +12514,13 @@ static void f$fit(int32_t v$v, int32_t v$wanted)
     $21 = do_mov($24);
     L5:;
     if (!$21) goto L7;
-    f$fits_byte(v$v); $27 = r$fits_byte$0;
+    $27 = f$fits_byte(v$v);
     if (!$27) goto L8;
-    check(v$v, n$values, "values", 2278);
+    check(v$v, n$values, "values", 2550);
     at$values$type(v$v) = (4);
     L8:;
     L7:;
-    check(v$v, n$values, "values", 2279);
+    check(v$v, n$values, "values", 2551);
     $28 = at$values$form(v$v);
     $29 = do_eq($28, (3));
     $30 = do_mov($29);
@@ -10976,18 +12530,18 @@ static void f$fit(int32_t v$v, int32_t v$wanted)
     L9:;
     $32 = do_mov($30);
     if (!$32) goto L10;
-    check(v$v, n$values, "values", 2279);
+    check(v$v, n$values, "values", 2551);
     $33 = at$values$type(v$v);
     $34 = do_eq($33, (1));
     $32 = do_mov($34);
     L10:;
     if (!$32) goto L11;
-    check(v$v, n$values, "values", 2280);
+    check(v$v, n$values, "values", 2552);
     at$values$n4(v$v) = (1);
-    check(v$v, n$values, "values", 2281);
+    check(v$v, n$values, "values", 2553);
     at$values$type(v$v) = (2);
     L11:;
-    check(v$v, n$values, "values", 2283);
+    check(v$v, n$values, "values", 2555);
     $35 = at$values$form(v$v);
     $36 = do_eq($35, (4));
     $37 = do_mov($36);
@@ -10997,7 +12551,7 @@ static void f$fit(int32_t v$v, int32_t v$wanted)
     L12:;
     $39 = do_mov($37);
     if (!$39) goto L13;
-    check(v$v, n$values, "values", 2283);
+    check(v$v, n$values, "values", 2555);
     $40 = at$values$type(v$v);
     $41 = do_eq($40, (1));
     $39 = do_mov($41);
@@ -11006,7 +12560,7 @@ static void f$fit(int32_t v$v, int32_t v$wanted)
     f$begin_step((1));
     $42 = place("float "); $43 = (int32_t)sizeof "float " - 1;
     f$say($42, $43);
-    check(v$v, n$values, "values", 2286);
+    check(v$v, n$values, "values", 2558);
     $44 = at$values$n1(v$v);
     f$say_number($44);
     f$end_row();
@@ -11018,7 +12572,7 @@ static void f$fit(int32_t v$v, int32_t v$wanted)
     $50 = do_mov((0));
     $51 = do_mov((0));
     $52 = do_mov((2));
-    check(v$v, n$values, "values", 2288);
+    check(v$v, n$values, "values", 2560);
     at$values$form(v$v) = $47;
     at$values$n1(v$v) = $48;
     at$values$n2(v$v) = $49;
@@ -11029,7 +12583,7 @@ static void f$fit(int32_t v$v, int32_t v$wanted)
     $54 = do_add($53, (1));
     at$my$steps((0)) = $54;
     L14:;
-    check(v$v, n$values, "values", 2291);
+    check(v$v, n$values, "values", 2563);
     $55 = at$values$form(v$v);
     $56 = do_eq($55, (5));
     $57 = do_mov($56);
@@ -11041,9 +12595,9 @@ static void f$fit(int32_t v$v, int32_t v$wanted)
     f$begin_step((2));
     $59 = place("words "); $60 = (int32_t)sizeof "words " - 1;
     f$say($59, $60);
-    check(v$v, n$values, "values", 2294);
+    check(v$v, n$values, "values", 2566);
     $61 = at$values$n1(v$v);
-    check(v$v, n$values, "values", 2294);
+    check(v$v, n$values, "values", 2566);
     $62 = at$values$n2(v$v);
     f$say_quoted($61, $62);
     f$end_row();
@@ -11055,7 +12609,7 @@ static void f$fit(int32_t v$v, int32_t v$wanted)
     $68 = do_mov((0));
     $69 = do_mov((0));
     $70 = do_mov((5));
-    check(v$v, n$values, "values", 2296);
+    check(v$v, n$values, "values", 2568);
     at$values$form(v$v) = $65;
     at$values$n1(v$v) = $66;
     at$values$n2(v$v) = $67;
@@ -11066,14 +12620,14 @@ static void f$fit(int32_t v$v, int32_t v$wanted)
     $72 = do_add($71, (2));
     at$my$steps((0)) = $72;
     L16:;
-    check(v$v, n$values, "values", 2299);
+    check(v$v, n$values, "values", 2571);
     $73 = at$values$type(v$v);
     $74 = do_ne($73, v$wanted);
     if (!$74) goto L17;
     $75 = place("this is another type than what is wanted here"); $76 = (int32_t)sizeof "this is another type than what is wanted here" - 1;
     f$wrong($75, $76);
     L17:;
-    return;
+    return ;
 }
 
 static void f$two_to_one(int32_t v$op$start, int32_t v$op$count, int32_t v$type, int32_t v$swapped)
@@ -11118,7 +12672,7 @@ static void f$two_to_one(int32_t v$op$start, int32_t v$op$count, int32_t v$type,
     $12 = do_sub($11, (2));
     at$my$values((0)) = $12;
     f$end_step((1), v$type);
-    return;
+    return ;
 }
 
 static void f$one_to_one(int32_t v$op$start, int32_t v$op$count, int32_t v$type)
@@ -11142,10 +12696,10 @@ static void f$one_to_one(int32_t v$op$start, int32_t v$op$count, int32_t v$type)
     $6 = do_sub($5, (1));
     at$my$values((0)) = $6;
     f$end_step((1), v$type);
-    return;
+    return ;
 }
 
-static void f$sign_here(void)
+static int32_t f$sign_here(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -11195,84 +12749,84 @@ static void f$sign_here(void)
     int32_t v$found = 0;
     v$found = do_mov((0));
     $1 = place("+"); $2 = (int32_t)sizeof "+" - 1;
-    f$is_here($1, $2); $3 = r$is_here$0;
+    $3 = f$is_here($1, $2);
     if (!$3) goto L1;
     v$found = do_mov((1));
     L1:;
     $4 = place("-"); $5 = (int32_t)sizeof "-" - 1;
-    f$is_here($4, $5); $6 = r$is_here$0;
+    $6 = f$is_here($4, $5);
     if (!$6) goto L2;
     v$found = do_mov((2));
     L2:;
     $7 = place("*"); $8 = (int32_t)sizeof "*" - 1;
-    f$is_here($7, $8); $9 = r$is_here$0;
+    $9 = f$is_here($7, $8);
     if (!$9) goto L3;
     v$found = do_mov((3));
     L3:;
     $10 = place("/"); $11 = (int32_t)sizeof "/" - 1;
-    f$is_here($10, $11); $12 = r$is_here$0;
+    $12 = f$is_here($10, $11);
     if (!$12) goto L4;
     v$found = do_mov((4));
     L4:;
     $13 = place("<"); $14 = (int32_t)sizeof "<" - 1;
-    f$is_here($13, $14); $15 = r$is_here$0;
+    $15 = f$is_here($13, $14);
     if (!$15) goto L5;
     v$found = do_mov((5));
     L5:;
     $16 = place("<="); $17 = (int32_t)sizeof "<=" - 1;
-    f$is_here($16, $17); $18 = r$is_here$0;
+    $18 = f$is_here($16, $17);
     if (!$18) goto L6;
     v$found = do_mov((6));
     L6:;
     $19 = place(">"); $20 = (int32_t)sizeof ">" - 1;
-    f$is_here($19, $20); $21 = r$is_here$0;
+    $21 = f$is_here($19, $20);
     if (!$21) goto L7;
     v$found = do_mov((7));
     L7:;
     $22 = place(">="); $23 = (int32_t)sizeof ">=" - 1;
-    f$is_here($22, $23); $24 = r$is_here$0;
+    $24 = f$is_here($22, $23);
     if (!$24) goto L8;
     v$found = do_mov((8));
     L8:;
     $25 = place("=="); $26 = (int32_t)sizeof "==" - 1;
-    f$is_here($25, $26); $27 = r$is_here$0;
+    $27 = f$is_here($25, $26);
     if (!$27) goto L9;
     v$found = do_mov((9));
     L9:;
     $28 = place("!="); $29 = (int32_t)sizeof "!=" - 1;
-    f$is_here($28, $29); $30 = r$is_here$0;
+    $30 = f$is_here($28, $29);
     if (!$30) goto L10;
     v$found = do_mov((10));
     L10:;
     $31 = place("and"); $32 = (int32_t)sizeof "and" - 1;
-    f$is_here($31, $32); $33 = r$is_here$0;
+    $33 = f$is_here($31, $32);
     if (!$33) goto L11;
     v$found = do_mov((11));
     L11:;
     $34 = place("or"); $35 = (int32_t)sizeof "or" - 1;
-    f$is_here($34, $35); $36 = r$is_here$0;
+    $36 = f$is_here($34, $35);
     if (!$36) goto L12;
     v$found = do_mov((12));
     L12:;
     $37 = place("has"); $38 = (int32_t)sizeof "has" - 1;
-    f$is_here($37, $38); $39 = r$is_here$0;
+    $39 = f$is_here($37, $38);
     if (!$39) goto L13;
     v$found = do_mov((13));
     L13:;
     $40 = place("with"); $41 = (int32_t)sizeof "with" - 1;
-    f$is_here($40, $41); $42 = r$is_here$0;
+    $42 = f$is_here($40, $41);
     if (!$42) goto L14;
     v$found = do_mov((14));
     L14:;
     $43 = place("without"); $44 = (int32_t)sizeof "without" - 1;
-    f$is_here($43, $44); $45 = r$is_here$0;
+    $45 = f$is_here($43, $44);
     if (!$45) goto L15;
     v$found = do_mov((15));
     L15:;
-    r$sign_here$0 = v$found; return;
+    return v$found;
 }
 
-static void f$level_of(int32_t v$sign)
+static int32_t f$level_of(int32_t v$sign)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -11331,7 +12885,7 @@ static void f$level_of(int32_t v$sign)
     if (!$13) goto L9;
     v$level = do_mov((5));
     L9:;
-    r$level_of$0 = v$level; return;
+    return v$level;
 }
 
 static void f$do_bits(int32_t v$sign)
@@ -11385,16 +12939,16 @@ static void f$do_bits(int32_t v$sign)
     $3 = at$my$values((0));
     $4 = do_sub($3, (1));
     v$b = do_mov($4);
-    check(v$a, n$values, "values", 2370);
+    check(v$a, n$values, "values", 2642);
     $5 = at$values$type(v$a);
     v$type = do_mov($5);
-    f$is_bits(v$type); $6 = r$is_bits$0;
+    $6 = f$is_bits(v$type);
     $7 = do_not($6);
     $8 = do_mov($7);
     if ($8) goto L1;
-    check(v$b, n$values, "values", 2371);
+    check(v$b, n$values, "values", 2643);
     $9 = at$values$type(v$b);
-    f$is_bits($9); $10 = r$is_bits$0;
+    $10 = f$is_bits($9);
     $11 = do_not($10);
     $8 = do_mov($11);
     L1:;
@@ -11410,14 +12964,14 @@ static void f$do_bits(int32_t v$sign)
     L3:;
     $17 = do_mov($15);
     if (!$17) goto L4;
-    check(v$b, n$values, "values", 2372);
+    check(v$b, n$values, "values", 2644);
     $18 = at$values$type(v$b);
     $19 = do_eq($18, (1));
     $17 = do_mov($19);
     L4:;
     $20 = do_mov($17);
     if (!$20) goto L5;
-    f$fits_byte(v$b); $21 = r$fits_byte$0;
+    $21 = f$fits_byte(v$b);
     $22 = do_not($21);
     $20 = do_mov($22);
     L5:;
@@ -11453,10 +13007,10 @@ static void f$do_bits(int32_t v$sign)
     $39 = place("both"); $40 = (int32_t)sizeof "both" - 1;
     f$two_to_one($39, $40, v$type, (0));
     L7:;
-    return;
+    return ;
 }
 
-static void f$is_bits(int32_t v$type)
+static int32_t f$is_bits(int32_t v$type)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -11467,10 +13021,10 @@ static void f$is_bits(int32_t v$type)
     $3 = do_eq(v$type, (4));
     $2 = do_mov($3);
     L1:;
-    r$is_bits$0 = $2; return;
+    return $2;
 }
 
-static void f$fits_byte(int32_t v$v)
+static int32_t f$fits_byte(int32_t v$v)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -11500,20 +13054,20 @@ static void f$fits_byte(int32_t v$v)
     int32_t v$k = 0;
     int32_t v$i = 0;
     v$number = do_mov((-1));
-    check(v$v, n$values, "values", 2397);
+    check(v$v, n$values, "values", 2669);
     $1 = at$values$form(v$v);
     $2 = do_eq($1, (4));
     if (!$2) goto L1;
-    check(v$v, n$values, "values", 2397);
+    check(v$v, n$values, "values", 2669);
     $3 = at$values$n1(v$v);
     v$number = do_mov($3);
     L1:;
-    check(v$v, n$values, "values", 2398);
+    check(v$v, n$values, "values", 2670);
     $4 = at$values$form(v$v);
     $5 = do_eq($4, (3));
     $6 = do_mov($5);
     if (!$6) goto L2;
-    check(v$v, n$values, "values", 2398);
+    check(v$v, n$values, "values", 2670);
     $7 = at$values$n3(v$v);
     $8 = do_eq($7, (0));
     $6 = do_mov($8);
@@ -11521,21 +13075,21 @@ static void f$fits_byte(int32_t v$v)
     if (!$6) goto L3;
     v$number = do_mov((0));
     $9 = do_mov((0));
-    check(v$v, n$values, "values", 2400);
+    check(v$v, n$values, "values", 2672);
     $11 = at$values$n2(v$v);
     $10 = do_mov($11);
     $12 = do_lt($9, $10);
     if (!$12) goto L5;
     L4:;
     v$k = do_mov($9);
-    check(v$v, n$values, "values", 2401);
+    check(v$v, n$values, "values", 2673);
     $13 = at$values$n1(v$v);
     $14 = do_add($13, v$k);
     v$i = do_mov($14);
     $15 = do_lt(v$number, (256));
     if (!$15) goto L6;
     $16 = do_mul(v$number, (10));
-    check(v$i, n$source, "source", 2402);
+    check(v$i, n$source, "source", 2674);
     $17 = at$source(v$i);
     $18 = do_mov($17);
     $19 = do_add($16, $18);
@@ -11553,27 +13107,27 @@ static void f$fits_byte(int32_t v$v)
     $24 = do_lt(v$number, (256));
     $23 = do_mov($24);
     L7:;
-    r$fits_byte$0 = $23; return;
+    return $23;
 }
 
-static void f$is_vector(int32_t v$v)
+static int32_t f$is_vector(int32_t v$v)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     int32_t $3 = 0;
     int32_t $4 = 0;
     int32_t $5 = 0;
-    check(v$v, n$values, "values", 2408);
+    check(v$v, n$values, "values", 2680);
     $1 = at$values$type(v$v);
     $2 = do_eq($1, (10));
     $3 = do_mov($2);
     if ($3) goto L1;
-    check(v$v, n$values, "values", 2408);
+    check(v$v, n$values, "values", 2680);
     $4 = at$values$type(v$v);
     $5 = do_eq($4, (11));
     $3 = do_mov($5);
     L1:;
-    r$is_vector$0 = $3; return;
+    return $3;
 }
 
 static void f$do_matrix(void)
@@ -11658,7 +13212,7 @@ static void f$do_matrix(void)
     $3 = at$my$values((0));
     $4 = do_sub($3, (1));
     v$b = do_mov($4);
-    check(v$b, n$values, "values", 2415);
+    check(v$b, n$values, "values", 2687);
     $5 = at$values$type(v$b);
     v$type = do_mov($5);
     $6 = do_ne(v$type, (10));
@@ -11786,7 +13340,7 @@ static void f$do_matrix(void)
     L6:;
     at$my$values((0)) = v$a;
     f$push((1), v$first, (0), (0), (0), v$type);
-    return;
+    return ;
 }
 
 static void f$do_vector(int32_t v$sign)
@@ -11869,30 +13423,30 @@ static void f$do_vector(int32_t v$sign)
     $3 = at$my$values((0));
     $4 = do_sub($3, (1));
     v$b = do_mov($4);
-    f$is_vector(v$a); $5 = r$is_vector$0;
+    $5 = f$is_vector(v$a);
     $6 = do_not($5);
     if (!$6) goto L1;
     f$fit(v$a, (2));
     L1:;
-    f$is_vector(v$b); $7 = r$is_vector$0;
+    $7 = f$is_vector(v$b);
     $8 = do_not($7);
     if (!$8) goto L2;
     f$fit(v$b, (2));
     L2:;
-    f$is_vector(v$a); $9 = r$is_vector$0;
+    $9 = f$is_vector(v$a);
     $10 = do_mov($9);
     if (!$10) goto L3;
-    f$is_vector(v$b); $11 = r$is_vector$0;
+    $11 = f$is_vector(v$b);
     $10 = do_mov($11);
     L3:;
     v$is_both = do_mov($10);
-    check(v$a, n$values, "values", 2463);
+    check(v$a, n$values, "values", 2735);
     $12 = at$values$type(v$a);
     v$type = do_mov($12);
-    f$is_vector(v$a); $13 = r$is_vector$0;
+    $13 = f$is_vector(v$a);
     $14 = do_not($13);
     if (!$14) goto L4;
-    check(v$b, n$values, "values", 2464);
+    check(v$b, n$values, "values", 2736);
     $15 = at$values$type(v$b);
     v$type = do_mov($15);
     L4:;
@@ -11903,9 +13457,9 @@ static void f$do_vector(int32_t v$sign)
     L5:;
     $18 = do_mov($16);
     if (!$18) goto L6;
-    check(v$a, n$values, "values", 2465);
+    check(v$a, n$values, "values", 2737);
     $19 = at$values$type(v$a);
-    check(v$b, n$values, "values", 2465);
+    check(v$b, n$values, "values", 2737);
     $20 = at$values$type(v$b);
     $21 = do_eq($19, $20);
     $18 = do_mov($21);
@@ -11921,7 +13475,7 @@ static void f$do_vector(int32_t v$sign)
     $27 = do_eq(v$sign, (4));
     $28 = do_mov($27);
     if (!$28) goto L10;
-    f$is_vector(v$a); $29 = r$is_vector$0;
+    $29 = f$is_vector(v$a);
     $28 = do_mov($29);
     L10:;
     $26 = do_mov($28);
@@ -11940,7 +13494,7 @@ static void f$do_vector(int32_t v$sign)
     $34 = do_add($33, (1));
     v$first = do_mov($34);
     $35 = do_mov((0));
-    f$width(v$type); $37 = r$width$0;
+    $37 = f$width(v$type);
     $36 = do_mov($37);
     $38 = do_lt($35, $36);
     if (!$38) goto L13;
@@ -11972,7 +13526,7 @@ static void f$do_vector(int32_t v$sign)
     $53 = do_eq(v$sign, (3));
     $54 = do_mov($53);
     if (!$54) goto L18;
-    f$is_vector(v$b); $55 = r$is_vector$0;
+    $55 = f$is_vector(v$b);
     $54 = do_mov($55);
     L18:;
     f$say_vector_part(v$b, v$a, v$k, $54);
@@ -11981,7 +13535,7 @@ static void f$do_vector(int32_t v$sign)
     $58 = do_eq(v$sign, (3));
     $59 = do_mov($58);
     if (!$59) goto L19;
-    f$is_vector(v$b); $60 = r$is_vector$0;
+    $60 = f$is_vector(v$b);
     $59 = do_mov($60);
     L19:;
     f$say_vector_part(v$a, v$b, v$k, $59);
@@ -11997,7 +13551,7 @@ static void f$do_vector(int32_t v$sign)
     $65 = do_sub($64, (2));
     at$my$values((0)) = $65;
     f$push((1), v$first, (0), (0), (0), v$type);
-    return;
+    return ;
 }
 
 static void f$say_vector_part(int32_t v$first, int32_t v$second, int32_t v$k, int32_t v$swapped)
@@ -12008,24 +13562,24 @@ static void f$say_vector_part(int32_t v$first, int32_t v$second, int32_t v$k, in
     if (!v$swapped) goto L1;
     v$v = do_mov(v$first);
     L1:;
-    f$is_vector(v$v); $1 = r$is_vector$0;
+    $1 = f$is_vector(v$v);
     if (!$1) goto L3;
     f$say_value(v$v, v$k);
     goto L2;
     L3:;
     f$say_value(v$v, (0));
     L2:;
-    return;
+    return ;
 }
 
-static void f$is_matrix(int32_t v$v)
+static int32_t f$is_matrix(int32_t v$v)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
-    check(v$v, n$values, "values", 2495);
+    check(v$v, n$values, "values", 2767);
     $1 = at$values$type(v$v);
     $2 = do_eq($1, (12));
-    r$is_matrix$0 = $2; return;
+    return $2;
 }
 
 static void f$do_sign(int32_t v$sign)
@@ -12053,7 +13607,7 @@ static void f$do_sign(int32_t v$sign)
     if (!$3) goto L3;
     $4 = at$my$values((0));
     $5 = do_sub($4, (2));
-    f$is_matrix($5); $6 = r$is_matrix$0;
+    $6 = f$is_matrix($5);
     $3 = do_mov($6);
     L3:;
     if (!$3) goto L4;
@@ -12062,12 +13616,12 @@ static void f$do_sign(int32_t v$sign)
     L4:;
     $7 = at$my$values((0));
     $8 = do_sub($7, (2));
-    f$is_vector($8); $9 = r$is_vector$0;
+    $9 = f$is_vector($8);
     $10 = do_mov($9);
     if ($10) goto L5;
     $11 = at$my$values((0));
     $12 = do_sub($11, (1));
-    f$is_vector($12); $13 = r$is_vector$0;
+    $13 = f$is_vector($12);
     $10 = do_mov($13);
     L5:;
     if (!$10) goto L6;
@@ -12076,7 +13630,7 @@ static void f$do_sign(int32_t v$sign)
     L6:;
     f$do_plain_sign(v$sign);
     L1:;
-    return;
+    return ;
 }
 
 static void f$do_plain_sign(int32_t v$sign)
@@ -12223,28 +13777,28 @@ static void f$do_plain_sign(int32_t v$sign)
     $3 = at$my$values((0));
     $4 = do_sub($3, (1));
     v$b = do_mov($4);
-    check(v$a, n$values, "values", 2510);
+    check(v$a, n$values, "values", 2782);
     $5 = at$values$form(v$a);
     $6 = do_eq($5, (5));
     if (!$6) goto L1;
-    check(v$b, n$values, "values", 2510);
+    check(v$b, n$values, "values", 2782);
     $7 = at$values$type(v$b);
     f$fit(v$a, $7);
     L1:;
-    check(v$b, n$values, "values", 2511);
+    check(v$b, n$values, "values", 2783);
     $8 = at$values$form(v$b);
     $9 = do_eq($8, (5));
     if (!$9) goto L2;
-    check(v$a, n$values, "values", 2511);
+    check(v$a, n$values, "values", 2783);
     $10 = at$values$type(v$a);
     f$fit(v$b, $10);
     L2:;
-    check(v$a, n$values, "values", 2512);
+    check(v$a, n$values, "values", 2784);
     $11 = at$values$type(v$a);
     $12 = do_eq($11, (2));
     $13 = do_mov($12);
     if (!$13) goto L3;
-    check(v$b, n$values, "values", 2512);
+    check(v$b, n$values, "values", 2784);
     $14 = at$values$type(v$b);
     $15 = do_eq($14, (1));
     $13 = do_mov($15);
@@ -12252,12 +13806,12 @@ static void f$do_plain_sign(int32_t v$sign)
     if (!$13) goto L4;
     f$fit(v$b, (2));
     L4:;
-    check(v$b, n$values, "values", 2513);
+    check(v$b, n$values, "values", 2785);
     $16 = at$values$type(v$b);
     $17 = do_eq($16, (2));
     $18 = do_mov($17);
     if (!$18) goto L5;
-    check(v$a, n$values, "values", 2513);
+    check(v$a, n$values, "values", 2785);
     $19 = at$values$type(v$a);
     $20 = do_eq($19, (1));
     $18 = do_mov($20);
@@ -12265,43 +13819,43 @@ static void f$do_plain_sign(int32_t v$sign)
     if (!$18) goto L6;
     f$fit(v$a, (2));
     L6:;
-    check(v$a, n$values, "values", 2514);
+    check(v$a, n$values, "values", 2786);
     $21 = at$values$type(v$a);
     $22 = do_eq($21, (4));
     $23 = do_mov($22);
     if (!$23) goto L7;
-    check(v$b, n$values, "values", 2514);
+    check(v$b, n$values, "values", 2786);
     $24 = at$values$type(v$b);
     $25 = do_eq($24, (1));
     $23 = do_mov($25);
     L7:;
     $26 = do_mov($23);
     if (!$26) goto L8;
-    f$fits_byte(v$b); $27 = r$fits_byte$0;
+    $27 = f$fits_byte(v$b);
     $26 = do_mov($27);
     L8:;
     if (!$26) goto L9;
     f$fit(v$b, (4));
     L9:;
-    check(v$b, n$values, "values", 2515);
+    check(v$b, n$values, "values", 2787);
     $28 = at$values$type(v$b);
     $29 = do_eq($28, (4));
     $30 = do_mov($29);
     if (!$30) goto L10;
-    check(v$a, n$values, "values", 2515);
+    check(v$a, n$values, "values", 2787);
     $31 = at$values$type(v$a);
     $32 = do_eq($31, (1));
     $30 = do_mov($32);
     L10:;
     $33 = do_mov($30);
     if (!$33) goto L11;
-    f$fits_byte(v$a); $34 = r$fits_byte$0;
+    $34 = f$fits_byte(v$a);
     $33 = do_mov($34);
     L11:;
     if (!$33) goto L12;
     f$fit(v$a, (4));
     L12:;
-    check(v$a, n$values, "values", 2516);
+    check(v$a, n$values, "values", 2788);
     $35 = at$values$type(v$a);
     v$type = do_mov($35);
     $36 = do_eq(v$sign, (4));
@@ -12311,7 +13865,7 @@ static void f$do_plain_sign(int32_t v$sign)
     $37 = do_mov($38);
     L13:;
     if (!$37) goto L14;
-    f$is_nothing(v$b); $39 = r$is_nothing$0;
+    $39 = f$is_nothing(v$b);
     if (!$39) goto L15;
     $40 = place("nothing can be divided by 0"); $41 = (int32_t)sizeof "nothing can be divided by 0" - 1;
     f$wrong($40, $41);
@@ -12332,7 +13886,7 @@ static void f$do_plain_sign(int32_t v$sign)
     $47 = place("a bool is true or false, and none of them is smaller"); $48 = (int32_t)sizeof "a bool is true or false, and none of them is smaller" - 1;
     f$wrong($47, $48);
     L18:;
-    check(v$b, n$values, "values", 2519);
+    check(v$b, n$values, "values", 2791);
     $49 = at$values$type(v$b);
     $50 = do_ne(v$type, $49);
     if (!$50) goto L19;
@@ -12488,7 +14042,7 @@ static void f$do_plain_sign(int32_t v$sign)
     $132 = place("this cannot be done with this type"); $133 = (int32_t)sizeof "this cannot be done with this type" - 1;
     f$wrong($132, $133);
     L20:;
-    return;
+    return ;
 }
 
 static void f$push_wait(int32_t v$kind, int32_t v$a, int32_t v$b, int32_t v$c, int32_t v$level)
@@ -12508,7 +14062,7 @@ static void f$push_wait(int32_t v$kind, int32_t v$a, int32_t v$b, int32_t v$c, i
     $4 = do_mov(v$b);
     $5 = do_mov(v$c);
     $6 = do_mov(v$level);
-    check(v$w, n$waits, "waits", 2561);
+    check(v$w, n$waits, "waits", 2833);
     at$waits$kind(v$w) = $2;
     at$waits$n1(v$w) = $3;
     at$waits$n2(v$w) = $4;
@@ -12516,10 +14070,10 @@ static void f$push_wait(int32_t v$kind, int32_t v$a, int32_t v$b, int32_t v$c, i
     at$waits$level(v$w) = $6;
     $7 = do_add(v$w, (1));
     at$my$waits((0)) = $7;
-    return;
+    return ;
 }
 
-static void f$last_wait(void)
+static int32_t f$last_wait(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -12535,11 +14089,11 @@ static void f$last_wait(void)
     $3 = at$my$waits((0));
     $4 = do_sub($3, (1));
     v$w = do_mov($4);
-    check(v$w, n$waits, "waits", 2569);
+    check(v$w, n$waits, "waits", 2841);
     $5 = at$waits$kind(v$w);
     v$kind = do_mov($5);
     L1:;
-    r$last_wait$0 = v$kind; return;
+    return v$kind;
 }
 
 static void f$finish_waiting(int32_t v$level)
@@ -12578,18 +14132,18 @@ static void f$finish_waiting(int32_t v$level)
     int32_t v$w = 0;
     int32_t v$v = 0;
     L1:;
-    f$last_wait(); $1 = r$last_wait$0;
+    $1 = f$last_wait();
     $2 = do_eq($1, (1));
     $3 = do_mov($2);
     if ($3) goto L3;
-    f$last_wait(); $4 = r$last_wait$0;
+    $4 = f$last_wait();
     $5 = do_eq($4, (2));
     $3 = do_mov($5);
     L3:;
     $6 = do_not($3);
     $7 = do_mov($6);
     if ($7) goto L4;
-    f$level_waiting(); $8 = r$level_waiting$0;
+    $8 = f$level_waiting();
     $9 = do_lt($8, v$level);
     $7 = do_mov($9);
     L4:;
@@ -12598,11 +14152,11 @@ static void f$finish_waiting(int32_t v$level)
     $11 = do_sub($10, (1));
     v$w = do_mov($11);
     at$my$waits((0)) = v$w;
-    check(v$w, n$waits, "waits", 2580);
+    check(v$w, n$waits, "waits", 2852);
     $12 = at$waits$kind(v$w);
     $13 = do_eq($12, (1));
     if (!$13) goto L6;
-    check(v$w, n$waits, "waits", 2580);
+    check(v$w, n$waits, "waits", 2852);
     $14 = at$waits$n1(v$w);
     f$do_sign($14);
     goto L5;
@@ -12613,7 +14167,7 @@ static void f$finish_waiting(int32_t v$level)
     f$fit(v$v, (3));
     $17 = place("    %"); $18 = (int32_t)sizeof "    %" - 1;
     f$say($17, $18);
-    check(v$w, n$waits, "waits", 2585);
+    check(v$w, n$waits, "waits", 2857);
     $19 = at$waits$n2(v$w);
     f$say_number($19);
     $20 = place(" = mov "); $21 = (int32_t)sizeof " = mov " - 1;
@@ -12621,13 +14175,13 @@ static void f$finish_waiting(int32_t v$level)
     f$say_value(v$v, (0));
     f$end_row();
     f$begin_row();
-    check(v$w, n$waits, "waits", 2590);
+    check(v$w, n$waits, "waits", 2862);
     $22 = at$waits$n3(v$w);
     f$say_label($22);
     $23 = place(":"); $24 = (int32_t)sizeof ":" - 1;
     f$say($23, $24);
     f$end_row();
-    check(v$w, n$waits, "waits", 2593);
+    check(v$w, n$waits, "waits", 2865);
     $25 = at$waits$n2(v$w);
     $26 = do_mov((1));
     $27 = do_mov($25);
@@ -12635,7 +14189,7 @@ static void f$finish_waiting(int32_t v$level)
     $29 = do_mov((0));
     $30 = do_mov((0));
     $31 = do_mov((3));
-    check(v$v, n$values, "values", 2593);
+    check(v$v, n$values, "values", 2865);
     at$values$form(v$v) = $26;
     at$values$n1(v$v) = $27;
     at$values$n2(v$v) = $28;
@@ -12645,10 +14199,10 @@ static void f$finish_waiting(int32_t v$level)
     L5:;
     goto L1;
     L2:;
-    return;
+    return ;
 }
 
-static void f$level_waiting(void)
+static int32_t f$level_waiting(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -12657,9 +14211,9 @@ static void f$level_waiting(void)
     $1 = at$my$waits((0));
     $2 = do_sub($1, (1));
     v$w = do_mov($2);
-    check(v$w, n$waits, "waits", 2601);
+    check(v$w, n$waits, "waits", 2873);
     $3 = at$waits$level(v$w);
-    r$level_waiting$0 = $3; return;
+    return $3;
 }
 
 static void f$got_value(void)
@@ -12668,23 +14222,23 @@ static void f$got_value(void)
     int32_t $2 = 0;
     int32_t $3 = 0;
     L1:;
-    f$is_field_ahead(); $1 = r$is_field_ahead$0;
+    $1 = f$is_field_ahead();
     $2 = do_not($1);
     if ($2) goto L2;
     f$take_field();
     goto L1;
     L2:;
-    f$is_dotted_call(); $3 = r$is_dotted_call$0;
+    $3 = f$is_dotted_call();
     if (!$3) goto L4;
     f$begin_dotted();
     goto L3;
     L4:;
     f$finish_value();
     L3:;
-    return;
+    return ;
 }
 
-static void f$is_field_ahead(void)
+static int32_t f$is_field_ahead(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -12707,19 +14261,19 @@ static void f$is_field_ahead(void)
     $2 = do_add($1, (1));
     v$n = do_mov($2);
     $3 = place("."); $4 = (int32_t)sizeof "." - 1;
-    f$is_here($3, $4); $5 = r$is_here$0;
+    $5 = f$is_here($3, $4);
     $6 = do_mov($5);
     if (!$6) goto L1;
-    f$is_dotted_call(); $7 = r$is_dotted_call$0;
+    $7 = f$is_dotted_call();
     $8 = do_not($7);
     $6 = do_mov($8);
     L1:;
     $9 = do_mov($6);
     if (!$9) goto L2;
-    f$is_name_token(v$n); $10 = r$is_name_token$0;
+    $10 = f$is_name_token(v$n);
     $11 = do_mov($10);
     if ($11) goto L3;
-    check(v$n, n$tokens, "tokens", 2616);
+    check(v$n, n$tokens, "tokens", 2888);
     $12 = at$tokens$kind(v$n);
     $13 = do_eq($12, (3));
     $11 = do_mov($13);
@@ -12732,7 +14286,7 @@ static void f$is_field_ahead(void)
     $16 = do_eq($15, (0));
     $14 = do_mov($16);
     L4:;
-    r$is_field_ahead$0 = $14; return;
+    return $14;
 }
 
 static void f$take_field(void)
@@ -12786,21 +14340,21 @@ static void f$take_field(void)
     $2 = at$my$values((0));
     $3 = do_sub($2, (1));
     v$v = do_mov($3);
-    check(v$v, n$values, "values", 2623);
+    check(v$v, n$values, "values", 2895);
     $4 = at$values$type(v$v);
     v$type = do_mov($4);
-    check(v$t, n$tokens, "tokens", 2624);
+    check(v$t, n$tokens, "tokens", 2896);
     $5 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 2624);
+    check(v$t, n$tokens, "tokens", 2896);
     $6 = at$tokens$length(v$t);
-    f$field_at(v$type, $5, $6); $7 = r$field_at$0;
+    $7 = f$field_at(v$type, $5, $6);
     v$found = do_mov($7);
     $8 = do_le((0), v$found);
     if (!$8) goto L2;
     $9 = do_sub(v$type, (10));
     v$i = do_mov($9);
     v$before = do_mov((0));
-    check(v$i, n$shapes, "shapes", 2629);
+    check(v$i, n$shapes, "shapes", 2901);
     $12 = at$shapes$first(v$i);
     $10 = do_mov($12);
     $13 = do_sub(v$found, (1));
@@ -12809,9 +14363,9 @@ static void f$take_field(void)
     if (!$14) goto L4;
     L3:;
     v$k = do_mov($10);
-    check(v$k, n$fields, "fields", 2629);
+    check(v$k, n$fields, "fields", 2901);
     $15 = at$fields$type(v$k);
-    f$width($15); $16 = r$width$0;
+    $16 = f$width($15);
     $17 = do_add(v$before, $16);
     v$before = do_mov($17);
     $18 = do_eq($10, $11);
@@ -12819,14 +14373,14 @@ static void f$take_field(void)
     $10 = do_add($10, (1));
     goto L3;
     L4:;
-    check(v$found, n$fields, "fields", 2630);
+    check(v$found, n$fields, "fields", 2902);
     $19 = at$fields$type(v$found);
     v$wanted = do_mov($19);
     $20 = at$my$steps((0));
     $21 = do_add($20, (1));
     v$first = do_mov($21);
     $22 = do_mov((0));
-    f$width(v$wanted); $24 = r$width$0;
+    $24 = f$width(v$wanted);
     $23 = do_mov($24);
     $25 = do_lt($22, $23);
     if (!$25) goto L6;
@@ -12849,7 +14403,7 @@ static void f$take_field(void)
     f$push((1), v$first, (0), (0), (0), v$wanted);
     goto L1;
     L2:;
-    f$is_part_by_number(v$type, v$t); $32 = r$is_part_by_number$0;
+    $32 = f$is_part_by_number(v$type, v$t);
     if (!$32) goto L7;
     f$check_part(v$type, v$t);
     f$pick_part(v$t);
@@ -12859,10 +14413,10 @@ static void f$take_field(void)
     f$wrong($33, $34);
     L1:;
     f$forward();
-    return;
+    return ;
 }
 
-static void f$is_dotted_call(void)
+static int32_t f$is_dotted_call(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -12886,19 +14440,19 @@ static void f$is_dotted_call(void)
     $4 = do_add($3, (2));
     v$b = do_mov($4);
     $5 = place("."); $6 = (int32_t)sizeof "." - 1;
-    f$is_here($5, $6); $7 = r$is_here$0;
+    $7 = f$is_here($5, $6);
     $8 = do_mov($7);
     if (!$8) goto L1;
-    f$is_name_token(v$a); $9 = r$is_name_token$0;
+    $9 = f$is_name_token(v$a);
     $8 = do_mov($9);
     L1:;
     $10 = do_mov($8);
     if (!$10) goto L2;
     $11 = place("("); $12 = (int32_t)sizeof "(" - 1;
-    f$is_token(v$b, $11, $12); $13 = r$is_token$0;
+    $13 = f$is_token(v$b, $11, $12);
     $10 = do_mov($13);
     L2:;
-    r$is_dotted_call$0 = $10; return;
+    return $10;
 }
 
 static void f$begin_dotted(void)
@@ -12980,11 +14534,11 @@ static void f$begin_dotted(void)
     $1 = at$my$values((0));
     $2 = do_sub($1, (1));
     v$v = do_mov($2);
-    check(v$v, n$values, "values", 2663);
+    check(v$v, n$values, "values", 2935);
     $3 = at$values$type(v$v);
     v$type = do_mov($3);
     $4 = at$my$file((0));
-    f$taking($4, v$type); $5 = r$taking$0;
+    $5 = f$taking($4, v$type);
     v$f = do_mov($5);
     $6 = do_le((10), v$type);
     if (!$6) goto L1;
@@ -12993,22 +14547,22 @@ static void f$begin_dotted(void)
     $8 = do_lt(v$f, (0));
     $9 = do_mov($8);
     if (!$9) goto L2;
-    check(v$i, n$shapes, "shapes", 2667);
+    check(v$i, n$shapes, "shapes", 2939);
     $10 = at$shapes$file(v$i);
     $11 = do_le((0), $10);
     $9 = do_mov($11);
     L2:;
     if (!$9) goto L3;
-    check(v$i, n$shapes, "shapes", 2667);
+    check(v$i, n$shapes, "shapes", 2939);
     $12 = at$shapes$file(v$i);
-    f$taking($12, v$type); $13 = r$taking$0;
+    $13 = f$taking($12, v$type);
     v$f = do_mov($13);
     L3:;
-    check(v$i, n$shapes, "shapes", 2668);
+    check(v$i, n$shapes, "shapes", 2940);
     $14 = at$shapes$start(v$i);
-    check(v$i, n$shapes, "shapes", 2668);
+    check(v$i, n$shapes, "shapes", 2940);
     $15 = at$shapes$length(v$i);
-    f$file_called($14, $15); $16 = r$file_called$0;
+    $16 = f$file_called($14, $15);
     v$named = do_mov($16);
     $17 = do_lt(v$f, (0));
     $18 = do_mov($17);
@@ -13017,7 +14571,7 @@ static void f$begin_dotted(void)
     $18 = do_mov($19);
     L4:;
     if (!$18) goto L5;
-    f$taking(v$named, v$type); $20 = r$taking$0;
+    $20 = f$taking(v$named, v$type);
     v$f = do_mov($20);
     L5:;
     L1:;
@@ -13053,15 +14607,15 @@ static void f$begin_dotted(void)
     L11:;
     if (!$28) goto L9;
     v$word = do_mov(v$one$to);
-    check(v$word, n$tokens, "tokens", 2674);
+    check(v$word, n$tokens, "tokens", 2946);
     $35 = at$tokens$start(v$word);
-    check(v$word, n$tokens, "tokens", 2674);
+    check(v$word, n$tokens, "tokens", 2946);
     $36 = at$tokens$length(v$word);
-    f$file_called($35, $36); $37 = r$file_called$0;
+    $37 = f$file_called($35, $36);
     v$file = do_mov($37);
     $38 = do_le((0), v$file);
     if (!$38) goto L14;
-    f$taking(v$file, v$type); $39 = r$taking$0;
+    $39 = f$taking(v$file, v$type);
     v$f = do_mov($39);
     L14:;
     L9:;
@@ -13081,11 +14635,11 @@ static void f$begin_dotted(void)
     L15:;
     $46 = do_le((0), v$f);
     if (!$46) goto L16;
-    check(v$f, n$functions, "functions", 2680);
+    check(v$f, n$functions, "functions", 2952);
     $47 = at$functions$file(v$f);
     $48 = at$my$at((0));
     f$note_reach($47, $48);
-    check(v$f, n$functions, "functions", 2681);
+    check(v$f, n$functions, "functions", 2953);
     $49 = at$functions$file(v$f);
     $50 = at$my$file((0));
     $51 = do_ne($49, $50);
@@ -13105,7 +14659,7 @@ static void f$begin_dotted(void)
     $58 = at$my$at((0));
     $59 = do_mov(v$f);
     $60 = do_mov($58);
-    full(1, n$asked_of_others, room$asked_of_others, "asked_of_others", 2681); at$asked_of_others$from(n$asked_of_others) = $59; at$asked_of_others$to(n$asked_of_others) = $60; n$asked_of_others++;
+    full(1, n$asked_of_others, room$asked_of_others, "asked_of_others", 2953); at$asked_of_others$from(n$asked_of_others) = $59; at$asked_of_others$to(n$asked_of_others) = $60; n$asked_of_others++;
     L19:;
     f$forward();
     f$forward();
@@ -13113,13 +14667,13 @@ static void f$begin_dotted(void)
     $61 = at$my$waits((0));
     $62 = do_sub($61, (1));
     v$w = do_mov($62);
-    check(v$w, n$waits, "waits", 2686);
+    check(v$w, n$waits, "waits", 2958);
     at$waits$n2(v$w) = v$v;
     L16:;
-    return;
+    return ;
 }
 
-static void f$taking(int32_t v$owner, int32_t v$type)
+static int32_t f$taking(int32_t v$owner, int32_t v$type)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -13196,18 +14750,18 @@ static void f$taking(int32_t v$owner, int32_t v$type)
     $8 = do_lt(v$found, (0));
     $9 = do_mov($8);
     if (!$9) goto L5;
-    check(v$p, n$params, "params", 2696);
+    check(v$p, n$params, "params", 2968);
     $10 = at$params$type(v$p);
     $11 = do_eq($10, v$type);
     $9 = do_mov($11);
     L5:;
     $12 = do_mov($9);
     if (!$12) goto L6;
-    check(v$t, n$tokens, "tokens", 2696);
+    check(v$t, n$tokens, "tokens", 2968);
     $13 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 2696);
+    check(v$t, n$tokens, "tokens", 2968);
     $14 = at$tokens$length(v$t);
-    f$same(v$one$short, v$one$short_length, $13, $14); $15 = r$same$0;
+    $15 = f$same(v$one$short, v$one$short_length, $13, $14);
     $12 = do_mov($15);
     L6:;
     if (!$12) goto L7;
@@ -13219,7 +14773,7 @@ static void f$taking(int32_t v$owner, int32_t v$type)
     $17 = do_lt($2, $16);
     if ($17) goto L1;
     L3:;
-    r$taking$0 = v$found; return;
+    return v$found;
 }
 
 static void f$finish_value(void)
@@ -13272,7 +14826,7 @@ static void f$finish_value(void)
     int32_t v$first = 0;
     int32_t v$k = 0;
     L1:;
-    f$last_wait(); $1 = r$last_wait$0;
+    $1 = f$last_wait();
     $2 = do_ne($1, (3));
     $3 = do_mov($2);
     if ($3) goto L3;
@@ -13288,7 +14842,7 @@ static void f$finish_value(void)
     $8 = at$my$values((0));
     $9 = do_sub($8, (1));
     v$v = do_mov($9);
-    check(v$w, n$waits, "waits", 2707);
+    check(v$w, n$waits, "waits", 2979);
     $10 = at$waits$n1(v$w);
     $11 = do_eq($10, (1));
     if (!$11) goto L5;
@@ -13297,18 +14851,18 @@ static void f$finish_value(void)
     f$one_to_one($12, $13, (3));
     goto L4;
     L5:;
-    check(v$v, n$values, "values", 2711);
+    check(v$v, n$values, "values", 2983);
     $14 = at$values$form(v$v);
     $15 = do_eq($14, (3));
     if (!$15) goto L6;
-    check(v$v, n$values, "values", 2711);
+    check(v$v, n$values, "values", 2983);
     $16 = at$values$n3(v$v);
     $17 = do_sub((1), $16);
-    check(v$v, n$values, "values", 2711);
+    check(v$v, n$values, "values", 2983);
     at$values$n3(v$v) = $17;
     goto L4;
     L6:;
-    check(v$v, n$values, "values", 2712);
+    check(v$v, n$values, "values", 2984);
     $18 = at$values$type(v$v);
     $19 = do_eq($18, (2));
     if (!$19) goto L7;
@@ -13316,16 +14870,16 @@ static void f$finish_value(void)
     f$one_to_one($20, $21, (2));
     goto L4;
     L7:;
-    f$is_vector(v$v); $22 = r$is_vector$0;
+    $22 = f$is_vector(v$v);
     if (!$22) goto L8;
-    check(v$v, n$values, "values", 2714);
+    check(v$v, n$values, "values", 2986);
     $23 = at$values$type(v$v);
     v$type = do_mov($23);
     $24 = at$my$steps((0));
     $25 = do_add($24, (1));
     v$first = do_mov($25);
     $26 = do_mov((0));
-    f$width(v$type); $28 = r$width$0;
+    $28 = f$width(v$type);
     $27 = do_mov($28);
     $29 = do_lt($26, $27);
     if (!$29) goto L10;
@@ -13364,10 +14918,10 @@ static void f$finish_value(void)
     goto L1;
     L2:;
     at$my$wants_value((0)) = (0);
-    return;
+    return ;
 }
 
-static void f$is_field_of_item(int32_t v$start, int32_t v$length)
+static int32_t f$is_field_of_item(int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -13381,16 +14935,16 @@ static void f$is_field_of_item(int32_t v$start, int32_t v$length)
     v$g = do_mov($1);
     $2 = do_le((0), v$g);
     if (!$2) goto L1;
-    check(v$g, n$groups, "groups", 2747);
+    check(v$g, n$groups, "groups", 3019);
     $3 = at$groups$type(v$g);
-    f$field_at($3, v$start, v$length); $4 = r$field_at$0;
+    $4 = f$field_at($3, v$start, v$length);
     $5 = do_le((0), $4);
     v$found = do_mov($5);
     L1:;
-    r$is_field_of_item$0 = v$found; return;
+    return v$found;
 }
 
-static void f$item_field_type(int32_t v$start, int32_t v$length)
+static int32_t f$item_field_type(int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -13400,16 +14954,16 @@ static void f$item_field_type(int32_t v$start, int32_t v$length)
     int32_t v$f = 0;
     $1 = at$my$bare_group((0));
     v$g = do_mov($1);
-    check(v$g, n$groups, "groups", 2753);
+    check(v$g, n$groups, "groups", 3025);
     $2 = at$groups$type(v$g);
-    f$field_at($2, v$start, v$length); $3 = r$field_at$0;
+    $3 = f$field_at($2, v$start, v$length);
     v$f = do_mov($3);
-    check(v$f, n$fields, "fields", 2754);
+    check(v$f, n$fields, "fields", 3026);
     $4 = at$fields$type(v$f);
-    r$item_field_type$0 = $4; return;
+    return $4;
 }
 
-static void f$is_for_all(int32_t v$g, int32_t v$bound, int32_t v$start, int32_t v$length)
+static int32_t f$is_for_all(int32_t v$g, int32_t v$bound, int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -13420,46 +14974,46 @@ static void f$is_for_all(int32_t v$g, int32_t v$bound, int32_t v$start, int32_t 
     int32_t $7 = 0;
     int32_t $8 = 0;
     int32_t v$type = 0;
-    check(v$g, n$groups, "groups", 2759);
+    check(v$g, n$groups, "groups", 3031);
     $1 = at$groups$type(v$g);
     v$type = do_mov($1);
     $2 = do_le((0), v$bound);
     if (!$2) goto L1;
-    check(v$bound, n$bindings, "bindings", 2760);
+    check(v$bound, n$bindings, "bindings", 3032);
     $3 = at$bindings$type(v$bound);
     v$type = do_mov($3);
     L1:;
-    f$field_at(v$type, v$start, v$length); $4 = r$field_at$0;
+    $4 = f$field_at(v$type, v$start, v$length);
     $5 = do_le((0), $4);
     $6 = do_mov($5);
     if (!$6) goto L2;
-    f$local_at(v$start, v$length); $7 = r$local_at$0;
+    $7 = f$local_at(v$start, v$length);
     $8 = do_lt($7, (0));
     $6 = do_mov($8);
     L2:;
-    r$is_for_all$0 = $6; return;
+    return $6;
 }
 
-static void f$less_of(int32_t v$one, int32_t v$other)
+static int32_t f$less_of(int32_t v$one, int32_t v$other)
 {
     int32_t $1 = 0;
     $1 = do_lt(v$other, v$one);
     if (!$1) goto L1;
     v$one = do_mov(v$other);
     L1:;
-    r$less_of$0 = v$one; return;
+    return v$one;
 }
 
-static void f$is_touching_here(void)
+static int32_t f$is_touching_here(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     $1 = at$my$at((0));
-    f$is_touching_at($1); $2 = r$is_touching_at$0;
-    r$is_touching_here$0 = $2; return;
+    $2 = f$is_touching_at($1);
+    return $2;
 }
 
-static void f$is_touching_at(int32_t v$t)
+static int32_t f$is_touching_at(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -13502,44 +15056,44 @@ static void f$is_touching_at(int32_t v$t)
     $1 = do_add(v$t, (1));
     v$n = do_mov($1);
     $2 = place("touching"); $3 = (int32_t)sizeof "touching" - 1;
-    f$is_token(v$t, $2, $3); $4 = r$is_token$0;
+    $4 = f$is_token(v$t, $2, $3);
     $5 = do_mov($4);
     if (!$5) goto L1;
-    f$is_name_token(v$n); $6 = r$is_name_token$0;
+    $6 = f$is_name_token(v$n);
     $5 = do_mov($6);
     L1:;
     $7 = do_mov($5);
     if (!$7) goto L2;
     $8 = place("and"); $9 = (int32_t)sizeof "and" - 1;
-    f$is_token(v$n, $8, $9); $10 = r$is_token$0;
+    $10 = f$is_token(v$n, $8, $9);
     $11 = do_not($10);
     $7 = do_mov($11);
     L2:;
     $12 = do_mov($7);
     if (!$12) goto L3;
     $13 = place("or"); $14 = (int32_t)sizeof "or" - 1;
-    f$is_token(v$n, $13, $14); $15 = r$is_token$0;
+    $15 = f$is_token(v$n, $13, $14);
     $16 = do_not($15);
     $12 = do_mov($16);
     L3:;
     $17 = do_mov($12);
     if (!$17) goto L4;
     $18 = place("to"); $19 = (int32_t)sizeof "to" - 1;
-    f$is_token(v$n, $18, $19); $20 = r$is_token$0;
+    $20 = f$is_token(v$n, $18, $19);
     $21 = do_not($20);
     $17 = do_mov($21);
     L4:;
     $22 = do_mov($17);
     if (!$22) goto L5;
     $23 = place("as"); $24 = (int32_t)sizeof "as" - 1;
-    f$is_token(v$n, $23, $24); $25 = r$is_token$0;
+    $25 = f$is_token(v$n, $23, $24);
     $26 = do_not($25);
     $22 = do_mov($26);
     L5:;
     $27 = do_mov($22);
     if (!$27) goto L6;
     $28 = place("at"); $29 = (int32_t)sizeof "at" - 1;
-    f$is_token(v$n, $28, $29); $30 = r$is_token$0;
+    $30 = f$is_token(v$n, $28, $29);
     $31 = do_not($30);
     $27 = do_mov($31);
     L6:;
@@ -13547,11 +15101,11 @@ static void f$is_touching_at(int32_t v$t)
     if (!$32) goto L7;
     $33 = do_sub(v$t, (1));
     $34 = place("."); $35 = (int32_t)sizeof "." - 1;
-    f$is_token($33, $34, $35); $36 = r$is_token$0;
+    $36 = f$is_token($33, $34, $35);
     $37 = do_not($36);
     $32 = do_mov($37);
     L7:;
-    r$is_touching_at$0 = $32; return;
+    return $32;
 }
 
 static void f$read_path(void)
@@ -13835,25 +15389,25 @@ static void f$read_path(void)
     int32_t v$begin = 0;
     $1 = at$my$file((0));
     v$file = do_mov($1);
-    f$is_touching_here(); $2 = r$is_touching_here$0;
+    $2 = f$is_touching_here();
     v$is_other = do_mov($2);
     if (!v$is_other) goto L1;
     f$forward();
     L1:;
-    f$other_file(); $3 = r$other_file$0;
+    $3 = f$other_file();
     $4 = do_le((0), $3);
     if (!$4) goto L2;
-    f$other_file(); $5 = r$other_file$0;
+    $5 = f$other_file();
     v$file = do_mov($5);
     f$forward();
     f$forward();
     L2:;
     $6 = at$my$at((0));
     v$t = do_mov($6);
-    check(v$t, n$tokens, "tokens", 2786);
+    check(v$t, n$tokens, "tokens", 3058);
     $7 = at$tokens$start(v$t);
     v$start = do_mov($7);
-    check(v$t, n$tokens, "tokens", 2787);
+    check(v$t, n$tokens, "tokens", 3059);
     $8 = at$tokens$length(v$t);
     v$length = do_mov($8);
     $9 = do_mov((0));
@@ -13878,7 +15432,7 @@ static void f$read_path(void)
     at$here$column((0)) = $17;
     at$here$number((0)) = $18;
     at$here$whole((0)) = $19;
-    f$local_at(v$start, v$length); $20 = r$local_at$0;
+    $20 = f$local_at(v$start, v$length);
     v$mine = do_mov($20);
     $21 = do_le((0), v$mine);
     $22 = do_mov($21);
@@ -13890,26 +15444,26 @@ static void f$read_path(void)
     if (!$22) goto L4;
     $25 = at$hidden$start((0));
     $26 = at$hidden$length((0));
-    f$same(v$start, v$length, $25, $26); $27 = r$same$0;
+    $27 = f$same(v$start, v$length, $25, $26);
     if (!$27) goto L5;
     $28 = place("this is the same for all, so it cannot use what is different for each of them"); $29 = (int32_t)sizeof "this is the same for all, so it cannot use what is different for each of them" - 1;
     f$wrong($28, $29);
     L5:;
     L4:;
-    f$constant_at(v$start, v$length); $30 = r$constant_at$0;
+    $30 = f$constant_at(v$start, v$length);
     v$fixed = do_mov($30);
     at$my$bound((0)) = (-1);
     at$my$is_bare((0)) = (0);
-    f$group_in(v$file, v$start, v$length); $31 = r$group_in$0;
+    $31 = f$group_in(v$file, v$start, v$length);
     $32 = do_le((0), $31);
     if (!$32) goto L6;
     v$fixed = do_mov((-1));
     L6:;
-    f$is_field_of_item(v$start, v$length); $33 = r$is_field_of_item$0;
+    $33 = f$is_field_of_item(v$start, v$length);
     $34 = do_mov($33);
     if (!$34) goto L7;
     $35 = at$my$file((0));
-    f$constant_in($35, v$start, v$length); $36 = r$constant_in$0;
+    $36 = f$constant_in($35, v$start, v$length);
     $37 = do_lt($36, (0));
     $34 = do_mov($37);
     L7:;
@@ -13920,7 +15474,7 @@ static void f$read_path(void)
     $39 = do_ne(v$file, $38);
     if (!$39) goto L9;
     v$mine = do_mov((-1));
-    f$constant_in(v$file, v$start, v$length); $40 = r$constant_in$0;
+    $40 = f$constant_in(v$file, v$start, v$length);
     v$fixed = do_mov($40);
     L9:;
     f$forward();
@@ -13928,7 +15482,7 @@ static void f$read_path(void)
     if (!$41) goto L11;
     at$here$leads((0)) = (1);
     at$here$which((0)) = v$mine;
-    check(v$mine, n$locals, "locals", 2805);
+    check(v$mine, n$locals, "locals", 3077);
     $42 = at$locals$type(v$mine);
     at$here$type((0)) = $42;
     goto L10;
@@ -13937,7 +15491,7 @@ static void f$read_path(void)
     if (!$43) goto L12;
     at$here$leads((0)) = (2);
     at$here$which((0)) = v$fixed;
-    check(v$fixed, n$constants, "constants", 2810);
+    check(v$fixed, n$constants, "constants", 3082);
     $44 = at$constants$type(v$fixed);
     at$here$type((0)) = $44;
     goto L10;
@@ -13946,14 +15500,14 @@ static void f$read_path(void)
     $46 = do_eq(v$file, $45);
     $47 = do_mov($46);
     if (!$47) goto L13;
-    f$is_field_of_item(v$start, v$length); $48 = r$is_field_of_item$0;
+    $48 = f$is_field_of_item(v$start, v$length);
     $47 = do_mov($48);
     L13:;
     if (!$47) goto L14;
     at$my$is_bare((0)) = (1);
     $49 = at$my$bare_start((0));
     $50 = at$my$bare_length((0));
-    f$item_field_type(v$start, v$length); $51 = r$item_field_type$0;
+    $51 = f$item_field_type(v$start, v$length);
     $52 = do_mov((1));
     $53 = do_mov((0));
     $54 = do_mov((0));
@@ -13978,7 +15532,7 @@ static void f$read_path(void)
     at$here$whole((0)) = $62;
     goto L10;
     L14:;
-    f$group_in(v$file, v$start, v$length); $63 = r$group_in$0;
+    $63 = f$group_in(v$file, v$start, v$length);
     v$g = do_mov($63);
     $64 = do_le((0), v$g);
     if (!$64) goto L15;
@@ -13989,30 +15543,30 @@ static void f$read_path(void)
     f$note_reach(v$file, v$t);
     L16:;
     at$here$which((0)) = v$g;
-    check(v$g, n$groups, "groups", 2822);
+    check(v$g, n$groups, "groups", 3094);
     $67 = at$groups$type(v$g);
     at$here$type((0)) = $67;
     $68 = at$my$file((0));
     $69 = do_eq(v$file, $68);
     if (!$69) goto L17;
-    f$bound_as(v$start, v$length); $70 = r$bound_as$0;
+    $70 = f$bound_as(v$start, v$length);
     at$my$bound((0)) = $70;
     L17:;
     $71 = at$my$bound((0));
     v$bound = do_mov($71);
     $72 = do_le((0), v$bound);
     if (!$72) goto L18;
-    check(v$bound, n$bindings, "bindings", 2826);
+    check(v$bound, n$bindings, "bindings", 3098);
     $73 = at$bindings$type(v$bound);
     at$here$type((0)) = $73;
-    check(v$bound, n$bindings, "bindings", 2827);
+    check(v$bound, n$bindings, "bindings", 3099);
     $74 = at$bindings$field(v$bound);
     at$here$field((0)) = $74;
-    check(v$bound, n$bindings, "bindings", 2828);
+    check(v$bound, n$bindings, "bindings", 3100);
     $75 = at$bindings$field_length(v$bound);
     at$here$field_length((0)) = $75;
     L18:;
-    check(v$g, n$groups, "groups", 2830);
+    check(v$g, n$groups, "groups", 3102);
     $76 = at$groups$is_single(v$g);
     $77 = do_not($76);
     if (!$77) goto L19;
@@ -14022,23 +15576,23 @@ static void f$read_path(void)
     v$next = do_mov($79);
     $80 = n$tokens;
     $81 = do_sub($80, (1));
-    f$less_of(v$next, $81); $82 = r$less_of$0;
+    $82 = f$less_of(v$next, $81);
     v$next = do_mov($82);
     $83 = place("."); $84 = (int32_t)sizeof "." - 1;
-    f$is_here($83, $84); $85 = r$is_here$0;
+    $85 = f$is_here($83, $84);
     $86 = do_mov($85);
     if (!$86) goto L20;
-    f$is_dotted_call(); $87 = r$is_dotted_call$0;
+    $87 = f$is_dotted_call();
     $88 = do_not($87);
     $86 = do_mov($88);
     L20:;
     $89 = do_mov($86);
     if (!$89) goto L21;
-    check(v$next, n$tokens, "tokens", 2834);
+    check(v$next, n$tokens, "tokens", 3106);
     $90 = at$tokens$start(v$next);
-    check(v$next, n$tokens, "tokens", 2834);
+    check(v$next, n$tokens, "tokens", 3106);
     $91 = at$tokens$length(v$next);
-    f$is_for_all(v$g, v$bound, $90, $91); $92 = r$is_for_all$0;
+    $92 = f$is_for_all(v$g, v$bound, $90, $91);
     $93 = do_not($92);
     $89 = do_mov($93);
     L21:;
@@ -14047,52 +15601,52 @@ static void f$read_path(void)
     $94 = at$my$at((0));
     v$r = do_mov($94);
     at$here$row((0)) = (1);
-    check(v$r, n$tokens, "tokens", 2838);
+    check(v$r, n$tokens, "tokens", 3110);
     $95 = at$tokens$start(v$r);
     at$here$row_start((0)) = $95;
-    check(v$r, n$tokens, "tokens", 2839);
+    check(v$r, n$tokens, "tokens", 3111);
     $96 = at$tokens$length(v$r);
     at$here$row_length((0)) = $96;
-    check(v$r, n$tokens, "tokens", 2840);
+    check(v$r, n$tokens, "tokens", 3112);
     $97 = at$tokens$kind(v$r);
     $98 = do_eq($97, (3));
     if (!$98) goto L23;
     at$here$row((0)) = (2);
-    check(v$r, n$tokens, "tokens", 2842);
+    check(v$r, n$tokens, "tokens", 3114);
     $99 = at$tokens$start(v$r);
-    check(v$r, n$tokens, "tokens", 2842);
+    check(v$r, n$tokens, "tokens", 3114);
     $100 = at$tokens$length(v$r);
     f$check_known_row(v$g, $99, $100, (0));
     L23:;
     $101 = at$here$row((0));
     $102 = do_eq($101, (1));
     if (!$102) goto L24;
-    check(v$r, n$tokens, "tokens", 2845);
+    check(v$r, n$tokens, "tokens", 3117);
     $103 = at$tokens$start(v$r);
-    check(v$r, n$tokens, "tokens", 2845);
+    check(v$r, n$tokens, "tokens", 3117);
     $104 = at$tokens$length(v$r);
-    f$local_at($103, $104); $105 = r$local_at$0;
+    $105 = f$local_at($103, $104);
     v$index = do_mov($105);
-    check(v$r, n$tokens, "tokens", 2846);
+    check(v$r, n$tokens, "tokens", 3118);
     $106 = at$tokens$start(v$r);
-    check(v$r, n$tokens, "tokens", 2846);
+    check(v$r, n$tokens, "tokens", 3118);
     $107 = at$tokens$length(v$r);
-    f$constant_at($106, $107); $108 = r$constant_at$0;
+    $108 = f$constant_at($106, $107);
     v$known = do_mov($108);
-    check(v$r, n$tokens, "tokens", 2847);
+    check(v$r, n$tokens, "tokens", 3119);
     $109 = at$tokens$start(v$r);
-    check(v$r, n$tokens, "tokens", 2847);
+    check(v$r, n$tokens, "tokens", 3119);
     $110 = at$tokens$length(v$r);
-    f$group_at($109, $110); $111 = r$group_at$0;
+    $111 = f$group_at($109, $110);
     v$number = do_mov($111);
     $112 = do_le((0), v$number);
     if (!$112) goto L25;
-    check(v$number, n$groups, "groups", 2848);
+    check(v$number, n$groups, "groups", 3120);
     $113 = at$groups$is_single(v$number);
     $114 = do_not($113);
     $115 = do_mov($114);
     if ($115) goto L26;
-    check(v$number, n$groups, "groups", 2848);
+    check(v$number, n$groups, "groups", 3120);
     $116 = at$groups$type(v$number);
     $117 = do_ne($116, (1));
     $115 = do_mov($117);
@@ -14132,27 +15686,27 @@ static void f$read_path(void)
     if (!$129) goto L32;
     at$here$row((0)) = (4);
     at$here$row_start((0)) = v$known;
-    check(v$known, n$constants, "constants", 2863);
+    check(v$known, n$constants, "constants", 3135);
     $131 = at$constants$from(v$known);
     $132 = do_le((0), $131);
     $133 = do_mov($132);
     if (!$133) goto L33;
-    check(v$known, n$constants, "constants", 2863);
+    check(v$known, n$constants, "constants", 3135);
     $134 = at$constants$type(v$known);
     $135 = do_eq($134, (1));
     $133 = do_mov($135);
     L33:;
     if (!$133) goto L34;
-    check(v$known, n$constants, "constants", 2863);
+    check(v$known, n$constants, "constants", 3135);
     $136 = at$constants$from(v$known);
-    check(v$known, n$constants, "constants", 2863);
+    check(v$known, n$constants, "constants", 3135);
     $137 = at$constants$size(v$known);
-    check(v$known, n$constants, "constants", 2863);
+    check(v$known, n$constants, "constants", 3135);
     $138 = at$constants$minus(v$known);
     $139 = do_eq($138, (1));
     f$check_known_row(v$g, $136, $137, $139);
     L34:;
-    check(v$known, n$constants, "constants", 2864);
+    check(v$known, n$constants, "constants", 3136);
     $140 = at$constants$type(v$known);
     $141 = do_ne($140, (1));
     if (!$141) goto L35;
@@ -14167,7 +15721,7 @@ static void f$read_path(void)
     f$wrong($145, $146);
     goto L28;
     L36:;
-    check(v$index, n$locals, "locals", 2867);
+    check(v$index, n$locals, "locals", 3139);
     $147 = at$locals$type(v$index);
     $148 = do_ne($147, (1));
     if (!$148) goto L37;
@@ -14183,7 +15737,7 @@ static void f$read_path(void)
     v$d = do_mov($152);
     $153 = do_lt((0), v$d);
     if (!$153) goto L38;
-    check(v$d, n$all, "all", 2873);
+    check(v$d, n$all, "all", 3145);
     $154 = at$all$is_touching(v$d);
     $155 = do_mov($154);
     if (!$155) goto L39;
@@ -14203,13 +15757,13 @@ static void f$read_path(void)
     $160 = do_mov($161);
     L41:;
     if (!$160) goto L42;
-    check(v$d, n$all, "all", 2875);
+    check(v$d, n$all, "all", 3147);
     $162 = at$all$group(v$d);
     $163 = do_eq($162, v$g);
     if (!$163) goto L43;
-    check(v$d, n$all, "all", 2875);
+    check(v$d, n$all, "all", 3147);
     $164 = at$all$start(v$d);
-    check(v$d, n$all, "all", 2875);
+    check(v$d, n$all, "all", 3147);
     $165 = at$all$length(v$d);
     $166 = at$here$field((0));
     $167 = at$here$field_length((0));
@@ -14243,7 +15797,7 @@ static void f$read_path(void)
     L10:;
     L44:;
     $180 = place("."); $181 = (int32_t)sizeof "." - 1;
-    f$is_here($180, $181); $182 = r$is_here$0;
+    $182 = f$is_here($180, $181);
     $183 = do_not($182);
     $184 = do_mov($183);
     if ($184) goto L46;
@@ -14253,7 +15807,7 @@ static void f$read_path(void)
     L46:;
     $187 = do_mov($184);
     if ($187) goto L47;
-    f$is_dotted_call(); $188 = r$is_dotted_call$0;
+    $188 = f$is_dotted_call();
     $187 = do_mov($188);
     L47:;
     if ($187) goto L45;
@@ -14261,17 +15815,17 @@ static void f$read_path(void)
     $189 = at$my$at((0));
     v$f = do_mov($189);
     $190 = at$here$type((0));
-    check(v$f, n$tokens, "tokens", 2884);
+    check(v$f, n$tokens, "tokens", 3156);
     $191 = at$tokens$start(v$f);
-    check(v$f, n$tokens, "tokens", 2884);
+    check(v$f, n$tokens, "tokens", 3156);
     $192 = at$tokens$length(v$f);
-    f$field_at($190, $191, $192); $193 = r$field_at$0;
+    $193 = f$field_at($190, $191, $192);
     v$found = do_mov($193);
     $194 = do_lt(v$found, (0));
     $195 = do_mov($194);
     if (!$195) goto L49;
     $196 = at$here$type((0));
-    f$is_part_by_number($196, v$f); $197 = r$is_part_by_number$0;
+    $197 = f$is_part_by_number($196, v$f);
     $195 = do_mov($197);
     L49:;
     if (!$195) goto L50;
@@ -14288,7 +15842,7 @@ static void f$read_path(void)
     at$here$number((0)) = v$f;
     L51:;
     $202 = at$here$type((0));
-    f$part_type($202); $203 = r$part_type$0;
+    $203 = f$part_type($202);
     at$here$type((0)) = $203;
     goto L48;
     L50:;
@@ -14308,17 +15862,17 @@ static void f$read_path(void)
     L54:;
     $212 = do_mov($209);
     if (!$212) goto L55;
-    check(v$f, n$tokens, "tokens", 2898);
+    check(v$f, n$tokens, "tokens", 3170);
     $213 = at$tokens$start(v$f);
-    check(v$f, n$tokens, "tokens", 2898);
+    check(v$f, n$tokens, "tokens", 3170);
     $214 = at$tokens$length(v$f);
-    f$local_at($213, $214); $215 = r$local_at$0;
+    $215 = f$local_at($213, $214);
     $216 = do_le((0), $215);
     $212 = do_mov($216);
     L55:;
     $217 = do_mov($212);
     if (!$217) goto L56;
-    check(v$f, n$tokens, "tokens", 2898);
+    check(v$f, n$tokens, "tokens", 3170);
     $218 = at$tokens$length(v$f);
     $219 = do_eq($218, (1));
     $217 = do_mov($219);
@@ -14334,12 +15888,12 @@ static void f$read_path(void)
     $224 = at$here$type((0));
     $225 = do_sub($224, (10));
     v$i = do_mov($225);
-    check(v$i, n$shapes, "shapes", 2901);
+    check(v$i, n$shapes, "shapes", 3173);
     $226 = at$shapes$first(v$i);
     $227 = do_sub($226, v$found);
     $228 = do_sub($227, (1));
     at$here$number((0)) = $228;
-    check(v$found, n$fields, "fields", 2902);
+    check(v$found, n$fields, "fields", 3174);
     $229 = at$fields$type(v$found);
     at$here$type((0)) = $229;
     goto L48;
@@ -14347,7 +15901,7 @@ static void f$read_path(void)
     $230 = at$here$field_length((0));
     $231 = do_eq($230, (0));
     if (!$231) goto L59;
-    check(v$f, n$tokens, "tokens", 2905);
+    check(v$f, n$tokens, "tokens", 3177);
     $232 = at$tokens$start(v$f);
     at$here$field((0)) = $232;
     L59:;
@@ -14356,7 +15910,7 @@ static void f$read_path(void)
     $235 = do_mov($234);
     if (!$235) goto L61;
     $236 = at$here$field((0));
-    check(v$f, n$tokens, "tokens", 2907);
+    check(v$f, n$tokens, "tokens", 3179);
     $237 = at$tokens$start(v$f);
     $238 = do_ne($236, $237);
     $235 = do_mov($238);
@@ -14372,41 +15926,41 @@ static void f$read_path(void)
     v$begin = do_mov($242);
     $243 = at$here$field((0));
     $244 = at$here$field_length((0));
-    inside_part($243, $244, n$source, "source", 2909); $245 = place(m$source + $243); $246 = $244;
-    full($246, n$source, room$source, "source", 2909); memmove(m$source + n$source, at_place($245), (size_t)$246); n$source += $246;
-    full(1, n$source, room$source, "source", 2910); at$source(n$source) = (46); n$source++;
-    check(v$f, n$tokens, "tokens", 2911);
+    inside_part($243, $244, n$source, "source", 3181); $245 = place(m$source + $243); $246 = $244;
+    full($246, n$source, room$source, "source", 3181); memmove(m$source + n$source, at_place($245), (size_t)$246); n$source += $246;
+    full(1, n$source, room$source, "source", 3182); at$source(n$source) = (46); n$source++;
+    check(v$f, n$tokens, "tokens", 3183);
     $247 = at$tokens$start(v$f);
-    check(v$f, n$tokens, "tokens", 2911);
+    check(v$f, n$tokens, "tokens", 3183);
     $248 = at$tokens$length(v$f);
-    inside_part($247, $248, n$source, "source", 2911); $249 = place(m$source + $247); $250 = $248;
-    full($250, n$source, room$source, "source", 2911); memmove(m$source + n$source, at_place($249), (size_t)$250); n$source += $250;
+    inside_part($247, $248, n$source, "source", 3183); $249 = place(m$source + $247); $250 = $248;
+    full($250, n$source, room$source, "source", 3183); memmove(m$source + n$source, at_place($249), (size_t)$250); n$source += $250;
     at$here$field((0)) = v$begin;
     $251 = n$source;
     $252 = do_sub($251, v$begin);
     at$here$field_length((0)) = $252;
     goto L60;
     L63:;
-    check(v$f, n$tokens, "tokens", 2915);
+    check(v$f, n$tokens, "tokens", 3187);
     $253 = at$tokens$start(v$f);
-    check(v$f, n$tokens, "tokens", 2915);
+    check(v$f, n$tokens, "tokens", 3187);
     $254 = at$tokens$length(v$f);
     $255 = do_add($253, $254);
     $256 = at$here$field((0));
     $257 = do_sub($255, $256);
     at$here$field_length((0)) = $257;
     L60:;
-    check(v$found, n$fields, "fields", 2917);
+    check(v$found, n$fields, "fields", 3189);
     $258 = at$fields$type(v$found);
     at$here$type((0)) = $258;
     L48:;
     f$forward();
     goto L44;
     L45:;
-    return;
+    return ;
 }
 
-static void f$is_part_by_number(int32_t v$type, int32_t v$t)
+static int32_t f$is_part_by_number(int32_t v$type, int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -14424,19 +15978,19 @@ static void f$is_part_by_number(int32_t v$type, int32_t v$t)
     int32_t $14 = 0;
     int32_t v$mine = 0;
     int32_t v$found = 0;
-    check(v$t, n$tokens, "tokens", 2926);
+    check(v$t, n$tokens, "tokens", 3198);
     $1 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 2926);
+    check(v$t, n$tokens, "tokens", 3198);
     $2 = at$tokens$length(v$t);
-    f$local_at($1, $2); $3 = r$local_at$0;
+    $3 = f$local_at($1, $2);
     v$mine = do_mov($3);
-    check(v$t, n$tokens, "tokens", 2927);
+    check(v$t, n$tokens, "tokens", 3199);
     $4 = at$tokens$kind(v$t);
     $5 = do_eq($4, (3));
     v$found = do_mov($5);
     $6 = do_le((0), v$mine);
     if (!$6) goto L1;
-    check(v$mine, n$locals, "locals", 2928);
+    check(v$mine, n$locals, "locals", 3200);
     $7 = at$locals$type(v$mine);
     $8 = do_eq($7, (1));
     v$found = do_mov($8);
@@ -14456,7 +16010,7 @@ static void f$is_part_by_number(int32_t v$type, int32_t v$t)
     L4:;
     $9 = do_mov($13);
     L2:;
-    r$is_part_by_number$0 = $9; return;
+    return $9;
 }
 
 static void f$check_part(int32_t v$type, int32_t v$t)
@@ -14478,18 +16032,18 @@ static void f$check_part(int32_t v$type, int32_t v$t)
     if (!$1) goto L1;
     v$size = do_mov((3));
     L1:;
-    check(v$t, n$tokens, "tokens", 2935);
+    check(v$t, n$tokens, "tokens", 3207);
     $2 = at$tokens$kind(v$t);
     $3 = do_eq($2, (3));
     if (!$3) goto L2;
-    check(v$t, n$tokens, "tokens", 2935);
+    check(v$t, n$tokens, "tokens", 3207);
     $4 = at$tokens$length(v$t);
     $5 = do_lt((1), $4);
     $6 = do_mov($5);
     if ($6) goto L3;
-    check(v$t, n$tokens, "tokens", 2935);
+    check(v$t, n$tokens, "tokens", 3207);
     $7 = at$tokens$start(v$t);
-    f$digits_from($7, (1)); $8 = r$digits_from$0;
+    $8 = f$digits_from($7, (1));
     $9 = do_le(v$size, $8);
     $6 = do_mov($9);
     L3:;
@@ -14498,10 +16052,10 @@ static void f$check_part(int32_t v$type, int32_t v$t)
     f$wrong($10, $11);
     L4:;
     L2:;
-    return;
+    return ;
 }
 
-static void f$part_type(int32_t v$type)
+static int32_t f$part_type(int32_t v$type)
 {
     int32_t $1 = 0;
     $1 = do_eq(v$type, (12));
@@ -14511,7 +16065,7 @@ static void f$part_type(int32_t v$type)
     L2:;
     v$type = do_mov((2));
     L1:;
-    r$part_type$0 = v$type; return;
+    return v$type;
 }
 
 static void f$say_which(int32_t v$t)
@@ -14526,13 +16080,13 @@ static void f$say_which(int32_t v$t)
     f$say_number($2);
     goto L1;
     L2:;
-    check(v$t, n$tokens, "tokens", 2950);
+    check(v$t, n$tokens, "tokens", 3222);
     $3 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 2950);
+    check(v$t, n$tokens, "tokens", 3222);
     $4 = at$tokens$length(v$t);
     f$say_part($3, $4);
     L1:;
-    return;
+    return ;
 }
 
 static void f$pick_part(int32_t v$t)
@@ -14607,14 +16161,14 @@ static void f$pick_part(int32_t v$t)
     $1 = at$my$values((0));
     $2 = do_sub($1, (1));
     v$v = do_mov($2);
-    check(v$v, n$values, "values", 2957);
+    check(v$v, n$values, "values", 3229);
     $3 = at$values$type(v$v);
     v$type = do_mov($3);
-    f$part_type(v$type); $4 = r$part_type$0;
-    f$width($4); $5 = r$width$0;
+    $4 = f$part_type(v$type);
+    $5 = f$width($4);
     v$wide = do_mov($5);
-    f$width(v$type); $6 = r$width$0;
-    $7 = do_div($6, v$wide, 2959);
+    $6 = f$width(v$type);
+    $7 = do_div($6, v$wide, 3231);
     v$size = do_mov($7);
     $8 = place("    inside "); $9 = (int32_t)sizeof "    inside " - 1;
     f$say($8, $9);
@@ -14711,9 +16265,9 @@ static void f$pick_part(int32_t v$t)
     L4:;
     at$my$values((0)) = v$v;
     $58 = do_add(v$first, (1));
-    f$part_type(v$type); $59 = r$part_type$0;
+    $59 = f$part_type(v$type);
     f$push((1), $58, (0), (0), (0), $59);
-    return;
+    return ;
 }
 
 static void f$say_memory(int32_t v$g, int32_t v$k, int32_t v$field, int32_t v$field_length, int32_t v$type)
@@ -14743,19 +16297,19 @@ static void f$say_memory(int32_t v$g, int32_t v$k, int32_t v$field, int32_t v$fi
     L3:;
     goto L1;
     L2:;
-    check(v$g, n$groups, "groups", 3016);
+    check(v$g, n$groups, "groups", 3288);
     $7 = at$groups$type(v$g);
     $8 = do_le((10), $7);
     if (!$8) goto L4;
     $9 = place("."); $10 = (int32_t)sizeof "." - 1;
     f$say($9, $10);
-    check(v$g, n$groups, "groups", 3018);
+    check(v$g, n$groups, "groups", 3290);
     $11 = at$groups$type(v$g);
     f$say_field($11, v$k);
     goto L1;
     L4:;
     L1:;
-    return;
+    return ;
 }
 
 static void f$say_row(void)
@@ -14805,25 +16359,25 @@ static void f$say_row(void)
     if (!$11) goto L4;
     $12 = at$here$row_start((0));
     v$c = do_mov($12);
-    check(v$c, n$constants, "constants", 3034);
+    check(v$c, n$constants, "constants", 3306);
     $13 = at$constants$from(v$c);
     $14 = do_lt($13, (0));
     if (!$14) goto L6;
-    check(v$c, n$constants, "constants", 3034);
+    check(v$c, n$constants, "constants", 3306);
     $15 = at$constants$size(v$c);
     f$say_number($15);
     goto L5;
     L6:;
-    check(v$c, n$constants, "constants", 3036);
+    check(v$c, n$constants, "constants", 3308);
     $16 = at$constants$minus(v$c);
     $17 = do_eq($16, (1));
     if (!$17) goto L7;
     $18 = place("-"); $19 = (int32_t)sizeof "-" - 1;
     f$say($18, $19);
     L7:;
-    check(v$c, n$constants, "constants", 3037);
+    check(v$c, n$constants, "constants", 3309);
     $20 = at$constants$from(v$c);
-    check(v$c, n$constants, "constants", 3037);
+    check(v$c, n$constants, "constants", 3309);
     $21 = at$constants$size(v$c);
     f$say_part($20, $21);
     L5:;
@@ -14833,7 +16387,7 @@ static void f$say_row(void)
     $23 = at$here$row_length((0));
     f$say_part($22, $23);
     L1:;
-    return;
+    return ;
 }
 
 static void f$check_row(void)
@@ -14868,7 +16422,7 @@ static void f$check_row(void)
     f$say_row();
     f$end_row();
     L2:;
-    return;
+    return ;
 }
 
 static void f$push_path(void)
@@ -14936,22 +16490,22 @@ static void f$push_path(void)
     if (!$9) goto L3;
     $10 = at$here$which((0));
     v$c = do_mov($10);
-    check(v$c, n$constants, "constants", 3063);
+    check(v$c, n$constants, "constants", 3335);
     $11 = at$constants$from(v$c);
     $12 = do_lt($11, (0));
     if (!$12) goto L5;
-    check(v$c, n$constants, "constants", 3063);
+    check(v$c, n$constants, "constants", 3335);
     $13 = at$constants$size(v$c);
     f$push((4), $13, (0), (0), (0), (1));
     goto L4;
     L5:;
-    check(v$c, n$constants, "constants", 3064);
+    check(v$c, n$constants, "constants", 3336);
     $14 = at$constants$from(v$c);
-    check(v$c, n$constants, "constants", 3064);
+    check(v$c, n$constants, "constants", 3336);
     $15 = at$constants$size(v$c);
-    check(v$c, n$constants, "constants", 3064);
+    check(v$c, n$constants, "constants", 3336);
     $16 = at$constants$minus(v$c);
-    check(v$c, n$constants, "constants", 3064);
+    check(v$c, n$constants, "constants", 3336);
     $17 = at$constants$type(v$c);
     f$push((3), $14, $15, $16, (0), $17);
     L4:;
@@ -14968,7 +16522,7 @@ static void f$push_path(void)
     if (!$20) goto L7;
     f$check_row();
     $23 = at$here$type((0));
-    f$width($23); $24 = r$width$0;
+    $24 = f$width($23);
     v$many = do_mov($24);
     $25 = at$my$steps((0));
     $26 = do_add($25, (1));
@@ -15005,10 +16559,10 @@ static void f$push_path(void)
     $42 = place("nobody knows this name, or it needs a row"); $43 = (int32_t)sizeof "nobody knows this name, or it needs a row" - 1;
     f$wrong($42, $43);
     L1:;
-    return;
+    return ;
 }
 
-static void f$push_word(void)
+static int32_t f$push_word(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -15019,19 +16573,19 @@ static void f$push_word(void)
     int32_t v$found = 0;
     v$found = do_mov((-1));
     $1 = place("true"); $2 = (int32_t)sizeof "true" - 1;
-    f$is_here($1, $2); $3 = r$is_here$0;
+    $3 = f$is_here($1, $2);
     if (!$3) goto L1;
     v$found = do_mov((1));
     L1:;
     $4 = place("false"); $5 = (int32_t)sizeof "false" - 1;
-    f$is_here($4, $5); $6 = r$is_here$0;
+    $6 = f$is_here($4, $5);
     if (!$6) goto L2;
     v$found = do_mov((0));
     L2:;
-    r$push_word$0 = v$found; return;
+    return v$found;
 }
 
-static void f$letter_here(void)
+static int32_t f$letter_here(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -15048,26 +16602,26 @@ static void f$letter_here(void)
     int32_t v$found = 0;
     v$found = do_mov((-1));
     $1 = place("newline"); $2 = (int32_t)sizeof "newline" - 1;
-    f$is_here($1, $2); $3 = r$is_here$0;
+    $3 = f$is_here($1, $2);
     if (!$3) goto L1;
     v$found = do_mov((10));
     L1:;
     $4 = place("tab"); $5 = (int32_t)sizeof "tab" - 1;
-    f$is_here($4, $5); $6 = r$is_here$0;
+    $6 = f$is_here($4, $5);
     if (!$6) goto L2;
     v$found = do_mov((9));
     L2:;
     $7 = place("quote"); $8 = (int32_t)sizeof "quote" - 1;
-    f$is_here($7, $8); $9 = r$is_here$0;
+    $9 = f$is_here($7, $8);
     if (!$9) goto L3;
     v$found = do_mov((34));
     L3:;
     $10 = place("carriage_return"); $11 = (int32_t)sizeof "carriage_return" - 1;
-    f$is_here($10, $11); $12 = r$is_here$0;
+    $12 = f$is_here($10, $11);
     if (!$12) goto L4;
     v$found = do_mov((13));
     L4:;
-    r$letter_here$0 = v$found; return;
+    return v$found;
 }
 
 static void f$begin_paren(int32_t v$kind, int32_t v$a)
@@ -15081,10 +16635,10 @@ static void f$begin_paren(int32_t v$kind, int32_t v$a)
     $3 = do_add($2, (1));
     at$my$open((0)) = $3;
     at$my$wants_value((0)) = (1);
-    return;
+    return ;
 }
 
-static void f$is_empty_one(void)
+static int32_t f$is_empty_one(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -15121,62 +16675,62 @@ static void f$is_empty_one(void)
     int32_t v$length = 0;
     $1 = at$my$at((0));
     v$t = do_mov($1);
-    check(v$t, n$tokens, "tokens", 3114);
+    check(v$t, n$tokens, "tokens", 3386);
     $2 = at$tokens$start(v$t);
     v$start = do_mov($2);
-    check(v$t, n$tokens, "tokens", 3115);
+    check(v$t, n$tokens, "tokens", 3387);
     $3 = at$tokens$length(v$t);
     v$length = do_mov($3);
-    f$can_be_name(); $4 = r$can_be_name$0;
+    $4 = f$can_be_name();
     $5 = do_mov($4);
     if (!$5) goto L1;
-    f$type_here(); $6 = r$type_here$0;
+    $6 = f$type_here();
     $7 = do_le((10), $6);
     $5 = do_mov($7);
     L1:;
     $8 = do_mov($5);
     if (!$8) goto L2;
     $9 = place("."); $10 = (int32_t)sizeof "." - 1;
-    f$is_next($9, $10); $11 = r$is_next$0;
+    $11 = f$is_next($9, $10);
     $12 = do_not($11);
     $13 = do_mov($12);
     if ($13) goto L3;
     $14 = at$my$at((0));
     $15 = do_add($14, (3));
     $16 = place("("); $17 = (int32_t)sizeof "(" - 1;
-    f$is_token($15, $16, $17); $18 = r$is_token$0;
+    $18 = f$is_token($15, $16, $17);
     $13 = do_mov($18);
     L3:;
     $8 = do_mov($13);
     L2:;
     $19 = do_mov($8);
     if (!$19) goto L4;
-    f$local_at(v$start, v$length); $20 = r$local_at$0;
+    $20 = f$local_at(v$start, v$length);
     $21 = do_lt($20, (0));
     $19 = do_mov($21);
     L4:;
     $22 = do_mov($19);
     if (!$22) goto L5;
-    f$group_at(v$start, v$length); $23 = r$group_at$0;
+    $23 = f$group_at(v$start, v$length);
     $24 = do_lt($23, (0));
     $22 = do_mov($24);
     L5:;
     $25 = do_mov($22);
     if (!$25) goto L6;
-    f$constant_at(v$start, v$length); $26 = r$constant_at$0;
+    $26 = f$constant_at(v$start, v$length);
     $27 = do_lt($26, (0));
     $25 = do_mov($27);
     L6:;
     $28 = do_mov($25);
     if (!$28) goto L7;
-    f$is_field_of_item(v$start, v$length); $29 = r$is_field_of_item$0;
+    $29 = f$is_field_of_item(v$start, v$length);
     $30 = do_not($29);
     $28 = do_mov($30);
     L7:;
-    r$is_empty_one$0 = $28; return;
+    return $28;
 }
 
-static void f$takes_a_group(void)
+static int32_t f$takes_a_group(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -15203,33 +16757,33 @@ static void f$takes_a_group(void)
     v$found = do_mov((0));
     $3 = do_le((0), v$w);
     if (!$3) goto L1;
-    check(v$w, n$waits, "waits", 3124);
+    check(v$w, n$waits, "waits", 3396);
     $4 = at$waits$kind(v$w);
     $5 = do_eq($4, (5));
     if (!$5) goto L2;
-    check(v$w, n$waits, "waits", 3125);
+    check(v$w, n$waits, "waits", 3397);
     $6 = at$waits$n1(v$w);
     v$f = do_mov($6);
     $7 = at$my$values((0));
-    check(v$w, n$waits, "waits", 3126);
+    check(v$w, n$waits, "waits", 3398);
     $8 = at$waits$n2(v$w);
     $9 = do_sub($7, $8);
     v$k = do_mov($9);
-    check(v$f, n$functions, "functions", 3127);
+    check(v$f, n$functions, "functions", 3399);
     $10 = at$functions$params(v$f);
     $11 = do_lt(v$k, $10);
     if (!$11) goto L3;
-    check(v$f, n$functions, "functions", 3128);
+    check(v$f, n$functions, "functions", 3400);
     $12 = at$functions$first(v$f);
     $13 = do_add($12, v$k);
     v$p = do_mov($13);
-    check(v$p, n$params, "params", 3129);
+    check(v$p, n$params, "params", 3401);
     $14 = at$params$is_many(v$p);
     v$found = do_mov($14);
     L3:;
     L2:;
     L1:;
-    r$takes_a_group$0 = v$found; return;
+    return v$found;
 }
 
 static void f$take_value(void)
@@ -15472,31 +17026,31 @@ static void f$take_value(void)
     $1 = at$my$at((0));
     v$t = do_mov($1);
     $2 = place("-"); $3 = (int32_t)sizeof "-" - 1;
-    f$is_here($2, $3); $4 = r$is_here$0;
+    $4 = f$is_here($2, $3);
     if (!$4) goto L2;
     f$push_wait((3), (2), (0), (0), (9));
     f$forward();
     goto L1;
     L2:;
     $5 = place("not"); $6 = (int32_t)sizeof "not" - 1;
-    f$is_here($5, $6); $7 = r$is_here$0;
+    $7 = f$is_here($5, $6);
     if (!$7) goto L3;
     f$push_wait((3), (1), (0), (0), (9));
     f$forward();
     goto L1;
     L3:;
     $8 = place("("); $9 = (int32_t)sizeof "(" - 1;
-    f$is_here($8, $9); $10 = r$is_here$0;
+    $10 = f$is_here($8, $9);
     if (!$10) goto L4;
     f$forward();
     f$begin_paren((4), (0));
     goto L1;
     L4:;
     $11 = place(")"); $12 = (int32_t)sizeof ")" - 1;
-    f$is_here($11, $12); $13 = r$is_here$0;
+    $13 = f$is_here($11, $12);
     $14 = do_mov($13);
     if (!$14) goto L5;
-    f$last_wait(); $15 = r$last_wait$0;
+    $15 = f$last_wait();
     $16 = do_lt((4), $15);
     $14 = do_mov($16);
     L5:;
@@ -15504,82 +17058,82 @@ static void f$take_value(void)
     at$my$wants_value((0)) = (0);
     goto L1;
     L6:;
-    f$kind_here(); $17 = r$kind_here$0;
+    $17 = f$kind_here();
     $18 = do_eq($17, (3));
     $19 = do_mov($18);
     if ($19) goto L7;
-    f$kind_here(); $20 = r$kind_here$0;
+    $20 = f$kind_here();
     $21 = do_eq($20, (4));
     $19 = do_mov($21);
     L7:;
     if (!$19) goto L8;
     v$type = do_mov((1));
-    f$kind_here(); $22 = r$kind_here$0;
+    $22 = f$kind_here();
     $23 = do_eq($22, (4));
     if (!$23) goto L9;
     v$type = do_mov((2));
     L9:;
     $24 = do_eq(v$type, (1));
     if (!$24) goto L10;
-    f$is_too_big(v$t); $25 = r$is_too_big$0;
+    $25 = f$is_too_big(v$t);
     if (!$25) goto L11;
     $26 = place("this does not fit in an int"); $27 = (int32_t)sizeof "this does not fit in an int" - 1;
     f$wrong($26, $27);
     L11:;
     L10:;
-    check(v$t, n$tokens, "tokens", 3155);
+    check(v$t, n$tokens, "tokens", 3427);
     $28 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 3155);
+    check(v$t, n$tokens, "tokens", 3427);
     $29 = at$tokens$length(v$t);
     f$push((3), $28, $29, (0), (0), v$type);
     f$forward();
     f$got_value();
     goto L1;
     L8:;
-    f$kind_here(); $30 = r$kind_here$0;
+    $30 = f$kind_here();
     $31 = do_eq($30, (5));
     if (!$31) goto L12;
-    check(v$t, n$tokens, "tokens", 3160);
+    check(v$t, n$tokens, "tokens", 3432);
     $32 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 3160);
+    check(v$t, n$tokens, "tokens", 3432);
     $33 = at$tokens$length(v$t);
     f$push((5), $32, $33, (0), (0), (5));
     f$forward();
     f$got_value();
     goto L1;
     L12:;
-    f$push_word(); $34 = r$push_word$0;
+    $34 = f$push_word();
     $35 = do_le((0), $34);
     if (!$35) goto L13;
-    f$push_word(); $36 = r$push_word$0;
+    $36 = f$push_word();
     f$push((4), $36, (0), (0), (0), (3));
     f$forward();
     f$got_value();
     goto L1;
     L13:;
-    f$letter_here(); $37 = r$letter_here$0;
+    $37 = f$letter_here();
     $38 = do_le((0), $37);
     if (!$38) goto L14;
-    f$letter_here(); $39 = r$letter_here$0;
+    $39 = f$letter_here();
     f$push((4), $39, (0), (0), (0), (4));
     f$forward();
     f$got_value();
     goto L1;
     L14:;
-    f$is_count_of_text(); $40 = r$is_count_of_text$0;
+    $40 = f$is_count_of_text();
     if (!$40) goto L15;
     $41 = at$my$at((0));
     v$t = do_mov($41);
     $42 = at$my$at((0));
     $43 = do_add($42, (2));
     v$w = do_mov($43);
-    check(v$w, n$tokens, "tokens", 3177);
+    check(v$w, n$tokens, "tokens", 3449);
     $44 = at$tokens$start(v$w);
-    check(v$w, n$tokens, "tokens", 3177);
+    check(v$w, n$tokens, "tokens", 3449);
     $45 = at$tokens$length(v$w);
-    check(v$t, n$tokens, "tokens", 3177);
+    check(v$t, n$tokens, "tokens", 3449);
     $46 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 3177);
+    check(v$t, n$tokens, "tokens", 3449);
     $47 = at$tokens$length(v$t);
     f$push((2), $44, $45, $46, $47, (1));
     $48 = do_mov((0));
@@ -15597,11 +17151,11 @@ static void f$take_value(void)
     goto L1;
     L15:;
     $52 = place("count"); $53 = (int32_t)sizeof "count" - 1;
-    f$is_here($52, $53); $54 = r$is_here$0;
+    $54 = f$is_here($52, $53);
     $55 = do_mov($54);
     if (!$55) goto L18;
     $56 = place("("); $57 = (int32_t)sizeof "(" - 1;
-    f$is_next($56, $57); $58 = r$is_next$0;
+    $58 = f$is_next($56, $57);
     $55 = do_mov($58);
     L18:;
     if (!$55) goto L19;
@@ -15610,7 +17164,7 @@ static void f$take_value(void)
     $59 = at$my$depth((0));
     $60 = do_sub($59, (1));
     v$d = do_mov($60);
-    f$is_touching_here(); $61 = r$is_touching_here$0;
+    $61 = f$is_touching_here();
     v$is_touching = do_mov($61);
     if (!v$is_touching) goto L20;
     f$forward();
@@ -15634,7 +17188,7 @@ static void f$take_value(void)
     $68 = do_mov($69);
     L23:;
     if (!$68) goto L24;
-    check(v$d, n$all, "all", 3193);
+    check(v$d, n$all, "all", 3465);
     $70 = at$all$row(v$d);
     $71 = place("touch_ask_"); $72 = (int32_t)sizeof "touch_ask_" - 1;
     f$do_touch($71, $72, v$g, $70);
@@ -15656,11 +17210,11 @@ static void f$take_value(void)
     goto L1;
     L19:;
     $79 = place("sum"); $80 = (int32_t)sizeof "sum" - 1;
-    f$is_here($79, $80); $81 = r$is_here$0;
+    $81 = f$is_here($79, $80);
     $82 = do_mov($81);
     if (!$82) goto L26;
     $83 = place("("); $84 = (int32_t)sizeof "(" - 1;
-    f$is_next($83, $84); $85 = r$is_next$0;
+    $85 = f$is_next($83, $84);
     $82 = do_mov($85);
     L26:;
     if (!$82) goto L27;
@@ -15668,11 +17222,11 @@ static void f$take_value(void)
     goto L1;
     L27:;
     $86 = place("part"); $87 = (int32_t)sizeof "part" - 1;
-    f$is_here($86, $87); $88 = r$is_here$0;
+    $88 = f$is_here($86, $87);
     $89 = do_mov($88);
     if (!$89) goto L28;
     $90 = place("("); $91 = (int32_t)sizeof "(" - 1;
-    f$is_next($90, $91); $92 = r$is_next$0;
+    $92 = f$is_next($90, $91);
     $89 = do_mov($92);
     L28:;
     if (!$89) goto L29;
@@ -15685,42 +17239,42 @@ static void f$take_value(void)
     f$begin_paren((7), $95);
     goto L1;
     L29:;
-    f$is_before_here(); $96 = r$is_before_here$0;
+    $96 = f$is_before_here();
     if (!$96) goto L30;
     f$take_before();
     goto L1;
     L30:;
-    f$can_be_name(); $97 = r$can_be_name$0;
+    $97 = f$can_be_name();
     $98 = do_mov($97);
     if (!$98) goto L31;
     $99 = place("("); $100 = (int32_t)sizeof "(" - 1;
-    f$is_next($99, $100); $101 = r$is_next$0;
+    $101 = f$is_next($99, $100);
     $98 = do_mov($101);
     L31:;
     $102 = do_mov($98);
     if ($102) goto L32;
-    f$is_call_elsewhere(); $103 = r$is_call_elsewhere$0;
+    $103 = f$is_call_elsewhere();
     $102 = do_mov($103);
     L32:;
     if (!$102) goto L33;
     $104 = at$my$file((0));
     v$file = do_mov($104);
-    f$is_call_elsewhere(); $105 = r$is_call_elsewhere$0;
+    $105 = f$is_call_elsewhere();
     if (!$105) goto L34;
-    f$other_file(); $106 = r$other_file$0;
+    $106 = f$other_file();
     v$file = do_mov($106);
     f$forward();
     f$forward();
     L34:;
     $107 = at$my$at((0));
     v$t = do_mov($107);
-    f$type_here(); $108 = r$type_here$0;
+    $108 = f$type_here();
     v$made = do_mov($108);
-    check(v$t, n$tokens, "tokens", 3224);
+    check(v$t, n$tokens, "tokens", 3496);
     $109 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 3224);
+    check(v$t, n$tokens, "tokens", 3496);
     $110 = at$tokens$length(v$t);
-    f$function_in(v$file, $109, $110); $111 = r$function_in$0;
+    $111 = f$function_in(v$file, $109, $110);
     v$called = do_mov($111);
     $112 = do_le((0), v$called);
     $113 = do_mov($112);
@@ -15732,7 +17286,7 @@ static void f$take_value(void)
     if (!$113) goto L36;
     f$note_reach(v$file, v$t);
     L36:;
-    f$given_here(); $116 = r$given_here$0;
+    $116 = f$given_here();
     v$given = do_mov($116);
     $117 = at$my$file((0));
     $118 = do_ne(v$file, $117);
@@ -15756,7 +17310,7 @@ static void f$take_value(void)
     $126 = at$my$at((0));
     $127 = do_mov(v$called);
     $128 = do_mov($126);
-    full(1, n$asked_of_others, room$asked_of_others, "asked_of_others", 3230); at$asked_of_others$from(n$asked_of_others) = $127; at$asked_of_others$to(n$asked_of_others) = $128; n$asked_of_others++;
+    full(1, n$asked_of_others, room$asked_of_others, "asked_of_others", 3502); at$asked_of_others$from(n$asked_of_others) = $127; at$asked_of_others$to(n$asked_of_others) = $128; n$asked_of_others++;
     L40:;
     L37:;
     f$forward();
@@ -15781,18 +17335,18 @@ static void f$take_value(void)
     L41:;
     goto L1;
     L33:;
-    f$takes_a_group(); $134 = r$takes_a_group$0;
+    $134 = f$takes_a_group();
     if (!$134) goto L45;
     f$group_name();
     $135 = at$here$which((0));
     v$g = do_mov($135);
     $136 = do_le((0), v$g);
     if (!$136) goto L46;
-    check(v$g, n$groups, "groups", 3245);
+    check(v$g, n$groups, "groups", 3517);
     $137 = at$groups$is_single(v$g);
     $138 = do_mov($137);
     if ($138) goto L47;
-    check(v$g, n$groups, "groups", 3245);
+    check(v$g, n$groups, "groups", 3517);
     $139 = at$groups$type(v$g);
     $140 = do_lt($139, (1));
     $138 = do_mov($140);
@@ -15801,7 +17355,7 @@ static void f$take_value(void)
     $141 = place("a whole group goes in here"); $142 = (int32_t)sizeof "a whole group goes in here" - 1;
     f$wrong($141, $142);
     L48:;
-    check(v$g, n$groups, "groups", 3246);
+    check(v$g, n$groups, "groups", 3518);
     $143 = at$groups$type(v$g);
     v$type = do_mov($143);
     v$field = do_mov((0));
@@ -15810,29 +17364,29 @@ static void f$take_value(void)
     v$bound = do_mov($144);
     $145 = do_le((0), v$bound);
     if (!$145) goto L49;
-    check(v$bound, n$bindings, "bindings", 3251);
+    check(v$bound, n$bindings, "bindings", 3523);
     $146 = at$bindings$type(v$bound);
     v$type = do_mov($146);
-    check(v$bound, n$bindings, "bindings", 3252);
+    check(v$bound, n$bindings, "bindings", 3524);
     $147 = at$bindings$field(v$bound);
     v$field = do_mov($147);
-    check(v$bound, n$bindings, "bindings", 3253);
+    check(v$bound, n$bindings, "bindings", 3525);
     $148 = at$bindings$field_length(v$bound);
     v$length = do_mov($148);
     L49:;
     L50:;
     $149 = place("."); $150 = (int32_t)sizeof "." - 1;
-    f$is_here($149, $150); $151 = r$is_here$0;
+    $151 = f$is_here($149, $150);
     $152 = do_not($151);
     if ($152) goto L51;
     f$forward();
     $153 = at$my$at((0));
     v$f = do_mov($153);
-    check(v$f, n$tokens, "tokens", 3258);
+    check(v$f, n$tokens, "tokens", 3530);
     $154 = at$tokens$start(v$f);
-    check(v$f, n$tokens, "tokens", 3258);
+    check(v$f, n$tokens, "tokens", 3530);
     $155 = at$tokens$length(v$f);
-    f$field_at(v$type, $154, $155); $156 = r$field_at$0;
+    $156 = f$field_at(v$type, $154, $155);
     v$found = do_mov($156);
     $157 = do_lt(v$found, (0));
     if (!$157) goto L53;
@@ -15840,30 +17394,30 @@ static void f$take_value(void)
     f$wrong($158, $159);
     goto L52;
     L53:;
-    check(v$found, n$fields, "fields", 3262);
+    check(v$found, n$fields, "fields", 3534);
     $160 = at$fields$type(v$found);
     v$type = do_mov($160);
     $161 = do_eq(v$length, (0));
     if (!$161) goto L55;
-    check(v$f, n$tokens, "tokens", 3265);
+    check(v$f, n$tokens, "tokens", 3537);
     $162 = at$tokens$start(v$f);
     v$field = do_mov($162);
-    check(v$f, n$tokens, "tokens", 3266);
+    check(v$f, n$tokens, "tokens", 3538);
     $163 = at$tokens$length(v$f);
     v$length = do_mov($163);
     goto L54;
     L55:;
     $164 = n$source;
     v$begin = do_mov($164);
-    inside_part(v$field, v$length, n$source, "source", 3270); $165 = place(m$source + v$field); $166 = v$length;
-    full($166, n$source, room$source, "source", 3270); memmove(m$source + n$source, at_place($165), (size_t)$166); n$source += $166;
-    full(1, n$source, room$source, "source", 3271); at$source(n$source) = (46); n$source++;
-    check(v$f, n$tokens, "tokens", 3272);
+    inside_part(v$field, v$length, n$source, "source", 3542); $165 = place(m$source + v$field); $166 = v$length;
+    full($166, n$source, room$source, "source", 3542); memmove(m$source + n$source, at_place($165), (size_t)$166); n$source += $166;
+    full(1, n$source, room$source, "source", 3543); at$source(n$source) = (46); n$source++;
+    check(v$f, n$tokens, "tokens", 3544);
     $167 = at$tokens$start(v$f);
-    check(v$f, n$tokens, "tokens", 3272);
+    check(v$f, n$tokens, "tokens", 3544);
     $168 = at$tokens$length(v$f);
-    inside_part($167, $168, n$source, "source", 3272); $169 = place(m$source + $167); $170 = $168;
-    full($170, n$source, room$source, "source", 3272); memmove(m$source + n$source, at_place($169), (size_t)$170); n$source += $170;
+    inside_part($167, $168, n$source, "source", 3544); $169 = place(m$source + $167); $170 = $168;
+    full($170, n$source, room$source, "source", 3544); memmove(m$source + n$source, at_place($169), (size_t)$170); n$source += $170;
     v$field = do_mov(v$begin);
     $171 = n$source;
     $172 = do_sub($171, v$begin);
@@ -15878,15 +17432,15 @@ static void f$take_value(void)
     f$got_value();
     goto L1;
     L45:;
-    f$is_empty_one(); $173 = r$is_empty_one$0;
+    $173 = f$is_empty_one();
     if (!$173) goto L56;
-    f$type_here(); $174 = r$type_here$0;
+    $174 = f$type_here();
     v$type = do_mov($174);
     $175 = at$my$steps((0));
     $176 = do_add($175, (1));
     v$first = do_mov($176);
     $177 = do_mov((0));
-    f$width(v$type); $179 = r$width$0;
+    $179 = f$width(v$type);
     $178 = do_mov($179);
     $180 = do_lt($177, $178);
     if (!$180) goto L58;
@@ -15909,7 +17463,7 @@ static void f$take_value(void)
     f$got_value();
     goto L1;
     L56:;
-    f$is_touching_here(); $187 = r$is_touching_here$0;
+    $187 = f$is_touching_here();
     if (!$187) goto L59;
     $188 = at$my$depth((0));
     $189 = do_sub($188, (1));
@@ -15920,7 +17474,7 @@ static void f$take_value(void)
     f$wrong($191, $192);
     goto L60;
     L61:;
-    check(v$d, n$all, "all", 3302);
+    check(v$d, n$all, "all", 3574);
     $193 = at$all$is_touching(v$d);
     $194 = do_not($193);
     if (!$194) goto L62;
@@ -15933,20 +17487,20 @@ static void f$take_value(void)
     f$got_value();
     goto L1;
     L59:;
-    f$can_be_name(); $197 = r$can_be_name$0;
+    $197 = f$can_be_name();
     if (!$197) goto L63;
-    check(v$t, n$tokens, "tokens", 3309);
+    check(v$t, n$tokens, "tokens", 3581);
     $198 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 3309);
+    check(v$t, n$tokens, "tokens", 3581);
     $199 = at$tokens$length(v$t);
-    f$is_field_of_item($198, $199); $200 = r$is_field_of_item$0;
+    $200 = f$is_field_of_item($198, $199);
     $201 = do_mov($200);
     if (!$201) goto L64;
-    check(v$t, n$tokens, "tokens", 3309);
+    check(v$t, n$tokens, "tokens", 3581);
     $202 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 3309);
+    check(v$t, n$tokens, "tokens", 3581);
     $203 = at$tokens$length(v$t);
-    f$local_at($202, $203); $204 = r$local_at$0;
+    $204 = f$local_at($202, $203);
     $205 = do_le((0), $204);
     $201 = do_mov($205);
     L64:;
@@ -15979,7 +17533,7 @@ static void f$take_value(void)
     $214 = place("expected a value"); $215 = (int32_t)sizeof "expected a value" - 1;
     f$wrong($214, $215);
     L1:;
-    return;
+    return ;
 }
 
 static void f$do_given(int32_t v$given)
@@ -16043,7 +17597,7 @@ static void f$do_given(int32_t v$given)
     $1 = at$my$values((0));
     $2 = do_sub($1, (1));
     v$v = do_mov($2);
-    check(v$v, n$values, "values", 3325);
+    check(v$v, n$values, "values", 3597);
     $3 = at$values$type(v$v);
     v$type = do_mov($3);
     $4 = do_eq(v$given, (9));
@@ -16071,7 +17625,7 @@ static void f$do_given(int32_t v$given)
     f$fit(v$v, (1));
     $13 = do_eq(v$given, (1));
     if (!$13) goto L5;
-    f$is_nothing(v$v); $14 = r$is_nothing$0;
+    $14 = f$is_nothing(v$v);
     if (!$14) goto L6;
     $15 = place("nothing can be divided by 0"); $16 = (int32_t)sizeof "nothing can be divided by 0" - 1;
     f$wrong($15, $16);
@@ -16154,10 +17708,10 @@ static void f$do_given(int32_t v$given)
     $52 = place("byte"); $53 = (int32_t)sizeof "byte" - 1;
     f$one_to_one($52, $53, (4));
     L1:;
-    return;
+    return ;
 }
 
-static void f$is_made_of_parts(int32_t v$type, int32_t v$many, int32_t v$base)
+static int32_t f$is_made_of_parts(int32_t v$type, int32_t v$many, int32_t v$base)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -16177,7 +17731,7 @@ static void f$is_made_of_parts(int32_t v$type, int32_t v$many, int32_t v$base)
     int32_t $16 = 0;
     int32_t v$first = 0;
     int32_t v$out_of = 0;
-    check(v$base, n$values, "values", 3376);
+    check(v$base, n$values, "values", 3648);
     $1 = at$values$type(v$base);
     v$first = do_mov($1);
     $2 = do_eq(v$type, (11));
@@ -16217,7 +17771,7 @@ static void f$is_made_of_parts(int32_t v$type, int32_t v$many, int32_t v$base)
     L7:;
     v$out_of = do_mov($15);
     L6:;
-    r$is_made_of_parts$0 = v$out_of; return;
+    return v$out_of;
 }
 
 static void f$make_of_parts(int32_t v$type, int32_t v$many, int32_t v$base)
@@ -16270,7 +17824,7 @@ static void f$make_of_parts(int32_t v$type, int32_t v$many, int32_t v$base)
     int32_t v$first = 0;
     int32_t v$j = 0;
     int32_t v$v = 0;
-    check(v$base, n$values, "values", 3384);
+    check(v$base, n$values, "values", 3656);
     $1 = at$values$type(v$base);
     v$wide = do_mov($1);
     $2 = do_eq(v$type, (11));
@@ -16306,11 +17860,11 @@ static void f$make_of_parts(int32_t v$type, int32_t v$many, int32_t v$base)
     L6:;
     v$k = do_mov($14);
     $17 = do_mov((0));
-    check(v$base, n$values, "values", 3389);
+    check(v$base, n$values, "values", 3661);
     $19 = at$values$type(v$base);
-    f$width($19); $20 = r$width$0;
-    f$width(v$type); $21 = r$width$0;
-    f$less_of($20, $21); $22 = r$less_of$0;
+    $20 = f$width($19);
+    $21 = f$width(v$type);
+    $22 = f$less_of($20, $21);
     $18 = do_mov($22);
     $23 = do_lt($17, $18);
     if (!$23) goto L9;
@@ -16318,9 +17872,9 @@ static void f$make_of_parts(int32_t v$type, int32_t v$many, int32_t v$base)
     v$j = do_mov($17);
     $24 = do_add(v$base, v$k);
     v$v = do_mov($24);
-    check(v$v, n$values, "values", 3391);
+    check(v$v, n$values, "values", 3663);
     $25 = at$values$type(v$v);
-    f$width($25); $26 = r$width$0;
+    $26 = f$width($25);
     $27 = do_lt(v$j, $26);
     if (!$27) goto L10;
     f$keep_part(v$v, v$j);
@@ -16365,7 +17919,7 @@ static void f$make_of_parts(int32_t v$type, int32_t v$many, int32_t v$base)
     L5:;
     at$my$values((0)) = v$base;
     f$push((1), v$first, (0), (0), (0), v$type);
-    return;
+    return ;
 }
 
 static void f$keep_part(int32_t v$v, int32_t v$j)
@@ -16384,10 +17938,10 @@ static void f$keep_part(int32_t v$v, int32_t v$j)
     f$say($4, $5);
     f$say_value(v$v, v$j);
     f$end_row();
-    return;
+    return ;
 }
 
-static void f$takes_memory(int32_t v$f)
+static int32_t f$takes_memory(int32_t v$f)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -16402,18 +17956,18 @@ static void f$takes_memory(int32_t v$f)
     int32_t v$p = 0;
     v$found = do_mov((0));
     $1 = do_mov((0));
-    check(v$f, n$functions, "functions", 3416);
+    check(v$f, n$functions, "functions", 3688);
     $3 = at$functions$params(v$f);
     $2 = do_mov($3);
     $4 = do_lt($1, $2);
     if (!$4) goto L2;
     L1:;
     v$k = do_mov($1);
-    check(v$f, n$functions, "functions", 3417);
+    check(v$f, n$functions, "functions", 3689);
     $5 = at$functions$first(v$f);
     $6 = do_add($5, v$k);
     v$p = do_mov($6);
-    check(v$p, n$params, "params", 3418);
+    check(v$p, n$params, "params", 3690);
     $7 = at$params$is_many(v$p);
     if (!$7) goto L3;
     v$found = do_mov((1));
@@ -16422,7 +17976,7 @@ static void f$takes_memory(int32_t v$f)
     $8 = do_lt($1, $2);
     if ($8) goto L1;
     L2:;
-    r$takes_memory$0 = v$found; return;
+    return v$found;
 }
 
 static void f$make_version(int32_t v$f, int32_t v$base)
@@ -16600,16 +18154,16 @@ static void f$make_version(int32_t v$f, int32_t v$base)
     $10 = do_add(v$base, v$it$param);
     $11 = do_sub($10, v$one$first);
     v$v = do_mov($11);
-    check(v$v, n$values, "values", 3430);
+    check(v$v, n$values, "values", 3702);
     $12 = at$values$n1(v$v);
     $13 = do_ne($12, v$it$group);
     $14 = do_mov($13);
     if ($14) goto L7;
-    check(v$v, n$values, "values", 3430);
+    check(v$v, n$values, "values", 3702);
     $15 = at$values$n2(v$v);
-    check(v$v, n$values, "values", 3430);
+    check(v$v, n$values, "values", 3702);
     $16 = at$values$n3(v$v);
-    f$same(v$it$field, v$it$field_length, $15, $16); $17 = r$same$0;
+    $17 = f$same(v$it$field, v$it$field_length, $15, $16);
     $18 = do_not($17);
     $14 = do_mov($18);
     L7:;
@@ -16638,14 +18192,14 @@ static void f$make_version(int32_t v$f, int32_t v$base)
     at$my$found((0)) = $25;
     $26 = n$source;
     v$begin = do_mov($26);
-    check(v$f, n$functions, "functions", 3437);
+    check(v$f, n$functions, "functions", 3709);
     $27 = at$functions$start(v$f);
-    check(v$f, n$functions, "functions", 3437);
+    check(v$f, n$functions, "functions", 3709);
     $28 = at$functions$length(v$f);
-    inside_part($27, $28, n$source, "source", 3437); $29 = place(m$source + $27); $30 = $28;
-    full($30, n$source, room$source, "source", 3437); memmove(m$source + n$source, at_place($29), (size_t)$30); n$source += $30;
+    inside_part($27, $28, n$source, "source", 3709); $29 = place(m$source + $27); $30 = $28;
+    full($30, n$source, room$source, "source", 3709); memmove(m$source + n$source, at_place($29), (size_t)$30); n$source += $30;
     $31 = place("_of_"); $32 = (int32_t)sizeof "_of_" - 1;
-    full($32, n$source, room$source, "source", 3438); memmove(m$source + n$source, at_place($31), (size_t)$32); n$source += $32;
+    full($32, n$source, room$source, "source", 3710); memmove(m$source + n$source, at_place($31), (size_t)$32); n$source += $32;
     $33 = do_mov((0));
     $34 = do_mov((4));
     $35 = do_lt($33, $34);
@@ -16654,17 +18208,17 @@ static void f$make_version(int32_t v$f, int32_t v$base)
     v$k = do_mov($33);
     $36 = at$my$found((0));
     $37 = do_sub((3), v$k);
-    f$tens($37); $38 = r$tens$0;
-    $39 = do_div($36, $38, 3439);
-    $40 = do_rest($39, (10), 3439);
+    $38 = f$tens($37);
+    $39 = do_div($36, $38, 3711);
+    $40 = do_rest($39, (10), 3711);
     $41 = do_add((48), $40);
     $42 = do_byte($41);
-    full(1, n$source, room$source, "source", 3439); at$source(n$source) = $42; n$source++;
+    full(1, n$source, room$source, "source", 3711); at$source(n$source) = $42; n$source++;
     $33 = do_add($33, (1));
     $43 = do_lt($33, $34);
     if ($43) goto L11;
     L12:;
-    check(v$f, n$functions, "functions", 3440);
+    check(v$f, n$functions, "functions", 3712);
     $44 = at$functions$file(v$f);
     $45 = at$functions$short(v$f);
     $46 = at$functions$short_length(v$f);
@@ -16707,32 +18261,32 @@ static void f$make_version(int32_t v$f, int32_t v$base)
     v$made$is_done = do_mov((0));
     $63 = do_add(v$f, (1));
     v$made$version_of = do_mov($63);
-    full(1, n$functions, room$functions, "functions", 3446); at$functions$file(n$functions) = v$made$file; at$functions$short(n$functions) = v$made$short; at$functions$short_length(n$functions) = v$made$short_length; at$functions$start(n$functions) = v$made$start; at$functions$length(n$functions) = v$made$length; at$functions$first(n$functions) = v$made$first; at$functions$params(n$functions) = v$made$params; at$functions$returns(n$functions) = v$made$returns; at$functions$line(n$functions) = v$made$line; at$functions$is_done(n$functions) = v$made$is_done; at$functions$at(n$functions) = v$made$at; at$functions$looks(n$functions) = v$made$looks; at$functions$is_outside(n$functions) = v$made$is_outside; at$functions$version_of(n$functions) = v$made$version_of; at$functions$story(n$functions) = v$made$story; at$functions$mark(n$functions) = v$made$mark; at$functions$changes(n$functions) = v$made$changes; n$functions++;
+    full(1, n$functions, room$functions, "functions", 3718); at$functions$file(n$functions) = v$made$file; at$functions$short(n$functions) = v$made$short; at$functions$short_length(n$functions) = v$made$short_length; at$functions$start(n$functions) = v$made$start; at$functions$length(n$functions) = v$made$length; at$functions$first(n$functions) = v$made$first; at$functions$params(n$functions) = v$made$params; at$functions$returns(n$functions) = v$made$returns; at$functions$line(n$functions) = v$made$line; at$functions$is_done(n$functions) = v$made$is_done; at$functions$at(n$functions) = v$made$at; at$functions$looks(n$functions) = v$made$looks; at$functions$is_outside(n$functions) = v$made$is_outside; at$functions$version_of(n$functions) = v$made$version_of; at$functions$story(n$functions) = v$made$story; at$functions$mark(n$functions) = v$made$mark; at$functions$changes(n$functions) = v$made$changes; n$functions++;
     $64 = do_mov((0));
-    check(v$f, n$functions, "functions", 3447);
+    check(v$f, n$functions, "functions", 3719);
     $66 = at$functions$params(v$f);
     $65 = do_mov($66);
     $67 = do_lt($64, $65);
     if (!$67) goto L14;
     L13:;
     v$k = do_mov($64);
-    check(v$f, n$functions, "functions", 3448);
+    check(v$f, n$functions, "functions", 3720);
     $68 = at$functions$first(v$f);
     $69 = do_add($68, v$k);
     v$p = do_mov($69);
     $70 = do_add(v$base, v$k);
     v$v = do_mov($70);
-    check(v$p, n$params, "params", 3450);
+    check(v$p, n$params, "params", 3722);
     $71 = at$params$is_many(v$p);
     if (!$71) goto L15;
     $72 = at$my$found((0));
-    check(v$v, n$values, "values", 3450);
+    check(v$v, n$values, "values", 3722);
     $73 = at$values$n1(v$v);
-    check(v$v, n$values, "values", 3450);
+    check(v$v, n$values, "values", 3722);
     $74 = at$values$n2(v$v);
-    check(v$v, n$values, "values", 3450);
+    check(v$v, n$values, "values", 3722);
     $75 = at$values$n3(v$v);
-    check(v$p, n$params, "params", 3450);
+    check(v$p, n$params, "params", 3722);
     $76 = at$params$type(v$p);
     $77 = do_mov($72);
     $78 = do_mov(v$p);
@@ -16740,17 +18294,17 @@ static void f$make_version(int32_t v$f, int32_t v$base)
     $80 = do_mov($74);
     $81 = do_mov($75);
     $82 = do_mov($76);
-    full(1, n$bindings, room$bindings, "bindings", 3450); at$bindings$version(n$bindings) = $77; at$bindings$param(n$bindings) = $78; at$bindings$group(n$bindings) = $79; at$bindings$field(n$bindings) = $80; at$bindings$field_length(n$bindings) = $81; at$bindings$type(n$bindings) = $82; n$bindings++;
+    full(1, n$bindings, room$bindings, "bindings", 3722); at$bindings$version(n$bindings) = $77; at$bindings$param(n$bindings) = $78; at$bindings$group(n$bindings) = $79; at$bindings$field(n$bindings) = $80; at$bindings$field_length(n$bindings) = $81; at$bindings$type(n$bindings) = $82; n$bindings++;
     L15:;
     $64 = do_add($64, (1));
     $83 = do_lt($64, $65);
     if ($83) goto L13;
     L14:;
     L10:;
-    return;
+    return ;
 }
 
-static void f$tens(int32_t v$many)
+static int32_t f$tens(int32_t v$many)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -16772,7 +18326,7 @@ static void f$tens(int32_t v$many)
     $5 = do_lt($1, $2);
     if ($5) goto L1;
     L2:;
-    r$tens$0 = v$out_of; return;
+    return v$out_of;
 }
 
 static void f$write_versions(void)
@@ -16799,15 +18353,15 @@ static void f$write_versions(void)
     $3 = do_mov($5);
     L3:;
     if ($3) goto L2;
-    check(v$f, n$functions, "functions", 3465);
+    check(v$f, n$functions, "functions", 3737);
     $6 = at$functions$version_of(v$f);
     $7 = do_lt((0), $6);
     if (!$7) goto L4;
     at$my$version((0)) = v$f;
-    check(v$f, n$functions, "functions", 3467);
+    check(v$f, n$functions, "functions", 3739);
     $8 = at$functions$file(v$f);
     at$my$file((0)) = $8;
-    check(v$f, n$functions, "functions", 3468);
+    check(v$f, n$functions, "functions", 3740);
     $9 = at$functions$at(v$f);
     at$my$at((0)) = $9;
     at$my$mode((0)) = (0);
@@ -16818,10 +18372,10 @@ static void f$write_versions(void)
     v$f = do_mov($10);
     goto L1;
     L2:;
-    return;
+    return ;
 }
 
-static void f$that_fits(int32_t v$f, int32_t v$base)
+static int32_t f$that_fits(int32_t v$f, int32_t v$base)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -16924,7 +18478,7 @@ static void f$that_fits(int32_t v$f, int32_t v$base)
     v$one$mark = at$functions$mark($3);
     v$one$changes = at$functions$changes($3);
     v$i = do_mov($3);
-    check(v$f, n$functions, "functions", 3483);
+    check(v$f, n$functions, "functions", 3755);
     $6 = at$functions$file(v$f);
     $7 = do_eq(v$one$file, $6);
     $8 = do_mov($7);
@@ -16938,11 +18492,11 @@ static void f$that_fits(int32_t v$f, int32_t v$base)
     $10 = do_mov($11);
     L5:;
     if (!$10) goto L2;
-    check(v$f, n$functions, "functions", 3484);
+    check(v$f, n$functions, "functions", 3756);
     $12 = at$functions$short(v$f);
-    check(v$f, n$functions, "functions", 3484);
+    check(v$f, n$functions, "functions", 3756);
     $13 = at$functions$short_length(v$f);
-    f$same(v$one$short, v$one$short_length, $12, $13); $14 = r$same$0;
+    $14 = f$same(v$one$short, v$one$short_length, $12, $13);
     if (!$14) goto L6;
     v$good = do_mov((1));
     v$exact = do_mov((1));
@@ -16956,35 +18510,35 @@ static void f$that_fits(int32_t v$f, int32_t v$base)
     v$p = do_mov($18);
     $19 = do_add(v$base, v$k);
     v$v = do_mov($19);
-    check(v$v, n$values, "values", 3490);
+    check(v$v, n$values, "values", 3762);
     $20 = at$values$form(v$v);
     $21 = do_eq($20, (3));
     $22 = do_mov($21);
     if (!$22) goto L9;
-    check(v$v, n$values, "values", 3490);
+    check(v$v, n$values, "values", 3762);
     $23 = at$values$type(v$v);
     $24 = do_eq($23, (1));
     $22 = do_mov($24);
     L9:;
     $25 = do_mov($22);
     if (!$25) goto L10;
-    check(v$p, n$params, "params", 3490);
+    check(v$p, n$params, "params", 3762);
     $26 = at$params$type(v$p);
     $27 = do_eq($26, (2));
     $25 = do_mov($27);
     L10:;
     v$is_number = do_mov($25);
-    check(v$p, n$params, "params", 3491);
+    check(v$p, n$params, "params", 3763);
     $28 = at$params$type(v$p);
-    check(v$v, n$values, "values", 3491);
+    check(v$v, n$values, "values", 3763);
     $29 = at$values$type(v$v);
     $30 = do_ne($28, $29);
     if (!$30) goto L11;
     v$exact = do_mov((0));
     L11:;
-    check(v$p, n$params, "params", 3492);
+    check(v$p, n$params, "params", 3764);
     $31 = at$params$type(v$p);
-    check(v$v, n$values, "values", 3492);
+    check(v$v, n$values, "values", 3764);
     $32 = at$values$type(v$v);
     $33 = do_ne($31, $32);
     $34 = do_mov($33);
@@ -16995,10 +18549,10 @@ static void f$that_fits(int32_t v$f, int32_t v$base)
     if (!$34) goto L13;
     v$good = do_mov((0));
     L13:;
-    check(v$v, n$values, "values", 3493);
+    check(v$v, n$values, "values", 3765);
     $36 = at$values$form(v$v);
     $37 = do_eq($36, (6));
-    check(v$p, n$params, "params", 3493);
+    check(v$p, n$params, "params", 3765);
     $38 = at$params$is_many(v$p);
     $39 = do_ne($37, $38);
     if (!$39) goto L14;
@@ -17028,10 +18582,10 @@ static void f$that_fits(int32_t v$f, int32_t v$base)
     if (!$44) goto L17;
     v$found = do_mov((-1));
     L17:;
-    r$that_fits$0 = v$found; return;
+    return v$found;
 }
 
-static void f$goes_to_changer(void)
+static int32_t f$goes_to_changer(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -17061,19 +18615,19 @@ static void f$goes_to_changer(void)
     v$w = do_mov($2);
     $3 = do_le((0), v$w);
     if (!$3) goto L1;
-    check(v$w, n$waits, "waits", 3513);
+    check(v$w, n$waits, "waits", 3785);
     $4 = at$waits$kind(v$w);
     $5 = do_eq($4, (5));
     if (!$5) goto L2;
-    check(v$w, n$waits, "waits", 3514);
+    check(v$w, n$waits, "waits", 3786);
     $6 = at$waits$n1(v$w);
     v$f = do_mov($6);
-    check(v$f, n$functions, "functions", 3515);
+    check(v$f, n$functions, "functions", 3787);
     $7 = at$functions$returns(v$f);
     $8 = do_eq($7, (0));
     $9 = do_mov($8);
     if (!$9) goto L3;
-    check(v$f, n$functions, "functions", 3515);
+    check(v$f, n$functions, "functions", 3787);
     $10 = at$functions$is_outside(v$f);
     $11 = do_not($10);
     $9 = do_mov($11);
@@ -17081,11 +18635,11 @@ static void f$goes_to_changer(void)
     $12 = do_mov($9);
     if (!$12) goto L4;
     $13 = place(","); $14 = (int32_t)sizeof "," - 1;
-    f$is_here($13, $14); $15 = r$is_here$0;
+    $15 = f$is_here($13, $14);
     $16 = do_mov($15);
     if ($16) goto L5;
     $17 = place(")"); $18 = (int32_t)sizeof ")" - 1;
-    f$is_here($17, $18); $19 = r$is_here$0;
+    $19 = f$is_here($17, $18);
     $16 = do_mov($19);
     L5:;
     $12 = do_mov($16);
@@ -17093,7 +18647,7 @@ static void f$goes_to_changer(void)
     v$found = do_mov($12);
     L2:;
     L1:;
-    r$goes_to_changer$0 = v$found; return;
+    return v$found;
 }
 
 static void f$close_paren(void)
@@ -17292,21 +18846,21 @@ static void f$close_paren(void)
     $3 = at$my$open((0));
     $4 = do_sub($3, (1));
     at$my$open((0)) = $4;
-    check(v$w, n$waits, "waits", 3524);
+    check(v$w, n$waits, "waits", 3796);
     $5 = at$waits$kind(v$w);
     v$kind = do_mov($5);
-    check(v$w, n$waits, "waits", 3525);
+    check(v$w, n$waits, "waits", 3797);
     $6 = at$waits$n2(v$w);
     v$base = do_mov($6);
     $7 = at$my$values((0));
     $8 = do_sub($7, v$base);
     v$many = do_mov($8);
-    check(v$w, n$waits, "waits", 3527);
+    check(v$w, n$waits, "waits", 3799);
     $9 = at$waits$n1(v$w);
     v$a = do_mov($9);
     $10 = do_eq(v$kind, (5));
     if (!$10) goto L1;
-    f$that_fits(v$a, v$base); $11 = r$that_fits$0;
+    $11 = f$that_fits(v$a, v$base);
     v$fits = do_mov($11);
     $12 = do_lt(v$fits, (0));
     if (!$12) goto L2;
@@ -17376,7 +18930,7 @@ static void f$close_paren(void)
     L15:;
     $38 = do_eq(v$kind, (7));
     if (!$38) goto L17;
-    f$goes_to_changer(); $39 = r$goes_to_changer$0;
+    $39 = f$goes_to_changer();
     if (!$39) goto L19;
     $40 = place("a part can only go to a function that returns a value"); $41 = (int32_t)sizeof "a part can only go to a function that returns a value" - 1;
     f$wrong($40, $41);
@@ -17416,12 +18970,12 @@ static void f$close_paren(void)
     if (!$54) goto L23;
     $55 = do_sub(v$a, (10));
     v$i = do_mov($55);
-    f$is_made_of_parts(v$a, v$many, v$base); $56 = r$is_made_of_parts$0;
+    $56 = f$is_made_of_parts(v$a, v$many, v$base);
     if (!$56) goto L25;
     f$make_of_parts(v$a, v$many, v$base);
     goto L24;
     L25:;
-    check(v$i, n$shapes, "shapes", 3567);
+    check(v$i, n$shapes, "shapes", 3839);
     $57 = at$shapes$fields(v$i);
     $58 = do_ne(v$many, $57);
     if (!$58) goto L26;
@@ -17437,11 +18991,11 @@ static void f$close_paren(void)
     v$k = do_mov($61);
     $64 = do_add(v$base, v$k);
     v$v = do_mov($64);
-    check(v$i, n$shapes, "shapes", 3571);
+    check(v$i, n$shapes, "shapes", 3843);
     $65 = at$shapes$first(v$i);
     $66 = do_add($65, v$k);
     v$f = do_mov($66);
-    check(v$f, n$fields, "fields", 3572);
+    check(v$f, n$fields, "fields", 3844);
     $67 = at$fields$type(v$f);
     f$fit(v$v, $67);
     $61 = do_add($61, (1));
@@ -17460,9 +19014,9 @@ static void f$close_paren(void)
     $74 = do_add(v$base, v$k);
     v$v = do_mov($74);
     $75 = do_mov((0));
-    check(v$v, n$values, "values", 3577);
+    check(v$v, n$values, "values", 3849);
     $77 = at$values$type(v$v);
-    f$width($77); $78 = r$width$0;
+    $78 = f$width($77);
     $76 = do_mov($78);
     $79 = do_lt($75, $76);
     if (!$79) goto L32;
@@ -17489,7 +19043,7 @@ static void f$close_paren(void)
     L24:;
     goto L4;
     L23:;
-    check(v$a, n$functions, "functions", 3592);
+    check(v$a, n$functions, "functions", 3864);
     $86 = at$functions$params(v$a);
     $87 = do_ne(v$many, $86);
     if (!$87) goto L34;
@@ -17505,36 +19059,36 @@ static void f$close_paren(void)
     v$k = do_mov($90);
     $93 = do_add(v$base, v$k);
     v$v = do_mov($93);
-    check(v$a, n$functions, "functions", 3596);
+    check(v$a, n$functions, "functions", 3868);
     $94 = at$functions$first(v$a);
     $95 = do_add($94, v$k);
     v$p = do_mov($95);
-    check(v$v, n$values, "values", 3597);
+    check(v$v, n$values, "values", 3869);
     $96 = at$values$form(v$v);
     $97 = do_eq($96, (6));
-    check(v$p, n$params, "params", 3597);
+    check(v$p, n$params, "params", 3869);
     $98 = at$params$is_many(v$p);
     $99 = do_ne($97, $98);
     if (!$99) goto L37;
     $100 = place("this is another type than what is wanted here"); $101 = (int32_t)sizeof "this is another type than what is wanted here" - 1;
     f$wrong($100, $101);
     L37:;
-    check(v$p, n$params, "params", 3598);
+    check(v$p, n$params, "params", 3870);
     $102 = at$params$type(v$p);
     f$fit(v$v, $102);
-    check(v$p, n$params, "params", 3599);
+    check(v$p, n$params, "params", 3871);
     $103 = at$params$is_many(v$p);
     $104 = do_mov($103);
     if (!$104) goto L38;
-    check(v$a, n$functions, "functions", 3599);
+    check(v$a, n$functions, "functions", 3871);
     $105 = at$functions$is_outside(v$a);
     $104 = do_mov($105);
     L38:;
     if (!$104) goto L39;
-    check(v$v, n$values, "values", 3600);
+    check(v$v, n$values, "values", 3872);
     $106 = at$values$n1(v$v);
     v$g = do_mov($106);
-    check(v$v, n$values, "values", 3601);
+    check(v$v, n$values, "values", 3873);
     $107 = at$values$form(v$v);
     $108 = do_eq($107, (6));
     $109 = do_mov($108);
@@ -17543,13 +19097,13 @@ static void f$close_paren(void)
     $109 = do_mov($110);
     L40:;
     if (!$109) goto L41;
-    check(v$g, n$groups, "groups", 3601);
+    check(v$g, n$groups, "groups", 3873);
     $111 = at$groups$by_field(v$g);
     $112 = do_mov($111);
     if (!$112) goto L42;
-    check(v$g, n$groups, "groups", 3601);
+    check(v$g, n$groups, "groups", 3873);
     $113 = at$groups$type(v$g);
-    f$width($113); $114 = r$width$0;
+    $114 = f$width($113);
     $115 = do_lt((1), $114);
     $112 = do_mov($115);
     L42:;
@@ -17563,10 +19117,10 @@ static void f$close_paren(void)
     $118 = do_lt($90, $91);
     if ($118) goto L35;
     L36:;
-    f$takes_memory(v$a); $119 = r$takes_memory$0;
+    $119 = f$takes_memory(v$a);
     $120 = do_mov($119);
     if (!$120) goto L44;
-    check(v$a, n$functions, "functions", 3604);
+    check(v$a, n$functions, "functions", 3876);
     $121 = at$functions$is_outside(v$a);
     $122 = do_not($121);
     $120 = do_mov($122);
@@ -17576,15 +19130,15 @@ static void f$close_paren(void)
     $123 = at$my$found((0));
     v$a = do_mov($123);
     L45:;
-    check(v$a, n$functions, "functions", 3608);
+    check(v$a, n$functions, "functions", 3880);
     $124 = at$functions$story(v$a);
     $125 = do_lt((0), $124);
     v$is_begun = do_mov($125);
-    check(v$a, n$functions, "functions", 3609);
+    check(v$a, n$functions, "functions", 3881);
     $126 = at$functions$returns(v$a);
     v$returns = do_mov($126);
     if (!v$is_begun) goto L46;
-    check(v$a, n$functions, "functions", 3610);
+    check(v$a, n$functions, "functions", 3882);
     $127 = at$functions$story(v$a);
     $128 = do_sub($127, (1));
     f$begin_one($128, v$base, v$many);
@@ -17601,7 +19155,7 @@ static void f$close_paren(void)
     $133 = at$my$function((0));
     $134 = do_mov($133);
     $135 = do_mov(v$a);
-    full(1, n$calls, room$calls, "calls", 3614); at$calls$from(n$calls) = $134; at$calls$to(n$calls) = $135; n$calls++;
+    full(1, n$calls, room$calls, "calls", 3886); at$calls$from(n$calls) = $134; at$calls$to(n$calls) = $135; n$calls++;
     f$note_call(v$a);
     L49:;
     $136 = do_eq(v$returns, (0));
@@ -17609,10 +19163,10 @@ static void f$close_paren(void)
     f$begin_row();
     goto L50;
     L51:;
-    f$width(v$returns); $137 = r$width$0;
+    $137 = f$width(v$returns);
     f$begin_step($137);
     L50:;
-    check(v$a, n$functions, "functions", 3622);
+    check(v$a, n$functions, "functions", 3894);
     $138 = at$functions$is_outside(v$a);
     if (!$138) goto L53;
     $139 = at$my$is_trial((0));
@@ -17622,11 +19176,11 @@ static void f$close_paren(void)
     $142 = do_mov($140);
     $143 = do_mov($141);
     $144 = do_mov((0));
-    full(1, n$awkwards, room$awkwards, "awkwards", 3623); at$awkwards$function(n$awkwards) = $142; at$awkwards$line(n$awkwards) = $143; at$awkwards$is_saving(n$awkwards) = $144; n$awkwards++;
+    full(1, n$awkwards, room$awkwards, "awkwards", 3895); at$awkwards$function(n$awkwards) = $142; at$awkwards$line(n$awkwards) = $143; at$awkwards$is_saving(n$awkwards) = $144; n$awkwards++;
     L54:;
     $145 = at$my$function((0));
     v$g = do_mov($145);
-    check(v$g, n$functions, "functions", 3625);
+    check(v$g, n$functions, "functions", 3897);
     $146 = at$functions$returns(v$g);
     $147 = do_ne($146, (0));
     if (!$147) goto L55;
@@ -17641,13 +19195,13 @@ static void f$close_paren(void)
     L56:;
     $154 = place("outside "); $155 = (int32_t)sizeof "outside " - 1;
     f$say($154, $155);
-    full(1, n$out, room$out, "out", 3628); at$out(n$out) = (34); n$out++;
-    check(v$a, n$functions, "functions", 3629);
+    full(1, n$out, room$out, "out", 3900); at$out(n$out) = (34); n$out++;
+    check(v$a, n$functions, "functions", 3901);
     $156 = at$functions$start(v$a);
-    check(v$a, n$functions, "functions", 3629);
+    check(v$a, n$functions, "functions", 3901);
     $157 = at$functions$length(v$a);
     f$say_part($156, $157);
-    full(1, n$out, room$out, "out", 3630); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 3902); at$out(n$out) = (34); n$out++;
     goto L52;
     L53:;
     $158 = place("call "); $159 = (int32_t)sizeof "call " - 1;
@@ -17662,12 +19216,12 @@ static void f$close_paren(void)
     v$k = do_mov($160);
     $163 = do_add(v$base, v$k);
     v$v = do_mov($163);
-    check(v$v, n$values, "values", 3639);
+    check(v$v, n$values, "values", 3911);
     $164 = at$values$form(v$v);
     $165 = do_ne($164, (6));
     $166 = do_mov($165);
     if ($166) goto L59;
-    check(v$a, n$functions, "functions", 3639);
+    check(v$a, n$functions, "functions", 3911);
     $167 = at$functions$is_outside(v$a);
     $166 = do_mov($167);
     L59:;
@@ -17686,12 +19240,12 @@ static void f$close_paren(void)
     L61:;
     $170 = do_not(v$is_begun);
     if (!$170) goto L62;
-    f$width(v$returns); $171 = r$width$0;
+    $171 = f$width(v$returns);
     f$end_step($171, v$returns);
     L62:;
     L33:;
     L4:;
-    return;
+    return ;
 }
 
 static void f$take_sign(void)
@@ -17747,7 +19301,7 @@ static void f$take_sign(void)
     int32_t v$sign = 0;
     int32_t v$level = 0;
     int32_t v$v = 0;
-    f$sign_here(); $1 = r$sign_here$0;
+    $1 = f$sign_here();
     v$sign = do_mov($1);
     $2 = do_eq(v$sign, (11));
     $3 = do_mov($2);
@@ -17756,7 +19310,7 @@ static void f$take_sign(void)
     $3 = do_mov($4);
     L2:;
     if (!$3) goto L3;
-    f$level_of(v$sign); $5 = r$level_of$0;
+    $5 = f$level_of(v$sign);
     v$level = do_mov($5);
     f$finish_waiting(v$level);
     $6 = at$my$values((0));
@@ -17806,7 +19360,7 @@ static void f$take_sign(void)
     L3:;
     $31 = do_lt((0), v$sign);
     if (!$31) goto L6;
-    f$level_of(v$sign); $32 = r$level_of$0;
+    $32 = f$level_of(v$sign);
     v$level = do_mov($32);
     f$finish_waiting(v$level);
     f$push_wait((1), v$sign, (0), (0), v$level);
@@ -17815,7 +19369,7 @@ static void f$take_sign(void)
     goto L1;
     L6:;
     $33 = place(")"); $34 = (int32_t)sizeof ")" - 1;
-    f$is_here($33, $34); $35 = r$is_here$0;
+    $35 = f$is_here($33, $34);
     $36 = do_mov($35);
     if (!$36) goto L7;
     $37 = at$my$open((0));
@@ -17830,7 +19384,7 @@ static void f$take_sign(void)
     goto L1;
     L8:;
     $39 = place(","); $40 = (int32_t)sizeof "," - 1;
-    f$is_here($39, $40); $41 = r$is_here$0;
+    $41 = f$is_here($39, $40);
     $42 = do_mov($41);
     if (!$42) goto L9;
     $43 = at$my$open((0));
@@ -17852,7 +19406,7 @@ static void f$take_sign(void)
     f$wrong($47, $48);
     L11:;
     L1:;
-    return;
+    return ;
 }
 
 static void f$expression(void)
@@ -17878,7 +19432,7 @@ static void f$expression(void)
     L3:;
     goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$gives_nothing(void)
@@ -17891,14 +19445,14 @@ static void f$gives_nothing(void)
     int32_t v$f = 0;
     $1 = at$my$function((0));
     v$f = do_mov($1);
-    check(v$f, n$functions, "functions", 3723);
+    check(v$f, n$functions, "functions", 3995);
     $2 = at$functions$returns(v$f);
     $3 = do_ne($2, (0));
     if (!$3) goto L1;
     $4 = place("a function that gives something back cannot change memory"); $5 = (int32_t)sizeof "a function that gives something back cannot change memory" - 1;
     f$wrong($4, $5);
     L1:;
-    return;
+    return ;
 }
 
 static void f$may_change(void)
@@ -17915,7 +19469,7 @@ static void f$may_change(void)
     int32_t v$f = 0;
     $1 = at$my$function((0));
     v$f = do_mov($1);
-    check(v$f, n$functions, "functions", 3728);
+    check(v$f, n$functions, "functions", 4000);
     $2 = at$functions$returns(v$f);
     $3 = do_ne($2, (0));
     if (!$3) goto L1;
@@ -17928,7 +19482,7 @@ static void f$may_change(void)
     $8 = place("inside each, only the row itself can change here"); $9 = (int32_t)sizeof "inside each, only the row itself can change here" - 1;
     f$wrong($8, $9);
     L2:;
-    return;
+    return ;
 }
 
 static void f$new_labels(int32_t v$many)
@@ -17938,7 +19492,7 @@ static void f$new_labels(int32_t v$many)
     $1 = at$my$labels((0));
     $2 = do_add($1, v$many);
     at$my$labels((0)) = $2;
-    return;
+    return ;
 }
 
 static void f$open(int32_t v$kind, int32_t v$top, int32_t v$after, int32_t v$end, int32_t v$test)
@@ -17970,7 +19524,7 @@ static void f$open(int32_t v$kind, int32_t v$top, int32_t v$after, int32_t v$end
     $10 = do_mov((0));
     $11 = do_mov($2);
     $12 = do_mov((0));
-    check(v$b, n$blocks, "blocks", 3736);
+    check(v$b, n$blocks, "blocks", 4008);
     at$blocks$kind(v$b) = $3;
     at$blocks$top(v$b) = $4;
     at$blocks$after(v$b) = $5;
@@ -17983,7 +19537,7 @@ static void f$open(int32_t v$kind, int32_t v$top, int32_t v$after, int32_t v$end
     at$blocks$is_below(v$b) = $12;
     $13 = do_add(v$b, (1));
     at$my$blocks((0)) = $13;
-    return;
+    return ;
 }
 
 static void f$go(int32_t v$label)
@@ -17994,7 +19548,7 @@ static void f$go(int32_t v$label)
     f$say($1, $2);
     f$say_label(v$label);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$jump(int32_t v$how$start, int32_t v$how$count, int32_t v$label)
@@ -18012,7 +19566,7 @@ static void f$jump(int32_t v$how$start, int32_t v$how$count, int32_t v$label)
     f$say($3, $4);
     f$say_label(v$label);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$put_label(int32_t v$label)
@@ -18024,7 +19578,7 @@ static void f$put_label(int32_t v$label)
     $1 = place(":"); $2 = (int32_t)sizeof ":" - 1;
     f$say($1, $2);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$say_line(void)
@@ -18044,12 +19598,12 @@ static void f$say_line(void)
     int32_t v$f = 0;
     $1 = at$my$at((0));
     v$t = do_mov($1);
-    check(v$t, n$tokens, "tokens", 3766);
+    check(v$t, n$tokens, "tokens", 4038);
     $2 = at$tokens$line(v$t);
     $3 = at$my$line((0));
     $4 = do_ne($2, $3);
     if (!$4) goto L1;
-    check(v$t, n$tokens, "tokens", 3767);
+    check(v$t, n$tokens, "tokens", 4039);
     $5 = at$tokens$line(v$t);
     at$my$line((0)) = $5;
     $6 = place("  @"); $7 = (int32_t)sizeof "  @" - 1;
@@ -18057,13 +19611,13 @@ static void f$say_line(void)
     $8 = at$my$file((0));
     v$f = do_mov($8);
     $9 = at$my$line((0));
-    check(v$f, n$files, "files", 3770);
+    check(v$f, n$files, "files", 4042);
     $10 = at$files$line(v$f);
     $11 = do_sub($9, $10);
     f$say_number($11);
     f$end_row();
     L1:;
-    return;
+    return ;
 }
 
 static void f$new_local(int32_t v$start, int32_t v$length, int32_t v$type)
@@ -18087,11 +19641,11 @@ static void f$new_local(int32_t v$start, int32_t v$length, int32_t v$type)
     int32_t $17 = 0;
     int32_t v$i = 0;
     $1 = at$my$file((0));
-    f$constant_in($1, v$start, v$length); $2 = r$constant_in$0;
+    $2 = f$constant_in($1, v$start, v$length);
     $3 = do_le((0), $2);
     $4 = do_mov($3);
     if ($4) goto L1;
-    f$group_at(v$start, v$length); $5 = r$group_at$0;
+    $5 = f$group_at(v$start, v$length);
     $6 = do_le((0), $5);
     $4 = do_mov($6);
     L1:;
@@ -18099,7 +19653,7 @@ static void f$new_local(int32_t v$start, int32_t v$length, int32_t v$type)
     $7 = place("this name is already taken"); $8 = (int32_t)sizeof "this name is already taken" - 1;
     f$wrong($7, $8);
     L2:;
-    f$local_at(v$start, v$length); $9 = r$local_at$0;
+    $9 = f$local_at(v$start, v$length);
     $10 = do_le((0), $9);
     if (!$10) goto L3;
     $11 = place("this name is already taken"); $12 = (int32_t)sizeof "this name is already taken" - 1;
@@ -18107,18 +19661,18 @@ static void f$new_local(int32_t v$start, int32_t v$length, int32_t v$type)
     L3:;
     $13 = at$my$locals((0));
     v$i = do_mov($13);
-    check(v$i, n$open_locals, "open_locals", 3779);
+    check(v$i, n$open_locals, "open_locals", 4051);
     at$open_locals(v$i) = (0);
     $14 = do_mov(v$start);
     $15 = do_mov(v$length);
     $16 = do_mov(v$type);
-    check(v$i, n$locals, "locals", 3780);
+    check(v$i, n$locals, "locals", 4052);
     at$locals$start(v$i) = $14;
     at$locals$length(v$i) = $15;
     at$locals$type(v$i) = $16;
     $17 = do_add(v$i, (1));
     at$my$locals((0)) = $17;
-    return;
+    return ;
 }
 
 static void f$move_to(int32_t v$start, int32_t v$length, int32_t v$field, int32_t v$field_length)
@@ -18141,11 +19695,11 @@ static void f$move_to(int32_t v$start, int32_t v$length, int32_t v$field, int32_
     int32_t $16 = 0;
     int32_t v$type = 0;
     int32_t v$k = 0;
-    check((0), n$values, "values", 3786);
+    check((0), n$values, "values", 4058);
     $1 = at$values$type((0));
     v$type = do_mov($1);
     $2 = do_mov((0));
-    f$width(v$type); $4 = r$width$0;
+    $4 = f$width(v$type);
     $3 = do_mov($4);
     $5 = do_lt($2, $3);
     if (!$5) goto L2;
@@ -18179,7 +19733,7 @@ static void f$move_to(int32_t v$start, int32_t v$length, int32_t v$field, int32_
     if ($16) goto L1;
     L2:;
     f$put_part_of_story(v$start, v$length, v$field, v$field_length);
-    return;
+    return ;
 }
 
 static void f$will_change(int32_t v$g)
@@ -18196,13 +19750,13 @@ static void f$will_change(int32_t v$g)
     $1 = do_le((0), v$g);
     if (!$1) goto L1;
     f$note_use(v$g, (1));
-    check(v$g, n$groups, "groups", 3809);
+    check(v$g, n$groups, "groups", 4081);
     $2 = at$groups$is_table(v$g);
     if (!$2) goto L2;
     $3 = place("this is a table, and a table never changes"); $4 = (int32_t)sizeof "this is a table, and a table never changes" - 1;
     f$wrong($3, $4);
     L2:;
-    check(v$g, n$groups, "groups", 3810);
+    check(v$g, n$groups, "groups", 4082);
     $5 = at$groups$file(v$g);
     $6 = at$my$file((0));
     $7 = do_ne($5, $6);
@@ -18211,7 +19765,7 @@ static void f$will_change(int32_t v$g)
     f$wrong($8, $9);
     L3:;
     L1:;
-    return;
+    return ;
 }
 
 static void f$begin_rows(int32_t v$g)
@@ -18256,7 +19810,7 @@ static void f$begin_rows(int32_t v$g)
     $3 = n$source;
     v$begin = do_mov($3);
     $4 = place("row"); $5 = (int32_t)sizeof "row" - 1;
-    full($5, n$source, room$source, "source", 3821); memmove(m$source + n$source, at_place($4), (size_t)$5); n$source += $5;
+    full($5, n$source, room$source, "source", 4093); memmove(m$source + n$source, at_place($4), (size_t)$5); n$source += $5;
     $6 = do_mov((0));
     $8 = do_add(v$d, (1));
     $7 = do_mov($8);
@@ -18264,7 +19818,7 @@ static void f$begin_rows(int32_t v$g)
     if (!$9) goto L2;
     L1:;
     v$k = do_mov($6);
-    full(1, n$source, room$source, "source", 3822); at$source(n$source) = (95); n$source++;
+    full(1, n$source, room$source, "source", 4094); at$source(n$source) = (95); n$source++;
     $6 = do_add($6, (1));
     $10 = do_lt($6, $7);
     if ($10) goto L1;
@@ -18291,7 +19845,7 @@ static void f$begin_rows(int32_t v$g)
     $28 = do_mov((0));
     $29 = do_mov((0));
     $30 = do_mov((0));
-    check(v$d, n$all, "all", 3825);
+    check(v$d, n$all, "all", 4097);
     at$all$group(v$d) = $21;
     at$all$start(v$d) = $22;
     at$all$length(v$d) = $23;
@@ -18302,7 +19856,7 @@ static void f$begin_rows(int32_t v$g)
     at$all$total(v$d) = $28;
     at$all$is_touching(v$d) = $29;
     at$all$step(v$d) = $30;
-    return;
+    return ;
 }
 
 static void f$end_rows(void)
@@ -18312,7 +19866,7 @@ static void f$end_rows(void)
     $1 = at$my$depth((0));
     $2 = do_sub($1, (1));
     at$my$depth((0)) = $2;
-    return;
+    return ;
 }
 
 static void f$get_row(int32_t v$start, int32_t v$length, int32_t v$g, int32_t v$row)
@@ -18333,9 +19887,9 @@ static void f$get_row(int32_t v$start, int32_t v$length, int32_t v$g, int32_t v$
     $1 = do_le((0), v$g);
     if (!$1) goto L1;
     $2 = do_mov((0));
-    check(v$g, n$groups, "groups", 3832);
+    check(v$g, n$groups, "groups", 4104);
     $4 = at$groups$type(v$g);
-    f$width($4); $5 = r$width$0;
+    $5 = f$width($4);
     $3 = do_mov($5);
     $6 = do_lt($2, $3);
     if (!$6) goto L3;
@@ -18343,7 +19897,7 @@ static void f$get_row(int32_t v$start, int32_t v$length, int32_t v$g, int32_t v$
     v$k = do_mov($2);
     f$begin_row();
     f$say_part(v$start, v$length);
-    check(v$g, n$groups, "groups", 3835);
+    check(v$g, n$groups, "groups", 4107);
     $7 = at$groups$type(v$g);
     f$say_part_of($7, v$k);
     $8 = place(" = get "); $9 = (int32_t)sizeof " = get " - 1;
@@ -18358,7 +19912,7 @@ static void f$get_row(int32_t v$start, int32_t v$length, int32_t v$g, int32_t v$
     if ($12) goto L2;
     L3:;
     L1:;
-    return;
+    return ;
 }
 
 static void f$rows_left(int32_t v$row, int32_t v$g, int32_t v$how$start, int32_t v$how$count, int32_t v$label)
@@ -18412,7 +19966,7 @@ static void f$rows_left(int32_t v$row, int32_t v$g, int32_t v$how$start, int32_t
     f$say($15, $16);
     f$say_label(v$label);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$ask_where(int32_t v$g, int32_t v$start, int32_t v$length, int32_t v$after)
@@ -18429,7 +19983,7 @@ static void f$ask_where(int32_t v$g, int32_t v$start, int32_t v$length, int32_t 
     int32_t v$kept_start = 0;
     int32_t v$kept_length = 0;
     $1 = place("where"); $2 = (int32_t)sizeof "where" - 1;
-    f$is_here($1, $2); $3 = r$is_here$0;
+    $3 = f$is_here($1, $2);
     if (!$3) goto L1;
     $4 = at$my$bare_group((0));
     v$group = do_mov($4);
@@ -18449,7 +20003,7 @@ static void f$ask_where(int32_t v$g, int32_t v$start, int32_t v$length, int32_t 
     at$my$bare_start((0)) = v$kept_start;
     at$my$bare_length((0)) = v$kept_length;
     L1:;
-    return;
+    return ;
 }
 
 static void f$say_op(int32_t v$op$start, int32_t v$op$count, int32_t v$a, int32_t v$b)
@@ -18474,7 +20028,7 @@ static void f$say_op(int32_t v$op$start, int32_t v$op$count, int32_t v$a, int32_
     f$say($6, $7);
     f$say_number(v$b);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$jump_unless(int32_t v$step, int32_t v$label)
@@ -18491,7 +20045,7 @@ static void f$jump_unless(int32_t v$step, int32_t v$label)
     f$say($3, $4);
     f$say_label(v$label);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$jump_if(int32_t v$step, int32_t v$label)
@@ -18508,7 +20062,7 @@ static void f$jump_if(int32_t v$step, int32_t v$label)
     f$say($3, $4);
     f$say_label(v$label);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$keep_value(int32_t v$k)
@@ -18527,7 +20081,7 @@ static void f$keep_value(int32_t v$k)
     f$say($4, $5);
     f$say_value((0), v$k);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$ask_named(int32_t v$g, int32_t v$start, int32_t v$length, int32_t v$after)
@@ -18578,17 +20132,17 @@ static void f$ask_named(int32_t v$g, int32_t v$start, int32_t v$length, int32_t 
     int32_t v$k = 0;
     int32_t v$n = 0;
     $1 = place("named"); $2 = (int32_t)sizeof "named" - 1;
-    f$is_here($1, $2); $3 = r$is_here$0;
+    $3 = f$is_here($1, $2);
     $4 = do_mov($3);
     if (!$4) goto L1;
     $5 = do_le((0), v$g);
     $4 = do_mov($5);
     L1:;
     if (!$4) goto L2;
-    check(v$g, n$groups, "groups", 3926);
+    check(v$g, n$groups, "groups", 4198);
     $6 = at$groups$names(v$g);
     v$many = do_mov($6);
-    check(v$g, n$groups, "groups", 3927);
+    check(v$g, n$groups, "groups", 4199);
     $7 = at$groups$names_first(v$g);
     v$first = do_mov($7);
     $8 = do_eq(v$many, (0));
@@ -18606,7 +20160,7 @@ static void f$ask_named(int32_t v$g, int32_t v$start, int32_t v$length, int32_t 
     $15 = do_mov($14);
     if (!$15) goto L6;
     $16 = place(","); $17 = (int32_t)sizeof "," - 1;
-    f$is_here($16, $17); $18 = r$is_here$0;
+    $18 = f$is_here($16, $17);
     $19 = do_not($18);
     $15 = do_mov($19);
     L6:;
@@ -18638,9 +20192,9 @@ static void f$ask_named(int32_t v$g, int32_t v$start, int32_t v$length, int32_t 
     v$n = do_mov($31);
     $32 = place("."); $33 = (int32_t)sizeof "." - 1;
     f$say($32, $33);
-    check(v$n, n$names_by, "names_by", 3943);
+    check(v$n, n$names_by, "names_by", 4215);
     $34 = at$names_by$start(v$n);
-    check(v$n, n$names_by, "names_by", 3943);
+    check(v$n, n$names_by, "names_by", 4215);
     $35 = at$names_by$length(v$n);
     f$say_part($34, $35);
     $36 = place(" %"); $37 = (int32_t)sizeof " %" - 1;
@@ -18656,10 +20210,10 @@ static void f$ask_named(int32_t v$g, int32_t v$start, int32_t v$length, int32_t 
     if ($41) goto L4;
     L5:;
     L2:;
-    return;
+    return ;
 }
 
-static void f$place_field(int32_t v$g)
+static int32_t f$place_field(int32_t v$g)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -18686,18 +20240,18 @@ static void f$place_field(int32_t v$g)
     int32_t v$k = 0;
     int32_t v$f = 0;
     v$found = do_mov((-1));
-    check(v$g, n$groups, "groups", 3955);
+    check(v$g, n$groups, "groups", 4227);
     $1 = at$groups$type(v$g);
     v$type = do_mov($1);
-    check(v$g, n$groups, "groups", 3956);
+    check(v$g, n$groups, "groups", 4228);
     $2 = at$groups$near_length(v$g);
     $3 = do_lt((0), $2);
     if (!$3) goto L1;
-    check(v$g, n$groups, "groups", 3956);
+    check(v$g, n$groups, "groups", 4228);
     $4 = at$groups$near_start(v$g);
-    check(v$g, n$groups, "groups", 3956);
+    check(v$g, n$groups, "groups", 4228);
     $5 = at$groups$near_length(v$g);
-    f$field_at(v$type, $4, $5); $6 = r$field_at$0;
+    $6 = f$field_at(v$type, $4, $5);
     v$found = do_mov($6);
     L1:;
     $7 = do_le((10), v$type);
@@ -18710,18 +20264,18 @@ static void f$place_field(int32_t v$g)
     $10 = do_sub(v$type, (10));
     v$i = do_mov($10);
     $11 = do_mov((0));
-    check(v$i, n$shapes, "shapes", 3959);
+    check(v$i, n$shapes, "shapes", 4231);
     $13 = at$shapes$fields(v$i);
     $12 = do_mov($13);
     $14 = do_lt($11, $12);
     if (!$14) goto L5;
     L4:;
     v$k = do_mov($11);
-    check(v$i, n$shapes, "shapes", 3960);
+    check(v$i, n$shapes, "shapes", 4232);
     $15 = at$shapes$first(v$i);
     $16 = do_add($15, v$k);
     v$f = do_mov($16);
-    check(v$f, n$fields, "fields", 3961);
+    check(v$f, n$fields, "fields", 4233);
     $17 = at$fields$type(v$f);
     $18 = do_eq($17, (10));
     if (!$18) goto L6;
@@ -18732,7 +20286,7 @@ static void f$place_field(int32_t v$g)
     if ($19) goto L4;
     L5:;
     L3:;
-    r$place_field$0 = v$found; return;
+    return v$found;
 }
 
 static void f$ask_near(int32_t v$g, int32_t v$start, int32_t v$length, int32_t v$after)
@@ -18754,7 +20308,7 @@ static void f$ask_near(int32_t v$g, int32_t v$start, int32_t v$length, int32_t v
     at$hidden$length((0)) = $4;
     f$fit((0), (10));
     f$near_value(v$g, v$start, v$length, v$after);
-    return;
+    return ;
 }
 
 static void f$near_value(int32_t v$g, int32_t v$start, int32_t v$length, int32_t v$after)
@@ -18829,7 +20383,7 @@ static void f$near_value(int32_t v$g, int32_t v$start, int32_t v$length, int32_t
     v$f = do_mov((-1));
     $1 = do_le((0), v$g);
     if (!$1) goto L1;
-    f$place_field(v$g); $2 = r$place_field$0;
+    $2 = f$place_field(v$g);
     v$f = do_mov($2);
     L1:;
     $3 = do_lt(v$f, (0));
@@ -18855,9 +20409,9 @@ static void f$near_value(int32_t v$g, int32_t v$start, int32_t v$length, int32_t
     f$say_part(v$start, v$length);
     $15 = place("."); $16 = (int32_t)sizeof "." - 1;
     f$say($15, $16);
-    check(v$f, n$fields, "fields", 3990);
+    check(v$f, n$fields, "fields", 4262);
     $17 = at$fields$start(v$f);
-    check(v$f, n$fields, "fields", 3990);
+    check(v$f, n$fields, "fields", 4262);
     $18 = at$fields$length(v$f);
     f$say_part($17, $18);
     $19 = place("."); $20 = (int32_t)sizeof "." - 1;
@@ -18893,7 +20447,7 @@ static void f$near_value(int32_t v$g, int32_t v$start, int32_t v$length, int32_t
     $42 = at$my$steps((0));
     f$jump_unless($42, v$after);
     $43 = place("within"); $44 = (int32_t)sizeof "within" - 1;
-    f$is_here($43, $44); $45 = r$is_here$0;
+    $45 = f$is_here($43, $44);
     if (!$45) goto L6;
     f$forward();
     f$expression();
@@ -18930,10 +20484,10 @@ static void f$near_value(int32_t v$g, int32_t v$start, int32_t v$length, int32_t
     f$say_number(v$square);
     f$end_row();
     L3:;
-    return;
+    return ;
 }
 
-static void f$everybody_at(int32_t v$t)
+static int32_t f$everybody_at(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -19011,12 +20565,12 @@ static void f$everybody_at(int32_t v$t)
     $1 = do_add(v$t, (1));
     $2 = n$tokens;
     $3 = do_sub($2, (1));
-    f$less_of($1, $3); $4 = r$less_of$0;
+    $4 = f$less_of($1, $3);
     v$next = do_mov($4);
     $5 = do_add(v$t, (2));
     $6 = n$tokens;
     $7 = do_sub($6, (1));
-    f$less_of($5, $7); $8 = r$less_of$0;
+    $8 = f$less_of($5, $7);
     v$behind = do_mov($8);
     v$before = do_mov(v$t);
     $9 = do_lt((0), v$t);
@@ -19024,55 +20578,55 @@ static void f$everybody_at(int32_t v$t)
     $10 = do_sub(v$t, (1));
     v$before = do_mov($10);
     L1:;
-    check(v$next, n$tokens, "tokens", 4034);
+    check(v$next, n$tokens, "tokens", 4306);
     $11 = at$tokens$start(v$next);
-    check(v$next, n$tokens, "tokens", 4034);
+    check(v$next, n$tokens, "tokens", 4306);
     $12 = at$tokens$length(v$next);
-    inside_part($11, $12, n$source, "source", 4034); $13 = place(m$source + $11); $14 = $12;
+    inside_part($11, $12, n$source, "source", 4306); $13 = place(m$source + $11); $14 = $12;
     $15 = place("."); $16 = (int32_t)sizeof "." - 1;
     $17 = do_sametext($13, $14, $15, $16);
     $18 = do_mov($17);
     if (!$18) goto L2;
-    check(v$next, n$tokens, "tokens", 4034);
+    check(v$next, n$tokens, "tokens", 4306);
     $19 = at$tokens$kind(v$next);
     $20 = do_eq($19, (6));
     $18 = do_mov($20);
     L2:;
     v$is_dot = do_mov($18);
-    check(v$t, n$tokens, "tokens", 4035);
+    check(v$t, n$tokens, "tokens", 4307);
     $21 = at$tokens$kind(v$t);
     $22 = do_eq($21, (1));
     $23 = do_mov($22);
     if ($23) goto L3;
-    check(v$t, n$tokens, "tokens", 4035);
+    check(v$t, n$tokens, "tokens", 4307);
     $24 = at$tokens$kind(v$t);
     $25 = do_eq($24, (2));
     $23 = do_mov($25);
     L3:;
     if (!$23) goto L4;
-    check(v$t, n$tokens, "tokens", 4036);
+    check(v$t, n$tokens, "tokens", 4308);
     $26 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 4036);
+    check(v$t, n$tokens, "tokens", 4308);
     $27 = at$tokens$length(v$t);
-    f$group_at($26, $27); $28 = r$group_at$0;
+    $28 = f$group_at($26, $27);
     v$g = do_mov($28);
-    check(v$t, n$tokens, "tokens", 4037);
+    check(v$t, n$tokens, "tokens", 4309);
     $29 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 4037);
+    check(v$t, n$tokens, "tokens", 4309);
     $30 = at$tokens$length(v$t);
-    f$bound_as($29, $30); $31 = r$bound_as$0;
+    $31 = f$bound_as($29, $30);
     v$bound = do_mov($31);
-    check(v$before, n$tokens, "tokens", 4038);
+    check(v$before, n$tokens, "tokens", 4310);
     $32 = at$tokens$start(v$before);
-    check(v$before, n$tokens, "tokens", 4038);
+    check(v$before, n$tokens, "tokens", 4310);
     $33 = at$tokens$length(v$before);
-    f$file_called($32, $33); $34 = r$file_called$0;
+    $34 = f$file_called($32, $33);
     v$file = do_mov($34);
-    check(v$before, n$tokens, "tokens", 4039);
+    check(v$before, n$tokens, "tokens", 4311);
     $35 = at$tokens$start(v$before);
-    check(v$before, n$tokens, "tokens", 4039);
+    check(v$before, n$tokens, "tokens", 4311);
     $36 = at$tokens$length(v$before);
-    inside_part($35, $36, n$source, "source", 4039); $37 = place(m$source + $35); $38 = $36;
+    inside_part($35, $36, n$source, "source", 4311); $37 = place(m$source + $35); $38 = $36;
     $39 = place("."); $40 = (int32_t)sizeof "." - 1;
     $41 = do_sametext($37, $38, $39, $40);
     $42 = do_mov($41);
@@ -19083,37 +20637,37 @@ static void f$everybody_at(int32_t v$t)
     if (!$42) goto L6;
     $44 = do_sub(v$t, (2));
     v$before = do_mov($44);
-    check(v$before, n$tokens, "tokens", 4041);
+    check(v$before, n$tokens, "tokens", 4313);
     $45 = at$tokens$start(v$before);
-    check(v$before, n$tokens, "tokens", 4041);
+    check(v$before, n$tokens, "tokens", 4313);
     $46 = at$tokens$length(v$before);
-    f$file_called($45, $46); $47 = r$file_called$0;
+    $47 = f$file_called($45, $46);
     v$file = do_mov($47);
     v$g = do_mov((-1));
     v$bound = do_mov((-1));
     $48 = do_le((0), v$file);
     if (!$48) goto L7;
-    check(v$t, n$tokens, "tokens", 4044);
+    check(v$t, n$tokens, "tokens", 4316);
     $49 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 4044);
+    check(v$t, n$tokens, "tokens", 4316);
     $50 = at$tokens$length(v$t);
-    f$group_in(v$file, $49, $50); $51 = r$group_in$0;
+    $51 = f$group_in(v$file, $49, $50);
     v$g = do_mov($51);
     L7:;
     L6:;
     $52 = do_le((0), v$g);
     if (!$52) goto L8;
-    check(v$g, n$groups, "groups", 4046);
+    check(v$g, n$groups, "groups", 4318);
     $53 = at$groups$is_single(v$g);
     $54 = do_not($53);
     if (!$54) goto L9;
     $55 = do_mov(v$is_dot);
     if (!$55) goto L10;
-    check(v$behind, n$tokens, "tokens", 4047);
+    check(v$behind, n$tokens, "tokens", 4319);
     $56 = at$tokens$start(v$behind);
-    check(v$behind, n$tokens, "tokens", 4047);
+    check(v$behind, n$tokens, "tokens", 4319);
     $57 = at$tokens$length(v$behind);
-    f$is_for_all(v$g, v$bound, $56, $57); $58 = r$is_for_all$0;
+    $58 = f$is_for_all(v$g, v$bound, $56, $57);
     $55 = do_mov($58);
     L10:;
     if (!$55) goto L11;
@@ -19124,7 +20678,7 @@ static void f$everybody_at(int32_t v$t)
     if ($60) goto L12;
     $61 = do_add(v$t, (3));
     $62 = place("("); $63 = (int32_t)sizeof "(" - 1;
-    f$is_token($61, $62, $63); $64 = r$is_token$0;
+    $64 = f$is_token($61, $62, $63);
     $60 = do_mov($64);
     L12:;
     if (!$60) goto L13;
@@ -19133,7 +20687,7 @@ static void f$everybody_at(int32_t v$t)
     L9:;
     L8:;
     L4:;
-    r$everybody_at$0 = v$found; return;
+    return v$found;
 }
 
 static void f$begin_sum(void)
@@ -19264,7 +20818,7 @@ static void f$begin_sum(void)
     if (!$4) goto L2;
     L1:;
     v$w = do_mov($1);
-    check(v$w, n$waits, "waits", 4058);
+    check(v$w, n$waits, "waits", 4330);
     $5 = at$waits$kind(v$w);
     $6 = do_eq($5, (2));
     if (!$6) goto L3;
@@ -19294,24 +20848,24 @@ static void f$begin_sum(void)
     $14 = do_mov($17);
     L7:;
     if ($14) goto L5;
-    f$everybody_at(v$t); $18 = r$everybody_at$0;
+    $18 = f$everybody_at(v$t);
     v$g = do_mov($18);
-    check(v$t, n$tokens, "tokens", 4064);
+    check(v$t, n$tokens, "tokens", 4336);
     $19 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 4064);
+    check(v$t, n$tokens, "tokens", 4336);
     $20 = at$tokens$length(v$t);
-    inside_part($19, $20, n$source, "source", 4064); $21 = place(m$source + $19); $22 = $20;
+    inside_part($19, $20, n$source, "source", 4336); $21 = place(m$source + $19); $22 = $20;
     $23 = place("("); $24 = (int32_t)sizeof "(" - 1;
     $25 = do_sametext($21, $22, $23, $24);
     if (!$25) goto L8;
     $26 = do_add(v$open, (1));
     v$open = do_mov($26);
     L8:;
-    check(v$t, n$tokens, "tokens", 4065);
+    check(v$t, n$tokens, "tokens", 4337);
     $27 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 4065);
+    check(v$t, n$tokens, "tokens", 4337);
     $28 = at$tokens$length(v$t);
-    inside_part($27, $28, n$source, "source", 4065); $29 = place(m$source + $27); $30 = $28;
+    inside_part($27, $28, n$source, "source", 4337); $29 = place(m$source + $27); $30 = $28;
     $31 = place(")"); $32 = (int32_t)sizeof ")" - 1;
     $33 = do_sametext($29, $30, $31, $32);
     if (!$33) goto L9;
@@ -19336,18 +20890,18 @@ static void f$begin_sum(void)
     $38 = do_mov($41);
     L12:;
     if ($38) goto L11;
-    f$is_touching_at(v$t); $42 = r$is_touching_at$0;
+    $42 = f$is_touching_at(v$t);
     if (!$42) goto L13;
     v$is_touching = do_mov((1));
     L13:;
     $43 = place("("); $44 = (int32_t)sizeof "(" - 1;
-    f$is_word_at(v$t, $43, $44); $45 = r$is_word_at$0;
+    $45 = f$is_word_at(v$t, $43, $44);
     if (!$45) goto L14;
     $46 = do_add(v$open, (1));
     v$open = do_mov($46);
     L14:;
     $47 = place(")"); $48 = (int32_t)sizeof ")" - 1;
-    f$is_word_at(v$t, $47, $48); $49 = r$is_word_at$0;
+    $49 = f$is_word_at(v$t, $47, $48);
     if (!$49) goto L15;
     $50 = do_sub(v$open, (1));
     v$open = do_mov($50);
@@ -19372,10 +20926,10 @@ static void f$begin_sum(void)
     f$wrong($59, $60);
     goto L17;
     L18:;
-    check(v$outer, n$all, "all", 4084);
+    check(v$outer, n$all, "all", 4356);
     $61 = at$all$group(v$outer);
     v$g = do_mov($61);
-    check(v$outer, n$all, "all", 4085);
+    check(v$outer, n$all, "all", 4357);
     $62 = at$all$row(v$outer);
     $63 = place("touch_ask_"); $64 = (int32_t)sizeof "touch_ask_" - 1;
     f$do_touch($63, $64, v$g, $62);
@@ -19390,7 +20944,7 @@ static void f$begin_sum(void)
     $68 = at$my$depth((0));
     $69 = do_sub($68, (1));
     v$d = do_mov($69);
-    check(v$d, n$all, "all", 4092);
+    check(v$d, n$all, "all", 4364);
     at$all$total(v$d) = v$total;
     $70 = do_mov((0));
     $71 = do_mov((4));
@@ -19407,13 +20961,13 @@ static void f$begin_sum(void)
     $76 = do_lt($70, $71);
     if ($76) goto L20;
     L21:;
-    check(v$d, n$all, "all", 4098);
+    check(v$d, n$all, "all", 4370);
     $77 = at$all$row(v$d);
     f$say_register($77);
     $78 = place("mov 0"); $79 = (int32_t)sizeof "mov 0" - 1;
     f$say($78, $79);
     f$end_row();
-    check(v$d, n$all, "all", 4101);
+    check(v$d, n$all, "all", 4373);
     at$all$is_touching(v$d) = v$is_touching;
     if (!v$is_touching) goto L23;
     f$mates_of(v$g);
@@ -19421,24 +20975,24 @@ static void f$begin_sum(void)
     $81 = do_add($80, (1));
     at$my$steps((0)) = $81;
     $82 = at$my$steps((0));
-    check(v$d, n$all, "all", 4106);
+    check(v$d, n$all, "all", 4378);
     at$all$step(v$d) = $82;
     $83 = at$my$steps((0));
     f$say_register($83);
     $84 = place("mov 0"); $85 = (int32_t)sizeof "mov 0" - 1;
     f$say($84, $85);
     f$end_row();
-    check(v$d, n$all, "all", 4110);
+    check(v$d, n$all, "all", 4382);
     $86 = at$all$top(v$d);
     f$put_label($86);
-    check(v$d, n$all, "all", 4111);
+    check(v$d, n$all, "all", 4383);
     $87 = at$all$step(v$d);
     $88 = at$here$which((0));
-    check(v$d, n$all, "all", 4111);
+    check(v$d, n$all, "all", 4383);
     $89 = at$all$end(v$d);
     $90 = place("unless"); $91 = (int32_t)sizeof "unless" - 1;
     f$rows_left($87, $88, $90, $91, $89);
-    check(v$d, n$all, "all", 4112);
+    check(v$d, n$all, "all", 4384);
     $92 = at$all$row(v$d);
     f$say_register($92);
     $93 = place("get "); $94 = (int32_t)sizeof "get " - 1;
@@ -19451,31 +21005,31 @@ static void f$begin_sum(void)
     L24:;
     $98 = place(" %"); $99 = (int32_t)sizeof " %" - 1;
     f$say($98, $99);
-    check(v$d, n$all, "all", 4116);
+    check(v$d, n$all, "all", 4388);
     $100 = at$all$step(v$d);
     f$say_number($100);
     f$end_row();
     goto L22;
     L23:;
-    check(v$d, n$all, "all", 4120);
+    check(v$d, n$all, "all", 4392);
     $101 = at$all$row(v$d);
-    check(v$d, n$all, "all", 4120);
+    check(v$d, n$all, "all", 4392);
     $102 = at$all$end(v$d);
     $103 = place("unless"); $104 = (int32_t)sizeof "unless" - 1;
     f$rows_left($101, v$g, $103, $104, $102);
-    check(v$d, n$all, "all", 4121);
+    check(v$d, n$all, "all", 4393);
     $105 = at$all$top(v$d);
     f$put_label($105);
     L22:;
-    check(v$d, n$all, "all", 4124);
+    check(v$d, n$all, "all", 4396);
     $106 = at$all$start(v$d);
-    check(v$d, n$all, "all", 4124);
+    check(v$d, n$all, "all", 4396);
     $107 = at$all$length(v$d);
-    check(v$d, n$all, "all", 4124);
+    check(v$d, n$all, "all", 4396);
     $108 = at$all$row(v$d);
     f$get_row($106, $107, v$g, $108);
     f$begin_paren((9), (0));
-    return;
+    return ;
 }
 
 static void f$end_sum(int32_t v$v)
@@ -19527,10 +21081,10 @@ static void f$end_sum(int32_t v$v)
     int32_t v$d = 0;
     int32_t v$total = 0;
     int32_t v$k = 0;
-    check(v$v, n$values, "values", 4129);
+    check(v$v, n$values, "values", 4401);
     $1 = at$values$type(v$v);
     v$type = do_mov($1);
-    check(v$v, n$values, "values", 4130);
+    check(v$v, n$values, "values", 4402);
     $2 = at$values$form(v$v);
     $3 = do_eq($2, (5));
     $4 = do_mov($3);
@@ -19561,14 +21115,14 @@ static void f$end_sum(int32_t v$v)
     $15 = at$my$depth((0));
     $16 = do_sub($15, (1));
     v$d = do_mov($16);
-    check(v$d, n$all, "all", 4132);
+    check(v$d, n$all, "all", 4404);
     $17 = at$all$total(v$d);
     v$total = do_mov($17);
     $18 = n$complaint;
     $19 = do_eq($18, (0));
     if (!$19) goto L6;
     $20 = do_mov((0));
-    f$width(v$type); $22 = r$width$0;
+    $22 = f$width(v$type);
     $21 = do_mov($22);
     $23 = do_lt($20, $21);
     if (!$23) goto L8;
@@ -19596,39 +21150,39 @@ static void f$end_sum(int32_t v$v)
     if ($33) goto L7;
     L8:;
     L6:;
-    check(v$d, n$all, "all", 4145);
+    check(v$d, n$all, "all", 4417);
     $34 = at$all$is_touching(v$d);
     if (!$34) goto L12;
-    check(v$d, n$all, "all", 4146);
+    check(v$d, n$all, "all", 4418);
     $35 = at$all$step(v$d);
     f$one_more($35);
-    check(v$d, n$all, "all", 4147);
+    check(v$d, n$all, "all", 4419);
     $36 = at$all$top(v$d);
     f$go($36);
     goto L11;
     L12:;
-    check(v$d, n$all, "all", 4150);
+    check(v$d, n$all, "all", 4422);
     $37 = at$all$row(v$d);
     f$one_more($37);
-    check(v$d, n$all, "all", 4151);
+    check(v$d, n$all, "all", 4423);
     $38 = at$all$row(v$d);
-    check(v$d, n$all, "all", 4151);
+    check(v$d, n$all, "all", 4423);
     $39 = at$all$group(v$d);
-    check(v$d, n$all, "all", 4151);
+    check(v$d, n$all, "all", 4423);
     $40 = at$all$top(v$d);
     $41 = place("if"); $42 = (int32_t)sizeof "if" - 1;
     f$rows_left($38, $39, $41, $42, $40);
     L11:;
-    check(v$d, n$all, "all", 4154);
+    check(v$d, n$all, "all", 4426);
     $43 = at$all$end(v$d);
     f$put_label($43);
     f$end_rows();
     at$my$values((0)) = v$v;
     f$push((1), v$total, (0), (0), (0), v$type);
-    return;
+    return ;
 }
 
-static void f$where_ahead(void)
+static int32_t f$where_ahead(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -19675,25 +21229,25 @@ static void f$where_ahead(void)
     v$is_done = do_mov((0));
     L1:;
     if (v$is_done) goto L2;
-    check(v$t, n$tokens, "tokens", 4166);
+    check(v$t, n$tokens, "tokens", 4438);
     $2 = at$tokens$kind(v$t);
     $3 = do_eq($2, (2));
     $4 = do_mov($3);
     if (!$4) goto L3;
-    check(v$t, n$tokens, "tokens", 4166);
+    check(v$t, n$tokens, "tokens", 4438);
     $5 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 4166);
+    check(v$t, n$tokens, "tokens", 4438);
     $6 = at$tokens$length(v$t);
-    inside_part($5, $6, n$source, "source", 4166); $7 = place(m$source + $5); $8 = $6;
+    inside_part($5, $6, n$source, "source", 4438); $7 = place(m$source + $5); $8 = $6;
     $9 = place("where"); $10 = (int32_t)sizeof "where" - 1;
     $11 = do_sametext($7, $8, $9, $10);
     $12 = do_mov($11);
     if ($12) goto L4;
-    check(v$t, n$tokens, "tokens", 4166);
+    check(v$t, n$tokens, "tokens", 4438);
     $13 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 4166);
+    check(v$t, n$tokens, "tokens", 4438);
     $14 = at$tokens$length(v$t);
-    inside_part($13, $14, n$source, "source", 4166); $15 = place(m$source + $13); $16 = $14;
+    inside_part($13, $14, n$source, "source", 4438); $15 = place(m$source + $13); $16 = $14;
     $17 = place("named"); $18 = (int32_t)sizeof "named" - 1;
     $19 = do_sametext($15, $16, $17, $18);
     $12 = do_mov($19);
@@ -19706,20 +21260,20 @@ static void f$where_ahead(void)
     $20 = do_le((0), v$found);
     $21 = do_mov($20);
     if ($21) goto L6;
-    check(v$t, n$tokens, "tokens", 4167);
+    check(v$t, n$tokens, "tokens", 4439);
     $22 = at$tokens$kind(v$t);
     $23 = do_eq($22, (7));
     $21 = do_mov($23);
     L6:;
     $24 = do_mov($21);
     if ($24) goto L7;
-    check(v$t, n$tokens, "tokens", 4167);
+    check(v$t, n$tokens, "tokens", 4439);
     $25 = at$tokens$kind(v$t);
     $26 = do_eq($25, (8));
     $24 = do_mov($26);
     L7:;
     v$is_done = do_mov($24);
-    check(v$t, n$tokens, "tokens", 4168);
+    check(v$t, n$tokens, "tokens", 4440);
     $27 = at$tokens$kind(v$t);
     $28 = do_eq($27, (7));
     $29 = do_mov($28);
@@ -19730,7 +21284,7 @@ static void f$where_ahead(void)
     if (!$29) goto L9;
     $31 = do_sub(v$t, (1));
     v$before = do_mov($31);
-    f$is_open_end(v$before); $32 = r$is_open_end$0;
+    $32 = f$is_open_end(v$before);
     $33 = do_not($32);
     v$is_done = do_mov($33);
     L9:;
@@ -19741,10 +21295,10 @@ static void f$where_ahead(void)
     L10:;
     goto L1;
     L2:;
-    r$where_ahead$0 = v$found; return;
+    return v$found;
 }
 
-static void f$line_is_about(int32_t v$g)
+static int32_t f$line_is_about(int32_t v$g)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -19774,27 +21328,27 @@ static void f$line_is_about(int32_t v$g)
     v$is_done = do_mov((0));
     L1:;
     if (v$is_done) goto L2;
-    f$everybody_at(v$t); $2 = r$everybody_at$0;
+    $2 = f$everybody_at(v$t);
     $3 = do_eq($2, v$g);
     if (!$3) goto L3;
     v$found = do_mov((1));
     L3:;
     $4 = do_mov(v$found);
     if ($4) goto L4;
-    check(v$t, n$tokens, "tokens", 4183);
+    check(v$t, n$tokens, "tokens", 4455);
     $5 = at$tokens$kind(v$t);
     $6 = do_eq($5, (7));
     $4 = do_mov($6);
     L4:;
     $7 = do_mov($4);
     if ($7) goto L5;
-    check(v$t, n$tokens, "tokens", 4183);
+    check(v$t, n$tokens, "tokens", 4455);
     $8 = at$tokens$kind(v$t);
     $9 = do_eq($8, (8));
     $7 = do_mov($9);
     L5:;
     v$is_done = do_mov($7);
-    check(v$t, n$tokens, "tokens", 4184);
+    check(v$t, n$tokens, "tokens", 4456);
     $10 = at$tokens$kind(v$t);
     $11 = do_eq($10, (7));
     $12 = do_mov($11);
@@ -19805,7 +21359,7 @@ static void f$line_is_about(int32_t v$g)
     if (!$12) goto L7;
     $14 = do_sub(v$t, (1));
     v$before = do_mov($14);
-    f$is_open_end(v$before); $15 = r$is_open_end$0;
+    $15 = f$is_open_end(v$before);
     $16 = do_not($15);
     v$is_done = do_mov($16);
     L7:;
@@ -19816,10 +21370,10 @@ static void f$line_is_about(int32_t v$g)
     L8:;
     goto L1;
     L2:;
-    r$line_is_about$0 = v$found; return;
+    return v$found;
 }
 
-static void f$is_touching_ahead(void)
+static int32_t f$is_touching_ahead(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -19835,18 +21389,18 @@ static void f$is_touching_ahead(void)
     v$t = do_mov($1);
     v$found = do_mov((0));
     L1:;
-    check(v$t, n$tokens, "tokens", 4197);
+    check(v$t, n$tokens, "tokens", 4469);
     $2 = at$tokens$kind(v$t);
     $3 = do_eq($2, (7));
     $4 = do_mov($3);
     if ($4) goto L3;
-    check(v$t, n$tokens, "tokens", 4197);
+    check(v$t, n$tokens, "tokens", 4469);
     $5 = at$tokens$kind(v$t);
     $6 = do_eq($5, (8));
     $4 = do_mov($6);
     L3:;
     if ($4) goto L2;
-    f$is_touching_at(v$t); $7 = r$is_touching_at$0;
+    $7 = f$is_touching_at(v$t);
     if (!$7) goto L4;
     v$found = do_mov((1));
     L4:;
@@ -19854,7 +21408,7 @@ static void f$is_touching_ahead(void)
     v$t = do_mov($8);
     goto L1;
     L2:;
-    r$is_touching_ahead$0 = v$found; return;
+    return v$found;
 }
 
 static void f$asks_touching(int32_t v$g)
@@ -19864,14 +21418,14 @@ static void f$asks_touching(int32_t v$g)
     int32_t $3 = 0;
     int32_t v$found = 0;
     at$my$one_by_one((0)) = (0);
-    f$is_touching_ahead(); $1 = r$is_touching_ahead$0;
+    $1 = f$is_touching_ahead();
     v$found = do_mov($1);
     if (!v$found) goto L1;
     $2 = place("touch_search_"); $3 = (int32_t)sizeof "touch_search_" - 1;
     f$do_touch($2, $3, v$g, (-1));
     at$my$one_by_one((0)) = (1);
     L1:;
-    return;
+    return ;
 }
 
 static void f$assign_all(void)
@@ -20057,14 +21611,14 @@ static void f$assign_all(void)
     $1 = at$aim$which((0));
     v$g = do_mov($1);
     f$will_change(v$g);
-    f$where_ahead(); $2 = r$where_ahead$0;
+    $2 = f$where_ahead();
     v$question = do_mov($2);
     f$asks_touching(v$g);
     f$begin_rows(v$g);
     $3 = at$my$depth((0));
     $4 = do_sub($3, (1));
     v$d = do_mov($4);
-    check(v$d, n$all, "all", 4223);
+    check(v$d, n$all, "all", 4495);
     $5 = at$all$row(v$d);
     v$row = do_mov($5);
     $6 = n$news;
@@ -20072,7 +21626,7 @@ static void f$assign_all(void)
     v$fresh = do_mov($7);
     $8 = do_mov(v$fresh);
     $9 = do_mov(v$g);
-    full(1, n$news, room$news, "news", 4225); at$news$number(n$news) = $8; at$news$group(n$news) = $9; n$news++;
+    full(1, n$news, room$news, "news", 4497); at$news$number(n$news) = $8; at$news$group(n$news) = $9; n$news++;
     $10 = at$my$one_by_one((0));
     v$is_slow = do_mov($10);
     if (!v$is_slow) goto L2;
@@ -20080,10 +21634,10 @@ static void f$assign_all(void)
     $11 = place("mov 0"); $12 = (int32_t)sizeof "mov 0" - 1;
     f$say($11, $12);
     f$end_row();
-    check(v$d, n$all, "all", 4232);
+    check(v$d, n$all, "all", 4504);
     $13 = at$all$top(v$d);
     f$put_label($13);
-    check(v$d, n$all, "all", 4233);
+    check(v$d, n$all, "all", 4505);
     $14 = at$all$end(v$d);
     $15 = place("unless"); $16 = (int32_t)sizeof "unless" - 1;
     f$rows_left(v$row, v$g, $15, $16, $14);
@@ -20095,14 +21649,14 @@ static void f$assign_all(void)
     f$say_group(v$g);
     $19 = place(" "); $20 = (int32_t)sizeof " " - 1;
     f$say($19, $20);
-    check(v$d, n$all, "all", 4240);
+    check(v$d, n$all, "all", 4512);
     $21 = at$all$end(v$d);
     f$say_label($21);
     f$end_row();
     L1:;
-    check(v$d, n$all, "all", 4244);
+    check(v$d, n$all, "all", 4516);
     $22 = at$all$start(v$d);
-    check(v$d, n$all, "all", 4244);
+    check(v$d, n$all, "all", 4516);
     $23 = at$all$length(v$d);
     f$get_row($22, $23, v$g, v$row);
     $24 = at$my$at((0));
@@ -20110,18 +21664,18 @@ static void f$assign_all(void)
     $25 = do_le((0), v$question);
     if (!$25) goto L3;
     at$my$at((0)) = v$question;
-    check(v$d, n$all, "all", 4248);
+    check(v$d, n$all, "all", 4520);
     $26 = at$all$start(v$d);
-    check(v$d, n$all, "all", 4248);
+    check(v$d, n$all, "all", 4520);
     $27 = at$all$length(v$d);
-    check(v$d, n$all, "all", 4248);
+    check(v$d, n$all, "all", 4520);
     $28 = at$all$after(v$d);
     f$ask_named(v$g, $26, $27, $28);
-    check(v$d, n$all, "all", 4249);
+    check(v$d, n$all, "all", 4521);
     $29 = at$all$start(v$d);
-    check(v$d, n$all, "all", 4249);
+    check(v$d, n$all, "all", 4521);
     $30 = at$all$length(v$d);
-    check(v$d, n$all, "all", 4249);
+    check(v$d, n$all, "all", 4521);
     $31 = at$all$after(v$d);
     f$ask_where(v$g, $29, $30, $31);
     L3:;
@@ -20166,9 +21720,9 @@ static void f$assign_all(void)
     v$kept$column = do_mov($49);
     v$kept$number = do_mov($50);
     v$kept$whole = do_mov($51);
-    check(v$d, n$all, "all", 4261);
+    check(v$d, n$all, "all", 4533);
     $52 = at$all$start(v$d);
-    check(v$d, n$all, "all", 4261);
+    check(v$d, n$all, "all", 4533);
     $53 = at$all$length(v$d);
     $54 = at$aim$field((0));
     $55 = at$aim$field_length((0));
@@ -20214,9 +21768,9 @@ static void f$assign_all(void)
     at$aim$number((0)) = v$kept$number;
     at$aim$whole((0)) = v$kept$whole;
     L6:;
-    check(v$d, n$all, "all", 4267);
+    check(v$d, n$all, "all", 4539);
     $72 = at$all$start(v$d);
-    check(v$d, n$all, "all", 4267);
+    check(v$d, n$all, "all", 4539);
     $73 = at$all$length(v$d);
     $74 = at$aim$field((0));
     $75 = at$aim$field_length((0));
@@ -20255,28 +21809,28 @@ static void f$assign_all(void)
     $92 = do_mov($94);
     L9:;
     if (!$92) goto L10;
-    check(v$d, n$all, "all", 4269);
+    check(v$d, n$all, "all", 4541);
     $95 = at$all$start(v$d);
-    check(v$d, n$all, "all", 4269);
+    check(v$d, n$all, "all", 4541);
     $96 = at$all$length(v$d);
     f$move_to($95, $96, (0), (0));
     goto L8;
     L10:;
-    check(v$d, n$all, "all", 4270);
+    check(v$d, n$all, "all", 4542);
     $97 = at$all$start(v$d);
-    check(v$d, n$all, "all", 4270);
+    check(v$d, n$all, "all", 4542);
     $98 = at$all$length(v$d);
     $99 = at$aim$field((0));
     $100 = at$aim$field_length((0));
     f$move_to($97, $98, $99, $100);
     L8:;
     L7:;
-    check(v$d, n$all, "all", 4272);
+    check(v$d, n$all, "all", 4544);
     $101 = at$all$after(v$d);
     f$put_label($101);
     $102 = do_mov((0));
     $104 = at$aim$type((0));
-    f$width($104); $105 = r$width$0;
+    $105 = f$width($104);
     $103 = do_mov($105);
     $106 = do_lt($102, $103);
     if (!$106) goto L12;
@@ -20291,9 +21845,9 @@ static void f$assign_all(void)
     f$say_number(v$row);
     $111 = place(" "); $112 = (int32_t)sizeof " " - 1;
     f$say($111, $112);
-    check(v$d, n$all, "all", 4280);
+    check(v$d, n$all, "all", 4552);
     $113 = at$all$start(v$d);
-    check(v$d, n$all, "all", 4280);
+    check(v$d, n$all, "all", 4552);
     $114 = at$all$length(v$d);
     f$say_part($113, $114);
     f$say_aim(v$k);
@@ -20304,17 +21858,17 @@ static void f$assign_all(void)
     L12:;
     if (!v$is_slow) goto L14;
     f$one_more(v$row);
-    check(v$d, n$all, "all", 4287);
+    check(v$d, n$all, "all", 4559);
     $116 = at$all$top(v$d);
     f$go($116);
-    check(v$d, n$all, "all", 4288);
+    check(v$d, n$all, "all", 4560);
     $117 = at$all$end(v$d);
     f$put_label($117);
     goto L13;
     L14:;
     $118 = place("    done "); $119 = (int32_t)sizeof "    done " - 1;
     f$say($118, $119);
-    check(v$d, n$all, "all", 4292);
+    check(v$d, n$all, "all", 4564);
     $120 = at$all$end(v$d);
     f$say_label($120);
     f$end_row();
@@ -20337,7 +21891,7 @@ static void f$assign_all(void)
     f$end_row();
     $130 = do_mov((0));
     $132 = at$aim$type((0));
-    f$width($132); $133 = r$width$0;
+    $133 = f$width($132);
     $131 = do_mov($133);
     $134 = do_lt($130, $131);
     if (!$134) goto L16;
@@ -20380,7 +21934,7 @@ static void f$assign_all(void)
     $157 = at$my$labels((0));
     f$say_label($157);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$say_aim(int32_t v$k)
@@ -20418,7 +21972,7 @@ static void f$say_aim(int32_t v$k)
     $12 = at$aim$type((0));
     f$say_part_of($12, v$k);
     L1:;
-    return;
+    return ;
 }
 
 static void f$do_remove(void)
@@ -20502,14 +22056,14 @@ static void f$do_remove(void)
     v$g = do_mov($1);
     f$will_change(v$g);
     f$will_shrink(v$g);
-    f$is_touching_ahead(); $2 = r$is_touching_ahead$0;
+    $2 = f$is_touching_ahead();
     if (!$2) goto L1;
     $3 = place("put what you want to know about touching in a field first, then use that after where"); $4 = (int32_t)sizeof "put what you want to know about touching in a field first, then use that after where" - 1;
     f$wrong($3, $4);
     L1:;
     $5 = do_le((0), v$g);
     if (!$5) goto L2;
-    check(v$g, n$groups, "groups", 4350);
+    check(v$g, n$groups, "groups", 4622);
     $6 = at$groups$is_single(v$g);
     if (!$6) goto L3;
     $7 = place("there is only one of this"); $8 = (int32_t)sizeof "there is only one of this" - 1;
@@ -20517,12 +22071,12 @@ static void f$do_remove(void)
     L3:;
     L2:;
     $9 = place("where"); $10 = (int32_t)sizeof "where" - 1;
-    f$is_here($9, $10); $11 = r$is_here$0;
+    $11 = f$is_here($9, $10);
     $12 = do_not($11);
     $13 = do_mov($12);
     if (!$13) goto L4;
     $14 = place("named"); $15 = (int32_t)sizeof "named" - 1;
-    f$is_here($14, $15); $16 = r$is_here$0;
+    $16 = f$is_here($14, $15);
     $17 = do_not($16);
     $13 = do_mov($17);
     L4:;
@@ -20538,7 +22092,7 @@ static void f$do_remove(void)
     $22 = at$my$depth((0));
     $23 = do_sub($22, (1));
     v$d = do_mov($23);
-    check(v$d, n$all, "all", 4356);
+    check(v$d, n$all, "all", 4628);
     $24 = at$all$row(v$d);
     v$row = do_mov($24);
     f$new_labels((1));
@@ -20552,38 +22106,38 @@ static void f$do_remove(void)
     $28 = place("mov 0"); $29 = (int32_t)sizeof "mov 0" - 1;
     f$say($28, $29);
     f$end_row();
-    check(v$d, n$all, "all", 4365);
+    check(v$d, n$all, "all", 4637);
     $30 = at$all$end(v$d);
     $31 = place("unless"); $32 = (int32_t)sizeof "unless" - 1;
     f$rows_left(v$row, v$g, $31, $32, $30);
-    check(v$d, n$all, "all", 4366);
+    check(v$d, n$all, "all", 4638);
     $33 = at$all$top(v$d);
     f$put_label($33);
-    check(v$d, n$all, "all", 4367);
+    check(v$d, n$all, "all", 4639);
     $34 = at$all$start(v$d);
-    check(v$d, n$all, "all", 4367);
+    check(v$d, n$all, "all", 4639);
     $35 = at$all$length(v$d);
     f$get_row($34, $35, v$g, v$row);
-    check(v$d, n$all, "all", 4368);
+    check(v$d, n$all, "all", 4640);
     $36 = at$all$start(v$d);
-    check(v$d, n$all, "all", 4368);
+    check(v$d, n$all, "all", 4640);
     $37 = at$all$length(v$d);
     f$ask_named(v$g, $36, $37, v$stays);
-    check(v$d, n$all, "all", 4369);
+    check(v$d, n$all, "all", 4641);
     $38 = at$all$start(v$d);
-    check(v$d, n$all, "all", 4369);
+    check(v$d, n$all, "all", 4641);
     $39 = at$all$length(v$d);
     f$ask_where(v$g, $38, $39, v$stays);
-    check(v$d, n$all, "all", 4370);
+    check(v$d, n$all, "all", 4642);
     $40 = at$all$after(v$d);
     f$go($40);
     f$put_label(v$stays);
     $41 = do_le((0), v$g);
     if (!$41) goto L6;
     $42 = do_mov((0));
-    check(v$g, n$groups, "groups", 4372);
+    check(v$g, n$groups, "groups", 4644);
     $44 = at$groups$type(v$g);
-    f$width($44); $45 = r$width$0;
+    $45 = f$width($44);
     $43 = do_mov($45);
     $46 = do_lt($42, $43);
     if (!$46) goto L8;
@@ -20597,12 +22151,12 @@ static void f$do_remove(void)
     f$say_number(v$kept);
     $51 = place(" "); $52 = (int32_t)sizeof " " - 1;
     f$say($51, $52);
-    check(v$d, n$all, "all", 4378);
+    check(v$d, n$all, "all", 4650);
     $53 = at$all$start(v$d);
-    check(v$d, n$all, "all", 4378);
+    check(v$d, n$all, "all", 4650);
     $54 = at$all$length(v$d);
     f$say_part($53, $54);
-    check(v$g, n$groups, "groups", 4379);
+    check(v$g, n$groups, "groups", 4651);
     $55 = at$groups$type(v$g);
     f$say_part_of($55, v$k);
     f$end_row();
@@ -20612,15 +22166,15 @@ static void f$do_remove(void)
     L8:;
     L6:;
     f$one_more(v$kept);
-    check(v$d, n$all, "all", 4383);
+    check(v$d, n$all, "all", 4655);
     $57 = at$all$after(v$d);
     f$put_label($57);
     f$one_more(v$row);
-    check(v$d, n$all, "all", 4385);
+    check(v$d, n$all, "all", 4657);
     $58 = at$all$top(v$d);
     $59 = place("if"); $60 = (int32_t)sizeof "if" - 1;
     f$rows_left(v$row, v$g, $59, $60, $58);
-    check(v$d, n$all, "all", 4386);
+    check(v$d, n$all, "all", 4658);
     $61 = at$all$end(v$d);
     f$put_label($61);
     f$end_rows();
@@ -20634,7 +22188,7 @@ static void f$do_remove(void)
     f$say($65, $66);
     f$say_number(v$kept);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$begin_find(void)
@@ -20764,7 +22318,7 @@ static void f$begin_find(void)
     f$forward();
     v$place = do_mov((-1));
     $6 = place("at"); $7 = (int32_t)sizeof "at" - 1;
-    f$is_here($6, $7); $8 = r$is_here$0;
+    $8 = f$is_here($6, $7);
     if (!$8) goto L1;
     f$forward();
     $9 = at$my$at((0));
@@ -20810,22 +22364,22 @@ static void f$begin_find(void)
     $29 = place("unless"); $30 = (int32_t)sizeof "unless" - 1;
     f$rows_left(v$row, v$g, $29, $30, v$missing);
     f$put_label(v$top);
-    check(v$item, n$tokens, "tokens", 4433);
+    check(v$item, n$tokens, "tokens", 4705);
     $31 = at$tokens$start(v$item);
     v$start = do_mov($31);
-    check(v$item, n$tokens, "tokens", 4434);
+    check(v$item, n$tokens, "tokens", 4706);
     $32 = at$tokens$length(v$item);
     v$length = do_mov($32);
     $33 = do_le((0), v$g);
     if (!$33) goto L2;
-    f$type_of_item(v$g, v$bound); $34 = r$type_of_item$0;
+    $34 = f$type_of_item(v$g, v$bound);
     f$new_local(v$start, v$length, $34);
     L2:;
     $35 = do_le((0), v$place);
     if (!$35) goto L3;
-    check(v$place, n$tokens, "tokens", 4436);
+    check(v$place, n$tokens, "tokens", 4708);
     $36 = at$tokens$start(v$place);
-    check(v$place, n$tokens, "tokens", 4436);
+    check(v$place, n$tokens, "tokens", 4708);
     $37 = at$tokens$length(v$place);
     f$new_local($36, $37, (1));
     L3:;
@@ -20840,11 +22394,11 @@ static void f$begin_find(void)
     f$ask_named(v$g, v$start, v$length, v$after);
     f$ask_where(v$g, v$start, v$length, v$after);
     $40 = place("nearest"); $41 = (int32_t)sizeof "nearest" - 1;
-    f$is_here($40, $41); $42 = r$is_here$0;
+    $42 = f$is_here($40, $41);
     v$has_nearest = do_mov($42);
     if (!v$has_nearest) goto L7;
     $43 = place("to"); $44 = (int32_t)sizeof "to" - 1;
-    f$is_next($43, $44); $45 = r$is_next$0;
+    $45 = f$is_next($43, $44);
     if (!$45) goto L9;
     f$ask_near(v$g, v$start, v$length, v$after);
     goto L8;
@@ -20954,7 +22508,7 @@ static void f$begin_find(void)
     L13:;
     $94 = place("{"); $95 = (int32_t)sizeof "{" - 1;
     f$expect($94, $95);
-    return;
+    return ;
 }
 
 static void f$say_place_is(int32_t v$place, int32_t v$row)
@@ -20964,16 +22518,16 @@ static void f$say_place_is(int32_t v$place, int32_t v$row)
     int32_t $3 = 0;
     int32_t $4 = 0;
     f$begin_row();
-    check(v$place, n$tokens, "tokens", 4520);
+    check(v$place, n$tokens, "tokens", 4792);
     $1 = at$tokens$start(v$place);
-    check(v$place, n$tokens, "tokens", 4520);
+    check(v$place, n$tokens, "tokens", 4792);
     $2 = at$tokens$length(v$place);
     f$say_part($1, $2);
     $3 = place(" = mov %"); $4 = (int32_t)sizeof " = mov %" - 1;
     f$say($3, $4);
     f$say_number(v$row);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$assign(void)
@@ -21035,7 +22589,7 @@ static void f$assign(void)
     $1 = at$my$at((0));
     f$can_have_name($1);
     $2 = place("."); $3 = (int32_t)sizeof "." - 1;
-    f$is_next($2, $3); $4 = r$is_next$0;
+    $4 = f$is_next($2, $3);
     $5 = do_not($4);
     v$file_is_mine = do_mov($5);
     f$read_path();
@@ -21067,7 +22621,7 @@ static void f$assign(void)
     if (!$18) goto L1;
     $19 = at$aim$field((0));
     $20 = at$aim$field_length((0));
-    f$local_at($19, $20); $21 = r$local_at$0;
+    $21 = f$local_at($19, $20);
     $22 = do_le((0), $21);
     $18 = do_mov($22);
     L1:;
@@ -21088,7 +22642,7 @@ static void f$assign(void)
     $32 = at$my$file((0));
     $33 = at$aim$row_start((0));
     $34 = at$aim$row_length((0));
-    f$constant_in($32, $33, $34); $35 = r$constant_in$0;
+    $35 = f$constant_in($32, $33, $34);
     $36 = do_lt($35, (0));
     $31 = do_mov($36);
     L4:;
@@ -21115,14 +22669,14 @@ static void f$assign(void)
     $46 = do_lt((0), $45);
     $47 = do_mov($46);
     if ($47) goto L9;
-    f$where_ahead(); $48 = r$where_ahead$0;
+    $48 = f$where_ahead();
     $49 = do_le((0), $48);
     $47 = do_mov($49);
     L9:;
     $50 = do_mov($47);
     if ($50) goto L10;
     $51 = at$aim$which((0));
-    f$line_is_about($51); $52 = r$line_is_about$0;
+    $52 = f$line_is_about($51);
     $50 = do_mov($52);
     L10:;
     v$is_all = do_mov($50);
@@ -21133,7 +22687,7 @@ static void f$assign(void)
     L12:;
     f$assign_one();
     L11:;
-    return;
+    return ;
 }
 
 static void f$change_part(void)
@@ -21235,7 +22789,7 @@ static void f$change_part(void)
     v$keep = do_mov($5);
     $6 = do_mov((0));
     $8 = at$aim$type((0));
-    f$width($8); $9 = r$width$0;
+    $9 = f$width($8);
     $7 = do_mov($9);
     $10 = do_lt($6, $7);
     if (!$10) goto L2;
@@ -21271,17 +22825,17 @@ static void f$change_part(void)
     at$here$type((0)) = v$type;
     at$my$values((0)) = (0);
     f$push_path();
-    f$width(v$type); $23 = r$width$0;
+    $23 = f$width(v$type);
     v$size = do_mov($23);
-    f$part_type(v$type); $24 = r$part_type$0;
-    f$width($24); $25 = r$width$0;
+    $24 = f$part_type(v$type);
+    $25 = f$width($24);
     v$high = do_mov($25);
     $26 = place("    inside "); $27 = (int32_t)sizeof "    inside " - 1;
     f$say($26, $27);
     f$say_which(v$column);
     $28 = place(" "); $29 = (int32_t)sizeof " " - 1;
     f$say($28, $29);
-    $30 = do_div(v$size, v$high, 4560);
+    $30 = do_div(v$size, v$high, 4832);
     f$say_number($30);
     $31 = place(" "); $32 = (int32_t)sizeof " " - 1;
     f$say($31, $32);
@@ -21318,10 +22872,10 @@ static void f$change_part(void)
     f$say_which(v$column);
     $50 = place(" "); $51 = (int32_t)sizeof " " - 1;
     f$say($50, $51);
-    $52 = do_div(v$k, v$high, 4578);
+    $52 = do_div(v$k, v$high, 4850);
     f$say_number($52);
     f$end_row();
-    $53 = do_rest(v$k, v$high, 4580);
+    $53 = do_rest(v$k, v$high, 4852);
     $54 = do_add(v$keep, $53);
     v$from = do_mov($54);
     $55 = do_ne(v$number, (0));
@@ -21337,7 +22891,7 @@ static void f$change_part(void)
     f$say_which(v$number);
     $61 = place(" "); $62 = (int32_t)sizeof " " - 1;
     f$say($61, $62);
-    $63 = do_rest(v$k, v$high, 4588);
+    $63 = do_rest(v$k, v$high, 4860);
     f$say_number($63);
     f$end_row();
     $64 = at$my$steps((0));
@@ -21367,7 +22921,7 @@ static void f$change_part(void)
     f$push((1), v$first, (0), (0), (0), v$type);
     at$aim$type((0)) = v$type;
     at$aim$column((0)) = (0);
-    return;
+    return ;
 }
 
 static void f$assign_one(void)
@@ -21482,20 +23036,20 @@ static void f$assign_one(void)
     $9 = at$aim$leads((0));
     $10 = do_eq($9, (0));
     if (!$10) goto L5;
-    check((0), n$values, "values", 4615);
+    check((0), n$values, "values", 4887);
     $11 = at$values$form((0));
     $12 = do_eq($11, (5));
     if (!$12) goto L6;
     f$fit((0), (5));
     L6:;
-    check((0), n$values, "values", 4616);
+    check((0), n$values, "values", 4888);
     $13 = at$values$type((0));
     $14 = do_eq($13, (0));
     if (!$14) goto L7;
     $15 = place("this function gives nothing back"); $16 = (int32_t)sizeof "this function gives nothing back" - 1;
     f$wrong($15, $16);
     L7:;
-    check((0), n$values, "values", 4617);
+    check((0), n$values, "values", 4889);
     $17 = at$values$type((0));
     $18 = do_eq($17, (5));
     if (!$18) goto L8;
@@ -21504,13 +23058,13 @@ static void f$assign_one(void)
     L8:;
     $21 = at$aim$row_start((0));
     $22 = at$aim$row_length((0));
-    check((0), n$values, "values", 4618);
+    check((0), n$values, "values", 4890);
     $23 = at$values$type((0));
     f$new_local($21, $22, $23);
     f$open_local();
     $24 = at$aim$row_start((0));
     $25 = at$aim$row_length((0));
-    check((0), n$values, "values", 4620);
+    check((0), n$values, "values", 4892);
     $26 = at$values$type((0));
     f$keep_part_of_story($24, $25, $26);
     $27 = at$aim$row_start((0));
@@ -21584,7 +23138,7 @@ static void f$assign_one(void)
     L11:;
     $63 = do_mov((0));
     $65 = at$aim$type((0));
-    f$width($65); $66 = r$width$0;
+    $66 = f$width($65);
     $64 = do_mov($66);
     $67 = do_lt($63, $64);
     if (!$67) goto L13;
@@ -21627,7 +23181,7 @@ static void f$assign_one(void)
     f$end_row();
     L16:;
     L4:;
-    return;
+    return ;
 }
 
 static void f$begin_case(int32_t v$kind, int32_t v$end)
@@ -21648,7 +23202,7 @@ static void f$begin_case(int32_t v$kind, int32_t v$end)
     f$open(v$kind, (0), $4, v$end, (0));
     $5 = place("{"); $6 = (int32_t)sizeof "{" - 1;
     f$expect($5, $6);
-    return;
+    return ;
 }
 
 static void f$begin_repeat(void)
@@ -21681,7 +23235,7 @@ static void f$begin_repeat(void)
     f$open((6), v$top, (0), v$end, (0));
     $8 = place("{"); $9 = (int32_t)sizeof "{" - 1;
     f$expect($8, $9);
-    return;
+    return ;
 }
 
 static void f$begin_count(void)
@@ -21765,7 +23319,7 @@ static void f$begin_count(void)
     v$end = do_mov($9);
     at$my$values((0)) = (0);
     $10 = place("from"); $11 = (int32_t)sizeof "from" - 1;
-    f$is_here($10, $11); $12 = r$is_here$0;
+    $12 = f$is_here($10, $11);
     if (!$12) goto L2;
     f$forward();
     f$expression();
@@ -21773,7 +23327,7 @@ static void f$begin_count(void)
     goto L1;
     L2:;
     $13 = place("to"); $14 = (int32_t)sizeof "to" - 1;
-    f$is_here($13, $14); $15 = r$is_here$0;
+    $15 = f$is_here($13, $14);
     if (!$15) goto L3;
     $16 = place("say where it begins and ends, like: count i from 1 to 4, or: count i below 4, which begins at 0"); $17 = (int32_t)sizeof "say where it begins and ends, like: count i from 1 to 4, or: count i below 4, which begins at 0" - 1;
     f$wrong($16, $17);
@@ -21789,13 +23343,13 @@ static void f$begin_count(void)
     f$say_all((0));
     f$end_row();
     $22 = place("below"); $23 = (int32_t)sizeof "below" - 1;
-    f$is_here($22, $23); $24 = r$is_here$0;
+    $24 = f$is_here($22, $23);
     v$is_below = do_mov($24);
     $25 = do_not(v$is_below);
     $26 = do_mov($25);
     if (!$26) goto L4;
     $27 = place("to"); $28 = (int32_t)sizeof "to" - 1;
-    f$is_here($27, $28); $29 = r$is_here$0;
+    $29 = f$is_here($27, $28);
     $30 = do_not($29);
     $26 = do_mov($30);
     L4:;
@@ -21831,21 +23385,21 @@ static void f$begin_count(void)
     $43 = at$my$blocks((0));
     $44 = do_sub($43, (1));
     v$b = do_mov($44);
-    check(v$b, n$blocks, "blocks", 4736);
+    check(v$b, n$blocks, "blocks", 5008);
     at$blocks$n1(v$b) = v$at;
-    check(v$b, n$blocks, "blocks", 4737);
+    check(v$b, n$blocks, "blocks", 5009);
     at$blocks$n2(v$b) = v$last;
-    check(v$b, n$blocks, "blocks", 4738);
+    check(v$b, n$blocks, "blocks", 5010);
     at$blocks$is_below(v$b) = v$is_below;
-    check(v$t, n$tokens, "tokens", 4739);
+    check(v$t, n$tokens, "tokens", 5011);
     $45 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 4739);
+    check(v$t, n$tokens, "tokens", 5011);
     $46 = at$tokens$length(v$t);
     f$new_local($45, $46, (1));
     f$begin_row();
-    check(v$t, n$tokens, "tokens", 4741);
+    check(v$t, n$tokens, "tokens", 5013);
     $47 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 4741);
+    check(v$t, n$tokens, "tokens", 5013);
     $48 = at$tokens$length(v$t);
     f$say_part($47, $48);
     $49 = place(" = mov %"); $50 = (int32_t)sizeof " = mov %" - 1;
@@ -21854,7 +23408,7 @@ static void f$begin_count(void)
     f$end_row();
     $51 = place("{"); $52 = (int32_t)sizeof "{" - 1;
     f$expect($51, $52);
-    return;
+    return ;
 }
 
 static void f$count_and_go(int32_t v$row, int32_t v$g, int32_t v$how$start, int32_t v$how$count, int32_t v$label)
@@ -21891,7 +23445,7 @@ static void f$count_and_go(int32_t v$row, int32_t v$g, int32_t v$how$start, int3
     $9 = place("lt"); $10 = (int32_t)sizeof "lt" - 1;
     f$two_to_one($9, $10, (3), (0));
     f$jump(v$how$start, v$how$count, v$label);
-    return;
+    return ;
 }
 
 static void f$begin_last(void)
@@ -21972,7 +23526,7 @@ static void f$begin_last(void)
     at$my$steps((0)) = v$is_there;
     $13 = do_le((0), v$g);
     if (!$13) goto L1;
-    check(v$g, n$groups, "groups", 4785);
+    check(v$g, n$groups, "groups", 5057);
     $14 = at$groups$is_room(v$g);
     $15 = do_not($14);
     if (!$15) goto L2;
@@ -22007,12 +23561,12 @@ static void f$begin_last(void)
     f$open((11), (0), v$after, v$end, (0));
     $30 = do_le((0), v$g);
     if (!$30) goto L3;
-    check(v$g, n$groups, "groups", 4807);
+    check(v$g, n$groups, "groups", 5079);
     $31 = at$groups$type(v$g);
     v$type = do_mov($31);
-    check(v$item, n$tokens, "tokens", 4808);
+    check(v$item, n$tokens, "tokens", 5080);
     $32 = at$tokens$start(v$item);
-    check(v$item, n$tokens, "tokens", 4808);
+    check(v$item, n$tokens, "tokens", 5080);
     $33 = at$tokens$length(v$item);
     f$new_local($32, $33, v$type);
     f$get_item(v$item, v$g, v$type, v$row);
@@ -22026,7 +23580,7 @@ static void f$begin_last(void)
     L3:;
     $38 = place("{"); $39 = (int32_t)sizeof "{" - 1;
     f$expect($38, $39);
-    return;
+    return ;
 }
 
 static void f$say_register(int32_t v$row)
@@ -22040,7 +23594,7 @@ static void f$say_register(int32_t v$row)
     f$say_number(v$row);
     $3 = place(" = "); $4 = (int32_t)sizeof " = " - 1;
     f$say($3, $4);
-    return;
+    return ;
 }
 
 static void f$get_item(int32_t v$item, int32_t v$g, int32_t v$type, int32_t v$row)
@@ -22061,16 +23615,16 @@ static void f$get_item(int32_t v$item, int32_t v$g, int32_t v$type, int32_t v$ro
     int32_t $14 = 0;
     int32_t v$k = 0;
     $1 = do_mov((0));
-    f$width(v$type); $3 = r$width$0;
+    $3 = f$width(v$type);
     $2 = do_mov($3);
     $4 = do_lt($1, $2);
     if (!$4) goto L2;
     L1:;
     v$k = do_mov($1);
     f$begin_row();
-    check(v$item, n$tokens, "tokens", 4829);
+    check(v$item, n$tokens, "tokens", 5101);
     $5 = at$tokens$start(v$item);
-    check(v$item, n$tokens, "tokens", 4829);
+    check(v$item, n$tokens, "tokens", 5101);
     $6 = at$tokens$length(v$item);
     f$say_part($5, $6);
     $7 = do_le((10), v$type);
@@ -22090,7 +23644,7 @@ static void f$get_item(int32_t v$item, int32_t v$g, int32_t v$type, int32_t v$ro
     $14 = do_lt($1, $2);
     if ($14) goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$begin_order(void)
@@ -22105,7 +23659,7 @@ static void f$begin_order(void)
     $1 = place("order"); $2 = (int32_t)sizeof "order" - 1;
     f$expect($1, $2);
     $3 = place("touching"); $4 = (int32_t)sizeof "touching" - 1;
-    f$is_here($3, $4); $5 = r$is_here$0;
+    $5 = f$is_here($3, $4);
     if (!$5) goto L2;
     f$begin_pairs();
     goto L1;
@@ -22114,7 +23668,7 @@ static void f$begin_order(void)
     $6 = at$here$which((0));
     f$order_of($6);
     L1:;
-    return;
+    return ;
 }
 
 static void f$do_touch(int32_t v$job$start, int32_t v$job$count, int32_t v$g, int32_t v$row)
@@ -22151,7 +23705,7 @@ static void f$do_touch(int32_t v$job$start, int32_t v$job$count, int32_t v$g, in
     int32_t $30 = 0;
     int32_t v$f = 0;
     int32_t v$begin = 0;
-    check(v$g, n$groups, "groups", 4857);
+    check(v$g, n$groups, "groups", 5129);
     $1 = at$groups$file(v$g);
     $2 = at$my$file((0));
     $3 = do_ne($1, $2);
@@ -22162,17 +23716,17 @@ static void f$do_touch(int32_t v$job$start, int32_t v$job$count, int32_t v$g, in
     v$f = do_mov((-1));
     $6 = n$source;
     v$begin = do_mov($6);
-    full(v$job$count, n$source, room$source, "source", 4860); memmove(m$source + n$source, at_place(v$job$start), (size_t)v$job$count); n$source += v$job$count;
-    check(v$g, n$groups, "groups", 4861);
+    full(v$job$count, n$source, room$source, "source", 5132); memmove(m$source + n$source, at_place(v$job$start), (size_t)v$job$count); n$source += v$job$count;
+    check(v$g, n$groups, "groups", 5133);
     $7 = at$groups$short(v$g);
-    check(v$g, n$groups, "groups", 4861);
+    check(v$g, n$groups, "groups", 5133);
     $8 = at$groups$short_length(v$g);
-    inside_part($7, $8, n$source, "source", 4861); $9 = place(m$source + $7); $10 = $8;
-    full($10, n$source, room$source, "source", 4861); memmove(m$source + n$source, at_place($9), (size_t)$10); n$source += $10;
+    inside_part($7, $8, n$source, "source", 5133); $9 = place(m$source + $7); $10 = $8;
+    full($10, n$source, room$source, "source", 5133); memmove(m$source + n$source, at_place($9), (size_t)$10); n$source += $10;
     $11 = at$my$file((0));
     $12 = n$source;
     $13 = do_sub($12, v$begin);
-    f$function_in($11, v$begin, $13); $14 = r$function_in$0;
+    $14 = f$function_in($11, v$begin, $13);
     v$f = do_mov($14);
     $15 = do_lt(v$f, (0));
     if (!$15) goto L2;
@@ -22193,7 +23747,7 @@ static void f$do_touch(int32_t v$job$start, int32_t v$job$count, int32_t v$g, in
     $23 = at$my$function((0));
     $24 = do_mov($23);
     $25 = do_mov(v$f);
-    full(1, n$calls, room$calls, "calls", 4867); at$calls$from(n$calls) = $24; at$calls$to(n$calls) = $25; n$calls++;
+    full(1, n$calls, room$calls, "calls", 5139); at$calls$from(n$calls) = $24; at$calls$to(n$calls) = $25; n$calls++;
     L5:;
     $26 = place("    call "); $27 = (int32_t)sizeof "    call " - 1;
     f$say($26, $27);
@@ -22206,7 +23760,7 @@ static void f$do_touch(int32_t v$job$start, int32_t v$job$count, int32_t v$g, in
     L6:;
     f$end_row();
     L3:;
-    return;
+    return ;
 }
 
 static void f$mates_of(int32_t v$g)
@@ -22226,20 +23780,20 @@ static void f$mates_of(int32_t v$g)
     $1 = n$source;
     v$begin = do_mov($1);
     $2 = place("touch_mates_"); $3 = (int32_t)sizeof "touch_mates_" - 1;
-    full($3, n$source, room$source, "source", 4881); memmove(m$source + n$source, at_place($2), (size_t)$3); n$source += $3;
-    check(v$g, n$groups, "groups", 4882);
+    full($3, n$source, room$source, "source", 5153); memmove(m$source + n$source, at_place($2), (size_t)$3); n$source += $3;
+    check(v$g, n$groups, "groups", 5154);
     $4 = at$groups$short(v$g);
-    check(v$g, n$groups, "groups", 4882);
+    check(v$g, n$groups, "groups", 5154);
     $5 = at$groups$short_length(v$g);
-    inside_part($4, $5, n$source, "source", 4882); $6 = place(m$source + $4); $7 = $5;
-    full($7, n$source, room$source, "source", 4882); memmove(m$source + n$source, at_place($6), (size_t)$7); n$source += $7;
-    check(v$g, n$groups, "groups", 4883);
+    inside_part($4, $5, n$source, "source", 5154); $6 = place(m$source + $4); $7 = $5;
+    full($7, n$source, room$source, "source", 5154); memmove(m$source + n$source, at_place($6), (size_t)$7); n$source += $7;
+    check(v$g, n$groups, "groups", 5155);
     $8 = at$groups$file(v$g);
     $9 = n$source;
     $10 = do_sub($9, v$begin);
-    f$group_in($8, v$begin, $10); $11 = r$group_in$0;
+    $11 = f$group_in($8, v$begin, $10);
     at$here$which((0)) = $11;
-    return;
+    return ;
 }
 
 static void f$next_mate(int32_t v$mates, int32_t v$k, int32_t v$other, int32_t v$end)
@@ -22261,7 +23815,7 @@ static void f$next_mate(int32_t v$mates, int32_t v$k, int32_t v$other, int32_t v
     f$say_number(v$k);
     f$end_row();
     f$one_more(v$k);
-    return;
+    return ;
 }
 
 static void f$begin_pairs(void)
@@ -22399,11 +23953,11 @@ static void f$begin_pairs(void)
     $32 = at$my$blocks((0));
     $33 = do_sub($32, (1));
     v$b = do_mov($33);
-    check(v$b, n$blocks, "blocks", 4931);
+    check(v$b, n$blocks, "blocks", 5203);
     at$blocks$n1(v$b) = v$one;
-    check(v$b, n$blocks, "blocks", 4932);
+    check(v$b, n$blocks, "blocks", 5204);
     at$blocks$n2(v$b) = v$g;
-    check(v$b, n$blocks, "blocks", 4933);
+    check(v$b, n$blocks, "blocks", 5205);
     at$blocks$n3(v$b) = v$mates;
     $34 = place("as"); $35 = (int32_t)sizeof "as" - 1;
     f$expect($34, $35);
@@ -22424,32 +23978,32 @@ static void f$begin_pairs(void)
     v$item = do_mov($42);
     f$can_have_name(v$item);
     f$forward();
-    check(v$item, n$tokens, "tokens", 4944);
+    check(v$item, n$tokens, "tokens", 5216);
     $43 = at$tokens$start(v$item);
-    check(v$item, n$tokens, "tokens", 4944);
+    check(v$item, n$tokens, "tokens", 5216);
     $44 = at$tokens$length(v$item);
-    check(v$g, n$groups, "groups", 4944);
+    check(v$g, n$groups, "groups", 5216);
     $45 = at$groups$type(v$g);
     f$new_local($43, $44, $45);
-    check(v$g, n$groups, "groups", 4945);
+    check(v$g, n$groups, "groups", 5217);
     $46 = at$groups$type(v$g);
     f$get_item(v$item, v$g, $46, v$row);
     $47 = place("at"); $48 = (int32_t)sizeof "at" - 1;
-    f$is_here($47, $48); $49 = r$is_here$0;
+    $49 = f$is_here($47, $48);
     if (!$49) goto L6;
     f$forward();
     $50 = at$my$at((0));
     v$place = do_mov($50);
     f$forward();
-    check(v$place, n$tokens, "tokens", 4950);
+    check(v$place, n$tokens, "tokens", 5222);
     $51 = at$tokens$start(v$place);
-    check(v$place, n$tokens, "tokens", 4950);
+    check(v$place, n$tokens, "tokens", 5222);
     $52 = at$tokens$length(v$place);
     f$new_local($51, $52, (1));
     f$begin_row();
-    check(v$place, n$tokens, "tokens", 4952);
+    check(v$place, n$tokens, "tokens", 5224);
     $53 = at$tokens$start(v$place);
-    check(v$place, n$tokens, "tokens", 4952);
+    check(v$place, n$tokens, "tokens", 5224);
     $54 = at$tokens$length(v$place);
     f$say_part($53, $54);
     $55 = place(" = mov %"); $56 = (int32_t)sizeof " = mov %" - 1;
@@ -22464,7 +24018,7 @@ static void f$begin_pairs(void)
     $58 = place("{"); $59 = (int32_t)sizeof "{" - 1;
     f$expect($58, $59);
     L1:;
-    return;
+    return ;
 }
 
 static void f$read_others(void)
@@ -22485,7 +24039,7 @@ static void f$read_others(void)
     n$also = (0);
     L1:;
     $1 = place(","); $2 = (int32_t)sizeof "," - 1;
-    f$is_here($1, $2); $3 = r$is_here$0;
+    $3 = f$is_here($1, $2);
     $4 = do_not($3);
     if ($4) goto L2;
     f$forward();
@@ -22498,13 +24052,13 @@ static void f$read_others(void)
     $10 = do_mov($7);
     $11 = do_mov($8);
     $12 = do_mov($9);
-    full(1, n$also, room$also, "also", 4969); at$also$group(n$also) = $10; at$also$word(n$also) = $11; at$also$bound(n$also) = $12; n$also++;
+    full(1, n$also, room$also, "also", 5241); at$also$group(n$also) = $10; at$also$word(n$also) = $11; at$also$bound(n$also) = $12; n$also++;
     $13 = at$my$at((0));
     f$can_have_name($13);
     f$forward();
     goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$order_of(int32_t v$g)
@@ -22540,14 +24094,14 @@ static void f$order_of(int32_t v$g)
     f$read_others();
     v$place = do_mov((-1));
     $5 = place("at"); $6 = (int32_t)sizeof "at" - 1;
-    f$is_here($5, $6); $7 = r$is_here$0;
+    $7 = f$is_here($5, $6);
     if (!$7) goto L1;
     f$forward();
     $8 = at$my$at((0));
     v$place = do_mov($8);
     f$forward();
     L1:;
-    f$is_nearest_ahead(); $9 = r$is_nearest_ahead$0;
+    $9 = f$is_nearest_ahead();
     if (!$9) goto L3;
     f$order_by_near(v$g, v$item, v$place, (-1), (-1), (-1), (0), v$bound);
     goto L2;
@@ -22556,17 +24110,17 @@ static void f$order_of(int32_t v$g)
     $10 = at$my$blocks((0));
     $11 = do_sub($10, (1));
     v$b = do_mov($11);
-    check(v$item, n$tokens, "tokens", 4993);
+    check(v$item, n$tokens, "tokens", 5265);
     $12 = at$tokens$start(v$item);
-    check(v$item, n$tokens, "tokens", 4993);
+    check(v$item, n$tokens, "tokens", 5265);
     $13 = at$tokens$length(v$item);
-    check(v$b, n$blocks, "blocks", 4993);
+    check(v$b, n$blocks, "blocks", 5265);
     $14 = at$blocks$after(v$b);
     f$ask_where(v$g, $12, $13, $14);
     L2:;
     $15 = place("{"); $16 = (int32_t)sizeof "{" - 1;
     f$expect($15, $16);
-    return;
+    return ;
 }
 
 static void f$new_item(int32_t v$item, int32_t v$g, int32_t v$bound, int32_t v$row)
@@ -22574,32 +24128,32 @@ static void f$new_item(int32_t v$item, int32_t v$g, int32_t v$bound, int32_t v$r
     int32_t $1 = 0;
     int32_t $2 = 0;
     int32_t $3 = 0;
-    check(v$item, n$tokens, "tokens", 5001);
+    check(v$item, n$tokens, "tokens", 5273);
     $1 = at$tokens$start(v$item);
-    check(v$item, n$tokens, "tokens", 5001);
+    check(v$item, n$tokens, "tokens", 5273);
     $2 = at$tokens$length(v$item);
-    f$type_of_item(v$g, v$bound); $3 = r$type_of_item$0;
+    $3 = f$type_of_item(v$g, v$bound);
     f$new_local($1, $2, $3);
     f$get_item_of(v$item, v$g, v$bound, v$row);
-    return;
+    return ;
 }
 
-static void f$type_of_item(int32_t v$g, int32_t v$bound)
+static int32_t f$type_of_item(int32_t v$g, int32_t v$bound)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     int32_t $3 = 0;
     int32_t v$type = 0;
-    check(v$g, n$groups, "groups", 5006);
+    check(v$g, n$groups, "groups", 5278);
     $1 = at$groups$type(v$g);
     v$type = do_mov($1);
     $2 = do_le((0), v$bound);
     if (!$2) goto L1;
-    check(v$bound, n$bindings, "bindings", 5007);
+    check(v$bound, n$bindings, "bindings", 5279);
     $3 = at$bindings$type(v$bound);
     v$type = do_mov($3);
     L1:;
-    r$type_of_item$0 = v$type; return;
+    return v$type;
 }
 
 static void f$get_item_of(int32_t v$item, int32_t v$g, int32_t v$bound, int32_t v$row)
@@ -22624,19 +24178,19 @@ static void f$get_item_of(int32_t v$item, int32_t v$g, int32_t v$bound, int32_t 
     int32_t $18 = 0;
     int32_t v$type = 0;
     int32_t v$k = 0;
-    f$type_of_item(v$g, v$bound); $1 = r$type_of_item$0;
+    $1 = f$type_of_item(v$g, v$bound);
     v$type = do_mov($1);
     $2 = do_mov((0));
-    f$width(v$type); $4 = r$width$0;
+    $4 = f$width(v$type);
     $3 = do_mov($4);
     $5 = do_lt($2, $3);
     if (!$5) goto L2;
     L1:;
     v$k = do_mov($2);
     f$begin_row();
-    check(v$item, n$tokens, "tokens", 5015);
+    check(v$item, n$tokens, "tokens", 5287);
     $6 = at$tokens$start(v$item);
-    check(v$item, n$tokens, "tokens", 5015);
+    check(v$item, n$tokens, "tokens", 5287);
     $7 = at$tokens$length(v$item);
     f$say_part($6, $7);
     $8 = do_le((10), v$type);
@@ -22652,9 +24206,9 @@ static void f$get_item_of(int32_t v$item, int32_t v$g, int32_t v$bound, int32_t 
     f$say_memory(v$g, v$k, (0), (0), (0));
     goto L4;
     L5:;
-    check(v$bound, n$bindings, "bindings", 5023);
+    check(v$bound, n$bindings, "bindings", 5295);
     $14 = at$bindings$field(v$bound);
-    check(v$bound, n$bindings, "bindings", 5023);
+    check(v$bound, n$bindings, "bindings", 5295);
     $15 = at$bindings$field_length(v$bound);
     f$say_memory(v$g, v$k, $14, $15, v$type);
     L4:;
@@ -22666,7 +24220,7 @@ static void f$get_item_of(int32_t v$item, int32_t v$g, int32_t v$bound, int32_t 
     $18 = do_lt($2, $3);
     if ($18) goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$new_others(int32_t v$row)
@@ -22697,7 +24251,7 @@ static void f$new_others(int32_t v$row)
     $6 = do_lt($1, $5);
     if ($6) goto L1;
     L3:;
-    return;
+    return ;
 }
 
 static void f$get_others(int32_t v$row)
@@ -22728,7 +24282,7 @@ static void f$get_others(int32_t v$row)
     $6 = do_lt($1, $5);
     if ($6) goto L1;
     L3:;
-    return;
+    return ;
 }
 
 static void f$ask_equally_many(int32_t v$g)
@@ -22821,10 +24375,10 @@ static void f$ask_equally_many(int32_t v$g)
     f$jump_if($26, $27);
     $28 = place("    stop "); $29 = (int32_t)sizeof "    stop " - 1;
     f$say($28, $29);
-    full(1, n$out, room$out, "out", 5059); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 5331); at$out(n$out) = (34); n$out++;
     $30 = place("these do not have equally many items, so they cannot go together"); $31 = (int32_t)sizeof "these do not have equally many items, so they cannot go together" - 1;
     f$say($30, $31);
-    full(1, n$out, room$out, "out", 5061); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 5333); at$out(n$out) = (34); n$out++;
     f$end_row();
     $32 = at$my$labels((0));
     f$put_label($32);
@@ -22834,7 +24388,7 @@ static void f$ask_equally_many(int32_t v$g)
     $34 = do_lt($1, $33);
     if ($34) goto L1;
     L3:;
-    return;
+    return ;
 }
 
 static void f$order_rows(int32_t v$g, int32_t v$item, int32_t v$place, int32_t v$bound)
@@ -22896,9 +24450,9 @@ static void f$order_rows(int32_t v$g, int32_t v$item, int32_t v$place, int32_t v
     $15 = at$my$blocks((0));
     $16 = do_sub($15, (1));
     v$b = do_mov($16);
-    check(v$b, n$blocks, "blocks", 5083);
+    check(v$b, n$blocks, "blocks", 5355);
     at$blocks$n1(v$b) = v$row;
-    check(v$b, n$blocks, "blocks", 5084);
+    check(v$b, n$blocks, "blocks", 5356);
     at$blocks$n2(v$b) = v$g;
     $17 = do_le((0), v$g);
     if (!$17) goto L1;
@@ -22908,15 +24462,15 @@ static void f$order_rows(int32_t v$g, int32_t v$item, int32_t v$place, int32_t v
     n$also = (0);
     $18 = do_le((0), v$place);
     if (!$18) goto L2;
-    check(v$place, n$tokens, "tokens", 5091);
+    check(v$place, n$tokens, "tokens", 5363);
     $19 = at$tokens$start(v$place);
-    check(v$place, n$tokens, "tokens", 5091);
+    check(v$place, n$tokens, "tokens", 5363);
     $20 = at$tokens$length(v$place);
     f$new_local($19, $20, (1));
     f$begin_row();
-    check(v$place, n$tokens, "tokens", 5093);
+    check(v$place, n$tokens, "tokens", 5365);
     $21 = at$tokens$start(v$place);
-    check(v$place, n$tokens, "tokens", 5093);
+    check(v$place, n$tokens, "tokens", 5365);
     $22 = at$tokens$length(v$place);
     f$say_part($21, $22);
     $23 = place(" = mov %"); $24 = (int32_t)sizeof " = mov %" - 1;
@@ -22924,10 +24478,10 @@ static void f$order_rows(int32_t v$g, int32_t v$item, int32_t v$place, int32_t v
     f$say_number(v$row);
     f$end_row();
     L2:;
-    return;
+    return ;
 }
 
-static void f$is_sign_at(int32_t v$t)
+static int32_t f$is_sign_at(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -22965,59 +24519,59 @@ static void f$is_sign_at(int32_t v$t)
     int32_t $34 = 0;
     int32_t $35 = 0;
     $1 = place("=="); $2 = (int32_t)sizeof "==" - 1;
-    f$is_token(v$t, $1, $2); $3 = r$is_token$0;
+    $3 = f$is_token(v$t, $1, $2);
     $4 = do_mov($3);
     if ($4) goto L1;
     $5 = place("!="); $6 = (int32_t)sizeof "!=" - 1;
-    f$is_token(v$t, $5, $6); $7 = r$is_token$0;
+    $7 = f$is_token(v$t, $5, $6);
     $4 = do_mov($7);
     L1:;
     $8 = do_mov($4);
     if ($8) goto L2;
     $9 = place("<"); $10 = (int32_t)sizeof "<" - 1;
-    f$is_token(v$t, $9, $10); $11 = r$is_token$0;
+    $11 = f$is_token(v$t, $9, $10);
     $8 = do_mov($11);
     L2:;
     $12 = do_mov($8);
     if ($12) goto L3;
     $13 = place("<="); $14 = (int32_t)sizeof "<=" - 1;
-    f$is_token(v$t, $13, $14); $15 = r$is_token$0;
+    $15 = f$is_token(v$t, $13, $14);
     $12 = do_mov($15);
     L3:;
     $16 = do_mov($12);
     if ($16) goto L4;
     $17 = place(">"); $18 = (int32_t)sizeof ">" - 1;
-    f$is_token(v$t, $17, $18); $19 = r$is_token$0;
+    $19 = f$is_token(v$t, $17, $18);
     $16 = do_mov($19);
     L4:;
     $20 = do_mov($16);
     if ($20) goto L5;
     $21 = place(">="); $22 = (int32_t)sizeof ">=" - 1;
-    f$is_token(v$t, $21, $22); $23 = r$is_token$0;
+    $23 = f$is_token(v$t, $21, $22);
     $20 = do_mov($23);
     L5:;
     $24 = do_mov($20);
     if ($24) goto L6;
     $25 = place("+"); $26 = (int32_t)sizeof "+" - 1;
-    f$is_token(v$t, $25, $26); $27 = r$is_token$0;
+    $27 = f$is_token(v$t, $25, $26);
     $24 = do_mov($27);
     L6:;
     $28 = do_mov($24);
     if ($28) goto L7;
     $29 = place("*"); $30 = (int32_t)sizeof "*" - 1;
-    f$is_token(v$t, $29, $30); $31 = r$is_token$0;
+    $31 = f$is_token(v$t, $29, $30);
     $28 = do_mov($31);
     L7:;
     $32 = do_mov($28);
     if ($32) goto L8;
     $33 = place("/"); $34 = (int32_t)sizeof "/" - 1;
-    f$is_token(v$t, $33, $34); $35 = r$is_token$0;
+    $35 = f$is_token(v$t, $33, $34);
     $32 = do_mov($35);
     L8:;
-    r$is_sign_at$0 = $32; return;
+    return $32;
 }
 
-static void f$is_nearest_ahead(void)
+static int32_t f$is_nearest_ahead(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -23073,10 +24627,10 @@ static void f$is_nearest_ahead(void)
     v$found = do_mov((0));
     L1:;
     $2 = place("{"); $3 = (int32_t)sizeof "{" - 1;
-    f$is_word_at(v$t, $2, $3); $4 = r$is_word_at$0;
+    $4 = f$is_word_at(v$t, $2, $3);
     $5 = do_mov($4);
     if ($5) goto L3;
-    check(v$t, n$tokens, "tokens", 5107);
+    check(v$t, n$tokens, "tokens", 5379);
     $6 = at$tokens$kind(v$t);
     $7 = do_eq($6, (8));
     $5 = do_mov($7);
@@ -23086,57 +24640,57 @@ static void f$is_nearest_ahead(void)
     v$n = do_mov($8);
     $9 = do_sub(v$t, (1));
     v$before = do_mov($9);
-    check(v$t, n$tokens, "tokens", 5110);
+    check(v$t, n$tokens, "tokens", 5382);
     $10 = at$tokens$kind(v$t);
     $11 = do_eq($10, (2));
     $12 = do_mov($11);
     if (!$12) goto L4;
     $13 = place("nearest"); $14 = (int32_t)sizeof "nearest" - 1;
-    f$is_word_at(v$t, $13, $14); $15 = r$is_word_at$0;
+    $15 = f$is_word_at(v$t, $13, $14);
     $12 = do_mov($15);
     L4:;
     $16 = do_mov($12);
     if (!$16) goto L5;
     $17 = place("{"); $18 = (int32_t)sizeof "{" - 1;
-    f$is_word_at(v$n, $17, $18); $19 = r$is_word_at$0;
+    $19 = f$is_word_at(v$n, $17, $18);
     $20 = do_mov($19);
     if ($20) goto L6;
     $21 = place("."); $22 = (int32_t)sizeof "." - 1;
-    f$is_word_at(v$n, $21, $22); $23 = r$is_word_at$0;
+    $23 = f$is_word_at(v$n, $21, $22);
     $20 = do_mov($23);
     L6:;
     $24 = do_mov($20);
     if ($24) goto L7;
     $25 = place(")"); $26 = (int32_t)sizeof ")" - 1;
-    f$is_word_at(v$n, $25, $26); $27 = r$is_word_at$0;
+    $27 = f$is_word_at(v$n, $25, $26);
     $24 = do_mov($27);
     L7:;
     $28 = do_mov($24);
     if ($28) goto L8;
     $29 = place(","); $30 = (int32_t)sizeof "," - 1;
-    f$is_word_at(v$n, $29, $30); $31 = r$is_word_at$0;
+    $31 = f$is_word_at(v$n, $29, $30);
     $28 = do_mov($31);
     L8:;
     $32 = do_mov($28);
     if ($32) goto L9;
     $33 = place("and"); $34 = (int32_t)sizeof "and" - 1;
-    f$is_word_at(v$n, $33, $34); $35 = r$is_word_at$0;
+    $35 = f$is_word_at(v$n, $33, $34);
     $32 = do_mov($35);
     L9:;
     $36 = do_mov($32);
     if ($36) goto L10;
     $37 = place("or"); $38 = (int32_t)sizeof "or" - 1;
-    f$is_word_at(v$n, $37, $38); $39 = r$is_word_at$0;
+    $39 = f$is_word_at(v$n, $37, $38);
     $36 = do_mov($39);
     L10:;
     $40 = do_mov($36);
     if ($40) goto L11;
-    f$is_sign_at(v$n); $41 = r$is_sign_at$0;
+    $41 = f$is_sign_at(v$n);
     $40 = do_mov($41);
     L11:;
     $42 = do_mov($40);
     if ($42) goto L12;
-    f$is_sign_at(v$before); $43 = r$is_sign_at$0;
+    $43 = f$is_sign_at(v$before);
     $42 = do_mov($43);
     L12:;
     $44 = do_not($42);
@@ -23149,7 +24703,7 @@ static void f$is_nearest_ahead(void)
     v$t = do_mov($45);
     goto L1;
     L2:;
-    r$is_nearest_ahead$0 = v$found; return;
+    return v$found;
 }
 
 static void f$say_turns(int32_t v$number, int32_t v$field$start, int32_t v$field$count)
@@ -23164,7 +24718,7 @@ static void f$say_turns(int32_t v$number, int32_t v$field$start, int32_t v$field
     $3 = place("_"); $4 = (int32_t)sizeof "_" - 1;
     f$say($3, $4);
     f$say(v$field$start, v$field$count);
-    return;
+    return ;
 }
 
 static void f$order_by_near(int32_t v$g, int32_t v$item, int32_t v$place, int32_t v$me, int32_t v$my_group, int32_t v$my_row, int32_t v$only_nearest, int32_t v$bound)
@@ -23302,7 +24856,7 @@ static void f$order_by_near(int32_t v$g, int32_t v$item, int32_t v$place, int32_
     $7 = at$my$file((0));
     $8 = do_mov($7);
     $9 = do_mov(v$g);
-    full(1, n$turn_lists, room$turn_lists, "turn_lists", 5128); at$turn_lists$file(n$turn_lists) = $8; at$turn_lists$group(n$turn_lists) = $9; n$turn_lists++;
+    full(1, n$turn_lists, room$turn_lists, "turn_lists", 5400); at$turn_lists$file(n$turn_lists) = $8; at$turn_lists$group(n$turn_lists) = $9; n$turn_lists++;
     L2:;
     $10 = n$turn_lists;
     v$number = do_mov($10);
@@ -23344,31 +24898,31 @@ static void f$order_by_near(int32_t v$g, int32_t v$item, int32_t v$place, int32_
     $32 = at$my$blocks((0));
     $33 = do_sub($32, (1));
     v$b = do_mov($33);
-    check(v$b, n$blocks, "blocks", 5148);
+    check(v$b, n$blocks, "blocks", 5420);
     at$blocks$n1(v$b) = v$k;
-    check(v$b, n$blocks, "blocks", 5149);
+    check(v$b, n$blocks, "blocks", 5421);
     at$blocks$n2(v$b) = v$g;
-    check(v$b, n$blocks, "blocks", 5150);
+    check(v$b, n$blocks, "blocks", 5422);
     at$blocks$is_below(v$b) = v$only_nearest;
     $34 = place("unless"); $35 = (int32_t)sizeof "unless" - 1;
     f$rows_left(v$row, v$g, $34, $35, v$sorted);
     f$put_label(v$top);
-    check(v$item, n$tokens, "tokens", 5153);
+    check(v$item, n$tokens, "tokens", 5425);
     $36 = at$tokens$start(v$item);
     v$start = do_mov($36);
-    check(v$item, n$tokens, "tokens", 5154);
+    check(v$item, n$tokens, "tokens", 5426);
     $37 = at$tokens$length(v$item);
     v$length = do_mov($37);
     $38 = do_le((0), v$g);
     if (!$38) goto L3;
-    f$type_of_item(v$g, v$bound); $39 = r$type_of_item$0;
+    $39 = f$type_of_item(v$g, v$bound);
     f$new_local(v$start, v$length, $39);
     L3:;
     $40 = do_le((0), v$place);
     if (!$40) goto L4;
-    check(v$place, n$tokens, "tokens", 5156);
+    check(v$place, n$tokens, "tokens", 5428);
     $41 = at$tokens$start(v$place);
-    check(v$place, n$tokens, "tokens", 5156);
+    check(v$place, n$tokens, "tokens", 5428);
     $42 = at$tokens$length(v$place);
     f$new_local($41, $42, (1));
     L4:;
@@ -23410,7 +24964,7 @@ static void f$order_by_near(int32_t v$g, int32_t v$item, int32_t v$place, int32_
     v$f = do_mov((-1));
     $58 = do_le((0), v$my_group);
     if (!$58) goto L12;
-    f$place_field(v$my_group); $59 = r$place_field$0;
+    $59 = f$place_field(v$my_group);
     v$f = do_mov($59);
     L12:;
     $60 = do_lt(v$f, (0));
@@ -23421,13 +24975,13 @@ static void f$order_by_near(int32_t v$g, int32_t v$item, int32_t v$place, int32_
     at$my$values((0)) = (0);
     $63 = do_le((0), v$f);
     if (!$63) goto L14;
-    check(v$me, n$tokens, "tokens", 5177);
+    check(v$me, n$tokens, "tokens", 5449);
     $64 = at$tokens$start(v$me);
-    check(v$me, n$tokens, "tokens", 5177);
+    check(v$me, n$tokens, "tokens", 5449);
     $65 = at$tokens$length(v$me);
-    check(v$f, n$fields, "fields", 5177);
+    check(v$f, n$fields, "fields", 5449);
     $66 = at$fields$start(v$f);
-    check(v$f, n$fields, "fields", 5177);
+    check(v$f, n$fields, "fields", 5449);
     $67 = at$fields$length(v$f);
     f$push((2), $64, $65, $66, $67, (10));
     L14:;
@@ -23436,7 +24990,7 @@ static void f$order_by_near(int32_t v$g, int32_t v$item, int32_t v$place, int32_
     L11:;
     f$ask_where(v$g, v$start, v$length, v$after);
     $68 = place("to"); $69 = (int32_t)sizeof "to" - 1;
-    f$is_next($68, $69); $70 = r$is_next$0;
+    $70 = f$is_next($68, $69);
     if (!$70) goto L16;
     f$ask_near(v$g, v$start, v$length, v$after);
     goto L15;
@@ -23518,7 +25072,7 @@ static void f$order_by_near(int32_t v$g, int32_t v$item, int32_t v$place, int32_
     if (!$108) goto L19;
     f$say_place_is(v$place, v$row);
     L19:;
-    return;
+    return ;
 }
 
 static void f$write_meeting(void)
@@ -23595,11 +25149,11 @@ static void f$write_meeting(void)
     $9 = do_add($8, (1));
     v$behind = do_mov($9);
     $10 = place("nearest"); $11 = (int32_t)sizeof "nearest" - 1;
-    f$is_here($10, $11); $12 = r$is_here$0;
+    $12 = f$is_here($10, $11);
     $13 = do_mov($12);
     if (!$13) goto L1;
     $14 = place("as"); $15 = (int32_t)sizeof "as" - 1;
-    f$is_word_at(v$behind, $14, $15); $16 = r$is_word_at$0;
+    $16 = f$is_word_at(v$behind, $14, $15);
     $17 = do_not($16);
     $13 = do_mov($17);
     L1:;
@@ -23617,7 +25171,7 @@ static void f$write_meeting(void)
     f$can_have_name(v$item);
     f$forward();
     $22 = place("within"); $23 = (int32_t)sizeof "within" - 1;
-    f$is_here($22, $23); $24 = r$is_here$0;
+    $24 = f$is_here($22, $23);
     $25 = do_not($24);
     if (!$25) goto L3;
     $26 = place("say how near: within 50"); $27 = (int32_t)sizeof "say how near: within 50" - 1;
@@ -23630,7 +25184,7 @@ static void f$write_meeting(void)
     v$row = do_mov((-1));
     $30 = do_eq(v$one, v$other);
     if (!$30) goto L4;
-    check(v$b, n$blocks, "blocks", 5260);
+    check(v$b, n$blocks, "blocks", 5532);
     $31 = at$blocks$n1(v$b);
     v$row = do_mov($31);
     L4:;
@@ -23644,7 +25198,7 @@ static void f$write_meeting(void)
     $36 = do_le($34, $35);
     $37 = do_mov($36);
     if ($37) goto L7;
-    f$is_at_end(); $38 = r$is_at_end$0;
+    $38 = f$is_at_end();
     $37 = do_mov($38);
     L7:;
     if ($37) goto L6;
@@ -23665,7 +25219,7 @@ static void f$write_meeting(void)
     at$my$at((0)) = $45;
     f$close_block();
     L9:;
-    return;
+    return ;
 }
 
 static void f$write_turn_lists(void)
@@ -23874,10 +25428,10 @@ static void f$write_turn_lists(void)
     f$say($5, $6);
     $7 = place(" "); $8 = (int32_t)sizeof " " - 1;
     f$say_turns(v$n, $7, $8);
-    full(1, n$out, room$out, "out", 5280); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 5552); at$out(n$out) = (34); n$out++;
     $9 = place(""); $10 = (int32_t)sizeof "" - 1;
     f$say_turns(v$n, $9, $10);
-    full(1, n$out, room$out, "out", 5282); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 5554); at$out(n$out) = (34); n$out++;
     $11 = place(" of "); $12 = (int32_t)sizeof " of " - 1;
     f$say($11, $12);
     f$say_file();
@@ -23901,10 +25455,10 @@ static void f$write_turn_lists(void)
     f$say($22, $23);
     $24 = place("sort "); $25 = (int32_t)sizeof "sort " - 1;
     f$say_turns(v$n, $24, $25);
-    full(1, n$out, room$out, "out", 5296); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 5568); at$out(n$out) = (34); n$out++;
     $26 = place("sort"); $27 = (int32_t)sizeof "sort" - 1;
     f$say_turns(v$n, $26, $27);
-    full(1, n$out, room$out, "out", 5298); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 5570); at$out(n$out) = (34); n$out++;
     $28 = place(" () -> () in "); $29 = (int32_t)sizeof " () -> () in " - 1;
     f$say($28, $29);
     f$say_file();
@@ -24030,7 +25584,7 @@ static void f$write_turn_lists(void)
     $183 = do_lt($1, $182);
     if ($183) goto L1;
     L3:;
-    return;
+    return ;
 }
 
 static void f$turn_step(int32_t v$number, int32_t v$words$start, int32_t v$words$count, int32_t v$behind$start, int32_t v$behind$count)
@@ -24042,7 +25596,7 @@ static void f$turn_step(int32_t v$number, int32_t v$words$start, int32_t v$words
     f$say_turns(v$number, v$behind$start, v$behind$count);
     L1:;
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$say_most(int32_t v$g)
@@ -24055,15 +25609,15 @@ static void f$say_most(int32_t v$g)
     int32_t $6 = 0;
     int32_t $7 = 0;
     int32_t $8 = 0;
-    check(v$g, n$groups, "groups", 5353);
+    check(v$g, n$groups, "groups", 5625);
     $1 = at$groups$is_mail(v$g);
     if (!$1) goto L2;
-    check(v$g, n$groups, "groups", 5353);
+    check(v$g, n$groups, "groups", 5625);
     $2 = at$groups$more(v$g);
     f$say_number($2);
     goto L1;
     L2:;
-    check(v$g, n$groups, "groups", 5354);
+    check(v$g, n$groups, "groups", 5626);
     $3 = at$groups$many_length(v$g);
     $4 = do_eq($3, (0));
     if (!$4) goto L3;
@@ -24071,13 +25625,13 @@ static void f$say_most(int32_t v$g)
     f$say($5, $6);
     goto L1;
     L3:;
-    check(v$g, n$groups, "groups", 5355);
+    check(v$g, n$groups, "groups", 5627);
     $7 = at$groups$many_start(v$g);
-    check(v$g, n$groups, "groups", 5355);
+    check(v$g, n$groups, "groups", 5627);
     $8 = at$groups$many_length(v$g);
     f$say_part($7, $8);
     L1:;
-    return;
+    return ;
 }
 
 static void f$begin_each(void)
@@ -24176,7 +25730,7 @@ static void f$begin_each(void)
     v$g = do_mov($2);
     f$will_change(v$g);
     $3 = place("as"); $4 = (int32_t)sizeof "as" - 1;
-    f$is_here($3, $4); $5 = r$is_here$0;
+    $5 = f$is_here($3, $4);
     v$named = do_mov($5);
     if (!v$named) goto L1;
     f$forward();
@@ -24201,7 +25755,7 @@ static void f$begin_each(void)
     f$end_row();
     v$place = do_mov((-1));
     $13 = place("at"); $14 = (int32_t)sizeof "at" - 1;
-    f$is_here($13, $14); $15 = r$is_here$0;
+    $15 = f$is_here($13, $14);
     if (!$15) goto L3;
     f$forward();
     $16 = at$my$at((0));
@@ -24223,13 +25777,13 @@ static void f$begin_each(void)
     $23 = at$my$blocks((0));
     $24 = do_sub($23, (1));
     v$b = do_mov($24);
-    check(v$b, n$blocks, "blocks", 5395);
+    check(v$b, n$blocks, "blocks", 5667);
     at$blocks$n1(v$b) = v$row;
-    check(v$b, n$blocks, "blocks", 5396);
+    check(v$b, n$blocks, "blocks", 5668);
     at$blocks$n2(v$b) = v$g;
     $25 = do_le((0), v$g);
     if (!$25) goto L4;
-    check(v$g, n$groups, "groups", 5398);
+    check(v$g, n$groups, "groups", 5670);
     $26 = at$groups$type(v$g);
     v$type = do_mov($26);
     $27 = place("    %"); $28 = (int32_t)sizeof "    %" - 1;
@@ -24252,16 +25806,16 @@ static void f$begin_each(void)
     $36 = place("this has no fields, so give an item a name with as"); $37 = (int32_t)sizeof "this has no fields, so give an item a name with as" - 1;
     f$wrong($36, $37);
     L6:;
-    check(v$g, n$groups, "groups", 5407);
+    check(v$g, n$groups, "groups", 5679);
     $38 = at$groups$is_single(v$g);
     if (!$38) goto L7;
     $39 = place("each is for many, and here is only one"); $40 = (int32_t)sizeof "each is for many, and here is only one" - 1;
     f$wrong($39, $40);
     L7:;
     if (!v$named) goto L8;
-    check(v$item, n$tokens, "tokens", 5409);
+    check(v$item, n$tokens, "tokens", 5681);
     $41 = at$tokens$start(v$item);
-    check(v$item, n$tokens, "tokens", 5409);
+    check(v$item, n$tokens, "tokens", 5681);
     $42 = at$tokens$length(v$item);
     f$new_local($41, $42, v$type);
     $43 = do_le(v$type, (12));
@@ -24274,10 +25828,10 @@ static void f$begin_each(void)
     at$my$each_locals((0)) = $44;
     n$looked_at = (0);
     n$spilled_in = (0);
-    check(v$item, n$tokens, "tokens", 5416);
+    check(v$item, n$tokens, "tokens", 5688);
     $45 = at$tokens$start(v$item);
     at$my$item_start((0)) = $45;
-    check(v$item, n$tokens, "tokens", 5417);
+    check(v$item, n$tokens, "tokens", 5689);
     $46 = at$tokens$length(v$item);
     at$my$item_length((0)) = $46;
     at$my$bare_group((0)) = v$g;
@@ -24290,18 +25844,18 @@ static void f$begin_each(void)
     v$number = do_mov($50);
     $51 = do_mov(v$number);
     $52 = do_mov(v$g);
-    full(1, n$news, room$news, "news", 5422); at$news$number(n$news) = $51; at$news$group(n$news) = $52; n$news++;
+    full(1, n$news, room$news, "news", 5694); at$news$number(n$news) = $51; at$news$group(n$news) = $52; n$news++;
     $53 = do_mov((0));
-    f$width(v$type); $55 = r$width$0;
+    $55 = f$width(v$type);
     $54 = do_mov($55);
     $56 = do_lt($53, $54);
     if (!$56) goto L11;
     L10:;
     v$k = do_mov($53);
     f$begin_row();
-    check(v$item, n$tokens, "tokens", 5425);
+    check(v$item, n$tokens, "tokens", 5697);
     $57 = at$tokens$start(v$item);
-    check(v$item, n$tokens, "tokens", 5425);
+    check(v$item, n$tokens, "tokens", 5697);
     $58 = at$tokens$length(v$item);
     f$say_part($57, $58);
     f$say_part_of(v$type, v$k);
@@ -24319,15 +25873,15 @@ static void f$begin_each(void)
     L4:;
     $64 = do_le((0), v$place);
     if (!$64) goto L12;
-    check(v$place, n$tokens, "tokens", 5435);
+    check(v$place, n$tokens, "tokens", 5707);
     $65 = at$tokens$start(v$place);
-    check(v$place, n$tokens, "tokens", 5435);
+    check(v$place, n$tokens, "tokens", 5707);
     $66 = at$tokens$length(v$place);
     f$new_local($65, $66, (1));
     f$begin_row();
-    check(v$place, n$tokens, "tokens", 5437);
+    check(v$place, n$tokens, "tokens", 5709);
     $67 = at$tokens$start(v$place);
-    check(v$place, n$tokens, "tokens", 5437);
+    check(v$place, n$tokens, "tokens", 5709);
     $68 = at$tokens$length(v$place);
     f$say_part($67, $68);
     $69 = place(" = mov %"); $70 = (int32_t)sizeof " = mov %" - 1;
@@ -24337,14 +25891,14 @@ static void f$begin_each(void)
     L12:;
     f$new_others(v$row);
     n$also = (0);
-    check(v$item, n$tokens, "tokens", 5444);
+    check(v$item, n$tokens, "tokens", 5716);
     $71 = at$tokens$start(v$item);
-    check(v$item, n$tokens, "tokens", 5444);
+    check(v$item, n$tokens, "tokens", 5716);
     $72 = at$tokens$length(v$item);
     f$ask_where(v$g, $71, $72, v$after);
     $73 = place("{"); $74 = (int32_t)sizeof "{" - 1;
     f$expect($73, $74);
-    return;
+    return ;
 }
 
 static void f$say_part_of(int32_t v$type, int32_t v$k)
@@ -24358,7 +25912,7 @@ static void f$say_part_of(int32_t v$type, int32_t v$k)
     f$say($2, $3);
     f$say_field(v$type, v$k);
     L1:;
-    return;
+    return ;
 }
 
 static void f$say_new(int32_t v$number)
@@ -24372,7 +25926,7 @@ static void f$say_new(int32_t v$number)
     f$say_number(v$number);
     $3 = place("_"); $4 = (int32_t)sizeof "_" - 1;
     f$say($3, $4);
-    return;
+    return ;
 }
 
 static void f$end_each(int32_t v$b)
@@ -24463,10 +26017,10 @@ static void f$end_each(int32_t v$b)
     int32_t v$k = 0;
     int32_t v$copied = 0;
     int32_t v$is_new_row = 0;
-    check(v$b, n$blocks, "blocks", 5463);
+    check(v$b, n$blocks, "blocks", 5735);
     $1 = at$blocks$n2(v$b);
     v$g = do_mov($1);
-    check(v$b, n$blocks, "blocks", 5464);
+    check(v$b, n$blocks, "blocks", 5736);
     $2 = at$blocks$n1(v$b);
     v$row = do_mov($2);
     $3 = n$news;
@@ -24474,13 +26028,13 @@ static void f$end_each(int32_t v$b)
     f$end_checks_of_each();
     at$my$each_group((0)) = (-1);
     at$my$bare_group((0)) = (-1);
-    check(v$b, n$blocks, "blocks", 5469);
+    check(v$b, n$blocks, "blocks", 5741);
     $4 = at$blocks$after(v$b);
     f$put_label($4);
     $5 = do_mov((0));
-    check(v$g, n$groups, "groups", 5470);
+    check(v$g, n$groups, "groups", 5742);
     $7 = at$groups$type(v$g);
-    f$width($7); $8 = r$width$0;
+    $8 = f$width($7);
     $6 = do_mov($8);
     $9 = do_lt($5, $6);
     if (!$9) goto L2;
@@ -24489,7 +26043,7 @@ static void f$end_each(int32_t v$b)
     $10 = place("    put "); $11 = (int32_t)sizeof "    put " - 1;
     f$say($10, $11);
     f$say_new(v$number);
-    check(v$g, n$groups, "groups", 5473);
+    check(v$g, n$groups, "groups", 5745);
     $12 = at$groups$type(v$g);
     f$say_part_of($12, v$k);
     $13 = place(" %"); $14 = (int32_t)sizeof " %" - 1;
@@ -24500,7 +26054,7 @@ static void f$end_each(int32_t v$b)
     $17 = at$my$item_start((0));
     $18 = at$my$item_length((0));
     f$say_part($17, $18);
-    check(v$g, n$groups, "groups", 5478);
+    check(v$g, n$groups, "groups", 5750);
     $19 = at$groups$type(v$g);
     f$say_part_of($19, v$k);
     f$end_row();
@@ -24510,7 +26064,7 @@ static void f$end_each(int32_t v$b)
     L2:;
     $21 = place("    done "); $22 = (int32_t)sizeof "    done " - 1;
     f$say($21, $22);
-    check(v$b, n$blocks, "blocks", 5482);
+    check(v$b, n$blocks, "blocks", 5754);
     $23 = at$blocks$end(v$b);
     f$say_label($23);
     f$end_row();
@@ -24553,9 +26107,9 @@ static void f$end_each(int32_t v$b)
     f$jump_unless(v$is_new_row, $45);
     L3:;
     $46 = do_mov((0));
-    check(v$g, n$groups, "groups", 5505);
+    check(v$g, n$groups, "groups", 5777);
     $48 = at$groups$type(v$g);
-    f$width($48); $49 = r$width$0;
+    $49 = f$width($48);
     $47 = do_mov($49);
     $50 = do_lt($46, $47);
     if (!$50) goto L5;
@@ -24568,7 +26122,7 @@ static void f$end_each(int32_t v$b)
     $54 = place(" = get "); $55 = (int32_t)sizeof " = get " - 1;
     f$say($54, $55);
     f$say_new(v$number);
-    check(v$g, n$groups, "groups", 5510);
+    check(v$g, n$groups, "groups", 5782);
     $56 = at$groups$type(v$g);
     f$say_part_of($56, v$k);
     $57 = place(" %"); $58 = (int32_t)sizeof " %" - 1;
@@ -24614,7 +26168,7 @@ static void f$end_each(int32_t v$b)
     at$my$labels((0)) = $80;
     at$my$steps((0)) = v$is_new_row;
     L7:;
-    return;
+    return ;
 }
 
 static void f$write_news(void)
@@ -24660,8 +26214,8 @@ static void f$write_news(void)
     f$say_new(v$one$number);
     $6 = place(" "); $7 = (int32_t)sizeof " " - 1;
     f$say($6, $7);
-    full(1, n$out, room$out, "out", 5542); at$out(n$out) = (34); n$out++;
-    check(v$g, n$groups, "groups", 5543);
+    full(1, n$out, room$out, "out", 5814); at$out(n$out) = (34); n$out++;
+    check(v$g, n$groups, "groups", 5815);
     $8 = at$groups$file(v$g);
     at$my$file((0)) = $8;
     $9 = at$my$file((0));
@@ -24671,14 +26225,14 @@ static void f$write_news(void)
     $11 = place("."); $12 = (int32_t)sizeof "." - 1;
     f$say($11, $12);
     L4:;
-    check(v$g, n$groups, "groups", 5548);
+    check(v$g, n$groups, "groups", 5820);
     $13 = at$groups$short(v$g);
-    check(v$g, n$groups, "groups", 5548);
+    check(v$g, n$groups, "groups", 5820);
     $14 = at$groups$short_length(v$g);
     f$say_part($13, $14);
     $15 = place(", new"); $16 = (int32_t)sizeof ", new" - 1;
     f$say($15, $16);
-    full(1, n$out, room$out, "out", 5550); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 5822); at$out(n$out) = (34); n$out++;
     $17 = place(" of "); $18 = (int32_t)sizeof " of " - 1;
     f$say($17, $18);
     f$say_file();
@@ -24688,7 +26242,7 @@ static void f$write_news(void)
     $21 = place(" by item"); $22 = (int32_t)sizeof " by item" - 1;
     f$say($21, $22);
     f$end_row();
-    check(v$g, n$groups, "groups", 5557);
+    check(v$g, n$groups, "groups", 5829);
     $23 = at$groups$type(v$g);
     f$say_fields($23);
     L2:;
@@ -24697,7 +26251,7 @@ static void f$write_news(void)
     $25 = do_lt($1, $24);
     if ($25) goto L1;
     L3:;
-    return;
+    return ;
 }
 
 static void f$begin_file(int32_t v$is_load)
@@ -24800,7 +26354,7 @@ static void f$begin_file(int32_t v$is_load)
     f$may_change();
     f$forward();
     $2 = place("everything"); $3 = (int32_t)sizeof "everything" - 1;
-    f$is_here($2, $3); $4 = r$is_here$0;
+    $4 = f$is_here($2, $3);
     v$is_all = do_mov($4);
     v$g = do_mov((-1));
     if (!v$is_all) goto L2;
@@ -24818,7 +26372,7 @@ static void f$begin_file(int32_t v$is_load)
     L3:;
     if (!$6) goto L4;
     f$will_change(v$g);
-    check(v$g, n$groups, "groups", 5577);
+    check(v$g, n$groups, "groups", 5849);
     $8 = at$groups$is_room(v$g);
     if (!$8) goto L5;
     f$will_resize(v$g);
@@ -24851,12 +26405,12 @@ static void f$begin_file(int32_t v$is_load)
     L10:;
     if (!$16) goto L11;
     $18 = at$my$function((0));
-    check(v$item, n$tokens, "tokens", 5581);
+    check(v$item, n$tokens, "tokens", 5853);
     $19 = at$tokens$line(v$item);
     $20 = do_mov($18);
     $21 = do_mov($19);
     $22 = do_mov((1));
-    full(1, n$awkwards, room$awkwards, "awkwards", 5581); at$awkwards$function(n$awkwards) = $20; at$awkwards$line(n$awkwards) = $21; at$awkwards$is_saving(n$awkwards) = $22; n$awkwards++;
+    full(1, n$awkwards, room$awkwards, "awkwards", 5853); at$awkwards$function(n$awkwards) = $20; at$awkwards$line(n$awkwards) = $21; at$awkwards$is_saving(n$awkwards) = $22; n$awkwards++;
     L11:;
     if (!v$is_load) goto L13;
     $23 = place("from"); $24 = (int32_t)sizeof "from" - 1;
@@ -24869,12 +26423,12 @@ static void f$begin_file(int32_t v$is_load)
     $27 = do_le((0), v$g);
     v$is_bytes = do_mov($27);
     if (!v$is_bytes) goto L14;
-    check(v$g, n$groups, "groups", 5587);
+    check(v$g, n$groups, "groups", 5859);
     $28 = at$groups$type(v$g);
     $29 = do_eq($28, (4));
     $30 = do_mov($29);
     if (!$30) goto L15;
-    check(v$g, n$groups, "groups", 5587);
+    check(v$g, n$groups, "groups", 5859);
     $31 = at$groups$is_single(v$g);
     $32 = do_not($31);
     $30 = do_mov($32);
@@ -24904,11 +26458,11 @@ static void f$begin_file(int32_t v$is_load)
     L19:;
     L18:;
     v$more = do_mov((1));
-    f$kind_here(); $44 = r$kind_here$0;
+    $44 = f$kind_here();
     $45 = do_ne($44, (5));
     $46 = do_mov($45);
     if (!$46) goto L20;
-    f$is_text_here(); $47 = r$is_text_here$0;
+    $47 = f$is_text_here();
     $48 = do_not($47);
     $46 = do_mov($48);
     L20:;
@@ -24920,13 +26474,13 @@ static void f$begin_file(int32_t v$is_load)
     $51 = do_not(v$more);
     if ($51) goto L23;
     f$expression();
-    check((0), n$values, "values", 5601);
+    check((0), n$values, "values", 5873);
     $52 = at$values$form((0));
     $53 = do_eq($52, (5));
     if (!$53) goto L24;
     f$fit((0), (5));
     L24:;
-    check((0), n$values, "values", 5603);
+    check((0), n$values, "values", 5875);
     $54 = at$values$type((0));
     $55 = do_eq($54, (5));
     if (!$55) goto L26;
@@ -24941,7 +26495,7 @@ static void f$begin_file(int32_t v$is_load)
     f$say_all((0));
     f$end_row();
     $60 = place(","); $61 = (int32_t)sizeof "," - 1;
-    f$is_here($60, $61); $62 = r$is_here$0;
+    $62 = f$is_here($60, $61);
     v$more = do_mov($62);
     if (!v$more) goto L27;
     f$forward();
@@ -24999,7 +26553,7 @@ static void f$begin_file(int32_t v$is_load)
     f$expect($83, $84);
     $85 = place("{"); $86 = (int32_t)sizeof "{" - 1;
     f$expect($85, $86);
-    return;
+    return ;
 }
 
 static void f$do_spill(void)
@@ -25044,7 +26598,7 @@ static void f$do_spill(void)
     int32_t v$f = 0;
     $1 = at$my$function((0));
     v$f = do_mov($1);
-    check(v$f, n$functions, "functions", 5645);
+    check(v$f, n$functions, "functions", 5917);
     $2 = at$functions$returns(v$f);
     $3 = do_ne($2, (0));
     if (!$3) goto L1;
@@ -25083,7 +26637,7 @@ static void f$do_spill(void)
     $21 = do_le((0), $20);
     if (!$21) goto L6;
     $22 = at$here$which((0));
-    full(1, n$spilled_in, room$spilled_in, "spilled_in", 5657); at$spilled_in(n$spilled_in) = $22; n$spilled_in++;
+    full(1, n$spilled_in, room$spilled_in, "spilled_in", 5929); at$spilled_in(n$spilled_in) = $22; n$spilled_in++;
     L6:;
     $23 = at$my$each_group((0));
     $24 = at$here$which((0));
@@ -25109,7 +26663,7 @@ static void f$do_spill(void)
     f$end_row();
     L2:;
     at$my$is_spilling((0)) = (0);
-    return;
+    return ;
 }
 
 static void f$do_add(void)
@@ -25155,10 +26709,10 @@ static void f$do_add(void)
     v$g = do_mov($3);
     $4 = do_le((0), v$g);
     if (!$4) goto L1;
-    check(v$g, n$groups, "groups", 5680);
+    check(v$g, n$groups, "groups", 5952);
     $5 = at$groups$type(v$g);
     v$type = do_mov($5);
-    check((0), n$values, "values", 5681);
+    check((0), n$values, "values", 5953);
     $6 = at$values$type((0));
     $7 = do_eq($6, (5));
     $8 = do_mov($7);
@@ -25167,11 +26721,11 @@ static void f$do_add(void)
     $8 = do_mov($9);
     L2:;
     v$is_words = do_mov($8);
-    check((0), n$values, "values", 5682);
+    check((0), n$values, "values", 5954);
     $10 = at$values$form((0));
     $11 = do_eq($10, (5));
     if (!$11) goto L3;
-    check((0), n$values, "values", 5682);
+    check((0), n$values, "values", 5954);
     $12 = at$values$n2((0));
     $13 = do_eq($12, (1));
     if (!$13) goto L4;
@@ -25197,13 +26751,13 @@ static void f$do_add(void)
     f$say_group(v$g);
     f$say_all((0));
     f$end_row();
-    check(v$g, n$groups, "groups", 5698);
+    check(v$g, n$groups, "groups", 5970);
     $20 = at$groups$is_single(v$g);
     if (!$20) goto L8;
     $21 = place("there is only one of this"); $22 = (int32_t)sizeof "there is only one of this" - 1;
     f$wrong($21, $22);
     L8:;
-    check(v$g, n$groups, "groups", 5700);
+    check(v$g, n$groups, "groups", 5972);
     $23 = at$groups$is_inbox(v$g);
     if (!$23) goto L10;
     f$note_use(v$g, (1));
@@ -25222,7 +26776,7 @@ static void f$do_add(void)
     f$wrong($27, $28);
     L12:;
     L1:;
-    return;
+    return ;
 }
 
 static void f$do_announce(void)
@@ -25232,7 +26786,7 @@ static void f$do_announce(void)
     f$forward();
     $1 = at$my$file((0));
     f$send($1, (0));
-    return;
+    return ;
 }
 
 static void f$do_tell(void)
@@ -25257,11 +26811,11 @@ static void f$do_tell(void)
     f$forward();
     $1 = at$my$at((0));
     v$t = do_mov($1);
-    check(v$t, n$tokens, "tokens", 5718);
+    check(v$t, n$tokens, "tokens", 5990);
     $2 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 5718);
+    check(v$t, n$tokens, "tokens", 5990);
     $3 = at$tokens$length(v$t);
-    f$file_called($2, $3); $4 = r$file_called$0;
+    $4 = f$file_called($2, $3);
     v$file = do_mov($4);
     $5 = do_lt(v$file, (0));
     if (!$5) goto L1;
@@ -25282,7 +26836,7 @@ static void f$do_tell(void)
     L3:;
     f$forward();
     f$send(v$file, (1));
-    return;
+    return ;
 }
 
 static void f$send(int32_t v$file, int32_t v$is_told)
@@ -25328,9 +26882,9 @@ static void f$send(int32_t v$file, int32_t v$is_told)
     int32_t v$one$mailbox = 0;
     int32_t v$one$sender = 0;
     int32_t v$one$group = 0;
-    f$type_here(); $1 = r$type_here$0;
+    $1 = f$type_here();
     v$type = do_mov($1);
-    f$mail_at(v$file, v$type, v$is_told); $2 = r$mail_at$0;
+    $2 = f$mail_at(v$file, v$type, v$is_told);
     v$m = do_mov($2);
     f$note_reach(v$file, (-1));
     f$expression();
@@ -25357,15 +26911,15 @@ static void f$send(int32_t v$file, int32_t v$is_told)
     $12 = do_mov($13);
     L4:;
     if (!$12) goto L5;
-    check(v$m, n$groups, "groups", 5734);
+    check(v$m, n$groups, "groups", 6006);
     $14 = at$groups$more(v$m);
-    check(v$e, n$groups, "groups", 5734);
+    check(v$e, n$groups, "groups", 6006);
     $15 = at$groups$many_start(v$e);
-    check(v$e, n$groups, "groups", 5734);
+    check(v$e, n$groups, "groups", 6006);
     $16 = at$groups$many_length(v$e);
-    f$digits_from($15, $16); $17 = r$digits_from$0;
+    $17 = f$digits_from($15, $16);
     $18 = do_add($14, $17);
-    check(v$m, n$groups, "groups", 5734);
+    check(v$m, n$groups, "groups", 6006);
     at$groups$more(v$m) = $18;
     L5:;
     f$note_use(v$m, (1));
@@ -25410,10 +26964,10 @@ static void f$send(int32_t v$file, int32_t v$is_told)
     f$say_all((0));
     f$end_row();
     L3:;
-    return;
+    return ;
 }
 
-static void f$mail_at(int32_t v$file, int32_t v$type, int32_t v$to_owner)
+static int32_t f$mail_at(int32_t v$file, int32_t v$type, int32_t v$to_owner)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -25441,12 +26995,12 @@ static void f$mail_at(int32_t v$file, int32_t v$type, int32_t v$to_owner)
     $4 = do_eq(v$one$is_told, v$to_owner);
     if (!$4) goto L2;
     v$g = do_mov(v$one$group);
-    check(v$g, n$groups, "groups", 5750);
+    check(v$g, n$groups, "groups", 6022);
     $5 = at$groups$file(v$g);
     $6 = do_eq($5, v$file);
     $7 = do_mov($6);
     if (!$7) goto L4;
-    check(v$g, n$groups, "groups", 5750);
+    check(v$g, n$groups, "groups", 6022);
     $8 = at$groups$type(v$g);
     $9 = do_eq($8, v$type);
     $7 = do_mov($9);
@@ -25460,7 +27014,7 @@ static void f$mail_at(int32_t v$file, int32_t v$type, int32_t v$to_owner)
     $11 = do_lt($1, $10);
     if ($11) goto L1;
     L3:;
-    r$mail_at$0 = v$found; return;
+    return v$found;
 }
 
 static void f$new_mail(int32_t v$file, int32_t v$type, int32_t v$is_told)
@@ -25516,7 +27070,7 @@ static void f$new_mail(int32_t v$file, int32_t v$type, int32_t v$is_told)
     int32_t v$i = 0;
     int32_t v$begin = 0;
     int32_t v$size = 0;
-    f$mail_at(v$file, v$type, v$is_told); $1 = r$mail_at$0;
+    $1 = f$mail_at(v$file, v$type, v$is_told);
     $2 = do_lt($1, (0));
     $3 = do_mov($2);
     if (!$3) goto L1;
@@ -25533,20 +27087,20 @@ static void f$new_mail(int32_t v$file, int32_t v$type, int32_t v$is_told)
     v$begin = do_mov($7);
     if (!v$is_told) goto L3;
     $8 = place("told_"); $9 = (int32_t)sizeof "told_" - 1;
-    full($9, n$source, room$source, "source", 5762); memmove(m$source + n$source, at_place($8), (size_t)$9); n$source += $9;
+    full($9, n$source, room$source, "source", 6034); memmove(m$source + n$source, at_place($8), (size_t)$9); n$source += $9;
     L3:;
     $10 = do_not(v$is_told);
     if (!$10) goto L4;
     $11 = place("news_"); $12 = (int32_t)sizeof "news_" - 1;
-    full($12, n$source, room$source, "source", 5763); memmove(m$source + n$source, at_place($11), (size_t)$12); n$source += $12;
+    full($12, n$source, room$source, "source", 6035); memmove(m$source + n$source, at_place($11), (size_t)$12); n$source += $12;
     L4:;
-    check(v$i, n$shapes, "shapes", 5764);
+    check(v$i, n$shapes, "shapes", 6036);
     $13 = at$shapes$start(v$i);
-    check(v$i, n$shapes, "shapes", 5764);
+    check(v$i, n$shapes, "shapes", 6036);
     $14 = at$shapes$length(v$i);
-    inside_part($13, $14, n$source, "source", 5764); $15 = place(m$source + $13); $16 = $14;
-    full($16, n$source, room$source, "source", 5764); memmove(m$source + n$source, at_place($15), (size_t)$16); n$source += $16;
-    full(1, n$source, room$source, "source", 5765); at$source(n$source) = (95); n$source++;
+    inside_part($13, $14, n$source, "source", 6036); $15 = place(m$source + $13); $16 = $14;
+    full($16, n$source, room$source, "source", 6036); memmove(m$source + n$source, at_place($15), (size_t)$16); n$source += $16;
+    full(1, n$source, room$source, "source", 6037); at$source(n$source) = (95); n$source++;
     $17 = n$source;
     $18 = do_sub($17, v$begin);
     v$size = do_mov($18);
@@ -25554,7 +27108,7 @@ static void f$new_mail(int32_t v$file, int32_t v$type, int32_t v$is_told)
     $19 = n$groups;
     $20 = do_mov($19);
     $21 = do_mov(v$is_told);
-    full(1, n$mails, room$mails, "mails", 5768); at$mails$group(n$mails) = $20; at$mails$is_told(n$mails) = $21; n$mails++;
+    full(1, n$mails, room$mails, "mails", 6040); at$mails$group(n$mails) = $20; at$mails$is_told(n$mails) = $21; n$mails++;
     $22 = at$whole$start((0));
     $23 = at$whole$length((0));
     $24 = do_mov(v$file);
@@ -25581,10 +27135,10 @@ static void f$new_mail(int32_t v$file, int32_t v$type, int32_t v$is_told)
     $45 = do_mov((0));
     $46 = do_mov((-1));
     $47 = do_mov((1));
-    full(1, n$groups, room$groups, "groups", 5769); at$groups$file(n$groups) = $24; at$groups$short(n$groups) = $25; at$groups$short_length(n$groups) = $26; at$groups$start(n$groups) = $27; at$groups$length(n$groups) = $28; at$groups$type(n$groups) = $29; at$groups$is_single(n$groups) = $30; at$groups$is_room(n$groups) = $31; at$groups$many_start(n$groups) = $32; at$groups$many_length(n$groups) = $33; at$groups$is_table(n$groups) = $34; at$groups$by_field(n$groups) = $35; at$groups$is_mail(n$groups) = $36; at$groups$rows(n$groups) = $37; at$groups$more(n$groups) = $38; at$groups$is_changed(n$groups) = $39; at$groups$is_seen(n$groups) = $40; at$groups$has_past(n$groups) = $41; at$groups$near_start(n$groups) = $42; at$groups$near_length(n$groups) = $43; at$groups$names_first(n$groups) = $44; at$groups$names(n$groups) = $45; at$groups$life(n$groups) = $46; at$groups$is_inbox(n$groups) = $47; n$groups++;
+    full(1, n$groups, room$groups, "groups", 6041); at$groups$file(n$groups) = $24; at$groups$short(n$groups) = $25; at$groups$short_length(n$groups) = $26; at$groups$start(n$groups) = $27; at$groups$length(n$groups) = $28; at$groups$type(n$groups) = $29; at$groups$is_single(n$groups) = $30; at$groups$is_room(n$groups) = $31; at$groups$many_start(n$groups) = $32; at$groups$many_length(n$groups) = $33; at$groups$is_table(n$groups) = $34; at$groups$by_field(n$groups) = $35; at$groups$is_mail(n$groups) = $36; at$groups$rows(n$groups) = $37; at$groups$more(n$groups) = $38; at$groups$is_changed(n$groups) = $39; at$groups$is_seen(n$groups) = $40; at$groups$has_past(n$groups) = $41; at$groups$near_start(n$groups) = $42; at$groups$near_length(n$groups) = $43; at$groups$names_first(n$groups) = $44; at$groups$names(n$groups) = $45; at$groups$life(n$groups) = $46; at$groups$is_inbox(n$groups) = $47; n$groups++;
     at$my$file((0)) = v$kept;
     L2:;
-    return;
+    return ;
 }
 
 static void f$begin_turn(void)
@@ -25667,7 +27221,7 @@ static void f$begin_turn(void)
     $15 = do_eq($14, v$base);
     $16 = do_mov($15);
     if ($16) goto L9;
-    f$is_at_end(); $17 = r$is_at_end$0;
+    $17 = f$is_at_end();
     $16 = do_mov($17);
     L9:;
     if ($16) goto L8;
@@ -25716,7 +27270,7 @@ static void f$begin_turn(void)
     f$move_stories();
     at$my$at((0)) = v$kept;
     at$my$line((0)) = (-1);
-    return;
+    return ;
 }
 
 static void f$clear_mail(int32_t v$g)
@@ -25728,7 +27282,7 @@ static void f$clear_mail(int32_t v$g)
     int32_t $5 = 0;
     int32_t $6 = 0;
     int32_t $7 = 0;
-    check(v$g, n$groups, "groups", 5798);
+    check(v$g, n$groups, "groups", 6070);
     $1 = at$groups$file(v$g);
     $2 = at$my$file((0));
     $3 = do_eq($1, $2);
@@ -25741,7 +27295,7 @@ static void f$clear_mail(int32_t v$g)
     f$say($6, $7);
     f$end_row();
     L1:;
-    return;
+    return ;
 }
 
 static void f$do_together(void)
@@ -25916,10 +27470,10 @@ static void f$do_together(void)
     v$first = do_mov($12);
     L5:;
     $13 = place("}"); $14 = (int32_t)sizeof "}" - 1;
-    f$is_here($13, $14); $15 = r$is_here$0;
+    $15 = f$is_here($13, $14);
     $16 = do_mov($15);
     if ($16) goto L7;
-    f$is_at_end(); $17 = r$is_at_end$0;
+    $17 = f$is_at_end();
     $16 = do_mov($17);
     L7:;
     $18 = do_mov($16);
@@ -25930,9 +27484,9 @@ static void f$do_together(void)
     L8:;
     if ($18) goto L6;
     f$say_line();
-    f$other_file(); $21 = r$other_file$0;
+    $21 = f$other_file();
     v$file = do_mov($21);
-    f$is_call_elsewhere(); $22 = r$is_call_elsewhere$0;
+    $22 = f$is_call_elsewhere();
     $23 = do_not($22);
     if (!$23) goto L9;
     $24 = place("together can only hold turns, like ball.update()"); $25 = (int32_t)sizeof "together can only hold turns, like ball.update()" - 1;
@@ -25945,11 +27499,11 @@ static void f$do_together(void)
     v$f = do_mov((-1));
     $27 = do_le((0), v$file);
     if (!$27) goto L10;
-    check(v$t, n$tokens, "tokens", 5826);
+    check(v$t, n$tokens, "tokens", 6098);
     $28 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 5826);
+    check(v$t, n$tokens, "tokens", 6098);
     $29 = at$tokens$length(v$t);
-    f$function_in(v$file, $28, $29); $30 = r$function_in$0;
+    $30 = f$function_in(v$file, $28, $29);
     v$f = do_mov($30);
     L10:;
     f$forward();
@@ -25961,7 +27515,7 @@ static void f$do_together(void)
     $36 = do_mov($35);
     if ($36) goto L11;
     $37 = place("update"); $38 = (int32_t)sizeof "update" - 1;
-    f$is_word_at(v$t, $37, $38); $39 = r$is_word_at$0;
+    $39 = f$is_word_at(v$t, $37, $38);
     $40 = do_not($39);
     $36 = do_mov($40);
     L11:;
@@ -25972,12 +27526,12 @@ static void f$do_together(void)
     $43 = do_le((0), v$f);
     if (!$43) goto L13;
     f$note_reach(v$file, v$t);
-    check(v$f, n$functions, "functions", 5833);
+    check(v$f, n$functions, "functions", 6105);
     $44 = at$functions$params(v$f);
     $45 = do_lt((0), $44);
     $46 = do_mov($45);
     if ($46) goto L14;
-    check(v$f, n$functions, "functions", 5833);
+    check(v$f, n$functions, "functions", 6105);
     $47 = at$functions$returns(v$f);
     $48 = do_ne($47, (0));
     $46 = do_mov($48);
@@ -26010,7 +27564,7 @@ static void f$do_together(void)
     $61 = do_lt($52, $60);
     if ($61) goto L17;
     L19:;
-    full(1, n$turns, room$turns, "turns", 5836); at$turns(n$turns) = v$f; n$turns++;
+    full(1, n$turns, room$turns, "turns", 6108); at$turns(n$turns) = v$f; n$turns++;
     L16:;
     $62 = at$my$mode((0));
     $63 = do_eq($62, (0));
@@ -26018,13 +27572,13 @@ static void f$do_together(void)
     $64 = at$my$function((0));
     $65 = do_mov($64);
     $66 = do_mov(v$f);
-    full(1, n$calls, room$calls, "calls", 5838); at$calls$from(n$calls) = $65; at$calls$to(n$calls) = $66; n$calls++;
+    full(1, n$calls, room$calls, "calls", 6110); at$calls$from(n$calls) = $65; at$calls$to(n$calls) = $66; n$calls++;
     L21:;
     $67 = place("    call "); $68 = (int32_t)sizeof "    call " - 1;
     f$say($67, $68);
-    check(v$f, n$functions, "functions", 5840);
+    check(v$f, n$functions, "functions", 6112);
     $69 = at$functions$start(v$f);
-    check(v$f, n$functions, "functions", 5840);
+    check(v$f, n$functions, "functions", 6112);
     $70 = at$functions$length(v$f);
     f$say_part($69, $70);
     $71 = at$my$is_trial((0));
@@ -26059,23 +27613,23 @@ static void f$do_together(void)
     if ($83) goto L24;
     L26:;
     L23:;
-    return;
+    return ;
 }
 
-static void f$is_word_at(int32_t v$t, int32_t v$wanted$start, int32_t v$wanted$count)
+static int32_t f$is_word_at(int32_t v$t, int32_t v$wanted$start, int32_t v$wanted$count)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     int32_t $3 = 0;
     int32_t $4 = 0;
     int32_t $5 = 0;
-    check(v$t, n$tokens, "tokens", 5850);
+    check(v$t, n$tokens, "tokens", 6122);
     $1 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 5850);
+    check(v$t, n$tokens, "tokens", 6122);
     $2 = at$tokens$length(v$t);
-    inside_part($1, $2, n$source, "source", 5850); $3 = place(m$source + $1); $4 = $2;
+    inside_part($1, $2, n$source, "source", 6122); $3 = place(m$source + $1); $4 = $2;
     $5 = do_sametext($3, $4, v$wanted$start, v$wanted$count);
-    r$is_word_at$0 = $5; return;
+    return $5;
 }
 
 static void f$copy_group(int32_t v$g)
@@ -26138,24 +27692,24 @@ static void f$copy_group(int32_t v$g)
     v$row = do_mov($2);
     $3 = do_add(v$row, (1));
     at$my$steps((0)) = $3;
-    check(v$g, n$groups, "groups", 5856);
+    check(v$g, n$groups, "groups", 6128);
     $4 = at$groups$is_single(v$g);
     $5 = do_not($4);
     if (!$5) goto L1;
     f$say_register(v$row);
     $6 = place("count "); $7 = (int32_t)sizeof "count " - 1;
     f$say($6, $7);
-    check(v$g, n$groups, "groups", 5859);
+    check(v$g, n$groups, "groups", 6131);
     $8 = at$groups$start(v$g);
-    check(v$g, n$groups, "groups", 5859);
+    check(v$g, n$groups, "groups", 6131);
     $9 = at$groups$length(v$g);
     f$say_part($8, $9);
     f$end_row();
     $10 = place("    setcount "); $11 = (int32_t)sizeof "    setcount " - 1;
     f$say($10, $11);
-    check(v$g, n$groups, "groups", 5862);
+    check(v$g, n$groups, "groups", 6134);
     $12 = at$groups$start(v$g);
-    check(v$g, n$groups, "groups", 5862);
+    check(v$g, n$groups, "groups", 6134);
     $13 = at$groups$length(v$g);
     f$say_part($12, $13);
     $14 = place("_past_ %"); $15 = (int32_t)sizeof "_past_ %" - 1;
@@ -26167,9 +27721,9 @@ static void f$copy_group(int32_t v$g)
     f$say_register(v$row);
     $16 = place("each "); $17 = (int32_t)sizeof "each " - 1;
     f$say($16, $17);
-    check(v$g, n$groups, "groups", 5870);
+    check(v$g, n$groups, "groups", 6142);
     $18 = at$groups$start(v$g);
-    check(v$g, n$groups, "groups", 5870);
+    check(v$g, n$groups, "groups", 6142);
     $19 = at$groups$length(v$g);
     f$say_part($18, $19);
     $20 = place(" "); $21 = (int32_t)sizeof " " - 1;
@@ -26178,9 +27732,9 @@ static void f$copy_group(int32_t v$g)
     f$say_label($22);
     f$end_row();
     $23 = do_mov((0));
-    check(v$g, n$groups, "groups", 5874);
+    check(v$g, n$groups, "groups", 6146);
     $25 = at$groups$type(v$g);
-    f$width($25); $26 = r$width$0;
+    $26 = f$width($25);
     $24 = do_mov($26);
     $27 = do_lt($23, $24);
     if (!$27) goto L3;
@@ -26190,12 +27744,12 @@ static void f$copy_group(int32_t v$g)
     f$say_register($28);
     $29 = place("get "); $30 = (int32_t)sizeof "get " - 1;
     f$say($29, $30);
-    check(v$g, n$groups, "groups", 5877);
+    check(v$g, n$groups, "groups", 6149);
     $31 = at$groups$start(v$g);
-    check(v$g, n$groups, "groups", 5877);
+    check(v$g, n$groups, "groups", 6149);
     $32 = at$groups$length(v$g);
     f$say_part($31, $32);
-    check(v$g, n$groups, "groups", 5878);
+    check(v$g, n$groups, "groups", 6150);
     $33 = at$groups$type(v$g);
     f$say_part_of($33, v$k);
     $34 = place(" %"); $35 = (int32_t)sizeof " %" - 1;
@@ -26204,14 +27758,14 @@ static void f$copy_group(int32_t v$g)
     f$end_row();
     $36 = place("    put "); $37 = (int32_t)sizeof "    put " - 1;
     f$say($36, $37);
-    check(v$g, n$groups, "groups", 5883);
+    check(v$g, n$groups, "groups", 6155);
     $38 = at$groups$start(v$g);
-    check(v$g, n$groups, "groups", 5883);
+    check(v$g, n$groups, "groups", 6155);
     $39 = at$groups$length(v$g);
     f$say_part($38, $39);
     $40 = place("_past_"); $41 = (int32_t)sizeof "_past_" - 1;
     f$say($40, $41);
-    check(v$g, n$groups, "groups", 5885);
+    check(v$g, n$groups, "groups", 6157);
     $42 = at$groups$type(v$g);
     f$say_part_of($42, v$k);
     $43 = place(" %"); $44 = (int32_t)sizeof " %" - 1;
@@ -26231,7 +27785,7 @@ static void f$copy_group(int32_t v$g)
     $51 = at$my$labels((0));
     f$say_label($51);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$bring(int32_t v$from, int32_t v$to)
@@ -26280,9 +27834,9 @@ static void f$bring(int32_t v$from, int32_t v$to)
     int32_t v$top = 0;
     int32_t v$end = 0;
     int32_t v$k = 0;
-    check(v$from, n$groups, "groups", 5899);
+    check(v$from, n$groups, "groups", 6171);
     $1 = at$groups$type(v$from);
-    f$width($1); $2 = r$width$0;
+    $2 = f$width($1);
     v$many = do_mov($2);
     $3 = at$my$steps((0));
     $4 = do_add($3, (1));
@@ -26314,7 +27868,7 @@ static void f$bring(int32_t v$from, int32_t v$to)
     $18 = place("get "); $19 = (int32_t)sizeof "get " - 1;
     f$say($18, $19);
     f$say_group(v$from);
-    check(v$from, n$groups, "groups", 5914);
+    check(v$from, n$groups, "groups", 6186);
     $20 = at$groups$type(v$from);
     f$say_part_of($20, v$k);
     $21 = place(" %"); $22 = (int32_t)sizeof " %" - 1;
@@ -26354,7 +27908,7 @@ static void f$bring(int32_t v$from, int32_t v$to)
     $38 = place(" 0"); $39 = (int32_t)sizeof " 0" - 1;
     f$say($38, $39);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$write_group_line(int32_t v$g, int32_t v$is_past)
@@ -26402,14 +27956,14 @@ static void f$write_group_line(int32_t v$g, int32_t v$is_past)
     int32_t $41 = 0;
     int32_t $42 = 0;
     int32_t $43 = 0;
-    check(v$g, n$groups, "groups", 5936);
+    check(v$g, n$groups, "groups", 6208);
     $1 = at$groups$file(v$g);
     at$my$file((0)) = $1;
     $2 = place("memory "); $3 = (int32_t)sizeof "memory " - 1;
     f$say($2, $3);
-    check(v$g, n$groups, "groups", 5938);
+    check(v$g, n$groups, "groups", 6210);
     $4 = at$groups$start(v$g);
-    check(v$g, n$groups, "groups", 5938);
+    check(v$g, n$groups, "groups", 6210);
     $5 = at$groups$length(v$g);
     f$say_part($4, $5);
     if (!v$is_past) goto L1;
@@ -26418,9 +27972,9 @@ static void f$write_group_line(int32_t v$g, int32_t v$is_past)
     L1:;
     $8 = place(" "); $9 = (int32_t)sizeof " " - 1;
     f$say($8, $9);
-    check(v$g, n$groups, "groups", 5941);
+    check(v$g, n$groups, "groups", 6213);
     $10 = at$groups$short(v$g);
-    check(v$g, n$groups, "groups", 5941);
+    check(v$g, n$groups, "groups", 6213);
     $11 = at$groups$short_length(v$g);
     f$say_shown($10, $11);
     $12 = place(" of "); $13 = (int32_t)sizeof " of " - 1;
@@ -26428,69 +27982,69 @@ static void f$write_group_line(int32_t v$g, int32_t v$is_past)
     f$say_file();
     $14 = place(" = "); $15 = (int32_t)sizeof " = " - 1;
     f$say($14, $15);
-    check(v$g, n$groups, "groups", 5945);
+    check(v$g, n$groups, "groups", 6217);
     $16 = at$groups$is_single(v$g);
     if (!$16) goto L2;
     $17 = place("1"); $18 = (int32_t)sizeof "1" - 1;
     f$say($17, $18);
     L2:;
-    check(v$g, n$groups, "groups", 5946);
+    check(v$g, n$groups, "groups", 6218);
     $19 = at$groups$is_mail(v$g);
     $20 = do_mov($19);
     if (!$20) goto L3;
-    check(v$g, n$groups, "groups", 5946);
+    check(v$g, n$groups, "groups", 6218);
     $21 = at$groups$is_single(v$g);
     $22 = do_not($21);
     $20 = do_mov($22);
     L3:;
     if (!$20) goto L4;
-    check(v$g, n$groups, "groups", 5946);
+    check(v$g, n$groups, "groups", 6218);
     $23 = at$groups$more(v$g);
     f$say_number($23);
     L4:;
-    check(v$g, n$groups, "groups", 5947);
+    check(v$g, n$groups, "groups", 6219);
     $24 = at$groups$is_single(v$g);
     $25 = do_not($24);
     $26 = do_mov($25);
     if (!$26) goto L5;
-    check(v$g, n$groups, "groups", 5947);
+    check(v$g, n$groups, "groups", 6219);
     $27 = at$groups$is_mail(v$g);
     $28 = do_not($27);
     $26 = do_mov($28);
     L5:;
     if (!$26) goto L6;
-    check(v$g, n$groups, "groups", 5947);
+    check(v$g, n$groups, "groups", 6219);
     $29 = at$groups$many_start(v$g);
-    check(v$g, n$groups, "groups", 5947);
+    check(v$g, n$groups, "groups", 6219);
     $30 = at$groups$many_length(v$g);
     f$say_part($29, $30);
     L6:;
     $31 = place(" by "); $32 = (int32_t)sizeof " by " - 1;
     f$say($31, $32);
-    check(v$g, n$groups, "groups", 5949);
+    check(v$g, n$groups, "groups", 6221);
     $33 = at$groups$by_field(v$g);
     if (!$33) goto L7;
     $34 = place("field"); $35 = (int32_t)sizeof "field" - 1;
     f$say($34, $35);
     L7:;
-    check(v$g, n$groups, "groups", 5950);
+    check(v$g, n$groups, "groups", 6222);
     $36 = at$groups$by_field(v$g);
     $37 = do_not($36);
     if (!$37) goto L8;
     $38 = place("item"); $39 = (int32_t)sizeof "item" - 1;
     f$say($38, $39);
     L8:;
-    check(v$g, n$groups, "groups", 5951);
+    check(v$g, n$groups, "groups", 6223);
     $40 = at$groups$is_room(v$g);
     if (!$40) goto L9;
     $41 = place(" room"); $42 = (int32_t)sizeof " room" - 1;
     f$say($41, $42);
     L9:;
     f$end_row();
-    check(v$g, n$groups, "groups", 5953);
+    check(v$g, n$groups, "groups", 6225);
     $43 = at$groups$type(v$g);
     f$say_fields($43);
-    return;
+    return ;
 }
 
 static void f$look_at_ways(void)
@@ -26676,7 +28230,7 @@ static void f$look_at_ways(void)
     v$one$group = at$uses$group($1);
     v$one$is_change = at$uses$is_change($1);
     v$f = do_mov(v$one$function);
-    check(v$f, n$functions, "functions", 5961);
+    check(v$f, n$functions, "functions", 6233);
     at$functions$looks(v$f) = (1);
     L2:;
     $1 = do_add($1, (1));
@@ -26693,7 +28247,7 @@ static void f$look_at_ways(void)
     v$one$line = at$awkwards$line($6);
     v$one$is_saving = at$awkwards$is_saving($6);
     v$f = do_mov(v$one$function);
-    check(v$f, n$functions, "functions", 5965);
+    check(v$f, n$functions, "functions", 6237);
     at$functions$looks(v$f) = (1);
     L5:;
     $6 = do_add($6, (1));
@@ -26714,17 +28268,17 @@ static void f$look_at_ways(void)
     v$call$to = at$calls$to($12);
     v$f = do_mov(v$call$from);
     v$other = do_mov(v$call$to);
-    check(v$other, n$functions, "functions", 5972);
+    check(v$other, n$functions, "functions", 6244);
     $15 = at$functions$looks(v$other);
     $16 = do_mov($15);
     if (!$16) goto L12;
-    check(v$f, n$functions, "functions", 5972);
+    check(v$f, n$functions, "functions", 6244);
     $17 = at$functions$looks(v$f);
     $18 = do_not($17);
     $16 = do_mov($18);
     L12:;
     if (!$16) goto L13;
-    check(v$f, n$functions, "functions", 5973);
+    check(v$f, n$functions, "functions", 6245);
     at$functions$looks(v$f) = (1);
     v$changed = do_mov((1));
     L13:;
@@ -26762,7 +28316,7 @@ static void f$look_at_ways(void)
     if (!v$is_new) goto L20;
     $30 = do_mov(v$f);
     $31 = do_mov((1));
-    full(1, n$ways, room$ways, "ways", 5981); at$ways$function(n$ways) = $30; at$ways$mode(n$ways) = $31; n$ways++;
+    full(1, n$ways, room$ways, "ways", 6253); at$ways$function(n$ways) = $30; at$ways$mode(n$ways) = $31; n$ways++;
     L20:;
     L15:;
     $21 = do_add($21, (1));
@@ -26775,7 +28329,7 @@ static void f$look_at_ways(void)
     $34 = n$ways;
     $35 = do_le($34, v$k);
     if ($35) goto L22;
-    check(v$k, n$ways, "ways", 5985);
+    check(v$k, n$ways, "ways", 6257);
     $36 = at$ways$function(v$k);
     $37 = at$ways$mode(v$k);
     v$one$function = do_mov($36);
@@ -26793,9 +28347,9 @@ static void f$look_at_ways(void)
     $42 = do_eq(v$call$from, v$one$function);
     if (!$42) goto L24;
     v$other = do_mov(v$call$to);
-    check(v$f, n$functions, "functions", 5990);
+    check(v$f, n$functions, "functions", 6262);
     $43 = at$functions$file(v$f);
-    f$mode_of(v$other, v$one$mode, $43); $44 = r$mode_of$0;
+    $44 = f$mode_of(v$other, v$one$mode, $43);
     v$runs = do_mov($44);
     $45 = do_ne(v$runs, (0));
     v$is_new = do_mov($45);
@@ -26823,7 +28377,7 @@ static void f$look_at_ways(void)
     if (!v$is_new) goto L30;
     $54 = do_mov(v$other);
     $55 = do_mov(v$runs);
-    full(1, n$ways, room$ways, "ways", 5993); at$ways$function(n$ways) = $54; at$ways$mode(n$ways) = $55; n$ways++;
+    full(1, n$ways, room$ways, "ways", 6265); at$ways$function(n$ways) = $54; at$ways$mode(n$ways) = $55; n$ways++;
     L30:;
     L24:;
     $39 = do_add($39, (1));
@@ -26841,7 +28395,7 @@ static void f$look_at_ways(void)
     v$one$function = at$ways$function($58);
     v$one$mode = at$ways$mode($58);
     v$f = do_mov(v$one$function);
-    check(v$f, n$functions, "functions", 5998);
+    check(v$f, n$functions, "functions", 6270);
     $61 = at$functions$file(v$f);
     v$file = do_mov($61);
     $62 = do_mov((0));
@@ -26856,7 +28410,7 @@ static void f$look_at_ways(void)
     if (!$65) goto L35;
     v$g = do_mov(v$seen$group);
     if (!v$seen$is_change) goto L37;
-    check(v$g, n$groups, "groups", 6001);
+    check(v$g, n$groups, "groups", 6273);
     at$groups$is_changed(v$g) = (1);
     L37:;
     $66 = do_not(v$seen$is_change);
@@ -26865,7 +28419,7 @@ static void f$look_at_ways(void)
     $68 = do_eq(v$one$mode, (2));
     $69 = do_mov($68);
     if ($69) goto L39;
-    check(v$g, n$groups, "groups", 6002);
+    check(v$g, n$groups, "groups", 6274);
     $70 = at$groups$file(v$g);
     $71 = do_ne($70, v$file);
     $69 = do_mov($71);
@@ -26873,18 +28427,18 @@ static void f$look_at_ways(void)
     $67 = do_mov($69);
     L38:;
     if (!$67) goto L40;
-    check(v$g, n$groups, "groups", 6002);
+    check(v$g, n$groups, "groups", 6274);
     at$groups$is_seen(v$g) = (1);
     L40:;
     $72 = do_mov(v$seen$is_change);
     if (!$72) goto L41;
-    check(v$g, n$groups, "groups", 6003);
+    check(v$g, n$groups, "groups", 6275);
     $73 = at$groups$is_mail(v$g);
     $72 = do_mov($73);
     L41:;
     $74 = do_mov($72);
     if (!$74) goto L42;
-    check(v$g, n$groups, "groups", 6003);
+    check(v$g, n$groups, "groups", 6275);
     $75 = at$groups$file(v$g);
     $76 = do_ne($75, v$file);
     $74 = do_mov($76);
@@ -26894,14 +28448,14 @@ static void f$look_at_ways(void)
     L43:;
     $77 = do_mov(v$seen$is_change);
     if (!$77) goto L44;
-    check(v$g, n$groups, "groups", 6004);
+    check(v$g, n$groups, "groups", 6276);
     $78 = at$groups$is_mail(v$g);
     $79 = do_not($78);
     $77 = do_mov($79);
     L44:;
     $80 = do_mov($77);
     if (!$80) goto L45;
-    check(v$g, n$groups, "groups", 6004);
+    check(v$g, n$groups, "groups", 6276);
     $81 = at$groups$file(v$g);
     $82 = do_ne($81, v$file);
     $80 = do_mov($82);
@@ -26915,7 +28469,7 @@ static void f$look_at_ways(void)
     if (!$83) goto L47;
     $86 = place("nothing can be added to an inbox while files run together. Use tell, or do this after the together"); $87 = (int32_t)sizeof "nothing can be added to an inbox while files run together. Use tell, or do this after the together" - 1;
     f$wrong($86, $87);
-    check(v$f, n$functions, "functions", 6006);
+    check(v$f, n$functions, "functions", 6278);
     $88 = at$functions$line(v$f);
     at$my$trouble_line((0)) = $88;
     L47:;
@@ -27002,7 +28556,7 @@ static void f$look_at_ways(void)
     $112 = do_not(v$one$is_table);
     $111 = do_mov($112);
     L58:;
-    check(v$g, n$groups, "groups", 6015);
+    check(v$g, n$groups, "groups", 6287);
     at$groups$has_past(v$g) = $111;
     L55:;
     $107 = do_add($107, (1));
@@ -27020,11 +28574,11 @@ static void f$look_at_ways(void)
     v$one$group = at$outboxes$group($115);
     v$box = do_mov(v$one$group);
     v$g = do_mov(v$one$mailbox);
-    check(v$g, n$groups, "groups", 6019);
+    check(v$g, n$groups, "groups", 6291);
     $118 = at$groups$more(v$g);
-    check(v$box, n$groups, "groups", 6019);
+    check(v$box, n$groups, "groups", 6291);
     at$groups$more(v$box) = $118;
-    check(v$box, n$groups, "groups", 6020);
+    check(v$box, n$groups, "groups", 6292);
     at$groups$has_past(v$box) = (0);
     L60:;
     $115 = do_add($115, (1));
@@ -27033,7 +28587,7 @@ static void f$look_at_ways(void)
     if ($120) goto L59;
     L61:;
     f$sort_outboxes();
-    return;
+    return ;
 }
 
 static void f$new_outbox(int32_t v$g, int32_t v$file)
@@ -27121,21 +28675,21 @@ static void f$new_outbox(int32_t v$g, int32_t v$file)
     if (!v$is_new) goto L5;
     $9 = n$source;
     v$begin = do_mov($9);
-    check(v$g, n$groups, "groups", 6030);
+    check(v$g, n$groups, "groups", 6302);
     $10 = at$groups$start(v$g);
-    check(v$g, n$groups, "groups", 6030);
+    check(v$g, n$groups, "groups", 6302);
     $11 = at$groups$length(v$g);
-    inside_part($10, $11, n$source, "source", 6030); $12 = place(m$source + $10); $13 = $11;
-    full($13, n$source, room$source, "source", 6030); memmove(m$source + n$source, at_place($12), (size_t)$13); n$source += $13;
+    inside_part($10, $11, n$source, "source", 6302); $12 = place(m$source + $10); $13 = $11;
+    full($13, n$source, room$source, "source", 6302); memmove(m$source + n$source, at_place($12), (size_t)$13); n$source += $13;
     $14 = place("from_"); $15 = (int32_t)sizeof "from_" - 1;
-    full($15, n$source, room$source, "source", 6031); memmove(m$source + n$source, at_place($14), (size_t)$15); n$source += $15;
-    check(v$file, n$files, "files", 6032);
+    full($15, n$source, room$source, "source", 6303); memmove(m$source + n$source, at_place($14), (size_t)$15); n$source += $15;
+    check(v$file, n$files, "files", 6304);
     $16 = at$files$start(v$file);
-    check(v$file, n$files, "files", 6032);
+    check(v$file, n$files, "files", 6304);
     $17 = at$files$length(v$file);
-    inside_part($16, $17, n$source, "source", 6032); $18 = place(m$source + $16); $19 = $17;
-    full($19, n$source, room$source, "source", 6032); memmove(m$source + n$source, at_place($18), (size_t)$19); n$source += $19;
-    full(1, n$source, room$source, "source", 6033); at$source(n$source) = (95); n$source++;
+    inside_part($16, $17, n$source, "source", 6304); $18 = place(m$source + $16); $19 = $17;
+    full($19, n$source, room$source, "source", 6304); memmove(m$source + n$source, at_place($18), (size_t)$19); n$source += $19;
+    full(1, n$source, room$source, "source", 6305); at$source(n$source) = (95); n$source++;
     $20 = n$source;
     $21 = do_sub($20, v$begin);
     v$size = do_mov($21);
@@ -27143,10 +28697,10 @@ static void f$new_outbox(int32_t v$g, int32_t v$file)
     $23 = do_mov(v$g);
     $24 = do_mov(v$file);
     $25 = do_mov($22);
-    full(1, n$outboxes, room$outboxes, "outboxes", 6035); at$outboxes$mailbox(n$outboxes) = $23; at$outboxes$sender(n$outboxes) = $24; at$outboxes$group(n$outboxes) = $25; n$outboxes++;
-    check(v$g, n$groups, "groups", 6036);
+    full(1, n$outboxes, room$outboxes, "outboxes", 6307); at$outboxes$mailbox(n$outboxes) = $23; at$outboxes$sender(n$outboxes) = $24; at$outboxes$group(n$outboxes) = $25; n$outboxes++;
+    check(v$g, n$groups, "groups", 6308);
     $26 = at$groups$file(v$g);
-    check(v$g, n$groups, "groups", 6036);
+    check(v$g, n$groups, "groups", 6308);
     $27 = at$groups$type(v$g);
     $28 = do_mov($26);
     $29 = do_mov(v$begin);
@@ -27172,9 +28726,9 @@ static void f$new_outbox(int32_t v$g, int32_t v$file)
     $49 = do_mov((0));
     $50 = do_mov((-1));
     $51 = do_mov((1));
-    full(1, n$groups, room$groups, "groups", 6036); at$groups$file(n$groups) = $28; at$groups$short(n$groups) = $29; at$groups$short_length(n$groups) = $30; at$groups$start(n$groups) = $31; at$groups$length(n$groups) = $32; at$groups$type(n$groups) = $33; at$groups$is_single(n$groups) = $34; at$groups$is_room(n$groups) = $35; at$groups$many_start(n$groups) = $36; at$groups$many_length(n$groups) = $37; at$groups$is_table(n$groups) = $38; at$groups$by_field(n$groups) = $39; at$groups$is_mail(n$groups) = $40; at$groups$rows(n$groups) = $41; at$groups$more(n$groups) = $42; at$groups$is_changed(n$groups) = $43; at$groups$is_seen(n$groups) = $44; at$groups$has_past(n$groups) = $45; at$groups$near_start(n$groups) = $46; at$groups$near_length(n$groups) = $47; at$groups$names_first(n$groups) = $48; at$groups$names(n$groups) = $49; at$groups$life(n$groups) = $50; at$groups$is_inbox(n$groups) = $51; n$groups++;
+    full(1, n$groups, room$groups, "groups", 6308); at$groups$file(n$groups) = $28; at$groups$short(n$groups) = $29; at$groups$short_length(n$groups) = $30; at$groups$start(n$groups) = $31; at$groups$length(n$groups) = $32; at$groups$type(n$groups) = $33; at$groups$is_single(n$groups) = $34; at$groups$is_room(n$groups) = $35; at$groups$many_start(n$groups) = $36; at$groups$many_length(n$groups) = $37; at$groups$is_table(n$groups) = $38; at$groups$by_field(n$groups) = $39; at$groups$is_mail(n$groups) = $40; at$groups$rows(n$groups) = $41; at$groups$more(n$groups) = $42; at$groups$is_changed(n$groups) = $43; at$groups$is_seen(n$groups) = $44; at$groups$has_past(n$groups) = $45; at$groups$near_start(n$groups) = $46; at$groups$near_length(n$groups) = $47; at$groups$names_first(n$groups) = $48; at$groups$names(n$groups) = $49; at$groups$life(n$groups) = $50; at$groups$is_inbox(n$groups) = $51; n$groups++;
     L5:;
-    return;
+    return ;
 }
 
 static void f$sort_outboxes(void)
@@ -27228,14 +28782,14 @@ static void f$sort_outboxes(void)
     if (!$10) goto L4;
     L3:;
     v$k = do_mov($5);
-    check(v$i, n$outboxes, "outboxes", 6044);
+    check(v$i, n$outboxes, "outboxes", 6316);
     $11 = at$outboxes$mailbox(v$i);
     $12 = at$outboxes$sender(v$i);
     $13 = at$outboxes$group(v$i);
     v$a$mailbox = do_mov($11);
     v$a$sender = do_mov($12);
     v$a$group = do_mov($13);
-    check(v$k, n$outboxes, "outboxes", 6045);
+    check(v$k, n$outboxes, "outboxes", 6317);
     $14 = at$outboxes$mailbox(v$k);
     $15 = at$outboxes$sender(v$k);
     $16 = at$outboxes$group(v$k);
@@ -27244,21 +28798,21 @@ static void f$sort_outboxes(void)
     v$b$group = do_mov($16);
     v$g = do_mov(v$a$group);
     v$h = do_mov(v$b$group);
-    check(v$h, n$groups, "groups", 6048);
+    check(v$h, n$groups, "groups", 6320);
     $17 = at$groups$start(v$h);
-    check(v$h, n$groups, "groups", 6048);
+    check(v$h, n$groups, "groups", 6320);
     $18 = at$groups$length(v$h);
-    check(v$g, n$groups, "groups", 6048);
+    check(v$g, n$groups, "groups", 6320);
     $19 = at$groups$start(v$g);
-    check(v$g, n$groups, "groups", 6048);
+    check(v$g, n$groups, "groups", 6320);
     $20 = at$groups$length(v$g);
-    f$is_before($17, $18, $19, $20); $21 = r$is_before$0;
+    $21 = f$is_before($17, $18, $19, $20);
     if (!$21) goto L5;
-    check(v$i, n$outboxes, "outboxes", 6049);
+    check(v$i, n$outboxes, "outboxes", 6321);
     at$outboxes$mailbox(v$i) = v$b$mailbox;
     at$outboxes$sender(v$i) = v$b$sender;
     at$outboxes$group(v$i) = v$b$group;
-    check(v$k, n$outboxes, "outboxes", 6050);
+    check(v$k, n$outboxes, "outboxes", 6322);
     at$outboxes$mailbox(v$k) = v$a$mailbox;
     at$outboxes$sender(v$k) = v$a$sender;
     at$outboxes$group(v$k) = v$a$group;
@@ -27272,10 +28826,10 @@ static void f$sort_outboxes(void)
     $23 = do_lt($1, $2);
     if ($23) goto L1;
     L2:;
-    return;
+    return ;
 }
 
-static void f$is_before(int32_t v$a, int32_t v$a_length, int32_t v$b, int32_t v$b_length)
+static int32_t f$is_before(int32_t v$a, int32_t v$a_length, int32_t v$b, int32_t v$b_length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -27311,7 +28865,7 @@ static void f$is_before(int32_t v$a, int32_t v$a_length, int32_t v$b, int32_t v$
     if ($4) goto L4;
     $5 = do_add(v$same_until, (1));
     $6 = do_add(v$same_until, (1));
-    f$same(v$a, $5, v$b, $6); $7 = r$same$0;
+    $7 = f$same(v$a, $5, v$b, $6);
     $8 = do_not($7);
     $4 = do_mov($8);
     L4:;
@@ -27333,17 +28887,17 @@ static void f$is_before(int32_t v$a, int32_t v$a_length, int32_t v$b, int32_t v$
     v$i = do_mov($14);
     $15 = do_add(v$b, v$same_until);
     v$k = do_mov($15);
-    check(v$i, n$source, "source", 6063);
+    check(v$i, n$source, "source", 6335);
     $16 = at$source(v$i);
-    check(v$k, n$source, "source", 6063);
+    check(v$k, n$source, "source", 6335);
     $17 = at$source(v$k);
     $18 = do_lt($16, $17);
     v$out_of = do_mov($18);
     L6:;
-    r$is_before$0 = v$out_of; return;
+    return v$out_of;
 }
 
-static void f$is_life(int32_t v$t)
+static int32_t f$is_life(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -27424,15 +28978,15 @@ static void f$is_life(int32_t v$t)
     L4:;
     if (!$5) goto L2;
     v$life = do_mov(v$one$life);
-    check(v$life, n$tokens, "tokens", 6073);
+    check(v$life, n$tokens, "tokens", 6345);
     $8 = at$tokens$start(v$life);
-    check(v$life, n$tokens, "tokens", 6073);
+    check(v$life, n$tokens, "tokens", 6345);
     $9 = at$tokens$length(v$life);
-    check(v$t, n$tokens, "tokens", 6073);
+    check(v$t, n$tokens, "tokens", 6345);
     $10 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 6073);
+    check(v$t, n$tokens, "tokens", 6345);
     $11 = at$tokens$length(v$t);
-    f$same($8, $9, $10, $11); $12 = r$same$0;
+    $12 = f$same($8, $9, $10, $11);
     if (!$12) goto L5;
     v$found = do_mov((1));
     L5:;
@@ -27442,7 +28996,7 @@ static void f$is_life(int32_t v$t)
     $14 = do_lt($1, $13);
     if ($14) goto L1;
     L3:;
-    r$is_life$0 = v$found; return;
+    return v$found;
 }
 
 static void f$begin_again(int32_t v$t)
@@ -27543,21 +29097,21 @@ static void f$begin_again(int32_t v$t)
     $9 = do_mov($8);
     if (!$9) goto L5;
     $10 = place("step"); $11 = (int32_t)sizeof "step" - 1;
-    f$is_word_at(v$life, $10, $11); $12 = r$is_word_at$0;
+    $12 = f$is_word_at(v$life, $10, $11);
     $9 = do_mov($12);
     L5:;
     v$is_over = do_mov($9);
     $13 = do_le((0), v$t);
     if (!$13) goto L6;
-    check(v$life, n$tokens, "tokens", 6083);
+    check(v$life, n$tokens, "tokens", 6355);
     $14 = at$tokens$start(v$life);
-    check(v$life, n$tokens, "tokens", 6083);
+    check(v$life, n$tokens, "tokens", 6355);
     $15 = at$tokens$length(v$life);
-    check(v$t, n$tokens, "tokens", 6083);
+    check(v$t, n$tokens, "tokens", 6355);
     $16 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 6083);
+    check(v$t, n$tokens, "tokens", 6355);
     $17 = at$tokens$length(v$t);
-    f$same($14, $15, $16, $17); $18 = r$same$0;
+    $18 = f$same($14, $15, $16, $17);
     v$is_over = do_mov($18);
     L6:;
     if (!v$is_over) goto L7;
@@ -27586,7 +29140,7 @@ static void f$begin_again(int32_t v$t)
     $26 = do_lt($1, $25);
     if ($26) goto L1;
     L3:;
-    return;
+    return ;
 }
 
 static void f$do_clear(void)
@@ -27597,7 +29151,7 @@ static void f$do_clear(void)
     f$forward();
     $1 = at$my$at((0));
     v$t = do_mov($1);
-    f$is_life(v$t); $2 = r$is_life$0;
+    $2 = f$is_life(v$t);
     if (!$2) goto L2;
     f$may_change();
     f$begin_again(v$t);
@@ -27606,7 +29160,7 @@ static void f$do_clear(void)
     L2:;
     f$clear_one();
     L1:;
-    return;
+    return ;
 }
 
 static void f$clear_one(void)
@@ -27629,7 +29183,7 @@ static void f$clear_one(void)
     f$will_shrink(v$g);
     $2 = do_le((0), v$g);
     if (!$2) goto L1;
-    check(v$g, n$groups, "groups", 6118);
+    check(v$g, n$groups, "groups", 6390);
     $3 = at$groups$is_single(v$g);
     if (!$3) goto L2;
     $4 = place("there is only one of this"); $5 = (int32_t)sizeof "there is only one of this" - 1;
@@ -27642,7 +29196,7 @@ static void f$clear_one(void)
     f$say($8, $9);
     f$end_row();
     L1:;
-    return;
+    return ;
 }
 
 static void f$do_return(void)
@@ -27662,7 +29216,7 @@ static void f$do_return(void)
     f$forward();
     $1 = at$my$function((0));
     v$f = do_mov($1);
-    check(v$f, n$functions, "functions", 6129);
+    check(v$f, n$functions, "functions", 6401);
     $2 = at$functions$returns(v$f);
     $3 = do_eq($2, (0));
     if (!$3) goto L1;
@@ -27670,13 +29224,13 @@ static void f$do_return(void)
     f$wrong($4, $5);
     L1:;
     f$expression();
-    check(v$f, n$functions, "functions", 6131);
+    check(v$f, n$functions, "functions", 6403);
     $6 = at$functions$returns(v$f);
     f$fit((0), $6);
     $7 = n$promised;
     $8 = do_lt((0), $7);
     if (!$8) goto L2;
-    check(v$f, n$functions, "functions", 6132);
+    check(v$f, n$functions, "functions", 6404);
     $9 = at$functions$returns(v$f);
     f$ask_promises($9);
     L2:;
@@ -27685,7 +29239,7 @@ static void f$do_return(void)
     f$say_all((0));
     f$end_row();
     at$my$has_returned((0)) = (1);
-    return;
+    return ;
 }
 
 static void f$skip_line(void)
@@ -27699,24 +29253,24 @@ static void f$skip_line(void)
     int32_t $7 = 0;
     int32_t $8 = 0;
     L1:;
-    f$kind_here(); $1 = r$kind_here$0;
+    $1 = f$kind_here();
     $2 = do_eq($1, (7));
     $3 = do_mov($2);
     if ($3) goto L3;
     $4 = place("}"); $5 = (int32_t)sizeof "}" - 1;
-    f$is_here($4, $5); $6 = r$is_here$0;
+    $6 = f$is_here($4, $5);
     $3 = do_mov($6);
     L3:;
     $7 = do_mov($3);
     if ($7) goto L4;
-    f$is_at_end(); $8 = r$is_at_end$0;
+    $8 = f$is_at_end();
     $7 = do_mov($8);
     L4:;
     if ($7) goto L2;
     f$forward();
     goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$do_expects(void)
@@ -27799,7 +29353,7 @@ static void f$do_expects(void)
     $1 = at$my$at((0));
     v$t = do_mov($1);
     f$forward();
-    f$promise_is_about(); $2 = r$promise_is_about$0;
+    $2 = f$promise_is_about();
     v$about = do_mov($2);
     $3 = do_le((0), v$about);
     if (!$3) goto L1;
@@ -27807,26 +29361,26 @@ static void f$do_expects(void)
     $4 = at$my$depth((0));
     $5 = do_sub($4, (1));
     v$d = do_mov($5);
-    check(v$d, n$all, "all", 6149);
+    check(v$d, n$all, "all", 6421);
     $6 = at$all$row(v$d);
     f$say_register($6);
     $7 = place("mov 0"); $8 = (int32_t)sizeof "mov 0" - 1;
     f$say($7, $8);
     f$end_row();
-    check(v$d, n$all, "all", 6152);
+    check(v$d, n$all, "all", 6424);
     $9 = at$all$row(v$d);
-    check(v$d, n$all, "all", 6152);
+    check(v$d, n$all, "all", 6424);
     $10 = at$all$end(v$d);
     $11 = place("unless"); $12 = (int32_t)sizeof "unless" - 1;
     f$rows_left($9, v$about, $11, $12, $10);
-    check(v$d, n$all, "all", 6153);
+    check(v$d, n$all, "all", 6425);
     $13 = at$all$top(v$d);
     f$put_label($13);
-    check(v$d, n$all, "all", 6154);
+    check(v$d, n$all, "all", 6426);
     $14 = at$all$start(v$d);
-    check(v$d, n$all, "all", 6154);
+    check(v$d, n$all, "all", 6426);
     $15 = at$all$length(v$d);
-    check(v$d, n$all, "all", 6154);
+    check(v$d, n$all, "all", 6426);
     $16 = at$all$row(v$d);
     f$get_row($14, $15, v$about, $16);
     L1:;
@@ -27844,7 +29398,7 @@ static void f$do_expects(void)
     v$f = do_mov($22);
     $23 = place("    stop "); $24 = (int32_t)sizeof "    stop " - 1;
     f$say($23, $24);
-    full(1, n$out, room$out, "out", 6164); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 6436); at$out(n$out) = (34); n$out++;
     $25 = at$my$file((0));
     $26 = do_lt((0), $25);
     if (!$26) goto L2;
@@ -27852,24 +29406,24 @@ static void f$do_expects(void)
     $27 = place("."); $28 = (int32_t)sizeof "." - 1;
     f$say($27, $28);
     L2:;
-    check(v$f, n$functions, "functions", 6169);
+    check(v$f, n$functions, "functions", 6441);
     $29 = at$functions$at(v$f);
     v$word = do_mov($29);
-    check(v$word, n$tokens, "tokens", 6170);
+    check(v$word, n$tokens, "tokens", 6442);
     $30 = at$tokens$start(v$word);
-    check(v$word, n$tokens, "tokens", 6170);
+    check(v$word, n$tokens, "tokens", 6442);
     $31 = at$tokens$length(v$word);
     f$say_part($30, $31);
     $32 = place(" "); $33 = (int32_t)sizeof " " - 1;
     f$say($32, $33);
     v$after_blank = do_mov((0));
-    check(v$t, n$tokens, "tokens", 6173);
+    check(v$t, n$tokens, "tokens", 6445);
     $34 = at$tokens$start(v$t);
     v$from = do_mov($34);
     $35 = do_mov((0));
-    check(v$behind, n$tokens, "tokens", 6174);
+    check(v$behind, n$tokens, "tokens", 6446);
     $37 = at$tokens$start(v$behind);
-    check(v$behind, n$tokens, "tokens", 6174);
+    check(v$behind, n$tokens, "tokens", 6446);
     $38 = at$tokens$length(v$behind);
     $39 = do_add($37, $38);
     $40 = do_sub($39, v$from);
@@ -27880,7 +29434,7 @@ static void f$do_expects(void)
     v$k = do_mov($35);
     $42 = do_add(v$from, v$k);
     v$i = do_mov($42);
-    check(v$i, n$source, "source", 6176);
+    check(v$i, n$source, "source", 6448);
     $43 = at$source(v$i);
     v$letter = do_mov($43);
     $44 = do_eq(v$letter, (10));
@@ -27908,13 +29462,13 @@ static void f$do_expects(void)
     $52 = place("\\"); $53 = (int32_t)sizeof "\\" - 1;
     f$say($52, $53);
     L10:;
-    full(1, n$out, room$out, "out", 6183); at$out(n$out) = v$letter; n$out++;
+    full(1, n$out, room$out, "out", 6455); at$out(n$out) = v$letter; n$out++;
     L5:;
     $35 = do_add($35, (1));
     $54 = do_lt($35, $36);
     if ($54) goto L3;
     L4:;
-    full(1, n$out, room$out, "out", 6187); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 6459); at$out(n$out) = (34); n$out++;
     f$end_row();
     f$put_label(v$good);
     $55 = do_le((0), v$about);
@@ -27922,21 +29476,21 @@ static void f$do_expects(void)
     $56 = at$my$depth((0));
     $57 = do_sub($56, (1));
     v$d = do_mov($57);
-    check(v$d, n$all, "all", 6192);
+    check(v$d, n$all, "all", 6464);
     $58 = at$all$row(v$d);
     f$one_more($58);
-    check(v$d, n$all, "all", 6193);
+    check(v$d, n$all, "all", 6465);
     $59 = at$all$row(v$d);
-    check(v$d, n$all, "all", 6193);
+    check(v$d, n$all, "all", 6465);
     $60 = at$all$top(v$d);
     $61 = place("if"); $62 = (int32_t)sizeof "if" - 1;
     f$rows_left($59, v$about, $61, $62, $60);
-    check(v$d, n$all, "all", 6194);
+    check(v$d, n$all, "all", 6466);
     $63 = at$all$end(v$d);
     f$put_label($63);
     f$end_rows();
     L11:;
-    return;
+    return ;
 }
 
 static void f$keep_params(void)
@@ -27959,16 +29513,16 @@ static void f$keep_params(void)
     int32_t v$i = 0;
     int32_t v$k = 0;
     $1 = do_mov((0));
-    f$functions_params(); $3 = r$functions_params$0;
+    $3 = f$functions_params();
     $2 = do_mov($3);
     $4 = do_lt($1, $2);
     if (!$4) goto L2;
     L1:;
     v$i = do_mov($1);
     $5 = do_mov((0));
-    check(v$i, n$locals, "locals", 6201);
+    check(v$i, n$locals, "locals", 6473);
     $7 = at$locals$type(v$i);
-    f$width($7); $8 = r$width$0;
+    $8 = f$width($7);
     $6 = do_mov($8);
     $9 = do_lt($5, $6);
     if (!$9) goto L4;
@@ -27990,7 +29544,7 @@ static void f$keep_params(void)
     $15 = do_lt($1, $2);
     if ($15) goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$keep_befores(void)
@@ -28046,12 +29600,12 @@ static void f$keep_befores(void)
     $2 = at$my$at((0));
     v$t = do_mov($2);
     L1:;
-    check(v$t, n$tokens, "tokens", 6215);
+    check(v$t, n$tokens, "tokens", 6487);
     $3 = at$tokens$kind(v$t);
     $4 = do_eq($3, (7));
     $5 = do_mov($4);
     if ($5) goto L3;
-    check(v$t, n$tokens, "tokens", 6215);
+    check(v$t, n$tokens, "tokens", 6487);
     $6 = at$tokens$kind(v$t);
     $7 = do_eq($6, (8));
     $5 = do_mov($7);
@@ -28060,18 +29614,18 @@ static void f$keep_befores(void)
     $8 = do_add(v$t, (1));
     v$n = do_mov($8);
     $9 = place("before"); $10 = (int32_t)sizeof "before" - 1;
-    f$is_token(v$t, $9, $10); $11 = r$is_token$0;
+    $11 = f$is_token(v$t, $9, $10);
     $12 = do_mov($11);
     if (!$12) goto L4;
     $13 = place("("); $14 = (int32_t)sizeof "(" - 1;
-    f$is_token(v$n, $13, $14); $15 = r$is_token$0;
+    $15 = f$is_token(v$n, $13, $14);
     $12 = do_mov($15);
     L4:;
     if (!$12) goto L5;
     $16 = do_add(v$t, (2));
     at$my$at((0)) = $16;
     f$expression();
-    check((0), n$values, "values", 6220);
+    check((0), n$values, "values", 6492);
     $17 = at$values$form((0));
     $18 = do_eq($17, (5));
     if (!$18) goto L6;
@@ -28081,7 +29635,7 @@ static void f$keep_befores(void)
     $21 = n$source;
     v$begin = do_mov($21);
     $22 = place("before"); $23 = (int32_t)sizeof "before" - 1;
-    full($23, n$source, room$source, "source", 6222); memmove(m$source + n$source, at_place($22), (size_t)$23); n$source += $23;
+    full($23, n$source, room$source, "source", 6494); memmove(m$source + n$source, at_place($22), (size_t)$23); n$source += $23;
     $24 = do_mov((0));
     $25 = do_mov((5));
     $26 = do_lt($24, $25);
@@ -28090,35 +29644,35 @@ static void f$keep_befores(void)
     v$k = do_mov($24);
     $27 = n$befores;
     $28 = do_sub((4), v$k);
-    f$tens($28); $29 = r$tens$0;
-    $30 = do_div($27, $29, 6223);
-    $31 = do_rest($30, (10), 6223);
+    $29 = f$tens($28);
+    $30 = do_div($27, $29, 6495);
+    $31 = do_rest($30, (10), 6495);
     $32 = do_add((48), $31);
     $33 = do_byte($32);
-    full(1, n$source, room$source, "source", 6223); at$source(n$source) = $33; n$source++;
+    full(1, n$source, room$source, "source", 6495); at$source(n$source) = $33; n$source++;
     $24 = do_add($24, (1));
     $34 = do_lt($24, $25);
     if ($34) goto L7;
     L8:;
-    full(1, n$source, room$source, "source", 6224); at$source(n$source) = (95); n$source++;
+    full(1, n$source, room$source, "source", 6496); at$source(n$source) = (95); n$source++;
     $35 = n$source;
     $36 = do_sub($35, v$begin);
-    check((0), n$values, "values", 6225);
+    check((0), n$values, "values", 6497);
     $37 = at$values$type((0));
     f$new_local(v$begin, $36, $37);
-    check((0), n$values, "values", 6226);
+    check((0), n$values, "values", 6498);
     $38 = at$values$type((0));
     $39 = do_mov(v$begin);
     $40 = do_mov(v$t);
     $41 = do_mov($38);
-    full(1, n$befores, room$befores, "befores", 6226); at$befores$start(n$befores) = $39; at$befores$length(n$befores) = $40; at$befores$type(n$befores) = $41; n$befores++;
+    full(1, n$befores, room$befores, "befores", 6498); at$befores$start(n$befores) = $39; at$befores$length(n$befores) = $40; at$befores$type(n$befores) = $41; n$befores++;
     f$move_to(v$begin, (12), (0), (0));
     L5:;
     v$t = do_mov(v$n);
     goto L1;
     L2:;
     at$my$at((0)) = v$line;
-    return;
+    return ;
 }
 
 static void f$take_before(void)
@@ -28169,18 +29723,18 @@ static void f$take_before(void)
     L4:;
     $8 = do_mov(v$is_done);
     if ($8) goto L6;
-    f$is_at_end(); $9 = r$is_at_end$0;
+    $9 = f$is_at_end();
     $8 = do_mov($9);
     L6:;
     if ($8) goto L5;
     $10 = place("("); $11 = (int32_t)sizeof "(" - 1;
-    f$is_here($10, $11); $12 = r$is_here$0;
+    $12 = f$is_here($10, $11);
     if (!$12) goto L7;
     $13 = do_add(v$depth, (1));
     v$depth = do_mov($13);
     L7:;
     $14 = place(")"); $15 = (int32_t)sizeof ")" - 1;
-    f$is_here($14, $15); $16 = r$is_here$0;
+    $16 = f$is_here($14, $15);
     if (!$16) goto L8;
     $17 = do_sub(v$depth, (1));
     v$depth = do_mov($17);
@@ -28191,10 +29745,10 @@ static void f$take_before(void)
     goto L4;
     L5:;
     f$got_value();
-    return;
+    return ;
 }
 
-static void f$is_before_here(void)
+static int32_t f$is_before_here(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -28237,28 +29791,28 @@ static void f$is_before_here(void)
     $8 = do_mov(v$found);
     if (!$8) goto L4;
     $9 = place("before"); $10 = (int32_t)sizeof "before" - 1;
-    f$is_here($9, $10); $11 = r$is_here$0;
+    $11 = f$is_here($9, $10);
     $8 = do_mov($11);
     L4:;
     $12 = do_mov($8);
     if (!$12) goto L5;
     $13 = place("("); $14 = (int32_t)sizeof "(" - 1;
-    f$is_next($13, $14); $15 = r$is_next$0;
+    $15 = f$is_next($13, $14);
     $12 = do_mov($15);
     L5:;
-    r$is_before_here$0 = $12; return;
+    return $12;
 }
 
-static void f$functions_params(void)
+static int32_t f$functions_params(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     int32_t v$f = 0;
     $1 = at$my$function((0));
     v$f = do_mov($1);
-    check(v$f, n$functions, "functions", 6257);
+    check(v$f, n$functions, "functions", 6529);
     $2 = at$functions$params(v$f);
-    r$functions_params$0 = $2; return;
+    return $2;
 }
 
 static void f$say_param(int32_t v$i, int32_t v$k)
@@ -28273,17 +29827,17 @@ static void f$say_param(int32_t v$i, int32_t v$k)
     int32_t $8 = 0;
     int32_t $9 = 0;
     int32_t $10 = 0;
-    check(v$i, n$locals, "locals", 6261);
+    check(v$i, n$locals, "locals", 6533);
     $1 = at$locals$start(v$i);
-    check(v$i, n$locals, "locals", 6261);
+    check(v$i, n$locals, "locals", 6533);
     $2 = at$locals$length(v$i);
     f$say_part($1, $2);
-    check(v$i, n$locals, "locals", 6262);
+    check(v$i, n$locals, "locals", 6534);
     $3 = at$locals$type(v$i);
     $4 = do_eq($3, (5));
     $5 = do_mov($4);
     if ($5) goto L1;
-    check(v$i, n$locals, "locals", 6262);
+    check(v$i, n$locals, "locals", 6534);
     $6 = at$locals$type(v$i);
     $7 = do_le((10), $6);
     $5 = do_mov($7);
@@ -28291,11 +29845,11 @@ static void f$say_param(int32_t v$i, int32_t v$k)
     if (!$5) goto L2;
     $8 = place("."); $9 = (int32_t)sizeof "." - 1;
     f$say($8, $9);
-    check(v$i, n$locals, "locals", 6264);
+    check(v$i, n$locals, "locals", 6536);
     $10 = at$locals$type(v$i);
     f$say_field($10, v$k);
     L2:;
-    return;
+    return ;
 }
 
 static void f$ask_promises(int32_t v$type)
@@ -28336,23 +29890,23 @@ static void f$ask_promises(int32_t v$type)
     $2 = n$source;
     v$start = do_mov($2);
     $3 = place("result"); $4 = (int32_t)sizeof "result" - 1;
-    full($4, n$source, room$source, "source", 6272); memmove(m$source + n$source, at_place($3), (size_t)$4); n$source += $4;
+    full($4, n$source, room$source, "source", 6544); memmove(m$source + n$source, at_place($3), (size_t)$4); n$source += $4;
     $5 = do_ne(v$type, (0));
     if (!$5) goto L1;
     f$new_local(v$start, (6), v$type);
     f$move_to(v$start, (6), (0), (0));
     L1:;
     $6 = do_mov((0));
-    f$functions_params(); $8 = r$functions_params$0;
+    $8 = f$functions_params();
     $7 = do_mov($8);
     $9 = do_lt($6, $7);
     if (!$9) goto L3;
     L2:;
     v$i = do_mov($6);
     $10 = do_mov((0));
-    check(v$i, n$locals, "locals", 6277);
+    check(v$i, n$locals, "locals", 6549);
     $12 = at$locals$type(v$i);
-    f$width($12); $13 = r$width$0;
+    $13 = f$width($12);
     $11 = do_mov($13);
     $14 = do_lt($10, $11);
     if (!$14) goto L5;
@@ -28397,7 +29951,7 @@ static void f$ask_promises(int32_t v$type)
     if (!$25) goto L9;
     f$push((2), v$start, (6), (0), (0), v$type);
     L9:;
-    return;
+    return ;
 }
 
 static void f$do_stop(void)
@@ -28415,7 +29969,7 @@ static void f$do_stop(void)
     f$forward();
     $1 = at$my$at((0));
     v$t = do_mov($1);
-    f$kind_here(); $2 = r$kind_here$0;
+    $2 = f$kind_here();
     $3 = do_ne($2, (5));
     if (!$3) goto L1;
     $4 = place("say why it stops, in quotes"); $5 = (int32_t)sizeof "say why it stops, in quotes" - 1;
@@ -28423,14 +29977,14 @@ static void f$do_stop(void)
     L1:;
     $6 = place("    stop "); $7 = (int32_t)sizeof "    stop " - 1;
     f$say($6, $7);
-    check(v$t, n$tokens, "tokens", 6302);
+    check(v$t, n$tokens, "tokens", 6574);
     $8 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 6302);
+    check(v$t, n$tokens, "tokens", 6574);
     $9 = at$tokens$length(v$t);
     f$say_quoted($8, $9);
     f$end_row();
     f$forward();
-    return;
+    return ;
 }
 
 static void f$one_more(int32_t v$step)
@@ -28450,7 +30004,7 @@ static void f$one_more(int32_t v$step)
     $5 = place(" 1"); $6 = (int32_t)sizeof " 1" - 1;
     f$say($5, $6);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$go_if(int32_t v$how$start, int32_t v$how$count, int32_t v$a, int32_t v$b, int32_t v$label)
@@ -28463,7 +30017,7 @@ static void f$go_if(int32_t v$how$start, int32_t v$how$count, int32_t v$a, int32
     f$two_to_one(v$how$start, v$how$count, (3), (0));
     $1 = place("if"); $2 = (int32_t)sizeof "if" - 1;
     f$jump($1, $2, v$label);
-    return;
+    return ;
 }
 
 static void f$close_block(void)
@@ -28579,28 +30133,28 @@ static void f$close_block(void)
     $2 = do_sub($1, (1));
     v$b = do_mov($2);
     at$my$blocks((0)) = v$b;
-    check(v$b, n$blocks, "blocks", 6329);
+    check(v$b, n$blocks, "blocks", 6601);
     $3 = at$blocks$kind(v$b);
     v$kind = do_mov($3);
-    check(v$b, n$blocks, "blocks", 6330);
+    check(v$b, n$blocks, "blocks", 6602);
     $4 = at$blocks$top(v$b);
     v$top = do_mov($4);
-    check(v$b, n$blocks, "blocks", 6331);
+    check(v$b, n$blocks, "blocks", 6603);
     $5 = at$blocks$after(v$b);
     v$after = do_mov($5);
-    check(v$b, n$blocks, "blocks", 6332);
+    check(v$b, n$blocks, "blocks", 6604);
     $6 = at$blocks$end(v$b);
     v$end = do_mov($6);
-    check(v$b, n$blocks, "blocks", 6333);
+    check(v$b, n$blocks, "blocks", 6605);
     $7 = at$blocks$n1(v$b);
     v$row = do_mov($7);
-    check(v$b, n$blocks, "blocks", 6334);
+    check(v$b, n$blocks, "blocks", 6606);
     $8 = at$blocks$locals(v$b);
     at$my$locals((0)) = $8;
     f$forward();
     $9 = do_eq(v$kind, (15));
     if (!$9) goto L1;
-    check(v$b, n$blocks, "blocks", 6336);
+    check(v$b, n$blocks, "blocks", 6608);
     $10 = at$blocks$kind(v$b);
     $11 = at$blocks$top(v$b);
     $12 = at$blocks$after(v$b);
@@ -28615,7 +30169,7 @@ static void f$close_block(void)
     L1:;
     $20 = do_eq(v$kind, (14));
     if (!$20) goto L2;
-    check(v$b, n$blocks, "blocks", 6337);
+    check(v$b, n$blocks, "blocks", 6609);
     $21 = at$blocks$test(v$b);
     f$rest_if_less($21);
     L2:;
@@ -28637,7 +30191,7 @@ static void f$close_block(void)
     $29 = do_not($28);
     $30 = do_mov($29);
     if (!$30) goto L6;
-    check(v$f, n$functions, "functions", 6341);
+    check(v$f, n$functions, "functions", 6613);
     $31 = at$functions$returns(v$f);
     $32 = do_ne($31, (0));
     $30 = do_mov($32);
@@ -28678,7 +30232,7 @@ static void f$close_block(void)
     $47 = do_eq(v$kind, (11));
     if (!$47) goto L13;
     $48 = place("otherwise"); $49 = (int32_t)sizeof "otherwise" - 1;
-    f$is_here($48, $49); $50 = r$is_here$0;
+    $50 = f$is_here($48, $49);
     if (!$50) goto L15;
     f$go(v$end);
     f$put_label(v$after);
@@ -28694,7 +30248,7 @@ static void f$close_block(void)
     $53 = do_eq(v$kind, (3));
     $54 = do_mov($53);
     if (!$54) goto L16;
-    check(v$b, n$blocks, "blocks", 6360);
+    check(v$b, n$blocks, "blocks", 6632);
     $55 = at$blocks$is_below(v$b);
     $56 = do_not($55);
     $54 = do_mov($56);
@@ -28706,13 +30260,13 @@ static void f$close_block(void)
     $59 = do_eq(v$kind, (3));
     $60 = do_mov($59);
     if (!$60) goto L18;
-    check(v$b, n$blocks, "blocks", 6361);
+    check(v$b, n$blocks, "blocks", 6633);
     $61 = at$blocks$test(v$b);
     $62 = do_eq($61, (1));
     $60 = do_mov($62);
     L18:;
     if (!$60) goto L19;
-    check(v$b, n$blocks, "blocks", 6361);
+    check(v$b, n$blocks, "blocks", 6633);
     $63 = at$blocks$kind(v$b);
     $64 = at$blocks$top(v$b);
     $65 = at$blocks$after(v$b);
@@ -28728,7 +30282,7 @@ static void f$close_block(void)
     $73 = do_eq(v$kind, (3));
     $74 = do_mov($73);
     if (!$74) goto L20;
-    check(v$b, n$blocks, "blocks", 6362);
+    check(v$b, n$blocks, "blocks", 6634);
     $75 = at$blocks$test(v$b);
     $76 = do_eq($75, (0));
     $74 = do_mov($76);
@@ -28758,17 +30312,17 @@ static void f$close_block(void)
     L25:;
     $83 = do_eq(v$kind, (7));
     if (!$83) goto L26;
-    check(v$b, n$blocks, "blocks", 6374);
+    check(v$b, n$blocks, "blocks", 6646);
     $84 = at$blocks$is_below(v$b);
     if (!$84) goto L28;
     f$one_more(v$row);
-    check(v$b, n$blocks, "blocks", 6376);
+    check(v$b, n$blocks, "blocks", 6648);
     $85 = at$blocks$n2(v$b);
     $86 = place("lt"); $87 = (int32_t)sizeof "lt" - 1;
     f$go_if($86, $87, v$row, $85, v$top);
     goto L27;
     L28:;
-    check(v$b, n$blocks, "blocks", 6379);
+    check(v$b, n$blocks, "blocks", 6651);
     $88 = at$blocks$n2(v$b);
     $89 = place("eq"); $90 = (int32_t)sizeof "eq" - 1;
     f$go_if($89, $90, v$row, $88, v$end);
@@ -28779,7 +30333,7 @@ static void f$close_block(void)
     L26:;
     $91 = do_eq(v$kind, (12));
     if (!$91) goto L29;
-    check(v$b, n$blocks, "blocks", 6387);
+    check(v$b, n$blocks, "blocks", 6659);
     $92 = at$blocks$test(v$b);
     f$go($92);
     f$put_label(v$after);
@@ -28789,7 +30343,7 @@ static void f$close_block(void)
     L29:;
     $93 = do_eq(v$kind, (13));
     if (!$93) goto L30;
-    check(v$b, n$blocks, "blocks", 6394);
+    check(v$b, n$blocks, "blocks", 6666);
     $94 = at$blocks$is_below(v$b);
     $95 = do_not($94);
     if (!$95) goto L31;
@@ -28800,7 +30354,7 @@ static void f$close_block(void)
     L30:;
     $96 = do_eq(v$kind, (8));
     if (!$96) goto L32;
-    check(v$b, n$blocks, "blocks", 6401);
+    check(v$b, n$blocks, "blocks", 6673);
     $97 = at$blocks$n2(v$b);
     v$g = do_mov($97);
     f$put_label(v$after);
@@ -28809,10 +30363,10 @@ static void f$close_block(void)
     f$count_and_go(v$row, v$g, $98, $99, v$top);
     f$put_label(v$end);
     L32:;
-    return;
+    return ;
 }
 
-static void f$is_in_choose(void)
+static int32_t f$is_in_choose(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -28829,15 +30383,15 @@ static void f$is_in_choose(void)
     $3 = at$my$blocks((0));
     $4 = do_sub($3, (1));
     v$b = do_mov($4);
-    check(v$b, n$blocks, "blocks", 6413);
+    check(v$b, n$blocks, "blocks", 6685);
     $5 = at$blocks$kind(v$b);
     $6 = do_eq($5, (3));
     v$out_of = do_mov($6);
     L1:;
-    r$is_in_choose$0 = v$out_of; return;
+    return v$out_of;
 }
 
-static void f$is_slow_one(void)
+static int32_t f$is_slow_one(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -28879,23 +30433,23 @@ static void f$is_slow_one(void)
     $3 = do_mov($2);
     if (!$3) goto L1;
     $4 = place("when"); $5 = (int32_t)sizeof "when" - 1;
-    f$is_here($4, $5); $6 = r$is_here$0;
+    $6 = f$is_here($4, $5);
     $7 = do_mov($6);
     if ($7) goto L2;
     $8 = place("choose"); $9 = (int32_t)sizeof "choose" - 1;
-    f$is_here($8, $9); $10 = r$is_here$0;
+    $10 = f$is_here($8, $9);
     $7 = do_mov($10);
     L2:;
     $11 = do_mov($7);
     if ($11) goto L3;
     $12 = place("repeat"); $13 = (int32_t)sizeof "repeat" - 1;
-    f$is_here($12, $13); $14 = r$is_here$0;
+    $14 = f$is_here($12, $13);
     $11 = do_mov($14);
     L3:;
     $15 = do_mov($11);
     if ($15) goto L4;
     $16 = place("count"); $17 = (int32_t)sizeof "count" - 1;
-    f$is_here($16, $17); $18 = r$is_here$0;
+    $18 = f$is_here($16, $17);
     $15 = do_mov($18);
     L4:;
     $3 = do_mov($15);
@@ -28903,30 +30457,30 @@ static void f$is_slow_one(void)
     $19 = do_mov($3);
     if (!$19) goto L5;
     $20 = place("="); $21 = (int32_t)sizeof "=" - 1;
-    f$is_next($20, $21); $22 = r$is_next$0;
+    $22 = f$is_next($20, $21);
     $23 = do_not($22);
     $19 = do_mov($23);
     L5:;
     $24 = do_mov($19);
     if (!$24) goto L6;
     $25 = place("."); $26 = (int32_t)sizeof "." - 1;
-    f$is_next($25, $26); $27 = r$is_next$0;
+    $27 = f$is_next($25, $26);
     $28 = do_not($27);
     $24 = do_mov($28);
     L6:;
     $29 = do_mov($24);
     if (!$29) goto L7;
     $30 = place("("); $31 = (int32_t)sizeof "(" - 1;
-    f$is_next($30, $31); $32 = r$is_next$0;
+    $32 = f$is_next($30, $31);
     $33 = do_not($32);
     $29 = do_mov($33);
     L7:;
     v$found = do_mov($29);
     if (!v$found) goto L8;
-    f$waits_ahead(); $34 = r$waits_ahead$0;
+    $34 = f$waits_ahead();
     v$found = do_mov($34);
     L8:;
-    r$is_slow_one$0 = v$found; return;
+    return v$found;
 }
 
 static void f$begin_slow(void)
@@ -28941,27 +30495,27 @@ static void f$begin_slow(void)
     int32_t $8 = 0;
     int32_t $9 = 0;
     $1 = place("when"); $2 = (int32_t)sizeof "when" - 1;
-    f$is_here($1, $2); $3 = r$is_here$0;
+    $3 = f$is_here($1, $2);
     if (!$3) goto L2;
     f$forward();
     f$begin_slow_when((0));
     goto L1;
     L2:;
     $4 = place("choose"); $5 = (int32_t)sizeof "choose" - 1;
-    f$is_here($4, $5); $6 = r$is_here$0;
+    $6 = f$is_here($4, $5);
     if (!$6) goto L3;
     f$begin_slow_choose();
     goto L1;
     L3:;
     $7 = place("repeat"); $8 = (int32_t)sizeof "repeat" - 1;
-    f$is_here($7, $8); $9 = r$is_here$0;
+    $9 = f$is_here($7, $8);
     if (!$9) goto L4;
     f$begin_slow_repeat();
     goto L1;
     L4:;
     f$begin_slow_count();
     L1:;
-    return;
+    return ;
 }
 
 static void f$statement(void)
@@ -29169,11 +30723,11 @@ static void f$statement(void)
     $4 = do_mov($3);
     if (!$4) goto L1;
     $5 = place("}"); $6 = (int32_t)sizeof "}" - 1;
-    f$is_here($5, $6); $7 = r$is_here$0;
+    $7 = f$is_here($5, $6);
     $8 = do_not($7);
     $9 = do_mov($8);
     if ($9) goto L2;
-    check(v$b, n$blocks, "blocks", 6440);
+    check(v$b, n$blocks, "blocks", 6712);
     $10 = at$blocks$kind(v$b);
     $11 = do_ne($10, (1));
     $9 = do_mov($11);
@@ -29185,22 +30739,22 @@ static void f$statement(void)
     f$wrong($12, $13);
     L3:;
     $14 = place("expects"); $15 = (int32_t)sizeof "expects" - 1;
-    f$is_here($14, $15); $16 = r$is_here$0;
+    $16 = f$is_here($14, $15);
     $17 = do_mov($16);
     if ($17) goto L4;
     $18 = place("promises"); $19 = (int32_t)sizeof "promises" - 1;
-    f$is_here($18, $19); $20 = r$is_here$0;
+    $20 = f$is_here($18, $19);
     $17 = do_mov($20);
     L4:;
     v$is_promise = do_mov($17);
     $21 = do_mov(v$is_promise);
     if (!$21) goto L5;
     $22 = place("="); $23 = (int32_t)sizeof "=" - 1;
-    f$is_next($22, $23); $24 = r$is_next$0;
+    $24 = f$is_next($22, $23);
     $25 = do_mov($24);
     if ($25) goto L6;
     $26 = place("."); $27 = (int32_t)sizeof "." - 1;
-    f$is_next($26, $27); $28 = r$is_next$0;
+    $28 = f$is_next($26, $27);
     $25 = do_mov($28);
     L6:;
     $21 = do_mov($25);
@@ -29222,27 +30776,27 @@ static void f$statement(void)
     at$my$has_begun((0)) = (1);
     L10:;
     $34 = place("}"); $35 = (int32_t)sizeof "}" - 1;
-    f$is_here($34, $35); $36 = r$is_here$0;
+    $36 = f$is_here($34, $35);
     if (!$36) goto L12;
     f$close_block();
     goto L11;
     L12:;
-    f$is_in_choose(); $37 = r$is_in_choose$0;
+    $37 = f$is_in_choose();
     if (!$37) goto L13;
     $38 = place("when"); $39 = (int32_t)sizeof "when" - 1;
-    f$is_here($38, $39); $40 = r$is_here$0;
+    $40 = f$is_here($38, $39);
     if (!$40) goto L15;
     f$forward();
-    check(v$b, n$blocks, "blocks", 6452);
+    check(v$b, n$blocks, "blocks", 6724);
     $41 = at$blocks$test(v$b);
     $42 = do_eq($41, (1));
     if (!$42) goto L17;
-    check(v$b, n$blocks, "blocks", 6452);
+    check(v$b, n$blocks, "blocks", 6724);
     $43 = at$blocks$after(v$b);
     f$begin_slow_when($43);
     goto L16;
     L17:;
-    check(v$b, n$blocks, "blocks", 6453);
+    check(v$b, n$blocks, "blocks", 6725);
     $44 = at$blocks$end(v$b);
     f$begin_case((4), $44);
     L16:;
@@ -29250,7 +30804,7 @@ static void f$statement(void)
     L15:;
     $45 = place("otherwise"); $46 = (int32_t)sizeof "otherwise" - 1;
     f$expect($45, $46);
-    check(v$b, n$blocks, "blocks", 6458);
+    check(v$b, n$blocks, "blocks", 6730);
     at$blocks$is_below(v$b) = (1);
     $47 = place("{"); $48 = (int32_t)sizeof "{" - 1;
     f$expect($47, $48);
@@ -29263,20 +30817,20 @@ static void f$statement(void)
     $51 = do_mov($50);
     if (!$51) goto L18;
     $52 = place("wait"); $53 = (int32_t)sizeof "wait" - 1;
-    f$is_here($52, $53); $54 = r$is_here$0;
+    $54 = f$is_here($52, $53);
     $51 = do_mov($54);
     L18:;
     $55 = do_mov($51);
     if (!$55) goto L19;
     $56 = place("="); $57 = (int32_t)sizeof "=" - 1;
-    f$is_next($56, $57); $58 = r$is_next$0;
+    $58 = f$is_next($56, $57);
     $59 = do_not($58);
     $55 = do_mov($59);
     L19:;
     $60 = do_mov($55);
     if (!$60) goto L20;
     $61 = place("."); $62 = (int32_t)sizeof "." - 1;
-    f$is_next($61, $62); $63 = r$is_next$0;
+    $63 = f$is_next($61, $62);
     $64 = do_not($63);
     $60 = do_mov($64);
     L20:;
@@ -29289,27 +30843,27 @@ static void f$statement(void)
     $67 = do_mov($66);
     if (!$67) goto L22;
     $68 = place("take"); $69 = (int32_t)sizeof "take" - 1;
-    f$is_here($68, $69); $70 = r$is_here$0;
+    $70 = f$is_here($68, $69);
     $67 = do_mov($70);
     L22:;
     $71 = do_mov($67);
     if (!$71) goto L23;
     $72 = place("="); $73 = (int32_t)sizeof "=" - 1;
-    f$is_next($72, $73); $74 = r$is_next$0;
+    $74 = f$is_next($72, $73);
     $75 = do_not($74);
     $71 = do_mov($75);
     L23:;
     $76 = do_mov($71);
     if (!$76) goto L24;
     $77 = place("."); $78 = (int32_t)sizeof "." - 1;
-    f$is_next($77, $78); $79 = r$is_next$0;
+    $79 = f$is_next($77, $78);
     $80 = do_not($79);
     $76 = do_mov($80);
     L24:;
     $81 = do_mov($76);
     if (!$81) goto L25;
     $82 = place("last"); $83 = (int32_t)sizeof "last" - 1;
-    f$is_next($82, $83); $84 = r$is_next$0;
+    $84 = f$is_next($82, $83);
     $85 = do_not($84);
     $81 = do_mov($85);
     L25:;
@@ -29317,25 +30871,25 @@ static void f$statement(void)
     f$begin_take();
     goto L11;
     L26:;
-    f$is_slow_one(); $86 = r$is_slow_one$0;
+    $86 = f$is_slow_one();
     if (!$86) goto L27;
     f$begin_slow();
     goto L11;
     L27:;
-    f$is_call_elsewhere(); $87 = r$is_call_elsewhere$0;
+    $87 = f$is_call_elsewhere();
     if (!$87) goto L28;
     f$expression();
     goto L11;
     L28:;
-    f$can_be_name(); $88 = r$can_be_name$0;
+    $88 = f$can_be_name();
     $89 = do_mov($88);
     if (!$89) goto L29;
     $90 = place("="); $91 = (int32_t)sizeof "=" - 1;
-    f$is_next($90, $91); $92 = r$is_next$0;
+    $92 = f$is_next($90, $91);
     $93 = do_mov($92);
     if ($93) goto L30;
     $94 = place("."); $95 = (int32_t)sizeof "." - 1;
-    f$is_next($94, $95); $96 = r$is_next$0;
+    $96 = f$is_next($94, $95);
     $93 = do_mov($96);
     L30:;
     $89 = do_mov($93);
@@ -29344,27 +30898,27 @@ static void f$statement(void)
     f$assign();
     goto L11;
     L31:;
-    f$can_be_name(); $97 = r$can_be_name$0;
+    $97 = f$can_be_name();
     $98 = do_mov($97);
     if (!$98) goto L32;
     $99 = place("("); $100 = (int32_t)sizeof "(" - 1;
-    f$is_next($99, $100); $101 = r$is_next$0;
+    $101 = f$is_next($99, $100);
     $98 = do_mov($101);
     L32:;
     $102 = do_mov($98);
     if (!$102) goto L33;
     $103 = place("return"); $104 = (int32_t)sizeof "return" - 1;
-    f$is_here($103, $104); $105 = r$is_here$0;
+    $105 = f$is_here($103, $104);
     $106 = do_mov($105);
     if ($106) goto L34;
     $107 = place("when"); $108 = (int32_t)sizeof "when" - 1;
-    f$is_here($107, $108); $109 = r$is_here$0;
+    $109 = f$is_here($107, $108);
     $106 = do_mov($109);
     L34:;
     $110 = do_mov($106);
     if ($110) goto L35;
     $111 = place("add"); $112 = (int32_t)sizeof "add" - 1;
-    f$is_here($111, $112); $113 = r$is_here$0;
+    $113 = f$is_here($111, $112);
     $110 = do_mov($113);
     L35:;
     $114 = do_not($110);
@@ -29375,14 +30929,14 @@ static void f$statement(void)
     goto L11;
     L36:;
     $115 = place("when"); $116 = (int32_t)sizeof "when" - 1;
-    f$is_here($115, $116); $117 = r$is_here$0;
+    $117 = f$is_here($115, $116);
     if (!$117) goto L37;
     f$forward();
     f$begin_case((2), (0));
     goto L11;
     L37:;
     $118 = place("choose"); $119 = (int32_t)sizeof "choose" - 1;
-    f$is_here($118, $119); $120 = r$is_here$0;
+    $120 = f$is_here($118, $119);
     if (!$120) goto L38;
     f$forward();
     $121 = place("{"); $122 = (int32_t)sizeof "{" - 1;
@@ -29393,41 +30947,41 @@ static void f$statement(void)
     goto L11;
     L38:;
     $124 = place("repeat"); $125 = (int32_t)sizeof "repeat" - 1;
-    f$is_here($124, $125); $126 = r$is_here$0;
+    $126 = f$is_here($124, $125);
     if (!$126) goto L39;
     f$begin_repeat();
     goto L11;
     L39:;
     $127 = place("count"); $128 = (int32_t)sizeof "count" - 1;
-    f$is_here($127, $128); $129 = r$is_here$0;
+    $129 = f$is_here($127, $128);
     if (!$129) goto L40;
     f$begin_count();
     goto L11;
     L40:;
     $130 = place("in"); $131 = (int32_t)sizeof "in" - 1;
-    f$is_here($130, $131); $132 = r$is_here$0;
+    $132 = f$is_here($130, $131);
     if (!$132) goto L41;
     f$begin_order();
     goto L11;
     L41:;
     $133 = place("find"); $134 = (int32_t)sizeof "find" - 1;
-    f$is_here($133, $134); $135 = r$is_here$0;
+    $135 = f$is_here($133, $134);
     if (!$135) goto L42;
     f$begin_find();
     goto L11;
     L42:;
     $136 = place("remove"); $137 = (int32_t)sizeof "remove" - 1;
-    f$is_here($136, $137); $138 = r$is_here$0;
+    $138 = f$is_here($136, $137);
     if (!$138) goto L43;
     f$do_remove();
     goto L11;
     L43:;
     $139 = place("take"); $140 = (int32_t)sizeof "take" - 1;
-    f$is_here($139, $140); $141 = r$is_here$0;
+    $141 = f$is_here($139, $140);
     $142 = do_mov($141);
     if (!$142) goto L44;
     $143 = place("last"); $144 = (int32_t)sizeof "last" - 1;
-    f$is_next($143, $144); $145 = r$is_next$0;
+    $145 = f$is_next($143, $144);
     $142 = do_mov($145);
     L44:;
     if (!$142) goto L45;
@@ -29435,67 +30989,67 @@ static void f$statement(void)
     goto L11;
     L45:;
     $146 = place("each"); $147 = (int32_t)sizeof "each" - 1;
-    f$is_here($146, $147); $148 = r$is_here$0;
+    $148 = f$is_here($146, $147);
     if (!$148) goto L46;
     f$begin_each();
     goto L11;
     L46:;
     $149 = place("add"); $150 = (int32_t)sizeof "add" - 1;
-    f$is_here($149, $150); $151 = r$is_here$0;
+    $151 = f$is_here($149, $150);
     if (!$151) goto L47;
     f$do_add();
     goto L11;
     L47:;
     $152 = place("announce"); $153 = (int32_t)sizeof "announce" - 1;
-    f$is_here($152, $153); $154 = r$is_here$0;
+    $154 = f$is_here($152, $153);
     if (!$154) goto L48;
     f$do_announce();
     goto L11;
     L48:;
     $155 = place("tell"); $156 = (int32_t)sizeof "tell" - 1;
-    f$is_here($155, $156); $157 = r$is_here$0;
+    $157 = f$is_here($155, $156);
     if (!$157) goto L49;
     f$do_tell();
     goto L11;
     L49:;
     $158 = place("together"); $159 = (int32_t)sizeof "together" - 1;
-    f$is_here($158, $159); $160 = r$is_here$0;
+    $160 = f$is_here($158, $159);
     if (!$160) goto L50;
     f$do_together();
     goto L11;
     L50:;
     $161 = place("spill"); $162 = (int32_t)sizeof "spill" - 1;
-    f$is_here($161, $162); $163 = r$is_here$0;
+    $163 = f$is_here($161, $162);
     if (!$163) goto L51;
     f$do_spill();
     goto L11;
     L51:;
     $164 = place("clear"); $165 = (int32_t)sizeof "clear" - 1;
-    f$is_here($164, $165); $166 = r$is_here$0;
+    $166 = f$is_here($164, $165);
     if (!$166) goto L52;
     f$do_clear();
     goto L11;
     L52:;
     $167 = place("return"); $168 = (int32_t)sizeof "return" - 1;
-    f$is_here($167, $168); $169 = r$is_here$0;
+    $169 = f$is_here($167, $168);
     if (!$169) goto L53;
     f$do_return();
     goto L11;
     L53:;
     $170 = place("stop"); $171 = (int32_t)sizeof "stop" - 1;
-    f$is_here($170, $171); $172 = r$is_here$0;
+    $172 = f$is_here($170, $171);
     if (!$172) goto L54;
     f$do_stop();
     goto L11;
     L54:;
     $173 = place("expects"); $174 = (int32_t)sizeof "expects" - 1;
-    f$is_here($173, $174); $175 = r$is_here$0;
+    $175 = f$is_here($173, $174);
     if (!$175) goto L55;
     f$do_expects();
     goto L11;
     L55:;
     $176 = place("promises"); $177 = (int32_t)sizeof "promises" - 1;
-    f$is_here($176, $177); $178 = r$is_here$0;
+    $178 = f$is_here($176, $177);
     if (!$178) goto L56;
     $179 = at$my$blocks((0));
     $180 = do_lt((1), $179);
@@ -29511,18 +31065,18 @@ static void f$statement(void)
     L58:;
     f$keep_befores();
     $185 = at$my$at((0));
-    full(1, n$promised, room$promised, "promised", 6503); at$promised(n$promised) = $185; n$promised++;
+    full(1, n$promised, room$promised, "promised", 6775); at$promised(n$promised) = $185; n$promised++;
     f$skip_line();
     goto L11;
     L56:;
     $186 = place("load"); $187 = (int32_t)sizeof "load" - 1;
-    f$is_here($186, $187); $188 = r$is_here$0;
+    $188 = f$is_here($186, $187);
     if (!$188) goto L59;
     f$begin_file((1));
     goto L11;
     L59:;
     $189 = place("save"); $190 = (int32_t)sizeof "save" - 1;
-    f$is_here($189, $190); $191 = r$is_here$0;
+    $191 = f$is_here($189, $190);
     if (!$191) goto L60;
     f$begin_file((0));
     goto L11;
@@ -29531,7 +31085,7 @@ static void f$statement(void)
     f$wrong($192, $193);
     L11:;
     f$skip_lines();
-    return;
+    return ;
 }
 
 static void f$read_constant(void)
@@ -29554,11 +31108,11 @@ static void f$read_constant(void)
     $2 = place("="); $3 = (int32_t)sizeof "=" - 1;
     f$expect($2, $3);
     $4 = place("bit"); $5 = (int32_t)sizeof "bit" - 1;
-    f$is_here($4, $5); $6 = r$is_here$0;
+    $6 = f$is_here($4, $5);
     $7 = do_mov($6);
     if (!$7) goto L2;
     $8 = place("("); $9 = (int32_t)sizeof "(" - 1;
-    f$is_next($8, $9); $10 = r$is_next$0;
+    $10 = f$is_next($8, $9);
     $7 = do_mov($10);
     L2:;
     if (!$7) goto L3;
@@ -29567,7 +31121,7 @@ static void f$read_constant(void)
     L3:;
     f$read_number(v$t);
     L1:;
-    return;
+    return ;
 }
 
 static void f$read_bit(int32_t v$t)
@@ -29619,11 +31173,11 @@ static void f$read_bit(int32_t v$t)
     $1 = at$my$at((0));
     v$n = do_mov($1);
     v$which = do_mov((0));
-    f$kind_here(); $2 = r$kind_here$0;
+    $2 = f$kind_here();
     $3 = do_ne($2, (3));
     $4 = do_mov($3);
     if ($4) goto L1;
-    check(v$n, n$tokens, "tokens", 6533);
+    check(v$n, n$tokens, "tokens", 6805);
     $5 = at$tokens$length(v$n);
     $6 = do_lt((2), $5);
     $4 = do_mov($6);
@@ -29633,20 +31187,20 @@ static void f$read_bit(int32_t v$t)
     f$wrong($7, $8);
     L2:;
     $9 = do_mov((0));
-    check(v$n, n$tokens, "tokens", 6534);
+    check(v$n, n$tokens, "tokens", 6806);
     $11 = at$tokens$length(v$n);
-    f$less_of($11, (2)); $12 = r$less_of$0;
+    $12 = f$less_of($11, (2));
     $10 = do_mov($12);
     $13 = do_lt($9, $10);
     if (!$13) goto L4;
     L3:;
     v$k = do_mov($9);
-    check(v$n, n$tokens, "tokens", 6535);
+    check(v$n, n$tokens, "tokens", 6807);
     $14 = at$tokens$start(v$n);
     $15 = do_add($14, v$k);
     v$i = do_mov($15);
     $16 = do_mul(v$which, (10));
-    check(v$i, n$source, "source", 6536);
+    check(v$i, n$source, "source", 6808);
     $17 = at$source(v$i);
     $18 = do_mov($17);
     $19 = do_add($16, $18);
@@ -29662,9 +31216,9 @@ static void f$read_bit(int32_t v$t)
     f$wrong($23, $24);
     L5:;
     $25 = at$my$file((0));
-    check(v$t, n$tokens, "tokens", 6539);
+    check(v$t, n$tokens, "tokens", 6811);
     $26 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 6539);
+    check(v$t, n$tokens, "tokens", 6811);
     $27 = at$tokens$length(v$t);
     $28 = do_le((0), v$which);
     $29 = do_shift($28, v$which);
@@ -29675,11 +31229,11 @@ static void f$read_bit(int32_t v$t)
     $34 = do_mov($29);
     $35 = do_mov((0));
     $36 = do_mov((1));
-    full(1, n$constants, room$constants, "constants", 6539); at$constants$file(n$constants) = $30; at$constants$start(n$constants) = $31; at$constants$length(n$constants) = $32; at$constants$from(n$constants) = $33; at$constants$size(n$constants) = $34; at$constants$minus(n$constants) = $35; at$constants$type(n$constants) = $36; n$constants++;
+    full(1, n$constants, room$constants, "constants", 6811); at$constants$file(n$constants) = $30; at$constants$start(n$constants) = $31; at$constants$length(n$constants) = $32; at$constants$from(n$constants) = $33; at$constants$size(n$constants) = $34; at$constants$minus(n$constants) = $35; at$constants$type(n$constants) = $36; n$constants++;
     f$forward();
     $37 = place(")"); $38 = (int32_t)sizeof ")" - 1;
     f$expect($37, $38);
-    return;
+    return ;
 }
 
 static void f$read_number(int32_t v$t)
@@ -29718,7 +31272,7 @@ static void f$read_number(int32_t v$t)
     int32_t v$type = 0;
     v$minus = do_mov((0));
     $1 = place("-"); $2 = (int32_t)sizeof "-" - 1;
-    f$is_here($1, $2); $3 = r$is_here$0;
+    $3 = f$is_here($1, $2);
     if (!$3) goto L1;
     v$minus = do_mov((1));
     f$forward();
@@ -29726,24 +31280,24 @@ static void f$read_number(int32_t v$t)
     $4 = at$my$at((0));
     v$n = do_mov($4);
     v$type = do_mov((1));
-    f$kind_here(); $5 = r$kind_here$0;
+    $5 = f$kind_here();
     $6 = do_eq($5, (4));
     if (!$6) goto L2;
     v$type = do_mov((2));
     L2:;
     $7 = do_eq(v$type, (1));
     if (!$7) goto L3;
-    f$is_too_big(v$n); $8 = r$is_too_big$0;
+    $8 = f$is_too_big(v$n);
     if (!$8) goto L4;
     $9 = place("this does not fit in an int"); $10 = (int32_t)sizeof "this does not fit in an int" - 1;
     f$wrong($9, $10);
     L4:;
     L3:;
-    f$kind_here(); $11 = r$kind_here$0;
+    $11 = f$kind_here();
     $12 = do_ne($11, (3));
     $13 = do_mov($12);
     if (!$13) goto L5;
-    f$kind_here(); $14 = r$kind_here$0;
+    $14 = f$kind_here();
     $15 = do_ne($14, (4));
     $13 = do_mov($15);
     L5:;
@@ -29752,13 +31306,13 @@ static void f$read_number(int32_t v$t)
     f$wrong($16, $17);
     L6:;
     $18 = at$my$file((0));
-    check(v$t, n$tokens, "tokens", 6555);
+    check(v$t, n$tokens, "tokens", 6827);
     $19 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 6555);
+    check(v$t, n$tokens, "tokens", 6827);
     $20 = at$tokens$length(v$t);
-    check(v$n, n$tokens, "tokens", 6555);
+    check(v$n, n$tokens, "tokens", 6827);
     $21 = at$tokens$start(v$n);
-    check(v$n, n$tokens, "tokens", 6555);
+    check(v$n, n$tokens, "tokens", 6827);
     $22 = at$tokens$length(v$n);
     $23 = do_mov($18);
     $24 = do_mov($19);
@@ -29767,9 +31321,9 @@ static void f$read_number(int32_t v$t)
     $27 = do_mov($22);
     $28 = do_mov(v$minus);
     $29 = do_mov(v$type);
-    full(1, n$constants, room$constants, "constants", 6555); at$constants$file(n$constants) = $23; at$constants$start(n$constants) = $24; at$constants$length(n$constants) = $25; at$constants$from(n$constants) = $26; at$constants$size(n$constants) = $27; at$constants$minus(n$constants) = $28; at$constants$type(n$constants) = $29; n$constants++;
+    full(1, n$constants, room$constants, "constants", 6827); at$constants$file(n$constants) = $23; at$constants$start(n$constants) = $24; at$constants$length(n$constants) = $25; at$constants$from(n$constants) = $26; at$constants$size(n$constants) = $27; at$constants$minus(n$constants) = $28; at$constants$type(n$constants) = $29; n$constants++;
     f$forward();
-    return;
+    return ;
 }
 
 static void f$read_layout(void)
@@ -29836,7 +31390,7 @@ static void f$read_layout(void)
     $1 = at$my$at((0));
     v$t = do_mov($1);
     f$can_have_name(v$t);
-    f$is_given_name(v$t); $2 = r$is_given_name$0;
+    $2 = f$is_given_name(v$t);
     if (!$2) goto L1;
     $3 = place("this name is already taken"); $4 = (int32_t)sizeof "this name is already taken" - 1;
     f$wrong($3, $4);
@@ -29849,10 +31403,10 @@ static void f$read_layout(void)
     v$first = do_mov($7);
     L2:;
     $8 = place("}"); $9 = (int32_t)sizeof "}" - 1;
-    f$is_here($8, $9); $10 = r$is_here$0;
+    $10 = f$is_here($8, $9);
     $11 = do_mov($10);
     if ($11) goto L4;
-    f$is_at_end(); $12 = r$is_at_end$0;
+    $12 = f$is_at_end();
     $11 = do_mov($12);
     L4:;
     if ($11) goto L3;
@@ -29860,7 +31414,7 @@ static void f$read_layout(void)
     $14 = do_add($13, (1));
     v$behind = do_mov($14);
     $15 = place("says"); $16 = (int32_t)sizeof "says" - 1;
-    f$is_here($15, $16); $17 = r$is_here$0;
+    $17 = f$is_here($15, $16);
     $18 = do_mov($17);
     if (!$18) goto L5;
     $19 = n$tokens;
@@ -29868,7 +31422,7 @@ static void f$read_layout(void)
     $18 = do_mov($20);
     L5:;
     if (!$18) goto L6;
-    check(v$behind, n$tokens, "tokens", 6570);
+    check(v$behind, n$tokens, "tokens", 6842);
     $21 = at$tokens$kind(v$behind);
     $22 = do_eq($21, (5));
     if (!$22) goto L7;
@@ -29877,7 +31431,7 @@ static void f$read_layout(void)
     f$skip_lines();
     L7:;
     L6:;
-    f$type_here(); $23 = r$type_here$0;
+    $23 = f$type_here();
     v$type = do_mov($23);
     $24 = at$my$at((0));
     v$word = do_mov($24);
@@ -29900,26 +31454,26 @@ static void f$read_layout(void)
     $32 = do_sub((0), v$word);
     v$type = do_mov($32);
     L10:;
-    check(v$f, n$tokens, "tokens", 6583);
+    check(v$f, n$tokens, "tokens", 6855);
     $33 = at$tokens$start(v$f);
-    check(v$f, n$tokens, "tokens", 6583);
+    check(v$f, n$tokens, "tokens", 6855);
     $34 = at$tokens$length(v$f);
     $35 = do_mov($33);
     $36 = do_mov($34);
     $37 = do_mov(v$type);
-    full(1, n$fields, room$fields, "fields", 6583); at$fields$start(n$fields) = $35; at$fields$length(n$fields) = $36; at$fields$type(n$fields) = $37; n$fields++;
+    full(1, n$fields, room$fields, "fields", 6855); at$fields$start(n$fields) = $35; at$fields$length(n$fields) = $36; at$fields$type(n$fields) = $37; n$fields++;
     f$forward();
     $38 = place(","); $39 = (int32_t)sizeof "," - 1;
-    f$is_here($38, $39); $40 = r$is_here$0;
+    $40 = f$is_here($38, $39);
     if (!$40) goto L11;
     f$forward();
     L11:;
     f$skip_lines();
     goto L2;
     L3:;
-    check(v$t, n$tokens, "tokens", 6588);
+    check(v$t, n$tokens, "tokens", 6860);
     $41 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 6588);
+    check(v$t, n$tokens, "tokens", 6860);
     $42 = at$tokens$length(v$t);
     $43 = n$fields;
     $44 = do_sub($43, v$first);
@@ -29932,9 +31486,9 @@ static void f$read_layout(void)
     $51 = do_mov((0));
     $52 = do_mov((0));
     $53 = do_mov($45);
-    full(1, n$shapes, room$shapes, "shapes", 6588); at$shapes$start(n$shapes) = $46; at$shapes$length(n$shapes) = $47; at$shapes$first(n$shapes) = $48; at$shapes$fields(n$shapes) = $49; at$shapes$first_number(n$shapes) = $50; at$shapes$numbers(n$shapes) = $51; at$shapes$is_ready(n$shapes) = $52; at$shapes$file(n$shapes) = $53; n$shapes++;
+    full(1, n$shapes, room$shapes, "shapes", 6860); at$shapes$start(n$shapes) = $46; at$shapes$length(n$shapes) = $47; at$shapes$first(n$shapes) = $48; at$shapes$fields(n$shapes) = $49; at$shapes$first_number(n$shapes) = $50; at$shapes$numbers(n$shapes) = $51; at$shapes$is_ready(n$shapes) = $52; at$shapes$file(n$shapes) = $53; n$shapes++;
     f$forward();
-    return;
+    return ;
 }
 
 static void f$finish_layouts(void)
@@ -29981,11 +31535,11 @@ static void f$finish_layouts(void)
     if (!$5) goto L4;
     L3:;
     v$i = do_mov($2);
-    check(v$i, n$shapes, "shapes", 6598);
+    check(v$i, n$shapes, "shapes", 6870);
     $6 = at$shapes$is_ready(v$i);
     $7 = do_not($6);
     if (!$7) goto L5;
-    f$can_be_ready(v$i); $8 = r$can_be_ready$0;
+    $8 = f$can_be_ready(v$i);
     if (!$8) goto L6;
     f$gather_numbers(v$i);
     v$changed = do_mov((1));
@@ -30017,7 +31571,7 @@ static void f$finish_layouts(void)
     if (!$15) goto L10;
     $16 = place("nobody knows the type of one of these fields, or it has itself inside"); $17 = (int32_t)sizeof "nobody knows the type of one of these fields, or it has itself inside" - 1;
     f$wrong($16, $17);
-    f$line_of(v$one$start); $18 = r$line_of$0;
+    $18 = f$line_of(v$one$start);
     at$my$trouble_line((0)) = $18;
     L10:;
     L8:;
@@ -30026,10 +31580,10 @@ static void f$finish_layouts(void)
     $20 = do_lt($10, $19);
     if ($20) goto L7;
     L9:;
-    return;
+    return ;
 }
 
-static void f$line_of(int32_t v$start)
+static int32_t f$line_of(int32_t v$start)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -30047,7 +31601,7 @@ static void f$line_of(int32_t v$start)
     if (!$3) goto L2;
     L1:;
     v$i = do_mov($1);
-    check(v$i, n$source, "source", 6614);
+    check(v$i, n$source, "source", 6886);
     $4 = at$source(v$i);
     $5 = do_eq($4, (10));
     if (!$5) goto L3;
@@ -30058,10 +31612,10 @@ static void f$line_of(int32_t v$start)
     $7 = do_lt($1, $2);
     if ($7) goto L1;
     L2:;
-    r$line_of$0 = v$line; return;
+    return v$line;
 }
 
-static void f$shape_called(int32_t v$t)
+static int32_t f$shape_called(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -30096,11 +31650,11 @@ static void f$shape_called(int32_t v$t)
     v$one$is_ready = at$shapes$is_ready($1);
     v$one$file = at$shapes$file($1);
     v$i = do_mov($1);
-    check(v$t, n$tokens, "tokens", 6621);
+    check(v$t, n$tokens, "tokens", 6893);
     $4 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 6621);
+    check(v$t, n$tokens, "tokens", 6893);
     $5 = at$tokens$length(v$t);
-    f$same(v$one$start, v$one$length, $4, $5); $6 = r$same$0;
+    $6 = f$same(v$one$start, v$one$length, $4, $5);
     if (!$6) goto L4;
     v$found = do_mov(v$i);
     L4:;
@@ -30110,10 +31664,10 @@ static void f$shape_called(int32_t v$t)
     $8 = do_lt($1, $7);
     if ($8) goto L1;
     L3:;
-    r$shape_called$0 = v$found; return;
+    return v$found;
 }
 
-static void f$can_be_ready(int32_t v$i)
+static int32_t f$can_be_ready(int32_t v$i)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -30141,24 +31695,24 @@ static void f$can_be_ready(int32_t v$i)
     int32_t v$other = 0;
     v$good = do_mov((1));
     $1 = do_mov((0));
-    check(v$i, n$shapes, "shapes", 6627);
+    check(v$i, n$shapes, "shapes", 6899);
     $3 = at$shapes$fields(v$i);
     $2 = do_mov($3);
     $4 = do_lt($1, $2);
     if (!$4) goto L2;
     L1:;
     v$k = do_mov($1);
-    check(v$i, n$shapes, "shapes", 6628);
+    check(v$i, n$shapes, "shapes", 6900);
     $5 = at$shapes$first(v$i);
     $6 = do_add($5, v$k);
     v$f = do_mov($6);
-    check(v$f, n$fields, "fields", 6629);
+    check(v$f, n$fields, "fields", 6901);
     $7 = at$fields$type(v$f);
     v$type = do_mov($7);
     $8 = do_lt(v$type, (0));
     if (!$8) goto L3;
     $9 = do_sub((0), v$type);
-    f$shape_called($9); $10 = r$shape_called$0;
+    $10 = f$shape_called($9);
     v$other = do_mov($10);
     $11 = do_lt(v$other, (0));
     if (!$11) goto L4;
@@ -30166,7 +31720,7 @@ static void f$can_be_ready(int32_t v$i)
     L4:;
     $12 = do_le((0), v$other);
     if (!$12) goto L5;
-    check(v$other, n$shapes, "shapes", 6633);
+    check(v$other, n$shapes, "shapes", 6905);
     $13 = at$shapes$is_ready(v$other);
     $14 = do_not($13);
     if (!$14) goto L6;
@@ -30178,7 +31732,7 @@ static void f$can_be_ready(int32_t v$i)
     if (!$15) goto L7;
     $16 = do_sub(v$type, (10));
     v$other = do_mov($16);
-    check(v$other, n$shapes, "shapes", 6637);
+    check(v$other, n$shapes, "shapes", 6909);
     $17 = at$shapes$is_ready(v$other);
     $18 = do_not($17);
     if (!$18) goto L8;
@@ -30189,7 +31743,7 @@ static void f$can_be_ready(int32_t v$i)
     $19 = do_lt($1, $2);
     if ($19) goto L1;
     L2:;
-    r$can_be_ready$0 = v$good; return;
+    return v$good;
 }
 
 static void f$gather_numbers(int32_t v$i)
@@ -30251,81 +31805,81 @@ static void f$gather_numbers(int32_t v$i)
     $1 = n$numbers;
     v$first = do_mov($1);
     $2 = do_mov((0));
-    check(v$i, n$shapes, "shapes", 6645);
+    check(v$i, n$shapes, "shapes", 6917);
     $4 = at$shapes$fields(v$i);
     $3 = do_mov($4);
     $5 = do_lt($2, $3);
     if (!$5) goto L2;
     L1:;
     v$k = do_mov($2);
-    check(v$i, n$shapes, "shapes", 6646);
+    check(v$i, n$shapes, "shapes", 6918);
     $6 = at$shapes$first(v$i);
     $7 = do_add($6, v$k);
     v$f = do_mov($7);
-    check(v$f, n$fields, "fields", 6647);
+    check(v$f, n$fields, "fields", 6919);
     $8 = at$fields$type(v$f);
     $9 = do_lt($8, (0));
     if (!$9) goto L3;
-    check(v$f, n$fields, "fields", 6647);
+    check(v$f, n$fields, "fields", 6919);
     $10 = at$fields$type(v$f);
     $11 = do_sub((0), $10);
-    f$shape_called($11); $12 = r$shape_called$0;
+    $12 = f$shape_called($11);
     $13 = do_add((10), $12);
-    check(v$f, n$fields, "fields", 6647);
+    check(v$f, n$fields, "fields", 6919);
     at$fields$type(v$f) = $13;
     L3:;
-    check(v$f, n$fields, "fields", 6648);
+    check(v$f, n$fields, "fields", 6920);
     $14 = at$fields$type(v$f);
     v$type = do_mov($14);
     $15 = do_lt(v$type, (10));
     if (!$15) goto L5;
-    check(v$f, n$fields, "fields", 6650);
+    check(v$f, n$fields, "fields", 6922);
     $16 = at$fields$start(v$f);
-    check(v$f, n$fields, "fields", 6650);
+    check(v$f, n$fields, "fields", 6922);
     $17 = at$fields$length(v$f);
     $18 = do_mov($16);
     $19 = do_mov($17);
     $20 = do_mov(v$type);
-    full(1, n$numbers, room$numbers, "numbers", 6650); at$numbers$start(n$numbers) = $18; at$numbers$length(n$numbers) = $19; at$numbers$type(n$numbers) = $20; n$numbers++;
+    full(1, n$numbers, room$numbers, "numbers", 6922); at$numbers$start(n$numbers) = $18; at$numbers$length(n$numbers) = $19; at$numbers$type(n$numbers) = $20; n$numbers++;
     goto L4;
     L5:;
     $21 = do_sub(v$type, (10));
     v$other = do_mov($21);
     $22 = do_mov((0));
-    check(v$other, n$shapes, "shapes", 6653);
+    check(v$other, n$shapes, "shapes", 6925);
     $24 = at$shapes$numbers(v$other);
     $23 = do_mov($24);
     $25 = do_lt($22, $23);
     if (!$25) goto L7;
     L6:;
     v$j = do_mov($22);
-    check(v$other, n$shapes, "shapes", 6654);
+    check(v$other, n$shapes, "shapes", 6926);
     $26 = at$shapes$first_number(v$other);
     $27 = do_add($26, v$j);
     v$n = do_mov($27);
     $28 = n$source;
     v$start = do_mov($28);
-    check(v$f, n$fields, "fields", 6656);
+    check(v$f, n$fields, "fields", 6928);
     $29 = at$fields$start(v$f);
-    check(v$f, n$fields, "fields", 6656);
+    check(v$f, n$fields, "fields", 6928);
     $30 = at$fields$length(v$f);
-    inside_part($29, $30, n$source, "source", 6656); $31 = place(m$source + $29); $32 = $30;
-    full($32, n$source, room$source, "source", 6656); memmove(m$source + n$source, at_place($31), (size_t)$32); n$source += $32;
-    full(1, n$source, room$source, "source", 6657); at$source(n$source) = (46); n$source++;
-    check(v$n, n$numbers, "numbers", 6658);
+    inside_part($29, $30, n$source, "source", 6928); $31 = place(m$source + $29); $32 = $30;
+    full($32, n$source, room$source, "source", 6928); memmove(m$source + n$source, at_place($31), (size_t)$32); n$source += $32;
+    full(1, n$source, room$source, "source", 6929); at$source(n$source) = (46); n$source++;
+    check(v$n, n$numbers, "numbers", 6930);
     $33 = at$numbers$start(v$n);
-    check(v$n, n$numbers, "numbers", 6658);
+    check(v$n, n$numbers, "numbers", 6930);
     $34 = at$numbers$length(v$n);
-    inside_part($33, $34, n$source, "source", 6658); $35 = place(m$source + $33); $36 = $34;
-    full($36, n$source, room$source, "source", 6658); memmove(m$source + n$source, at_place($35), (size_t)$36); n$source += $36;
+    inside_part($33, $34, n$source, "source", 6930); $35 = place(m$source + $33); $36 = $34;
+    full($36, n$source, room$source, "source", 6930); memmove(m$source + n$source, at_place($35), (size_t)$36); n$source += $36;
     $37 = n$source;
     $38 = do_sub($37, v$start);
-    check(v$n, n$numbers, "numbers", 6659);
+    check(v$n, n$numbers, "numbers", 6931);
     $39 = at$numbers$type(v$n);
     $40 = do_mov(v$start);
     $41 = do_mov($38);
     $42 = do_mov($39);
-    full(1, n$numbers, room$numbers, "numbers", 6659); at$numbers$start(n$numbers) = $40; at$numbers$length(n$numbers) = $41; at$numbers$type(n$numbers) = $42; n$numbers++;
+    full(1, n$numbers, room$numbers, "numbers", 6931); at$numbers$start(n$numbers) = $40; at$numbers$length(n$numbers) = $41; at$numbers$type(n$numbers) = $42; n$numbers++;
     $22 = do_add($22, (1));
     $43 = do_lt($22, $23);
     if ($43) goto L6;
@@ -30335,15 +31889,15 @@ static void f$gather_numbers(int32_t v$i)
     $44 = do_lt($2, $3);
     if ($44) goto L1;
     L2:;
-    check(v$i, n$shapes, "shapes", 6664);
+    check(v$i, n$shapes, "shapes", 6936);
     at$shapes$first_number(v$i) = v$first;
     $45 = n$numbers;
     $46 = do_sub($45, v$first);
-    check(v$i, n$shapes, "shapes", 6665);
+    check(v$i, n$shapes, "shapes", 6937);
     at$shapes$numbers(v$i) = $46;
-    check(v$i, n$shapes, "shapes", 6666);
+    check(v$i, n$shapes, "shapes", 6938);
     at$shapes$is_ready(v$i) = (1);
-    return;
+    return ;
 }
 
 static void f$make_vec3(void)
@@ -30425,7 +31979,7 @@ static void f$make_vec3(void)
     $1 = n$source;
     v$start = do_mov($1);
     $2 = place("vec3xyz"); $3 = (int32_t)sizeof "vec3xyz" - 1;
-    full($3, n$source, room$source, "source", 6671); memmove(m$source + n$source, at_place($2), (size_t)$3); n$source += $3;
+    full($3, n$source, room$source, "source", 6943); memmove(m$source + n$source, at_place($2), (size_t)$3); n$source += $3;
     $4 = do_mov((0));
     $5 = do_mov((3));
     $6 = do_lt($4, $5);
@@ -30437,13 +31991,13 @@ static void f$make_vec3(void)
     $9 = do_mov($8);
     $10 = do_mov((1));
     $11 = do_mov((2));
-    full(1, n$fields, room$fields, "fields", 6673); at$fields$start(n$fields) = $9; at$fields$length(n$fields) = $10; at$fields$type(n$fields) = $11; n$fields++;
+    full(1, n$fields, room$fields, "fields", 6945); at$fields$start(n$fields) = $9; at$fields$length(n$fields) = $10; at$fields$type(n$fields) = $11; n$fields++;
     $12 = do_add(v$start, (4));
     $13 = do_add($12, v$k);
     $14 = do_mov($13);
     $15 = do_mov((1));
     $16 = do_mov((2));
-    full(1, n$numbers, room$numbers, "numbers", 6674); at$numbers$start(n$numbers) = $14; at$numbers$length(n$numbers) = $15; at$numbers$type(n$numbers) = $16; n$numbers++;
+    full(1, n$numbers, room$numbers, "numbers", 6946); at$numbers$start(n$numbers) = $14; at$numbers$length(n$numbers) = $15; at$numbers$type(n$numbers) = $16; n$numbers++;
     $4 = do_add($4, (1));
     $17 = do_lt($4, $5);
     if ($17) goto L1;
@@ -30456,11 +32010,11 @@ static void f$make_vec3(void)
     $23 = do_mov((3));
     $24 = do_mov((1));
     $25 = do_mov((-1));
-    full(1, n$shapes, room$shapes, "shapes", 6676); at$shapes$start(n$shapes) = $18; at$shapes$length(n$shapes) = $19; at$shapes$first(n$shapes) = $20; at$shapes$fields(n$shapes) = $21; at$shapes$first_number(n$shapes) = $22; at$shapes$numbers(n$shapes) = $23; at$shapes$is_ready(n$shapes) = $24; at$shapes$file(n$shapes) = $25; n$shapes++;
+    full(1, n$shapes, room$shapes, "shapes", 6948); at$shapes$start(n$shapes) = $18; at$shapes$length(n$shapes) = $19; at$shapes$first(n$shapes) = $20; at$shapes$fields(n$shapes) = $21; at$shapes$first_number(n$shapes) = $22; at$shapes$numbers(n$shapes) = $23; at$shapes$is_ready(n$shapes) = $24; at$shapes$file(n$shapes) = $25; n$shapes++;
     $26 = n$source;
     v$start = do_mov($26);
     $27 = place("vec4xyzw"); $28 = (int32_t)sizeof "vec4xyzw" - 1;
-    full($28, n$source, room$source, "source", 6678); memmove(m$source + n$source, at_place($27), (size_t)$28); n$source += $28;
+    full($28, n$source, room$source, "source", 6950); memmove(m$source + n$source, at_place($27), (size_t)$28); n$source += $28;
     $29 = do_mov((0));
     $30 = do_mov((4));
     $31 = do_lt($29, $30);
@@ -30472,13 +32026,13 @@ static void f$make_vec3(void)
     $34 = do_mov($33);
     $35 = do_mov((1));
     $36 = do_mov((2));
-    full(1, n$fields, room$fields, "fields", 6680); at$fields$start(n$fields) = $34; at$fields$length(n$fields) = $35; at$fields$type(n$fields) = $36; n$fields++;
+    full(1, n$fields, room$fields, "fields", 6952); at$fields$start(n$fields) = $34; at$fields$length(n$fields) = $35; at$fields$type(n$fields) = $36; n$fields++;
     $37 = do_add(v$start, (4));
     $38 = do_add($37, v$k);
     $39 = do_mov($38);
     $40 = do_mov((1));
     $41 = do_mov((2));
-    full(1, n$numbers, room$numbers, "numbers", 6681); at$numbers$start(n$numbers) = $39; at$numbers$length(n$numbers) = $40; at$numbers$type(n$numbers) = $41; n$numbers++;
+    full(1, n$numbers, room$numbers, "numbers", 6953); at$numbers$start(n$numbers) = $39; at$numbers$length(n$numbers) = $40; at$numbers$type(n$numbers) = $41; n$numbers++;
     $29 = do_add($29, (1));
     $42 = do_lt($29, $30);
     if ($42) goto L3;
@@ -30491,13 +32045,13 @@ static void f$make_vec3(void)
     $48 = do_mov((4));
     $49 = do_mov((1));
     $50 = do_mov((-1));
-    full(1, n$shapes, room$shapes, "shapes", 6683); at$shapes$start(n$shapes) = $43; at$shapes$length(n$shapes) = $44; at$shapes$first(n$shapes) = $45; at$shapes$fields(n$shapes) = $46; at$shapes$first_number(n$shapes) = $47; at$shapes$numbers(n$shapes) = $48; at$shapes$is_ready(n$shapes) = $49; at$shapes$file(n$shapes) = $50; n$shapes++;
+    full(1, n$shapes, room$shapes, "shapes", 6955); at$shapes$start(n$shapes) = $43; at$shapes$length(n$shapes) = $44; at$shapes$first(n$shapes) = $45; at$shapes$fields(n$shapes) = $46; at$shapes$first_number(n$shapes) = $47; at$shapes$numbers(n$shapes) = $48; at$shapes$is_ready(n$shapes) = $49; at$shapes$file(n$shapes) = $50; n$shapes++;
     $51 = n$fields;
     v$first = do_mov($51);
     $52 = n$source;
     v$begin = do_mov($52);
     $53 = place("mat4"); $54 = (int32_t)sizeof "mat4" - 1;
-    full($54, n$source, room$source, "source", 6686); memmove(m$source + n$source, at_place($53), (size_t)$54); n$source += $54;
+    full($54, n$source, room$source, "source", 6958); memmove(m$source + n$source, at_place($53), (size_t)$54); n$source += $54;
     $55 = place("right.x"); $56 = (int32_t)sizeof "right.x" - 1;
     f$add_column($55, $56);
     $57 = place("up.x"); $58 = (int32_t)sizeof "up.x" - 1;
@@ -30514,8 +32068,8 @@ static void f$make_vec3(void)
     $68 = do_mov((16));
     $69 = do_mov((1));
     $70 = do_mov((-1));
-    full(1, n$shapes, room$shapes, "shapes", 6691); at$shapes$start(n$shapes) = $63; at$shapes$length(n$shapes) = $64; at$shapes$first(n$shapes) = $65; at$shapes$fields(n$shapes) = $66; at$shapes$first_number(n$shapes) = $67; at$shapes$numbers(n$shapes) = $68; at$shapes$is_ready(n$shapes) = $69; at$shapes$file(n$shapes) = $70; n$shapes++;
-    return;
+    full(1, n$shapes, room$shapes, "shapes", 6963); at$shapes$start(n$shapes) = $63; at$shapes$length(n$shapes) = $64; at$shapes$first(n$shapes) = $65; at$shapes$fields(n$shapes) = $66; at$shapes$first_number(n$shapes) = $67; at$shapes$numbers(n$shapes) = $68; at$shapes$is_ready(n$shapes) = $69; at$shapes$file(n$shapes) = $70; n$shapes++;
+    return ;
 }
 
 static void f$add_column(int32_t v$name$start, int32_t v$name$count)
@@ -30561,7 +32115,7 @@ static void f$add_column(int32_t v$name$start, int32_t v$name$count)
     int32_t v$last = 0;
     $1 = n$source;
     v$before = do_mov($1);
-    full(v$name$count, n$source, room$source, "source", 6697); memmove(m$source + n$source, at_place(v$name$start), (size_t)v$name$count); n$source += v$name$count;
+    full(v$name$count, n$source, room$source, "source", 6969); memmove(m$source + n$source, at_place(v$name$start), (size_t)v$name$count); n$source += v$name$count;
     $2 = n$source;
     $3 = do_sub($2, v$before);
     $4 = do_sub($3, (2));
@@ -30574,55 +32128,55 @@ static void f$add_column(int32_t v$name$start, int32_t v$name$count)
     v$k = do_mov($5);
     $8 = n$source;
     v$start = do_mov($8);
-    full(v$name$count, n$source, room$source, "source", 6701); memmove(m$source + n$source, at_place(v$name$start), (size_t)v$name$count); n$source += v$name$count;
+    full(v$name$count, n$source, room$source, "source", 6973); memmove(m$source + n$source, at_place(v$name$start), (size_t)v$name$count); n$source += v$name$count;
     $9 = do_add(v$start, v$length);
     $10 = do_add($9, (1));
     v$last = do_mov($10);
-    check(v$last, n$source, "source", 6703);
+    check(v$last, n$source, "source", 6975);
     $11 = at$source(v$last);
     $12 = do_mov($11);
     $13 = do_add($12, v$k);
     $14 = do_byte($13);
-    check(v$last, n$source, "source", 6703);
+    check(v$last, n$source, "source", 6975);
     at$source(v$last) = $14;
     $15 = do_eq(v$k, (0));
     if (!$15) goto L3;
     $16 = do_mov(v$start);
     $17 = do_mov(v$length);
     $18 = do_mov((10));
-    full(1, n$fields, room$fields, "fields", 6704); at$fields$start(n$fields) = $16; at$fields$length(n$fields) = $17; at$fields$type(n$fields) = $18; n$fields++;
+    full(1, n$fields, room$fields, "fields", 6976); at$fields$start(n$fields) = $16; at$fields$length(n$fields) = $17; at$fields$type(n$fields) = $18; n$fields++;
     L3:;
     $19 = do_add(v$length, (2));
     $20 = do_mov(v$start);
     $21 = do_mov($19);
     $22 = do_mov((2));
-    full(1, n$numbers, room$numbers, "numbers", 6705); at$numbers$start(n$numbers) = $20; at$numbers$length(n$numbers) = $21; at$numbers$type(n$numbers) = $22; n$numbers++;
+    full(1, n$numbers, room$numbers, "numbers", 6977); at$numbers$start(n$numbers) = $20; at$numbers$length(n$numbers) = $21; at$numbers$type(n$numbers) = $22; n$numbers++;
     $5 = do_add($5, (1));
     $23 = do_lt($5, $6);
     if ($23) goto L1;
     L2:;
     $24 = n$source;
     v$start = do_mov($24);
-    full(v$name$count, n$source, room$source, "source", 6708); memmove(m$source + n$source, at_place(v$name$start), (size_t)v$name$count); n$source += v$name$count;
+    full(v$name$count, n$source, room$source, "source", 6980); memmove(m$source + n$source, at_place(v$name$start), (size_t)v$name$count); n$source += v$name$count;
     $25 = do_add(v$start, v$length);
     v$last = do_mov($25);
-    check(v$last, n$source, "source", 6710);
+    check(v$last, n$source, "source", 6982);
     at$source(v$last) = (95);
     $26 = do_add(v$last, (1));
     v$last = do_mov($26);
-    check(v$last, n$source, "source", 6712);
+    check(v$last, n$source, "source", 6984);
     at$source(v$last) = (119);
     $27 = do_add(v$length, (2));
     $28 = do_mov(v$start);
     $29 = do_mov($27);
     $30 = do_mov((2));
-    full(1, n$fields, room$fields, "fields", 6713); at$fields$start(n$fields) = $28; at$fields$length(n$fields) = $29; at$fields$type(n$fields) = $30; n$fields++;
+    full(1, n$fields, room$fields, "fields", 6985); at$fields$start(n$fields) = $28; at$fields$length(n$fields) = $29; at$fields$type(n$fields) = $30; n$fields++;
     $31 = do_add(v$length, (2));
     $32 = do_mov(v$start);
     $33 = do_mov($31);
     $34 = do_mov((2));
-    full(1, n$numbers, room$numbers, "numbers", 6714); at$numbers$start(n$numbers) = $32; at$numbers$length(n$numbers) = $33; at$numbers$type(n$numbers) = $34; n$numbers++;
-    return;
+    full(1, n$numbers, room$numbers, "numbers", 6986); at$numbers$start(n$numbers) = $32; at$numbers$length(n$numbers) = $33; at$numbers$type(n$numbers) = $34; n$numbers++;
+    return ;
 }
 
 static void f$say_type(int32_t v$type)
@@ -30676,13 +32230,13 @@ static void f$say_type(int32_t v$type)
     if (!$16) goto L6;
     $17 = do_sub(v$type, (10));
     v$i = do_mov($17);
-    check(v$i, n$shapes, "shapes", 6725);
+    check(v$i, n$shapes, "shapes", 6997);
     $18 = at$shapes$start(v$i);
-    check(v$i, n$shapes, "shapes", 6725);
+    check(v$i, n$shapes, "shapes", 6997);
     $19 = at$shapes$length(v$i);
     f$say_part($18, $19);
     L6:;
-    return;
+    return ;
 }
 
 static void f$say_fields(int32_t v$type)
@@ -30709,26 +32263,26 @@ static void f$say_fields(int32_t v$type)
     $2 = do_sub(v$type, (10));
     v$i = do_mov($2);
     $3 = do_mov((0));
-    check(v$i, n$shapes, "shapes", 6733);
+    check(v$i, n$shapes, "shapes", 7005);
     $5 = at$shapes$numbers(v$i);
     $4 = do_mov($5);
     $6 = do_lt($3, $4);
     if (!$6) goto L4;
     L3:;
     v$k = do_mov($3);
-    check(v$i, n$shapes, "shapes", 6734);
+    check(v$i, n$shapes, "shapes", 7006);
     $7 = at$shapes$first_number(v$i);
     $8 = do_add($7, v$k);
     v$f = do_mov($8);
     f$begin_row();
-    check(v$f, n$numbers, "numbers", 6736);
+    check(v$f, n$numbers, "numbers", 7008);
     $9 = at$numbers$type(v$f);
     f$say_type($9);
     $10 = place(" "); $11 = (int32_t)sizeof " " - 1;
     f$say($10, $11);
-    check(v$f, n$numbers, "numbers", 6738);
+    check(v$f, n$numbers, "numbers", 7010);
     $12 = at$numbers$start(v$f);
-    check(v$f, n$numbers, "numbers", 6738);
+    check(v$f, n$numbers, "numbers", 7010);
     $13 = at$numbers$length(v$f);
     f$say_part($12, $13);
     f$end_row();
@@ -30742,7 +32296,7 @@ static void f$say_fields(int32_t v$type)
     f$say_type(v$type);
     f$end_row();
     L1:;
-    return;
+    return ;
 }
 
 static void f$add_name_field(void)
@@ -30755,15 +32309,15 @@ static void f$add_name_field(void)
     int32_t v$n = 0;
     $1 = at$my$at((0));
     v$n = do_mov($1);
-    check(v$n, n$tokens, "tokens", 6752);
+    check(v$n, n$tokens, "tokens", 7024);
     $2 = at$tokens$start(v$n);
-    check(v$n, n$tokens, "tokens", 6752);
+    check(v$n, n$tokens, "tokens", 7024);
     $3 = at$tokens$length(v$n);
     $4 = do_mov($2);
     $5 = do_mov($3);
-    full(1, n$names_by, room$names_by, "names_by", 6752); at$names_by$start(n$names_by) = $4; at$names_by$length(n$names_by) = $5; n$names_by++;
+    full(1, n$names_by, room$names_by, "names_by", 7024); at$names_by$start(n$names_by) = $4; at$names_by$length(n$names_by) = $5; n$names_by++;
     f$forward();
-    return;
+    return ;
 }
 
 static void f$read_group(void)
@@ -31013,7 +32567,7 @@ static void f$read_group(void)
     $1 = at$my$at((0));
     v$t = do_mov($1);
     f$can_have_name(v$t);
-    f$is_life(v$t); $2 = r$is_life$0;
+    $2 = f$is_life(v$t);
     if (!$2) goto L1;
     $3 = place("this name is already taken"); $4 = (int32_t)sizeof "this name is already taken" - 1;
     f$wrong($3, $4);
@@ -31022,16 +32576,16 @@ static void f$read_group(void)
     $5 = place("="); $6 = (int32_t)sizeof "=" - 1;
     f$expect($5, $6);
     $7 = place("inbox"); $8 = (int32_t)sizeof "inbox" - 1;
-    f$is_here($7, $8); $9 = r$is_here$0;
+    $9 = f$is_here($7, $8);
     $10 = do_mov($9);
     if (!$10) goto L2;
     $11 = place("for"); $12 = (int32_t)sizeof "for" - 1;
-    f$is_next($11, $12); $13 = r$is_next$0;
+    $13 = f$is_next($11, $12);
     $10 = do_mov($13);
     L2:;
     v$is_inbox = do_mov($10);
     $14 = place("room"); $15 = (int32_t)sizeof "room" - 1;
-    f$is_here($14, $15); $16 = r$is_here$0;
+    $16 = f$is_here($14, $15);
     $17 = do_mov($16);
     if ($17) goto L3;
     $17 = do_mov(v$is_inbox);
@@ -31044,14 +32598,14 @@ static void f$read_group(void)
     L4:;
     $20 = at$my$at((0));
     v$many = do_mov($20);
-    f$kind_here(); $21 = r$kind_here$0;
+    $21 = f$kind_here();
     $22 = do_ne($21, (3));
     v$is_single = do_mov($22);
     $23 = do_not(v$is_single);
     if (!$23) goto L5;
     f$forward();
     L5:;
-    f$type_here(); $24 = r$type_here$0;
+    $24 = f$type_here();
     v$type = do_mov($24);
     $25 = do_eq(v$type, (0));
     if (!$25) goto L6;
@@ -31064,7 +32618,7 @@ static void f$read_group(void)
     $29 = do_add($28, (1));
     v$begin_word = do_mov($29);
     $30 = place("("); $31 = (int32_t)sizeof "(" - 1;
-    f$is_here($30, $31); $32 = r$is_here$0;
+    $32 = f$is_here($30, $31);
     $33 = do_mov($32);
     if (!$33) goto L7;
     $34 = do_eq(v$type, (3));
@@ -31073,14 +32627,14 @@ static void f$read_group(void)
     $35 = do_mov($33);
     if (!$35) goto L8;
     $36 = place("true"); $37 = (int32_t)sizeof "true" - 1;
-    f$is_token(v$begin_word, $36, $37); $38 = r$is_token$0;
+    $38 = f$is_token(v$begin_word, $36, $37);
     $39 = do_not($38);
     $35 = do_mov($39);
     L8:;
     $40 = do_mov($35);
     if (!$40) goto L9;
     $41 = place("false"); $42 = (int32_t)sizeof "false" - 1;
-    f$is_token(v$begin_word, $41, $42); $43 = r$is_token$0;
+    $43 = f$is_token(v$begin_word, $41, $42);
     $44 = do_not($43);
     $40 = do_mov($44);
     L9:;
@@ -31091,11 +32645,11 @@ static void f$read_group(void)
     v$begins_true = do_mov((0));
     v$minus = do_mov((0));
     $47 = place("("); $48 = (int32_t)sizeof "(" - 1;
-    f$is_here($47, $48); $49 = r$is_here$0;
+    $49 = f$is_here($47, $48);
     if (!$49) goto L11;
     f$forward();
     $50 = place("-"); $51 = (int32_t)sizeof "-" - 1;
-    f$is_here($50, $51); $52 = r$is_here$0;
+    $52 = f$is_here($50, $51);
     if (!$52) goto L12;
     v$minus = do_mov((1));
     f$forward();
@@ -31103,18 +32657,18 @@ static void f$read_group(void)
     $53 = at$my$at((0));
     v$begins = do_mov($53);
     $54 = place("true"); $55 = (int32_t)sizeof "true" - 1;
-    f$is_here($54, $55); $56 = r$is_here$0;
+    $56 = f$is_here($54, $55);
     $57 = do_mov($56);
     if (!$57) goto L13;
     $58 = do_eq(v$type, (3));
     $57 = do_mov($58);
     L13:;
     v$begins_true = do_mov($57);
-    f$kind_here(); $59 = r$kind_here$0;
+    $59 = f$kind_here();
     $60 = do_ne($59, (3));
     $61 = do_mov($60);
     if (!$61) goto L14;
-    f$kind_here(); $62 = r$kind_here$0;
+    $62 = f$kind_here();
     $63 = do_ne($62, (4));
     $61 = do_mov($63);
     L14:;
@@ -31126,7 +32680,7 @@ static void f$read_group(void)
     $66 = do_mov($64);
     if (!$66) goto L16;
     $67 = place("false"); $68 = (int32_t)sizeof "false" - 1;
-    f$is_here($67, $68); $69 = r$is_here$0;
+    $69 = f$is_here($67, $68);
     $70 = do_mov($69);
     if (!$70) goto L17;
     $71 = do_eq(v$type, (3));
@@ -31151,53 +32705,53 @@ static void f$read_group(void)
     v$names_first = do_mov($77);
     L19:;
     $78 = place(","); $79 = (int32_t)sizeof "," - 1;
-    f$is_here($78, $79); $80 = r$is_here$0;
+    $80 = f$is_here($78, $79);
     $81 = do_not($80);
     if ($81) goto L20;
     f$forward();
     $82 = place("packed"); $83 = (int32_t)sizeof "packed" - 1;
-    f$is_here($82, $83); $84 = r$is_here$0;
+    $84 = f$is_here($82, $83);
     if (!$84) goto L22;
     f$forward();
     $85 = place("by"); $86 = (int32_t)sizeof "by" - 1;
     f$expect($85, $86);
     $87 = place("field"); $88 = (int32_t)sizeof "field" - 1;
-    f$is_here($87, $88); $89 = r$is_here$0;
+    $89 = f$is_here($87, $88);
     v$by_field = do_mov($89);
     f$forward();
     goto L21;
     L22:;
     $90 = place("near"); $91 = (int32_t)sizeof "near" - 1;
-    f$is_here($90, $91); $92 = r$is_here$0;
+    $92 = f$is_here($90, $91);
     if (!$92) goto L23;
     f$forward();
     $93 = place("by"); $94 = (int32_t)sizeof "by" - 1;
     f$expect($93, $94);
     $95 = at$my$at((0));
     v$n = do_mov($95);
-    check(v$n, n$tokens, "tokens", 6809);
+    check(v$n, n$tokens, "tokens", 7081);
     $96 = at$tokens$start(v$n);
     v$near_start = do_mov($96);
-    check(v$n, n$tokens, "tokens", 6810);
+    check(v$n, n$tokens, "tokens", 7082);
     $97 = at$tokens$length(v$n);
     v$near_length = do_mov($97);
     f$forward();
     $98 = place("and"); $99 = (int32_t)sizeof "and" - 1;
-    f$is_here($98, $99); $100 = r$is_here$0;
+    $100 = f$is_here($98, $99);
     if (!$100) goto L24;
     f$forward();
     $101 = at$my$at((0));
     v$n = do_mov($101);
-    check(v$n, n$tokens, "tokens", 6815);
+    check(v$n, n$tokens, "tokens", 7087);
     $102 = at$tokens$start(v$n);
-    check(v$n, n$tokens, "tokens", 6815);
+    check(v$n, n$tokens, "tokens", 7087);
     $103 = at$tokens$length(v$n);
-    f$field_at(v$type, $102, $103); $104 = r$field_at$0;
+    $104 = f$field_at(v$type, $102, $103);
     v$f = do_mov($104);
     $105 = do_le((0), v$f);
     v$good = do_mov($105);
     if (!v$good) goto L25;
-    check(v$f, n$fields, "fields", 6817);
+    check(v$f, n$fields, "fields", 7089);
     $106 = at$fields$type(v$f);
     $107 = do_eq($106, (1));
     v$good = do_mov($107);
@@ -31212,7 +32766,7 @@ static void f$read_group(void)
     goto L21;
     L23:;
     $111 = place("named"); $112 = (int32_t)sizeof "named" - 1;
-    f$is_here($111, $112); $113 = r$is_here$0;
+    $113 = f$is_here($111, $112);
     if (!$113) goto L27;
     f$forward();
     $114 = place("by"); $115 = (int32_t)sizeof "by" - 1;
@@ -31220,7 +32774,7 @@ static void f$read_group(void)
     f$add_name_field();
     L28:;
     $116 = place("and"); $117 = (int32_t)sizeof "and" - 1;
-    f$is_here($116, $117); $118 = r$is_here$0;
+    $118 = f$is_here($116, $117);
     $119 = do_not($118);
     if ($119) goto L29;
     f$forward();
@@ -31230,7 +32784,7 @@ static void f$read_group(void)
     goto L21;
     L27:;
     $120 = place("touching"); $121 = (int32_t)sizeof "touching" - 1;
-    f$is_here($120, $121); $122 = r$is_here$0;
+    $122 = f$is_here($120, $121);
     if (!$122) goto L30;
     f$forward();
     $123 = place("by"); $124 = (int32_t)sizeof "by" - 1;
@@ -31242,11 +32796,11 @@ static void f$read_group(void)
     goto L21;
     L30:;
     $127 = place("on"); $128 = (int32_t)sizeof "on" - 1;
-    f$is_here($127, $128); $129 = r$is_here$0;
+    $129 = f$is_here($127, $128);
     $130 = do_mov($129);
     if (!$130) goto L31;
     $131 = place("gpu"); $132 = (int32_t)sizeof "gpu" - 1;
-    f$is_next($131, $132); $133 = r$is_next$0;
+    $133 = f$is_next($131, $132);
     $130 = do_mov($133);
     L31:;
     if (!$130) goto L32;
@@ -31260,31 +32814,31 @@ static void f$read_group(void)
     L21:;
     goto L19;
     L20:;
-    check(v$t, n$tokens, "tokens", 6846);
+    check(v$t, n$tokens, "tokens", 7118);
     $136 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 6846);
+    check(v$t, n$tokens, "tokens", 7118);
     $137 = at$tokens$length(v$t);
-    f$group_at($136, $137); $138 = r$group_at$0;
+    $138 = f$group_at($136, $137);
     $139 = do_le((0), $138);
     if (!$139) goto L33;
     $140 = place("there are two memories with this name"); $141 = (int32_t)sizeof "there are two memories with this name" - 1;
     f$wrong($140, $141);
     L33:;
-    check(v$t, n$tokens, "tokens", 6847);
+    check(v$t, n$tokens, "tokens", 7119);
     $142 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 6847);
+    check(v$t, n$tokens, "tokens", 7119);
     $143 = at$tokens$length(v$t);
     f$whole_name($142, $143);
     $144 = at$my$file((0));
-    check(v$t, n$tokens, "tokens", 6848);
+    check(v$t, n$tokens, "tokens", 7120);
     $145 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 6848);
+    check(v$t, n$tokens, "tokens", 7120);
     $146 = at$tokens$length(v$t);
     $147 = at$whole$start((0));
     $148 = at$whole$length((0));
-    check(v$many, n$tokens, "tokens", 6848);
+    check(v$many, n$tokens, "tokens", 7120);
     $149 = at$tokens$start(v$many);
-    check(v$many, n$tokens, "tokens", 6848);
+    check(v$many, n$tokens, "tokens", 7120);
     $150 = at$tokens$length(v$many);
     $151 = n$names_by;
     $152 = do_sub($151, v$names_first);
@@ -31313,7 +32867,7 @@ static void f$read_group(void)
     $175 = do_mov($152);
     $176 = do_mov($153);
     $177 = do_mov(v$is_inbox);
-    full(1, n$groups, room$groups, "groups", 6848); at$groups$file(n$groups) = $154; at$groups$short(n$groups) = $155; at$groups$short_length(n$groups) = $156; at$groups$start(n$groups) = $157; at$groups$length(n$groups) = $158; at$groups$type(n$groups) = $159; at$groups$is_single(n$groups) = $160; at$groups$is_room(n$groups) = $161; at$groups$many_start(n$groups) = $162; at$groups$many_length(n$groups) = $163; at$groups$is_table(n$groups) = $164; at$groups$by_field(n$groups) = $165; at$groups$is_mail(n$groups) = $166; at$groups$rows(n$groups) = $167; at$groups$more(n$groups) = $168; at$groups$is_changed(n$groups) = $169; at$groups$is_seen(n$groups) = $170; at$groups$has_past(n$groups) = $171; at$groups$near_start(n$groups) = $172; at$groups$near_length(n$groups) = $173; at$groups$names_first(n$groups) = $174; at$groups$names(n$groups) = $175; at$groups$life(n$groups) = $176; at$groups$is_inbox(n$groups) = $177; n$groups++;
+    full(1, n$groups, room$groups, "groups", 7120); at$groups$file(n$groups) = $154; at$groups$short(n$groups) = $155; at$groups$short_length(n$groups) = $156; at$groups$start(n$groups) = $157; at$groups$length(n$groups) = $158; at$groups$type(n$groups) = $159; at$groups$is_single(n$groups) = $160; at$groups$is_room(n$groups) = $161; at$groups$many_start(n$groups) = $162; at$groups$many_length(n$groups) = $163; at$groups$is_table(n$groups) = $164; at$groups$by_field(n$groups) = $165; at$groups$is_mail(n$groups) = $166; at$groups$rows(n$groups) = $167; at$groups$more(n$groups) = $168; at$groups$is_changed(n$groups) = $169; at$groups$is_seen(n$groups) = $170; at$groups$has_past(n$groups) = $171; at$groups$near_start(n$groups) = $172; at$groups$near_length(n$groups) = $173; at$groups$names_first(n$groups) = $174; at$groups$names(n$groups) = $175; at$groups$life(n$groups) = $176; at$groups$is_inbox(n$groups) = $177; n$groups++;
     $178 = n$groups;
     $179 = do_sub($178, (1));
     f$check_group($179);
@@ -31324,9 +32878,9 @@ static void f$read_group(void)
     f$say_part($182, $183);
     $184 = place(" "); $185 = (int32_t)sizeof " " - 1;
     f$say($184, $185);
-    check(v$t, n$tokens, "tokens", 6853);
+    check(v$t, n$tokens, "tokens", 7125);
     $186 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 6853);
+    check(v$t, n$tokens, "tokens", 7125);
     $187 = at$tokens$length(v$t);
     f$say_shown($186, $187);
     $188 = place(" of "); $189 = (int32_t)sizeof " of " - 1;
@@ -31339,9 +32893,9 @@ static void f$read_group(void)
     f$say($192, $193);
     goto L34;
     L35:;
-    check(v$many, n$tokens, "tokens", 6859);
+    check(v$many, n$tokens, "tokens", 7131);
     $194 = at$tokens$start(v$many);
-    check(v$many, n$tokens, "tokens", 6859);
+    check(v$many, n$tokens, "tokens", 7131);
     $195 = at$tokens$length(v$many);
     f$say_part($194, $195);
     L34:;
@@ -31383,16 +32937,16 @@ static void f$read_group(void)
     f$say($215, $216);
     goto L42;
     L44:;
-    check(v$begins, n$tokens, "tokens", 6872);
+    check(v$begins, n$tokens, "tokens", 7144);
     $217 = at$tokens$start(v$begins);
-    check(v$begins, n$tokens, "tokens", 6872);
+    check(v$begins, n$tokens, "tokens", 7144);
     $218 = at$tokens$length(v$begins);
     f$say_part($217, $218);
     L42:;
     $219 = do_eq(v$type, (2));
     $220 = do_mov($219);
     if (!$220) goto L45;
-    check(v$begins, n$tokens, "tokens", 6874);
+    check(v$begins, n$tokens, "tokens", 7146);
     $221 = at$tokens$kind(v$begins);
     $222 = do_eq($221, (3));
     $220 = do_mov($222);
@@ -31404,7 +32958,7 @@ static void f$read_group(void)
     L40:;
     f$end_row();
     f$say_fields(v$type);
-    return;
+    return ;
 }
 
 static void f$read_table(int32_t v$only_names)
@@ -31532,7 +33086,7 @@ static void f$read_table(int32_t v$only_names)
     f$forward();
     $2 = place("of"); $3 = (int32_t)sizeof "of" - 1;
     f$expect($2, $3);
-    f$type_here(); $4 = r$type_here$0;
+    $4 = f$type_here();
     v$type = do_mov($4);
     if (!v$only_names) goto L2;
     $5 = do_eq(v$type, (0));
@@ -31561,7 +33115,7 @@ static void f$read_table(int32_t v$only_names)
     f$forward();
     v$by_field = do_mov((0));
     $14 = place(","); $15 = (int32_t)sizeof "," - 1;
-    f$is_here($14, $15); $16 = r$is_here$0;
+    $16 = f$is_here($14, $15);
     if (!$16) goto L7;
     f$forward();
     $17 = place("packed"); $18 = (int32_t)sizeof "packed" - 1;
@@ -31569,7 +33123,7 @@ static void f$read_table(int32_t v$only_names)
     $19 = place("by"); $20 = (int32_t)sizeof "by" - 1;
     f$expect($19, $20);
     $21 = place("field"); $22 = (int32_t)sizeof "field" - 1;
-    f$is_here($21, $22); $23 = r$is_here$0;
+    $23 = f$is_here($21, $22);
     v$by_field = do_mov($23);
     f$forward();
     L7:;
@@ -31583,18 +33137,18 @@ static void f$read_table(int32_t v$only_names)
     v$items = do_mov((0));
     L9:;
     $27 = place("}"); $28 = (int32_t)sizeof "}" - 1;
-    f$is_here($27, $28); $29 = r$is_here$0;
+    $29 = f$is_here($27, $28);
     $30 = do_mov($29);
     if ($30) goto L11;
-    f$is_at_end(); $31 = r$is_at_end$0;
+    $31 = f$is_at_end();
     $30 = do_mov($31);
     L11:;
     if ($30) goto L10;
-    f$can_be_name(); $32 = r$can_be_name$0;
+    $32 = f$can_be_name();
     $33 = do_mov($32);
     if (!$33) goto L12;
     $34 = place("="); $35 = (int32_t)sizeof "=" - 1;
-    f$is_next($34, $35); $36 = r$is_next$0;
+    $36 = f$is_next($34, $35);
     $33 = do_mov($36);
     L12:;
     if (!$33) goto L13;
@@ -31603,20 +33157,20 @@ static void f$read_table(int32_t v$only_names)
     if (!v$only_names) goto L14;
     f$can_have_name(v$n);
     $38 = at$my$file((0));
-    check(v$n, n$tokens, "tokens", 6915);
+    check(v$n, n$tokens, "tokens", 7187);
     $39 = at$tokens$start(v$n);
-    check(v$n, n$tokens, "tokens", 6915);
+    check(v$n, n$tokens, "tokens", 7187);
     $40 = at$tokens$length(v$n);
-    f$constant_in($38, $39, $40); $41 = r$constant_in$0;
+    $41 = f$constant_in($38, $39, $40);
     $42 = do_le((0), $41);
     if (!$42) goto L15;
     $43 = place("this name is already taken"); $44 = (int32_t)sizeof "this name is already taken" - 1;
     f$wrong($43, $44);
     L15:;
     $45 = at$my$file((0));
-    check(v$n, n$tokens, "tokens", 6916);
+    check(v$n, n$tokens, "tokens", 7188);
     $46 = at$tokens$start(v$n);
-    check(v$n, n$tokens, "tokens", 6916);
+    check(v$n, n$tokens, "tokens", 7188);
     $47 = at$tokens$length(v$n);
     $48 = do_mov($45);
     $49 = do_mov($46);
@@ -31625,7 +33179,7 @@ static void f$read_table(int32_t v$only_names)
     $52 = do_mov(v$items);
     $53 = do_mov((0));
     $54 = do_mov((1));
-    full(1, n$constants, room$constants, "constants", 6916); at$constants$file(n$constants) = $48; at$constants$start(n$constants) = $49; at$constants$length(n$constants) = $50; at$constants$from(n$constants) = $51; at$constants$size(n$constants) = $52; at$constants$minus(n$constants) = $53; at$constants$type(n$constants) = $54; n$constants++;
+    full(1, n$constants, room$constants, "constants", 7188); at$constants$file(n$constants) = $48; at$constants$start(n$constants) = $49; at$constants$length(n$constants) = $50; at$constants$from(n$constants) = $51; at$constants$size(n$constants) = $52; at$constants$minus(n$constants) = $53; at$constants$type(n$constants) = $54; n$constants++;
     L14:;
     f$forward();
     f$forward();
@@ -31645,7 +33199,7 @@ static void f$read_table(int32_t v$only_names)
     if ($58) goto L19;
     $59 = at$my$at((0));
     v$v = do_mov($59);
-    f$kind_here(); $60 = r$kind_here$0;
+    $60 = f$kind_here();
     $61 = do_eq($60, (5));
     $62 = do_mov($61);
     if (!$62) goto L20;
@@ -31656,22 +33210,22 @@ static void f$read_table(int32_t v$only_names)
     if (!v$only_names) goto L22;
     L23:;
     $64 = place(","); $65 = (int32_t)sizeof "," - 1;
-    f$is_here($64, $65); $66 = r$is_here$0;
+    $66 = f$is_here($64, $65);
     $67 = do_mov($66);
     if ($67) goto L25;
     $68 = place("}"); $69 = (int32_t)sizeof "}" - 1;
-    f$is_here($68, $69); $70 = r$is_here$0;
+    $70 = f$is_here($68, $69);
     $67 = do_mov($70);
     L25:;
     $71 = do_mov($67);
     if ($71) goto L26;
-    f$kind_here(); $72 = r$kind_here$0;
+    $72 = f$kind_here();
     $73 = do_eq($72, (7));
     $71 = do_mov($73);
     L26:;
     $74 = do_mov($71);
     if ($74) goto L27;
-    f$is_at_end(); $75 = r$is_at_end$0;
+    $75 = f$is_at_end();
     $74 = do_mov($75);
     L27:;
     if ($74) goto L24;
@@ -31680,7 +33234,7 @@ static void f$read_table(int32_t v$only_names)
     L24:;
     goto L21;
     L22:;
-    f$field_type(v$type, v$k); $76 = r$field_type$0;
+    $76 = f$field_type(v$type, v$k);
     v$kind = do_mov($76);
     $77 = do_le((10), v$kind);
     if (!$77) goto L29;
@@ -31691,7 +33245,7 @@ static void f$read_table(int32_t v$only_names)
     L28:;
     L21:;
     if (!v$is_words) goto L30;
-    check(v$v, n$tokens, "tokens", 6940);
+    check(v$v, n$tokens, "tokens", 7212);
     $78 = at$tokens$length(v$v);
     $79 = do_add(v$items, $78);
     v$items = do_mov($79);
@@ -31709,7 +33263,7 @@ static void f$read_table(int32_t v$only_names)
     $84 = do_add(v$k, (1));
     v$k = do_mov($84);
     $85 = place(","); $86 = (int32_t)sizeof "," - 1;
-    f$is_here($85, $86); $87 = r$is_here$0;
+    $87 = f$is_here($85, $86);
     v$more = do_mov($87);
     if (!v$more) goto L33;
     f$forward();
@@ -31726,7 +33280,7 @@ static void f$read_table(int32_t v$only_names)
     f$end_row();
     $91 = do_lt((12), v$type);
     if (!$91) goto L36;
-    f$fields_of(v$type); $92 = r$fields_of$0;
+    $92 = f$fields_of(v$type);
     $93 = do_ne(v$k, $92);
     if (!$93) goto L37;
     $94 = place("this layout has another number of fields"); $95 = (int32_t)sizeof "this layout has another number of fields" - 1;
@@ -31735,11 +33289,11 @@ static void f$read_table(int32_t v$only_names)
     L36:;
     L35:;
     $96 = place("}"); $97 = (int32_t)sizeof "}" - 1;
-    f$is_here($96, $97); $98 = r$is_here$0;
+    $98 = f$is_here($96, $97);
     $99 = do_not($98);
     $100 = do_mov($99);
     if (!$100) goto L38;
-    f$kind_here(); $101 = r$kind_here$0;
+    $101 = f$kind_here();
     $102 = do_ne($101, (7));
     $100 = do_mov($102);
     L38:;
@@ -31757,9 +33311,9 @@ static void f$read_table(int32_t v$only_names)
     f$wrong($106, $107);
     L40:;
     if (!v$only_names) goto L41;
-    full(1, n$row_counts, room$row_counts, "row_counts", 6956); at$row_counts(n$row_counts) = v$items; n$row_counts++;
+    full(1, n$row_counts, room$row_counts, "row_counts", 7228); at$row_counts(n$row_counts) = v$items; n$row_counts++;
     L41:;
-    return;
+    return ;
 }
 
 static void f$skip_value(void)
@@ -31782,18 +33336,18 @@ static void f$skip_value(void)
     L1:;
     $1 = do_mov(v$ready);
     if ($1) goto L3;
-    f$is_at_end(); $2 = r$is_at_end$0;
+    $2 = f$is_at_end();
     $1 = do_mov($2);
     L3:;
     if ($1) goto L2;
     $3 = place("("); $4 = (int32_t)sizeof "(" - 1;
-    f$is_here($3, $4); $5 = r$is_here$0;
+    $5 = f$is_here($3, $4);
     if (!$5) goto L4;
     $6 = do_add(v$depth, (1));
     v$depth = do_mov($6);
     L4:;
     $7 = place(")"); $8 = (int32_t)sizeof ")" - 1;
-    f$is_here($7, $8); $9 = r$is_here$0;
+    $9 = f$is_here($7, $8);
     if (!$9) goto L5;
     $10 = do_sub(v$depth, (1));
     v$depth = do_mov($10);
@@ -31803,19 +33357,19 @@ static void f$skip_value(void)
     v$ready = do_mov($11);
     goto L1;
     L2:;
-    return;
+    return ;
 }
 
-static void f$fields_of(int32_t v$type)
+static int32_t f$fields_of(int32_t v$type)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     int32_t v$i = 0;
     $1 = do_sub(v$type, (10));
     v$i = do_mov($1);
-    check(v$i, n$shapes, "shapes", 6973);
+    check(v$i, n$shapes, "shapes", 7245);
     $2 = at$shapes$fields(v$i);
-    r$fields_of$0 = $2; return;
+    return $2;
 }
 
 static void f$begin_half(int32_t v$type)
@@ -31828,7 +33382,7 @@ static void f$begin_half(int32_t v$type)
     int32_t $6 = 0;
     int32_t $7 = 0;
     int32_t $8 = 0;
-    f$type_here(); $1 = r$type_here$0;
+    $1 = f$type_here();
     $2 = do_ne($1, v$type);
     if (!$2) goto L1;
     $3 = place("this is another type than what is wanted here"); $4 = (int32_t)sizeof "this is another type than what is wanted here" - 1;
@@ -31839,8 +33393,8 @@ static void f$begin_half(int32_t v$type)
     f$expect($5, $6);
     $7 = do_mov(v$type);
     $8 = do_mov((0));
-    full(1, n$halves, room$halves, "halves", 6986); at$halves$type(n$halves) = $7; at$halves$k(n$halves) = $8; n$halves++;
-    return;
+    full(1, n$halves, room$halves, "halves", 7258); at$halves$type(n$halves) = $7; at$halves$k(n$halves) = $8; n$halves++;
+    return ;
 }
 
 static void f$say_fixed_layout(int32_t v$type)
@@ -31882,7 +33436,7 @@ static void f$say_fixed_layout(int32_t v$type)
     v$now_at$type = at$halves$type($3);
     v$now_at$k = at$halves$k($3);
     n$halves = $3;
-    f$fields_of(v$now_at$type); $5 = r$fields_of$0;
+    $5 = f$fields_of(v$now_at$type);
     $6 = do_eq(v$now_at$k, $5);
     if (!$6) goto L6;
     $7 = place(")"); $8 = (int32_t)sizeof ")" - 1;
@@ -31896,17 +33450,17 @@ static void f$say_fixed_layout(int32_t v$type)
     L7:;
     $12 = do_sub(v$now_at$type, (10));
     v$i = do_mov($12);
-    check(v$i, n$shapes, "shapes", 6999);
+    check(v$i, n$shapes, "shapes", 7271);
     $13 = at$shapes$first(v$i);
     $14 = do_add($13, v$now_at$k);
     v$f = do_mov($14);
-    check(v$f, n$fields, "fields", 7000);
+    check(v$f, n$fields, "fields", 7272);
     $15 = at$fields$type(v$f);
     v$kind = do_mov($15);
     $16 = do_add(v$now_at$k, (1));
     $17 = do_mov(v$now_at$type);
     $18 = do_mov($16);
-    full(1, n$halves, room$halves, "halves", 7001); at$halves$type(n$halves) = $17; at$halves$k(n$halves) = $18; n$halves++;
+    full(1, n$halves, room$halves, "halves", 7273); at$halves$type(n$halves) = $17; at$halves$k(n$halves) = $18; n$halves++;
     $19 = do_le((10), v$kind);
     if (!$19) goto L9;
     f$begin_half(v$kind);
@@ -31918,10 +33472,10 @@ static void f$say_fixed_layout(int32_t v$type)
     L3:;
     goto L1;
     L2:;
-    return;
+    return ;
 }
 
-static void f$field_type(int32_t v$type, int32_t v$k)
+static int32_t f$field_type(int32_t v$type, int32_t v$k)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -31936,21 +33490,21 @@ static void f$field_type(int32_t v$type, int32_t v$k)
     if (!$1) goto L1;
     $2 = do_sub(v$type, (10));
     v$i = do_mov($2);
-    check(v$i, n$shapes, "shapes", 7015);
+    check(v$i, n$shapes, "shapes", 7287);
     $3 = at$shapes$first(v$i);
     $4 = do_add($3, v$k);
     v$f = do_mov($4);
     v$type = do_mov((0));
-    check(v$i, n$shapes, "shapes", 7017);
+    check(v$i, n$shapes, "shapes", 7289);
     $5 = at$shapes$fields(v$i);
     $6 = do_lt(v$k, $5);
     if (!$6) goto L2;
-    check(v$f, n$fields, "fields", 7017);
+    check(v$f, n$fields, "fields", 7289);
     $7 = at$fields$type(v$f);
     v$type = do_mov($7);
     L2:;
     L1:;
-    r$field_type$0 = v$type; return;
+    return v$type;
 }
 
 static void f$begin_table(int32_t v$t, int32_t v$type, int32_t v$by_field)
@@ -32018,11 +33572,11 @@ static void f$begin_table(int32_t v$t, int32_t v$type, int32_t v$by_field)
     int32_t $61 = 0;
     int32_t v$i = 0;
     int32_t v$g = 0;
-    check(v$t, n$tokens, "tokens", 7023);
+    check(v$t, n$tokens, "tokens", 7295);
     $1 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7023);
+    check(v$t, n$tokens, "tokens", 7295);
     $2 = at$tokens$length(v$t);
-    f$group_at($1, $2); $3 = r$group_at$0;
+    $3 = f$group_at($1, $2);
     $4 = do_le((0), $3);
     if (!$4) goto L1;
     $5 = place("there are two memories with this name"); $6 = (int32_t)sizeof "there are two memories with this name" - 1;
@@ -32032,15 +33586,15 @@ static void f$begin_table(int32_t v$t, int32_t v$type, int32_t v$by_field)
     v$i = do_mov($7);
     $8 = do_add(v$i, (1));
     at$at_table((0)) = $8;
-    check(v$t, n$tokens, "tokens", 7026);
+    check(v$t, n$tokens, "tokens", 7298);
     $9 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7026);
+    check(v$t, n$tokens, "tokens", 7298);
     $10 = at$tokens$length(v$t);
     f$whole_name($9, $10);
     $11 = at$my$file((0));
-    check(v$t, n$tokens, "tokens", 7027);
+    check(v$t, n$tokens, "tokens", 7299);
     $12 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7027);
+    check(v$t, n$tokens, "tokens", 7299);
     $13 = at$tokens$length(v$t);
     $14 = at$whole$start((0));
     $15 = at$whole$length((0));
@@ -32068,7 +33622,7 @@ static void f$begin_table(int32_t v$t, int32_t v$type, int32_t v$by_field)
     $37 = do_mov((0));
     $38 = do_mov((-1));
     $39 = do_mov((0));
-    full(1, n$groups, room$groups, "groups", 7027); at$groups$file(n$groups) = $16; at$groups$short(n$groups) = $17; at$groups$short_length(n$groups) = $18; at$groups$start(n$groups) = $19; at$groups$length(n$groups) = $20; at$groups$type(n$groups) = $21; at$groups$is_single(n$groups) = $22; at$groups$is_room(n$groups) = $23; at$groups$many_start(n$groups) = $24; at$groups$many_length(n$groups) = $25; at$groups$is_table(n$groups) = $26; at$groups$by_field(n$groups) = $27; at$groups$is_mail(n$groups) = $28; at$groups$rows(n$groups) = $29; at$groups$more(n$groups) = $30; at$groups$is_changed(n$groups) = $31; at$groups$is_seen(n$groups) = $32; at$groups$has_past(n$groups) = $33; at$groups$near_start(n$groups) = $34; at$groups$near_length(n$groups) = $35; at$groups$names_first(n$groups) = $36; at$groups$names(n$groups) = $37; at$groups$life(n$groups) = $38; at$groups$is_inbox(n$groups) = $39; n$groups++;
+    full(1, n$groups, room$groups, "groups", 7299); at$groups$file(n$groups) = $16; at$groups$short(n$groups) = $17; at$groups$short_length(n$groups) = $18; at$groups$start(n$groups) = $19; at$groups$length(n$groups) = $20; at$groups$type(n$groups) = $21; at$groups$is_single(n$groups) = $22; at$groups$is_room(n$groups) = $23; at$groups$many_start(n$groups) = $24; at$groups$many_length(n$groups) = $25; at$groups$is_table(n$groups) = $26; at$groups$by_field(n$groups) = $27; at$groups$is_mail(n$groups) = $28; at$groups$rows(n$groups) = $29; at$groups$more(n$groups) = $30; at$groups$is_changed(n$groups) = $31; at$groups$is_seen(n$groups) = $32; at$groups$has_past(n$groups) = $33; at$groups$near_start(n$groups) = $34; at$groups$near_length(n$groups) = $35; at$groups$names_first(n$groups) = $36; at$groups$names(n$groups) = $37; at$groups$life(n$groups) = $38; at$groups$is_inbox(n$groups) = $39; n$groups++;
     $40 = place("memory "); $41 = (int32_t)sizeof "memory " - 1;
     f$say($40, $41);
     $42 = at$whole$start((0));
@@ -32076,9 +33630,9 @@ static void f$begin_table(int32_t v$t, int32_t v$type, int32_t v$by_field)
     f$say_part($42, $43);
     $44 = place(" "); $45 = (int32_t)sizeof " " - 1;
     f$say($44, $45);
-    check(v$t, n$tokens, "tokens", 7031);
+    check(v$t, n$tokens, "tokens", 7303);
     $46 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7031);
+    check(v$t, n$tokens, "tokens", 7303);
     $47 = at$tokens$length(v$t);
     f$say_shown($46, $47);
     $48 = place(" of "); $49 = (int32_t)sizeof " of " - 1;
@@ -32089,15 +33643,15 @@ static void f$begin_table(int32_t v$t, int32_t v$type, int32_t v$by_field)
     $52 = n$row_counts;
     $53 = do_lt(v$i, $52);
     if (!$53) goto L2;
-    check(v$i, n$row_counts, "row_counts", 7036);
+    check(v$i, n$row_counts, "row_counts", 7308);
     $54 = at$row_counts(v$i);
     f$say_number($54);
     $55 = n$groups;
     $56 = do_sub($55, (1));
     v$g = do_mov($56);
-    check(v$i, n$row_counts, "row_counts", 7038);
+    check(v$i, n$row_counts, "row_counts", 7310);
     $57 = at$row_counts(v$i);
-    check(v$g, n$groups, "groups", 7038);
+    check(v$g, n$groups, "groups", 7310);
     at$groups$rows(v$g) = $57;
     L2:;
     if (!v$by_field) goto L4;
@@ -32110,7 +33664,7 @@ static void f$begin_table(int32_t v$t, int32_t v$type, int32_t v$by_field)
     L3:;
     f$end_row();
     f$say_fields(v$type);
-    return;
+    return ;
 }
 
 static void f$say_fixed(int32_t v$type)
@@ -32192,26 +33746,26 @@ static void f$say_fixed(int32_t v$type)
     $2 = do_eq(v$type, (4));
     $3 = do_mov($2);
     if (!$3) goto L2;
-    f$kind_here(); $4 = r$kind_here$0;
+    $4 = f$kind_here();
     $5 = do_eq($4, (5));
     $3 = do_mov($5);
     L2:;
     if (!$3) goto L3;
     $6 = do_mov((0));
-    check(v$t, n$tokens, "tokens", 7053);
+    check(v$t, n$tokens, "tokens", 7325);
     $8 = at$tokens$length(v$t);
     $7 = do_mov($8);
     $9 = do_lt($6, $7);
     if (!$9) goto L5;
     L4:;
     v$k = do_mov($6);
-    check(v$t, n$tokens, "tokens", 7054);
+    check(v$t, n$tokens, "tokens", 7326);
     $10 = at$tokens$start(v$t);
     $11 = do_add($10, v$k);
     v$i = do_mov($11);
     $12 = place(" "); $13 = (int32_t)sizeof " " - 1;
     f$say($12, $13);
-    check(v$i, n$source, "source", 7056);
+    check(v$i, n$source, "source", 7328);
     $14 = at$source(v$i);
     $15 = do_mov($14);
     f$say_number($15);
@@ -32225,21 +33779,21 @@ static void f$say_fixed(int32_t v$type)
     $17 = do_eq(v$type, (4));
     $18 = do_mov($17);
     if (!$18) goto L6;
-    f$letter_here(); $19 = r$letter_here$0;
+    $19 = f$letter_here();
     $20 = do_le((0), $19);
     $18 = do_mov($20);
     L6:;
     if (!$18) goto L7;
     $21 = place(" "); $22 = (int32_t)sizeof " " - 1;
     f$say($21, $22);
-    f$letter_here(); $23 = r$letter_here$0;
+    $23 = f$letter_here();
     f$say_number($23);
     f$forward();
     goto L1;
     L7:;
     $24 = do_eq(v$type, (3));
     if (!$24) goto L8;
-    f$push_word(); $25 = r$push_word$0;
+    $25 = f$push_word();
     $26 = do_lt($25, (0));
     if (!$26) goto L9;
     $27 = place("this is true or false"); $28 = (int32_t)sizeof "this is true or false" - 1;
@@ -32247,8 +33801,8 @@ static void f$say_fixed(int32_t v$type)
     L9:;
     $29 = place(" "); $30 = (int32_t)sizeof " " - 1;
     f$say($29, $30);
-    f$push_word(); $31 = r$push_word$0;
-    $32 = do_rest($31, (2), 7068);
+    $31 = f$push_word();
+    $32 = do_rest($31, (2), 7340);
     f$say_number($32);
     f$forward();
     goto L1;
@@ -32268,11 +33822,11 @@ static void f$say_fixed(int32_t v$type)
     f$fixed_int();
     L13:;
     $37 = place("with"); $38 = (int32_t)sizeof "with" - 1;
-    f$is_here($37, $38); $39 = r$is_here$0;
+    $39 = f$is_here($37, $38);
     $40 = do_mov($39);
     if ($40) goto L15;
     $41 = place("without"); $42 = (int32_t)sizeof "without" - 1;
-    f$is_here($41, $42); $43 = r$is_here$0;
+    $43 = f$is_here($41, $42);
     $40 = do_mov($43);
     L15:;
     $44 = do_not($40);
@@ -32280,7 +33834,7 @@ static void f$say_fixed(int32_t v$type)
     $45 = at$plain_int((0));
     v$keep = do_mov($45);
     $46 = place("with"); $47 = (int32_t)sizeof "with" - 1;
-    f$is_here($46, $47); $48 = r$is_here$0;
+    $48 = f$is_here($46, $47);
     v$adds = do_mov($48);
     f$forward();
     f$fixed_int();
@@ -32323,7 +33877,7 @@ static void f$say_fixed(int32_t v$type)
     $66 = place("this layout has another number of fields"); $67 = (int32_t)sizeof "this layout has another number of fields" - 1;
     f$wrong($66, $67);
     L1:;
-    return;
+    return ;
 }
 
 static void f$find_fixed(void)
@@ -32351,13 +33905,13 @@ static void f$find_fixed(void)
     v$t = do_mov($1);
     v$file = do_mov((-1));
     $2 = place("."); $3 = (int32_t)sizeof "." - 1;
-    f$is_next($2, $3); $4 = r$is_next$0;
+    $4 = f$is_next($2, $3);
     if (!$4) goto L1;
-    check(v$t, n$tokens, "tokens", 7096);
+    check(v$t, n$tokens, "tokens", 7368);
     $5 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7096);
+    check(v$t, n$tokens, "tokens", 7368);
     $6 = at$tokens$length(v$t);
-    f$file_called($5, $6); $7 = r$file_called$0;
+    $7 = f$file_called($5, $6);
     v$file = do_mov($7);
     L1:;
     $8 = do_le((0), v$file);
@@ -32369,22 +33923,22 @@ static void f$find_fixed(void)
     v$n = do_mov($9);
     $10 = do_le((0), v$file);
     if (!$10) goto L4;
-    check(v$n, n$tokens, "tokens", 7103);
+    check(v$n, n$tokens, "tokens", 7375);
     $11 = at$tokens$start(v$n);
-    check(v$n, n$tokens, "tokens", 7103);
+    check(v$n, n$tokens, "tokens", 7375);
     $12 = at$tokens$length(v$n);
-    f$constant_in(v$file, $11, $12); $13 = r$constant_in$0;
+    $13 = f$constant_in(v$file, $11, $12);
     at$fixed_at((0)) = $13;
     goto L3;
     L4:;
-    check(v$n, n$tokens, "tokens", 7104);
+    check(v$n, n$tokens, "tokens", 7376);
     $14 = at$tokens$start(v$n);
-    check(v$n, n$tokens, "tokens", 7104);
+    check(v$n, n$tokens, "tokens", 7376);
     $15 = at$tokens$length(v$n);
-    f$constant_at($14, $15); $16 = r$constant_at$0;
+    $16 = f$constant_at($14, $15);
     at$fixed_at((0)) = $16;
     L3:;
-    return;
+    return ;
 }
 
 static void f$say_fixed_float(void)
@@ -32431,7 +33985,7 @@ static void f$say_fixed_float(void)
     int32_t v$is_whole = 0;
     int32_t v$c = 0;
     $1 = place("-"); $2 = (int32_t)sizeof "-" - 1;
-    f$is_here($1, $2); $3 = r$is_here$0;
+    $3 = f$is_here($1, $2);
     v$minus = do_mov($3);
     if (!v$minus) goto L1;
     f$forward();
@@ -32439,22 +33993,22 @@ static void f$say_fixed_float(void)
     f$find_fixed();
     $4 = at$my$at((0));
     v$t = do_mov($4);
-    check(v$t, n$tokens, "tokens", 7113);
+    check(v$t, n$tokens, "tokens", 7385);
     $5 = at$tokens$start(v$t);
     v$start = do_mov($5);
-    check(v$t, n$tokens, "tokens", 7114);
+    check(v$t, n$tokens, "tokens", 7386);
     $6 = at$tokens$length(v$t);
     v$length = do_mov($6);
-    f$kind_here(); $7 = r$kind_here$0;
+    $7 = f$kind_here();
     $8 = do_eq($7, (3));
     v$is_whole = do_mov($8);
     $9 = at$fixed_at((0));
     v$c = do_mov($9);
-    f$kind_here(); $10 = r$kind_here$0;
+    $10 = f$kind_here();
     $11 = do_eq($10, (3));
     $12 = do_mov($11);
     if ($12) goto L3;
-    f$kind_here(); $13 = r$kind_here$0;
+    $13 = f$kind_here();
     $14 = do_eq($13, (4));
     $12 = do_mov($14);
     L3:;
@@ -32463,24 +34017,24 @@ static void f$say_fixed_float(void)
     L4:;
     $15 = do_le((0), v$c);
     if (!$15) goto L5;
-    check(v$c, n$constants, "constants", 7120);
+    check(v$c, n$constants, "constants", 7392);
     $16 = at$constants$from(v$c);
     $17 = do_lt($16, (0));
     if (!$17) goto L6;
     $18 = place("this is a number of bits or of a row, and not a float"); $19 = (int32_t)sizeof "this is a number of bits or of a row, and not a float" - 1;
     f$wrong($18, $19);
     L6:;
-    check(v$c, n$constants, "constants", 7121);
+    check(v$c, n$constants, "constants", 7393);
     $20 = at$constants$from(v$c);
     v$start = do_mov($20);
-    check(v$c, n$constants, "constants", 7122);
+    check(v$c, n$constants, "constants", 7394);
     $21 = at$constants$size(v$c);
     v$length = do_mov($21);
-    check(v$c, n$constants, "constants", 7123);
+    check(v$c, n$constants, "constants", 7395);
     $22 = at$constants$type(v$c);
     $23 = do_eq($22, (1));
     v$is_whole = do_mov($23);
-    check(v$c, n$constants, "constants", 7124);
+    check(v$c, n$constants, "constants", 7396);
     $24 = at$constants$minus(v$c);
     $25 = do_eq($24, (1));
     if (!$25) goto L7;
@@ -32507,7 +34061,7 @@ static void f$say_fixed_float(void)
     f$say($34, $35);
     L10:;
     f$forward();
-    return;
+    return ;
 }
 
 static void f$fixed_int(void)
@@ -32569,7 +34123,7 @@ static void f$fixed_int(void)
     int32_t v$c = 0;
     int32_t v$n = 0;
     $1 = place("-"); $2 = (int32_t)sizeof "-" - 1;
-    f$is_here($1, $2); $3 = r$is_here$0;
+    $3 = f$is_here($1, $2);
     v$minus = do_mov($3);
     if (!v$minus) goto L1;
     f$forward();
@@ -32580,23 +34134,23 @@ static void f$fixed_int(void)
     $5 = at$fixed_at((0));
     v$c = do_mov($5);
     at$plain_int((0)) = (0);
-    f$kind_here(); $6 = r$kind_here$0;
+    $6 = f$kind_here();
     $7 = do_eq($6, (3));
     if (!$7) goto L3;
-    check(v$t, n$tokens, "tokens", 7148);
+    check(v$t, n$tokens, "tokens", 7420);
     $8 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7148);
+    check(v$t, n$tokens, "tokens", 7420);
     $9 = at$tokens$length(v$t);
-    f$digits_from($8, $9); $10 = r$digits_from$0;
+    $10 = f$digits_from($8, $9);
     at$plain_int((0)) = $10;
     goto L2;
     L3:;
     $11 = place("bit"); $12 = (int32_t)sizeof "bit" - 1;
-    f$is_here($11, $12); $13 = r$is_here$0;
+    $13 = f$is_here($11, $12);
     $14 = do_mov($13);
     if (!$14) goto L4;
     $15 = place("("); $16 = (int32_t)sizeof "(" - 1;
-    f$is_next($15, $16); $17 = r$is_next$0;
+    $17 = f$is_next($15, $16);
     $14 = do_mov($17);
     L4:;
     if (!$14) goto L5;
@@ -32604,23 +34158,23 @@ static void f$fixed_int(void)
     f$forward();
     $18 = at$my$at((0));
     v$n = do_mov($18);
-    f$kind_here(); $19 = r$kind_here$0;
+    $19 = f$kind_here();
     $20 = do_ne($19, (3));
     if (!$20) goto L6;
     $21 = place("an int has bit(0) to bit(31)"); $22 = (int32_t)sizeof "an int has bit(0) to bit(31)" - 1;
     f$wrong($21, $22);
     L6:;
-    check(v$n, n$tokens, "tokens", 7154);
+    check(v$n, n$tokens, "tokens", 7426);
     $23 = at$tokens$start(v$n);
-    check(v$n, n$tokens, "tokens", 7154);
+    check(v$n, n$tokens, "tokens", 7426);
     $24 = at$tokens$length(v$n);
-    f$digits_from($23, $24); $25 = r$digits_from$0;
+    $25 = f$digits_from($23, $24);
     $26 = do_le((0), $25);
     $27 = do_shift($26, $25);
     at$plain_int((0)) = $27;
     f$forward();
     $28 = place(")"); $29 = (int32_t)sizeof ")" - 1;
-    f$is_here($28, $29); $30 = r$is_here$0;
+    $30 = f$is_here($28, $29);
     $31 = do_not($30);
     if (!$31) goto L7;
     $32 = place("expected ')'"); $33 = (int32_t)sizeof "expected ')'" - 1;
@@ -32630,30 +34184,30 @@ static void f$fixed_int(void)
     L5:;
     $34 = do_le((0), v$c);
     if (!$34) goto L8;
-    check(v$c, n$constants, "constants", 7159);
+    check(v$c, n$constants, "constants", 7431);
     $35 = at$constants$type(v$c);
     $36 = do_ne($35, (1));
     if (!$36) goto L9;
     $37 = place("this is another type than what is wanted here"); $38 = (int32_t)sizeof "this is another type than what is wanted here" - 1;
     f$wrong($37, $38);
     L9:;
-    check(v$c, n$constants, "constants", 7161);
+    check(v$c, n$constants, "constants", 7433);
     $39 = at$constants$from(v$c);
     $40 = do_lt($39, (0));
     if (!$40) goto L11;
-    check(v$c, n$constants, "constants", 7161);
+    check(v$c, n$constants, "constants", 7433);
     $41 = at$constants$size(v$c);
     at$plain_int((0)) = $41;
     goto L10;
     L11:;
-    check(v$c, n$constants, "constants", 7162);
+    check(v$c, n$constants, "constants", 7434);
     $42 = at$constants$from(v$c);
-    check(v$c, n$constants, "constants", 7162);
+    check(v$c, n$constants, "constants", 7434);
     $43 = at$constants$size(v$c);
-    f$digits_from($42, $43); $44 = r$digits_from$0;
+    $44 = f$digits_from($42, $43);
     at$plain_int((0)) = $44;
     L10:;
-    check(v$c, n$constants, "constants", 7164);
+    check(v$c, n$constants, "constants", 7436);
     $45 = at$constants$minus(v$c);
     $46 = do_eq($45, (1));
     if (!$46) goto L12;
@@ -32672,10 +34226,10 @@ static void f$fixed_int(void)
     at$plain_int((0)) = $52;
     L13:;
     f$forward();
-    return;
+    return ;
 }
 
-static void f$digits_from(int32_t v$start, int32_t v$length)
+static int32_t f$digits_from(int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -32700,7 +34254,7 @@ static void f$digits_from(int32_t v$start, int32_t v$length)
     $4 = do_add(v$start, v$k);
     v$i = do_mov($4);
     $5 = do_mul(v$number, (10));
-    check(v$i, n$source, "source", 7176);
+    check(v$i, n$source, "source", 7448);
     $6 = at$source(v$i);
     $7 = do_mov($6);
     $8 = do_add($5, $7);
@@ -32710,7 +34264,7 @@ static void f$digits_from(int32_t v$start, int32_t v$length)
     $10 = do_lt($1, $2);
     if ($10) goto L1;
     L2:;
-    r$digits_from$0 = v$number; return;
+    return v$number;
 }
 
 static void f$read_memory(void)
@@ -32737,13 +34291,13 @@ static void f$read_memory(void)
     int32_t $20 = 0;
     at$my$life((0)) = (-1);
     $1 = place("{"); $2 = (int32_t)sizeof "{" - 1;
-    f$is_here($1, $2); $3 = r$is_here$0;
+    $3 = f$is_here($1, $2);
     $4 = do_not($3);
     if (!$4) goto L1;
     $5 = at$my$at((0));
     at$my$life((0)) = $5;
     $6 = place("step"); $7 = (int32_t)sizeof "step" - 1;
-    f$is_here($6, $7); $8 = r$is_here$0;
+    $8 = f$is_here($6, $7);
     $9 = do_mov($8);
     if (!$9) goto L2;
     $10 = at$my$file((0));
@@ -32761,10 +34315,10 @@ static void f$read_memory(void)
     f$skip_lines();
     L4:;
     $16 = place("}"); $17 = (int32_t)sizeof "}" - 1;
-    f$is_here($16, $17); $18 = r$is_here$0;
+    $18 = f$is_here($16, $17);
     $19 = do_mov($18);
     if ($19) goto L6;
-    f$is_at_end(); $20 = r$is_at_end$0;
+    $20 = f$is_at_end();
     $19 = do_mov($20);
     L6:;
     if ($19) goto L5;
@@ -32773,10 +34327,10 @@ static void f$read_memory(void)
     goto L4;
     L5:;
     f$forward();
-    return;
+    return ;
 }
 
-static void f$same_params(int32_t v$first)
+static int32_t f$same_params(int32_t v$first)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -32874,7 +34428,7 @@ static void f$same_params(int32_t v$first)
     $12 = do_eq(v$one$file, $11);
     $13 = do_mov($12);
     if (!$13) goto L6;
-    f$same(v$one$start, v$one$length, v$t$start, v$t$length); $14 = r$same$0;
+    $14 = f$same(v$one$start, v$one$length, v$t$start, v$t$length);
     $13 = do_mov($14);
     L6:;
     $10 = do_mov($13);
@@ -32895,16 +34449,16 @@ static void f$same_params(int32_t v$first)
     v$p = do_mov($21);
     $22 = do_add(v$first, v$k);
     v$q = do_mov($22);
-    check(v$p, n$params, "params", 7207);
+    check(v$p, n$params, "params", 7479);
     $23 = at$params$type(v$p);
-    check(v$q, n$params, "params", 7207);
+    check(v$q, n$params, "params", 7479);
     $24 = at$params$type(v$q);
     $25 = do_ne($23, $24);
     $26 = do_mov($25);
     if ($26) goto L10;
-    check(v$p, n$params, "params", 7207);
+    check(v$p, n$params, "params", 7479);
     $27 = at$params$is_many(v$p);
-    check(v$q, n$params, "params", 7207);
+    check(v$q, n$params, "params", 7479);
     $28 = at$params$is_many(v$q);
     $29 = do_ne($27, $28);
     $26 = do_mov($29);
@@ -32926,7 +34480,7 @@ static void f$same_params(int32_t v$first)
     $32 = do_lt($3, $31);
     if ($32) goto L1;
     L3:;
-    r$same_params$0 = v$found; return;
+    return v$found;
 }
 
 static void f$read_outside(void)
@@ -33001,17 +34555,17 @@ static void f$read_outside(void)
     $5 = do_mov((-3));
     $6 = do_mov((-1));
     $7 = do_mov($3);
-    full(1, n$reaches, room$reaches, "reaches", 7219); at$reaches$from(n$reaches) = $4; at$reaches$owner(n$reaches) = $5; at$reaches$word(n$reaches) = $6; at$reaches$line_word(n$reaches) = $7; n$reaches++;
+    full(1, n$reaches, room$reaches, "reaches", 7491); at$reaches$from(n$reaches) = $4; at$reaches$owner(n$reaches) = $5; at$reaches$word(n$reaches) = $6; at$reaches$line_word(n$reaches) = $7; n$reaches++;
     f$forward();
     $8 = place("{"); $9 = (int32_t)sizeof "{" - 1;
     f$expect($8, $9);
     f$skip_lines();
     L1:;
     $10 = place("}"); $11 = (int32_t)sizeof "}" - 1;
-    f$is_here($10, $11); $12 = r$is_here$0;
+    $12 = f$is_here($10, $11);
     $13 = do_mov($12);
     if ($13) goto L3;
-    f$is_at_end(); $14 = r$is_at_end$0;
+    $14 = f$is_at_end();
     $13 = do_mov($14);
     L3:;
     if ($13) goto L2;
@@ -33028,63 +34582,63 @@ static void f$read_outside(void)
     $20 = n$complaint;
     $21 = do_eq($20, (0));
     if (!$21) goto L4;
-    check(v$f, n$functions, "functions", 7231);
+    check(v$f, n$functions, "functions", 7503);
     at$functions$is_outside(v$f) = (1);
-    check(v$f, n$functions, "functions", 7232);
+    check(v$f, n$functions, "functions", 7504);
     at$functions$is_done(v$f) = (1);
     $22 = n$source;
     v$begin = do_mov($22);
-    check(v$library, n$tokens, "tokens", 7234);
+    check(v$library, n$tokens, "tokens", 7506);
     $23 = at$tokens$start(v$library);
-    check(v$library, n$tokens, "tokens", 7234);
+    check(v$library, n$tokens, "tokens", 7506);
     $24 = at$tokens$length(v$library);
-    inside_part($23, $24, n$source, "source", 7234); $25 = place(m$source + $23); $26 = $24;
-    full($26, n$source, room$source, "source", 7234); memmove(m$source + n$source, at_place($25), (size_t)$26); n$source += $26;
-    full(1, n$source, room$source, "source", 7235); at$source(n$source) = (95); n$source++;
-    check(v$t, n$tokens, "tokens", 7236);
+    inside_part($23, $24, n$source, "source", 7506); $25 = place(m$source + $23); $26 = $24;
+    full($26, n$source, room$source, "source", 7506); memmove(m$source + n$source, at_place($25), (size_t)$26); n$source += $26;
+    full(1, n$source, room$source, "source", 7507); at$source(n$source) = (95); n$source++;
+    check(v$t, n$tokens, "tokens", 7508);
     $27 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7236);
+    check(v$t, n$tokens, "tokens", 7508);
     $28 = at$tokens$length(v$t);
-    inside_part($27, $28, n$source, "source", 7236); $29 = place(m$source + $27); $30 = $28;
-    full($30, n$source, room$source, "source", 7236); memmove(m$source + n$source, at_place($29), (size_t)$30); n$source += $30;
-    check(v$f, n$functions, "functions", 7237);
+    inside_part($27, $28, n$source, "source", 7508); $29 = place(m$source + $27); $30 = $28;
+    full($30, n$source, room$source, "source", 7508); memmove(m$source + n$source, at_place($29), (size_t)$30); n$source += $30;
+    check(v$f, n$functions, "functions", 7509);
     at$functions$start(v$f) = v$begin;
     $31 = n$source;
     $32 = do_sub($31, v$begin);
-    check(v$f, n$functions, "functions", 7238);
+    check(v$f, n$functions, "functions", 7510);
     at$functions$length(v$f) = $32;
     $33 = place("outside "); $34 = (int32_t)sizeof "outside " - 1;
     f$say($33, $34);
-    check(v$f, n$functions, "functions", 7240);
+    check(v$f, n$functions, "functions", 7512);
     $35 = at$functions$start(v$f);
-    check(v$f, n$functions, "functions", 7240);
+    check(v$f, n$functions, "functions", 7512);
     $36 = at$functions$length(v$f);
     f$say_part($35, $36);
     $37 = do_mov((0));
-    check(v$f, n$functions, "functions", 7241);
+    check(v$f, n$functions, "functions", 7513);
     $39 = at$functions$params(v$f);
     $38 = do_mov($39);
     $40 = do_lt($37, $38);
     if (!$40) goto L6;
     L5:;
     v$k = do_mov($37);
-    check(v$f, n$functions, "functions", 7242);
+    check(v$f, n$functions, "functions", 7514);
     $41 = at$functions$first(v$f);
     $42 = do_add($41, v$k);
     v$p = do_mov($42);
     $43 = place(" "); $44 = (int32_t)sizeof " " - 1;
     f$say($43, $44);
-    check(v$p, n$params, "params", 7244);
+    check(v$p, n$params, "params", 7516);
     $45 = at$params$is_many(v$p);
     if (!$45) goto L7;
     $46 = place("many"); $47 = (int32_t)sizeof "many" - 1;
     f$say($46, $47);
     L7:;
-    check(v$p, n$params, "params", 7245);
+    check(v$p, n$params, "params", 7517);
     $48 = at$params$is_many(v$p);
     $49 = do_not($48);
     if (!$49) goto L8;
-    check(v$p, n$params, "params", 7245);
+    check(v$p, n$params, "params", 7517);
     $50 = at$params$type(v$p);
     f$say_type($50);
     L8:;
@@ -33092,13 +34646,13 @@ static void f$read_outside(void)
     $51 = do_lt($37, $38);
     if ($51) goto L5;
     L6:;
-    check(v$f, n$functions, "functions", 7247);
+    check(v$f, n$functions, "functions", 7519);
     $52 = at$functions$returns(v$f);
     $53 = do_ne($52, (0));
     if (!$53) goto L9;
     $54 = place(" -> "); $55 = (int32_t)sizeof " -> " - 1;
     f$say($54, $55);
-    check(v$f, n$functions, "functions", 7249);
+    check(v$f, n$functions, "functions", 7521);
     $56 = at$functions$returns(v$f);
     f$say_type($56);
     L9:;
@@ -33108,7 +34662,7 @@ static void f$read_outside(void)
     goto L1;
     L2:;
     f$forward();
-    return;
+    return ;
 }
 
 static void f$read_promise(void)
@@ -33292,20 +34846,20 @@ static void f$read_promise(void)
     v$first = do_mov($4);
     L1:;
     $5 = place(")"); $6 = (int32_t)sizeof ")" - 1;
-    f$is_here($5, $6); $7 = r$is_here$0;
+    $7 = f$is_here($5, $6);
     $8 = do_mov($7);
     if ($8) goto L3;
-    f$is_at_end(); $9 = r$is_at_end$0;
+    $9 = f$is_at_end();
     $8 = do_mov($9);
     L3:;
     if ($8) goto L2;
     $10 = place("many"); $11 = (int32_t)sizeof "many" - 1;
-    f$is_here($10, $11); $12 = r$is_here$0;
+    $12 = f$is_here($10, $11);
     v$is_many = do_mov($12);
     if (!v$is_many) goto L4;
     f$forward();
     L4:;
-    f$type_here(); $13 = r$type_here$0;
+    $13 = f$type_here();
     v$type = do_mov($13);
     $14 = do_eq(v$type, (0));
     if (!$14) goto L5;
@@ -33316,18 +34870,18 @@ static void f$read_promise(void)
     $17 = at$my$at((0));
     v$p = do_mov($17);
     f$can_have_name(v$p);
-    check(v$p, n$tokens, "tokens", 7272);
+    check(v$p, n$tokens, "tokens", 7544);
     $18 = at$tokens$start(v$p);
-    check(v$p, n$tokens, "tokens", 7272);
+    check(v$p, n$tokens, "tokens", 7544);
     $19 = at$tokens$length(v$p);
     $20 = do_mov($18);
     $21 = do_mov($19);
     $22 = do_mov(v$type);
     $23 = do_mov(v$is_many);
-    full(1, n$params, room$params, "params", 7272); at$params$start(n$params) = $20; at$params$length(n$params) = $21; at$params$type(n$params) = $22; at$params$is_many(n$params) = $23; n$params++;
+    full(1, n$params, room$params, "params", 7544); at$params$start(n$params) = $20; at$params$length(n$params) = $21; at$params$type(n$params) = $22; at$params$is_many(n$params) = $23; n$params++;
     f$forward();
     $24 = place(","); $25 = (int32_t)sizeof "," - 1;
-    f$is_here($24, $25); $26 = r$is_here$0;
+    $26 = f$is_here($24, $25);
     if (!$26) goto L6;
     f$forward();
     L6:;
@@ -33351,15 +34905,15 @@ static void f$read_promise(void)
     if (!$37) goto L10;
     L9:;
     v$q = do_mov($32);
-    check(v$p, n$params, "params", 7278);
+    check(v$p, n$params, "params", 7550);
     $38 = at$params$start(v$p);
-    check(v$p, n$params, "params", 7278);
+    check(v$p, n$params, "params", 7550);
     $39 = at$params$length(v$p);
-    check(v$q, n$params, "params", 7278);
+    check(v$q, n$params, "params", 7550);
     $40 = at$params$start(v$q);
-    check(v$q, n$params, "params", 7278);
+    check(v$q, n$params, "params", 7550);
     $41 = at$params$length(v$q);
-    f$same($38, $39, $40, $41); $42 = r$same$0;
+    $42 = f$same($38, $39, $40, $41);
     if (!$42) goto L11;
     $43 = place("two things here have the same name"); $44 = (int32_t)sizeof "two things here have the same name" - 1;
     f$wrong($43, $44);
@@ -33375,29 +34929,29 @@ static void f$read_promise(void)
     goto L7;
     L8:;
     $47 = at$my$file((0));
-    check(v$t, n$tokens, "tokens", 7280);
+    check(v$t, n$tokens, "tokens", 7552);
     $48 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7280);
+    check(v$t, n$tokens, "tokens", 7552);
     $49 = at$tokens$length(v$t);
-    f$group_in($47, $48, $49); $50 = r$group_in$0;
+    $50 = f$group_in($47, $48, $49);
     $51 = do_le((0), $50);
     $52 = do_mov($51);
     if ($52) goto L12;
     $53 = at$my$file((0));
-    check(v$t, n$tokens, "tokens", 7280);
+    check(v$t, n$tokens, "tokens", 7552);
     $54 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7280);
+    check(v$t, n$tokens, "tokens", 7552);
     $55 = at$tokens$length(v$t);
-    f$constant_in($53, $54, $55); $56 = r$constant_in$0;
+    $56 = f$constant_in($53, $54, $55);
     $57 = do_le((0), $56);
     $52 = do_mov($57);
     L12:;
     $58 = do_mov($52);
     if ($58) goto L13;
-    f$is_given_name(v$t); $59 = r$is_given_name$0;
+    $59 = f$is_given_name(v$t);
     $60 = do_mov($59);
     if ($60) goto L14;
-    f$is_layout_name(v$t); $61 = r$is_layout_name$0;
+    $61 = f$is_layout_name(v$t);
     $60 = do_mov($61);
     L14:;
     $62 = do_mov($60);
@@ -33414,10 +34968,10 @@ static void f$read_promise(void)
     L16:;
     v$returns = do_mov((0));
     $67 = place("->"); $68 = (int32_t)sizeof "->" - 1;
-    f$is_here($67, $68); $69 = r$is_here$0;
+    $69 = f$is_here($67, $68);
     if (!$69) goto L17;
     f$forward();
-    f$type_here(); $70 = r$type_here$0;
+    $70 = f$type_here();
     v$returns = do_mov($70);
     $71 = do_eq(v$returns, (0));
     if (!$71) goto L18;
@@ -33426,9 +34980,9 @@ static void f$read_promise(void)
     L18:;
     f$forward();
     L17:;
-    check(v$t, n$tokens, "tokens", 7288);
+    check(v$t, n$tokens, "tokens", 7560);
     $74 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7288);
+    check(v$t, n$tokens, "tokens", 7560);
     $75 = at$tokens$length(v$t);
     f$whole_name($74, $75);
     v$before = do_mov((0));
@@ -33457,11 +35011,11 @@ static void f$read_promise(void)
     $79 = at$my$file((0));
     $80 = do_eq(v$one$file, $79);
     if (!$80) goto L20;
-    check(v$t, n$tokens, "tokens", 7290);
+    check(v$t, n$tokens, "tokens", 7562);
     $81 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7290);
+    check(v$t, n$tokens, "tokens", 7562);
     $82 = at$tokens$length(v$t);
-    f$same(v$one$short, v$one$short_length, $81, $82); $83 = r$same$0;
+    $83 = f$same(v$one$short, v$one$short_length, $81, $82);
     if (!$83) goto L22;
     $84 = do_add(v$before, (1));
     v$before = do_mov($84);
@@ -33474,22 +35028,22 @@ static void f$read_promise(void)
     L21:;
     $87 = do_lt((0), v$before);
     if (!$87) goto L23;
-    f$takes_memory_at(v$t, v$first); $88 = r$takes_memory_at$0;
+    $88 = f$takes_memory_at(v$t, v$first);
     $89 = do_mov($88);
     if ($89) goto L24;
-    f$same_params(v$first); $90 = r$same_params$0;
+    $90 = f$same_params(v$first);
     $89 = do_mov($90);
     L24:;
     $91 = do_mov($89);
     if ($91) goto L25;
     $92 = place("update"); $93 = (int32_t)sizeof "update" - 1;
-    f$is_word_at(v$t, $92, $93); $94 = r$is_word_at$0;
+    $94 = f$is_word_at(v$t, $92, $93);
     $91 = do_mov($94);
     L25:;
     $95 = do_mov($91);
     if ($95) goto L26;
     $96 = place("start"); $97 = (int32_t)sizeof "start" - 1;
-    f$is_word_at(v$t, $96, $97); $98 = r$is_word_at$0;
+    $98 = f$is_word_at(v$t, $96, $97);
     $95 = do_mov($98);
     L26:;
     if (!$95) goto L27;
@@ -33500,19 +35054,19 @@ static void f$read_promise(void)
     v$begin = do_mov($101);
     $102 = at$whole$start((0));
     $103 = at$whole$length((0));
-    inside_part($102, $103, n$source, "source", 7294); $104 = place(m$source + $102); $105 = $103;
-    full($105, n$source, room$source, "source", 7294); memmove(m$source + n$source, at_place($104), (size_t)$105); n$source += $105;
+    inside_part($102, $103, n$source, "source", 7566); $104 = place(m$source + $102); $105 = $103;
+    full($105, n$source, room$source, "source", 7566); memmove(m$source + n$source, at_place($104), (size_t)$105); n$source += $105;
     $106 = place("_for_"); $107 = (int32_t)sizeof "_for_" - 1;
-    full($107, n$source, room$source, "source", 7295); memmove(m$source + n$source, at_place($106), (size_t)$107); n$source += $107;
-    $108 = do_div(v$before, (10), 7296);
-    $109 = do_rest($108, (10), 7296);
+    full($107, n$source, room$source, "source", 7567); memmove(m$source + n$source, at_place($106), (size_t)$107); n$source += $107;
+    $108 = do_div(v$before, (10), 7568);
+    $109 = do_rest($108, (10), 7568);
     $110 = do_add((48), $109);
     $111 = do_byte($110);
-    full(1, n$source, room$source, "source", 7296); at$source(n$source) = $111; n$source++;
-    $112 = do_rest(v$before, (10), 7297);
+    full(1, n$source, room$source, "source", 7568); at$source(n$source) = $111; n$source++;
+    $112 = do_rest(v$before, (10), 7569);
     $113 = do_add((48), $112);
     $114 = do_byte($113);
-    full(1, n$source, room$source, "source", 7297); at$source(n$source) = $114; n$source++;
+    full(1, n$source, room$source, "source", 7569); at$source(n$source) = $114; n$source++;
     $115 = n$source;
     $116 = do_sub($115, v$begin);
     $117 = do_mov(v$begin);
@@ -33521,15 +35075,15 @@ static void f$read_promise(void)
     at$whole$length((0)) = $118;
     L23:;
     $119 = at$my$file((0));
-    check(v$t, n$tokens, "tokens", 7300);
+    check(v$t, n$tokens, "tokens", 7572);
     $120 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7300);
+    check(v$t, n$tokens, "tokens", 7572);
     $121 = at$tokens$length(v$t);
     $122 = at$whole$start((0));
     $123 = at$whole$length((0));
     $124 = n$params;
     $125 = do_sub($124, v$first);
-    check(v$t, n$tokens, "tokens", 7300);
+    check(v$t, n$tokens, "tokens", 7572);
     $126 = at$tokens$line(v$t);
     $127 = do_mov($119);
     $128 = do_mov($120);
@@ -33548,8 +35102,8 @@ static void f$read_promise(void)
     $141 = do_mov((0));
     $142 = do_mov((0));
     $143 = do_mov((0));
-    full(1, n$functions, room$functions, "functions", 7300); at$functions$file(n$functions) = $127; at$functions$short(n$functions) = $128; at$functions$short_length(n$functions) = $129; at$functions$start(n$functions) = $130; at$functions$length(n$functions) = $131; at$functions$first(n$functions) = $132; at$functions$params(n$functions) = $133; at$functions$returns(n$functions) = $134; at$functions$line(n$functions) = $135; at$functions$is_done(n$functions) = $136; at$functions$at(n$functions) = $137; at$functions$looks(n$functions) = $138; at$functions$is_outside(n$functions) = $139; at$functions$version_of(n$functions) = $140; at$functions$story(n$functions) = $141; at$functions$mark(n$functions) = $142; at$functions$changes(n$functions) = $143; n$functions++;
-    return;
+    full(1, n$functions, room$functions, "functions", 7572); at$functions$file(n$functions) = $127; at$functions$short(n$functions) = $128; at$functions$short_length(n$functions) = $129; at$functions$start(n$functions) = $130; at$functions$length(n$functions) = $131; at$functions$first(n$functions) = $132; at$functions$params(n$functions) = $133; at$functions$returns(n$functions) = $134; at$functions$line(n$functions) = $135; at$functions$is_done(n$functions) = $136; at$functions$at(n$functions) = $137; at$functions$looks(n$functions) = $138; at$functions$is_outside(n$functions) = $139; at$functions$version_of(n$functions) = $140; at$functions$story(n$functions) = $141; at$functions$mark(n$functions) = $142; at$functions$changes(n$functions) = $143; n$functions++;
+    return ;
 }
 
 static void f$say_numbers(int32_t v$type, int32_t v$with_name, int32_t v$start, int32_t v$length)
@@ -33583,7 +35137,7 @@ static void f$say_numbers(int32_t v$type, int32_t v$with_name, int32_t v$start, 
     int32_t v$i = 0;
     int32_t v$f = 0;
     $1 = do_mov((0));
-    f$width(v$type); $3 = r$width$0;
+    $3 = f$width(v$type);
     $2 = do_mov($3);
     $4 = do_lt($1, $2);
     if (!$4) goto L2;
@@ -33592,7 +35146,7 @@ static void f$say_numbers(int32_t v$type, int32_t v$with_name, int32_t v$start, 
     $5 = n$out;
     $6 = do_sub($5, (1));
     v$last = do_mov($6);
-    check(v$last, n$out, "out", 7306);
+    check(v$last, n$out, "out", 7578);
     $7 = at$out(v$last);
     $8 = do_ne($7, (40));
     if (!$8) goto L3;
@@ -33624,11 +35178,11 @@ static void f$say_numbers(int32_t v$type, int32_t v$with_name, int32_t v$start, 
     if (!$19) goto L9;
     $20 = do_sub(v$type, (10));
     v$i = do_mov($20);
-    check(v$i, n$shapes, "shapes", 7318);
+    check(v$i, n$shapes, "shapes", 7590);
     $21 = at$shapes$first_number(v$i);
     $22 = do_add($21, v$k);
     v$f = do_mov($22);
-    check(v$f, n$numbers, "numbers", 7319);
+    check(v$f, n$numbers, "numbers", 7591);
     $23 = at$numbers$type(v$f);
     f$say_type($23);
     goto L4;
@@ -33639,7 +35193,7 @@ static void f$say_numbers(int32_t v$type, int32_t v$with_name, int32_t v$start, 
     $24 = do_lt($1, $2);
     if ($24) goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$write_function(void)
@@ -33806,64 +35360,64 @@ static void f$write_function(void)
     at$my$bare_group((0)) = (-1);
     $13 = place("def "); $14 = (int32_t)sizeof "def " - 1;
     f$say($13, $14);
-    check(v$f, n$functions, "functions", 7343);
+    check(v$f, n$functions, "functions", 7615);
     $15 = at$functions$start(v$f);
-    check(v$f, n$functions, "functions", 7343);
+    check(v$f, n$functions, "functions", 7615);
     $16 = at$functions$length(v$f);
     f$say_part($15, $16);
     $17 = at$my$mode((0));
     f$say_mode($17);
     $18 = place(" "); $19 = (int32_t)sizeof " " - 1;
     f$say($18, $19);
-    check(v$t, n$tokens, "tokens", 7346);
+    check(v$t, n$tokens, "tokens", 7618);
     $20 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7346);
+    check(v$t, n$tokens, "tokens", 7618);
     $21 = at$tokens$length(v$t);
     f$say_shown($20, $21);
     $22 = place(" ("); $23 = (int32_t)sizeof " (" - 1;
     f$say($22, $23);
     at$tale$which((0)) = (-1);
     $24 = do_mov((0));
-    check(v$f, n$functions, "functions", 7349);
+    check(v$f, n$functions, "functions", 7621);
     $26 = at$functions$params(v$f);
     $25 = do_mov($26);
     $27 = do_lt($24, $25);
     if (!$27) goto L7;
     L6:;
     v$k = do_mov($24);
-    check(v$f, n$functions, "functions", 7350);
+    check(v$f, n$functions, "functions", 7622);
     $28 = at$functions$first(v$f);
     $29 = do_add($28, v$k);
     v$p = do_mov($29);
-    check(v$p, n$params, "params", 7351);
+    check(v$p, n$params, "params", 7623);
     $30 = at$params$is_many(v$p);
     $31 = do_not($30);
     if (!$31) goto L8;
-    check(v$p, n$params, "params", 7352);
+    check(v$p, n$params, "params", 7624);
     $32 = at$params$start(v$p);
-    check(v$p, n$params, "params", 7352);
+    check(v$p, n$params, "params", 7624);
     $33 = at$params$length(v$p);
-    check(v$p, n$params, "params", 7352);
+    check(v$p, n$params, "params", 7624);
     $34 = at$params$type(v$p);
     f$new_local($32, $33, $34);
     f$open_local();
     L8:;
-    check(v$f, n$functions, "functions", 7355);
+    check(v$f, n$functions, "functions", 7627);
     $35 = at$functions$story(v$f);
     $36 = do_eq($35, (0));
     $37 = do_mov($36);
     if (!$37) goto L9;
-    check(v$p, n$params, "params", 7355);
+    check(v$p, n$params, "params", 7627);
     $38 = at$params$is_many(v$p);
     $39 = do_not($38);
     $37 = do_mov($39);
     L9:;
     if (!$37) goto L10;
-    check(v$p, n$params, "params", 7355);
+    check(v$p, n$params, "params", 7627);
     $40 = at$params$type(v$p);
-    check(v$p, n$params, "params", 7355);
+    check(v$p, n$params, "params", 7627);
     $41 = at$params$start(v$p);
-    check(v$p, n$params, "params", 7355);
+    check(v$p, n$params, "params", 7627);
     $42 = at$params$length(v$p);
     f$say_numbers($40, (1), $41, $42);
     L10:;
@@ -33871,7 +35425,7 @@ static void f$write_function(void)
     $43 = do_lt($24, $25);
     if ($43) goto L6;
     L7:;
-    check(v$f, n$functions, "functions", 7357);
+    check(v$f, n$functions, "functions", 7629);
     $44 = at$functions$story(v$f);
     $45 = do_lt((0), $44);
     if (!$45) goto L11;
@@ -33880,7 +35434,7 @@ static void f$write_function(void)
     L11:;
     $48 = place(") -> ("); $49 = (int32_t)sizeof ") -> (" - 1;
     f$say($48, $49);
-    check(v$f, n$functions, "functions", 7359);
+    check(v$f, n$functions, "functions", 7631);
     $50 = at$functions$returns(v$f);
     f$say_numbers($50, (0), (0), (0));
     $51 = place(") in "); $52 = (int32_t)sizeof ") in " - 1;
@@ -33889,10 +35443,10 @@ static void f$write_function(void)
     f$end_row();
     L12:;
     $53 = place("{"); $54 = (int32_t)sizeof "{" - 1;
-    f$is_here($53, $54); $55 = r$is_here$0;
+    $55 = f$is_here($53, $54);
     $56 = do_mov($55);
     if ($56) goto L14;
-    f$is_at_end(); $57 = r$is_at_end$0;
+    $57 = f$is_at_end();
     $56 = do_mov($57);
     L14:;
     if ($56) goto L13;
@@ -33902,11 +35456,11 @@ static void f$write_function(void)
     goto L12;
     L13:;
     f$open((1), (0), (0), (0), (0));
-    check(v$f, n$functions, "functions", 7365);
+    check(v$f, n$functions, "functions", 7637);
     $60 = at$functions$story(v$f);
     $61 = do_lt((0), $60);
     if (!$61) goto L15;
-    check(v$f, n$functions, "functions", 7365);
+    check(v$f, n$functions, "functions", 7637);
     $62 = at$functions$story(v$f);
     $63 = do_sub($62, (1));
     f$begin_story($63);
@@ -33914,10 +35468,10 @@ static void f$write_function(void)
     f$forward();
     f$skip_lines();
     $64 = place("update"); $65 = (int32_t)sizeof "update" - 1;
-    f$is_word_at(v$t, $64, $65); $66 = r$is_word_at$0;
+    $66 = f$is_word_at(v$t, $64, $65);
     $67 = do_mov($66);
     if (!$67) goto L16;
-    check(v$f, n$functions, "functions", 7368);
+    check(v$f, n$functions, "functions", 7640);
     $68 = at$functions$params(v$f);
     $69 = do_eq($68, (0));
     $67 = do_mov($69);
@@ -33940,7 +35494,7 @@ static void f$write_function(void)
     $74 = do_eq($73, (0));
     $75 = do_mov($74);
     if ($75) goto L22;
-    f$is_at_end(); $76 = r$is_at_end$0;
+    $76 = f$is_at_end();
     $75 = do_mov($76);
     L22:;
     if ($75) goto L21;
@@ -33953,7 +35507,7 @@ static void f$write_function(void)
     $79 = place("a { has no }"); $80 = (int32_t)sizeof "a { has no }" - 1;
     f$wrong($79, $80);
     L23:;
-    return;
+    return ;
 }
 
 static void f$read_listener(void)
@@ -33984,7 +35538,7 @@ static void f$read_listener(void)
     int32_t v$behind = 0;
     int32_t v$is_meeting = 0;
     $1 = place("told"); $2 = (int32_t)sizeof "told" - 1;
-    f$is_here($1, $2); $3 = r$is_here$0;
+    $3 = f$is_here($1, $2);
     v$is_told = do_mov($3);
     $4 = at$my$file((0));
     v$sender = do_mov($4);
@@ -33992,11 +35546,11 @@ static void f$read_listener(void)
     $6 = do_add($5, (1));
     v$behind = do_mov($6);
     $7 = place("as"); $8 = (int32_t)sizeof "as" - 1;
-    f$is_word_at(v$behind, $7, $8); $9 = r$is_word_at$0;
+    $9 = f$is_word_at(v$behind, $7, $8);
     $10 = do_mov($9);
     if ($10) goto L1;
     $11 = place("."); $12 = (int32_t)sizeof "." - 1;
-    f$is_word_at(v$behind, $11, $12); $13 = r$is_word_at$0;
+    $13 = f$is_word_at(v$behind, $11, $12);
     $10 = do_mov($13);
     L1:;
     v$is_meeting = do_mov($10);
@@ -34011,12 +35565,12 @@ static void f$read_listener(void)
     $19 = at$my$at((0));
     $20 = do_mov($18);
     $21 = do_mov($19);
-    full(1, n$meetings, room$meetings, "meetings", 7383); at$meetings$file(n$meetings) = $20; at$meetings$at(n$meetings) = $21; n$meetings++;
+    full(1, n$meetings, room$meetings, "meetings", 7655); at$meetings$file(n$meetings) = $20; at$meetings$at(n$meetings) = $21; n$meetings++;
     goto L3;
     L4:;
     f$read_listener_of(v$sender, v$is_told);
     L3:;
-    return;
+    return ;
 }
 
 static void f$read_listener_of(int32_t v$sender, int32_t v$is_told)
@@ -34066,11 +35620,11 @@ static void f$read_listener_of(int32_t v$sender, int32_t v$is_told)
     if (!$1) goto L1;
     $2 = at$my$at((0));
     v$t = do_mov($2);
-    check(v$t, n$tokens, "tokens", 7391);
+    check(v$t, n$tokens, "tokens", 7663);
     $3 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7391);
+    check(v$t, n$tokens, "tokens", 7663);
     $4 = at$tokens$length(v$t);
-    f$file_called($3, $4); $5 = r$file_called$0;
+    $5 = f$file_called($3, $4);
     v$sender = do_mov($5);
     $6 = do_lt(v$sender, (0));
     if (!$6) goto L2;
@@ -34085,7 +35639,7 @@ static void f$read_listener_of(int32_t v$sender, int32_t v$is_told)
     L3:;
     f$forward();
     $13 = place("announces"); $14 = (int32_t)sizeof "announces" - 1;
-    f$is_here($13, $14); $15 = r$is_here$0;
+    $15 = f$is_here($13, $14);
     $16 = do_not($15);
     if (!$16) goto L4;
     $17 = place("this is not built yet here"); $18 = (int32_t)sizeof "this is not built yet here" - 1;
@@ -34101,9 +35655,9 @@ static void f$read_listener_of(int32_t v$sender, int32_t v$is_told)
     $23 = do_mov(v$sender);
     $24 = do_mov((-1));
     $25 = do_mov($21);
-    full(1, n$reaches, room$reaches, "reaches", 7398); at$reaches$from(n$reaches) = $22; at$reaches$owner(n$reaches) = $23; at$reaches$word(n$reaches) = $24; at$reaches$line_word(n$reaches) = $25; n$reaches++;
+    full(1, n$reaches, room$reaches, "reaches", 7670); at$reaches$from(n$reaches) = $22; at$reaches$owner(n$reaches) = $23; at$reaches$word(n$reaches) = $24; at$reaches$line_word(n$reaches) = $25; n$reaches++;
     L5:;
-    f$type_here(); $26 = r$type_here$0;
+    $26 = f$type_here();
     v$type = do_mov($26);
     $27 = do_lt(v$type, (10));
     if (!$27) goto L6;
@@ -34123,17 +35677,17 @@ static void f$read_listener_of(int32_t v$sender, int32_t v$is_told)
     L9:;
     f$forward();
     $34 = at$my$file((0));
-    f$mail_at(v$sender, v$type, v$is_told); $35 = r$mail_at$0;
+    $35 = f$mail_at(v$sender, v$type, v$is_told);
     $36 = at$my$at((0));
     $37 = do_mov($34);
     $38 = do_mov($35);
     $39 = do_mov($36);
-    full(1, n$listeners, room$listeners, "listeners", 7405); at$listeners$file(n$listeners) = $37; at$listeners$group(n$listeners) = $38; at$listeners$at(n$listeners) = $39; n$listeners++;
+    full(1, n$listeners, room$listeners, "listeners", 7677); at$listeners$file(n$listeners) = $37; at$listeners$group(n$listeners) = $38; at$listeners$at(n$listeners) = $39; n$listeners++;
     L7:;
-    return;
+    return ;
 }
 
-static void f$is_for_versions(void)
+static int32_t f$is_for_versions(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -34189,7 +35743,7 @@ static void f$is_for_versions(void)
     $4 = at$my$at((0));
     $5 = do_eq(v$one$at, $4);
     if (!$5) goto L2;
-    f$takes_memory(v$i); $6 = r$takes_memory$0;
+    $6 = f$takes_memory(v$i);
     if (!$6) goto L4;
     v$found = do_mov((1));
     L4:;
@@ -34199,7 +35753,7 @@ static void f$is_for_versions(void)
     $8 = do_lt($1, $7);
     if ($8) goto L1;
     L3:;
-    r$is_for_versions$0 = v$found; return;
+    return v$found;
 }
 
 static void f$go_through(int32_t v$turn)
@@ -34299,10 +35853,10 @@ static void f$go_through(int32_t v$turn)
     at$my$file((0)) = (0);
     f$skip_lines();
     L1:;
-    f$is_at_end(); $1 = r$is_at_end$0;
+    $1 = f$is_at_end();
     if ($1) goto L2;
     $2 = place("constant"); $3 = (int32_t)sizeof "constant" - 1;
-    f$is_here($2, $3); $4 = r$is_here$0;
+    $4 = f$is_here($2, $3);
     if (!$4) goto L4;
     f$forward();
     $5 = do_eq(v$turn, (1));
@@ -34312,11 +35866,11 @@ static void f$go_through(int32_t v$turn)
     $6 = do_lt((1), v$turn);
     if (!$6) goto L6;
     L7:;
-    f$kind_here(); $7 = r$kind_here$0;
+    $7 = f$kind_here();
     $8 = do_eq($7, (7));
     $9 = do_mov($8);
     if ($9) goto L9;
-    f$is_at_end(); $10 = r$is_at_end$0;
+    $10 = f$is_at_end();
     $9 = do_mov($10);
     L9:;
     if ($9) goto L8;
@@ -34327,7 +35881,7 @@ static void f$go_through(int32_t v$turn)
     goto L3;
     L4:;
     $11 = place("layout"); $12 = (int32_t)sizeof "layout" - 1;
-    f$is_here($11, $12); $13 = r$is_here$0;
+    $13 = f$is_here($11, $12);
     if (!$13) goto L10;
     f$forward();
     $14 = do_eq(v$turn, (1));
@@ -34341,7 +35895,7 @@ static void f$go_through(int32_t v$turn)
     goto L3;
     L10:;
     $16 = place("memory"); $17 = (int32_t)sizeof "memory" - 1;
-    f$is_here($16, $17); $18 = r$is_here$0;
+    $18 = f$is_here($16, $17);
     if (!$18) goto L13;
     f$forward();
     $19 = do_eq(v$turn, (2));
@@ -34355,7 +35909,7 @@ static void f$go_through(int32_t v$turn)
     goto L3;
     L13:;
     $21 = place("story"); $22 = (int32_t)sizeof "story" - 1;
-    f$is_here($21, $22); $23 = r$is_here$0;
+    $23 = f$is_here($21, $22);
     if (!$23) goto L16;
     f$forward();
     $24 = do_eq(v$turn, (2));
@@ -34372,7 +35926,7 @@ static void f$go_through(int32_t v$turn)
     goto L3;
     L16:;
     $26 = place("def"); $27 = (int32_t)sizeof "def" - 1;
-    f$is_here($26, $27); $28 = r$is_here$0;
+    $28 = f$is_here($26, $27);
     if (!$28) goto L20;
     f$forward();
     $29 = do_eq(v$turn, (2));
@@ -34382,7 +35936,7 @@ static void f$go_through(int32_t v$turn)
     $30 = do_eq(v$turn, (3));
     $31 = do_mov($30);
     if (!$31) goto L23;
-    f$is_for_versions(); $32 = r$is_for_versions$0;
+    $32 = f$is_for_versions();
     $33 = do_not($32);
     $31 = do_mov($33);
     L23:;
@@ -34395,12 +35949,12 @@ static void f$go_through(int32_t v$turn)
     goto L3;
     L20:;
     $34 = place("file"); $35 = (int32_t)sizeof "file" - 1;
-    f$is_here($34, $35); $36 = r$is_here$0;
+    $36 = f$is_here($34, $35);
     $37 = do_mov($36);
     if (!$37) goto L25;
     $38 = at$my$at((0));
     $39 = do_add($38, (1));
-    f$is_name_token($39); $40 = r$is_name_token$0;
+    $40 = f$is_name_token($39);
     $37 = do_mov($40);
     L25:;
     if (!$37) goto L26;
@@ -34410,41 +35964,41 @@ static void f$go_through(int32_t v$turn)
     $43 = do_eq(v$turn, (1));
     $44 = do_mov($43);
     if (!$44) goto L27;
-    check(v$n, n$tokens, "tokens", 7456);
+    check(v$n, n$tokens, "tokens", 7728);
     $45 = at$tokens$start(v$n);
-    check(v$n, n$tokens, "tokens", 7456);
+    check(v$n, n$tokens, "tokens", 7728);
     $46 = at$tokens$length(v$n);
-    f$file_called($45, $46); $47 = r$file_called$0;
+    $47 = f$file_called($45, $46);
     $48 = do_lt($47, (0));
     $44 = do_mov($48);
     L27:;
     if (!$44) goto L28;
-    check(v$n, n$tokens, "tokens", 7456);
+    check(v$n, n$tokens, "tokens", 7728);
     $49 = at$tokens$start(v$n);
-    check(v$n, n$tokens, "tokens", 7456);
+    check(v$n, n$tokens, "tokens", 7728);
     $50 = at$tokens$length(v$n);
-    check(v$n, n$tokens, "tokens", 7456);
+    check(v$n, n$tokens, "tokens", 7728);
     $51 = at$tokens$line(v$n);
     $52 = do_mov($49);
     $53 = do_mov($50);
     $54 = do_mov($51);
-    full(1, n$files, room$files, "files", 7456); at$files$start(n$files) = $52; at$files$length(n$files) = $53; at$files$line(n$files) = $54; n$files++;
+    full(1, n$files, room$files, "files", 7728); at$files$start(n$files) = $52; at$files$length(n$files) = $53; at$files$line(n$files) = $54; n$files++;
     L28:;
-    check(v$n, n$tokens, "tokens", 7457);
+    check(v$n, n$tokens, "tokens", 7729);
     $55 = at$tokens$start(v$n);
-    check(v$n, n$tokens, "tokens", 7457);
+    check(v$n, n$tokens, "tokens", 7729);
     $56 = at$tokens$length(v$n);
-    f$file_called($55, $56); $57 = r$file_called$0;
+    $57 = f$file_called($55, $56);
     at$my$file((0)) = $57;
     f$forward();
     f$forward();
     goto L3;
     L26:;
     $58 = place("use"); $59 = (int32_t)sizeof "use" - 1;
-    f$is_here($58, $59); $60 = r$is_here$0;
+    $60 = f$is_here($58, $59);
     $61 = do_mov($60);
     if (!$61) goto L29;
-    f$can_be_name(); $62 = r$can_be_name$0;
+    $62 = f$can_be_name();
     $61 = do_mov($62);
     L29:;
     if (!$61) goto L30;
@@ -34456,14 +36010,14 @@ static void f$go_through(int32_t v$turn)
     $66 = at$my$file((0));
     $67 = do_mov($66);
     $68 = do_mov(v$n);
-    full(1, n$packages_used, room$packages_used, "packages_used", 7463); at$packages_used$from(n$packages_used) = $67; at$packages_used$to(n$packages_used) = $68; n$packages_used++;
+    full(1, n$packages_used, room$packages_used, "packages_used", 7735); at$packages_used$from(n$packages_used) = $67; at$packages_used$to(n$packages_used) = $68; n$packages_used++;
     L31:;
     f$forward();
     f$forward();
     goto L3;
     L30:;
     $69 = place("when"); $70 = (int32_t)sizeof "when" - 1;
-    f$is_here($69, $70); $71 = r$is_here$0;
+    $71 = f$is_here($69, $70);
     if (!$71) goto L32;
     f$forward();
     $72 = do_eq(v$turn, (2));
@@ -34474,7 +36028,7 @@ static void f$go_through(int32_t v$turn)
     goto L3;
     L32:;
     $73 = place("contract"); $74 = (int32_t)sizeof "contract" - 1;
-    f$is_here($73, $74); $75 = r$is_here$0;
+    $75 = f$is_here($73, $74);
     if (!$75) goto L34;
     $76 = do_eq(v$turn, (1));
     if (!$76) goto L35;
@@ -34487,7 +36041,7 @@ static void f$go_through(int32_t v$turn)
     goto L3;
     L34:;
     $78 = place("outside"); $79 = (int32_t)sizeof "outside" - 1;
-    f$is_here($78, $79); $80 = r$is_here$0;
+    $80 = f$is_here($78, $79);
     if (!$80) goto L37;
     f$forward();
     $81 = do_eq(v$turn, (2));
@@ -34501,7 +36055,7 @@ static void f$go_through(int32_t v$turn)
     goto L3;
     L37:;
     $83 = place("table"); $84 = (int32_t)sizeof "table" - 1;
-    f$is_here($83, $84); $85 = r$is_here$0;
+    $85 = f$is_here($83, $84);
     if (!$85) goto L40;
     f$forward();
     $86 = do_lt(v$turn, (3));
@@ -34521,7 +36075,7 @@ static void f$go_through(int32_t v$turn)
     f$skip_lines();
     goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$nobody_changes_others(void)
@@ -34569,17 +36123,17 @@ static void f$nobody_changes_others(void)
     v$call$to = at$calls$to($2);
     v$f = do_mov(v$call$from);
     v$other = do_mov(v$call$to);
-    check(v$other, n$functions, "functions", 7500);
+    check(v$other, n$functions, "functions", 7772);
     $5 = at$functions$changes(v$other);
     $6 = do_mov($5);
     if (!$6) goto L6;
-    check(v$f, n$functions, "functions", 7500);
+    check(v$f, n$functions, "functions", 7772);
     $7 = at$functions$changes(v$f);
     $8 = do_not($7);
     $6 = do_mov($8);
     L6:;
     if (!$6) goto L7;
-    check(v$f, n$functions, "functions", 7501);
+    check(v$f, n$functions, "functions", 7773);
     at$functions$changes(v$f) = (1);
     v$changed = do_mov((1));
     L7:;
@@ -34603,12 +36157,12 @@ static void f$nobody_changes_others(void)
     if (!$15) goto L9;
     v$f = do_mov(v$one$from);
     v$word = do_mov(v$one$to);
-    check(v$f, n$functions, "functions", 7509);
+    check(v$f, n$functions, "functions", 7781);
     $16 = at$functions$changes(v$f);
     if (!$16) goto L11;
     $17 = place("this function of another file can change things, so only that file or main can call it"); $18 = (int32_t)sizeof "this function of another file can change things, so only that file or main can call it" - 1;
     f$wrong($17, $18);
-    check(v$word, n$tokens, "tokens", 7511);
+    check(v$word, n$tokens, "tokens", 7783);
     $19 = at$tokens$line(v$word);
     at$my$trouble_line((0)) = $19;
     L11:;
@@ -34618,7 +36172,7 @@ static void f$nobody_changes_others(void)
     $21 = do_lt($11, $20);
     if ($21) goto L8;
     L10:;
-    return;
+    return ;
 }
 
 static void f$nobody_calls_himself(void)
@@ -34684,7 +36238,7 @@ static void f$nobody_calls_himself(void)
     if (!$5) goto L4;
     L3:;
     v$f = do_mov($2);
-    check(v$f, n$functions, "functions", 7522);
+    check(v$f, n$functions, "functions", 7794);
     $6 = at$functions$is_done(v$f);
     $7 = do_not($6);
     if (!$7) goto L5;
@@ -34699,7 +36253,7 @@ static void f$nobody_calls_himself(void)
     $11 = do_eq(v$call$from, v$f);
     if (!$11) goto L7;
     v$other = do_mov(v$call$to);
-    check(v$other, n$functions, "functions", 7526);
+    check(v$other, n$functions, "functions", 7798);
     $12 = at$functions$is_done(v$other);
     $13 = do_not($12);
     if (!$13) goto L9;
@@ -34712,7 +36266,7 @@ static void f$nobody_calls_himself(void)
     if ($15) goto L6;
     L8:;
     if (!v$ready) goto L10;
-    check(v$f, n$functions, "functions", 7529);
+    check(v$f, n$functions, "functions", 7801);
     at$functions$is_done(v$f) = (1);
     v$changed = do_mov((1));
     L10:;
@@ -34760,7 +36314,7 @@ static void f$nobody_calls_himself(void)
     $26 = do_lt($17, $25);
     if ($26) goto L11;
     L13:;
-    return;
+    return ;
 }
 
 static void f$compile(int32_t v$from$start, int32_t v$from$count, int32_t v$into$start, int32_t v$into$count)
@@ -34970,21 +36524,22 @@ static void f$compile(int32_t v$from$start, int32_t v$from$count, int32_t v$into
     $2 = do_eq($1, (8));
     if (!$2) goto L1;
     $3 = place("this cannot be read"); $4 = (int32_t)sizeof "this cannot be read" - 1;
-    full($4, n$complaint, room$complaint, "complaint", 7546); memmove(m$complaint + n$complaint, at_place($3), (size_t)$4); n$complaint += $4;
+    full($4, n$complaint, room$complaint, "complaint", 7818); memmove(m$complaint + n$complaint, at_place($3), (size_t)$4); n$complaint += $4;
     $5 = at$now$line((0));
     at$my$trouble_line((0)) = $5;
     L1:;
     at$my$version((0)) = (-1);
     at$my$bound((0)) = (-1);
     f$unfold_files();
+    f$add_picks();
     f$add_touching();
     f$add_clock();
     $6 = n$bad_shape;
     $7 = do_lt((0), $6);
     if (!$7) goto L2;
     $8 = n$bad_shape;
-    inside_part((0), $8, n$bad_shape, "bad_shape", 7555); $9 = place(m$bad_shape + (0)); $10 = $8;
-    full($10, n$complaint, room$complaint, "complaint", 7555); memmove(m$complaint + n$complaint, at_place($9), (size_t)$10); n$complaint += $10;
+    inside_part((0), $8, n$bad_shape, "bad_shape", 7828); $9 = place(m$bad_shape + (0)); $10 = $8;
+    full($10, n$complaint, room$complaint, "complaint", 7828); memmove(m$complaint + n$complaint, at_place($9), (size_t)$10); n$complaint += $10;
     $11 = at$bad_line((0));
     at$my$trouble_line((0)) = $11;
     $12 = do_mov((0));
@@ -35007,28 +36562,28 @@ static void f$compile(int32_t v$from$start, int32_t v$from$count, int32_t v$into
     L6:;
     if (!$17) goto L7;
     $19 = place("file"); $20 = (int32_t)sizeof "file" - 1;
-    f$is_token(v$i, $19, $20); $21 = r$is_token$0;
+    $21 = f$is_token(v$i, $19, $20);
     $22 = do_mov($21);
     if (!$22) goto L8;
-    f$is_name_token(v$n); $23 = r$is_name_token$0;
+    $23 = f$is_name_token(v$n);
     $22 = do_mov($23);
     L8:;
     $24 = do_mov($22);
     if (!$24) goto L9;
     $25 = place("layout"); $26 = (int32_t)sizeof "layout" - 1;
-    f$is_token(v$n, $25, $26); $27 = r$is_token$0;
+    $27 = f$is_token(v$n, $25, $26);
     $28 = do_not($27);
     $24 = do_mov($28);
     L9:;
     if (!$24) goto L10;
-    check(v$n, n$tokens, "tokens", 7560);
+    check(v$n, n$tokens, "tokens", 7833);
     $29 = at$tokens$start(v$n);
-    check(v$n, n$tokens, "tokens", 7560);
+    check(v$n, n$tokens, "tokens", 7833);
     $30 = at$tokens$length(v$n);
     $31 = do_mov($29);
     $32 = do_mov($30);
     $33 = do_mov(v$one$line);
-    full(1, n$later_files, room$later_files, "later_files", 7560); at$later_files$start(n$later_files) = $31; at$later_files$length(n$later_files) = $32; at$later_files$line(n$later_files) = $33; n$later_files++;
+    full(1, n$later_files, room$later_files, "later_files", 7833); at$later_files$start(n$later_files) = $31; at$later_files$length(n$later_files) = $32; at$later_files$line(n$later_files) = $33; n$later_files++;
     L10:;
     L7:;
     L4:;
@@ -35052,12 +36607,12 @@ static void f$compile(int32_t v$from$start, int32_t v$from$count, int32_t v$into
     v$one$line = at$tokens$line($38);
     v$i = do_mov($38);
     $41 = place("on"); $42 = (int32_t)sizeof "on" - 1;
-    f$is_token(v$i, $41, $42); $43 = r$is_token$0;
+    $43 = f$is_token(v$i, $41, $42);
     $44 = do_mov($43);
     if (!$44) goto L14;
     $45 = do_add(v$i, (1));
     $46 = place("gpu"); $47 = (int32_t)sizeof "gpu" - 1;
-    f$is_token($45, $46, $47); $48 = r$is_token$0;
+    $48 = f$is_token($45, $46, $47);
     $44 = do_mov($48);
     L14:;
     if (!$44) goto L15;
@@ -35079,7 +36634,7 @@ static void f$compile(int32_t v$from$start, int32_t v$from$count, int32_t v$into
     $54 = do_mov($53);
     $55 = do_mov((4));
     $56 = do_mov((0));
-    full(1, n$files, room$files, "files", 7570); at$files$start(n$files) = $54; at$files$length(n$files) = $55; at$files$line(n$files) = $56; n$files++;
+    full(1, n$files, room$files, "files", 7843); at$files$start(n$files) = $54; at$files$length(n$files) = $55; at$files$line(n$files) = $56; n$files++;
     $57 = do_mov((0));
     $58 = n$later_files;
     $59 = do_lt($57, $58);
@@ -35088,7 +36643,7 @@ static void f$compile(int32_t v$from$start, int32_t v$from$count, int32_t v$into
     v$one$start = at$later_files$start($57);
     v$one$length = at$later_files$length($57);
     v$one$line = at$later_files$line($57);
-    full(1, n$files, room$files, "files", 7571); at$files$start(n$files) = v$one$start; at$files$length(n$files) = v$one$length; at$files$line(n$files) = v$one$line; n$files++;
+    full(1, n$files, room$files, "files", 7844); at$files$start(n$files) = v$one$start; at$files$length(n$files) = v$one$length; at$files$line(n$files) = v$one$line; n$files++;
     L18:;
     $57 = do_add($57, (1));
     $60 = n$later_files;
@@ -35096,7 +36651,7 @@ static void f$compile(int32_t v$from$start, int32_t v$from$count, int32_t v$into
     if ($61) goto L17;
     L19:;
     $62 = place("main"); $63 = (int32_t)sizeof "main" - 1;
-    full($63, n$source, room$source, "source", 7572); memmove(m$source + n$source, at_place($62), (size_t)$63); n$source += $63;
+    full($63, n$source, room$source, "source", 7845); memmove(m$source + n$source, at_place($62), (size_t)$63); n$source += $63;
     f$make_vec3();
     $64 = n$complaint;
     $65 = do_eq($64, (0));
@@ -35133,7 +36688,7 @@ static void f$compile(int32_t v$from$start, int32_t v$from$count, int32_t v$into
     L26:;
     if (!$74) goto L24;
     $77 = place("announce"); $78 = (int32_t)sizeof "announce" - 1;
-    f$is_word_at(v$i, $77, $78); $79 = r$is_word_at$0;
+    $79 = f$is_word_at(v$i, $77, $78);
     $80 = do_mov($79);
     if (!$80) goto L27;
     $81 = do_add(v$i, (1));
@@ -35146,15 +36701,15 @@ static void f$compile(int32_t v$from$start, int32_t v$from$count, int32_t v$into
     f$find_file(v$one$line);
     f$forward();
     $84 = place("("); $85 = (int32_t)sizeof "(" - 1;
-    f$is_next($84, $85); $86 = r$is_next$0;
+    $86 = f$is_next($84, $85);
     if (!$86) goto L29;
     $87 = at$my$file((0));
-    f$type_here(); $88 = r$type_here$0;
+    $88 = f$type_here();
     f$new_mail($87, $88, (0));
     L29:;
     L28:;
     $89 = place("together"); $90 = (int32_t)sizeof "together" - 1;
-    f$is_word_at(v$i, $89, $90); $91 = r$is_word_at$0;
+    $91 = f$is_word_at(v$i, $89, $90);
     if (!$91) goto L30;
     at$my$is_trial((0)) = (1);
     L30:;
@@ -35271,14 +36826,14 @@ static void f$compile(int32_t v$from$start, int32_t v$from$count, int32_t v$into
     $135 = do_eq($134, (0));
     if (!$135) goto L51;
     v$f = do_mov(v$one$function);
-    check(v$f, n$functions, "functions", 7610);
+    check(v$f, n$functions, "functions", 7883);
     $136 = at$functions$file(v$f);
     at$my$file((0)) = $136;
-    check(v$f, n$functions, "functions", 7611);
+    check(v$f, n$functions, "functions", 7884);
     $137 = at$functions$at(v$f);
     at$my$at((0)) = $137;
     at$my$mode((0)) = v$one$mode;
-    check(v$f, n$functions, "functions", 7613);
+    check(v$f, n$functions, "functions", 7886);
     $138 = at$functions$version_of(v$f);
     $139 = do_lt((0), $138);
     if (!$139) goto L53;
@@ -35353,9 +36908,9 @@ static void f$compile(int32_t v$from$start, int32_t v$from$count, int32_t v$into
     v$file = do_mov($151);
     $152 = do_lt((0), v$file);
     if (!$152) goto L61;
-    check(v$file, n$files, "files", 7630);
+    check(v$file, n$files, "files", 7903);
     $153 = at$files$start(v$file);
-    check(v$file, n$files, "files", 7630);
+    check(v$file, n$files, "files", 7903);
     $154 = at$files$length(v$file);
     f$say_part($153, $154);
     $155 = place(".plexi, "); $156 = (int32_t)sizeof ".plexi, " - 1;
@@ -35364,7 +36919,7 @@ static void f$compile(int32_t v$from$start, int32_t v$from$count, int32_t v$into
     $157 = place("line "); $158 = (int32_t)sizeof "line " - 1;
     f$say($157, $158);
     $159 = at$my$trouble_line((0));
-    check(v$file, n$files, "files", 7634);
+    check(v$file, n$files, "files", 7907);
     $160 = at$files$line(v$file);
     $161 = do_sub($159, $160);
     f$say_number($161);
@@ -35376,9 +36931,9 @@ static void f$compile(int32_t v$from$start, int32_t v$from$count, int32_t v$into
     piece_text(v$into$start, v$into$count);
     $164 = save(m$out, n$out);
     if ($164) goto L62;
-    stop(7639, "cannot write the answer");
+    stop(7912, "cannot write the answer");
     L62:;
-    return;
+    return ;
 }
 
 static void f$find_file(int32_t v$line)
@@ -35413,7 +36968,7 @@ static void f$find_file(int32_t v$line)
     $6 = do_lt($1, $5);
     if ($6) goto L1;
     L3:;
-    return;
+    return ;
 }
 
 static void f$say_trouble(void)
@@ -35422,9 +36977,9 @@ static void f$say_trouble(void)
     int32_t $2 = 0;
     int32_t $3 = 0;
     $1 = n$complaint;
-    inside_part((0), $1, n$complaint, "complaint", 7648); $2 = place(m$complaint + (0)); $3 = $1;
-    full($3, n$out, room$out, "out", 7648); memmove(m$out + n$out, at_place($2), (size_t)$3); n$out += $3;
-    return;
+    inside_part((0), $1, n$complaint, "complaint", 7921); $2 = place(m$complaint + (0)); $3 = $1;
+    full($3, n$out, room$out, "out", 7921); memmove(m$out + n$out, at_place($2), (size_t)$3); n$out += $3;
+    return ;
 }
 
 static void f$start(void)
@@ -35436,7 +36991,7 @@ static void f$start(void)
     $1 = place("program.plexi"); $2 = (int32_t)sizeof "program.plexi" - 1;
     $3 = place("program.middle"); $4 = (int32_t)sizeof "program.middle" - 1;
     f$compile($1, $2, $3, $4);
-    return;
+    return ;
 }
 
 static void f$add_story_field(int32_t v$name$start, int32_t v$name$count, int32_t v$type)
@@ -35450,14 +37005,14 @@ static void f$add_story_field(int32_t v$name$start, int32_t v$name$count, int32_
     int32_t v$begin = 0;
     $1 = n$source;
     v$begin = do_mov($1);
-    full(v$name$count, n$source, room$source, "source", 7689); memmove(m$source + n$source, at_place(v$name$start), (size_t)v$name$count); n$source += v$name$count;
+    full(v$name$count, n$source, room$source, "source", 7962); memmove(m$source + n$source, at_place(v$name$start), (size_t)v$name$count); n$source += v$name$count;
     $2 = n$source;
     $3 = do_sub($2, v$begin);
     $4 = do_mov(v$begin);
     $5 = do_mov($3);
     $6 = do_mov(v$type);
-    full(1, n$fields, room$fields, "fields", 7690); at$fields$start(n$fields) = $4; at$fields$length(n$fields) = $5; at$fields$type(n$fields) = $6; n$fields++;
-    return;
+    full(1, n$fields, room$fields, "fields", 7963); at$fields$start(n$fields) = $4; at$fields$length(n$fields) = $5; at$fields$type(n$fields) = $6; n$fields++;
+    return ;
 }
 
 static void f$read_story(void)
@@ -35636,16 +37191,16 @@ static void f$read_story(void)
     if (!$18) goto L4;
     L3:;
     v$p = do_mov($14);
-    check(v$p, n$params, "params", 7703);
+    check(v$p, n$params, "params", 7976);
     $19 = at$params$start(v$p);
-    check(v$p, n$params, "params", 7703);
+    check(v$p, n$params, "params", 7976);
     $20 = at$params$length(v$p);
-    check(v$p, n$params, "params", 7703);
+    check(v$p, n$params, "params", 7976);
     $21 = at$params$type(v$p);
     $22 = do_mov($19);
     $23 = do_mov($20);
     $24 = do_mov($21);
-    full(1, n$fields, room$fields, "fields", 7703); at$fields$start(n$fields) = $22; at$fields$length(n$fields) = $23; at$fields$type(n$fields) = $24; n$fields++;
+    full(1, n$fields, room$fields, "fields", 7976); at$fields$start(n$fields) = $22; at$fields$length(n$fields) = $23; at$fields$type(n$fields) = $24; n$fields++;
     $25 = do_eq($14, $15);
     if ($25) goto L4;
     $14 = do_add($14, (1));
@@ -35659,13 +37214,13 @@ static void f$read_story(void)
     f$add_story_field($30, $31, (2));
     $32 = place("child_"); $33 = (int32_t)sizeof "child_" - 1;
     f$add_story_field($32, $33, (1));
-    check(v$f, n$functions, "functions", 7708);
+    check(v$f, n$functions, "functions", 7981);
     $34 = at$functions$start(v$f);
     v$begin = do_mov($34);
-    check(v$f, n$functions, "functions", 7709);
+    check(v$f, n$functions, "functions", 7982);
     $35 = at$functions$length(v$f);
     v$length = do_mov($35);
-    check(v$t, n$tokens, "tokens", 7710);
+    check(v$t, n$tokens, "tokens", 7983);
     $36 = at$tokens$start(v$t);
     $37 = n$fields;
     $38 = do_sub($37, v$first);
@@ -35678,7 +37233,7 @@ static void f$read_story(void)
     $45 = do_mov((0));
     $46 = do_mov((0));
     $47 = do_mov($39);
-    full(1, n$shapes, room$shapes, "shapes", 7710); at$shapes$start(n$shapes) = $40; at$shapes$length(n$shapes) = $41; at$shapes$first(n$shapes) = $42; at$shapes$fields(n$shapes) = $43; at$shapes$first_number(n$shapes) = $44; at$shapes$numbers(n$shapes) = $45; at$shapes$is_ready(n$shapes) = $46; at$shapes$file(n$shapes) = $47; n$shapes++;
+    full(1, n$shapes, room$shapes, "shapes", 7983); at$shapes$start(n$shapes) = $40; at$shapes$length(n$shapes) = $41; at$shapes$first(n$shapes) = $42; at$shapes$fields(n$shapes) = $43; at$shapes$first_number(n$shapes) = $44; at$shapes$numbers(n$shapes) = $45; at$shapes$is_ready(n$shapes) = $46; at$shapes$file(n$shapes) = $47; n$shapes++;
     $48 = n$shapes;
     $49 = do_sub($48, (1));
     v$s = do_mov($49);
@@ -35695,11 +37250,11 @@ static void f$read_story(void)
     $58 = do_mov(v$f);
     $59 = do_mov(v$s);
     $60 = do_mov($55);
-    full(1, n$stories, room$stories, "stories", 7714); at$stories$group(n$stories) = $56; at$stories$begun(n$stories) = $57; at$stories$function(n$stories) = $58; at$stories$shape(n$stories) = $59; at$stories$told(n$stories) = $60; n$stories++;
+    full(1, n$stories, room$stories, "stories", 7987); at$stories$group(n$stories) = $56; at$stories$begun(n$stories) = $57; at$stories$function(n$stories) = $58; at$stories$shape(n$stories) = $59; at$stories$told(n$stories) = $60; n$stories++;
     $61 = at$my$file((0));
-    check(v$t, n$tokens, "tokens", 7715);
+    check(v$t, n$tokens, "tokens", 7988);
     $62 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7715);
+    check(v$t, n$tokens, "tokens", 7988);
     $63 = at$tokens$length(v$t);
     $64 = do_mov($61);
     $65 = do_mov($62);
@@ -35725,18 +37280,18 @@ static void f$read_story(void)
     $85 = do_mov((0));
     $86 = do_mov((-1));
     $87 = do_mov((1));
-    full(1, n$groups, room$groups, "groups", 7715); at$groups$file(n$groups) = $64; at$groups$short(n$groups) = $65; at$groups$short_length(n$groups) = $66; at$groups$start(n$groups) = $67; at$groups$length(n$groups) = $68; at$groups$type(n$groups) = $69; at$groups$is_single(n$groups) = $70; at$groups$is_room(n$groups) = $71; at$groups$many_start(n$groups) = $72; at$groups$many_length(n$groups) = $73; at$groups$is_table(n$groups) = $74; at$groups$by_field(n$groups) = $75; at$groups$is_mail(n$groups) = $76; at$groups$rows(n$groups) = $77; at$groups$more(n$groups) = $78; at$groups$is_changed(n$groups) = $79; at$groups$is_seen(n$groups) = $80; at$groups$has_past(n$groups) = $81; at$groups$near_start(n$groups) = $82; at$groups$near_length(n$groups) = $83; at$groups$names_first(n$groups) = $84; at$groups$names(n$groups) = $85; at$groups$life(n$groups) = $86; at$groups$is_inbox(n$groups) = $87; n$groups++;
+    full(1, n$groups, room$groups, "groups", 7988); at$groups$file(n$groups) = $64; at$groups$short(n$groups) = $65; at$groups$short_length(n$groups) = $66; at$groups$start(n$groups) = $67; at$groups$length(n$groups) = $68; at$groups$type(n$groups) = $69; at$groups$is_single(n$groups) = $70; at$groups$is_room(n$groups) = $71; at$groups$many_start(n$groups) = $72; at$groups$many_length(n$groups) = $73; at$groups$is_table(n$groups) = $74; at$groups$by_field(n$groups) = $75; at$groups$is_mail(n$groups) = $76; at$groups$rows(n$groups) = $77; at$groups$more(n$groups) = $78; at$groups$is_changed(n$groups) = $79; at$groups$is_seen(n$groups) = $80; at$groups$has_past(n$groups) = $81; at$groups$near_start(n$groups) = $82; at$groups$near_length(n$groups) = $83; at$groups$names_first(n$groups) = $84; at$groups$names(n$groups) = $85; at$groups$life(n$groups) = $86; at$groups$is_inbox(n$groups) = $87; n$groups++;
     $88 = n$source;
     v$counter = do_mov($88);
-    inside_part(v$begin, v$length, n$source, "source", 7717); $89 = place(m$source + v$begin); $90 = v$length;
-    full($90, n$source, room$source, "source", 7717); memmove(m$source + n$source, at_place($89), (size_t)$90); n$source += $90;
+    inside_part(v$begin, v$length, n$source, "source", 7990); $89 = place(m$source + v$begin); $90 = v$length;
+    full($90, n$source, room$source, "source", 7990); memmove(m$source + n$source, at_place($89), (size_t)$90); n$source += $90;
     $91 = place("_begun"); $92 = (int32_t)sizeof "_begun" - 1;
-    full($92, n$source, room$source, "source", 7718); memmove(m$source + n$source, at_place($91), (size_t)$92); n$source += $92;
+    full($92, n$source, room$source, "source", 7991); memmove(m$source + n$source, at_place($91), (size_t)$92); n$source += $92;
     $93 = n$source;
     $94 = do_sub($93, v$counter);
     v$size = do_mov($94);
     $95 = do_sub(v$size, (6));
-    check(v$t, n$tokens, "tokens", 7720);
+    check(v$t, n$tokens, "tokens", 7993);
     $96 = at$tokens$length(v$t);
     $97 = do_sub($95, $96);
     v$short = do_mov($97);
@@ -35767,24 +37322,24 @@ static void f$read_story(void)
     $122 = do_mov((0));
     $123 = do_mov((-1));
     $124 = do_mov((1));
-    full(1, n$groups, room$groups, "groups", 7721); at$groups$file(n$groups) = $101; at$groups$short(n$groups) = $102; at$groups$short_length(n$groups) = $103; at$groups$start(n$groups) = $104; at$groups$length(n$groups) = $105; at$groups$type(n$groups) = $106; at$groups$is_single(n$groups) = $107; at$groups$is_room(n$groups) = $108; at$groups$many_start(n$groups) = $109; at$groups$many_length(n$groups) = $110; at$groups$is_table(n$groups) = $111; at$groups$by_field(n$groups) = $112; at$groups$is_mail(n$groups) = $113; at$groups$rows(n$groups) = $114; at$groups$more(n$groups) = $115; at$groups$is_changed(n$groups) = $116; at$groups$is_seen(n$groups) = $117; at$groups$has_past(n$groups) = $118; at$groups$near_start(n$groups) = $119; at$groups$near_length(n$groups) = $120; at$groups$names_first(n$groups) = $121; at$groups$names(n$groups) = $122; at$groups$life(n$groups) = $123; at$groups$is_inbox(n$groups) = $124; n$groups++;
+    full(1, n$groups, room$groups, "groups", 7994); at$groups$file(n$groups) = $101; at$groups$short(n$groups) = $102; at$groups$short_length(n$groups) = $103; at$groups$start(n$groups) = $104; at$groups$length(n$groups) = $105; at$groups$type(n$groups) = $106; at$groups$is_single(n$groups) = $107; at$groups$is_room(n$groups) = $108; at$groups$many_start(n$groups) = $109; at$groups$many_length(n$groups) = $110; at$groups$is_table(n$groups) = $111; at$groups$by_field(n$groups) = $112; at$groups$is_mail(n$groups) = $113; at$groups$rows(n$groups) = $114; at$groups$more(n$groups) = $115; at$groups$is_changed(n$groups) = $116; at$groups$is_seen(n$groups) = $117; at$groups$has_past(n$groups) = $118; at$groups$near_start(n$groups) = $119; at$groups$near_length(n$groups) = $120; at$groups$names_first(n$groups) = $121; at$groups$names(n$groups) = $122; at$groups$life(n$groups) = $123; at$groups$is_inbox(n$groups) = $124; n$groups++;
     $125 = n$source;
     v$move = do_mov($125);
-    inside_part(v$begin, v$length, n$source, "source", 7723); $126 = place(m$source + v$begin); $127 = v$length;
-    full($127, n$source, room$source, "source", 7723); memmove(m$source + n$source, at_place($126), (size_t)$127); n$source += $127;
+    inside_part(v$begin, v$length, n$source, "source", 7996); $126 = place(m$source + v$begin); $127 = v$length;
+    full($127, n$source, room$source, "source", 7996); memmove(m$source + n$source, at_place($126), (size_t)$127); n$source += $127;
     $128 = place("_move_"); $129 = (int32_t)sizeof "_move_" - 1;
-    full($129, n$source, room$source, "source", 7724); memmove(m$source + n$source, at_place($128), (size_t)$129); n$source += $129;
-    check(v$f, n$functions, "functions", 7725);
+    full($129, n$source, room$source, "source", 7997); memmove(m$source + n$source, at_place($128), (size_t)$129); n$source += $129;
+    check(v$f, n$functions, "functions", 7998);
     at$functions$start(v$f) = v$move;
     $130 = n$source;
     $131 = do_sub($130, v$move);
-    check(v$f, n$functions, "functions", 7726);
+    check(v$f, n$functions, "functions", 7999);
     at$functions$length(v$f) = $131;
     $132 = n$stories;
-    check(v$f, n$functions, "functions", 7727);
+    check(v$f, n$functions, "functions", 8000);
     at$functions$story(v$f) = $132;
     L2:;
-    return;
+    return ;
 }
 
 static void f$finish_stories(void)
@@ -35845,22 +37400,22 @@ static void f$finish_stories(void)
     $4 = n$fields;
     v$first = do_mov($4);
     $5 = do_mov((0));
-    check(v$s, n$shapes, "shapes", 7736);
+    check(v$s, n$shapes, "shapes", 8009);
     $7 = at$shapes$fields(v$s);
     $6 = do_mov($7);
     $8 = do_lt($5, $6);
     if (!$8) goto L5;
     L4:;
     v$k = do_mov($5);
-    check(v$s, n$shapes, "shapes", 7737);
+    check(v$s, n$shapes, "shapes", 8010);
     $9 = at$shapes$first(v$s);
     $10 = do_add($9, v$k);
     v$f = do_mov($10);
-    check(v$f, n$fields, "fields", 7738);
+    check(v$f, n$fields, "fields", 8011);
     $11 = at$fields$start(v$f);
     $12 = at$fields$length(v$f);
     $13 = at$fields$type(v$f);
-    full(1, n$fields, room$fields, "fields", 7738); at$fields$start(n$fields) = $11; at$fields$length(n$fields) = $12; at$fields$type(n$fields) = $13; n$fields++;
+    full(1, n$fields, room$fields, "fields", 8011); at$fields$start(n$fields) = $11; at$fields$length(n$fields) = $12; at$fields$type(n$fields) = $13; n$fields++;
     $5 = do_add($5, (1));
     $14 = do_lt($5, $6);
     if ($14) goto L4;
@@ -35879,18 +37434,18 @@ static void f$finish_stories(void)
     $19 = do_mov(v$it$start);
     $20 = do_mov(v$it$length);
     $21 = do_mov(v$it$type);
-    full(1, n$fields, room$fields, "fields", 7740); at$fields$start(n$fields) = $19; at$fields$length(n$fields) = $20; at$fields$type(n$fields) = $21; n$fields++;
+    full(1, n$fields, room$fields, "fields", 8013); at$fields$start(n$fields) = $19; at$fields$length(n$fields) = $20; at$fields$type(n$fields) = $21; n$fields++;
     L7:;
     $15 = do_add($15, (1));
     $22 = n$story_parts;
     $23 = do_lt($15, $22);
     if ($23) goto L6;
     L8:;
-    check(v$s, n$shapes, "shapes", 7741);
+    check(v$s, n$shapes, "shapes", 8014);
     at$shapes$first(v$s) = v$first;
     $24 = n$fields;
     $25 = do_sub($24, v$first);
-    check(v$s, n$shapes, "shapes", 7742);
+    check(v$s, n$shapes, "shapes", 8015);
     at$shapes$fields(v$s) = $25;
     f$gather_numbers(v$s);
     L2:;
@@ -35899,10 +37454,10 @@ static void f$finish_stories(void)
     $27 = do_lt($1, $26);
     if ($27) goto L1;
     L3:;
-    return;
+    return ;
 }
 
-static void f$is_told(int32_t v$start, int32_t v$length)
+static int32_t f$is_told(int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -35923,22 +37478,22 @@ static void f$is_told(int32_t v$start, int32_t v$length)
     $1 = at$my$function((0));
     v$f = do_mov($1);
     $2 = do_mov((0));
-    check(v$f, n$functions, "functions", 7750);
+    check(v$f, n$functions, "functions", 8023);
     $4 = at$functions$params(v$f);
     $3 = do_mov($4);
     $5 = do_lt($2, $3);
     if (!$5) goto L2;
     L1:;
     v$k = do_mov($2);
-    check(v$f, n$functions, "functions", 7751);
+    check(v$f, n$functions, "functions", 8024);
     $6 = at$functions$first(v$f);
     $7 = do_add($6, v$k);
     v$p = do_mov($7);
-    check(v$p, n$params, "params", 7752);
+    check(v$p, n$params, "params", 8025);
     $8 = at$params$start(v$p);
-    check(v$p, n$params, "params", 7752);
+    check(v$p, n$params, "params", 8025);
     $9 = at$params$length(v$p);
-    f$same($8, $9, v$start, v$length); $10 = r$same$0;
+    $10 = f$same($8, $9, v$start, v$length);
     if (!$10) goto L3;
     v$found = do_mov((1));
     L3:;
@@ -35946,10 +37501,10 @@ static void f$is_told(int32_t v$start, int32_t v$length)
     $11 = do_lt($2, $3);
     if ($11) goto L1;
     L2:;
-    r$is_told$0 = v$found; return;
+    return v$found;
 }
 
-static void f$is_story_part(int32_t v$start, int32_t v$length)
+static int32_t f$is_story_part(int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -35968,7 +37523,7 @@ static void f$is_story_part(int32_t v$start, int32_t v$length)
     int32_t v$it$type = 0;
     $1 = at$tale$which((0));
     v$n = do_mov($1);
-    f$is_told(v$start, v$length); $2 = r$is_told$0;
+    $2 = f$is_told(v$start, v$length);
     v$found = do_mov($2);
     $3 = do_mov((0));
     $4 = n$story_parts;
@@ -35981,7 +37536,7 @@ static void f$is_story_part(int32_t v$start, int32_t v$length)
     v$it$type = at$story_parts$type($3);
     $6 = do_eq(v$it$story, v$n);
     if (!$6) goto L2;
-    f$same(v$it$start, v$it$length, v$start, v$length); $7 = r$same$0;
+    $7 = f$same(v$it$start, v$it$length, v$start, v$length);
     if (!$7) goto L4;
     v$found = do_mov((1));
     L4:;
@@ -35991,7 +37546,7 @@ static void f$is_story_part(int32_t v$start, int32_t v$length)
     $9 = do_lt($3, $8);
     if ($9) goto L1;
     L3:;
-    r$is_story_part$0 = v$found; return;
+    return v$found;
 }
 
 static void f$keep_part_of_story(int32_t v$start, int32_t v$length, int32_t v$kind)
@@ -36057,7 +37612,7 @@ static void f$keep_part_of_story(int32_t v$start, int32_t v$length, int32_t v$ki
     $13 = do_mov($14);
     L7:;
     if (!$13) goto L5;
-    f$same(v$it$start, v$it$length, v$start, v$length); $15 = r$same$0;
+    $15 = f$same(v$it$start, v$it$length, v$start, v$length);
     if (!$15) goto L8;
     $16 = place("in a story one name can only be one kind of thing, and before it was another one"); $17 = (int32_t)sizeof "in a story one name can only be one kind of thing, and before it was another one" - 1;
     f$wrong($16, $17);
@@ -36068,7 +37623,7 @@ static void f$keep_part_of_story(int32_t v$start, int32_t v$length, int32_t v$ki
     $19 = do_lt($8, $18);
     if ($19) goto L4;
     L6:;
-    f$is_story_part(v$start, v$length); $20 = r$is_story_part$0;
+    $20 = f$is_story_part(v$start, v$length);
     $21 = do_not($20);
     if (!$21) goto L9;
     $22 = at$tale$which((0));
@@ -36076,10 +37631,10 @@ static void f$keep_part_of_story(int32_t v$start, int32_t v$length, int32_t v$ki
     $24 = do_mov(v$start);
     $25 = do_mov(v$length);
     $26 = do_mov(v$kind);
-    full(1, n$story_parts, room$story_parts, "story_parts", 7768); at$story_parts$story(n$story_parts) = $23; at$story_parts$start(n$story_parts) = $24; at$story_parts$length(n$story_parts) = $25; at$story_parts$type(n$story_parts) = $26; n$story_parts++;
+    full(1, n$story_parts, room$story_parts, "story_parts", 8041); at$story_parts$story(n$story_parts) = $23; at$story_parts$start(n$story_parts) = $24; at$story_parts$length(n$story_parts) = $25; at$story_parts$type(n$story_parts) = $26; n$story_parts++;
     L9:;
     L3:;
-    return;
+    return ;
 }
 
 static void f$say_story(void)
@@ -36089,10 +37644,10 @@ static void f$say_story(void)
     int32_t v$n = 0;
     $1 = at$tale$which((0));
     v$n = do_mov($1);
-    check(v$n, n$stories, "stories", 7774);
+    check(v$n, n$stories, "stories", 8047);
     $2 = at$stories$group(v$n);
     f$say_group($2);
-    return;
+    return ;
 }
 
 static void f$put_part_of_story(int32_t v$start, int32_t v$length, int32_t v$field, int32_t v$field_length)
@@ -36132,13 +37687,13 @@ static void f$put_part_of_story(int32_t v$start, int32_t v$length, int32_t v$fie
     $3 = do_mov($5);
     L1:;
     if (!$3) goto L2;
-    f$is_story_part(v$start, v$length); $6 = r$is_story_part$0;
+    $6 = f$is_story_part(v$start, v$length);
     if (!$6) goto L3;
-    check((0), n$values, "values", 7780);
+    check((0), n$values, "values", 8053);
     $7 = at$values$type((0));
     v$type = do_mov($7);
     $8 = do_mov((0));
-    f$width(v$type); $10 = r$width$0;
+    $10 = f$width(v$type);
     $9 = do_mov($10);
     $11 = do_lt($8, $9);
     if (!$11) goto L5;
@@ -36172,7 +37727,7 @@ static void f$put_part_of_story(int32_t v$start, int32_t v$length, int32_t v$fie
     L5:;
     L3:;
     L2:;
-    return;
+    return ;
 }
 
 static void f$begin_story(int32_t v$n)
@@ -36240,32 +37795,32 @@ static void f$begin_story(int32_t v$n)
     at$tale$rest((0)) = $8;
     $9 = at$my$labels((0));
     at$tale$next((0)) = $9;
-    check(v$n, n$stories, "stories", 7810);
+    check(v$n, n$stories, "stories", 8083);
     $10 = at$stories$shape(v$n);
     v$s = do_mov($10);
-    check(v$n, n$stories, "stories", 7811);
+    check(v$n, n$stories, "stories", 8084);
     $11 = at$stories$group(v$n);
     f$note_use($11, (1));
     $12 = do_mov((0));
-    check(v$s, n$shapes, "shapes", 7812);
+    check(v$s, n$shapes, "shapes", 8085);
     $14 = at$shapes$numbers(v$s);
     $13 = do_mov($14);
     $15 = do_lt($12, $13);
     if (!$15) goto L2;
     L1:;
     v$k = do_mov($12);
-    check(v$s, n$shapes, "shapes", 7813);
+    check(v$s, n$shapes, "shapes", 8086);
     $16 = at$shapes$first_number(v$s);
     $17 = do_add($16, v$k);
     v$i = do_mov($17);
     $18 = do_lt((0), v$k);
     $19 = do_mov($18);
     if (!$19) goto L3;
-    f$part_begins(v$n); $20 = r$part_begins$0;
+    $20 = f$part_begins(v$n);
     $21 = do_lt(v$i, $20);
     $22 = do_mov($21);
     if ($22) goto L4;
-    f$part_begins(v$n); $23 = r$part_begins$0;
+    $23 = f$part_begins(v$n);
     $24 = do_add($23, (4));
     $25 = do_le($24, v$i);
     $22 = do_mov($25);
@@ -36275,9 +37830,9 @@ static void f$begin_story(int32_t v$n)
     v$is_mine = do_mov($19);
     if (!v$is_mine) goto L5;
     f$begin_row();
-    check(v$i, n$numbers, "numbers", 7817);
+    check(v$i, n$numbers, "numbers", 8090);
     $26 = at$numbers$start(v$i);
-    check(v$i, n$numbers, "numbers", 7817);
+    check(v$i, n$numbers, "numbers", 8090);
     $27 = at$numbers$length(v$i);
     f$say_part($26, $27);
     $28 = place(" = get "); $29 = (int32_t)sizeof " = get " - 1;
@@ -36285,9 +37840,9 @@ static void f$begin_story(int32_t v$n)
     f$say_story();
     $30 = place("."); $31 = (int32_t)sizeof "." - 1;
     f$say($30, $31);
-    check(v$i, n$numbers, "numbers", 7821);
+    check(v$i, n$numbers, "numbers", 8094);
     $32 = at$numbers$start(v$i);
-    check(v$i, n$numbers, "numbers", 7821);
+    check(v$i, n$numbers, "numbers", 8094);
     $33 = at$numbers$length(v$i);
     f$say_part($32, $33);
     $34 = place(" row_i_"); $35 = (int32_t)sizeof " row_i_" - 1;
@@ -36309,10 +37864,10 @@ static void f$begin_story(int32_t v$n)
     $42 = at$tale$more((0));
     f$put_label($42);
     f$ask_turn((0));
-    return;
+    return ;
 }
 
-static void f$part_begins(int32_t v$n)
+static int32_t f$part_begins(int32_t v$n)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -36331,25 +37886,25 @@ static void f$part_begins(int32_t v$n)
     int32_t v$many = 0;
     int32_t v$k = 0;
     int32_t v$f = 0;
-    check(v$n, n$stories, "stories", 7837);
+    check(v$n, n$stories, "stories", 8110);
     $1 = at$stories$shape(v$n);
     v$s = do_mov($1);
     v$many = do_mov((1));
     $2 = do_mov((1));
-    check(v$n, n$stories, "stories", 7839);
+    check(v$n, n$stories, "stories", 8112);
     $4 = at$stories$told(v$n);
     $3 = do_mov($4);
     $5 = do_le($2, $3);
     if (!$5) goto L2;
     L1:;
     v$k = do_mov($2);
-    check(v$s, n$shapes, "shapes", 7840);
+    check(v$s, n$shapes, "shapes", 8113);
     $6 = at$shapes$first(v$s);
     $7 = do_add($6, v$k);
     v$f = do_mov($7);
-    check(v$f, n$fields, "fields", 7841);
+    check(v$f, n$fields, "fields", 8114);
     $8 = at$fields$type(v$f);
-    f$width($8); $9 = r$width$0;
+    $9 = f$width($8);
     $10 = do_add(v$many, $9);
     v$many = do_mov($10);
     $11 = do_eq($2, $3);
@@ -36357,10 +37912,10 @@ static void f$part_begins(int32_t v$n)
     $2 = do_add($2, (1));
     goto L1;
     L2:;
-    check(v$s, n$shapes, "shapes", 7843);
+    check(v$s, n$shapes, "shapes", 8116);
     $12 = at$shapes$first_number(v$s);
     $13 = do_add($12, v$many);
-    r$part_begins$0 = $13; return;
+    return $13;
 }
 
 static void f$end_story(void)
@@ -36377,16 +37932,16 @@ static void f$end_story(void)
     $3 = at$tale$rest((0));
     f$put_label($3);
     at$tale$which((0)) = (-1);
-    return;
+    return ;
 }
 
-static void f$new_piece(void)
+static int32_t f$new_piece(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
     $1 = at$tale$pieces((0));
     $2 = do_add($1, (1));
-    r$new_piece$0 = $2; return;
+    return $2;
 }
 
 static void f$set_turn(int32_t v$piece)
@@ -36411,7 +37966,7 @@ static void f$set_turn(int32_t v$piece)
     f$say($6, $7);
     f$say_number(v$piece);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$go_to_piece(int32_t v$piece)
@@ -36420,7 +37975,7 @@ static void f$go_to_piece(int32_t v$piece)
     f$set_turn(v$piece);
     $1 = at$tale$more((0));
     f$go($1);
-    return;
+    return ;
 }
 
 static void f$ask_turn(int32_t v$piece)
@@ -36451,7 +38006,7 @@ static void f$ask_turn(int32_t v$piece)
     $9 = at$my$steps((0));
     $10 = at$tale$next((0));
     f$jump_unless($9, $10);
-    return;
+    return ;
 }
 
 static void f$begin_piece(int32_t v$piece)
@@ -36464,10 +38019,10 @@ static void f$begin_piece(int32_t v$piece)
     $2 = at$my$labels((0));
     at$tale$next((0)) = $2;
     f$ask_turn(v$piece);
-    return;
+    return ;
 }
 
-static void f$waits_ahead(void)
+static int32_t f$waits_ahead(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -36533,7 +38088,7 @@ static void f$waits_ahead(void)
     L1:;
     $2 = do_mov(v$is_done);
     if ($2) goto L3;
-    check(v$t, n$tokens, "tokens", 7900);
+    check(v$t, n$tokens, "tokens", 8173);
     $3 = at$tokens$kind(v$t);
     $4 = do_eq($3, (8));
     $2 = do_mov($4);
@@ -36542,13 +38097,13 @@ static void f$waits_ahead(void)
     $5 = do_add(v$t, (1));
     v$n = do_mov($5);
     $6 = place("{"); $7 = (int32_t)sizeof "{" - 1;
-    f$is_token(v$t, $6, $7); $8 = r$is_token$0;
+    $8 = f$is_token(v$t, $6, $7);
     if (!$8) goto L4;
     $9 = do_add(v$depth, (1));
     v$depth = do_mov($9);
     L4:;
     $10 = place("}"); $11 = (int32_t)sizeof "}" - 1;
-    f$is_token(v$t, $10, $11); $12 = r$is_token$0;
+    $12 = f$is_token(v$t, $10, $11);
     if (!$12) goto L5;
     $13 = do_sub(v$depth, (1));
     v$depth = do_mov($13);
@@ -36556,18 +38111,18 @@ static void f$waits_ahead(void)
     v$is_done = do_mov($14);
     L5:;
     $15 = place("wait"); $16 = (int32_t)sizeof "wait" - 1;
-    f$is_token(v$t, $15, $16); $17 = r$is_token$0;
+    $17 = f$is_token(v$t, $15, $16);
     $18 = do_mov($17);
     if (!$18) goto L6;
     $19 = place("="); $20 = (int32_t)sizeof "=" - 1;
-    f$is_token(v$n, $19, $20); $21 = r$is_token$0;
+    $21 = f$is_token(v$n, $19, $20);
     $22 = do_not($21);
     $18 = do_mov($22);
     L6:;
     $23 = do_mov($18);
     if (!$23) goto L7;
     $24 = place("."); $25 = (int32_t)sizeof "." - 1;
-    f$is_token(v$n, $24, $25); $26 = r$is_token$0;
+    $26 = f$is_token(v$n, $24, $25);
     $27 = do_not($26);
     $23 = do_mov($27);
     L7:;
@@ -36575,25 +38130,25 @@ static void f$waits_ahead(void)
     v$found = do_mov((1));
     L8:;
     $28 = place("take"); $29 = (int32_t)sizeof "take" - 1;
-    f$is_token(v$t, $28, $29); $30 = r$is_token$0;
+    $30 = f$is_token(v$t, $28, $29);
     $31 = do_mov($30);
     if (!$31) goto L9;
     $32 = place("last"); $33 = (int32_t)sizeof "last" - 1;
-    f$is_token(v$n, $32, $33); $34 = r$is_token$0;
+    $34 = f$is_token(v$n, $32, $33);
     $35 = do_not($34);
     $31 = do_mov($35);
     L9:;
     $36 = do_mov($31);
     if (!$36) goto L10;
     $37 = place("="); $38 = (int32_t)sizeof "=" - 1;
-    f$is_token(v$n, $37, $38); $39 = r$is_token$0;
+    $39 = f$is_token(v$n, $37, $38);
     $40 = do_not($39);
     $36 = do_mov($40);
     L10:;
     $41 = do_mov($36);
     if (!$41) goto L11;
     $42 = place("."); $43 = (int32_t)sizeof "." - 1;
-    f$is_token(v$n, $42, $43); $44 = r$is_token$0;
+    $44 = f$is_token(v$n, $42, $43);
     $45 = do_not($44);
     $41 = do_mov($45);
     L11:;
@@ -36615,7 +38170,7 @@ static void f$waits_ahead(void)
     $51 = do_lt($50, (0));
     $49 = do_mov($51);
     L14:;
-    r$waits_ahead$0 = $49; return;
+    return $49;
 }
 
 static void f$set_story(int32_t v$field$start, int32_t v$field$count)
@@ -36630,7 +38185,7 @@ static void f$set_story(int32_t v$field$start, int32_t v$field$count)
     f$say(v$field$start, v$field$count);
     $3 = place(" row_i_ "); $4 = (int32_t)sizeof " row_i_ " - 1;
     f$say($3, $4);
-    return;
+    return ;
 }
 
 static void f$begin_waiting(void)
@@ -36689,14 +38244,14 @@ static void f$begin_waiting(void)
     $5 = place("0.0"); $6 = (int32_t)sizeof "0.0" - 1;
     f$say($5, $6);
     f$end_row();
-    f$new_piece(); $7 = r$new_piece$0;
+    $7 = f$new_piece();
     v$rest = do_mov($7);
     at$tale$pieces((0)) = v$rest;
     f$set_turn(v$rest);
     $8 = at$tale$rest((0));
     f$go($8);
     f$begin_piece(v$rest);
-    f$step_of_game(); $9 = r$step_of_game$0;
+    $9 = f$step_of_game();
     v$c = do_mov($9);
     $10 = do_lt(v$c, (0));
     if (!$10) goto L1;
@@ -36727,9 +38282,9 @@ static void f$begin_waiting(void)
     f$say_number($27);
     $28 = place(" "); $29 = (int32_t)sizeof " " - 1;
     f$say($28, $29);
-    check(v$c, n$constants, "constants", 7948);
+    check(v$c, n$constants, "constants", 8221);
     $30 = at$constants$from(v$c);
-    check(v$c, n$constants, "constants", 7948);
+    check(v$c, n$constants, "constants", 8221);
     $31 = at$constants$size(v$c);
     f$say_part($30, $31);
     f$end_row();
@@ -36750,10 +38305,10 @@ static void f$begin_waiting(void)
     f$say($41, $42);
     f$end_row();
     L2:;
-    return;
+    return ;
 }
 
-static void f$step_of_game(void)
+static int32_t f$step_of_game(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -36791,7 +38346,7 @@ static void f$step_of_game(void)
     v$i = do_mov($1);
     $4 = do_eq(v$one$type, (2));
     if (!$4) goto L2;
-    inside_part(v$one$start, v$one$length, n$source, "source", 7964); $5 = place(m$source + v$one$start); $6 = v$one$length;
+    inside_part(v$one$start, v$one$length, n$source, "source", 8237); $5 = place(m$source + v$one$start); $6 = v$one$length;
     $7 = place("step"); $8 = (int32_t)sizeof "step" - 1;
     $9 = do_sametext($5, $6, $7, $8);
     if (!$9) goto L4;
@@ -36803,7 +38358,7 @@ static void f$step_of_game(void)
     $11 = do_lt($1, $10);
     if ($11) goto L1;
     L3:;
-    r$step_of_game$0 = v$found; return;
+    return v$found;
 }
 
 static void f$rest_if_less(int32_t v$step)
@@ -36811,7 +38366,7 @@ static void f$rest_if_less(int32_t v$step)
     int32_t $1 = 0;
     $1 = at$tale$rest((0));
     f$jump_if(v$step, $1);
-    return;
+    return ;
 }
 
 static void f$rest_unless(int32_t v$step)
@@ -36819,7 +38374,7 @@ static void f$rest_unless(int32_t v$step)
     int32_t $1 = 0;
     $1 = at$tale$rest((0));
     f$jump_unless(v$step, $1);
-    return;
+    return ;
 }
 
 static void f$do_wait(void)
@@ -36855,20 +38410,20 @@ static void f$do_wait(void)
     $1 = at$my$at((0));
     v$t = do_mov($1);
     $2 = place("("); $3 = (int32_t)sizeof "(" - 1;
-    f$is_next($2, $3); $4 = r$is_next$0;
+    $4 = f$is_next($2, $3);
     if (!$4) goto L1;
-    check(v$t, n$tokens, "tokens", 7982);
+    check(v$t, n$tokens, "tokens", 8255);
     $5 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 7982);
+    check(v$t, n$tokens, "tokens", 8255);
     $6 = at$tokens$length(v$t);
-    f$function_at($5, $6); $7 = r$function_at$0;
+    $7 = f$function_at($5, $6);
     v$f = do_mov($7);
     L1:;
     $8 = place("until"); $9 = (int32_t)sizeof "until" - 1;
-    f$is_here($8, $9); $10 = r$is_here$0;
+    $10 = f$is_here($8, $9);
     if (!$10) goto L3;
     f$forward();
-    f$new_piece(); $11 = r$new_piece$0;
+    $11 = f$new_piece();
     v$rest = do_mov($11);
     at$tale$pieces((0)) = v$rest;
     f$set_turn(v$rest);
@@ -36880,7 +38435,7 @@ static void f$do_wait(void)
     f$jump($13, $14, $12);
     goto L2;
     L3:;
-    f$is_story(v$f); $15 = r$is_story$0;
+    $15 = f$is_story(v$f);
     if (!$15) goto L4;
     f$wait_for_story(v$f);
     goto L2;
@@ -36895,10 +38450,10 @@ static void f$do_wait(void)
     $21 = at$my$steps((0));
     f$rest_unless($21);
     L2:;
-    return;
+    return ;
 }
 
-static void f$is_story(int32_t v$f)
+static int32_t f$is_story(int32_t v$f)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -36907,12 +38462,12 @@ static void f$is_story(int32_t v$f)
     v$found = do_mov((0));
     $1 = do_le((0), v$f);
     if (!$1) goto L1;
-    check(v$f, n$functions, "functions", 8006);
+    check(v$f, n$functions, "functions", 8279);
     $2 = at$functions$story(v$f);
     $3 = do_lt((0), $2);
     v$found = do_mov($3);
     L1:;
-    r$is_story$0 = v$found; return;
+    return v$found;
 }
 
 static void f$wait_for_story(int32_t v$f)
@@ -36972,11 +38527,11 @@ static void f$wait_for_story(int32_t v$f)
     int32_t v$row = 0;
     int32_t v$top = 0;
     int32_t v$end = 0;
-    check(v$f, n$functions, "functions", 8011);
+    check(v$f, n$functions, "functions", 8284);
     $1 = at$functions$story(v$f);
     $2 = do_sub($1, (1));
     v$n = do_mov($2);
-    check(v$n, n$stories, "stories", 8012);
+    check(v$n, n$stories, "stories", 8285);
     $3 = at$stories$group(v$n);
     v$g = do_mov($3);
     $4 = at$my$steps((0));
@@ -36986,7 +38541,7 @@ static void f$wait_for_story(int32_t v$f)
     f$say_register($6);
     $7 = place("get "); $8 = (int32_t)sizeof "get " - 1;
     f$say($7, $8);
-    check(v$n, n$stories, "stories", 8016);
+    check(v$n, n$stories, "stories", 8289);
     $9 = at$stories$begun(v$n);
     f$say_group($9);
     $10 = place(" 0"); $11 = (int32_t)sizeof " 0" - 1;
@@ -37000,7 +38555,7 @@ static void f$wait_for_story(int32_t v$f)
     f$say_number($16);
     f$end_row();
     f$expression();
-    f$new_piece(); $17 = r$new_piece$0;
+    $17 = f$new_piece();
     v$rest = do_mov($17);
     at$tale$pieces((0)) = v$rest;
     f$set_turn(v$rest);
@@ -37056,7 +38611,7 @@ static void f$wait_for_story(int32_t v$f)
     $47 = place("if"); $48 = (int32_t)sizeof "if" - 1;
     f$rows_left(v$row, v$g, $47, $48, v$top);
     f$put_label(v$end);
-    return;
+    return ;
 }
 
 static void f$begin_take(void)
@@ -37138,26 +38693,26 @@ static void f$begin_take(void)
     $21 = at$my$labels((0));
     f$put_label($21);
     f$open((14), (0), (0), (0), v$is_less);
-    check(v$t, n$tokens, "tokens", 8088);
+    check(v$t, n$tokens, "tokens", 8361);
     $22 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 8088);
+    check(v$t, n$tokens, "tokens", 8361);
     $23 = at$tokens$length(v$t);
     f$new_local($22, $23, (2));
-    check(v$t, n$tokens, "tokens", 8089);
+    check(v$t, n$tokens, "tokens", 8362);
     $24 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 8089);
+    check(v$t, n$tokens, "tokens", 8362);
     $25 = at$tokens$length(v$t);
     f$keep_part_of_story($24, $25, (2));
     at$my$values((0)) = (0);
     f$push((1), v$far, (0), (0), (0), (2));
-    check(v$t, n$tokens, "tokens", 8092);
+    check(v$t, n$tokens, "tokens", 8365);
     $26 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 8092);
+    check(v$t, n$tokens, "tokens", 8365);
     $27 = at$tokens$length(v$t);
     f$move_to($26, $27, (0), (0));
     $28 = place("{"); $29 = (int32_t)sizeof "{" - 1;
     f$expect($28, $29);
-    return;
+    return ;
 }
 
 static void f$begin_slow_repeat(void)
@@ -37173,7 +38728,7 @@ static void f$begin_slow_repeat(void)
     f$forward();
     $1 = place("until"); $2 = (int32_t)sizeof "until" - 1;
     f$expect($1, $2);
-    f$new_piece(); $3 = r$new_piece$0;
+    $3 = f$new_piece();
     v$head = do_mov($3);
     $4 = do_add(v$head, (1));
     v$after = do_mov($4);
@@ -37186,7 +38741,7 @@ static void f$begin_slow_repeat(void)
     f$open((15), v$head, v$after, (0), (0));
     $5 = place("{"); $6 = (int32_t)sizeof "{" - 1;
     f$expect($5, $6);
-    return;
+    return ;
 }
 
 static void f$leave_unless_not(int32_t v$piece)
@@ -37202,7 +38757,7 @@ static void f$leave_unless_not(int32_t v$piece)
     f$jump($2, $3, v$on);
     f$go_to_piece(v$piece);
     f$put_label(v$on);
-    return;
+    return ;
 }
 
 static void f$begin_slow_when(int32_t v$end)
@@ -37217,7 +38772,7 @@ static void f$begin_slow_when(int32_t v$end)
     int32_t v$on = 0;
     f$expression();
     f$fit((0), (3));
-    f$new_piece(); $1 = r$new_piece$0;
+    $1 = f$new_piece();
     v$after = do_mov($1);
     at$tale$pieces((0)) = v$after;
     f$new_labels((1));
@@ -37230,7 +38785,7 @@ static void f$begin_slow_when(int32_t v$end)
     f$open((15), (-1), v$after, v$end, (0));
     $5 = place("{"); $6 = (int32_t)sizeof "{" - 1;
     f$expect($5, $6);
-    return;
+    return ;
 }
 
 static void f$begin_slow_choose(void)
@@ -37242,11 +38797,11 @@ static void f$begin_slow_choose(void)
     f$forward();
     $1 = place("{"); $2 = (int32_t)sizeof "{" - 1;
     f$expect($1, $2);
-    f$new_piece(); $3 = r$new_piece$0;
+    $3 = f$new_piece();
     v$after = do_mov($3);
     at$tale$pieces((0)) = v$after;
     f$open((3), (0), v$after, (0), (1));
-    return;
+    return ;
 }
 
 static void f$begin_slow_count(void)
@@ -37301,16 +38856,16 @@ static void f$begin_slow_count(void)
     f$forward();
     $1 = at$my$at((0));
     v$t = do_mov($1);
-    check(v$t, n$tokens, "tokens", 8147);
+    check(v$t, n$tokens, "tokens", 8420);
     $2 = at$tokens$start(v$t);
     v$start = do_mov($2);
-    check(v$t, n$tokens, "tokens", 8148);
+    check(v$t, n$tokens, "tokens", 8421);
     $3 = at$tokens$length(v$t);
     v$length = do_mov($3);
     f$forward();
     at$my$values((0)) = (0);
     $4 = place("from"); $5 = (int32_t)sizeof "from" - 1;
-    f$is_here($4, $5); $6 = r$is_here$0;
+    $6 = f$is_here($4, $5);
     if (!$6) goto L2;
     f$forward();
     f$expression();
@@ -37323,13 +38878,13 @@ static void f$begin_slow_count(void)
     $7 = at$my$steps((0));
     v$first = do_mov($7);
     $8 = place("below"); $9 = (int32_t)sizeof "below" - 1;
-    f$is_here($8, $9); $10 = r$is_here$0;
+    $10 = f$is_here($8, $9);
     v$is_below = do_mov($10);
     $11 = do_not(v$is_below);
     $12 = do_mov($11);
     if (!$12) goto L3;
     $13 = place("to"); $14 = (int32_t)sizeof "to" - 1;
-    f$is_here($13, $14); $15 = r$is_here$0;
+    $15 = f$is_here($13, $14);
     $16 = do_not($15);
     $12 = do_mov($16);
     L3:;
@@ -37345,10 +38900,10 @@ static void f$begin_slow_count(void)
     v$last = do_mov($19);
     $20 = n$source;
     v$begin = do_mov($20);
-    inside_part(v$start, v$length, n$source, "source", 8169); $21 = place(m$source + v$start); $22 = v$length;
-    full($22, n$source, room$source, "source", 8169); memmove(m$source + n$source, at_place($21), (size_t)$22); n$source += $22;
+    inside_part(v$start, v$length, n$source, "source", 8442); $21 = place(m$source + v$start); $22 = v$length;
+    full($22, n$source, room$source, "source", 8442); memmove(m$source + n$source, at_place($21), (size_t)$22); n$source += $22;
     $23 = place("_end_"); $24 = (int32_t)sizeof "_end_" - 1;
-    full($24, n$source, room$source, "source", 8170); memmove(m$source + n$source, at_place($23), (size_t)$24); n$source += $24;
+    full($24, n$source, room$source, "source", 8443); memmove(m$source + n$source, at_place($23), (size_t)$24); n$source += $24;
     $25 = n$source;
     $26 = do_sub($25, v$begin);
     v$size = do_mov($26);
@@ -37365,20 +38920,20 @@ static void f$begin_slow_count(void)
     at$my$values((0)) = (0);
     f$push((1), v$last, (0), (0), (0), (1));
     f$move_to(v$begin, v$size, (0), (0));
-    f$new_piece(); $29 = r$new_piece$0;
+    $29 = f$new_piece();
     v$head = do_mov($29);
     $30 = do_add(v$head, (1));
     v$after = do_mov($30);
     at$tale$pieces((0)) = v$after;
-    check(v$b, n$blocks, "blocks", 8186);
+    check(v$b, n$blocks, "blocks", 8459);
     at$blocks$top(v$b) = v$head;
-    check(v$b, n$blocks, "blocks", 8187);
+    check(v$b, n$blocks, "blocks", 8460);
     at$blocks$after(v$b) = v$after;
-    check(v$b, n$blocks, "blocks", 8188);
+    check(v$b, n$blocks, "blocks", 8461);
     at$blocks$n1(v$b) = v$start;
-    check(v$b, n$blocks, "blocks", 8189);
+    check(v$b, n$blocks, "blocks", 8462);
     at$blocks$n2(v$b) = v$length;
-    check(v$b, n$blocks, "blocks", 8190);
+    check(v$b, n$blocks, "blocks", 8463);
     at$blocks$n3(v$b) = (1);
     f$set_turn(v$head);
     f$begin_piece(v$head);
@@ -37396,7 +38951,7 @@ static void f$begin_slow_count(void)
     f$leave_unless_not(v$after);
     $35 = place("{"); $36 = (int32_t)sizeof "{" - 1;
     f$expect($35, $36);
-    return;
+    return ;
 }
 
 static void f$close_slow(int32_t v$block$kind, int32_t v$block$top, int32_t v$block$after, int32_t v$block$end, int32_t v$block$test, int32_t v$block$n1, int32_t v$block$n2, int32_t v$block$n3, int32_t v$block$locals, int32_t v$block$is_below)
@@ -37443,7 +38998,7 @@ static void f$close_slow(int32_t v$block$kind, int32_t v$block$top, int32_t v$bl
     f$set_turn(v$block$after);
     L2:;
     f$begin_piece(v$block$after);
-    return;
+    return ;
 }
 
 static void f$begin_one(int32_t v$n, int32_t v$base, int32_t v$many)
@@ -37504,11 +39059,11 @@ static void f$begin_one(int32_t v$n, int32_t v$base, int32_t v$many)
     int32_t v$said = 0;
     int32_t v$k = 0;
     int32_t v$v = 0;
-    check(v$n, n$stories, "stories", 8226);
+    check(v$n, n$stories, "stories", 8499);
     $1 = at$stories$group(v$n);
     v$g = do_mov($1);
     f$may_change();
-    check(v$g, n$groups, "groups", 8228);
+    check(v$g, n$groups, "groups", 8501);
     $2 = at$groups$file(v$g);
     $3 = at$my$file((0));
     $4 = do_ne($2, $3);
@@ -37518,7 +39073,7 @@ static void f$begin_one(int32_t v$n, int32_t v$base, int32_t v$many)
     L1:;
     f$note_use(v$g, (1));
     f$will_resize(v$g);
-    check(v$n, n$stories, "stories", 8231);
+    check(v$n, n$stories, "stories", 8504);
     $7 = at$stories$begun(v$n);
     f$note_use($7, (1));
     $8 = at$my$steps((0));
@@ -37529,7 +39084,7 @@ static void f$begin_one(int32_t v$n, int32_t v$base, int32_t v$many)
     f$say_register($11);
     $12 = place("get "); $13 = (int32_t)sizeof "get " - 1;
     f$say($12, $13);
-    check(v$n, n$stories, "stories", 8235);
+    check(v$n, n$stories, "stories", 8508);
     $14 = at$stories$begun(v$n);
     f$say_group($14);
     $15 = place(" 0"); $16 = (int32_t)sizeof " 0" - 1;
@@ -37562,9 +39117,9 @@ static void f$begin_one(int32_t v$n, int32_t v$base, int32_t v$many)
     v$k = do_mov($30);
     $33 = do_add(v$base, v$k);
     v$v = do_mov($33);
-    check(v$v, n$values, "values", 8250);
+    check(v$v, n$values, "values", 8523);
     $34 = at$values$type(v$v);
-    f$width($34); $35 = r$width$0;
+    $35 = f$width($34);
     $36 = do_add(v$said, $35);
     v$said = do_mov($36);
     f$say_all(v$v);
@@ -37573,9 +39128,9 @@ static void f$begin_one(int32_t v$n, int32_t v$base, int32_t v$many)
     if ($37) goto L2;
     L3:;
     $38 = do_mov(v$said);
-    check(v$g, n$groups, "groups", 8253);
+    check(v$g, n$groups, "groups", 8526);
     $40 = at$groups$type(v$g);
-    f$width($40); $41 = r$width$0;
+    $41 = f$width($40);
     $42 = do_sub($41, (1));
     $39 = do_mov($42);
     $43 = do_le($38, $39);
@@ -37592,7 +39147,7 @@ static void f$begin_one(int32_t v$n, int32_t v$base, int32_t v$many)
     f$end_row();
     $47 = place("    put "); $48 = (int32_t)sizeof "    put " - 1;
     f$say($47, $48);
-    check(v$n, n$stories, "stories", 8256);
+    check(v$n, n$stories, "stories", 8529);
     $49 = at$stories$begun(v$n);
     f$say_group($49);
     $50 = place(" 0 %"); $51 = (int32_t)sizeof " 0 %" - 1;
@@ -37600,7 +39155,7 @@ static void f$begin_one(int32_t v$n, int32_t v$base, int32_t v$many)
     $52 = at$my$steps((0));
     f$say_number($52);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$move_stories(void)
@@ -37731,7 +39286,7 @@ static void f$move_stories(void)
     v$n = do_mov($1);
     v$f = do_mov(v$one$function);
     v$g = do_mov(v$one$group);
-    check(v$f, n$functions, "functions", 8267);
+    check(v$f, n$functions, "functions", 8540);
     $4 = at$functions$file(v$f);
     $5 = at$my$file((0));
     $6 = do_eq($4, $5);
@@ -37743,7 +39298,7 @@ static void f$move_stories(void)
     $9 = at$my$function((0));
     $10 = do_mov($9);
     $11 = do_mov(v$f);
-    full(1, n$calls, room$calls, "calls", 8269); at$calls$from(n$calls) = $10; at$calls$to(n$calls) = $11; n$calls++;
+    full(1, n$calls, room$calls, "calls", 8542); at$calls$from(n$calls) = $10; at$calls$to(n$calls) = $11; n$calls++;
     L5:;
     $12 = at$my$steps((0));
     $13 = do_add($12, (1));
@@ -37841,9 +39396,9 @@ static void f$move_stories(void)
     $67 = do_add($66, (1));
     at$my$steps((0)) = $67;
     $68 = do_mov((0));
-    check(v$g, n$groups, "groups", 8322);
+    check(v$g, n$groups, "groups", 8595);
     $70 = at$groups$type(v$g);
-    f$width($70); $71 = r$width$0;
+    $71 = f$width($70);
     $69 = do_mov($71);
     $72 = do_lt($68, $69);
     if (!$72) goto L7;
@@ -37854,7 +39409,7 @@ static void f$move_stories(void)
     $74 = place("get "); $75 = (int32_t)sizeof "get " - 1;
     f$say($74, $75);
     f$say_group(v$g);
-    check(v$g, n$groups, "groups", 8326);
+    check(v$g, n$groups, "groups", 8599);
     $76 = at$groups$type(v$g);
     f$say_part_of($76, v$k);
     $77 = place(" %"); $78 = (int32_t)sizeof " %" - 1;
@@ -37864,7 +39419,7 @@ static void f$move_stories(void)
     $79 = place("    put "); $80 = (int32_t)sizeof "    put " - 1;
     f$say($79, $80);
     f$say_group(v$g);
-    check(v$g, n$groups, "groups", 8332);
+    check(v$g, n$groups, "groups", 8605);
     $81 = at$groups$type(v$g);
     f$say_part_of($81, v$k);
     $82 = place(" %"); $83 = (int32_t)sizeof " %" - 1;
@@ -37900,7 +39455,7 @@ static void f$move_stories(void)
     $95 = do_lt($1, $94);
     if ($95) goto L1;
     L3:;
-    return;
+    return ;
 }
 
 static void f$open_local(void)
@@ -37914,10 +39469,10 @@ static void f$open_local(void)
     v$i = do_mov($2);
     $3 = do_le((0), v$i);
     if (!$3) goto L1;
-    check(v$i, n$open_locals, "open_locals", 8384);
+    check(v$i, n$open_locals, "open_locals", 8657);
     at$open_locals(v$i) = (1);
     L1:;
-    return;
+    return ;
 }
 
 static void f$may_be_set(void)
@@ -37965,7 +39520,7 @@ static void f$may_be_set(void)
     if (!$7) goto L4;
     goto L1;
     L4:;
-    check(v$i, n$open_locals, "open_locals", 8392);
+    check(v$i, n$open_locals, "open_locals", 8665);
     $8 = at$open_locals(v$i);
     $9 = do_not($8);
     if (!$9) goto L5;
@@ -37987,7 +39542,7 @@ static void f$may_be_set(void)
     $19 = at$aim$row_length((0));
     $20 = at$my$item_start((0));
     $21 = at$my$item_length((0));
-    f$same($18, $19, $20, $21); $22 = r$same$0;
+    $22 = f$same($18, $19, $20, $21);
     $23 = do_not($22);
     $17 = do_mov($23);
     L7:;
@@ -37997,7 +39552,7 @@ static void f$may_be_set(void)
     goto L1;
     L8:;
     L1:;
-    return;
+    return ;
 }
 
 static void f$will_resize(int32_t v$g)
@@ -38029,7 +39584,7 @@ static void f$will_resize(int32_t v$g)
     $5 = at$my$function((0));
     $6 = do_mov($5);
     $7 = do_mov(v$g);
-    full(1, n$size_changes, room$size_changes, "size_changes", 8400); at$size_changes$function(n$size_changes) = $6; at$size_changes$group(n$size_changes) = $7; n$size_changes++;
+    full(1, n$size_changes, room$size_changes, "size_changes", 8673); at$size_changes$function(n$size_changes) = $6; at$size_changes$group(n$size_changes) = $7; n$size_changes++;
     L2:;
     $8 = do_mov((0));
     $10 = at$my$blocks((0));
@@ -38038,7 +39593,7 @@ static void f$will_resize(int32_t v$g)
     if (!$11) goto L4;
     L3:;
     v$b = do_mov($8);
-    f$is_busy_with(v$b, v$g); $12 = r$is_busy_with$0;
+    $12 = f$is_busy_with(v$b, v$g);
     if (!$12) goto L5;
     $13 = place("this cannot grow or shrink while going through it"); $14 = (int32_t)sizeof "this cannot grow or shrink while going through it" - 1;
     f$wrong($13, $14);
@@ -38047,10 +39602,10 @@ static void f$will_resize(int32_t v$g)
     $15 = do_lt($8, $9);
     if ($15) goto L3;
     L4:;
-    return;
+    return ;
 }
 
-static void f$is_busy_with(int32_t v$b, int32_t v$g)
+static int32_t f$is_busy_with(int32_t v$b, int32_t v$g)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -38067,7 +39622,7 @@ static void f$is_busy_with(int32_t v$b, int32_t v$g)
     int32_t $13 = 0;
     int32_t $14 = 0;
     int32_t v$kind = 0;
-    check(v$b, n$blocks, "blocks", 8407);
+    check(v$b, n$blocks, "blocks", 8680);
     $1 = at$blocks$kind(v$b);
     v$kind = do_mov($1);
     $2 = do_eq(v$kind, (8));
@@ -38083,7 +39638,7 @@ static void f$is_busy_with(int32_t v$b, int32_t v$g)
     L2:;
     $7 = do_mov($5);
     if (!$7) goto L3;
-    check(v$b, n$blocks, "blocks", 8408);
+    check(v$b, n$blocks, "blocks", 8681);
     $8 = at$blocks$n2(v$b);
     $9 = do_eq($8, v$g);
     $10 = do_mov($9);
@@ -38091,7 +39646,7 @@ static void f$is_busy_with(int32_t v$b, int32_t v$g)
     $11 = do_eq(v$kind, (12));
     $12 = do_mov($11);
     if (!$12) goto L5;
-    check(v$b, n$blocks, "blocks", 8408);
+    check(v$b, n$blocks, "blocks", 8681);
     $13 = at$blocks$n3(v$b);
     $14 = do_eq($13, v$g);
     $12 = do_mov($14);
@@ -38100,7 +39655,7 @@ static void f$is_busy_with(int32_t v$b, int32_t v$g)
     L4:;
     $7 = do_mov($10);
     L3:;
-    r$is_busy_with$0 = $7; return;
+    return $7;
 }
 
 static void f$note_call(int32_t v$f)
@@ -38144,7 +39699,7 @@ static void f$note_call(int32_t v$f)
     if (!$4) goto L2;
     L1:;
     v$b = do_mov($1);
-    check(v$b, n$blocks, "blocks", 8413);
+    check(v$b, n$blocks, "blocks", 8686);
     $5 = at$blocks$kind(v$b);
     v$kind = do_mov($5);
     $6 = do_eq(v$kind, (8));
@@ -38160,28 +39715,28 @@ static void f$note_call(int32_t v$f)
     L4:;
     $11 = do_mov($9);
     if (!$11) goto L5;
-    check(v$b, n$blocks, "blocks", 8414);
+    check(v$b, n$blocks, "blocks", 8687);
     $12 = at$blocks$n2(v$b);
     $13 = do_le((0), $12);
     $11 = do_mov($13);
     L5:;
     if (!$11) goto L6;
-    check(v$b, n$blocks, "blocks", 8415);
+    check(v$b, n$blocks, "blocks", 8688);
     $14 = at$blocks$n2(v$b);
     $15 = at$my$at((0));
     $16 = do_mov(v$f);
     $17 = do_mov($14);
     $18 = do_mov($15);
-    full(1, n$calls_in_loops, room$calls_in_loops, "calls_in_loops", 8415); at$calls_in_loops$function(n$calls_in_loops) = $16; at$calls_in_loops$group(n$calls_in_loops) = $17; at$calls_in_loops$word(n$calls_in_loops) = $18; n$calls_in_loops++;
+    full(1, n$calls_in_loops, room$calls_in_loops, "calls_in_loops", 8688); at$calls_in_loops$function(n$calls_in_loops) = $16; at$calls_in_loops$group(n$calls_in_loops) = $17; at$calls_in_loops$word(n$calls_in_loops) = $18; n$calls_in_loops++;
     $19 = do_eq(v$kind, (12));
     if (!$19) goto L7;
-    check(v$b, n$blocks, "blocks", 8416);
+    check(v$b, n$blocks, "blocks", 8689);
     $20 = at$blocks$n3(v$b);
     $21 = at$my$at((0));
     $22 = do_mov(v$f);
     $23 = do_mov($20);
     $24 = do_mov($21);
-    full(1, n$calls_in_loops, room$calls_in_loops, "calls_in_loops", 8416); at$calls_in_loops$function(n$calls_in_loops) = $22; at$calls_in_loops$group(n$calls_in_loops) = $23; at$calls_in_loops$word(n$calls_in_loops) = $24; n$calls_in_loops++;
+    full(1, n$calls_in_loops, room$calls_in_loops, "calls_in_loops", 8689); at$calls_in_loops$function(n$calls_in_loops) = $22; at$calls_in_loops$group(n$calls_in_loops) = $23; at$calls_in_loops$word(n$calls_in_loops) = $24; n$calls_in_loops++;
     L7:;
     L6:;
     $1 = do_add($1, (1));
@@ -38194,9 +39749,9 @@ static void f$note_call(int32_t v$f)
     $28 = at$my$at((0));
     $29 = do_mov(v$f);
     $30 = do_mov($28);
-    full(1, n$asked_for_all, room$asked_for_all, "asked_for_all", 8419); at$asked_for_all$from(n$asked_for_all) = $29; at$asked_for_all$to(n$asked_for_all) = $30; n$asked_for_all++;
+    full(1, n$asked_for_all, room$asked_for_all, "asked_for_all", 8692); at$asked_for_all$from(n$asked_for_all) = $29; at$asked_for_all$to(n$asked_for_all) = $30; n$asked_for_all++;
     L8:;
-    return;
+    return ;
 }
 
 static void f$will_shrink(int32_t v$g)
@@ -38208,8 +39763,8 @@ static void f$will_shrink(int32_t v$g)
     $1 = at$my$function((0));
     $2 = do_mov($1);
     $3 = do_mov(v$g);
-    full(1, n$shrinkings, room$shrinkings, "shrinkings", 8424); at$shrinkings$function(n$shrinkings) = $2; at$shrinkings$group(n$shrinkings) = $3; n$shrinkings++;
-    return;
+    full(1, n$shrinkings, room$shrinkings, "shrinkings", 8697); at$shrinkings$function(n$shrinkings) = $2; at$shrinkings$group(n$shrinkings) = $3; n$shrinkings++;
+    return ;
 }
 
 static void f$mark_callers(void)
@@ -38243,17 +39798,17 @@ static void f$mark_callers(void)
     v$call$to = at$calls$to($2);
     v$f = do_mov(v$call$from);
     v$other = do_mov(v$call$to);
-    check(v$other, n$functions, "functions", 8435);
+    check(v$other, n$functions, "functions", 8708);
     $5 = at$functions$mark(v$other);
     $6 = do_mov($5);
     if (!$6) goto L6;
-    check(v$f, n$functions, "functions", 8435);
+    check(v$f, n$functions, "functions", 8708);
     $7 = at$functions$mark(v$f);
     $8 = do_not($7);
     $6 = do_mov($8);
     L6:;
     if (!$6) goto L7;
-    check(v$f, n$functions, "functions", 8436);
+    check(v$f, n$functions, "functions", 8709);
     at$functions$mark(v$f) = (1);
     v$changed = do_mov((1));
     L7:;
@@ -38265,9 +39820,16 @@ static void f$mark_callers(void)
     L5:;
     goto L1;
     L2:;
-    return;
+    return ;
 }
 
+static void w$450(int32_t from$, int32_t to$, const void *all$)
+{
+    const int32_t *given$ = all$; (void)given$;
+    for (int32_t i$ = from$; i$ < to$; i$++) { const int32_t $6 = i$;
+    at$functions$mark($6) = (0);
+    }
+}
 static void f$stories_stay_while_they_move(void)
 {
     int32_t $1 = 0;
@@ -38311,9 +39873,8 @@ static void f$stories_stay_while_they_move(void)
     $4 = n$complaint;
     $5 = do_eq($4, (0));
     if (!$5) goto L2;
-    for (int32_t i$ = 0, all$ = n$functions; i$ < all$; i$++) { $6 = i$;
-    at$functions$mark($6) = (0);
-    L4:; }
+    { static int64_t took$; const int32_t given$[] = {0}; each_row_(w$450, given$, n$functions, 1, &took$); }
+    
     $7 = do_mov((0));
     $8 = n$shrinkings;
     $9 = do_lt($7, $8);
@@ -38324,7 +39885,7 @@ static void f$stories_stay_while_they_move(void)
     $10 = do_eq(v$one$group, v$story$group);
     if (!$10) goto L6;
     v$f = do_mov(v$one$function);
-    check(v$f, n$functions, "functions", 8448);
+    check(v$f, n$functions, "functions", 8721);
     at$functions$mark(v$f) = (1);
     L6:;
     $7 = do_add($7, (1));
@@ -38334,15 +39895,15 @@ static void f$stories_stay_while_they_move(void)
     L7:;
     f$mark_callers();
     v$f = do_mov(v$story$function);
-    check(v$f, n$functions, "functions", 8452);
+    check(v$f, n$functions, "functions", 8725);
     $13 = at$functions$mark(v$f);
     if (!$13) goto L8;
     $14 = place("this removes from its own stories while they move. Let update() do that"); $15 = (int32_t)sizeof "this removes from its own stories while they move. Let update() do that" - 1;
     f$wrong($14, $15);
-    check(v$f, n$functions, "functions", 8454);
+    check(v$f, n$functions, "functions", 8727);
     $16 = at$functions$at(v$f);
     v$word = do_mov($16);
-    check(v$word, n$tokens, "tokens", 8455);
+    check(v$word, n$tokens, "tokens", 8728);
     $17 = at$tokens$line(v$word);
     at$my$trouble_line((0)) = $17;
     L8:;
@@ -38352,9 +39913,16 @@ static void f$stories_stay_while_they_move(void)
     $19 = do_lt($1, $18);
     if ($19) goto L1;
     L3:;
-    return;
+    return ;
 }
 
+static void w$451(int32_t from$, int32_t to$, const void *all$)
+{
+    const int32_t *given$ = all$; (void)given$;
+    for (int32_t i$ = from$; i$ < to$; i$++) { const int32_t $18 = i$;
+    at$functions$mark($18) = (0);
+    }
+}
 static void f$nobody_resizes_in_loops(void)
 {
     int32_t $1 = 0;
@@ -38450,9 +40018,8 @@ static void f$nobody_resizes_in_loops(void)
     $17 = do_mov(v$changed);
     L9:;
     if (!$17) goto L10;
-    for (int32_t i$ = 0, all$ = n$functions; i$ < all$; i$++) { $18 = i$;
-    at$functions$mark($18) = (0);
-    L11:; }
+    { static int64_t took$; const int32_t given$[] = {0}; each_row_(w$451, given$, n$functions, 1, &took$); }
+    
     $19 = do_mov((0));
     $20 = n$size_changes;
     $21 = do_lt($19, $20);
@@ -38463,7 +40030,7 @@ static void f$nobody_resizes_in_loops(void)
     $22 = do_eq(v$one$group, v$g);
     if (!$22) goto L13;
     v$f = do_mov(v$one$function);
-    check(v$f, n$functions, "functions", 8471);
+    check(v$f, n$functions, "functions", 8744);
     at$functions$mark(v$f) = (1);
     L13:;
     $19 = do_add($19, (1));
@@ -38490,12 +40057,12 @@ static void f$nobody_resizes_in_loops(void)
     if (!$29) goto L16;
     v$f = do_mov(v$one$function);
     v$word = do_mov(v$one$word);
-    check(v$f, n$functions, "functions", 8477);
+    check(v$f, n$functions, "functions", 8750);
     $32 = at$functions$mark(v$f);
     if (!$32) goto L19;
     $33 = place("something is going through a memory here, and this function lets that same memory grow or shrink"); $34 = (int32_t)sizeof "something is going through a memory here, and this function lets that same memory grow or shrink" - 1;
     f$wrong($33, $34);
-    check(v$word, n$tokens, "tokens", 8479);
+    check(v$word, n$tokens, "tokens", 8752);
     $35 = at$tokens$line(v$word);
     at$my$trouble_line((0)) = $35;
     L19:;
@@ -38510,9 +40077,16 @@ static void f$nobody_resizes_in_loops(void)
     $38 = do_lt($1, $2);
     if ($38) goto L1;
     L2:;
-    return;
+    return ;
 }
 
+static void w$452(int32_t from$, int32_t to$, const void *all$)
+{
+    const int32_t *given$ = all$; (void)given$;
+    for (int32_t i$ = from$; i$ < to$; i$++) { const int32_t $3 = i$;
+    at$functions$mark($3) = (0);
+    }
+}
 static void f$nobody_looks_for_all(void)
 {
     int32_t $1 = 0;
@@ -38541,16 +40115,15 @@ static void f$nobody_looks_for_all(void)
     $1 = n$asked_for_all;
     $2 = do_lt((0), $1);
     if (!$2) goto L1;
-    for (int32_t i$ = 0, all$ = n$functions; i$ < all$; i$++) { $3 = i$;
-    at$functions$mark($3) = (0);
-    L2:; }
+    { static int64_t took$; const int32_t given$[] = {0}; each_row_(w$452, given$, n$functions, 1, &took$); }
+    
     $4 = do_mov((0));
     $5 = n$looks;
     $6 = do_lt($4, $5);
     if (!$6) goto L5;
     L3:;
     v$f = at$looks($4);
-    check(v$f, n$functions, "functions", 8490);
+    check(v$f, n$functions, "functions", 8763);
     at$functions$mark(v$f) = (1);
     L4:;
     $4 = do_add($4, (1));
@@ -38571,12 +40144,12 @@ static void f$nobody_looks_for_all(void)
     if (!$13) goto L7;
     v$f = do_mov(v$one$from);
     v$word = do_mov(v$one$to);
-    check(v$f, n$functions, "functions", 8495);
+    check(v$f, n$functions, "functions", 8768);
     $14 = at$functions$mark(v$f);
     if (!$14) goto L9;
     $15 = place("this function uses memory, so it cannot run on many at once. Use each"); $16 = (int32_t)sizeof "this function uses memory, so it cannot run on many at once. Use each" - 1;
     f$wrong($15, $16);
-    check(v$word, n$tokens, "tokens", 8497);
+    check(v$word, n$tokens, "tokens", 8770);
     $17 = at$tokens$line(v$word);
     at$my$trouble_line((0)) = $17;
     L9:;
@@ -38587,7 +40160,7 @@ static void f$nobody_looks_for_all(void)
     if ($19) goto L6;
     L8:;
     L1:;
-    return;
+    return ;
 }
 
 static void f$note_look(int32_t v$g, int32_t v$is_change)
@@ -38617,7 +40190,7 @@ static void f$note_look(int32_t v$g, int32_t v$is_change)
     v$is_new = do_mov((1));
     $3 = do_le((0), v$last);
     if (!$3) goto L1;
-    check(v$last, n$looks, "looks", 8507);
+    check(v$last, n$looks, "looks", 8780);
     $4 = at$looks(v$last);
     $5 = at$my$function((0));
     $6 = do_ne($4, $5);
@@ -38625,7 +40198,7 @@ static void f$note_look(int32_t v$g, int32_t v$is_change)
     L1:;
     if (!v$is_new) goto L2;
     $7 = at$my$function((0));
-    full(1, n$looks, room$looks, "looks", 8508); at$looks(n$looks) = $7; n$looks++;
+    full(1, n$looks, room$looks, "looks", 8781); at$looks(n$looks) = $7; n$looks++;
     L2:;
     $8 = at$my$each_group((0));
     $9 = do_le((0), $8);
@@ -38647,9 +40220,9 @@ static void f$note_look(int32_t v$g, int32_t v$is_change)
     $15 = do_mov($17);
     L5:;
     if (!$15) goto L6;
-    full(1, n$looked_at, room$looked_at, "looked_at", 8509); at$looked_at(n$looked_at) = v$g; n$looked_at++;
+    full(1, n$looked_at, room$looked_at, "looked_at", 8782); at$looked_at(n$looked_at) = v$g; n$looked_at++;
     L6:;
-    return;
+    return ;
 }
 
 static void f$end_checks_of_each(void)
@@ -38700,10 +40273,10 @@ static void f$end_checks_of_each(void)
     L3:;
     n$spilled_in = (0);
     n$looked_at = (0);
-    return;
+    return ;
 }
 
-static void f$is_too_big(int32_t v$t)
+static int32_t f$is_too_big(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -38722,17 +40295,17 @@ static void f$is_too_big(int32_t v$t)
     int32_t v$start = 0;
     int32_t v$front = 0;
     int32_t v$last = 0;
-    check(v$t, n$tokens, "tokens", 8523);
+    check(v$t, n$tokens, "tokens", 8796);
     $1 = at$tokens$length(v$t);
     v$length = do_mov($1);
     $2 = do_lt((10), v$length);
     v$out_of = do_mov($2);
     $3 = do_eq(v$length, (10));
     if (!$3) goto L1;
-    check(v$t, n$tokens, "tokens", 8526);
+    check(v$t, n$tokens, "tokens", 8799);
     $4 = at$tokens$start(v$t);
     v$start = do_mov($4);
-    f$digits_from(v$start, (9)); $5 = r$digits_from$0;
+    $5 = f$digits_from(v$start, (9));
     v$front = do_mov($5);
     $6 = do_add(v$start, (9));
     v$last = do_mov($6);
@@ -38742,7 +40315,7 @@ static void f$is_too_big(int32_t v$t)
     $9 = do_eq(v$front, (214748364));
     $10 = do_mov($9);
     if (!$10) goto L3;
-    check(v$last, n$source, "source", 8529);
+    check(v$last, n$source, "source", 8802);
     $11 = at$source(v$last);
     $12 = do_lt((55), $11);
     $10 = do_mov($12);
@@ -38751,10 +40324,10 @@ static void f$is_too_big(int32_t v$t)
     L2:;
     v$out_of = do_mov($8);
     L1:;
-    r$is_too_big$0 = v$out_of; return;
+    return v$out_of;
 }
 
-static void f$is_nothing(int32_t v$v)
+static int32_t f$is_nothing(int32_t v$v)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -38773,12 +40346,12 @@ static void f$is_nothing(int32_t v$v)
     int32_t v$out_of = 0;
     int32_t v$k = 0;
     int32_t v$i = 0;
-    check(v$v, n$values, "values", 8535);
+    check(v$v, n$values, "values", 8808);
     $1 = at$values$form(v$v);
     $2 = do_eq($1, (3));
     $3 = do_mov($2);
     if (!$3) goto L1;
-    check(v$v, n$values, "values", 8535);
+    check(v$v, n$values, "values", 8808);
     $4 = at$values$type(v$v);
     $5 = do_eq($4, (1));
     $3 = do_mov($5);
@@ -38786,18 +40359,18 @@ static void f$is_nothing(int32_t v$v)
     v$out_of = do_mov($3);
     if (!v$out_of) goto L2;
     $6 = do_mov((0));
-    check(v$v, n$values, "values", 8536);
+    check(v$v, n$values, "values", 8809);
     $8 = at$values$n2(v$v);
     $7 = do_mov($8);
     $9 = do_lt($6, $7);
     if (!$9) goto L4;
     L3:;
     v$k = do_mov($6);
-    check(v$v, n$values, "values", 8537);
+    check(v$v, n$values, "values", 8810);
     $10 = at$values$n1(v$v);
     $11 = do_add($10, v$k);
     v$i = do_mov($11);
-    check(v$i, n$source, "source", 8538);
+    check(v$i, n$source, "source", 8811);
     $12 = at$source(v$i);
     $13 = do_ne($12, (48));
     if (!$13) goto L5;
@@ -38808,7 +40381,7 @@ static void f$is_nothing(int32_t v$v)
     if ($14) goto L3;
     L4:;
     L2:;
-    r$is_nothing$0 = v$out_of; return;
+    return v$out_of;
 }
 
 static void f$check_known_row(int32_t v$g, int32_t v$start, int32_t v$length, int32_t v$is_minus)
@@ -38837,32 +40410,32 @@ static void f$check_known_row(int32_t v$g, int32_t v$start, int32_t v$length, in
     int32_t $22 = 0;
     int32_t $23 = 0;
     int32_t v$many = 0;
-    check(v$g, n$groups, "groups", 8545);
+    check(v$g, n$groups, "groups", 8818);
     $1 = at$groups$rows(v$g);
     v$many = do_mov($1);
-    check(v$g, n$groups, "groups", 8546);
+    check(v$g, n$groups, "groups", 8819);
     $2 = at$groups$many_length(v$g);
     $3 = do_lt((0), $2);
     $4 = do_mov($3);
     if (!$4) goto L1;
-    check(v$g, n$groups, "groups", 8546);
+    check(v$g, n$groups, "groups", 8819);
     $5 = at$groups$is_room(v$g);
     $6 = do_not($5);
     $4 = do_mov($6);
     L1:;
     $7 = do_mov($4);
     if (!$7) goto L2;
-    check(v$g, n$groups, "groups", 8546);
+    check(v$g, n$groups, "groups", 8819);
     $8 = at$groups$is_single(v$g);
     $9 = do_not($8);
     $7 = do_mov($9);
     L2:;
     if (!$7) goto L3;
-    check(v$g, n$groups, "groups", 8546);
+    check(v$g, n$groups, "groups", 8819);
     $10 = at$groups$many_start(v$g);
-    check(v$g, n$groups, "groups", 8546);
+    check(v$g, n$groups, "groups", 8819);
     $11 = at$groups$many_length(v$g);
-    f$digits_from($10, $11); $12 = r$digits_from$0;
+    $12 = f$digits_from($10, $11);
     v$many = do_mov($12);
     L3:;
     $13 = do_lt((0), v$many);
@@ -38879,7 +40452,7 @@ static void f$check_known_row(int32_t v$g, int32_t v$start, int32_t v$length, in
     $18 = n$complaint;
     $19 = do_eq($18, (0));
     if (!$19) goto L7;
-    f$digits_from(v$start, v$length); $20 = r$digits_from$0;
+    $20 = f$digits_from(v$start, v$length);
     $21 = do_le(v$many, $20);
     if (!$21) goto L8;
     $22 = place("there are not so many of these. The first one is 0"); $23 = (int32_t)sizeof "there are not so many of these. The first one is 0" - 1;
@@ -38887,7 +40460,7 @@ static void f$check_known_row(int32_t v$g, int32_t v$start, int32_t v$length, in
     L8:;
     L7:;
     L4:;
-    return;
+    return ;
 }
 
 static void f$check_group(int32_t v$g)
@@ -38931,23 +40504,23 @@ static void f$check_group(int32_t v$g)
     int32_t v$good = 0;
     int32_t v$k = 0;
     int32_t v$n = 0;
-    check(v$g, n$groups, "groups", 8556);
+    check(v$g, n$groups, "groups", 8829);
     $1 = at$groups$type(v$g);
     v$type = do_mov($1);
-    check(v$g, n$groups, "groups", 8557);
+    check(v$g, n$groups, "groups", 8830);
     $2 = at$groups$near_length(v$g);
     $3 = do_lt((0), $2);
     if (!$3) goto L1;
-    check(v$g, n$groups, "groups", 8558);
+    check(v$g, n$groups, "groups", 8831);
     $4 = at$groups$near_start(v$g);
-    check(v$g, n$groups, "groups", 8558);
+    check(v$g, n$groups, "groups", 8831);
     $5 = at$groups$near_length(v$g);
-    f$field_at(v$type, $4, $5); $6 = r$field_at$0;
+    $6 = f$field_at(v$type, $4, $5);
     v$f = do_mov($6);
     $7 = do_le((0), v$f);
     v$good = do_mov($7);
     if (!v$good) goto L2;
-    check(v$f, n$fields, "fields", 8560);
+    check(v$f, n$fields, "fields", 8833);
     $8 = at$fields$type(v$f);
     $9 = do_eq($8, (10));
     v$good = do_mov($9);
@@ -38958,12 +40531,12 @@ static void f$check_group(int32_t v$g)
     f$wrong($11, $12);
     L3:;
     L1:;
-    check(v$g, n$groups, "groups", 8563);
+    check(v$g, n$groups, "groups", 8836);
     $13 = at$groups$names(v$g);
     $14 = do_lt((0), $13);
     $15 = do_mov($14);
     if (!$15) goto L4;
-    check(v$g, n$groups, "groups", 8563);
+    check(v$g, n$groups, "groups", 8836);
     $16 = at$groups$is_single(v$g);
     $15 = do_mov($16);
     L4:;
@@ -38972,27 +40545,27 @@ static void f$check_group(int32_t v$g)
     f$wrong($17, $18);
     L5:;
     $19 = do_mov((0));
-    check(v$g, n$groups, "groups", 8564);
+    check(v$g, n$groups, "groups", 8837);
     $21 = at$groups$names(v$g);
     $20 = do_mov($21);
     $22 = do_lt($19, $20);
     if (!$22) goto L7;
     L6:;
     v$k = do_mov($19);
-    check(v$g, n$groups, "groups", 8565);
+    check(v$g, n$groups, "groups", 8838);
     $23 = at$groups$names_first(v$g);
     $24 = do_add($23, v$k);
     v$n = do_mov($24);
-    check(v$n, n$names_by, "names_by", 8566);
+    check(v$n, n$names_by, "names_by", 8839);
     $25 = at$names_by$start(v$n);
-    check(v$n, n$names_by, "names_by", 8566);
+    check(v$n, n$names_by, "names_by", 8839);
     $26 = at$names_by$length(v$n);
-    f$field_at(v$type, $25, $26); $27 = r$field_at$0;
+    $27 = f$field_at(v$type, $25, $26);
     v$f = do_mov($27);
     $28 = do_le((0), v$f);
     v$good = do_mov($28);
     if (!v$good) goto L8;
-    check(v$f, n$fields, "fields", 8568);
+    check(v$f, n$fields, "fields", 8841);
     $29 = at$fields$type(v$f);
     $30 = do_eq($29, (1));
     v$good = do_mov($30);
@@ -39006,10 +40579,10 @@ static void f$check_group(int32_t v$g)
     $34 = do_lt($19, $20);
     if ($34) goto L6;
     L7:;
-    return;
+    return ;
 }
 
-static void f$is_announced(int32_t v$owner, int32_t v$shape_wanted)
+static int32_t f$is_announced(int32_t v$owner, int32_t v$shape_wanted)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -39068,28 +40641,28 @@ static void f$is_announced(int32_t v$owner, int32_t v$shape_wanted)
     $4 = do_ne(v$one$kind, (5));
     if (!$4) goto L2;
     $5 = place("file"); $6 = (int32_t)sizeof "file" - 1;
-    f$is_token(v$i, $5, $6); $7 = r$is_token$0;
+    $7 = f$is_token(v$i, $5, $6);
     $8 = do_mov($7);
     if (!$8) goto L4;
     $9 = do_add(v$i, (1));
-    f$is_name_token($9); $10 = r$is_name_token$0;
+    $10 = f$is_name_token($9);
     $8 = do_mov($10);
     L4:;
     $11 = do_mov($8);
     if (!$11) goto L5;
     $12 = do_add(v$i, (2));
     $13 = place(""); $14 = (int32_t)sizeof "" - 1;
-    f$is_token($12, $13, $14); $15 = r$is_token$0;
+    $15 = f$is_token($12, $13, $14);
     $11 = do_mov($15);
     L5:;
     if (!$11) goto L6;
     $16 = do_add(v$i, (1));
     v$t = do_mov($16);
-    check(v$t, n$tokens, "tokens", 8580);
+    check(v$t, n$tokens, "tokens", 8853);
     $17 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 8580);
+    check(v$t, n$tokens, "tokens", 8853);
     $18 = at$tokens$length(v$t);
-    f$file_called($17, $18); $19 = r$file_called$0;
+    $19 = f$file_called($17, $18);
     v$file = do_mov($19);
     L6:;
     $20 = do_add(v$i, (1));
@@ -39098,19 +40671,19 @@ static void f$is_announced(int32_t v$owner, int32_t v$shape_wanted)
     $22 = do_mov($21);
     if (!$22) goto L7;
     $23 = place("announce"); $24 = (int32_t)sizeof "announce" - 1;
-    f$is_token(v$i, $23, $24); $25 = r$is_token$0;
+    $25 = f$is_token(v$i, $23, $24);
     $22 = do_mov($25);
     L7:;
     if (!$22) goto L8;
-    check(v$t, n$tokens, "tokens", 8583);
+    check(v$t, n$tokens, "tokens", 8856);
     $26 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 8583);
+    check(v$t, n$tokens, "tokens", 8856);
     $27 = at$tokens$length(v$t);
-    check(v$s, n$shapes, "shapes", 8583);
+    check(v$s, n$shapes, "shapes", 8856);
     $28 = at$shapes$start(v$s);
-    check(v$s, n$shapes, "shapes", 8583);
+    check(v$s, n$shapes, "shapes", 8856);
     $29 = at$shapes$length(v$s);
-    f$same($26, $27, $28, $29); $30 = r$same$0;
+    $30 = f$same($26, $27, $28, $29);
     if (!$30) goto L9;
     v$found = do_mov((1));
     L9:;
@@ -39121,7 +40694,7 @@ static void f$is_announced(int32_t v$owner, int32_t v$shape_wanted)
     $32 = do_lt($1, $31);
     if ($32) goto L1;
     L3:;
-    r$is_announced$0 = v$found; return;
+    return v$found;
 }
 
 static void f$everybody_has_a_turn(void)
@@ -39319,12 +40892,12 @@ static void f$everybody_has_a_turn(void)
     v$one$shape = at$stories$shape($18);
     v$one$told = at$stories$told($18);
     v$f = do_mov(v$one$function);
-    check(v$f, n$functions, "functions", 8603);
+    check(v$f, n$functions, "functions", 8876);
     $21 = at$functions$file(v$f);
     $22 = do_eq($21, v$owner);
     if (!$22) goto L12;
     v$talks = do_mov((1));
-    check(v$f, n$functions, "functions", 8605);
+    check(v$f, n$functions, "functions", 8878);
     $23 = at$functions$at(v$f);
     v$at_word = do_mov($23);
     L12:;
@@ -39344,7 +40917,7 @@ static void f$everybody_has_a_turn(void)
     $29 = do_not(v$one$is_told);
     if (!$29) goto L14;
     v$g = do_mov(v$one$group);
-    check(v$g, n$groups, "groups", 8610);
+    check(v$g, n$groups, "groups", 8883);
     $30 = at$groups$file(v$g);
     $31 = do_eq($30, v$owner);
     if (!$31) goto L16;
@@ -39374,23 +40947,23 @@ static void f$everybody_has_a_turn(void)
     $40 = do_not(v$one$is_told);
     if (!$40) goto L20;
     v$g = do_mov(v$one$group);
-    check(v$g, n$groups, "groups", 8616);
+    check(v$g, n$groups, "groups", 8889);
     $41 = at$groups$type(v$g);
     $42 = do_sub($41, (10));
     v$i = do_mov($42);
-    check(v$g, n$groups, "groups", 8617);
+    check(v$g, n$groups, "groups", 8890);
     $43 = at$groups$file(v$g);
     $44 = do_eq($43, v$owner);
     $45 = do_mov($44);
     if (!$45) goto L22;
-    f$is_announced(v$owner, v$i); $46 = r$is_announced$0;
+    $46 = f$is_announced(v$owner, v$i);
     $47 = do_not($46);
     $45 = do_mov($47);
     L22:;
     if (!$45) goto L23;
     $48 = place("somebody listens to this, but the file never announces it"); $49 = (int32_t)sizeof "somebody listens to this, but the file never announces it" - 1;
     f$wrong($48, $49);
-    check(v$owner, n$files, "files", 8619);
+    check(v$owner, n$files, "files", 8892);
     $50 = at$files$line(v$owner);
     $51 = do_add($50, (1));
     at$my$trouble_line((0)) = $51;
@@ -39430,7 +41003,7 @@ static void f$everybody_has_a_turn(void)
     $58 = do_mov($59);
     L27:;
     if (!$58) goto L25;
-    inside_part(v$one$short, v$one$short_length, n$source, "source", 8623); $60 = place(m$source + v$one$short); $61 = v$one$short_length;
+    inside_part(v$one$short, v$one$short_length, n$source, "source", 8896); $60 = place(m$source + v$one$short); $61 = v$one$short_length;
     $62 = place("update"); $63 = (int32_t)sizeof "update" - 1;
     $64 = do_sametext($60, $61, $62, $63);
     if (!$64) goto L28;
@@ -39454,33 +41027,33 @@ static void f$everybody_has_a_turn(void)
     v$one$line = at$tokens$line($67);
     v$i = do_mov($67);
     $70 = place("."); $71 = (int32_t)sizeof "." - 1;
-    f$is_token(v$i, $70, $71); $72 = r$is_token$0;
+    $72 = f$is_token(v$i, $70, $71);
     $73 = do_mov($72);
     if (!$73) goto L32;
     $74 = do_add(v$i, (1));
     $75 = place("update"); $76 = (int32_t)sizeof "update" - 1;
-    f$is_token($74, $75, $76); $77 = r$is_token$0;
+    $77 = f$is_token($74, $75, $76);
     $73 = do_mov($77);
     L32:;
     $78 = do_mov($73);
     if (!$78) goto L33;
     $79 = do_add(v$i, (2));
     $80 = place("("); $81 = (int32_t)sizeof "(" - 1;
-    f$is_token($79, $80, $81); $82 = r$is_token$0;
+    $82 = f$is_token($79, $80, $81);
     $78 = do_mov($82);
     L33:;
     if (!$78) goto L34;
     $83 = do_sub(v$i, (1));
     v$before = do_mov($83);
-    check(v$before, n$tokens, "tokens", 8629);
+    check(v$before, n$tokens, "tokens", 8902);
     $84 = at$tokens$start(v$before);
-    check(v$before, n$tokens, "tokens", 8629);
+    check(v$before, n$tokens, "tokens", 8902);
     $85 = at$tokens$length(v$before);
-    check(v$owner, n$files, "files", 8629);
+    check(v$owner, n$files, "files", 8902);
     $86 = at$files$start(v$owner);
-    check(v$owner, n$files, "files", 8629);
+    check(v$owner, n$files, "files", 8902);
     $87 = at$files$length(v$owner);
-    f$same($84, $85, $86, $87); $88 = r$same$0;
+    $88 = f$same($84, $85, $86, $87);
     if (!$88) goto L35;
     $89 = do_add(v$turns_given, (1));
     v$turns_given = do_mov($89);
@@ -39517,7 +41090,7 @@ static void f$everybody_has_a_turn(void)
     $99 = do_mov($101);
     L39:;
     if (!$99) goto L41;
-    check(v$at_word, n$tokens, "tokens", 8637);
+    check(v$at_word, n$tokens, "tokens", 8910);
     $103 = at$tokens$line(v$at_word);
     at$my$trouble_line((0)) = $103;
     L41:;
@@ -39527,7 +41100,7 @@ static void f$everybody_has_a_turn(void)
     $1 = do_add($1, (1));
     goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$may_wait(void)
@@ -39561,7 +41134,7 @@ static void f$may_wait(void)
     if (!$4) goto L2;
     L1:;
     v$b = do_mov($1);
-    check(v$b, n$blocks, "blocks", 8645);
+    check(v$b, n$blocks, "blocks", 8918);
     $5 = at$blocks$kind(v$b);
     v$kind = do_mov($5);
     $6 = do_eq(v$kind, (8));
@@ -39598,7 +41171,7 @@ static void f$may_wait(void)
     $20 = do_lt($1, $2);
     if ($20) goto L1;
     L2:;
-    return;
+    return ;
 }
 
 static void f$check_all(void)
@@ -39628,10 +41201,10 @@ static void f$check_all(void)
     if (!$5) goto L3;
     f$contracts_are_true();
     L3:;
-    return;
+    return ;
 }
 
-static void f$is_text_here(void)
+static int32_t f$is_text_here(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -39648,23 +41221,23 @@ static void f$is_text_here(void)
     int32_t v$found = 0;
     $1 = at$my$at((0));
     v$t = do_mov($1);
-    check(v$t, n$tokens, "tokens", 8660);
+    check(v$t, n$tokens, "tokens", 8933);
     $2 = at$tokens$start(v$t);
-    check(v$t, n$tokens, "tokens", 8660);
+    check(v$t, n$tokens, "tokens", 8933);
     $3 = at$tokens$length(v$t);
-    f$local_at($2, $3); $4 = r$local_at$0;
+    $4 = f$local_at($2, $3);
     v$mine = do_mov($4);
     $5 = place("part"); $6 = (int32_t)sizeof "part" - 1;
-    f$is_here($5, $6); $7 = r$is_here$0;
+    $7 = f$is_here($5, $6);
     v$found = do_mov($7);
     $8 = do_le((0), v$mine);
     if (!$8) goto L1;
-    check(v$mine, n$locals, "locals", 8662);
+    check(v$mine, n$locals, "locals", 8935);
     $9 = at$locals$type(v$mine);
     $10 = do_eq($9, (5));
     v$found = do_mov($10);
     L1:;
-    r$is_text_here$0 = v$found; return;
+    return v$found;
 }
 
 static void f$read_contract(void)
@@ -39749,17 +41322,17 @@ static void f$read_contract(void)
     $11 = at$my$at((0));
     $12 = do_mov($10);
     $13 = do_mov($11);
-    full(1, n$contracts, room$contracts, "contracts", 8699); at$contracts$from(n$contracts) = $12; at$contracts$to(n$contracts) = $13; n$contracts++;
+    full(1, n$contracts, room$contracts, "contracts", 8972); at$contracts$from(n$contracts) = $12; at$contracts$to(n$contracts) = $13; n$contracts++;
     f$forward();
     $14 = place("{"); $15 = (int32_t)sizeof "{" - 1;
     f$expect($14, $15);
     f$skip_lines();
     L4:;
     $16 = place("}"); $17 = (int32_t)sizeof "}" - 1;
-    f$is_here($16, $17); $18 = r$is_here$0;
+    $18 = f$is_here($16, $17);
     $19 = do_mov($18);
     if ($19) goto L6;
-    f$is_at_end(); $20 = r$is_at_end$0;
+    $20 = f$is_at_end();
     $19 = do_mov($20);
     L6:;
     $21 = do_mov($19);
@@ -39771,33 +41344,33 @@ static void f$read_contract(void)
     if ($21) goto L5;
     v$says = do_mov((0));
     $24 = place("shows"); $25 = (int32_t)sizeof "shows" - 1;
-    f$is_here($24, $25); $26 = r$is_here$0;
+    $26 = f$is_here($24, $25);
     if (!$26) goto L8;
     v$says = do_mov((1));
     L8:;
     $27 = place("told"); $28 = (int32_t)sizeof "told" - 1;
-    f$is_here($27, $28); $29 = r$is_here$0;
+    $29 = f$is_here($27, $28);
     if (!$29) goto L9;
     v$says = do_mov((2));
     L9:;
     $30 = place("announces"); $31 = (int32_t)sizeof "announces" - 1;
-    f$is_here($30, $31); $32 = r$is_here$0;
+    $32 = f$is_here($30, $31);
     if (!$32) goto L10;
     v$says = do_mov((3));
     L10:;
     $33 = place("uses"); $34 = (int32_t)sizeof "uses" - 1;
-    f$is_here($33, $34); $35 = r$is_here$0;
+    $35 = f$is_here($33, $34);
     if (!$35) goto L11;
     v$says = do_mov((4));
     L11:;
     $36 = place("promises"); $37 = (int32_t)sizeof "promises" - 1;
-    f$is_here($36, $37); $38 = r$is_here$0;
+    $38 = f$is_here($36, $37);
     if (!$38) goto L13;
     $39 = at$my$file((0));
     $40 = at$my$at((0));
     $41 = do_mov($39);
     $42 = do_mov($40);
-    full(1, n$contract_promises, room$contract_promises, "contract_promises", 8711); at$contract_promises$from(n$contract_promises) = $41; at$contract_promises$to(n$contract_promises) = $42; n$contract_promises++;
+    full(1, n$contract_promises, room$contract_promises, "contract_promises", 8984); at$contract_promises$from(n$contract_promises) = $41; at$contract_promises$to(n$contract_promises) = $42; n$contract_promises++;
     f$skip_line();
     goto L12;
     L13:;
@@ -39817,10 +41390,10 @@ static void f$read_contract(void)
     $49 = do_mov($47);
     $50 = do_mov(v$says);
     $51 = do_mov($48);
-    full(1, n$contract_words, room$contract_words, "contract_words", 8719); at$contract_words$from(n$contract_words) = $49; at$contract_words$says(n$contract_words) = $50; at$contract_words$word(n$contract_words) = $51; n$contract_words++;
+    full(1, n$contract_words, room$contract_words, "contract_words", 8992); at$contract_words$from(n$contract_words) = $49; at$contract_words$says(n$contract_words) = $50; at$contract_words$word(n$contract_words) = $51; n$contract_words++;
     f$forward();
     $52 = place(","); $53 = (int32_t)sizeof "," - 1;
-    f$is_here($52, $53); $54 = r$is_here$0;
+    $54 = f$is_here($52, $53);
     v$more = do_mov($54);
     goto L15;
     L16:;
@@ -39829,7 +41402,7 @@ static void f$read_contract(void)
     goto L4;
     L5:;
     f$forward();
-    return;
+    return ;
 }
 
 static void f$keep_contract(void)
@@ -39860,7 +41433,7 @@ static void f$keep_contract(void)
     at$my$at((0)) = v$one$to;
     at$my$line((0)) = (-1);
     f$keep_befores();
-    full(1, n$promised, room$promised, "promised", 8737); at$promised(n$promised) = v$one$to; n$promised++;
+    full(1, n$promised, room$promised, "promised", 9010); at$promised(n$promised) = v$one$to; n$promised++;
     L2:;
     $2 = do_add($2, (1));
     $7 = n$contract_promises;
@@ -39869,7 +41442,7 @@ static void f$keep_contract(void)
     L3:;
     at$my$at((0)) = v$back;
     at$my$line((0)) = (-1);
-    return;
+    return ;
 }
 
 static void f$note_reach(int32_t v$owner, int32_t v$word)
@@ -39907,12 +41480,12 @@ static void f$note_reach(int32_t v$owner, int32_t v$word)
     $11 = do_mov(v$owner);
     $12 = do_mov(v$word);
     $13 = do_mov($9);
-    full(1, n$reaches, room$reaches, "reaches", 8744); at$reaches$from(n$reaches) = $10; at$reaches$owner(n$reaches) = $11; at$reaches$word(n$reaches) = $12; at$reaches$line_word(n$reaches) = $13; n$reaches++;
+    full(1, n$reaches, room$reaches, "reaches", 9017); at$reaches$from(n$reaches) = $10; at$reaches$owner(n$reaches) = $11; at$reaches$word(n$reaches) = $12; at$reaches$line_word(n$reaches) = $13; n$reaches++;
     L3:;
-    return;
+    return ;
 }
 
-static void f$has_contract(int32_t v$file)
+static int32_t f$has_contract(int32_t v$file)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -39940,10 +41513,10 @@ static void f$has_contract(int32_t v$file)
     $6 = do_lt($1, $5);
     if ($6) goto L1;
     L3:;
-    r$has_contract$0 = v$found; return;
+    return v$found;
 }
 
-static void f$is_said(int32_t v$file, int32_t v$what, int32_t v$start, int32_t v$length)
+static int32_t f$is_said(int32_t v$file, int32_t v$what, int32_t v$start, int32_t v$length)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -39978,11 +41551,11 @@ static void f$is_said(int32_t v$file, int32_t v$what, int32_t v$start, int32_t v
     L4:;
     if (!$5) goto L2;
     v$word = do_mov(v$one$word);
-    check(v$word, n$tokens, "tokens", 8758);
+    check(v$word, n$tokens, "tokens", 9031);
     $7 = at$tokens$start(v$word);
-    check(v$word, n$tokens, "tokens", 8758);
+    check(v$word, n$tokens, "tokens", 9031);
     $8 = at$tokens$length(v$word);
-    f$same($7, $8, v$start, v$length); $9 = r$same$0;
+    $9 = f$same($7, $8, v$start, v$length);
     if (!$9) goto L5;
     v$found = do_mov((1));
     L5:;
@@ -39992,10 +41565,10 @@ static void f$is_said(int32_t v$file, int32_t v$what, int32_t v$start, int32_t v
     $11 = do_lt($1, $10);
     if ($11) goto L1;
     L3:;
-    r$is_said$0 = v$found; return;
+    return v$found;
 }
 
-static void f$is_turn_name(int32_t v$t)
+static int32_t f$is_turn_name(int32_t v$t)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -40017,32 +41590,32 @@ static void f$is_turn_name(int32_t v$t)
     int32_t $18 = 0;
     int32_t $19 = 0;
     $1 = place("update"); $2 = (int32_t)sizeof "update" - 1;
-    f$is_token(v$t, $1, $2); $3 = r$is_token$0;
+    $3 = f$is_token(v$t, $1, $2);
     $4 = do_mov($3);
     if ($4) goto L1;
     $5 = place("start"); $6 = (int32_t)sizeof "start" - 1;
-    f$is_token(v$t, $5, $6); $7 = r$is_token$0;
+    $7 = f$is_token(v$t, $5, $6);
     $4 = do_mov($7);
     L1:;
     $8 = do_mov($4);
     if ($8) goto L2;
     $9 = place("listen"); $10 = (int32_t)sizeof "listen" - 1;
-    f$is_token(v$t, $9, $10); $11 = r$is_token$0;
+    $11 = f$is_token(v$t, $9, $10);
     $8 = do_mov($11);
     L2:;
     $12 = do_mov($8);
     if ($12) goto L3;
     $13 = place("stepped"); $14 = (int32_t)sizeof "stepped" - 1;
-    f$is_token(v$t, $13, $14); $15 = r$is_token$0;
+    $15 = f$is_token(v$t, $13, $14);
     $12 = do_mov($15);
     L3:;
     $16 = do_mov($12);
     if ($16) goto L4;
     $17 = place("draw"); $18 = (int32_t)sizeof "draw" - 1;
-    f$is_token(v$t, $17, $18); $19 = r$is_token$0;
+    $19 = f$is_token(v$t, $17, $18);
     $16 = do_mov($19);
     L4:;
-    r$is_turn_name$0 = $16; return;
+    return $16;
 }
 
 static void f$contracts_are_true(void)
@@ -40215,24 +41788,24 @@ static void f$contracts_are_true(void)
     L4:;
     if (!$5) goto L2;
     v$word = do_mov(v$one$word);
-    f$has_contract(v$one$owner); $8 = r$has_contract$0;
+    $8 = f$has_contract(v$one$owner);
     $9 = do_mov($8);
     if (!$9) goto L5;
-    f$is_turn_name(v$word); $10 = r$is_turn_name$0;
+    $10 = f$is_turn_name(v$word);
     $11 = do_not($10);
     $9 = do_mov($11);
     L5:;
     if (!$9) goto L6;
-    check(v$word, n$tokens, "tokens", 8771);
+    check(v$word, n$tokens, "tokens", 9044);
     $12 = at$tokens$start(v$word);
-    check(v$word, n$tokens, "tokens", 8771);
+    check(v$word, n$tokens, "tokens", 9044);
     $13 = at$tokens$length(v$word);
-    f$is_said(v$one$owner, (1), $12, $13); $14 = r$is_said$0;
+    $14 = f$is_said(v$one$owner, (1), $12, $13);
     $15 = do_not($14);
     if (!$15) goto L7;
     $16 = place("the contract of that file does not show this, so only that file can use it"); $17 = (int32_t)sizeof "the contract of that file does not show this, so only that file can use it" - 1;
     f$wrong($16, $17);
-    check(v$word, n$tokens, "tokens", 8773);
+    check(v$word, n$tokens, "tokens", 9046);
     $18 = at$tokens$line(v$word);
     at$my$trouble_line((0)) = $18;
     L7:;
@@ -40260,7 +41833,7 @@ static void f$contracts_are_true(void)
     $25 = do_mov($27);
     L11:;
     if (!$25) goto L9;
-    f$has_contract(v$one$from); $28 = r$has_contract$0;
+    $28 = f$has_contract(v$one$from);
     if (!$28) goto L12;
     v$owner = do_mov(v$one$owner);
     $29 = do_lt(v$owner, (0));
@@ -40271,22 +41844,22 @@ static void f$contracts_are_true(void)
     $30 = do_eq(v$one$owner, (-2));
     if (!$30) goto L15;
     $31 = place("disk"); $32 = (int32_t)sizeof "disk" - 1;
-    f$says_word(v$one$from, $31, $32); $33 = r$says_word$0;
+    $33 = f$says_word(v$one$from, $31, $32);
     v$good = do_mov($33);
     goto L14;
     L15:;
     $34 = do_eq(v$one$owner, (-3));
     if (!$34) goto L16;
     $35 = place("C"); $36 = (int32_t)sizeof "C" - 1;
-    f$says_word(v$one$from, $35, $36); $37 = r$says_word$0;
+    $37 = f$says_word(v$one$from, $35, $36);
     v$good = do_mov($37);
     goto L14;
     L16:;
-    check(v$owner, n$files, "files", 8785);
+    check(v$owner, n$files, "files", 9058);
     $38 = at$files$start(v$owner);
-    check(v$owner, n$files, "files", 8785);
+    check(v$owner, n$files, "files", 9058);
     $39 = at$files$length(v$owner);
-    f$is_said(v$one$from, (4), $38, $39); $40 = r$is_said$0;
+    $40 = f$is_said(v$one$from, (4), $38, $39);
     v$good = do_mov($40);
     L14:;
     $41 = do_not(v$good);
@@ -40294,7 +41867,7 @@ static void f$contracts_are_true(void)
     $42 = place("this file uses something that is not in its contract. Say there: uses and the name of the file, or disk, or C"); $43 = (int32_t)sizeof "this file uses something that is not in its contract. Say there: uses and the name of the file, or disk, or C" - 1;
     f$wrong($42, $43);
     v$word = do_mov(v$one$line_word);
-    check(v$word, n$tokens, "tokens", 8790);
+    check(v$word, n$tokens, "tokens", 9063);
     $44 = at$tokens$line(v$word);
     at$my$trouble_line((0)) = $44;
     L17:;
@@ -40316,7 +41889,7 @@ static void f$contracts_are_true(void)
     $51 = do_eq($50, (0));
     if (!$51) goto L19;
     v$g = do_mov(v$one$group);
-    check(v$g, n$groups, "groups", 8796);
+    check(v$g, n$groups, "groups", 9069);
     $52 = at$groups$type(v$g);
     $53 = do_sub($52, (10));
     v$i = do_mov($53);
@@ -40324,18 +41897,18 @@ static void f$contracts_are_true(void)
     if (!v$one$is_told) goto L21;
     v$says = do_mov((2));
     L21:;
-    check(v$g, n$groups, "groups", 8799);
+    check(v$g, n$groups, "groups", 9072);
     $54 = at$groups$file(v$g);
-    f$has_contract($54); $55 = r$has_contract$0;
+    $55 = f$has_contract($54);
     $56 = do_mov($55);
     if (!$56) goto L22;
-    check(v$g, n$groups, "groups", 8799);
+    check(v$g, n$groups, "groups", 9072);
     $57 = at$groups$file(v$g);
-    check(v$i, n$shapes, "shapes", 8799);
+    check(v$i, n$shapes, "shapes", 9072);
     $58 = at$shapes$start(v$i);
-    check(v$i, n$shapes, "shapes", 8799);
+    check(v$i, n$shapes, "shapes", 9072);
     $59 = at$shapes$length(v$i);
-    f$is_said($57, v$says, $58, $59); $60 = r$is_said$0;
+    $60 = f$is_said($57, v$says, $58, $59);
     $61 = do_not($60);
     $56 = do_mov($61);
     L22:;
@@ -40355,12 +41928,12 @@ static void f$contracts_are_true(void)
     L26:;
     v$it$from = at$contracts$from($66);
     v$it$to = at$contracts$to($66);
-    check(v$g, n$groups, "groups", 8804);
+    check(v$g, n$groups, "groups", 9077);
     $69 = at$groups$file(v$g);
     $70 = do_eq(v$it$from, $69);
     if (!$70) goto L27;
     v$word = do_mov(v$it$to);
-    check(v$word, n$tokens, "tokens", 8806);
+    check(v$word, n$tokens, "tokens", 9079);
     $71 = at$tokens$line(v$word);
     at$my$trouble_line((0)) = $71;
     L27:;
@@ -40389,19 +41962,19 @@ static void f$contracts_are_true(void)
     if (!$80) goto L30;
     v$good = do_mov((0));
     v$word = do_mov(v$one$word);
-    check(v$word, n$tokens, "tokens", 8813);
+    check(v$word, n$tokens, "tokens", 9086);
     $81 = at$tokens$start(v$word);
     v$start = do_mov($81);
-    check(v$word, n$tokens, "tokens", 8814);
+    check(v$word, n$tokens, "tokens", 9087);
     $82 = at$tokens$length(v$word);
     v$length = do_mov($82);
     $83 = do_eq(v$one$says, (1));
     if (!$83) goto L33;
-    f$group_in(v$one$from, v$start, v$length); $84 = r$group_in$0;
+    $84 = f$group_in(v$one$from, v$start, v$length);
     $85 = do_le((0), $84);
     $86 = do_mov($85);
     if ($86) goto L34;
-    f$function_in(v$one$from, v$start, v$length); $87 = r$function_in$0;
+    $87 = f$function_in(v$one$from, v$start, v$length);
     $88 = do_le((0), $87);
     $86 = do_mov($88);
     L34:;
@@ -40429,7 +42002,7 @@ static void f$contracts_are_true(void)
     $95 = do_eq(v$it$owner, (-2));
     if (!$95) goto L41;
     $96 = place("disk"); $97 = (int32_t)sizeof "disk" - 1;
-    f$is_token(v$word, $96, $97); $98 = r$is_token$0;
+    $98 = f$is_token(v$word, $96, $97);
     if (!$98) goto L42;
     v$good = do_mov((1));
     L42:;
@@ -40438,17 +42011,17 @@ static void f$contracts_are_true(void)
     $99 = do_eq(v$it$owner, (-3));
     if (!$99) goto L43;
     $100 = place("C"); $101 = (int32_t)sizeof "C" - 1;
-    f$is_token(v$word, $100, $101); $102 = r$is_token$0;
+    $102 = f$is_token(v$word, $100, $101);
     if (!$102) goto L44;
     v$good = do_mov((1));
     L44:;
     goto L40;
     L43:;
-    check(v$owner, n$files, "files", 8824);
+    check(v$owner, n$files, "files", 9097);
     $103 = at$files$start(v$owner);
-    check(v$owner, n$files, "files", 8824);
+    check(v$owner, n$files, "files", 9097);
     $104 = at$files$length(v$owner);
-    f$same($103, $104, v$start, v$length); $105 = r$same$0;
+    $105 = f$same($103, $104, v$start, v$length);
     if (!$105) goto L45;
     v$good = do_mov((1));
     L45:;
@@ -40472,20 +42045,20 @@ static void f$contracts_are_true(void)
     $112 = do_eq(v$it$is_told, $111);
     if (!$112) goto L47;
     v$g = do_mov(v$it$group);
-    check(v$g, n$groups, "groups", 8831);
+    check(v$g, n$groups, "groups", 9104);
     $113 = at$groups$type(v$g);
     $114 = do_sub($113, (10));
     v$i = do_mov($114);
-    check(v$g, n$groups, "groups", 8832);
+    check(v$g, n$groups, "groups", 9105);
     $115 = at$groups$file(v$g);
     $116 = do_eq($115, v$one$from);
     $117 = do_mov($116);
     if (!$117) goto L49;
-    check(v$i, n$shapes, "shapes", 8832);
+    check(v$i, n$shapes, "shapes", 9105);
     $118 = at$shapes$start(v$i);
-    check(v$i, n$shapes, "shapes", 8832);
+    check(v$i, n$shapes, "shapes", 9105);
     $119 = at$shapes$length(v$i);
-    f$same($118, $119, v$start, v$length); $120 = r$same$0;
+    $120 = f$same($118, $119, v$start, v$length);
     $117 = do_mov($120);
     L49:;
     if (!$117) goto L50;
@@ -40502,7 +42075,7 @@ static void f$contracts_are_true(void)
     if (!$123) goto L51;
     $124 = place("the contract says this, but the file never does it, or there is nothing with that name"); $125 = (int32_t)sizeof "the contract says this, but the file never does it, or there is nothing with that name" - 1;
     f$wrong($124, $125);
-    check(v$word, n$tokens, "tokens", 8838);
+    check(v$word, n$tokens, "tokens", 9111);
     $126 = at$tokens$line(v$word);
     at$my$trouble_line((0)) = $126;
     L51:;
@@ -40512,10 +42085,10 @@ static void f$contracts_are_true(void)
     $128 = do_lt($76, $127);
     if ($128) goto L29;
     L31:;
-    return;
+    return ;
 }
 
-static void f$says_word(int32_t v$file, int32_t v$wanted$start, int32_t v$wanted$count)
+static int32_t f$says_word(int32_t v$file, int32_t v$wanted$start, int32_t v$wanted$count)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -40552,11 +42125,11 @@ static void f$says_word(int32_t v$file, int32_t v$wanted$start, int32_t v$wanted
     L4:;
     if (!$5) goto L2;
     v$word = do_mov(v$one$word);
-    check(v$word, n$tokens, "tokens", 8847);
+    check(v$word, n$tokens, "tokens", 9120);
     $7 = at$tokens$start(v$word);
-    check(v$word, n$tokens, "tokens", 8847);
+    check(v$word, n$tokens, "tokens", 9120);
     $8 = at$tokens$length(v$word);
-    inside_part($7, $8, n$source, "source", 8847); $9 = place(m$source + $7); $10 = $8;
+    inside_part($7, $8, n$source, "source", 9120); $9 = place(m$source + $7); $10 = $8;
     $11 = do_sametext($9, $10, v$wanted$start, v$wanted$count);
     if (!$11) goto L5;
     v$found = do_mov((1));
@@ -40567,10 +42140,10 @@ static void f$says_word(int32_t v$file, int32_t v$wanted$start, int32_t v$wanted
     $13 = do_lt($1, $12);
     if ($13) goto L1;
     L3:;
-    r$says_word$0 = v$found; return;
+    return v$found;
 }
 
-static void f$promise_is_about(void)
+static int32_t f$promise_is_about(void)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -40618,12 +42191,12 @@ static void f$promise_is_about(void)
     v$depth = do_mov((0));
     v$skips = do_mov((-1));
     L1:;
-    check(v$t, n$tokens, "tokens", 8858);
+    check(v$t, n$tokens, "tokens", 9131);
     $2 = at$tokens$kind(v$t);
     $3 = do_eq($2, (7));
     $4 = do_mov($3);
     if ($4) goto L3;
-    check(v$t, n$tokens, "tokens", 8858);
+    check(v$t, n$tokens, "tokens", 9131);
     $5 = at$tokens$kind(v$t);
     $6 = do_eq($5, (8));
     $4 = do_mov($6);
@@ -40632,11 +42205,11 @@ static void f$promise_is_about(void)
     $7 = do_add(v$t, (1));
     v$n = do_mov($7);
     $8 = place("sum"); $9 = (int32_t)sizeof "sum" - 1;
-    f$is_token(v$t, $8, $9); $10 = r$is_token$0;
+    $10 = f$is_token(v$t, $8, $9);
     $11 = do_mov($10);
     if (!$11) goto L4;
     $12 = place("("); $13 = (int32_t)sizeof "(" - 1;
-    f$is_token(v$n, $12, $13); $14 = r$is_token$0;
+    $14 = f$is_token(v$n, $12, $13);
     $11 = do_mov($14);
     L4:;
     $15 = do_mov($11);
@@ -40648,13 +42221,13 @@ static void f$promise_is_about(void)
     v$skips = do_mov(v$depth);
     L6:;
     $17 = place("("); $18 = (int32_t)sizeof "(" - 1;
-    f$is_token(v$t, $17, $18); $19 = r$is_token$0;
+    $19 = f$is_token(v$t, $17, $18);
     if (!$19) goto L7;
     $20 = do_add(v$depth, (1));
     v$depth = do_mov($20);
     L7:;
     $21 = place(")"); $22 = (int32_t)sizeof ")" - 1;
-    f$is_token(v$t, $21, $22); $23 = r$is_token$0;
+    $23 = f$is_token(v$t, $21, $22);
     if (!$23) goto L8;
     $24 = do_sub(v$depth, (1));
     v$depth = do_mov($24);
@@ -40668,22 +42241,22 @@ static void f$promise_is_about(void)
     if (!$27) goto L10;
     $28 = do_sub(v$t, (1));
     $29 = place("("); $30 = (int32_t)sizeof "(" - 1;
-    f$is_token($28, $29, $30); $31 = r$is_token$0;
+    $31 = f$is_token($28, $29, $30);
     $32 = do_not($31);
     $27 = do_mov($32);
     L10:;
     if (!$27) goto L11;
-    f$everybody_at(v$t); $33 = r$everybody_at$0;
+    $33 = f$everybody_at(v$t);
     $34 = do_le((0), $33);
     if (!$34) goto L12;
-    f$everybody_at(v$t); $35 = r$everybody_at$0;
+    $35 = f$everybody_at(v$t);
     v$found = do_mov($35);
     L12:;
     L11:;
     v$t = do_mov(v$n);
     goto L1;
     L2:;
-    r$promise_is_about$0 = v$found; return;
+    return v$found;
 }
 
 static void f$need_keeper(int32_t v$g, int32_t v$is_load)
@@ -40736,9 +42309,9 @@ static void f$need_keeper(int32_t v$g, int32_t v$is_load)
     if (!$9) goto L7;
     $12 = do_mov(v$g);
     $13 = do_mov(v$is_load);
-    full(1, n$keepers, room$keepers, "keepers", 8897); at$keepers$group(n$keepers) = $12; at$keepers$is_load(n$keepers) = $13; n$keepers++;
+    full(1, n$keepers, room$keepers, "keepers", 9170); at$keepers$group(n$keepers) = $12; at$keepers$is_load(n$keepers) = $13; n$keepers++;
     L7:;
-    return;
+    return ;
 }
 
 static void f$say_keeper(int32_t v$what$start, int32_t v$what$count, int32_t v$g)
@@ -40767,14 +42340,14 @@ static void f$say_keeper(int32_t v$what$start, int32_t v$what$count, int32_t v$g
     L1:;
     $8 = place("_"); $9 = (int32_t)sizeof "_" - 1;
     f$say($8, $9);
-    return;
+    return ;
 }
 
 static void f$row(int32_t v$words$start, int32_t v$words$count)
 {
     f$say(v$words$start, v$words$count);
     f$end_row();
-    return;
+    return ;
 }
 
 static void f$say_shape(int32_t v$type)
@@ -40848,7 +42421,7 @@ static void f$say_shape(int32_t v$type)
     f$say($4, $5);
     $6 = do_mov(v$type);
     $7 = do_mov((0));
-    full(1, n$shapes_open, room$shapes_open, "shapes_open", 8924); at$shapes_open$type(n$shapes_open) = $6; at$shapes_open$field(n$shapes_open) = $7; n$shapes_open++;
+    full(1, n$shapes_open, room$shapes_open, "shapes_open", 9197); at$shapes_open$type(n$shapes_open) = $6; at$shapes_open$field(n$shapes_open) = $7; n$shapes_open++;
     L1:;
     L4:;
     $8 = n$shapes_open;
@@ -40857,14 +42430,14 @@ static void f$say_shape(int32_t v$type)
     $10 = n$shapes_open;
     $11 = do_sub($10, (1));
     v$d = do_mov($11);
-    check(v$d, n$shapes_open, "shapes_open", 8929);
+    check(v$d, n$shapes_open, "shapes_open", 9202);
     $12 = at$shapes_open$type(v$d);
     $13 = do_sub($12, (10));
     v$s = do_mov($13);
-    check(v$d, n$shapes_open, "shapes_open", 8930);
+    check(v$d, n$shapes_open, "shapes_open", 9203);
     $14 = at$shapes_open$field(v$d);
     v$k = do_mov($14);
-    check(v$s, n$shapes, "shapes", 8932);
+    check(v$s, n$shapes, "shapes", 9205);
     $15 = at$shapes$fields(v$s);
     $16 = do_le($15, v$k);
     if (!$16) goto L7;
@@ -40885,9 +42458,9 @@ static void f$say_shape(int32_t v$type)
     if (!$23) goto L10;
     $24 = place(" "); $25 = (int32_t)sizeof " " - 1;
     f$say($24, $25);
-    check(v$before, n$shapes_open, "shapes_open", 8938);
+    check(v$before, n$shapes_open, "shapes_open", 9211);
     $26 = at$shapes_open$type(v$before);
-    check(v$before, n$shapes_open, "shapes_open", 8938);
+    check(v$before, n$shapes_open, "shapes_open", 9211);
     $27 = at$shapes_open$field(v$before);
     $28 = do_sub($27, (1));
     f$say_field_name($26, $28);
@@ -40900,13 +42473,13 @@ static void f$say_shape(int32_t v$type)
     f$say($30, $31);
     L11:;
     $32 = do_add(v$k, (1));
-    check(v$d, n$shapes_open, "shapes_open", 8943);
+    check(v$d, n$shapes_open, "shapes_open", 9216);
     at$shapes_open$field(v$d) = $32;
-    check(v$s, n$shapes, "shapes", 8944);
+    check(v$s, n$shapes, "shapes", 9217);
     $33 = at$shapes$first(v$s);
     $34 = do_add($33, v$k);
     v$f = do_mov($34);
-    check(v$f, n$fields, "fields", 8945);
+    check(v$f, n$fields, "fields", 9218);
     $35 = at$fields$type(v$f);
     v$inside = do_mov($35);
     $36 = do_lt(v$inside, (10));
@@ -40919,9 +42492,9 @@ static void f$say_shape(int32_t v$type)
     f$say_type_name(v$inside);
     $39 = place(" "); $40 = (int32_t)sizeof " " - 1;
     f$say($39, $40);
-    check(v$f, n$fields, "fields", 8950);
+    check(v$f, n$fields, "fields", 9223);
     $41 = at$fields$start(v$f);
-    check(v$f, n$fields, "fields", 8950);
+    check(v$f, n$fields, "fields", 9223);
     $42 = at$fields$length(v$f);
     f$say_part($41, $42);
     goto L12;
@@ -40930,12 +42503,12 @@ static void f$say_shape(int32_t v$type)
     f$say($43, $44);
     $45 = do_mov(v$inside);
     $46 = do_mov((0));
-    full(1, n$shapes_open, room$shapes_open, "shapes_open", 8954); at$shapes_open$type(n$shapes_open) = $45; at$shapes_open$field(n$shapes_open) = $46; n$shapes_open++;
+    full(1, n$shapes_open, room$shapes_open, "shapes_open", 9227); at$shapes_open$type(n$shapes_open) = $45; at$shapes_open$field(n$shapes_open) = $46; n$shapes_open++;
     L12:;
     L6:;
     goto L4;
     L5:;
-    return;
+    return ;
 }
 
 static void f$say_field_name(int32_t v$type, int32_t v$k)
@@ -40949,16 +42522,16 @@ static void f$say_field_name(int32_t v$type, int32_t v$k)
     int32_t v$f = 0;
     $1 = do_sub(v$type, (10));
     v$s = do_mov($1);
-    check(v$s, n$shapes, "shapes", 8964);
+    check(v$s, n$shapes, "shapes", 9237);
     $2 = at$shapes$first(v$s);
     $3 = do_add($2, v$k);
     v$f = do_mov($3);
-    check(v$f, n$fields, "fields", 8965);
+    check(v$f, n$fields, "fields", 9238);
     $4 = at$fields$start(v$f);
-    check(v$f, n$fields, "fields", 8965);
+    check(v$f, n$fields, "fields", 9238);
     $5 = at$fields$length(v$f);
     f$say_part($4, $5);
-    return;
+    return ;
 }
 
 static void f$say_type_name(int32_t v$type)
@@ -40983,10 +42556,10 @@ static void f$say_type_name(int32_t v$type)
     L3:;
     f$say_type(v$type);
     L1:;
-    return;
+    return ;
 }
 
-static void f$most_of(int32_t v$g)
+static int32_t f$most_of(int32_t v$g)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -41000,35 +42573,35 @@ static void f$most_of(int32_t v$g)
     int32_t $10 = 0;
     int32_t v$many = 0;
     v$many = do_mov((1));
-    check(v$g, n$groups, "groups", 8978);
+    check(v$g, n$groups, "groups", 9251);
     $1 = at$groups$is_single(v$g);
     $2 = do_not($1);
     if (!$2) goto L1;
-    check(v$g, n$groups, "groups", 8978);
+    check(v$g, n$groups, "groups", 9251);
     $3 = at$groups$many_start(v$g);
-    check(v$g, n$groups, "groups", 8978);
+    check(v$g, n$groups, "groups", 9251);
     $4 = at$groups$many_length(v$g);
-    f$digits_from($3, $4); $5 = r$digits_from$0;
+    $5 = f$digits_from($3, $4);
     v$many = do_mov($5);
     L1:;
-    check(v$g, n$groups, "groups", 8979);
+    check(v$g, n$groups, "groups", 9252);
     $6 = at$groups$is_mail(v$g);
     $7 = do_mov($6);
     if (!$7) goto L2;
-    check(v$g, n$groups, "groups", 8979);
+    check(v$g, n$groups, "groups", 9252);
     $8 = at$groups$is_single(v$g);
     $9 = do_not($8);
     $7 = do_mov($9);
     L2:;
     if (!$7) goto L3;
-    check(v$g, n$groups, "groups", 8979);
+    check(v$g, n$groups, "groups", 9252);
     $10 = at$groups$more(v$g);
     v$many = do_mov($10);
     L3:;
-    r$most_of$0 = v$many; return;
+    return v$many;
 }
 
-static void f$bytes_each(int32_t v$g)
+static int32_t f$bytes_each(int32_t v$g)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -41036,21 +42609,21 @@ static void f$bytes_each(int32_t v$g)
     int32_t $4 = 0;
     int32_t $5 = 0;
     int32_t v$out_of = 0;
-    check(v$g, n$groups, "groups", 8985);
+    check(v$g, n$groups, "groups", 9258);
     $1 = at$groups$type(v$g);
-    f$width($1); $2 = r$width$0;
+    $2 = f$width($1);
     $3 = do_mul((4), $2);
     v$out_of = do_mov($3);
-    check(v$g, n$groups, "groups", 8986);
+    check(v$g, n$groups, "groups", 9259);
     $4 = at$groups$type(v$g);
     $5 = do_eq($4, (4));
     if (!$5) goto L1;
     v$out_of = do_mov((1));
     L1:;
-    r$bytes_each$0 = v$out_of; return;
+    return v$out_of;
 }
 
-static void f$is_kept(int32_t v$g)
+static int32_t f$is_kept(int32_t v$g)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -41060,25 +42633,25 @@ static void f$is_kept(int32_t v$g)
     int32_t $6 = 0;
     int32_t $7 = 0;
     int32_t $8 = 0;
-    check(v$g, n$groups, "groups", 8990);
+    check(v$g, n$groups, "groups", 9263);
     $1 = at$groups$is_table(v$g);
     $2 = do_not($1);
     $3 = do_mov($2);
     if (!$3) goto L1;
-    f$is_outbox(v$g); $4 = r$is_outbox$0;
+    $4 = f$is_outbox(v$g);
     $5 = do_not($4);
     $3 = do_mov($5);
     L1:;
     $6 = do_mov($3);
     if (!$6) goto L2;
-    f$is_for_touching(v$g); $7 = r$is_for_touching$0;
+    $7 = f$is_for_touching(v$g);
     $8 = do_not($7);
     $6 = do_mov($8);
     L2:;
-    r$is_kept$0 = $6; return;
+    return $6;
 }
 
-static void f$is_for_touching(int32_t v$g)
+static int32_t f$is_for_touching(int32_t v$g)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -41089,22 +42662,22 @@ static void f$is_for_touching(int32_t v$g)
     int32_t $7 = 0;
     int32_t $8 = 0;
     int32_t v$length = 0;
-    check(v$g, n$groups, "groups", 8992);
+    check(v$g, n$groups, "groups", 9265);
     $1 = at$groups$short_length(v$g);
     v$length = do_mov($1);
     $2 = do_lt((6), v$length);
     if (!$2) goto L1;
     v$length = do_mov((6));
     L1:;
-    check(v$g, n$groups, "groups", 8994);
+    check(v$g, n$groups, "groups", 9267);
     $3 = at$groups$short(v$g);
-    inside_part($3, v$length, n$source, "source", 8994); $4 = place(m$source + $3); $5 = v$length;
+    inside_part($3, v$length, n$source, "source", 9267); $4 = place(m$source + $3); $5 = v$length;
     $6 = place("touch_"); $7 = (int32_t)sizeof "touch_" - 1;
     $8 = do_sametext($4, $5, $6, $7);
-    r$is_for_touching$0 = $8; return;
+    return $8;
 }
 
-static void f$is_outbox(int32_t v$g)
+static int32_t f$is_outbox(int32_t v$g)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
@@ -41134,7 +42707,7 @@ static void f$is_outbox(int32_t v$g)
     $6 = do_lt($1, $5);
     if ($6) goto L1;
     L3:;
-    r$is_outbox$0 = v$found; return;
+    return v$found;
 }
 
 static void f$say_head(int32_t v$g)
@@ -41169,7 +42742,7 @@ static void f$say_head(int32_t v$g)
     int32_t v$i = 0;
     $1 = do_le((0), v$g);
     if (!$1) goto L2;
-    check(v$g, n$groups, "groups", 9005);
+    check(v$g, n$groups, "groups", 9278);
     $2 = at$groups$type(v$g);
     f$say_shape($2);
     goto L1;
@@ -41184,7 +42757,7 @@ static void f$say_head(int32_t v$g)
     if (!$8) goto L4;
     L3:;
     v$i = do_mov($5);
-    f$is_kept(v$i); $9 = r$is_kept$0;
+    $9 = f$is_kept(v$i);
     if (!$9) goto L5;
     $10 = do_not(v$is_first);
     if (!$10) goto L6;
@@ -41192,24 +42765,24 @@ static void f$say_head(int32_t v$g)
     f$say($11, $12);
     L6:;
     v$is_first = do_mov((0));
-    check(v$i, n$groups, "groups", 9012);
+    check(v$i, n$groups, "groups", 9285);
     $13 = at$groups$is_room(v$i);
     if (!$13) goto L7;
     $14 = place("room "); $15 = (int32_t)sizeof "room " - 1;
     f$say($14, $15);
     L7:;
-    f$most_of(v$i); $16 = r$most_of$0;
+    $16 = f$most_of(v$i);
     f$say_number($16);
     $17 = place(" "); $18 = (int32_t)sizeof " " - 1;
     f$say($17, $18);
-    check(v$i, n$groups, "groups", 9015);
+    check(v$i, n$groups, "groups", 9288);
     $19 = at$groups$type(v$i);
     f$say_shape($19);
     $20 = place(" "); $21 = (int32_t)sizeof " " - 1;
     f$say($20, $21);
-    check(v$i, n$groups, "groups", 9017);
+    check(v$i, n$groups, "groups", 9290);
     $22 = at$groups$start(v$i);
-    check(v$i, n$groups, "groups", 9017);
+    check(v$i, n$groups, "groups", 9290);
     $23 = at$groups$length(v$i);
     f$say_part($22, $23);
     L5:;
@@ -41220,7 +42793,7 @@ static void f$say_head(int32_t v$g)
     $25 = place("}"); $26 = (int32_t)sizeof "}" - 1;
     f$say($25, $26);
     L1:;
-    return;
+    return ;
 }
 
 static void f$begin_keeper(int32_t v$what$start, int32_t v$what$count, int32_t v$g, int32_t v$goes_in$start, int32_t v$goes_in$count, int32_t v$comes_out$start, int32_t v$comes_out$count)
@@ -41241,9 +42814,9 @@ static void f$begin_keeper(int32_t v$what$start, int32_t v$what$count, int32_t v
     f$say_keeper(v$what$start, v$what$count, v$g);
     $3 = place(" "); $4 = (int32_t)sizeof " " - 1;
     f$say($3, $4);
-    full(1, n$out, room$out, "out", 9029); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9302); at$out(n$out) = (34); n$out++;
     f$say(v$what$start, v$what$count);
-    full(1, n$out, room$out, "out", 9031); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9304); at$out(n$out) = (34); n$out++;
     $5 = place(" ("); $6 = (int32_t)sizeof " (" - 1;
     f$say($5, $6);
     f$say(v$goes_in$start, v$goes_in$count);
@@ -41252,7 +42825,7 @@ static void f$begin_keeper(int32_t v$what$start, int32_t v$what$count, int32_t v
     f$say(v$comes_out$start, v$comes_out$count);
     $9 = place(") in main"); $10 = (int32_t)sizeof ") in main" - 1;
     f$row($9, $10);
-    return;
+    return ;
 }
 
 static void f$write_rows(int32_t v$g)
@@ -41374,9 +42947,9 @@ static void f$write_rows(int32_t v$g)
     $17 = place("    unless %1 go L2"); $18 = (int32_t)sizeof "    unless %1 go L2" - 1;
     f$row($17, $18);
     $19 = do_mov((0));
-    check(v$g, n$groups, "groups", 9050);
+    check(v$g, n$groups, "groups", 9323);
     $21 = at$groups$type(v$g);
-    f$width($21); $22 = r$width$0;
+    $22 = f$width($21);
     $20 = do_mov($22);
     $23 = do_lt($19, $20);
     if (!$23) goto L2;
@@ -41385,19 +42958,19 @@ static void f$write_rows(int32_t v$g)
     $24 = place("    %2 = get "); $25 = (int32_t)sizeof "    %2 = get " - 1;
     f$say($24, $25);
     f$say_whole(v$g);
-    check(v$g, n$groups, "groups", 9053);
+    check(v$g, n$groups, "groups", 9326);
     $26 = at$groups$type(v$g);
     f$say_part_of($26, v$k);
     $27 = place(" i"); $28 = (int32_t)sizeof " i" - 1;
     f$row($27, $28);
-    check(v$g, n$groups, "groups", 9055);
+    check(v$g, n$groups, "groups", 9328);
     $29 = at$groups$type(v$g);
     $30 = do_eq($29, (4));
     if (!$30) goto L3;
     $31 = place("    append file_bytes_ %2"); $32 = (int32_t)sizeof "    append file_bytes_ %2" - 1;
     f$row($31, $32);
     L3:;
-    check(v$g, n$groups, "groups", 9056);
+    check(v$g, n$groups, "groups", 9329);
     $33 = at$groups$type(v$g);
     $34 = do_ne($33, (4));
     if (!$34) goto L4;
@@ -41424,7 +42997,7 @@ static void f$write_rows(int32_t v$g)
     f$row($52, $53);
     $54 = place("    at = add at 4"); $55 = (int32_t)sizeof "    at = add at 4" - 1;
     f$row($54, $55);
-    check(v$g, n$groups, "groups", 9065);
+    check(v$g, n$groups, "groups", 9338);
     $56 = at$groups$is_room(v$g);
     if (!$56) goto L5;
     $57 = place("    setcount "); $58 = (int32_t)sizeof "    setcount " - 1;
@@ -41442,15 +43015,15 @@ static void f$write_rows(int32_t v$g)
     $67 = place("    unless %1 go L2"); $68 = (int32_t)sizeof "    unless %1 go L2" - 1;
     f$row($67, $68);
     $69 = do_mov((0));
-    check(v$g, n$groups, "groups", 9074);
+    check(v$g, n$groups, "groups", 9347);
     $71 = at$groups$type(v$g);
-    f$width($71); $72 = r$width$0;
+    $72 = f$width($71);
     $70 = do_mov($72);
     $73 = do_lt($69, $70);
     if (!$73) goto L7;
     L6:;
     v$k = do_mov($69);
-    check(v$g, n$groups, "groups", 9076);
+    check(v$g, n$groups, "groups", 9349);
     $74 = at$groups$type(v$g);
     $75 = do_eq($74, (4));
     if (!$75) goto L9;
@@ -41468,7 +43041,7 @@ static void f$write_rows(int32_t v$g)
     $84 = place("    put "); $85 = (int32_t)sizeof "    put " - 1;
     f$say($84, $85);
     f$say_whole(v$g);
-    check(v$g, n$groups, "groups", 9087);
+    check(v$g, n$groups, "groups", 9360);
     $86 = at$groups$type(v$g);
     f$say_part_of($86, v$k);
     $87 = place(" i %2"); $88 = (int32_t)sizeof " i %2" - 1;
@@ -41485,19 +43058,19 @@ static void f$write_rows(int32_t v$g)
     f$row($94, $95);
     $96 = place("    ret"); $97 = (int32_t)sizeof "    ret" - 1;
     f$row($96, $97);
-    return;
+    return ;
 }
 
 static void f$say_whole(int32_t v$g)
 {
     int32_t $1 = 0;
     int32_t $2 = 0;
-    check(v$g, n$groups, "groups", 9096);
+    check(v$g, n$groups, "groups", 9369);
     $1 = at$groups$start(v$g);
-    check(v$g, n$groups, "groups", 9096);
+    check(v$g, n$groups, "groups", 9369);
     $2 = at$groups$length(v$g);
     f$say_part($1, $2);
-    return;
+    return ;
 }
 
 static void f$write_save(int32_t v$g)
@@ -41569,10 +43142,10 @@ static void f$write_save(int32_t v$g)
     f$row($7, $8);
     $9 = place("    %1 %2 = words "); $10 = (int32_t)sizeof "    %1 %2 = words " - 1;
     f$say($9, $10);
-    full(1, n$out, room$out, "out", 9102); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9375); at$out(n$out) = (34); n$out++;
     $11 = place("made by plexi"); $12 = (int32_t)sizeof "made by plexi" - 1;
     f$say($11, $12);
-    full(1, n$out, room$out, "out", 9104); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9377); at$out(n$out) = (34); n$out++;
     f$end_row();
     $13 = place("    addtext file_bytes_ %1 %2"); $14 = (int32_t)sizeof "    addtext file_bytes_ %1 %2" - 1;
     f$row($13, $14);
@@ -41580,9 +43153,9 @@ static void f$write_save(int32_t v$g)
     f$row($15, $16);
     $17 = place("    %3 %4 = words "); $18 = (int32_t)sizeof "    %3 %4 = words " - 1;
     f$say($17, $18);
-    full(1, n$out, room$out, "out", 9109); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9382); at$out(n$out) = (34); n$out++;
     f$say_head(v$g);
-    full(1, n$out, room$out, "out", 9111); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9384); at$out(n$out) = (34); n$out++;
     f$end_row();
     $19 = place("    addtext file_bytes_ %3 %4"); $20 = (int32_t)sizeof "    addtext file_bytes_ %3 %4" - 1;
     f$row($19, $20);
@@ -41606,7 +43179,7 @@ static void f$write_save(int32_t v$g)
     if (!$33) goto L4;
     L3:;
     v$i = do_mov($30);
-    f$is_kept(v$i); $34 = r$is_kept$0;
+    $34 = f$is_kept(v$i);
     if (!$34) goto L5;
     $35 = place("    %5 = count "); $36 = (int32_t)sizeof "    %5 = count " - 1;
     f$say($35, $36);
@@ -41614,7 +43187,7 @@ static void f$write_save(int32_t v$g)
     f$end_row();
     $37 = place("    %6 = mul %5 "); $38 = (int32_t)sizeof "    %6 = mul %5 " - 1;
     f$say($37, $38);
-    f$bytes_each(v$i); $39 = r$bytes_each$0;
+    $39 = f$bytes_each(v$i);
     f$say_number($39);
     f$end_row();
     $40 = place("    size = add size %6"); $41 = (int32_t)sizeof "    size = add size %6" - 1;
@@ -41635,7 +43208,7 @@ static void f$write_save(int32_t v$g)
     if (!$50) goto L7;
     L6:;
     v$i = do_mov($47);
-    f$is_kept(v$i); $51 = r$is_kept$0;
+    $51 = f$is_kept(v$i);
     if (!$51) goto L8;
     $52 = place("    call "); $53 = (int32_t)sizeof "    call " - 1;
     f$say($52, $53);
@@ -41650,7 +43223,7 @@ static void f$write_save(int32_t v$g)
     L1:;
     $57 = place("    ret"); $58 = (int32_t)sizeof "    ret" - 1;
     f$row($57, $58);
-    return;
+    return ;
 }
 
 static void f$write_load(int32_t v$g)
@@ -41782,14 +43355,14 @@ static void f$write_load(int32_t v$g)
     f$row($7, $8);
     $9 = place("    %1 %2 = words "); $10 = (int32_t)sizeof "    %1 %2 = words " - 1;
     f$say($9, $10);
-    full(1, n$out, room$out, "out", 9149); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9422); at$out(n$out) = (34); n$out++;
     $11 = n$out;
     v$from = do_mov($11);
     f$say_head(v$g);
     $12 = n$out;
     $13 = do_sub($12, v$from);
     v$head = do_mov($13);
-    full(1, n$out, room$out, "out", 9153); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9426); at$out(n$out) = (34); n$out++;
     f$end_row();
     $14 = place("    %3 = lt all "); $15 = (int32_t)sizeof "    %3 = lt all " - 1;
     f$say($14, $15);
@@ -41800,10 +43373,10 @@ static void f$write_load(int32_t v$g)
     f$row($17, $18);
     $19 = place("    %4 %5 = words "); $20 = (int32_t)sizeof "    %4 %5 = words " - 1;
     f$say($19, $20);
-    full(1, n$out, room$out, "out", 9160); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9433); at$out(n$out) = (34); n$out++;
     $21 = place("made by plexi"); $22 = (int32_t)sizeof "made by plexi" - 1;
     f$say($21, $22);
-    full(1, n$out, room$out, "out", 9162); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9435); at$out(n$out) = (34); n$out++;
     f$end_row();
     $23 = place("    %6 %7 = part file_bytes_ 0 13"); $24 = (int32_t)sizeof "    %6 %7 = part file_bytes_ 0 13" - 1;
     f$row($23, $24);
@@ -41857,7 +43430,7 @@ static void f$write_load(int32_t v$g)
     $57 = do_lt(v$g, (0));
     $58 = do_mov($57);
     if (!$58) goto L7;
-    f$is_kept(v$i); $59 = r$is_kept$0;
+    $59 = f$is_kept(v$i);
     $58 = do_mov($59);
     L7:;
     $56 = do_mov($58);
@@ -41884,14 +43457,14 @@ static void f$write_load(int32_t v$g)
     f$row($75, $76);
     $77 = place("    %12 = lt n "); $78 = (int32_t)sizeof "    %12 = lt n " - 1;
     f$say($77, $78);
-    check(v$i, n$groups, "groups", 9195);
+    check(v$i, n$groups, "groups", 9468);
     $79 = at$groups$is_room(v$i);
     if (!$79) goto L11;
     $80 = place("0"); $81 = (int32_t)sizeof "0" - 1;
     f$row($80, $81);
     goto L10;
     L11:;
-    f$most_of(v$i); $82 = r$most_of$0;
+    $82 = f$most_of(v$i);
     f$say_number($82);
     f$end_row();
     L10:;
@@ -41899,7 +43472,7 @@ static void f$write_load(int32_t v$g)
     f$row($83, $84);
     $85 = place("    %13 = lt "); $86 = (int32_t)sizeof "    %13 = lt " - 1;
     f$say($85, $86);
-    f$most_of(v$i); $87 = r$most_of$0;
+    $87 = f$most_of(v$i);
     f$say_number($87);
     $88 = place(" n"); $89 = (int32_t)sizeof " n" - 1;
     f$row($88, $89);
@@ -41907,7 +43480,7 @@ static void f$write_load(int32_t v$g)
     f$row($90, $91);
     $92 = place("    %14 = mul n "); $93 = (int32_t)sizeof "    %14 = mul n " - 1;
     f$say($92, $93);
-    f$bytes_each(v$i); $94 = r$bytes_each$0;
+    $94 = f$bytes_each(v$i);
     f$say_number($94);
     f$end_row();
     $95 = place("    at = add at %14"); $96 = (int32_t)sizeof "    at = add at %14" - 1;
@@ -41944,7 +43517,7 @@ static void f$write_load(int32_t v$g)
     f$row($112, $113);
     $114 = place("    ret 0"); $115 = (int32_t)sizeof "    ret 0" - 1;
     f$row($114, $115);
-    return;
+    return ;
 }
 
 static void f$write_keepers(void)
@@ -42083,20 +43656,20 @@ static void f$write_keepers(void)
     if (!$12) goto L7;
     L6:;
     v$g = do_mov($9);
-    f$is_kept(v$g); $13 = r$is_kept$0;
+    $13 = f$is_kept(v$g);
     if (!$13) goto L8;
-    f$most_of(v$g); $14 = r$most_of$0;
-    f$bytes_each(v$g); $15 = r$bytes_each$0;
+    $14 = f$most_of(v$g);
+    $15 = f$bytes_each(v$g);
     $16 = do_mul($14, $15);
     $17 = do_add(v$size, $16);
     $18 = do_add($17, (4));
-    check(v$g, n$groups, "groups", 9230);
+    check(v$g, n$groups, "groups", 9503);
     $19 = at$groups$length(v$g);
     $20 = do_add($18, $19);
     $21 = do_add($20, (24));
-    check(v$g, n$groups, "groups", 9230);
+    check(v$g, n$groups, "groups", 9503);
     $22 = at$groups$type(v$g);
-    f$width($22); $23 = r$width$0;
+    $23 = f$width($22);
     $24 = do_mul((64), $23);
     $25 = do_add($21, $24);
     v$size = do_mov($25);
@@ -42107,10 +43680,10 @@ static void f$write_keepers(void)
     L7:;
     $27 = place("memory file_bytes_ "); $28 = (int32_t)sizeof "memory file_bytes_ " - 1;
     f$say($27, $28);
-    full(1, n$out, room$out, "out", 9232); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9505); at$out(n$out) = (34); n$out++;
     $29 = place("what goes in a file"); $30 = (int32_t)sizeof "what goes in a file" - 1;
     f$say($29, $30);
-    full(1, n$out, room$out, "out", 9234); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9507); at$out(n$out) = (34); n$out++;
     $31 = place(" of main = "); $32 = (int32_t)sizeof " of main = " - 1;
     f$say($31, $32);
     f$say_number(v$size);
@@ -42121,10 +43694,10 @@ static void f$write_keepers(void)
     f$end_row();
     $37 = place("def keep_number_ "); $38 = (int32_t)sizeof "def keep_number_ " - 1;
     f$say($37, $38);
-    full(1, n$out, room$out, "out", 9241); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9514); at$out(n$out) = (34); n$out++;
     $39 = place("keep_number"); $40 = (int32_t)sizeof "keep_number" - 1;
     f$say($39, $40);
-    full(1, n$out, room$out, "out", 9243); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9516); at$out(n$out) = (34); n$out++;
     $41 = place(" (n) -> () in main"); $42 = (int32_t)sizeof " (n) -> () in main" - 1;
     f$row($41, $42);
     $43 = do_mov((0));
@@ -42152,10 +43725,10 @@ static void f$write_keepers(void)
     f$end_row();
     $57 = place("def keep_number_at_ "); $58 = (int32_t)sizeof "def keep_number_at_ " - 1;
     f$say($57, $58);
-    full(1, n$out, room$out, "out", 9255); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9528); at$out(n$out) = (34); n$out++;
     $59 = place("keep_number_at"); $60 = (int32_t)sizeof "keep_number_at" - 1;
     f$say($59, $60);
-    full(1, n$out, room$out, "out", 9257); at$out(n$out) = (34); n$out++;
+    full(1, n$out, room$out, "out", 9530); at$out(n$out) = (34); n$out++;
     $61 = place(" (at) -> (int) in main"); $62 = (int32_t)sizeof " (at) -> (int) in main" - 1;
     f$row($61, $62);
     $63 = place("    n = mov 0"); $64 = (int32_t)sizeof "    n = mov 0" - 1;
@@ -42194,7 +43767,7 @@ static void f$write_keepers(void)
     v$g = do_mov($80);
     $84 = do_mov(v$needs_all);
     if (!$84) goto L15;
-    f$is_kept(v$g); $85 = r$is_kept$0;
+    $85 = f$is_kept(v$g);
     $84 = do_mov($85);
     L15:;
     v$is_needed = do_mov($84);
@@ -42242,7 +43815,7 @@ static void f$write_keepers(void)
     if ($98) goto L20;
     L22:;
     L1:;
-    return;
+    return ;
 }
 
 static void begin_all(void)

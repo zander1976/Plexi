@@ -1,0 +1,109 @@
+"""./plexi test table     packages/table and packages/page, and examples/survey against Python: a program that is not a game"""
+import csv
+import io
+import random
+import statistics
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+import play
+from compiler import read_files
+
+HERE = Path(__file__).resolve().parent.parent.parent
+SHOW = """use table
+use page
+def start() {
+    table.open("t.csv")
+    page.whole(table.rows(), 0)
+    page.words(" ")
+    page.whole(table.across, 0)
+    page.next()
+    count r from 0 to table.rows() { count c below table.across {
+        it = table.cell_at(r, c)
+        page.words("<")
+        page.piece(table.letters, it.from, it.long)
+        page.words(">")
+        when table.is_number(r, c) { page.number(table.number(r, c), 3, 0) }
+        page.next()
+    } }
+    page.show()
+}
+"""
+
+
+def run(source, files=None, at=None):
+    with tempfile.TemporaryDirectory() as folder:
+        folder = Path(folder)
+        for name, text in (files or {}).items():
+            (folder / name).write_bytes(text.encode())
+        if isinstance(source, str):
+            (folder / "main.plexi").write_text(source)
+            source = read_files(folder)
+        program = play.build_plain(source, "it", folder / "built", at or folder, ["-fsanitize=address,undefined"])
+        done = subprocess.run([program], cwd=at or folder, capture_output=True, text=True)
+        return done.stdout, done.stderr
+
+
+class Table(unittest.TestCase):
+    def test_all_kinds_of_files(self):
+        for text in ("a,b\n1,2\n", "a,b\n1,2", "a;b;c\n1.5; x y ;-3\n\n4;5;6\n", 'name,n\n"Bob, B.",7\n"",8\n', "a\tb\r\n1\t2,5\r\n", "a,b\n,\n , \n", "one\n1\n2\n", "a,b,c\n1,,3\n", "a\r\n7\r\n\r\n8\r\n"):
+            with self.subTest(text=text):
+                between = max(",;\t", key=lambda c: text.split("\n")[0].count(c))
+                rows = [[cell.strip() for cell in row] for row in csv.reader(io.StringIO(text, newline=""), delimiter=between, skipinitialspace=False) if row]
+                said, wrong = run(SHOW, {"t.csv": text})
+                self.assertEqual(wrong, "")
+                lines = said.split("\n")
+                self.assertEqual(lines[0], f"{len(rows) - 1} {len(rows[0])}")
+                for cell, line in zip([c for row in rows for c in row], lines[1:]):
+                    is_number = cell.replace("-", "", 1).replace(".", "", 1).isdigit()
+                    self.assertEqual(line, f"<{cell}>" + (f"{float(cell):.3f}" if is_number else ""))
+
+    def test_what_is_wrong(self):
+        self.assertIn("equally long", run(SHOW, {"t.csv": "a,b\n1,2\n3\n"})[1])
+        self.assertIn("no such table", run(SHOW)[1])
+        self.assertIn("no column", run(SHOW.replace("page.show()", 'x = table.column("c")\n page.whole(x, 0)'), {"t.csv": "a,b\n1,2\n"})[1])
+
+    def test_numbers_on_a_page(self):
+        luck = random.Random(4)
+        cases = [(0.0, 0), (0.0, 2), (-0.001, 2), (0.05, 1), (9.99, 1), (-9.96, 1), (99.5, 0), (123456, 2), (-0.5, 0), (1e12, 1)] + [(luck.uniform(-3000, 3000), luck.randrange(4)) for _ in range(60)]
+        text = "use page\ndef start() {\n" + "".join(f"page.number({x:.6f}, {digits}, 12)\n page.next()\n" for x, digits in cases) + \
+            "".join(f"page.whole({n}, 12)\n page.next()\n" for n in (0, -7, 10, -10, 99, 2147483647)) + "page.whole(-2147483647 - 1, 12)\n page.next()\n page.show()\n}\n"
+        said, wrong = run(text)
+        self.assertEqual(wrong, "")
+        for (x, digits), line in zip(cases, said.split("\n")):
+            self.assertEqual(len(line), 12)
+            if x > 1e9:
+                self.assertEqual(line.strip(), "too big")
+            else:
+                self.assertLessEqual(abs(float(line) - x), 0.5001 / 10 ** digits + 0.0002, (x, digits, line))
+                self.assertEqual(len(line.strip().partition(".")[2]), digits)
+                self.assertNotIn("-0.00", [line.strip()])
+        self.assertEqual([int(line) for line in said.split("\n")[len(cases):-1]], [0, -7, 10, -10, 99, 2147483647, -2147483648])
+
+    def test_survey(self):
+        at = HERE / "examples/survey"
+        said, wrong = run(read_files(at), at=at)
+        self.assertEqual(wrong, "")
+        people = list(csv.DictReader((at / "people.csv").read_text().splitlines()))
+        of = lambda name, which=lambda p: True: [float(p[name]) for p in people if which(p)]
+        for town in dict.fromkeys(p["town"] for p in people):
+            is_here = lambda p: p["town"] == town
+            wanted = [len(of("age", is_here)), *(statistics.mean(of(name, is_here)) for name in ("age", "beers", "mood"))]
+            found = next(line for line in said.split("\n") if line.startswith(town)).split()[1:]
+            for a, b, near in zip(map(float, found), wanted, (0, 0.051, 0.051, 0.0051)):
+                self.assertLessEqual(abs(a - b), near)
+        over = lambda p: float(p["age"]) > 60
+        for words, wanted in (("they go together", statistics.correlation(of("beers"), of("mood"))), ("each beer more", statistics.linear_regression(of("beers"), of("mood")).slope),
+                              ("only people over 60", statistics.correlation(of("beers", over), of("mood", over)))):
+            self.assertAlmostEqual(float(next(line for line in said.split("\n") if words in line).split()[-1]), wanted, delta=0.0051)
+        from test_fit import exactly
+        _, explains, _, columns = exactly([[float(p[name]) for name in ("age", "beers", "mood")] for p in people])
+        for words, at_word, wanted in (("ten years older", 3, columns[0][0] * 10), ("  each beer more ", 3, columns[1][0]), ("how much of the mood", -1, explains)):
+            line = [line for line in said.split("\n") if words in line][-1]
+            self.assertAlmostEqual(float(line.split()[at_word]), wanted, delta=0.0051)
+
+
+if __name__ == "__main__":
+    unittest.main()

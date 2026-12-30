@@ -123,7 +123,11 @@ def listen() { place = raylib.mouse()
 
     def test_every_example(self):
         for path in sorted((HERE / "examples").iterdir()):
-            if (path / "main.plexi").exists() or path.name in ("swarm.plexi", "pong.plexi"):
+            if path.name == "survey":                   # not a game
+                with self.assertRaises(CompileError) as wrong:
+                    read(path, 3)
+                self.assertIn("./plexi run", str(wrong.exception))
+            elif (path / "main.plexi").exists() or path.name in ("swarm.plexi", "pong.plexi"):
                 with self.subTest(game=path.name):
                     story = read(path, 3)
                     self.assertNotIn("STOPPED", story)

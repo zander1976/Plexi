@@ -385,17 +385,52 @@ nobody said "first this one, then that one", it does not matter who does it. A G
 | something for each row | `COMPUTE b = a * 2.` | `b <- a * 2` | `each people as me { b = a * 2 }` |
 | only some of them | `IF (age > 60) old = 1.` | `old[age > 60] <- 1` | `each people as me where age > 60 { old = true }` |
 | one number about all | `DESCRIPTIVES a.` | `mean(a)` | `stats.mean(people.a)` |
-| one number about each kind | `AGGREGATE /BREAK=town` | `tapply(a, town, mean)` | **not there.** You count per town yourself |
-| only for now, leave some out | `SELECT IF`, `FILTER BY` | `people[people$age > 60, ]` | **half.** `where` works in a loop, but you cannot give "people above 60" to a function |
+| one number about each kind | `AGGREGATE /BREAK=town` | `tapply(a, town, mean)` | **half.** `in order towns as it at t { ... stats.mean(people.a where town == t) }`. That goes through everybody once for each town |
+| only for now, leave some out | `SELECT IF`, `FILTER BY` | `people[people$age > 60, ]` | `stats.mean(people.a where age > 60)`, since 30 December. It copies those rows first |
 | other rows of the same thing | `LAG(a)` | `a[-1]` | in `each` with a number, but nobody says it is about neighbours |
 | tables times tables | `MATRIX` | `A %*% B` | only 4 by 4. `examples/learn` does it by hand |
 
 What those three do worse: R and MATLAB make a copy for each step in between, and you do not see how much memory that takes. SPSS cannot do anything it was not made for. And in none of them
 do you see where the numbers are.
 
+**The same questions in all three.** 400 made-up people, how old they are, how many beers they drink and how they feel. In R:
+
+```r
+people <- read.csv("people.csv")
+aggregate(cbind(age, beers, mood) ~ town, people, mean)
+cor.test(people$beers, people$mood)
+coef(lm(mood ~ beers, people))
+with(subset(people, age > 60), cor(beers, mood))
+summary(aov(beers ~ town, people))
+t.test(beers ~ age < 30, people)
+summary(lm(mood ~ age + beers, people))
+```
+
+In SPSS:
+
+```
+GET DATA /TYPE=TXT /FILE="people.csv" /DELIMITERS="," /QUALIFIER='"' /FIRSTCASE=2
+  /VARIABLES=name A20 town A20 age F8 beers F8 mood F8.1.
+MEANS TABLES=age beers mood BY town /CELLS=COUNT MEAN.
+CORRELATIONS /VARIABLES=beers mood.
+REGRESSION /DEPENDENT=mood /METHOD=ENTER beers.
+TEMPORARY.
+SELECT IF (age > 60).
+CORRELATIONS /VARIABLES=beers mood.
+AUTORECODE town /INTO town_number.
+ONEWAY beers BY town_number.
+T-TEST GROUPS=age(30) /VARIABLES=beers.
+REGRESSION /DEPENDENT=mood /METHOD=ENTER age beers.
+```
+
+R and SPSS are not on this computer, so those two were written from what we know and never ran. The Plexi one is `examples/survey`, and it does run: its averages, correlations and slope were compared with Python's.
+It is about 130 lines and R needs 8. Most of ours say where a number goes on the page, and what a person is. The counting itself is as short as in R:
+`stats.goes_with(people.beers where age > 60, people.mood where age > 60)`. **So for a quick question about a table, R is still the better tool.** Plexi gets interesting when the same numbers
+have to go into a program that keeps running, or when there are so many that it matters where they lie.
+
 **What is worth taking, in this order.** All of it is about all rows at once, so it can go to a GPU:
 
-1. `stats.mean(people.age where town == 3)`: a group with a `where`, given to a function. `many` makes a version of the function already, so the `where` can go in its loops.
+1. **Done:** `stats.mean(people.age where town == 3)`: a group with a `where`, given to a function.
 2. `each people by town as here { towns.here.average = mean(age) }`: one answer per kind.
 3. Sums on the GPU. `each` goes there now, and `sum` over a whole group stays on one core.
 4. Big tables, `a * b` for any size. That is what an NPU is made of.

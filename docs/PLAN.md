@@ -23,6 +23,8 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [x] 13c. Our own compiler writes SPIR-V, and with Vulkan everything is the same to the last bit, Quake too: `./plexi test vulkan`
 - [ ] 13e. Show the picture with Vulkan too, a computer with its own card, and then DirectX 12. How is in [GRAPHICS.md](GRAPHICS.md)
 - [x] 14. A layout for a *file*: say once how the bytes lie, and read, write and check it. In both compilers. `examples/quake` uses it, and our own compiler builds that game too
+- [x] 13f. Our own compiler uses all cores for `each`
+- [x] 13g. And for `together`: files that run at the same moment
 - [ ] 14b. Our own formats, that go from disk to memory without reading them one by one
 - [x] 14c. Plexi in an editor: `./plexi server`, and an extension for Zed. The whole language, because it asks the compiler
 - [ ] 15. Save, and it runs: only compile the function that changed, to our language in the middle, and let the slow machine take over at once
@@ -33,6 +35,8 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 20. Our language in the middle to CUDA. It needs a computer with an NVIDIA card to test it
 - [ ] 21. Neural networks: a bigger model than `examples/writer`, against PyTorch and MLX on the same computer
 - [ ] 22. The NPU and the TPU. They take whole tables of numbers and not steps, so first find out what of `each` fits
+- [x] 24. A program that is not a game: `./plexi run`, `packages/table`, `packages/page`, `packages/fit` for a line through many columns, and only some of the rows to a function. `examples/survey` asks what others ask in SPSS and R
+- [ ] 24b. One answer for each kind in one line, sums on the GPU, and tables of any size times each other
 - [ ] 23. The paper: what we asked, what we measured, and what did not work
 
 ## Look again

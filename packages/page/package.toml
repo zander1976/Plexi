@@ -1,0 +1,5 @@
+about = "Words and numbers in columns, on the screen or in a file"
+version = "1"
+
+[outside.page]
+code = ["page.c"]

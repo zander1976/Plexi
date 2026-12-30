@@ -1,0 +1,83 @@
+// The flag, its pole, the grass and a shadow
+
+use raylib
+use space
+
+constant across = 1100
+constant tall   = 700
+constant eye_wide = 0.13                    // how much you see from top to bottom, in turns
+
+memory { sides = room for 3000 quad, packed by item }
+
+def eye() -> vec3 { return vec3(1.9, 2.3, 6.4) }
+def goal() -> vec3 { return vec3(1.7, 1.95, 0) }
+def sun() -> vec3 { return space.way(vec3(0.45, 0.8, 0.6)) }
+def sky() -> vec3 { return vec3(0.62, 0.78, 0.90) }
+
+// Which way you look at this spot of the picture
+def way_to(vec3 spot) -> vec3 {
+    size = space.sine(eye_wide / 2) / space.cosine(eye_wide / 2)
+    x = (spot.x / as_float(across) * 2 - 1) * size * as_float(across) / as_float(tall)
+    y = (1 - spot.y / as_float(tall) * 2) * size
+    pose = space.facing(eye(), goal())
+    return space.way(pose.right * x + pose.up * y - pose.back)
+}
+
+// Dark, with a gold sun and a gold edge
+def color_of(int x, int y) -> vec3 {
+    out = vec3(0.13, 0.20, 0.36)
+    a = as_float(x) - 15
+    b = as_float(y) - 11
+    when a * a + b * b < 42 or x >= 36 or y < 2 or y >= 21 { out = vec3(0.95, 0.72, 0.25) }
+    return out
+}
+
+def on_grass(vec3 it) -> vec3 {
+    light = sun()
+    far = it.y / light.y
+    return vec3(it.x - light.x * far, 0.004, it.z - light.z * far)
+}
+
+def add_grass() {
+    count i below 400 {
+        x = as_float(rest(i, 20)) * 1.5 - 13
+        z = as_float(i / 20) * 1.5 - 24
+        green = 0.9 + luck(i, 3) * 0.12
+        add quad(vec3(x, 0, z), vec3(x + 1.5, 0, z), vec3(x + 1.5, 0, z + 1.5), vec3(x, 0, z + 1.5), vec3(0.36, 0.56, 0.27) * green) to sides
+    }
+}
+
+def add_box(vec3 low, vec3 top, vec3 color) {
+    add quad(vec3(low.x, low.y, top.z), vec3(top.x, low.y, top.z), top, vec3(low.x, top.y, top.z), color) to sides
+    add quad(vec3(top.x, low.y, low.z), vec3(top.x, low.y, top.z), top, vec3(top.x, top.y, low.z), color * 0.75) to sides
+    add quad(vec3(low.x, low.y, low.z), vec3(low.x, low.y, top.z), vec3(low.x, top.y, top.z), vec3(low.x, top.y, low.z), color * 0.75) to sides
+    add quad(vec3(low.x, top.y, low.z), vec3(top.x, top.y, low.z), top, vec3(low.x, top.y, top.z), color * 1.1) to sides
+}
+
+def add_flag() {
+    count y below cloth.high - 1 { count x below cloth.wide - 1 {
+        a = cloth.place_of(x, y)
+        b = cloth.place_of(x + 1, y)
+        c = cloth.place_of(x + 1, y + 1)
+        d = cloth.place_of(x, y + 1)
+        face = space.way(space.across(b - a, d - a))
+        light = space.along(face, sun())
+        when light < 0 { light = 0 - light * 0.8 }              // the back: the sun shines through a bit
+        add quad(a, b, c, d, color_of(x, y) * (0.45 + light * 0.65)) to sides
+        add quad(on_grass(a), on_grass(b), on_grass(c), on_grass(d), vec3(0.22, 0.37, 0.18)) to sides
+    } }
+}
+
+def draw() {
+    clear sides
+    add_grass()
+    add_flag()
+    add_box(vec3(-0.09, 0, -0.03), vec3(-0.02, 3.75, 0.03), vec3(0.85, 0.85, 0.88))
+    top = on_grass(vec3(-0.05, 3.75, 0))
+    add quad(vec3(-0.1, 0.004, 0), vec3(-0.02, 0.004, 0), top + vec3(0.04, 0, 0), top - vec3(0.04, 0, 0), vec3(0.22, 0.37, 0.18)) to sides
+    raylib.begin(across, tall, "Flag", sky())
+    raylib.solids(space.lens(eye_wide, as_float(across) / as_float(tall), 0.1, 100) * space.seen_from(eye(), goal()), sides)
+    raylib.words("wind", vec3(20, 20, 0), 20, vec3(0.2, 0.3, 0.4))
+    raylib.number(as_int(cloth.wind + 0.5), vec3(80, 20, 0), 20, vec3(0.2, 0.3, 0.4))
+    raylib.show()
+}

@@ -4,8 +4,23 @@
 // The body is asked four times: now, twice in the middle, and at the end. The best mix of those four is the step (Runge-Kutta).
 // What comes out is an ordinary each with a count in it, so nobody behind this knows about it.
 
+//
+// If they pull each other, like the balls of a rope, everybody tries at the same moment: first all of them go to where they would be, and then all of them say how fast they
+// change. What has to be kept is in a memory next to the group. How that looks is in rates.py.
+
+layout own_spot {
+    int file                                // -1: main
+    int from                                // the { of what is looked at
+}
 memory {
     changing = room for 1000 int            // the words before a ' in this each, every name once
+    own_spots  = room for 2000 own_spot        // the body, and all functions that it can end up in
+    rated    = room for 20000 token         // memory that is needed next to a group. It goes behind the file
+    rates    = rating
+}
+layout rating {
+    int  many                               // so many of those in this file
+    bool is_own                             // a field without anything before it is one of the item, and now somebody has to say so
 }
 
 def rate_begins(int t) -> bool {            // is this the first word of a line?
@@ -110,9 +125,6 @@ def read_rate_body(int at, int opens, int closes) {
                 put_words(line)
             }
             otherwise {
-                when is_name_token(k) and not is_behind_dot and not is_item {
-                    when same_word(k, at + 1) { bad("while one of them takes its step the others stand still, so that would be a bit wrong. Look at them in an each before this one, and keep what you need", line) }
-                }
                 when is_first and not is_token(k + 1, "=") and (is_token(k, "add") or is_token(k, "tell") or is_token(k, "announce") or is_token(k, "spill")) {
                     bad("every step is tried four times, so this would happen four times. Do it in an each of its own", line)
                 }
@@ -120,6 +132,13 @@ def read_rate_body(int at, int opens, int closes) {
                     is_field = is_item
                     when not is_field and not is_number and type >= 0 { is_field = type_of_field(type, k) != -1 }
                     when is_field { bad("every step is tried four times, so this would change four times. Say how fast it changes with a ', or do it in an each of its own", line) }
+                }
+                is_mine = rates.is_own and is_name_token(k) and not is_behind_dot and not is_item and not is_number and type >= 0 and not is_token(k + 1, "(")
+                when is_mine { is_mine = type_of_field(type, k) != -1 }
+                when is_mine {
+                    put_item(item)
+                    put(".")
+                    put_words(line)
                 }
                 add tokens.k to later
             }
@@ -135,6 +154,306 @@ def find_changing(int opens, int closes) {
         when is_name_token(k) and is_token(k + 1, "'") and is_token(k + 2, "=") and rate_begins(k) {
             when not is_changing(k) { add k to changing }
         }
+    }
+}
+
+def put_item(int item) {
+    choose {
+        when item >= 0 { put_token(item) }
+        otherwise { put("rate_it") }
+    }
+}
+
+// Where the { of this function is. -1: there is no function with this name in that file
+def begin_of(int file, int name) -> int {
+    found = -1
+    deep = 0
+    is_right = file < 0
+    is_here = false
+    in order tokens as one at i where one.kind != kind_text {
+        when deep == 0 and is_token(i, "file") and is_name_token(i + 1) and not is_token(i + 1, "layout") {
+            is_right = false
+            when file >= 0 { is_right = same_word(i + 1, file) }
+            when file < 0 { is_right = is_token(i + 1, "main") }
+        }
+        when deep == 0 and is_token(i, "def") {
+            is_here = is_right and is_token(i + 2, "(")
+            when is_here { is_here = same_word(i + 1, name) }
+        }
+        when is_token(i, "{") {
+            when is_here and deep == 0 and found < 0 { found = i }
+            deep = deep + 1
+        }
+        when is_token(i, "}") { deep = deep - 1 }
+    }
+    return found
+}
+def file_called(int name) -> int {              // the word behind `file` with this name, -1: main, -2: there is none
+    found = -2
+    when is_token(name, "main") { found = -1 }
+    in order tokens as one at i where one.kind != kind_text {
+        when found == -2 and is_token(i, "file") and is_name_token(i + 1) { when same_word(i + 1, name) { found = i + 1 } }
+    }
+    return found
+}
+def is_same_file(int a, int b) -> bool {
+    same_one = a == b
+    when a >= 0 and b >= 0 { same_one = same_word(a, b) }
+    return same_one
+}
+
+// Does the body look at others of its group? Also in a function that it calls, and in one that that one calls
+def find_own(int at, int opens) {
+    clear own_spots
+    rates.is_own = false
+    add own_spot(pick.file, opens) to own_spots
+    next = 0
+    repeat until next >= count(own_spots) or rates.is_own {
+        spot_now = own_spots.next
+        next = next + 1
+        ends = end_of_block(spot_now.from)
+        count k from spot_now.from + 1 to ends - 1 { when is_name_token(k) and not rates.is_own {
+            is_behind = is_token(k - 1, ".")
+            is_mine = is_same_file(spot_now.file, pick.file)
+            when same_word(k, at + 1) {
+                when not is_behind and is_mine { rates.is_own = true }
+                when is_behind { when is_same_file(file_called(k - 2), pick.file) { rates.is_own = true } }
+            }
+            when is_token(k + 1, "(") {
+                file = spot_now.file
+                when is_behind { file = file_called(k - 2) }
+                when file != -2 {
+                    begin = begin_of(file, k)
+                    is_known = begin < 0
+                    in order own_spots as one { when one.from == begin { is_known = true } }
+                    when not is_known { add own_spot(file, begin) to own_spots }
+                }
+            }
+        } }
+    }
+}
+
+def put_rated(int at) {                         // rated_beads_0
+    put_named("rated_", at + 1, "_")
+    put_number(rates.many)
+}
+def put_place(int row) {
+    choose {
+        when row >= 0 { put_token(row) }
+        otherwise { put("rate_row") }
+    }
+}
+
+// The memory next to the group: first, rate and sum of everything that changes
+def write_rated(int at, int type) {
+    line = tokens.at.line
+    made = pick.group
+    many = many_of(made)
+    before = count(later)
+    put_row("")
+    put("layout ")
+    put_rated(at)
+    put("_of_")
+    put_item_of_file()
+    put(" { ")
+    in order changing as one at i {
+        mine = type
+        when not is_smooth(type) { mine = type_of_field(type, one) }
+        count k below 3 {
+            when i > 0 or k > 0 { put(", ") }
+            choose {
+                when mine == plain_float { put("float") }
+                otherwise { put_token(mine) }
+            }
+            choose {
+                when k == 0 { put_named(" kept_first_", one, "") }
+                when k == 1 { put_named(" kept_rate_", one, "") }
+                otherwise { put_named(" kept_sum_", one, "") }
+            }
+        }
+    }
+    put_row(" }")
+    put("memory { ")
+    put_rated(at)
+    put(" = ")
+    choose {
+        when tokens.many.kind == kind_int { put_token(many) }
+        otherwise { put("1") }
+    }
+    put(" ")
+    put_rated(at)
+    put("_of_")
+    put_item_of_file()
+    put(", packed by field")
+    i = made
+    repeat until i >= count(tokens) - 1 or tokens.i.kind == kind_newline or is_token(i, "}") {
+        when is_token(i, "gpu") { put(", on gpu") }
+        i = i + 1
+    }
+    put_row("")
+    put_row("}")
+    put_words(line)
+    count k from before to count(later) - 1 { add later.k to rated }
+    count k below count(later) - before { take last of later as gone { } }
+}
+def put_item_of_file() {
+    choose {
+        when pick.file >= 0 { put_token(pick.file) }
+        otherwise { put("main") }
+    }
+}
+def add_rated() {
+    in order rated as one { add one to later }
+    clear rated
+}
+
+// place = rated_beads_0.i.kept_first_place + rated_beads_0.i.kept_rate_place
+def put_moved(int at, int one, int row, bool is_end) {
+    put_token(one)
+    put(" = ")
+    put_rated(at)
+    put(".")
+    put_place(row)
+    put_named(".kept_first_", one, " + ")
+    put_rated(at)
+    put(".")
+    put_place(row)
+    choose {
+        when is_end { put_named(".kept_sum_", one, " * (rate_time / 6)") }
+        otherwise { put_named(".kept_rate_", one, " * rate_part") }
+    }
+    put_row("")
+}
+def put_each_of(int at, int item, int row) {
+    put_named("each ", at + 1, " as ")
+    put_item(item)
+    put(" at ")
+    put_place(row)
+    put_row(" {")
+}
+def put_each_rated(int at, int row) {
+    put("each ")
+    put_rated(at)
+    put(" as rated_it at ")
+    put_place(row)
+    put(" where ")
+    put_place(row)
+    put_named(" < count(", at + 1, ")")
+    put_row(" {")
+}
+def put_tries() {
+    put_row("count rate_try below 4 {")
+    put_row("rate_part = rate_time * 0.5")
+    put_row("rate_weight = 2.0")
+    put_row("when rate_try == 0 { rate_part = 0 }")
+    put_row("when rate_try == 3 { rate_part = rate_time }")
+    put_row("when rate_try == 0 or rate_try == 3 { rate_weight = 1 }")
+}
+
+def write_together(int at, int time, int opens, int closes) {
+    line = tokens.at.line
+    item = -1
+    row = -1
+    k = at + 2
+    when is_token(k, "as") {
+        item = at + 3
+        k = at + 4
+    }
+    when is_token(k, "and") { bad("while they pull each other, there can be no second list next to them. Ask for it with a number: at i", line) }
+    when is_token(k, "at") {
+        row = k + 1
+        k = k + 2
+    }
+    where_at = -1
+    when is_token(k, "where") { where_at = k + 1 }
+    pick.group = made_at(pick.file, at + 1)
+    type = -1
+    when pick.group >= 0 { type = many_of(pick.group) + 1 }
+    is_number = is_smooth(type)
+    in order changing as one {
+        good = is_number
+        when type >= 0 and not is_number { good = type_of_field(type, one) != -1 }
+        when not good { bad("there is no such field, so it cannot say how fast that changes", line) }
+    }
+    when count(bad_shape) == 0 {
+        write_rated(at, type)
+        put("rate_time = ")
+        put_words(line)
+        count j from time + 1 to opens - 1 { add tokens.j to later }
+        put_row("")
+        put_each_rated(at, row)
+        in order changing as one {
+            count part_of below 3 {
+                choose {
+                    when part_of == 0 { put_named("kept_first_", one, " = ") }
+                    when part_of == 1 { put_named("kept_rate_", one, " = ") }
+                    otherwise { put_named("kept_sum_", one, " = ") }
+                }
+                put_named("", at + 1, ".")
+                put_place(row)
+                when not is_number { put_named(".", one, "") }
+                when part_of > 0 { put(" * 0") }
+                put_row("")
+            }
+        }
+        put_row("}")
+        put_tries()
+        put_each_of(at, item, row)
+        in order changing as one { put_moved(at, one, row, false) }
+        put_row("}")
+        put_each_rated(at, row)
+        put_item(item)
+        put_named(" = ", at + 1, ".")
+        put_place(row)
+        put_row("")
+        in order changing as one {
+            put_named("rate_of_", one, " = ")
+            put_item(item)                                  // so it is always used, also when nobody asks for it
+            when not is_number { put_named(".", one, "") }
+            put_row(" * 0")
+        }
+        when where_at >= 0 { put("when ") }
+        put_words(line)
+        when where_at >= 0 {
+            own_words(where_at, time, item, type)
+            put_row(" {")
+        }
+        put_row("")
+        put_words(line)
+        clear changing
+        read_rate_body(at, opens, closes)
+        put_row("")
+        when where_at >= 0 { put_row("}") }
+        in order changing as one {
+            put_named("kept_rate_", one, " = rate_of_")
+            put_token(one)
+            put_row("")
+            put_named("kept_sum_", one, " = rated_it.kept_sum_")
+            put_named("", one, " + rate_of_")
+            put_token(one)
+            put_row(" * rate_weight")
+        }
+        put_row("}")
+        put_row("}")
+        put_each_of(at, item, row)
+        in order changing as one { put_moved(at, one, row, true) }
+        put_words(tokens.closes.line)
+        rates.many = rates.many + 1
+    }
+}
+
+// The question behind `where`, with the item in front of its fields
+def own_words(int from, int end, int item, int type) {
+    count k from from to end - 1 {
+        is_mine = is_name_token(k) and not is_token(k - 1, ".") and not is_token(k + 1, "(") and not is_smooth(type)
+        when is_mine and item >= 0 { is_mine = not same_word(k, item) }
+        when is_mine { is_mine = type_of_field(type, k) != -1 }
+        when is_mine {
+            put_item(item)
+            put(".")
+            put_words(tokens.from.line)
+        }
+        add tokens.k to later
     }
 }
 
@@ -157,12 +476,7 @@ def write_rates(int at, int time, int opens, int closes) {
         put_token(one)
         put_row("")
     }
-    put_row("count rate_try below 4 {")
-    put_row("rate_part = rate_time * 0.5")
-    put_row("rate_weight = 2.0")
-    put_row("when rate_try == 0 { rate_part = 0 }")
-    put_row("when rate_try == 3 { rate_part = rate_time }")
-    put_row("when rate_try == 0 or rate_try == 3 { rate_weight = 1 }")
+    put_tries()
     in order changing as one {
         put_token(one)
         put_named(" = first_of_", one, " + rate_of_")
@@ -205,6 +519,8 @@ def add_rates() {
 def read_rates() {
     clear unfolded
     clear later
+    clear rated
+    rates.many = 0
     state = now.state
     pick.file = -1
     deep = 0
@@ -212,7 +528,12 @@ def read_rates() {
     repeat until at >= count(tokens) or count(bad_shape) > 0 {
         when is_token(at, "{") { deep = deep + 1 }
         when is_token(at, "}") { deep = deep - 1 }
-        when deep == 0 and is_token(at, "file") and is_name_token(at + 1) and not is_token(at + 1, "layout") { pick.file = at + 1 }
+        when deep == 0 and is_token(at, "file") and is_name_token(at + 1) and not is_token(at + 1, "layout") {
+            add_rated()
+            rates.many = 0
+            pick.file = at + 1
+        }
+        when at == count(tokens) - 1 { add_rated() }
         choose {
             when is_timed_each(at) {
                 time = time_of(at)
@@ -224,7 +545,13 @@ def read_rates() {
                     when opens == time + 1 { bad("for how long? each cars as it for 0.01 { place' = speed }", tokens.at.line) }
                     otherwise {
                         find_changing(opens, closes)
-                        write_rates(at, time, opens, closes)
+                        find_own(at, opens)
+                        when is_token(at + 2, "as") { when same_word(at + 1, at + 3) { rates.is_own = false } }         // each heats as heats
+                        choose {
+                            when rates.is_own { write_together(at, time, opens, closes) }
+                            otherwise { write_rates(at, time, opens, closes) }
+                        }
+                        rates.is_own = false
                     }
                 }
                 deep = deep + 1                             // its } comes next

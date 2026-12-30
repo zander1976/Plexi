@@ -1,0 +1,124 @@
+// 960 points with springs between them. That is all a cloth is.
+//
+// A point is pulled by the four next to it, so it does not stretch, by the four on the corners, so it does not skew, and by the four behind those, so
+// it does not fold flat. While one of them moves, the others move too: that is why all of them take their four tries together. See "How fast it
+// changes" in docs/REFERENCE.md.
+
+use numbers
+use space
+
+constant wide = 40                          // points
+constant high = 24
+constant gap  = 0.075                       // meters between two of them
+constant stiff = 5000.0                     // how hard it pulls for each meter too much, for each kilo
+constant rub   = 6.0                        // how much two neighbours want the same speed
+constant catch = 2.5                        // how much wind a point catches
+constant weight = 9.81
+constant times = 4                          // so many small steps in one picture
+
+layout point { vec3 place, vec3 speed }
+
+memory {
+    points = 960 point, packed by field
+    wind   = float                          // meters in a second
+    from   = float                          // where it blows to, in turns. 0 is away from the pole
+    clock  = float
+    is_loose = bool                         // only the upper corner is tied
+    held   = int                            // which point the mouse has. -1: none
+    far    = float                          // how far away that was
+    goal   = vec3
+}
+
+def start() {
+    held = -1
+    wind = 12
+    from = 0.05
+    each points as it at i { place = vec3(as_float(rest(i, wide)) * gap, 3.6 - as_float(i / wide) * gap, luck(i, 1) * 0.02) }
+}
+
+def is_tied(int i) -> bool { return i == 0 or (rest(i, wide) == 0 and not is_loose) }
+
+// What the point so many steps to the side and so many down does to this one. Past the edge there is nobody
+def pull(int i, int side, int down) -> vec3 {
+    out = vec3(0, 0, 0)
+    x = rest(i, wide) + side
+    y = i / wide + down
+    when x >= 0 and x < wide and y >= 0 and y < high {
+        other = y * wide + x
+        between = points.other.place - points.i.place
+        far_now = space.length(between)
+        right = root(as_float(side * side + down * down)) * gap
+        out = between * (stiff * (far_now - right) / (far_now + 0.000001)) + (points.other.speed - points.i.speed) * rub
+    }
+    return out
+}
+
+// Past the edge, the edge
+def place_of(int x, int y) -> vec3 {
+    when x < 0 { x = 0 }
+    when y < 0 { y = 0 }
+    when x >= wide { x = wide - 1 }
+    when y >= high { y = high - 1 }
+    n = y * wide + x
+    return points.n.place
+}
+
+// Which way the cloth looks at this point
+def front(int i) -> vec3 {
+    x = rest(i, wide)
+    y = i / wide
+    return space.way(space.across(place_of(x + 1, y) - place_of(x - 1, y), place_of(x, y + 1) - place_of(x, y - 1)))
+}
+
+// Wind is never the same everywhere. That is what makes waves
+def wind_at(vec3 place) -> vec3 {
+    gust = 1 + 0.35 * space.sine(clock * 0.31 - place.x * 0.12) + 0.2 * space.sine(clock * 0.83 + place.y * 0.3)
+    side = from + 0.05 * space.sine(clock * 0.57 - place.x * 0.4 + place.y * 0.11)
+    return vec3(space.cosine(side), 0, space.sine(side)) * (wind * gust)
+}
+
+def update() {
+    clock = clock + main.step
+    count k below times {
+        each points as it at i where not is_tied(i) for main.step / as_float(times) {
+            place' = it.speed
+            face = front(i)
+            straight = pull(i, -1, 0) + pull(i, 1, 0) + pull(i, 0, -1) + pull(i, 0, 1)
+            corners = pull(i, -1, -1) + pull(i, 1, -1) + pull(i, -1, 1) + pull(i, 1, 1)
+            behind = pull(i, -2, 0) + pull(i, 2, 0) + pull(i, 0, -2) + pull(i, 0, 2)
+            blown = face * (space.along(wind_at(it.place) - it.speed, face) * catch)
+            speed' = straight + corners * 0.5 + behind * 0.1 + blown - vec3(0, weight, 0)
+        }
+        each points as it at i {
+            when i == held {
+                place = place + (goal - place) * 0.2
+                speed = vec3(0, 0, 0)
+            }
+            when place.y < 0.02 {                               // the grass
+                place = vec3(place.x, 0.02, place.z)
+                speed = speed * 0.5
+            }
+        }
+    }
+}
+
+def set_wind(float to) { wind = numbers.between(to, 0, 25) }
+def turn_wind(float by) { from = from + by }
+def tie() { is_loose = not is_loose }
+def let_go() { held = -1 }
+
+// The point that is closest to where the mouse points
+def grab(vec3 eye, vec3 way) {
+    best = 0.05
+    in order points as it at i {
+        deep = space.along(it.place - eye, way)
+        off = it.place - eye - way * deep
+        when space.along(off, off) < best and not is_tied(i) {
+            best = space.along(off, off)
+            held = i
+            far = deep
+        }
+    }
+}
+
+def pull_to(vec3 eye, vec3 way) { goal = eye + way * far }

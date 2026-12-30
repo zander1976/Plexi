@@ -15,6 +15,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi play examples/writer        a small language model learns to write plexi, and you look in its head
     ./plexi play examples/ride          a car on a bad road, and 120 dampers that try to be the best
     ./plexi play examples/pole          a pole on a cart, a controller that keeps it up, and a map of all the others
+    ./plexi play examples/flag          a flag in the wind: 960 points that pull each other
     ./plexi play examples/galaxy        twenty thousand stars that all pull each other, on the GPU
     ./plexi play examples/fireflies     six thousand of them, all following each other
     ./plexi play examples/crates        ten thousand crates, a plough, and space to blast them
@@ -340,11 +341,13 @@ each cars as it for 0.01 {
 - Everything has its own four tries at the same moment. `'` in one line can use another one: `spot' = vec3(1, place', 0)`, if that is said above it.
 - Only a `float`, `vec3` or `vec4` can change like this. What the body does not mention stays as it is. If it is in a `when` that is not true, it stands still.
 - Because of the four tries, nothing else can change in there, and it cannot `add`, `tell`, `announce` or `spill`. Do that in an `each` behind it.
-- It cannot look at others of its own group: while one takes its step, they stand still, and that would be a bit wrong. So a rope of many balls does not work like this yet.
+- It may look at others of its own group: `things.k.place`, also in a function it calls. Then everybody takes the four tries together: first all of them try, then all of them
+  look at each other, four times. That is what a rope, a cloth or a net needs. Plexi sees by itself if it is needed. It takes some more memory: three numbers for every one that changes.
 - It is an ordinary `each`, so it uses all cores, and the GPU if the memory says `on gpu`.
 - If it is very stiff, or `for` is long, it can still fly away. Then take more and shorter steps: `count k below 4 { each cars as it for step / 4 { ... } }`.
 
 `examples/ride` is a car on springs, with a tyre that can leave the road. For what is a straight line, `packages/system` does the same with powers of s.
+`examples/flag` is a cloth in the wind: 960 points that pull each other, and one line for the wind.
 `examples/pole` has a controller in it: a push that depends on how far a pole leans, and on how fast that changes.
 
 *What to take with you:* this is what `ode45` does in MATLAB and `solve_ivp` in Python. Any problem with a "how fast does it change" in it can be written like this, also with only first steps: how fast

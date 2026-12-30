@@ -61,7 +61,7 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [x] 24c. `packages/matrix`: tables of any size times each other, and up to 300 equations at once
 - [x] 24f. `packages/system`: transfer functions and what happens when you push, like `tf` and `step` in MATLAB. `examples/curb`
 - [x] 24g. Say how fast something changes, and Plexi takes the steps, also when it is not a straight line: `each cars as it for 0.01 { place' = it.speed }`. In both compilers, on all cores and on the GPU. `examples/ride`: a car on springs, and 120 dampers that try to be the best while you drive
-- [ ] 24i. The same when things pull each other, like a rope: then all of them have to try together
+- [x] 24i. The same when things pull each other, like a rope: all of them try together, if somebody looks at the own group (also in a function, also in another file). Against the same sums in Python: right to 3 digits after 200 steps in all packings and on the GPU. The energy of a rope of 10 balls: 1909.15 at first, 1909.10 after 1,000 steps. `examples/flag` is a cloth of 960 points
 - [ ] 24j. The slope of a function, worked out by the compiler. Then a computer can look for the best damper, and `packages/net` can learn without somebody writing the slopes
 - [x] 24k. A controller: `examples/pole`, a pole that stands on a cart, and a map of 1,440 controllers that all get the same pushes
 - [ ] 24h. Bode pictures (how it answers slow and quick shaking), and a line that grows while a network learns

@@ -820,12 +820,104 @@ class Answers(unittest.TestCase):
             self.assertAlmostEqual(one, wanted, delta=3e-5 * max(1, abs(wanted)), msg=str(number))
         for code, words in (("each things as it for 0.1 { nothing' = 1 }", "no field 'nothing'"), ("each things as it for 0.1 { health' = 1 }", "is int"),
                             ("each things as it for 0.1 { place' = it.place\n health = 3 }", "four times"), ("each things as it for 0.1 { x = 1.0 }", "has to say how fast"),
-                            ("each things as it for 0.1 { place' = things.0.place }", "stand still"), ("each things as it for { place' = it.place }", "for how long"),
+                            ("each things as it and others as two for 0.1 { place' = things.0.place }", "no second list"), ("each things as it for { place' = it.place }", "for how long"),
                             ("each things as it for 0.1 { x = place'\n place' = it.place }", "not known yet"), ("each things as it { place' = it.place }", "with a time"),
                             ("each things as it for 0.1 { place.x' = 1 }", "whole field"), ("x' = 3", "with a time"), ("each things as it for 0.1 { place' = 3 }", "")):
             with self.subTest(code=code), self.assertRaises(CompileError) as wrong:
                 compile_text(BASE.replace("PACKING", "item") + "def f() { " + code + " }", "t")
             self.assertIn(words, str(wrong.exception))
+
+    ROPE = """layout bead { vec3 place, vec3 speed
+                int kind }
+            layout wind { vec3 push }
+            constant many = 12
+            memory { beads = room for 20 bead PACKED
+                pair = 2 float
+                winds = 1 wind
+                old = 3 float }
+            def pull(vec3 a, vec3 b) -> vec3 { return (b - a) * 300 }
+            def pulled(int n) -> vec3 {
+                out = vec3(0, 0, 0)
+                when n > 0 { k = n - 1
+                    out = out + pull(beads.n.place, beads.k.place) }
+                when n < many - 1 { k = n + 1
+                    out = out + pull(beads.n.place, beads.k.place) }
+                return out
+            }
+            def begin() {
+                count k below many { add bead(vec3(as_float(k) * 1.1, 0, 0), vec3(0, as_float(rest(k * 5, 7)) * 0.3, 1), k) to beads }
+                pair.0 = 1
+            }
+            def go() {
+                each beads as it at i where kind > 0 and i < many for 0.01 / 2 {
+                    place' = speed
+                    speed' = pulled(i) - speed * 0.1 + vec3(0, 0 - 9.8, 0)
+                }
+                each pair as x at i for 0.01 { o = 1 - i
+                    x' = pair.o * helper.much(i) }
+                each beads as beads_now for 0.01 { place' = vec3(0, 0, main.beads.0.place.x) }
+                helper.go()
+            }
+            def read(int i) -> float {
+                j = i / 3
+                out = helper.level(i - 40)
+                when i < 36 { out = beads.j.place.x
+                    when rest(i, 3) == 1 { out = beads.j.place.y }
+                    when rest(i, 3) == 2 { out = beads.j.place.z } }
+                when i == 36 { out = pair.0 }
+                when i == 37 { out = pair.1 }
+                return out
+            }"""
+    HELPER = """layout tank { float high }
+            memory { beads = 3 tank PACKED }
+            def much(int i) -> float { return 1 + as_float(i) * 0.5 }
+            def go() { each beads as it at i for 0.02 {
+                k = rest(i + 1, 3)
+                high' = beads.k.high - high + 1
+            } }
+            def level(int i) -> float {
+                k = rest(i, 3)
+                return beads.k.high
+            }"""
+
+    def test_who_pull_each_other(self):
+        """A rope: all beads take their four tries together. Against the same sums in Python. In one of the functions that are called it looks at its own group, not in the each"""
+        def add(a, b, much=1.0):
+            return [x + y * much for x, y in zip(a, b)]
+
+        def step(state, rate, time):
+            first = rate(state)
+            second = rate(add(state, first, time / 2))
+            third = rate(add(state, second, time / 2))
+            fourth = rate(add(state, third, time))
+            return [x + time / 6 * (a + 2 * b + 2 * c + d) for x, a, b, c, d in zip(state, first, second, third, fourth)]
+
+        def rope(state):
+            out = [0.0] * 72
+            for n in range(1, 12):
+                for k in range(3):
+                    out[n * 6 + k] = state[n * 6 + 3 + k]
+                    force = sum((state[m * 6 + k] - state[n * 6 + k]) * 300 for m in (n - 1, n + 1) if 0 <= m < 12)
+                    out[n * 6 + 3 + k] = force - state[n * 6 + 3 + k] * 0.1 - (9.8 if k == 1 else 0)
+            return out
+        state = [x for k in range(12) for x in (k * 1.1, 0, 0, 0, k * 5 % 7 * 0.3, 1)]
+        pair, tanks = [1.0, 0.0], [0.0, 0.0, 0.0]
+        for _ in range(200):
+            state = step(state, rope, 0.005)
+            pair = step(pair, lambda p: [p[1], p[0] * 1.5], 0.01)
+            for n in range(12):
+                state[n * 6 + 2] += 0.01 * state[0]
+            tanks = step(tanks, lambda t: [t[(i + 1) % 3] - t[i] + 1 for i in range(3)], 0.02)
+        right = [state[n * 6 + k] for n in range(12) for k in range(3)] + pair
+        for packed in ("", ", packed by field", ", on gpu"):
+            source = {"main": self.ROPE.replace(" PACKED", packed), "helper": self.HELPER.replace(" PACKED", packed)}
+            with self.subTest(packed), tempfile.TemporaryDirectory() as folder:
+                done = build_and_run(Path(folder), *compile_text(source, "t"), "t_begin(); for (int k = 0; k < 200; k++) t_go(); for (int i = 0; i < 42; i++) printf(\"%g \", t_read(i));")
+                self.assertEqual(done.stderr, "")
+                found = [float(x) for x in done.stdout.split()]
+                for number, (one, wanted) in enumerate(zip(found, right)):
+                    self.assertAlmostEqual(one, wanted, delta=2e-3 * max(1, abs(wanted)), msg=str(number))
+                self.assertAlmostEqual(found[40], tanks[0], delta=1e-3)
 
     def test_only_some_rows(self):
         """mean(people.age where town == 3): only those rows go to the function. And two times in one line, and what is around it can be anything."""

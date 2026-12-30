@@ -1,0 +1,31 @@
+// A flag in the wind. Nobody drew how it moves: it is 960 points, and each one is pulled by the points around it.
+//
+//     mouse             take hold of it and pull
+//     up and down       more wind, less wind
+//     left and right    where the wind comes from
+//     space             untie the lower corner, and tie it again
+//
+//   cloth     the points, and how fast everything in them changes
+//   screen    what it looks like, and what the mouse points at
+
+use raylib
+
+constant step = 0.0166667
+
+memory { over = bool }
+
+def listen() {
+    over = raylib.wants_to_stop()
+    when raylib.is_down("up") { cloth.set_wind(cloth.wind + 0.1) }
+    when raylib.is_down("down") { cloth.set_wind(cloth.wind - 0.1) }
+    when raylib.is_down("left") { cloth.turn_wind(-0.004) }
+    when raylib.is_down("right") { cloth.turn_wind(0.004) }
+    when raylib.is_pressed("space") { cloth.tie() }
+    when raylib.is_clicked() { cloth.grab(screen.eye(), screen.way_to(raylib.mouse())) }
+    choose {
+        when raylib.is_held() { cloth.pull_to(screen.eye(), screen.way_to(raylib.mouse())) }
+        otherwise { cloth.let_go() }
+    }
+}
+
+def draw() { screen.draw() }

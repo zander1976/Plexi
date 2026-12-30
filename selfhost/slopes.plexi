@@ -1,0 +1,828 @@
+// The slope of a function:   cost'(damper)   cost''(damper)   cost'damper(spring, damper)   height'(place)
+// The same job as python/compiler/slopes.py, and the same words come out. It goes between selfhost/touching.plexi and selfhost/rates.plexi.
+//
+// Next to the function comes another one, that is ordinary Plexi. Everything that depends on damper gets a partner that says how fast it changes, one line before the line itself.
+// For + - * / and root there is a rule from school. The two sides of a * b can be big themselves, and a function of ours never calls itself. So what still has to be written is a
+// pile of notes: take the top one, and either write it down or put smaller ones in its place.
+
+constant say_text   = 0                     // a note: b letters of slope_says, from a on
+constant say_words  = 1                     // the words from a to b, as they are
+constant say_slope  = 2                     // how fast the words from a to b change
+constant say_name   = 3                     // the name of the function that knows how fast the one that is called at a changes
+
+layout slope_job {
+    token home                              // the file. Without any letters: main
+    token name
+    token what                              // the slope by this one. Or 0110: how fast it changes, if the second and the third one do
+    bool  is_rated
+    int   line
+}
+layout slope_note {
+    int kind
+    int a
+    int b
+}
+layout slope_line {                         // x = ..., or return ...
+    int begins
+    int value
+    int ends
+}
+layout slope_param {
+    int  type
+    int  name
+    bool is_many
+}
+layout slope_word {                         // a variable that changes, and which number its partner has: slope_of_x, or slope_2_of_x
+    token name
+    int   number
+}
+layout slope_now {
+    token home
+    int   file                              // the same, as a word in tokens. -1: main
+    int   opens
+    int   closes
+    int   next                              // where to go on reading
+}
+
+memory {
+    slope_jobs   = room for 5000 slope_job
+    slope_notes  = room for 5000 slope_note
+    slope_fresh  = room for 500 slope_note
+    slope_says   = room for 200000 byte
+    slope_lines  = room for 20000 slope_line
+    slope_params = room for 100 slope_param
+    slope_words  = room for 1000 slope_word
+    slope        = slope_now
+}
+
+def word_at(int k) -> token { return tokens.k }
+def letter_at(int k) -> byte { return source.k }
+def is_same_text(token a, token b) -> bool { return part(source, a.start, a.length) == part(source, b.start, b.length) }
+
+def slope_begins(int k) -> bool {           // cost'(   cost''(   cost'damper(
+    good = is_name_token(k) and is_token(k + 1, "'")
+    return good and (is_token(k + 2, "(") or is_token(k + 2, "'") or is_name_token(k + 2) and (is_token(k + 3, "(") or is_token(k + 3, "'")))
+}
+
+// Where the { of this function is. -1: there is none, -2: there is more than one
+def slope_of_what(token home, token name) -> int {
+    found = -1
+    deep = 0
+    is_right = home.length == 0
+    is_wanted = false
+    in order tokens as one at i where one.kind != kind_text {
+        when deep == 0 and is_token(i, "file") and is_name_token(i + 1) and not is_token(i + 1, "layout") {
+            is_right = false
+            next = word_at(i + 1)
+            when home.length > 0 { is_right = is_same_text(next, home) }
+            when home.length == 0 { is_right = is_token(i + 1, "main") }
+        }
+        when deep == 0 and is_token(i, "def") {
+            is_wanted = is_right and is_token(i + 2, "(")
+            next = word_at(i + 1)
+            when is_wanted { is_wanted = is_same_text(next, name) }
+        }
+        when is_token(i, "{") {
+            when is_wanted and deep == 0 {
+                choose {
+                    when found == -1 { found = i }
+                    otherwise { found = -2 }
+                }
+            }
+            is_wanted = false
+            deep = deep + 1
+        }
+        when is_token(i, "}") { deep = deep - 1 }
+    }
+    return found
+}
+
+def says_what(int opens) -> int {           // the word behind ->, or -1
+    answer = -1
+    when is_token(opens - 2, "->") { answer = opens - 1 }
+    return answer
+}
+
+def read_params(int opens) {
+    clear slope_params
+    k = opens
+    repeat until is_token(k, "def") and is_token(k + 2, "(") { k = k - 1 }
+    k = k + 3
+    repeat until is_token(k, ")") or k >= opens {
+        is_many = is_token(k, "many") and is_name_token(k + 2)
+        when is_many { k = k + 1 }
+        choose {
+            when is_name_token(k) and is_name_token(k + 1) {
+                add slope_param(k, k + 1, is_many) to slope_params
+                k = k + 2
+            }
+            otherwise { k = k + 1 }
+        }
+    }
+}
+
+// Behind the ) that belongs to this (
+def after_all(int opens) -> int {
+    deep = 1
+    k = opens + 1
+    repeat until deep == 0 or k >= count(tokens) {
+        when is_token(k, "(") { deep = deep + 1 }
+        when is_token(k, ")") { deep = deep - 1 }
+        k = k + 1
+    }
+    return k
+}
+
+def is_yes_or_no(int k) -> bool {           // that jumps, so it has no slope
+    return is_token(k, "<") or is_token(k, "<=") or is_token(k, ">") or is_token(k, ">=") or is_token(k, "==") or is_token(k, "!=") or is_token(k, "and") or is_token(k, "or") or
+        is_token(k, "not") or is_token(k, "has")
+}
+def is_cut(int k) -> bool {                 // a small change does nothing in this one
+    answer = false
+    choose {
+        when is_token(k - 1, ".") or not is_name_token(k) { }
+        otherwise {
+            answer = is_token(k, "as_int") or is_token(k, "as_float") or is_token(k, "as_byte") or is_token(k, "as_bits") or is_token(k, "from_bits") or is_token(k, "luck") or
+                is_token(k, "rest") or is_token(k, "bit") or is_token(k, "shifted") or is_token(k, "both_bits") or is_token(k, "different_bits") or is_token(k, "count") or
+                is_token(k, "sum") or is_token(k, "part")
+        }
+    }
+    return answer
+}
+def home_of_call(int k) -> token {
+    answer = slope.home
+    when is_token(k - 1, ".") { answer = word_at(k - 2) }
+    when is_token(k - 1, ".") and is_token(k - 2, "main") { answer.length = 0 }
+    return answer
+}
+
+def is_slope_word(int k) -> bool {
+    found = false
+    one = tokens.k
+    in order slope_words as w { when is_same_text(w.name, one) { found = true } }
+    return found
+}
+
+// Does this one word make the words from a to b change? Not if it is in a question, or in something like as_int( )
+def moves_there(int k, int a, int b) -> bool {
+    good = is_name_token(k) and not is_token(k - 1, ".") and not is_token(k + 1, "(")
+    when good { good = is_slope_word(k) }
+    left = k
+    right = k
+    is_out = false
+    repeat until is_out or not good {
+        deep = 0
+        i = left - 1
+        repeat until i < a or deep < 0 {
+            when is_token(i, ")") { deep = deep + 1 }
+            when is_token(i, "(") { deep = deep - 1 }
+            when deep == 0 and is_yes_or_no(i) { good = false }
+            i = i - 1
+        }
+        is_out = deep == 0
+        left = i + 1
+        deep = 0
+        i = right + 1
+        repeat until i >= b or deep < 0 {
+            when is_token(i, "(") { deep = deep + 1 }
+            when is_token(i, ")") { deep = deep - 1 }
+            when deep == 0 and is_yes_or_no(i) { good = false }
+            i = i + 1
+        }
+        right = i - 1
+        when good and not is_out and left > a and is_name_token(left - 1) {
+            called = left - 1
+            choose {
+                when is_cut(called) { good = false }
+                when is_token(called, "root") or is_token(called, "vec3") or is_token(called, "vec4") { }
+                otherwise {
+                    opens = slope_of_what(home_of_call(called), tokens.called)
+                    when opens >= 0 { good = is_smooth(says_what(opens)) }
+                }
+            }
+        }
+    }
+    return good
+}
+def moves(int a, int b) -> bool {
+    found = false
+    count k from a to b - 1 { when not found { found = moves_there(k, a, b) } }
+    return found
+}
+
+// Where the last + or - stands between two values, and not in ( ). Or the last * or /
+def last_sign(int a, int b, bool is_sum) -> int {
+    found = -1
+    deep = 0
+    count k from a to b - 1 {
+        when is_token(k, "(") { deep = deep + 1 }
+        when is_token(k, ")") { deep = deep - 1 }
+        when deep == 0 and k > a {
+            is_one = is_token(k, "*") or is_token(k, "/")
+            when is_sum { is_one = is_token(k, "+") or is_token(k, "-") }
+            when is_one and not (is_token(k - 1, "+") or is_token(k - 1, "-") or is_token(k - 1, "*") or is_token(k - 1, "/")) { found = k }
+        }
+    }
+    return found
+}
+def end_of_part(int from, int closes) -> int {              // the , behind it, or the )
+    k = from
+    repeat until k >= closes or is_token(k, ",") {
+        choose {
+            when is_token(k, "(") { k = after_all(k) }
+            otherwise { k = k + 1 }
+        }
+    }
+    return k
+}
+
+def note(text letters) {
+    add slope_note(say_text, count(slope_says), count(letters)) to slope_fresh
+    add letters to slope_says
+}
+def note_words(int a, int b) { add slope_note(say_words, a, b) to slope_fresh }
+def note_slope(int a, int b) { add slope_note(say_slope, a, b) to slope_fresh }
+
+def put_text(token it) { add part(source, it.start, it.length) to unfolded }
+def put_words_from(int a, int b) {
+    count k from a to b - 1 {
+        put_token(k)
+        put(" ")
+    }
+}
+def put_partner(token variable) {
+    put("slope_")
+    in order slope_words as w where w.number > 1 { when is_same_text(w.name, variable) {
+        put_number(w.number)
+        put("_")
+    } }
+    put("of_")
+    put_text(variable)
+}
+
+// How fast do the words from a to b change? It is written behind what is in unfolded, and can stand anywhere
+def put_slope(int a, int b) {
+    clear slope_notes
+    clear slope_says
+    add slope_note(say_slope, a, b) to slope_notes
+    repeat until count(slope_notes) == 0 or count(bad_shape) > 0 {
+        top = count(slope_notes) - 1
+        one = slope_notes.top
+        take last of slope_notes as gone { }
+        clear slope_fresh
+        choose {
+            when one.kind == say_text { add part(slope_says, one.a, one.b) to unfolded }
+            when one.kind == say_words { put_words_from(one.a, one.b) }
+            when one.kind == say_name { put_rated_call(one.a, one.b) }
+            otherwise { split_slope(one.a, one.b) }
+        }
+        many = count(slope_fresh)
+        count k below many {
+            i = many - 1 - k
+            add slope_fresh.i to slope_notes
+        }
+    }
+}
+
+def split_slope(int a, int b) {
+    plus = last_sign(a, b, true)
+    times = last_sign(a, b, false)
+    choose {
+        when not moves(a, b) {
+            choose {
+                when b == a + 1 and (tokens.a.kind == kind_int or tokens.a.kind == kind_float) { note("0 ") }
+                otherwise {
+                    note("((")
+                    note_words(a, b)
+                    note(") * 0) ")
+                }
+            }
+        }
+        when plus >= 0 {
+            choose {
+                when not moves(plus + 1, b) { note_slope(a, plus) }
+                when not moves(a, plus) and is_token(plus, "+") { note_slope(plus + 1, b) }
+                when not moves(a, plus) {
+                    note("(-")
+                    note_slope(plus + 1, b)
+                    note(") ")
+                }
+                otherwise {
+                    note("(")
+                    note_slope(a, plus)
+                    note_words(plus, plus + 1)
+                    note_slope(plus + 1, b)
+                    note(") ")
+                }
+            }
+        }
+        when times >= 0 { split_times(a, times, b) }
+        when is_token(a, "-") {
+            note("(-")
+            note_slope(a + 1, b)
+            note(") ")
+        }
+        when is_token(a, "(") { note_slope(a + 1, b - 1) }
+        otherwise {
+            k = a
+            repeat until not is_token(k + 1, ".") or k + 2 >= b { k = k + 2 }
+            choose {
+                when k + 1 < b and is_token(k + 1, "(") { split_call(a, k, b) }
+                otherwise {
+                    put_partner(tokens.a)
+                    put(" ")
+                    note_words(a + 1, b)                                    // speed.x
+                }
+            }
+        }
+    }
+}
+
+def split_times(int a, int k, int b) {
+    left = moves(a, k)
+    right = moves(k + 1, b)
+    choose {
+        when is_token(k, "*") {
+            note("(")
+            when left {
+                note_slope(a, k)
+                note("* ")
+                note_words(k + 1, b)
+            }
+            when left and right { note("+ ") }
+            when right {
+                note_words(a, k)
+                note("* ")
+                note_slope(k + 1, b)
+            }
+            note(") ")
+        }
+        when not right {
+            note("(")
+            note_slope(a, k)
+            note("/ ")
+            note_words(k + 1, b)
+            note(") ")
+        }
+        otherwise {
+            note("((")
+            when left { note_slope(a, k) }
+            note("- (")
+            note_words(a, b)
+            note(") * ")
+            note_slope(k + 1, b)
+            note(") / ")
+            note_words(k + 1, b)
+            note(") ")
+        }
+    }
+}
+
+def split_call(int a, int name, int b) {
+    choose {
+        when a == name and is_token(a, "root") {
+            note("(")
+            note_slope(a + 2, end_of_part(a + 2, b - 1))
+            note("/ (2 * ")
+            note_words(a, b)
+            note(")) ")
+        }
+        when a == name and (is_token(a, "vec3") or is_token(a, "vec4")) {
+            note_words(a, a + 2)
+            from = name + 2
+            repeat until from >= b {
+                ends = end_of_part(from, b - 1)
+                when from > name + 2 { note(", ") }
+                note_slope(from, ends)
+                from = ends + 1
+            }
+            note(") ")
+        }
+        otherwise {
+            note_words(a, name)
+            add slope_note(say_name, name, b) to slope_fresh
+            note_words(name + 1, b - 1)
+            from = name + 2
+            repeat until from >= b {
+                ends = end_of_part(from, b - 1)
+                when moves(from, ends) {
+                    note(", ")
+                    note_slope(from, ends)
+                }
+                from = ends + 1
+            }
+            note(") ")
+        }
+    }
+}
+
+// rated_pull_011, and somebody has to make that
+def put_rated_call(int name, int b) {
+    home = home_of_call(name)
+    when slope_of_what(home, tokens.name) < 0 { bad("this is not one function in Plexi, so nobody knows its slope", tokens.name.line) }
+    put("rated_")
+    put_token(name)
+    put("_")
+    mask = token(kind_name, count(source), 0, 0)
+    from = name + 2
+    repeat until from >= b {
+        ends = end_of_part(from, b - 1)
+        letter = as_byte(48)
+        when moves(from, ends) { letter = as_byte(49) }
+        add letter to unfolded
+        add letter to source
+        mask.length = mask.length + 1
+        from = ends + 1
+    }
+    put(" ")
+    add slope_job(home, tokens.name, mask, true, tokens.name.line) to slope_jobs
+}
+
+// cost'damper(...) is a call of slope_of_cost_by_damper
+def rename_slopes() {
+    clear later
+    slope.home = token(kind_name, 0, 0, 0)
+    deep = 0
+    at = 0
+    repeat until at >= count(tokens) or count(bad_shape) > 0 {
+        when is_token(at, "{") { deep = deep + 1 }
+        when is_token(at, "}") { deep = deep - 1 }
+        when deep == 0 and is_token(at, "file") and is_name_token(at + 1) and not is_token(at + 1, "layout") {
+            slope.home = word_at(at + 1)
+            when is_token(at + 1, "main") { slope.home.length = 0 }
+        }
+        choose {
+            when slope_begins(at) {
+                rename_one(at)
+                at = slope.next
+            }
+            otherwise {
+                add tokens.at to later
+                at = at + 1
+            }
+        }
+    }
+    when count(bad_shape) == 0 {
+        clear tokens
+        in order later as one { add one to tokens }
+    }
+}
+
+def rename_one(int at) {
+    line = tokens.at.line
+    home = home_of_call(at)
+    name = tokens.at
+    opens = slope_of_what(home, name)
+    when opens == -1 { bad("there is no function with this name in Plexi, so nobody knows its slope", line) }
+    when opens == -2 { bad("there is more than one function with this name, so it is not clear which slope that is", line) }
+    k = at + 1
+    when opens >= 0 {
+        read_params(opens)
+        repeat until not is_token(k, "'") or count(bad_shape) > 0 {
+            k = k + 1
+            has_name = is_name_token(k) and (is_token(k + 1, "(") or is_token(k + 1, "'"))
+            by = -1
+            can = 0
+            in order slope_params as p where not p.is_many { when is_smooth(p.type) {
+                can = can + 1
+                choose {
+                    when not has_name { by = p.name }
+                    when same_word(p.name, k) { by = p.name }
+                    otherwise { }
+                }
+            } }
+            when has_name { k = k + 1 }
+            choose {
+                when by < 0 { bad("it has no float, vec3 or vec4 with this name that can change", line) }
+                when can > 1 and not has_name { bad("the slope by which one? It has more than one that can change: cost'damper(spring, damper)", line) }
+                otherwise {
+                    add slope_job(home, name, tokens.by, false, line) to slope_jobs
+                    put("slope_of_")
+                    put_text(name)
+                    put("_by_")
+                    put_token(by)
+                    put_words(line)
+                    end = count(later) - 1
+                    name = later.end
+                    take last of later as gone { }
+                }
+            }
+        }
+        name.line = line
+        add name to later
+    }
+    slope.next = k
+}
+
+def is_done_before(int job) -> bool {
+    found = false
+    one = slope_jobs.job
+    in order slope_jobs as other at i where i < job and other.is_rated == one.is_rated {
+        when is_same_text(one.home, other.home) and is_same_text(one.name, other.name) and is_same_text(one.what, other.what) { found = true }
+    }
+    return found
+}
+
+def put_given() {                           // float damper, many float all
+    in order slope_params as p at i {
+        when i > 0 { put(", ") }
+        when p.is_many { put("many ") }
+        put_token(p.type)
+        put(" ")
+        put_token(p.name)
+    }
+}
+
+def make_slope(slope_job job) {
+    opens = slope.opens
+    back = says_what(opens)
+    kind = -1
+    mask = token(kind_name, count(source), count(slope_params), 0)
+    in order slope_params as p {
+        letter = as_byte(48)
+        name = word_at(p.name)
+        when is_same_text(name, job.what) {
+            letter = as_byte(49)
+            kind = p.type
+        }
+        add letter to source
+    }
+    is_number = is_token(kind, "float")
+    choose {
+        when not is_smooth(back) { bad("only something that says a float, vec3 or vec4 has a slope", job.line) }
+        when not is_number and not is_token(back, "float") { bad("this makes many numbers of many. That would be a slope for each of both, so ask for one float at a time", job.line) }
+        otherwise {
+            add slope_job(job.home, job.name, mask, true, job.line) to slope_jobs
+            put_row("")
+            put("def slope_of_")
+            put_text(job.name)
+            put("_by_")
+            put_text(job.what)
+            put("(")
+            put_given()
+            put(") -> ")
+            sides = 1
+            choose {
+                when is_number { put_token(back) }
+                otherwise {
+                    put_token(kind)
+                    sides = 3
+                    when is_token(kind, "vec4") { sides = 4 }
+                }
+            }
+            put(" { return ")
+            when not is_number {
+                put_token(kind)
+                put("(")
+            }
+            count s below sides {
+                when s > 0 { put(", ") }
+                put("rated_")
+                put_text(job.name)
+                put("_")
+                put_text(mask)
+                put("(")
+                in order slope_params as p {
+                    put_token(p.name)
+                    put(", ")
+                }
+                choose {
+                    when is_number { put("1") }
+                    otherwise {
+                        put_token(kind)
+                        put("(")
+                        count j below sides {
+                            when j > 0 { put(", ") }
+                            choose {
+                                when j == s { put("1") }
+                                otherwise { put("0") }
+                            }
+                        }
+                        put(")")
+                    }
+                }
+                put(")")
+            }
+            when not is_number { put(")") }
+            put_row(" }")
+            put_words(tokens.opens.line)
+        }
+    }
+}
+
+// Every x = ..., return and promise in the function
+def find_slope_lines() {
+    clear slope_lines
+    at = slope.opens + 1
+    repeat until at >= slope.closes {
+        ends = at + 1
+        when rate_begins(at) and is_name_token(at) {
+            k = at + 1
+            repeat until not is_token(k, ".") { k = k + 2 }
+            is_alone = is_token(at, "return") or is_token(at, "expects") or is_token(at, "promises")
+            when is_token(k, "=") or is_alone and k == at + 1 {
+                value = k + 1
+                when is_alone and not is_token(k, "=") { value = k }
+                ends = value
+                deep = 0
+                repeat until ends >= slope.closes or deep == 0 and (tokens.ends.kind == kind_newline or is_token(ends, "}")) {
+                    when is_token(ends, "(") { deep = deep + 1 }
+                    when is_token(ends, ")") { deep = deep - 1 }
+                    ends = ends + 1
+                }
+                add slope_line(at, value, ends) to slope_lines
+            }
+        }
+        at = ends
+    }
+}
+
+def is_partner_taken(token variable, int number) -> bool {      // is there a slope_2_of_x in it already?
+    found = false
+    size = 9
+    when number > 1 { size = 11 }
+    from = slope.opens
+    repeat until is_token(from, "def") and is_token(from + 2, "(") { from = from - 1 }
+    count k from from to slope.closes { when is_name_token(k) and not found {
+        one = tokens.k
+        when one.length == size + variable.length {
+            good = part(source, one.start + size, variable.length) == part(source, variable.start, variable.length)
+            digit = letter_at(one.start + 6)
+            choose {
+                when number > 1 { good = good and part(source, one.start, 6) == "slope_" and as_int(digit) == 48 + number and part(source, one.start + 7, 4) == "_of_" }
+                otherwise { good = good and part(source, one.start, 9) == "slope_of_" }
+            }
+            found = good
+        }
+    } }
+    return found
+}
+def add_slope_word(token name) {
+    number = 1
+    repeat until not is_partner_taken(name, number) or number > 8 { number = number + 1 }
+    add slope_word(name, number) to slope_words
+}
+
+def copy_to_later(int a, int b) { count k from a to b - 1 { add tokens.k to later } }
+
+def make_rated(slope_job job) {
+    clear slope_words
+    in order slope_params as p at i {
+        letter = letter_at(job.what.start + i)
+        when as_int(letter) == 49 { add_slope_word(word_at(p.name)) }
+    }
+    find_slope_lines()
+    size = -1
+    repeat until size == count(slope_words) {                   // a loop can bring it back to an earlier line
+        size = count(slope_words)
+        in order slope_lines as one where not is_token(one.begins, "return") and not is_token(one.begins, "expects") and not is_token(one.begins, "promises") {
+            when not is_slope_word(one.begins) and moves(one.value, one.ends) { add_slope_word(word_at(one.begins)) }
+        }
+    }
+    opens = slope.opens
+    line = tokens.opens.line
+    put_row("")
+    put("def rated_")
+    put_text(job.name)
+    put("_")
+    put_text(job.what)
+    put("(")
+    put_given()
+    in order slope_params as p at i {
+        letter = letter_at(job.what.start + i)
+        when as_int(letter) == 49 {
+            put(", ")
+            put_token(p.type)
+            put(" ")
+            put_partner(word_at(p.name))
+        }
+    }
+    put(") -> ")
+    put_token(says_what(slope.opens))
+    put_row(" {")
+    in order slope_params as p at i {
+        letter = letter_at(job.what.start + i)
+        when as_int(letter) == 48 and is_slope_word(p.name) {               // it changes later on, in the function
+            put_partner(word_at(p.name))
+            put(" = ")
+            put_token(p.name)
+            put_row(" * 0")
+        }
+    }
+    put_words(line)
+    at = slope.opens + 1
+    in order slope_lines as one {
+        copy_to_later(at, one.begins)
+        at = one.ends
+        first = one.begins
+        line = tokens.first.line
+        choose {
+            when is_token(first, "expects") and one.value == first + 1 or is_token(first, "promises") and one.value == first + 1 { }
+            when is_token(first, "return") {
+                copy_to_later(first, one.value)
+                put_slope(one.value, one.ends)
+                put_words(line)
+            }
+            when is_slope_word(first) and moves(one.value, one.ends) {
+                put_partner(tokens.first)
+                put(" ")
+                put_words_from(first + 1, one.value - 1)
+                put("= ")
+                put_slope(one.value, one.ends)
+                put_row("")
+                put_words(line)
+                copy_to_later(first, one.ends)
+            }
+            when is_slope_word(first) {
+                copy_to_later(first, one.ends)
+                put_row("")
+                put_partner(tokens.first)
+                put(" ")
+                put_words_from(first + 1, one.value - 1)
+                put("= ")
+                put_words_from(first, one.value - 1)
+                put("* 0")
+                put_words(line)
+            }
+            otherwise { copy_to_later(first, one.ends) }
+        }
+    }
+    copy_to_later(at, slope.closes)
+    put_row("}")
+    put_words(line)
+}
+
+// What is in later goes to the end of the file that the function is in
+def put_in_file() {
+    many = count(later)
+    old = count(tokens)
+    ends = slope.closes
+    deep = 1
+    repeat until ends >= old - 1 or deep == 0 and is_token(ends, "file") and is_name_token(ends + 1) and not is_token(ends + 1, "layout") {
+        when is_token(ends, "{") { deep = deep + 1 }
+        when is_token(ends, "}") { deep = deep - 1 }
+        ends = ends + 1
+    }
+    count k below many { add later.k to tokens }
+    count k below old - ends {
+        from = old - 1 - k
+        to_there = from + many
+        tokens.to_there = tokens.from
+    }
+    count k below many {
+        there = ends + k
+        tokens.there = later.k
+    }
+}
+
+def has_mat4() -> bool {
+    found = false
+    k = slope.opens
+    repeat until k >= slope.closes or found {
+        when is_token(k, "mat4") { found = true }
+        when is_name_token(k) and not is_token(k - 1, ".") {
+            made = made_at(slope.file, k)
+            when made >= 0 { when is_token(many_of(made) + 1, "mat4") { found = true } }
+        }
+        k = k + 1
+    }
+    in order slope_params as p { when is_token(p.type, "mat4") { found = true } }
+    return found
+}
+
+def add_slopes() {
+    any = false
+    count k below count(tokens) - 1 { when not any { any = slope_begins(k) } }
+    when any and now.state != failed and count(bad_shape) == 0 {
+        clear unfolded
+        clear slope_jobs
+        state = now.state
+        rename_slopes()
+        next = 0
+        repeat until next >= count(slope_jobs) or count(bad_shape) > 0 {
+            job = slope_jobs.next
+            when not is_done_before(next) {
+                clear later
+                slope.home = job.home
+                slope.file = -1
+                in order tokens as one at i where one.kind != kind_text and job.home.length > 0 {
+                    when slope.file < 0 and is_token(i, "file") and is_name_token(i + 1) {
+                        name = word_at(i + 1)
+                        when is_same_text(name, job.home) { slope.file = i + 1 }
+                    }
+                }
+                slope.opens = slope_of_what(job.home, job.name)
+                slope.closes = end_of_block(slope.opens)
+                read_params(slope.opens)
+                choose {
+                    when has_mat4() { bad("there is a mat4 in this function, and the slope through that is not known yet", job.line) }
+                    when job.is_rated { make_rated(job) }
+                    otherwise { make_slope(job) }
+                }
+                when count(bad_shape) == 0 { put_in_file() }
+            }
+            next = next + 1
+        }
+        now.state = state
+    }
+}

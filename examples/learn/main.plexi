@@ -8,6 +8,7 @@
 
 use raylib
 use space
+use trace
 
 constant wide = 1000
 constant high = 640
@@ -24,4 +25,10 @@ def listen() {
     over = raylib.wants_to_stop()
 }
 
-def draw() { screen.draw() }
+def draw() {
+    when again { trace.begin() }
+    trace.put(0, net.mistake)
+    screen.draw()
+    trace.draw(vec3(40, 555, 0), 920, 55, trace.by_tens)            // how wrong it still is
+    raylib.show()
+}

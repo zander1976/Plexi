@@ -214,6 +214,15 @@ class Comfort(unittest.TestCase):
                     compile_text(before + code, "t")
                 self.assertIn(message, str(caught.exception))
 
+    def test_what_has_no_slope(self):
+        self.refuses({"def f() -> float { return nothing'(3) }": "there is no function called 'nothing'",
+                      "def g(int x) -> float { return as_float(x) } def f() -> float { return g'(3) }": "no float, vec3 or vec4 that can change",
+                      "def g(float x) -> int { return as_int(x) } def f() -> float { return g'(3) }": "only a float, vec3 or vec4 has a slope",
+                      "def g(float x, float y) -> float { return x * y } def f() -> float { return g'(3, 4) }": "the slope by which one? g'x(...) or g'y(...)",
+                      "def g(float x) -> float { return x } def f() -> float { return g'z(3) }": "called 'z'",
+                      "def g(vec3 x) -> vec3 { return x } def f() -> vec3 { return g'(vec3(1, 2, 3)) }": "one float at a time",
+                      "def g(float x) -> float { m = mat4(vec3(x, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1), vec3(0, 0, 0)) return m.place.x } def f() -> float { return g'(3) }": "a mat4 in 'g'"})
+
     def test_every_word_can_be_a_name(self):
         from compiler.c_names import C_WORDS
         from compiler.lexer import ALWAYS, KEYWORDS
@@ -918,6 +927,82 @@ class Answers(unittest.TestCase):
                 for number, (one, wanted) in enumerate(zip(found, right)):
                     self.assertAlmostEqual(one, wanted, delta=2e-3 * max(1, abs(wanted)), msg=str(number))
                 self.assertAlmostEqual(found[40], tanks[0], delta=1e-3)
+
+    SLOPES = """def cost(float x) -> float { return x * x + 1 / x }
+            def two(float a, float b) -> float { return a * b * b - a / b }
+            def height(vec3 p) -> float { return root(p.x * p.x + p.y * p.y) * 2 - p.z }
+            def spring(float damper) -> float {
+                place = 1.0
+                speed = 0.0
+                off = 0.0
+                count i below 500 {
+                    speed = speed + (0 - place * 40 - speed * damper) * 0.01
+                    place = place + speed * 0.01
+                    off = off + place * place * 0.01
+                }
+                return off
+            }
+            def turn(float t, vec3 v, int n) -> vec3 {
+                expects n < 10
+                out = vec3(v.x * t, 2, v.y)
+                out.z = out.z / (t * t + 1)
+                when n > 2 and t > 1 { out = out * (t * 0.5) }
+                when n == 1 { out.x = 3 }
+                return -out + v * as_float(as_int(t))
+            }
+            def late(float a, float b) -> float {
+                count k below 3 { b = b * 0.5 + a * a }
+                return b
+            }
+            memory { answers = 40 float PACKED
+                xs = 3 float PACKED }
+            def fill() {
+                each xs as x at i { x = as_float(i + 1) }
+                each answers as me at i where i < 3 { me = cost'(xs.i) }
+                up = height'(vec3(3, 4, 0))
+                answers.3 = up.x
+                answers.4 = up.y
+                answers.5 = up.z
+                answers.6 = cost''(3)
+                answers.7 = two'a(2, 3)
+                answers.8 = two'b(2, 3)
+                answers.9 = two'a'b(2, 3)
+                answers.10 = two'b'b(2, 3)
+                t = turn't(2, vec3(5, 6, 7), 3)
+                answers.11 = t.x
+                answers.12 = t.y
+                answers.13 = t.z
+                t = turn't(2, vec3(5, 6, 7), 1)
+                answers.14 = t.x
+                answers.15 = t.z
+                answers.16 = late'a(3, 1)
+                answers.17 = late'b(3, 1)
+                answers.18 = tools.half'(8) + tools.twice'(2)
+                best = 1.0
+                count k below 9 { best = best - spring'(best) / spring''(best) }
+                answers.19 = spring'(best)
+                answers.20 = spring(best) - spring(best * 1.01)
+                answers.21 = spring(best) - spring(best * 0.99)
+                answers.22 = spring'(5) - (spring(5.01) - spring(4.99)) * 50
+            }
+            def answer(int i) -> float { return answers.i }"""
+    TOOLS = """constant slow = 3
+            def half(float x) -> float { return x / 2 * as_float(slow) }
+            def twice(float x) -> float { return half(x * x) + half'(x) * x }"""
+
+    def test_the_slope_of_a_function(self):
+        """cost'(3). Through when, count, other functions and other files, by one of many, for a vec3 at once, and the slope of a slope. With that it finds the best damper"""
+        right = [1, 3.75, 6 - 1 / 9, 1.2, 1.6, -1, 2 + 2 / 27, 9 - 1 / 3, 12 + 2 / 9, 6 + 1 / 9, 4 - 4 / 27, -10, -1, 0.36, 0, 24 / 25, 6 * 1.75, 0.125, 1.5 + 7.5, 0, 0, 0, 0]
+        for packed in ("", ", packed by field", ", on gpu"):
+            with self.subTest(packed), tempfile.TemporaryDirectory() as folder:
+                source = {"main": self.SLOPES.replace(" PACKED", packed), "tools": self.TOOLS}
+                done = build_and_run(Path(folder), *compile_text(source, "t"), "t_fill(); for (int i = 0; i < 23; i++) printf(\"%g \", t_answer(i));")
+                self.assertEqual(done.stderr, "")
+                found = [float(x) for x in done.stdout.split()]
+                for number, (one, wanted) in enumerate(zip(found, right, strict=True)):
+                    self.assertAlmostEqual(one, wanted, delta=2e-3, msg=str(number))
+                self.assertLess(found[20], 1e-6)
+                self.assertLess(found[21], 1e-6)
 
     def test_only_some_rows(self):
         """mean(people.age where town == 3): only those rows go to the function. And two times in one line, and what is around it can be anything."""

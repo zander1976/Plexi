@@ -118,6 +118,51 @@ class Table(unittest.TestCase):
                 self.assertEqual(zero, also)
                 self.assertAlmostEqual((up - zero) / (zero - down), 2, delta=0.01)
 
+    def test_by_tens(self):
+        """1, 10 and 100 are equally far from each other, and 0 is nowhere"""
+        with tempfile.TemporaryDirectory() as folder:
+            source = "use chart\nmemory {\n    xs = 5 float\n}\ndef start() {\n" + "".join(f"    xs.{i} = {x}\n" for i, x in enumerate((0.03, 1, 10, 100, 0)))
+            source += """    chart.begin("tens", "x", "y")
+    chart.by_tens(true, true)
+    chart.dots("one", xs, xs)
+    chart.keep("tens.svg")
+}
+"""
+            self.assertEqual(run(source, at=folder, extra=["-fsanitize=address"]), ("", ""))
+            top, name = ElementTree.parse(Path(folder) / "tens.svg").getroot(), "{http://www.w3.org/2000/svg}"
+            dots = [(float(c.get("cx")), float(c.get("cy"))) for c in top.iter(name + "circle") if c.get("r") == "4"]
+            self.assertEqual(len(dots), 4)
+            for one, from_x in ((0, 70), (1, 350)):
+                size = (610 - 70, 80 - 350)[one] / 4                        # from 0.01 to 100
+                for dot, power in zip(dots, (0.47712, 2, 3, 4)):
+                    self.assertAlmostEqual(dot[one], from_x + size * power, delta=0.11)
+            words = [t.text for t in top.iter(name + "text")]
+            for word in ("0.01", "0.1", "1", "10", "100"):
+                self.assertEqual(words.count(word), 2, words)
+
+    def test_a_line_that_grows(self):
+        """packages/trace: 512 places are enough for as long as you like. Every place is the average of as many steps as every other one"""
+        source = """use trace
+use page
+def start() {
+    trace.begin()
+    count k below 5000 { trace.put(2, as_float(k)) }
+    me = trace.lines.2
+    page.number(as_float(me.many), 0, 10)
+    page.number(as_float(me.steps), 0, 20)
+    off = 0.0
+    count i below me.many {
+        k = 1024 + i
+        gap = trace.places.k - (as_float(i * 16) + 7.5)
+        off = off + gap * gap
+    }
+    page.number(off, 3, 30)
+    page.show()
+}
+"""
+        said, wrong = run(source, extra=["-fsanitize=address"])
+        self.assertEqual((said.split(), wrong), (["312", "15", "0.000"], ""))
+
     def test_survey(self):
         at = HERE / "examples/survey"
         said, wrong = run(read_files(at), at=at)

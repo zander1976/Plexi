@@ -151,6 +151,17 @@ is known which three lamps shine on them most. A dot on a wall with somebody bet
 - All of it together: 5 to 6.5 ms for a picture of 640 by 400 on the GPU of an M4 Max, 28 to 46 on the cores. It is the same picture, to the last bit. The old look takes 1.1 and 14.
 - *A lesson:* the first version of the bumps did nothing at all, because the lamps were still off when the game looked for them. The pictures looked great, and we believed them. A test that took the bumps away and asked "is it another picture?" said no.
 
+## One little line for "how fast"
+
+`place'` in an `each` with a time is how fast place changes, and Plexi takes the steps. `cost'(damper)` is how fast an answer changes, and Plexi writes the function for it. It is the same sign in a book, and the same idea: you say what is so,
+and somebody else does the sums.
+
+- Both are words in, words out, before the compiler really begins. Nothing behind it knows about them, so cores, GPU, browser and both compilers had it at once.
+- Forward: every variable gets a partner that says how fast it changes, one line before the line itself. A `when` or a `count` does not need a rule. It is the slope of what happens.
+- Our compiler in Plexi has no functions that call themselves. So "the slope of a * b" is a pile of notes: take the top one, write it down, or put smaller notes in its place. It is as long as the one in Python, and does the same.
+- *Before us:* Wengert wrote down how in 1964. Slang has it in the compiler, Swift has tried it, and in Julia the package Zygote can write `f'(x)` just like this. So the sign is not new. That it is only words in, words out, and that the same sign takes the steps in time, we have not seen elsewhere.
+- *Not yet:* backwards, for a network with a million numbers. Forward asks once for each number that can change.
+
 ## Same answer everywhere
 Files that run together see each other as at the start of the step, and messages arrive in a fixed order. So the number of
 cores never shows. The same source gives the same game on this Mac and in WebAssembly, to the last bit.

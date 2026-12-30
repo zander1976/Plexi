@@ -9,6 +9,7 @@ import vm
 from compiler import middle, understand
 
 PACKAGE = (selfhost.HERE / "packages/system/system.plexi").read_text()
+NUMBERS = (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()
 
 
 def times(a, b):
@@ -37,12 +38,12 @@ def exactly(over, under, roots, push, t):
     return (out * push).real
 
 
-def answers(over, under, push, seconds):
+def answers(over, under, push, seconds, do="pushed", what=("answers", "times", "highest", "ends_at", "settled")):
     lines = [f"    system.over({x:.7f})" for x in over] + [f"    system.under({x:.7f})" for x in under]
-    machine = vm.Machine(middle.lower(understand({"main": "use system\ndef start() {\n    system.begin()\n" + "\n".join(lines) + f"\n    system.pushed({push:.4f}, {seconds:.4f})\n}}\n", "system": PACKAGE})))
+    machine = vm.Machine(middle.lower(understand({"main": "use system\ndef start() {\n    system.begin()\n" + "\n".join(lines) + f"\n    system.{do}({push:.4f}, {seconds:.4f})\n}}\n", "system": PACKAGE, "numbers": NUMBERS})))
     machine.call("start")
     floats = lambda name: [struct.unpack("f", struct.pack("I", word & 0xffffffff))[0] for word in machine.raw(name)]
-    return {name: floats(f"system_{name}") for name in ("answers", "times", "highest", "ends_at", "settled")}
+    return {name: floats(f"system_{name}") for name in what}
 
 
 class System(unittest.TestCase):
@@ -53,6 +54,21 @@ class System(unittest.TestCase):
         self.assertEqual(len(found["answers"][:1001]), 1001)
         self.assertLess(max(abs(a - b) for a, b in zip(found["answers"], right)), 2e-4 * big, (over, under))
         return found, right
+
+    def test_shaken(self):
+        """How big the answer to a wave is, and how late. In a book that is over(s) / under(s), with s = i * w. The degrees never jump, also when it is more than one turn late"""
+        luck = random.Random(3)
+        for over, under in (([1200, 20000], [300, 1200, 20000]), ([1], [1, 0.1, 1]), ([1], [1, 2, 3, 2, 1, 1]), ([luck.uniform(1, 3) for _ in range(3)], [luck.uniform(1, 3) for _ in range(5)])):
+            found = answers(over, under, 0.01, 50, "shaken", ("shakes", "follows", "behind", "rings", "rings_at"))
+            before = 0
+            for often, much, late in zip(found["shakes"][:401], found["follows"], found["behind"]):
+                right = value(over, 2j * cmath.pi * often) / value(under, 2j * cmath.pi * often)
+                self.assertAlmostEqual(much / abs(right), 1, delta=1e-3)
+                self.assertAlmostEqual(cmath.exp(-1j * late * cmath.pi / 180) / (right / abs(right)), 1, delta=1e-2)
+                self.assertLess(abs(late - before), 100)
+                before = late
+            self.assertAlmostEqual(found["shakes"][400], 50, delta=1e-2)
+            self.assertEqual(found["rings"][0], max(found["follows"][:401]))
 
     def test_any_system(self):
         luck = random.Random(5)

@@ -16,6 +16,7 @@ from .bits import as_bools, pack
 from .errors import CompileError
 from .lexer import Token
 from .rates import take_steps
+from .slopes import take_slopes
 
 
 def is_name(token):
@@ -49,6 +50,7 @@ def look_around(files):
 def pick(files, same=None, slow=None):
     """files: {name: tokens}. In same come pairs of words that are the same memory, for who wants to know what every word means (an editor)"""
     files = as_bools(files) if same is not None else pack(files, slow)              # an editor wants to see what was written
+    files = take_slopes(files, look_around, same if same is not None else [])
     files = take_steps(files, look_around, same if same is not None else [])
     if not any(t.text == "where" and t.kind == "keyword" for tokens in files.values() for t in tokens):
         return files

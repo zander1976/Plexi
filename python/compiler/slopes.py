@@ -1,0 +1,373 @@
+"""Step 1a, before rates.py: the slope of a function. How fast does the answer change, if this changes?
+
+    def cost(float damper) -> float { return damper * damper + 1 / damper }
+
+    cost'(3)                        the slope at 3
+    cost''(3)                       the slope of the slope
+    cost'damper(spring, 3)          by which one, if it has more than one number that can change a little
+    height'(place)                  with a vec3 it is three slopes at once: which way is up, and how steep
+
+Words in, words out. Next to the function comes another one, that is ordinary Plexi. Everything that depends on damper gets a partner that says how fast it changes, one line
+before the line itself, and for each + - * / and root there is a rule from school:
+
+    def rated_cost_1(float damper, float slope_of_damper) -> float {
+        return (slope_of_damper * damper + damper * slope_of_damper) + (0 - (1 / damper) * slope_of_damper) / damper
+    }
+    def slope_of_cost_by_damper(float damper) -> float { return rated_cost_1(damper, 1) }
+
+So `when`, `count` and other functions simply go along: it is the slope of what really happens, and not of a formula, and nothing is worked out twice with a small step in between.
+Others call that forward mode automatic differentiation. selfhost/slopes.plexi does the same job in plexi itself."""
+from dataclasses import dataclass
+
+from .errors import CompileError
+from .lexer import Token, in_place_of, lex
+
+SMOOTH = {"float": 1, "vec3": 3, "vec4": 4}
+CUTS = {"as_int", "as_float", "as_byte", "as_bits", "from_bits", "luck", "rest", "bit", "shifted", "both_bits", "different_bits", "count", "sum", "part"}      # a small change does nothing here
+NO_NUMBER = {"<", "<=", ">", ">=", "==", "!=", "and", "or", "not", "has"}
+
+
+@dataclass
+class Known:
+    tokens: list            # of its file, or its own
+    begins: int             # the word def
+    opens: int
+    closes: int
+    params: list            # (word, type, many or not)
+    returns: str
+    is_twice: bool = False
+
+
+def is_name(token):
+    return token.kind in ("name", "keyword")
+
+
+def is_symbol(token, text):
+    return token.kind == "symbol" and token.text == text
+
+
+def said(text, line):
+    words = lex(text)[:-1]
+    if words and words[-1].kind == "newline" and not text.endswith("\n"):
+        words.pop()
+    return [Token(t.kind, t.text, line) for t in words]
+
+
+def functions_of(file, tokens, known):
+    for at, token in enumerate(tokens[:-3]):
+        if token.kind == "keyword" and token.text == "def" and is_name(tokens[at + 1]) and is_symbol(tokens[at + 2], "("):
+            k, params, returns = at + 3, [], ""
+            while not is_symbol(tokens[k], ")") and tokens[k].kind != "end":
+                is_many = tokens[k].text == "many" and is_name(tokens[k + 2])
+                k += is_many
+                if is_name(tokens[k]) and is_name(tokens[k + 1]):
+                    params.append((tokens[k + 1].text, str(tokens[k].text), is_many))
+                    k += 2
+                else:
+                    k += 1
+            if is_symbol(tokens[k + 1], "->"):
+                returns = str(tokens[k + 2].text)
+                k += 2
+            opens = k + 1
+            if not is_symbol(tokens[opens], "{"):
+                continue                            # outside, or something that is not finished
+            closes, deep = opens, 0
+            while tokens[closes].kind != "end":
+                deep += is_symbol(tokens[closes], "{") - is_symbol(tokens[closes], "}")
+                if deep == 0:
+                    break
+                closes += 1
+            key = file, str(tokens[at + 1].text)
+            known[key] = Known(tokens, at, opens, closes, params, returns, key in known)
+
+
+def take_slopes(files, look_around, same):
+    if not any(is_symbol(b, "'") and is_name(a) and (is_symbol(c, "(") or is_symbol(c, "'") or is_name(c)) for tokens in files.values() for a, b, c in zip(tokens, tokens[1:], tokens[2:])):
+        return files
+    return Slopes(files, look_around(files)[0], same).run()
+
+
+class Slopes:
+    def __init__(self, files, memories, same):
+        self.files, self.memories, self.same = files, memories, same
+        self.known, self.more, self.waiting = {}, {file: [] for file in files}, []
+        for file, tokens in files.items():
+            functions_of(file, tokens, self.known)
+
+    def run(self):
+        out = {}
+        for file, tokens in self.files.items():
+            try:
+                out[file] = self.renamed(file, tokens)
+            except CompileError as error:
+                error.file = file
+                raise
+        self.known = {}
+        for file, tokens in out.items():
+            functions_of(file, tokens, self.known)
+        done = set()
+        while self.waiting:
+            file, name, by, line = one = self.waiting.pop(0)
+            if one[:3] not in done:
+                done.add(one[:3])
+                try:
+                    self.make_slope(file, name, by, line) if isinstance(by, str) else self.make_rated(file, name, by, line)
+                except CompileError as error:
+                    error.file = file
+                    raise
+        for file, tokens in out.items():
+            tokens[-1:-1] = self.more[file]
+        return out
+
+    def renamed(self, file, tokens):
+        """cost'damper(...) is a call of slope_of_cost_by_damper"""
+        out, at = [], 0
+        while at < len(tokens):
+            token = tokens[at]
+            k, by = at + 1, []
+            while is_name(token) and is_symbol(tokens[k], "'"):
+                k += 1
+                has_name = is_name(tokens[k]) and (is_symbol(tokens[k + 1], "(") or is_symbol(tokens[k + 1], "'"))
+                by.append(tokens[k] if has_name else None)
+                k += has_name
+            if not by or not is_symbol(tokens[k], "("):
+                out.append(token)
+                at += 1
+                continue
+            home = str(tokens[at - 2].text) if at > 1 and is_symbol(tokens[at - 1], ".") else file
+            f = self.known.get((home, str(token.text)))
+            if not f:
+                raise CompileError(token.line, f"there is no function called '{token.text}' in Plexi, so nobody knows its slope")
+            if f.is_twice:
+                raise CompileError(token.line, f"there is more than one function called '{token.text}', so it is not clear which slope that is")
+            name = str(token.text)
+            can = [p for p, kind, is_many in f.params if kind in SMOOTH and not is_many]
+            for word in by:
+                if word is None and len(can) != 1:
+                    raise CompileError(token.line, f"'{token.text}' has no float, vec3 or vec4 that can change" if not can else
+                                       f"the slope by which one? {' or '.join(f'''{token.text}'{p}(...)''' for p in can)}")
+                if word is not None and word.text not in can:
+                    raise CompileError(word.line, f"'{token.text}' has no float, vec3 or vec4 called '{word.text}'")
+                param = can[0] if word is None else next(p for p in can if p == word.text)
+                if word is not None:
+                    self.same.append((word.text, param))
+                self.waiting.append((home, name, str(param), token.line))
+                name = f"slope_of_{name}_by_{param}"
+            self.same.append((token.text, f.tokens[f.begins + 1].text))
+            out.append(Token("name", in_place_of(token.text, name), token.line))
+            at = k
+        return out
+
+    def add(self, file, tokens):
+        self.more[file] += tokens
+        functions_of(file, tokens + [Token("end", "", 0)] * 3, self.known)
+
+    def make_slope(self, file, name, by, line):
+        f = self.known[file, name]
+        kind = next(k for p, k, _ in f.params if p == by)
+        if f.returns not in SMOOTH:
+            raise CompileError(line, f"'{name}' says {f.returns or 'nothing'}, and only a float, vec3 or vec4 has a slope")
+        if kind != "float" and f.returns != "float":
+            raise CompileError(line, f"'{name}' makes a {f.returns} of a {kind}. That would be a slope for each of both, so ask for one float at a time")
+        self.waiting.insert(0, (file, name, (by,), line))
+        given = ", ".join(f"{'many ' * is_many}{k} {p}" for p, k, is_many in f.params)
+        names = ", ".join(p for p, _, _ in f.params)
+        calls = [f"rated_{name}_{self.mask(f, (by,))}({names}, {way})" for way in
+                 (["1"] if kind == "float" else [f"{kind}({', '.join(str(int(i == k)) for k in range(SMOOTH[kind]))})" for i in range(SMOOTH[kind])])]
+        answer = calls[0] if kind == "float" else f"{kind}({', '.join(calls)})"
+        self.add(file, said(f"\ndef slope_of_{name}_by_{by}({given}) -> {f.returns if kind == 'float' else kind} {{ return {answer} }}\n", f.tokens[f.begins].line))
+
+    def mask(self, f, moving):
+        return "".join(str(int(p in moving)) for p, _, _ in f.params)
+
+    def make_rated(self, file, name, moving, line):
+        """The same function, that also gets how fast `moving` change, and says how fast its answer does"""
+        f = self.known[file, name]
+        self.file, self.f = file, f
+        inside = f.tokens[f.begins:f.closes]
+        if any(t.text == "mat4" or is_name(t) and self.memories.get(file, {}).get(t.text, ("", ""))[1] == "mat4" for t in inside):
+            raise CompileError(line, f"there is a mat4 in '{name}', and the slope through that is not known yet")
+        self.taken = {str(t.text) for t in inside if is_name(t)}
+        self.partner = {}                       # variable: how fast it changes
+        self.moving = set(moving)
+        lines = list(self.lines(f.tokens, f.opens + 1, f.closes))
+        size = -1
+        while size != len(self.moving):         # a loop can bring it back to an earlier line
+            size = len(self.moving)
+            for begins, value, ends in lines:
+                if f.tokens[begins].text != "return" and self.moves(f.tokens, value, ends):
+                    self.moving.add(str(f.tokens[begins].text))
+        given = ", ".join([f"{'many ' * is_many}{k} {p}" for p, k, is_many in f.params] + [f"{k} {self.slope_of(p)}" for p, k, _ in f.params if p in moving])
+        out = said(f"\ndef rated_{name}_{self.mask(f, moving)}({given}) -> {f.returns} {{\n", f.tokens[f.begins].line)
+        for p, _, _ in f.params:
+            if p in self.moving and p not in moving:                # it changes later on, in the function
+                out += said(f"{self.slope_of(p)} = {p} * 0\n", f.tokens[f.begins].line)
+        at = f.opens + 1
+        for begins, value, ends in lines + [(f.closes, f.closes, f.closes)]:
+            out += f.tokens[at:begins]
+            at = ends
+            words = f.tokens[begins:ends]
+            if not words:
+                break
+            here = words[0].line
+            if words[0].text in ("expects", "promises"):
+                continue
+            if words[0].text == "return":
+                out += [words[0]] + self.derived(f.tokens, value, ends)
+                continue
+            variable = str(words[0].text)
+            if variable in self.moving:
+                path = said(self.slope_of(variable), here) + f.tokens[begins + 1:value - 1]
+                if self.moves(f.tokens, value, ends):
+                    fast = self.derived(f.tokens, value, ends)
+                    if [t.text for t in fast] != [t.text for t in path]:            # x = x + 1 goes as fast as before
+                        out += path + said(" = ", here) + fast + said("\n", here)
+                    out += words
+                else:
+                    out += words + said("\n", here) + path + said(" = ", here) + f.tokens[begins:value - 1] + said(" * 0", here)
+                continue
+            out += words
+        self.add(file, out + said("}\n", f.tokens[f.closes].line))
+
+    def slope_of(self, variable):
+        if variable not in self.partner:
+            name, number = f"slope_of_{variable}", 2
+            while name in self.taken:
+                name, number = f"slope_{number}_of_{variable}", number + 1
+            self.taken.add(name)
+            self.partner[variable] = name
+        return self.partner[variable]
+
+    def lines(self, tokens, at, closes):
+        """(where it begins, where its value begins, where it ends) of every x = ..., return, and promise"""
+        while at < closes:
+            is_first = tokens[at - 1].kind == "newline" or is_symbol(tokens[at - 1], "{") or is_symbol(tokens[at - 1], "}")
+            if is_first and is_name(tokens[at]):
+                k = at + 1
+                while is_symbol(tokens[k], "."):
+                    k += 2
+                is_alone = tokens[at].text in ("return", "expects", "promises") and tokens[at].kind == "keyword"
+                if is_symbol(tokens[k], "=") or is_alone and k == at + 1:
+                    value = k if is_alone else k + 1
+                    end, deep = value, 0
+                    while end < closes and not (deep == 0 and (tokens[end].kind == "newline" or is_symbol(tokens[end], "}"))):
+                        deep += is_symbol(tokens[end], "(") - is_symbol(tokens[end], ")")
+                        end += 1
+                    yield at, value, end
+                    at = end
+                    continue
+            at += 1
+
+    # From here on: tokens from a to b are a value
+
+    def after(self, tokens, k):
+        """The one behind the ) of this ("""
+        deep = 0
+        while True:
+            deep += is_symbol(tokens[k], "(") - is_symbol(tokens[k], ")")
+            k += 1
+            if deep == 0:
+                return k
+
+    def called(self, tokens, k):
+        """The function that is called here, and the file it is in"""
+        home = str(tokens[k - 2].text) if is_symbol(tokens[k - 1], ".") else self.file
+        return home, self.known.get((home, str(tokens[k].text)))
+
+    def moves(self, tokens, a, b):
+        """Does this change, if they change?"""
+        k, found = a, False
+        while k < b:
+            if tokens[k].kind != "text" and tokens[k].text in NO_NUMBER:
+                return False                    # yes or no. That jumps, and it has no slope
+            if is_symbol(tokens[k], "("):
+                found = found or self.moves(tokens, k + 1, self.after(tokens, k) - 1)
+                k = self.after(tokens, k)
+                continue
+            if is_name(tokens[k]):
+                is_field = is_symbol(tokens[k - 1], ".")
+                if is_symbol(tokens[k + 1], "("):
+                    f = self.called(tokens, k)[1]
+                    if not is_field and tokens[k].text in CUTS or f and f.returns not in SMOOTH:
+                        k = self.after(tokens, k + 1)
+                        continue
+                elif not is_field and tokens[k].text in self.moving:
+                    found = True
+            k += 1
+        return found
+
+    def split(self, tokens, a, b, signs):
+        """Where the last one of these stands between two values, and not in ( )"""
+        found, k = None, a
+        while k < b:
+            if is_symbol(tokens[k], "("):
+                k = self.after(tokens, k)
+                continue
+            if tokens[k].kind == "symbol" and tokens[k].text in signs and k > a and not (tokens[k - 1].kind == "symbol" and tokens[k - 1].text in "+-*/"):
+                found = k
+            k += 1
+        return found
+
+    def derived(self, tokens, a, b):
+        """How fast that changes. Always something that can stand anywhere"""
+        line = tokens[a].line
+        s = lambda text: said(text, line)
+        if not self.moves(tokens, a, b):
+            return s("0") if b == a + 1 and tokens[a].kind in ("int", "float") else s("((") + tokens[a:b] + s(") * 0)")
+        k = self.split(tokens, a, b, "+-")
+        if k:
+            if not self.moves(tokens, k + 1, b):
+                return self.derived(tokens, a, k)
+            if not self.moves(tokens, a, k):
+                return self.derived(tokens, k + 1, b) if tokens[k].text == "+" else s("(-") + self.derived(tokens, k + 1, b) + s(")")
+            return s("(") + self.derived(tokens, a, k) + [tokens[k]] + self.derived(tokens, k + 1, b) + s(")")
+        k = self.split(tokens, a, b, "*/")
+        if k:
+            left, right = self.moves(tokens, a, k), self.moves(tokens, k + 1, b)
+            if tokens[k].text == "*":
+                first = self.derived(tokens, a, k) + s("*") + tokens[k + 1:b] if left else []
+                second = tokens[a:k] + s("*") + self.derived(tokens, k + 1, b) if right else []
+                return s("(") + first + s("+") * (left and right) + second + s(")")
+            if not right:
+                return s("(") + self.derived(tokens, a, k) + s("/") + tokens[k + 1:b] + s(")")
+            loses = s("(") + tokens[a:b] + s(") *") + self.derived(tokens, k + 1, b)
+            return s("((") + (self.derived(tokens, a, k) + s("-") if left else s("-")) + loses + s(") /") + tokens[k + 1:b] + s(")")
+        if is_symbol(tokens[a], "-"):
+            return s("(-") + self.derived(tokens, a + 1, b) + s(")")
+        if is_symbol(tokens[a], "("):
+            return self.derived(tokens, a + 1, b - 1)
+        k = a
+        while is_symbol(tokens[k + 1], ".") and k + 2 < b:
+            k += 2
+        if k + 1 < b and is_symbol(tokens[k + 1], "("):
+            return self.derived_call(tokens, a, k, b, s)
+        return s(self.slope_of(str(tokens[a].text))) + tokens[a + 1:b]          # speed.x
+
+    def derived_call(self, tokens, a, name, b, s):
+        parts, k, begins = [], name + 2, name + 2
+        while k < b:
+            if is_symbol(tokens[k], "("):
+                k = self.after(tokens, k)
+                continue
+            if is_symbol(tokens[k], ",") or k == b - 1:
+                parts.append((begins, k))
+                begins = k + 1
+            k += 1
+        called = str(tokens[name].text)
+        if a == name and called == "root":
+            return s("(") + self.derived(tokens, *parts[0]) + s("/ (2 *") + tokens[a:b] + s("))")
+        if a == name and called in ("vec3", "vec4"):
+            out = [tokens[a], tokens[a + 1]]
+            for n, part in enumerate(parts):
+                out += s(",") * (n > 0) + self.derived(tokens, *part)
+            return out + s(")")
+        home, f = self.called(tokens, name)
+        if not f or f.is_twice:
+            raise CompileError(tokens[a].line, f"'{called}' is not one function in Plexi, so nobody knows its slope")
+        moving = tuple(str(p) for (p, _, _), part in zip(f.params, parts) if self.moves(tokens, *part))
+        self.waiting.append((home, called, moving, tokens[a].line))
+        out = tokens[a:name] + s(f"rated_{called}_{self.mask(f, moving)}") + tokens[name + 1:b - 1]
+        for part in parts:
+            if self.moves(tokens, *part):
+                out += s(",") + self.derived(tokens, *part)
+        return out + s(")")

@@ -353,6 +353,36 @@ each cars as it for 0.01 {
 *What to take with you:* this is what `ode45` does in MATLAB and `solve_ivp` in Python. Any problem with a "how fast does it change" in it can be written like this, also with only first steps: how fast
 the speed changes is one line, how fast the place changes is the next.
 
+## The slope of a function
+
+How much does the answer change, if you change this a little? Put a `'` behind the name of the function:
+
+```
+def cost(float damper) -> float { return damper * damper + 1 / damper }
+
+cost'(3)                            the slope at 3: 5.889
+cost''(3)                           the slope of the slope
+comfort'damper(spring, damper)      by which one, if there are more that can change
+height'(place)                      with a vec3: a vec3 with all three slopes. That is the way up, and how steep it is
+```
+
+The function can be as long as you like, with `when`, `count`, variables and other functions, also from other files. If you can work out where a car is after 500 small steps, then you
+can also ask how that depends on its damper. And so a computer can look for the best one by itself: go to where the slope is 0.
+
+```
+best = 1.0
+count k below 9 { best = best - wobble'(best) / wobble''(best) }          Newton did this in 1669
+```
+
+- It is the real slope, not `(cost(3.01) - cost(3)) / 0.01`. Nothing is worked out twice with a small step in between, so no digits are lost.
+- It is about what happens there. In `when x < 0 { x = 0 }` the slope is 0 as soon as x is 0. And exactly on a corner you get the slope of the side that it takes.
+- It goes by a float, a vec3 or a vec4. A small change of an int is not possible, and `as_int(x)` jumps, so it has no slope. Neither has `x > 3`.
+- Memory stands still: `cost'` is about what you give to the function, and not about what it reads somewhere.
+- Not yet: through a `mat4`, through functions of C, and by many numbers at once, as in a network.
+- It is ordinary Plexi that is written next to your function (`./plexi layout` shows it), so it works on all cores and on the GPU.
+
+*What to take with you:* others call this *automatic differentiation*. In MATLAB and Python it is a big library. But the rules are those from school, one for each + - * /, and a compiler can do them line by line.
+
 ## On the GPU
 
 ```
@@ -554,6 +584,14 @@ Up to 300 equations at once (`A \ b`) go in with `matrix.put` and `matrix.wants`
 `system.highest`, `system.ends_at` and `system.settled` say how far it went, where it ends and after how long it is quiet. `system.go(push, seconds)` is one small step, for a push that changes. See
 `examples/curb`, a car that drives up a curb. It was compared with the exact answer. What is not a straight line, like a wheel that leaves the road, cannot be said this way.
 
+`system.shaken(0.1, 100)` asks something else: if you shake it, slowly first (0.1 times in a second) and then quicker and quicker (100 times), how much of that comes out? `system.follows` is how many times as much, for each of
+`system.shakes`, and `system.behind` is how late, in degrees. `system.rings_at` is where it answers most: there a glass sings and a bridge swings. Others call that a *Bode plot*, and `bode` in MATLAB.
+
+    system.shaken(0.1, 100)
+    chart.begin("How much of the road does the driver feel?", "bumps in a second", "times as much")
+    chart.by_tens(true, true)                                 1, 10, 100 and 1000 are equally far from each other
+    chart.line("the car", system.shakes, system.follows)
+
 `packages/chart` makes a picture of numbers, as an SVG file. A browser shows it, and it has a set of colors for a dark screen:
 
     chart.begin("People who drink more feel better", "beers in a week", "mood")
@@ -562,6 +600,9 @@ Up to 300 equations at once (`A \ b`) go in with `matrix.put` and `matrix.wants`
     chart.keep("mood.svg")
 
 `chart.line` goes from one place to the next, and `chart.bar("Bern", 12.5)` makes bars, which always begin at 0. Between dots, more than three colors are hard to tell apart.
+
+`packages/trace` is a line on the screen, for while it happens: `trace.put(0, mistake)` in every step, and `trace.draw(corner, wide, high, trace.by_tens)` in every frame. It has 512 places for each line, and if they are full, every two
+become one. So all of it is there, from the first step on, also after a week. See `examples/learn`.
 
 **A program that is not a game** has a `start()` and no `update`. `./plexi run` makes it, runs it once in its own folder, and that is all. Two packages help:
 

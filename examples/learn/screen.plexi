@@ -1,4 +1,4 @@
-// Two pictures, and how the mistake becomes smaller.
+// Two pictures: what it should be, and what it knows.
 
 constant dot = 11                                   // how big one place of the picture is
 
@@ -22,11 +22,6 @@ def draw() {
         c = a + 2
         box(corner_of(i, 520), size, size, vec3(net.last.a.out, net.last.b.out, net.last.c.out))
     }
-    in order net.mistakes as it at i {              // as root, or you would only see the beginning
-        tall = root(it) * 160
-        when tall > 80 { tall = 80 }
-        box(vec3(40 + as_float(i) * 1.84, 625 - tall, 0), 1.84, tall, vec3(0.95, 0.7, 0.3))
-    }
     raylib.begin(wide, high, "Learn", vec3(0.1, 0.12, 0.16))
     raylib.quads(flat)
     white = vec3(0.95, 0.94, 0.88)
@@ -34,5 +29,4 @@ def draw() {
     raylib.words("what it knows after", vec3(520, 40, 0), 24, white)
     raylib.number(net.steps, vec3(750, 40, 0), 24, vec3(1, 0.8, 0.45))
     raylib.words("steps", vec3(830, 40, 0), 24, white)
-    raylib.show()
 }

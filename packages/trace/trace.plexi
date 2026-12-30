@@ -1,0 +1,161 @@
+// A line that grows while something happens, in the window of your program: how wrong a network still is, how fast a car goes.
+//
+//     trace.put(0, mistake)                                       every step. There are 8 lines, 0 to 7
+//     trace.put(1, mistake_on_new_ones)
+//
+//     trace.draw(vec3(20, 400, 0), 600, 200, trace.by_tens)       every frame, between raylib.begin and raylib.show
+//
+// Only main can do that, as always when another file has to change something.
+//
+// It never gets full. A line has 512 places, and if they are used up, every two become one: their average. So you always see all of it, from the first step on, and it takes
+// as much memory after a week as after a second. For a picture in a file there is packages/chart.
+
+use raylib
+use numbers
+
+constant kept    = 512                      // places in one line
+constant plain   = 0                        // how it is drawn: as it is,
+constant by_tens = 1                        // or each step down is ten times less. For a mistake that gets smaller and smaller
+
+layout trace_line {
+    int   many                              // places that are used
+    int   steps                             // so many values are one place, less one. 0 at first
+    int   waits                             // values that are not a place yet
+    float sum                               // of those
+}
+
+memory {
+    lines  = 8 trace_line
+    places = 4096 float
+    word   = room for 40 byte
+}
+
+def begin() { count i below 8 { forget(i) } }
+def forget(int line) { lines.line = trace_line }
+
+def put(int line, float x) {
+    expects line >= 0 and line < 8
+    when x - x == 0 {                       // not something that is no number
+        me = lines.line
+        me.sum = me.sum + x
+        me.waits = me.waits + 1
+        when me.waits > me.steps {
+            when me.many == kept {
+                begins = line * kept
+                count i below kept / 2 {
+                    to = begins + i
+                    from = begins + i * 2
+                    next = from + 1
+                    places.to = (places.from + places.next) / 2
+                }
+                me.many = kept / 2
+                me.steps = me.steps * 2 + 1
+            }
+            when me.waits > me.steps {
+                at = line * kept + me.many
+                places.at = me.sum / as_float(me.waits)
+                me.many = me.many + 1
+                me.waits = 0
+                me.sum = 0
+            }
+        }
+        lines.line = me
+    }
+}
+
+// How many times 10, if that is asked. 0 is as low as it goes
+def shown(float x, int way) -> float {
+    when way == by_tens {
+        when x < 0.000000001 { x = 0.000000001 }
+        x = numbers.log(x) / 2.3025851
+    }
+    return x
+}
+
+def color(int line) -> vec3 {               // people who do not see all colors can tell these apart
+    out = vec3(0.20, 0.55, 0.93)
+    when line == 1 { out = vec3(0.91, 0.40, 0.14) }
+    when line == 2 { out = vec3(0.00, 0.66, 0.53) }
+    when line == 3 { out = vec3(0.82, 0.56, 0.02) }
+    when line == 4 { out = vec3(0.89, 0.30, 0.55) }
+    when line == 5 { out = vec3(0.04, 0.67, 0.14) }
+    when line == 6 { out = vec3(0.60, 0.53, 0.94) }
+    when line == 7 { out = vec3(0.92, 0.38, 0.39) }
+    return out
+}
+
+def draw(vec3 corner, float wide, float high, int way) {
+    low = numbers.biggest
+    top = -numbers.biggest
+    longest = 1
+    in order lines as one at line where many > 0 {
+        count i below one.many {
+            k = line * kept + i
+            x = shown(places.k, way)
+            low = numbers.least(low, x)
+            top = numbers.most(top, x)
+        }
+        long = one.many * (one.steps + 1)
+        when long > longest { longest = long }
+    }
+    when low <= top {
+        quiet = vec3(0.45, 0.47, 0.52)
+        when way == by_tens {
+            low = numbers.down(low)
+            top = 0 - numbers.down(-top)
+        }
+        when top == low { top = low + 1 }
+        raylib.line(corner + vec3(0, high, 0), corner + vec3(wide, high, 0), 1, quiet)
+        raylib.line(corner, corner + vec3(wide, 0, 0), 1, quiet)
+        write(top, way)
+        raylib.words(part(word, 0, count(word)), corner - vec3(0, 18, 0), 14, quiet)
+        write(low, way)
+        raylib.words(part(word, 0, count(word)), corner + vec3(0, high + 4, 0), 14, quiet)
+        in order lines as one at line where many > 1 {
+            before = corner
+            count i below one.many {
+                k = line * kept + i
+                at = corner + vec3(as_float((i + 1) * (one.steps + 1)) / as_float(longest) * wide, (top - shown(places.k, way)) / (top - low) * high, 0)
+                when i > 0 { raylib.line(before, at, 2, color(line)) }
+                before = at
+            }
+        }
+    }
+}
+
+// A number in letters, short
+def write(float x, int way) {
+    clear word
+    when way == by_tens { x = numbers.power(10, x) }
+    when x < 0 {
+        add "-" to word
+        x = -x
+    }
+    x = numbers.least(x, 1000000000)
+    after = 3
+    most = 2                                // so many digits, once there is something
+    when x >= 10 { after = 1 }
+    when x >= 100 or way == by_tens and x > 0.9 { after = 0 }
+    when way == by_tens { most = 1 }
+    when x < 0.01 and x > 0 { after = 9 }
+    x = x + 0.5 * numbers.power(10, 0 - as_float(after))
+    whole = as_int(x)
+    size = 1
+    repeat until whole / size < 10 { size = size * 10 }
+    repeat until size == 0 {
+        add as_byte(48 + rest(whole / size, 10)) to word
+        size = size / 10
+    }
+    when after > 0 {
+        add "." to word
+        part_of_it = x - as_float(whole)
+        found = 0
+        count k below after { when found < most {                       // 0.00001: until there is something
+            part_of_it = part_of_it * 10
+            digit = as_int(part_of_it)
+            when digit > 0 or found > 0 { found = found + 1 }
+            add as_byte(48 + digit) to word
+            part_of_it = part_of_it - as_float(digit)
+        } }
+    }
+}

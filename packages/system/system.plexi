@@ -12,13 +12,19 @@
 //     system.under(20000)
 //     system.pushed(0.1, 3)        push 0.1, and look for 3 seconds. Then it is in system.times and system.answers
 //
+//     system.shaken(0.1, 20)       shake it slowly, 0.1 times in a second, up to 20 times. Then system.shakes is how often, system.follows how many times bigger the answer is
+//                                  than what you do, and system.behind how late it comes, in degrees: 360 is one whole shake later. Others call it a Bode plot
+//
 // Or push it yourself, each time a little: system.rest_now(), and then system.go(push, seconds) again and again. What comes out is system.answer.
 //
 // Inside there are only first steps: how fast each number changes. With s^3 there are three of them, and each one is how fast the one before it changes.
 // Those numbers together are the state. A step tries four times how fast everything changes and takes the best mix of that (Runge-Kutta).
 
+use numbers
+
 constant most   = 9                         // up to s^8
 constant points = 1000                      // that pushed() writes down
+constant steps  = 400                       // and shaken()
 
 memory {
     tops    = room for 9 float              // what over() said, and what under() said
@@ -33,6 +39,11 @@ memory {
     highest = float                         // of pushed(): the most it was,
     ends_at = float                         // where it goes to in the end,
     settled = float                         // and after how long it stays within 2 percent of that. -1: not yet
+    shakes  = room for 401 float
+    follows = room for 401 float
+    behind  = room for 401 float
+    rings_at = float                        // of shaken(): where it follows most. A glass sings there, and a bridge swings
+    rings    = float                        // and how much that is
 }
 
 def begin() {
@@ -150,6 +161,43 @@ def find_settled() {
         }
     }
 }
+// If the push is a wave, the answer is a wave too, just as quick. Only how big it is and how late it comes are its own. With s = a number that turns
+// (0 forward, w to the side) the two sums say both at once: how long they are, and which way they point
+def answer_at(float often) -> vec3 {
+    w = often * 6.2831853
+    top = vec3(0, 0, 0)
+    in order tops as c { top = vec3(c - top.y * w, top.x * w, 0) }
+    low = vec3(0, 0, 0)
+    in order lows as c { low = vec3(c - low.y * w, low.x * w, 0) }
+    size = low.x * low.x + low.y * low.y
+    return vec3((top.x * low.x + top.y * low.y) / size, (top.y * low.x - top.x * low.y) / size, 0)
+}
+
+def shaken(float from, float to) {
+    expects from > 0 and to > from
+    when count(lows) == 0 or count(tops) == 0 { stop "say what is over and what is under first" }
+    clear shakes
+    clear follows
+    clear behind
+    rings = -1
+    before = 0.0
+    count i below steps + 1 {
+        often = from * numbers.power(to / from, as_float(i) / as_float(steps))
+        a = answer_at(often)
+        much = root(a.x * a.x + a.y * a.y)
+        late = 0 - numbers.turns_of(a.x, a.y)
+        late = late - numbers.nearest_whole(late - before)          // a whole turn more or less looks the same, so take the closest to the one before
+        before = late
+        add often to shakes
+        add much to follows
+        add late * 360 to behind
+        when much > rings {
+            rings = much
+            rings_at = often
+        }
+    }
+}
+
 def size_of(float x) -> float {
     when x < 0 { x = -x }
     return x

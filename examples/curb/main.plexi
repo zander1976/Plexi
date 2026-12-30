@@ -6,7 +6,8 @@
 //
 //     300 * how fast the speed changes = spring * (road - car) + damper * (speed of road - speed of car)
 //
-// The picture is in curb.svg.
+// The picture is in curb.svg. In shaken.svg the road is all bumps, slow ones and quick ones. A stiffer damper is better at the slow ones, and lets more of the quick ones through.
+// That is why a sports car is not a limousine.
 
 use system
 use page
@@ -29,16 +30,44 @@ def start() {
     drive(4900)
     chart.line("very stiff", system.times, system.answers)
     chart.keep("curb.svg")
+    page.next()
+    page.words("damper")
+    page.ends_at("shakes most at", 24)
+    page.ends_at("times as much", 40)
+    page.next()
+    page.line(40)
+    chart.begin("How much of the road does the driver feel?", "bumps in a second", "times as much as the road")
+    chart.by_tens(true, true)
+    shake(600)
+    chart.line("worn out", system.shakes, system.follows)
+    shake(1800)
+    chart.line("as it should be", system.shakes, system.follows)
+    shake(4900)
+    chart.line("very stiff", system.shakes, system.follows)
+    chart.keep("shaken.svg")
     page.show()
 }
 
-def drive(float damper) {
+def shake(float damper) {
+    car(damper)
+    system.shaken(0.1, 100)
+    page.number(damper, 0, 6)
+    page.number(system.rings_at, 2, 24)
+    page.number(system.rings, 2, 40)
+    page.next()
+}
+
+def car(float damper) {
     system.begin()
     system.over(damper)
     system.over(spring)
     system.under(weight)
     system.under(damper)
     system.under(spring)
+}
+
+def drive(float damper) {
+    car(damper)
     system.pushed(10, 4)
     page.number(damper, 0, 6)
     page.number(system.highest, 1, 20)

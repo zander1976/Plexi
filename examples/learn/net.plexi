@@ -38,7 +38,6 @@ memory {
     to_last  = 123 weight, packed by field
     steps   = int
     mistake = float                                 // on average, for each color of each place
-    mistakes = room for 500 float                   // how that went
 }
 
 // Not a straight line, or else three layers would be no better than one. Never more than 1, and never less than -1.
@@ -100,7 +99,6 @@ def forget() {                                      // begin with any weights, o
         went = 0
         size = 0 }
     steps = 0
-    clear mistakes
 }
 
 def answer() {
@@ -263,7 +261,6 @@ def measure() {
         total = total + gap * gap
     }
     mistake = total / as_float(places * colors)
-    when rest(steps, 10) == 1 and count(mistakes) < 500 { add mistake to mistakes }
 }
 
 def update() {

@@ -63,9 +63,10 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [x] 24f. `packages/system`: transfer functions and what happens when you push, like `tf` and `step` in MATLAB. `examples/curb`
 - [x] 24g. Say how fast something changes, and Plexi takes the steps, also when it is not a straight line: `each cars as it for 0.01 { place' = it.speed }`. In both compilers, on all cores and on the GPU. `examples/ride`: a car on springs, and 120 dampers that try to be the best while you drive
 - [x] 24i. The same when things pull each other, like a rope: all of them try together, if somebody looks at the own group (also in a function, also in another file). Against the same sums in Python: right to 3 digits after 200 steps in all packings and on the GPU. The energy of a rope of 10 balls: 1909.15 at first, 1909.10 after 1,000 steps. `examples/flag` is a cloth of 960 points
-- [ ] 24j. The slope of a function, worked out by the compiler. Then a computer can look for the best damper, and `packages/net` can learn without somebody writing the slopes
+- [x] 24j. The slope of a function, worked out by the compiler: `cost'(damper)`, `cost''(damper)`, `cost'damper(spring, damper)`, and with a vec3 all three at once. In both compilers, on cores and GPU. A dice wrote 3,000 functions with `when`, loops and other functions: 12,000 slopes, none wrong. In a simulation of 500 steps it finds the best damper in 8 tries
+- [ ] 24l. The slope by a whole memory at once, as a network needs it (backwards through every `each`). Then `packages/net` can learn without somebody writing the slopes
 - [x] 24k. A controller: `examples/pole`, a pole that stands on a cart, and a map of 1,440 controllers that all get the same pushes
-- [ ] 24h. Bode pictures (how it answers slow and quick shaking), and a line that grows while a network learns
+- [x] 24h. Bode pictures: `system.shaken` says how it answers slow and quick shaking, and `chart.by_tens` draws 1, 10, 100, 1000. `packages/trace` is a line that grows while something happens, for as long as you like in 512 places. `examples/curb`, `examples/learn`
 - [ ] 24e. Sums on the GPU
 - [ ] 24d. Numbers with twice the digits (`double` in C). Every number here has about 7 digits, and who works with money or science often needs 15
 - [x] 25. Bits in memory: `on = 8000 bit` is really one bit each. You write what happens to one, and Plexi does 32 at once. Both compilers know it, and the Python one packs. `gates`, `voting` and `signs` went from 727 lines to 582 with

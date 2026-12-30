@@ -5,12 +5,16 @@
 //     chart.straight("the line that fits", start, slope)
 //     chart.keep("mood.svg")
 //
+//     chart.by_tens(true, true)            1, 10, 100, 1000: for numbers that are very different. First across, then upward. Say it right after begin
+//
 //     chart.begin("Beers in each town", "", "")
 //     in order towns as it { chart.bar("Bern", it.beers) }
 //     chart.keep("towns.svg")
 //
 // First everything is only written down. Where a dot goes depends on the biggest number, and nobody knows that before the last one is there. So `keep` draws.
 // The colors can be told apart by people who do not see all of them, and there is a set for a dark screen.
+
+use numbers
 
 constant most_groups = 8                    // more colors than that nobody can tell apart
 
@@ -48,6 +52,7 @@ layout chart_side {                        // the numbers along one side
     float high
     float step
     int   digits
+    bool  is_tens                           // every step is so many times more, and not so much more
 }
 
 memory {
@@ -63,6 +68,8 @@ memory {
     tall_side = chart_side
     first_x = float                         // the smallest number across, and the biggest
     last_x  = float
+    tens_across = bool
+    tens_upward = bool
 }
 
 def begin(text name, text below, text beside) {
@@ -71,6 +78,8 @@ def begin(text name, text below, text beside) {
     clear groups
     clear places
     clear bars
+    tens_across = false
+    tens_upward = false
     title = chart_text(0, count(name))
     add name to words
     across = chart_text(count(words), count(below))
@@ -81,6 +90,12 @@ def begin(text name, text below, text beside) {
 
 def dots(text name, many float xs, many float ys) { group(name, is_dots, xs, ys) }
 
+def by_tens(bool is_across, bool is_upward) {
+    when count(groups) > 0 { stop "say by_tens before the first dots and lines" }
+    tens_across = is_across
+    tens_upward = is_upward
+}
+
 // From one place to the next, in this order
 def line(text name, many float xs, many float ys) { group(name, is_line, xs, ys) }
 
@@ -89,13 +104,18 @@ def group(text name, int kind, many float xs, many float ys) {
     when count(groups) == most_groups { stop "a chart can have 8 groups. With more nobody can tell the colors apart" }
     when count(places) + count(xs) > 200000 { stop "a chart can have 200000 places" }
     first = count(places)
-    count i below count(xs) { when xs.i - xs.i == 0 and ys.i - ys.i == 0 { add chart_spot(xs.i, ys.i) to places } }      // without what is no number
+    count i below count(xs) {
+        x = in_tens(xs.i, tens_across)
+        y = in_tens(ys.i, tens_upward)
+        when x - x == 0 and y - y == 0 { add chart_spot(x, y) to places }                       // without what is no number
+    }
     add chart_set(kind, chart_text(count(words), count(name)), first, count(places) - first, 0, 0) to groups
     add name to words
 }
 
 // start + slope * x. Only as far as there are numbers: what comes after that is a guess
 def straight(text name, float start, float slope) {
+    when tens_across or tens_upward { stop "a straight line is not straight in a chart by tens" }
     when count(groups) == most_groups { stop "a chart can have 8 groups. With more nobody can tell the colors apart" }
     add chart_set(is_straight, chart_text(count(words), count(name)), 0, 0, start, slope) to groups
     add name to words
@@ -118,6 +138,27 @@ def bar_of(many byte all, int from, int long, float size) {
 def begin_bar(int long, float size) {
     when count(bars) == 60 { stop "a chart can have 60 bars" }
     add chart_row(chart_text(count(words), long), size) to bars
+}
+
+// How many times 10 is that? 1000 is 3, and 0.1 is -1. 0 and less are nowhere in such a chart, so they are no number
+def in_tens(float x, bool is_tens) -> float {
+    when is_tens {
+        choose {
+            when x > 0 { x = numbers.log(x) / 2.3025851 }
+            otherwise { x = 1 / (x - x) }
+        }
+    }
+    return x
+}
+
+// All tens from the smallest to the biggest
+def tens_of(float low, float high) -> chart_side {
+    low = down(low + 0.001)
+    high = -down(-high + 0.001)
+    when high <= low { high = low + 1 }
+    step = 1.0
+    repeat until (high - low) / step <= 8 { step = step + 1 }
+    return chart_side(low, -down(-(high - low) / step) * step + low, step, 0, true)
 }
 
 // Whole numbers, or 2 or 5 or 10 of them, so that about five fit
@@ -144,7 +185,7 @@ def scale_of(float low, float high) -> chart_side {
         otherwise { }
     }
     when step >= 1 { digits = 0 }
-    return chart_side(down(low / step) * step, -down(-high / step) * step, step, digits)
+    return chart_side(down(low / step) * step, -down(-high / step) * step, step, digits, false)
 }
 def down(float x) -> float {
     whole = as_float(as_int(x))
@@ -165,7 +206,10 @@ def look_for_sides() {
             when it.y < a.y { a.y = it.y }
             when it.y > b.y { b.y = it.y }
         }
-        flat_side = scale_of(a.x, b.x)
+        choose {
+            when tens_across { flat_side = tens_of(a.x, b.x) }
+            otherwise { flat_side = scale_of(a.x, b.x) }
+        }
         first_x = a.x
         last_x = b.x
         in order groups as it where kind == is_straight {
@@ -176,7 +220,10 @@ def look_for_sides() {
             when two < a.y { a.y = two }
             when two > b.y { b.y = two }
         }
-        tall_side = scale_of(a.y, b.y)
+        choose {
+            when tens_upward { tall_side = tens_of(a.y, b.y) }
+            otherwise { tall_side = scale_of(a.y, b.y) }
+        }
     }
 }
 
@@ -217,13 +264,21 @@ def styles() {
     add ".c0{--c:#338ced}.c1{--c:#e76624}.c2{--c:#00a888}.c3{--c:#d28e05}.c4{--c:#e24d8b}.c5{--c:#0aac23}.c6{--c:#9887ef}.c7{--c:#eb6263}}</style>" to letters
 }
 
+def say_side(float x, chart_side side) {
+    choose {
+        when side.is_tens and x < 0 { number(numbers.power(10, x), as_int(0.5 - x)) }
+        when side.is_tens { number(numbers.power(10, x), 0) }
+        otherwise { number(x, side.digits) }
+    }
+}
+
 def draw_sides() {
     label(20, 62, upward, "side")
     repeat_x = as_int((flat_side.high - flat_side.low) / flat_side.step + 0.5)
     count k from 0 to repeat_x {
         x = flat_side.low + flat_side.step * as_float(k)
         begin_text(x_of(x), low_side + 20, "middle")
-        number(x, flat_side.digits)
+        say_side(x, flat_side)
         add "</text>" to letters
     }
     repeat_y = as_int((tall_side.high - tall_side.low) / tall_side.step + 0.5)
@@ -239,7 +294,7 @@ def draw_sides() {
         number(y_of(y), 1)
         add "'/>" to letters
         begin_text(left_side - 8, y_of(y) + 4, "end")
-        number(y, tall_side.digits)
+        say_side(y, tall_side)
         add "</text>" to letters
     }
     begin_text((left_side + right_side) / 2, low_side + 42, "middle")

@@ -1,0 +1,53 @@
+// A car drives up a curb of 10 cm. What does the driver feel? It depends on the dampers.
+//
+//     ./plexi run examples/curb
+//
+// One corner of a car: 300 kg on a spring of 20,000 newton for each meter, and a damper beside it. The wheel follows the road, and the spring and the damper push the car:
+//
+//     300 * how fast the speed changes = spring * (road - car) + damper * (speed of road - speed of car)
+//
+// The picture is in curb.svg.
+
+use system
+use page
+use chart
+
+constant weight = 300.0
+constant spring = 20000.0
+
+def start() {
+    chart.begin("A car drives up a curb of 10 cm", "seconds", "how high the car is, in cm")
+    page.words("damper")
+    page.ends_at("highest cm", 20)
+    page.ends_at("quiet after", 34)
+    page.next()
+    page.line(34)
+    drive(600)
+    chart.line("worn out", system.times, system.answers)
+    drive(1800)
+    chart.line("as it should be", system.times, system.answers)
+    drive(4900)
+    chart.line("very stiff", system.times, system.answers)
+    chart.keep("curb.svg")
+    page.show()
+}
+
+def drive(float damper) {
+    system.begin()
+    system.over(damper)
+    system.over(spring)
+    system.under(weight)
+    system.under(damper)
+    system.under(spring)
+    system.pushed(10, 4)
+    page.number(damper, 0, 6)
+    page.number(system.highest, 1, 20)
+    choose {
+        when system.settled < 0 { page.ends_at("not in 4 s", 34) }
+        otherwise {
+            page.number(system.settled, 2, 32)
+            page.words(" s")
+        }
+    }
+    page.next()
+}

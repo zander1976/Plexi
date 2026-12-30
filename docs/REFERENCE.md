@@ -482,6 +482,20 @@ It was compared with Python for groups of 3 to 5,000.
 
 Up to 300 equations at once (`A \ b`) go in with `matrix.put` and `matrix.wants`. After `matrix.solve()` they are in `matrix.answer`, and `matrix.is_one` says if there is exactly one answer. It was compared with exact fractions.
 
+`packages/system` is for what moves when you push it: springs, motors, heaters. It is `tf` and `step` of MATLAB, up to s^8:
+
+    system.begin()
+    system.over(1800)            (1800 s + 20000) / (300 s^2 + 1800 s + 20000): the highest power first
+    system.over(20000)
+    system.under(300)
+    system.under(1800)
+    system.under(20000)
+    system.pushed(10, 4)         push 10, and look for 4 seconds
+    chart.line("the car", system.times, system.answers)
+
+`system.highest`, `system.ends_at` and `system.settled` say how far it went, where it ends and after how long it is quiet. `system.go(push, seconds)` is one small step, for a push that changes. See
+`examples/curb`, a car that drives up a curb. It was compared with the exact answer. What is not a straight line, like a wheel that leaves the road, cannot be said this way.
+
 `packages/chart` makes a picture of numbers, as an SVG file. A browser shows it, and it has a set of colors for a dark screen:
 
     chart.begin("People who drink more feel better", "beers in a week", "mood")

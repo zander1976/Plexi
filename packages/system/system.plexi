@@ -1,0 +1,156 @@
+// Something that you push, and how it answers: a spring, a motor, a heater. Others call it a transfer function, and write it with powers of s:
+//
+//        1200 s + 20000
+//     ---------------------        s means: how fast this changes. s^2: how fast that changes
+//     300 s^2 + 1200 s + 20000
+//
+//     system.begin()
+//     system.over(1200)            the highest power comes first
+//     system.over(20000)
+//     system.under(300)
+//     system.under(1200)
+//     system.under(20000)
+//     system.pushed(0.1, 3)        push 0.1, and look for 3 seconds. Then it is in system.times and system.answers
+//
+// Or push it yourself, each time a little: system.rest_now(), and then system.go(push, seconds) again and again. What comes out is system.answer.
+//
+// Inside there are only first steps: how fast each number changes. With s^3 there are three of them, and each one is how fast the one before it changes.
+// Those numbers together are the state. A step tries four times how fast everything changes and takes the best mix of that (Runge-Kutta).
+
+constant most   = 9                         // up to s^8
+constant points = 1000                      // that pushed() writes down
+
+memory {
+    tops    = room for 9 float              // what over() said, and what under() said
+    lows    = room for 9 float
+    state   = 9 float
+    tried   = 9 float                       // the state, some way further
+    speeds  = 9 float                       // how fast each number of it changes
+    mixed   = 9 float
+    answer  = float
+    times   = room for 1001 float
+    answers = room for 1001 float
+    highest = float                         // of pushed(): the most it was,
+    ends_at = float                         // where it goes to in the end,
+    settled = float                         // and after how long it stays within 2 percent of that. -1: not yet
+}
+
+def begin() {
+    clear tops
+    clear lows
+    rest_now()
+}
+
+def over(float x) {
+    when count(tops) == most { stop "system goes up to s^8" }
+    add x to tops
+}
+def under(float x) {
+    when count(lows) == most { stop "system goes up to s^8" }
+    when count(lows) == 0 and x == 0 { stop "the first number of under cannot be 0" }
+    add x to lows
+}
+
+// Nothing moves, and nobody pushed yet
+def rest_now() {
+    count i below most { state.i = 0 }
+    answer = 0
+}
+
+// The number that belongs to s^power
+def top_of(int power) -> float {
+    out = 0.0
+    i = count(tops) - 1 - power
+    when i >= 0 { out = tops.i }
+    return out
+}
+def low_of(int power) -> float {
+    i = count(lows) - 1 - power
+    return lows.i
+}
+
+def find_speeds(float push) {
+    last = count(lows) - 2
+    total = push
+    count i from 0 to last {
+        next = i + 1
+        when i < last { speeds.i = tried.next }
+        total = total - low_of(i) * tried.i
+    }
+    when last >= 0 { speeds.last = total / low_of(last + 1) }
+}
+
+def try_from(float seconds) { count i below most { tried.i = state.i + speeds.i * seconds } }
+
+def mix(float weight) { count i below most { mixed.i = mixed.i + speeds.i * weight } }
+
+// Push this hard for so long. Keep it short: many small steps, or it flies away
+def go(float push, float seconds) {
+    when count(lows) == 0 or count(tops) == 0 or count(tops) > count(lows) { stop "a system needs over and under, and over cannot have more numbers" }
+    count i below most {
+        mixed.i = 0
+        speeds.i = 0
+    }
+    try_from(0)
+    find_speeds(push)
+    mix(1)
+    try_from(seconds / 2)
+    find_speeds(push)
+    mix(2)
+    try_from(seconds / 2)
+    find_speeds(push)
+    mix(2)
+    try_from(seconds)
+    find_speeds(push)
+    mix(1)
+    count i below most { state.i = state.i + mixed.i * seconds / 6 }
+    look(push)
+}
+
+def look(float push) {
+    last = count(lows) - 1
+    through = top_of(last) / low_of(last)               // what comes out at once
+    answer = push * through
+    count i below last { answer = answer + (top_of(i) - low_of(i) * through) * state.i }
+}
+
+// From rest, and then all at once this hard. MATLAB calls it step()
+def pushed(float push, float seconds) {
+    clear times
+    clear answers
+    rest_now()
+    look(push)
+    note(0)
+    small = seconds / as_float(points * 20)
+    count k from 1 to points {
+        count j below 20 { go(push, small) }
+        note(seconds * as_float(k) / as_float(points))
+    }
+    ends_at = answer
+    when low_of(0) != 0 { ends_at = push * top_of(0) / low_of(0) }
+    find_settled()
+}
+
+def note(float time) {
+    when answer - answer != 0 { stop "this system flies away. Take less seconds, or look if it is right" }
+    add time to times
+    add answer to answers
+}
+
+def find_settled() {
+    highest = answers.0
+    settled = 0
+    near = size_of(ends_at) * 0.02
+    count k below count(answers) {
+        when answers.k > highest { highest = answers.k }
+        when size_of(answers.k - ends_at) > near {
+            next = k + 1
+            settled = -1
+            when next < count(times) { settled = times.next }
+        }
+    }
+}
+def size_of(float x) -> float {
+    when x < 0 { x = -x }
+    return x
+}

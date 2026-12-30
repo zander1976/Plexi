@@ -45,6 +45,9 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [x] 24. A program that is not a game: `./plexi run`, `packages/table`, `packages/page`, `packages/fit` for a line through many columns, and only some of the rows to a function. `examples/survey` asks what others ask in SPSS and R
 - [x] 24b. `packages/chart`: dots, lines and bars as a picture for a browser or a report
 - [x] 24c. `packages/matrix`: tables of any size times each other, and up to 300 equations at once
+- [x] 24f. `packages/system`: transfer functions and what happens when you push, like `tf` and `step` in MATLAB. `examples/curb`
+- [ ] 24g. Say how fast something changes (`speed' = ...`) and let Plexi take the steps, also when it is not a straight line. And the slope of a function, worked out by the compiler
+- [ ] 24h. Bode pictures (how it answers slow and quick shaking), and a line that grows while a network learns
 - [ ] 24e. Sums on the GPU
 - [ ] 24d. Numbers with twice the digits (`double` in C). Every number here has about 7 digits, and who works with money or science often needs 15
 - [ ] 23. The paper: what we asked, what we measured, and what did not work

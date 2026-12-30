@@ -40,7 +40,18 @@ Helix, in `languages.toml`:
     comment-token = "//"
     language-servers = ["plexi"]
 
-VS Code needs a small extension of its own, and that is not made yet.
+## Only colors
+
+These look at one line and know no names, but they need nothing else. They are made from the words that the compiler knows: `./plexi editor colors` writes them again.
+
+| Where | How |
+|---|---|
+| Vim | `mkdir -p ~/.vim/syntax ~/.vim/ftdetect`, then copy `editors/vim/syntax/plexi.vim` and `editors/vim/ftdetect/plexi.vim` there |
+| `bat` | `mkdir -p "$(bat --config-dir)/syntaxes"`, copy `editors/bat/Plexi.sublime-syntax` there, then `bat cache --build` |
+| VS Code | copy the folder `editors/vscode` to `~/.vscode/extensions/plexi` and start it again. Nobody tried this one yet |
+| GitHub | does not know Plexi, so `.gitattributes` asks for the colors of GLSL, which looks a lot like it |
+
+VS Code can not talk to `./plexi server` yet. That needs a bigger extension.
 
 ## How it is made
 

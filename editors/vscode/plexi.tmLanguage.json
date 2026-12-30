@@ -1,0 +1,51 @@
+{
+  "comment": "made by ./plexi editor colors",
+  "name": "Plexi",
+  "scopeName": "source.plexi",
+  "patterns": [
+    {
+      "name": "comment.line.double-slash.plexi",
+      "match": "//.*$"
+    },
+    {
+      "name": "string.quoted.double.plexi",
+      "match": "\"[^\"]*\""
+    },
+    {
+      "name": "variable.other.member.plexi",
+      "match": "(?<=[A-Za-z0-9_]\\.)[A-Za-z]\\w*(?!\\w|\\s*\\()"
+    },
+    {
+      "name": "constant.numeric.plexi",
+      "match": "(?<!\\w)[0-9]+(\\.[0-9]+)?"
+    },
+    {
+      "name": "entity.name.function.plexi",
+      "match": "(?<=\\bdef )\\s*[A-Za-z]\\w*|(?<=\\bstory )\\s*[A-Za-z]\\w*(?=\\s*\\()"
+    },
+    {
+      "name": "entity.name.type.plexi",
+      "match": "(?<=\\blayout )\\s*[A-Za-z]\\w*"
+    },
+    {
+      "name": "constant.language.plexi",
+      "match": "(?<![\\w.])(carriage_return|false|newline|quote|tab|true)\\b"
+    },
+    {
+      "name": "storage.type.plexi",
+      "match": "(?<![\\w.])(bool|byte|float|int|mat4|short|text|ushort|vec3|vec4)\\b(?!\\s*(=(?!=)|\\.))"
+    },
+    {
+      "name": "keyword.control.plexi",
+      "match": "(?<![\\w.])(and|choose|constant|def|layout|memory|not|or|otherwise|return|when|where)\\b|(?<![\\w.])(add|and|announce|announces|as|at|before|below|by|choose|clear|constant|contract|count|def|each|everything|expects|file|find|for|from|gpu|has|in|inbox|into|layout|load|many|meets|memory|named|near|nearest|not|of|on|or|order|otherwise|outside|packed|part|promises|read|remove|repeat|result|return|room|save|says|shows|skip|spill|stop|story|sum|table|take|tell|to|together|told|touching|until|use|uses|wait|when|where|with|within|without)\\b(?!\\s*(=(?!=)|\\.))"
+    },
+    {
+      "name": "entity.name.function.plexi",
+      "match": "\\b[A-Za-z]\\w*(?=\\()"
+    },
+    {
+      "name": "keyword.operator.plexi",
+      "match": "->|[<>=!]=|[-+*/<>=]"
+    }
+  ]
+}

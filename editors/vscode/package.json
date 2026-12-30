@@ -1,0 +1,39 @@
+{
+  "name": "plexi",
+  "displayName": "Plexi",
+  "description": "Colors for Plexi, a small language for games",
+  "version": "0.1.0",
+  "publisher": "zander1976",
+  "license": "GPL-2.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zander1976/Plexi"
+  },
+  "engines": {
+    "vscode": "^1.60.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "plexi",
+        "aliases": [
+          "Plexi"
+        ],
+        "extensions": [
+          ".plexi"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "plexi",
+        "scopeName": "source.plexi",
+        "path": "./plexi.tmLanguage.json"
+      }
+    ]
+  }
+}

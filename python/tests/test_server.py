@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import editor
 import names
 import server
 import words
@@ -254,6 +255,13 @@ class Everything(unittest.TestCase):
         self.assertEqual((KEYWORDS | {"each", "below", "spill", "take", "wait"}) - have, {"many"} - have)
         made = json.loads((folder / "src/grammar.json").read_text())        # was it made again after the last change?
         self.assertLessEqual({f'"{word}"' for word in have}, set(re.findall(r'"\w+"', json.dumps(made))))
+
+    def test_colors_for_other_editors(self):
+        """They are made from the words of the compiler, so a new word has to be in there too: ./plexi editor colors"""
+        for name, text in editor.colors().items():
+            self.assertEqual((HERE / name).read_text(), text, name)
+        known, types, _ = editor.all_words()
+        self.assertLessEqual(KEYWORDS | ALWAYS, {*known, *types})
 
 
 if __name__ == "__main__":

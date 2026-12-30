@@ -1,0 +1,2 @@
+# GitHub does not know Plexi. GLSL has the most in common: layout, vec3, mat4, int, float, for, in and return
+*.plexi linguist-language=GLSL

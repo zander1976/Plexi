@@ -1,0 +1,30 @@
+%YAML 1.2
+---
+# made by ./plexi editor colors
+name: Plexi
+file_extensions: [plexi]
+scope: source.plexi
+contexts:
+  main:
+    - match: '//.*$'
+      scope: comment.line.double-slash.plexi
+    - match: '"[^"]*"'
+      scope: string.quoted.double.plexi
+    - match: '(?<=[A-Za-z0-9_]\.)[A-Za-z]\w*(?!\w|\s*\()'
+      scope: variable.other.member.plexi
+    - match: '(?<!\w)[0-9]+(\.[0-9]+)?'
+      scope: constant.numeric.plexi
+    - match: '(?<=\bdef )\s*[A-Za-z]\w*|(?<=\bstory )\s*[A-Za-z]\w*(?=\s*\()'
+      scope: entity.name.function.plexi
+    - match: '(?<=\blayout )\s*[A-Za-z]\w*'
+      scope: entity.name.type.plexi
+    - match: '(?<![\w.])(carriage_return|false|newline|quote|tab|true)\b'
+      scope: constant.language.plexi
+    - match: '(?<![\w.])(bool|byte|float|int|mat4|short|text|ushort|vec3|vec4)\b(?!\s*(=(?!=)|\.))'
+      scope: storage.type.plexi
+    - match: '(?<![\w.])(and|choose|constant|def|layout|memory|not|or|otherwise|return|when|where)\b|(?<![\w.])(add|and|announce|announces|as|at|before|below|by|choose|clear|constant|contract|count|def|each|everything|expects|file|find|for|from|gpu|has|in|inbox|into|layout|load|many|meets|memory|named|near|nearest|not|of|on|or|order|otherwise|outside|packed|part|promises|read|remove|repeat|result|return|room|save|says|shows|skip|spill|stop|story|sum|table|take|tell|to|together|told|touching|until|use|uses|wait|when|where|with|within|without)\b(?!\s*(=(?!=)|\.))'
+      scope: keyword.control.plexi
+    - match: '\b[A-Za-z]\w*(?=\()'
+      scope: entity.name.function.plexi
+    - match: '->|[<>=!]=|[-+*/<>=]'
+      scope: keyword.operator.plexi

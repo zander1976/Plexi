@@ -16,7 +16,7 @@ from compiler import CompileError, lex, middle, parse, understand
 from lessons import lessons
 
 HERE = Path(__file__).resolve().parent.parent.parent
-STILL_QUIET = 93
+STILL_QUIET = 1
 GIVEN = {"int": (2, 0, -3), "float": (1.5, 0.0, -2.25), "bool": (1, 0, 1)}
 
 

@@ -1,0 +1,518 @@
+// What is wrong, and nobody would notice until the program runs. It goes behind selfhost/stories.plexi.
+//
+// A few things can only be said when every function was read, because one asks the next. So those are remembered here, and asked at the end.
+
+layout size_change {            // this function lets this memory grow or shrink
+    int function
+    int group
+}
+layout call_in_loop {           // this function is called while somebody goes through this memory
+    int function
+    int group
+    int word
+}
+memory {
+    size_changes = room for 20000 size_change
+    shrinkings = room for 20000 size_change
+    calls_in_loops = room for 20000 call_in_loop
+    asked_for_all = room for 5000 call_made         // value = f(value): which function, and which word that is
+    looked_at  = room for 5000 int                  // in this each
+    spilled_in = room for 1000 int
+    open_locals = 1000 bool                         // is it a variable? A loop, a question or a function gave the others
+    hidden = hidden_name
+}
+layout hidden_name {            // orcs nearest to it.place: `it` is not there yet
+    int start
+    int length
+}
+
+// The last name of this function can get another value
+def open_local() {
+    i = my.locals - 1
+    when i >= 0 { open_locals.i = true }
+}
+
+def may_be_set() {
+    i = aim.which
+    choose {
+        when aim.leads != to_local or count(complaint) > 0 { }
+        when my.is_bare { }                                         // a field of the row that each is busy with
+        when not open_locals.i { wrong("this cannot be changed here, because it is not a variable. A loop or a question gave it") }
+        when my.each_group >= 0 and i < my.each_locals and not same(aim.row_start, aim.row_length, my.item_start, my.item_length) { wrong("inside each, all items work at once, so what is from outside cannot be changed") }
+        otherwise { }
+    }
+}
+
+// Somebody goes through all of these. So nobody can come, and nobody can go
+def will_resize(int g) {
+    when my.is_trial or not my.has_trial { add size_change(my.function, g) to size_changes }
+    count b below my.blocks {
+        when is_busy_with(b, g) { wrong("this cannot grow or shrink while going through it") }
+    }
+}
+
+def is_busy_with(int b, int g) -> bool {
+    kind = blocks.b.kind
+    return (kind == block_order or kind == block_pairs or kind == block_near) and (blocks.b.n2 == g or kind == block_pairs and blocks.b.n3 == g)
+}
+
+def note_call(int f) {
+    count b below my.blocks {
+        kind = blocks.b.kind
+        when (kind == block_order or kind == block_pairs or kind == block_near) and blocks.b.n2 >= 0 {
+            add call_in_loop(f, blocks.b.n2, my.at) to calls_in_loops
+            when kind == block_pairs { add call_in_loop(f, blocks.b.n3, my.at) to calls_in_loops }
+        }
+    }
+    when my.depth > 0 { add call_made(f, my.at) to asked_for_all }
+}
+
+def will_shrink(int g) {
+    will_resize(g)
+    add size_change(my.function, g) to shrinkings
+}
+
+// Whoever calls somebody who does it, does it
+def mark_callers() {
+    changed = true
+    repeat until not changed {
+        changed = false
+        in order calls as call {
+            f = call.from
+            other = call.to
+            when functions.other.mark and not functions.f.mark {
+                functions.f.mark = true
+                changed = true
+            }
+        }
+    }
+}
+
+def stories_stay_while_they_move() {
+    in order stories as story where count(complaint) == 0 {
+        functions.mark = false
+        in order shrinkings as one where one.group == story.group {
+            f = one.function
+            functions.f.mark = true
+        }
+        mark_callers()
+        f = story.function
+        when functions.f.mark {
+            wrong("this removes from its own stories while they move. Let update() do that")
+            word = functions.f.at
+            my.trouble_line = tokens.word.line
+        }
+    }
+}
+
+// Everything that this function changes the size of, also through others. For each memory once, and not for each call
+def nobody_resizes_in_loops() {
+    count g below count(groups) {
+        asked = false
+        in order calls_in_loops as one where one.group == g { asked = true }
+        changed = false
+        in order size_changes as one where one.group == g { changed = true }
+        when asked and changed {
+            functions.mark = false
+            in order size_changes as one where one.group == g {
+                f = one.function
+                functions.f.mark = true
+            }
+            mark_callers()
+            in order calls_in_loops as one where one.group == g and count(complaint) == 0 {
+                f = one.function
+                word = one.word
+                when functions.f.mark {
+                    wrong("something is going through a memory here, and this function lets that same memory grow or shrink")
+                    my.trouble_line = tokens.word.line
+                }
+            }
+        }
+    }
+}
+
+// value = f(value) can happen for all at once, so f may only look at what goes in
+def nobody_looks_for_all() {
+    when count(asked_for_all) > 0 {
+        functions.mark = false
+        in order looks as f { functions.f.mark = true }
+        mark_callers()
+        in order asked_for_all as one where count(complaint) == 0 {
+            f = one.from
+            word = one.to
+            when functions.f.mark {
+                wrong("this function uses memory, so it cannot run on many at once. Use each")
+                my.trouble_line = tokens.word.line
+            }
+        }
+    }
+}
+memory { looks = room for 60000 int }                   // which functions look at memory
+
+def note_look(int g, bool is_change) {
+    last = count(looks) - 1
+    is_new = true
+    when last >= 0 { is_new = looks.last != my.function }
+    when is_new { add my.function to looks }
+    when my.each_group >= 0 and not is_change and g != my.each_group and not my.is_spilling { add g to looked_at }
+}
+
+def end_checks_of_each() {
+    in order spilled_in as g { in order looked_at as other { when g == other {
+        wrong("in this each, something also looks at what is spilled into. Nobody knows how much is there already, so do that in an each behind this one")
+    } } }
+    clear spilled_in
+    clear looked_at
+}
+
+// Numbers
+
+def is_too_big(int t) -> bool {                         // 2147483647 is the biggest int
+    length = tokens.t.length
+    out_of = length > 10
+    when length == 10 {
+        start = tokens.t.start
+        front = digits_from(start, 9)
+        last = start + 9
+        out_of = front > 214748364 or front == 214748364 and source.last > "7"
+    }
+    return out_of
+}
+
+def is_nothing(int v) -> bool {                         // a 0 that somebody wrote
+    out_of = values.v.form == in_source and values.v.type == type_int
+    when out_of { count k below values.v.n2 {
+        i = values.v.n1 + k
+        when source.i != "0" { out_of = false }
+    } }
+    return out_of
+}
+
+// states.3, and there are only three
+def check_known_row(int g, int start, int length, bool is_minus) {
+    many = groups.g.rows
+    when groups.g.many_length > 0 and not groups.g.is_room and not groups.g.is_single { many = digits_from(groups.g.many_start, groups.g.many_length) }
+    when many > 0 {
+        when is_minus or length > 9 { wrong("there is no such row") }
+        when count(complaint) == 0 { when digits_from(start, length) >= many { wrong("there are not so many of these. The first one is 0") } }
+    }
+}
+
+// Memory that says how things are found has to know what it says
+
+def check_group(int g) {
+    type = groups.g.type
+    when groups.g.near_length > 0 {
+        f = field_at(type, groups.g.near_start, groups.g.near_length)
+        good = f >= 0
+        when good { good = fields.f.type == type_vec3 }
+        when not good { wrong("near needs a vec3 that says where it is") }
+    }
+    when groups.g.names > 0 and groups.g.is_single { wrong("one thing alone needs no name to be found, give a count") }
+    count k below groups.g.names {
+        n = groups.g.names_first + k
+        f = field_at(type, names_by.n.start, names_by.n.length)
+        good = f >= 0
+        when good { good = fields.f.type == type_int }
+        when not good { wrong("a name is made of ints, and this is no int of it") }
+    }
+}
+
+def is_announced(int owner, int shape_wanted) -> bool {
+    found = false
+    file = 0
+    s = shape_wanted
+    in order tokens as one at i where one.kind != kind_text {
+        when is_token(i, "file") and is_name_token(i + 1) and is_token(i + 2, "") {
+            t = i + 1
+            file = file_called(tokens.t.start, tokens.t.length)
+        }
+        t = i + 1
+        when file == owner and is_token(i, "announce") { when same(tokens.t.start, tokens.t.length, shapes.s.start, shapes.s.length) { found = true } }
+    }
+    return found
+}
+
+// What a file says to others happens in its turn. So it needs one, and main has to give it
+def everybody_has_a_turn() {
+    count owner from 1 to count(files) - 1 {
+        talks = false
+        at_word = 0
+        in order listeners as one where one.file == owner {
+            talks = true
+            at_word = one.at
+        }
+        in order meetings as one where one.file == owner {
+            talks = true
+            at_word = one.at
+        }
+        in order stories as one {
+            f = one.function
+            when functions.f.file == owner {
+                talks = true
+                at_word = functions.f.at
+            }
+        }
+        in order mails as one where not one.is_told {
+            g = one.group
+            when groups.g.file == owner { talks = true }
+        }
+        when talks and count(complaint) == 0 {
+            has_update = false
+            in order mails as one where not one.is_told {               // somebody listens, but does it ever say that?
+                g = one.group
+                i = groups.g.type - first_shape
+                when groups.g.file == owner and not is_announced(owner, i) {
+                    wrong("somebody listens to this, but the file never announces it")
+                    my.trouble_line = files.owner.line + 1
+                }
+            }
+            in order functions as one where one.file == owner and one.params == 0 {
+                when part(source, one.short, one.short_length) == "update" { has_update = true }
+            }
+            turns_given = 0
+            in order tokens as one at i {
+                when is_token(i, ".") and is_token(i + 1, "update") and is_token(i + 2, "(") {
+                    before = i - 1
+                    when same(tokens.before.start, tokens.before.length, files.owner.start, files.owner.length) { turns_given = turns_given + 1 }
+                }
+            }
+            choose {
+                when not has_update { wrong("a file that listens, announces, has stories or says what happens when two things meet needs a 'def update() { }', which is its turn") }
+                when turns_given != 1 { wrong("a file uses messages or stories, so main must call its update() in exactly one place") }
+                otherwise { }
+            }
+            when at_word > 0 and (not has_update or turns_given != 1) { my.trouble_line = tokens.at_word.line }
+        }
+    }
+}
+
+// Is it going through something, or in a take? There a story cannot wait
+def may_wait() {
+    count b below my.blocks {
+        kind = blocks.b.kind
+        when kind == block_order or kind == block_pairs or kind == block_near or kind == block_last or kind == block_each { wrong("a story cannot wait while it goes through a group. Let each of them have a story of its own") }
+        when kind == block_take { wrong("inside take everything happens every step, so it cannot wait there") }
+    }
+}
+
+def check_all() {
+    nobody_resizes_in_loops()
+    stories_stay_while_they_move()
+    when count(complaint) == 0 { nobody_looks_for_all() }
+    when count(complaint) == 0 and count(contracts) > 0 { contracts_are_true() }
+}
+
+def is_text_here() -> bool {                            // a name that is a text, or a part of some bytes
+    t = my.at
+    mine = local_at(tokens.t.start, tokens.t.length)
+    found = is_here("part")
+    when mine >= 0 { found = locals.mine.type == type_text }
+    return found
+}
+
+// Contracts: what a file says about itself has to be exactly what it does. So whoever reads only that knows enough.
+//
+//     contract { shows gold   told hurt   announces died   uses bank   promises count(gold) < 9 }
+
+constant says_shows     = 1
+constant says_told      = 2
+constant says_announces = 3
+constant says_uses      = 4
+
+constant reach_message = -1             // instead of the word of a name
+constant reach_disk = -2
+constant reach_c    = -3
+
+layout contract_word {                  // shows gold: which file says it, what it says, and the word
+    int from
+    int says
+    int word
+}
+layout reach_other {                    // a file uses what belongs to another one
+    int from
+    int owner
+    int word                            // where that is, or how: reach_message
+    int line_word
+}
+memory {
+    contracts = room for 1000 call_made         // which file, and where it begins
+    contract_words = room for 20000 contract_word
+    contract_promises = room for 5000 call_made // which file, and where the promise is
+    reaches = room for 60000 reach_other
+}
+
+def read_contract() {
+    in order contracts as one where one.from == my.file { wrong("a file has one contract, and this is the second one") }
+    add call_made(my.file, my.at) to contracts
+    forward()
+    expect("{")
+    skip_lines()
+    repeat until is_here("}") or is_at_end() or count(complaint) > 0 {
+        says = 0
+        when is_here("shows") { says = says_shows }
+        when is_here("told") { says = says_told }
+        when is_here("announces") { says = says_announces }
+        when is_here("uses") { says = says_uses }
+        choose {
+            when is_here("promises") {
+                add call_made(my.file, my.at) to contract_promises
+                skip_line()
+            }
+            when says == 0 { wrong("a contract has shows, told, announces, uses and promises, and nothing else") }
+            otherwise {
+                more = true
+                repeat until not more {
+                    forward()
+                    add contract_word(my.file, says, my.at) to contract_words
+                    forward()
+                    more = is_here(",")
+                }
+            }
+        }
+        skip_lines()
+    }
+    forward()
+}
+
+// What this file says is true after each of its turns
+def keep_contract() {
+    back = my.at
+    in order contract_promises as one where one.from == my.file {
+        my.at = one.to
+        my.line = -1
+        keep_befores()
+        add one.to to promised
+    }
+    my.at = back
+    my.line = -1
+}
+
+def note_reach(int owner, int word) {
+    when owner != my.file and (my.is_trial or not my.has_trial) { add reach_other(my.file, owner, word, my.at) to reaches }
+}
+
+def has_contract(int file) -> bool {
+    found = false
+    in order contracts as one where one.from == file { found = true }
+    return found
+}
+
+// Is it in the contract of this file? The word can be a token, or else a name somewhere in the source
+def is_said(int file, int what, int start, int length) -> bool {
+    found = false
+    in order contract_words as one where one.from == file and one.says == what {
+        word = one.word
+        when same(tokens.word.start, tokens.word.length, start, length) { found = true }
+    }
+    return found
+}
+
+def is_turn_name(int t) -> bool {
+    return is_token(t, "update") or is_token(t, "start") or is_token(t, "listen") or is_token(t, "stepped") or is_token(t, "draw")
+}
+
+def contracts_are_true() {
+    in order reaches as one where one.word >= 0 and count(complaint) == 0 {
+        word = one.word
+        when has_contract(one.owner) and not is_turn_name(word) {
+            when not is_said(one.owner, says_shows, tokens.word.start, tokens.word.length) {
+                wrong("the contract of that file does not show this, so only that file can use it")
+                my.trouble_line = tokens.word.line
+            }
+        }
+    }
+    in order reaches as one where one.owner >= -3 and count(complaint) == 0 {
+        when has_contract(one.from) {
+            owner = one.owner
+            when owner < 0 { owner = 0 }
+            good = false
+            choose {
+                when one.owner == reach_disk { good = says_word(one.from, "disk") }
+                when one.owner == reach_c { good = says_word(one.from, "C") }
+                otherwise { good = is_said(one.from, says_uses, files.owner.start, files.owner.length) }
+            }
+            when not good {
+                wrong("this file uses something that is not in its contract. Say there: uses and the name of the file, or disk, or C")
+                word = one.line_word
+                my.trouble_line = tokens.word.line
+            }
+        }
+    }
+    in order mails as one where count(complaint) == 0 {
+        g = one.group
+        i = groups.g.type - first_shape
+        says = says_announces
+        when one.is_told { says = says_told }
+        when has_contract(groups.g.file) and not is_said(groups.g.file, says, shapes.i.start, shapes.i.length) {
+            choose {
+                when one.is_told { wrong("this file listens to a message that is not in its contract. Say there: told and its name") }
+                otherwise { wrong("this file announces something that is not in its contract. Say there: announces and its name") }
+            }
+            in order contracts as it where it.from == groups.g.file {
+                word = it.to
+                my.trouble_line = tokens.word.line
+            }
+        }
+    }
+    in order contract_words as one where count(complaint) == 0 {
+        good = false
+        word = one.word
+        start = tokens.word.start
+        length = tokens.word.length
+        choose {
+            when one.says == says_shows { good = group_in(one.from, start, length) >= 0 or function_in(one.from, start, length) >= 0 }
+            when one.says == says_uses {
+                in order reaches as it where it.from == one.from {
+                    owner = it.owner
+                    when owner < 0 { owner = 0 }
+                    choose {
+                        when it.owner == reach_disk { when is_token(word, "disk") { good = true } }
+                        when it.owner == reach_c { when is_token(word, "C") { good = true } }
+                        otherwise { when same(files.owner.start, files.owner.length, start, length) { good = true } }
+                    }
+                }
+            }
+            otherwise {
+                in order mails as it where it.is_told == (one.says == says_told) {
+                    g = it.group
+                    i = groups.g.type - first_shape
+                    when groups.g.file == one.from and same(shapes.i.start, shapes.i.length, start, length) { good = true }
+                }
+            }
+        }
+        when not good {
+            wrong("the contract says this, but the file never does it, or there is nothing with that name")
+            my.trouble_line = tokens.word.line
+        }
+    }
+}
+
+def says_word(int file, text wanted) -> bool {
+    found = false
+    in order contract_words as one where one.from == file and one.says == says_uses {
+        word = one.word
+        when part(source, tokens.word.start, tokens.word.length) == wanted { found = true }
+    }
+    return found
+}
+
+// promises all.health > 0: for each of them. Which memory is that about? Not what is in a sum. -1 is none
+def promise_is_about() -> int {
+    t = my.at
+    found = -1
+    depth = 0
+    skips = -1                                          // how deep the sum began that we are in
+    repeat until tokens.t.kind == kind_newline or tokens.t.kind == kind_end {
+        n = t + 1
+        when is_token(t, "sum") and is_token(n, "(") and skips < 0 { skips = depth }
+        when is_token(t, "(") { depth = depth + 1 }
+        when is_token(t, ")") {
+            depth = depth - 1
+            when depth == skips { skips = -1 }
+        }
+        when skips < 0 and not is_token(t - 1, "(") { when everybody_at(t) >= 0 { found = everybody_at(t) } }
+        t = n
+    }
+    return found
+}

@@ -62,13 +62,13 @@ def read_story() {
         gather_numbers(s)
         type = first_shape + s
         add story_known(count(groups), count(groups) + 1, f, s, count(params) - first_param) to stories
-        add known_group(my.file, tokens.t.start, tokens.t.length, begin, length, type, false, true, 0, 0, false, false, true, 1000, false, false, false, 0, 0, 0, 0, -1, true) to groups
+        add known_group(my.file, tokens.t.start, tokens.t.length, begin, length, type, false, true, 0, 0, false, false, true, 0, 1000, false, false, false, 0, 0, 0, 0, -1, true) to groups
         counter = count(source)
         add part(source, begin, length) to source
         add "_begun" to source
         size = count(source) - counter
         short = size - 6 - tokens.t.length
-        add known_group(my.file, counter + short, size - short, counter, size, type_int, true, false, 0, 0, false, false, true, 0, false, false, false, 0, 0, 0, 0, -1, true) to groups
+        add known_group(my.file, counter + short, size - short, counter, size, type_int, true, false, 0, 0, false, false, true, 0, 0, false, false, false, 0, 0, 0, 0, -1, true) to groups
         move = count(source)
         add part(source, begin, length) to source
         add "_move_" to source
@@ -112,9 +112,10 @@ def is_story_part(int start, int length) -> bool {
 }
 
 // A variable got a value for the first time. In the row there is a place for it
-def keep_part_of_story(int start, int length, int type) {
+def keep_part_of_story(int start, int length, int kind) {
     when tale.which >= 0 and my.each_group < 0 and my.is_trial {
-        when not is_story_part(start, length) { add story_part(tale.which, start, length, type) to story_parts }
+        in order story_parts as it where it.story == tale.which and it.type != kind { when same(it.start, it.length, start, length) { wrong("in a story one name can only be one kind of thing, and before it was another one") } }
+        when not is_story_part(start, length) { add story_part(tale.which, start, length, kind) to story_parts }
     }
 }
 
@@ -324,6 +325,7 @@ def rest_unless(int step) {
 // wait 2      wait until count(beers) > 0      wait sing(who)
 def do_wait() {
     may_change()
+    may_wait()
     forward()
     f = -1
     t = my.at
@@ -406,6 +408,7 @@ def wait_for_story(int f) {
 
 // take 0.5 as far { orcs.tilt = far named who }      every step, and far goes from 0 to 1
 def begin_take() {
+    may_wait()
     may_change()
     forward()
     expression()
@@ -574,6 +577,7 @@ def begin_one(int n, int base, int many) {
     may_change()
     when groups.g.file != my.file { wrong("only the file that has these stories can begin one. Tell it what happened") }
     note_use(g, true)
+    will_resize(g)
     note_use(stories.n.begun, true)
     my.steps = my.steps + 2
     say_register(my.steps - 1)

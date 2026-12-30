@@ -130,6 +130,7 @@ layout known_group { int file
     bool is_table
     bool by_field
     bool is_mail
+    int rows                    // of a table: how many
     int more                    // of a kind of message: how many more can come, because all rows of an each can send one
     bool is_changed             // by a file while others run
     bool is_seen                // by the others
@@ -205,6 +206,7 @@ layout known_function { int file
     bool is_outside             // somebody else made it, in another language
     int version_of              // 0 is none, or which function this is a version of, and then 1 more. See make_version
     int story                   // 0 is none, or else which one it is, and then 1 more
+    bool mark                   // for selfhost/checks.plexi
     bool changes                // memory, or something it calls does
 }
 layout call_made { int from
@@ -278,6 +280,12 @@ layout progress_here {
     int found                       // what make_version made
     int version                     // -1, or the function that has to be written now
     bool one_by_one
+    bool is_bare                    // what was just read is a field of the row that this is about
+    int each_locals                 // how many names there were when the each began
+    bool has_trial                  // everything is read twice
+    bool is_for_outside             // what is read now belongs to somebody else, and has a dot in front of it
+    bool is_spilling
+    bool has_begun                  // the function did something already
     bool adds_to_itself             // of each: this many it adds come behind all others
     bool is_trial                   // it is only written to find out who looks at what
     int first_mail                  // the group that is the first kind of message
@@ -456,7 +464,28 @@ def can_have_name(int t) {
 
 def is_taken_word(text word) -> bool {
     return (word == "and" or word == "or" or word == "not" or word == "where" or word == "when" or word == "otherwise" or word == "return" or
-            word == "layout" or word == "memory" or word == "def" or word == "constant" or word == "choose")
+            word == "layout" or word == "memory" or word == "def" or word == "constant" or word == "choose" or word == "true" or word == "false")
+}
+
+def is_layout_name(int t) -> bool {
+    found = false
+    in order shapes as one { when same(one.start, one.length, tokens.t.start, tokens.t.length) { found = true } }
+    return found
+}
+
+// Is there a function with this name that takes a whole memory, or is this one? Then there can be no other one with that name
+def takes_memory_at(int t, int first) -> bool {
+    found = false
+    in order functions as one at f where one.file == my.file { when same(one.short, one.short_length, tokens.t.start, tokens.t.length) and takes_memory(f) { found = true } }
+    count p from first to count(params) - 1 { when params.p.is_many { found = true } }
+    return found
+}
+
+// What is written like a call and is there already, so no function or layout can have that name
+def is_given_name(int t) -> bool {
+    return (is_token(t, "count") or is_token(t, "sum") or is_token(t, "part") or is_token(t, "root") or is_token(t, "luck") or is_token(t, "rest") or
+            is_token(t, "bit") or is_token(t, "as_int") or is_token(t, "as_float") or is_token(t, "as_byte") or is_token(t, "as_bits") or is_token(t, "from_bits") or
+            is_token(t, "shifted") or is_token(t, "both_bits") or is_token(t, "different_bits"))
 }
 
 // From a { to just behind its }
@@ -629,6 +658,7 @@ def whole_name(int start, int length) {
 // This function of ours, seen from the function that is being written
 def note_use(int g, bool is_change) {
     f = my.function
+    note_look(g, is_change)
     when is_change and f < count(functions) { functions.f.changes = true }
     when my.is_trial and g >= 0 {
         last = count(uses) - 1
@@ -711,6 +741,7 @@ def group_name() {
     here.which = group_in(file, tokens.t.start, tokens.t.length)
     my.bound = -1
     when file == my.file { my.bound = bound_as(tokens.t.start, tokens.t.length) }
+    when here.which >= 0 and file != my.file { note_reach(file, t) }
     when here.which < 0 { wrong("there is no memory with this name") }
     forward()
 }
@@ -1038,6 +1069,8 @@ def do_plain_sign(int sign) {
     when values.a.type == type_byte and values.b.type == type_int and fits_byte(b) { fit(b, type_byte) }
     when values.b.type == type_byte and values.a.type == type_int and fits_byte(a) { fit(a, type_byte) }
     type = values.a.type
+    when sign == 4 and type == type_int { when is_nothing(b) { wrong("nothing can be divided by 0") } }
+    when sign >= 5 and sign <= 8 and type == type_bool { wrong("a bool is true or false, and none of them is smaller") }
     when type != values.b.type { wrong("these two are different types") }
     choose {
         when type == type_text {
@@ -1161,7 +1194,10 @@ def take_field() {
             my.values = v
             push(in_steps, first, 0, 0, 0, wanted)
         }
-        when is_part_by_number(type, t) { pick_part(t) }
+        when is_part_by_number(type, t) {
+            check_part(type, t)
+            pick_part(t)
+        }
         otherwise { wrong("there is no field with this name") }
     }
     forward()
@@ -1196,6 +1232,7 @@ def begin_dotted() {
     }
     when f < 0 { wrong("there is no function with this name that begins with this") }
     when f >= 0 {
+        note_reach(functions.f.file, my.at)
         when functions.f.file != my.file and my.file > 0 and my.mode == alone { add call_made(f, my.at) to asked_of_others }
         forward()
         forward()
@@ -1305,8 +1342,10 @@ def read_path() {
     length = tokens.t.length
     here = path(to_nothing, -1, row_only, start, length, 0, 0, type_none, 0, 0, 0)
     mine = local_at(start, length)
+    when mine >= 0 and hidden.length > 0 { when same(start, length, hidden.start, hidden.length) { wrong("this is the same for all, so it cannot use what is different for each of them") } }
     fixed = constant_at(start, length)
     my.bound = -1
+    my.is_bare = false
     when group_in(file, start, length) >= 0 { fixed = -1 }
     when is_field_of_item(start, length) and constant_in(my.file, start, length) < 0 { fixed = -1 }        // a constant of another file is farther away than a field
     when file != my.file {
@@ -1326,12 +1365,14 @@ def read_path() {
             here.type = constants.fixed.type
         }
         when file == my.file and is_field_of_item(start, length) {
+            my.is_bare = true
             here = path(to_local, 0, row_only, my.bare_start, my.bare_length, start, length, item_field_type(start, length), 0, 0, 0)
         }
         otherwise {
             g = group_in(file, start, length)
             when g >= 0 {
                 here.leads = to_memory
+                when file != my.file { note_reach(file, t) }
                 here.which = g
                 here.type = groups.g.type
                 when file == my.file { my.bound = bound_as(start, length) }
@@ -1351,7 +1392,10 @@ def read_path() {
                         here.row = row_name
                         here.row_start = tokens.r.start
                         here.row_length = tokens.r.length
-                        when tokens.r.kind == kind_int { here.row = row_digit }
+                        when tokens.r.kind == kind_int {
+                            here.row = row_digit
+                            check_known_row(g, tokens.r.start, tokens.r.length, false)
+                        }
                         when here.row == row_name {
                             index = local_at(tokens.r.start, tokens.r.length)
                             known = constant_at(tokens.r.start, tokens.r.length)
@@ -1371,6 +1415,7 @@ def read_path() {
                                 when index < 0 and known >= 0 {
                                     here.row = row_known
                                     here.row_start = known
+                                    when constants.known.from >= 0 and constants.known.type == type_int { check_known_row(g, constants.known.from, constants.known.size, constants.known.minus == 1) }
                                     when constants.known.type != type_int { wrong("a row must be an int") }
                                 }
                                 when index < 0 { wrong("a row is a number, or a variable that is an int") }
@@ -1394,6 +1439,7 @@ def read_path() {
         found = field_at(here.type, tokens.f.start, tokens.f.length)
         choose {
             when found < 0 and is_part_by_number(here.type, f) {
+                check_part(here.type, f)
                 choose {
                     when here.column == 0 {
                         here.column = f
@@ -1404,6 +1450,7 @@ def read_path() {
                 here.type = part_type(here.type)
             }
             when found < 0 { wrong("there is no field with this name") }
+            when (here.column > 0 or here.type == type_mat4) and local_at(tokens.f.start, tokens.f.length) >= 0 and tokens.f.length == 1 { wrong("this is both a field and a variable, rename one") }
             when here.column > 0 {                      // m.i.x is m.i.0
                 i = here.type - first_shape
                 here.number = shapes.i.first - found - 1
@@ -1435,6 +1482,12 @@ def is_part_by_number(int type, int t) -> bool {
     found = tokens.t.kind == kind_int
     when mine >= 0 { found = locals.mine.type == type_int }
     return found and (type == type_vec3 or type == type_vec4 or type == type_mat4)
+}
+
+def check_part(int type, int t) {
+    size = 4
+    when type == type_vec3 { size = 3 }
+    when tokens.t.kind == kind_int { when tokens.t.length > 1 or digits_from(tokens.t.start, 1) >= size { wrong("there is no such part, the first one is 0 and a vec3 has three") } }
 }
 
 def part_type(int type) -> int {
@@ -1653,6 +1706,7 @@ def take_value() {
         when kind_here() == kind_int or kind_here() == kind_float {
             type = type_int
             when kind_here() == kind_float { type = type_float }
+            when type == type_int { when is_too_big(t) { wrong("this does not fit in an int") } }
             push(in_source, tokens.t.start, tokens.t.length, 0, 0, type)
             forward()
             got_value()
@@ -1723,6 +1777,7 @@ def take_value() {
             t = my.at
             made = type_here()
             called = function_in(file, tokens.t.start, tokens.t.length)
+            when called >= 0 and file != my.file { note_reach(file, t) }
             given = given_here()
             when file != my.file {
                 made = type_none
@@ -1836,6 +1891,7 @@ def do_given(int given) {
             before = v - 1
             fit(before, type_int)
             fit(v, type_int)
+            when given == 1 { when is_nothing(v) { wrong("nothing can be divided by 0") } }
             when given == 1 { two_to_one("rest", type_int, false) }
             when given == 2 { two_to_one("luck", type_float, false) }
             when given == 10 { two_to_one("shift", type_int, false) }
@@ -1973,27 +2029,46 @@ def write_versions() {
     }
 }
 
-// Which one of those with this name fits what goes in? The first one if that is not clear
+// Which one of those with this name fits what goes in? The first one if none does, and -1 if more than one could be meant
 def that_fits(int f, int base) -> int {
     many = my.values - base
     found = f
+    fitting = 0
     is_clear = false
     in order functions as one at i where one.file == functions.f.file and one.params == many and not is_clear {
         when same(one.short, one.short_length, functions.f.short, functions.f.short_length) {
             good = true
+            exact = true
             count k below many {
                 p = one.first + k
                 v = base + k
                 is_number = values.v.form == in_source and values.v.type == type_int and params.p.type == type_float
+                when params.p.type != values.v.type { exact = false }
                 when params.p.type != values.v.type and not is_number { good = false }
                 when (values.v.form == as_group) != params.p.is_many { good = false }
             }
             when good {
                 found = i
-                is_clear = true
+                fitting = fitting + 1
+                when exact {
+                    is_clear = true
+                    fitting = 1
+                }
             }
         }
     }
+    when fitting > 1 { found = -1 }
+    return found
+}
+
+// Is the function that waits for this value one that changes things?
+def goes_to_changer() -> bool {
+    found = false
+    w = my.waits - 1
+    when w >= 0 { when waits.w.kind == wait_call {
+        f = waits.w.n1
+        found = functions.f.returns == type_none and not functions.f.is_outside and (is_here(",") or is_here(")"))
+    } }
     return found
 }
 
@@ -2005,7 +2080,11 @@ def close_paren() {
     base = waits.w.n2
     many = my.values - base
     a = waits.w.n1
-    when kind == wait_call { a = that_fits(a, base) }
+    when kind == wait_call {
+        fits = that_fits(a, base)
+        when fits < 0 { wrong("more than one function with this name fits. Write 1.0 for a float") }
+        when fits >= 0 { a = fits }
+    }
     choose {
         when kind == wait_paren { when many != 1 { wrong("one value goes in here") } }
         when kind == wait_given {
@@ -2020,6 +2099,7 @@ def close_paren() {
         }
         when kind == wait_part {
             choose {
+                when goes_to_changer() { wrong("a part can only go to a function that returns a value") }
                 when many != 2 { wrong("part wants the memory, where it begins and how long it is") }
                 otherwise {
                     begin_step(2)
@@ -2071,6 +2151,10 @@ def close_paren() {
                         p = functions.a.first + k
                         when (values.v.form == as_group) != params.p.is_many { wrong("this is another type than what is wanted here") }
                         fit(v, params.p.type)
+                        when params.p.is_many and functions.a.is_outside {
+                            g = values.v.n1
+                            when values.v.form == as_group and g >= 0 { when groups.g.by_field and width(groups.g.type) > 1 { wrong("this is packed by field, and what is outside needs whole items after another") } }
+                        }
                     }
                     when takes_memory(a) and not functions.a.is_outside {
                         make_version(a, base)
@@ -2081,7 +2165,10 @@ def close_paren() {
                     when is_begun { begin_one(functions.a.story - 1, base, many) }
                     when not is_begun {
                         when returns == type_none { may_change() }
-                        when my.mode == alone { add call_made(my.function, a) to calls }
+                        when my.mode == alone {
+                            add call_made(my.function, a) to calls
+                            note_call(a)
+                        }
                         choose {
                             when returns == type_none { begin_row() }
                             otherwise { begin_step(width(returns)) }
@@ -2242,7 +2329,9 @@ def say_line() {
 
 def new_local(int start, int length, int type) {
     when constant_in(my.file, start, length) >= 0 or group_at(start, length) >= 0 { wrong("this name is already taken") }
+    when local_at(start, length) >= 0 { wrong("this name is already taken") }
     i = my.locals
+    open_locals.i = false
     locals.i = named_type(start, length, type)
     my.locals = i + 1
 }
@@ -2395,7 +2484,9 @@ def ask_named(int g, int start, int length, int after) {
         count k below many {
             when k > 0 and not is_here(",") { wrong("the name of these is longer") }
             forward()
+            hidden = hidden_name(start, length)
             expression()
+            hidden = hidden_name
             fit(0, type_int)
             keep_value(0)
             my.steps = my.steps + 1
@@ -2432,7 +2523,9 @@ def place_field(int g) -> int {
 def ask_near(int g, int start, int length, int after) {
     forward()
     forward()
+    hidden = hidden_name(start, length)
     expression()
+    hidden = hidden_name
     fit(0, type_vec3)
     near_value(g, start, length, after)
 }
@@ -2517,6 +2610,7 @@ def everybody_at(int t) -> int {
 def begin_sum() {
     forward()
     forward()
+    count w below my.waits { when waits.w.kind == wait_early { wrong("put this sum in a variable before using it after 'and' or 'or'") } }
     g = -1
     t = my.at
     open = 1
@@ -2652,14 +2746,19 @@ def line_is_about(int g) -> bool {
 }
 
 // bodies.push = sum(shove(bodies, touching bodies)): who touches whom is looked up once, before all of them
-def asks_touching(int g) {
-    my.one_by_one = false
+def is_touching_ahead() -> bool {
     t = my.at
     found = false
     repeat until tokens.t.kind == kind_newline or tokens.t.kind == kind_end {
         when is_touching_at(t) { found = true }
         t = t + 1
     }
+    return found
+}
+
+def asks_touching(int g) {
+    my.one_by_one = false
+    found = is_touching_ahead()
     when found {
         do_touch("touch_search_", g, -1)
         my.one_by_one = true                    // finding the answer writes in memory, and that cannot happen while all rows are busy at once
@@ -2801,6 +2900,8 @@ def do_remove() {
     group_name()
     g = here.which
     will_change(g)
+    will_shrink(g)
+    when is_touching_ahead() { wrong("put what you want to know about touching in a field first, then use that after where") }
     when g >= 0 { when groups.g.is_single { wrong("there is only one of this") } }
     when not is_here("where") and not is_here("named") { wrong("say which ones: remove orcs where life <= 0") }
     kept = my.steps + 1
@@ -2900,7 +3001,6 @@ def begin_find() {
                 otherwise {
                     forward()
                     expression()
-                    when values.0.type == type_int and values.0.form != in_source { one_to_one("float", type_float) }
                     fit(0, type_float)
                     keep_value(0)
                 }
@@ -2983,6 +3083,8 @@ def assign() {
     file_is_mine = not is_next(".")
     read_path()
     aim = here
+    may_be_set()
+    when my.is_bare and local_at(aim.field, aim.field_length) >= 0 { wrong("this is both a field and a variable, rename one") }
     when my.bound >= 0 { wrong("this belongs to somebody else, so this function can only look at it") }
     when aim.leads == to_constant and constant_in(my.file, aim.row_start, aim.row_length) < 0 and file_is_mine { aim.leads = to_nothing }     // a constant of another file is no reason not to call a variable that
     expect("=")
@@ -3067,7 +3169,9 @@ def assign_one() {
         when aim.leads == to_nothing {
             when values.0.form == as_words { fit(0, type_text) }
             when values.0.type == type_none { wrong("this function gives nothing back") }
+            when values.0.type == type_text { wrong("keeping text in a variable is not built yet") }
             new_local(aim.row_start, aim.row_length, values.0.type)
+            open_local()
             keep_part_of_story(aim.row_start, aim.row_length, values.0.type)
             move_to(aim.row_start, aim.row_length, 0, 0)
         }
@@ -3155,6 +3259,7 @@ def begin_count() {
             expression()
             fit(0, type_int)
         }
+        when is_here("to") { wrong("say where it begins and ends, like: count i from 1 to 4, or: count i below 4, which begins at 0") }
         otherwise { push(as_number, 0, 0, 0, 0, type_int) }
     }
     say("    %")
@@ -3227,6 +3332,7 @@ def begin_last() {
     after = my.labels - 1
     end = my.labels
     will_change(g)
+    will_shrink(g)
     row = my.steps + 1
     is_there = row + 1
     my.steps = is_there
@@ -3311,6 +3417,8 @@ def do_touch(text job, int g, int row) {
     f = function_in(my.file, begin, count(source) - begin)
     when f < 0 { wrong("first say how big these are, where they are made: touching by place and half") }
     when f >= 0 {
+        mates_of(g)
+        when row < 0 { will_resize(here.which) }
         when my.mode == alone { add call_made(my.function, f) to calls }
         say("    call ")
         say_function(f)
@@ -3376,6 +3484,8 @@ def begin_pairs() {
         open(block_pairs, top, after, end, more)
         b = my.blocks - 1
         blocks.b.n1 = one
+        blocks.b.n2 = g
+        blocks.b.n3 = mates
         expect("as")
         count n below 2 {
             row = one
@@ -3591,6 +3701,7 @@ def order_by_near(int g, int item, int place, int me, int my_group, int my_row, 
     open(block_near, top2, after, end, 0)
     b = my.blocks - 1
     blocks.b.n1 = k
+    blocks.b.n2 = g
     blocks.b.is_below = only_nearest
     rows_left(row, g, "unless", sorted)
     put_label(top)
@@ -3628,7 +3739,6 @@ def order_by_near(int g, int item, int place, int me, int my_group, int my_row, 
                 otherwise {
                     forward()
                     expression()
-                    when values.0.type == type_int and values.0.form != in_source { one_to_one("float", type_float) }
                     fit(0, type_float)
                     keep_value(0)
                 }
@@ -3698,6 +3808,7 @@ def write_meeting() {
     item = my.at
     can_have_name(item)
     forward()
+    when not is_here("within") { wrong("say how near: within 50") }
     order_rows(one, me, -1, -1)
     b = my.blocks - 1
     row = -1
@@ -3849,8 +3960,14 @@ def begin_each() {
         end_row()
         when type < first_shape and not named { wrong("this has no fields, so give an item a name with as") }
         when groups.g.is_single { wrong("each is for many, and here is only one") }
-        when named { new_local(tokens.item.start, tokens.item.length, type) }
+        when named {
+            new_local(tokens.item.start, tokens.item.length, type)
+            when type <= type_mat4 { open_local() }                 // each chains as c { c = -1 }
+        }
         my.each_group = g
+        my.each_locals = my.locals
+        clear looked_at
+        clear spilled_in
         my.item_start = tokens.item.start
         my.item_length = tokens.item.length
         my.bare_group = g
@@ -3901,6 +4018,7 @@ def end_each(int b) {
     g = blocks.b.n2
     row = blocks.b.n1
     number = count(news)
+    end_checks_of_each()
     my.each_group = -1
     my.bare_group = -1
     put_label(blocks.b.after)
@@ -4009,13 +4127,19 @@ def begin_file(bool is_load) {
             g = here.which
         }
     }
-    when is_load { will_change(g) }
+    when is_load and g >= 0 {
+        will_change(g)
+        when groups.g.is_room { will_resize(g) }
+    }
+    when is_all and is_load { count i below count(groups) { will_resize(i) } }
+    note_reach(reach_disk, reach_message)
     when my.is_trial and not is_load { add awkward(my.function, tokens.item.line, true) to awkwards }
     choose {
         when is_load { expect("from") }
         otherwise { expect("to") }
     }
     more = true
+    when kind_here() != kind_text and not is_text_here() { wrong("a file name starts with text, and then come more texts and numbers") }
     repeat until not more {
         expression()
         when values.0.form == as_words { fit(0, type_text) }
@@ -4066,12 +4190,14 @@ def do_spill() {
     expression()
     fit(0, type_int)
     expect("into")
+    my.is_spilling = true                           // naming where it goes is not looking at it
     read_path()
     choose {
         when here.leads != to_memory or here.row == row_all { wrong("say where, like: spill 1 into ground.here") }
         otherwise {
             when here.type != type_int { wrong("only an int can be spilled into") }
             will_change(here.which)
+            when my.each_group >= 0 { add here.which to spilled_in }
             when my.each_group == here.which { wrong("inside each, an item can only spill into other memory") }
             check_row()
             say("    spill ")
@@ -4083,6 +4209,7 @@ def do_spill() {
             end_row()
         }
     }
+    my.is_spilling = false
 }
 
 def do_add() {
@@ -4106,6 +4233,7 @@ def do_add() {
                 say("    append ")
             }
         }
+        will_resize(g)
         when my.each_group == g { my.adds_to_itself = true }
         say_group(g)
         say_all(0)
@@ -4140,6 +4268,7 @@ def do_tell() {
 def send(int file, bool is_told) {
     type = type_here()
     m = mail_at(file, type, is_told)
+    note_reach(file, reach_message)
     expression()
     when m < 0 { wrong("nobody there understands this message") }
     when m >= 0 and count(complaint) == 0 {
@@ -4180,7 +4309,7 @@ def new_mail(int file, int type, bool is_told) {
         size = count(source) - begin
         whole_name(begin, size)
         add known_mail(count(groups), is_told) to mails
-        add known_group(file, begin, size, whole.start, whole.length, type, false, true, 0, 0, false, false, true, 1000, false, false, false, 0, 0, 0, 0, -1, true) to groups
+        add known_group(file, begin, size, whole.start, whole.length, type, false, true, 0, 0, false, false, true, 0, 1000, false, false, false, 0, 0, 0, 0, -1, true) to groups
         my.file = kept
     }
 }
@@ -4243,6 +4372,7 @@ def do_together() {
         expect(")")
         when f < 0 or not is_word_at(t, "update") { wrong("together can only hold turns, like ball.update()") }
         when f >= 0 {
+            note_reach(file, t)
             when functions.f.params > 0 or functions.f.returns != type_none { wrong("together can only hold turns, like ball.update()") }
             when my.is_trial {
                 in order turns as one at i where one == f and i >= first { wrong("a file cannot run together with itself") }
@@ -4446,7 +4576,7 @@ def new_outbox(int g, int file) {
         add "_" to source
         size = count(source) - begin
         add outbox(g, file, count(groups)) to outboxes
-        add known_group(groups.g.file, begin, size, begin, size, groups.g.type, false, true, 0, 0, false, false, true, 0, false, false, false, 0, 0, 0, 0, -1, true) to groups
+        add known_group(groups.g.file, begin, size, begin, size, groups.g.type, false, true, 0, 0, false, false, true, 0, 0, false, false, false, 0, 0, 0, 0, -1, true) to groups
     }
 }
 
@@ -4496,6 +4626,7 @@ def begin_again(int t) {
         when t >= 0 { is_over = same(tokens.life.start, tokens.life.length, tokens.t.start, tokens.t.length) }
         when is_over {
             note_use(g, true)
+            when one.is_room { will_resize(g) }
             choose {
                 when one.is_room { say("    setcount ") }
                 otherwise { say("    reset ") }
@@ -4525,6 +4656,7 @@ def clear_one() {
     group_name()
     g = here.which
     will_change(g)
+    will_shrink(g)
     when g >= 0 {
         when groups.g.is_single { wrong("there is only one of this") }
         say("    setcount ")
@@ -4553,11 +4685,23 @@ def skip_line() { repeat until kind_here() == kind_newline or is_here("}") or is
 def do_expects() {
     t = my.at
     forward()
+    about = promise_is_about()
+    when about >= 0 {
+        begin_rows(about)
+        d = my.depth - 1
+        say_register(all.d.row)
+        say("mov 0")
+        end_row()
+        rows_left(all.d.row, about, "unless", all.d.end)
+        put_label(all.d.top)
+        get_row(all.d.start, all.d.length, about, all.d.row)
+    }
     expression()
     fit(0, type_bool)
     behind = my.at - 1
     new_labels(1)
-    jump("if", my.labels)
+    good = my.labels
+    jump("if", good)
     f = my.function
     say("    stop ")
     add quote to out
@@ -4585,7 +4729,14 @@ def do_expects() {
     }
     add quote to out
     end_row()
-    put_label(my.labels)
+    put_label(good)
+    when about >= 0 {
+        d = my.depth - 1
+        one_more(all.d.row)
+        rows_left(all.d.row, about, "if", all.d.top)
+        put_label(all.d.end)
+        end_rows()
+    }
 }
 
 // A promise is about what came in, also if the function changed that on the way
@@ -4749,6 +4900,7 @@ def close_block() {
             otherwise { put_label(after) }
         }
     }
+    when kind == block_choose and not blocks.b.is_below { wrong("choose needs at least one 'when', then an 'otherwise' at the end") }
     when kind == block_choose and blocks.b.test == 1 { close_slow(blocks.b) }
     when kind == block_choose and blocks.b.test == 0 { put_label(end) }
     when kind == block_case {
@@ -4829,6 +4981,10 @@ def statement() {
     say_line()
     b = my.blocks - 1
     when my.has_returned and (not is_here("}") or blocks.b.kind != block_def) { wrong("return must be the last line of a function") }
+    is_promise = is_here("expects") or is_here("promises")
+    when is_promise and (is_next("=") or is_next(".")) { is_promise = false }
+    when is_promise and my.has_begun { wrong("what a function expects and promises comes first, before anything it does") }
+    when not is_promise { my.has_begun = true }
     choose {
         when is_here("}") { close_block() }
         when is_in_choose() {
@@ -4842,6 +4998,7 @@ def statement() {
                 }
                 otherwise {
                     expect("otherwise")
+                    blocks.b.is_below = true
                     expect("{")
                     open(block_other, 0, 0, 0, 0)
                 }
@@ -4936,6 +5093,7 @@ def read_number(int t) {
     n = my.at
     type = type_int
     when kind_here() == kind_float { type = type_float }
+    when type == type_int { when is_too_big(n) { wrong("this does not fit in an int") } }
     when kind_here() != kind_int and kind_here() != kind_float { wrong("a constant must be a plain number") }
     add known_constant(my.file, tokens.t.start, tokens.t.length, tokens.n.start, tokens.n.length, minus, type) to constants
     forward()
@@ -4944,6 +5102,7 @@ def read_number(int t) {
 def read_layout() {
     t = my.at
     can_have_name(t)
+    when is_given_name(t) { wrong("this name is already taken") }
     forward()
     expect("{")
     skip_lines()
@@ -5140,6 +5299,7 @@ def add_name_field() {
 def read_group() {
     t = my.at
     can_have_name(t)
+    when is_life(t) { wrong("this name is already taken") }
     forward()
     expect("=")
     is_inbox = is_here("inbox") and is_next("for")
@@ -5155,6 +5315,8 @@ def read_group() {
     when type == type_none { wrong("nobody knows this type") }
     forward()
     begins = -1
+    begin_word = my.at + 1
+    when is_here("(") and type == type_bool and not is_token(begin_word, "true") and not is_token(begin_word, "false") { wrong("a bool begins with true or false") }
     begins_true = false
     minus = false
     when is_here("(") {
@@ -5170,7 +5332,8 @@ def read_group() {
         expect(")")
     }
     by_field = false
-    near_at = 0
+    near_start = 0
+    near_length = 0
     names_first = count(names_by)
     repeat until not is_here(",") {
         forward()
@@ -5184,10 +5347,17 @@ def read_group() {
             when is_here("near") {              // near by place and kind. Who is near is found by looking at all, so the kind does not help here
                 forward()
                 expect("by")
-                near_at = my.at
+                n = my.at
+                near_start = tokens.n.start
+                near_length = tokens.n.length
                 forward()
                 when is_here("and") {
                     forward()
+                    n = my.at
+                    f = field_at(type, tokens.n.start, tokens.n.length)
+                    good = f >= 0
+                    when good { good = fields.f.type == type_int }
+                    when not good { wrong("a kind is an int, and this is no int of it") }
                     forward()
                 }
             }
@@ -5216,7 +5386,8 @@ def read_group() {
     }
     when group_at(tokens.t.start, tokens.t.length) >= 0 { wrong("there are two memories with this name") }
     whole_name(tokens.t.start, tokens.t.length)
-    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, is_single, is_room, tokens.many.start, tokens.many.length, false, by_field, false, 0, false, false, false, tokens.near_at.start, tokens.near_at.length, names_first, count(names_by) - names_first, my.life, is_inbox) to groups
+    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, is_single, is_room, tokens.many.start, tokens.many.length, false, by_field, false, 0, 0, false, false, false, near_start, near_length, names_first, count(names_by) - names_first, my.life, is_inbox) to groups
+    check_group(count(groups) - 1)
     say("memory ")
     say_part(whole.start, whole.length)
     say(" ")
@@ -5393,7 +5564,7 @@ def begin_table(int t, int type, bool by_field) {
     i = at_table
     at_table = i + 1
     whole_name(tokens.t.start, tokens.t.length)
-    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, false, false, 0, 0, true, false, false, 0, false, false, false, 0, 0, 0, 0, -1, false) to groups
+    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, false, false, 0, 0, true, false, false, 0, 0, false, false, false, 0, 0, 0, 0, -1, false) to groups
     say("memory ")
     say_part(whole.start, whole.length)
     say(" ")
@@ -5401,7 +5572,11 @@ def begin_table(int t, int type, bool by_field) {
     say(" of ")
     say_file()
     say(" = ")
-    when i < count(row_counts) { say_number(row_counts.i) }
+    when i < count(row_counts) {
+        say_number(row_counts.i)
+        g = count(groups) - 1
+        groups.g.rows = row_counts.i
+    }
     choose {
         when by_field { say(" by field") }
         otherwise { say(" by item") }
@@ -5581,13 +5756,16 @@ def same_params(int first) -> bool {
 // outside raylib { def box(vec3 corner, float width) }     The words in the middle say what C needs to know:   outside raylib_box vec3 float
 def read_outside() {
     library = my.at
+    add reach_other(my.file, reach_c, reach_message, my.at) to reaches
     forward()
     expect("{")
     skip_lines()
     repeat until is_here("}") or is_at_end() {
         expect("def")
         t = my.at
+        my.is_for_outside = true
         read_promise()
+        my.is_for_outside = false
         f = count(functions) - 1
         when count(complaint) == 0 {
             functions.f.is_outside = true
@@ -5636,6 +5814,10 @@ def read_promise() {
         when is_here(",") { forward() }
     }
     forward()
+    count p from first to count(params) - 1 { count q from p + 1 to count(params) - 1 {
+        when same(params.p.start, params.p.length, params.q.start, params.q.length) { wrong("two things here have the same name") }
+    } }
+    when group_in(my.file, tokens.t.start, tokens.t.length) >= 0 or constant_in(my.file, tokens.t.start, tokens.t.length) >= 0 or (is_given_name(t) or is_layout_name(t)) and not my.is_for_outside { wrong("this name is already taken") }
     returns = type_none
     when is_here("->") {
         forward()
@@ -5647,7 +5829,7 @@ def read_promise() {
     before = 0
     in order functions as one where one.file == my.file { when same(one.short, one.short_length, tokens.t.start, tokens.t.length) { before = before + 1 } }
     when before > 0 {                           // fear_of(dog) and fear_of(wolf): what goes in says which one is meant
-        when same_params(first) or is_word_at(t, "update") or is_word_at(t, "start") { wrong("there are two functions with this name, for the same things") }
+        when takes_memory_at(t, first) or same_params(first) or is_word_at(t, "update") or is_word_at(t, "start") { wrong("there are two functions with this name, for the same things") }
         begin = count(source)
         add part(source, whole.start, whole.length) to source
         add "_for_" to source
@@ -5655,7 +5837,7 @@ def read_promise() {
         add as_byte(48 + rest(before, 10)) to source
         whole = piece_of_text(begin, count(source) - begin)
     }
-    add known_function(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, first, count(params) - first, returns, tokens.t.line, false, t, false, false, 0, 0, false) to functions
+    add known_function(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, first, count(params) - first, returns, tokens.t.line, false, t, false, false, 0, 0, false, false) to functions
 }
 
 def say_numbers(int type, bool with_name, int start, int length) {
@@ -5692,6 +5874,7 @@ def write_function() {
     my.locals = 0
     my.line = -1
     my.has_returned = false
+    my.has_begun = false
     clear promised
     clear befores
     my.each_group = -1
@@ -5705,7 +5888,10 @@ def write_function() {
     tale.which = -1
     count k below functions.f.params {
         p = functions.f.first + k
-        when not params.p.is_many { new_local(params.p.start, params.p.length, params.p.type) }
+        when not params.p.is_many {
+            new_local(params.p.start, params.p.length, params.p.type)
+            open_local()
+        }
         when functions.f.story == 0 and not params.p.is_many { say_numbers(params.p.type, true, params.p.start, params.p.length) }
     }
     when functions.f.story > 0 { say("row_i_") }
@@ -5719,7 +5905,9 @@ def write_function() {
     when functions.f.story > 0 { begin_story(functions.f.story - 1) }
     forward()
     skip_lines()
-    when is_word_at(t, "update") and functions.f.params == 0 and my.file > 0 { begin_turn() }
+    is_turn = is_word_at(t, "update") and functions.f.params == 0
+    when is_turn { keep_contract() }
+    when is_turn and my.file > 0 { begin_turn() }
     repeat until my.blocks == 0 or is_at_end() { statement() }
     when my.blocks > 0 { wrong("a { has no }") }
 }
@@ -5747,6 +5935,7 @@ def read_listener_of(int sender, bool is_told) {
         when not is_here("announces") { wrong("this is not built yet here") }
     }
     forward()
+    when not is_told { add reach_other(my.file, sender, reach_message, my.at) to reaches }
     type = type_here()
     when type < first_shape { wrong("there is no layout with this name, and a message needs one") }
     when count(complaint) == 0 {
@@ -5820,7 +6009,10 @@ def go_through(int turn) {
                 when turn == 2 { read_listener() }
                 skip_block()
             }
-            when is_here("contract") { skip_block() }
+            when is_here("contract") {
+                when turn == 1 { read_contract() }
+                when turn > 1 { skip_block() }
+            }
             when is_here("outside") {
                 forward()
                 when turn == 2 { read_outside() }
@@ -5930,12 +6122,15 @@ def compile(text from, text into) {
         when is_word_at(i, "together") { my.is_trial = true }
     }
     when count(mails) > 0 or count(stories) > 0 { my.is_trial = true }
+    my.has_trial = my.is_trial
     when my.is_trial and count(complaint) == 0 {            // once to find out, and then again to keep
         size = count(out)
         go_through(3)
         write_versions()
+        when count(complaint) == 0 { everybody_has_a_turn() }
         when count(complaint) == 0 { nobody_calls_himself() }
         when count(complaint) == 0 { nobody_changes_others() }
+        when count(complaint) == 0 { check_all() }
         when count(complaint) == 0 { look_at_ways() }
         repeat until count(out) <= size { take last of out as letter { } }
         clear news
@@ -5946,6 +6141,7 @@ def compile(text from, text into) {
     when count(complaint) == 0 { write_versions() }
     when count(complaint) == 0 { nobody_calls_himself() }
     when count(complaint) == 0 { nobody_changes_others() }
+    when count(complaint) == 0 { check_all() }
     in order ways as one where count(complaint) == 0 {
         f = one.function
         my.file = functions.f.file

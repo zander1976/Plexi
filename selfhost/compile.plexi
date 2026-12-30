@@ -53,6 +53,7 @@ constant block_order  = 8
 constant block_file   = 9
 constant block_each   = 10
 constant block_last   = 11
+constant block_pairs  = 12
 
 // What a path leads to
 constant to_nothing  = 0
@@ -101,6 +102,8 @@ layout all_rows {               // bodies.speed = bodies.speed * 2   or   sum(bo
     int after
     int end
     int total                   // of sum: where it is added up
+    bool is_touching            // of sum: only those that touch the row that this is about
+    int step                    // and then: which of them
 }
 layout known_constant { int file
     int start
@@ -241,6 +244,7 @@ layout progress_here {
     int trouble_line
     int file                        // which one we are in. 0 is main
     int mode                        // how the function that is being written runs: alone, in_turn or in_past
+    bool one_by_one
     bool is_trial                   // it is only written to find out who looks at what
     int first_mail                  // the group that is the first kind of message
 }
@@ -1128,6 +1132,8 @@ def less_of(int one, int other) -> int {
 
 def read_path() {
     file = my.file
+    is_other = is_here("touching")
+    when is_other { forward() }
     when other_file() >= 0 {
         file = other_file()
         forward()
@@ -1205,6 +1211,7 @@ def read_path() {
                         forward()
                     }
                     d = my.depth - 1
+                    when d > 0 { when all.d.is_touching and not is_other { d = d - 1 } }        // sum(shove(bodies, touching bodies)): the first is me
                     when here.row == row_all and d >= 0 {
                         when all.d.group == g { here = path(to_local, 0, row_only, all.d.start, all.d.length, 0, 0, groups.g.type, 0, 0, 0) }
                     }
@@ -1547,6 +1554,16 @@ def take_value() {
             }
             push(in_steps, first, 0, 0, 0, type)
             forward()
+            got_value()
+        }
+        when is_here("touching") {
+            d = my.depth - 1
+            choose {
+                when d < 0 { wrong("each of them can touch many others, so use sum( ) to make it one value") }
+                otherwise { when not all.d.is_touching { wrong("each of them can touch many others, so use sum( ) to make it one value") } }
+            }
+            read_path()
+            push_path()
             got_value()
         }
         when can_be_name() {
@@ -1931,7 +1948,7 @@ def begin_rows(int g) {
     count k below d + 1 { add "_" to source }
     new_labels(3)
     my.steps = my.steps + 1
-    all.d = all_rows(g, begin, count(source) - begin, my.steps, my.labels - 2, my.labels - 1, my.labels, 0)
+    all.d = all_rows(g, begin, count(source) - begin, my.steps, my.labels - 2, my.labels - 1, my.labels, 0, false, 0)
 }
 
 def end_rows() { my.depth = my.depth - 1 }
@@ -2153,8 +2170,27 @@ def begin_sum() {
         when part(source, tokens.t.start, tokens.t.length) == ")" { open = open - 1 }
         t = t + 1
     }
+    is_touching = false
+    t = my.at
+    open = 1
+    repeat until open == 0 or t >= count(tokens) - 1 {
+        when is_word_at(t, "touching") and tokens.t.kind == kind_keyword { is_touching = true }
+        when is_word_at(t, "(") { open = open + 1 }
+        when is_word_at(t, ")") { open = open - 1 }
+        t = t + 1
+    }
+    outer = my.depth - 1
     total = my.steps + 1
     my.steps = my.steps + 4
+    when is_touching {
+        choose {
+            when outer < 0 { wrong("this is about each of them, so say it for all: bodies.push = sum(shove(bodies, touching bodies))") }
+            otherwise {
+                g = all.outer.group
+                do_touch("touch_ask_", g, all.outer.row)
+            }
+        }
+    }
     when g < 0 { wrong("sum needs many values but this is one") }
     begin_rows(g)
     d = my.depth - 1
@@ -2167,8 +2203,29 @@ def begin_sum() {
     say_register(all.d.row)
     say("mov 0")
     end_row()
-    rows_left(all.d.row, g, "unless", all.d.end)
-    put_label(all.d.top)
+    all.d.is_touching = is_touching
+    choose {
+        when is_touching {                                      // the row is the one that touches, and step says which of them that is
+            mates_of(g)
+            my.steps = my.steps + 1
+            all.d.step = my.steps
+            say_register(my.steps)
+            say("mov 0")
+            end_row()
+            put_label(all.d.top)
+            rows_left(all.d.step, here.which, "unless", all.d.end)
+            say_register(all.d.row)
+            say("get ")
+            when here.which >= 0 { say_group(here.which) }
+            say(" %")
+            say_number(all.d.step)
+            end_row()
+        }
+        otherwise {
+            rows_left(all.d.row, g, "unless", all.d.end)
+            put_label(all.d.top)
+        }
+    }
     get_row(all.d.start, all.d.length, g, all.d.row)
     begin_paren(wait_sum, 0)
 }
@@ -2189,8 +2246,16 @@ def end_sum(int v) {
         say_value(v, k)
         end_row()
     } }
-    one_more(all.d.row)
-    rows_left(all.d.row, all.d.group, "if", all.d.top)
+    choose {
+        when all.d.is_touching {
+            one_more(all.d.step)
+            go(all.d.top)
+        }
+        otherwise {
+            one_more(all.d.row)
+            rows_left(all.d.row, all.d.group, "if", all.d.top)
+        }
+    }
     put_label(all.d.end)
     end_rows()
     my.values = v
@@ -2230,6 +2295,21 @@ def line_is_about(int g) -> bool {
     return found
 }
 
+// bodies.push = sum(shove(bodies, touching bodies)): who touches whom is looked up once, before all of them
+def asks_touching(int g) {
+    my.one_by_one = false
+    t = my.at
+    found = false
+    repeat until tokens.t.kind == kind_newline or tokens.t.kind == kind_end {
+        when tokens.t.kind == kind_keyword and is_word_at(t, "touching") { found = true }
+        t = t + 1
+    }
+    when found {
+        do_touch("touch_search_", g, -1)
+        my.one_by_one = true                    // finding the answer writes in memory, and that cannot happen while all rows are busy at once
+    }
+}
+
 // bodies.speed = bodies.speed * 2 where give > 0
 // Everybody sees all others as they were, so like each this keeps what is new apart until all are done.
 def assign_all() {
@@ -2237,17 +2317,30 @@ def assign_all() {
     g = aim.which
     will_change(g)
     question = where_ahead()
+    asks_touching(g)
     begin_rows(g)
     d = my.depth - 1
     row = all.d.row
     fresh = count(news) + 1
     add kept_new(fresh, g) to news
-    say_register(row)
-    say("each ")
-    say_group(g)
-    say(" ")
-    say_label(all.d.end)
-    end_row()
+    is_slow = my.one_by_one
+    choose {
+        when is_slow {
+            say_register(row)
+            say("mov 0")
+            end_row()
+            put_label(all.d.top)
+            rows_left(row, g, "unless", all.d.end)
+        }
+        otherwise {
+            say_register(row)
+            say("each ")
+            say_group(g)
+            say(" ")
+            say_label(all.d.end)
+            end_row()
+        }
+    }
     get_row(all.d.start, all.d.length, g, row)
     begin = my.at
     when question >= 0 {                        // first the question, because maybe there is no answer for the others
@@ -2280,9 +2373,18 @@ def assign_all() {
         say_aim(k)
         end_row()
     }
-    say("    done ")
-    say_label(all.d.end)
-    end_row()
+    choose {
+        when is_slow {
+            one_more(row)
+            go(all.d.top)
+            put_label(all.d.end)
+        }
+        otherwise {
+            say("    done ")
+            say_label(all.d.end)
+            end_row()
+        }
+    }
     end_rows()
     new_labels(1)
     my.steps = my.steps + 2
@@ -2756,8 +2858,116 @@ def get_item(int item, int g, int type, int row) {
 def begin_order() {
     forward()
     expect("order")
+    choose {
+        when is_here("touching") { begin_pairs() }
+        otherwise {
+            group_name()
+            order_of(here.which)
+        }
+    }
+}
+
+// touch_ask_balls( ) is one of the functions of selfhost/touching.plexi. With a row, or -1 for nothing
+def do_touch(text job, int g, int row) {
+    when groups.g.file != my.file { wrong("only the file that owns this can ask what touches in it") }
+    f = -1
+    begin = count(source)
+    add job to source
+    add part(source, groups.g.short, groups.g.short_length) to source
+    f = function_in(my.file, begin, count(source) - begin)
+    when f < 0 { wrong("first say how big these are, where they are made: touching by place and half") }
+    when f >= 0 {
+        when my.mode == alone { add call_made(my.function, f) to calls }
+        say("    call ")
+        say_function(f)
+        when row >= 0 {
+            say(" %")
+            say_number(row)
+        }
+        end_row()
+    }
+}
+
+// The memory with the answer: all that touch this row
+def mates_of(int g) {
+    begin = count(source)
+    add "touch_mates_" to source
+    add part(source, groups.g.short, groups.g.short_length) to source
+    here.which = group_in(groups.g.file, begin, count(source) - begin)
+}
+
+// %5 = get touch_mates_balls %4      and goes to the end if there are no more
+def next_mate(int mates, int k, int other, int end) {
+    count_and_go(k, mates, "unless", end)
+    say_register(other)
+    say("get ")
+    say_group(mates)
+    say(" %")
+    say_number(k)
+    end_row()
+    one_more(k)
+}
+
+// in order touching balls as a at i and b at j { }     each two that touch come once, and the first one is always the lower row
+def begin_pairs() {
+    may_change()
+    forward()
     group_name()
-    order_of(here.which)
+    g = here.which
+    when g >= 0 {
+        do_touch("touch_search_", g, -1)
+        new_labels(4)
+        top = my.labels - 3
+        more = my.labels - 2
+        after = my.labels - 1
+        end = my.labels
+        one = my.steps + 1
+        k = my.steps + 2
+        other = my.steps + 3
+        my.steps = my.steps + 3
+        say_register(one)
+        say("mov 0")
+        end_row()
+        put_label(top)
+        count_and_go(one, g, "unless", end)
+        do_touch("touch_ask_", g, one)
+        say_register(k)
+        say("mov 0")
+        end_row()
+        put_label(more)
+        mates_of(g)
+        mates = here.which
+        when mates >= 0 { next_mate(mates, k, other, after) }
+        go_if("lt", other, one, more)
+        open(block_pairs, top, after, end, more)
+        b = my.blocks - 1
+        blocks.b.n1 = one
+        expect("as")
+        count n below 2 {
+            row = one
+            when n == 1 {
+                expect("and")
+                row = other
+            }
+            item = my.at
+            can_have_name(item)
+            forward()
+            new_local(tokens.item.start, tokens.item.length, groups.g.type)
+            get_item(item, g, groups.g.type, row)
+            when is_here("at") {
+                forward()
+                place = my.at
+                forward()
+                new_local(tokens.place.start, tokens.place.length, type_int)
+                begin_row()
+                say_part(tokens.place.start, tokens.place.length)
+                say(" = mov %")
+                say_number(row)
+                end_row()
+            }
+        }
+        expect("{")
+    }
 }
 
 def order_of(int g) {
@@ -3622,6 +3832,13 @@ def close_block() {
         }
         put_label(end)
     }
+    when kind == block_pairs {
+        go(blocks.b.test)
+        put_label(after)
+        one_more(row)
+        go(top)
+        put_label(end)
+    }
     when kind == block_order {
         g = blocks.b.n2
         put_label(after)
@@ -3991,6 +4208,13 @@ def read_group() {
                     forward()
                     add_name_field()
                 }
+            }
+            when is_here("touching") {          // selfhost/touching.plexi has written what this needs
+                forward()
+                expect("by")
+                forward()
+                expect("and")
+                forward()
             }
             when is_here("on") and is_next("gpu") {     // it may go there, and the answer is the same if it does not
                 forward()
@@ -4591,6 +4815,7 @@ def compile(text from, text into) {
         my.trouble_line = now.line
     }
     unfold_files()
+    add_touching()
     add_clock()
     when count(bad_shape) > 0 {
         add part(bad_shape, 0, count(bad_shape)) to complaint

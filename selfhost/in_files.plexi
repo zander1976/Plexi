@@ -1,5 +1,5 @@
 // How things look in a file. The same job as python/compiler/in_files.py, and the same words come out.
-// It goes between examples/lexer.plexi and selfhost/clock.plexi.
+// It goes between examples/lexer.plexi and selfhost/touching.plexi.
 //
 // It makes ordinary Plexi of every file layout, and of everything that reads or writes one. So behind this, nobody knows that they exist.
 // The new text is read again, and every line remembers which line it was. Most programs have no file layouts, and then nothing happens here.

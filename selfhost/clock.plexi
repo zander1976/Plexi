@@ -1,5 +1,5 @@
 // What every game needs, so nobody has to write it. The same job as python/compiler/clock.py, and the same words come out.
-// It goes between selfhost/in_files.plexi and selfhost/compile.plexi.
+// It goes between selfhost/touching.plexi and selfhost/compile.plexi.
 //
 // If main has no update(float dt), this makes one. It takes steps that are all equally long, and in each step every file that
 // has an update() gets its turn, all together. The new text goes behind the last file, and there it says that it is a part of main.
@@ -54,11 +54,6 @@ def look_around() {
             otherwise { }
         }
     }
-}
-
-def put_row(text words) {
-    put(words)
-    add newline to unfolded
 }
 
 // orcs.update()     for each file that has one, in the order of the files. Nobody else may call it
@@ -139,14 +134,9 @@ def add_clock() {
         when not clock.has_update and not clock.is_called and (clock.turns > 0 or clock.has_hooks) {
             write_clock()
             when clock.has_start { rename_start() }
-            take last of tokens as end { }                      // the text goes on
-            before = count(tokens)
             from = count(source)
             add part(unfolded, 0, count(unfolded)) to source
-            now.state = between
-            count i from from to count(source) - 1 { take(source.i, i) }
-            finish_file()
-            count i from before to count(tokens) - 1 { tokens.i.line = 0 }      // nobody wrote these lines, so they are not a line of main
+            read_the_rest(from)
         }
     }
 }

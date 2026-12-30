@@ -702,6 +702,50 @@ def start() {
 }
 """
 
+TOUCH = """// Who touches whom: flat things and solid ones, and some that are much bigger than the rest
+layout thing { vec3 place
+    vec3 half
+    vec3 push
+    float weight }
+memory {
+    flats  = room for 90 thing, packed by field, touching by place and half
+    solids = 80 thing, touching by place and half
+    out = room for 90000 byte
+}
+def write(int n) { add n as int to out }
+def shove(thing me, thing other) -> vec3 { return (me.place - other.place) * other.weight }
+def look() {
+    in order touching flats as a at i and b at j {
+        write(i * 1000 + j)
+        write(as_bits(a.weight + b.weight))
+        when i < 9 { flats.i.weight = a.weight + 1 }
+    }
+    in order touching solids as a at i and b at j {
+        when j > i + 5 { in order touching flats as c and d at k { when k == 7 { write(as_bits(c.weight)) } } }
+        write(i * 1000 + j)
+    }
+    flats.push = sum(shove(flats, touching flats))
+    solids.push = sum(shove(solids, touching solids)) * 0.5 where weight > 0.2
+    in order flats as it { write(as_bits(it.push.x + it.push.y)) }
+    in order solids as it { write(as_bits(it.push.x + it.push.z)) }
+}
+def start() {
+    look()
+    count i below 90 {
+        size = luck(i, 4) * 8
+        when i == 40 { size = 60.0 }
+        add thing(vec3(luck(i, 1) * 200 - 100, luck(i, 2) * 200 - 100, 0), vec3(size, size + 1, 0), vec3(0, 0, 0), luck(i, 5)) to flats
+    }
+    count i below 80 { solids.i = thing(vec3(luck(i, 6) * 30 - 15, as_float(i / 8), luck(i, 7) * 30), vec3(1, luck(i, 8) * 2, 3), vec3(0, 0, 0), luck(i, 9)) }
+    solids.3 = solids.4
+    solids.5.half = vec3(100, 0, 0)
+    look()
+    flats.place = flats.place + flats.push * 0.01
+    look()
+    save out to "out" otherwise { stop "cannot save" }
+}
+"""
+
 
 class SelfHost(unittest.TestCase):
     @classmethod
@@ -832,6 +876,9 @@ class SelfHost(unittest.TestCase):
 
     def test_names_and_who_is_near(self):
         self.assertGreater(len(self.everywhere(NEAR)), 200)
+
+    def test_who_touches_whom(self):
+        self.assertGreater(len(self.everywhere(TOUCH)), 4000)
 
     def test_file_layouts_that_are_wrong(self):
         for line, words in (("h = read nobody from out at 0", "there is no file layout with"), ("add h as nobody to out", "there is no file layout with")):

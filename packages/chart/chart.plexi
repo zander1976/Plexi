@@ -88,9 +88,10 @@ def group(text name, int kind, many float xs, many float ys) {
     when count(xs) != count(ys) { stop "a chart needs as many numbers for across as for upward" }
     when count(groups) == most_groups { stop "a chart can have 8 groups. With more nobody can tell the colors apart" }
     when count(places) + count(xs) > 200000 { stop "a chart can have 200000 places" }
-    add chart_set(kind, chart_text(count(words), count(name)), count(places), count(xs), 0, 0) to groups
+    first = count(places)
+    count i below count(xs) { when xs.i - xs.i == 0 and ys.i - ys.i == 0 { add chart_spot(xs.i, ys.i) to places } }      // without what is no number
+    add chart_set(kind, chart_text(count(words), count(name)), first, count(places) - first, 0, 0) to groups
     add name to words
-    count i below count(xs) { add chart_spot(xs.i, ys.i) to places }
 }
 
 // start + slope * x. Only as far as there are numbers: what comes after that is a guess
@@ -128,11 +129,11 @@ def scale_of(float low, float high) -> chart_side {
     apart = (high - low) / 5
     step = 1.0
     digits = 0
-    repeat until step <= apart { 
+    repeat until step <= apart {
         step = step / 10
         digits = digits + 1
     }
-    repeat until step * 10 > apart { 
+    repeat until step * 10 > apart {
         step = step * 10
         when digits > 0 { digits = digits - 1 }
     }

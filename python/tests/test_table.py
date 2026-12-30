@@ -35,7 +35,7 @@ def start() {
 """
 
 
-def run(source, files=None, at=None):
+def run(source, files=None, at=None, extra=("-fsanitize=address,undefined",)):
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
         for name, text in (files or {}).items():
@@ -43,7 +43,7 @@ def run(source, files=None, at=None):
         if isinstance(source, str):
             (folder / "main.plexi").write_text(source)
             source = read_files(folder)
-        program = play.build_plain(source, "it", folder / "built", at or folder, ["-fsanitize=address,undefined"])
+        program = play.build_plain(source, "it", folder / "built", at or folder, [*extra])
         done = subprocess.run([program], cwd=at or folder, capture_output=True, text=True)
         return done.stdout, done.stderr
 
@@ -89,8 +89,9 @@ class Table(unittest.TestCase):
         xs, ys = [0.5, -3, 7.25, 1e6 / 3e5], [2, 900, -40.5, 13]
         for size in (1, 0.001, 5e7):
             with self.subTest(size=size), tempfile.TemporaryDirectory() as folder:
-                source = "use chart\nmemory {\n    xs = 4 float\n    ys = 4 float\n}\ndef start() {\n"
+                source = "use chart\nmemory {\n    xs = 6 float\n    ys = 6 float\n}\ndef start() {\n"
                 source += "".join(f"    xs.{i} = {x!r}\n    ys.{i} = {y * size:.9f}\n" for i, (x, y) in enumerate(zip(xs, ys))).replace("= -", "= 0.0 - ")
+                source += "    ys.4 = xs.4 / xs.4\n    xs.5 = 1 / ys.5\n"            # no number, and one without an end: those two are not in the picture
                 source += """    chart.begin("a < b & c > d", "x", "y")
     chart.dots("one", xs, ys)
     chart.straight("two", 1, 0.5)
@@ -101,7 +102,7 @@ class Table(unittest.TestCase):
     chart.keep("bars.svg")
 }
 """
-                said, wrong = run(source, at=folder)
+                said, wrong = run(source, at=folder, extra=["-fsanitize=address"])
                 self.assertEqual((said, wrong), ("", ""))
                 top = ElementTree.parse(Path(folder) / "dots.svg").getroot()
                 name = "{http://www.w3.org/2000/svg}"

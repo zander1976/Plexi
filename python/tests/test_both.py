@@ -4,15 +4,18 @@ What Python takes, Plexi in Plexi has to take too, and both have to do exactly t
 well. That is not so for all of it yet, so STILL_QUIET says how many it lets through. That number may only go down.
 """
 import re
+import subprocess
+import tempfile
 import types
 import unittest
 from pathlib import Path
 
+import play
 import selfhost
 import test_language
 import test_tutorial
 import vm
-from compiler import CompileError, lex, middle, parse, understand
+from compiler import CompileError, lex, middle, parse, read_files, understand
 from lessons import lessons
 
 HERE = Path(__file__).resolve().parent.parent.parent
@@ -107,6 +110,19 @@ class Both(unittest.TestCase):
         quiet = [said for source, said in self.wrong.values() if selfhost.compiled(self.compiler, source)[0].startswith("middle")]
         self.assertLessEqual(len(quiet), STILL_QUIET, "\n".join(quiet))
         self.assertGreater(len(self.wrong), 250)
+
+    def test_games(self):
+        """Real programs, without a window. The checksum is about everything that was drawn"""
+        for name in ("orcs", "meadow", "village", "jam", "keg"):
+            with self.subTest(game=name), tempfile.TemporaryDirectory() as folder:
+                path, folder = HERE / "examples" / name, Path(folder)
+                files, home = read_files(path), play.home(path)
+                (folder / "theirs").mkdir()
+                (folder / "own").mkdir()
+                programs = play.build(files, "t", folder / "theirs", ["-DPLEXI_GPU=0"], home, True), selfhost.build_game(files, folder / "own", home, True)
+                said = [subprocess.run([Path(p).absolute(), "300"], cwd=home, capture_output=True, text=True, check=True).stdout for p in programs]
+                self.assertIn("checksum", said[0])
+                self.assertEqual(*said)
 
 
 if __name__ == "__main__":

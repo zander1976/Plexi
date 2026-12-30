@@ -49,6 +49,6 @@ What we decided early and what gets in the way now. When an example or a tool is
 - [ ] `a.(b + 1)` still does not work. Our own compiler reads a path once from left to right, and that is worth keeping
 - [ ] `where number == number` cannot be said
 - [ ] The server for editors is in Python. In Plexi it needs a way to read what comes in while it runs, like `outside` does for a window
-- [ ] The checks of the new kinds above are only in Python. Our own compiler does not say them yet
+- [x] The checks of functions that take a whole memory were only in Python. Our own compiler has nearly all checks now: `./plexi test both`
 
 Waits for Ben: putting the games online.

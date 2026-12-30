@@ -1,0 +1,411 @@
+// save orcs to "orcs"     load everything from "saved/quick"
+// Files with more than bytes in them. It goes behind selfhost/checks.plexi. The files are the same as those of python/compiler/files.c:
+//
+//     made by plexi
+//     {int kind, vec3 position}            what one item looks like, so a file that was made for something else is never mistaken for this
+//     how many there are, and then the items, one number behind the other
+//
+// It all goes through one room for bytes. For each memory that is saved or loaded there are a few functions, in our language in the middle.
+// The Python compiler can also load a file of an older version of the program, where fields were added or are gone. This one says no then.
+
+layout keeper {
+    int group                       // or -1: everything
+    bool is_load
+}
+layout shape_open {                 // a layout in a layout: which one, and how far we are
+    int type
+    int field
+}
+memory {
+    keepers = room for 1000 keeper
+    shapes_open = room for 100 shape_open
+}
+
+def need_keeper(int g, bool is_load) {
+    is_new = true
+    in order keepers as one { when one.group == g and one.is_load == is_load { is_new = false } }
+    when is_new and not my.is_trial { add keeper(g, is_load) to keepers }
+}
+
+// The name of a function: keep_save_7_, or keep_save_all_
+def say_keeper(text what, int g) {
+    say("keep_")
+    say(what)
+    say("_")
+    choose {
+        when g < 0 { say("all") }
+        otherwise { say_number(g) }
+    }
+    say("_")
+}
+
+def row(text words) {
+    say(words)
+    end_row()
+}
+
+// {int kind, vec3 position}
+def say_shape(int type) {
+    clear shapes_open
+    choose {
+        when type < first_shape or type == type_vec3 { say_type_name(type) }
+        otherwise {
+            say("{")
+            add shape_open(type, 0) to shapes_open
+        }
+    }
+    repeat until count(shapes_open) == 0 {
+        d = count(shapes_open) - 1
+        s = shapes_open.d.type - first_shape
+        k = shapes_open.d.field
+        choose {
+            when k >= shapes.s.fields {
+                say("}")
+                take last of shapes_open as one { }
+                before = count(shapes_open) - 1
+                when before >= 0 {
+                    say(" ")
+                    say_field_name(shapes_open.before.type, shapes_open.before.field - 1)
+                }
+            }
+            otherwise {
+                when k > 0 { say(", ") }
+                shapes_open.d.field = k + 1
+                f = shapes.s.first + k
+                inside = fields.f.type
+                choose {
+                    when inside < first_shape or inside == type_vec3 {
+                        say_type_name(inside)
+                        say(" ")
+                        say_part(fields.f.start, fields.f.length)
+                    }
+                    otherwise {
+                        say("{")
+                        add shape_open(inside, 0) to shapes_open
+                    }
+                }
+            }
+        }
+    }
+}
+
+def say_field_name(int type, int k) {
+    s = type - first_shape
+    f = shapes.s.first + k
+    say_part(fields.f.start, fields.f.length)
+}
+
+def say_type_name(int type) {
+    choose {
+        when type == type_vec3 { say("vec3") }
+        when type == type_bool { say("bool") }
+        otherwise { say_type(type) }
+    }
+}
+
+def most_of(int g) -> int {
+    many = 1
+    when not groups.g.is_single { many = digits_from(groups.g.many_start, groups.g.many_length) }
+    when groups.g.is_mail and not groups.g.is_single { many = groups.g.more }
+    return many
+}
+
+// How many bytes one item is in a file
+def bytes_each(int g) -> int {
+    out_of = 4 * width(groups.g.type)
+    when groups.g.type == type_byte { out_of = 1 }
+    return out_of
+}
+
+def is_kept(int g) -> bool { return not groups.g.is_table and not is_outbox(g) and not is_for_touching(g) }
+def is_for_touching(int g) -> bool {
+    length = groups.g.short_length
+    when length > 6 { length = 6 }
+    return part(source, groups.g.short, length) == "touch_"
+}
+def is_outbox(int g) -> bool {
+    found = false
+    in order outboxes as one where one.group == g { found = true }
+    return found
+}
+
+// The first lines, up to the first number. Reading asks if they are exactly the same
+def say_head(int g) {
+    choose {
+        when g >= 0 { say_shape(groups.g.type) }
+        otherwise {
+            say("everything {")
+            is_first = true
+            count i below count(groups) { when is_kept(i) {
+                when not is_first { say(", ") }
+                is_first = false
+                when groups.i.is_room { say("room ") }
+                say_number(most_of(i))
+                say(" ")
+                say_shape(groups.i.type)
+                say(" ")
+                say_part(groups.i.start, groups.i.length)
+            } }
+            say("}")
+        }
+    }
+}
+
+def begin_keeper(text what, int g, text goes_in, text comes_out) {
+    end_row()
+    say("def ")
+    say_keeper(what, g)
+    say(" ")
+    add quote to out
+    say(what)
+    add quote to out
+    say(" (")
+    say(goes_in)
+    say(") -> (")
+    say(comes_out)
+    row(") in main")
+}
+
+// keep_rows_7_: how many there are and then all of them.     keep_back_7_: the other way
+def write_rows(int g) {
+    begin_keeper("rows", g, "", "")
+    say("    n = count ")
+    say_whole(g)
+    end_row()
+    row("    call keep_number_ n")
+    row("    i = mov 0")
+    row("    L1:")
+    row("    %1 = lt i n")
+    row("    unless %1 go L2")
+    count k below width(groups.g.type) {
+        say("    %2 = get ")
+        say_whole(g)
+        say_part_of(groups.g.type, k)
+        row(" i")
+        when groups.g.type == type_byte { row("    append file_bytes_ %2") }
+        when groups.g.type != type_byte { row("    call keep_number_ %2") }
+    }
+    row("    i = add i 1")
+    row("    go L1")
+    row("    L2:")
+    row("    ret")
+    begin_keeper("back", g, "at", "")
+    row("    n = call keep_number_at_ at")
+    row("    at = add at 4")
+    when groups.g.is_room {
+        say("    setcount ")
+        say_whole(g)
+        row(" n")
+    }
+    row("    i = mov 0")
+    row("    L1:")
+    row("    %1 = lt i n")
+    row("    unless %1 go L2")
+    count k below width(groups.g.type) {
+        choose {
+            when groups.g.type == type_byte {
+                row("    %2 = get file_bytes_ at")
+                row("    at = add at 1")
+            }
+            otherwise {
+                row("    %2 = call keep_number_at_ at")
+                row("    at = add at 4")
+            }
+        }
+        say("    put ")
+        say_whole(g)
+        say_part_of(groups.g.type, k)
+        row(" i %2")
+    }
+    row("    i = add i 1")
+    row("    go L1")
+    row("    L2:")
+    row("    ret")
+}
+
+def say_whole(int g) { say_part(groups.g.start, groups.g.length) }
+
+def write_save(int g) {
+    begin_keeper("save", g, "", "")
+    row("    setcount file_bytes_ 0")
+    say("    %1 %2 = words ")
+    add quote to out
+    say("made by plexi")
+    add quote to out
+    end_row()
+    row("    addtext file_bytes_ %1 %2")
+    row("    append file_bytes_ 10")
+    say("    %3 %4 = words ")
+    add quote to out
+    say_head(g)
+    add quote to out
+    end_row()
+    row("    addtext file_bytes_ %3 %4")
+    row("    append file_bytes_ 10")
+    choose {
+        when g >= 0 {
+            say("    call ")
+            say_keeper("rows", g)
+            end_row()
+        }
+        otherwise {
+            row("    size = mov 0")
+            count i below count(groups) { when is_kept(i) {
+                say("    %5 = count ")
+                say_whole(i)
+                end_row()
+                say("    %6 = mul %5 ")
+                say_number(bytes_each(i))
+                end_row()
+                row("    size = add size %6")
+                row("    size = add size 4")
+            } }
+            row("    call keep_number_ size")
+            count i below count(groups) { when is_kept(i) {
+                say("    call ")
+                say_keeper("rows", i)
+                end_row()
+            } }
+        }
+    }
+    row("    ret")
+}
+
+// 1 if all of it is right. First it only looks, so a file that is damaged changes nothing
+def write_load(int g) {
+    begin_keeper("load", g, "", "int")
+    row("    all = count file_bytes_")
+    say("    %1 %2 = words ")
+    add quote to out
+    from = count(out)
+    say_head(g)
+    head = count(out) - from
+    add quote to out
+    end_row()
+    say("    %3 = lt all ")
+    say_number(head + 19)
+    end_row()
+    row("    if %3 go L9")
+    say("    %4 %5 = words ")
+    add quote to out
+    say("made by plexi")
+    add quote to out
+    end_row()
+    row("    %6 %7 = part file_bytes_ 0 13")
+    row("    %8 = sametext %4 %5 %6 %7")
+    row("    unless %8 go L9")
+    say("    %6 %7 = part file_bytes_ 14 ")
+    say_number(head)
+    end_row()
+    row("    %8 = sametext %1 %2 %6 %7")
+    row("    unless %8 go L9")
+    say("    %8 = get file_bytes_ ")
+    say_number(head + 14)
+    end_row()
+    row("    %9 = eq %8 10")
+    row("    unless %9 go L9")
+    say("    at = mov ")
+    say_number(head + 15)
+    end_row()
+    when g < 0 { row("    at = add at 4") }
+    count is_real below 2 {
+        count i below count(groups) { when i == g or g < 0 and is_kept(i) {
+            when is_real == 1 {
+                say("    call ")
+                say_keeper("back", i)
+                row(" at")
+            }
+            row("    %10 = add at 4")
+            row("    %11 = lt all %10")
+            row("    if %11 go L9")
+            row("    n = call keep_number_at_ at")
+            row("    at = mov %10")
+            say("    %12 = lt n ")
+            choose {
+                when groups.i.is_room { row("0") }
+                otherwise {
+                    say_number(most_of(i))
+                    end_row()
+                }
+            }
+            row("    if %12 go L9")
+            say("    %13 = lt ")
+            say_number(most_of(i))
+            row(" n")
+            row("    if %13 go L9")
+            say("    %14 = mul n ")
+            say_number(bytes_each(i))
+            end_row()
+            row("    at = add at %14")
+        } }
+        when is_real == 0 {
+            row("    %15 = eq at all")
+            row("    unless %15 go L9")
+            say("    at = mov ")
+            say_number(head + 15)
+            end_row()
+            when g < 0 { row("    at = add at 4") }
+        }
+    }
+    row("    ret 1")
+    row("    L9:")
+    row("    ret 0")
+}
+
+def write_keepers() {
+    when count(keepers) > 0 {
+        needs_all = false
+        size = 200
+        in order keepers as one { when one.group < 0 { needs_all = true } }
+        count g below count(groups) { when is_kept(g) { size = size + most_of(g) * bytes_each(g) + 4 + groups.g.length + 24 + 64 * width(groups.g.type) } }
+        say("memory file_bytes_ ")
+        add quote to out
+        say("what goes in a file")
+        add quote to out
+        say(" of main = ")
+        say_number(size)
+        row(" by item room")
+        row("    byte")
+        end_row()
+        say("def keep_number_ ")
+        add quote to out
+        say("keep_number")
+        add quote to out
+        row(" (n) -> () in main")
+        count k below 4 {
+            say("    %1 = shift n ")
+            say_number(0 - k * 8)
+            end_row()
+            row("    %2 = both %1 255")
+            row("    append file_bytes_ %2")
+        }
+        row("    ret")
+        end_row()
+        say("def keep_number_at_ ")
+        add quote to out
+        say("keep_number_at")
+        add quote to out
+        row(" (at) -> (int) in main")
+        row("    n = mov 0")
+        count k below 4 {
+            say("    %1 = add at ")
+            say_number(k)
+            end_row()
+            row("    %2 = get file_bytes_ %1")
+            say("    %3 = shift %2 ")
+            say_number(k * 8)
+            end_row()
+            row("    n = add n %3")
+        }
+        row("    ret n")
+        count g below count(groups) {
+            is_needed = needs_all and is_kept(g)
+            in order keepers as one where one.group == g { is_needed = true }
+            when is_needed { write_rows(g) }
+        }
+        in order keepers as one {
+            when one.is_load { write_load(one.group) }
+            when not one.is_load { write_save(one.group) }
+        }
+    }
+}

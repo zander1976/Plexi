@@ -1,6 +1,6 @@
 # Plexi in Plexi
 
-**29 December 2026: it works, for a small part of Plexi.** The compiler in `selfhost/` is written in Plexi and compiles itself. What comes out is the same, byte for byte.
+**30 December 2026: it knows the language.** The compiler in `selfhost/` is written in Plexi and compiles itself. What comes out is the same, byte for byte. It also compiles every game in `examples/`, every program of the tutorial and the lessons, and `packages/stats`, and they do the same as when Python compiles them.
 
 ```
 sh selfhost/build.sh                 needs only a C compiler. No Python
@@ -40,9 +40,10 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 | `selfhost/in_files.plexi` | file layouts to ordinary words, before the next one sees them | about 870 |
 | `selfhost/touching.plexi` | who touches whom: it writes the search in Plexi, for each memory that asks | about 200 |
 | `selfhost/clock.plexi` | the steps, the turns and `ticks` that every game needs | about 170 |
-| `selfhost/compile.plexi` | words to our language in the middle | about 4,350 |
-| `selfhost/stories.plexi` | functions that take time: a row for each that runs, and a function that moves it on | about 600 |
-| `selfhost/checks.plexi` | what is wrong and can only be seen when all was read | about 280 |
+| `selfhost/compile.plexi` | words to our language in the middle | about 6,190 |
+| `selfhost/stories.plexi` | functions that take time: a row for each that runs, and a function that moves it on | about 700 |
+| `selfhost/checks.plexi` | what is wrong and can only be seen when all was read | about 520 |
+| `selfhost/keep.plexi` | saving and loading what is not bytes, and everything | about 400 |
 | `selfhost/middle.plexi` | reads our language in the middle. It goes in front of the next three | about 300 |
 | `selfhost/to_c.plexi` | our language in the middle to C | about 850 |
 | `selfhost/to_wasm.plexi` | our language in the middle to WebAssembly, the bytes themselves | about 1,580 |
@@ -53,7 +54,10 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 
 ## Is it any good?
 
-- **150 random programs** do exactly the same as when Python compiles them. 25 of them also as C, as WebAssembly, and in the slow machine in Plexi. The contests keep their contracts. It says no to more than 50 wrong programs, all but one at the same line as Python.
+- `./plexi test both` gives every program of the language tests, the tutorial and the lessons to both compilers: 274 that are right and 272 that are wrong. The 274 do the same with both, number for number. The slow machine of Python cannot save or load
+  what is not bytes, so the programs that do that are only compiled there. Saving has a test of its own, and makes the same files. Of the 272 wrong ones it refuses 271. The words are often shorter and the line can be another one.
+- **150 random programs** do exactly the same too. 25 of them also as C, as WebAssembly, and in the slow machine in Plexi. The contests keep their contracts.
+- Eleven games were played side by side with both compilers for a few to a few dozen steps, and all memory was compared: the same. `examples/quake` and `examples/cellar` are the same after 200 and 5,000 frames. `examples/writer` compiles, but was too slow to compare.
 - Its own source was damaged in 60 ways, and it always came to an end, with an answer or with a no.
 - The C it makes is as fast as the C from Python, on one core: `one_read` sorts a million numbers in 2.44 ms with both, and the way to the beer takes 1.44 and 1.48. Measured on 29 December with `bench/own_compiler.py`.
 - It compiles its own 4,587 lines to C in about 12 ms. The Python compiler needs about 220. That is not quite fair, because it checks less.
@@ -63,15 +67,14 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 
 ## What it cannot do yet
 
-It knows `constant`, `layout`, `table`, `memory`, `def`, `when`, `choose`, `repeat`, `count`, `in order`, `each`, `find`, `remove`, `sum`, a field of all rows at once, messages and news, `together`, `outside`, `vec4`, `mat4`, `expects` and `promises`, `add`, `clear`, `load`, `save`, `stop`, bits (`has`, `with`, `without`), and int, float, bool, byte and text, `vec3`, layouts in layouts, and more than one file. The files go in as one text, main first, with a line like `file orcs` before each other one.
+- **One core.** `each` and `together` run one after the other, and `on gpu` is ignored. The answers are the same, only slower.
+- **It looks at everyone.** `named by` and `near by` are true, but it does not use them to find things faster. `touching` does have a search with cells.
+- `save everything` makes a file that both can read, but this one only loads a file of exactly the same program. Python also takes one where fields were added or are gone.
+- No live editing, no tape and no reports: those are made of what Python writes.
+- `in order ... nearest` inside `each`, and a wrong program where a file announces something outside its turn, which it does not notice.
+- What is `outside` only works in C, and not in WebAssembly.
 
-Since 29 December there is a rule: something new in the language is only done when both compilers know it.
-
-It does not know: stories, `says`, promises of a whole file, `inbox for`, `m.i` with a number that is only known later, `nearest to`, `touching`, `near by`, `named by`, two functions with one name, and
-the GPU. It says so, with the line. Since the evening of 29 December it also compiles `examples/quake`: a real level with doors and monsters, again the same to the last bit. It ignores `on gpu`, so that runs on one core.
-**The first real game that it can compile is `examples/cellar`**: `./plexi selfhost play examples/cellar`. In 5,000 frames that game is the same as the one that Python makes, to the last bit. The other games still need Python. It also does not run `each` on many cores.
-
-It checks less. It finds wrong types, wrong names, functions that call themselves, and who may change memory. There may be programs that Python refuses and this one takes. Its messages are shorter.
+There is a rule: something new in the language is only done when both compilers know it.
 
 ## No recursion, and that was fine
 
@@ -84,9 +87,15 @@ What was annoying: a field and a variable cannot have the same name in a path, s
 WebAssembly has no "go to line 7", only blocks and loops that fit in each other. Because Plexi has no `goto` either, everything the compiler makes can be put in blocks again, with one simple rule: if two overlap,
 the one that begins last begins earlier.
 
+## How stories and touching are made without anything new in the middle
+
+Our language in the middle did not get one new word for all this. A story is a row in memory and a function that moves it on. It is cut in pieces that stand behind each other, each with a question in front: is it my turn? So no jump
+goes into the middle of a loop, and WebAssembly can do it too. For `touching`, the compiler puts a small search behind the source, in Plexi. The clock of a game is Plexi text as well. So what is hard is written in the language itself, and
+everything below it, C, WebAssembly and two slow machines, had it at once.
+
 ## Next
 
-1. More of the language, for the next game: `inbox for`, `named by`, `near by`, stories. After each one: does it still make itself? And `outside` in WebAssembly, because now only the C knows it.
-2. When it can compile `meadow`, the smallest game with all ideas, compare every bit like `python/tests/test_vm.py` does.
-3. The rest of the checks, with the same words as Python. `python/tests/test_language.py` has them all.
+1. Many cores: `each` first, because the middle says already which rows can happen at once.
+2. Use `named by` and `near by` to find things.
+3. The words of what is wrong, the same as in Python, with a ^^^ under it. Then the editor can use this one.
 4. Only then can Python go.

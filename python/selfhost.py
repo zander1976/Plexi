@@ -21,12 +21,12 @@ JSC = "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Help
 PARTS = ("to_c", "to_wasm", "run")
 
 
-BEHIND_EACH_OTHER = [("examples/lexer.plexi", "selfhost/in_files.plexi", "selfhost/touching.plexi", "selfhost/clock.plexi", "selfhost/compile.plexi", "selfhost/stories.plexi", "selfhost/checks.plexi"),
+BEHIND_EACH_OTHER = [("examples/lexer.plexi", "selfhost/in_files.plexi", "selfhost/touching.plexi", "selfhost/clock.plexi", "selfhost/compile.plexi", "selfhost/stories.plexi", "selfhost/checks.plexi", "selfhost/keep.plexi"),
                      *[("selfhost/middle.plexi", f"selfhost/{name}.plexi") for name in PARTS]]     # of each row, all together are one program
 
 
 def source():
-    """The compiler is these seven files, one behind the other."""
+    """The compiler is these eight files, one behind the other."""
     return "".join((HERE / name).read_text() for name in BEHIND_EACH_OTHER[0])
 
 

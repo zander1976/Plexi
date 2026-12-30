@@ -8,7 +8,7 @@ from pathlib import Path
 
 import selfhost
 import vm
-from compiler import CompileError, middle, understand
+from compiler import CompileError, compile_text, middle, understand
 from contestants import PROBLEMS
 
 
@@ -959,6 +959,65 @@ def start() {
 }
 """, "stats": (selfhost.HERE / "packages/stats/stats.plexi").read_text(), "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()}
 
+KEEP = """// What is saved comes back the same, and what is damaged or from another program does not
+layout inner { vec4 paint
+    bool is_wet }
+layout thing { vec3 place
+    int number
+    inner inside }
+memory {
+    few  = room for 7 thing, packed by field
+    all  = 3 thing
+    one  = thing
+    ages = 4 float(2)
+    letters = room for 90 byte
+    out  = room for 4000 byte
+}
+def write(int n) { add n as int to out }
+def show() {
+    in order few as it { write(as_bits(it.place.y + it.inside.paint.w) + it.number) }
+    in order all as it { write(as_bits(it.place.x) + it.number) }
+    in order ages as it { write(as_bits(it)) }
+    write(count(letters) * 100 + one.number)
+    when one.inside.is_wet { write(77) }
+}
+def fill(int n) {
+    clear few
+    count i below n { add thing(vec3(1, as_float(i) * 0.5, luck(n, i)), i - 2, inner(vec4(1, 2, 3, luck(i, n)), i > 1)) to few }
+    count i below 3 { all.i = thing(vec3(as_float(i + n), 0, 0), i * n, inner) }
+    one = thing(vec3(9, 9, 9), n, inner(vec4(0, 0, 0, 1), true))
+    ages.2 = as_float(n) / 3
+    add "abc" to letters
+}
+def start() {
+    fill(5)
+    show()
+    save few to "few" otherwise { write(1) }
+    save all to "all", 7 otherwise { write(2) }
+    save one to "one" otherwise { write(3) }
+    save ages to "ages" otherwise { write(4) }
+    fill(2)
+    show()
+    load few from "few" otherwise { write(5) }
+    load all from "all", 7, "" otherwise { write(6) }
+    load one from "one" otherwise { write(7) }
+    load ages from "ages" otherwise { write(8) }
+    show()
+    load few from "ages" otherwise { write(9) }
+    load ages from "nothing" otherwise { write(10) }
+    load all from "few" otherwise { write(11) }
+    show()
+    save everything to "whole" otherwise { write(12) }
+    size = count(out)
+    fill(3)
+    load everything from "whole" otherwise { write(13) }
+    write(size - count(out))
+    show()
+    load everything from "few" otherwise { write(14) }
+    save out to "out" otherwise { stop "cannot save" }
+}
+"""
+
 
 class SelfHost(unittest.TestCase):
     @classmethod
@@ -1102,6 +1161,32 @@ class SelfHost(unittest.TestCase):
 
     def test_functions_that_take_memory(self):
         self.assertEqual(len(self.everywhere(MANY)), 44)
+
+    def test_save_and_load_anything(self):
+        """The same as the C of Python, and each can load what the other saved"""
+        text, found = self.made(KEEP), {}
+        self.assertTrue(text.startswith("middle"), text)
+        main = '#include "t.h"\nint main(void) { t_start(); return 0; }\n'
+        for way in ("Python", "vm.c", "C", "wasm"):
+            with tempfile.TemporaryDirectory() as folder:
+                folder = Path(folder)
+                if way == "vm.c":
+                    vm.Machine(text, home=folder, saves=True).call("start")
+                elif way == "wasm":
+                    (folder / "p.wasm").write_bytes(selfhost.as_wasm(selfhost.wasm_writer(self.b), text))
+                    self.assertNotIn("Exception", selfhost.run_wasm(folder / "p.wasm", folder))      # it does say that one file is not there
+                else:
+                    parts = {"t.c": selfhost.as_c(selfhost.c_writer(self.b), text)}
+                    if way == "Python":
+                        parts = dict(zip(("t.h", "t.c"), compile_text(KEEP, "t"))) | {"main.c": main}
+                    for name, inside in parts.items():
+                        (folder / name).write_text(inside)
+                    subprocess.run(["cc", "-std=gnu11", "-O1", "-fwrapv", "-ffp-contract=off", "-w", "-pthread", "-fsanitize=address,undefined", f"-I{selfhost.HERE / 'selfhost'}",
+                                    *[str(folder / n) for n in parts if n.endswith(".c")], "-o", str(folder / "p")], check=True)
+                    subprocess.run([folder / "p"], cwd=folder, check=True, capture_output=True)
+                found[way] = [(folder / name).read_bytes() for name in ("out", "few", "all7", "one", "ages")]
+        for way, files in found.items():
+            self.assertEqual(files, found["Python"], way)
 
     def test_file_layouts_that_are_wrong(self):
         for line, words in (("h = read nobody from out at 0", "there is no file layout with"), ("add h as nobody to out", "there is no file layout with")):

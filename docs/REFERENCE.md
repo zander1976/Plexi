@@ -738,6 +738,6 @@ including index checks.
 
 ## Not built yet
 
-A compiler in Plexi for all of Plexi: the one in `selfhost/` knows a part. Printing, recursion with a limit, and scratch memory.
+Many cores and the GPU for the compiler in `selfhost/`. Printing, recursion with a limit, and scratch memory.
 In 3D: pictures on things, shapes from a file, smooth light and real shadows. Everything has one flat color.
 Int overflow wraps around silently.

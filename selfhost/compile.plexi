@@ -4138,6 +4138,17 @@ def begin_file(bool is_load) {
         when is_load { expect("from") }
         otherwise { expect("to") }
     }
+    is_bytes = g >= 0
+    when is_bytes { is_bytes = groups.g.type == type_byte and not groups.g.is_single }
+    when is_all and my.file > 0 { wrong("only main can save or load everything, because it belongs to all files") }
+    when not is_bytes {                                     // it all goes through a room for bytes. See selfhost/keep.plexi
+        need_keeper(g, is_load)
+        when not is_load {
+            say("    call ")
+            say_keeper("save", g)
+            end_row()
+        }
+    }
     more = true
     when kind_here() != kind_text and not is_text_here() { wrong("a file name starts with text, and then come more texts and numbers") }
     repeat until not more {
@@ -4156,25 +4167,26 @@ def begin_file(bool is_load) {
         when more { forward() }
     }
     my.values = 0
-    when is_all {
-        when my.file > 0 { wrong("only main can save or load everything, because it belongs to all files") }
-        say("    stop ")
-        add quote to out
-        when is_load { say("loading") }
-        when not is_load { say("saving") }
-        say(" everything is not built yet in this compiler")
-        add quote to out
-        end_row()
-    }
     begin_step(1)
+    when is_load { say("load ") }
+    when not is_load { say("save ") }
     choose {
-        when is_all { say("mov 1") }
-        when is_load { say("load ") }
-        otherwise { say("save ") }
+        when is_bytes { say_group(g) }
+        otherwise { say("file_bytes_") }
     }
-
-    when g >= 0 { say_group(g) }
     end_step(1, type_bool)
+    when is_load and not is_bytes {
+        my.values = 0
+        good = my.steps
+        new_labels(1)
+        jump_unless(good, my.labels)
+        say_register(good)
+        say("call ")
+        say_keeper("load", g)
+        end_row()
+        put_label(my.labels)
+        push(in_steps, good, 0, 0, 0, type_bool)
+    }
     new_labels(1)
     jump("if", my.labels)
     open(block_file, 0, my.labels, 0, 0)
@@ -6158,6 +6170,7 @@ def compile(text from, text into) {
     }
     write_news()
     write_turn_lists()
+    write_keepers()
     when count(complaint) > 0 {
         clear out
         find_file(my.trouble_line)

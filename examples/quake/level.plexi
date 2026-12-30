@@ -80,6 +80,9 @@ layout fact {                               // something that stands in the leve
     float life
     float needs                             // how many times, for a counter
     float harm
+    float light                             // of a lamp: how bright
+    float sun                               // the same for the whole level
+    vec3  turns                             // and to where
     int   flags
     int   lamp                              // 0: a plain one
     int   target                            // who should do something, if this one does
@@ -350,6 +353,12 @@ def learn() {
         when is_key("count") { new.needs = number }
         when is_key("delay") { new.delay = number }
         when is_key("dmg") { new.harm = number }
+        when is_key("light") { new.light = number }
+        when is_key("_sunlight") { new.sun = number }
+        when is_key("mangle") or is_key("_sun_mangle") or is_key("_sunlight_mangle") {
+            second = after_space(0)
+            new.turns = vec3(number, number_at(second), 0)
+        }
         when is_key("style") { new.lamp = as_int(number) }
         when is_key("spawnflags") { new.flags = as_int(number) }
         otherwise { }

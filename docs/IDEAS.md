@@ -101,7 +101,7 @@ We tried both on 28 December 2026, outside of the compiler.
 - *An index was asked about for every number.* `count j below 784 { a = from + j ... }` now asks once, before the loop, if the first and the last one are there. If they are, there is a second loop without questions, and a C compiler can do 16 at once in
   that one. If not, the old loop runs, and says which line is wrong.
 - *Whole numbers can be added in any order,* so 8 bits went 15 times faster on a core. Floats cannot: they have to be added one after the other, or the answer is different on another computer. That is the price of floats that nobody talks about.
-- So with 8 bits one core does what 16 cores needed for floats before, and the GPU is quicker with 8 bits than the NPU with 16 (5.6 ms).
+- So with 8 bits one core does what all cores together needed for floats before, and more, and the GPU is quicker with 8 bits than the NPU with 16 (5.6 ms).
 
 ### And then learning without floats
 Ben's next question: can it learn in bits too? `examples/five/voting.plexi` has the same 32,000 gates with the same wires, and there is no float in it.
@@ -131,6 +131,16 @@ of the last kind, `and` becomes one instruction for 32 bits, `when` becomes a ma
 - *What was not fast at first:* the place of an int was worked out as `(row * 800 + j) / 32`. The C compiler could not see that these ints are next to each other. As `row * 25 + j` it can.
 - *What is still slower than by hand:* counting for 32 columns at once, and turning bytes into bits. The table above is from before, packed by hand. With `bit` the last two rows are 29 and 87 ms on one core, 2.5 and 8 on all, and 0.9 and 1.2 on the GPU.
 - *Before us:* bit slicing is old, from Biham's DES in 1997, and ispc gives every number a kind like this (uniform and varying) for the lanes of a processor. Here the lanes are bits, and nobody writes the kinds down.
+
+## A shadow is light that is missing
+*`examples/quake/glow.plexi`.* The walls of Quake have their light from a program that ran for minutes in 1996, so nobody who walks by has a shadow. We do not throw that light away, and we do not light the level again. For everybody who is close it
+is known which three lamps shine on them most. A dot on a wall with somebody between itself and such a lamp loses the light of *that lamp*, worked out with the same formula as in 1996. Everything else stays as it was made.
+
+- The rays ask the real triangles, so a dog has the shadow of a dog. First they ask if they come through a ball around it, so nearly all of them are done after one question.
+- A lamp is not a point: every dot asks another place in it. That makes shadows soft, for nothing.
+- 3 ms for a picture of 640 by 400 on the GPU of an M4 Max, and 1.5 without. On the cores it is the same picture, to the last bit, and 70 ms.
+- *What is not right:* light that bounced around the corner is not known for each lamp, so a shadow never goes below 30 percent. That number is picked by eye.
+- *Before us:* Doom 3 made all light while you play, and Quake 2 RTX follows every ray. Taking single lamps out of light that was made before is done in games too. We did not look up who was first.
 
 ## Same answer everywhere
 Files that run together see each other as at the start of the step, and messages arrive in a fixed order. So the number of

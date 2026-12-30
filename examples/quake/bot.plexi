@@ -17,6 +17,12 @@ constant rides  = 3
 constant swims  = 4
 constant flies  = 5                         // a leap that only just goes well
 
+constant wide_enough = 48.0                 // what goes past at this distance does not hit
+constant stands      = 3.0                  // seconds. So long it stays where it is, to shoot at somebody
+constant weak        = 60                    // with less life than this it first looks for more
+constant empty       = 15                    // and with fewer shots
+constant detour      = 60                    // but not further away than so many steps
+
 constant never = 60000
 constant slots = 131072
 
@@ -62,6 +68,8 @@ memory {
     keys      = int
     head      = vec3                        // where to, in the world
     jumps     = bool
+    fought    = float                       // for so long it is in this fight
+    was_weak  = bool                        // when it made its plan
     whom      = int                         // it shoots at this one
     aims      = bool                        // or at a button, and that is there
     target    = vec3
@@ -347,6 +355,31 @@ def falls_to(goal_here g, int spot) -> int {
     return found
 }
 
+def shots() -> int { return gun.ammo.0 + gun.ammo.1 / 2 + gun.ammo.3 }          // rockets are for somebody else, it is too close to them
+
+// What it cannot do without
+def needs(good g) -> bool {
+    return g.life > 0 and walk.life < weak or g.much > 0 and shots() < empty or g.gun > 0 or g.armor > 0
+}
+
+// Only what it needs, and only close by
+def fetch() {
+    best = detour
+    in order items.all as it {
+        f = it.fact
+        w = it.what
+        when needs(items.goods.w) and items.is_wanted(items.goods.w) and failed.f == 0 and died.f == 0 {
+            p = items.middle_of(it)
+            try = goal_here(f, -1, p, p)
+            n = reached(try)
+            when n < best {
+                best = n
+                goal = try
+            }
+        }
+    }
+}
+
 def pick(int turn) {
     best = never
     in order level.facts as f at i where model > 0 {
@@ -444,6 +477,8 @@ def plan() {
     explore()
     plans = plans + 1
     goal.fact = -1
+    fetch()
+    was_weak = walk.life < weak or shots() < empty
     count turn below 4 { when goal.fact < 0 { pick(turn) } }
     when goal.fact < 0 {
         each failed as x { x = 0 }
@@ -541,10 +576,49 @@ def look_for_somebody() {
     }
 }
 
+// Can it stand a step to that side? No wall, no hole and no fire
+def is_fine(vec3 side) -> bool {
+    ahead = bumps(walk.place + vec3(0, 0, 18), side)
+    goal_place = walk.place + vec3(0, 0, 18) + side * ahead.far
+    down = bumps(goal_place, vec3(0, 0, -60))
+    return ahead.far * walk.flat_length(side) > 24 and not ahead.is_stuck and down.far < 1 and not is_bad(goal_place - vec3(0, 0, 60 * down.far))
+}
+
+// Something flies this way. To which side, so that it goes past? All zero: nothing does, or there is no room
+def aside() -> vec3 {
+    out = vec3(0, 0, 0)
+    soonest = 1.0
+    in order gun.flying as it where by != gun.you {
+        fast = walk.flat_length(it.speed)
+        when fast > 1 {
+            way = vec3(it.speed.x, it.speed.y, 0) / fast
+            apart = walk.place - it.place
+            far = space.along(apart, way)
+            miss = apart - way * far
+            miss.z = 0
+            when far > 0 and far / fast < soonest and walk.flat_length(miss) < wide_enough {
+                side = vec3(-way.y, way.x, 0)
+                when space.along(side, miss) < 0 { side = -side }       // it is a little to this side already
+                when not is_fine(side * 48) { side = -side }
+                when is_fine(side * 48) {
+                    soonest = far / fast
+                    out = side * 48
+                }
+            }
+        }
+    }
+    return out
+}
+
 def go(float time) {
     when rest(main.ticks, 4) == 0 { look_for_somebody() }
     since = since + time
     trying = trying + time
+    choose {                                        // how long it is in this fight
+        when whom >= 0 { fought = fought + time }
+        otherwise { fought = fought - time * 2 }
+    }
+    when fought < 0 { fought = 0 }
     aims = false
     head = vec3(0, 0, 0)
     jumps = false
@@ -563,6 +637,7 @@ def go(float time) {
             when goal.mover >= 0 or not triggers.used.f { failed.f = failed.f + 1 }           // once more is only for when there is nothing else
             plan()
         }
+        when not was_weak and whom < 0 and (walk.life < weak or shots() < empty) { plan() }        // so maybe something else first
         when trying > 90 {
             f = goal.fact
             when f >= 0 { failed.f = failed.f + 1 }
@@ -570,6 +645,19 @@ def go(float time) {
         }
     }
     when goal.fact >= 0 and walk.life > 0 and not needs_plan { follow() }
+    when walk.on_ground and water.deep < water.waist and walk.life > 0 {
+        side = aside()
+        when whom >= 0 and gun.holds != gun.axe and fought < stands and side.x == 0 and side.y == 0 {
+            head = vec3(0, 0, 0)
+            jumps = false
+            since = since - time
+        }
+        when side.x != 0 or side.y != 0 {           // first this. The way it was going is still there after that
+            head = side
+            jumps = false
+            since = since - time
+        }
+    }
     // You slide on when you turn. So do not push to where you want to be, but against what is wrong with your speed
     far = walk.flat_length(head)
     when far > 0 and walk.on_ground {

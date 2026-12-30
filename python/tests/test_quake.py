@@ -126,6 +126,9 @@ class Quake(unittest.TestCase):
         self.assertEqual(path.read_text().count(old), 1, old)
         path.write_text(path.read_text().replace(old, new))
 
+    def no_picture(self):
+        self.change("main", "    glow.look_around(walk.eye(), walk.ahead())\n    sight.draw(as_float(ticks) * step)\n", "")
+
     def roam(self, long):
         self.change("main", "    ticks   = int\n", "    ticks   = int\n    frames = int\n    wrong = int\n")
         self.change("main", "def update(float dt) {\n", COUNTS.replace("LONG", str(long)))
@@ -139,14 +142,14 @@ class Quake(unittest.TestCase):
 
     def test_never_in_a_wall(self):
         self.roam(2000)
-        self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
+        self.no_picture()
         self.assertEqual(self.run_it("walks", 40000)[0], "0")
 
     def test_doors_and_lifts(self):
         more = "".join(f"    {name} = int\n" for name in ("frames", "asked", "opened", "lifts", "carried", "should_shut", "closed", "was_open")) + "    by_hand = bool\n    before = float\n    highest = float\n"
         self.change("main", "    ticks   = int\n", "    ticks   = int\n" + more)
         self.change("main", "def update(float dt) {\n", VISITS)
-        self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
+        self.no_picture()
         self.change("main", "        monsters.go(step)\n", "")
         self.change("main", "    score = sight.middle\n", "    score = (asked - opened) + (lifts - carried) * 1000 + (should_shut - closed) * 100000 + asked * 10000000\n")
         self.change("main", "    which = 0\n    gun.arm()\n    go_to(0)\n", "    which = LEVEL\n    gun.arm()\n    go_to(LEVEL)\n")
@@ -165,7 +168,7 @@ class Quake(unittest.TestCase):
 
     def begin_at(self, level, place=None):
         self.change("main", "    which = 0\n    gun.arm()\n    go_to(0)\n", f"    which = {level}\n    gun.arm()\n    go_to({level})\n")
-        self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
+        self.no_picture()
         if place:
             self.change("walk", "    place = level.begin_at + vec3(0, 0, 1)\n", f"    place = vec3{place}\n")
             self.change("main", "        monsters.go(step)\n", "")
@@ -304,7 +307,7 @@ def is_named(int f, text what) -> bool { return part(names, facts.f.known_as, fa
         path.write_text(path.read_text() + "\ndef forget() {\n    owns = 1\n    ammo.0 = 0\n    ammo.1 = 0\n    ammo.2 = 0\n}\n")
         self.change("main", "    when frames > 1500 { walk.starve() }\n", "    when frames > 1500 {\n        walk.starve()\n        gun.forget()\n    }\n")
         self.change("main", "    score = sight.middle\n", "    score = was * 1000000 + left_1 * 1000 + count(items.all)\n")
-        self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
+        self.no_picture()
         self.change("main", "        monsters.go(step)\n", "")
         self.change("main", "    which = 0\n    gun.arm()\n    go_to(0)\n", "    which = 1\n    gun.arm()\n    go_to(1)\n")
         said = int(self.run_it("takes", 6000)[0])
@@ -331,7 +334,7 @@ def is_named(int f, text what) -> bool { return part(names, facts.f.known_as, fa
     def test_monsters_hit_each_other(self):
         """One hit from another kind, and they fight until one is dead. Nobody touches you: you are not even there"""
         self.change("main", "    ticks   = int\n", "    ticks   = int\n    begun = int\n")
-        self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
+        self.no_picture()
         self.change("main", "    which = 0\n    gun.arm()\n    go_to(0)\n", "    which = 1\n    gun.arm()\n    go_to(1)\n")
         self.change("main", "    score = sight.middle\n", """    walk.visit(vec3(5000, 5000, 5000))
     when begun == 0 { begun = alive }
@@ -374,7 +377,7 @@ def is_named(int f, text what) -> bool { return part(names, facts.f.known_as, fa
         self.change("main", "    score = sight.middle\n", "    score = alive * 100000 + hurt\n")
         self.change("main", "    when triggers.is_done {\n", "    when triggers.is_done and frames < 0 {\n")         # stay here
         self.change("main", " or not bot.is_on and walk.lives != lives {", " {")        # who dies goes on in the same level
-        self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
+        self.no_picture()
         self.change("main", "    which = 0\n    gun.arm()\n    go_to(0)\n", "    which = 1\n    gun.arm()\n    go_to(1)\n")
 
     def test_plexi_in_plexi(self):
@@ -405,9 +408,9 @@ def is_named(int f, text what) -> bool { return part(names, facts.f.known_as, fa
 
     def test_a_bot_finishes_levels(self):
         """It finds its own way: keys, buttons, lifts, water and jumps. If a door, a lift or a trigger stops working, it does not get there any more."""
-        plays = {0: 1, 1: 8, 2: 8, 3: 16, 4: 8, 5: 90, 6: 25, 7: 10}          # minutes of the game, at most. In 8 it dies in a hall that stays shut
+        plays = {0: 1, 1: 8, 2: 15, 3: 16, 4: 8, 5: 90, 6: 25, 7: 10}          # minutes of the game, at most. In 8 it dies in a hall that stays shut
         self.change("main", "    ticks   = int\n", "    ticks   = int\n    ends = int\n")
-        self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
+        self.no_picture()
         self.change("main", "    when triggers.is_done {\n", "    when triggers.is_done and ends == 0 {\n        ends = ticks\n        bot.turn_on(false)\n    }\n    when false {\n")
         self.change("main", "    score = sight.middle\n", "    score = ends\n")
         main = (self.home / "main.plexi").read_text()
@@ -415,6 +418,55 @@ def is_named(int f, text what) -> bool { return part(names, facts.f.known_as, fa
             with self.subTest(level=level):
                 (self.home / "main.plexi").write_text(main.replace("    which = 0\n    gun.arm()\n    go_to(0)\n", f"    which = {level}\n    gun.arm()\n    go_to({level})\n    bot.turn_on(true)\n"))
                 self.assertGreater(int(self.run_it(f"bot{level}", minutes * 3600)[0]), 0)
+
+    def test_shadows(self):
+        """Somebody stands on a floor with a lamp above it. In the new look some of the floor gets darker, but not much of the picture.
+        And a shot makes it lighter. On the cores and on the GPU it is the same picture."""
+        main = """
+def stand_near() {
+    best = 0.0
+    spot = walk.place
+    goal = walk.place
+    in order monsters.all as it {
+        much = 0.0
+        in order glow.all as l { when ray.sees(it.place, l.place) {
+            g = glow.given_by(l, it.place, vec3(0, 0, 1))
+            when g > much { much = g }
+        } }
+        p = it.place + vec3(150, 0, 30)
+        when much > best and walk.is_free(p) and ray.sees(p, it.place) {
+            best = much
+            spot = p
+            goal = it.place
+        }
+    }
+    walk.visit(spot)
+    walk.steer(goal - spot, false, SHOOTS, goal - vec3(0, 0, 10), 0)
+}
+def bright_as() -> int {
+    n = 0.0
+    in order sight.screen as x {
+        k = as_int(x)
+        n = n + level.colors.k.y
+    }
+    return as_int(n * 100)
+}
+"""
+        self.change("main", "    which = 0\n    gun.arm()\n    go_to(0)\n", "    which = 1\n    gun.arm()\n    go_to(1)\n")
+        self.change("main", "    score = sight.middle\n", "    score = bright_as()\n")
+        self.change("main", "    walk.listen()\n", "    stand_near()\n")
+        self.change("main", "        monsters.go(step)\n", "")
+        text, look = (self.home / "main.plexi").read_text() + main, (self.home / "glow.plexi").read_text()
+        found = {}
+        for name, is_new, shoots in (("new", True, False), ("old", False, False), ("shot", True, True)):
+            (self.home / "glow.plexi").write_text(look if is_new else look.replace("bool(true)", "bool(false)"))
+            (self.home / "main.plexi").write_text(text.replace("SHOOTS", "true" if shoots else "false"))
+            found[name] = int(self.run_it("shadows", 3, "-DPLEXI_GPU=0")[0])
+            if sys.platform == "darwin":
+                self.assertEqual(int(self.run_it("shadows_too", 3, "-DPLEXI_GPU=1")[0]), found[name], name)
+        self.assertLess(found["new"], found["old"] * 0.999)
+        self.assertGreater(found["new"], found["old"] * 0.7)
+        self.assertGreater(found["shot"], found["new"] * 1.02)
 
     def test_every_way_the_same(self):
         self.roam(20)

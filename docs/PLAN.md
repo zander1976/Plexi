@@ -21,7 +21,7 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [x] 13b. Sound, things to pick up, six weapons, armor, keys, and monsters that open doors
 - [x] 13d. Water, slime and lava, trains, torches, traps, and lights that flicker or switch. Who dies can open a door, so the last level has an end
 - [x] 13c. Our own compiler writes SPIR-V, and with Vulkan everything is the same to the last bit, Quake too: `./plexi test vulkan`
-- [ ] 13k. A modern Quake, when the old one is done. The old look stays, as a choice. In this order: shadows from rays, light that bounces once, bumps and shine on walls (made from the pictures that are there), water that mirrors, fog and rain, better models
+- [ ] 13k. A modern Quake, when the old one is done. The old look stays, as a choice. Done: shadows from rays, soft and with the real shape (`glow.plexi`), and light from shots and explosions. M is the old look. Still to do, in this order: water that mirrors, fog, light that bounces once, bumps and shine on walls (made from the pictures that are there), rain, better models
 - [ ] 13e. Show the picture with Vulkan too, a computer with its own card, and then DirectX 12. How is in [GRAPHICS.md](GRAPHICS.md)
 - [x] 14. A layout for a *file*: say once how the bytes lie, and read, write and check it. In both compilers. `examples/quake` uses it, and our own compiler builds that game too
 - [x] 13f. Our own compiler uses all cores for `each`
@@ -37,7 +37,7 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [x] 18. A bot that plays a level of Quake from beginning to end: eight of the nine
 - [x] 18b. When you die, the level begins again, as in Quake. A bot may stay in the same one while it finds something to do, and then it begins again too. Buttons that you have to shoot, and an axe for when nothing is left. The bot knows both
 - [x] 13l. The lightning gun, and monsters that hit each other. The fish of level 5 wait: LibreQuake has no picture of one yet
-- [ ] 18c. A bot that fights well enough for level 8. It does not step aside when somebody shoots
+- [ ] 18c. A bot that fights well enough for level 8. It steps aside now, stands still to shoot, and fetches health and shots when it needs them. That gives 43 deaths in 42 levels where it was 53, so not much: it could be luck. In level 8 it gets from 81 monsters down to 7, and then it dies in the hall. It begins there with 25 shots, and who comes from the level before has all guns
 - [ ] 19. Go back in time, for more players over a bad network
 - [ ] 20. Our language in the middle to CUDA. It needs a computer with an NVIDIA card to test it
 - [ ] 21. Neural networks: a bigger model than `examples/writer`, against PyTorch and MLX on the same computer

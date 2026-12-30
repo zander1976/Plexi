@@ -107,6 +107,23 @@ def light_below(vec3 place) -> float {
     return light + 24
 }
 
+def body_of(monster it, int i) -> actor {
+    row = it.breed * 5 + it.does
+    part_done = as_float(rest(main.ticks + i, monsters.think_every)) / as_float(monsters.think_every)
+    t = space.rest_of(it.turn)
+    c = space.cosine(t)
+    s = space.sine(t)
+    return actor(it.breed, monsters.pictures.row.first + it.moment, it.before + (it.place - it.before) * part_done, vec3(c, s, 0), vec3(-s, c, 0), vec3(0, 0, 1), light_below(it.place))
+}
+def thing_of(item it) -> actor {
+    w = it.what
+    t = space.rest_of(as_float(main.ticks) / 260)                       // it turns, so you see it from far
+    when items.goods.w.is_box { t = 0.0 }
+    c = space.cosine(t)
+    s = space.sine(t)
+    return actor(items.goods.w.shape, 0, it.place, vec3(c, s, 0), vec3(-s, c, 0), vec3(0, 0, 1), light_below(items.middle_of(it) + vec3(0, 0, 8)))
+}
+
 // Everybody that could be on the screen
 def cast(vec3 eye, vec3 ahead) {
     clear actors
@@ -114,12 +131,7 @@ def cast(vec3 eye, vec3 ahead) {
         apart = it.place - eye
         far = space.along(apart, ahead)
         when far > -60 and space.length(apart) < 2500 and far > space.length(apart) * 0.4 - 100 and count(actors) < 60 {
-            row = it.breed * 5 + it.does
-            part_done = as_float(rest(main.ticks + i, monsters.think_every)) / as_float(monsters.think_every)
-            t = space.rest_of(it.turn)
-            c = space.cosine(t)
-            s = space.sine(t)
-            add actor(it.breed, monsters.pictures.row.first + it.moment, it.before + (it.place - it.before) * part_done, vec3(c, s, 0), vec3(-s, c, 0), vec3(0, 0, 1), light_below(it.place)) to actors
+            add body_of(it, i) to actors
         }
     }
     in order gun.flying as it {
@@ -136,12 +148,7 @@ def cast(vec3 eye, vec3 ahead) {
         apart = it.place - eye
         far = space.along(apart, ahead)
         when far > -40 and space.length(apart) < 1500 and far > space.length(apart) * 0.4 - 60 and count(actors) < 140 {
-            w = it.what
-            t = space.rest_of(as_float(main.ticks) / 260)                       // it turns, so you see it from far
-            when items.goods.w.is_box { t = 0.0 }
-            c = space.cosine(t)
-            s = space.sine(t)
-            add actor(items.goods.w.shape, 0, it.place, vec3(c, s, 0), vec3(-s, c, 0), vec3(0, 0, 1), light_below(items.middle_of(it) + vec3(0, 0, 8))) to actors
+            add thing_of(it) to actors
         }
     }
     in order lamps.torches as it at i {
@@ -213,7 +220,7 @@ def flattened(int who, int which, vec3 eye, vec3 right, vec3 up, vec3 ahead) -> 
         // Light comes a bit from above and from the side, so you see its shape
         flat_way = space.way(space.across(b - a, c - a))
         shine = flat_way.y * 0.35 + flat_way.x * 0.2
-        out.light = actors.who.light * (0.85 - shine)
+        out.light = (actors.who.light + glow.at_somebody(actors.who.place)) * (0.85 - shine)
         out.skin = t.skin
         out.wide = t.wide
         out.high = t.high
@@ -321,7 +328,7 @@ def thing_at(float x, float y, int at, float wall_near) -> painted {
     return best
 }
 
-def color_of(hit seen, vec3 eye, vec3 way, float time, float fine) -> int {
+def color_of(hit seen, vec3 eye, vec3 way, float time, float fine, int dot_of) -> int {
     color = 0
     when seen.wall >= 0 {
         which = seen.wall
@@ -336,7 +343,13 @@ def color_of(hit seen, vec3 eye, vec3 way, float time, float fine) -> int {
             when p.looks == level.looks_sky { color = sky(p, way, time) }
             otherwise {
                 light = 255.0
-                when p.looks == level.looks_plain { light = light_at(seen.wall, u, v) }
+                when p.looks == level.looks_plain {
+                    side = space.way(seen.normal)
+                    when space.along(side, way) > 0 { side = -side }
+                    there = eye + way * seen.far + side
+                    light = light_at(seen.wall, u, v)
+                    light = most_of(light - glow.missing(there, side, dot_of), light * 0.3) + glow.extra(there, side)
+                }
                 when p.looks == level.looks_wet {
                     old = u
                     u = u + space.sine(space.rest_of((v * 0.125 + time) * 0.159155)) * 8
@@ -417,7 +430,7 @@ def draw(float time) {
         seen = ray.look(eye, way)
         thing = thing_at(h, k, as_int(k) / tile * tiles_across + as_int(h) / tile, 1 / seen.far)
         color = thing.color
-        when color < 0 { color = color_of(seen, eye, way, time, fine) }
+        when color < 0 { color = color_of(seen, eye, way, time, fine, i) }
         dot = as_byte(color)
     }
     seen = ray.look(eye, ahead)

@@ -1,0 +1,287 @@
+// Light that Quake worked out before you came, and light that moves. Press M for the old look or the new one.
+//
+// The walls have their light from a program that ran for minutes in 1996. So nobody who walks by has a shadow. In the new look we ask rays. For everybody who is close it is
+// known which lamps shine on them most. A dot on a wall that has somebody between itself and such a lamp loses the light of that lamp, and nothing else. The triangles are the
+// real ones, so a dog has the shadow of a dog.
+//
+// And what goes bang is a lamp for a moment. The old look has that too, as in Quake: it is brighter close by, also behind a wall. In the new look the light has to get there.
+
+constant most_blockers = 40
+constant most_solids   = 24000
+constant round         = 7.0                // a lamp is not a point, so a shadow is soft. Every dot asks another place in it
+constant far_away      = 20000.0            // the sun
+constant close         = 900.0              // who is further away than this from you has no shadow
+
+layout lamp {                               // one that is always there
+    vec3  place
+    float bright
+    float fades                             // so much for each step away
+    vec3  aims                              // all zero: to all sides
+    int   shine                             // which number in lamps.shines
+}
+layout glow {
+    vec3  place
+    float reach
+}
+layout blocker {                            // a ball around somebody, and the triangles in it
+    vec3  middle
+    float size
+    int   first
+    int   pieces
+}
+layout shade {                              // this one is in the light of that lamp
+    int   who
+    int   from
+}
+layout solid {                              // a triangle: a corner, and from there to the two others
+    vec3 corner
+    vec3 one
+    vec3 two
+}
+
+memory {
+    is_new   = bool(true)
+    all      = room for 1000 lamp
+    glows    = room for 24 glow
+    blockers = room for 40 blocker
+    bodies   = room for 40 actor            // the same ones
+    shades   = room for 120 shade           // those of one lamp are behind each other
+    spares   = room for 120 shade
+    whose    = room for 24000 one_three, packed by field, on gpu
+    solids   = 24000 solid, packed by field, on gpu
+}
+
+def turn_new(bool on) { is_new = on }
+
+def begin() {
+    clear all
+    in order level.facts as f {
+        when f.sun > 0 {
+            way = vec3(0, 0, -1)
+            when f.turns.x != 0 or f.turns.y != 0 { way = along_mangle(f.turns) }
+            add lamp(-way * far_away, far_away * 2, f.sun, vec3(0, 0, 0), 0) to all
+        }
+        when level.begins_with(f, "light") {
+            bright = f.light
+            when bright == 0 { bright = 300 }
+            fades = f.wait
+            when fades == 0 { fades = 1 }
+            aims = vec3(0, 0, 0)
+            when f.turns.x != 0 or f.turns.y != 0 { aims = along_mangle(f.turns) }
+            when bright > 0 and bright < far_away { add lamp(f.place, bright, fades, aims, f.lamp) to all }
+        }
+    }
+}
+
+// "45 -65 0": so far around, and so far up
+def along_mangle(vec3 turns) -> vec3 {
+    a = space.rest_of(turns.x / 360)
+    b = space.rest_of(turns.y / 360)
+    return vec3(space.cosine(a) * space.cosine(b), space.sine(a) * space.cosine(b), space.sine(b))
+}
+
+// How much light does this lamp give to a wall here that looks that way? As in the program that made the light of the level
+def given_by(lamp l, vec3 here, vec3 normal) -> float {
+    to = l.place - here
+    far = space.length(to) + 0.01
+    straight = space.along(to, normal) / far
+    out = 0.0
+    when l.bright > far_away and straight > 0 { out = l.fades * (0.5 + 0.5 * straight) * 0.5 }          // the sun does not get weaker
+    when l.bright < far_away and straight > 0 { out = (l.bright - far * l.fades) * (0.5 + 0.5 * straight) * 0.5 }
+    when l.aims.x != 0 or l.aims.y != 0 or l.aims.z != 0 { when space.along(l.aims, to) > -0.94 * far { out = 0 } }
+    when out < 0 { out = 0 }
+    k = l.shine
+    return out * lamps.shines.k
+}
+
+// Is there nothing in between? The sun comes through the sky, and that is a wall with clouds on it
+def gets_to(lamp l, vec3 here) -> bool {
+    way = l.place - here
+    seen = ray.look(here, way)
+    out = seen.far >= 1
+    when l.bright > far_away and seen.wall >= 0 {
+        w = seen.wall
+        p = level.walls.w.picture
+        out = level.pictures.p.looks == level.looks_sky
+    }
+    return out
+}
+
+// Everybody who can have a shadow, and what glows now
+def look_around(vec3 eye, vec3 ahead) {
+    clear glows
+    when gun.kick < 0.1 and gun.shot > 0 and gun.holds != gun.axe and walk.life > 0 { add glow(eye + ahead * 24, 230) to glows }
+    in order gun.flying as it where it.kind == gun.rocket or it.kind == gun.lava { when count(glows) < 12 { add glow(it.place, 200) to glows } }
+    in order gun.blasts as it { when count(glows) < 20 { add glow(it.place + vec3(0, 0, 10), 350 - it.old * 550) to glows } }
+    in order gun.bolts as it { when count(glows) < 23 {
+        add glow(it.from + ahead * 30, 200) to glows
+        add glow(it.to - space.way(it.to - it.from) * 12, 220) to glows
+    } }
+    clear blockers
+    clear bodies
+    clear shades
+    when is_new {
+        in order monsters.all as it at i where space.length(it.place - eye) < close { when count(bodies) < most_blockers - 10 { add sight.body_of(it, i) to bodies } }
+        in order items.all as it where space.length(it.place - eye) < close * 0.6 { when count(bodies) < most_blockers { add sight.thing_of(it) to bodies } }
+        make_solid()
+        find_lamps()
+    }
+}
+
+def corner_of(int who, int corner) -> vec3 {
+    a = bodies.who
+    p = models.corner_at(a.shape, a.frame, corner)
+    return a.place + a.ahead * p.x + a.left * p.y + a.up * p.z
+}
+
+def make_solid() {
+    clear whose
+    in order bodies as a at i {
+        s = a.shape
+        first = models.shapes.s.first
+        m = blocker(a.place, 0, count(whose), models.shapes.s.triangles)
+        low = vec3(9999, 9999, 9999)
+        high = -low
+        count k below models.shapes.s.corners {
+            p = corner_of(i, k)
+            low = vec3(sight.least_of(low.x, p.x), sight.least_of(low.y, p.y), sight.least_of(low.z, p.z))
+            high = vec3(sight.most_of(high.x, p.x), sight.most_of(high.y, p.y), sight.most_of(high.z, p.z))
+        }
+        m.middle = (low + high) * 0.5
+        m.size = space.length(high - low) * 0.5
+        when count(whose) + m.pieces > most_solids { m.pieces = 0 }
+        count k below m.pieces { add one_three(i, first + k) to whose }
+        add m to blockers
+    }
+    n = count(whose)
+    each solids as x at i where i < n {
+        who = whose.i.whose
+        p = whose.i.piece
+        t = models.threes.p
+        a = corner_of(who, t.a)
+        corner = a
+        one = corner_of(who, t.b) - a
+        two = corner_of(who, t.c) - a
+    }
+}
+
+// For each of them the three lamps that shine on it most
+def find_lamps() {
+    clear spares
+    in order blockers as b at i {
+        first = -1
+        second = -1
+        third = -1
+        much_1 = 12.0
+        much_2 = 12.0
+        much_3 = 12.0
+        in order all as l at k {
+            much = given_by(l, b.middle, space.way(l.place - b.middle))
+            when much > much_3 { when gets_to(l, b.middle) {
+                choose {
+                    when much > much_1 {
+                        third = second
+                        much_3 = much_2
+                        second = first
+                        much_2 = much_1
+                        first = k
+                        much_1 = much
+                    }
+                    when much > much_2 {
+                        third = second
+                        much_3 = much_2
+                        second = k
+                        much_2 = much
+                    }
+                    otherwise {
+                        third = k
+                        much_3 = much
+                    }
+                }
+            } }
+        }
+        when first >= 0 { add shade(i, first) to spares }
+        when second >= 0 { add shade(i, second) to spares }
+        when third >= 0 { add shade(i, third) to spares }
+    }
+    in order all as l at k { in order spares as s where from == k { add s to shades } }
+}
+
+// Does the line from here, that way, go through one of its triangles? Moller and Trumbore found this in 1997
+def is_hit(blocker b, vec3 here, vec3 to) -> bool {
+    found = false
+    count k below b.pieces { when not found {
+        i = b.first + k
+        s = solids.i
+        p = space.across(to, s.two)
+        size = space.along(s.one, p)
+        when size > 0.0001 or size < -0.0001 {
+            apart = here - s.corner
+            u = space.along(apart, p) / size
+            q = space.across(apart, s.one)
+            v = space.along(to, q) / size
+            t = space.along(s.two, q) / size
+            when u >= 0 and v >= 0 and u + v <= 1 and t > 0.002 and t < 1 { found = true }
+        }
+    } }
+    return found
+}
+
+// How much light is missing here, because somebody stands in it?
+def missing(vec3 here, vec3 normal, int dot) -> float {
+    out = 0.0
+    aside = vec3(luck(dot, 1) - 0.5, luck(dot, 2) - 0.5, luck(dot, 3) - 0.5) * (round * 2)
+    done = -1                                   // two in the light of one lamp take it away once
+    in order shades as s where from != done {
+        w = s.who
+        b = blockers.w
+        n = s.from
+        to = all.n.place - here + aside
+        when all.n.bright > far_away { to = to + aside * 20 }
+        t = space.along(b.middle - here, to) / space.along(to, to)
+        when t > 0 and t < 1 { when space.length(here + to * t - b.middle) < b.size {
+            much = given_by(all.n, here, normal)
+            when much > 1 { when is_hit(b, here, to) { when gets_to(all.n, here) {
+                out = out + much
+                done = n
+            } } }
+        } }
+    }
+    return out
+}
+
+// And how much more is there, because something goes bang?
+def extra(vec3 here, vec3 normal) -> float {
+    out = 0.0
+    in order glows as g {
+        to = g.place - here
+        far = space.length(to) + 0.01
+        when far < g.reach {
+            much = g.reach - far
+            when is_new {
+                straight = space.along(to, normal) / far
+                much = much * (0.3 + 0.9 * straight)
+                when much > 0 { when not ray.sees(here, g.place) or is_behind(here, to) { much = 0 } }
+            }
+            when much > 0 { out = out + much }
+        }
+    }
+    return out
+}
+// The same for somebody, and roughly
+def at_somebody(vec3 here) -> float {
+    out = 0.0
+    in order glows as g {
+        far = space.length(g.place - here)
+        when far < g.reach { out = out + (g.reach - far) * 0.7 }
+    }
+    return out
+}
+def is_behind(vec3 here, vec3 to) -> bool {
+    found = false
+    in order blockers as b { when not found {
+        t = space.along(b.middle - here, to) / space.along(to, to)
+        when t > 0 and t < 1 { when space.length(here + to * t - b.middle) < b.size { found = is_hit(b, here, to) } }
+    } }
+    return found
+}

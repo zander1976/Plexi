@@ -38,7 +38,7 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 |---|---|---|
 | `examples/lexer.plexi` | letters to words. It was there already, and did not have to change | 242 |
 | `selfhost/in_files.plexi` | file layouts to ordinary words, before the next one sees them | about 870 |
-| `selfhost/touching.plexi` | who touches whom: it writes the search in Plexi, for each memory that asks | about 280 |
+| `selfhost/touching.plexi` | who touches whom: it writes the search in Plexi, for each memory that asks | about 410 |
 | `selfhost/clock.plexi` | the steps, the turns and `ticks` that every game needs | about 170 |
 | `selfhost/compile.plexi` | words to our language in the middle | about 6,190 |
 | `selfhost/stories.plexi` | functions that take time: a row for each that runs, and a function that moves it on | about 700 |
@@ -69,14 +69,15 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 
 - **All examples** that are games can be built with it now, also `pong` and `crates`, and give the same numbers. The ten thousand crates were ten times slower than with the Python compiler: who touches whom was found one after the other.
   Now everybody looks around at the same moment and writes down the first twelve in its own row, and from then on nobody writes any more, so pushing can be shared too. A frame went from about 21 to 4.6 ms. With the Python compiler it is about 2.5.
-  That was measured roughly, while other programs were running.
+- **`near by`** gets squares too now. 10,000 fireflies that each look for the nearest one of another color went from 3.1 to 0.27 ms, and with the Python compiler it is 0.22.
+  All of this was measured roughly, while other programs were running. Six other games were about as fast with both, or a bit faster with this one.
 
 - As WebAssembly, in the jsc of this Mac, the same sorting takes 5.4 ms, and the way to the beer 4.1. So that is two to three times slower than C.
   It was four times slower at first. Two things did that: a question before each read was a call of a function, and so was every division. Dividing by 8 is a shift now, that rounds down just like Plexi.
 
 ## What it cannot do yet
 
-- **It looks at everyone.** `named by` and `near by` are true, but it does not use them to find things faster. `touching` does have a search with cells.
+- `named by` is true, but it looks at everyone to find the one with that name. `near by` and `touching` do have a search with squares. For `near by` that is only inside `each`, for memory of the same file.
 - `save everything` makes a file that both can read, but this one only loads a file of exactly the same program. Python also takes one where fields were added or are gone.
 - No live editing, no tape and no reports: those are made of what Python writes.
 - `in order ... nearest` inside `each`, and a wrong program where a file announces something outside its turn, which it does not notice.
@@ -104,6 +105,6 @@ everything below it, C, WebAssembly and two slow machines, had it at once.
 ## Next
 
 1. Many cores: `each` first, because the middle says already which rows can happen at once.
-2. Use `named by` and `near by` to find things.
+2. Use `named by` to find things.
 3. The words of what is wrong, the same as in Python, with a ^^^ under it. Then the editor can use this one.
 4. Only then can Python go.

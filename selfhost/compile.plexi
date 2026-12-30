@@ -315,6 +315,7 @@ memory {
     turn_lists = room for 1000 turn_list
     meetings  = room for 500 meeting
     uses      = room for 60000 use
+    in_squares = room for 200 int           // memory that has its squares, for who looks for the nearest in this each
     turns     = room for 200 int            // the functions that run together
     ways      = room for 5000 way_to_run
     awkwards  = room for 1000 awkward
@@ -2940,8 +2941,13 @@ def begin_find() {
     found = row + 1
     best = row + 2
     my.steps = best
+    nearest = -1
+    when my.each_group >= 0 and g >= 0 { when is_ready(g) { nearest = nearest_behind(my.at) } }
     say_register(row)
-    say("mov 0")
+    choose {
+        when nearest >= 0 { say("mov -1") }
+        otherwise { say("mov 0") }
+    }
     end_row()
     say_register(found)
     say("mov -1")
@@ -2950,7 +2956,21 @@ def begin_find() {
     say("mov 0")
     end_row()
     open(block_last, 0, missing, end, 0)
-    rows_left(row, g, "unless", missing)
+    tour = my.steps + 1
+    choose {
+        when nearest >= 0 {
+            begin_tour(nearest)
+            next_on_tour(g, row, tour)
+            my.steps = my.steps + 1
+            say_register(my.steps)
+            say("lt %")
+            say_number(row)
+            say(" 0")
+            end_row()
+            jump_if(my.steps, missing)
+        }
+        otherwise { rows_left(row, g, "unless", missing) }
+    }
     put_label(top)
     start = tokens.item.start
     length = tokens.item.length
@@ -2991,6 +3011,13 @@ def begin_find() {
             say(" %")
             say_number(far + 2)
             end_row()
+            when nearest >= 0 {                                 // they do not come in order, and of two that are as far the first one counts
+                my.steps = far + 7
+                say_step(far + 4, "eqf", far, best)
+                say_step(far + 5, "lt", row, found)
+                say_step(far + 6, "both", far + 4, far + 5)
+                say_step(far + 3, "either", far + 3, far + 6)
+            }
             say("    unless %")
             say_number(far + 3)
             say(" go ")
@@ -3008,8 +3035,21 @@ def begin_find() {
         otherwise { go(is_found) }
     }
     put_label(after)
-    one_more(row)
-    rows_left(row, g, "if", top)
+    choose {
+        when nearest >= 0 {
+            next_on_tour(g, row, tour)
+            my.steps = my.steps + 1
+            say_register(my.steps)
+            say("le 0 %")
+            say_number(row)
+            end_row()
+            jump_if(my.steps, top)
+        }
+        otherwise {
+            one_more(row)
+            rows_left(row, g, "if", top)
+        }
+    }
     when has_nearest {
         my.steps = my.steps + 1
         say_register(my.steps)
@@ -3034,6 +3074,84 @@ def begin_find() {
         put_label(is_found)
     }
     expect("{")
+}
+
+// A walk through the squares: which ring, where on it, from which place (3), and how far it goes. -1: as far as there is somebody
+def begin_tour(int nearest) {
+    tour = my.steps + 1
+    my.steps = my.steps + 6
+    say_register(tour)
+    say("mov 0")
+    end_row()
+    say_register(tour + 1)
+    say("mov -1")
+    end_row()
+    back = my.at
+    my.at = nearest + 2
+    expression()
+    fit(0, type_vec3)
+    count k below 3 {
+        say_register(tour + 2 + k)
+        say("mov ")
+        say_value(0, k)
+        end_row()
+    }
+    choose {
+        when is_here("within") {
+            forward()
+            expression()
+            fit(0, type_float)
+            say_register(tour + 5)
+            say("mov ")
+            say_value(0, 0)
+        }
+        otherwise {
+            say_register(tour + 5)
+            say("mov -1.0")
+        }
+    }
+    end_row()
+    my.values = 0
+    my.at = back
+}
+
+// %row %ring %side = call touch_step_flies %row %ring %side  %x %y %z  %limit %best %found
+def next_on_tour(int g, int row, int tour) {
+    find_touch("touch_step_", g)
+    f = my.touch
+    when f >= 0 {
+        when my.mode == alone { add call_made(my.function, f) to calls }
+        say("    %")
+        say_number(row)
+        say(" %")
+        say_number(tour)
+        say(" %")
+        say_number(tour + 1)
+        say(" = call ")
+        say_function(f)
+        say(" %")
+        say_number(row)
+        count k below 6 {
+            say(" %")
+            say_number(tour + k)
+        }
+        say(" %")
+        say_number(row + 2)
+        say(" %")
+        say_number(row + 1)
+        end_row()
+    }
+}
+
+// %7 = both %5 %6
+def say_step(int step, text op, int a, int b) {
+    say_register(step)
+    say(op)
+    say(" %")
+    say_number(a)
+    say(" %")
+    say_number(b)
+    end_row()
 }
 
 // i = mov %5
@@ -3379,7 +3497,8 @@ def do_touch(text job, int g) {
     find_touch(job, g)
     f = my.touch
     when f >= 0 {
-        will_resize(touches_of(g))
+        w = touches_of(g)
+        when w >= 0 { will_resize(w) }
         when my.mode == alone { add call_made(my.function, f) to calls }
         say("    call ")
         say_function(f)
@@ -3901,6 +4020,45 @@ def say_most(int g) {
     }
 }
 
+// Who looks for the nearest one in this each, and in which memory? That gets its squares now, because while all are busy nobody can make them.
+// See selfhost/touching.plexi. Only for memory of this file: what belongs to others can be changing at this moment
+def make_ready() {
+    clear in_squares
+    t = my.at
+    open = 0
+    is_done = false
+    repeat until is_done {
+        when is_word_at(t, "{") { open = open + 1 }
+        when is_word_at(t, "}") { open = open - 1 }
+        n = t + 1
+        when is_word_at(t, "find") and tokens.n.kind == kind_name {
+            g = group_in(my.file, tokens.n.start, tokens.n.length)
+            when g >= 0 { when can_be_near(g) and nearest_behind(t) >= 0 and not is_ready(g) {
+                add g to in_squares
+                do_touch("touch_ready_", g)
+            } }
+        }
+        t = t + 1
+        is_done = t >= count(tokens) - 1 or open == 0 and is_word_at(t - 1, "}") or tokens.t.kind == kind_end
+    }
+}
+def is_ready(int g) -> bool {
+    found = false
+    in order in_squares as one { when one == g { found = true } }
+    return found
+}
+def can_be_near(int g) -> bool { return groups.g.near_length > 0 and not groups.g.is_single and groups.g.file == my.file }
+
+// find flies as other where color == wanted nearest to place {        The word `nearest`, if `to` comes behind it. -1: there is none
+def nearest_behind(int t) -> int {
+    found = -1
+    repeat until found >= 0 or is_word_at(t, "{") or t >= count(tokens) - 2 {
+        t = t + 1
+        when is_word_at(t, "nearest") and is_word_at(t + 1, "to") { found = t }
+    }
+    return found
+}
+
 // each map as me at i where me.far > 3 { far = 3 }
 // Everybody sees all others as they were. So what is new is kept apart, and put back when all are done.
 def begin_each() {
@@ -3930,6 +4088,7 @@ def begin_each() {
         place = my.at
         forward()
     }
+    make_ready()
     new_labels(2)
     after = my.labels - 1
     end = my.labels

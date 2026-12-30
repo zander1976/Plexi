@@ -703,6 +703,11 @@ def start() {
 """
 
 TOUCH = """// Who touches whom: flat things and solid ones, and some that are much bigger than the rest
+constant biggest = 3
+constant cell = 4
+constant mine = 5
+constant found = 6
+constant gap = 7
 layout thing { vec3 place
     vec3 half
     vec3 push
@@ -1033,6 +1038,65 @@ def start() {
 """
 
 
+SQUARES = """// Who is the nearest one, asked inside each. All of these have to be the same as when it looks at everyone
+// Names that the compiler could use itself in what it adds
+constant size  = 3
+constant low   = 4
+constant best  = 5
+constant many  = 6
+constant now   = 7
+constant ring  = 8
+layout fly {
+    vec3 place
+    int  color
+    int  friend
+    int  close
+    int  other
+}
+memory {
+    flies = room for 700 fly, near by place and color
+    spots = 90 vec3
+    whose = 90 int
+    out   = room for 90000 byte
+}
+def write(int n) { add n as int to out }
+def look() {
+    each flies as me at i {
+        find flies as it at k where color == 2 nearest to me.place { friend = k } otherwise { friend = -1 }
+        find flies as it at k where k != i nearest to me.place within 6 { close = k } otherwise { close = -2 }
+        find flies as it at k where k != i and it.color == me.color + 5 nearest to me.place * 1.5 { other = k } otherwise { other = -3 }
+    }
+    each whose as who at i { find flies as it at k where color != 1 nearest to spots.i within as_float(i) - 3 { who = k } otherwise { who = -1 } }
+    in order flies as it { write(it.friend * 1000000 + it.close * 1000 + it.other) }
+    in order whose as who { write(who) }
+}
+def start() {
+    each spots as spot at i { spot = vec3(luck(i, 1) * 300 - 100, luck(i, 2) * 300 - 100, luck(i, 3) * 9) }
+    look()
+    count i below 30 { add fly(vec3(luck(i, 4) * 40, luck(i, 5) * 40, 0), rest(i, 4), 0, 0, 0) to flies }
+    look()
+    // On whole numbers, so many are as far
+    count i below 400 { add fly(vec3(as_float(as_int(luck(i, 6) * 25)), as_float(as_int(luck(i, 7) * 90)), as_float(rest(i, 2))), rest(i, 7), 0, 0, 0) to flies }
+    look()
+    // One far away, so nearly all are in one square
+    flies.7.place = vec3(90000, 5, 0)
+    look()
+    // All on a line, then all on one spot
+    flies.place = vec3(flies.place.x, 3, 0)
+    look()
+    flies.place = vec3(1, 1, 1)
+    look()
+    flies.place = vec3(luck(flies.color, flies.friend) * 50, luck(flies.friend, flies.color) * 70, 2)
+    flies.9.place.x = 0.0 / flies.9.place.z * 0.0
+    flies.9.place.y = 1 / (flies.9.place.z - 2)
+    flies.11.place.x = flies.9.place.y - flies.9.place.y
+    look()
+    remove flies where color == 2
+    look()
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
 EQUATIONS = """use matrix
 memory {
     out = 400 float
@@ -1207,6 +1271,10 @@ class SelfHost(unittest.TestCase):
 
     def test_names_and_who_is_near(self):
         self.assertGreater(len(self.everywhere(NEAR)), 200)
+
+    def test_squares(self):
+        """near by: the nearest one is found in squares, and it is the one that you find when you look at everyone"""
+        self.assertGreater(len(self.everywhere(SQUARES)), 10000)
 
     def test_a_chart(self):
         """packages/chart: a picture with many numbers in it, the same to the last letter"""

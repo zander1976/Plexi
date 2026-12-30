@@ -26,7 +26,8 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [x] 13f. Our own compiler uses all cores for `each`
 - [x] 13g. And for `together`: files that run at the same moment
 - [x] 13h. Our own compiler finds who touches whom on all cores, and builds `pong` and `crates` too
-- [ ] 13i. `named by` and `near by` find things faster there too. Now it looks at everyone
+- [x] 13i. `near by` finds things faster there too, with squares
+- [ ] 13j. And `named by`. Now it looks at everyone
 - [ ] 14b. Our own formats, that go from disk to memory without reading them one by one
 - [x] 14c. Plexi in an editor: `./plexi server`, and an extension for Zed. The whole language, because it asks the compiler
 - [ ] 15. Save, and it runs: only compile the function that changed, to our language in the middle, and let the slow machine take over at once

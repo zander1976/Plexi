@@ -5,7 +5,8 @@
 // The world is cut in cells as big as the biggest thing, so whatever touches a thing is in its own cell or one next to it. Few cells are
 // enough: far apart places share the same ones, like a wallpaper that repeats. Things much bigger than the rest, like walls, are looked at by everybody.
 
-// @ is the memory, $ says where a thing is, ~ how far it is to its edges, and ^ how many there can be
+// @ is the memory, $ says where a thing is, ~ how far it is to its edges, and ^ how many there can be.
+// Variables are written like %size here. In the source that is touch_my_size, because the program can have a constant or a memory that is called size
 def put_for(int group, int place, int half, int most, int from) {
     count i from from to count(unfolded) - 1 {
         letter = unfolded.i
@@ -14,6 +15,7 @@ def put_for(int group, int place, int half, int most, int from) {
             when letter == "$" { add part(source, tokens.place.start, tokens.place.length) to source }
             when letter == "~" { add part(source, tokens.half.start, tokens.half.length) to source }
             when letter == "^" { add part(source, tokens.most.start, tokens.most.length) to source }
+            when letter == "%" { add "touch_my_" to source }
             otherwise { add letter to source }
         }
     }
@@ -35,7 +37,6 @@ def read_the_rest(int from) {
 }
 
 constant few     = 12
-constant nobody  = 2000000000                                   // higher than every row
 
 def put_digits(int n) {
     when n > 9 { add as_byte(48 + rest(n / 10, 10)) to unfolded }
@@ -46,17 +47,26 @@ def write_shapes() {
     clear unfolded
     put_row("")
     put_row("file main")
-    put_row("layout touch_box { vec3 place")
-    put_row("vec3 half")
-    put_row("float size")
-    put_row("int cell")
-    put_row("int next }")
-    put_row("layout touch_look { float biggest")
-    put_row("float per_unit")
-    put_row("bool is_deep }")
-    put_row("layout touch_few { int many")                      // who touches this one: the first twelve, from low to high
+    put_row("layout touch_box { vec3 %place")
+    put_row("vec3 %half")
+    put_row("float %size")
+    put_row("int %cell")
+    put_row("int %next }")
+    put_row("layout touch_look { float %biggest")
+    put_row("float %per_unit")
+    put_row("bool %is_deep }")
+    put_row("layout touch_ground { bool %is_cut")                // of near by: where the squares are
+    put_row("float %left")
+    put_row("float %top")
+    put_row("float %size")
+    put_row("int %across")
+    put_row("int %down }")
+    put_row("layout touch_tour { int %row")                      // and somebody who walks through them, ring after ring
+    put_row("int %ring")
+    put_row("int %side }")
+    put_row("layout touch_few { int %many")                      // who touches this one: the first twelve, from low to high
     count k below few {
-        put("int m")
+        put("int %m")
         put_digits(k)
         put_row("")
     }
@@ -65,18 +75,18 @@ def write_shapes() {
 
 // How big it is, if two touch along one axis, and in which cell a place is
 def write_helpers() {
-    put_row("def touch_size_@(vec3 half) -> float {")
-    put_row("most = half.x")
-    put_row("when half.y > most { most = half.y }")
-    put_row("when half.z > most { most = half.z }")
-    put_row("return most }")
-    put_row("def touch_along_@(float gap, float size) -> bool {")
-    put_row("when gap < 0 { gap = 0.0 - gap }")
-    put_row("return gap < size or gap == 0 and size == 0 }")
-    put_row("def touch_cell_@(int x, int y, int z, bool is_deep) -> int {")
-    put_row("cell = (x without -64) * 64 + (y without -64)")
-    put_row("when is_deep { cell = ((x without -16) * 16 + (y without -16)) * 16 + (z without -16) }")
-    put_row("return cell }")
+    put_row("def touch_size_@(vec3 %half) -> float {")
+    put_row("%most = %half.x")
+    put_row("when %half.y > %most { %most = %half.y }")
+    put_row("when %half.z > %most { %most = %half.z }")
+    put_row("return %most }")
+    put_row("def touch_along_@(float %gap, float %size) -> bool {")
+    put_row("when %gap < 0 { %gap = 0.0 - %gap }")
+    put_row("return %gap < %size or %gap == 0 and %size == 0 }")
+    put_row("def touch_cell_@(int %x, int %y, int %z, bool %is_deep) -> int {")
+    put_row("%cell = (%x without -64) * 64 + (%y without -64)")
+    put_row("when %is_deep { %cell = ((%x without -16) * 16 + (%y without -16)) * 16 + (%z without -16) }")
+    put_row("return %cell }")
 }
 
 def write_search() {
@@ -88,50 +98,50 @@ def write_search() {
     put_row("}")
     put_row("def touch_search_@() {")
     put_row("clear touch_boxes_@")
-    put_row("total = 0.0")
-    put_row("in order @ as it {")
-    put_row("size = touch_size_@(it.~)")
-    put_row("total = total + size")
-    put_row("add touch_box(it.$, it.~, size, 4096, -1) to touch_boxes_@")
+    put_row("%total = 0.0")
+    put_row("in order @ as %it {")
+    put_row("%size = touch_size_@(%it.~)")
+    put_row("%total = %total + %size")
+    put_row("add touch_box(%it.$, %it.~, %size, 4096, -1) to touch_boxes_@")
     put_row("}")
-    put_row("most = total / as_float(count(@) + 1) * 4")
-    put_row("biggest = 0.0")
-    put_row("in order touch_boxes_@ as it { when it.size <= most and it.size > biggest { biggest = it.size } }")
-    put_row("per_unit = 1.0")
-    put_row("when biggest > 0 { per_unit = 1 / (biggest * 2.02) }")
-    put_row("first = 0")
-    put_row("many = 0")
-    put_row("is_deep = false")
-    put_row("in order touch_boxes_@ as it where it.size <= biggest {")
-    put_row("z = as_int(it.place.z * per_unit)")
-    put_row("when many == 0 { first = z }")
-    put_row("many = many + 1")
-    put_row("when z != first { is_deep = true }")
+    put_row("%most = %total / as_float(count(@) + 1) * 4")
+    put_row("%biggest = 0.0")
+    put_row("in order touch_boxes_@ as %it { when %it.%size <= %most and %it.%size > %biggest { %biggest = %it.%size } }")
+    put_row("%per_unit = 1.0")
+    put_row("when %biggest > 0 { %per_unit = 1 / (%biggest * 2.02) }")
+    put_row("%first = 0")
+    put_row("%many = 0")
+    put_row("%is_deep = false")
+    put_row("in order touch_boxes_@ as %it where %it.%size <= %biggest {")
+    put_row("%z = as_int(%it.%place.z * %per_unit)")
+    put_row("when %many == 0 { %first = %z }")
+    put_row("%many = %many + 1")
+    put_row("when %z != %first { %is_deep = true }")
     put_row("}")
-    put_row("touch_how_@ = touch_look(biggest, per_unit, is_deep)")
+    put_row("touch_how_@ = touch_look(%biggest, %per_unit, %is_deep)")
     put_row("touch_cells_@ = -1")
-    put_row("at = count(touch_boxes_@)")
-    put_row("repeat until at <= 0 {")
-    put_row("at = at - 1")
-    put_row("cell = 4096")
-    put_row("it = touch_boxes_@.at")
-    put_row("when it.size <= biggest { cell = touch_cell_@(as_int(it.place.x * per_unit), as_int(it.place.y * per_unit), as_int(it.place.z * per_unit), is_deep) }")
-    put_row("touch_boxes_@.at.cell = cell")
-    put_row("touch_boxes_@.at.next = touch_cells_@.cell")
-    put_row("touch_cells_@.cell = at")
+    put_row("%at = count(touch_boxes_@)")
+    put_row("repeat until %at <= 0 {")
+    put_row("%at = %at - 1")
+    put_row("%cell = 4096")
+    put_row("%it = touch_boxes_@.%at")
+    put_row("when %it.%size <= %biggest { %cell = touch_cell_@(as_int(%it.%place.x * %per_unit), as_int(%it.%place.y * %per_unit), as_int(%it.%place.z * %per_unit), %is_deep) }")
+    put_row("touch_boxes_@.%at.%cell = %cell")
+    put_row("touch_boxes_@.%at.%next = touch_cells_@.%cell")
+    put_row("touch_cells_@.%cell = %at")
     put_row("}")
     put_row("touch_meet_@()")
     put_row("}")
     put_row("def touch_meet_@() {")
     put_row("clear touch_few_@")
-    put_row("count k below count(touch_boxes_@) { add touch_few to touch_few_@ }")
-    put_row("each touch_few_@ as few at k {")
-    put_row("found = touch_look_@(k)")
-    put_row("many = found.many")
+    put_row("count %k below count(touch_boxes_@) { add touch_few to touch_few_@ }")
+    put_row("each touch_few_@ as %few at %k {")
+    put_row("%found = touch_look_@(%k)")
+    put_row("%many = %found.%many")
     count k below few {
-        put("m")
+        put("%m")
         put_digits(k)
-        put(" = found.m")
+        put(" = %found.%m")
         put_digits(k)
         put_row("")
     }
@@ -141,108 +151,222 @@ def write_search() {
 
 // Everybody looks around at the same moment, and writes down who is there. Nobody has to wait for that
 def write_look() {
-    put_row("def touch_is_@(int me, int at) -> bool {")
-    put_row("one = touch_boxes_@.me")
-    put_row("other = touch_boxes_@.at")
-    put_row("return at != me and touch_along_@(one.place.x - other.place.x, one.half.x + other.half.x) and touch_along_@(one.place.y - other.place.y, one.half.y + other.half.y) and touch_along_@(one.place.z - other.place.z, one.half.z + other.half.z)")
+    put_row("def touch_is_@(int %me, int %at) -> bool {")
+    put_row("%one = touch_boxes_@.%me")
+    put_row("%other = touch_boxes_@.%at")
+    put_row("return %at != %me and touch_along_@(%one.%place.x - %other.%place.x, %one.%half.x + %other.%half.x) and touch_along_@(%one.%place.y - %other.%place.y, %one.%half.y + %other.%half.y) and touch_along_@(%one.%place.z - %other.%place.z, %one.%half.z + %other.%half.z)")
     put_row("}")
-    put_row("def touch_put_@(touch_few few, int at) -> touch_few {")        // it pushes the higher ones to the right
-    put_row("few.many = few.many + 1")
+    put_row("def touch_put_@(touch_few %few, int %at) -> touch_few {")        // it pushes the higher ones to the right
+    put_row("%few.%many = %few.%many + 1")
     count k below few {
-        put("when at < few.m")
+        put("when %at < %few.%m")
         put_digits(k)
         put_row(" {")
-        put("high = few.m")
+        put("%high = %few.%m")
         put_digits(k)
         put_row("")
-        put("few.m")
+        put("%few.%m")
         put_digits(k)
-        put_row(" = at")
-        put_row("at = high")
+        put_row(" = %at")
+        put_row("%at = %high")
         put_row("}")
     }
-    put_row("return few }")
-    put_row("def touch_walk_@(touch_few few, int me, int cell) -> touch_few {")
-    put_row("at = touch_cells_@.cell")
-    put_row("repeat until at < 0 {")
-    put_row("when touch_is_@(me, at) { few = touch_put_@(few, at) }")
-    put_row("at = touch_boxes_@.at.next")
+    put_row("return %few }")
+    put_row("def touch_walk_@(touch_few %few, int %me, int %cell) -> touch_few {")
+    put_row("%at = touch_cells_@.%cell")
+    put_row("repeat until %at < 0 {")
+    put_row("when touch_is_@(%me, %at) { %few = touch_put_@(%few, %at) }")
+    put_row("%at = touch_boxes_@.%at.%next")
     put_row("}")
-    put_row("return few }")
-    put_row("def touch_look_@(int me) -> touch_few {")
-    put_row("few = touch_few")
+    put_row("return %few }")
+    put_row("def touch_look_@(int %me) -> touch_few {")
+    put_row("%few = touch_few")
     count k below few {
-        put("few.m")
+        put("%few.%m")
         put_digits(k)
         put_row(" = 2000000000")
     }
-    put_row("mine = touch_boxes_@.me")
+    put_row("%mine = touch_boxes_@.%me")
     put_row("choose {")
-    put_row("when mine.cell == 4096 { count at below count(touch_boxes_@) { when touch_is_@(me, at) { few = touch_put_@(few, at) } } }")
+    put_row("when %mine.%cell == 4096 { count %at below count(touch_boxes_@) { when touch_is_@(%me, %at) { %few = touch_put_@(%few, %at) } } }")
     put_row("otherwise {")
-    put_row("x = as_int(mine.place.x * touch_how_@.per_unit)")
-    put_row("y = as_int(mine.place.y * touch_how_@.per_unit)")
-    put_row("z = as_int(mine.place.z * touch_how_@.per_unit)")
-    put_row("deep = 0")
-    put_row("when touch_how_@.is_deep { deep = 1 }")
-    put_row("count a from -1 to 1 { count b from -1 to 1 { count c from 0 - deep to deep {")
-    put_row("few = touch_walk_@(few, me, touch_cell_@(x + a, y + b, z + c, touch_how_@.is_deep))")
+    put_row("%x = as_int(%mine.%place.x * touch_how_@.%per_unit)")
+    put_row("%y = as_int(%mine.%place.y * touch_how_@.%per_unit)")
+    put_row("%z = as_int(%mine.%place.z * touch_how_@.%per_unit)")
+    put_row("%deep = 0")
+    put_row("when touch_how_@.%is_deep { %deep = 1 }")
+    put_row("count %a from -1 to 1 { count %b from -1 to 1 { count %c from 0 - %deep to %deep {")
+    put_row("%few = touch_walk_@(%few, %me, touch_cell_@(%x + %a, %y + %b, %z + %c, touch_how_@.%is_deep))")
     put_row("} } }")
-    put_row("few = touch_walk_@(few, me, 4096)")
+    put_row("%few = touch_walk_@(%few, %me, 4096)")
     put_row("}")
     put_row("}")
-    put_row("return few }")
+    put_row("return %few }")
 }
 
 // The next one after the first twelve. Who touches that many is rare: a floor, or somebody in a crowd. It looks around once more for each of them,
 // or goes through all of them when that is less work
 def write_answer() {
-    put_row("def touch_lowest_@(int best, int me, int cell, int last) -> int {")
-    put_row("at = touch_cells_@.cell")
-    put_row("repeat until at < 0 or at >= best {")                              // in a cell they go from low to high
-    put_row("when at > last { when touch_is_@(me, at) { best = at } }")
-    put_row("at = touch_boxes_@.at.next")
+    put_row("def touch_lowest_@(int %best, int %me, int %cell, int %last) -> int {")
+    put_row("%at = touch_cells_@.%cell")
+    put_row("repeat until %at < 0 or %at >= %best {")                              // in a cell they go from low to high
+    put_row("when %at > %last { when touch_is_@(%me, %at) { %best = %at } }")
+    put_row("%at = touch_boxes_@.%at.%next")
     put_row("}")
-    put_row("return best }")
-    put_row("def touch_after_@(int me, int last) -> int {")
-    put_row("best = 2000000000")
-    put_row("mine = touch_boxes_@.me")
+    put_row("return %best }")
+    put_row("def touch_after_@(int %me, int %last) -> int {")
+    put_row("%best = 2000000000")
+    put_row("%mine = touch_boxes_@.%me")
     put_row("choose {")
-    put_row("when mine.cell == 4096 or touch_few_@.me.many * 8 > count(touch_boxes_@) {")
-    put_row("at = last + 1")
-    put_row("repeat until at >= count(touch_boxes_@) or best < 2000000000 {")
-    put_row("when touch_is_@(me, at) { best = at }")
-    put_row("at = at + 1")
+    put_row("when %mine.%cell == 4096 or touch_few_@.%me.%many * 8 > count(touch_boxes_@) {")
+    put_row("%at = %last + 1")
+    put_row("repeat until %at >= count(touch_boxes_@) or %best < 2000000000 {")
+    put_row("when touch_is_@(%me, %at) { %best = %at }")
+    put_row("%at = %at + 1")
     put_row("}")
     put_row("}")
     put_row("otherwise {")
-    put_row("x = as_int(mine.place.x * touch_how_@.per_unit)")
-    put_row("y = as_int(mine.place.y * touch_how_@.per_unit)")
-    put_row("z = as_int(mine.place.z * touch_how_@.per_unit)")
-    put_row("deep = 0")
-    put_row("when touch_how_@.is_deep { deep = 1 }")
-    put_row("count a from -1 to 1 { count b from -1 to 1 { count c from 0 - deep to deep {")
-    put_row("best = touch_lowest_@(best, me, touch_cell_@(x + a, y + b, z + c, touch_how_@.is_deep), last)")
+    put_row("%x = as_int(%mine.%place.x * touch_how_@.%per_unit)")
+    put_row("%y = as_int(%mine.%place.y * touch_how_@.%per_unit)")
+    put_row("%z = as_int(%mine.%place.z * touch_how_@.%per_unit)")
+    put_row("%deep = 0")
+    put_row("when touch_how_@.%is_deep { %deep = 1 }")
+    put_row("count %a from -1 to 1 { count %b from -1 to 1 { count %c from 0 - %deep to %deep {")
+    put_row("%best = touch_lowest_@(%best, %me, touch_cell_@(%x + %a, %y + %b, %z + %c, touch_how_@.%is_deep), %last)")
     put_row("} } }")
-    put_row("best = touch_lowest_@(best, me, 4096, last)")
+    put_row("%best = touch_lowest_@(%best, %me, 4096, %last)")
     put_row("}")
     put_row("}")
-    put_row("return best }")
-    put_row("def touch_many_@(int me) -> int { return touch_few_@.me.many }")
+    put_row("return %best }")
+    put_row("def touch_many_@(int %me) -> int { return touch_few_@.%me.%many }")
     // The k-th one that touches `me`. `last` is the one before it. -1: there are no more
-    put_row("def touch_at_@(int me, int k, int last) -> int {")
-    put_row("found = -1")
-    put_row("when k < touch_few_@.me.many { choose {")
+    put_row("def touch_at_@(int %me, int %k, int %last) -> int {")
+    put_row("%found = -1")
+    put_row("when %k < touch_few_@.%me.%many { choose {")
     count k below few {
-        put("when k == ")
+        put("when %k == ")
         put_digits(k)
-        put(" { found = touch_few_@.me.m")
+        put(" { %found = touch_few_@.%me.%m")
         put_digits(k)
         put_row(" }")
     }
-    put_row("otherwise { found = touch_after_@(me, last) }")
+    put_row("otherwise { %found = touch_after_@(%me, %last) }")
     put_row("} }")
-    put_row("return found }")
+    put_row("return %found }")
+}
+
+// near by place, for: find ... nearest to here. The ground is cut in squares, with about two in each. Somebody who looks for the nearest one begins in
+// its own square, then the ring around that, and stops when the next ring is surely further away than the best so far. A place that is no number,
+// or very far away, does not fit in squares. Then it goes through all of them, as it does when there are only a few
+def write_ground() {
+    put_row("memory {")
+    put_row("touch_first_@ = 4096 int")
+    put_row("touch_behind_@ = room for ^ int")
+    put_row("touch_ground_@ = touch_ground")
+    put_row("}")
+    put_row("def touch_square_@(float %x, int %most) -> int {")
+    put_row("%n = 0")
+    put_row("when %x > 0 {")
+    put_row("%n = %most - 1")
+    put_row("when %x < as_float(%most) { %n = as_int(%x) }")
+    put_row("}")
+    put_row("return %n }")
+    put_row("def touch_ready_@() {")
+    put_row("%ground = touch_ground")
+    put_row("%many = count(@)")
+    put_row("when %many > 40 {")
+    put_row("%low = @.0.$")
+    put_row("%high = %low")
+    put_row("%is_good = true")
+    put_row("in order @ as %it {")
+    put_row("%p = %it.$")
+    put_row("when %p.x < %low.x { %low.x = %p.x }")
+    put_row("when %p.y < %low.y { %low.y = %p.y }")
+    put_row("when %p.x > %high.x { %high.x = %p.x }")
+    put_row("when %p.y > %high.y { %high.y = %p.y }")
+    put_row("when not (%p.x > -1000000 and %p.x < 1000000 and %p.y > -1000000 and %p.y < 1000000) { %is_good = false }")
+    put_row("}")
+    put_row("%wide = %high.x - %low.x")
+    put_row("%tall = %high.y - %low.y")
+    put_row("%size = root(%wide * %tall * 2 / as_float(%many))")
+    put_row("when %wide / 63 > %size { %size = %wide / 63 }")
+    put_row("when %tall / 63 > %size { %size = %tall / 63 }")
+    put_row("when %is_good and %size > 0.00001 {")
+    put_row("%ground = touch_ground(true, %low.x, %low.y, %size, touch_square_@(%wide / %size, 64) + 1, touch_square_@(%tall / %size, 64) + 1)")
+    put_row("touch_first_@ = -1")
+    put_row("clear touch_behind_@")
+    put_row("count %k below %many { add -1 to touch_behind_@ }")
+    put_row("%at = %many")
+    put_row("repeat until %at <= 0 {")
+    put_row("%at = %at - 1")
+    put_row("%p = @.%at.$")
+    put_row("%cell = touch_square_@((%p.y - %low.y) / %size, %ground.%down) * 64 + touch_square_@((%p.x - %low.x) / %size, %ground.%across)")
+    put_row("touch_behind_@.%at = touch_first_@.%cell")
+    put_row("touch_first_@.%cell = %at")
+    put_row("}")
+    put_row("}")
+    put_row("}")
+    put_row("touch_ground_@ = %ground")
+    put_row("}")
+}
+
+// The next one to look at, or -1. `side` is where on the ring it is: along the top, down on the right, back below, and up on the left
+def write_tour() {
+    put_row("def touch_step_@(touch_tour %now, vec3 %here, float %limit, float %best, int %found) -> touch_tour {")
+    put_row("%ground = touch_ground_@")
+    put_row("choose {")
+    put_row("when not %ground.%is_cut {")
+    put_row("%now.%row = %now.%row + 1")
+    put_row("when %now.%row >= count(@) { %now.%row = -1 }")
+    put_row("}")
+    put_row("otherwise {")
+    put_row("%at = %now.%row")
+    put_row("when %at >= 0 { %at = touch_behind_@.%at }")
+    put_row("%x = touch_square_@((%here.x - %ground.%left) / %ground.%size, %ground.%across)")
+    put_row("%y = touch_square_@((%here.y - %ground.%top) / %ground.%size, %ground.%down)")
+    put_row("%is_done = %at >= 0")
+    put_row("repeat until %is_done {")
+    put_row("%now.%side = %now.%side + 1")
+    put_row("when %now.%side >= %now.%ring * 8 and %now.%side > 0 {")
+    put_row("%now.%ring = %now.%ring + 1")
+    put_row("%now.%side = 0")
+    put_row("%far = as_float(%now.%ring - 1) * %ground.%size * 0.999")
+    put_row("%is_done = %now.%ring >= %ground.%across and %now.%ring >= %ground.%down or %found >= 0 and %far * %far > %best or %limit >= 0 and %far > %limit")
+    put_row("}")
+    put_row("when not %is_done {")
+    put_row("%a = %now.%side - %now.%ring")
+    put_row("%b = 0 - %now.%ring")
+    put_row("when %now.%side >= %now.%ring * 2 {")
+    put_row("%a = %now.%ring")
+    put_row("%b = %now.%side - %now.%ring * 3")
+    put_row("}")
+    put_row("when %now.%side >= %now.%ring * 4 {")
+    put_row("%a = %now.%ring * 5 - %now.%side")
+    put_row("%b = %now.%ring")
+    put_row("}")
+    put_row("when %now.%side >= %now.%ring * 6 {")
+    put_row("%a = 0 - %now.%ring")
+    put_row("%b = %now.%ring * 7 - %now.%side")
+    put_row("}")
+    put_row("%a = %a + %x")
+    put_row("%b = %b + %y")
+    put_row("when %a >= 0 and %a < %ground.%across and %b >= 0 and %b < %ground.%down {")
+    put_row("%cell = %b * 64 + %a")
+    put_row("%at = touch_first_@.%cell")
+    put_row("%is_done = %at >= 0")
+    put_row("}")
+    put_row("}")
+    put_row("}")
+    put_row("%now.%row = %at")
+    put_row("}")
+    put_row("}")
+    put_row("return %now }")
+}
+
+def asks_nearest() -> bool {
+    found = false
+    in order tokens as it at i where i < count(tokens) - 1 { when is_token(i, "nearest") and is_token(i + 1, "to") { found = true } }
+    return found
 }
 
 def add_touching() {
@@ -251,11 +375,13 @@ def add_touching() {
     many = 0
     begin = count(source)
     last = count(tokens) - 1
+    has_nearest = asks_nearest()
     when now.state != failed and count(bad_shape) == 0 {
         count i below last {
             when tokens.i.kind == kind_newline or is_token(i, "{") { line = i + 1 }
             when is_token(i, "file") and is_name_token(i + 1) and i == line { file = i + 1 }
-            when is_token(i, "touching") and is_token(i + 1, "by") and is_token(line + 1, "=") {
+            is_ground = is_token(i, "near") and has_nearest
+            when (is_token(i, "touching") or is_ground) and is_token(i + 1, "by") and is_token(line + 1, "=") {
                 when many == 0 {
                     write_shapes()
                     put_for(0, 0, 0, 0, 0)
@@ -271,10 +397,18 @@ def add_touching() {
                         put_row("")
                     }
                 }
-                write_helpers()
-                write_search()
-                write_look()
-                write_answer()
+                choose {
+                    when is_ground {
+                        write_ground()
+                        write_tour()
+                    }
+                    otherwise {
+                        write_helpers()
+                        write_search()
+                        write_look()
+                        write_answer()
+                    }
+                }
                 most = line + 2
                 when is_token(most, "room") { most = most + 2 }
                 put_for(line, i + 2, i + 4, most, 0)

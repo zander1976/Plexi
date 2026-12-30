@@ -1,0 +1,2 @@
+about = "Weights in a file, as safetensors: the format of Hugging Face and many others. Write them, and read them again"
+version = "1"

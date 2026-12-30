@@ -1,26 +1,48 @@
-// What it reads, and what it writes.
+// What it reads, and what it writes. Two books behind each other: the programs, and then the tutorial. Of each the last tenth is never learned,
+// to see if it understands or only remembers.
+//
+//     programs                          tutorial
+//     0 ........ learned ..... ends     ends ........ tuned ..... count(source)
 
 memory {
     source  = room for 600000 byte, on gpu          // letters are numbers here: 0 is a space, and 95 is the end of a line
-    learned = int                                   // the rest of the book is never learned, to see if it understands or only remembers
+    learned = int                                   // the rest of the programs is never learned
+    ends    = int                                   // where the tutorial begins
+    tuned   = int                                   // and the part of it that is learned ends
+    from    = int                                   // where book.begin looks for a line to begin with
+    until   = int
     written = room for 4000 int
     page    = room for 4000 byte                    // the same as real letters, to show
+    other   = room for 100000 byte
 }
 
 def start() {
     load source from "text.txt" otherwise { stop "there is no text.txt. python3 examples/writer/book.py makes it" }
+    ends = count(source)
+    load other from "tune.txt" otherwise { stop "there is no tune.txt. python3 examples/writer/book.py makes it" }
+    add part(other, 0, count(other)) to source
     in order source as letter at i {
         number = as_int(letter) - 32
         when number < 0 or number > 94 { number = 95 }
         source.i = as_byte(number)
     }
-    learned = count(source) / 10 * 9
+    learned = ends / 10 * 9
+    tuned = ends + (count(source) - ends) / 10 * 9
+    from = learned
+    until = ends
+}
+
+def write_from(int a, int b) {                      // and it begins again there
+    from = a
+    until = b
+    clear written
+    clear page
 }
 
 def begin(int seed) {                               // it needs something to go on with: the first 8 letters of a line somewhere in the book
     clear written
     clear page
-    at = learned + as_int(luck(seed, 77) * as_float(count(source) - learned - 1000))
+    at = from + as_int(luck(seed, 77) * as_float(until - from - 200))
     repeat until source.at == 95 { at = at + 1 }
     count i from 0 to 8 {
         here = at + i

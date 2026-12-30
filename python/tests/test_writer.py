@@ -30,6 +30,31 @@ class Writer(unittest.TestCase):
         unseen = float(re.findall(r"never saw ([\d.]+)", done.stdout)[-1])
         self.assertLess(unseen, 1.6)            # it begins with 4.56
 
+    def test_keep_take_and_tune(self):
+        """Learn, keep it in a file, take it in a new run (the same surprise), and learn the tutorial on top."""
+        import json, shutil, struct
+        with tempfile.TemporaryDirectory() as place:
+            place = Path(place)
+            for name in ("text.txt", "tune.txt"):
+                shutil.copy(HERE / "examples/writer" / name, place / name)
+            program = self.build(place, HERE / "bench/tune_writer.c", ["-DPLEXI_GPU=1"])
+            first = subprocess.run([program, "learn", "300"], cwd=place, capture_output=True, text=True)
+            self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+            data = (place / "brain.safetensors").read_bytes()
+            size, = struct.unpack("<Q", data[:8])
+            tables = json.loads(data[8:8 + size])
+            self.assertEqual(tables["letters"]["dtype"], "F32")
+            self.assertEqual(len(tables), 9)
+            self.assertEqual(8 + size + max(t["data_offsets"][1] for t in tables.values()), len(data))
+            second = subprocess.run([program, "tune", "200"], cwd=place, capture_output=True, text=True)
+            self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        surprise = lambda out, when: [float(x) for x in re.search(when + r" +programs ([\d.]+) +tutorial ([\d.]+)", out).groups()]
+        learned = surprise(first.stdout, "after the programs")
+        self.assertEqual(surprise(second.stdout, "taken from the file"), learned)
+        tuned = surprise(second.stdout, "after the tutorial")
+        self.assertLess(tuned[1], learned[1] - 0.1)         # the tutorial is less of a surprise
+        self.assertLess(tuned[0], learned[0] + 0.2)         # and it did not forget the programs
+
     def test_same_bits(self):
         with tempfile.TemporaryDirectory() as place:
             main = Path(place) / "main.c"

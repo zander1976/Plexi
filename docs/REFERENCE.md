@@ -793,6 +793,21 @@ A file that somebody else made does not have to fit in memory of its own first:
 - Only for bytes, ints and floats. A room gets as many items as came. Other memory keeps what was in the rest.
 - `after 0` takes the first part of a file that is too big. That is how `examples/talker` reads the list in front of a language model of 0.7 GB, and then the model in 0.06 seconds.
 
+Weights of a network, in the file that everybody reads (safetensors, as PyTorch, MLX and Hugging Face write it): `packages/tensors`.
+
+    tensors.begin()
+    tensors.put("letters", letters_is, known, tensors.f32)       // a many float, and how many rows it has
+    tensors.put("say", say_is, known, tensors.bf16)              // or tensors.f16: rounded to the nearest, ties to even
+    tensors.keep("brain.safetensors")
+
+    tensors.open("brain.safetensors")
+    t = tensors.find("letters")                                  // -1 if it is not there
+    each letters as me at i { is = tensors.value(t, i) }         // F32, F16 and BF16 all come back as floats
+
+- `begin`, `put`, `keep` and `open` only from main. `find`, `many(t)` and `value(t, i)` from everybody.
+- Up to 64 MB, 20,000 tables. 1 row means the shape is `[n]`, more rows `[rows, n / rows]`.
+- `examples/writer` keeps what it learned with K, takes it back with L, and T learns the tutorial on top of it (and again T: the programs).
+
 The levels of pong are drawings in `examples/pong/levels`. For a new one, add a file with the next number.
 
 ## How things look in a file

@@ -1,0 +1,287 @@
+// Numbers of a model in a file, the way Hugging Face writes them: "safetensors". Another program, or Python, can read what Plexi wrote, and the other way round.
+//
+//     tensors.begin()                                             a new file
+//     tensors.put("letters", brain.letters.is, 96, tensors.f32)   so many numbers, in 96 rows. 1 row: only a list
+//     tensors.put("order", brain.order.is, 64, tensors.bf16)      half as big, and about 3 digits are right
+//     tensors.keep("brain.safetensors")
+//
+//     tensors.open("brain.safetensors")
+//     t = tensors.find("letters")                                 -1 if it is not there
+//     each letters as me at i { is = tensors.value(t, i) }       tensors.many(t) says how many there are
+//
+// The file begins with 8 bytes that say how long the list is. Then the list, in JSON: for each table its name, how its numbers are written, its shape,
+// and where its bytes begin and end. Then only numbers, behind each other. F32 is a float of 32 bits, F16 and BF16 have 16. BF16 is a float with the
+// last 16 bits cut off, so it goes as far, with fewer digits. F16 has more digits, and does not go beyond 65504.
+//
+// Only main can do begin, put, keep and open: they change memory here. Reading a number is for everyone.
+
+constant f32  = 0
+constant f16  = 1
+constant bf16 = 2
+
+constant most = 64000000                    // bytes in one file
+
+layout tensor_table {                             // one table in a file that was read
+    int name                                // where its name is in whole, and how long
+    int name_long
+    int kind
+    int from                                // where its bytes begin and end in whole
+    int to
+}
+
+memory {
+    list  = room for 1000000 byte           // what comes in front: the names and shapes
+    data  = room for 64000000 byte          // the numbers, behind each other
+    whole = room for 64000000 byte          // all of the file
+    first = int                             // where the numbers begin in whole, when it was read
+    found = room for 20000 tensor_table
+}
+
+def begin() {
+    clear list
+    clear data
+    add "{" to list
+}
+
+// Bytes of a number, the lowest first
+def add_bytes(int n, int many) {
+    count k below many { add as_byte(both_bits(shifted(n, 0 - 8 * k), 255)) to data }
+}
+def add_whole(int n) {                      // as text, into the list
+    when n < 0 {
+        add "-" to list
+        n = 0 - n
+    }
+    size = 1
+    repeat until n / size < 10 { size = size * 10 }
+    repeat until size == 0 {
+        add as_byte(48 + rest(n / size, 10)) to list
+        size = size / 10
+    }
+}
+
+// The closest one with 16 bits. Halfway goes to the even one, as a processor does
+def as_bf16(float x) -> int {
+    bits = as_bits(x)
+    top = shifted(bits, -16)
+    out = both_bits(top + both_bits(shifted(bits + 32767 + both_bits(top, 1), -16) - top, 1), 65535)
+    when x != x { out = 32704 }             // not a number stays that
+    return out
+}
+def as_f16(float x) -> int {
+    bits = as_bits(x)
+    sign = both_bits(shifted(bits, -16), 32768)
+    power = both_bits(shifted(bits, -23), 255) - 127 + 15
+    digits = both_bits(bits, 8388607)
+    out = sign
+    choose {
+        when x != x { out = 32256 }
+        when power >= 31 { out = sign + 31744 }                                     // too big: endless
+        when power <= -11 { out = sign }                                            // too small: 0
+        when power <= 0 {                                                           // so small that the 1 in front is not written
+            all = digits + 8388608
+            by = 14 - power
+            kept = shifted(all, 0 - by)
+            left = all - shifted(kept, by)
+            half = shifted(1, by - 1)
+            when left > half or left == half and both_bits(kept, 1) == 1 { kept = kept + 1 }
+            out = sign + kept
+        }
+        otherwise {
+            kept = shifted(digits, -13)
+            left = both_bits(digits, 8191)
+            when left > 4096 or left == 4096 and both_bits(kept, 1) == 1 { kept = kept + 1 }
+            out = sign + shifted(power, 10) + kept                                  // a carry goes on into the power, and that is right
+        }
+    }
+    return out
+}
+
+def put(text name, many float all, int rows, int kind) {
+    expects rows > 0 and kind >= 0 and kind <= 2
+    size = 4
+    when kind != f32 { size = 2 }
+    when count(data) + count(all) * size > most { stop "tensors has room for 64 million bytes in one file" }
+    when rows < 1 or rest(count(all), rows) != 0 { stop "the rows do not fit: there have to be as many numbers in each one" }
+    when count(list) > 1 { add "," to list }
+    add quote to list
+    add name to list
+    add quote to list
+    add ":{" to list
+    add quote to list
+    add "dtype" to list
+    add quote to list
+    add ":" to list
+    add quote to list
+    when kind == f32 { add "F32" to list }
+    when kind == f16 { add "F16" to list }
+    when kind == bf16 { add "BF16" to list }
+    add quote to list
+    add "," to list
+    add quote to list
+    add "shape" to list
+    add quote to list
+    add ":[" to list
+    choose {
+        when rows == 1 { add_whole(count(all)) }
+        otherwise {
+            add_whole(rows)
+            add "," to list
+            add_whole(count(all) / rows)
+        }
+    }
+    add "]," to list
+    add quote to list
+    add "data_offsets" to list
+    add quote to list
+    add ":[" to list
+    add_whole(count(data))
+    add "," to list
+    add_whole(count(data) + count(all) * size)
+    add "]}" to list
+    in order all as x {
+        choose {
+            when kind == f32 { add_bytes(as_bits(x), 4) }
+            when kind == f16 { add_bytes(as_f16(x), 2) }
+            otherwise { add_bytes(as_bf16(x), 2) }
+        }
+    }
+}
+
+def keep(text file) {
+    add "}" to list
+    repeat until rest(count(list), 8) != 0 { add " " to list }             // so the numbers begin at a place that can be divided by 8
+    repeat until rest(count(list), 8) == 0 { add " " to list }
+    clear whole
+    long = count(list)
+    count k below 8 { add as_byte(both_bits(shifted(long, 0 - 8 * k), 255)) to whole }
+    add part(list, 0, count(list)) to whole
+    add part(data, 0, count(data)) to whole
+    save whole to file otherwise { stop "these weights cannot be kept there" }
+}
+
+def open(text file) {
+    load whole from file otherwise { stop "this file with weights is not there, or it is bigger than 64 million bytes" }
+    when count(whole) < 8 { stop "this is not a file with weights" }
+    long = read int from whole at 0
+    when long < 2 or long > count(whole) - 8 { stop "the list in front of these weights is broken" }
+    first = 8 + long
+    read_list()
+}
+
+// The list is JSON of one shape: { "name": { "dtype": "F32", "shape": [2, 3], "data_offsets": [0, 24] }, ... }. So it is read here, letter by letter
+def read_list() {
+    clear found
+    deep = 0
+    is_inside = false                       // of a text
+    begins = 0
+    text_from = 0                           // the last text that ended
+    text_long = 0
+    key = 0                                 // 1: dtype is coming, 2: the offsets
+    numbers = 0
+    now = tensor_table(0, 0, -1, 0, 0)
+    count at from 8 to first - 1 {
+        c = whole.at
+        choose {
+            when is_inside and c == quote {
+                is_inside = false
+                text_from = begins
+                text_long = at - begins
+                when deep == 2 and key == 1 {
+                    when part(whole, text_from, text_long) == "F32" { now.kind = f32 }
+                    when part(whole, text_from, text_long) == "F16" { now.kind = f16 }
+                    when part(whole, text_from, text_long) == "BF16" { now.kind = bf16 }
+                    key = 0
+                }
+            }
+            when is_inside { }
+            when c == quote {
+                is_inside = true
+                begins = at + 1
+            }
+            when c == ":" {
+                when deep == 1 {
+                    now = tensor_table(text_from, text_long, -1, -1, -1)
+                    when part(whole, text_from, text_long) == "__metadata__" { now.name_long = -1 }
+                }
+                when deep == 2 and part(whole, text_from, text_long) == "dtype" { key = 1 }
+                when deep == 2 and part(whole, text_from, text_long) == "data_offsets" {
+                    key = 2
+                    numbers = 0
+                }
+            }
+            when c == "{" or c == "[" { deep = deep + 1 }
+            when c == "}" or c == "]" {
+                deep = deep - 1
+                when deep == 2 and key == 2 { key = 0 }
+                when deep == 1 and c == "}" and now.name_long >= 0 {
+                    when now.kind < 0 or now.from < 0 or now.to < now.from { stop "a table in this list has no dtype or offsets that tensors knows" }
+                    now.from = now.from + first
+                    now.to = now.to + first
+                    when now.to > count(whole) { stop "these weights are cut off" }
+                    add now to found
+                }
+            }
+            when key == 2 and deep == 3 and c >= "0" and c <= "9" {
+                before = at - 1
+                is_new = not (whole.before >= "0" and whole.before <= "9")
+                when is_new { numbers = numbers + 1 }
+                digit = as_int(c) - 48
+                when numbers == 1 {
+                    when is_new { now.from = 0 }
+                    now.from = now.from * 10 + digit
+                }
+                when numbers == 2 {
+                    when is_new { now.to = 0 }
+                    now.to = now.to * 10 + digit
+                }
+            }
+            otherwise { }
+        }
+    }
+}
+
+def find(text name) -> int {
+    out = -1
+    in order found as it at i { when it.name_long == count(name) { when part(whole, it.name, it.name_long) == name { out = i } } }
+    return out
+}
+
+def size_of(int t) -> int {
+    out = 4
+    when found.t.kind != f32 { out = 2 }
+    return out
+}
+def many(int t) -> int { return (found.t.to - found.t.from) / size_of(t) }
+
+def byte_at(int at) -> int { return as_int(whole.at) }
+def two_at(int at) -> int { return byte_at(at) + shifted(byte_at(at + 1), 8) }
+
+// A number of 16 bits: one for the sign, 5 for how big, and 10 for the digits
+def from_f16(int h) -> float {
+    sign = shifted(both_bits(h, 32768), 16)
+    power = both_bits(shifted(h, -10), 31)
+    digits = both_bits(h, 1023)
+    out = 0.0
+    choose {
+        when power == 0 { out = as_float(digits) / 16777216 }                         // very small ones, without the 1 in front
+        when power == 31 { out = from_bits(2139095040 + shifted(digits, 13)) }        // endless, or not a number
+        otherwise { out = from_bits(shifted(power + 112, 23) + shifted(digits, 13)) }
+    }
+    return from_bits(different_bits(as_bits(out), sign))           // so -0 stays -0
+}
+
+def value(int t, int i) -> float {
+    expects t >= 0 and i >= 0
+    expects t < count(found)
+    kind = found.t.kind
+    at = found.t.from + i * size_of(t)
+    out = 0.0
+    choose {
+        when kind == f32 { out = from_bits(read int from whole at at) }
+        when kind == bf16 { out = from_bits(shifted(two_at(at), 16)) }
+        when kind == f16 { out = from_f16(two_at(at)) }
+        otherwise { stop "these numbers are written in a way that tensors does not know yet" }
+    }
+    return out
+}

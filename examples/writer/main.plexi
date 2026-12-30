@@ -6,9 +6,13 @@
 //   screen   you look in its head while it learns and writes
 //
 // Space stops the writing, so it learns faster, and starts it again. The left and right arrows turn its head. R forgets everything.
+//
+// K keeps what it knows in brain.safetensors, and L takes it again. That file can be read by Python and by most other programs that learn.
+// T teaches it one more thing: from then on it reads the tutorial, and writes like it. Others call that fine-tuning.
 
 use raylib
 use space
+use tensors
 
 constant wide = 1200
 constant high = 760
@@ -21,12 +25,16 @@ memory {
     over      = bool
     hurry     = bool
     turn      = float(0.06)
+    tuning    = bool
 }
 
 def listen() {
     again = raylib.is_pressed("r")
     over = raylib.wants_to_stop()
     when raylib.is_pressed("space") { hurry = not hurry }
+    when raylib.is_pressed("k") { keep() }
+    when raylib.is_pressed("l") { take() }
+    when raylib.is_pressed("t") { tune(not tuning) }
     when raylib.is_down("left") { turn = turn - 0.004 }
     when raylib.is_down("right") { turn = turn + 0.004 }
 }
@@ -40,8 +48,52 @@ def speed_at(int step_number) -> float {            // first carefully, then fas
 
 def learn() {
     steps = steps + 1
-    brain.open_book(steps, 0, book.learned)
-    brain.learn(steps, speed_at(steps))
+    choose {
+        when tuning {
+            choose {                                                        // every other page is from the old book,
+                when rest(steps, 2) == 0 { brain.open_book(steps, 0, book.learned) }   // so it does not forget it
+                otherwise { brain.open_book(steps, book.ends, book.tuned) }
+            }
+            speed = 0.0001                                                  // it knows a lot already, so small steps
+            when steps < 50 { speed = speed * as_float(steps) / 50 }
+            brain.learn(steps, speed)
+        }
+        otherwise {
+            brain.open_book(steps, 0, book.learned)
+            brain.learn(steps, speed_at(steps))
+        }
+    }
+}
+
+// The tables that it learned, by name and shape. The rest (how it was going) is not needed to go on
+def keep() {
+    tensors.begin()
+    tensors.put("letters", brain.letters.is, brain.known, tensors.f32)
+    tensors.put("order", brain.order.is, brain.places, tensors.f32)
+    tensors.put("ask", brain.to_ask.is, brain.layers * brain.numbers, tensors.f32)
+    tensors.put("have", brain.to_have.is, brain.layers * brain.numbers, tensors.f32)
+    tensors.put("give", brain.to_give.is, brain.layers * brain.numbers, tensors.f32)
+    tensors.put("seen", brain.to_seen.is, brain.layers * brain.numbers, tensors.f32)
+    tensors.put("idea", brain.to_idea.is, brain.layers * brain.ideas, tensors.f32)
+    tensors.put("know", brain.to_know.is, brain.layers * brain.numbers, tensors.f32)
+    tensors.put("say", brain.to_say.is, brain.known, tensors.f32)
+    tensors.keep("brain.safetensors")
+}
+
+def take() {
+    tensors.open("brain.safetensors")
+    brain.take_all()
+    steps = 0
+}
+
+// Learn from the tutorial from now on, or from the programs again
+def tune(bool on) {
+    tuning = on
+    steps = 0
+    choose {
+        when on { book.write_from(book.tuned, count(book.source)) }
+        otherwise { book.write_from(book.learned, book.ends) }
+    }
 }
 
 def write(int seed, float heat) {
@@ -51,7 +103,7 @@ def write(int seed, float heat) {
 }
 
 def stepped() {
-    when steps < all_steps {
+    when steps < all_steps or tuning {
         learn()
         when rest(steps, 20) == 1 { surprised = surprised * 0.8 + brain.surprise() * 0.2 }
     }

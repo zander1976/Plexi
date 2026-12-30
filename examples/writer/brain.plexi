@@ -530,6 +530,79 @@ def ask_who_is_to_blame() {
     }
 }
 
+// What was kept in a file with tensors.keep: every table by its name. How it was going begins again at 0
+def take_all() {
+    t = take_one("letters", count(letters))
+    each letters as me at i {
+        is = tensors.value(t, i)
+        matters = 0
+        went = 0
+        usual = 0
+    }
+    t = take_one("order", count(order))
+    each order as me at i {
+        is = tensors.value(t, i)
+        matters = 0
+        went = 0
+        usual = 0
+    }
+    t = take_one("ask", count(to_ask))
+    each to_ask as me at i {
+        is = tensors.value(t, i)
+        matters = 0
+        went = 0
+        usual = 0
+    }
+    t = take_one("have", count(to_have))
+    each to_have as me at i {
+        is = tensors.value(t, i)
+        matters = 0
+        went = 0
+        usual = 0
+    }
+    t = take_one("give", count(to_give))
+    each to_give as me at i {
+        is = tensors.value(t, i)
+        matters = 0
+        went = 0
+        usual = 0
+    }
+    t = take_one("seen", count(to_seen))
+    each to_seen as me at i {
+        is = tensors.value(t, i)
+        matters = 0
+        went = 0
+        usual = 0
+    }
+    t = take_one("idea", count(to_idea))
+    each to_idea as me at i {
+        is = tensors.value(t, i)
+        matters = 0
+        went = 0
+        usual = 0
+    }
+    t = take_one("know", count(to_know))
+    each to_know as me at i {
+        is = tensors.value(t, i)
+        matters = 0
+        went = 0
+        usual = 0
+    }
+    t = take_one("say", count(to_say))
+    each to_say as me at i {
+        is = tensors.value(t, i)
+        matters = 0
+        went = 0
+        usual = 0
+    }
+}
+def take_one(text name, int many) -> int {
+    t = tensors.find(name)
+    when t < 0 { stop "a table of the brain is not in this file" }
+    when tensors.many(t) != many { stop "a table of the brain has another size in this file" }
+    return t
+}
+
 // How much does each weight matter? The blame of what it makes, times what goes in, for all spots together.
 def weigh() {
     each to_ask as me at i {

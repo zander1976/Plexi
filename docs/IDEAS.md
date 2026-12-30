@@ -68,6 +68,22 @@ We tried both on 28 December 2026, outside of the compiler.
 - *What is left:* MLX is still 3 times faster. It adds with 32 threads that work as one, and lets work that does not depend on each other overlap. Plexi does each `each` after the one before it.
 - *The NPU:* others measured 47 to 62 words a second for this model there, with about 2 watt where the GPU takes 20. We did not measure that. So it is not for speed, it is for the battery.
 
+## Train, keep, take back, learn more
+*30 December 2026, one busy Mac (M4 Max), `examples/writer`: 1.3 million numbers, 8 x 256 letters a step.* What an ordinary user does with a model, in Plexi only.
+
+| | surprise on programs it never saw | on the tutorial |
+|---|---|---|
+| knows nothing | 4.56 | 4.56 |
+| 3,000 steps on programs, kept in `brain.safetensors` (2.1 MB) | 1.078 | 2.322 |
+| taken back in a new run | 1.078 | 2.322 |
+| 500 steps on the tutorial, speed 0.0004 | 1.868 | 1.995 |
+| 500 steps, speed 0.0001, every other page from the programs | 1.096 | 1.660 |
+
+- Taking it back gives the same surprise to the last digit, so nothing is lost on the way. Python reads the file as it is.
+- Learning only the new text forgets the old one. A smaller speed, and old pages in between, keeps both.
+- *Where a step goes:* 15 ms on the GPU, 812 on the cores (10 cores, 446 percent busy). On the cores 64 percent is `weigh`, the slope of every weight: one long sum of 2,048 for each weight, with steps of 384 through memory, and added one after the other. 22 percent is the blame going back, 14 the answer itself. The cores also wait a lot: many small `each` one after the other.
+- *The language:* a package could not ask `json` to read the list in front of the file, because only main may tell another file to change its memory. So `tensors` reads it letter by letter itself. And there is no way to give a function a memory to fill, so `writer` says the same five lines for each of its 9 tables.
+
 ## One network, five ways to write down its numbers
 *30 December 2026, one Mac (M4 Max), `examples/five`.* Ben asked why a network needs floats, if it only adds things up. So here are five, that all learn the same 60,000 digits that people wrote, and are asked
 10,000 others. Learning and answering is all Plexi, except for the second one: that answers on the NPU. The times are for all 10,000 answers together. The computer was not quiet, so they are rough.

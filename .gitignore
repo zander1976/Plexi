@@ -7,3 +7,4 @@ examples/survey/*.svg
 examples/talker/model
 examples/curb/*.svg
 examples/five/mnist/
+examples/writer/brain.safetensors

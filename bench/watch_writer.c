@@ -28,7 +28,7 @@ static double unseen(void)
 {
     double total = 0;
     for (int i = 0; i < 8; i++) {
-        writer_brain_open_book(1000000 + i, writer_book_learned_get(0), writer_book_source_count());
+        writer_brain_open_book(1000000 + i, writer_book_learned_get(0), writer_book_ends_get(0));
         total += surprise();
     }
     return total / 8;

@@ -143,6 +143,18 @@ layout known_group { int file
 }
 layout piece { int start
     int length }
+layout binding {                // def mean(many float all), called with things.a: there is a version of mean where `all` is that
+    int version                 // which function
+    int param
+    int group
+    int field                   // things.a: only this of each row. Or no length: all of it
+    int field_length
+    int type
+}
+layout also_row { int group      // in order names as name, colors as color
+    int word
+    int bound
+}
 layout known_mail {             // what files tell each other. Every kind of message has a room, and it is a group like all others
     int group
     bool is_told                // told to its owner, or else its owner tells everybody
@@ -191,6 +203,7 @@ layout known_function { int file
     int at                      // which word its name is
     bool looks                  // at any memory, or something it calls does
     bool is_outside             // somebody else made it, in another language
+    int version_of              // 0 is none, or which function this is a version of, and then 1 more. See make_version
     int story                   // 0 is none, or else which one it is, and then 1 more
     bool changes                // memory, or something it calls does
 }
@@ -261,6 +274,9 @@ layout progress_here {
     int file                        // which one we are in. 0 is main
     int mode                        // how the function that is being written runs: alone, in_turn or in_past
     int life                        // memory level { }: which word that is
+    int bound                       // -1, or which of `bindings` the memory was that was just named
+    int found                       // what make_version made
+    int version                     // -1, or the function that has to be written now
     bool one_by_one
     bool is_trial                   // it is only written to find out who looks at what
     int first_mail                  // the group that is the first kind of message
@@ -284,7 +300,8 @@ memory {
     mails     = room for 500 known_mail
     listeners = room for 500 listener
     outboxes  = room for 1000 outbox
-    also      = room for 100 call_made      // in order a as one, b as other: the others, and what they are called
+    bindings  = room for 9000 binding
+    also      = room for 100 also_row      // in order a as one, b as other: the others, and what they are called
     packages_used = room for 1000 call_made         // from which file, and the word that says which package
     turn_lists = room for 1000 turn_list
     meetings  = room for 500 meeting
@@ -524,6 +541,21 @@ def constant_in(int file, int start, int length) -> int {
 def group_in(int file, int start, int length) -> int {
     found = -1
     in order groups as one at i { when one.file == file { when same(one.short, one.short_length, start, length) { found = i } } }
+    b = -1
+    when file == my.file { b = bound_as(start, length) }
+    when b >= 0 { found = bindings.b.group }
+    return found
+}
+
+// In a version of a function that takes a whole memory: what is meant with this name? -1 if it is no such name
+def bound_as(int start, int length) -> int {
+    found = -1
+    when my.version >= 0 {
+        in order bindings as one at i where one.version == my.version {
+            p = one.param
+            when same(params.p.start, params.p.length, start, length) { found = i }
+        }
+    }
     return found
 }
 
@@ -675,6 +707,8 @@ def group_name() {
     }
     t = my.at
     here.which = group_in(file, tokens.t.start, tokens.t.length)
+    my.bound = -1
+    when file == my.file { my.bound = bound_as(tokens.t.start, tokens.t.length) }
     when here.which < 0 { wrong("there is no memory with this name") }
     forward()
 }
@@ -1201,8 +1235,10 @@ def item_field_type(int start, int length) -> int {
 }
 
 // all.yes = false is about everyone, but only if yes is no variable
-def is_for_all(int g, int start, int length) -> bool {
-    return field_at(groups.g.type, start, length) >= 0 and local_at(start, length) < 0
+def is_for_all(int g, int bound, int start, int length) -> bool {
+    type = groups.g.type
+    when bound >= 0 { type = bindings.bound.type }
+    return field_at(type, start, length) >= 0 and local_at(start, length) < 0
 }
 
 def less_of(int one, int other) -> int {
@@ -1225,6 +1261,7 @@ def read_path() {
     here = path(to_nothing, -1, row_only, start, length, 0, 0, type_none, 0, 0, 0)
     mine = local_at(start, length)
     fixed = constant_at(start, length)
+    my.bound = -1
     when group_in(file, start, length) >= 0 { fixed = -1 }
     when is_field_of_item(start, length) and constant_in(my.file, start, length) < 0 { fixed = -1 }        // a constant of another file is farther away than a field
     when file != my.file {
@@ -1252,11 +1289,18 @@ def read_path() {
                 here.leads = to_memory
                 here.which = g
                 here.type = groups.g.type
+                when file == my.file { my.bound = bound_as(start, length) }
+                bound = my.bound
+                when bound >= 0 {
+                    here.type = bindings.bound.type
+                    here.field = bindings.bound.field
+                    here.field_length = bindings.bound.field_length
+                }
                 when not groups.g.is_single {
                     here.row = row_all
                     next = my.at + 1
                     next = less_of(next, count(tokens) - 1)
-                    when is_here(".") and not is_dotted_call() and not is_for_all(g, tokens.next.start, tokens.next.length) {
+                    when is_here(".") and not is_dotted_call() and not is_for_all(g, bound, tokens.next.start, tokens.next.length) {
                         forward()
                         r = my.at
                         here.row = row_name
@@ -1293,7 +1337,7 @@ def read_path() {
                     d = my.depth - 1
                     when d > 0 { when all.d.is_touching and not is_other { d = d - 1 } }        // sum(shove(bodies, touching bodies)): the first is me
                     when here.row == row_all and d >= 0 {
-                        when all.d.group == g { here = path(to_local, 0, row_only, all.d.start, all.d.length, 0, 0, groups.g.type, 0, 0, 0) }
+                        when all.d.group == g { here = path(to_local, 0, row_only, all.d.start, all.d.length, here.field, here.field_length, here.type, 0, 0, 0) }
                     }
                 }
             }
@@ -1317,7 +1361,17 @@ def read_path() {
             when found < 0 { wrong("there is no field with this name") }
             otherwise {
                 when here.field_length == 0 { here.field = tokens.f.start }
-                here.field_length = tokens.f.start + tokens.f.length - here.field
+                choose {
+                    when my.bound >= 0 and here.field != tokens.f.start and here.leads != to_nothing {      // things.place, and then .x of that: not behind each other
+                        begin = count(source)
+                        add part(source, here.field, here.field_length) to source
+                        add "." to source
+                        add part(source, tokens.f.start, tokens.f.length) to source
+                        here.field = begin
+                        here.field_length = count(source) - begin
+                    }
+                    otherwise { here.field_length = tokens.f.start + tokens.f.length - here.field }
+                }
                 here.type = fields.found.type
             }
         }
@@ -1619,7 +1673,42 @@ def take_value() {
             g = here.which
             when g >= 0 {
                 when groups.g.is_single or groups.g.type < type_int { wrong("a whole group goes in here") }
-                push(as_group, g, 0, 0, 0, groups.g.type)
+                type = groups.g.type
+                field = 0
+                length = 0
+                bound = my.bound
+                when bound >= 0 {
+                    type = bindings.bound.type
+                    field = bindings.bound.field
+                    length = bindings.bound.field_length
+                }
+                repeat until not is_here(".") {                 // things.a: one field of all of them
+                    forward()
+                    f = my.at
+                    found = field_at(type, tokens.f.start, tokens.f.length)
+                    choose {
+                        when found < 0 { wrong("there is no field with this name") }
+                        otherwise {
+                            type = fields.found.type
+                            choose {
+                                when length == 0 {
+                                    field = tokens.f.start
+                                    length = tokens.f.length
+                                }
+                                otherwise {
+                                    begin = count(source)
+                                    add part(source, field, length) to source
+                                    add "." to source
+                                    add part(source, tokens.f.start, tokens.f.length) to source
+                                    field = begin
+                                    length = count(source) - begin
+                                }
+                            }
+                        }
+                    }
+                    forward()
+                }
+                push(as_group, g, field, length, 0, type)
             }
             got_value()
         }
@@ -1751,6 +1840,69 @@ def keep_part(int v, int j) {
 }
 
 // All that is between ( and ) is there. Its values are the last ones.
+def takes_memory(int f) -> bool {
+    found = false
+    count k below functions.f.params {
+        p = functions.f.first + k
+        when params.p.is_many { found = true }
+    }
+    return found
+}
+
+// mean(things.a): a function that takes a whole memory gets a version for each memory that it is asked about. So nothing is copied
+def make_version(int f, int base) {
+    my.found = -1
+    in order functions as one at i where one.version_of == f + 1 {
+        good = true
+        in order bindings as it where it.version == i {
+            v = base + it.param - one.first
+            when values.v.n1 != it.group or not same(it.field, it.field_length, values.v.n2, values.v.n3) { good = false }
+        }
+        when good { my.found = i }
+    }
+    when my.found < 0 {
+        my.found = count(functions)
+        begin = count(source)
+        add part(source, functions.f.start, functions.f.length) to source
+        add "_of_" to source
+        count k below 4 { add as_byte(48 + rest(my.found / tens(3 - k), 10)) to source }
+        made = functions.f
+        made.start = begin
+        made.length = count(source) - begin
+        made.short_length = 0                       // so nobody finds it by its name
+        made.is_done = false
+        made.version_of = f + 1
+        add made to functions
+        count k below functions.f.params {
+            p = functions.f.first + k
+            v = base + k
+            when params.p.is_many { add binding(my.found, p, values.v.n1, values.v.n2, values.v.n3, params.p.type) to bindings }
+        }
+    }
+}
+
+def tens(int many) -> int {
+    out_of = 1
+    count k below many { out_of = out_of * 10 }
+    return out_of
+}
+
+// Versions are asked for on the way, also by other versions
+def write_versions() {
+    f = 0
+    repeat until f >= count(functions) or count(complaint) > 0 {
+        when functions.f.version_of > 0 {
+            my.version = f
+            my.file = functions.f.file
+            my.at = functions.f.at
+            my.mode = alone
+            write_function()
+            my.version = -1
+        }
+        f = f + 1
+    }
+}
+
 // Which one of those with this name fits what goes in? The first one if that is not clear
 def that_fits(int f, int base) -> int {
     many = my.values - base
@@ -1850,6 +2002,10 @@ def close_paren() {
                         when (values.v.form == as_group) != params.p.is_many { wrong("this is another type than what is wanted here") }
                         fit(v, params.p.type)
                     }
+                    when takes_memory(a) and not functions.a.is_outside {
+                        make_version(a, base)
+                        a = my.found
+                    }
                     is_begun = functions.a.story > 0
                     returns = functions.a.returns
                     when is_begun { begin_one(functions.a.story - 1, base, many) }
@@ -1876,7 +2032,10 @@ def close_paren() {
                                 say_function(a)
                             }
                         }
-                        count k below many { say_all(base + k) }
+                        count k below many {
+                            v = base + k
+                            when values.v.form != as_group or functions.a.is_outside { say_all(v) }
+                        }
                     }
                     my.values = base
                     when is_begun { push(in_steps, my.steps, 0, 0, 0, type_none) }
@@ -2267,15 +2426,17 @@ def everybody_at(int t) -> int {
     is_dot = part(source, tokens.next.start, tokens.next.length) == "." and tokens.next.kind == kind_symbol
     when tokens.t.kind == kind_name or tokens.t.kind == kind_keyword {
         g = group_at(tokens.t.start, tokens.t.length)
+        bound = bound_as(tokens.t.start, tokens.t.length)
         file = file_called(tokens.before.start, tokens.before.length)
         when part(source, tokens.before.start, tokens.before.length) == "." and t > 1 {
             before = t - 2
             file = file_called(tokens.before.start, tokens.before.length)
             g = -1
+            bound = -1
             when file >= 0 { g = group_in(file, tokens.t.start, tokens.t.length) }
         }
         when g >= 0 { when not groups.g.is_single {
-            when is_dot and is_for_all(g, tokens.behind.start, tokens.behind.length) { found = g }
+            when is_dot and is_for_all(g, bound, tokens.behind.start, tokens.behind.length) { found = g }
             when not is_dot { found = g }
         } }
     }
@@ -2612,6 +2773,8 @@ def begin_find() {
     forward()
     group_name()
     g = here.which
+    bound = my.bound
+    when bound >= 0 { when bindings.bound.field_length > 0 { wrong("find in one field of a memory is not built yet here. Use in order") } }
     expect("as")
     item = my.at
     can_have_name(item)
@@ -2742,6 +2905,7 @@ def assign() {
     can_have_name(my.at)
     read_path()
     aim = here
+    when my.bound >= 0 { wrong("this belongs to somebody else, so this function can only look at it") }
     when aim.column > 0 { wrong("changing one number of a vector this way is not built yet here") }
     expect("=")
     is_all = false
@@ -3097,6 +3261,7 @@ def begin_pairs() {
 }
 
 def order_of(int g) {
+    bound = my.bound                                    // group_name has just said what it is
     expect("as")
     item = my.at
     can_have_name(item)
@@ -3106,7 +3271,7 @@ def order_of(int g) {
         forward()
         group_name()
         expect("as")
-        add call_made(here.which, my.at) to also
+        add also_row(here.which, my.at, my.bound) to also
         can_have_name(my.at)
         forward()
     }
@@ -3119,7 +3284,7 @@ def order_of(int g) {
     choose {
         when is_nearest_ahead() { order_by_near(g, item, place, -1, -1, -1, false) }
         otherwise {
-            order_rows(g, item, place)
+            order_rows(g, item, place, bound)
             b = my.blocks - 1
             ask_where(g, tokens.item.start, tokens.item.length, blocks.b.after)
         }
@@ -3127,12 +3292,39 @@ def order_of(int g) {
     expect("{")
 }
 
-def order_rows(int g, int item, int place) {
+// What an item of this memory is called. In a version of a function it can be only one field of it
+def new_item(int item, int g, int bound, int row) {
+    choose {
+        when bound < 0 {
+            new_local(tokens.item.start, tokens.item.length, groups.g.type)
+            get_item(item, g, groups.g.type, row)
+        }
+        otherwise {
+            type = bindings.bound.type
+            new_local(tokens.item.start, tokens.item.length, type)
+            count k below width(type) {
+                begin_row()
+                say_part(tokens.item.start, tokens.item.length)
+                when type >= first_shape {
+                    say(".")
+                    say_field(type, k)
+                }
+                say(" = get ")
+                say_memory(g, k, bindings.bound.field, bindings.bound.field_length, type)
+                say(" %")
+                say_number(row)
+                end_row()
+            }
+        }
+    }
+}
+
+def order_rows(int g, int item, int place, int bound) {
     new_labels(3)
     top = my.labels - 2
     after = my.labels - 1
     end = my.labels
-    in order also as one where g >= 0 and one.from >= 0 {
+    in order also as one where g >= 0 and one.group >= 0 {
         my.steps = my.steps + 3
         new_labels(1)
         say_register(my.steps - 2)
@@ -3141,7 +3333,7 @@ def order_rows(int g, int item, int place) {
         end_row()
         say_register(my.steps - 1)
         say("count ")
-        say_group(one.from)
+        say_group(one.group)
         end_row()
         say_register(my.steps)
         say("eq %")
@@ -3170,17 +3362,11 @@ def order_rows(int g, int item, int place) {
     blocks.b.n1 = row
     blocks.b.n2 = g
     when g >= 0 {
-        type = groups.g.type
-        new_local(tokens.item.start, tokens.item.length, type)
-        get_item(item, g, type, row)
+        new_item(item, g, bound, row)
     }
     in order also as one {
-        other = one.from
-        word = one.to
-        when other >= 0 {
-            new_local(tokens.word.start, tokens.word.length, groups.other.type)
-            get_item(word, other, groups.other.type, row)
-        }
+        word = one.word
+        when one.group >= 0 { new_item(word, one.group, one.bound, row) }
     }
     clear also
     when place >= 0 {
@@ -3338,7 +3524,7 @@ def write_meeting() {
     item = my.at
     can_have_name(item)
     forward()
-    order_rows(one, me, -1)
+    order_rows(one, me, -1, -1)
     b = my.blocks - 1
     row = -1
     when one == other { row = blocks.b.n1 }
@@ -3802,6 +3988,7 @@ def begin_turn() {
     in order listeners as one where one.file == my.file {
         base = my.blocks
         my.at = one.at
+        my.bound = -1
         order_of(one.group)
         skip_lines()
         repeat until my.blocks == base or is_at_end() { statement() }
@@ -4173,7 +4360,8 @@ def do_expects() {
         say_file()
         say(".")
     }
-    say_part(functions.f.short, functions.f.short_length)
+    word = functions.f.at
+    say_part(tokens.word.start, tokens.word.length)
     say(" ")
     after_blank = false
     from = tokens.t.start
@@ -5214,7 +5402,7 @@ def read_promise() {
         add as_byte(48 + rest(before, 10)) to source
         whole = piece_of_text(begin, count(source) - begin)
     }
-    add known_function(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, first, count(params) - first, returns, tokens.t.line, false, t, false, false, 0, false) to functions
+    add known_function(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, first, count(params) - first, returns, tokens.t.line, false, t, false, false, 0, 0, false) to functions
 }
 
 def say_numbers(int type, bool with_name, int start, int length) {
@@ -5243,7 +5431,8 @@ def say_numbers(int type, bool with_name, int start, int length) {
 def write_function() {
     t = my.at
     f = 0
-    in order functions as one at i where one.at == t { f = i }
+    in order functions as one at i where one.at == t and one.version_of == 0 { f = i }
+    when my.version >= 0 { f = my.version }
     my.function = f
     my.steps = 0
     my.labels = 0
@@ -5262,8 +5451,8 @@ def write_function() {
     tale.which = -1
     count k below functions.f.params {
         p = functions.f.first + k
-        new_local(params.p.start, params.p.length, params.p.type)
-        when functions.f.story == 0 { say_numbers(params.p.type, true, params.p.start, params.p.length) }
+        when not params.p.is_many { new_local(params.p.start, params.p.length, params.p.type) }
+        when functions.f.story == 0 and not params.p.is_many { say_numbers(params.p.type, true, params.p.start, params.p.length) }
     }
     when functions.f.story > 0 { say("row_i_") }
     say(") -> (")
@@ -5314,6 +5503,13 @@ def read_listener_of(int sender, bool is_told) {
     }
 }
 
+// def mean(many float all): only its versions are written
+def is_for_versions() -> bool {
+    found = false
+    in order functions as one at i where one.at == my.at { when takes_memory(i) { found = true } }
+    return found
+}
+
 // Three times from front to back: what things look like, then what there is, and then what it does. So the order in the source does not matter.
 def go_through(int turn) {
     my.at = 0
@@ -5348,7 +5544,7 @@ def go_through(int turn) {
                 forward()
                 when turn == 2 { read_promise() }
                 choose {
-                    when turn == 3 { write_function() }
+                    when turn == 3 and not is_for_versions() { write_function() }
                     otherwise { skip_block() }
                 }
             }
@@ -5444,6 +5640,8 @@ def compile(text from, text into) {
         add "this cannot be read" to complaint
         my.trouble_line = now.line
     }
+    my.version = -1
+    my.bound = -1
     unfold_files()
     add_touching()
     add_clock()
@@ -5481,6 +5679,7 @@ def compile(text from, text into) {
     when my.is_trial and count(complaint) == 0 {            // once to find out, and then again to keep
         size = count(out)
         go_through(3)
+        write_versions()
         when count(complaint) == 0 { nobody_calls_himself() }
         when count(complaint) == 0 { nobody_changes_others() }
         when count(complaint) == 0 { look_at_ways() }
@@ -5490,6 +5689,7 @@ def compile(text from, text into) {
         when count(complaint) == 0 { finish_stories() }
     }
     when count(complaint) == 0 { go_through(3) }
+    when count(complaint) == 0 { write_versions() }
     when count(complaint) == 0 { nobody_calls_himself() }
     when count(complaint) == 0 { nobody_changes_others() }
     in order ways as one where count(complaint) == 0 {
@@ -5497,7 +5697,9 @@ def compile(text from, text into) {
         my.file = functions.f.file
         my.at = functions.f.at
         my.mode = one.mode
+        when functions.f.version_of > 0 { my.version = f }
         write_function()
+        my.version = -1
     }
     my.mode = alone
     in order groups as one at g where one.is_mail or one.has_past {

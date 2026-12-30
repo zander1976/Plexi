@@ -910,6 +910,55 @@ when crowd announces ring as it { heard = heard * 3 + it.who }
 def update() { }
 """}
 
+MANY = {"main": """use numbers
+use stats
+// Functions that take a whole memory, or one field of it
+layout thing { int kind
+    vec3 place
+    float a
+    float b }
+memory {
+    things = room for 60 thing, packed by field
+    others = 25 float
+    kinds = room for 60 int
+    spots = 6 vec3
+    out = room for 4000 byte
+}
+def write(float x) { add as_bits(x) as int to out }
+def highest(many vec3 all) -> float {
+    out_of = all.0.y
+    in order all as it at i { when it.y > out_of and all.i.x > -99.0 { out_of = it.y } }
+    return out_of + sum(all.x) * 0.5
+}
+def twice(many thing all, int which) -> float {
+    found = 0.0
+    find all as it at i where kind == which { found = it.a * 2 + as_float(i) }
+    return found + all.0.b + as_float(count(all))
+}
+def both(many float one, many float two) -> float { return stats.mean(one) - stats.mean(two) }
+def start() {
+    count i below 60 {
+        a = luck(i, 1) * 10
+        add thing(rest(i, 3), vec3(a, luck(i, 5), 0), a, a * 0.5 + luck(i, 2)) to things
+        add rest(i, 3) to kinds
+    }
+    count i below 25 { others.i = luck(i, 3) * 12 }
+    count i below 6 { spots.i = vec3(1, as_float(i * i), 0) }
+    write(stats.mean(things.a))
+    write(stats.variance(others))
+    write(stats.middle(things.b))
+    write(stats.at_part(things.a, 0.9))
+    write(stats.goes_with(things.a, things.b))
+    write(stats.different_by_chance(things.a, others))
+    write(stats.kinds_by_chance(things.a, things.kind, 3))
+    write(stats.kinds_by_chance(things.a, kinds, 3))
+    write(highest(things.place) + highest(spots))
+    write(twice(things, 2))
+    write(both(things.a, others) + both(others, things.b) + stats.mean(things.place.y))
+    save out to "out" otherwise { stop "cannot save" }
+}
+""", "stats": (selfhost.HERE / "packages/stats/stats.plexi").read_text(), "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()}
+
 
 class SelfHost(unittest.TestCase):
     @classmethod
@@ -1050,6 +1099,9 @@ class SelfHost(unittest.TestCase):
 
     def test_stories(self):
         self.assertGreater(len(self.everywhere(STORIES)), 400)
+
+    def test_functions_that_take_memory(self):
+        self.assertEqual(len(self.everywhere(MANY)), 44)
 
     def test_file_layouts_that_are_wrong(self):
         for line, words in (("h = read nobody from out at 0", "there is no file layout with"), ("add h as nobody to out", "there is no file layout with")):

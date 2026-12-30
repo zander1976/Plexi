@@ -1,0 +1,476 @@
+// Memory of bits:   on = 8000 bit
+// A part of python/compiler/bits.py. It goes between selfhost/points.plexi and selfhost/slopes.plexi.
+//
+// It means the same as 8000 bool, but 32 of them are in one int. So the memory becomes 250 ints, and
+//
+//     on.i                bit_of_on(i)
+//     on.i = x            the int where it is, without that bit, and with it again if x
+//     count(on)           8000
+//     each on as x at i   each of the 250 ints, and in there the 32 bits one after the other
+//
+// What is not here yet: bits.py also finds out when 32 can go at once, as one instruction for all of them. Here they always go one after the other. That is
+// right, and the memory is as small, but it is slower.
+
+constant bit_is_set   = 0                   // what has to come at some word: the end of on.i = ...
+constant bit_is_where = 1                   // the { of an each, behind its where
+constant bit_is_tail  = 2                   // the } of an each
+
+layout bit_mem {
+    int file                                // the name of the file, or -1: main
+    int name
+    int many
+}
+layout bit_end {
+    int at
+    int kind
+    int number
+    int which                               // the word for which one, or the item
+    int mem
+}
+layout bit_now {
+    int file
+    int found                               // which of bit_mems the last question found, or -1
+    int which                               // and the word for which one, or -1
+    int ends                                // and where that ends
+    int next                                // where to go on reading
+    int number
+    bool is_other                           // it was written with the name of its file before it
+}
+
+memory {
+    bit_mems = room for 1000 bit_mem
+    bit_ends = room for 500 bit_end
+    bitter   = bit_now
+}
+
+def find_bit_mems() {
+    clear bit_mems
+    file = -1
+    deep = 0
+    is_memory = false
+    in order tokens as one at k where one.kind != kind_text {
+        when deep == 0 and is_token(k, "file") and is_name_token(k + 1) and not is_token(k + 1, "layout") { file = k + 1 }
+        when is_token(k, "{") { deep = deep + 1 }
+        when is_token(k, "}") {
+            deep = deep - 1
+            when deep == 0 { is_memory = false }
+        }
+        when deep == 0 and is_token(k, "memory") { is_memory = true }
+        when is_memory and deep == 1 and is_token(k, "bit") and not is_token(k + 1, "(") {
+            before = word_at(k - 1)
+            choose {
+                when before.kind == kind_int and is_token(k - 2, "=") { add bit_mem(file, k - 3, number_in(k - 1)) to bit_mems }
+                otherwise { bad("bits are always there, so say only how many: on = 8000 bit", one.line) }
+            }
+        }
+    }
+}
+
+// Is one of these memories here? on.k, or gates.on.k
+def find_bit(int k) {
+    bitter.found = -1
+    bitter.which = -1
+    bitter.is_other = false
+    when is_name_token(k) and not is_token(k - 1, ".") {
+        in order bit_mems as one at i {
+            when is_same_file(one.file, bitter.file) and same_word(one.name, k) {
+                bitter.found = i
+                bitter.ends = k + 1
+            }
+        }
+        when bitter.found < 0 and is_token(k + 1, ".") and is_name_token(k + 2) {
+            in order bit_mems as one at i where not is_same_file(one.file, bitter.file) {
+                good = one.file < 0 and is_token(k, "main")
+                when one.file >= 0 { good = same_word(one.file, k) }
+                when good { when same_word(one.name, k + 2) {
+                    bitter.found = i
+                    bitter.ends = k + 3
+                    bitter.is_other = true
+                } }
+            }
+        }
+        when bitter.found >= 0 and is_token(bitter.ends, ".") {
+            after = word_at(bitter.ends + 1)
+            when is_name_token(bitter.ends + 1) or after.kind == kind_int {
+                bitter.which = bitter.ends + 1
+                bitter.ends = bitter.ends + 2
+            }
+        }
+    }
+}
+
+def end_of_bit_line(int from) -> int {      // a } on the same line ends it too
+    k = from
+    repeat until k >= count(tokens) - 1 or tokens.k.kind == kind_newline or is_token(k, "}") { k = k + 1 }
+    return k
+}
+
+def put_bit_name(int mem) {
+    name = bit_mems.mem.name
+    put_token(name)
+}
+
+// The function that reads one bit, for each memory of bits in this file
+def write_bit_helpers(int line) {
+    in order bit_mems as one where is_same_file(one.file, bitter.file) {
+        put("def bit_of_")
+        put_token(one.name)
+        put_row("(int b_i) -> bool { b_1 = shifted(b_i, -5)")
+        when rest(one.many, 32) != 0 {
+            put("when b_i >= ")
+            put_number(one.many)
+            put_row(" { b_1 = -1 }")
+        }
+        put("return both_bits(shifted(")
+        put_token(one.name)
+        put_row(".b_1, 0 - rest(b_i, 32)), 1) == 1 }")
+        put("def bits_of_")                                 // 32 of them from here on, also across two ints
+        put_token(one.name)
+        put_row("(int b_i) -> int { b_1 = b_i / 32")
+        put_row("b_2 = rest(b_i, 32)")
+        put("b_3 = shifted(")
+        put_token(one.name)
+        put_row(".b_1, 0 - b_2)")
+        put("when b_2 > 0 and b_1 < ")
+        put_number((one.many + 31) / 32 - 1)
+        put_row(" { b_4 = b_1 + 1")
+        put("b_3 = b_3 with shifted(")
+        put_token(one.name)
+        put_row(".b_4, 32 - b_2) }")
+        put_row("return b_3 }")
+        put_words(line)
+    }
+    // the same helpers as bits.py, for who asks for them
+    put_row("def all_if_bits(bool b_yes) -> int { b_1 = 0")
+    put_row("when b_yes { b_1 = -1 }")
+    put_row("return b_1 }")
+    put_row("def how_many_bits(int b_n) -> int { b_n = b_n - both_bits(shifted(b_n, -1), 1431655765)")
+    put_row("b_n = both_bits(b_n, 858993459) + both_bits(shifted(b_n, -2), 858993459)")
+    put_row("b_n = both_bits(b_n + shifted(b_n, -4), 252645135)")
+    put_row("return shifted(b_n * 16843009, -24) }")
+    put_row("def bits_from_bits(int b_k) -> int { b_1 = -1")
+    put_row("when b_k > 31 { b_1 = 0 }")
+    put_row("when b_k > 0 and b_k < 32 { b_1 = shifted(-1, b_k) }")
+    put_row("return b_1 }")
+    put_row("def bits_at_least(int b_e, int b_k) -> int { b_1 = -1")
+    put_row("when b_k > b_e { b_1 = 0")
+    put_row("when b_k - 32 < b_e { b_1 = shifted(-1, b_k - b_e) } }")
+    put_row("return b_1 }")
+    put_words(line)
+}
+
+def put_lane_item(int item) {               // x = the bit of this lane
+    put_token(item)
+    put(" = both_bits(shifted(word_of_")
+    put_token(item)
+    put(", 0 - lane_of_")
+    put_token(item)
+    put_row("), 1) == 1")
+}
+
+// each on as x at i where ... {
+def write_bit_each(int k) {
+    line = tokens.k.line
+    mem = bitter.found
+    many = bit_mems.mem.many
+    a = k + 2
+    when not is_token(a, "as") { bad("give one of these a name: each on as x", line) }
+    item = a + 1
+    a = a + 2
+    when is_token(a, "and") { bad("bits do not go along with others. Ask for theirs with a number: at i", line) }
+    index = -1
+    when is_token(a, "at") {
+        index = a + 1
+        a = a + 2
+    }
+    where_at = -1
+    when is_token(a, "where") { where_at = a + 1 }
+    opens = a
+    repeat until is_token(opens, "{") or opens >= count(tokens) - 1 { opens = opens + 1 }
+    closes = end_of_block(opens)
+    put("each ")
+    put_token(k + 1)
+    put(" as word_of_")
+    put_token(item)
+    put(" at row_of_")
+    put_token(item)
+    put_row(" {")
+    put("all_of_")
+    put_token(item)
+    put(" = word_of_")
+    put_token(item)
+    put_row("")
+    put("count lane_of_")
+    put_token(item)
+    put_row(" below 32 {")
+    choose {
+        when index >= 0 { put_token(index) }
+        otherwise {
+            put("index_of_")
+            put_token(item)
+        }
+    }
+    put(" = row_of_")
+    put_token(item)
+    put(" * 32 + lane_of_")
+    put_token(item)
+    put_row("")
+    has_asks = rest(many, 32) != 0 or where_at >= 0
+    when has_asks { put("when ") }
+    when rest(many, 32) != 0 {
+        choose {
+            when index >= 0 { put_token(index) }
+            otherwise {
+                put("index_of_")
+                put_token(item)
+            }
+        }
+        put(" < ")
+        put_number(many)
+        when where_at >= 0 { put(" and ") }
+    }
+    asks_number = 0
+    when has_asks { asks_number = 1 }
+    add bit_end(closes, bit_is_tail, asks_number, item, mem) to bit_ends
+    choose {
+        when where_at >= 0 {
+            put("(")
+            put_words(line)
+            add bit_end(opens, bit_is_where, 0, item, mem) to bit_ends
+            bitter.next = where_at
+        }
+        otherwise {
+            when has_asks { put_row(" {") }
+            put_lane_item(item)
+            put_words(line)
+            bitter.next = opens + 1
+        }
+    }
+}
+
+def write_bit_end(bit_end it, int line) {
+    item = it.which
+    choose {
+        when it.kind == bit_is_where {
+            put_row(") {")
+            put_lane_item(item)
+        }
+        when it.kind == bit_is_tail {
+            put_row("")
+            put("all_of_")
+            put_token(item)
+            put(" = all_of_")
+            put_token(item)
+            put(" without bit(lane_of_")
+            put_token(item)
+            put_row(")")
+            put("when ")
+            put_token(item)
+            put(" { all_of_")
+            put_token(item)
+            put(" = all_of_")
+            put_token(item)
+            put(" with bit(lane_of_")
+            put_token(item)
+            put_row(") }")
+            when it.number == 1 { put_row("}") }
+            put_row("}")
+            put("word_of_")
+            put_token(item)
+            put(" = all_of_")
+            put_token(item)
+            put_row("")
+            put("}")
+        }
+        otherwise {                                         // on.k = the bit that is in is_bit_n
+            put_row("")
+            put("word_bit_")
+            put_number(it.number)
+            put(" = shifted(")
+            put_token(it.which)
+            put_row(", -5)")
+            mem = it.mem
+            many = bit_mems.mem.many
+            when rest(many, 32) != 0 {
+                put("when ")
+                put_token(it.which)
+                put(" >= ")
+                put_number(many)
+                put(" { word_bit_")
+                put_number(it.number)
+                put_row(" = -1 }")
+            }
+            put_bit_name(it.mem)
+            put(".word_bit_")
+            put_number(it.number)
+            put(" = ")
+            put_bit_name(it.mem)
+            put(".word_bit_")
+            put_number(it.number)
+            put(" without bit(rest(")
+            put_token(it.which)
+            put_row(", 32))")
+            put("when is_bit_")
+            put_number(it.number)
+            put(" { ")
+            put_bit_name(it.mem)
+            put(".word_bit_")
+            put_number(it.number)
+            put(" = ")
+            put_bit_name(it.mem)
+            put(".word_bit_")
+            put_number(it.number)
+            put(" with bit(rest(")
+            put_token(it.which)
+            put(", 32)) }")
+        }
+    }
+    put_words(line)
+}
+
+// One word, or a few that belong together. Then bitter.next is where it goes on
+def read_bit(int k, bool is_memory, bool is_contract) {
+    line = tokens.k.line
+    bitter.next = k + 1
+    after = word_at(k + 1)
+    choose {
+        when is_memory and tokens.k.kind == kind_int and is_token(k + 1, "bit") and not is_token(k + 2, "(") {
+            put_number((number_in(k) + 31) / 32)
+            put(" int")
+            put_words(line)
+            bitter.next = k + 2
+        }
+        when is_memory { add tokens.k to later }
+        otherwise {
+            find_bit(k)
+            first = rate_begins(k)
+            choose {
+                when first and is_token(k, "each") and bitter.found >= 0 { }
+                when first and is_token(k, "each") and is_name_token(k + 1) {
+                    find_bit(k + 1)
+                    choose {
+                        when bitter.found >= 0 and bitter.ends == k + 2 { write_bit_each(k) }
+                        otherwise { add tokens.k to later }
+                    }
+                }
+                when is_token(k, "count") and is_token(k + 1, "(") {
+                    find_bit(k + 2)
+                    choose {
+                        when bitter.found >= 0 and bitter.which < 0 and is_token(bitter.ends, ")") {
+                            mem = bitter.found
+                            put_number(bit_mems.mem.many)
+                            put_words(line)
+                            bitter.next = bitter.ends + 1
+                        }
+                        otherwise { add tokens.k to later }
+                    }
+                }
+                when bitter.found < 0 { add tokens.k to later }
+                when bitter.which < 0 {
+                    before = k - 1
+                    choose {
+                        when is_contract {
+                            copy_to_later(k, bitter.ends)
+                            put(", bit_of_")
+                            put_bit_name(bitter.found)
+                            put_words(line)
+                        }
+                        when is_token(before, "save") or is_token(before, "load") { copy_to_later(k, bitter.ends) }
+                        otherwise { bad("these are bits, 32 in one int. So look at one of them, like on.i, or go through all with each", line) }
+                    }
+                    bitter.next = bitter.ends
+                }
+                when first and is_token(bitter.ends, "=") {
+                    mem = bitter.found
+                    when not is_same_file(bit_mems.mem.file, bitter.file) { bad("only its own file can change these bits", line) }
+                    bitter.number = bitter.number + 1
+                    put("is_bit_")
+                    put_number(bitter.number)
+                    put(" = ")
+                    put_words(line)
+                    add bit_end(end_of_bit_line(bitter.ends), bit_is_set, bitter.number, bitter.which, mem) to bit_ends
+                    bitter.next = bitter.ends + 1
+                }
+                otherwise {
+                    when bitter.is_other {
+                        put_token(k)
+                        put(".")
+                    }
+                    put("bit_of_")
+                    put_bit_name(bitter.found)
+                    put("(")
+                    put_token(bitter.which)
+                    put(")")
+                    put_words(line)
+                    bitter.next = bitter.ends
+                }
+            }
+        }
+    }
+}
+
+def add_bits() {
+    any = false
+    count k below count(tokens) - 1 { when not any { any = is_token(k, "bit") and k > 0 and not is_token(k + 1, "(") } }
+    when any and now.state != failed and count(bad_shape) == 0 {
+        find_bit_mems()
+        when count(bit_mems) > 0 and count(bad_shape) == 0 { read_bits() }
+    }
+}
+
+def read_bits() {
+    clear unfolded
+    clear later
+    clear bit_ends
+    state = now.state
+    bitter.file = -1
+    bitter.number = 0
+    inside = 0
+    k = 0
+    is_memory = false
+    is_contract = false
+    repeat until k >= count(tokens) or count(bad_shape) > 0 {
+        is_more = true
+        repeat until not is_more {
+            last = count(bit_ends) - 1
+            is_more = false
+            when last >= 0 { is_more = bit_ends.last.at == k }
+            when is_more {
+                one = bit_ends.last
+                take last of bit_ends as gone { }
+                write_bit_end(one, tokens.k.line)
+                when one.kind != bit_is_set { k = k + 1 }                   // that { or } is written already
+            }
+        }
+        when k < count(tokens) {
+            when inside == 0 and is_token(k, "file") and is_name_token(k + 1) and not is_token(k + 1, "layout") {
+                write_bit_helpers(tokens.k.line)
+                bitter.file = k + 1
+            }
+            when k == count(tokens) - 1 { write_bit_helpers(tokens.k.line) }
+            when inside == 0 and is_token(k, "memory") { is_memory = true }
+            when inside == 0 and is_token(k, "contract") { is_contract = true }
+            when is_token(k, "{") { inside = inside + 1 }
+            when is_token(k, "}") {
+                inside = inside - 1
+                when inside == 0 {
+                    is_memory = false
+                    is_contract = false
+                }
+            }
+            choose {
+                when inside == 0 or tokens.k.kind == kind_text {
+                    add tokens.k to later
+                    bitter.next = k + 1
+                }
+                otherwise { read_bit(k, is_memory, is_contract) }
+            }
+            k = bitter.next
+        }
+    }
+    now.state = state
+    when count(bad_shape) == 0 {
+        clear tokens
+        in order later as one { add one to tokens }
+    }
+}

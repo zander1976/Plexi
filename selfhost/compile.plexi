@@ -6270,6 +6270,7 @@ def compile(text from, text into) {
     my.bound = -1
     unfold_files()
     add_points()
+    add_bits()
     add_slopes()
     add_rates()
     add_picks()

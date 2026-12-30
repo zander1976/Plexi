@@ -41,22 +41,22 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 18c. A bot that fights well enough for level 8. It steps aside now, stands still to shoot, and fetches health and shots when it needs them. That gives 43 deaths in 42 levels where it was 53, so not much: it could be luck. In level 8 it gets from 81 monsters down to 7, and then it dies in the hall. It begins there with 25 shots, and who comes from the level before has all guns
 - [ ] 19. Go back in time, for more players over a bad network
 - [ ] 20. Our language in the middle to CUDA. It needs a computer with an NVIDIA card to test it
+- [ ] 21. Neural networks: a bigger model than `examples/writer`, against PyTorch and MLX on the same computer
 - [x] 21b. Talk with a real language model: `examples/talker` reads the file of Llama 3.2 (safetensors), its words and its 1.2 billion numbers, and thinks on the GPU. All in Plexi. 300 words in a row are the same as from MLX
 - [x] 21d. One network in five ways: floats of 32 and 16 bits, 8 bits, -1/0/1 and only gates. `examples/five`, and what came out is in IDEAS
 - [x] 21h. Gates that learn with bits and whole numbers only, no floats and no slopes: `examples/five/voting.plexi`. 96.6 percent, and 96.8 with floats
+- [ ] 21i. Who did this before us, and does it work for something harder than digits?
 - [x] 21e. 8 bits as fast as they can be. A core did 10,000 digits in 804 ms and now in 55, and with floats it is 970. Two things: a `count` asks once before the loop if every index is there (`compiler/surely.py`), and `byte - 128` is written so
       that a C compiler takes the instruction that multiplies and adds 16 small numbers. On the GPU the first one helps too: 12 ms became 3.5, and floats went from 13 to 6
 - [x] 21f. Who is quicker is found out sooner. Work that takes long gets two tries on the cores and two on the GPU, not seven. And the first time that something runs it asks the other cores for help after 0.05 ms, where it used to do all of it alone
 - [ ] 21j. `surely.py` in the compiler that is written in Plexi. It gives the same answers without it, only slower
 - [ ] 21k. Sums of floats are slow on a core, because they have to be added one after the other to be the same everywhere. A `sum` that is always added in eight rows would be the same everywhere too, and quick
 - [ ] 21. Neural networks: a bigger model than `examples/writer`, against PyTorch and MLX on the same computer
-- [ ] 21i. Who did this before us, and does it work for something harder than digits?
-- [ ] 21g. The language model with -1, 0 and 1 or with gates. Somebody has to teach it like that from the beginning, so first a small one: `examples/writer`
 - [ ] 21c. Bigger models (more than 4 GB, and the family Qwen), and many words of the question at once
+- [x] 22. The NPU: `packages/npu` writes a network the way Core ML reads it, and `examples/chip` compares. All steps on the NPU, ten times faster than Plexi itself, and 0.001 off
 - [ ] 22b. The language model on the NPU. It needs more kinds of steps (attention, and memory of its own), and weights over 2 GB, so in parts. Others say: slower than the GPU, but with a tenth of the power
 - [ ] 22c. Why is our own network so much slower than Core ML on the same cores and GPU? What `examples/talker` learned about big sums should help everybody
-- [ ] 22d. The TPU
-- [x] 22. The NPU: `packages/npu` writes a network the way Core ML reads it, and `examples/chip` compares. All steps on the NPU, ten times faster than Plexi itself, and 0.001 off
+- [ ] 21m. Train, fine-tune and run, as an ordinary user would. Ben, 30 Dec: "I am not trying to make a frontier model. I am trying to have basic ability to fine tune or train and run models, and how to do this efficiently in my programming language specifically." So: a model is written once (forward only), the compiler gives the backward pass (24l), weights are saved and loaded in a standard format (safetensors), a loaded model can be fine-tuned, and all of it is quick on cores and GPU
 - [x] 24. A program that is not a game: `./plexi run`, `packages/table`, `packages/page`, `packages/fit` for a line through many columns, and only some of the rows to a function. `examples/survey` asks what others ask in SPSS and R
 - [x] 24b. `packages/chart`: dots, lines and bars as a picture for a browser or a report
 - [x] 24c. `packages/matrix`: tables of any size times each other, and up to 300 equations at once
@@ -71,7 +71,8 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 24d. Numbers with twice the digits (`double` in C). Every number here has about 7 digits, and who works with money or science often needs 15
 - [x] 25. Bits in memory: `on = 8000 bit` is really one bit each. You write what happens to one, and Plexi does 32 at once. Both compilers know it, and the Python one packs. `gates`, `voting` and `signs` went from 727 lines to 582 with
       the same answers. On the GPU the gates and the sums are as quick as packed by hand, but reading the pictures and counting the votes of the ten answers is not. So it was a good idea, and 25c and 25d are left
-- [ ] 25c. The packing in the compiler that is written in Plexi too: `selfhost/bits.plexi`. Until then a bit is a bool there: right, but 8 times as big
+- [x] 25c. The packing in the compiler that is written in Plexi too: `selfhost/bits.plexi`. 32 bits are one int there now, reading, writing, `count(on)`, `each`, other files and contracts. 160 programs of the dice in `test_bits` give the same answer and the same ints in memory as the compiler in Python
+- [ ] 25f. In the compiler in Plexi the 32 bits of an `each` still go one after the other. `bits.py` finds out when they can go at once (the kinds same, begins, next, begun), and that part is not there yet
 - [ ] 25d. Counting *across* the 32: how many of these 800 rows are on, for 32 columns at once. By hand that is ten ints that add up like on paper, and `chip.plexi` is about 4 times slower without it on the cores
 - [x] 25b. Whole numbers with a point: `weights = 200704 bits 8/2` has 8 bits, 2 of them before the point. Like the mask of an IP address. It means a float that is rounded when it is written. If a sum always fits in 24 bits, Plexi adds whole numbers, and the answer is the same to the last bit. Both compilers know it, and the Python one proves. `examples/five` with 8 bits: 4.1 ms, where adding floats takes 124 and by hand it was 4.7
 - [ ] 25e. 4 bits, and 2, packed in one byte. And sums of more than 1,024 numbers, cut in pieces that fit

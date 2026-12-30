@@ -104,7 +104,7 @@ def bad(text why, int line) {
 }
 
 def is_token(int t, text word) -> bool {
-    return t < count(tokens) and tokens.t.kind != kind_text and part(source, tokens.t.start, tokens.t.length) == word
+    return t >= 0 and t < count(tokens) and tokens.t.kind != kind_text and part(source, tokens.t.start, tokens.t.length) == word
 }
 def is_name_token(int t) -> bool { return t < count(tokens) and (tokens.t.kind == kind_name or tokens.t.kind == kind_keyword) }
 

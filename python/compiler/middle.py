@@ -249,7 +249,7 @@ class Lower:
         function = self.function
         self.check([p for p in function.promises if p.is_expected])
         for before in function.before:
-            self.statement(before)
+            self.statements([before])
         asked, changed = dict(self.scope), {n.name for n in find_all(function.body, meaning.SetLocal) if not n.is_new}
         for p in function.params:                   # promises are about what came in
             if p.name in changed:

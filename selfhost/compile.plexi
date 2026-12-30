@@ -278,6 +278,7 @@ layout progress_here {
     int found                       // what make_version made
     int version                     // -1, or the function that has to be written now
     bool one_by_one
+    bool adds_to_itself             // of each: this many it adds come behind all others
     bool is_trial                   // it is only written to find out who looks at what
     int first_mail                  // the group that is the first kind of message
 }
@@ -312,6 +313,7 @@ memory {
     locals    = 1000 named_type
     values    = 500 value
     waits     = 500 waiting
+    befores   = room for 100 named_type     // before(count(bodies)) in a promise: which word, and what it was. The name is before_ and that number
     promised  = room for 100 int            // of this function: which word each one begins with
     blocks    = 200 open_block
     my        = progress_here
@@ -1123,10 +1125,46 @@ def level_waiting() -> int {
 
 // A value is complete. A - or a not in front of it can be done.
 def got_value() {
+    repeat until not is_field_ahead() { take_field() }
     choose {
         when is_dotted_call() { begin_dotted() }
         otherwise { finish_value() }
     }
+}
+
+// (a + b).x     moved(here).place.x
+def is_field_ahead() -> bool {
+    n = my.at + 1
+    return is_here(".") and not is_dotted_call() and (is_name_token(n) or tokens.n.kind == kind_int) and count(complaint) == 0
+}
+
+def take_field() {
+    forward()
+    t = my.at
+    v = my.values - 1
+    type = values.v.type
+    found = field_at(type, tokens.t.start, tokens.t.length)
+    choose {
+        when found >= 0 {
+            i = type - first_shape
+            before = 0
+            count k from shapes.i.first to found - 1 { before = before + width(fields.k.type) }
+            wanted = fields.found.type
+            first = my.steps + 1
+            count k below width(wanted) {
+                begin_step(1)
+                say("mov ")
+                say_value(v, before + k)
+                end_row()
+                my.steps = my.steps + 1
+            }
+            my.values = v
+            push(in_steps, first, 0, 0, 0, wanted)
+        }
+        when is_part_by_number(type, t) { pick_part(t) }
+        otherwise { wrong("there is no field with this name") }
+    }
+    forward()
 }
 
 // here.length()     (a - b).way()     the dot, a name and a (
@@ -1246,9 +1284,16 @@ def less_of(int one, int other) -> int {
     return one
 }
 
+// touching bodies, and not a variable with that name
+def is_touching_here() -> bool { return is_touching_at(my.at) }
+def is_touching_at(int t) -> bool {
+    n = t + 1
+    return is_token(t, "touching") and is_name_token(n) and not is_token(n, "and") and not is_token(n, "or") and not is_token(n, "to") and not is_token(n, "as") and not is_token(n, "at") and not is_token(t - 1, ".")
+}
+
 def read_path() {
     file = my.file
-    is_other = is_here("touching")
+    is_other = is_touching_here()
     when is_other { forward() }
     when other_file() >= 0 {
         file = other_file()
@@ -1359,6 +1404,11 @@ def read_path() {
                 here.type = part_type(here.type)
             }
             when found < 0 { wrong("there is no field with this name") }
+            when here.column > 0 {                      // m.i.x is m.i.0
+                i = here.type - first_shape
+                here.number = shapes.i.first - found - 1
+                here.type = fields.found.type
+            }
             otherwise {
                 when here.field_length == 0 { here.field = tokens.f.start }
                 choose {
@@ -1395,6 +1445,14 @@ def part_type(int type) -> int {
     return type
 }
 
+// The number that this word says, or below 0: a number that is known, -1 is 0 and -2 is 1
+def say_which(int t) {
+    choose {
+        when t < 0 { say_number(-1 - t) }
+        otherwise { say_part(tokens.t.start, tokens.t.length) }
+    }
+}
+
 // The last value is a vector or a matrix, and word t says which part of it is wanted
 def pick_part(int t) {
     v = my.values - 1
@@ -1402,7 +1460,7 @@ def pick_part(int t) {
     wide = width(part_type(type))
     size = width(type) / wide
     say("    inside ")
-    say_part(tokens.t.start, tokens.t.length)
+    say_which(t)
     say(" ")
     say_number(size)
     say(" ")
@@ -1419,7 +1477,7 @@ def pick_part(int t) {
     count k from 1 to size - 1 {
         begin_step(1)
         say("eq ")
-        say_part(tokens.t.start, tokens.t.length)
+        say_which(t)
         say(" ")
         say_number(k)
         end_row()
@@ -1557,7 +1615,7 @@ def is_empty_one() -> bool {
     t = my.at
     start = tokens.t.start
     length = tokens.t.length
-    return can_be_name() and type_here() >= first_shape and not is_next(".") and local_at(start, length) < 0 and group_at(start, length) < 0 and
+    return can_be_name() and type_here() >= first_shape and (not is_next(".") or is_token(my.at + 3, "(")) and local_at(start, length) < 0 and group_at(start, length) < 0 and
            constant_at(start, length) < 0 and not is_field_of_item(start, length)
 }
 
@@ -1624,8 +1682,19 @@ def take_value() {
         when is_here("count") and is_next("(") {
             forward()
             forward()
+            d = my.depth - 1
+            is_touching = is_touching_here()
+            when is_touching {
+                forward()
+                when d < 0 { wrong("this is about each of them, so say it for all: bodies.friends = count(touching bodies)") }
+            }
             group_name()
             g = here.which
+            when is_touching and g >= 0 and d >= 0 {
+                do_touch("touch_ask_", g, all.d.row)
+                mates_of(g)
+                g = here.which
+            }
             when g >= 0 {
                 begin_step(1)
                 say("count ")
@@ -1643,6 +1712,7 @@ def take_value() {
             expect(",")
             begin_paren(wait_part, here.which)
         }
+        when is_before_here() { take_before() }
         when can_be_name() and is_next("(") or is_call_elsewhere() {
             file = my.file
             when is_call_elsewhere() {
@@ -1725,7 +1795,7 @@ def take_value() {
             forward()
             got_value()
         }
-        when is_here("touching") {
+        when is_touching_here() {
             d = my.depth - 1
             choose {
                 when d < 0 { wrong("each of them can touch many others, so use sum( ) to make it one value") }
@@ -1743,7 +1813,7 @@ def take_value() {
             when column > 0 { here.type = here.whole }
             push_path()
             when column > 0 { pick_part(column) }
-            when number > 0 { pick_part(number) }
+            when number != 0 { pick_part(number) }
             got_value()
         }
         otherwise { wrong("expected a value") }
@@ -2437,7 +2507,7 @@ def everybody_at(int t) -> int {
         }
         when g >= 0 { when not groups.g.is_single {
             when is_dot and is_for_all(g, bound, tokens.behind.start, tokens.behind.length) { found = g }
-            when not is_dot { found = g }
+            when not is_dot or is_token(t + 3, "(") { found = g }           // also orcs.name(), for all of them
         } }
     }
     return found
@@ -2460,7 +2530,7 @@ def begin_sum() {
     t = my.at
     open = 1
     repeat until open == 0 or t >= count(tokens) - 1 {
-        when is_word_at(t, "touching") and tokens.t.kind == kind_keyword { is_touching = true }
+        when is_touching_at(t) { is_touching = true }
         when is_word_at(t, "(") { open = open + 1 }
         when is_word_at(t, ")") { open = open - 1 }
         t = t + 1
@@ -2587,7 +2657,7 @@ def asks_touching(int g) {
     t = my.at
     found = false
     repeat until tokens.t.kind == kind_newline or tokens.t.kind == kind_end {
-        when tokens.t.kind == kind_keyword and is_word_at(t, "touching") { found = true }
+        when is_touching_at(t) { found = true }
         t = t + 1
     }
     when found {
@@ -2641,6 +2711,14 @@ def assign_all() {
     when question >= 0 {
         when my.at != question { wrong("expected where, or the end of the line") }
         my.at = behind
+    }
+    when aim.column > 0 {                       // bodies.pose.i.j = 3: all of the pose is made again
+        kept = aim
+        aim = path(to_local, 0, row_only, all.d.start, all.d.length, aim.field, aim.field_length, aim.type, aim.column, aim.number, aim.whole)
+        change_part()
+        kept.type = aim.type
+        kept.column = 0
+        aim = kept
     }
     here = path(to_local, 0, row_only, all.d.start, all.d.length, aim.field, aim.field_length, aim.type, 0, 0, 0)
     when count(complaint) == 0 { choose {
@@ -2774,7 +2852,6 @@ def begin_find() {
     group_name()
     g = here.which
     bound = my.bound
-    when bound >= 0 { when bindings.bound.field_length > 0 { wrong("find in one field of a memory is not built yet here. Use in order") } }
     expect("as")
     item = my.at
     can_have_name(item)
@@ -2809,9 +2886,9 @@ def begin_find() {
     put_label(top)
     start = tokens.item.start
     length = tokens.item.length
-    when g >= 0 { new_local(start, length, groups.g.type) }
+    when g >= 0 { new_local(start, length, type_of_item(g, bound)) }
     when place >= 0 { new_local(tokens.place.start, tokens.place.length, type_int) }
-    get_row(start, length, g, row)
+    when g >= 0 { get_item_of(item, g, bound, row) }
     when place >= 0 { say_place_is(place, row) }
     ask_named(g, start, length, after)
     ask_where(g, start, length, after)
@@ -2882,7 +2959,7 @@ def begin_find() {
         say("mov %")
         say_number(found)
         end_row()
-        get_row(start, length, g, row)
+        when g >= 0 { get_item_of(item, g, bound, row) }
         when place >= 0 { say_place_is(place, row) }
     }
     when not has_nearest {
@@ -2903,22 +2980,89 @@ def say_place_is(int place, int row) {
 
 def assign() {
     can_have_name(my.at)
+    file_is_mine = not is_next(".")
     read_path()
     aim = here
     when my.bound >= 0 { wrong("this belongs to somebody else, so this function can only look at it") }
-    when aim.column > 0 { wrong("changing one number of a vector this way is not built yet here") }
+    when aim.leads == to_constant and constant_in(my.file, aim.row_start, aim.row_length) < 0 and file_is_mine { aim.leads = to_nothing }     // a constant of another file is no reason not to call a variable that
     expect("=")
     is_all = false
-    when aim.leads == to_memory and aim.row == row_all { is_all = where_ahead() >= 0 or line_is_about(aim.which) }
+    when aim.leads == to_memory and aim.row == row_all { is_all = aim.column > 0 or where_ahead() >= 0 or line_is_about(aim.which) }
     choose {
         when is_all { assign_all() }
         otherwise { assign_one() }
     }
 }
 
+// m.i.j = 3: all of it is made again, and only that number is another one
+def change_part() {
+    type = aim.whole
+    column = aim.column
+    number = aim.number
+    keep = my.steps + 1
+    count k below width(aim.type) { keep_value(k) }
+    here = aim
+    here.type = type
+    my.values = 0
+    push_path()
+    size = width(type)
+    high = width(part_type(type))
+    say("    inside ")
+    say_which(column)
+    say(" ")
+    say_number(size / high)
+    say(" ")
+    say_type(type)
+    end_row()
+    when number != 0 {
+        say("    inside ")
+        say_which(number)
+        say(" 4 vec4")
+        end_row()
+    }
+    first = my.steps + 1
+    my.steps = my.steps + size
+    count k below size {
+        my.steps = my.steps + 1
+        say_register(my.steps)
+        say("eq ")
+        say_which(column)
+        say(" ")
+        say_number(k / high)
+        end_row()
+        from = keep + rest(k, high)
+        when number != 0 {
+            from = keep
+            my.steps = my.steps + 1
+            say_register(my.steps)
+            say("eq ")
+            say_which(number)
+            say(" ")
+            say_number(rest(k, high))
+            end_row()
+            say_op("both", my.steps - 1, my.steps)
+        }
+        say_register(first + k)
+        say("choose %")
+        say_number(my.steps)
+        say(" %")
+        say_number(from)
+        say(" ")
+        say_value(0, k)
+        end_row()
+    }
+    my.values = 0
+    push(in_steps, first, 0, 0, 0, type)
+    aim.type = type
+    aim.column = 0
+}
+
 def assign_one() {
     expression()
     when aim.leads != to_nothing { fit(0, aim.type) }
+    when aim.column > 0 and aim.leads != to_nothing {
+        change_part()
+    }
     choose {
         when aim.leads == to_nothing {
             when values.0.form == as_words { fit(0, type_text) }
@@ -3260,14 +3404,10 @@ def begin_pairs() {
     }
 }
 
-def order_of(int g) {
-    bound = my.bound                                    // group_name has just said what it is
-    expect("as")
-    item = my.at
-    can_have_name(item)
-    forward()
+// in order names as name, colors as color at i { }
+def read_others() {
     clear also
-    repeat until not is_here(",") {                     // in order names as name, colors as color at i { }
+    repeat until not is_here(",") {
         forward()
         group_name()
         expect("as")
@@ -3275,6 +3415,15 @@ def order_of(int g) {
         can_have_name(my.at)
         forward()
     }
+}
+
+def order_of(int g) {
+    bound = my.bound                                    // group_name has just said what it is
+    expect("as")
+    item = my.at
+    can_have_name(item)
+    forward()
+    read_others()
     place = -1
     when is_here("at") {
         forward()
@@ -3282,7 +3431,7 @@ def order_of(int g) {
         forward()
     }
     choose {
-        when is_nearest_ahead() { order_by_near(g, item, place, -1, -1, -1, false) }
+        when is_nearest_ahead() { order_by_near(g, item, place, -1, -1, -1, false, bound) }
         otherwise {
             order_rows(g, item, place, bound)
             b = my.blocks - 1
@@ -3294,36 +3443,45 @@ def order_of(int g) {
 
 // What an item of this memory is called. In a version of a function it can be only one field of it
 def new_item(int item, int g, int bound, int row) {
-    choose {
-        when bound < 0 {
-            new_local(tokens.item.start, tokens.item.length, groups.g.type)
-            get_item(item, g, groups.g.type, row)
+    new_local(tokens.item.start, tokens.item.length, type_of_item(g, bound))
+    get_item_of(item, g, bound, row)
+}
+
+def type_of_item(int g, int bound) -> int {
+    type = groups.g.type
+    when bound >= 0 { type = bindings.bound.type }
+    return type
+}
+
+def get_item_of(int item, int g, int bound, int row) {
+    type = type_of_item(g, bound)
+    count k below width(type) {
+        begin_row()
+        say_part(tokens.item.start, tokens.item.length)
+        when type >= first_shape {
+            say(".")
+            say_field(type, k)
         }
-        otherwise {
-            type = bindings.bound.type
-            new_local(tokens.item.start, tokens.item.length, type)
-            count k below width(type) {
-                begin_row()
-                say_part(tokens.item.start, tokens.item.length)
-                when type >= first_shape {
-                    say(".")
-                    say_field(type, k)
-                }
-                say(" = get ")
-                say_memory(g, k, bindings.bound.field, bindings.bound.field_length, type)
-                say(" %")
-                say_number(row)
-                end_row()
-            }
+        say(" = get ")
+        choose {
+            when bound < 0 { say_memory(g, k, 0, 0, 0) }
+            otherwise { say_memory(g, k, bindings.bound.field, bindings.bound.field_length, type) }
         }
+        say(" %")
+        say_number(row)
+        end_row()
     }
 }
 
-def order_rows(int g, int item, int place, int bound) {
-    new_labels(3)
-    top = my.labels - 2
-    after = my.labels - 1
-    end = my.labels
+// in order names as name, colors as color: the others
+def new_others(int row) {
+    in order also as one where one.group >= 0 { new_item(one.word, one.group, one.bound, row) }
+}
+def get_others(int row) {
+    in order also as one where one.group >= 0 { get_item_of(one.word, one.group, one.bound, row) }
+}
+
+def ask_equally_many(int g) {
     in order also as one where g >= 0 and one.group >= 0 {
         my.steps = my.steps + 3
         new_labels(1)
@@ -3349,6 +3507,14 @@ def order_rows(int g, int item, int place, int bound) {
         end_row()
         put_label(my.labels)
     }
+}
+
+def order_rows(int g, int item, int place, int bound) {
+    new_labels(3)
+    top = my.labels - 2
+    after = my.labels - 1
+    end = my.labels
+    ask_equally_many(g)
     my.steps = my.steps + 1
     row = my.steps
     say("    %")
@@ -3364,10 +3530,7 @@ def order_rows(int g, int item, int place, int bound) {
     when g >= 0 {
         new_item(item, g, bound, row)
     }
-    in order also as one {
-        word = one.word
-        when one.group >= 0 { new_item(word, one.group, one.bound, row) }
-    }
+    new_others(row)
     clear also
     when place >= 0 {
         new_local(tokens.place.start, tokens.place.length, type_int)
@@ -3379,11 +3542,17 @@ def order_rows(int g, int item, int place, int bound) {
     }
 }
 
+def is_sign_at(int t) -> bool {
+    return is_token(t, "==") or is_token(t, "!=") or is_token(t, "<") or is_token(t, "<=") or is_token(t, ">") or is_token(t, ">=") or is_token(t, "+") or is_token(t, "*") or is_token(t, "/")
+}
+
 def is_nearest_ahead() -> bool {
     t = my.at
     found = false
     repeat until is_word_at(t, "{") or tokens.t.kind == kind_end {
-        when tokens.t.kind == kind_keyword and is_word_at(t, "nearest") { found = true }
+        n = t + 1
+        before = t - 1
+        when tokens.t.kind == kind_keyword and is_word_at(t, "nearest") and not (is_word_at(n, "{") or is_word_at(n, ".") or is_word_at(n, ")") or is_word_at(n, ",") or is_word_at(n, "and") or is_word_at(n, "or") or is_sign_at(n) or is_sign_at(before)) { found = true }
         t = t + 1
     }
     return found
@@ -3399,10 +3568,11 @@ def say_turns(int number, text field) {
 // in order orcs as it where Q nearest to here within 50 { }
 // Who comes, and who comes first, is known before the first one comes. So all that come go in a list, and that is sorted.
 // This is also how two things meet. Then `me` is what the first one is called, and `my_row` is not -1 if both are from the same memory.
-def order_by_near(int g, int item, int place, int me, int my_group, int my_row, bool only_nearest) {
+def order_by_near(int g, int item, int place, int me, int my_group, int my_row, bool only_nearest, int bound) {
     when my.each_group >= 0 { wrong("in order with nearest is not built yet inside each") }
     when not my.is_trial { add turn_list(my.file, g) to turn_lists }
     number = count(turn_lists)
+    ask_equally_many(g)
     new_labels(5)
     top = my.labels - 4
     after = my.labels - 3
@@ -3426,9 +3596,10 @@ def order_by_near(int g, int item, int place, int me, int my_group, int my_row, 
     put_label(top)
     start = tokens.item.start
     length = tokens.item.length
-    when g >= 0 { new_local(start, length, groups.g.type) }
+    when g >= 0 { new_local(start, length, type_of_item(g, bound)) }
     when place >= 0 { new_local(tokens.place.start, tokens.place.length, type_int) }
-    get_row(start, length, g, row)
+    when g >= 0 { get_item_of(item, g, bound, row) }
+    new_others(row)
     when place >= 0 { say_place_is(place, row) }
     when my_row >= 0 {                                      // each two of them once, or else only not me myself
         my.steps = my.steps + 1
@@ -3500,7 +3671,9 @@ def order_by_near(int g, int item, int place, int me, int my_group, int my_row, 
     say_turns(number, ".row %")
     say_number(k)
     end_row()
-    get_row(start, length, g, row)
+    when g >= 0 { get_item_of(item, g, bound, row) }
+    get_others(row)
+    clear also
     when place >= 0 { say_place_is(place, row) }
 }
 
@@ -3508,6 +3681,7 @@ def order_by_near(int g, int item, int place, int me, int my_group, int my_row, 
 // A loop in a loop: for each of the first ones, all of the others that are near, the nearest first. In one memory every two of them come once.
 def write_meeting() {
     base = my.blocks
+    clear also
     group_name()
     one = here.which
     expect("as")
@@ -3528,7 +3702,7 @@ def write_meeting() {
     b = my.blocks - 1
     row = -1
     when one == other { row = blocks.b.n1 }
-    order_by_near(other, item, -1, me, one, row, only_nearest)
+    order_by_near(other, item, -1, me, one, row, only_nearest, -1)
     expect("{")
     skip_lines()
     repeat until my.blocks <= base + 1 or is_at_end() { statement() }
@@ -3641,6 +3815,14 @@ def begin_each() {
         item = my.at
         forward()
     }
+    read_others()
+    ask_equally_many(g)
+    my.adds_to_itself = false
+    my.steps = my.steps + 1
+    say_register(my.steps)
+    say("count ")
+    when g >= 0 { say_group(g) }
+    end_row()
     place = -1
     when is_here("at") {
         forward()
@@ -3695,6 +3877,8 @@ def begin_each() {
         say_number(row)
         end_row()
     }
+    new_others(row)
+    clear also
     ask_where(g, tokens.item.start, tokens.item.length, after)
     expect("{")
 }
@@ -3743,6 +3927,18 @@ def end_each(int b) {
     say(" ")
     say_label(my.labels)
     end_row()
+    copied = my.steps
+    is_new_row = my.steps + 1
+    when my.adds_to_itself {                            // those that came while all were busy are new already
+        new_labels(1)
+        say_register(is_new_row)
+        say("lt %")
+        say_number(copied - 1)
+        say(" %")
+        say_number(row - 1)
+        end_row()
+        jump_unless(is_new_row, my.labels)
+    }
     count k below width(groups.g.type) {
         say("    %")
         say_number(my.steps)
@@ -3760,9 +3956,17 @@ def end_each(int b) {
         say_number(my.steps)
         end_row()
     }
+    when my.adds_to_itself {
+        put_label(my.labels)
+        my.labels = my.labels - 1
+    }
     say("    done ")
     say_label(my.labels)
     end_row()
+    when my.adds_to_itself {
+        my.labels = my.labels + 1
+        my.steps = is_new_row
+    }
 }
 
 // The memory for that comes behind all functions, because only then we know how many there are.
@@ -3902,6 +4106,7 @@ def do_add() {
                 say("    append ")
             }
         }
+        when my.each_group == g { my.adds_to_itself = true }
         say_group(g)
         say_all(0)
         end_row()
@@ -3910,7 +4115,7 @@ def do_add() {
             when groups.g.is_inbox { note_use(g, true) }
             otherwise { will_change(g) }
         }
-        when my.each_group >= 0 and (my.each_group == g or is_words) { wrong("inside each, only the row itself can change here") }
+        when my.each_group >= 0 and is_words { wrong("inside each, only the row itself can change here") }
     }
 }
 
@@ -4395,6 +4600,50 @@ def keep_params() {
     } }
 }
 
+// promises count(few) == before(count(few)) + 1      that is worked out now, before anything happens
+def keep_befores() {
+    line = my.at
+    t = my.at
+    repeat until tokens.t.kind == kind_newline or tokens.t.kind == kind_end {
+        n = t + 1
+        when is_token(t, "before") and is_token(n, "(") {
+            my.at = t + 2
+            expression()
+            when values.0.form == as_words { wrong("before needs one value that can be kept") }
+            begin = count(source)
+            add "before" to source
+            count k below 5 { add as_byte(48 + rest(count(befores) / tens(4 - k), 10)) to source }
+            add "_" to source
+            new_local(begin, count(source) - begin, values.0.type)
+            add named_type(begin, t, values.0.type) to befores
+            move_to(begin, 12, 0, 0)
+        }
+        t = n
+    }
+    my.at = line
+}
+
+def take_before() {
+    in order befores as one where one.length == my.at { push(in_name, one.start, 12, 0, 0, one.type) }
+    depth = 0
+    is_done = false
+    repeat until is_done or is_at_end() {
+        when is_here("(") { depth = depth + 1 }
+        when is_here(")") {
+            depth = depth - 1
+            is_done = depth == 0
+        }
+        forward()
+    }
+    got_value()
+}
+
+def is_before_here() -> bool {
+    found = false
+    in order befores as one where one.length == my.at { found = true }
+    return found and is_here("before") and is_next("(")
+}
+
 def functions_params() -> int {
     f = my.function
     return functions.f.params
@@ -4632,7 +4881,11 @@ def statement() {
         when is_here("expects") { do_expects() }
         when is_here("promises") {
             when my.blocks > 1 { wrong("say this at the beginning of the function") }
-            when count(promised) == 0 { keep_params() }
+            when count(promised) == 0 {
+                clear befores
+                keep_params()
+            }
+            keep_befores()
             add my.at to promised
             skip_line()
         }
@@ -5440,6 +5693,7 @@ def write_function() {
     my.line = -1
     my.has_returned = false
     clear promised
+    clear befores
     my.each_group = -1
     my.bare_group = -1
     say("def ")

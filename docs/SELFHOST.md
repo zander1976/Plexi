@@ -38,6 +38,7 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 |---|---|---|
 | `examples/lexer.plexi` | letters to words. It was there already, and did not have to change | 242 |
 | `selfhost/in_files.plexi` | file layouts to ordinary words, before the next one sees them | about 870 |
+| `selfhost/clock.plexi` | the steps, the turns and `ticks` that every game needs | about 170 |
 | `selfhost/compile.plexi` | words to our language in the middle | about 4,350 |
 | `selfhost/middle.plexi` | reads our language in the middle. It goes in front of the next three | about 300 |
 | `selfhost/to_c.plexi` | our language in the middle to C | about 850 |

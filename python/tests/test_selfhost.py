@@ -662,6 +662,46 @@ def start() {
 }
 """
 
+NEAR = """// Names that last, and who is near
+layout orc { vec3 place
+    int kind
+    int number
+    float mood }
+memory {
+    orcs = room for 60 orc, packed by field, near by place and kind, named by kind and number
+    rocks = 9 orc, named by number, near by place
+    out = room for 4000 byte
+}
+def write(int n) { add n as int to out }
+def start() {
+    count i below 40 { add orc(vec3(luck(i, 1) * 20, luck(i, 2) * 20, luck(i, 3)), rest(i, 3), i / 3, 0) to orcs }
+    count i below 9 { rocks.i = orc(vec3(as_float(i), 5, 0), 7, 100 + i, 0.5) }
+    here = vec3(10, 10, 0)
+    find orcs as it at i nearest to here { write(i) } otherwise { write(-1) }
+    find orcs as it at i where kind == 1 nearest to here within 3 { write(i) } otherwise { write(-1) }
+    find orcs as it at i where kind == 1 nearest to vec3(900, 0, 0) within 30.0 { write(i) } otherwise { write(-2) }
+    find orcs as it at i nearest to orcs.7.place within 0 { write(i) } otherwise { write(-3) }
+    find orcs as it at i nearest to here within -4 { write(i) } otherwise { write(-4) }
+    find rocks as it at i nearest to here + vec3(-7, 0, 0) { write(it.number) }
+    find orcs as it at i named 2, 5 {
+        write(i)
+        find rocks as other named 100 + it.kind { write(other.number) } otherwise { write(-5) }
+    }
+    find orcs as it named 2, 5 where mood > 3 { write(it.number) } otherwise { write(-6) }
+    count k below 5 { orcs.mood = as_float(k) + 0.5 named rest(k, 3), k + 1 }
+    orcs.mood = orcs.mood * 2 + orcs.place.x named 1, 2 where number > 0
+    remove orcs named 2, 5
+    remove orcs named 0, 3 where place.x < 0
+    remove orcs where kind == 0 and number > 9
+    write(count(orcs))
+    in order orcs as it {
+        write(it.number)
+        write(as_bits(it.mood))
+    }
+    save out to "out" otherwise { stop "cannot save" }
+}
+"""
+
 
 class SelfHost(unittest.TestCase):
     @classmethod
@@ -789,6 +829,9 @@ class SelfHost(unittest.TestCase):
         out = self.everywhere(IN_FILES)
         self.assertTrue(out.startswith(b"PACK" + (29).to_bytes(4, "little")), out)
         self.assertEqual(out[-3:], b"yes", out)
+
+    def test_names_and_who_is_near(self):
+        self.assertGreater(len(self.everywhere(NEAR)), 200)
 
     def test_file_layouts_that_are_wrong(self):
         for line, words in (("h = read nobody from out at 0", "there is no file layout with"), ("add h as nobody to out", "there is no file layout with")):

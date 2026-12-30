@@ -1,0 +1,152 @@
+// What every game needs, so nobody has to write it. The same job as python/compiler/clock.py, and the same words come out.
+// It goes between selfhost/in_files.plexi and selfhost/compile.plexi.
+//
+// If main has no update(float dt), this makes one. It takes steps that are all equally long, and in each step every file that
+// has an update() gets its turn, all together. The new text goes behind the last file, and there it says that it is a part of main.
+
+layout clock_known {
+    int  main_ends              // the first token of the next file
+    int  turns                  // how many files have an update()
+    bool has_update             // main does it all by itself
+    bool has_hooks              // listen, stepped or draw
+    bool has_start
+    bool has_step
+    bool has_ticks
+    bool is_called              // somebody calls the update of a file
+}
+memory {
+    clock = clock_known
+}
+
+// def update() {     nothing goes in and nothing comes out
+def is_plain_def(int t, text name) -> bool {
+    return is_token(t, "def") and is_token(t + 1, name) and is_token(t + 2, "(") and is_token(t + 3, ")") and is_token(t + 4, "{")
+}
+
+def is_called_in(int file, text name) -> bool {         // orcs.start( )
+    found = false
+    in order tokens as one at i {
+        when same_word(i, file) and is_token(i + 1, ".") and is_token(i + 2, name) and is_token(i + 3, "(") { found = true }
+    }
+    return found
+}
+
+def look_around() {
+    clock = clock_known
+    clock.main_ends = count(tokens)
+    depth = 0
+    in order tokens as one at i where one.kind != kind_text and one.kind != kind_newline {
+        is_main = i < clock.main_ends
+        choose {
+            when is_token(i, "{") { depth = depth + 1 }
+            when is_token(i, "}") { depth = depth - 1 }
+            when is_token(i, ".") { when is_token(i + 1, "update") and is_token(i + 2, "(") { clock.is_called = true } }
+            when depth == 1 and is_main { when is_token(i, "ticks") and is_token(i + 1, "=") { clock.has_ticks = true } }
+            when depth > 0 { }
+            when is_token(i, "file") { when is_main and is_name_token(i + 1) { clock.main_ends = i } }
+            when is_token(i, "constant") { when is_token(i + 1, "step") { clock.has_step = true } }
+            when is_token(i, "def") {
+                when is_main and is_token(i + 1, "update") { clock.has_update = true }
+                when is_main and is_token(i + 1, "start") { clock.has_start = true }
+                when is_main and (is_plain_def(i, "listen") or is_plain_def(i, "stepped") or is_plain_def(i, "draw")) { clock.has_hooks = true }
+                when not is_main and is_plain_def(i, "update") { clock.turns = clock.turns + 1 }
+            }
+            otherwise { }
+        }
+    }
+}
+
+def put_row(text words) {
+    put(words)
+    add newline to unfolded
+}
+
+// orcs.update()     for each file that has one, in the order of the files. Nobody else may call it
+def put_turns(text name) {
+    file = -1
+    count i from clock.main_ends to count(tokens) - 1 {
+        when is_token(i, "file") and is_name_token(i + 1) { file = i + 1 }
+        when file >= 0 and is_plain_def(i, name) {
+            when not is_called_in(file, name) {
+                put_token(file)
+                put(".")
+                put(name)
+                put_row("()")
+            }
+        }
+    }
+}
+
+def put_hook(text name) {
+    count i below clock.main_ends {
+        when is_plain_def(i, name) {
+            put(name)
+            put_row("()")
+        }
+    }
+}
+
+// The start of main gets another name, and the new start lets all others begin before it
+def rename_start() {
+    begin = count(source)
+    add "start_of_main" to source
+    count i below clock.main_ends {
+        when is_token(i, "def") and is_token(i + 1, "start") {
+            t = i + 1
+            tokens.t.start = begin
+            tokens.t.length = count(source) - begin
+        }
+    }
+}
+
+def write_clock() {
+    clear unfolded
+    put_row("")
+    put_row("file main")
+    when not clock.has_step { put_row("constant step = 0.0166667") }
+    when not clock.has_ticks { put_row("memory { ticks = int }") }
+    put_row("memory { time_left = float }")
+    put_row("def one_step() {")
+    put_row("ticks = ticks + 1")
+    when clock.turns > 0 {
+        put_row("together {")
+        put_turns("update")
+        put_row("}")
+    }
+    put_hook("stepped")
+    put_row("}")
+    put_row("def live(float dt) {")
+    put_row("time_left = time_left + dt")
+    put_row("repeat until time_left < step {")
+    put_row("one_step()")
+    put_row("time_left = time_left - step")
+    put_row("}")
+    put_row("}")
+    put_row("def update(float dt) {")
+    put_hook("listen")
+    put_row("live(dt)")
+    put_hook("draw")
+    put_row("}")
+    put_row("def start() {")
+    put_turns("start")
+    when clock.has_start { put_row("start_of_main()") }
+    put_row("}")
+}
+
+def add_clock() {
+    when now.state != failed and count(bad_shape) == 0 {
+        look_around()
+        when not clock.has_update and not clock.is_called and (clock.turns > 0 or clock.has_hooks) {
+            write_clock()
+            when clock.has_start { rename_start() }
+            take last of tokens as end { }                      // the text goes on
+            before = count(tokens)
+            from = count(source)
+            add part(unfolded, 0, count(unfolded)) to source
+            now.state = between
+            count i from from to count(source) - 1 { take(source.i, i) }
+            finish_file()
+            count i from before to count(tokens) - 1 { tokens.i.line = 0 }      // nobody wrote these lines, so they are not a line of main
+        }
+    }
+}

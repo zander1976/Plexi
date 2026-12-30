@@ -127,7 +127,13 @@ layout known_group { int file
     bool is_changed             // by a file while others run
     bool is_seen                // by the others
     bool has_past               // both, so the others need to see it as it was
+    int near_start              // near by place: the field that says where one is
+    int near_length
+    int names_first             // named by kind and number: these are in `names_by`
+    int names
 }
+layout piece { int start
+    int length }
 layout known_mail {             // what files tell each other. Every kind of message has a room, and it is a group like all others
     int group
     bool is_told                // told to its owner, or else its owner tells everybody
@@ -207,6 +213,9 @@ layout path { int leads
     int field
     int field_length
     int type
+    int column                      // m.i.j or spot.k: which words say the numbers. 0 is none
+    int number
+    int whole                       // and what they are a part of
 }
 layout progress_here {
     int at
@@ -245,6 +254,7 @@ memory {
     numbers   = room for 20000 named_type     // speed.x is one of them
     constants = room for 2000 known_constant
     groups    = room for 1000 known_group
+    names_by  = room for 200 piece
     functions = room for 3000 known_function
     params    = room for 9000 param
     calls     = room for 20000 call_made
@@ -725,6 +735,7 @@ def fit(int v, int wanted) {
         i = values.v.n1
         values.v = value(as_number, as_int(source.i), 0, 0, 0, type_byte)
     }
+    when values.v.type == type_int and wanted == type_byte and (values.v.form == in_source or values.v.form == as_number) { when fits_byte(v) { values.v.type = type_byte } }       // 97 is a byte if a byte is wanted
     when values.v.form == in_source and wanted == type_float and values.v.type == type_int {
         values.v.n4 = 1
         values.v.type = type_float
@@ -960,6 +971,8 @@ def do_plain_sign(int sign) {
     when values.b.form == as_words { fit(b, values.a.type) }
     when values.a.type == type_float and values.b.type == type_int { fit(b, type_float) }
     when values.b.type == type_float and values.a.type == type_int { fit(a, type_float) }
+    when values.a.type == type_byte and values.b.type == type_int and fits_byte(b) { fit(b, type_byte) }
+    when values.b.type == type_byte and values.a.type == type_int and fits_byte(a) { fit(a, type_byte) }
     type = values.a.type
     when type != values.b.type { wrong("these two are different types") }
     choose {
@@ -1123,7 +1136,7 @@ def read_path() {
     t = my.at
     start = tokens.t.start
     length = tokens.t.length
-    here = path(to_nothing, -1, row_only, start, length, 0, 0, type_none)
+    here = path(to_nothing, -1, row_only, start, length, 0, 0, type_none, 0, 0, 0)
     mine = local_at(start, length)
     fixed = constant_at(start, length)
     when group_in(file, start, length) >= 0 { fixed = -1 }
@@ -1145,7 +1158,7 @@ def read_path() {
             here.type = constants.fixed.type
         }
         when file == my.file and is_field_of_item(start, length) {
-            here = path(to_local, 0, row_only, my.bare_start, my.bare_length, start, length, item_field_type(start, length))
+            here = path(to_local, 0, row_only, my.bare_start, my.bare_length, start, length, item_field_type(start, length), 0, 0, 0)
         }
         otherwise {
             g = group_in(file, start, length)
@@ -1193,7 +1206,7 @@ def read_path() {
                     }
                     d = my.depth - 1
                     when here.row == row_all and d >= 0 {
-                        when all.d.group == g { here = path(to_local, 0, row_only, all.d.start, all.d.length, 0, 0, groups.g.type) }
+                        when all.d.group == g { here = path(to_local, 0, row_only, all.d.start, all.d.length, 0, 0, groups.g.type, 0, 0, 0) }
                     }
                 }
             }
@@ -1204,6 +1217,16 @@ def read_path() {
         f = my.at
         found = field_at(here.type, tokens.f.start, tokens.f.length)
         choose {
+            when found < 0 and is_part_by_number(here.type, f) {
+                choose {
+                    when here.column == 0 {
+                        here.column = f
+                        here.whole = here.type
+                    }
+                    otherwise { here.number = f }
+                }
+                here.type = part_type(here.type)
+            }
             when found < 0 { wrong("there is no field with this name") }
             otherwise {
                 when here.field_length == 0 { here.field = tokens.f.start }
@@ -1213,6 +1236,73 @@ def read_path() {
         }
         forward()
     }
+}
+
+// spot.k and m.i.j: which one is only known when it runs
+def is_part_by_number(int type, int t) -> bool {
+    mine = local_at(tokens.t.start, tokens.t.length)
+    found = tokens.t.kind == kind_int
+    when mine >= 0 { found = locals.mine.type == type_int }
+    return found and (type == type_vec3 or type == type_vec4 or type == type_mat4)
+}
+
+def part_type(int type) -> int {
+    choose {
+        when type == type_mat4 { type = type_vec4 }
+        otherwise { type = type_float }
+    }
+    return type
+}
+
+// The last value is a vector or a matrix, and word t says which part of it is wanted
+def pick_part(int t) {
+    v = my.values - 1
+    type = values.v.type
+    wide = width(part_type(type))
+    size = width(type) / wide
+    say("    inside ")
+    say_part(tokens.t.start, tokens.t.length)
+    say(" ")
+    say_number(size)
+    say(" ")
+    say_type(type)
+    end_row()
+    first = my.steps
+    count j below wide {                            // the last ones: where nothing was chosen yet
+        begin_step(1)
+        say("mov ")
+        say_value(v, j)
+        end_row()
+        my.steps = my.steps + 1
+    }
+    count k from 1 to size - 1 {
+        begin_step(1)
+        say("eq ")
+        say_part(tokens.t.start, tokens.t.length)
+        say(" ")
+        say_number(k)
+        end_row()
+        my.steps = my.steps + 1
+        here_is = my.steps
+        count j below wide {
+            begin_step(1)
+            say("choose %")
+            say_number(here_is)
+            say(" ")
+            say_value(v, k * wide + j)
+            say(" %")
+            say_number(first + 1 + j)
+            end_row()
+            my.steps = my.steps + 1
+            say("    %")
+            say_number(first + 1 + j)
+            say(" = mov %")
+            say_number(my.steps)
+            end_row()
+        }
+    }
+    my.values = v
+    push(in_steps, first + 1, 0, 0, 0, part_type(type))
 }
 
 def say_memory(int g, int k, int field, int field_length, int type) {
@@ -1462,7 +1552,12 @@ def take_value() {
         when can_be_name() {
             when is_field_of_item(tokens.t.start, tokens.t.length) and local_at(tokens.t.start, tokens.t.length) >= 0 { wrong("this is both a field and a variable, rename one") }
             read_path()
+            column = here.column
+            number = here.number
+            when column > 0 { here.type = here.whole }
             push_path()
+            when column > 0 { pick_part(column) }
+            when number > 0 { pick_part(number) }
             got_value()
         }
         otherwise { wrong("expected a value") }
@@ -1897,6 +1992,129 @@ def ask_where(int g, int start, int length, int after) {
     }
 }
 
+// %5 = op a b, where a and b are steps
+def say_op(text op, int a, int b) {
+    my.steps = my.steps + 1
+    say_register(my.steps)
+    say(op)
+    say(" %")
+    say_number(a)
+    say(" %")
+    say_number(b)
+    end_row()
+}
+def jump_unless(int step, int label) {
+    begin_row()
+    say("unless %")
+    say_number(step)
+    say(" go ")
+    say_label(label)
+    end_row()
+}
+// The value that we just found, in a step of its own
+def keep_value(int k) {
+    my.steps = my.steps + 1
+    say_register(my.steps)
+    say("mov ")
+    say_value(0, k)
+    end_row()
+}
+
+// named is_orc, 7: is that the name of this row? If not, on to the next one
+def ask_named(int g, int start, int length, int after) {
+    when is_here("named") and g >= 0 {
+        many = groups.g.names
+        first = groups.g.names_first
+        when many == 0 { wrong("first say what the name of a thing in this memory is, where it is made: named by number") }
+        count k below many {
+            when k > 0 and not is_here(",") { wrong("the name of these is longer") }
+            forward()
+            expression()
+            fit(0, type_int)
+            keep_value(0)
+            my.steps = my.steps + 1
+            say_register(my.steps)
+            say("eq ")
+            say_part(start, length)
+            n = first + k
+            say(".")
+            say_part(names_by.n.start, names_by.n.length)
+            say(" %")
+            say_number(my.steps - 1)
+            end_row()
+            jump_unless(my.steps, after)
+        }
+    }
+}
+
+// Which field says where one of these is
+def place_field(int g) -> int {
+    found = -1
+    type = groups.g.type
+    when groups.g.near_length > 0 { found = field_at(type, groups.g.near_start, groups.g.near_length) }
+    when type >= first_shape and found < 0 {
+        i = type - first_shape
+        count k below shapes.i.fields {
+            f = shapes.i.first + k
+            when fields.f.type == type_vec3 { found = f }
+        }
+    }
+    return found
+}
+
+// nearest to here within 50. Leaves in the last step how far away this row is, as a square
+def ask_near(int g, int start, int length, int after) {
+    forward()
+    forward()
+    expression()
+    fit(0, type_vec3)
+    f = -1
+    when g >= 0 { f = place_field(g) }
+    when f < 0 { wrong("say where a thing in this memory is, where it is made: near by place") }
+    when f >= 0 {
+        count k below 3 {
+            my.steps = my.steps + 1
+            say_register(my.steps)
+            say("subf ")
+            say_part(start, length)
+            say(".")
+            say_part(fields.f.start, fields.f.length)
+            say(".")
+            say_field(type_vec3, k)
+            say(" ")
+            say_value(0, k)
+            end_row()
+            say_op("mulf", my.steps, my.steps)
+        }
+        say_op("addf", my.steps - 4, my.steps - 2)
+        say_op("addf", my.steps, my.steps - 1)
+        square = my.steps
+        say_op("eqf", square, square)                   // not a number is not near to anything
+        jump_unless(my.steps, after)
+        when is_here("within") {
+            forward()
+            expression()
+            fit(0, type_float)
+            keep_value(0)
+            far = my.steps
+            my.steps = my.steps + 1
+            say_register(my.steps)
+            say("lef 0.0 %")
+            say_number(far)
+            end_row()
+            jump_unless(my.steps, after)
+            say_op("mulf", far, far)
+            say_op("lef", square, my.steps)
+            jump_unless(my.steps, after)
+        }
+        my.steps = my.steps + 1
+        say_register(my.steps)
+        say("mov %")
+        say_number(square)
+        end_row()
+    }
+}
+
 // Is this bodies.speed, or bodies that are only numbers, and not one row of it? -1 or which group
 def everybody_at(int t) -> int {
     found = -1
@@ -1916,7 +2134,7 @@ def everybody_at(int t) -> int {
         }
         when g >= 0 { when not groups.g.is_single {
             when is_dot and is_for_all(g, tokens.behind.start, tokens.behind.length) { found = g }
-            when not is_dot and groups.g.type <= type_mat4 { found = g }
+            when not is_dot { found = g }
         } }
     }
     return found
@@ -1985,7 +2203,7 @@ def where_ahead() -> int {
     t = my.at
     is_done = false
     repeat until is_done {
-        when part(source, tokens.t.start, tokens.t.length) == "where" and tokens.t.kind == kind_keyword { found = t }
+        when tokens.t.kind == kind_keyword and (part(source, tokens.t.start, tokens.t.length) == "where" or part(source, tokens.t.start, tokens.t.length) == "named") { found = t }
         is_done = found >= 0 or tokens.t.kind == kind_newline or tokens.t.kind == kind_end
         when tokens.t.kind == kind_newline and t > 0 {
             before = t - 1
@@ -2034,6 +2252,7 @@ def assign_all() {
     begin = my.at
     when question >= 0 {                        // first the question, because maybe there is no answer for the others
         my.at = question
+        ask_named(g, all.d.start, all.d.length, all.d.after)
         ask_where(g, all.d.start, all.d.length, all.d.after)
     }
     behind = my.at
@@ -2044,7 +2263,7 @@ def assign_all() {
         when my.at != question { wrong("expected where, or the end of the line") }
         my.at = behind
     }
-    here = path(to_local, 0, row_only, all.d.start, all.d.length, aim.field, aim.field_length, aim.type)
+    here = path(to_local, 0, row_only, all.d.start, all.d.length, aim.field, aim.field_length, aim.type, 0, 0, 0)
     when count(complaint) == 0 { choose {
         when aim.type < first_shape and aim.field_length == 0 { move_to(all.d.start, all.d.length, 0, 0) }
         otherwise { move_to(all.d.start, all.d.length, aim.field, aim.field_length) }
@@ -2117,7 +2336,7 @@ def do_remove() {
     g = here.which
     will_change(g)
     when g >= 0 { when groups.g.is_single { wrong("there is only one of this") } }
-    when not is_here("where") { wrong("say which ones: remove orcs where life <= 0") }
+    when not is_here("where") and not is_here("named") { wrong("say which ones: remove orcs where life <= 0") }
     kept = my.steps + 1
     my.steps = kept
     begin_rows(g)
@@ -2134,6 +2353,7 @@ def do_remove() {
     rows_left(row, g, "unless", all.d.end)
     put_label(all.d.top)
     get_row(all.d.start, all.d.length, g, row)
+    ask_named(g, all.d.start, all.d.length, stays)
     ask_where(g, all.d.start, all.d.length, stays)
     go(all.d.after)
     put_label(stays)
@@ -2203,21 +2423,23 @@ def begin_find() {
     when place >= 0 { new_local(tokens.place.start, tokens.place.length, type_int) }
     get_row(start, length, g, row)
     when place >= 0 { say_place_is(place, row) }
+    ask_named(g, start, length, after)
     ask_where(g, start, length, after)
     has_nearest = is_here("nearest")
     choose {
         when has_nearest {
-            when is_next("to") { wrong("nearest to is not built yet here, so say what has to be small: nearest far(it.place, here)") }
-            forward()
-            expression()
-            when values.0.type == type_int and values.0.form != in_source { one_to_one("float", type_float) }
-            fit(0, type_float)
-            far = my.steps + 1
-            my.steps = my.steps + 4
-            say_register(far)
-            say("mov ")
-            say_value(0, 0)
-            end_row()
+            choose {
+                when is_next("to") { ask_near(g, start, length, after) }
+                otherwise {
+                    forward()
+                    expression()
+                    when values.0.type == type_int and values.0.form != in_source { one_to_one("float", type_float) }
+                    fit(0, type_float)
+                    keep_value(0)
+                }
+            }
+            far = my.steps
+            my.steps = my.steps + 3
             say_register(far + 1)
             say("lt %")
             say_number(found)
@@ -2293,6 +2515,7 @@ def assign() {
     can_have_name(my.at)
     read_path()
     aim = here
+    when aim.column > 0 { wrong("changing one number of a vector this way is not built yet here") }
     expect("=")
     is_all = false
     when aim.leads == to_memory and aim.row == row_all { is_all = where_ahead() >= 0 or line_is_about(aim.which) }
@@ -2906,7 +3129,7 @@ def new_mail(int file, int type, bool is_told) {
         size = count(source) - begin
         whole_name(begin, size)
         add known_mail(count(groups), is_told) to mails
-        add known_group(file, begin, size, whole.start, whole.length, type, false, true, 0, 0, false, false, true, 1000, false, false, false) to groups
+        add known_group(file, begin, size, whole.start, whole.length, type, false, true, 0, 0, false, false, true, 1000, false, false, false, 0, 0, 0, 0) to groups
         my.file = kept
     }
 }
@@ -3161,7 +3384,7 @@ def new_outbox(int g, int file) {
         add "_" to source
         size = count(source) - begin
         add outbox(g, file, count(groups)) to outboxes
-        add known_group(groups.g.file, begin, size, begin, size, groups.g.type, false, true, 0, 0, false, false, true, 0, false, false, false) to groups
+        add known_group(groups.g.file, begin, size, begin, size, groups.g.type, false, true, 0, 0, false, false, true, 0, false, false, false, 0, 0, 0, 0) to groups
     }
 }
 
@@ -3701,12 +3924,18 @@ def say_fields(int type) {
     }
 }
 
+def add_name_field() {
+    n = my.at
+    add piece(tokens.n.start, tokens.n.length) to names_by
+    forward()
+}
+
 def read_group() {
     t = my.at
     can_have_name(t)
     forward()
     expect("=")
-    is_room = is_here("room")
+    is_room = is_here("room") or is_here("inbox") and is_next("for")
     when is_room {
         forward()
         expect("for")
@@ -3733,22 +3962,46 @@ def read_group() {
         expect(")")
     }
     by_field = false
-    when is_here(",") {
+    near_at = 0
+    names_first = count(names_by)
+    repeat until not is_here(",") {
         forward()
-        expect("packed")
-        expect("by")
-        by_field = is_here("field")
-        forward()
-        when is_here(",") {                     // on gpu: it may go there, and the answer is the same if it does not
-            forward()
-            when not is_here("on") or not is_next("gpu") { wrong("this is not built yet here") }
-            forward()
-            forward()
+        choose {
+            when is_here("packed") {
+                forward()
+                expect("by")
+                by_field = is_here("field")
+                forward()
+            }
+            when is_here("near") {              // near by place and kind. Who is near is found by looking at all, so the kind does not help here
+                forward()
+                expect("by")
+                near_at = my.at
+                forward()
+                when is_here("and") {
+                    forward()
+                    forward()
+                }
+            }
+            when is_here("named") {             // named by kind and number
+                forward()
+                expect("by")
+                add_name_field()
+                repeat until not is_here("and") {
+                    forward()
+                    add_name_field()
+                }
+            }
+            when is_here("on") and is_next("gpu") {     // it may go there, and the answer is the same if it does not
+                forward()
+                forward()
+            }
+            otherwise { wrong("this is not built yet here") }
         }
     }
     when group_at(tokens.t.start, tokens.t.length) >= 0 { wrong("there are two memories with this name") }
     whole_name(tokens.t.start, tokens.t.length)
-    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, is_single, is_room, tokens.many.start, tokens.many.length, false, by_field, false, 0, false, false, false) to groups
+    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, is_single, is_room, tokens.many.start, tokens.many.length, false, by_field, false, 0, false, false, false, tokens.near_at.start, tokens.near_at.length, names_first, count(names_by) - names_first) to groups
     say("memory ")
     say_part(whole.start, whole.length)
     say(" ")
@@ -3925,7 +4178,7 @@ def begin_table(int t, int type, bool by_field) {
     i = at_table
     at_table = i + 1
     whole_name(tokens.t.start, tokens.t.length)
-    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, false, false, 0, 0, true, false, false, 0, false, false, false) to groups
+    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, false, false, 0, 0, true, false, false, 0, false, false, false, 0, 0, 0, 0) to groups
     say("memory ")
     say_part(whole.start, whole.length)
     say(" ")
@@ -4273,7 +4526,7 @@ def go_through(int turn) {
             }
             when is_here("file") and can_be_name() {
                 n = my.at + 1
-                when turn == 1 { add known_file(tokens.n.start, tokens.n.length, tokens.n.line) to files }
+                when turn == 1 and file_called(tokens.n.start, tokens.n.length) < 0 { add known_file(tokens.n.start, tokens.n.length, tokens.n.line) to files }
                 my.file = file_called(tokens.n.start, tokens.n.length)
                 forward()
                 forward()
@@ -4338,6 +4591,7 @@ def compile(text from, text into) {
         my.trouble_line = now.line
     }
     unfold_files()
+    add_clock()
     when count(bad_shape) > 0 {
         add part(bad_shape, 0, count(bad_shape)) to complaint
         my.trouble_line = bad_line

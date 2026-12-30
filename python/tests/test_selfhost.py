@@ -746,6 +746,84 @@ def start() {
 }
 """
 
+MEET = {"main": """// Two kinds of things that do not know each other, and a file that knows both
+memory { out = room for 90000 byte }
+def write(int n) { add n as int to out }
+def take_all() {
+    in order news.heard as it { write(it.kind * 1000000 + it.a * 1000 + it.b) }
+    news.forget()
+}
+def start() {
+    cats.begin()
+    mice.begin()
+    count i below 5 {
+        together {
+            cats.update()
+            mice.update()
+            rules.update()
+            news.update()
+        }
+        take_all()
+    }
+    in order mice.all as mouse, mice.names as name at i { write(as_bits(mouse.place.x) + name + i) }
+    in order mice.all as it where it.number > 3 nearest to vec3(10, 10, 0) within 9 { write(it.number) }
+    in order mice.all as it at i nearest it.place.x.flat() { write(i) }
+    write(count(news.level_rows))
+    news.next_level()
+    write(count(news.level_rows) + news.lives)
+    save out to "out" otherwise { stop "cannot save" }
+}
+""", "cats": """layout cat { vec3 place
+    bool is_hungry }
+memory { all = 7 cat }
+def begin() { count i below 7 { all.i = cat(vec3(luck(i, 1) * 20, luck(i, 2) * 20, 0), i > 2) } }
+def update() { all.place = all.place + vec3(1, 0, 0) }
+""", "mice": """layout mouse { vec3 place
+    int number }
+layout scared { int number
+    vec3 by }
+memory {
+    all = 30 mouse, near by place, named by number
+    names = 30 int
+}
+def begin() {
+    count i below 30 { all.i = mouse(vec3(luck(i, 3) * 20, luck(i, 4) * 20, 0), i) }
+    count i below 30 { names.i = i * i }
+}
+when told scared as it { find all as one at i named it.number { all.i.place = one.place + (one.place - it.by).way() } otherwise { } }
+def way(vec3 it) -> vec3 { return it / (1 + it.long()) }
+def long(vec3 it) -> float { return root(it.x * it.x + it.y * it.y) }
+def update() { }
+""", "news": """layout story { int kind
+    int a
+    int b }
+memory { heard = room for 5000 story }
+memory level { level_rows = room for 90 int
+    lives = int(3) }
+memory step { now = room for 50 story }
+when told story as it {
+    when count(now) < 50 { add it to now }
+}
+def update() {
+    in order now as it { add it to heard }
+    add count(now) to level_rows
+    when count(level_rows) > 2 { lives = 1 }
+}
+def forget() { clear heard }
+def next_level() { clear level }
+""", "rules": """constant near = 6
+when cats.all as cat meets mice.all as mouse within 4 {
+    tell news story(1, size_of(cat), mouse.number)
+    tell mice scared(mouse.number, cat.place)
+}
+when cats.all as cat meets nearest mice.all as mouse within near where cat.is_hungry { tell news story(2, size_of(mouse), mouse.number) }
+when mice.all as one meets mice.all as other within 1.5 { tell news story(3, one.number, other.number) }
+def size_of(cat it) -> int { return 7 + as_int(it.place.x) }
+def size_of(mouse it) -> int { return it.number * 2 }
+def update() { }
+"""}
+MEET["main"] = MEET["main"].replace("it.place.x.flat()", "flat(it.place.x)") + "def flat(float x) -> float { return as_float(as_int(x / 3)) }\n"
+
 
 class SelfHost(unittest.TestCase):
     @classmethod
@@ -879,6 +957,10 @@ class SelfHost(unittest.TestCase):
 
     def test_who_touches_whom(self):
         self.assertGreater(len(self.everywhere(TOUCH)), 4000)
+
+    def test_things_that_meet(self):
+        """Nearest first, when two things meet, one name for more functions, a dot before a function, and memory that ends"""
+        self.assertGreater(len(self.everywhere(MEET)), 400)
 
     def test_file_layouts_that_are_wrong(self):
         for line, words in (("h = read nobody from out at 0", "there is no file layout with"), ("add h as nobody to out", "there is no file layout with")):

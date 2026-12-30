@@ -54,6 +54,7 @@ constant block_file   = 9
 constant block_each   = 10
 constant block_last   = 11
 constant block_pairs  = 12
+constant block_near   = 13
 
 // What a path leads to
 constant to_nothing  = 0
@@ -76,6 +77,7 @@ layout shape { int start
     int first_number                // all numbers in it, also those of layouts inside, one after the other
     int numbers
     bool is_ready
+    int file                        // who made it
 }
 layout named_type { int start
     int length
@@ -134,6 +136,7 @@ layout known_group { int file
     int near_length
     int names_first             // named by kind and number: these are in `names_by`
     int names
+    int life                    // which word says when it is over: memory level { }. Below 0: never
     bool is_inbox               // other files can add to it, and only its own file reads it
 }
 layout piece { int start
@@ -146,6 +149,14 @@ layout listener {               // when told push as it { }
     int file
     int group
     int at                      // which word comes behind it
+}
+layout turn_list {              // in order ... nearest to here: who comes, and how far each one is
+    int file
+    int group
+}
+layout meeting {                // when dog.all as dog meets sheep.all as sheep within 70 { }
+    int file
+    int at
 }
 layout outbox {                 // what one file sends to a mailbox while files run together
     int mailbox
@@ -246,6 +257,7 @@ layout progress_here {
     int trouble_line
     int file                        // which one we are in. 0 is main
     int mode                        // how the function that is being written runs: alone, in_turn or in_past
+    int life                        // memory level { }: which word that is
     bool one_by_one
     bool is_trial                   // it is only written to find out who looks at what
     int first_mail                  // the group that is the first kind of message
@@ -269,6 +281,10 @@ memory {
     mails     = room for 500 known_mail
     listeners = room for 500 listener
     outboxes  = room for 1000 outbox
+    also      = room for 100 call_made      // in order a as one, b as other: the others, and what they are called
+    packages_used = room for 1000 call_made         // from which file, and the word that says which package
+    turn_lists = room for 1000 turn_list
+    meetings  = room for 500 meeting
     uses      = room for 60000 use
     turns     = room for 200 int            // the functions that run together
     ways      = room for 5000 way_to_run
@@ -1070,6 +1086,62 @@ def level_waiting() -> int {
 
 // A value is complete. A - or a not in front of it can be done.
 def got_value() {
+    choose {
+        when is_dotted_call() { begin_dotted() }
+        otherwise { finish_value() }
+    }
+}
+
+// here.length()     (a - b).way()     the dot, a name and a (
+def is_dotted_call() -> bool {
+    a = my.at + 1
+    b = my.at + 2
+    return is_here(".") and is_name_token(a) and is_token(b, "(")
+}
+
+// here.length() is length(here). It is looked for in this file, where the layout was made, in a file with the name of the type, and in the
+// packages that this file or main uses.
+def begin_dotted() {
+    forward()
+    v = my.values - 1
+    type = values.v.type
+    f = taking(my.file, type)
+    when type >= first_shape {
+        i = type - first_shape
+        when f < 0 and shapes.i.file >= 0 { f = taking(shapes.i.file, type) }
+        named = file_called(shapes.i.start, shapes.i.length)
+        when f < 0 and named >= 0 { f = taking(named, type) }
+    }
+    count main_too below 2 {
+        in order packages_used as one where f < 0 and (one.from == my.file or main_too == 1 and one.from == 0) {
+            word = one.to
+            file = file_called(tokens.word.start, tokens.word.length)
+            when file >= 0 { f = taking(file, type) }
+        }
+    }
+    when f < 0 { wrong("there is no function with this name that begins with this") }
+    when f >= 0 {
+        when functions.f.file != my.file and my.file > 0 and my.mode == alone { add call_made(f, my.at) to asked_of_others }
+        forward()
+        forward()
+        begin_paren(wait_call, f)
+        w = my.waits - 1
+        waits.w.n2 = v                          // what is before the dot goes in first
+    }
+}
+
+// The function with the name of this word that takes such a thing first, or -1
+def taking(int owner, int type) -> int {
+    t = my.at
+    found = -1
+    in order functions as one at i where one.file == owner and one.params > 0 {
+        p = one.first
+        when found < 0 and params.p.type == type and same(one.short, one.short_length, tokens.t.start, tokens.t.length) { found = i }
+    }
+    return found
+}
+
+def finish_value() {
     repeat until last_wait() != wait_front or my.values == 0 {      // 0 is only possible when something is wrong
         w = my.waits - 1
         my.waits = w
@@ -1181,7 +1253,7 @@ def read_path() {
                     here.row = row_all
                     next = my.at + 1
                     next = less_of(next, count(tokens) - 1)
-                    when is_here(".") and not is_for_all(g, tokens.next.start, tokens.next.length) {
+                    when is_here(".") and not is_dotted_call() and not is_for_all(g, tokens.next.start, tokens.next.length) {
                         forward()
                         r = my.at
                         here.row = row_name
@@ -1224,7 +1296,7 @@ def read_path() {
             }
         }
     }
-    repeat until not is_here(".") or here.leads == to_nothing {      // place.x is one piece of the source, so it can be written as one
+    repeat until not is_here(".") or here.leads == to_nothing or is_dotted_call() {      // place.x is one piece of the source, so it can be written as one
         forward()
         f = my.at
         found = field_at(here.type, tokens.f.start, tokens.f.length)
@@ -1676,6 +1748,30 @@ def keep_part(int v, int j) {
 }
 
 // All that is between ( and ) is there. Its values are the last ones.
+// Which one of those with this name fits what goes in? The first one if that is not clear
+def that_fits(int f, int base) -> int {
+    many = my.values - base
+    found = f
+    is_clear = false
+    in order functions as one at i where one.file == functions.f.file and one.params == many and not is_clear {
+        when same(one.short, one.short_length, functions.f.short, functions.f.short_length) {
+            good = true
+            count k below many {
+                p = one.first + k
+                v = base + k
+                is_number = values.v.form == in_source and values.v.type == type_int and params.p.type == type_float
+                when params.p.type != values.v.type and not is_number { good = false }
+                when (values.v.form == as_group) != params.p.is_many { good = false }
+            }
+            when good {
+                found = i
+                is_clear = true
+            }
+        }
+    }
+    return found
+}
+
 def close_paren() {
     w = my.waits - 1
     my.waits = w
@@ -1684,6 +1780,7 @@ def close_paren() {
     base = waits.w.n2
     many = my.values - base
     a = waits.w.n1
+    when kind == wait_call { a = that_fits(a, base) }
     choose {
         when kind == wait_paren { when many != 1 { wrong("one value goes in here") } }
         when kind == wait_given {
@@ -2033,6 +2130,15 @@ def jump_unless(int step, int label) {
     say_label(label)
     end_row()
 }
+def jump_if(int step, int label) {
+    begin_row()
+    say("if %")
+    say_number(step)
+    say(" go ")
+    say_label(label)
+    end_row()
+}
+
 // The value that we just found, in a step of its own
 def keep_value(int k) {
     my.steps = my.steps + 1
@@ -2090,6 +2196,11 @@ def ask_near(int g, int start, int length, int after) {
     forward()
     expression()
     fit(0, type_vec3)
+    near_value(g, start, length, after)
+}
+
+// The value that we just found is a place. How far from there is this row?
+def near_value(int g, int start, int length, int after) {
     f = -1
     when g >= 0 { f = place_field(g) }
     when f < 0 { wrong("say where a thing in this memory is, where it is made: near by place") }
@@ -2980,16 +3091,62 @@ def order_of(int g) {
     item = my.at
     can_have_name(item)
     forward()
+    clear also
+    repeat until not is_here(",") {                     // in order names as name, colors as color at i { }
+        forward()
+        group_name()
+        expect("as")
+        add call_made(here.which, my.at) to also
+        can_have_name(my.at)
+        forward()
+    }
     place = -1
     when is_here("at") {
         forward()
         place = my.at
         forward()
     }
+    choose {
+        when is_nearest_ahead() { order_by_near(g, item, place, -1, -1, -1, false) }
+        otherwise {
+            order_rows(g, item, place)
+            b = my.blocks - 1
+            ask_where(g, tokens.item.start, tokens.item.length, blocks.b.after)
+        }
+    }
+    expect("{")
+}
+
+def order_rows(int g, int item, int place) {
     new_labels(3)
     top = my.labels - 2
     after = my.labels - 1
     end = my.labels
+    in order also as one where g >= 0 and one.from >= 0 {
+        my.steps = my.steps + 3
+        new_labels(1)
+        say_register(my.steps - 2)
+        say("count ")
+        say_group(g)
+        end_row()
+        say_register(my.steps - 1)
+        say("count ")
+        say_group(one.from)
+        end_row()
+        say_register(my.steps)
+        say("eq %")
+        say_number(my.steps - 2)
+        say(" %")
+        say_number(my.steps - 1)
+        end_row()
+        jump_if(my.steps, my.labels)
+        say("    stop ")
+        add quote to out
+        say("these do not have equally many items, so they cannot go together")
+        add quote to out
+        end_row()
+        put_label(my.labels)
+    }
     my.steps = my.steps + 1
     row = my.steps
     say("    %")
@@ -3007,6 +3164,15 @@ def order_of(int g) {
         new_local(tokens.item.start, tokens.item.length, type)
         get_item(item, g, type, row)
     }
+    in order also as one {
+        other = one.from
+        word = one.to
+        when other >= 0 {
+            new_local(tokens.word.start, tokens.word.length, groups.other.type)
+            get_item(word, other, groups.other.type, row)
+        }
+    }
+    clear also
     when place >= 0 {
         new_local(tokens.place.start, tokens.place.length, type_int)
         begin_row()
@@ -3015,8 +3181,253 @@ def order_of(int g) {
         say_number(row)
         end_row()
     }
-    ask_where(g, tokens.item.start, tokens.item.length, after)
+}
+
+def is_nearest_ahead() -> bool {
+    t = my.at
+    found = false
+    repeat until is_word_at(t, "{") or tokens.t.kind == kind_end {
+        when tokens.t.kind == kind_keyword and is_word_at(t, "nearest") { found = true }
+        t = t + 1
+    }
+    return found
+}
+
+def say_turns(int number, text field) {
+    say("turns")
+    say_number(number)
+    say("_")
+    say(field)
+}
+
+// in order orcs as it where Q nearest to here within 50 { }
+// Who comes, and who comes first, is known before the first one comes. So all that come go in a list, and that is sorted.
+// This is also how two things meet. Then `me` is what the first one is called, and `my_row` is not -1 if both are from the same memory.
+def order_by_near(int g, int item, int place, int me, int my_group, int my_row, bool only_nearest) {
+    when my.each_group >= 0 { wrong("in order with nearest is not built yet inside each") }
+    when not my.is_trial { add turn_list(my.file, g) to turn_lists }
+    number = count(turn_lists)
+    new_labels(5)
+    top = my.labels - 4
+    after = my.labels - 3
+    sorted = my.labels - 2
+    top2 = my.labels - 1
+    end = my.labels
+    row = my.steps + 1
+    k = my.steps + 2
+    my.steps = my.steps + 2
+    say("    setcount ")
+    say_turns(number, " 0")
+    end_row()
+    say_register(row)
+    say("mov 0")
+    end_row()
+    open(block_near, top2, after, end, 0)
+    b = my.blocks - 1
+    blocks.b.n1 = k
+    blocks.b.is_below = only_nearest
+    rows_left(row, g, "unless", sorted)
+    put_label(top)
+    start = tokens.item.start
+    length = tokens.item.length
+    when g >= 0 { new_local(start, length, groups.g.type) }
+    when place >= 0 { new_local(tokens.place.start, tokens.place.length, type_int) }
+    get_row(start, length, g, row)
+    when place >= 0 { say_place_is(place, row) }
+    when my_row >= 0 {                                      // each two of them once, or else only not me myself
+        my.steps = my.steps + 1
+        say_register(my.steps)
+        when only_nearest { say("ne %") }
+        when not only_nearest { say("lt %") }
+        say_number(my_row)
+        say(" %")
+        say_number(row)
+        end_row()
+        jump_unless(my.steps, after)
+    }
+    choose {
+        when me >= 0 {
+            f = -1
+            when my_group >= 0 { f = place_field(my_group) }
+            when f < 0 { wrong("say where a thing in this memory is, where it is made: near by place") }
+            my.values = 0
+            when f >= 0 { push(in_name, tokens.me.start, tokens.me.length, fields.f.start, fields.f.length, type_vec3) }
+            near_value(g, start, length, after)
+        }
+        otherwise {
+            ask_where(g, start, length, after)
+            choose {
+                when is_next("to") { ask_near(g, start, length, after) }
+                otherwise {
+                    forward()
+                    expression()
+                    when values.0.type == type_int and values.0.form != in_source { one_to_one("float", type_float) }
+                    fit(0, type_float)
+                    keep_value(0)
+                }
+            }
+        }
+    }
+    far = my.steps
+    when me >= 0 { ask_where(-1, start, length, after) }
+    say("    append ")
+    say_turns(number, " %")
+    say_number(far)
+    say(" %")
+    say_number(row)
+    end_row()
+    put_label(after)
+    one_more(row)
+    rows_left(row, g, "if", top)
+    put_label(sorted)
+    say("    call ")
+    say_turns(number, "sort")
+    end_row()
+    say_register(k)
+    say("mov 0")
+    end_row()
+    put_label(top2)
+    my.steps = my.steps + 2
+    say_register(my.steps - 1)
+    say("count ")
+    say_turns(number, "")
+    end_row()
+    say_register(my.steps)
+    say("lt %")
+    say_number(k)
+    say(" %")
+    say_number(my.steps - 1)
+    end_row()
+    jump_unless(my.steps, end)
+    say_register(row)
+    say("get ")
+    say_turns(number, ".row %")
+    say_number(k)
+    end_row()
+    get_row(start, length, g, row)
+    when place >= 0 { say_place_is(place, row) }
+}
+
+// when wolves.all as wolf meets nearest sheep.all as sheep within 12 where wolf.is_hungry { }
+// A loop in a loop: for each of the first ones, all of the others that are near, the nearest first. In one memory every two of them come once.
+def write_meeting() {
+    base = my.blocks
+    group_name()
+    one = here.which
+    expect("as")
+    me = my.at
+    can_have_name(me)
+    forward()
+    expect("meets")
+    behind = my.at + 1
+    only_nearest = is_here("nearest") and not is_word_at(behind, "as")
+    when only_nearest { forward() }
+    group_name()
+    other = here.which
+    expect("as")
+    item = my.at
+    can_have_name(item)
+    forward()
+    order_rows(one, me, -1)
+    b = my.blocks - 1
+    row = -1
+    when one == other { row = blocks.b.n1 }
+    order_by_near(other, item, -1, me, one, row, only_nearest)
     expect("{")
+    skip_lines()
+    repeat until my.blocks <= base + 1 or is_at_end() { statement() }
+    when my.blocks > base and count(complaint) == 0 {
+        my.at = my.at - 1                                       // close_block walks over a }, and for this one there is none
+        close_block()
+    }
+}
+
+// The lists, and for each one a function that puts it in order: who is near first, and of two that are equally far the lower row.
+// It walks with big steps first and with small ones later, so nobody has to go far with small steps.
+def write_turn_lists() {
+    in order turn_lists as one at i {
+        n = i + 1
+        g = one.group
+        my.file = one.file
+        say("memory ")
+        say_turns(n, " ")
+        add quote to out
+        say_turns(n, "")
+        add quote to out
+        say(" of ")
+        say_file()
+        say(" = ")
+        when g >= 0 { say_most(g) }
+        say(" by item room")
+        end_row()
+        say("    float far")
+        end_row()
+        say("    int row")
+        end_row()
+        end_row()
+        say("def ")
+        say_turns(n, "sort ")
+        add quote to out
+        say_turns(n, "sort")
+        add quote to out
+        say(" () -> () in ")
+        say_file()
+        end_row()
+        turn_step(n, "    n = count ", "")
+        turn_step(0, "    gap = div n 2", "")
+        turn_step(0, "    L1:", "")
+        turn_step(0, "    %1 = le gap 0", "")
+        turn_step(0, "    if %1 go L6", "")
+        turn_step(0, "    i = mov gap", "")
+        turn_step(0, "    L2:", "")
+        turn_step(0, "    %2 = lt i n", "")
+        turn_step(0, "    unless %2 go L5", "")
+        turn_step(n, "    far = get ", ".far i")
+        turn_step(n, "    row = get ", ".row i")
+        turn_step(0, "    at = mov i", "")
+        turn_step(0, "    L3:", "")
+        turn_step(0, "    before = sub at gap", "")
+        turn_step(0, "    %3 = lt before 0", "")
+        turn_step(0, "    if %3 go L4", "")
+        turn_step(n, "    %4 = get ", ".far before")
+        turn_step(n, "    %5 = get ", ".row before")
+        turn_step(0, "    %6 = ltf far %4", "")
+        turn_step(0, "    %7 = eqf far %4", "")
+        turn_step(0, "    %8 = lt row %5", "")
+        turn_step(0, "    %9 = both %7 %8", "")
+        turn_step(0, "    %10 = either %6 %9", "")
+        turn_step(0, "    unless %10 go L4", "")
+        turn_step(n, "    put ", ".far at %4")
+        turn_step(n, "    put ", ".row at %5")
+        turn_step(0, "    at = mov before", "")
+        turn_step(0, "    go L3", "")
+        turn_step(0, "    L4:", "")
+        turn_step(n, "    put ", ".far at far")
+        turn_step(n, "    put ", ".row at row")
+        turn_step(0, "    i = add i 1", "")
+        turn_step(0, "    go L2", "")
+        turn_step(0, "    L5:", "")
+        turn_step(0, "    gap = div gap 2", "")
+        turn_step(0, "    go L1", "")
+        turn_step(0, "    L6:", "")
+        turn_step(0, "    ret", "")
+        end_row()
+    }
+}
+
+def turn_step(int number, text words, text behind) {
+    say(words)
+    when number > 0 { say_turns(number, behind) }
+    end_row()
+}
+
+// How many of these can there be
+def say_most(int g) {
+    choose {
+        when groups.g.is_mail { say_number(groups.g.more) }
+        when groups.g.many_length == 0 { say("1000") }
+        otherwise { say_part(groups.g.many_start, groups.g.many_length) }
+    }
 }
 
 // each map as me at i where me.far > 3 { far = 3 }
@@ -3368,13 +3779,14 @@ def new_mail(int file, int type, bool is_told) {
         size = count(source) - begin
         whole_name(begin, size)
         add known_mail(count(groups), is_told) to mails
-        add known_group(file, begin, size, whole.start, whole.length, type, false, true, 0, 0, false, false, true, 1000, false, false, false, 0, 0, 0, 0, true) to groups
+        add known_group(file, begin, size, whole.start, whole.length, type, false, true, 0, 0, false, false, true, 1000, false, false, false, 0, 0, 0, 0, -1, true) to groups
         my.file = kept
     }
 }
 
 // update() is the turn of a file: first its old news is gone, then come its messages, and then the rest
 def begin_turn() {
+    begin_again(-1)
     in order mails as one where not one.is_told { clear_mail(one.group) }
     kept = my.at
     in order listeners as one where one.file == my.file {
@@ -3384,9 +3796,13 @@ def begin_turn() {
         skip_lines()
         repeat until my.blocks == base or is_at_end() { statement() }
     }
+    in order mails as one where one.is_told { clear_mail(one.group) }
+    in order meetings as one where one.file == my.file {
+        my.at = one.at
+        write_meeting()
+    }
     my.at = kept
     my.line = -1
-    in order mails as one where one.is_told { clear_mail(one.group) }
 }
 
 def clear_mail(int g) {
@@ -3627,7 +4043,7 @@ def new_outbox(int g, int file) {
         add "_" to source
         size = count(source) - begin
         add outbox(g, file, count(groups)) to outboxes
-        add known_group(groups.g.file, begin, size, begin, size, groups.g.type, false, true, 0, 0, false, false, true, 0, false, false, false, 0, 0, 0, 0, true) to groups
+        add known_group(groups.g.file, begin, size, begin, size, groups.g.type, false, true, 0, 0, false, false, true, 0, false, false, false, 0, 0, 0, 0, -1, true) to groups
     }
 }
 
@@ -3659,9 +4075,50 @@ def is_before(int a, int a_length, int b, int b_length) -> bool {
     return out_of
 }
 
+// clear level: all of that begins again
+def is_life(int t) -> bool {
+    found = false
+    in order groups as one where one.life >= 0 and one.file == my.file {
+        life = one.life
+        when same(tokens.life.start, tokens.life.length, tokens.t.start, tokens.t.length) { found = true }
+    }
+    return found
+}
+
+// clear level, where t is that word. Or -1: what is only there for one step
+def begin_again(int t) {
+    in order groups as one at g where one.life >= 0 and one.file == my.file {
+        life = one.life
+        is_over = t < 0 and is_word_at(life, "step")
+        when t >= 0 { is_over = same(tokens.life.start, tokens.life.length, tokens.t.start, tokens.t.length) }
+        when is_over {
+            note_use(g, true)
+            choose {
+                when one.is_room { say("    setcount ") }
+                otherwise { say("    reset ") }
+            }
+            say_group(g)
+            when one.is_room { say(" 0") }
+            end_row()
+        }
+    }
+}
+
 def do_clear() {
-    may_change()
     forward()
+    t = my.at
+    choose {
+        when is_life(t) {
+            may_change()
+            begin_again(t)
+            forward()
+        }
+        otherwise { clear_one() }
+    }
+}
+
+def clear_one() {
+    may_change()
     group_name()
     g = here.which
     will_change(g)
@@ -3872,6 +4329,13 @@ def close_block() {
         go(top)
         put_label(end)
     }
+    when kind == block_near {
+        when not blocks.b.is_below {            // or else only the nearest one comes
+            one_more(row)
+            go(top)
+        }
+        put_label(end)
+    }
     when kind == block_order {
         g = blocks.b.n2
         put_label(after)
@@ -4024,7 +4488,7 @@ def read_layout() {
         when is_here(",") { forward() }             // layout orc { vec3 place, int health }
         skip_lines()
     }
-    add shape(tokens.t.start, tokens.t.length, first, count(fields) - first, 0, 0, false) to shapes
+    add shape(tokens.t.start, tokens.t.length, first, count(fields) - first, 0, 0, false, my.file) to shapes
     forward()
 }
 
@@ -4112,14 +4576,14 @@ def make_vec3() {
         add named_type(start + 4 + k, 1, type_float) to fields
         add named_type(start + 4 + k, 1, type_float) to numbers
     }
-    add shape(start, 4, 0, 3, 0, 3, true) to shapes
+    add shape(start, 4, 0, 3, 0, 3, true, -1) to shapes
     start = count(source)
     add "vec4xyzw" to source
     count k below 4 {
         add named_type(start + 4 + k, 1, type_float) to fields
         add named_type(start + 4 + k, 1, type_float) to numbers
     }
-    add shape(start, 4, 3, 4, 3, 4, true) to shapes
+    add shape(start, 4, 3, 4, 3, 4, true, -1) to shapes
     first = count(fields)
     begin = count(source)
     add "mat4" to source
@@ -4127,7 +4591,7 @@ def make_vec3() {
     add_column("up.x")
     add_column("back.x")
     add_column("place.x")
-    add shape(begin, 4, first, 8, 7, 16, true) to shapes
+    add shape(begin, 4, first, 8, 7, 16, true, -1) to shapes
 }
 
 // right is a vec3, and right_w is the fourth number, that only a lens needs
@@ -4271,7 +4735,7 @@ def read_group() {
     }
     when group_at(tokens.t.start, tokens.t.length) >= 0 { wrong("there are two memories with this name") }
     whole_name(tokens.t.start, tokens.t.length)
-    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, is_single, is_room, tokens.many.start, tokens.many.length, false, by_field, false, 0, false, false, false, tokens.near_at.start, tokens.near_at.length, names_first, count(names_by) - names_first, is_inbox) to groups
+    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, is_single, is_room, tokens.many.start, tokens.many.length, false, by_field, false, 0, false, false, false, tokens.near_at.start, tokens.near_at.length, names_first, count(names_by) - names_first, my.life, is_inbox) to groups
     say("memory ")
     say_part(whole.start, whole.length)
     say(" ")
@@ -4448,7 +4912,7 @@ def begin_table(int t, int type, bool by_field) {
     i = at_table
     at_table = i + 1
     whole_name(tokens.t.start, tokens.t.length)
-    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, false, false, 0, 0, true, false, false, 0, false, false, false, 0, 0, 0, 0, false) to groups
+    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, false, false, 0, 0, true, false, false, 0, false, false, false, 0, 0, 0, 0, -1, false) to groups
     say("memory ")
     say_part(whole.start, whole.length)
     say(" ")
@@ -4599,14 +5063,37 @@ def digits_from(int start, int length) -> int {
 }
 
 def read_memory() {
-    when not is_here("{") { wrong("memory that has a name of its own is not built yet here") }
-    forward()
+    my.life = -1
+    when not is_here("{") {
+        my.life = my.at
+        when is_here("step") and my.file == 0 { wrong("main has no steps of its own, so say there when it is over, with clear") }
+        forward()
+    }
+    expect("{")
     skip_lines()
     repeat until is_here("}") or is_at_end() {
         read_group()
         skip_lines()
     }
     forward()
+}
+
+// Is there one already in this file with this name that takes the same? What this one takes is behind all others
+def same_params(int first) -> bool {
+    t = whole
+    found = false
+    in order functions as one where one.file == my.file and one.start == t.start or one.file == my.file and same(one.start, one.length, t.start, t.length) {
+        when one.params == count(params) - first {
+            all_same = true
+            count k below one.params {
+                p = one.first + k
+                q = first + k
+                when params.p.type != params.q.type or params.p.is_many != params.q.is_many { all_same = false }
+            }
+            when all_same { found = true }
+        }
+    }
+    return found
 }
 
 // def name(int a, text b) -> int
@@ -4675,8 +5162,18 @@ def read_promise() {
         when returns == type_none { wrong("nobody knows this type") }
         forward()
     }
-    when function_at(tokens.t.start, tokens.t.length) >= 0 { wrong("two functions with one name are not built yet here") }
     whole_name(tokens.t.start, tokens.t.length)
+    before = 0
+    in order functions as one where one.file == my.file { when same(one.short, one.short_length, tokens.t.start, tokens.t.length) { before = before + 1 } }
+    when before > 0 {                           // fear_of(dog) and fear_of(wolf): what goes in says which one is meant
+        when same_params(first) or is_word_at(t, "update") or is_word_at(t, "start") { wrong("there are two functions with this name, for the same things") }
+        begin = count(source)
+        add part(source, whole.start, whole.length) to source
+        add "_for_" to source
+        add as_byte(48 + rest(before / 10, 10)) to source
+        add as_byte(48 + rest(before, 10)) to source
+        whole = piece_of_text(begin, count(source) - begin)
+    }
     add known_function(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, first, count(params) - first, returns, tokens.t.line, false, t, false, false, false) to functions
 }
 
@@ -4705,7 +5202,8 @@ def say_numbers(int type, bool with_name, int start, int length) {
 
 def write_function() {
     t = my.at
-    f = function_at(tokens.t.start, tokens.t.length)
+    f = 0
+    in order functions as one at i where one.at == t { f = i }
     my.function = f
     my.steps = 0
     my.labels = 0
@@ -4744,7 +5242,16 @@ def write_function() {
 def read_listener() {
     is_told = is_here("told")
     sender = my.file
+    behind = my.at + 1
+    is_meeting = is_word_at(behind, "as") or is_word_at(behind, ".")
     when my.file == 0 { wrong("main gives the turns, so it cannot listen") }
+    choose {
+        when is_meeting { add meeting(my.file, my.at) to meetings }
+        otherwise { read_listener_of(sender, is_told) }
+    }
+}
+
+def read_listener_of(int sender, bool is_told) {
     when not is_told {
         t = my.at
         sender = file_called(tokens.t.start, tokens.t.length)
@@ -4794,7 +5301,7 @@ def go_through(int turn) {
                     otherwise { skip_block() }
                 }
             }
-            when is_here("file") and can_be_name() {
+            when is_here("file") and is_name_token(my.at + 1) {
                 n = my.at + 1
                 when turn == 1 and file_called(tokens.n.start, tokens.n.length) < 0 { add known_file(tokens.n.start, tokens.n.length, tokens.n.line) to files }
                 my.file = file_called(tokens.n.start, tokens.n.length)
@@ -4802,6 +5309,8 @@ def go_through(int turn) {
                 forward()
             }
             when is_here("use") and can_be_name() {             // who puts the files together has found it already
+                n = my.at + 1
+                when turn == 1 { add call_made(my.file, n) to packages_used }
                 forward()
                 forward()
             }
@@ -4944,6 +5453,7 @@ def compile(text from, text into) {
         when one.has_past { write_group_line(g, true) }
     }
     write_news()
+    write_turn_lists()
     when count(complaint) > 0 {
         clear out
         find_file(my.trouble_line)

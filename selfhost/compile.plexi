@@ -134,6 +134,7 @@ layout known_group { int file
     int near_length
     int names_first             // named by kind and number: these are in `names_by`
     int names
+    bool is_inbox               // other files can add to it, and only its own file reads it
 }
 layout piece { int start
     int length }
@@ -177,6 +178,7 @@ layout known_function { int file
     int at                      // which word its name is
     bool looks                  // at any memory, or something it calls does
     bool is_outside             // somebody else made it, in another language
+    bool changes                // memory, or something it calls does
 }
 layout call_made { int from
     int to
@@ -262,6 +264,7 @@ memory {
     functions = room for 3000 known_function
     params    = room for 9000 param
     calls     = room for 20000 call_made
+    asked_of_others = room for 20000 call_made      // which function of another file, and which word that is
     news      = room for 1000 kept_new
     mails     = room for 500 known_mail
     listeners = room for 500 listener
@@ -572,6 +575,8 @@ def whole_name(int start, int length) {
 
 // This function of ours, seen from the function that is being written
 def note_use(int g, bool is_change) {
+    f = my.function
+    when is_change and f < count(functions) { functions.f.changes = true }
     when my.is_trial and g >= 0 {
         last = count(uses) - 1
         is_new = true
@@ -1523,7 +1528,7 @@ def take_value() {
             when file != my.file {
                 made = type_none
                 given = 0
-                when called >= 0 and my.file > 0 { when functions.called.returns == type_none and not functions.called.is_outside { wrong("this function of another file can change things, so only that file or main can call it") } }
+                when called >= 0 and my.file > 0 and my.mode == alone { add call_made(called, my.at) to asked_of_others }
             }
             forward()
             forward()
@@ -3184,8 +3189,15 @@ def begin_file(bool is_load) {
     item = my.at
     may_change()
     forward()
-    group_name()
-    g = here.which
+    is_all = is_here("everything")
+    g = -1
+    choose {
+        when is_all { forward() }
+        otherwise {
+            group_name()
+            g = here.which
+        }
+    }
     when is_load { will_change(g) }
     when my.is_trial and not is_load { add awkward(my.function, tokens.item.line, true) to awkwards }
     choose {
@@ -3209,9 +3221,23 @@ def begin_file(bool is_load) {
         when more { forward() }
     }
     my.values = 0
+    when is_all {
+        when my.file > 0 { wrong("only main can save or load everything, because it belongs to all files") }
+        say("    stop ")
+        add quote to out
+        when is_load { say("loading") }
+        when not is_load { say("saving") }
+        say(" everything is not built yet in this compiler")
+        add quote to out
+        end_row()
+    }
     begin_step(1)
-    when is_load { say("load ") }
-    when not is_load { say("save ") }
+    choose {
+        when is_all { say("mov 1") }
+        when is_load { say("load ") }
+        otherwise { say("save ") }
+    }
+
     when g >= 0 { say_group(g) }
     end_step(1, type_bool)
     new_labels(1)
@@ -3273,7 +3299,10 @@ def do_add() {
         say_all(0)
         end_row()
         when groups.g.is_single { wrong("there is only one of this") }
-        will_change(g)
+        choose {
+            when groups.g.is_inbox { note_use(g, true) }
+            otherwise { will_change(g) }
+        }
         when my.each_group >= 0 and (my.each_group == g or is_words) { wrong("inside each, only the row itself can change here") }
     }
 }
@@ -3339,7 +3368,7 @@ def new_mail(int file, int type, bool is_told) {
         size = count(source) - begin
         whole_name(begin, size)
         add known_mail(count(groups), is_told) to mails
-        add known_group(file, begin, size, whole.start, whole.length, type, false, true, 0, 0, false, false, true, 1000, false, false, false, 0, 0, 0, 0) to groups
+        add known_group(file, begin, size, whole.start, whole.length, type, false, true, 0, 0, false, false, true, 1000, false, false, false, 0, 0, 0, 0, true) to groups
         my.file = kept
     }
 }
@@ -3566,6 +3595,10 @@ def look_at_ways() {
             when seen.is_change { groups.g.is_changed = true }
             when not seen.is_change and (one.mode == in_past or groups.g.file != file) { groups.g.is_seen = true }
             when seen.is_change and groups.g.is_mail and groups.g.file != file { new_outbox(g, file) }
+            when seen.is_change and not groups.g.is_mail and groups.g.file != file and count(complaint) == 0 {
+                wrong("nothing can be added to an inbox while files run together. Use tell, or do this after the together")
+                my.trouble_line = functions.f.line
+            }
         }
         in order awkwards as it where it.function == one.function and count(complaint) == 0 {
             when it.is_saving { wrong("nothing can be saved while files run together, so let main do this after the together") }
@@ -3594,7 +3627,7 @@ def new_outbox(int g, int file) {
         add "_" to source
         size = count(source) - begin
         add outbox(g, file, count(groups)) to outboxes
-        add known_group(groups.g.file, begin, size, begin, size, groups.g.type, false, true, 0, 0, false, false, true, 0, false, false, false, 0, 0, 0, 0) to groups
+        add known_group(groups.g.file, begin, size, begin, size, groups.g.type, false, true, 0, 0, false, false, true, 0, false, false, false, 0, 0, 0, 0, true) to groups
     }
 }
 
@@ -3971,6 +4004,14 @@ def read_layout() {
     skip_lines()
     first = count(fields)
     repeat until is_here("}") or is_at_end() {
+        behind = my.at + 1
+        when is_here("says") and behind < count(tokens) {           // says "gnome {number}" is for python/vm.py and the reports, which tell what is in memory
+            when tokens.behind.kind == kind_text {
+                forward()
+                forward()
+                skip_lines()
+            }
+        }
         type = type_here()
         word = my.at
         when type == type_byte or type == type_text { wrong("a field is an int, float, bool or a layout") }
@@ -4029,6 +4070,10 @@ def can_be_ready(int i) -> bool {
             other = shape_called(-type)
             when other < 0 { good = false }
             when other >= 0 { when not shapes.other.is_ready { good = false } }
+        }
+        when type >= first_shape {              // it was there already, but maybe it waits for another one
+            other = type - first_shape
+            when not shapes.other.is_ready { good = false }
         }
     }
     return good
@@ -4152,7 +4197,8 @@ def read_group() {
     can_have_name(t)
     forward()
     expect("=")
-    is_room = is_here("room") or is_here("inbox") and is_next("for")
+    is_inbox = is_here("inbox") and is_next("for")
+    is_room = is_here("room") or is_inbox
     when is_room {
         forward()
         expect("for")
@@ -4225,7 +4271,7 @@ def read_group() {
     }
     when group_at(tokens.t.start, tokens.t.length) >= 0 { wrong("there are two memories with this name") }
     whole_name(tokens.t.start, tokens.t.length)
-    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, is_single, is_room, tokens.many.start, tokens.many.length, false, by_field, false, 0, false, false, false, tokens.near_at.start, tokens.near_at.length, names_first, count(names_by) - names_first) to groups
+    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, is_single, is_room, tokens.many.start, tokens.many.length, false, by_field, false, 0, false, false, false, tokens.near_at.start, tokens.near_at.length, names_first, count(names_by) - names_first, is_inbox) to groups
     say("memory ")
     say_part(whole.start, whole.length)
     say(" ")
@@ -4402,7 +4448,7 @@ def begin_table(int t, int type, bool by_field) {
     i = at_table
     at_table = i + 1
     whole_name(tokens.t.start, tokens.t.length)
-    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, false, false, 0, 0, true, false, false, 0, false, false, false, 0, 0, 0, 0) to groups
+    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, false, false, 0, 0, true, false, false, 0, false, false, false, 0, 0, 0, 0, false) to groups
     say("memory ")
     say_part(whole.start, whole.length)
     say(" ")
@@ -4631,7 +4677,7 @@ def read_promise() {
     }
     when function_at(tokens.t.start, tokens.t.length) >= 0 { wrong("two functions with one name are not built yet here") }
     whole_name(tokens.t.start, tokens.t.length)
-    add known_function(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, first, count(params) - first, returns, tokens.t.line, false, t, false, false) to functions
+    add known_function(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, first, count(params) - first, returns, tokens.t.line, false, t, false, false, false) to functions
 }
 
 def say_numbers(int type, bool with_name, int start, int length) {
@@ -4781,6 +4827,30 @@ def go_through(int turn) {
     }
 }
 
+// A file can ask another one something, but only main can let it change things
+def nobody_changes_others() {
+    changed = true
+    repeat until not changed {
+        changed = false
+        in order calls as call {
+            f = call.from
+            other = call.to
+            when functions.other.changes and not functions.f.changes {
+                functions.f.changes = true
+                changed = true
+            }
+        }
+    }
+    in order asked_of_others as one where count(complaint) == 0 {
+        f = one.from
+        word = one.to
+        when functions.f.changes {
+            wrong("this function of another file can change things, so only that file or main can call it")
+            my.trouble_line = tokens.word.line
+        }
+    }
+}
+
 // Registers belong to a function for ever, so no function may end up in itself. A function is done when all that it calls are done.
 def nobody_calls_himself() {
     changed = true
@@ -4852,6 +4922,7 @@ def compile(text from, text into) {
         size = count(out)
         go_through(3)
         when count(complaint) == 0 { nobody_calls_himself() }
+        when count(complaint) == 0 { nobody_changes_others() }
         when count(complaint) == 0 { look_at_ways() }
         repeat until count(out) <= size { take last of out as letter { } }
         clear news
@@ -4859,6 +4930,7 @@ def compile(text from, text into) {
     }
     when count(complaint) == 0 { go_through(3) }
     when count(complaint) == 0 { nobody_calls_himself() }
+    when count(complaint) == 0 { nobody_changes_others() }
     in order ways as one where count(complaint) == 0 {
         f = one.function
         my.file = functions.f.file

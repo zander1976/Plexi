@@ -46,15 +46,19 @@ def write_shapes() {
     put_row("layout touch_look { float biggest")
     put_row("float per_unit")
     put_row("bool is_deep }")
-    put_row("def touch_size(vec3 half) -> float {")
+}
+
+// How big it is, if two touch along one axis, and in which cell a place is
+def write_helpers() {
+    put_row("def touch_size_@(vec3 half) -> float {")
     put_row("most = half.x")
     put_row("when half.y > most { most = half.y }")
     put_row("when half.z > most { most = half.z }")
     put_row("return most }")
-    put_row("def touch_along(float gap, float size) -> bool {")
+    put_row("def touch_along_@(float gap, float size) -> bool {")
     put_row("when gap < 0 { gap = 0.0 - gap }")
     put_row("return gap < size or gap == 0 and size == 0 }")
-    put_row("def touch_cell(int x, int y, int z, bool is_deep) -> int {")
+    put_row("def touch_cell_@(int x, int y, int z, bool is_deep) -> int {")
     put_row("cell = (x without -64) * 64 + (y without -64)")
     put_row("when is_deep { cell = ((x without -16) * 16 + (y without -16)) * 16 + (z without -16) }")
     put_row("return cell }")
@@ -71,7 +75,7 @@ def write_search() {
     put_row("clear touch_boxes_@")
     put_row("total = 0.0")
     put_row("in order @ as it {")
-    put_row("size = touch_size(it.~)")
+    put_row("size = touch_size_@(it.~)")
     put_row("total = total + size")
     put_row("add touch_box(it.$, it.~, size, 4096, -1) to touch_boxes_@")
     put_row("}")
@@ -96,7 +100,7 @@ def write_search() {
     put_row("at = at - 1")
     put_row("cell = 4096")
     put_row("it = touch_boxes_@.at")
-    put_row("when it.size <= biggest { cell = touch_cell(as_int(it.place.x * per_unit), as_int(it.place.y * per_unit), as_int(it.place.z * per_unit), is_deep) }")
+    put_row("when it.size <= biggest { cell = touch_cell_@(as_int(it.place.x * per_unit), as_int(it.place.y * per_unit), as_int(it.place.z * per_unit), is_deep) }")
     put_row("touch_boxes_@.at.cell = cell")
     put_row("touch_boxes_@.at.next = touch_cells_@.cell")
     put_row("touch_cells_@.cell = at")
@@ -108,7 +112,7 @@ def write_answer() {
     put_row("def touch_try_@(int me, int at) {")
     put_row("one = touch_boxes_@.me")
     put_row("other = touch_boxes_@.at")
-    put_row("when at != me and touch_along(one.place.x - other.place.x, one.half.x + other.half.x) and touch_along(one.place.y - other.place.y, one.half.y + other.half.y) and touch_along(one.place.z - other.place.z, one.half.z + other.half.z) {")
+    put_row("when at != me and touch_along_@(one.place.x - other.place.x, one.half.x + other.half.x) and touch_along_@(one.place.y - other.place.y, one.half.y + other.half.y) and touch_along_@(one.place.z - other.place.z, one.half.z + other.half.z) {")
     put_row("spot = count(touch_mates_@)")
     put_row("add at to touch_mates_@")
     put_row("is_right = false")
@@ -143,7 +147,7 @@ def write_answer() {
     put_row("deep = 0")
     put_row("when touch_how_@.is_deep { deep = 1 }")
     put_row("count a from -1 to 1 { count b from -1 to 1 { count c from 0 - deep to deep {")
-    put_row("touch_walk_@(me, touch_cell(x + a, y + b, z + c, touch_how_@.is_deep))")
+    put_row("touch_walk_@(me, touch_cell_@(x + a, y + b, z + c, touch_how_@.is_deep))")
     put_row("} } }")
     put_row("touch_walk_@(me, 4096)")
     put_row("}")
@@ -177,6 +181,7 @@ def add_touching() {
                         put_row("")
                     }
                 }
+                write_helpers()
                 write_search()
                 write_answer()
                 most = line + 2

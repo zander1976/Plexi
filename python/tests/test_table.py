@@ -1,11 +1,13 @@
-"""./plexi test table     packages/table and packages/page, and examples/survey against Python: a program that is not a game"""
+"""./plexi test table     packages/table, packages/page and packages/chart, and examples/survey against Python: a program that is not a game"""
 import csv
 import io
 import random
+import re
 import statistics
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 import play
@@ -81,6 +83,39 @@ class Table(unittest.TestCase):
                 self.assertEqual(len(line.strip().partition(".")[2]), digits)
                 self.assertNotIn("-0.00", [line.strip()])
         self.assertEqual([int(line) for line in said.split("\n")[len(cases):-1]], [0, -7, 10, -10, 99, 2147483647, -2147483648])
+
+    def test_charts(self):
+        """What is in the picture has to be what was in the numbers: where each dot is, how long each bar is, and no letter that breaks the file."""
+        xs, ys = [0.5, -3, 7.25, 1e6 / 3e5], [2, 900, -40.5, 13]
+        for size in (1, 0.001, 5e7):
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as folder:
+                source = "use chart\nmemory {\n    xs = 4 float\n    ys = 4 float\n}\ndef start() {\n"
+                source += "".join(f"    xs.{i} = {x!r}\n    ys.{i} = {y * size:.9f}\n" for i, (x, y) in enumerate(zip(xs, ys))).replace("= -", "= 0.0 - ")
+                source += """    chart.begin("a < b & c > d", "x", "y")
+    chart.dots("one", xs, ys)
+    chart.straight("two", 1, 0.5)
+    chart.keep("dots.svg")
+    chart.begin("bars", "", "")
+    chart.bar("up", 30)
+    chart.bar("down", 0.0 - 15)
+    chart.keep("bars.svg")
+}
+"""
+                said, wrong = run(source, at=folder)
+                self.assertEqual((said, wrong), ("", ""))
+                top = ElementTree.parse(Path(folder) / "dots.svg").getroot()
+                name = "{http://www.w3.org/2000/svg}"
+                self.assertEqual(top.find(name + "title").text, "a < b & c > d")
+                dots = [(float(c.get("cx")), float(c.get("cy"))) for c in top.iter(name + "circle") if c.get("r") == "4"]
+                self.assertEqual(len(dots), 4)
+                for (x, y), (at_x, at_y) in zip(zip(xs, ys), dots):         # two known ones say how the sides are cut
+                    self.assertAlmostEqual((at_x - dots[1][0]) / (dots[2][0] - dots[1][0]), (x - xs[1]) / (xs[2] - xs[1]), delta=0.002)
+                    self.assertAlmostEqual((at_y - dots[2][1]) / (dots[1][1] - dots[2][1]), (y - ys[2]) / (ys[1] - ys[2]), delta=0.002)
+                    self.assertTrue(70 <= at_x <= 610 and 80 <= at_y <= 350, (at_x, at_y))
+                bars = [re.findall(r"M([\d.]+) .*?Q([\d.]+)", p.get("d"))[0] for p in ElementTree.parse(Path(folder) / "bars.svg").getroot().iter(name + "path")]
+                (zero, up), (also, down) = [(float(a), float(b)) for a, b in bars]
+                self.assertEqual(zero, also)
+                self.assertAlmostEqual((up - zero) / (zero - down), 2, delta=0.01)
 
     def test_survey(self):
         at = HERE / "examples/survey"

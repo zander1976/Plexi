@@ -3,3 +3,4 @@ __pycache__/
 .DS_Store
 .venv/
 examples/quake/id1/
+examples/survey/*.svg

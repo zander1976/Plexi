@@ -1019,6 +1019,23 @@ def start() {
 """
 
 
+CHART = """use chart
+memory {
+    xs = 40 float
+    ys = 40 float
+}
+def start() {
+    each xs as x at i { x = as_float(i) * 0.31 }
+    each ys as y at i { y = as_float(rest(i * 7, 11)) * 300000000 + as_float(i) * 0.1 - 1 }
+    chart.begin("Two & <a>", "hours", "how much")
+    chart.dots("people", xs, ys)
+    chart.line("others", ys, xs)
+    chart.straight("what fits", 0.5, 0.35)
+    chart.keep("out")
+}
+"""
+
+
 class SelfHost(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -1149,6 +1166,11 @@ class SelfHost(unittest.TestCase):
 
     def test_names_and_who_is_near(self):
         self.assertGreater(len(self.everywhere(NEAR)), 200)
+
+    def test_a_chart(self):
+        """packages/chart: a picture with many numbers in it, the same to the last letter"""
+        found = self.everywhere({"main": CHART, "chart": (selfhost.HERE / "packages/chart/chart.plexi").read_text()})
+        self.assertGreater(len(found), 5000)
 
     def test_who_touches_whom(self):
         self.assertGreater(len(self.everywhere(TOUCH)), 4000)

@@ -1,0 +1,458 @@
+// A picture of your numbers: dots, lines and bars. It becomes an SVG file, and every browser and most writing programs can show that.
+//
+//     chart.begin("Beers and mood", "beers in a week", "mood")
+//     chart.dots("people", people.beers, people.mood)
+//     chart.straight("the line that fits", start, slope)
+//     chart.keep("mood.svg")
+//
+//     chart.begin("Beers in each town", "", "")
+//     in order towns as it { chart.bar("Bern", it.beers) }
+//     chart.keep("towns.svg")
+//
+// First everything is only written down. Where a dot goes depends on the biggest number, and nobody knows that before the last one is there. So `keep` draws.
+// The colors can be told apart by people who do not see all of them, and there is a set for a dark screen.
+
+constant most_groups = 8                    // more colors than that nobody can tell apart
+
+constant is_dots     = 0
+constant is_line     = 1
+constant is_straight = 2
+
+constant left_side = 70.0
+constant right_side = 610.0
+constant top_side  = 80.0
+constant low_side  = 350.0
+
+layout chart_text {                         // a piece of `words`
+    int from
+    int long
+}
+layout chart_set {
+    int        kind
+    chart_text name
+    int        first                        // its places
+    int        many
+    float      start                        // only for a straight line
+    float      slope
+}
+layout chart_spot {
+    float x
+    float y
+}
+layout chart_row {
+    chart_text name
+    float      size
+}
+layout chart_side {                        // the numbers along one side
+    float low
+    float high
+    float step
+    int   digits
+}
+
+memory {
+    letters = room for 16000000 byte        // the file
+    words   = room for 100000 byte          // all names
+    title   = chart_text
+    across  = chart_text
+    upward  = chart_text
+    groups  = room for 8 chart_set
+    places  = room for 200000 chart_spot
+    bars    = room for 60 chart_row
+    flat_side = chart_side
+    tall_side = chart_side
+    first_x = float                         // the smallest number across, and the biggest
+    last_x  = float
+}
+
+def begin(text name, text below, text beside) {
+    clear letters
+    clear words
+    clear groups
+    clear places
+    clear bars
+    title = chart_text(0, count(name))
+    add name to words
+    across = chart_text(count(words), count(below))
+    add below to words
+    upward = chart_text(count(words), count(beside))
+    add beside to words
+}
+
+def dots(text name, many float xs, many float ys) { group(name, is_dots, xs, ys) }
+
+// From one place to the next, in this order
+def line(text name, many float xs, many float ys) { group(name, is_line, xs, ys) }
+
+def group(text name, int kind, many float xs, many float ys) {
+    when count(xs) != count(ys) { stop "a chart needs as many numbers for across as for upward" }
+    when count(groups) == most_groups { stop "a chart can have 8 groups. With more nobody can tell the colors apart" }
+    when count(places) + count(xs) > 200000 { stop "a chart can have 200000 places" }
+    add chart_set(kind, chart_text(count(words), count(name)), count(places), count(xs), 0, 0) to groups
+    add name to words
+    count i below count(xs) { add chart_spot(xs.i, ys.i) to places }
+}
+
+// start + slope * x. Only as far as there are numbers: what comes after that is a guess
+def straight(text name, float start, float slope) {
+    when count(groups) == most_groups { stop "a chart can have 8 groups. With more nobody can tell the colors apart" }
+    add chart_set(is_straight, chart_text(count(words), count(name)), 0, 0, start, slope) to groups
+    add name to words
+}
+
+def bar(text name, float size) {
+    begin_bar(count(name), size)
+    add name to words
+}
+
+// The name is a piece of something else, like a cell of a table:  chart.bar_of(table.letters, it.from, it.long, size)
+def bar_of(many byte all, int from, int long, float size) {
+    begin_bar(long, size)
+    count k below long {
+        i = from + k
+        add all.i to words
+    }
+}
+
+def begin_bar(int long, float size) {
+    when count(bars) == 60 { stop "a chart can have 60 bars" }
+    add chart_row(chart_text(count(words), long), size) to bars
+}
+
+// Whole numbers, or 2 or 5 or 10 of them, so that about five fit
+def scale_of(float low, float high) -> chart_side {
+    when high <= low {
+        low = low - 1
+        high = high + 1
+    }
+    apart = (high - low) / 5
+    step = 1.0
+    digits = 0
+    repeat until step <= apart { 
+        step = step / 10
+        digits = digits + 1
+    }
+    repeat until step * 10 > apart { 
+        step = step * 10
+        when digits > 0 { digits = digits - 1 }
+    }
+    choose {
+        when apart > step * 5 { step = step * 10 }
+        when apart > step * 2 { step = step * 5 }
+        when apart > step { step = step * 2 }
+        otherwise { }
+    }
+    when step >= 1 { digits = 0 }
+    return chart_side(down(low / step) * step, -down(-high / step) * step, step, digits)
+}
+def down(float x) -> float {
+    whole = as_float(as_int(x))
+    when whole > x { whole = whole - 1 }
+    return whole
+}
+
+def x_of(float x) -> float { return left_side + (x - flat_side.low) / (flat_side.high - flat_side.low) * (right_side - left_side) }
+def y_of(float y) -> float { return low_side - (y - tall_side.low) / (tall_side.high - tall_side.low) * (low_side - top_side) }
+
+def look_for_sides() {
+    when count(places) > 0 {
+        a = places.0
+        b = places.0
+        in order places as it {
+            when it.x < a.x { a.x = it.x }
+            when it.x > b.x { b.x = it.x }
+            when it.y < a.y { a.y = it.y }
+            when it.y > b.y { b.y = it.y }
+        }
+        flat_side = scale_of(a.x, b.x)
+        first_x = a.x
+        last_x = b.x
+        in order groups as it where kind == is_straight {
+            one = it.start + it.slope * a.x
+            two = it.start + it.slope * b.x
+            when one < a.y { a.y = one }
+            when one > b.y { b.y = one }
+            when two < a.y { a.y = two }
+            when two > b.y { b.y = two }
+        }
+        tall_side = scale_of(a.y, b.y)
+    }
+}
+
+def keep(text name) {
+    when count(places) == 0 and count(bars) == 0 { stop "there is nothing in this chart yet" }
+    look_for_sides()
+    tall = 400.0
+    when count(bars) > 0 { tall = 90 + as_float(count(bars)) * 30 }
+    add "<svg xmlns='http://www.w3.org/2000/svg' width='640' height='" to letters
+    number(tall, 0)
+    add "' viewBox='0 0 640 " to letters
+    number(tall, 0)
+    add "' role='img' font-family='system-ui, sans-serif' font-size='13'>" to letters
+    styles()
+    add "<title>" to letters
+    say(title)
+    add "</title><rect class='back' width='100%' height='100%'/>" to letters
+    label(20, 30, title, "head")
+    choose {
+        when count(bars) > 0 { draw_bars() }
+        otherwise {
+            draw_sides()
+            in order groups as it at i where kind != is_dots { draw_line(it, i) }
+            in order groups as it at i where kind == is_dots { draw_dots(it, i) }
+            when count(groups) > 1 { draw_names() }
+        }
+    }
+    add "</svg>" to letters
+    add newline to letters
+    save letters to name otherwise { stop "this chart cannot be kept there" }
+}
+
+def styles() {
+    add "<style>.back{fill:#fff}text{fill:#666}.head{fill:#191919;font-size:16px;font-weight:600}.value{fill:#191919}.grid{stroke:#e6e6e6}.g{stroke-width:2;stroke-linejoin:round;stroke-linecap:round}" to letters
+    add ".c0{--c:#257de0}.c1{--c:#f47230}.c2{--c:#00b894}.c3{--c:#f2a600}.c4{--c:#ee7fac}.c5{--c:#008a17}.c6{--c:#6a4ce2}.c7{--c:#ec4647}" to letters
+    add ".dot{fill:var(--c);stroke:#fff}.path{fill:none;stroke:var(--c)}.bar{fill:var(--c)}" to letters
+    add "@media(prefers-color-scheme:dark){.back{fill:#191919}text{fill:#9c9c9c}.head,.value{fill:#efefef}.grid{stroke:#333}.dot{stroke:#191919}" to letters
+    add ".c0{--c:#338ced}.c1{--c:#e76624}.c2{--c:#00a888}.c3{--c:#d28e05}.c4{--c:#e24d8b}.c5{--c:#0aac23}.c6{--c:#9887ef}.c7{--c:#eb6263}}</style>" to letters
+}
+
+def draw_sides() {
+    label(20, 62, upward, "side")
+    repeat_x = as_int((flat_side.high - flat_side.low) / flat_side.step + 0.5)
+    count k from 0 to repeat_x {
+        x = flat_side.low + flat_side.step * as_float(k)
+        begin_text(x_of(x), low_side + 20, "middle")
+        number(x, flat_side.digits)
+        add "</text>" to letters
+    }
+    repeat_y = as_int((tall_side.high - tall_side.low) / tall_side.step + 0.5)
+    count k from 0 to repeat_y {
+        y = tall_side.low + tall_side.step * as_float(k)
+        add "<line class='grid' x1='" to letters
+        number(left_side, 0)
+        add "' x2='" to letters
+        number(right_side, 0)
+        add "' y1='" to letters
+        number(y_of(y), 1)
+        add "' y2='" to letters
+        number(y_of(y), 1)
+        add "'/>" to letters
+        begin_text(left_side - 8, y_of(y) + 4, "end")
+        number(y, tall_side.digits)
+        add "</text>" to letters
+    }
+    begin_text((left_side + right_side) / 2, low_side + 42, "middle")
+    say(across)
+    add "</text>" to letters
+}
+
+def draw_dots(chart_set it, int which) {
+    count k below it.many {
+        n = it.first + k
+        p = places.n
+        add "<circle class='g dot " to letters
+        color(which)
+        add "' r='4' cx='" to letters
+        number(x_of(p.x), 1)
+        add "' cy='" to letters
+        number(y_of(p.y), 1)
+        add "'><title>" to letters                          // what you see when you point at it
+        number(p.x, flat_side.digits + 1)
+        add ", " to letters
+        number(p.y, tall_side.digits + 1)
+        add "</title></circle>" to letters
+    }
+}
+
+def draw_line(chart_set it, int which) {
+    add "<polyline class='g path " to letters
+    color(which)
+    add "' points='" to letters
+    choose {
+        when it.kind == is_straight {
+            corner(first_x, it.start + it.slope * first_x)
+            corner(last_x, it.start + it.slope * last_x)
+        }
+        otherwise {
+            count k below it.many {
+                n = it.first + k
+                corner(places.n.x, places.n.y)
+            }
+        }
+    }
+    add "'/>" to letters
+}
+def corner(float x, float y) {
+    number(x_of(x), 1)
+    add "," to letters
+    number(y_of(y), 1)
+    add " " to letters
+}
+
+// Which color is who. In one row on top, and about so many dots for each letter
+def draw_names() {
+    x = right_side
+    in order groups as it { x = x - as_float(it.name.long) * 7 - 34 }
+    when x < left_side + 60 { x = left_side + 60 }
+    in order groups as it at i {
+        add "<circle class='dot " to letters
+        color(i)
+        add "' r='5' cy='58' cx='" to letters
+        number(x + 10, 1)
+        add "'/>" to letters
+        label(x + 20, 62, it.name, "side")
+        x = x + as_float(it.name.long) * 7 + 34
+    }
+}
+
+// They lie on their side, so there is room for a name. All begin at 0, because who begins somewhere else makes a small difference look big
+def draw_bars() {
+    low = 0.0
+    top = 0.0
+    long = 0
+    in order bars as it {
+        when it.size < low { low = it.size }
+        when it.size > top { top = it.size }
+        when it.name.long > long { long = it.name.long }
+    }
+    when top == low { top = 1 }
+    begins = 32 + as_float(long) * 7.5
+    when begins > 260 { begins = 260 }
+    pace = (560 - begins) / (top - low)
+    zero = begins - low * pace
+    in order bars as it at i {
+        y = 56 + as_float(i) * 30
+        begin_text(begins - 10, y + 15, "end")
+        say(it.name)
+        add "</text>" to letters
+        tip = zero + it.size * pace
+        draw_bar(zero, tip, y)
+        begin_text(or_smaller(tip, zero, it.size) + 6, y + 15, "start")
+        number(it.size, digits_for(top - low))
+        add "</text>" to letters
+    }
+}
+def or_smaller(float tip, float zero, float size) -> float {
+    out = tip
+    when size < 0 { out = zero }
+    return out
+}
+def digits_for(float size) -> int {
+    n = 0
+    when size < 100 { n = 1 }
+    when size < 1 { n = 3 }
+    return n
+}
+// Round where it ends, and straight where it begins
+def draw_bar(float zero, float tip, float y) {
+    round = 4.0
+    when tip < zero { round = -4 }
+    when tip - zero < 4 and tip - zero > -4 { round = 0 }
+    add "<path class='bar c0' d='M" to letters
+    pair(zero, y)
+    add "H" to letters
+    number(tip - round, 1)
+    add "Q" to letters
+    pair(tip, y)
+    pair(tip, y + 4)
+    add "V" to letters
+    number(y + 16, 1)
+    add "Q" to letters
+    pair(tip, y + 20)
+    pair(tip - round, y + 20)
+    add "H" to letters
+    number(zero, 1)
+    add "Z'/>" to letters
+}
+def pair(float x, float y) {
+    number(x, 1)
+    add " " to letters
+    number(y, 1)
+    add " " to letters
+}
+
+def color(int which) {
+    add "c" to letters
+    add as_byte(48 + which) to letters
+}
+def label(float x, float y, chart_text it, text class) {
+    add "<text class='" to letters
+    add class to letters
+    add "' x='" to letters
+    number(x, 1)
+    add "' y='" to letters
+    number(y, 1)
+    add "'>" to letters
+    say(it)
+    add "</text>" to letters
+}
+def begin_text(float x, float y, text side) {
+    add "<text x='" to letters
+    number(x, 1)
+    add "' y='" to letters
+    number(y, 1)
+    add "' text-anchor='" to letters
+    add side to letters
+    add "'>" to letters
+}
+
+// Three letters mean something in the file, so they get another name
+def say(chart_text it) {
+    count k below it.long {
+        i = it.from + k
+        c = words.i
+        choose {
+            when c == "&" { add "&amp;" to letters }
+            when c == "<" { add "&lt;" to letters }
+            when c == ">" { add "&gt;" to letters }
+            otherwise { add c to letters }
+        }
+    }
+}
+
+// What is too big for a whole number becomes 1.5e12
+def number(float x, int digits) {
+    when x < 0 {
+        x = -x
+        when not is_zero(x, digits) { add "-" to letters }
+    }
+    zeros = 0
+    repeat until x * power(digits) < 2000000000 or digits == 0 { digits = digits - 1 }
+    when x >= 2000000000 {
+        digits = 2
+        repeat until x < 10 or zeros > 400 {
+            x = x / 10
+            zeros = zeros + 1
+        }
+    }
+    size = 1
+    count k below digits { size = size * 10 }
+    all = as_int(x * as_float(size) + 0.5)
+    digits_of(all / size, 1)
+    when digits > 0 {
+        add "." to letters
+        digits_of(rest(all, size), digits)
+    }
+    when zeros > 0 {
+        add "e" to letters
+        digits_of(zeros, 1)
+    }
+}
+def is_zero(float x, int digits) -> bool { return x * power(digits) < 0.5 }
+def power(int many) -> float {
+    out = 1.0
+    count k below many { out = out * 10 }
+    return out
+}
+def digits_of(int n, int least) {
+    ten = 1
+    many = 1
+    repeat until n / ten < 10 and many >= least {
+        ten = ten * 10
+        many = many + 1
+    }
+    repeat until ten == 0 {
+        add as_byte(48 + rest(n / ten, 10)) to letters
+        ten = ten / 10
+    }
+}

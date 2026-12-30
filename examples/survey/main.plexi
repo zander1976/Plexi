@@ -8,6 +8,7 @@ use table
 use page
 use stats
 use fit
+use chart
 
 layout person {
     int   town
@@ -49,6 +50,7 @@ def start() {
     show_questions()
     show_both()
     page.show()
+    show_pictures()
 }
 
 def show_towns() {
@@ -129,4 +131,19 @@ def show_both() {
     page.words("  how much of the mood that explains, from 0 to 1")
     page.number(fit.explains, 2, 58)
     page.next()
+}
+
+// The same as a picture: two files that a browser can show
+def show_pictures() {
+    chart.begin("People who drink more feel better", "beers in a week", "mood")
+    chart.dots("people", people.beers, people.mood)
+    slope = stats.slope(people.beers, people.mood)
+    chart.straight("the line that fits", stats.mean(people.mood) - slope * stats.mean(people.beers), slope)
+    chart.keep("mood.svg")
+    chart.begin("Beers in a week, for each town", "", "")
+    in order towns as it at t {
+        name = table.kinds.t
+        chart.bar_of(table.letters, name.from, name.long, it.beers)
+    }
+    chart.keep("towns.svg")
 }

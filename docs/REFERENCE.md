@@ -471,6 +471,15 @@ With this, `packages/stats` can say what R and SPSS say: `mean`, `middle`, `spre
 It was compared with Python for groups of 3 to 5,000.
 `packages/fit` is for one number that follows from up to 40 others (linear regression): slopes, how unsure they are, and how much it all explains. It was compared with exact fractions.
 
+`packages/chart` makes a picture of numbers, as an SVG file. A browser shows it, and it has a set of colors for a dark screen:
+
+    chart.begin("People who drink more feel better", "beers in a week", "mood")
+    chart.dots("people", people.beers, people.mood)
+    chart.straight("the line that fits", start, slope)        only as far as there are numbers
+    chart.keep("mood.svg")
+
+`chart.line` goes from one place to the next, and `chart.bar("Bern", 12.5)` makes bars, which always begin at 0. Between dots, more than three colors are hard to tell apart.
+
 **A program that is not a game** has a `start()` and no `update`. `./plexi run` makes it, runs it once in its own folder, and that is all. Two packages help:
 
     use table

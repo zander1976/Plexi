@@ -14,6 +14,8 @@ enum { GPU_WORTH_IT_ = 60000 };                 /* nanoseconds on the cores. For
 
 enum { WARMING_UP_ = 3, TRIES_ = 4 };           /* the first turns are slow for both: threads still sleep, kernels are new */
 
+enum { ENOUGH_ = 10000000 };                    /* nanoseconds of trying, for each of the two */
+
 typedef struct {
     int64_t cores, gpu;                         /* how long it takes, in nanoseconds */
     int64_t turns, look_again;
@@ -24,7 +26,13 @@ typedef struct {
 /* One slow turn says little, because something else can be busy. So the best of a few tries counts, and later a slow average. */
 static int64_t time_of_(int64_t before, int64_t took, int turn, bool is_try)
 {
-    return turn <= WARMING_UP_ ? took : turn <= WARMING_UP_ + TRIES_ || is_try ? (took < before ? took : before) : (before * 7 + took) / 8;
+    return turn <= 1 ? took : turn <= WARMING_UP_ + TRIES_ || is_try ? (took < before ? took : before) : (before * 7 + took) / 8;
+}
+
+/* Is that enough to know how long it takes? For something short 7 turns. A few turns of something long say as much, and nobody wants to wait for more of them. */
+static bool is_known_(int turns, int64_t best)
+{
+    return turns >= WARMING_UP_ + TRIES_ || (turns >= 2 && turns * best > ENOUGH_);
 }
 
 /* size is how many times anything looks at anything */
@@ -41,10 +49,10 @@ static bool gpu_goes_(race_ *race, int64_t size)
         return false;
     }
     race->turns++;
-    if (race->cores_turns < WARMING_UP_ + TRIES_) {
+    if (!is_known_(race->cores_turns, race->cores)) {
         return false;
     }
-    if (race->gpu_turns < WARMING_UP_ + TRIES_) {
+    if (!is_known_(race->gpu_turns, race->gpu)) {
         return true;
     }
     if (race->tries > 0) {
@@ -52,9 +60,13 @@ static bool gpu_goes_(race_ *race, int64_t size)
         return !race->gpu_is_best;
     }
     race->gpu_is_best = race->gpu < race->cores;
-    if (race->turns >= race->look_again) {
+    if (race->look_again == 0 || race->turns >= race->look_again) {
+        bool is_new = race->look_again == 0;
         int64_t slow = race->gpu_is_best ? race->cores : race->gpu, fast = race->gpu_is_best ? race->gpu : race->cores;
         race->look_again = race->turns + 100 + 50 * TRIES_ * (slow / (fast + 1));   /* so looking again costs about 2 percent */
+        if (is_new) {
+            return race->gpu_is_best;           /* both are known since a moment ago */
+        }
         *(race->gpu_is_best ? &race->cores : &race->gpu) = INT64_MAX;
         race->tries = TRIES_ - 1;
         return !race->gpu_is_best;

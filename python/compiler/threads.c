@@ -183,6 +183,25 @@ MAYBE static __attribute__((noinline)) void each_row_(void (*work)(int32_t, int3
         return;
     }
     int64_t start = clock_();
+#ifndef PLEXI_THREADS
+    if (*took == 0 && !alone_) {            /* the first time nobody knows. So begin alone with a few rows, then twice as many, and ask for help as soon as it is a lot */
+        int32_t done = 0, now = least;
+        while (done < count) {
+            int32_t end = count - done < now ? count : done + now;
+            work(done, end, given);
+            done = end;
+            now = now < size ? now * 2 : now;
+            int64_t alone = clock_() - start;
+            if (alone > WORTH_IT_ && done < count) {
+                job_ job = {.work = work, .given = given, .count = count, .size = size, .next = done};
+                *took = alone + share_(&job, (int64_t)((double)alone / done * (count - done)));
+                return;
+            }
+        }
+        *took = clock_() - start;
+        return;
+    }
+#endif
     if (count > 0) {
         work(0, count, given);
     }

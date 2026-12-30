@@ -6,6 +6,7 @@ from pathlib import Path
 from . import matrix, meaning
 from .checker import EVERYTHING, TOUCHING, find_all
 from .errors import CompileError
+from .surely import Surely
 from .report import notes_for_names, notes_for_near, notes_for_touching, size_of
 
 C_TYPES = {"int": "int32_t", "float": "float", "bool": "bool", "byte": "uint8_t", None: "void"}
@@ -26,6 +27,8 @@ MAYBE static inline int32_t checked_(int32_t index, int32_t count, const char *n
     }
     return index;
 }
+
+MAYBE static inline bool is_there_(int64_t index, int32_t count) { return index >= 0 && index < count; }
 
 /* A number from 0 up to but not including 1. The same question always has the same answer. */
 MAYBE static inline float luck_(int32_t a, int32_t b)
@@ -719,6 +722,7 @@ class FunctionEmitter:
         self.trip = None            # {id of a change: Kernel} while writing one journey
         self.sending = {}           # inside each: memory -> the box where new items wait
         self.spilling = {}          # inside each: (memory, field) -> the box of this piece, or None if everybody adds in memory itself
+        self.sure = {}           # {id of a place: which one}, if it is there for sure. See surely.py
         self.before = []            # functions that do some rows of a group
         self.known = {p.name: c_type(p.type) for p in function.params}      # C variables those may need
 
@@ -820,7 +824,7 @@ class FunctionEmitter:
         elif isinstance(node, meaning.Run):
             self.write(f"{self.value(node.call)};")
         elif isinstance(node, meaning.SetLocal):
-            kind = c_type(node.type) + " " if node.is_new else ""
+            kind = "MAYBE " * bool(self.sure) + c_type(node.type) + " " if node.is_new else ""
             if not node.fields:
                 self.known[node.name] = c_type(node.type)
             self.write(f"{kind}{'.'.join([node.name, *node.fields])} = {self.value(node.value)};")
@@ -1353,15 +1357,32 @@ class FunctionEmitter:
     def count_up(self, node):
         """Counted with 64 bits, so it also ends if the last one is the biggest int there is."""
         at, end = self.temp(), self.temp()
+        surely = Surely(node, self.value)
+        asks = surely.look()
+        self.write("{", f"    const int32_t {end} = {self.value(node.last)};")
+        first = self.value(node.first)
         self.known[node.name] = "int32_t"
-        self.write("{", f"    const int32_t {end} = {self.value(node.last)};",
-                   f"    for (int64_t {at} = {self.value(node.first)}; {at} {'<' if node.is_below else '<='} {end}; {at}++) {{",
-                   f"        MAYBE const int32_t {node.name} = (int32_t){at};")
         self.depth += 1
-        self.block(node.body)
+        if asks:                            # see surely.py
+            begin, last, fine = self.temp(), self.temp(), self.temp()
+            asks = " && ".join(asks).replace("FIRST_", begin).replace("LAST_", last)
+            self.write(f"const int64_t {begin} = {first}, {last} = {end}{' - 1LL' if node.is_below else ''};", f"const bool {fine} = {begin} > {last} || ({asks});", f"if ({fine}) {{")
+            self.sure = {place: text.replace("J_", at) for place, text in surely.sure.items()}
+            self.round(node, at, begin, end)
+            self.sure = {}
+            self.write("} else {")
+            self.round(node, at, begin, end)
+            self.write("}")
+        else:
+            self.round(node, at, first, end)
         self.depth -= 1
-        self.write("    }", "}")
+        self.write("}")
         del self.known[node.name]
+
+    def round(self, node, at, first, end):
+        self.write(f"for (int64_t {at} = {first}; {at} {'<' if node.is_below else '<='} {end}; {at}++) {{", f"    MAYBE const int32_t {node.name} = (int32_t){at};")
+        self.block(node.body)
+        self.write("}")
 
     def choose(self, cases, otherwise):
         question, body = cases[0]
@@ -1539,7 +1560,7 @@ class FunctionEmitter:
         index = "other_" if is_list(node) else "row_" if node.group else self.index(node)
         if node.fields:
             return self.emitter.location(node.memory, index, node.fields)
-        if node.group is None:
+        if node.group is None and id(node) not in self.sure:
             # The index may do work, so hand it to a function that uses it once.
             return f"{self.emitter.name}_{node.memory}_get({index})"
         return self.emitter.whole_item(node.memory, index)
@@ -1559,6 +1580,8 @@ class FunctionEmitter:
         is_fixed = isinstance(place.index, meaning.Const)
         if is_fixed and place.memory not in self.emitter.module.varies:
             return place.index.text
+        if id(place) in self.sure:
+            return self.sure[id(place)]
         return f'checked_({self.value(place.index)}, {place.memory}_count, {self.where(place.memory, place.line)})'
 
     def value_call(self, node, inside_loop):
@@ -1627,6 +1650,8 @@ class FunctionEmitter:
             return f"{node.type}_{name}({left}, {right})"
         if node.left.type == "text":
             return ("!" if node.op == "!=" else "") + f"same_text_({left}, {right})"
+        if node.op == "-" and isinstance(node.right, meaning.Const) and node.right.text == "128" and isinstance(node.left, meaning.Basic) and node.left.args[0].type == "byte":
+            return f"((int32_t)(int8_t)({self.value(node.left.args[0], inside_loop)} ^ 128))"        # the same number, and like this C sees that 8 bits are enough for it
         op = {"and": "&&", "or": "||"}.get(node.op, node.op)
         return f"({left} {op} {right})"
 

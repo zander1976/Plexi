@@ -12,6 +12,7 @@ What a kernel cannot do gives a CannotGo with the reason. Then the cores do it, 
 import re
 
 from . import matrix, meaning
+from .surely import Surely
 from .checker import TOUCHING, find_all
 from .emit_c import MATRIX, NEAR, SUPPORT, FunctionEmitter, c_type, changed_fields, kept_type, part_of
 
@@ -30,6 +31,7 @@ NO = {meaning.Add: "adds or tells something", meaning.AddText: "adds text", mean
       meaning.InPairs: "goes through pairs", meaning.Remove: "removes something", meaning.Clear: "clears memory", meaning.DropLast: "takes the last one", meaning.Spill: "spills into other memory", meaning.Reset: "clears memory"}
 
 HELPERS = r"""
+static inline bool is_there_(int64_t index, int32_t count) { return index >= 0 && index < count; }
 static inline int32_t checked_(int32_t index, int32_t count, thread const memory_ &m_)
 {
     if (index < 0 || index >= count) {
@@ -210,7 +212,7 @@ class Row(FunctionEmitter):
         return "m_"
 
     def count_up(self, node):
-        if not node.is_below:           # the last one can be the biggest int there is
+        if not node.is_below or Surely(node, self.value).look():           # the last one can be the biggest int there is
             super().count_up(node)
             return
         end = self.temp()
@@ -225,7 +227,7 @@ class Row(FunctionEmitter):
 
     def value_place(self, node, inside_loop):
         self.gpu.uses(node.memory)
-        if node.group is None and not node.fields:
+        if node.group is None and not node.fields and id(node) not in self.sure:
             return f"get_{node.memory}_({self.index(node)}, m_)"
         return super().value_place(node, inside_loop)
 

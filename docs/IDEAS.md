@@ -90,6 +90,19 @@ We tried both on 28 December 2026, outside of the compiler.
   not use them yet.
 - *What it showed about us:* for the first row Plexi picks the cores by itself, and the GPU is 4 times faster. It decides too early.
 
+**Later the same day** the compiler learned three things, and the table looks different. The network and the answers are the same.
+
+| ms for 10,000 answers | one core | all cores | GPU |
+|---|---|---|---|
+| floats of 32 bits | 970 | 86 | 5.9 |
+| 8 bits | 55 | 4.7 | 3.5 |
+| only -1, 0 and 1 | 19 | 1.7 | 0.7 |
+
+- *An index was asked about for every number.* `count j below 784 { a = from + j ... }` now asks once, before the loop, if the first and the last one are there. If they are, there is a second loop without questions, and a C compiler can do 16 at once in
+  that one. If not, the old loop runs, and says which line is wrong.
+- *Whole numbers can be added in any order,* so 8 bits went 15 times faster on a core. Floats cannot: they have to be added one after the other, or the answer is different on another computer. That is the price of floats that nobody talks about.
+- So with 8 bits one core does what 16 cores needed for floats before, and the GPU is quicker with 8 bits than the NPU with 16 (5.6 ms).
+
 ### And then learning without floats
 Ben's next question: can it learn in bits too? `examples/five/voting.plexi` has the same 32,000 gates with the same wires, and there is no float in it.
 

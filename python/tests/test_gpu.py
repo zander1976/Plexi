@@ -227,6 +227,48 @@ def go() { each dots as d at i where rest(i, 7) != 0 { before = i - 1
         self.assertEqual(len({out for out, _, _ in found.values()}), 1, found)
         self.assertEqual(found["the GPU"][2], 4)
 
+    def test_one_question_before_the_loop(self):
+        """compiler/surely.py, on the GPU too: below and to, up and down, bytes, and an index that is only there for some"""
+        source = """constant wide = 300
+memory { a = 30000 byte, on gpu
+ b = 30000 float, on gpu
+ out = 100 int, on gpu
+ more = 100 float, on gpu
+ where_to = 100 int, on gpu }
+def fill() {
+ each a as x at i { x = as_byte(rest(i * 31, 256)) }
+ each b as x at i { x = luck(i, 1) - 0.5 }
+ each where_to as x at i { x = rest(i * 7, 100) }
+}
+def go() {
+ each out as x at i {
+  total = 0
+  count j below wide { k = i * wide + j
+   l = where_to.i * wide + wide - 1 - j
+   total = total + (as_int(a.k) - 128) * as_int(a.l) }
+  count j from 5 to 200 { m = j * 100 + i
+   total = total + as_int(a.m) }
+  count j below 400 { n = i * wide + j
+   when n < 30000 { total = total + as_int(a.n) } }
+  x = total
+ }
+ each more as x at i {
+  total = 0.0
+  count j from 1 to wide { k = i * wide + j - 1
+   total = total + b.k }
+  x = total
+ }
+}
+"""
+        self.assertIn("is_there_(", compile_text(source, "t")[1].split("kernel void", 1)[1])
+        found = run_all(source, "t_fill(); t_go();" + seen("out", "int32_t") + seen("more", "float"))
+        self.assertEqual({(sum, wrong) for sum, wrong, _ in found.values()}, {(found["one core"][0], "")})
+        self.assertGreater(found["the GPU"][2], 0)
+        # and one that is not there for the last row: the cores have to say it, with the line
+        wrong = run_all(source.replace("m = j * 100 + i", "m = j * 150 + i"), "t_fill(); t_go();" + seen("out", "int32_t"), ["one core", "the GPU"])
+        self.assertIn("a.30000 does not exist", wrong["one core"][1])
+        self.assertEqual(wrong["one core"][1], wrong["the GPU"][1])
+
     def test_small_numbers(self):
         """The GPU has nothing between 0 and 1.2e-38, so here the cores do not either."""
         source = "layout dot { float x\n float y }\nmemory { all = 1000 dot, packed by field, on gpu\n step = int }\n" \

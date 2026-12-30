@@ -2445,6 +2445,81 @@ def big(float x) -> float { return x }"""}
             self.assertIn(message, str(caught.exception))
 
 
+class Surely(unittest.TestCase):
+    """A count asks once before the loop if every index is there. Then nothing may be different, also if they are not there: compiler/surely.py"""
+    SOURCE = """memory {
+    seen = 100 byte
+    level = 100 int
+    out = 100 int
+    spots = 40 spot, packed by field
+    n = 1 int
+}
+layout spot { int wide, int high }
+def go(int from, int many, int by) {
+    each seen as x at i { x = as_byte(rest(i * 37, 256)) }
+    each level as x at i { x = i * 3 - 7 }
+    each spots as me at i {
+        wide = i
+        high = i * i
+    }
+    total = 0
+    count j below many {
+        a = from + j
+        b = j * by + 3
+        k = level.2 + 1
+        c = k + j
+        total = total + (as_int(seen.a) - 128) * level.b - level.c
+        when j < 5 { total = total + level.j }
+    }
+    count j from from to from + many - 1 {
+        d = 99 - j
+        out.j = level.d + total
+    }
+    count j below many { total = total + spots.j.high * spots.j.wide }
+    n.0 = total
+}
+"""
+
+    @staticmethod
+    def wanted(start, many, by):
+        level, seen, out = [i * 3 - 7 for i in range(100)], [min(i * 37 % 256, 255) for i in range(100)], [0] * 100
+
+        def at(values, i):
+            if not 0 <= i < len(values):
+                raise IndexError
+            return values[i]
+        total = 0
+        for j in range(many):
+            total += (at(seen, start + j) - 128) * at(level, j * by + 3) - at(level, level[2] + 1 + j) + (at(level, j) if j < 5 else 0)
+        for j in range(start, start + many):
+            at(out, j)
+            out[j] = at(level, 99 - j) + total
+        for j in range(many):
+            total += at([i ** 3 for i in range(40)], j)
+        return total
+
+    def test_the_same_with_one_question(self):
+        source = self.SOURCE + "def start() {\n    go(FROM, MANY, BY)\n    page.whole(n.0, 0)\n    page.next()\n    page.show()\n}\n"
+        self.assertIn("is_there_(", compile_text(self.SOURCE, "it")[1].split("void it_go(")[-1])
+        with tempfile.TemporaryDirectory() as folder:
+            stopped = 0
+            for start, many, by in ((0, 40, 1), (60, 40, 2), (61, 40, 1), (-1, 10, 1), (0, 0, 1), (3, 10, -1), (3, 4, -1), (3, 5, -1), (0, 41, 1), (5, 30, 3), (5, 34, 3), (2147483600, 5, 1), (0, 10, 2147483647)):
+                name = Path(folder) / "main.plexi"
+                name.write_text("use page\n" + source.replace("FROM", str(start)).replace("MANY", str(many)).replace("BY", str(by)))
+                import play
+                from compiler import read_files
+                program = play.build_plain(read_files(name), "main", Path(folder) / "built", Path(folder))
+                done = subprocess.run([program], capture_output=True, text=True)
+                with self.subTest((start, many, by)):
+                    try:
+                        self.assertEqual(done.stdout.strip(), str(self.wanted(start, many, by)))
+                    except IndexError:
+                        stopped += 1
+                        self.assertEqual(done.returncode, 1)
+                        self.assertIn("does not exist", done.stderr)
+            self.assertGreater(stopped, 5)
+
+
 class Contracts(unittest.TestCase):
     """What a file says about itself is exactly what it does."""
     FILES = {"main": """layout hurt { int who }

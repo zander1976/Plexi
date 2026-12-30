@@ -45,8 +45,11 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [x] 21d. One network in five ways: floats of 32 and 16 bits, 8 bits, -1/0/1 and only gates. `examples/five`, and what came out is in IDEAS
 - [x] 21h. Gates that learn with bits and whole numbers only, no floats and no slopes: `examples/five/voting.plexi`. 96.6 percent, and 96.8 with floats
 - [ ] 21i. Who did this before us, and does it work for something harder than digits?
-- [ ] 21e. Make 8 bits as fast as they can be: the processor and the GPU have instructions that multiply and add many small numbers at once
-- [ ] 21f. Who is quicker, the cores or the GPU, is decided too early: `examples/five` stays on the cores where the GPU is 4 times faster
+- [x] 21e. 8 bits as fast as they can be. A core did 10,000 digits in 804 ms and now in 55, and with floats it is 970. Two things: a `count` asks once before the loop if every index is there (`compiler/surely.py`), and `byte - 128` is written so
+      that a C compiler takes the instruction that multiplies and adds 16 small numbers. On the GPU the first one helps too: 12 ms became 3.5, and floats went from 13 to 6
+- [x] 21f. Who is quicker is found out sooner. Work that takes long gets two tries on the cores and two on the GPU, not seven. And the first time that something runs it asks the other cores for help after 0.05 ms, where it used to do all of it alone
+- [ ] 21j. `surely.py` in the compiler that is written in Plexi. It gives the same answers without it, only slower
+- [ ] 21k. Sums of floats are slow on a core, because they have to be added one after the other to be the same everywhere. A `sum` that is always added in eight rows would be the same everywhere too, and quick
 - [ ] 21g. The language model with -1, 0 and 1 or with gates. Somebody has to teach it like that from the beginning, so first a small one: `examples/writer`
 - [ ] 21c. Bigger models (more than 4 GB, and the family Qwen), and many words of the question at once
 - [x] 22. The NPU: `packages/npu` writes a network the way Core ML reads it, and `examples/chip` compares. All steps on the NPU, ten times faster than Plexi itself, and 0.001 off

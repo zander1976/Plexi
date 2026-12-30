@@ -1,5 +1,5 @@
 // Only some rows of a memory, given to a function:   stats.mean(people.age where town == 3)
-// The same job as python/compiler/picks.py. It goes between selfhost/touching.plexi and selfhost/clock.plexi.
+// The same job as python/compiler/picks.py. It goes between selfhost/rates.plexi and selfhost/clock.plexi.
 //
 // The rows are copied to memory of their own right before the line where it says that, and the function gets that:
 //
@@ -67,7 +67,10 @@ def type_of_field(int type, int name) -> int {
     in order tokens as one at i where one.kind != kind_text {
         when depth == 0 and is_token(i, "layout") { is_here = same_word(i + 1, type) }
         when is_token(i, "{") { depth = depth + 1 }
-        when is_token(i, "}") { depth = depth - 1 }
+        when is_token(i, "}") {
+            depth = depth - 1
+            when depth == 0 { is_here = false }             // behind the layout, `return high` is not a field
+        }
         when depth == 1 and is_here and is_begin_of_row(i) and is_name_token(i) and is_name_token(i + 1) { when same_word(i + 1, name) { found = i } }
     }
     return found

@@ -1,0 +1,129 @@
+// The car, and 120 more that nobody sees. All drive on the same road, and each has a different damper.
+//
+// What is here is only what a book about cars says: how fast everything changes. A place changes as fast as its speed, and a speed changes as fast as
+// the push, divided by the mass. Plexi takes the steps.
+
+use space
+
+constant dampers = 120                      // from soft to stiff
+constant mine    = 120                      // and behind those, the car on the screen
+constant softest = 200.0                    // newton for each meter in a second
+constant between_two = 100.0
+
+constant weight  = 1200.0                   // kg, without the wheels
+constant turning = 1500.0                   // how hard it is to tilt
+constant reach   = 1.35                     // meters from the middle to a wheel
+constant wheel_weight = 80.0                // both wheels of an axle
+constant tyre    = 360000.0                 // a tyre is a spring too, a very stiff one
+constant radius  = 0.33
+constant long    = 0.55                     // the spring, when nothing pushes it
+constant gravity = 9.81
+
+constant is_waves = 1
+constant is_curbs = 2
+constant is_stones = 3
+
+layout car {
+    float damper
+    float along                             // meters of road
+    float high                              // the middle of the body
+    float rising                            // and how fast that changes
+    float tilt                              // the front is so much higher, for each meter
+    float tilting
+    float front                             // the middle of the front wheel
+    float front_rising
+    float back
+    float back_rising
+    float shake                             // how much the driver is shaken lately: the push up and down, times itself
+}
+
+memory {
+    cars   = 121 car, packed by field
+    spring = float                          // newton for each meter, for an axle
+    speed  = float                          // meters in a second
+    ground = int
+    best   = int                            // the damper that shakes the driver least
+}
+
+def start() {
+    spring = 40000
+    speed = 14
+    ground = is_waves
+    each cars as it at i {
+        damper = softest + as_float(i) * between_two
+        when i == mine { damper = 1200 }
+        high = radius + long - weight * gravity / (2 * spring)
+        front = radius
+        back = radius
+    }
+}
+
+def wave(float x, float long_one, float up) -> float { return space.sine(space.rest_of(x / long_one)) * up }
+
+// How high the road is, x meters from the beginning. It begins flat
+def road(float x, int kind) -> float {
+    high = 0.0
+    choose {
+        when x < 8 { }
+        when kind == is_waves { high = wave(x, 11, 0.06) + wave(x, 4.3, 0.03) + wave(x, 1.7, 0.008) }
+        when kind == is_stones { high = wave(x, 0.9, 0.012) + wave(x, 0.37, 0.006) + wave(x, 7, 0.02) }
+        otherwise {                         // up 10 cm in 20 cm of road, and 6 meters further down again
+            far = space.rest_of(x / 24) * 24
+            high = 0.1
+            when far < 0.2 { high = far * 0.5 }
+            when far > 6 { high = 0.1 - (far - 6) * 0.5 }
+            when far > 6.2 { high = 0 }
+        }
+    }
+    return high
+}
+
+// A tyre pushes the wheel up, but it never pulls it down: in a jump there is nothing
+def push_of_tyre(float wheel, float under) -> float {
+    push = (under + radius - wheel) * tyre
+    when push < 0 { push = 0 }
+    return push
+}
+
+def update() {
+    count k below 4 {
+        each cars as it for main.step / 4 {
+            // both ends of the body, and what is between them and the wheels
+            front_push = spring * (long - (it.high + it.tilt * reach - it.front)) - it.damper * (it.rising + it.tilting * reach - it.front_rising)
+            back_push  = spring * (long - (it.high - it.tilt * reach - it.back)) - it.damper * (it.rising - it.tilting * reach - it.back_rising)
+            felt = (front_push + back_push) / weight - gravity
+
+            along'   = speed
+            high'    = it.rising
+            rising'  = felt
+            tilt'    = it.tilting
+            tilting' = (front_push - back_push) * reach / turning
+
+            front'        = it.front_rising
+            front_rising' = (push_of_tyre(it.front, road(it.along + reach, ground)) - front_push) / wheel_weight - gravity
+            back'         = it.back_rising
+            back_rising'  = (push_of_tyre(it.back, road(it.along - reach, ground)) - back_push) / wheel_weight - gravity
+
+            shake' = (felt * felt - it.shake) / 3
+        }
+    }
+    find cars as it at i where i < dampers nearest it.shake { best = i }
+}
+
+def set_damper(float much) {
+    most = softest + as_float(dampers - 1) * between_two
+    when much < softest { much = softest }
+    when much > most { much = most }
+    cars.mine.damper = much
+}
+def set_speed(float much) {
+    speed = much
+    when speed < 0 { speed = 0 }
+    when speed > 40 { speed = 40 }
+}
+def set_spring(float much) {
+    spring = much
+    when spring < 15000 { spring = 15000 }
+    when spring > 90000 { spring = 90000 }
+}
+def set_ground(int kind) { ground = kind }

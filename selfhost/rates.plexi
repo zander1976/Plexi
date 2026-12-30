@@ -1,0 +1,245 @@
+// How fast things change, and somebody else takes the steps:   each cars as it for 0.01 { place' = it.speed }
+// The same job as python/compiler/rates.py, and the same words come out. It goes between selfhost/touching.plexi and selfhost/picks.plexi.
+//
+// The body is asked four times: now, twice in the middle, and at the end. The best mix of those four is the step (Runge-Kutta).
+// What comes out is an ordinary each with a count in it, so nobody behind this knows about it.
+
+memory {
+    changing = room for 1000 int            // the words before a ' in this each, every name once
+}
+
+def rate_begins(int t) -> bool {            // is this the first word of a line?
+    before = t - 1
+    return t == 0 or tokens.before.kind == kind_newline or is_token(before, "{") or is_token(before, "}")
+}
+
+// each cars as it for 0.01 {      where is the `for`? -1: this has no time
+def time_of(int at) -> int {
+    found = -1
+    i = at
+    repeat until i >= count(tokens) - 1 or is_token(i, "{") or tokens.i.kind == kind_newline {
+        when found < 0 and is_token(i, "for") { found = i }
+        i = i + 1
+    }
+    return found
+}
+def is_timed_each(int at) -> bool {
+    good = is_token(at, "each") and is_name_token(at + 1) and rate_begins(at)
+    when good { good = time_of(at) >= 0 }
+    return good
+}
+
+def end_of_block(int opens) -> int {
+    deep = 1
+    i = opens
+    repeat until deep == 0 or i >= count(tokens) - 1 {
+        i = i + 1
+        when is_token(i, "{") { deep = deep + 1 }
+        when is_token(i, "}") { deep = deep - 1 }
+    }
+    return i
+}
+
+def is_smooth(int type) -> bool { return type == plain_float or is_token(type, "float") or is_token(type, "vec3") or is_token(type, "vec4") }
+
+def is_changing(int name) -> bool {
+    found = false
+    in order changing as one { when same_word(one, name) { found = true } }
+    return found
+}
+
+// What was put in unfolded becomes words of this line
+def put_words(int line) {
+    begin = count(source)
+    add part(unfolded, 0, count(unfolded)) to source
+    clear unfolded
+    before = count(tokens)
+    kept = now.line
+    now.state = between
+    count i from begin to count(source) - 1 { take(source.i, i) }
+    finish(count(source))
+    now.line = kept
+    many = count(tokens) - before
+    count k below many {
+        i = before + k
+        tokens.i.line = line
+        add tokens.i to later
+    }
+    count k below many { take last of tokens as gone { } }
+}
+
+def put_named(text before, int name, text behind) {
+    put(before)
+    put_token(name)
+    put(behind)
+}
+
+def read_rate_body(int at, int opens, int closes) {
+    item = -1
+    when is_token(at + 2, "as") { item = at + 3 }
+    pick.group = made_at(pick.file, at + 1)
+    type = -1
+    when pick.group >= 0 { type = many_of(pick.group) + 1 }
+    is_number = is_smooth(type)
+    count k from opens + 1 to closes - 1 {
+        line = tokens.k.line
+        is_first = rate_begins(k)
+        is_item = false
+        when item >= 0 and is_name_token(k) { is_item = same_word(k, item) }
+        is_behind_dot = is_token(k - 1, ".")
+        choose {
+            when is_token(k, "'") {
+                when not is_name_token(k - 1) { bad("a ' belongs right behind a name: place' = speed", line) }
+            }
+            when is_name_token(k) and is_token(k + 1, "'") {
+                when is_behind_dot { bad("only the whole field has a ': place' and not something.place'", line) }
+                is_new = not is_changing(k)
+                choose {
+                    when is_first and is_token(k + 2, "=") {
+                        mine = -1
+                        when is_item and is_number { mine = type }
+                        when not is_number and type >= 0 { mine = type_of_field(type, k) }
+                        when mine == -1 { bad("there is no such field, so it cannot say how fast that changes", line) }
+                        when not is_smooth(mine) { bad("only float, vec3 and vec4 can change a little at a time", line) }
+                        when is_new { add k to changing }
+                    }
+                    when is_new { bad("this ' is not known yet. Say what it is above this line", line) }
+                    otherwise { }
+                }
+                put_named("rate_of_", k, " ")
+                put_words(line)
+            }
+            otherwise {
+                when is_name_token(k) and not is_behind_dot and not is_item {
+                    when same_word(k, at + 1) { bad("while one of them takes its step the others stand still, so that would be a bit wrong. Look at them in an each before this one, and keep what you need", line) }
+                }
+                when is_first and not is_token(k + 1, "=") and (is_token(k, "add") or is_token(k, "tell") or is_token(k, "announce") or is_token(k, "spill")) {
+                    bad("every step is tried four times, so this would happen four times. Do it in an each of its own", line)
+                }
+                when is_first and is_name_token(k) and (is_token(k + 1, "=") or is_token(k + 1, ".")) {
+                    is_field = is_item
+                    when not is_field and not is_number and type >= 0 { is_field = type_of_field(type, k) != -1 }
+                    when is_field { bad("every step is tried four times, so this would change four times. Say how fast it changes with a ', or do it in an each of its own", line) }
+                }
+                add tokens.k to later
+            }
+        }
+    }
+    when count(changing) == 0 { bad("this each has a time, so it has to say how fast something changes: place' = speed", tokens.at.line) }
+}
+
+// What goes before the body has the names that the body changes, so those are looked for first
+def find_changing(int opens, int closes) {
+    clear changing
+    count k from opens + 1 to closes - 1 {
+        when is_name_token(k) and is_token(k + 1, "'") and is_token(k + 2, "=") and rate_begins(k) {
+            when not is_changing(k) { add k to changing }
+        }
+    }
+}
+
+def write_rates(int at, int time, int opens, int closes) {
+    line = tokens.at.line
+    count k from at to time - 1 { add tokens.k to later }
+    put_row("{")
+    put("rate_time = ")
+    put_words(line)
+    count k from time + 1 to opens - 1 { add tokens.k to later }
+    put_row("")
+    in order changing as one {
+        put_named("first_of_", one, " = ")
+        put_token(one)
+        put_row("")
+        put_named("rate_of_", one, " = first_of_")
+        put_token(one)
+        put_row(" * 0")
+        put_named("sum_of_", one, " = rate_of_")
+        put_token(one)
+        put_row("")
+    }
+    put_row("count rate_try below 4 {")
+    put_row("rate_part = rate_time * 0.5")
+    put_row("rate_weight = 2.0")
+    put_row("when rate_try == 0 { rate_part = 0 }")
+    put_row("when rate_try == 3 { rate_part = rate_time }")
+    put_row("when rate_try == 0 or rate_try == 3 { rate_weight = 1 }")
+    in order changing as one {
+        put_token(one)
+        put_named(" = first_of_", one, " + rate_of_")
+        put_token(one)
+        put_row(" * rate_part")
+    }
+    in order changing as one {
+        put_named("rate_of_", one, " = first_of_")
+        put_token(one)
+        put_row(" * 0")
+    }
+    put_words(line)
+    clear changing                          // the body finds them again, one after the other, so it knows what was said above
+    read_rate_body(at, opens, closes)
+    put_row("")
+    in order changing as one {
+        put_named("sum_of_", one, " = sum_of_")
+        put_named("", one, " + rate_of_")
+        put_token(one)
+        put_row(" * rate_weight")
+    }
+    put_row("}")
+    in order changing as one {
+        put_token(one)
+        put_named(" = first_of_", one, " + sum_of_")
+        put_token(one)
+        put_row(" * (rate_time / 6)")
+    }
+    put_words(tokens.closes.line)
+}
+
+def add_rates() {
+    any = false
+    in order tokens as one at i where one.kind != kind_text {
+        when is_token(i, "'") or is_timed_each(i) { any = true }
+    }
+    when any and now.state != failed and count(bad_shape) == 0 { read_rates() }
+}
+
+def read_rates() {
+    clear unfolded
+    clear later
+    state = now.state
+    pick.file = -1
+    deep = 0
+    at = 0
+    repeat until at >= count(tokens) or count(bad_shape) > 0 {
+        when is_token(at, "{") { deep = deep + 1 }
+        when is_token(at, "}") { deep = deep - 1 }
+        when deep == 0 and is_token(at, "file") and is_name_token(at + 1) and not is_token(at + 1, "layout") { pick.file = at + 1 }
+        choose {
+            when is_timed_each(at) {
+                time = time_of(at)
+                opens = time
+                repeat until is_token(opens, "{") or opens >= count(tokens) - 1 or tokens.opens.kind == kind_newline { opens = opens + 1 }
+                closes = end_of_block(opens)
+                choose {
+                    when not is_token(opens, "{") { bad("after the time comes what happens: each cars as it for 0.01 { place' = speed }", tokens.at.line) }
+                    when opens == time + 1 { bad("for how long? each cars as it for 0.01 { place' = speed }", tokens.at.line) }
+                    otherwise {
+                        find_changing(opens, closes)
+                        write_rates(at, time, opens, closes)
+                    }
+                }
+                deep = deep + 1                             // its } comes next
+                at = closes
+            }
+            otherwise {
+                when is_token(at, "'") { bad("a ' says how fast something changes, and that only means something in an each with a time: each cars as it for 0.01 { place' = speed }", tokens.at.line) }
+                add tokens.at to later
+                at = at + 1
+            }
+        }
+    }
+    now.state = state
+    when count(bad_shape) == 0 {
+        clear tokens
+        in order later as one { add one to tokens }
+    }
+}

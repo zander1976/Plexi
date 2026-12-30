@@ -47,7 +47,10 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [x] 24b. `packages/chart`: dots, lines and bars as a picture for a browser or a report
 - [x] 24c. `packages/matrix`: tables of any size times each other, and up to 300 equations at once
 - [x] 24f. `packages/system`: transfer functions and what happens when you push, like `tf` and `step` in MATLAB. `examples/curb`
-- [ ] 24g. Say how fast something changes (`speed' = ...`) and let Plexi take the steps, also when it is not a straight line. And the slope of a function, worked out by the compiler
+- [x] 24g. Say how fast something changes, and Plexi takes the steps, also when it is not a straight line: `each cars as it for 0.01 { place' = it.speed }`. In both compilers, on all cores and on the GPU. `examples/ride`: a car on springs, and 120 dampers that try to be the best while you drive
+- [ ] 24i. The same when things pull each other, like a rope: then all of them have to try together
+- [ ] 24j. The slope of a function, worked out by the compiler. Then a computer can look for the best damper, and `packages/net` can learn without somebody writing the slopes
+- [ ] 24k. A controller, that holds something where you want it (PID), and a pole that stands on a cart
 - [ ] 24h. Bode pictures (how it answers slow and quick shaking), and a line that grows while a network learns
 - [ ] 24e. Sums on the GPU
 - [ ] 24d. Numbers with twice the digits (`double` in C). Every number here has about 7 digits, and who works with money or science often needs 15
@@ -69,8 +72,11 @@ What we decided early and what gets in the way now. When an example or a tool is
 - [x] `weapons.holds` did not work when `holds` is in memory. It needed a line more, and that line said nothing. Both compilers
 - [ ] In `each`, `me.state` is the new value once you wrote `state = ...`, and only others are how they were. That is in the reference now, but it still made a mistake in Quake. Should it be an error to ask for it then?
 - [ ] `a.(b + 1)` still does not work. Our own compiler reads a path once from left to right, and that is worth keeping
+- [ ] A color cannot be a constant: `constant sky = vec3(0.1, 0.1, 0.2)`. `examples/ride` has ten functions because of that
 - [ ] `where number == number` cannot be said
 - [ ] The server for editors is in Python. In Plexi it needs a way to read what comes in while it runs, like `outside` does for a window
 - [x] The checks of functions that take a whole memory were only in Python. Our own compiler has nearly all checks now: `./plexi test both`
+
+The Mac goes first: Metal and the NPU. Vulkan, DirectX and CUDA wait (13e, 20).
 
 Waits for Ben: putting the games online.

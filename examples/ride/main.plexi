@@ -1,0 +1,37 @@
+// A car on a bad road, with real springs and dampers. Which damper is the best one?
+//
+//     left and right    the damper: softer or stiffer. Or drag in the picture below
+//     up and down       how fast you drive
+//     a and d           the springs: softer or stiffer
+//     1, 2, 3           waves, curbs, stones
+//     space             take the best damper
+//
+// The line below is not drawn from a book: 120 other cars drive on the same road at this moment, each with another damper.
+//
+//   car       the car, and how fast everything in it changes
+//   screen    what it looks like
+
+use raylib
+
+constant step = 0.0166667
+
+memory { over = bool }
+
+def listen() {
+    over = raylib.wants_to_stop()
+    now = car.cars.120
+    when raylib.is_down("left") { car.set_damper(now.damper - 40) }
+    when raylib.is_down("right") { car.set_damper(now.damper + 40) }
+    when raylib.is_down("up") { car.set_speed(car.speed + 0.1) }
+    when raylib.is_down("down") { car.set_speed(car.speed - 0.1) }
+    when raylib.is_down("a") { car.set_spring(car.spring - 300) }
+    when raylib.is_down("d") { car.set_spring(car.spring + 300) }
+    when raylib.is_pressed("1") { car.set_ground(car.is_waves) }
+    when raylib.is_pressed("2") { car.set_ground(car.is_curbs) }
+    when raylib.is_pressed("3") { car.set_ground(car.is_stones) }
+    when raylib.is_pressed("space") { car.set_damper(car.softest + as_float(car.best) * car.between_two) }
+    hand = raylib.mouse()
+    when raylib.is_held() and hand.y > screen.graph_top { car.set_damper(screen.damper_at(hand.x)) }
+}
+
+def draw() { screen.draw() }

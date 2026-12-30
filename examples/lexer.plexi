@@ -75,7 +75,7 @@ def is_plain(byte letter) -> bool {
 def is_symbol(byte letter) -> bool {
     return (letter == "{" or letter == "}" or letter == "(" or letter == ")" or
             letter == "," or letter == "." or letter == "=" or letter == "+" or
-            letter == "-" or letter == "*" or letter == "<" or letter == ">")
+            letter == "-" or letter == "*" or letter == "<" or letter == ">" or letter == "'")
 }
 
 def is_keyword(text word) -> bool {

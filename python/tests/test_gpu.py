@@ -112,6 +112,23 @@ def step(int turn) {
 
 @unittest.skipUnless(sys.platform == "darwin", "only a Mac has host/gpu.m")
 class Gpu(unittest.TestCase):
+    def test_how_fast_it_changes(self):
+        """each ... for 0.01 { place' = speed } goes to the GPU as it is, and there it gives the same bits"""
+        source = """layout ball { float place, float speed
+             vec3 at
+             float damping }
+            memory { balls = room for 20000 ball, on gpu }
+            def go() {
+                count k below 20000 { add ball(1, 0, vec3(as_float(k), 1, 0), as_float(k) * 0.001) to balls }
+                count k below 20 { each balls as it for 0.01 {
+                    place' = it.speed
+                    speed' = 0 - 100 * it.place - it.damping * it.speed
+                    when it.place > 0 { at' = vec3(1, 0, 0) - it.at } } }
+            }"""
+        found = run_all(source, "t_go(); " + seen("balls", "ball"))
+        self.assertEqual({(sum, wrong) for sum, wrong, _ in found.values()}, {(found["one core"][0], "")})
+        self.assertGreater(found["the GPU"][2], 0)
+
     def test_same_bits(self):
         body = f"t_start(); for (int turn = 0; turn < 12; turn++) {{ t_step(turn); {seen('all', 'thing')} {seen('poses', 'mat4')} {seen('numbers', 'int')} " \
                "for (int i = 0; i < 6000; i++) { int x = t_tags_get(i); see(&x, 4); } }"

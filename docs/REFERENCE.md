@@ -13,6 +13,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi play examples/learn         a small network learns to paint a gnome, while you watch
     ./plexi play examples/jam           cars, and three of the same drive away
     ./plexi play examples/writer        a small language model learns to write plexi, and you look in its head
+    ./plexi play examples/ride          a car on a bad road, and 120 dampers that try to be the best
     ./plexi play examples/galaxy        twenty thousand stars that all pull each other, on the GPU
     ./plexi play examples/fireflies     six thousand of them, all following each other
     ./plexi play examples/crates        ten thousand crates, a plough, and space to blast them
@@ -315,6 +316,35 @@ All of them do this at once, on as many cores as help. Inside, a bare name is a 
 `near by place` says where a thing is, so `nearest to` does not have to look at everyone. `near by place and kind` also finds
 what is rare without looking everywhere. Both only change how long it takes (`-DPLEXI_NEAR=0` looks at all). In a frame with
 6,000 fireflies that all look for each other, this took 45 ms for looking at all on one core, and takes 0.22 ms now.
+
+## How fast it changes
+
+Springs, rockets, planets, motors and hot soup have one thing in common. Nobody can say at once where they will be, but it is easy to say how fast they change *now*. So say that, and for how long:
+
+```
+each cars as it for 0.01 {
+    push   = 0 - stiffness * it.place - damping * it.speed
+    place' = it.speed
+    speed' = push / mass
+}
+```
+
+`place'` is how fast `place` changes, the dot above the x in a book. `for 0.01` is how much time goes by.
+
+- One simple step, `place = place + speed * 0.01`, is always a bit wrong, and with a stiff spring it flies away. So the body is asked four times: now, twice in the
+  middle and at the end, and the step is the best mix of those. That is called *Runge-Kutta*. A spring that swings for 10 seconds in steps of 0.01 is right to 5 digits.
+- In between, `it.place` is what is tried. The body does not have to know that.
+- Everything has its own four tries at the same moment. `'` in one line can use another one: `spot' = vec3(1, place', 0)`, if that is said above it.
+- Only a `float`, `vec3` or `vec4` can change like this. What the body does not mention stays as it is. If it is in a `when` that is not true, it stands still.
+- Because of the four tries, nothing else can change in there, and it cannot `add`, `tell`, `announce` or `spill`. Do that in an `each` behind it.
+- It cannot look at others of its own group: while one takes its step, they stand still, and that would be a bit wrong. So a rope of many balls does not work like this yet.
+- It is an ordinary `each`, so it uses all cores, and the GPU if the memory says `on gpu`.
+- If it is very stiff, or `for` is long, it can still fly away. Then take more and shorter steps: `count k below 4 { each cars as it for step / 4 { ... } }`.
+
+`examples/ride` is a car on springs, with a tyre that can leave the road. For what is a straight line, `packages/system` does the same with powers of s.
+
+*What to take with you:* this is what `ode45` does in MATLAB and `solve_ivp` in Python. Any problem with a "how fast does it change" in it can be written like this, also with only first steps: how fast
+the speed changes is one line, how fast the place changes is the next.
 
 ## On the GPU
 

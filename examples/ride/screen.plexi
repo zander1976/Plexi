@@ -1,0 +1,138 @@
+// The car from the side, and below it how much each damper shakes the driver
+
+use raylib
+
+constant wide = 960
+constant high = 600
+constant meter = 105.0                      // dots
+constant middle = 430.0                     // where the car is
+constant street = 300.0                     // where the road is, if it is flat
+constant graph_top = 380.0
+constant graph_low = 560.0
+constant graph_left = 60.0
+constant one_damper = 7.0                   // dots
+
+def sky() -> vec3 { return vec3(0.07, 0.08, 0.11) }
+def earth() -> vec3 { return vec3(0.22, 0.24, 0.29) }
+def edge() -> vec3 { return vec3(0.55, 0.58, 0.65) }
+def paint() -> vec3 { return vec3(0.90, 0.35, 0.22) }
+def glass() -> vec3 { return vec3(0.55, 0.75, 0.85) }
+def rubber() -> vec3 { return vec3(0.13, 0.13, 0.15) }
+def metal() -> vec3 { return vec3(0.78, 0.80, 0.84) }
+def paper() -> vec3 { return vec3(0.88, 0.89, 0.92) }
+def quiet() -> vec3 { return vec3(0.55, 0.57, 0.62) }
+def good() -> vec3 { return vec3(0.35, 0.80, 0.50) }
+
+memory { shapes = room for 2000 quad }
+
+def damper_at(float x) -> float { return car.softest + (x - graph_left) / one_damper * car.between_two }
+def x_of(float damper) -> float { return graph_left + (damper - car.softest) / car.between_two * one_damper }
+
+// From meters to dots. The car stays where it is, and the road moves
+def spot(float x, float y) -> vec3 { return vec3(middle + x * meter, street - y * meter, 0) }
+
+// Something on the body, that tilts with it
+def on_body(car it, float x, float y) -> vec3 { return spot(x - it.tilt * y, it.high - 0.07 + y + it.tilt * x) }
+
+def draw() {
+    raylib.begin(wide, high, "Ride", sky())
+    now = car.cars.120
+    draw_road(now)
+    draw_spring(now, car.reach, now.front)
+    draw_spring(now, -car.reach, now.back)
+    draw_wheel(now, car.reach, now.front)
+    draw_wheel(now, -car.reach, now.back)
+    draw_body(now)
+    draw_graph(now)
+    draw_words(now)
+    raylib.show()
+}
+
+def draw_road(car it) {
+    clear shapes
+    count i below 240 {
+        left = as_float(i) * 4
+        x = (left - middle) / meter
+        up = spot(x, car.road(it.along + x, car.ground))
+        next = spot(x + 4 / meter, car.road(it.along + x + 4 / meter, car.ground))
+        add quad(up, next, vec3(next.x, 350, 0), vec3(up.x, 350, 0), earth()) to shapes
+    }
+    raylib.quads(shapes)
+    in order shapes as one { raylib.line(one.a, one.b, 3, edge()) }
+}
+
+def draw_wheel(car it, float x, float y) {
+    raylib.circle(spot(x, y), car.radius * meter, rubber())
+    raylib.circle(spot(x, y), car.radius * meter * 0.55, metal())
+    turned = space.rest_of(it.along / (car.radius * 6.2832))
+    count i below 5 {
+        t = space.rest_of(turned + as_float(i) * 0.2)
+        raylib.line(spot(x, y), spot(x + space.sine(t) * car.radius * 0.5, y + space.cosine(t) * car.radius * 0.5), 3, rubber())
+    }
+}
+
+// A zigzag from the wheel to the body. It is as long as the spring is at this moment
+def draw_spring(car it, float x, float wheel) {
+    low = spot(x, wheel)
+    top = on_body(it, x, 0.12)
+    before = low
+    count i from 1 to 10 {
+        side = 9.0
+        when rest(i, 2) == 0 { side = -9 }
+        when i == 10 { side = 0 }
+        next = low + (top - low) * (as_float(i) / 10) + vec3(side, 0, 0)
+        raylib.line(before, next, 3, metal())
+        before = next
+    }
+}
+
+def plate(car it, vec3 a, vec3 b, vec3 c, vec3 d, vec3 color) {
+    add quad(on_body(it, a.x, a.y), on_body(it, b.x, b.y), on_body(it, c.x, c.y), on_body(it, d.x, d.y), color) to shapes
+}
+
+def draw_body(car it) {
+    clear shapes
+    plate(it, vec3(-2.05, 0.52, 0), vec3(2.05, 0.42, 0), vec3(2.1, 0.12, 0), vec3(-2.1, 0.12, 0), paint())
+    plate(it, vec3(-1.0, 0.98, 0), vec3(0.35, 0.98, 0), vec3(1.05, 0.4, 0), vec3(-1.6, 0.4, 0), paint())
+    plate(it, vec3(-0.92, 0.9, 0), vec3(-0.35, 0.9, 0), vec3(-0.35, 0.54, 0), vec3(-1.32, 0.54, 0), glass())
+    plate(it, vec3(-0.25, 0.9, 0), vec3(0.3, 0.9, 0), vec3(0.8, 0.54, 0), vec3(-0.25, 0.54, 0), glass())
+    raylib.quads(shapes)
+}
+
+def height_of(car it) -> float {
+    up = root(it.shake) * 28
+    when up > 165 { up = 165 }
+    return graph_low - up
+}
+
+def draw_graph(car now) {
+    raylib.box(vec3(0, 350, 0), as_float(wide), as_float(high) - 350, sky())
+    raylib.line(vec3(graph_left, graph_low, 0), vec3(graph_left + 840, graph_low, 0), 2, earth())
+    in order car.cars as it at i where i > 0 and i < car.dampers {
+        n = i - 1
+        before = car.cars.n
+        raylib.line(vec3(x_of(before.damper), height_of(before), 0), vec3(x_of(it.damper), height_of(it), 0), 3, edge())
+    }
+    b = car.best
+    best = car.cars.b
+    raylib.circle(vec3(x_of(best.damper), height_of(best), 0), 7, good())
+    raylib.circle(vec3(x_of(now.damper), height_of(now), 0), 8, paint())
+}
+
+def draw_words(car now) {
+    raylib.words("how much each damper shakes the driver", vec3(graph_left, 362, 0), 18, quiet())
+    raylib.words("soft", vec3(graph_left, 568, 0), 18, quiet())
+    raylib.words("stiff", vec3(graph_left + 800, 568, 0), 18, quiet())
+    raylib.circle(vec3(610, 372, 0), 7, paint())
+    raylib.words("you", vec3(624, 362, 0), 18, quiet())
+    raylib.circle(vec3(690, 372, 0), 7, good())
+    raylib.words("the best, press space", vec3(704, 362, 0), 18, quiet())
+
+    raylib.words("damper", vec3(30, 24, 0), 20, quiet())
+    raylib.number(as_int(now.damper), vec3(120, 24, 0), 20, paper())
+    raylib.words("spring", vec3(230, 24, 0), 20, quiet())
+    raylib.number(as_int(car.spring), vec3(310, 24, 0), 20, paper())
+    raylib.words("km/h", vec3(440, 24, 0), 20, quiet())
+    raylib.number(as_int(car.speed * 3.6 + 0.5), vec3(500, 24, 0), 20, paper())
+    raylib.words("road: 1 waves  2 curbs  3 stones", vec3(600, 24, 0), 20, quiet())
+}

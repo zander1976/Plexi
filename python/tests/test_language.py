@@ -1,4 +1,5 @@
 """./plexi test language     the rules: right answers in both packings, and clear errors"""
+import math
 import os
 import random
 import struct
@@ -767,6 +768,64 @@ class Answers(unittest.TestCase):
                         t = two({word}(4))
                         add t.one to all }}
                     def total() -> int {{ return sum(all.n) }}""", 't_go(); printf("%d", t_total());', "7")
+
+    def test_how_fast_it_changes(self):
+        """each cars as it for 0.01 { place' = speed }: against what a book says. Fields of a memory in another file too, and what has no fields"""
+        source = {"main": """layout car { float place, float speed
+                vec3 spot
+                int kind }
+            memory { cars = room for 5 car
+                heats = 3 float
+                ways = 2 vec3 }
+            constant stiff = 100.0
+            def pull(car it) -> float { return 0 - stiff * it.place }
+            def go() {
+                count k below 5 { add car(as_float(k), 0, vec3(0, 0, 0), k) to cars }
+                each heats as h { h = 100 }
+                count k below 100 {
+                    each cars as it at i where kind < 4 for 0.005 * 2 {
+                        place' = it.speed
+                        when i < 3 { speed' = pull(it) }
+                        spot' = vec3(1, place', 0)
+                    }
+                    each heats as h for 0.01 { h' = 0 - h }
+                    each ways as w for 0.01 { w' = vec3(2, 0, 0) - w }
+                }
+                moon.go()
+            }
+            def read(int i) -> float {
+                out = heats.1
+                when i < 5 { out = cars.i.place }
+                when i == 5 { out = cars.1.spot.y }
+                when i == 6 { out = cars.4.spot.x }
+                when i == 7 { out = ways.1.x }
+                when i == 8 { out = moon.all.0.at.x }
+                return out
+            }""",
+                  "moon": """layout rock { vec3 at
+                vec3 speed }
+            memory { all = 1 rock }
+            def go() {
+                all.0.at = vec3(1, 0, 0)
+                all.0.speed = vec3(0, 1, 0)
+                count k below 628 { each all as it for 0.01 {
+                    far = root(at.x * at.x + at.y * at.y + at.z * at.z)
+                    at' = speed
+                    speed' = at * (0 - 1 / (far * far * far)) } } }"""}
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(source, "t"), "t_go(); for (int i = 0; i < 10; i++) printf(\"%g \", t_read(i));")
+        self.assertEqual(done.stderr, "")
+        right = [0, math.cos(10), 2 * math.cos(10), 3, 4, math.cos(10) - 1, 0, 2 - 2 / math.e, math.cos(6.28), 100 / math.e]
+        for number, (one, wanted) in enumerate(zip((float(x) for x in done.stdout.split()), right, strict=True) if done.stdout else []):
+            self.assertAlmostEqual(one, wanted, delta=3e-5 * max(1, abs(wanted)), msg=str(number))
+        for code, words in (("each things as it for 0.1 { nothing' = 1 }", "no field 'nothing'"), ("each things as it for 0.1 { health' = 1 }", "is int"),
+                            ("each things as it for 0.1 { place' = it.place\n health = 3 }", "four times"), ("each things as it for 0.1 { x = 1.0 }", "has to say how fast"),
+                            ("each things as it for 0.1 { place' = things.0.place }", "stand still"), ("each things as it for { place' = it.place }", "for how long"),
+                            ("each things as it for 0.1 { x = place'\n place' = it.place }", "not known yet"), ("each things as it { place' = it.place }", "with a time"),
+                            ("each things as it for 0.1 { place.x' = 1 }", "whole field"), ("x' = 3", "with a time"), ("each things as it for 0.1 { place' = 3 }", "")):
+            with self.subTest(code=code), self.assertRaises(CompileError) as wrong:
+                compile_text(BASE.replace("PACKING", "item") + "def f() { " + code + " }", "t")
+            self.assertIn(words, str(wrong.exception))
 
     def test_only_some_rows(self):
         """mean(people.age where town == 3): only those rows go to the function. And two times in one line, and what is around it can be anything."""

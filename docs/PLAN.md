@@ -29,4 +29,4 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 22. The NPU and the TPU. They take whole tables of numbers and not steps, so first find out what of `each` fits
 - [ ] 23. The paper: what we asked, what we measured, and what did not work
 
-Waits for Ben: may games made with Plexi have any licence they want? And putting the games online.
+Waits for Ben: putting the games online.

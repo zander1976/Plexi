@@ -79,5 +79,6 @@ Most of it was only tried on one computer.
 ## Licence
 
 Copyright (C) 2026 Ben Woodhead. Plexi is free software: you may give it away and change it under the GNU General Public License, version 2 or (as you like) any later one.
-There is no warranty. The whole text is in [LICENSE](LICENSE). Version 2 or later fits with the sources of Doom, Quake and Doom 3, and we learn from all of them.
+There is no warranty. The whole text is in [LICENSE](LICENSE). **What you make with it is yours**, under any licence you like: see [EXCEPTION.md](EXCEPTION.md). The examples are GPL.
+Version 2 or later fits with the sources of Doom, Quake and Doom 3, and we learn from all of them.
 `examples/quake` is after the source of Quake, Copyright (C) 1996-1997 Id Software, Inc. Its levels and pictures come from LibreQuake. They are not in here, and have their own licences.

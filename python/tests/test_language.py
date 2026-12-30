@@ -742,6 +742,21 @@ class Answers(unittest.TestCase):
             t_go((text){(const uint8_t *)"/tmp", 4});
             printf("%d", t_letters_count());""", "4 1 4 4 4")
 
+    def test_load_after(self):
+        """Without the first bytes, as many as there are or as fit, straight into memory. That is how a big file from somewhere else comes in"""
+        self.check("""memory { some = room for 3 int
+                four = 4 float, on gpu }
+            def go(int from) { load some from "/tmp/plexi_after" after from otherwise { add 9 to some } }
+            def fill() { load four from "/tmp/plexi_after" after 5 otherwise { four.0 = 0.5 } }
+            def lost() { load four from "/tmp/no_such_file" after 0 otherwise { four.3 = 0.5 } }""", """
+            FILE *f = fopen("/tmp/plexi_after", "wb"); fputc(7, f); int32_t n[5] = {10, 0x3fc00000, 30, 40, 50}; fwrite(n, 4, 5, f); fclose(f);
+            t_go(1); printf("%d %d %d ", t_some_count(), t_some_get(0), t_some_get(2));
+            t_go(17); printf("%d %d ", t_some_count(), t_some_get(0));
+            t_go(21); printf("%d ", t_some_count()); t_go(22); printf("%d ", t_some_get(0));
+            t_four_put(3, 8); t_fill(); printf("%.1f ", (double)t_four_get(0)); t_lost(); printf("%.1f", (double)t_four_get(3));""", "3 10 30 1 50 0 9 1.5 0.5")
+        with self.assertRaisesRegex(CompileError, "only bytes, ints or floats"):
+            compile_text("layout dot { int x }\nmemory { all = room for 3 dot }\ndef go() { load all from \"a\" after 3 otherwise { } }", "t")
+
     def test_a_layout_can_have_a_name_that_c_has(self):
         for word in ("link", "read", "time", "wait", "free", "div"):
             with self.subTest(word=word):

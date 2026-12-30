@@ -1159,7 +1159,12 @@ class FunctionChecker:
             if self.module.groups[name].is_room:
                 self.resizes(name)
                 self.result.shrinks.add(name)
-        return meaning.Load(name, self.file_name(node), self.block(node.otherwise), node.line)
+        path, after = self.file_name(node), None
+        if node.after is not None:
+            if name == EVERYTHING or self.module.groups[name].type not in ("byte", "int", "float"):
+                raise CompileError(node.line, "only bytes, ints or floats can be loaded with after, because they come as they are in the file")
+            after = self.one(node.after, "int", node.line)
+        return meaning.Load(name, path, self.block(node.otherwise), node.line, after)
 
     def save(self, node):
         if self.source.returns:

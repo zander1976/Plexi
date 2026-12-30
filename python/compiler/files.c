@@ -97,6 +97,44 @@ MAYBE static uint8_t *load_(const piece_ *pieces, int count, const char *shape, 
     return data;
 }
 
+/* load numbers from "model" after 8: the bytes behind the first 8 go straight into memory, as they are. As many as there are, or as fit.
+ * Nothing changes if there is no such file, or if it is not that long. */
+MAYBE static bool load_after_(const piece_ *pieces, int count, int32_t after, void *into, size_t each, int32_t most, bool is_room, int32_t *found)
+{
+    char name[LONGEST_NAME_];
+    FILE *file = file_name_(name, pieces, count) ? fopen(name, "rb") : NULL;
+    off_t size = file && fseeko(file, 0, SEEK_END) == 0 ? ftello(file) : -1, many = 0;
+    bool good = after >= 0 && size >= after && fseeko(file, after, SEEK_SET) == 0;
+    if (good) {
+        many = (size - after) / (off_t)each;
+        many = many > most ? most : many;
+    }
+#ifdef PLEXI_TAPE_
+    size_t got = (size_t)many * each;
+    uint8_t *data = good ? malloc(got + 1) : NULL;
+    if (data && fread(data, 1, got, file) != got) {
+        free(data);
+        data = NULL;
+    }
+    data = tape_file_(name, data, &got);
+    good = data != NULL;
+    if (good) {
+        many = (off_t)(got / each);
+        memcpy(into, data, got);
+        free(data);
+    }
+#else
+    good = good && fread(into, each, (size_t)many, file) == (size_t)many;
+#endif
+    if (file) {
+        fclose(file);
+    }
+    if (good && is_room) {
+        *found = (int32_t)many;
+    }
+    return good;
+}
+
 /* Everything goes in a new file first, that takes the name of the old one when it is complete.
  * So whatever goes wrong, there is always one good file. */
 MAYBE static FILE *save_start_(char *name, const piece_ *pieces, int count, const char *shape, int32_t items)

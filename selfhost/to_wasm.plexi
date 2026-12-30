@@ -61,7 +61,7 @@ memory {
 }
 
 constant pool_begins = 8192
-constant imports = 3
+constant imports = 4
 constant helpers = 10
 constant most_params = 60
 
@@ -715,16 +715,24 @@ def write_number(int o, int a) {
         }
         when is_word(o, "load") {
             m = memory_at(a)
+            is_after = a + 1 < count(words)
             f = memories.m.first
             constant_of(1024)
             get_global(0)
             constant_of(places.f.at)
             room = digits_at(memories.m.room_start, memories.m.room_length)
-            when not memories.m.is_room { room = -room }        // exactly that many
+            when not memories.m.is_room and not is_after { room = -room }           // exactly that many
             constant_of(room)
+            when is_after {
+                value(a + 1)
+                constant_of(width_of(f))
+            }
             constant_of(0)
             set_global(0)
-            call_it(0)
+            choose {
+                when is_after { call_it(3) }                    // as many as there are, or as fit
+                otherwise { call_it(0) }
+            }
             set_local(there.each_local)
             get_local(there.each_local)                         // how many bytes came, or -1
             constant_of(0)
@@ -732,8 +740,10 @@ def write_number(int o, int a) {
             set_local(there.each_local + 1)
             get_local(there.each_local + 1)
             begin_if()
-            get_local(there.each_local)
-            set_global(1 + m)
+            when memories.m.is_room or not is_after {
+                get_local(there.each_local)
+                set_global(1 + m)
+            }
             close_if()
             get_local(there.each_local + 1)
         }
@@ -1494,6 +1504,7 @@ def start() {
     import_it("load", 4, most_params + 4)
     import_it("save", 4, most_params + 4)
     import_it("wrong", 5, 7)
+    import_it("load_after", 10, most_params + 6)
     end_section(2)
     unsigned(helpers + count(memories) + count(functions) + 1)
     unsigned(5)

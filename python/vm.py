@@ -300,7 +300,7 @@ class Machine:
                 elif op == "addtext":
                     add(op, 0, self.memory(args[0]), reg(args[1]), reg(args[2]))
                 elif op in ("load", "save"):
-                    add(op, to[0], self.memory(args[0]))
+                    add(op, to[0], self.memory(args[0]), reg(args[1]) if args[1:] else 0, len(args) - 1)
                 elif op == "broken":
                     add(op, 0, self.string(args[1]), self.back[f.name] if args[0] == "expects" else 0)
                 elif op in ("stop", "cannot"):
@@ -418,7 +418,7 @@ class Machine:
         for piece in self.m.told[:self.m.told_count]:
             start, count = piece.values[0], piece.values[1]
             name += str(number(start, "int")).encode() if piece.kind == 1 else c.string_at(self.m.data + start, count)
-        op, to, index, *_ = self.steps[self.m.at]
+        op, to, index, after, is_after, *_ = self.steps[self.m.at]
         memory, file = self.c_memories[index], self.home / name.decode()
         if op == OPS["save"]:
             good = True
@@ -434,6 +434,17 @@ class Machine:
             self.m.at += 1
             return
         found = file.read_bytes() if name and file.is_file() else None
+        if is_after and found is not None:              # as many as there are, or as fit
+            after = number(self.current()[after], "int")
+            each = 1 if next(m for i, _, m in self.memories.values() if i == index).fields[0][1] == "byte" else 4
+            many = min(memory.room, (len(found) - after) // each) if 0 <= after <= len(found) else -1
+            if many >= 0:
+                c.memmove(self.m.data + memory.at, found[after:after + many * each], many * each)
+                memory.count = many if memory.is_room else memory.count
+            self.current()[to] = many >= 0
+            self.m.told_count, self.m.status = 0, RUNNING
+            self.m.at += 1
+            return
         good = found is not None and (len(found) <= memory.room if memory.is_room else len(found) == memory.room)
         if good:
             c.memmove(self.m.data + memory.at, found, len(found))

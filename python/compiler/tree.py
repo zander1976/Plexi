@@ -288,6 +288,7 @@ class Load:             # load source from "levels/", number, ".txt" otherwise {
     path: list          # text and ints, put behind each other
     otherwise: list
     line: int
+    after: object = None        # load numbers from "model" after 8: what is there, without the first 8 bytes
 
 
 @dataclass

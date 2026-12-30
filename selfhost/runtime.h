@@ -216,6 +216,27 @@ static int32_t load(uint8_t *memory, int32_t *count, int32_t room, int is_room)
     return good;
 }
 
+/* load numbers from "model" after 8: the bytes behind the first 8, as they are. As many as there are, or as fit. */
+static int32_t load_after(int32_t after, int32_t each, uint8_t *memory, int32_t *count, int32_t room, int is_room)
+{
+    name_size_ = 0;
+    FILE *file = fopen(name_, "rb");
+    off_t size = file && fseeko(file, 0, SEEK_END) == 0 ? ftello(file) : -1, many = 0;
+    int32_t good = after >= 0 && size >= after && fseeko(file, after, SEEK_SET) == 0;
+    if (good) {
+        many = (size - after) / each;
+        many = many > room ? room : many;
+        good = fread(memory, (size_t)each, (size_t)many, file) == (size_t)many;
+    }
+    if (file) {
+        fclose(file);
+    }
+    if (good && is_room) {
+        *count = (int32_t)many;
+    }
+    return good;
+}
+
 /* First a new file, that takes the name of the old one when it is complete. */
 static int32_t save(const uint8_t *memory, int32_t count)
 {

@@ -39,6 +39,8 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 19. Go back in time, for more players over a bad network
 - [ ] 20. Our language in the middle to CUDA. It needs a computer with an NVIDIA card to test it
 - [ ] 21. Neural networks: a bigger model than `examples/writer`, against PyTorch and MLX on the same computer
+- [x] 21b. Talk with a real language model: `examples/talker` reads the file of Llama 3.2 (safetensors), its words and its 1.2 billion numbers, and thinks on the GPU. All in Plexi. 300 words in a row are the same as from MLX
+- [ ] 21c. Bigger models (more than 4 GB, and the family Qwen), and many words of the question at once
 - [ ] 22. The NPU and the TPU. They take whole tables of numbers and not steps, so first find out what of `each` fits
 - [x] 24. A program that is not a game: `./plexi run`, `packages/table`, `packages/page`, `packages/fit` for a line through many columns, and only some of the rows to a function. `examples/survey` asks what others ask in SPSS and R
 - [x] 24b. `packages/chart`: dots, lines and bars as a picture for a browser or a report

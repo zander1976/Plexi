@@ -56,6 +56,7 @@ WORDS = {
     "into": ("spill 1 into ground.here", "Where it is added."),
     "take": ("take 0.5 as far { ... }", "In a story: every step for half a second, and `far` goes from 0 to 1. And `take last of waiting as it { }` takes the last one off a room."),
     "wait": ("wait 2", "In a story: seconds, or `wait until` something is true, or another story like `wait sing(7)`."),
+    "after": ("load numbers from \"model\" after 8 otherwise { ... }", "Without the first 8 bytes, and then the numbers as they are in the file: as many as there are, or as fit."),
     "load": ("load source from \"levels/\", 3, \".txt\" otherwise { ... }", "A file into memory. If that goes wrong, memory has not changed, and `otherwise` runs."),
     "save": ("save bodies to \"saved/bodies\" otherwise { ... }", "Memory into a file. It only gets its name when it is complete."),
     "everything": ("save everything to \"saved/quick\" otherwise { ... }", "All memory of all files. Load it, and the same things happen again."),

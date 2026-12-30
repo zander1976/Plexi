@@ -218,6 +218,7 @@ class Load:
     path: list          # of text and int
     otherwise: list
     line: int
+    after: object = None        # so many bytes come before it, and then it is only numbers. None: a file of our own
 
 
 @dataclass

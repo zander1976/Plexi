@@ -330,6 +330,11 @@ game runs, and let the fastest do it. It looks again now and then.
 - Changes that come right behind each other go in one trip, also in a `count`. If one of them goes wrong, those before it have happened, and the cores go on from there.
 - `./plexi layout` tells which lines may go, and why others stay: sending, adding, putting in order, text, and what touches what are for the cores.
 - If something is wrong (an item that is not there, a broken promise), the GPU changes nothing. The cores do it again and tell you.
+- **A journey.** What comes behind each other goes to the GPU together, also through `count`, `when` and functions that only change memory `on gpu`. It goes on until somebody asks for something that was
+  changed on the way. A word of `examples/talker` is some 370 changes in one trip. As 65 trips it took more than twice as long.
+- **Only some rows.** `each all as x at i where i >= from and i < from + many` visits only those, on the cores and on the GPU. The limits have to be plain sums of variables, numbers and single things in memory.
+- **One long sum is slow there.** A thread of a GPU is slow, and there are thousands. So cut a long row in pieces with one `each`, and add the pieces in the next. See `pieces` in `examples/talker/brain.plexi`.
+- `-DPLEXI_GPU_TIMES=1` tells at the end how long the GPU worked for each `each`. Then each is a trip of its own, so all together it is slower.
 - Numbers closer to 0 than 1.2e-38 are 0 in a program with memory `on gpu`, on the cores too, because a GPU has none of those. In a web page they are still there.
 - `-DPLEXI_GPU=0` never uses it, `-DPLEXI_GPU=1` always. It needs a Mac. Everywhere else the cores do it.
 - `python/report.py`, `python/machine.py` and `python/evolve.py` only look at the cores for now.
@@ -666,6 +671,14 @@ take that time, which memory each line really uses, and whether packing somethin
   things happen again, exactly. Only main can do this.
 - Nothing can be saved inside `together`, because another file could be loading it. Loading is fine.
 - A file only gets its name when it is complete. So a crash while saving leaves the old one.
+
+A file that somebody else made does not have to fit in memory of its own first:
+
+    load numbers from "model.safetensors" after 41169 otherwise { ... }
+
+- The first 41169 bytes are skipped. What is behind them goes straight into memory as it is, without a copy: as many as there are, or as fit.
+- Only for bytes, ints and floats. A room gets as many items as came. Other memory keeps what was in the rest.
+- `after 0` takes the first part of a file that is too big. That is how `examples/talker` reads the list in front of a language model of 0.7 GB, and then the model in 0.06 seconds.
 
 The levels of pong are drawings in `examples/pong/levels`. For a new one, add a file with the next number.
 

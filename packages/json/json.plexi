@@ -1,0 +1,239 @@
+// Reads JSON, the way in which many programs write things down: { "name": "Bern", "people": [1, 2, 3] }
+//
+//     json.open("config.json")
+//     json.number_of(0, "hidden_size")                 0 is the whole thing
+//     list = json.of(0, "people")                      which item that is. -1: there is none with this name
+//     k = json.first(list)
+//     repeat until k < 0 {
+//         json.number(k)
+//         k = json.next(k)
+//     }
+//
+// Others make a tree of it, with a piece of memory for each branch. Here every item is one row, in the order of the file. What is inside an item stands right
+// behind it, and each item knows where the next one begins. So the first one inside is the next row, and nobody has to follow anything through memory.
+
+constant is_group  = 1                      // { }
+constant is_list   = 2                      // [ ]
+constant is_text   = 3
+constant is_number = 4                      // or true, false and null
+
+layout json_item {
+    int kind
+    int from                                // where its letters are, without the quotes
+    int long
+    int name                                // where the letters of its name are. In a list it has none
+    int name_long                           // -1: no name
+    int after                               // the first row that is not inside this one
+    int inside_of
+}
+
+memory {
+    letters = room for 40000000 byte
+    items   = room for 2000000 json_item
+}
+
+def open(text file) {
+    load letters from file otherwise { stop "this JSON file is not there, or it is longer than 40 million letters" }
+    read_all()
+}
+
+// It stands in the middle of something else, like the list at the beginning of a file with numbers
+def open_part(many byte all, int from, int long) {
+    clear letters
+    count k below long {
+        i = from + k
+        add all.i to letters
+    }
+    read_all()
+}
+
+def is_space(byte c) -> bool { return c == " " or c == newline or c == tab or c == carriage_return }
+
+// The end of a text that begins here. A quote with a \ in front does not end it
+def end_of_text(int at) -> int {
+    repeat until at >= count(letters) or letters.at == quote {
+        when letters.at == 92 { at = at + 1 }
+        at = at + 1
+    }
+    return at
+}
+
+def read_all() {
+    clear items
+    at = 0
+    above = -1                              // the item that we are in
+    name = 0
+    name_long = -1
+    repeat until at >= count(letters) {
+        c = letters.at
+        choose {
+            when is_space(c) or c == "," or c == ":" { at = at + 1 }
+            when c == "}" or c == "]" {
+                when above < 0 { stop "this JSON has a bracket too many" }
+                items.above.long = at + 1 - items.above.from
+                items.above.after = count(items)
+                above = items.above.inside_of
+                at = at + 1
+            }
+            otherwise {
+                end = at + 1
+                kind = is_number
+                begin = at
+                choose {
+                    when c == "{" { kind = is_group }
+                    when c == "[" { kind = is_list }
+                    when c == quote {
+                        kind = is_text
+                        begin = at + 1
+                        end = end_of_text(begin)
+                    }
+                    otherwise { end = end_of_number(at) }
+                }
+                is_name = false
+                when kind == is_text and above >= 0 { is_name = items.above.kind == is_group and name_long < 0 }
+                choose {
+                    when is_name {
+                        name = begin
+                        name_long = end - begin
+                    }
+                    otherwise {
+                        add json_item(kind, begin, end - begin, name, name_long, count(items) + 1, above) to items
+                        name_long = -1
+                        when kind == is_group or kind == is_list { above = count(items) - 1 }
+                    }
+                }
+                at = end
+                when kind == is_text { at = end + 1 }
+            }
+        }
+    }
+    when above >= 0 or count(items) == 0 { stop "this JSON ends too early" }
+}
+
+def end_of_number(int at) -> int {
+    at = at + 1
+    is_done = false
+    repeat until is_done {
+        is_done = at >= count(letters)
+        when not is_done {
+            c = letters.at
+            is_done = is_space(c) or c == "," or c == "}" or c == "]"
+            when not is_done { at = at + 1 }
+        }
+    }
+    return at
+}
+
+// The first one inside, and the one behind this one. -1: there is none
+def first(int item) -> int {
+    out = -1
+    when item >= 0 { when items.item.after > item + 1 { out = item + 1 } }
+    return out
+}
+def next(int item) -> int {
+    above = items.item.inside_of
+    out = items.item.after
+    when above < 0 or out >= count(items) { out = -1 }
+    when out >= 0 { when out >= items.above.after { out = -1 } }
+    return out
+}
+
+def is_called(int item, text name) -> bool {
+    return items.item.name_long == count(name) and part(letters, items.item.name, count(name)) == name
+}
+def begins_with(int item, text words) -> bool {
+    return items.item.name_long >= count(words) and part(letters, items.item.name, count(words)) == words
+}
+def is_same(int item, text word) -> bool {
+    return items.item.long == count(word) and part(letters, items.item.from, count(word)) == word
+}
+
+def of(int item, text name) -> int {
+    found = -1
+    k = first(item)
+    repeat until k < 0 or found >= 0 {
+        when is_called(k, name) { found = k }
+        k = next(k)
+    }
+    return found
+}
+
+def digit_at(int at) -> int {               // -1: this is no digit
+    n = as_int(letters.at) - 48
+    when n < 0 or n > 9 { n = -1 }
+    return n
+}
+
+def whole(int item) -> int {
+    n = 0
+    at = items.item.from
+    is_minus = letters.at == "-"
+    when is_minus { at = at + 1 }
+    repeat until at >= items.item.from + items.item.long {
+        when digit_at(at) < 0 { at = 2000000000 }
+        when at < 2000000000 {
+            n = n * 10 + digit_at(at)
+            at = at + 1
+        }
+    }
+    when is_minus { n = -n }
+    return n
+}
+
+// Also 1.5e-05
+def number(int item) -> float {
+    n = 0.0
+    behind = 0                              // so many digits are behind the dot
+    tens = 0
+    is_behind = false
+    end = items.item.from + items.item.long
+    at = items.item.from
+    is_minus = letters.at == "-"
+    when is_minus { at = at + 1 }
+    repeat until at >= end {
+        choose {
+            when digit_at(at) >= 0 {
+                n = n * 10 + as_float(digit_at(at))
+                when is_behind { behind = behind + 1 }
+            }
+            when letters.at == "." { is_behind = true }
+            when letters.at == "e" or letters.at == "E" {
+                sign = 1
+                at = at + 1
+                when letters.at == "-" { sign = -1 }
+                when letters.at == "-" or letters.at == "+" { at = at + 1 }
+                repeat until at >= end {
+                    tens = tens * 10 + digit_at(at)
+                    at = at + 1
+                }
+                tens = tens * sign
+            }
+            otherwise { }
+        }
+        at = at + 1
+    }
+    tens = tens - behind
+    size = 1.0
+    far = tens
+    when far < 0 { far = -far }
+    count k below far { size = size * 10 }
+    choose {
+        when tens < 0 { n = n / size }
+        otherwise { n = n * size }
+    }
+    when is_minus { n = -n }
+    return n
+}
+
+def whole_of(int item, text name) -> int {
+    k = of(item, name)
+    n = 0
+    when k >= 0 { n = whole(k) }
+    return n
+}
+def number_of(int item, text name) -> float {
+    k = of(item, name)
+    n = 0.0
+    when k >= 0 { n = number(k) }
+    return n
+}

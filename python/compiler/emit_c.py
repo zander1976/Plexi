@@ -208,7 +208,7 @@ class Emitter:
         self.promising = {f.name for f in module.functions if f.promises}
         self.searched = {n.memory for n in find_all(module.functions, meaning.InPairs)}
         self.searched |= {n.group for n in find_all(module.functions, meaning.Sum) if n.group}
-        self.gpu = None
+        self.gpu, self.travelers = None, {}
         if any(group.on_gpu for group in module.groups.values()):
             from .emit_gpu import Kernels
             self.gpu = Kernels(self)
@@ -217,6 +217,23 @@ class Emitter:
         is_far = isinstance(find, meaning.InOrder) and isinstance(find.nearest, meaning.NearestTo) and find.nearest.within is None
         return isinstance(find.nearest, meaning.NearestTo) and bool(self.module.groups[find.memory].near) and not is_far and \
             not getattr(find, "names", None)
+
+    def travels(self, name):
+        """If all that this function does can be part of a journey to the GPU: (memories that it changes, values that it asks for, line). Otherwise None."""
+        if name not in self.travelers:
+            self.travelers[name] = None
+            function = self.functions[name]
+            writer, kept, stays = FunctionEmitter(self, function), self.gpu.keep(), len(self.gpu.stays)
+            rest, journey = list(function.body), Journey(writer)
+            while rest and isinstance(rest[0], meaning.SetLocal):
+                node = rest.pop(0)
+                writer.known[node.name] = c_type(node.type)
+                journey.asked.append(node.value)
+            if rest and not function.promises and all(journey.goes_with(node) for node in rest):
+                self.travelers[name] = journey.changed, journey.asked, journey.line
+            self.gpu.back_to(kept)
+            del self.gpu.stays[stays:]
+        return self.travelers[name]
 
     def reached(self, value):
         """Every node in here, and in all functions that this can end up in."""
@@ -612,6 +629,84 @@ def is_list(node):
     return bool(node.group) and node.group.startswith(TOUCHING)
 
 
+class Journey:
+    """What goes to the GPU together: changes of memory `on gpu`, and `count`, `when`, variables and functions around those. Nobody may ask for something that was
+    changed on the way, because it is not back yet."""
+
+    def __init__(self, writer):
+        self.writer, self.emitter, self.gpu = writer, writer.emitter, writer.emitter.gpu
+        self.many, self.kernels, self.line = 0, {}, 0           # {id of a change: its Kernel}
+        self.changed, self.asked = set(), []                    # memories, and values that the cores work out on the way
+
+    def goes_with(self, node):
+        """Does this statement go along? If not, nothing has happened."""
+        known, kept, old = dict(self.writer.known), self.gpu.keep(), (dict(self.kernels), set(self.changed), list(self.asked), self.line)
+        good = self.go(node, set()) and self.can_ask()
+        self.writer.known = known
+        if not good or not self.changed:
+            self.gpu.back_to(kept)
+            self.kernels, self.changed, self.asked, self.line = old
+            return False
+        self.many += 1
+        return True
+
+    def can_ask(self):
+        for node in self.emitter.reached(self.asked):
+            names = {getattr(node, "memory", None), getattr(node, "group", None)}
+            if isinstance(node, (meaning.Outside, meaning.WholeGroup)) or names & self.changed or any(str(name).startswith(TOUCHING) for name in names):
+                return False
+        return True
+
+    def go(self, node, mine):
+        """mine: the variables that began on the way. Others have to stay as they are, or going around twice gives something else."""
+        writer = self.writer
+        if isinstance(node, (meaning.Each, meaning.SetPlace)):
+            memory = node.memory if isinstance(node, meaning.Each) else node.target.memory
+            if isinstance(node, meaning.SetPlace) and node.target.group is None or not self.emitter.module.groups[memory].on_gpu:
+                return False
+            from_source = {name: kind for name, kind in writer.known.items() if not re.fullmatch(r"temp\d+_v?", name)}
+            kernel = self.gpu.try_kernel(writer.function, node, from_source)
+            # The cores make the notes that find who is near, and those would be old after an earlier change.
+            if not kernel or self.changed and kernel.near:
+                return False
+            self.asked += [value for _, _, value in kernel.wanted] + [value for values in writer.limits(node) for value, _ in values]
+            self.kernels[id(node)] = kernel
+            self.changed.add(memory)
+            self.line = self.line or getattr(node, "line", 0) or getattr(getattr(node, "target", None), "line", 0)
+            return True
+        if isinstance(node, meaning.CountUp):
+            self.asked += [node.first, node.last]
+            writer.known[node.name] = "int32_t"
+            return self.block(node.body, mine | {node.name})
+        if isinstance(node, meaning.Choose):
+            self.asked += [question for question, _ in node.cases]
+            return all(self.block(body, mine) for body in [*[body for _, body in node.cases], node.otherwise or []])
+        if isinstance(node, meaning.SetLocal) and mine:
+            self.asked.append(node.value)
+            if node.is_new:
+                writer.known[node.name] = c_type(node.type)
+            return node.is_new or node.name in mine
+        if isinstance(node, meaning.Run):
+            changes = isinstance(node.call, meaning.Call) and self.emitter.travels(node.call.name)
+            if not changes:
+                return False
+            self.asked += [node.call.args, *changes[1]]
+            self.changed |= changes[0]
+            self.line = self.line or changes[2]
+            return True
+        return False
+
+    def block(self, body, mine):
+        known, mine = dict(self.writer.known), mine | {""}
+        for node in body:
+            if not self.go(node, mine):
+                return False
+            if isinstance(node, meaning.SetLocal) and node.is_new:
+                mine = mine | {node.name}
+        self.writer.known = known
+        return True
+
+
 class FunctionEmitter:
     def __init__(self, emitter, function):
         self.emitter = emitter
@@ -621,7 +716,7 @@ class FunctionEmitter:
         self.depth = 0
         self.at = function.line     # the line of plexi this is about
         self.inside = []            # lines that must run again for each row, before the value can be used
-        self.trip = None            # ("gpu" or "cores", {id of a change: Kernel}) while writing one trip
+        self.trip = None            # {id of a change: Kernel} while writing one journey
         self.sending = {}           # inside each: memory -> the box where new items wait
         self.spilling = {}          # inside each: (memory, field) -> the box of this piece, or None if everybody adds in memory itself
         self.before = []            # functions that do some rows of a group
@@ -786,104 +881,55 @@ class FunctionEmitter:
         else:
             self.maybe_on_gpu(node, node.target.memory, self.set_each)
 
-    # One trip to the GPU
+    # A journey to the GPU
 
     def statements(self, nodes):
-        """What can go to the GPU and comes right after each other goes in one trip, because the trip takes longer than most work."""
+        """What can go to the GPU and comes right after each other goes in one journey, because the trip takes longer than most work."""
         waiting = list(nodes)
         while waiting:
-            trip = []
+            journey = Journey(self)
             if self.emitter.gpu and self.trip is None:
-                while len(trip) < len(waiting) and isinstance(waiting[len(trip)], (meaning.Each, meaning.SetPlace, meaning.CountUp)):
-                    kernels = self.kernels_for(waiting[len(trip)], bool(trip))
-                    if not kernels:
-                        break
-                    trip.append(kernels)
-            if trip:
-                self.one_trip(waiting[:len(trip)], {at: k for kernels in trip for at, k in kernels.items()})
-                waiting = waiting[len(trip):]
+                while journey.many < len(waiting) and journey.goes_with(waiting[journey.many]):
+                    pass
+            if journey.kernels:
+                self.one_journey(waiting[:journey.many], journey)
+                waiting = waiting[journey.many:]
             else:
                 self.statement(waiting.pop(0))
 
-    def kernels_for(self, node, is_later):
-        """{id of a change: its Kernel} for this statement, or {} if any of it has to be done by the cores."""
-        gpu, known, kept = self.emitter.gpu, dict(self.known), self.emitter.gpu.keep()
-        pure = (meaning.Const, meaning.Local, meaning.Binary, meaning.Unary, meaning.Basic)
-
-        def go(node, is_later):
-            if isinstance(node, (meaning.Each, meaning.SetPlace)):
-                memory = node.memory if isinstance(node, meaning.Each) else node.target.memory
-                if isinstance(node, meaning.SetPlace) and node.target.group is None or not self.emitter.module.groups[memory].on_gpu:
-                    return None
-                from_source = {name: kind for name, kind in self.known.items() if not re.fullmatch(r"temp\d+_v?", name)}
-                kernel = gpu.try_kernel(self.function, node, from_source)
-                # The cores make the notes that find who is near, and those would be old after an earlier change.
-                return None if not kernel or (is_later and (kernel.near or kernel.wanted)) else {id(node): kernel}
-            if isinstance(node, meaning.CountUp) and all(isinstance(n, pure) for n in find_all([node.first, node.last], object)):
-                self.known[node.name] = "int32_t"
-                found = {}
-                for inner in node.body:
-                    if isinstance(inner, meaning.SetLocal) and all(isinstance(n, pure) for n in find_all(inner.value, object)):
-                        if inner.is_new:
-                            self.known[inner.name] = c_type(inner.type)
-                        elif inner.name in known:
-                            return None             # what the cores go on with has to be the same after one or two tries
-                        continue
-                    more = go(inner, True)
-                    if not more:
-                        return None
-                    found |= more
-                return found
-            return None
-
-        found = go(node, is_later)
-        self.known = known
-        if not found:
-            gpu.back_to(kept)
-        return found or {}
-
-    def one_trip(self, nodes, kernels):
-        """First say everything to the GPU, and go. If it is not worth it, or if something went wrong somewhere, the cores do what is left."""
-        known, made = dict(self.known), list(kernels.values())
-        self.emitter.gpu.begins.add((self.function.file, getattr(nodes[0], "line", 0)))
+    def one_journey(self, nodes, journey):
+        """See gpu.c. The first time around everything is said to the GPU, and the second time the cores do what is left. Mostly there is only one time."""
+        known, made = dict(self.known), list(journey.kernels.values())
+        self.emitter.gpu.begins.add((self.function.file, journey.line))
         self.write(*dict.fromkeys(self.emitter.near_ready(name) for kernel in made for name in kernel.near), "{")
         self.depth += 1
         self.before += ["#ifdef PLEXI_GPU_HERE", *[line for kernel in made for line in kernel.before()], "#endif"]
-        size = " + ".join(kernel.size() for kernel in made)
-        self.write("int32_t gpu_did_ = 0;", "#ifdef PLEXI_GPU_HERE", "static race_ race_here_;", "const int64_t gpu_from_ = clock_();",
-                   f"const bool gpu_goes_here_ = gpu_goes_(&race_here_, {size});", "if (gpu_goes_here_) {", "    gpu_begin_();")
+        size = " + ".join(kernel.size() for kernel in made) or "1"
+        self.write("#ifdef PLEXI_GPU_HERE", "static race_ race_here_;", "bool is_mine_;",
+                   f"for (int way_ = first_way_(&race_here_, {size}, &is_mine_); way_ != AT_HOME_; way_ = next_way_(&race_here_, is_mine_))", "#endif", "{")
         self.depth += 1
-        self.trip = "gpu", kernels
+        self.trip = journey.kernels
         for node in nodes:
             self.statement(node)
-        self.depth -= 1
-        self.write("    gpu_did_ = gpu_came_back_(&race_here_, gpu_from_);", "}", "#endif", "if (gpu_did_ != INT32_MAX) {", "    MAYBE int32_t gpu_at_ = 0;")
-        self.known = dict(known)
-        self.depth += 1
-        self.trip = "cores", kernels
-        for node in nodes:
-            self.statement(node)
-        self.depth -= 1
         self.trip = None
-        self.write("#ifdef PLEXI_GPU_HERE", "    cores_did_(&race_here_, gpu_from_, gpu_goes_here_);", "#endif", "}")
+        self.depth -= 1
+        self.write("}")
         self.depth -= 1
         self.known = known              # what was worked out on the way is gone after the }
         self.write("}")
 
     def maybe_on_gpu(self, node, memory, on_cores):
-        who, kernels = self.trip or (None, {})
-        if id(node) not in kernels:
+        kernel = (self.trip or {}).get(id(node))
+        if not kernel:
             on_cores(node)
             return
-        kernel = kernels[id(node)]
-        if who == "gpu":
-            self.write("{")
-            self.depth += 1
-            self.write(*kernel.setup(self.value), "gpu_add_(gpu_code_, &gpu_work_here_);", *self.moved_after(node, memory))
-        else:
-            self.write("if (gpu_at_++ >= gpu_did_) {")
-            self.depth += 1
-            on_cores(node)
+        self.write("#ifdef PLEXI_GPU_HERE", "if (way_ == BY_GPU_) {")
+        self.depth += 1
+        self.write(*kernel.setup(self), "gpu_add_(gpu_code_, &gpu_work_here_);", *self.moved_after(node, memory))
+        self.depth -= 1
+        self.write("} else", "#endif", "if (my_turn_()) {")
+        self.depth += 1
+        on_cores(node)
         self.depth -= 1
         self.write("}")
 
@@ -931,6 +977,10 @@ class FunctionEmitter:
         few = [(memory, spot, box, emitter.module.groups[memory].count or 1) for (memory, spot), box in spilling.items() if box]
         text = "\n".join(body)
         given = [v for v in known if re.search(rf"(?<![\w.]){v}(?!\w)", text) and v not in (row, node.item, *[o.item for o in node.others])]
+        rows = self.rows_of(node)
+        if rows:
+            known = known | {"first_": "int32_t"}
+            given.append("first_")
         made = [f"static boxes_ {worker}{box};" for box in sending.values()]
         for _, _, box, room in few:
             made.append(f"static int32_t {worker}{box}[MOST_PIECES_][{room}];\nstatic atomic_int {worker}{box}used;")
@@ -943,13 +993,16 @@ class FunctionEmitter:
                  *[f"    MAYBE const {known[v]} {v} = ((const {worker}given *)given_)->{v};" for v in given],
                  *[f"    box_of_ *{box} = open_box_(&{worker}{box}, from_);" for box in sending.values()],
                  *[f"    int32_t *{box} = memset({worker}{box}[atomic_fetch_add(&{worker}{box}used, 1)], 0, sizeof *{worker}{box});" for _, _, box, _ in few],
-                 f"    for (int32_t {row} = from_; {row} < to_; {row}++) {{"]
+                 f"    for (int32_t {row} = from_ + first_; {row} < to_ + first_; {row}++) {{" if rows else f"    for (int32_t {row} = from_; {row} < to_; {row}++) {{"]
         self.before[place_in_before] = "\n".join([self.lined(line) for line in made] + body + [self.lined(line) for line in ("    }", "}", "")])
-        took = self.temp()
+        took, room = self.temp(), f"{name}_count"
+        if rows:
+            here, room = self.temp(), self.temp()
+            self.write("{", f"const rows_ {here} = {rows};", f"const int32_t first_ = {here}.first, {room} = {here}.count;")
         self.write("{", f"    static int64_t {took};")
         if given:
             self.write(f"    const {worker}given given_ = {{{', '.join(given)}}};")
-        self.write(f"    each_row_({worker}, {'&given_' if given else 'NULL'}, {name}_count, 8, &{took});", "}")
+        self.write(f"    each_row_({worker}, {'&given_' if given else 'NULL'}, {room}, 8, &{took});", "}")
         for memory, field, box, room in few:
             piece, at = self.temp(), self.temp()
             self.write(f"for (int {piece} = 0, all_ = atomic_exchange(&{worker}{box}used, 0); {piece} < all_; {piece}++) {{",
@@ -957,7 +1010,9 @@ class FunctionEmitter:
         for memory, field in spilling:
             self.write(*emitter.moved(memory, field[0] if field else None))
         if is_apart:
-            self.each_row(name, [f"{emitter.location(name, 'row_', [f] * bool(f))} = {worker}new_[row_].{f or 'all_'};" for f in fields])
+            self.each_row(name, [f"{emitter.location(name, 'row_', [f] * bool(f))} = {worker}new_[row_].{f or 'all_'};" for f in fields], room if rows else None)
+        if rows:
+            self.write("}")
         self.write(*dict.fromkeys(line for f in fields for line in emitter.moved(name, f or None)))
         for memory, box in sending.items():
             self.empty_boxes(memory, f"{worker}{box}", next(n.line for n in find_all(node.body, meaning.Add) if n.memory == memory))
@@ -1035,6 +1090,14 @@ class FunctionEmitter:
             return
         name, group = node.memory, self.emitter.module.groups[node.memory]
         kind, most = kept_type(group.type), group.count or 1
+        if node.after is not None:
+            after = self.temp()
+            self.write(f"const int32_t {after} = {self.value(node.after)};",
+                       f"if (load_after_({self.file_name(node)}, {after}, &{self.emitter.location(name, 0, [])}, sizeof({kind}), {most}, {str(group.is_room).lower()}, &{name}_count)) {{",
+                       *["    " + line for line in self.emitter.moved(name)], "} else {")
+            self.block(node.otherwise)
+            self.write("}")
+            return
         path, found, items, item = self.file_name(node), self.temp(), self.temp(), self.temp()
         self.write(f"int32_t {found};",
                    f"uint8_t *{items} = load_({path}, {self.emitter.shape(group.type)}, sizeof({kind}), "
@@ -1367,23 +1430,69 @@ class FunctionEmitter:
             not any(find_all(node.value, WORK)) and \
             all(n.group or isinstance(n.index, meaning.Const) for n in find_all(node.value, meaning.Place))
 
-    def each_row(self, group, body):
-        """Rows do not depend on each other, so they go in a function that can do any part of them."""
+    def rows_of(self, node):
+        """Only these rows have to be visited, as C. None if it is all of them."""
+        first, end = self.limits(node)
+        if not first and not end:
+            return None
+        both = lambda name, values: values[0] if len(values) == 1 else f"{name}({values[0]}, {both(name, values[1:])})"
+        first, end = [[f"(int64_t){self.value(value)}{' + 1' * is_more}" for value, is_more in values] for values in (first, end)]
+        return f"rows_between_({both('larger_', first or ['0'])}, {both('smaller_', end or [f'{node.memory}_count'])}, {node.memory}_count)"
+
+    def limits(self, node):
+        """each x at i where i >= a and i < b: gives [(a, False)], [(b, False)]. True is for one more: i > a begins at a + 1.
+        Only what cannot go wrong counts, because it is worked out even if there are no rows."""
+        if not isinstance(node, meaning.Each) or not node.place or not node.where:
+            return [], []
+        first, end, parts = [], [], [node.where]
+
+        def is_sure(value):
+            """The same for each row, and it can not go wrong."""
+            if isinstance(value, meaning.Binary):
+                return value.type == "int" and (value.op in ("+", "-", "*")) and is_sure(value.left) and is_sure(value.right)
+            if isinstance(value, meaning.Basic) and value.name == "divided":
+                return is_sure(value.args[0]) and isinstance(value.args[1], meaning.Const) and value.args[1].text.isdigit() and int(value.args[1].text) > 0
+            if isinstance(value, meaning.Place):
+                room = self.emitter.module.groups[value.memory]
+                return value.memory != node.memory and value.group is None and isinstance(value.index, meaning.Const) and not room.is_room and \
+                    value.index.text.isdigit() and int(value.index.text) < (room.count or 1)
+            if isinstance(value, meaning.Local):
+                return value.name not in (node.place, node.item, *[other.item for other in node.others])
+            return isinstance(value, meaning.Const) or isinstance(value, meaning.Inside) and is_sure(value.value)
+
+        while parts:
+            part = parts.pop()
+            if not isinstance(part, meaning.Binary):
+                continue
+            if part.op == "and":
+                parts += [part.right, part.left]
+                continue
+            left, op, right = part.left, part.op, part.right
+            if isinstance(right, meaning.Local) and right.name == node.place:
+                left, op, right = right, {"<": ">", ">": "<", "<=": ">=", ">=": "<=", "==": "=="}.get(op), left
+            if isinstance(left, meaning.Local) and left.name == node.place and op in ("<", ">", "<=", ">=", "==") and is_sure(right):
+                first += [(right, op == ">")] if op in (">", ">=", "==") else []
+                end += [(right, op != "<")] if op in ("<", "<=", "==") else []
+        return first, end
+
+    def each_row(self, group, body, rows=None):
+        """Rows do not depend on each other, so they go in a function that can do any part of them. rows is how many, from first_ on."""
         name = f"{self.function.name}_rows{len(self.before)}_"
         text = "\n".join(body)
-        given = [v for v in self.known if re.search(rf"(?<![\w.]){v}(?!\w)", text)]
+        given = [v for v in self.known if re.search(rf"(?<![\w.]){v}(?!\w)", text)] + ["first_"] * bool(rows)
+        kinds = self.known | {"first_": "int32_t"}
         if given:
-            inside = " ".join(f"{self.known[v]} {v};" for v in given)
+            inside = " ".join(f"{kinds[v]} {v};" for v in given)
             self.before.append(f"typedef struct {{ {inside} }} {name}given;")
         self.before.append("\n".join(self.lined(line) for line in [
             f"static void {name}(int32_t from_, int32_t to_, MAYBE const void *given_)", "{",
-            *[f"    MAYBE const {self.known[v]} {v} = ((const {name}given *)given_)->{v};" for v in given],
-            "    for (int32_t row_ = from_; row_ < to_; row_++) {", *["        " + line for line in body], "    }", "}", ""] if line or not self.emitter.knows_lines))
+            *[f"    MAYBE const {kinds[v]} {v} = ((const {name}given *)given_)->{v};" for v in given],
+            "    for (int32_t row_ = from_ + first_; row_ < to_ + first_; row_++) {" if rows else "    for (int32_t row_ = from_; row_ < to_; row_++) {", *["        " + line for line in body], "    }", "}", ""] if line or not self.emitter.knows_lines))
         took = self.temp()
         self.write("{", f"    static int64_t {took};")
         if given:
             self.write(f"    const {name}given given_ = {{{', '.join(given)}}};")
-        self.write(f"    each_row_({name}, {'&given_' if given else 'NULL'}, {group}_count, 1, &{took});", "}")
+        self.write(f"    each_row_({name}, {'&given_' if given else 'NULL'}, {rows or f'{group}_count'}, 1, &{took});", "}")
 
     def remove(self, node):
         name = node.memory

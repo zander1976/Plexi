@@ -114,7 +114,7 @@ class Vm(unittest.TestCase):
         machine.forget()
         machine.call("step", 1)
         s = machine.summary()
-        self.assertEqual((s["gpu_trips"], s["could_go_to_gpu"]), (5, 8))        # as many as host/gpu.m counts for this
+        self.assertEqual((s["gpu_trips"], s["could_go_to_gpu"]), (3, 8))        # as many as host/gpu.m counts for this
 
     def test_spill(self):
         for packing in ("item", "field"):

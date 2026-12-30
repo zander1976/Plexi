@@ -189,6 +189,17 @@ MAYBE static __attribute__((noinline)) void each_row_(void (*work)(int32_t, int3
     *took = clock_() - start;
 }
 
+/* each x at i where i >= from and i < end: only those rows are visited. */
+typedef struct { int32_t first, count; } rows_;
+MAYBE static rows_ rows_between_(int64_t first, int64_t end, int32_t count)
+{
+    first = first < 0 ? 0 : first;
+    end = end > count ? count : end;
+    return first < end ? (rows_){(int32_t)first, (int32_t)(end - first)} : (rows_){0, 0};
+}
+MAYBE static int64_t larger_(int64_t a, int64_t b) { return a > b ? a : b; }
+MAYBE static int64_t smaller_(int64_t a, int64_t b) { return a < b ? a : b; }
+
 /* Before this program is replaced by a newer version of itself. */
 MAYBE static void stop_threads_(void)
 {

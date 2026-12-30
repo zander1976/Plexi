@@ -559,7 +559,15 @@ def read_step(int f) {
                 otherwise { write_op(do_piece_number, 0, a, 0, 0, 0, 1) }
             }
         }
-        when is_word(o, "load") { write_op(do_load, to, m, 0, 0, 0, 1) }
+        when is_word(o, "load") {
+            is_after = 0
+            when count(words) > o + 2 {
+                find_register(o + 2)
+                b = vm.found
+                is_after = 1
+            }
+            write_op(do_load, to, m, b, is_after, 0, 1)
+        }
         when is_word(o, "save") { write_op(do_save, to, m, 0, 0, 0, 1) }
         when is_word(o, "inside") {
             find_register(o + 1)
@@ -801,6 +809,28 @@ def load_it(int m, int to) {
     }
 }
 
+// The same, but it comes as it is in the file, and it begins after so many bytes
+def load_behind(int m, int to, int begin) {
+    p = memories.m.first
+    registers.to = 1
+    load file from part(path, 0, count(path)) after begin otherwise { registers.to = 0 }
+    clear path
+    when registers.to == 1 {
+        size = width_of(p)
+        many = count(file) / size
+        when many > room_of(m) { many = room_of(m) }
+        when memories.m.is_room { counted.m = many }
+        at = places.p.at
+        count k below many {
+            choose {
+                when size == 1 { bytes.at = file.k }
+                otherwise { cells.at = read int from file at k * 4 }
+            }
+            at = at + 1
+        }
+    }
+}
+
 def save_it(int m, int to) {
     p = memories.m.first
     clear file
@@ -837,7 +867,11 @@ def rare_step(int s) {
             add part(bytes, a, b) to path
         }
         when one.op == do_piece_number { add_digits(registers.a) }
-        when one.op == do_load { load_it(a, to) }
+        when one.op == do_load {
+            b = registers.b
+            when c == 1 { load_behind(a, to, b) }
+            when c == 0 { load_it(a, to) }
+        }
         when one.op == do_save { save_it(a, to) }
         when one.op == do_reset {
             begin_again(a)

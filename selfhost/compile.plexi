@@ -4290,13 +4290,11 @@ def begin_file(bool is_load) {
     is_bytes = g >= 0
     when is_bytes { is_bytes = groups.g.type == type_byte and not groups.g.is_single }
     when is_all and my.file > 0 { wrong("only main can save or load everything, because it belongs to all files") }
-    when not is_bytes {                                     // it all goes through a room for bytes. See selfhost/keep.plexi
-        need_keeper(g, is_load)
-        when not is_load {
-            say("    call ")
-            say_keeper("save", g)
-            end_row()
-        }
+    when not is_bytes and not is_load {                     // it all goes through a room for bytes. See selfhost/keep.plexi
+        need_keeper(g, false)
+        say("    call ")
+        say_keeper("save", g)
+        end_row()
     }
     more = true
     when kind_here() != kind_text and not is_text_here() { wrong("a file name starts with text, and then come more texts and numbers") }
@@ -4316,12 +4314,26 @@ def begin_file(bool is_load) {
         when more { forward() }
     }
     my.values = 0
+    has_after = is_load and is_here("after")                // then it comes as it is in the file, without what we write in front of it
+    when has_after {
+        forward()
+        expression()
+        fit(0, type_int)
+        is_bytes = g >= 0
+        when is_bytes { is_bytes = groups.g.type == type_byte or groups.g.type == type_int or groups.g.type == type_float }
+        when not is_bytes { wrong("only bytes, ints or floats can be loaded with after, because they come as they are in the file") }
+    }
+    when is_load and not is_bytes { need_keeper(g, true) }
     begin_step(1)
     when is_load { say("load ") }
     when not is_load { say("save ") }
     choose {
         when is_bytes { say_group(g) }
         otherwise { say("file_bytes_") }
+    }
+    when has_after {
+        say_all(0)
+        my.values = 0
     }
     end_step(1, type_bool)
     when is_load and not is_bytes {

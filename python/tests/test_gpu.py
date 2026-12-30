@@ -231,6 +231,52 @@ def go() { each dots as d at i where rest(i, 7) != 0 { before = i - 1
             understand("memory { all = 10 float, on moon }")
         self.assertIn("gpu", wrong.exception.message)
 
+    JOURNEY = """
+memory { a = 3000 float, on gpu
+ b = 3000 float, on gpu
+ rounds = int
+ wide = int }
+def start() { rounds = 5
+ wide = 1000
+ each a as x at i { x = luck(i, 1) } }
+def smooth(int from, int many) {
+    last = from + many
+    each b as x at i where i >= from and i < last { x = (a.i + a.(rest_of(i + 1))) / 2 }
+    each a as x at i where last > i and from <= i { x = b.i * 1.01 }
+}
+def rest_of(int i) -> int { return rest(i, LIMIT) }
+def step(int n) {
+    each b as x at i where i == n { x = 7.0 }
+    count k below rounds {
+        begin = k * wide - 500
+        smooth(begin, wide)
+        when rest(k, 2) == 1 { each b as x at i where i > 2990 { x = x + 1 } }
+        smooth(n, 3)
+        smooth(5, 0 - 1)
+    }
+    each a as x at i where x > 0.5 and i < wide { x = x - 0.5 }
+}
+""".replace("a.(rest_of(i + 1))", "at(i + 1)").replace("def rest_of", "def at(int i) -> float { k = rest_of(i)\n return a.k }\ndef rest_of")
+
+    def test_a_long_journey(self):
+        """Loops, questions and functions that only change memory on gpu are one trip, and only the rows that `where` asks for are visited."""
+        body = "t_start(); int before = gpu_JOURNEYS_; t_step(4); before = gpu_JOURNEYS_ - before;" + seen("a", "float") + seen("b", "float")
+        source = self.JOURNEY.replace("LIMIT", "3000")
+        out = run_all(source, body.replace("gpu_JOURNEYS_", "gpu_trips_"))
+        self.assertEqual(len({answer for answer, _, _ in out.values()}), 1, out)
+        self.assertEqual({wrong for _, wrong, _ in out.values()}, {""})
+        header, code = compile_text(source, "t")
+        self.assertEqual(code.count("for (int way_ = "), 3)     # start, smooth when somebody else calls it, and all of step together
+        out = run_all(source, "t_start(); int before = gpu_journeys_; t_step(4); before = gpu_journeys_ - before; see(&before, 4);", ("the GPU",))
+        one = run_all(source, "int before = 1; see(&before, 4);", ("the GPU",))
+        self.assertEqual(out["the GPU"][0], one["the GPU"][0])
+
+    def test_wrong_on_a_long_journey(self):
+        """The cores do what is left, and say the same as they would alone."""
+        source = self.JOURNEY.replace("LIMIT", "3001")
+        out = run_all(source, "t_start(); t_step(4); see(&sum, 4);")
+        self.assertEqual(len({wrong for _, wrong, _ in out.values()}), 1, out)
+        self.assertIn("3000", out["the GPU"][1])
 
 if __name__ == "__main__":
     unittest.main()

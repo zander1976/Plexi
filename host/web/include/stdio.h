@@ -8,6 +8,9 @@ int fclose(FILE *file);
 int ferror(FILE *file);
 int fseek(FILE *file, long to, int from);
 long ftell(FILE *file);
+typedef long off_t;              /* files in a page are small */
+#define fseeko fseek
+#define ftello ftell
 size_t fread(void *to, size_t size, size_t count, FILE *file);
 size_t fwrite(const void *from, size_t size, size_t count, FILE *file);
 int rename(const char *old, const char *new);

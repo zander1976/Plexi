@@ -37,6 +37,8 @@ You need a C compiler and Python 3.11 or newer. A Mac needs nothing else. On Lin
 ./plexi play examples/cellar         a dark cellar full of orcs, and seven kegs. Press B and it plays itself
 sh examples/quake/get.sh             fetch the free levels of LibreQuake, and then:
 ./plexi play examples/quake          real Quake levels with doors and monsters, every dot worked out in Plexi
+sh examples/talker/get.sh            a language model, Llama 3.2 with 1.2 billion numbers, and then:
+./plexi run examples/talker          talk with it. Reading its file, words, thinking: all of it is Plexi, on the GPU
 ./plexi new mygame                   a game of your own
 ./plexi editor zed                   mistakes, colors and names while you type. For other editors, see editors/README.md
 ./plexi                              everything else

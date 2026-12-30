@@ -48,6 +48,23 @@ We tried both on 28 December 2026, outside of the compiler.
 - It counts with 16 bits, and answers were up to 0.001 off. So it can never be a word in `memory`, because those do not change the answer. It has to be said in the
   code, where everyone can see that this answer is *about* right.
 
+## A language model, and what it taught the compiler
+*30 December 2026, one Mac (M4 Max), Llama 3.2 with 1.2 billion numbers of 4 bits, one word at a time.* The first version of `examples/talker` was right and slow: 31 ms for each word. MLX of Apple takes 2.1.
+
+| what changed | ms a word |
+|---|---|
+| every row of a table is one long sum on one GPU thread, 65 trips a word | 31 |
+| rows cut in pieces, so thousands of threads have something to do | 20 |
+| a journey goes on through loops, `when` and functions: 1 trip a word | 8.0 |
+| what does not look at its own old value is written in place, without a copy | 7.4 |
+| pieces of 128 numbers instead of 256 | 6.9 |
+
+- Only the second line is about how the program is written. The others are the compiler, so every program with memory `on gpu` has them now, and the source did not change.
+- `each x as v at i where i >= from and i < end` visits only those rows. No new words were needed: what the source said already was enough to know it.
+- If something goes wrong on a journey, the cores go through the same code again, skip what is done, and do the rest. So one text of the loop is enough for both.
+- *What is left:* MLX is still 3 times faster. It adds with 32 threads that work as one, and lets work that does not depend on each other overlap. Plexi does each `each` after the one before it.
+- *The NPU:* others measured 47 to 62 words a second for this model there, with about 2 watt where the GPU takes 20. We did not measure that. So it is not for speed, it is for the battery.
+
 ## Same answer everywhere
 Files that run together see each other as at the start of the step, and messages arrive in a fixed order. So the number of
 cores never shows. The same source gives the same game on this Mac and in WebAssembly, to the last bit.

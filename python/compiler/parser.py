@@ -548,10 +548,14 @@ class Parser:
         path = [self.expression()]
         while self.accept(","):
             path.append(self.expression())
+        after = []
+        if kind is tree.Load and self.now.text == "after":
+            self.next()
+            after = [self.expression()]
         if self.now.text != "otherwise":
             raise CompileError(line, "files can go wrong, so say what happens then: otherwise { ... }")
         self.expect("otherwise")
-        return kind(group, path, self.block(self.statement), line)
+        return kind(group, path, self.block(self.statement), line, *after)
 
     def in_order(self, line):
         self.expect("order")

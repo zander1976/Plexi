@@ -1,0 +1,48 @@
+// The file with the numbers of the model: "safetensors". It begins with how long its list is, then comes the list in JSON, and then only numbers.
+// For each table the list says what it is called, how its numbers are written, how big it is, and where it begins.
+//
+// Nobody has to change the numbers. They go from the file straight to where they are used, four bytes in each int, and the graphics card takes out what it needs.
+
+layout table_here {                         // one of the big tables, and what belongs to it
+    int weight                              // where its numbers begin, in ints. Eight numbers from 0 to 15 are in each
+    int scales                              // 64 numbers share one of these and one of those: number * scale + bias. Counted in halves of an int
+    int biases
+    int wide                                // so many numbers go in
+    int tall                                // and so many come out
+}
+
+memory {
+    top     = room for 4000000 byte         // the first part of the file: how long the list is, and the list
+    numbers = room for 180000000 int, on gpu
+    list    = int                           // how long it is
+}
+
+def open() {
+    load top from "model/model.safetensors" after 0 otherwise { stop "there is no model yet. First: sh examples/talker/get.sh" }
+    list = read int from top at 0
+    when list > count(top) - 8 { stop "the list in front of this model is longer than store.plexi has room for" }
+    load numbers from "model/model.safetensors" after 8 + list otherwise { stop "the numbers of this model cannot be read" }
+}
+
+def place_of(int item) -> int {             // where its bytes begin, behind the list
+    return json.whole(json.first(json.of(item, "data_offsets")))
+}
+
+// The shape of it is written in ints of 32 bits, so times 8 is how many numbers are on a line
+def table_of(int weight, int scales, int biases) -> table_here {
+    shape = json.of(weight, "shape")
+    tall = json.first(shape)
+    wide = json.next(tall)
+    return table_here(place_of(weight) / 4, place_of(scales) / 2, place_of(biases) / 2, json.whole(wide) * 8, json.whole(tall))
+}
+
+// A number of 16 bits: one for the sign, 5 for how big, and 10 for the digits
+def half_at(int at) -> float {
+    n = at / 2
+    bits = both_bits(shifted(numbers.n, rest(at, 2) * -16), 65535)
+    big = both_bits(bits, 31744)
+    x = as_float(both_bits(bits, 1023)) * 0.000000059604645
+    when big > 0 { x = from_bits(shifted(both_bits(bits, 32767), 13) + 939524096) }
+    when bits >= 32768 { x = -x }
+    return x
+}

@@ -81,4 +81,43 @@ static void cores_did_(race_ *race, int64_t start, bool gpu_tried)
         race->cores = time_of_(race->cores, clock_() - start, ++race->cores_turns, race->cores == INT64_MAX || (race->tries > 0 && race->gpu_is_best));
     }
 }
+
+/* A journey is everything that can happen on the GPU without anybody looking in between: many changes, also through `count`, `when` and other functions.
+ * The program goes through it once and only says what has to be done. If the cores have to do it, or have to finish it because something went wrong, it goes
+ * through it again and does what is not done yet. Whoever is called on the way comes along. */
+enum { AT_HOME_, BY_GPU_, BY_CORES_ };
+static _Thread_local struct { int way; int32_t at, did; int64_t from; bool gpu_goes; } journey_;
+
+MAYBE static int first_way_(race_ *race, int64_t size, bool *is_mine)
+{
+    *is_mine = journey_.way == AT_HOME_;
+    if (*is_mine) {
+        journey_.at = journey_.did = 0;
+        journey_.from = clock_();
+        journey_.gpu_goes = gpu_goes_(race, size);
+        journey_.way = journey_.gpu_goes ? BY_GPU_ : BY_CORES_;
+        if (journey_.gpu_goes) {
+            gpu_begin_();
+        }
+    }
+    return journey_.way;
+}
+
+MAYBE static int next_way_(race_ *race, bool is_mine)
+{
+    if (!is_mine) {
+        return AT_HOME_;
+    }
+    if (journey_.way == BY_GPU_) {
+        journey_.did = gpu_came_back_(race, journey_.from);
+        return journey_.way = journey_.did == INT32_MAX ? AT_HOME_ : BY_CORES_;
+    }
+    cores_did_(race, journey_.from, journey_.gpu_goes);
+    return journey_.way = AT_HOME_;
+}
+
+/* Is this change still to do? */
+MAYBE static bool my_turn_(void) { return journey_.at++ >= journey_.did; }
+#else
+MAYBE static bool my_turn_(void) { return true; }
 #endif

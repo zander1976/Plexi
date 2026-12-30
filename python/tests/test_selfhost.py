@@ -1324,6 +1324,42 @@ class SelfHost(unittest.TestCase):
         for way, files in found.items():
             self.assertEqual(files, found["Python"], way)
 
+    def test_load_after(self):
+        """Numbers as they are in a file, from any byte on: as many as there are, or as fit"""
+        out = self.everywhere("""memory { raw = room for 1000 byte
+                some = room for 10 int
+                few = 3 int
+                parts = room for 9 float
+                letters = room for 4 byte
+                out = room for 1000 byte }
+            def say(int n) { add n as int to out }
+            def start() {
+                add "abc" to raw
+                count k below 6 { add k * 1000000 - 7 as int to raw }
+                add 2.5 as float to raw
+                add "z" to raw
+                save raw to "raw" otherwise { say(-100) }
+                skip = 1
+                load some from "ra", "w" after skip + 2 otherwise { say(-101) }
+                say(count(some))
+                in order some as it { say(it) }
+                load few from "raw" after 7 otherwise { say(-102) }
+                in order few as it { say(it) }
+                load parts from "raw" after 27 otherwise { say(-103) }
+                say(count(parts))
+                when parts.0 == 2.5 { say(25) }
+                load letters from "raw" after 0 otherwise { say(-104) }
+                add part(letters, 0, count(letters)) to out
+                load letters from "raw" after 32 otherwise { say(-105) }
+                say(count(letters))
+                load some from "raw" after 33 otherwise { say(33) }
+                load some from "raw" after 0 - 1 otherwise { say(35) }
+                say(count(some))
+                save out to "out" otherwise { }
+            }""")
+        numbers = lambda *all: b"".join(n.to_bytes(4, "little", signed=True) for n in all)
+        self.assertEqual(out, numbers(7, *[k * 1000000 - 7 for k in range(6)], 0x40200000, -7 + 1000000, -7 + 2000000, -7 + 3000000, 1, 25) + b"abc\xf9" + numbers(0, 33, 35, 7))
+
     def test_file_layouts_that_are_wrong(self):
         for line, words in (("h = read nobody from out at 0", "there is no file layout with"), ("add h as nobody to out", "there is no file layout with")):
             with self.subTest(line=line):

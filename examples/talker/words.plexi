@@ -1,0 +1,263 @@
+// A model does not know letters. It has 128,000 pieces of words, each with a number, and " the" is one of them. They are in tokenizer.json.
+//
+// From text to numbers: cut it where a new word begins. Then every letter is a piece, and again and again the two neighbours that make the oldest piece
+// become one, until no two fit. The oldest is the one with the lowest number, because the pieces were made in that order.
+
+constant slots = 524288
+
+layout word_piece {
+    int from
+    int long
+}
+
+memory {
+    letters = room for 4000000 byte         // of all pieces, behind each other
+    pieces  = room for 200000 word_piece         // by number
+    slot    = 524288 int                    // where a piece is, by what its letters add up to. -1: nobody
+    special = int                           // from here on they mean something, like "now you"
+
+    said    = room for 100000 byte
+    parts   = room for 2000 word_piece           // of the word that is cut at the moment
+    ids     = room for 100000 int
+}
+
+// In that file every one of the 256 bytes is a letter that you can print. The ones that cannot be printed got the letters from 256 on, in order
+def byte_of(int letter) -> byte {
+    out = letter
+    when letter >= 256 {
+        n = letter - 256
+        choose {
+            when n < 33 { out = n }
+            when n < 67 { out = n - 33 + 127 }
+            otherwise { out = 173 }
+        }
+    }
+    return as_byte(out)
+}
+
+def sum_of(many byte all, int from, int long) -> int {
+    n = 7
+    count k below long {
+        i = from + k
+        n = both_bits((n * 31 + as_int(all.i)) * 40503, 1073741823)
+        n = different_bits(n, shifted(n, -13))
+    }
+    return rest(n, slots)
+}
+
+def is_equal(many byte all, int from, int long, word_piece it) -> bool {
+    good = it.long == long
+    k = 0
+    repeat until not good or k >= long {
+        i = from + k
+        j = it.from + k
+        good = all.i == letters.j
+        k = k + 1
+    }
+    return good
+}
+
+// Which piece is this? -1: none
+def number_of(many byte all, int from, int long) -> int {
+    s = sum_of(all, from, long)
+    found = -1
+    repeat until found >= 0 or slot.s < 0 {
+        n = slot.s
+        when is_equal(all, from, long, pieces.n) { found = n }
+        s = rest(s + 1, slots)
+    }
+    return found
+}
+
+// After json.open("tokenizer.json")
+def learn() {
+    each slot as s { s = -1 }
+    k = json.first(json.of(json.of(0, "model"), "vocab"))
+    repeat until k < 0 {
+        it = json.items.k
+        begin = count(letters)
+        at = it.name
+        repeat until at >= it.name + it.name_long {
+            c = as_int(json.letters.at)
+            when c == 92 {                                      // \" and \\
+                at = at + 1
+                c = as_int(json.letters.at)
+            }
+            when c >= 128 {                                     // a letter of two bytes
+                at = at + 1
+                c = both_bits(c, 31) * 64 + both_bits(as_int(json.letters.at), 63)
+            }
+            add byte_of(c) to letters
+            at = at + 1
+        }
+        remember(json.whole(k), begin)
+        k = json.next(k)
+    }
+    special = count(pieces)
+    k = json.first(json.of(0, "added_tokens"))
+    repeat until k < 0 {
+        content = json.of(k, "content")
+        it = json.items.content
+        begin = count(letters)
+        add part(json.letters, it.from, it.long) to letters
+        remember(json.whole_of(k, "id"), begin)
+        k = json.next(k)
+    }
+}
+
+def remember(int number, int begin) {
+    repeat until count(pieces) > number { add word_piece(0, 0) to pieces }
+    pieces.number = word_piece(begin, count(letters) - begin)
+    s = sum_of(letters, begin, count(letters) - begin)
+    repeat until slot.s < 0 { s = rest(s + 1, slots) }
+    slot.s = number
+}
+
+def special_called(text name) -> int {
+    found = -1
+    count n from special to count(pieces) - 1 {
+        it = pieces.n
+        when it.long == count(name) { when part(letters, it.from, count(name)) == name { found = n } }
+    }
+    when found < 0 { stop "this model does not know a word that a talk needs" }
+    return found
+}
+
+// Letters of other languages count as letters too, and so does everything else above 127. That is not exactly right for signs like a long dash
+def is_letter(int at) -> bool {
+    good = false
+    when at < count(said) {
+        c = said.at
+        good = c >= "a" and c <= "z" or c >= "A" and c <= "Z" or as_int(c) >= 128
+    }
+    return good
+}
+def is_digit(int at) -> bool {
+    good = false
+    when at < count(said) { good = said.at >= "0" and said.at <= "9" }
+    return good
+}
+def is_end(int at) -> bool {                // of a line
+    good = false
+    when at < count(said) { good = said.at == newline or said.at == carriage_return }
+    return good
+}
+def is_space(int at) -> bool {
+    good = is_end(at)
+    when at < count(said) and not good { good = said.at == " " or said.at == tab }
+    return good
+}
+def is_sign(int at) -> bool { return at < count(said) and not is_letter(at) and not is_digit(at) and not is_space(at) }
+
+def small(int at) -> int {
+    c = 0
+    when at < count(said) { c = as_int(said.at) }
+    when c >= 65 and c <= 90 { c = c + 32 }
+    return c
+}
+
+// 's, 't, 'm, 'd, 're, 've and 'll. 0: this is none of them
+def short_end(int at) -> int {
+    long = 0
+    when small(at) == 39 {
+        a = small(at + 1)
+        b = small(at + 2)
+        when a == 115 or a == 116 or a == 109 or a == 100 { long = 2 }
+        when long == 0 and (a == 114 and b == 101 or a == 118 and b == 101 or a == 108 and b == 108) { long = 3 }
+    }
+    return long
+}
+
+// The word that begins here ends there. A space belongs to the word behind it
+def end_of_word(int at) -> int {
+    end = at + short_end(at)
+    when end == at and (is_letter(at) or not is_end(at) and not is_digit(at) and is_letter(at + 1)) {
+        end = at + 1
+        repeat until not is_letter(end) { end = end + 1 }
+    }
+    when end == at and is_digit(at) { repeat until not is_digit(end) or end == at + 3 { end = end + 1 } }
+    when end == at and (is_sign(at) or said.at == " " and is_sign(at + 1)) {
+        end = at + 1
+        repeat until not is_sign(end) { end = end + 1 }
+        repeat until not is_end(end) { end = end + 1 }
+    }
+    when end == at {                                            // only space. If there is the end of a line in it, up to the last one
+        far = at
+        repeat until not is_space(far) {
+            when is_end(far) { end = far + 1 }
+            far = far + 1
+        }
+        when end == at {
+            end = far
+            when far < count(said) and far > at + 1 { end = far - 1 }
+        }
+    }
+    return end
+}
+
+def cut_all() {
+    at = 0
+    repeat until at >= count(said) {
+        end = end_of_word(at)
+        when end > at + 1000 { end = at + 1000 }
+        cut(at, end)
+        at = end
+    }
+}
+
+// Which two neighbours make the oldest piece? The first of them, or -1
+def oldest_pair() -> int {
+    best = 2000000000
+    found = -1
+    count k from 1 to count(parts) - 1 {
+        j = k - 1
+        before = parts.j
+        n = number_of(said, before.from, before.long + parts.k.long)
+        when n >= 0 and n < best {
+            best = n
+            found = k - 1
+        }
+    }
+    return found
+}
+
+def cut(int from, int until_here) {
+    whole = number_of(said, from, until_here - from)
+    choose {
+        when whole >= 0 { add whole to ids }
+        otherwise {
+            clear parts
+            count i from from to until_here - 1 { when count(parts) < 2000 { add word_piece(i, 1) to parts } }
+            k = oldest_pair()
+            repeat until k < 0 {
+                next = k + 1
+                parts.k.long = parts.k.long + parts.next.long
+                count i from next to count(parts) - 2 {
+                    j = i + 1
+                    parts.i = parts.j
+                }
+                take last of parts as gone { }
+                k = oldest_pair()
+            }
+            in order parts as it { add number_of(said, it.from, it.long) to ids }
+        }
+    }
+}
+
+def add_number(int number) { add number to ids }
+def add_text(text it) {
+    clear said
+    add it to said
+    cut_all()
+}
+def add_part(many byte all) {
+    clear said
+    count k below count(all) { add all.k to said }
+    cut_all()
+}
+def add_line_ends() {
+    clear said
+    add newline to said
+    add newline to said
+    cut_all()
+}

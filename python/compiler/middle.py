@@ -38,7 +38,7 @@ STEPS = {
     "each": ("r", "ml"), "done": ("", "l"), "core": ("", "r"),
     "search": ("", "m"), "touching": ("r", "mrr"),                                          # the k-th that touches this row, or -1
     "begin": ("", "w"), "give": ("", "wrr"), "sort": ("", "w"), "turn": ("r", "wr"),        # in order ... nearest: who comes first
-    "piece": ("", "w*"), "load": ("r", "m"), "save": ("r", "m"),                                               # a file name, piece by piece. Then 1 if it was read
+    "piece": ("", "w*"), "load": ("r", "m*"), "save": ("r", "m"),                                               # a file name, piece by piece. Then 1 if it was read
     "inside": ("", "rrs"), "stop": ("", "s"), "tell": ("", "ws*"), "broken": ("", "ws"), "outside": ("*", "s*"), "cannot": ("", "s"),
 }
 # Nobody notices if these did not happen, as long as nobody uses what comes out.
@@ -349,16 +349,16 @@ class Lower:
         self.step("stop", [node.message])
 
     def do_load(self, node):
-        if node.memory not in self.whole.program.memories or self.module.groups[node.memory].type != "byte":
+        if node.memory not in self.whole.program.memories or self.module.groups[node.memory].type != "byte" and node.after is None:
             self.step("cannot", ["load anything but bytes"])
             return
-        self.file(node, "load")
+        self.file(node, "load", [] if node.after is None else self.value(node.after))
 
-    def file(self, node, what):
+    def file(self, node, what, after=()):
         for part in node.path:
             self.step("piece", ["text" if part.type == "text" else "int", *self.value(part)])
         good = self.label()
-        self.step("if", [self.one(what, node.memory), good])
+        self.step("if", [self.one(what, node.memory, *after), good])
         self.block(node.otherwise)
         self.put_label(good)
 

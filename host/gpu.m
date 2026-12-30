@@ -78,11 +78,44 @@ static _Thread_local struct {
     void *pool, *commands, *encoder, *wrong;
     const char *name;
     uint32_t count;
-    bool is_apart;
+    bool can_again;
 } trip;
 
 extern void *objc_autoreleasePoolPush(void);
 extern void objc_autoreleasePoolPop(void *);
+
+/* -DPLEXI_GPU_TIMES=1 says at the end how long the GPU worked for each `each`. Then every one is a journey of its own, so all together it takes longer. */
+#ifndef PLEXI_GPU_TIMES
+#define PLEXI_GPU_TIMES 0
+#endif
+#if PLEXI_GPU_TIMES
+static NSMutableDictionary<NSString *, NSArray<NSNumber *> *> *times;
+
+static void tell_times(void)
+{
+    double all = 0;
+    for (NSString *name in times) {
+        all += times[name][0].doubleValue;
+    }
+    fprintf(stderr, "%10s %8s %10s  the GPU, %.1f ms in all\n", "ms", "times", "ms each", all * 1000);
+    for (NSString *name in [times keysSortedByValueUsingComparator:^(NSArray *a, NSArray *b) { return [b[0] compare:a[0]]; }]) {
+        double took = times[name][0].doubleValue * 1000;
+        fprintf(stderr, "%10.2f %8d %10.4f  %s\n", took, times[name][1].intValue, took / times[name][1].intValue, name.UTF8String);
+    }
+}
+
+static void note_time(const char *name, double took)
+{
+    pthread_mutex_lock(&lock);
+    if (!times) {
+        times = [NSMutableDictionary new];
+        atexit(tell_times);
+    }
+    NSArray<NSNumber *> *old = times[@(name)] ?: @[@0, @0];
+    times[@(name)] = @[@(old[0].doubleValue + took), @(old[1].intValue + 1)];
+    pthread_mutex_unlock(&lock);
+}
+#endif
 
 void gpu_begin_(void)
 {
@@ -102,7 +135,7 @@ void gpu_add_(const char *code, const gpu_work_ *work)
     id<MTLComputeCommandEncoder> now = (__bridge id<MTLComputeCommandEncoder>)trip.encoder;
     uint32_t number = ++trip.count;
     trip.name = work->name;
-    trip.is_apart = work->is_apart;
+    trip.can_again = work->is_apart || work->can_again;
     if (work->rows <= 0) {
         return;
     }
@@ -126,6 +159,17 @@ void gpu_add_(const char *code, const gpu_work_ *work)
         [now setComputePipelineState:kernel];
         [now dispatchThreads:MTLSizeMake((NSUInteger)work->rows, 1, 1) threadsPerThreadgroup:MTLSizeMake(most < 256 ? most : 256, 1, 1)];
     }
+#if PLEXI_GPU_TIMES
+    id<MTLCommandBuffer> commands = (__bridge_transfer id<MTLCommandBuffer>)trip.commands;
+    [now endEncoding];
+    CFRelease(trip.encoder);
+    [commands commit];
+    [commands waitUntilCompleted];
+    note_time(work->name, commands.GPUEndTime - commands.GPUStartTime);
+    commands = [queue commandBuffer];
+    trip.encoder = (__bridge_retained void *)[commands computeCommandEncoder];
+    trip.commands = (__bridge_retained void *)commands;
+#endif
 }
 
 int32_t gpu_end_(void)
@@ -140,7 +184,7 @@ int32_t gpu_end_(void)
         [commands waitUntilCompleted];
         if (commands.status != MTLCommandBufferStatusCompleted) {
             fprintf(stderr, "the GPU did not finish %s: %s\n", trip.name, commands.error.localizedDescription.UTF8String);
-            if (trip.count > 1 || !trip.is_apart) {
+            if (trip.count > 1 || !trip.can_again) {
                 exit(1);                /* some rows have changed and others have not, so there is no way back */
             }
             done = 0;

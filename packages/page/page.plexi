@@ -7,11 +7,15 @@
 
 outside page {
     def print(many byte all)
+    def next_letter() -> int                // that somebody types. -1: there is nothing more
+    def milliseconds() -> int               // since the first time that somebody asked
 }
 
 memory {
     letters = room for 4000000 byte
     begins  = int                           // where this line begins
+    asked   = room for 100000 byte          // after ask(): what somebody typed, up to the end of the line
+    is_over = bool                          // and there will be no more
 }
 
 def words(text it) { add it to letters }
@@ -117,4 +121,15 @@ def keep(text name) {
     save letters to name otherwise { stop "this page cannot be kept there" }
     clear letters
     begins = 0
+}
+
+// Waits until somebody typed a line
+def ask() {
+    clear asked
+    c = next_letter()
+    repeat until c < 0 or c == 10 {
+        when count(asked) < 100000 { add as_byte(c) to asked }
+        c = next_letter()
+    }
+    is_over = c < 0 and count(asked) == 0
 }

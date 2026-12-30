@@ -394,13 +394,18 @@ class Kernel:
         text = "\n".join(row.out + store)
         everything = text + "\n".join("\n".join(f[1]) for f in gpu.functions.values() if f)
         # What can go wrong, or can take very long, never writes in the memory itself. So if it does, nothing has happened.
-        self.is_apart = looks or bool(re.search(r"\b(checked_|divided_|rest_|vec3_part_|vec4_part_|wrong_|near_begin_|while|for)\b", everything))
+        can_fail = bool(re.search(r"\b(checked_|divided_|rest_|vec3_part_|vec4_part_|wrong_|near_begin_|while|for)\b", everything))
+        # But if nobody looks at what was there before, then the cores can do it all again over what is half done, and it is the same.
+        self.can_again = self.is_each and not looks and not any(isinstance(n, meaning.Local) and n.name == node.item for n in find_all([node.where, node.body], object))
+        self.is_apart = looks or can_fail and not self.can_again
         self.scans = [n.memory for n in reached if isinstance(n, (meaning.InOrder, meaning.Find)) and not
                       (isinstance(n, meaning.Find) and self.emitter.uses_near(n))]
         made = {name for name, _, _ in row.wanted}
         self.given = [(v, known[v]) for v in known if re.search(rf"(?<![\w.]){v}(?!\w)", text) and v not in (self.at, getattr(node, "item", None))]
         self.given += [(name, kind) for name, kind, _ in row.wanted if name in made]
-        self.body, self.store = row.out, store
+        self.body, self.store, self.node = row.out, store, node
+        self.is_part = any(row.limits(node))
+        self.given += [("first_", "int32_t")] * self.is_part
 
     def each(self, row, node):
         """The item is worked out, and written back when all is well. Returns how to keep it apart."""
@@ -466,7 +471,7 @@ class Kernel:
         head = lambda name, wrong: [f"kernel void {name}(constant {self.name}given_ &given_ [[buffer(0)]], {wrong} [[buffer(1)]],",
                                     f"    device {self.name}new_ *new_ [[buffer(30)]], constant uint &number_at_ [[buffer(29)]], {', '.join(places)}{',' * bool(places)} uint at_ [[thread_position_in_grid]])", "{"]
         given = [renamed(f"    MAYBE const {t} {v} = given_.{v};") for v, t in self.given]
-        row = [renamed(f"    const int32_t {self.at} = (int32_t)at_;")]
+        row = [renamed(f"    const int32_t {self.at} = (int32_t)at_{' + given_.first_' * self.is_part};")]
         put = self.store if self.is_apart else self.direct
         out = [renamed(shape), renamed(f"struct {self.name}given_ {self.given_struct()};"),
                *head(self.name, "device metal::atomic_uint *wrong_at_"), stop, *begin, *given, *row, *map(renamed, self.body),
@@ -488,10 +493,11 @@ class Kernel:
             out.append(f"static struct {{ _Alignas(GPU_PAGE_) struct {{ {' '.join(f'{t} {f};' for f, t in self.fields)} }} rows[{room}]; }} {self.name}new_;")
         return out
 
-    def setup(self, value):
-        """What the GPU has to know. value writes a value as C, for what is the same for each row."""
+    def setup(self, writer):
+        """What the GPU has to know. writer writes values as C, for what is the same for each row."""
+        rows = [f"const rows_ gpu_rows_ = {writer.rows_of(self.node)};"] if self.is_part else []
         new = f"{{&{self.name}new_, sizeof {self.name}new_}}" if self.is_apart else "{NULL, 0}"
-        same = {name: value(node) for name, _, node in self.wanted}
+        same = {"first_": "gpu_rows_.first"} | {name: writer.value(node) for name, _, node in self.wanted}
         given = [f".{v} = {same.get(v, v)}" for v, _ in self.given] + [f".{name}_count_ = {name}_count" for name in self.memories]
         for n in self.near:
             by = f"{n}_by_"
@@ -499,8 +505,8 @@ class Kernel:
                       f".{n}_top_ = {by}.top", f".{n}_size_ = {by}.size", f".{n}_begin_ = (int32_t)({by}.in_cells - {by}.cells)"]
         memories = [f"{{&{self.emitter.page(name)}, sizeof {self.emitter.page(name)}}}" for name in self.memories]
         memories += [f"{{&{name}_by_notes_page_, sizeof {name}_by_notes_page_}}" for name in self.near]
-        return [f"{self.name}given_ gpu_given_ = {{{', '.join(given)}}};",
+        return [*rows, f"{self.name}given_ gpu_given_ = {{{', '.join(given)}}};",
                 *[f"memcpy(gpu_given_.{n}_kinds_, {n}_by_.kinds, sizeof gpu_given_.{n}_kinds_);" for n in self.near],
                 f"const gpu_memory_ gpu_memories_[] = {{{', '.join(memories)}}};",
-                f"const gpu_work_ gpu_work_here_ = {{\"{self.name}\", {str(self.is_apart).lower()}, {self.memory}_count, "
-                f"&gpu_given_, sizeof gpu_given_, gpu_memories_, {len(memories)}, {new}}};"]
+                f"const gpu_work_ gpu_work_here_ = {{\"{self.name}\", {str(self.is_apart).lower()}, {'gpu_rows_.count' if rows else f'{self.memory}_count'}, "
+                f"&gpu_given_, sizeof gpu_given_, gpu_memories_, {len(memories)}, {new}, {str(self.can_again).lower()}}};"]

@@ -16,6 +16,13 @@ function run_plexi(bytes, files, start = "start") {
             here(to, file.length).set(file);
             return file.length;
         },
+        load_after(name, size, to, room, after, each) {         // the numbers behind the first `after` bytes: how many there were, or -1
+            const file = files.get(text(name, size));
+            if (!file || after < 0 || file.length < after) return -1;
+            const many = Math.min(room, Math.floor((file.length - after) / each));
+            here(to, many * each).set(file.subarray(after, after + many * each));
+            return many;
+        },
         save(name, size, from, many) { return files.set(text(name, size), here(from, many).slice()) ? 1 : 0; },
         wrong(kind, line, a, b, c, name, size) {
             const memory_name = text(name, size);

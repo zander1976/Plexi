@@ -545,6 +545,11 @@ def say_values(int from, bool comma) {
     }
 }
 
+def starts_with_bytes(int m) -> bool {
+    c = memories.m.first
+    return columns.c.is_byte
+}
+
 // orcs_update_turn_     This is made for while files run together. Names of our own never end in a _
 def is_in_turn(int start, int length) -> bool {
     found = false
@@ -816,7 +821,20 @@ def write_step() {
         when is_word(o, "load") {
             m = memory_at(a)
             say_value(0)
-            say(" = load(m$")
+            has_after = b < count(words)
+            choose {
+                when has_after {
+                    say(" = load_after(")
+                    say_value(b)
+                    say(", ")
+                    choose {
+                        when starts_with_bytes(m) { say("1, ") }
+                        otherwise { say("4, ") }
+                    }
+                    say("(uint8_t *)m$")
+                }
+                otherwise { say(" = load(m$") }
+            }
             say_word(a)
             say(", &n$")
             say_word(a)

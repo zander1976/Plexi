@@ -39,7 +39,7 @@ to_program() {
     ${CC:-cc} -std=gnu11 -O2 -ffp-contract=off -w "-I$here" "$1" -lm -o "$2"
 }
 
-cat "$root/examples/lexer.plexi" "$here/in_files.plexi" "$here/touching.plexi" "$here/points.plexi" "$here/bits.plexi" "$here/slopes.plexi" "$here/rates.plexi" "$here/picks.plexi" "$here/clock.plexi" "$here/compile.plexi" "$here/stories.plexi" "$here/checks.plexi" "$here/keep.plexi" > "$work/program.plexi"
+cat "$root/examples/lexer.plexi" "$here/in_files.plexi" "$here/touching.plexi" "$here/colors.plexi" "$here/points.plexi" "$here/bits.plexi" "$here/slopes.plexi" "$here/rates.plexi" "$here/picks.plexi" "$here/clock.plexi" "$here/compile.plexi" "$here/stories.plexi" "$here/checks.plexi" "$here/keep.plexi" > "$work/program.plexi"
 slowly "$here/seed/plexi.middle"
 cp "$work/program.middle" "$work/plexi.middle"
 slowly "$here/seed/to_c.middle"

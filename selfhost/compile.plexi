@@ -1460,6 +1460,20 @@ def is_field_of_item(int start, int length) -> bool {
     return found
 }
 
+// where o.number == number: the field is written as o.number somewhere in this find or each, so number alone is the variable
+def is_said_through(int name) -> bool {
+    found = false
+    item = -1
+    in order tokens as one at i { when one.start == my.bare_start and one.kind == kind_name { item = i } }
+    when item > 0 { when is_token(item - 1, "as") {
+        k = item + 1
+        repeat until k >= count(tokens) - 1 or is_token(k, "{") { k = k + 1 }
+        ends = end_of_block(k)
+        count i from item + 1 to ends - 2 { when same_word(i, item) and is_token(i + 1, ".") and not is_token(i - 1, ".") { when same_word(i + 2, name) { found = true } } }
+    } }
+    return found
+}
+
 def item_field_type(int start, int length) -> int {
     g = my.bare_group
     f = field_at(groups.g.type, start, length)
@@ -2018,7 +2032,7 @@ def take_value() {
             got_value()
         }
         when can_be_name() {
-            when is_field_of_item(tokens.t.start, tokens.t.length) and local_at(tokens.t.start, tokens.t.length) >= 0 { wrong("this is both a field and a variable, rename one") }
+            when is_field_of_item(tokens.t.start, tokens.t.length) and local_at(tokens.t.start, tokens.t.length) >= 0 and not is_said_through(t) { wrong("this is both a field and a variable. Give the item a name, and say which one: as it where it.number == number") }
             read_path()
             column = here.column
             number = here.number
@@ -6499,6 +6513,7 @@ def compile(text from, text into) {
     my.version = -1
     my.bound = -1
     unfold_files()
+    add_colors()
     add_points()
     add_bits()
     add_slopes()

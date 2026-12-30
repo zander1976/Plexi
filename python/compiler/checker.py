@@ -42,6 +42,7 @@ class Checker:
 
     def __init__(self, programs, notes=None, errors=None):
         self.programs = programs        # {file: tree.Program}
+        self.layout_names = {str(layout.name) for program in programs.values() for layout in program.layouts}
         self.notes = notes              # a list for what every name is, see note()
         self.errors = errors            # a list too: then a function with a mistake is no reason to stop looking at the others
         self.owners = {}                # memory or function -> the file it belongs to
@@ -103,15 +104,20 @@ class Checker:
                 return f", by {what}" + (f" {shown}" if shown != name else "") + (f" in line {them[full].line}" if getattr(them[full], "line", 0) else "")
         return ", by a layout" if name in self.layouts else ", by a file" if name in self.programs else ""
 
-    @staticmethod
-    def full_name(file, name):
-        """What main has keeps its short name, so a program of one file is nothing special."""
-        return name if file == "main" else f"{file}_{name}"
+    def full_name(self, file, name):
+        """What main has keeps its short name, so a program of one file is nothing special. group in the file chart is chart_group, and if that is the
+        name of a layout it is chart_group_. No name in the source ends with _, so that one is free"""
+        if file == "main":
+            return name
+        full = f"{file}_{name}"
+        return full + "_" if full in self.layout_names else full
 
     def own(self, file, name, line):
         full = self.full_name(file, name)
         if self.own_constant(file, name) or name in TYPES or full in self.programs:
             raise CompileError(line, f"the name '{name}' is already taken{self.taken_by(file, name)}")
+        if file != "main" and full in self.used | TYPES | VALUES:            # group in the file chart is chart_group inside
+            raise CompileError(line, f"'{name}' of {file} is called {full} inside, and that name is already taken{self.taken_by('main', full)}. So rename one of them")
         self.claim(full, line)
         self.owners[full] = file
         self.shown[full] = name if file == "main" else f"{file}.{name}"
@@ -246,7 +252,11 @@ class Checker:
         if self.own_constant(file, constant.name) or constant.name in TYPES or full in self.programs or constant.name in self.programs:
             raise CompileError(constant.line, f"the name '{constant.name}' is already taken{self.taken_by(file, constant.name)}")
         self.claim(full, constant.line)
-        self.constants[full] = self.number(constant.value)
+        if isinstance(constant.value, tree.Call):         # vec3(0.1, 0.1, 0.2)
+            parts = [self.number(a) if isinstance(a, tree.Number) else self.number(tree.Number("-" + a.value.text, a.value.is_float, a.line)) for a in constant.value.args]
+            self.constants[full] = meaning.Make(constant.value.name, [self.fit(p, "float", constant.line) for p in parts], None)
+        else:
+            self.constants[full] = self.number(constant.value)
         self.note(constant.name, "constant", full, self.constants[full].type, True)
 
     def add_function(self, file, function):
@@ -452,6 +462,8 @@ class Checker:
     def fixed_value(self, file, node, kind, line):
         """What is known before the program runs: a Const, or a list of those for a layout."""
         known = self.constant(file, dotted(node.parts), line) if isinstance(node, tree.Path) and len(node.parts) <= 2 else None
+        if isinstance(known, meaning.Make) and known.type == kind:
+            return list(known.args)
         if known:
             return self.fit(known, kind, line)
         if isinstance(node, tree.Number):
@@ -806,6 +818,7 @@ class FunctionChecker:
         self.fixed = set()          # names that cannot be set again
         self.where_group = None     # inside "where", bare names can be fields of this
         self.where_item = None      # the same, for one item that has a name
+        self.said_through = set()   # the fields that are written as item.field in there
         self.mine = None            # inside "each", bare names are fields of this item, and it can change those
         self.kept = None            # in a story: variable -> (type, line)
         self.births = {}            # where each of the locals begins, for who asks what a name is
@@ -1210,6 +1223,7 @@ class FunctionChecker:
         where = None
         if node.where is not None:
             self.where_item = node.item if node.has_bare_fields else None
+            self.said_through = said_through(node)
             where = self.one(node.where, "bool", node.line)
             self.where_item = None
         nearest = self.nearest(node, name, where)
@@ -1259,6 +1273,7 @@ class FunctionChecker:
             self.new_local(node.place, "int", node.line, "number")
         self.fixed = set(self.locals)           # everything from outside is shared by all of them
         self.mine, self.mine_count = item, group.count
+        self.said_through = said_through(node)
         self.mine_memory, self.mine_each = name, []
         self.result.resizes = set()
         where = None if node.where is None else self.one(node.where, "bool", node.line)
@@ -1334,6 +1349,7 @@ class FunctionChecker:
         where = None
         if node.where is not None:
             outer, self.where_item = self.where_item, node.item if node.has_bare_fields else None
+            self.said_through = said_through(node)
             where = self.one(node.where, "bool", node.line)
             self.where_item = outer
         nearest = self.nearest(node, name, where)
@@ -1861,9 +1877,12 @@ class FunctionChecker:
         item_here = self.where_item or (None if self.where_group else self.mine)
         if item_here:
             fields = {f.name for f in self.module.layouts.get(self.locals[item_here], [])}
+        if first in fields and first in self.locals and item_here and first in self.said_through:
+            fields = set()                  # where o.number == number: the field is written as o.number there, so number is the variable
         if first in fields:
             if first in self.locals or self.module.find(self.file, first) in self.module.groups:
-                raise CompileError(node.line, f"'{first}' is both a field and a variable, rename one")
+                raise CompileError(node.line, f"'{first}' is both a field and a variable. Give the item a name, and say which one: as it where it.{first} == {first}" if first in self.locals else
+                                   f"'{first}' is both a field and a variable, rename one")
             if item_here:
                 item = meaning.Local(item_here, self.locals[item_here])
                 self.note_fields(item.type, node.parts)
@@ -1879,6 +1898,11 @@ class FunctionChecker:
             return self.inside(local, node.parts[1:], node.line)
         if len(node.parts) == 1 and self.module.own_constant(self.file, first):
             return self.module.constant(self.file, first, node.line)
+        if isinstance(self.module.own_constant(self.file, first), meaning.Make):          # sky.z
+            return self.inside(self.module.constant(self.file, first, node.line), node.parts[1:], node.line)
+        if len(node.parts) > 2 and first in self.module.programs and isinstance(self.module.constants.get(self.module.full_name(first, node.parts[1])), meaning.Make):
+            known = self.module.constant(self.file, dotted(node.parts[:2]), node.line)           # screen.sky.z
+            return self.inside(known, node.parts[2:], node.line)
         name, rest = self.memory_at(node.parts)
         if name:
             self.can_read(name, node.line)
@@ -1953,6 +1977,12 @@ class FunctionChecker:
 
     def dig(self, kind, path, line):
         return matrix.dig(self.module.layouts, self.locals, kind, path, line)
+
+
+def said_through(node):
+    """number, if it says it.number somewhere in this find, each or in order"""
+    item = getattr(node, "item", None)
+    return {p.parts[1] for p in find_all([node.where, node.body], tree.Path) if item and len(p.parts) > 1 and p.parts[0] == item}
 
 
 def check(programs, notes=None, errors=None):

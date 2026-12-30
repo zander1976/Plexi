@@ -147,6 +147,7 @@ A program is one file, or a folder with a `main.plexi`. `examples/pong` shows ho
 - A function with `->` can be called from anywhere. One that changes memory can only be called from its
   own file, or from main.
 - Layouts are shared by all files. A constant belongs to its file, like memory: `size` is the one of this file, or else the only one there is. If two other files have one, say which: `level.size`.
+- A constant can also be a color or a point made of plain numbers: `constant sky = vec3(0.1, 0.1, 0.2)`, or `vec4`. `sky.z` is one of them.
 
 ## Files run by themselves
 
@@ -237,6 +238,8 @@ There is no thread and no hidden stack. A story that is running is one item in a
 says how many there are, `find drink as it where who == 7` finds one, `remove drink where who == 7` stops it, and
 `save everything` saves it in the middle of a sentence. In `examples/jam`, "wait until all cars have stopped" is
 `count(slide) == 0 and count(drop) == 0`.
+In a `where`, a bare name is the field. If a variable has the same name, give the item a name and say which one:
+`find drink as it where it.who == who`.
 
 - Stories move once a step, in the turn of their file, after its messages. Only that file can begin them.
 - What a story sets stays known in all of it. Each name has one type.

@@ -21,9 +21,9 @@ def listen() {
     when raylib.is_down("left") { cloth.turn_wind(-0.004) }
     when raylib.is_down("right") { cloth.turn_wind(0.004) }
     when raylib.is_pressed("space") { cloth.tie() }
-    when raylib.is_clicked() { cloth.grab(screen.eye(), screen.way_to(raylib.mouse())) }
+    when raylib.is_clicked() { cloth.grab(screen.eye, screen.way_to(raylib.mouse())) }
     choose {
-        when raylib.is_held() { cloth.pull_to(screen.eye(), screen.way_to(raylib.mouse())) }
+        when raylib.is_held() { cloth.pull_to(screen.eye, screen.way_to(raylib.mouse())) }
         otherwise { cloth.let_go() }
     }
 }

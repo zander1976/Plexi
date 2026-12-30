@@ -1,0 +1,216 @@
+// A vec3 or a vec4 as a constant:   constant sky = vec3(0.1, 0.1, 0.2)
+// python/compiler/checker.py knows it as a constant. Here it is words in, words out, before anything else: every `sky` becomes vec3(0.1, 0.1, 0.2), and `sky.z` becomes 0.2.
+// It goes between selfhost/touching.plexi and selfhost/points.plexi.
+
+layout color_kind {
+    int file                                // the word behind `file`, or -1: main
+    int name
+    int opens                               // its (
+    int size                                // 3 or 4
+}
+layout color_now {
+    int file
+    int next                                // where to go on reading
+    int found                               // the last one that color_of found, or -1
+}
+
+memory {
+    colors_known = room for 1000 color_kind
+    colors       = color_now
+}
+
+def is_color_constant(int k) -> bool {      // constant sky = vec3(
+    return is_token(k, "constant") and is_name_token(k + 1) and is_token(k + 2, "=") and (is_token(k + 3, "vec3") or is_token(k + 3, "vec4")) and is_token(k + 4, "(")
+}
+
+// Where the number of this part begins: the minus, or the number itself. -1: there are not so many
+def color_part(int opens, int which) -> int {
+    found = -1
+    c_at = opens + 1
+    count c_k below which + 1 {
+        when c_k == which { found = c_at }
+        when is_token(c_at, "-") { c_at = c_at + 1 }
+        c_at = c_at + 2
+    }
+    return found
+}
+
+def find_colors() {
+    clear colors_known
+    c_file = -1
+    c_deep = 0
+    in order tokens as one at k where one.kind != kind_text {
+        when c_deep == 0 and is_token(k, "file") and is_name_token(k + 1) and not is_token(k + 1, "layout") { c_file = k + 1 }
+        when is_token(k, "{") { c_deep = c_deep + 1 }
+        when is_token(k, "}") { c_deep = c_deep - 1 }
+        when c_deep == 0 and is_color_constant(k) {
+            c_size = 3
+            when is_token(k + 3, "vec4") { c_size = 4 }
+            c_at = k + 5
+            c_good = true
+            count c_i below c_size {
+                when is_token(c_at, "-") { c_at = c_at + 1 }
+                c_kind = tokens.c_at.kind
+                when c_kind != kind_int and c_kind != kind_float { c_good = false }
+                c_at = c_at + 1
+                when c_i < c_size - 1 {
+                    when not is_token(c_at, ",") { c_good = false }
+                    c_at = c_at + 1
+                }
+            }
+            when not is_token(c_at, ")") { c_good = false }
+            choose {
+                when c_good { add color_kind(c_file, k + 1, k + 4, c_size) to colors_known }
+                otherwise { bad("a constant vec3 is made of plain numbers: sky = vec3(0.1, 0.1, 0.2)", one.line) }
+            }
+        }
+    }
+}
+
+// Is this word one of them? In this file, or else the only one there is
+def color_of(int k, int file, bool is_own_only) {
+    colors.found = -1
+    c_many = 0
+    c_other = -1
+    in order colors_known as one at i { when same_word(one.name, k) {
+        choose {
+            when is_same_file(one.file, file) { colors.found = i }
+            otherwise {
+                c_other = i
+                c_many = c_many + 1
+            }
+        }
+    } }
+    when colors.found < 0 and c_many == 1 and not is_own_only { colors.found = c_other }
+}
+
+// In this file somebody else has the same name: a variable, something it is given, a field. Then a constant of another file is not meant
+def is_taken_in_file(int name, int from) -> bool {
+    found = false
+    c_k = from
+    c_deep = 0
+    is_done = false
+    repeat until is_done or c_k >= count(tokens) - 1 {
+        when is_token(c_k, "{") { c_deep = c_deep + 1 }
+        when is_token(c_k, "}") { c_deep = c_deep - 1 }
+        when c_deep == 0 and c_k > from and is_token(c_k, "file") and is_name_token(c_k + 1) and not is_token(c_k + 1, "layout") { is_done = true }
+        when not is_done and is_name_token(c_k) { when same_word(c_k, name) {
+            c_before = c_k - 1
+            when is_token(c_before, ".") or is_token(c_k + 1, "=") or is_token(c_before, "as") or is_token(c_before, "at") or is_token(c_before, "float") or is_token(c_before, "int") or is_token(c_before, "vec3") or is_token(c_before, "vec4") or is_token(c_before, "bool") or is_token(c_before, "byte") { found = true }
+        } }
+        c_k = c_k + 1
+    }
+    return found
+}
+
+def put_color_part(int at, bool is_alone) {
+    when is_alone { put("(") }
+    c_at = at
+    when is_token(c_at, "-") {
+        put("-")
+        c_at = c_at + 1
+    }
+    put_token(c_at)
+    when tokens.c_at.kind == kind_int { put(".0") }
+    when is_alone { put(")") }
+}
+
+// The constant itself, and maybe one of its parts behind it. Then colors.next is where it goes on
+def put_color(int behind, int line) {
+    c_found = colors.found
+    one = colors_known.c_found
+    colors.next = behind
+    choose {
+        when is_token(behind, ".") and is_name_token(behind + 1) {
+            c_which = -1
+            when is_token(behind + 1, "x") { c_which = 0 }
+            when is_token(behind + 1, "y") { c_which = 1 }
+            when is_token(behind + 1, "z") { c_which = 2 }
+            when is_token(behind + 1, "w") and one.size == 4 { c_which = 3 }
+            choose {
+                when c_which < 0 { bad("a vec3 has x, y and z, and a vec4 also w", line) }
+                otherwise {
+                    put_color_part(color_part(one.opens, c_which), true)
+                    colors.next = behind + 2
+                }
+            }
+        }
+        otherwise {
+            choose {
+                when one.size == 4 { put("vec4(") }
+                otherwise { put("vec3(") }
+            }
+            count c_i below one.size {
+                when c_i > 0 { put(", ") }
+                put_color_part(color_part(one.opens, c_i), false)
+            }
+            put(")")
+        }
+    }
+    put_words(line)
+}
+
+def add_colors() {
+    any = false
+    count k below count(tokens) - 5 { when not any { any = is_color_constant(k) } }
+    when any and now.state != failed and count(bad_shape) == 0 {
+        find_colors()
+        when count(bad_shape) == 0 { read_colors() }
+    }
+}
+
+def read_colors() {
+    clear unfolded
+    clear later
+    state = now.state
+    colors.file = -1
+    c_from = 0                                  // where this file begins
+    c_deep = 0
+    k = 0
+    repeat until k >= count(tokens) or count(bad_shape) > 0 {
+        line = tokens.k.line
+        colors.next = k + 1
+        when is_token(k, "{") { c_deep = c_deep + 1 }
+        when is_token(k, "}") { c_deep = c_deep - 1 }
+        when c_deep == 0 and is_token(k, "file") and is_name_token(k + 1) and not is_token(k + 1, "layout") {
+            colors.file = k + 1
+            c_from = k
+        }
+        colors.found = -1
+        when c_deep == 0 and is_color_constant(k) {                 // it is not needed any more
+            colors.next = k + 5
+            repeat until is_token(colors.next, ")") { colors.next = colors.next + 1 }
+            colors.next = colors.next + 1
+            colors.found = -2
+        }
+        when colors.found == -1 and tokens.k.kind != kind_text and is_name_token(k) and not is_token(k - 1, ".") and not is_token(k + 1, "(") {
+            c_file = -2                                             // main.sky, or screen.sky
+            when is_token(k + 1, ".") and is_name_token(k + 2) {
+                when is_token(k, "main") { c_file = -1 }
+                in order tokens as one at i where one.kind != kind_text { when is_token(i, "file") and is_name_token(i + 1) and c_file == -2 { when same_word(i + 1, k) { c_file = i + 1 } } }
+            }
+            choose {
+                when c_file != -2 {
+                    color_of(k + 2, c_file, true)
+                    when colors.found >= 0 { put_color(k + 3, line) }
+                }
+                otherwise {
+                    color_of(k, colors.file, false)
+                    when colors.found >= 0 {
+                        c_found = colors.found
+                        mine = colors_known.c_found
+                        when not is_same_file(mine.file, colors.file) { when is_taken_in_file(k, c_from) { colors.found = -1 } }
+                    }
+                    when colors.found >= 0 { put_color(k + 1, line) }
+                }
+            }
+        }
+        when colors.found == -1 { add tokens.k to later }
+        k = colors.next
+    }
+    now.state = state
+    when count(bad_shape) == 0 {
+        clear tokens
+        in order later as one { add one to tokens }
+    }
+}

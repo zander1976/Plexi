@@ -547,6 +547,13 @@ memory { t = int }
         self.refuses({"def f() { x = 1 +\n }": "line 2: expected a value but found '}'", "def f() { x = 1\n + 2 }": "line 2: expected a value"})
 
 
+def refuses(test, cases, before=""):
+    for code, message in cases.items():
+        with test.subTest(code=code), test.assertRaises(CompileError) as caught:
+            compile_text(before + code, "t")
+        test.assertIn(message, str(caught.exception))
+
+
 class Answers(unittest.TestCase):
     def check(self, code, main, wanted):
         for packing in ("item", "field"):
@@ -1028,6 +1035,60 @@ class Answers(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             done = build_and_run(Path(folder), *compile_text(source, "t"), "t_fill(); t_fill(); printf(\"%g\", t_total());")
         self.assertAlmostEqual(float(done.stdout), 7.574951171875, delta=1e-4)
+
+    def test_a_constant_vec3(self):
+        """constant sky = vec3(0.1, 0.1, 0.2): as a whole, a part of it, from another file, in a table, in memory and on the GPU"""
+        source = {"main": """constant sky = vec3(0.1, -0.5, 2)
+            constant edge = vec4(1, 2, 3, 4)
+            layout ball { vec3 color
+                int n }
+            memory { all = 3 vec3, on gpu
+                balls = room for 4 ball }
+            table kinds of ball { sky, 3
+                vec3(1, 1, 1), 4 }
+            def go() {
+                each all as v at i { v = sky * as_float(i) }
+                add ball(sky, 2) to balls
+            }
+            def answer() -> float {
+                return all.2.y + edge.w + kinds.0.color.z + balls.0.color.x + other.tint.z + other.doubled().x + screen.dark.y
+            }""", "other": """constant tint = vec3(1, -0.0, 3.5)
+            def doubled() -> vec3 { return tint * 2 }
+            def h(float sky) -> float { return sky * 2 }""", "screen": "constant dark = vec4(0, -1, 2.5, 7)"}
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(source, "t"), 't_go(); printf("%g", t_answer());')
+        self.assertEqual(done.stdout, "9.6")
+        refuses(self, {"constant d = vec3(1, 2, x)": "plain numbers", "constant d = vec3(1, 2)": "plain numbers", "constant d = vec3(1, 2, 3)\ndef f() -> float { return d.w }": "no field called 'w'",
+                      "constant d = vec3(1, 2, 3)\ndef f() -> float {\n    d = 2.0\n    return d\n}": "already taken, by a constant"})
+
+    def test_where_number_is_number(self):
+        """A field and a variable with the same name: if the item has a name, it.number is the field and number the variable"""
+        source = """layout orc { int number
+                float life }
+            memory { orcs = room for 9 orc }
+            def go(int number) {
+                count i below 5 { add orc(i, as_float(i) * 10) to orcs }
+                each orcs as o where o.number == number { life = 100 }
+            }
+            def answer(int number) -> float {
+                out = 0.0
+                find orcs as o where o.number == number { out = o.life }
+                in order orcs as o where o.number > number { out = out + o.life + as_float(number) }
+                return out + orcs.3.life
+            }"""
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(source, "t"), 't_go(3); printf("%g", t_answer(3));')
+        self.assertEqual(done.stdout, "243")
+        refuses(self, {"def g(int number) -> float {\n    out = 0.0\n    find orcs as o where number == number { out = o.life }\n    return out\n}": "as it where it.number == number"},
+                     "layout orc { int number\n float life }\nmemory { orcs = room for 9 orc }\n")
+
+    def test_a_function_and_a_layout_with_the_same_name_inside(self):
+        """group in the file chart is chart_group inside, and that can be a layout too"""
+        source = {"main": "layout chart_group { int a }\nmemory { all = 3 chart_group }\ndef go() { all.1.a = 4 }\ndef answer() -> int { return chart.group() + all.1.a }",
+                  "chart": "def group() -> int { return 3 }"}
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(source, "t"), 't_go(); printf("%d", t_answer());')
+        self.assertEqual(done.stdout, "7")
 
     def test_only_some_rows(self):
         """mean(people.age where town == 3): only those rows go to the function. And two times in one line, and what is around it can be anything."""

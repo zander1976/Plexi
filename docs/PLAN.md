@@ -38,7 +38,7 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [x] 18. A bot that plays a level of Quake from beginning to end: eight of the nine
 - [x] 18b. When you die, the level begins again, as in Quake. A bot may stay in the same one while it finds something to do, and then it begins again too. Buttons that you have to shoot, and an axe for when nothing is left. The bot knows both
 - [x] 13l. The lightning gun, and monsters that hit each other. The fish of level 5 wait: LibreQuake has no picture of one yet
-- [ ] 18c. A bot that fights well enough for level 8. It steps aside now, stands still to shoot, and fetches health and shots when it needs them. That gives 43 deaths in 42 levels where it was 53, so not much: it could be luck. In level 8 it gets from 81 monsters down to 7, and then it dies in the hall. It begins there with 25 shots, and who comes from the level before has all guns. Tried (3 runs of each level, 6 of level 8, 25 minutes): rockets, fetching shots before the hall, no axe fights, a step back, shotguns only when near. Level 8 went from 10.8 to 6.8 deaths a run, but it was never finished, and the other levels got worse: 78 deaths and 3 not finished, where it was 48 and none. So the old bot stays. What hurts in level 8: after a death it comes back with the shotgun and 25 shots, and the guns it found stay gone. In Quake you start a level again with what you had when you came in, and level 8 comes after 7 others
+- [ ] 18c. A bot that fights well enough for level 8. It steps aside now, stands still to shoot, and fetches health and shots when it needs them. That gives 43 deaths in 42 levels where it was 53, so not much: it could be luck. In level 8 it gets from 81 monsters down to 7, and then it dies in the hall. It begins there with 25 shots, and who comes from the level before has all guns
 - [ ] 19. Go back in time, for more players over a bad network
 - [ ] 20. Our language in the middle to CUDA. It needs a computer with an NVIDIA card to test it
 - [ ] 21. Neural networks: a bigger model than `examples/writer`, against PyTorch and MLX on the same computer
@@ -90,15 +90,15 @@ What we decided early and what gets in the way now. When an example or a tool is
 - [x] A function for a whole group (`many float all`) was only looked at when somebody used it, so a package could be wrong and nobody knew. `./plexi check` and the editor look at all of them
 - [x] `helth = 3` makes a new variable, and nobody said anything. If nothing looks at it, `./plexi check` and the editor say so now
 - [x] "One answer for each kind in one line", like `each people by town`: looked at again, and no. `examples/survey` says it in four lines that everybody can read, and new grammar has to be better than that
-- [ ] A function `group` in the file `chart` and a layout `chart_group` get the same name inside. The compiler then says that the name is taken, and not by whom
+- [x] A function `group` in the file `chart` and a layout `chart_group` got the same name inside, and the compiler said the name was taken, and not by whom. Now they do not collide, and when another name is taken the error says by whom. Both compilers
 - [ ] The files of `selfhost/` are glued together to one text. A program can be a folder, so this should be one
 - [x] `walk.plexi` took the same steps as Quake in one long function. Now it is a few small questions: `slowed`, `hurried`, `stepping`. What it does is the same, and swimming was easy to add
 - [x] `find_file("progs/dog.mdl", 13)`: who writes a text had to count its letters. Now `count(name)` does. Both compilers
 - [x] `weapons.holds` did not work when `holds` is in memory. It needed a line more, and that line said nothing. Both compilers
 - [ ] In `each`, `me.state` is the new value once you wrote `state = ...`, and only others are how they were. That is in the reference now, but it still made a mistake in Quake. Should it be an error to ask for it then?
 - [ ] `a.(b + 1)` still does not work. Our own compiler reads a path once from left to right, and that is worth keeping
-- [ ] A color cannot be a constant: `constant sky = vec3(0.1, 0.1, 0.2)`. `examples/ride` has ten functions because of that
-- [ ] `where number == number` cannot be said
+- [x] A color could not be a constant. Now `constant sky = vec3(0.1, 0.1, 0.2)` (and `vec4`), and `sky.z` too. `examples/ride`, `pole` and `flag` lost their color functions, and their pictures are the same. Both compilers
+- [x] `where number == number` could not be said. Give the item a name: `as it where it.number == number`, and the bare `number` is the variable. Without one, the error says so. Both compilers
 - [ ] A package cannot use another package that changes its own memory: `tensors` could not ask `json` to read a text, because only main may tell another file to change. A package's own copy of `json`, or memory that is given along, would do
 - [ ] A function cannot get a memory to fill, only one to read (`many float all`). So filling 9 tables from a file is 9 times the same lines in `examples/writer/brain.plexi`
 - [ ] Names of layouts, functions and files are one list for all files: `number` in `tensors` and a layout `number` in `writer`, or a constant `numbers` and `packages/numbers`, cannot both be there

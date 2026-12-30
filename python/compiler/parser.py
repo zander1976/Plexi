@@ -208,9 +208,15 @@ class Parser:
             self.expect(")")
             value = 1 << int(which.text)
             return tree.Constant(name.text, tree.Number(str(value - (1 << 32) if value >> 31 else value), False, name.line), name.line)
+        if self.now.text in ("vec3", "vec4") and self.after.text == "(":   # constant sky = vec3(0.1, 0.1, 0.2)
+            made = self.expression()
+            plain = lambda a: isinstance(a, tree.Number) or isinstance(a, tree.Unary) and a.op == "-" and isinstance(a.value, tree.Number)
+            if not isinstance(made, tree.Call) or len(made.args) != int(made.name[3]) or not all(map(plain, made.args)):
+                raise CompileError(name.line, f"a constant {made.name if isinstance(made, tree.Call) else 'vec3'} is made of plain numbers: {name.text} = vec3(0.1, 0.1, 0.2)")
+            return tree.Constant(name.text, made, name.line)
         sign = "-" if self.accept("-") else ""
         if self.now.kind not in ("int", "float"):
-            raise CompileError(self.now.line, "a constant must be a plain number")
+            raise CompileError(self.now.line, "a constant must be a plain number, or a vec3 or vec4 of plain numbers")
         number = self.atom()
         number.text = sign + number.text
         return tree.Constant(name.text, number, name.line)

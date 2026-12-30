@@ -50,7 +50,7 @@ sh examples/quake/get.sh             fetch the free levels of LibreQuake, and th
 |---|---|
 | `plexi` | the command for everything |
 | `examples/` | the games |
-| `packages/` | what games can use: a window, network, statistics, physics, and so on |
+| `packages/` | what games can use: a window, network, statistics, physics, tables, charts, equations, and so on |
 | `selfhost/` | Plexi written in Plexi: compiler, C writer, WebAssembly writer and the slow machine. `sh selfhost/build.sh` needs no Python |
 | `python/` | the first compiler, and the tools around it. It knows all of the language, and has to become unnecessary |
 | `host/` | the little bit of C and JavaScript between a game and a real computer |

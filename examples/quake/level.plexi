@@ -5,6 +5,8 @@ constant is_air   = -1
 constant is_solid = -2
 constant is_sky   = -6
 
+constant not_on_normal = bit(9)             // there are levels for beginners and for heroes. This is the one in the middle
+
 constant looks_plain = 0
 constant looks_wet   = 1
 constant looks_sky   = 2
@@ -55,7 +57,28 @@ layout model {                              // 0 is the level, and the others ar
     vec3 high
     int  cut
     int  to_walk
-    bool is_there
+    int  to_walk_big                        // for something 64 wide
+    bool is_there                           // you see it
+    bool is_solid                           // you bump into it
+    vec3 shift                              // how far it is from where it was made. Doors and lifts change that
+}
+layout fact {                               // something that stands in the level, as the file says it. The names are in `names`
+    int   name
+    int   name_long
+    vec3  place
+    float turn
+    int   model
+    float speed
+    float wait
+    float lip
+    float height
+    float life
+    float needs                             // how many times, for a counter
+    int   flags
+    int   target                            // who should do something, if this one does
+    int   target_long
+    int   known_as                          // and this is what others call it
+    int   known_long
 }
 
 memory {
@@ -71,7 +94,8 @@ memory {
     lights   = room for 2000000 byte
     models   = room for 256 model
     word     = room for 256 byte
-    kind     = room for 256 byte
+    facts    = room for 2000 fact
+    names    = room for 80000 byte
     begin_at = vec3
     begin_to = float                        // which way you look, in degrees
 }
@@ -248,7 +272,7 @@ def open_models(int base) {
     from = begin_of(base, 14)
     count i below size_of(base, 14) / 64 {
         at = from + i * 64
-        add model(pak.vec_at(at), pak.vec_at(at + 12), pak.int_at(at + 36), pak.int_at(at + 40), i == 0) to models
+        add model(pak.vec_at(at), pak.vec_at(at + 12), pak.int_at(at + 36), pak.int_at(at + 40), pak.int_at(at + 44), i == 0, i == 0, vec3(0, 0, 0)) to models
     }
 }
 
@@ -280,41 +304,74 @@ def after_space(many byte letters, int from) -> int {     // where the next word
     return at + 1
 }
 
+def is_called(fact it, text what) -> bool { return part(names, it.name, it.name_long) == what }
+def begins_with(fact it, text what, int long) -> bool { return it.name_long >= long and part(names, it.name, long) == what }
+def wants_you(fact who, fact it) -> bool {              // is this one the target of that one?
+    return who.target_long > 0 and part(names, who.target, who.target_long) == part(names, it.known_as, it.known_long)
+}
+
 // What stands in the level is text: { "classname" "info_player_start" "origin" "480 -352 88" }
 def open_things(int base) {
+    clear facts
+    clear names
     from = begin_of(base, 0)
     is_word = false
     is_name = true
-    model = 0
-    place = vec3(0, 0, 0)
-    turn = 0.0
     key = 0
+    new = fact
     clear word
-    clear kind
     count i below size_of(base, 0) {
         at = from + i
         letter = pak.bytes.at
         choose {
             when is_word and letter == quote {
                 is_word = false
+                long = count(word)
                 choose {
                     when is_name {
                         key = 0
-                        when part(word, 0, count(word)) == "classname" { key = 1 }
-                        when part(word, 0, count(word)) == "origin" { key = 2 }
-                        when part(word, 0, count(word)) == "angle" { key = 3 }
-                        when part(word, 0, count(word)) == "model" { key = 4 }
+                        when part(word, 0, long) == "classname" { key = 1 }
+                        when part(word, 0, long) == "origin" { key = 2 }
+                        when part(word, 0, long) == "angle" { key = 3 }
+                        when part(word, 0, long) == "model" { key = 4 }
+                        when part(word, 0, long) == "speed" { key = 5 }
+                        when part(word, 0, long) == "wait" { key = 6 }
+                        when part(word, 0, long) == "lip" { key = 7 }
+                        when part(word, 0, long) == "height" { key = 8 }
+                        when part(word, 0, long) == "health" { key = 9 }
+                        when part(word, 0, long) == "spawnflags" { key = 10 }
+                        when part(word, 0, long) == "target" { key = 11 }
+                        when part(word, 0, long) == "targetname" { key = 12 }
+                        when part(word, 0, long) == "count" { key = 13 }
                     }
                     when key == 1 {
-                        clear kind
-                        add part(word, 0, count(word)) to kind
+                        new.name = count(names)
+                        new.name_long = long
+                        add part(word, 0, long) to names
                     }
                     when key == 2 {
                         second = after_space(word, 0)
-                        place = vec3(number_in(word, 0), number_in(word, second), number_in(word, after_space(word, second)))
+                        new.place = vec3(number_in(word, 0), number_in(word, second), number_in(word, after_space(word, second)))
                     }
-                    when key == 3 { turn = number_in(word, 0) }
-                    when key == 4 and word.0 == "*" { model = as_int(number_in(word, 1)) }
+                    when key == 3 { new.turn = number_in(word, 0) }
+                    when key == 4 and long > 1 { when word.0 == "*" { new.model = as_int(number_in(word, 1)) } }
+                    when key == 5 { new.speed = number_in(word, 0) }
+                    when key == 6 { new.wait = number_in(word, 0) }
+                    when key == 7 { new.lip = number_in(word, 0) }
+                    when key == 8 { new.height = number_in(word, 0) }
+                    when key == 9 { new.life = number_in(word, 0) }
+                    when key == 10 { new.flags = as_int(number_in(word, 0)) }
+                    when key == 11 {
+                        new.target = count(names)
+                        new.target_long = long
+                        add part(word, 0, long) to names
+                    }
+                    when key == 12 {
+                        new.known_as = count(names)
+                        new.known_long = long
+                        add part(word, 0, long) to names
+                    }
+                    when key == 13 { new.needs = number_in(word, 0) }
                     otherwise { }
                 }
                 is_name = not is_name
@@ -326,19 +383,28 @@ def open_things(int base) {
             }
             when letter == "{" {
                 is_name = true
-                model = 0
-                place = vec3(0, 0, 0)
-                turn = 0.0
-                clear kind
+                new = fact
             }
-            when letter == "}" {
-                when part(kind, 0, count(kind)) == "info_player_start" {
-                    begin_at = place
-                    begin_to = turn
-                }
-                when model > 0 and count(kind) > 5 { when part(kind, 0, 5) == "func_" { models.model.is_there = true } }
-            }
+            when letter == "}" { when new.name_long > 0 and not (new.flags has not_on_normal) { add new to facts } }
             otherwise { }
         }
+    }
+    in order facts as it {
+        when is_called(it, "info_player_start") {
+            begin_at = it.place
+            begin_to = it.turn
+        }
+        m = it.model
+        when m > 0 and begins_with(it, "func_", 5) {
+            models.m.is_there = true
+            models.m.is_solid = not is_called(it, "func_illusionary")
+        }
+    }
+}
+
+// Doors and lifts say how far they are now
+def shift_models() { in order movers.movers as it {
+        m = it.model
+        models.m.shift = it.now
     }
 }

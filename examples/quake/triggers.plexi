@@ -1,0 +1,81 @@
+// Places that do something when you walk in, and everybody who calls somebody else by name.
+
+layout call { int fact }                    // this one calls its target, in this step
+
+memory {
+    calls    = room for 500 call
+    used     = 2000 bool                    // this one works only once, and that was it
+    counted  = 2000 int
+    goes_to  = vec3                         // where a teleporter sends you
+    turns_to = float
+    is_sent  = bool
+    is_done  = bool                         // you found the way out
+}
+
+def begin() {
+    clear calls
+    each used as it { it = false }
+    each counted as it { it = 0 }
+    is_sent = false
+    is_done = false
+}
+
+def is_called_now(fact who) -> bool {
+    found = false
+    when who.known_long > 0 {
+        in order calls as it {
+            f = it.fact
+            when level.wants_you(level.facts.f, who) { found = true }
+        }
+    }
+    return found
+}
+
+def is_inside(int m, vec3 p) -> bool {
+    low = level.models.m.low
+    high = level.models.m.high
+    return p.x > low.x - 16 and p.x < high.x + 16 and p.y > low.y - 16 and p.y < high.y + 16 and p.z > low.z - 32 and p.z < high.z + 24
+}
+
+def go() {
+    clear calls
+    is_sent = false
+    in order movers.movers as it where fires { add call(it.fact) to calls }
+    in order level.facts as f at i where model > 0 {
+        when level.begins_with(f, "trigger_", 8) and not used.i {
+            when is_inside(f.model, walk.place) {
+                choose {
+                    when level.is_called(f, "trigger_teleport") {
+                        in order level.facts as it {
+                            when level.wants_you(f, it) {
+                                goes_to = it.place
+                                turns_to = it.turn / 360
+                                is_sent = true
+                            }
+                        }
+                    }
+                    when level.is_called(f, "trigger_changelevel") { is_done = true }
+                    otherwise {
+                        add call(i) to calls
+                        when not level.is_called(f, "trigger_multiple") { used.i = true }
+                    }
+                }
+            }
+        }
+    }
+    // Some only pass it on, and one waits until it was called often enough. So the row grows while we go through it
+    k = 0
+    repeat until k >= count(calls) or k > 200 {
+        n = calls.k.fact
+        in order level.facts as f at i where known_long > 0 and model == 0 {
+            when level.wants_you(level.facts.n, f) {
+                when level.is_called(f, "trigger_relay") { add call(i) to calls }
+                when level.is_called(f, "trigger_counter") {
+                    counted.i = counted.i + 1
+                    when as_float(counted.i) == movers.or_else(f.needs, 2) { add call(i) to calls }
+                }
+            }
+        }
+        k = k + 1
+    }
+}

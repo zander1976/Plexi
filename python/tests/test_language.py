@@ -742,6 +742,17 @@ class Answers(unittest.TestCase):
             t_go((text){(const uint8_t *)"/tmp", 4});
             printf("%d", t_letters_count());""", "4 1 4 4 4")
 
+    def test_a_layout_can_have_a_name_that_c_has(self):
+        for word in ("link", "read", "time", "wait", "free", "div"):
+            with self.subTest(word=word):
+                self.check(f"""layout {word} {{ int n }}
+                    layout two {{ {word} one }}
+                    memory {{ all = room for 5 {word} }}
+                    def go() {{ add {word}(3) to all
+                        t = two({word}(4))
+                        add t.one to all }}
+                    def total() -> int {{ return sum(all.n) }}""", 't_go(); printf("%d", t_total());', "7")
+
     def test_many_for_functions(self):
         """A function gets a whole group, or one field of it. In both packings, also through another function, and names never get in each other's way."""
         tools = """def mean(many float all) -> float { expects count(all) > 0

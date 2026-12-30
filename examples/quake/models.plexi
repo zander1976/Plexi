@@ -1,0 +1,97 @@
+// Monsters and weapons are made of triangles. For every moment of a movement the file has all corners again, as 3 bytes each.
+// Those stay in the file as they are: 400,000 corners, and nobody has to unpack them.
+
+constant most_models = 12
+
+layout shape {
+    vec3 size                               // a byte times this, plus that, is a place
+    vec3 from
+    int  skin                               // where it begins in `skins`
+    int  wide
+    int  high
+    int  corners                            // how many
+    int  first                              // the triangles
+    int  triangles
+    int  frame                              // where its first frame is in the file, and how far the next one
+    int  frame_long
+    int  frames
+}
+layout three {                              // corners, and where those are in the skin
+    int a
+    int b
+    int c
+    vec3 u
+    vec3 v
+}
+
+memory {
+    shapes = room for 12 shape
+    threes = room for 8000 three
+    skins  = room for 1000000 byte
+}
+
+// The number of the shape is the number of the breed in monsters. The last one is what you hold
+def start() {
+    clear shapes
+    clear threes
+    clear skins
+    read(pak.find_file("progs/soldier.mdl", 17))
+    read(pak.find_file("progs/dog.mdl", 13))
+    read(pak.find_file("progs/knight.mdl", 16))
+    read(pak.find_file("progs/ogre.mdl", 14))
+    read(pak.find_file("progs/zombie.mdl", 16))
+    read(pak.find_file("progs/demon.mdl", 15))
+    read(pak.find_file("progs/wizard.mdl", 16))
+    read(pak.find_file("progs/shambler.mdl", 18))
+    read(pak.find_file("progs/v_shot.mdl", 16))
+    read(pak.find_file("progs/missile.mdl", 17))
+}
+
+def read(int row) {
+    when row < 0 { stop "a model is not in the file" }
+    at = pak.int_at(row + 56)
+    new = shape
+    new.size = pak.vec_at(at + 8)
+    new.from = pak.vec_at(at + 20)
+    skins_here = pak.int_at(at + 48)
+    new.wide = pak.int_at(at + 52)
+    new.high = pak.int_at(at + 56)
+    new.corners = pak.int_at(at + 60)
+    new.triangles = pak.int_at(at + 64)
+    new.frames = pak.int_at(at + 68)
+    new.first = count(threes)
+    new.skin = count(skins)
+    one_skin = new.wide * new.high
+    add part(pak.bytes, at + 88, one_skin) to skins
+    places = at + 84 + skins_here * (4 + one_skin)              // for each corner: is it on the seam, and where in the skin
+    list = places + new.corners * 12
+    count i below new.triangles {
+        row_at = list + i * 16
+        is_front = pak.int_at(row_at) != 0
+        a = pak.int_at(row_at + 4)
+        b = pak.int_at(row_at + 8)
+        c = pak.int_at(row_at + 12)
+        half = as_float(new.wide) / 2
+        when is_front { half = 0.0 }
+        u = vec3(aside(places + a * 12, half), aside(places + b * 12, half), aside(places + c * 12, half))
+        v = vec3(as_float(pak.int_at(places + a * 12 + 8)), as_float(pak.int_at(places + b * 12 + 8)), as_float(pak.int_at(places + c * 12 + 8)))
+        add three(a, b, c, u, v) to threes
+    }
+    new.frame = list + new.triangles * 16 + 28
+    new.frame_long = 28 + new.corners * 4
+    add new to shapes
+}
+
+def aside(int at, float half) -> float {                        // the back of a skin is on the right half of its picture
+    s = as_float(pak.int_at(at + 4))
+    when pak.int_at(at) != 0 { s = s + half }
+    return s
+}
+
+def corner_at(int which, int frame, int corner) -> vec3 {
+    s = shapes.which
+    at = s.frame + frame * s.frame_long + corner * 4
+    return s.from + vec3(s.size.x * as_float(pak.byte_at(at)), s.size.y * as_float(pak.byte_at(at + 1)), s.size.z * as_float(pak.byte_at(at + 2)))
+}
+
+def skin_at(int at) -> int { return as_int(skins.at) }

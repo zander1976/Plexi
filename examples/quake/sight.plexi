@@ -3,10 +3,48 @@
 constant across = 640
 constant lines  = 400
 constant dots_in_all = 256000
+constant tile = 16                          // the screen in squares. Each one knows which triangles are in it
+constant tiles_across = 40
+constant tiles_down = 25
+
+layout actor {                              // somebody to draw
+    int   shape
+    int   frame
+    vec3  place
+    vec3  ahead                             // which way it looks, and that times its size
+    vec3  left
+    vec3  up
+    float light
+}
+layout one_three {                          // which triangle of whom
+    int whose
+    int piece
+}
+layout flat {                               // a triangle on the screen
+    vec3  x                                 // of its three corners
+    vec3  y
+    vec3  near                              // 1 / how far
+    vec3  u                                 // times near. That is what stays straight on a screen
+    vec3  v
+    float area                              // 0: you do not see it
+    float light
+    int   skin
+    int   wide
+    int   high
+}
+layout link {                               // what is in a tile is a chain: this one, and then that one
+    int flat_one
+    int next
+}
 
 memory {
     screen = 256000 byte, packed by field, on gpu
     middle = int
+    actors = room for 80 actor
+    parts  = room for 40000 one_three, packed by field, on gpu
+    flats  = 40000 flat, packed by item, on gpu
+    chains = 1000 int
+    links  = room for 160000 link
 }
 
 // How much light is here, 0 to 255. Between four numbers of the file, so it goes smoothly
@@ -47,15 +85,192 @@ def sky(picture p, vec3 way, float time) -> int {
     return color
 }
 
-def color_of(vec3 eye, vec3 way, float time, float fine) -> int {
-    seen = ray.look(eye, way)
+// How light is it where somebody stands? As light as the floor below
+def light_below(vec3 place) -> float {
+    seen = ray.look(place, vec3(0, 0, -300))
+    light = 100.0
+    when seen.wall >= 0 {
+        n = seen.wall
+        w = level.walls.n
+        spot = place + vec3(0, 0, -300) * seen.far
+        light = light_at(n, space.along(spot, w.u_way) + w.u_from, space.along(spot, w.v_way) + w.v_from)
+    }
+    return light + 24
+}
+
+// Everybody that could be on the screen
+def cast(vec3 eye, vec3 ahead) {
+    clear actors
+    in order monsters.all as it at i {
+        apart = it.place - eye
+        far = space.along(apart, ahead)
+        when far > -60 and space.length(apart) < 2500 and far > space.length(apart) * 0.4 - 100 and count(actors) < 60 {
+            row = it.breed * 5 + it.does
+            part_done = as_float(rest(main.ticks + i, monsters.think_every)) / as_float(monsters.think_every)
+            t = space.rest_of(it.turn)
+            c = space.cosine(t)
+            s = space.sine(t)
+            add actor(it.breed, monsters.pictures.row.first + it.moment, it.before + (it.place - it.before) * part_done, vec3(c, s, 0), vec3(-s, c, 0), vec3(0, 0, 1), light_below(it.place)) to actors
+        }
+    }
+    in order gun.flying as it {
+        when count(actors) < 78 {
+            way = space.way(it.speed)
+            side = space.way(space.across(vec3(0, 0, 1), way))
+            add actor(9, 0, it.place, way, side, space.across(way, side), 255) to actors
+        }
+    }
+    when walk.life > 0 {
+        right = space.way(space.across(ahead, vec3(0, 0, 1)))
+        up = space.across(right, ahead)
+        frame = 0
+        when gun.kick < 0.42 { frame = 1 + as_int(gun.kick * 14) }
+        add actor(8, frame, eye - up * 1, ahead, -right, up, light_below(eye) + 20) to actors
+    }
+}
+
+// Where a corner is, seen from the eye: x to the right and y down in dots, z how far
+def placed(int who, int corner, vec3 eye, vec3 right, vec3 up, vec3 ahead) -> vec3 {
+    a = actors.who
+    p = models.corner_at(a.shape, a.frame, corner)
+    apart = a.place + a.ahead * p.x + a.left * p.y + a.up * p.z - eye
+    return vec3(space.along(apart, right), space.along(apart, up), space.along(apart, ahead))
+}
+
+def flattened(int who, int which, vec3 eye, vec3 right, vec3 up, vec3 ahead) -> flat {
+    s = actors.who.shape
+    m = models.shapes.s
+    t = models.threes.which
+    a = placed(who, t.a, eye, right, up, ahead)
+    b = placed(who, t.b, eye, right, up, ahead)
+    c = placed(who, t.c, eye, right, up, ahead)
+    out = flat
+    when a.z > 2 and b.z > 2 and c.z > 2 {
+        half = as_float(across) / 2
+        out.near = vec3(1 / a.z, 1 / b.z, 1 / c.z)
+        out.x = vec3(half + a.x * half * out.near.x, half + b.x * half * out.near.y, half + c.x * half * out.near.z)
+        out.y = vec3(as_float(lines) / 2 - a.y * half * out.near.x, as_float(lines) / 2 - b.y * half * out.near.y, as_float(lines) / 2 - c.y * half * out.near.z)
+        area = (out.x.y - out.x.x) * (out.y.z - out.y.x) - (out.x.z - out.x.x) * (out.y.y - out.y.x)
+        when area > 0.01 { out.area = area }                        // the back of a triangle turns the other way
+        out.u = vec3(t.u.x * out.near.x, t.u.y * out.near.y, t.u.z * out.near.z)
+        out.v = vec3(t.v.x * out.near.x, t.v.y * out.near.y, t.v.z * out.near.z)
+        // Light comes a bit from above and from the side, so you see its shape
+        flat_way = space.way(space.across(b - a, c - a))
+        shine = flat_way.y * 0.35 + flat_way.x * 0.2
+        out.light = actors.who.light * (0.85 - shine)
+        out.skin = m.skin
+        out.wide = m.wide
+        out.high = m.high
+    }
+    return out
+}
+
+def least(vec3 v) -> float {
+    n = v.x
+    when v.y < n { n = v.y }
+    when v.z < n { n = v.z }
+    return n
+}
+def most(vec3 v) -> float { return -least(-v) }
+def between(int n, int low, int high) -> int {
+    out = n
+    when n < low { out = low }
+    when n > high { out = high }
+    return out
+}
+
+// First flatten all triangles, all at once. Then every tile gets the list of those that touch it. That goes one by one, and is the only part that does
+def flatten(vec3 eye, vec3 right, vec3 up, vec3 ahead) {
+    clear parts
+    in order actors as a at i {
+        s = a.shape
+        first = models.shapes.s.first
+        count k below models.shapes.s.triangles { when count(parts) < 40000 { add one_three(i, first + k) to parts } }
+    }
+    all = count(parts)
+    each flats as f at i where i < all {
+        n = flattened(parts.i.whose, parts.i.piece, eye, right, up, ahead)
+        x = n.x
+        y = n.y
+        near = n.near
+        u = n.u
+        v = n.v
+        area = n.area
+        light = n.light
+        skin = n.skin
+        wide = n.wide
+        high = n.high
+    }
+    each chains as c { c = -1 }
+    clear links
+    count i below all {
+        when flats.i.area > 0 {
+            f = flats.i
+            left = most_of(least(f.x) / as_float(tile), 0)
+            right_end = least_of(most(f.x) / as_float(tile), as_float(tiles_across - 1))
+            top = most_of(least(f.y) / as_float(tile), 0)
+            end = least_of(most(f.y) / as_float(tile), as_float(tiles_down - 1))
+            when right_end >= 0 and end >= 0 and left < as_float(tiles_across) and top < as_float(tiles_down) {
+                count y from as_int(top) to as_int(end) {
+                    count x from as_int(left) to as_int(right_end) {
+                        at = y * tiles_across + x
+                        when count(links) < 160000 {
+                            add link(i, chains.at) to links
+                            chains.at = count(links) - 1
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+def most_of(float a, float b) -> float {
+    n = a
+    when b > a { n = b }
+    return n
+}
+def least_of(float a, float b) -> float { return -most_of(-a, -b) }
+
+layout painted {
+    int   color
+    float near
+}
+
+// Which of the triangles in this tile is nearest here, and what color has its skin?
+def thing_at(float x, float y, int at, float wall_near) -> painted {
+    best = painted(-1, wall_near)
+    k = chains.at
+    repeat until k < 0 {
+        i = links.k.flat_one
+        k = links.k.next
+        f = flats.i
+        a = ((f.x.y - x) * (f.y.z - y) - (f.x.z - x) * (f.y.y - y)) / f.area
+        b = ((f.x.z - x) * (f.y.x - y) - (f.x.x - x) * (f.y.z - y)) / f.area
+        c = 1 - a - b
+        when a >= 0 and b >= 0 and c >= 0 {
+            near = f.near.x * a + f.near.y * b + f.near.z * c
+            when near > best.near {
+                best.near = near
+                u = between(as_int((f.u.x * a + f.u.y * b + f.u.z * c) / near), 0, f.wide - 1)
+                v = between(as_int((f.v.x * a + f.v.y * b + f.v.z * c) / near), 0, f.high - 1)
+                dot = models.skin_at(f.skin + v * f.wide + u)
+                dark = between(as_int((255 - f.light) / 4), 0, 63)
+                best.color = level.darker_at(dark * 256 + dot)
+            }
+        }
+    }
+    return best
+}
+
+def color_of(hit seen, vec3 eye, vec3 way, float time, float fine) -> int {
     color = 0
     when seen.wall >= 0 {
         which = seen.wall
         w = level.walls.which
         look = w.picture
         p = level.pictures.look
-        place = eye + way * seen.far
+        n = seen.by
+        place = eye + way * seen.far - level.models.n.shift
         u = space.along(place, w.u_way) + w.u_from
         v = space.along(place, w.v_way) + w.v_from
         choose {
@@ -105,14 +320,27 @@ def draw(float time) {
     right = space.way(space.across(ahead, vec3(0, 0, 1)))
     up = space.across(right, ahead)
     fine = 2 / as_float(across)
+    cast(eye, ahead)
+    flatten(eye, right, up, ahead)
     each screen as dot at i {
         x = (as_float(rest(i, across)) + 0.5) * fine - 1
         y = (as_float(lines) / 2 - as_float(i / across) - 0.5) * fine
-        dot = as_byte(color_of(eye, ahead + right * x + up * y, time, fine))
+        way = ahead + right * x + up * y
+        seen = ray.look(eye, way)
+        thing = thing_at(as_float(rest(i, across)) + 0.5, as_float(i / across) + 0.5, i / across / tile * tiles_across + rest(i, across) / tile, 1 / seen.far)
+        color = thing.color
+        when color < 0 { color = color_of(seen, eye, way, time, fine) }
+        dot = as_byte(color)
     }
     seen = ray.look(eye, ahead)
     middle = seen.wall
     raylib.begin(1280, 800, "Quake in Plexi", vec3(0, 0, 0))
     raylib.picture(screen, across, level.colors, vec3(0, 0, 0), 1280)
+    when walk.red > 0 { raylib.box(vec3(0, 0, 0), 1280, 800 * walk.red * 0.12, vec3(0.7, 0.05, 0.02)) }
+    raylib.number(walk.life, vec3(40, 740, 0), 40, vec3(1, 0.75, 0.3))
+    raylib.words("alive", vec3(1130, 720, 0), 18, vec3(0.8, 0.6, 0.3))
+    raylib.number(main.alive, vec3(1190, 740, 0), 40, vec3(1, 0.75, 0.3))
+    raylib.line(vec3(636, 400, 0), vec3(644, 400, 0), 2, vec3(0.9, 0.8, 0.5))
+    raylib.line(vec3(640, 396, 0), vec3(640, 404, 0), 2, vec3(0.9, 0.8, 0.5))
     raylib.show()
 }

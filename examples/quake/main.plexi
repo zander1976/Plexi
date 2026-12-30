@@ -1,13 +1,18 @@
 // A level of Quake, in Plexi. The file is the real thing: the same that Quake itself reads. The levels and pictures are from LibreQuake.
 //
 // First: sh examples/quake/get.sh
-// Arrows or WASD to walk and turn, Q and E to step aside, T and G to look up and down, space to jump, N for the next level.
+// Arrows or WASD to walk and turn, Q and E to step aside, T and G to look up and down, space to jump, F or the mouse to shoot, N for the next level.
 //
 //   main      the clock, and what you press
 //   pak       the one big file with everything in it
 //   level     makes groups of what is in there
 //   ray       from here, that way: what is in between? For seeing
 //   walk      walking, falling and stairs
+//   movers    doors, lifts and buttons
+//   triggers  who calls whom
+//   monsters  what they do, all at once
+//   gun       yours, and what they throw
+//   models    the triangles they are made of
 //   sight     every dot asks a ray for its color
 //
 // How the files look, and how walking feels, comes from the source of Quake: Copyright (C) 1996-1997 Id Software, Inc.
@@ -23,6 +28,7 @@ memory {
     over    = bool
     ticks   = int
     which   = int
+    alive   = int
     score   = int                       // which wall is in the middle of the screen. For the tests
 }
 
@@ -30,13 +36,19 @@ table levels of byte { "start   lq_e0m1 lq_e0m2 lq_e0m3 lq_e0m4 lq_e0m5 lq_e0m6 
 
 def start() {
     pak.open()
+    models.start()
     which = 0
     go_to(0)
 }
 
 def go_to(int number) {
     level.open(number)
+    movers.begin()
+    triggers.begin()
     walk.begin()
+    monsters.begin()
+    gun.begin()
+    level.shift_models()
 }
 
 def update(float dt) {
@@ -50,8 +62,19 @@ def update(float dt) {
     when waiting > 0.1 { waiting = 0.1 }
     repeat until waiting < step {
         ticks = ticks + 1
+        triggers.go()
+        movers.go(step)
+        level.shift_models()
         walk.go(step)
+        gun.go(step)
+        monsters.go(step)
         waiting = waiting - step
+    }
+    alive = 0
+    in order monsters.all as it where life > 0 { alive = alive + 1 }
+    when triggers.is_done {
+        which = rest(which + 1, count(levels) / 8)
+        go_to(which)
     }
     sight.draw(as_float(ticks) * step)
     score = sight.middle

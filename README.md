@@ -36,7 +36,7 @@ You need a C compiler and Python 3.11 or newer. A Mac needs nothing else. On Lin
 ./plexi play examples/village        a village in 3D, and orcs come
 ./plexi play examples/cellar         a dark cellar full of orcs, and seven kegs. Press B and it plays itself
 sh examples/quake/get.sh             fetch the free levels of LibreQuake, and then:
-./plexi play examples/quake          walk through real Quake levels, every dot worked out in Plexi
+./plexi play examples/quake          real Quake levels with doors and monsters, every dot worked out in Plexi
 ./plexi new mygame                   a game of your own
 ./plexi                              everything else
 ```

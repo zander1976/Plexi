@@ -1,0 +1,121 @@
+// Your shotgun, and everything that monsters throw. Whoever is hit asks for it: nobody writes in somebody else's memory.
+
+constant pellets = 6
+
+layout struck {
+    int who
+    int harm
+}
+layout missile {
+    vec3  place
+    vec3  speed
+    float left
+    int   harm
+    bool  falls
+}
+
+memory {
+    hits     = room for 40 struck
+    flying   = room for 200 missile
+    waits    = float                        // until you can shoot again
+    kick     = float                        // how long ago you did
+    is_loud  = bool
+    hurts_you = int                         // in this step
+    shot     = int
+}
+
+def begin() {
+    clear hits
+    clear flying
+    waits = 0.0
+    kick = 1.0
+    is_loud = false
+    hurts_you = 0
+}
+
+def harm_to(int whom) -> int {
+    n = 0
+    in order hits as it where it.who == whom { n = n + it.harm }
+    return n
+}
+
+// The nearest monster on this way, before the wall. -1: nobody
+def who_is_there(vec3 eye, vec3 way) -> int {
+    seen = ray.look(eye, way)
+    best = seen.far
+    found = -1
+    in order monsters.all as it at i where life > 0 {
+        b = it.breed
+        wide = 16.0
+        high = 40.0
+        when monsters.breeds.b.is_big {
+            wide = 32
+            high = 64
+        }
+        low = it.place - vec3(wide, wide, 24)
+        when ray.meets(eye, way, low, it.place + vec3(wide, wide, high), best) {
+            best = space.along(it.place - eye, way) / space.along(way, way)
+            found = i
+        }
+    }
+    return found
+}
+
+def go(float time) {
+    clear hits
+    is_loud = false
+    waits = waits - time
+    kick = kick + time
+    when walk.fires and waits <= 0 and walk.life > 0 {
+        waits = 0.5
+        kick = 0.0
+        is_loud = true
+        shot = shot + 1
+        eye = walk.eye()
+        ahead = walk.ahead()
+        right = space.way(space.across(ahead, vec3(0, 0, 1)))
+        up = space.across(right, ahead)
+        count k below pellets {
+            way = ahead + right * ((luck(shot, k) - 0.5) * 0.08) + up * ((luck(shot, k + 100) - 0.5) * 0.08)
+            who = who_is_there(eye, way)
+            when who >= 0 { add struck(who, 4) to hits }
+        }
+    }
+    hurts_you = 0
+    in order monsters.all as it where throws > 0 and life > 0 {
+        b = it.breed
+        from = it.place + vec3(0, 0, 16)
+        to = walk.place + vec3(0, 0, 8) - from
+        far = space.length(to)
+        choose {
+            when b == monsters.soldier or b == monsters.shambler {              // a bullet or lightning is there at once. Far away it often misses
+                when luck(shot + main.ticks, b) > far / 1100 { hurts_you = hurts_you + 8 }
+            }
+            when count(flying) < 200 {
+                fast = 500.0
+                when b == monsters.ogre or b == monsters.zombie { fast = 600 }
+                new = missile(from, to / far * fast, 5, 9, b != monsters.wizard)
+                when new.falls { new.speed.z = new.speed.z + 400 * far / fast }  // throw it higher, because it falls
+                add new to flying
+            }
+            otherwise { }
+        }
+    }
+    each flying as me {
+        way = me.speed * time
+        seen = ray.look(me.place, way)
+        left = me.left - time
+        when seen.far < 1 { left = -1 }
+        place = me.place + way
+        when me.falls { speed.z = me.speed.z - 800 * time }
+    }
+    in order flying as it where left > 0 {
+        apart = it.place - walk.place
+        when movers.plain(apart.x) < 20 and movers.plain(apart.y) < 20 and movers.plain(apart.z) < 34 { hurts_you = hurts_you + it.harm }
+    }
+    each flying as me {
+        apart = me.place - walk.place
+        when movers.plain(apart.x) < 20 and movers.plain(apart.y) < 20 and movers.plain(apart.z) < 34 { left = -1 }
+    }
+    remove flying where left <= 0
+}

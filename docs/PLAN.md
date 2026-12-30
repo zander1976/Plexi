@@ -17,12 +17,14 @@ What we are working on, in order. Ticked means: built, tested, and saved in git.
 
 Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.md).
 
-- [ ] 13. Real levels of Quake. Reading, drawing on the GPU and walking works: `examples/quake`. To do: doors and lifts, and the contest with triangles on the graphics card
+- [x] 13. Real levels of Quake: `examples/quake`. Walls, light, doors, lifts, monsters and a shotgun, on the GPU
+- [ ] 13b. Sound, things to pick up, more weapons, and monsters that open doors
+- [ ] 13c. Vulkan and DirectX 12, next to Metal, without the game knowing. How is in [GRAPHICS.md](GRAPHICS.md). First: write SPIR-V ourselves
 - [ ] 14. A layout for a *file*: say once how the bytes lie, and read, write and check it without code. Our own formats that go from disk to memory without unpacking
 - [ ] 15. Save, and it runs: only compile the function that changed, to our language in the middle, and let the slow machine take over at once
 - [ ] 16. While it runs there, count what is slow. An AI or `evolve` looks at that, changes how things are packed and where they run, and only then machine code is made
 - [ ] 17. Know what you can see from where, and light that moves
-- [ ] 18. Monsters and weapons, and a bot that tests them
+- [ ] 18. A bot that plays a level of Quake from beginning to end
 - [ ] 19. Go back in time, for more players over a bad network
 - [ ] 20. Our language in the middle to CUDA. It needs a computer with an NVIDIA card to test it
 - [ ] 21. Neural networks: a bigger model than `examples/writer`, against PyTorch and MLX on the same computer

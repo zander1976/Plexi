@@ -1,0 +1,204 @@
+// Doors, lifts and buttons. All three are a piece of the level that is in one of two places, or on its way.
+// Each one looks for itself if somebody is near, or if somebody called its name.
+
+constant is_door   = 0
+constant is_lift   = 1
+constant is_button = 2
+
+constant shut    = 0
+constant opening = 1
+constant open    = 2
+constant closing = 3
+
+constant starts_open = bit(0)
+constant not_linked  = bit(2)
+
+layout mover {
+    int   fact                              // what the file says about it
+    int   model
+    int   kind
+    vec3  first                             // where it is when nothing happens
+    vec3  second
+    vec3  now
+    vec3  moved                             // in this step. Whoever stands on it goes along
+    float speed
+    float wait                              // below 0: it stays there
+    float left
+    int   state
+    int   group                             // doors that touch go together
+    bool  by_hand                           // it opens if you are near. Others wait until they are called
+    bool  fires                             // a button that was just pressed in
+}
+
+memory { movers = room for 200 mover }
+
+def way_of(float turn) -> vec3 {
+    way = vec3(space.cosine(space.rest_of(turn / 360)), space.sine(space.rest_of(turn / 360)), 0)
+    when turn == -1 { way = vec3(0, 0, 1) }
+    when turn == -2 { way = vec3(0, 0, -1) }
+    return way
+}
+
+def or_else(float n, float usual) -> float {
+    out = n
+    when n == 0 { out = usual }
+    return out
+}
+
+def begin() {
+    clear movers
+    in order level.facts as f at i where f.model > 0 {
+        n = f.model
+        size = level.models.n.high - level.models.n.low
+        new = mover
+        new.fact = i
+        new.model = n
+        new.group = count(movers)
+        way = way_of(f.turn)
+        long = space.along(way, size)
+        when long < 0 { long = -long }
+        when long < 0 or way.x < 0 or way.y < 0 { long = space.along(vec3(plain(way.x), plain(way.y), plain(way.z)), size) }
+        is_one = true
+        choose {
+            when level.is_called(f, "func_door") or level.is_called(f, "func_door_secret") {
+                new.kind = is_door
+                new.second = way * (long - or_else(f.lip, 8))
+                new.speed = or_else(f.speed, 100)
+                new.wait = or_else(f.wait, 3)
+                new.by_hand = f.known_long == 0
+                when f.flags has starts_open {
+                    new.first = new.second
+                    new.second = vec3(0, 0, 0)
+                }
+            }
+            when level.is_called(f, "func_plat") {
+                new.kind = is_lift
+                deep = size.z - 8
+                when f.height > 0 { deep = f.height }
+                new.first = vec3(0, 0, -deep)
+                new.speed = or_else(f.speed, 150)
+                new.wait = 3
+                new.by_hand = f.known_long == 0
+                when not new.by_hand {                              // it waits at the top until somebody calls it down
+                    new.second = new.first
+                    new.first = vec3(0, 0, 0)
+                }
+            }
+            when level.is_called(f, "func_button") {
+                new.kind = is_button
+                new.second = way * (long - or_else(f.lip, 4))
+                new.speed = or_else(f.speed, 40)
+                new.wait = or_else(f.wait, 1)
+                new.by_hand = true
+            }
+            otherwise { is_one = false }
+        }
+        new.now = new.first
+        when is_one { add new to movers }
+    }
+    join()
+}
+
+def plain(float x) -> float {
+    out = x
+    when x < 0 { out = -x }
+    return out
+}
+
+def touch(int a, int b) -> bool {
+    m = movers.a.model
+    n = movers.b.model
+    one = level.models.m
+    two = level.models.n
+    return one.low.x <= two.high.x and one.high.x >= two.low.x and one.low.y <= two.high.y and one.high.y >= two.low.y and
+        one.low.z <= two.high.z and one.high.z >= two.low.z
+}
+
+// Doors that touch each other are one door. Everybody takes the lowest number it can see, until nothing changes
+def join() {
+    count again below 8 {
+        count a below count(movers) {
+            count b below count(movers) {
+                when movers.a.kind == is_door and movers.b.kind == is_door and movers.b.group < movers.a.group and touch(a, b) {
+                    f = movers.a.fact
+                    g = movers.b.fact
+                    when not (level.facts.f.flags has not_linked) and not (level.facts.g.flags has not_linked) { movers.a.group = movers.b.group }
+                }
+            }
+        }
+    }
+}
+
+// Is the player close enough to this one to open it?
+def is_near(mover me) -> bool {
+    n = me.model
+    low = level.models.n.low + me.first
+    high = level.models.n.high + me.first
+    wide = 60.0
+    up = 32.0
+    when me.kind == is_button {
+        wide = 20
+        low = level.models.n.low + me.now
+        high = level.models.n.high + me.now
+    }
+    when me.kind == is_lift {
+        wide = 0
+        up = 40
+        high.z = level.models.n.high.z
+    }
+    p = walk.place
+    return p.x > low.x - wide and p.x < high.x + wide and p.y > low.y - wide and p.y < high.y + wide and p.z > low.z - 32 and p.z < high.z + up
+}
+
+def is_asked(int which) -> bool {
+    found = false
+    in order movers as it at i where it.group == which {
+        when it.by_hand and is_near(it) { found = true }
+        f = it.fact
+        when triggers.is_called_now(level.facts.f) { found = true }
+    }
+    return found
+}
+
+def go(float time) {
+    each movers as me at i {
+        asked = is_asked(me.group)
+        is_blocked = walk.stuck_in == me.model
+        doing = me.state
+        rests = me.left - time
+        pressed = false
+        // Something is in the way, so go back
+        when is_blocked and me.state == closing { doing = opening }
+        when is_blocked and me.state == opening { doing = closing }
+        when me.state == shut and asked { doing = opening }
+        when me.state == closing and asked and not is_blocked { doing = opening }
+        when me.state == open {
+            when asked { rests = me.wait }
+            when me.wait >= 0 and rests <= 0 and not asked { doing = closing }
+        }
+        goal = me.now
+        when doing == opening { goal = me.second }
+        when doing == closing { goal = me.first }
+        apart = goal - me.now
+        far = space.length(apart)
+        next = me.now
+        when far > 0 {
+            long = me.speed * time
+            when long > far { long = far }
+            next = me.now + apart / far * long
+        }
+        when far <= me.speed * time {
+            when doing == opening {
+                doing = open
+                rests = me.wait
+                pressed = me.kind == is_button
+            }
+            when doing == closing { doing = shut }
+        }
+        moved = next - me.now
+        now = next
+        state = doing
+        left = rests
+        fires = pressed
+    }
+}

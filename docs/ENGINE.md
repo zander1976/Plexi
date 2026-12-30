@@ -83,6 +83,13 @@ Plexi opens `pak0.pak`, the one file that Quake itself reads, and makes groups o
 - 640 by 400 dots, one frame, on an M4 Max: **10.7 ms on all cores, 0.55 ms on the GPU**, and exactly the same picture. The only difference in the program is `on gpu` behind the memory of the screen.
   Measured once, over 1,200 frames in five levels, while the computer did other things too. It is the time to work out the picture, not to show it.
 - The player walked at random for 40,000 steps through all nine levels, and was never in a wall. The first try was, in one level. Quake has a small push for that, and we needed it too.
-- Not there yet: doors do not open and you walk through them, no monsters, no sound, no lights that flicker, and only Python's compiler can build it.
+- **Doors, lifts, buttons, teleporters and the way out work.** A door looks where you are, and nobody tells it. If you are in between, it goes back. A test stands next to each door and lift in all nine levels.
+- **Monsters**: soldiers, dogs, knights, ogres, zombies, fiends, wizards and shamblers, with the movements from the file. All of them think at once, each sees the others as they were, and they never step over an edge.
+  In Quake they go one after another, and each one that moves changes the world for the next.
+- Their corners stay in the file as they are: 3 bytes each, 400,000 of them. The GPU reads them there. Nothing is unpacked.
+- **The whole game with monsters: 11 ms a frame on all cores, 0.75 ms with the GPU.** The same picture. Measured the same way as above.
+- Not there yet: sound, things to pick up (so you slowly get better by yourself), keys, trains, lights that flicker, other weapons, and monsters do not open doors or hit each other.
+  A death knight looks like a knight, and an enforcer like a soldier. Only Python's compiler can build it.
 
-**What the language was missing:** how long a text is, comparing a whole group with a text, `bytes.(at + 1)`, and a layout that says how a *file* looks. Now every number of the file is asked for by its place.
+**What the language was missing:** how long a text is, comparing a whole group with a text, `bytes.(at + 1)`, giving a whole row a new value inside `each`, and a layout that says how a *file* looks.
+It also found a mistake: a layout with the name `link` did not compile, because C has a function with that name. Nobody should have to know that, so it is repaired. Now every number of the file is asked for by its place.

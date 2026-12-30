@@ -1,0 +1,280 @@
+// Every monster looks at the world as it was, and only changes itself. So all of them think at once.
+// They think 10 times in a second, as in Quake, and the picture shows them on their way.
+
+constant think_every = 7                    // steps
+
+constant stands  = 0
+constant runs    = 1
+constant attacks = 2
+constant hurts   = 3
+constant dies    = 4
+
+layout moves {                              // which pictures of its model belong to what it does
+    int first
+    int long
+}
+layout breed {
+    int   life
+    float fast                              // how far in one thought
+    float reach                             // how close it has to be to hit you
+    int   harm
+    float throws                            // how far it can throw or shoot. 0: it cannot
+    float chance                            // that it does, in one thought
+    bool  is_big
+    bool  flies
+}
+table breeds of breed {
+    soldier  = 30,  11, 0,   0,  900,  0.10, false, false
+    dog      = 25,  20, 80,  10, 0,    0,    false, false
+    knight   = 75,  14, 80,  9,  0,    0,    false, false
+    ogre     = 200, 12, 100, 20, 700,  0.06, true,  false
+    zombie   = 60,  6,  70,  8,  500,  0.05, false, false
+    demon    = 300, 18, 100, 20, 0,    0,    true,  false
+    wizard   = 80,  9,  0,   0,  800,  0.10, false, true
+    shambler = 600, 16, 110, 40, 600,  0.05, true,  false
+}
+// For each breed five rows, in this order: stands, runs, attacks, hurts, dies
+table pictures of moves {
+    soldier_stands  = 0, 8
+    soldier_runs    = 73, 8
+    soldier_attacks = 81, 9
+    soldier_hurts   = 40, 6
+    soldier_dies    = 8, 10
+    dog_stands      = 69, 9
+    dog_runs        = 48, 12
+    dog_attacks     = 0, 8
+    dog_hurts       = 26, 6
+    dog_dies        = 8, 9
+    knight_stands   = 0, 9
+    knight_runs     = 9, 8
+    knight_attacks  = 42, 11
+    knight_hurts    = 28, 3
+    knight_dies     = 76, 10
+    ogre_stands     = 0, 9
+    ogre_runs       = 25, 8
+    ogre_attacks    = 33, 14
+    ogre_hurts      = 67, 5
+    ogre_dies       = 112, 14
+    zombie_stands   = 0, 15
+    zombie_runs     = 34, 18
+    zombie_attacks  = 52, 13
+    zombie_hurts    = 91, 12
+    zombie_dies     = 162, 12
+    demon_stands    = 0, 13
+    demon_runs      = 21, 6
+    demon_attacks   = 54, 15
+    demon_hurts     = 39, 6
+    demon_dies      = 45, 9
+    wizard_stands   = 0, 15
+    wizard_runs     = 15, 14
+    wizard_attacks  = 29, 13
+    wizard_hurts    = 42, 4
+    wizard_dies     = 46, 8
+    shambler_stands = 0, 17
+    shambler_runs   = 29, 6
+    shambler_attacks = 35, 12
+    shambler_hurts  = 77, 6
+    shambler_dies   = 83, 11
+}
+
+layout monster {
+    int   breed
+    vec3  place
+    vec3  before                            // one thought ago. The picture is somewhere in between
+    float turn                              // whole turns
+    int   does
+    int   moment                            // of what it does
+    int   life
+    bool  is_awake
+    int   harm                              // to the player, in this step
+    int   throws                            // in this step: something flies off
+    float falls                             // how fast
+}
+
+memory { all = room for 400 monster }
+
+def breed_of(fact f) -> int {
+    b = -1
+    when level.is_called(f, "monster_army") or level.is_called(f, "monster_enforcer") { b = soldier }
+    when level.is_called(f, "monster_dog") { b = dog }
+    when level.is_called(f, "monster_knight") or level.is_called(f, "monster_hell_knight") { b = knight }
+    when level.is_called(f, "monster_ogre") { b = ogre }
+    when level.is_called(f, "monster_zombie") { b = zombie }
+    when level.is_called(f, "monster_demon1") { b = demon }
+    when level.is_called(f, "monster_wizard") { b = wizard }
+    when level.is_called(f, "monster_shambler") { b = shambler }
+    return b
+}
+
+def begin() {
+    clear all
+    in order level.facts as f {
+        b = breed_of(f)
+        when b >= 0 {
+            new = monster
+            new.breed = b
+            new.place = f.place + vec3(0, 0, 1)
+            new.before = new.place
+            new.turn = space.rest_of(f.turn / 360)
+            new.life = breeds.b.life
+            add new to all
+        }
+    }
+}
+
+// How much of a whole turn is it to look that way? Good to about half a degree, and that is enough for a monster
+def turn_to(vec3 way) -> float {
+    x = movers.plain(way.x)
+    y = movers.plain(way.y)
+    small = x
+    large = y
+    when y < x {
+        small = y
+        large = x
+    }
+    n = small / (large + 0.0001)
+    t = n * (0.125 + 0.04345 * (1 - n))
+    when y > x { t = 0.25 - t }
+    when way.x < 0 { t = 0.5 - t }
+    when way.y < 0 { t = -t }
+    return t
+}
+
+// Would it stand on somebody else there? Walking away from someone is always fine
+def is_taken(vec3 goal, vec3 from, int me, float wide) -> bool {
+    found = false
+    in order all as it at i where life > 0 {
+        b = it.breed
+        close = wide + 16
+        when breeds.b.is_big { close = wide + 32 }
+        apart = it.place - goal
+        old = it.place - from
+        when i != me and movers.plain(apart.x) < close and movers.plain(apart.y) < close and movers.plain(apart.z) < 60 and
+            space.along(apart, apart) < space.along(old, old) { found = true }
+    }
+    apart = walk.place - goal
+    old = walk.place - from
+    when movers.plain(apart.x) < wide + 16 and movers.plain(apart.y) < wide + 16 and movers.plain(apart.z) < 56 and
+        space.along(apart, apart) < space.along(old, old) { found = true }
+    return found
+}
+
+layout try_step {
+    bool is_good
+    vec3 place
+}
+
+// One step on the ground: from a bit higher look down for a floor. Never over an edge. This is SV_movestep of Quake
+def stepped(vec3 from, vec3 way, int me, bool is_big, bool flies) -> try_step {
+    out = try_step(false, from)
+    wide = 16.0
+    when is_big { wide = 32 }
+    choose {
+        when flies {
+            b = walk.bumps(from, way, is_big)
+            out = try_step(b.far == 1, from + way)
+        }
+        otherwise {
+            high = from + way + vec3(0, 0, walk.high_step)
+            b = walk.bumps(high, vec3(0, 0, -2 * walk.high_step), is_big)
+            when b.is_stuck {
+                high = from + way
+                b = walk.bumps(high, vec3(0, 0, -walk.high_step), is_big)
+            }
+            goal = high + vec3(0, 0, -2 * walk.high_step * b.far)
+            floor = ray.look(goal, vec3(0, 0, -60))
+            out = try_step(b.far < 1 and not b.is_stuck and floor.far < 1, goal)
+        }
+    }
+    when out.is_good and is_taken(out.place, from, me, wide) { out.is_good = false }
+    return out
+}
+
+// Straight to the player, and if that does not work, more and more to the side. Left or right first is luck
+def chased(monster it, int me, vec3 goal, float long) -> try_step {
+    b = it.breed
+    toward = turn_to(goal - it.place)
+    side = 1.0
+    when luck(me, main.ticks / 100) < 0.5 { side = -1.0 }
+    out = try_step(false, it.place)
+    count k below 7 {
+        when not out.is_good {
+            by = as_float((k + 1) / 2) * 0.125 * side
+            when rest(k, 2) == 1 { by = -by }
+            turn = space.rest_of(toward + by)
+            way = vec3(space.cosine(turn), space.sine(turn), 0) * long
+            when breeds.b.flies {
+                when goal.z + 20 > it.place.z { way.z = 5 }
+                when goal.z + 60 < it.place.z { way.z = -5 }
+            }
+            out = stepped(it.place, way, me, breeds.b.is_big, breeds.b.flies)
+        }
+    }
+    return out
+}
+
+def go(float time) {
+    each all as me at i {
+        b = me.breed
+        harm = 0
+        throws = 0
+        hit = gun.harm_to(i)
+        life = me.life - hit
+        when hit > 0 { is_awake = true }
+        when me.does != dies and me.life - hit <= 0 {
+            does = dies
+            moment = 0
+        }
+        when me.does != dies and me.life - hit > 0 and hit > 0 and luck(i, main.ticks) < 0.4 {
+            does = hurts
+            moment = 0
+        }
+        when rest(main.ticks + i, think_every) == 0 and hit == 0 {
+            row = me.breed * 5 + me.does
+            long = pictures.row.long
+            before = me.place
+            next = me.moment + 1
+            to = walk.place - me.place
+            far = space.length(to)
+            does_next = me.does
+            eye = me.place + vec3(0, 0, 25)
+            is_seen = false
+            when me.does != dies and walk.life > 0 and far < 1500 { is_seen = ray.sees(eye, walk.place + vec3(0, 0, 20)) }
+            when me.does == stands {
+                look = vec3(space.cosine(me.turn), space.sine(me.turn), 0)
+                when is_seen and (space.along(look, to) > 0 or far < 200) or me.is_awake or (gun.is_loud and far < 700) {
+                    does_next = runs
+                    is_awake = true
+                }
+            }
+            when me.does == runs {
+                step_to = chased(me, i, walk.place, breeds.b.fast)
+                when step_to.is_good {
+                    place = step_to.place
+                    turn = turn_to(step_to.place - me.place)
+                }
+                chance = luck(i, main.ticks + 1)
+                when is_seen and ((far < breeds.b.reach) or (far < breeds.b.throws and chance < breeds.b.chance)) { does_next = attacks }
+                when walk.life <= 0 { does_next = stands }
+            }
+            when me.does == attacks {
+                turn = turn_to(to)
+                when me.moment == long / 2 and is_seen {
+                    choose {
+                        when far < breeds.b.reach + 20 { harm = breeds.b.harm }
+                        when breeds.b.throws > 0 { throws = 1 }
+                        otherwise { }
+                    }
+                }
+            }
+            when next >= long {
+                next = 0
+                when me.does == dies { next = long - 1 }
+                when me.does == attacks or me.does == hurts { does_next = runs }
+            }
+            when does_next != me.does { next = 0 }
+            does = does_next
+            moment = next
+        }
+    }
+}

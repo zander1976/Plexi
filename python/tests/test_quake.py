@@ -1,4 +1,4 @@
-"""./plexi test quake     walk about in a real level: never in a wall, and the same picture on one core, all cores and the GPU.
+"""./plexi test quake     walk about in real levels: never in a wall, doors open, lifts carry you, a bot wins fights, and it is the same on one core, all cores and the GPU.
 
 It needs the levels: sh examples/quake/get.sh. Without them there is nothing to test, and it says so."""
 import os
@@ -14,7 +14,13 @@ from compiler import read_files
 from play import HERE, build
 
 QUAKE = HERE / "examples/quake"
-ROAMS = """def listen() {
+ROAMS = """def visit(vec3 goal) {
+    place = goal
+    speed = vec3(0, 0, 0)
+    life = 100
+}
+
+def listen() {
     now = main.ticks / 40
     wants = vec3(1, 0, 0)
     turning = (luck(now, 5) - 0.5) * 3
@@ -23,13 +29,78 @@ ROAMS = """def listen() {
 }
 
 """
+AIMS = """    best = -1
+    how = 1500.0
+    in order monsters.all as it at i {
+        far = space.length(it.place - place)
+        when far < how and it.does != monsters.dies {
+            when ray.sees(eye(), it.place + vec3(0, 0, 10)) {
+                how = far
+                best = i
+            }
+        }
+    }
+    fires = best >= 0
+    when best >= 0 {
+        to = monsters.all.best.place + vec3(0, 0, 8) - eye()
+        turn = monsters.turn_to(to)
+        tilt = monsters.turn_to(vec3(flat_length(to), to.z, 0))
+        turning = 0
+        tilting = 0
+        wants = vec3(0, 0, 0)
+    }
+}
+
+"""
+# Stand next to each door and lift for a while, then go away
+VISITS = """def update(float dt) {
+    n = frames / 1200
+    frames = frames + 1
+    when n < count(movers.movers) {
+        m = movers.movers.n.model
+        f = movers.movers.n.fact
+        by_hand = movers.movers.n.by_hand and movers.movers.n.speed > 30
+        goal = (level.models.m.low + level.models.m.high) * 0.5 + movers.movers.n.first
+        size = level.models.m.high - level.models.m.low
+        when movers.movers.n.kind != movers.is_lift {                   // next to it, not in it
+            side = 1.0
+            when movers.movers.n.second.x > 0 or movers.movers.n.second.y > 0 { side = -1.0 }       // a button goes away from who pushes it
+            choose {
+                when size.x < size.y { goal.x = goal.x + (size.x / 2 + 19) * side }
+                otherwise { goal.y = goal.y + (size.y / 2 + 19) * side }
+            }
+        }
+        when movers.movers.n.kind == movers.is_lift { goal.z = level.models.m.high.z + movers.movers.n.first.z + 26 }
+        when rest(frames, 1200) >= 700 { goal = vec3(0, 0, 9000) }
+        when rest(frames, 1200) == 1 or movers.movers.n.kind != movers.is_lift or rest(frames, 1200) >= 700 { walk.visit(goal) }
+        when by_hand and rest(frames, 1200) == 1 {
+            asked = asked + 1
+            before = walk.place.z
+            highest = before
+            was_open = 0
+        }
+        when movers.movers.n.state == movers.open and rest(frames, 1200) < 650 { was_open = 1 }
+        when walk.place.z > highest and rest(frames, 1200) < 650 { highest = walk.place.z }
+        when by_hand and rest(frames, 1200) == 650 {
+            opened = opened + was_open
+            when movers.movers.n.kind == movers.is_lift {
+                lifts = lifts + 1
+                when highest > before + 20 { carried = carried + 1 }
+            }
+        }
+        when by_hand and movers.movers.n.wait >= 0 and movers.movers.n.wait < 6 and rest(frames, 1200) == 1199 {
+            should_shut = should_shut + 1
+            when movers.movers.n.state == movers.shut { closed = closed + 1 }
+        }
+    }
+"""
 COUNTS = """def update(float dt) {
     frames = frames + 1
     when rest(frames, LONG) == 0 {
         which = rest(which + 1, count(levels) / 8)
         go_to(which)
     }
-    when not walk.is_free(walk.place) or walk.place.z < -5000 { wrong = wrong + 1 }
+    when (not walk.is_free(walk.place) and walk.stuck_in == 0) or walk.place.z < -5000 { wrong = wrong + 1 }
 """
 
 
@@ -67,6 +138,44 @@ class Quake(unittest.TestCase):
         self.roam(2000)
         self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
         self.assertEqual(self.run_it("walks", 40000)[0], "0")
+
+    def test_doors_and_lifts(self):
+        more = "".join(f"    {name} = int\n" for name in ("frames", "asked", "opened", "lifts", "carried", "should_shut", "closed", "was_open")) + "    before = float\n    highest = float\n"
+        self.change("main", "    ticks   = int\n", "    ticks   = int\n" + more)
+        self.change("main", "def update(float dt) {\n", VISITS)
+        self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
+        self.change("main", "        monsters.go(step)\n", "")
+        self.change("main", "    score = sight.middle\n", "    score = (asked - opened) + (lifts - carried) * 1000 + (should_shut - closed) * 100000 + asked * 10000000\n")
+        self.change("main", "    which = 0\n    go_to(0)\n", "    which = LEVEL\n    go_to(LEVEL)\n")
+        path = self.home / "main.plexi"
+        text = path.read_text()
+        for level in range(9):
+            path.write_text(text.replace("LEVEL", str(level)))
+            with self.subTest(level=level):
+                said = int(self.run_it("doors", 80000)[0])
+                asked, shut, carried, opened = said // 10**7, said // 10**5 % 100, said // 1000 % 100, said % 1000
+                self.assertEqual((shut, carried, opened), (0, 0, 0), f"of {asked}: not shut, not carried, not opened")
+
+    def test_a_fight(self):
+        """Go from monster to monster. First only stand there, and then shoot."""
+        self.change("walk", "    when luck(now, 6) > 0.7 { wants.z = 1 }\n}\n\n", "    when luck(now, 6) > 0.7 { wants.z = 1 }\n" + AIMS)
+        self.change("walk", "    fires = best >= 0\n", "    fires = best >= 0 and rest(main.frames, 600) > 240\n")
+        self.change("main", "    ticks   = int\n", "    ticks   = int\n    frames = int\n    hurt = int\n")
+        self.change("main", "def update(float dt) {\n", """def update(float dt) {
+    n = rest(frames / 600, count(monsters.all))
+    when rest(frames, 600) == 0 {
+        it = monsters.all.n
+        walk.visit(it.place + vec3(space.cosine(it.turn), space.sine(it.turn), 0) * 90 + vec3(0, 0, 4))
+    }
+    when rest(frames, 600) < 240 and walk.life < 100 and walk.life > 0 { hurt = hurt + 1 }
+    frames = frames + 1
+""")
+        self.change("main", "    score = sight.middle\n", "    score = alive * 100000 + hurt\n")
+        self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
+        self.change("main", "    which = 0\n    go_to(0)\n", "    which = 1\n    go_to(1)\n")
+        first, last = (int(self.run_it("fights", frames)[0]) for frames in (5, 32000))
+        self.assertLess(last // 100000, first // 100000 * 2 // 3)       # most that it met are down
+        self.assertGreater(last % 100000, 200)                          # and they do something back
 
     def test_every_way_the_same(self):
         self.roam(20)

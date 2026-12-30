@@ -10,6 +10,7 @@ layout hit {
     float far
     int   wall                              // -1: nothing, or something without a picture
     vec3  normal
+    int   by                                // which model it belongs to
 }
 
 // In which piece is a ray that has come so far, and where does it leave that?
@@ -87,7 +88,7 @@ def wall_near(vec3 place, int top) -> int {
 def through(vec3 eye, vec3 way, int top) -> hit {
     here = piece_at(eye, way, 0, top)
     began = level.what_is(here.piece)
-    found = hit(nothing, -1, vec3(0, 0, 1))
+    found = hit(nothing, -1, vec3(0, 0, 1), 0)
     tries = 0
     is_done = began == level.is_solid and top == 0
     repeat until is_done or here.cut < 0 or tries > 400 {
@@ -145,10 +146,20 @@ def meets(vec3 eye, vec3 way, vec3 low, vec3 high, float far) -> bool {
 def look(vec3 eye, vec3 way) -> hit {
     found = through(eye, way, 0)
     in order level.models as m at i where i > 0 and is_there {
-        when meets(eye, way, m.low, m.high, found.far) {
-            other = through(eye, way, m.cut)
-            when other.far < found.far { found = other }
+        from = eye - m.shift
+        when meets(from, way, m.low, m.high, found.far) {
+            other = through(from, way, m.cut)
+            when other.far < found.far {
+                found = other
+                found.by = i
+            }
         }
     }
     return found
+}
+
+// Can this place see that one? Walls and shut doors are in between or not. Water does not count as a wall
+def sees(vec3 eye, vec3 goal) -> bool {
+    found = look(eye, goal - eye)
+    return found.far >= 1
 }

@@ -1527,6 +1527,25 @@ def outside_signatures(module, library):
             for name, f in module.outside[library].items()]
 
 
+# Functions and types that C has already. A layout with such a name gets an underscore behind it, so nobody has to know this list
+C_HAS = set("""link unlink read write open close pipe dup fork wait sleep usleep pause access sync swab nice alarm select signal kill raise time clock div index
+rindex random srandom rand srand abs labs sin cos tan asin acos atan sinh cosh tanh exp log pow floor ceil round trunc fabs sqrt y0 y1 yn j0 j1 jn gamma remove rename puts gets
+system send recv bind listen accept connect socket shutdown stat free malloc calloc realloc getline truncate brk sbrk chown rmdir encrypt crypt daemon revoke lldiv
+timer_t dev_t mode_t off_t pid_t atoi atof strlen strcpy bsearch qsort getenv tmpfile rewind step advance ffs bcopy bzero bcmp stpcpy strdup getw putw mktemp ctime
+difftime mktime gmtime localtime environ tzname timezone daylight optarg optind""".split())
+
+
+def away_from_c(module, code):
+    names = C_HAS & set(module.layouts)
+    if "index" in names:            # what the C writer calls its own numbers
+        raise CompileError(1, "a layout cannot have the name 'index', the C that comes out needs that one")
+    if not names:
+        return code
+    # Not in texts, not where C calls its own function, and not in a line that asks for a file of C
+    word = re.compile(rf'"(?:[^"\\\n]|\\.)*"|^#include.*$|\b({"|".join(sorted(names))})\b(?!\s*\()', re.M)
+    return word.sub(lambda found: found[0] + "_" if found[1] else found[0], code)
+
+
 def outside_header(module, library):
     """For the C code on the other side. If that is different from what the source says, C does not build it."""
     wanted = {p.type for f in module.outside[library].values() for p in f.params if p.is_many}
@@ -1538,9 +1557,9 @@ def outside_header(module, library):
     matrix_shapes = [f"typedef struct {{ {' '.join(f'{f.type} {f.name};' for f in fields)} }} {name};" for name, fields in matrix.LAYOUTS.items()]
     lines = ["/* Made by the compiler from what the source says is outside. */", "#pragma once", "#include <stdbool.h>",
              "#include <stdint.h>", *matrix_shapes, *shapes, *outside_signatures(module, library), ""]
-    return "\n".join(lines)
+    return away_from_c(module, "\n".join(lines))
 
 
 def emit(module, name, is_live=False, knows_lines=False, reads=False, tapes=False):
     emitter = Emitter(module, name, is_live, knows_lines, reads, tapes)
-    return emitter.header(), emitter.source()
+    return away_from_c(module, emitter.header()), away_from_c(module, emitter.source())

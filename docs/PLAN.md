@@ -43,6 +43,8 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 21. Neural networks: a bigger model than `examples/writer`, against PyTorch and MLX on the same computer
 - [x] 21b. Talk with a real language model: `examples/talker` reads the file of Llama 3.2 (safetensors), its words and its 1.2 billion numbers, and thinks on the GPU. All in Plexi. 300 words in a row are the same as from MLX
 - [x] 21d. One network in five ways: floats of 32 and 16 bits, 8 bits, -1/0/1 and only gates. `examples/five`, and what came out is in IDEAS
+- [x] 21h. Gates that learn with bits and whole numbers only, no floats and no slopes: `examples/five/voting.plexi`. 96.6 percent, and 96.8 with floats
+- [ ] 21i. Who did this before us, and does it work for something harder than digits?
 - [ ] 21e. Make 8 bits as fast as they can be: the processor and the GPU have instructions that multiply and add many small numbers at once
 - [ ] 21f. Who is quicker, the cores or the GPU, is decided too early: `examples/five` stays on the cores where the GPU is 4 times faster
 - [ ] 21g. The language model with -1, 0 and 1 or with gates. Somebody has to teach it like that from the beginning, so first a small one: `examples/writer`
@@ -62,6 +64,8 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 24h. Bode pictures (how it answers slow and quick shaking), and a line that grows while a network learns
 - [ ] 24e. Sums on the GPU
 - [ ] 24d. Numbers with twice the digits (`double` in C). Every number here has about 7 digits, and who works with money or science often needs 15
+- [ ] 25. Bits in memory: `on = 8000 bit` is really one bit each. You write what happens to one, and Plexi does 32 or more at once. In both compilers. If `gates.plexi` does not get much shorter with it, and stay as fast, it was a bad idea
+- [ ] 25b. Whole numbers with a point: `weights = 200704 bits 8/2` has 8 bits, 2 of them before the point. Like the mask of an IP address. The compiler knows the mask, so it costs nothing, and it says so if two do not fit
 - [ ] 23. The paper: what we asked, what we measured, and what did not work
 
 ## Look again

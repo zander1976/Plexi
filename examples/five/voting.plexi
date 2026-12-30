@@ -1,0 +1,216 @@
+// Gates again, but now they also *learn* with bits and whole numbers only. There is no float in here, and no slope.
+//
+// For bits a slope is a question: if this one was the other way around, would the answer be too? For `a and b` that is so for a if b is on. That is a bit itself, so
+// 32 examples ask it at once. From the ten answers it goes back through the layers: for every example a gate hears "flip", or "stay", or nothing.
+//
+// Each of the four answers of a gate has a number: 0 or more says on, less says off. Every example that came by there, and said flip or stay, moves it by 1.
+
+constant words = 10                         // 32 examples in each
+constant batch = 320
+constant strongest = 300                    // so many votes and no more, or a gate could never change its mind again
+constant sure  = 40                         // an example is fine if the right answer has so many gates more than the next one
+
+memory {
+    strong = 128000 int, on gpu             // layers * many * 4
+    truth  = 32000 int, on gpu
+    bits   = 15680 int, on gpu              // words * senses
+    name   = 320 int, on gpu
+    on     = 320000 int, on gpu             // layers * words * many
+    flip   = 320000 int, on gpu
+    stay   = 320000 int, on gpu
+    counts = 3200 int, on gpu               // for each example the votes for the ten answers
+    worst  = 320 int, on gpu                // the wrong answer with the most. -1: this example is fine
+    more   = 100 int, on gpu                // words * 10: which examples want more of this answer
+    fewer  = 100 int, on gpu
+}
+
+def begin() {
+    each strong as x at i {                                 // a gate begins as its left bit, and some of them nearly change their mind
+        x = as_int(luck(i, 5) * as_float(strongest) * 0.5)
+        when rest(i, 4) < 2 { x = -1 - x }
+    }
+    find_truth()
+}
+
+def find_truth() {
+    each truth as x at i {
+        x = 0
+        count k below 4 {
+            q = i * 4 + k
+            when strong.q >= 0 { x = x with bit(k) }
+        }
+    }
+}
+
+def other(int n) -> int { return different_bits(n, -1) }
+
+def answer() {
+    each on as x at i where i < words * gates.many {
+        g = rest(i, gates.many)
+        a = i / gates.many * gates.senses + gates.left.g
+        b = i / gates.many * gates.senses + gates.right.g
+        x = gates.gate(bits.a, bits.b, truth.g)
+    }
+    count l from 1 to gates.layers - 1 {
+        from = l * words * gates.many
+        to = from + words * gates.many
+        each on as x at i where i >= from and i < to {
+            g = l * gates.many + rest(i, gates.many)
+            row = i / gates.many * gates.many - words * gates.many
+            a = row + gates.left.g
+            b = row + gates.right.g
+            x = gates.gate(on.a, on.b, truth.g)
+        }
+    }
+    each counts as x at i {
+        e = i / 10
+        from = ((gates.layers - 1) * words + e / 32) * gates.many + rest(i, 10) * gates.groups
+        k = 0 - rest(e, 32)
+        total = 0
+        count j below gates.groups {
+            a = from + j
+            total = total + both_bits(shifted(on.a, k), 1)
+        }
+        x = total
+    }
+}
+
+def blame() {
+    each worst as x at e {
+        best = -1
+        most = -1
+        count k below 10 {
+            a = e * 10 + k
+            when k != name.e and counts.a > most {
+                most = counts.a
+                best = k
+            }
+        }
+        r = e * 10 + name.e
+        x = best
+        when counts.r - most > sure { x = -1 }
+    }
+    each more as x at i {
+        x = 0
+        count k below 32 {
+            e = i / 10 * 32 + k
+            when worst.e >= 0 and name.e == rest(i, 10) { x = x with bit(k) }
+        }
+    }
+    each fewer as x at i {
+        x = 0
+        count k below 32 {
+            e = i / 10 * 32 + k
+            when worst.e == rest(i, 10) { x = x with bit(k) }
+        }
+    }
+    last = (gates.layers - 1) * words * gates.many
+    each flip as x at i where i >= last {
+        g = rest(i, gates.many)
+        a = (i - last) / gates.many * 10 + g / gates.groups
+        x = both_bits(more.a, other(on.i)) with both_bits(fewer.a, on.i)
+    }
+    each stay as x at i where i >= last {
+        g = rest(i, gates.many)
+        a = (i - last) / gates.many * 10 + g / gates.groups
+        x = both_bits(more.a, on.i) with both_bits(fewer.a, other(on.i))
+    }
+    count back from 2 to gates.layers {
+        l = gates.layers - back
+        from = l * words * gates.many
+        to = from + words * gates.many
+        each flip as x at i where i >= from and i < to { x = asked(i, l, true) }
+        each stay as x at i where i >= from and i < to { x = asked(i, l, false) }
+    }
+}
+
+def all_if(int t, int which) -> int { return gates.all_or_nothing(t, which) }
+
+// What the two gates behind this one ask of it. If one says flip and the other says stay, it hears nothing
+def asked(int i, int l, bool is_flip) -> int {
+    g = (l + 1) * gates.many + rest(i, gates.many)
+    row = i / gates.many * gates.many
+    behind = row + words * gates.many
+    h = gates.left_of.g
+    c = behind + h
+    w = (l + 1) * gates.many + h
+    o = row + gates.right.w
+    t = truth.w
+    b = on.o
+    matters = both_bits(other(b), different_bits(all_if(t, 0), all_if(t, 2))) with both_bits(b, different_bits(all_if(t, 1), all_if(t, 3)))
+    h2 = gates.right_of.g
+    c2 = behind + h2
+    w2 = (l + 1) * gates.many + h2
+    o2 = row + gates.left.w2
+    t2 = truth.w2
+    a = on.o2
+    matters2 = both_bits(other(a), different_bits(all_if(t2, 0), all_if(t2, 1))) with both_bits(a, different_bits(all_if(t2, 2), all_if(t2, 3)))
+    flips = both_bits(flip.c, matters) with both_bits(flip.c2, matters2)
+    stays = both_bits(stay.c, matters) with both_bits(stay.c2, matters2)
+    out = both_bits(flips, other(stays))
+    when not is_flip { out = both_bits(stays, other(flips)) }
+    return out
+}
+
+def vote() {
+    each strong as x at i {
+        w = i / 4
+        l = w / gates.many
+        g = rest(w, gates.many)
+        is_a = rest(i, 4) > 1
+        is_b = rest(i, 2) == 1
+        total = 0
+        count k below words {
+            c = (l * words + k) * gates.many + g
+            a = 0
+            b = 0
+            choose {
+                when l == 0 {
+                    n = k * gates.senses + gates.left.w
+                    m = k * gates.senses + gates.right.w
+                    a = bits.n
+                    b = bits.m
+                }
+                otherwise {
+                    n = ((l - 1) * words + k) * gates.many + gates.left.w
+                    m = ((l - 1) * words + k) * gates.many + gates.right.w
+                    a = on.n
+                    b = on.m
+                }
+            }
+            when not is_a { a = other(a) }
+            when not is_b { b = other(b) }
+            here = both_bits(a, b)
+            total = total + signs.how_many(both_bits(flip.c, here)) - signs.how_many(both_bits(stay.c, here))
+        }
+        choose {
+            when x >= 0 { x = x - total }
+            otherwise { x = x + total }
+        }
+        when x > strongest { x = strongest }
+        when x < -1 - strongest { x = -1 - strongest }
+    }
+}
+
+def learn(int rounds) {
+    in_all = rounds * digits.learned / batch
+    count s below in_all {
+        round = s * batch / digits.learned
+        each name as x at i {
+            p = digits.which(s * batch + i, round)
+            x = as_int(digits.learn_names.p)
+        }
+        each bits as x at i {
+            c = rest(i, gates.senses)
+            x = 0
+            count k below 32 {
+                d = digits.which(s * batch + i / gates.senses * 32 + k, round) * digits.dots + c / 2
+                when gates.inked(as_int(digits.learn_dots.d), rest(c, 2)) { x = x with bit(k) }
+            }
+        }
+        answer()
+        blame()
+        vote()
+        find_truth()
+    }
+}

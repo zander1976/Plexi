@@ -260,6 +260,9 @@ def finish() {
     }
 }
 
+// The same, but the four answers come from votes
+def take_votes() { each truth as x at i { x = voting.truth.i } }
+
 def all_or_nothing(int n, int which) -> int { return 0 - both_bits(shifted(n, 0 - which), 1) }
 def gate(int a, int b, int t) -> int {
     no_a = different_bits(a, -1)

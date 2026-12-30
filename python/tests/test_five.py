@@ -19,7 +19,7 @@ HAS_DIGITS = (FIVE / "mnist/train-images-idx3").exists()
 class Five(unittest.TestCase):
     def test_the_smallest_pieces(self):
         """A gate against its own list of four answers, and counting bits"""
-        source = {name: text for name, text in read_files(FIVE).items() if name in ("gates", "signs", "numbers", "digits", "net")}
+        source = {name: text for name, text in read_files(FIVE).items() if name in ("gates", "signs", "numbers", "digits", "net", "voting")}
         source["main"] = "def one_gate(int a, int b, int t) -> int { return gates.gate(a, b, t) }\ndef bits_of(int n) -> int { return signs.how_many(n) }\ndef start() { }\n"
         machine = vm.Machine(middle.lower(understand(source)), home="/dev/null")
         for t in range(16):
@@ -38,7 +38,7 @@ class Five(unittest.TestCase):
             shutil.copytree(FIVE, home, ignore=shutil.ignore_patterns("mnist"))
             (home / "mnist").symlink_to(FIVE / "mnist")
             main = (home / "main.plexi").read_text()
-            for old, new in (("net.learn(10)", "net.learn(1)"), ("net.learn(20)", "net.learn(1)"), ("gates.learn(40)", "gates.learn(1)")):
+            for old, new in (("net.learn(10)", "net.learn(1)"), ("net.learn(20)", "net.learn(1)"), ("gates.learn(40)", "gates.learn(1)"), ("voting.learn(100)", "voting.learn(3)")):
                 self.assertEqual(main.count(old), 1)
                 main = main.replace(old, new)
             (home / "main.plexi").write_text(main)
@@ -46,11 +46,11 @@ class Five(unittest.TestCase):
                 program = play.build_plain(read_files(home), "five", home / f"built{way}", home, [f"-DPLEXI_GPU={way}"])
                 done = subprocess.run([program], cwd=home, capture_output=True, text=True)
                 found[way] = re.findall(r"^(\S.*?)  +[\d.]+ +[\d.]+ +(\d+) +\d+$", done.stdout, re.M)
-                self.assertGreaterEqual(len(found[way]), 4, done.stdout + done.stderr)
+                self.assertGreaterEqual(len(found[way]), 5, done.stdout + done.stderr)
         for rows in found.values():
             self.assertEqual(rows, found[0])
             right = {name: int(n) for name, n in rows}
-            self.assertGreater(min(right.values()), 9000, right)
+            self.assertGreater(min(right.values()), 8800, right)
             self.assertLess(abs(right["floats of 32 bits"] - right["8 bits, one size for a cell"]), 60, right)
 
 

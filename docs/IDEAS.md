@@ -85,10 +85,28 @@ We tried both on 28 December 2026, outside of the compiler.
 - **Gates learn too.** A gate is four answers, for 00, 01, 10 and 11. While learning those are numbers between 0 and 1, and at the end they are rounded. 32,000 gates know 9677 digits, after 25 seconds of learning. The 375 KB are nearly
   all for who looks at whom, as three ints for each gate. The gates themselves are 16 KB. The idea is from Petersen and others, 2022.
 - Whole numbers add up to the same in any order. So on one core, all cores and the GPU every answer is the same, and nobody has to forbid the compiler anything. With floats that costs speed: it is one reason why the first row is slow.
-- Learning still uses floats, in all five. The steps are so small that they vanish in 8 bits.
+- Learning still uses floats, in all five. The steps are so small that they vanish in 8 bits. But see below.
 - *What is not fair:* the last two are other networks than the first three, and one run each. 16 bits went to code of Apple, that knows the chip better than we do. And 8 bits could be faster: the processor has instructions for exactly this, and we do
   not use them yet.
 - *What it showed about us:* for the first row Plexi picks the cores by itself, and the GPU is 4 times faster. It decides too early.
+
+### And then learning without floats
+Ben's next question: can it learn in bits too? `examples/five/voting.plexi` has the same 32,000 gates with the same wires, and there is no float in it.
+
+- For bits a slope is a question: *if this one was the other way around, would the answer be too?* For `a and b` that is so for a if b is on. That is exact, it is a bit itself, and 32 examples ask it at once.
+- From the ten answers it goes back through the layers. For each example a gate hears "flip", "stay" or nothing. If the two gates behind it do not agree, it hears nothing.
+- Each of the four answers of a gate has a whole number from -301 to 300. Every flip or stay moves it by 1, and its sign is the answer. That is all.
+
+| right of 10,000, with three different wirings | | | | seconds to learn |
+|---|---|---|---|---|
+| learned with floats and slopes, 40 rounds | 9677 | 9686 | 9684 | 25 |
+| learned with votes, 100 rounds | 9663 | 9664 | 9668 | 13 |
+
+- So it is 0.17 percent worse, and a round is five times faster. The two numbers that it needs (300 votes, and 40 gates more to be sure) were picked with 10,000 digits from the learning set. The first tries did look at the real test, and those
+  settings were not used.
+- *Before us:* others learn with bits as well, under the name Boolean logic deep learning. We did not compare with them yet, and do not know if somebody did exactly this. That has to be looked up before it goes in a paper.
+- *What we do not know:* if this still works for something hard. Digits are easy.
+- *What it says about the language:* `gates.plexi` and `voting.plexi` pack bits by hand, and count them by hand. That is what a language should do. See 25 in the plan.
 
 ## Same answer everywhere
 Files that run together see each other as at the start of the step, and messages arrive in a fixed order. So the number of

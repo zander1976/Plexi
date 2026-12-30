@@ -10,6 +10,7 @@
 //   bytes     3. whole numbers of 8 bits, and all weights of a cell share one size
 //   signs     4. only -1, 0 and 1, and cells that are on or off
 //   gates     5. no weights at all, only gates like AND and XOR. That is another network
+//   voting    6. the same gates, but learning is done with bits and whole numbers too
 //
 // The time is for all 10,000 digits together. Weights are counted as they are in memory here.
 
@@ -120,6 +121,22 @@ def start() {
     ms = as_float(page.milliseconds() - begin) / 10
     each scores as x at i { x = as_float(gates.out.i) }
     tell("gates", took, ms, 375)
+
+    begin = page.milliseconds()
+    voting.begin()
+    voting.learn(100)
+    see = see + as_float(voting.strong.0)
+    took = as_float(page.milliseconds() - begin) / 1000
+    gates.take_votes()
+    gates.go()
+    begin = page.milliseconds()
+    count i below 10 {
+        gates.go()
+        see = see + as_float(gates.out.0)
+    }
+    ms = as_float(page.milliseconds() - begin) / 10
+    each scores as x at i { x = as_float(gates.out.i) }
+    tell("gates, learned without floats", took, ms, 375)
     when see != see { stop "that is not a number" }
 }
 

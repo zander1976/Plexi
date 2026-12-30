@@ -279,7 +279,7 @@ layout progress_here {
     int bound                       // -1, or which of `bindings` the memory was that was just named
     int found                       // what make_version made
     int version                     // -1, or the function that has to be written now
-    bool one_by_one
+    int touch                       // of selfhost/touching.plexi: the function that was asked for
     bool is_bare                    // what was just read is a field of the row that this is about
     int each_locals                 // how many names there were when the each began
     bool has_trial                  // everything is read twice
@@ -1745,11 +1745,11 @@ def take_value() {
             group_name()
             g = here.which
             when is_touching and g >= 0 and d >= 0 {
-                do_touch("touch_ask_", g, all.d.row)
-                mates_of(g)
-                g = here.which
+                my.steps = my.steps + 1
+                ask_touch("touch_many_", g, my.steps, all.d.row, -1, -1)
+                push(in_steps, my.steps, 0, 0, 0, type_int)
             }
-            when g >= 0 {
+            when g >= 0 and not is_touching {
                 begin_step(1)
                 say("count ")
                 say_group(g)
@@ -2635,10 +2635,7 @@ def begin_sum() {
     when is_touching {
         choose {
             when outer < 0 { wrong("this is about each of them, so say it for all: bodies.push = sum(shove(bodies, touching bodies))") }
-            otherwise {
-                g = all.outer.group
-                do_touch("touch_ask_", g, all.outer.row)
-            }
+            otherwise { g = all.outer.group }
         }
     }
     when g < 0 { wrong("sum needs many values but this is one") }
@@ -2651,25 +2648,21 @@ def begin_sum() {
         end_row()
     }
     say_register(all.d.row)
-    say("mov 0")
+    choose {
+        when is_touching { say("mov -1") }
+        otherwise { say("mov 0") }
+    }
     end_row()
     all.d.is_touching = is_touching
     choose {
         when is_touching {                                      // the row is the one that touches, and step says which of them that is
-            mates_of(g)
             my.steps = my.steps + 1
             all.d.step = my.steps
             say_register(my.steps)
             say("mov 0")
             end_row()
             put_label(all.d.top)
-            rows_left(all.d.step, here.which, "unless", all.d.end)
-            say_register(all.d.row)
-            say("get ")
-            when here.which >= 0 { say_group(here.which) }
-            say(" %")
-            say_number(all.d.step)
-            end_row()
+            when outer >= 0 { next_mate(g, all.outer.row, all.d.step, all.d.row, all.d.end) }
         }
         otherwise {
             rows_left(all.d.row, g, "unless", all.d.end)
@@ -2757,12 +2750,7 @@ def is_touching_ahead() -> bool {
 }
 
 def asks_touching(int g) {
-    my.one_by_one = false
-    found = is_touching_ahead()
-    when found {
-        do_touch("touch_search_", g, -1)
-        my.one_by_one = true                    // finding the answer writes in memory, and that cannot happen while all rows are busy at once
-    }
+    when is_touching_ahead() { do_touch("touch_search_", g) }
 }
 
 // bodies.speed = bodies.speed * 2 where give > 0
@@ -2778,24 +2766,12 @@ def assign_all() {
     row = all.d.row
     fresh = count(news) + 1
     add kept_new(fresh, g) to news
-    is_slow = my.one_by_one
-    choose {
-        when is_slow {
-            say_register(row)
-            say("mov 0")
-            end_row()
-            put_label(all.d.top)
-            rows_left(row, g, "unless", all.d.end)
-        }
-        otherwise {
-            say_register(row)
-            say("each ")
-            say_group(g)
-            say(" ")
-            say_label(all.d.end)
-            end_row()
-        }
-    }
+    say_register(row)
+    say("each ")
+    say_group(g)
+    say(" ")
+    say_label(all.d.end)
+    end_row()
     get_row(all.d.start, all.d.length, g, row)
     begin = my.at
     when question >= 0 {                        // first the question, because maybe there is no answer for the others
@@ -2836,18 +2812,9 @@ def assign_all() {
         say_aim(k)
         end_row()
     }
-    choose {
-        when is_slow {
-            one_more(row)
-            go(all.d.top)
-            put_label(all.d.end)
-        }
-        otherwise {
-            say("    done ")
-            say_label(all.d.end)
-            end_row()
-        }
-    }
+    say("    done ")
+    say_label(all.d.end)
+    end_row()
     end_rows()
     new_labels(1)
     my.steps = my.steps + 2
@@ -3407,47 +3374,69 @@ def begin_order() {
     }
 }
 
-// touch_ask_balls( ) is one of the functions of selfhost/touching.plexi. With a row, or -1 for nothing
-def do_touch(text job, int g, int row) {
-    when groups.g.file != my.file { wrong("only the file that owns this can ask what touches in it") }
-    f = -1
-    begin = count(source)
-    add job to source
-    add part(source, groups.g.short, groups.g.short_length) to source
-    f = function_in(my.file, begin, count(source) - begin)
-    when f < 0 { wrong("first say how big these are, where they are made: touching by place and half") }
+// touch_search_balls( ) is one of the functions of selfhost/touching.plexi. It finds out who touches whom, for all of them
+def do_touch(text job, int g) {
+    find_touch(job, g)
+    f = my.touch
     when f >= 0 {
-        mates_of(g)
-        when row < 0 { will_resize(here.which) }
+        will_resize(touches_of(g))
         when my.mode == alone { add call_made(my.function, f) to calls }
         say("    call ")
         say_function(f)
-        when row >= 0 {
+        end_row()
+    }
+}
+
+// The memory where it is written down who touches whom
+def touches_of(int g) -> int {
+    found = -1
+    in order groups as one at i where one.file == groups.g.file and one.short_length == groups.g.short_length + 10 {
+        when part(source, one.short, 10) == "touch_few_" and same(one.short + 10, one.short_length - 10, groups.g.short, groups.g.short_length) { found = i }
+    }
+    return found
+}
+
+// Which function that is, for this memory. -1: there is none
+def find_touch(text job, int g) {
+    when groups.g.file != my.file { wrong("only the file that owns this can ask what touches in it") }
+    begin = count(source)
+    add job to source
+    add part(source, groups.g.short, groups.g.short_length) to source
+    my.touch = function_in(my.file, begin, count(source) - begin)
+    when my.touch < 0 { wrong("first say how big these are, where they are made: touching by place and half") }
+}
+
+// %5 = call touch_at_balls %row %k %other      One question about this row. -1 is for what it does not want to know
+def ask_touch(text job, int g, int answer, int row, int k, int other) {
+    find_touch(job, g)
+    f = my.touch
+    when f >= 0 {
+        when my.mode == alone { add call_made(my.function, f) to calls }
+        say_register(answer)
+        say("call ")
+        say_function(f)
+        say(" %")
+        say_number(row)
+        when k >= 0 {
             say(" %")
-            say_number(row)
+            say_number(k)
+            say(" %")
+            say_number(other)
         }
         end_row()
     }
 }
 
-// The memory with the answer: all that touch this row
-def mates_of(int g) {
-    begin = count(source)
-    add "touch_mates_" to source
-    add part(source, groups.g.short, groups.g.short_length) to source
-    here.which = group_in(groups.g.file, begin, count(source) - begin)
-}
-
-// %5 = get touch_mates_balls %4      and goes to the end if there are no more
-def next_mate(int mates, int k, int other, int end) {
-    count_and_go(k, mates, "unless", end)
-    say_register(other)
-    say("get ")
-    say_group(mates)
-    say(" %")
-    say_number(k)
+// The next one that touches this row, after `other`. It goes to the end if there are no more
+def next_mate(int g, int row, int k, int other, int end) {
+    ask_touch("touch_at_", g, other, row, k, other)
+    my.steps = my.steps + 1
+    say_register(my.steps)
+    say("lt %")
+    say_number(other)
+    say(" 0")
     end_row()
-    one_more(k)
+    jump_if(my.steps, end)
 }
 
 // in order touching balls as a at i and b at j { }     each two that touch come once, and the first one is always the lower row
@@ -3457,7 +3446,7 @@ def begin_pairs() {
     group_name()
     g = here.which
     when g >= 0 {
-        do_touch("touch_search_", g, -1)
+        do_touch("touch_search_", g)
         new_labels(4)
         top = my.labels - 3
         more = my.labels - 2
@@ -3472,20 +3461,21 @@ def begin_pairs() {
         end_row()
         put_label(top)
         count_and_go(one, g, "unless", end)
-        do_touch("touch_ask_", g, one)
         say_register(k)
         say("mov 0")
         end_row()
+        say_register(other)
+        say("mov -1")
+        end_row()
         put_label(more)
-        mates_of(g)
-        mates = here.which
-        when mates >= 0 { next_mate(mates, k, other, after) }
+        next_mate(g, one, k, other, after)
+        one_more(k)
         go_if("lt", other, one, more)
         open(block_pairs, top, after, end, more)
         b = my.blocks - 1
         blocks.b.n1 = one
         blocks.b.n2 = g
-        blocks.b.n3 = mates
+        blocks.b.n3 = touches_of(g)                             // asking again would change that
         expect("as")
         count n below 2 {
             row = one

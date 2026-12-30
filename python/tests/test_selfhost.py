@@ -710,6 +710,7 @@ layout thing { vec3 place
 memory {
     flats  = room for 90 thing, packed by field, touching by place and half
     solids = 80 thing, touching by place and half
+    crowd = 300 thing, touching by place and half
     out = room for 90000 byte
 }
 def write(int n) { add n as int to out }
@@ -740,6 +741,19 @@ def start() {
     solids.3 = solids.4
     solids.5.half = vec3(100, 0, 0)
     look()
+    // Each touches about 16 others, and the first 40 stand on one heap: those touch many more
+    each crowd as it at i {
+        wide = 60.0
+        when i < 40 { wide = 9.0 }
+        place = vec3(luck(i, 11) * wide, luck(i, 12) * wide, 0)
+        half = vec3(3 + luck(i, 13), 3 + luck(i, 14), 0)
+        weight = luck(i, 15)
+    }
+    crowd.push = sum(shove(crowd, touching crowd))
+    in order crowd as it { write(as_bits(it.push.x + it.push.y)) }
+    total = 0
+    in order touching crowd as a at i and b at j { total = total + rest(i * 31 + j * 7, 97) }
+    write(total)
     flats.place = flats.place + flats.push * 0.01
     look()
     save out to "out" otherwise { stop "cannot save" }
@@ -1204,7 +1218,7 @@ class SelfHost(unittest.TestCase):
         self.assertEqual(len(self.everywhere({"main": EQUATIONS, "matrix": (selfhost.HERE / "packages/matrix/matrix.plexi").read_text()})), 1600)
 
     def test_who_touches_whom(self):
-        self.assertGreater(len(self.everywhere(TOUCH)), 4000)
+        self.assertGreater(len(self.everywhere(TOUCH)), 5200)
 
     def test_things_that_meet(self):
         """Nearest first, when two things meet, one name for more functions, a dot before a function, and memory that ends"""

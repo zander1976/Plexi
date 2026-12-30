@@ -89,8 +89,19 @@ class Checker:
 
     def claim(self, name, line):
         if name in self.used | TYPES | VALUES | ({"main"} if name == "main" else set()):
-            raise CompileError(line, f"the name '{self.shown.get(name, name)}' is already taken")
+            raise CompileError(line, f"the name '{name}' is already taken{self.taken_by('main', name)}")
         self.used.add(name)
+
+    def taken_by(self, file, name):
+        """Who has this name: ', by memory in level'. Nothing if that is clear, or if we do not know"""
+        full = self.full_name(file, name)
+        shown = str(self.shown.get(full, name))
+        if name in TYPES | VALUES | CALLED:
+            return ": it is a word of Plexi"
+        for them, what in ((self.groups, "memory"), (self.sources, "a function"), (self.constants, "a constant")):
+            if full in them:
+                return f", by {what}" + (f" {shown}" if shown != name else "") + (f" in line {them[full].line}" if getattr(them[full], "line", 0) else "")
+        return ", by a layout" if name in self.layouts else ", by a file" if name in self.programs else ""
 
     @staticmethod
     def full_name(file, name):
@@ -100,7 +111,7 @@ class Checker:
     def own(self, file, name, line):
         full = self.full_name(file, name)
         if self.own_constant(file, name) or name in TYPES or full in self.programs:
-            raise CompileError(line, f"the name '{name}' is already taken")
+            raise CompileError(line, f"the name '{name}' is already taken{self.taken_by(file, name)}")
         self.claim(full, line)
         self.owners[full] = file
         self.shown[full] = name if file == "main" else f"{file}.{name}"
@@ -233,7 +244,7 @@ class Checker:
         full = self.full_name(file, constant.name)
         self.shown.setdefault(full, constant.name)
         if self.own_constant(file, constant.name) or constant.name in TYPES or full in self.programs or constant.name in self.programs:
-            raise CompileError(constant.line, f"the name '{constant.name}' is already taken")
+            raise CompileError(constant.line, f"the name '{constant.name}' is already taken{self.taken_by(file, constant.name)}")
         self.claim(full, constant.line)
         self.constants[full] = self.number(constant.value)
         self.note(constant.name, "constant", full, self.constants[full].type, True)
@@ -293,7 +304,7 @@ class Checker:
 
     def cannot_be_called(self, name, line):
         if name in CALLED or name in self.layouts:
-            raise CompileError(line, f"the name '{name}' is already taken")
+            raise CompileError(line, f"the name '{name}' is already taken{self.taken_by('main', name)}")
 
     def add_outside(self, file):
         for name, line in self.programs[file].uses:
@@ -876,7 +887,8 @@ class FunctionChecker:
     def new_local(self, name, kind, line, what="variable"):
         # A function, a layout or a file is never written like a variable, so those can have the same name.
         if name in self.locals or self.module.own_constant(self.file, name) or name in TYPES - {"text", "byte"} or self.module.find(self.file, name) in self.module.groups:
-            raise CompileError(line, f"the name '{name}' is already taken")
+            who = ", by a variable in this function" if name in self.locals else self.module.taken_by(self.file, name)
+            raise CompileError(line, f"the name '{name}' is already taken{who}")
         self.locals[name] = kind
         self.births[name] = what, name
         self.module.note(name, what, name, kind, True)

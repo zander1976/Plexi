@@ -34,6 +34,14 @@ def read_the_rest(int from) {
     count i from before to count(tokens) - 1 { tokens.i.line = 0 }
 }
 
+constant few     = 12
+constant nobody  = 2000000000                                   // higher than every row
+
+def put_digits(int n) {
+    when n > 9 { add as_byte(48 + rest(n / 10, 10)) to unfolded }
+    add as_byte(48 + rest(n, 10)) to unfolded
+}
+
 def write_shapes() {
     clear unfolded
     put_row("")
@@ -46,6 +54,13 @@ def write_shapes() {
     put_row("layout touch_look { float biggest")
     put_row("float per_unit")
     put_row("bool is_deep }")
+    put_row("layout touch_few { int many")                      // who touches this one: the first twelve, from low to high
+    count k below few {
+        put("int m")
+        put_digits(k)
+        put_row("")
+    }
+    put_row("}")
 }
 
 // How big it is, if two touch along one axis, and in which cell a place is
@@ -67,7 +82,7 @@ def write_helpers() {
 def write_search() {
     put_row("memory {")
     put_row("touch_boxes_@ = room for ^ touch_box, packed by field")
-    put_row("touch_mates_@ = room for ^ int")
+    put_row("touch_few_@ = room for ^ touch_few")
     put_row("touch_cells_@ = 4097 int")
     put_row("touch_how_@ = touch_look")
     put_row("}")
@@ -105,41 +120,65 @@ def write_search() {
     put_row("touch_boxes_@.at.next = touch_cells_@.cell")
     put_row("touch_cells_@.cell = at")
     put_row("}")
+    put_row("touch_meet_@()")
+    put_row("}")
+    put_row("def touch_meet_@() {")
+    put_row("clear touch_few_@")
+    put_row("count k below count(touch_boxes_@) { add touch_few to touch_few_@ }")
+    put_row("each touch_few_@ as few at k {")
+    put_row("found = touch_look_@(k)")
+    put_row("many = found.many")
+    count k below few {
+        put("m")
+        put_digits(k)
+        put(" = found.m")
+        put_digits(k)
+        put_row("")
+    }
+    put_row("}")
     put_row("}")
 }
 
-def write_answer() {
-    put_row("def touch_try_@(int me, int at) {")
+// Everybody looks around at the same moment, and writes down who is there. Nobody has to wait for that
+def write_look() {
+    put_row("def touch_is_@(int me, int at) -> bool {")
     put_row("one = touch_boxes_@.me")
     put_row("other = touch_boxes_@.at")
-    put_row("when at != me and touch_along_@(one.place.x - other.place.x, one.half.x + other.half.x) and touch_along_@(one.place.y - other.place.y, one.half.y + other.half.y) and touch_along_@(one.place.z - other.place.z, one.half.z + other.half.z) {")
-    put_row("spot = count(touch_mates_@)")
-    put_row("add at to touch_mates_@")
-    put_row("is_right = false")
-    put_row("repeat until is_right {")
-    put_row("is_right = true")
-    put_row("before = spot - 1")
-    put_row("when before >= 0 { when touch_mates_@.before > at {")
-    put_row("touch_mates_@.spot = touch_mates_@.before")
-    put_row("spot = before")
-    put_row("is_right = false")
-    put_row("} }")
+    put_row("return at != me and touch_along_@(one.place.x - other.place.x, one.half.x + other.half.x) and touch_along_@(one.place.y - other.place.y, one.half.y + other.half.y) and touch_along_@(one.place.z - other.place.z, one.half.z + other.half.z)")
     put_row("}")
-    put_row("touch_mates_@.spot = at")
-    put_row("}")
-    put_row("}")
-    put_row("def touch_walk_@(int me, int cell) {")
+    put_row("def touch_put_@(touch_few few, int at) -> touch_few {")        // it pushes the higher ones to the right
+    put_row("few.many = few.many + 1")
+    count k below few {
+        put("when at < few.m")
+        put_digits(k)
+        put_row(" {")
+        put("high = few.m")
+        put_digits(k)
+        put_row("")
+        put("few.m")
+        put_digits(k)
+        put_row(" = at")
+        put_row("at = high")
+        put_row("}")
+    }
+    put_row("return few }")
+    put_row("def touch_walk_@(touch_few few, int me, int cell) -> touch_few {")
     put_row("at = touch_cells_@.cell")
     put_row("repeat until at < 0 {")
-    put_row("touch_try_@(me, at)")
+    put_row("when touch_is_@(me, at) { few = touch_put_@(few, at) }")
     put_row("at = touch_boxes_@.at.next")
     put_row("}")
-    put_row("}")
-    put_row("def touch_ask_@(int me) {")
-    put_row("clear touch_mates_@")
+    put_row("return few }")
+    put_row("def touch_look_@(int me) -> touch_few {")
+    put_row("few = touch_few")
+    count k below few {
+        put("few.m")
+        put_digits(k)
+        put_row(" = 2000000000")
+    }
     put_row("mine = touch_boxes_@.me")
     put_row("choose {")
-    put_row("when mine.cell == 4096 { count at below count(touch_boxes_@) { touch_try_@(me, at) } }")
+    put_row("when mine.cell == 4096 { count at below count(touch_boxes_@) { when touch_is_@(me, at) { few = touch_put_@(few, at) } } }")
     put_row("otherwise {")
     put_row("x = as_int(mine.place.x * touch_how_@.per_unit)")
     put_row("y = as_int(mine.place.y * touch_how_@.per_unit)")
@@ -147,12 +186,63 @@ def write_answer() {
     put_row("deep = 0")
     put_row("when touch_how_@.is_deep { deep = 1 }")
     put_row("count a from -1 to 1 { count b from -1 to 1 { count c from 0 - deep to deep {")
-    put_row("touch_walk_@(me, touch_cell_@(x + a, y + b, z + c, touch_how_@.is_deep))")
+    put_row("few = touch_walk_@(few, me, touch_cell_@(x + a, y + b, z + c, touch_how_@.is_deep))")
     put_row("} } }")
-    put_row("touch_walk_@(me, 4096)")
+    put_row("few = touch_walk_@(few, me, 4096)")
     put_row("}")
     put_row("}")
+    put_row("return few }")
+}
+
+// The next one after the first twelve. Who touches that many is rare: a floor, or somebody in a crowd. It looks around once more for each of them,
+// or goes through all of them when that is less work
+def write_answer() {
+    put_row("def touch_lowest_@(int best, int me, int cell, int last) -> int {")
+    put_row("at = touch_cells_@.cell")
+    put_row("repeat until at < 0 or at >= best {")                              // in a cell they go from low to high
+    put_row("when at > last { when touch_is_@(me, at) { best = at } }")
+    put_row("at = touch_boxes_@.at.next")
     put_row("}")
+    put_row("return best }")
+    put_row("def touch_after_@(int me, int last) -> int {")
+    put_row("best = 2000000000")
+    put_row("mine = touch_boxes_@.me")
+    put_row("choose {")
+    put_row("when mine.cell == 4096 or touch_few_@.me.many * 8 > count(touch_boxes_@) {")
+    put_row("at = last + 1")
+    put_row("repeat until at >= count(touch_boxes_@) or best < 2000000000 {")
+    put_row("when touch_is_@(me, at) { best = at }")
+    put_row("at = at + 1")
+    put_row("}")
+    put_row("}")
+    put_row("otherwise {")
+    put_row("x = as_int(mine.place.x * touch_how_@.per_unit)")
+    put_row("y = as_int(mine.place.y * touch_how_@.per_unit)")
+    put_row("z = as_int(mine.place.z * touch_how_@.per_unit)")
+    put_row("deep = 0")
+    put_row("when touch_how_@.is_deep { deep = 1 }")
+    put_row("count a from -1 to 1 { count b from -1 to 1 { count c from 0 - deep to deep {")
+    put_row("best = touch_lowest_@(best, me, touch_cell_@(x + a, y + b, z + c, touch_how_@.is_deep), last)")
+    put_row("} } }")
+    put_row("best = touch_lowest_@(best, me, 4096, last)")
+    put_row("}")
+    put_row("}")
+    put_row("return best }")
+    put_row("def touch_many_@(int me) -> int { return touch_few_@.me.many }")
+    // The k-th one that touches `me`. `last` is the one before it. -1: there are no more
+    put_row("def touch_at_@(int me, int k, int last) -> int {")
+    put_row("found = -1")
+    put_row("when k < touch_few_@.me.many { choose {")
+    count k below few {
+        put("when k == ")
+        put_digits(k)
+        put(" { found = touch_few_@.me.m")
+        put_digits(k)
+        put_row(" }")
+    }
+    put_row("otherwise { found = touch_after_@(me, last) }")
+    put_row("} }")
+    put_row("return found }")
 }
 
 def add_touching() {
@@ -183,6 +273,7 @@ def add_touching() {
                 }
                 write_helpers()
                 write_search()
+                write_look()
                 write_answer()
                 most = line + 2
                 when is_token(most, "room") { most = most + 2 }

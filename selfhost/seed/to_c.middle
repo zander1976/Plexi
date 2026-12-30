@@ -6223,47 +6223,89 @@ def write_doors "write_doors" (has_start) -> () in main
     if %36 go L2
     L4:
   @1764
+    %37 = mov 0
+    %38 = count memories
+    %39 = lt %37 %38
+    unless %39 go L9
+    L7:
+    one.start = get memories.start %37
+    one.length = get memories.length %37
+    one.first = get memories.first %37
+    one.columns = get memories.columns %37
+    one.room_start = get memories.room_start %37
+    one.room_length = get memories.room_length %37
+    one.by_field = get memories.by_field %37
+    one.is_room = get memories.is_room %37
+    one.begins = get memories.begins %37
+    one.begins_length = get memories.begins_length %37
+    one.given = get memories.given %37
+    one.given_many = get memories.given_many %37
+    one.is_gpu = get memories.is_gpu %37
+    %40 %41 = part source one.start one.length
+    %42 %43 = words "boxes"
+    %44 = sametext %40 %41 %42 %43
+    unless %44 go L8
+  @1765
+    %45 %46 = words "#include "
+    call say %45 %46
+  @1766
+    append out 34
+  @1767
+    %47 %48 = words "window.h"
+    call say %47 %48
+  @1768
+    append out 34
+  @1769
+    call end_row
+  @1770
+    L8:
+    %37 = add %37 1
+    %49 = count memories
+    %50 = lt %37 %49
+    if %50 go L7
+    L9:
+  @1771
     ret
 
 def start "start" () -> () in main
-  @1767
+  @1774
     %1 %2 = words "program.middle"
     piece text %1 %2
     %3 = load source
     if %3 go L1
     stop "there is no program.middle"
     L1:
-  @1768
+  @1775
     %4 %5 = words "#include "
     call say %4 %5
-  @1769
+  @1776
     append out 34
-  @1770
+  @1777
     %6 %7 = words "runtime.h"
     call say %6 %7
-  @1771
-    append out 34
-  @1772
-    call end_row
-  @1773
-    has_start = mov 0
-  @1774
-    has_update = mov 0
-  @1775
-    needs_cores = mov 0
-  @1776
-    small_is_zero = mov 0
-  @1777
-    put there.kernel 0 -1
   @1778
+    append out 34
+  @1779
+    call end_row
+  @1780
+    has_start = mov 0
+  @1781
+    has_update = mov 0
+  @1782
+    needs_cores = mov 0
+  @1783
+    small_is_zero = mov 0
+  @1784
+    put there.kernel 0 -1
+  @1785
     L2:
     %8 = get now.at 0
     %9 = count source
     %10 = le %9 %8
     if %10 go L3
-  @1779
+  @1786
     call read_line
-  @1780
+  @1787
     %11 %12 = words "outside"
     %13 = call is_word 0 %11 %12
     %14 = mov %13
@@ -6275,13 +6317,13 @@ def start "start" () -> () in main
     unless %14 go L5
     call read_outside
     L5:
-  @1781
+  @1788
     %17 %18 = words "memory"
     %19 = call is_word 0 %17 %18
     unless %19 go L6
     call read_memory
     L6:
-  @1782
+  @1789
     %20 %21 = words "middle"
     %22 = call is_word 0 %20 %21
     %23 = mov %22
@@ -6293,11 +6335,11 @@ def start "start" () -> () in main
     unless %23 go L8
     small_is_zero = mov 1
     L8:
-  @1783
+  @1790
     %26 %27 = words "def"
     %28 = call is_word 0 %26 %27
     unless %28 go L9
-  @1784
+  @1791
     %29 %30 = words "update"
     %31 = call is_word 1 %29 %30
     unless %31 go L10
@@ -6305,27 +6347,27 @@ def start "start" () -> () in main
     %34 = call is_word 3 %32 %33
     has_update = mov %34
     L10:
-  @1785
+  @1792
     %35 %36 = words "start"
     %37 = call is_word 1 %35 %36
     unless %37 go L11
     has_start = mov 1
     L11:
-  @1786
+  @1793
     L9:
-  @1787
+  @1794
     %38 = call is_turn 1
     unless %38 go L12
     needs_cores = mov 1
     L12:
-  @1788
+  @1795
     go L2
     L3:
-  @1789
+  @1796
     call write_outsides
-  @1790
+  @1797
     call find_kernels
-  @1791
+  @1798
     %39 = mov 0
     %41 = count units
     %40 = mov %41
@@ -6341,69 +6383,69 @@ def start "start" () -> () in main
     %44 = lt %39 %40
     if %44 go L13
     L14:
-  @1792
+  @1799
     unless needs_cores go L16
-  @1793
+  @1800
     unless small_is_zero go L17
-  @1794
+  @1801
     %45 %46 = words "#define SMALL_IS_ZERO_"
     call say %45 %46
-  @1795
+  @1802
     call end_row
-  @1796
+  @1803
     L17:
-  @1797
+  @1804
     %47 %48 = words "#include "
     call say %47 %48
-  @1798
+  @1805
     append out 34
-  @1799
+  @1806
     %49 %50 = words "cores.h"
     call say %49 %50
-  @1800
+  @1807
     append out 34
-  @1801
+  @1808
     call end_row
-  @1802
+  @1809
     L16:
-  @1803
+  @1810
     put now.at 0 0
-  @1804
+  @1811
     L18:
     %51 = get now.at 0
     %52 = count source
     %53 = le %52 %51
     if %53 go L19
-  @1805
+  @1812
     call read_line
-  @1806
+  @1813
     %54 %55 = words "def"
     %56 = call is_word 0 %54 %55
     unless %56 go L20
     call say_head 1
     L20:
-  @1807
+  @1814
     go L18
     L19:
-  @1808
+  @1815
     %57 = count shares
     %58 = lt 0 %57
     unless %58 go L21
-  @1809
+  @1816
     %59 %60 = words "#include "
     call say %59 %60
-  @1810
+  @1817
     append out 34
-  @1811
+  @1818
     %61 %62 = words "trips.h"
     call say %61 %62
-  @1812
+  @1819
     append out 34
-  @1813
+  @1820
     call end_row
-  @1814
+  @1821
     L21:
-  @1815
+  @1822
     %63 = mov 0
     %65 = count memories
     %64 = mov %65
@@ -6416,47 +6458,47 @@ def start "start" () -> () in main
     %67 = lt %63 %64
     if %67 go L22
     L23:
-  @1816
+  @1823
     call write_shares
-  @1817
+  @1824
     put now.at 0 0
-  @1818
+  @1825
     L24:
     %68 = get now.at 0
     %69 = count source
     %70 = le %69 %68
     if %70 go L25
-  @1819
+  @1826
     call read_line
-  @1820
+  @1827
     %71 %72 = words "def"
     %73 = call is_word 0 %71 %72
     unless %73 go L26
     call write_function
     L26:
-  @1821
+  @1828
     go L24
     L25:
-  @1822
+  @1829
     %74 %75 = words "static void begin_all(void)"
     call say %74 %75
-  @1823
+  @1830
     call end_row
-  @1824
+  @1831
     %76 %77 = words "{"
     call say %76 %77
-  @1825
+  @1832
     call end_row
-  @1826
+  @1833
     unless small_is_zero go L27
-  @1827
+  @1834
     %78 %79 = words "    small_is_zero();"
     call say %78 %79
-  @1828
+  @1835
     call end_row
-  @1829
+  @1836
     L27:
-  @1830
+  @1837
     %80 = mov 0
     %81 = count memories
     %82 = lt %80 %81
@@ -6478,32 +6520,32 @@ def start "start" () -> () in main
     m = mov %80
     %83 = le 0 one.begins
     unless %83 go L29
-  @1831
+  @1838
     %84 %85 = words "    begin$"
     call say %84 %85
-  @1832
+  @1839
     call say_name m
-  @1833
+  @1840
     %86 %87 = words "();"
     call say %86 %87
-  @1834
+  @1841
     call end_row
-  @1835
+  @1842
     L29:
     %80 = add %80 1
     %88 = count memories
     %89 = lt %80 %88
     if %89 go L28
     L30:
-  @1836
+  @1843
     %90 %91 = words "}"
     call say %90 %91
-  @1837
+  @1844
     call end_row
-  @1839
+  @1846
     %92 %93 = words "static const char *file_name(int file) { return "
     call say %92 %93
-  @1840
+  @1847
     %94 = mov 0
     %95 = count file_names
     %96 = lt %94 %95
@@ -6514,64 +6556,64 @@ def start "start" () -> () in main
     i = mov %94
     %97 = lt 0 i
     unless %97 go L32
-  @1841
+  @1848
     %98 %99 = words "file == "
     call say %98 %99
-  @1842
+  @1849
     call say_number i
-  @1843
+  @1850
     %100 %101 = words " ? "
     call say %100 %101
-  @1844
+  @1851
     append out 34
-  @1845
+  @1852
     call say_part one.start one.length
-  @1846
+  @1853
     append out 34
-  @1847
+  @1854
     %102 %103 = words " : "
     call say %102 %103
-  @1848
+  @1855
     L32:
     %94 = add %94 1
     %104 = count file_names
     %105 = lt %94 %104
     if %105 go L31
     L33:
-  @1849
+  @1856
     append out 34
-  @1850
+  @1857
     append out 34
-  @1851
+  @1858
     %106 %107 = words "; }"
     call say %106 %107
-  @1852
+  @1859
     call end_row
-  @1853
+  @1860
     unless has_update go L34
     call write_doors has_start
     L34:
-  @1854
+  @1861
     %108 = mov has_start
     unless %108 go L35
     %109 = not has_update
     %108 = mov %109
     L35:
     unless %108 go L36
-  @1855
+  @1862
     %110 %111 = words "int main(void) { begin_all(); f$start(); return 0; }"
     call say %110 %111
-  @1856
+  @1863
     call end_row
-  @1857
+  @1864
     L36:
-  @1858
+  @1865
     %112 %113 = words "program.c"
     piece text %112 %113
     %114 = save out
     if %114 go L37
     stop "cannot write program.c"
     L37:
-  @1859
+  @1866
     ret
 

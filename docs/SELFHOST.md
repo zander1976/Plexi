@@ -38,7 +38,7 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 |---|---|---|
 | `examples/lexer.plexi` | letters to words. It was there already, and did not have to change | 242 |
 | `selfhost/in_files.plexi` | file layouts to ordinary words, before the next one sees them | about 870 |
-| `selfhost/touching.plexi` | who touches whom: it writes the search in Plexi, for each memory that asks | about 200 |
+| `selfhost/touching.plexi` | who touches whom: it writes the search in Plexi, for each memory that asks | about 280 |
 | `selfhost/clock.plexi` | the steps, the turns and `ticks` that every game needs | about 170 |
 | `selfhost/compile.plexi` | words to our language in the middle | about 6,190 |
 | `selfhost/stories.plexi` | functions that take time: a row for each that runs, and a function that moves it on | about 700 |
@@ -51,6 +51,7 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 | `selfhost/to_wasm.plexi` | our language in the middle to WebAssembly, the bytes themselves | about 1,580 |
 | `selfhost/run.plexi` | the slow machine | about 1,080 |
 | `selfhost/runtime.h` | the only C that a person wrote: one small function for each step | 204 |
+| `selfhost/window.h` | for the two games without a package for their window: how `controls` and `boxes` get in and out | 50 |
 | `selfhost/host.js` | the outside world for WebAssembly | 59 |
 | `selfhost/seed/` | what Plexi made of itself: as C, as WebAssembly and in the middle. A new computer begins with this | |
 
@@ -65,6 +66,10 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 - On 29 December it compiled its own 4,587 lines to C in about 12 ms, and the Python compiler needed about 220. That was not quite fair, because it checked less. It has about 9,500 lines now, and was not measured again.
 - Since 30 December it uses all cores: each `each` is a function of its own that many can work on, and in `together` every file is. Who gets what is decided by `python/compiler/threads.c`, the same C for both compilers.
   All tests also run that way with a detector that looks for two threads at the same memory, and Quake gives the same picture and the same memory as on one core.
+
+- **All examples** that are games can be built with it now, also `pong` and `crates`, and give the same numbers. The ten thousand crates were ten times slower than with the Python compiler: who touches whom was found one after the other.
+  Now everybody looks around at the same moment and writes down the first twelve in its own row, and from then on nobody writes any more, so pushing can be shared too. A frame went from about 21 to 4.6 ms. With the Python compiler it is about 2.5.
+  That was measured roughly, while other programs were running.
 
 - As WebAssembly, in the jsc of this Mac, the same sorting takes 5.4 ms, and the way to the beer 4.1. So that is two to three times slower than C.
   It was four times slower at first. Two things did that: a question before each read was a call of a function, and so was every division. Dividing by 8 is a shift now, that rounds down just like Plexi.

@@ -1126,6 +1126,13 @@ def write_doors(bool has_start) {
         say("[row]; }")
         end_row()
     }
+    in order memories as one where part(source, one.start, one.length) == "boxes" {
+        say("#include ")
+        add quote to out
+        say("window.h")
+        add quote to out
+        end_row()
+    }
 }
 
 def start() {

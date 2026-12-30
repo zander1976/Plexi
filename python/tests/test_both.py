@@ -4,6 +4,7 @@ What Python takes, Plexi in Plexi has to take too, and both have to do exactly t
 well. That is not so for all of it yet, so STILL_QUIET says how many it lets through. That number may only go down.
 """
 import re
+import shutil
 import subprocess
 import tempfile
 import types
@@ -123,6 +124,17 @@ class Both(unittest.TestCase):
                 programs = play.build(files, "t", folder / "theirs", ["-DPLEXI_GPU=0"], home, True), selfhost.build_game(files, folder / "own", home, True)
                 said = [subprocess.run([Path(p).absolute(), "300"], cwd=home, capture_output=True, text=True, check=True).stdout for p in programs]
                 self.assertIn("checksum", said[0])
+                self.assertEqual(*said)
+
+    @unittest.skipUnless(shutil.which("sdl2-config"), "SDL is not here")
+    def test_games_without_a_package_for_the_window(self):
+        """host/sdl.c draws the boxes of these two. No window here, only made-up input, and at the end where all boxes are"""
+        for name in ("pong.plexi", "crates"):
+            with self.subTest(game=name), tempfile.TemporaryDirectory() as folder:
+                path, folder = HERE / "examples" / name, Path(folder)
+                files, home = read_files(path), play.home(path)
+                programs = play.build(files, "t", folder / "theirs", [], home, True), selfhost.build_game(files, folder, home, True)
+                said = [subprocess.run([Path(p).absolute(), "time", "300"], cwd=home, capture_output=True, text=True, check=True).stdout.split()[-1] for p in programs]
                 self.assertEqual(*said)
 
 

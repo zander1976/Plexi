@@ -124,7 +124,8 @@ def build_game(files, folder, at, is_silent=None, gpu=()):
     if gpu and "-DPLEXI_ONE_CORE" not in gpu:
         (folder / "program_spirv.h").write_bytes(written(spirv_writer(b), text, "program_spirv.h"))
         gpu = ["-DPLEXI_GPU_HERE", f"-I{HERE / 'host'}", f"-I{folder.absolute()}", str(HERE / "host/gpu_vulkan.c"), *gpu]
-    (folder / "game.h").write_text("#include <stdint.h>\nvoid game_start(void);\nvoid game_update(float dt);\n" +
+    has_window = "-DGAME_IS_PLAIN" in parts.game           # its own, with a package. If not, host/sdl.c makes one
+    (folder / "game.h").write_text(("#include <stdint.h>" if has_window else '#include "window.h"') + "\nvoid game_start(void);\nvoid game_update(float dt);\n" +
                                    "".join(f"int32_t game_{name}_get(int32_t row);\n" for name in ("over", "again", "score")))
     knows = [word for word in parts.game if word.startswith("-DGAME_") and "HEADER" not in word]
     program = folder / "game"

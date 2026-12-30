@@ -1,0 +1,118 @@
+// Quake drew walls, and took great care to draw no dot twice. It had one core. Here every dot asks for itself, and nobody waits.
+
+constant across = 640
+constant lines  = 400
+constant dots_in_all = 256000
+
+memory {
+    screen = 256000 byte, packed by field, on gpu
+    middle = int
+}
+
+// How much light is here, 0 to 255. Between four numbers of the file, so it goes smoothly
+def light_at(int wall, float u, float v) -> float {
+    w = level.walls.wall
+    light = 0.0
+    when w.light >= 0 {
+        x = (u - as_float(w.u_low)) / 16
+        y = (v - as_float(w.v_low)) / 16
+        when x < 0 { x = 0 }
+        when y < 0 { y = 0 }
+        when x > as_float(w.light_wide) - 1.001 { x = as_float(w.light_wide) - 1.001 }
+        when y > as_float(w.light_high) - 1.001 { y = as_float(w.light_high) - 1.001 }
+        i = as_int(x)
+        j = as_int(y)
+        a = x - as_float(i)
+        b = y - as_float(j)
+        at = w.light + j * w.light_wide + i
+        below = at + w.light_wide
+        above_it = level.glow_at(at) * (1 - a) + level.glow_at(at + 1) * a
+        below_it = level.glow_at(below) * (1 - a) + level.glow_at(below + 1) * a
+        light = above_it * (1 - b) + below_it * b
+    }
+    return light
+}
+
+// Two layers of clouds in one picture: the right half is far away, and the left half goes in front of it, where it is not 0
+def sky(picture p, vec3 way, float time) -> int {
+    flat = vec3(way.x, way.y, way.z * 3)
+    long = 378 / space.length(flat)
+    slow = level.down(time * 8 + way.x * long)
+    slow_down = level.down(time * 8 + way.y * long)
+    fast = level.down(time * 16 + way.x * long)
+    fast_down = level.down(time * 16 + way.y * long)
+    front = (level.dot_at(p.large + rest(fast_down, 128) * p.wide + rest(fast, 128)))
+    color = (level.dot_at(p.large + rest(slow_down, 128) * p.wide + 128 + rest(slow, 128)))
+    when front > 0 { color = front }
+    return color
+}
+
+def color_of(vec3 eye, vec3 way, float time, float fine) -> int {
+    seen = ray.look(eye, way)
+    color = 0
+    when seen.wall >= 0 {
+        which = seen.wall
+        w = level.walls.which
+        look = w.picture
+        p = level.pictures.look
+        place = eye + way * seen.far
+        u = space.along(place, w.u_way) + w.u_from
+        v = space.along(place, w.v_way) + w.v_from
+        choose {
+            when p.looks == level.looks_sky { color = sky(p, way, time) }
+            otherwise {
+                light = 255.0
+                when p.looks == level.looks_plain { light = light_at(seen.wall, u, v) * 1.03 }
+                when p.looks == level.looks_wet {
+                    old = u
+                    u = u + space.sine(space.rest_of((v * 0.125 + time) * 0.159155)) * 8
+                    v = v + space.sine(space.rest_of((old * 0.125 + time) * 0.159155)) * 8
+                }
+                // Far away, one dot of the screen covers many of the picture. Then a smaller picture is quieter, and in fewer pieces of memory
+                slant = space.along(way, seen.normal)
+                when slant < 0 { slant = -slant }
+                big = seen.far * fine / (slant * 0.7 + 0.3)
+                begins = p.large
+                smaller = 1
+                when big > 1.2 {
+                    begins = p.half
+                    smaller = 2
+                }
+                when big > 2.4 {
+                    begins = p.small
+                    smaller = 4
+                }
+                when big > 4.8 {
+                    begins = p.least
+                    smaller = 8
+                }
+                x = rest(level.down(u), p.wide) / smaller
+                y = rest(level.down(v), p.high) / smaller
+                dot = (level.dot_at(begins + y * (p.wide / smaller) + x))
+                dark = as_int((255 - light) / 4)
+                when dark < 0 { dark = 0 }
+                when dark > 63 { dark = 63 }
+                color = level.darker_at(dark * 256 + dot)
+            }
+        }
+    }
+    return color
+}
+
+def draw(float time) {
+    eye = walk.eye()
+    ahead = walk.ahead()
+    right = space.way(space.across(ahead, vec3(0, 0, 1)))
+    up = space.across(right, ahead)
+    fine = 2 / as_float(across)
+    each screen as dot at i {
+        x = (as_float(rest(i, across)) + 0.5) * fine - 1
+        y = (as_float(lines) / 2 - as_float(i / across) - 0.5) * fine
+        dot = as_byte(color_of(eye, ahead + right * x + up * y, time, fine))
+    }
+    seen = ray.look(eye, ahead)
+    middle = seen.wall
+    raylib.begin(1280, 800, "Quake in Plexi", vec3(0, 0, 0))
+    raylib.picture(screen, across, level.colors, vec3(0, 0, 0), 1280)
+    raylib.show()
+}

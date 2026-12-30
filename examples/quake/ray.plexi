@@ -1,0 +1,154 @@
+// From here, that way: what is the first thing in between?
+//
+// Quake asks this with a function that calls itself: first the near half, then the far half. Here the ray begins at the top again for each
+// piece it comes through, and remembers which cut lets it out. That needs no memory of its own, so every dot of the screen can do it at once.
+
+constant nothing = 1000000.0
+constant thin = 0.03                        // a ray that is this close to a cut looks at where it is going
+
+layout hit {
+    float far
+    int   wall                              // -1: nothing, or something without a picture
+    vec3  normal
+}
+
+// In which piece is a ray that has come so far, and where does it leave that?
+layout stop_here {
+    int   piece
+    float out
+    int   cut
+}
+
+def piece_at(vec3 eye, vec3 way, float far, int top) -> stop_here {
+    at = top
+    out = nothing
+    out_by = -1
+    repeat until at < 0 {
+        c = level.cuts.at
+        high = space.along(c.normal, eye) - c.away
+        fast = space.along(c.normal, way)
+        now = high + fast * far
+        is_front = now > 0
+        when now < thin and now > -thin { is_front = fast >= 0 }
+        when (is_front and fast < 0) or (not is_front and fast > 0) {
+            leaves = -high / fast
+            when leaves < far { leaves = far }
+            when leaves < out {
+                out = leaves
+                out_by = at
+            }
+        }
+        choose {
+            when is_front { at = c.front }
+            otherwise { at = c.back }
+        }
+    }
+    return stop_here(-1 - at, out, out_by)
+}
+
+// Which of the walls in this cut is here? The one that it is most inside of, so there is never a hole between two
+def wall_at(int cut, vec3 place) -> int {
+    best = -1
+    how_much = -1.5
+    first = level.cuts.cut.first
+    count i below level.cuts.cut.walls {
+        one = first + i
+        least = nothing
+        edge = level.walls.one.edge
+        count k below level.walls.one.edges {
+            s = edge + k
+            inside = space.along(level.sides.s.inside, place) - level.sides.s.from
+            when inside < least { least = inside }
+        }
+        when least > how_much {
+            how_much = least
+            best = one
+        }
+    }
+    return best
+}
+
+// Where two cuts meet, a ray goes through both at once, and the wall can be in the other one. So ask all cuts that touch this place
+def wall_near(vec3 place, int top) -> int {
+    at = top
+    found = -1
+    repeat until at < 0 or found >= 0 {
+        c = level.cuts.at
+        high = space.along(c.normal, place) - c.away
+        when high < 0.1 and high > -0.1 { found = wall_at(at, place) }
+        choose {
+            when high > 0 { at = c.front }
+            otherwise { at = c.back }
+        }
+    }
+    return found
+}
+
+def through(vec3 eye, vec3 way, int top) -> hit {
+    here = piece_at(eye, way, 0, top)
+    began = level.what_is(here.piece)
+    found = hit(nothing, -1, vec3(0, 0, 1))
+    tries = 0
+    is_done = began == level.is_solid and top == 0
+    repeat until is_done or here.cut < 0 or tries > 400 {
+        far = here.out
+        by = here.cut
+        here = piece_at(eye, way, far, top)
+        what = level.what_is(here.piece)
+        when what != level.is_air and what != began {
+            is_done = true
+            found.far = far
+            found.normal = level.cuts.by.normal
+            found.wall = wall_at(by, eye + way * far)
+            when found.wall < 0 { found.wall = wall_near(eye + way * far, top) }
+        }
+        tries = tries + 1
+    }
+    return found
+}
+
+// Does the ray come through this box before that far?
+def meets(vec3 eye, vec3 way, vec3 low, vec3 high, float far) -> bool {
+    enters = 0.0
+    leaves = far
+    count k below 3 {
+        from = eye.x
+        fast = way.x
+        a = low.x
+        b = high.x
+        when k == 1 {
+            from = eye.y
+            fast = way.y
+            a = low.y
+            b = high.y
+        }
+        when k == 2 {
+            from = eye.z
+            fast = way.z
+            a = low.z
+            b = high.z
+        }
+        when fast < 0.000001 and fast > -0.000001 { fast = 0.000001 }
+        one = (a - 1 - from) / fast
+        two = (b + 1 - from) / fast
+        when one > two {
+            swap = one
+            one = two
+            two = swap
+        }
+        when one > enters { enters = one }
+        when two < leaves { leaves = two }
+    }
+    return enters <= leaves
+}
+
+def look(vec3 eye, vec3 way) -> hit {
+    found = through(eye, way, 0)
+    in order level.models as m at i where i > 0 and is_there {
+        when meets(eye, way, m.low, m.high, found.far) {
+            other = through(eye, way, m.cut)
+            when other.far < found.far { found = other }
+        }
+    }
+    return found
+}

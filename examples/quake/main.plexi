@@ -1,0 +1,58 @@
+// A level of Quake, in Plexi. The file is the real thing: the same that Quake itself reads. The levels and pictures are from LibreQuake.
+//
+// First: sh examples/quake/get.sh
+// Arrows or WASD to walk and turn, Q and E to step aside, T and G to look up and down, space to jump, N for the next level.
+//
+//   main      the clock, and what you press
+//   pak       the one big file with everything in it
+//   level     makes groups of what is in there
+//   ray       from here, that way: what is in between? For seeing
+//   walk      walking, falling and stairs
+//   sight     every dot asks a ray for its color
+//
+// How the files look, and how walking feels, comes from the source of Quake: Copyright (C) 1996-1997 Id Software, Inc.
+// This is free software: GPL version 2, or a later one. See LICENSE.
+
+use raylib
+use space
+
+constant step = 0.0138889               // 72 times in a second, as in Quake
+
+memory {
+    waiting = float
+    over    = bool
+    ticks   = int
+    which   = int
+    score   = int                       // which wall is in the middle of the screen. For the tests
+}
+
+table levels of byte { "start   lq_e0m1 lq_e0m2 lq_e0m3 lq_e0m4 lq_e0m5 lq_e0m6 lq_e0m7 lq_e0m8 " }
+
+def start() {
+    pak.open()
+    which = 0
+    go_to(0)
+}
+
+def go_to(int number) {
+    level.open(number)
+    walk.begin()
+}
+
+def update(float dt) {
+    over = raylib.wants_to_stop()
+    when raylib.is_pressed("n") {
+        which = rest(which + 1, count(levels) / 8)
+        go_to(which)
+    }
+    walk.listen()
+    waiting = waiting + dt
+    when waiting > 0.1 { waiting = 0.1 }
+    repeat until waiting < step {
+        ticks = ticks + 1
+        walk.go(step)
+        waiting = waiting - step
+    }
+    sight.draw(as_float(ticks) * step)
+    score = sight.middle
+}

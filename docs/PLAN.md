@@ -17,14 +17,16 @@ What we are working on, in order. Ticked means: built, tested, and saved in git.
 
 Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.md).
 
-- [ ] 13. A room that is really 3D: every dot asks for its wall, against triangles on the graphics card
-- [ ] 14. Pictures on the walls, and light worked out before
-- [ ] 15. Know what you can see from where
-- [ ] 16. Walk, jump, fall and bump
-- [ ] 17. Monsters and weapons, and a bot that tests them
-- [ ] 18. Go back in time, for more players over a bad network
-- [ ] 19. Light that moves, with shadows
-- [ ] 20. Real levels, in a repository of its own
-- [ ] 21. An experiment with the NPU
+- [ ] 13. Real levels of Quake. Reading, drawing on the GPU and walking works: `examples/quake`. To do: doors and lifts, and the contest with triangles on the graphics card
+- [ ] 14. A layout for a *file*: say once how the bytes lie, and read, write and check it without code. Our own formats that go from disk to memory without unpacking
+- [ ] 15. Save, and it runs: only compile the function that changed, to our language in the middle, and let the slow machine take over at once
+- [ ] 16. While it runs there, count what is slow. An AI or `evolve` looks at that, changes how things are packed and where they run, and only then machine code is made
+- [ ] 17. Know what you can see from where, and light that moves
+- [ ] 18. Monsters and weapons, and a bot that tests them
+- [ ] 19. Go back in time, for more players over a bad network
+- [ ] 20. Our language in the middle to CUDA. It needs a computer with an NVIDIA card to test it
+- [ ] 21. Neural networks: a bigger model than `examples/writer`, against PyTorch and MLX on the same computer
+- [ ] 22. The NPU and the TPU. They take whole tables of numbers and not steps, so first find out what of `each` fits
+- [ ] 23. The paper: what we asked, what we measured, and what did not work
 
-Waits for Ben: a licence, and putting the games online.
+Waits for Ben: may games made with Plexi have any licence they want? And putting the games online.

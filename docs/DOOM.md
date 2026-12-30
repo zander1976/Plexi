@@ -5,7 +5,7 @@ before we can? Nothing was copied, and Doom does not run in our language yet.
 
 ## First: what may we do with it?
 
-- **The code** is GPL version 2. Reading and learning is fine. Whoever translates it line by line makes something that falls under the GPL too. So: study it, write our own game, and keep any real port in a repository of its own, with the GPL.
+- **The code** is GPL version 2. Reading and learning is fine. Whoever translates it line by line makes something that falls under the GPL too. Since the evening of 29 December Plexi is GPL too, version 2 or later, so now we may.
 - **The pictures, sounds and levels** were never given away. The README of Doom says you need the real data. For testing there is Freedoom, made by others to be free. Its licence has to be read before we use it.
 
 ## What Doom already does like us
@@ -81,6 +81,6 @@ What the language did not make easy: all constants shared one set of names, also
 2. A room of our own: a level as a drawing in a text file, walls by asking each column. On the cores first, then `on gpu`, with the same answer.
 3. Monsters: a table of states, all thinking at once, and sound that spreads.
 4. Two players with `duet`, and a tape of every game.
-5. Only then, and in a repository of its own: read real levels.
+5. Read real levels. Those of Quake came first: `examples/quake`.
 
 After that, Quake is the next one to read. It is GPL as well, and it asks for other things: a world that is really 3D, and games written in a language of their own that runs on a small machine inside. We have that machine.

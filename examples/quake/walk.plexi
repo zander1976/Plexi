@@ -1,0 +1,210 @@
+// Walking, as Quake does it: you speed up toward where you want to go, the ground slows you down, and what is in the way only takes away
+// the part of your speed that goes into it. So you slide along walls.
+
+constant most_speed = 320.0
+constant gravity    = 800.0
+constant high_step  = 18.0
+
+layout bump {
+    float far                               // 1: all the way
+    vec3  normal
+    bool  is_stuck
+}
+
+memory {
+    place     = vec3
+    speed     = vec3
+    turn      = float                       // whole turns
+    tilt      = float
+    on_ground = bool
+    wants     = vec3                        // ahead, to the right, and up
+    turning   = float
+    tilting   = float
+}
+
+def begin() {
+    place = level.begin_at + vec3(0, 0, 1)
+    speed = vec3(0, 0, 0)
+    turn = level.begin_to / 360
+    tilt = 0.0
+    on_ground = false
+}
+
+def eye() -> vec3 { return place + vec3(0, 0, 22) }
+def ahead() -> vec3 {
+    flat = space.cosine(space.rest_of(tilt))
+    return vec3(space.cosine(space.rest_of(turn)) * flat, space.sine(space.rest_of(turn)) * flat, space.sine(space.rest_of(tilt)))
+}
+
+def listen() {
+    wants = vec3(0, 0, 0)
+    turning = 0.0
+    tilting = 0.0
+    when raylib.is_down("left") or raylib.is_down("a") { turning = turning + 1 }
+    when raylib.is_down("right") or raylib.is_down("d") { turning = turning - 1 }
+    when raylib.is_down("up") or raylib.is_down("w") { wants.x = wants.x + 1 }
+    when raylib.is_down("down") or raylib.is_down("s") { wants.x = wants.x - 1 }
+    when raylib.is_down("e") { wants.y = wants.y + 1 }
+    when raylib.is_down("q") { wants.y = wants.y - 1 }
+    when raylib.is_down("t") { tilting = tilting + 1 }
+    when raylib.is_down("g") { tilting = tilting - 1 }
+    when raylib.is_down("space") { wants.z = 1 }
+}
+
+// The same as in ray, for something as big as a player. The walls in this tree are thicker, so the player is only a dot
+def slide(vec3 from, vec3 way) -> bump {
+    found = bump(1, vec3(0, 0, 0), false)
+    far = 0.0
+    by = -1
+    is_done = false
+    tries = 0
+    repeat until is_done or tries > 200 {
+        at = level.models.0.to_walk
+        out = 2.0
+        out_by = -1
+        repeat until at < 0 {
+            c = level.to_walk.at
+            high = space.along(c.normal, from) - c.away
+            fast = space.along(c.normal, way)
+            now = high + fast * far
+            is_front = now > 0
+            when now < ray.thin and now > -ray.thin and by >= 0 { is_front = fast >= 0 }
+            when (is_front and fast < 0) or (not is_front and fast > 0) {
+                leaves = -high / fast
+                when leaves < far { leaves = far }
+                when leaves < out {
+                    out = leaves
+                    out_by = at
+                }
+            }
+            choose {
+                when is_front { at = c.front }
+                otherwise { at = c.back }
+            }
+        }
+        choose {
+            when at == level.is_solid {
+                is_done = true
+                found.far = far
+                found.is_stuck = by < 0
+                when by >= 0 {
+                    normal = level.to_walk.by.normal
+                    when space.along(normal, way) > 0 { normal = -normal }
+                    found.normal = normal
+                    // Stop a little before it, so the next step does not begin in the wall
+                    into = -space.along(normal, way)
+                    when into > 0.0001 { found.far = far - 0.05 / into }
+                    when found.far < 0 { found.far = 0 }
+                }
+            }
+            when out > 1 or out_by < 0 { is_done = true }
+            otherwise {
+                far = out
+                by = out_by
+            }
+        }
+        tries = tries + 1
+    }
+    return found
+}
+
+layout flown {
+    vec3 place
+    vec3 speed
+}
+
+def fly(vec3 from, vec3 fast, float time) -> flown {
+    m = flown(from, fast)
+    left = time
+    count k below 4 {
+        when left > 0 {
+            b = slide(m.place, m.speed * left)
+            m.place = m.place + m.speed * left * b.far
+            left = left * (1 - b.far)
+            when b.far == 1 { left = 0 }
+            when b.far < 1 { m.speed = m.speed - b.normal * space.along(b.normal, m.speed) }
+        }
+    }
+    return m
+}
+
+def flat_length(vec3 v) -> float { return root(v.x * v.x + v.y * v.y) }
+
+def is_free(vec3 here) -> bool {
+    b = slide(here, vec3(0, 0, 0.001))
+    return not b.is_stuck
+}
+
+// Numbers are rounded, so in a sharp corner you can end up a hair inside a wall. Quake tries 27 places right around it, and so do we.
+// If none of them is free, you stay where you were
+def nudged(vec3 goal, vec3 before) -> vec3 {
+    found = goal
+    is_done = is_free(goal)
+    count k below 27 {
+        when not is_done {
+            try = goal + vec3(as_float(rest(k, 3) - 1), as_float(rest(k / 3, 3) - 1), as_float(k / 9 - 1)) * 0.125
+            when is_free(try) {
+                found = try
+                is_done = true
+            }
+        }
+    }
+    when not is_done { found = before }
+    return found
+}
+
+def go(float time) {
+    before = place
+    turn = space.rest_of(turn + turning * time * 0.39)
+    tilt = tilt + tilting * time * 0.3
+    when tilt > 0.22 { tilt = 0.22 }
+    when tilt < -0.22 { tilt = -0.22 }
+    look = vec3(space.cosine(turn), space.sine(turn), 0)
+    goal = look * wants.x + vec3(look.y, -look.x, 0) * wants.y
+    v = speed
+    when on_ground {
+        fast = flat_length(v)
+        when fast > 0 {
+            least = fast
+            when least < 100 { least = 100 }
+            keep = (fast - least * 4 * time) / fast
+            when keep < 0 { keep = 0 }
+            v = vec3(v.x * keep, v.y * keep, v.z)
+        }
+        when wants.z > 0 {
+            v.z = 270
+            on_ground = false
+        }
+    }
+    when flat_length(goal) > 0 {
+        goal = space.way(goal)
+        most = most_speed
+        when not on_ground { most = 30 }                // in the air you can only turn a bit
+        more = most - space.along(v, goal)
+        when more > 0 {
+            gain = 10 * most_speed * time
+            when gain > more { gain = more }
+            v = v + goal * gain
+        }
+    }
+    when not on_ground { v.z = v.z - gravity * time }
+    straight = fly(place, v, time)
+    best = straight
+    when on_ground {
+        // Try it once more from a step higher, and take what comes farther. That is all there is to stairs
+        up = slide(place, vec3(0, 0, high_step))
+        higher = fly(place + vec3(0, 0, high_step * up.far), v, time)
+        down = slide(higher.place, vec3(0, 0, -2 * high_step))
+        higher.place.z = higher.place.z - 2 * high_step * down.far
+        when flat_length(higher.place - place) > flat_length(straight.place - place) + 0.01 and down.far < 1 and down.normal.z > 0.7 { best = higher }
+    }
+    place = best.place
+    speed = best.speed
+    ground = slide(place, vec3(0, 0, -1.5))
+    on_ground = ground.far < 1 and ground.normal.z > 0.7 and speed.z < 100
+    when on_ground {
+        place.z = place.z - 1.5 * ground.far
+        speed.z = 0
+    }
+    place = nudged(place, before)
+}

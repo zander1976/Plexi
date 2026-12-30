@@ -35,6 +35,8 @@ You need a C compiler and Python 3.11 or newer. A Mac needs nothing else. On Lin
 ./plexi play examples/keg            keep orcs away from the beer
 ./plexi play examples/village        a village in 3D, and orcs come
 ./plexi play examples/cellar         a dark cellar full of orcs, and seven kegs. Press B and it plays itself
+sh examples/quake/get.sh             fetch the free levels of LibreQuake, and then:
+./plexi play examples/quake          walk through real Quake levels, every dot worked out in Plexi
 ./plexi new mygame                   a game of your own
 ./plexi                              everything else
 ```
@@ -73,3 +75,9 @@ Most of it was only tried on one computer.
 ## Tests
 
 `./plexi test` is quick. `./plexi test calm` is everything that does not look at the clock. `./plexi test all` takes a while, and wants the computer for itself.
+
+## Licence
+
+Copyright (C) 2026 Ben Woodhead. Plexi is free software: you may give it away and change it under the GNU General Public License, version 2 or (as you like) any later one.
+There is no warranty. The whole text is in [LICENSE](LICENSE). Version 2 or later fits with the sources of Doom, Quake and Doom 3, and we learn from all of them.
+`examples/quake` is after the source of Quake, Copyright (C) 1996-1997 Id Software, Inc. Its levels and pictures come from LibreQuake. They are not in here, and have their own licences.

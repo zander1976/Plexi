@@ -1,6 +1,6 @@
 # An engine in Plexi, after id Software
 
-*29 December 2026. This is a plan. Only what says "works" is built.*
+*29 December 2026. This is a plan. Only what says "works" is built. The first piece is there: `examples/quake` walks through real levels.*
 
 The question: **what did people have to do by hand to get past their language and their machine, and can that be the ordinary way in Plexi?** Then a beginner gets it without knowing the trick, and it uses all
 cores and the GPU, which they did not have.
@@ -12,9 +12,9 @@ We read the sources of Doom (see [DOOM.md](DOOM.md)), Quake, Quake 3 and Doom 3,
 | | May we? |
 |---|---|
 | Their ideas | Yes. We write our own code for them |
-| Their code | GPL. Whoever copies it, or translates it line by line, makes something that is GPL too. So we do not do that in this repository |
+| Their code | Yes, since Plexi is GPL too, version 2 or later. We say whose it is. Doom is version 2, Quake 2 or later, Doom 3 is 3 or later: code from Doom and from Doom 3 should not go in one program |
 | Their pictures, sounds and levels | **No.** The code was given away, the art was not. "All of the Quake data files remain copyrighted", says the readme of Quake |
-| Freedoom and LibreQuake | Art made by others to be free. Read their licences before anything of it comes in here |
+| Freedoom and LibreQuake | Yes. Freedoom is BSD, and so are the pictures, models and sounds of LibreQuake. Its game code and one picture are GPL 2. `examples/quake/get.sh` fetches it, and it stays out of git |
 | Diablo | Never given away. What is on the internet was worked out from the program. We can learn from talks and articles about it, and we do not use the code |
 
 ## What they did, and what it becomes here
@@ -70,7 +70,19 @@ Each one is something you can play or see, and each one is a contest between two
 5. **Monsters and weapons**, with tables of states and messages. There is a bot, so it tests itself.
 6. **Go back in time**, and two to eight players over a bad network that we make bad on purpose.
 7. **Light that moves**, with real shadows, as in Doom 3.
-8. **Real levels**, in a repository of its own, so the rules of their files and ours stay apart. LibreQuake first, if its licence says yes.
+8. **Doors, lifts and the rest of real levels.** Reading and drawing them works already.
 9. **The NPU.**
 
 Every step ends with what the language was missing, and that goes into both compilers.
+
+## What came of it: `examples/quake`
+
+Plexi opens `pak0.pak`, the one file that Quake itself reads, and makes groups of what is in there: cuts, walls, pictures, light. Then every dot of the screen asks a ray for its color.
+
+- Quake walks through the tree of cuts with a function that calls itself. Here a ray begins at the top again for each piece that it comes through. That is more work, but it needs no memory of its own, so all dots can go at once.
+- 640 by 400 dots, one frame, on an M4 Max: **10.7 ms on all cores, 0.55 ms on the GPU**, and exactly the same picture. The only difference in the program is `on gpu` behind the memory of the screen.
+  Measured once, over 1,200 frames in five levels, while the computer did other things too. It is the time to work out the picture, not to show it.
+- The player walked at random for 40,000 steps through all nine levels, and was never in a wall. The first try was, in one level. Quake has a small push for that, and we needed it too.
+- Not there yet: doors do not open and you walk through them, no monsters, no sound, no lights that flicker, and only Python's compiler can build it.
+
+**What the language was missing:** how long a text is, comparing a whole group with a text, `bytes.(at + 1)`, and a layout that says how a *file* looks. Now every number of the file is asked for by its place.

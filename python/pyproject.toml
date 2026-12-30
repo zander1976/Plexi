@@ -2,6 +2,7 @@
 name = "plexi-bootstrap"
 version = "0.1.0"
 description = "The first compiler of plexi, and the tools around it. The language is moving to selfhost/, that is written in plexi itself"
+license = "GPL-2.0-or-later"
 requires-python = ">=3.11"
 dependencies = ["z3-solver>=4.13"]      # only for `plexi prove`. Everything else needs nothing but Python
 

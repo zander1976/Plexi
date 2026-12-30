@@ -612,8 +612,10 @@ file layout small { short a
     byte e
     int low = -7
 }
-file layout pair { short left
-    short right }
+file layout pair { short left, short right }
+layout trio { int a, vec3 b
+    float c,
+    int d }
 memory { out = room for 1000 byte
     got = room for 10 small
     h = head
@@ -641,6 +643,9 @@ def start() {
     when got.0.a == -32768 and got.0.b == 65535 and got.0.c == 0.1 and got.1.d.y == 8 and got.0.e == 255 and got.1.a == -1 { n = n + 100000 }
     add n as int to out
     add vec3(1, -2, 0.1) as vec3 to out
+    three = trio(1, vec3(2, 3, 4), 0.5, 5)
+    n = n + three.d
+    add n as int to out
     when h.size == 2.5 and h.magic == 0 and h.version == 29 and part(out, h.magic, 2) == "PA" { add "yes" to out }
     save out to "out" otherwise { stop "cannot save" }
 }

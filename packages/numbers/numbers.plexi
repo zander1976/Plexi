@@ -147,7 +147,7 @@ def turns_of(float x, float y) -> float {
 
 // Luck in the shape of a bell: 0 on average, mostly between -1 and 1, and hardly ever more than 3 away. The same question has the same answer
 def bell(int who, int time) -> float {
-    a = luck(who, time * 2) 
+    a = luck(who, time * 2)
     b = luck(who, time * 2 + 1)
     turn = (b - 0.5) * 6.2831853                    // the cosine of a quarter less, from -0.5 to 0.5 of a turn
     s = turn * turn / 4

@@ -251,7 +251,8 @@ def read_piece(int from) {                  // ushort first     16 byte name    
     when count(bad_shape) == 0 { file_shapes.s.size = file_shapes.s.size + new.many * bytes_of_kind(new.kind) }
     file_shapes.s.pieces = file_shapes.s.pieces + 1
     add new to file_pieces
-    when tokens.t.kind != kind_newline and not is_token(t, "}") { bad("a line of a file layout is like: short front", tokens.t.line) }
+    when is_token(t, ",") { t = t + 1 }
+    when tokens.t.kind != kind_newline and not is_token(t, "}") and not is_token(t - 1, ",") { bad("a line of a file layout is like: short front", tokens.t.line) }
     file_at = t
 }
 def token_is_int(int t) -> bool { return tokens.t.kind == kind_int }

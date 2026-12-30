@@ -1,0 +1,16 @@
+id = "plexi"
+name = "Plexi"
+description = "Plexi: a small language for games. Colors, mistakes while you type, and what everything is."
+version = "0.1.0"
+schema_version = 1
+authors = ["zander1976"]
+repository = "https://github.com/zander1976/Plexi"
+
+[grammars.plexi]
+repository = "https://github.com/zander1976/Plexi"
+rev = "main"
+path = "editors/tree-sitter-plexi"
+
+[language_servers.plexi]
+name = "Plexi"
+languages = ["Plexi"]

@@ -3504,6 +3504,7 @@ def read_layout() {
         when type == type_none { type = -word }
         add named_type(tokens.f.start, tokens.f.length, type) to fields
         forward()
+        when is_here(",") { forward() }             // layout orc { vec3 place, int health }
         skip_lines()
     }
     add shape(tokens.t.start, tokens.t.length, first, count(fields) - first, 0, 0, false) to shapes
@@ -3908,7 +3909,6 @@ def begin_table(int t, int type, bool by_field) {
 // A value that is known before the program runs. Behind it comes a , or the end of the line
 def say_fixed(int type) {
     t = my.at
-    c = constant_at(tokens.t.start, tokens.t.length)
     choose {
         when type == type_byte and kind_here() == kind_text {
             count k below tokens.t.length {

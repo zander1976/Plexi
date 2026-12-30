@@ -95,6 +95,10 @@
   no tree, so it reads the same words again with one number changed. That was less work, and it was right the first time.
 - Who has to be copied is only known after everything was read. So a program with `together` is compiled twice: once to find out, and once to keep. Simple, and it costs less than a second.
 - A whole game is a better test than twenty small ones. The cellar found three things that no small program had asked for: an empty `hero` as a value, `bool(true)` in memory, and the names of types for C.
+- An editor needs to know what every name means, and the compiler had always found that out and thrown it away. Writing it down was enough. A second parser for editors, which is how it is often done, is a second opinion.
+- Let a name be text that also knows where it was written. Everything that only wants text did not notice, so no rule of the language had to change.
+- To understand half a program: leave out the line that cannot be read, keep its `{` and `}`, and look again.
+- The one who explains a language makes the mistakes that show where it is wrong. I wrote `{ vec3 place   int health }` in the help, and the compiler said no.
 
 ## What hurts, from most to least
 1. **Two files that know the same orc.** Solved with `named by`. Physics knows where he is, `orcs` knows how drunk he

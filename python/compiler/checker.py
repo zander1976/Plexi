@@ -1,10 +1,10 @@
 """Step 3: tree in, meaning out. Every rule of the language is enforced here."""
 from dataclasses import fields as parts_of
-from dataclasses import is_dataclass, replace
+from dataclasses import dataclass, is_dataclass, replace
 
 from . import many, matrix, meaning, says, story, tree
 from .errors import CompileError
-from .lexer import ALWAYS, LIKE_CALLS
+from .lexer import ALWAYS, LIKE_CALLS, Word, dotted, place_of, words_of
 
 NUMBERS = ("int", "float")
 BASIC = ("int", "float", "bool", "byte", "text")
@@ -28,11 +28,22 @@ TURNS = {"update", "start", "listen", "stepped", "draw"}      # of these, a file
 CALLED = set(BASICS) | LIKE_CALLS          # what is written like a call, so no function or layout can have that name
 
 
+@dataclass
+class Note:
+    word: object        # knows its file and place
+    what: str           # file, layout, field, constant, memory, function, story, outside, and in a function: given, variable, item, number
+    of: object          # which one: the full name, (layout, field), or for what is in a function the Word where it begins
+    kind: str           # its type
+    is_made: bool       # this is where it is made
+
+
 class Checker:
     """Layouts are shared by all files. Memory, functions and constants belong to the file they are in."""
 
-    def __init__(self, programs):
+    def __init__(self, programs, notes=None, errors=None):
         self.programs = programs        # {file: tree.Program}
+        self.notes = notes              # a list for what every name is, see note()
+        self.errors = errors            # a list too: then a function with a mistake is no reason to stop looking at the others
         self.owners = {}                # memory or function -> the file it belongs to
         self.shown = {}
         self.takes_many = set()         # functions that take a whole group. Only versions of them are made, see many.py
@@ -59,6 +70,22 @@ class Checker:
         self.done = {}
         self.in_progress = []
         self.used = set()               # memory and functions by full name, layouts and constants
+
+    def note(self, word, what, of, kind="", is_made=False):
+        """For an editor: this name, written here, is this thing. Nobody asks when a game is built."""
+        if self.notes is not None and isinstance(word, Word) and word.file:
+            self.notes.append(Note(word, what, of, kind, is_made))
+
+    def note_type(self, word):
+        self.note(word, "layout", str(word))
+
+    def note_full(self, name, what, full, kind="", is_made=False):
+        """touches, or physics.touches"""
+        if self.notes is not None:
+            *file, last = words_of(name)
+            if file:
+                self.note(file[0], "file", str(file[0]))
+            self.note(last, what, full, kind, is_made)
 
     def claim(self, name, line):
         if name in self.used | TYPES | VALUES | ({"main"} if name == "main" else set()):
@@ -87,14 +114,23 @@ class Checker:
         """step is the one of this file, and else the only one there is. level.size says which one is meant. None if there is none."""
         other, dot, rest_of_name = name.partition(".")
         if dot:
-            return self.constants.get(self.full_name(other, rest_of_name)) if other in self.programs else None
-        if self.own_constant(file, name):
-            return self.own_constant(file, name)
+            known = self.constants.get(self.full_name(other, rest_of_name)) if other in self.programs else None
+            if known:
+                self.note_full(name, "constant", self.full_name(other, rest_of_name), known.type)
+            return known
+        known = self.own_constant(file, name)
+        if known:
+            self.note(name, "constant", name if name in VALUES else self.full_name(file, name), known.type)
+            return known
         have = [other for other in self.programs if self.full_name(other, name) in self.constants]
         if len(have) > 1:
             raise CompileError(line, f"'{name}' is a constant in {have[0]} and in {have[1]}, so say which one: {have[0]}.{name}" if have[0] != "main" else
                                f"'{name}' is a constant in main and in {have[1]}, so say which one: main.{name}")
-        return self.constants[self.full_name(have[0], name)] if have else None
+        if not have:
+            return None
+        full = self.full_name(have[0], name)
+        self.note(name, "constant", full, self.constants[full].type)
+        return self.constants[full]
 
     def find(self, file, name):
         """The full name of what this file calls `touches` or `physics.touches`."""
@@ -121,6 +157,8 @@ class Checker:
         for name in list(self.sources):
             if name not in self.takes_many:
                 self.function(name, 0)
+        if self.notes is not None:
+            self.nobody_asked()
         self.finish_stories()
         for file in sorted(self.talking):
             if self.turns.get(self.full_name(file, "update"), 0) != 1:
@@ -138,6 +176,30 @@ class Checker:
         return meaning.Module(self.layouts, self.groups, self.starts, self.varies, self.owners, getattr(self, "hidden", set()), self.shown,
                               list(self.done.values()), self.outside, contracts, self.says,
                               {file: self.done[f"{file}_update" if file != "main" else "update"].promises[-many:] for file, many in self.kept.items()})
+
+    def nobody_asked(self):
+        """Of a function that takes a whole group versions are made for who calls it. If nobody does, it can still be wrong: look at one."""
+        for name in sorted(self.takes_many):
+            if any(made.startswith(f"{name}__") for made in self.sources):
+                continue
+            function, file, given = self.sources[name], self.owners[name], {}
+            for param in function.params:
+                if param.is_many:
+                    full = f"{name}_{param.name}_some_"
+                    self.groups[full], self.owners[full] = tree.Group(full, MAILBOX, param.type, "item", None, True, False, function.line), file
+                    self.shown[full], self.starts[full] = str(param.name), None
+                    given[param.name] = (full if file == "main" else full[len(file) + 1:], [])
+            made = f"{name}__some"
+            memories = {n if o == "main" else n[len(o) + 1:] for n, o in self.owners.items() if o == file and n in self.groups}
+            try:
+                self.go_through([file], lambda _: self.sources.update({made: many.version(function, given, memories, function.line)}))
+            except CompileError as error:
+                if self.errors is None:
+                    raise
+                self.errors.append(error)
+                continue
+            self.same_name[made], self.owners[made], self.shown[made] = [made], file, self.shown[name]
+            self.function(made, function.line)
 
     def nobody_looks(self, around, memory, fields, line):
         """While all are still spilling, half of it is there. So in the same each nobody can look at it."""
@@ -174,9 +236,11 @@ class Checker:
             raise CompileError(constant.line, f"the name '{constant.name}' is already taken")
         self.claim(full, constant.line)
         self.constants[full] = self.number(constant.value)
+        self.note(constant.name, "constant", full, self.constants[full].type, True)
 
     def add_function(self, file, function):
         self.cannot_be_called(function.name, function.line)
+        self.note(function.name, "function", self.full_name(file, function.name), "", True)
         full = self.full_name(file, function.name)
         if any(p.is_many for p in function.params):
             if full in self.sources:
@@ -233,6 +297,7 @@ class Checker:
 
     def add_outside(self, file):
         for name, line in self.programs[file].uses:
+            self.note(name, "file", str(name))
             if name not in self.programs:
                 raise CompileError(line, f"there is no package called '{name}'")
         for block in self.programs[file].outside:
@@ -251,11 +316,18 @@ class Checker:
                     raise CompileError(function.line, f"'{function.name}' is outside already")
                 known[name] = function
                 self.doors[self.own(file, function.name, function.line)] = name, function
+                self.note(function.name, "outside", self.full_name(file, function.name), "", True)
+                for param in function.params:
+                    self.note_type(param.type)
+                    self.note(param.name, "given", param.name, param.type, True)
+                if function.returns:
+                    self.note_type(function.returns)
 
     # Stories, see story.py
 
     def add_story(self, file, node):
         name = self.own(file, node.name, node.line)
+        self.note(node.name, "story", name, "", True)
         if file == "main":
             raise CompileError(node.line, "main gives the turns, so it cannot have stories. Put this in another file")
         for param in node.params:
@@ -324,6 +396,7 @@ class Checker:
         if layout.name in CALLED | C_WORDS:
             raise CompileError(layout.line, f"the name '{layout.name}' is already taken")
         self.claim(layout.name, layout.line)
+        self.note(layout.name, "layout", str(layout.name), "", True)
         if not layout.fields:
             raise CompileError(layout.line, f"layout '{layout.name}' has no fields")
         seen = set()
@@ -334,6 +407,7 @@ class Checker:
             if item.name in VALUES:
                 raise CompileError(item.line, f"the name '{item.name}' is already taken")
             seen.add(item.name)
+            self.note(item.name, "field", (str(layout.name), str(item.name)), item.type, True)
         self.layouts[layout.name] = layout.fields
         if layout.says is not None:
             says.check(self.layouts, layout.fields, layout.says, layout.line)
@@ -366,7 +440,7 @@ class Checker:
 
     def fixed_value(self, file, node, kind, line):
         """What is known before the program runs: a Const, or a list of those for a layout."""
-        known = self.constant(file, ".".join(map(str, node.parts)), line) if isinstance(node, tree.Path) and len(node.parts) <= 2 else None
+        known = self.constant(file, dotted(node.parts), line) if isinstance(node, tree.Path) and len(node.parts) <= 2 else None
         if known:
             return self.fit(known, kind, line)
         if isinstance(node, tree.Number):
@@ -385,6 +459,7 @@ class Checker:
             return meaning.Const(str(0 if not 0 <= which <= 31 else -(1 << 31) if which == 31 else 1 << which), "int")
         if isinstance(node, tree.Call) and node.name == kind and kind in self.layouts:
             fields = self.layouts[kind]
+            self.note_type(node.name)
             if len(node.args) != len(fields):
                 raise CompileError(line, f"a {kind} has {len(fields)} fields, and here are {len(node.args)} values")
             return [self.fixed_value(file, value, f.type, line) for value, f in zip(node.args, fields)]
@@ -392,6 +467,10 @@ class Checker:
 
     def add_group(self, file, group):
         name = self.own(file, group.name, group.line)
+        self.note(group.name, "memory", name, group.type, True)
+        self.note_type(group.type)
+        for part in [*(group.box or []), *(group.names or []), *(group.near or [])]:
+            self.note(part, "field", (str(group.type), str(part)))
         if group.type != "byte":
             self.check_stored_type(group.type, group.line)
         if group.rows:
@@ -442,8 +521,9 @@ class Checker:
         self.groups[name] = group
 
     def check_type(self, name, line):
+        self.note_type(name)
         if name not in BASIC and name not in self.layouts:
-            raise CompileError(line, f"unknown type '{name}'")
+            raise CompileError(place_of(name, line), f"unknown type '{name}'")
 
     def check_stored_type(self, name, line):
         self.check_type(name, line)
@@ -495,6 +575,7 @@ class Checker:
             return
         for name, line in contract.lists["shows"]:
             full = self.full_name(file, name)
+            self.note(name, "memory" if full in self.groups else "outside" if full in self.doors else "function", full)
             if full not in self.groups and full not in self.sources and full not in self.doors:
                 raise CompileError(line, f"the contract shows '{name}', but there is nothing with that name here")
         for word, does in (("told", "listens to"), ("announces", "announces"), ("uses", "uses")):
@@ -504,6 +585,7 @@ class Checker:
                     where = next((line for full, line in self.reached.get(file, {}).items() if word == "uses" and self.owners[full] == name), contract.line)
                     raise CompileError(where, f"{file} {does} {name}, but its contract does not say: {word} {name}")
             for name, line in said.items():
+                self.note(name, "file" if word == "uses" else "layout", str(name))
                 if name not in real[word]:
                     raise CompileError(line, f"the contract says: {word} {name}. But {file} never does that")
 
@@ -540,6 +622,8 @@ class Checker:
             clear = tree.Clear(name if file == "main" else name[len(file) + 1:], update.line)
             (after if self.groups[name].is_inbox else before).append(clear)
         for node in program.listeners:
+            self.note_type(node.layout)
+            self.note(node.sender, "file", node.sender)
             group = f"told_{node.layout}_"
             if node.sender is not None:
                 group = f"{node.sender}.news_{node.layout}_"
@@ -613,7 +697,12 @@ class Checker:
         self.in_progress.append(name)
         file = self.owners[name]
         checked = meaning.Function(name, source.params, source.returns, file, line=source.line)
-        self.go_through([file], lambda _: FunctionChecker(self, source, checked).run())
+        try:
+            self.go_through([file], lambda _: FunctionChecker(self, source, checked).run())
+        except CompileError as error:
+            if self.errors is None:
+                raise
+            self.errors.append(error)
         self.in_progress.pop()
         self.done[name] = checked
         return checked
@@ -708,21 +797,30 @@ class FunctionChecker:
         self.where_item = None      # the same, for one item that has a name
         self.mine = None            # inside "each", bare names are fields of this item, and it can change those
         self.kept = None            # in a story: variable -> (type, line)
+        self.births = {}            # where each of the locals begins, for who asks what a name is
         self.is_asking = False      # in anything a function expects or promises
         self.in_promise = False     # before( ) only means something there
 
     def run(self):
         for param in self.source.params:
             self.module.check_type(param.type, param.line)
-            self.new_local(param.name, param.type, param.line)
+            self.new_local(param.name, param.type, param.line, "given")
         if self.source.returns:
             self.module.check_type(self.source.returns, self.source.line)
             if self.source.returns == "text":
                 raise CompileError(self.source.line, "returning text is not built yet")
         for promise in self.source.promises:
             self.promise(promise)
+        first = None
         for statement in self.source.body:
-            self.result.body.append(self.statement(statement))
+            try:
+                self.result.body.append(self.statement(statement))
+            except CompileError as error:
+                if self.module.errors is None:
+                    raise
+                first = first or error          # what comes next can be wrong only because of this one
+        if first:
+            raise first
         ends_in_return = bool(self.source.body) and isinstance(self.source.body[-1], tree.Return)
         if self.source.returns and not ends_in_return:
             raise CompileError(self.source.line, f"'{self.source.name}' must end with a return")
@@ -758,11 +856,30 @@ class FunctionChecker:
         self.result.before.append(meaning.SetLocal(name, value.type, value, True))
         return meaning.Local(name, value.type)
 
-    def new_local(self, name, kind, line):
+    def note_local(self, name):
+        if self.module.notes is not None:
+            what, begin = self.births.get(name, ("variable", name))
+            self.module.note(name, what, begin, self.locals[name])
+
+    def note_fields(self, kind, path):
+        """middle.x behind something of this kind"""
+        if self.module.notes is None:
+            return
+        for part in path:
+            found = next((f.type for f in self.module.layouts.get(kind, []) if f.name == part), None)
+            if not found and part in self.locals:
+                self.note_local(part)
+            if found:
+                self.module.note(part, "field", (str(kind), str(part)), found)
+            kind = found or matrix.INSIDE.get(kind)
+
+    def new_local(self, name, kind, line, what="variable"):
         # A function, a layout or a file is never written like a variable, so those can have the same name.
         if name in self.locals or self.module.own_constant(self.file, name) or name in TYPES - {"text", "byte"} or self.module.find(self.file, name) in self.module.groups:
             raise CompileError(line, f"the name '{name}' is already taken")
         self.locals[name] = kind
+        self.births[name] = what, name
+        self.module.note(name, what, name, kind, True)
 
     def keep(self, name, kind, line):
         """A story has to remember this while it waits, so the name has one type everywhere."""
@@ -873,7 +990,7 @@ class FunctionChecker:
     def count_up(self, node):
         first, last = self.one(node.first, "int", node.line), self.one(node.last, "int", node.line)
         before, fixed = dict(self.locals), self.fixed
-        self.new_local(node.name, "int", node.line)
+        self.new_local(node.name, "int", node.line, "number")
         self.fixed = self.fixed | {node.name}
         if self.kept is None or self.mine:
             made = meaning.CountUp(node.name, first, last, node.is_below, self.block(node.body))
@@ -898,6 +1015,7 @@ class FunctionChecker:
         name = self.module.find(self.file, call.name)
         if not self.is_mine(name):
             raise CompileError(call.line, f"only {self.module.owners[name]} can begin its own stories. Tell it what happened")
+        self.module.note_full(call.name, "story", name)
         self.changes_memory(call.line)
         self.resizes(name)
         wanted = [p.type for p in self.module.stories[name].params]
@@ -928,7 +1046,7 @@ class FunctionChecker:
     def take(self, node):
         self.changes_memory(node.line)
         seconds, before = self.one(node.seconds, "float", node.line), dict(self.locals)
-        self.new_local(node.name, "float", node.line)
+        self.new_local(node.name, "float", node.line, "number")
         self.keep(node.name, "float", node.line)
         fixed, self.fixed = self.fixed, self.fixed | {node.name}
         body = self.block(node.body)
@@ -947,7 +1065,8 @@ class FunctionChecker:
         full = self.module.find(self.file, name)
         group = self.module.groups.get(full)
         if group is None or group.count is None:
-            raise CompileError(line, f"'{name}' is not a group in memory")
+            raise CompileError(place_of(name, line), f"'{name}' is not a group in memory")
+        self.module.note_full(name, "memory", full, group.type)
         self.module.reach(self.file, full, line)
         self.result.touches_memory = True
         return full, group
@@ -990,6 +1109,7 @@ class FunctionChecker:
         return meaning.Together(turns)
 
     def tell(self, node):
+        self.module.note(node.file, "file", str(node.file))
         if node.file not in self.module.programs:
             raise CompileError(node.line, f"there is no file called '{node.file}'")
         if node.file == self.file and not self.mine:        # inside each, this is how one item reaches another
@@ -1046,7 +1166,8 @@ class FunctionChecker:
             self.result.touches_memory = True
             return name
         if full not in self.module.groups:
-            raise CompileError(line, f"'{name}' is not in memory")
+            raise CompileError(place_of(name, line), f"'{name}' is not in memory")
+        self.module.note_full(name, "memory", full, self.module.groups[full].type)
         self.module.reach(self.file, full, line)
         self.result.touches_memory = True
         return full
@@ -1063,11 +1184,11 @@ class FunctionChecker:
         name, group = self.group_named(node.group, node.line)
         self.can_read(name, node.line)
         before, fixed, resized = dict(self.locals), set(self.fixed), self.result.resizes
-        self.new_local(node.item, group.type, node.line)
+        self.new_local(node.item, group.type, node.line, "item")
         self.fixed.add(node.item)
         others = self.along(node, name, group)
         if node.place:
-            self.new_local(node.place, "int", node.line)
+            self.new_local(node.place, "int", node.line, "number")
             self.fixed.add(node.place)
         where = None
         if node.where is not None:
@@ -1096,7 +1217,7 @@ class FunctionChecker:
             if is_sure and its.count != group.count:
                 raise CompileError(node.line, f"'{node.group}' has {group.count} items and '{shown}' has {its.count}, "
                                               f"so they cannot go together")
-            self.new_local(item, its.type, node.line)
+            self.new_local(item, its.type, node.line, "item")
             self.fixed.add(item)
             others.append(meaning.Along(other, item, its.type, is_sure, node.line))
         return others
@@ -1115,10 +1236,10 @@ class FunctionChecker:
         self.locals[item] = group.type
         if node.item:
             del self.locals[item]
-            self.new_local(item, group.type, node.line)
+            self.new_local(item, group.type, node.line, "item")
         others = self.along(node, name, group)
         if node.place:
-            self.new_local(node.place, "int", node.line)
+            self.new_local(node.place, "int", node.line, "number")
         self.fixed = set(self.locals)           # everything from outside is shared by all of them
         self.mine, self.mine_count = item, group.count
         self.mine_memory, self.mine_each = name, []
@@ -1188,10 +1309,10 @@ class FunctionChecker:
         self.can_read(name, node.line)
         names = self.names(node, name)          # first, so these are never fields of what we look for
         before, fixed = dict(self.locals), set(self.fixed)
-        self.new_local(node.item, group.type, node.line)
+        self.new_local(node.item, group.type, node.line, "item")
         self.fixed.add(node.item)
         if node.place:
-            self.new_local(node.place, "int", node.line)
+            self.new_local(node.place, "int", node.line, "number")
             self.fixed.add(node.place)
         where = None
         if node.where is not None:
@@ -1220,7 +1341,7 @@ class FunctionChecker:
         name, group = self.touching_group(node.group, node.line)
         before, fixed, resized = dict(self.locals), set(self.fixed), self.result.resizes
         for item, kind in list(zip(node.items, [group.type] * 2)) + [(p, "int") for p in node.places if p]:
-            self.new_local(item, kind, node.line)
+            self.new_local(item, kind, node.line, "item" if item in node.items else "number")
             self.fixed.add(item)
         self.result.resizes = set()
         body = self.block(node.body)
@@ -1291,6 +1412,7 @@ class FunctionChecker:
         if first in self.locals or self.module.find(self.file, first) in self.module.groups:
             raise CompileError(node.line, f"'{first}' is both a field and a variable, rename one")
         fields, more, kind = self.dig(self.locals[self.mine], node.target.parts, node.line)
+        self.note_fields(self.locals[self.mine], node.target.parts)
         value, kept = self.one(node.value, kind, node.line), self.dig(self.locals[self.mine], fields, node.line)[2]
         mine = meaning.Inside(meaning.Local(self.mine, self.locals[self.mine]), fields, kept)
         return meaning.SetMine(self.mine, fields, kept, matrix.change(mine, more, value, node.line))
@@ -1301,6 +1423,7 @@ class FunctionChecker:
         if self.mine and node.target.parts == [self.mine] and self.locals[self.mine] in BASIC + ("vec3",):       # it has no fields that matter, so it is about all of it
             if node.where is not None or node.names is not None:
                 raise CompileError(node.line, "this is about one item, so it needs no 'where' or 'named'")
+            self.note_local(node.target.parts[0])
             return meaning.SetMine(self.mine, [], self.locals[self.mine], self.one(node.value, self.locals[self.mine], node.line))
         if self.mine and node.target.parts[0] == self.mine:
             raise CompileError(node.line, f"write {'.'.join(map(str, node.target.parts[1:])) or 'the field'} = ..., without '{self.mine}'")
@@ -1340,7 +1463,10 @@ class FunctionChecker:
             self.only_mine(node.line, f"'{name}' from outside cannot be changed")
             raise CompileError(node.line, f"'{name}' cannot be changed here, because it is not a variable. " + (
                 "To change what is in memory, begin with the name of that memory" if is_part else "A loop or a question gave it"))
+        if name in self.locals:
+            self.note_local(name)
         if is_part:
+            self.note_fields(self.locals[name], parts[1:])
             return self.change_part(node, name, parts[1:])
         value = self.expression(node.value)
         self.no_list(value, node.line)
@@ -1397,7 +1523,9 @@ class FunctionChecker:
         if isinstance(node, tree.Call):
             return self.call(node)
         if isinstance(node, tree.Inside):
-            return self.inside(self.expression(node.value), node.parts, node.line)
+            value = self.expression(node.value)
+            self.note_fields(value.type, node.parts)
+            return self.inside(value, node.parts, node.line)
         if isinstance(node, tree.Sum):
             return self.sum(node)
         if isinstance(node, tree.Unary):
@@ -1536,7 +1664,8 @@ class FunctionChecker:
             full = self.module.full_name(file, name) if file in self.module.programs else None
             made = [self.module.sources[one] for one in self.module.same_name.get(full, [])]
             if any(one.params and one.params[0].type == kind for one in made):
-                return tree.Call(name if file == self.file else f"{file}.{name}", [first, *node.args], node.line)
+                word = words_of(node.name)[-1]
+                return tree.Call(word if file == self.file else dotted([str(file), word]), [first, *node.args], node.line)
         if is_file:
             return node
         others = [file for file in self.module.programs if file != "main" and self.module.full_name(file, name) in self.module.sources]
@@ -1549,11 +1678,15 @@ class FunctionChecker:
         if self.in_promise and node.name == "before":
             return self.before(node)
         if self.module.find(self.file, node.name) in self.module.doors:
+            self.module.note_full(node.name, "outside", self.module.find(self.file, node.name))
             return self.go_outside(node, self.module.find(self.file, node.name))
         if self.module.find(self.file, node.name) in self.module.takes_many:
+            self.module.note_full(node.name, "function", self.module.find(self.file, node.name))
             node = self.with_memory(node)
         args = [self.expression(arg) for arg in node.args]
         group = self.shared_group(args, node.line)
+        if node.name in self.module.layouts:
+            self.module.note_type(node.name)
         if node.name in matrix.LAYOUTS:
             made = matrix.make(node.name, args, group, node.line)
             if made:
@@ -1571,6 +1704,7 @@ class FunctionChecker:
         name = self.module.find(self.file, node.name)
         if name not in self.module.sources:
             raise CompileError(node.line, f"there is no function called '{node.name}'")
+        self.module.note_full(node.name, "function", name)
         name = self.module.which(name, args, node.line)
         self.module.reach(self.file, name, node.line)
         function = self.module.function(name, node.line)
@@ -1614,6 +1748,7 @@ class FunctionChecker:
                     self.type_of_field(group.type, fields, node.line) != param.type:
                 raise CompileError(node.line, f"'{node.name}' wants a whole group of {param.type}, or one field of a group that is {param.type}")
             self.can_read(full, node.line)
+            self.note_memory(arg.parts, full, fields)
             self.module.reach(self.file, full, node.line)
             owner = self.module.owners[full]
             short = full if owner == "main" else full[len(owner) + 1:]
@@ -1663,6 +1798,7 @@ class FunctionChecker:
         if group is None or rest or group.count is None or group.type != param.type:
             raise CompileError(node.line, f"'{node.name}' wants a whole group of {param.type}")
         self.can_read(full, node.line)
+        self.note_memory(arg.parts, full, [])
         self.module.reach(self.file, full, node.line)
         if group.packing == "field" and group.type in self.module.layouts:
             raise CompileError(node.line, f"'{self.module.shown[full]}' is packed by field, and C needs whole items after another")
@@ -1685,6 +1821,18 @@ class FunctionChecker:
                 return name, parts[size:]
         return None, parts
 
+    def note_memory(self, parts, full, rest):
+        """balls.i.middle: what every word of it is"""
+        if self.module.notes is None:
+            return
+        group = self.module.groups[full]
+        self.module.note_full(dotted(parts[:len(parts) - len(rest)]), "memory", full, group.type)
+        if rest and group.count is not None and rest[0] not in self.fields_of(full):
+            if rest[0] in self.locals:
+                self.note_local(rest[0])
+            rest = rest[1:]                 # a constant is noted when it is looked up
+        self.note_fields(group.type, rest)
+
     def path(self, node):
         first = node.parts[0]
         fields = self.fields_of(self.where_group) if self.where_group else {}
@@ -1696,26 +1844,32 @@ class FunctionChecker:
                 raise CompileError(node.line, f"'{first}' is both a field and a variable, rename one")
             if item_here:
                 item = meaning.Local(item_here, self.locals[item_here])
+                self.note_fields(item.type, node.parts)
                 return self.inside(item, node.parts, node.line)
+            self.note_fields(self.module.groups[self.where_group].type, node.parts)
             return self.place(self.where_group, None, node.parts, node.line)
         if first in self.locals:
             local = meaning.Local(first, self.locals[first])
+            self.note_local(first)
+            self.note_fields(local.type, node.parts[1:])
             if len(node.parts) == 1:
                 return local
             return self.inside(local, node.parts[1:], node.line)
         if len(node.parts) == 1 and self.module.own_constant(self.file, first):
-            return self.module.own_constant(self.file, first)
+            return self.module.constant(self.file, first, node.line)
         name, rest = self.memory_at(node.parts)
         if name:
             self.can_read(name, node.line)
+            self.note_memory(node.parts, name, rest)
             self.module.reach(self.file, name, node.line)
             return self.memory_path(name, rest, node.line)
-        known = self.module.constant(self.file, ".".join(map(str, node.parts)), node.line) if len(node.parts) <= 2 else None
+        known = self.module.constant(self.file, dotted(node.parts), node.line) if len(node.parts) <= 2 else None
         if known:
             return known
         if first in self.module.programs and len(node.parts) > 1:
             raise CompileError(node.line, f"{first} has no memory called '{node.parts[1]}'")
         if first in self.module.layouts and first not in self.module.stories and len(node.parts) == 1:
+            self.module.note_type(first)
             return self.module.zero(first)              # entity, without anything behind it, is one where everything is 0
         raise CompileError(node.line, f"unknown name '{first}'")
 
@@ -1769,5 +1923,5 @@ class FunctionChecker:
         return matrix.dig(self.module.layouts, self.locals, kind, path, line)
 
 
-def check(programs):
-    return Checker(programs).run()
+def check(programs, notes=None, errors=None):
+    return Checker(programs, notes, errors).run()

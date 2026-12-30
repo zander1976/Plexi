@@ -1,6 +1,6 @@
 # Plexi
 
-*A small language for games. The name will change before this goes anywhere.*
+*A small language for games.*
 
 Plexi is about one idea: **say what happens, say where things are in memory, and keep those two apart.** Then you can change how memory is packed, how many cores help,
 or whether the GPU does it, and the answer stays the same, to the last bit.
@@ -38,6 +38,7 @@ You need a C compiler and Python 3.11 or newer. A Mac needs nothing else. On Lin
 sh examples/quake/get.sh             fetch the free levels of LibreQuake, and then:
 ./plexi play examples/quake          real Quake levels with doors and monsters, every dot worked out in Plexi
 ./plexi new mygame                   a game of your own
+./plexi editor zed                   mistakes, colors and names while you type. For other editors, see editors/README.md
 ./plexi                              everything else
 ```
 
@@ -53,6 +54,7 @@ sh examples/quake/get.sh             fetch the free levels of LibreQuake, and th
 | `selfhost/` | Plexi written in Plexi: compiler, C writer, WebAssembly writer and the slow machine. `sh selfhost/build.sh` needs no Python |
 | `python/` | the first compiler, and the tools around it. It knows all of the language, and has to become unnecessary |
 | `host/` | the little bit of C and JavaScript between a game and a real computer |
+| `editors/` | Plexi in Zed and other editors |
 | `lessons/` | how a computer really works: guess, measure, and why |
 | `contest/` | many ways to do one thing, under one contract, and which one wins |
 | `bench/` | measuring |

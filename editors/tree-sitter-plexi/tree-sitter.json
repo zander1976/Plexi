@@ -1,0 +1,4 @@
+{
+  "grammars": [{ "name": "plexi", "camelcase": "Plexi", "scope": "source.plexi", "path": ".", "file-types": ["plexi"] }],
+  "metadata": { "version": "0.1.0", "license": "GPL-2.0-or-later", "description": "The shape of plexi, for editors", "links": { "repository": "https://github.com/zander1976/Plexi" } }
+}

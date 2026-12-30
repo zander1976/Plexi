@@ -10,6 +10,7 @@ from dataclasses import is_dataclass, replace
 
 from . import tree
 from .errors import CompileError
+from .lexer import in_place_of
 
 VECTORS = {"vec3": "xyz", "vec4": "xyzw"}
 
@@ -47,7 +48,7 @@ def version(function, given, memories, line):
     kinds = {p.name: p.type for p in function.params}
     mine = names_given(function) - memories - set(given)
     new = {name: f"{name}_v" for name in mine}            # or a variable i would be in the way of a field i
-    made.params = [replace(p, name=new[p.name]) for p in made.params]
+    made.params = [replace(p, name=in_place_of(p.name, new[p.name])) for p in made.params]
     for node in every([made.body, made.promises]):
         items = []                                      # what is called an item, but is only one field of it here
         for part in ("group",):
@@ -77,18 +78,18 @@ def version(function, given, memories, line):
             if first in given:
                 memory, fields = given[first]
                 is_whole = not rest or isinstance(rest[0], str) and rest[0] in VECTORS.get(kinds[first], "") and rest[0] not in new
-                rest = [new.get(p, p) for p in rest[:1]] + rest[1:]
+                rest = [in_place_of(p, new.get(p, p)) for p in rest[:1]] + rest[1:]
                 node.parts = [*memory.split("."), *(fields + rest if is_whole else rest[:1] + fields + rest[1:])]
             elif first in new:
-                node.parts = [new[first], *rest]
+                node.parts = [in_place_of(first, new[first]), *rest]
             else:
-                node.parts = [first, *[new.get(p, p) for p in rest]]
+                node.parts = [first, *[in_place_of(p, new.get(p, p)) for p in rest]]
         for part in ("item", "place", "name"):
             name = getattr(node, part, None)
             if isinstance(name, str) and name in new and isinstance(node, (tree.InOrder, tree.Find, tree.Each, tree.CountUp)):
-                setattr(node, part, new[name])
+                setattr(node, part, in_place_of(name, new[name]))
         if isinstance(node, tree.InPairs):
-            node.items, node.places = [new.get(n, n) for n in node.items], [new.get(n, n) for n in node.places]
+            node.items, node.places = [in_place_of(n, new.get(n, n)) for n in node.items], [in_place_of(n, new.get(n, n)) for n in node.places]
         if getattr(node, "others", None):
-            node.others = [(name, new.get(item, item)) for name, item in node.others]
+            node.others = [(name, in_place_of(item, new.get(item, item))) for name, item in node.others]
     return made

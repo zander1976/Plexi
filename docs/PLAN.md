@@ -22,6 +22,7 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 13c. Vulkan and DirectX 12, next to Metal, without the game knowing. How is in [GRAPHICS.md](GRAPHICS.md). First: write SPIR-V ourselves
 - [x] 14. A layout for a *file*: say once how the bytes lie, and read, write and check it. In both compilers. `examples/quake` uses it, and our own compiler builds that game too
 - [ ] 14b. Our own formats, that go from disk to memory without reading them one by one
+- [x] 14c. Plexi in an editor: `./plexi server`, and an extension for Zed. The whole language, because it asks the compiler
 - [ ] 15. Save, and it runs: only compile the function that changed, to our language in the middle, and let the slow machine take over at once
 - [ ] 16. While it runs there, count what is slow. An AI or `evolve` looks at that, changes how things are packed and where they run, and only then machine code is made
 - [ ] 17. Know what you can see from where, and light that moves
@@ -31,5 +32,19 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 21. Neural networks: a bigger model than `examples/writer`, against PyTorch and MLX on the same computer
 - [ ] 22. The NPU and the TPU. They take whole tables of numbers and not steps, so first find out what of `each` fits
 - [ ] 23. The paper: what we asked, what we measured, and what did not work
+
+## Look again
+
+What we decided early and what gets in the way now. When an example or a tool is hard to make, the first question is if the language is wrong. Ticked: changed.
+
+- [x] A mistake knew its line, but not where in that line. Now every name knows its place
+- [x] One field on each line of a layout. Everybody writes `{ vec3 place, int health }` at least once, so that is right now
+- [x] A function for a whole group (`many float all`) was only looked at when somebody used it, so a package could be wrong and nobody knew. `./plexi check` and the editor look at all of them
+- [x] `helth = 3` makes a new variable, and nobody said anything. If nothing looks at it, `./plexi check` and the editor say so now
+- [ ] The files of `selfhost/` are glued together to one text. A program can be a folder, so this should be one
+- [ ] `walk.plexi` still takes the same steps as Quake. Think of it again from nothing
+- [ ] `where number == number` cannot be said
+- [ ] The server for editors is in Python. In Plexi it needs a way to read what comes in while it runs, like `outside` does for a window
+- [ ] The checks of the new kinds above are only in Python. Our own compiler does not say them yet
 
 Waits for Ben: putting the games online.

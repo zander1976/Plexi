@@ -14,6 +14,7 @@
   ./plexi update GAME                 take the newest of what came from git
   ./plexi packages                    what comes with plexi
   ./plexi check GAME                  is it right? Nothing is built
+  ./plexi editor zed                  mistakes, colors and names in your editor. For others see editors/README.md
   ./plexi layout FILE                 where everything is in memory
   ./plexi contract GAME               what is between the files, on one page
   ./plexi prove GAME                  do functions keep what they promise?
@@ -36,7 +37,7 @@ PYTHON = HERE / "python"
 TESTS = PYTHON / "tests"
 QUICK = ["cli", "stats", "package", "tape", "physics"]            # a few seconds each
 TIMING = ["report", "machine", "evolve", "contest", "gpu", "live", "net", "game"]       # they need the computer for themselves, or look at the clock
-AS_IT_IS = {"layout", "contest", "evolve", "improve", "lessons", "machine", "measure", "prove", "read", "report", "selfhost", "vm", "web", "contract", "package"}
+AS_IT_IS = {"server", "editor", "layout", "contest", "evolve", "improve", "lessons", "machine", "measure", "prove", "read", "report", "selfhost", "vm", "web", "contract", "package"}
 
 START = """// Move with the arrows. Change something in here while you play, and save it.
 
@@ -87,14 +88,17 @@ def new(name):
 
 
 def check(path):
-    from compiler import CompileError, read_files, understand
-    try:
-        understand(read_files(Path(path)))
-    except CompileError as error:
-        print(f"{error.file or 'main'}.plexi, line {error.line}: {error.message}")
-        return 1
-    print("Nothing is wrong.")
-    return 0
+    """All mistakes, each with its line and what is wrong in it"""
+    import names
+    path = Path(path).absolute()
+    known = names.look(path / "main.plexi" if path.is_dir() else path)
+    for one in known.mistakes:
+        text = known.texts[one.path].split("\n")[one.line - 1]
+        print(f"{one.path.name}, line {one.line}: {one.message}\n\n    {text}\n    {' ' * one.column}{'^' * one.length}\n")
+    wrong = [one for one in known.mistakes if not one.is_doubt]
+    if not wrong:
+        print("Nothing is wrong." if not known.mistakes else "It can be built.")
+    return int(bool(wrong))
 
 
 def packages():

@@ -1,0 +1,12 @@
+name = "Plexi"
+grammar = "plexi"
+path_suffixes = ["plexi"]
+line_comments = ["// "]
+tab_size = 4
+hard_tabs = false
+autoclose_before = ",}) \n"
+brackets = [
+    { start = "{", end = "}", close = true, newline = true },
+    { start = "(", end = ")", close = true, newline = true },
+    { start = "\"", end = "\"", close = true, newline = false, not_in = ["string", "comment"] },
+]

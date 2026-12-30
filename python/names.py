@@ -1,0 +1,268 @@
+"""What does every name in a program mean, also while somebody is still writing it? For editors, see server.py.
+
+The compiler itself says what a name is, so an editor can never think something else than what is built. Halfway a line nothing is right,
+so a line that cannot be read is left out (only its { and } stay), and we look again. The first mistakes are what the writer gets to see.
+"""
+import difflib
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from compiler import CompileError, find_files, tree
+from compiler.checker import Checker, Note, find_all
+from compiler.clock import add_clock
+from compiler.c_names import give_c_names
+from compiler.in_files import spell_out
+from compiler.lexer import Word, lex, words_of
+from compiler.parser import Parser
+from compiler.together import arrange
+
+HERE = Path(__file__).resolve().parent.parent
+LOCAL = ("given", "variable", "item", "number")
+TRIES = 12
+
+
+@dataclass
+class Mistake:
+    path: Path
+    line: int           # from 1
+    column: int
+    length: int
+    message: str
+    is_doubt: bool = False      # it can be built, but it is probably not what somebody wanted
+
+
+@dataclass
+class Known:
+    places: dict                                    # file -> [paths]: nearly always one
+    texts: dict                                     # path -> text
+    mistakes: list = field(default_factory=list)
+    names: dict = field(default_factory=dict)       # path -> {(line, column): Note}
+    made: dict = field(default_factory=dict)        # which thing -> [Note where it is made]
+    used: dict = field(default_factory=dict)        # which thing -> [Note], also where it is made
+    checker: object = None
+
+    def file_of(self, path):
+        return next((name for name, paths in self.places.items() if path in paths), None)
+
+    def at(self, path, line, column):
+        """The name that is here. Right behind its last letter counts too."""
+        for (row, begin), note in self.names.get(path, {}).items():
+            if row == line and begin <= column <= begin + len(note.word):
+                return note
+        return None
+
+
+def which(note):
+    """The same for all names that are the same thing"""
+    if note.what in LOCAL:
+        return "local", note.of.file, int(note.of.place), note.of.place.column
+    return ("function" if note.what in ("story", "outside") else note.what), note.of
+
+
+def program_of(path, now=None):
+    """The whole program that this file is part of: ({file: [paths]}, {path: text})"""
+    from selfhost import BEHIND_EACH_OTHER
+    now, folder = now or {}, path.parent
+    if path not in now and not path.exists():
+        raise CompileError(1, f"there is no {path}")
+    for row in BEHIND_EACH_OTHER:
+        paths = [HERE / name for name in row]
+        if path in paths and path != HERE / "examples/lexer.plexi":         # that one is also a program by itself
+            return {"main": paths}, {p: now[p] if p in now else p.read_text() for p in paths}
+    if (folder / "main.plexi").exists() or folder / "main.plexi" in now:
+        files, places = find_files(folder, now)
+    elif path.stem == folder.name:                                          # a package: as if a game uses only that
+        user = folder / "a game that uses it"
+        files, places = find_files(user, {**now, user: f"use {path.stem}\n"}) if find_package_at(path) else find_files(path, now)
+    else:
+        files, places = find_files(path, now)
+    return {name: [place] for name, place in places.items()}, {places[name]: text for name, text in files.items()}
+
+
+def find_package_at(path):
+    from compiler import PACKAGES
+    return path.parent.parent == PACKAGES
+
+
+def without(text, line):
+    """This line is not there, only its { and }"""
+    lines = text.split("\n")
+    code = re.sub(r'"[^"]*"|//.*', "", lines[line - 1])
+    lines[line - 1] = re.sub(r"[^{}]", "", code) if code.count("{") != code.count("}") else ""
+    return "\n".join(lines)
+
+
+def tokens_of(path, text):
+    return lex(text, path)
+
+
+def parsed(places, texts):
+    programs = {}
+    for name in sorted(places, key=lambda n: (n != "main", n)):
+        tokens = []
+        for path in places[name]:
+            tokens = tokens[:-1] + tokens_of(path, texts[path])
+        try:
+            programs[name] = Parser(tokens).program()
+        except CompileError as error:
+            error.file = name
+            raise
+    return programs
+
+
+def where(error, places):
+    path = getattr(error.line, "file", None) or places.get(error.file or "main", places["main"])[0]
+    return path, max(int(error.line), 1)
+
+
+def mistake(error, places, texts):
+    path, line = where(error, places)
+    lines = texts[path].split("\n")
+    line = min(line, len(lines))
+    text = lines[line - 1]
+    column, length = getattr(error.line, "column", None), getattr(error.line, "length", 1)
+    named = re.search(r"'([A-Za-z][A-Za-z0-9_.]*)'", error.message)
+    spot = re.search(rf"(?<![\w.]){re.escape(named.group(1))}\b", text[column or 0:]) if named else None
+    if spot:                                    # the message is about this name, and the statement began before it
+        column, length = (column or 0) + spot.start(), len(named.group(1))
+    elif column is None or column >= len(text):
+        column = len(text) - len(text.lstrip())
+        length = max(len(text.split("//")[0].rstrip()) - column, 1)
+    return Mistake(path, line, column, length, error.message)
+
+
+def look(path, now=None, leave_out=None):
+    """Everything about the program that this file is part of. leave_out: a line of it that is only half there."""
+    path = Path(path)
+    try:
+        places, texts = program_of(path, now)
+    except CompileError as error:               # a package that is not there
+        path = path.parent / f"{error.file}.plexi" if error.file and error.file != "main" and (path.parent / f"{error.file}.plexi").exists() else \
+            path.parent / "main.plexi" if (path.parent / "main.plexi").exists() else path
+        texts = {path: (now or {}).get(path) if path in (now or {}) else path.read_text() if path.exists() else ""}
+        known = Known({"main": [path]}, texts)
+        known.mistakes.append(mistake(CompileError(error.line, error.message), known.places, texts))
+        return known
+    known, mended, stage, tried = Known(places, texts), dict(texts), None, set()
+    if leave_out:
+        mended[path] = without(mended[path], leave_out)
+    for _ in range(TRIES):
+        notes, errors, now_at, checker = [], [], "reading", None
+        try:
+            programs = parsed(places, mended)
+            now_at = "checking"
+            notes += in_file_names(programs)
+            checker = Checker(spell_out(add_clock(programs)), notes, errors)
+            module = checker.run()
+            if not errors:
+                give_c_names(arrange(module))
+        except CompileError as error:
+            errors.insert(0, error)
+        except Exception:
+            if not errors and stage is None:    # with a mistake in it, what comes after can be anything. Without one it is a mistake of ours
+                raise
+        if checker:
+            keep(known, checker, notes, mended)
+        if errors and stage in (None, now_at) and (stage is None or stage == "reading"):
+            known.mistakes += [mistake(error, places, texts) for error in errors]
+        stage = stage or now_at
+        # Mistakes in functions do not stop the checker. All others do, so look again without that line.
+        if not errors or len(known.used) and checker and len(checker.done) and now_at == "checking" and all(e in checker.errors for e in errors):
+            break
+        spot = where(errors[0], places)
+        spot = before(mended, *spot, tried)
+        if spot is None:
+            break
+        tried.add(spot)
+        mended[spot[0]] = without(mended[spot[0]], spot[1])
+    for one in known.mistakes:
+        one.message += meant(known, one)
+    known.mistakes = list({(m.path, m.line, m.message): m for m in known.mistakes}.values())
+    if not known.mistakes:
+        known.mistakes = never_used(known)
+    return known
+
+
+def meant(known, one):
+    """Did somebody type it a little wrong?"""
+    named = re.match(r"(?:unknown name|unknown type|there is no function called|'\w+' has no field called|\w+ has no field called|there is no layout called) '(\w+)'", one.message)
+    if not named:
+        return ""
+    have = {str(note.word) for rows in known.names.values() for note in rows.values()} - {named.group(1)}
+    close = difflib.get_close_matches(named.group(1), sorted(have), 1, 0.75)
+    return f". Did you mean '{close[0]}'?" if close else ""
+
+
+def never_used(known):
+    """health = 3, but helth = 3 is good plexi too: a new variable. If nobody ever looks at it, that is probably not what was meant"""
+    out = []
+    for thing, notes in known.used.items():
+        first = notes[0]
+        if thing[0] != "local" or first.what != "variable" or len(notes) > 1:
+            continue
+        if "take last of" in known.texts[first.word.file].split("\n")[int(first.word.place) - 1]:      # that has to give it a name
+            continue
+        have = {n.of[1] for n in known.names[first.word.file].values() if n.what == "field"} | {str(n.word) for n in known.names[first.word.file].values() if n.what == "memory"}
+        close = difflib.get_close_matches(str(first.word), sorted(have), 1, 0.75)
+        out.append(Mistake(first.word.file, int(first.word.place), first.word.place.column, len(first.word),
+                           f"'{first.word}' is a new variable, and nothing ever looks at it" + (f". Did you mean '{close[0]}'?" if close else ""), True))
+    return out
+
+
+def before(texts, path, line, tried):
+    """The line to leave out. If the one above it was not finished, that one is the reason."""
+    lines = texts[path].split("\n")
+    line = min(line, len(lines))
+    above = next((n for n in range(line - 1, 0, -1) if lines[n - 1].split("//")[0].strip()), None)
+    if above and re.search(r"(->|[-+*/<>=,.]|\b(and|or|not))$", lines[above - 1].split("//")[0].rstrip()) and (path, above) not in tried:
+        return path, above
+    return None if (path, line) in tried or not lines[line - 1].strip("{} ") else (path, line)
+
+
+def in_file_names(programs):
+    """read cut from bytes, and add it as cut to out, become something else before the checker comes"""
+    notes = []
+    for node in find_all(list(programs.values()), (tree.Read, tree.AddAs, tree.RowsIn)):
+        if isinstance(node.kind, Word):
+            notes.append(Note(node.kind, "layout", str(node.kind), "", False))
+    return notes
+
+
+def keep(known, checker, notes, texts):
+    known.checker = checker
+    known.names, known.made, known.used = {}, {}, {}
+    for name, program in checker.programs.items():
+        for node in find_all([program.functions, program.stories, program.listeners, program.meetings], tree.Read):
+            pass
+        for function in program.functions:
+            if isinstance(function.name, Word) and any(p.is_many for p in function.params):
+                notes = notes + whole_groups(function, texts[function.name.file])
+    for note in notes:
+        if note.what in LOCAL and not isinstance(note.of, Word):
+            continue
+        known.names.setdefault(note.word.file, {})[int(note.word.place), note.word.place.column] = note
+    for rows in known.names.values():
+        for note in rows.values():
+            known.used.setdefault(which(note), []).append(note)
+            if note.is_made:
+                known.made.setdefault(which(note), []).append(note)
+
+
+def whole_groups(function, text):
+    """Of a function that takes a whole group only versions are made, see many.py. So what the group is called there we look up ourselves."""
+    names, notes, depth, before = {p.name: p for p in function.params if p.is_many}, [], 0, None
+    for param in names.values():
+        notes.append(Note(param.name, "given", param.name, f"many {param.type}", True))
+    for token in lex(text, function.name.file):
+        if token.line < function.name.place:
+            continue
+        if token.kind == "symbol" and token.text in "{}":
+            depth += 1 if token.text == "{" else -1
+            if depth == 0:
+                break
+        if depth and token.text in names and isinstance(token.text, Word) and before != ".":
+            param = names[token.text]
+            notes.append(Note(token.text, "given", param.name, f"many {param.type}", False))
+        before = token.text
+    return notes

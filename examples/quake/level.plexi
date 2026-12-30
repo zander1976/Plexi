@@ -383,7 +383,8 @@ def open_things(int base, level_head head) {
 }
 
 // Doors and lifts say how far they are now
-def shift_models() { in order movers.movers as it {
+def shift_models() {
+    in order movers.movers as it {
         m = it.model
         models.m.shift = it.now
     }

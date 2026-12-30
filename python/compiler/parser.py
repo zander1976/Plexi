@@ -1,7 +1,7 @@
 """Step 2: tokens in, tree out. One method per piece of grammar."""
 from . import tree
 from .errors import CompileError
-from .lexer import ALWAYS, LIKE_CALLS
+from .lexer import ALWAYS, LIKE_CALLS, dotted, words_of
 
 # A line that ends with one of these is not finished, so the next one belongs to it.
 GOES_ON = {"+", "-", "*", "/", "<", "<=", ">", ">=", "==", "!=", "=", ",", ".", "->", "and", "or", "not"}
@@ -73,7 +73,7 @@ class Parser:
     def memory_name(self):
         """touches, or physics.touches for memory in another file"""
         name = self.name("a memory name").text
-        return f"{name}.{self.name('a memory name').text}" if self.accept(".") else name
+        return dotted([name, self.name("a memory name").text]) if self.accept(".") else name
 
     def skip_lines(self):
         while self.now.kind == "newline":
@@ -85,13 +85,15 @@ class Parser:
         elif self.now.text != "}":
             raise CompileError(self.now.line, f"expected the line to end but found '{self.now.text}'")
 
-    def block(self, read_one):
-        """{ one per line }"""
+    def block(self, read_one, has_commas=False):
+        """{ one per line }, and for what a layout is made of also { vec3 place, int health }"""
         self.expect("{")
         items = []
         self.skip_lines()
         while not self.accept("}"):
             items.append(read_one())
+            while has_commas and self.accept(","):
+                items.append(read_one())
             self.end_line()
             self.skip_lines()
         return items
@@ -222,7 +224,7 @@ class Parser:
                 says.append(self.text("words in quotes"))
                 return None
             return self.field()
-        fields = [field for field in self.block(one_line) if field]
+        fields = [field for field in self.block(one_line, True) if field]
         if len(says) > 1:
             raise CompileError(name.line, f"'{name.text}' says two things")
         return tree.Layout(name.text, fields, name.line, says[0] if says else None)
@@ -248,7 +250,7 @@ class Parser:
                 if isinstance(value, tree.Number):
                     value.text = sign + value.text
             return tree.FilePart(kind, name, count, value, line)
-        parts = self.block(one_line)
+        parts = self.block(one_line, True)
         if not any(part.name for part in parts):
             raise CompileError(name.line, f"layout '{name.text}' has no fields")
         return tree.FileLayout(name.text, parts, name.line)
@@ -465,7 +467,7 @@ class Parser:
             otherwise = self.block(self.statement)
         row, count = f"{item}_last_", tree.Count(group, line, False)
         ready = [tree.Assign(tree.Path([row], line), tree.Binary("-", count, tree.Number("1", False, line), line), None, line),
-                 tree.Assign(tree.Path([item], line), tree.Path([*group.split("."), row], line), None, line), tree.DropLast(group, line)]
+                 tree.Assign(tree.Path([item], line), tree.Path([*words_of(group), row], line), None, line), tree.DropLast(group, line)]
         return tree.Choose([(tree.Binary(">", count, tree.Number("0", False, line), line), ready + body)], otherwise, line)
 
     def count_up(self, line):
@@ -721,7 +723,7 @@ class Parser:
                 return self.behind(tree.Call(token.text, self.arguments(), token.line))
             parts = self.path_parts(token.text)
             if len(parts) > 1 and isinstance(parts[-1], str) and self.accept("("):      # maths.between(...) or here.length()
-                return self.behind(tree.Call(".".join(map(str, parts)), self.arguments(), token.line, tree.Path(parts[:-1], token.line)))
+                return self.behind(tree.Call(dotted(parts), self.arguments(), token.line, tree.Path(parts[:-1], token.line)))
             return tree.Path(parts, token.line)
         raise CompileError(token.line, f"expected a value but found '{token.text}'")
 
@@ -734,7 +736,7 @@ class Parser:
             inside = parts[:-1] if is_call else parts
             value = tree.Inside(value, inside, line) if inside else value
             if is_call:
-                value = tree.Call(f"?.{parts[-1]}", self.arguments(), line, value)
+                value = tree.Call(dotted(["?", parts[-1]]), self.arguments(), line, value)
         return value
 
     def arguments(self):

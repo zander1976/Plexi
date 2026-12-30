@@ -23,31 +23,39 @@ def find_package(name, home):
                  if (folder / f"{name}.plexi").exists()), None)
 
 
-def read_files(path):
-    """A program is one file, or a folder with a main.plexi in it. Returns {file name: text}, with the packages it uses."""
-    path = Path(path)
+def find_files(path, now=None):
+    """A program is one file, or a folder with a main.plexi in it. Returns ({file name: text}, {file name: where it is}), with the packages it
+    uses. now: {path: text} for what somebody is writing, and did not save yet."""
+    path, now = Path(path), now or {}
+
+    def text(place):
+        return now[place] if place in now else place.read_text()
+
     home = path if path.is_dir() else path.parent
-    if path.is_dir():
-        files = {p.stem: p.read_text() for p in sorted(path.glob("*.plexi"))}
-        if "main" not in files:
-            raise CompileError(1, f"the folder {path} needs a main.plexi")
-    else:
-        files = {"main": path.read_text()}
+    places = {p.stem: p for p in sorted(path.glob("*.plexi"))} if path.is_dir() else {"main": path}
+    if "main" not in places:
+        raise CompileError(1, f"the folder {path} needs a main.plexi")
+    files = {name: text(place) for name, place in places.items()}
     mine, waiting = set(files), list(files)
     while waiting:
         file = waiting.pop()
-        for name in re.findall(r"^\s*use\s+(\w+)", files[file], re.MULTILINE):
+        for found in re.finditer(r"^\s*use\s+(\w+)", files[file], re.MULTILINE):
+            name, line = found.group(1), files[file][:found.end()].count("\n") + 1
             folder = find_package(name, home)
-            line = files[file][:re.search(rf"^\s*use\s+{name}\b", files[file], re.MULTILINE).end()].count("\n") + 1
             if name in mine or folder is None:
                 error = CompileError(line, f"'{name}' is a file here, so it cannot be a package too" if name in mine else
                                            f"there is no package called '{name}'")
                 error.file = file
                 raise error
             if name not in files:
-                files[name] = (folder / f"{name}.plexi").read_text()
+                places[name] = folder / f"{name}.plexi"
+                files[name] = text(places[name])
                 waiting.append(name)
-    return files
+    return files, places
+
+
+def read_files(path):
+    return find_files(path)[0]
 
 
 def understand(source):

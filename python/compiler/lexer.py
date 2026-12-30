@@ -16,6 +16,54 @@ LIKE_CALLS = {"count", "part", "sum", "add", "expects", "promises"}       # with
 SYMBOLS = ["->", "<=", ">=", "==", "!=", "{", "}", "(", ")", ",", ".", "=", "+", "-", "*", "/", "<", ">"]
 
 
+class Place(int):
+    """The number of a line, that also knows where on that line, and how long what is there is. Everywhere else it is only a number."""
+    def __new__(cls, line, column=0, length=1, file=None):
+        place = int.__new__(cls, line)
+        place.column, place.length, place.file = column, length, file
+        return place
+
+    def __deepcopy__(self, _):
+        return self
+
+
+class Word(str):
+    """A name that knows where it was written, only for who asks (an editor). Everywhere else it is only text."""
+    file = None         # no file: nobody wrote it like this
+    place = None
+    words = ()          # ball.middle is made of two others
+
+    def __new__(cls, text, file=None, place=None, words=()):
+        word = str.__new__(cls, text)
+        word.file, word.place, word.words = file, place, words
+        return word
+
+    def __deepcopy__(self, _):
+        return self
+
+
+def dotted(parts):
+    """ball.middle as one name, that still knows its words"""
+    if len(parts) == 1:
+        return parts[0]
+    text = ".".join(map(str, parts))
+    return Word(text, words=tuple(parts)) if any(isinstance(p, Word) for p in parts) else text
+
+
+def words_of(name):
+    return list(getattr(name, "words", ())) or (name.split(".") if "." in name else [name])
+
+
+def place_of(name, line):
+    """Exactly where this name is, if it knows that"""
+    return getattr(words_of(name)[-1], "place", None) or line
+
+
+def in_place_of(old, new):
+    """Another name, where the old one was"""
+    return Word(new, old.file, old.place) if isinstance(old, Word) else new
+
+
 @dataclass
 class Token:
     kind: str       # name, keyword, int, float, text, symbol, newline, end
@@ -23,7 +71,8 @@ class Token:
     line: int
 
 
-def lex(source):
+def lex(source, file=None):
+    """With the name of a file, names know where they were written."""
     lines = source.split("\n")
     if lines[-1] == "":
         lines.pop()             # the last line break ends a line, it does not start one
@@ -35,14 +84,17 @@ def lex(source):
             if text[at] in " \t\r":
                 at += 1
                 continue
-            token = read_token(text, at, line, tokens)
+            token = read_token(text, at, Place(line, at, file=file), tokens)
+            token.line.length = len(token.text) + (2 if token.kind == "text" else 0)        # 2 for the quotes
+            if file and token.kind in ("name", "keyword"):
+                token.text = Word(token.text, file, token.line)
             if token.kind == "symbol":
                 depth += {"(": 1, ")": -1}.get(token.text, 0)
             tokens.append(token)
-            at += len(token.text) + (2 if token.kind == "text" else 0)     # 2 for the quotes
+            at += token.line.length
         if depth <= 0:
-            tokens.append(Token("newline", "end of line", line))
-    tokens.append(Token("end", "end of file", len(lines) + 1))
+            tokens.append(Token("newline", "end of line", Place(line, len(text), file=file)))
+    tokens.append(Token("end", "end of file", Place(len(lines) + 1, file=file)))
     return tokens
 
 

@@ -55,6 +55,19 @@ and WebAssembly writer are all in Plexi and make themselves. The C writer also m
 `TUTORIAL.md` explains the language from the beginning, and `python/tests/test_tutorial.py` checks every example in it.
 `LEARNED.md` is what building games taught us, and what hurts most.
 
+## In your editor
+
+`./plexi editor zed` makes the extension for Zed, and `./plexi server` works with every editor that can use a language server: see [editors/README.md](../editors/README.md).
+It asks the compiler, so it knows the whole language and all files of your game. Point at a name to see what it is. For memory that is also how many bytes, who can change it and who reads it.
+To give something another name, it changes all files, and then looks with the compiler if it is still a good program. If not, it does nothing and says why.
+
+`./plexi check GAME` shows the same mistakes: all of them, with the place in the line.
+
+    main.plexi, line 11: unknown name 'speeed'. Did you mean 'speed'?
+
+            sped = speeed + 1
+                   ^^^^^^
+
 ## What each part is
 
 What it is, what it is meant for, and what you can take with you to any other language. The long version of the last column is in [Thinking](THINKING.md).
@@ -669,6 +682,8 @@ functions of its own, and what is called is known before the program runs.
 - A line that ends with something like `+`, `,`, `=`, `and` or `not` is not finished, and goes on in the next one. So does all in `( )`.
 - Any word can be a name, also `room`, `to` or `part`, except these: `and or not where when otherwise return layout memory def
   constant choose`, the types, and `true` and `false`. A variable can also have the name of a function, a layout or a file.
+- The fields of a layout stand below each other, or behind each other with a comma: `layout orc { vec3 place, int health }`.
+- `health = 3` makes a new variable if there was none. If nothing ever looks at it, `./plexi check` asks if you meant something else.
 - A dot goes inside. After an array: a number, a variable or a field.
 - If a field and a variable share a name, it is an error.
 

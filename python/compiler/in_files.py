@@ -1,6 +1,6 @@
 """Step 2a: how things look in a file. Tree in, tree out, and behind this there is nothing special: only ordinary functions.
 
-    file layout cut { int plane    short front    short back    skip 12    ushort first    ushort walls }
+    file layout cut { int plane, short front, short back, skip 12, ushort first, ushort walls }
 
     here = read cut from bytes at 100                       here = read cut number 7 from bytes at 100
     in order cut from bytes at 100 for size as it { }       add it as cut to out
@@ -12,7 +12,7 @@ what does not fit stops the program and says so: also when all other checks are 
 from . import tree
 from .checker import find_all
 from .errors import CompileError
-from .lexer import lex
+from .lexer import lex, words_of
 from .parser import parse
 
 SIZES = {"byte": 1, "short": 2, "ushort": 2, "int": 4, "float": 4, "vec3": 12}
@@ -157,7 +157,7 @@ def spell_out(programs):
                     at = node.at
                     if node.number is not None:
                         at = tree.Binary("+", at, tree.Binary("*", node.number, tree.Number(str(size), False, node.line), node.line), node.line)
-                    node.become = tree.Call(reads(node.kind, node.line), [tree.Path(node.group.split("."), node.line), at], node.line)
+                    node.become = tree.Call(reads(node.kind, node.line), [tree.Path(words_of(node.group), node.line), at], node.line)
                 else:
                     name = f"write_{node.kind}_{node.group}_"
                     if "." in node.group:

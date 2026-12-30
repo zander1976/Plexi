@@ -236,6 +236,7 @@ layout progress_here {
 }
 
 memory {
+    later_files = room for 1000 known_file
     files     = room for 200 known_file
     whole     = piece_of_text       // what whole_name made
     shapes    = room for 1000 shape
@@ -1113,6 +1114,7 @@ def read_path() {
     mine = local_at(start, length)
     fixed = constant_at(start, length)
     when group_in(file, start, length) >= 0 { fixed = -1 }
+    when is_field_of_item(start, length) and constant_in(my.file, start, length) < 0 { fixed = -1 }        // a constant of another file is farther away than a field
     when file != my.file {
         mine = -1
         fixed = constant_in(file, start, length)
@@ -3700,7 +3702,12 @@ def read_group() {
         expect("by")
         by_field = is_here("field")
         forward()
-        when is_here(",") { wrong("this is not built yet here") }
+        when is_here(",") {                     // on gpu: it may go there, and the answer is the same if it does not
+            forward()
+            when not is_here("on") or not is_next("gpu") { wrong("this is not built yet here") }
+            forward()
+            forward()
+        }
     }
     when group_at(tokens.t.start, tokens.t.length) >= 0 { wrong("there are two memories with this name") }
     whole_name(tokens.t.start, tokens.t.length)
@@ -4273,10 +4280,22 @@ def compile(text from, text into) {
         add "this cannot be read" to complaint
         my.trouble_line = now.line
     }
+    unfold_files()
+    when count(bad_shape) > 0 {
+        add part(bad_shape, 0, count(bad_shape)) to complaint
+        my.trouble_line = bad_line
+        in order tokens as one at i {                       // so it can say in which file
+            n = i + 1
+            when one.kind == kind_keyword or one.kind == kind_name {
+                when is_token(i, "file") and is_name_token(n) and not is_token(n, "layout") { add known_file(tokens.n.start, tokens.n.length, one.line) to later_files }
+            }
+        }
+    }
     say("middle 1")
     end_row()
     end_row()
     add known_file(count(source), 4, 0) to files
+    in order later_files as one { add one to files }
     add "main" to source
     make_vec3()
     when count(complaint) == 0 { go_through(1) }

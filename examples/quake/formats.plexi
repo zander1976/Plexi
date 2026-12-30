@@ -1,0 +1,141 @@
+// How the files of Quake look. Said once, here, and nowhere else does anybody count bytes.
+// What says = must be so, or it is another kind of file. More than one, like 16 byte name, stays where it is: then `name` is where that begins.
+
+// pak0.pak: one file with many in it
+file layout pak_head {
+    4 byte magic = "PACK"
+    int list                                // where the list of files is, and how long
+    int long
+}
+file layout pak_row {
+    56 byte name                            // it ends with a 0
+    int place
+    int long
+}
+
+// A level: where each part of it is, and how many bytes
+file layout level_head {
+    int version = 29
+    int things                              // text
+    int things_long
+    int planes
+    int planes_long
+    int pictures
+    int pictures_long
+    int corners
+    int corners_long
+    skip 8                                  // what can be seen from where. We do not use that yet
+    int cuts
+    int cuts_long
+    int infos
+    int infos_long
+    int walls
+    int walls_long
+    int lights
+    int lights_long
+    int to_walk
+    int to_walk_long
+    int pieces
+    int pieces_long
+    skip 8                                  // which walls are in which piece
+    int edges
+    int edges_long
+    int edge_list
+    int edge_list_long
+    int models
+    int models_long
+}
+file layout plane_in_file {
+    vec3  normal
+    float away
+    int   kind
+}
+file layout cut_in_file {
+    int    plane
+    short  front
+    short  back
+    skip   12                               // a box around it
+    ushort first
+    ushort walls
+}
+file layout cut_to_walk_in_file {
+    int   plane
+    short front
+    short back
+}
+file layout piece_in_file {
+    int  what
+    skip 24
+}
+file layout info_in_file {                  // where a place on a wall is in its picture
+    vec3  u_way
+    float u_from
+    vec3  v_way
+    float v_from
+    int   picture
+    int   flags
+}
+file layout wall_in_file {
+    ushort plane
+    short  side
+    int    first
+    short  edges
+    short  info
+    byte   style                            // 255: no light
+    skip   3
+    int    light
+}
+file layout edge_in_file {
+    ushort from
+    ushort to
+}
+file layout model_in_file {
+    vec3 low
+    vec3 high
+    skip 12
+    int  cut
+    int  to_walk
+    int  to_walk_big
+    skip 16
+}
+file layout picture_in_file {
+    16 byte name
+    int wide
+    int high
+    int large                               // from the beginning of this picture
+    int half
+    int small
+    int least
+}
+file layout color_in_file {
+    byte red
+    byte green
+    byte blue
+}
+
+// A model
+file layout shape_in_file {
+    4 byte magic = "IDPO"
+    int   version = 6
+    vec3  size
+    vec3  from
+    skip  16
+    int   skins
+    int   wide
+    int   high
+    int   corners
+    int   triangles
+    int   frames
+    skip  12
+}
+file layout skin_corner {
+    int is_seam
+    int u
+    int v
+}
+file layout three_in_file {
+    int is_front
+    int a
+    int b
+    int c
+}

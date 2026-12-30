@@ -35,57 +35,41 @@ def start() {
     clear shapes
     clear threes
     clear skins
-    read(pak.find_file("progs/soldier.mdl", 17))
-    read(pak.find_file("progs/dog.mdl", 13))
-    read(pak.find_file("progs/knight.mdl", 16))
-    read(pak.find_file("progs/ogre.mdl", 14))
-    read(pak.find_file("progs/zombie.mdl", 16))
-    read(pak.find_file("progs/demon.mdl", 15))
-    read(pak.find_file("progs/wizard.mdl", 16))
-    read(pak.find_file("progs/shambler.mdl", 18))
-    read(pak.find_file("progs/v_shot.mdl", 16))
-    read(pak.find_file("progs/missile.mdl", 17))
+    add_shape(pak.find_file("progs/soldier.mdl", 17))
+    add_shape(pak.find_file("progs/dog.mdl", 13))
+    add_shape(pak.find_file("progs/knight.mdl", 16))
+    add_shape(pak.find_file("progs/ogre.mdl", 14))
+    add_shape(pak.find_file("progs/zombie.mdl", 16))
+    add_shape(pak.find_file("progs/demon.mdl", 15))
+    add_shape(pak.find_file("progs/wizard.mdl", 16))
+    add_shape(pak.find_file("progs/shambler.mdl", 18))
+    add_shape(pak.find_file("progs/v_shot.mdl", 16))
+    add_shape(pak.find_file("progs/missile.mdl", 17))
 }
 
-def read(int row) {
-    when row < 0 { stop "a model is not in the file" }
-    at = pak.int_at(row + 56)
-    new = shape
-    new.size = pak.vec_at(at + 8)
-    new.from = pak.vec_at(at + 20)
-    skins_here = pak.int_at(at + 48)
-    new.wide = pak.int_at(at + 52)
-    new.high = pak.int_at(at + 56)
-    new.corners = pak.int_at(at + 60)
-    new.triangles = pak.int_at(at + 64)
-    new.frames = pak.int_at(at + 68)
-    new.first = count(threes)
-    new.skin = count(skins)
-    one_skin = new.wide * new.high
-    add part(pak.bytes, at + 88, one_skin) to skins
-    places = at + 84 + skins_here * (4 + one_skin)              // for each corner: is it on the seam, and where in the skin
-    list = places + new.corners * 12
-    count i below new.triangles {
-        row_at = list + i * 16
-        is_front = pak.int_at(row_at) != 0
-        a = pak.int_at(row_at + 4)
-        b = pak.int_at(row_at + 8)
-        c = pak.int_at(row_at + 12)
-        half = as_float(new.wide) / 2
-        when is_front { half = 0.0 }
-        u = vec3(aside(places + a * 12, half), aside(places + b * 12, half), aside(places + c * 12, half))
-        v = vec3(as_float(pak.int_at(places + a * 12 + 8)), as_float(pak.int_at(places + b * 12 + 8)), as_float(pak.int_at(places + c * 12 + 8)))
-        add three(a, b, c, u, v) to threes
+def aside(skin_corner it, float half) -> float {                // the back of a skin is on the right half of its picture
+    u = as_float(it.u)
+    when it.is_seam != 0 { u = u + half }
+    return u
+}
+
+def add_shape(int at) {
+    head = read shape_in_file from pak.bytes at at
+    skin_size = head.wide * head.high
+    corners = at + 84 + head.skins * (4 + skin_size)            // for each corner: is it on the seam, and where in the skin
+    list = corners + head.corners * 12
+    frame = list + head.triangles * 16 + 28                     // each picture of a movement begins with 28 bytes about it
+    add shape(head.size, head.from, count(skins), head.wide, head.high, head.corners, count(threes), head.triangles, frame, 28 + head.corners * 4, head.frames) to shapes
+    add part(pak.bytes, at + 88, skin_size) to skins
+    in order three_in_file from pak.bytes at list for head.triangles * 16 as it {
+        a = read skin_corner number it.a from pak.bytes at corners
+        b = read skin_corner number it.b from pak.bytes at corners
+        c = read skin_corner number it.c from pak.bytes at corners
+        half = as_float(head.wide) / 2
+        when it.is_front != 0 { half = 0.0 }
+        u = vec3(aside(a, half), aside(b, half), aside(c, half))
+        add three(it.a, it.b, it.c, u, vec3(as_float(a.v), as_float(b.v), as_float(c.v))) to threes
     }
-    new.frame = list + new.triangles * 16 + 28
-    new.frame_long = 28 + new.corners * 4
-    add new to shapes
-}
-
-def aside(int at, float half) -> float {                        // the back of a skin is on the right half of its picture
-    s = as_float(pak.int_at(at + 4))
-    when pak.int_at(at) != 0 { s = s + half }
-    return s
 }
 
 def corner_at(int which, int frame, int corner) -> vec3 {

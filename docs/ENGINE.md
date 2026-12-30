@@ -89,7 +89,20 @@ Plexi opens `pak0.pak`, the one file that Quake itself reads, and makes groups o
 - Their corners stay in the file as they are: 3 bytes each, 400,000 of them. The GPU reads them there. Nothing is unpacked.
 - **The whole game with monsters: 11 ms a frame on all cores, 0.75 ms with the GPU.** The same picture. Measured the same way as above.
 - Not there yet: sound, things to pick up (so you slowly get better by yourself), keys, trains, lights that flicker, other weapons, and monsters do not open doors or hit each other.
-  A death knight looks like a knight, and an enforcer like a soldier. Only Python's compiler can build it.
+  A death knight looks like a knight, and an enforcer like a soldier. Both compilers can build it, and it is the same game.
 
-**What the language was missing:** how long a text is, comparing a whole group with a text, `bytes.(at + 1)`, giving a whole row a new value inside `each`, and a layout that says how a *file* looks.
+**Reading files, before and after.** The first version counted bytes by hand, as C does. Then the language got `file layout`, and the reader was written again:
+
+| | before | after |
+|---|---|---|
+| lines that count bytes from the start of something | 48 | a handful, where a list has no fixed place |
+| `level`, `pak` and `models` together | 538 lines | 491 lines |
+| how the files look | nowhere | `formats.plexi`, 141 lines |
+| a file that is cut off, or of another kind | stops at some byte that does not exist | says what is wrong, for example `pak_head: magic should be PACK` |
+| the same checks in a version without checks | none | all |
+| one level | 2.5 ms | 2.5 ms |
+
+Both make the same world, to the last bit. So the clean way costs nothing, and that is what we hoped to find.
+
+**What the language was missing:** how long a text is, comparing a whole group with a text, `bytes.(at + 1)` and giving a whole row a new value inside `each`. A layout that says how a *file* looks was missing too. That is built now.
 It also found a mistake: a layout with the name `link` did not compile, because C has a function with that name. Nobody should have to know that, so it is repaired. Now every number of the file is asked for by its place.

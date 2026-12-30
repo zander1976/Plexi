@@ -37,6 +37,7 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 | Part | What it does | Lines of Plexi |
 |---|---|---|
 | `examples/lexer.plexi` | letters to words. It was there already, and did not have to change | 242 |
+| `selfhost/in_files.plexi` | file layouts to ordinary words, before the next one sees them | about 870 |
 | `selfhost/compile.plexi` | words to our language in the middle | about 4,350 |
 | `selfhost/middle.plexi` | reads our language in the middle. It goes in front of the next three | about 300 |
 | `selfhost/to_c.plexi` | our language in the middle to C | about 850 |
@@ -63,7 +64,8 @@ It knows `constant`, `layout`, `table`, `memory`, `def`, `when`, `choose`, `repe
 Since 29 December there is a rule: something new in the language is only done when both compilers know it.
 
 It does not know: stories, `says`, promises of a whole file, `inbox for`, `m.i` with a number that is only known later, `nearest to`, `touching`, `near by`, `named by`, two functions with one name, and
-the GPU. It says so, with the line. **The first real game that it can compile is `examples/cellar`**: `./plexi selfhost play examples/cellar`. In 5,000 frames that game is the same as the one that Python makes, to the last bit. The other games still need Python. It also does not run `each` on many cores.
+the GPU. It says so, with the line. Since the evening of 29 December it also compiles `examples/quake`: a real level with doors and monsters, again the same to the last bit. It ignores `on gpu`, so that runs on one core.
+**The first real game that it can compile is `examples/cellar`**: `./plexi selfhost play examples/cellar`. In 5,000 frames that game is the same as the one that Python makes, to the last bit. The other games still need Python. It also does not run `each` on many cores.
 
 It checks less. It finds wrong types, wrong names, functions that call themselves, and who may change memory. There may be programs that Python refuses and this one takes. Its messages are shorter.
 

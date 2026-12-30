@@ -7,6 +7,7 @@ from .checker import check
 from .clock import add_clock
 from .emit_c import emit, outside_header
 from .errors import CompileError
+from .in_files import spell_out
 from .lexer import lex
 from .parser import parse
 from .report import report
@@ -59,7 +60,7 @@ def understand(source):
         except CompileError as error:
             error.file = name
             raise
-    return give_c_names(arrange(check(add_clock(programs))))
+    return give_c_names(arrange(check(spell_out(add_clock(programs)))))
 
 
 def compile_text(source, name):

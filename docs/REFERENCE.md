@@ -51,7 +51,7 @@ declaration says *where*, and changing *where* cannot change the answer.
 
 Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `python/prove.py`. The older games need SDL2. Village, keg, jam, orcs, fireflies and learn need nothing else on a Mac, and elsewhere raylib. `python/measure.py` also counts cache
 misses if valgrind is installed. `SELFHOST.md` tells how far Plexi in Plexi is: compiler, slow machine
-and WebAssembly writer are all in Plexi and make themselves. The C writer also makes one whole game, `examples/cellar`.
+and WebAssembly writer are all in Plexi and make themselves. The C writer also makes whole games: `examples/cellar` and `examples/quake`.
 `TUTORIAL.md` explains the language from the beginning, and `python/tests/test_tutorial.py` checks every example in it.
 `LEARNED.md` is what building games taught us, and what hurts most.
 
@@ -80,6 +80,7 @@ What it is, what it is meant for, and what you can take with you to any other la
 | Promises | What has to be true, checked while you play, and proven if possible | mistakes that you cannot see | an `assert` at the place where it goes wrong saves an evening |
 | When two things meet | A rule in a third file, about two others | wolves and sheep that do not know each other | what is about two things belongs to neither |
 | The report | What each line costs, and which memory it waits for | the day it is too slow | measure before you change something |
+| How things look in a file | Bytes that somebody else made, with names | levels, pictures, sounds, messages | say in one place how it looks, and never trust how long it is |
 | How long memory lives | Memory for a level, a step, or for ever | everything that ends | what ends together lives together |
 
 ## Change a game while you play it
@@ -605,6 +606,31 @@ take that time, which memory each line really uses, and whether packing somethin
 - A file only gets its name when it is complete. So a crash while saving leaves the old one.
 
 The levels of pong are drawings in `examples/pong/levels`. For a new one, add a file with the next number.
+
+## How things look in a file
+
+    file layout cut_in_file {
+        4 byte magic = "CUTS"       // has to be this
+        int    plane
+        short  front                // -32,768 to 32,767
+        skip   12
+        ushort first                // 0 to 65,535
+        16 byte name                // more than one: `name` is an int, and says where they begin
+    }
+
+    here = read cut_in_file from bytes at 100
+    here = read cut_in_file number 7 from bytes at 100          // the eighth, if they stand behind each other
+    n    = read ushort from bytes at 20                         // also byte, short, int, float and vec3
+    in order cut_in_file from bytes at 100 for size as it at i { }
+    add it as cut_in_file to out
+
+- It is a layout too, without what says `skip`. A `byte`, `short` and `ushort` are an int once they are read. So `cut_in_file(...)` makes one, and memory can hold it.
+- The lowest byte goes first, and there are no gaps that you did not write down. That is how nearly all files of today are.
+- `for size` is in bytes, and has to be a whole number of them. Where it begins and how many there are is decided once, before the first.
+- **The bytes are always checked**, also with `PLEXI_CHECKS=0`: is there a whole one here, and is it what `=` says? If not, the program stops with a message.
+- `add ... as ... to` writes what `=` says itself, and zeros for `skip`. A number that does not fit stops the program. A row like `16 byte name` you add yourself.
+- `read` cannot run on the GPU, because it can stop. Read first, and let the GPU use what you made of it.
+- `examples/quake/formats.plexi` has all of a level of Quake. Both compilers know this. It is ordinary Plexi before anything else sees it: `python/compiler/in_files.py`, and `selfhost/in_files.plexi`.
 
 ## How long memory lives
 

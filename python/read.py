@@ -63,7 +63,7 @@ class Moves:
         return "\n" + "\n".join(self.lines) + "\n"
 
     def table(self, step):
-        return f"#define STEP {step!r}f\nenum {{ MOVES = {len(self.rows)} }};\nstatic const move_ moves[] = {{{', '.join(self.rows + ['{0}'])}}};\n"
+        return f"#define STEP {step!r}f\nenum {{ MOVES = {len(self.rows)} }};\nstatic const move_ moves_[] = {{{', '.join(self.rows + ['{0}'])}}};\n"
 
 
 def step_of(files):

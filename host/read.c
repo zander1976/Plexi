@@ -27,8 +27,8 @@ void GAME_(tell_memory_)(void);
 static const move_ *now(const char *what, const char *key)
 {
     for (int i = 0; i < MOVES; i++) {
-        if (before_step >= moves[i].from && before_step < moves[i].to && strcmp(moves[i].what, what) == 0 && (!key || strcmp(moves[i].key, key) == 0)) {
-            return &moves[i];
+        if (before_step >= moves_[i].from && before_step < moves_[i].to && strcmp(moves_[i].what, what) == 0 && (!key || strcmp(moves_[i].key, key) == 0)) {
+            return &moves_[i];
         }
     }
     return NULL;

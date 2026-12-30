@@ -1,4 +1,4 @@
-// One file with many files in it: 4 letters, where the list is, how long the list is. Each row of the list is 56 letters, a place and a size.
+// One file with many files in it. How it looks is in formats.
 
 memory { bytes = room for 64000000 byte }
 
@@ -7,25 +7,14 @@ def open() {
 }
 
 def byte_at(int at) -> int { return as_int(bytes.at) }
-def int_at(int at) -> int {
-    return byte_at(at) + shifted(byte_at(at + 1), 8) + shifted(byte_at(at + 2), 16) + shifted(byte_at(at + 3), 24)
-}
-def float_at(int at) -> float { return from_bits(int_at(at)) }
-def vec_at(int at) -> vec3 { return vec3(float_at(at), float_at(at + 4), float_at(at + 8)) }
-def big_at(int at) -> int { return byte_at(at) + shifted(byte_at(at + 1), 8) }     // 2 bytes, 0 to 65,535
-def short_at(int at) -> int {                                                                   // 2 bytes, and it can be below 0
-    n = big_at(at)
-    when n > 32767 { n = n - 65536 }
-    return n
-}
 
-// Where the row of this file is in the list, or -1. A name ends with a 0
+// Where this file begins
 def find_file(text name, int long) -> int {
-    list = int_at(4)
+    head = read pak_head from bytes at 0
     found = -1
-    count i below int_at(8) / 64 {
-        row = list + i * 64
-        when found < 0 and part(bytes, row, long) == name and byte_at(row + long) == 0 { found = row }
+    in order pak_row from bytes at head.list for head.long as row {
+        when found < 0 and part(bytes, row.name, long) == name and byte_at(row.name + long) == 0 { found = row.place }
     }
+    when found < 0 { stop "a file is not in pak0.pak" }
     return found
 }

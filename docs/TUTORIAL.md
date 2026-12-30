@@ -699,7 +699,65 @@ the code is only the clock. When is a table better than code, and when does it b
 
 **Take with you.** Before you write the fifth `if` that looks like the other four, make a table. It works in every language. In C it is a `static const` array.
 
-## 14. Read a game
+## 14. What is in a file
+
+*For everything that somebody else made: a level, a picture, a sound, a message. And for your own files, if others have to read them.*
+
+A file is a row of bytes, and nothing in it says what they mean. So say it once:
+
+```plexi
+file layout head {
+    4 byte magic = "SHOP"       // it has to be this, or it is another kind of file
+    int version = 2
+    int long                    // how many bytes of beer come next
+}
+file layout beer {
+    ushort price                // 2 bytes, 0 to 65,535
+    short  warm                 // 2 bytes, and it can be below 0
+    skip   2                    // nobody knows what is in there
+}
+
+memory { bytes = room for 1000 byte }
+
+def write_it() {
+    add head(0, 2, 12) as head to bytes
+    add beer(350, 4) as beer to bytes
+    add beer(275, -2) as beer to bytes
+}
+
+def total() -> int {
+    top = read head from bytes at 0
+    sum_yet = 0
+    in order beer from bytes at 12 for top.long as it { sum_yet = sum_yet + it.price }
+    return sum_yet
+}
+
+def how_warm(int which) -> int {
+    it = read beer number which from bytes at 12
+    return it.warm
+}
+```
+
+```do
+write_it()
+```
+
+```ask
+count(bytes)            // 24
+total()                 // 625
+how_warm(1)             // -2
+```
+
+What you read is an ordinary value. There is no counting of bytes anywhere, so nobody can count wrong. If the file ends too early, or begins with other letters, the program stops and says what is
+wrong. Also when all other checks are off, because a file comes from outside, and you never know who made it.
+
+**To think about.** Quake keeps its levels like this too, and so do pictures and sounds. The file looks like memory, so reading is only looking. What do you lose, against a file that people can read, like JSON? And who should
+decide what happens if version 3 comes?
+
+**Take with you.** Write down in one place how a file looks, and let one piece of code read it by that. In Python there is `struct`, in Rust `zerocopy`. In C a `struct` can lie on top of the bytes, but mind the gaps that the compiler
+puts in, and always look first if the file is long enough.
+
+## 15. Read a game
 
 *For everyone who cannot see the screen: a test, a computer that plays, or a person who only reads.*
 

@@ -20,7 +20,8 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [x] 13. Real levels of Quake: `examples/quake`. Walls, light, doors, lifts, monsters and a shotgun, on the GPU
 - [ ] 13b. Sound, things to pick up, more weapons, and monsters that open doors
 - [ ] 13c. Vulkan and DirectX 12, next to Metal, without the game knowing. How is in [GRAPHICS.md](GRAPHICS.md). First: write SPIR-V ourselves
-- [ ] 14. A layout for a *file*: say once how the bytes lie, and read, write and check it without code. Our own formats that go from disk to memory without unpacking
+- [x] 14. A layout for a *file*: say once how the bytes lie, and read, write and check it. In both compilers. `examples/quake` uses it, and our own compiler builds that game too
+- [ ] 14b. Our own formats, that go from disk to memory without reading them one by one
 - [ ] 15. Save, and it runs: only compile the function that changed, to our language in the middle, and let the slow machine take over at once
 - [ ] 16. While it runs there, count what is slow. An AI or `evolve` looks at that, changes how things are packed and where they run, and only then machine code is made
 - [ ] 17. Know what you can see from where, and light that moves

@@ -1,0 +1,866 @@
+// How things look in a file. The same job as python/compiler/in_files.py, and the same words come out.
+// It goes between examples/lexer.plexi and selfhost/compile.plexi.
+//
+// It makes ordinary Plexi of every file layout, and of everything that reads or writes one. So behind this, nobody knows that they exist.
+// The new text is read again, and every line remembers which line it was. Most programs have no file layouts, and then nothing happens here.
+
+constant plain_shapes = 6                   // byte, short, ushort, int, float, vec3: they are there without a layout
+
+constant as_byte_kind   = 0
+constant as_short_kind  = 1
+constant as_ushort_kind = 2
+constant as_int_kind    = 3
+constant as_float_kind  = 4
+constant as_vec3_kind   = 5
+constant skip_kind      = 6
+
+constant is_reading = 0
+constant is_writing = 1
+constant is_counting = 2
+
+constant ends_read   = 0                    // what has to happen where an expression ends
+constant ends_number = 1
+constant ends_begin  = 2
+constant ends_long   = 3
+constant ends_added  = 4
+
+layout file_shape {
+    int name                                // a token, or below 0 for the plain ones
+    int size
+    int first_piece
+    int pieces
+}
+layout file_piece {
+    int kind
+    int name                                // a token, or -1
+    int many
+    int where_at                            // from the beginning of the shape
+    int should_be                           // a token, or -1
+    bool is_minus
+}
+layout file_need {                          // a function that somebody asked for
+    int what
+    int shape
+    int place                               // the first token of the memory
+    int place_long
+}
+layout file_end {
+    int at_token
+    int what
+    int shape
+    int place
+    int place_long
+}
+
+memory {
+    file_shapes = room for 500 file_shape
+    file_pieces = room for 8000 file_piece
+    file_needs  = room for 2000 file_need
+    file_ends   = room for 200 file_end
+    unfolded       = room for 4000000 byte
+    came_from   = room for 400000 int       // for each line of the new text, the line it was
+    fresh_line  = int
+    file_at     = int                       // the token that comes next
+    file_room   = int                       // the memory it is about, as a token, and how many tokens
+    file_room_long = int
+    bad_shape   = room for 200 byte         // what is wrong
+    bad_line    = int
+}
+
+def put(text words) { add words to unfolded }
+def put_token(int t) {
+    when tokens.t.kind == kind_text { add quote to unfolded }
+    add part(source, tokens.t.start, tokens.t.length) to unfolded
+    when tokens.t.kind == kind_text { add quote to unfolded }
+}
+def put_number(int n) {
+    choose {
+        when n < 0 {
+            put("-")
+            put_number_plain(-n)
+        }
+        otherwise { put_number_plain(n) }
+    }
+}
+def put_number_plain(int n) {
+    size = 1
+    repeat until n / size < 10 { size = size * 10 }
+    repeat until size == 0 {
+        add as_byte(rest(n / size, 10) + 48) to unfolded
+        size = size / 10
+    }
+}
+def new_line(int line) {
+    add newline to unfolded
+    add line to came_from
+    fresh_line = line
+}
+
+def bad(text why, int line) {
+    when count(bad_shape) == 0 {
+        add why to bad_shape
+        bad_line = line
+    }
+}
+
+def is_token(int t, text word) -> bool {
+    return t < count(tokens) and tokens.t.kind != kind_text and part(source, tokens.t.start, tokens.t.length) == word
+}
+def is_name_token(int t) -> bool { return t < count(tokens) and (tokens.t.kind == kind_name or tokens.t.kind == kind_keyword) }
+
+def kind_of_token(int t) -> int {
+    k = -1
+    when is_token(t, "byte") { k = as_byte_kind }
+    when is_token(t, "short") { k = as_short_kind }
+    when is_token(t, "ushort") { k = as_ushort_kind }
+    when is_token(t, "int") { k = as_int_kind }
+    when is_token(t, "float") { k = as_float_kind }
+    when is_token(t, "vec3") { k = as_vec3_kind }
+    return k
+}
+def bytes_of_kind(int k) -> int {
+    n = 4
+    when k == as_byte_kind or k == skip_kind { n = 1 }
+    when k == as_short_kind or k == as_ushort_kind { n = 2 }
+    when k == as_vec3_kind { n = 12 }
+    return n
+}
+def put_kind(int k) {
+    choose {
+        when k == as_byte_kind { put("byte") }
+        when k == as_short_kind { put("short") }
+        when k == as_ushort_kind { put("ushort") }
+        when k == as_float_kind { put("float") }
+        when k == as_vec3_kind { put("vec3") }
+        otherwise { put("int") }
+    }
+}
+def put_meaning(int k) {                    // what it is once it was read
+    choose {
+        when k == as_float_kind { put("float") }
+        when k == as_vec3_kind { put("vec3") }
+        otherwise { put("int") }
+    }
+}
+
+def same_word(int a, int b) -> bool {
+    return part(source, tokens.a.start, tokens.a.length) == part(source, tokens.b.start, tokens.b.length)
+}
+
+def shape_of(int t) -> int {
+    found = kind_of_token(t)
+    when t < count(tokens) {
+        in order file_shapes as one at i where one.name >= 0 { when same_word(t, one.name) { found = i } }
+    }
+    return found
+}
+
+
+// Where things begin and end
+
+def after_place(int from) -> int {          // behind pak.bytes
+    t = from + 1
+    repeat until not is_token(t, ".") { t = t + 2 }
+    return t
+}
+def reads_here(int t) -> bool {
+    return is_token(t, "read") and is_name_token(t + 1) and (is_token(t + 2, "from") or is_token(t + 2, "number"))
+}
+def is_between(int t) -> bool {             // it stands between two values, so another one has to come
+    return is_token(t, "+") or is_token(t, "-") or is_token(t, "*") or is_token(t, "/") or is_token(t, "<") or is_token(t, "<=") or
+        is_token(t, ">") or is_token(t, ">=") or is_token(t, "==") or is_token(t, "!=") or is_token(t, "and") or is_token(t, "or") or
+        is_token(t, "has") or is_token(t, "with") or is_token(t, "without")
+}
+
+// The first token behind this expression. A word like `at` can be a name too, and it is one where a value has to come.
+def end_of(int from) -> int {
+    t = from
+    depth = 0
+    inner = 0
+    wants = true
+    is_done = false
+    repeat until is_done or t >= count(tokens) - 1 {
+        long = 1
+        choose {
+            when wants and reads_here(t) {
+                long = 3
+                when is_token(t + 2, "from") { long = after_place(t + 3) + 1 - t }
+                when is_token(t + 2, "number") { inner = inner + 1 }
+            }
+            when wants and tokens.t.kind == kind_newline { }
+            when wants and is_token(t, "(") { depth = depth + 1 }
+            when wants and (is_token(t, "-") or is_token(t, "not")) { }
+            when wants and is_token(t, ")") and depth > 0 {
+                depth = depth - 1
+                wants = false
+            }
+            when wants { wants = false }
+            when is_token(t, "(") {
+                depth = depth + 1
+                wants = true
+            }
+            when is_token(t, ")") and depth > 0 { depth = depth - 1 }
+            when is_token(t, ",") and depth > 0 { wants = true }
+            when is_token(t, ".") { long = 2 }
+            when is_between(t) { wants = true }
+            when inner > 0 and is_token(t, "from") {
+                inner = inner - 1
+                long = after_place(t + 1) + 1 - t
+                wants = true
+            }
+            otherwise { is_done = true }
+        }
+        when not is_done { t = t + long }
+    }
+    return t
+}
+
+
+// What the file layouts are
+
+def read_piece(int from) {                  // ushort first     16 byte name     int version = 29     skip 12
+    t = from
+    new = file_piece(skip_kind, -1, 1, 0, -1, false)
+    choose {
+        when is_token(t, "skip") and is_name_token(t) and token_is_int(t + 1) {
+            new.many = whole_number(t + 1)
+            t = t + 2
+        }
+        otherwise {
+            when token_is_int(t) {
+                new.many = whole_number(t)
+                t = t + 1
+            }
+            new.kind = kind_of_token(t)
+            when new.kind < 0 { bad("in a file there can be byte, short, ushort, int, float and vec3", tokens.t.line) }
+            new.name = t + 1
+            t = t + 2
+            when is_token(t, "=") {
+                t = t + 1
+                new.is_minus = is_token(t, "-")
+                when new.is_minus { t = t + 1 }
+                new.should_be = t
+                when tokens.t.kind == kind_text and (new.kind != as_byte_kind or new.many != tokens.t.length) { bad("this text is not that long", tokens.t.line) }
+                when tokens.t.kind != kind_text and new.many != 1 { bad("this value is not one of these", tokens.t.line) }
+                t = t + 1
+            }
+        }
+    }
+    s = count(file_shapes) - 1
+    new.where_at = file_shapes.s.size
+    when count(bad_shape) == 0 { file_shapes.s.size = file_shapes.s.size + new.many * bytes_of_kind(new.kind) }
+    file_shapes.s.pieces = file_shapes.s.pieces + 1
+    add new to file_pieces
+    when tokens.t.kind != kind_newline and not is_token(t, "}") { bad("a line of a file layout is like: short front", tokens.t.line) }
+    file_at = t
+}
+def token_is_int(int t) -> bool { return tokens.t.kind == kind_int }
+def whole_number(int t) -> int {
+    n = 0
+    count k below tokens.t.length {
+        at = tokens.t.start + k
+        n = n * 10 + as_int(source.at) - 48
+    }
+    return n
+}
+
+def find_shapes() {
+    clear file_shapes
+    clear file_pieces
+    count k below plain_shapes {
+        add file_shape(-1, bytes_of_kind(k), count(file_pieces), 1) to file_shapes
+        add file_piece(k, -1, 1, 0, -1, false) to file_pieces
+    }
+    count i below count(tokens) - 4 {
+        when is_token(i, "file") and is_token(i + 1, "layout") and is_token(i + 3, "{") and count(bad_shape) == 0 {
+            add file_shape(i + 2, 0, count(file_pieces), 0) to file_shapes
+            file_at = i + 4
+            repeat until is_token(file_at, "}") or file_at >= count(tokens) - 1 or count(bad_shape) > 0 {
+                spot = file_at
+                choose {
+                    when tokens.spot.kind == kind_newline { file_at = file_at + 1 }
+                    otherwise { read_piece(file_at) }
+                }
+            }
+        }
+    }
+}
+
+
+// Writing the new text
+
+def put_shape(int s) {
+    choose {
+        when file_shapes.s.name < 0 { put_kind(s) }
+        otherwise { put_token(file_shapes.s.name) }
+    }
+}
+def put_place(int from, int long, bool is_name) {
+    count k below long {
+        t = from + k
+        choose {
+            when is_name and is_token(t, ".") { put("_in_") }
+            otherwise { put_token(t) }
+        }
+    }
+}
+def put_call(int job, int s, int from, int long) {             // read_cut_from_pak_in_bytes
+    choose {
+        when job == is_counting { put("rows_of_") }
+        when job == is_reading { put("read_") }
+        otherwise { put("write_") }
+    }
+    put_shape(s)
+    choose {
+        when job == is_counting { }
+        when job == is_reading {
+            put("_from_")
+            put_place(from, long, true)
+        }
+        otherwise {
+            put("_to_")
+            put_place(from, long, true)
+        }
+    }
+    is_there = false
+    in order file_needs as one where one.what == job and one.shape == s and (job == is_counting or one.place_long == long) {
+        same = true
+        when job != is_counting { count k below long { when not same_word(one.place + k, from + k) { same = false } } }
+        when same { is_there = true }
+    }
+    when not is_there { add file_need(job, s, from, long) to file_needs }
+}
+
+def put_bytes(int from, int many) {                             // so many bytes from there on, as one number
+    count k below many {
+        when k > 0 { put(" + shifted(") }
+        put("as_int(")
+        put_place(file_room, file_room_long, false)
+        put(".in_file_at_")
+        put_number(from + k)
+        put(")")
+        when k > 0 {
+            put(", ")
+            put_number(k * 8)
+            put(")")
+        }
+    }
+}
+def put_read(int kind, int from) {
+    choose {
+        when kind == as_byte_kind { put_bytes(from, 1) }
+        when kind == as_ushort_kind { put_bytes(from, 2) }
+        when kind == as_int_kind { put_bytes(from, 4) }
+        when kind == as_short_kind {
+            put("rest(")
+            put_bytes(from, 2)
+            put(" + 32768, 65536) - 32768")
+        }
+        when kind == as_float_kind {
+            put("from_bits(")
+            put_bytes(from, 4)
+            put(")")
+        }
+        otherwise {
+            put("vec3(from_bits(")
+            put_bytes(from, 4)
+            put("), from_bits(")
+            put_bytes(from + 4, 4)
+            put("), from_bits(")
+            put_bytes(from + 8, 4)
+            put("))")
+        }
+    }
+}
+def put_wanted(int p) {
+    v = file_pieces.p.should_be
+    when file_pieces.p.is_minus { put("-") }
+    choose {
+        when tokens.v.kind == kind_text and file_pieces.p.many == 1 {
+            at = tokens.v.start
+            put_number(as_int(source.at))
+        }
+        otherwise { put_token(v) }
+    }
+}
+def put_plain_wanted(int p) {
+    v = file_pieces.p.should_be
+    when file_pieces.p.is_minus { put("-") }
+    add part(source, tokens.v.start, tokens.v.length) to unfolded
+}
+
+def write_reader(int s, int line) {
+    new_line(line)
+    put("def ")
+    put_call(is_reading, s, file_room, file_room_long)
+    put("(int in_file_at) -> ")
+    choose {
+        when file_shapes.s.name < 0 { put_meaning(s) }
+        otherwise { put_shape(s) }
+    }
+    put(" {")
+    new_line(line)
+    put("when in_file_at < 0 or in_file_at > count(")
+    put_place(file_room, file_room_long, false)
+    put(") - ")
+    put_number(file_shapes.s.size)
+    put(" { stop ")
+    add quote to unfolded
+    put("there is no whole ")
+    put_shape(s)
+    put(" here: the bytes end before it does")
+    add quote to unfolded
+    put(" }")
+    first = file_shapes.s.first_piece
+    count k below file_shapes.s.pieces {
+        p = first + k
+        when file_pieces.p.kind != skip_kind and file_pieces.p.many == 1 {
+            count b below bytes_of_kind(file_pieces.p.kind) {
+                new_line(line)
+                put("in_file_at_")
+                put_number(file_pieces.p.where_at + b)
+                put(" = in_file_at + ")
+                put_number(file_pieces.p.where_at + b)
+            }
+        }
+    }
+    new_line(line)
+    put("in_file_it = ")
+    when file_shapes.s.name >= 0 {
+        put_shape(s)
+        put("(")
+    }
+    is_first = true
+    count k below file_shapes.s.pieces {
+        p = first + k
+        when file_pieces.p.kind != skip_kind {
+            when not is_first { put(", ") }
+            is_first = false
+            choose {
+                when file_pieces.p.many == 1 { put_read(file_pieces.p.kind, file_pieces.p.where_at) }
+                otherwise {                 // more of them stay where they are, and this says where that is
+                    put("in_file_at + ")
+                    put_number(file_pieces.p.where_at)
+                }
+            }
+        }
+    }
+    when file_shapes.s.name >= 0 { put(")") }
+    count k below file_shapes.s.pieces {
+        p = first + k
+        when file_pieces.p.should_be >= 0 {
+            new_line(line)
+            put("when ")
+            when file_pieces.p.many != 1 {
+                put("part(")
+                put_place(file_room, file_room_long, false)
+                put(", ")
+            }
+            put("in_file_it.")
+            put_token(file_pieces.p.name)
+            when file_pieces.p.many != 1 {
+                put(", ")
+                put_number(file_pieces.p.many)
+                put(")")
+            }
+            put(" != ")
+            put_wanted(p)
+            put(" { stop ")
+            add quote to unfolded
+            put_shape(s)
+            put(": ")
+            put_token(file_pieces.p.name)
+            put(" should be ")
+            put_plain_wanted(p)
+            add quote to unfolded
+            put(" }")
+        }
+    }
+    new_line(line)
+    put("return in_file_it")
+    new_line(line)
+    put("}")
+}
+
+def put_value(int p) {                      // what goes in the file for this piece
+    choose {
+        when file_pieces.p.should_be >= 0 { put_wanted(p) }
+        otherwise {
+            put("in_file_it")
+            when file_pieces.p.name >= 0 {
+                put(".")
+                put_token(file_pieces.p.name)
+            }
+        }
+    }
+}
+def end_adding(int line) {
+    put(" to ")
+    put_place(file_room, file_room_long, false)
+}
+def write_bytes_of(int p, int axis, int line) {
+    kind = file_pieces.p.kind
+    size = bytes_of_kind(kind)
+    when axis >= 0 { size = 4 }
+    count k below size {
+        new_line(line)
+        put("add as_byte(")
+        when kind != as_byte_kind { put("both_bits(shifted(") }
+        when kind == as_float_kind or axis >= 0 { put("as_bits(") }
+        put_value(p)
+        when axis == 0 { put(".x") }
+        when axis == 1 { put(".y") }
+        when axis == 2 { put(".z") }
+        when kind == as_float_kind or axis >= 0 { put(")") }
+        when kind != as_byte_kind {
+            put(", ")
+            put_number(-8 * k)
+            put("), 255)")
+        }
+        put(")")
+        end_adding(line)
+    }
+}
+def write_room_check(int s, int p, int line) {
+    kind = file_pieces.p.kind
+    new_line(line)
+    put("when ")
+    put_value(p)
+    choose {
+        when kind == as_short_kind { put(" < -32768 or ") }
+        otherwise { put(" < 0 or ") }
+    }
+    put_value(p)
+    choose {
+        when kind == as_short_kind { put(" > 32767") }
+        when kind == as_ushort_kind { put(" > 65535") }
+        otherwise { put(" > 255") }
+    }
+    put(" { stop ")
+    add quote to unfolded
+    put_shape(s)
+    put(": ")
+    choose {
+        when file_pieces.p.name >= 0 { put_token(file_pieces.p.name) }
+        otherwise { put("it") }
+    }
+    put(" does not fit in ")
+    put_number(bytes_of_kind(kind))
+    put(" byte")
+    add quote to unfolded
+    put(" }")
+}
+def write_writer(int s, int line) {
+    new_line(line)
+    put("def ")
+    put_call(is_writing, s, file_room, file_room_long)
+    put("(")
+    choose {
+        when file_shapes.s.name < 0 { put_meaning(s) }
+        otherwise { put_shape(s) }
+    }
+    put(" in_file_it) {")
+    count k below file_shapes.s.pieces {
+        p = file_shapes.s.first_piece + k
+        kind = file_pieces.p.kind
+        choose {
+            when kind == skip_kind {
+                new_line(line)
+                put("count in_file_k below ")
+                put_number(file_pieces.p.many)
+                put(" { add as_byte(0)")
+                end_adding(line)
+                put(" }")
+            }
+            when file_pieces.p.many != 1 and file_pieces.p.should_be < 0 {
+                bad("this file layout has a row of more, and it only knows where that is. So add those bytes yourself", line)
+            }
+            when file_pieces.p.many != 1 {
+                new_line(line)
+                put("add ")
+                put_token(file_pieces.p.should_be)
+                end_adding(line)
+            }
+            otherwise {
+                when file_pieces.p.should_be < 0 and (kind == as_byte_kind or kind == as_short_kind or kind == as_ushort_kind) { write_room_check(s, p, line) }
+                choose {
+                    when kind == as_vec3_kind { count axis below 3 { write_bytes_of(p, axis, line) } }
+                    otherwise { write_bytes_of(p, -1, line) }
+                }
+            }
+        }
+    }
+    new_line(line)
+    put("}")
+}
+def write_rows_of(int s, int line) {
+    new_line(line)
+    put("def ")
+    put_call(is_counting, s, 0, 0)
+    put("(int in_file_long) -> int {")
+    new_line(line)
+    put("when in_file_long < 0 or rest(in_file_long, ")
+    put_number(file_shapes.s.size)
+    put(") != 0 { stop ")
+    add quote to unfolded
+    put("this is not a whole number of ")
+    put_shape(s)
+    put(": one is ")
+    put_number(file_shapes.s.size)
+    put(" byte")
+    add quote to unfolded
+    put(" }")
+    new_line(line)
+    put("return in_file_long / ")
+    put_number(file_shapes.s.size)
+    new_line(line)
+    put("}")
+}
+
+// All functions that this file asked for, at its end
+def write_needs() {
+    k = 0
+    repeat until k >= count(file_needs) {
+        one = file_needs.k
+        s = one.shape
+        t = one.place
+        when file_shapes.s.name >= 0 { t = file_shapes.s.name }
+        line = tokens.t.line
+        file_room = one.place
+        file_room_long = one.place_long
+        choose {
+            when one.what == is_reading { write_reader(s, line) }
+            when one.what == is_writing { write_writer(s, line) }
+            otherwise { write_rows_of(s, line) }
+        }
+        k = k + 1
+    }
+    clear file_needs
+    fresh_line = -1
+}
+
+def write_layout(int s) {                   // the same names, without what is only for the file
+    put("layout ")
+    put_shape(s)
+    put(" {")
+    count k below file_shapes.s.pieces {
+        p = file_shapes.s.first_piece + k
+        t = file_pieces.p.name
+        when t >= 0 {
+            new_line(tokens.t.line)
+            choose {
+                when file_pieces.p.many == 1 { put_meaning(file_pieces.p.kind) }
+                otherwise { put("int") }
+            }
+            put(" ")
+            put_token(t)
+        }
+    }
+    repeat until is_token(file_at, "}") { file_at = file_at + 1 }
+    spot = file_at
+    new_line(tokens.spot.line)
+    put("}")
+    file_at = file_at + 1
+}
+
+def shape_asked(int t) -> int {
+    s = shape_of(t)
+    when s < 0 { s = 0 }
+    return s
+}
+def must_be_shape(int t) { when shape_of(t) < 0 { bad("there is no file layout with this name", tokens.t.line) } }
+
+def put_row_name(int item, bool is_begin) {
+    put_token(item)
+    choose {
+        when is_begin { put("_in_file_begins") }
+        otherwise { put("_in_file_row") }
+    }
+}
+
+// The expression that somebody waited for ends here
+def finish_end() {
+    last = count(file_ends) - 1
+    one = file_ends.last
+    take last of file_ends as gone { }
+    s = one.shape
+    t = one.at_token
+    line = tokens.t.line
+    choose {
+        when one.what == ends_read { put(")") }
+        when one.what == ends_number {
+            put(") * ")
+            put_number(file_shapes.s.size)
+            put(" + ")
+            file_at = one.place + one.place_long + 1
+            add file_end(end_of(file_at), ends_read, s, 0, 0) to file_ends
+        }
+        when one.what == ends_begin {
+            long_ends = end_of(t + 1)
+            new_line(line)
+            put("count ")
+            put_row_name(long_ends + 1, false)
+            put(" below ")
+            put_call(is_counting, s, 0, 0)
+            put("(")
+            file_at = t + 1
+            add file_end(long_ends, ends_long, s, one.place, one.place_long) to file_ends
+        }
+        when one.what == ends_long {
+            item = t + 1
+            put(") {")
+            file_at = item + 1
+            when is_token(file_at, "at") {
+                new_line(line)
+                put_token(file_at + 1)
+                put(" = ")
+                put_row_name(item, false)
+                file_at = file_at + 2
+            }
+            new_line(line)
+            put_token(item)
+            put(" = ")
+            put_call(is_reading, s, one.place, one.place_long)
+            put("(")
+            put_row_name(item, false)
+            put(" * ")
+            put_number(file_shapes.s.size)
+            put(" + ")
+            put_row_name(item, true)
+            put(")")
+            new_line(line)
+            file_at = file_at + 1                               // the {
+        }
+        otherwise {                                             // added
+            new_line(line)
+            put_call(is_writing, s, one.place, one.place_long)
+            put("(in_file_added_")
+            put_shape(s)
+            put(")")
+            file_at = one.place + one.place_long
+        }
+    }
+}
+
+def unfold_one() {
+    t = file_at
+    line = tokens.t.line
+    when line > fresh_line and tokens.t.kind != kind_newline { new_line(line) }
+    is_first = t == 0
+    when t > 0 {
+        b = t - 1
+        is_first = tokens.b.kind == kind_newline
+    }
+    added = -1
+    when is_token(t, "add") and not is_token(t + 1, "(") { added = end_of(t + 1) }
+    choose {
+        when is_first and is_token(t, "file") and is_token(t + 1, "layout") and is_token(t + 3, "{") { write_layout(shape_asked(t + 2)) }
+        when is_first and is_token(t, "file") and is_name_token(t + 1) {
+            write_needs()
+            new_line(line)
+            put("file ")
+            put_token(t + 1)
+            file_at = t + 2
+        }
+        when reads_here(t) {
+            must_be_shape(t + 1)
+            s = shape_asked(t + 1)
+            choose {
+                when is_token(t + 2, "from") {
+                    after = after_place(t + 3)
+                    when not is_token(after, "at") { bad("say where, like: read cut from bytes at 100", line) }
+                    put_call(is_reading, s, t + 3, after - t - 3)
+                    put("(")
+                    file_at = after + 1
+                    add file_end(end_of(file_at), ends_read, s, 0, 0) to file_ends
+                }
+                otherwise {
+                    from = end_of(t + 3)
+                    after = after_place(from + 1)
+                    when not is_token(from, "from") or not is_token(after, "at") { bad("say where, like: read cut number 7 from bytes at 100", line) }
+                    put_call(is_reading, s, from + 1, after - from - 1)
+                    put("((")
+                    file_at = t + 3
+                    add file_end(from, ends_number, s, from + 1, after - from - 1) to file_ends
+                }
+            }
+        }
+        when is_token(t, "in") and is_token(t + 1, "order") and is_name_token(t + 2) and is_token(t + 3, "from") {
+            must_be_shape(t + 2)
+            after = after_place(t + 4)
+            begin_ends = end_of(after + 1)
+            long_ends = end_of(begin_ends + 1)
+            when not is_token(after, "at") or not is_token(begin_ends, "for") or not is_token(long_ends, "as") {
+                bad("it goes like this: in order cut from bytes at 100 for size as it { }", line)
+            }
+            put_row_name(long_ends + 1, true)
+            put(" = ")
+            file_at = after + 1
+            add file_end(begin_ends, ends_begin, shape_asked(t + 2), t + 4, after - t - 4) to file_ends
+        }
+        when added > 0 and is_token(added, "as") and is_token(added + 2, "to") {
+            must_be_shape(added + 1)
+            s = shape_asked(added + 1)
+            put("in_file_added_")
+            put_shape(s)
+            put(" = ")
+            file_at = t + 1
+            add file_end(added, ends_added, s, added + 3, after_place(added + 3) - added - 3) to file_ends
+        }
+        when tokens.t.kind == kind_newline { file_at = t + 1 }
+        otherwise {
+            put_token(t)
+            when not is_token(t, ".") and not is_token(t + 1, ".") { put(" ") }          // a name like speed.x is read from here as one piece
+            file_at = t + 1
+        }
+    }
+}
+
+def has_files() -> bool {
+    found = false
+    in order tokens as one at t where one.kind == kind_name or one.kind == kind_keyword {
+        when (is_token(t, "file") and is_token(t + 1, "layout")) or reads_here(t) or (is_token(t, "as") and is_token(t + 2, "to")) or
+            (is_token(t, "order") and is_token(t + 2, "from")) { found = true }
+    }
+    return found
+}
+
+def unfold_files() {
+    clear bad_shape
+    when now.state != failed and has_files() {
+        find_shapes()
+        clear unfolded
+        clear came_from
+        clear file_ends
+        clear file_needs
+        add 1 to came_from
+        fresh_line = 1
+        file_at = 0
+        repeat until file_at >= count(tokens) - 1 or count(bad_shape) > 0 {
+            last = count(file_ends) - 1
+            is_end = false
+            when last >= 0 { is_end = file_ends.last.at_token == file_at }
+            choose {
+                when is_end { finish_end() }
+                otherwise { unfold_one() }
+            }
+        }
+        write_needs()
+        when count(bad_shape) == 0 {
+            t = count(tokens) - 1
+            new_line(tokens.t.line)
+            clear source
+            add part(unfolded, 0, count(unfolded)) to source
+            clear tokens
+            now = progress
+            now.line = 1
+            in order source as letter at place { take(letter, place) }
+            when now.state != failed { finish_file() }
+            in order tokens as one at i {
+                line = one.line - 1
+                when line >= count(came_from) { line = count(came_from) - 1 }
+                tokens.i.line = came_from.line
+            }
+        }
+    }
+}

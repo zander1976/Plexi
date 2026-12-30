@@ -9,7 +9,7 @@ from pathlib import Path
 
 import vm
 from compiler import emit, middle, read_files, understand
-from compiler.emit_c import kept_type, outside_signatures
+from compiler.emit_c import away_from_c, kept_type, outside_signatures
 from contestants import PROBLEMS
 from play import FLAGS
 from test_gpu import MOVES, THINGS
@@ -32,7 +32,7 @@ def in_c(module, calls, home):
         folder = Path(name)
         (folder / "t.h").write_text(header)
         (folder / "t.c").write_text(code)
-        (folder / "main.c").write_text(f"{stubs}{see}int main(void) {{\n{run}{show}return 0; }}\n")
+        (folder / "main.c").write_text(away_from_c(module, f"{stubs}{see}int main(void) {{\n{run}{show}return 0; }}\n"))
         subprocess.run(["cc", *FLAGS, "-w", "-O2", "-DPLEXI_THREADS=0", f"-I{folder}", str(folder / "t.c"), str(folder / "main.c"), "-o", str(folder / "run")], check=True)
         done = subprocess.run([folder / "run"], capture_output=True, text=True, cwd=home)
     return dict(zip(groups, map(bytes.fromhex, done.stdout.splitlines()))), done.stderr

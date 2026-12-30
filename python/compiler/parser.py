@@ -100,7 +100,7 @@ class Parser:
 
     def program(self):
         constants, layouts, groups, functions, listeners, uses, outside, stories, meetings = [], [], [], [], [], [], [], [], []
-        contract = None
+        contract, shapes = None, []
         self.skip_lines()
         while self.now.kind != "end":
             if self.accept("layout"):
@@ -125,6 +125,9 @@ class Parser:
                 if contract:
                     raise CompileError(self.now.line, "a file has one contract, and this is the second one")
                 contract = self.contract()
+            elif self.now.text == "file" and self.after.text == "layout":
+                self.next()
+                shapes.append(self.file_layout())
             elif self.now.text == "table" and self.now.kind == "name":
                 groups.append(self.table())
             elif self.now.text == "story" and self.now.kind == "name":
@@ -137,7 +140,7 @@ class Parser:
                                    f"expected constant, layout, memory, def or when but found '{self.now.text}'")
             self.end_line()
             self.skip_lines()
-        return tree.Program(constants, layouts, groups, functions, listeners, uses, outside, stories, meetings, contract)
+        return tree.Program(constants, layouts, groups, functions, listeners, uses, outside, stories, meetings, contract, shapes)
 
     def listener(self):
         line = self.now.line
@@ -223,6 +226,32 @@ class Parser:
         if len(says) > 1:
             raise CompileError(name.line, f"'{name.text}' says two things")
         return tree.Layout(name.text, fields, name.line, says[0] if says else None)
+
+    def file_layout(self):
+        """file layout head { 4 byte magic = "PACK"   int version = 29   skip 8   ushort first }"""
+        self.expect("layout")
+        name = self.name("a layout name")
+
+        def one_line():
+            line = self.now.line
+            if self.now.text == "skip" and self.after.kind == "int":
+                self.next()
+                return tree.FilePart("byte", None, int(self.next().text), None, line)
+            count = int(self.next().text) if self.now.kind == "int" else 1
+            kind, name = self.name("a type").text, self.name("a field name").text
+            value = None
+            if self.accept("="):
+                sign = "-" if self.accept("-") else ""
+                value = self.atom()
+                if not isinstance(value, (tree.Number, tree.Text)):
+                    raise CompileError(line, "what it should be is a plain number, or text in quotes")
+                if isinstance(value, tree.Number):
+                    value.text = sign + value.text
+            return tree.FilePart(kind, name, count, value, line)
+        parts = self.block(one_line)
+        if not any(part.name for part in parts):
+            raise CompileError(name.line, f"layout '{name.text}' has no fields")
+        return tree.FileLayout(name.text, parts, name.line)
 
     def field(self):
         if self.now.kind == "int" or self.now.text == "many":
@@ -386,6 +415,10 @@ class Parser:
             return tree.Repeat(self.expression(), self.block(self.statement), line)
         if self.accept("add"):
             value = self.expression()
+            if self.accept("as"):
+                kind = self.name("a file layout").text
+                self.expect("to")
+                return tree.AddAs(value, kind, self.memory_name(), line)
             self.expect("to")
             return tree.Add(value, self.memory_name(), line)
         if self.accept("load"):
@@ -523,6 +556,8 @@ class Parser:
         if self.is_name(self.after) and self.after.text != "as" and self.accept("touching"):
             return self.in_pairs(line)
         group = self.memory_name()
+        if self.accept("from"):
+            return self.in_file(group, line)
         self.expect("as")
         item = self.name("a name for each item").text
         others = self.others()
@@ -530,6 +565,20 @@ class Parser:
         where = self.expression() if self.accept("where") else None
         nearest = self.nearest()
         return tree.InOrder(group, item, place, where, self.block(self.statement), line, nearest, others)
+
+    def in_file(self, kind, line):
+        """in order cut from bytes at 100 for size as it at i { }: a count, and in it: it = read cut number i from bytes at 100"""
+        group = self.memory_name()
+        self.expect("at")
+        at = self.expression()
+        self.expect("for")
+        long = self.expression()
+        self.expect("as")
+        item = self.name("a name for each item").text
+        place = self.name("a name for the position").text if self.accept("at") else f"{item}_row_"
+        begins = tree.Path([f"{item}_begins_"], line)               # worked out once, whatever happens inside
+        first = tree.Assign(tree.Path([item], line), tree.Read(kind, group, begins, tree.Path([place], line), line), None, line)
+        return tree.Several([tree.Assign(begins, at, None, line), tree.CountUp(place, tree.Number("0", False, line), tree.RowsIn(kind, long, line), True, [first, *self.block(self.statement)], line)], line)
 
     def others(self):
         """in order names as name, ages as age: lists that go along"""
@@ -658,6 +707,15 @@ class Parser:
             return tree.Sum(inside, token.line)
         if token.kind == "keyword" and token.text == "touching" and self.now.kind == "name":
             return tree.Touching(tree.Path(self.path_parts(self.name("a memory name").text), token.line), token.line)
+        if token.text == "read" and self.is_name(self.now) and self.after.text in ("from", "number"):
+            kind, number = self.next().text, None
+            if self.now.text == "number":
+                self.next()
+                number = self.expression()
+            self.expect("from")
+            group = self.memory_name()
+            self.expect("at")
+            return tree.Read(kind, group, self.expression(), number, token.line)
         if self.is_name(token):
             if self.accept("("):
                 return self.behind(tree.Call(token.text, self.arguments(), token.line))

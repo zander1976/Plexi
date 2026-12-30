@@ -595,6 +595,58 @@ def update() { when ball.lost > 5 { points = points + count(walls.bricks) } }
 """}
 
 
+IN_FILES = """// How things look in a file, all kinds of it
+file layout head {
+    4 byte magic = "PACK"
+    int version = 29            // a remark
+    float size
+}
+constant four = 4
+file layout small { short a
+    ushort b
+    float c
+
+    skip 3
+    vec3 d
+    byte tag = "x"
+    byte e
+    int low = -7
+}
+file layout pair { short left
+    short right }
+memory { out = room for 1000 byte
+    got = room for 10 small
+    h = head
+    n = int }
+def start() {
+    add head(0, 29, 2.5) as head to out
+    add 7 as ushort to out
+    begin = count(out)
+    count k below 3 {
+        add pair(k * (2 + 1) - 4, -k) as pair to out
+    }
+    in order pair from out at begin for count(out) - begin as it at i { n = n + it.left * 100 + it.right + i }
+    in order ushort from out at (begin - 2) for 2 as it { when it == 7 { n = n + 1000 } }
+    h = read head from out at 0
+    n = n + read ushort from out at 3 * four
+    last = read pair number 1 + 1 from out at begin
+    when last.left == 2 and last.right == -2 and (read float from out at 8) == 2.5 { n = n + 10000 }
+    add small(-32768, 65535, 0.1, vec3(1, -2, 3.5), 120, 255, -7) as small to out
+    add small(-1, 0, -1.5, vec3(9, 8, 7), 120, 0, -7) as small to out
+    from_here = count(out) - 58
+    in order small from out at from_here for 58 as it {
+        add it to got
+        from_here = 0
+    }
+    when got.0.a == -32768 and got.0.b == 65535 and got.0.c == 0.1 and got.1.d.y == 8 and got.0.e == 255 and got.1.a == -1 { n = n + 100000 }
+    add n as int to out
+    add vec3(1, -2, 0.1) as vec3 to out
+    when h.size == 2.5 and h.magic == 0 and h.version == 29 and part(out, h.magic, 2) == "PA" { add "yes" to out }
+    save out to "out" otherwise { stop "cannot save" }
+}
+"""
+
+
 class SelfHost(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -715,6 +767,39 @@ class SelfHost(unittest.TestCase):
                 found[way] = (folder / "out").read_bytes()
         self.assertEqual(len(set(found.values())), 1, found)
         return found["C"]
+
+    def test_file_layouts(self):
+        """The same bytes in and out, whoever compiles it"""
+        out = self.everywhere(IN_FILES)
+        self.assertTrue(out.startswith(b"PACK" + (29).to_bytes(4, "little")), out)
+        self.assertEqual(out[-3:], b"yes", out)
+
+    def test_file_layouts_that_are_wrong(self):
+        for line, words in (("h = read nobody from out at 0", "there is no file layout with"), ("add h as nobody to out", "there is no file layout with")):
+            with self.subTest(line=line):
+                source = IN_FILES.replace("    h = read head from out at 0\n", f"    {line}\n")
+                number = source[:source.index(line)].count("\n") + 1
+                self.assertTrue(self.made(source).startswith(f"line {number}: {words}"), self.made(source)[:200])
+                with self.assertRaises(CompileError) as caught:
+                    understand(source)
+                self.assertTrue(str(caught.exception).startswith(f"line {number}: {words}"), str(caught.exception))
+
+    def test_files_that_are_cut_off(self):
+        """What comes from outside is looked at, always. Both compilers say the same"""
+        for old, new, words in (("h = read head from out at 0", "h = read head from out at count(out) - 11", "there is no whole head here: the bytes end before it does"),
+                                ("h = read head from out at 0", "h = read head from out at -1", "there is no whole head here"),
+                                ("h = read head from out at 0", "h = read head from out at 4", "head: magic should be PACK"),
+                                ("add head(0, 29, 2.5) as head to out", "add \"PACK\" to out\n    add 30 as int to out\n    add 1 as int to out", "head: version should be 29"),
+                                ("for count(out) - begin as it", "for 7 as it", "this is not a whole number of pair: one is 4 byte"),
+                                ("add 7 as ushort to out", "add 65536 as ushort to out", "ushort: it does not fit in 2 byte"),
+                                ("120, 255, -7)", "120, 256, -7)", "small: e does not fit in 1 byte")):
+            with self.subTest(new=new):
+                self.assertEqual(IN_FILES.count(old), 1)
+                source = IN_FILES.replace(old, new)
+                for text in (middle.lower(understand(source)), self.made(source)):
+                    with tempfile.TemporaryDirectory() as folder, self.assertRaises(Exception) as caught:
+                        vm.Machine(text, home=folder, saves=True).call("start")
+                    self.assertIn(words, str(caught.exception))
 
     def test_tables(self):
         self.assertIn(b"#.#\n\xc8..#", self.everywhere(TABLES))

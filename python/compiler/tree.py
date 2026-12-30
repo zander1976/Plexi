@@ -19,6 +19,52 @@ class Layout:
 
 
 @dataclass
+class FilePart:         # in a file layout: ushort first, 16 byte name, int version = 29, skip 12 (that has no name)
+    type: str
+    name: str
+    count: int
+    value: object
+    line: int
+
+
+@dataclass
+class FileLayout:       # file layout cut { ... }. in_files.py makes ordinary things of this and of the next three
+    name: str
+    parts: list
+    line: int
+
+
+@dataclass
+class Read:             # read cut number 7 from bytes at 100
+    kind: str
+    group: str
+    at: object
+    number: object
+    line: int
+
+
+@dataclass
+class RowsIn:           # how many cuts are in this many bytes
+    kind: str
+    long: object
+    line: int
+
+
+@dataclass
+class Several:          # one line in the source, and these one after the other
+    statements: list
+    line: int
+
+
+@dataclass
+class AddAs:            # add it as cut to out
+    value: object
+    kind: str
+    group: str
+    line: int
+
+
+@dataclass
 class Group:            # living = 10000 enemy, packed by field
     name: str
     count: object       # None means exactly one
@@ -91,6 +137,7 @@ class Program:
     stories: list
     meetings: list
     contract: object    # or None
+    shapes: list = field(default_factory=list)      # file layouts
 
 
 @dataclass

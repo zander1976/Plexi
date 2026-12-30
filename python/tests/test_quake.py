@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import selfhost
 from compiler import read_files
 from play import HERE, build
 
@@ -176,6 +177,32 @@ class Quake(unittest.TestCase):
         first, last = (int(self.run_it("fights", frames)[0]) for frames in (5, 32000))
         self.assertLess(last // 100000, first // 100000 * 2 // 3)       # most that it met are down
         self.assertGreater(last % 100000, 200)                          # and they do something back
+
+    def test_plexi_in_plexi(self):
+        """The compiler that is written in Plexi makes the same game, to the last bit."""
+        self.roam(40)
+        wanted = self.run_it("theirs", 200, "-DPLEXI_GPU=0")
+        program = selfhost.build_game(read_files(self.home), self.home / "built_own", self.home, True)
+        done = subprocess.run([program, "200"], cwd=self.home, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(re.fullmatch(r"score (-?\d+), checksum (\w+)", done.stdout.strip()).groups(), wanted)
+
+    def test_a_broken_file(self):
+        """Cut off, or another kind of file: it says so, and never reads what is not there."""
+        whole = (QUAKE / "id1/pak0.pak").read_bytes()
+        (self.home / "id1").unlink()
+        (self.home / "id1").mkdir()
+        program = build(read_files(self.home), "broken", self.home / "built_broken", ["-DPLEXI_GPU=0", "-DPLEXI_CHECKS=0"], self.home, True)
+        for data, words in ((b"", "there is no whole pak_head here"), (b"RIFF" + whole[4:100], "pak_head: magic should be PACK"),
+                            (whole[:12], "there is no whole pak_row here"), (whole[:len(whole) // 2], "there is no whole pak_row here"),
+                            (whole[:8] + (100).to_bytes(4, "little") + whole[12:], "this is not a whole number of pak_row"),
+                            (whole.replace(b"IDPO", b"IDPX", 1), None)):
+            with self.subTest(words=words):
+                (self.home / "id1/pak0.pak").write_bytes(data)
+                done = subprocess.run([program, "3"], cwd=self.home, capture_output=True, text=True)
+                if words:
+                    self.assertNotEqual(done.returncode, 0)
+                    self.assertIn(words, done.stderr)
 
     def test_every_way_the_same(self):
         self.roam(20)

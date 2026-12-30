@@ -69,7 +69,7 @@ sh examples/quake/get.sh             fetch the free levels of LibreQuake, and th
 
 ## What it cannot do yet
 
-It is young. The compiler in Plexi knows most of the language, and one of the games: `./plexi selfhost play examples/cellar` is the same game, to the last bit. The other games still need the one in Python. The GPU only works on a Mac. There is no Windows version.
+It is young. The compiler in Plexi knows most of the language, and two of the games: `./plexi selfhost play examples/cellar` and `examples/quake` are the same games, to the last bit. The other games still need the one in Python. The GPU only works on a Mac. There is no Windows version.
 Most of it was only tried on one computer.
 
 ## Tests

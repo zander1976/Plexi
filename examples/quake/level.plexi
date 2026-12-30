@@ -94,6 +94,8 @@ memory {
     lights   = room for 2000000 byte
     models   = room for 256 model
     word     = room for 256 byte
+    key      = room for 256 byte
+    new      = fact                         // the one that we are reading about
     facts    = room for 2000 fact
     names    = room for 80000 byte
     begin_at = vec3
@@ -109,26 +111,20 @@ def open(int number) {
         when letter > " " { add letter to word }
     }
     add ".bsp" to word
-    row = pak.find_file(part(word, 0, count(word)), count(word))
-    when row < 0 { stop "this level is not in the file" }
-    base = pak.int_at(row + 56)
-    when pak.int_at(base) != 29 { stop "this is not a level of Quake" }
+    base = pak.find_file(part(word, 0, count(word)), count(word))
+    head = read level_head from pak.bytes at base
     open_colors()
-    open_cuts(base)
-    open_pictures(base)
-    open_walls(base)
-    open_models(base)
-    open_things(base)
+    open_cuts(base, head)
+    open_pictures(base + head.pictures)
+    open_walls(base, head)
+    open_models(base, head)
+    open_things(base, head)
 }
 
 def dot_at(int at) -> int { return as_int(dots.at) }
 def darker_at(int at) -> int { return as_int(darker.at) }
 def glow_at(int at) -> float { return as_float(as_int(lights.at)) }
 def what_is(int piece) -> int { return pieces.piece }
-
-// Where part number n of the level begins, and how many bytes it has
-def begin_of(int base, int n) -> int { return base + pak.int_at(base + 4 + n * 8) }
-def size_of(int base, int n) -> int { return pak.int_at(base + 8 + n * 8) }
 
 // Screens of 1996 were set lighter by hand, and these colors were made for that
 def bright(int color) -> float {
@@ -139,71 +135,65 @@ def bright(int color) -> float {
 def open_colors() {
     clear colors
     clear darker
-    at = pak.int_at(pak.find_file("gfx/palette.lmp", 15) + 56)
-    count i below 256 {
-        k = at + i * 3
-        add vec3(bright(pak.byte_at(k)), bright(pak.byte_at(k + 1)), bright(pak.byte_at(k + 2))) to colors
-    }
-    add part(pak.bytes, pak.int_at(pak.find_file("gfx/colormap.lmp", 16) + 56), 16384) to darker
+    in order color_in_file from pak.bytes at pak.find_file("gfx/palette.lmp", 15) for 768 as it { add vec3(bright(it.red), bright(it.green), bright(it.blue)) to colors }
+    add part(pak.bytes, pak.find_file("gfx/colormap.lmp", 16), 16384) to darker
 }
 
-def open_cuts(int base) {
+def open_cuts(int base, level_head head) {
     clear cuts
     clear to_walk
     clear pieces
-    planes = begin_of(base, 1)
-    from = begin_of(base, 5)
-    count i below size_of(base, 5) / 24 {
-        at = from + i * 24
-        plane = planes + pak.int_at(at) * 20
-        add cut(pak.vec_at(plane), pak.float_at(plane + 12), pak.short_at(at + 4), pak.short_at(at + 6), pak.big_at(at + 20), pak.big_at(at + 22)) to cuts
+    in order cut_in_file from pak.bytes at base + head.cuts for head.cuts_long as it {
+        plane = read plane_in_file number it.plane from pak.bytes at base + head.planes
+        add cut(plane.normal, plane.away, it.front, it.back, it.first, it.walls) to cuts
     }
-    from = begin_of(base, 9)
-    count i below size_of(base, 9) / 8 {
-        at = from + i * 8
-        plane = planes + pak.int_at(at) * 20
-        add cut_to_walk(pak.vec_at(plane), pak.float_at(plane + 12), pak.short_at(at + 4), pak.short_at(at + 6)) to to_walk
+    in order cut_to_walk_in_file from pak.bytes at base + head.to_walk for head.to_walk_long as it {
+        plane = read plane_in_file number it.plane from pak.bytes at base + head.planes
+        add cut_to_walk(plane.normal, plane.away, it.front, it.back) to to_walk
     }
-    from = begin_of(base, 10)
-    count i below size_of(base, 10) / 28 { add pak.int_at(from + i * 28) to pieces }
+    in order piece_in_file from pak.bytes at base + head.pieces for head.pieces_long as it { add it.what to pieces }
 }
 
-def open_pictures(int base) {
+def open_pictures(int list) {                       // first how many, then where each one is
     clear pictures
     clear dots
-    list = begin_of(base, 2)
-    count i below pak.int_at(list) {
-        far = pak.int_at(list + 4 + i * 4)
-        new = picture(16, 16, 0, 0, 0, 0, looks_plain)
+    in order int from pak.bytes at list + 4 for (read int from pak.bytes at list) * 4 as far {
+        made = picture(16, 16, 0, 0, 0, 0, looks_plain)
         when far >= 0 {
-            at = list + far
-            new.wide = pak.int_at(at + 16)
-            new.high = pak.int_at(at + 20)
-            size = new.wide * new.high
-            new.large = count(dots)
-            add part(pak.bytes, at + pak.int_at(at + 24), size) to dots
-            new.half = count(dots)
-            add part(pak.bytes, at + pak.int_at(at + 28), size / 4) to dots
-            new.small = count(dots)
-            add part(pak.bytes, at + pak.int_at(at + 32), size / 16) to dots
-            new.least = count(dots)
-            add part(pak.bytes, at + pak.int_at(at + 36), size / 64) to dots
-            when part(pak.bytes, at, 1) == "*" { new.looks = looks_wet }
-            when part(pak.bytes, at, 3) == "sky" { new.looks = looks_sky }
+            it = read picture_in_file from pak.bytes at list + far
+            size = it.wide * it.high
+            made.wide = it.wide
+            made.high = it.high
+            made.large = count(dots)
+            made.half = made.large + size
+            made.small = made.half + size / 4
+            made.least = made.small + size / 16
+            add part(pak.bytes, list + far + it.large, size) to dots
+            add part(pak.bytes, list + far + it.half, size / 4) to dots
+            add part(pak.bytes, list + far + it.small, size / 16) to dots
+            add part(pak.bytes, list + far + it.least, size / 64) to dots
+            when part(pak.bytes, it.name, 1) == "*" { made.looks = looks_wet }
+            when part(pak.bytes, it.name, 3) == "sky" { made.looks = looks_sky }
         }
-        add new to pictures
+        add made to pictures
     }
 }
 
 // A corner of a wall: the list of edges says which edge, and below 0 means the other way round
-def corner_of(int base, int n) -> vec3 {
-    edge = pak.int_at(begin_of(base, 13) + n * 4)
-    at = begin_of(base, 12)
+def corner_of(int base, level_head head, int n) -> vec3 {
+    edge = read int number n from pak.bytes at base + head.edge_list
+    corner = 0
     choose {
-        when edge >= 0 { at = at + edge * 4 }
-        otherwise { at = at - edge * 4 + 2 }
+        when edge >= 0 {
+            it = read edge_in_file number edge from pak.bytes at base + head.edges
+            corner = it.from
+        }
+        otherwise {
+            it = read edge_in_file number -edge from pak.bytes at base + head.edges
+            corner = it.to
+        }
     }
-    return pak.vec_at(begin_of(base, 3) + pak.big_at(at) * 12)
+    return read vec3 number corner from pak.bytes at base + head.corners
 }
 
 def down(float x) -> int {                  // the whole number below it
@@ -212,77 +202,69 @@ def down(float x) -> int {                  // the whole number below it
     return n
 }
 
-def open_walls(int base) {
+def open_walls(int base, level_head head) {
     clear walls
     clear sides
     clear lights
-    add part(pak.bytes, begin_of(base, 8), size_of(base, 8)) to lights
-    planes = begin_of(base, 1)
-    from = begin_of(base, 7)
-    infos = begin_of(base, 6)
-    count i below size_of(base, 7) / 20 {
-        at = from + i * 20
-        info = infos + pak.short_at(at + 10) * 40
-        normal = pak.vec_at(planes + pak.big_at(at) * 20)
-        first = pak.int_at(at + 4)
-        many_edges = pak.short_at(at + 8)
-        new = wall
-        new.u_way = pak.vec_at(info)
-        new.u_from = pak.float_at(info + 12)
-        new.v_way = pak.vec_at(info + 16)
-        new.v_from = pak.float_at(info + 28)
-        new.picture = pak.int_at(info + 32)
-        new.edge = count(sides)
-        new.edges = many_edges
+    add part(pak.bytes, base + head.lights, head.lights_long) to lights
+    in order wall_in_file from pak.bytes at base + head.walls for head.walls_long as it {
+        info = read info_in_file number it.info from pak.bytes at base + head.infos
+        plane = read plane_in_file number it.plane from pak.bytes at base + head.planes
+        made = wall
+        made.u_way = info.u_way
+        made.u_from = info.u_from
+        made.v_way = info.v_way
+        made.v_from = info.v_from
+        made.picture = info.picture
+        made.edge = count(sides)
+        made.edges = it.edges
         middle = vec3(0, 0, 0)
         u_least = 1000000.0
         v_least = 1000000.0
         u_most = -1000000.0
         v_most = -1000000.0
-        count k below many_edges {
-            here = corner_of(base, first + k)
-            middle = middle + here / as_float(many_edges)
-            u = space.along(here, new.u_way) + new.u_from
-            v = space.along(here, new.v_way) + new.v_from
+        count k below it.edges {
+            here = corner_of(base, head, it.first + k)
+            middle = middle + here / as_float(it.edges)
+            u = space.along(here, made.u_way) + made.u_from
+            v = space.along(here, made.v_way) + made.v_from
             when u < u_least { u_least = u }
             when u > u_most { u_most = u }
             when v < v_least { v_least = v }
             when v > v_most { v_most = v }
         }
-        count k below many_edges {
-            here = corner_of(base, first + k)
-            next = corner_of(base, first + rest(k + 1, many_edges))
-            inside = space.way(space.across(normal, next - here))
+        count k below it.edges {
+            here = corner_of(base, head, it.first + k)
+            next = corner_of(base, head, it.first + rest(k + 1, it.edges))
+            inside = space.way(space.across(plane.normal, next - here))
             when space.along(middle - here, inside) < 0 { inside = -inside }
             add side(inside, space.along(here, inside)) to sides
         }
         // The light has one number for each 16 dots of the picture
-        new.u_low = down(u_least / 16) * 16
-        new.v_low = down(v_least / 16) * 16
-        new.light_wide = -down(-u_most / 16) - new.u_low / 16 + 1
-        new.light_high = -down(-v_most / 16) - new.v_low / 16 + 1
-        new.light = pak.int_at(at + 16)
-        when pak.byte_at(at + 12) == 255 { new.light = -1 }
-        add new to walls
+        made.u_low = down(u_least / 16) * 16
+        made.v_low = down(v_least / 16) * 16
+        made.light_wide = -down(-u_most / 16) - made.u_low / 16 + 1
+        made.light_high = -down(-v_most / 16) - made.v_low / 16 + 1
+        made.light = it.light
+        when it.style == 255 { made.light = -1 }
+        add made to walls
     }
 }
 
-def open_models(int base) {
+def open_models(int base, level_head head) {
     clear models
-    from = begin_of(base, 14)
-    count i below size_of(base, 14) / 64 {
-        at = from + i * 64
-        add model(pak.vec_at(at), pak.vec_at(at + 12), pak.int_at(at + 36), pak.int_at(at + 40), pak.int_at(at + 44), i == 0, i == 0, vec3(0, 0, 0)) to models
+    in order model_in_file from pak.bytes at base + head.models for head.models_long as it at i {
+        add model(it.low, it.high, it.cut, it.to_walk, it.to_walk_big, i == 0, i == 0, vec3(0, 0, 0)) to models
     }
 }
 
-def number_in(many byte letters, int from) -> float {     // the number that begins here
+def number_at(int from) -> float {           // the number in `word` that begins here
     n = 0.0
     sign = 1.0
     size = 0.0
     is_done = false
-    count i from from to count(letters) - 1 {
-        c = as_int(letters.i)
+    count i from from to count(word) - 1 {
+        c = as_int(word.i)
         choose {
             when is_done { }
             when c == 45 { sign = -1.0 }
@@ -298,9 +280,9 @@ def number_in(many byte letters, int from) -> float {     // the number that beg
     return n * sign
 }
 
-def after_space(many byte letters, int from) -> int {     // where the next word begins
+def after_space(int from) -> int {           // where the next one begins
     at = from
-    repeat until at >= count(letters) or letters.at == " " { at = at + 1 }
+    repeat until at >= count(word) or word.at == " " { at = at + 1 }
     return at + 1
 }
 
@@ -310,69 +292,67 @@ def wants_you(fact who, fact it) -> bool {              // is this one the targe
     return who.target_long > 0 and part(names, who.target, who.target_long) == part(names, it.known_as, it.known_long)
 }
 
+// A word that others can ask for later. Returns where it is
+def keep_word() { add part(word, 0, count(word)) to names }
+def is_key(text what) -> bool { return part(key, 0, count(key)) == what }
+
+// One fact about something: first its name, that is in `key`, and then what it is, in `word`
+def learn() {
+    long = count(word)
+    from = count(names)
+    number = number_at(0)
+    choose {
+        when is_key("classname") {
+            new.name = from
+            new.name_long = long
+            keep_word()
+        }
+        when is_key("target") {
+            new.target = from
+            new.target_long = long
+            keep_word()
+        }
+        when is_key("targetname") {
+            new.known_as = from
+            new.known_long = long
+            keep_word()
+        }
+        when is_key("origin") {
+            second = after_space(0)
+            new.place = vec3(number, number_at(second), number_at(after_space(second)))
+        }
+        when is_key("model") and long > 1 { when word.0 == "*" { new.model = as_int(number_at(1)) } }
+        when is_key("angle") { new.turn = number }
+        when is_key("speed") { new.speed = number }
+        when is_key("wait") { new.wait = number }
+        when is_key("lip") { new.lip = number }
+        when is_key("height") { new.height = number }
+        when is_key("health") { new.life = number }
+        when is_key("count") { new.needs = number }
+        when is_key("spawnflags") { new.flags = as_int(number) }
+        otherwise { }
+    }
+}
+
 // What stands in the level is text: { "classname" "info_player_start" "origin" "480 -352 88" }
-def open_things(int base) {
+def open_things(int base, level_head head) {
     clear facts
     clear names
-    from = begin_of(base, 0)
+    clear word
     is_word = false
     is_name = true
-    key = 0
-    new = fact
-    clear word
-    count i below size_of(base, 0) {
-        at = from + i
+    count i below head.things_long {
+        at = base + head.things + i
         letter = pak.bytes.at
         choose {
             when is_word and letter == quote {
                 is_word = false
-                long = count(word)
                 choose {
                     when is_name {
-                        key = 0
-                        when part(word, 0, long) == "classname" { key = 1 }
-                        when part(word, 0, long) == "origin" { key = 2 }
-                        when part(word, 0, long) == "angle" { key = 3 }
-                        when part(word, 0, long) == "model" { key = 4 }
-                        when part(word, 0, long) == "speed" { key = 5 }
-                        when part(word, 0, long) == "wait" { key = 6 }
-                        when part(word, 0, long) == "lip" { key = 7 }
-                        when part(word, 0, long) == "height" { key = 8 }
-                        when part(word, 0, long) == "health" { key = 9 }
-                        when part(word, 0, long) == "spawnflags" { key = 10 }
-                        when part(word, 0, long) == "target" { key = 11 }
-                        when part(word, 0, long) == "targetname" { key = 12 }
-                        when part(word, 0, long) == "count" { key = 13 }
+                        clear key
+                        add part(word, 0, count(word)) to key
                     }
-                    when key == 1 {
-                        new.name = count(names)
-                        new.name_long = long
-                        add part(word, 0, long) to names
-                    }
-                    when key == 2 {
-                        second = after_space(word, 0)
-                        new.place = vec3(number_in(word, 0), number_in(word, second), number_in(word, after_space(word, second)))
-                    }
-                    when key == 3 { new.turn = number_in(word, 0) }
-                    when key == 4 and long > 1 { when word.0 == "*" { new.model = as_int(number_in(word, 1)) } }
-                    when key == 5 { new.speed = number_in(word, 0) }
-                    when key == 6 { new.wait = number_in(word, 0) }
-                    when key == 7 { new.lip = number_in(word, 0) }
-                    when key == 8 { new.height = number_in(word, 0) }
-                    when key == 9 { new.life = number_in(word, 0) }
-                    when key == 10 { new.flags = as_int(number_in(word, 0)) }
-                    when key == 11 {
-                        new.target = count(names)
-                        new.target_long = long
-                        add part(word, 0, long) to names
-                    }
-                    when key == 12 {
-                        new.known_as = count(names)
-                        new.known_long = long
-                        add part(word, 0, long) to names
-                    }
-                    when key == 13 { new.needs = number_in(word, 0) }
-                    otherwise { }
+                    otherwise { learn() }
                 }
                 is_name = not is_name
             }

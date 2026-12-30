@@ -4,6 +4,7 @@
 // Arrows or WASD to walk and turn, Q and E to step aside, T and G to look up and down, space to jump, F or the mouse to shoot, N for the next level.
 //
 //   main      the clock, and what you press
+//   formats   how those files look
 //   pak       the one big file with everything in it
 //   level     makes groups of what is in there
 //   ray       from here, that way: what is in between? For seeing

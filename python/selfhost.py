@@ -22,8 +22,8 @@ PARTS = ("to_c", "to_wasm", "run")
 
 
 def source():
-    """The compiler is these two files, one behind the other."""
-    return (HERE / "examples/lexer.plexi").read_text() + (HERE / "selfhost/compile.plexi").read_text()
+    """The compiler is these three files, one behind the other."""
+    return "".join((HERE / name).read_text() for name in ("examples/lexer.plexi", "selfhost/in_files.plexi", "selfhost/compile.plexi"))
 
 
 def part(name):

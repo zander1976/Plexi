@@ -1,6 +1,6 @@
 """Step 3c: meaning in, meaning out. A name that means something in C, or that the C writer uses, gets an underscore behind it.
 
-So nobody who writes tiny has to know what is special in C. No name in the source ends in an underscore, so these are free.
+So nobody who writes plexi has to know what is special in C. No name in the source ends in an underscore, so these are free.
 """
 from dataclasses import fields as parts_of
 from dataclasses import is_dataclass

@@ -1,4 +1,4 @@
-// Tiny in tiny. It goes behind examples/lexer.tiny, and together they are one program: a compiler for a small part of tiny, big enough for itself.
+// Plexi in plexi. It goes behind examples/lexer.plexi, and together they are one program: a compiler for a small part of plexi, big enough for itself.
 //
 // Words go in, our language in the middle comes out. See compiler/middle.py for what that looks like.
 //
@@ -4323,7 +4323,7 @@ def compile(text from, text into) {
         file = my.file
         when file > 0 {
             say_part(files.file.start, files.file.length)
-            say(".tiny, ")
+            say(".plexi, ")
         }
         say("line ")
         say_number(my.trouble_line - files.file.line)
@@ -4342,4 +4342,4 @@ def find_file(int line) {
 
 def say_trouble() { add part(complaint, 0, count(complaint)) to out }
 
-def start() { compile("program.tiny", "program.middle") }
+def start() { compile("program.plexi", "program.middle") }

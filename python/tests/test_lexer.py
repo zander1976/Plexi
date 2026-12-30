@@ -1,4 +1,4 @@
-"""./tiny test lexer     the lexer written in tiny must agree with the Python one"""
+"""./plexi test lexer     the lexer written in plexi must agree with the Python one"""
 import random
 import subprocess
 import sys
@@ -40,8 +40,8 @@ def from_python(source):
     return "".join(lines)
 
 
-def from_tiny(program, folder, source):
-    path = folder / "input.tiny"
+def from_plexi(program, folder, source):
+    path = folder / "input.plexi"
     path.write_bytes(source.encode())
     result = subprocess.run([program, path], capture_output=True)
     if result.returncode or result.stderr:
@@ -51,7 +51,7 @@ def from_tiny(program, folder, source):
 
 def compare(program, folder, rounds):
     """Return (sources tried, how many were errors, first source that disagrees)."""
-    sources = [p.read_text() for p in sorted((HERE / "examples").rglob("*.tiny"))]
+    sources = [p.read_text() for p in sorted((HERE / "examples").rglob("*.plexi"))]
     sources += ["", "\n", "x", "(\n", "1.", "/", '"', "x_", '"."1.5', "a.1.5"]
     rng = random.Random(1)
     for _ in range(rounds):
@@ -60,7 +60,7 @@ def compare(program, folder, rounds):
     for source in sources:
         wanted = from_python(source)
         errors += wanted.startswith("trouble")
-        if from_tiny(program, folder, source) != wanted:
+        if from_plexi(program, folder, source) != wanted:
             return len(sources), errors, source
     return len(sources), errors, None
 
@@ -84,13 +84,13 @@ BREAKS = [
 
 def main():
     rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 3000
-    text = (HERE / "examples/lexer.tiny").read_text()
+    text = (HERE / "examples/lexer.plexi").read_text()
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         tried, errors, wrong = compare(build(folder, text), folder, rounds)
         if wrong is not None:
             print("DISAGREE on", repr(wrong), "\npython:\n" + from_python(wrong),
-                  "\ntiny:\n" + from_tiny(folder / "show_tokens", folder, wrong))
+                  "\nplexi:\n" + from_plexi(folder / "show_tokens", folder, wrong))
             return 1
         print(f"Same answer on all {tried} sources ({errors} of them contain mistakes)")
         caught = 0

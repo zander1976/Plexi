@@ -1,11 +1,11 @@
 """One contract, many ways. Programs that write themselves compete, the contract throws out what is wrong, and there is more than one way to win.
 
-    ./tiny contest sort                    sort 1,000,000 numbers. Also: sort 1000 nearly
-    ./tiny contest way                     how far is it to the beer, for each place of a map of 512 by 512. Also: way 256 maze
-    ./tiny contest pull                    6,000 things that all pull each other
-    ./tiny contest team                    all three at the same moment. Who works well together?
-    ./tiny contest team cores 6            the same, with not more than 6 cores. Also: memory 20 (MB), and battery
-    ./tiny contest table                   sorting, all kinds and sizes. Writes contest/RESULTS.md
+    ./plexi contest sort                    sort 1,000,000 numbers. Also: sort 1000 nearly
+    ./plexi contest way                     how far is it to the beer, for each place of a map of 512 by 512. Also: way 256 maze
+    ./plexi contest pull                    6,000 things that all pull each other
+    ./plexi contest team                    all three at the same moment. Who works well together?
+    ./plexi contest team cores 6            the same, with not more than 6 cores. Also: memory 20 (MB), and battery
+    ./plexi contest table                   sorting, all kinds and sizes. Writes contest/RESULTS.md
 
 Each contest has these winners, and keeps everything that is not worse in every way than something else:
 
@@ -200,7 +200,7 @@ class Contest:
 
     def words(self, recipe):
         if "own" in recipe:
-            return f"{recipe['own']}.tiny"
+            return f"{recipe['own']}.plexi"
         recipe = self.problem.without_what_does_nothing(recipe)
         cores = self.problem.cores(recipe)
         return self.problem.words(recipe) + ("" if self.problem.on_gpu(recipe) else f", {cores} core{'s' * (cores > 1)}")
@@ -217,7 +217,7 @@ class Contest:
         (folder / f"{name}.c").write_text(code)
         (folder / "main.c").write_text(DRIVER.replace("PROBLEM", name))
         gpu, cores = self.problem.on_gpu(recipe), self.problem.cores(recipe)
-        flags = [*FLAGS, "-w", *MACHINE, f"-DTINY_CORES={cores}", *["-DTINY_THREADS=0"] * (cores == 1), *["-DTINY_GPU=1", "-DTINY_GPU_HERE", f"-I{HERE / 'host'}"] * gpu, f"-I{folder}"]
+        flags = [*FLAGS, "-w", *MACHINE, f"-DPLEXI_CORES={cores}", *["-DPLEXI_THREADS=0"] * (cores == 1), *["-DPLEXI_GPU=1", "-DPLEXI_GPU_HERE", f"-I{HERE / 'host'}"] * gpu, f"-I{folder}"]
         for command in (["cc", *flags, "-c", str(folder / f"{name}.c"), "-o", str(folder / "it.o")],
                         ["cc", *flags, *(GPU if gpu else []), str(folder / "it.o"), str(folder / "main.c"), "-o", str(folder / "run")]):
             done = subprocess.run(command, capture_output=True, text=True)
@@ -344,10 +344,10 @@ class Contest:
         for goal in GOALS:
             folder = HERE / "build/contest" / self.problem.name / goal.replace(" ", "_")
             folder.mkdir(parents=True, exist_ok=True)
-            for old in folder.glob("*.tiny"):
+            for old in folder.glob("*.plexi"):
                 old.unlink()
             for name, text in self.problem.source(self.recipes[self.best(goal)], self.size).items():
-                (folder / f"{name}.tiny").write_text(text)
+                (folder / f"{name}.plexi").write_text(text)
         self.say(f"  Their source is in build/contest/{self.problem.name}/")
 
 
@@ -459,7 +459,7 @@ def team(limits, goal, say=print):
 
 
 def table():
-    lines = ["# Which way is best for what?", "", "Made by `./tiny contest table`, on the computer that ran it. C++ is `std::sort` on one core, and only the sorting itself is timed.", "",
+    lines = ["# Which way is best for what?", "", "Made by `./plexi contest table`, on the computer that ran it. C++ is `std::sort` on one core, and only the sorting itself is timed.", "",
              "| how many | kind | what counts | the best way found | time µs | work µs | memory MB | C++ µs |", "|---|---|---|---|---|---|---|---|"]
     for size in (1000, 30000, 1000000):
         for kind in PROBLEMS["sort"].kinds:
@@ -499,7 +499,7 @@ def main():
             print(error.message)
             return 1
         return 0
-    print(f"{problem.name}: {size:,}, {kind}. The contract is contest/{problem.name}.tiny")
+    print(f"{problem.name}: {size:,}, {kind}. The contract is contest/{problem.name}.plexi")
     with tempfile.TemporaryDirectory() as place:
         contest = Contest(problem, size, kind)
         contest.place = Path(place)

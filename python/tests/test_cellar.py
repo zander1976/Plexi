@@ -1,4 +1,4 @@
-"""./tiny test cellar     the bot plays the cellar and wins, alone and with two, and it is always exactly the same game"""
+"""./plexi test cellar     the bot plays the cellar and wins, alone and with two, and it is always exactly the same game"""
 import os
 import re
 import shutil
@@ -30,7 +30,7 @@ class Cellar(unittest.TestCase):
         self.folder.cleanup()
 
     def change(self, file, old, new):
-        path = self.home / f"{file}.tiny"
+        path = self.home / f"{file}.plexi"
         self.assertEqual(path.read_text().count(old), 1, old)
         path.write_text(path.read_text().replace(old, new))
 
@@ -45,20 +45,20 @@ class Cellar(unittest.TestCase):
     def test_the_bot_wins(self):
         self.change("main", "    when heroes.is_done > 240 { begin() }\n", "")               # so the last picture stays
         fast = self.build("fast")
-        kegs = (self.home / "level.tiny").read_text().split("table plan")[1].split("}")[0].count("k")
+        kegs = (self.home / "level.plexi").read_text().split("table plan")[1].split("}")[0].count("k")
         won = self.run_it(fast, 5000)
         self.assertEqual(int(won[0]), kegs)
-        self.assertEqual(self.run_it(self.build("one_core", "-DTINY_THREADS=0"), 5000), won)
+        self.assertEqual(self.run_it(self.build("one_core", "-DPLEXI_THREADS=0"), 5000), won)
         self.assertEqual(self.run_it(self.build("careful", "-fsanitize=address,undefined"), 1500), self.run_it(fast, 1500))
 
-    def test_tiny_in_tiny(self):
-        """The compiler that is written in tiny makes the same game, to the last bit."""
+    def test_plexi_in_plexi(self):
+        """The compiler that is written in plexi makes the same game, to the last bit."""
         own = selfhost.build_game(read_files(self.home), self.home / "built_own", self.home, True)
         self.assertEqual(self.run_it(own, 5000), self.run_it(self.build("fast"), 5000))
 
     def test_a_tape(self):
         tape = self.home / "tape"
-        self.run_it(self.build("fast"), 900, TINY_RECORD=str(tape))
+        self.run_it(self.build("fast"), 900, PLEXI_RECORD=str(tape))
         self.assertIn("all the same", with_tape(self.home, "replay", tape)[0])
 
     def test_two_players(self):

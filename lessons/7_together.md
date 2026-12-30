@@ -41,11 +41,11 @@ core to the other and back, all the time. In the source nothing is shared, and s
 
 **Take this to C:** give each core its own part of memory, and let the parts begin at their own line. More cores can be slower than one.
 
-## In tiny
+## In Plexi
 
 Files own their memory, and it begins at its own line. `each` gives a core many items in a row. And with little to do, it does not use more cores at all.
 
-```tiny
+```plexi
 layout fly { vec3 place
     vec3 speed }
 memory { flies = 6000 fly }

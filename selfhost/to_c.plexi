@@ -1,4 +1,4 @@
-// Our language in the middle goes in, C comes out. It is only for what selfhost/compile.tiny writes. It goes behind selfhost/middle.tiny.
+// Our language in the middle goes in, C comes out. It is only for what selfhost/compile.plexi writes. It goes behind selfhost/middle.plexi.
 //
 // Every step is one line in C, and what it does is in runtime.h. The C is ugly, and a C compiler does not mind.
 //     %5 = add %3 1       becomes     $5 = do_add($3, 1);

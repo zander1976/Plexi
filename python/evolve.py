@@ -1,9 +1,9 @@
 """Find what fits a game best. Nothing that is tried here can change the game itself, only how fast it is.
 
-    ./tiny evolve examples/orcs             the usual frame as fast as possible
-    ./tiny evolve examples/orcs smooth      the slowest of every hundred frames as fast as possible
-    ./tiny evolve examples/orcs battery     as little work as possible, all cores together
-    ./tiny evolve examples/orcs memory      as little memory as possible
+    ./plexi evolve examples/orcs             the usual frame as fast as possible
+    ./plexi evolve examples/orcs smooth      the slowest of every hundred frames as fast as possible
+    ./plexi evolve examples/orcs battery     as little work as possible, all cores together
+    ./plexi evolve examples/orcs memory      as little memory as possible
 
 It mixes: which way each package does its work, how each memory is packed, how things are searched, how many cores
 help, and how hard the C compiler tries. Then it plays the game with each mix, without a window. It looks in two ways:
@@ -55,8 +55,8 @@ class Arena:
         fixed = goes_outside(module)
         for name in sorted(files):
             folder = find_package(name, home(self.path)) if name != "main" else None
-            if folder and may_be_swapped(folder) and files[name] == (folder / f"{name}.tiny").read_text():
-                ways = ["simple"] + sorted(p.stem for p in (folder / "ways").glob("*.tiny"))
+            if folder and may_be_swapped(folder) and files[name] == (folder / f"{name}.plexi").read_text():
+                ways = ["simple"] + sorted(p.stem for p in (folder / "ways").glob("*.plexi"))
                 genes.append((f"{name} works by", [(way, ("ways", name, way)) for way in ways]))
         for name, group in module.groups.items():
             if name in fixed or name in module.hidden or name.endswith("_") or (group.count or 1) < 64 or group.type == "vec3" or \
@@ -68,7 +68,7 @@ class Arena:
                                 ("near", any(g.near for g in module.groups.values()))):
             if is_used:
                 genes.append((switch, [("the smart way", None), ("looking at all", ("switches", switch, 0))]))
-        genes.append(("cores", [("tiny picks", None), ("one", ("switches", "threads", 0)), ("always all", ("switches", "threads", 1))]))
+        genes.append(("cores", [("plexi picks", None), ("one", ("switches", "threads", 0)), ("always all", ("switches", "threads", 1))]))
         genes.append(("C compiler", [("-O2", ("optimize", None, "-O2")), ("-O3", ("optimize", None, "-O3"))]))
         return genes
 
@@ -94,7 +94,7 @@ class Arena:
         folder = self.place / "_".join(map(str, mix))
         chosen = self.choices(mix)
         parts = write_c(chosen.files(self.path), self.path.stem, folder, change=chosen.change, at=home(self.path), is_silent=True)
-        subprocess.run(["cc", *parts.game, "-w", "-O2", "-DTINY_CHECKS=0", *chosen.flags(), *parts.host, *parts.host_flags,
+        subprocess.run(["cc", *parts.game, "-w", "-O2", "-DPLEXI_CHECKS=0", *chosen.flags(), *parts.host, *parts.host_flags,
                         "-o", str(folder / "game"), *parts.libraries], check=True)
         return folder / "game"
 

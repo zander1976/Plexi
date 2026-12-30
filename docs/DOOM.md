@@ -68,7 +68,7 @@ Built on 29 December. Orcs took the beer, and one or two gnomes carry it home. I
 - **Light, noise and smell are one idea**: a cell takes the strongest of its four neighbours, minus one, and all cells do that at once. So a throw is heard around the corner a bit later, and orcs follow where you *went*.
   Doom does noise with a function that calls itself.
 - **All pictures are letters in the source.** The name of a picture is a constant that says where it begins.
-- **A bot plays it, and wins.** It gives the same buttons as a player, so it can test the game, alone or two of them over the network. `./tiny test cellar`.
+- **A bot plays it, and wins.** It gives the same buttons as a player, so it can test the game, alone or two of them over the network. `./plexi test cellar`.
 
 What went wrong was worth more than what went right. One keg was counted twice: the cellar asked "who stands here?" about the start of the step, and the gnome asked after it had walked. When things happen at once, both sides
 have to ask **about the same moment**. That is true in every language with threads or a network.

@@ -1,7 +1,7 @@
 """Where does the time of a game go, and why? For people, and for an LLM that wants to make it faster.
 
-    ./tiny report examples/crates           600 frames without a window
-    ./tiny report examples/crates 2000      more of them
+    ./plexi report examples/crates           600 frames without a window
+    ./plexi report examples/crates 2000      more of them
 
 Writes build/report/GAME.txt. It has four parts:
   1. how long a frame takes
@@ -45,7 +45,7 @@ class Report:
 
     def build(self, folder, *extra, change=None):
         parts = self.parts(folder, change)
-        subprocess.run(["cc", *parts.game, "-w", "-O3", "-g", "-DTINY_CHECKS=0", *extra, *parts.host, *parts.host_flags,
+        subprocess.run(["cc", *parts.game, "-w", "-O3", "-g", "-DPLEXI_CHECKS=0", *extra, *parts.host, *parts.host_flags,
                         "-o", str(folder / "game"), *parts.libraries], check=True)
         return folder / "game"
 
@@ -71,18 +71,18 @@ class Report:
         return chains
 
     def owner(self, chain):
-        """The line of tiny this is for. Or in words, if it is for something that C does for all of them."""
+        """The line of plexi this is for. Or in words, if it is for something that C does for all of them."""
         for file, line in chain:
-            if file.endswith(".tiny") and line > 0:
+            if file.endswith(".plexi") and line > 0:
                 return f"{file}:{line}"
             if file in WHAT_C_DOES:
                 return WHAT_C_DOES[file]
         return "(outside the game)"
 
     def words(self, owner):
-        if ".tiny:" not in owner:
+        if ".plexi:" not in owner:
             return ""
-        file, line = owner.split(".tiny:")
+        file, line = owner.split(".plexi:")
         return self.source[file].split("\n")[int(line) - 1].strip()[:90]
 
     # The parts
@@ -146,7 +146,7 @@ class Report:
         frames = min(self.frames, 120)              # following every access is slow
         wanted = self.time(self.build(folder), 1, frames)[3]
         made = self.parts(folder)
-        flags = ["-std=gnu11", "-O3", "-g", "-w", "-DTINY_CHECKS=0", "-DTINY_THREADS=0", "-DGAME_WATCHES_MEMORY", f"-I{HERE / 'host'}",
+        flags = ["-std=gnu11", "-O3", "-g", "-w", "-DPLEXI_CHECKS=0", "-DPLEXI_THREADS=0", "-DGAME_WATCHES_MEMORY", f"-I{HERE / 'host'}",
                  f"-I{folder}", "-ffp-contract=off", "-fwrapv"]
         parts = []
         # Without vectors, because clang does not tell about the widest ones. The memory used is the same.
@@ -217,7 +217,7 @@ class Report:
             shutil.copy2(game, folder / "other")
             original = self.build(folder)
             times = [(self.time(original, 1), self.time(folder / "other", 1)) for _ in range(RUNS)]
-            assert {t[1][3] for t in times} == {self.best[3]}, "packing changed the answer, and that is a mistake in tiny"
+            assert {t[1][3] for t in times} == {self.best[3]}, "packing changed the answer, and that is a mistake in plexi"
             before, after = (min(t[i][1] for t in times) for i in range(2))
             difference = after / before - 1
             words = "about the same" if abs(difference) < 0.04 else f"{abs(difference):.0%} {'slower' if difference > 0 else 'FASTER'}"

@@ -1,4 +1,4 @@
-"""./tiny test writer     the language model: is the blame right, does it learn, and does the GPU give the same bits as the cores? Needs a Mac."""
+"""./plexi test writer     the language model: is the blame right, does it learn, and does the GPU give the same bits as the cores? Needs a Mac."""
 import re
 import subprocess
 import sys
@@ -23,7 +23,7 @@ class Writer(unittest.TestCase):
 
     def test_blame_and_learning(self):
         with tempfile.TemporaryDirectory() as place:
-            program = self.build(Path(place), HERE / "bench/watch_writer.c", ["-DTINY_GPU=1"])
+            program = self.build(Path(place), HERE / "bench/watch_writer.c", ["-DPLEXI_GPU=1"])
             done = subprocess.run([program, "600", "check"], cwd=HERE / "examples/writer", capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(done.stderr, "")
@@ -41,7 +41,7 @@ int main(void) { unsigned sum = 0; writer_book_start(); writer_brain_start(); fo
 SEE(letters) SEE(order) SEE(to_ask) SEE(to_have) SEE(to_give) SEE(to_seen) SEE(to_idea) SEE(to_know) SEE(to_say)
 printf("%08x\\n", sum); }""")
             said = set()
-            for flags in (["-DTINY_GPU=0"], ["-DTINY_GPU=1"]):
+            for flags in (["-DPLEXI_GPU=0"], ["-DPLEXI_GPU=1"]):
                 done = subprocess.run([self.build(Path(place), main, flags)], cwd=HERE / "examples/writer", capture_output=True, text=True)
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
                 said.add(done.stdout)

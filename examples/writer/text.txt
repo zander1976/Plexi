@@ -802,7 +802,7 @@ def update() {
 
 // Bring the sheep home. You are the dog. Sheep run away from you, and wolves do too.
 //
-// This small game shows how files fit together. Sheep know nothing about wolves, wolves know nothing about dogs, and rules.tiny
+// This small game shows how files fit together. Sheep know nothing about wolves, wolves know nothing about dogs, and rules.plexi
 // says what happens when they meet. Read the contracts first: they are all you need to know to change one of the files.
 
 use raylib

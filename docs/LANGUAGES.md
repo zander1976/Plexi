@@ -1,6 +1,6 @@
 # What other languages teach us, and run while you edit
 
-Written 2026-12-28. Research only. Nothing in tiny was changed for this.
+Written 2026-12-28. Research only. Nothing in Plexi was changed for this.
 
 ## In 1 minute
 
@@ -36,7 +36,7 @@ An interpreter would be a second engine. Now we have 1 compiler with 2 speeds, s
 
 1. **Waiting is a top complaint.** Rust, Julia and C++ users all put it near the top. Guard the time from save to play like you guard speed.
 2. **Tools hurt more than the language.** OCaml, Go, Python and C++ users like the language, and get stuck on packages, building and docs.
-3. **Hidden rules cost more than extra words.** PowerShell returns things you did not ask for. Lua makes a new variable from a typo. **tiny does that too** (I tried it).
+3. **Hidden rules cost more than extra words.** PowerShell returns things you did not ask for. Lua makes a new variable from a typo. **Plexi does that too** (I tried it).
 4. **Error messages are part of the language.** OCaml and Julia users name bad ones as a big problem. Elm made good ones its trademark.
 5. **You can add later. You can hardly remove.** The makers of Lua say so, and C++ and C# show it.
 
@@ -45,7 +45,7 @@ An interpreter would be a second engine. Now we have 1 compiler with 2 speeds, s
 **These are my own measurements**, on a copy in `/tmp`, on an Apple M4 Max with 16 cores. Another program was working on the same Mac, so read them as
 "about". Middle value of 5 to 9 runs. 1000 ms is 1 second.
 
-| Game | Lines of tiny | tiny to C | C, quick (`-O0`) | C, fast (`-O2`) |
+| Game | Lines of Plexi | Plexi to C | C, quick (`-O0`) | C, fast (`-O2`) |
 |---|---|---|---|---|
 | crates | 302 | 45 ms | 83 ms | 289 ms |
 | meadow | 361 | 33 ms | 96 ms | 494 ms |
@@ -73,7 +73,7 @@ It also slows things down, so this is only roughly true.) Reading and splitting 
 
 **The try-out.** I let `find_all` remember which fields each kind of node has, and use a list instead of calling itself:
 
-| Game | tiny to C before | After | Same C? |
+| Game | Plexi to C before | After | Same C? |
 |---|---|---|---|
 | keg | 284 to 291 ms | 203 to 205 ms | yes, byte for byte |
 | village | 193 to 199 ms | 134 to 137 ms | yes |
@@ -107,7 +107,7 @@ From save to play in `keg` went from 0.62 to 0.52 s.
 
 ### Why not 1 compiled file for each source file, yet
 
-- In tiny, files look into each other. If `orcs.tiny` packs its memory another way, the code of every file that reads orcs changes. So "only this file changed"
+- In Plexi, files look into each other. If `orcs.plexi` packs its memory another way, the code of every file that reads orcs changes. So "only this file changed"
   is often not true.
 - Reading the text of unchanged files again costs about 25 ms in `keg`. There is little to win there.
 - The big number is the fast build, 1.4 s. It runs while you play already, so you do not wait for it.
@@ -119,7 +119,7 @@ From save to play in `keg` went from 0.62 to 0.52 s.
 The danger is real:
 
 - The OCaml manual says that its interpreter and its compiler can give slightly different numbers with a dot, because on some processors the compiled code does
-  times and plus in 1 step [OCaml manual]. tiny already forbids that, with `-ffp-contract=off`.
+  times and plus in 1 step [OCaml manual]. Plexi already forbids that, with `-ffp-contract=off`.
 - A test tool that wrote random C programs found more than 325 bugs in C compilers [Csmith 2011].
 
 What to do, from easy to thorough:
@@ -144,7 +144,7 @@ Not tested: a game that breaks a promise. There a release *must* differ, because
 In PowerShell you can write: take these things, keep some, show 2 fields. It is nice because things stay things. They do not become text.
 The document that started PowerShell says it: pipe objects, not text [Monad 2002].
 
-tiny already has the good part, with other words:
+Plexi already has the good part, with other words:
 
     orcs.beers = 0 where number == 2                  change only some
     find orcs as one where beers > 3 { ... }          look for one
@@ -161,16 +161,16 @@ The second line needs a new word, `show`.
 **Do not take these 2 traps along:**
 
 - **Everything leaks out.** In PowerShell every line that gives a value adds it to the answer of the function, also without `return` [PowerShell return]. In the example of
-  Microsoft, a text "Please wait" ends up in the answer. In tiny a function gives 1 thing, with `return`. Keep that.
+  Microsoft, a text "Please wait" ends up in the answer. In Plexi a function gives 1 thing, with `return`. Keep that.
 - **A list falls apart.** If a function returns a list, PowerShell sends the items 1 by 1. To keep the list whole you write an odd comma: `return (, $array)`.
-  In tiny a group is always a group, also with 1 or 0 things in it. Keep that.
+  In Plexi a group is always a group, also with 1 or 0 things in it. Keep that.
 
 ## All languages in 1 table
 
-| Language | Take this | The complaint that keeps coming | For tiny |
+| Language | Take this | The complaint that keeps coming | For Plexi |
 |---|---|---|---|
 | PowerShell | Things go through the pipe, not text | Answers leak, lists fall apart | Add `ask`. Keep 1 clear `return` |
-| Jai | Fast builds as a goal from day 1 | You cannot get it: closed beta | Let people try tiny early |
+| Jai | Fast builds as a goal from day 1 | You cannot get it: closed beta | Let people try Plexi early |
 | Haskell | A question changes nothing | Hard to learn, hard to know the cost, slow builds | You have it: `->`. Keep the words plain |
 | OCaml | 2 ways to run 1 language | Docs, tools, error messages | Docs that are tested, like TUTORIAL |
 | Elm | Errors that help | Few releases, doors closed | Keep `outside` as a door to C |
@@ -189,7 +189,7 @@ The second line needs a new word, `show`.
 | Kotlin | "Nothing" must be said out loud | Java can still give nothing | `find ... otherwise`. Keep it |
 | C# | Change code while it runs | Too many features, some edits refused | Few features |
 | Swift | Easy to read | Builds give up on 1 long line | No clever guessing of types |
-| Lua | Tiny, and lives in many games | A typo makes a new variable | Same trap in tiny. See below |
+| Lua | Tiny, and lives in many games | A typo makes a new variable | Same trap in Plexi. See below |
 | Julia | Feels like a script, runs fast | The first run is slow | Measure the *first* run too |
 | Erlang, Elixir | Change a running system | Few people and jobs, tools | You have messages and live change |
 
@@ -206,58 +206,58 @@ Jai is not open to all. So this is split.
 - **Second-hand, not confirmed:** 168,000 lines in 2.5 seconds, and an own quick backend for testing with LLVM for release. (A backend is the part of a compiler that writes machine code.)
   I only found this in forum posts, not in a text by Blow.
 - **How things work together:** a note by a fan says you can change how a group is packed with 1 word, and that code can run while compiling. That fan also says it is old and not official [JaiPrimer].
-- **For tiny:** quick build for testing and a slow one for release is the same plan as ours.
+- **For Plexi:** quick build for testing and a slow one for release is the same plan as ours.
 
 ### Haskell, OCaml, Elm, F#, Clojure
 - **Haskell.** In the survey of 2025, 553 people wrote what they want to change. Big themes: 2 kinds of text that do not fit, more examples, too complex, and "Make GHC 10x faster" (GHC is
   their compiler). Many also fear laziness. (Lazy means: only worked out when needed. So you do not know when it costs time.) [Haskell 2026]
-  **For tiny:** never hide *when* something happens.
+  **For Plexi:** never hide *when* something happens.
 - **OCaml.** Survey of 2023, 349 people. 87% are happy with the language. Only 23% find libraries well explained. 62% say the tools confuse new people. [OCaml 2023]
-  **For tiny:** a good language is not enough. The first hour counts.
+  **For Plexi:** a good language is not enough. The first hour counts.
 - **Elm.** Its maker wrote in 2015 that a compiler should be an assistant [Elm 2015]. The complaint: version 0.19 closed the door to JavaScript for normal users, and the last version I could
-  find, 0.19.1, is from October 2019 [Elm story, a blog]. **For tiny:** `outside` is that door. Never close it.
+  find, 0.19.1, is from October 2019 [Elm story, a blog]. **For Plexi:** `outside` is that door. Never close it.
 - **F#.** Take `|>`, which sends a value to the next step. The only survey numbers I found are from about 2017, and I could not confirm the year. So I leave them out.
 - **Clojure.** The report about the 2025 survey does not list complaints. **Not confirmed.**
 
 ### C and C++
 - **C.** The makers of Chrome say about 70% of their serious security bugs are memory mistakes in C and C++. Half of those use memory that was given back already [Chromium].
-  **For tiny:** no pointers and no giving back. That whole group is gone, except in `outside`.
+  **For Plexi:** no pointers and no giving back. That whole group is gone, except in `outside`.
 - **C++.** Survey of 2024: 45% say libraries are a *major* pain, and 43% say build times [C++ 2024]. In 2026 the summary of what people wrote names the same: packages first, then headers and modules,
   then build times. That summary was made by an AI, and says so [C++ 2026].
 
 ### Rust, Go, Zig, Odin
 - **Rust.** Most admired language in 2025, 72% [Stack Overflow 2025]. But 55% wait more than 10 seconds for a rebuild. Of those who left Rust, about 45% gave slow builds as a reason
-  [Rust builds 2025]. In the big survey of 2025, slow builds are again near the top [Rust 2025]. **For tiny:** you can be loved and still lose people by waiting.
+  [Rust builds 2025]. In the big survey of 2025, slow builds are again near the top [Rust 2025]. **For Plexi:** you can be loved and still lose people by waiting.
 - **Go.** Survey of 2025: 91% are happy. The top 3 pains: "am I writing it the right way?" 33%, a feature that is missing 28%, finding packages to trust 26% [Go 2025].
-  **For tiny:** `python/package.py look` helps with number 3. Few people have that.
+  **For Plexi:** `python/package.py look` helps with number 3. Few people have that.
 - **Zig.** They made their own debug backend. Building the Zig compiler went from 75 to 20 seconds in 2025 [Zig 2025]. In 2026 small changes to it take about 0.23 to 0.29 seconds, on 1 kind of
   computer (Linux, x86) [Zig 2026]. New versions can break old code. One user needed about 30 commits to move a library to 0.15.
 - **Odin.** Packing by field is part of the language, like ours. Its FAQ says there will *never* be an official package manager [Odin FAQ].
 
 ### Python, JavaScript, TypeScript
 - **Python.** In 2024 people named many tools for the same job: venv 62%, virtualenv 25%, Conda 19%, Poetry 18%, uv 11% [Python 2024]. That is my reading of it. The survey does not call it a complaint.
-  A known trap: `def f(list=[])` makes that list only once, and all calls share it. It is in the official tutorial with a warning. **For tiny:** values are copied, so this cannot happen.
+  A known trap: `def f(list=[])` makes that list only once, and all calls share it. It is in the official tutorial with a warning. **For Plexi:** values are copied, so this cannot happen.
 - **JavaScript.** Survey of 2025. Top pains in the language: no types (1,195 answers), too much to keep in your head (412), dates and times (314) [JS 2025].
 - **TypeScript.** Their compiler was written in TypeScript itself, and was slow. They wrote it again in Go. The code of VS Code went from 77.8 to 7.5 seconds [TypeScript 2025].
-  **For tiny:** this is our case. Our compiler is in Python. `SELFHOST.md` (tiny in tiny) is not only fun. It may be the biggest win for save and run. Not measured yet.
+  **For Plexi:** this is our case. Our compiler is in Python. `SELFHOST.md` (Plexi in Plexi) is not only fun. It may be the biggest win for save and run. Not measured yet.
 
 ### Java, Kotlin, C#, Swift
 - **Java.** Starts with an interpreter and has 2 compilers, 5 levels in all [Java levels]. It works, and it is huge. Their page counts 1.2 million lines for the VM [HotSpot]. They still work on slow starts:
   a small example went from 0.031 to 0.018 seconds in version 24 [Java 24].
-- **Kotlin.** If something can be nothing (`null`), you must say so. But values from Java get around that [Kotlin]. **For tiny:** check well what comes from `outside`.
+- **Kotlin.** If something can be nothing (`null`), you must say so. But values from Java get around that [Kotlin]. **For Plexi:** check well what comes from `outside`.
 - **C#.** Hot Reload changes code while it runs. Renaming, deleting and changing what goes into a function are on the list of what it does not do in Visual Studio [C# edits].
-  **For tiny:** we load the whole game again and move memory by name. That is simpler, and does more.
+  **For Plexi:** we load the whole game again and move memory by name. That is simpler, and does more.
 - **Swift.** A well known error: "unable to type-check this expression in reasonable time". The team says it can happen in correct code. Their way of guessing types can explode [Swift 2025].
-  **For tiny:** no guessing that can explode.
+  **For Plexi:** no guessing that can explode.
 
 ### Lua, Julia, Erlang and Elixir
 - **Lua.** In many games. The makers wrote: "It is much easier to add features later than to remove them" [Lua 2007]. Their own book warns that a typo in a name can give a bug that is
   hard to find [Lua book]. Lua 5.5 now lets you declare names [Lua 5.5].
-  **tiny has the same trap. I tried it.** Memory has `health`. A function says `helth = 3`. The compiler says nothing. It makes a new variable, and `health` does not change.
+  **Plexi has the same trap. I tried it.** Memory has `health`. A function says `helth = 3`. The compiler says nothing. It makes a new variable, and `health` does not change.
   An error for "set, but never read" would catch this one. That is a small job, and a good one.
 - **Julia.** The top technical complaint in 2025: slow builds, 50%. Second: you cannot make 1 file to give away, 46% [Julia 2025]. They improved a lot in version 1.9, by keeping machine code: the first use of
   one package went from 11.66 to 0.08 seconds. The price: preparing takes 10 to 50% longer, and files are bigger [Julia 1.9].
-  **For tiny:** `release` gives you 1 folder to give away. Be proud of that.
+  **For Plexi:** `release` gives you 1 folder to give away. Be proud of that.
 - **Erlang and Elixir.** 2 versions of a file can live at once, old and new. With a third one, whatever still runs the oldest is stopped [Erlang]. Survey of 2025 among Elixir users, where to improve: more users and jobs 20%,
   tools 18% [Elixir 2025].
 
@@ -280,10 +280,10 @@ I left out Ruby and PHP. I did no research on them.
 | TCC | A tiny C compiler | Old numbers: 9 times faster than GCC on a Pentium 4. Not tried here |
 | Erlang | 2 versions live at once | You must think about how old memory fits new code |
 | Unity | Starts the game fresh in the editor | It takes time. If you turn it off, old values stay |
-| Handmade Hero | The game is a library that is loaded again | Almost nothing. **This is what tiny does** |
-| WebAssembly | 1 kind of code for all browsers | A step extra. In tiny it runs on 1 core |
+| Handmade Hero | The game is a library that is loaded again | Almost nothing. **This is what Plexi does** |
+| WebAssembly | 1 kind of code for all browsers | A step extra. In Plexi it runs on 1 core |
 
-**What I read in this:** the cheap ones are Go and Handmade Hero. The expensive ones have 2 engines. V8 and tiny make the same choice: quick code now, good code right behind it.
+**What I read in this:** the cheap ones are Go and Handmade Hero. The expensive ones have 2 engines. V8 and Plexi make the same choice: quick code now, good code right behind it.
 
 The Flutter lesson is for us too. `start()` does not run again after a change. README says it: press R. A small note in the window, "start() changed, press R", would save someone an hour.
 
@@ -297,9 +297,9 @@ The Flutter lesson is for us too. `start()` does not run again after a change. R
 | 2 | Test: quick, fast and release agree | 6 games the same, with and without the robot |
 | 3 | Error for a variable that is set and never read | `helth = 3` is refused. All games still build |
 | 4 | `ask.py` for 1 question | All questions in TUTORIAL give the same answer |
-| 5 | Print the time in 2 parts: "tiny 0.2, C 0.2" | You see at once which one grows |
+| 5 | Print the time in 2 parts: "Plexi 0.2, C 0.2" | You see at once which one grows |
 | 6 | Only if it gets slow: C in parts, on all cores | "Full speed" under 5 s |
-| Later | tiny in tiny, see SELFHOST.md | B and C are the same |
+| Later | Plexi in Plexi, see SELFHOST.md | B and C are the same |
 
 ## What I could not confirm
 
@@ -308,8 +308,8 @@ The Flutter lesson is for us too. `start()` does not run again after a change. R
 - "C# has too many features". I saw it in talks with its lead designer and in articles, only as parts of text in a search. I did not read those in full.
 - The complaint about Clojure.
 - "Zig, about 30 commits" is 1 person on a forum, and I only saw it in a search.
-- How fast an interpreter for tiny would be. 10 ms is a guess from a number of V8.
-- How fast tiny in tiny would be.
+- How fast an interpreter for Plexi would be. 10 ms is a guess from a number of V8.
+- How fast Plexi in Plexi would be.
 - If the builds agree on another processor. I only used this Mac.
 - The numbers of the 2026 C++ survey for pains. That year did not ask the same way in the part that I saw. So I used 2024.
 
@@ -380,7 +380,7 @@ Read by me, or searched for the exact words, unless it says otherwise.
 In SPSS you write `COMPUTE bmi = weight / (height * height).` and it happens for every person. There is no loop, and no number of the person. That is not a small thing: because
 nobody said "first this one, then that one", it does not matter who does it. A GPU or an NPU has thousands of hands and wants to hear exactly that.
 
-| | SPSS | R, MATLAB | tiny now |
+| | SPSS | R, MATLAB | Plexi now |
 |---|---|---|---|
 | something for each row | `COMPUTE b = a * 2.` | `b <- a * 2` | `each people as me { b = a * 2 }` |
 | only some of them | `IF (age > 60) old = 1.` | `old[age > 60] <- 1` | `each people as me where age > 60 { old = true }` |

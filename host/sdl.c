@@ -1,4 +1,4 @@
-/* Opens a window and runs a game written in tiny. Built by play.py.
+/* Opens a window and runs a game written in plexi. Built by play.py.
  *
  * The two only meet in memory, see game.h and game.c:
  *   controls   filled in before every update
@@ -113,7 +113,7 @@ static int play(void)
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         return failed();
     }
-    SDL_Window *window = SDL_CreateWindow("tiny", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+    SDL_Window *window = SDL_CreateWindow("plexi", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                           WIDTH, HEIGHT, SDL_WINDOW_ALLOW_HIGHDPI);
     SDL_Renderer *renderer = window ? SDL_CreateRenderer(window, -1, SDL_RENDERER_PRESENTVSYNC) : NULL;
     if (!renderer) {
@@ -185,7 +185,7 @@ static int play(void)
         if (game.score() != shown) {
             char title[64];
             shown = game.score();
-            snprintf(title, sizeof title, "tiny - score %d", shown);
+            snprintf(title, sizeof title, "plexi - score %d", shown);
             SDL_SetWindowTitle(window, title);
         }
         draw(renderer);

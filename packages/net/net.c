@@ -11,7 +11,7 @@
 #include "outside.h"
 #include "outside_net.h"
 
-enum { MOST = 80, MARK = 0x796e6974 };              /* "tiny" */
+enum { MOST = 80, MARK = 0x78656c70 };              /* "plex" */
 typedef struct { uint32_t mark, from, count; packet all[MOST]; } parcel;
 _Static_assert(sizeof(packet) == 16, "a packet is four numbers");
 

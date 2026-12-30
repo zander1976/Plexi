@@ -1,4 +1,4 @@
-"""./tiny test vm     the slow machine gives the same bits and the same words as the program in C, and counts fetches right"""
+"""./plexi test vm     the slow machine gives the same bits and the same words as the program in C, and counts fetches right"""
 import random
 import re
 import struct
@@ -33,7 +33,7 @@ def in_c(module, calls, home):
         (folder / "t.h").write_text(header)
         (folder / "t.c").write_text(code)
         (folder / "main.c").write_text(f"{stubs}{see}int main(void) {{\n{run}{show}return 0; }}\n")
-        subprocess.run(["cc", *FLAGS, "-w", "-O2", "-DTINY_THREADS=0", f"-I{folder}", str(folder / "t.c"), str(folder / "main.c"), "-o", str(folder / "run")], check=True)
+        subprocess.run(["cc", *FLAGS, "-w", "-O2", "-DPLEXI_THREADS=0", f"-I{folder}", str(folder / "t.c"), str(folder / "main.c"), "-o", str(folder / "run")], check=True)
         done = subprocess.run([folder / "run"], capture_output=True, text=True, cwd=home)
     return dict(zip(groups, map(bytes.fromhex, done.stdout.splitlines()))), done.stderr
 
@@ -67,7 +67,7 @@ def go() {
 """
 
 
-def plain(value):               # what is not a number can have different bits, and nobody can see that in tiny
+def plain(value):               # what is not a number can have different bits, and nobody can see that in plexi
     return 0x7fc00000 if value & 0x7fffffff > 0x7f800000 else value
 
 
@@ -234,7 +234,7 @@ class Vm(unittest.TestCase):
             middle.read("middle 1\nmemory".replace("middle 1\n", ""))
 
     def test_words(self):
-        done = subprocess.run(["python3", str(HERE / "python/vm.py"), str(HERE / "contest/way.tiny"), "fill(0, 1)", "is_right()"], capture_output=True, text=True)
+        done = subprocess.run(["python3", str(HERE / "python/vm.py"), str(HERE / "contest/way.plexi"), "fill(0, 1)", "is_right()"], capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("it gives back False", done.stdout)
 

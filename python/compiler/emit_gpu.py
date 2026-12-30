@@ -187,7 +187,7 @@ class Row(FunctionEmitter):
         for promise in promises:
             if promise.value.group:
                 raise CannotGo("has a promise about a whole group")
-            self.write(f"if (TINY_CHECKS && !({self.condition(promise.value)})) wrong_(m_);")
+            self.write(f"if (PLEXI_CHECKS && !({self.condition(promise.value)})) wrong_(m_);")
 
     def checks(self):
         raise NotImplementedError

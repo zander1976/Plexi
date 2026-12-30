@@ -1,4 +1,4 @@
-"""Who takes part in contest.py. For each contract in contest/: which genes there are, and how genes become a program in tiny."""
+"""Who takes part in contest.py. For each contract in contest/: which genes there are, and how genes become a program in plexi."""
 import re
 import sys
 from pathlib import Path
@@ -8,12 +8,12 @@ HELPERS = (1, 2, 4, 8, 16)
 
 
 class Problem:
-    """name.tiny in contest/ has the contract: fill(kind, seed), and is_right(). The program puts a def name() behind it."""
+    """name.plexi in contest/ has the contract: fill(kind, seed), and is_right(). The program puts a def name() behind it."""
     name, kinds, genes = "", [], {}
     usual, sizes = 0, ()
 
     def contract(self):
-        return (HERE / f"contest/{self.name}.tiny").read_text()
+        return (HERE / f"contest/{self.name}.plexi").read_text()
 
     def any_recipe(self, luck, size):
         return {gene: luck.choice(options) for gene, options in self.genes.items()}
@@ -26,11 +26,11 @@ class Problem:
 
     def guests(self):
         """What has no genes: written by somebody, in contest/ways."""
-        return [{"own": p.stem} for p in sorted((HERE / f"contest/ways/{self.name}").glob("*.tiny"))]
+        return [{"own": p.stem} for p in sorted((HERE / f"contest/ways/{self.name}").glob("*.plexi"))]
 
     def source(self, recipe, size):
         if "own" in recipe:
-            return {"main": self.begin(recipe, size) + (HERE / f"contest/ways/{self.name}/{recipe['own']}.tiny").read_text().replace("LENGTH", str(size)).replace(
+            return {"main": self.begin(recipe, size) + (HERE / f"contest/ways/{self.name}/{recipe['own']}.plexi").read_text().replace("LENGTH", str(size)).replace(
                 "GRID", str((size + 2) ** 2)).replace("WIDE", str(size + 2)).replace("CELLS", str(size * size))}
         return self.program(self.without_what_does_nothing(recipe), size)
 
@@ -41,7 +41,7 @@ class Problem:
         return bool(recipe.get("gpu"))
 
 
-# From genes to tiny. A sorter works in `both`: twice as much room as it needs. What it has begins at `from`, and `into` is the other half.
+# From genes to plexi. A sorter works in `both`: twice as much room as it needs. What it has begins at `from`, and `into` is the other half.
 
 SWAP = "    from_was = from\n    from = into\n    into = from_was\n"
 
@@ -448,7 +448,7 @@ class Sort(Problem):
         return how + (", in the list itself" if r["home"] else "") + (f", divided in {r['divide']}" if r["helpers"] > 1 else "") + ", looks first" * r["looks"]
 
     def program(self, recipe, length):
-        """{file: text}. All of it is ordinary tiny."""
+        """{file: text}. All of it is ordinary plexi."""
         main = self.begin(recipe, length)
         if recipe["method"] == "net":
             bits = max(1, (length - 1).bit_length())

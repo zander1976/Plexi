@@ -1,4 +1,4 @@
-"""./tiny test machine     machine.py says what clang really made. Needs clang."""
+"""./plexi test machine     machine.py says what clang really made. Needs clang."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -41,8 +41,8 @@ class Machines(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         folder = Path(tempfile.mkdtemp())
-        (folder / "small.tiny").write_text(GAME)
-        cls.machine = Machine(folder / "small.tiny")
+        (folder / "small.plexi").write_text(GAME)
+        cls.machine = Machine(folder / "small.plexi")
 
     def at(self, text):
         return "main", next(i for i, line in enumerate(GAME.splitlines(), 1) if text in line)
@@ -75,12 +75,12 @@ class Machines(unittest.TestCase):
                 self.assertEqual((meaning_of(text)[0], is_many(text)), (kind, many))
 
     def test_code_inside_other_code(self):
-        found = take_apart("_a:\n\t.loc\t1 5 0 ; near.c:5:1 @[ orcs.tiny:7:2 @[ main.tiny:9:1 ] ]\n\tadd\tx0, x0, #1\n\tbl\t_b\n")
+        found = take_apart("_a:\n\t.loc\t1 5 0 ; near.c:5:1 @[ orcs.plexi:7:2 @[ main.plexi:9:1 ] ]\n\tadd\tx0, x0, #1\n\tbl\t_b\n")
         self.assertEqual(dict(found["a"].lines), {("orcs", 7): ["add x0, x0, #1", "bl _b"]})
 
     def test_every_line_of_a_game(self):
         text = Machine(HERE / "examples/jam").one_file("jam")
-        self.assertEqual(len(text.splitlines()), len((HERE / "examples/jam/jam.tiny").read_text().splitlines()) + 2)
+        self.assertEqual(len(text.splitlines()), len((HERE / "examples/jam/jam.plexi").read_text().splitlines()) + 2)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-/* Between raylib.tiny and raylib. Everything is opened and loaded when it is first needed. */
+/* Between raylib.plexi and raylib. Everything is opened and loaded when it is first needed. */
 #include <math.h>
 #include <raylib.h>
 #include <rlgl.h>

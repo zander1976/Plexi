@@ -1,4 +1,4 @@
-"""./tiny test stats     packages/numbers and packages/stats against Python, that counts with twice as many digits"""
+"""./plexi test stats     packages/numbers and packages/stats against Python, that counts with twice as many digits"""
 import ctypes
 import math
 import random
@@ -72,7 +72,7 @@ class Stats(unittest.TestCase):
         for packing in ("item", "field"):
             home = Path(cls.folder.name) / packing
             home.mkdir()
-            (home / "main.tiny").write_text(MAIN.replace("PACKING", packing))
+            (home / "main.plexi").write_text(MAIN.replace("PACKING", packing))
             header, code = compile_text(read_files(home), "s")
             (home / "s.h").write_text(header)
             (home / "s.c").write_text(code)

@@ -1,10 +1,10 @@
-"""Tiny in tiny: does the compiler that is written in tiny compile itself?
+"""Plexi in plexi: does the compiler that is written in plexi compile itself?
 
-./tiny selfhost                 Python makes A from the source. A makes B from the same source. B makes C. B and C must be the same
-./tiny selfhost FILE [OUTPUT]   compile a program with B, to our language in the middle. vm.py can run that
-./tiny selfhost play GAME       compile a game with B, and play it. Only games that use packages/raylib, like examples/cellar
-./tiny selfhost circle          the slow machine in tiny, as WebAssembly, runs the compiler in tiny, that makes a real program. See selfhost/from_wasm.sh
-./tiny selfhost seed            write everything in selfhost/seed. From there on selfhost/build.sh needs only a C compiler, and no Python
+./plexi selfhost                 Python makes A from the source. A makes B from the same source. B makes C. B and C must be the same
+./plexi selfhost FILE [OUTPUT]   compile a program with B, to our language in the middle. vm.py can run that
+./plexi selfhost play GAME       compile a game with B, and play it. Only games that use packages/raylib, like examples/cellar
+./plexi selfhost circle          the slow machine in plexi, as WebAssembly, runs the compiler in plexi, that makes a real program. See selfhost/from_wasm.sh
+./plexi selfhost seed            write everything in selfhost/seed. From there on selfhost/build.sh needs only a C compiler, and no Python
 """
 import shutil
 import subprocess
@@ -23,16 +23,16 @@ PARTS = ("to_c", "to_wasm", "run")
 
 def source():
     """The compiler is these two files, one behind the other."""
-    return (HERE / "examples/lexer.tiny").read_text() + (HERE / "selfhost/compile.tiny").read_text()
+    return (HERE / "examples/lexer.plexi").read_text() + (HERE / "selfhost/compile.plexi").read_text()
 
 
 def part(name):
     """One of the programs that read our language in the middle"""
-    return (HERE / "selfhost/middle.tiny").read_text() + (HERE / f"selfhost/{name}.tiny").read_text()
+    return (HERE / "selfhost/middle.plexi").read_text() + (HERE / f"selfhost/{name}.plexi").read_text()
 
 
 def together(files):
-    """All files as one text, the way selfhost/compile.tiny reads them: main first, and before each other one a line with its name. build.sh does the same"""
+    """All files as one text, the way selfhost/compile.plexi reads them: main first, and before each other one a line with its name. build.sh does the same"""
     if isinstance(files, str):
         return files
     others = sorted(set(files) - {"main"})
@@ -42,7 +42,7 @@ def together(files):
 def compiled(compiler, text):
     """Let this compiler (in our language in the middle) compile this text. Returns (what it wrote, the machine)"""
     with tempfile.TemporaryDirectory() as folder:
-        (Path(folder) / "program.tiny").write_text(together(text))
+        (Path(folder) / "program.plexi").write_text(together(text))
         machine = vm.Machine(compiler, home=folder, saves=True, watches=False)
         machine.call("start")
         return (Path(folder) / "program.middle").read_text(), machine
@@ -111,9 +111,9 @@ def build_game(files, folder, at, is_silent=None):
 def seed():
     """{file name: what is in it}"""
     b = chain()[1]
-    programs = {"tiny": b, **{name: compiled(b, part(name))[0] for name in PARTS}}
-    made = {f"{name}.c": as_c(programs["to_c"], programs[name]).encode() for name in ("tiny", "to_c")}
-    made |= {f"{name}.middle": programs[name].encode() for name in ("tiny", "to_c", "to_wasm")}
+    programs = {"plexi": b, **{name: compiled(b, part(name))[0] for name in PARTS}}
+    made = {f"{name}.c": as_c(programs["to_c"], programs[name]).encode() for name in ("plexi", "to_c")}
+    made |= {f"{name}.middle": programs[name].encode() for name in ("plexi", "to_c", "to_wasm")}
     return made | {f"{name}.wasm": as_wasm(programs["to_wasm"], text) for name, text in programs.items()}
 
 
@@ -137,7 +137,7 @@ def main():
         made, _ = compiled(b, read_files(sys.argv[1]))
         Path(sys.argv[2]).write_text(made) if len(sys.argv) > 2 else print(made, end="")
         return not made.startswith("middle")
-    print(f"the source: {source().count(chr(10)):,} lines of tiny\nA, made by Python: {a.count(chr(10)):,} lines\nB, made by A: {b.count(chr(10)):,} lines\n"
+    print(f"the source: {source().count(chr(10)):,} lines of plexi\nA, made by Python: {a.count(chr(10)):,} lines\nB, made by A: {b.count(chr(10)):,} lines\n"
           f"C, made by B: {c.count(chr(10)):,} lines, in {machine.m.total:,} steps\nB and C are the same: {'yes' if b == c else 'NO'}")
     return b != c
 

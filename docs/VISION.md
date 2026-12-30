@@ -1,6 +1,6 @@
-# All ideas of tiny on one page
+# All ideas of Plexi on one page
 
-*29 December 2026. "Works" means it runs and there is a test for it. "Tried" means we did it once and it is not part of tiny. "Idea" means nobody has built it here.*
+*29 December 2026. "Works" means it runs and there is a test for it. "Tried" means we did it once and it is not part of Plexi. "Idea" means nobody has built it here.*
 
 ## The one sentence
 
@@ -17,7 +17,7 @@ Everything below follows from that. The order is: what you write, what may be ch
 | Files are independent and run at the same time | works | same bits with and without threads | actors, Bloom |
 | Two things meet in a third file: `when wolves meet sheep` | works | `examples/meadow` | CLOS, Jai talks, collision rules in engines |
 | What waits is data: a story is an item in a group, so it can be counted and saved | works | `examples/jam` | Lua, Temporal |
-| No heap, no pointers, no recursion. All memory you name is known before the start | works | `tiny.py` prints the total | Fortran 77, MISRA C, Zig in part |
+| No heap, no pointers, no recursion. All memory you name is known before the start | works | `./plexi layout` prints the total | Fortran 77, MISRA C, Zig in part |
 | How long memory lives has a name: `memory level`, `memory step` | works | tests | arenas in C, Jai's temporary storage |
 | Small enough to read all of it. A game can also be read, and played, as text | works | `python/read.py`, TUTORIAL.md | Smalltalk, text adventures |
 
@@ -40,7 +40,7 @@ Everything below follows from that. The order is: what you write, what may be ch
 | Programs that write themselves compete under a contract | works for three contracts | `python/contest.py`: see below | genetic programming, PetaBricks, AlphaDev, AlphaEvolve |
 | More than one winner: fastest, least memory, least work, one core | works | `python/contest.py sort` | multi-objective search, for example NSGA-II |
 | A team: ways are chosen for how they do together, not alone | works for three jobs | contest/TEAM.md: as fast as the three fastest, with 3 cores instead of 18 and an eighth of the memory | co-scheduling in big computers. We did not look far |
-| A person or an AI puts in a way of their own, and nobody has to trust it | works | `contest/ways/sort/one_read.tiny` is written by an AI, and is judged like all others | AlphaEvolve |
+| A person or an AI puts in a way of their own, and nobody has to trust it | works | `contest/ways/sort/one_read.plexi` is written by an AI, and is judged like all others | AlphaEvolve |
 | Evolution of a whole game: packing, ways, cores | works | `python/evolve.py`, 45 ms became 1.1 ms in fireflies | autotuners |
 | An AI that sits with a problem for a night, by itself | half | `python/improve.py` gives the brief, judges, and keeps a diary. Claude did three rounds by hand with this report: 2.3 times as fast for the way between walls, 1.2 and 1.08 for sorting. No model is connected, because then things go online | AlphaEvolve |
 | The team as one program: three files, each with its own way, chosen by `python/evolve.py` | idea | now they are three programs | |
@@ -52,21 +52,21 @@ Everything below follows from that. The order is: what you write, what may be ch
 |---|---|---|---|
 | Promises are checked, and then proven | works in part | village 10 of 10, meadow 7 of 7. It gives up on sums over a group | Dafny, SPARK |
 | Change the program while it runs | works | `python/play.py` | Smalltalk, Lisp, Erlang |
-| See each line as tiny, C and assembly, and where time and cache go | works, for the cores | `python/machine.py`, `python/report.py` | Compiler Explorer, Instruments |
+| See each line as Plexi, C and assembly, and where time and cache go | works, for the cores | `python/machine.py`, `python/report.py` | Compiler Explorer, Instruments |
 | Teach how a computer works by guessing and measuring | works, no student has tried it | `python/lessons.py` | |
 | An AI reads what happens as a story, and as numbers | half | `python/read.py` and `python/report.py` print text. `python/vm.py --json` gives fetches, guesses and time by line, and it can stop anywhere. Nothing puts all three together | |
 | A machine of our own, that runs a program slowly and shows every fetch, cache miss, wrong guess and trip | works | `python/vm.py`: same bits as the C for ten games. Its clock is a guess, see the reference | Valgrind, gem5, llvm-mca |
-| It says *why*, and somebody makes a better way from that | works, once | the flood waited for wrong guesses, not for memory. `no_guess.tiny` takes 1.2 ms instead of 2.7. An AI read the report and wrote it | VTune for people |
+| It says *why*, and somebody makes a better way from that | works, once | the flood waited for wrong guesses, not for memory. `no_guess.plexi` takes 1.2 ms instead of 2.7. An AI read the report and wrote it | VTune for people |
 
 ## 5. Meaningful things made with it
 
-- **A compiler for most of tiny, written in tiny** (`selfhost/`). It compiles itself, and gives the same again. From a seed of C that it made itself, it needs only a C compiler, and no Python.
+- **A compiler for most of Plexi, written in Plexi** (`selfhost/`). It compiles itself, and gives the same again. From a seed of C that it made itself, it needs only a C compiler, and no Python.
   Without recursion and without a tree. It also compiles a whole game, `examples/cellar`, and that plays the same as the one that Python makes, to the last bit. See SELFHOST.md.
 - **A tape of everything that comes in**, made by the compiler and not by the game. It plays any game again to the last bit, and says from which frame and in which memory a changed program is different. See the reference.
 - **A game for two computers that only sends buttons**, because the same question has the same answer everywhere.
-- **The full circle.** The slow machine and a WebAssembly writer are in tiny too. WebAssembly runs the slow machine, that runs the compiler, that makes a real program, that makes the same again.
-- **A language model** (`examples/writer`): 3 layers, 524,288 weights. How it answers, how it learns and how it writes are all in tiny, in one file with not one word about cores or the GPU except in
-  memory. It read the programs of this project for about a minute, and writes lines that look like tiny. They mean nothing. A real one is thousands to millions of times bigger.
+- **The full circle.** The slow machine and a WebAssembly writer are in Plexi too. WebAssembly runs the slow machine, that runs the compiler, that makes a real program, that makes the same again.
+- **A language model** (`examples/writer`): 3 layers, 524,288 weights. How it answers, how it learns and how it writes are all in Plexi, in one file with not one word about cores or the GPU except in
+  memory. It read the programs of this project for about a minute, and writes lines that look like Plexi. They mean nothing. A real one is thousands to millions of times bigger.
 - **A contest** (`python/contest.py`): the contract says "in order, and still the same list", and nothing else. The results are in contest/RESULTS.md.
 - Eleven games and demos, one of them in real 3D.
 
@@ -88,7 +88,7 @@ and can do nothing it did not ask for". C is right for "as fast as possible, tod
 
 Since 29 December it can be written down as text, and read back (`python/compiler/middle.py`). It is flat, one small step on each line, but it keeps the two things the others lose: memory has a name, a row and a field
 instead of an address, so another packing needs no compiler, and `each ... done` still says "all at once". `python/vm.py` runs that text and shows everything. C and Metal are still made from the meaning, not from
-the text. For the part of tiny that compiles itself, C is made from the text, and that C is as fast.
+the text. For the part of Plexi that compiles itself, C is made from the text, and that C is as fast.
 
 **What nobody can control, us neither:** no Mac lets a program decide what is in the cache. You can only lay out memory and choose the order, and then measure. The NPU is closed: Apple decides what runs on it.
 

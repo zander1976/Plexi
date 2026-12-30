@@ -13,23 +13,23 @@ from .report import report
 from .together import arrange
 
 
-PACKAGES = Path(__file__).resolve().parent.parent.parent / "packages"        # those that come with tiny
+PACKAGES = Path(__file__).resolve().parent.parent.parent / "packages"        # those that come with plexi
 
 
 def find_package(name, home):
     """The folder of a package. One that the game brings itself goes first."""
     return next((folder for folder in (Path(home) / "packages" / name, PACKAGES / name)
-                 if (folder / f"{name}.tiny").exists()), None)
+                 if (folder / f"{name}.plexi").exists()), None)
 
 
 def read_files(path):
-    """A program is one file, or a folder with a main.tiny in it. Returns {file name: text}, with the packages it uses."""
+    """A program is one file, or a folder with a main.plexi in it. Returns {file name: text}, with the packages it uses."""
     path = Path(path)
     home = path if path.is_dir() else path.parent
     if path.is_dir():
-        files = {p.stem: p.read_text() for p in sorted(path.glob("*.tiny"))}
+        files = {p.stem: p.read_text() for p in sorted(path.glob("*.plexi"))}
         if "main" not in files:
-            raise CompileError(1, f"the folder {path} needs a main.tiny")
+            raise CompileError(1, f"the folder {path} needs a main.plexi")
     else:
         files = {"main": path.read_text()}
     mine, waiting = set(files), list(files)
@@ -44,7 +44,7 @@ def read_files(path):
                 error.file = file
                 raise error
             if name not in files:
-                files[name] = (folder / f"{name}.tiny").read_text()
+                files[name] = (folder / f"{name}.plexi").read_text()
                 waiting.append(name)
     return files
 

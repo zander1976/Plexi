@@ -1,4 +1,4 @@
-"""./tiny test lessons     the lessons run, both ways give the same answer, and what they say about tiny is true"""
+"""./plexi test lessons     the lessons run, both ways give the same answer, and what they say about plexi is true"""
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,9 +16,9 @@ class Lessons(unittest.TestCase):
         """Not which way is faster, because that is a question for each computer. That is what lessons.py is for."""
         for one in lessons():
             with self.subTest(lesson=one.title):
-                self.assertEqual(set(one.code), {"setup", "a", "b", "tiny"})
+                self.assertEqual(set(one.code), {"setup", "a", "b", "plexi"})
                 self.assertIn("**Take this to C:**", one.why)
-                understand(one.code["tiny"])
+                understand(one.code["plexi"])
                 a, b, answer_a, answer_b = measure(one)
                 self.assertGreater(min(a, b), 0)
                 if one.number == 5:
@@ -34,14 +34,14 @@ class Lessons(unittest.TestCase):
 
     def test_where_needs_no_jump(self):
         """Lesson 4 says when clang can do this without one, and when not."""
-        code = next(one for one in lessons() if one.number == 4).code["tiny"]
+        code = next(one for one in lessons() if one.number == 4).code["plexi"]
         more = ("\ndef start() { }\ndef update(float dt) { burn() }\nmemory { boxes = room for 1 box\n controls = buttons\n score = int }\n"
                 "layout box { float x\n float y\n float width\n float height\n vec3 color }\n"
                 "layout buttons { int left\n int right\n int up\n int down\n int fire\n vec3 luck }\n")
         line = next(i for i, text in enumerate(code.splitlines(), 1) if "where life" in text)
         for packing, at_once in (("field", True), ("item", False)):
             with self.subTest(packing=packing), tempfile.TemporaryDirectory() as folder:
-                path = Path(folder) / "small.tiny"
+                path = Path(folder) / "small.plexi"
                 path.write_text(code.replace("packed by field", f"packed by {packing}") + more)
                 found = Machine(path).of_line(("main", line))
                 self.assertEqual(any(sum(map(is_many, lines)) > 4 for lines in found.values()), at_once, found)

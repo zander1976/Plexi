@@ -1,13 +1,13 @@
-"""Build a game written in tiny and run it. Needs SDL2 (brew install sdl2), or what the packages it uses need.
+"""Build a game written in plexi and run it. Needs SDL2 (brew install sdl2), or what the packages it uses need.
 
-    ./tiny play examples/crates                         play it, and change it while it runs
-    ./tiny play examples/crates release                 build it as fast as possible, to keep or give away
-    ./tiny play examples/swarm.tiny 600 picture.bmp     no window, save what frame 600 looks like
-    ./tiny play examples/crates record TAPE             play it, and keep everything that comes in: keys, mouse, files and time
-    ./tiny play examples/crates replay TAPE [PICTURE]   the same again, without a window. Is everything still the same? How fast is it?
-    ./tiny play examples/crates watch TAPE              the same again, and look at it
+    ./plexi play examples/crates                         play it, and change it while it runs
+    ./plexi play examples/crates release                 build it as fast as possible, to keep or give away
+    ./plexi play examples/swarm.plexi 600 picture.bmp     no window, save what frame 600 looks like
+    ./plexi play examples/crates record TAPE             play it, and keep everything that comes in: keys, mouse, files and time
+    ./plexi play examples/crates replay TAPE [PICTURE]   the same again, without a window. Is everything still the same? How fast is it?
+    ./plexi play examples/crates watch TAPE              the same again, and look at it
 
-A game is one file, or a folder with a main.tiny. While you play, every file you save is used right away.
+A game is one file, or a folder with a main.plexi. While you play, every file you save is used right away.
 R starts the game over. If something is wrong, it says so here and in the title of the window.
 """
 import os
@@ -24,7 +24,7 @@ from compiler import CompileError, emit, find_package, outside_header, understan
 
 HERE = Path(__file__).resolve().parent.parent
 FLAGS = ["-std=gnu11", "-ffp-contract=off", "-fwrapv", "-Wall", "-Wextra", "-Wno-unused-parameter", "-pthread"]
-GPU = ["-DTINY_GPU_HERE", "-fobjc-arc", f"-I{HERE / 'host'}", str(HERE / "host/gpu.m"), "-framework", "Metal", "-framework", "Foundation"]
+GPU = ["-DPLEXI_GPU_HERE", "-fobjc-arc", f"-I{HERE / 'host'}", str(HERE / "host/gpu.m"), "-framework", "Metal", "-framework", "Foundation"]
 FUNCTIONS = {"start": [], "update": ["float"]}
 FIELDS = {"controls": ["left", "right", "up", "down", "fire", "luck"], "boxes": ["x", "y", "width", "height", "color"],
           "score": []}
@@ -85,7 +85,7 @@ def build_outside(module, folder, at, is_silent):
         place, found = what_is_outside(library, at)
         (folder / f"outside_{library}.h").write_text(outside_header(module, library))
         is_silent_too = is_silent and "silent" in found
-        if not is_silent_too and "mac" in found and sys.platform == "darwin" and os.environ.get("TINY_RAYLIB") != "1":
+        if not is_silent_too and "mac" in found and sys.platform == "darwin" and os.environ.get("PLEXI_RAYLIB") != "1":
             files += [str(place / file) for file in found["mac"]]
             flags.append("-fobjc-arc")
             libraries += [word for name in found.get("frameworks", []) for word in ("-framework", name)]
@@ -101,10 +101,10 @@ def build_outside(module, folder, at, is_silent):
 
 
 def write_c(source, name, folder, is_live=False, knows_lines=False, change=None, at=HERE, is_silent=None, reads=False, tapes=False):
-    """tiny in, C out. Returns Parts. `at` is where the game is, to find its packages. Silent is without a window
-    or sound, for tests. TINY_SILENT=1 does that for everything."""
+    """plexi in, C out. Returns Parts. `at` is where the game is, to find its packages. Silent is without a window
+    or sound, for tests. PLEXI_SILENT=1 does that for everything."""
     if is_silent is None:
-        is_silent = os.environ.get("TINY_SILENT") == "1"
+        is_silent = os.environ.get("PLEXI_SILENT") == "1"
     module = understand(source)
     if change:
         change(module)
@@ -131,7 +131,7 @@ def write_c(source, name, folder, is_live=False, knows_lines=False, change=None,
 
 def on_gpu(file):
     """What to add when some memory is on gpu. Only a Mac has a gpu.m for now. Everywhere else the cores do it, with the same answer."""
-    return GPU if sys.platform == "darwin" and "TINY_GPU_HERE" in file.read_text() else []
+    return GPU if sys.platform == "darwin" and "PLEXI_GPU_HERE" in file.read_text() else []
 
 
 def sdl(what):
@@ -155,9 +155,11 @@ def home(path):
 def frames_on(tape):
     """How many frames a tape has, also one that never ended because the game stopped in it. See compiler/tape.c for what is on it."""
     data = tape.read_bytes()
-    if not data.startswith(b"tiny tape 1\n"):
+    begins = b"plexi tape 1\n"
+    if not data.startswith(begins):
         raise CompileError(1, f"{tape} is not a tape")
-    at, names = 16, int.from_bytes(data[12:16], "little")
+    at = len(begins) + 4
+    names = int.from_bytes(data[at - 4:at], "little")
     for _ in range(names):
         at = data.index(b"\n", at) + 1
     frames, is_open = 0, False
@@ -176,7 +178,7 @@ def with_tape(path, what, tape, picture=None):
     chosen = Choices.read(home(path))
     program = build(chosen.files(path), path.stem, HERE / "build" / "tapes" / what, chosen.flags(), home(path), True if what == "replay" else None, chosen.change, True)
     tape = Path(tape).absolute()
-    settings = {**os.environ, "TINY_RECORD" if what == "record" else "TINY_REPLAY": str(tape)}
+    settings = {**os.environ, "PLEXI_RECORD" if what == "record" else "PLEXI_REPLAY": str(tape)}
     if what != "replay":
         return "", subprocess.run([program], cwd=home(path), env=settings).returncode
     frames = frames_on(tape) - 1                                # the first one is start()
@@ -194,12 +196,12 @@ def release(path):
     folder = HERE / "build" / "release" / path.stem
     shutil.rmtree(folder, ignore_errors=True)
     if path.is_dir():
-        shutil.copytree(path, folder, ignore=shutil.ignore_patterns("*.tiny", "*.py", "saved", "packages", "package.toml", "chosen.toml", ".*"))
+        shutil.copytree(path, folder, ignore=shutil.ignore_patterns("*.plexi", "*.py", "saved", "packages", "package.toml", "chosen.toml", ".*"))
         if (path / "saved").is_dir():
             (folder / "saved").mkdir()
     chosen = Choices.read(home(path))
     program = build(chosen.files(path), path.stem, HERE / "build" / "games",
-                    ["-O3", "-DGAME_FINDS_HOME", "-DTINY_CHECKS=0", *chosen.flags()], home(path), change=chosen.change)
+                    ["-O3", "-DGAME_FINDS_HOME", "-DPLEXI_CHECKS=0", *chosen.flags()], home(path), change=chosen.change)
     folder.mkdir(parents=True, exist_ok=True)
     return shutil.copy2(program, folder / path.stem)
 

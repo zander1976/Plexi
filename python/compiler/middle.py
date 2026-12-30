@@ -1,4 +1,4 @@
-"""Our language in the middle: below tiny, above every processor. Meaning in, a program out that can be written down as text and read back.
+"""Our language in the middle: below plexi, above every processor. Meaning in, a program out that can be written down as text and read back.
 
     def map.look(i steps) -> () in main
       @31
@@ -1098,7 +1098,7 @@ def read(text):
                 memory = Memory(name, json.loads(shown), owner, int(room), packing, [], "room" in more, "gpu" in more,
                                 more[more.index("start") + 1] if "start" in more else "0", more[more.index("box") + 1:] if "box" in more else [])
                 program.memories[name], function = memory, None
-            elif row.startswith("outside "):            # only for who makes C of it: see selfhost/to_c.tiny
+            elif row.startswith("outside "):            # only for who makes C of it: see selfhost/to_c.plexi
                 continue
             elif row.startswith("looks at all "):
                 file, at = row.split()[3:]

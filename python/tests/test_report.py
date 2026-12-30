@@ -1,4 +1,4 @@
-"""./tiny test report     does the report count what really happens? (macOS only)"""
+"""./plexi test report     does the report count what really happens? (macOS only)"""
 import re
 import tempfile
 import unittest
@@ -41,8 +41,8 @@ class Counting(unittest.TestCase):
         for packing in ("field", "item"):
             with self.subTest(packing=packing), tempfile.TemporaryDirectory() as name:
                 folder = Path(name)
-                (folder / "t.tiny").write_text(GAME.replace("PACK", packing))
-                report = Report(folder / "t.tiny", 100)
+                (folder / "t.plexi").write_text(GAME.replace("PACK", packing))
+                report = Report(folder / "t.plexi", 100)
                 report.say = lambda words="": report.out.append(words)
                 report.part_time(report.build(folder))
                 report.part_memory(folder)
@@ -50,19 +50,19 @@ class Counting(unittest.TestCase):
                 fields = {m[2]: (m[0], m[1]) for m in re.findall(r"([\d,]+) +([\d,]+) +[\d,]+ +[\d,]+   things\.(\w+)", text)}
                 self.assertEqual(fields, {"place": ("3,000", "3,000"), "speed": ("3,000", "0"), "kind": ("1,000", "0"),
                                           "weight": ("1,000", "1,000")})
-                self.assertRegex(text, r"9,00\d +[\d,]+ +\d+   t?m?a?i?n?.tiny:\d+ +things.place = things.place")
+                self.assertRegex(text, r"9,00\d +[\d,]+ +\d+   t?m?a?i?n?.plexi:\d+ +things.place = things.place")
 
     def test_lines(self):
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
-            (folder / "t.tiny").write_text(GAME.replace("PACK", "field").replace("1000 thing", "1000000 thing"))
-            report = Report(folder / "t.tiny", 300)
+            (folder / "t.plexi").write_text(GAME.replace("PACK", "field").replace("1000 thing", "1000000 thing"))
+            report = Report(folder / "t.plexi", 300)
             report.say = lambda words="": report.out.append(words)
             report.part_lines(report.build(folder), folder)
             text = "\n".join(report.out)
             if "Nothing measured" in text:
                 self.skipTest("no Xcode")
-            shares = [float(s) for s in re.findall(r"([\d.]+)%  main.tiny:\d+ +things", text)]
+            shares = [float(s) for s in re.findall(r"([\d.]+)%  main.plexi:\d+ +things", text)]
             self.assertEqual(len(shares), 2, text)
             self.assertGreater(sum(shares), 80, text)
 

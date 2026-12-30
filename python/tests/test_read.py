@@ -1,4 +1,4 @@
-"""./tiny test read     a game as a story: the right words, and always the same ones"""
+"""./plexi test read     a game as a story: the right words, and always the same ones"""
 import random
 import tempfile
 import unittest
@@ -56,7 +56,7 @@ class Read(unittest.TestCase):
         folder = Path(tempfile.mkdtemp()) / "small"
         folder.mkdir()
         for name, text in files.items():
-            (folder / f"{name}.tiny").write_text(text)
+            (folder / f"{name}.plexi").write_text(text)
         return folder
 
     def test_every_word(self):
@@ -112,7 +112,7 @@ def listen() { place = raylib.mouse()
         first = play(path, 110, moves)[2]
         self.assertGreater(len(first), 1000)
         for threads in "01":
-            self.assertEqual(play(path, 110, moves, extra=[f"-DTINY_THREADS={threads}"])[2], first)
+            self.assertEqual(play(path, 110, moves, extra=[f"-DPLEXI_THREADS={threads}"])[2], first)
         # In another order a step has the same messages, but they can be written down in another order.
         inside = lambda lines: sorted(lines)
         try:
@@ -123,7 +123,7 @@ def listen() { place = raylib.mouse()
 
     def test_every_example(self):
         for path in sorted((HERE / "examples").iterdir()):
-            if (path / "main.tiny").exists() or path.name in ("swarm.tiny", "pong.tiny"):
+            if (path / "main.plexi").exists() or path.name in ("swarm.plexi", "pong.plexi"):
                 with self.subTest(game=path.name):
                     story = read(path, 3)
                     self.assertNotIn("STOPPED", story)

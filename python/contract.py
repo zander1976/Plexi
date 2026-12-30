@@ -1,7 +1,7 @@
 """What is between the files of a game? For people, and for an LLM that wants to know a game without reading all of it.
 
-    ./tiny contract examples/village            the contract of every file, as it really is
-    ./tiny contract examples/village orcs       only the one of orcs
+    ./plexi contract examples/village            the contract of every file, as it really is
+    ./plexi contract examples/village orcs       only the one of orcs
 
 This is what the source does now, also if a file has no contract. Put it in the file and the compiler keeps it true: others can
 then only use what it shows, and it can only do what it says.
@@ -30,7 +30,7 @@ def signature(module, file, name):
 
 def written(module, file):
     real = module.contracts[file]
-    lines = [f"// {file}.tiny", "contract {", *[f"    {word} {', '.join(real[word])}" for word in WORDS if real[word]], "}"]
+    lines = [f"// {file}.plexi", "contract {", *[f"    {word} {', '.join(real[word])}" for word in WORDS if real[word]], "}"]
     lines += [f"//     {line}" for name in real["shows"] for line in signature(module, file, name)]
     lines += [f"//     {word} {name}({', '.join(f'{f.type} {f.name}' for f in module.layouts[name])})"
               for word in ("told", "announces") for name in real[word]]
@@ -47,7 +47,7 @@ def main():
     wanted = sys.argv[2:] or list(module.contracts)
     for file in wanted:
         if file not in module.contracts:
-            print(f"there is no {file}.tiny in {path}")
+            print(f"there is no {file}.plexi in {path}")
             return 1
     print("\n\n".join(written(module, file) for file in wanted))
     return 0

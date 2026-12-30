@@ -1,8 +1,8 @@
 """Read a game like a book. For an LLM that wants to know if a game is fun or strange, and for people who look for a mistake.
 
-    ./tiny read examples/village 60                 the first 60 seconds, when nobody does anything
-    ./tiny read examples/village 60 moves.txt       the same, with moves that somebody wrote down
-    ./tiny read examples/village 60 moves.txt all   every single message, and not only how many
+    ./plexi read examples/village 60                 the first 60 seconds, when nobody does anything
+    ./plexi read examples/village 60 moves.txt       the same, with moves that somebody wrote down
+    ./plexi read examples/village 60 moves.txt all   every single message, and not only how many
 
 Everything that files tell each other is a sentence, because messages are what happens in a game. A layout can say how it is told:
 
@@ -34,11 +34,11 @@ AT_ONCE = 4             # of the same kind of message in one second, before it b
 
 
 class Moves:
-    """What the player does. The moves in tiny become a function in main, the others a table in C."""
+    """What the player does. The moves in plexi become a function in main, the others a table in C."""
 
     def __init__(self, text, step):
         self.rows, self.lines = [], ["def player_does(int step_now) {"]
-        self.source = []                    # which line of the moves each line of tiny came from
+        self.source = []                    # which line of the moves each line of plexi came from
         for number, line in enumerate(text.splitlines(), 1):
             line = line.split("//")[0].strip()
             if not line:
@@ -59,7 +59,7 @@ class Moves:
                 self.source.append(number)
         self.lines.append("}")
 
-    def tiny(self):
+    def plexi(self):
         return "\n" + "\n".join(self.lines) + "\n"
 
     def table(self, step):
@@ -79,7 +79,7 @@ def play(path, seconds, moves_text="", look_every=LOOK_EVERY, change=None, extra
     step = step_of(files)
     moves = Moves(moves_text, step)
     lines_of_main = files["main"].count("\n") + 2
-    files["main"] += moves.tiny()
+    files["main"] += moves.plexi()
     try:
         module = understand(files)
     except CompileError as error:
@@ -94,7 +94,7 @@ def play(path, seconds, moves_text="", look_every=LOOK_EVERY, change=None, extra
         (folder / f"{path.stem}.c").write_text(source)
         (folder / "moves.h").write_text(moves.table(step))
         silent, flags, libraries = build_outside(module, folder, home(path), True)
-        subprocess.run(["cc", *FLAGS, "-w", "-O1", "-DTINY_READS", f"-DGAME={path.stem}", f'-DGAME_HEADER="{path.stem}.h"', f"-I{folder}",
+        subprocess.run(["cc", *FLAGS, "-w", "-O1", "-DPLEXI_READS", f"-DGAME={path.stem}", f'-DGAME_HEADER="{path.stem}.h"', f"-I{folder}",
                         f"-I{HERE / 'host'}", str(folder / f"{path.stem}.c"), str(HERE / "host/read.c"), *silent, *flags, "-lm", *extra,
                         "-o", str(folder / "read"), *libraries], check=True)
         done = subprocess.run([folder / "read", str(round(seconds / step)), str(round(look_every / step))], capture_output=True, text=True,

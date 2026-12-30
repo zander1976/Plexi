@@ -1,4 +1,4 @@
-"""How fast is what the compiler in tiny makes? As C and as WebAssembly, next to the C that Python makes. One core.
+"""How fast is what the compiler in plexi makes? As C and as WebAssembly, next to the C that Python makes. One core.
 
     python/.venv/bin/python bench/own_compiler.py          the usual time of 25 rounds, in milliseconds, and for WebAssembly the average of 75. Wants the computer for itself
 """
@@ -32,8 +32,8 @@ int main(void) {
 }
 """
 SCRIPT = """
-const tiny = { load() { return -1; }, save() { return 0; }, wrong(kind, line) { throw new Error(`line ${line}`); } };
-const p = new WebAssembly.Instance(new WebAssembly.Module(BYTES), { tiny }).exports;
+const plexi = { load() { return -1; }, save() { return 0; }, wrong(kind, line) { throw new Error(`line ${line}`); } };
+const p = new WebAssembly.Instance(new WebAssembly.Module(BYTES), { plexi }).exports;
 p.begin_all();
 const took = [];
 for (let i = 0; i < ROUNDS; i++) { p.fill(0, i); const start = CLOCK(); p.NAME(); took.push(CLOCK() - start); p.sure(); }
@@ -72,7 +72,7 @@ def main():
                 own = in_c(folder, "own", selfhost.as_c(to_c, text), "begin_all();", "f$fill(0, i)", f"f${name}()", "(f$is_right(), r$is_right$0)")
                 header, code = compile_text(source, "t")
                 (folder / "t.h").write_text(header)
-                theirs = in_c(folder, "theirs", code, "", "t_fill(0, i)", f"t_{name}()", "t_is_right()", "-DTINY_THREADS=0")
+                theirs = in_c(folder, "theirs", code, "", "t_fill(0, i)", f"t_{name}()", "t_is_right()", "-DPLEXI_THREADS=0")
                 (folder / "p.wasm").write_bytes(selfhost.as_wasm(to_wasm, text))
                 node = shutil.which("node")
                 script = SCRIPT.replace("ROUNDS", str(ROUNDS * 4)).replace("NAME", name).replace("CLOCK", "performance.now" if node else "preciseTime")

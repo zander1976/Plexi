@@ -1,10 +1,10 @@
 #!/bin/sh
-# Builds tiny on a machine that has never seen it. No Python, and nothing that was made for this kind of processor.
+# Builds plexi on a machine that has never seen it. No Python, and nothing that was made for this kind of processor.
 #
 #   sh selfhost/from_wasm.sh [FOLDER]
 #
-# 1. Something that can run WebAssembly runs the slow machine (seed/run.wasm, written in tiny).
-# 2. The slow machine runs the compiler (seed/tiny.middle, written in tiny), and the compiler compiles its own source.
+# 1. Something that can run WebAssembly runs the slow machine (seed/run.wasm, written in plexi).
+# 2. The slow machine runs the compiler (seed/plexi.middle, written in plexi), and the compiler compiles its own source.
 # 3. The slow machine runs the C writer in the same way, and a C compiler makes a real program of that.
 # 4. The real program compiles the source again. It has to be the same.
 set -e
@@ -39,14 +39,14 @@ to_program() {
     ${CC:-cc} -std=gnu11 -O2 -ffp-contract=off -w "-I$here" "$1" -lm -o "$2"
 }
 
-cat "$root/examples/lexer.tiny" "$here/compile.tiny" > "$work/program.tiny"
-slowly "$here/seed/tiny.middle"
-cp "$work/program.middle" "$work/tiny.middle"
+cat "$root/examples/lexer.plexi" "$here/compile.plexi" > "$work/program.plexi"
+slowly "$here/seed/plexi.middle"
+cp "$work/program.middle" "$work/plexi.middle"
 slowly "$here/seed/to_c.middle"
-cp "$work/program.c" "$work/tiny.c"
-to_program "$work/tiny.c" "$work/tiny"
-echo "The slow machine ran the compiler, and the compiler made itself: $work/tiny"
+cp "$work/program.c" "$work/plexi.c"
+to_program "$work/plexi.c" "$work/plexi"
+echo "The slow machine ran the compiler, and the compiler made itself: $work/plexi"
 
-(cd "$work" && ./tiny)
-cmp "$work/program.middle" "$work/tiny.middle"
+(cd "$work" && ./plexi)
+cmp "$work/program.middle" "$work/plexi.middle"
 echo "The real program compiled it again, and it is the same."

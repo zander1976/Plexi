@@ -1,14 +1,14 @@
 
 /* Finds which items of a group touch. Each item is a box: a middle, and how far it is from there to
  * the edges. The answer is exactly the same as comparing all items with each other, one by one in order.
- * TINY_SEARCH=0 does compare all, to test that.
+ * PLEXI_SEARCH=0 does compare all, to test that.
  *
  * The world is cut in cells as big as the biggest item, so whatever touches an item is in its own cell
  * or one next to it. Very few cells are needed: far apart places share the same cells, like a
  * wallpaper that repeats. That only means looking at some items that turn out to be far away.
  * A few items much bigger than the rest, like walls, are kept apart and compared with everything. */
-#ifndef TINY_SEARCH
-#define TINY_SEARCH 1
+#ifndef PLEXI_SEARCH
+#define PLEXI_SEARCH 1
 #endif
 
 enum { FLAT_, SOLID_, MIXED_ };     /* kinds of worlds */
@@ -229,7 +229,7 @@ static inline __attribute__((always_inline)) void look_around_(int32_t first, in
         int32_t end = (stretch + 1) * STRETCH_ < near->count ? (stretch + 1) * STRETCH_ : near->count;
         for (int32_t at = stretch * STRETCH_; at < end; at++) {
             int32_t row = near->rows[at], begin = found->count, cell = near->cell_of[row];
-            if (!TINY_SEARCH || cell == near->cells) {
+            if (!PLEXI_SEARCH || cell == near->cells) {
                 look_at_(near, world, at, 0, near->count, found);
             } else {
                 const int32_t *size = near->size;

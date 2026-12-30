@@ -1,5 +1,5 @@
 /* The physics of examples/crates the way someone would write it in C, on one core: a grid with a list for
- * every cell, and every pair handled once, for both sides. Same doors as the compiled tiny program. */
+ * every cell, and every pair handled once, for both sides. Same doors as the compiled plexi program. */
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>

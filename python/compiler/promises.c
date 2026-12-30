@@ -1,7 +1,7 @@
 
-/* What a function expects and promises is checked while the program runs. TINY_CHECKS=0 leaves that out. */
-#ifndef TINY_CHECKS
-#define TINY_CHECKS 1
+/* What a function expects and promises is checked while the program runs. PLEXI_CHECKS=0 leaves that out. */
+#ifndef PLEXI_CHECKS
+#define PLEXI_CHECKS 1
 #endif
 
 typedef struct { char text[600]; int length; } told_;       /* the values that matter, in words */
@@ -49,7 +49,7 @@ MAYBE static void tell_vec3_(told_ *told, const char *name, vec3 v)
     tell_(told, name, words);
 }
 
-#ifdef TINY_TRY         /* prove.py looks for broken promises, and then the program must not stop */
+#ifdef PLEXI_TRY         /* prove.py looks for broken promises, and then the program must not stop */
 #include <setjmp.h>
 static jmp_buf try_again_;
 static char try_words_[1000];
@@ -57,7 +57,7 @@ static char try_words_[1000];
 
 MAYBE static _Noreturn void broken_(const char *where, const char *words, const told_ *told)
 {
-#ifdef TINY_TRY
+#ifdef PLEXI_TRY
     snprintf(try_words_, sizeof try_words_, "%s: %s%s%s", where, words, told->length ? ", but " : "", told->text);
     longjmp(try_again_, 1);
 #endif

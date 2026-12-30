@@ -1,7 +1,7 @@
-"""Compare compiled .tiny code with handwritten C, in both packings.
+"""Compare compiled .plexi code with handwritten C, in both packings.
 
-    ./tiny measure            10,000 enemies
-    ./tiny measure 1000000    any other number
+    ./plexi measure            10,000 enemies
+    ./plexi measure 1000000    any other number
 """
 import os
 import platform
@@ -18,23 +18,23 @@ CPU = "-march=x86-64-v3" if platform.machine() in ("x86_64", "AMD64") else "-mcp
 FLAGS = ["-std=gnu11", "-O3", CPU, "-ffp-contract=off", "-fwrapv", "-pthread", "-Wall", "-Wextra",
          "-falign-functions=64", "-falign-loops=64"]    # so luck in code placement favours nobody
 JOBS = ["move", "burn", "bury", "total", "update"]
-VERSIONS = [("tiny", "item"), ("hand", "item"), ("tiny", "field"), ("hand", "field")]
+VERSIONS = [("plexi", "item"), ("hand", "item"), ("plexi", "field"), ("hand", "field")]
 RUNS = 21
 CACHE = ["--D1=49152,12,64", "--LL=2097152,16,64"]     # a fixed simulated cache
 
 
 def build(count):
-    source = (HERE / "examples/enemy.tiny").read_text()
+    source = (HERE / "examples/enemy.plexi").read_text()
     programs = {}
     for writer, packing in VERSIONS:
         folder = HERE / "build" / f"{count}_{writer}_{packing}"
         folder.mkdir(parents=True, exist_ok=True)
-        # The packing word is the only difference between the two .tiny programs.
+        # The packing word is the only difference between the two .plexi programs.
         text = source.replace("10000 enemy, packed by field", f"{count} enemy, packed by {packing}")
         header, code = compile_text(text, "enemy")
         (folder / "enemy.h").write_text(header)
         (folder / "enemy.c").write_text(code)
-        body = folder / "enemy.c" if writer == "tiny" else HERE / f"bench/hand_{packing}.c"
+        body = folder / "enemy.c" if writer == "plexi" else HERE / f"bench/hand_{packing}.c"
         program = folder / "run"
         subprocess.run(["gcc", *FLAGS, f"-DCOUNT={count}", f"-I{folder}", str(body),
                         str(HERE / "bench/run.c"), "-o", str(program)], check=True)
@@ -69,7 +69,7 @@ def main():
     programs = build(count)
     same = True
     print(f"{count:,} enemies. Time and cache misses are per frame. {RUNS} runs, middle value.")
-    print(f"{'job':<8}{'packed by':<11}{'tiny us':>10}{'hand us':>10}{'tiny/hand':>11}{'misses':>10}")
+    print(f"{'job':<8}{'packed by':<11}{'plexi us':>10}{'hand us':>10}{'plexi/hand':>11}{'misses':>10}")
     for job in JOBS:
         frames = min(1000, 100_000_000 // count) if job == "update" else max(20, 20_000_000 // count)
         times = {v: [] for v in VERSIONS}
@@ -81,9 +81,9 @@ def main():
                 results.add((checksum, left))
         same = same and len(results) == 1
         for packing in ("item", "field"):
-            tiny, hand = median(times["tiny", packing]), median(times["hand", packing])
-            misses = f"{cache_misses(programs['tiny', packing], job, 10):,.0f}" if has_valgrind else "-"
-            print(f"{job:<8}{packing:<11}{tiny:>10.2f}{hand:>10.2f}{tiny / hand:>11.2f}{misses:>10}")
+            plexi, hand = median(times["plexi", packing]), median(times["hand", packing])
+            misses = f"{cache_misses(programs['plexi', packing], job, 10):,.0f}" if has_valgrind else "-"
+            print(f"{job:<8}{packing:<11}{plexi:>10.2f}{hand:>10.2f}{plexi / hand:>11.2f}{misses:>10}")
     print("Results identical in all four versions, every run:", "yes" if same else "NO")
     return 0 if same else 1
 

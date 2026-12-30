@@ -1,9 +1,9 @@
 """How does a computer really work? Guess first, and then your own computer gives the answer.
 
-    ./tiny lessons              all lessons, and how much faster the better way was here
-    ./tiny lessons 3            one lesson: read, guess, measure, and why
+    ./plexi lessons              all lessons, and how much faster the better way was here
+    ./plexi lessons 3            one lesson: read, guess, measure, and why
 
-Each lesson is one page in lessons/. It has two ways in C to get the same answer, and what that means in tiny. The code on the page is what runs.
+Each lesson is one page in lessons/. It has two ways in C to get the same answer, and what that means in plexi. The code on the page is what runs.
 """
 import re
 import subprocess
@@ -60,7 +60,7 @@ class Lesson:
     number: int
     title: str
     question: str       # up to the first code
-    code: dict          # setup, a, b and tiny
+    code: dict          # setup, a, b and plexi
     why: str            # all after the code, as it is on the page
 
 
@@ -114,7 +114,7 @@ def main():
     if len(sys.argv) == 1:
         for one in everything:
             print(f"{one.number}. {one.title:<76}{verdict(*measure(one)[:2])[1]}", flush=True)
-        print("\n./tiny lessons 1 begins with the first one.")
+        print("\n./plexi lessons 1 begins with the first one.")
         return 0
     found = [one for one in everything if sys.argv[1:] == [str(one.number)]]
     if not found:

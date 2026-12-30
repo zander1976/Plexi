@@ -1,4 +1,4 @@
-"""./tiny test tutorial     everything that TUTORIAL.md shows is true"""
+"""./plexi test tutorial     everything that TUTORIAL.md shows is true"""
 import re
 import subprocess
 import sys
@@ -11,11 +11,11 @@ HERE = Path(__file__).resolve().parent.parent.parent
 
 
 def files_of(block):
-    """A block is main, or more files, each after a line like // bar.tiny"""
-    parts = re.split(r"^// (\w+)\.tiny$", block, flags=re.M)
+    """A block is main, or more files, each after a line like // bar.plexi"""
+    parts = re.split(r"^// (\w+)\.plexi$", block, flags=re.M)
     files = {"main": block} if len(parts) == 1 else dict(zip(parts[1::2], parts[2::2]))
     for name, _ in parse(lex(files["main"])).uses:
-        files[name] = (find_package(name, HERE) / f"{name}.tiny").read_text()
+        files[name] = (find_package(name, HERE) / f"{name}.plexi").read_text()
     return files
 
 
@@ -52,7 +52,7 @@ def main():
     blocks = re.findall(r"^```(\w+)\n(.*?)^```$", text, flags=re.M | re.S)
     programs, bad, asked = [], 0, 0
     for kind, inside in blocks:
-        if kind == "tiny":
+        if kind == "plexi":
             programs.append((files_of(inside), []))
             continue
         files, lines = programs[-1]

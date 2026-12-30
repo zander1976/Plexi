@@ -1,4 +1,4 @@
-# Ideas that could matter outside of tiny
+# Ideas that could matter outside of Plexi
 
 What we tried, what came of it, and who was there before. If an idea is old, that is good to know: then somebody tested it.
 

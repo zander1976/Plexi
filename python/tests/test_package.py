@@ -1,4 +1,4 @@
-"""./tiny test package     packages, and whether a wrong way to do something is really found"""
+"""./plexi test package     packages, and whether a wrong way to do something is really found"""
 import ctypes
 import math
 import random
@@ -47,11 +47,11 @@ class Trials(unittest.TestCase):
     def test_every_planted_bug_is_found(self):
         for way, old, new in BREAKS:
             with self.subTest(way=way, old=old):
-                text = (CROWD / f"ways/{way}.tiny").read_text()
+                text = (CROWD / f"ways/{way}.plexi").read_text()
                 self.assertEqual(text.count(old), 1)
                 for path in (self.folder / "ways").iterdir():
                     path.unlink()
-                (self.folder / f"ways/{way}.tiny").write_text(text.replace(old, new))
+                (self.folder / f"ways/{way}.plexi").write_text(text.replace(old, new))
                 self.assertFalse(package.try_ways(self.folder, say=self.said.append), "this bug was not found")
 
 
@@ -70,7 +70,7 @@ class Space(unittest.TestCase):
             m = space.undone(n) * n }
         def lens(float turns, float shape, float near, float far) { m = space.lens(turns, shape, near, far) }
         def number(int i, int j) -> float { return m.i.j }"""
-        header, source = compile_text({"main": main, "space": (HERE / "packages/space/space.tiny").read_text()}, "t")
+        header, source = compile_text({"main": main, "space": (HERE / "packages/space/space.plexi").read_text()}, "t")
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
             (folder / "t.h").write_text(header)
@@ -149,13 +149,13 @@ class Adding(unittest.TestCase):
     def dice(self, sides):
         folder = self.place / "dice"
         folder.mkdir(exist_ok=True)
-        (folder / "dice.tiny").write_text(f"def roll(int who, int now) -> int {{ return as_int(luck(who, now) * {sides}) + 1 }}\n")
+        (folder / "dice.plexi").write_text(f"def roll(int who, int now) -> int {{ return as_int(luck(who, now) * {sides}) + 1 }}\n")
         return folder
 
     def test_a_folder(self):
         package.add(self.game, str(CROWD), say=self.say)
         self.assertTrue(package.check(self.game, self.say))
-        file = self.game / "packages/crowd/ways/grid.tiny"
+        file = self.game / "packages/crowd/ways/grid.plexi"
         file.write_text(file.read_text() + "\n// only a comment\n")
         self.assertFalse(package.check(self.game, self.say))
         self.assertIn("CHANGED", self.said[-1])
@@ -170,7 +170,7 @@ class Adding(unittest.TestCase):
         self.git("tag", "v1")
         self.dice(20)
         self.git("commit", "-qam", "twenty")
-        inside = self.game / "packages/dice/dice.tiny"
+        inside = self.game / "packages/dice/dice.plexi"
         package.add(self.game, str(folder), say=self.say)
         self.assertIn("* 20", inside.read_text())
         package.add(self.game, str(folder), "v1", say=self.say)
@@ -196,7 +196,7 @@ class Adding(unittest.TestCase):
         self.assertEqual((package.fingerprint(goal), said[-1]), (before, f"{name} is back"))
         package.update(self.game, said.append)
         self.assertEqual(said[-1], f"{name} was the newest already")
-        code = folder / f"{name}.tiny"
+        code = folder / f"{name}.plexi"
         code.write_text(code.read_text() + "\n// newer\n")
         self.git("commit", "-qam", "newer")
         shutil.rmtree(goal)
@@ -204,7 +204,7 @@ class Adding(unittest.TestCase):
         self.assertEqual(package.fingerprint(goal), before)
         package.update(self.game, said.append)
         self.assertIn(" went from ", said[-1])
-        self.assertIn("// newer", (goal / f"{name}.tiny").read_text())
+        self.assertIn("// newer", (goal / f"{name}.plexi").read_text())
         lock = self.game / "packages/lock.toml"
         lock.write_text(lock.read_text().replace(package.read_lock(self.game)[name]["fingerprint"], "0" * 64))
         shutil.rmtree(goal)

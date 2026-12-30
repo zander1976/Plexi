@@ -1,4 +1,4 @@
-"""./tiny test prove     a proof is worth nothing if the prover calculates differently than the program"""
+"""./plexi test prove     a proof is worth nothing if the prover calculates differently than the program"""
 import ctypes
 import os
 import random
@@ -229,7 +229,7 @@ def update() { }
 when told pay as it { """ + what + " }"
             with self.subTest(bank=bank), tempfile.TemporaryDirectory() as name:
                 for file, words in {**others, "bank": text}.items():
-                    (Path(name) / f"{file}.tiny").write_text(words)
+                    (Path(name) / f"{file}.plexi").write_text(words)
                 done = subprocess.run([sys.executable, HERE / "python/prove.py", name], capture_output=True, text=True)
                 self.assertEqual(done.stderr, "")
                 line = next(line for line in done.stdout.splitlines() if "bank: " in line)
@@ -242,7 +242,7 @@ when told pay as it { """ + what + " }"
 
     def judged(self, code):
         with tempfile.TemporaryDirectory() as name:
-            path = Path(name) / "t.tiny"
+            path = Path(name) / "t.plexi"
             path.write_text(code)
             done = subprocess.run([sys.executable, HERE / "python/prove.py", path], capture_output=True, text=True)
         self.assertEqual(done.stderr, "")

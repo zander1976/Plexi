@@ -11,7 +11,7 @@ MAYBE static box_of_ *open_box_(boxes_ *all, int32_t from)
 {
     int at = atomic_fetch_add(&all->used, 1);
     if (at >= MOST_PIECES_) {
-        fprintf(stderr, "a group was cut in too many pieces, and that is a mistake in tiny\n");
+        fprintf(stderr, "a group was cut in too many pieces, and that is a mistake in plexi\n");
         exit(1);
     }
     all->boxes[at].from = from;

@@ -9,5 +9,5 @@ class CompileError(Exception):
         self.file = None        # filled in by the first one to know
 
     def __str__(self):
-        where = "" if self.file in (None, "main") else f"{self.file}.tiny, "
+        where = "" if self.file in (None, "main") else f"{self.file}.plexi, "
         return f"{where}line {self.line}: {self.message}"

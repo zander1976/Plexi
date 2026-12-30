@@ -1,6 +1,6 @@
-// The slow machine, written in tiny. It reads our language in the middle from run.middle, runs it from start, and writes in run.report
+// The slow machine, written in plexi. It reads our language in the middle from run.middle, runs it from start, and writes in run.report
 // what every line did: how many steps, how often it read and wrote memory, and how often that was not in the small cache.
-// It goes behind selfhost/middle.tiny.
+// It goes behind selfhost/middle.plexi.
 //
 // It has one core and no GPU. host/vm.c knows much more: many cores, the GPU, wrong guesses, and time. This one fits in a browser.
 
@@ -244,7 +244,7 @@ def place_memory() {
             when size == 4 { inside_cells = inside_cells + 1 }
         }
         cell = cell + item_cells * room
-        when cell > count(cells) { stop "this program has more memory than selfhost/run.tiny has room for" }
+        when cell > count(cells) { stop "this program has more memory than selfhost/run.plexi has room for" }
         count k below item_bytes * room { add as_byte(0) to bytes }
         real = (real + item * room + 127) / 128 * 128
         when one.begins >= 0 { begin_again(m) }
@@ -565,12 +565,12 @@ def read_step(int f) {
             write_op(do_stop, 0, words.w.start + 1, words.w.length - 2, 0, 0, 1)
         }
         otherwise {
-            say("run.tiny does not know the step in line ")
+            say("run.plexi does not know the step in line ")
             say_number(vm.text_line)
             say(" of the middle")
             end_row()
             save out to "run.report" otherwise { }
-            stop "run.tiny does not know one of the steps, see run.report"
+            stop "run.plexi does not know one of the steps, see run.report"
         }
     }
 }
@@ -703,7 +703,7 @@ def begin_wrong(int line) {
     which = line / lines_a_file
     when which > 0 {
         say_part(file_names.which.start, file_names.which.length)
-        say(".tiny, ")
+        say(".plexi, ")
     }
     say("line ")
     say_signed(rest(line, lines_a_file))

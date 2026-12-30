@@ -1,4 +1,4 @@
-/* Runs the lexer written in tiny and prints what it found, one token per line. */
+/* Runs the lexer written in plexi and prints what it found, one token per line. */
 #include "lexer.h"
 #include <stdio.h>
 #include <string.h>

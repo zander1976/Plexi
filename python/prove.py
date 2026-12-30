@@ -1,7 +1,7 @@
 """Do functions keep their promises, whatever goes in?
 
-    ./tiny prove examples/crates            every function that expects or promises something
-    ./tiny prove examples/crates 60         think up to 60 seconds about each promise, instead of 10
+    ./plexi prove examples/crates            every function that expects or promises something
+    ./plexi prove examples/crates 60         think up to 60 seconds about each promise, instead of 10
 
 If a file has a contract with promises, this also looks if every turn of that file keeps them, whatever it is told. That is enough
 for the whole game, because nobody else can change the memory of that file.
@@ -180,7 +180,7 @@ class Attacker:
                          "ASK": f"tried_{function.name}({', '.join(args)})"}.items():
             driver = driver.replace(old, new)
         (self.folder / "tried.h").write_text(self.header)
-        (self.folder / "tried.c").write_text("#define TINY_TRY\n" + self.code + driver)
+        (self.folder / "tried.c").write_text("#define PLEXI_TRY\n" + self.code + driver)
         program = self.folder / f"try_{function.name}"
         subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-pthread", "-w", f"-I{self.folder}",
                         str(self.folder / "tried.c"), *MAY_MISS, "-o", str(program)], check=True)

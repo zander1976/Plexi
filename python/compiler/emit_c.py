@@ -124,7 +124,7 @@ DIVIDE = """
 /* Rounds down, also below 0. So -1 / 8 is -1, and the rest is always from 0 up to b if b is more than 0. */
 MAYBE static _Noreturn void by_zero_(const char *where)
 {
-#ifdef TINY_TRY
+#ifdef PLEXI_TRY
     broken_(where, "divides by 0", &(told_){0});
 #else
     fprintf(stderr, "%s: this divides by 0\\n", where);
@@ -198,7 +198,7 @@ class Emitter:
         self.is_live = is_live
         self.tapes = tapes                  # all that comes in can be kept and played back, see tape.c
         self.reads = reads                  # it tells every message and what is in memory, see read.py
-        self.knows_lines = knows_lines      # every line of C says which line of tiny it is for
+        self.knows_lines = knows_lines      # every line of C says which line of plexi it is for
         self.module = module
         self.name = name
         self.named = {n.memory for n in find_all(module.functions, meaning.Find) if n.names}
@@ -257,7 +257,7 @@ class Emitter:
         everything = self.everything() if needs_everything else []
         self.uses_threads = bool(self.searched) or any("each_row_(" in line or "run_together_(" in line for line in functions)
         if self.tapes:
-            out += ["#define TINY_TAPE_", self.from_file(TAPE, "tape.c")]
+            out += ["#define PLEXI_TAPE_", self.from_file(TAPE, "tape.c")]
         if any(self.module.outside.values()):
             out += [OUTSIDE] + [line for library in self.module.outside for line in outside_signatures(self.module, library)] + [""]
             if self.tapes:
@@ -360,9 +360,9 @@ class Emitter:
     def gpu_code(self):
         """Metal builds this when the program runs, so it is a text in the program."""
         rows = [FunctionEmitter.quoted(line + "\n").replace("\n", "\\n") for line in self.gpu.source().splitlines()]
-        return ["#ifdef TINY_GPU_HERE", "#ifndef TINY_CHECKS", "#define TINY_CHECKS 1", "#endif", "#ifndef TINY_NEAR", "#define TINY_NEAR 1", "#endif",
+        return ["#ifdef PLEXI_GPU_HERE", "#ifndef PLEXI_CHECKS", "#define PLEXI_CHECKS 1", "#endif", "#ifndef PLEXI_NEAR", "#define PLEXI_NEAR 1", "#endif",
                 "#define AS_TEXT_(x) #x", "#define THE_TEXT_(x) AS_TEXT_(x)", "static const char gpu_code_[] =",
-                *[f'    "#define {word} " THE_TEXT_({word}) "\\n"' for word in ("TINY_CHECKS", "TINY_NEAR")],
+                *[f'    "#define {word} " THE_TEXT_({word}) "\\n"' for word in ("PLEXI_CHECKS", "PLEXI_NEAR")],
                 *["    " + row for row in rows], "    ;", "#endif", ""]
 
     def page(self, name):
@@ -448,7 +448,7 @@ class Emitter:
         """What host/game.c needs to carry all memory over from one version of the program to the next."""
         stop = "    stop_threads_();" if self.uses_threads else "    /* there are no threads */"
         if self.gpu and self.gpu.kernels:
-            stop += "\n#ifdef TINY_GPU_HERE\n    gpu_stop_();\n#endif"
+            stop += "\n#ifdef PLEXI_GPU_HERE\n    gpu_stop_();\n#endif"
         return [f"bool {self.name}_live_keep_(const char *path)", "{",
                 "    const piece_ pieces[] = {{.words = {(const uint8_t *)path, (int32_t)strlen(path)}}};",
                 "    char name[LONGEST_NAME_];",
@@ -619,7 +619,7 @@ class FunctionEmitter:
         self.out = []
         self.temps = 0
         self.depth = 0
-        self.at = function.line     # the line of tiny this is about
+        self.at = function.line     # the line of plexi this is about
         self.inside = []            # lines that must run again for each row, before the value can be used
         self.trip = None            # ("gpu" or "cores", {id of a change: Kernel}) while writing one trip
         self.sending = {}           # inside each: memory -> the box where new items wait
@@ -655,7 +655,7 @@ class FunctionEmitter:
 
     def check(self, promises):
         for promise in promises:
-            self.write("if (TINY_CHECKS) {")
+            self.write("if (PLEXI_CHECKS) {")
             self.depth += 1
             if promise.value.group:                 # about every item, so tell which one is wrong
                 wrong, self.inside = self.temp(), []
@@ -689,7 +689,7 @@ class FunctionEmitter:
     def lined(self, text):
         if not self.emitter.knows_lines:
             return text
-        return f'#line {self.at} "{self.function.file}.tiny"\n{text}' if self.at else f'#line 1 "clock.c"\n{text}'
+        return f'#line {self.at} "{self.function.file}.plexi"\n{text}' if self.at else f'#line 1 "clock.c"\n{text}'
 
     def block(self, statements):
         outside = dict(self.known)
@@ -704,7 +704,7 @@ class FunctionEmitter:
 
     def line(self, number):
         file = self.function.file
-        return f"line {number}" if file == "main" else f"{file}.tiny, line {number}"
+        return f"line {number}" if file == "main" else f"{file}.plexi, line {number}"
 
     def where(self, name, number):
         """What a message needs if this goes wrong while running: which memory, and where in the source."""
@@ -848,9 +848,9 @@ class FunctionEmitter:
         self.emitter.gpu.begins.add((self.function.file, getattr(nodes[0], "line", 0)))
         self.write(*dict.fromkeys(self.emitter.near_ready(name) for kernel in made for name in kernel.near), "{")
         self.depth += 1
-        self.before += ["#ifdef TINY_GPU_HERE", *[line for kernel in made for line in kernel.before()], "#endif"]
+        self.before += ["#ifdef PLEXI_GPU_HERE", *[line for kernel in made for line in kernel.before()], "#endif"]
         size = " + ".join(kernel.size() for kernel in made)
-        self.write("int32_t gpu_did_ = 0;", "#ifdef TINY_GPU_HERE", "static race_ race_here_;", "const int64_t gpu_from_ = clock_();",
+        self.write("int32_t gpu_did_ = 0;", "#ifdef PLEXI_GPU_HERE", "static race_ race_here_;", "const int64_t gpu_from_ = clock_();",
                    f"const bool gpu_goes_here_ = gpu_goes_(&race_here_, {size});", "if (gpu_goes_here_) {", "    gpu_begin_();")
         self.depth += 1
         self.trip = "gpu", kernels
@@ -865,7 +865,7 @@ class FunctionEmitter:
             self.statement(node)
         self.depth -= 1
         self.trip = None
-        self.write("#ifdef TINY_GPU_HERE", "    cores_did_(&race_here_, gpu_from_, gpu_goes_here_);", "#endif", "}")
+        self.write("#ifdef PLEXI_GPU_HERE", "    cores_did_(&race_here_, gpu_from_, gpu_goes_here_);", "#endif", "}")
         self.depth -= 1
         self.known = known              # what was worked out on the way is gone after the }
         self.write("}")

@@ -1,6 +1,6 @@
 // Two players, each on a computer of their own, in the same game.
 //
-// Both run the whole game, and only tell each other which buttons they press. Tiny gives the same answer to the same question on every
+// Both run the whole game, and only tell each other which buttons they press. Plexi gives the same answer to the same question on every
 // computer, so both games stay the same to the last bit, and nobody has to send where things are. A step can only begin when it is known
 // what both do in it. That is why a button works a few steps later: in that time it travels.
 //

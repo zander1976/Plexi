@@ -1,4 +1,4 @@
-/* One core for now. The answer of a tiny program is the same with any number of them. */
+/* One core for now. The answer of a plexi program is the same with any number of them. */
 #pragma once
 #include <stddef.h>
 typedef int pthread_t, pthread_mutex_t, pthread_cond_t;

@@ -155,7 +155,7 @@ void *realloc(void *old, size_t size)
     return made;
 }
 
-/* Words. Only what tiny uses: %d %s %.*s %c %g, and %.9g */
+/* Words. Only what plexi uses: %d %s %.*s %c %g, and %.9g */
 
 static void put(char *room, size_t size, size_t *at, char c)
 {

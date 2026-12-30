@@ -1,6 +1,6 @@
-"""./tiny test game     whole games must play out exactly the same in both packings
+"""./plexi test game     whole games must play out exactly the same in both packings
 
-    ./tiny test game 720     also try pong with its files in every possible order, not just 20 of them
+    ./plexi test game 720     also try pong with its files in every possible order, not just 20 of them
 """
 import random
 import re
@@ -16,7 +16,7 @@ from compiler import clock
 from play import HERE, build, build_outside, home
 
 FRAMES = "3000"
-GAMES = ["swarm.tiny", "pong.tiny", "pong", "orcs", "jam", "keg", "village", "meadow"]
+GAMES = ["swarm.plexi", "pong.plexi", "pong", "orcs", "jam", "keg", "village", "meadow"]
 
 
 def plays_the_same(path):
@@ -40,9 +40,9 @@ def plays_the_same(path):
 def heap_is_safe():
     """Ten thousand crates. How they are shared between cores, and how touching is found, must not matter."""
     files = read_files(HERE / "examples/crates")
-    ways = {"tiny picks": [], "packed by item": ["-fsanitize=address,undefined"], "no threads": ["-DTINY_THREADS=0"],
-            "always threads": ["-DTINY_THREADS=1"], "comparing all with all": ["-DTINY_SEARCH=0"],
-            "looking for races": ["-DTINY_THREADS=1", "-fsanitize=thread", "-g"]}
+    ways = {"plexi picks": [], "packed by item": ["-fsanitize=address,undefined"], "no threads": ["-DPLEXI_THREADS=0"],
+            "always threads": ["-DPLEXI_THREADS=1"], "comparing all with all": ["-DPLEXI_SEARCH=0"],
+            "looking for races": ["-DPLEXI_THREADS=1", "-fsanitize=thread", "-g"]}
     seen = set()
     with tempfile.TemporaryDirectory() as name:
         for way, extra in ways.items():
@@ -62,8 +62,8 @@ def each_is_safe():
     path = HERE / "examples/fireflies"
     files = read_files(path)
     files["main"] = files["main"].replace("constant fireflies = 6000", "constant fireflies = 1500")
-    ways = {"tiny picks": [], "no threads": ["-DTINY_THREADS=0"], "always threads": ["-DTINY_THREADS=1", "-fsanitize=address,undefined"],
-            "looking at all": ["-DTINY_NEAR=0"], "looking for races": ["-DTINY_THREADS=1", "-fsanitize=thread", "-g"]}
+    ways = {"plexi picks": [], "no threads": ["-DPLEXI_THREADS=0"], "always threads": ["-DPLEXI_THREADS=1", "-fsanitize=address,undefined"],
+            "looking at all": ["-DPLEXI_NEAR=0"], "looking for races": ["-DPLEXI_THREADS=1", "-fsanitize=thread", "-g"]}
     seen = set()
     with tempfile.TemporaryDirectory() as name:
         for way, extra in ways.items():
@@ -122,7 +122,7 @@ def together_is_safe(game, tries, steps=20000):
     orders = [luck.sample(calls, len(calls)) for _ in range(tries)] if tries < 720 or len(calls) > 6 else list(permutations(calls))
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
-        fine, wanted = watch(game, files, folder, steps, ["-DTINY_THREADS=0"])
+        fine, wanted = watch(game, files, folder, steps, ["-DPLEXI_THREADS=0"])
         print(f"{game} without threads:", wanted)
         same = 0
         for order in orders:
@@ -131,15 +131,15 @@ def together_is_safe(game, tries, steps=20000):
                 clock.ORDER[0] = lambda turns, order=order: sorted(turns, key=order.index)
             else:
                 main = main.replace("".join(calls), "".join(order))
-            same += watch(game, {**files, "main": main}, folder, steps, ["-DTINY_THREADS=0"]) == (True, wanted)
+            same += watch(game, {**files, "main": main}, folder, steps, ["-DPLEXI_THREADS=0"]) == (True, wanted)
         clock.ORDER[0] = lambda turns: turns
         print(f"exactly the same with its files in another order: {same} of {len(orders)}")
-        threads = watch(game, files, folder, steps, ["-DTINY_THREADS=1"]) == (True, wanted)
+        threads = watch(game, files, folder, steps, ["-DPLEXI_THREADS=1"]) == (True, wanted)
         print("exactly the same on threads:", "yes" if threads else "NO")
-        by_looking = watch(game, files, folder, steps, ["-DTINY_NAMES=0"]) == (True, wanted)
+        by_looking = watch(game, files, folder, steps, ["-DPLEXI_NAMES=0"]) == (True, wanted)
         print("exactly the same when names are found by looking at all:", "yes" if by_looking else "NO")
         # This tool reports two threads using the same memory, even if the answer happens to be right.
-        clean, said = watch(game, files, folder, steps, ["-DTINY_THREADS=1", "-fsanitize=thread", "-g"])
+        clean, said = watch(game, files, folder, steps, ["-DPLEXI_THREADS=1", "-fsanitize=thread", "-g"])
         print("no two threads use the same memory:", "yes" if clean and said == wanted else "NO\n" + said[:2000])
     return fine and same == len(orders) and threads and by_looking and clean and said == wanted
 
@@ -165,7 +165,7 @@ def it_learns():
     """The network knows what each weight does to its mistake, gets better, and does exactly the same on any number of cores."""
     files, said = read_files(HERE / "examples/learn"), set()
     with tempfile.TemporaryDirectory() as name:
-        for extra in (["-O2", "-DTINY_THREADS=0"], ["-O2", "-DTINY_THREADS=1"], ["-fsanitize=address,undefined"]):
+        for extra in (["-O2", "-DPLEXI_THREADS=0"], ["-O2", "-DPLEXI_THREADS=1"], ["-fsanitize=address,undefined"]):
             said.add(watch("learn", files, Path(name), 150, extra))
     print("learn:", *next(iter(said)))
     return len(said) == 1 and next(iter(said))[0]

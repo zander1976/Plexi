@@ -1,4 +1,4 @@
-"""./tiny test cli     does the front door work?"""
+"""./plexi test cli     does the front door work?"""
 import os
 import subprocess
 import tempfile
@@ -9,31 +9,31 @@ HERE = Path(__file__).resolve().parent.parent.parent
 
 
 class FrontDoor(unittest.TestCase):
-    def tiny(self, *words):
-        return subprocess.run([HERE / "tiny", *map(str, words)], capture_output=True, text=True, env={**os.environ, "TINY_SILENT": "1"})
+    def plexi(self, *words):
+        return subprocess.run([HERE / "plexi", *map(str, words)], capture_output=True, text=True, env={**os.environ, "PLEXI_SILENT": "1"})
 
     def test_a_new_game(self):
         with tempfile.TemporaryDirectory() as folder:
             game = Path(folder) / "mygame"
-            self.assertEqual(self.tiny("new", game).returncode, 0)
-            self.assertEqual(self.tiny("new", game).returncode, 1)              # it never writes over a game
-            self.assertIn("Nothing is wrong", self.tiny("check", game).stdout)
-            self.assertIn("checksum", self.tiny("play", game, 60, Path(folder) / "a.png").stdout)
-            self.assertEqual(self.tiny("add", game, "stats").returncode, 0)
-            self.assertTrue((game / "packages/stats/stats.tiny").exists())
-            (game / "main.tiny").write_text("def listen() { x = }")
-            wrong = self.tiny("check", game)
+            self.assertEqual(self.plexi("new", game).returncode, 0)
+            self.assertEqual(self.plexi("new", game).returncode, 1)              # it never writes over a game
+            self.assertIn("Nothing is wrong", self.plexi("check", game).stdout)
+            self.assertIn("checksum", self.plexi("play", game, 60, Path(folder) / "a.png").stdout)
+            self.assertEqual(self.plexi("add", game, "stats").returncode, 0)
+            self.assertTrue((game / "packages/stats/stats.plexi").exists())
+            (game / "main.plexi").write_text("def listen() { x = }")
+            wrong = self.plexi("check", game)
             self.assertEqual(wrong.returncode, 1)
-            self.assertIn("main.tiny, line 1", wrong.stdout)
+            self.assertIn("main.plexi, line 1", wrong.stdout)
 
     def test_words(self):
-        self.assertIn("./tiny play", self.tiny().stdout)
-        self.assertEqual(self.tiny("nonsense").returncode, 1)
-        self.assertIn("raylib", self.tiny("packages").stdout)
+        self.assertIn("./plexi play", self.plexi().stdout)
+        self.assertEqual(self.plexi("nonsense").returncode, 1)
+        self.assertIn("raylib", self.plexi("packages").stdout)
 
     def test_every_example(self):
         for game in sorted((HERE / "examples").iterdir()):
-            self.assertIn("Nothing is wrong", self.tiny("check", game).stdout, game)
+            self.assertIn("Nothing is wrong", self.plexi("check", game).stdout, game)
 
 
 if __name__ == "__main__":

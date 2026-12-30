@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#ifdef TINY_GPU_HERE
+#ifdef PLEXI_GPU_HERE
 #include "gpu.h"
 #else
 static int gpu_trips_, gpu_journeys_;

@@ -8,7 +8,7 @@
 //     when beer.number >= 0 { ... }
 //
 // This is the contract. It looks at everyone, so anyone can see that it is right. The files in the folder ways do the
-// same in a smarter way, and `./tiny package try packages/crowd` checks that. If two are equally close, it is the
+// same in a smarter way, and `./plexi package try packages/crowd` checks that. If two are equally close, it is the
 // one that came first. Up and down (z) does not count.
 
 layout someone {

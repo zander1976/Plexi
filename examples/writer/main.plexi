@@ -1,4 +1,4 @@
-// A language model that learns to write tiny, in tiny. Its book is text.txt: the programs of this project. In the beginning it knows nothing.
+// A language model that learns to write plexi, in plexi. Its book is text.txt: the programs of this project. In the beginning it knows nothing.
 // After two minutes it writes lines that look like real ones. They mean nothing, because it is ten thousand times smaller than the big ones.
 //
 //   brain    how it answers, who is to blame for a wrong answer, and how it gets better

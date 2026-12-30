@@ -1,8 +1,8 @@
-# tiny
+# Plexi
 
 *A small language for games. The name will change before this goes anywhere.*
 
-Tiny is about one idea: **say what happens, say where things are in memory, and keep those two apart.** Then you can change how memory is packed, how many cores help,
+Plexi is about one idea: **say what happens, say where things are in memory, and keep those two apart.** Then you can change how memory is packed, how many cores help,
 or whether the GPU does it, and the answer stays the same, to the last bit.
 
 ```
@@ -25,30 +25,30 @@ when beer announces spilled as it {                     // files talk with messa
 - The same input gives the same game. So the compiler can **record any game on a tape** and play it again exactly, without the game knowing. It can also tell from which
   frame on, and in which memory, a changed program does something else.
 - Change a game while you play it. Prove that a function keeps its promise. See what each line waits for.
-- Tiny is written in tiny: a compiler that builds a whole game, the machine that runs it slowly, and the one that writes WebAssembly. They make themselves.
+- Plexi is written in Plexi: a compiler that builds a whole game, the machine that runs it slowly, and the one that writes WebAssembly. They make themselves.
 
 ## Try it
 
 You need a C compiler and Python 3.11 or newer. A Mac needs nothing else. On Linux: raylib or SDL2.
 
 ```
-./tiny play examples/keg            keep orcs away from the beer
-./tiny play examples/village        a village in 3D, and orcs come
-./tiny play examples/cellar         a dark cellar full of orcs, and seven kegs. Press B and it plays itself
-./tiny new mygame                   a game of your own
-./tiny                              everything else
+./plexi play examples/keg            keep orcs away from the beer
+./plexi play examples/village        a village in 3D, and orcs come
+./plexi play examples/cellar         a dark cellar full of orcs, and seven kegs. Press B and it plays itself
+./plexi new mygame                   a game of your own
+./plexi                              everything else
 ```
 
-`./tiny prove` also needs a solver: `uv sync --project python` puts that in `python/.venv`, and nowhere else.
+`./plexi prove` also needs a solver: `uv sync --project python` puts that in `python/.venv`, and nowhere else.
 
 ## What is where
 
 | | |
 |---|---|
-| `tiny` | the command for everything |
+| `plexi` | the command for everything |
 | `examples/` | the games |
 | `packages/` | what games can use: a window, network, statistics, physics, and so on |
-| `selfhost/` | tiny written in tiny: compiler, C writer, WebAssembly writer and the slow machine. `sh selfhost/build.sh` needs no Python |
+| `selfhost/` | Plexi written in Plexi: compiler, C writer, WebAssembly writer and the slow machine. `sh selfhost/build.sh` needs no Python |
 | `python/` | the first compiler, and the tools around it. It knows all of the language, and has to become unnecessary |
 | `host/` | the little bit of C and JavaScript between a game and a real computer |
 | `lessons/` | how a computer really works: guess, measure, and why |
@@ -62,14 +62,14 @@ You need a C compiler and Python 3.11 or newer. A Mac needs nothing else. On Lin
 2. [Thinking in memory, cores and messages](docs/THINKING.md): what it is all for, and what to take with you to other languages
 3. [Reference](docs/REFERENCE.md): all rules and tools
 4. [Vision](docs/VISION.md): all ideas on one page, and which of them really work
-5. [Tiny in tiny](docs/SELFHOST.md): how far it is on its own feet
+5. [Plexi in Plexi](docs/SELFHOST.md): how far it is on its own feet
 6. [Learned](docs/LEARNED.md): what went wrong, and what that taught us. [Proofs](docs/PROOFS.md) and [other languages](docs/LANGUAGES.md) are about just that. [Doom](docs/DOOM.md) is what we have to learn for that game
 
 ## What it cannot do yet
 
-It is young. The compiler in tiny knows most of the language, and one of the games: `./tiny selfhost play examples/cellar` is the same game, to the last bit. The other games still need the one in Python. The GPU only works on a Mac. There is no Windows version.
+It is young. The compiler in Plexi knows most of the language, and one of the games: `./plexi selfhost play examples/cellar` is the same game, to the last bit. The other games still need the one in Python. The GPU only works on a Mac. There is no Windows version.
 Most of it was only tried on one computer.
 
 ## Tests
 
-`./tiny test` is quick. `./tiny test calm` is everything that does not look at the clock. `./tiny test all` takes a while, and wants the computer for itself.
+`./plexi test` is quick. `./plexi test calm` is everything that does not look at the clock. `./plexi test all` takes a while, and wants the computer for itself.

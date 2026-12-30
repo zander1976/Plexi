@@ -1,4 +1,4 @@
-/* What a program written in tiny asks of a GPU. gpu.m does it with Metal. Another GPU would need another file like that. */
+/* What a program written in plexi asks of a GPU. gpu.m does it with Metal. Another GPU would need another file like that. */
 #pragma once
 #include <stdatomic.h>
 #include <stdbool.h>

@@ -1,4 +1,4 @@
-"""./tiny test gpu     memory on gpu: the same bits as on the cores, and the same words when something is wrong. Needs a Mac."""
+"""./plexi test gpu     memory on gpu: the same bits as on the cores, and the same words when something is wrong. Needs a Mac."""
 import random
 import subprocess
 import sys
@@ -9,19 +9,19 @@ from pathlib import Path
 from compiler import CompileError, compile_text, report, understand
 from play import FLAGS, GPU
 
-WAYS = {"one core": ["-DTINY_GPU=0", "-DTINY_THREADS=0"], "all cores": ["-DTINY_GPU=0", "-DTINY_THREADS=1"], "the GPU": ["-DTINY_GPU=1"],
-        "tiny picks": [], "no GPU": None}
+WAYS = {"one core": ["-DPLEXI_GPU=0", "-DPLEXI_THREADS=0"], "all cores": ["-DPLEXI_GPU=0", "-DPLEXI_THREADS=1"], "the GPU": ["-DPLEXI_GPU=1"],
+        "plexi picks": [], "no GPU": None}
 MAIN = """#include "t.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#ifdef TINY_GPU_HERE
+#ifdef PLEXI_GPU_HERE
 #include "gpu.h"
 #else
 static int gpu_trips_;
 #endif
 static unsigned sum = 2166136261u;
-/* what is not a number can have different bits, and nobody can see that in tiny */
+/* what is not a number can have different bits, and nobody can see that in plexi */
 static void see(const void *at, size_t size) { for (size_t i = 0; i < size; i += 4) { unsigned u; memcpy(&u, (const char *)at + i, 4);
     if ((u & 0x7fffffff) > 0x7f800000) u = 0x7fc00000; sum = (sum ^ u) * 16777619u; } }
 int main(void) { BODY; printf("%08x %d\\n", sum, (int)gpu_trips_); return 0; }
@@ -120,9 +120,9 @@ class Gpu(unittest.TestCase):
             found = run_all(source, body)
             self.assertEqual({wrong for _, wrong, _ in found.values()}, {""})
             self.assertEqual(len({out for out, _, _ in found.values()}), 1, found)
-            near = run_all(source, body, ["the GPU"], ["-DTINY_NEAR=0"])["the GPU"]
+            near = run_all(source, body, ["the GPU"], ["-DPLEXI_NEAR=0"])["the GPU"]
             self.assertEqual(near[0], found["one core"][0])
-            self.assertEqual({way: trips for way, (_, _, trips) in found.items() if way != "tiny picks"},
+            self.assertEqual({way: trips for way, (_, _, trips) in found.items() if way != "plexi picks"},
                              {"one core": 0, "all cores": 0, "the GPU": 12 * 8, "no GPU": 0})
             self.assertNotIn("stays on the cores", report(understand(source)))
 
@@ -223,7 +223,7 @@ def go() { each dots as d at i where rest(i, 7) != 0 { before = i - 1
         for change, why in (("each all as me { add me to more\n x = 1 }", "adds or tells something"),
                             ("each all as me { in order more as it nearest it.x { x = it.x } }", "puts things in order")):
             source = begin + change + " }"
-            self.assertIn(f"stays on the cores: main.tiny line 5, because it {why}", report(understand(source)))
+            self.assertIn(f"stays on the cores: main.plexi line 5, because it {why}", report(understand(source)))
             self.assertEqual(len({out for out, _, _ in run_all(source, "t_step(); " + seen("all", "dot")).values()}), 1)
 
     def test_words(self):

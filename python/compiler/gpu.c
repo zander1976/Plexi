@@ -1,13 +1,13 @@
 
 /* Memory that says `on gpu` may be worked on by the GPU. It gives the same bits as the cores, so nobody has to know which of
  * them did it. That makes choosing simple: try both, and let the fastest one do it. Look again now and then, because a game
- * changes. TINY_GPU=0 never uses the GPU, TINY_GPU=1 always does. Without a GPU (TINY_GPU_HERE) the cores do everything.
+ * changes. PLEXI_GPU=0 never uses the GPU, PLEXI_GPU=1 always does. Without a GPU (PLEXI_GPU_HERE) the cores do everything.
  *
  * A trip to the GPU and back takes about 0.1 milliseconds, however small the work is. */
-#ifdef TINY_GPU_HERE
+#ifdef PLEXI_GPU_HERE
 #include "gpu.h"
-#ifndef TINY_GPU
-#define TINY_GPU 2
+#ifndef PLEXI_GPU
+#define PLEXI_GPU 2
 #endif
 
 enum { GPU_WORTH_IT_ = 60000 };                 /* nanoseconds on the cores. For less it is never worth the trip */
@@ -32,10 +32,10 @@ static int64_t time_of_(int64_t before, int64_t took, int turn, bool is_try)
 /* size is how many times anything looks at anything */
 static bool gpu_goes_(race_ *race, int64_t size)
 {
-    if (TINY_GPU == 0 || race->never || size <= 0) {
+    if (PLEXI_GPU == 0 || race->never || size <= 0) {
         return false;
     }
-    if (TINY_GPU == 1) {
+    if (PLEXI_GPU == 1) {
         return gpu_ready_(gpu_code_, true);
     }
     /* Everybody looks at everybody: that can take seconds, and as long as it does nothing can be drawn. */

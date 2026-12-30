@@ -1,14 +1,14 @@
 # Who works well together?
 
 28 December 2026, on an M4 Max with 16 cores. Three programs begin at the same moment: sort 1,000,000 numbers, find the way to the beer on a map of 512 by 512,
-and 6,000 things that all pull each other. `./tiny contest team` makes this again.
+and 6,000 things that all pull each other. `./plexi contest team` makes this again.
 
 | | all done after | cores wanted | work of all cores | memory |
 |---|---|---|---|---|
 | everyone takes what is fastest **alone** | 2.99 ms | 18 | 26.1 ms | 136 MB |
 | the best **team** | 2.85 ms | 3 | 5.6 ms | 16 MB |
 
-The team: sorting by digits on one core (`one_read.tiny`), a flood from the beer on one core, and the pulling on the GPU.
+The team: sorting by digits on one core (`one_read.plexi`), a flood from the beer on one core, and the pulling on the GPU.
 
 The fastest sort takes 1.8 ms when it is alone, with 16 cores and 132 MB. Next to the others it takes 2.9. The one with a single core takes 2.5 alone, and 2.7 next to the others.
 
@@ -20,7 +20,7 @@ The fastest sort takes 1.8 ms when it is alone, with 16 cores and 132 MB. Next t
 
 ## 29 December: a better way to the beer, and the team is not faster
 
-The slow machine (`python/vm.py`) showed that the flood waits for wrong guesses of the processor, not for memory. `ways/way/no_guess.tiny` leaves nothing to guess. It won against everything the genes have, also on
+The slow machine (`python/vm.py`) showed that the flood waits for wrong guesses of the processor, not for memory. `ways/way/no_guess.plexi` leaves nothing to guess. It won against everything the genes have, also on
 many cores and the GPU: 1.14 ms instead of 2.63, on one core. Only for least memory something else won.
 
 In the team it is done after 1.2 ms. But the last one is done after 2.90 ms, so the team is as slow as before. Now everybody waits for the pulling on the GPU: it takes 1.2 ms alone, and 2.9 next to the

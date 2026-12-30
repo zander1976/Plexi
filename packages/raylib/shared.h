@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "outside.h"            /* from host/ */
-#include "outside_raylib.h"     /* made from raylib.tiny */
+#include "outside_raylib.h"     /* made from raylib.plexi */
 
 enum { LEFT = 263, RIGHT = 262, UP = 265, DOWN = 264, SPACE = 32, ENTER = 257, TAB = 258, SHIFT = 340, F1 = 290 };
 
@@ -43,7 +43,7 @@ static vec3 made_up_mouse(void)
     return (vec3){(float)back_and_forth(rehearsed * 7, 800), (float)back_and_forth(rehearsed * 5, 600), 0};
 }
 
-#ifndef TINY_READS
+#ifndef PLEXI_READS
 static bool made_up_click(void) { return rehearsed % 45 == 30; }
 
 static bool made_up_down(int key)

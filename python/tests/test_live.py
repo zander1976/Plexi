@@ -1,4 +1,4 @@
-"""./tiny test live     change games while they run, without a real window"""
+"""./plexi test live     change games while they run, without a real window"""
 import os
 import re
 import shutil
@@ -70,7 +70,7 @@ class Playing(unittest.TestCase):
             time.sleep(0.05)
 
     def change(self, file, old, new):
-        path = self.game / f"{file}.tiny"
+        path = self.game / f"{file}.plexi"
         text = path.read_text()
         self.assertEqual(text.count(old), 1, old)
         path.write_text(text.replace(old, new))
@@ -100,7 +100,7 @@ class Crates(Playing):
         self.all_crates()
         before = self.heights()
         self.change("physics", "constant falling     = 500.0", "constant falling     = -500.0")
-        self.wait_for("physics.tiny: running after")
+        self.wait_for("physics.plexi: running after")
         until = time.monotonic() + 20
         after = before
         while sum(after) / 10000 > sum(before) / 10000 - 100 and time.monotonic() < until:
@@ -126,7 +126,7 @@ class Crates(Playing):
     def test_a_typo_changes_nothing(self):
         window = self.live.window
         self.change("physics", "def update() {", "def update() { oops")
-        self.wait_for("physics.tiny, line")
+        self.wait_for("physics.plexi, line")
         self.all_crates()
         self.change("physics", "def update() { oops", "def update() {")
         self.wait_for("full speed")
@@ -177,12 +177,12 @@ class Orcs(Playing):
     GAME = "orcs"
 
     def setUp(self):
-        os.environ["TINY_SILENT"] = "1"
+        os.environ["PLEXI_SILENT"] = "1"
         super().setUp()
 
     def tearDown(self):
         super().tearDown()
-        del os.environ["TINY_SILENT"]
+        del os.environ["PLEXI_SILENT"]
 
     def ticks(self):
         return struct.unpack("i", self.memory("ticks")[1])[0]
@@ -207,8 +207,8 @@ class Orcs(Playing):
         self.assertIs(self.live.window, window)     # it is still the same C
         package = self.game / "packages/raylib"
         (package / "silent.c").write_text((package / "silent.c").read_text() + "\nvoid raylib_nap(int32_t n) { (void)n; }\n")
-        text = (package / "raylib.tiny").read_text()
-        (package / "raylib.tiny").write_text(text.replace("    def show()", "    def nap(int n)\n    def show()", 1))
+        text = (package / "raylib.plexi").read_text()
+        (package / "raylib.plexi").write_text(text.replace("    def show()", "    def nap(int n)\n    def show()", 1))
         self.change("main", "    screen.draw()\n", "    screen.draw()\n    raylib.nap(1)\n")
         self.wait_for("full speed")
         self.assertIsNot(self.live.window, window)

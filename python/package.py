@@ -1,18 +1,18 @@
 """Packages: code that somebody else can use.
 
-    ./tiny package look packages/raylib              what is in it, and what it can reach
-    ./tiny package try packages/crowd                do all its ways give the same answers as the simple version?
-    ./tiny package add GAME FROM                     put a package in GAME/packages. FROM is a folder or a git link
-    ./tiny package add GAME FROM VERSION             a version is a tag or a commit
-    ./tiny package check GAME                        are its packages still exactly what was added?
-    ./tiny package get GAME                          bring back those that are in lock.toml and not here. Exactly those, or not at all
-    ./tiny package update GAME                       take the newest of what came from git
+    ./plexi package look packages/raylib              what is in it, and what it can reach
+    ./plexi package try packages/crowd                do all its ways give the same answers as the simple version?
+    ./plexi package add GAME FROM                     put a package in GAME/packages. FROM is a folder or a git link
+    ./plexi package add GAME FROM VERSION             a version is a tag or a commit
+    ./plexi package check GAME                        are its packages still exactly what was added?
+    ./plexi package get GAME                          bring back those that are in lock.toml and not here. Exactly those, or not at all
+    ./plexi package update GAME                       take the newest of what came from git
 
 A package is a folder:
 
-    NAME.tiny           what it does. If there are more ways to do it, this is the simple one that is surely right
-    ways/OTHER.tiny     the same functions, done in another way. evolve.py finds out which is best for a game
-    trial.tiny          a small program that gives every way a hard time
+    NAME.plexi           what it does. If there are more ways to do it, this is the simple one that is surely right
+    ways/OTHER.plexi     the same functions, done in another way. evolve.py finds out which is best for a game
+    trial.plexi          a small program that gives every way a hard time
     package.toml        what it is about, and how to build what it has in C
 
 There is no website that knows all packages. A link is enough, and GAME/packages/lock.toml remembers exactly what came
@@ -41,10 +41,10 @@ class Trouble(Exception):
 
 
 def name_of(folder):
-    """The package in this folder: the one .tiny file that is not the trial."""
-    names = [p.stem for p in folder.glob("*.tiny") if p.stem != "trial"]
+    """The package in this folder: the one .plexi file that is not the trial."""
+    names = [p.stem for p in folder.glob("*.plexi") if p.stem != "trial"]
     if len(names) != 1:
-        raise Trouble(f"{folder} should have one .tiny file with the name of the package, and it has {len(names)}")
+        raise Trouble(f"{folder} should have one .plexi file with the name of the package, and it has {len(names)}")
     return names[0]
 
 
@@ -55,10 +55,10 @@ def about(folder):
 
 def ways(folder):
     """{name: text}. The simple one is called simple, and comes first."""
-    others = {p.stem: p.read_text() for p in sorted((folder / "ways").glob("*.tiny"))}
+    others = {p.stem: p.read_text() for p in sorted((folder / "ways").glob("*.plexi"))}
     if "simple" in others:
         raise Trouble("no other way can be called simple")
-    return {"simple": (folder / f"{name_of(folder)}.tiny").read_text(), **others}
+    return {"simple": (folder / f"{name_of(folder)}.plexi").read_text(), **others}
 
 
 # What it can reach
@@ -117,13 +117,13 @@ int main(int argc, char **argv)
 
 def play_trial(folder, name, text, trials, patience=300):
     """One line for each trial: how many answers, and all of them in one number."""
-    files = {"main": (folder / "trial.tiny").read_text(), name: text}
+    files = {"main": (folder / "trial.plexi").read_text(), name: text}
     for package, _ in parse(lex(files["main"])).uses + parse(lex(text)).uses:
         if package not in files:
             found = find_package(package, folder)
             if not found:
                 raise Trouble(f"there is no package called {package}")
-            files[package] = (found / f"{package}.tiny").read_text()
+            files[package] = (found / f"{package}.plexi").read_text()
     try:
         header, source = compile_text(files, "trial")
     except CompileError as error:
@@ -148,8 +148,8 @@ def play_trial(folder, name, text, trials, patience=300):
 def try_ways(folder, trials=TRIALS, say=print):
     """True if every way is right."""
     name, all_ways = name_of(folder), ways(folder)
-    if not (folder / "trial.tiny").exists():
-        raise Trouble(f"{name} has no trial.tiny, so nobody can say if its ways are right")
+    if not (folder / "trial.plexi").exists():
+        raise Trouble(f"{name} has no trial.plexi, so nobody can say if its ways are right")
     start = time.monotonic()
     wanted = play_trial(folder, name, all_ways.pop("simple"), trials)
     patience = 5 + 10 * (time.monotonic() - start)

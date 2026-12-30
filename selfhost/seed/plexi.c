@@ -19716,7 +19716,7 @@ static void f$compile(int32_t v$from$start, int32_t v$from$count, int32_t v$into
     check(v$file, n$files, "files", 4567);
     $84 = at$files$length(v$file);
     f$say_part($83, $84);
-    $85 = place(".tiny, "); $86 = (int32_t)sizeof ".tiny, " - 1;
+    $85 = place(".plexi, "); $86 = (int32_t)sizeof ".plexi, " - 1;
     f$say($85, $86);
     L34:;
     $87 = place("line "); $88 = (int32_t)sizeof "line " - 1;
@@ -19791,7 +19791,7 @@ static void f$start(void)
     int32_t $2 = 0;
     int32_t $3 = 0;
     int32_t $4 = 0;
-    $1 = place("program.tiny"); $2 = (int32_t)sizeof "program.tiny" - 1;
+    $1 = place("program.plexi"); $2 = (int32_t)sizeof "program.plexi" - 1;
     $3 = place("program.middle"); $4 = (int32_t)sizeof "program.middle" - 1;
     f$compile($1, $2, $3, $4);
     return;

@@ -1,4 +1,4 @@
-"""./tiny test evolve     finding what fits a game best, without ever changing the game"""
+"""./plexi test evolve     finding what fits a game best, without ever changing the game"""
 import shutil
 import subprocess
 import tempfile
@@ -17,7 +17,7 @@ class Evolving(unittest.TestCase):
         self.game = Path(self.temporary.name) / "flies"
         shutil.copytree(HERE / "packages/crowd/example", self.game)
         (self.game / "chosen.toml").unlink(missing_ok=True)
-        main = self.game / "main.tiny"
+        main = self.game / "main.plexi"
         main.write_text(main.read_text().replace("constant fireflies = 6000", "constant fireflies = 900"))
         shutil.copytree(HERE / "packages/crowd", self.game / "packages/crowd")
         self.said = []
@@ -43,10 +43,10 @@ class Evolving(unittest.TestCase):
         """Never looking is the fastest way of all."""
         for way in (self.game / "packages/crowd/ways").iterdir():
             way.unlink()
-        simple = (self.game / "packages/crowd/crowd.tiny").read_text()
+        simple = (self.game / "packages/crowd/crowd.plexi").read_text()
         cheat = simple.replace("find people as it where kind == wanted nearest apart(here, it.place) { best = it }", "")
         self.assertNotEqual(cheat, simple)
-        (self.game / "packages/crowd/ways/cheat.tiny").write_text(cheat)
+        (self.game / "packages/crowd/ways/cheat.plexi").write_text(cheat)
         with self.assertRaisesRegex(CompileError, "this changed the game.*crowd works by cheat"):
             Arena(self.game, "fast", self.said.append).run()
 

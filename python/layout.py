@@ -1,4 +1,4 @@
-"""./tiny layout examples/enemy.tiny [output folder]     write C and print the memory layout"""
+"""./plexi layout examples/enemy.plexi [output folder]     write C and print the memory layout"""
 import sys
 from pathlib import Path
 

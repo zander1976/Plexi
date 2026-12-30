@@ -5021,9 +5021,9 @@ def write_types "write_types" () -> () in main
 
 def import_it "import_it" (name.start name.count size type) -> () in main
   @1728
-    call unsigned 4
+    call unsigned 5
   @1729
-    %1 %2 = words "tiny"
+    %1 %2 = words "plexi"
     call say_text %1 %2
   @1730
     call unsigned size

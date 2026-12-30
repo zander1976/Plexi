@@ -41,11 +41,11 @@ is nothing to forget.
 
 **Take this to C:** ask how long you need it, and how many there can be. If you know both, you do not need `malloc`.
 
-## In tiny
+## In Plexi
 
 Those are the two things you have to say.
 
-```tiny
+```plexi
 layout spark {
     vec3  place
     float left

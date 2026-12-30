@@ -1,9 +1,9 @@
-"""What does the processor really do for a line of tiny? For people who like assembly, and for an LLM that looks for speed.
+"""What does the processor really do for a line of plexi? For people who like assembly, and for an LLM that looks for speed.
 
-    ./tiny machine examples/village                     what asks the system for something, and the longest lines
-    ./tiny machine examples/village gnomes              every line of gnomes.tiny, with how much work it is
-    ./tiny machine examples/village gnomes:140          one line in tiny, in C, and as instructions, with what they mean
-    ./tiny machine examples/village gnomes:140 -O1      the same, but built in another way
+    ./plexi machine examples/village                     what asks the system for something, and the longest lines
+    ./plexi machine examples/village gnomes              every line of gnomes.plexi, with how much work it is
+    ./plexi machine examples/village gnomes:140          one line in plexi, in C, and as instructions, with what they mean
+    ./plexi machine examples/village gnomes:140 -O1      the same, but built in another way
 
 This is the code of `play.py GAME release`. It needs clang, which is what a Mac has. report.py says which lines take the time.
 """
@@ -72,7 +72,7 @@ def assembly(path, extra=()):
         folder = Path(name)
         parts = write_c(read_files(path), path.stem, folder, knows_lines=True, at=home(path), is_silent=True)
         flags = [word for word in parts.game if not word.endswith(".c")]
-        subprocess.run(["cc", *flags, "-w", "-O3", "-g", "-DTINY_CHECKS=0", "-fno-asynchronous-unwind-tables", *extra, "-S", "-o",
+        subprocess.run(["cc", *flags, "-w", "-O3", "-g", "-DPLEXI_CHECKS=0", "-fno-asynchronous-unwind-tables", *extra, "-S", "-o",
                         str(folder / "code.s"), str(folder / f"{path.stem}.c")], check=True)
         return (folder / f"{path.stem}.c").read_text(), (folder / "code.s").read_text(errors="replace")
 
@@ -83,7 +83,7 @@ def lines_of_c(text):
     for row in text.splitlines():
         marked = re.match(r'\s*#line (\d+) "(\w+)\.(\w+)"', row)
         if marked:
-            where = (marked[2], int(marked[1])) if marked[3] == "tiny" else None
+            where = (marked[2], int(marked[1])) if marked[3] == "plexi" else None
             continue
         depth_before, depth = depth, depth + row.count("{") - row.count("}")
         if row == "{" and depth_before == 0:
@@ -99,7 +99,7 @@ def lines_of_c(text):
 
 
 def take_apart(text):
-    """{function: Function}. An instruction belongs to the line of tiny that it came from, also if that is a function in between."""
+    """{function: Function}. An instruction belongs to the line of plexi that it came from, also if that is a function in between."""
     functions, now, line, name = {}, None, None, None
     for row in text.splitlines():
         if re.match(r"_?[A-Za-z]\w*:", row) and not re.match(r"(Lfunc|Ltmp|LBB|Lloh|l_)", row):
@@ -108,7 +108,7 @@ def take_apart(text):
         elif now is None or not row.startswith("\t") or row.lstrip().startswith((";", "#", "//")):
             continue
         elif row.startswith("\t.loc"):
-            found = re.search(r"([\w/]+)\.tiny:(\d+)", row)
+            found = re.search(r"([\w/]+)\.plexi:(\d+)", row)
             if found and found[2] != "0":
                 line = found[1].rpartition("/")[2], int(found[2])
         elif row.startswith("\t."):
@@ -173,7 +173,7 @@ class Machine:
 
     def one_line(self, where):
         found = self.of_line(where)
-        out = [f"{where[0]}.tiny:{where[1]}    {self.text(where)}", ""]
+        out = [f"{where[0]}.plexi:{where[1]}    {self.text(where)}", ""]
         if not found:
             return "\n".join(out + ["There are no instructions of this line. Either it says nothing to do, or clang found a way without it."])
         name, code = next(iter(found.items()))
@@ -198,7 +198,7 @@ class Machine:
         return "\n".join(out)
 
     def one_file(self, file):
-        out = [f"{file}.tiny. How many instructions, how many of those read (r) or write (w) memory, s: slow ones, *: does many at once", ""]
+        out = [f"{file}.plexi. How many instructions, how many of those read (r) or write (w) memory, s: slow ones, *: does many at once", ""]
         for number, text in enumerate(self.source[file], 1):
             total, reads, writes, slow, _, at_once = self.words_of((file, number))
             facts = f"{total:5} {f'{reads}r':>5} {f'{writes}w':>5} {f'{slow}s' if slow else '':>4} {'*' if at_once * 4 > total else ' '}" if total else " " * 23
@@ -238,7 +238,7 @@ def main():
         print(machine.whole_game())
         return 0
     file, _, line = words[1].partition(":")
-    file = file.removesuffix(".tiny")
+    file = file.removesuffix(".plexi")
     if file not in machine.source or line and not line.isdigit():
         print(f"{words[1]} is not a file of this game, or not a line of it")
         return 1

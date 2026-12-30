@@ -3,7 +3,7 @@ import hashlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent.parent
-files = [p for part in ("examples", "packages") for p in (HERE / part).rglob("*.tiny") if "writer" not in p.parts]
+files = [p for part in ("examples", "packages") for p in (HERE / part).rglob("*.plexi") if "writer" not in p.parts]
 files.sort(key=lambda p: hashlib.sha256(str(p.relative_to(HERE)).encode()).hexdigest())
 text = "\n\n".join(p.read_text().strip() for p in files).replace("\t", "    ")
 text = "".join(c if c == "\n" or " " <= c <= "~" else "?" for c in text)

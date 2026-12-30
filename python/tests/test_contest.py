@@ -1,4 +1,4 @@
-"""./tiny test contest     does every recipe keep its contract, is a wrong one thrown out, and does a team stay within what it may use?"""
+"""./plexi test contest     does every recipe keep its contract, is a wrong one thrown out, and does a team stay within what it may use?"""
 import random
 import tempfile
 import unittest
@@ -46,9 +46,9 @@ class Contracts(unittest.TestCase):
         for problem, ways in cheats.items():
             with tempfile.TemporaryDirectory() as place:
                 (Path(place) / f"contest/ways/{problem}").mkdir(parents=True)
-                (Path(place) / f"contest/{problem}.tiny").write_text((real / f"contest/{problem}.tiny").read_text())
+                (Path(place) / f"contest/{problem}.plexi").write_text((real / f"contest/{problem}.plexi").read_text())
                 for name, code in ways.items():
-                    (Path(place) / f"contest/ways/{problem}/{name}.tiny").write_text(code)
+                    (Path(place) / f"contest/ways/{problem}/{name}.plexi").write_text(code)
                 contestants.HERE = Path(place)
                 try:
                     contest = fresh(problem, 50, place)

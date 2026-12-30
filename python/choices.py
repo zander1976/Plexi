@@ -6,14 +6,14 @@ from dataclasses import dataclass, field
 from compiler import CompileError, find_package, read_files
 from compiler.report import goes_outside
 
-SWITCHES = {"search": "TINY_SEARCH", "names": "TINY_NAMES", "near": "TINY_NEAR", "threads": "TINY_THREADS", "gpu": "TINY_GPU"}
+SWITCHES = {"search": "PLEXI_SEARCH", "names": "PLEXI_NAMES", "near": "PLEXI_NEAR", "threads": "PLEXI_THREADS", "gpu": "PLEXI_GPU"}
 
 
 @dataclass
 class Choices:
     ways: dict = field(default_factory=dict)        # package -> which way, "simple" is the package itself
     packing: dict = field(default_factory=dict)     # memory -> "item" or "field"
-    switches: dict = field(default_factory=dict)    # search, names, threads -> 0 or 1. Not there means tiny picks
+    switches: dict = field(default_factory=dict)    # search, names, threads -> 0 or 1. Not there means plexi picks
     optimize: str = ""                              # what the C compiler is told
 
     @classmethod
@@ -49,7 +49,7 @@ class Choices:
             if way == "simple" or package not in files:
                 continue
             folder = find_package(package, path if path.is_dir() else path.parent)
-            file = folder / "ways" / f"{way}.tiny" if folder and way.isidentifier() else None
+            file = folder / "ways" / f"{way}.plexi" if folder and way.isidentifier() else None
             if not file or not file.exists():
                 raise CompileError(1, f"chosen.toml wants the way '{way}' of {package}, and that is not there")
             if not may_be_swapped(folder):

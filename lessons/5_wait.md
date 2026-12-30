@@ -36,12 +36,12 @@ clang is not allowed to change yours. With whole numbers it does.
 
 **Take this to C:** the question is not only "how much work?" but also "what has to wait for what?"
 
-## In tiny
+## In Plexi
 
 `sum` of floats goes from front to back, in one queue. So it is slow in exactly this way. We chose the same answer everywhere above speed here.
 `each` has no queue at all, because nobody waits for somebody else.
 
-```tiny
+```plexi
 layout dot { float x
     float speed }
 memory { dots = 1000 dot }

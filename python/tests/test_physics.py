@@ -1,4 +1,4 @@
-"""./tiny test physics     does packages/physics do what the laws of physics say?"""
+"""./plexi test physics     does packages/physics do what the laws of physics say?"""
 import ctypes
 import math
 import subprocess
@@ -34,11 +34,11 @@ class Physics(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         home = Path(self.folder.name)
-        (home / "main.tiny").write_text(MAIN)
+        (home / "main.plexi").write_text(MAIN)
         header, code = compile_text(read_files(home), "p")
         (home / "p.h").write_text(header)
         (home / "p.c").write_text(code)
-        subprocess.run(["cc", "-std=gnu11", "-O1", "-ffp-contract=off", "-fwrapv", "-w", "-DTINY_THREADS=0", "-shared", "-fPIC", str(home / "p.c"), "-o", str(home / "p.so")], check=True)
+        subprocess.run(["cc", "-std=gnu11", "-O1", "-ffp-contract=off", "-fwrapv", "-w", "-DPLEXI_THREADS=0", "-shared", "-fPIC", str(home / "p.c"), "-o", str(home / "p.so")], check=True)
         self.lib = ctypes.CDLL(str(home / "p.so"))
         f, i = ctypes.c_float, ctypes.c_int32
         for name, kinds in (("put", [i, V, V, f, f, f]), ("tie_to", [i, i, f, f, f]), ("gravity", [f]), ("shove", [i, V]), ("gone", [i]), ("one_step", []), ("physics_balls_get", [i])):
@@ -110,7 +110,7 @@ class Physics(unittest.TestCase):
         all_ = self.balls()
         for n in range(1, 6):
             self.assertAlmostEqual(all_[n].place.y, n - 0.5, delta=0.06)
-            self.assertLess(abs(all_[n].speed.y), 0.2)           # it trembles, see physics.tiny
+            self.assertLess(abs(all_[n].speed.y), 0.2)           # it trembles, see physics.plexi
 
     def test_told(self):
         self.put(1, (0, 0, 0), weight=4)

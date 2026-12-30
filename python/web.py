@@ -1,7 +1,7 @@
 """Make one web page of a game. It has everything in it, so it works from a link, from a mail, or from your own disk.
 
-    ./tiny web examples/jam             build/web/jam.html
-    ./tiny web examples/jam serve       also show it to phones and cars in the same network, until you stop it
+    ./plexi web examples/jam             build/web/jam.html
+    ./plexi web examples/jam serve       also show it to phones and cars in the same network, until you stop it
 
 Needs a linker for WebAssembly: brew install lld. Saved games stay in the browser. It runs on one core.
 """
@@ -22,9 +22,9 @@ from play import HERE, has_own_window, home, what_is_outside, write_c
 
 WEB = HERE / "host/web"
 BUILT = HERE / "build/web"
-FLAGS = ["--target=wasm32-unknown-unknown", "-nostdlib", "-ffreestanding", "-fno-math-errno", "-mbulk-memory", "-O3", "-w", "-DTINY_THREADS=0",
+FLAGS = ["--target=wasm32-unknown-unknown", "-nostdlib", "-ffreestanding", "-fno-math-errno", "-mbulk-memory", "-O3", "-w", "-DPLEXI_THREADS=0",
          "-isystem", str(WEB / "include")]
-LEFT_OUT = {".tiny", ".py", ".toml", ".md"}
+LEFT_OUT = {".plexi", ".py", ".toml", ".md"}
 
 
 def linker():
@@ -71,7 +71,7 @@ def build(path, is_silent=False, extra=()):
 
 
 def make_page(path):
-    wasm, kinds, module = build(path, extra=["-DTINY_CHECKS=0"])
+    wasm, kinds, module = build(path, extra=["-DPLEXI_CHECKS=0"])
     packages = []
     for library in module.outside:
         folder, about = what_is_outside(library, home(path))

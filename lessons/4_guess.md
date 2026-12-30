@@ -42,12 +42,12 @@ number was not what we expected.
 
 **Take this to C:** an `if` costs what its surprise costs. Do not remove the ones that are always true. That only makes code hard to read.
 
-## In tiny
+## In Plexi
 
 `where` says who, and not how. With `packed by field` all lives are next to each other, and then clang asks the question for several orcs at once, without a
-jump for each. Packed by item it does not, and the jump stays. `./tiny machine GAME FILE:LINE` shows which one you got.
+jump for each. Packed by item it does not, and the jump stays. `./plexi machine GAME FILE:LINE` shows which one you got.
 
-```tiny
+```plexi
 layout orc {
     int health
     int life

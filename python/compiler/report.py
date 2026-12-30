@@ -89,8 +89,8 @@ def report(module):
         out.append(f"copied at the start of every together: {', '.join(copied)}")
     if any(group.on_gpu for group in module.groups.values()):
         goes, stays = who_goes(module)
-        out += [f"may go to the GPU: {', '.join(f'{file}.tiny line {line}' for file, line in goes) or 'nothing'}"]
-        out += [f"stays on the cores: {file}.tiny line {line}, because it {why}" for file, line, why in stays]
+        out += [f"may go to the GPU: {', '.join(f'{file}.plexi line {line}' for file, line in goes) or 'nothing'}"]
+        out += [f"stays on the cores: {file}.plexi line {line}, because it {why}" for file, line, why in stays]
     sizes = {name: (group.count or 1) * size_of(group.type, module.layouts) for name, group in module.groups.items()}
     copies, extra = sum(size for name, size in sizes.items() if name in module.hidden), sum(notes(module).values())
     out.append(f"all together: {sum(sizes.values()) - copies:,} bytes for what is above, {copies:,} for copies and messages that are on their way, "

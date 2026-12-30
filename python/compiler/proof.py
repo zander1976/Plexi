@@ -8,7 +8,7 @@ Ordinary numbers go in: not infinite, and not `not a number`. What comes out of 
 
 Memory begins as anything it could be. A loop is followed once, from any state it could be in. Then nothing is known about what
 the loop changes, except what the contract of the file promises. So such a promise has to be true again after every round. That
-works because of one rule of tiny: only the owner changes memory. Nobody else can break the promise, so nobody else is looked at."""
+works because of one rule of plexi: only the owner changes memory. Nobody else can break the promise, so nobody else is looked at."""
 import struct
 import time
 

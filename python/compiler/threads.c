@@ -1,7 +1,7 @@
 
 /* Shares work between cores. The answer is the same with or without threads, so use them only when
  * that is faster: waking a thread takes longer than a small piece of work.
- * TINY_THREADS=0 never uses them, TINY_THREADS=1 always does. TINY_CORES=4 uses at most 4 cores.
+ * PLEXI_THREADS=0 never uses them, PLEXI_THREADS=1 always does. PLEXI_CORES=4 uses at most 4 cores.
  *
  * A job is a number of rows that can be done in any order. Whoever has a job puts it on the list,
  * works on it like everyone else, and waits for the last helper to be done. So a job can have jobs
@@ -100,8 +100,8 @@ static int cores_(void)
     if (cores == 0) {
         long found = sysconf(_SC_NPROCESSORS_ONLN);
         cores = found < 1 ? 1 : found > MOST_HELPERS_ + 1 ? MOST_HELPERS_ + 1 : (int)found;
-#ifdef TINY_CORES                       /* never more than this, because others need some too */
-        cores = cores > TINY_CORES ? TINY_CORES : cores;
+#ifdef PLEXI_CORES                       /* never more than this, because others need some too */
+        cores = cores > PLEXI_CORES ? PLEXI_CORES : cores;
 #endif
         atomic_store(&known, cores);
     }
@@ -162,8 +162,8 @@ static int64_t share_(job_ *job, int64_t expected)
 MAYBE static __attribute__((noinline)) void each_row_(void (*work)(int32_t, int32_t, const void *), const void *given, int32_t count,
                             int32_t weight, int64_t *took)
 {
-#ifdef TINY_THREADS
-    bool threads = TINY_THREADS && count > 1;
+#ifdef PLEXI_THREADS
+    bool threads = PLEXI_THREADS && count > 1;
     int32_t size = 1 + count / 64;
     (void)weight;
 #else
@@ -230,8 +230,8 @@ MAYBE static void run_together_(void (*const *turns)(void), int count, int64_t *
         total += took[i];
         longest = took[i] > longest ? took[i] : longest;
     }
-#ifdef TINY_THREADS
-    bool threads = TINY_THREADS;
+#ifdef PLEXI_THREADS
+    bool threads = PLEXI_THREADS;
     (void)total;
 #else
     bool threads = total - longest > WORTH_IT_;

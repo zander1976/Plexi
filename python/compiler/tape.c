@@ -1,19 +1,19 @@
 
 /* Everything that comes in goes past here, so it can be kept on a tape and played back.
  *
- * What comes in is: answers from outside, files, and how long a frame took. There is nothing else, because tiny has no other doors.
+ * What comes in is: answers from outside, files, and how long a frame took. There is nothing else, because plexi has no other doors.
  * So if a tape plays, the same things happen again, exactly. After each frame the tape has a number for every memory that
  * changed. That is how it knows, after you changed the program, whether it still does the same, and if not, in which frame it
  * was different for the first time, and which memory.
  *
- * TINY_RECORD=FILE keeps a tape, TINY_REPLAY=FILE plays one. Written after every answer, so a game that stops leaves a good tape. */
+ * PLEXI_RECORD=FILE keeps a tape, PLEXI_REPLAY=FILE plays one. Written after every answer, so a game that stops leaves a good tape. */
 enum { TAPE_OFF_, TAPE_KEEPS_, TAPE_PLAYS_, TAPE_NOT_YET_ };
 typedef struct { uint32_t question; int32_t size; const uint8_t *bytes; bool used; } tape_answer_;
 typedef struct { uint64_t (*now)(void); const char *name; } tape_memory_;
 extern const tape_memory_ tape_memories_[];         /* made by the compiler */
 extern const int tape_memory_count_;
 
-static const char TAPE_BEGINS_[] = "tiny tape 1\n";
+static const char TAPE_BEGINS_[] = "plexi tape 1\n";
 static int tape_mode_ = TAPE_NOT_YET_;
 static FILE *tape_;
 static struct {
@@ -131,7 +131,7 @@ static void tape_next_frame_(void)
 
 static void tape_begin_(void)
 {
-    const char *keep = getenv("TINY_RECORD"), *play = getenv("TINY_REPLAY");
+    const char *keep = getenv("PLEXI_RECORD"), *play = getenv("PLEXI_REPLAY");
     tape_mode_ = keep && *keep ? TAPE_KEEPS_ : play && *play ? TAPE_PLAYS_ : TAPE_OFF_;
     if (tape_mode_ == TAPE_KEEPS_) {
         tape_ = fopen(keep, "wb");

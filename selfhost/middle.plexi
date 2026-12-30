@@ -1,4 +1,4 @@
-// Reads our language in the middle. It goes in front of what does something with it: to_c.tiny, to_wasm.tiny and run.tiny.
+// Reads our language in the middle. It goes in front of what does something with it: to_c.plexi, to_wasm.plexi and run.plexi.
 
 layout word {
     int start
@@ -26,7 +26,7 @@ layout known_memory {
 }
 layout progress {
     int at                      // in the source
-    int line                    // of tiny
+    int line                    // of plexi
     int equals                  // which word is the =, or -1
     int function                // where its name is
     int function_length

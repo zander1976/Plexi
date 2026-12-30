@@ -2,7 +2,7 @@
 #include <unistd.h>
 #include "shared.h"
 
-#ifdef TINY_READS
+#ifdef PLEXI_READS
 #define TELL(how, words) reads_shown(how, words)
 #else
 #define TELL(how, words) (void)(words)
@@ -60,7 +60,7 @@ void raylib_number(int32_t what, vec3 corner, float size, vec3 color)
 }
 
 float raylib_zoom(void) { return 1; }
-#ifdef TINY_READS
+#ifdef PLEXI_READS
 vec3 raylib_mouse(void)
 {
     vec3 at = {0, 0, 0};

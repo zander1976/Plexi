@@ -96,7 +96,7 @@ class Live:
         if text == self.text or not seen_twice:
             return
         before, self.text = self.text or {}, text
-        changed = [f"{name}.tiny" for name in sorted({*before, *text}) if before.get(name) != text.get(name)]
+        changed = [f"{name}.plexi" for name in sorted({*before, *text}) if before.get(name) != text.get(name)]
         self.what = ", ".join(changed) if before else self.path.name
         self.changed_at, self.times = time.monotonic(), []
         self.stop_builds()
@@ -105,7 +105,7 @@ class Live:
         try:
             self.parts = write_c(text, self.path.stem, folder, is_live=True, at=home(self.path), change=chosen.change)
         except CompileError as error:
-            words = f"{error.file or 'main'}.tiny, line {error.line}: {error.message}"
+            words = f"{error.file or 'main'}.plexi, line {error.line}: {error.message}"
             self.say(words)
             if self.window:
                 self.ask(f"wrong {words}")
@@ -136,7 +136,7 @@ class Live:
         self.builds = [b for b in self.builds if b not in done]
         kind, process, library = done[-1]                       # the best one
         if process.returncode:
-            self.say("The C compiler does not like this. That is a mistake in tiny, not in your game.")
+            self.say("The C compiler does not like this. That is a mistake in plexi, not in your game.")
             return
         self.use(library)
         if not self.builds or kind == "full speed":

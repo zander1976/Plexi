@@ -1,4 +1,4 @@
-"""./tiny test selfhost     the compiler written in tiny compiles itself, and says the same as the one in Python"""
+"""./plexi test selfhost     the compiler written in plexi compiles itself, and says the same as the one in Python"""
 import random
 import shutil
 import subprocess
@@ -635,7 +635,7 @@ class SelfHost(unittest.TestCase):
             done += 1
 
     def test_contests(self):
-        """Contracts and the programs that won, compiled by tiny in tiny."""
+        """Contracts and the programs that won, compiled by plexi in plexi."""
         for name, size, recipes in (("sort", 3000, [r for r in PROBLEMS["sort"].guests() if "own" in r] + [{"method": m, "cut": 16, "helpers": 1, "looks": False, "home": False, "bits": [11, 11, 10],
                                                                                 "divide": "pieces"} for m in ("digits", "quick", "heap", "shell", "runs")]),
                                     ("way", 32, [r for r in PROBLEMS["way"].guests() if "own" in r] + [{"method": m, "helpers": 1, "packed": "field", "turns": 8, "gpu": False} for m in ("flood", "sweep", "wave")])):
@@ -652,7 +652,7 @@ class SelfHost(unittest.TestCase):
                     self.assertTrue(machine.call("is_right"), (recipe, kind))
 
     def test_every_way(self):
-        """The same random programs as C, as WebAssembly, and in the slow machine that is written in tiny. They write what they found in a file, and so does host/vm.c."""
+        """The same random programs as C, as WebAssembly, and in the slow machine that is written in plexi. They write what they found in a file, and so does host/vm.c."""
         luck, to_c, to_wasm = random.Random(3), selfhost.c_writer(self.b), selfhost.wasm_writer(self.b)
         slow = selfhost.as_wasm(to_wasm, self.made(selfhost.part("run")))
         for at in range(25):
@@ -694,11 +694,11 @@ class SelfHost(unittest.TestCase):
                     self.assertEqual(totals(report), [machine.summary()[n] for n in ("steps", "reads", "writes")])
 
     def everywhere(self, source):
-        """What a program saves in out: compiled by Python, and by tiny in tiny as C, as WebAssembly and in both slow machines."""
+        """What a program saves in out: compiled by Python, and by plexi in plexi as C, as WebAssembly and in both slow machines."""
         text, to_c, to_wasm = self.made(source), selfhost.c_writer(self.b), selfhost.wasm_writer(self.b)
         self.assertTrue(text.startswith("middle"), text)
         found = {}
-        for way in ("Python", "vm.c", "C", "wasm", "run.tiny"):
+        for way in ("Python", "vm.c", "C", "wasm", "run.plexi"):
             with tempfile.TemporaryDirectory() as folder:
                 folder, said = Path(folder), ""
                 if way in ("Python", "vm.c"):
@@ -742,7 +742,7 @@ class SelfHost(unittest.TestCase):
 
     def test_matrices(self):
         """mat4, with everything in packages/space. A promise is about what came in, also if the function changed it"""
-        files = {"main": MATS, "space": (selfhost.HERE / "packages/space/space.tiny").read_text()}
+        files = {"main": MATS, "space": (selfhost.HERE / "packages/space/space.plexi").read_text()}
         self.assertGreater(len(self.everywhere(files)), 400)
         for old, new in (("clamped(8, 5, vec3(1, 1, 1))", "clamped(8, 5, vec3(-7, 1, 1))"), ("promises result >= low", "promises result > low + 1")):
             text = self.made(files | {"main": MATS.replace(old, new)})
@@ -764,7 +764,7 @@ class SelfHost(unittest.TestCase):
             with self.assertRaises(CompileError, msg=code) as theirs:
                 understand(files)
             said, where = self.made(files), f"line {theirs.exception.line}: "
-            self.assertTrue(said.startswith(where if file == "main" else f"{file}.tiny, " + where), (code, said[:200], str(theirs.exception)))
+            self.assertTrue(said.startswith(where if file == "main" else f"{file}.plexi, " + where), (code, said[:200], str(theirs.exception)))
 
     def test_files(self):
         """Names belong to their file, and what goes wrong says which file."""
@@ -785,13 +785,13 @@ class SelfHost(unittest.TestCase):
                 vm.Machine(text, home=folder).call("start")
             said.append(str(wrong.exception))
         line = 1 + FILES["orcs"][:FILES["orcs"].index("return a * width")].count("\n")
-        self.assertEqual({one.strip() for one in said}, {f"orcs.tiny, line {line}: this divides by 0"})
+        self.assertEqual({one.strip() for one in said}, {f"orcs.plexi, line {line}: this divides by 0"})
         for main, orcs in (("orcs.kegs.0.x = 1", ""), ("orcs.nothing()", ""), ("x = orcs.nothing", ""), ("", "main.update_all()"), ("", "main.kegs.0.x = 2"), ("", "x = main.nothing"), ("", "clear main.out")):
             files = FILES | {"main": FILES["main"] + f"def more() {{\n    {main}\n}}\n", "orcs": FILES["orcs"] + f"def more() {{\n    {orcs}\n}}\n"}
             with self.assertRaises(CompileError, msg=main + orcs) as theirs:
                 understand(files)
             where = f"line {theirs.exception.line}: "
-            self.assertTrue(self.made(files).startswith(where if main else "orcs.tiny, " + where), (self.made(files), where))
+            self.assertTrue(self.made(files).startswith(where if main else "orcs.plexi, " + where), (self.made(files), where))
 
     def test_numbers(self):
         """A number in the source is the float that is closest to it, exactly, and not nearly."""
@@ -817,15 +817,15 @@ def each_number() {
             self.assertEqual((folder / "out").read_bytes(), b"".join(vm.bits(w).to_bytes(4, "little") for w in words))
 
     def test_circle(self):
-        """The slow machine in tiny runs the compiler in tiny, and that makes itself. No Python, and nothing made for this processor."""
+        """The slow machine in plexi runs the compiler in plexi, and that makes itself. No Python, and nothing made for this processor."""
         with tempfile.TemporaryDirectory() as folder:
             done = subprocess.run(["/bin/sh", str(selfhost.HERE / "selfhost/from_wasm.sh"), folder], capture_output=True, text=True)
             self.assertIn("compiled it again, and it is the same.", done.stdout, done.stderr)
-            self.assertEqual((Path(folder) / "tiny.middle").read_text(), self.b)
+            self.assertEqual((Path(folder) / "plexi.middle").read_text(), self.b)
             # Without the slow machine in between it is the same as well, and the program that writes WebAssembly can write itself
             (Path(folder) / "program.middle").unlink()
             seed = selfhost.HERE / "selfhost/seed"
-            self.assertEqual(selfhost.run_wasm(seed / "tiny.wasm", folder), "")
+            self.assertEqual(selfhost.run_wasm(seed / "plexi.wasm", folder), "")
             self.assertEqual((Path(folder) / "program.middle").read_text(), self.b)
             shutil.copy(seed / "to_wasm.middle", Path(folder) / "program.middle")
             self.assertEqual(selfhost.run_wasm(seed / "to_wasm.wasm", folder), "")
@@ -835,7 +835,7 @@ def each_number() {
         """The compiler compiles itself in both slow machines, and they see the same memory come from the same place."""
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
-            (folder / "program.tiny").write_text(selfhost.source())
+            (folder / "program.plexi").write_text(selfhost.source())
             (folder / "run.middle").write_text(self.b)
             self.assertEqual(selfhost.run_wasm(selfhost.HERE / "selfhost/seed/run.wasm", folder), "")
             machine = vm.Machine(self.b, home=folder)
@@ -846,7 +846,7 @@ def each_number() {
     def test_without_python(self):
         """The seed is what the source makes, and with it a C compiler is enough."""
         for name, text in selfhost.seed().items():
-            self.assertEqual(text, (selfhost.HERE / "selfhost/seed" / name).read_bytes(), "./tiny selfhost seed")
+            self.assertEqual(text, (selfhost.HERE / "selfhost/seed" / name).read_bytes(), "./plexi selfhost seed")
         done = subprocess.run(["/bin/sh", str(selfhost.HERE / "selfhost/build.sh")], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"})
         self.assertIn("it is the same.\nThe seed is up to date.", done.stdout, done.stderr)
 

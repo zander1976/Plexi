@@ -1,4 +1,4 @@
-/* What a program from selfhost/to_c.tiny needs from C. One small function for each step of our language in the middle, see compiler/middle.py.
+/* What a program from selfhost/to_c.plexi needs from C. One small function for each step of our language in the middle, see compiler/middle.py.
  * Every register is a number of 32 bits. If it is a float, these functions know that. */
 #include <math.h>
 #include <stdbool.h>
@@ -51,13 +51,13 @@ static inline int32_t do_luck(int32_t a, int32_t b)
     return bits((float)(x >> 8) * 0x1p-24f);
 }
 
-/* Which file a line is from is in the number too: see lines_a_file in middle.tiny */
+/* Which file a line is from is in the number too: see lines_a_file in middle.plexi */
 static const char *file_name(int file);
 
 static void wrong_at(int line)
 {
     if (line >= 20000) {
-        fprintf(stderr, "%s.tiny, ", file_name(line / 20000));
+        fprintf(stderr, "%s.plexi, ", file_name(line / 20000));
     }
     fprintf(stderr, "line %d: ", line % 20000);
 }

@@ -1,4 +1,4 @@
-"""./tiny test language     the rules: right answers in both packings, and clear errors"""
+"""./plexi test language     the rules: right answers in both packings, and clear errors"""
 import os
 import random
 import struct
@@ -482,7 +482,7 @@ memory { t = int }
                 orcs.place = orcs.place.scaled(10) }
             def number() -> int { return sum(orcs.name()) + as_int(orcs.2.place.y) }""",
             "things": "layout orc { int number\n vec3 place }\ndef name(orc o) -> int { return o.number * 100 }",
-            "space": (Path(__file__).resolve().parent.parent.parent / "packages/space/space.tiny").read_text()},
+            "space": (Path(__file__).resolve().parent.parent.parent / "packages/space/space.plexi").read_text()},
             't_fill(); printf("%g %d", t_go((vec3){3, 0, 0}), t_number());', "408088 620")
         self.refuses({"def f(vec3 v) -> float { return v.length() }": "there is no function 'length' that begins with a vec3",
                       "def g(int n) -> int { return n }\ndef f(float x) -> int { return x.g() }": "begins with a float",
@@ -731,11 +731,11 @@ class Answers(unittest.TestCase):
 
     def test_load(self):
         self.check(self.LOAD, """
-            FILE *f = fopen("/tmp/tiny_test", "w"); fputs("abcd", f); fclose(f);
-            t_go((text){(const uint8_t *)"/tmp/tiny_test", 14});
+            FILE *f = fopen("/tmp/plexi_test", "w"); fputs("abcd", f); fclose(f);
+            t_go((text){(const uint8_t *)"/tmp/plexi_test", 15});
             printf("%d %d ", t_letters_count(), t_matches());
-            f = fopen("/tmp/tiny_test", "w"); fputs("abcde", f); fclose(f);
-            t_go((text){(const uint8_t *)"/tmp/tiny_test", 14});
+            f = fopen("/tmp/plexi_test", "w"); fputs("abcde", f); fclose(f);
+            t_go((text){(const uint8_t *)"/tmp/plexi_test", 15});
             printf("%d ", t_letters_count());
             t_go((text){(const uint8_t *)"/tmp/no_such_file", 17});
             printf("%d ", t_letters_count());
@@ -855,7 +855,7 @@ class Promises(unittest.TestCase):
             for checks in (1, 0):
                 header, source = compile_text(BASE.replace("PACKING", packing) + self.CODE, "t")
                 with tempfile.TemporaryDirectory() as folder:
-                    done = build_and_run(Path(folder), header, f"#define TINY_CHECKS {checks}\n" + source, main)
+                    done = build_and_run(Path(folder), header, f"#define PLEXI_CHECKS {checks}\n" + source, main)
                 if checks:
                     self.assertEqual(done.stderr, wanted)
                 else:
@@ -1067,7 +1067,7 @@ class Disk(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr[-2000:])
                 refused += result.stdout.startswith("0 7 -1 0 0")
             self.assertGreater(refused, 300)
-            Path(folder, "all").write_bytes(b"made by tiny\neverything {1 int other}\n\x08\0\0\0\1\0\0\0\1\0\0\0")
+            Path(folder, "all").write_bytes(b"made by plexi\neverything {1 int other}\n\x08\0\0\0\1\0\0\0\1\0\0\0")
             other = subprocess.run([Path(folder, "run")], capture_output=True, text=True)
             self.assertIn("this file is from another program", other.stderr)
 
@@ -1115,7 +1115,7 @@ class Files(unittest.TestCase):
     def test_full_inbox_says_which_file(self):
         shop = "def buy() { add wish(1) to bank.wishes }\ndef update() {\nbuy()\nbuy()\nbuy() }"
         header, source = compile_text({"main": "def go() { shop.update() }", "shop": shop, "bank": self.BANK}, "t")
-        self.assertIn("shop.tiny, line 1: bank.wishes is full", self.output(header, source, "t_go();").stderr)
+        self.assertIn("shop.plexi, line 1: bank.wishes is full", self.output(header, source, "t_go();").stderr)
 
     def output(self, header, source, main):
         with tempfile.TemporaryDirectory() as folder:
@@ -1141,7 +1141,7 @@ class Files(unittest.TestCase):
             with self.subTest(code=code), self.assertRaises(CompileError) as caught:
                 compile_text({"main": "", "shop": "\n" + code, "bank": self.BANK}, "t")
             self.assertIn(message, str(caught.exception))
-            self.assertTrue(str(caught.exception).startswith("shop.tiny, line 2: "), str(caught.exception))
+            self.assertTrue(str(caught.exception).startswith("shop.plexi, line 2: "), str(caught.exception))
 
 
 class Messages(unittest.TestCase):
@@ -1313,7 +1313,7 @@ class Names(unittest.TestCase):
         seen = set()
         for packing in ("item", "field"):
             header, source = compile_text(self.CODE.replace("PACKING", packing), "t")
-            for how in ("", "#define TINY_NAMES 0\n"):
+            for how in ("", "#define PLEXI_NAMES 0\n"):
                 with tempfile.TemporaryDirectory() as folder:
                     done = build_and_run(Path(folder), header, how + source, self.MAIN)
                 self.assertEqual(done.stderr, "")
@@ -1330,7 +1330,7 @@ class Names(unittest.TestCase):
         header, source = compile_text(files | {"main": files["main"] + "\ndef put(int n) { a.put(n) }"}, "t")
         for threads in (0, 1):
             with tempfile.TemporaryDirectory() as folder:
-                done = build_and_run(Path(folder), header, f"#define TINY_THREADS {threads}\n" + source, """
+                done = build_and_run(Path(folder), header, f"#define PLEXI_THREADS {threads}\n" + source, """
                     t_put(1); for (int i = 0; i < 3; i++) { t_go(); printf("%d %d ", t_b_got_get(0), t_c_got_get(0)); }""")
             self.assertEqual((done.stdout, done.stderr), ("6 -1 -1 60 -1 -1 ", ""))
 
@@ -1365,7 +1365,7 @@ class Stories(unittest.TestCase):
 
     def play(self, story, main):
         results = []
-        for how in ("", "#define TINY_THREADS 1\n"):
+        for how in ("", "#define PLEXI_THREADS 1\n"):
             header, source = compile_text({"main": self.MAIN, "a": self.A + story}, "t")
             with tempfile.TemporaryDirectory() as folder:
                 old = Path.cwd()
@@ -1594,8 +1594,8 @@ class SmallTypes(unittest.TestCase):
 
 class Each(unittest.TestCase):
     """All items at once. It must not matter how many cores help, how memory is packed, or how near things are found."""
-    WAYS = [("", "item"), ("#define TINY_THREADS 0\n", "field"), ("#define TINY_THREADS 1\n", "item"),
-            ("#define TINY_THREADS 1\n", "field"), ("#define TINY_NEAR 0\n#define TINY_NAMES 0\n", "item")]
+    WAYS = [("", "item"), ("#define PLEXI_THREADS 0\n", "field"), ("#define PLEXI_THREADS 1\n", "item"),
+            ("#define PLEXI_THREADS 1\n", "field"), ("#define PLEXI_NEAR 0\n#define PLEXI_NAMES 0\n", "item")]
 
     def play(self, code, main):
         said = set()
@@ -1933,7 +1933,7 @@ class Touching(unittest.TestCase):
         seen = {}
         for packing in ("item", "field"):
             header, source = compile_text(self.CODE.replace("PACKING", packing), "t")
-            for extra in ("", "#define TINY_SEARCH 0", "#define TINY_THREADS 0", "#define TINY_THREADS 1"):
+            for extra in ("", "#define PLEXI_SEARCH 0", "#define PLEXI_THREADS 0", "#define PLEXI_THREADS 1"):
                 with tempfile.TemporaryDirectory() as folder:
                     done = build_and_run(Path(folder), header.replace("#ifndef", "#include <string.h>\n#ifndef", 1),
                                          extra + "\n" + source, self.MAIN)
@@ -2208,7 +2208,7 @@ def update() {
         for many, packing, near, together in ((5, "item", "", False), (200, "field", "", True), (200, "item", ", near by place", False),
                                               (250, "field", ", near by place and kind", True)):
             answers = set()
-            for rules, extra in ((self.RULES, ["-DTINY_NEAR=1"]), (self.RULES, ["-DTINY_NEAR=0"]), (self.BY_HAND, [])):
+            for rules, extra in ((self.RULES, ["-DPLEXI_NEAR=1"]), (self.RULES, ["-DPLEXI_NEAR=0"]), (self.BY_HAND, [])):
                 files = {"main": self.MAIN.replace("TOGETHER", "together {" if together else ""), "rules": rules}
                 files["main"] = files["main"].replace("rules.update() }", "rules.update() } }" if together else "rules.update() }")
                 for name, seed in (("orc", 1), ("keg", 50)):
@@ -2401,7 +2401,7 @@ def update() { tell bank hurt(1) }
         """Every game in examples, with in each file the contract that it really has."""
         from compiler import read_files, understand
         from contract import written
-        for game in sorted(p for p in (Path(__file__).resolve().parent.parent.parent / "examples").iterdir() if (p / "main.tiny").exists()):
+        for game in sorted(p for p in (Path(__file__).resolve().parent.parent.parent / "examples").iterdir() if (p / "main.plexi").exists()):
             with self.subTest(game=game.name):
                 files = read_files(game)
                 real = understand(files).contracts

@@ -1,4 +1,4 @@
-# What building games taught us about tiny
+# What building games taught us about Plexi
 
 ## Assumptions that were wrong
 - **Waiting busily is faster.** Idle cores looked around for work for 50 microseconds before they went to sleep.
@@ -46,7 +46,7 @@
   of the village. `not (health > 0)` is safe.
 
 - **We can explain why it is fast.** Two of the seven lessons were wrong at first. In one, clang had thrown away the work because nobody used the answer. In the
-  other we said that `where` needs no jump, and it did. Now it does not: tiny writes the old value back where nothing changes, which clang may not decide by
+  other we said that `where` needs no jump, and it did. Now it does not: Plexi writes the old value back where nothing changes, which clang may not decide by
   itself. A line like `all.health = all.health - 1 where life > 0` became 3 to 10 times faster when packed by field.
 - **A clock counts.** The usual one on a Mac only counts whole microseconds. Short measurements need the raw one.
 
@@ -87,11 +87,11 @@
 - A compiler does not need recursion, and not even a tree. Three rows of memory for what is not finished are enough. It compiled itself at the second try.
 - A language with few doors can be recorded without asking the program. That was free: messages, `together` and `luck(who, when)` had made everything repeatable already.
 - A player on a network heard itself, and thought it was the other one. Only a test with two different players could see that.
-- The slow machine in tiny counts exactly the same steps and cache misses as the one in C. Two that were written apart and agree say more than one with many tests.
+- The slow machine in Plexi counts exactly the same steps and cache misses as the one in C. Two that were written apart and agree say more than one with many tests.
 - A machine that rounds down needs no more than a shift to divide by 8. One that rounds to 0, like C, needs two steps more.
 - WebAssembly forgets what memory is called. That is fine to travel with, and bad to tune with.
 - Writing the same compiler twice finds mistakes in the first one: the Python parser fell over a `{` without a `}`.
-- When files run together, a function can run in three ways: alone, in its own turn, or asked by somebody else about how it was. The first compiler copies its tree for that. The one in tiny has
+- When files run together, a function can run in three ways: alone, in its own turn, or asked by somebody else about how it was. The first compiler copies its tree for that. The one in Plexi has
   no tree, so it reads the same words again with one number changed. That was less work, and it was right the first time.
 - Who has to be copied is only known after everything was read. So a program with `together` is compiled twice: once to find out, and once to keep. Simple, and it costs less than a second.
 - A whole game is a better test than twenty small ones. The cellar found three things that no small program had asked for: an empty `hero` as a value, `bool(true)` in memory, and the names of types for C.

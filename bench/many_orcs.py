@@ -68,8 +68,8 @@ def step_time(each, extra=()):
         return done.stdout.split()
 
 
-WAYS = {"tiny picks": [], "one core": ["-DTINY_THREADS=0"], "without near": ["-DTINY_NEAR=0"], "without names": ["-DTINY_NAMES=0"],
-        "without both": ["-DTINY_NEAR=0", "-DTINY_NAMES=0"]}
+WAYS = {"plexi picks": [], "one core": ["-DPLEXI_THREADS=0"], "without near": ["-DPLEXI_NEAR=0"], "without names": ["-DPLEXI_NAMES=0"],
+        "without both": ["-DPLEXI_NEAR=0", "-DPLEXI_NAMES=0"]}
 print("Microseconds for one step" + "".join(f"{way:>15}" for way in WAYS))
 for each in (20, 100, 540, 1600):
     results = [step_time(each, extra) for extra in WAYS.values()]

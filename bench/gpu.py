@@ -1,4 +1,4 @@
-"""python3 bench/gpu.py     one core, all cores, or the GPU: which is fastest for what? And does tiny pick that one?
+"""python3 bench/gpu.py     one core, all cores, or the GPU: which is fastest for what? And does plexi pick that one?
 
 The same program every time, and it has to give the same bits every time."""
 import subprocess
@@ -45,12 +45,12 @@ int main(void) {
     printf("%.1f %08x %d\n", took[STEPS / 3 + (STEPS - STEPS / 3) / 2], sum, (int)gpu_trips_);
 }
 """
-WAYS = (["-DTINY_GPU=0", "-DTINY_THREADS=0"], ["-DTINY_GPU=0"], ["-DTINY_GPU=1"], [])
+WAYS = (["-DPLEXI_GPU=0", "-DPLEXI_THREADS=0"], ["-DPLEXI_GPU=0"], ["-DPLEXI_GPU=1"], [])
 
 
 def main():
     good = True
-    print(f"Microseconds for one step, the middle one of many.\n{'':<26}{'items':>10}{'one core':>12}{'all cores':>12}{'GPU':>12}{'tiny picks':>12}")
+    print(f"Microseconds for one step, the middle one of many.\n{'':<26}{'items':>10}{'one core':>12}{'all cores':>12}{'GPU':>12}{'plexi picks':>12}")
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         (folder / "main.c").write_text(MAIN)
@@ -66,7 +66,7 @@ def main():
                                     "-o", str(folder / "run")], check=True)
                     done = subprocess.run([folder / "run"], check=True, capture_output=True, text=True)
                     found.append(done.stdout.split()[:2])
-                    if done.stderr or (way == ["-DTINY_GPU=1"] and done.stdout.split()[2] == "0"):
+                    if done.stderr or (way == ["-DPLEXI_GPU=1"] and done.stdout.split()[2] == "0"):
                         sys.exit(f"the GPU did not do this: {done.stderr}")
                 same = len({bits for _, bits in found}) == 1
                 good = good and same

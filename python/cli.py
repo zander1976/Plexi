@@ -1,27 +1,27 @@
-"""tiny: a small language for games
+"""plexi: a small language for games
 
-  ./tiny new mygame                  a new game, that works right away
-  ./tiny play examples/keg           play it, and change it while you play
-  ./tiny release examples/keg        a folder to give away
-  ./tiny web examples/jam            one web page with everything in it
+  ./plexi new mygame                  a new game, that works right away
+  ./plexi play examples/keg           play it, and change it while you play
+  ./plexi release examples/keg        a folder to give away
+  ./plexi web examples/jam            one web page with everything in it
 
-  ./tiny record GAME my.tape         play, and keep all that comes in
-  ./tiny watch GAME my.tape          the same again
-  ./tiny replay GAME my.tape         the same without a window: is everything still the same?
+  ./plexi record GAME my.tape         play, and keep all that comes in
+  ./plexi watch GAME my.tape          the same again
+  ./plexi replay GAME my.tape         the same without a window: is everything still the same?
 
-  ./tiny add GAME PACKAGE [VERSION]  use a package, from this folder, another one, or git
-  ./tiny get GAME                    bring back exactly the packages in packages/lock.toml
-  ./tiny update GAME                 take the newest of what came from git
-  ./tiny packages                    what comes with tiny
-  ./tiny check GAME                  is it right? Nothing is built
-  ./tiny layout FILE                 where everything is in memory
-  ./tiny contract GAME               what is between the files, on one page
-  ./tiny prove GAME                  do functions keep what they promise?
-  ./tiny report GAME                 where the time goes, on your processor
+  ./plexi add GAME PACKAGE [VERSION]  use a package, from this folder, another one, or git
+  ./plexi get GAME                    bring back exactly the packages in packages/lock.toml
+  ./plexi update GAME                 take the newest of what came from git
+  ./plexi packages                    what comes with plexi
+  ./plexi check GAME                  is it right? Nothing is built
+  ./plexi layout FILE                 where everything is in memory
+  ./plexi contract GAME               what is between the files, on one page
+  ./plexi prove GAME                  do functions keep what they promise?
+  ./plexi report GAME                 where the time goes, on your processor
 
-  ./tiny vm PROGRAM "go()"           run it on the slow machine, that shows what every line waits for
-  ./tiny selfhost                    the compiler that is written in tiny compiles itself
-  ./tiny test                        the quick tests. ./tiny test all, ./tiny test timing, or ./tiny test NAME
+  ./plexi vm PROGRAM "go()"           run it on the slow machine, that shows what every line waits for
+  ./plexi selfhost                    the compiler that is written in plexi compiles itself
+  ./plexi test                        the quick tests. ./plexi test all, ./plexi test timing, or ./plexi test NAME
 
 Also there: choices contest evolve improve lessons machine measure read package. With only a name they say how they work.
 """
@@ -81,8 +81,8 @@ def new(name):
         print(f"{folder} is there already")
         return 1
     folder.mkdir(parents=True)
-    (folder / "main.tiny").write_text(START.replace("NAME", folder.name))
-    print(f"Made {folder}/main.tiny. Now: ./tiny play {folder}")
+    (folder / "main.plexi").write_text(START.replace("NAME", folder.name))
+    print(f"Made {folder}/main.plexi. Now: ./plexi play {folder}")
     return 0
 
 
@@ -91,7 +91,7 @@ def check(path):
     try:
         understand(read_files(Path(path)))
     except CompileError as error:
-        print(f"{error.file or 'main'}.tiny, line {error.line}: {error.message}")
+        print(f"{error.file or 'main'}.plexi, line {error.line}: {error.message}")
         return 1
     print("Nothing is wrong.")
     return 0

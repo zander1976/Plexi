@@ -38,11 +38,11 @@ much better.
 
 **Take this to C:** a pointer is a trip, and a pointer to a pointer is two trips that cannot go together. A number in an array says the same as a pointer.
 
-## In tiny
+## In Plexi
 
 There are no pointers. A thing has a number that never changes, and memory says that it can be found by that.
 
-```tiny
+```plexi
 layout gnome {
     int number
     int target                          // the number of another one

@@ -1,4 +1,4 @@
-# tiny, in two pages
+# Plexi, in two pages
 
 *A draft. Nothing here has been sent to anybody.*
 

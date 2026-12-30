@@ -1,4 +1,4 @@
-"""./tiny test improve     whoever writes a way, it is judged the same, and cheating does not help"""
+"""./plexi test improve     whoever writes a way, it is judged the same, and cheating does not help"""
 import os
 import shutil
 import tempfile
@@ -32,7 +32,7 @@ class Improve(unittest.TestCase):
 
     def judge(self, name, size, *ways):
         for way in ways:
-            shutil.copy(HERE / f"contest/ways/{name}/{way}.tiny", self.folder)
+            shutil.copy(HERE / f"contest/ways/{name}/{way}.plexi", self.folder)
         return Judge(name, size, say=self.said.append, folder=self.folder)
 
     said = []
@@ -51,11 +51,11 @@ class Improve(unittest.TestCase):
     def test_keeps_what_is_faster(self):
         judge = self.judge("sort", 3000)
         self.assertTrue(judge.judge("bubble", BUBBLE)[0])                       # the first one that is right
-        quick = (HERE / "contest/ways/sort/one_read.tiny").read_text()
+        quick = (HERE / "contest/ways/sort/one_read.plexi").read_text()
         is_kept, words = judge.judge("bubble", quick, "reads it once")          # that name is taken
         self.assertTrue(is_kept, words)
         self.assertFalse(judge.judge("slow", BUBBLE)[0])
-        self.assertEqual({p.name for p in self.folder.glob("*.tiny")}, {"bubble.tiny", "bubble2.tiny"})
+        self.assertEqual({p.name for p in self.folder.glob("*.plexi")}, {"bubble.plexi", "bubble2.plexi"})
         diary = (self.folder / "DIARY.md").read_text()
         self.assertEqual((diary.count("- **"), diary.count("**: kept."), diary.count("not kept.")), (3, 2, 1))
         self.assertIn("reads it once", judge.brief())
@@ -66,7 +66,7 @@ class Improve(unittest.TestCase):
         judge.judge("bubble", BUBBLE)
         script = self.folder / "answer.py"
         script.write_text("import sys\nbrief = sys.stdin.read()\nassert 'What it waits for' in brief and 'bubble' in brief\n"
-                          f"print('I count.\\n```tiny\\n' + open({str(HERE / 'contest/ways/sort/one_read.tiny')!r}).read() + '```\\nDone')")
+                          f"print('I count.\\n```plexi\\n' + open({str(HERE / 'contest/ways/sort/one_read.plexi')!r}).read() + '```\\nDone')")
         judge.ask(f"python3 {script}", 1)
         self.assertRegex(self.said[-1], r"^round 1: kept\. any ")
         self.assertIn("The idea: I count.", judge.diary.read_text())

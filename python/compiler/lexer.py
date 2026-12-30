@@ -1,4 +1,4 @@
-"""Step 1: text in, list of tokens out. examples/lexer.tiny does the same job in tiny itself."""
+"""Step 1: text in, list of tokens out. examples/lexer.plexi does the same job in plexi itself."""
 import re
 from dataclasses import dataclass
 

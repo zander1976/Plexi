@@ -1,11 +1,11 @@
 
 /* Finds items by name, which is up to three ints that are in the item itself. The answer is exactly the same as
- * looking at all of them in order, and TINY_NAMES=0 does that.
+ * looking at all of them in order, and PLEXI_NAMES=0 does that.
  *
  * Every item is in a chain with those that have the same number after mixing, in order. Whoever looks still has
  * to compare, because different names can end up in the same chain. */
-#ifndef TINY_NAMES
-#define TINY_NAMES 1
+#ifndef PLEXI_NAMES
+#define PLEXI_NAMES 1
 #endif
 
 typedef struct {
@@ -44,7 +44,7 @@ MAYBE static inline void named_one_more_(names_ *names, int32_t row, uint32_t mi
 
 MAYBE static void names_ready_(names_ *names, int32_t count, int32_t room, uint32_t (*mixed)(int32_t row), uint8_t *notes)
 {
-    if (!TINY_NAMES || (names->fresh && names->count == count)) {
+    if (!PLEXI_NAMES || (names->fresh && names->count == count)) {
         return;
     }
     if (!names->first) {
@@ -66,10 +66,10 @@ MAYBE static void names_ready_(names_ *names, int32_t count, int32_t room, uint3
 
 MAYBE static inline int32_t first_named_(const names_ *names, int32_t count, uint32_t mixed)
 {
-    return !TINY_NAMES ? (count > 0 ? 0 : -1) : names->first[mixed & (uint32_t)(names->buckets - 1)];
+    return !PLEXI_NAMES ? (count > 0 ? 0 : -1) : names->first[mixed & (uint32_t)(names->buckets - 1)];
 }
 
 MAYBE static inline int32_t next_named_(const names_ *names, int32_t count, int32_t row)
 {
-    return !TINY_NAMES ? (row + 1 < count ? row + 1 : -1) : names->next[row];
+    return !PLEXI_NAMES ? (row + 1 < count ? row + 1 : -1) : names->next[row];
 }

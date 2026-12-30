@@ -54,7 +54,7 @@ def program(count):
 
 def main():
     print(f"{FILES} files together. Microseconds per step, best of 15.")
-    print(f"{'things':>10}{'no threads':>12}{'always':>10}{'tiny picks':>12}{'speedup':>10}")
+    print(f"{'things':>10}{'no threads':>12}{'always':>10}{'plexi picks':>12}{'speedup':>10}")
     good = True
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
@@ -64,7 +64,7 @@ def main():
             (folder / "herd.h").write_text(header)
             (folder / "herd.c").write_text(source)
             results = []
-            for extra in (["-DTINY_THREADS=0"], ["-DTINY_THREADS=1"], []):
+            for extra in (["-DPLEXI_THREADS=0"], ["-DPLEXI_THREADS=1"], []):
                 subprocess.run(["cc", "-std=gnu11", "-O3", "-ffp-contract=off", "-fwrapv", "-pthread", *extra,
                                 f"-I{folder}", str(folder / "herd.c"), str(folder / "main.c"), "-o",
                                 str(folder / "run")], check=True)

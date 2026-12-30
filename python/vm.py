@@ -1,6 +1,6 @@
-"""The slow machine: runs tiny one small step at a time, and shows every fetch. For you, and for an AI that wants to know why.
+"""The slow machine: runs plexi one small step at a time, and shows every fetch. For you, and for an AI that wants to know why.
 
-./tiny vm PROGRAM "fill(0, 1)" "sort()"          run these functions, one after the other, and tell what the last one did
+./plexi vm PROGRAM "fill(0, 1)" "sort()"          run these functions, one after the other, and tell what the last one did
     --text                  only show the program in our language in the middle. That can be changed, and vm.py runs FILE.middle too
     --cores 6               pretend that each row of an `each` may be done by one of this many cores
     --gpu                   pretend that what can go to the GPU goes there
@@ -11,7 +11,7 @@
     --save                  let it write files. Without this it only says that it did
     --json                  the same, for a program that reads it
 
-PROGRAM is a .tiny file, a folder with a game, or a .middle file.
+PROGRAM is a .plexi file, a folder with a game, or a .middle file.
 """
 import ctypes as c
 import hashlib
@@ -459,7 +459,7 @@ class Machine:
 
     def where(self, at=None, line=None):
         file, number = self.where_of[self.steps[self.m.at if at is None else at][5]]
-        return f"line {number}" if file == "main" else f"{file}.tiny, line {number}"
+        return f"line {number}" if file == "main" else f"{file}.plexi, line {number}"
 
     def message(self):
         """The same words as the program in C."""
@@ -626,7 +626,7 @@ def told(machine, name, most=12):
     whole = max(1, sum(r["time"] for r in s["lines"]))
     out += ["", f"{'what takes the time':<62}{'time':>6}  because of"]
     for r in s["lines"][:most]:
-        place = f"{r['file']}:{r['line']}" if r["line"] else "made by tiny"
+        place = f"{r['file']}:{r['line']}" if r["line"] else "made by plexi"
         why = [(r["for_far"], "memory"), (r["for_near"], "the big cache"), (r["for_guess"], "wrong guesses"), (r["for_write"], "a number that was still being written")]
         why = [(t, w) for t, w in why + [(r["time"] - sum(t for t, _ in why), "work")] if t > r["time"] * 0.1]
         out.append(f"{place + '  ' + source_line(machine.sources, r['file'], r['line']):<62.60}{r['time'] / whole:>6.1%}  "
@@ -688,7 +688,7 @@ def main():
             options["pack"][name] = how
         elif word == "--stop":
             file, line = args.pop(0).split(":")
-            options["stop"] = file.removesuffix(".tiny"), int(line)
+            options["stop"] = file.removesuffix(".plexi"), int(line)
         elif word == "--beside":
             options["beside"], args = args, []
         else:

@@ -16278,7 +16278,7 @@ def compile "compile" (from.start from.count into.start into.count) -> () in mai
     %84 = get files.length file
     call say_part %83 %84
   @4568
-    %85 %86 = words ".tiny, "
+    %85 %86 = words ".plexi, "
     call say %85 %86
   @4569
     L34:
@@ -16344,7 +16344,7 @@ def say_trouble "say_trouble" () -> () in main
 
 def start "start" () -> () in main
   @4587
-    %1 %2 = words "program.tiny"
+    %1 %2 = words "program.plexi"
     %3 %4 = words "program.middle"
     call compile %1 %2 %3 %4
     ret

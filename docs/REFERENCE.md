@@ -5,53 +5,53 @@
 A first version of the language, to test one idea: code says *what*, the memory
 declaration says *where*, and changing *where* cannot change the answer.
 
-    ./tiny play examples/swarm.tiny    play a small game
-    ./tiny play examples/orcs          orcs drink and go crazy, gnomes build things that explode
-    ./tiny play examples/keg           keep orcs away from the beer, and paint your own maps
-    ./tiny play examples/village       gnomes chop trees and build a village in real 3D, and orcs come
-    ./tiny play examples/duel          start it twice: two gnomes, two players, one network
-    ./tiny play examples/learn         a small network learns to paint a gnome, while you watch
-    ./tiny play examples/jam           cars, and three of the same drive away
-    ./tiny play examples/writer        a small language model learns to write tiny, and you look in its head
-    ./tiny play examples/galaxy        twenty thousand stars that all pull each other, on the GPU
-    ./tiny play examples/fireflies     six thousand of them, all following each other
-    ./tiny play examples/crates        ten thousand crates, a plough, and space to blast them
-    ./tiny play examples/pong          play pong, with crates and levels, in nine small files
-    ./tiny play examples/pong.tiny     an earlier pong, all in one file
-    ./tiny layout examples/enemy.tiny    write C to build/ and print the memory layout
-    ./tiny measure                     compare with handwritten C, 10,000 enemies
-    ./tiny measure 1000000             the same with a million
-    ./tiny test tutorial               is everything in TUTORIAL.md true?
-    ./tiny test language               check the language rules
-    ./tiny test lexer                  compare the lexer written in tiny with the Python one
-    ./tiny prove examples/crates       do functions keep what they promise, whatever goes in?
-    ./tiny lessons                     how a computer really works: guess, measure, and why
-    ./tiny read examples/meadow 60     a game as a story, and play it by writing moves
-    ./tiny contract examples/village   what is between the files, on one page
-    ./tiny machine examples/village    what goes to the system, and the instructions for each line
-    ./tiny test prove                  does the prover calculate like the real program?
-    ./tiny report examples/crates      where does the time go, and why?
-    ./tiny test report                 does the report count what really happens?
-    ./tiny contest sort                programs that write themselves compete under one contract. Also: way, pull
-    ./tiny contest team                three jobs at the same moment: which ways work well together?
-    ./tiny test contest                does every one of them keep the contract?
-    ./tiny test writer                 does the language model learn the right thing?
+    ./plexi play examples/swarm.plexi    play a small game
+    ./plexi play examples/orcs          orcs drink and go crazy, gnomes build things that explode
+    ./plexi play examples/keg           keep orcs away from the beer, and paint your own maps
+    ./plexi play examples/village       gnomes chop trees and build a village in real 3D, and orcs come
+    ./plexi play examples/duel          start it twice: two gnomes, two players, one network
+    ./plexi play examples/learn         a small network learns to paint a gnome, while you watch
+    ./plexi play examples/jam           cars, and three of the same drive away
+    ./plexi play examples/writer        a small language model learns to write plexi, and you look in its head
+    ./plexi play examples/galaxy        twenty thousand stars that all pull each other, on the GPU
+    ./plexi play examples/fireflies     six thousand of them, all following each other
+    ./plexi play examples/crates        ten thousand crates, a plough, and space to blast them
+    ./plexi play examples/pong          play pong, with crates and levels, in nine small files
+    ./plexi play examples/pong.plexi     an earlier pong, all in one file
+    ./plexi layout examples/enemy.plexi    write C to build/ and print the memory layout
+    ./plexi measure                     compare with handwritten C, 10,000 enemies
+    ./plexi measure 1000000             the same with a million
+    ./plexi test tutorial               is everything in TUTORIAL.md true?
+    ./plexi test language               check the language rules
+    ./plexi test lexer                  compare the lexer written in plexi with the Python one
+    ./plexi prove examples/crates       do functions keep what they promise, whatever goes in?
+    ./plexi lessons                     how a computer really works: guess, measure, and why
+    ./plexi read examples/meadow 60     a game as a story, and play it by writing moves
+    ./plexi contract examples/village   what is between the files, on one page
+    ./plexi machine examples/village    what goes to the system, and the instructions for each line
+    ./plexi test prove                  does the prover calculate like the real program?
+    ./plexi report examples/crates      where does the time go, and why?
+    ./plexi test report                 does the report count what really happens?
+    ./plexi contest sort                programs that write themselves compete under one contract. Also: way, pull
+    ./plexi contest team                three jobs at the same moment: which ways work well together?
+    ./plexi test contest                does every one of them keep the contract?
+    ./plexi test writer                 does the language model learn the right thing?
     python3 bench/gpu.py                   one core, all cores or the GPU: which is fastest for what?
-    ./tiny test gpu                    does the GPU give the same bits as the cores?
+    ./plexi test gpu                    does the GPU give the same bits as the cores?
     python3 bench/threads.py               see when running files at the same time helps
     python3 bench/crates.py                how fast a heap of crates moves, next to handwritten C
-    ./tiny test live                   change a game while it runs, and break it on purpose
-    ./tiny web examples/jam            make one web page of a game, for phones, friends and cars
-    ./tiny test web                    the game on that page is the same, to the last bit
-    ./tiny evolve packages/crowd/example   find what fits a game best
-    ./tiny package                     add packages, and see if they do what they say
-    ./tiny test evolve                 finding the best never changes the game
-    ./tiny test package                wrong ways are found
-    ./tiny test game                   the games play out the same in both packings
+    ./plexi test live                   change a game while it runs, and break it on purpose
+    ./plexi web examples/jam            make one web page of a game, for phones, friends and cars
+    ./plexi test web                    the game on that page is the same, to the last bit
+    ./plexi evolve packages/crowd/example   find what fits a game best
+    ./plexi package                     add packages, and see if they do what they say
+    ./plexi test evolve                 finding the best never changes the game
+    ./plexi test package                wrong ways are found
+    ./plexi test game                   the games play out the same in both packings
 
 Needs Python 3 and gcc or clang, on Linux or macOS. Proofs need z3, see `python/prove.py`. The older games need SDL2. Village, keg, jam, orcs, fireflies and learn need nothing else on a Mac, and elsewhere raylib. `python/measure.py` also counts cache
-misses if valgrind is installed. `SELFHOST.md` tells how far tiny in tiny is: compiler, slow machine
-and WebAssembly writer are all in tiny and make themselves. The C writer also makes one whole game, `examples/cellar`.
+misses if valgrind is installed. `SELFHOST.md` tells how far Plexi in Plexi is: compiler, slow machine
+and WebAssembly writer are all in Plexi and make themselves. The C writer also makes one whole game, `examples/cellar`.
 `TUTORIAL.md` explains the language from the beginning, and `python/tests/test_tutorial.py` checks every example in it.
 `LEARNED.md` is what building games taught us, and what hurts most.
 
@@ -84,8 +84,8 @@ What it is, what it is meant for, and what you can take with you to any other la
 
 ## Change a game while you play it
 
-    ./tiny play examples/crates            play, and edit the files meanwhile
-    ./tiny play examples/crates release    the fastest version, in build/release, to keep or give away
+    ./plexi play examples/crates            play, and edit the files meanwhile
+    ./plexi play examples/crates release    the fastest version, in build/release, to keep or give away
 
 Save a file and the game goes on with it after about 0.2 seconds. That is a quick build. A good one takes
 over a moment later. Nothing is interpreted, and both give exactly the same answers.
@@ -104,7 +104,7 @@ A game never calls the screen or keyboard. It owns `controls`, `boxes` and `scor
 `start()` and `update(float dt)`. `host/sdl.c` fills `controls` before each update and draws `boxes`
 after it. So a game can run without a window, and a test can replay it exactly.
 
-Things tell each other what happened by leaving messages in memory. In `pong.tiny`, physics moves every
+Things tell each other what happened by leaving messages in memory. In `pong.plexi`, physics moves every
 body and writes `touches`: who I am, who I met, what it does to me. Then each rule goes through `touches`
 and reacts to what it cares about. A new rule never means changing physics or another rule.
 
@@ -120,7 +120,7 @@ programs that need them. `bench/` holds the handwritten C.
 
 ## More than one file
 
-A program is one file, or a folder with a `main.tiny`. `examples/pong` shows how it is meant to be used.
+A program is one file, or a folder with a `main.plexi`. `examples/pong` shows how it is meant to be used.
 
 - Memory and functions belong to their file. From another file, write `physics.touches`.
 - Everyone can read memory. Only the file it belongs to can change it.
@@ -173,14 +173,14 @@ A file can only announce things in its own turn. There is one exception: main ca
 
 ## Keep everything on a tape
 
-    ./tiny play examples/keg record my.tape         play, and keep everything that comes in
-    ./tiny play examples/keg watch my.tape          the same again
-    ./tiny play examples/keg replay my.tape         the same without a window, as fast as it can
+    ./plexi play examples/keg record my.tape         play, and keep everything that comes in
+    ./plexi play examples/keg watch my.tape          the same again
+    ./plexi play examples/keg replay my.tape         the same without a window, as fast as it can
 
     a frame takes 63.46 microseconds, 64.58 on average, and 1 in 100 takes more than 119.92
     tape: 1201 frames, all the same
 
-A game does not have to do anything for this. A program in tiny has only a few doors: what is `outside`, files, the buttons and how long a frame took. The compiler knows all of them, so
+A game does not have to do anything for this. A program in Plexi has only a few doors: what is `outside`, files, the buttons and how long a frame took. The compiler knows all of them, so
 it can write down every answer. Give the same answers again, and the same things happen, to the last bit, also with many cores and the GPU.
 
 - Change the program, and play the tape again: `different from frame 812 on: orcs`. So you can make something faster and *know* that it still does the same, in a game that somebody really played.
@@ -194,7 +194,7 @@ it can write down every answer. Give the same answers again, and the same things
     use duet                                            // examples/duel has all of it, in three small files
 
 `packages/net` sends small messages to one other computer. `packages/duet` makes a game for two of that: both run the whole game, and only tell each other which buttons they press. That works because
-tiny gives the same answer to the same question everywhere. The tape works with it too, so you can play a game for two again, alone.
+Plexi gives the same answer to the same question everywhere. The tape works with it too, so you can play a game for two again, alone.
 It was tried with two programs on one Mac, over a line that lost one in three messages. Two different computers were not tried yet. Nothing is secret, and there is no way through a router.
 
 ## Stories
@@ -253,7 +253,7 @@ A `mat4` says where something is and how it stands. It has four columns, and eac
 a place, use `vec3(m * vec4(v, 0))`. A `vec4` has x, y, z and w. The fourth row (`m.3.3`, or `m.place_w`) is only there for a lens.
 So `m * v` with a `vec3` leaves that row out, and with a `vec4` you get everything.
 
-`use space` has what makes them: `moved`, `turned`, `sized`, `facing`, `seen_from`, `lens` and `undone`, all written in tiny. Turns are
+`use space` has what makes them: `moved`, `turned`, `sized`, `facing`, `seen_from`, `lens` and `undone`, all written in Plexi. Turns are
 whole turns, so 0.25 is a quarter. Its sine is its own, because the one of the computer is not the same everywhere.
 
     arm = body * space.moved(shoulder) * space.turned(sideways, swing)
@@ -264,7 +264,7 @@ In `examples/village` everything is a block with one `mat4`. If a gnome turns, h
 
 ## On a web page
 
-`./tiny web examples/jam` makes `build/web/jam.html`: one file with the game, its pictures and its sounds. It needs no
+`./plexi web examples/jam` makes `build/web/jam.html`: one file with the game, its pictures and its sounds. It needs no
 server. `serve` shows it to everything on your network. It is the same game to the last bit, only on one core. What it asks
 from the page is in `host/web/web.c`, and that is six small functions. A package works there if it has a `web` file.
 
@@ -297,7 +297,7 @@ All of them do this at once, on as many cores as help. Inside, a bare name is a 
 - It can only use functions with `->`. So everything that changes is visible right there.
 
 `near by place` says where a thing is, so `nearest to` does not have to look at everyone. `near by place and kind` also finds
-what is rare without looking everywhere. Both only change how long it takes (`-DTINY_NEAR=0` looks at all). In a frame with
+what is rare without looking everywhere. Both only change how long it takes (`-DPLEXI_NEAR=0` looks at all). In a frame with
 6,000 fireflies that all look for each other, this took 45 ms for looking at all on one core, and takes 0.22 ms now.
 
 ## On the GPU
@@ -307,15 +307,15 @@ memory { all = 20000 star, packed by field, on gpu }
 ```
 
 That is all. `each`, and a change of a whole group like `all.place = all.place + all.speed * step`, already say that every item can go at once, and
-that is what a GPU does. The code stays the same, and so does the answer, to the last bit. So tiny can try the cores and the GPU while the
+that is what a GPU does. The code stays the same, and so does the answer, to the last bit. So Plexi can try the cores and the GPU while the
 game runs, and let the fastest do it. It looks again now and then.
 
 - A trip to the GPU takes about 0.1 ms, however small the work is. So few things, or simple things, stay on the cores.
 - Changes that come right behind each other go in one trip, also in a `count`. If one of them goes wrong, those before it have happened, and the cores go on from there.
-- `tiny.py` tells which lines may go, and why others stay: sending, adding, putting in order, text, and what touches what are for the cores.
+- `./plexi layout` tells which lines may go, and why others stay: sending, adding, putting in order, text, and what touches what are for the cores.
 - If something is wrong (an item that is not there, a broken promise), the GPU changes nothing. The cores do it again and tell you.
 - Numbers closer to 0 than 1.2e-38 are 0 in a program with memory `on gpu`, on the cores too, because a GPU has none of those. In a web page they are still there.
-- `-DTINY_GPU=0` never uses it, `-DTINY_GPU=1` always. It needs a Mac. Everywhere else the cores do it.
+- `-DPLEXI_GPU=0` never uses it, `-DPLEXI_GPU=1` always. It needs a Mac. Everywhere else the cores do it.
 - `python/report.py`, `python/machine.py` and `python/evolve.py` only look at the cores for now.
 
 One step on an M4 Max, in milliseconds (`bench/gpu.py`, and `examples/galaxy`):
@@ -341,7 +341,7 @@ One step on an M4 Max, in milliseconds (`bench/gpu.py`, and `examples/galaxy`):
   times itself and only uses threads if they can save more than 50 microseconds.
 - What you know about others is one step old. Say what must change (`push`), not what it must become.
   Setting the speed of a ball to what it was a step ago would undo a bounce.
-- Memory that is read by one file while its owner changes it is copied first. `tiny.py` lists what.
+- Memory that is read by one file while its owner changes it is copied first. `./plexi layout` lists what.
 
 ## Many cores in one file
 
@@ -376,7 +376,7 @@ Or go through the pairs, one after another. Each pair comes once, the one earlie
 - One huge thing among many small ones is fine, like a wall. Many different sizes work, but slower.
 
 On an M4 Max, one step of 10,000 crates in a heap takes 1.4 ms on one core and about 0.7 to 1.1 ms on all.
-Handwritten C on one core takes 0.6 ms, because it works out each pair once. With 100,000 crates tiny takes
+Handwritten C on one core takes 0.6 ms, because it works out each pair once. With 100,000 crates Plexi takes
 4.4 ms and that C 6.6 ms.
 
 ## Names that last
@@ -397,12 +397,12 @@ remove bodies named it.kind, it.number
 A name is one, two or three ints. After `named` comes your own value, never a field of what you look for. A `where` can
 still follow. If two things have the same name, `find` takes the first one, and the other two take all.
 
-It gives exactly what looking at all of them in order gives (`-DTINY_NAMES=0` does that, and the tests compare), only
+It gives exactly what looking at all of them in order gives (`-DPLEXI_NAMES=0` does that, and the tests compare), only
 sooner. `python3 bench/many_orcs.py` shows how much that and `near by` help, see below.
 
 ## Outside
 
-`tiny` cannot do everything, and C can. Say what is there, and what it is called:
+`plexi` cannot do everything, and C can. Say what is there, and what it is called:
 
 ```
 outside raylib {
@@ -417,7 +417,7 @@ disagree, it does not build. `package.toml` says which C files belong to it and 
 
 - C can do anything, so nothing that we promise holds there. That is why a function with `->` cannot go outside, and
   nothing that runs `together` can. Remember what has to happen, and do it when the world stands still. See
-  `examples/orcs/sounds.tiny`.
+  `examples/orcs/sounds.plexi`.
 - Outside understands int, float, bool, vec3, vec4, mat4 and text. Text can be a `part` of memory, and C gets a copy.
 - `def quads(many quad all)` gives C a whole group with one call: `raylib.quads(screen.pieces)`. In C that is a pointer and a
   count, and nothing is copied. The group must be packed by item.
@@ -426,9 +426,9 @@ disagree, it does not build. `package.toml` says which C files belong to it and 
 - The package raylib has no opening or loading: say what you want to see and hear each frame. So it also works when
   the game changes while you play.
 - On a Mac, `packages/raylib/mac.m` does the same work with Metal, and nothing has to be installed. No game knows the difference, and
-  a rehearsal has the same checksum. `TINY_RAYLIB=1 ./tiny play ...` still uses raylib. A package can have more ways like that:
+  a rehearsal has the same checksum. `PLEXI_RAYLIB=1 ./plexi play ...` still uses raylib. A package can have more ways like that:
   `code`, `mac`, `silent` and `web` in its `package.toml`.
-- `TINY_SILENT=1 ./tiny play ...` uses the silent version of a package, without a window. Tests do that too.
+- `PLEXI_SILENT=1 ./plexi play ...` uses the silent version of a package, without a window. Tests do that too.
 
 ## A function for a whole group
 
@@ -446,24 +446,24 @@ It was compared with Python for groups of 3 to 5,000. `packages/numbers` has pow
 
 ## Packages, and more than one way to do something
 
-    ./tiny packages                                 what comes with tiny
-    ./tiny get mygame                               bring back exactly what is in packages/lock.toml
-    ./tiny update mygame                            the newest of what came from git
+    ./plexi packages                                 what comes with plexi
+    ./plexi get mygame                               bring back exactly what is in packages/lock.toml
+    ./plexi update mygame                            the newest of what came from git
 
-    ./tiny package add examples/mygame https://somewhere/dice.git v1.2
-    ./tiny package look packages/crowd
-    ./tiny package try packages/crowd
+    ./plexi package add examples/mygame https://somewhere/dice.git v1.2
+    ./plexi package look packages/crowd
+    ./plexi package try packages/crowd
 
-A package is a folder with one `.tiny` file. It comes from a folder or from git, at one exact commit, and
-`packages/lock.toml` in the game remembers which. There is no website that knows them all. Because `tiny` has no other way
+A package is a folder with one `.plexi` file. It comes from a folder or from git, at one exact commit, and
+`packages/lock.toml` in the game remembers which. There is no website that knows them all. Because `plexi` has no other way
 out than `load`, `save` and `outside`, `look` can say what a package can reach before you use it: "reads files", "runs C
 code", or nothing at all. C code can do anything, so only add that from people you trust.
 
-A package can be a contract. `crowd.tiny` finds the closest one of a kind by looking at everyone, so anyone can see it is
-right. The files in `ways` do the same, smarter. `trial.tiny` gives them all a hard time, and every answer must be the
+A package can be a contract. `crowd.plexi` finds the closest one of a kind by looking at everyone, so anyone can see it is
+right. The files in `ways` do the same, smarter. `trial.plexi` gives them all a hard time, and every answer must be the
 same to the last bit. So any way can be used in any game, and it does not matter who wrote it, a person or an LLM.
 
-`./tiny evolve GAME` then finds what fits a game: the way of each package, how memory is packed, how many cores, and
+`./plexi evolve GAME` then finds what fits a game: the way of each package, how memory is packed, how many cores, and
 more. You say what counts: `fast`, `smooth`, `battery` or `memory`. The result goes in `chosen.toml`, and never changes
 what happens in the game. In `packages/crowd/example`, a frame with
 6,000 fireflies goes from 45 ms to 1.1 ms on an M4 Max, not counting the drawing itself.
@@ -471,13 +471,13 @@ what happens in the game. In `packages/crowd/example`, a frame with
 ## Contests, and more than one way to win
 
 A contract in `contest/` says what goes in and what has to come out, and nothing about how. There are three: `sort` (the same list, in order), `way` (how many
-steps to the closest beer, for each place of a map) and `pull` (everyone pulls everyone). `./tiny contest sort` makes programs from genes, all of them
-ordinary tiny. The contract throws out what is wrong, and the good ones have children.
+steps to the closest beer, for each place of a map) and `pull` (everyone pulls everyone). `./plexi contest sort` makes programs from genes, all of them
+ordinary Plexi. The contract throws out what is wrong, and the good ones have children.
 
 There is not one winner, because "the best" depends on what you have little of: `fastest`, `least memory`, `least work` (of all cores added up, that is what
 empties a battery), `one core`, and `balanced`. For each child we first pick what counts, so good ones of every sort stay alive. Their source is in `build/contest/`.
 
-`./tiny contest team` runs all three jobs at the same moment, and looks for who fits with whom. What counts is when the last one is done. You can say what
+`./plexi contest team` runs all three jobs at the same moment, and looks for who fits with whom. What counts is when the last one is done. You can say what
 there is: `team cores 6 memory 24`, or that work counts: `team battery`. What came out is in [contest/TEAM.md](../contest/TEAM.md).
 
 - Put a file with the right `def` in `contest/ways/NAME/`, and it competes too. It does not matter who wrote it.
@@ -491,9 +491,9 @@ A clock says how long something takes. It does not say why. `python/vm.py` runs 
 every line waits for. An AI can read it too, with `--json`.
 
 ```
-./tiny vm examples/meadow "start()" "one_step()"            what takes the time in the last one, and because of what
-./tiny vm examples/meadow "start()" --text                  the program in our language in the middle. Change it, and run the .middle file
-./tiny vm contest/way.tiny "fill(0, 1)" "is_right()" --stop main:57       stop at a line, and show all names
+./plexi vm examples/meadow "start()" "one_step()"            what takes the time in the last one, and because of what
+./plexi vm examples/meadow "start()" --text                  the program in our language in the middle. Change it, and run the .middle file
+./plexi vm contest/way.plexi "fill(0, 1)" "is_right()" --stop main:57       stop at a line, and show all names
         --fetches 20        what came from far away, one by one
         --pack map by field try another packing. The answer cannot change, only the fetches
         --cores 6   --gpu   pretend
@@ -509,7 +509,7 @@ every line waits for. An AI can read it too, with `--json`.
 
 It pretends to have the caches of a fast core of an M4 Max (128 KB of its own, 16 MB for six cores), a guesser for jumps, and a clock that knows which step
 needs what. What it is good for: the flood in `python/contest.py way` seemed to wait for memory. The machine said no, it is one `when` that goes either way, and the
-core guesses wrong 380,000 times. `contest/ways/way/no_guess.tiny` leaves nothing to guess, and takes 1.2 ms instead of 2.7.
+core guesses wrong 380,000 times. `contest/ways/way/no_guess.plexi` leaves nothing to guess, and takes 1.2 ms instead of 2.7.
 
 - **The answer is exact.** Ten games give the same bits as the C, and the same words when something is wrong. Programs from genes keep their contract (`python/tests/test_vm.py`).
 - **Its clock is a guess.** For 118 programs on one core that were not used to set it: half were within 1.3 times the real time, nine of ten within 1.8, and the worst was 2.8 times off.
@@ -521,9 +521,9 @@ core guesses wrong 380,000 times. `contest/ways/way/no_guess.tiny` leaves nothin
 
 ## Somebody who keeps trying
 
-`python/improve.py` is for a person or an AI that sits with a contest for a while. `./tiny improve sort brief` prints the contract, the best way so far, what it waits for, and what was tried before.
-`./tiny improve sort judge FILE "the idea"` says if a new way is right and faster. If so it is kept in `contest/ways/`, and either way it goes in the diary next to it.
-`./tiny improve sort ask COMMAND 10` does that ten times with whatever command you give it. It sends nothing anywhere by itself.
+`python/improve.py` is for a person or an AI that sits with a contest for a while. `./plexi improve sort brief` prints the contract, the best way so far, what it waits for, and what was tried before.
+`./plexi improve sort judge FILE "the idea"` says if a new way is right and faster. If so it is kept in `contest/ways/`, and either way it goes in the diary next to it.
+`./plexi improve sort ask COMMAND 10` does that ten times with whatever command you give it. It sends nothing anywhere by itself.
 
 - What comes back is not trusted. It runs on the slow machine first, so it cannot hang the computer, touch files or ask anything outside. And it may not change the question: a sorter that
   makes all numbers 0, and also what the contract remembers, is thrown out.
@@ -558,10 +558,10 @@ file keeps it, whatever others say. That is enough for the whole game, see [PROO
 ## To write better C, too
 
 `lessons/` has seven short pages. Each has two ways in C to get the same answer. You guess which one is faster, your own computer measures it, and then the page
-says why, what to take along to C, and how tiny makes you think about it. For example: following pointers through a mixed list was more than 100 times
+says why, what to take along to C, and how Plexi makes you think about it. For example: following pointers through a mixed list was more than 100 times
 slower here than walking through an array.
 
-`python/machine.py GAME FILE:LINE` shows one line three times: in tiny, in C, and as instructions with what they mean.
+`python/machine.py GAME FILE:LINE` shows one line three times: in Plexi, in C, and as instructions with what they mean.
 
 ## When two things meet
 
@@ -574,7 +574,7 @@ in every file. Two functions can have one name if they are for different kinds o
 
 ## The report
 
-    ./tiny report examples/crates
+    ./plexi report examples/crates
 
 It is for people, and for an LLM that wants to make a game faster. It says how long a frame takes, which lines
 take that time, which memory each line really uses, and whether packing something the other way is faster.
@@ -609,7 +609,7 @@ The levels of pong are drawings in `examples/pong/levels`. For a new one, add a 
 ## How long memory lives
 
 There is no stack and no heap to think about. All memory that you name is there from the start, with a place you can look up, and so are the
-tables that `named by`, `near by` and `touching by` use. `tiny.py` prints the total. Files, sorting more than 32 things, what touches what, and
+tables that `named by`, `near by` and `touching by` use. `./plexi layout` prints the total. Files, sorting more than 32 things, what touches what, and
 messages from many cores do use the heap of C, because nobody knows how much that will be. Most of that is kept and
 used again. What can end is a
 time: a level, a menu, a step. So memory can say for how long it is.
@@ -696,6 +696,6 @@ including index checks.
 
 ## Not built yet
 
-A compiler in tiny for all of tiny: the one in `selfhost/` knows a part. Printing, recursion with a limit, and scratch memory.
+A compiler in Plexi for all of Plexi: the one in `selfhost/` knows a part. Printing, recursion with a limit, and scratch memory.
 In 3D: pictures on things, shapes from a file, smooth light and real shadows. Everything has one flat color.
 Int overflow wraps around silently.

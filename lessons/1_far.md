@@ -32,11 +32,11 @@ even fetches the next line before you ask. Jump around, and nearly every number 
 
 **Take this to C:** before you count how many steps your code takes, count how many trips.
 
-## In tiny
+## In Plexi
 
 A loop over a group goes from front to back, because that is the only way to say "all of them".
 
-```tiny
+```plexi
 memory { data = 1000 int }
 def total() -> int { return sum(data) }
 ```

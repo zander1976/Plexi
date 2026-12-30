@@ -31,11 +31,11 @@ The first way is not wrong. If you need *everything* of *one* orc, that is one t
 
 **Take this to C:** a struct is a decision about what is used together. Look at the loops first, then decide.
 
-## In tiny
+## In Plexi
 
 It is one word, and the code does not change. So you can try both and measure.
 
-```tiny
+```plexi
 layout orc {
     vec3 place
     vec3 speed

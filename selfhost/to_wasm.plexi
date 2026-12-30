@@ -1,5 +1,5 @@
 // Our language in the middle goes in, WebAssembly comes out: the bytes themselves, that a browser or any other WebAssembly machine can run.
-// It goes behind selfhost/middle.tiny.
+// It goes behind selfhost/middle.plexi.
 //
 // WebAssembly has no "go to line 7". It only has blocks that you can leave at the end, and loops that you can begin again. So first this finds out from
 // where to where each label is needed, and makes a block or a loop of that. If two would overlap, the one that begins last begins earlier.
@@ -578,7 +578,7 @@ def doublings(int number) -> int {
     return many
 }
 
-// Tiny rounds down, and a processor rounds to 0. By a number that is known and more than 0, that is quick
+// Plexi rounds down, and a processor rounds to 0. By a number that is known and more than 0, that is quick
 def divide(int o, int a) {
     by = 0
     letter = first_letter(a + 1)
@@ -687,7 +687,7 @@ def write_number(int o, int a) {
             op(178)
             op(188)
         }
-        when is_word(o, "int") {                // the nearest there is, and 0 if it is not a number: the same as in tiny
+        when is_word(o, "int") {                // the nearest there is, and 0 if it is not a number: the same as in plexi
             value(a)
             op(190)
             op(252)
@@ -1326,7 +1326,7 @@ def by_zero() {
     close_if()
 }
 
-// 1 if the answer was rounded up, and tiny always rounds down
+// 1 if the answer was rounded up, and plexi always rounds down
 def rounds_down() {
     get_local(0)
     get_local(1)
@@ -1427,8 +1427,8 @@ def write_types() {
 }
 
 def import_it(text name, int size, int type) {
-    unsigned(4)
-    say_text("tiny")
+    unsigned(5)
+    say_text("plexi")
     unsigned(size)
     say_text(name)
     op(0)

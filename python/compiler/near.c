@@ -1,12 +1,12 @@
 
-/* Finds the nearest item. The answer is exactly the same as looking at all of them in order, and TINY_NEAR=0 does that.
+/* Finds the nearest item. The answer is exactly the same as looking at all of them in order, and PLEXI_NEAR=0 does that.
  *
  * The ground (x and y) is cut in squares. Look in the own square, then in the ring around it, and stop when the next ring
  * is surely too far away. That is slow for what is rare, because it looks everywhere before it knows that something is not
  * there. So memory can also be near by a kind. Whoever shares a kind with few others is in a short list. */
 #include <math.h>
-#ifndef TINY_NEAR
-#define TINY_NEAR 1
+#ifndef PLEXI_NEAR
+#define PLEXI_NEAR 1
 #endif
 
 enum { KINDS_ = 64, SHORT_LIST_ = 100, MOST_ACROSS_ = 256 };
@@ -56,7 +56,7 @@ static void sort_rows_(int32_t *where, int32_t *rows, int32_t groups, int32_t co
 MAYBE static void near_ready_(near_by_ *near, int32_t count, int32_t room, vec3 (*place)(int32_t), int32_t (*kind)(int32_t),
                               uint8_t *memory)
 {
-    if (!TINY_NEAR || near->fresh) {
+    if (!PLEXI_NEAR || near->fresh) {
         return;
     }
     if (!near->in_cells) {
@@ -112,7 +112,7 @@ MAYBE static void near_ready_(near_by_ *near, int32_t count, int32_t room, vec3 
 MAYBE static near_walk_ near_begin_(const near_by_ *near, int32_t count, vec3 here, const int32_t *kind, float limit)
 {
     near_walk_ walk = {.near = near, .end = count, .count = count, .limit = limit};
-    if (!TINY_NEAR) {
+    if (!PLEXI_NEAR) {
         return walk;
     }
     if (kind) {

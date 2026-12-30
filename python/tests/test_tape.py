@@ -1,4 +1,4 @@
-"""./tiny test tape     what came in is kept on a tape, and with it the same game happens again, exactly"""
+"""./plexi test tape     what came in is kept on a tape, and with it the same game happens again, exactly"""
 import os
 import subprocess
 import tempfile
@@ -46,7 +46,7 @@ class Tape(unittest.TestCase):
         (self.home / "saved").mkdir()
         (dice / "package.toml").write_text('about = "luck"\nversion = "1"\n[outside.dice]\ncode = ["dice.c"]\n')
         (dice / "dice.c").write_text(DICE)
-        (dice / "dice.tiny").write_text("outside dice {\n def roll(int most) -> int\n def far(text who) -> float\n def say(int n)\n def sum(many int all) -> int\n}\n")
+        (dice / "dice.plexi").write_text("outside dice {\n def roll(int most) -> int\n def far(text who) -> float\n def say(int n)\n def sum(many int all) -> int\n}\n")
         self.tape = self.home / "tape"
         self.write()
 
@@ -54,13 +54,13 @@ class Tape(unittest.TestCase):
         self.folder.cleanup()
 
     def write(self, more="", main=MAIN):
-        (self.home / "main.tiny").write_text(main.replace("MORE", more))
-        (self.home / "others.tiny").write_text(OTHERS)
+        (self.home / "main.plexi").write_text(main.replace("MORE", more))
+        (self.home / "others.plexi").write_text(OTHERS)
 
     def record(self, frames=400, code=0):
         from compiler import read_files
         program = build(read_files(self.home), "game", self.home / "built", ["-fsanitize=address,undefined"], self.home, tapes=True)
-        done = subprocess.run([program, str(frames)], cwd=self.home, env={**os.environ, "TINY_RECORD": str(self.tape)}, capture_output=True, text=True)
+        done = subprocess.run([program, str(frames)], cwd=self.home, env={**os.environ, "PLEXI_RECORD": str(self.tape)}, capture_output=True, text=True)
         self.assertEqual(done.returncode, code, done.stderr)
         return self.tape.read_bytes()
 

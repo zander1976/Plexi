@@ -1,4 +1,4 @@
-/* Goes between the window and one game written in tiny. Built with the game by play.py, which sets GAME,
+/* Goes between the window and one game written in plexi. Built with the game by play.py, which sets GAME,
  * GAME_HEADER, GAME_KEEPS if controls has keep and back,
  * GAME_TAPES if all that comes in can be kept on a tape, see compiler/tape.c,
  * GAME_IS_PLAIN if it does not use our window (GAME_ENDS, GAME_STARTS_OVER, GAME_SCORES say what it has then), and GAME_IS_LIVE while editing. */

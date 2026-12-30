@@ -1,6 +1,6 @@
 # What is certain, and why
 
-Tests look at some cases. These are arguments about all cases. They are about the rules of tiny, as `python/compiler/checker.py` enforces them. They
+Tests look at some cases. These are arguments about all cases. They are about the rules of Plexi, as `python/compiler/checker.py` enforces them. They
 are written by hand and nobody else has checked them yet. At the end is what they do **not** cover.
 
 ## 1. `each` has one answer
@@ -48,7 +48,7 @@ what is not kept until the rest holds is known as Houdini.)
 ## 4. How deep calls go is known before the program runs
 
 No function can end up in itself. So the calls make a graph without circles, and its longest path is as deep as it gets. With that the size of the
-stack is a number too. (`tiny` does not print that number yet.)
+stack is a number too. (`plexi` does not print that number yet.)
 
 ## 5. `meets` is every pair that is near
 
@@ -60,7 +60,7 @@ pair is there once, and the order is fixed. Together with part 2: what follows f
 
 - The compiler itself, the C in `python/compiler/*.c`, and clang. For those there are tests: other orders, other packings, one core and many, `near by` against
   looking at everything, a tool that looks for races, and random programs that `python/prove.py` and the real program must agree about.
-- Another processor or another C library gives the same floats only because tiny uses nothing but `+ - * /` and `root`, and forbids clang to put two of
+- Another processor or another C library gives the same floats only because Plexi uses nothing but `+ - * /` and `root`, and forbids clang to put two of
   those in one. That is what the standard for floats says. We tried it on ARM and in a browser.
 - That a `repeat` ends. What is proven is true *if* it ends.
 - A game can stop: a full room, an index that is not there. Then nothing is wrong in memory, but the player is not happy.

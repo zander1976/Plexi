@@ -1,4 +1,4 @@
-# How tiny works
+# How Plexi works
 
 This goes from the first number to a game in 3D. You do not have to know how to program. Every example in here is really run by
 `python/tests/test_tutorial.py`, and every answer behind `//` is checked. So if this text is wrong, a test fails.
@@ -12,7 +12,7 @@ And each ends with **Take with you**: what is still true when you write C, Pytho
 
 A recipe says what goes in and what comes out. So does this:
 
-```tiny
+```plexi
 def double_of(int n) -> int { return n * 2 }
 
 def shared(int apples, int people) -> int { return apples / people }
@@ -39,7 +39,7 @@ they do something odd: there -1 / 8 is 0. Here it is -1, so a map does not have 
 
 *For answers that depend on something, and for work that is done more than once.*
 
-```tiny
+```plexi
 def bigger(int a, int b) -> int {
     out = a
     when b > a { out = b }
@@ -85,7 +85,7 @@ Should a language make you say which of the two you want? Here you do, just by t
 
 A layout says what a thing is made of. That is the same as a form with empty lines.
 
-```tiny
+```plexi
 layout gnome {
     vec3 place                                  // three numbers: x, y and z
     int  beers
@@ -125,7 +125,7 @@ is the box. It has the layouts, the memory and the functions about one subject, 
 
 Questions remember nothing. What stays is in memory, and you say what is there before anything runs:
 
-```tiny
+```plexi
 layout orc {
     int  number
     vec3 place
@@ -164,7 +164,7 @@ A function without an arrow can change memory. So you see from the outside which
 
 There is no stack and no heap to think about, and nothing to give back. (Only files, sorting many things, and lists that
 nobody knows the length of use the heap of C.) `room for 100 orc` is a row of 100 places, one after the
-other. Its address is known before the program runs. `./tiny layout GAME` prints where every byte is.
+other. Its address is known before the program runs. `./plexi layout GAME` prints where every byte is.
 
 **To think about.** You have to say how many there can be. That feels like a limit, but a computer has one too. Here you meet it as a
 clear message, and not as a game that gets slower and then stops.
@@ -177,7 +177,7 @@ clear message, and not as a game that gets slower and then stops.
 
 This is the main idea. The code says *what*. Memory says *how it is kept*, and changing that can never change an answer.
 
-```tiny
+```plexi
 layout bee {
     int   number
     vec3  place
@@ -218,7 +218,7 @@ honey_of(77)            // -1
 - `near by place` makes a map, so the closest one is found without looking at all.
 
 Take all three away, and the answers are the same. It only takes longer. That is also why a computer, or an LLM, may try what is
-fastest: it cannot break your game. `./tiny evolve GAME` does that.
+fastest: it cannot break your game. `./plexi evolve GAME` does that.
 
 **Take with you.** Memory is slow and the processor is not, so what lies next to what matters more than how clever the code is. In C, C++ or Rust, try one array for each field when a loop only looks at one of them. In Python, that is what numpy does.
 
@@ -228,7 +228,7 @@ fastest: it cannot break your game. `./tiny evolve GAME` does that.
 
 A formula in mathematics has no order. "Every bee flies a little to the closest other bee" is true for all of them at the same time.
 
-```tiny
+```plexi
 layout bee {
     int   number
     float place
@@ -264,11 +264,11 @@ Number 3 looks at number 0, and gets 0, although number 0 has moved already. In 
 everybody can only change himself. So it does not matter who is first, and it runs on all cores without a single word about that.
 
 **To think about.** Most languages begin with one thing after another, and add the rest later, with locks. What if "all at once" is the
-ordinary case, and you only say so when the order matters? In tiny those are `each` and `in order`.
+ordinary case, and you only say so when the order matters? In Plexi those are `each` and `in order`.
 
 Two lists can go along with each other. Number 1 of one comes with number 1 of the other:
 
-```tiny
+```plexi
 memory {
     prices  = 3 int
     amounts = 3 int
@@ -302,8 +302,8 @@ What if one is longer? Stopping at the end of the shortest would be easy, and it
 
 A file owns its memory. Everybody can read it, and only the owner changes it. If you want something from another file, you tell it.
 
-```tiny
-// main.tiny
+```plexi
+// main.plexi
 def step() {
     together {
         bar.update()
@@ -311,7 +311,7 @@ def step() {
     }
 }
 
-// bar.tiny
+// bar.plexi
 layout order { int beers }
 layout empty { int sold }
 
@@ -324,7 +324,7 @@ when told order as it {
 
 def update() { }
 
-// orcs.tiny
+// orcs.plexi
 memory { angry = bool }
 
 when bar announces empty as it { angry = true }
@@ -362,8 +362,8 @@ programs that own something, and messages between them. So maybe a game and an o
 
 An orc walks into a keg. Is that about orcs or about kegs? It is about both, so it goes in a third file:
 
-```tiny
-// main.tiny
+```plexi
+// main.plexi
 def start() {
     orcs.start()
     kegs.start()
@@ -374,7 +374,7 @@ def turn() {
         rules.update()
     }
 }
-// orcs.tiny
+// orcs.plexi
 layout orc { int number
     vec3 place
     int life }
@@ -384,12 +384,12 @@ memory { all = room for 10 orc, named by number }
 def start() { count i below 3 { add orc(i, vec3(as_float(i) * 10, 0, 0), 9) to all } }
 when told ouch as it { all.life = all.life - it.amount named it.number }
 def update() { }
-// kegs.tiny
+// kegs.plexi
 layout keg { vec3 place
     int beer }
 memory { all = room for 10 keg }
 def start() { add keg(vec3(11, 0, 0), 4) to all }
-// rules.tiny
+// rules.plexi
 when orcs.all as orc meets kegs.all as keg within 1.5 {
     tell orcs ouch(orc.number, strength(keg))
 }
@@ -409,7 +409,7 @@ orcs.all.0.life         // 9
 orcs.all.1.life         // 5
 ```
 
-Orcs do not know that there are kegs. Take `rules.tiny` away and both still work. `meets nearest` only gives the closest one, and a group can meet itself:
+Orcs do not know that there are kegs. Take `rules.plexi` away and both still work. `meets nearest` only gives the closest one, and a group can meet itself:
 then every pair comes once.
 
 There are two functions called `strength` here. What you give says which one is meant. That is decided before the program runs, so it costs nothing.
@@ -423,13 +423,13 @@ twice. So let the one who owns the answer decide: tell the wolf that he *can* bi
 
 *For everything that is a series of moments: opening a door, a fight between two orcs, a talk with an innkeeper.*
 
-```tiny
-// main.tiny
+```plexi
+// main.plexi
 constant step = 0.5
 
 def move() { orcs.update() }
 
-// orcs.tiny
+// orcs.plexi
 memory { mood = int }
 
 story drink(int beers) {
@@ -472,12 +472,12 @@ memory. So you can count them, find one, stop one, and save the game in the midd
 
 *For things that end: a level, a round, one step.*
 
-```tiny
-// main.tiny
+```plexi
+// main.plexi
 def step() { level.update() }
 def over() { level.over() }
 
-// level.tiny
+// level.plexi
 memory { best = int }
 
 memory level {
@@ -531,7 +531,7 @@ itself, or you could say so. That is not built yet.
 
 *For what has to be true, always. You write it once, where you can see it, and the computer watches.*
 
-```tiny
+```plexi
 def between(float x, float low, float high) -> float {
     expects low <= high
     promises result >= low and result <= high
@@ -546,19 +546,19 @@ between(5, 0, 1)        // 1
 between(-5, 0, 1)       // 0
 ```
 
-A comment can lie. This cannot: while you play, every promise is checked, and `./tiny prove` looks for a proof that no number in the
+A comment can lie. This cannot: while you play, every promise is checked, and `./plexi prove` looks for a proof that no number in the
 world can break it.
 
 A whole file can promise something too, in its contract:
 
-```tiny
-// main.tiny
+```plexi
+// main.plexi
 def start() { bank.start() }
 def turn(int amount) {
     tell bank pay(amount)
     bank.update()
 }
-// bank.tiny
+// bank.plexi
 contract {
     shows gold
     told pay
@@ -582,7 +582,7 @@ bank.gold               // 25
 ```
 
 Others can use only what it `shows`. It understands only what it says after `told`. If the code does something else, it does not compile, so a contract is never
-old. `./tiny contract GAME` prints them for all files: a whole game on one page, also if nobody wrote a contract yet.
+old. `./plexi contract GAME` prints them for all files: a whole game on one page, also if nobody wrote a contract yet.
 
 And the promise can be proven. Only `bank` can change the memory of `bank`, so nobody has to look at the rest of the game. Try it without
 `it.amount > 0`: `python/prove.py` shows a number that breaks it.
@@ -595,7 +595,7 @@ And the promise can be proven. Only `bank` can change the memory of `bank`, so n
 
 A `mat4` says where something is and how it stands. Its columns have names: `right`, `up`, `back` and `place`.
 
-```tiny
+```plexi
 use space
 
 def hand_of(vec3 body, float turns) -> vec3 {
@@ -626,13 +626,13 @@ A turn is a whole turn: 0.5 is half around. The hand comes along with the gnome,
 Nothing here is far from what the processor does. A layout is bytes after each other. A group is an array, or one array for each field.
 `each` is a loop, cut in pieces for the cores. You can look at every step:
 
-    ./tiny layout examples/village        the bytes, and the C, in build/village.c
-    ./tiny machine examples/village orcs:49     the instructions of one line, and what goes to the system
-    ./tiny report examples/crates       which line takes how long, and which memory it waits for
+    ./plexi layout examples/village        the bytes, and the C, in build/village.c
+    ./plexi machine examples/village orcs:49     the instructions of one line, and what goes to the system
+    ./plexi report examples/crates       which line takes how long, and which memory it waits for
 
 And if something is still too slow, there is a door: `outside` calls C, and so also anything you tuned by hand.
 
-Why is one line fast and another slow? `./tiny lessons` lets you guess first, and then measures it on your own computer. It is about C as much as about tiny.
+Why is one line fast and another slow? `./plexi lessons` lets you guess first, and then measures it on your own computer. It is about C as much as about Plexi.
 
 **Take with you.** Measure first. Everybody guesses wrong about what is slow, and we did too, many times: see [Learned](LEARNED.md).
 
@@ -640,7 +640,7 @@ Why is one line fast and another slow? `./tiny lessons` lets you guess first, an
 
 *For everything that is a list of facts: what an animation does next, what a weapon costs, which wall is where. Facts are easier to read, to change and to check than code.*
 
-```tiny
+```plexi
 constant can_open  = bit(0)
 constant can_burn  = bit(1)
 
@@ -703,11 +703,11 @@ the code is only the clock. When is a table better than code, and when does it b
 
 *For everyone who cannot see the screen: a test, a computer that plays, or a person who only reads.*
 
-    ./tiny read examples/meadow 60
+    ./plexi read examples/meadow 60
 
 That plays 60 seconds without a window, and writes down what happens: "A wolf bites sheep 29." A layout can say how it is told:
 
-```tiny
+```plexi
 layout bitten { says "a wolf bites sheep {number}"
     int number }
 def wound(bitten it) -> int { return it.number }

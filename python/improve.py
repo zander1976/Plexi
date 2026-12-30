@@ -1,8 +1,8 @@
 """Somebody sits with a problem for a while: reads what the slow machine says, writes a better way, and hears how good it is. Again and again.
 
-./tiny improve way brief                        what somebody has to know: the contract, the best way so far, what it waits for, and what was tried
-./tiny improve way judge FILE ["what I thought"]        is it right, and is it faster? If so it goes in contest/ways/way/
-./tiny improve way ask COMMAND [rounds]         gives the brief to a command, and judges what comes back. Again, as often as you say
+./plexi improve way brief                        what somebody has to know: the contract, the best way so far, what it waits for, and what was tried
+./plexi improve way judge FILE ["what I thought"]        is it right, and is it faster? If so it goes in contest/ways/way/
+./plexi improve way ask COMMAND [rounds]         gives the brief to a command, and judges what comes back. Again, as often as you say
 
 The command can be anything that reads a text and writes one: a script, or a model that runs on this computer. This program sends nothing anywhere
 by itself. If your command does, that is up to you: the brief holds the contract, one program, and numbers.
@@ -106,7 +106,7 @@ class Judge:
         return out
 
     def known(self):
-        return {p.stem: p.read_text() for p in sorted(self.ways.glob("*.tiny"))}
+        return {p.stem: p.read_text() for p in sorted(self.ways.glob("*.plexi"))}
 
     def best(self):
         """(name, its times by kind)"""
@@ -116,11 +116,11 @@ class Judge:
     def brief(self):
         name, times = self.best()
         contract = self.problem.contract()
-        out = [f"Write a faster way for this contract, in tiny. Your answer is one block of tiny code with a `def {self.problem.name}()`, and before it, in at most three lines, what you",
+        out = [f"Write a faster way for this contract, in plexi. Your answer is one block of plexi code with a `def {self.problem.name}()`, and before it, in at most three lines, what you",
                "expect and why. There is one contract, and it is put in front of your code, so do not repeat it. LENGTH in your code becomes the size, and for `way` also CELLS (all places),",
                "WIDE (size + 2) and GRID (WIDE * WIDE).", "", "What you cannot do: recursion, `return` before the last line, a function with -> that changes memory, files, packages, anything outside.",
                "An index in a path is a number or a variable: write `i = a + 1`, and then `map.i.far`. A variable cannot have the name of a field or of memory.", "",
-               "## The contract", "", "```tiny", contract.strip(), "```", ""]
+               "## The contract", "", "```plexi", contract.strip(), "```", ""]
         if name:
             text = self.known()[name]
             source = self.source(text, self.size)
@@ -128,7 +128,7 @@ class Judge:
             machine.call("fill", 0, 1)
             machine.forget()
             machine.call(self.problem.name)
-            out += [f"## The best so far: {name}", "", "```tiny", text.strip(), "```", "", "Microseconds, measured: " + ", ".join(
+            out += [f"## The best so far: {name}", "", "```plexi", text.strip(), "```", "", "Microseconds, measured: " + ", ".join(
                 f"{kind} {t:,.0f}" for kind, t in zip(self.problem.kinds, times)), "", f"## What it waits for ({self.problem.kinds[0]})", "",
                 "This comes from a machine that pretends. It counts right, but its clock is a guess.", "", "```", vm.told(machine, self.problem.name), "```", ""]
         if self.diary.exists():
@@ -163,7 +163,7 @@ class Judge:
             words += f" That is {1 / ratio:.2f} times as fast as {best}."
         is_kept = ratio < 0.98                          # less than that can be luck
         if is_kept:
-            (self.ways / f"{name}.tiny").write_text(text)
+            (self.ways / f"{name}.plexi").write_text(text)
         self.write_down(name, ("kept. " if is_kept else "not kept. ") + words, thought)
         return is_kept, words
 

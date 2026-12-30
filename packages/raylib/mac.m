@@ -254,7 +254,7 @@ static void wake(const char *title)
 {
     device = MTLCreateSystemDefaultDevice();
     if (!device) {
-        broken("this Mac has no Metal. TINY_RAYLIB=1 uses raylib");
+        broken("this Mac has no Metal. PLEXI_RAYLIB=1 uses raylib");
     }
     queue = [device newCommandQueue];
     NSError *error;

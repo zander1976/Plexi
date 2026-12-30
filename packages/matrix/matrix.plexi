@@ -1,0 +1,175 @@
+// Tables of numbers, as in MATLAB. A table is a row of numbers: first the whole first line, then the second one.
+//
+// A times B. You ask for one number of the answer, and `each` asks for all of them at the same moment:
+//
+//     a = 6 float                              2 lines of 3
+//     b = 12 float                             3 lines of 4
+//     c = 8 float                              2 lines of 4
+//     each c as x at i { x = matrix.times(a, 3, b, 4, i) }
+//
+// Many equations at once (A \ b in MATLAB):  2x + y = 5  and  x + 3y = 10
+//
+//     matrix.begin(2)
+//     matrix.put(0, 0, 2)
+//     matrix.put(0, 1, 1)
+//     matrix.wants(0, 5)
+//     ...
+//     matrix.solve()
+//     matrix.answer.0
+//
+// How: take a line away from all lines under it, so often that the first unknown is gone there, then the second. The last line then has one unknown.
+// Every time the line with the biggest number goes first, because dividing by something tiny makes a small mistake big. (Others say: LU with pivoting.)
+// Then it looks how far off it is, and solves that too. That gives back digits, because the numbers here have only about 7 of them.
+
+constant most = 300
+
+memory {
+    size    = int
+    given   = 90000 float                       // what you put in. That stays, to see at the end how good the answer is
+    work    = 90000 float                       // above and on the slope what is left, and under it how often a line was taken away
+    line_of = 300 int                           // which line is here now
+    goal    = 300 float
+    left    = 300 float
+    step    = 300 float
+    answer  = 300 float
+    is_one  = bool                              // there is exactly one answer
+}
+
+// One number of a times b. `wide_a` is how many are on a line of a, and that is how many lines b has
+def times(many float a, int wide_a, many float b, int wide_b, int i) -> float {
+    r = i / wide_b
+    c = rest(i, wide_b)
+    total = 0.0
+    count k below wide_a {
+        n = r * wide_a + k
+        m = k * wide_b + c
+        total = total + a.n * b.m
+    }
+    return total
+}
+
+// Lines become columns:  each t as x at i { x = matrix.turned(a, 3, 2, i) }     a has 3 on a line, and 2 lines
+def turned(many float a, int wide, int lines, int i) -> float {
+    n = rest(i, lines) * wide + i / lines
+    return a.n
+}
+
+def begin(int many) {
+    when many < 1 or many > most { stop "matrix can have 1 to 300 equations" }
+    size = many
+    each given as x { x = 0 }
+    each goal as x { x = 0 }
+}
+def put(int line, int unknown, float x) {
+    when line < 0 or line >= size or unknown < 0 or unknown >= size { stop "this place is not in the matrix" }
+    n = line * most + unknown
+    given.n = x
+}
+def wants(int line, float x) {
+    when line < 0 or line >= size { stop "this line is not in the matrix" }
+    goal.line = x
+}
+
+def size_of(float x) -> float {
+    out = x
+    when x < 0 { out = -x }
+    return out
+}
+
+def solve() {
+    each work as x at i { x = given.i }
+    each line_of as x at i { x = i }
+    each answer as x { x = 0 }
+    each left as x at i { x = goal.i }
+    is_one = true
+    count c below size { when is_one { take_away(c) } }
+    when is_one {
+        count again below 3 {
+            go_back()
+            each answer as x at i { x = x + step.i }
+            each left as x at i { when i < size { x = goal.i - said(i) } }
+        }
+    }
+}
+
+// The biggest number in this column goes to the top, and then the column is emptied under it
+def take_away(int c) {
+    best = c
+    count r from c to size - 1 {
+        n = r * most + c
+        m = best * most + c
+        when size_of(work.n) > size_of(work.m) { best = r }
+    }
+    when best != c {
+        count k below size {
+            n = c * most + k
+            m = best * most + k
+            keeps = work.n
+            work.n = work.m
+            work.m = keeps
+        }
+        keeps_line = line_of.c
+        line_of.c = line_of.best
+        line_of.best = keeps_line
+    }
+    top = c * most + c
+    biggest = 0.0
+    count k below size {
+        n = line_of.c * most + k
+        when size_of(given.n) > biggest { biggest = size_of(given.n) }
+    }
+    // What is left is nothing but lost digits, so this line says the same as others
+    when size_of(work.top) <= biggest * 0.000001 { is_one = false }
+    when is_one {
+        each work as x at i {
+            r = i / most
+            k = rest(i, most)
+            when r > c and r < size and k >= c and k < size {
+                from = r * most + c
+                over = c * most + k
+                often = work.from / work.top
+                choose {
+                    when k == c { x = often }
+                    otherwise { x = x - often * work.over }
+                }
+            }
+        }
+    }
+}
+
+// `left` through all that was done to the lines, and then from the last unknown to the first
+def go_back() {
+    count r below size {
+        n = line_of.r
+        total = left.n
+        count k below r {
+            m = r * most + k
+            total = total - work.m * step.k
+        }
+        step.r = total
+    }
+    count again below size {
+        r = size - 1 - again
+        total = step.r
+        count k from r + 1 to size - 1 {
+            m = r * most + k
+            total = total - work.m * step.k
+        }
+        n = r * most + r
+        step.r = total / work.n
+    }
+}
+
+// What this line gives with the answer as it is now. Adding many numbers loses digits, so what fell off is kept and added at the end
+def said(int line) -> float {
+    total = 0.0
+    lost = 0.0
+    count k below size {
+        n = line * most + k
+        x = given.n * answer.k - lost
+        new = total + x
+        lost = (new - total) - x
+        total = new
+    }
+    return total
+}

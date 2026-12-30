@@ -1019,6 +1019,33 @@ def start() {
 """
 
 
+EQUATIONS = """use matrix
+memory {
+    out = 400 float
+    a   = 400 float
+    all = room for 1600 byte
+}
+def start() {
+    matrix.begin(40)
+    count r below 40 {
+        count c below 40 { matrix.put(r, c, luck(r, c) - 0.5) }
+        matrix.wants(r, luck(r, 100) * 9)
+    }
+    matrix.solve()
+    each a as x at i { x = luck(i, 7) }
+    each out as x at i { x = matrix.times(a, 20, a, 20, i) }
+    count i below 40 { out.i = matrix.answer.i }
+    in order out as x {
+        n = as_int(x * 100000)
+        count k below 4 {
+            add as_byte(rest(n, 100)) to all
+            n = n / 100
+        }
+    }
+    save all to "out" otherwise { stop "no" }
+}
+"""
+
 CHART = """use chart
 memory {
     xs = 40 float
@@ -1171,6 +1198,10 @@ class SelfHost(unittest.TestCase):
         """packages/chart: a picture with many numbers in it, the same to the last letter"""
         found = self.everywhere({"main": CHART, "chart": (selfhost.HERE / "packages/chart/chart.plexi").read_text()})
         self.assertGreater(len(found), 5000)
+
+    def test_equations(self):
+        """packages/matrix: 40 equations at once. On all cores nobody may touch what somebody else is changing"""
+        self.assertEqual(len(self.everywhere({"main": EQUATIONS, "matrix": (selfhost.HERE / "packages/matrix/matrix.plexi").read_text()})), 1600)
 
     def test_who_touches_whom(self):
         self.assertGreater(len(self.everywhere(TOUCH)), 4000)

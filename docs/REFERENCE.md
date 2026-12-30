@@ -471,6 +471,12 @@ With this, `packages/stats` can say what R and SPSS say: `mean`, `middle`, `spre
 It was compared with Python for groups of 3 to 5,000.
 `packages/fit` is for one number that follows from up to 40 others (linear regression): slopes, how unsure they are, and how much it all explains. It was compared with exact fractions.
 
+`packages/matrix` is for tables of numbers, as in MATLAB. A table is a row of numbers, line after line. `A * B` is a question for each number of the answer, so all cores share it:
+
+    each c as x at i { x = matrix.times(a, 3, b, 4, i) }      a has 3 on a line, b has 4
+
+Up to 300 equations at once (`A \ b`) go in with `matrix.put` and `matrix.wants`. After `matrix.solve()` they are in `matrix.answer`, and `matrix.is_one` says if there is exactly one answer. It was compared with exact fractions.
+
 `packages/chart` makes a picture of numbers, as an SVG file. A browser shows it, and it has a set of colors for a dark screen:
 
     chart.begin("People who drink more feel better", "beers in a week", "mood")

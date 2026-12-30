@@ -39,7 +39,8 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 22. The NPU and the TPU. They take whole tables of numbers and not steps, so first find out what of `each` fits
 - [x] 24. A program that is not a game: `./plexi run`, `packages/table`, `packages/page`, `packages/fit` for a line through many columns, and only some of the rows to a function. `examples/survey` asks what others ask in SPSS and R
 - [x] 24b. `packages/chart`: dots, lines and bars as a picture for a browser or a report
-- [ ] 24c. Sums on the GPU, and tables of any size times each other (MATLAB)
+- [x] 24c. `packages/matrix`: tables of any size times each other, and up to 300 equations at once
+- [ ] 24e. Sums on the GPU
 - [ ] 24d. Numbers with twice the digits (`double` in C). Every number here has about 7 digits, and who works with money or science often needs 15
 - [ ] 23. The paper: what we asked, what we measured, and what did not work
 

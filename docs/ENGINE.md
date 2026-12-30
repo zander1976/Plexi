@@ -91,7 +91,12 @@ Plexi opens `pak0.pak`, the one file that Quake itself reads, and makes groups o
 - **Six guns, things to take, armor, keys and sound**, all from the same file. What you can take is a table in `items.plexi`, one line for each. A new gun is one line in `gun.plexi`.
   Nobody else knows that there is sound: `sounds.plexi` looks at what everybody just did. So every file can be read alone.
 - Boxes of shells are small levels in the file, and explosions are flat pictures. Both become triangles when the game starts, so drawing knows only one kind of thing.
-- Not there yet: water and lava, trains, lights that flicker, the lightning gun, and monsters do not hit each other.
+- **Water, slime and lava, 30 December.** `water.plexi` only asks: how deep are you in it, and what is it? Walking and seeing look at that. Quake made the screen red or blue by changing its 256 colors, because that is so much
+  less than 64,000 dots. We do the same, with one `each`, and it is still the cheapest way there is.
+- **Lights that flicker**: every wall knows which lamp shines on it, and a lamp is one number. So a whole room goes dark because one number changed. `lamps.plexi`.
+- **Trains** are doors that take the next two places when they arrive. That was 15 lines.
+- **Who calls whom** was not finished: monsters call too when they die, and they can go through a teleporter. Without that the last level had no end. A test plays it now: three waves of monsters, and then the door opens.
+- Not there yet: the lightning gun, fish, and monsters do not hit each other. LibreQuake has no pictures for two of the monsters, so others stand in for them.
   A death knight looks like a knight, and an enforcer like a soldier. Both compilers can build it, and it is the same game.
 
 **Reading files, before and after.** The first version counted bytes by hand, as C does. Then the language got `file layout`, and the reader was written again:

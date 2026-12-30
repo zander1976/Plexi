@@ -23,6 +23,7 @@ layout known_memory {
     int begins_length
     int given                   // of a table: where its numbers begin in all that is given, item after item
     int given_many
+    bool is_gpu                 // it says `on gpu`
 }
 layout progress {
     int at                      // in the source
@@ -166,6 +167,7 @@ def read_memory() {
     length = words.1.length
     by_field = false
     is_room = false
+    is_gpu = false
     begins = -1
     begins_length = 0
     room_start = 0
@@ -180,6 +182,7 @@ def read_memory() {
             }
             when is_word(before, "by") { by_field = is_word(w, "field") }
             when is_word(w, "room") { is_room = true }
+            when is_word(w, "gpu") { is_gpu = true }
             when is_word(before, "start") {
                 begins = one.start
                 begins_length = one.length
@@ -203,7 +206,7 @@ def read_memory() {
             }
         }
     }
-    add known_memory(start, length, first, count(columns) - first, room_start, room_length, by_field, is_room, begins, begins_length, given_from, count(given) - given_from) to memories
+    add known_memory(start, length, first, count(columns) - first, room_start, room_length, by_field, is_room, begins, begins_length, given_from, count(given) - given_from, is_gpu) to memories
 }
 
 // Number i of the tables, as 32 bits. Afterwards it is in nearest.bits
@@ -221,6 +224,8 @@ def find_given(int i) {
 // A number like 0.3 as the 32 bits of the float that is closest to it. The digits are kept apart and doubled again and again, so nothing gets lost.
 memory {
     digits = 200 int                        // behind the dot
+    front  = 100 int                        // and before it: these can be more than fit in an int
+    twos   = 140 int                        // that part, as bits. The smallest first
     nearest = float_so_far
 }
 layout float_so_far {
@@ -245,7 +250,7 @@ def take_bit(int bit, int power) {
 
 def find_bits(int start, int length) {
     nearest = float_so_far(0, 0, 0, 0, false)
-    whole = 0
+    long = 0
     size = 0
     is_behind = false
     is_minus = false
@@ -259,13 +264,25 @@ def find_bits(int start, int length) {
                 digits.size = as_int(letter) - 48
                 size = size + 1
             }
-            otherwise { whole = whole * 10 + as_int(letter) - 48 }
+            when not is_behind and long < 100 {
+                front.long = as_int(letter) - 48
+                long = long + 1
+            }
+            otherwise { }
         }
     }
-    two = 1073741824                        // 2 to the power 30
-    count k below 31 {
-        take_bit(rest(whole / two, 2), 30 - k)
-        two = less_or_one(two / 2)
+    count k below 140 {                     // half of it, again and again. What is left over each time is a bit
+        over = 0
+        count d below long {
+            ten = front.d + over * 10
+            front.d = ten / 2
+            over = rest(ten, 2)
+        }
+        twos.k = over
+    }
+    count k below 140 {
+        b = 139 - k
+        take_bit(twos.b, b)
     }
     count k from 1 to 175 {
         over = 0
@@ -289,10 +306,3 @@ def find_bits(int start, int length) {
     }
     when is_minus { nearest.bits = nearest.bits - 2147483647 - 1 }
 }
-
-def less_or_one(int number) -> int {
-    when number < 1 { number = 1 }
-    return number
-}
-
-

@@ -1,0 +1,1540 @@
+// Our language in the middle goes in, SPIR-V comes out: the words themselves, that Vulkan gives to a graphics card. It goes behind selfhost/middle.plexi and
+// selfhost/kernels.plexi.
+//
+// SPIR-V is a list of steps on numbered values. Every word is 32 bits, and the first one of a step says how long it is and what it does. Like WebAssembly it has
+// no "go to line 7": what branches has to say where it comes together again. All jumps in our middle come from `when`, `choose` and loops, so that is always there
+// to find. This reads the steps once, and keeps a list of what is open.
+//
+// A register is a variable of 32 bits. If it is a float, the steps know that. Drivers make registers of the card of that.
+
+constant op_name     = 5
+constant op_extension = 10
+constant op_library  = 11
+constant op_from_library = 12
+constant op_model    = 14
+constant op_entry    = 15
+constant op_mode     = 16
+constant op_can      = 17
+constant op_void     = 19
+constant op_bool     = 20
+constant op_int      = 21
+constant op_float    = 22
+constant op_vector   = 23
+constant op_array    = 29
+constant op_struct   = 30
+constant op_pointer  = 32
+constant op_function_type = 33
+constant op_true     = 41
+constant op_false    = 42
+constant op_constant = 43
+constant op_function = 54
+constant op_param    = 55
+constant op_function_end = 56
+constant op_call     = 57
+constant op_variable = 59
+constant op_load     = 61
+constant op_store    = 62
+constant op_reach    = 65
+constant op_decorate = 71
+constant op_decorate_member = 72
+constant op_make     = 80
+constant op_take     = 81
+constant op_to_int   = 110
+constant op_to_float = 111
+constant op_unsigned_to_float = 112
+constant op_wider    = 113
+constant op_as       = 124
+constant op_negative = 126
+constant op_negative_float = 127
+constant op_add      = 128
+constant op_add_float = 129
+constant op_sub      = 130
+constant op_sub_float = 131
+constant op_mul      = 132
+constant op_mul_float = 133
+constant op_div      = 135
+constant op_div_float = 136
+constant op_rest     = 138
+constant op_or       = 166
+constant op_and      = 167
+constant op_not      = 168
+constant op_choose   = 169
+constant op_same     = 170
+constant op_differs  = 171
+constant op_more     = 173
+constant op_at_least = 175
+constant op_less     = 177
+constant op_at_most  = 179
+constant op_same_float = 180
+constant op_differs_float = 183
+constant op_less_float = 184
+constant op_at_most_float = 188
+constant op_at_least_float = 190
+constant op_shift_down = 194
+constant op_shift_up = 196
+constant op_either   = 197
+constant op_different = 198
+constant op_both     = 199
+constant op_loop     = 246
+constant op_selection = 247
+constant op_label    = 248
+constant op_go       = 249
+constant op_branch   = 250
+constant op_return   = 253
+constant op_return_value = 254
+
+constant is_block    = 2                    // decorations
+constant has_stride  = 6
+constant is_built_in = 11
+constant has_binding = 33
+constant has_set     = 34
+constant has_offset  = 35
+constant not_together = 42                  // x * y + z is rounded twice, as on the cores
+
+constant for_input    = 1                   // kinds of memory
+constant for_private  = 6
+constant for_function = 7
+constant for_push     = 9
+constant for_storage  = 12
+
+constant group_size = 64                    // so many rows go together
+
+// What everybody can use has the same number in every program
+constant t_void      = 1
+constant t_bool      = 2
+constant t_int       = 3
+constant t_unsigned  = 4
+constant t_float     = 5
+constant t_byte      = 6
+constant t_three     = 7
+constant t_words     = 8                    // memory: a row of ints, or a row of bytes
+constant t_bytes     = 9
+constant t_push      = 10
+constant p_three     = 11                   // pointers to that
+constant p_words     = 12
+constant p_bytes     = 13
+constant p_word      = 14
+constant p_byte      = 15
+constant p_push      = 16
+constant p_push_word = 17
+constant p_wrong     = 18
+constant p_register  = 19
+constant t_kernel    = 20
+constant v_row       = 21                   // which row, says the card
+constant v_wrong     = 22                   // where a kernel says that something was wrong
+constant v_given     = 23
+constant v_push      = 24
+constant v_stops     = 25                   // of this row
+constant c_true      = 26
+constant c_false     = 27
+constant library     = 28
+constant a_words     = 29                   // the rows in those structs
+constant a_bytes     = 30
+constant first_free  = 31
+
+layout kept_constant {
+    int bits
+    int id
+}
+layout kept_type {                          // of a function, or of what a function gives if that is more than one
+    int params
+    int results
+    int id
+}
+layout named_register {
+    int start
+    int length
+    int id
+}
+layout label_known {
+    int place                               // the step it is at
+    int last                                // the last jump to it
+    int jumps                               // how many there are
+    int did                                 // a register: 1 if what is before this label was done, so the `otherwise` that begins here is not
+}
+layout opened {                             // a `when` or a loop that is not finished
+    int  label                              // where it ends. Of a loop: where it begins
+    int  otherwise_id                       // where to go if not
+    int  end_id
+    int  again_id
+    int  last                               // of a loop: the last step
+    bool is_loop
+    bool has_otherwise
+}
+layout writing {
+    int  next                               // the next free number
+    int  unit
+    int  steps
+    int  most_label
+    bool is_closed                          // the last step went somewhere else, so nothing can come behind it
+    int  function_id
+    int  numbered                           // where the registers that begin with % have their ids
+}
+
+memory {
+    heads     = room for 100000 int         // what comes first in the file, then what is said about values, then types and constants, then the code
+    says      = room for 400000 int
+    types     = room for 400000 int
+    code      = room for 8000000 int
+    constants = room for 20000 kept_constant
+    function_types = room for 2000 kept_type
+    result_types = room for 2000 kept_type
+    registers = room for 5000 named_register
+    numbers   = 20000 int                   // the id of %1, %2 ...
+    unit_ids  = 6000 int
+    labels    = 60000 label_known
+    is_label  = 60000 bool                  // is this step only a label?
+    open      = room for 2000 opened
+    stack     = room for 100 int            // values that the next step wants
+    wide      = room for 100 int            // the letters of a name, four in each int
+    it        = writing
+}
+
+
+// Words
+
+def step_of(int op, int size) { add size * 65536 + op to code }
+def new_id() { it.next = it.next + 1 }
+
+def push(int id) { add id to stack }
+def constant_of(int bits) {
+    id = -1
+    in order constants as one { when one.bits == bits { id = one.id } }
+    when id < 0 {
+        new_id()
+        id = it.next
+        add kept_constant(bits, id) to constants
+        add 4 * 65536 + op_constant to types
+        add t_int to types
+        add id to types
+        add bits to types
+    }
+    add id to stack
+}
+
+// So many values from the stack go in, and one comes back
+def work(int op, int type, int many) {
+    new_id()
+    step_of(op, 3 + many)
+    add type to code
+    add it.next to code
+    from = count(stack) - many
+    count k below many {
+        n = from + k
+        add stack.n to code
+    }
+    count k below many { take last of stack as gone { } }
+    add it.next to stack
+}
+// Rounded twice, x * y + z is another number than rounded once. It takes a + or a - to put them together, so saying it there is enough. And it has to be: on a
+// Mac a * that says it too becomes x * y + 0, and that makes 0 of -0
+def exact(int op) {
+    work(op, t_float, 2)
+    when op == op_add_float or op == op_sub_float { decorate(it.next, not_together) }
+}
+def as_float_value() { work(op_as, t_float, 1) }
+def as_int_value() { work(op_as, t_int, 1) }
+def top() -> int {
+    n = count(stack) - 1
+    return stack.n
+}
+def under(int deep) -> int {
+    n = count(stack) - 1 - deep
+    return stack.n
+}
+def forget() { take last of stack as gone { } }
+def as_yes_or_no() {                        // bool to 0 or 1
+    constant_of(1)
+    constant_of(0)
+    work(op_choose, t_int, 3)
+}
+def as_bool() {
+    constant_of(0)
+    work(op_differs, t_bool, 2)
+}
+
+def decorate(int id, int what) {
+    add 3 * 65536 + op_decorate to says
+    add id to says
+    add what to says
+}
+def decorate_with(int id, int what, int number) {
+    add 4 * 65536 + op_decorate to says
+    add id to says
+    add what to says
+    add number to says
+}
+
+// Text is four letters in each word, with at least one zero behind it
+def widen(int start, int length) {
+    clear wide
+    count k below length / 4 + 1 { add 0 to wide }
+    count k below length {
+        at = start + k
+        n = k / 4
+        letter = as_int(source.at)
+        wide.n = wide.n with shifted(letter, rest(k, 4) * 8)
+    }
+}
+def add_wide_to_heads() { in order wide as one { add one to heads } }
+
+
+// Labels, blocks and registers
+
+def begin_block(int id) {
+    step_of(op_label, 2)
+    add id to code
+    it.is_closed = false
+}
+def go_to(int id) {
+    when not it.is_closed {
+        step_of(op_go, 2)
+        add id to code
+        it.is_closed = true
+    }
+}
+def branch(int if_so, int if_not) {         // what is on top says which
+    question = top()
+    forget()
+    step_of(op_branch, 4)
+    add question to code
+    add if_so to code
+    add if_not to code
+    it.is_closed = true
+}
+def comes_together(int id) {
+    step_of(op_selection, 3)
+    add id to code
+    add 0 to code
+}
+
+def register_id(int start, int length) -> int {
+    id = -1
+    choose {
+        when part(source, start, 1) == "%" {
+            n = digits_at(start, length)
+            id = numbers.n
+        }
+        otherwise { in order registers as one { when part(source, one.start, one.length) == part(source, start, length) { id = one.id } } }
+    }
+    return id
+}
+
+// A register or a number: afterwards its value is on the stack
+def value(int w) {
+    letter = first_letter(w)
+    start = words.w.start
+    length = words.w.length
+    choose {
+        when letter == "-" or (letter >= "0" and letter <= "9") {
+            choose {
+                when has_dot(start, length) {
+                    find_bits(start, length)
+                    constant_of(nearest.bits)
+                }
+                when letter == "-" { constant_of(-digits_at(start, length)) }
+                otherwise { constant_of(digits_at(start, length)) }
+            }
+        }
+        otherwise {
+            push(register_id(start, length))
+            work(op_load, t_int, 1)
+        }
+    }
+}
+def float_value(int w) {
+    value(w)
+    as_float_value()
+}
+def keep_in(int w) {
+    step_of(op_store, 3)
+    add register_id(words.w.start, words.w.length) to code
+    add top() to code
+    forget()
+}
+
+def new_variable() {
+    new_id()
+    step_of(op_variable, 4)
+    add p_register to code
+    add it.next to code
+    add for_function to code
+}
+def remember(int id, int number) {
+    constant_of(number)
+    step_of(op_store, 3)
+    add id to code
+    add top() to code
+    forget()
+}
+
+def make_register(int start, int length) {
+    when register_id(start, length) < 0 {
+        new_variable()
+        choose {
+            when part(source, start, 1) == "%" {
+                n = digits_at(start, length)
+                numbers.n = it.next
+            }
+            otherwise { add named_register(start, length, it.next) to registers }
+        }
+    }
+}
+
+
+// Memory
+
+// What the cores gave along: number k of that. The kernel itself knows where its part begins
+def given_number(int k) {
+    push(v_push)
+    constant_of(0)
+    work(op_reach, p_push_word, 2)
+    work(op_load, t_int, 1)
+    constant_of(k)
+    work(op_add, t_int, 2)
+    index = top()
+    forget()
+    push(v_given)
+    constant_of(0)
+    push(index)
+    work(op_reach, p_word, 3)
+    work(op_load, t_int, 1)
+}
+def count_of(int m) { given_number(1 + shared.m) }
+
+def memory_id(int m) -> int { return first_free + shared.m }
+
+// memory.field: which column is that?
+def column_of(int w) -> int {
+    m = memory_of(w)
+    long = memories.m.length
+    found = memories.m.first
+    count k below memories.m.columns {
+        c = memories.m.first + k
+        when columns.c.length > 0 { when part(source, columns.c.start, columns.c.length) == part(source, words.w.start + long + 1, words.w.length - long - 1) { found = c } }
+    }
+    return found
+}
+
+// Pushes where it is. Packed by item the fields of one item are behind each other, and by field all items of one field
+def place_of(int w, int row) {
+    m = memory_of(w)
+    c = column_of(w) - memories.m.first
+    value(row)
+    when memories.m.columns > 1 {
+        choose {
+            when memories.m.by_field { constant_of(c * digits_at(memories.m.room_start, memories.m.room_length)) }
+            otherwise {
+                constant_of(memories.m.columns)
+                work(op_mul, t_int, 2)
+                constant_of(c)
+            }
+        }
+        work(op_add, t_int, 2)
+    }
+    index = top()
+    forget()
+    push(memory_id(m))
+    constant_of(0)
+    push(index)
+    c = memories.m.first
+    choose {
+        when columns.c.is_byte { work(op_reach, p_byte, 3) }
+        otherwise { work(op_reach, p_word, 3) }
+    }
+}
+def is_bytes(int w) -> bool {
+    m = memory_of(w)
+    c = memories.m.first
+    return columns.c.is_byte
+}
+
+
+// When something is wrong
+
+// Nothing of this row goes on. Who asked for it hears it from v_stops
+def leave() {
+    step_of(op_store, 3)
+    add v_stops to code
+    add c_true to code
+    push(v_wrong)
+    constant_of(0)
+    constant_of(0)
+    work(op_reach, p_word, 3)
+    push(v_push)
+    constant_of(1)
+    work(op_reach, p_push_word, 2)
+    work(op_load, t_int, 1)
+    step_of(op_store, 3)
+    add under(1) to code
+    add top() to code
+    forget()
+    forget()
+    go_back()
+}
+def go_back() {
+    u = it.unit
+    results = units.u.results
+    when units.u.is_each { results = 0 }
+    choose {
+        when results == 0 {
+            step_of(op_return, 1)
+        }
+        otherwise {
+            count k below results { constant_of(0) }
+            give(results)
+        }
+    }
+    it.is_closed = true
+}
+def give(int results) {
+    when results > 1 { work(op_make, result_type(results), results) }
+    step_of(op_return_value, 2)
+    add top() to code
+    forget()
+}
+
+// The question is on the stack. If it is true, something is wrong
+def leave_if() {
+    new_id()
+    bad = it.next
+    new_id()
+    good = it.next
+    comes_together(good)
+    branch(bad, good)
+    begin_block(bad)
+    leave()
+    begin_block(good)
+}
+
+
+// Types of functions
+
+def result_type(int results) -> int {
+    id = t_int
+    when results == 0 { id = t_void }
+    when results > 1 { in order result_types as one { when one.results == results { id = one.id } } }
+    return id
+}
+def make_types(int u) {
+    results = units.u.results
+    params = units.u.params
+    found = results < 2
+    in order result_types as one { when one.results == results { found = true } }
+    when not found {
+        new_id()
+        add (2 + results) * 65536 + op_struct to types
+        add it.next to types
+        count k below results { add t_int to types }
+        add kept_type(0, results, it.next) to result_types
+    }
+    found = false
+    in order function_types as one { when one.params == params and one.results == results { found = true } }
+    when not found {
+        new_id()
+        add (3 + params) * 65536 + op_function_type to types
+        add it.next to types
+        add result_type(results) to types
+        count k below params { add t_int to types }
+        add kept_type(params, results, it.next) to function_types
+    }
+}
+def type_of(int u) -> int {
+    id = t_kernel
+    in order function_types as one { when one.params == units.u.params and one.results == units.u.results { id = one.id } }
+    return id
+}
+
+
+// Steps
+
+// Reads the unit once: which registers, and where every label is
+def collect(int u) {
+    count l below it.most_label + 1 { labels.l = label_known(-1, -1, 0, 0) }
+    it.most_label = 0
+    now.at = units.u.from
+    step = 0
+    repeat until now.at >= units.u.ends {
+        read_line()
+        when count(words) > 0 and first_letter(0) != "@" and not is_word(0, "def") and not is_word(0, "memory") {
+            is_label.step = count(words) == 1 and now.equals < 0 and not is_word(0, "ret")
+            when is_label.step {
+                l = digits_at(words.0.start, words.0.length)
+                labels.l.place = step
+                when l > it.most_label { it.most_label = l }
+            }
+            jump = -1
+            when is_word(0, "go") { jump = 1 }
+            when is_word(0, "if") or is_word(0, "unless") { jump = 3 }
+            when jump > 0 {
+                l = digits_at(words.jump.start, words.jump.length)
+                labels.l.last = step
+                labels.l.jumps = labels.l.jumps + 1
+                when labels.l.jumps == 2 {
+                    new_variable()
+                    labels.l.did = it.next
+                }
+            }
+            when now.equals > 0 { count w below now.equals { make_register(words.w.start, words.w.length) } }
+            step = step + 1
+        }
+    }
+    it.steps = step
+}
+
+def innermost_loop() -> int {
+    found = -1
+    in order open as one at i where is_loop { found = i }
+    return found
+}
+
+// Is this label right behind that loop? Then going there is leaving the loop
+def is_behind(int label, int loop) -> bool {
+    good = labels.label.place > open.loop.last
+    count s from open.loop.last + 1 to labels.label.place { when not is_label.s { good = false } }
+    return good
+}
+
+def cannot() { stop "these jumps are not inside each other, so the card cannot do them" }
+
+// What is open last ends here: both ways come together
+def close_one() {
+    take last of open as one {
+        go_to(one.end_id)
+        when not one.has_otherwise {
+            begin_block(one.otherwise_id)
+            go_to(one.end_id)
+        }
+        begin_block(one.end_id)
+    }
+}
+
+// Everything that ends at this label
+def close_at(int label) {
+    more = true
+    repeat until not more {
+        o = count(open) - 1
+        more = false
+        when o >= 0 { more = open.o.label == label and not open.o.is_loop }
+        when more { close_one() }
+    }
+}
+
+def put_label(int step) {
+    l = digits_at(words.0.start, words.0.length)
+    close_at(l)
+    when labels.l.last > step {                             // somebody comes back here, so this is a loop
+        one = opened
+        one.is_loop = true
+        one.label = l
+        one.last = labels.l.last
+        new_id()
+        begins = it.next
+        new_id()
+        one.end_id = it.next
+        new_id()
+        one.again_id = it.next
+        new_id()
+        inside = it.next
+        go_to(begins)
+        begin_block(begins)
+        step_of(op_loop, 4)
+        add one.end_id to code
+        add one.again_id to code
+        add 0 to code
+        go_to(inside)
+        begin_block(inside)
+        add one to open
+        one.otherwise_id = begins
+        o = count(open) - 1
+        open.o.otherwise_id = begins
+    }
+}
+
+// The last step of a loop was there: what comes now is behind it
+def end_loop(int step) {
+    loop = innermost_loop()
+    when loop >= 0 {
+        when open.loop.last == step {
+            one = open.loop
+            when loop != count(open) - 1 { cannot() }
+            take last of open as gone { }
+            begin_block(one.again_id)
+            go_to(one.otherwise_id)
+            begin_block(one.end_id)
+        }
+    }
+}
+
+// Where is this label for who jumps now? -1: it is not the end or the beginning of the loop we are in
+def way_out(int label) -> int {
+    id = -1
+    loop = innermost_loop()
+    when loop >= 0 {
+        choose {
+            when open.loop.label == label { id = open.loop.again_id }
+            when is_behind(label, loop) { id = open.loop.end_id }
+            otherwise { }
+        }
+    }
+    return id
+}
+
+def jump_if(int step) {
+    l = digits_at(words.3.start, words.3.length)
+    id = way_out(l)
+    new_id()
+    goes_on = it.next
+    value(1)
+    as_bool()
+    when is_word(0, "unless") { work(op_not, t_bool, 1) }
+    choose {
+        when id >= 0 {
+            loop = innermost_loop()
+            when open.loop.label == l and open.loop.last == step { goes_on = open.loop.end_id }
+            branch(id, goes_on)
+            when goes_on != open.loop.end_id { begin_block(goes_on) }
+        }
+        otherwise {
+            when labels.l.place < step { cannot() }
+            when labels.l.jumps > 1 { remember(labels.l.did, 0) }
+            open_when(l, goes_on)
+        }
+    }
+}
+
+// The question is on the stack. If it is true, everything until this label does not happen
+def open_when(int label, int goes_on) {
+    one = opened
+    one.label = label
+    new_id()
+    one.otherwise_id = it.next
+    new_id()
+    one.end_id = it.next
+    comes_together(one.end_id)
+    branch(one.otherwise_id, goes_on)
+    begin_block(goes_on)
+    add one to open
+}
+
+// `go` is the end of the first half of a `when`, and the other half begins right behind it. Or it leaves a loop
+def jump(int step) {
+    l = digits_at(words.1.start, words.1.length)
+    id = way_out(l)
+    choose {
+        when id >= 0 { go_to(id) }
+        otherwise {
+            half = -1
+            next = step + 1
+            in order open as one at o where not is_loop and not has_otherwise {
+                n = one.label
+                when half < 0 and labels.n.place >= next {
+                    good = true
+                    count s from next to labels.n.place { when not is_label.s { good = false } }
+                    when good and n != l { half = o }
+                }
+            }
+            choose {
+                when half < 0 { when not is_only_labels(next, labels.l.place) { cannot() } }
+                otherwise {
+                    n = open.half.label
+                    from_more = false                       // two questions with the same `otherwise`. The inner one cannot go there from inside, so remember it
+                    in order open as one at o where o > half and label == n { from_more = true }
+                    when from_more { remember(labels.n.did, 1) }
+                    repeat until count(open) - 1 == half {
+                        inner = count(open) - 1
+                        when open.inner.is_loop { cannot() }
+                        when open.inner.label != n and open.inner.label != l { cannot() }
+                        close_one()
+                    }
+                    choose {
+                        when from_more {
+                            close_one()
+                            push(labels.n.did)
+                            work(op_load, t_int, 1)
+                            as_bool()
+                            new_id()
+                            open_when(l, it.next)
+                        }
+                        otherwise {
+                            go_to(open.half.end_id)
+                            begin_block(open.half.otherwise_id)
+                            open.half.has_otherwise = true
+                            open.half.label = l
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+def is_only_labels(int from, int to) -> bool {
+    good = to >= from
+    count s from from to to { when not is_label.s { good = false } }
+    return good
+}
+
+def two_ints(int op, int a) {
+    value(a)
+    value(a + 1)
+    work(op, t_int, 2)
+}
+def two_floats(int op, int a) {
+    float_value(a)
+    float_value(a + 1)
+    exact(op)
+    as_int_value()
+}
+def ask_ints(int op, int a) {
+    value(a)
+    value(a + 1)
+    work(op, t_bool, 2)
+    as_yes_or_no()
+}
+def ask_floats(int op, int a) {
+    float_value(a)
+    float_value(a + 1)
+    work(op, t_bool, 2)
+    as_yes_or_no()
+}
+
+// Plexi rounds down, and the card rounds to 0
+def divide(int a, bool wants_rest) {
+    value(a)
+    x = top()
+    value(a + 1)
+    y = top()
+    is_sure = not is_register(a + 1) and not is_word(a + 1, "0")
+    when not is_sure {
+        constant_of(0)
+        work(op_same, t_bool, 2)
+        leave_if()
+        push(y)
+    }
+    forget()
+    forget()
+    push(y)                                                 // the smallest number / -1 has no answer, so do that one another way
+    constant_of(-1)
+    work(op_same, t_bool, 2)
+    is_minus_one = top()
+    constant_of(1)
+    push(y)
+    work(op_choose, t_int, 3)
+    by = top()
+    forget()
+    push(x)
+    push(by)
+    work(op_rest, t_int, 2)
+    left = top()
+    constant_of(0)
+    work(op_differs, t_bool, 2)
+    push(left)
+    push(by)
+    work(op_different, t_int, 2)
+    constant_of(0)
+    work(op_less, t_bool, 2)
+    work(op_and, t_bool, 2)
+    is_over = top()
+    forget()
+    choose {
+        when wants_rest {
+            push(is_over)
+            push(left)
+            push(by)
+            work(op_add, t_int, 2)
+            push(left)
+            work(op_choose, t_int, 3)
+        }
+        otherwise {
+            push(is_minus_one)
+            push(x)
+            work(op_negative, t_int, 1)
+            push(x)
+            push(by)
+            work(op_div, t_int, 2)
+            push(is_over)
+            as_yes_or_no()
+            work(op_sub, t_int, 2)
+            work(op_choose, t_int, 3)
+        }
+    }
+}
+
+def shift_it(int a) {
+    value(a)
+    x = top()
+    forget()
+    value(a + 1)
+    by = top()
+    forget()
+    push(by)                                                // too far: nothing is left
+    constant_of(31)
+    work(op_more, t_bool, 2)
+    push(by)
+    constant_of(-31)
+    work(op_less, t_bool, 2)
+    work(op_or, t_bool, 2)
+    constant_of(0)
+    push(by)
+    constant_of(0)
+    work(op_less, t_bool, 2)
+    push(x)
+    push(by)
+    work(op_negative, t_int, 1)
+    constant_of(31)
+    work(op_both, t_int, 2)
+    work(op_shift_down, t_int, 2)
+    push(x)
+    push(by)
+    constant_of(31)
+    work(op_both, t_int, 2)
+    work(op_shift_up, t_int, 2)
+    work(op_choose, t_int, 3)
+    work(op_choose, t_int, 3)
+}
+
+def mix(int shift, int times) {                             // x = (x ^ x >> shift) * times
+    x = top()
+    push(x)
+    constant_of(shift)
+    work(op_shift_down, t_int, 2)
+    work(op_different, t_int, 2)
+    when times != 1 {
+        constant_of(times)
+        work(op_mul, t_int, 2)
+    }
+}
+def luck_of(int a) {
+    value(a)
+    constant_of(-1640531535)
+    work(op_mul, t_int, 2)
+    value(a + 1)
+    constant_of(-2048144777)
+    work(op_add, t_int, 2)
+    constant_of(-1028477379)
+    work(op_mul, t_int, 2)
+    work(op_different, t_int, 2)
+    mix(16, -2048144789)
+    mix(13, -1028477387)
+    mix(16, 1)
+    constant_of(8)
+    work(op_shift_down, t_int, 2)
+    work(op_unsigned_to_float, t_float, 1)
+    constant_of(864026624)                                  // 2 to the power -24, as bits
+    as_float_value()
+    exact(op_mul_float)
+    as_int_value()
+}
+
+def whole_of(int a) {                                       // float to int. Too big is the biggest one, and no number is 0
+    float_value(a)
+    x = top()
+    forget()
+    push(x)
+    constant_of(1325400064)
+    as_float_value()
+    work(op_at_least_float, t_bool, 2)
+    constant_of(2147483647)
+    push(x)
+    constant_of(-822083584)
+    as_float_value()
+    work(op_at_most_float, t_bool, 2)
+    constant_of(-2147483647 - 1)
+    push(x)
+    push(x)
+    work(op_same_float, t_bool, 2)
+    push(x)
+    work(op_to_int, t_int, 1)
+    constant_of(0)
+    work(op_choose, t_int, 3)
+    work(op_choose, t_int, 3)
+    work(op_choose, t_int, 3)
+}
+
+def byte_of(int a) {
+    value(a)
+    x = top()
+    constant_of(0)
+    work(op_less, t_bool, 2)
+    constant_of(0)
+    push(x)
+    constant_of(255)
+    work(op_more, t_bool, 2)
+    constant_of(255)
+    push(x)
+    work(op_choose, t_int, 3)
+    work(op_choose, t_int, 3)
+}
+
+def call_it(int a) {
+    f = unit_called(a)
+    results = units.f.results
+    count w from a + 1 to count(words) - 1 { value(w) }
+    many = count(words) - 1 - a
+    new_id()
+    id = it.next
+    step_of(op_call, 4 + many)
+    add result_type(results) to code
+    add id to code
+    add unit_ids.f to code
+    count k below many { add under(many - 1 - k) to code }
+    count k below many { forget() }
+    when units.f.fails {
+        push(v_stops)
+        work(op_load, t_bool, 1)
+        new_id()
+        bad = it.next
+        new_id()
+        good = it.next
+        comes_together(good)
+        branch(bad, good)
+        begin_block(bad)
+        go_back()
+        begin_block(good)
+    }
+    choose {
+        when results == 1 {
+            push(id)
+            keep_in(0)
+        }
+        otherwise {
+            count k below results {
+                new_id()
+                step_of(op_take, 5)
+                add t_int to code
+                add it.next to code
+                add id to code
+                add k to code
+                push(it.next)
+                keep_in(k)
+            }
+        }
+    }
+}
+
+def write_step(int step) {
+    o = now.equals + 1
+    a = o + 1
+    b = o + 2
+    d = o + 3
+    gives = now.equals > 0                                  // and then the answer is on the stack
+    choose {
+        when is_label.step {
+            put_label(step)
+            gives = false
+        }
+        when is_word(o, "go") { jump(step) }
+        when is_word(o, "if") or is_word(o, "unless") { jump_if(step) }
+        when is_word(o, "get") {
+            place_of(a, b)
+            choose {
+                when is_bytes(a) {
+                    work(op_load, t_byte, 1)
+                    work(op_wider, t_unsigned, 1)
+                    as_int_value()
+                }
+                otherwise { work(op_load, t_int, 1) }
+            }
+        }
+        when is_word(o, "put") {
+            place_of(a, b)
+            value(d)
+            when is_bytes(a) { work(op_wider, t_byte, 1) }
+            step_of(op_store, 3)
+            add under(1) to code
+            add top() to code
+            forget()
+            forget()
+        }
+        when is_word(o, "count") { count_of(memory_of(a)) }
+        when is_word(o, "check") {
+            value(b)
+            constant_of(0)
+            work(op_less, t_bool, 2)
+            value(b)
+            count_of(memory_of(a))
+            work(op_at_least, t_bool, 2)
+            work(op_or, t_bool, 2)
+            leave_if()
+        }
+        when is_word(o, "inside") {
+            value(a)
+            constant_of(0)
+            work(op_less, t_bool, 2)
+            value(a)
+            value(b)
+            work(op_at_least, t_bool, 2)
+            work(op_or, t_bool, 2)
+            leave_if()
+        }
+        when is_word(o, "stop") or is_word(o, "tell") or is_word(o, "broken") {
+            when not it.is_closed { leave() }
+            gives = false
+        }
+        when is_word(o, "ret") {
+            many = count(words) - 1
+            count w from 1 to many { value(w) }
+            when not it.is_closed {
+                when many == 0 { step_of(op_return, 1) }
+                when many > 0 { give(many) }
+                it.is_closed = true
+            }
+        }
+        when is_word(o, "call") {
+            call_it(a)
+            gives = false
+        }
+        when is_word(o, "mov") { value(a) }
+        when is_word(o, "add") { two_ints(op_add, a) }
+        when is_word(o, "sub") { two_ints(op_sub, a) }
+        when is_word(o, "mul") { two_ints(op_mul, a) }
+        when is_word(o, "both") { two_ints(op_both, a) }
+        when is_word(o, "either") { two_ints(op_either, a) }
+        when is_word(o, "differ") { two_ints(op_different, a) }
+        when is_word(o, "div") { divide(a, false) }
+        when is_word(o, "rest") { divide(a, true) }
+        when is_word(o, "shift") { shift_it(a) }
+        when is_word(o, "addf") { two_floats(op_add_float, a) }
+        when is_word(o, "subf") { two_floats(op_sub_float, a) }
+        when is_word(o, "mulf") { two_floats(op_mul_float, a) }
+        when is_word(o, "divf") { two_floats(op_div_float, a) }
+        when is_word(o, "negf") {
+            float_value(a)
+            work(op_negative_float, t_float, 1)
+            as_int_value()
+        }
+        when is_word(o, "root") {
+            float_value(a)
+            x = top()
+            forget()
+            new_id()
+            step_of(op_from_library, 6)
+            add t_float to code
+            add it.next to code
+            add library to code
+            add 31 to code
+            add x to code
+            push(it.next)
+            as_int_value()
+        }
+        when is_word(o, "lt") { ask_ints(op_less, a) }
+        when is_word(o, "le") { ask_ints(op_at_most, a) }
+        when is_word(o, "eq") { ask_ints(op_same, a) }
+        when is_word(o, "ne") { ask_ints(op_differs, a) }
+        when is_word(o, "ltf") { ask_floats(op_less_float, a) }
+        when is_word(o, "lef") { ask_floats(op_at_most_float, a) }
+        when is_word(o, "eqf") { ask_floats(op_same_float, a) }
+        when is_word(o, "nef") { ask_floats(op_differs_float, a) }
+        when is_word(o, "not") {
+            value(a)
+            constant_of(0)
+            work(op_same, t_bool, 2)
+            as_yes_or_no()
+        }
+        when is_word(o, "choose") {
+            value(a)
+            as_bool()
+            value(b)
+            value(d)
+            work(op_choose, t_int, 3)
+        }
+        when is_word(o, "luck") { luck_of(a) }
+        when is_word(o, "float") {
+            value(a)
+            work(op_to_float, t_float, 1)
+            as_int_value()
+        }
+        when is_word(o, "int") { whole_of(a) }
+        when is_word(o, "byte") { byte_of(a) }
+        otherwise { stop "the card does not know this step" }
+    }
+    when gives { keep_in(0) }
+}
+
+
+// Functions and kernels
+
+def write_name(int id, int u) {
+    n = u
+    when units.u.is_each { n = units.u.owner }
+    widen(units.n.start, units.n.length)
+    add (2 + count(wide)) * 65536 + op_name to heads
+    add id to heads
+    add_wide_to_heads()
+}
+
+def write_unit(int u) {
+    it.unit = u
+    clear registers
+    clear open
+    clear stack
+    count k below 20000 { numbers.k = -1 }
+    id = unit_ids.u
+    results = units.u.results
+    when units.u.is_each { results = 0 }
+    step_of(op_function, 5)
+    add result_type(results) to code
+    add id to code
+    add 0 to code
+    choose {
+        when units.u.is_each { add t_kernel to code }
+        otherwise { add type_of(u) to code }
+    }
+    params = 0
+    when not units.u.is_each { params = units.u.params }
+    first_param = it.next + 1
+    count k below params {
+        new_id()
+        step_of(op_param, 3)
+        add t_int to code
+        add it.next to code
+    }
+    new_id()
+    begin_block(it.next)
+    choose {
+        when units.u.is_each {
+            count k below units.u.given_many {
+                g = units.u.given + k
+                make_register(known.g.start, known.g.length)
+            }
+            make_register(units.u.start, units.u.length)
+        }
+        otherwise { make_params(u) }
+    }
+    collect(u)
+    choose {
+        when units.u.is_each { begin_kernel(u) }
+        otherwise {
+            count k below params {
+                step_of(op_store, 3)
+                add registers.k.id to code
+                add first_param + k to code
+            }
+        }
+    }
+    now.at = units.u.from
+    step = 0
+    repeat until now.at >= units.u.ends {
+        read_line()
+        when count(words) > 0 and first_letter(0) != "@" and not is_word(0, "def") and not is_word(0, "memory") {
+            write_step(step)
+            end_loop(step)
+            step = step + 1
+        }
+    }
+    when count(open) > 0 { cannot() }
+    when not it.is_closed {
+        choose {
+            when results == 0 { step_of(op_return, 1) }
+            otherwise { go_back() }
+        }
+    }
+    step_of(op_function_end, 1)
+}
+
+// The params are in the line before the first step:   def bent "bent" (x y) -> (float) in main
+def make_params(int u) {
+    at = units.u.start
+    repeat until source.at == "(" { at = at + 1 }
+    at = at + 1
+    from = at
+    repeat until source.at == newline or part(source, at, 2) == "->" {
+        when source.at == " " or source.at == ")" {
+            when at > from { make_register(from, at - from) }
+            from = at + 1
+        }
+        at = at + 1
+    }
+}
+
+def begin_kernel(int u) {
+    push(v_row)                                             // which row is this?
+    work(op_load, t_three, 1)
+    three = top()
+    forget()
+    new_id()
+    step_of(op_take, 5)
+    add t_unsigned to code
+    add it.next to code
+    add three to code
+    add 0 to code
+    push(it.next)
+    as_int_value()
+    row = top()
+    forget()
+    step_of(op_store, 3)
+    add v_stops to code
+    add c_false to code
+    // Nothing happens behind the last row, or when an earlier kernel found something wrong
+    push(row)
+    given_number(0)
+    work(op_at_least, t_bool, 2)
+    push(v_wrong)
+    constant_of(0)
+    constant_of(0)
+    work(op_reach, p_word, 3)
+    work(op_load, t_int, 1)
+    as_bool()
+    work(op_or, t_bool, 2)
+    new_id()
+    nothing = it.next
+    new_id()
+    goes_on = it.next
+    comes_together(goes_on)
+    branch(nothing, goes_on)
+    begin_block(nothing)
+    step_of(op_return, 1)
+    begin_block(goes_on)
+    count k below units.u.given_many {
+        g = units.u.given + k
+        given_number(1 + count(shares) + k)
+        step_of(op_store, 3)
+        add register_id(known.g.start, known.g.length) to code
+        add top() to code
+        forget()
+    }
+    step_of(op_store, 3)
+    add register_id(units.u.start, units.u.length) to code
+    add row to code
+}
+
+
+// The beginning of the file
+
+def head(int op, int size) { add size * 65536 + op to heads }
+def type_step(int op, int size) { add size * 65536 + op to types }
+def can(int what) {
+    head(op_can, 2)
+    add what to heads
+}
+def type_of_two(int op, int id, int a) {
+    type_step(op, 3)
+    add id to types
+    add a to types
+}
+def pointer(int id, int storage, int to) {
+    type_step(op_pointer, 4)
+    add id to types
+    add storage to types
+    add to to types
+}
+def variable(int id, int type, int storage) {
+    type_step(op_variable, 4)
+    add type to types
+    add id to types
+    add storage to types
+}
+
+def widen_text(text letters) {
+    add letters to source
+    widen(count(source) - count(letters), count(letters))
+}
+
+def write_heads() {
+    can(1)                                                  // a shader
+    can(4448)                                               // bytes in memory
+    can(4466)                                               // what is not a number stays that
+    widen_text("SPV_KHR_storage_buffer_storage_class")
+    head(op_extension, 1 + count(wide))
+    add_wide_to_heads()
+    widen_text("SPV_KHR_8bit_storage")
+    head(op_extension, 1 + count(wide))
+    add_wide_to_heads()
+    widen_text("SPV_KHR_float_controls")
+    head(op_extension, 1 + count(wide))
+    add_wide_to_heads()
+    widen_text("GLSL.std.450")
+    head(op_library, 2 + count(wide))
+    add library to heads
+    add_wide_to_heads()
+    head(op_model, 3)
+    add 0 to heads
+    add 1 to heads
+}
+
+def write_types() {
+    type_step(op_void, 2)
+    add t_void to types
+    type_step(op_bool, 2)
+    add t_bool to types
+    type_step(op_int, 4)
+    add t_int to types
+    add 32 to types
+    add 1 to types
+    type_step(op_int, 4)
+    add t_unsigned to types
+    add 32 to types
+    add 0 to types
+    type_of_two(op_float, t_float, 32)
+    type_step(op_int, 4)
+    add t_byte to types
+    add 8 to types
+    add 0 to types
+    type_step(op_vector, 4)
+    add t_three to types
+    add t_unsigned to types
+    add 3 to types
+    type_of_two(op_array, a_words, t_int)
+    type_of_two(op_array, a_bytes, t_byte)
+    type_of_two(op_struct, t_words, a_words)
+    type_of_two(op_struct, t_bytes, a_bytes)
+    type_step(op_struct, 4)
+    add t_push to types
+    add t_int to types
+    add t_int to types
+    pointer(p_three, for_input, t_three)
+    pointer(p_words, for_storage, t_words)
+    pointer(p_bytes, for_storage, t_bytes)
+    pointer(p_word, for_storage, t_int)
+    pointer(p_byte, for_storage, t_byte)
+    pointer(p_push, for_push, t_push)
+    pointer(p_push_word, for_push, t_int)
+    pointer(p_wrong, for_private, t_bool)
+    pointer(p_register, for_function, t_int)
+    type_of_two(op_function_type, t_kernel, t_void)
+    type_of_two(op_true, t_bool, c_true)
+    type_of_two(op_false, t_bool, c_false)
+    variable(v_row, p_three, for_input)
+    variable(v_wrong, p_words, for_storage)
+    variable(v_given, p_words, for_storage)
+    variable(v_push, p_push, for_push)
+    variable(v_stops, p_wrong, for_private)
+    decorate_with(v_row, is_built_in, 28)
+    decorate_with(a_words, has_stride, 4)
+    decorate_with(a_bytes, has_stride, 1)
+    offset(t_words, 0, 0)
+    offset(t_bytes, 0, 0)
+    offset(t_push, 0, 0)
+    offset(t_push, 1, 4)
+    decorate(t_words, is_block)
+    decorate(t_bytes, is_block)
+    decorate(t_push, is_block)
+    bind(v_wrong, 0)
+    bind(v_given, 1)
+    in order shares as m at i {
+        c = memories.m.first
+        type = p_words
+        when columns.c.is_byte { type = p_bytes }
+        variable(first_free + i, type, for_storage)
+        bind(first_free + i, 2 + i)
+    }
+}
+def offset(int type, int member, int bytes) {
+    add 5 * 65536 + op_decorate_member to says
+    add type to says
+    add member to says
+    add has_offset to says
+    add bytes to says
+}
+def bind(int id, int number) {
+    decorate_with(id, has_set, 0)
+    decorate_with(id, has_binding, number)
+}
+
+// Its name is k and the number of the each
+def write_entry(int u) {
+    size = 0
+    number = u
+    repeat until number == 0 and size > 0 {
+        number = number / 10
+        size = size + 1
+    }
+    from = count(source)
+    add "k" to source
+    say_number_in_source(u, size)
+    widen(from, size + 1)
+    head(op_entry, 4 + count(wide))
+    add 5 to heads
+    add unit_ids.u to heads
+    add_wide_to_heads()
+    add v_row to heads
+}
+def say_number_in_source(int number, int size) {
+    by = 1
+    count k below size - 1 { by = by * 10 }
+    count k below size {
+        add as_byte(48 + rest(number / by, 10)) to source
+        when by > 1 { by = by / 10 }
+    }
+}
+def write_modes(int u) {
+    head(op_mode, 6)                                        // so many rows go together
+    add unit_ids.u to heads
+    add 17 to heads
+    add group_size to heads
+    add 1 to heads
+    add 1 to heads
+    head(op_mode, 4)
+    add unit_ids.u to heads
+    add 4461 to heads
+    add 32 to heads
+}
+
+def add_word(int bits) { count k below 4 { add as_byte(both_bits(shifted(bits, -8 * k), 255)) to out } }
+
+def write_words(int bits) {                                 // as text, for C
+    choose {
+        when bits < 0 {
+            say("(uint32_t)-")
+            say_number(-(bits + 1))
+            say("-1")
+        }
+        otherwise { say_number(bits) }
+    }
+    say(",")
+}
+
+def start() {
+    load source from "program.middle" otherwise { stop "there is no program.middle" }
+    repeat until now.at >= count(source) {
+        read_line()
+        when is_word(0, "memory") { read_memory() }
+    }
+    find_kernels()
+    kernels = 0
+    it.next = first_free + count(shares) - 1
+    write_heads()
+    write_types()
+    count u below count(units) {
+        unit_ids.u = -1
+        when units.u.is_wanted {
+            new_id()
+            unit_ids.u = it.next
+            when not units.u.is_each { make_types(u) }
+        }
+    }
+    count u below count(units) {
+        when is_kernel(u) {
+            write_entry(u)
+            kernels = kernels + 1
+        }
+    }
+    count u below count(units) { when is_kernel(u) { write_modes(u) } }
+    count u below count(units) { when units.u.is_wanted { write_name(unit_ids.u, u) } }
+    count u below count(units) { when units.u.is_wanted { write_unit(u) } }
+    // Which numbers there are is only known now
+    clear out
+    size = 5 + count(heads) + count(says) + count(types) + count(code)
+    add_word(119734787)
+    add_word(66304)                                         // SPIR-V 1.3
+    add_word(0)
+    add_word(it.next + 1)
+    add_word(0)
+    in order heads as one { add_word(one) }
+    in order says as one { add_word(one) }
+    in order types as one { add_word(one) }
+    in order code as one { add_word(one) }
+    save out to "program.spv" otherwise { stop "cannot write program.spv" }
+    // and the same as numbers in C: first how many there are
+    clear out
+    say_number(size)
+    say(",119734787,66304,0,")
+    say_number(it.next + 1)
+    say(",0,")
+    in order heads as one { write_words(one) }
+    in order says as one { write_words(one) }
+    in order types as one { write_words(one) }
+    in order code as one { write_words(one) }
+    end_row()
+    save out to "program_spirv.h" otherwise { stop "cannot write program_spirv.h" }
+}

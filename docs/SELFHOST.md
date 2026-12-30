@@ -45,7 +45,9 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 | `selfhost/checks.plexi` | what is wrong and can only be seen when all was read | about 520 |
 | `selfhost/keep.plexi` | saving and loading what is not bytes, and everything | about 400 |
 | `selfhost/middle.plexi` | reads our language in the middle. It goes in front of the next three | about 300 |
-| `selfhost/to_c.plexi` | our language in the middle to C | about 850 |
+| `selfhost/to_c.plexi` | our language in the middle to C | about 1,030 |
+| `selfhost/kernels.plexi` | which `each` can go to a graphics card, for the two that need to know | about 320 |
+| `selfhost/to_spirv.plexi` | our language in the middle to SPIR-V, the words that a graphics card gets from Vulkan | about 1,540 |
 | `selfhost/to_wasm.plexi` | our language in the middle to WebAssembly, the bytes themselves | about 1,580 |
 | `selfhost/run.plexi` | the slow machine | about 1,080 |
 | `selfhost/runtime.h` | the only C that a person wrote: one small function for each step | 204 |
@@ -67,7 +69,7 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 
 ## What it cannot do yet
 
-- **One core.** `each` and `together` run one after the other, and `on gpu` is ignored. The answers are the same, only slower.
+- **One core.** `each` and `together` run one after the other. The answers are the same, only slower. `on gpu` does work, with Vulkan: see [GRAPHICS.md](GRAPHICS.md).
 - **It looks at everyone.** `named by` and `near by` are true, but it does not use them to find things faster. `touching` does have a search with cells.
 - `save everything` makes a file that both can read, but this one only loads a file of exactly the same program. Python also takes one where fields were added or are gone.
 - No live editing, no tape and no reports: those are made of what Python writes.

@@ -130,6 +130,7 @@ constant do_either = 54
 constant do_differ = 55
 constant do_shift = 56
 constant do_spill = 57
+constant do_inside_kind = 58
 
 
 // Reading the program
@@ -560,6 +561,13 @@ def read_step(int f) {
         }
         when is_word(o, "load") { write_op(do_load, to, m, 0, 0, 0, 1) }
         when is_word(o, "save") { write_op(do_save, to, m, 0, 0, 0, 1) }
+        when is_word(o, "inside") {
+            find_register(o + 1)
+            a = vm.found
+            find_register(o + 2)
+            w = o + 3
+            write_op(do_inside_kind, words.w.length, a, vm.found, words.w.start, 0, 1)
+        }
         when is_word(o, "stop") {
             w = o + 1
             write_op(do_stop, 0, words.w.start + 1, words.w.length - 2, 0, 0, 1)
@@ -972,6 +980,19 @@ def run() {
         lines.line.steps = lines.line.steps + one.weight
         choose {
             when one.op == do_mov { registers.to = registers.a }
+            when one.op == do_inside_kind {
+                row = registers.a
+                size = registers.b
+                when row < 0 or row >= size {
+                    begin_wrong(line)
+                    say("a ")
+                    say_part(one.c, to)
+                    say(" has no part ")
+                    say_signed(row)
+                    say(", the last one is ")
+                    say_signed(size - 1)
+                }
+            }
             when one.op == do_check {
                 row = registers.b
                 when row < 0 or row >= counted.a { no_such_row(a, row, line) }

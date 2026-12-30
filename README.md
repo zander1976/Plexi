@@ -71,7 +71,7 @@ sh examples/quake/get.sh             fetch the free levels of LibreQuake, and th
 
 ## What it cannot do yet
 
-It is young. The compiler in Plexi knows the whole language and compiles every example, and what it makes does the same, to the last bit. But it uses one core and no GPU, so for speed you still want the one in Python. `pong` and `crates` draw through an older window that it cannot build for yet. The GPU only works on a Mac. There is no Windows version.
+It is young. The compiler in Plexi knows the whole language and compiles every example, and what it makes does the same, to the last bit. It writes SPIR-V itself, so its programs can use a graphics card with Vulkan. But it uses one core, so for speed you still want the one in Python. `pong` and `crates` draw through an older window that it cannot build for yet. The GPU was only tried on a Mac, with Metal and with Vulkan. There is no Windows version.
 Most of it was only tried on one computer.
 
 ## Tests

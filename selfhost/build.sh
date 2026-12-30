@@ -25,7 +25,7 @@ to_c() {            # plexi in, C out, with the compiler and the C writer that a
 }
 
 cat "$root/examples/lexer.plexi" "$here/in_files.plexi" "$here/touching.plexi" "$here/clock.plexi" "$here/compile.plexi" "$here/stories.plexi" "$here/checks.plexi" "$here/keep.plexi" > "$work/source.plexi"
-cat "$here/middle.plexi" "$here/to_c.plexi" > "$work/to_c.plexi"
+cat "$here/middle.plexi" "$here/kernels.plexi" "$here/to_c.plexi" > "$work/to_c.plexi"
 to_program "$here/seed/plexi.c" "$work/seed_plexi"
 to_program "$here/seed/to_c.c" "$work/seed_to_c"
 to_c seed_ "$work/source.plexi" "$work/new_plexi.c"

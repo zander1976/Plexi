@@ -1,6 +1,6 @@
 # One way to the graphics card: Metal, Vulkan and DirectX 12
 
-*29 December 2026. Metal works. The rest is a plan.*
+*30 December 2026. Metal works, and all the work can go through Vulkan too. Showing the picture with Vulkan, and DirectX 12, are a plan.*
 
 ## What a game says
 
@@ -25,12 +25,27 @@ Everything below that goes through three doors, and each is small enough to writ
 
 | Door | What goes through | Now | Next |
 |---|---|---|---|
-| **1. Work** | "do this for a million rows" | `host/gpu.h`: 5 functions. `host/gpu.m` does them with Metal | the same file for Vulkan, and for DirectX 12 |
-| **2. Words** | the work itself, in a language that the card knows | `emit_gpu.py` writes Metal | **SPIR-V, the bytes themselves**, from our language in the middle. Vulkan reads that. Microsoft has said that DirectX will too |
+| **1. Work** | "do this for a million rows" | `host/gpu.h`: 5 functions. `host/gpu.m` does them with Metal, `host/gpu_vulkan.c` with Vulkan | the same file for DirectX 12 |
+| **2. Words** | the work itself, in a language that the card knows | the compiler in Python writes Metal (`emit_gpu.py`). **The one in Plexi writes SPIR-V, the bytes themselves**, from our language in the middle (`selfhost/to_spirv.plexi`). Vulkan reads that. Microsoft has said that DirectX will too | Metal from our own compiler, so it can do all of it |
 | **3. Show** | this memory is a picture, put it on the screen | `raylib.picture` | the same with a swapchain of Vulkan and of DirectX 12 |
 
-We write the bytes of WebAssembly ourselves already, and SPIR-V is about as hard: a list of simple steps on numbered values, and blocks that fit in each other. So there is no need for LLVM or somebody else's shader compiler,
-and it can be written in Plexi (`selfhost/to_spirv.plexi`).
+We write the bytes of WebAssembly ourselves already, and SPIR-V is about as hard: a list of simple steps on numbered values, and blocks that fit in each other. So there is no LLVM and nobody else's shader compiler in it,
+and it is written in Plexi.
+
+## Vulkan, and what it taught us
+
+Two files in Plexi do it. `selfhost/kernels.plexi` reads our language in the middle and finds out which `each` can go to a card, what it needs to know, and which ones can go in one trip. `selfhost/to_spirv.plexi` writes the words.
+`./plexi test vulkan` lets programs run on the cores and on the card, and looks if all memory is the same: strange sums with numbers of all sizes, things that go wrong, and all nine levels of Quake. It is, to the last bit.
+Every file is also looked at by `spirv-val`, the checker of the people who made SPIR-V.
+
+- **`each` was worth it.** The card needs to know what is new and what is old, who may write where, and what has to wait. In the middle that was all there already, because of what `each` means. Not one word was added to the language.
+- **There is no "go to line 7" on a card.** Everything that splits has to come together again. All our jumps come from `when`, `choose` and loops, so that can always be found. One case is hard: two questions with the same `otherwise`.
+  Then the card has to remember whether the first half was done.
+- **-0 became 0 on a Mac.** If you ask that x * y is not put together with a + behind it, MoltenVK makes x * y + 0 of it, and that is 0 if it was -0. The random sums found that. Now only the + asks, and that is enough.
+- **Another test found an old mistake.** `10000000000.0` was wrong in our WebAssembly: the part before the dot did not fit in an int. Two compilers that have to say the same find each other's mistakes.
+- **If something is wrong, the card cannot tell.** So it changes nothing, and the cores do it again and say what and where. That was the idea for Metal, and it works here without changes.
+
+To try it on a Mac: get MoltenVK, make a folder with its `include` and `lib` in it, and say `VULKAN_SDK=that/folder ./plexi test vulkan`.
 
 ## If somebody wants to say more
 
@@ -59,15 +74,16 @@ It would give almost the same picture, and not the same to the last bit: each ca
 
 ## What we do not know yet
 
-- **Is the answer the same to the last bit on every card?** On Apple's it is. In SPIR-V you can ask that numbers are not put together and that very small ones stay, but a card may say no to the second. We round those to 0
+- **Is the answer the same to the last bit on every card?** On Apple's it is, with Metal and with Vulkan. We have not tried another one. Vulkan lets a card be a little off in a / b and in a root. In SPIR-V you can ask that numbers are not put together and that very small ones stay, but a card may say no to the second. We round those to 0
   everywhere already, so it can work. Only measuring tells.
 - **DirectX 12 can only be tested on Windows**, and there is no Windows version of Plexi at all yet.
 - On a Mac, Vulkan runs on top of Metal (MoltenVK). That is good for finding mistakes, and tells nothing about speed.
 
 ## The order
 
-1. Write SPIR-V, and check it with the tools of Khronos.
-2. `host/gpu_vulkan.c`, tested on this Mac with MoltenVK: all tests of `./plexi test gpu`, and the same picture of Quake.
-3. Show it with Vulkan. Then Linux has everything that a Mac has.
+1. Done: write SPIR-V, and check it with the tools of Khronos.
+2. Done: `host/gpu_vulkan.c`, tested on this Mac with MoltenVK, and the same picture of Quake.
+3. Try it on a computer with Linux and a card of its own. Then everything has to be copied to the card and back, and that has to happen less often than now.
+   Show it with Vulkan. Then Linux has everything that a Mac has.
 4. Windows, and DirectX 12.
 5. `covers`, and the contest.

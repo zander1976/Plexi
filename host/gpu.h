@@ -1,4 +1,4 @@
-/* What a program written in plexi asks of a GPU. gpu.m does it with Metal. Another GPU would need another file like that. */
+/* What a program written in plexi asks of a GPU. gpu.m does it with Metal, and gpu_vulkan.c with Vulkan. */
 #pragma once
 #include <stdatomic.h>
 #include <stdbool.h>

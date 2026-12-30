@@ -19,8 +19,9 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 
 - [x] 13. Real levels of Quake: `examples/quake`. Walls, light, doors, lifts, monsters and a shotgun, on the GPU
 - [x] 13b. Sound, things to pick up, six weapons, armor, keys, and monsters that open doors
-- [ ] 13d. Water and lava, trains, and lights that flicker
-- [ ] 13c. Vulkan and DirectX 12, next to Metal, without the game knowing. How is in [GRAPHICS.md](GRAPHICS.md). First: write SPIR-V ourselves
+- [x] 13d. Water, slime and lava, trains, torches, traps, and lights that flicker or switch. Who dies can open a door, so the last level has an end
+- [x] 13c. Our own compiler writes SPIR-V, and with Vulkan everything is the same to the last bit, Quake too: `./plexi test vulkan`
+- [ ] 13e. Show the picture with Vulkan too, a computer with its own card, and then DirectX 12. How is in [GRAPHICS.md](GRAPHICS.md)
 - [x] 14. A layout for a *file*: say once how the bytes lie, and read, write and check it. In both compilers. `examples/quake` uses it, and our own compiler builds that game too
 - [ ] 14b. Our own formats, that go from disk to memory without reading them one by one
 - [x] 14c. Plexi in an editor: `./plexi server`, and an extension for Zed. The whole language, because it asks the compiler
@@ -43,7 +44,7 @@ What we decided early and what gets in the way now. When an example or a tool is
 - [x] A function for a whole group (`many float all`) was only looked at when somebody used it, so a package could be wrong and nobody knew. `./plexi check` and the editor look at all of them
 - [x] `helth = 3` makes a new variable, and nobody said anything. If nothing looks at it, `./plexi check` and the editor say so now
 - [ ] The files of `selfhost/` are glued together to one text. A program can be a folder, so this should be one
-- [ ] `walk.plexi` still takes the same steps as Quake. Think of it again from nothing
+- [x] `walk.plexi` took the same steps as Quake in one long function. Now it is a few small questions: `slowed`, `hurried`, `stepping`. What it does is the same, and swimming was easy to add
 - [x] `find_file("progs/dog.mdl", 13)`: who writes a text had to count its letters. Now `count(name)` does. Both compilers
 - [x] `weapons.holds` did not work when `holds` is in memory. It needed a line more, and that line said nothing. Both compilers
 - [ ] `a.(b + 1)` still does not work. Our own compiler reads a path once from left to right, and that is worth keeping

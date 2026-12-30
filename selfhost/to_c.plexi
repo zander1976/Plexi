@@ -1,4 +1,5 @@
-// Our language in the middle goes in, C comes out. It is only for what selfhost/compile.plexi writes. It goes behind selfhost/middle.plexi.
+// Our language in the middle goes in, C comes out. It is only for what selfhost/compile.plexi writes. It goes behind selfhost/middle.plexi and
+// selfhost/kernels.plexi. What can go to a graphics card is in the C twice: a trip to the card, and the same for the cores if it does not go.
 //
 // Every step is one line in C, and what it does is in runtime.h. The C is ugly, and a C compiler does not mind.
 //     %5 = add %3 1       becomes     $5 = do_add($3, 1);
@@ -54,7 +55,9 @@ layout known_outside {
     int params
     bool gives                  // and what it gives is the kind behind those
 }
+layout writing { int kernel }   // which one we are in, or -1
 memory {
+    there    = writing
     outsides = room for 1000 known_outside
     kinds    = room for 5000 word
 }
@@ -263,7 +266,57 @@ def say_given(int m, int from, int step) {
     }
 }
 
+// Memory that the card can see begins at a page, and it is one row of numbers
+def write_shared(int m) {
+    first = memories.m.first
+    is_plain = columns.first.length == 0
+    say("static _Alignas(16384) ")
+    say_kind(first)
+    say("m$")
+    say_name(m)
+    say("[")
+    say_number(memories.m.columns)
+    say(" * ")
+    say_part(memories.m.room_start, memories.m.room_length)
+    say("]")
+    say_given(m, 0, 1)
+    say(";")
+    end_row()
+    count k below memories.m.columns {
+        say("#define ")
+        say_place(m, first + k)
+        say("i) m$")
+        say_name(m)
+        choose {
+            when is_plain { say("[i]") }
+            when memories.m.by_field {
+                say("[")
+                say_number(k)
+                say(" * ")
+                say_part(memories.m.room_start, memories.m.room_length)
+                say(" + (i)]")
+            }
+            otherwise {
+                say("[(i) * ")
+                say_number(memories.m.columns)
+                say(" + ")
+                say_number(k)
+                say("]")
+            }
+        }
+        end_row()
+    }
+}
+
 def write_memory(int m) {
+    choose {
+        when shared.m >= 0 { write_shared(m) }
+        otherwise { write_columns(m) }
+    }
+    write_count(m)
+}
+
+def write_columns(int m) {
     first = memories.m.first
     is_plain = columns.first.length == 0
     when not is_plain and not memories.m.by_field { say("static struct { ") }
@@ -321,6 +374,10 @@ def write_memory(int m) {
         }
         end_row()
     }
+}
+
+def write_count(int m) {
+    first = memories.m.first
     say("enum { room$")
     say_name(m)
     say(" = ")
@@ -529,6 +586,19 @@ def write_step() {
             say_where(a)
             say(");")
         }
+        when is_word(o, "inside") {
+            say("inside(")
+            say_value(a)
+            say(", ")
+            say_value(b)
+            say(", ")
+            add quote to out
+            say_word(d)
+            add quote to out
+            say(", ")
+            say_number(now.line)
+            say(");")
+        }
         when is_word(o, "append") {
             m = memory_at(a)
             say_full(a)
@@ -613,6 +683,7 @@ def write_step() {
             say(";")
         }
         when is_word(o, "each") {
+            begin_trip()
             say("for (int32_t i$ = 0, all$ = n$")
             say_word(a)
             say("; i$ < all$; i$++) { ")
@@ -622,6 +693,7 @@ def write_step() {
         when is_word(o, "done") {
             say_word(a)
             say(":; }")
+            end_trip()
         }
         when is_word(o, "call") {
             say("f$")
@@ -708,6 +780,101 @@ def write_step() {
     end_row()
 }
 
+// The first each of a trip packs for all of them. What the card did not do, the cores do
+def begin_trip() {
+    u = kernel_at(now.at)
+    there.kernel = u
+    when u >= 0 {
+        when units.u.place == 0 {
+            say("{")
+            end_row()
+            say("#ifdef PLEXI_GPU_HERE")
+            end_row()
+            say("static race_ race$; const int64_t from$ = clock_(); const bool goes$ = gpu_goes_(&race$, n$")
+            say_name(units.u.rows_of)
+            say("); int32_t did$ = 0;")
+            end_row()
+            say("if (goes$) { gpu_begin_();")
+            end_row()
+            in order units as one at k where is_each and trip == u { when is_kernel(k) { pack(k) } }
+            say("did$ = gpu_came_back_(&race$, from$); }")
+            end_row()
+            say("#else")
+            end_row()
+            say("enum { did$ = 0 };")
+            end_row()
+            say("#endif")
+            end_row()
+        }
+        say("if (did$ <= ")
+        say_number(units.u.place)
+        say(") ")
+    }
+}
+def pack(int u) {
+    say("{ const int32_t given$[] = {n$")
+    say_name(units.u.rows_of)
+    in order shares as m {
+        say(", n$")
+        say_name(m)
+    }
+    count k below units.u.given_many {
+        g = units.u.given + k
+        add known.g to words
+        say(", ")
+        say_value(count(words) - 1)
+        take last of words as gone { }
+    }
+    say("}; const gpu_work_ work$ = {")
+    add quote to out
+    say("k")
+    say_number(u)
+    add quote to out
+    say(", false, n$")
+    say_name(units.u.rows_of)
+    say(", given$, sizeof given$, shared$, ")
+    say_number(count(shares))
+    say(", {0}}; gpu_add_(gpu_code_, &work$); }")
+    end_row()
+}
+def end_trip() {
+    u = there.kernel
+    there.kernel = -1
+    when u >= 0 {
+        is_last = true
+        in order units as one where is_each and trip == units.u.trip { when one.place > units.u.place { is_last = false } }
+        when is_last {
+            end_row()
+            say("#ifdef PLEXI_GPU_HERE")
+            end_row()
+            say("cores_did_(&race$, from$, goes$);")
+            end_row()
+            say("#endif")
+            end_row()
+            say("}")
+        }
+    }
+}
+
+def write_shares() {
+    when count(shares) > 0 {
+        say("#ifdef PLEXI_GPU_HERE")
+        end_row()
+        say("static const gpu_memory_ shared$[] = {")
+        in order shares as m {
+            say("{m$")
+            say_name(m)
+            say(", sizeof m$")
+            say_name(m)
+            say("}, ")
+        }
+        say("};")
+        end_row()
+        say("#endif")
+        end_row()
+    }
+}
+
 // full(how many more, n$map, room$map, "map", line);
 def say_full(int w) { say("full(") }
 
@@ -792,10 +959,13 @@ def start() {
     end_row()
     has_start = false
     has_update = false
+    small_is_zero = false
+    there.kernel = -1
     repeat until now.at >= count(source) {
         read_line()
         when is_word(0, "outside") and first_letter(1) != quote { read_outside() }
         when is_word(0, "memory") { read_memory() }
+        when is_word(0, "middle") and count(words) > 2 { small_is_zero = true }
         when is_word(0, "def") {
             say_head(true)
             when is_word(1, "update") { has_update = is_word(3, "(dt)") }
@@ -803,7 +973,16 @@ def start() {
         }
     }
     write_outsides()
+    find_kernels()
+    when count(shares) > 0 { 
+        say("#include ")
+        add quote to out
+        say("trips.h")
+        add quote to out
+        end_row()
+    }
     count m below count(memories) { write_memory(m) }
+    write_shares()
     now.at = 0
     repeat until now.at >= count(source) {
         read_line()
@@ -813,6 +992,10 @@ def start() {
     end_row()
     say("{")
     end_row()
+    when small_is_zero {
+        say("    small_is_zero();")
+        end_row()
+    }
     in order memories as one at m where one.begins >= 0 {
         say("    begin$")
         say_name(m)

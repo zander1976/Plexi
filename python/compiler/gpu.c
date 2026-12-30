@@ -21,8 +21,6 @@ typedef struct {
     bool never, gpu_is_best;
 } race_;
 
-static const char gpu_code_[];
-
 /* One slow turn says little, because something else can be busy. So the best of a few tries counts, and later a slow average. */
 static int64_t time_of_(int64_t before, int64_t took, int turn, bool is_try)
 {

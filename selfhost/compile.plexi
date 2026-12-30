@@ -5343,6 +5343,7 @@ def read_group() {
         forward()
         expect(")")
     }
+    on_gpu = false
     by_field = false
     near_start = 0
     near_length = 0
@@ -5392,6 +5393,7 @@ def read_group() {
             when is_here("on") and is_next("gpu") {     // it may go there, and the answer is the same if it does not
                 forward()
                 forward()
+                on_gpu = true
             }
             otherwise { wrong("this is not built yet here") }
         }
@@ -5415,6 +5417,7 @@ def read_group() {
     when by_field { say("field") }
     when not by_field { say("item") }
     when is_room { say(" room") }
+    when on_gpu { say(" gpu") }
     when begins >= 0 {
         say(" start ")
         when minus { say("-") }
@@ -6114,6 +6117,9 @@ def compile(text from, text into) {
         }
     }
     say("middle 1")
+    small_is_zero = false                                   // the card has nothing between 0 and 1.2e-38, so then the cores have not either
+    in order tokens as one at i { when is_token(i, "on") and is_token(i + 1, "gpu") { small_is_zero = true } }
+    when small_is_zero { say(", small is zero") }
     end_row()
     end_row()
     add known_file(count(source), 4, 0) to files

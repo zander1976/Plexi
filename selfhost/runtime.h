@@ -33,6 +33,7 @@ static inline int32_t do_nef(int32_t a, int32_t b) { return F(a) != F(b); }
 static inline int32_t do_negf(int32_t a) { return bits(-F(a)); }
 static inline int32_t do_root(int32_t a) { return bits(sqrtf(F(a))); }
 static inline int32_t do_not(int32_t a) { return !a; }
+static inline int32_t do_choose(int32_t a, int32_t b, int32_t c) { return a ? b : c; }
 static inline int32_t do_float(int32_t a) { return bits((float)a); }
 static inline int32_t do_byte(int32_t a) { return a < 0 ? 0 : a > 255 ? 255 : a; }
 
@@ -49,6 +50,18 @@ static inline int32_t do_luck(int32_t a, int32_t b)
     x = (x ^ x >> 13) * 3266489909u;
     x ^= x >> 16;
     return bits((float)(x >> 8) * 0x1p-24f);
+}
+
+/* A graphics card has nothing between 0 and 1.2e-38. In a program that may go there, those are 0 on the cores too, so both say the same */
+static inline void small_is_zero(void)
+{
+#if defined(__aarch64__)
+    uint64_t how;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(how));
+    __asm__ volatile("msr fpcr, %0" : : "r"(how | 1u << 24));
+#elif defined(__SSE__)
+    __builtin_ia32_ldmxcsr(__builtin_ia32_stmxcsr() | 0x8040);
+#endif
 }
 
 /* Which file a line is from is in the number too: see lines_a_file in middle.plexi */
@@ -106,6 +119,16 @@ static inline void full(int32_t more, int32_t count, int32_t room, const char *n
     if (more > room - count) {
         wrong_at(line);
         fprintf(stderr, "%s is full, it has room for %d\n", name, room);
+        exit(1);
+    }
+}
+
+/* v.i of a vec3 */
+static inline void inside(int32_t at, int32_t size, const char *kind, int line)
+{
+    if (at < 0 || at >= size) {
+        wrong_at(line);
+        fprintf(stderr, "a %s has no part %d, the last one is %d\n", kind, at, size - 1);
         exit(1);
     }
 }

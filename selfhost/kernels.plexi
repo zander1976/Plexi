@@ -1,0 +1,319 @@
+// What can go to the graphics card? This reads our language in the middle, and goes in front of who writes for the cores (to_c.plexi) and
+// who writes for the card (to_spirv.plexi). So both think the same about it.
+//
+// A kernel is what an `each` does with one row. In the middle that is everything from `each` to its `done`, and it is there twice: first the new rows are
+// made apart, and then they are brought back. So a kernel that finds something wrong has not changed anything yet, and the cores can do it again and tell.
+
+layout unit {                   // a function, or what is inside an each
+    int  start                  // the name. Of an each: the register with the row
+    int  length
+    int  from                   // where its steps begin in the source, and where they end
+    int  ends
+    int  owner                  // of an each: which function it is in. Of a function: itself
+    int  rows_of                // of an each: the rows of what
+    bool is_each
+    bool stays                  // it does something that only the cores can do
+    bool fails                  // something can be wrong in it
+    bool is_wanted              // a kernel needs it
+    int  params
+    int  results
+    int  given                  // of a kernel: which registers from outside it uses
+    int  given_many
+    int  trip                   // kernels right behind each other go in one trip. This is the first of them
+    int  place                  // how many there are before it in that trip
+}
+layout pair {
+    int from
+    int to
+}
+
+memory {
+    units   = room for 6000 unit
+    asks    = room for 100000 pair          // unit from calls unit to
+    looks   = room for 100000 pair          // unit from needs memory to
+    known   = room for 200000 word          // of kernels: the registers that come from outside
+    shared  = 3000 int                      // which one of what the card can see, or -1
+    shares  = room for 3000 int             // and the other way round
+    sets    = room for 20000 word           // registers that got a value in this each
+    uses    = room for 20000 word           // and those that it looked at first
+}
+
+def is_same(word a, word b) -> bool { return part(source, a.start, a.length) == part(source, b.start, b.length) }
+
+def is_register(int w) -> bool {
+    letter = first_letter(w)
+    return letter != "-" and not (letter >= "0" and letter <= "9")
+}
+
+def note_use(int w) {
+    found = not is_register(w)
+    in order sets as one { when is_same(one, words.w) { found = true } }
+    in order uses as one { when is_same(one, words.w) { found = true } }
+    when not found { add words.w to uses }
+}
+def note_set(int w) {
+    found = false
+    in order sets as one { when is_same(one, words.w) { found = true } }
+    when not found { add words.w to sets }
+}
+
+// `all.x.y` is memory all
+def memory_of(int w) -> int {
+    long = words.w.length
+    k = 0
+    repeat until k >= long {
+        at = words.w.start + k
+        when source.at == "." { long = k }
+        k = k + 1
+    }
+    found = -1
+    in order memories as one at i { when part(source, one.start, one.length) == part(source, words.w.start, long) { found = i } }
+    return found
+}
+
+def note_look(int u, int m) {
+    is_there = false
+    in order looks as one where from == u { when one.to == m { is_there = true } }
+    when not is_there { add pair(u, m) to looks }
+}
+
+def unit_called(int w) -> int {
+    found = -1
+    in order units as one at i where not is_each { when part(source, one.start, one.length) == part(source, words.w.start, words.w.length) { found = i } }
+    return found
+}
+
+// Arithmetic, and that is most of it. Everybody can do these
+def is_plain(int o) -> bool {
+    return is_word(o, "mov") or is_word(o, "add") or is_word(o, "sub") or is_word(o, "mul") or is_word(o, "both") or is_word(o, "either") or is_word(o, "differ") or
+        is_word(o, "shift") or is_word(o, "addf") or is_word(o, "subf") or is_word(o, "mulf") or is_word(o, "divf") or is_word(o, "negf") or is_word(o, "root") or
+        is_word(o, "lt") or is_word(o, "le") or is_word(o, "eq") or is_word(o, "ne") or is_word(o, "ltf") or is_word(o, "lef") or is_word(o, "eqf") or is_word(o, "nef") or
+        is_word(o, "not") or is_word(o, "choose") or is_word(o, "luck") or is_word(o, "float") or is_word(o, "int") or is_word(o, "byte")
+}
+
+// One step, for the unit it is in
+def note_step(int u) {
+    o = now.equals + 1
+    a = o + 1
+    b = o + 2
+    d = o + 3
+    choose {
+        when is_word(o, "go") or (count(words) == 1 and now.equals < 0) { }         // ret without anything is only there in a function
+        when is_word(o, "if") or is_word(o, "unless") { note_use(a) }
+        when is_word(o, "get") {
+            note_look(u, memory_of(a))
+            note_use(b)
+        }
+        when is_word(o, "put") {
+            note_look(u, memory_of(a))
+            note_use(b)
+            note_use(d)
+        }
+        when is_word(o, "count") { note_look(u, memory_of(a)) }
+        when is_word(o, "check") {
+            note_look(u, memory_of(a))
+            note_use(b)
+            units.u.fails = true
+        }
+        when is_word(o, "stop") or is_word(o, "tell") or is_word(o, "broken") { units.u.fails = true }
+        when is_word(o, "div") or is_word(o, "rest") or is_word(o, "inside") {
+            note_use(a)
+            note_use(b)
+            units.u.fails = true
+        }
+        when is_word(o, "ret") { }
+        when is_word(o, "call") {
+            f = unit_called(a)
+            choose {
+                when f < 0 { units.u.stays = true }
+                otherwise { add pair(u, f) to asks }
+            }
+            count w from b to count(words) - 1 { note_use(w) }
+        }
+        when is_plain(o) { count w from a to count(words) - 1 { note_use(w) } }
+        otherwise { units.u.stays = true }
+    }
+    count w below now.equals { note_set(w) }
+}
+
+// How many go in, and how many come out:   def bent "bent" (x y) -> (float) in main
+def note_sides(int u) {
+    side = 0                                        // 0 before, 1 in the params, 2 between, 3 in the results
+    params = 0
+    results = 0
+    in order words as one at w where w >= 3 {
+        long = one.length
+        end = one.start + long - 1
+        when part(source, one.start, 1) == "(" {
+            side = side + 1
+            long = long - 1
+        }
+        closes = source.end == ")"
+        when closes { long = long - 1 }
+        when long > 0 and side == 1 { params = params + 1 }
+        when long > 0 and side == 3 { results = results + 1 }
+        when closes { side = side + 1 }
+    }
+    units.u.params = params
+    units.u.results = results
+}
+
+def begin_unit(int from, int owner, bool is_each) {
+    new = unit
+    w = 1
+    when is_each { w = 0 }
+    new.start = words.w.start
+    new.length = words.w.length
+    new.from = from
+    new.owner = owner
+    new.is_each = is_each
+    new.rows_of = -1
+    new.trip = -1
+    add new to units
+}
+
+def find_units() {
+    now.at = 0                                      // first all functions, because who calls can come before who is called
+    repeat until now.at >= count(source) {
+        read_line()
+        when is_word(0, "def") {
+            begin_unit(now.at, count(units), false)
+            note_sides(count(units) - 1)
+        }
+    }
+    now.at = 0
+    f = -1                                          // the function we are in, and the each
+    e = -1
+    last_done = -1                                  // the each that just ended, if nothing came behind it
+    repeat until now.at >= count(source) {
+        before = now.at
+        read_line()
+        choose {
+            when is_word(0, "def") {
+                f = unit_called(1)
+                e = -1
+                last_done = -1
+            }
+            when is_word(0, "memory") { f = -1 }
+            when f < 0 or count(words) == 0 { }
+            when first_letter(0) == "@" { }
+            when now.equals == 1 and is_word(2, "each") {
+                begin_unit(now.at, f, true)
+                e = count(units) - 1
+                m = memory_at(3)
+                units.e.rows_of = m
+                note_look(e, m)
+                clear sets
+                clear uses
+                note_set(0)
+                units.e.trip = e
+                when last_done >= 0 {
+                    units.e.trip = units.last_done.trip
+                    units.e.place = units.last_done.place + 1
+                }
+                units.f.stays = true                // an each in what an each asks for: that is for the cores
+            }
+            when is_word(0, "done") and e >= 0 {
+                units.e.ends = before
+                units.e.given = count(known)
+                units.e.given_many = count(uses)
+                in order uses as one { add one to known }
+                last_done = e
+                e = -1
+            }
+            when e >= 0 { note_step(e) }
+            otherwise {
+                clear sets                          // only an each wants to know these
+                clear uses
+                note_step(f)
+                last_done = -1
+            }
+        }
+        when f >= 0 and e < 0 { units.f.ends = now.at }
+    }
+}
+
+// Who asks somebody that cannot go, cannot go either
+def pass_on() {
+    changed = true
+    repeat until not changed {
+        changed = false
+        in order asks as one {
+            a = one.from
+            b = one.to
+            when units.b.stays and not units.a.stays {
+                units.a.stays = true
+                changed = true
+            }
+            when units.b.fails and not units.a.fails {
+                units.a.fails = true
+                changed = true
+            }
+        }
+    }
+}
+
+def is_kernel(int u) -> bool {
+    m = units.u.rows_of
+    goes = false
+    when units.u.is_each { goes = not units.u.stays and memories.m.is_gpu }
+    return goes
+}
+
+// Everything that a kernel asks for, and all memory that they look at together
+def find_wanted() {
+    count u below count(units) { units.u.is_wanted = is_kernel(u) }
+    changed = true
+    repeat until not changed {
+        changed = false
+        in order asks as one {
+            a = one.from
+            b = one.to
+            when units.a.is_wanted and not units.b.is_wanted {
+                units.b.is_wanted = true
+                changed = true
+            }
+        }
+    }
+    count m below 3000 { shared.m = -1 }
+    in order looks as one {
+        u = one.from
+        m = one.to
+        when units.u.is_wanted and shared.m < 0 {
+            shared.m = count(shares)
+            add m to shares
+        }
+    }
+}
+
+// If somebody in the middle of a trip stays, a new trip begins behind it
+def cut_trips() {
+    trip = -1
+    place = 0
+    in order units as one at u where is_each {
+        when one.place == 0 or not is_kernel(u) or trip < 0 {
+            trip = u
+            place = 0
+        }
+        units.u.trip = trip
+        units.u.place = place
+        place = place + 1
+        when not is_kernel(u) { trip = -1 }
+    }
+}
+
+// Which each begins here? -1: this one is for the cores
+def kernel_at(int at) -> int {
+    found = -1
+    in order units as one at u where is_each { when one.from == at { found = u } }
+    when found >= 0 { when not is_kernel(found) { found = -1 } }
+    return found
+}
+
+// All memory has to be known already
+def find_kernels() {
+    find_units()
+    pass_on()
+    find_wanted()
+    cut_trips()
+}

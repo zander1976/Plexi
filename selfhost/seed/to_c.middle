@@ -21,6 +21,7 @@ memory memories "memories" of main = 3000 by item room
     int begins_length
     int given
     int given_many
+    bool is_gpu
 memory columns "columns" of main = 9000 by item room
     int owner
     int start
@@ -45,12 +46,54 @@ memory now "now" of main = 1 by item
     int file
 memory digits "digits" of main = 200 by item
     int
+memory front "front" of main = 100 by item
+    int
+memory twos "twos" of main = 140 by item
+    int
 memory nearest "nearest" of main = 1 by item
     int bits
     int whole
     int many
     int power
     bool has_more
+memory units "units" of main = 6000 by item room
+    int start
+    int length
+    int from
+    int ends
+    int owner
+    int rows_of
+    bool is_each
+    bool stays
+    bool fails
+    bool is_wanted
+    int params
+    int results
+    int given
+    int given_many
+    int trip
+    int place
+memory asks "asks" of main = 100000 by item room
+    int from
+    int to
+memory looks "looks" of main = 100000 by item room
+    int from
+    int to
+memory known "known" of main = 200000 by item room
+    int start
+    int length
+memory shared "shared" of main = 3000 by item
+    int
+memory shares "shares" of main = 3000 by item room
+    int
+memory sets "sets" of main = 20000 by item room
+    int start
+    int length
+memory uses "uses" of main = 20000 by item room
+    int start
+    int length
+memory there "there" of main = 1 by item
+    int kernel
 memory outsides "outsides" of main = 1000 by item room
     int start
     int length
@@ -62,20 +105,20 @@ memory kinds "kinds" of main = 5000 by item room
     int length
 
 def say "say" (letters.start letters.count) -> () in main
-  @52
+  @53
     addtext out letters.start letters.count
     ret
 
 def say_part "say_part" (start length) -> () in main
-  @54
+  @55
     %1 %2 = part source start length
     addtext out %1 %2
     ret
 
 def say_number "say_number" (number) -> () in main
-  @57
-    size = mov 1
   @58
+    size = mov 1
+  @59
     L1:
     %1 = div number size
     %2 = lt %1 10
@@ -84,78 +127,78 @@ def say_number "say_number" (number) -> () in main
     size = mov %3
     go L1
     L2:
-  @59
+  @60
     L3:
     %4 = eq size 0
     if %4 go L4
-  @60
+  @61
     %5 = div number size
     %6 = rest %5 10
     %7 = add 48 %6
     %8 = byte %7
     append out %8
-  @61
+  @62
     %9 = div size 10
     size = mov %9
-  @62
+  @63
     go L3
     L4:
-  @63
+  @64
     ret
 
 def end_row "end_row" () -> () in main
-  @65
+  @66
     append out 10
     ret
 
 def read_line "read_line" () -> () in main
-  @69
-    setcount words 0
   @70
-    put now.equals 0 -1
+    setcount words 0
   @71
+    put now.equals 0 -1
+  @72
     %1 = count source
     size = mov %1
-  @72
-    ready = mov 0
   @73
-    in_word = mov 0
+    ready = mov 0
   @74
-    in_quotes = mov 0
+    in_word = mov 0
   @75
-    skips = mov 0
+    in_quotes = mov 0
   @76
+    skips = mov 0
+  @77
     L1:
     if ready go L2
-  @77
+  @78
     %2 = get now.at 0
     at = mov %2
-  @78
+  @79
     %3 = le size at
     ends = mov %3
-  @79
+  @80
     %4 = byte 10
     letter = mov %4
-  @80
+  @81
     %5 = not ends
     unless %5 go L3
     check source at
     %6 = get source at
     letter = mov %6
     L3:
-  @81
   @82
+  @83
     %7 = eq letter 10
     unless %7 go L5
     ready = mov 1
     go L4
     L5:
-  @83
+  @84
     unless skips go L6
     skips = mov 0
     go L4
     L6:
-  @84
+  @85
     %8 = mov in_quotes
     unless %8 go L7
     %9 = eq letter 92
@@ -165,25 +208,25 @@ def read_line "read_line" () -> () in main
     skips = mov 1
     go L4
     L8:
-  @85
+  @86
     %10 = eq letter 34
     unless %10 go L9
-  @86
+  @87
     %11 = not in_word
     unless %11 go L10
     %12 = mov at
     %13 = mov 0
     append words %12 %13
     L10:
-  @87
-    in_word = mov 1
   @88
+    in_word = mov 1
+  @89
     %14 = not in_quotes
     in_quotes = mov %14
-  @89
+  @90
     go L4
     L9:
-  @90
+  @91
     %15 = eq letter 32
     %16 = mov %15
     unless %16 go L11
@@ -194,48 +237,48 @@ def read_line "read_line" () -> () in main
     in_word = mov 0
     go L4
     L12:
-  @91
+  @92
     %18 = not in_word
     unless %18 go L13
-  @92
+  @93
     %19 = mov at
     %20 = mov 0
     append words %19 %20
-  @93
-    in_word = mov 1
   @94
+    in_word = mov 1
+  @95
     go L4
     L13:
-  @95
   @96
-    L4:
   @97
+    L4:
+  @98
     %21 = mov in_word
     unless %21 go L14
     %22 = not ready
     %21 = mov %22
     L14:
     unless %21 go L15
-  @98
+  @99
     %23 = count words
     %24 = sub %23 1
     last = mov %24
-  @99
+  @100
     check words last
     %25 = get words.start last
     %26 = sub at %25
     %27 = add %26 1
     check words last
     put words.length last %27
-  @100
-    L15:
   @101
+    L15:
+  @102
     %28 = add at 1
     put now.at 0 %28
-  @102
+  @103
     go L1
     L2:
-  @103
+  @104
     %29 = mov 0
     %30 = count words
     %31 = lt %29 %30
@@ -244,7 +287,7 @@ def read_line "read_line" () -> () in main
     one.start = get words.start %29
     one.length = get words.length %29
     i = mov %29
-  @104
+  @105
     %32 %33 = part source one.start one.length
     %34 %35 = words "="
     %36 = sametext %32 %33 %34 %35
@@ -257,18 +300,18 @@ def read_line "read_line" () -> () in main
     unless %37 go L20
     put now.equals 0 i
     L20:
-  @105
+  @106
     L17:
     %29 = add %29 1
     %40 = count words
     %41 = lt %29 %40
     if %41 go L16
     L18:
-  @106
+  @107
     ret
 
 def note_file "note_file" () -> () in main
-  @110
+  @111
     %1 = count file_names
     %2 = eq %1 0
     unless %2 go L1
@@ -276,19 +319,19 @@ def note_file "note_file" () -> () in main
     %4 = mov 0
     append file_names %3 %4
     L1:
-  @111
+  @112
     %5 = count words
     %6 = sub %5 1
     w = mov %6
-  @112
-    put now.file 0 -1
   @113
+    put now.file 0 -1
+  @114
     %7 %8 = words "main"
     %9 = call is_word w %7 %8
     unless %9 go L2
     put now.file 0 0
     L2:
-  @114
+  @115
     %10 = mov 0
     %11 = count file_names
     %12 = lt %10 %11
@@ -313,14 +356,14 @@ def note_file "note_file" () -> () in main
     %21 = lt %10 %20
     if %21 go L3
     L5:
-  @115
+  @116
     %22 = get now.file 0
     %23 = lt %22 0
     unless %23 go L7
-  @116
+  @117
     %24 = count file_names
     put now.file 0 %24
-  @117
+  @118
     check words w
     %25 = get words.start w
     check words w
@@ -328,13 +371,13 @@ def note_file "note_file" () -> () in main
     %27 = mov %25
     %28 = mov %26
     append file_names %27 %28
-  @118
-    L7:
   @119
+    L7:
+  @120
     ret
 
 def note_line "note_line" () -> () in main
-  @122
+  @123
     %1 = get now.file 0
     %2 = mul %1 20000
     check words 0
@@ -347,7 +390,7 @@ def note_line "note_line" () -> () in main
     ret
 
 def is_word "is_word" (w wanted.start wanted.count) -> (bool) in main
-  @125
+  @126
     %1 = count words
     %2 = lt w %1
     %3 = mov %2
@@ -361,44 +404,44 @@ def is_word "is_word" (w wanted.start wanted.count) -> (bool) in main
     %3 = mov %8
     L1:
     ret %3
-  @126
+  @127
 
 def first_letter "first_letter" (w) -> (byte) in main
-  @129
+  @130
     %1 = byte 0
     letter = mov %1
-  @130
+  @131
     %2 = count words
     %3 = lt w %2
     unless %3 go L1
-  @131
+  @132
     check words w
     %4 = get words.start w
     at = mov %4
-  @132
+  @133
     check source at
     %5 = get source at
     letter = mov %5
-  @133
-    L1:
   @134
-    ret letter
+    L1:
   @135
+    ret letter
+  @136
 
 def digits_at "digits_at" (start length) -> (int) in main
-  @138
-    out_of = mov 0
   @139
+    out_of = mov 0
+  @140
     %1 = mov 0
     %2 = mov length
     %3 = lt %1 %2
     unless %3 go L2
     L1:
     k = mov %1
-  @140
+  @141
     %4 = add start k
     at = mov %4
-  @141
+  @142
     check source at
     %5 = get source at
     %6 = le 48 %5
@@ -418,48 +461,48 @@ def digits_at "digits_at" (start length) -> (int) in main
     %14 = sub %13 48
     out_of = mov %14
     L4:
-  @142
+  @143
     %1 = add %1 1
     %15 = lt %1 %2
     if %15 go L1
     L2:
-  @143
-    ret out_of
   @144
+    ret out_of
+  @145
 
 def has_dot "has_dot" (start length) -> (bool) in main
-  @147
-    found = mov 0
   @148
+    found = mov 0
+  @149
     %1 = mov 0
     %2 = mov length
     %3 = lt %1 %2
     unless %3 go L2
     L1:
     k = mov %1
-  @149
+  @150
     %4 = add start k
     at = mov %4
-  @150
+  @151
     check source at
     %5 = get source at
     %6 = eq %5 46
     unless %6 go L3
     found = mov 1
     L3:
-  @151
+  @152
     %1 = add %1 1
     %7 = lt %1 %2
     if %7 go L1
     L2:
-  @152
-    ret found
   @153
+    ret found
+  @154
 
 def memory_at "memory_at" (w) -> (int) in main
-  @156
-    found = mov -1
   @157
+    found = mov -1
+  @158
     %1 = mov 0
     %2 = count memories
     %3 = lt %1 %2
@@ -477,8 +520,9 @@ def memory_at "memory_at" (w) -> (int) in main
     one.begins_length = get memories.begins_length %1
     one.given = get memories.given %1
     one.given_many = get memories.given_many %1
+    one.is_gpu = get memories.is_gpu %1
     i = mov %1
-  @158
+  @159
     %4 %5 = part source one.start one.length
     check words w
     %6 = get words.start w
@@ -489,42 +533,44 @@ def memory_at "memory_at" (w) -> (int) in main
     unless %10 go L4
     found = mov i
     L4:
-  @159
+  @160
     L2:
     %1 = add %1 1
     %11 = count memories
     %12 = lt %1 %11
     if %12 go L1
     L3:
-  @160
-    ret found
   @161
+    ret found
+  @162
 
 def read_memory "read_memory" () -> () in main
-  @164
+  @165
     %1 = count memories
     m = mov %1
-  @165
+  @166
     check words 1
     %2 = get words.start 1
     start = mov %2
-  @166
+  @167
     check words 1
     %3 = get words.length 1
     length = mov %3
-  @167
-    by_field = mov 0
   @168
-    is_room = mov 0
+    by_field = mov 0
   @169
-    begins = mov -1
+    is_room = mov 0
   @170
-    begins_length = mov 0
+    is_gpu = mov 0
   @171
-    room_start = mov 0
+    begins = mov -1
   @172
-    room_length = mov 0
+    begins_length = mov 0
+  @173
+    room_start = mov 0
   @174
+    room_length = mov 0
+  @176
     %4 = mov 0
     %5 = count words
     %6 = lt %4 %5
@@ -533,23 +579,23 @@ def read_memory "read_memory" () -> () in main
     one.start = get words.start %4
     one.length = get words.length %4
     w = mov %4
-  @175
+  @177
     %7 = sub w 1
     before = mov %7
-  @176
+  @178
     %8 = lt 3 w
     unless %8 go L4
-  @177
+  @179
     %9 %10 = words "="
     %11 = call is_word before %9 %10
     unless %11 go L5
-  @178
-    room_start = mov one.start
-  @179
-    room_length = mov one.length
   @180
-    L5:
+    room_start = mov one.start
   @181
+    room_length = mov one.length
+  @182
+    L5:
+  @183
     %12 %13 = words "by"
     %14 = call is_word before %12 %13
     unless %14 go L6
@@ -557,146 +603,153 @@ def read_memory "read_memory" () -> () in main
     %17 = call is_word w %15 %16
     by_field = mov %17
     L6:
-  @182
+  @184
     %18 %19 = words "room"
     %20 = call is_word w %18 %19
     unless %20 go L7
     is_room = mov 1
     L7:
-  @183
-    %21 %22 = words "start"
-    %23 = call is_word before %21 %22
-    unless %23 go L8
-  @184
-    begins = mov one.start
   @185
-    begins_length = mov one.length
-  @186
+    %21 %22 = words "gpu"
+    %23 = call is_word w %21 %22
+    unless %23 go L8
+    is_gpu = mov 1
     L8:
+  @186
+    %24 %25 = words "start"
+    %26 = call is_word before %24 %25
+    unless %26 go L9
   @187
-    L4:
+    begins = mov one.start
   @188
+    begins_length = mov one.length
+  @189
+    L9:
+  @190
+    L4:
+  @191
     L2:
     %4 = add %4 1
-    %24 = count words
-    %25 = lt %4 %24
-    if %25 go L1
+    %27 = count words
+    %28 = lt %4 %27
+    if %28 go L1
     L3:
-  @189
-    %26 = count columns
-    first = mov %26
-  @190
-    %27 = count given
-    given_from = mov %27
-  @191
-    more = mov 1
   @192
-    L9:
-    %28 = not more
-    if %28 go L10
+    %29 = count columns
+    first = mov %29
   @193
-    %29 = get now.at 0
-    at = mov %29
+    %30 = count given
+    given_from = mov %30
   @194
-    more = mov 0
+    more = mov 1
   @195
-    %30 = count source
-    %31 = lt at %30
-    unless %31 go L11
-    check source at
-    %32 = get source at
-    %33 = eq %32 32
-    more = mov %33
-    L11:
-  @196
-    unless more go L12
-  @197
-    call read_line
-  @198
-    %34 %35 = words "byte"
-    %36 = call is_word 0 %34 %35
-    is_byte = mov %36
-  @199
-  @200
-    %37 %38 = words "="
-    %39 = call is_word 0 %37 %38
-    unless %39 go L14
-    %40 = mov 0
-    %41 = count words
-    %42 = lt %40 %41
-    unless %42 go L17
-    L15:
-    one.start = get words.start %40
-    one.length = get words.length %40
-    check words 0
-    %43 = get words.start 0
-    %44 = ne one.start %43
-    unless %44 go L16
-    append given one.start one.length
-    L16:
-    %40 = add %40 1
-    %45 = count words
-    %46 = lt %40 %45
-    if %46 go L15
-    L17:
-    go L13
-    L14:
-  @201
-    %47 = count words
-    %48 = lt 1 %47
-    unless %48 go L18
-    check words 1
-    %49 = get words.start 1
-    check words 1
-    %50 = get words.length 1
-    %51 = mov m
-    %52 = mov %49
-    %53 = mov %50
-    %54 = mov is_byte
-    append columns %51 %52 %53 %54
-    go L13
-    L18:
-  @202
-    %55 = mov m
-    %56 = mov 0
-    %57 = mov 0
-    %58 = mov is_byte
-    append columns %55 %56 %57 %58
-  @203
-    L13:
-  @204
-    L12:
-  @205
-    go L9
     L10:
+    %31 = not more
+    if %31 go L11
+  @196
+    %32 = get now.at 0
+    at = mov %32
+  @197
+    more = mov 0
+  @198
+    %33 = count source
+    %34 = lt at %33
+    unless %34 go L12
+    check source at
+    %35 = get source at
+    %36 = eq %35 32
+    more = mov %36
+    L12:
+  @199
+    unless more go L13
+  @200
+    call read_line
+  @201
+    %37 %38 = words "byte"
+    %39 = call is_word 0 %37 %38
+    is_byte = mov %39
+  @202
+  @203
+    %40 %41 = words "="
+    %42 = call is_word 0 %40 %41
+    unless %42 go L15
+    %43 = mov 0
+    %44 = count words
+    %45 = lt %43 %44
+    unless %45 go L18
+    L16:
+    one.start = get words.start %43
+    one.length = get words.length %43
+    check words 0
+    %46 = get words.start 0
+    %47 = ne one.start %46
+    unless %47 go L17
+    append given one.start one.length
+    L17:
+    %43 = add %43 1
+    %48 = count words
+    %49 = lt %43 %48
+    if %49 go L16
+    L18:
+    go L14
+    L15:
+  @204
+    %50 = count words
+    %51 = lt 1 %50
+    unless %51 go L19
+    check words 1
+    %52 = get words.start 1
+    check words 1
+    %53 = get words.length 1
+    %54 = mov m
+    %55 = mov %52
+    %56 = mov %53
+    %57 = mov is_byte
+    append columns %54 %55 %56 %57
+    go L14
+    L19:
+  @205
+    %58 = mov m
+    %59 = mov 0
+    %60 = mov 0
+    %61 = mov is_byte
+    append columns %58 %59 %60 %61
   @206
-    %59 = count columns
-    %60 = sub %59 first
-    %61 = count given
-    %62 = sub %61 given_from
-    %63 = mov start
-    %64 = mov length
-    %65 = mov first
-    %66 = mov %60
-    %67 = mov room_start
-    %68 = mov room_length
-    %69 = mov by_field
-    %70 = mov is_room
-    %71 = mov begins
-    %72 = mov begins_length
-    %73 = mov given_from
-    %74 = mov %62
-    append memories %63 %64 %65 %66 %67 %68 %69 %70 %71 %72 %73 %74
+    L14:
   @207
+    L13:
+  @208
+    go L10
+    L11:
+  @209
+    %62 = count columns
+    %63 = sub %62 first
+    %64 = count given
+    %65 = sub %64 given_from
+    %66 = mov start
+    %67 = mov length
+    %68 = mov first
+    %69 = mov %63
+    %70 = mov room_start
+    %71 = mov room_length
+    %72 = mov by_field
+    %73 = mov is_room
+    %74 = mov begins
+    %75 = mov begins_length
+    %76 = mov given_from
+    %77 = mov %65
+    %78 = mov is_gpu
+    append memories %66 %67 %68 %69 %70 %71 %72 %73 %74 %75 %76 %77 %78
+  @210
     ret
 
 def find_given "find_given" (i) -> () in main
-  @211
+  @214
     check given i
     %1 = get given.start i
     start = mov %1
-  @212
-  @213
+  @215
+  @216
     check given i
     %2 = get given.length i
     %3 = call has_dot start %2
@@ -706,13 +759,13 @@ def find_given "find_given" (i) -> () in main
     call find_bits start %4
     go L1
     L2:
-  @214
-  @215
+  @217
+  @218
     check given i
     %5 = get given.length i
     %6 = call digits_at start %5
     put nearest.bits 0 %6
-  @216
+  @219
     check source start
     %7 = get source start
     %8 = eq %7 45
@@ -721,15 +774,15 @@ def find_given "find_given" (i) -> () in main
     %10 = sub 0 %9
     put nearest.bits 0 %10
     L3:
-  @217
-  @218
+  @220
+  @221
     L1:
-  @219
+  @222
     ret
 
 def take_bit "take_bit" (bit power) -> () in main
-  @235
-  @236
+  @240
+  @241
     %1 = get nearest.many 0
     %2 = eq %1 25
     unless %2 go L2
@@ -739,7 +792,7 @@ def take_bit "take_bit" (bit power) -> () in main
     L3:
     go L1
     L2:
-  @237
+  @242
     %4 = get nearest.many 0
     %5 = lt 0 %4
     %6 = mov %5
@@ -748,32 +801,32 @@ def take_bit "take_bit" (bit power) -> () in main
     %6 = mov %7
     L4:
     unless %6 go L5
-  @238
+  @243
     %8 = get nearest.many 0
     %9 = eq %8 0
     unless %9 go L6
     put nearest.power 0 power
     L6:
-  @239
+  @244
     %10 = get nearest.whole 0
     %11 = mul %10 2
     %12 = add %11 bit
     put nearest.whole 0 %12
-  @240
+  @245
     %13 = get nearest.many 0
     %14 = add %13 1
     put nearest.many 0 %14
-  @241
+  @246
     go L1
     L5:
-  @242
-  @243
+  @247
+  @248
     L1:
-  @244
+  @249
     ret
 
 def find_bits "find_bits" (start length) -> () in main
-  @247
+  @252
     %1 = mov 0
     %2 = mov 0
     %3 = mov 0
@@ -784,239 +837,1669 @@ def find_bits "find_bits" (start length) -> () in main
     put nearest.many 0 %3
     put nearest.power 0 %4
     put nearest.has_more 0 %5
-  @248
-    whole = mov 0
-  @249
+  @253
+    long = mov 0
+  @254
     size = mov 0
-  @250
+  @255
     is_behind = mov 0
-  @251
+  @256
     is_minus = mov 0
-  @252
+  @257
     %6 = mov 0
     %7 = mov length
     %8 = lt %6 %7
     unless %8 go L2
     L1:
     k = mov %6
-  @253
+  @258
     %9 = add start k
     at = mov %9
-  @254
+  @259
     check source at
     %10 = get source at
     letter = mov %10
-  @255
-  @256
+  @260
+  @261
     %11 = eq letter 45
     unless %11 go L4
     is_minus = mov 1
     go L3
     L4:
-  @257
+  @262
     %12 = eq letter 46
     unless %12 go L5
     is_behind = mov 1
     go L3
     L5:
-  @258
+  @263
     %13 = mov is_behind
     unless %13 go L6
     %14 = lt size 200
     %13 = mov %14
     L6:
     unless %13 go L7
-  @259
+  @264
     %15 = mov letter
     %16 = sub %15 48
     check digits size
     put digits size %16
-  @260
+  @265
     %17 = add size 1
     size = mov %17
-  @261
+  @266
     go L3
     L7:
-  @262
-    %18 = mul whole 10
-    %19 = mov letter
-    %20 = add %18 %19
-    %21 = sub %20 48
-    whole = mov %21
-  @263
-    L3:
-  @264
-    %6 = add %6 1
-    %22 = lt %6 %7
-    if %22 go L1
-    L2:
-  @265
-    two = mov 1073741824
-  @266
-    %23 = mov 0
-    %24 = mov 31
-    %25 = lt %23 %24
-    unless %25 go L9
-    L8:
-    k = mov %23
   @267
-    %26 = div whole two
-    %27 = rest %26 2
-    %28 = sub 30 k
-    call take_bit %27 %28
+    %18 = not is_behind
+    %19 = mov %18
+    unless %19 go L8
+    %20 = lt long 100
+    %19 = mov %20
+    L8:
+    unless %19 go L9
   @268
-    %29 = div two 2
-    %30 = call less_or_one %29
-    two = mov %30
+    %21 = mov letter
+    %22 = sub %21 48
+    check front long
+    put front long %22
   @269
-    %23 = add %23 1
-    %31 = lt %23 %24
-    if %31 go L8
-    L9:
+    %23 = add long 1
+    long = mov %23
   @270
-    %32 = mov 1
-    %33 = mov 175
-    %34 = le %32 %33
-    unless %34 go L11
-    L10:
-    k = mov %32
+    go L3
+    L9:
   @271
-    over = mov 0
   @272
-    %35 = mov 0
-    %36 = mov size
-    %37 = lt %35 %36
-    unless %37 go L13
-    L12:
-    j = mov %35
+    L3:
   @273
-    %38 = sub size 1
-    %39 = sub %38 j
-    d = mov %39
+    %6 = add %6 1
+    %24 = lt %6 %7
+    if %24 go L1
+    L2:
   @274
-    check digits d
-    %40 = get digits d
-    %41 = mul %40 2
-    %42 = add %41 over
-    twice = mov %42
+    %25 = mov 0
+    %26 = mov 140
+    %27 = lt %25 %26
+    unless %27 go L11
+    L10:
+    k = mov %25
   @275
-    %43 = div twice 10
-    over = mov %43
+    over = mov 0
   @276
-    %44 = rest twice 10
-    check digits d
-    put digits d %44
+    %28 = mov 0
+    %29 = mov long
+    %30 = lt %28 %29
+    unless %30 go L13
+    L12:
+    d = mov %28
   @277
-    %35 = add %35 1
-    %45 = lt %35 %36
-    if %45 go L12
-    L13:
+    check front d
+    %31 = get front d
+    %32 = mul over 10
+    %33 = add %31 %32
+    ten = mov %33
   @278
-    %46 = sub 0 k
-    call take_bit over %46
+    %34 = div ten 2
+    check front d
+    put front d %34
   @279
-    %47 = eq %32 %33
-    if %47 go L11
-    %32 = add %32 1
-    go L10
-    L11:
+    %35 = rest ten 2
+    over = mov %35
   @280
-    %48 = mov 0
-    %49 = mov size
-    %50 = lt %48 %49
-    unless %50 go L15
-    L14:
-    j = mov %48
-    check digits j
-    %51 = get digits j
-    %52 = lt 0 %51
-    unless %52 go L16
-    put nearest.has_more 0 1
-    L16:
-    %48 = add %48 1
-    %53 = lt %48 %49
-    if %53 go L14
-    L15:
+    %28 = add %28 1
+    %36 = lt %28 %29
+    if %36 go L12
+    L13:
   @281
-    %54 = get nearest.many 0
-    %55 = eq %54 25
-    unless %55 go L17
+    check twos k
+    put twos k over
   @282
-    %56 = get nearest.whole 0
-    %57 = div %56 2
-    kept = mov %57
+    %25 = add %25 1
+    %37 = lt %25 %26
+    if %37 go L10
+    L11:
   @283
-    %58 = get nearest.whole 0
-    %59 = rest %58 2
-    %60 = eq %59 1
-    %61 = mov %60
-    unless %61 go L18
-    %62 = get nearest.has_more 0
-    %63 = mov %62
-    if %63 go L19
-    %64 = rest kept 2
-    %65 = eq %64 1
-    %63 = mov %65
-    L19:
-    %61 = mov %63
-    L18:
-    unless %61 go L20
-    %66 = add kept 1
-    kept = mov %66
-    L20:
+    %38 = mov 0
+    %39 = mov 140
+    %40 = lt %38 %39
+    unless %40 go L15
+    L14:
+    k = mov %38
   @284
-    %67 = eq kept 16777216
-    unless %67 go L21
+    %41 = sub 139 k
+    b = mov %41
   @285
-    kept = mov 8388608
+    check twos b
+    %42 = get twos b
+    call take_bit %42 b
   @286
-    %68 = get nearest.power 0
-    %69 = add %68 1
-    put nearest.power 0 %69
+    %38 = add %38 1
+    %43 = lt %38 %39
+    if %43 go L14
+    L15:
   @287
-    L21:
+    %44 = mov 1
+    %45 = mov 175
+    %46 = le %44 %45
+    unless %46 go L17
+    L16:
+    k = mov %44
   @288
-    %70 = get nearest.power 0
-    %71 = add %70 127
-    %72 = mul %71 8388608
-    %73 = add %72 kept
-    %74 = sub %73 8388608
-    put nearest.bits 0 %74
+    over = mov 0
   @289
-    L17:
+    %47 = mov 0
+    %48 = mov size
+    %49 = lt %47 %48
+    unless %49 go L19
+    L18:
+    j = mov %47
   @290
-    unless is_minus go L22
-    %75 = get nearest.bits 0
-    %76 = sub %75 2147483647
-    %77 = sub %76 1
-    put nearest.bits 0 %77
-    L22:
+    %50 = sub size 1
+    %51 = sub %50 j
+    d = mov %51
   @291
+    check digits d
+    %52 = get digits d
+    %53 = mul %52 2
+    %54 = add %53 over
+    twice = mov %54
+  @292
+    %55 = div twice 10
+    over = mov %55
+  @293
+    %56 = rest twice 10
+    check digits d
+    put digits d %56
+  @294
+    %47 = add %47 1
+    %57 = lt %47 %48
+    if %57 go L18
+    L19:
+  @295
+    %58 = sub 0 k
+    call take_bit over %58
+  @296
+    %59 = eq %44 %45
+    if %59 go L17
+    %44 = add %44 1
+    go L16
+    L17:
+  @297
+    %60 = mov 0
+    %61 = mov size
+    %62 = lt %60 %61
+    unless %62 go L21
+    L20:
+    j = mov %60
+    check digits j
+    %63 = get digits j
+    %64 = lt 0 %63
+    unless %64 go L22
+    put nearest.has_more 0 1
+    L22:
+    %60 = add %60 1
+    %65 = lt %60 %61
+    if %65 go L20
+    L21:
+  @298
+    %66 = get nearest.many 0
+    %67 = eq %66 25
+    unless %67 go L23
+  @299
+    %68 = get nearest.whole 0
+    %69 = div %68 2
+    kept = mov %69
+  @300
+    %70 = get nearest.whole 0
+    %71 = rest %70 2
+    %72 = eq %71 1
+    %73 = mov %72
+    unless %73 go L24
+    %74 = get nearest.has_more 0
+    %75 = mov %74
+    if %75 go L25
+    %76 = rest kept 2
+    %77 = eq %76 1
+    %75 = mov %77
+    L25:
+    %73 = mov %75
+    L24:
+    unless %73 go L26
+    %78 = add kept 1
+    kept = mov %78
+    L26:
+  @301
+    %79 = eq kept 16777216
+    unless %79 go L27
+  @302
+    kept = mov 8388608
+  @303
+    %80 = get nearest.power 0
+    %81 = add %80 1
+    put nearest.power 0 %81
+  @304
+    L27:
+  @305
+    %82 = get nearest.power 0
+    %83 = add %82 127
+    %84 = mul %83 8388608
+    %85 = add %84 kept
+    %86 = sub %85 8388608
+    put nearest.bits 0 %86
+  @306
+    L23:
+  @307
+    unless is_minus go L28
+    %87 = get nearest.bits 0
+    %88 = sub %87 2147483647
+    %89 = sub %88 1
+    put nearest.bits 0 %89
+    L28:
+  @308
     ret
 
-def less_or_one "less_or_one" (number) -> (int) in main
-  @294
-    %1 = lt number 1
-    unless %1 go L1
-    number = mov 1
+def is_same "is_same" (a.start a.length b.start b.length) -> (bool) in main
+  @349
+    %1 %2 = part source a.start a.length
+    %3 %4 = part source b.start b.length
+    %5 = sametext %1 %2 %3 %4
+    ret %5
+
+def is_register "is_register" (w) -> (bool) in main
+  @352
+    %1 = call first_letter w
+    letter = mov %1
+  @353
+    %2 = ne letter 45
+    %3 = mov %2
+    unless %3 go L1
+    %4 = le 48 letter
+    %5 = mov %4
+    unless %5 go L2
+    %6 = le letter 57
+    %5 = mov %6
+    L2:
+    %7 = not %5
+    %3 = mov %7
     L1:
-  @295
-    ret number
-  @296
+    ret %3
+  @354
+
+def note_use "note_use" (w) -> () in main
+  @357
+    %1 = call is_register w
+    %2 = not %1
+    found = mov %2
+  @358
+    %3 = mov 0
+    %4 = count sets
+    %5 = lt %3 %4
+    unless %5 go L3
+    L1:
+    one.start = get sets.start %3
+    one.length = get sets.length %3
+    check words w
+    %6 = get words.start w
+    %7 = get words.length w
+    %8 = call is_same one.start one.length %6 %7
+    unless %8 go L4
+    found = mov 1
+    L4:
+    L2:
+    %3 = add %3 1
+    %9 = count sets
+    %10 = lt %3 %9
+    if %10 go L1
+    L3:
+  @359
+    %11 = mov 0
+    %12 = count uses
+    %13 = lt %11 %12
+    unless %13 go L7
+    L5:
+    one.start = get uses.start %11
+    one.length = get uses.length %11
+    check words w
+    %14 = get words.start w
+    %15 = get words.length w
+    %16 = call is_same one.start one.length %14 %15
+    unless %16 go L8
+    found = mov 1
+    L8:
+    L6:
+    %11 = add %11 1
+    %17 = count uses
+    %18 = lt %11 %17
+    if %18 go L5
+    L7:
+  @360
+    %19 = not found
+    unless %19 go L9
+    check words w
+    %20 = get words.start w
+    %21 = get words.length w
+    append uses %20 %21
+    L9:
+  @361
+    ret
+
+def note_set "note_set" (w) -> () in main
+  @363
+    found = mov 0
+  @364
+    %1 = mov 0
+    %2 = count sets
+    %3 = lt %1 %2
+    unless %3 go L3
+    L1:
+    one.start = get sets.start %1
+    one.length = get sets.length %1
+    check words w
+    %4 = get words.start w
+    %5 = get words.length w
+    %6 = call is_same one.start one.length %4 %5
+    unless %6 go L4
+    found = mov 1
+    L4:
+    L2:
+    %1 = add %1 1
+    %7 = count sets
+    %8 = lt %1 %7
+    if %8 go L1
+    L3:
+  @365
+    %9 = not found
+    unless %9 go L5
+    check words w
+    %10 = get words.start w
+    %11 = get words.length w
+    append sets %10 %11
+    L5:
+  @366
+    ret
+
+def memory_of "memory_of" (w) -> (int) in main
+  @370
+    check words w
+    %1 = get words.length w
+    long = mov %1
+  @371
+    k = mov 0
+  @372
+    L1:
+    %2 = le long k
+    if %2 go L2
+  @373
+    check words w
+    %3 = get words.start w
+    %4 = add %3 k
+    at = mov %4
+  @374
+    check source at
+    %5 = get source at
+    %6 = eq %5 46
+    unless %6 go L3
+    long = mov k
+    L3:
+  @375
+    %7 = add k 1
+    k = mov %7
+  @376
+    go L1
+    L2:
+  @377
+    found = mov -1
+  @378
+    %8 = mov 0
+    %9 = count memories
+    %10 = lt %8 %9
+    unless %10 go L6
+    L4:
+    one.start = get memories.start %8
+    one.length = get memories.length %8
+    one.first = get memories.first %8
+    one.columns = get memories.columns %8
+    one.room_start = get memories.room_start %8
+    one.room_length = get memories.room_length %8
+    one.by_field = get memories.by_field %8
+    one.is_room = get memories.is_room %8
+    one.begins = get memories.begins %8
+    one.begins_length = get memories.begins_length %8
+    one.given = get memories.given %8
+    one.given_many = get memories.given_many %8
+    one.is_gpu = get memories.is_gpu %8
+    i = mov %8
+    %11 %12 = part source one.start one.length
+    check words w
+    %13 = get words.start w
+    %14 %15 = part source %13 long
+    %16 = sametext %11 %12 %14 %15
+    unless %16 go L7
+    found = mov i
+    L7:
+    L5:
+    %8 = add %8 1
+    %17 = count memories
+    %18 = lt %8 %17
+    if %18 go L4
+    L6:
+  @379
+    ret found
+  @380
+
+def note_look "note_look" (u m) -> () in main
+  @383
+    is_there = mov 0
+  @384
+    %1 = mov 0
+    %2 = count looks
+    %3 = lt %1 %2
+    unless %3 go L3
+    L1:
+    one.from = get looks.from %1
+    one.to = get looks.to %1
+    %4 = eq one.from u
+    unless %4 go L2
+    %5 = eq one.to m
+    unless %5 go L4
+    is_there = mov 1
+    L4:
+    L2:
+    %1 = add %1 1
+    %6 = count looks
+    %7 = lt %1 %6
+    if %7 go L1
+    L3:
+  @385
+    %8 = not is_there
+    unless %8 go L5
+    %9 = mov u
+    %10 = mov m
+    append looks %9 %10
+    L5:
+  @386
+    ret
+
+def unit_called "unit_called" (w) -> (int) in main
+  @389
+    found = mov -1
+  @390
+    %1 = mov 0
+    %2 = count units
+    %3 = lt %1 %2
+    unless %3 go L3
+    L1:
+    one.start = get units.start %1
+    one.length = get units.length %1
+    one.from = get units.from %1
+    one.ends = get units.ends %1
+    one.owner = get units.owner %1
+    one.rows_of = get units.rows_of %1
+    one.is_each = get units.is_each %1
+    one.stays = get units.stays %1
+    one.fails = get units.fails %1
+    one.is_wanted = get units.is_wanted %1
+    one.params = get units.params %1
+    one.results = get units.results %1
+    one.given = get units.given %1
+    one.given_many = get units.given_many %1
+    one.trip = get units.trip %1
+    one.place = get units.place %1
+    i = mov %1
+    %4 = not one.is_each
+    unless %4 go L2
+    %5 %6 = part source one.start one.length
+    check words w
+    %7 = get words.start w
+    check words w
+    %8 = get words.length w
+    %9 %10 = part source %7 %8
+    %11 = sametext %5 %6 %9 %10
+    unless %11 go L4
+    found = mov i
+    L4:
+    L2:
+    %1 = add %1 1
+    %12 = count units
+    %13 = lt %1 %12
+    if %13 go L1
+    L3:
+  @391
+    ret found
+  @392
+
+def is_plain "is_plain" (o) -> (bool) in main
+  @396
+    %1 %2 = words "mov"
+    %3 = call is_word o %1 %2
+    %4 = mov %3
+    if %4 go L1
+    %5 %6 = words "add"
+    %7 = call is_word o %5 %6
+    %4 = mov %7
+    L1:
+    %8 = mov %4
+    if %8 go L2
+    %9 %10 = words "sub"
+    %11 = call is_word o %9 %10
+    %8 = mov %11
+    L2:
+    %12 = mov %8
+    if %12 go L3
+    %13 %14 = words "mul"
+    %15 = call is_word o %13 %14
+    %12 = mov %15
+    L3:
+    %16 = mov %12
+    if %16 go L4
+    %17 %18 = words "both"
+    %19 = call is_word o %17 %18
+    %16 = mov %19
+    L4:
+    %20 = mov %16
+    if %20 go L5
+    %21 %22 = words "either"
+    %23 = call is_word o %21 %22
+    %20 = mov %23
+    L5:
+    %24 = mov %20
+    if %24 go L6
+    %25 %26 = words "differ"
+    %27 = call is_word o %25 %26
+    %24 = mov %27
+    L6:
+    %28 = mov %24
+    if %28 go L7
+    %29 %30 = words "shift"
+    %31 = call is_word o %29 %30
+    %28 = mov %31
+    L7:
+    %32 = mov %28
+    if %32 go L8
+    %33 %34 = words "addf"
+    %35 = call is_word o %33 %34
+    %32 = mov %35
+    L8:
+    %36 = mov %32
+    if %36 go L9
+    %37 %38 = words "subf"
+    %39 = call is_word o %37 %38
+    %36 = mov %39
+    L9:
+    %40 = mov %36
+    if %40 go L10
+    %41 %42 = words "mulf"
+    %43 = call is_word o %41 %42
+    %40 = mov %43
+    L10:
+    %44 = mov %40
+    if %44 go L11
+    %45 %46 = words "divf"
+    %47 = call is_word o %45 %46
+    %44 = mov %47
+    L11:
+    %48 = mov %44
+    if %48 go L12
+    %49 %50 = words "negf"
+    %51 = call is_word o %49 %50
+    %48 = mov %51
+    L12:
+    %52 = mov %48
+    if %52 go L13
+    %53 %54 = words "root"
+    %55 = call is_word o %53 %54
+    %52 = mov %55
+    L13:
+    %56 = mov %52
+    if %56 go L14
+    %57 %58 = words "lt"
+    %59 = call is_word o %57 %58
+    %56 = mov %59
+    L14:
+    %60 = mov %56
+    if %60 go L15
+    %61 %62 = words "le"
+    %63 = call is_word o %61 %62
+    %60 = mov %63
+    L15:
+    %64 = mov %60
+    if %64 go L16
+    %65 %66 = words "eq"
+    %67 = call is_word o %65 %66
+    %64 = mov %67
+    L16:
+    %68 = mov %64
+    if %68 go L17
+    %69 %70 = words "ne"
+    %71 = call is_word o %69 %70
+    %68 = mov %71
+    L17:
+    %72 = mov %68
+    if %72 go L18
+    %73 %74 = words "ltf"
+    %75 = call is_word o %73 %74
+    %72 = mov %75
+    L18:
+    %76 = mov %72
+    if %76 go L19
+    %77 %78 = words "lef"
+    %79 = call is_word o %77 %78
+    %76 = mov %79
+    L19:
+    %80 = mov %76
+    if %80 go L20
+    %81 %82 = words "eqf"
+    %83 = call is_word o %81 %82
+    %80 = mov %83
+    L20:
+    %84 = mov %80
+    if %84 go L21
+    %85 %86 = words "nef"
+    %87 = call is_word o %85 %86
+    %84 = mov %87
+    L21:
+    %88 = mov %84
+    if %88 go L22
+    %89 %90 = words "not"
+    %91 = call is_word o %89 %90
+    %88 = mov %91
+    L22:
+    %92 = mov %88
+    if %92 go L23
+    %93 %94 = words "choose"
+    %95 = call is_word o %93 %94
+    %92 = mov %95
+    L23:
+    %96 = mov %92
+    if %96 go L24
+    %97 %98 = words "luck"
+    %99 = call is_word o %97 %98
+    %96 = mov %99
+    L24:
+    %100 = mov %96
+    if %100 go L25
+    %101 %102 = words "float"
+    %103 = call is_word o %101 %102
+    %100 = mov %103
+    L25:
+    %104 = mov %100
+    if %104 go L26
+    %105 %106 = words "int"
+    %107 = call is_word o %105 %106
+    %104 = mov %107
+    L26:
+    %108 = mov %104
+    if %108 go L27
+    %109 %110 = words "byte"
+    %111 = call is_word o %109 %110
+    %108 = mov %111
+    L27:
+    ret %108
+  @400
+
+def note_step "note_step" (u) -> () in main
+  @404
+    %1 = get now.equals 0
+    %2 = add %1 1
+    o = mov %2
+  @405
+    %3 = add o 1
+    a = mov %3
+  @406
+    %4 = add o 2
+    b = mov %4
+  @407
+    %5 = add o 3
+    d = mov %5
+  @408
+  @409
+    %6 %7 = words "go"
+    %8 = call is_word o %6 %7
+    %9 = mov %8
+    if %9 go L2
+    %10 = count words
+    %11 = eq %10 1
+    %12 = mov %11
+    unless %12 go L3
+    %13 = get now.equals 0
+    %14 = lt %13 0
+    %12 = mov %14
+    L3:
+    %9 = mov %12
+    L2:
+    unless %9 go L4
+    go L1
+    L4:
+  @410
+    %15 %16 = words "if"
+    %17 = call is_word o %15 %16
+    %18 = mov %17
+    if %18 go L5
+    %19 %20 = words "unless"
+    %21 = call is_word o %19 %20
+    %18 = mov %21
+    L5:
+    unless %18 go L6
+    call note_use a
+    go L1
+    L6:
+  @411
+    %22 %23 = words "get"
+    %24 = call is_word o %22 %23
+    unless %24 go L7
+  @412
+    %25 = call memory_of a
+    call note_look u %25
+  @413
+    call note_use b
+  @414
+    go L1
+    L7:
+  @415
+    %26 %27 = words "put"
+    %28 = call is_word o %26 %27
+    unless %28 go L8
+  @416
+    %29 = call memory_of a
+    call note_look u %29
+  @417
+    call note_use b
+  @418
+    call note_use d
+  @419
+    go L1
+    L8:
+  @420
+    %30 %31 = words "count"
+    %32 = call is_word o %30 %31
+    unless %32 go L9
+    %33 = call memory_of a
+    call note_look u %33
+    go L1
+    L9:
+  @421
+    %34 %35 = words "check"
+    %36 = call is_word o %34 %35
+    unless %36 go L10
+  @422
+    %37 = call memory_of a
+    call note_look u %37
+  @423
+    call note_use b
+  @424
+    check units u
+    put units.fails u 1
+  @425
+    go L1
+    L10:
+  @426
+    %38 %39 = words "stop"
+    %40 = call is_word o %38 %39
+    %41 = mov %40
+    if %41 go L11
+    %42 %43 = words "tell"
+    %44 = call is_word o %42 %43
+    %41 = mov %44
+    L11:
+    %45 = mov %41
+    if %45 go L12
+    %46 %47 = words "broken"
+    %48 = call is_word o %46 %47
+    %45 = mov %48
+    L12:
+    unless %45 go L13
+    check units u
+    put units.fails u 1
+    go L1
+    L13:
+  @427
+    %49 %50 = words "div"
+    %51 = call is_word o %49 %50
+    %52 = mov %51
+    if %52 go L14
+    %53 %54 = words "rest"
+    %55 = call is_word o %53 %54
+    %52 = mov %55
+    L14:
+    %56 = mov %52
+    if %56 go L15
+    %57 %58 = words "inside"
+    %59 = call is_word o %57 %58
+    %56 = mov %59
+    L15:
+    unless %56 go L16
+  @428
+    call note_use a
+  @429
+    call note_use b
+  @430
+    check units u
+    put units.fails u 1
+  @431
+    go L1
+    L16:
+  @432
+    %60 %61 = words "ret"
+    %62 = call is_word o %60 %61
+    unless %62 go L17
+    go L1
+    L17:
+  @433
+    %63 %64 = words "call"
+    %65 = call is_word o %63 %64
+    unless %65 go L18
+  @434
+    %66 = call unit_called a
+    f = mov %66
+  @435
+  @436
+    %67 = lt f 0
+    unless %67 go L20
+    check units u
+    put units.stays u 1
+    go L19
+    L20:
+  @437
+    %68 = mov u
+    %69 = mov f
+    append asks %68 %69
+  @438
+    L19:
+  @439
+    %70 = mov b
+    %72 = count words
+    %73 = sub %72 1
+    %71 = mov %73
+    %74 = le %70 %71
+    unless %74 go L22
+    L21:
+    w = mov %70
+    call note_use w
+    %75 = eq %70 %71
+    if %75 go L22
+    %70 = add %70 1
+    go L21
+    L22:
+  @440
+    go L1
+    L18:
+  @441
+    %76 = call is_plain o
+    unless %76 go L23
+    %77 = mov a
+    %79 = count words
+    %80 = sub %79 1
+    %78 = mov %80
+    %81 = le %77 %78
+    unless %81 go L25
+    L24:
+    w = mov %77
+    call note_use w
+    %82 = eq %77 %78
+    if %82 go L25
+    %77 = add %77 1
+    go L24
+    L25:
+    go L1
+    L23:
+  @442
+    check units u
+    put units.stays u 1
+  @443
+    L1:
+  @444
+    %83 = mov 0
+    %85 = get now.equals 0
+    %84 = mov %85
+    %86 = lt %83 %84
+    unless %86 go L27
+    L26:
+    w = mov %83
+    call note_set w
+    %83 = add %83 1
+    %87 = lt %83 %84
+    if %87 go L26
+    L27:
+  @445
+    ret
+
+def note_sides "note_sides" (u) -> () in main
+  @449
+    side = mov 0
+  @450
+    params = mov 0
+  @451
+    results = mov 0
+  @452
+    %1 = mov 0
+    %2 = count words
+    %3 = lt %1 %2
+    unless %3 go L3
+    L1:
+    one.start = get words.start %1
+    one.length = get words.length %1
+    w = mov %1
+    %4 = le 3 w
+    unless %4 go L2
+  @453
+    long = mov one.length
+  @454
+    %5 = add one.start long
+    %6 = sub %5 1
+    end = mov %6
+  @455
+    %7 %8 = part source one.start 1
+    %9 %10 = words "("
+    %11 = sametext %7 %8 %9 %10
+    unless %11 go L4
+  @456
+    %12 = add side 1
+    side = mov %12
+  @457
+    %13 = sub long 1
+    long = mov %13
+  @458
+    L4:
+  @459
+    check source end
+    %14 = get source end
+    %15 = eq %14 41
+    closes = mov %15
+  @460
+    unless closes go L5
+    %16 = sub long 1
+    long = mov %16
+    L5:
+  @461
+    %17 = lt 0 long
+    %18 = mov %17
+    unless %18 go L6
+    %19 = eq side 1
+    %18 = mov %19
+    L6:
+    unless %18 go L7
+    %20 = add params 1
+    params = mov %20
+    L7:
+  @462
+    %21 = lt 0 long
+    %22 = mov %21
+    unless %22 go L8
+    %23 = eq side 3
+    %22 = mov %23
+    L8:
+    unless %22 go L9
+    %24 = add results 1
+    results = mov %24
+    L9:
+  @463
+    unless closes go L10
+    %25 = add side 1
+    side = mov %25
+    L10:
+  @464
+    L2:
+    %1 = add %1 1
+    %26 = count words
+    %27 = lt %1 %26
+    if %27 go L1
+    L3:
+  @465
+    check units u
+    put units.params u params
+  @466
+    check units u
+    put units.results u results
+  @467
+    ret
+
+def begin_unit "begin_unit" (from owner is_each) -> () in main
+  @470
+    %1 = mov 0
+    %2 = mov 0
+    %3 = mov 0
+    %4 = mov 0
+    %5 = mov 0
+    %6 = mov 0
+    %7 = mov 0
+    %8 = mov 0
+    %9 = mov 0
+    %10 = mov 0
+    %11 = mov 0
+    %12 = mov 0
+    %13 = mov 0
+    %14 = mov 0
+    %15 = mov 0
+    %16 = mov 0
+    new.start = mov %1
+    new.length = mov %2
+    new.from = mov %3
+    new.ends = mov %4
+    new.owner = mov %5
+    new.rows_of = mov %6
+    new.is_each = mov %7
+    new.stays = mov %8
+    new.fails = mov %9
+    new.is_wanted = mov %10
+    new.params = mov %11
+    new.results = mov %12
+    new.given = mov %13
+    new.given_many = mov %14
+    new.trip = mov %15
+    new.place = mov %16
+  @471
+    w = mov 1
+  @472
+    unless is_each go L1
+    w = mov 0
+    L1:
+  @473
+    check words w
+    %17 = get words.start w
+    new.start = mov %17
+  @474
+    check words w
+    %18 = get words.length w
+    new.length = mov %18
+  @475
+    new.from = mov from
+  @476
+    new.owner = mov owner
+  @477
+    new.is_each = mov is_each
+  @478
+    new.rows_of = mov -1
+  @479
+    new.trip = mov -1
+  @480
+    append units new.start new.length new.from new.ends new.owner new.rows_of new.is_each new.stays new.fails new.is_wanted new.params new.results new.given new.given_many new.trip new.place
+  @481
+    ret
+
+def find_units "find_units" () -> () in main
+  @484
+    put now.at 0 0
+  @485
+    L1:
+    %1 = get now.at 0
+    %2 = count source
+    %3 = le %2 %1
+    if %3 go L2
+  @486
+    call read_line
+  @487
+    %4 %5 = words "def"
+    %6 = call is_word 0 %4 %5
+    unless %6 go L3
+  @488
+    %7 = get now.at 0
+    %8 = count units
+    call begin_unit %7 %8 0
+  @489
+    %9 = count units
+    %10 = sub %9 1
+    call note_sides %10
+  @490
+    L3:
+  @491
+    go L1
+    L2:
+  @492
+    put now.at 0 0
+  @493
+    f = mov -1
+  @494
+    e = mov -1
+  @495
+    last_done = mov -1
+  @496
+    L4:
+    %11 = get now.at 0
+    %12 = count source
+    %13 = le %12 %11
+    if %13 go L5
+  @497
+    %14 = get now.at 0
+    before = mov %14
+  @498
+    call read_line
+  @499
+  @500
+    %15 %16 = words "def"
+    %17 = call is_word 0 %15 %16
+    unless %17 go L7
+  @501
+    %18 = call unit_called 1
+    f = mov %18
+  @502
+    e = mov -1
+  @503
+    last_done = mov -1
+  @504
+    go L6
+    L7:
+  @505
+    %19 %20 = words "memory"
+    %21 = call is_word 0 %19 %20
+    unless %21 go L8
+    f = mov -1
+    go L6
+    L8:
+  @506
+    %22 = lt f 0
+    %23 = mov %22
+    if %23 go L9
+    %24 = count words
+    %25 = eq %24 0
+    %23 = mov %25
+    L9:
+    unless %23 go L10
+    go L6
+    L10:
+  @507
+    %26 = call first_letter 0
+    %27 = eq %26 64
+    unless %27 go L11
+    go L6
+    L11:
+  @508
+    %28 = get now.equals 0
+    %29 = eq %28 1
+    %30 = mov %29
+    unless %30 go L12
+    %31 %32 = words "each"
+    %33 = call is_word 2 %31 %32
+    %30 = mov %33
+    L12:
+    unless %30 go L13
+  @509
+    %34 = get now.at 0
+    call begin_unit %34 f 1
+  @510
+    %35 = count units
+    %36 = sub %35 1
+    e = mov %36
+  @511
+    %37 = call memory_at 3
+    m = mov %37
+  @512
+    check units e
+    put units.rows_of e m
+  @513
+    call note_look e m
+  @514
+    setcount sets 0
+  @515
+    setcount uses 0
+  @516
+    call note_set 0
+  @517
+    check units e
+    put units.trip e e
+  @518
+    %38 = le 0 last_done
+    unless %38 go L14
+  @519
+    check units last_done
+    %39 = get units.trip last_done
+    check units e
+    put units.trip e %39
+  @520
+    check units last_done
+    %40 = get units.place last_done
+    %41 = add %40 1
+    check units e
+    put units.place e %41
+  @521
+    L14:
+  @522
+    check units f
+    put units.stays f 1
+  @523
+    go L6
+    L13:
+  @524
+    %42 %43 = words "done"
+    %44 = call is_word 0 %42 %43
+    %45 = mov %44
+    unless %45 go L15
+    %46 = le 0 e
+    %45 = mov %46
+    L15:
+    unless %45 go L16
+  @525
+    check units e
+    put units.ends e before
+  @526
+    %47 = count known
+    check units e
+    put units.given e %47
+  @527
+    %48 = count uses
+    check units e
+    put units.given_many e %48
+  @528
+    %49 = mov 0
+    %50 = count uses
+    %51 = lt %49 %50
+    unless %51 go L19
+    L17:
+    one.start = get uses.start %49
+    one.length = get uses.length %49
+    append known one.start one.length
+    L18:
+    %49 = add %49 1
+    %52 = count uses
+    %53 = lt %49 %52
+    if %53 go L17
+    L19:
+  @529
+    last_done = mov e
+  @530
+    e = mov -1
+  @531
+    go L6
+    L16:
+  @532
+    %54 = le 0 e
+    unless %54 go L20
+    call note_step e
+    go L6
+    L20:
+  @533
+  @534
+    setcount sets 0
+  @535
+    setcount uses 0
+  @536
+    call note_step f
+  @537
+    last_done = mov -1
+  @538
+  @539
+    L6:
+  @540
+    %55 = le 0 f
+    %56 = mov %55
+    unless %56 go L21
+    %57 = lt e 0
+    %56 = mov %57
+    L21:
+    unless %56 go L22
+    %58 = get now.at 0
+    check units f
+    put units.ends f %58
+    L22:
+  @541
+    go L4
+    L5:
+  @542
+    ret
+
+def pass_on "pass_on" () -> () in main
+  @546
+    changed = mov 1
+  @547
+    L1:
+    %1 = not changed
+    if %1 go L2
+  @548
+    changed = mov 0
+  @549
+    %2 = mov 0
+    %3 = count asks
+    %4 = lt %2 %3
+    unless %4 go L5
+    L3:
+    one.from = get asks.from %2
+    one.to = get asks.to %2
+  @550
+    a = mov one.from
+  @551
+    b = mov one.to
+  @552
+    check units b
+    %5 = get units.stays b
+    %6 = mov %5
+    unless %6 go L6
+    check units a
+    %7 = get units.stays a
+    %8 = not %7
+    %6 = mov %8
+    L6:
+    unless %6 go L7
+  @553
+    check units a
+    put units.stays a 1
+  @554
+    changed = mov 1
+  @555
+    L7:
+  @556
+    check units b
+    %9 = get units.fails b
+    %10 = mov %9
+    unless %10 go L8
+    check units a
+    %11 = get units.fails a
+    %12 = not %11
+    %10 = mov %12
+    L8:
+    unless %10 go L9
+  @557
+    check units a
+    put units.fails a 1
+  @558
+    changed = mov 1
+  @559
+    L9:
+  @560
+    L4:
+    %2 = add %2 1
+    %13 = count asks
+    %14 = lt %2 %13
+    if %14 go L3
+    L5:
+  @561
+    go L1
+    L2:
+  @562
+    ret
+
+def is_kernel "is_kernel" (u) -> (bool) in main
+  @565
+    check units u
+    %1 = get units.rows_of u
+    m = mov %1
+  @566
+    goes = mov 0
+  @567
+    check units u
+    %2 = get units.is_each u
+    unless %2 go L1
+    check units u
+    %3 = get units.stays u
+    %4 = not %3
+    %5 = mov %4
+    unless %5 go L2
+    check memories m
+    %6 = get memories.is_gpu m
+    %5 = mov %6
+    L2:
+    goes = mov %5
+    L1:
+  @568
+    ret goes
+  @569
+
+def find_wanted "find_wanted" () -> () in main
+  @573
+    %1 = mov 0
+    %3 = count units
+    %2 = mov %3
+    %4 = lt %1 %2
+    unless %4 go L2
+    L1:
+    u = mov %1
+    %5 = call is_kernel u
+    check units u
+    put units.is_wanted u %5
+    %1 = add %1 1
+    %6 = lt %1 %2
+    if %6 go L1
+    L2:
+  @574
+    changed = mov 1
+  @575
+    L3:
+    %7 = not changed
+    if %7 go L4
+  @576
+    changed = mov 0
+  @577
+    %8 = mov 0
+    %9 = count asks
+    %10 = lt %8 %9
+    unless %10 go L7
+    L5:
+    one.from = get asks.from %8
+    one.to = get asks.to %8
+  @578
+    a = mov one.from
+  @579
+    b = mov one.to
+  @580
+    check units a
+    %11 = get units.is_wanted a
+    %12 = mov %11
+    unless %12 go L8
+    check units b
+    %13 = get units.is_wanted b
+    %14 = not %13
+    %12 = mov %14
+    L8:
+    unless %12 go L9
+  @581
+    check units b
+    put units.is_wanted b 1
+  @582
+    changed = mov 1
+  @583
+    L9:
+  @584
+    L6:
+    %8 = add %8 1
+    %15 = count asks
+    %16 = lt %8 %15
+    if %16 go L5
+    L7:
+  @585
+    go L3
+    L4:
+  @586
+    %17 = mov 0
+    %18 = mov 3000
+    %19 = lt %17 %18
+    unless %19 go L11
+    L10:
+    m = mov %17
+    check shared m
+    put shared m -1
+    %17 = add %17 1
+    %20 = lt %17 %18
+    if %20 go L10
+    L11:
+  @587
+    %21 = mov 0
+    %22 = count looks
+    %23 = lt %21 %22
+    unless %23 go L14
+    L12:
+    one.from = get looks.from %21
+    one.to = get looks.to %21
+  @588
+    u = mov one.from
+  @589
+    m = mov one.to
+  @590
+    check units u
+    %24 = get units.is_wanted u
+    %25 = mov %24
+    unless %25 go L15
+    check shared m
+    %26 = get shared m
+    %27 = lt %26 0
+    %25 = mov %27
+    L15:
+    unless %25 go L16
+  @591
+    %28 = count shares
+    check shared m
+    put shared m %28
+  @592
+    append shares m
+  @593
+    L16:
+  @594
+    L13:
+    %21 = add %21 1
+    %29 = count looks
+    %30 = lt %21 %29
+    if %30 go L12
+    L14:
+  @595
+    ret
+
+def cut_trips "cut_trips" () -> () in main
+  @599
+    trip = mov -1
+  @600
+    place = mov 0
+  @601
+    %1 = mov 0
+    %2 = count units
+    %3 = lt %1 %2
+    unless %3 go L3
+    L1:
+    one.start = get units.start %1
+    one.length = get units.length %1
+    one.from = get units.from %1
+    one.ends = get units.ends %1
+    one.owner = get units.owner %1
+    one.rows_of = get units.rows_of %1
+    one.is_each = get units.is_each %1
+    one.stays = get units.stays %1
+    one.fails = get units.fails %1
+    one.is_wanted = get units.is_wanted %1
+    one.params = get units.params %1
+    one.results = get units.results %1
+    one.given = get units.given %1
+    one.given_many = get units.given_many %1
+    one.trip = get units.trip %1
+    one.place = get units.place %1
+    u = mov %1
+    unless one.is_each go L2
+  @602
+    %4 = eq one.place 0
+    %5 = mov %4
+    if %5 go L4
+    %6 = call is_kernel u
+    %7 = not %6
+    %5 = mov %7
+    L4:
+    %8 = mov %5
+    if %8 go L5
+    %9 = lt trip 0
+    %8 = mov %9
+    L5:
+    unless %8 go L6
+  @603
+    trip = mov u
+  @604
+    place = mov 0
+  @605
+    L6:
+  @606
+    check units u
+    put units.trip u trip
+  @607
+    check units u
+    put units.place u place
+  @608
+    %10 = add place 1
+    place = mov %10
+  @609
+    %11 = call is_kernel u
+    %12 = not %11
+    unless %12 go L7
+    trip = mov -1
+    L7:
+  @610
+    L2:
+    %1 = add %1 1
+    %13 = count units
+    %14 = lt %1 %13
+    if %14 go L1
+    L3:
+  @611
+    ret
+
+def kernel_at "kernel_at" (at) -> (int) in main
+  @615
+    found = mov -1
+  @616
+    %1 = mov 0
+    %2 = count units
+    %3 = lt %1 %2
+    unless %3 go L3
+    L1:
+    one.start = get units.start %1
+    one.length = get units.length %1
+    one.from = get units.from %1
+    one.ends = get units.ends %1
+    one.owner = get units.owner %1
+    one.rows_of = get units.rows_of %1
+    one.is_each = get units.is_each %1
+    one.stays = get units.stays %1
+    one.fails = get units.fails %1
+    one.is_wanted = get units.is_wanted %1
+    one.params = get units.params %1
+    one.results = get units.results %1
+    one.given = get units.given %1
+    one.given_many = get units.given_many %1
+    one.trip = get units.trip %1
+    one.place = get units.place %1
+    u = mov %1
+    unless one.is_each go L2
+    %4 = eq one.from at
+    unless %4 go L4
+    found = mov u
+    L4:
+    L2:
+    %1 = add %1 1
+    %5 = count units
+    %6 = lt %1 %5
+    if %6 go L1
+    L3:
+  @617
+    %7 = le 0 found
+    unless %7 go L5
+    %8 = call is_kernel found
+    %9 = not %8
+    unless %9 go L6
+    found = mov -1
+    L6:
+    L5:
+  @618
+    ret found
+  @619
+
+def find_kernels "find_kernels" () -> () in main
+  @623
+    call find_units
+  @624
+    call pass_on
+  @625
+    call find_wanted
+  @626
+    call cut_trips
+  @627
+    ret
 
 def say_with_dollars "say_with_dollars" (start length) -> () in main
-  @307
+  @637
     %1 = mov 0
     %2 = mov length
     %3 = lt %1 %2
     unless %3 go L2
     L1:
     k = mov %1
-  @308
+  @638
     %4 = add start k
     at = mov %4
-  @309
-  @310
+  @639
+  @640
     check source at
     %5 = get source at
     %6 = eq %5 46
@@ -1024,47 +2507,47 @@ def say_with_dollars "say_with_dollars" (start length) -> () in main
     append out 36
     go L3
     L4:
-  @311
+  @641
     check source at
     %7 = get source at
     append out %7
-  @312
+  @642
     L3:
-  @313
+  @643
     %1 = add %1 1
     %8 = lt %1 %2
     if %8 go L1
     L2:
-  @314
+  @644
     ret
 
 def say_value "say_value" (w) -> () in main
-  @318
+  @648
     %1 = call first_letter w
     letter = mov %1
-  @319
+  @649
     check words w
     %2 = get words.start w
     start = mov %2
-  @320
+  @650
     check words w
     %3 = get words.length w
     length = mov %3
-  @321
-  @322
+  @651
+  @652
     %4 = eq letter 37
     unless %4 go L2
-  @323
+  @653
     %5 %6 = words "$"
     call say %5 %6
-  @324
+  @654
     %7 = add start 1
     %8 = sub length 1
     call say_part %7 %8
-  @325
+  @655
     go L1
     L2:
-  @326
+  @656
     %9 = eq letter 45
     %10 = mov %9
     if %10 go L3
@@ -1077,57 +2560,57 @@ def say_value "say_value" (w) -> () in main
     %10 = mov %12
     L3:
     unless %10 go L5
-  @327
-  @328
+  @657
+  @658
     %14 = call has_dot start length
     unless %14 go L7
-  @329
+  @659
     %15 %16 = words "bits("
     call say %15 %16
-  @330
+  @660
     call say_part start length
-  @331
+  @661
     %17 %18 = words "f)"
     call say %17 %18
-  @332
+  @662
     go L6
     L7:
-  @333
-  @334
+  @663
+  @664
     %19 %20 = words "("
     call say %19 %20
-  @335
+  @665
     call say_part start length
-  @336
+  @666
     %21 %22 = words ")"
     call say %21 %22
-  @337
-  @338
+  @667
+  @668
     L6:
-  @339
+  @669
     go L1
     L5:
-  @340
-  @341
+  @670
+  @671
     %23 %24 = words "v$"
     call say %23 %24
-  @342
+  @672
     call say_with_dollars start length
-  @343
-  @344
+  @673
+  @674
     L1:
-  @345
+  @675
     ret
 
 def read_outside "read_outside" () -> () in main
-  @361
+  @693
     %1 = count kinds
     first = mov %1
-  @362
+  @694
     params = mov 0
-  @363
+  @695
     gives = mov 0
-  @364
+  @696
     %2 = mov 0
     %3 = count words
     %4 = lt %2 %3
@@ -1138,34 +2621,34 @@ def read_outside "read_outside" () -> () in main
     w = mov %2
     %5 = le 2 w
     unless %5 go L2
-  @365
-  @366
+  @697
+  @698
     %6 %7 = words "->"
     %8 = call is_word w %6 %7
     unless %8 go L5
     gives = mov 1
     go L4
     L5:
-  @367
-  @368
+  @699
+  @700
     append kinds one.start one.length
-  @369
+  @701
     %9 = not gives
     unless %9 go L6
     %10 = add params 1
     params = mov %10
     L6:
-  @370
-  @371
+  @702
+  @703
     L4:
-  @372
+  @704
     L2:
     %2 = add %2 1
     %11 = count words
     %12 = lt %2 %11
     if %12 go L1
     L3:
-  @373
+  @705
     check words 1
     %13 = get words.start 1
     check words 1
@@ -1176,11 +2659,11 @@ def read_outside "read_outside" () -> () in main
     %18 = mov params
     %19 = mov gives
     append outsides %15 %16 %17 %18 %19
-  @374
+  @706
     ret
 
 def is_kind "is_kind" (k wanted.start wanted.count) -> (bool) in main
-  @376
+  @708
     check kinds k
     %1 = get kinds.start k
     check kinds k
@@ -1190,8 +2673,8 @@ def is_kind "is_kind" (k wanted.start wanted.count) -> (bool) in main
     ret %5
 
 def say_kind_of "say_kind_of" (k) -> () in main
-  @379
-  @380
+  @711
+  @712
     %1 %2 = words "text"
     %3 = call is_kind k %1 %2
     unless %3 go L2
@@ -1199,7 +2682,7 @@ def say_kind_of "say_kind_of" (k) -> () in main
     call say %4 %5
     go L1
     L2:
-  @381
+  @713
     %6 %7 = words "many"
     %8 = call is_kind k %6 %7
     unless %8 go L3
@@ -1207,7 +2690,7 @@ def say_kind_of "say_kind_of" (k) -> () in main
     call say %9 %10
     go L1
     L3:
-  @382
+  @714
     %11 %12 = words "int"
     %13 = call is_kind k %11 %12
     unless %13 go L4
@@ -1215,19 +2698,19 @@ def say_kind_of "say_kind_of" (k) -> () in main
     call say %14 %15
     go L1
     L4:
-  @383
+  @715
     check kinds k
     %16 = get kinds.start k
     check kinds k
     %17 = get kinds.length k
     call say_part %16 %17
-  @384
+  @716
     L1:
-  @385
+  @717
     ret
 
 def write_outsides "write_outsides" () -> () in main
-  @388
+  @720
     %1 = mov 0
     %2 = count outsides
     %3 = lt %1 %2
@@ -1238,105 +2721,105 @@ def write_outsides "write_outsides" () -> () in main
     one.first = get outsides.first %1
     one.params = get outsides.params %1
     one.gives = get outsides.gives %1
-  @389
+  @721
     %4 = add one.first one.params
     result = mov %4
-  @390
-  @391
+  @722
+  @723
     unless one.gives go L5
     call say_kind_of result
     go L4
     L5:
-  @392
+  @724
     %5 %6 = words "void"
     call say %5 %6
-  @393
+  @725
     L4:
-  @394
+  @726
     %7 %8 = words " "
     call say %7 %8
-  @395
+  @727
     call say_part one.start one.length
-  @396
+  @728
     %9 %10 = words "("
     call say %9 %10
-  @397
+  @729
     %11 = mov 0
     %12 = mov one.params
     %13 = lt %11 %12
     unless %13 go L7
     L6:
     k = mov %11
-  @398
+  @730
     %14 = lt 0 k
     unless %14 go L8
     %15 %16 = words ", "
     call say %15 %16
     L8:
-  @399
+  @731
     %17 = add one.first k
     call say_kind_of %17
-  @400
+  @732
     %11 = add %11 1
     %18 = lt %11 %12
     if %18 go L6
     L7:
-  @401
+  @733
     %19 = eq one.params 0
     unless %19 go L9
     %20 %21 = words "void"
     call say %20 %21
     L9:
-  @402
+  @734
     %22 %23 = words ");"
     call say %22 %23
-  @403
+  @735
     call end_row
-  @404
+  @736
     L2:
     %1 = add %1 1
     %24 = count outsides
     %25 = lt %1 %24
     if %25 go L1
     L3:
-  @405
+  @737
     ret
 
 def say_floats "say_floats" (from many) -> () in main
-  @409
+  @741
     %1 = mov 0
     %2 = mov many
     %3 = lt %1 %2
     unless %3 go L2
     L1:
     k = mov %1
-  @410
+  @742
     %4 = lt 0 k
     unless %4 go L3
     %5 %6 = words ", "
     call say %5 %6
     L3:
-  @411
+  @743
     %7 %8 = words "F("
     call say %7 %8
-  @412
+  @744
     %9 = add from k
     call say_value %9
-  @413
+  @745
     %10 %11 = words ")"
     call say %10 %11
-  @414
+  @746
     %1 = add %1 1
     %12 = lt %1 %2
     if %12 go L1
     L2:
-  @415
+  @747
     ret
 
 def write_outside "write_outside" (w) -> () in main
-  @419
+  @751
     f = mov -1
-  @420
+  @752
     %1 = mov 0
     %2 = count outsides
     %3 = lt %1 %2
@@ -1366,65 +2849,65 @@ def write_outside "write_outside" (w) -> () in main
     %14 = lt %1 %13
     if %14 go L1
     L3:
-  @421
+  @753
     %15 = lt f 0
     unless %15 go L5
     stop "nobody said what this looks like that is outside"
     L5:
-  @422
+  @754
     check outsides f
     %16 = get outsides.first f
     check outsides f
     %17 = get outsides.params f
     %18 = add %16 %17
     result = mov %18
-  @423
+  @755
     is_vec3 = mov 0
-  @424
+  @756
     check outsides f
     %19 = get outsides.gives f
     unless %19 go L6
-  @425
+  @757
     %20 %21 = words "vec3"
     %22 = call is_kind result %20 %21
     is_vec3 = mov %22
-  @426
+  @758
     unless is_vec3 go L7
     %23 %24 = words "{ vec3 it$ = "
     call say %23 %24
     L7:
-  @427
+  @759
     %25 = not is_vec3
     unless %25 go L8
-  @428
+  @760
     call say_value 0
-  @429
+  @761
     %26 %27 = words " = "
     call say %26 %27
-  @430
+  @762
     %28 %29 = words "float"
     %30 = call is_kind result %28 %29
     unless %30 go L9
     %31 %32 = words "bits("
     call say %31 %32
     L9:
-  @431
+  @763
     L8:
-  @432
+  @764
     L6:
-  @433
+  @765
     check outsides f
     %33 = get outsides.start f
     check outsides f
     %34 = get outsides.length f
     call say_part %33 %34
-  @434
+  @766
     %35 %36 = words "("
     call say %35 %36
-  @435
+  @767
     %37 = add w 1
     at = mov %37
-  @436
+  @768
     %38 = mov 0
     check outsides f
     %40 = get outsides.params f
@@ -1433,56 +2916,56 @@ def write_outside "write_outside" (w) -> () in main
     unless %41 go L11
     L10:
     n = mov %38
-  @437
+  @769
     check outsides f
     %42 = get outsides.first f
     %43 = add %42 n
     k = mov %43
-  @438
+  @770
     %44 = lt 0 n
     unless %44 go L12
     %45 %46 = words ", "
     call say %45 %46
     L12:
-  @439
-  @440
+  @771
+  @772
     %47 %48 = words "text"
     %49 = call is_kind k %47 %48
     unless %49 go L14
-  @441
+  @773
     %50 %51 = words "for_outside("
     call say %50 %51
-  @442
+  @774
     call say_value at
-  @443
+  @775
     %52 %53 = words ", "
     call say %52 %53
-  @444
+  @776
     %54 = add at 1
     call say_value %54
-  @445
+  @777
     %55 %56 = words ", (char[longest_words + 1]){0}, "
     call say %55 %56
-  @446
+  @778
     %57 = get now.line 0
     call say_number %57
-  @447
+  @779
     %58 %59 = words ")"
     call say %58 %59
-  @448
+  @780
     %60 = add at 2
     at = mov %60
-  @449
+  @781
     go L13
     L14:
-  @450
+  @782
     %61 %62 = words "many"
     %63 = call is_kind k %61 %62
     unless %63 go L15
-  @451
+  @783
     %64 = call memory_at at
     m = mov %64
-  @452
+  @784
     check memories m
     %65 = get memories.by_field m
     %66 = mov %65
@@ -1495,137 +2978,137 @@ def write_outside "write_outside" (w) -> () in main
     unless %66 go L17
     stop "a whole group can only go outside if it is packed by item"
     L17:
-  @453
+  @785
     %69 %70 = words "m$"
     call say %69 %70
-  @454
+  @786
     call say_word at
-  @455
+  @787
     %71 %72 = words ", n$"
     call say %71 %72
-  @456
+  @788
     call say_word at
-  @457
+  @789
     %73 = add at 1
     at = mov %73
-  @458
+  @790
     go L13
     L15:
-  @459
+  @791
     %74 %75 = words "float"
     %76 = call is_kind k %74 %75
     unless %76 go L18
-  @460
+  @792
     call say_floats at 1
-  @461
+  @793
     %77 = add at 1
     at = mov %77
-  @462
+  @794
     go L13
     L18:
-  @463
+  @795
     %78 %79 = words "vec3"
     %80 = call is_kind k %78 %79
     unless %80 go L19
-  @464
+  @796
     %81 %82 = words "(vec3){"
     call say %81 %82
-  @465
+  @797
     call say_floats at 3
-  @466
+  @798
     %83 %84 = words "}"
     call say %83 %84
-  @467
+  @799
     %85 = add at 3
     at = mov %85
-  @468
+  @800
     go L13
     L19:
-  @469
+  @801
     %86 %87 = words "vec4"
     %88 = call is_kind k %86 %87
     unless %88 go L20
-  @470
+  @802
     %89 %90 = words "(vec4){"
     call say %89 %90
-  @471
+  @803
     call say_floats at 4
-  @472
+  @804
     %91 %92 = words "}"
     call say %91 %92
-  @473
+  @805
     %93 = add at 4
     at = mov %93
-  @474
+  @806
     go L13
     L20:
-  @475
+  @807
     %94 %95 = words "mat4"
     %96 = call is_kind k %94 %95
     unless %96 go L21
-  @476
+  @808
     %97 %98 = words "(mat4){"
     call say %97 %98
-  @477
+  @809
     %99 = mov 0
     %100 = mov 4
     %101 = lt %99 %100
     unless %101 go L23
     L22:
     c = mov %99
-  @478
+  @810
     %102 = lt 0 c
     unless %102 go L24
     %103 %104 = words ", "
     call say %103 %104
     L24:
-  @479
+  @811
     %105 %106 = words "{"
     call say %105 %106
-  @480
+  @812
     %107 = mul c 4
     %108 = add at %107
     call say_floats %108 3
-  @481
+  @813
     %109 %110 = words "}, "
     call say %109 %110
-  @482
+  @814
     %111 = mul c 4
     %112 = add at %111
     %113 = add %112 3
     call say_floats %113 1
-  @483
+  @815
     %99 = add %99 1
     %114 = lt %99 %100
     if %114 go L22
     L23:
-  @484
+  @816
     %115 %116 = words "}"
     call say %115 %116
-  @485
+  @817
     %117 = add at 16
     at = mov %117
-  @486
+  @818
     go L13
     L21:
-  @487
-  @488
+  @819
+  @820
     call say_value at
-  @489
+  @821
     %118 = add at 1
     at = mov %118
-  @490
-  @491
+  @822
+  @823
     L13:
-  @492
+  @824
     %38 = add %38 1
     %119 = lt %38 %39
     if %119 go L10
     L11:
-  @493
+  @825
     %120 %121 = words ")"
     call say %120 %121
-  @494
+  @826
     check outsides f
     %122 = get outsides.gives f
     unless %122 go L25
@@ -1636,36 +3119,36 @@ def write_outside "write_outside" (w) -> () in main
     call say %126 %127
     L26:
     L25:
-  @495
+  @827
     %128 %129 = words ";"
     call say %128 %129
-  @496
+  @828
     unless is_vec3 go L27
-  @497
+  @829
     %130 %131 = words " "
     call say %130 %131
-  @498
+  @830
     call say_value 0
-  @499
+  @831
     %132 %133 = words " = bits(it$.x); "
     call say %132 %133
-  @500
+  @832
     call say_value 1
-  @501
+  @833
     %134 %135 = words " = bits(it$.y); "
     call say %134 %135
-  @502
+  @834
     call say_value 2
-  @503
+  @835
     %136 %137 = words " = bits(it$.z); }"
     call say %136 %137
-  @504
+  @836
     L27:
-  @505
+  @837
     ret
 
 def say_word "say_word" (w) -> () in main
-  @507
+  @839
     check words w
     %1 = get words.start w
     check words w
@@ -1674,59 +3157,59 @@ def say_word "say_word" (w) -> () in main
     ret
 
 def say_where "say_where" (w) -> () in main
-  @511
+  @843
     %1 %2 = words ", "
     call say %1 %2
-  @512
+  @844
     append out 34
-  @513
+  @845
     call say_word w
-  @514
+  @846
     append out 34
-  @515
+  @847
     %3 %4 = words ", "
     call say %3 %4
-  @516
+  @848
     %5 = get now.line 0
     call say_number %5
-  @517
+  @849
     ret
 
 def say_place "say_place" (m c) -> () in main
-  @521
+  @853
     %1 %2 = words "at$"
     call say %1 %2
-  @522
+  @854
     check memories m
     %3 = get memories.start m
     check memories m
     %4 = get memories.length m
     call say_part %3 %4
-  @523
+  @855
     check columns c
     %5 = get columns.length c
     %6 = lt 0 %5
     unless %6 go L1
-  @524
+  @856
     %7 %8 = words "$"
     call say %7 %8
-  @525
+  @857
     check columns c
     %9 = get columns.start c
     check columns c
     %10 = get columns.length c
     call say_with_dollars %9 %10
-  @526
+  @858
     L1:
-  @527
+  @859
     %11 %12 = words "("
     call say %11 %12
-  @528
+  @860
     ret
 
 def say_kind "say_kind" (c) -> () in main
-  @534
-  @535
+  @866
+  @867
     check columns c
     %1 = get columns.is_byte c
     unless %1 go L2
@@ -1734,16 +3217,16 @@ def say_kind "say_kind" (c) -> () in main
     call say %2 %3
     go L1
     L2:
-  @536
+  @868
     %4 %5 = words "int32_t "
     call say %4 %5
-  @537
+  @869
     L1:
-  @538
+  @870
     ret
 
 def say_name "say_name" (m) -> () in main
-  @540
+  @872
     check memories m
     %1 = get memories.start m
     check memories m
@@ -1752,15 +3235,15 @@ def say_name "say_name" (m) -> () in main
     ret
 
 def say_given "say_given" (m from step) -> () in main
-  @544
+  @876
     check memories m
     %1 = get memories.given_many m
     %2 = lt 0 %1
     unless %2 go L1
-  @545
+  @877
     %3 %4 = words " = {"
     call say %3 %4
-  @546
+  @878
     %5 = mov 0
     check memories m
     %7 = get memories.given_many m
@@ -1770,73 +3253,218 @@ def say_given "say_given" (m from step) -> () in main
     unless %9 go L3
     L2:
     k = mov %5
-  @547
+  @879
     check memories m
     %10 = get memories.given m
     %11 = mul k step
     %12 = add %10 %11
     %13 = add %12 from
     call find_given %13
-  @548
+  @880
     %14 = lt 0 k
     unless %14 go L4
     %15 %16 = words ", "
     call say %15 %16
     L4:
-  @549
-  @550
+  @881
+  @882
     %17 = get nearest.bits 0
     %18 = lt %17 0
     unless %18 go L6
-  @551
+  @883
     %19 %20 = words "(int32_t)("
     call say %19 %20
-  @552
+  @884
     %21 = get nearest.bits 0
     %22 = shift %21 -1
     call say_number %22
-  @553
+  @885
     %23 %24 = words "u * 2u + "
     call say %23 %24
-  @554
+  @886
     %25 = get nearest.bits 0
     %26 = both %25 1
     call say_number %26
-  @555
+  @887
     %27 %28 = words "u)"
     call say %27 %28
-  @556
+  @888
     go L5
     L6:
-  @557
+  @889
     %29 = get nearest.bits 0
     call say_number %29
-  @558
+  @890
     L5:
-  @559
+  @891
     %5 = add %5 1
     %30 = lt %5 %6
     if %30 go L2
     L3:
-  @560
+  @892
     %31 %32 = words "}"
     call say %31 %32
-  @561
+  @893
     L1:
-  @562
+  @894
     ret
 
-def write_memory "write_memory" (m) -> () in main
-  @565
+def write_shared "write_shared" (m) -> () in main
+  @898
     check memories m
     %1 = get memories.first m
     first = mov %1
-  @566
+  @899
     check columns first
     %2 = get columns.length first
     %3 = eq %2 0
     is_plain = mov %3
-  @567
+  @900
+    %4 %5 = words "static _Alignas(16384) "
+    call say %4 %5
+  @901
+    call say_kind first
+  @902
+    %6 %7 = words "m$"
+    call say %6 %7
+  @903
+    call say_name m
+  @904
+    %8 %9 = words "["
+    call say %8 %9
+  @905
+    check memories m
+    %10 = get memories.columns m
+    call say_number %10
+  @906
+    %11 %12 = words " * "
+    call say %11 %12
+  @907
+    check memories m
+    %13 = get memories.room_start m
+    check memories m
+    %14 = get memories.room_length m
+    call say_part %13 %14
+  @908
+    %15 %16 = words "]"
+    call say %15 %16
+  @909
+    call say_given m 0 1
+  @910
+    %17 %18 = words ";"
+    call say %17 %18
+  @911
+    call end_row
+  @912
+    %19 = mov 0
+    check memories m
+    %21 = get memories.columns m
+    %20 = mov %21
+    %22 = lt %19 %20
+    unless %22 go L2
+    L1:
+    k = mov %19
+  @913
+    %23 %24 = words "#define "
+    call say %23 %24
+  @914
+    %25 = add first k
+    call say_place m %25
+  @915
+    %26 %27 = words "i) m$"
+    call say %26 %27
+  @916
+    call say_name m
+  @917
+  @918
+    unless is_plain go L4
+    %28 %29 = words "[i]"
+    call say %28 %29
+    go L3
+    L4:
+  @919
+    check memories m
+    %30 = get memories.by_field m
+    unless %30 go L5
+  @920
+    %31 %32 = words "["
+    call say %31 %32
+  @921
+    call say_number k
+  @922
+    %33 %34 = words " * "
+    call say %33 %34
+  @923
+    check memories m
+    %35 = get memories.room_start m
+    check memories m
+    %36 = get memories.room_length m
+    call say_part %35 %36
+  @924
+    %37 %38 = words " + (i)]"
+    call say %37 %38
+  @925
+    go L3
+    L5:
+  @926
+  @927
+    %39 %40 = words "[(i) * "
+    call say %39 %40
+  @928
+    check memories m
+    %41 = get memories.columns m
+    call say_number %41
+  @929
+    %42 %43 = words " + "
+    call say %42 %43
+  @930
+    call say_number k
+  @931
+    %44 %45 = words "]"
+    call say %44 %45
+  @932
+  @933
+    L3:
+  @934
+    call end_row
+  @935
+    %19 = add %19 1
+    %46 = lt %19 %20
+    if %46 go L1
+    L2:
+  @936
+    ret
+
+def write_memory "write_memory" (m) -> () in main
+  @939
+  @940
+    check shared m
+    %1 = get shared m
+    %2 = le 0 %1
+    unless %2 go L2
+    call write_shared m
+    go L1
+    L2:
+  @941
+    call write_columns m
+  @942
+    L1:
+  @943
+    call write_count m
+  @944
+    ret
+
+def write_columns "write_columns" (m) -> () in main
+  @947
+    check memories m
+    %1 = get memories.first m
+    first = mov %1
+  @948
+    check columns first
+    %2 = get columns.length first
+    %3 = eq %2 0
+    is_plain = mov %3
+  @949
     %4 = not is_plain
     %5 = mov %4
     unless %5 go L1
@@ -1849,7 +3477,7 @@ def write_memory "write_memory" (m) -> () in main
     %8 %9 = words "static struct { "
     call say %8 %9
     L2:
-  @568
+  @950
     %10 = mov 0
     check memories m
     %12 = get memories.columns m
@@ -1858,11 +3486,11 @@ def write_memory "write_memory" (m) -> () in main
     unless %13 go L4
     L3:
     k = mov %10
-  @569
+  @951
     %14 = add first k
     c = mov %14
-  @570
-  @571
+  @952
+  @953
     %15 = mov is_plain
     if %15 go L6
     check memories m
@@ -1870,78 +3498,78 @@ def write_memory "write_memory" (m) -> () in main
     %15 = mov %16
     L6:
     unless %15 go L7
-  @572
+  @954
     %17 %18 = words "static "
     call say %17 %18
-  @573
+  @955
     call say_kind c
-  @574
+  @956
     %19 %20 = words "m$"
     call say %19 %20
-  @575
+  @957
     call say_name m
-  @576
+  @958
     %21 = not is_plain
     unless %21 go L8
-  @577
+  @959
     %22 %23 = words "$"
     call say %22 %23
-  @578
+  @960
     check columns c
     %24 = get columns.start c
     check columns c
     %25 = get columns.length c
     call say_with_dollars %24 %25
-  @579
+  @961
     L8:
-  @580
+  @962
     %26 %27 = words "["
     call say %26 %27
-  @581
+  @963
     check memories m
     %28 = get memories.room_start m
     check memories m
     %29 = get memories.room_length m
     call say_part %28 %29
-  @582
+  @964
     %30 %31 = words "]"
     call say %30 %31
-  @583
+  @965
     check memories m
     %32 = get memories.columns m
     call say_given m k %32
-  @584
+  @966
     %33 %34 = words ";"
     call say %33 %34
-  @585
+  @967
     call end_row
-  @586
+  @968
     go L5
     L7:
-  @587
-  @588
+  @969
+  @970
     call say_kind c
-  @589
+  @971
     %35 %36 = words "f$"
     call say %35 %36
-  @590
+  @972
     check columns c
     %37 = get columns.start c
     check columns c
     %38 = get columns.length c
     call say_with_dollars %37 %38
-  @591
+  @973
     %39 %40 = words "; "
     call say %39 %40
-  @592
-  @593
+  @974
+  @975
     L5:
-  @594
+  @976
     %10 = add %10 1
     %41 = lt %10 %11
     if %41 go L3
     L4:
-  @595
+  @977
     %42 = not is_plain
     %43 = mov %42
     unless %43 go L9
@@ -1951,33 +3579,33 @@ def write_memory "write_memory" (m) -> () in main
     %43 = mov %45
     L9:
     unless %43 go L10
-  @596
+  @978
     %46 %47 = words "} m$"
     call say %46 %47
-  @597
+  @979
     call say_name m
-  @598
+  @980
     %48 %49 = words "["
     call say %48 %49
-  @599
+  @981
     check memories m
     %50 = get memories.room_start m
     check memories m
     %51 = get memories.room_length m
     call say_part %50 %51
-  @600
+  @982
     %52 %53 = words "]"
     call say %52 %53
-  @601
+  @983
     call say_given m 0 1
-  @602
+  @984
     %54 %55 = words ";"
     call say %54 %55
-  @603
+  @985
     call end_row
-  @604
+  @986
     L10:
-  @605
+  @987
     %56 = mov 0
     check memories m
     %58 = get memories.columns m
@@ -1986,20 +3614,20 @@ def write_memory "write_memory" (m) -> () in main
     unless %59 go L12
     L11:
     k = mov %56
-  @606
+  @988
     %60 = add first k
     c = mov %60
-  @607
+  @989
     %61 %62 = words "#define "
     call say %61 %62
-  @608
+  @990
     call say_place m c
-  @609
+  @991
     %63 %64 = words "i) m$"
     call say %63 %64
-  @610
+  @992
     call say_name m
-  @611
+  @993
     %65 = not is_plain
     %66 = mov %65
     unless %66 go L13
@@ -2008,21 +3636,21 @@ def write_memory "write_memory" (m) -> () in main
     %66 = mov %67
     L13:
     unless %66 go L14
-  @612
+  @994
     %68 %69 = words "$"
     call say %68 %69
-  @613
+  @995
     check columns c
     %70 = get columns.start c
     check columns c
     %71 = get columns.length c
     call say_with_dollars %70 %71
-  @614
+  @996
     L14:
-  @615
+  @997
     %72 %73 = words "[i]"
     call say %72 %73
-  @616
+  @998
     %74 = not is_plain
     %75 = mov %74
     unless %75 go L15
@@ -2032,180 +3660,188 @@ def write_memory "write_memory" (m) -> () in main
     %75 = mov %77
     L15:
     unless %75 go L16
-  @617
+  @999
     %78 %79 = words ".f$"
     call say %78 %79
-  @618
+  @1000
     check columns c
     %80 = get columns.start c
     check columns c
     %81 = get columns.length c
     call say_with_dollars %80 %81
-  @619
+  @1001
     L16:
-  @620
+  @1002
     call end_row
-  @621
+  @1003
     %56 = add %56 1
     %82 = lt %56 %57
     if %82 go L11
     L12:
-  @622
-    %83 %84 = words "enum { room$"
-    call say %83 %84
-  @623
+  @1004
+    ret
+
+def write_count "write_count" (m) -> () in main
+  @1007
+    check memories m
+    %1 = get memories.first m
+    first = mov %1
+  @1008
+    %2 %3 = words "enum { room$"
+    call say %2 %3
+  @1009
     call say_name m
-  @624
-    %85 %86 = words " = "
-    call say %85 %86
-  @625
+  @1010
+    %4 %5 = words " = "
+    call say %4 %5
+  @1011
     check memories m
-    %87 = get memories.room_start m
+    %6 = get memories.room_start m
     check memories m
-    %88 = get memories.room_length m
-    call say_part %87 %88
-  @626
-    %89 %90 = words " };"
-    call say %89 %90
-  @627
+    %7 = get memories.room_length m
+    call say_part %6 %7
+  @1012
+    %8 %9 = words " };"
+    call say %8 %9
+  @1013
     call end_row
-  @628
-    %91 %92 = words "static int32_t n$"
-    call say %91 %92
-  @629
+  @1014
+    %10 %11 = words "static int32_t n$"
+    call say %10 %11
+  @1015
     call say_name m
-  @630
-  @631
+  @1016
+  @1017
     check memories m
-    %93 = get memories.is_room m
-    unless %93 go L18
-    %94 %95 = words " = 0;"
-    call say %94 %95
-    go L17
-    L18:
-  @632
-  @633
-    %96 %97 = words " = room$"
-    call say %96 %97
-  @634
+    %12 = get memories.is_room m
+    unless %12 go L2
+    %13 %14 = words " = 0;"
+    call say %13 %14
+    go L1
+    L2:
+  @1018
+  @1019
+    %15 %16 = words " = room$"
+    call say %15 %16
+  @1020
     call say_name m
-  @635
-    %98 %99 = words ";"
-    call say %98 %99
-  @636
-  @637
-    L17:
-  @638
+  @1021
+    %17 %18 = words ";"
+    call say %17 %18
+  @1022
+  @1023
+    L1:
+  @1024
     call end_row
-  @640
-    %100 %101 = words "static void begin$"
-    call say %100 %101
-  @641
+  @1026
+    %19 %20 = words "static void begin$"
+    call say %19 %20
+  @1027
     call say_name m
-  @642
-    %102 %103 = words "(void) { for (int32_t i = 0; i < room$"
-    call say %102 %103
-  @643
+  @1028
+    %21 %22 = words "(void) { for (int32_t i = 0; i < room$"
+    call say %21 %22
+  @1029
     call say_name m
-  @644
-    %104 %105 = words "; i++) { "
-    call say %104 %105
-  @645
-    %106 = mov 0
+  @1030
+    %23 %24 = words "; i++) { "
+    call say %23 %24
+  @1031
+    %25 = mov 0
     check memories m
-    %108 = get memories.columns m
-    %107 = mov %108
-    %109 = lt %106 %107
-    unless %109 go L20
-    L19:
-    k = mov %106
-  @646
-    %110 = add first k
-    call say_place m %110
-  @647
-    %111 %112 = words "i) = "
-    call say %111 %112
-  @648
-  @649
+    %27 = get memories.columns m
+    %26 = mov %27
+    %28 = lt %25 %26
+    unless %28 go L4
+    L3:
+    k = mov %25
+  @1032
+    %29 = add first k
+    call say_place m %29
+  @1033
+    %30 %31 = words "i) = "
+    call say %30 %31
+  @1034
+  @1035
     check memories m
-    %113 = get memories.begins m
-    %114 = le 0 %113
-    unless %114 go L22
+    %32 = get memories.begins m
+    %33 = le 0 %32
+    unless %33 go L6
     call say_begins m
-    go L21
-    L22:
-  @650
-    %115 %116 = words "0"
-    call say %115 %116
-  @651
-    L21:
-  @652
-    %117 %118 = words "; "
-    call say %117 %118
-  @653
-    %106 = add %106 1
-    %119 = lt %106 %107
-    if %119 go L19
-    L20:
-  @654
-    %120 %121 = words "} }"
-    call say %120 %121
-  @655
+    go L5
+    L6:
+  @1036
+    %34 %35 = words "0"
+    call say %34 %35
+  @1037
+    L5:
+  @1038
+    %36 %37 = words "; "
+    call say %36 %37
+  @1039
+    %25 = add %25 1
+    %38 = lt %25 %26
+    if %38 go L3
+    L4:
+  @1040
+    %39 %40 = words "} }"
+    call say %39 %40
+  @1041
     call end_row
-  @656
+  @1042
     ret
 
 def say_begins "say_begins" (m) -> () in main
-  @659
-  @660
+  @1045
+  @1046
     check memories m
     %1 = get memories.begins m
     check memories m
     %2 = get memories.begins_length m
     %3 = call has_dot %1 %2
     unless %3 go L2
-  @661
+  @1047
     %4 %5 = words "bits("
     call say %4 %5
-  @662
+  @1048
     check memories m
     %6 = get memories.begins m
     check memories m
     %7 = get memories.begins_length m
     call say_part %6 %7
-  @663
+  @1049
     %8 %9 = words "f)"
     call say %8 %9
-  @664
+  @1050
     go L1
     L2:
-  @665
+  @1051
     check memories m
     %10 = get memories.begins m
     check memories m
     %11 = get memories.begins_length m
     call say_part %10 %11
-  @666
+  @1052
     L1:
-  @667
+  @1053
     ret
 
 def say_head "say_head" (with_results) -> () in main
-  @673
+  @1059
     %1 %2 = words "static void f$"
     call say %1 %2
-  @674
+  @1060
     call say_word 1
-  @675
+  @1061
     %3 %4 = words "("
     call say %3 %4
-  @676
+  @1062
     params = mov 0
-  @677
+  @1063
     results = mov 0
-  @678
+  @1064
     part_of = mov 0
-  @679
+  @1065
     %5 = mov 0
     %6 = count words
     %7 = lt %5 %6
@@ -2214,36 +3850,36 @@ def say_head "say_head" (with_results) -> () in main
     one.start = get words.start %5
     one.length = get words.length %5
     w = mov %5
-  @680
+  @1066
     %8 = le 3 w
     unless %8 go L4
-  @681
+  @1067
     start = mov one.start
-  @682
+  @1068
     length = mov one.length
-  @683
+  @1069
     check source start
     %9 = get source start
     %10 = eq %9 40
     unless %10 go L5
-  @684
+  @1070
     %11 = add part_of 1
     part_of = mov %11
-  @685
+  @1071
     %12 = add start 1
     start = mov %12
-  @686
+  @1072
     %13 = sub length 1
     length = mov %13
-  @687
+  @1073
     L5:
-  @688
+  @1074
     %14 = add start length
     %15 = sub %14 1
     end = mov %15
-  @689
+  @1075
     closes = mov 0
-  @690
+  @1076
     %16 = lt 0 length
     unless %16 go L6
     check source end
@@ -2251,12 +3887,12 @@ def say_head "say_head" (with_results) -> () in main
     %18 = eq %17 41
     closes = mov %18
     L6:
-  @691
+  @1077
     unless closes go L7
     %19 = sub length 1
     length = mov %19
     L7:
-  @692
+  @1078
     %20 = eq part_of 1
     %21 = mov %20
     unless %21 go L8
@@ -2264,23 +3900,23 @@ def say_head "say_head" (with_results) -> () in main
     %21 = mov %22
     L8:
     unless %21 go L9
-  @693
+  @1079
     %23 = lt 0 params
     unless %23 go L10
     %24 %25 = words ", "
     call say %24 %25
     L10:
-  @694
+  @1080
     %26 %27 = words "int32_t v$"
     call say %26 %27
-  @695
+  @1081
     call say_with_dollars start length
-  @696
+  @1082
     %28 = add params 1
     params = mov %28
-  @697
+  @1083
     L9:
-  @698
+  @1084
     %29 = eq part_of 3
     %30 = mov %29
     unless %30 go L11
@@ -2291,84 +3927,84 @@ def say_head "say_head" (with_results) -> () in main
     %32 = add results 1
     results = mov %32
     L12:
-  @699
+  @1085
     unless closes go L13
     %33 = add part_of 1
     part_of = mov %33
     L13:
-  @700
+  @1086
     L4:
-  @701
+  @1087
     L2:
     %5 = add %5 1
     %34 = count words
     %35 = lt %5 %34
     if %35 go L1
     L3:
-  @702
+  @1088
     %36 = eq params 0
     unless %36 go L14
     %37 %38 = words "void"
     call say %37 %38
     L14:
-  @703
+  @1089
     %39 %40 = words ")"
     call say %39 %40
-  @704
+  @1090
     unless with_results go L15
-  @705
+  @1091
     %41 %42 = words ";"
     call say %41 %42
-  @706
+  @1092
     call end_row
-  @707
+  @1093
     %43 = mov 0
     %44 = mov results
     %45 = lt %43 %44
     unless %45 go L17
     L16:
     k = mov %43
-  @708
+  @1094
     %46 %47 = words "static int32_t r$"
     call say %46 %47
-  @709
+  @1095
     call say_word 1
-  @710
+  @1096
     %48 %49 = words "$"
     call say %48 %49
-  @711
+  @1097
     call say_number k
-  @712
+  @1098
     %50 %51 = words ";"
     call say %50 %51
-  @713
+  @1099
     call end_row
-  @714
+  @1100
     %43 = add %43 1
     %52 = lt %43 %44
     if %52 go L16
     L17:
-  @715
+  @1101
     L15:
-  @716
+  @1102
     ret
 
 def collect "collect" () -> () in main
-  @720
+  @1106
     setcount names 0
-  @721
+  @1107
     put now.most 0 0
-  @722
+  @1108
     %1 = get now.at 0
     begin = mov %1
-  @723
+  @1109
     ready = mov 0
-  @724
+  @1110
     L1:
     if ready go L2
-  @725
+  @1111
     call read_line
-  @726
+  @1112
     %2 %3 = words "def"
     %4 = call is_word 0 %2 %3
     %5 = mov %4
@@ -2387,7 +4023,7 @@ def collect "collect" () -> () in main
     unless %9 go L5
     ready = mov 1
     L5:
-  @727
+  @1113
     %13 = not ready
     %14 = mov %13
     unless %14 go L6
@@ -2396,7 +4032,7 @@ def collect "collect" () -> () in main
     %14 = mov %16
     L6:
     unless %14 go L7
-  @728
+  @1114
     %17 = mov 0
     %19 = get now.equals 0
     %18 = mov %19
@@ -2404,28 +4040,28 @@ def collect "collect" () -> () in main
     unless %20 go L9
     L8:
     w = mov %17
-  @729
-  @730
+  @1115
+  @1116
     %21 = call first_letter w
     %22 = eq %21 37
     unless %22 go L11
-  @731
+  @1117
     check words w
     %23 = get words.start w
     check words w
     %24 = get words.length w
     %25 = call digits_at %23 %24
     number = mov %25
-  @732
+  @1118
     %26 = get now.most 0
     %27 = lt %26 number
     unless %27 go L12
     put now.most 0 number
     L12:
-  @733
+  @1119
     go L10
     L11:
-  @734
+  @1120
     %28 = call is_kept w
     %29 = not %28
     unless %29 go L13
@@ -2438,28 +4074,28 @@ def collect "collect" () -> () in main
     append names %32 %33
     go L10
     L13:
-  @735
-  @736
+  @1121
+  @1122
     L10:
-  @737
+  @1123
     %17 = add %17 1
     %34 = lt %17 %18
     if %34 go L8
     L9:
-  @738
+  @1124
     L7:
-  @739
+  @1125
     go L1
     L2:
-  @740
+  @1126
     put now.at 0 begin
-  @741
+  @1127
     ret
 
 def is_kept "is_kept" (w) -> (bool) in main
-  @744
+  @1130
     found = mov 0
-  @745
+  @1131
     %1 = mov 0
     %2 = count names
     %3 = lt %1 %2
@@ -2483,14 +4119,14 @@ def is_kept "is_kept" (w) -> (bool) in main
     %12 = lt %1 %11
     if %12 go L1
     L3:
-  @746
+  @1132
     ret found
-  @747
+  @1133
 
 def is_param "is_param" (head head_end start length) -> (bool) in main
-  @751
+  @1137
     found = mov 0
-  @752
+  @1138
     %1 = mov head
     %3 = sub head_end length
     %2 = mov %3
@@ -2498,18 +4134,18 @@ def is_param "is_param" (head head_end start length) -> (bool) in main
     unless %4 go L2
     L1:
     at = mov %1
-  @753
+  @1139
     %5 %6 = part source at length
     %7 %8 = part source start length
     %9 = sametext %5 %6 %7 %8
     unless %9 go L3
-  @754
+  @1140
     %10 = sub at 1
     before = mov %10
-  @755
+  @1141
     %11 = add at length
     behind = mov %11
-  @756
+  @1142
     check source before
     %12 = get source before
     %13 = eq %12 32
@@ -2537,22 +4173,22 @@ def is_param "is_param" (head head_end start length) -> (bool) in main
     unless %17 go L7
     found = mov 1
     L7:
-  @757
+  @1143
     L3:
-  @758
+  @1144
     %23 = eq %1 %2
     if %23 go L2
     %1 = add %1 1
     go L1
     L2:
-  @759
+  @1145
     ret found
-  @760
+  @1146
 
 def say_values "say_values" (from comma) -> () in main
-  @763
+  @1149
     needs = mov comma
-  @764
+  @1150
     %1 = mov from
     %3 = count words
     %4 = sub %3 1
@@ -2561,795 +4197,1189 @@ def say_values "say_values" (from comma) -> () in main
     unless %5 go L2
     L1:
     w = mov %1
-  @765
+  @1151
     unless needs go L3
     %6 %7 = words ", "
     call say %6 %7
     L3:
-  @766
+  @1152
     call say_value w
-  @767
+  @1153
     needs = mov 1
-  @768
+  @1154
     %8 = eq %1 %2
     if %8 go L2
     %1 = add %1 1
     go L1
     L2:
-  @769
+  @1155
     ret
 
 def write_step "write_step" () -> () in main
-  @772
+  @1158
     %1 = get now.equals 0
     e = mov %1
-  @773
+  @1159
     %2 = add e 1
     o = mov %2
-  @774
+  @1160
     %3 = add o 1
     a = mov %3
-  @775
+  @1161
     %4 = add o 2
     b = mov %4
-  @776
+  @1162
     %5 = add o 3
     d = mov %5
-  @777
+  @1163
     %6 %7 = words "    "
     call say %6 %7
-  @778
-  @779
+  @1164
+  @1165
     %8 %9 = words "get"
     %10 = call is_word o %8 %9
     unless %10 go L2
-  @780
+  @1166
     call say_value 0
-  @781
+  @1167
     %11 %12 = words " = at$"
     call say %11 %12
-  @782
+  @1168
     check words a
     %13 = get words.start a
     check words a
     %14 = get words.length a
     call say_with_dollars %13 %14
-  @783
+  @1169
     %15 %16 = words "("
     call say %15 %16
-  @784
+  @1170
     call say_value b
-  @785
+  @1171
     %17 %18 = words ");"
     call say %17 %18
-  @786
+  @1172
     go L1
     L2:
-  @787
+  @1173
     %19 %20 = words "spill"
     %21 = call is_word o %19 %20
     unless %21 go L3
-  @788
+  @1174
     %22 %23 = words "at$"
     call say %22 %23
-  @789
+  @1175
     check words a
     %24 = get words.start a
     check words a
     %25 = get words.length a
     call say_with_dollars %24 %25
-  @790
+  @1176
     %26 %27 = words "("
     call say %26 %27
-  @791
+  @1177
     call say_value b
-  @792
+  @1178
     %28 %29 = words ") = do_add(at$"
     call say %28 %29
-  @793
+  @1179
     check words a
     %30 = get words.start a
     check words a
     %31 = get words.length a
     call say_with_dollars %30 %31
-  @794
+  @1180
     %32 %33 = words "("
     call say %32 %33
-  @795
+  @1181
     call say_value b
-  @796
+  @1182
     %34 %35 = words "), "
     call say %34 %35
-  @797
+  @1183
     call say_value d
-  @798
+  @1184
     %36 %37 = words ");"
     call say %36 %37
-  @799
+  @1185
     go L1
     L3:
-  @800
+  @1186
     %38 %39 = words "put"
     %40 = call is_word o %38 %39
     unless %40 go L4
-  @801
+  @1187
     %41 %42 = words "at$"
     call say %41 %42
-  @802
+  @1188
     check words a
     %43 = get words.start a
     check words a
     %44 = get words.length a
     call say_with_dollars %43 %44
-  @803
+  @1189
     %45 %46 = words "("
     call say %45 %46
-  @804
+  @1190
     call say_value b
-  @805
+  @1191
     %47 %48 = words ") = "
     call say %47 %48
-  @806
+  @1192
     call say_value d
-  @807
+  @1193
     %49 %50 = words ";"
     call say %49 %50
-  @808
+  @1194
     go L1
     L4:
-  @809
+  @1195
     %51 %52 = words "count"
     %53 = call is_word o %51 %52
     unless %53 go L5
-  @810
+  @1196
     call say_value 0
-  @811
+  @1197
     %54 %55 = words " = n$"
     call say %54 %55
-  @812
+  @1198
     call say_word a
-  @813
+  @1199
     %56 %57 = words ";"
     call say %56 %57
-  @814
+  @1200
     go L1
     L5:
-  @815
+  @1201
     %58 %59 = words "setcount"
     %60 = call is_word o %58 %59
     unless %60 go L6
-  @816
+  @1202
     %61 %62 = words "n$"
     call say %61 %62
-  @817
+  @1203
     call say_word a
-  @818
+  @1204
     %63 %64 = words " = "
     call say %63 %64
-  @819
+  @1205
     call say_value b
-  @820
+  @1206
     %65 %66 = words ";"
     call say %65 %66
-  @821
+  @1207
     go L1
     L6:
-  @822
+  @1208
     %67 %68 = words "check"
     %69 = call is_word o %67 %68
     unless %69 go L7
-  @823
+  @1209
     %70 %71 = words "check("
     call say %70 %71
-  @824
+  @1210
     call say_value b
-  @825
+  @1211
     %72 %73 = words ", n$"
     call say %72 %73
-  @826
+  @1212
     call say_word a
-  @827
+  @1213
     call say_where a
-  @828
+  @1214
     %74 %75 = words ");"
     call say %74 %75
-  @829
+  @1215
     go L1
     L7:
-  @830
-    %76 %77 = words "append"
+  @1216
+    %76 %77 = words "inside"
     %78 = call is_word o %76 %77
     unless %78 go L8
-  @831
-    %79 = call memory_at a
-    m = mov %79
-  @832
-    call say_full a
-  @833
-    %80 %81 = words "1"
-    call say %80 %81
-  @834
-    call say_full_end a
-  @835
-    %82 = mov 0
-    check memories m
-    %84 = get memories.columns m
-    %83 = mov %84
-    %85 = lt %82 %83
-    unless %85 go L10
-    L9:
-    k = mov %82
-  @836
-    check memories m
-    %86 = get memories.first m
-    %87 = add %86 k
-    call say_place m %87
-  @837
-    %88 %89 = words "n$"
+  @1217
+    %79 %80 = words "inside("
+    call say %79 %80
+  @1218
+    call say_value a
+  @1219
+    %81 %82 = words ", "
+    call say %81 %82
+  @1220
+    call say_value b
+  @1221
+    %83 %84 = words ", "
+    call say %83 %84
+  @1222
+    append out 34
+  @1223
+    call say_word d
+  @1224
+    append out 34
+  @1225
+    %85 %86 = words ", "
+    call say %85 %86
+  @1226
+    %87 = get now.line 0
+    call say_number %87
+  @1227
+    %88 %89 = words ");"
     call say %88 %89
-  @838
-    call say_word a
-  @839
-    %90 %91 = words ") = "
-    call say %90 %91
-  @840
-    %92 = add b k
-    call say_value %92
-  @841
-    %93 %94 = words "; "
-    call say %93 %94
-  @842
-    %82 = add %82 1
-    %95 = lt %82 %83
-    if %95 go L9
-    L10:
-  @843
-    %96 %97 = words "n$"
-    call say %96 %97
-  @844
-    call say_word a
-  @845
-    %98 %99 = words "++;"
-    call say %98 %99
-  @846
+  @1228
     go L1
     L8:
-  @847
-    %100 %101 = words "addtext"
-    %102 = call is_word o %100 %101
-    unless %102 go L11
-  @848
+  @1229
+    %90 %91 = words "append"
+    %92 = call is_word o %90 %91
+    unless %92 go L9
+  @1230
+    %93 = call memory_at a
+    m = mov %93
+  @1231
     call say_full a
-  @849
-    call say_value d
-  @850
+  @1232
+    %94 %95 = words "1"
+    call say %94 %95
+  @1233
     call say_full_end a
-  @851
-    %103 %104 = words "memmove(m$"
-    call say %103 %104
-  @852
+  @1234
+    %96 = mov 0
+    check memories m
+    %98 = get memories.columns m
+    %97 = mov %98
+    %99 = lt %96 %97
+    unless %99 go L11
+    L10:
+    k = mov %96
+  @1235
+    check memories m
+    %100 = get memories.first m
+    %101 = add %100 k
+    call say_place m %101
+  @1236
+    %102 %103 = words "n$"
+    call say %102 %103
+  @1237
     call say_word a
-  @853
-    %105 %106 = words " + n$"
-    call say %105 %106
-  @854
-    call say_word a
-  @855
-    %107 %108 = words ", at_place("
+  @1238
+    %104 %105 = words ") = "
+    call say %104 %105
+  @1239
+    %106 = add b k
+    call say_value %106
+  @1240
+    %107 %108 = words "; "
     call say %107 %108
-  @856
-    call say_value b
-  @857
-    %109 %110 = words "), (size_t)"
-    call say %109 %110
-  @858
-    call say_value d
-  @859
-    %111 %112 = words "); n$"
-    call say %111 %112
-  @860
-    call say_word a
-  @861
-    %113 %114 = words " += "
-    call say %113 %114
-  @862
-    call say_value d
-  @863
-    %115 %116 = words ";"
-    call say %115 %116
-  @864
-    go L1
+  @1241
+    %96 = add %96 1
+    %109 = lt %96 %97
+    if %109 go L10
     L11:
-  @865
-    %117 %118 = words "reset"
-    %119 = call is_word o %117 %118
-    unless %119 go L12
-  @866
-    %120 %121 = words "begin$"
-    call say %120 %121
-  @867
+  @1242
+    %110 %111 = words "n$"
+    call say %110 %111
+  @1243
     call say_word a
-  @868
-    %122 %123 = words "();"
-    call say %122 %123
-  @869
+  @1244
+    %112 %113 = words "++;"
+    call say %112 %113
+  @1245
+    go L1
+    L9:
+  @1246
+    %114 %115 = words "addtext"
+    %116 = call is_word o %114 %115
+    unless %116 go L12
+  @1247
+    call say_full a
+  @1248
+    call say_value d
+  @1249
+    call say_full_end a
+  @1250
+    %117 %118 = words "memmove(m$"
+    call say %117 %118
+  @1251
+    call say_word a
+  @1252
+    %119 %120 = words " + n$"
+    call say %119 %120
+  @1253
+    call say_word a
+  @1254
+    %121 %122 = words ", at_place("
+    call say %121 %122
+  @1255
+    call say_value b
+  @1256
+    %123 %124 = words "), (size_t)"
+    call say %123 %124
+  @1257
+    call say_value d
+  @1258
+    %125 %126 = words "); n$"
+    call say %125 %126
+  @1259
+    call say_word a
+  @1260
+    %127 %128 = words " += "
+    call say %127 %128
+  @1261
+    call say_value d
+  @1262
+    %129 %130 = words ";"
+    call say %129 %130
+  @1263
     go L1
     L12:
-  @870
-    %124 %125 = words "words"
-    %126 = call is_word o %124 %125
-    unless %126 go L13
-  @871
-    call say_value 0
-  @872
-    %127 %128 = words " = place("
-    call say %127 %128
-  @873
+  @1264
+    %131 %132 = words "reset"
+    %133 = call is_word o %131 %132
+    unless %133 go L13
+  @1265
+    %134 %135 = words "begin$"
+    call say %134 %135
+  @1266
     call say_word a
-  @874
-    %129 %130 = words "); "
-    call say %129 %130
-  @875
-    call say_value 1
-  @876
-    %131 %132 = words " = (int32_t)sizeof "
-    call say %131 %132
-  @877
-    call say_word a
-  @878
-    %133 %134 = words " - 1;"
-    call say %133 %134
-  @879
+  @1267
+    %136 %137 = words "();"
+    call say %136 %137
+  @1268
     go L1
     L13:
-  @880
-    %135 %136 = words "part"
-    %137 = call is_word o %135 %136
-    unless %137 go L14
-  @881
-    %138 %139 = words "inside_part("
-    call say %138 %139
-  @882
-    call say_value b
-  @883
-    %140 %141 = words ", "
-    call say %140 %141
-  @884
-    call say_value d
-  @885
-    %142 %143 = words ", n$"
-    call say %142 %143
-  @886
-    call say_word a
-  @887
-    call say_where a
-  @888
-    %144 %145 = words "); "
-    call say %144 %145
-  @889
+  @1269
+    %138 %139 = words "words"
+    %140 = call is_word o %138 %139
+    unless %140 go L14
+  @1270
     call say_value 0
-  @890
-    %146 %147 = words " = place(m$"
-    call say %146 %147
-  @891
+  @1271
+    %141 %142 = words " = place("
+    call say %141 %142
+  @1272
     call say_word a
-  @892
-    %148 %149 = words " + "
-    call say %148 %149
-  @893
-    call say_value b
-  @894
-    %150 %151 = words "); "
-    call say %150 %151
-  @895
+  @1273
+    %143 %144 = words "); "
+    call say %143 %144
+  @1274
     call say_value 1
-  @896
-    %152 %153 = words " = "
-    call say %152 %153
-  @897
-    call say_value d
-  @898
-    %154 %155 = words ";"
-    call say %154 %155
-  @899
+  @1275
+    %145 %146 = words " = (int32_t)sizeof "
+    call say %145 %146
+  @1276
+    call say_word a
+  @1277
+    %147 %148 = words " - 1;"
+    call say %147 %148
+  @1278
     go L1
     L14:
-  @900
-    %156 %157 = words "go"
-    %158 = call is_word o %156 %157
-    unless %158 go L15
-  @901
-    %159 %160 = words "goto "
-    call say %159 %160
-  @902
+  @1279
+    %149 %150 = words "part"
+    %151 = call is_word o %149 %150
+    unless %151 go L15
+  @1280
+    %152 %153 = words "inside_part("
+    call say %152 %153
+  @1281
+    call say_value b
+  @1282
+    %154 %155 = words ", "
+    call say %154 %155
+  @1283
+    call say_value d
+  @1284
+    %156 %157 = words ", n$"
+    call say %156 %157
+  @1285
     call say_word a
-  @903
-    %161 %162 = words ";"
-    call say %161 %162
-  @904
+  @1286
+    call say_where a
+  @1287
+    %158 %159 = words "); "
+    call say %158 %159
+  @1288
+    call say_value 0
+  @1289
+    %160 %161 = words " = place(m$"
+    call say %160 %161
+  @1290
+    call say_word a
+  @1291
+    %162 %163 = words " + "
+    call say %162 %163
+  @1292
+    call say_value b
+  @1293
+    %164 %165 = words "); "
+    call say %164 %165
+  @1294
+    call say_value 1
+  @1295
+    %166 %167 = words " = "
+    call say %166 %167
+  @1296
+    call say_value d
+  @1297
+    %168 %169 = words ";"
+    call say %168 %169
+  @1298
     go L1
     L15:
-  @905
-    %163 %164 = words "if"
-    %165 = call is_word o %163 %164
-    %166 = mov %165
-    if %166 go L16
-    %167 %168 = words "unless"
-    %169 = call is_word o %167 %168
-    %166 = mov %169
-    L16:
-    unless %166 go L17
-  @906
-    %170 %171 = words "if ("
-    call say %170 %171
-  @907
-    %172 %173 = words "unless"
-    %174 = call is_word o %172 %173
-    unless %174 go L18
-    %175 %176 = words "!"
+  @1299
+    %170 %171 = words "go"
+    %172 = call is_word o %170 %171
+    unless %172 go L16
+  @1300
+    %173 %174 = words "goto "
+    call say %173 %174
+  @1301
+    call say_word a
+  @1302
+    %175 %176 = words ";"
     call say %175 %176
-    L18:
-  @908
-    call say_value a
-  @909
-    %177 %178 = words ") goto "
-    call say %177 %178
-  @910
-    call say_word d
-  @911
-    %179 %180 = words ";"
-    call say %179 %180
-  @912
+  @1303
     go L1
-    L17:
-  @913
-    %181 %182 = words "each"
+    L16:
+  @1304
+    %177 %178 = words "if"
+    %179 = call is_word o %177 %178
+    %180 = mov %179
+    if %180 go L17
+    %181 %182 = words "unless"
     %183 = call is_word o %181 %182
-    unless %183 go L19
-  @914
-    %184 %185 = words "for (int32_t i$ = 0, all$ = n$"
+    %180 = mov %183
+    L17:
+    unless %180 go L18
+  @1305
+    %184 %185 = words "if ("
     call say %184 %185
-  @915
-    call say_word a
-  @916
-    %186 %187 = words "; i$ < all$; i$++) { "
-    call say %186 %187
-  @917
-    call say_value 0
-  @918
-    %188 %189 = words " = i$;"
-    call say %188 %189
-  @919
-    go L1
+  @1306
+    %186 %187 = words "unless"
+    %188 = call is_word o %186 %187
+    unless %188 go L19
+    %189 %190 = words "!"
+    call say %189 %190
     L19:
-  @920
-    %190 %191 = words "done"
-    %192 = call is_word o %190 %191
-    unless %192 go L20
-  @921
-    call say_word a
-  @922
-    %193 %194 = words ":; }"
+  @1307
+    call say_value a
+  @1308
+    %191 %192 = words ") goto "
+    call say %191 %192
+  @1309
+    call say_word d
+  @1310
+    %193 %194 = words ";"
     call say %193 %194
-  @923
+  @1311
+    go L1
+    L18:
+  @1312
+    %195 %196 = words "each"
+    %197 = call is_word o %195 %196
+    unless %197 go L20
+  @1313
+    call begin_trip
+  @1314
+    %198 %199 = words "for (int32_t i$ = 0, all$ = n$"
+    call say %198 %199
+  @1315
+    call say_word a
+  @1316
+    %200 %201 = words "; i$ < all$; i$++) { "
+    call say %200 %201
+  @1317
+    call say_value 0
+  @1318
+    %202 %203 = words " = i$;"
+    call say %202 %203
+  @1319
     go L1
     L20:
-  @924
-    %195 %196 = words "call"
-    %197 = call is_word o %195 %196
-    unless %197 go L21
-  @925
-    %198 %199 = words "f$"
-    call say %198 %199
-  @926
+  @1320
+    %204 %205 = words "done"
+    %206 = call is_word o %204 %205
+    unless %206 go L21
+  @1321
     call say_word a
-  @927
-    %200 %201 = words "("
-    call say %200 %201
-  @928
-    call say_values b 0
-  @929
-    %202 %203 = words ");"
-    call say %202 %203
-  @930
-    %204 = mov 0
-    %205 = mov e
-    %206 = lt %204 %205
-    unless %206 go L23
-    L22:
-    k = mov %204
-  @931
-    %207 %208 = words " "
+  @1322
+    %207 %208 = words ":; }"
     call say %207 %208
-  @932
-    call say_value k
-  @933
-    %209 %210 = words " = r$"
-    call say %209 %210
-  @934
-    call say_word a
-  @935
-    %211 %212 = words "$"
-    call say %211 %212
-  @936
-    call say_number k
-  @937
-    %213 %214 = words ";"
-    call say %213 %214
-  @938
-    %204 = add %204 1
-    %215 = lt %204 %205
-    if %215 go L22
-    L23:
-  @939
+  @1323
+    call end_trip
+  @1324
     go L1
     L21:
-  @940
-    %216 %217 = words "outside"
-    %218 = call is_word o %216 %217
-    unless %218 go L24
+  @1325
+    %209 %210 = words "call"
+    %211 = call is_word o %209 %210
+    unless %211 go L22
+  @1326
+    %212 %213 = words "f$"
+    call say %212 %213
+  @1327
+    call say_word a
+  @1328
+    %214 %215 = words "("
+    call say %214 %215
+  @1329
+    call say_values b 0
+  @1330
+    %216 %217 = words ");"
+    call say %216 %217
+  @1331
+    %218 = mov 0
+    %219 = mov e
+    %220 = lt %218 %219
+    unless %220 go L24
+    L23:
+    k = mov %218
+  @1332
+    %221 %222 = words " "
+    call say %221 %222
+  @1333
+    call say_value k
+  @1334
+    %223 %224 = words " = r$"
+    call say %223 %224
+  @1335
+    call say_word a
+  @1336
+    %225 %226 = words "$"
+    call say %225 %226
+  @1337
+    call say_number k
+  @1338
+    %227 %228 = words ";"
+    call say %227 %228
+  @1339
+    %218 = add %218 1
+    %229 = lt %218 %219
+    if %229 go L23
+    L24:
+  @1340
+    go L1
+    L22:
+  @1341
+    %230 %231 = words "outside"
+    %232 = call is_word o %230 %231
+    unless %232 go L25
     call write_outside a
     go L1
-    L24:
-  @941
-    %219 %220 = words "ret"
-    %221 = call is_word o %219 %220
-    unless %221 go L25
-  @942
-    %222 = mov a
-    %224 = count words
-    %225 = sub %224 1
-    %223 = mov %225
-    %226 = le %222 %223
-    unless %226 go L27
-    L26:
-    k = mov %222
-  @943
-    %227 %228 = words "r$"
-    call say %227 %228
-  @944
-    %229 = get now.function 0
-    %230 = get now.function_length 0
-    call say_part %229 %230
-  @945
-    %231 %232 = words "$"
-    call say %231 %232
-  @946
-    %233 = sub k a
-    call say_number %233
-  @947
-    %234 %235 = words " = "
-    call say %234 %235
-  @948
-    call say_value k
-  @949
-    %236 %237 = words "; "
-    call say %236 %237
-  @950
-    %238 = eq %222 %223
-    if %238 go L27
-    %222 = add %222 1
-    go L26
-    L27:
-  @951
-    %239 %240 = words "return;"
-    call say %239 %240
-  @952
-    go L1
     L25:
-  @953
-    %241 %242 = words "piece"
-    %243 = call is_word o %241 %242
-    unless %243 go L28
-  @954
-    %244 %245 = words "piece_"
-    call say %244 %245
-  @955
-    call say_word a
-  @956
-    %246 %247 = words "("
-    call say %246 %247
-  @957
-    call say_values b 0
-  @958
-    %248 %249 = words ");"
+  @1342
+    %233 %234 = words "ret"
+    %235 = call is_word o %233 %234
+    unless %235 go L26
+  @1343
+    %236 = mov a
+    %238 = count words
+    %239 = sub %238 1
+    %237 = mov %239
+    %240 = le %236 %237
+    unless %240 go L28
+    L27:
+    k = mov %236
+  @1344
+    %241 %242 = words "r$"
+    call say %241 %242
+  @1345
+    %243 = get now.function 0
+    %244 = get now.function_length 0
+    call say_part %243 %244
+  @1346
+    %245 %246 = words "$"
+    call say %245 %246
+  @1347
+    %247 = sub k a
+    call say_number %247
+  @1348
+    %248 %249 = words " = "
     call say %248 %249
-  @959
-    go L1
+  @1349
+    call say_value k
+  @1350
+    %250 %251 = words "; "
+    call say %250 %251
+  @1351
+    %252 = eq %236 %237
+    if %252 go L28
+    %236 = add %236 1
+    go L27
     L28:
-  @960
-    %250 %251 = words "load"
-    %252 = call is_word o %250 %251
-    unless %252 go L29
-  @961
-    %253 = call memory_at a
-    m = mov %253
-  @962
-    call say_value 0
-  @963
-    %254 %255 = words " = load(m$"
-    call say %254 %255
-  @964
-    call say_word a
-  @965
-    %256 %257 = words ", &n$"
-    call say %256 %257
-  @966
-    call say_word a
-  @967
-    %258 %259 = words ", room$"
+  @1352
+    %253 %254 = words "return;"
+    call say %253 %254
+  @1353
+    go L1
+    L26:
+  @1354
+    %255 %256 = words "piece"
+    %257 = call is_word o %255 %256
+    unless %257 go L29
+  @1355
+    %258 %259 = words "piece_"
     call say %258 %259
-  @968
+  @1356
     call say_word a
-  @969
-  @970
-    check memories m
-    %260 = get memories.is_room m
-    unless %260 go L31
-    %261 %262 = words ", 1);"
-    call say %261 %262
-    go L30
-    L31:
-  @971
-    %263 %264 = words ", 0);"
-    call say %263 %264
-  @972
-    L30:
-  @973
+  @1357
+    %260 %261 = words "("
+    call say %260 %261
+  @1358
+    call say_values b 0
+  @1359
+    %262 %263 = words ");"
+    call say %262 %263
+  @1360
     go L1
     L29:
-  @974
-    %265 %266 = words "save"
-    %267 = call is_word o %265 %266
-    unless %267 go L32
-  @975
+  @1361
+    %264 %265 = words "load"
+    %266 = call is_word o %264 %265
+    unless %266 go L30
+  @1362
+    %267 = call memory_at a
+    m = mov %267
+  @1363
     call say_value 0
-  @976
-    %268 %269 = words " = save(m$"
+  @1364
+    %268 %269 = words " = load(m$"
     call say %268 %269
-  @977
+  @1365
     call say_word a
-  @978
-    %270 %271 = words ", n$"
+  @1366
+    %270 %271 = words ", &n$"
     call say %270 %271
-  @979
+  @1367
     call say_word a
-  @980
-    %272 %273 = words ");"
+  @1368
+    %272 %273 = words ", room$"
     call say %272 %273
-  @981
-    go L1
-    L32:
-  @982
-    %274 %275 = words "stop"
-    %276 = call is_word o %274 %275
-    unless %276 go L33
-  @983
-    %277 %278 = words "stop("
-    call say %277 %278
-  @984
-    %279 = get now.line 0
-    call say_number %279
-  @985
-    %280 %281 = words ", "
-    call say %280 %281
-  @986
+  @1369
     call say_word a
-  @987
-    %282 %283 = words ");"
+  @1370
+  @1371
+    check memories m
+    %274 = get memories.is_room m
+    unless %274 go L32
+    %275 %276 = words ", 1);"
+    call say %275 %276
+    go L31
+    L32:
+  @1372
+    %277 %278 = words ", 0);"
+    call say %277 %278
+  @1373
+    L31:
+  @1374
+    go L1
+    L30:
+  @1375
+    %279 %280 = words "save"
+    %281 = call is_word o %279 %280
+    unless %281 go L33
+  @1376
+    call say_value 0
+  @1377
+    %282 %283 = words " = save(m$"
     call say %282 %283
-  @988
+  @1378
+    call say_word a
+  @1379
+    %284 %285 = words ", n$"
+    call say %284 %285
+  @1380
+    call say_word a
+  @1381
+    %286 %287 = words ");"
+    call say %286 %287
+  @1382
     go L1
     L33:
-  @989
-    %284 = lt e 0
-    unless %284 go L34
-  @990
-    call say_word 0
-  @991
-    %285 %286 = words ";"
-    call say %285 %286
-  @992
+  @1383
+    %288 %289 = words "stop"
+    %290 = call is_word o %288 %289
+    unless %290 go L34
+  @1384
+    %291 %292 = words "stop("
+    call say %291 %292
+  @1385
+    %293 = get now.line 0
+    call say_number %293
+  @1386
+    %294 %295 = words ", "
+    call say %294 %295
+  @1387
+    call say_word a
+  @1388
+    %296 %297 = words ");"
+    call say %296 %297
+  @1389
     go L1
     L34:
-  @993
-  @994
-    call say_value 0
-  @995
-    %287 %288 = words " = do_"
-    call say %287 %288
-  @996
-    call say_word o
-  @997
-    %289 %290 = words "("
-    call say %289 %290
-  @998
-    call say_values a 0
-  @999
-    %291 %292 = words "div"
-    %293 = call is_word o %291 %292
-    %294 = mov %293
-    if %294 go L35
-    %295 %296 = words "rest"
-    %297 = call is_word o %295 %296
-    %294 = mov %297
+  @1390
+    %298 = lt e 0
+    unless %298 go L35
+  @1391
+    call say_word 0
+  @1392
+    %299 %300 = words ";"
+    call say %299 %300
+  @1393
+    go L1
     L35:
-    unless %294 go L36
-  @1000
-    %298 %299 = words ", "
-    call say %298 %299
-  @1001
-    %300 = get now.line 0
-    call say_number %300
-  @1002
-    L36:
-  @1003
-    %301 %302 = words ");"
+  @1394
+  @1395
+    call say_value 0
+  @1396
+    %301 %302 = words " = do_"
     call say %301 %302
-  @1004
-  @1005
+  @1397
+    call say_word o
+  @1398
+    %303 %304 = words "("
+    call say %303 %304
+  @1399
+    call say_values a 0
+  @1400
+    %305 %306 = words "div"
+    %307 = call is_word o %305 %306
+    %308 = mov %307
+    if %308 go L36
+    %309 %310 = words "rest"
+    %311 = call is_word o %309 %310
+    %308 = mov %311
+    L36:
+    unless %308 go L37
+  @1401
+    %312 %313 = words ", "
+    call say %312 %313
+  @1402
+    %314 = get now.line 0
+    call say_number %314
+  @1403
+    L37:
+  @1404
+    %315 %316 = words ");"
+    call say %315 %316
+  @1405
+  @1406
     L1:
-  @1006
+  @1407
     call end_row
-  @1007
+  @1408
+    ret
+
+def begin_trip "begin_trip" () -> () in main
+  @1412
+    %1 = get now.at 0
+    %2 = call kernel_at %1
+    u = mov %2
+  @1413
+    put there.kernel 0 u
+  @1414
+    %3 = le 0 u
+    unless %3 go L1
+  @1415
+    check units u
+    %4 = get units.place u
+    %5 = eq %4 0
+    unless %5 go L2
+  @1416
+    %6 %7 = words "{"
+    call say %6 %7
+  @1417
+    call end_row
+  @1418
+    %8 %9 = words "#ifdef PLEXI_GPU_HERE"
+    call say %8 %9
+  @1419
+    call end_row
+  @1420
+    %10 %11 = words "static race_ race$; const int64_t from$ = clock_(); const bool goes$ = gpu_goes_(&race$, n$"
+    call say %10 %11
+  @1421
+    check units u
+    %12 = get units.rows_of u
+    call say_name %12
+  @1422
+    %13 %14 = words "); int32_t did$ = 0;"
+    call say %13 %14
+  @1423
+    call end_row
+  @1424
+    %15 %16 = words "if (goes$) { gpu_begin_();"
+    call say %15 %16
+  @1425
+    call end_row
+  @1426
+    %17 = mov 0
+    %18 = count units
+    %19 = lt %17 %18
+    unless %19 go L5
+    L3:
+    one.start = get units.start %17
+    one.length = get units.length %17
+    one.from = get units.from %17
+    one.ends = get units.ends %17
+    one.owner = get units.owner %17
+    one.rows_of = get units.rows_of %17
+    one.is_each = get units.is_each %17
+    one.stays = get units.stays %17
+    one.fails = get units.fails %17
+    one.is_wanted = get units.is_wanted %17
+    one.params = get units.params %17
+    one.results = get units.results %17
+    one.given = get units.given %17
+    one.given_many = get units.given_many %17
+    one.trip = get units.trip %17
+    one.place = get units.place %17
+    k = mov %17
+    %20 = mov one.is_each
+    unless %20 go L6
+    %21 = eq one.trip u
+    %20 = mov %21
+    L6:
+    unless %20 go L4
+    %22 = call is_kernel k
+    unless %22 go L7
+    call pack k
+    L7:
+    L4:
+    %17 = add %17 1
+    %23 = count units
+    %24 = lt %17 %23
+    if %24 go L3
+    L5:
+  @1427
+    %25 %26 = words "did$ = gpu_came_back_(&race$, from$); }"
+    call say %25 %26
+  @1428
+    call end_row
+  @1429
+    %27 %28 = words "#else"
+    call say %27 %28
+  @1430
+    call end_row
+  @1431
+    %29 %30 = words "enum { did$ = 0 };"
+    call say %29 %30
+  @1432
+    call end_row
+  @1433
+    %31 %32 = words "#endif"
+    call say %31 %32
+  @1434
+    call end_row
+  @1435
+    L2:
+  @1436
+    %33 %34 = words "if (did$ <= "
+    call say %33 %34
+  @1437
+    check units u
+    %35 = get units.place u
+    call say_number %35
+  @1438
+    %36 %37 = words ") "
+    call say %36 %37
+  @1439
+    L1:
+  @1440
+    ret
+
+def pack "pack" (u) -> () in main
+  @1442
+    %1 %2 = words "{ const int32_t given$[] = {n$"
+    call say %1 %2
+  @1443
+    check units u
+    %3 = get units.rows_of u
+    call say_name %3
+  @1444
+    %4 = mov 0
+    %5 = count shares
+    %6 = lt %4 %5
+    unless %6 go L3
+    L1:
+    m = get shares %4
+  @1445
+    %7 %8 = words ", n$"
+    call say %7 %8
+  @1446
+    call say_name m
+  @1447
+    L2:
+    %4 = add %4 1
+    %9 = count shares
+    %10 = lt %4 %9
+    if %10 go L1
+    L3:
+  @1448
+    %11 = mov 0
+    check units u
+    %13 = get units.given_many u
+    %12 = mov %13
+    %14 = lt %11 %12
+    unless %14 go L5
+    L4:
+    k = mov %11
+  @1449
+    check units u
+    %15 = get units.given u
+    %16 = add %15 k
+    g = mov %16
+  @1450
+    check known g
+    %17 = get known.start g
+    %18 = get known.length g
+    append words %17 %18
+  @1451
+    %19 %20 = words ", "
+    call say %19 %20
+  @1452
+    %21 = count words
+    %22 = sub %21 1
+    call say_value %22
+  @1453
+    %23 = count words
+    %24 = lt 0 %23
+    unless %24 go L6
+    %23 = sub %23 1
+    gone.start = get words.start %23
+    gone.length = get words.length %23
+    setcount words %23
+    L6:
+  @1454
+    %11 = add %11 1
+    %25 = lt %11 %12
+    if %25 go L4
+    L5:
+  @1455
+    %26 %27 = words "}; const gpu_work_ work$ = {"
+    call say %26 %27
+  @1456
+    append out 34
+  @1457
+    %28 %29 = words "k"
+    call say %28 %29
+  @1458
+    call say_number u
+  @1459
+    append out 34
+  @1460
+    %30 %31 = words ", false, n$"
+    call say %30 %31
+  @1461
+    check units u
+    %32 = get units.rows_of u
+    call say_name %32
+  @1462
+    %33 %34 = words ", given$, sizeof given$, shared$, "
+    call say %33 %34
+  @1463
+    %35 = count shares
+    call say_number %35
+  @1464
+    %36 %37 = words ", {0}}; gpu_add_(gpu_code_, &work$); }"
+    call say %36 %37
+  @1465
+    call end_row
+  @1466
+    ret
+
+def end_trip "end_trip" () -> () in main
+  @1468
+    %1 = get there.kernel 0
+    u = mov %1
+  @1469
+    put there.kernel 0 -1
+  @1470
+    %2 = le 0 u
+    unless %2 go L1
+  @1471
+    is_last = mov 1
+  @1472
+    %3 = mov 0
+    %4 = count units
+    %5 = lt %3 %4
+    unless %5 go L4
+    L2:
+    one.start = get units.start %3
+    one.length = get units.length %3
+    one.from = get units.from %3
+    one.ends = get units.ends %3
+    one.owner = get units.owner %3
+    one.rows_of = get units.rows_of %3
+    one.is_each = get units.is_each %3
+    one.stays = get units.stays %3
+    one.fails = get units.fails %3
+    one.is_wanted = get units.is_wanted %3
+    one.params = get units.params %3
+    one.results = get units.results %3
+    one.given = get units.given %3
+    one.given_many = get units.given_many %3
+    one.trip = get units.trip %3
+    one.place = get units.place %3
+    %6 = mov one.is_each
+    unless %6 go L5
+    check units u
+    %7 = get units.trip u
+    %8 = eq one.trip %7
+    %6 = mov %8
+    L5:
+    unless %6 go L3
+    check units u
+    %9 = get units.place u
+    %10 = lt %9 one.place
+    unless %10 go L6
+    is_last = mov 0
+    L6:
+    L3:
+    %3 = add %3 1
+    %11 = count units
+    %12 = lt %3 %11
+    if %12 go L2
+    L4:
+  @1473
+    unless is_last go L7
+  @1474
+    call end_row
+  @1475
+    %13 %14 = words "#ifdef PLEXI_GPU_HERE"
+    call say %13 %14
+  @1476
+    call end_row
+  @1477
+    %15 %16 = words "cores_did_(&race$, from$, goes$);"
+    call say %15 %16
+  @1478
+    call end_row
+  @1479
+    %17 %18 = words "#endif"
+    call say %17 %18
+  @1480
+    call end_row
+  @1481
+    %19 %20 = words "}"
+    call say %19 %20
+  @1482
+    L7:
+  @1483
+    L1:
+  @1484
+    ret
+
+def write_shares "write_shares" () -> () in main
+  @1487
+    %1 = count shares
+    %2 = lt 0 %1
+    unless %2 go L1
+  @1488
+    %3 %4 = words "#ifdef PLEXI_GPU_HERE"
+    call say %3 %4
+  @1489
+    call end_row
+  @1490
+    %5 %6 = words "static const gpu_memory_ shared$[] = {"
+    call say %5 %6
+  @1491
+    %7 = mov 0
+    %8 = count shares
+    %9 = lt %7 %8
+    unless %9 go L4
+    L2:
+    m = get shares %7
+  @1492
+    %10 %11 = words "{m$"
+    call say %10 %11
+  @1493
+    call say_name m
+  @1494
+    %12 %13 = words ", sizeof m$"
+    call say %12 %13
+  @1495
+    call say_name m
+  @1496
+    %14 %15 = words "}, "
+    call say %14 %15
+  @1497
+    L3:
+    %7 = add %7 1
+    %16 = count shares
+    %17 = lt %7 %16
+    if %17 go L2
+    L4:
+  @1498
+    %18 %19 = words "};"
+    call say %18 %19
+  @1499
+    call end_row
+  @1500
+    %20 %21 = words "#endif"
+    call say %20 %21
+  @1501
+    call end_row
+  @1502
+    L1:
+  @1503
     ret
 
 def say_full "say_full" (w) -> () in main
-  @1010
+  @1506
     %1 %2 = words "full("
     call say %1 %2
     ret
 
 def say_full_end "say_full_end" (w) -> () in main
-  @1013
+  @1509
     %1 %2 = words ", n$"
     call say %1 %2
-  @1014
+  @1510
     call say_word w
-  @1015
+  @1511
     %3 %4 = words ", room$"
     call say %3 %4
-  @1016
+  @1512
     call say_word w
-  @1017
+  @1513
     call say_where w
-  @1018
+  @1514
     %5 %6 = words "); "
     call say %5 %6
-  @1019
+  @1515
     ret
 
 def write_function "write_function" () -> () in main
-  @1022
+  @1518
     call note_file
-  @1023
+  @1519
     call say_head 0
-  @1024
+  @1520
     call end_row
-  @1025
+  @1521
     %1 %2 = words "{"
     call say %1 %2
-  @1026
+  @1522
     call end_row
-  @1027
+  @1523
     check words 1
     %3 = get words.start 1
     put now.function 0 %3
-  @1028
+  @1524
     check words 1
     %4 = get words.length 1
     put now.function_length 0 %4
-  @1029
+  @1525
     check words 3
     %5 = get words.start 3
     head = mov %5
-  @1030
+  @1526
     %6 = get now.at 0
     %7 = sub %6 1
     head_end = mov %7
-  @1031
+  @1527
     call collect
-  @1032
+  @1528
     %8 = mov 1
     %10 = get now.most 0
     %9 = mov %10
@@ -3357,23 +5387,23 @@ def write_function "write_function" () -> () in main
     unless %11 go L2
     L1:
     k = mov %8
-  @1033
+  @1529
     %12 %13 = words "    int32_t $"
     call say %12 %13
-  @1034
+  @1530
     call say_number k
-  @1035
+  @1531
     %14 %15 = words " = 0;"
     call say %14 %15
-  @1036
+  @1532
     call end_row
-  @1037
+  @1533
     %16 = eq %8 %9
     if %16 go L2
     %8 = add %8 1
     go L1
     L2:
-  @1038
+  @1534
     %17 = mov 0
     %18 = count names
     %19 = lt %17 %18
@@ -3384,42 +5414,42 @@ def write_function "write_function" () -> () in main
     %20 = call is_param head head_end one.start one.length
     %21 = not %20
     unless %21 go L4
-  @1039
+  @1535
     %22 %23 = words "    int32_t v$"
     call say %22 %23
-  @1040
+  @1536
     call say_with_dollars one.start one.length
-  @1041
+  @1537
     %24 %25 = words " = 0;"
     call say %24 %25
-  @1042
+  @1538
     call end_row
-  @1043
+  @1539
     L4:
     %17 = add %17 1
     %26 = count names
     %27 = lt %17 %26
     if %27 go L3
     L5:
-  @1044
+  @1540
     more = mov 1
-  @1045
+  @1541
     L6:
     %28 = not more
     if %28 go L7
-  @1046
+  @1542
     %29 = get now.at 0
     begin = mov %29
-  @1047
+  @1543
     %30 = count source
     %31 = lt begin %30
     more = mov %31
-  @1048
+  @1544
     unless more go L8
-  @1049
+  @1545
     call read_line
-  @1050
-  @1051
+  @1546
+  @1547
     %32 %33 = words "def"
     %34 = call is_word 0 %32 %33
     %35 = mov %34
@@ -3429,65 +5459,65 @@ def write_function "write_function" () -> () in main
     %35 = mov %38
     L10:
     unless %35 go L11
-  @1052
+  @1548
     more = mov 0
-  @1053
+  @1549
     put now.at 0 begin
-  @1054
+  @1550
     go L9
     L11:
-  @1055
+  @1551
     %39 = call first_letter 0
     %40 = eq %39 64
     unless %40 go L12
     call note_line
     go L9
     L12:
-  @1056
+  @1552
     %41 = count words
     %42 = lt 0 %41
     unless %42 go L13
     call write_step
     go L9
     L13:
-  @1057
-  @1058
+  @1553
+  @1554
     L9:
-  @1059
+  @1555
     L8:
-  @1060
+  @1556
     go L6
     L7:
-  @1061
+  @1557
     %43 %44 = words "}"
     call say %43 %44
-  @1062
+  @1558
     call end_row
-  @1063
+  @1559
     call end_row
-  @1064
+  @1560
     ret
 
 def write_doors "write_doors" (has_start) -> () in main
-  @1068
+  @1564
     %1 %2 = words "void game_start(void) { begin_all(); "
     call say %1 %2
-  @1069
+  @1565
     unless has_start go L1
     %3 %4 = words "f$start(); "
     call say %3 %4
     L1:
-  @1070
+  @1566
     %5 %6 = words "}"
     call say %5 %6
-  @1071
+  @1567
     call end_row
-  @1072
+  @1568
     %7 %8 = words "void game_update(float dt) { f$update(bits(dt)); }"
     call say %7 %8
-  @1073
+  @1569
     call end_row
-  @1074
+  @1570
     %9 = mov 0
     %10 = count memories
     %11 = lt %9 %10
@@ -3505,6 +5535,7 @@ def write_doors "write_doors" (has_start) -> () in main
     one.begins_length = get memories.begins_length %9
     one.given = get memories.given %9
     one.given_many = get memories.given_many %9
+    one.is_gpu = get memories.is_gpu %9
     m = mov %9
     %12 %13 = part source one.start one.length
     %14 %15 = words "over"
@@ -3524,64 +5555,68 @@ def write_doors "write_doors" (has_start) -> () in main
     %23 = mov %28
     L6:
     unless %23 go L3
-  @1075
+  @1571
     %29 %30 = words "int32_t game_"
     call say %29 %30
-  @1076
+  @1572
     call say_name m
-  @1077
+  @1573
     %31 %32 = words "_get(int32_t row) { return m$"
     call say %31 %32
-  @1078
+  @1574
     call say_name m
-  @1079
+  @1575
     %33 %34 = words "[row]; }"
     call say %33 %34
-  @1080
+  @1576
     call end_row
-  @1081
+  @1577
     L3:
     %9 = add %9 1
     %35 = count memories
     %36 = lt %9 %35
     if %36 go L2
     L4:
-  @1082
+  @1578
     ret
 
 def start "start" () -> () in main
-  @1085
+  @1581
     %1 %2 = words "program.middle"
     piece text %1 %2
     %3 = load source
     if %3 go L1
     stop "there is no program.middle"
     L1:
-  @1086
+  @1582
     %4 %5 = words "#include "
     call say %4 %5
-  @1087
+  @1583
     append out 34
-  @1088
+  @1584
     %6 %7 = words "runtime.h"
     call say %6 %7
-  @1089
+  @1585
     append out 34
-  @1090
+  @1586
     call end_row
-  @1091
+  @1587
     has_start = mov 0
-  @1092
+  @1588
     has_update = mov 0
-  @1093
+  @1589
+    small_is_zero = mov 0
+  @1590
+    put there.kernel 0 -1
+  @1591
     L2:
     %8 = get now.at 0
     %9 = count source
     %10 = le %9 %8
     if %10 go L3
-  @1094
+  @1592
     call read_line
-  @1095
+  @1593
     %11 %12 = words "outside"
     %13 = call is_word 0 %11 %12
     %14 = mov %13
@@ -3593,196 +5628,240 @@ def start "start" () -> () in main
     unless %14 go L5
     call read_outside
     L5:
-  @1096
+  @1594
     %17 %18 = words "memory"
     %19 = call is_word 0 %17 %18
     unless %19 go L6
     call read_memory
     L6:
-  @1097
-    %20 %21 = words "def"
+  @1595
+    %20 %21 = words "middle"
     %22 = call is_word 0 %20 %21
-    unless %22 go L7
-  @1098
-    call say_head 1
-  @1099
-    %23 %24 = words "update"
-    %25 = call is_word 1 %23 %24
-    unless %25 go L8
-    %26 %27 = words "(dt)"
-    %28 = call is_word 3 %26 %27
-    has_update = mov %28
-    L8:
-  @1100
-    %29 %30 = words "start"
-    %31 = call is_word 1 %29 %30
-    unless %31 go L9
-    has_start = mov 1
-    L9:
-  @1101
+    %23 = mov %22
+    unless %23 go L7
+    %24 = count words
+    %25 = lt 2 %24
+    %23 = mov %25
     L7:
-  @1102
+    unless %23 go L8
+    small_is_zero = mov 1
+    L8:
+  @1596
+    %26 %27 = words "def"
+    %28 = call is_word 0 %26 %27
+    unless %28 go L9
+  @1597
+    call say_head 1
+  @1598
+    %29 %30 = words "update"
+    %31 = call is_word 1 %29 %30
+    unless %31 go L10
+    %32 %33 = words "(dt)"
+    %34 = call is_word 3 %32 %33
+    has_update = mov %34
+    L10:
+  @1599
+    %35 %36 = words "start"
+    %37 = call is_word 1 %35 %36
+    unless %37 go L11
+    has_start = mov 1
+    L11:
+  @1600
+    L9:
+  @1601
     go L2
     L3:
-  @1103
+  @1602
     call write_outsides
-  @1104
-    %32 = mov 0
-    %34 = count memories
-    %33 = mov %34
-    %35 = lt %32 %33
-    unless %35 go L11
-    L10:
-    m = mov %32
-    call write_memory m
-    %32 = add %32 1
-    %36 = lt %32 %33
-    if %36 go L10
-    L11:
-  @1105
-    put now.at 0 0
-  @1106
+  @1603
+    call find_kernels
+  @1604
+    %38 = count shares
+    %39 = lt 0 %38
+    unless %39 go L12
+  @1605
+    %40 %41 = words "#include "
+    call say %40 %41
+  @1606
+    append out 34
+  @1607
+    %42 %43 = words "trips.h"
+    call say %42 %43
+  @1608
+    append out 34
+  @1609
+    call end_row
+  @1610
     L12:
-    %37 = get now.at 0
-    %38 = count source
-    %39 = le %38 %37
-    if %39 go L13
-  @1107
-    call read_line
-  @1108
-    %40 %41 = words "def"
-    %42 = call is_word 0 %40 %41
-    unless %42 go L14
-    call write_function
-    L14:
-  @1109
-    go L12
+  @1611
+    %44 = mov 0
+    %46 = count memories
+    %45 = mov %46
+    %47 = lt %44 %45
+    unless %47 go L14
     L13:
-  @1110
-    %43 %44 = words "static void begin_all(void)"
-    call say %43 %44
-  @1111
-    call end_row
-  @1112
-    %45 %46 = words "{"
-    call say %45 %46
-  @1113
-    call end_row
-  @1114
-    %47 = mov 0
-    %48 = count memories
-    %49 = lt %47 %48
-    unless %49 go L17
+    m = mov %44
+    call write_memory m
+    %44 = add %44 1
+    %48 = lt %44 %45
+    if %48 go L13
+    L14:
+  @1612
+    call write_shares
+  @1613
+    put now.at 0 0
+  @1614
     L15:
-    one.start = get memories.start %47
-    one.length = get memories.length %47
-    one.first = get memories.first %47
-    one.columns = get memories.columns %47
-    one.room_start = get memories.room_start %47
-    one.room_length = get memories.room_length %47
-    one.by_field = get memories.by_field %47
-    one.is_room = get memories.is_room %47
-    one.begins = get memories.begins %47
-    one.begins_length = get memories.begins_length %47
-    one.given = get memories.given %47
-    one.given_many = get memories.given_many %47
-    m = mov %47
-    %50 = le 0 one.begins
-    unless %50 go L16
-  @1115
-    %51 %52 = words "    begin$"
-    call say %51 %52
-  @1116
-    call say_name m
-  @1117
-    %53 %54 = words "();"
-    call say %53 %54
-  @1118
-    call end_row
-  @1119
-    L16:
-    %47 = add %47 1
-    %55 = count memories
-    %56 = lt %47 %55
-    if %56 go L15
+    %49 = get now.at 0
+    %50 = count source
+    %51 = le %50 %49
+    if %51 go L16
+  @1615
+    call read_line
+  @1616
+    %52 %53 = words "def"
+    %54 = call is_word 0 %52 %53
+    unless %54 go L17
+    call write_function
     L17:
-  @1120
-    %57 %58 = words "}"
+  @1617
+    go L15
+    L16:
+  @1618
+    %55 %56 = words "static void begin_all(void)"
+    call say %55 %56
+  @1619
+    call end_row
+  @1620
+    %57 %58 = words "{"
     call say %57 %58
-  @1121
+  @1621
     call end_row
-  @1123
-    %59 %60 = words "static const char *file_name(int file) { return "
+  @1622
+    unless small_is_zero go L18
+  @1623
+    %59 %60 = words "    small_is_zero();"
     call say %59 %60
-  @1124
-    %61 = mov 0
-    %62 = count file_names
-    %63 = lt %61 %62
-    unless %63 go L20
+  @1624
+    call end_row
+  @1625
     L18:
-    one.start = get file_names.start %61
-    one.length = get file_names.length %61
-    i = mov %61
-    %64 = lt 0 i
-    unless %64 go L19
-  @1125
-    %65 %66 = words "file == "
-    call say %65 %66
-  @1126
-    call say_number i
-  @1127
-    %67 %68 = words " ? "
-    call say %67 %68
-  @1128
-    append out 34
-  @1129
-    call say_part one.start one.length
-  @1130
-    append out 34
-  @1131
-    %69 %70 = words " : "
-    call say %69 %70
-  @1132
+  @1626
+    %61 = mov 0
+    %62 = count memories
+    %63 = lt %61 %62
+    unless %63 go L21
     L19:
-    %61 = add %61 1
-    %71 = count file_names
-    %72 = lt %61 %71
-    if %72 go L18
+    one.start = get memories.start %61
+    one.length = get memories.length %61
+    one.first = get memories.first %61
+    one.columns = get memories.columns %61
+    one.room_start = get memories.room_start %61
+    one.room_length = get memories.room_length %61
+    one.by_field = get memories.by_field %61
+    one.is_room = get memories.is_room %61
+    one.begins = get memories.begins %61
+    one.begins_length = get memories.begins_length %61
+    one.given = get memories.given %61
+    one.given_many = get memories.given_many %61
+    one.is_gpu = get memories.is_gpu %61
+    m = mov %61
+    %64 = le 0 one.begins
+    unless %64 go L20
+  @1627
+    %65 %66 = words "    begin$"
+    call say %65 %66
+  @1628
+    call say_name m
+  @1629
+    %67 %68 = words "();"
+    call say %67 %68
+  @1630
+    call end_row
+  @1631
     L20:
-  @1133
-    append out 34
-  @1134
-    append out 34
-  @1135
-    %73 %74 = words "; }"
-    call say %73 %74
-  @1136
-    call end_row
-  @1137
-    unless has_update go L21
-    call write_doors has_start
+    %61 = add %61 1
+    %69 = count memories
+    %70 = lt %61 %69
+    if %70 go L19
     L21:
-  @1138
-    %75 = mov has_start
-    unless %75 go L22
-    %76 = not has_update
-    %75 = mov %76
-    L22:
-    unless %75 go L23
-  @1139
-    %77 %78 = words "int main(void) { begin_all(); f$start(); return 0; }"
-    call say %77 %78
-  @1140
+  @1632
+    %71 %72 = words "}"
+    call say %71 %72
+  @1633
     call end_row
-  @1141
+  @1635
+    %73 %74 = words "static const char *file_name(int file) { return "
+    call say %73 %74
+  @1636
+    %75 = mov 0
+    %76 = count file_names
+    %77 = lt %75 %76
+    unless %77 go L24
+    L22:
+    one.start = get file_names.start %75
+    one.length = get file_names.length %75
+    i = mov %75
+    %78 = lt 0 i
+    unless %78 go L23
+  @1637
+    %79 %80 = words "file == "
+    call say %79 %80
+  @1638
+    call say_number i
+  @1639
+    %81 %82 = words " ? "
+    call say %81 %82
+  @1640
+    append out 34
+  @1641
+    call say_part one.start one.length
+  @1642
+    append out 34
+  @1643
+    %83 %84 = words " : "
+    call say %83 %84
+  @1644
     L23:
-  @1142
-    %79 %80 = words "program.c"
-    piece text %79 %80
-    %81 = save out
-    if %81 go L24
-    stop "cannot write program.c"
+    %75 = add %75 1
+    %85 = count file_names
+    %86 = lt %75 %85
+    if %86 go L22
     L24:
-  @1143
+  @1645
+    append out 34
+  @1646
+    append out 34
+  @1647
+    %87 %88 = words "; }"
+    call say %87 %88
+  @1648
+    call end_row
+  @1649
+    unless has_update go L25
+    call write_doors has_start
+    L25:
+  @1650
+    %89 = mov has_start
+    unless %89 go L26
+    %90 = not has_update
+    %89 = mov %90
+    L26:
+    unless %89 go L27
+  @1651
+    %91 %92 = words "int main(void) { begin_all(); f$start(); return 0; }"
+    call say %91 %92
+  @1652
+    call end_row
+  @1653
+    L27:
+  @1654
+    %93 %94 = words "program.c"
+    piece text %93 %94
+    %95 = save out
+    if %95 go L28
+    stop "cannot write program.c"
+    L28:
+  @1655
     ret
 

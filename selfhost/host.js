@@ -21,7 +21,7 @@ function run_plexi(bytes, files, start = "start") {
             const memory_name = text(name, size);
             const file = names[Math.floor(line / 20000)];               // which file is in the number too: see lines_a_file in middle.plexi
             said = (file ? `${file}.plexi, ` : "") + `line ${line % 20000}: ` + [, `${memory_name}.${a} does not exist, ${memory_name} has ${b} items`, `${memory_name} is full, it has room for ${a}`, "this divides by 0",
-                `part(${memory_name}, ${a}, ${b}) goes outside ${memory_name}, which has ${c} bytes`, memory_name][kind];
+                `part(${memory_name}, ${a}, ${b}) goes outside ${memory_name}, which has ${c} bytes`, memory_name, `a ${memory_name} has no part ${a}, the last one is ${b - 1}`][kind];
             throw new Error(said);
         },
     };

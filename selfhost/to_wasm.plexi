@@ -786,6 +786,23 @@ def write_step(int f, int step) {
             call_it(imports)
             close_if()
         }
+        when is_word(o, "inside") {                 // v.i of a vec3
+            value(a)
+            value(b)
+            op(79)
+            begin_if()
+            constant_of(6)
+            constant_of(now.line)
+            value(a)
+            value(b)
+            constant_of(0)
+            t = stop_text(words.d.start)
+            constant_of(texts.t.at)
+            constant_of(texts.t.size)
+            call_it(2)
+            op(0)
+            close_if()
+        }
         when is_word(o, "go") {
             op(12)
             unsigned(depth_of(a, step))
@@ -1461,6 +1478,7 @@ def start() {
     repeat until now.at >= count(source) {                      // what stop says is text too
         read_line()
         when is_word(0, "stop") { keep_stop() }
+        when is_word(0, "inside") { keep_text(words.3.start, words.3.length, false) }
     }
     order_texts()
     give_places()

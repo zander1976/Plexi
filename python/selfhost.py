@@ -6,6 +6,7 @@
 ./plexi selfhost circle          the slow machine in plexi, as WebAssembly, runs the compiler in plexi, that makes a real program. See selfhost/from_wasm.sh
 ./plexi selfhost seed            write everything in selfhost/seed. From there on selfhost/build.sh needs only a C compiler, and no Python
 """
+import os
 import shutil
 import subprocess
 import sys
@@ -18,11 +19,12 @@ from compiler import CompileError, middle, read_files, understand
 
 HERE = Path(__file__).resolve().parent.parent
 JSC = "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"        # every Mac has it
-PARTS = ("to_c", "to_wasm", "run")
+PARTS = ("to_c", "to_wasm", "to_spirv", "run")
+BEFORE = {"to_c": ("middle", "kernels"), "to_spirv": ("middle", "kernels")}       # what goes in front of it. The others only need middle.plexi
 
 
 BEHIND_EACH_OTHER = [("examples/lexer.plexi", "selfhost/in_files.plexi", "selfhost/touching.plexi", "selfhost/clock.plexi", "selfhost/compile.plexi", "selfhost/stories.plexi", "selfhost/checks.plexi", "selfhost/keep.plexi"),
-                     *[("selfhost/middle.plexi", f"selfhost/{name}.plexi") for name in PARTS]]     # of each row, all together are one program
+                     *[tuple(f"selfhost/{file}.plexi" for file in (*BEFORE.get(name, ("middle",)), name)) for name in PARTS]]     # of each row, all together are one program
 
 
 def source():
@@ -32,7 +34,7 @@ def source():
 
 def part(name):
     """One of the programs that read our language in the middle"""
-    return (HERE / "selfhost/middle.plexi").read_text() + (HERE / f"selfhost/{name}.plexi").read_text()
+    return "".join((HERE / f"selfhost/{file}.plexi").read_text() for file in (*BEFORE.get(name, ("middle",)), name))
 
 
 def together(files):
@@ -72,6 +74,10 @@ def wasm_writer(b):
     return compiled(b, part("to_wasm"))[0]
 
 
+def spirv_writer(b):
+    return compiled(b, part("to_spirv"))[0]
+
+
 def written(writer, text, name):
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "program.middle").write_text(text)
@@ -95,20 +101,35 @@ def run_wasm(program, folder):
     return done.stdout + done.stderr
 
 
-def build_game(files, folder, at, is_silent=None):
-    """A game for host/game.c, compiled by B. play.py brings what is outside, and Python has no say in the game itself."""
+def vulkan():
+    """What a C compiler has to know to use Vulkan, or None if it is not here. VULKAN_SDK can say where: a folder with include and lib. On a Mac that can be MoltenVK"""
+    at = os.environ.get("VULKAN_SDK")
+    if not at:
+        there = subprocess.run(["pkg-config", "--cflags", "--libs", "vulkan"], capture_output=True, text=True) if shutil.which("pkg-config") else None
+        return there.stdout.split() if there and there.returncode == 0 else None
+    lib = Path(at) / "lib"
+    name = next((name for name in ("vulkan", "MoltenVK") if [*lib.glob(f"lib{name}.*")]), None)
+    return [f"-I{at}/include", f"-L{lib}", f"-l{name}", f"-Wl,-rpath,{lib}"] if name else None
+
+
+def build_game(files, folder, at, is_silent=None, gpu=()):
+    """A game for host/game.c, compiled by B. play.py brings what is outside, and Python has no say in the game itself.
+    With gpu (what vulkan() gives) memory `on gpu` can go to the graphics card."""
     b = chain()[1]
     text = compiled(b, files)[0]
     if not text.startswith("middle"):
         raise SystemExit(text)
     parts = play.write_c(files, "outside_only", folder, at=at, is_silent=is_silent)
     (folder / "game.c").write_text(as_c(c_writer(b), text))
+    if gpu:
+        (folder / "program_spirv.h").write_bytes(written(spirv_writer(b), text, "program_spirv.h"))
+        gpu = ["-DPLEXI_GPU_HERE", f"-I{HERE / 'host'}", f"-I{folder.absolute()}", str(HERE / "host/gpu_vulkan.c"), *gpu]
     (folder / "game.h").write_text("#include <stdint.h>\nvoid game_start(void);\nvoid game_update(float dt);\n" +
                                    "".join(f"int32_t game_{name}_get(int32_t row);\n" for name in ("over", "again", "score")))
     knows = [word for word in parts.game if word.startswith("-DGAME_") and "HEADER" not in word]
     program = folder / "game"
     subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-w", "-DGAME=game", f'-DGAME_HEADER="{(folder / "game.h").absolute()}"', f"-I{HERE / 'selfhost'}",
-                    str(folder / "game.c"), str(HERE / "host/game.c"), *knows, *parts.host, *parts.host_flags, "-o", str(program), *parts.libraries], check=True)
+                    str(folder / "game.c"), str(HERE / "host/game.c"), *knows, *parts.host, *parts.host_flags, "-o", str(program), *gpu, *parts.libraries], check=True)
     return program
 
 

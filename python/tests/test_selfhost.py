@@ -1218,6 +1218,21 @@ class SelfHost(unittest.TestCase):
     def test_tables(self):
         self.assertIn(b"#.#\n\xc8..#", self.everywhere(TABLES))
 
+    def test_part_by_number(self):
+        """v.k of a vec3: in all ways the same, and the same words if there is no such part. That was only in Python once, and nobody knew."""
+        source = "memory { out = room for 100 byte\n sum = float }\ndef start() {\n v = vec3(3, 5, 9)\n count k below MANY { sum = sum + v.k * as_float(k + 1) }\n" \
+                 " when sum == 10000000040.0 - 10000000000.0 - 0 { add 7 to out }\n add as_byte(as_int(sum)) to out\n save out to \"out\" otherwise { stop \"no\" }\n}\n"
+        self.assertEqual(self.everywhere(source.replace("MANY", "3"))[-1], 40)
+        text = self.made(source.replace("MANY", "4"))
+        words = "line 5: a vec3 has no part 3, the last one is 2"
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "p.c").write_text(selfhost.as_c(selfhost.c_writer(self.b), text))
+            subprocess.run(["cc", "-std=gnu11", "-w", f"-I{selfhost.HERE / 'selfhost'}", str(folder / "p.c"), "-lm", "-o", str(folder / "p")], check=True)
+            self.assertEqual(subprocess.run([folder / "p"], cwd=folder, capture_output=True, text=True).stderr.strip(), words)
+            (folder / "p.wasm").write_bytes(selfhost.as_wasm(selfhost.wasm_writer(self.b), text))
+            self.assertEqual(selfhost.run_wasm(folder / "p.wasm", folder).strip(), words)
+
     def test_take_last(self):
         """A row that waits, and the last one goes first."""
         out = self.everywhere(LAST)

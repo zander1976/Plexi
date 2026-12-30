@@ -12,6 +12,7 @@ becomes
 
 Without a field it is about the numbers themselves:   stats.mean(prices where prices > 10)
 That is a copy, and you can see it in ./plexi layout. selfhost/picks.plexi does the same job in plexi itself."""
+from .bits import as_bools, pack
 from .errors import CompileError
 from .lexer import Token
 from .rates import take_steps
@@ -45,8 +46,9 @@ def look_around(files):
     return memories, layouts
 
 
-def pick(files, same=None):
+def pick(files, same=None, slow=None):
     """files: {name: tokens}. In same come pairs of words that are the same memory, for who wants to know what every word means (an editor)"""
+    files = as_bools(files) if same is not None else pack(files, slow)              # an editor wants to see what was written
     files = take_steps(files, look_around, same if same is not None else [])
     if not any(t.text == "where" and t.kind == "keyword" for tokens in files.values() for t in tokens):
         return files

@@ -5,23 +5,21 @@
 //
 // Each of the four answers of a gate has a number: 0 or more says on, less says off. Every example that came by there, and said flip or stay, moves it by 1.
 
-constant words = 10                         // 32 examples in each
-constant batch = 320
+constant batch = 320                        // examples at once
 constant strongest = 300                    // so many votes and no more, or a gate could never change its mind again
 constant sure  = 40                         // an example is fine if the right answer has so many gates more than the next one
 
 memory {
     strong = 128000 int, on gpu             // layers * many * 4
     truth  = 32000 int, on gpu
-    bits   = 15680 int, on gpu              // words * senses
     name   = 320 int, on gpu
-    on     = 320000 int, on gpu             // layers * words * many
-    flip   = 320000 int, on gpu
-    stay   = 320000 int, on gpu
+    on     = 12800000 bit, on gpu           // (1 + layers) * many * batch. The first layer is what comes in
+    flip   = 10240000 bit, on gpu           // layers * many * batch
+    stay   = 10240000 bit, on gpu
     counts = 3200 int, on gpu               // for each example the votes for the ten answers
     worst  = 320 int, on gpu                // the wrong answer with the most. -1: this example is fine
-    more   = 100 int, on gpu                // words * 10: which examples want more of this answer
-    fewer  = 100 int, on gpu
+    more   = 3200 bit, on gpu               // 10 * batch: this example wants more of this answer
+    fewer  = 3200 bit, on gpu
 }
 
 def begin() {
@@ -42,38 +40,32 @@ def find_truth() {
     }
 }
 
-def other(int n) -> int { return different_bits(n, -1) }
-
 def answer() {
-    each on as x at i where i < words * gates.many {
-        g = rest(i, gates.many)
-        a = i / gates.many * gates.senses + gates.left.g
-        b = i / gates.many * gates.senses + gates.right.g
-        x = gates.gate(bits.a, bits.b, truth.g)
-    }
-    count l from 1 to gates.layers - 1 {
-        from = l * words * gates.many
-        to = from + words * gates.many
+    count l below gates.layers {
+        from = (l + 1) * gates.many * batch
+        to = from + gates.many * batch
         each on as x at i where i >= from and i < to {
-            g = l * gates.many + rest(i, gates.many)
-            row = i / gates.many * gates.many - words * gates.many
-            a = row + gates.left.g
-            b = row + gates.right.g
-            x = gates.gate(on.a, on.b, truth.g)
+            g = i / batch - gates.many
+            e = rest(i, batch)
+            a = (l * gates.many + gates.left.g) * batch + e
+            b = (l * gates.many + gates.right.g) * batch + e
+            x = chip.gate(on.a, on.b, truth.g)
         }
     }
     each counts as x at i {
-        e = i / 10
-        from = ((gates.layers - 1) * words + e / 32) * gates.many + rest(i, 10) * gates.groups
-        k = 0 - rest(e, 32)
-        total = 0
-        count j below gates.groups {
-            a = from + j
-            total = total + both_bits(shifted(on.a, k), 1)
+        first = gates.layers * gates.many + rest(i, 10) * gates.groups
+        n = 0
+        count g below gates.groups {
+            a = (first + g) * batch + i / 10
+            when on.a { n = n + 1 }
         }
-        x = total
+        x = n
     }
 }
+
+// Would this gate say something else, if only its left bit was the other way around? And its right one?
+def asks_left(bool b, int t) -> bool { return b and (t has bit(1)) != (t has bit(3)) or not b and (t has bit(0)) != (t has bit(2)) }
+def asks_right(bool a, int t) -> bool { return a and (t has bit(2)) != (t has bit(3)) or not a and (t has bit(0)) != (t has bit(1)) }
 
 def blame() {
     each worst as x at e {
@@ -91,97 +83,71 @@ def blame() {
         when counts.r - most > sure { x = -1 }
     }
     each more as x at i {
-        x = 0
-        count k below 32 {
-            e = i / 10 * 32 + k
-            when worst.e >= 0 and name.e == rest(i, 10) { x = x with bit(k) }
-        }
+        e = rest(i, batch)
+        x = worst.e >= 0 and name.e == i / batch
     }
     each fewer as x at i {
-        x = 0
-        count k below 32 {
-            e = i / 10 * 32 + k
-            when worst.e == rest(i, 10) { x = x with bit(k) }
-        }
+        e = rest(i, batch)
+        x = worst.e == i / batch
     }
-    last = (gates.layers - 1) * words * gates.many
+    last = (gates.layers - 1) * gates.many * batch
     each flip as x at i where i >= last {
-        g = rest(i, gates.many)
-        a = (i - last) / gates.many * 10 + g / gates.groups
-        x = both_bits(more.a, other(on.i)) with both_bits(fewer.a, on.i)
+        a = (i / batch - (gates.layers - 1) * gates.many) / gates.groups * batch + rest(i, batch)
+        o = i + gates.many * batch
+        x = more.a and not on.o or fewer.a and on.o
     }
     each stay as x at i where i >= last {
-        g = rest(i, gates.many)
-        a = (i - last) / gates.many * 10 + g / gates.groups
-        x = both_bits(more.a, on.i) with both_bits(fewer.a, other(on.i))
+        a = (i / batch - (gates.layers - 1) * gates.many) / gates.groups * batch + rest(i, batch)
+        o = i + gates.many * batch
+        x = more.a and on.o or fewer.a and not on.o
     }
     count back from 2 to gates.layers {
         l = gates.layers - back
-        from = l * words * gates.many
-        to = from + words * gates.many
-        each flip as x at i where i >= from and i < to { x = asked(i, l, true) }
-        each stay as x at i where i >= from and i < to { x = asked(i, l, false) }
+        from = l * gates.many * batch
+        to = from + gates.many * batch
+        each flip as x at i where i >= from and i < to {
+            g = i / batch + gates.many                      // two gates look at this one: h1 has it on its left, and h2 on its right
+            e = rest(i, batch)
+            h1 = (l + 1) * gates.many + gates.left_of.g
+            h2 = (l + 1) * gates.many + gates.right_of.g
+            c1 = h1 * batch + e
+            c2 = h2 * batch + e
+            b = ((l + 1) * gates.many + gates.right.h1) * batch + e
+            a = ((l + 1) * gates.many + gates.left.h2) * batch + e
+            is_1 = asks_left(on.b, truth.h1)
+            is_2 = asks_right(on.a, truth.h2)
+            x = (is_1 and flip.c1 or is_2 and flip.c2) and not (is_1 and stay.c1 or is_2 and stay.c2)
+        }
+        each stay as x at i where i >= from and i < to {
+            g = i / batch + gates.many
+            e = rest(i, batch)
+            h1 = (l + 1) * gates.many + gates.left_of.g
+            h2 = (l + 1) * gates.many + gates.right_of.g
+            c1 = h1 * batch + e
+            c2 = h2 * batch + e
+            b = ((l + 1) * gates.many + gates.right.h1) * batch + e
+            a = ((l + 1) * gates.many + gates.left.h2) * batch + e
+            is_1 = asks_left(on.b, truth.h1)
+            is_2 = asks_right(on.a, truth.h2)
+            x = (is_1 and stay.c1 or is_2 and stay.c2) and not (is_1 and flip.c1 or is_2 and flip.c2)
+        }
     }
-}
-
-def all_if(int t, int which) -> int { return gates.all_or_nothing(t, which) }
-
-// What the two gates behind this one ask of it. If one says flip and the other says stay, it hears nothing
-def asked(int i, int l, bool is_flip) -> int {
-    g = (l + 1) * gates.many + rest(i, gates.many)
-    row = i / gates.many * gates.many
-    behind = row + words * gates.many
-    h = gates.left_of.g
-    c = behind + h
-    w = (l + 1) * gates.many + h
-    o = row + gates.right.w
-    t = truth.w
-    b = on.o
-    matters = both_bits(other(b), different_bits(all_if(t, 0), all_if(t, 2))) with both_bits(b, different_bits(all_if(t, 1), all_if(t, 3)))
-    h2 = gates.right_of.g
-    c2 = behind + h2
-    w2 = (l + 1) * gates.many + h2
-    o2 = row + gates.left.w2
-    t2 = truth.w2
-    a = on.o2
-    matters2 = both_bits(other(a), different_bits(all_if(t2, 0), all_if(t2, 1))) with both_bits(a, different_bits(all_if(t2, 2), all_if(t2, 3)))
-    flips = both_bits(flip.c, matters) with both_bits(flip.c2, matters2)
-    stays = both_bits(stay.c, matters) with both_bits(stay.c2, matters2)
-    out = both_bits(flips, other(stays))
-    when not is_flip { out = both_bits(stays, other(flips)) }
-    return out
 }
 
 def vote() {
     each strong as x at i {
         w = i / 4
         l = w / gates.many
-        g = rest(w, gates.many)
-        is_a = rest(i, 4) > 1
-        is_b = rest(i, 2) == 1
+        is_a = rest(i, 4) > 1                               // this is the answer for when the left one is like this,
+        is_b = rest(i, 2) == 1                              // and the right one like that
         total = 0
-        count k below words {
-            c = (l * words + k) * gates.many + g
-            a = 0
-            b = 0
-            choose {
-                when l == 0 {
-                    n = k * gates.senses + gates.left.w
-                    m = k * gates.senses + gates.right.w
-                    a = bits.n
-                    b = bits.m
-                }
-                otherwise {
-                    n = ((l - 1) * words + k) * gates.many + gates.left.w
-                    m = ((l - 1) * words + k) * gates.many + gates.right.w
-                    a = on.n
-                    b = on.m
-                }
-            }
-            when not is_a { a = other(a) }
-            when not is_b { b = other(b) }
-            here = both_bits(a, b)
-            total = total + signs.how_many(both_bits(flip.c, here)) - signs.how_many(both_bits(stay.c, here))
+        count e below batch {
+            a = (l * gates.many + gates.left.w) * batch + e
+            b = (l * gates.many + gates.right.w) * batch + e
+            c = w * batch + e
+            here = (is_a and on.a or not is_a and not on.a) and (is_b and on.b or not is_b and not on.b)
+            when here and flip.c { total = total + 1 }
+            when here and stay.c { total = total - 1 }
         }
         choose {
             when x >= 0 { x = x - total }
@@ -200,13 +166,10 @@ def learn(int rounds) {
             p = digits.which(s * batch + i, round)
             x = as_int(digits.learn_names.p)
         }
-        each bits as x at i {
-            c = rest(i, gates.senses)
-            x = 0
-            count k below 32 {
-                d = digits.which(s * batch + i / gates.senses * 32 + k, round) * digits.dots + c / 2
-                when gates.inked(as_int(digits.learn_dots.d), rest(c, 2)) { x = x with bit(k) }
-            }
+        each on as x at i where i < gates.senses * batch {
+            c = i / batch
+            d = digits.which(s * batch + rest(i, batch), round) * digits.dots + c / 2
+            x = gates.inked(as_int(digits.learn_dots.d), rest(c, 2))
         }
         answer()
         blame()

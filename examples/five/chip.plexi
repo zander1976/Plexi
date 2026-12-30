@@ -1,0 +1,58 @@
+// The finished gates. Only bits, so this could be burned into a chip as it is.
+//
+// `bit` is one bit, and 32 of them are in one int. What is written here is about one digit and one gate, and Plexi does 32 digits at once.
+// That works because the digits are next to each other: first all digits of one gate, then all digits of the next.
+
+constant asked = 10000
+constant lanes = 10016                      // room for so many digits, and that can be divided by 32
+
+memory {
+    truth = 32000 int, on gpu               // what a gate says to 00, 01, 10 and 11: four bits
+    on    = 400640000 bit, on gpu           // (1 + layers) * many * lanes. The first layer is what comes in
+    out   = 100000 int, on gpu
+}
+
+def take_slopes() {                         // gates that learned with floats
+    each truth as x at i {
+        x = 0
+        count k below 4 {
+            q = i * 4 + k
+            when gates.quarters.q.is > 0.5 { x = x with bit(k) }
+        }
+    }
+}
+def take_votes() { each truth as x at i { x = voting.truth.i } }
+
+def gate(bool a, bool b, int t) -> bool {
+    return not a and not b and (t has bit(0)) or not a and b and (t has bit(1)) or a and not b and (t has bit(2)) or a and b and (t has bit(3))
+}
+
+def go() {
+    each on as x at i where i < gates.senses * lanes {
+        c = i / lanes
+        d = rest(i, lanes)
+        a = d * digits.dots + c / 2
+        x = false
+        when d < asked { x = gates.inked(as_int(digits.test_dots.a), rest(c, 2)) }
+    }
+    count l below gates.layers {
+        from = (l + 1) * gates.many * lanes
+        to = from + gates.many * lanes
+        each on as x at i where i >= from and i < to {
+            g = i / lanes - gates.many
+            d = rest(i, lanes)
+            a = (l * gates.many + gates.left.g) * lanes + d
+            b = (l * gates.many + gates.right.g) * lanes + d
+            x = gate(on.a, on.b, truth.g)
+        }
+    }
+    each out as x at i {
+        first = gates.layers * gates.many + rest(i, 10) * gates.groups
+        n = 0
+        count g below gates.groups {
+            a = (first + g) * lanes + i / 10
+            when on.a { n = n + 1 }
+        }
+        x = n
+    }
+}

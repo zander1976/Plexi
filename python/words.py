@@ -107,7 +107,7 @@ BUILT_IN = {
     "as_byte": ("as_byte(int n) -> byte", "The number as a byte, or the nearest there is."),
     "as_bits": ("as_bits(float x) -> int", "The same 32 bits, looked at as an int."),
     "from_bits": ("from_bits(int n) -> float", "The same 32 bits, looked at as a float."),
-    "bit": ("bit(int which) -> int", "A number with only this bit on, from 0 to 31."),
+    "bit": ("bit(int which) -> int", "A number with only this bit on, from 0 to 31. In memory, `on = 8000 bit` is a yes or no for each, and 32 of them are in one int."),
     "shifted": ("shifted(int n, int by) -> int", "All bits so many places up, or down if it is below 0. Zeros come in."),
     "both_bits": ("both_bits(int a, int b) -> int", "The bits that are on in both. `a & b` in C."),
     "different_bits": ("different_bits(int a, int b) -> int", "The bits that are on in only one. `a ^ b` in C."),

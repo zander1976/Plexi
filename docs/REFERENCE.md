@@ -843,6 +843,32 @@ functions of its own, and what is called is known before the program runs.
   In C these are `(a & b) == b`, `a | b` and `a & ~b`. For the rest there are functions: `both_bits(a, b)` is `a & b`, `different_bits(a, b)` is `a ^ b`,
   and `shifted(n, 3)` moves all bits 3 up, `shifted(n, -3)` 3 down. Zeros come in, and after 32 places nothing is left.
   `has` goes with `<` and `==`, `with` and `without` go with `+`. A line that ends with one of these three does not go on, because they can be names.
+- **Memory of bits.** `on = 8000 bit` means the same as `on = 8000 bool`, but it takes 1,000 bytes instead of 8,000: 32 of them are in one int. You write what happens to one,
+  and Plexi does 32 at once:
+
+  ```plexi
+  constant lanes = 320
+
+  memory {
+      on    = 32000 bit                           // 100 gates, with 320 questions next to each other
+      left  = 100 int                             // each gate looks at two others
+      right = 100 int
+  }
+
+  def go() {
+      each on as x at i {
+          g = i / lanes
+          e = rest(i, lanes)
+          a = left.g * lanes + e
+          b = right.g * lanes + e
+          x = on.a and not on.b
+      }
+  }
+  ```
+
+  That works if 32 bits next to each other look at 32 that are next to each other too, or all at the same one. So put next to each other what goes through the same steps, and
+  make a row 32, 64, 96... long. A `count` with only `when on.i { n = n + 1 }` in it counts 32 at once too. `and`, `or`, `not`, `==`, `<`, `when` and functions that give a bool
+  are fine. Everything else still works, but one after the other, and `./plexi check` says which lines those are and why. Bits are always there, so there is no room and no `add`.
 - `find bodies as it at i where kind == is_beer nearest apart(me, it.position) { } otherwise { }` finds one: the
   one for which that number is smallest, or the first one without `nearest`.
 - `luck(who, when)` is a number from 0 up to 1. The same question has the same answer, always. So use numbers that

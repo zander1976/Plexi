@@ -106,7 +106,18 @@ Ben's next question: can it learn in bits too? `examples/five/voting.plexi` has 
   settings were not used.
 - *Before us:* others learn with bits as well, under the name Boolean logic deep learning. We did not compare with them yet, and do not know if somebody did exactly this. That has to be looked up before it goes in a paper.
 - *What we do not know:* if this still works for something hard. Digits are easy.
-- *What it says about the language:* `gates.plexi` and `voting.plexi` pack bits by hand, and count them by hand. That is what a language should do. See 25 in the plan.
+- *What it says about the language:* `gates.plexi` and `voting.plexi` packed bits by hand, and counted them by hand. That is what a language should do, so now it does.
+
+### Bits that you do not see
+`on = 8000 bit` means the same as `8000 bool`. You write what happens to *one*, and the compiler does 32 at once. It gives every whole number in a loop a kind: the same for all 32, one more for each of the 32, or something else. If there is nothing
+of the last kind, `and` becomes one instruction for 32 bits, `when` becomes a mask, and counting becomes "how many bits are on". If there is, the 32 go one after the other: that is always right, and `./plexi check` says which line it is and why.
+
+- Three files went from 727 lines to 582, with the same answers to the last bit.
+- A dice wrote 2,000 programs with everything mixed up. Each ran with `bit` and with `bool`, and there was no difference.
+- On the GPU the gates take 0.25 ms for a layer, and 0.23 packed by hand. The big sum of -1, 0 and 1 is as quick as by hand.
+- *What was not fast at first:* the place of an int was worked out as `(row * 800 + j) / 32`. The C compiler could not see that these ints are next to each other. As `row * 25 + j` it can.
+- *What is still slower than by hand:* counting for 32 columns at once, and turning bytes into bits. The table above is from before, packed by hand. With `bit` the last two rows are 29 and 87 ms on one core, 2.5 and 8 on all, and 0.9 and 1.2 on the GPU.
+- *Before us:* bit slicing is old, from Biham's DES in 1997, and ispc gives every number a kind like this (uniform and varying) for the lanes of a processor. Here the lanes are bits, and nobody writes the kinds down.
 
 ## Same answer everywhere
 Files that run together see each other as at the start of the step, and messages arrive in a fixed order. So the number of

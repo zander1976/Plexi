@@ -512,6 +512,10 @@ def type_here() -> int {
     when is_here("int") { found = type_int }
     when is_here("float") { found = type_float }
     when is_here("bool") { found = type_bool }
+    when is_here("bit") and t > 0 {                         // on = 8000 bit. It means the same as bool, and this one does not pack them yet. python/compiler/bits.py does
+        before = t - 1
+        when tokens.before.kind == kind_int { found = type_bool }
+    }
     when is_here("byte") { found = type_byte }
     when is_here("text") { found = type_text }
     when found == type_none {

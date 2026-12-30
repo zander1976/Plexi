@@ -29,6 +29,7 @@ def signature(module, file, name):
 
 
 def written(module, file):
+    module = getattr(module, "as_written", module)          # with bits there is a second one, with 32 of them in an int
     real = module.contracts[file]
     lines = [f"// {file}.plexi", "contract {", *[f"    {word} {', '.join(real[word])}" for word in WORDS if real[word]], "}"]
     lines += [f"//     {line}" for name in real["shows"] for line in signature(module, file, name)]

@@ -88,6 +88,17 @@ def new(name):
     return 0
 
 
+def one_by_one(path):
+    """The lines with bits that cannot go 32 at once: (file, line, why). A file that is only a part of something has none"""
+    from compiler import CompileError, read_files, understand
+    slow = []
+    try:
+        understand(read_files(path), slow)
+    except (CompileError, OSError):
+        return []
+    return sorted(set(slow))
+
+
 def check(path):
     """All mistakes, each with its line and what is wrong in it"""
     import names
@@ -99,6 +110,8 @@ def check(path):
     wrong = [one for one in known.mistakes if not one.is_doubt]
     if not wrong:
         print("Nothing is wrong." if not known.mistakes else "It can be built.")
+        for file, line, why in one_by_one(path):
+            print(f"  {file}.plexi, line {line}: these bits go one after the other, and not 32 at once: {why}")
     return int(bool(wrong))
 
 

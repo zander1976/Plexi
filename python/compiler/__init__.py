@@ -2,6 +2,7 @@
 import re
 from pathlib import Path
 
+from .bits import has_bits
 from .c_names import give_c_names
 from .checker import check
 from .clock import add_clock
@@ -59,19 +60,37 @@ def read_files(path):
     return find_files(path)[0]
 
 
-def understand(source):
-    """source is the text of one file, or {file name: text}."""
+def understand(source, slow=None):
+    """source is the text of one file, or {file name: text}. In slow come the lines that go bit by bit, see bits.py"""
     files = {"main": source} if isinstance(source, str) else source
+    names = sorted(files, key=lambda n: (n != "main", n))
     words, programs = {}, {}
-    for step in (lambda name: words.update({name: lex(files[name])}), lambda name: programs.update({name: parse(picked[name])})):
-        for name in sorted(files, key=lambda n: (n != "main", n)):
+
+    def in_all(step):
+        for name in names:
             try:
                 step(name)
             except CompileError as error:
                 error.file = name
                 raise
-        picked = pick(words)
-    return give_c_names(arrange(check(spell_out(add_clock(programs)))))
+
+    in_all(lambda name: words.update({name: lex(files[name])}))
+    plain = None
+    if has_bits(words):                 # a bit means the same as a bool. So look at it like that first, and a mistake is about what was written
+        picked = pick(words, [])
+        in_all(lambda name: programs.update({name: parse(picked[name])}))
+        plain = check(spell_out(add_clock(programs)))
+        programs = {}
+    picked = pick(words, slow=slow)
+    in_all(lambda name: programs.update({name: parse(picked[name])}))
+    if plain:                           # what files show each other was right just now. Behind it are names that nobody wrote, like gate_bits
+        for program in programs.values():
+            if program.contract:
+                program.contract.lists = None
+    module = check(spell_out(add_clock(programs)))
+    if plain:
+        module.contracts, module.as_written = plain.contracts, plain
+    return give_c_names(arrange(module))
 
 
 def compile_text(source, name):

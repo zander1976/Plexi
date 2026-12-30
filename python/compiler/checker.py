@@ -560,7 +560,7 @@ class Checker:
             return
         self.reached.setdefault(file, {}).setdefault(full, line)
         contract = self.programs[owner].contract
-        if contract and not name.endswith("_") and name not in TURNS and name not in {n for n, _ in contract.lists["shows"]}:
+        if contract and contract.lists is not None and not name.endswith("_") and name not in TURNS and name not in {n for n, _ in contract.lists["shows"]}:
             raise CompileError(line, f"{owner} does not show '{name}' in its contract, so only {owner} can use it")
 
     def name_in_file(self, full):
@@ -582,7 +582,7 @@ class Checker:
 
     def keep_contract(self, file, real):
         contract = self.programs[file].contract
-        if contract is None:
+        if contract is None or contract.lists is None:
             return
         for name, line in contract.lists["shows"]:
             full = self.full_name(file, name)

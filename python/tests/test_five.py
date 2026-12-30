@@ -18,16 +18,13 @@ HAS_DIGITS = (FIVE / "mnist/train-images-idx3").exists()
 
 class Five(unittest.TestCase):
     def test_the_smallest_pieces(self):
-        """A gate against its own list of four answers, and counting bits"""
-        source = {name: text for name, text in read_files(FIVE).items() if name in ("gates", "signs", "numbers", "digits", "net", "voting")}
-        source["main"] = "def one_gate(int a, int b, int t) -> int { return gates.gate(a, b, t) }\ndef bits_of(int n) -> int { return signs.how_many(n) }\ndef start() { }\n"
+        """A gate against its own list of four answers"""
+        source = {name: text for name, text in read_files(FIVE).items() if name in ("gates", "chip", "signs", "numbers", "digits", "net", "voting")}
+        source["main"] = "def one_gate(int a, int b, int t) -> bool { return chip.gate(a == 1, b == 1, t) }\ndef start() { }\n"
         machine = vm.Machine(middle.lower(understand(source)), home="/dev/null")
         for t in range(16):
-            a, b = 0b1100, 0b1010
-            wanted = sum((t >> ((a >> k & 1) * 2 + (b >> k & 1)) & 1) << k for k in range(4))
-            self.assertEqual(machine.call("one_gate", a, b, t) & 15, wanted, t)
-        for n in (0, 1, -1, 5, 0x7fffffff, -2147483648, 0x55555555, 123456789):
-            self.assertEqual(machine.call("bits_of", n), bin(n & 0xffffffff).count("1"), n)
+            for a, b in ((0, 0), (0, 1), (1, 0), (1, 1)):
+                self.assertEqual(bool(machine.call("one_gate", a, b, t)), bool(t >> (a * 2 + b) & 1), (a, b, t))
 
     @unittest.skipUnless(HAS_DIGITS, "sh examples/five/get.sh")
     def test_it_knows_digits(self):

@@ -64,7 +64,10 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 24h. Bode pictures (how it answers slow and quick shaking), and a line that grows while a network learns
 - [ ] 24e. Sums on the GPU
 - [ ] 24d. Numbers with twice the digits (`double` in C). Every number here has about 7 digits, and who works with money or science often needs 15
-- [ ] 25. Bits in memory: `on = 8000 bit` is really one bit each. You write what happens to one, and Plexi does 32 or more at once. In both compilers. If `gates.plexi` does not get much shorter with it, and stay as fast, it was a bad idea
+- [x] 25. Bits in memory: `on = 8000 bit` is really one bit each. You write what happens to one, and Plexi does 32 at once. Both compilers know it, and the Python one packs. `gates`, `voting` and `signs` went from 727 lines to 582 with
+      the same answers. On the GPU the gates and the sums are as quick as packed by hand, but reading the pictures and counting the votes of the ten answers is not. So it was a good idea, and 25c and 25d are left
+- [ ] 25c. The packing in the compiler that is written in Plexi too: `selfhost/bits.plexi`. Until then a bit is a bool there: right, but 8 times as big
+- [ ] 25d. Counting *across* the 32: how many of these 800 rows are on, for 32 columns at once. By hand that is ten ints that add up like on paper, and `chip.plexi` is about 4 times slower without it on the cores
 - [ ] 25b. Whole numbers with a point: `weights = 200704 bits 8/2` has 8 bits, 2 of them before the point. Like the mask of an IP address. The compiler knows the mask, so it costs nothing, and it says so if two do not fit
 - [ ] 23. The paper: what we asked, what we measured, and what did not work
 

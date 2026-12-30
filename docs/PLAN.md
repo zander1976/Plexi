@@ -21,6 +21,7 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [x] 13b. Sound, things to pick up, six weapons, armor, keys, and monsters that open doors
 - [x] 13d. Water, slime and lava, trains, torches, traps, and lights that flicker or switch. Who dies can open a door, so the last level has an end
 - [x] 13c. Our own compiler writes SPIR-V, and with Vulkan everything is the same to the last bit, Quake too: `./plexi test vulkan`
+- [ ] 13k. A modern Quake, when the old one is done. The old look stays, as a choice. In this order: shadows from rays, light that bounces once, bumps and shine on walls (made from the pictures that are there), water that mirrors, fog and rain, better models
 - [ ] 13e. Show the picture with Vulkan too, a computer with its own card, and then DirectX 12. How is in [GRAPHICS.md](GRAPHICS.md)
 - [x] 14. A layout for a *file*: say once how the bytes lie, and read, write and check it. In both compilers. `examples/quake` uses it, and our own compiler builds that game too
 - [x] 13f. Our own compiler uses all cores for `each`

@@ -1,0 +1,166 @@
+// What you hear. This looks at what everybody just did. Nobody else has to know that there is sound.
+
+constant wakes  = 0                         // of a monster. Four for each breed, the first 32
+constant hits   = 1
+constant cries  = 2
+constant falls  = 3
+constant shot_1 = 32                        // your guns
+constant boom   = 38
+constant bounce = 39
+constant takes_life  = 40
+constant takes_ammo  = 41
+constant takes_gun   = 42
+constant takes_armor = 43
+constant takes_key   = 44
+constant door_goes   = 45
+constant door_stops  = 46
+constant lift_goes   = 47
+constant lift_stops  = 48
+constant button_goes = 49
+constant needs_key   = 50
+constant you_hurt    = 51
+constant you_die     = 52
+constant you_jump    = 53
+constant you_land    = 54
+constant sends       = 55
+
+layout clip {
+    int from
+    int long
+    int size                                // 1 or 2 bytes for each number
+    int pace
+}
+
+memory {
+    clips = room for 60 clip
+    heard = room for 12000000 byte          // all of them, behind each other
+    said  = int                             // how many were played. For the tests
+}
+
+def add_clip(text name) {
+    at = pak.find_file(name)
+    head = read sound_head from pak.bytes at at
+    here = at + 12
+    end = at + 8 + head.long
+    new = clip(count(heard), 0, 1, 11025)
+    repeat until here > end - 8 {
+        it = read sound_piece from pak.bytes at here
+        when part(pak.bytes, it.name, 4) == "fmt " {
+            about = read sound_about from pak.bytes at here + 8
+            new.size = about.bits / 8
+            new.pace = about.pace
+        }
+        when part(pak.bytes, it.name, 4) == "data" and new.long == 0 {
+            new.long = it.long
+            when new.long > end - here - 8 { new.long = end - here - 8 }
+            add part(pak.bytes, here + 8, new.long) to heard
+        }
+        here = here + 8 + it.long + rest(it.long, 2)
+    }
+    add new to clips
+}
+
+def start() {
+    clear clips
+    clear heard
+    add_clip("sound/soldier/sight1.wav")
+    add_clip("sound/soldier/sattck1.wav")
+    add_clip("sound/soldier/pain1.wav")
+    add_clip("sound/soldier/death1.wav")
+    add_clip("sound/dog/dsight.wav")
+    add_clip("sound/dog/dattack1.wav")
+    add_clip("sound/dog/dpain1.wav")
+    add_clip("sound/dog/ddeath.wav")
+    add_clip("sound/knight/ksight.wav")
+    add_clip("sound/knight/sword1.wav")
+    add_clip("sound/knight/khurt.wav")
+    add_clip("sound/knight/kdeath.wav")
+    add_clip("sound/ogre/ogwake.wav")
+    add_clip("sound/ogre/ogsawatk.wav")
+    add_clip("sound/ogre/ogpain1.wav")
+    add_clip("sound/ogre/ogdth.wav")
+    add_clip("sound/zombie/z_idle.wav")
+    add_clip("sound/zombie/z_shot1.wav")
+    add_clip("sound/zombie/z_pain.wav")
+    add_clip("sound/zombie/z_fall.wav")
+    add_clip("sound/demon/sight2.wav")
+    add_clip("sound/demon/dhit2.wav")
+    add_clip("sound/demon/dpain1.wav")
+    add_clip("sound/demon/ddeath.wav")
+    add_clip("sound/wizard/wsight.wav")
+    add_clip("sound/wizard/wattack.wav")
+    add_clip("sound/wizard/wpain.wav")
+    add_clip("sound/wizard/wdeath.wav")
+    add_clip("sound/shambler/ssight.wav")
+    add_clip("sound/shambler/sattck1.wav")
+    add_clip("sound/shambler/shurt2.wav")
+    add_clip("sound/shambler/sdeath.wav")
+    add_clip("sound/weapons/guncock.wav")
+    add_clip("sound/weapons/shotgn2.wav")
+    add_clip("sound/weapons/rocket1i.wav")
+    add_clip("sound/weapons/spike2.wav")
+    add_clip("sound/weapons/grenade.wav")
+    add_clip("sound/weapons/sgun1.wav")
+    add_clip("sound/weapons/r_exp3.wav")
+    add_clip("sound/weapons/bounce.wav")
+    add_clip("sound/items/health1.wav")
+    add_clip("sound/weapons/lock4.wav")
+    add_clip("sound/weapons/pkup.wav")
+    add_clip("sound/items/armor1.wav")
+    add_clip("sound/misc/medkey.wav")
+    add_clip("sound/doors/doormv1.wav")
+    add_clip("sound/doors/drclos4.wav")
+    add_clip("sound/plats/medplat1.wav")
+    add_clip("sound/plats/medplat2.wav")
+    add_clip("sound/buttons/airbut1.wav")
+    add_clip("sound/doors/medtry.wav")
+    add_clip("sound/player/pain1.wav")
+    add_clip("sound/player/death1.wav")
+    add_clip("sound/player/plyrjmp8.wav")
+    add_clip("sound/player/land.wav")
+    add_clip("sound/misc/r_tele1.wav")
+}
+
+def play(int which, float loud) {
+    it = clips.which
+    when it.long > 0 and loud > 0.02 {
+        raylib.sound(heard, it.from, it.long, it.size, it.pace, loud * 0.7, 1)
+        said = said + 1
+    }
+}
+def play_at(int which, vec3 here) { play(which, 1 - space.length(here - walk.place) / 1000) }
+
+def go() {
+    when gun.is_loud { play(shot_1 + gun.holds, 0.8) }
+    in order gun.blasts as it where old <= main.step * 1.5 { play_at(boom, it.place) }
+    in order monsters.all as it where says > 0 { play_at(it.breed * 4 + it.says - 1, it.place) }
+    in order items.taken as it {
+        g = items.goods.it
+        choose {
+            when g.key > 0 { play(takes_key, 0.8) }
+            when g.gun > 0 { play(takes_gun, 0.8) }
+            when g.armor > 0 { play(takes_armor, 0.8) }
+            when g.life > 0 { play(takes_life, 0.8) }
+            otherwise { play(takes_ammo, 0.8) }
+        }
+    }
+    in order movers.movers as it where turned != 0 {
+        m = it.model
+        here = (level.models.m.low + level.models.m.high) * 0.5 + it.now
+        starts = it.turned == 1
+        choose {
+            when it.kind == movers.is_door and starts { play_at(door_goes, here) }
+            when it.kind == movers.is_door { play_at(door_stops, here) }
+            when it.kind == movers.is_lift and starts { play_at(lift_goes, here) }
+            when it.kind == movers.is_lift { play_at(lift_stops, here) }
+            when starts { play_at(button_goes, here) }
+            otherwise { }
+        }
+    }
+    when walk.says == 1 { play(you_hurt, 0.7) }
+    when walk.says == 2 { play(you_die, 0.8) }
+    when walk.says == 3 { play(you_jump, 0.5) }
+    when walk.says == 4 { play(you_land, 0.4) }
+    when triggers.is_sent { play(sends, 0.7) }
+    when movers.just_locked() { play(needs_key, 0.7) }
+}

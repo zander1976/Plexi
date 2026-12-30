@@ -466,6 +466,18 @@ def local_at(int start, int length) -> int {
     return found
 }
 
+def is_count_of_text() -> bool {
+    w = my.at + 2
+    end = w + 1
+    is_it = is_here("count") and is_next("(") and end < count(tokens)
+    when is_it {
+        i = local_at(tokens.w.start, tokens.w.length)
+        is_it = i >= 0 and part(source, tokens.end.start, tokens.end.length) == ")"
+        when is_it { is_it = locals.i.type == type_text }
+    }
+    return is_it
+}
+
 def constant_in(int file, int start, int length) -> int {
     found = -1
     in order constants as one at i { when one.file == file { when same(one.start, one.length, start, length) { found = i } } }
@@ -1352,6 +1364,13 @@ def take_value() {
         when letter_here() >= 0 {
             push(as_number, letter_here(), 0, 0, 0, type_byte)
             forward()
+            got_value()
+        }
+        when is_count_of_text() {                               // a text is where it begins, and its `count`
+            t = my.at
+            w = my.at + 2
+            push(in_name, tokens.w.start, tokens.w.length, tokens.t.start, tokens.t.length, type_int)
+            count k below 4 { forward() }
             got_value()
         }
         when is_here("count") and is_next("(") {
@@ -3950,14 +3969,31 @@ def say_fixed(int type) {
     }
 }
 
+// small, or things.small: which constant is it? What is behind the dot is where we are then
+def find_fixed() {
+    t = my.at
+    file = -1
+    when is_next(".") { file = file_called(tokens.t.start, tokens.t.length) }
+    when file >= 0 {
+        forward()
+        forward()
+    }
+    n = my.at
+    choose {
+        when file >= 0 { fixed_at = constant_in(file, tokens.n.start, tokens.n.length) }
+        otherwise { fixed_at = constant_at(tokens.n.start, tokens.n.length) }
+    }
+}
+
 def say_fixed_float() {
     minus = is_here("-")
     when minus { forward() }
+    find_fixed()
     t = my.at
     start = tokens.t.start
     length = tokens.t.length
     is_whole = kind_here() == kind_int
-    c = constant_at(start, length)
+    c = fixed_at
     choose {
         when kind_here() == kind_int or kind_here() == kind_float { }
         when c >= 0 {
@@ -3976,13 +4012,17 @@ def say_fixed_float() {
     forward()
 }
 
-memory { plain_int = int }          // what fixed_int found
+memory {
+    plain_int = int                 // what fixed_int found
+    fixed_at  = int                 // and find_fixed
+}
 
 def fixed_int() {
     minus = is_here("-")
     when minus { forward() }
+    find_fixed()
     t = my.at
-    c = constant_at(tokens.t.start, tokens.t.length)
+    c = fixed_at
     plain_int = 0
     choose {
         when kind_here() == kind_int { plain_int = digits_from(tokens.t.start, tokens.t.length) }

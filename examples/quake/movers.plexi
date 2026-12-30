@@ -12,6 +12,8 @@ constant closing = 3
 
 constant starts_open = bit(0)
 constant not_linked  = bit(2)
+constant wants_gold  = bit(3)
+constant wants_silver = bit(4)
 
 layout mover {
     int   fact                              // what the file says about it
@@ -28,9 +30,15 @@ layout mover {
     int   group                             // doors that touch go together
     bool  by_hand                           // it opens if you are near. Others wait until they are called
     bool  fires                             // a button that was just pressed in
+    int   turned                            // in this step: 1 it went off, 2 it is there
+    int   key                               // 0: no key needed. 1 is silver, 2 is gold
 }
 
-memory { movers = room for 200 mover }
+memory {
+    movers = room for 200 mover
+    locked_now    = int
+    locked_before = int
+}
 
 def way_of(float turn) -> vec3 {
     way = vec3(space.cosine(space.rest_of(turn / 360)), space.sine(space.rest_of(turn / 360)), 0)
@@ -66,6 +74,8 @@ def begin() {
                 new.speed = or_else(f.speed, 100)
                 new.wait = or_else(f.wait, 3)
                 new.by_hand = f.known_long == 0
+                when f.flags has wants_silver { new.key = 1 }
+                when f.flags has wants_gold { new.key = 2 }
                 when f.flags has starts_open {
                     new.first = new.second
                     new.second = vec3(0, 0, 0)
@@ -129,8 +139,8 @@ def join() {
     }
 }
 
-// Is the player close enough to this one to open it?
-def is_near(mover me) -> bool {
+// Is somebody here close enough to this one to open it?
+def is_near(mover me, vec3 p) -> bool {
     n = me.model
     low = level.models.n.low + me.first
     high = level.models.n.high + me.first
@@ -146,14 +156,26 @@ def is_near(mover me) -> bool {
         up = 40
         high.z = level.models.n.high.z
     }
-    p = walk.place
     return p.x > low.x - wide and p.x < high.x + wide and p.y > low.y - wide and p.y < high.y + wide and p.z > low.z - 32 and p.z < high.z + up
 }
+
+def may_open(mover it) -> bool { return it.key == 0 or walk.keys has bit(it.key) }
+
+// You stand in front of a door, and this is the key that you need. 0: none
+def locked_here() -> int {
+    found = 0
+    in order movers as it where key > 0 and state == shut { when is_near(it, walk.place) and not may_open(it) { found = it.key } }
+    return found
+}
+def just_locked() -> bool { return locked_now > 0 and locked_now != locked_before }
 
 def is_asked(int which) -> bool {
     found = false
     in order movers as it at i where it.group == which {
-        when it.by_hand and is_near(it) { found = true }
+        when it.by_hand and is_near(it, walk.place) and may_open(it) { found = true }
+        when it.by_hand and it.kind == is_door and it.key == 0 {        // monsters can open doors too, and they have no keys
+            in order monsters.all as who where life > 0 and does == monsters.runs { when is_near(it, who.place) { found = true } }
+        }
         f = it.fact
         when triggers.is_called_now(level.facts.f) { found = true }
     }
@@ -161,6 +183,8 @@ def is_asked(int which) -> bool {
 }
 
 def go(float time) {
+    locked_before = locked_now
+    locked_now = locked_here()
     each movers as me at i {
         asked = is_asked(me.group)
         is_blocked = walk.stuck_in == me.model
@@ -197,6 +221,9 @@ def go(float time) {
         }
         moved = next - me.now
         now = next
+        turned = 0
+        when doing != me.state and (doing == opening or doing == closing) { turned = 1 }
+        when doing != me.state and (doing == open or doing == shut) { turned = 2 }
         state = doing
         left = rests
         fires = pressed

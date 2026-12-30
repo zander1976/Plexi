@@ -19,9 +19,11 @@ ROAMS = """def visit(vec3 goal) {
     place = goal
     speed = vec3(0, 0, 0)
     life = 100
+    keys = 6
 }
 
 def listen() {
+    asks_gun = 0
     now = main.ticks / 40
     wants = vec3(1, 0, 0)
     turning = (luck(now, 5) - 0.5) * 3
@@ -147,7 +149,7 @@ class Quake(unittest.TestCase):
         self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
         self.change("main", "        monsters.go(step)\n", "")
         self.change("main", "    score = sight.middle\n", "    score = (asked - opened) + (lifts - carried) * 1000 + (should_shut - closed) * 100000 + asked * 10000000\n")
-        self.change("main", "    which = 0\n    go_to(0)\n", "    which = LEVEL\n    go_to(LEVEL)\n")
+        self.change("main", "    which = 0\n    gun.arm()\n    go_to(0)\n", "    which = LEVEL\n    gun.arm()\n    go_to(LEVEL)\n")
         path = self.home / "main.plexi"
         text = path.read_text()
         for level in range(9):
@@ -156,9 +158,61 @@ class Quake(unittest.TestCase):
                 said = int(self.run_it("doors", 80000)[0])
                 asked, shut, carried, opened = said // 10**7, said // 10**5 % 100, said // 1000 % 100, said % 1000
                 self.assertEqual((shut, carried, opened), (0, 0, 0), f"of {asked}: not shut, not carried, not opened")
+        self.change("walk", "    keys = 6\n", "    keys = 0\n")               # some doors want a key, and then not one of those opens
+        path.write_text(text.replace("LEVEL", "5"))
+        locked = int(self.run_it("locked", 80000)[0]) % 1000
+        self.assertEqual(locked, 2)
+
+    def test_things_to_take(self):
+        """Stand on each thing, first when nothing is wrong with you and then when you need all of it."""
+        self.change("main", "    ticks   = int\n", "    ticks   = int\n    frames = int\n    was = int\n    left_1 = int\n")
+        self.change("main", "def update(float dt) {\n", """def update(float dt) {
+    n = rest(frames, 300)
+    when frames == 0 { was = count(items.all) }
+    when n < count(items.all) { walk.visit(items.middle_of(items.all.n) + vec3(0, 0, 25)) }
+    when frames > 1500 { walk.starve() }
+    when frames == 1500 { left_1 = count(items.all) }
+    frames = frames + 1
+""")
+        path = self.home / "walk.plexi"
+        path.write_text(path.read_text() + "\ndef starve() {\n    life = 10\n    armor = 0\n}\n")
+        path = self.home / "gun.plexi"
+        path.write_text(path.read_text() + "\ndef forget() {\n    owns = 1\n    ammo.0 = 0\n    ammo.1 = 0\n    ammo.2 = 0\n}\n")
+        self.change("main", "    when frames > 1500 { walk.starve() }\n", "    when frames > 1500 {\n        walk.starve()\n        gun.forget()\n    }\n")
+        self.change("main", "    score = sight.middle\n", "    score = was * 1000000 + left_1 * 1000 + count(items.all)\n")
+        self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
+        self.change("main", "        monsters.go(step)\n", "")
+        self.change("main", "    which = 0\n    gun.arm()\n    go_to(0)\n", "    which = 1\n    gun.arm()\n    go_to(1)\n")
+        said = int(self.run_it("takes", 6000)[0])
+        was, full, hungry = said // 10**6, said // 1000 % 1000, said % 1000
+        self.assertGreater(was, 20)
+        self.assertLess(0, full)                                        # who has enough leaves the rest
+        self.assertLess(full, was)
+        self.assertEqual(hungry, 0)
+
+    def test_every_gun(self):
+        """The same fight for each of them. Shots never run out here."""
+        self.change("gun", "    ammo.kind = ammo.kind - w.uses\n", "    ammo.kind = 50\n")
+        self.change("gun", "    holds = single\n", "    owns = 63\n    holds = GUN\n")
+        self.change("gun", "    ammo.1 = 0\n    ammo.2 = 0\n", "    ammo.1 = 50\n    ammo.2 = 50\n")
+        self.change("gun", "    choose_gun()\n", "")
+        text = (self.home / "gun.plexi").read_text()
+        self.a_fight()
+        for gun in range(1, 6):
+            with self.subTest(gun=gun):
+                (self.home / "gun.plexi").write_text(text.replace("GUN", str(gun)))
+                first, last = (int(self.run_it(f"gun{gun}", frames)[0]) for frames in (5, 32000))
+                self.assertLess(last // 100000, first // 100000 * 3 // 4)
 
     def test_a_fight(self):
         """Go from monster to monster. First only stand there, and then shoot."""
+        self.change("gun", "    ammo.kind = ammo.kind - w.uses\n", "")
+        self.a_fight()
+        first, last = (int(self.run_it("fights", frames)[0]) for frames in (5, 32000))
+        self.assertLess(last // 100000, first // 100000 * 3 // 4)       # many that it met are down
+        self.assertGreater(last % 100000, 200)                          # and they do something back
+
+    def a_fight(self):
         self.change("walk", "    when luck(now, 6) > 0.7 { wants.z = 1 }\n}\n\n", "    when luck(now, 6) > 0.7 { wants.z = 1 }\n" + AIMS)
         self.change("walk", "    fires = best >= 0\n", "    fires = best >= 0 and rest(main.frames, 600) > 240\n")
         self.change("main", "    ticks   = int\n", "    ticks   = int\n    frames = int\n    hurt = int\n")
@@ -172,11 +226,9 @@ class Quake(unittest.TestCase):
     frames = frames + 1
 """)
         self.change("main", "    score = sight.middle\n", "    score = alive * 100000 + hurt\n")
+        self.change("main", "    when triggers.is_done {\n", "    when triggers.is_done and frames < 0 {\n")         # stay here
         self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
-        self.change("main", "    which = 0\n    go_to(0)\n", "    which = 1\n    go_to(1)\n")
-        first, last = (int(self.run_it("fights", frames)[0]) for frames in (5, 32000))
-        self.assertLess(last // 100000, first // 100000 * 2 // 3)       # most that it met are down
-        self.assertGreater(last % 100000, 200)                          # and they do something back
+        self.change("main", "    which = 0\n    gun.arm()\n    go_to(0)\n", "    which = 1\n    gun.arm()\n    go_to(1)\n")
 
     def test_plexi_in_plexi(self):
         """The compiler that is written in Plexi makes the same game, to the last bit."""

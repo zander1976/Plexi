@@ -139,3 +139,37 @@ file layout three_in_file {
     int b
     int c
 }
+
+// A picture that always faces you
+file layout sprite_in_file {
+    4 byte magic = "IDSP"
+    int   version = 1
+    skip  16
+    int   frames
+    skip  8
+}
+file layout flame_in_file {
+    skip 4
+    int left
+    int top
+    int wide
+    int high
+}
+
+// A sound: a list of pieces, each with a name and how long it is. Two of them matter: "fmt " says what it is, and "data" is the sound
+file layout sound_head {
+    4 byte magic = "RIFF"
+    int long
+    4 byte kind = "WAVE"
+}
+file layout sound_piece {
+    4 byte name
+    int long
+}
+file layout sound_about {
+    short plain
+    short speakers
+    int   pace
+    skip  6
+    short bits
+}

@@ -1,32 +1,100 @@
-// Your shotgun, and everything that monsters throw. Whoever is hit asks for it: nobody writes in somebody else's memory.
+// Six guns, and everything that flies. Whoever is hit asks for it: nobody writes in somebody else's memory.
 
-constant pellets = 6
+constant shells  = 0
+constant nails   = 1
+constant rockets = 2
+
+layout weapon {
+    int   shape                             // what you hold, see models
+    int   ammo
+    int   uses
+    float pause                             // seconds between two shots
+    int   pellets                           // these are there at once. 0: something flies
+    float wide                              // how far the pellets go apart
+    int   flies                             // which of the flights
+    float fast
+}
+table weapons of weapon {
+    single     = models.holds_single, shells, 1, 0.5, 6, 0.08, 0, 0
+    double     = models.holds_double, shells, 2, 0.7, 14, 0.2, 0, 0
+    nailer     = models.holds_nails, nails, 1, 0.1, 0, 0, nail, 1000
+    big_nailer = models.holds_big_nails, nails, 2, 0.1, 0, 0, big_nail, 1000
+    thrower    = models.holds_thrower, rockets, 1, 0.6, 0, 0, grenade, 600
+    launcher   = models.holds_launcher, rockets, 1, 0.8, 0, 0, rocket, 1000
+}
+
+layout flight {                             // something on its way
+    int   shape
+    bool  falls
+    bool  bounces
+    float long                              // seconds, and then it is over
+    int   harm                              // to who is hit
+    int   blast                             // to everybody around it, less if they are further away
+}
+table flights of flight {
+    nail     = models.flies_nail, false, false, 6, 9, 0
+    big_nail = models.flies_nail, false, false, 6, 18, 0
+    grenade  = models.flies_grenade, true, true, 2.5, 0, 120
+    rocket   = models.flies_rocket, false, false, 5, 60, 120
+    ball     = models.flies_grenade, true, true, 2.5, 0, 40        // of an ogre
+    spit     = models.flies_spit, false, false, 5, 9, 0
+    flesh    = models.flies_flesh, true, false, 5, 10, 0
+}
 
 layout struck {
     int who
     int harm
 }
 layout missile {
+    int   kind
     vec3  place
     vec3  speed
     float left
-    int   harm
-    bool  falls
+    bool  is_yours
+}
+layout blast {
+    vec3  place
+    float old
 }
 
 memory {
-    hits     = room for 40 struck
-    flying   = room for 200 missile
-    waits    = float                        // until you can shoot again
-    kick     = float                        // how long ago you did
-    is_loud  = bool
+    hits      = room for 400 struck
+    flying    = room for 200 missile
+    blasts    = room for 60 blast
+    waits     = float                       // until you can shoot again
+    kick      = float                       // how long ago you did
+    is_loud   = bool
+    is_boom   = bool                        // in this step
     hurts_you = int                         // in this step
-    shot     = int
+    shot      = int
+    holds     = int
+    owns      = int                         // a bit for each gun
+    ammo      = 3 int
+    lives     = int
+}
+table most of int { 100, 200, 100 }
+
+def has(int which) -> bool { return owns has bit(which) }
+def is_short(int kind) -> bool { return ammo.kind < most.kind }
+def left_of(int which) -> int {
+    kind = weapons.which.ammo
+    return ammo.kind
+}
+def can(int which) -> bool { return has(which) and left_of(which) >= weapons.which.uses }
+
+def arm() {                                 // what you begin with
+    owns = bit(single)
+    holds = single
+    ammo.0 = 25
+    ammo.1 = 0
+    ammo.2 = 0
+    lives = walk.lives
 }
 
 def begin() {
     clear hits
     clear flying
+    clear blasts
     waits = 0.0
     kick = 1.0
     is_loud = false
@@ -39,10 +107,11 @@ def harm_to(int whom) -> int {
     return n
 }
 
-// The nearest monster on this way, before the wall. -1: nobody
-def who_is_there(vec3 eye, vec3 way) -> int {
+// The nearest monster on this way, before the wall and before `most_far` times that way. -1: nobody
+def who_is_there(vec3 eye, vec3 way, float most_far) -> int {
     seen = ray.look(eye, way)
     best = seen.far
+    when best > most_far { best = most_far }
     found = -1
     in order monsters.all as it at i where life > 0 {
         b = it.breed
@@ -54,68 +123,160 @@ def who_is_there(vec3 eye, vec3 way) -> int {
         }
         low = it.place - vec3(wide, wide, 24)
         when ray.meets(eye, way, low, it.place + vec3(wide, wide, high), best) {
-            best = space.along(it.place - eye, way) / space.along(way, way)
+            when space.along(it.place - eye, way) / space.along(way, way) < best { best = space.along(it.place - eye, way) / space.along(way, way) }
             found = i
         }
     }
     return found
 }
 
-def go(float time) {
-    clear hits
-    is_loud = false
-    waits = waits - time
-    kick = kick + time
-    when walk.fires and waits <= 0 and walk.life > 0 {
-        waits = 0.5
-        kick = 0.0
-        is_loud = true
-        shot = shot + 1
-        eye = walk.eye()
-        ahead = walk.ahead()
-        right = space.way(space.across(ahead, vec3(0, 0, 1)))
-        up = space.across(right, ahead)
-        count k below pellets {
-            way = ahead + right * ((luck(shot, k) - 0.5) * 0.08) + up * ((luck(shot, k + 100) - 0.5) * 0.08)
-            who = who_is_there(eye, way)
-            when who >= 0 { add struck(who, 4) to hits }
+// Keys 1 to 6. What you just found you hold right away, and an empty gun you put away
+def choose_gun() {
+    in order items.taken as it {
+        g = items.goods.it
+        when g.gun > 0 {
+            when not has(g.gun) { holds = g.gun }
+            owns = owns with bit(g.gun)
+        }
+        when g.much > 0 {
+            kind = g.ammo
+            ammo.kind = ammo.kind + g.much
+            when ammo.kind > most.kind { ammo.kind = most.kind }
         }
     }
-    hurts_you = 0
+    when walk.asks_gun > 0 { when can(walk.asks_gun - 1) { holds = walk.asks_gun - 1 } }
+    when not can(holds) and waits <= 0 { count k below count(weapons) { when can(k) and k < thrower { holds = k } } }
+}
+
+def shoot() {
+    held = holds
+    w = weapons.held
+    waits = w.pause
+    kick = 0.0
+    is_loud = true
+    shot = shot + 1
+    kind = w.ammo
+    ammo.kind = ammo.kind - w.uses
+    eye = walk.eye()
+    ahead = walk.ahead()
+    right = space.way(space.across(ahead, vec3(0, 0, 1)))
+    up = space.across(right, ahead)
+    count k below w.pellets {
+        way = ahead + right * ((luck(shot, k) - 0.5) * w.wide) + up * ((luck(shot, k + 100) - 0.5) * w.wide * 0.7)
+        who = who_is_there(eye, way, 1000000)
+        when who >= 0 and count(hits) < 400 { add struck(who, 4) to hits }
+    }
+    when w.pellets == 0 and count(flying) < 200 {
+        n = w.flies
+        fast = ahead * w.fast
+        when flights.n.falls { fast.z = fast.z + 200 }
+        add missile(n, eye - up * 6 + ahead * 8, fast, flights.n.long, true) to flying
+    }
+}
+
+// What monsters throw. A bullet or lightning is there at once, and far away it often misses
+def answer() {
     in order monsters.all as it where throws > 0 and life > 0 {
         b = it.breed
         from = it.place + vec3(0, 0, 16)
         to = walk.place + vec3(0, 0, 8) - from
         far = space.length(to)
         choose {
-            when b == monsters.soldier or b == monsters.shambler {              // a bullet or lightning is there at once. Far away it often misses
-                when luck(shot + main.ticks, b) > far / 1100 { hurts_you = hurts_you + 8 }
-            }
+            when b == monsters.soldier or b == monsters.shambler { when luck(shot + main.ticks, b) > far / 1100 { hurts_you = hurts_you + 8 } }
             when count(flying) < 200 {
+                kind = spit
+                when b == monsters.ogre { kind = ball }
+                when b == monsters.zombie { kind = flesh }
                 fast = 500.0
-                when b == monsters.ogre or b == monsters.zombie { fast = 600 }
-                new = missile(from, to / far * fast, 5, 9, b != monsters.wizard)
-                when new.falls { new.speed.z = new.speed.z + 400 * far / fast }  // throw it higher, because it falls
+                when flights.kind.falls { fast = 600 }
+                new = missile(kind, from, to / far * fast, flights.kind.long, false)
+                when flights.kind.falls { new.speed.z = new.speed.z + 400 * far / fast }        // throw it higher, because it falls
                 add new to flying
             }
             otherwise { }
         }
     }
-    each flying as me {
+}
+
+def is_at_you(vec3 here) -> bool {
+    apart = here - walk.place
+    return movers.plain(apart.x) < 20 and movers.plain(apart.y) < 20 and movers.plain(apart.z) < 34
+}
+
+def explode(vec3 here, int harm, bool is_yours) {
+    is_boom = true
+    when count(blasts) < 60 { add blast(here, 0) to blasts }
+    in order monsters.all as it at i where life > 0 {
+        far = space.length(it.place - here)
+        when far < as_float(harm) * 2 - 1 and is_yours and count(hits) < 400 {
+            when ray.sees(here, it.place + vec3(0, 0, 8)) { add struck(i, harm - as_int(far / 2)) to hits }
+        }
+    }
+    far = space.length(walk.place - here)
+    when far < as_float(harm) * 2 - 1 {
+        when ray.sees(here, walk.place) { hurts_you = hurts_you + (harm - as_int(far / 2)) / 2 }
+    }
+}
+
+def fly(float time) {
+    // First who is in the way, and then everybody moves at once
+    in order flying as it at i {
+        n = it.kind
+        way = it.speed * time
+        choose {
+            when it.is_yours {
+                who = who_is_there(it.place, way, 1)
+                when who >= 0 {
+                    when flights.n.harm > 0 and count(hits) < 400 { add struck(who, flights.n.harm) to hits }
+                    flying.i.left = -1
+                }
+            }
+            when is_at_you(it.place + way) {
+                hurts_you = hurts_you + flights.n.harm
+                flying.i.left = -1
+            }
+            otherwise { }
+        }
+    }
+    each flying as me where left > 0 {
+        n = me.kind
         way = me.speed * time
         seen = ray.look(me.place, way)
+        fast = me.speed
+        when flights.n.falls { fast.z = fast.z - 800 * time }
         left = me.left - time
-        when seen.far < 1 { left = -1 }
-        place = me.place + way
-        when me.falls { speed.z = me.speed.z - 800 * time }
+        choose {
+            when seen.far >= 1 { place = me.place + way }
+            when flights.n.bounces {
+                place = me.place + way * (seen.far * 0.9)
+                fast = (fast - seen.normal * (2 * space.along(seen.normal, fast))) * 0.6
+            }
+            otherwise {
+                place = me.place + way * (seen.far * 0.95)
+                left = -1
+            }
+        }
+        speed = fast
     }
-    in order flying as it where left > 0 {
-        apart = it.place - walk.place
-        when movers.plain(apart.x) < 20 and movers.plain(apart.y) < 20 and movers.plain(apart.z) < 34 { hurts_you = hurts_you + it.harm }
-    }
-    each flying as me {
-        apart = me.place - walk.place
-        when movers.plain(apart.x) < 20 and movers.plain(apart.y) < 20 and movers.plain(apart.z) < 34 { left = -1 }
+    in order flying as it where left <= 0 {
+        n = it.kind
+        when flights.n.blast > 0 { explode(it.place, flights.n.blast, it.is_yours) }
     }
     remove flying where left <= 0
+}
+
+def go(float time) {
+    clear hits
+    is_loud = false
+    is_boom = false
+    hurts_you = 0
+    waits = waits - time
+    kick = kick + time
+    when lives != walk.lives { arm() }
+    choose_gun()
+    when walk.fires and waits <= 0 and walk.life > 0 { when can(holds) { shoot() } }
+    answer()
+    fly(time)
+    each blasts as me { old = me.old + time }
+    remove blasts where old > 0.6
 }

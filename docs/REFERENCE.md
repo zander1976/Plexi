@@ -727,6 +727,7 @@ functions of its own, and what is called is known before the program runs.
 - `take last of waiting as here { } otherwise { }` takes the last one off a room: in the `{ }` it has a name, and there is one less. If it was empty, the
   `otherwise` runs, if there is one. With `repeat until count(waiting) == 0` this does what other languages do with a function that calls itself: what still has to
   be done waits in memory, where you can see it.
+- `count(name)` of a `text` that came into a function is how many letters it has.
 - `clear touches` empties a group.
 - `part(source, start, length)` looks at bytes without copying. It can only be compared, or given
   to a function that returns a value, so it can never outlive what it looks at.

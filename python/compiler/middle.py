@@ -812,6 +812,8 @@ class Lower:
             return [self.one({"divided": "div", "as_float": "float", "as_int": "int", "as_byte": "byte"}.get(name, name), *[a[0] for a in args])]
         if name in ("byte_as_int", "as_bits", "from_bits"):
             return args[0]
+        if name == "letters":                                       # a text is where it begins, and how long it is
+            return args[0][1:]
         if name in BITS:
             return [self.one(BITS[name], *[a[0] for a in args])]
         if name == "has":

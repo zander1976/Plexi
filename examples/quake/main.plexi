@@ -1,7 +1,8 @@
 // A level of Quake, in Plexi. The file is the real thing: the same that Quake itself reads. The levels and pictures are from LibreQuake.
 //
 // First: sh examples/quake/get.sh
-// Arrows or WASD to walk and turn, Q and E to step aside, T and G to look up and down, space to jump, F or the mouse to shoot, N for the next level.
+// Arrows or WASD to walk and turn, Q and E to step aside, T and G to look up and down, space to jump, F or the mouse to shoot, 1 to 6 for
+// another gun, N for the next level.
 //
 //   main      the clock, and what you press
 //   formats   how those files look
@@ -12,7 +13,9 @@
 //   movers    doors, lifts and buttons
 //   triggers  who calls whom
 //   monsters  what they do, all at once
-//   gun       yours, and what they throw
+//   gun       yours, and everything that flies
+//   items     what lies around for you
+//   sounds    what you hear
 //   models    the triangles they are made of
 //   sight     every dot asks a ray for its color
 //
@@ -38,7 +41,9 @@ table levels of byte { "start   lq_e0m1 lq_e0m2 lq_e0m3 lq_e0m4 lq_e0m5 lq_e0m6 
 def start() {
     pak.open()
     models.start()
+    sounds.start()
     which = 0
+    gun.arm()
     go_to(0)
 }
 
@@ -49,6 +54,7 @@ def go_to(int number) {
     walk.begin()
     monsters.begin()
     gun.begin()
+    items.begin()
     level.shift_models()
 }
 
@@ -66,9 +72,11 @@ def update(float dt) {
         triggers.go()
         movers.go(step)
         level.shift_models()
+        items.go()
         walk.go(step)
         gun.go(step)
         monsters.go(step)
+        sounds.go()
         waiting = waiting - step
     }
     alive = 0

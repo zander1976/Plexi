@@ -1,0 +1,120 @@
+// What lies around for you to take. It only says what was taken in this step. Health, armor and guns look at that themselves.
+
+layout good {                               // what you get
+    int  shape                              // how it looks, see models
+    int  life
+    int  armor
+    int  ammo                               // of which kind, and how much
+    int  much
+    int  gun                                // 0: none. The first one you have already
+    int  key
+    bool is_box                             // these begin at their place. Others stand around it, and turn
+}
+table goods of good {
+    nothing      = 0, 0, 0, 0, 0, 0, 0, false
+    little_life  = models.box_little_life, 15, 0, 0, 0, 0, 0, true
+    some_life    = models.box_life, 25, 0, 0, 0, 0, 0, true
+    more_life    = models.box_more_life, 100, 0, 0, 0, 0, 0, true
+    few_shells   = models.box_few_shells, 0, 0, gun.shells, 20, 0, 0, true
+    many_shells  = models.box_many_shells, 0, 0, gun.shells, 40, 0, 0, true
+    few_nails    = models.box_few_nails, 0, 0, gun.nails, 25, 0, 0, true
+    many_nails   = models.box_many_nails, 0, 0, gun.nails, 50, 0, 0, true
+    few_rockets  = models.box_few_rockets, 0, 0, gun.rockets, 5, 0, 0, true
+    many_rockets = models.box_many_rockets, 0, 0, gun.rockets, 10, 0, 0, true
+    green_armor  = models.armor_1, 0, 100, 0, 0, 0, 0, false
+    yellow_armor = models.armor_2, 0, 150, 0, 0, 0, 0, false
+    red_armor    = models.armor_3, 0, 200, 0, 0, 0, 0, false
+    double_gun   = models.lies_double, 0, 0, gun.shells, 5, gun.double, 0, false
+    nail_gun     = models.lies_nails, 0, 0, gun.nails, 30, gun.nailer, 0, false
+    big_nail_gun = models.lies_big_nails, 0, 0, gun.nails, 30, gun.big_nailer, 0, false
+    thrower      = models.lies_thrower, 0, 0, gun.rockets, 5, gun.thrower, 0, false
+    launcher     = models.lies_launcher, 0, 0, gun.rockets, 5, gun.launcher, 0, false
+    silver_key   = models.key_silver, 0, 0, 0, 0, 0, 1, false
+    gold_key     = models.key_gold, 0, 0, 0, 0, 0, 2, false
+}
+
+layout item {
+    int  what
+    vec3 place
+}
+
+memory {
+    all   = room for 400 item
+    taken = room for 20 int                 // in this step
+}
+
+def what_is(fact f) -> int {
+    what = nothing
+    when level.is_called(f, "item_health") {
+        what = some_life
+        when f.flags has bit(0) { what = little_life }
+        when f.flags has bit(1) { what = more_life }
+    }
+    when level.is_called(f, "item_shells") {
+        what = few_shells
+        when f.flags has bit(0) { what = many_shells }
+    }
+    when level.is_called(f, "item_spikes") {
+        what = few_nails
+        when f.flags has bit(0) { what = many_nails }
+    }
+    when level.is_called(f, "item_rockets") {
+        what = few_rockets
+        when f.flags has bit(0) { what = many_rockets }
+    }
+    when level.is_called(f, "item_armor1") { what = green_armor }
+    when level.is_called(f, "item_armor2") { what = yellow_armor }
+    when level.is_called(f, "item_armorInv") { what = red_armor }
+    when level.is_called(f, "weapon_supershotgun") { what = double_gun }
+    when level.is_called(f, "weapon_nailgun") { what = nail_gun }
+    when level.is_called(f, "weapon_supernailgun") { what = big_nail_gun }
+    when level.is_called(f, "weapon_grenadelauncher") { what = thrower }
+    when level.is_called(f, "weapon_rocketlauncher") { what = launcher }
+    when level.is_called(f, "item_key1") { what = silver_key }
+    when level.is_called(f, "item_key2") { what = gold_key }
+    return what
+}
+
+def middle_of(item it) -> vec3 {
+    w = it.what
+    here = it.place
+    when goods.w.is_box { here = here + vec3(16, 16, 0) }
+    return here
+}
+
+def begin() {
+    clear all
+    clear taken
+    in order level.facts as f {
+        new = item(what_is(f), f.place)
+        when new.what != nothing {
+            floor = ray.look(middle_of(new) + vec3(0, 0, 8), vec3(0, 0, -256))      // it was put down from a little higher
+            when floor.far < 1 { new.place.z = new.place.z + 8 - 256 * floor.far }
+            add new to all
+        }
+    }
+}
+
+// Full is full, and then it stays there for later
+def is_wanted(good g) -> bool {
+    wants = g.key > 0 or g.gun > 0 and not gun.has(g.gun) or g.armor > walk.armor
+    when g.life > 0 and walk.life < 100 { wants = true }
+    when g.life == 100 and walk.life < 200 { wants = true }
+    when g.much > 0 { when gun.is_short(g.ammo) { wants = true } }
+    return wants
+}
+
+def go() {
+    clear taken
+    in order all as it at i {
+        w = it.what
+        apart = middle_of(it) - walk.place
+        when apart.x > -32 and apart.x < 32 and apart.y > -32 and apart.y < 32 and apart.z > -80 and apart.z < 32 and walk.life > 0 and count(taken) < 20 {
+            when is_wanted(goods.w) {
+                add w to taken
+                all.i.what = nothing
+            }
+        }
+    }
+    remove all where what == nothing
+}

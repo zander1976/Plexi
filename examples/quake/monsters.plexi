@@ -88,7 +88,7 @@ layout monster {
     bool  is_awake
     int   harm                              // to the player, in this step
     int   throws                            // in this step: something flies off
-    float falls                             // how fast
+    int   says                              // in this step: 1 it saw you, 2 it attacks, 3 it hurts, 4 it dies
 }
 
 memory { all = room for 400 monster }
@@ -218,16 +218,19 @@ def go(float time) {
         b = me.breed
         harm = 0
         throws = 0
+        says = 0
         hit = gun.harm_to(i)
         life = me.life - hit
         when hit > 0 { is_awake = true }
         when me.does != dies and me.life - hit <= 0 {
             does = dies
             moment = 0
+            says = 4
         }
         when me.does != dies and me.life - hit > 0 and hit > 0 and luck(i, main.ticks) < 0.4 {
             does = hurts
             moment = 0
+            says = 3
         }
         when rest(main.ticks + i, think_every) == 0 and hit == 0 {
             row = me.breed * 5 + me.does
@@ -245,6 +248,7 @@ def go(float time) {
                 when is_seen and (space.along(look, to) > 0 or far < 200) or me.is_awake or (gun.is_loud and far < 700) {
                     does_next = runs
                     is_awake = true
+                    says = 1
                 }
             }
             when me.does == runs {
@@ -254,7 +258,10 @@ def go(float time) {
                     turn = turn_to(step_to.place - me.place)
                 }
                 chance = luck(i, main.ticks + 1)
-                when is_seen and ((far < breeds.b.reach) or (far < breeds.b.throws and chance < breeds.b.chance)) { does_next = attacks }
+                when is_seen and ((far < breeds.b.reach) or (far < breeds.b.throws and chance < breeds.b.chance)) {
+                    does_next = attacks
+                    says = 2
+                }
                 when walk.life <= 0 { does_next = stands }
             }
             when me.does == attacks {

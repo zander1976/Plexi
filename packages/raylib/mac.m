@@ -658,8 +658,9 @@ int32_t raylib_next_key(void) { return host_rehearses ? made_up_next_key() : fre
 /* Sounds. One small mixer: each voice walks through its sound at its own pace. */
 
 enum { MOST_SOUNDS = 100, VOICES = 32 };
-typedef struct { const float *all; int count; double at, step; float loud; } voice;
+typedef struct { const float *all; int count; double at, step; float loud; float *own; } voice;       /* own: made for this one, so it goes with it */
 static voice voices[VOICES];
+static int next_voice;
 static os_unfair_lock voices_lock = OS_UNFAIR_LOCK_INIT;
 static AVAudioEngine *engine;
 static const double RATE = 48000;
@@ -701,10 +702,20 @@ static void wake_sound(void)
     [engine startAndReturnError:nil];                   /* a computer without sound can still play */
 }
 
+static void begin_voice(voice new)
+{
+    os_unfair_lock_lock(&voices_lock);
+    voice *at = &voices[next_voice++ % VOICES];
+    float *old = at->own;
+    *at = new;
+    os_unfair_lock_unlock(&voices_lock);
+    free(old);                      /* nobody listens to that one any more */
+}
+
 void raylib_play(const char *file, float loud, float high_or_low)
 {
     static struct { char file[256]; float *all; int count; double rate; } known[MOST_SOUNDS];
-    static int count, next;
+    static int count;
     int at = 0;
     SEEN(loud, high_or_low);
     SEEN_TEXT(file);
@@ -736,8 +747,24 @@ void raylib_play(const char *file, float loud, float high_or_low)
             memcpy(known[at].all, all.floatChannelData[0], all.frameLength * sizeof(float));
             count++;
         }
-        os_unfair_lock_lock(&voices_lock);
-        voices[next++ % VOICES] = (voice){known[at].all, known[at].count, 0, known[at].rate / RATE * high_or_low, loud};
-        os_unfair_lock_unlock(&voices_lock);
+        begin_voice((voice){known[at].all, known[at].count, 0, known[at].rate / RATE * high_or_low, loud, NULL});
     }
+}
+
+void raylib_sound(const uint8_t *all, int32_t count, int32_t from, int32_t length, int32_t size, int32_t pace, float loud, float high)
+{
+    SEEN_SOUND();
+    if (host_rehearses || length < size) {
+        return;
+    }
+    @autoreleasepool {
+        if (!engine) {
+            wake_sound();
+        }
+    }
+    float *made = malloc((size_t)(length / size) * sizeof *made);
+    for (int32_t i = 0; i < length / size; i++) {
+        made[i] = speaker_at(all + from, size, i);
+    }
+    begin_voice((voice){made, length / size, 0, pace / RATE * high, loud, made});
 }

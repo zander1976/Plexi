@@ -51,6 +51,16 @@ const sounds = {
     play(name, loud, high) {
         const sound = this.known.get(name);
         if (!sound || !this.place || this.place.state !== "running") return;
+        this.begin(sound, loud, high);
+    },
+    // A sound from memory: numbers from -1 to 1, and how many in a second
+    made(numbers, pace, loud, high) {
+        if (!this.place || this.place.state !== "running" || !numbers.length) return;
+        const sound = this.place.createBuffer(1, numbers.length, pace);
+        sound.copyToChannel(numbers, 0);
+        this.begin(sound, loud, high);
+    },
+    begin(sound, loud, high) {
         const source = this.place.createBufferSource(), volume = this.place.createGain();
         source.buffer = sound;
         source.playbackRate.value = high;

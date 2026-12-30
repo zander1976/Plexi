@@ -71,6 +71,8 @@ def version(function, given, memories, line):
                             path.parts[1:1] = given[name][1]
                     node.others[at] = (given[name][0], item)
     for node in every([made.body, made.promises]):
+        if isinstance(node, tree.Count) and node.group in new:       # of a text
+            node.group = in_place_of(node.group, new[node.group])
         if isinstance(node, tree.Assign) and node.target.parts[0] in given:
             raise CompileError(node.line, f"'{node.target.parts[0]}' belongs to somebody else, so '{function.name}' can only look at it")
         if isinstance(node, tree.Path):

@@ -289,3 +289,34 @@ void raylib_play(const char *file, float loud, float high)
     SetSoundPitch(sound, high);
     PlaySound(sound);
 }
+
+void raylib_sound(const uint8_t *all, int32_t count, int32_t from, int32_t length, int32_t size, int32_t pace, float loud, float high)
+{
+    static Sound kept[32];
+    static bool is_kept[32];
+    static int next;
+    SEEN_SOUND();
+    if (host_rehearses || length < size) {
+        return;
+    }
+    if (!IsAudioDeviceReady()) {
+        InitAudioDevice();
+        if (!IsAudioDeviceReady()) {
+            return;
+        }
+    }
+    int at = next++ % 32;
+    if (is_kept[at]) {
+        UnloadSound(kept[at]);
+    }
+    float *made = malloc((size_t)(length / size) * sizeof *made);
+    for (int32_t i = 0; i < length / size; i++) {
+        made[i] = speaker_at(all + from, size, i);
+    }
+    kept[at] = LoadSoundFromWave((Wave){(unsigned)(length / size), (unsigned)pace, 32, 1, made});
+    is_kept[at] = true;
+    free(made);
+    SetSoundVolume(kept[at], loud);
+    SetSoundPitch(kept[at], high);
+    PlaySound(kept[at]);
+}

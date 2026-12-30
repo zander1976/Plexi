@@ -18,7 +18,8 @@ What we are working on, in order. Ticked means: built, tested, and saved in git.
 Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.md).
 
 - [x] 13. Real levels of Quake: `examples/quake`. Walls, light, doors, lifts, monsters and a shotgun, on the GPU
-- [ ] 13b. Sound, things to pick up, more weapons, and monsters that open doors
+- [x] 13b. Sound, things to pick up, six weapons, armor, keys, and monsters that open doors
+- [ ] 13d. Water and lava, trains, and lights that flicker
 - [ ] 13c. Vulkan and DirectX 12, next to Metal, without the game knowing. How is in [GRAPHICS.md](GRAPHICS.md). First: write SPIR-V ourselves
 - [x] 14. A layout for a *file*: say once how the bytes lie, and read, write and check it. In both compilers. `examples/quake` uses it, and our own compiler builds that game too
 - [ ] 14b. Our own formats, that go from disk to memory without reading them one by one
@@ -43,6 +44,8 @@ What we decided early and what gets in the way now. When an example or a tool is
 - [x] `helth = 3` makes a new variable, and nobody said anything. If nothing looks at it, `./plexi check` and the editor say so now
 - [ ] The files of `selfhost/` are glued together to one text. A program can be a folder, so this should be one
 - [ ] `walk.plexi` still takes the same steps as Quake. Think of it again from nothing
+- [x] `find_file("progs/dog.mdl", 13)`: who writes a text had to count its letters. Now `count(name)` does. Both compilers
+- [ ] `weapons.holds` does not work when `holds` is in memory, and neither does `a.(b + 1)`. Both need a line more, and that line says nothing
 - [ ] `where number == number` cannot be said
 - [ ] The server for editors is in Python. In Plexi it needs a way to read what comes in while it runs, like `outside` does for a window
 - [ ] The checks of the new kinds above are only in Python. Our own compiler does not say them yet

@@ -19,6 +19,9 @@ layout quad {
 
 // A picture from memory: every byte is one dot, and says which of the colors it has. Row after row, and across is how many are in a row.
 // It is as wide as you say, and as high as fits with that. 64,000 of these in each frame are fine.
+//
+// A sound from memory is a row of numbers: how far the speaker has to go out, one after another. size is 1 or 2 bytes for each, as in a wav file,
+// and pace is how many of them in a second. It is copied, so the memory can change right after.
 outside raylib {
     def begin(int width, int height, text title, vec3 color)    // an empty picture
     def show()                                                  // waits until the screen is ready for the next one
@@ -46,4 +49,5 @@ outside raylib {
     def next_key() -> int                                       // the next one that went down in this frame, or 0. See packages/input
 
     def play(text file, float loud, float high)                 // 1 and 1 is how it was recorded
+    def sound(many byte all, int from, int long, int size, int pace, float loud, float high)       // the same out of memory, see below
 }

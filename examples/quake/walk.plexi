@@ -27,6 +27,12 @@ memory {
     stands_on = int                         // a model. 0 is the level itself
     stuck_in  = int                         // a door or a lift that has you between it and the wall. It looks at this, and goes back
     respawns  = float
+    lives     = int                         // how often you began again
+    armor     = int
+    keeps_out = float                       // how much of what hits you the armor takes
+    keys      = int                         // bit 1 is silver, bit 2 is gold
+    asks_gun  = int                         // 0: none, 1 is the first one
+    says      = int                         // in this step: 1 hurt, 2 dead, 3 jumped, 4 landed
 }
 
 def begin() {
@@ -40,6 +46,8 @@ def begin() {
     stands_on = 0
     stuck_in = 0
     respawns = 0.0
+    keys = 0
+    says = 0
 }
 
 def eye() -> vec3 {
@@ -66,6 +74,13 @@ def listen() {
     when raylib.is_down("g") { tilting = tilting - 1 }
     when raylib.is_down("space") { wants.z = 1 }
     fires = raylib.is_down("f") or raylib.is_held()
+    asks_gun = 0
+    when raylib.is_pressed("1") { asks_gun = 1 }
+    when raylib.is_pressed("2") { asks_gun = 2 }
+    when raylib.is_pressed("3") { asks_gun = 3 }
+    when raylib.is_pressed("4") { asks_gun = 4 }
+    when raylib.is_pressed("5") { asks_gun = 5 }
+    when raylib.is_pressed("6") { asks_gun = 6 }
 }
 
 // The same as in ray, for something as big as a player. The walls in this tree are thicker, so the player is only a dot
@@ -210,24 +225,54 @@ def ride() {
     }
 }
 
+// What you took from the ground
+def take_it() {
+    in order items.taken as it {
+        g = items.goods.it
+        life = life + g.life
+        when g.life > 0 and g.life < 100 and life > 100 { life = 100 }
+        when life > 200 { life = 200 }
+        when g.armor > armor {
+            armor = g.armor
+            keeps_out = 0.3
+            when g.armor > 100 { keeps_out = 0.6 }
+            when g.armor > 150 { keeps_out = 0.8 }
+        }
+        when g.key > 0 { keys = keys with bit(g.key) }
+    }
+}
+
 def suffer(float time) {
-    harm = sum(monsters.all.harm) + gun.hurts_you
+    all_harm = sum(monsters.all.harm) + gun.hurts_you + triggers.hurts
+    kept = as_int(as_float(all_harm) * keeps_out)
+    when kept > armor { kept = armor }
+    when life > 0 { armor = armor - kept }
+    harm = all_harm - kept
     red = red - time * 2
     when red < 0 { red = 0 }
     when harm > 0 and life > 0 {
         life = life - harm
+        says = 1
+        when life <= 0 { says = 2 }
         red = red + as_float(harm) * 0.05
         when red > 0.6 { red = 0.6 }
     }
-    when life > 0 and life < 100 and rest(main.ticks, 72) == 0 { life = life + 1 }        // there is nothing to pick up yet
+    when life > 100 and rest(main.ticks, 72) == 0 { life = life - 1 }                     // too much does not last
     when life <= 0 {
         respawns = respawns + time
-        when respawns > 3 { begin() }
+        when respawns > 3 {
+            begin()
+            armor = 0
+            lives = lives + 1
+        }
     }
 }
 
 def go(float time) {
+    says = 0
+    fell = speed.z
     ride()
+    take_it()
     suffer(time)
     when triggers.is_sent {
         place = triggers.goes_to + vec3(0, 0, 24)
@@ -255,6 +300,7 @@ def go(float time) {
         when wants.z > 0 {
             v.z = 270
             on_ground = false
+            says = 3
         }
     }
     when flat_length(goal) > 0 {
@@ -287,6 +333,7 @@ def go(float time) {
     when on_ground {
         place.z = place.z - 1.5 * ground.far
         speed.z = 0
+        when fell < -300 and says == 0 { says = 4 }
     }
     place = nudged(place, before)
 }

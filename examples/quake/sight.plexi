@@ -40,7 +40,7 @@ layout link {                               // what is in a tile is a chain: thi
 memory {
     screen = 256000 byte, packed by field, on gpu
     middle = int
-    actors = room for 80 actor
+    actors = room for 200 actor
     parts  = room for 40000 one_three, packed by field, on gpu
     flats  = 40000 flat, packed by item, on gpu
     chains = 1000 int
@@ -114,18 +114,40 @@ def cast(vec3 eye, vec3 ahead) {
         }
     }
     in order gun.flying as it {
-        when count(actors) < 78 {
+        when count(actors) < 100 {
             way = space.way(it.speed)
             side = space.way(space.across(vec3(0, 0, 1), way))
-            add actor(9, 0, it.place, way, side, space.across(way, side), 255) to actors
+            n = it.kind
+            add actor(gun.flights.n.shape, 0, it.place, way, side, space.across(way, side), 255) to actors
         }
     }
+    right = space.way(space.across(ahead, vec3(0, 0, 1)))
+    up = space.across(right, ahead)
+    in order items.all as it {
+        apart = it.place - eye
+        far = space.along(apart, ahead)
+        when far > -40 and space.length(apart) < 1500 and far > space.length(apart) * 0.4 - 60 and count(actors) < 140 {
+            w = it.what
+            t = space.rest_of(as_float(main.ticks) / 260)                       // it turns, so you see it from far
+            when items.goods.w.is_box { t = 0.0 }
+            c = space.cosine(t)
+            s = space.sine(t)
+            add actor(items.goods.w.shape, 0, it.place, vec3(c, s, 0), vec3(-s, c, 0), vec3(0, 0, 1), light_below(items.middle_of(it) + vec3(0, 0, 8))) to actors
+        }
+    }
+    in order gun.blasts as it {
+        moment = as_int(it.old * 10)
+        when moment < 6 and count(actors) < 190 and space.along(it.place - eye, ahead) > 20 { add actor(models.fire + moment, 0, it.place, -ahead, -right, up, 255) to actors }
+    }
     when walk.life > 0 {
-        right = space.way(space.across(ahead, vec3(0, 0, 1)))
-        up = space.across(right, ahead)
         frame = 0
-        when gun.kick < 0.42 { frame = 1 + as_int(gun.kick * 14) }
-        add actor(8, frame, eye - up * 1, ahead, -right, up, light_below(eye) + 20) to actors
+        held = gun.holds
+        w = gun.weapons.held
+        shape = w.shape
+        frames = models.shapes.shape.frames
+        when gun.kick < w.pause and gun.shot > 0 { frame = 1 + as_int(gun.kick / w.pause * as_float(frames - 1)) }
+        when frame >= frames { frame = 0 }
+        add actor(w.shape, frame, eye - up * 1, ahead, -right, up, light_below(eye) + 20) to actors
     }
 }
 
@@ -139,7 +161,6 @@ def placed(int who, int corner, vec3 eye, vec3 right, vec3 up, vec3 ahead) -> ve
 
 def flattened(int who, int which, vec3 eye, vec3 right, vec3 up, vec3 ahead) -> flat {
     s = actors.who.shape
-    m = models.shapes.s
     t = models.threes.which
     a = placed(who, t.a, eye, right, up, ahead)
     b = placed(who, t.b, eye, right, up, ahead)
@@ -158,9 +179,10 @@ def flattened(int who, int which, vec3 eye, vec3 right, vec3 up, vec3 ahead) -> 
         flat_way = space.way(space.across(b - a, c - a))
         shine = flat_way.y * 0.35 + flat_way.x * 0.2
         out.light = actors.who.light * (0.85 - shine)
-        out.skin = m.skin
-        out.wide = m.wide
-        out.high = m.high
+        out.skin = t.skin
+        out.wide = t.wide
+        out.high = t.high
+        when s >= models.fire { out.light = 255 }                    // fire has light of its own
     }
     return out
 }
@@ -250,12 +272,14 @@ def thing_at(float x, float y, int at, float wall_near) -> painted {
         when a >= 0 and b >= 0 and c >= 0 {
             near = f.near.x * a + f.near.y * b + f.near.z * c
             when near > best.near {
-                best.near = near
-                u = between(as_int((f.u.x * a + f.u.y * b + f.u.z * c) / near), 0, f.wide - 1)
-                v = between(as_int((f.v.x * a + f.v.y * b + f.v.z * c) / near), 0, f.high - 1)
+                u = rest(as_int((f.u.x * a + f.u.y * b + f.u.z * c) / near), f.wide)
+                v = rest(as_int((f.v.x * a + f.v.y * b + f.v.z * c) / near), f.high)
                 dot = models.skin_at(f.skin + v * f.wide + u)
-                dark = between(as_int((255 - f.light) / 4), 0, 63)
-                best.color = level.darker_at(dark * 256 + dot)
+                when dot != 255 {                                    // a hole
+                    best.near = near
+                    dark = between(as_int((255 - f.light) / 4), 0, 63)
+                    best.color = level.darker_at(dark * 256 + dot)
+                }
             }
         }
     }
@@ -338,6 +362,17 @@ def draw(float time) {
     raylib.picture(screen, across, level.colors, vec3(0, 0, 0), 1280)
     when walk.red > 0 { raylib.box(vec3(0, 0, 0), 1280, 800 * walk.red * 0.12, vec3(0.7, 0.05, 0.02)) }
     raylib.number(walk.life, vec3(40, 740, 0), 40, vec3(1, 0.75, 0.3))
+    raylib.words("life", vec3(40, 720, 0), 18, vec3(0.8, 0.6, 0.3))
+    when walk.armor > 0 {
+        raylib.words("armor", vec3(150, 720, 0), 18, vec3(0.8, 0.6, 0.3))
+        raylib.number(walk.armor, vec3(150, 740, 0), 40, vec3(0.6, 0.9, 0.5))
+    }
+    raylib.words("shots", vec3(1010, 720, 0), 18, vec3(0.8, 0.6, 0.3))
+    raylib.number(gun.left_of(gun.holds), vec3(1010, 740, 0), 40, vec3(1, 0.75, 0.3))
+    when walk.keys has bit(1) { raylib.circle(vec3(280, 760, 0), 12, vec3(0.75, 0.8, 0.9)) }
+    when walk.keys has bit(2) { raylib.circle(vec3(315, 760, 0), 12, vec3(1, 0.8, 0.2)) }
+    when movers.locked_now == 1 { raylib.words_around("you need the silver key", vec3(640, 300, 0), 28, vec3(0.8, 0.85, 0.95)) }
+    when movers.locked_now == 2 { raylib.words_around("you need the gold key", vec3(640, 300, 0), 28, vec3(1, 0.85, 0.4)) }
     raylib.words("alive", vec3(1130, 720, 0), 18, vec3(0.8, 0.6, 0.3))
     raylib.number(main.alive, vec3(1190, 740, 0), 40, vec3(1, 0.75, 0.3))
     raylib.line(vec3(636, 400, 0), vec3(644, 400, 0), 2, vec3(0.9, 0.8, 0.5))

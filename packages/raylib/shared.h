@@ -95,10 +95,30 @@ __attribute__((unused)) static void picture_dots(const uint8_t *dots, int32_t co
     }
 }
 
+/* A sound from memory. */
+
+static void check_sound(int32_t count, int32_t from, int32_t length, int32_t size, int32_t pace)
+{
+    if (from < 0 || length < 0 || from > count - length || (size != 1 && size != 2) || pace < 1000 || pace > 200000) {
+        fprintf(stderr, "raylib: a sound from byte %d, %d long, of %d bytes each and %d in a second, is not in memory like that\n", from, length, size, pace);
+        exit(1);
+    }
+}
+
+#ifndef PLAYS_NOTHING
+/* From -1 to 1. A wav has 128 in the middle for one byte, and 0 for two. */
+static float speaker_at(const uint8_t *from, int32_t size, int32_t at)
+{
+    return size == 1 ? (from[at] - 128) / 128.0f : (int16_t)(from[at * 2] | from[at * 2 + 1] << 8) / 32768.0f;
+}
+#endif
+
 /* Everything that goes out */
 
 #define SEEN(...) do { const float seen_[] = {__VA_ARGS__}; host_seen(__func__, sizeof __func__); host_seen(seen_, sizeof seen_); } while (0)
 #define SEEN_PICTURE() do { SEEN((float)across, (float)picture_rows(count, across), XYZ(corner), wide); host_seen(dots, (size_t)count); \
                             host_seen(colors, (size_t)color_count * sizeof *colors); } while (0)
 #define SEEN_TEXT(what) host_seen(what, strlen(what))
+#define SEEN_SOUND() do { SEEN((float)size, (float)pace, loud, high); check_sound(count, from, length, size, pace); \
+                          host_seen(all + from, (size_t)length); } while (0)
 #define XYZ(v) (v).x, (v).y, (v).z

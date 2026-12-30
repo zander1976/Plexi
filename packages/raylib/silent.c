@@ -1,5 +1,6 @@
 /* The package without a window and without raylib. Only for rehearsals and tests. */
 #include <unistd.h>
+#define PLAYS_NOTHING
 #include "shared.h"
 
 #ifdef PLEXI_READS
@@ -110,4 +111,9 @@ void raylib_play(const char *file, float loud, float high)
     TELL("sound", file);
     SEEN(loud, high);
     SEEN_TEXT(file);
+}
+
+void raylib_sound(const uint8_t *all, int32_t count, int32_t from, int32_t length, int32_t size, int32_t pace, float loud, float high)
+{
+    SEEN_SOUND();
 }

@@ -32,7 +32,7 @@ WORDS = {
     "find": ("find orcs as it where health > 0 nearest to here within 50 { ... } otherwise { ... }", "One of them: the closest, or the first."),
     "nearest": ("nearest to here within 50", "The one with the smallest number, or the closest one. `nearest to` is quick if memory says `near by`."),
     "within": ("within 50", "Not further away than this."),
-    "count": ("count i below 4 { ... }", "`count i below 4` gives 0, 1, 2 and 3. `count i from 1 to 4` gives 1, 2, 3 and 4. It always ends. And `count(orcs)` is how many there are."),
+    "count": ("count i below 4 { ... }", "`count i below 4` gives 0, 1, 2 and 3. `count i from 1 to 4` gives 1, 2, 3 and 4. It always ends. And `count(orcs)` is how many there are, or for a text, how many letters."),
     "below": ("count i below 4 { ... }", "0, 1, 2 and 3: like places in memory."),
     "repeat": ("repeat until count(waiting) == 0 { ... }", "Asks before every round. If the answer is never yes, it never stops."),
     "until": ("repeat until is_done { ... }", "Goes on as long as this is not true."),

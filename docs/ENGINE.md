@@ -88,7 +88,10 @@ Plexi opens `pak0.pak`, the one file that Quake itself reads, and makes groups o
   In Quake they go one after another, and each one that moves changes the world for the next.
 - Their corners stay in the file as they are: 3 bytes each, 400,000 of them. The GPU reads them there. Nothing is unpacked.
 - **The whole game with monsters: 11 ms a frame on all cores, 0.75 ms with the GPU.** The same picture. Measured the same way as above.
-- Not there yet: sound, things to pick up (so you slowly get better by yourself), keys, trains, lights that flicker, other weapons, and monsters do not open doors or hit each other.
+- **Six guns, things to take, armor, keys and sound**, all from the same file. What you can take is a table in `items.plexi`, one line for each. A new gun is one line in `gun.plexi`.
+  Nobody else knows that there is sound: `sounds.plexi` looks at what everybody just did. So every file can be read alone.
+- Boxes of shells are small levels in the file, and explosions are flat pictures. Both become triangles when the game starts, so drawing knows only one kind of thing.
+- Not there yet: water and lava, trains, lights that flicker, the lightning gun, and monsters do not hit each other.
   A death knight looks like a knight, and an enforcer like a soldier. Both compilers can build it, and it is the same game.
 
 **Reading files, before and after.** The first version counted bytes by hand, as C does. Then the language got `file layout`, and the reader was written again:

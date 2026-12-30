@@ -620,6 +620,11 @@ memory { out = room for 1000 byte
     got = room for 10 small
     h = head
     n = int }
+def long_of(text it) -> int { return count(it) * 10 }
+def ends(text word, int more) -> int {
+    last = count(word) - 1
+    return long_of(word) + last + more
+}
 def start() {
     add head(0, 29, 2.5) as head to out
     add 7 as ushort to out
@@ -644,7 +649,7 @@ def start() {
     add n as int to out
     add vec3(1, -2, 0.1) as vec3 to out
     three = trio(1, vec3(2, 3, 4), 0.5, 5)
-    n = n + three.d
+    n = n + three.d + ends("four", 1) + ends(part(out, 0, 3), 2)
     add n as int to out
     when h.size == 2.5 and h.magic == 0 and h.version == 29 and part(out, h.magic, 2) == "PA" { add "yes" to out }
     save out to "out" otherwise { stop "cannot save" }

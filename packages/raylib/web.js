@@ -227,5 +227,11 @@
         raylib_is_pressed: (key) => pressed.has(key),
         raylib_next_key: () => fresh.shift() || 0,
         raylib_play(file, loud, high) { sounds.play(file, loud, high); },
+        raylib_sound({ bytes }, from, long, size, pace, loud, high) {
+            const made = new Float32Array(Math.floor(long / size));
+            const two = (at) => (bytes[at] | bytes[at + 1] << 8) << 16 >> 16;        // so the highest bit is a minus
+            for (let i = 0; i < made.length; i++) made[i] = size === 1 ? (bytes[from + i] - 128) / 128 : two(from + i * 2) / 32768;
+            sounds.made(made, pace, loud, high);
+        },
     };
 }

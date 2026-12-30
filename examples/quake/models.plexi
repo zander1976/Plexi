@@ -1,18 +1,46 @@
 // Monsters and weapons are made of triangles. For every moment of a movement the file has all corners again, as 3 bytes each.
 // Those stay in the file as they are: 400,000 corners, and nobody has to unpack them.
 
-constant most_models = 12
+// Which shape is which. The first eight are the breeds in monsters
+constant holds_single     = 8
+constant holds_double     = 9
+constant holds_nails      = 10
+constant holds_big_nails  = 11
+constant holds_thrower    = 12
+constant holds_launcher   = 13
+constant lies_double      = 14
+constant lies_nails       = 15
+constant lies_big_nails   = 16
+constant lies_thrower     = 17
+constant lies_launcher    = 18
+constant armor_1          = 19
+constant armor_2          = 20
+constant armor_3          = 21
+constant key_silver       = 22
+constant key_gold         = 23
+constant flies_nail       = 24
+constant flies_grenade    = 25
+constant flies_rocket     = 26
+constant flies_spit       = 27
+constant flies_flesh      = 28
+constant box_little_life  = 29
+constant box_life         = 30
+constant box_more_life    = 31
+constant box_few_shells   = 32
+constant box_many_shells  = 33
+constant box_few_nails    = 34
+constant box_many_nails   = 35
+constant box_few_rockets  = 36
+constant box_many_rockets = 37
+constant fire             = 38          // and five more, one for each moment of an explosion
 
 layout shape {
     vec3 size                               // a byte times this, plus that, is a place
     vec3 from
-    int  skin                               // where it begins in `skins`
-    int  wide
-    int  high
     int  corners                            // how many
     int  first                              // the triangles
     int  triangles
-    int  frame                              // where its first frame is in the file, and how far the next one
+    int  frame                              // where its first frame is in the file, and how far the next one. Below 0: its corners are in `bones`
     int  frame_long
     int  frames
 }
@@ -22,29 +50,62 @@ layout three {                              // corners, and where those are in t
     int c
     vec3 u
     vec3 v
+    int  skin                               // where its picture begins in `skins`
+    int  wide
+    int  high
 }
 
 memory {
-    shapes = room for 12 shape
-    threes = room for 8000 three
-    skins  = room for 1000000 byte
+    shapes = room for 50 shape
+    threes = room for 16000 three
+    skins  = room for 4000000 byte
+    bones  = room for 4000 vec3             // corners that are not in the file like that
 }
 
-// The number of the shape is the number of the breed in monsters. The last one is what you hold
 def start() {
     clear shapes
     clear threes
     clear skins
-    add_shape(pak.find_file("progs/soldier.mdl", 17))
-    add_shape(pak.find_file("progs/dog.mdl", 13))
-    add_shape(pak.find_file("progs/knight.mdl", 16))
-    add_shape(pak.find_file("progs/ogre.mdl", 14))
-    add_shape(pak.find_file("progs/zombie.mdl", 16))
-    add_shape(pak.find_file("progs/demon.mdl", 15))
-    add_shape(pak.find_file("progs/wizard.mdl", 16))
-    add_shape(pak.find_file("progs/shambler.mdl", 18))
-    add_shape(pak.find_file("progs/v_shot.mdl", 16))
-    add_shape(pak.find_file("progs/missile.mdl", 17))
+    clear bones
+    add_shape("progs/soldier.mdl", 0)
+    add_shape("progs/dog.mdl", 0)
+    add_shape("progs/knight.mdl", 0)
+    add_shape("progs/ogre.mdl", 0)
+    add_shape("progs/zombie.mdl", 0)
+    add_shape("progs/demon.mdl", 0)
+    add_shape("progs/wizard.mdl", 0)
+    add_shape("progs/shambler.mdl", 0)
+    add_shape("progs/v_shot.mdl", 0)
+    add_shape("progs/v_shot2.mdl", 0)
+    add_shape("progs/v_nail.mdl", 0)
+    add_shape("progs/v_nail2.mdl", 0)
+    add_shape("progs/v_rock.mdl", 0)
+    add_shape("progs/v_rock2.mdl", 0)
+    add_shape("progs/g_shot.mdl", 0)
+    add_shape("progs/g_nail.mdl", 0)
+    add_shape("progs/g_nail2.mdl", 0)
+    add_shape("progs/g_rock.mdl", 0)
+    add_shape("progs/g_rock2.mdl", 0)
+    add_shape("progs/armor.mdl", 0)
+    add_shape("progs/armor.mdl", 1)
+    add_shape("progs/armor.mdl", 2)
+    add_shape("progs/w_s_key.mdl", 0)
+    add_shape("progs/w_g_key.mdl", 0)
+    add_shape("progs/spike.mdl", 0)
+    add_shape("progs/grenade.mdl", 0)
+    add_shape("progs/missile.mdl", 0)
+    add_shape("progs/w_spike.mdl", 0)
+    add_shape("progs/zom_gib.mdl", 0)
+    add_box("maps/b_bh10.bsp")
+    add_box("maps/b_bh25.bsp")
+    add_box("maps/b_bh100.bsp")
+    add_box("maps/b_shell0.bsp")
+    add_box("maps/b_shell1.bsp")
+    add_box("maps/b_nail0.bsp")
+    add_box("maps/b_nail1.bsp")
+    add_box("maps/b_rock0.bsp")
+    add_box("maps/b_rock1.bsp")
+    add_flames("progs/s_explod.spr")
 }
 
 def aside(skin_corner it, float half) -> float {                // the back of a skin is on the right half of its picture
@@ -53,14 +114,16 @@ def aside(skin_corner it, float half) -> float {                // the back of a
     return u
 }
 
-def add_shape(int at) {
+def add_shape(text name, int which_skin) {
+    at = pak.find_file(name)
     head = read shape_in_file from pak.bytes at at
     skin_size = head.wide * head.high
     corners = at + 84 + head.skins * (4 + skin_size)            // for each corner: is it on the seam, and where in the skin
     list = corners + head.corners * 12
     frame = list + head.triangles * 16 + 28                     // each picture of a movement begins with 28 bytes about it
-    add shape(head.size, head.from, count(skins), head.wide, head.high, head.corners, count(threes), head.triangles, frame, 28 + head.corners * 4, head.frames) to shapes
-    add part(pak.bytes, at + 88, skin_size) to skins
+    skin = count(skins)
+    add shape(head.size, head.from, head.corners, count(threes), head.triangles, frame, 28 + head.corners * 4, head.frames) to shapes
+    add part(pak.bytes, at + 88 + which_skin * (4 + skin_size), skin_size) to skins
     in order three_in_file from pak.bytes at list for head.triangles * 16 as it {
         a = read skin_corner number it.a from pak.bytes at corners
         b = read skin_corner number it.b from pak.bytes at corners
@@ -68,14 +131,87 @@ def add_shape(int at) {
         half = as_float(head.wide) / 2
         when it.is_front != 0 { half = 0.0 }
         u = vec3(aside(a, half), aside(b, half), aside(c, half))
-        add three(it.a, it.b, it.c, u, vec3(as_float(a.v), as_float(b.v), as_float(c.v))) to threes
+        add three(it.a, it.b, it.c, u, vec3(as_float(a.v), as_float(b.v), as_float(c.v)), skin, head.wide, head.high) to threes
+    }
+}
+
+// Boxes with health and shells are small levels, in the same kind of file. Of those we only want the outside, as triangles
+def add_box(text name) {
+    base = pak.find_file(name)
+    head = read level_head from pak.bytes at base
+    list = base + head.pictures
+    first = count(threes)
+    frame = -1 - count(bones)
+    in order wall_in_file from pak.bytes at base + head.walls for head.walls_long as it {
+        info = read info_in_file number it.info from pak.bytes at base + head.infos
+        far = read int number info.picture + 1 from pak.bytes at list
+        look = read picture_in_file from pak.bytes at list + far
+        skin = count(skins)
+        add part(pak.bytes, list + far + look.large, look.wide * look.high) to skins
+        bone = count(bones) + 1 + frame
+        u_low = 1000000.0
+        v_low = 1000000.0
+        count k below it.edges {
+            here = level.corner_of(base, head, it.first + k)
+            add here to bones
+            u = space.along(here, info.u_way) + info.u_from
+            v = space.along(here, info.v_way) + info.v_from
+            when u < u_low { u_low = u }
+            when v < v_low { v_low = v }
+        }
+        u_low = as_float(level.down(u_low / as_float(look.wide)) * look.wide) - info.u_from
+        v_low = as_float(level.down(v_low / as_float(look.high)) * look.high) - info.v_from
+        count k from 2 to it.edges - 1 {                        // a fan: the first corner, and each two that are next to each other
+            a = level.corner_of(base, head, it.first)
+            b = level.corner_of(base, head, it.first + k - 1)
+            c = level.corner_of(base, head, it.first + k)
+            u = vec3(space.along(a, info.u_way) - u_low, space.along(b, info.u_way) - u_low, space.along(c, info.u_way) - u_low)
+            v = vec3(space.along(a, info.v_way) - v_low, space.along(b, info.v_way) - v_low, space.along(c, info.v_way) - v_low)
+            add three(bone, bone + k - 1, bone + k, u, v, skin, look.wide, look.high) to threes
+        }
+    }
+    add shape(vec3(0, 0, 0), vec3(0, 0, 0), count(bones) + 1 + frame, first, count(threes) - first, frame, 0, 1) to shapes
+}
+
+// An explosion is a few flat pictures that always face you. Each one is a shape of two triangles
+def add_flames(text name) {
+    at = pak.find_file(name)
+    head = read sprite_in_file from pak.bytes at at
+    at = at + 36
+    count k below head.frames {
+        look = read flame_in_file from pak.bytes at at
+        skin = count(skins)
+        frame = -1 - count(bones)
+        add part(pak.bytes, at + 20, look.wide * look.high) to skins
+        left = -as_float(look.left)
+        top = as_float(look.top)
+        wide = as_float(look.wide)
+        high = as_float(look.high)
+        add vec3(0, left, top) to bones
+        add vec3(0, left - wide, top) to bones
+        add vec3(0, left - wide, top - high) to bones
+        add vec3(0, left, top - high) to bones
+        add shape(vec3(0, 0, 0), vec3(0, 0, 0), 4, count(threes), 2, frame, 0, 1) to shapes
+        wide = wide - 0.1
+        high = high - 0.1
+        add three(0, 1, 2, vec3(0, wide, wide), vec3(0, 0, high), skin, look.wide, look.high) to threes
+        add three(0, 2, 3, vec3(0, wide, 0), vec3(0, high, high), skin, look.wide, look.high) to threes
+        at = at + 20 + look.wide * look.high
     }
 }
 
 def corner_at(int which, int frame, int corner) -> vec3 {
     s = shapes.which
     at = s.frame + frame * s.frame_long + corner * 4
-    return s.from + vec3(s.size.x * as_float(pak.byte_at(at)), s.size.y * as_float(pak.byte_at(at + 1)), s.size.z * as_float(pak.byte_at(at + 2)))
+    out = vec3(0, 0, 0)
+    choose {
+        when s.frame < 0 {
+            bone = corner - 1 - s.frame
+            out = bones.bone
+        }
+        otherwise { out = s.from + vec3(s.size.x * as_float(pak.byte_at(at)), s.size.y * as_float(pak.byte_at(at + 1)), s.size.z * as_float(pak.byte_at(at + 2))) }
+    }
+    return out
 }
 
 def skin_at(int at) -> int { return as_int(skins.at) }

@@ -1510,6 +1510,9 @@ class FunctionChecker:
             name, _ = self.touching_group(node.group, node.line)
             self.result.resizes.add(TOUCHING + name)
             return meaning.Sum(meaning.Const("1", "int", TOUCHING + name), "int", name)
+        if isinstance(node, tree.Count) and self.locals.get(node.group) == "text":
+            self.note_local(node.group)
+            return meaning.Basic("letters", [meaning.Local(node.group, "text")], "int", None)
         if isinstance(node, tree.Count):
             name, _ = self.group_named(node.group, node.line)
             self.can_read(name, node.line)

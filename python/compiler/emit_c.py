@@ -1471,6 +1471,8 @@ class FunctionEmitter:
 
     def value_basic(self, node, inside_loop):
         args = [self.value(a, inside_loop) for a in node.args]
+        if node.name == "letters":
+            return f"{args[0]}.count"
         if node.name in {"divided", "rest"} | matrix.PARTS:
             args.append(self.quoted(self.line(node.line)))
         return f"{node.name}_({', '.join(args)})"

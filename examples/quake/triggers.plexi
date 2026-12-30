@@ -10,6 +10,7 @@ memory {
     turns_to = float
     is_sent  = bool
     is_done  = bool                         // you found the way out
+    hurts    = int                          // you stand in something bad
 }
 
 def begin() {
@@ -40,9 +41,10 @@ def is_inside(int m, vec3 p) -> bool {
 def go() {
     clear calls
     is_sent = false
+    hurts = 0
     in order movers.movers as it where fires { add call(it.fact) to calls }
     in order level.facts as f at i where model > 0 {
-        when level.begins_with(f, "trigger_", 8) and not used.i {
+        when level.begins_with(f, "trigger_") and not used.i {
             when is_inside(f.model, walk.place) {
                 choose {
                     when level.is_called(f, "trigger_teleport") {
@@ -55,6 +57,7 @@ def go() {
                         }
                     }
                     when level.is_called(f, "trigger_changelevel") { is_done = true }
+                    when level.is_called(f, "trigger_hurt") { when rest(main.ticks, 72) == 0 { hurts = hurts + as_int(movers.or_else(f.harm, 5)) } }
                     otherwise {
                         add call(i) to calls
                         when not level.is_called(f, "trigger_multiple") { used.i = true }

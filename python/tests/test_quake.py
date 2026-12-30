@@ -163,6 +163,112 @@ class Quake(unittest.TestCase):
         locked = int(self.run_it("locked", 80000)[0]) % 1000
         self.assertEqual(locked, 2)
 
+    def begin_at(self, level, place=None):
+        self.change("main", "    which = 0\n    gun.arm()\n    go_to(0)\n", f"    which = {level}\n    gun.arm()\n    go_to({level})\n")
+        self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
+        if place:
+            self.change("walk", "    place = level.begin_at + vec3(0, 0, 1)\n", f"    place = vec3{place}\n")
+            self.change("main", "        monsters.go(step)\n", "")
+
+    def listen(self, does):
+        text = (self.home / "walk.plexi").read_text()
+        begin, end = text.index("def listen() {"), text.index("// The same as in ray")
+        (self.home / "walk.plexi").write_text(text[:begin] + "def listen() {\n    asks_gun = 0\n    turning = 0\n    tilting = 0\n" + does + "}\n\n" + text[end:])
+
+    def scores(self, what, *frames):
+        self.change("main", "    score = sight.middle\n", f"    score = {what}\n")
+        return [int(self.run_it("scores", n)[0]) for n in frames]
+
+    def test_water(self):
+        """You sink, you run out of air, and when you swim up you breathe again."""
+        self.begin_at(5, (-1060, 0, -150))
+        self.listen("    wants = vec3(0, 0, 0)\n    when main.ticks > 1200 { wants.z = 1 }\n")
+        early, low, late, top = self.scores("walk.life * 1000000 + water.deep * 100000 - as_int(walk.place.z)", 300, 1100, 1190, 2200)
+        self.assertEqual(early // 100000, 1003)
+        self.assertGreater(low % 100000, early % 100000)                # deeper
+        self.assertLess(late // 1000000, 100)                           # no air
+        self.assertIn(top // 100000 % 10, (1, 2))                       # the head is out
+        self.assertLess(top % 100000, 30)
+
+    def test_slime_and_lava(self):
+        for level, place, frames, least, most in ((1, (450, -640, -330), 200, 60, 90), (7, (-1150, 2100, -1000), 40, 0, 80), (5, (-1060, 0, -150), 200, 100, 100)):
+            with self.subTest(level=level):
+                self.tearDown()
+                self.setUp()
+                self.begin_at(level, place)
+                self.listen("    wants = vec3(0, 0, 0)\n")
+                life = self.scores("walk.life", frames)[0]
+                self.assertTrue(least <= life <= most, life)
+
+    def test_trains(self):
+        """The three pumps go up and down between their corners, each at its own pace."""
+        self.begin_at(0, (0, 0, 9000))
+        self.change("main", "    ticks   = int\n", "    ticks   = int\n    lowest = float\n    highest = float\n    trains = int\n")
+        self.change("main", "    score = sight.middle\n", """    in order movers.movers as it where kind == movers.is_train {
+        when ticks < 3 or it.now.z < lowest { lowest = it.now.z }
+        when ticks < 3 or it.now.z > highest { highest = it.now.z }
+    }
+    trains = count_trains()
+    score = sight.middle
+""")
+        path = self.home / "main.plexi"
+        path.write_text(path.read_text() + """
+def count_trains() -> int {
+    n = 0
+    in order movers.movers as it where kind == movers.is_train { n = n + 1 }
+    return n
+}
+""")
+        said = self.scores("trains * 1000 + as_int(highest - lowest)", 600)[0]
+        self.assertEqual(said, 3046)
+
+    def test_lamps(self):
+        """One pulses. Another one is off, until you have the silver key."""
+        self.begin_at(5)
+        self.change("main", "    ticks   = int\n", "    ticks   = int\n    least = float\n    most = float\n    before = float\n")
+        self.change("main", "    score = sight.middle\n", """    when ticks < 3 {
+        least = 1
+        before = lamps.shines.32
+    }
+    when lamps.shines.11 < least { least = lamps.shines.11 }
+    when lamps.shines.11 > most { most = lamps.shines.11 }
+    in order items.all as it where what == items.silver_key { walk.visit(it.place) }
+    score = sight.middle
+""")
+        said = self.scores("as_int(least * 100) + as_int(most * 100) * 10 + as_int(before * 100) * 10000 + as_int(lamps.shines.32 * 100) * 1000000", 600)[0]
+        self.assertEqual(said, 103001460)
+
+    def test_the_last_level(self):
+        """Press the button, and three groups come through the teleporters, each when the one before is dead. Then the way out opens."""
+        self.begin_at(8)
+        self.listen("    wants = vec3(0, 0, 0)\n")
+        self.change("main", "    ticks   = int\n", "    ticks   = int\n    came = int\n")
+        self.change("main", "    score = sight.middle\n", """    life_again()
+    score = sight.middle
+""")
+        path = self.home / "main.plexi"
+        path.write_text(path.read_text() + """
+def life_again() {
+    walk.visit(vec3(0, 0, 9000))
+    in order movers.movers as it where kind == movers.is_button and ticks < 900 {
+        m = it.model
+        when level.is_called_too(it.fact, "wave1") { walk.visit(level.models.m.high + it.now + vec3(-15, -15, 28)) }
+    }
+    came = 0
+    in order movers.movers as it where state == movers.open { when level.is_named(it.fact, "door_exit") { came = 1 } }
+}
+""")
+        path = self.home / "level.plexi"
+        path.write_text(path.read_text() + """
+def is_called_too(int f, text what) -> bool { return part(names, facts.f.target, facts.f.target_long) == what }
+def is_named(int f, text what) -> bool { return part(names, facts.f.known_as, facts.f.known_long) == what }
+""")
+        # Everybody who came out dies now and then. Who still waits in the room behind it does not, and the last one only at the end
+        self.change("gun", "    in order hits as it where it.who == whom { n = n + it.harm }\n", """    here = monsters.all.whom.place
+    when rest(main.ticks, 900) == 899 and here.x > -200 and (here.y < 2000 or main.ticks > 3600) { n = 9999 }
+""")
+        self.assertEqual(self.scores("alive * 10 + came", 5, 1000, 1900, 3500, 5000), [810, 160, 140, 120, 111])
+
     def test_things_to_take(self):
         """Stand on each thing, first when nothing is wrong with you and then when you need all of it."""
         self.change("main", "    ticks   = int\n", "    ticks   = int\n    frames = int\n    was = int\n    left_1 = int\n")

@@ -109,7 +109,7 @@ def harm_to(int whom) -> int {
 
 // The nearest monster on this way, before the wall and before `most_far` times that way. -1: nobody
 def who_is_there(vec3 eye, vec3 way, float most_far) -> int {
-    seen = ray.look(eye, way)
+    seen = ray.look_through_water(eye, way)
     best = seen.far
     when best > most_far { best = most_far }
     found = -1
@@ -240,7 +240,7 @@ def fly(float time) {
     each flying as me where left > 0 {
         n = me.kind
         way = me.speed * time
-        seen = ray.look(me.place, way)
+        seen = ray.look_through_water(me.place, way)
         fast = me.speed
         when flights.n.falls { fast.z = fast.z - 800 * time }
         left = me.left - time

@@ -243,7 +243,7 @@ def take_it() {
 }
 
 def suffer(float time) {
-    all_harm = sum(monsters.all.harm) + gun.hurts_you + triggers.hurts
+    all_harm = sum(monsters.all.harm) + gun.hurts_you + triggers.hurts + water.hurts_you
     kept = as_int(as_float(all_harm) * keeps_out)
     when kept > armor { kept = armor }
     when life > 0 { armor = armor - kept }
@@ -268,72 +268,131 @@ def suffer(float time) {
     }
 }
 
-def go(float time) {
-    says = 0
-    fell = speed.z
-    ride()
-    take_it()
-    suffer(time)
-    when triggers.is_sent {
-        place = triggers.goes_to + vec3(0, 0, 24)
-        turn = triggers.turns_to
-        speed = vec3(space.cosine(space.rest_of(turn)), space.sine(space.rest_of(turn)), 0) * 300
+// The ground, or the water, slows you down. `least` is how fast you must be before it takes less
+def slowed(vec3 v, float fast, float least, float time) -> vec3 {
+    out = v
+    when fast > 0 {
+        holds = fast
+        when holds < least { holds = least }
+        keep = (fast - holds * 4 * time) / fast
+        when keep < 0 { keep = 0 }
+        out = v * keep
     }
-    before = place
+    return out
+}
+
+// Faster, that way, but never more than `most` that way. This is all there is to how Quake feels
+def hurried(vec3 v, vec3 way, float most, float gain) -> vec3 {
+    more = most - space.along(v, way)
+    when more > gain { more = gain }
+    when more < 0 { more = 0 }
+    return v + way * more
+}
+
+// Straight on, and once more from a step higher. Take what comes farther. That is all there is to stairs
+def stepping(vec3 v, float time) -> flown {
+    best = fly(place, v, time)
+    up = bumps(place, vec3(0, 0, high_step), false)
+    higher = fly(place + vec3(0, 0, high_step * up.far), v, time)
+    down = bumps(higher.place, vec3(0, 0, -2 * high_step), false)
+    higher.place.z = higher.place.z - 2 * high_step * down.far
+    when flat_length(higher.place - place) > flat_length(best.place - place) + 0.01 and down.far < 1 and down.normal.z > 0.7 { best = higher }
+    return best
+}
+
+def look_about(float time) {
     turn = space.rest_of(turn + turning * time * 0.39)
     tilt = tilt + tilting * time * 0.3
     when tilt > 0.22 { tilt = 0.22 }
     when tilt < -0.22 { tilt = -0.22 }
+}
+
+def on_foot(float time) {
     look = vec3(space.cosine(turn), space.sine(turn), 0)
-    when life <= 0 { wants = vec3(0, 0, 0) }
-    goal = look * wants.x + vec3(look.y, -look.x, 0) * wants.y
+    goal = space.way(look * wants.x + vec3(look.y, -look.x, 0) * wants.y)
     v = speed
     when on_ground {
-        fast = flat_length(v)
-        when fast > 0 {
-            least = fast
-            when least < 100 { least = 100 }
-            keep = (fast - least * 4 * time) / fast
-            when keep < 0 { keep = 0 }
-            v = vec3(v.x * keep, v.y * keep, v.z)
-        }
+        flat = slowed(vec3(v.x, v.y, 0), flat_length(v), 100, time)
+        v = vec3(flat.x, flat.y, v.z)
         when wants.z > 0 {
             v.z = 270
             on_ground = false
             says = 3
         }
     }
-    when flat_length(goal) > 0 {
-        goal = space.way(goal)
-        most = most_speed
-        when not on_ground { most = 30 }                // in the air you can only turn a bit
-        more = most - space.along(v, goal)
-        when more > 0 {
-            gain = 10 * most_speed * time
-            when gain > more { gain = more }
-            v = v + goal * gain
+    most = most_speed
+    when not on_ground { most = 30 }                    // in the air you can only turn a bit
+    when goal.x != 0 or goal.y != 0 { v = hurried(v, goal, most, 10 * most_speed * time) }
+    best = flown(place, v)
+    choose {
+        when on_ground { best = stepping(v, time) }
+        otherwise {
+            v.z = v.z - gravity * time
+            best = fly(place, v, time)
         }
-    }
-    when not on_ground { v.z = v.z - gravity * time }
-    straight = fly(place, v, time)
-    best = straight
-    when on_ground {
-        // Try it once more from a step higher, and take what comes farther. That is all there is to stairs
-        up = bumps(place, vec3(0, 0, high_step), false)
-        higher = fly(place + vec3(0, 0, high_step * up.far), v, time)
-        down = bumps(higher.place, vec3(0, 0, -2 * high_step), false)
-        higher.place.z = higher.place.z - 2 * high_step * down.far
-        when flat_length(higher.place - place) > flat_length(straight.place - place) + 0.01 and down.far < 1 and down.normal.z > 0.7 { best = higher }
     }
     place = best.place
     speed = best.speed
+}
+
+// You go where you look, and if you do nothing you sink
+def swim(float time) {
+    look = ahead()
+    goal = look * wants.x + vec3(space.sine(turn), -space.cosine(turn), 0) * wants.y + vec3(0, 0, wants.z)
+    most = most_speed * 0.7
+    when space.length(goal) == 0 {
+        goal = vec3(0, 0, -1)
+        most = 60
+    }
+    v = hurried(slowed(speed, space.length(speed), 0, time), space.way(goal), most, 10 * most * time)
+    // At the side of the water, with your head out of it: climb out
+    when water.deep == water.waist and wants.x > 0 {
+        flat = vec3(space.cosine(turn), space.sine(turn), 0) * 24
+        low = bumps(place, flat, false)
+        high = bumps(place + vec3(0, 0, 36), flat, false)
+        when low.far < 1 and high.far == 1 and not high.is_stuck { v.z = 250 }
+    }
+    best = stepping(v, time)
+    when wants.z > 0 or v.z > 0 { best = fly(place, v, time) }
+    place = best.place
+    speed = best.speed
+}
+
+// Is there ground below? Then stay on it, also when it goes down
+def stand(float fell) {
     ground = bumps(place, vec3(0, 0, -1.5), false)
     stands_on = ground.by
     on_ground = ground.far < 1 and ground.normal.z > 0.7 and speed.z < 100
-    when on_ground {
+    when on_ground and water.deep < water.waist {
         place.z = place.z - 1.5 * ground.far
         speed.z = 0
         when fell < -300 and says == 0 { says = 4 }
     }
+}
+
+def go(float time) {
+    says = 0
+    fell = speed.z
+    ride()
+    take_it()
+    suffer(time)
+    when triggers.sent_by >= 0 {
+        n = triggers.sent_by
+        place = triggers.sends.n.goes_to + vec3(0, 0, 24)
+        turn = triggers.sends.n.turns_to
+        speed = vec3(space.cosine(space.rest_of(turn)), space.sine(space.rest_of(turn)), 0) * 300
+    }
+    when space.length(triggers.pushes) > 0 {
+        speed = triggers.pushes
+        on_ground = false
+    }
+    before = place
+    when life <= 0 { wants = vec3(0, 0, 0) }
+    look_about(time)
+    choose {
+        when water.deep >= water.waist { swim(time) }
+        otherwise { on_foot(time) }
+    }
+    stand(fell)
     place = nudged(place, before)
 }

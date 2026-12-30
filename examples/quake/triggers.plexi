@@ -1,14 +1,21 @@
 // Places that do something when you walk in, and everybody who calls somebody else by name.
 
 layout call { int fact }                    // this one calls its target, in this step
+layout send {                               // a teleporter
+    int   fact
+    int   model
+    vec3  goes_to
+    float turns_to
+    int   left                              // one with a name only works when it is called, and then for so many steps
+}
 
 memory {
     calls    = room for 500 call
+    sends    = room for 100 send
     used     = 2000 bool                    // this one works only once, and that was it
     counted  = 2000 int
-    goes_to  = vec3                         // where a teleporter sends you
-    turns_to = float
-    is_sent  = bool
+    sent_by  = int                          // the teleporter that you walked into, or -1
+    pushes   = vec3                         // so fast it blows you away. All 0: nothing does
     is_done  = bool                         // you found the way out
     hurts    = int                          // you stand in something bad
 }
@@ -17,8 +24,21 @@ def begin() {
     clear calls
     each used as it { it = false }
     each counted as it { it = 0 }
-    is_sent = false
+    sent_by = -1
     is_done = false
+    pushes = vec3(0, 0, 0)
+    clear sends
+    in order level.facts as f at i where model > 0 {
+        when level.is_called(f, "trigger_teleport") {
+            is_found = false
+            in order level.facts as it {
+                when not is_found and level.wants_you(f, it) and level.is_called(it, "info_teleport_destination") {
+                    is_found = true
+                    add send(i, f.model, it.place, it.turn / 360, 0) to sends
+                }
+            }
+        }
+    }
 }
 
 def is_called_now(fact who) -> bool {
@@ -38,24 +58,32 @@ def is_inside(int m, vec3 p) -> bool {
     return p.x > low.x - 16 and p.x < high.x + 16 and p.y > low.y - 16 and p.y < high.y + 16 and p.z > low.z - 32 and p.z < high.z + 24
 }
 
+def call_from(int fact) { when level.facts.fact.target_long > 0 { add call(fact) to calls } }
+
+def works(send it) -> bool {
+    f = it.fact
+    return it.left > 0 or level.facts.f.known_long == 0
+}
+
+// Which teleporter takes you away from here? -1: none
+def sender_at(vec3 here) -> int {
+    found = -1
+    in order sends as it at i { when works(it) and is_inside(it.model, here) { found = i } }
+    return found
+}
+
 def go() {
     clear calls
-    is_sent = false
     hurts = 0
+    pushes = vec3(0, 0, 0)
     in order movers.movers as it where fires { add call(it.fact) to calls }
+    in order monsters.all as it where says == monsters.says_dead { call_from(it.fact) }
+    in order items.taken_from as it { call_from(it) }
     in order level.facts as f at i where model > 0 {
-        when level.begins_with(f, "trigger_") and not used.i {
+        when level.begins_with(f, "trigger_") and not level.is_called(f, "trigger_teleport") and not used.i {
             when is_inside(f.model, walk.place) {
                 choose {
-                    when level.is_called(f, "trigger_teleport") {
-                        in order level.facts as it {
-                            when level.wants_you(f, it) {
-                                goes_to = it.place
-                                turns_to = it.turn / 360
-                                is_sent = true
-                            }
-                        }
-                    }
+                    when level.is_called(f, "trigger_push") { pushes = movers.way_of(f.turn) * (movers.or_else(f.speed, 1000) * 10) }
                     when level.is_called(f, "trigger_changelevel") { is_done = true }
                     when level.is_called(f, "trigger_hurt") { when rest(main.ticks, 72) == 0 { hurts = hurts + as_int(movers.or_else(f.harm, 5)) } }
                     otherwise {
@@ -81,4 +109,11 @@ def go() {
         }
         k = k + 1
     }
+    // Now everybody has called, so the teleporters know if they work in this step
+    each sends as me {
+        f = me.fact
+        left = me.left - 1
+        when is_called_now(level.facts.f) { left = 15 }
+    }
+    sent_by = sender_at(walk.place)
 }

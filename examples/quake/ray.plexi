@@ -158,7 +158,24 @@ def look(vec3 eye, vec3 way) -> hit {
     return found
 }
 
-// Can this place see that one? Walls and shut doors are in between or not. Water does not count as a wall
+// What flies does not stop at water
+def look_through_water(vec3 eye, vec3 way) -> hit {
+    found = look(eye, way)
+    count k below 3 {
+        when found.wall >= 0 {
+            w = found.wall
+            p = level.walls.w.picture
+            when level.pictures.p.looks == level.looks_wet {
+                begins = found.far + 0.1 / space.length(way)
+                found = look(eye + way * begins, way)
+                found.far = found.far + begins
+            }
+        }
+    }
+    return found
+}
+
+// Can this place see that one? Walls and shut doors are in between or not. From the air you do not see who is in the water
 def sees(vec3 eye, vec3 goal) -> bool {
     found = look(eye, goal - eye)
     return found.far >= 1

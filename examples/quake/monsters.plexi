@@ -9,6 +9,8 @@ constant attacks = 2
 constant hurts   = 3
 constant dies    = 4
 
+constant says_dead = 4
+
 layout moves {                              // which pictures of its model belong to what it does
     int first
     int long
@@ -88,11 +90,13 @@ layout monster {
     bool  is_awake
     int   harm                              // to the player, in this step
     int   throws                            // in this step: something flies off
+    int   fact
     int   says                              // in this step: 1 it saw you, 2 it attacks, 3 it hurts, 4 it dies
 }
 
 memory { all = room for 400 monster }
 
+// LibreQuake has no pictures of its own for some of them yet, and doors can wait until one is dead. So another one stands in
 def breed_of(fact f) -> int {
     b = -1
     when level.is_called(f, "monster_army") or level.is_called(f, "monster_enforcer") { b = soldier }
@@ -100,15 +104,15 @@ def breed_of(fact f) -> int {
     when level.is_called(f, "monster_knight") or level.is_called(f, "monster_hell_knight") { b = knight }
     when level.is_called(f, "monster_ogre") { b = ogre }
     when level.is_called(f, "monster_zombie") { b = zombie }
-    when level.is_called(f, "monster_demon1") { b = demon }
+    when level.is_called(f, "monster_demon1") or level.is_called(f, "monster_tarbaby") { b = demon }
     when level.is_called(f, "monster_wizard") { b = wizard }
-    when level.is_called(f, "monster_shambler") { b = shambler }
+    when level.is_called(f, "monster_shambler") or level.is_called(f, "monster_shalrath") { b = shambler }
     return b
 }
 
 def begin() {
     clear all
-    in order level.facts as f {
+    in order level.facts as f at i {
         b = breed_of(f)
         when b >= 0 {
             new = monster
@@ -117,6 +121,7 @@ def begin() {
             new.before = new.place
             new.turn = space.rest_of(f.turn / 360)
             new.life = breeds.b.life
+            new.fact = i
             add new to all
         }
     }
@@ -221,11 +226,12 @@ def go(float time) {
         says = 0
         hit = gun.harm_to(i)
         life = me.life - hit
-        when hit > 0 { is_awake = true }
+        f = me.fact
+        when hit > 0 or (count(triggers.calls) > 0 and triggers.is_called_now(level.facts.f)) { is_awake = true }
         when me.does != dies and me.life - hit <= 0 {
             does = dies
             moment = 0
-            says = 4
+            says = says_dead
         }
         when me.does != dies and me.life - hit > 0 and hit > 0 and luck(i, main.ticks) < 0.4 {
             does = hurts
@@ -263,6 +269,12 @@ def go(float time) {
                     says = 2
                 }
                 when walk.life <= 0 { does_next = stands }
+            }
+            gate = triggers.sender_at(me.place)
+            when gate >= 0 and me.life > 0 {
+                place = triggers.sends.gate.goes_to + vec3(0, 0, 24)
+                before = triggers.sends.gate.goes_to + vec3(0, 0, 24)
+                turn = triggers.sends.gate.turns_to
             }
             when me.does == attacks {
                 turn = turn_to(to)

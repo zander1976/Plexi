@@ -39,6 +39,7 @@ layout link {                               // what is in a tile is a chain: thi
 
 memory {
     screen = 256000 byte, packed by field, on gpu
+    shown  = 256 vec3                       // the colors, as you see them now
     middle = int
     actors = room for 200 actor
     parts  = room for 40000 one_three, packed by field, on gpu
@@ -47,7 +48,15 @@ memory {
     links  = room for 160000 link
 }
 
-// How much light is here, 0 to 255. Between four numbers of the file, so it goes smoothly
+// Between four numbers of the file, so it goes smoothly
+def between_four(int at, int wide, float a, float b) -> float {
+    below = at + wide
+    above_it = level.glow_at(at) * (1 - a) + level.glow_at(at + 1) * a
+    below_it = level.glow_at(below) * (1 - a) + level.glow_at(below + 1) * a
+    return above_it * (1 - b) + below_it * b
+}
+
+// How much light is here, 0 to 255? A wall has light from one lamp or from two
 def light_at(int wall, float u, float v) -> float {
     w = level.walls.wall
     light = 0.0
@@ -63,10 +72,10 @@ def light_at(int wall, float u, float v) -> float {
         a = x - as_float(i)
         b = y - as_float(j)
         at = w.light + j * w.light_wide + i
-        below = at + w.light_wide
-        above_it = level.glow_at(at) * (1 - a) + level.glow_at(at + 1) * a
-        below_it = level.glow_at(below) * (1 - a) + level.glow_at(below + 1) * a
-        light = above_it * (1 - b) + below_it * b
+        one = w.lamp
+        two = w.lamp_too
+        light = between_four(at, w.light_wide, a, b) * lamps.shines.one
+        when two >= 0 { light = light + between_four(at + w.light_wide * w.light_high, w.light_wide, a, b) * lamps.shines.two }
     }
     return light
 }
@@ -87,7 +96,7 @@ def sky(picture p, vec3 way, float time) -> int {
 
 // How light is it where somebody stands? As light as the floor below
 def light_below(vec3 place) -> float {
-    seen = ray.look(place, vec3(0, 0, -300))
+    seen = ray.look_through_water(place, vec3(0, 0, -300))
     light = 100.0
     when seen.wall >= 0 {
         n = seen.wall
@@ -301,7 +310,7 @@ def color_of(hit seen, vec3 eye, vec3 way, float time, float fine) -> int {
             when p.looks == level.looks_sky { color = sky(p, way, time) }
             otherwise {
                 light = 255.0
-                when p.looks == level.looks_plain { light = light_at(seen.wall, u, v) * 1.03 }
+                when p.looks == level.looks_plain { light = light_at(seen.wall, u, v) }
                 when p.looks == level.looks_wet {
                     old = u
                     u = u + space.sine(space.rest_of((v * 0.125 + time) * 0.159155)) * 8
@@ -338,6 +347,25 @@ def color_of(hit seen, vec3 eye, vec3 way, float time, float fine) -> int {
     return color
 }
 
+// The screen is 256000 numbers, but there are only 256 colors. So all of it goes red, or blue under water, for next to nothing
+def mix(vec3 a, vec3 b, float much) -> vec3 { return a * (1 - much) + b * much }
+def tint() {
+    wet = vec3(0.2, 0.4, 0.45)
+    much = 0.0
+    when water.deep == water.eyes {
+        much = 0.4
+        when water.kind == level.is_slime {
+            wet = vec3(0, 0.1, 0.02)
+            much = 0.6
+        }
+        when water.kind == level.is_lava {
+            wet = vec3(1, 0.31, 0)
+            much = 0.6
+        }
+    }
+    each shown as me at i { me = mix(mix(level.colors.i, wet, much), vec3(1, 0, 0), walk.red) }
+}
+
 def draw(float time) {
     eye = walk.eye()
     ahead = walk.ahead()
@@ -346,12 +374,22 @@ def draw(float time) {
     fine = 2 / as_float(across)
     cast(eye, ahead)
     flatten(eye, right, up, ahead)
+    tint()
+    sways = 0.0
+    when water.deep == water.eyes { sways = 4 }
     each screen as dot at i {
-        x = (as_float(rest(i, across)) + 0.5) * fine - 1
-        y = (as_float(lines) / 2 - as_float(i / across) - 0.5) * fine
+        // Under water every dot looks a bit next to where it is
+        left = as_float(rest(i, across)) + 0.5
+        top = as_float(i / across) + 0.5
+        h = left + space.sine(space.rest_of(top / 160 + time * 0.3)) * sways
+        k = top + space.sine(space.rest_of(left / 160 + time * 0.3)) * sways
+        h = least_of(most_of(h, 0.5), as_float(across) - 0.5)
+        k = least_of(most_of(k, 0.5), as_float(lines) - 0.5)
+        x = h * fine - 1
+        y = (as_float(lines) / 2 - k) * fine
         way = ahead + right * x + up * y
         seen = ray.look(eye, way)
-        thing = thing_at(as_float(rest(i, across)) + 0.5, as_float(i / across) + 0.5, i / across / tile * tiles_across + rest(i, across) / tile, 1 / seen.far)
+        thing = thing_at(h, k, as_int(k) / tile * tiles_across + as_int(h) / tile, 1 / seen.far)
         color = thing.color
         when color < 0 { color = color_of(seen, eye, way, time, fine) }
         dot = as_byte(color)
@@ -359,8 +397,7 @@ def draw(float time) {
     seen = ray.look(eye, ahead)
     middle = seen.wall
     raylib.begin(1280, 800, "Quake in Plexi", vec3(0, 0, 0))
-    raylib.picture(screen, across, level.colors, vec3(0, 0, 0), 1280)
-    when walk.red > 0 { raylib.box(vec3(0, 0, 0), 1280, 800 * walk.red * 0.12, vec3(0.7, 0.05, 0.02)) }
+    raylib.picture(screen, across, shown, vec3(0, 0, 0), 1280)
     raylib.number(walk.life, vec3(40, 740, 0), 40, vec3(1, 0.75, 0.3))
     raylib.words("life", vec3(40, 720, 0), 18, vec3(0.8, 0.6, 0.3))
     when walk.armor > 0 {
@@ -369,6 +406,10 @@ def draw(float time) {
     }
     raylib.words("shots", vec3(1010, 720, 0), 18, vec3(0.8, 0.6, 0.3))
     raylib.number(gun.left_of(gun.holds), vec3(1010, 740, 0), 40, vec3(1, 0.75, 0.3))
+    when water.deep == water.eyes {
+        raylib.words("air", vec3(400, 720, 0), 18, vec3(0.8, 0.6, 0.3))
+        raylib.box(vec3(400, 748, 0), 160 * water.air / water.breath, 16, vec3(0.5, 0.75, 1))
+    }
     when walk.keys has bit(1) { raylib.circle(vec3(280, 760, 0), 12, vec3(0.75, 0.8, 0.9)) }
     when walk.keys has bit(2) { raylib.circle(vec3(315, 760, 0), 12, vec3(1, 0.8, 0.2)) }
     when movers.locked_now == 1 { raylib.words_around("you need the silver key", vec3(640, 300, 0), 28, vec3(0.8, 0.85, 0.95)) }

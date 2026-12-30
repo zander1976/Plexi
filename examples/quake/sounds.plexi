@@ -23,6 +23,7 @@ constant you_die     = 52
 constant you_jump    = 53
 constant you_land    = 54
 constant sends       = 55
+constant in_water    = 56                         // five, in the order of what `water` says
 
 layout clip {
     int from
@@ -32,7 +33,7 @@ layout clip {
 }
 
 memory {
-    clips = room for 60 clip
+    clips = room for 80 clip
     heard = room for 12000000 byte          // all of them, behind each other
     said  = int                             // how many were played. For the tests
 }
@@ -119,6 +120,11 @@ def start() {
     add_clip("sound/player/plyrjmp8.wav")
     add_clip("sound/player/land.wav")
     add_clip("sound/misc/r_tele1.wav")
+    add_clip("sound/player/inh2o.wav")
+    add_clip("sound/misc/outwater.wav")
+    add_clip("sound/player/gasp1.wav")
+    add_clip("sound/player/lburn1.wav")
+    add_clip("sound/player/drown1.wav")
 }
 
 def play(int which, float loud) {
@@ -149,6 +155,7 @@ def go() {
         here = (level.models.m.low + level.models.m.high) * 0.5 + it.now
         starts = it.turned == 1
         choose {
+            when it.kind == movers.is_train { }
             when it.kind == movers.is_door and starts { play_at(door_goes, here) }
             when it.kind == movers.is_door { play_at(door_stops, here) }
             when it.kind == movers.is_lift and starts { play_at(lift_goes, here) }
@@ -161,6 +168,7 @@ def go() {
     when walk.says == 2 { play(you_die, 0.8) }
     when walk.says == 3 { play(you_jump, 0.5) }
     when walk.says == 4 { play(you_land, 0.4) }
-    when triggers.is_sent { play(sends, 0.7) }
+    when water.says > 0 { play(in_water + water.says - 1, 0.6) }
+    when triggers.sent_by >= 0 { play(sends, 0.7) }
     when movers.just_locked() { play(needs_key, 0.7) }
 }

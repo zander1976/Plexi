@@ -1,0 +1,77 @@
+// Water, slime and lava: how deep are you in it, and what does it do to you?
+
+constant dry   = 0
+constant feet  = 1
+constant waist = 2
+constant eyes  = 3
+
+constant splash = 1                         // what it `says`
+constant leaves = 2
+constant gasps  = 3
+constant burns  = 4
+constant drowns = 5
+
+constant breath = 12.0                      // so many seconds you can do without air
+
+memory {
+    deep      = int
+    kind      = int                         // level.is_water, is_slime or is_lava
+    air       = float
+    burned    = float                       // how long ago
+    hurts_you = int
+    says      = int
+}
+
+def begin() {
+    deep = dry
+    air = breath
+    burned = 0.0
+    hurts_you = 0
+    says = 0
+}
+
+// What is at this place? 0 when you can breathe there
+def wet_at(vec3 place) -> int {
+    here = ray.piece_at(place, vec3(0, 0, 1), 0, 0)
+    what = level.what_is(here.piece)
+    when not level.is_wet(what) { what = 0 }
+    return what
+}
+
+def go(float time) {
+    was = deep
+    old_air = air
+    says = 0
+    hurts_you = 0
+    deep = dry
+    when wet_at(walk.place + vec3(0, 0, -23)) != 0 {
+        kind = wet_at(walk.place + vec3(0, 0, -23))
+        deep = feet
+        when wet_at(walk.place + vec3(0, 0, 4)) != 0 { deep = waist }
+        when wet_at(walk.place + vec3(0, 0, 22)) != 0 { deep = eyes }
+    }
+    when was == dry and deep != dry { says = splash }
+    when was != dry and deep == dry { says = leaves }
+    air = air - time
+    when deep < eyes {
+        air = breath
+        when old_air < breath - 3 { says = gasps }
+    }
+    when air < 0 {                                          // once in a second, until you come up
+        air = 1.0
+        hurts_you = 8
+        says = drowns
+    }
+    burned = burned + time
+    pause = 1.0
+    harm = 4
+    when kind == level.is_lava {
+        pause = 0.2
+        harm = 10
+    }
+    when deep != dry and kind != level.is_water and burned > pause {
+        burned = 0
+        hurts_you = harm * deep
+        says = burns
+    }
+}

@@ -10,11 +10,13 @@
 //   level     makes groups of what is in there
 //   ray       from here, that way: what is in between? For seeing
 //   walk      walking, falling and stairs
-//   movers    doors, lifts and buttons
+//   water     how deep you are in it, and what it does
+//   movers    doors, lifts, buttons and trains
 //   triggers  who calls whom
 //   monsters  what they do, all at once
 //   gun       yours, and everything that flies
 //   items     what lies around for you
+//   lamps     lights that flicker, and lights that go on and off
 //   sounds    what you hear
 //   models    the triangles they are made of
 //   sight     every dot asks a ray for its color
@@ -51,7 +53,9 @@ def go_to(int number) {
     level.open(number)
     movers.begin()
     triggers.begin()
+    lamps.begin()
     walk.begin()
+    water.begin()
     monsters.begin()
     gun.begin()
     items.begin()
@@ -72,7 +76,9 @@ def update(float dt) {
         triggers.go()
         movers.go(step)
         level.shift_models()
+        lamps.go()
         items.go()
+        water.go(step)
         walk.go(step)
         gun.go(step)
         monsters.go(step)

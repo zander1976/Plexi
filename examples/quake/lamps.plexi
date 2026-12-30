@@ -1,0 +1,63 @@
+// Lights that flicker, pulse and go out. Every wall knows which lamp shines on it, and here is how bright each lamp is now.
+// A lamp is one number, so a room full of walls goes dark because one number changed.
+
+constant can_switch = 32                    // from here on a lamp is on or off, and whoever is called can change that
+constant beat = 52
+
+// Ten letters in a second: a is dark, m is as light as it was made, z is twice that. A space: begin again
+table beats of byte {
+    "m                                                   "
+    "mmnmmommommnonmmonqnmmo                             "
+    "abcdefghijklmnopqrstuvwxyzyxwvutsrqponmlkjihgfedcba "
+    "mmmmmaaaaammmmmaaaaaabcdefgabcdefg                  "
+    "mamamamamama                                        "
+    "jklmnopqrstuvwxyzyxwvutsrqponmlkj                   "
+    "nmonqnmomnmomomno                                   "
+    "mmmaaaabcdefgmmmmaaaammmaamm                        "
+    "mmmaaammmaaammmabcdefaaaammmmabcdefmmmaaaa          "
+    "aaaaaaaazzzzzzzz                                    "
+    "mmamammmmammamamaaamammma                           "
+    "abcdefghijklmnopqrrqponmlkjihgfedcba                "
+}
+
+memory {
+    shines = 64 float                       // 1 is as light as it was made
+    is_off = 64 bool
+}
+
+def letter_at(int lamp, int moment) -> int {
+    row = lamp * beat
+    long = 0
+    count i below beat {
+        at = row + i
+        when beats.at != " " { long = long + 1 }
+    }
+    at = row + rest(moment, long)
+    return as_int(beats.at)
+}
+
+def begin() {
+    each is_off as me at i {
+        starts_off = false
+        in order level.facts as f where lamp == i { when i >= can_switch and f.flags has bit(0) { starts_off = true } }
+        me = starts_off
+    }
+}
+
+def is_switched(int which) -> bool {
+    found = false
+    when which >= can_switch and count(triggers.calls) > 0 {
+        in order level.facts as f where lamp == which { when triggers.is_called_now(f) { found = true } }
+    }
+    return found
+}
+
+def go() {
+    each is_off as me at i { when is_switched(i) { me = not me } }
+    each shines as me at i {
+        letter = 109
+        when i < count(beats) / beat { letter = letter_at(i, main.ticks / 7) }
+        when is_off.i { letter = 97 }
+        me = as_float(letter - 97) * 22 / 256
+    }
+}

@@ -1,9 +1,11 @@
-// Doors, lifts and buttons. All three are a piece of the level that is in one of two places, or on its way.
+// Doors, lifts, buttons and trains. All of them are a piece of the level that is in one of two places, or on its way.
+// A train then takes the next two places, and never stops.
 // Each one looks for itself if somebody is near, or if somebody called its name.
 
 constant is_door   = 0
 constant is_lift   = 1
 constant is_button = 2
+constant is_train  = 3
 
 constant shut    = 0
 constant opening = 1
@@ -32,6 +34,7 @@ layout mover {
     bool  fires                             // a button that was just pressed in
     int   turned                            // in this step: 1 it went off, 2 it is there
     int   key                               // 0: no key needed. 1 is silver, 2 is gold
+    int   goes_to                           // a train: the fact about the corner where it goes
 }
 
 memory {
@@ -52,6 +55,16 @@ def or_else(float n, float usual) -> float {
     when n == 0 { out = usual }
     return out
 }
+
+// A path is made of corners, and each one calls the next. -1: this was the last one
+def next_corner(fact it) -> int {
+    found = -1
+    in order level.facts as f at i { when found < 0 and level.is_called(f, "path_corner") and level.wants_you(it, f) { found = i } }
+    return found
+}
+
+// A train is made somewhere, and its lowest corner goes to the corner of the path
+def place_at(int corner, int model) -> vec3 { return level.facts.corner.place - level.models.model.low }
 
 def begin() {
     clear movers
@@ -100,6 +113,17 @@ def begin() {
                 new.speed = or_else(f.speed, 40)
                 new.wait = or_else(f.wait, 1)
                 new.by_hand = true
+            }
+            when level.is_called(f, "func_train") {
+                new.kind = is_train
+                new.goes_to = next_corner(f)
+                new.speed = or_else(f.speed, 100)
+                is_one = new.goes_to >= 0
+                when is_one {
+                    new.first = place_at(new.goes_to, n)
+                    new.second = new.first
+                    when f.known_long == 0 { new.state = opening }
+                }
             }
             otherwise { is_one = false }
         }
@@ -193,12 +217,23 @@ def go(float time) {
         pressed = false
         // Something is in the way, so go back
         when is_blocked and me.state == closing { doing = opening }
-        when is_blocked and me.state == opening { doing = closing }
+        when is_blocked and me.state == opening and me.kind != is_train { doing = closing }
         when me.state == shut and asked { doing = opening }
         when me.state == closing and asked and not is_blocked { doing = opening }
-        when me.state == open {
+        when me.state == open and me.kind != is_train {
             when asked { rests = me.wait }
             when me.wait >= 0 and rests <= 0 and not asked { doing = closing }
+        }
+        when me.kind == is_train and me.state == open and me.wait >= 0 and rests <= 0 {
+            c = me.goes_to
+            corner = next_corner(level.facts.c)
+            when corner >= 0 {
+                doing = opening
+                goes_to = corner
+                first = me.second
+                second = place_at(corner, me.model)
+                wait = level.facts.corner.wait
+            }
         }
         goal = me.now
         when doing == opening { goal = me.second }
@@ -209,9 +244,10 @@ def go(float time) {
         when far > 0 {
             long = me.speed * time
             when long > far { long = far }
+            when is_blocked and me.kind == is_train { long = 0 }        // it waits for you
             next = me.now + apart / far * long
         }
-        when far <= me.speed * time {
+        when far <= me.speed * time and not (is_blocked and me.kind == is_train) {
             when doing == opening {
                 doing = open
                 rests = me.wait

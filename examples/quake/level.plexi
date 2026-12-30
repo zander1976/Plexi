@@ -3,6 +3,9 @@
 
 constant is_air   = -1
 constant is_solid = -2
+constant is_water = -3
+constant is_slime = -4
+constant is_lava  = -5
 constant is_sky   = -6
 
 constant not_on_normal = bit(9)             // there are levels for beginners and for heroes. This is the one in the middle
@@ -38,6 +41,8 @@ layout wall {
     int   v_low
     int   light_wide
     int   light_high
+    int   lamp                              // see `lamps`
+    int   lamp_too                          // or -1. Its light lies right behind the first one
 }
 layout side {                               // of a wall. Inside is where along(place, inside) >= from
     vec3  inside
@@ -76,6 +81,7 @@ layout fact {                               // something that stands in the leve
     float needs                             // how many times, for a counter
     float harm
     int   flags
+    int   lamp                              // 0: a plain one
     int   target                            // who should do something, if this one does
     int   target_long
     int   known_as                          // and this is what others call it
@@ -126,6 +132,7 @@ def dot_at(int at) -> int { return as_int(dots.at) }
 def darker_at(int at) -> int { return as_int(darker.at) }
 def glow_at(int at) -> float { return as_float(as_int(lights.at)) }
 def what_is(int piece) -> int { return pieces.piece }
+def is_wet(int what) -> bool { return what <= is_water and what >= is_lava }
 
 // Screens of 1996 were set lighter by hand, and these colors were made for that
 def bright(int color) -> float {
@@ -247,7 +254,10 @@ def open_walls(int base, level_head head) {
         made.light_wide = -down(-u_most / 16) - made.u_low / 16 + 1
         made.light_high = -down(-v_most / 16) - made.v_low / 16 + 1
         made.light = it.light
-        when it.style == 255 { made.light = -1 }
+        made.lamp = it.lamp
+        made.lamp_too = it.lamp_too
+        when it.lamp == 255 { made.light = -1 }
+        when it.lamp_too == 255 { made.lamp_too = -1 }
         add made to walls
     }
 }
@@ -331,6 +341,7 @@ def learn() {
         when is_key("health") { new.life = number }
         when is_key("count") { new.needs = number }
         when is_key("dmg") { new.harm = number }
+        when is_key("style") { new.lamp = as_int(number) }
         when is_key("spawnflags") { new.flags = as_int(number) }
         otherwise { }
     }

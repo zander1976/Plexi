@@ -36,11 +36,13 @@ table goods of good {
 layout item {
     int  what
     vec3 place
+    int  fact                               // what the file says about it
 }
 
 memory {
     all   = room for 400 item
     taken = room for 20 int                 // in this step
+    taken_from = room for 20 int            // and the facts that belong to them
 }
 
 def what_is(fact f) -> int {
@@ -85,8 +87,9 @@ def middle_of(item it) -> vec3 {
 def begin() {
     clear all
     clear taken
-    in order level.facts as f {
-        new = item(what_is(f), f.place)
+    clear taken_from
+    in order level.facts as f at i {
+        new = item(what_is(f), f.place, i)
         when new.what != nothing {
             floor = ray.look(middle_of(new) + vec3(0, 0, 8), vec3(0, 0, -256))      // it was put down from a little higher
             when floor.far < 1 { new.place.z = new.place.z + 8 - 256 * floor.far }
@@ -106,12 +109,14 @@ def is_wanted(good g) -> bool {
 
 def go() {
     clear taken
+    clear taken_from
     in order all as it at i {
         w = it.what
         apart = middle_of(it) - walk.place
         when apart.x > -32 and apart.x < 32 and apart.y > -32 and apart.y < 32 and apart.z > -80 and apart.z < 32 and walk.life > 0 and count(taken) < 20 {
             when is_wanted(goods.w) {
                 add w to taken
+                add it.fact to taken_from               // a key can open something far away
                 all.i.what = nothing
             }
         }

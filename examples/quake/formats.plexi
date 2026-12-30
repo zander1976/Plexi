@@ -81,8 +81,9 @@ file layout wall_in_file {
     int    first
     short  edges
     short  info
-    byte   style                            // 255: no light
-    skip   3
+    byte   lamp                             // which lamp shines on it. 255: none
+    byte   lamp_too
+    skip   2
     int    light
 }
 file layout edge_in_file {

@@ -77,7 +77,7 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 
 ## What it cannot do yet
 
-- `named by` is true, but it looks at everyone to find the one with that name. `near by` and `touching` do have a search with squares. For `near by` that is only inside `each`, for memory of the same file.
+- `named by` has a table only for memory of the same file, and only where memory may change: not inside `each`, not in a function that gives something back, and not for `remove`. There it still looks at everyone. `near by` has its squares only inside `each`, also for memory of the same file.
 - `save everything` makes a file that both can read, but this one only loads a file of exactly the same program. Python also takes one where fields were added or are gone.
 - No live editing, no tape and no reports: those are made of what Python writes.
 - `in order ... nearest` inside `each`, and a wrong program where a file announces something outside its turn, which it does not notice.

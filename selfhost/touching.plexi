@@ -417,3 +417,124 @@ def add_touching() {
         when many > 0 { read_the_rest(begin) }
     }
 }
+
+// Who is called what. For each memory that is made with: named by kind and number, a table puts behind the source who has which name,
+// like python/compiler/names.c does: each row is on a chain with the rows whose name falls in the same bucket, in the order of the rows.
+// So whoever walks the chain and still asks each one its name finds the same ones, in the same order, as who looks at every row.
+// Rows that are added only go on the end of their chain. Whatever else changes a name says the table is old, and it is made again
+// the next time somebody asks. selfhost/compile.plexi says when.
+def write_names(int line, int most, int first, int second, int third) {
+    put_row("memory {")
+    put_row("named_heads_@ = room for ^ int")
+    put_row("named_tails_@ = room for ^ int")
+    put_row("named_next_@ = room for ^ int")
+    put_row("named_seen_@ = int")
+    put_row("named_fresh_@ = bool")
+    put_row("}")
+    put_row("def named_mix_@(int %a, int %b, int %c) -> int {")
+    put_row("%n = count(named_heads_@)")
+    put_row("%x = rest(%a, %n)")
+    put_row("%x = rest(%x * 31 + rest(%b, %n), %n)")
+    put_row("%x = rest(%x * 31 + rest(%c, %n), %n)")
+    put_row("when %x < 0 { %x = %x + %n }")
+    put_row("return %x }")
+    put_row("def named_ready_@() {")
+    put_row("when not named_fresh_@ or count(@) < named_seen_@ {")
+    put_row("clear named_heads_@")
+    put_row("clear named_tails_@")
+    put_row("clear named_next_@")
+    put_row("count %k below ^ {")
+    put_row("add -1 to named_heads_@")
+    put_row("add -1 to named_tails_@")
+    put_row("}")
+    put_row("named_seen_@ = 0")
+    put_row("named_fresh_@ = true")
+    put_row("}")
+    put_row("%many = count(@)")
+    put_row("repeat until named_seen_@ >= %many {")
+    put_row("%at = named_seen_@")
+    put_row("%it = @.%at")
+    put("%h = named_mix_@(%it.")
+    put_token(first)
+    put(", ")
+    choose {
+        when second >= 0 {
+            put("%it.")
+            put_token(second)
+        }
+        otherwise { put("0") }
+    }
+    put(", ")
+    choose {
+        when third >= 0 {
+            put("%it.")
+            put_token(third)
+        }
+        otherwise { put("0") }
+    }
+    put_row(")")
+    put_row("add -1 to named_next_@")
+    put_row("%last = named_tails_@.%h")
+    put_row("choose {")
+    put_row("when %last < 0 { named_heads_@.%h = %at }")
+    put_row("otherwise { named_next_@.%last = %at }")
+    put_row("}")
+    put_row("named_tails_@.%h = %at")
+    put_row("named_seen_@ = %at + 1")
+    put_row("}")
+    put_row("}")
+    put_row("def named_first_@(int %a, int %b, int %c) -> int {")         // the first row that may have this name, or count if there is none
+    put_row("%h = named_mix_@(%a, %b, %c)")
+    put_row("%row = named_heads_@.%h")
+    put_row("when %row < 0 { %row = count(@) }")
+    put_row("return %row }")
+    put_row("def named_after_@(int %row) -> int {")
+    put_row("%next = named_next_@.%row")
+    put_row("when %next < 0 { %next = count(@) }")
+    put_row("return %next }")
+}
+
+def add_names() {
+    file = -1
+    line = 0
+    many = 0
+    begin = count(source)
+    last = count(tokens) - 1
+    when now.state != failed and count(bad_shape) == 0 {
+        count i below last {
+            when tokens.i.kind == kind_newline or is_token(i, "{") { line = i + 1 }
+            when is_token(i, "file") and is_name_token(i + 1) and i == line { file = i + 1 }
+            most = line + 2
+            when is_token(most, "room") { most = most + 2 }
+            after_most = most + 1
+            is_many = false
+            when is_token(i, "named") and is_token(i + 1, "by") and is_token(line + 1, "=") and after_most < last {
+                is_many = (tokens.most.kind == kind_int or tokens.most.kind == kind_name and is_name_token(after_most)) and not is_token(line + 2, "inbox")
+            }
+            when is_many {
+                many = many + 1
+                first = i + 2
+                second = -1
+                third = -1
+                when is_token(first + 1, "and") { second = first + 2 }
+                when second >= 0 { when is_token(second + 1, "and") { third = second + 2 } }
+                clear unfolded
+                put_row("")
+                put("file ")
+                choose {
+                    when file < 0 { put_row("main") }
+                    otherwise {
+                        put_token(file)
+                        put_row("")
+                    }
+                }
+                write_names(line, most, first, second, third)
+                put_for(line, 0, 0, most, 0)
+            }
+        }
+        when many > 0 {
+            has_names = true
+            read_the_rest(begin)
+        }
+    }
+}

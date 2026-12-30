@@ -29,7 +29,7 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [x] 13g. And for `together`: files that run at the same moment
 - [x] 13h. Our own compiler finds who touches whom on all cores, and builds `pong` and `crates` too
 - [x] 13i. `near by` finds things faster there too, with squares
-- [ ] 13j. And `named by`. Now it looks at everyone
+- [x] 13j. And `named by`: a table of names, written in Plexi behind the source (selfhost/touching.plexi), so C, WebAssembly and the slow machine all have it. Same answers, in the same order. 3,000 cars, a million finds and changes by name: 2.3 s before, 0.09 s now in C; 182 million steps before, 17 million now in the slow machine (3,000 of them)
 - [ ] 14b. Our own formats, that go from disk to memory without reading them one by one
 - [x] 14c. Plexi in an editor: `./plexi server`, and an extension for Zed. The whole language, because it asks the compiler
 - [ ] 15. Save, and it runs: only compile the function that changed, to our language in the middle, and let the slow machine take over at once

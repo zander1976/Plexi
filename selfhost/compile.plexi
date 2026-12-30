@@ -316,6 +316,13 @@ memory {
     meetings  = room for 500 meeting
     uses      = room for 60000 use
     in_squares = room for 200 int           // memory that has its squares, for who looks for the nearest in this each
+    has_names = bool                        // selfhost/touching.plexi wrote a table of names for some memory
+    row_begun = int                         // where in out the row begins that is being written
+    row_named = int                         // 1 + the first memory with names that this row says, or 0
+    names_open = int                        // in how many each this row is
+    names_late = room for 200 int           // whose names changed in an each: that the table is old is said behind it
+    names_kept = room for 8 int             // the names a find looks for, worked out before it begins
+    names_skip = int                        // and where the line goes on behind them. 0: they are not worked out before
     turns     = room for 200 int            // the functions that run together
     ways      = room for 5000 way_to_run
     awkwards  = room for 1000 awkward
@@ -372,7 +379,151 @@ def say_label(int number) {
     say_number(number)
 }
 
-def end_row() { add newline to out }
+def end_row() {
+    add newline to out
+    when has_names { look_at_row() }
+}
+
+// Did this row change a name in memory that has a table of names? Then that table is old now. Inside each it is said when the each is done
+def look_at_row() {
+    end = count(out) - 1
+    at = less_of(row_begun, end)
+    repeat until at >= end or out.at != " " { at = at + 1 }
+    when at < end and out.at == "%" {
+        repeat until at >= end or out.at == "=" { at = at + 1 }
+        at = at + 2
+    }
+    begin = at
+    repeat until at >= end or out.at == " " { at = at + 1 }
+    wide = at - begin
+    at = at + 1
+    choose {
+        when is_out(begin, wide, "each") { names_open = names_open + 1 }
+        when is_out(begin, wide, "done") {
+            names_open = names_open - 1
+            when names_open <= 0 {
+                names_open = 0
+                in order names_late as one { names_are_old(one) }
+                clear names_late
+            }
+        }
+        when row_named > 0 {
+            g = row_named - 1
+            is_change = is_out(begin, wide, "setcount") or is_out(begin, wide, "reset") or is_out(begin, wide, "addtext") or is_out(begin, wide, "load") or is_out(begin, wide, "outside") or is_out(begin, wide, "copy") or is_out(begin, wide, "mail")
+            when is_out(begin, wide, "put") or is_out(begin, wide, "spill") {
+                length = groups.g.length
+                behind = at + length
+                when behind < end { when part(out, at, length) == part(source, groups.g.start, length) and out.behind == "." {
+                    n = behind + 1
+                    count k below groups.g.names {
+                        i = groups.g.names_first + k
+                        size = names_by.i.length
+                        last = n + size
+                        when last <= end { when part(out, n, size) == part(source, names_by.i.start, size) and (out.last == " " or out.last == ".") { is_change = true } }
+                    }
+                } }
+            }
+            when is_change { choose {
+                when names_open > 0 {
+                    is_new = true
+                    in order names_late as one { when one == g { is_new = false } }
+                    when is_new { add g to names_late }
+                }
+                otherwise { names_are_old(g) }
+            } }
+        }
+        otherwise { }
+    }
+    row_named = 0
+    row_begun = count(out)
+}
+
+def is_out(int begin, int wide, text word) -> bool { return part(out, begin, wide) == word }
+
+//     put named_fresh_orcs 0 0
+def names_are_old(int g) {
+    f = names_table(g)
+    when f >= 0 {
+        add "    put " to out
+        add part(source, groups.f.start, groups.f.length) to out
+        add " 0 0" to out
+        add newline to out
+    }
+}
+
+// Where it says whether the table of names of this memory is new. -1: it has none
+def names_table(int g) -> int {
+    found = -1
+    in order groups as one at i where one.file == groups.g.file and one.short_length == groups.g.short_length + 12 {
+        when part(source, one.short, 12) == "named_fresh_" and same(one.short + 12, one.short_length - 12, groups.g.short, groups.g.short_length) { found = i }
+    }
+    return found
+}
+
+// May this function walk the table of names, instead of looking at every row? Only who may change memory can make it new first,
+// and only the file that owns it. Who asks from another file sees it as it was
+def walks_names(int g) -> bool {
+    found = false
+    f = my.function
+    when g >= 0 and has_names { when groups.g.names > 0 and not groups.g.is_single and groups.g.file == my.file {
+        found = my.each_group < 0 and my.mode != in_past and functions.f.returns == type_none and names_table(g) >= 0
+    } }
+    return found
+}
+
+// The names that are asked for, before the rows are looked at: %5 %6. This leaves my.at where it was
+def names_before(int g, int start, int length) {
+    back = my.at
+    clear names_kept
+    count k below groups.g.names {
+        when k > 0 and not is_here(",") { wrong("the name of these is longer") }
+        forward()
+        hidden = hidden_name(start, length)
+        expression()
+        hidden = hidden_name
+        fit(0, type_int)
+        keep_value(0)
+        add my.steps to names_kept
+    }
+    names_skip = my.at
+    my.at = back
+}
+
+//     call named_ready_orcs        and then      %row = call named_first_orcs %5 %6 0
+def first_named(int g, int row) {
+    find_touch("named_ready_", g)
+    f = my.touch
+    say("    call ")
+    say_part(functions.f.start, functions.f.length)
+    end_row()
+    find_touch("named_first_", g)
+    f = my.touch
+    say_register(row)
+    say("call ")
+    say_part(functions.f.start, functions.f.length)
+    count k below 3 {
+        choose {
+            when k < count(names_kept) {
+                say(" %")
+                say_number(names_kept.k)
+            }
+            otherwise { say(" 0") }
+        }
+    }
+    end_row()
+}
+
+//     %row = call named_after_orcs %row
+def next_named(int g, int row) {
+    find_touch("named_after_", g)
+    f = my.touch
+    say_register(row)
+    say("call ")
+    say_part(functions.f.start, functions.f.length)
+    say(" %")
+    say_number(row)
+    end_row()
+}
 
 def begin_row() { say("    ") }
 
@@ -675,6 +826,7 @@ def note_use(int g, bool is_change) {
 
 // What it is called. And if the function that is being written runs together with others, it may need how it was
 def say_group(int g) {
+    when row_named == 0 and groups.g.names > 0 { row_named = g + 1 }
     say_part(groups.g.start, groups.g.length)
     when groups.g.has_past and (my.mode == in_past or my.mode == in_turn and groups.g.file != my.file) { say("_past_") }
     note_use(g, false)
@@ -2486,6 +2638,24 @@ def ask_named(int g, int start, int length, int after) {
         many = groups.g.names
         first = groups.g.names_first
         when many == 0 { wrong("first say what the name of a thing in this memory is, where it is made: named by number") }
+        when names_skip > 0 {                   // they are worked out already
+            count k below many {
+                my.steps = my.steps + 1
+                say_register(my.steps)
+                say("eq ")
+                say_part(start, length)
+                n = first + k
+                say(".")
+                say_part(names_by.n.start, names_by.n.length)
+                say(" %")
+                say_number(names_kept.k)
+                end_row()
+                jump_unless(my.steps, after)
+            }
+            my.at = names_skip
+            names_skip = 0
+            many = 0
+        }
         count k below many {
             when k > 0 and not is_here(",") { wrong("the name of these is longer") }
             forward()
@@ -2771,12 +2941,27 @@ def assign_all() {
     row = all.d.row
     fresh = count(news) + 1
     add kept_new(fresh, g) to news
-    say_register(row)
-    say("each ")
-    say_group(g)
-    say(" ")
-    say_label(all.d.end)
-    end_row()
+    is_walk = false
+    when question >= 0 { when is_word_at(question, "named") { is_walk = walks_names(g) } }
+    choose {
+        when is_walk {                          // only those that may have this name, one after the other
+            back = my.at
+            my.at = question
+            names_before(g, all.d.start, all.d.length)
+            my.at = back
+            first_named(g, row)
+            put_label(all.d.top)
+            rows_left(row, g, "unless", all.d.end)
+        }
+        otherwise {
+            say_register(row)
+            say("each ")
+            say_group(g)
+            say(" ")
+            say_label(all.d.end)
+            end_row()
+        }
+    }
     get_row(all.d.start, all.d.length, g, row)
     begin = my.at
     when question >= 0 {                        // first the question, because maybe there is no answer for the others
@@ -2817,37 +3002,69 @@ def assign_all() {
         say_aim(k)
         end_row()
     }
-    say("    done ")
-    say_label(all.d.end)
-    end_row()
+    choose {
+        when is_walk {
+            next_named(g, row)
+            go(all.d.top)
+            put_label(all.d.end)
+        }
+        otherwise {
+            say("    done ")
+            say_label(all.d.end)
+            end_row()
+        }
+    }
     end_rows()
-    new_labels(1)
+    choose {
+        when is_walk { new_labels(2) }
+        otherwise { new_labels(1) }
+    }
     my.steps = my.steps + 2
-    say_register(my.steps - 1)
-    say("each ")
-    say_group(g)
-    say(" ")
-    say_label(my.labels)
-    end_row()
+    again = my.steps - 1
+    value = my.steps
+    choose {
+        when is_walk {
+            first_named(g, again)
+            put_label(my.labels - 1)
+            rows_left(again, g, "unless", my.labels)
+        }
+        otherwise {
+            say_register(again)
+            say("each ")
+            say_group(g)
+            say(" ")
+            say_label(my.labels)
+            end_row()
+        }
+    }
     count k below width(aim.type) {
-        say_register(my.steps)
+        say_register(value)
         say("get ")
         say_new(fresh)
         say_aim(k)
         say(" %")
-        say_number(my.steps - 1)
+        say_number(again)
         end_row()
         say("    put ")
         say_memory(g, k, aim.field, aim.field_length, aim.type)
         say(" %")
-        say_number(my.steps - 1)
+        say_number(again)
         say(" %")
-        say_number(my.steps)
+        say_number(value)
         end_row()
     }
-    say("    done ")
-    say_label(my.labels)
-    end_row()
+    choose {
+        when is_walk {
+            next_named(g, again)
+            go(my.labels - 1)
+            put_label(my.labels)
+        }
+        otherwise {
+            say("    done ")
+            say_label(my.labels)
+            end_row()
+        }
+    }
 }
 
 // Number k of what is being set, in one row: .speed.x
@@ -2947,12 +3164,22 @@ def begin_find() {
     my.steps = best
     nearest = -1
     when my.each_group >= 0 and g >= 0 { when is_ready(g) { nearest = nearest_behind(my.at) } }
-    say_register(row)
+    is_walk = false
+    when nearest < 0 and is_here("named") { is_walk = walks_names(g) }
     choose {
-        when nearest >= 0 { say("mov -1") }
-        otherwise { say("mov 0") }
+        when is_walk {
+            names_before(g, tokens.item.start, tokens.item.length)
+            first_named(g, row)
+        }
+        otherwise {
+            say_register(row)
+            choose {
+                when nearest >= 0 { say("mov -1") }
+                otherwise { say("mov 0") }
+            }
+            end_row()
+        }
     }
-    end_row()
     say_register(found)
     say("mov -1")
     end_row()
@@ -3050,7 +3277,10 @@ def begin_find() {
             jump_if(my.steps, top)
         }
         otherwise {
-            one_more(row)
+            choose {
+                when is_walk { next_named(g, row) }
+                otherwise { one_more(row) }
+            }
             rows_left(row, g, "if", top)
         }
     }
@@ -6275,6 +6505,7 @@ def compile(text from, text into) {
     add_rates()
     add_picks()
     add_touching()
+    add_names()
     add_clock()
     when count(bad_shape) > 0 {
         add part(bad_shape, 0, count(bad_shape)) to complaint

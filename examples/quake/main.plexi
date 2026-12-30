@@ -2,7 +2,7 @@
 //
 // First: sh examples/quake/get.sh
 // Arrows or WASD to walk and turn, Q and E to step aside, T and G to look up and down, space to jump, F or the mouse to shoot, 1 to 6 for
-// another gun, N for the next level. B lets a bot play.
+// another gun and 7 for the axe, N for the next level. B lets a bot play.
 //
 //   main      the clock, and what you press
 //   formats   how those files look
@@ -36,6 +36,7 @@ memory {
     ticks   = int
     which   = int
     alive   = int
+    lives   = int
     score   = int                       // which wall is in the middle of the screen. For the tests
 }
 
@@ -78,7 +79,7 @@ def update(float dt) {
         ticks = ticks + 1
         when bot.is_on {
             bot.go(step)
-            walk.steer(bot.head, bot.jumps, bot.whom, bot.best_gun())
+            walk.steer(bot.head, bot.jumps, bot.shoots(), bot.aim(), bot.best_gun())
         }
         triggers.go()
         level.forget()
@@ -93,6 +94,9 @@ def update(float dt) {
         sounds.go()
         waiting = waiting - step
     }
+    // Who dies begins the level again. A bot may stay in it as long as it finds something to do, because it learns from what went wrong
+    when bot.is_on and bot.is_lost() or not bot.is_on and walk.lives != lives { go_to(which) }
+    lives = walk.lives
     alive = 0
     in order monsters.all as it where life > 0 { alive = alive + 1 }
     when triggers.is_done {

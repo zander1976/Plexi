@@ -68,6 +68,13 @@ def next_corner(fact it) -> int {
 // A train is made somewhere, and its lowest corner goes to the corner of the path
 def place_at(int corner, int model) -> vec3 { return level.facts.corner.place - level.models.model.low }
 
+// Did somebody shoot at this button in the step before?
+def was_shot(mover it) -> bool {
+    found = false
+    when it.kind == is_button and not it.by_hand { in order gun.knocks as k { when k == it.model { found = true } } }
+    return found
+}
+
 def begin() {
     clear movers
     in order level.facts as f at i where f.model > 0 {
@@ -114,7 +121,7 @@ def begin() {
                 new.second = way * (long - or_else(f.lip, 4))
                 new.speed = or_else(f.speed, 40)
                 new.wait = or_else(f.wait, 1)
-                new.by_hand = true
+                new.by_hand = f.life == 0           // this one you have to shoot
             }
             when level.is_called(f, "func_train") {
                 new.kind = is_train
@@ -217,7 +224,7 @@ def is_asked(int which) -> bool {
             in order monsters.all as who where life > 0 and does == monsters.runs { when is_near(it, who.place) { found = true } }
         }
         f = it.fact
-        when triggers.is_called_now(level.facts.f) { found = true }
+        when triggers.is_called_now(level.facts.f) or was_shot(it) { found = true }
     }
     return found
 }

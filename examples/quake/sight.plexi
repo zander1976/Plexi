@@ -162,6 +162,7 @@ def cast(vec3 eye, vec3 ahead) {
         w = gun.weapons.held
         shape = w.shape
         frames = models.shapes.shape.frames
+        when held == gun.axe { frames = 5 }                     // it has two ways to swing, this is the first
         when gun.kick < w.pause and gun.shot > 0 { frame = 1 + as_int(gun.kick / w.pause * as_float(frames - 1)) }
         when frame >= frames { frame = 0 }
         add actor(w.shape, frame, eye - up * 1, ahead, -right, up, light_below(eye) + 20) to actors

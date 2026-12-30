@@ -31,7 +31,8 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 16. While it runs there, count what is slow. An AI or `evolve` looks at that, changes how things are packed and where they run, and only then machine code is made
 - [ ] 17. Know what you can see from where, and light that moves
 - [x] 18. A bot that plays a level of Quake from beginning to end: eight of the nine
-- [ ] 18b. When you die, the level begins again, as in Quake. Now you come back in the same one, and in level 8 that can be on the wrong side of a door
+- [x] 18b. When you die, the level begins again, as in Quake. A bot may stay in the same one while it finds something to do, and then it begins again too. Buttons that you have to shoot, and an axe for when nothing is left. The bot knows both
+- [ ] 18c. A bot that fights well enough for level 8. It does not step aside when somebody shoots
 - [ ] 19. Go back in time, for more players over a bad network
 - [ ] 20. Our language in the middle to CUDA. It needs a computer with an NVIDIA card to test it
 - [ ] 21. Neural networks: a bigger model than `examples/writer`, against PyTorch and MLX on the same computer

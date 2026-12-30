@@ -1,4 +1,4 @@
-// Six guns, and everything that flies. Whoever is hit asks for it: nobody writes in somebody else's memory.
+// Six guns, an axe, and everything that flies. Whoever is hit asks for it: nobody writes in somebody else's memory.
 
 constant shells  = 0
 constant nails   = 1
@@ -11,16 +11,19 @@ layout weapon {
     float pause                             // seconds between two shots
     int   pellets                           // these are there at once. 0: something flies
     float wide                              // how far the pellets go apart
+    int   harm                              // of each pellet
+    float reach                             // 0: as far as you can see
     int   flies                             // which of the flights
     float fast
 }
 table weapons of weapon {
-    single     = models.holds_single, shells, 1, 0.5, 6, 0.08, 0, 0
-    double     = models.holds_double, shells, 2, 0.7, 14, 0.2, 0, 0
-    nailer     = models.holds_nails, nails, 1, 0.1, 0, 0, nail, 1000
-    big_nailer = models.holds_big_nails, nails, 2, 0.1, 0, 0, big_nail, 1000
-    thrower    = models.holds_thrower, rockets, 1, 0.6, 0, 0, grenade, 600
-    launcher   = models.holds_launcher, rockets, 1, 0.8, 0, 0, rocket, 1000
+    single     = models.holds_single, shells, 1, 0.5, 6, 0.08, 4, 0, 0, 0
+    double     = models.holds_double, shells, 2, 0.7, 14, 0.2, 4, 0, 0, 0
+    nailer     = models.holds_nails, nails, 1, 0.1, 0, 0, 0, 0, nail, 1000
+    big_nailer = models.holds_big_nails, nails, 2, 0.1, 0, 0, 0, 0, big_nail, 1000
+    thrower    = models.holds_thrower, rockets, 1, 0.6, 0, 0, 0, 0, grenade, 600
+    launcher   = models.holds_launcher, rockets, 1, 0.8, 0, 0, 0, 0, rocket, 1000
+    axe        = models.holds_axe, shells, 0, 0.5, 1, 0, 20, 64, 0, 0       // for when nothing is left
 }
 
 layout flight {                             // something on its way
@@ -60,6 +63,7 @@ layout blast {
 
 memory {
     hits      = room for 400 struck
+    knocks    = room for 40 int             // these pieces of the level were hit, so a button can know
     flying    = room for 200 missile
     blasts    = room for 60 blast
     waits     = float                       // until you can shoot again
@@ -84,7 +88,7 @@ def left_of(int which) -> int {
 def can(int which) -> bool { return has(which) and left_of(which) >= weapons.which.uses }
 
 def arm() {                                 // what you begin with
-    owns = bit(single)
+    owns = bit(single) with bit(axe)
     holds = single
     ammo.0 = 25
     ammo.1 = 0
@@ -94,6 +98,7 @@ def arm() {                                 // what you begin with
 
 def begin() {
     clear hits
+    clear knocks
     clear flying
     clear blasts
     waits = 0.0
@@ -101,6 +106,8 @@ def begin() {
     is_loud = false
     hurts_you = 0
 }
+
+def knock(int model) { when model > 0 and count(knocks) < 40 { add model to knocks } }
 
 def harm_to(int whom) -> int {
     n = 0
@@ -146,7 +153,16 @@ def choose_gun() {
         }
     }
     when walk.asks_gun > 0 { when can(walk.asks_gun - 1) { holds = walk.asks_gun - 1 } }
-    when not can(holds) and waits <= 0 { count k below count(weapons) { when can(k) and k < thrower { holds = k } } }
+    when not can(holds) and waits <= 0 {
+        holds = axe
+        count k below thrower { when can(k) { holds = k } }
+    }
+}
+
+def or_far(float reach) -> float {
+    out = reach
+    when reach == 0 { out = 1000000 }
+    return out
 }
 
 def shoot() {
@@ -161,10 +177,15 @@ def shoot() {
     ahead = walk.ahead()
     right = space.way(space.across(ahead, vec3(0, 0, 1)))
     up = space.across(right, ahead)
+    far = or_far(w.reach)
     count k below w.pellets {
         way = ahead + right * ((luck(shot, k) - 0.5) * w.wide) + up * ((luck(shot, k + 100) - 0.5) * w.wide * 0.7)
-        who = who_is_there(eye, way, 1000000)
-        when who >= 0 and count(hits) < 400 { add struck(who, 4) to hits }
+        who = who_is_there(eye, way, far)
+        when who >= 0 and count(hits) < 400 { add struck(who, w.harm) to hits }
+        when who < 0 {
+            seen = ray.look_through_water(eye, way)
+            when seen.far < far { knock(seen.by) }
+        }
     }
     when w.pellets == 0 and count(flying) < 200 {
         n = w.flies
@@ -242,6 +263,10 @@ def fly(float time) {
                     when flights.n.harm > 0 and count(hits) < 400 { add struck(who, flights.n.harm) to hits }
                     flying.i.left = -1
                 }
+                when who < 0 {
+                    seen = ray.look_through_water(it.place, way)
+                    when seen.far < 1 { knock(seen.by) }
+                }
             }
             when is_at_you(it.place + way) {
                 hurts_you = hurts_you + flights.n.harm
@@ -279,6 +304,7 @@ def fly(float time) {
 
 def go(float time) {
     clear hits
+    clear knocks
     is_loud = false
     is_boom = false
     hurts_you = 0

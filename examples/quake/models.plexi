@@ -35,6 +35,7 @@ constant box_many_rockets = 37
 constant fire             = 38          // and five more, one for each moment of an explosion
 constant burns            = 44          // a torch on the wall, and the next one is a bigger flame
 constant flies_lava       = 46
+constant holds_axe        = 47
 
 layout shape {
     vec3 size                               // a byte times this, plus that, is a place
@@ -111,6 +112,7 @@ def start() {
     add_shape("progs/flame.mdl", 0)
     add_shape("progs/flame2.mdl", 0)
     add_shape("progs/lavaball.mdl", 0)
+    add_shape("progs/v_axe.mdl", 0)
 }
 
 def aside(skin_corner it, float half) -> float {                // the back of a skin is on the right half of its picture

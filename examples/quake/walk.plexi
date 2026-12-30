@@ -63,16 +63,16 @@ def ahead() -> vec3 {
 }
 
 // Somebody else has the buttons: go that way, whatever you look at
-def steer(vec3 head, bool jumps, int whom, int which_gun) {
+def steer(vec3 head, bool jumps, bool shoots, vec3 target, int which_gun) {
     turning = 0
     tilting = 0
-    fires = whom >= 0
+    fires = shoots
     asks_gun = which_gun
     swims = water.deep >= water.waist
-    when head.x != 0 or head.y != 0 { when whom < 0 { turn = monsters.turn_to(head) } }
+    when head.x != 0 or head.y != 0 { when not shoots { turn = monsters.turn_to(head) } }
     tilt = 0.0
-    when whom >= 0 {
-        to = monsters.all.whom.place + vec3(0, 0, 8) - eye()
+    when shoots {
+        to = target - eye()
         turn = monsters.turn_to(to)
         tilt = monsters.turn_to(vec3(flat_length(to), to.z, 0))
     }
@@ -109,6 +109,7 @@ def listen() {
     when raylib.is_pressed("4") { asks_gun = 4 }
     when raylib.is_pressed("5") { asks_gun = 5 }
     when raylib.is_pressed("6") { asks_gun = 6 }
+    when raylib.is_pressed("7") { asks_gun = 7 }
 }
 
 // The same as in ray, for something as big as a player. The walls in this tree are thicker, so the player is only a dot

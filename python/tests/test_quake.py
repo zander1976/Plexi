@@ -269,6 +269,24 @@ def is_named(int f, text what) -> bool { return part(names, facts.f.known_as, fa
 """)
         self.assertEqual(self.scores("alive * 10 + came", 5, 1000, 1900, 3500, 5000), [810, 160, 140, 120, 111])
 
+    def test_a_button_to_shoot(self):
+        """Stand right under it: nothing happens. One shot, and it goes in. With the axe too, but only from close by."""
+        self.begin_at(4)
+        self.change("main", "    ticks   = int\n", "    ticks   = int\n    pressed = int\n")
+        self.change("main", "        when bot.is_on {\n", """        walk.visit(vec3(-64, -640, HIGH))
+        walk.steer(vec3(0, 0, 0), false, SHOOTS and ticks > 100, vec3(-64, -640, 190), GUN)
+        when bot.is_on {
+""")
+        self.change("main", "    score = sight.middle\n", """    in order movers.movers as it where fact == 197 and state != movers.shut { pressed = 1 }
+    score = pressed
+""")
+        self.change("main", "        monsters.go(step)\n", "")
+        text = (self.home / "main.plexi").read_text()
+        for high, shoots, gun, wanted in ((140, "false", 1, 0), (140, "true", 1, 1), (140, "true", 7, 1), (90, "true", 1, 1), (90, "true", 7, 0)):
+            with self.subTest(high=high, shoots=shoots, gun=gun):
+                (self.home / "main.plexi").write_text(text.replace("HIGH", str(high)).replace("SHOOTS", shoots).replace("GUN", str(gun)))
+                self.assertEqual(int(self.run_it("button", 200)[0]), wanted)
+
     def test_things_to_take(self):
         """Stand on each thing, first when nothing is wrong with you and then when you need all of it."""
         self.change("main", "    ticks   = int\n", "    ticks   = int\n    frames = int\n    was = int\n    left_1 = int\n")
@@ -333,6 +351,7 @@ def is_named(int f, text what) -> bool { return part(names, facts.f.known_as, fa
 """)
         self.change("main", "    score = sight.middle\n", "    score = alive * 100000 + hurt\n")
         self.change("main", "    when triggers.is_done {\n", "    when triggers.is_done and frames < 0 {\n")         # stay here
+        self.change("main", " or not bot.is_on and walk.lives != lives {", " {")        # who dies goes on in the same level
         self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
         self.change("main", "    which = 0\n    gun.arm()\n    go_to(0)\n", "    which = 1\n    gun.arm()\n    go_to(1)\n")
 
@@ -364,7 +383,7 @@ def is_named(int f, text what) -> bool { return part(names, facts.f.known_as, fa
 
     def test_a_bot_finishes_levels(self):
         """It finds its own way: keys, buttons, lifts, water and jumps. If a door, a lift or a trigger stops working, it does not get there any more."""
-        plays = {0: 1, 1: 8, 2: 8, 3: 16, 4: 8, 5: 45, 6: 25, 7: 10}          # minutes of the game, at most. In 8 it dies in a hall that stays shut
+        plays = {0: 1, 1: 8, 2: 8, 3: 16, 4: 8, 5: 90, 6: 25, 7: 10}          # minutes of the game, at most. In 8 it dies in a hall that stays shut
         self.change("main", "    ticks   = int\n", "    ticks   = int\n    ends = int\n")
         self.change("main", "    sight.draw(as_float(ticks) * step)\n", "")
         self.change("main", "    when triggers.is_done {\n", "    when triggers.is_done and ends == 0 {\n        ends = ticks\n        bot.turn_on(false)\n    }\n    when false {\n")

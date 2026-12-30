@@ -42,7 +42,7 @@ memory {
     spots     = room for 60000 vec3         // the feet are 24 lower
     links     = room for 1080000 passage        // `ways` for each spot
     trials    = room for 1080000 trial
-    risks     = room for 60000 int          // how many ways from here go into the fire
+    risks     = room for 60000 int          // how many ways from here go into the fire, and one more without air
     slot      = 131072 int                   // which spot is around here? By the numbers of its place
     steps     = 60000 int                   // from each spot to what it wants
     steps_new = 60000 int
@@ -58,10 +58,13 @@ memory {
     plans     = int
     needs_plan = bool
     lives     = int
+    emptied   = int                         // how often there was nothing left to do in this level
     keys      = int
     head      = vec3                        // where to, in the world
     jumps     = bool
     whom      = int                         // it shoots at this one
+    aims      = bool                        // or at a button, and that is there
+    target    = vec3
 }
 
 def begin() {
@@ -71,7 +74,10 @@ def begin() {
     clear spots
     next = -1
     whom = -1
+    emptied = 0
 }
+
+def is_lost() -> bool { return emptied > 30 }
 
 def turn_on(bool on) {
     is_on = on
@@ -229,7 +235,9 @@ def add_spot(vec3 p) {
     s = -1 - spot_at(p)
     slot.s = count(spots)
     add p to spots
-    add 0 to risks
+    n = 0
+    when water.wet_at(p + vec3(0, 0, 22)) != 0 { n = 1 }           // no air here, so rather go where there is some
+    add n to risks
     count k below ways { add passage(-1, 0) to links }
 }
 
@@ -291,10 +299,34 @@ def is_in(goal_here g, vec3 p) -> bool {
     return p.x > g.low.x - 28 and p.x < g.high.x + 28 and p.y > g.low.y - 28 and p.y < g.high.y + 28 and p.z > g.low.z - 40 and p.z < g.high.z + 40
 }
 
+// A button that you have to shoot. From here it can
+def can_shoot(goal_here g, vec3 p) -> bool {
+    good = false
+    b = g.mover
+    when b >= 0 {
+        when movers.movers.b.kind == movers.is_button and not movers.movers.b.by_hand {
+            eye = p + vec3(0, 0, 22)
+            way = (g.low + g.high) * 0.5 - eye
+            far = 600.0
+            when best_of() == gun.axe { far = 56 }
+            when space.length(way) < far { good = ray.look_through_water(eye, way).by == movers.movers.b.model }
+        }
+    }
+    return good
+}
+
+// Here it has what it wants, or it can take it
+def is_here(goal_here g, vec3 p) -> bool {
+    b = g.mover
+    must_touch = true
+    when b >= 0 { must_touch = movers.movers.b.kind != movers.is_button or movers.movers.b.by_hand }
+    return must_touch and is_in(g, p) or can_shoot(g, p)
+}
+
 // The first spot from where you can get it. They were found from near to far, so that is a close one too
 def reached(goal_here g) -> int {
     found = never
-    in order spots as p at i { when found == never and (is_in(g, p) or falls_to(g, i) >= 0) { found = i } }
+    in order spots as p at i { when found == never and (is_here(g, p) or falls_to(g, i) >= 0) { found = i } }
     return found
 }
 
@@ -383,7 +415,7 @@ def cost_of(int kind) -> int {
 def count_steps() {
     each steps as x at i {
         x = never
-        when i < count(spots) { when is_in(goal, spots.i) or falls_to(goal, i) >= 0 { x = 0 } }
+        when i < count(spots) { when is_here(goal, spots.i) or falls_to(goal, i) >= 0 { x = 0 } }
     }
     changed = true
     tries = 0
@@ -416,6 +448,7 @@ def plan() {
     when goal.fact < 0 {
         each failed as x { x = 0 }
         each died as x { x = 0 }
+        emptied = emptied + 1
     }          // nothing left, so try everything again
     when goal.fact >= 0 { count_steps() }
     needs_plan = false
@@ -468,15 +501,27 @@ def is_got() -> bool {
     return got
 }
 
-// Not the ones that go bang, because then it hurts itself. 0: the one it has is fine
-def best_gun() -> int {
-    best = gun.single
+// Not the ones that go bang, because then it hurts itself
+def best_of() -> int {
+    best = gun.axe
+    when gun.can(gun.single) { best = gun.single }
     when gun.can(gun.double) { best = gun.double }
     when gun.can(gun.nailer) { best = gun.nailer }
     when gun.can(gun.big_nailer) { best = gun.big_nailer }
+    return best
+}
+def best_gun() -> int {                         // 0: the one it has is fine
+    best = best_of()
     ask = best + 1
     when best == gun.holds { ask = 0 }
     return ask
+}
+
+def shoots() -> bool { return whom >= 0 or aims }
+def aim() -> vec3 {                             // a monster first
+    out = target
+    when whom >= 0 { out = monsters.all.whom.place + vec3(0, 0, 8) }
+    return out
 }
 
 def look_for_somebody() {
@@ -497,6 +542,7 @@ def go(float time) {
     when rest(main.ticks, 4) == 0 { look_for_somebody() }
     since = since + time
     trying = trying + time
+    aims = false
     head = vec3(0, 0, 0)
     jumps = false
     when walk.lives != lives and goal.fact >= 0 {   // that was not a good idea, so first something else
@@ -601,6 +647,12 @@ def follow() {
             k = falls_to(goal, now)
             when k >= 0 { head = compass.k * 40 + spots.now - walk.place }           // just step into it
             jumps = since > 1.5
+            when can_shoot(goal, spots.now) {
+                head = spots.now - walk.place
+                aims = true
+                target = (goal.low + goal.high) * 0.5
+                jumps = false
+            }
             when since > 4 {
                 f = goal.fact
                 failed.f = failed.f + 1

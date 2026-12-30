@@ -15,4 +15,16 @@ What we are working on, in order. Ticked means: built, tested, and saved in git.
 - [x] 12. Constants belong to a file, like memory does. Now all files share one set of names, so `lens` in the cellar was "already taken" by a function in `packages/space`. Same for the names of rows
 - [x] 11. The tutorial and reference say for each part: what it is, what it is meant for, and what to take with you to other languages
 
-Waits for Ben: the name, a licence, the e-mail address in the commits, and anything that leaves this Mac.
+Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.md).
+
+- [ ] 13. A room that is really 3D: every dot asks for its wall, against triangles on the graphics card
+- [ ] 14. Pictures on the walls, and light worked out before
+- [ ] 15. Know what you can see from where
+- [ ] 16. Walk, jump, fall and bump
+- [ ] 17. Monsters and weapons, and a bot that tests them
+- [ ] 18. Go back in time, for more players over a bad network
+- [ ] 19. Light that moves, with shadows
+- [ ] 20. Real levels, in a repository of its own
+- [ ] 21. An experiment with the NPU
+
+Waits for Ben: a licence, and putting the games online.

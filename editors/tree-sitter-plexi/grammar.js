@@ -68,10 +68,11 @@ module.exports = grammar({
     round: ($) => seq("(", repeat($._part), ")"),
     _part: ($) => choice($.assign, $.path, $.call, $.keyword, $.number, $.text, $.boolean, $.operator, ",", $.round, $.behind),
     assign: ($) => seq(field("left", choice($.path, ...SOFT.map((word) => alias(word, $.word)))), "="),
+    rate: () => "'",                                                                   // place' = speed: how fast it changes
     keyword: ($) => prec(-1, choice(...SOFT, ...HARD, "of")),
     operator: () => choice("+", "-", "*", "/", "<", "<=", ">", ">=", "==", "!="),
     path: ($) => prec.right(choice(
-      seq(choice(alias($.identifier, $.word), ...PLACES.filter((one) => one !== "of").map((word) => alias(word, $.word))), repeat($._dot)),
+      seq(choice(alias($.identifier, $.word), ...PLACES.filter((one) => one !== "of").map((word) => alias(word, $.word))), repeat($._dot), optional($.rate)),
       seq(choice(...SOFT.map((word) => alias(word, $.word))), repeat1($._dot)))),
     behind: ($) => prec.right(repeat1($._dot)),                                         // way(v).x
     _dot: ($) => seq(".", choice(alias($._any, $.member), $.index)),

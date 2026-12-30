@@ -2059,6 +2059,10 @@
         }
       ]
     },
+    "rate": {
+      "type": "STRING",
+      "value": "'"
+    },
     "keyword": {
       "type": "PREC",
       "value": -1,
@@ -2490,6 +2494,18 @@
                   "type": "SYMBOL",
                   "name": "_dot"
                 }
+              },
+              {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "rate"
+                  },
+                  {
+                    "type": "BLANK"
+                  }
+                ]
               }
             ]
           },

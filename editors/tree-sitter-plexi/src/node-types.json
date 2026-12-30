@@ -508,6 +508,10 @@
           "named": true
         },
         {
+          "type": "rate",
+          "named": true
+        },
+        {
           "type": "word",
           "named": true
         }
@@ -1199,6 +1203,10 @@
   {
     "type": "promises",
     "named": false
+  },
+  {
+    "type": "rate",
+    "named": true
   },
   {
     "type": "read",

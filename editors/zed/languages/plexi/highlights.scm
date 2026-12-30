@@ -6,6 +6,7 @@
 (text) @string
 (boolean) @boolean
 (operator) @operator
+(rate) @operator
 (keyword) @keyword
 
 [ "layout" "file" "memory" "constant" "table" "contract" "outside" "def" "story" "use" "when" "says" "skip" "of" "for" "room" "inbox" "packed" "touching" "named" "near" "by"

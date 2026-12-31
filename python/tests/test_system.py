@@ -10,6 +10,7 @@ from compiler import middle, understand
 
 PACKAGE = (selfhost.HERE / "packages/system/system.plexi").read_text()
 NUMBERS = (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()
+SPACE = (selfhost.HERE / "packages/space/space.plexi").read_text()
 
 
 def times(a, b):
@@ -40,7 +41,7 @@ def exactly(over, under, roots, push, t):
 
 def answers(over, under, push, seconds, do="pushed", what=("answers", "times", "highest", "ends_at", "settled")):
     lines = [f"    system.over({x:.7f})" for x in over] + [f"    system.under({x:.7f})" for x in under]
-    machine = vm.Machine(middle.lower(understand({"main": "use system\ndef start() {\n    system.begin()\n" + "\n".join(lines) + f"\n    system.{do}({push:.4f}, {seconds:.4f})\n}}\n", "system": PACKAGE, "numbers": NUMBERS})))
+    machine = vm.Machine(middle.lower(understand({"main": "use system\ndef start() {\n    system.begin()\n" + "\n".join(lines) + f"\n    system.{do}({push:.4f}, {seconds:.4f})\n}}\n", "system": PACKAGE, "numbers": NUMBERS, "space": SPACE})))
     machine.call("start")
     floats = lambda name: [struct.unpack("f", struct.pack("I", word & 0xffffffff))[0] for word in machine.raw(name)]
     return {name: floats(f"system_{name}") for name in what}

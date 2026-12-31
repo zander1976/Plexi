@@ -816,6 +816,9 @@ decide what happens if version 3 comes?
 **Take with you.** Write down in one place how a file looks, and let one piece of code read it by that. In Python there is `struct`, in Rust `zerocopy`. In C a `struct` can lie on top of the bytes, but mind the gaps that the compiler
 puts in, and always look first if the file is long enough.
 
+Data to learn from is the same: `packages/data` reads only the part in front of MNIST or NumPy files, and says where the numbers begin. Then `load ... after data.after` puts them in memory as
+they are. Which row comes when is a function, `data.batch_row(part, step, size, i)`, and not a list: see `examples/digits`.
+
 ## 15. Read a game
 
 *For everyone who cannot see the screen: a test, a computer that plays, or a person who only reads.*

@@ -1,0 +1,85 @@
+// Learn the digits, with packages/data: what is in the files, a part to check on, a new order every round, and pictures moved a little.
+//
+//     sh examples/five/get.sh              brings 70,000 digits that people wrote (MNIST)
+//     ./plexi run examples/digits
+//
+//   net    784 dots, 64 cells, 10 answers. Only how it answers is written down: the compiler writes how it learns
+
+use data
+use page
+
+constant rounds = 3
+
+memory {
+    pictures      = room for 47040000 byte
+    names         = room for 60000 byte
+    test_pictures = room for 7840000 byte
+    test_names    = room for 10000 byte
+    known         = int
+}
+
+def open() {
+    data.look("../five/mnist/train-images-idx3")
+    load pictures from "../five/mnist/train-images-idx3" after data.after otherwise { stop "there are no digits yet: sh examples/five/get.sh" }
+    data.look("../five/mnist/train-labels-idx1")
+    load names from "../five/mnist/train-labels-idx1" after data.after otherwise { stop "there are no digits yet: sh examples/five/get.sh" }
+    data.look("../five/mnist/t10k-images-idx3")
+    load test_pictures from "../five/mnist/t10k-images-idx3" after data.after otherwise { stop "there are no digits yet: sh examples/five/get.sh" }
+    data.look("../five/mnist/t10k-labels-idx1")
+    load test_names from "../five/mnist/t10k-labels-idx1" after data.after otherwise { stop "there are no digits yet: sh examples/five/get.sh" }
+    when count(pictures) != count(names) * net.dots or count(test_pictures) != count(test_names) * net.dots { stop "these are not the digits" }
+}
+
+// How many of a part it knows, in batches, in the order of the part
+def ask(data_part p, bool is_test) {
+    n = 0
+    count b below (p.many + net.batch - 1) / net.batch {
+        net.pick_in_order(p, b * net.batch)
+        choose {
+            when is_test { net.fill(test_pictures, test_names) }
+            otherwise { net.fill(pictures, names) }
+        }
+        net.answer()
+        n = n + net.right(p.many - b * net.batch)
+    }
+    known = n
+}
+
+def start() {
+    begin = page.milliseconds()
+    open()
+    page.words("the files are in memory after")
+    page.number(as_float(page.milliseconds() - begin), 0, 40)
+    page.words(" ms")
+    page.next()
+    page.show()
+
+    learn = data.share(count(names), 0, 55000, 7)              // 55,000 to learn from
+    check = data.share(count(names), 55000, 5000, 7)           // and 5,000 others, to see how it goes
+    test = data.everything_of(count(test_names))               // the 10,000 that nobody looked at
+    net.begin()
+    step = 0
+    count round below rounds {
+        begin = page.milliseconds()
+        count s below data.steps(learn, net.batch, 1) {
+            net.pick(learn, step, 1)                             // a new order each round, moved by up to 1 dot
+            net.fill(pictures, names)
+            net.learn(round)
+            step = step + 1
+        }
+        took = page.milliseconds() - begin
+        page.words("round ")
+        page.number(as_float(round + 1), 0, 7)
+        page.number(as_float(took) / 1000, 1, 14)
+        ask(check, false)
+        page.words(" s, right of 5,000 to check:")
+        page.number(as_float(known), 0, 50)
+        page.next()
+        page.show()
+    }
+    ask(test, true)
+    page.words("right of 10,000 at the end:")
+    page.number(as_float(known), 0, 50)
+    page.next()
+    page.show()
+}

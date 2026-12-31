@@ -1,0 +1,288 @@
+// Which waves a sound is made of. Others call it a Fourier transform, and the quick way to do it an FFT: `fft` in MATLAB and numpy.
+//
+// A sound is a row of numbers, one for each moment. Every sound is a sum of waves: some slow, some quick, each one so loud and so late.
+// This finds them. A wave is two numbers, one forward and one to the side, like an arrow on a clock: how long the arrow is says how loud
+// it is, and which way it points says how late it comes.
+//
+//     waves.take(sound)              a row of floats, 2, 4, 8 ... 65536 long. Then waves.out has them
+//     waves.hann()                   first, if the sound does not begin and end at 0: so the ends do not sound like a click
+//     waves.split()                  waves.out.k is the wave that goes round k times in the whole row: k * rate / count(sound) times in a second
+//     waves.power.k                  how loud it is, squared. Others say: the power spectrum
+//     waves.loudest(44100)           the main frequency, for a sound with 44100 numbers in a second. Also between two k
+//     waves.loudest_ones(44100, 3)   the 3 loudest, in waves.found, loudest first
+//     waves.back()                   and back again: waves.again has the sound
+//
+// For any length there is waves.slow(): the same answer, without the trick. Each frequency is a question of its own, so all cores share it.
+//
+// The trick: a wave that goes round k times in 8 numbers is the same as one that goes round k times in the 4 even ones, and in the 4 odd ones,
+// only those are a bit later. So a long question is two half as long, and those are two of a quarter, and so on: 16 rounds for 65536 numbers
+// instead of 65536 questions of 65536 each. Every round is an `each`: each number of the next round looks at two of the round before.
+// Others call that Stockham's way, because nothing has to be put in another order first.
+
+use space
+use numbers
+
+constant longest = 65536
+
+layout waves_pair {                         // one number of a wave: forward, and to the side
+    float x
+    float y
+}
+
+memory {
+    now     = room for 65536 waves_pair     // a round, and the next
+    next    = room for 65536 waves_pair
+    out     = room for 65536 waves_pair     // what split() found
+    again   = room for 65536 waves_pair     // what back() found
+    power   = room for 65537 float
+    turns   = room for 32768 waves_pair     // a wave that goes round once in the whole row, at each number of the first half
+    found   = room for 64 float
+    sizes   = room for 64 float             // how loud those are, squared
+    real    = bool                          // take() was given only one row: nothing to the side
+    long    = int
+}
+
+def take(many float sound) {
+    expects count(sound) > 1 and count(sound) <= longest
+    n = count(sound)
+    clear now
+    in order sound as x { add waves_pair(x, 0) to now }
+    real = true
+    long = n
+}
+
+// A sound that has a side too, like what split() made
+def take_pairs(many float forward, many float side) {
+    expects count(forward) > 1 and count(forward) <= longest and count(side) == count(forward)
+    n = count(forward)
+    clear now
+    count i below n { add waves_pair(forward.i, side.i) to now }
+    real = false
+    long = n
+}
+
+// Quiet at both ends, loud in the middle: 0.5 - 0.5 cos. Then a wave that does not fit the row a whole number of times does not spill over all others
+def hann() {
+    each now as it at i {
+        weight = 0.5 - 0.5 * space.cosine(as_float(i) / as_float(long))
+        x = it.x * weight
+        y = it.y * weight
+    }
+}
+
+def is_two_to_a_power(int n) -> bool {
+    m = n
+    repeat until m == 1 or rest(m, 2) == 1 { m = m / 2 }
+    return m == 1 and n > 1
+}
+
+// A wave that goes round once in n numbers, at each number of the first half, going against the clock: e to the -2 pi i k / n
+def make_turns(int n) {
+    when count(turns) != n / 2 {                    // or they are there already
+        clear turns
+        count k below n / 2 { add waves_pair(0, 0) to turns }
+        each turns as it at k {
+            part = 0.0 - as_float(k) / as_float(n)
+            x = space.cosine(part)
+            y = space.sine(part)
+        }
+    }
+}
+
+def split() {
+    expects is_two_to_a_power(long)
+    n = long
+    make_turns(n)
+    choose {
+        when real and n >= 4 {
+            // n numbers without a side are n / 2 with a side: the even ones forward, the odd ones to the side. Half the work, and then they are untied
+            h = n / 2
+            clear next
+            count k below h {
+                even = 2 * k
+                odd = even + 1
+                add waves_pair(now.even.x, now.odd.x) to next
+            }
+            clear now
+            in order next as it { add it to now }
+            rounds(h, 2)
+            clear out
+            count k below n { add waves_pair(0, 0) to out }
+            each out as it at k {
+                made = untied(k, h)
+                x = made.x
+                y = made.y
+            }
+        }
+        otherwise {
+            rounds(n, 1)
+            clear out
+            in order now as it { add it to out }
+        }
+    }
+    fill_power()
+}
+
+// The n numbers in now, in their waves, also in now. spread: 2 if the turns were made for a row twice as long
+def rounds(int n, int spread) {
+    clear next
+    count i below n { add waves_pair(0, 0) to next }
+    // Round after round. stride: how many small questions there are. At first n of 1 number, at the end 1 of n
+    stride = 1
+    in_now = true
+    repeat until stride == n {
+        choose {
+            when in_now { each next as it at j {
+                made = step_of(now, j, stride, n, spread)
+                x = made.x
+                y = made.y
+            } }
+            otherwise { each now as it at j {
+                made = step_of(next, j, stride, n, spread)
+                x = made.x
+                y = made.y
+            } }
+        }
+        in_now = not in_now
+        stride = stride * 2
+    }
+    when not in_now {
+        clear now
+        in order next as it { add it to now }
+    }
+}
+
+// Wave k of n real numbers, from the h = n / 2 waves of the even ones (forward) and the odd ones (to the side) together. Above h it is the mirror of below
+def untied(int k, int h) -> waves_pair {
+    n = 2 * h
+    m = k
+    when k > h { m = n - k }
+    i = rest(m, h)
+    j = rest(h - m, h)
+    a = now.i
+    b = now.j                                       // turned: the side the other way
+    even = waves_pair((a.x + b.x) / 2, (a.y - b.y) / 2)
+    odd = waves_pair((a.y + b.y) / 2, (b.x - a.x) / 2)
+    w = waves_pair(-1, 0)                           // half a turn, at m = h
+    when m < h { w = turns.m }
+    made = waves_pair(even.x + w.x * odd.x - w.y * odd.y, even.y + w.x * odd.y + w.y * odd.x)
+    when k > h { made = waves_pair(made.x, 0 - made.y) }
+    return made
+}
+
+// One number of the next round. j = q + stride * (2 p + r): q says which small question it belongs to, p which wave in there, and r if it is the even or the odd half
+def step_of(many waves_pair from, int j, int stride, int n, int spread) -> waves_pair {
+    q = rest(j, stride)
+    t = j / stride
+    p = t / 2
+    r = rest(t, 2)
+    half = n / 2
+    at_a = q + stride * p
+    at_b = at_a + half
+    a = from.at_a
+    b = from.at_b
+    made = waves_pair(a.x + b.x, a.y + b.y)
+    when r == 1 {
+        w_at = p * stride * spread
+        w = turns.w_at
+        dx = a.x - b.x
+        dy = a.y - b.y
+        made = waves_pair(dx * w.x - dy * w.y, dx * w.y + dy * w.x)
+    }
+    return made
+}
+
+// The same, one question for each frequency: does the sound go along with a wave that goes round k times? Any length, but n times as much work
+def slow() {
+    n = long
+    clear out
+    count k below n { add waves_pair(0, 0) to out }
+    each out as it at k {
+        total_x = 0.0
+        total_y = 0.0
+        count i below n {
+            here = now.i
+            part = 0.0 - as_float(rest(k * i, n)) / as_float(n)            // whole turns change nothing, so only what is left of k * i
+            c = space.cosine(part)
+            s = space.sine(part)
+            total_x = total_x + here.x * c - here.y * s
+            total_y = total_y + here.x * s + here.y * c
+        }
+        x = total_x
+        y = total_y
+    }
+    fill_power()
+}
+
+def fill_power() {
+    clear power
+    in order out as it { add it.x * it.x + it.y * it.y to power }
+}
+
+// From the waves back to the sound: the same rounds, with the arrows turned the other way, and divided by n. What is in out stays
+def back() {
+    expects is_two_to_a_power(long)
+    n = long
+    make_turns(n)
+    clear now
+    in order out as it { add waves_pair(it.x, 0 - it.y) to now }
+    rounds(n, 1)
+    clear again
+    in order now as it { add waves_pair(it.x / as_float(n), 0 - it.y / as_float(n)) to again }
+}
+
+// The frequency of the loudest wave, in times a second. Below the middle only: a sound of real numbers has the same above it, mirrored.
+// A wave between two k is loud at both, so a bow through the three around the loudest says where it really is
+def loudest(float rate) -> float {
+    n = count(power)
+    best = 1
+    count k from 1 to n / 2 { when power.k > power.best { best = k } }
+    return frequency_of(best, rate)
+}
+
+def frequency_of(int k, float rate) -> float {
+    n = count(power)
+    at = as_float(k)
+    when k > 0 and k < n / 2 {
+        left = k - 1
+        right = k + 1
+        a = numbers_log(power.left)
+        b = numbers_log(power.k)
+        c = numbers_log(power.right)
+        bend = a - 2 * b + c
+        when bend < 0 { at = at + 0.5 * (a - c) / bend }
+    }
+    return at * rate / as_float(n)
+}
+
+def numbers_log(float x) -> float { return numbers.log(x + 0.000000000000000000000000000001) }
+
+// The loudest ones, loudest first. A wave that is loud is loud at its neighbours too, so only one that is louder than both of its neighbours counts
+def loudest_ones(float rate, int many) {
+    expects many > 0 and many <= 64
+    clear found
+    clear sizes
+    n = count(power)
+    count round below many {
+        best = -1
+        count k from 1 to n / 2 - 1 {
+            left = k - 1
+            right = k + 1
+            when power.k >= power.left and power.k >= power.right and not is_found(k, rate) {
+                when best < 0 { best = k }
+                when power.k > power.best { best = k }
+            }
+        }
+        when best > 0 {
+            add frequency_of(best, rate) to found
+            add power.best to sizes
+        }
+    }
+}
+
+def is_found(int k, float rate) -> bool {
+    seen = false
+    f = frequency_of(k, rate)
+    in order found as x { when x == f { seen = true } }
+    return seen
+}

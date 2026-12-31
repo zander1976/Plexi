@@ -3,10 +3,22 @@
 //     stats.mean(prices)           stats.middle(orcs.mood)         stats.goes_with(orcs.beers, orcs.mood)
 //
 // Nothing is copied and nothing is sorted. For each group that you ask about, the compiler makes a version of its own.
+//
+//     stats.count_in(ages, 0, 100, 10)       how many are in each piece of 10, from 0 up to 100: stats.counted, and stats.edges where they begin. Others say: a histogram
+//     stats.bell_below(1.96, 0, 1)           how much of a bell is below 1.96, if its mean is 0 and its spread 1. And bell_height, the curve itself
+//     stats.even_below, even_height          the same for numbers that are anywhere between two, all as likely (uniform)
+//     stats.tries_exactly(3, 10, 0.5)        the chance of 3 heads in 10 throws of a coin. tries_up_to: 3 or fewer (binomial)
+//     stats.times_exactly(2, 4.5)            the chance that something that happens 4.5 times on average happens 2 times. times_up_to (Poisson)
+//     stats.bell_luck(who, time, 0, 1), tries_luck, times_luck      numbers by these chances, the same each time for the same who and time
 // "By chance" is always the same question: if there is nothing going on, how often do you still see something as big as this?
 // 0.01 is one in a hundred.
 
 use numbers
+
+memory {
+    counted = room for 10000 int                // what count_in() found
+    edges   = room for 10001 float              // where each piece begins, and the last where it ends
+}
 
 // One group
 
@@ -315,4 +327,123 @@ def lower_part_missing(float a, float x) -> float {
         }
     }
     return numbers.least(numbers.most(out, 0), 1)
+}
+
+
+// How many there are in each piece. Below low or from high on they are not counted. Others say: a histogram
+def count_in(many float all, float low, float high, int pieces) {
+    expects pieces > 0 and pieces <= 10000 and high > low
+    clear counted
+    clear edges
+    count k below pieces + 1 { add low + (high - low) * as_float(k) / as_float(pieces) to edges }
+    count k below pieces { add 0 to counted }
+    in order all as x {
+        when x >= low and x < high {
+            k = as_int(numbers.down((x - low) / (high - low) * as_float(pieces)))
+            when k >= pieces { k = pieces - 1 }
+            counted.k = counted.k + 1
+        }
+    }
+}
+
+
+// How likely is what. A curve says how close together the numbers are around x, and below says how much of them is below x
+
+def bell_height(float x, float mean, float spread) -> float {
+    expects spread > 0
+    t = (x - mean) / spread
+    return numbers.grown(0 - t * t / 2) / (spread * 2.5066283)
+}
+
+def bell_below(float x, float mean, float spread) -> float {
+    expects spread > 0
+    t = (x - mean) / spread
+    out = 0.5 * chance_bell(t)
+    when t > 0 { out = 1 - out }
+    return out
+}
+
+def even_height(float x, float low, float high) -> float {
+    expects high > low
+    out = 0.0
+    when x >= low and x <= high { out = 1 / (high - low) }
+    return out
+}
+
+def even_below(float x, float low, float high) -> float {
+    expects high > low
+    return numbers.between((x - low) / (high - low), 0, 1)
+}
+
+// Throw n times, and each throw is a yes with chance p. How likely are exactly k yes? n! / (k! (n - k)!) p^k (1 - p)^(n - k), with logs so nothing gets too big
+def tries_exactly(int k, int n, float p) -> float {
+    expects n >= 0 and p >= 0 and p <= 1
+    out = 0.0
+    when k >= 0 and k <= n {
+        choose {
+            when p == 0 { when k == 0 { out = 1 } }
+            when p == 1 { when k == n { out = 1 } }
+            otherwise {
+                out = numbers.grown(numbers.log_of_product(as_float(n + 1)) - numbers.log_of_product(as_float(k + 1)) - numbers.log_of_product(as_float(n - k + 1))
+                    + as_float(k) * numbers.log(p) + as_float(n - k) * numbers.log(1 - p))
+            }
+        }
+    }
+    return out
+}
+
+// k or fewer. That is a piece of a beta curve too
+def tries_up_to(int k, int n, float p) -> float {
+    expects n >= 0 and p >= 0 and p <= 1
+    out = 1.0
+    choose {
+        when k < 0 { out = 0 }
+        when k >= n { out = 1 }
+        otherwise { out = piece_of_beta(as_float(n - k), as_float(k + 1), 1 - p, p) }
+    }
+    return out
+}
+
+// Something that happens `mean` times on average, each time by itself: how likely is it to happen exactly k times? mean^k e^-mean / k!
+def times_exactly(int k, float mean) -> float {
+    expects mean > 0
+    out = 0.0
+    when k >= 0 { out = numbers.grown(as_float(k) * numbers.log(mean) - mean - numbers.log_of_product(as_float(k + 1))) }
+    return out
+}
+
+def times_up_to(int k, float mean) -> float {
+    expects mean > 0
+    out = 0.0
+    when k >= 0 { out = lower_part_missing(as_float(k + 1), mean) }
+    return out
+}
+
+
+// Luck by these chances. The same who and time give the same number, always
+
+def bell_luck(int who, int time, float mean, float spread) -> float { return mean + spread * numbers.bell(who, time) }
+
+def even_luck(int who, int time, float low, float high) -> float { return low + (high - low) * luck(who, time) }
+
+// n throws, one by one
+def tries_luck(int who, int time, int n, float p) -> int {
+    yes = 0
+    count i below n { when luck(who, time * n + i) < p { yes = yes + 1 } }
+    return yes
+}
+
+// Walk up the chances until they are more than the luck. For a mean up to 80: above that e^-mean is too small for a float
+def times_luck(int who, int time, float mean) -> int {
+    expects mean > 0 and mean <= 80
+    u = luck(who, time)
+    k = 0
+    one = numbers.grown(0 - mean)
+    below = one
+    repeat until below > u or k > 1000 {
+        k = k + 1
+        one = one * mean / as_float(k)
+        below = below + one
+    }
+    return k
 }

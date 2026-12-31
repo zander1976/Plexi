@@ -1098,6 +1098,85 @@ def go() {
 def add_one() { n = n + 1 }
 def total() -> float { return as_float(n) }
 """}
+MATHS = {"main": """use waves
+use system
+use stats
+use judge
+use space
+layout planet { vec3 q
+    vec3 p }
+memory { out = room for 90000 byte
+    sound = room for 256 float
+    truth = room for 300 int
+    guess = room for 300 int
+    score = room for 300 float
+    tried = room for 1 planet
+    leapt = room for 1 planet }
+def write(float x) { count k below 4 { add as_byte(both_bits(shifted(as_bits(x), -8 * k), 255)) to out } }
+def orbit(vec3 q, vec3 p) -> float { return space.along(p, p) / 2 - 1 / space.length(q) }
+def start() {
+    count i below 256 { add space.sine(as_float(i) * 0.07) + 0.3 * space.sine(as_float(i) * 0.31) + luck(i, 0) to sound }
+    waves.take(sound)
+    waves.hann()
+    waves.split()
+    in order waves.out as w {
+        write(w.x)
+        write(w.y)
+    }
+    write(waves.loudest(1000))
+    waves.back()
+    in order waves.again as w { write(w.x) }
+    system.begin()
+    system.over(2)
+    system.over(3)
+    system.under(1)
+    system.under(3)
+    system.under(5)
+    system.under(4)
+    system.exactly(1, 4)
+    in order system.poles as p {
+        write(p.x)
+        write(p.y)
+    }
+    in order system.answers as a { write(a) }
+    stats.count_in(sound, -1, 2, 9)
+    in order stats.counted as c { write(as_float(c)) }
+    write(stats.bell_below(0.3, 0, 1) + stats.tries_up_to(4, 10, 0.3) + stats.times_up_to(3, 2.5) + stats.tries_exactly(2, 7, 0.4))
+    count i below 300 {
+        t = 0
+        when luck(i, 3) < 0.3 { t = 1 }
+        add t to truth
+        add as_float(t) + stats.bell_luck(i, 4, 0, 1) to score
+        g = 0
+        when as_float(t) + stats.bell_luck(i, 4, 0, 1) > 0.5 { g = 1 }
+        add g to guess
+    }
+    judge.confusion(truth, guess, 2)
+    write(judge.f1_of_all())
+    judge.curves(truth, score)
+    write(judge.area)
+    write(judge.exact_area)
+    add planet(vec3(1, 0, 0), vec3(0, 0.8, 0)) to tried
+    add planet(vec3(1, 0, 0), vec3(0, 0.8, 0)) to leapt
+    count k below 200 {
+        each tried as it for 0.1 {
+            q' = orbit'p(it.q, it.p)
+            p' = vec3(0, 0, 0) - orbit'q(it.q, it.p)
+        }
+        each leapt as it {
+            half = it.p - orbit'q(it.q, it.p) * 0.05
+            q = it.q + orbit'p(it.q, half) * 0.1
+            p = half - orbit'q(q, half) * 0.05
+        }
+    }
+    write(orbit(tried.0.q, tried.0.p))
+    write(orbit(leapt.0.q, leapt.0.p))
+    save out to "out" otherwise { stop "cannot save" }
+}
+"""}
+for name in ("waves", "system", "stats", "judge", "space", "numbers"):
+    MATHS[name] = (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text()
+
 
 KEEP = """// What is saved comes back the same, and what is damaged or from another program does not
 layout inner { vec4 paint
@@ -1245,6 +1324,89 @@ def start() {
 }
 """
 
+TEXTS = """use texts
+layout line {
+    int from
+    int long
+    bool hit
+}
+memory {
+    book  = room for 4000 byte
+    said  = room for 20000 byte
+    lines = room for 20 line
+}
+def say_int(int n) {
+    texts.clear_made()
+    texts.add_int(n)
+    texts.add_text(" ")
+    add part(texts.made, 0, count(texts.made)) to said
+}
+def say_made() {
+    add part(texts.made, 0, count(texts.made)) to said
+    add newline to said
+}
+def start() {
+    texts.clear_made()
+    texts.add_text("  Hello, w")
+    texts.add_letter(246)
+    texts.add_text("rld, ")
+    texts.add_letter(128512)
+    texts.add_letter(12288)
+    texts.add_text(" 12.5e-1, -42 ")
+    add part(texts.made, 0, count(texts.made)) to book
+    add as_byte(255) to book
+    n = count(book)
+    say_int(n)
+    say_int(texts.letters_in(book, 0, n))
+    say_int(texts.first_bad(book, 0, n))
+    say_int(texts.first_at(book, 0, n, "rld"))
+    say_int(texts.last_at(book, 0, n, ", "))
+    say_int(texts.times_in(book, 0, n, "l"))
+    say_int(texts.trimmed_from(book, 0, n))
+    say_int(texts.trimmed_long(book, 0, n - 1))
+    say_int(texts.before_letter(book, 0, 24))
+    say_int(texts.letter_start(book, 0, 13, n))
+    count c below 40 { say_int(texts.kind_of(c * 4099 + 7)) }
+    say_int(texts.upper_of(233))
+    say_int(texts.lower_of(916))
+    texts.split(book, 0, n, ", ")
+    count k below count(texts.cuts) { say_int(texts.cuts.k.long) }
+    texts.split_white(book, 0, n)
+    count k below count(texts.cuts) { say_int(texts.cuts.k.from) }
+    texts.clear_made()
+    texts.add_upper(book, 0, n)
+    say_made()
+    texts.clear_made()
+    texts.add_replaced(book, 0, n, "l", "LL")
+    say_made()
+    texts.clear_made()
+    texts.add_cuts(book, "|")
+    say_made()
+    texts.clear_made()
+    texts.add_number(0.125, 2)
+    texts.add_text(" ")
+    texts.add_number(-0.0000003, 9)
+    texts.add_text(" ")
+    texts.add_number(1000000000000000000000000000000.0, 1)
+    say_made()
+    at = texts.first_at(book, 0, n, "12")
+    say_int(texts.int_of(book, at + 9, 3))
+    say_int(as_int(texts.number_of_text(book, at, 7) * 1000))
+    texts.pattern("w.rld, \\u{1f600}")
+    said_ok = texts.is_rule_good()
+    when said_ok { say_int(1) }
+    say_int(texts.match_at(book, 0, n))
+    say_int(texts.match_long(book, 9, n))
+    texts.pattern("^ *[A-Z][a-z]+,")
+    count k below 4 { add line(k * 3, n - k * 3, false) to lines }
+    each lines as it { hit = texts.found_in(book, from, long) }
+    count k below 4 { when lines.k.hit { say_int(k) } }
+    texts.pattern("(a|a)*b(")
+    add part(texts.rule_wrong, 0, count(texts.rule_wrong)) to said
+    save said to "out" otherwise { stop "no" }
+}
+"""
+
 CHART = """use chart
 memory {
     xs = 40 float
@@ -1299,6 +1461,42 @@ def start() {
     count i below 4 { count j below 5 { number(c.i.j) } }
     number(c.(count(a) / 3 - 1).(high - 1))
     save out to "out" otherwise { stop "no" }
+}
+"""
+
+DATA = """use data
+memory {
+    got   = 3000 int
+    pics  = room for 600 byte
+    seen  = 600 float
+    words = room for 200 byte
+    all   = room for 40000 byte
+}
+def bytes_of(int n) {
+    m = n
+    count k below 3 {
+        add as_byte(rest(m, 256)) to all
+        m = m / 256
+    }
+}
+def start() {
+    count k below 600 { add as_byte(rest(k * 7 + 3, 256)) to pics }
+    learn = data.share(3000, 0, 2500, 9)
+    each got as r at i { r = data.batch_row(learn, i / 100, 100, rest(i, 100)) }
+    each seen as x at i { x = data.moved(pics, 1, rest(i, 300), 10, 10, 3, data.jiggle(i, 2, 2, 0), -1, data.coin(i, 2)) }
+    add "{a: 1}" to words
+    add carriage_return to words
+    add newline to words
+    add newline to words
+    add "{b: 22}" to words
+    data.find_lines(words)
+    in order got as r { bytes_of(r) }
+    in order seen as x { bytes_of(as_int(x * 10000)) }
+    in order data.lines as it {
+        bytes_of(it.from)
+        bytes_of(it.long)
+    }
+    save all to "out" otherwise { stop "no" }
 }
 """
 
@@ -1442,6 +1640,9 @@ class SelfHost(unittest.TestCase):
                 vm.Machine(text, home=folder, saves=True).call("start")
         self.assertIn("ys.900 does not exist", said)
         self.assertEqual(said, f"{wrong.exception}\n")
+    def test_maths(self):
+        """waves, the poles of system (with doubles inside), stats, judge and Hamilton's slopes: the same to the last bit everywhere. run.plexi has no doubles yet"""
+        self.everywhere(MATHS, ("Python", "vm.c", "C", "all cores", "wasm"))
 
     def test_doubles(self):
         """Numbers with twice the digits: the same to the last bit everywhere. run.plexi has none yet, and says so"""
@@ -1480,6 +1681,19 @@ class SelfHost(unittest.TestCase):
         """packages/chart: a picture with many numbers in it, the same to the last letter"""
         found = self.everywhere({"main": CHART, "chart": (selfhost.HERE / "packages/chart/chart.plexi").read_text(), "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()})
         self.assertGreater(len(found), 5000)
+
+    def test_data(self):
+        """packages/data: the mixed order, moved pictures and lines are the same everywhere"""
+        found = self.everywhere({"main": DATA, "data": (selfhost.HERE / "packages/data/data.plexi").read_text()})
+        self.assertEqual(len(found), 3 * (3000 + 600 + 4))
+        rows = [int.from_bytes(found[3 * k:3 * k + 3], "little") for k in range(3000)]
+        self.assertEqual(sorted(rows[:2500]), sorted(set(rows[:2500])))
+
+    def test_texts(self):
+        """packages/texts: UTF-8, kinds of letters, cutting, numbers and a pattern, the same to the last letter everywhere. Numbers are read with doubles, which run.plexi has not yet"""
+        found = self.everywhere({"main": TEXTS, "texts": (selfhost.HERE / "packages/texts/texts.plexi").read_text()}, ("Python", "vm.c", "C", "all cores", "wasm"))
+        self.assertIn("( has no )".encode(), found)
+        self.assertIn("  HELLO, WÖRLD".encode(), found)
 
     def test_equations(self):
         """packages/matrix: 40 equations at once. On all cores nobody may touch what somebody else is changing"""

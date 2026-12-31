@@ -1,0 +1,1000 @@
+// Pictures from a file: PNG and JPEG, as phones, cameras, browsers and Python write them.
+//
+//     pictures.open("photo.jpg")                  PNG or JPEG: the first bytes say which. Only main can do this
+//     pictures.wide, pictures.high                how many dots
+//     pictures.dots.k                             wide * high * 3 bytes: the rows from the top, each dot red, green, blue
+//     pictures.resize(384, 384)                   smaller or bigger, like OpenCV's INTER_LINEAR: pictures.sized, sized_wide, sized_high
+//
+// A PNG is packed with DEFLATE, like a zip file: codes of a few bits for letters that come often, and "the same as 300 bytes ago, 12 long".
+// Then each row was made smaller by writing only how much it differs from the dot to the left, or above. Unpacking goes one byte
+// after the other, because each one depends on the ones before. Gray, gray with see-through, colors, colors with see-through, and a palette.
+// 1, 2, 4, 8 and 16 bits. See-through is left out, as Pillow's convert("RGB") does. Not yet: PNGs that come in 7 passes (interlaced).
+//
+// A JPEG cuts the picture in squares of 8 by 8, and writes for each square how much of each of 64 waves it has (a DCT). The fine waves
+// are rounded a lot, because eyes do not see them. Color comes as brightness (Y) and two colors (Cb, Cr), and those two often with only
+// half or a quarter of the dots. Reading the codes goes one after the other, but then every dot can be worked out by itself: two `each`
+// for the waves back to dots, and two for the colors. Those are integers in the same steps as libjpeg ("islow"), and colors come back
+// to full size in libjpeg's way ("fancy upsampling"), so the dots are the same as Pillow's and OpenCV's. Not yet: progressive JPEGs,
+// JPEGs in more than one scan, 12 bits, CMYK, and lossless or arithmetic ones. A phone or camera almost always writes the first kind.
+//
+// Up to 4,096 by 3,072 dots, and files up to 40 million bytes.
+
+constant is_png  = 1
+constant is_jpeg = 2
+
+// Where the 64 waves of a JPEG square are, in the order in which they are written: from the coarse ones to the fine ones, in a zigzag
+table zigzag of int { 0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28,
+                      35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63 }
+
+// In this order a PNG says how long the codes of its code lengths are
+table length_order of int { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 }
+
+memory {
+    file       = room for 40000000 byte     // the file, as it is
+    dots       = 37748736 byte              // the picture
+    wide       = int
+    high       = int
+    came_as    = int                        // is_png or is_jpeg
+    sized      = 37748736 byte              // what resize() made
+    sized_wide = int
+    sized_high = int
+
+    coded      = room for 40000000 byte     // PNG: the IDAT parts behind each other. JPEG: the codes, without the 0 behind a 255
+    at_bit     = int                        // where we read in coded
+
+    // PNG
+    raw        = room for 50400000 byte     // unpacked: each row a byte that says how it was made smaller, then the row
+    palette    = 768 byte
+    deep       = int                        // bits of one number
+    png_color  = int                        // 0 gray, 2 colors, 3 palette, 4 gray and see-through, 6 colors and see-through
+    row_bytes  = int
+    codes      = 65664 int                  // what a code means: length * 512 + letter, by the code's bits, the first one lowest.
+                                            // Letters and lengths from 0, distances from 32768, code lengths from 65536
+    lens       = 340 int                    // how long each code is: letters 0-287, distances 288-319, code lengths 320-338
+    counted    = 16 int
+    next_code  = 16 int
+
+    // JPEG
+    quant      = 256 int                    // 4 tables, by the place of a wave in a square
+    huff       = 524288 int                 // 8 tables: what the next 16 bits mean, length * 256 + what. Brightness of a square 0-3, waves 4-7
+    restarts   = room for 1000000 int       // where coded begins again after a restart marker
+    interval   = int                        // so many squares of squares between restarts, 0 for none
+    parts      = int                        // 1 (gray) or 3
+    c_id       = 4 int
+    c_h        = 4 int                      // how many squares across and down in one group
+    c_v        = 4 int
+    c_q        = 4 int                      // which table of quant
+    c_dc       = 4 int
+    c_ac       = 4 int
+    c_from     = 4 int                      // where this part begins in coefs
+    c_wide     = 4 int                      // dots in a row of coefs, whole squares
+    c_dw       = 4 int                      // and how many of those are real
+    c_dh       = 4 int
+    c_up       = 4 int                      // how it comes back to full size: 0 as it is, 1 twice as wide, 2 twice as wide and high, 3 twice as high, 4 copied
+    h_most     = int
+    v_most     = int
+    groups_x   = int                        // groups of squares across and down
+    groups_y   = int
+    preds      = 4 int                      // the brightness of the last square, per part
+    wave_place = 256 int                    // per part and wave in zigzag order: where it goes from the corner of its square
+    by_wave    = 256 int                    // and what it is multiplied with
+    total      = int                        // numbers in coefs
+    coefs      = 37748736 int               // the waves of each square where its dots will be, then the dots
+    work       = 37748736 int               // halfway: the waves back to dots in one direction
+}
+
+def open(text name) {
+    load file from name otherwise { stop "this picture is not there, or it is bigger than 40 million bytes" }
+    choose {
+        when count(file) > 8 and as_int(file.0) == 137 and file.1 == "P" and file.2 == "N" and file.3 == "G" { read_png() }
+        when count(file) > 4 and as_int(file.0) == 255 and as_int(file.1) == 216 { read_jpeg() }
+        otherwise { stop "this is not a PNG or a JPEG" }
+    }
+}
+
+def byte_at(int k) -> int {                 // of the file, 0 behind its end
+    out = 0
+    when k >= 0 and k < count(file) { out = as_int(file.k) }
+    return out
+}
+def big16(int k) -> int { return byte_at(k) * 256 + byte_at(k + 1) }
+def big32(int k) -> int { return big16(k) * 65536 + big16(k + 2) }
+
+def coded_at(int k) -> int {
+    out = 0
+    when k < count(coded) { out = as_int(coded.k) }
+    return out
+}
+
+// n bits from bit `at`, the first bit the lowest: how DEFLATE writes them. Up to 16
+def low_bits_at(int at, int n) -> int {
+    k = at / 8
+    v = coded_at(k) + coded_at(k + 1) * 256 + coded_at(k + 2) * 65536
+    return both_bits(shifted(v, 0 - rest(at, 8)), shifted(1, n) - 1)
+}
+
+// The 32 bits from bit `at` on, the first bit the highest: how JPEG writes them. The top bit makes it below 0, which is fine,
+// because shifted() lets zeros come in. Before the codes are read, work has the 4 bytes from each byte on as one int, and
+// coded has 8 zeros at its end, so this never reads behind it
+def window_at(int at) -> int {
+    k = at / 8
+    o = rest(at, 8)
+    k4 = k + 4
+    return shifted(work.k, o) + shifted(as_int(coded.k4), o - 8)
+}
+
+// The first n of them, as a number
+def first_bits(int window, int n) -> int { return shifted(window, n - 32) }
+
+
+// ------------------------------------------------------------------ PNG
+
+def is_chunk(int at, text name) -> bool { return part(file, at + 4, 4) == name }
+
+def read_png() {
+    came_as = is_png
+    clear coded
+    wide = 0
+    at = 8
+    is_ended = false
+    repeat until is_ended {
+        when at + 12 > count(file) { stop "this PNG ends too early" }
+        long = big32(at)
+        when long < 0 or at + 12 + long > count(file) { stop "a part of this PNG is broken" }
+        choose {
+            when is_chunk(at, "IHDR") {
+                wide = big32(at + 8)
+                high = big32(at + 12)
+                deep = byte_at(at + 16)
+                png_color = byte_at(at + 17)
+                when byte_at(at + 18) != 0 or byte_at(at + 19) != 0 { stop "this PNG is packed in a way that does not exist" }
+                when byte_at(at + 20) != 0 { stop "PNGs in 7 passes (interlaced) are not read yet" }
+            }
+            when is_chunk(at, "PLTE") {
+                count k below long / 3 * 3 {
+                    j = at + 8 + k
+                    when k < 768 { palette.k = file.j }
+                }
+            }
+            when is_chunk(at, "IDAT") { add part(file, at + 8, long) to coded }
+            when is_chunk(at, "IEND") { is_ended = true }
+            otherwise { }
+        }
+        at = at + 12 + long
+    }
+    when wide < 1 or high < 1 { stop "this PNG has no size" }
+    when wide > 4096 * 3072 / high { stop "this PNG has more than 12.5 million dots" }
+    numbers_in = 0
+    choose {
+        when png_color == 0 or png_color == 3 { numbers_in = 1 }
+        when png_color == 2 { numbers_in = 3 }
+        when png_color == 4 { numbers_in = 2 }
+        when png_color == 6 { numbers_in = 4 }
+        otherwise { stop "this PNG has a kind of color that does not exist" }
+    }
+    when deep != 1 and deep != 2 and deep != 4 and deep != 8 and deep != 16 { stop "this PNG has a number of bits that does not exist" }
+    when deep < 8 and png_color != 0 and png_color != 3 { stop "this PNG has a number of bits that does not exist" }
+    row_bytes = (wide * numbers_in * deep + 7) / 8
+    inflate()
+    when count(raw) < high * (row_bytes + 1) { stop "this PNG has fewer dots than it says" }
+    unfilter(numbers_in * deep)
+    each dots as x at i where i < wide * high * 3 { x = as_byte(png_dot(i)) }
+}
+
+def unfilter(int bits) {
+    back = (bits + 7) / 8                   // bytes of a dot, at least 1
+    line = row_bytes + 1
+    count y below high {
+        begins = y * line + 1
+        first = begins - 1
+        how = as_int(raw.first)
+        when how > 4 { stop "a row of this PNG is made smaller in a way that does not exist" }
+        when how > 0 {
+            count k below row_bytes {
+                i = begins + k
+                left = 0
+                up = 0
+                corner = 0
+                a = i - back
+                b = i - line
+                d = b - back
+                when k >= back { left = as_int(raw.a) }
+                when y > 0 { up = as_int(raw.b) }
+                when k >= back and y > 0 { corner = as_int(raw.d) }
+                guess = 0
+                choose {
+                    when how == 1 { guess = left }
+                    when how == 2 { guess = up }
+                    when how == 3 { guess = (left + up) / 2 }
+                    otherwise { guess = paeth(left, up, corner) }
+                }
+                raw.i = as_byte(rest(as_int(raw.i) + guess, 256))
+            }
+        }
+    }
+}
+
+def paeth(int a, int b, int c) -> int {
+    p = a + b - c
+    pa = p - a
+    pb = p - b
+    pc = p - c
+    when pa < 0 { pa = 0 - pa }
+    when pb < 0 { pb = 0 - pb }
+    when pc < 0 { pc = 0 - pc }
+    out = c
+    choose {
+        when pa <= pb and pa <= pc { out = a }
+        when pb <= pc { out = b }
+        otherwise { }
+    }
+    return out
+}
+
+// The number of byte i of the picture, from raw
+def png_dot(int i) -> int {
+    p = i / 3
+    color = rest(i, 3)
+    x = rest(p, wide)
+    row = (p / wide) * (row_bytes + 1) + 1
+    out = 0
+    choose {
+        when deep < 8 {
+            bit = x * deep
+            k = row + bit / 8
+            n = both_bits(shifted(as_int(raw.k), rest(bit, 8) + deep - 8), shifted(1, deep) - 1)
+            j = n * 3 + color
+            choose {
+                when png_color == 3 { out = as_int(palette.j) }
+                otherwise { out = n * 255 / (shifted(1, deep) - 1) }
+            }
+        }
+        otherwise {
+            size = deep / 8                 // 1 or 2: of 16 bits only the high byte
+            k = row
+            choose {
+                when png_color == 0 { k = row + x * size }
+                when png_color == 4 { k = row + x * 2 * size }
+                when png_color == 2 { k = row + (x * 3 + color) * size }
+                when png_color == 6 { k = row + (x * 4 + color) * size }
+                otherwise { k = row + x }
+            }
+            out = as_int(raw.k)
+            j = out * 3 + color
+            when png_color == 3 and j < 768 { out = as_int(palette.j) }
+        }
+    }
+    return out
+}
+
+// DEFLATE, as zlib writes it: 2 bytes in front, then blocks
+def inflate() {
+    clear raw
+    when count(coded) < 2 { stop "this PNG has no dots" }
+    cmf = as_int(coded.0)
+    flags = as_int(coded.1)
+    when rest(cmf, 16) != 8 or rest(cmf * 256 + flags, 31) != 0 or both_bits(flags, 32) != 0 { stop "this PNG is not packed with DEFLATE" }
+    at_bit = 16
+    is_last = false
+    repeat until is_last {
+        is_last = low_bits_at(at_bit, 1) == 1
+        how = low_bits_at(at_bit + 1, 2)
+        at_bit = at_bit + 3
+        choose {
+            when how == 0 {
+                at_bit = (at_bit + 7) / 8 * 8
+                long = low_bits_at(at_bit, 16)
+                at_bit = at_bit + 32
+                when at_bit / 8 + long > count(coded) { stop "this PNG ends too early" }
+                add part(coded, at_bit / 8, long) to raw
+                at_bit = at_bit + long * 8
+            }
+            when how == 1 {
+                count k below 288 {
+                    lens.k = 8
+                    when k >= 144 and k < 256 { lens.k = 9 }
+                    when k >= 256 and k < 280 { lens.k = 7 }
+                }
+                count k below 30 {
+                    j = 288 + k
+                    lens.j = 5
+                }
+                make_table(0, 288, 0, 15)
+                make_table(288, 30, 32768, 15)
+                read_block()
+            }
+            when how == 2 {
+                read_lengths()
+                read_block()
+            }
+            otherwise { stop "this PNG is broken: a block of a kind that does not exist" }
+        }
+        when at_bit / 8 > count(coded) { stop "this PNG ends too early" }
+    }
+}
+
+// The lengths of the codes, written with codes of their own
+def read_lengths() {
+    letters = low_bits_at(at_bit, 5) + 257
+    far = low_bits_at(at_bit + 5, 5) + 1
+    small = low_bits_at(at_bit + 10, 4) + 4
+    at_bit = at_bit + 14
+    count k below 340 { lens.k = 0 }
+    count k below small {
+        j = 320 + length_order.k
+        lens.j = low_bits_at(at_bit, 3)
+        at_bit = at_bit + 3
+    }
+    make_table(320, 19, 65536, 7)
+    got = 0
+    before = 0
+    repeat until got >= letters + far {
+        p = 65536 + low_bits_at(at_bit, 7)
+        e = codes.p
+        when e == 0 { stop "this PNG is broken: a code that does not exist" }
+        at_bit = at_bit + e / 512
+        what = rest(e, 512)
+        again = 1
+        value = what
+        choose {
+            when what < 16 { before = what }
+            when what == 16 {
+                when got == 0 { stop "this PNG is broken: a length to repeat before the first" }
+                again = 3 + low_bits_at(at_bit, 2)
+                at_bit = at_bit + 2
+                value = before
+            }
+            when what == 17 {
+                again = 3 + low_bits_at(at_bit, 3)
+                at_bit = at_bit + 3
+                value = 0
+                before = 0
+            }
+            otherwise {
+                again = 11 + low_bits_at(at_bit, 7)
+                at_bit = at_bit + 7
+                value = 0
+                before = 0
+            }
+        }
+        when got + again > letters + far { stop "this PNG is broken: too many lengths" }
+        count k below again {
+            n = got + k
+            place = n
+            when n >= letters { place = 288 + n - letters }
+            lens.place = value
+        }
+        got = got + again
+        when at_bit / 8 > count(coded) { stop "this PNG ends too early" }
+    }
+    when far > 32 or letters > 288 { stop "this PNG is broken: too many codes" }
+    make_table(0, letters, 0, 15)
+    make_table(288, far, 32768, 15)
+}
+
+// Codes of these lengths, the shortest first and in order within the same length: what DEFLATE calls canonical.
+// Then every possible next `width` bits says which code it begins with
+def make_table(int first, int many, int at, int width) {
+    count k below 16 { counted.k = 0 }
+    count k below many {
+        j = first + k
+        l = lens.j
+        counted.l = counted.l + 1
+    }
+    counted.0 = 0
+    code = 0
+    count b from 1 to 15 {
+        b1 = b - 1
+        code = (code + counted.b1) * 2
+        next_code.b = code
+    }
+    room = shifted(1, width)
+    count k below room {
+        j = at + k
+        codes.j = 0
+    }
+    count k below many {
+        j = first + k
+        l = lens.j
+        when l > 0 {
+            c = next_code.l
+            next_code.l = c + 1
+            when c >= shifted(1, l) { stop "this PNG is broken: too many codes of one length" }
+            r = turned(c, l)
+            e = l * 512 + k
+            repeat until r >= room {
+                j2 = at + r
+                codes.j2 = e
+                r = r + shifted(1, l)
+            }
+        }
+    }
+}
+
+def turned(int c, int l) -> int {           // the l bits of c in the other order
+    out = 0
+    count k below l {
+        out = out * 2 + both_bits(c, 1)
+        c = c / 2
+    }
+    return out
+}
+
+def length_of(int s) -> int {               // for a letter of 257 or more: the shortest it can be
+    out = 258
+    i = s - 261
+    choose {
+        when s < 265 { out = s - 254 }
+        when s < 285 { out = shifted(1, i / 4) * (4 + rest(i, 4)) + 3 }
+        otherwise { }
+    }
+    return out
+}
+def length_more(int s) -> int {             // and how many bits say how much longer
+    out = 0
+    when s >= 265 and s < 285 { out = (s - 261) / 4 }
+    return out
+}
+def far_of(int d) -> int {
+    out = d + 1
+    when d >= 4 { out = shifted(1, d / 2 - 1) * (2 + rest(d, 2)) + 1 }
+    return out
+}
+def far_more(int d) -> int {
+    out = 0
+    when d >= 4 { out = d / 2 - 1 }
+    return out
+}
+
+def read_block() {
+    is_done = false
+    repeat until is_done {
+        p = low_bits_at(at_bit, 15)
+        e = codes.p
+        when e == 0 { stop "this PNG is broken: a code that does not exist" }
+        at_bit = at_bit + e / 512
+        s = rest(e, 512)
+        choose {
+            when s < 256 { add as_byte(s) to raw }
+            when s == 256 { is_done = true }
+            otherwise {
+                when s > 285 { stop "this PNG is broken: a length that does not exist" }
+                long = length_of(s) + low_bits_at(at_bit, length_more(s))
+                at_bit = at_bit + length_more(s)
+                q = 32768 + low_bits_at(at_bit, 15)
+                f = codes.q
+                when f == 0 { stop "this PNG is broken: a distance that does not exist" }
+                at_bit = at_bit + f / 512
+                d = rest(f, 512)
+                when d > 29 { stop "this PNG is broken: a distance that does not exist" }
+                back = far_of(d) + low_bits_at(at_bit, far_more(d))
+                at_bit = at_bit + far_more(d)
+                from = count(raw) - back
+                when from < 0 { stop "this PNG is broken: it looks back before the beginning" }
+                count k below long {
+                    j = from + k
+                    add raw.j to raw
+                }
+            }
+        }
+        when at_bit / 8 > count(coded) { stop "this PNG ends too early" }
+    }
+}
+
+
+// ------------------------------------------------------------------ JPEG
+
+def read_jpeg() {
+    came_as = is_jpeg
+    wide = 0
+    interval = 0
+    parts = 0
+    at = 2
+    is_read = false
+    repeat until is_read {
+        when at + 4 > count(file) { stop "this JPEG ends too early" }
+        when byte_at(at) != 255 { stop "this JPEG is broken: no marker where one should be" }
+        m = byte_at(at + 1)
+        choose {
+            when m == 255 { at = at + 1 }
+            when m == 1 or (m >= 208 and m <= 216) { at = at + 2 }
+            otherwise {
+                long = big16(at + 2)
+                when long < 2 or at + 2 + long > count(file) { stop "this JPEG is broken: a part is longer than the file" }
+                s = at + 4
+                choose {
+                    when m == 219 { read_quant(s, at + 2 + long) }
+                    when m == 196 { read_codes(s, at + 2 + long) }
+                    when m == 192 or m == 193 { read_frame(s) }
+                    when m == 194 or m == 198 { stop "progressive JPEGs are not read yet" }
+                    when m >= 195 and m <= 207 and m != 196 and m != 200 and m != 204 { stop "lossless JPEGs and JPEGs with arithmetic codes are not read" }
+                    when m == 221 { interval = big16(s) }
+                    when m == 218 {
+                        read_scan(s)
+                        unstuff(at + 2 + long)
+                        decode()
+                        is_read = true
+                    }
+                    when m == 217 { stop "this JPEG has no picture" }
+                    otherwise { }
+                }
+                at = at + 2 + long
+            }
+        }
+    }
+    back_to_dots()
+    when parts == 3 {
+        each work as x at i where i < 2 * wide * high {     // both colors at full size, behind each other
+            c = 1 + i / (wide * high)
+            p = rest(i, wide * high)
+            x = color_at(c, rest(p, wide), p / wide)
+        }
+    }
+    each dots as x at i where i < wide * high * 3 { x = as_byte(jpeg_dot(i)) }
+}
+
+def read_quant(int at, int end) {
+    repeat until at >= end {
+        pq = byte_at(at) / 16
+        t = rest(byte_at(at), 16)
+        when t > 3 { stop "this JPEG is broken: a table that does not exist" }
+        count k below 64 {
+            v = byte_at(at + 1 + k)
+            when pq > 0 { v = big16(at + 1 + 2 * k) }
+            j = t * 64 + zigzag.k
+            quant.j = v
+        }
+        at = at + 1 + 64 * (1 + pq)
+    }
+}
+
+def read_codes(int at, int end) {
+    repeat until at >= end {
+        kind = byte_at(at) / 16
+        t = rest(byte_at(at), 16)
+        when kind > 1 or t > 3 { stop "this JPEG is broken: a table that does not exist" }
+        base = (kind * 4 + t) * 65536
+        count k below 65536 {
+            j = base + k
+            huff.j = 0
+        }
+        what = at + 17
+        code = 0
+        count l from 1 to 16 {
+            count n below byte_at(at + l) {
+                when code >= shifted(1, l) { stop "this JPEG is broken: too many codes" }
+                spread = shifted(1, 16 - l)
+                first = base + code * spread
+                e = l * 256 + byte_at(what)
+                count k below spread {
+                    j = first + k
+                    huff.j = e
+                }
+                code = code + 1
+                what = what + 1
+            }
+            code = code * 2
+        }
+        at = what
+    }
+}
+
+def read_frame(int at) {
+    when byte_at(at) != 8 { stop "only JPEGs with 8 bits are read" }
+    high = big16(at + 1)
+    wide = big16(at + 3)
+    parts = byte_at(at + 5)
+    when wide < 1 or high < 1 { stop "this JPEG has no size" }
+    when wide > 4096 * 3072 / high { stop "this JPEG has more than 12.5 million dots" }
+    when parts != 1 and parts != 3 { stop "only gray JPEGs and those with three colors are read: no CMYK" }
+    h_most = 1
+    v_most = 1
+    count c below parts {
+        k = at + 6 + c * 3
+        c_id.c = byte_at(k)
+        c_h.c = byte_at(k + 1) / 16
+        c_v.c = rest(byte_at(k + 1), 16)
+        c_q.c = byte_at(k + 2)
+        when c_h.c < 1 or c_h.c > 4 or c_v.c < 1 or c_v.c > 4 or c_q.c > 3 { stop "this JPEG is broken: a part that does not exist" }
+        when parts == 1 {
+            c_h.c = 1
+            c_v.c = 1
+        }
+        when c_h.c > h_most { h_most = c_h.c }
+        when c_v.c > v_most { v_most = c_v.c }
+    }
+    groups_x = (wide + 8 * h_most - 1) / (8 * h_most)
+    groups_y = (high + 8 * v_most - 1) / (8 * v_most)
+    total = 0
+    count c below 4 { c_from.c = 2000000000 }
+    count c below parts {
+        c_from.c = total
+        c_wide.c = groups_x * c_h.c * 8
+        c_dw.c = (wide * c_h.c + h_most - 1) / h_most
+        c_dh.c = (high * c_v.c + v_most - 1) / v_most
+        across = h_most / c_h.c
+        down = v_most / c_v.c
+        c_up.c = 4
+        choose {
+            when across * c_h.c != h_most or down * c_v.c != v_most { stop "this JPEG has parts of sizes that do not fit together" }
+            when across == 1 and down == 1 { c_up.c = 0 }
+            when across == 2 and down == 1 and c_dw.c > 2 { c_up.c = 1 }
+            when across == 2 and down == 2 and c_dw.c > 2 { c_up.c = 2 }
+            when across == 1 and down == 2 { c_up.c = 3 }
+            otherwise { }
+        }
+        total = total + c_wide.c * groups_y * c_v.c * 8
+        when total > 37748736 { stop "this JPEG has more than 12.5 million dots" }
+    }
+}
+
+def read_scan(int at) {
+    when parts == 0 { stop "this JPEG is broken: the codes come before the size" }
+    when byte_at(at) != parts { stop "JPEGs in more than one scan are not read yet" }
+    count n below parts {
+        k = at + 1 + n * 2
+        found = -1
+        count c below parts {
+            when c_id.c == byte_at(k) { found = c }
+        }
+        when found < 0 { stop "this JPEG is broken: a part that does not exist" }
+        c_dc.found = byte_at(k + 1) / 16
+        c_ac.found = rest(byte_at(k + 1), 16)
+        when c_dc.found > 3 or c_ac.found > 3 { stop "this JPEG is broken: a table that does not exist" }
+    }
+}
+
+// The codes stand between markers. A 255 in them has a 0 behind it, and RST0-RST7 say: begin again from here
+def unstuff(int at) {
+    clear coded
+    clear restarts
+    is_end = false
+    repeat until is_end {
+        b = byte_at(at)
+        choose {
+            when at >= count(file) { is_end = true }
+            when b != 255 {
+                add file.at to coded
+                at = at + 1
+            }
+            otherwise {
+                n = byte_at(at + 1)
+                choose {
+                    when n == 0 {
+                        add file.at to coded
+                        at = at + 2
+                    }
+                    when n >= 208 and n <= 215 {
+                        add count(coded) to restarts
+                        at = at + 2
+                    }
+                    when n == 255 { at = at + 1 }
+                    otherwise { is_end = true }
+                }
+            }
+        }
+    }
+    count k below 8 { add as_byte(0) to coded }
+}
+
+// A number of s bits, where those that begin with a 0 are below 0
+def jpeg_signed(int v, int s) -> int {
+    out = v
+    when v < shifted(1, s - 1) { out = v - shifted(1, s) + 1 }
+    return out
+}
+
+def decode() {
+    each coefs as x at i where i < total { x = 0 }
+    count c below 4 { preds.c = 0 }
+    count c below parts {
+        count k below 64 {
+            n = zigzag.k
+            j = c * 64 + k
+            q = c_q.c * 64 + n
+            wave_place.j = (n / 8) * c_wide.c + rest(n, 8)
+            by_wave.j = quant.q
+        }
+    }
+    when count(coded) > 37748736 { stop "the codes of this JPEG are longer than 37 million bytes" }
+    each work as x at i where i < count(coded) - 4 {
+        i1 = i + 1
+        i2 = i + 2
+        i3 = i + 3
+        x = shifted(as_int(coded.i), 24) + shifted(as_int(coded.i1), 16) + shifted(as_int(coded.i2), 8) + as_int(coded.i3)
+    }
+    at_bit = 0
+    r = 0
+    many = groups_x * groups_y
+    across = groups_x
+    when parts == 1 {
+        across = (wide + 7) / 8
+        many = across * ((high + 7) / 8)
+    }
+    count g below many {
+        when interval > 0 and g > 0 and rest(g, interval) == 0 {
+            when r < count(restarts) { at_bit = restarts.r * 8 }
+            r = r + 1
+            count c below 4 { preds.c = 0 }
+        }
+        gx = rest(g, across)
+        gy = g / across
+        count c below parts {
+            count dy below c_v.c {
+                count dx below c_h.c { square(c, gx * c_h.c + dx, gy * c_v.c + dy) }
+            }
+        }
+    }
+}
+
+// The 64 waves of one square, already times their table, to where its dots will be. The place is a variable here and
+// goes back to memory at the end, so it can stay in a register
+def square(int c, int sx, int sy) {
+    pos = at_bit
+    base = c_from.c + sy * 8 * c_wide.c + sx * 8
+    first = c * 64
+    t = shifted(c_dc.c, 16)
+    when pos / 8 > count(coded) - 8 { stop "this JPEG ends too early" }
+    bits = window_at(pos)
+    p = t + first_bits(bits, 16)
+    e = huff.p
+    when e == 0 { stop "this JPEG is broken: a code that does not exist" }
+    l = shifted(e, -8)
+    s = both_bits(e, 255)
+    when s > 0 { preds.c = preds.c + jpeg_signed(first_bits(shifted(bits, l), s), s) }
+    pos = pos + l + s
+    coefs.base = preds.c * by_wave.first
+    t = shifted(4 + c_ac.c, 16)
+    k = 1
+    repeat until k > 63 {
+        when pos / 8 > count(coded) - 8 { stop "this JPEG ends too early" }
+        bits = window_at(pos)
+        p = t + first_bits(bits, 16)
+        e = huff.p
+        when e == 0 { stop "this JPEG is broken: a code that does not exist" }
+        l = shifted(e, -8)
+        run = both_bits(shifted(e, -4), 15)
+        s = both_bits(e, 15)
+        pos = pos + l + s
+        choose {
+            when s == 0 and run != 15 { k = 64 }
+            when s == 0 { k = k + 16 }
+            otherwise {
+                k = k + run
+                when k > 63 { stop "this JPEG is broken: a wave that does not exist" }
+                n = first + k
+                o = base + wave_place.n
+                coefs.o = jpeg_signed(first_bits(shifted(bits, l), s), s) * by_wave.n
+                k = k + 1
+            }
+        }
+    }
+    at_bit = pos
+}
+
+// Which part a place in coefs is in
+def part_of(int i) -> int {
+    c = 0
+    when i >= c_from.1 { c = 1 }
+    when i >= c_from.2 { c = 2 }
+    return c
+}
+
+// The waves back to dots, as libjpeg's jidctint.c does it: first down, then across, in integers with 13 bits behind the point.
+// Every dot works out its whole column or row and keeps only its own number, so all dots can go at once
+def back_to_dots() {
+    each work as x at i where i < total {
+        c = part_of(i)
+        w = c_wide.c
+        j = i - c_from.c
+        y = j / w
+        r = rest(y, 8)
+        top = i - r * w
+        a1 = top + w
+        a2 = a1 + w
+        a3 = a2 + w
+        a4 = a3 + w
+        a5 = a4 + w
+        a6 = a5 + w
+        a7 = a6 + w
+        x = one_line(coefs.top, coefs.a1, coefs.a2, coefs.a3, coefs.a4, coefs.a5, coefs.a6, coefs.a7, r, 11)
+    }
+    each coefs as x at i where i < total {
+        c = part_of(i)
+        r = rest(i - c_from.c, 8)
+        left = i - r
+        a1 = left + 1
+        a2 = left + 2
+        a3 = left + 3
+        a4 = left + 4
+        a5 = left + 5
+        a6 = left + 6
+        a7 = left + 7
+        x = between(one_line(work.left, work.a1, work.a2, work.a3, work.a4, work.a5, work.a6, work.a7, r, 18) + 128)
+    }
+}
+
+// One line of 8 waves, and number r of the 8 numbers it gives, with `away` bits less and rounded
+def one_line(int d0, int d1, int d2, int d3, int d4, int d5, int d6, int d7, int r, int away) -> int {
+    z1 = (d2 + d6) * 4433
+    t2 = z1 - d6 * 15137
+    t3 = z1 + d2 * 6270
+    t0 = (d0 + d4) * 8192
+    t1 = (d0 - d4) * 8192
+    t10 = t0 + t3
+    t13 = t0 - t3
+    t11 = t1 + t2
+    t12 = t1 - t2
+    a = d7 * 2446
+    b = d5 * 16819
+    c = d3 * 25172
+    d = d1 * 12299
+    z5 = (d7 + d3 + d5 + d1) * 9633
+    y1 = 0 - (d7 + d1) * 7373
+    y2 = 0 - (d5 + d3) * 20995
+    y3 = 0 - (d7 + d3) * 16069 + z5
+    y4 = 0 - (d5 + d1) * 3196 + z5
+    a = a + y1 + y3
+    b = b + y2 + y4
+    c = c + y2 + y3
+    d = d + y1 + y4
+    v = 0
+    choose {
+        when r == 0 { v = t10 + d }
+        when r == 1 { v = t11 + c }
+        when r == 2 { v = t12 + b }
+        when r == 3 { v = t13 + a }
+        when r == 4 { v = t13 - a }
+        when r == 5 { v = t12 - b }
+        when r == 6 { v = t11 - c }
+        otherwise { v = t10 - d }
+    }
+    return (v + shifted(1, away - 1)) / shifted(1, away)
+}
+
+def between(int v) -> int {
+    out = v
+    when v < 0 { out = 0 }
+    when v > 255 { out = 255 }
+    return out
+}
+
+def at_plane(int c, int x, int y) -> int {
+    k = c_from.c + y * c_wide.c + x
+    return coefs.k
+}
+
+def nearer(int v, int most) -> int {         // 0 up to most
+    out = v
+    when v < 0 { out = 0 }
+    when v > most { out = most }
+    return out
+}
+
+// Part c of the dot at x, y of the whole picture: libjpeg's way of making a color of half the dots whole again. Each new dot
+// is 3/4 of the old one it lies in, and 1/4 of the one next to it
+def color_at(int c, int x, int y) -> int {
+    kind = c_up.c
+    out = 0
+    choose {
+        when kind == 0 { out = at_plane(c, x, y) }
+        when kind == 1 {
+            cx = x / 2
+            choose {
+                when rest(x, 2) == 0 { out = (3 * at_plane(c, cx, y) + at_plane(c, nearer(cx - 1, c_dw.c - 1), y) + 1) / 4 }
+                otherwise { out = (3 * at_plane(c, cx, y) + at_plane(c, nearer(cx + 1, c_dw.c - 1), y) + 2) / 4 }
+            }
+        }
+        when kind == 2 {
+            cx = x / 2
+            cy = y / 2
+            ny = nearer(cy + 1, c_dh.c - 1)
+            when rest(y, 2) == 0 { ny = nearer(cy - 1, c_dh.c - 1) }
+            here = 3 * at_plane(c, cx, cy) + at_plane(c, cx, ny)
+            choose {
+                when rest(x, 2) == 0 {
+                    nx = nearer(cx - 1, c_dw.c - 1)
+                    out = (3 * here + 3 * at_plane(c, nx, cy) + at_plane(c, nx, ny) + 8) / 16
+                }
+                otherwise {
+                    nx = nearer(cx + 1, c_dw.c - 1)
+                    out = (3 * here + 3 * at_plane(c, nx, cy) + at_plane(c, nx, ny) + 7) / 16
+                }
+            }
+        }
+        when kind == 3 {
+            cy = y / 2
+            choose {
+                when rest(y, 2) == 0 { out = (3 * at_plane(c, x, cy) + at_plane(c, x, nearer(cy - 1, c_dh.c - 1)) + 1) / 4 }
+                otherwise { out = (3 * at_plane(c, x, cy) + at_plane(c, x, nearer(cy + 1, c_dh.c - 1)) + 2) / 4 }
+            }
+        }
+        otherwise { out = at_plane(c, x * c_h.c / h_most, y * c_v.c / v_most) }
+    }
+    return out
+}
+
+// Brightness and two colors to red, green and blue, with the numbers of libjpeg: 1.402, 0.34414, 0.71414 and 1.772, 16 bits behind the point
+def jpeg_dot(int i) -> int {
+    p = i / 3
+    color = rest(i, 3)
+    x = rest(p, wide)
+    y = p / wide
+    out = color_at(0, x, y)
+    blue = p
+    red = p + wide * high
+    when parts == 3 {
+        choose {
+            when color == 0 { out = out + (91881 * (work.red - 128) + 32768) / 65536 }
+            when color == 1 { out = out + (0 - 22554 * (work.blue - 128) - 46802 * (work.red - 128) + 32768) / 65536 }
+            otherwise { out = out + (116130 * (work.blue - 128) + 32768) / 65536 }
+        }
+    }
+    return between(out)
+}
+
+
+// ------------------------------------------------------------------ smaller or bigger
+
+// Like OpenCV's resize with INTER_LINEAR: each new dot lies somewhere between 4 old ones, and gets of each as much as it is near,
+// in whole numbers with 11 bits behind the point. The middle of a dot is at + 0.5, so the edges stay where they are
+def resize(int to_wide, int to_high) {
+    when to_wide < 1 or to_high < 1 or to_wide > 4096 * 3072 / to_high { stop "a picture of this size cannot be made" }
+    when wide < 1 { stop "there is no picture to make smaller or bigger" }
+    sized_wide = to_wide
+    sized_high = to_high
+    each sized as x at i where i < to_wide * to_high * 3 { x = as_byte(sized_dot(i)) }
+}
+
+def from_place(int at, int new, int old) -> float {     // where a new dot lies in the old ones
+    return (as_float(at) + 0.5) * as_float(old) / as_float(new) - 0.5
+}
+
+def sized_dot(int i) -> int {
+    p = i / 3
+    color = rest(i, 3)
+    fx = from_place(rest(p, sized_wide), sized_wide, wide)
+    fy = from_place(p / sized_wide, sized_high, high)
+    x0 = as_int(fx)
+    when as_float(x0) > fx { x0 = x0 - 1 }
+    y0 = as_int(fy)
+    when as_float(y0) > fy { y0 = y0 - 1 }
+    fx = fx - as_float(x0)
+    fy = fy - as_float(y0)
+    when x0 < 0 {
+        x0 = 0
+        fx = 0.0
+    }
+    when x0 >= wide - 1 {
+        x0 = wide - 1
+        fx = 0.0
+    }
+    when y0 < 0 {
+        y0 = 0
+        fy = 0.0
+    }
+    when y0 >= high - 1 {
+        y0 = high - 1
+        fy = 0.0
+    }
+    x1 = nearer(x0 + 1, wide - 1)
+    y1 = nearer(y0 + 1, high - 1)
+    ax = rounded((1 - fx) * 2048)
+    bx = 2048 - ax
+    ay = rounded((1 - fy) * 2048)
+    by = 2048 - ay
+    top = dot_of(x0, y0, color) * ax + dot_of(x1, y0, color) * bx
+    down = dot_of(x0, y1, color) * ax + dot_of(x1, y1, color) * bx
+    return between((top * ay + down * by + 2097152) / 4194304)
+}
+
+def rounded(float v) -> int {               // to the nearest whole number, half away from 0
+    out = as_int(v + 0.5)
+    when v < 0 { out = 0 - as_int(0.5 - v) }
+    return out
+}
+
+def dot_of(int x, int y, int color) -> int {
+    k = (y * wide + x) * 3 + color
+    return as_int(dots.k)
+}

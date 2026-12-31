@@ -1,0 +1,2 @@
+about = "How good is a guesser: confusion matrix, precision, recall, F1, ROC and precision-recall curves, like sklearn.metrics"
+version = "1"

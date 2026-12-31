@@ -1,0 +1,375 @@
+"""./plexi test math     waves (Fourier), the poles of packages/system (Laplace), Hamilton's way with slopes, stats.count_in and the chances, and judge.
+Against what Python works out by itself, with twice the digits: a sum for every frequency, roots that were chosen first, math.erf and math.lgamma, and pairs counted one by one."""
+import cmath
+import ctypes
+import math
+import random
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from compiler import compile_text, read_files
+
+MAIN = """use waves
+use system
+use stats
+use judge
+use space
+
+layout planet {
+    vec3 q
+    vec3 p
+}
+
+memory {
+    sound = room for 65536 float
+    side  = room for 65536 float
+    truth = room for 100000 int
+    guess = room for 100000 int
+    score = room for 100000 float
+    tried = room for 1 planet
+    leapt = room for 1 planet
+}
+
+def put(float x, float y) {
+    add x to sound
+    add y to side
+}
+def again() {
+    clear sound
+    clear side
+    clear truth
+    clear guess
+    clear score
+}
+def split() {
+    waves.take(sound)
+    waves.split()
+}
+def split_pairs() {
+    waves.take_pairs(sound, side)
+    waves.split()
+}
+def slow() {
+    waves.take(sound)
+    waves.slow()
+}
+def back() { waves.back() }
+def hann_split() {
+    waves.take(sound)
+    waves.hann()
+    waves.split()
+}
+def loudest_ones(float rate, int many) { waves.loudest_ones(rate, many) }
+def out_x(int k) -> float { return waves.out.k.x }
+def out_y(int k) -> float { return waves.out.k.y }
+def again_x(int k) -> float { return waves.again.k.x }
+def again_y(int k) -> float { return waves.again.k.y }
+def loudest(float rate) -> float { return waves.loudest(rate) }
+
+def start_system() { system.begin() }
+def over(float x) { system.over(x) }
+def under(float x) { system.under(x) }
+def poles() { system.find_poles() }
+def knocked(float s) { system.knocked(s) }
+def exactly(float push, float s) { system.exactly(push, s) }
+def pole_x(int i) -> float { return system.poles.i.x }
+def pole_y(int i) -> float { return system.poles.i.y }
+def zero_x(int i) -> float { return system.zeros.i.x }
+def zero_y(int i) -> float { return system.zeros.i.y }
+def part_x(int i) -> float { return system.parts.i.x }
+def part_y(int i) -> float { return system.parts.i.y }
+def steady() -> bool { return system.is_steady }
+def answer(int i) -> float { return system.answers.i }
+def time_at(int i) -> float { return system.times.i }
+
+def histogram(float low, float high, int n) { stats.count_in(sound, low, high, n) }
+def counted(int k) -> int { return stats.counted.k }
+def bell_below(float x, float m, float s) -> float { return stats.bell_below(x, m, s) }
+def bell_height(float x, float m, float s) -> float { return stats.bell_height(x, m, s) }
+def even_below(float x, float a, float b) -> float { return stats.even_below(x, a, b) }
+def tries_exactly(int k, int n, float p) -> float { return stats.tries_exactly(k, n, p) }
+def tries_up_to(int k, int n, float p) -> float { return stats.tries_up_to(k, n, p) }
+def times_exactly(int k, float m) -> float { return stats.times_exactly(k, m) }
+def times_up_to(int k, float m) -> float { return stats.times_up_to(k, m) }
+def bell_luck(int w, int t) -> float { return stats.bell_luck(w, t, 3, 2) }
+def tries_luck(int w, int t) -> int { return stats.tries_luck(w, t, 30, 0.3) }
+def times_luck(int w, int t) -> int { return stats.times_luck(w, t, 4.5) }
+
+def put_guess(int t, int g, float s) {
+    add t to truth
+    add g to guess
+    add s to score
+}
+def confusion(int k) { judge.confusion(truth, guess, k) }
+def curves() { judge.curves(truth, score) }
+def cell(int t, int g) -> int { return judge.cell(t, g) }
+def right() -> float { return judge.right() }
+def precision(int k) -> float { return judge.precision(k) }
+def recall(int k) -> float { return judge.recall(k) }
+def f1(int k) -> float { return judge.f1(k) }
+def f1_of_all() -> float { return judge.f1_of_all() }
+def area() -> float { return judge.area }
+def exact_area() -> float { return judge.exact_area }
+def curve_points() -> int { return count(judge.found) }
+
+// Hamilton: only the energy is written. The slopes say how it moves
+def spring(float q, float p) -> float { return p * p / 2 + 3 * q * q / 2 }
+def spring_moves(float q, float p) -> float { return spring'p(q, p) }
+def spring_pulled(float q, float p) -> float { return 0 - spring'q(q, p) }
+def orbit(vec3 q, vec3 p) -> float { return space.along(p, p) / 2 - 1 / space.length(q) }
+def orbit_pulled_x(float x, float y) -> float { return 0 - orbit'q(vec3(x, y, 0), vec3(0, 0, 0)).x }
+def orbit_start() {
+    clear tried
+    clear leapt
+    add planet(vec3(1, 0, 0), vec3(0, 0.8, 0)) to tried
+    add planet(vec3(1, 0, 0), vec3(0, 0.8, 0)) to leapt
+}
+def orbit_steps(int n, float dt) {
+    count k below n {
+        each tried as it for dt {
+            q' = orbit'p(it.q, it.p)
+            p' = vec3(0, 0, 0) - orbit'q(it.q, it.p)
+        }
+        each leapt as it {
+            half = it.p - orbit'q(it.q, it.p) * (dt / 2)
+            q = it.q + orbit'p(it.q, half) * dt
+            p = half - orbit'q(q, half) * (dt / 2)
+        }
+    }
+}
+def tried_energy() -> float { return orbit(tried.0.q, tried.0.p) }
+def leapt_energy() -> float { return orbit(leapt.0.q, leapt.0.p) }
+"""
+
+as_float = lambda x: ctypes.c_float(x).value
+I, F = ctypes.c_int32, ctypes.c_float
+
+
+def fourier(xs):
+    n = len(xs)
+    return [sum(x * cmath.exp(-2j * cmath.pi * k * i / n) for i, x in enumerate(xs)) for k in range(n)]
+
+
+def polynomial(roots, first):
+    out = [first]
+    for r in roots:
+        out = [a - r * b for a, b in zip(out + [0], [0] + out)]
+    return [c.real for c in out]
+
+
+def value(numbers, s):
+    out = 0
+    for n in numbers:
+        out = out * s + n
+    return out
+
+
+class Math(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        home = Path(cls.folder.name)
+        (home / "main.plexi").write_text(MAIN)
+        header, code = compile_text(read_files(home), "s")
+        (home / "s.c").write_text(code)
+        (home / "s.h").write_text(header)
+        subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC", str(home / "s.c"), "-o", str(home / "s.so")], check=True)
+        cls.made = ctypes.CDLL(str(home / "s.so"))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.folder.cleanup()
+
+    def f(self, name, kinds=(), back=F):
+        one = getattr(self.made, "s_" + name)
+        one.argtypes, one.restype = list(kinds), back
+        return one
+
+    def fill(self, xs, ys=None):
+        self.made.s_again()
+        put = self.f("put", (F, F), None)
+        for i, x in enumerate(xs):
+            put(x, ys[i] if ys else 0)
+
+    def spectrum(self, n, name="out"):
+        x, y = self.f(name + "_x", (I,)), self.f(name + "_y", (I,))
+        return [complex(x(k), y(k)) for k in range(n)]
+
+    def test_waves(self):
+        """The trick gives what a sum for each frequency gives, for real rows and rows with a side, and back() brings the sound back"""
+        luck = random.Random(1)
+        for n in (2, 4, 8, 16, 128, 512):
+            xs = [as_float(luck.gauss(0, 1)) for _ in range(n)]
+            ys = [as_float(luck.gauss(0, 1)) for _ in range(n)]
+            big = max(map(abs, fourier(xs)))
+            self.fill(xs)
+            self.made.s_split()
+            self.assertLess(max(abs(a - b) for a, b in zip(self.spectrum(n), fourier(xs))), 2e-6 * big * math.log2(n + 1), n)
+            self.made.s_back()
+            self.assertLess(max(abs(a - b) for a, b in zip(self.spectrum(n, "again"), xs)), 3e-6 * max(map(abs, xs)), n)
+            self.made.s_slow()
+            self.assertLess(max(abs(a - b) for a, b in zip(self.spectrum(n), fourier(xs))), 2e-6 * big * math.log2(n + 1), n)
+            self.fill(xs, ys)
+            self.made.s_split_pairs()
+            both = fourier([complex(a, b) for a, b in zip(xs, ys)])
+            self.assertLess(max(abs(a - b) for a, b in zip(self.spectrum(n), both)), 2e-6 * max(map(abs, both)) * math.log2(n + 1), n)
+
+    def test_notes(self):
+        """Three notes in noise, between two frequencies of the trick: found to a tenth of a time in a second"""
+        rate, n = 44100.0, 16384
+        luck = random.Random(2)
+        notes = [(440, 1), (659.26, 0.5), (1046.5, 0.25)]
+        self.fill([as_float(sum(loud * math.sin(2 * math.pi * often * i / rate + often) for often, loud in notes) + luck.gauss(0, 0.1)) for i in range(n)])
+        self.made.s_hann_split()
+        self.assertLess(abs(self.f("loudest", (F,))(rate) - 440), 0.1)
+        self.f("loudest_ones", (F, I), None)(rate, 3)
+        found = self.f("waves_found_get", (I,))
+        for k, (often, _) in enumerate(notes):
+            self.assertLess(abs(found(k) - often), 0.1, (k, found(k)))
+
+    def test_poles(self):
+        """Systems made of roots that were chosen first: the poles are those roots, the parts are what the book says, and knocked() and exactly() are the sum of e^(p t)"""
+        luck = random.Random(3)
+        for size in (1, 2, 3, 4, 5, 6, 8):
+            for _ in range(3):
+                roots = []
+                while len(roots) < size:
+                    if size - len(roots) >= 2 and luck.random() < 0.6:
+                        r = complex(-luck.uniform(0.2, 2), luck.uniform(0.5, 6))
+                        roots += [r, r.conjugate()]
+                    else:
+                        roots.append(complex(-luck.uniform(0.2, 3), 0))
+                under = [as_float(c) for c in polynomial(roots, luck.uniform(0.5, 3))]
+                over = [as_float(luck.uniform(0.5, 3)) for _ in range(luck.randrange(1, size + 1))]
+                self.made.s_start_system()
+                for c in over:
+                    self.f("over", (F,), None)(c)
+                for c in under:
+                    self.f("under", (F,), None)(c)
+                self.made.s_poles()
+                self.assertTrue(self.f("steady", (), ctypes.c_bool)())
+                poles = [complex(self.f("pole_x", (I,))(i), self.f("pole_y", (I,))(i)) for i in range(size)]
+                for r in roots:
+                    self.assertLess(min(abs(p - r) for p in poles), 1e-4 * (1 + abs(r)), (roots, poles))
+                slope = lambda s: sum(c * (len(under) - 1 - j) * s ** (len(under) - 2 - j) for j, c in enumerate(under[:-1]))
+                for i, p in enumerate(poles):
+                    part = complex(self.f("part_x", (I,))(i), self.f("part_y", (I,))(i))
+                    right = value(over, p) / slope(p)
+                    self.assertLess(abs(part - right), 1e-3 * (1 + abs(right)))
+                knock = lambda t: sum(value(over, p) / slope(p) * cmath.exp(p * t) for p in poles).real
+                push = lambda t: value(over, 0) / value(under, 0) + sum(value(over, p) / (slope(p) * p) * cmath.exp(p * t) for p in poles).real
+                for name, right in (("knocked", knock), ("exactly", push)):
+                    if name == "knocked":
+                        self.f("knocked", (F,), None)(5)
+                    else:
+                        self.f("exactly", (F, F), None)(1, 5)
+                    found = [(self.f("time_at", (I,))(i), self.f("answer", (I,))(i)) for i in range(0, 1001, 10)]
+                    big = max(abs(right(t)) for t, _ in found)
+                    self.assertLess(max(abs(a - right(t)) for t, a in found), 5e-4 * big, (name, roots))     # the poles of the book are floats here too
+        self.made.s_start_system()
+        for c in (1,):
+            self.f("over", (F,), None)(c)
+        for c in (1, -1, 4):
+            self.f("under", (F,), None)(c)
+        self.made.s_poles()
+        self.assertFalse(self.f("steady", (), ctypes.c_bool)())
+
+    def test_hamilton(self):
+        """The slopes of the energy are how it moves. By tries the planet leaks energy, by leaps it keeps it"""
+        moves, pulled = self.f("spring_moves", (F, F)), self.f("spring_pulled", (F, F))
+        self.assertEqual((moves(0.5, 2), pulled(0.5, 2)), (2, -1.5))
+        x, y = 0.6, -0.8                                            # 1 from the sun: pulled with 1, towards it
+        self.assertAlmostEqual(self.f("orbit_pulled_x", (F, F))(x, y), -0.6, 6)
+        self.made.s_orbit_start()
+        first = self.f("tried_energy")()
+        self.f("orbit_steps", (I, F), None)(40 * 300, 0.1)           # 300 rounds
+        tried, leapt = self.f("tried_energy")(), self.f("leapt_energy")()
+        self.assertGreater(abs(tried - first), 0.05 * abs(first))
+        self.assertLess(abs(leapt - first), 0.02 * abs(first))
+
+    def test_counting(self):
+        luck = random.Random(4)
+        xs = [as_float(luck.gauss(0, 1)) for _ in range(5000)]
+        self.fill(xs)
+        self.f("histogram", (F, F, I), None)(-2, 2, 13)
+        edges = [-2 + 4 * k / 13 for k in range(14)]
+        for k in range(13):
+            self.assertEqual(self.f("counted", (I,), I)(k), sum(edges[k] <= x < edges[k + 1] for x in xs if -2 <= x < 2), k)
+
+    def test_chances(self):
+        luck = random.Random(5)
+        exact = lambda lg: math.exp(lg)
+        for _ in range(2000):
+            x, m, s = luck.uniform(-6, 6), luck.uniform(-2, 2), luck.uniform(0.2, 3)
+            self.assertAlmostEqual(self.f("bell_below", (F, F, F))(x, m, s), 0.5 * (1 + math.erf((x - m) / s / math.sqrt(2))), delta=1e-6)
+            height = math.exp(-((x - m) / s) ** 2 / 2) / s / math.sqrt(2 * math.pi)
+            self.assertAlmostEqual(self.f("bell_height", (F, F, F))(x, m, s), height, delta=max(height * 1e-4, 1e-30))
+            self.assertAlmostEqual(self.f("even_below", (F, F, F))(x, -1, 2), min(max((x + 1) / 3, 0), 1), delta=1e-6)
+            n, p = luck.randrange(1, 300), luck.uniform(0.01, 0.99)
+            k = luck.randrange(0, n + 1)
+            pmf = lambda j: exact(math.lgamma(n + 1) - math.lgamma(j + 1) - math.lgamma(n - j + 1) + j * math.log(p) + (n - j) * math.log(1 - p))
+            self.assertAlmostEqual(self.f("tries_exactly", (I, I, F))(k, n, p), pmf(k), delta=4e-4 * pmf(k) + 1e-7)        # log_of_product of 300 is 1400, and a float of that is only right to 0.0001
+            self.assertAlmostEqual(self.f("tries_up_to", (I, I, F))(k, n, p), sum(pmf(j) for j in range(k + 1)), delta=3e-4)
+            mean, k = luck.uniform(0.1, 60), luck.randrange(0, 120)
+            poisson = lambda j: exact(j * math.log(mean) - mean - math.lgamma(j + 1))
+            self.assertAlmostEqual(self.f("times_exactly", (I, F))(k, mean), poisson(k), delta=4e-4 * poisson(k) + 1e-7)
+            self.assertAlmostEqual(self.f("times_up_to", (I, F))(k, mean), sum(poisson(j) for j in range(k + 1)), delta=1e-4)
+        bells = [self.f("bell_luck", (I, I))(i, j) for i in range(100) for j in range(100)]
+        tries = [self.f("tries_luck", (I, I), I)(i, 1) for i in range(10000)]
+        times = [self.f("times_luck", (I, I), I)(i, 2) for i in range(10000)]
+        for many, mean, variance in ((bells, 3, 4), (tries, 9, 6.3), (times, 4.5, 4.5)):
+            m = sum(many) / len(many)
+            self.assertAlmostEqual(m, mean, delta=0.05 * math.sqrt(variance) * 2)
+            self.assertAlmostEqual(sum((x - m) ** 2 for x in many) / len(many), variance, delta=0.05 * variance)
+
+    def test_judge(self):
+        """Counted one by one in Python: the area under the ROC curve is how often a yes has a higher score than a no, with half for the same"""
+        luck = random.Random(6)
+        for n, kinds, digits in ((40, 2, 1), (300, 3, 2), (2000, 5, 1), (3000, 2, 3)):
+            truth = [luck.randrange(kinds) for _ in range(n)]
+            guess = [t if luck.random() < 0.7 else luck.randrange(kinds) for t in truth]
+            self.made.s_again()
+            for t, g in zip(truth, guess):
+                self.f("put_guess", (I, I, F), None)(t, g, 0)
+            self.f("confusion", (I,), None)(kinds)
+            cells = [[sum(t == a and g == b for t, g in zip(truth, guess)) for b in range(kinds)] for a in range(kinds)]
+            for a in range(kinds):
+                for b in range(kinds):
+                    self.assertEqual(self.f("cell", (I, I), I)(a, b), cells[a][b])
+            self.assertAlmostEqual(self.f("right")(), sum(cells[k][k] for k in range(kinds)) / n, 6)
+            f1s = []
+            for k in range(kinds):
+                p = cells[k][k] / max(1, sum(cells[a][k] for a in range(kinds)))
+                r = cells[k][k] / max(1, sum(cells[k]))
+                f1s.append(2 * p * r / (p + r) if p + r else 0)
+                self.assertAlmostEqual(self.f("precision", (I,))(k), p, 6)
+                self.assertAlmostEqual(self.f("recall", (I,))(k), r, 6)
+                self.assertAlmostEqual(self.f("f1", (I,))(k), f1s[-1], 6)
+            self.assertAlmostEqual(self.f("f1_of_all")(), sum(f1s) / kinds, 6)
+            yes = [int(luck.random() < 0.2) for _ in range(n)]
+            score = [as_float(round(y * 1.2 + luck.gauss(0, 1), digits)) for y in yes]
+            self.made.s_again()
+            for y, s in zip(yes, score):
+                self.f("put_guess", (I, I, F), None)(y, 0, s)
+            self.made.s_curves()
+            ups = [s for y, s in zip(yes, score) if y]
+            downs = [s for y, s in zip(yes, score) if not y]
+            auc = sum((a > b) + 0.5 * (a == b) for a in ups for b in downs) / len(ups) / len(downs)
+            self.assertAlmostEqual(self.f("area")(), auc, delta=1e-5)
+            pairs = sorted(zip(score, yes), reverse=True)
+            precision, found, seen, total = [], 0, 0, 0.0
+            levels = sorted(set(score), reverse=True)
+            for level in levels:
+                here = [y for s, y in pairs if s == level]
+                before = found
+                found += sum(here)
+                seen += len(here)
+                total += (found - before) / len(ups) * found / seen
+            self.assertAlmostEqual(self.f("exact_area")(), total, delta=1e-5)
+            self.assertEqual(self.f("curve_points", (), I)(), len(levels) + 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -21,6 +21,7 @@
 // Those numbers together are the state. A step tries four times how fast everything changes and takes the best mix of that (Runge-Kutta).
 
 use numbers
+use space
 
 constant most   = 9                         // up to s^8
 constant points = 1000                      // that pushed() writes down
@@ -201,4 +202,189 @@ def shaken(float from, float to) {
 def size_of(float x) -> float {
     when x < 0 { x = -x }
     return x
+}
+
+// What makes it go: the poles and zeros. Others call this its Laplace transform. over(s) / under(s) is a fraction of two sums of powers of s, and each sum is 0 at some s:
+// the top one at its zeros, the bottom one at its poles. A pole p is a wave e^(p t) of its own inside, that dies away if p.x < 0, and swings if p.y is not 0. So:
+//
+//     system.find_poles()          system.poles and system.zeros, as arrows: x forward, y to the side. Those with a side come in pairs
+//     system.is_steady             all poles below 0: every push dies away in the end. One above 0, and it flies away
+//     system.parts                 the fraction in pieces: over / under = direct + parts.0 / (s - poles.0) + parts.1 / (s - poles.1) + ...
+//     system.knocked(3)            one short hard knock at 0, and look for 3 seconds. MATLAB calls it impulse(). In system.times and system.answers
+//     system.exactly(0.1, 3)       the same as pushed(0.1, 3), but from the poles: a sum of e^(p t), exact. pushed() takes small steps
+//
+// answer_at(often) and shaken() are the same fraction at s = 2 pi i often: the waves of the Bode plot are the Laplace transform walking up the side.
+// Two poles at the same place need a t e^(p t) too, and that is not here: then system.twice is true, and knocked() and exactly() stop.
+
+layout system_arrow {
+    float x
+    float y
+}
+
+layout system_exact {                           // the same with twice the digits, for inside
+    double x
+    double y
+}
+
+memory {
+    poles  = room for 8 system_arrow
+    zeros  = room for 8 system_arrow
+    parts  = room for 8 system_arrow
+    direct = float
+    is_steady = bool
+    twice  = bool
+    try_x  = 9 double                           // roots while they are being found: with twice the digits, so they meet well
+    try_y  = 9 double
+    exact_poles = room for 8 system_exact
+    exact_parts = room for 8 system_exact
+}
+
+// Where the sum c.0 s^n + c.1 s^(n-1) + ... is 0. All guesses go there together, each pushed away from the others (Weierstrass, and Durand and Kerner):
+//     z = z - sum(z) / ((z - z_1) (z - z_2) ...)
+def roots_of(many float c, int n) {
+    first = as_double(c.0)
+    biggest = as_double(0)
+    count j from 1 to n {
+        a = as_double(c.j) / first
+        when a < 0 { a = 0 - a }
+        when a > biggest { biggest = a }
+    }
+    reach = as_double(1) + biggest
+    // a guess for each, on a spiral, so no two are the same and none is real
+    gx = as_double(1)
+    gy = as_double(0)
+    count i below n {
+        nx = gx * 0.4 - gy * 0.9
+        gy = gx * 0.9 + gy * 0.4
+        gx = nx
+        try_x.i = gx * reach
+        try_y.i = gy * reach
+    }
+    count round below 500 {
+        count i below n {
+            zx = try_x.i
+            zy = try_y.i
+            vx = as_double(1)                       // the sum at z, with c.0 = 1
+            vy = as_double(0)
+            count j from 1 to n {
+                a = as_double(c.j) / first
+                wx = vx * zx - vy * zy + a
+                vy = vx * zy + vy * zx
+                vx = wx
+            }
+            ux = as_double(1)                       // (z - z_1) (z - z_2) ...
+            uy = as_double(0)
+            count k below n {
+                when k != i {
+                    dx = zx - try_x.k
+                    dy = zy - try_y.k
+                    wx = ux * dx - uy * dy
+                    uy = ux * dy + uy * dx
+                    ux = wx
+                }
+            }
+            size = ux * ux + uy * uy
+            when size > 0 {
+                try_x.i = zx - (vx * ux + vy * uy) / size
+                try_y.i = zy - (vy * ux - vx * uy) / size
+            }
+        }
+    }
+}
+
+def find_poles() {
+    when count(lows) < 1 or count(tops) < 1 or count(tops) > count(lows) { stop "a system needs over and under, and over cannot have more numbers" }
+    clear poles
+    clear zeros
+    clear parts
+    clear exact_poles
+    clear exact_parts
+    n = count(lows) - 1
+    roots_of(lows, n)
+    is_steady = true
+    count i below n {
+        add system_arrow(as_float(try_x.i), as_float(try_y.i)) to poles
+        add system_exact(try_x.i, try_y.i) to exact_poles
+        when try_x.i >= 0 { is_steady = false }
+    }
+    m = count(tops) - 1
+    roots_of(tops, m)
+    count i below m { add system_arrow(as_float(try_x.i), as_float(try_y.i)) to zeros }
+    // over / under = direct + the rest. direct is only there if both have as many numbers. The part of a pole is (over - direct * under) / how fast under changes, there
+    direct = 0
+    when count(tops) == count(lows) { direct = tops.0 / lows.0 }
+    twice = false
+    in order exact_poles as p {
+        top = sum_at(tops, p, 0)
+        under_here = sum_at(lows, p, 0)
+        top = system_exact(top.x - as_double(direct) * under_here.x, top.y - as_double(direct) * under_here.y)
+        slope = sum_at(lows, p, 1)
+        size = slope.x * slope.x + slope.y * slope.y
+        when size < (p.x * p.x + p.y * p.y + 1) * 0.000000000001 { twice = true }
+        part = system_exact(as_double(0), as_double(0))
+        when size > 0 { part = system_exact((top.x * slope.x + top.y * slope.y) / size, (top.y * slope.x - top.x * slope.y) / size) }
+        add part to exact_parts
+        add system_arrow(as_float(part.x), as_float(part.y)) to parts
+    }
+}
+
+
+// The sum c.0 s^n + ... at s = p. With how = 1, how fast it changes there: n c.0 s^(n-1) + (n-1) c.1 s^(n-2) + ...
+def sum_at(many float c, system_exact p, int how) -> system_exact {
+    n = count(c) - 1
+    vx = as_double(0)
+    vy = as_double(0)
+    count j below n + 1 - how {
+        a = as_double(c.j)
+        when how == 1 { a = a * as_double(n - j) }
+        wx = vx * p.x - vy * p.y + a
+        vy = vx * p.y + vy * p.x
+        vx = wx
+    }
+    return system_exact(vx, vy)
+}
+
+// What the parts give at time t: the sum of parts.i e^(p t), and of parts.i e^(p t) / p if pushed (from rest, and then held)
+def from_parts(float t, bool held) -> float {
+    total = as_double(0)
+    count i below count(exact_poles) {
+        p = exact_poles.i
+        r = exact_parts.i
+        when held {
+            size = p.x * p.x + p.y * p.y
+            r = system_exact((r.x * p.x + r.y * p.y) / size, (r.y * p.x - r.x * p.y) / size)
+        }
+        grows = as_double(numbers.grown(as_float(p.x) * t))
+        turn = as_float(p.y) * t / 6.2831853
+        total = total + grows * (r.x * as_double(space.cosine(turn)) - r.y * as_double(space.sine(turn)))
+    }
+    return as_float(total)
+}
+
+def knocked(float seconds) {
+    find_poles()
+    when twice { stop "two poles are at the same place, and knocked() cannot do that yet. pushed() can" }
+    clear times
+    clear answers
+    count k from 0 to points {
+        t = seconds * as_float(k) / as_float(points)
+        add t to times
+        add from_parts(t, false) to answers
+    }
+}
+
+def exactly(float push, float seconds) {
+    find_poles()
+    when twice { stop "two poles are at the same place, and exactly() cannot do that yet. pushed() can" }
+    when low_of(0) == 0 { stop "a pole at 0: it never stops going up when pushed, and exactly() cannot do that. pushed() can" }
+    clear times
+    clear answers
+    at_rest = top_of(0) / low_of(0)
+    count k from 0 to points {
+        t = seconds * as_float(k) / as_float(points)
+        add t to times
+        add push * (at_rest + from_parts(t, true)) to answers
+    }
+    ends_at = push * at_rest
+    find_settled()
 }

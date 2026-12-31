@@ -200,6 +200,25 @@ things that a library does not. Plexi has no pointers, the size of all memory is
 - *What it costs:* a sum of fewer than eight numbers, or a total that is used inside the loop, stays one after the other. Nothing is fused (x * y + z rounds twice), on all machines, as before.
 - *Before us:* ReproBLAS and Intel's CNR mode give the same sums with a fixed order too, as a library or a setting. That a *language* says the order of its sums, so that nobody can get it wrong, we did not find. We did not look for a paper yet.
 - *The computer was not quiet,* so the times are rough. One run each.
+## Data to learn from, without a loader
+*31 December 2026, one Mac (M4 Max), `packages/data` and `examples/digits`.* Ben asked for what PyTorch has for data, "but done well". PyTorch has a `Dataset` (an object that gives row i), a `DataLoader` (batches, a new order each
+round, workers that read ahead, `collate` to glue rows together, `pin_memory` for the GPU), transforms that move and turn pictures, `random_split`, and torchvision and Hugging Face to bring known sets. Most of that is there because
+a row is an object somewhere in memory, and Python is too slow to make them one after the other while the GPU waits.
+
+In Plexi a set is memory with a known size, and a row is a number. So most of it is not needed, and the rest is a function:
+
+| PyTorch | Plexi |
+|---|---|
+| `Dataset`, `collate` | memory of your own. `data.look` reads what is in front of the file, and `load ... after data.after` puts the rest in memory as it is: 55 MB of digits in 5 to 11 ms |
+| `shuffle=True`, a list of all rows mixed | `data.batch_row(part, step, size, i)`: a mixed order that is a function (Feistel). Nothing is kept, and the GPU asks it too, with the same rows as the cores |
+| `random_split`, `manual_seed` | `data.share(rows, from, many, key)`: parts that never share a row, the same on every run, without a seed somewhere else |
+| workers, `pin_memory`, reading ahead | not needed while it fits in memory: a batch is rows of an `each`, and they are read where they are |
+| transforms that make a moved copy | `data.moved` while the first layer reads, so there is no copy |
+
+- What it costs, against `examples/five`, that mixes with one multiplication: 6.4 ms for a round of 55,000 rows, 1 for five. Moving the pictures is 24 ms more for a round. A round of learning is 2,000 ms, so both are about 1 percent.
+- Learning with moved pictures (up to 1 dot) or without: 9,443 and 9,429 of 10,000, after three rounds. That is about the same, as expected for so little moving.
+- The source of `examples/digits` that reads data is 11 lines, with the check that it is really 28 by 28 by 784. In `examples/five` it is 23, with the sizes written down by hand, and the same order every round only shifted.
+- *Not yet:* PNG and JPEG, sets bigger than memory (then reading ahead does matter), tokens for text, idx files of other numbers than bytes. And two lines for every file, `look` and `load`, because a function cannot get a memory to fill.
 
 ## A shadow is light that is missing
 *`examples/quake/glow.plexi`.* The walls of Quake have their light from a program that ran for minutes in 1996, so nobody who walks by has a shadow. We do not throw that light away, and we do not light the level again. For everybody who is close it

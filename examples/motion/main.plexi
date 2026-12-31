@@ -1,0 +1,145 @@
+// Say how much energy something has, and Plexi knows how it moves. Others call it Hamilton's way (1833).
+//
+//     ./plexi run examples/motion
+//
+// A thing is at q and has p: how much push it carries (its mass times its speed). Its energy H(q, p) is all you need to write. How it moves follows:
+//
+//     q' =   H'p(q, p)          the place changes as fast as the energy changes when you change p
+//     p' = 0 - H'q(q, p)        and the push the other way round: downhill
+//
+// Here nobody writes those slopes: the compiler does, from the energy. The same three lines do a spring, a pendulum and a planet.
+//
+// Two ways to take a step of 0.1 seconds:
+//   by tries      `each ... for dt`: four tries and the best mix (Runge-Kutta). Very close in one step, but the energy leaks a little every time, always the same way
+//   by leaps      half a push, a whole move, half a push (leapfrog, or Verlet). Less close in one step, but it keeps the energy: what it gets wrong swings back
+//
+// After 1,000 rounds the planet that goes by tries has lost three quarters of its energy, and has fallen far in. The one that goes by leaps is still where it was:
+// close to the sun it is wrong by up to 2 percent, but that swings back each round.
+// The picture is in motion.svg.
+
+use page
+use chart
+use space
+
+constant dt = 0.1
+
+layout swing {
+    float q
+    float p
+}
+
+layout planet {
+    vec3 q
+    vec3 p
+}
+
+memory {
+    springs_tried = room for 8 swing
+    springs_leapt = room for 8 swing
+    pendulums_tried = room for 8 swing
+    pendulums_leapt = room for 8 swing
+    planets_tried = room for 1 planet
+    planets_leapt = room for 1 planet
+    times   = room for 1001 float
+    tried   = room for 1001 float           // how far the energy of the planet is from where it began, for the picture
+    leapt   = room for 1001 float
+}
+
+// The energies. This is all there is to know about them
+def spring(float q, float p) -> float { return p * p / 2 + q * q / 2 }
+def pendulum(float q, float p) -> float { return p * p / 2 - space.cosine(q / 6.2831853) }        // q in radians, the cosine wants turns
+def orbit(vec3 q, vec3 p) -> float { return space.along(p, p) / 2 - 1 / space.length(q) }         // a sun that weighs 1, very far from moving
+
+def start() {
+    count k below 8 {
+        q = 0.3 + 0.35 * as_float(k)                                    // from a small swing to almost upside down
+        add swing(q, 0) to springs_tried
+        add swing(q, 0) to springs_leapt
+        add swing(q, 0) to pendulums_tried
+        add swing(q, 0) to pendulums_leapt
+    }
+    add planet(vec3(1, 0, 0), vec3(0, 0.8, 0)) to planets_tried           // not round: it comes close to the sun and goes far away again
+    add planet(vec3(1, 0, 0), vec3(0, 0.8, 0)) to planets_leapt
+    first = orbit(vec3(1, 0, 0), vec3(0, 0.8, 0))
+    spring_first = 0.0
+    pendulum_first = 0.0
+    count k below 8 {
+        spring_first = spring_first + spring(springs_tried.k.q, 0)
+        pendulum_first = pendulum_first + pendulum(pendulums_tried.k.q, 0) + 1
+    }
+    add 0 to times
+    add 0 to tried
+    add 0 to leapt
+    // A round of the planet takes 3.96 seconds: about 40 steps. 1,000 rounds, and after each a point for the picture
+    count n from 1 to 1000 {
+        count k below 40 { go() }
+        add as_float(n) to times
+        add orbit(planets_tried.0.q, planets_tried.0.p) - first to tried
+        add orbit(planets_leapt.0.q, planets_leapt.0.p) - first to leapt
+    }
+    page.words("after 40,000 steps of 0.1 s, the energy is off by")
+    page.next()
+    page.ends_at("by tries", 40)
+    page.ends_at("by leaps", 56)
+    page.next()
+    page.line(56)
+    say("springs", spring_total(springs_tried) - spring_first, spring_total(springs_leapt) - spring_first, spring_first)
+    say("pendulums", pendulum_total(pendulums_tried) - pendulum_first, pendulum_total(pendulums_leapt) - pendulum_first, pendulum_first)
+    say("the planet", orbit(planets_tried.0.q, planets_tried.0.p) - first, orbit(planets_leapt.0.q, planets_leapt.0.p) - first, 0 - first)
+    page.show()
+    chart.begin("A planet, 1,000 rounds", "rounds", "energy, against where it began")
+    chart.line("by tries", times, tried)
+    chart.line("by leaps", times, leapt)
+    chart.keep("motion.svg")
+}
+
+def say(text what, float by_tries, float by_leaps, float all) {
+    page.words(what)
+    page.number(100 * by_tries / all, 4, 38)
+    page.words(" %")
+    page.number(100 * by_leaps / all, 4, 54)
+    page.words(" %")
+    page.next()
+}
+
+def spring_total(many swing all) -> float {
+    total = 0.0
+    in order all as it { total = total + spring(it.q, it.p) }
+    return total
+}
+
+def pendulum_total(many swing all) -> float {
+    total = 0.0
+    in order all as it { total = total + pendulum(it.q, it.p) + 1 }
+    return total
+}
+
+def go() {
+    each springs_tried as it for dt {
+        q' = spring'p(it.q, it.p)
+        p' = 0 - spring'q(it.q, it.p)
+    }
+    each springs_leapt as it {
+        half = it.p - spring'q(it.q, it.p) * dt / 2
+        q = it.q + spring'p(it.q, half) * dt
+        p = half - spring'q(q, half) * dt / 2
+    }
+    each pendulums_tried as it for dt {
+        q' = pendulum'p(it.q, it.p)
+        p' = 0 - pendulum'q(it.q, it.p)
+    }
+    each pendulums_leapt as it {
+        half = it.p - pendulum'q(it.q, it.p) * dt / 2
+        q = it.q + pendulum'p(it.q, half) * dt
+        p = half - pendulum'q(q, half) * dt / 2
+    }
+    each planets_tried as it for dt {
+        q' = orbit'p(it.q, it.p)
+        p' = vec3(0, 0, 0) - orbit'q(it.q, it.p)
+    }
+    each planets_leapt as it {
+        half = it.p - orbit'q(it.q, it.p) * (dt / 2)
+        q = it.q + orbit'p(it.q, half) * dt
+        p = half - orbit'q(q, half) * (dt / 2)
+    }
+}

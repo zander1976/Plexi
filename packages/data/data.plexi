@@ -1,0 +1,251 @@
+// Data to learn from. What PyTorch has in Dataset and DataLoader, without objects: the rows are your own memory, a row is a number, and the order
+// is a function that any core can ask, also on the GPU.
+//
+//     memory { pictures = room for 47040000 byte }
+//     data.look("mnist/train-images-idx3")                         what is in it: data.rows, data.row_size, data.sizes, data.kind, data.after
+//     load pictures from "mnist/train-images-idx3" after data.after otherwise { stop "..." }
+//
+//     learn = data.share(60000, 0, 54000, 7)                       54,000 of the 60,000 rows, mixed with key 7
+//     check = data.share(60000, 54000, 6000, 7)                    the other 6,000. Never one of learn
+//     each batch as r at i { r = data.batch_row(learn, step, 100, i) }      the i-th row of batch `step`, in another order each round
+//     each seen as x at i { x = data.unit(pictures.at) }          bytes from 0 to 255 as 0 to 1
+//
+// The files go from disk to memory as they are, without reading them one by one: `look` only reads the part in front, and says how many bytes that is.
+// Only main can look, because it changes memory here. Everything else gives an answer, so it can be used in an `each`.
+
+constant is_byte  = 1
+constant is_int   = 2                        // 4 bytes, the lowest first
+constant is_float = 3                        // 4 bytes
+
+layout data_part {
+    int rows                                 // in the whole file
+    int from                                 // where it begins in the mixed order of all rows
+    int many                                 // so many rows are in it
+    int key                                  // which mixed order. Below 0: the order of the file
+}
+
+layout data_line {
+    int from
+    int long                                 // without the end of the line
+}
+
+memory {
+    head     = room for 4096 byte            // the beginning of the file that was looked at
+    kind     = int                           // is_byte, is_int or is_float
+    dims     = int
+    sizes    = 8 int                         // 60000, 28, 28: the rows first
+    rows     = int
+    row_size = int                           // numbers in one row: 784
+    after    = int                           // bytes in front of the numbers
+    lines    = room for 4000000 data_line
+}
+
+def letter(int k) -> int {
+    out = 0
+    when k >= 0 and k < count(head) { out = as_int(head.k) }
+    return out
+}
+def is_digit(int c) -> bool { return c >= 48 and c <= 57 }
+def big_at(int at) -> int {                  // 4 bytes, the highest first
+    return letter(at) * 16777216 + letter(at + 1) * 65536 + letter(at + 2) * 256 + letter(at + 3)
+}
+def find(text what, int from) -> int {      // where it is in head, or -1
+    found = -1
+    k = from
+    last = count(head) - count(what)
+    repeat until found >= 0 or k > last {
+        when part(head, k, count(what)) == what { found = k }
+        k = k + 1
+    }
+    return found
+}
+def number_at(int at) -> int {
+    n = 0
+    k = at
+    repeat until not is_digit(letter(k)) {
+        n = n * 10 + letter(k) - 48
+        k = k + 1
+    }
+    return n
+}
+def after_number(int at) -> int {
+    k = at
+    repeat until not is_digit(letter(k)) { k = k + 1 }
+    return k
+}
+
+// What is in a file with data: MNIST (idx), NumPy (.npy), or a picture (PGM, PPM)
+def look(text file) {
+    load head from file after 0 otherwise { stop "this file with data is not there" }
+    kind = 0
+    dims = 0
+    after = 0
+    each sizes as x { x = 0 }
+    choose {
+        when letter(0) == 0 and letter(1) == 0 and count(head) >= 4 { look_idx() }
+        when letter(0) == 147 and count(head) >= 10 and part(head, 1, 5) == "NUMPY" { look_npy() }
+        when letter(0) == 80 and (letter(1) == 53 or letter(1) == 54) { look_picture() }
+        otherwise { stop "data knows MNIST (idx), NumPy (.npy), PGM and PPM files, and this is none of them" }
+    }
+    rows = 1
+    when dims > 0 { rows = sizes.0 }
+    row_size = 1
+    count d below dims { when d > 0 { row_size = row_size * sizes.d } }
+}
+
+def look_idx() {
+    when letter(2) != 8 { stop "only idx files of bytes can be read yet. In the others the highest byte comes first" }
+    kind = is_byte
+    dims = letter(3)
+    when dims < 1 or dims > 8 { stop "this idx file has too many sizes" }
+    count d below dims { sizes.d = big_at(4 + 4 * d) }
+    after = 4 + 4 * dims
+}
+
+def look_npy() {
+    start = 10
+    long = letter(8) + letter(9) * 256
+    when letter(6) > 1 {
+        start = 12
+        long = letter(8) + letter(9) * 256 + letter(10) * 65536 + letter(11) * 16777216
+    }
+    after = start + long
+    when after > count(head) { stop "the list in front of this NumPy file is too long" }
+    d = find("'descr': '", start) + 10
+    choose {
+        when part(head, d, 3) == "|u1" { kind = is_byte }
+        when part(head, d, 3) == "<i4" { kind = is_int }
+        when part(head, d, 3) == "<f4" { kind = is_float }
+        otherwise { stop "only NumPy files of uint8, int32 and float32 can be read yet" }
+    }
+    when find("'fortran_order': True", start) >= 0 { stop "this NumPy file has its columns first (fortran_order), and data reads rows" }
+    k = find("'shape': (", start) + 10
+    repeat until letter(k) == 41 or k >= after {             // )
+        choose {
+            when is_digit(letter(k)) {
+                when dims == 8 { stop "this NumPy file has too many sizes" }
+                sizes.dims = number_at(k)
+                dims = dims + 1
+                k = after_number(k)
+            }
+            otherwise { k = k + 1 }
+        }
+    }
+}
+
+// A picture is one row: 1, high, wide, colors
+def look_picture() {
+    kind = is_byte
+    colors = 1
+    when letter(1) == 54 { colors = 3 }
+    at = 2
+    wide = 0
+    high = 0
+    most = 0
+    count field below 3 {
+        repeat until is_digit(letter(at)) or at >= count(head) {
+            when letter(at) == 35 { repeat until letter(at) == 10 or at >= count(head) { at = at + 1 } }       // # to the end of the line
+            at = at + 1
+        }
+        n = number_at(at)
+        when field == 0 { wide = n }
+        when field == 1 { high = n }
+        when field == 2 { most = n }
+        at = after_number(at)
+    }
+    when most != 255 { stop "only pictures with 255 as the most can be read yet" }
+    dims = 4
+    sizes.0 = 1
+    sizes.1 = high
+    sizes.2 = wide
+    sizes.3 = colors
+    after = at + 1
+}
+
+// Where each line begins, for files with one thing on each line, like JSON lines. Empty lines are skipped
+def find_lines(many byte words) {
+    clear lines
+    from = 0
+    count k below count(words) + 1 {
+        is_end = k == count(words)
+        when not is_end { is_end = words.k == newline }
+        when is_end {
+            long = k - from
+            last = k - 1
+            when long > 0 and words.last == carriage_return { long = long - 1 }
+            when long > 0 { add data_line(from, long) to lines }
+            from = k + 1
+        }
+    }
+}
+
+// The place of i in a mixed order of 0 to n - 1: every number comes once, for every key another order, and nothing is kept in memory.
+// Four rounds of Feistel on the next power of 4, and what falls outside goes round once more.
+def mixed(int i, int n, int key) -> int {
+    half = 1
+    repeat until shifted(1, 2 * half) >= n { half = half + 1 }
+    x = mixed_once(i, half, key)
+    repeat until x < n { x = mixed_once(x, half, key) }
+    return x
+}
+def mixed_once(int x, int half, int key) -> int {
+    side = shifted(1, half)
+    left = x / side
+    right = rest(x, side)
+    count r below 4 {
+        f = rest(as_int(luck(right, key * 4 + r) * as_float(side)), side)
+        next = rest(left + f, side)
+        left = right
+        right = next
+    }
+    return left * side + right
+}
+
+// Part of the rows, as a train/validation split. Parts with the same rows and key never share a row
+def share(int all_rows, int from, int many, int key) -> data_part {
+    when from < 0 or many < 1 or from + many > all_rows { stop "this part is not inside the rows" }
+    return data_part(all_rows, from, many, key)
+}
+def everything_of(int all_rows) -> data_part { return data_part(all_rows, 0, all_rows, -1) }
+
+// The k-th row of a part, always the same: for asking at the end
+def in_order(data_part p, int k) -> int {
+    at = p.from + k
+    when p.key >= 0 { at = mixed(at, p.rows, p.key) }
+    return at
+}
+// The k-th row in round `round`: each round has another order
+def row(data_part p, int round, int k) -> int {
+    return in_order(p, mixed(rest(k, p.many), p.many, p.key * 7919 + round + 1))
+}
+// Batch after batch: the k-th of batch `step`, when each has `size` rows. A round goes on into the next one
+def batch_row(data_part p, int step, int size, int k) -> int {
+    at = step * size + k
+    return row(p, at / p.many, rest(at, p.many))
+}
+def round_of(data_part p, int step, int size) -> int { return step * size / p.many }
+def steps(data_part p, int size, int rounds) -> int { return rounds * p.many / size }
+
+// A byte from 0 to 255, as 0 to 1
+def unit(byte b) -> float { return as_float(as_int(b)) / 255 }
+
+// Number k of row `row` of pictures, moved by dx and dy and maybe turned left to right. What comes in from outside is 0
+def moved(many byte all, int row, int k, int wide, int high, int colors, int dx, int dy, bool flipped) -> float {
+    c = rest(k, colors)
+    x = rest(k / colors, wide)
+    y = k / colors / wide
+    when flipped { x = wide - 1 - x }
+    x = x - dx
+    y = y - dy
+    out = 0.0
+    when x >= 0 and x < wide and y >= 0 and y < high {
+        at = ((row * high + y) * wide + x) * colors + c
+        out = unit(all.at)
+    }
+    return out
+}
+// How far to move row `row` in round `round`: from -most to most. which is 0 for across and 1 for down
+def jiggle(int row, int round, int most, int which) -> int {
+    return as_int(luck(row, round * 2 + which + 1000003) * as_float(2 * most + 1)) - most
+}
+def coin(int row, int round) -> bool { return luck(row, round + 2000003) < 0.5 }

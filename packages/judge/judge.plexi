@@ -1,0 +1,141 @@
+// How good is a guesser? A network, a rule or a person says what kind something is, and you know what it really was.
+//
+//     judge.confusion(truth, guess, 3)        3 kinds, 0 1 and 2. judge.table: line = what it was, column = what was guessed. Others say: a confusion matrix
+//     judge.right()                           how much of all was guessed right (accuracy)
+//     judge.precision(1)                      of all that were guessed 1, how much really was 1
+//     judge.recall(1)                         of all that were 1, how much was found
+//     judge.f1(1)                             both in one: 2 p r / (p + r). Low if either is low
+//     judge.f1_of_all()                       the f1 of each kind, on average: every kind counts the same, also a rare one (macro)
+//
+// For a guesser that says how sure it is, a number for each, with truth 1 for yes and 0 for no:
+//
+//     judge.curves(truth, score)              walks from the surest down, and at every step says what you get if you stop there:
+//       judge.false_alarms, judge.found       how much of the no's got a yes, and how much of the yes's. Others say: the ROC curve
+//       judge.area                            the area under it. 1 is perfect, 0.5 is throwing a coin (AUC)
+//       judge.found, judge.exact              how much of the yes's are found, and how much of what got a yes is right. Precision and recall
+//       judge.exact_area                      the area under that (average precision)
+//
+// Where most are no, a guesser that always says no is mostly right, and finds nothing. So look at recall, f1 and the curves, not only at right().
+// It was compared with scikit-learn.
+
+constant most_kinds = 100
+
+memory {
+    table   = room for 10000 int                // most_kinds * most_kinds
+    kinds   = int
+    false_alarms = room for 100001 float
+    found   = room for 100001 float
+    exact   = room for 100001 float
+    from_score = room for 100001 float          // the score of each step: everything with at least this got a yes
+    area    = float
+    exact_area = float
+}
+
+def confusion(many int truth, many int guess, int how_many) {
+    expects count(truth) == count(guess) and how_many > 1 and how_many <= most_kinds
+    clear table
+    kinds = how_many
+    count i below how_many * how_many { add 0 to table }
+    count i below count(truth) {
+        t = truth.i
+        g = guess.i
+        when t < 0 or t >= how_many or g < 0 or g >= how_many { stop "a kind that is not between 0 and the number of kinds" }
+        at = t * how_many + g
+        table.at = table.at + 1
+    }
+}
+
+def cell(int was, int guessed) -> int {
+    at = was * kinds + guessed
+    return table.at
+}
+
+def right() -> float {
+    all = 0
+    yes = 0
+    count t below kinds {
+        count g below kinds {
+            all = all + cell(t, g)
+            when t == g { yes = yes + cell(t, g) }
+        }
+    }
+    return part_of(yes, all)
+}
+
+def part_of(int a, int b) -> float {
+    out = 0.0
+    when b > 0 { out = as_float(a) / as_float(b) }
+    return out
+}
+
+def precision(int kind) -> float {
+    guessed = 0
+    count t below kinds { guessed = guessed + cell(t, kind) }
+    return part_of(cell(kind, kind), guessed)
+}
+
+def recall(int kind) -> float {
+    was = 0
+    count g below kinds { was = was + cell(kind, g) }
+    return part_of(cell(kind, kind), was)
+}
+
+def f1(int kind) -> float {
+    p = precision(kind)
+    r = recall(kind)
+    out = 0.0
+    when p + r > 0 { out = 2 * p * r / (p + r) }
+    return out
+}
+
+def f1_of_all() -> float {
+    total = 0.0
+    count k below kinds { total = total + f1(k) }
+    return total / as_float(kinds)
+}
+
+// From the surest to the least sure. Those with the same score come in together: you cannot stop between them
+def curves(many int truth, many float score) {
+    expects count(truth) == count(score) and count(truth) > 0 and count(truth) <= 100000
+    clear false_alarms
+    clear found
+    clear exact
+    clear from_score
+    yes_all = 0
+    in order truth as t { when t == 1 { yes_all = yes_all + 1 } }
+    no_all = count(truth) - yes_all
+    when yes_all == 0 or no_all == 0 { stop "curves need some that are yes, and some that are no" }
+    add 0 to false_alarms
+    add 0 to found
+    add 1 to exact
+    add 1000000000000000000000000000000.0 to from_score
+    yes_seen = 0
+    no_seen = 0
+    area = 0
+    exact_area = 0
+    before = 0.0
+    first = true
+    in order score as s at i nearest 0 - s {
+        when not first and s != before { step(yes_seen, no_seen, yes_all, no_all, before) }
+        first = false
+        before = s
+        choose {
+            when truth.i == 1 { yes_seen = yes_seen + 1 }
+            otherwise { no_seen = no_seen + 1 }
+        }
+    }
+    step(yes_seen, no_seen, yes_all, no_all, before)
+}
+
+def step(int yes_seen, int no_seen, int yes_all, int no_all, float s) {
+    last = count(found) - 1
+    f = as_float(yes_seen) / as_float(yes_all)
+    a = as_float(no_seen) / as_float(no_all)
+    e = as_float(yes_seen) / as_float(yes_seen + no_seen)
+    area = area + (a - false_alarms.last) * (f + found.last) / 2         // a trapezoid: a straight line from the last point
+    exact_area = exact_area + (f - found.last) * e                          // and steps: the precision here, as far as recall went up
+    add a to false_alarms
+    add f to found
+    add e to exact
+    add s to from_score
+}

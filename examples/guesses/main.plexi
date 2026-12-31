@@ -1,0 +1,105 @@
+// How good is a guesser, if most of what it sees is no? Like pictures where only some have a fire hydrant in them.
+//
+//     ./plexi run examples/guesses
+//
+// 2,000 pictures, and 15 of 100 have one. A guesser gives each a score: higher if it thinks there is one. Here the scores are made up with luck: a bell for those without,
+// and the same bell a bit higher for those with. Then:
+//
+//   classes.svg      how many of each there are. Look at this first: with 85 of 100 no, a guesser that always says no is right 85 times in 100, and finds nothing
+//   scores.svg       how the scores of both lie: where they overlap, no line between them is right for all
+//   roc.svg          what you get for each line you could draw: how many you find, against how many false alarms
+//   exact.svg        how many you find, against how much of what you said yes to was right
+//
+// The page has the confusion matrix for a line at 0.75, and what judge says about it.
+
+use stats
+use judge
+use page
+use chart
+
+constant pictures = 2000
+
+memory {
+    truth  = room for 2000 int              // 1: there is one
+    score  = room for 2000 float
+    guess  = room for 2000 int
+    with_one = room for 2000 float          // the scores of those with, and of those without
+    without  = room for 2000 float
+    middles  = room for 40 float            // for scores.svg
+    heights_with = room for 40 float
+    heights_without = room for 40 float
+}
+
+def start() {
+    count i below pictures {
+        t = 0
+        when luck(i, 1) < 0.15 { t = 1 }
+        s = stats.bell_luck(i, 2, 0, 1) + 1.5 * as_float(t)
+        add t to truth
+        add s to score
+        g = 0
+        when s > 0.75 { g = 1 }
+        add g to guess
+        choose {
+            when t == 1 { add s to with_one }
+            otherwise { add s to without }
+        }
+    }
+    chart.begin("What there is", "", "pictures")
+    chart.bar("without a hydrant", as_float(count(without)))
+    chart.bar("with one", as_float(count(with_one)))
+    chart.keep("classes.svg")
+
+    // Both as a share, so the few with one can be seen next to the many without
+    stats.count_in(with_one, -4, 6, 40)
+    count k below 40 {
+        next = k + 1
+        add (stats.edges.k + stats.edges.next) / 2 to middles
+        add as_float(stats.counted.k) / as_float(count(with_one)) to heights_with
+    }
+    stats.count_in(without, -4, 6, 40)
+    count k below 40 { add as_float(stats.counted.k) / as_float(count(without)) to heights_without }
+    chart.begin("Where the scores are", "score", "share of their kind")
+    chart.line("without", middles, heights_without)
+    chart.line("with one", middles, heights_with)
+    chart.keep("scores.svg")
+
+    judge.confusion(truth, guess, 2)
+    page.words("a line at 0.75")
+    page.ends_at("guessed no", 34)
+    page.ends_at("guessed yes", 48)
+    page.next()
+    page.line(48)
+    page.words("was no")
+    page.whole(judge.cell(0, 0), 34)
+    page.whole(judge.cell(0, 1), 48)
+    page.next()
+    page.words("was yes")
+    page.whole(judge.cell(1, 0), 34)
+    page.whole(judge.cell(1, 1), 48)
+    page.next()
+    page.next()
+    show("right", judge.right())
+    show("precision of yes", judge.precision(1))
+    show("recall of yes", judge.recall(1))
+    show("f1 of yes", judge.f1(1))
+    show("f1 of both, on average", judge.f1_of_all())
+
+    judge.curves(truth, score)
+    show("area under the ROC curve", judge.area)
+    show("average precision", judge.exact_area)
+    page.show()
+    chart.begin("Found, against false alarms", "false alarms: share of the no's", "found: share of the yes's")
+    chart.line("the guesser", judge.false_alarms, judge.found)
+    chart.straight("throwing a coin", 0, 1)
+    chart.keep("roc.svg")
+    chart.begin("Found, against right", "found: recall", "right of what got a yes: precision")
+    chart.line("the guesser", judge.found, judge.exact)
+    chart.keep("exact.svg")
+}
+
+def show(text what, float x) {
+    page.words(what)
+    page.number(x, 3, 48)
+    page.next()
+}

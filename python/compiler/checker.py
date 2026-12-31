@@ -1366,7 +1366,10 @@ class FunctionChecker:
             if k > 0:
                 value = tree.Call("rest", [value, tree.Number(str(sizes[k]), False, node.line)], node.line)
             made[place] = value
-        where = None if node.where is None else instead(node.where, made)
+        seen = []
+        where = None if node.where is None else instead(node.where, made, seen)
+        for word in seen:                       # for an editor: the y in the where is the y after at
+            self.module.note(word, "number", word, "int")
         body = [tree.Assign(tree.Path([place], node.line), value, None, node.line) for place, value in made.items()] + list(node.body)
         return tree.Each(node.group, node.item, node.place, where, body, node.line, node.others)
 
@@ -2144,18 +2147,27 @@ class FunctionChecker:
         return matrix.dig(self.module.layouts, self.locals, kind, path, line)
 
 
-def instead(node, made):
-    """The same tree, with these names as what they stand for: y becomes (row / 30), and cells.y.x becomes cells.(row / 30).(...)"""
+def instead(node, made, seen=None):
+    """The same tree, with these names as what they stand for: y becomes (row / 30), and cells.y.x becomes cells.(row / 30).(...). The names it took away go in seen"""
+    seen = [] if seen is None else seen
     if isinstance(node, tree.Path):
         if len(node.parts) == 1 and node.parts[0] in made:
+            seen.append(node.parts[0])
             return made[node.parts[0]]
-        return tree.Path([node.parts[0], *[tree.Index(made[p], node.line) if isinstance(p, str) and p in made else instead(p, made) for p in node.parts[1:]]], node.line)
+        rest = []
+        for p in node.parts[1:]:
+            if isinstance(p, str) and p in made:
+                seen.append(p)
+                rest.append(tree.Index(made[p], node.line))
+            else:
+                rest.append(instead(p, made, seen))
+        return tree.Path([node.parts[0], *rest], node.line)
     if isinstance(node, tree.Index):
-        return tree.Index(instead(node.value, made), node.line)
+        return tree.Index(instead(node.value, made, seen), node.line)
     if isinstance(node, list):
-        return [instead(n, made) for n in node]
+        return [instead(n, made, seen) for n in node]
     if is_dataclass(node):
-        return replace(node, **{f.name: instead(getattr(node, f.name), made) for f in parts_of(node)})
+        return replace(node, **{f.name: instead(getattr(node, f.name), made, seen) for f in parts_of(node)})
     return node
 
 

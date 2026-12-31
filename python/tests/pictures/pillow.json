@@ -1,0 +1,37 @@
+{
+ "colors_444.jpg": [
+  37,
+  23,
+  "df26baf987424bbf4c9f055ebc2eff1264cc31718ae323989bf3ca5f50ad1105"
+ ],
+ "colors_422.jpg": [
+  37,
+  23,
+  "16cf984f3cb6b4449ddaffb9a6f8b37c941aaff0b1e13fffc2a67ea821fa65c3"
+ ],
+ "colors_420.jpg": [
+  37,
+  23,
+  "faf7ab275eb4b88733bf17ffaf9514d03017cd71c3fd757b5e7c58a44c83ddc2"
+ ],
+ "restarts.jpg": [
+  41,
+  29,
+  "fa84ef17dd17582ca789c3061e27a3bc3646f41e3a08c4fbaf14a33b200f13b9"
+ ],
+ "gray.jpg": [
+  30,
+  19,
+  "205b151d118ea20fbbc74d2ec8c9da91fa04b61cf8df6ee20e857e58b3ec7156"
+ ],
+ "colors_411.jpg": [
+  35,
+  21,
+  "d00523d1512bba76ce825080a405be9613b471e2e67aea04d4e09a29515281ec"
+ ],
+ "colors_440.jpg": [
+  35,
+  21,
+  "877bef1e6d7af4df143f4c2dfda9298d27e3b4654eb0b3ce33715011e3c61907"
+ ]
+}

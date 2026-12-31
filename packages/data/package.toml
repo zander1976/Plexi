@@ -1,0 +1,2 @@
+about = "Data to learn from: what is in a file (MNIST, NumPy, PGM and PPM pictures, lines of JSON), learn and check parts, a new order every round, batches, and pictures moved a little"
+version = "1"

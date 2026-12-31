@@ -423,6 +423,35 @@ same mistake and the same `after`, share that one run. Without a field it is a w
 *What to take with you:* others call this *reverse mode automatic differentiation*, or *backpropagation*. It is the forward slope turned around: forward asks once for every
 weight, backward once for every mistake. A language that knows what a memory is can do it without a library of tensors: the rows of an `each` are the cells.
 
+## Data to learn from
+
+`packages/data` is what PyTorch has in `Dataset` and `DataLoader`, without objects. The rows are memory of your own, a row is a number, and the order is a function:
+
+    data.look("mnist/train-images-idx3")                        data.rows, data.row_size, data.sizes, data.kind, and data.after: bytes in front
+    load pictures from "mnist/train-images-idx3" after data.after otherwise { ... }
+
+    learn = data.share(60000, 0, 55000, 7)                       55,000 of the rows, mixed with key 7
+    check = data.share(60000, 55000, 5000, 7)                    the other 5,000. They never share a row
+    each picked as r at i { r = data.batch_row(learn, step, 100, i) }        row i of batch `step`: every round another order
+    each seen as x at i {
+        k = i / 784
+        x = data.moved(pictures, picked.k, rest(i, 784), 28, 28, 1, 1, 0, false)        one dot to the right, as it is read. 0 comes in at the edge
+    }
+
+- `look` knows MNIST (idx files of bytes), NumPy (`.npy` of uint8, int32 and float32, in rows) and pictures in PGM and PPM. It reads only the part in front, and the rest goes
+  from disk to memory as it is: 55 MB of digits in 5 to 11 ms. Only main can look, because it changes memory there.
+- `data.mixed(i, n, key)` is the place of i in a mixed order: every row once, another order for every key, and nothing in memory. It is four rounds of Feistel, and what
+  falls outside goes round once more. So any core can ask, and the GPU too: the same rows as on the cores.
+- `data.in_order(part, k)` is the k-th of a part, always the same, for asking at the end. `data.everything_of(rows)` is all rows in the order of the file. `data.steps`
+  and `data.round_of` say how many batches make so many rounds, and which round a batch is in.
+- `data.unit(b)` is a byte as 0 to 1. `data.jiggle(row, round, most, which)` is how far to move a picture this round, and `data.coin(row, round)` if it is turned. Moving
+  happens while the first layer reads it, so there is no second copy of the pictures.
+- `data.find_lines(text)` finds the lines of a file with one thing on each, like JSON lines: `data.lines` has where they begin and how long they are, for `json.open_part`.
+- Not yet: PNG and JPEG, data that is bigger than memory, and idx files of other numbers than bytes, because their highest byte comes first.
+
+`examples/digits` learns the digits with it: 784 dots, 64 cells, 10 answers, three rounds of 2 seconds on the cores, and 9,443 of 10,000 right at the end. Only how it answers
+is written down: the compiler writes how it learns.
+
 ## On the GPU
 
 ```
@@ -613,6 +642,13 @@ and not in an `each`. A function that gives something back cannot do it either, 
 
 With this, `packages/stats` can say what R and SPSS say: `mean`, `middle`, `spread`, `at_part`, `goes_with` (correlation), `slope`, `different_by_chance` (t test), `kinds_by_chance` (anova).
 It was compared with Python for groups of 3 to 5,000.
+It also counts how many fall in each piece (`stats.count_in(ages, 0, 100, 10)`, into `stats.counted`: a histogram), and knows four kinds of chance, each with how high the curve is, how much is below, and luck by it
+that is the same for the same question: a bell (`bell_height`, `bell_below`, `bell_luck`: normal), all as likely (`even_...`: uniform), so many yes in n throws (`tries_exactly`, `tries_up_to`, `tries_luck`: binomial) and
+so many times something happens (`times_...`: Poisson). Compared with scipy.
+
+`packages/judge` says how good a guesser is, as scikit-learn does: `judge.confusion(truth, guess, kinds)` fills `judge.table` (the confusion matrix), and then `judge.right()`, `precision(k)`, `recall(k)`, `f1(k)` and `f1_of_all()`.
+With a score for each, `judge.curves(truth, score)` walks from the surest down: `judge.false_alarms` against `judge.found` is the ROC curve, `judge.area` the area under it, and `judge.found` against `judge.exact`
+the precision-recall curve, with `judge.exact_area` (average precision). It needs no sorting of its own: `in order score as s at i nearest 0 - s` visits the highest first. See `examples/guesses`, where 15 of 100 are yes.
 `packages/fit` is for one number that follows from up to 40 others (linear regression): slopes, how unsure they are, and how much it all explains. It was compared with exact fractions.
 
 `packages/matrix` is for tables of numbers, as in MATLAB. A table is a row of numbers, line after line. `A * B` is a question for each number of the answer, so all cores share it:
@@ -635,6 +671,10 @@ Up to 300 equations at once (`A \ b`) go in with `matrix.put` and `matrix.wants`
 `system.highest`, `system.ends_at` and `system.settled` say how far it went, where it ends and after how long it is quiet. `system.go(push, seconds)` is one small step, for a push that changes. See
 `examples/curb`, a car that drives up a curb. It was compared with the exact answer. What is not a straight line, like a wheel that leaves the road, cannot be said this way.
 
+`system.find_poles()` says what makes it go: `system.poles` and `system.zeros` (where the bottom and the top are 0, as arrows: x forward, y to the side), `system.is_steady`, and the fraction in pieces,
+`over / under = system.direct + parts.0 / (s - poles.0) + ...`. Others call that the Laplace transform and its partial fractions, `tf2zpk` and `residue` in MATLAB and scipy. Then `system.knocked(3)` is the answer to one short hard knock
+(`impulse`), and `system.exactly(10, 4)` the same as `pushed(10, 4)`, but as a sum of e^(p t), without small steps. Inside, the roots are found with doubles, all at once (Durand and Kerner). Two poles at the same place are not there yet.
+
 `system.shaken(0.1, 100)` asks something else: if you shake it, slowly first (0.1 times in a second) and then quicker and quicker (100 times), how much of that comes out? `system.follows` is how many times as much, for each of
 `system.shakes`, and `system.behind` is how late, in degrees. `system.rings_at` is where it answers most: there a glass sings and a bridge swings. Others call that a *Bode plot*, and `bode` in MATLAB.
 
@@ -642,6 +682,15 @@ Up to 300 equations at once (`A \ b`) go in with `matrix.put` and `matrix.wants`
     chart.begin("How much of the road does the driver feel?", "bumps in a second", "times as much")
     chart.by_tens(true, true)                                 1, 10, 100 and 1000 are equally far from each other
     chart.line("the car", system.shakes, system.follows)
+
+`packages/waves` says which waves a sound is made of: the Fourier transform, `fft` of MATLAB and numpy. `waves.take(sound)`, maybe `waves.hann()`, then `waves.split()`, and `waves.out.k` is the wave that goes round k times in the
+row, `waves.power.k` how loud it is. `waves.loudest(44100)` is the main frequency, also between two k, `waves.loudest_ones(44100, 3)` the three loudest, and `waves.back()` makes the sound again. A row is 2 to 65,536 long,
+a power of 2, and `waves.slow()` does any length, one question for each frequency. Every round of the trick is an `each` (Stockham's way: each number of the next round looks at two of the one before), so it is
+ordinary Plexi on all cores. A row without a side is done as one half as long, with a side. 65,536 numbers take 0.9 ms on one core, numpy takes 0.26. See `examples/tones`: three notes in noise, found to 0.04 times a second.
+
+**Hamilton's way** needs nothing new: write how much energy something has, and the slopes say how it moves. `q' = energy'p(it.q, it.p)` and `p' = 0 - energy'q(it.q, it.p)` in an `each ... for dt`, or a step by leaps
+(half a push, a whole move, half a push), which keeps the energy over a long time. `examples/motion` has a spring, a pendulum and a planet, three lines each. After 1,000 rounds of the planet, steps of 0.1 by tries
+have lost 74 percent of its energy, and by leaps 0.04.
 
 `packages/chart` makes a picture of numbers, as an SVG file. A browser shows it, and it has a set of colors for a dark screen:
 
@@ -675,6 +724,41 @@ An empty cell gives 0, and `table.is_number(r, age)` says if there really was a 
 A table can be 32 million letters and 4 million cells. A comma inside a number is not read. `examples/survey` has all of it.
 
 `packages/numbers` has powers, logarithms and angles, and `packages/physics` balls and springs.
+
+## Text
+
+Text in memory is bytes, and most letters are more than one: "é" is two, a Chinese letter three, a smiley four (UTF-8). `packages/texts` thinks in whole letters, and it hands
+back views, where something begins and how many bytes it has, as `part` does. So nothing is copied.
+
+    use texts
+    memory { book = room for 1000000 byte }
+    def start() {
+        load book from "book.txt" otherwise { stop "no book" }
+        n = count(book)
+        at = texts.first_at(book, 0, n, "dragon")                 the first byte of it. -1: it is not there
+        letters = texts.letters_in(book, 0, n)                    letters, not bytes
+        texts.split_lines(book, 0, n)                             texts.cuts: where each line is, without its end
+        texts.clear_made()
+        texts.add_upper(book, 0, 100)                             texts.made is new text: big letters, numbers, pieces
+        texts.add_number(2.5, 2)
+        texts.pattern("[a-z]+@[a-z]+\.(com|org)")
+        hit = texts.found_in(book, 0, n)
+    }
+
+- **Letters.** `letter_at` gives the number of a letter (Unicode) and `letter_size` its bytes. `after_letter`, `before_letter` and `letter_start` step by letters, so a cut never goes
+  through one. Bytes that are no letter (cut off, written too long, or only half of a pair) count as one letter each, and `first_bad` says where the first one is. `add_letter(233)` writes one.
+- **Kinds.** `kind_of`, `is_letter`, `is_decimal`, `is_white`, `is_upper`, `is_lower`, `upper_of` and `lower_of` know all 1,114,112 numbers of Unicode 16, from tables that
+  a program wrote from Python's `unicodedata`. A letter that becomes two others when it is big, like ß, stays as it is.
+- **Finding and cutting.** `first_at`, `last_at`, `times_in`, `starts_with`, `ends_with`, `trimmed_from` and `trimmed_long`. `split` cuts at a text as Python's `split(",")` does,
+  `split_white` as `split()` does, and `split_lines` at the ends of lines. The pieces are in `texts.cuts`. `add_replaced` and `add_cuts` make new text in `texts.made`.
+- **Numbers.** `add_int` and `add_number(x, digits)` write them exactly as Python's `f"{x:.2f}"` does, also for the biggest and smallest floats. `is_int`, `int_of`,
+  `is_number` and `number_of_text` read them back, `-1.5e-3` too.
+- **Patterns.** `pattern(...)` makes a machine of it once, and then `found_in`, `whole_match`, `match_long` and `match_at` read every byte only once, whatever the pattern is.
+  So `(a|a)*b` cannot take years, as it can elsewhere. It is a `->` function, so all cores can ask it at once: `each lines as it { hit = texts.found_in(book, from, long) }`.
+  It knows letters, `.`, `[a-z]`, `[^ ]`, `\d \w \s`, `* + ?`, `{2,5}`, `|`, `( )`, `^` and `$` (for the whole pattern), and `\u{e9}` for a letter by its number. Not yet: `[^ ]`
+  with letters above 127, ranges above 127, and where the groups were.
+
+A text in the source can only have plain letters for now, so `é` is `texts.add_letter(233)`, or `\u{e9}` in a pattern.
 
 ## Packages, and more than one way to do something
 
@@ -866,6 +950,17 @@ A file that somebody else made does not have to fit in memory of its own first:
 - The first 41169 bytes are skipped. What is behind them goes straight into memory as it is, without a copy: as many as there are, or as fit.
 - Only for bytes, ints and floats. A room gets as many items as came. Other memory keeps what was in the rest.
 - `after 0` takes the first part of a file that is too big. That is how `examples/talker` reads the list in front of a language model of 0.7 GB, and then the model in 0.06 seconds.
+
+Pictures that somebody else made, PNG or JPEG, with `packages/pictures`:
+
+    use pictures
+    pictures.open("photo.jpg")                    // main only. The first bytes say if it is a PNG or a JPEG
+    pictures.wide, pictures.high
+    pictures.dots.k                               // wide * high * 3 bytes: rows from the top, each dot red, green, blue
+    pictures.resize(384, 384)                     // pictures.sized, sized_wide, sized_high: like OpenCV's INTER_LINEAR
+
+- A JPEG gives the same bytes as Pillow and OpenCV: the same integer steps as libjpeg. See-through in a PNG is left out, as `convert("RGB")` does.
+- Not yet: progressive JPEGs, JPEGs in more than one scan, 12 bits and CMYK, and PNGs in 7 passes. Up to 4,096 by 3,072 dots.
 
 The levels of pong are drawings in `examples/pong/levels`. For a new one, add a file with the next number.
 

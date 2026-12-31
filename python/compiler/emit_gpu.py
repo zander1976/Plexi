@@ -212,7 +212,7 @@ class Row(FunctionEmitter):
             wanted = self.temp()
             self.write(f"const int32_t {wanted} = {self.value(node.nearest.kind)};")
             wanted = f"&{wanted}"
-        self.write(f"near_walk_ {walk} = near_begin_(m_.{name}_by_, {name}_count, {here}, {wanted}, {limit});")
+        self.write(f"near_walk_ {walk} = near_begin_(m_.{name}_by_, {name}_filled_, {here}, {wanted}, {limit});")
         return walk
 
     def where(self, name, number):
@@ -240,7 +240,7 @@ class Row(FunctionEmitter):
 
     def value_count(self, node, _):
         self.gpu.uses(node.memory)
-        return f"{node.memory}_count"
+        return f"{node.memory}_filled_"
 
     def value_call(self, node, inside_loop):
         self.gpu.needs(node.name)
@@ -369,7 +369,7 @@ class Kernels:
                   *[f"    thread const near_by_ *{name}_by_;" for name in sorted(self.near)], "    device metal::atomic_uint *wrong_;", "    uint number_;", "};",
                   "static inline void wrong_(thread const memory_ &m_) { metal::atomic_store_explicit(m_.wrong_, m_.number_, metal::memory_order_relaxed); }"]
         for name in groups:
-            memory += [f"#define {name}_data (*m_.{name}_at_){'' if emitter.by_field(name) else '.items_'}", f"#define {name}_count m_.{name}_count_"]
+            memory += [f"#define {name}_items_ (*m_.{name}_at_){'' if emitter.by_field(name) else '.items_'}", f"#define {name}_filled_ m_.{name}_count_"]
         vectors = [line.replace("MAYBE ", "") for line in SUPPORT.splitlines() if line.startswith("MAYBE static inline vec3 vec3_")]
         if any(name in emitter.module.layouts for name in ("vec4", "mat4")):
             vectors += MATRIX[:MATRIX.index("/* m.i, m.i.j")].replace("MAYBE ", "").splitlines()
@@ -498,7 +498,7 @@ class Kernel:
 
     def size(self):
         """How much looking around this is, as C. The GPU cannot draw while it does this, so gpu.c wants to know."""
-        return f"(int64_t){self.memory}_count * (1{''.join(f' + {name}_count' for name in self.scans)})"
+        return f"(int64_t){self.memory}_filled_ * (1{''.join(f' + {name}_filled_' for name in self.scans)})"
 
     def before(self):
         room = self.emitter.module.groups[self.memory].count or 1
@@ -512,7 +512,7 @@ class Kernel:
         rows = [f"const rows_ gpu_rows_ = {writer.rows_of(self.node)};"] if self.is_part else []
         new = f"{{&{self.name}new_, sizeof {self.name}new_}}" if self.is_apart else "{NULL, 0}"
         same = {"first_": "gpu_rows_.first"} | {name: writer.value(node) for name, _, node in self.wanted}
-        given = [f".{v} = {same.get(v, v)}" for v, _ in self.given] + [f".{name}_count_ = {name}_count" for name in self.memories]
+        given = [f".{v} = {same.get(v, v)}" for v, _ in self.given] + [f".{name}_count_ = {name}_filled_" for name in self.memories]
         for n in self.near:
             by = f"{n}_by_"
             given += [f".{n}_flat_ = {by}.flat", f".{n}_across_ = {by}.across", f".{n}_down_ = {by}.down", f".{n}_left_ = {by}.left",
@@ -522,5 +522,5 @@ class Kernel:
         return [*rows, f"{self.name}given_ gpu_given_ = {{{', '.join(given)}}};",
                 *[f"memcpy(gpu_given_.{n}_kinds_, {n}_by_.kinds, sizeof gpu_given_.{n}_kinds_);" for n in self.near],
                 f"const gpu_memory_ gpu_memories_[] = {{{', '.join(memories)}}};",
-                f"const gpu_work_ gpu_work_here_ = {{\"{self.name}\", {str(self.is_apart).lower()}, {'gpu_rows_.count' if rows else f'{self.memory}_count'}, "
+                f"const gpu_work_ gpu_work_here_ = {{\"{self.name}\", {str(self.is_apart).lower()}, {'gpu_rows_.count' if rows else f'{self.memory}_filled_'}, "
                 f"&gpu_given_, sizeof gpu_given_, gpu_memories_, {len(memories)}, {new}, {str(self.can_again).lower()}, {str(self.is_listed).lower()}}};"]

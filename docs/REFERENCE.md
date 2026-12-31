@@ -816,7 +816,7 @@ Bayes: what you thought first and what you saw give what you think now. For a sh
 A walk (Metropolis) needs only the log of a curve, up to a factor: `chance.walk(log_height, start, step, 100000, 1000, seed)` keeps 100,000 places after 1,000 to warm up in `chance.walked`
 (`walked_between(0.95)`, and `chance.taken` says how many steps were taken), and `chance.walks(log_height, start, step, 4096, 300, seed)` sends 4096 walkers at once, each with its own luck, to `chance.ends`.
 It was compared with the tables of z and t, with Wilson's formula, and with the area under a beta. See `examples/odds`: pi with 16.7 million darts, a coin in four ways that agree, a bootstrap of twelve waiting times
-next to t, and a table that is measured five times. Keep the name of a program different from its packages: `examples/chance` with `use chance` gives C names that meet.
+next to t, and a table that is measured five times.
 `packages/fit` is for one number that follows from up to 40 others (linear regression): slopes, how unsure they are, and how much it all explains. It was compared with exact fractions.
 
 `packages/matrix` is for tables of numbers, as in MATLAB. A table is a row of numbers, line after line. `A * B` is a question for each number of the answer, so all cores share it:
@@ -1295,7 +1295,7 @@ functions of its own, and what is called is known before the program runs.
 - Any word can be a name, also `room`, `to` or `part`, except these: `and or not where when otherwise return layout memory def
   constant choose`, the types, and `true` and `false`. A variable can also have the name of a function, a layout or a file.
 - The fields of a layout stand below each other, or behind each other with a comma: `layout orc { vec3 place, int health }`.
-- `health = 3` makes a new variable if there was none. If nothing ever looks at it, `./plexi check` asks if you meant something else.
+- `health = 3` makes a new variable if there was none. If nothing ever looks at it, `./plexi check` asks if you meant something else. When the memory of the file has `health`, it is that memory, also in a function: where that cannot change (in `->`, in `each`) or is another type, the error says it is the memory, and that a variable needs another name.
 - A dot goes inside. After an array: a number, a variable, a field, or one int in memory of this file: `weapons.holds`. Or maths in `( )`:
   `edges.(k + 1)`, `picked.(i / 784).x`, `xs.(xs.(1) + 1)`. That is only for a row of memory; for a part of a vector say `v.k`.
 - **Tables with more numbers in a row.** `cells = 20 by 30 cell` is 600 cells, and `cells.y.x` is the one in line y and place x. So is

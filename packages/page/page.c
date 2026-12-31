@@ -25,3 +25,13 @@ int32_t page_milliseconds(void)
     first = first < 0 ? here : first;
     return (int32_t)(here - first);
 }
+
+int32_t page_microseconds(void)
+{
+    static int64_t first = -1;
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    int64_t here = (int64_t)now.tv_sec * 1000000 + now.tv_nsec / 1000;
+    first = first < 0 ? here : first;
+    return (int32_t)(uint32_t)(here - first);
+}

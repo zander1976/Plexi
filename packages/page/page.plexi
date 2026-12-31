@@ -9,6 +9,7 @@ outside page {
     def print(many byte all)
     def next_letter() -> int                // that somebody types. -1: there is nothing more
     def milliseconds() -> int               // since the first time that somebody asked
+    def microseconds() -> int               // the same, a thousand times finer. After 35 minutes it goes round: take the difference of two that are close
 }
 
 memory {

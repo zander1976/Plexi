@@ -127,6 +127,49 @@ class Both(unittest.TestCase):
                 self.assertIn("checksum", said[0])
                 self.assertEqual(*said)
 
+    def test_a_variable_named_like_memory(self):
+        """out = 1 - p, where the memory of the file has out: that is the memory. Where it cannot change, both say why, in the same words"""
+        memory = "memory {\n    out = int\n    xs = room for 4 float\n}\n"
+        wrong = {"def go(float p) {\n    out = 1 - p\n}": "line 6: this is the memory 'out', and what goes in is another type. A variable needs another name",
+                 "def go(float p) -> float {\n    out = 1\n    return p\n}": "line 6: this is the memory 'out', and a function that gives something back cannot change memory. A variable needs another name",
+                 "def go() {\n    each xs as it { out = 1 }\n}": "line 6: this is the memory 'out', and inside each only the row itself can change. A variable needs another name"}
+        for code, said in wrong.items():
+            with self.subTest(code=code):
+                with self.assertRaises(CompileError) as python:
+                    understand(memory + code)
+                self.assertEqual(str(python.exception), said)
+                self.assertEqual(selfhost.compiled(self.compiler, memory + code)[0].strip(), said)
+        right = [memory + "def go(int p) {\n    out = 1 - p\n}",                                           # the memory, and it fits
+                 {"main": "def go(float p) -> float {\n    out = 1 - p\n    return out\n}", "other": memory}]      # out of another file is out of reach
+        for source in right:
+            with self.subTest(source=source):
+                understand(source)
+                self.assertTrue(selfhost.compiled(self.compiler, source)[0].startswith("middle"))
+
+    def test_a_file_without_otherwise(self):
+        source = 'memory {\n    said = room for 10 byte\n}\ndef start() {\n    add "hi" to said\n    save said to "out"\n}'
+        said = "line 6: files can go wrong, so say what happens then: otherwise { ... }"
+        with self.assertRaises(CompileError) as python:
+            understand(source)
+        self.assertEqual(str(python.exception), said)
+        self.assertEqual(selfhost.compiled(self.compiler, source)[0].strip(), said)
+
+    def test_named_like_a_package(self):
+        """A program in a folder called chance that uses chance, with names like those of chance: the C of both builds, and does the same"""
+        main = ("use chance\nmemory {\n    walked = room for 10 float\n    ends = int\n}\ndef bell(float x) -> float {\n    return 0 - x * x\n}\n"
+                "def start() {\n    chance.walk(bell, 0, 1, 1000, 10, 3)\n    add 2.5 to walked\n    ends = count(chance.walked)\n"
+                "    when ends != 1000 or count(walked) != 1 { stop \"the names of the program and the package are mixed up\" }\n}\n")
+        files = {"main": main, **{name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("chance", "stats", "numbers")}}
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            theirs = play.build_plain(files, "chance", folder / "theirs", folder)
+            text = selfhost.compiled(self.compiler, files)[0]
+            self.assertTrue(text.startswith("middle"), text)
+            (folder / "chance.c").write_text(selfhost.as_c(selfhost.c_writer(self.compiler), text))
+            subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-w", f"-I{HERE / 'selfhost'}", str(folder / "chance.c"), "-lm", "-o", str(folder / "chance")], check=True)
+            for program in (theirs, folder / "chance"):
+                self.assertEqual(subprocess.run([program], cwd=folder, capture_output=True).returncode, 0, program)
+
     @unittest.skipUnless(shutil.which("sdl2-config"), "SDL is not here")
     def test_games_without_a_package_for_the_window(self):
         """host/sdl.c draws the boxes of these. No window here, only made-up input. The checksum is about every box that was drawn"""

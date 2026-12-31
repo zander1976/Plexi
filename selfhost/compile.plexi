@@ -298,6 +298,7 @@ layout progress_here {
     bool adds_to_itself             // of each: this many it adds come behind all others
     bool is_trial                   // it is only written to find out who looks at what
     int first_mail                  // the group that is the first kind of message
+    int lone                        // -1, or the word of a memory that is all there is left of =, like out = 1 - p
 }
 
 memory {
@@ -3933,9 +3934,12 @@ def say_place_is(int place, int row) {
 def assign() {
     can_have_name(my.at)
     file_is_mine = not is_next(".")
+    named_at = my.at
     read_path()
     row_now()
     aim = here
+    my.lone = -1
+    when aim.leads == to_memory and my.at == named_at + 1 { my.lone = named_at }
     may_be_set()
     when my.is_bare and local_at(aim.field, aim.field_length) >= 0 { wrong("this is both a field and a variable, rename one") }
     b = my.bound
@@ -4014,8 +4018,20 @@ def change_part() {
 }
 
 def assign_one() {
+    when my.lone >= 0 {
+        f = my.function
+        when functions.f.returns != type_none { lone_memory("a function that gives something back cannot change memory. A variable needs another name") }
+        when my.each_group >= 0 { lone_memory("inside each only the row itself can change. A variable needs another name") }
+    }
     expression()
+    fine_before = count(complaint) == 0
     when aim.leads != to_nothing { fit(0, aim.type) }
+    when my.lone >= 0 and fine_before and count(complaint) > 0 {
+        line = my.trouble_line
+        clear complaint
+        lone_memory("what goes in is another type. A variable needs another name")
+        my.trouble_line = line
+    }
     when aim.column > 0 and aim.leads != to_nothing {
         change_part()
     }
@@ -4069,6 +4085,17 @@ def assign_one() {
                 end_row()
             }
         }
+    }
+}
+
+// this is the memory 'out', and ...: who wrote it may have wanted a variable
+def lone_memory(text why) {
+    when count(complaint) == 0 {
+        wrong("this is the memory '")
+        t = my.lone
+        add part(source, tokens.t.start, tokens.t.length) to complaint
+        add "', and " to complaint
+        add why to complaint
     }
 }
 
@@ -5164,6 +5191,7 @@ def begin_file(bool is_load) {
     new_labels(1)
     jump("if", my.labels)
     open(block_file, 0, my.labels, 0, 0)
+    when not is_here("otherwise") { wrong("files can go wrong, so say what happens then: otherwise { ... }") }
     expect("otherwise")
     expect("{")
 }

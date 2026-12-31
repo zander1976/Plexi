@@ -384,6 +384,24 @@ class Chance(unittest.TestCase):
         for x in xs:
             put(x)
 
+    def test_named_like_a_package(self):
+        """A program called chance that uses chance, with memory of the same names: in C the names of the program and of the package stay apart"""
+        main = "use chance\nmemory {\n    walked = room for 10 float\n    ends = int\n}\ndef bell(float x) -> float {\n    return 0 - x * x\n}\n" \
+               "def go() {\n    chance.walk(bell, 0, 1, 1000, 10, 3)\n    add 2.5 to walked\n    ends = count(chance.walked)\n}\n"
+        files = {"main": main, **{name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("chance", "stats", "numbers")}}
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            header, source = compile_text(files, "chance")
+            (home / "chance.h").write_text(header)
+            (home / "chance.c").write_text(source)
+            subprocess.run(["cc", "-std=gnu11", "-O2", "-fwrapv", "-shared", "-fPIC", "-pthread", f"-I{home}", str(home / "chance.c"), "-o", str(home / "chance.so")], check=True)
+            made = ctypes.CDLL(str(home / "chance.so"))
+            made.chance_go()
+            for name, wanted in (("walked_count", 1), ("chance_walked_count", 1000), ("ends_get", 1000)):
+                one = getattr(made, "chance_" + name)
+                one.restype = ctypes.c_int32
+                self.assertEqual(one(*[0] * name.endswith("get")), wanted, name)
+
     def test_streams(self):
         """Every row of a seed its own who, the same as Murmur's last steps say, and the same seed the same darts"""
         I = ctypes.c_int32

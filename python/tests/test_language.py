@@ -260,7 +260,7 @@ class Comfort(unittest.TestCase):
                    "a": "memory { b = int }\nlayout gnome { int b }\ndef twice(int m) -> int { gnome = gnome(m)\n a = gnome.b * 2\n return a }",
                    "b": ""}.copy() | {"main": "def go(int n) -> int { b = n + 1\n gnome = b * 2\n twice = a.twice(gnome)\n return twice + b }"},
                   'printf("%d", t_go(3));', "20")
-        self.refuses({"def f() { m = 1.5 }": "expected int", "def f() { k = 3 }": "already taken", "def f(int m) { }": "already taken",
+        self.refuses({"def f() { m = 1.5 }": "this is the memory 'm', and what goes in is another type", "def f() { k = 3 }": "already taken", "def f(int m) { }": "already taken",
                       "def f() { true = false }": "already taken", "def count(int n) -> int { return n }": "already taken",
                       "def pair(int n) -> int { return n }": "already taken", "layout sum { int n }": "already taken",
                       "def f() { count = 5 }\ndef g() -> int { return count }": "unknown name 'count'",
@@ -2662,7 +2662,7 @@ class SmallTypes(unittest.TestCase):
         self.assertIn("this divides by 0", self.play("t_left(1, 0);")[1])
 
     CASES = {"def f(int a) -> int { return a / 0 }": "nothing can be divided by 0", "def f(int a) -> int { return rest(a, 0) }": "divided by 0",
-             "def f(int a) -> float { return a / 2 }": "expected float", "def f() { is_day = 1 }": "expected bool",
+             "def f(int a) -> float { return a / 2 }": "expected float", "def f() { is_day = 1 }": "this is the memory 'is_day', and what goes in is another type",
              "memory { x = bool(1) }": "or true for a bool", "def f() { true = false }": "already taken", "memory { false = int }": "already taken",
              "def f(bool a) -> bool { return a < true }": "does not work on bool"}
 
@@ -2850,7 +2850,7 @@ def update() { when ants.1.food == 0 and count(feed) == 0 { feed(2) } }"""}
         self.assertEqual(self.play(code, 'for (int i = 0; i < 8; i++) t_go(); printf("%g %g", t_a_ants_get(1).food, t_a_ants_get(299).food);'), "4 1196")
 
     CASES = {
-        "each ants { total = 1 }": "it can only change its own fields",
+        "each ants { total = 1 }": "this is the memory 'total', and inside each only the row itself can change",
         "each ants { ants.0.food = 1 }": "it can only change its own fields",
         "each ants as me { me.food = 1 }": "write food = ..., without 'me'",
         "each ants { clear notes }": "it can only change itself",

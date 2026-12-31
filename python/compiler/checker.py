@@ -1585,6 +1585,11 @@ class FunctionChecker:
             return meaning.SetMine(self.mine, [], self.locals[self.mine], self.one(node.value, self.locals[self.mine], node.line))
         if self.mine and node.target.parts[0] == self.mine:
             raise CompileError(node.line, f"write {'.'.join(map(str, node.target.parts[1:])) or 'the field'} = ..., without '{self.mine}'")
+        lone = len(node.target.parts) == 1 and self.memory_at(node.target.parts)[0] is not None     # out = 1 - p, where memory has out: that is the memory, not a new variable
+        if lone and self.source.returns:
+            raise CompileError(node.line, f"{self.lone_memory(node)}a function that gives something back cannot change memory. A variable needs another name")
+        if lone and self.mine:
+            raise CompileError(node.line, f"{self.lone_memory(node)}inside each only the row itself can change. A variable needs another name")
         if self.memory_at(node.target.parts)[0] is not None:
             self.only_mine(node.line, "it can only change its own fields. For something else, send a message")
         if self.memory_at(node.target.parts)[0] is None:
@@ -1595,7 +1600,13 @@ class FunctionChecker:
             more.insert(0, (target.args[1], target.args[0].type))
             target = target.args[0]
         self.must_be_mine(target.memory, node.line)
-        value = self.module.fit(self.expression(node.value), matrix.INSIDE[more[-1][1]] if more else target.type, node.line)
+        value = self.expression(node.value)
+        try:
+            value = self.module.fit(value, matrix.INSIDE[more[-1][1]] if more else target.type, node.line)
+        except CompileError:
+            if not lone:
+                raise
+            raise CompileError(node.line, f"{self.lone_memory(node)}what goes in is another type. A variable needs another name") from None
         self.no_list(value, node.line)
         if value.group is not None and value.group != target.group:
             if target.group is None:
@@ -1610,6 +1621,10 @@ class FunctionChecker:
         if node.names is not None and target.group is None:
             raise CompileError(node.line, "'named' needs a whole group on the left")
         return meaning.SetPlace(target, matrix.change(target, more, value, node.line), where, self.names(node, target.memory))
+
+    @staticmethod
+    def lone_memory(node):
+        return f"this is the memory '{node.target.parts[0]}', and "
 
     def assign_local(self, node):
         parts = node.target.parts

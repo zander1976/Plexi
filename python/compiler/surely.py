@@ -61,7 +61,7 @@ class Surely:
 
     def ask(self, memory, text, goes):
         for end in ("FIRST_", "LAST_") if goes else ("",):
-            new = f"is_there_({text.replace('J_', end)}, {memory}_count)"
+            new = f"is_there_({text.replace('J_', end)}, {memory}_filled_)"
             if new not in self.asks:
                 self.asks.append(new)
 

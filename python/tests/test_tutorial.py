@@ -5,6 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from compiler.units import with_units
 from compiler import CompileError, compile_text, find_package, lex, parse
 
 HERE = Path(__file__).resolve().parent.parent.parent
@@ -14,7 +15,7 @@ def files_of(block):
     """A block is main, or more files, each after a line like // bar.plexi"""
     parts = re.split(r"^// (\w+)\.plexi$", block, flags=re.M)
     files = {"main": block} if len(parts) == 1 else dict(zip(parts[1::2], parts[2::2]))
-    for name, _ in parse(lex(files["main"])).uses:
+    for name, _ in parse(with_units({"main": lex(files["main"])})["main"]).uses:
         files[name] = (find_package(name, HERE) / f"{name}.plexi").read_text()
     return files
 

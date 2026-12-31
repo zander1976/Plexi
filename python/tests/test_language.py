@@ -3310,6 +3310,121 @@ def order(double a, double b) -> int {
         self.assertEqual(who_goes(understand(source)), ([("main", 4)], [("main", 3, "works with doubles, and a GPU of Apple has none")]))
 
 
+class Units(unittest.TestCase):
+    """100k, 4.7u, 30 cm, 100 km/h: a size on a number, and a unit after it. The units are only checked, and what runs is a plain number in SI"""
+    CODE = """
+layout cart {
+    float place m
+    float speed m/s
+}
+memory {
+    carts = 3 cart
+    weight = float kg
+}
+constant fence = 2.6 m
+def sizes() -> float { return 100m + 4.7u + 2.2M }
+def thousand() -> int { return 100k }
+def gap() -> float { return 30 cm + 2 m }
+def fast() -> float { return 100 km/h }
+def grams() -> float { return 2.5 kg in g }
+def turn() -> float { return 90 deg }
+def quick() -> float { return 5m s }
+def far() -> float { return 100k m }
+def push(float force N, float t s) -> float m/s { return force * t / weight }
+def side(float area m2) -> float m { return root(area) }
+def high(float t s) -> float m { return 4.9 m/s2 * t * t }
+def go() {
+    weight = 1.5 kg
+    each carts as it at i {
+        place = 0.5 m * as_float(i) + side(4 cm2)
+        speed = push(3 N, 2 s) + high'(1 s)
+        when place > fence { place = fence }
+    }
+}
+def at(int i) -> float { return carts.i.speed }
+"""
+
+    def test_numbers(self):
+        result = run(self.CODE, 't_go(); printf("%.9g %d %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g", t_sizes(), t_thousand(), t_gap(), t_fast(), t_grams(), '
+                     't_turn(), t_quick(), t_far(), t_at(2), t_side(9));', "item")
+        f = lambda x: struct.unpack("<f", struct.pack("<f", x))[0]
+        sizes = f(f(f(0.1) + f(0.0000047)) + f(2200000.0))
+        wanted = [sizes, 100000, f(f(0.3) + f(2.0)), f(27.7777777777778), f(f(2.5) * f(1000.0)), f(1.5707963267949), f(0.005), 100000.0,
+                  f(f(f(f(3.0) * f(2.0)) / f(1.5)) + f(f(f(4.9) * f(1.0)) * 2)), 3.0]
+        self.assertEqual(result.stdout.split(), [f"{w:.9g}" if isinstance(w, float) else str(w) for w in wanted])
+
+    PLAIN = """
+layout cart {
+    float place
+    float speed
+}
+memory {
+    carts = 3 cart
+    weight = float
+}
+constant fence = 2.6
+def sizes() -> float { return 0.1 + 0.0000047 + 2200000.0 }
+def thousand() -> int { return 100000 }
+def gap() -> float { return 0.3 + 2.0 }
+def fast() -> float { return 27.7777777777778 }
+def grams() -> float { return 2.5 * 1000.0 }
+def turn() -> float { return 1.5707963267949 }
+def quick() -> float { return 0.005 }
+def far() -> float { return 100000.0 }
+def push(float force, float t) -> float { return force * t / weight }
+def side(float area) -> float { return root(area) }
+def high(float t) -> float { return 4.9 * t * t }
+def go() {
+    weight = 1.5
+    each carts as it at i {
+        place = 0.5 * as_float(i) + side(0.0004)
+        speed = push(3.0, 2.0) + high'(1.0)
+        when place > fence { place = fence }
+    }
+}
+def at(int i) -> float { return carts.i.speed }
+"""
+
+    def test_same_words_as_without(self):
+        """Units are gone before anything else looks: the same C as when the numbers are written in SI"""
+        self.assertEqual(compile_text(BASE.replace("PACKING", "item") + self.PLAIN, "t"), compile_text(BASE.replace("PACKING", "item") + self.CODE, "t"))
+
+    def test_what_does_not_fit(self):
+        for code, wanted in {
+            "def f() -> float { return 2.5 kg + 3 m/s }": "this adds kg to m/s, and that cannot be: both need the same unit",
+            "def f() -> float { return 2 m - 3 s }": "this takes s from m",
+            "def f() { when 2 m > 3 s { value.0 = 1 } }": "this compares m to s",
+            "memory { x = float m }\ndef f() { x = 3 s }": "this gives s to something in m",
+            "def f() {\n a = 1 m\n a = 2 s\n}": "this gives s to something in m",
+            "def f(float force N) -> float { return force }\ndef g() -> float { return f(3 kg) }": "f wants N for force, and this gives kg",
+            "def f(float t s) -> float m { return t }": "this gives back s, and the function says m",
+            "def f() -> float { return 100ms }": "100ms: a letter on a number is its size (f p n u m k M G T), and a unit comes after a space: 100 ms",
+            "def f() -> float { return 5m/s }": "5m/s: a letter on a number is its size, and a unit comes after a space: 5 m/s",
+            "def f() -> float { return 2 m + 3 m in cm }": "put the sum in ( ) first: (a + b) in cm",
+            "def f() -> float { return 2 kg in m }": "this is in kg, so it cannot be in m",
+            "def f() -> float { return root(2 m3) }": "the root of m3 has no unit",
+            "def f() -> vec3 { return vec3(1 m, 2 s, 0) }": "a vec3 has one unit: this has m and s",
+            "def f(float t s) -> float m { return t * 1 m/s }\ndef g() -> float { return f'(2 s) + 1 m }": "this adds m/s to m",
+            "layout cart2 {\n float place m\n}\nmemory { carts2 = 3 cart2 }\ndef f() { each carts2 as it { it.place = 2 s } }": "this gives s to something in m",
+            "def f() -> float { return 1 m*m*m*m*m*m*m*m }": "this unit has too high a power",
+        }.items():
+            with self.subTest(code=code):
+                with self.assertRaises(CompileError) as error:
+                    compile_text(BASE.replace("PACKING", "item") + code, "t")
+                self.assertIn(wanted, str(error.exception))
+
+    def test_what_is_not_checked(self):
+        """Where no unit is written, nothing is checked: luck, a function without units, a number without a unit"""
+        compile_text(BASE.replace("PACKING", "item") + """
+def plain(float x) -> float { return x * 2 }
+def f() -> float {
+    a = 2 m + plain(3 s)
+    b = a + 0.5 + luck(1, 2)
+    c = b * 2 / 4 s
+    return c + 1 m/s
+}""", "t")
+
+
 class Errors(unittest.TestCase):
     CASES = {
         "def f(int health) -> int { return things.health.n }": "both a field and a variable",

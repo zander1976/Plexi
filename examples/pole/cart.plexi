@@ -8,34 +8,34 @@ use space
 constant across = 48                        // so many different answers to "how much does leaning count"
 constant down   = 30                        // and to "how much does it count how fast that goes"
 constant mine   = 1440                      // and behind those, the cart on the screen
-constant most_lean  = 100.0                 // newton for each radian
-constant most_going = 30.0
+constant most_lean  = 100.0 N/rad
+constant most_going = 30.0 N*s/rad
 
-constant cart_weight = 1.0                  // kg
-constant pole_weight = 0.2
-constant half   = 0.6                       // meters, from the hinge to the middle of the pole
-constant gravity = 9.81
-constant late   = 0.05                      // seconds that the motor needs to do what it is told
-constant strongest = 25.0                   // newton
-constant fence  = 2.6                       // meters
+constant cart_weight = 1.0 kg
+constant pole_weight = 0.2 kg
+constant half   = 0.6 m                     // from the hinge to the middle of the pole
+constant gravity = 9.81 m/s2
+constant late   = 0.05 s                    // that the motor needs to do what it is told
+constant strongest = 25.0 N
+constant fence  = 2.6 m
 
 layout cart {
-    float for_lean                          // the two numbers of its controller
-    float for_going
-    float place
-    float speed
-    float lean                              // radians. 0 is straight up, and more is to the right
-    float going                             // how fast that changes
-    float push
+    float for_lean N/rad                    // the two numbers of its controller
+    float for_going N*s/rad
+    float place m
+    float speed m/s
+    float lean rad                          // 0 is straight up, and more is to the right
+    float going rad/s                       // how fast that changes
+    float push N
     float swings                            // how far it leans lately, times itself
-    float lies                              // seconds since it fell
+    float lies s                            // since it fell
 }
 
 memory {
     carts = 1441 cart, packed by field
     is_on = bool                            // the controller
-    shove = float                           // from outside: a finger, or the wind
-    goal  = float                           // where the cart should be
+    shove = float N                         // from outside: a finger, or the wind
+    goal  = float m                         // where the cart should be
 }
 
 def start() {
@@ -62,7 +62,7 @@ def cosine(float angle) -> float { return space.cosine(space.rest_of(angle / 6.2
 
 def update() {
     each carts as it at i where it.lies == 0 for main.step {
-        wanted = it.for_lean * it.lean + it.for_going * it.going + 6 * (it.place - goal) + 8 * it.speed
+        wanted = it.for_lean * it.lean + it.for_going * it.going + 6 N/m * (it.place - goal) + 8 N*s/m * it.speed
         when i == mine and not is_on { wanted = 0 }
         push' = (between(wanted, 0 - strongest, strongest) - it.push) / late
 

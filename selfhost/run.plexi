@@ -63,7 +63,7 @@ memory {
     label_at  = 60000 int
     registers = 400000 int
     bytes     = room for 120000000 byte           // all memory of bytes, and all text
-    cells     = 24000000 int                    // all other memory
+    cells     = 48000000 int                    // all other memory
     file      = room for 32000000 byte          // on its way in or out
     path      = room for 4000 byte
     lines     = 200000 counts                   // of ten files

@@ -1,0 +1,1793 @@
+// Sizes and units on numbers:   big = 100k   small = 4.7u   gap = 30 cm   speed = 100 km/h   mass in g
+// python/compiler/units.py, and the same words come out. It goes first, before selfhost/colors.plexi. What it is for is written there.
+//
+// A letter straight on a number is its size: f p n u m k M G T. A unit is a word of its own after a space: m, kg, km/h, kg*m/s2. Units are only for
+// checking that what goes together fits. What runs is a plain number in SI. Numbers are worked out exactly, with as many digits as they need, and
+// then rounded to 15 that count, so both compilers write the same.
+
+constant un_any     = -1                    // a number without a unit: it fits
+constant un_unknown = -2                    // nobody said: not checked
+constant un_too_high = -3
+constant un_none    = 143165576             // every power 0: 8 in each of the 7 places of 16
+constant un_digits_that_count = 15
+constant un_slot    = 700                   // digits of one big number
+
+constant un_open  = -11                     // what waits on the pile of work. Below 0, so never the place of a word
+constant un_call  = -12
+constant un_minus = -13
+constant un_not   = -14
+constant un_nothing = -99
+
+layout un_name {
+    int kind                                // 1 a memory, 2 a constant, 3 a field of a layout, 4 a layout as a field of a layout, 5 a memory of a layout
+    int file                                // the file, as the token of its name or -1: main. For 3 and 4 the layout
+    int name
+    int dim
+    int shape                               // the layout of 4 and 5
+}
+layout un_function {
+    int file
+    int name
+    int result
+    int first                               // in un_params
+    int many
+}
+layout un_param {
+    int name
+    int dim
+}
+layout un_local {
+    int name
+    int dim
+    int deep
+}
+layout un_loop {
+    int item
+    int shape
+    int deep
+    bool is_each
+}
+layout un_called {
+    int file                                // -1 main, -4: of this file, without a dot
+    int name
+    int over                                // where the ' of a slope begins, or -1
+    int given
+    int line
+    int first
+    int first_known
+    bool all_any
+}
+layout un_work {
+    int op                                  // un_open, un_call, un_minus, un_not, or the token of + - * / == and or ...
+    int line
+}
+layout un_kept {
+    int dim
+    bool is_sum
+}
+layout un_now {
+    int file
+    int function                            // in un_functions, or -1
+    bool gave_up
+    int ends                                // where what was read ends
+    int dim
+    bool is_sum
+    bool may_be_int
+    int up_places                           // big number 0 is above the line, 1 below
+    int down_places
+    int point
+    bool done
+}
+
+memory {
+    un_names     = room for 10000 un_name
+    un_layouts   = room for 4000 int
+    un_files     = room for 400 int
+    un_functions = room for 3000 un_function
+    un_params    = room for 8000 un_param
+    un_locals    = room for 2000 un_local
+    un_loops     = room for 400 un_loop
+    un_pending   = room for 400 un_called
+    un_works     = room for 2000 un_work
+    un_values    = room for 2000 un_kept
+    un_bigs      = 4900 int        // 7 big numbers, the lowest digit first
+    un_big_long  = 7 int
+    un_out       = room for 400 int         // digits of a number that is written
+    un_said      = room for 600 byte
+    un_scratch   = room for 100 byte
+    un           = un_now
+}
+
+
+// Words
+
+def un_glued(int a, int b) -> bool {         // b written straight behind a
+    good = a >= 0 and b < count(tokens) and tokens.a.kind != kind_newline and tokens.b.kind != kind_newline and tokens.a.kind != kind_text
+    when good { good = tokens.a.kind != kind_end and tokens.b.kind != kind_end and tokens.b.kind != kind_text and tokens.a.start + tokens.a.length == tokens.b.start }
+    return good
+}
+
+def un_is_word(int t) -> bool { return t >= 0 and t < count(tokens) and (tokens.t.kind == kind_name or tokens.t.kind == kind_keyword) }
+
+def un_is_type(int t) -> bool {
+    return is_token(t, "float") or is_token(t, "int") or is_token(t, "double") or is_token(t, "vec3") or is_token(t, "vec4") or is_token(t, "byte") or
+        is_token(t, "short") or is_token(t, "ushort") or is_token(t, "bool")
+}
+
+def un_says(int from, int n, text word) -> bool { return part(source, from, n) == word }
+
+def un_exact(int from, int n) -> int {      // which unit these letters are, or 0
+    found = 0
+    when un_says(from, n, "m") { found = 1 }
+    when un_says(from, n, "g") { found = 2 }
+    when un_says(from, n, "s") { found = 3 }
+    when un_says(from, n, "A") { found = 4 }
+    when un_says(from, n, "K") { found = 5 }
+    when un_says(from, n, "mol") { found = 6 }
+    when un_says(from, n, "cd") { found = 7 }
+    when un_says(from, n, "N") { found = 8 }
+    when un_says(from, n, "J") { found = 9 }
+    when un_says(from, n, "W") { found = 10 }
+    when un_says(from, n, "Pa") { found = 11 }
+    when un_says(from, n, "Hz") { found = 12 }
+    when un_says(from, n, "C") { found = 13 }
+    when un_says(from, n, "V") { found = 14 }
+    when un_says(from, n, "ohm") { found = 15 }
+    when un_says(from, n, "F") { found = 16 }
+    when un_says(from, n, "T") { found = 17 }
+    when un_says(from, n, "L") { found = 18 }
+    when un_says(from, n, "min") { found = 19 }
+    when un_says(from, n, "h") { found = 20 }
+    when un_says(from, n, "day") { found = 21 }
+    when un_says(from, n, "rad") { found = 22 }
+    when un_says(from, n, "deg") { found = 23 }
+    return found
+}
+
+def un_size_of(byte letter) -> int {        // the size of a letter, or 99
+    size = 99
+    when letter == "f" { size = -15 }
+    when letter == "p" { size = -12 }
+    when letter == "n" { size = -9 }
+    when letter == "u" { size = -6 }
+    when letter == "m" { size = -3 }
+    when letter == "c" { size = -2 }
+    when letter == "k" { size = 3 }
+    when letter == "M" { size = 6 }
+    when letter == "G" { size = 9 }
+    when letter == "T" { size = 12 }
+    return size
+}
+
+def un_is_on_number(byte letter) -> bool {
+    return letter == "f" or letter == "p" or letter == "n" or letter == "u" or letter == "m" or letter == "k" or letter == "M" or letter == "G" or letter == "T"
+}
+
+def un_power_of(int t) -> int {             // s2 is s to the power 2
+    power = 1
+    n = tokens.t.length
+    when n > 1 {
+        top_at = tokens.t.start + n - 1
+        before = top_at - 1
+        letter = source.top_at
+        when (letter == "2" or letter == "3") and not is_digit(source.before) { power = as_int(letter) - 48 }
+    }
+    return power
+}
+
+def un_letters_of(int t) -> int {           // without its power
+    n = tokens.t.length
+    when un_power_of(t) > 1 { n = n - 1 }
+    return n
+}
+
+def un_word_of(int t) -> int {              // which unit this word is, or 0
+    found = 0
+    when un_is_word(t) {
+        n = un_letters_of(t)
+        found = un_exact(tokens.t.start, n)
+        when found == 0 and n > 1 {
+            first = tokens.t.start
+            when un_size_of(source.first) != 99 { found = un_exact(first + 1, n - 1) }
+        }
+    }
+    return found
+}
+
+def un_prefix_of(int t) -> int {            // the size in front of the unit, or 0
+    size = 0
+    n = un_letters_of(t)
+    when un_exact(tokens.t.start, n) == 0 {
+        first = tokens.t.start
+        size = un_size_of(source.first)
+    }
+    return size
+}
+
+def un_dim_of_word(int w) -> int {          // what each unit is, in powers of m kg s A K mol cd
+    d = 0
+    when w == 1 { d = 1 }
+    when w == 2 { d = 16 }
+    when w == 3 { d = 256 }
+    when w == 4 { d = 4096 }
+    when w == 5 { d = 65536 }
+    when w == 6 { d = 1048576 }
+    when w == 7 { d = 16777216 }
+    when w == 8 { d = 1 + 16 - 512 }
+    when w == 9 { d = 2 + 16 - 512 }
+    when w == 10 { d = 2 + 16 - 768 }
+    when w == 11 { d = -1 + 16 - 512 }
+    when w == 12 { d = -256 }
+    when w == 13 { d = 256 + 4096 }
+    when w == 14 { d = 2 + 16 - 768 - 4096 }
+    when w == 15 { d = 2 + 16 - 768 - 8192 }
+    when w == 16 { d = -2 - 16 + 1024 + 8192 }
+    when w == 17 { d = 16 - 512 - 4096 }
+    when w == 18 { d = 3 }
+    when w == 19 or w == 20 or w == 21 { d = 256 }
+    return un_none + d
+}
+
+// Powers, each one 4 bits and 8 is 0. Too high and the answer is un_too_high
+
+def un_power(int dim, int i) -> int {
+    size = 1
+    count j below i { size = size * 16 }
+    return rest(dim / size, 16) - 8
+}
+
+def un_joined(int a, int b, int times_b) -> int {         // a times b to the power times_b: 1, -1, or a half with 0
+    good = true
+    total = 0
+    size = 1
+    count i below 7 {
+        p = un_power(a, i) + times_b * un_power(b, i)
+        when p < -8 or p > 7 { good = false }
+        when good { total = total + (p + 8) * size }
+        size = size * 16
+    }
+    when not good { total = un_too_high }
+    return total
+}
+
+def un_halved(int a) -> int {
+    total = 0
+    size = 1
+    count i below 7 {
+        p = un_power(a, i)
+        half = p / 2
+        when p < 0 { half = -((-p) / 2) }
+        total = total + (half + 8) * size
+        size = size * 16
+    }
+    return total
+}
+
+def un_is_odd(int a) -> bool {
+    odd = false
+    count i below 7 { when rest(un_power(a, i) + 16, 2) == 1 { odd = true } }
+    return odd
+}
+
+// A unit of one word, km/h or kg*m/s2, that begins at k: where it ends, or -1
+def un_unit_ends(int k) -> int {
+    ends = -1
+    when un_word_of(k) > 0 {
+        ends = k + 1
+        going = true
+        repeat until not going {
+            going = ends + 1 < count(tokens) and (is_token(ends, "*") or is_token(ends, "/"))
+            when going { going = un_glued(ends - 1, ends) and un_glued(ends, ends + 1) and un_word_of(ends + 1) > 0 }
+            when going { ends = ends + 2 }
+        }
+    }
+    return ends
+}
+
+def un_unit_dim(int k) -> int {
+    dim = un_scaled(un_dim_of_word(un_word_of(k)), un_power_of(k))
+    ends = un_unit_ends(k)
+    at = k + 1
+    repeat until at >= ends {
+        next = at + 1
+        part_dim = un_scaled(un_dim_of_word(un_word_of(next)), un_power_of(next))
+        choose {
+            when dim == un_too_high or part_dim == un_too_high { dim = un_too_high }
+            when is_token(at, "*") { dim = un_joined(dim, part_dim, 1) }
+            otherwise { dim = un_joined(dim, part_dim, -1) }
+        }
+        at = at + 2
+    }
+    return dim
+}
+
+def un_scaled(int dim, int power) -> int {
+    total = un_none
+    count j below power { when total != un_too_high { total = un_joined(total, dim, 1) } }
+    return total
+}
+
+def un_ends_value(int t) -> bool {
+    good = t >= 0 and (tokens.t.kind == kind_name or tokens.t.kind == kind_keyword or tokens.t.kind == kind_int or tokens.t.kind == kind_float)
+    when good { good = not is_token(t, "in") and not is_token(t, "order") }
+    return good or is_token(t, ")")
+}
+
+// Is k the unit of a field, a param, a memory, or of what a function gives back? It stands after a name or a type, with a space
+def un_declares(int k) -> bool {
+    good = k >= 2 and un_is_word(k)
+    when good { good = un_unit_ends(k) > 0 }
+    when good { good = not un_glued(k - 1, k) }
+    ends = -1
+    when good {
+        ends = un_unit_ends(k)
+        good = ends < count(tokens)
+    }
+    when good { good = tokens.ends.kind == kind_newline or tokens.ends.kind == kind_end or is_token(ends, ",") or is_token(ends, ")") or is_token(ends, "{") or is_token(ends, "}") }
+    before = k - 1
+    two = k - 2
+    three = k - 3
+    when good { good = un_is_word(before) }
+    when good {
+        choose {
+            when un_is_type(before) {
+                good = is_token(two, "=") or is_token(two, "->") or is_token(two, "for")
+                when not good and tokens.two.kind == kind_int and k >= 3 { good = is_token(three, "for") }
+            }
+            otherwise {
+                good = tokens.before.kind == kind_name and un_is_word(two)      // a name: (alone has m) has none
+                when good { good = un_is_type(two) or tokens.two.kind == kind_name }
+                when good and k >= 3 {
+                    good = is_token(three, "(") or is_token(three, ",") or is_token(three, "{") or is_token(three, "many") or tokens.three.kind == kind_newline
+                }
+            }
+        }
+    }
+    return good
+}
+
+def un_is_file(int t) -> bool {             // the name of a file: main, or one that was given
+    found = is_token(t, "main")
+    when not found and un_is_word(t) { in order un_files as one { when same_word(one, t) { found = true } } }
+    return found
+}
+
+def un_file_of(int t) -> int {              // the name of a file as it is kept: main is -1
+    fid = t
+    when is_token(t, "main") { fid = -1 }
+    return fid
+}
+
+def un_is_layout(int t) -> bool {
+    found = false
+    when un_is_word(t) { in order un_layouts as one { when same_word(one, t) { found = true } } }
+    return found
+}
+
+
+// What is said when something does not fit
+
+def un_say(text said_words) { add said_words to un_said }
+def un_say_token(int t) { add part(source, tokens.t.start, tokens.t.length) to un_said }
+def un_say_digit(int n) { add as_byte(48 + n) to un_said }
+
+def un_say_unit(int dim) {
+    choose {
+        when dim == un_none { un_say("no unit") }
+        when dim == un_dim_of_word(8) { un_say("N") }
+        when dim == un_dim_of_word(9) { un_say("J") }
+        when dim == un_dim_of_word(10) { un_say("W") }
+        when dim == un_dim_of_word(11) { un_say("Pa") }
+        when dim == un_dim_of_word(13) { un_say("C") }
+        when dim == un_dim_of_word(14) { un_say("V") }
+        when dim == un_dim_of_word(15) { un_say("ohm") }
+        when dim == un_dim_of_word(16) { un_say("F") }
+        when dim == un_dim_of_word(17) { un_say("T") }
+        otherwise {
+            any_above = false
+            count i below 7 {
+                p = un_power(dim, i)
+                when p > 0 {
+                    when any_above { un_say("*") }
+                    un_say_base(i)
+                    when p > 1 { un_say_digit(p) }
+                    any_above = true
+                }
+            }
+            when not any_above { un_say("1") }
+            count i below 7 {
+                p = un_power(dim, i)
+                when p < 0 {
+                    un_say("/")
+                    un_say_base(i)
+                    when p < -1 { un_say_digit(-p) }
+                }
+            }
+        }
+    }
+}
+
+def un_say_base(int i) {
+    when i == 0 { un_say("m") }
+    when i == 1 { un_say("kg") }
+    when i == 2 { un_say("s") }
+    when i == 3 { un_say("A") }
+    when i == 4 { un_say("K") }
+    when i == 5 { un_say("mol") }
+    when i == 6 { un_say("cd") }
+}
+
+def un_wrong(int line) {
+    when count(bad_shape) == 0 {
+        add part(un_said, 0, count(un_said)) to bad_shape
+        bad_line = line
+    }
+    clear un_said
+    un.gave_up = true
+}
+
+
+// Big numbers, as digits with the lowest first. 0 above the line, 1 below, 2 the size of a word, 3 what is left, 4 for working, 5 and 6 to divide
+
+def un_digit(int slot, int i) -> int {
+    found = 0
+    when i < un_big_long.slot {
+        at = slot * un_slot + i
+        found = un_bigs.at
+    }
+    return found
+}
+
+def un_set_digit(int slot, int i, int d) {
+    at = slot * un_slot + i
+    un_bigs.at = d
+}
+
+def un_set(int slot, int n) {               // a small whole number
+    un_big_long.slot = 0
+    m = n
+    repeat until m == 0 {
+        un_set_digit(slot, un_big_long.slot, rest(m, 10))
+        un_big_long.slot = un_big_long.slot + 1
+        m = m / 10
+    }
+}
+
+def un_trim(int slot) {
+    repeat until un_big_long.slot == 0 or un_digit(slot, un_big_long.slot - 1) != 0 { un_big_long.slot = un_big_long.slot - 1 }
+}
+
+def un_copy(int from, int into) {
+    un_big_long.into = un_big_long.from
+    count i below un_big_long.from { un_set_digit(into, i, un_digit(from, i)) }
+}
+
+def un_times_ten(int slot, int many) {      // many zeros at the low end
+    when many > 0 and un_big_long.slot > 0 {
+        count j below un_big_long.slot {
+            i = un_big_long.slot - 1 - j
+            un_set_digit(slot, i + many, un_digit(slot, i))
+        }
+        count i below many { un_set_digit(slot, i, 0) }
+        un_big_long.slot = un_big_long.slot + many
+    }
+}
+
+def un_times(int slot, int by) {            // slot = slot * by, with 4 to work in
+    long = un_big_long.slot + un_big_long.by + 1
+    un_big_long.4 = long
+    count i below long { un_set_digit(4, i, 0) }
+    count i below un_big_long.slot {
+        carry = 0
+        a = un_digit(slot, i)
+        count j below un_big_long.by {
+            at = i + j
+            n = un_digit(4, at) + a * un_digit(by, j) + carry
+            un_set_digit(4, at, rest(n, 10))
+            carry = n / 10
+        }
+        at = i + un_big_long.by
+        repeat until carry == 0 {
+            n = un_digit(4, at) + carry
+            un_set_digit(4, at, rest(n, 10))
+            carry = n / 10
+            at = at + 1
+        }
+    }
+    un_trim(4)
+    un_copy(4, slot)
+}
+
+def un_compared(int a, int b) -> int {      // -1, 0 or 1
+    answer = 0
+    choose {
+        when un_big_long.a > un_big_long.b { answer = 1 }
+        when un_big_long.a < un_big_long.b { answer = -1 }
+        otherwise {
+            count j below un_big_long.a {
+                i = un_big_long.a - 1 - j
+                when answer == 0 and un_digit(a, i) > un_digit(b, i) { answer = 1 }
+                when answer == 0 and un_digit(a, i) < un_digit(b, i) { answer = -1 }
+            }
+        }
+    }
+    return answer
+}
+
+def un_take_away(int a, int b) {            // a = a - b, and a is not smaller
+    borrow = 0
+    count i below un_big_long.a {
+        n = un_digit(a, i) - un_digit(b, i) - borrow
+        borrow = 0
+        when n < 0 {
+            n = n + 10
+            borrow = 1
+        }
+        un_set_digit(a, i, n)
+    }
+    un_trim(a)
+}
+
+def un_one_digit() {                        // un.point gets how often 6 goes in 3, and 3 keeps what is left
+    many = 0
+    repeat until un_compared(3, 6) < 0 {
+        un_take_away(3, 6)
+        many = many + 1
+    }
+    un.point = many
+}
+
+// A number like 0.0174, as digits in a slot and its places behind the point
+def un_set_text(int slot) {
+    un_big_long.slot = 0
+    after_dot = 0
+    is_after = false
+    count j below count(un_scratch) {
+        i = count(un_scratch) - 1 - j
+        letter = un_scratch.i
+        choose {
+            when letter == "." { is_after = true }
+            otherwise {
+                un_set_digit(slot, un_big_long.slot, as_int(letter) - 48)
+                un_big_long.slot = un_big_long.slot + 1
+                when not is_after { after_dot = after_dot + 1 }
+            }
+        }
+    }
+    when not is_after { after_dot = 0 }
+    un_trim(slot)
+    un.point = after_dot
+}
+
+def un_set_size_of_word(int w) {            // into slot 2, and its places into un.point
+    clear un_scratch
+    choose {
+        when w == 2 or w == 18 { add "0.001" to un_scratch }
+        when w == 19 { add "60" to un_scratch }
+        when w == 20 { add "3600" to un_scratch }
+        when w == 21 { add "86400" to un_scratch }
+        when w == 23 { add "0.0174532925199432957692369" to un_scratch }
+        otherwise { add "1" to un_scratch }
+    }
+    un_set_text(2)
+}
+
+// The size of the unit word at t, times above (0) or below (1) the line
+def un_times_word(int t, int slot) {
+    un_set_size_of_word(un_word_of(t))
+    after_dot = un.point
+    size = un_prefix_of(t)
+    when size > 0 { un_times_ten(2, size) }
+    when size < 0 { after_dot = after_dot - size }
+    count j below un_power_of(t) {
+        un_times(slot, 2)
+        choose {
+            when slot == 0 { un.up_places = un.up_places + after_dot }
+            otherwise { un.down_places = un.down_places + after_dot }
+        }
+    }
+}
+
+// The unit from k: its sizes go above or below the line. With is_turned the other way around, for `in`
+def un_times_unit(int k, bool is_turned) {
+    above = 0
+    below = 1
+    when is_turned {
+        above = 1
+        below = 0
+    }
+    un_times_word(k, above)
+    ends = un_unit_ends(k)
+    at = k + 1
+    repeat until at >= ends {
+        choose {
+            when is_token(at, "*") { un_times_word(at + 1, above) }
+            otherwise { un_times_word(at + 1, below) }
+        }
+        at = at + 2
+    }
+}
+
+// The number at k, with what is on it. un.ends says where it ends, un.dim its unit or un_any. Its value is 0 / 1, with the places
+def un_read_number(int k, bool is_count, bool is_working) {
+    t = tokens.k
+    un.ends = k + 1
+    un.dim = un_any
+    un.may_be_int = t.kind == kind_int
+    when is_working {
+        un_big_long.0 = 0
+        after_dot = 0
+        is_after = false
+        count j below t.length {
+            i = t.start + t.length - 1 - j
+            letter = source.i
+            choose {
+                when letter == "." { is_after = true }
+                otherwise {
+                    un_set_digit(0, un_big_long.0, as_int(letter) - 48)
+                    un_big_long.0 = un_big_long.0 + 1
+                    when not is_after { after_dot = after_dot + 1 }
+                }
+            }
+        }
+        when not is_after { after_dot = 0 }
+        un_trim(0)
+        un.up_places = after_dot
+        un.down_places = 0
+        un_set(1, 1)
+    }
+    e = un.ends
+    when e < count(tokens) and un_is_word(e) and un_glued(k, e) {
+        first = tokens.e.start
+        size = un_size_of(source.first)
+        good = tokens.e.length == 1 and size != 99
+        when good { good = un_is_on_number(source.first) }
+        choose {
+            when not good {
+                un_say_token(k)
+                un_say_token(e)
+                un_say(": a letter on a number is its size (f p n u m k M G T), and a unit comes after a space: ")
+                un_say_token(k)
+                un_say(" ")
+                un_say_token(e)
+                un_wrong(t.line)
+            }
+            otherwise {
+                when is_working and size > 0 { un_times_ten(0, size) }
+                when is_working and size < 0 { un.up_places = un.up_places - size }
+                un.ends = e + 1
+                after = e + 1
+                when after < count(tokens) and (is_token(after, "*") or is_token(after, "/")) and un_glued(e, after) {
+                    un_say_token(k)
+                    un_say_token(e)
+                    un_say_token(after)
+                    when un_is_word(after + 1) { un_say_token(after + 1) }
+                    un_say(": a letter on a number is its size, and a unit comes after a space: ")
+                    un_say_token(k)
+                    un_say(" ")
+                    un_say_token(e)
+                    un_say_token(after)
+                    when un_is_word(after + 1) { un_say_token(after + 1) }
+                    un_wrong(t.line)
+                }
+            }
+        }
+    }
+    e = un.ends
+    has_unit = not is_count and un_unit_ends(e) > 0
+    when has_unit { has_unit = not un_glued(e - 1, e) }
+    when has_unit {
+        when un_unit_dim(e) == un_too_high {
+            un_say("this unit has too high a power")
+            un_wrong(t.line)
+        }
+        when is_working { un_times_unit(e, false) }
+        un.dim = un_unit_dim(e)
+        un.ends = un_unit_ends(e)
+        un.may_be_int = false
+    }
+}
+
+// What is in 0 (above) and 1 (below) as plexi writes a number, into unfolded
+def un_put_value() {
+    un_times_ten(0, un.down_places)          // n = above * 10 ** places below, d = below * 10 ** places above
+    un_times_ten(1, un.up_places)
+    un_copy(1, 6)
+    choose {
+        when un_big_long.0 == 0 {
+            choose {
+                when un.may_be_int { put("0") }
+                otherwise { put("0.0") }
+            }
+        }
+        otherwise { un_put_divided() }
+    }
+}
+
+def un_put_divided() {
+    clear un_out
+    un.done = false
+    un_big_long.3 = 0
+    count j below un_big_long.0 {                   // the whole part, as on paper
+        i = un_big_long.0 - 1 - j
+        un_times_ten(3, 1)
+        when un_big_long.3 == 0 { un_big_long.3 = 1 }
+        un_set_digit(3, 0, un_digit(0, i))
+        un_trim(3)
+        un_one_digit()
+        when count(un_out) > 0 or un.point > 0 { add un.point to un_out }
+    }
+    when count(un_out) == 0 { add 0 to un_out }
+    whole_long = count(un_out)
+    counting = un_out.0 != 0
+    tally = 0
+    when counting { tally = count(un_out) }
+    repeat until un_big_long.3 == 0 or tally >= un_digits_that_count + 1 {
+        un_times_ten(3, 1)
+        un_one_digit()
+        add un.point to un_out
+        when un.point != 0 { counting = true }
+        when counting { tally = tally + 1 }
+    }
+    when tally == un_digits_that_count + 1 and count(un_out) > whole_long {
+        take last of un_out as dropped { when dropped >= 5 { un_carry() } }
+    }
+    when un.done { whole_long = whole_long + 1 }
+    un.done = false
+    after = count(un_out)
+    going = true
+    repeat until not going {
+        going = after > whole_long
+        when going {
+            behind = after - 1
+            going = un_out.behind == 0
+        }
+        when going { after = after - 1 }
+    }
+    is_int = un.may_be_int and after == whole_long
+    when is_int and whole_long >= 10 { is_int = whole_long == 10 and un_below_int(whole_long) }
+    count i below whole_long { add as_byte(48 + un_out.i) to unfolded }
+    when not is_int {
+        add "." to unfolded
+        choose {
+            when after == whole_long { add "0" to unfolded }
+            otherwise { count i from whole_long to after - 1 { add as_byte(48 + un_out.i) to unfolded } }
+        }
+    }
+}
+
+def un_carry() {                            // one more at the last digit. un.done: a new digit came in front
+    i = count(un_out) - 1
+    carry = true
+    repeat until not carry or i < 0 {
+        un_out.i = un_out.i + 1
+        carry = un_out.i == 10
+        when carry { un_out.i = 0 }
+        i = i - 1
+    }
+    un.done = carry
+    when carry {
+        add 0 to un_out
+        count j below count(un_out) - 1 {
+            at = count(un_out) - 1 - j
+            behind = at - 1
+            un_out.at = un_out.behind
+        }
+        un_out.0 = 1
+    }
+}
+
+def un_below_int(int whole_long) -> bool {       // 10 digits that are at most 2147483647
+    answer = 0
+    count i below whole_long {
+        limit = rest(2147483647 / un_ten_to(9 - i), 10)
+        when answer == 0 and un_out.i < limit { answer = -1 }
+        when answer == 0 and un_out.i > limit { answer = 1 }
+    }
+    return answer <= 0
+}
+
+def un_ten_to(int n) -> int {
+    size = 1
+    count i below n { size = size * 10 }
+    return size
+}
+
+
+// Who has a unit: fields, memories, constants, and what functions take and give
+
+def un_find_all() {
+    clear un_names
+    clear un_layouts
+    clear un_files
+    clear un_functions
+    clear un_params
+    level = 0
+    in order tokens as one at k where one.kind != kind_text {
+        when level == 0 and is_token(k, "file") and is_name_token(k + 1) and not is_token(k + 1, "layout") { add k + 1 to un_files }
+        when is_token(k, "layout") and one.kind == kind_keyword and un_is_word(k + 1) { add k + 1 to un_layouts }
+        when is_token(k, "{") { level = level + 1 }
+        when is_token(k, "}") { level = level - 1 }
+    }
+    level = 0
+    fid = -1
+    inside = 0                              // 1 memory, 2 layout
+    shape = -1
+    k = 0
+    repeat until k >= count(tokens) or count(bad_shape) > 0 {
+        t = tokens.k
+        choose {
+            when t.kind == kind_text { }
+            when is_token(k, "{") or is_token(k, "}") {
+                choose {
+                    when is_token(k, "{") { level = level + 1 }
+                    otherwise { level = level - 1 }
+                }
+                when level == 0 { inside = 0 }
+            }
+            when level == 0 and is_token(k, "file") and is_name_token(k + 1) and not is_token(k + 1, "layout") { fid = k + 1 }
+            when level == 0 and is_token(k, "memory") and t.kind == kind_keyword { inside = 1 }
+            when level == 0 and is_token(k, "layout") and t.kind == kind_keyword and k + 1 < count(tokens) {
+                inside = 2
+                shape = k + 1
+            }
+            when level == 0 and is_token(k, "constant") and t.kind == kind_keyword and k + 3 < count(tokens) and is_token(k + 2, "=") {
+                at = k + 3
+                when is_token(at, "-") { at = at + 1 }
+                when tokens.at.kind == kind_int or tokens.at.kind == kind_float {
+                    un_read_number(at, false, false)
+                    add un_name(2, fid, k + 1, un.dim, -1) to un_names
+                }
+            }
+            when level == 0 and is_token(k, "def") and t.kind == kind_keyword and k + 1 < count(tokens) { un_find_function(fid, k + 1) }
+            when inside == 2 and level == 1 and un_declares(k) {
+                un_say_if_too_high(k)
+                un_set_field(shape, k - 1, un_declared(k))
+            }
+            when inside == 2 and level == 1 and un_is_type(k) and k + 1 < count(tokens) and un_is_word(k + 1) {
+                when un_field_at(shape, k + 1) < 0 { add un_name(3, shape, k + 1, un_unknown, -1) to un_names }
+            }
+            when inside == 2 and level == 1 and un_is_layout(k) and k + 1 < count(tokens) and un_is_word(k + 1) { add un_name(4, shape, k + 1, un_unknown, k) to un_names }
+            when inside == 1 and level == 1 and un_is_word(k) and k + 2 < count(tokens) and is_token(k + 1, "=") {
+                at = k + 2
+                when (is_token(at, "room") or is_token(at, "inbox")) and at + 2 < count(tokens) and is_token(at + 1, "for") { at = at + 2 }
+                when tokens.at.kind == kind_int { at = at + 1 }
+                choose {
+                    when at < count(tokens) and un_is_layout(at) { add un_name(5, fid, k, un_unknown, at) to un_names }
+                    when at + 1 < count(tokens) and un_is_type(at) and un_declares(at + 1) {
+                        un_say_if_too_high(at + 1)
+                        add un_name(1, fid, k, un_declared(at + 1), -1) to un_names
+                    }
+                    otherwise { add un_name(1, fid, k, un_unknown, -1) to un_names }
+                }
+            }
+            otherwise { }
+        }
+        k = k + 1
+    }
+}
+
+def un_declared(int k) -> int { return un_unit_dim(k) }       // the unit of a declaration
+
+def un_say_if_too_high(int k) {
+    when un_unit_dim(k) == un_too_high {
+        un_say("this unit has too high a power")
+        un_wrong(tokens.k.line)
+    }
+}
+
+def un_field_at(int shape, int name) -> int {
+    found = -1
+    in order un_names as one at i where one.kind == 3 { when same_word(one.file, shape) and same_word(one.name, name) { found = i } }
+    return found
+}
+
+def un_set_field(int shape, int name, int dim) {
+    f = un_field_at(shape, name)
+    choose {
+        when f >= 0 { un_names.f.dim = dim }
+        otherwise { add un_name(3, shape, name, dim, -1) to un_names }
+    }
+}
+
+def un_find_function(int fid, int name) {
+    first = count(un_params)
+    result = un_unknown
+    k = name + 2
+    repeat until k >= count(tokens) or is_token(k, ")") or tokens.k.kind == kind_newline {
+        choose {
+            when un_declares(k) {
+                un_say_if_too_high(k)
+                add un_param(k - 1, un_declared(k)) to un_params
+                k = un_unit_ends(k) - 1
+            }
+            when un_is_word(k) and k + 1 < count(tokens) and (is_token(k + 1, ",") or is_token(k + 1, ")")) and not un_is_type(k) { add un_param(k, un_unknown) to un_params }
+            otherwise { }
+        }
+        k = k + 1
+    }
+    repeat until k >= count(tokens) or is_token(k, "{") or tokens.k.kind == kind_newline {
+        when un_declares(k) {
+            un_say_if_too_high(k)
+            result = un_declared(k)
+        }
+        k = k + 1
+    }
+    add un_function(fid, name, result, first, count(un_params) - first) to un_functions
+}
+
+def un_function_of(int fid, int name) -> int {
+    found = -1
+    in order un_functions as one at i { when is_same_file(one.file, fid) and same_word(one.name, name) { found = i } }
+    return found
+}
+
+def un_kind_of(int kind, int fid, int name) -> int {       // in un_names, or -1
+    found = -1
+    in order un_names as one at i where one.kind == kind { when is_same_file(one.file, fid) and same_word(one.name, name) { found = i } }
+    return found
+}
+
+def un_layout_field(int shape, int name) -> int {           // a layout in a layout, or -1
+    found = -1
+    in order un_names as one at i where one.kind == 4 { when same_word(one.file, shape) and same_word(one.name, name) { found = i } }
+    return found
+}
+
+
+// Checking, one line at a time
+
+def un_line_ends(int k) -> int {
+    inner = 0
+    i = k
+    going = true
+    repeat until not going or i >= count(tokens) {
+        t = tokens.i
+        choose {
+            when (t.kind == kind_newline or t.kind == kind_end) and inner <= 0 { going = false }
+            when (is_token(i, "{") or is_token(i, "}")) and inner <= 0 { going = false }
+            otherwise {
+                when is_token(i, "(") { inner = inner + 1 }
+                when is_token(i, ")") { inner = inner - 1 }
+                i = i + 1
+            }
+        }
+    }
+    return i
+}
+
+def un_check_all() {
+    clear un_locals
+    clear un_loops
+    level = 0
+    k = 0
+    in_memory = false
+    in_layout = false
+    un.file = -1
+    un.function = -1
+    repeat until k >= count(tokens) or count(bad_shape) > 0 {
+        before = k - 1
+        begins = k == 0
+        when k > 0 { begins = tokens.before.kind == kind_newline or is_token(before, "{") or is_token(before, "}") }
+        choose {
+            when tokens.k.kind == kind_text { }
+            when is_token(k, "{") { level = level + 1 }
+            when is_token(k, "}") {
+                remove un_locals where deep >= level
+                remove un_loops where deep >= level
+                level = level - 1
+                when level == 0 {
+                    in_memory = false
+                    in_layout = false
+                    un.function = -1
+                }
+            }
+            when level == 0 and is_token(k, "file") and is_name_token(k + 1) and not is_token(k + 1, "layout") { un.file = k + 1 }
+            when level == 0 and is_token(k, "memory") and tokens.k.kind == kind_keyword { in_memory = true }
+            when level == 0 and is_token(k, "layout") and tokens.k.kind == kind_keyword { in_layout = true }
+            when level == 0 and is_token(k, "def") and tokens.k.kind == kind_keyword and k + 1 < count(tokens) { un_begin_function(k + 1) }
+            when begins and level > 0 and not in_memory and not in_layout { un_check_line(k, level) }
+            otherwise { }
+        }
+        k = k + 1
+    }
+}
+
+def un_begin_function(int name) {
+    un.function = un_function_of(un.file, name)
+    clear un_locals
+    clear un_loops
+    when un.function >= 0 {
+        g = un.function
+        f = un_functions.g
+        count i below f.many {
+            p = f.first + i
+            add un_local(un_params.p.name, un_params.p.dim, 1) to un_locals
+        }
+    }
+}
+
+def un_check_line(int k, int deep) {
+    ends = un_line_ends(k)
+    un.gave_up = false
+    choose {
+        when ((is_token(k, "in") or is_token(k, "find")) and tokens.k.kind == kind_keyword) or is_token(k, "each") { un_loop_at(k, ends, deep) }
+        when is_token(k, "return") {
+            when k + 1 < ends and un.function >= 0 {
+                g = un.function
+                wanted = un_functions.g.result
+                un_value(k + 1, ends)
+                when not un.gave_up and wanted >= 0 and un.dim >= 0 and un.dim != wanted {
+                    un_say("this gives back ")
+                    un_say_unit(un.dim)
+                    un_say(", and the function says ")
+                    un_say_unit(wanted)
+                    un_wrong(tokens.k.line)
+                }
+            }
+        }
+        when is_token(k, "when") or is_token(k, "until") { un_value(k + 1, ends) }
+        when is_token(k, "repeat") and k + 1 < ends and is_token(k + 1, "until") { un_value(k + 2, ends) }
+        otherwise {
+            gives = -1
+            parens = 0
+            count i from k to ends - 1 {
+                choose {
+                    when is_token(i, "(") { parens = parens + 1 }
+                    when is_token(i, ")") { parens = parens - 1 }
+                    when is_token(i, "=") and parens == 0 and gives < 0 { gives = i }
+                    otherwise { }
+                }
+            }
+            choose {
+                when gives > k { un_gives(k, gives, ends, deep) }
+                when un_is_word(k) and tokens.k.kind == kind_name { un_value(k, ends) }
+                otherwise { }
+            }
+        }
+    }
+}
+
+def un_loop_at(int k, int ends, int deep) {
+    found = false
+    count i from k to ends - 2 {
+        when not found and is_token(i, "as") and un_is_word(i + 1) {
+            found = true
+            at = i - 1
+            repeat until at <= k or is_token(at, "each") or is_token(at, "order") or is_token(at, "find") or is_token(at, "of") { at = at - 1 }
+            shape = un_shape_of(at + 1, i)
+            when shape >= 0 { add un_loop(i + 1, shape, deep + 1, is_token(k, "each")) to un_loops }
+        }
+    }
+}
+
+def un_shape_of(int a, int b) -> int {      // the layout of the memory from a to b, or -1
+    shape = -1
+    when b == a + 1 {
+        n = un_kind_of(5, un.file, a)
+        when n >= 0 { shape = un_names.n.shape }
+    }
+    when b == a + 3 and is_token(a + 1, ".") and un_is_file(a) {
+        n = un_kind_of(5, un_file_of(a), a + 2)
+        when n >= 0 { shape = un_names.n.shape }
+    }
+    return shape
+}
+
+def un_local_at(int name) -> int {          // the last one with this name, or -1
+    found = -1
+    in order un_locals as one at i { when same_word(one.name, name) { found = i } }
+    return found
+}
+
+def un_gives(int k, int at, int ends, int deep) {
+    un_value(at + 1, ends)
+    unit = un.dim
+    when not un.gave_up {
+        choose {
+            when at == k + 1 and tokens.k.kind == kind_name {
+                l = un_local_at(k)
+                choose {
+                    when l >= 0 {
+                        was = un_locals.l.dim
+                        choose {
+                            when was == un_any { un_locals.l.dim = unit }
+                            when was >= 0 and unit >= 0 and was != unit { un_say_gives(unit, was, k) }
+                            otherwise { }
+                        }
+                    }
+                    otherwise {
+                        un_name_at(k)
+                        choose {
+                            when un.done and un.ends == at {
+                                when un.dim >= 0 and unit >= 0 and un.dim != unit { un_say_gives(unit, un.dim, k) }
+                            }
+                            otherwise { add un_local(k, unit, deep) to un_locals }
+                        }
+                    }
+                }
+            }
+            otherwise {
+                un_name_at(k)
+                when un.done and un.ends == at and un.dim >= 0 and unit >= 0 and un.dim != unit { un_say_gives(unit, un.dim, k) }
+            }
+        }
+    }
+}
+
+def un_say_gives(int unit, int was, int k) {
+    un_say("this gives ")
+    un_say_unit(unit)
+    un_say(" to something in ")
+    un_say_unit(was)
+    un_wrong(tokens.k.line)
+}
+
+// A name with dots, from k: un.dim, un.ends, and un.done if it was found. x.(i + 1) is skipped
+def un_name_at(int k) {
+    fid = un.file
+    k_end = un_skip_path(k)
+    unit = un_unknown
+    shape = -1
+    found = false
+    skip = 1
+    l = un_local_at(k)
+    loop = -1
+    own = -1
+    in order un_loops as one at i {
+        when same_word(one.item, k) { loop = i }
+        when one.is_each and un_field_at(one.shape, k) >= 0 { own = i }
+    }
+    mem = un_kind_of(1, fid, k)
+    made = un_kind_of(5, fid, k)
+    con = un_kind_of(2, fid, k)
+    choose {
+        when l >= 0 {
+            unit = un_locals.l.dim
+            found = true
+        }
+        when is_token(k, "me") and count(un_loops) > 0 {
+            top_at = count(un_loops) - 1
+            shape = un_loops.top_at.shape
+            found = true
+        }
+        when loop >= 0 {
+            shape = un_loops.loop.shape
+            found = true
+        }
+        when own >= 0 {
+            f = un_field_at(un_loops.own.shape, k)
+            unit = un_names.f.dim
+            found = true
+        }
+        when mem >= 0 {
+            unit = un_names.mem.dim
+            found = true
+        }
+        when made >= 0 {
+            shape = un_names.made.shape
+            found = true
+        }
+        when con >= 0 {
+            unit = un_names.con.dim
+            found = true
+        }
+        when un_is_file(k) and k_end > k + 2 {
+            other = k + 2
+            skip = 2
+            found = true
+            of = un_file_of(k)
+            mem = un_kind_of(1, of, other)
+            made = un_kind_of(5, of, other)
+            con = un_kind_of(2, of, other)
+            when mem >= 0 { unit = un_names.mem.dim }
+            when mem < 0 and made >= 0 { shape = un_names.made.shape }
+            when mem < 0 and made < 0 and con >= 0 { unit = un_names.con.dim }
+        }
+        otherwise { }
+    }
+    seen = 0
+    count i from k to k_end - 1 {
+        when not is_token(i, ".") {
+            seen = seen + 1
+            when seen > skip and shape >= 0 {
+                nested = un_layout_field(shape, i)
+                f = un_field_at(shape, i)
+                choose {
+                    when nested >= 0 { shape = un_names.nested.shape }
+                    when f >= 0 {
+                        unit = un_names.f.dim
+                        shape = -1
+                    }
+                    otherwise { }
+                }
+            }
+        }
+    }
+    when shape >= 0 { unit = un_unknown }
+    un.dim = unit
+    un.ends = k_end
+    un.done = found
+}
+
+def un_skip_path(int from) -> int {
+    k = from + 1
+    going = true
+    repeat until not going or k + 1 >= count(tokens) {
+        going = is_token(k, ".")
+        when going {
+            next = k + 1
+            choose {
+                when is_token(next, "(") {
+                    parens = 0
+                    k = k + 1
+                    is_in = true
+                    repeat until not is_in or k >= count(tokens) {
+                        when is_token(k, "(") { parens = parens + 1 }
+                        when is_token(k, ")") { parens = parens - 1 }
+                        k = k + 1
+                        is_in = parens != 0
+                    }
+                }
+                when tokens.next.kind == kind_name or tokens.next.kind == kind_keyword or tokens.next.kind == kind_int { k = k + 2 }
+                otherwise { going = false }
+            }
+        }
+    }
+    return k
+}
+
+// What the words from k to ends are in: un.dim and un.is_sum, or un.gave_up
+def un_rank(int op) -> int {
+    rank = 0
+    when op == un_minus { rank = 8 }
+    when op == un_not { rank = 3 }
+    when op >= 0 {
+        when is_token(op, "or") { rank = 1 }
+        when is_token(op, "and") { rank = 2 }
+        when is_token(op, "==") or is_token(op, "!=") or is_token(op, "<") or is_token(op, ">") or is_token(op, "<=") or is_token(op, ">=") { rank = 4 }
+        when is_token(op, "+") or is_token(op, "-") { rank = 6 }
+        when is_token(op, "*") or is_token(op, "/") { rank = 7 }
+    }
+    return rank
+}
+
+def un_is_operator(int t) -> bool {
+    good = tokens.t.kind == kind_symbol and un_rank(t) >= 4
+    return good or is_token(t, "and") or is_token(t, "or")
+}
+
+def un_is_mark(int op) -> bool { return op == un_open or op == un_call }
+
+def un_top() -> int {
+    found = un_nothing
+    when count(un_works) > 0 {
+        top_at = count(un_works) - 1
+        found = un_works.top_at.op
+    }
+    return found
+}
+
+def un_reduce_above(int rank) {             // do what waits, while it is not ( and ranks at least this
+    going = true
+    repeat until not going or un.gave_up {
+        op = un_top()
+        going = count(un_works) > 0 and not un_is_mark(op)
+        when going { going = un_rank(op) >= rank }
+        when going { take last of un_works as w { un_apply(w.op, w.line) } }
+    }
+}
+
+def un_push_value(int dim, bool is_sum) { add un_kept(dim, is_sum) to un_values }
+
+def un_value(int from, int ends) {
+    clear un_works
+    clear un_values
+    clear un_pending
+    un.gave_up = false
+    is_finished = false
+    wants_value = true
+    k = from
+    repeat until is_finished or un.gave_up {
+        choose {
+            when wants_value {
+                choose {
+                    when k >= ends { un.gave_up = true }
+                    when is_token(k, "(") {
+                        add un_work(un_open, 0) to un_works
+                        k = k + 1
+                    }
+                    when is_token(k, "-") {
+                        add un_work(un_minus, 0) to un_works
+                        k = k + 1
+                    }
+                    when is_token(k, "not") {
+                        add un_work(un_not, 0) to un_works
+                        k = k + 1
+                    }
+                    when tokens.k.kind == kind_int or tokens.k.kind == kind_float {
+                        un_read_number(k, false, false)
+                        un_push_value(un.dim, false)
+                        k = un.ends
+                        wants_value = false
+                    }
+                    when tokens.k.kind == kind_text {
+                        un_push_value(un_unknown, false)
+                        k = k + 1
+                        wants_value = false
+                    }
+                    when is_token(k, "true") or is_token(k, "false") {
+                        un_push_value(un_any, false)
+                        k = k + 1
+                        wants_value = false
+                    }
+                    when un_is_word(k) {
+                        un_word_at(k, ends)
+                        k = un.ends
+                        wants_value = not un.done
+                    }
+                    otherwise { un.gave_up = true }
+                }
+            }
+            when k >= ends {
+                repeat until count(un_works) == 0 or un.gave_up {
+                    when un_is_mark(un_top()) { un.gave_up = true }
+                    when not un.gave_up { take last of un_works as w { un_apply(w.op, w.line) } }
+                }
+                when count(un_values) != 1 { un.gave_up = true }
+                when not un.gave_up {
+                    un.dim = un_values.0.dim
+                    un.is_sum = un_values.0.is_sum
+                }
+                is_finished = true
+            }
+            when un_is_operator(k) {
+                un_reduce_above(un_rank(k))
+                add un_work(k, tokens.k.line) to un_works
+                k = k + 1
+                wants_value = true
+            }
+            when is_token(k, "in") and un_unit_ends(k + 1) > 0 {
+                un_in_unit(k)
+                k = un_unit_ends(k + 1)
+            }
+            when is_token(k, ",") {
+                un_reduce_above(1)
+                choose {
+                    when count(un_works) == 0 or un_top() != un_call { un.gave_up = true }
+                    otherwise {
+                        un_given_last()
+                        k = k + 1
+                        wants_value = true
+                    }
+                }
+            }
+            when is_token(k, ")") {
+                un_reduce_above(1)
+                choose {
+                    when count(un_works) == 0 { un.gave_up = true }
+                    otherwise {
+                        is_open = un_top() == un_open
+                        take last of un_works as w { }
+                        choose {
+                            when is_open { take last of un_values as v { un_push_value(v.dim, false) } }
+                            otherwise {
+                                un_given_last()
+                                top_at = count(un_pending) - 1
+                                un_result_of(top_at)
+                                take last of un_pending as c { }
+                                un_push_value(un.dim, false)
+                            }
+                        }
+                        k = k + 1
+                    }
+                }
+            }
+            otherwise { un.gave_up = true }
+        }
+        when count(bad_shape) > 0 { un.gave_up = true }
+    }
+}
+
+def un_in_unit(int k) {                     // mass in g
+    line = tokens.k.line
+    un_reduce_above(6)
+    unit = un_unit_dim(k + 1)
+    when unit == un_too_high {
+        un_say("this unit has too high a power")
+        un_wrong(line)
+    }
+    choose {
+        when count(un_values) == 0 { un.gave_up = true }
+        otherwise {
+            take last of un_values as v {
+                choose {
+                    when v.is_sum {
+                        un_say("put the sum in ( ) first: (a + b) in ")
+                        un_say_token(k + 1)
+                        un_wrong(line)
+                    }
+                    when v.dim >= 0 and v.dim != unit {
+                        un_say("this is in ")
+                        un_say_unit(v.dim)
+                        un_say(", so it cannot be in ")
+                        un_say_unit(unit)
+                        un_wrong(line)
+                    }
+                    otherwise { }
+                }
+            }
+            un_push_value(un_any, false)
+        }
+    }
+}
+
+// A name: a call, a slope, or a memory, a field, a variable. un.done: a value is was now. un.ends: where to go on
+def un_word_at(int k, int ends) {
+    fid = -4
+    name = k
+    at = k + 1
+    when at + 1 < ends and is_token(at, ".") and un_is_word(at + 1) and un_is_file(k) and at + 2 < ends and is_token(at + 2, "(") {
+        fid = un_file_of(k)
+        name = at + 1
+        at = at + 2
+    }
+    choose {
+        when at < ends and is_token(at, "'") {
+            over = at
+            repeat until at >= ends or not is_token(at, "'") {
+                next = at + 1
+                choose {
+                    when next < ends and tokens.next.kind == kind_name { at = at + 2 }
+                    otherwise { at = at + 1 }
+                }
+            }
+            choose {
+                when at >= ends or not is_token(at, "(") { un.gave_up = true }
+                otherwise { un_begin_call(fid, name, at, over, tokens.k.line) }
+            }
+        }
+        when at < ends and is_token(at, "(") { un_begin_call(fid, name, at, -1, tokens.k.line) }
+        otherwise {
+            un_name_at(k)
+            un_push_value(un.dim, false)
+            un.done = true
+        }
+    }
+}
+
+def un_begin_call(int fid, int name, int at, int over, int line) {
+    after = at + 1
+    choose {
+        when after < count(tokens) and is_token(after, ")") {
+            add un_called(fid, name, over, 0, line, un_unknown, un_unknown, true) to un_pending
+            top_at = count(un_pending) - 1
+            un_result_of(top_at)
+            take last of un_pending as c { }
+            un_push_value(un.dim, false)
+            un.ends = at + 2
+            un.done = true
+        }
+        otherwise {
+            add un_work(un_call, line) to un_works
+            add un_called(fid, name, over, 0, line, un_unknown, un_unknown, true) to un_pending
+            un.ends = at + 1
+            un.done = false
+        }
+    }
+}
+
+def un_given_last() {                       // one more value for the last function: does it fit what it takes?
+    top_at = count(un_pending) - 1
+    unit = un_unknown
+    take last of un_values as v { unit = v.dim }
+    when top_at >= 0 {
+        c = un_pending.top_at
+        i = c.given
+        un_pending.top_at.given = i + 1
+        when i == 0 { un_pending.top_at.first = unit }
+        when un_pending.top_at.first_known < 0 and unit >= 0 { un_pending.top_at.first_known = unit }
+        when unit != un_any { un_pending.top_at.all_any = false }
+        f = un_function_of(un_file_or_here(c.file), c.name)
+        when f >= 0 and c.over < 0 {
+            when i < un_functions.f.many {
+                p = un_functions.f.first + i
+                wanted = un_params.p.dim
+                when wanted >= 0 and unit >= 0 and unit != wanted {
+                    un_say_token(c.name)
+                    un_say(" wants ")
+                    un_say_unit(wanted)
+                    un_say(" for ")
+                    un_say_token(un_params.p.name)
+                    un_say(", and this gives ")
+                    un_say_unit(unit)
+                    un_wrong(c.line)
+                }
+            }
+        }
+        when is_token(c.name, "vec3") and i > 0 and c.first >= 0 and unit >= 0 and unit != c.first {
+            un_say("a vec3 has one unit: this has ")
+            un_say_unit(c.first)
+            un_say(" and ")
+            un_say_unit(unit)
+            un_wrong(c.line)
+        }
+    }
+}
+
+def un_file_or_here(int fid) -> int {
+    fhere = fid
+    when fid == -4 { fhere = un.file }
+    return fhere
+}
+
+def un_result_of(int at) {                  // into un.dim
+    c = un_pending.at
+    unit = un_unknown
+    is_done = false
+    when c.file == -4 and c.over < 0 {
+        when (is_token(c.name, "as_float") or is_token(c.name, "as_int") or is_token(c.name, "as_double") or is_token(c.name, "rest")) and c.given > 0 {
+            unit = c.first
+            is_done = true
+        }
+        when is_token(c.name, "vec3") and c.given > 0 {
+            unit = c.first_known
+            when unit < 0 {
+                unit = un_unknown
+                when c.all_any { unit = un_any }
+            }
+            is_done = true
+        }
+        when is_token(c.name, "luck") {
+            unit = un_any
+            is_done = true
+        }
+        when is_token(c.name, "root") and c.given == 1 {
+            unit = c.first
+            when unit >= 0 {
+                when un_is_odd(unit) {
+                    un_say("the root of ")
+                    un_say_unit(unit)
+                    un_say(" has no unit")
+                    un_wrong(c.line)
+                }
+                unit = un_halved(unit)
+            }
+            is_done = true
+        }
+    }
+    when not is_done {
+        f = un_function_of(un_file_or_here(c.file), c.name)
+        when f >= 0 {
+            unit = un_functions.f.result
+            when c.over >= 0 and unit >= 0 { unit = un_sloped(f, c.over, unit, c.line) }
+            when unit == un_too_high {
+                un_say("this unit gets too high a power")
+                un_wrong(c.line)
+                unit = un_unknown
+            }
+        }
+    }
+    un.dim = unit
+}
+
+def un_sloped(int f, int over, int unit, int line) -> int {    // f'x(...): what it gives, for each x
+    total = unit
+    at = over
+    repeat until total < 0 or not is_token(at, "'") {
+        next = at + 1
+        p = -1
+        choose {
+            when tokens.next.kind == kind_name {
+                count i below un_functions.f.many {
+                    q = un_functions.f.first + i
+                    when same_word(un_params.q.name, next) { p = q }
+                }
+                at = at + 2
+            }
+            otherwise {
+                when un_functions.f.many == 1 { p = un_functions.f.first }
+                at = at + 1
+            }
+        }
+        choose {
+            when p < 0 { total = un_unknown }
+            when un_params.p.dim < 0 { total = un_unknown }
+            otherwise { total = un_divided(total, un_params.p.dim, line) }
+        }
+    }
+    return total
+}
+
+def un_apply(int op, int line) {
+    choose {
+        when op == un_minus or op == un_not {
+            take last of un_values as v {
+                choose {
+                    when op == un_minus { un_push_value(v.dim, v.is_sum) }
+                    otherwise { un_push_value(un_any, false) }
+                }
+            }
+        }
+        when count(un_values) < 2 { un.gave_up = true }
+        otherwise {
+            b = un_any
+            a = un_any
+            take last of un_values as vb { b = vb.dim }
+            take last of un_values as va { a = va.dim }
+            is_adding = is_token(op, "+") or is_token(op, "-")
+            is_comparing = is_token(op, "==") or is_token(op, "!=") or is_token(op, "<") or is_token(op, ">") or is_token(op, "<=") or is_token(op, ">=")
+            choose {
+                when is_adding or is_comparing {
+                    when a >= 0 and b >= 0 and a != b {
+                        un_say("this ")
+                        choose {
+                            when is_token(op, "+") {
+                                un_say("adds ")
+                                un_say_unit(a)
+                                un_say(" to ")
+                                un_say_unit(b)
+                            }
+                            when is_token(op, "-") {
+                                un_say("takes ")
+                                un_say_unit(b)
+                                un_say(" from ")
+                                un_say_unit(a)
+                            }
+                            otherwise {
+                                un_say("compares ")
+                                un_say_unit(a)
+                                un_say(" to ")
+                                un_say_unit(b)
+                            }
+                        }
+                        un_say(", and that cannot be: both need the same unit")
+                        un_wrong(line)
+                    }
+                    choose {
+                        when is_adding {
+                            unit = un_any
+                            choose {
+                                when a >= 0 { unit = a }
+                                when b >= 0 { unit = b }
+                                when a == un_unknown or b == un_unknown { unit = un_unknown }
+                                otherwise { }
+                            }
+                            un_push_value(unit, true)
+                        }
+                        otherwise { un_push_value(un_any, false) }
+                    }
+                }
+                when is_token(op, "and") or is_token(op, "or") { un_push_value(un_any, false) }
+                otherwise {
+                    made = un_divided(a, b, line)
+                    when is_token(op, "*") { made = un_multiplied(a, b, line) }
+                    when made == un_too_high {
+                        un_say("this unit gets too high a power")
+                        un_wrong(line)
+                        made = un_unknown
+                    }
+                    un_push_value(made, false)
+                }
+            }
+        }
+    }
+}
+
+def un_multiplied(int a, int b, int line) -> int {
+    total = un_unknown
+    when a != un_unknown and b != un_unknown {
+        choose {
+            when a == un_any { total = b }
+            when b == un_any { total = a }
+            otherwise { total = un_joined(a, b, 1) }
+        }
+    }
+    return total
+}
+
+def un_divided(int a, int b, int line) -> int {
+    total = un_unknown
+    when a != un_unknown and b != un_unknown {
+        choose {
+            when b == un_any { total = a }
+            when a == un_any { total = un_joined(un_none, b, -1) }
+            otherwise { total = un_joined(a, b, -1) }
+        }
+    }
+    return total
+}
+
+
+// Words out
+
+def un_put_number_at(int k, bool is_count) {
+    line = tokens.k.line
+    un_read_number(k, is_count, true)
+    un_put_value()
+    put_words(line)
+}
+
+def un_rewrite() {
+    clear later
+    clear unfolded
+    deep = 0
+    in_memory = false
+    k = 0
+    repeat until k >= count(tokens) or count(bad_shape) > 0 {
+        t = tokens.k
+        is_done = false
+        when t.kind != kind_text and (is_token(k, "{") or is_token(k, "}")) {
+            choose {
+                when is_token(k, "{") { deep = deep + 1 }
+                otherwise { deep = deep - 1 }
+            }
+            in_memory = in_memory and deep > 0
+        }
+        when deep == 0 and is_token(k, "memory") and t.kind == kind_keyword { in_memory = true }
+        when t.kind == kind_int or t.kind == kind_float {
+            is_count = false
+            when in_memory and k > 0 { is_count = is_token(k - 1, "=") or is_token(k - 1, "for") }
+            un_read_number(k, is_count, false)
+            when un.ends > k + 1 and count(bad_shape) == 0 {
+                ends = un.ends
+                un_put_number_at(k, is_count)
+                k = ends
+                is_done = true
+            }
+        }
+        when not is_done and is_token(k, "in") and k > 0 and k + 1 < count(tokens) and un_ends_value(k - 1) and un_unit_ends(k + 1) > 0 {
+            line = t.line
+            un_big_long.0 = 1
+            un_set_digit(0, 0, 1)
+            un_set(1, 1)
+            un.up_places = 0
+            un.down_places = 0
+            un_times_unit(k + 1, true)
+            un.may_be_int = false
+            put("* ")
+            un_put_value()
+            put_words(line)
+            k = un_unit_ends(k + 1)
+            is_done = true
+        }
+        when not is_done and un_declares(k) {
+            k = un_unit_ends(k)
+            is_done = true
+        }
+        when not is_done {
+            add tokens.k to later
+            k = k + 1
+        }
+    }
+    when count(bad_shape) == 0 {
+        clear tokens
+        in order later as one { add one to tokens }
+    }
+}
+
+def un_used() -> bool {                     // is was anything for units at all?
+    found = false
+    k = 0
+    repeat until found or k >= count(tokens) - 1 {
+        next = k + 1
+        t = tokens.k
+        when (t.kind == kind_int or t.kind == kind_float) and un_is_word(next) {
+            found = un_glued(k, next) or un_unit_ends(next) > 0
+        }
+        when not found and un_is_word(next) { found = un_declares(next) }
+        when not found and is_token(k, "in") and k > 0 { found = un_ends_value(k - 1) and un_unit_ends(next) > 0 }
+        k = k + 1
+    }
+    return found
+}
+
+def add_units() {
+    when now.state != failed and count(bad_shape) == 0 and un_used() {
+        clear un_said
+        un.done = false
+        un_find_all()
+        when count(bad_shape) == 0 { un_check_all() }
+        when count(bad_shape) == 0 { un_rewrite() }
+    }
+}

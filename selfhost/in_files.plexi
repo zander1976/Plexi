@@ -811,7 +811,7 @@ def unfold_one() {
         when tokens.t.kind == kind_newline { file_at = t + 1 }
         otherwise {
             put_token(t)
-            when not is_token(t, ".") and not is_token(t + 1, ".") { put(" ") }          // a name like speed.x is read from here as one piece
+            when not is_token(t, ".") and not is_token(t + 1, ".") and not un_glued(t, t + 1) { put(" ") }      // speed.x is read from here as one piece, and 100m too
             file_at = t + 1
         }
     }

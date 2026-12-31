@@ -60,7 +60,7 @@ def colors():
     hard = "|".join(sorted(ALWAYS))
     rules = [("comment.line.double-slash.plexi", r"//.*$"), ("string.quoted.double.plexi", r'"[^"]*"'),
              ("variable.other.member.plexi", r"(?<=[A-Za-z0-9_]\.)[A-Za-z]\w*(?!\w|\s*\()"),
-             ("constant.numeric.plexi", r"(?<!\w)[0-9]+(\.[0-9]+)?"),
+             ("constant.numeric.plexi", r"(?<!\w)[0-9]+(\.[0-9]+)?([fpnumkMGT](?!\w))?"),
              ("entity.name.function.plexi", r"(?<=\bdef )\s*[A-Za-z]\w*|(?<=\bstory )\s*[A-Za-z]\w*(?=\s*\()"),
              ("entity.name.type.plexi", r"(?<=\blayout )\s*[A-Za-z]\w*"),
              ("constant.language.plexi", rf"(?<![\w.])({values})\b"),
@@ -83,7 +83,7 @@ def colors():
     known, types, values = all_words()
     vim = f"""\" Colors for Plexi, {made}
 if exists("b:current_syntax") | finish | endif
-{vim_words("plexiWord", known)}{vim_words("plexiType", types)}{vim_words("plexiValue", values)}syn match plexiNumber /\\<\\d\\+\\(\\.\\d\\+\\)\\?/
+{vim_words("plexiWord", known)}{vim_words("plexiType", types)}{vim_words("plexiValue", values)}syn match plexiNumber /\\<\\d\\+\\(\\.\\d\\+\\)\\?\\([fpnumkMGT]\\>\\)\\?/
 syn match plexiCall /\\<\\h\\w*\\ze(/
 syn match plexiMember /\\.\\@1<=\\h\\w*/
 syn match plexiName /\\(\\<def \\)\\@4<=\\h\\w*/

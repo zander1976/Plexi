@@ -13,6 +13,7 @@ from compiler.checker import Checker, Note, find_all
 from compiler.clock import add_clock
 from compiler.c_names import give_c_names
 from compiler.in_files import spell_out
+from compiler.units import unit_words
 from compiler.lexer import Word, lex, words_of
 from compiler.parser import Parser
 from compiler.picks import pick
@@ -181,6 +182,13 @@ def look(path, now=None, leave_out=None):
             break
         tried.add(spot)
         mended[spot[0]] = without(mended[spot[0]], spot[1])
+    for path, text in mended.items():               # units: they are gone before the compiler looks
+        try:
+            units = unit_words(lex(text, path))
+        except CompileError:                        # half a file
+            units = []
+        for token, size in units:
+            known.names.setdefault(path, {})[int(token.line), token.line.column] = Note(Word(token.text, path, token.line), "unit", token.text, f"unit: {size}", False)
     for one in known.mistakes:
         one.message += meant(known, one)
     known.mistakes = list({(m.path, m.line, m.message): m for m in known.mistakes}.values())

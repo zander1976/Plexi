@@ -285,6 +285,9 @@ class Server:
             about.append(words.KINDS.get(note.of, ""))
             if note.of in checker.layouts and note.of not in words.KINDS:
                 about.append(f"One is {size_of(note.of, checker.layouts)} bytes.")
+        elif note.what == "unit":
+            title = str(note.word)
+            about.append(f"A unit: {note.kind[6:]}. It is there to check that units fit; the number itself is plain SI.")
         elif not made:
             title = str(note.word)
             about.append(words.KINDS.get(str(note.word), ""))

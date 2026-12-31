@@ -7031,6 +7031,7 @@ def compile(text from, text into) {
     my.version = -1
     my.bound = -1
     unfold_files()
+    add_units()
     add_colors()
     add_points()
     add_bits()

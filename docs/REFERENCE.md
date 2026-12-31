@@ -362,6 +362,45 @@ each cars as it for 0.01 {
 *What to take with you:* this is what `ode45` does in MATLAB and `solve_ivp` in Python. Any problem with a "how fast does it change" in it can be written like this, also with only first steps: how fast
 the speed changes is one line, how fast the place changes is the next.
 
+## Sizes and units
+
+A letter straight on a number is its size, as an engineer writes it. A unit is a word of its own, after a space:
+
+```
+big   = 100k              100000            f p n u m k M G T: 1e-15 to 1e12
+small = 4.7u              0.0000047         100m is 0.1: on a number, m is always milli
+gap   = 30 cm + 2 m       2.3
+speed = 100 km/h          27.7777777777778, in m/s
+quick = 5m s              0.005: five milliseconds
+far   = 100k m            100000.0
+shown = mass in g         2500 for 2.5 kg, for who wants to show it
+```
+
+Units are there for checking that what goes together fits. What runs is a plain number in SI (m, kg, s, A, K, mol, cd), the same as if it had been written like that,
+so the C is the same to the last letter. Where they are written, the compiler checks them:
+
+```
+layout cart { float place m
+              float speed m/s }
+memory { shove = float N }
+constant fence = 2.6 m
+def push(float force N, float t s) -> float m/s { return force * t / weight }
+```
+
+- A unit is one word without spaces: `km/h`, `kg*m/s2`, `N*s/rad`. A 2 or a 3 behind a unit is its power: `m2`, `s2`. With spaces, `/` and `*` are ordinary maths again.
+- The words: `m g s A K mol cd N J W Pa Hz C V ohm F T L min h day rad deg`, and with f p n u m c k M G T in front: `km`, `cm`, `mm`, `ms`, `kg`, `kN`, `MPa`, `uF`. A word that is a
+  unit as it is wins: `min`, `cd`, `Pa`, `mol`, `day`. `rad` is no unit at all, and `deg` is `rad` times pi / 180.
+- `+`, `-`, comparing and `=` need the same unit on both sides. `*` and `/` make a new one, `root` halves it, and `place'(t)` of something in m is in m/s.
+- A variable has the unit of what it got first. What a function takes and gives back is checked where it is called.
+- A number without a unit fits any unit (`place + 0.5`), and in `*` and `/` it is only a number. So code without units says nothing, and a little can be added at a time.
+  `luck`, and functions and packages that say no units, are not checked.
+- `100ms` is a mistake, and so is `5m/s`: a letter on a number is only its size. Write `100 ms` and `5 m/s`.
+- Not yet: units on `x'` in `each ... for`, and on what `area` adds up.
+
+`examples/pole` has units, and they found one thing: the controller added `6 * (place - goal)`, metres, to newtons. It is `6 N/m` now, and the pole does exactly what it did.
+
+*What to take with you:* a mistake in units is a mistake that a computer can find before anything runs, and it costs nothing when it runs.
+
 ## The slope of a function
 
 How much does the answer change, if you change this a little? Put a `'` behind the name of the function:

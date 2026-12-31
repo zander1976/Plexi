@@ -29,6 +29,7 @@ import time
 import tomllib
 from pathlib import Path
 
+from compiler.units import with_units
 from compiler import CompileError, compile_text, find_package, lex, parse, tree
 from compiler.checker import find_all
 
@@ -66,7 +67,7 @@ def ways(folder):
 def reaches(text):
     """Everything a file can do besides working things out, in words. It can only be one of these, because the language
     has no other way out."""
-    program = parse(lex(text))
+    program = parse(with_units({"main": lex(text)})["main"])
     found = []
     for block in program.outside:
         found.append(f"runs C code ({block.library}), which can do anything")
@@ -118,7 +119,7 @@ int main(int argc, char **argv)
 def play_trial(folder, name, text, trials, patience=300):
     """One line for each trial: how many answers, and all of them in one number."""
     files = {"main": (folder / "trial.plexi").read_text(), name: text}
-    for package, _ in parse(lex(files["main"])).uses + parse(lex(text)).uses:
+    for package, _ in parse(with_units({"main": lex(files["main"])})["main"]).uses + parse(with_units({"main": lex(text)})["main"]).uses:
         if package not in files:
             found = find_package(package, folder)
             if not found:

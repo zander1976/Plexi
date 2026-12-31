@@ -33,6 +33,22 @@ nothing in the world changes. The same question with the same world always has t
 **To think about.** 7 apples for 2 people is 3 each and 1 left, like children learn it. Many languages do that too, but below zero
 they do something odd: there -1 / 8 is 0. Here it is -1, so a map does not have a double street at zero.
 
+A number can say how big it is and what it is, the way an engineer writes it: `100k` is 100000 and `4.7u` is 0.0000047, a letter straight on the number. A unit is a word of its own after a space:
+
+```plexi
+def braking(float speed m/s) -> float m { return speed * speed / (2 * 7 m/s2) }
+
+def in_kmh(float speed m/s) -> float { return speed in km/h }
+```
+
+```ask
+braking(100 km/h)       // 55.1146
+in_kmh(10 m/s)          // 36
+braking(100k m/h)       // 55.1146
+```
+
+The units are there to be checked: `braking(3 kg)` is a mistake before anything runs, and so is `speed + 2 m`. What runs is a plain number in metres and seconds, so `100 km/h` is 27.78. Where nobody wrote a unit, nothing is checked.
+
 **Take with you.** Keep what you ask apart from what you change. A function that only answers can be tried, moved, kept and run on another core, in every language. Look at your own code: which functions could be like that, and are not?
 
 ## 2. When, and how often

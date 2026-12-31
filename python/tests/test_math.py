@@ -1,5 +1,7 @@
 """./plexi test math     waves (Fourier), the poles of packages/system (Laplace), Hamilton's way with slopes, stats.count_in and the chances, and judge.
-Against what Python works out by itself, with twice the digits: a sum for every frequency, roots that were chosen first, math.erf and math.lgamma, and pairs counted one by one."""
+Against what Python works out by itself, with twice the digits: a sum for every frequency, roots that were chosen first, math.erf and math.lgamma, and pairs counted one by one.
+And the MATLAB side: packages/linear against fractions and Hilbert tables, packages/ode against Van der Pol and what the books say, packages/lowest against Rosenbrock,
+and the heat of examples/workshop against the exact answer of its grid."""
 import cmath
 import ctypes
 import math
@@ -9,7 +11,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from fractions import Fraction
+
+import play
 from compiler import compile_text, read_files
+from package import HERE
 
 MAIN = """use waves
 use system
@@ -393,6 +399,466 @@ class Math(unittest.TestCase):
                 total += (found - before) / len(ups) * found / seen
             self.assertAlmostEqual(self.f("exact_area")(), total, delta=1e-5)
             self.assertEqual(self.f("curve_points", (), I)(), len(levels) + 1)
+
+
+SOLVERS = """use linear
+use ode
+use lowest
+
+memory {
+    a = 16384 double
+    b = 16384 double
+    zeros = 16384 double
+    first = 64 double
+    strength = double
+    size = int
+}
+
+def put(int i, double x) { a.i = x }
+def put_b(int i, double x) { b.i = x }
+def lu(int n) { linear.lu(a, n) }
+def solve() { linear.solve(b) }
+def answer(int i) -> double { return linear.answer.i }
+def determinant() -> double { return linear.determinant() }
+def invert() { linear.invert() }
+def inverse(int i) -> double { return linear.inverse.i }
+def is_one() -> bool { return linear.is_one }
+def how_sure() -> double { return linear.how_sure }
+def qr(int m, int w) { linear.qr(a, m, w) }
+def q(int i) -> double { return linear.orthogonal.i }
+def r(int i) -> double { return linear.triangle.i }
+def least(int m, int w) { linear.least(a, b, m, w) }
+def left_over() -> double { return linear.left_over }
+def cholesky(int n) { linear.cholesky(a, n) }
+def lower(int i) -> double { return linear.lower.i }
+def solve_cholesky() { linear.solve_cholesky(b) }
+def eigen(int n) { linear.eigen(a, n) }
+def value(int i) -> double { return linear.values.i }
+def vector(int i) -> double { return linear.vectors.i }
+def svd(int m, int w) { linear.svd(a, m, w) }
+def singular(int i) -> double { return linear.singular.i }
+def u(int i) -> double { return linear.u_side.i }
+def v(int i) -> double { return linear.v_side.i }
+def poisson(many double x, int i) -> double {
+    out = x.i * 2.0
+    when i > 0 { out = out - x.(i - 1) }
+    when i < size - 1 { out = out - x.(i + 1) }
+    return out
+}
+def conjugate(int n) {
+    size = n
+    linear.conjugate(poisson, b, zeros, n, 0.000000000001, 1000)
+}
+def found(int i) -> double { return linear.found.i }
+def rounds() -> int { return linear.rounds }
+
+def spring(many double y, double t, int i) -> double {
+    out = y.1
+    when i == 1 { out = 0 - y.0 }
+    return out
+}
+def vdp(many double y, double t, int i) -> double {
+    out = y.1
+    when i == 1 { out = strength * (1.0 - y.0 * y.0) * y.1 - y.0 }
+    return out
+}
+def begin(double y0, double y1) {
+    clear zeros
+    add y0 to zeros
+    add y1 to zeros
+    ode.begin(zeros, as_double(0))
+    clear zeros
+    count i below 16384 { add as_double(0) to zeros }
+}
+def rk4_spring(double dt, int many) { ode.rk4(spring, dt, many) }
+def rk4_vdp(double mu, double dt, int many) {
+    strength = mu
+    ode.rk4(vdp, dt, many)
+}
+def rk45_vdp(double mu, double until, double sure) {
+    strength = mu
+    ode.rk45(vdp, until, sure)
+}
+def stiff_vdp(double mu, double until, double sure) {
+    strength = mu
+    ode.stiff(vdp, until, sure)
+}
+def y(int i) -> double { return ode.y.i }
+def t() -> double { return ode.t }
+def steps() -> int { return ode.steps }
+def rejected() -> int { return ode.rejected }
+def is_done() -> bool { return ode.is_done }
+def times() -> int { return count(ode.times) }
+def time_at(int k) -> double { return ode.times.k }
+def seen_at(int k) -> double { return ode.seen.k }
+
+def rosenbrock(many double x) -> double { return (1.0 - x.0) * (1.0 - x.0) + 100.0 * (x.1 - x.0 * x.0) * (x.1 - x.0 * x.0) }
+def bowl(many double x) -> double {
+    total = as_double(0)
+    count i below count(x) {
+        total = total + as_double(i + 1) * (x.i - as_double(i)) * (x.i - as_double(i))
+        when i > 0 { total = total + x.i * x.(i - 1) }
+    }
+    return total
+}
+def from_here(int n, double x0, double x1) {
+    clear zeros
+    add x0 to zeros
+    add x1 to zeros
+    count i from 2 to n - 1 { add as_double(0) to zeros }
+    lowest.begin(zeros)
+    clear zeros
+    count i below 16384 { add as_double(0) to zeros }
+}
+def lbfgs(bool is_bowl) {
+    choose {
+        when is_bowl { lowest.lbfgs(bowl, 0.0000000001, 1000) }
+        otherwise { lowest.lbfgs(rosenbrock, 0.0000000001, 1000) }
+    }
+}
+def descent() { lowest.descent(rosenbrock, 0.00001, 100000) }
+def simplex(bool is_bowl) {
+    choose {
+        when is_bowl { lowest.simplex(bowl, 0.5, 0.00000000001, 100000) }
+        otherwise { lowest.simplex(rosenbrock, 0.1, 0.00000000001, 100000) }
+    }
+}
+def low_x(int i) -> double { return lowest.x.i }
+def low_value() -> double { return lowest.value }
+def low_rounds() -> int { return lowest.rounds }
+def low_done() -> bool { return lowest.is_done }
+"""
+SOLVERS_ZEROS = "    zeros = room for 16384 double"
+
+
+def exact_solve(lines, goal):
+    """In fractions: Gauss, with any line that is not 0"""
+    n = len(goal)
+    rows = [[Fraction(x) for x in line] + [Fraction(g)] for line, g in zip(lines, goal)]
+    for c in range(n):
+        best = next(r for r in range(c, n) if rows[r][c])
+        rows[c], rows[best] = rows[best], rows[c]
+        for r in range(n):
+            if r != c and rows[r][c]:
+                k = rows[r][c] / rows[c][c]
+                rows[r] = [x - k * y for x, y in zip(rows[r], rows[c])]
+    return [rows[i][n] / rows[i][i] for i in range(n)]
+
+
+def exact_determinant(lines):
+    rows, out, n = [[Fraction(x) for x in line] for line in lines], Fraction(1), len(lines)
+    for c in range(n):
+        best = next((r for r in range(c, n) if rows[r][c]), None)
+        if best is None:
+            return Fraction(0)
+        if best != c:
+            rows[c], rows[best], out = rows[best], rows[c], -out
+        out *= rows[c][c]
+        for r in range(c + 1, n):
+            k = rows[r][c] / rows[c][c]
+            rows[r] = [x - k * y for x, y in zip(rows[r], rows[c])]
+    return out
+
+
+def symmetric_values(lines, sweeps=60):
+    """Jacobi in Python's doubles, the way numpy.linalg.eigvalsh would be checked by hand"""
+    a, n = [list(map(float, line)) for line in lines], len(lines)
+    for _ in range(sweeps):
+        if sum(a[p][q] ** 2 for p in range(n) for q in range(p + 1, n)) < 1e-300:
+            break
+        for p in range(n):
+            for q in range(p + 1, n):
+                if a[p][q] == 0:
+                    continue
+                theta = (a[q][q] - a[p][p]) / (2 * a[p][q])
+                t = math.copysign(1, theta) / (abs(theta) + math.sqrt(theta * theta + 1))
+                c = 1 / math.sqrt(t * t + 1)
+                s = t * c
+                for k in range(n):
+                    a[k][p], a[k][q] = c * a[k][p] - s * a[k][q], s * a[k][p] + c * a[k][q]
+                for k in range(n):
+                    a[p][k], a[q][k] = c * a[p][k] - s * a[q][k], s * a[p][k] + c * a[q][k]
+    return sorted(a[i][i] for i in range(n))
+
+
+HILBERT_CONDITION = {4: 1.6e4, 6: 1.5e7, 8: 1.5e10, 10: 1.6e13}
+D, I32, B = ctypes.c_double, ctypes.c_int32, ctypes.c_bool
+
+
+class Solvers(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        home = Path(cls.folder.name)
+        files = {"main": SOLVERS, **{name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("linear", "ode", "lowest", "maths")}}
+        header, code = compile_text(files, "v")
+        (home / "v.c").write_text(code)
+        (home / "v.h").write_text(header)
+        subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-shared", "-fPIC", "-pthread", str(home / "v.c"), "-o", str(home / "v.so")], check=True)
+        cls.made = ctypes.CDLL(str(home / "v.so"))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.folder.cleanup()
+
+    def f(self, name, kinds=(), back=D):
+        one = getattr(self.made, "v_" + name)
+        one.argtypes, one.restype = list(kinds), back
+        return one
+
+    def table(self, lines, b=()):
+        put, put_b = self.f("put", (I32, D), None), self.f("put_b", (I32, D), None)
+        wide = len(lines[0])
+        for r, line in enumerate(lines):
+            for c, x in enumerate(line):
+                put(r * wide + c, float(x))
+        for i, x in enumerate(b):
+            put_b(i, float(x))
+
+    def read(self, name, n):
+        one = self.f(name, (I32,))
+        return [one(i) for i in range(n)]
+
+    def test_hilbert(self):
+        """1 / (r + c + 1): x all 1 comes back as well as the condition allows, det(H4) is 1/6048000, and inv(H) has whole numbers that a book knows"""
+        for n in (4, 6, 8, 10):
+            with self.subTest(n=n):
+                h = [[Fraction(1, r + c + 1) for c in range(n)] for r in range(n)]
+                b = [sum(line) for line in h]
+                self.table(h, b)
+                self.f("lu", (I32,), None)(n)
+                self.f("solve", (), None)()
+                self.assertTrue(self.f("is_one", (), B)())
+                for x in self.read("answer", n):
+                    self.assertAlmostEqual(x, 1, delta=HILBERT_CONDITION[n] * 1e-15 * n)
+                self.assertAlmostEqual(self.f("determinant")() / float(exact_determinant(h)), 1, delta=HILBERT_CONDITION[n] * 1e-15)
+                self.f("invert", (), None)()
+                inverse = self.read("inverse", n * n)
+                for i in range(n):
+                    for j in range(n):          # Choi (1983): (-1)^(i+j) (i+j+1) C(n+i, n-j-1) C(n+j, n-i-1) C(i+j, i)^2
+                        right = (-1) ** (i + j) * (i + j + 1) * math.comb(n + i, n - j - 1) * math.comb(n + j, n - i - 1) * math.comb(i + j, i) ** 2
+                        self.assertAlmostEqual(inverse[i * n + j] / right, 1, delta=HILBERT_CONDITION[n] * 1e-14)
+        h = [[1 / (r + c + 1) for c in range(14)] for r in range(14)]
+        self.table(h)
+        self.f("lu", (I32,), None)(14)
+        self.assertFalse(self.f("is_one", (), B)())           # 1e18: as good as the same lines
+        self.assertLess(self.f("how_sure")(), 1e-15)
+
+    def test_lu(self):
+        luck = random.Random(11)
+        for n in (1, 2, 3, 5, 9, 16, 40):
+            with self.subTest(n=n):
+                lines = [[luck.randint(-50, 50) / 8 for _ in range(n)] for _ in range(n)]
+                goal = [luck.randint(-50, 50) / 4 for _ in range(n)]
+                if exact_determinant(lines) == 0:
+                    continue
+                self.table(lines, goal)
+                self.f("lu", (I32,), None)(n)
+                self.f("solve", (), None)()
+                right = [float(x) for x in exact_solve(lines, goal)]
+                big = max(map(abs, right))
+                for a, b in zip(self.read("answer", n), right):
+                    self.assertAlmostEqual(a, b, delta=big * 1e-11)
+                det = float(exact_determinant(lines))
+                self.assertAlmostEqual(self.f("determinant")() / det, 1, delta=1e-11)
+        self.table([[1, 2, 3], [4, 5, 6], [7, 8, 9]])
+        self.f("lu", (I32,), None)(3)
+        self.assertFalse(self.f("is_one", (), B)())
+        self.table([[0, 1], [1, 0]], [3, 4])
+        self.f("lu", (I32,), None)(2)
+        self.f("solve", (), None)()
+        self.assertEqual(self.read("answer", 2), [4, 3])
+        self.assertEqual(self.f("determinant")(), -1)
+
+    def test_qr_and_least_squares(self):
+        """Q R is A, Q has columns of length 1 that stand square on each other, R has only 0 under the slope. Least squares: what A'A x = A'b says, in fractions"""
+        luck = random.Random(12)
+        for m, w in ((3, 3), (6, 2), (20, 5), (100, 8)):
+            with self.subTest(m=m, w=w):
+                a = [[luck.randint(-20, 20) / 4 for _ in range(w)] for _ in range(m)]
+                b = [luck.randint(-40, 40) / 4 for _ in range(m)]
+                self.table(a, b)
+                self.f("qr", (I32, I32), None)(m, w)
+                q, r = self.read("q", m * w), self.read("r", w * w)
+                for i in range(m):
+                    for j in range(w):
+                        self.assertAlmostEqual(sum(q[i * w + k] * r[k * w + j] for k in range(w)), a[i][j], delta=1e-12 * 20)
+                for j in range(w):
+                    for k in range(w):
+                        self.assertAlmostEqual(sum(q[i * w + j] * q[i * w + k] for i in range(m)), float(j == k), delta=1e-13)
+                        if k < j:
+                            self.assertEqual(r[j * w + k], 0)
+                self.f("least", (I32, I32), None)(m, w)
+                normal = [[sum(Fraction(a[i][j]) * Fraction(a[i][k]) for i in range(m)) for k in range(w)] for j in range(w)]
+                right = exact_solve(normal, [sum(Fraction(a[i][j]) * Fraction(b[i]) for i in range(m)) for j in range(w)])
+                for x, y in zip(self.read("answer", w), right):
+                    self.assertAlmostEqual(x, float(y), delta=1e-11)
+                left = math.sqrt(float(sum((sum(Fraction(a[i][j]) * y for j, y in enumerate(right)) - Fraction(b[i])) ** 2 for i in range(m))))
+                self.assertAlmostEqual(self.f("left_over")(), left, delta=1e-10 * (1 + left))
+
+    def test_cholesky(self):
+        luck = random.Random(13)
+        for n in (1, 3, 7, 20):
+            with self.subTest(n=n):
+                m = [[Fraction(luck.randint(-9, 9), 4) for _ in range(n)] for _ in range(n)]
+                a = [[sum(m[i][k] * m[j][k] for k in range(n)) + (i == j) for j in range(n)] for i in range(n)]
+                b = [luck.randint(-20, 20) for _ in range(n)]
+                self.table(a, b)
+                self.f("cholesky", (I32,), None)(n)
+                self.assertTrue(self.f("is_one", (), B)())
+                low = self.read("lower", n * n)
+                for i in range(n):
+                    for j in range(n):
+                        self.assertAlmostEqual(sum(low[i * n + k] * low[j * n + k] for k in range(n)), float(a[i][j]), delta=1e-12 * float(max(max(line) for line in a)))
+                        if j > i:
+                            self.assertEqual(low[i * n + j], 0)
+                self.f("solve_cholesky", (), None)()
+                right = exact_solve(a, b)
+                for x, y in zip(self.read("answer", n), right):
+                    self.assertAlmostEqual(x, float(y), delta=1e-10 * (1 + abs(float(y))))
+        self.table([[1, 2], [2, 1]])
+        self.f("cholesky", (I32,), None)(2)
+        self.assertFalse(self.f("is_one", (), B)())
+
+    def test_eigen_and_svd(self):
+        """2 on the slope and -1 next to it: 2 - 2 cos(k pi / (n + 1)). Random ones: A v = value v, and what Jacobi in Python says. The SVD: U S V' is A, and S squared are the values of A'A"""
+        for n in (2, 5, 12, 30):
+            lines = [[2 if i == j else -1 if abs(i - j) == 1 else 0 for j in range(n)] for i in range(n)]
+            self.table(lines)
+            self.f("eigen", (I32,), None)(n)
+            for k, x in enumerate(self.read("value", n)):
+                self.assertAlmostEqual(x, 2 - 2 * math.cos((k + 1) * math.pi / (n + 1)), delta=1e-14 * n)
+        luck = random.Random(14)
+        for n in (3, 8, 20):
+            with self.subTest(n=n):
+                m = [[luck.uniform(-3, 3) for _ in range(n)] for _ in range(n)]
+                a = [[(m[i][j] + m[j][i]) / 2 for j in range(n)] for i in range(n)]
+                self.table(a)
+                self.f("eigen", (I32,), None)(n)
+                values, vectors = self.read("value", n), self.read("vector", n * n)
+                for got, right in zip(values, symmetric_values(a)):
+                    self.assertAlmostEqual(got, right, delta=1e-12)
+                for k in range(n):
+                    for i in range(n):
+                        self.assertAlmostEqual(sum(a[i][j] * vectors[j * n + k] for j in range(n)), values[k] * vectors[i * n + k], delta=1e-12)
+        for m_, w in ((3, 3), (10, 4), (40, 12)):
+            with self.subTest(m=m_, w=w):
+                a = [[luck.uniform(-2, 2) for _ in range(w)] for _ in range(m_)]
+                self.table(a)
+                self.f("svd", (I32, I32), None)(m_, w)
+                s, u, v = self.read("singular", w), self.read("u", m_ * w), self.read("v", w * w)
+                self.assertEqual(s, sorted(s, reverse=True))
+                for i in range(m_):
+                    for j in range(w):
+                        self.assertAlmostEqual(sum(u[i * w + k] * s[k] * v[j * w + k] for k in range(w)), a[i][j], delta=1e-12)
+                ata = [[sum(a[i][j] * a[i][k] for i in range(m_)) for k in range(w)] for j in range(w)]
+                for got, right in zip(sorted(x * x for x in s), symmetric_values(ata)):
+                    self.assertAlmostEqual(got, right, delta=1e-11 * (1 + right))
+
+    def test_conjugate_gradients(self):
+        """-1 2 -1 on a line, as heat along a rod: what fractions say"""
+        for n in (5, 50, 400):
+            b = [math.sin(i) for i in range(n)]
+            self.table([[0]], b)
+            self.f("conjugate", (I32,), None)(n)
+            exact = [float(x) for x in exact_solve([[2 if i == j else -1 if abs(i - j) == 1 else 0 for j in range(n)] for i in range(n)], [Fraction(x) for x in b])] if n <= 50 else None
+            found = self.read("found", n)
+            if exact:
+                for x, y in zip(found, exact):
+                    self.assertAlmostEqual(x, y, delta=1e-9 * max(map(abs, exact)))
+            for i in range(n):
+                said = 2 * found[i] - (found[i - 1] if i else 0) - (found[i + 1] if i < n - 1 else 0)
+                self.assertAlmostEqual(said, b[i], delta=1e-9)
+            self.assertLessEqual(self.f("rounds", (), I32)(), n + 2)
+
+    def test_steps(self):
+        """A spring: cos t exactly. rk4 is right to dt^4, rk45 to what it was asked, and both agree with each other on Van der Pol"""
+        begin = self.f("begin", (D, D), None)
+        begin(1, 0)
+        self.f("rk4_spring", (D, I32), None)(0.01, 1000)
+        self.assertAlmostEqual(self.f("t")(), 10, delta=1e-12)
+        self.assertAlmostEqual(self.f("y", (I32,))(0), math.cos(10), delta=1e-8)
+        self.assertAlmostEqual(self.f("y", (I32,))(1), -math.sin(10), delta=1e-8)
+        begin(2, 0)
+        self.f("rk4_vdp", (D, D, I32), None)(1, 0.0005, 40000)
+        fine = [self.f("y", (I32,))(i) for i in range(2)]
+        for sure in (1e-6, 1e-9):
+            begin(2, 0)
+            self.f("rk45_vdp", (D, D, D), None)(1, 20, sure)
+            self.assertTrue(self.f("is_done", (), B)())
+            self.assertEqual(self.f("t")(), 20)
+            for i in range(2):
+                self.assertAlmostEqual(self.f("y", (I32,))(i), fine[i], delta=sure * 200)
+        self.assertLess(self.f("steps", (), I32)(), 2000)
+
+    def period(self):
+        times, seen = self.f("time_at", (I32,)), self.f("seen_at", (I32,))
+        downs = []
+        for k in range(1, self.f("times", (), I32)()):
+            a, b = seen(2 * k - 2), seen(2 * k)
+            if a > 0 >= b:
+                downs.append(times(k - 1) + (times(k) - times(k - 1)) * a / (a - b))
+        return [b - a for a, b in zip(downs, downs[1:])]
+
+    def test_stiff(self):
+        """Van der Pol: with 1 a swing takes 6.6632868593 (once it is on its way), with 1000 it is (3 - 2 log 2) 1000 + 3 * 2.338 / 10 - ... = 1614.4 (Grasman). rk45 would need millions of steps for that"""
+        begin = self.f("begin", (D, D), None)
+        begin(2, 0)
+        self.f("stiff_vdp", (D, D, D), None)(1, 30, 1e-9)
+        self.assertTrue(self.f("is_done", (), B)())
+        for one in self.period()[1:]:                       # the first is not quite on the way that it keeps
+            self.assertAlmostEqual(one, 6.6632868593, delta=1e-5)
+        begin(2, 0)
+        self.f("stiff_vdp", (D, D, D), None)(1000, 3000, 1e-8)
+        self.assertTrue(self.f("is_done", (), B)())
+        self.assertAlmostEqual(self.period()[0], 1614.4, delta=0.05)
+        self.assertLess(self.f("steps", (), I32)(), 30000)
+        begin(2, 0)
+        self.f("rk45_vdp", (D, D, D), None)(1000, 30, 1e-6)
+        self.assertGreater(self.f("steps", (), I32)(), 20000)          # for only 30 seconds
+
+    def test_lowest(self):
+        """Rosenbrock is lowest at (1, 1), and a bowl where Fractions know the lowest place: there all slopes are 0, which is equations"""
+        here = self.f("from_here", (I32, D, D), None)
+        here(2, -1.2, 1)
+        self.f("lbfgs", (B,), None)(False)
+        self.assertTrue(self.f("low_done", (), B)())
+        self.assertLess(self.f("low_rounds", (), I32)(), 60)
+        for i in range(2):
+            self.assertAlmostEqual(self.f("low_x", (I32,))(i), 1, delta=1e-8)
+        here(2, -1.2, 1)
+        self.f("simplex", (B,), None)(False)
+        for i in range(2):
+            self.assertAlmostEqual(self.f("low_x", (I32,))(i), 1, delta=1e-5)
+        here(2, -1.2, 1)
+        self.f("descent", (), None)()
+        self.assertTrue(self.f("low_done", (), B)())
+        for i in range(2):
+            self.assertAlmostEqual(self.f("low_x", (I32,))(i), 1, delta=1e-3)
+        n = 10                                  # sum (i + 1) (x_i - i)^2 + x_i x_(i-1): its slope is 0 where A x = c
+        a = [[2 * (i + 1) if i == j else 1 if abs(i - j) == 1 else 0 for j in range(n)] for i in range(n)]
+        right = [float(x) for x in exact_solve(a, [2 * (i + 1) * i for i in range(n)])]
+        for is_simplex in (False, True):
+            here(n, 0, 0)
+            self.f("simplex" if is_simplex else "lbfgs", (B,), None)(True)
+            for x, y in zip(self.read("low_x", n), right):
+                self.assertAlmostEqual(x, y, delta=1e-4 if is_simplex else 1e-9)
+
+    def test_heat(self):
+        """examples/workshop: a plate that begins as sin(pi x) sin(pi y) keeps that shape on its grid too, and each step makes it 1 + dt times
+        -8 sin(pi h / 2)^2 / h^2 as warm, or 1 / (1 - that) for the step that solves. So the middle is known to the last digits"""
+        with tempfile.TemporaryDirectory() as folder:
+            path = HERE / "examples/workshop"
+            program = play.build_plain(read_files(path), "workshop", Path(folder), path)
+            said = subprocess.run([program], cwd=folder, capture_output=True, text=True, check=True).stdout
+            self.assertTrue((Path(folder) / "heat.svg").exists())
+        lines = {line.strip().split("  ")[0]: line.split()[-1] for line in said.splitlines() if line.strip()}
+        h = 1 / 32
+        rate = -8 * math.sin(math.pi * h / 2) ** 2 / h ** 2
+        self.assertAlmostEqual(float(lines["explicit, 1000 steps"]), (1 + 0.0001 * rate) ** 1000, delta=1e-6)
+        self.assertAlmostEqual(float(lines["implicit, 100 steps"]), (1 / (1 - 0.001 * rate)) ** 100, delta=1e-6)
+        self.assertAlmostEqual(float(lines["the book, e^(-2 pi^2 t)"]), math.exp(-2 * math.pi ** 2 * 0.1), delta=1e-6)
+        self.assertAlmostEqual(float(lines["one swing, s"]), 1614.4, delta=0.05)
 
 
 if __name__ == "__main__":

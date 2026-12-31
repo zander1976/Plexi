@@ -26,7 +26,7 @@ volatile while main
 """.split())
 TURNS = {"update", "start", "listen", "stepped", "draw"}      # of these, a file has only one
 WIDE = {"as_double", "as_int64"}   # a number with twice the digits, from an int or a float. An int64 is a whole number of 64 bits
-MATHS = {"sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "log", "log2", "log10", "pow", "sinh", "cosh", "tanh"}   # with use maths, sin(x) is maths.sin(x)
+MATHS = {"sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "log", "log2", "log10", "pow", "sinh", "cosh", "tanh", "erf"}   # with use maths, sin(x) is maths.sin(x)
 CALLED = set(BASICS) | WIDE | LIKE_CALLS          # what is written like a call, so no function or layout can have that name
 
 
@@ -232,7 +232,8 @@ class Checker:
                               {file: self.done[self.full_name(file, "update")].promises[-many:] for file, many in self.kept.items()})
 
     def nobody_asked(self):
-        """Of a function that takes a whole group versions are made for who calls it. If nobody does, it can still be wrong: look at one."""
+        """Of a function that takes a whole group versions are made for who calls it. If nobody does, it can still be wrong: look at one.
+        As if each group came with into, because a call may say that"""
         for name in sorted(self.takes_many):
             if any(made.startswith(f"{name}__") for made in self.sources):
                 continue
@@ -247,7 +248,7 @@ class Checker:
             memories = {n if o == "main" else n[len(o) + 1:] for n, o in self.owners.items() if o == file and n in self.groups}
             try:
                 fields = {str(f.name) for p in function.params if p.is_many for f in self.layouts.get(p.type, [])}
-                self.go_through([file], lambda _: self.sources.update({made: many.version(function, given, memories, function.line, (), fields)}))
+                self.go_through([file], lambda _: self.sources.update({made: many.version(function, given, memories, function.line, set(given), fields)}))
             except CompileError as error:
                 if self.errors is None:
                     raise
@@ -1809,8 +1810,10 @@ class FunctionChecker:
                 return self.as_int64(args[0]) if isinstance(args[0], meaning.Const) else meaning.Basic("as_int64", args, "int64", group)
             wide = args[0] if args[0].type == "double" else meaning.Basic("as_double", args, "double", group)
             return meaning.Basic("double_as_int64", [wide], "int64", group)
-        if len(args) != 1 or args[0].type not in ("int", "float", "int64"):
-            raise CompileError(node.line, "as_double wants one int, float or int64")
+        if len(args) != 1 or args[0].type not in ("int", "float", "int64", "double"):
+            raise CompileError(node.line, "as_double wants one int, float, int64 or double")
+        if args[0].type == "double":            # itself, so a program may not know which it has: double(one.f) in each field of
+            return args[0]
         if args[0].type == "int64":
             return meaning.Basic("int64_as_double", args, "double", group)
         if isinstance(args[0], meaning.Const):
@@ -1937,6 +1940,7 @@ class FunctionChecker:
             if node.name == "rest":
                 return self.divided("rest", self.fit_all(node, args, wanted), node.line)
             return meaning.Basic(node.name, self.fit_all(node, args, wanted), kind, group)
+        written = node.name             # what the editor shows: a bare exp is maths.exp, but it stands where exp is written
         if node.name in MATHS and self.module.function_named(self.file, node.name) not in self.module.sources:
             if "maths" not in self.module.programs or self.file == "maths":
                 raise CompileError(node.line, f"{node.name} is in the package maths: write 'use maths' at the top, and {node.name}(x) works as it is")
@@ -1944,7 +1948,7 @@ class FunctionChecker:
         name = self.module.function_named(self.file, node.name)
         if name not in self.module.sources:
             raise CompileError(node.line, f"there is no function called '{node.name}'")
-        self.module.note_full(node.name, "function", name)
+        self.module.note_full(written, "function", name)
         name = self.module.which(name, args, node.line)
         self.module.reach(self.file, name, node.line)
         function = self.module.function(name, node.line)

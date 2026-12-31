@@ -1,0 +1,496 @@
+// Tables of doubles, as in MATLAB: A \ b, det, inv, qr, chol, eig and svd. A table is its lines one after the other, so the number in line r and column c of
+// a table that is `wide` wide is a.(r * wide + c). What comes out is in the memory of linear, in the same way.
+//
+//     linear.lu(a, 3)                  a has 3 lines of 3. Then:
+//     linear.solve(b)                  A x = b: x is linear.answer.0, .1, .2 (MATLAB: A \ b)
+//     linear.determinant()             det(A)
+//     linear.invert()                  inv(A) is in linear.inverse
+//     linear.is_one                    there is one answer: no line says the same as the others. linear.how_sure is near 0 when that is almost so
+//
+//     linear.qr(a, 5, 3)               5 lines of 3: Q is linear.orthogonal (5 by 3, its columns are 1 long and stand square on each other), R is linear.triangle (3 by 3)
+//     linear.least(a, b, 5, 3)         the x for which A x is closest to b, and linear.left_over how far it still is: least squares, a line through points
+//     linear.cholesky(a, 3)            L with L L' = A, for A that is a sum of squares. linear.lower. Then linear.solve_cholesky(b)
+//     linear.eigen(a, 3)               a must be the same turned around. linear.values from small to big, linear.vectors: column k belongs to value k
+//     linear.svd(a, 5, 3)              A = U S V': linear.singular from big to small, linear.u_side (5 by 3) and linear.v_side (3 by 3)
+//     linear.conjugate(times, b, start, n, 0.000000001, 1000)       A x = b when A is too big to write down: times(x, i) says line i of A x.
+//                                                                   A must be the same turned around and a sum of squares, like heat on a grid
+//
+// How:
+// - lu: take a line away from all lines under it, so often that the first unknown is gone there, then the second. The line with the biggest number goes
+//   first each time, because dividing by something tiny makes a small mistake big (partial pivoting). All lines under it do that at once.
+// - qr: a mirror for each column, that makes all of it under the slope 0 and keeps the lengths (Householder). Mirrors lose no digits, so least squares
+//   by qr keeps twice the digits that solving A'A x = A'b would.
+// - eigen: turn two lines and their columns at a time, so that the number in their corner is 0. Again and again, until all that is not on the slope
+//   is lost digits (Jacobi, 1846). svd turns two columns until they stand square on each other (Hestenes, 1958).
+// - conjugate: walk downhill, every step square on all steps before it (Hestenes and Stiefel, 1952). n steps would be exact, and far fewer are enough.
+
+constant most = 128                         // lines and columns
+constant all = 16384                        // numbers in a table
+constant most_long = 65536                  // for conjugate
+
+memory {
+    size     = int                          // n of the last lu, cholesky or eigen
+    lines    = int                          // of the last qr, least or svd
+    wide     = int
+    is_one   = bool
+    how_sure = double                       // of lu: the smallest number on the slope by the biggest. Below 1e-15 most digits of an answer are lost
+    flips    = int                          // how often two lines changed places
+    rounds   = int                          // of eigen, svd and conjugate
+    left_over = double                      // of least and conjugate: how far A x is from b
+
+    work     = 16384 double                 // lu: under the slope how often a line was taken away, on and above it what is left
+    line_of  = 128 int                      // which line of a is here now
+    answer   = 16384 double
+    inverse  = 16384 double
+    orthogonal = 16384 double
+    triangle = 16384 double
+    lower    = 16384 double
+    values   = 128 double
+    vectors  = 16384 double
+    singular = 128 double
+    u_side   = 16384 double
+    v_side   = 16384 double
+
+    mirrors  = 16384 double                 // of qr: the mirror of column k is column k of this
+    mirror_size = 128 double                // its length, squared
+    sums     = 16384 double
+    turned   = 16384 double                 // b, after the mirrors
+    found    = 65536 double                 // of conjugate
+    off      = 65536 double                 // b - A x
+    way      = 65536 double                 // where the next step goes
+    pushed   = 65536 double                 // A times way
+}
+
+// 2^-52: next to 1, a double cannot tell what is smaller apart from 0
+def lost() -> double { return as_double(1) / 67108864.0 / 67108864.0 }
+
+def size_of(double x) -> double {
+    out = x
+    when x < 0 { out = -x }
+    return out
+}
+def most_of(double a, double b) -> double {
+    out = a
+    when b > a { out = b }
+    return out
+}
+def sign_of(double x) -> double {           // 1 for 0 too
+    out = as_double(1)
+    when x < 0 { out = as_double(-1) }
+    return out
+}
+
+// LU, with the biggest first: P A = L U
+def lu(many double a, int n) {
+    when n < 1 or n > most or count(a) < n * n { stop "linear.lu needs n from 1 to 128, and n * n numbers" }
+    size = n
+    each work as x at i {
+        x = as_double(0)
+        when i < n * n { x = a.i }
+    }
+    count i below most { line_of.i = i }
+    flips = 0
+    biggest = as_double(0)
+    least = as_double(-1)
+    count c below n {
+        best = c
+        count r from c + 1 to n - 1 { when size_of(work.(r * n + c)) > size_of(work.(best * n + c)) { best = r } }
+        when best != c {
+            count k below n {
+                keeps = work.(c * n + k)
+                work.(c * n + k) = work.(best * n + k)
+                work.(best * n + k) = keeps
+            }
+            keeps_line = line_of.c
+            line_of.c = line_of.best
+            line_of.best = keeps_line
+            flips = flips + 1
+        }
+        pivot = size_of(work.(c * n + c))
+        biggest = most_of(biggest, pivot)
+        when least < 0 or pivot < least { least = pivot }
+        when pivot > 0 {
+            each work as x at i where i < n * n and i / n > c and rest(i, n) >= c {
+                often = work.(i / n * n + c) / work.(c * n + c)
+                choose {
+                    when rest(i, n) == c { x = often }
+                    otherwise { x = x - often * work.(c * n + rest(i, n)) }
+                }
+            }
+        }
+    }
+    how_sure = as_double(0)
+    when biggest > 0 { how_sure = least / biggest }
+    is_one = how_sure > as_double(n) * lost()
+}
+
+// A x = b, with the table of the last lu(). x is in answer
+def solve(many double b) {
+    when count(b) < size { stop "linear.solve needs as many numbers as the table has lines" }
+    go_back(b, 0)
+}
+
+// x, into answer from `at` on: first through what was taken away (L), then from the last unknown to the first (U)
+def go_back(many double b, int at) {
+    n = size
+    count r below n {
+        total = b.(line_of.r)
+        count k below r { total = total - work.(r * n + k) * answer.(at + k) }
+        answer.(at + r) = total
+    }
+    count again below n {
+        r = n - 1 - again
+        total = answer.(at + r)
+        count k from r + 1 to n - 1 { total = total - work.(r * n + k) * answer.(at + k) }
+        answer.(at + r) = total / work.(r * n + r)
+    }
+}
+
+// det(A) of the last lu(): what is on the slope, times each other, and -1 for each time two lines changed places
+def determinant() -> double {
+    out = as_double(1)
+    count c below size { out = out * work.(c * size + c) }
+    when rest(flips, 2) == 1 { out = -out }
+    return out
+}
+
+// inv(A) of the last lu(), into inverse: column j is what solve() gives for the j-th column of the table that is 1 on the slope
+def invert() {
+    n = size
+    count j below n {
+        each sums as x at i {
+            x = as_double(0)
+            when i == j { x = as_double(1) }
+        }
+        go_back(sums, 0)
+        count i below n { inverse.(i * n + j) = answer.i }
+    }
+}
+
+// Q R = A, with A of `many_lines` lines of `wide_too` columns, and at least as many lines as columns
+def qr(many double a, int many_lines, int wide_too) {
+    mirror_all(a, many_lines, wide_too)
+    m = many_lines
+    w = wide_too
+    each orthogonal as x at i {
+        x = as_double(0)
+        when i < m * w and i / w == rest(i, w) { x = as_double(1) }
+    }
+    count back below w {
+        k = w - 1 - back
+        when mirror_size.k > 0 {
+            each sums as s at j where j < w { s = mirrored_by(orthogonal, k, j, m, w) }
+            each orthogonal as x at i where i < m * w and i / w >= k { x = x - 2.0 * mirrors.(i / w * w + k) * sums.(rest(i, w)) / mirror_size.k }
+        }
+    }
+}
+
+// The mirrors, one for each column. After them triangle is R, with only zeros under the slope
+def mirror_all(many double a, int many_lines, int wide_too) {
+    m = many_lines
+    w = wide_too
+    when w < 1 or w > most or m < w or m * w > all or count(a) < m * w { stop "linear needs at least as many lines as columns, up to 128 columns and 16384 numbers" }
+    lines = m
+    wide = w
+    each triangle as x at i {
+        x = as_double(0)
+        when i < m * w { x = a.i }
+    }
+    is_one = true
+    count k below w {
+        long = as_double(0)
+        count r from k to m - 1 { long = long + triangle.(r * w + k) * triangle.(r * w + k) }
+        long = root(long)
+        top = triangle.(k * w + k)
+        to = 0 - sign_of(top) * long
+        each mirrors as v at i where i < m * w and rest(i, w) == k {
+            v = as_double(0)
+            when i / w >= k { v = triangle.i }
+            when i / w == k { v = v - to }
+        }
+        mirror_size.k = as_double(0)
+        count r from k to m - 1 { mirror_size.k = mirror_size.k + mirrors.(r * w + k) * mirrors.(r * w + k) }
+        when mirror_size.k > 0 {
+            each sums as s at j where j < w {
+                s = as_double(0)
+                when j > k { s = mirrored_by(triangle, k, j, m, w) }
+            }
+            each triangle as x at i where i < m * w and i / w >= k and rest(i, w) >= k {
+                choose {
+                    when rest(i, w) == k and i / w == k { x = to }
+                    when rest(i, w) == k { x = as_double(0) }
+                    otherwise { x = x - 2.0 * mirrors.(i / w * w + k) * sums.(rest(i, w)) / mirror_size.k }
+                }
+            }
+        }
+        when size_of(triangle.(k * w + k)) <= as_double(m) * lost() * long or long == 0 { is_one = false }
+    }
+}
+
+// The mirror of column k times column j of this table
+def mirrored_by(many double t, int k, int j, int m, int w) -> double {
+    total = as_double(0)
+    count r from k to m - 1 { total = total + mirrors.(r * w + k) * t.(r * w + j) }
+    return total
+}
+
+// The x for which A x is closest to b: the least of the sum of (A x - b) squared. Into answer, and how far it still is into left_over
+def least(many double a, many double b, int many_lines, int wide_too) {
+    when count(b) < many_lines { stop "linear.least needs one number of b for each line" }
+    mirror_all(a, many_lines, wide_too)
+    m = many_lines
+    w = wide_too
+    each turned as x at i {
+        x = as_double(0)
+        when i < m { x = b.i }
+    }
+    count k below w {
+        when mirror_size.k > 0 {
+            along = as_double(0)
+            count r from k to m - 1 { along = along + mirrors.(r * w + k) * turned.r }
+            each turned as x at i where i >= k and i < m { x = x - 2.0 * mirrors.(i * w + k) * along / mirror_size.k }
+        }
+    }
+    count back below w {
+        r = w - 1 - back
+        total = turned.r
+        count k from r + 1 to w - 1 { total = total - triangle.(r * w + k) * answer.k }
+        answer.r = total / triangle.(r * w + r)
+    }
+    left = as_double(0)
+    count i from w to m - 1 { left = left + turned.i * turned.i }
+    left_over = root(left)
+}
+
+// L L' = A, with L under the slope. For A that is the same turned around, and that is a sum of squares: x'Ax > 0 for every x. If not, is_one is false
+def cholesky(many double a, int n) {
+    when n < 1 or n > most or count(a) < n * n { stop "linear.cholesky needs n from 1 to 128, and n * n numbers" }
+    size = n
+    is_one = true
+    each lower as x { x = as_double(0) }
+    count j below n {
+        when is_one {
+            total = a.(j * n + j)
+            count k below j { total = total - lower.(j * n + k) * lower.(j * n + k) }
+            choose {
+                when total <= 0 { is_one = false }
+                otherwise {
+                    lower.(j * n + j) = root(total)
+                    each lower as x at i where i < n * n and rest(i, n) == j and i / n > j { x = (a.i - along_lines(i / n, j, n)) / lower.(j * n + j) }
+                }
+            }
+        }
+    }
+}
+
+def along_lines(int r, int j, int n) -> double {
+    total = as_double(0)
+    count k below j { total = total + lower.(r * n + k) * lower.(j * n + k) }
+    return total
+}
+
+// A x = b with the L of the last cholesky(): L y = b, then L' x = y
+def solve_cholesky(many double b) {
+    when count(b) < size { stop "linear.solve_cholesky needs as many numbers as the table has lines" }
+    n = size
+    count r below n {
+        total = b.r
+        count k below r { total = total - lower.(r * n + k) * answer.k }
+        answer.r = total / lower.(r * n + r)
+    }
+    count back below n {
+        r = n - 1 - back
+        total = answer.r
+        count k from r + 1 to n - 1 { total = total - lower.(k * n + r) * answer.k }
+        answer.r = total / lower.(r * n + r)
+    }
+}
+
+// The values and vectors of a table that is the same turned around: A v = value v
+def eigen(many double a, int n) {
+    when n < 1 or n > most or count(a) < n * n { stop "linear.eigen needs n from 1 to 128, and n * n numbers" }
+    size = n
+    each work as x at i {
+        x = as_double(0)
+        when i < n * n { x = a.i }
+    }
+    each vectors as x at i {
+        x = as_double(0)
+        when i < n * n and i / n == rest(i, n) { x = as_double(1) }
+    }
+    whole = as_double(0)
+    count i below n * n { whole = whole + a.i * a.i }
+    rounds = 0
+    is_done = false
+    repeat until is_done or rounds >= 100 {
+        apart = as_double(0)
+        count p below n { count q from p + 1 to n - 1 { apart = apart + work.(p * n + q) * work.(p * n + q) } }
+        is_done = apart <= whole * lost() * lost()
+        when not is_done {
+            rounds = rounds + 1
+            count p below n { count q from p + 1 to n - 1 { spin(p, q, n) } }
+        }
+    }
+    count i below n { values.i = work.(i * n + i) }
+    count i below n {                                           // from small to big, and the vectors go with them
+        best = i
+        count k from i + 1 to n - 1 { when values.k < values.best { best = k } }
+        when best != i {
+            keeps = values.i
+            values.i = values.best
+            values.best = keeps
+            count r below n {
+                keeps_too = vectors.(r * n + i)
+                vectors.(r * n + i) = vectors.(r * n + best)
+                vectors.(r * n + best) = keeps_too
+            }
+        }
+    }
+}
+
+// Turn lines p and q, and columns p and q, so that the two numbers where they meet are 0
+def spin(int p, int q, int n) {
+    corner = work.(p * n + q)
+    when corner != 0 {
+        theta = (work.(q * n + q) - work.(p * n + p)) / (2.0 * corner)
+        t = sign_of(theta) / (size_of(theta) + root(theta * theta + 1.0))
+        c = 1.0 / root(t * t + 1.0)
+        s = t * c
+        count k below n {
+            kp = work.(k * n + p)
+            kq = work.(k * n + q)
+            work.(k * n + p) = c * kp - s * kq
+            work.(k * n + q) = s * kp + c * kq
+        }
+        count k below n {
+            pk = work.(p * n + k)
+            qk = work.(q * n + k)
+            work.(p * n + k) = c * pk - s * qk
+            work.(q * n + k) = s * pk + c * qk
+        }
+        work.(p * n + q) = as_double(0)
+        work.(q * n + p) = as_double(0)
+        count k below n {
+            vp = vectors.(k * n + p)
+            vq = vectors.(k * n + q)
+            vectors.(k * n + p) = c * vp - s * vq
+            vectors.(k * n + q) = s * vp + c * vq
+        }
+    }
+}
+
+// A = U S V': turn two columns at a time until all stand square on each other. Their lengths are the singular values
+def svd(many double a, int many_lines, int wide_too) {
+    m = many_lines
+    w = wide_too
+    when w < 1 or w > most or m < w or m * w > all or count(a) < m * w { stop "linear.svd needs at least as many lines as columns, up to 128 columns and 16384 numbers" }
+    lines = m
+    wide = w
+    each u_side as x at i {
+        x = as_double(0)
+        when i < m * w { x = a.i }
+    }
+    each v_side as x at i {
+        x = as_double(0)
+        when i < w * w and i / w == rest(i, w) { x = as_double(1) }
+    }
+    rounds = 0
+    is_done = false
+    repeat until is_done or rounds >= 100 {
+        is_done = true
+        rounds = rounds + 1
+        count p below w {
+            count q from p + 1 to w - 1 {
+                alpha = as_double(0)
+                beta = as_double(0)
+                gamma = as_double(0)
+                count i below m {
+                    up = u_side.(i * w + p)
+                    uq = u_side.(i * w + q)
+                    alpha = alpha + up * up
+                    beta = beta + uq * uq
+                    gamma = gamma + up * uq
+                }
+                when size_of(gamma) > lost() * root(alpha * beta) and gamma != 0 {
+                    is_done = false
+                    zeta = (beta - alpha) / (2.0 * gamma)
+                    t = sign_of(zeta) / (size_of(zeta) + root(1.0 + zeta * zeta))
+                    c = 1.0 / root(1.0 + t * t)
+                    s = c * t
+                    count i below m {
+                        up = u_side.(i * w + p)
+                        uq = u_side.(i * w + q)
+                        u_side.(i * w + p) = c * up - s * uq
+                        u_side.(i * w + q) = s * up + c * uq
+                    }
+                    count i below w {
+                        vp = v_side.(i * w + p)
+                        vq = v_side.(i * w + q)
+                        v_side.(i * w + p) = c * vp - s * vq
+                        v_side.(i * w + q) = s * vp + c * vq
+                    }
+                }
+            }
+        }
+    }
+    count k below w {
+        long = as_double(0)
+        count i below m { long = long + u_side.(i * w + k) * u_side.(i * w + k) }
+        singular.k = root(long)
+    }
+    each u_side as x at i where i < m * w { when singular.(rest(i, w)) > 0 { x = x / singular.(rest(i, w)) } }
+    count i below w {                                           // from big to small
+        best = i
+        count k from i + 1 to w - 1 { when singular.k > singular.best { best = k } }
+        when best != i {
+            keeps = singular.i
+            singular.i = singular.best
+            singular.best = keeps
+            count r below m {
+                keeps_u = u_side.(r * w + i)
+                u_side.(r * w + i) = u_side.(r * w + best)
+                u_side.(r * w + best) = keeps_u
+            }
+            count r below w {
+                keeps_v = v_side.(r * w + i)
+                v_side.(r * w + i) = v_side.(r * w + best)
+                v_side.(r * w + best) = keeps_v
+            }
+        }
+    }
+}
+
+// A x = b, where times(x, i) is line i of A x. From start, until b - A x is `sure` of b long, or after `longest` steps. Into found
+def conjugate(def times, many double b, many double start, int n, double sure, int longest) {
+    when n < 1 or n > most_long or count(b) < n or count(start) < n { stop "linear.conjugate needs n from 1 to 65536, and n numbers of b and of start" }
+    each found as x at i {
+        x = as_double(0)
+        when i < n { x = start.i }
+    }
+    each pushed as y at i where i < n { y = times(found, i) }
+    each off as y at i where i < n { y = b.i - pushed.i }
+    each way as y at i where i < n { y = off.i }
+    goal = as_double(0)
+    count i below n { goal = goal + b.i * b.i }
+    goal = goal * sure * sure
+    now = along(off, off, n)
+    rounds = 0
+    repeat until now <= goal or rounds >= longest {
+        each pushed as y at i where i < n { y = times(way, i) }
+        step = now / along(way, pushed, n)
+        each found as x at i where i < n { x = x + step * way.i }
+        each off as y at i where i < n { y = y - step * pushed.i }
+        next = along(off, off, n)
+        more = next / now
+        now = next
+        each way as y at i where i < n { y = off.i + more * y }
+        rounds = rounds + 1
+    }
+    left_over = root(now)
+}
+
+def along(many double a, many double b, int n) -> double {
+    total = as_double(0)
+    count i below n { total = total + a.i * b.i }
+    return total
+}

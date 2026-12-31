@@ -264,3 +264,106 @@ def written_in(tokens, a, b, words, home, firsts):
                 firsts[str(token.text)] = [is_slope] + [t for t in out[before:] if is_name(t)]
         k += 1
     return out
+
+
+TYPE_CALLS = {"int": "as_int", "float": "as_float", "double": "as_double", "int64": "as_int64", "byte": "as_byte"}
+
+
+def layout_fields(files):
+    """{layout: [(field, its type)]}, as the layouts say them"""
+    out = {}
+    for tokens in files.values():
+        deep, inside = 0, None
+        for at, token in enumerate(tokens):
+            if is_symbol(token, "{"):
+                deep += 1
+            elif is_symbol(token, "}"):
+                deep -= 1
+                inside = inside if deep else None
+            elif deep == 0 and token.kind == "keyword" and token.text == "layout" and at + 1 < len(tokens) and is_name(tokens[at + 1]):
+                inside = out.setdefault(str(tokens[at + 1].text), [])
+            elif inside is not None and deep == 1 and is_name(token) and is_name(tokens[at + 1]) and (is_symbol(tokens[at - 1], "{") or is_symbol(tokens[at - 1], ",") or tokens[at - 1].kind == "newline"):
+                inside.append((str(tokens[at + 1].text), str(token.text)))
+    return out
+
+
+def is_field_loop(tokens, k):
+    """each field of sale as f { }, or each field of sale as f at k { }"""
+    return (k + 5 < len(tokens) and tokens[k].text == "each" and is_name(tokens[k]) and tokens[k + 1].text == "field" and is_name(tokens[k + 1])
+            and tokens[k + 2].text == "of" and is_name(tokens[k + 3]) and tokens[k + 4].kind == "keyword" and tokens[k + 4].text == "as" and is_name(tokens[k + 5]))
+
+
+def take_fields(files):
+    """Step 1 too, right after the givens: a loop over the fields of a layout is written out, once for each field, before anything else sees it.
+
+        each field of thing as f at k { one.f = f.kind(table.cell(r, f.name)) }
+
+    In the copy for `float price`, the third field: `f` is price, `f.name` is the text "price", `f.kind` is float and `k` is 2. Each copy is
+    a `when true { }`, so what is made in one is gone in the next. And in a function, `int(x)` is `as_int(x)`, also float, double, int64 and byte"""
+    if not any(t.text in TYPE_CALLS or t.text == "field" for tokens in files.values() for t in tokens):
+        return files
+    fields = layout_fields(files)
+    out = {}
+    for file, tokens in files.items():
+        for _ in range(ROUNDS):                         # a loop in a loop is written out the next round
+            tokens, more = fields_written(file, tokens, fields)
+            if not more:
+                break
+        out[file] = types_called(tokens)
+    return out
+
+
+def fields_written(file, tokens, fields):
+    out, k, more = [], 0, False
+    while k < len(tokens):
+        if not is_field_loop(tokens, k) or (k > 0 and is_symbol(tokens[k - 1], ".")):
+            out.append(tokens[k])
+            k += 1
+            continue
+        line, layout, word, number = tokens[k].line, str(tokens[k + 3].text), str(tokens[k + 5].text), None
+        opens = k + 6
+        if tokens[opens].kind == "keyword" and tokens[opens].text == "at" and is_name(tokens[opens + 1]):
+            number, opens = str(tokens[opens + 1].text), opens + 2
+        if not is_symbol(tokens[opens], "{"):
+            raise wrong(file, line, "write each field of a layout like this: each field of sale as f at k { ... }")
+        if layout not in fields:
+            raise wrong(file, line, f"there is no layout called '{layout}', so it has no fields to go through")
+        closes = end_of(tokens, opens, "{", "}")
+        body = tokens[opens + 1:closes]
+        for place, (name, kind) in enumerate(fields[layout]):
+            out += [Token("keyword", "when", line), Token("name", "true", line), Token("symbol", "{", line)]
+            j = 0
+            while j < len(body):
+                t = body[j]
+                after = is_name(t) and not (j > 0 and is_symbol(body[j - 1], "."))
+                if is_name(t) and str(t.text) == word and after and j + 2 < len(body) and is_symbol(body[j + 1], ".") and body[j + 2].text in ("name", "kind"):
+                    out.append(Token("text", name, t.line) if body[j + 2].text == "name" else Token("name", kind, t.line))
+                    j += 3
+                    continue
+                if is_name(t) and str(t.text) == word:
+                    out.append(Token("name", in_place_of(t.text, name), t.line))
+                elif is_name(t) and str(t.text) == number:
+                    out.append(Token("int", str(place), t.line))
+                else:
+                    more = more or is_field_loop(body, j)
+                    out.append(t)
+                j += 1
+            out += [Token("symbol", "}", line), Token("newline", "end of line", line)]
+        k = closes + 1
+    return out, more
+
+
+def types_called(tokens):
+    """int(x) in a function is as_int(x)"""
+    out, deep, in_def = [], 0, False
+    for k, t in enumerate(tokens):
+        if deep == 0 and t.kind == "keyword" and t.text == "def":
+            in_def = True
+        if is_symbol(t, "{"):
+            deep += 1
+        elif is_symbol(t, "}"):
+            deep -= 1
+            in_def = in_def and deep > 0
+        is_call = in_def and deep > 0 and t.kind == "name" and t.text in TYPE_CALLS and k + 1 < len(tokens) and is_symbol(tokens[k + 1], "(") and not is_symbol(tokens[k - 1], ".")
+        out.append(Token("name", in_place_of(t.text, TYPE_CALLS[str(t.text)]), t.line) if is_call else t)
+    return out

@@ -8,7 +8,7 @@
 // There are no exceptions here: pl.gives says that this each stays one row after the other.
 
 constant pl_most       = 4194304            // places that are looked at while compiling, to see that two lines do not send to the same weight
-constant pl_row_i      = 0                  // what a place is made of: the row, or i / step and rest(i, step). A loop is 1000 + its step
+constant pl_row_i      = 0                  // what a place is made of: the row, or its digits: i / step and rest(i, step), or more. A loop is 1000 + its step
 constant pl_row_q      = 1
 constant pl_row_m      = 2
 constant pl_float_tok  = 1
@@ -59,6 +59,8 @@ layout pl_mem {
     bool is_float
     bool on_gpu
     bool is_blamed
+    int  shape_first                        // its sizes, in bl_shapes: pool = 4 by 10 by 10 float has 3
+    int  shape_many
 }
 layout pl_known {                           // a constant with a number, or a file
     int  start                              // in pl_letters
@@ -98,11 +100,17 @@ layout pl_range {
     int lo
     int hi
 }
-layout pl_part {                            // a digit of the place of a weight
+layout pl_part {                            // a part of the place of a weight
+    int  atom
+    int  times
+    int  size
+    int  lo
+    bool joins                              // it is worth as much as the one before, so they are one digit: y + dy in a convolution
+}
+layout pl_digit {                           // a digit of the place: the row, i / step and rest(i, step), or more
     int atom
-    int times
+    int worth
     int size
-    int lo
 }
 layout pl_sent {
     int mem_word                            // pl_word
@@ -166,6 +174,8 @@ layout pl_state {
     int  g
     int  z
     int  insert_at                          // where the layouts and memories went in pl_out
+    int  low                                // pl_split: rest(a, m), next to pl.val that is a / m
+    int  path_end                           // pl_path_end: behind the numbers of a path. -1: they are not there
 }
 
 memory {
@@ -198,6 +208,11 @@ memory {
     pl_opened   = room for 200 int
     pl_anames   = room for 300 pl_aname
     pl_abuf     = room for 100000 byte
+    pl_digits   = room for 40 pl_digit
+    pl_counted  = room for 100 int
+    pl_found_steps = room for 200 int
+    pl_idx_from = room for 40 int            // the numbers of a path that pl_path_end found: from, to in pl_toks
+    pl_idx_to   = room for 40 int
     pl_out      = room for 4000000 byte
     pl_decl     = room for 400000 byte
 }
@@ -384,7 +399,7 @@ def pl_scaled(int a, int n) {
 }
 def pl_as_digits(int v) {                   // the place as a whole, in its digits
     answer = v
-    when v >= 0 and pl.step >= 0 {
+    when v >= 0 and count(pl_digits) > 0 {
         n = pl_times_of(v, pl_row_i)
         when n != 0 {
             terms_from = count(pl_terms)
@@ -394,14 +409,55 @@ def pl_as_digits(int v) {                   // the place as a whole, in its digi
             }
             add pl_val(pl_vals.v.plus, terms_from, count(pl_terms) - terms_from) to pl_vals
             others = count(pl_vals) - 1
-            add pl_val(0, count(pl_terms), 2) to pl_vals
-            add pl_term(pl_row_q, pl.step * n) to pl_terms
-            add pl_term(pl_row_m, n) to pl_terms
+            add pl_val(0, count(pl_terms), count(pl_digits)) to pl_vals
+            in order pl_digits as d { add pl_term(d.atom, d.worth * n) to pl_terms }
             pl_added(others, count(pl_vals) - 1, 1)
             answer = pl.val
         }
     }
     pl.val = answer
+}
+// a / m in pl.val and rest(a, m) in pl.low, when a is made of digits of the place: rest(i, 100) / 10 is digit 2 of 3. Or -1 and -1
+def pl_split(int a, int m) {
+    high = -1
+    low = -1
+    pl_as_digits(a)
+    d = pl.val
+    good = d >= 0 and m > 0
+    when good { good = pl_vals.d.plus == 0 and pl_vals.d.many > 0 }
+    top = 0
+    when good {
+        count k below pl_vals.d.many {
+            j = pl_vals.d.first + k
+            size = -1
+            in order pl_digits as digit { when digit.atom == pl_terms.j.atom { size = digit.size } }
+            times = pl_terms.j.times
+            choose {
+                when size < 0 or times <= 0 { good = false }
+                when rest(times, m) == 0 { }
+                otherwise { top = top + times * (size - 1) }
+            }
+        }
+        good = good and top < m
+    }
+    when good {
+        high_from = count(pl_terms)
+        count k below pl_vals.d.many {
+            j = pl_vals.d.first + k
+            when rest(pl_terms.j.times, m) == 0 { add pl_term(pl_terms.j.atom, pl_terms.j.times / m) to pl_terms }
+        }
+        add pl_val(0, high_from, count(pl_terms) - high_from) to pl_vals
+        high = count(pl_vals) - 1
+        low_from = count(pl_terms)
+        count k below pl_vals.d.many {
+            j = pl_vals.d.first + k
+            when rest(pl_terms.j.times, m) != 0 { add pl_term(pl_terms.j.atom, pl_terms.j.times) to pl_terms }
+        }
+        add pl_val(0, low_from, count(pl_terms) - low_from) to pl_vals
+        low = count(pl_vals) - 1
+    }
+    pl.val = high
+    pl.low = low
 }
 def pl_name_value(int w) {
     answer = -1
@@ -432,11 +488,10 @@ def pl_rest_of(int a, int b) {
                     pl_const_val(rest(pl_vals.a.plus, pl_vals.b.plus))
                     answer = pl.val
                 }
-                when pl_is_row_i(a) and pl_vals.b.plus == pl.step {
-                    pl_atom_val(pl_row_m, 1)
-                    answer = pl.val
+                otherwise {
+                    pl_split(a, pl_vals.b.plus)
+                    answer = pl.low
                 }
-                otherwise { }
             }
         }
     }
@@ -475,8 +530,8 @@ def pl_joined(int op, int a, int b) {
                         pl_const_val(pl_vals.a.plus / pl_vals.b.plus)
                         answer = pl.val
                     }
-                    when b_plain and pl_is_row_i(a) and pl_vals.b.plus == pl.step {
-                        pl_atom_val(pl_row_q, 1)
+                    when b_plain and pl_vals.b.plus > 0 {
+                        pl_split(a, pl_vals.b.plus)
                         answer = pl.val
                     }
                     otherwise { }
@@ -826,19 +881,25 @@ def pl_scan(int from, int many) {           // the names in these words
             is_needed = true
             choose {
                 when r > 0 and pl_is(before, ".") {
-                    two_before = k - 2
-                    three_before = k - 3
-                    is_index = r >= 2
-                    when is_index {
-                        bw = pl_toks.two_before.word
-                        is_index = bw >= 0
-                        when is_index {
-                            bm = pl_words.bw.mem
-                            is_index = bm >= 0
-                            when is_index { is_index = pl_mems.bm.many >= 0 }
+                    path_at = k                                     // where the path begins: pool.k.c.y.x
+                    is_back = true
+                    repeat until not is_back {
+                        is_back = path_at - from >= 2 and pl_is(path_at - 1, ".")
+                        when is_back {
+                            two_before = path_at - 2
+                            is_back = pl_toks.two_before.kind == pl_name_tok or pl_toks.two_before.kind == pl_int_tok
                         }
+                        when is_back { path_at = path_at - 2 }
                     }
-                    when is_index and r >= 3 { is_index = not pl_is(three_before, ".") }
+                    is_index = path_at < k
+                    bw = pl_toks.path_at.word
+                    bm = -1
+                    when is_index { is_index = bw >= 0 }
+                    when is_index {
+                        bm = pl_words.bw.mem
+                        is_index = bm >= 0
+                    }
+                    when is_index { is_index = pl_mems.bm.many >= 0 and (k - path_at) / 2 <= pl_numbers_of(bm) }
                     is_needed = is_index                            // else a field
                 }
                 when r + 1 < many and (pl_is(after_at, "(") or pl_is(after_at, "'")) { is_needed = false }
@@ -846,13 +907,16 @@ def pl_scan(int from, int many) {           // the names in these words
                 when pl_words.w.mem >= 0 {
                     is_needed = false
                     field = -1
-                    three_after = k + 3
-                    four_after = k + 4
-                    when r + 4 < many and pl_is(after_at, ".") and pl_is(three_after, ".") {
-                        field = pl_toks.four_after.word
-                        when field < 0 { field = -2 }
-                    }
                     wm = pl_words.w.mem
+                    when pl_mems.wm.many >= 0 {
+                        pl_path_end(k, from + many)
+                        e = pl.path_end
+                        field_at = e + 1
+                        when e >= 0 and field_at < from + many { when pl_is(e, ".") {
+                            field = pl_toks.field_at.word
+                            when field < 0 { field = -2 }
+                        } }
+                    }
                     in order pl_sents as sent { when sent.mem_word == w and (sent.field == field or sent.field == -1 and pl_mems.wm.is_float) { pl_give() } }
                 }
                 when pl_words.w.is_const or pl_words.w.is_file { is_needed = false }
@@ -863,6 +927,89 @@ def pl_scan(int from, int many) {           // the names in these words
     }
 }
 
+def pl_numbers_of(int m) -> int {           // how many numbers a row of this memory has
+    answer = 1
+    when m >= 0 { when pl_mems.m.shape_many > 1 { answer = pl_mems.m.shape_many } }
+    return answer
+}
+// The numbers of the path that begins at k, up to ends: into pl_idx_from and pl_idx_to, and pl.path_end is behind them. -1: they are not there.
+// pool.k.c.y.x has four, back_pool.(a * 4 + b) one
+def pl_path_end(int k, int ends) {
+    clear pl_idx_from
+    clear pl_idx_to
+    w = pl_toks.k.word
+    m = -1
+    when w >= 0 { m = pl_words.w.mem }
+    j = k + 1
+    is_bad = false
+    count r below pl_numbers_of(m) {
+        when not is_bad {
+            next_at = j + 1
+            choose {
+                when next_at >= ends or not pl_is(j, ".") { is_bad = true }
+                when pl_is(next_at, "(") {
+                    shut = pl_closing(next_at, ends)
+                    choose {
+                        when shut >= ends { is_bad = true }
+                        otherwise {
+                            add next_at to pl_idx_from
+                            add shut to pl_idx_to
+                            j = shut + 1
+                        }
+                    }
+                }
+                when pl_toks.next_at.kind == pl_name_tok or pl_toks.next_at.kind == pl_int_tok {
+                    add next_at to pl_idx_from
+                    add next_at to pl_idx_to
+                    j = j + 2
+                }
+                otherwise { is_bad = true }
+            }
+        }
+    }
+    pl.path_end = j
+    when is_bad { pl.path_end = -1 }
+}
+// The field that a line sends to: weights.k.dy.dx.matters = ... is matters. -1: none, -2: no name. pl.gives when it is not a path to a memory with many
+def pl_target_field(int si) -> int {
+    f = pl_steps.si.first
+    tn = pl_steps.si.eq
+    field = -3
+    ends = f + tn
+    w = pl_toks.f.word
+    m = -1
+    when w >= 0 { m = pl_words.w.mem }
+    when m >= 0 { when pl_mems.m.many >= 0 {
+        field = -4
+        j = f + 1
+        is_bad = false
+        count r below pl_numbers_of(m) {
+            when not is_bad {
+                next_at = j + 1
+                choose {
+                    when next_at >= ends or not pl_is(j, ".") { is_bad = true }
+                    when pl_is(next_at, "(") {
+                        shut = pl_closing(next_at, ends)
+                        choose {
+                            when shut >= ends { is_bad = true }
+                            otherwise { j = shut + 1 }
+                        }
+                    }
+                    when pl_toks.next_at.kind == pl_name_tok or pl_toks.next_at.kind == pl_int_tok { j = j + 2 }
+                    otherwise { is_bad = true }
+                }
+            }
+        }
+        field_at = j + 1
+        when not is_bad and j == ends { field = -1 }
+        when not is_bad and j + 2 == ends and pl_is(j, ".") { when pl_toks.field_at.kind == pl_name_tok {
+            field = pl_toks.field_at.word
+            when field < 0 { field = -2 }
+        } }
+    } }
+    return field
+}
+
 def pl_push(int si) {                       // a line that sends to a weight: its slot
     when pl_is_full() { pl_give() }
     s = pl_steps.si
@@ -870,9 +1017,8 @@ def pl_push(int si) {                       // a line that sends to a weight: it
     tn = s.eq
     w = s.word
     m = pl_words.w.mem
-    good = m >= 0
-    when good { good = pl_mems.m.many >= 0 and (tn == 3 or tn == 5) and pl_is(f + 1, ".") }
-    when good and tn == 5 { good = pl_is(f + 3, ".") }
+    field = pl_target_field(si)
+    good = field >= -2
     value_at = f + tn + 1
     value_many = s.many - tn - 1
     when good { good = value_many >= tn + 2 }
@@ -886,9 +1032,25 @@ def pl_push(int si) {                       // a line that sends to a weight: it
     }
     when not good { pl_give() }
     where_is = -1
-    when not pl.gives {
-        pl_ints(f + 2, 1)
-        pl_as_digits(pl.val)
+    when not pl.gives {                     // pool.k.c.y.x is ((k * 4 + c) * 10 + y) * 10 + x
+        pl_path_end(f, f + tn)
+        pl_const_val(0)
+        where_is = pl.val
+        worth = 1
+        many_numbers = count(pl_idx_from)
+        count r below many_numbers {
+            back_at = many_numbers - 1 - r
+            from = pl_idx_from.back_at
+            pl_ints(from, pl_idx_to.back_at - from + 1)
+            pl_scaled(pl.val, worth)
+            pl_added(where_is, pl.val, 1)
+            where_is = pl.val
+            when back_at < pl_mems.m.shape_many {
+                shape_at = pl_mems.m.shape_first + back_at
+                worth = worth * bl_shapes.shape_at
+            }
+        }
+        pl_as_digits(where_is)
         where_is = pl.val
         when where_is < 0 { pl_give() }
     }
@@ -919,11 +1081,8 @@ def pl_push(int si) {                       // a line that sends to a weight: it
             }
         }
         choose {
-            when pl.step < 0 { add pl_range(pl_row_i, 0, pl.many) to pl_ranges }
-            otherwise {
-                add pl_range(pl_row_q, 0, pl.many / pl.step) to pl_ranges
-                add pl_range(pl_row_m, 0, pl.step) to pl_ranges
-            }
+            when count(pl_digits) == 0 { add pl_range(pl_row_i, 0, pl.many) to pl_ranges }
+            otherwise { in order pl_digits as digit { add pl_range(digit.atom, 0, digit.size) to pl_ranges } }
         }
         pl.ranges_many = count(pl_ranges) - pl.ranges_first
         // what is sent, and what that needs
@@ -975,7 +1134,10 @@ def pl_push(int si) {                       // a line that sends to a weight: it
                 when not pl.gives {
                     pl_find_range(ba)
                     plus = plus + bt * pl.lo
-                    add pl_part(ba, bt, pl.hi - pl.lo, pl.lo) to pl_parts
+                    joins = false
+                    last_part = count(pl_parts) - 1
+                    when last_part >= parts_first { joins = pl_parts.last_part.times == bt }
+                    add pl_part(ba, bt, pl.hi - pl.lo, pl.lo, joins) to pl_parts
                 }
             }
         }
@@ -984,8 +1146,10 @@ def pl_push(int si) {                       // a line that sends to a weight: it
             j = parts_first + r
             sum = 0
             is_big = false
-            count q below parts_many - r - 1 {
-                p = j + 1 + q
+            own_end = j + 1                 // behind the parts of this digit
+            repeat until own_end >= parts_first + parts_many or not pl_parts.own_end.joins { own_end = own_end + 1 }
+            count q below parts_first + parts_many - own_end {
+                p = own_end + q
                 more_size = pl_parts.p.size - 1
                 when more_size > 0 {
                     choose {
@@ -995,15 +1159,12 @@ def pl_push(int si) {                       // a line that sends to a weight: it
                 }
                 when sum > 1000000000 { is_big = true }
             }
-            when pl_parts.j.size <= 0 or is_big or pl_parts.j.times <= sum { pl_give() }
+            when pl_parts.j.size <= 0 or is_big or pl_parts.j.times <= sum and not pl_parts.j.joins { pl_give() }
         }
         free_first = count(pl_free)
         choose {
-            when pl.step < 0 { when pl_times_of(where_is, pl_row_i) == 0 { add pl_row_i to pl_free } }
-            otherwise {
-                when pl_times_of(where_is, pl_row_q) == 0 { add pl_row_q to pl_free }
-                when pl_times_of(where_is, pl_row_m) == 0 { add pl_row_m to pl_free }
-            }
+            when count(pl_digits) == 0 { when pl_times_of(where_is, pl_row_i) == 0 { add pl_row_i to pl_free } }
+            otherwise { in order pl_digits as digit { when pl_times_of(where_is, digit.atom) == 0 { add digit.atom to pl_free } } }
         }
         count k below pl.counts_many {
             j = pl.counts_first + k
@@ -1012,9 +1173,6 @@ def pl_push(int si) {                       // a line that sends to a weight: it
             atom = pl_words.cw.atom
             when pl_times_of(where_is, atom) == 0 { add atom to pl_free }
         }
-        field = -1
-        four = f + 4
-        when tn == 5 { field = pl_toks.four.word }
         g = -1
         in order pl_groups as one at i { when g < 0 and one.mem_word == w and one.field == field { g = i } }
         when g < 0 {
@@ -1033,9 +1191,15 @@ def pl_slot_has(int z, int x) -> bool {     // does this slot send to place x? I
     answer = left >= 0
     count r below sl.parts_many {
         j = sl.parts_first + r
-        when answer {
+        when answer and not pl_parts.j.joins {
+            size = pl_parts.j.size                  // with the parts that are worth as much: y + dy goes up to the size of both, less 1
+            own_end = j + 1
+            repeat until own_end >= sl.parts_first + sl.parts_many or not pl_parts.own_end.joins {
+                size = size + pl_parts.own_end.size - 1
+                own_end = own_end + 1
+            }
             digit = left / pl_parts.j.times
-            answer = digit < pl_parts.j.size
+            answer = digit < size
             left = rest(left, pl_parts.j.times)
         }
     }
@@ -1119,10 +1283,45 @@ def pl_turn(int head) {                     // head: count i below count(first) 
     }
 }
 
+// The steps that were found, with 1 and the rows, from small to big: each has to go into the next one, and the last one is the rows.
+// Between two of them is a digit of the place, the biggest first
+def pl_find_digits() {
+    n_steps = count(pl_found_steps)
+    count r below n_steps {                 // from small to big
+        best = r
+        count q from r + 1 to n_steps - 1 { when pl_found_steps.q < pl_found_steps.best { best = q } }
+        kept_step = pl_found_steps.r
+        pl_found_steps.r = pl_found_steps.best
+        pl_found_steps.best = kept_step
+    }
+    under = 1
+    count r below n_steps {
+        when rest(pl_found_steps.r, under) != 0 or pl_found_steps.r > pl.many { pl_give() }
+        under = pl_found_steps.r
+    }
+    when rest(pl.many, under) != 0 { pl_give() }
+    when not pl.gives and pl.many > 1 {     // one row has no digits
+        count r below n_steps + 1 {         // the biggest digit first: atom 1
+            hi_at = n_steps - r
+            lo_at = hi_at - 1
+            hi = pl.many
+            when hi_at < n_steps { hi = pl_found_steps.hi_at }
+            lo = 1
+            when lo_at >= 0 { lo = pl_found_steps.lo_at }
+            add pl_digit(r + 1, lo, hi / lo) to pl_digits
+        }
+        first_digit = 0
+        when count(pl_digits) == 2 { pl.step = pl_digits.first_digit.worth }          // with two digits the rows can be turned around
+    }
+}
+
 def pl_look() {                             // everything that has to be known before anything is written
     place = pl.place
-    // i / step and rest(i, step): the place has digits
+    // i / step and rest(i, step): the place has digits. More steps are more digits, when each step goes into the next one
     pl.step = -1
+    clear pl_digits
+    clear pl_found_steps
+    has_steps = false
     count si below count(pl_steps) {
         f = pl_steps.si.first
         ends = f + pl_steps.si.many
@@ -1151,13 +1350,17 @@ def pl_look() {                             // everything that has to be known b
                     is_known = pl_vals.v.many == 0
                     n = pl_vals.v.plus
                 }
-                when not is_known or n <= 0 or pl.step >= 0 and pl.step != n { pl_give() }
-                pl.step = n
+                when not is_known or n <= 0 { pl_give() }
+                has_steps = true
+                is_new = n != 1 and n != pl.many
+                in order pl_found_steps as found_one { when found_one == n { is_new = false } }
+                when is_new and not pl.gives { add n to pl_found_steps }
+                when not pl.gives and count(pl_found_steps) > 150 { pl_give() }
             }
             k = k + 1
         }
     }
-    when not pl.gives and pl.step >= 0 { when rest(pl.many, pl.step) != 0 { pl_give() } }
+    when not pl.gives and has_steps { pl_find_digits() }
     // what sets what
     count si below count(pl_steps) {
         when pl_steps.si.kind == pl_set_kind and pl_steps.si.eq == 1 {
@@ -1218,12 +1421,8 @@ def pl_look() {                             // everything that has to be known b
                 when is_blamed {
                     pl_steps.si.is_push = true
                     pushes = pushes + 1
-                    field = -1
-                    four = pl_steps.si.first + 4
-                    when pl_steps.si.eq == 5 {
-                        field = pl_toks.four.word
-                        when field < 0 { field = -2 }
-                    }
+                    field = pl_target_field(si)
+                    when field < -2 { pl_give() }
                     add pl_sent(w, field) to pl_sents
                 }
                 when pl_steps.si.eq > 1 or wm >= 0 { pl_give() }         // something else in memory changes: that stays as it was
@@ -1428,10 +1627,82 @@ def pl_put_taken(int z, int r) {            // the place, without the digits bef
     }
     pl_put(")")
     count i below r {
-        j = pl_slots.z.parts_first + i
+        j = pl_digit_part(z, i)
         pl_put(", ")
         pl_put_number(pl_parts.j.times)
         pl_put(")")
+    }
+}
+def pl_digit_part(int z, int r) -> int {     // where digit r begins in pl_parts: parts that are worth as much are one digit
+    found = -1
+    seen = 0
+    count k below pl_slots.z.parts_many {
+        j = pl_slots.z.parts_first + k
+        when not pl_parts.j.joins {
+            when seen == r { found = j }
+            seen = seen + 1
+        }
+    }
+    return found
+}
+def pl_digits_in(int z) -> int {
+    seen = 0
+    count k below pl_slots.z.parts_many {
+        j = pl_slots.z.parts_first + k
+        when not pl_parts.j.joins { seen = seen + 1 }
+    }
+    return seen
+}
+def pl_parts_in_digit(int z, int j) -> int { // how many parts digit j has, from part j on
+    own_end = j + 1
+    repeat until own_end >= pl_slots.z.parts_first + pl_slots.z.parts_many or not pl_parts.own_end.joins { own_end = own_end + 1 }
+    return own_end - j
+}
+def pl_put_left(int z, int r, int from, int upto) {         // b_101_0_0_d2 - b_101_0_0_r3 - (dy - 1): digit r, less the parts from from to upto, not upto itself
+    pl_put_pre()
+    pl_put("_d")
+    pl_put_number(r)
+    count q below upto - from {
+        pq = from + q
+        lo = pl_parts.pq.lo
+        pl_put(" - ")
+        when lo != 0 { pl_put("(") }
+        pl_put_aname(pl_parts.pq.atom)
+        when lo > 0 {
+            pl_put(" - ")
+            pl_put_number(lo)
+            pl_put(")")
+        }
+        when lo < 0 {
+            pl_put(" + ")
+            pl_put_number(-lo)
+            pl_put(")")
+        }
+    }
+}
+def pl_put_atom_name(int z, int atom) {      // what a free atom is called: its loop, or b_101_0_0_q
+    sl = pl_slots.z
+    choose {
+        when atom >= 1000 {
+            found = -1
+            count k below sl.counts_many {
+                cj = sl.counts_first + k
+                c = pl_counts.cj
+                cw = pl_steps.c.word
+                when found < 0 and pl_words.cw.atom == atom { found = cw }
+            }
+            pl_put_word(found)
+        }
+        otherwise {
+            pl_put_pre()
+            when atom == pl_row_i { pl_put("_i") }
+            when atom == pl_row_q { pl_put("_q") }
+            when atom == pl_row_m { pl_put("_m") }
+            when atom > pl_row_m {
+                pl_put("_r")
+                pl_put_number(atom)
+            }
+        }
     }
 }
 def pl_in_slot(int from, int many, int x) -> bool {
@@ -1479,17 +1750,23 @@ def pl_write_slot(int z) {                  // 2. every place gathers what was s
     pl_put("_t where ")
     pl_put_taken(z, 0)
     pl_put(" >= 0")
-    count r below sl.parts_many {
-        j = sl.parts_first + r
+    digits_many = pl_digits_in(z)
+    count r below digits_many {
+        j = pl_digit_part(z, r)
+        size = 1
+        count q below pl_parts_in_digit(z, j) {
+            pq = j + q
+            size = size + pl_parts.pq.size - 1
+        }
         pl_put(" and ")
         pl_put_taken(z, r)
         pl_put(" / ")
         pl_put_number(pl_parts.j.times)
         pl_put(" < ")
-        pl_put_number(pl_parts.j.size)
+        pl_put_number(size)
     }
     pl_put(" and ")
-    pl_put_taken(z, sl.parts_many)
+    pl_put_taken(z, digits_many)
     pl_put(" == 0 {")
     pl_end_line()
     pl_put_pre()
@@ -1502,8 +1779,8 @@ def pl_write_slot(int z) {                  // 2. every place gathers what was s
         }
     }
     pl_end_line()
-    count r below sl.parts_many {
-        j = sl.parts_first + r
+    count r below digits_many {
+        j = pl_digit_part(z, r)
         pl_put_pre()
         pl_put("_d")
         pl_put_number(r)
@@ -1512,69 +1789,175 @@ def pl_write_slot(int z) {                  // 2. every place gathers what was s
         pl_put(" / ")
         pl_put_number(pl_parts.j.times)
         pl_end_line()
-        start = count(pl_abuf)
-        pl_begin_aname()
-        pl_put_pre()
-        pl_put("_d")
-        pl_put_number(r)
-        lo = pl_parts.j.lo
-        when lo > 0 {
-            pl_put(" + ")
-            pl_put_number(lo)
+        when pl_parts_in_digit(z, j) == 1 {
+            start = count(pl_abuf)
+            pl_begin_aname()
+            pl_put_pre()
+            pl_put("_d")
+            pl_put_number(r)
+            lo = pl_parts.j.lo
+            when lo > 0 {
+                pl_put(" + ")
+                pl_put_number(lo)
+            }
+            when lo < 0 {
+                pl_put(" - ")
+                pl_put_number(-lo)
+            }
+            pl_end_aname(pl_parts.j.atom, start)
         }
-        when lo < 0 {
-            pl_put(" - ")
-            pl_put_number(-lo)
-        }
-        pl_end_aname(pl_parts.j.atom, start)
     }
     closes = 0
     pl.ranges_first = sl.ranges_first
     pl.ranges_many = sl.ranges_many
+    // a digit of more parts, like y + dy: all but the last are counted through, in the order of the rows and loops, and the last is what is left
+    clear pl_counted
     count r below sl.free_many {
         j = sl.free_first + r
-        atom = pl_free.j
+        add pl_free.j to pl_counted
+    }
+    count k below sl.parts_many {
+        j = sl.parts_first + k
+        behind = j + 1
+        when behind < sl.parts_first + sl.parts_many { when pl_parts.behind.joins { add pl_parts.j.atom to pl_counted } }
+    }
+    count r below count(pl_counted) {       // from small to big
+        best = r
+        count q from r + 1 to count(pl_counted) - 1 { when pl_counted.q < pl_counted.best { best = q } }
+        kept_atom = pl_counted.r
+        pl_counted.r = pl_counted.best
+        pl_counted.best = kept_atom
+    }
+    in order pl_counted as atom {
         pl_find_range(atom)
         lo = pl.lo
         hi = pl.hi
         start = count(pl_abuf)
         pl_begin_aname()
-        choose {
-            when atom >= 1000 {
-                found = -1
-                count k below sl.counts_many {
-                    cj = sl.counts_first + k
-                    c = pl_counts.cj
-                    cw = pl_steps.c.word
-                    when found < 0 and pl_words.cw.atom == atom { found = cw }
-                }
-                pl_put_word(found)
-            }
-            otherwise {
-                pl_put_pre()
-                when atom == pl_row_i { pl_put("_i") }
-                when atom == pl_row_q { pl_put("_q") }
-                when atom == pl_row_m { pl_put("_m") }
-            }
-        }
+        pl_put_atom_name(z, atom)
         pl_end_aname(atom, start)
-        pl_put("count ")
-        pl_put_aname(atom)
+        bound_part = -1                     // the one before the last of a digit of more parts: it only goes as far as the last one can follow
+        count k below sl.parts_many {
+            j = sl.parts_first + k
+            behind = j + 1
+            two_behind = j + 2
+            when behind < sl.parts_first + sl.parts_many { when pl_parts.behind.joins {
+                is_end = two_behind >= sl.parts_first + sl.parts_many
+                when not is_end { is_end = not pl_parts.two_behind.joins }
+                when is_end and pl_parts.j.atom == atom { bound_part = j }
+            } }
+        }
         choose {
-            when lo == 0 {
-                pl_put(" below ")
-                pl_put_number(hi)
+            when bound_part >= 0 {
+                r = 0                           // which digit, and where it begins
+                digit_at = sl.parts_first
+                count k below bound_part - sl.parts_first + 1 {
+                    j = sl.parts_first + k
+                    when not pl_parts.j.joins and k > 0 {
+                        r = r + 1
+                        digit_at = j
+                    }
+                    when not pl_parts.j.joins and k == 0 { digit_at = j }
+                }
+                last_at = bound_part + 1
+                count h below 2 {
+                    pl_put_pre()
+                    when h == 0 { pl_put("_l") }
+                    when h == 1 { pl_put("_h") }
+                    pl_put_number(r)
+                    pl_put(" = ")
+                    pl_put_left(z, r, digit_at, bound_part)
+                    when h == 0 {
+                        pl_put(" - ")
+                        pl_put_number(pl_parts.last_at.size - 1)
+                    }
+                    pl_end_line()
+                    pl_put("when ")
+                    pl_put_pre()
+                    when h == 0 { pl_put("_l") }
+                    when h == 1 { pl_put("_h") }
+                    pl_put_number(r)
+                    when h == 0 { pl_put(" < 0 { ") }
+                    when h == 1 {
+                        pl_put(" > ")
+                        pl_put_number(hi - lo - 1)
+                        pl_put(" { ")
+                    }
+                    pl_put_pre()
+                    when h == 0 { pl_put("_l") }
+                    when h == 1 { pl_put("_h") }
+                    pl_put_number(r)
+                    pl_put(" = ")
+                    when h == 0 { pl_put_number(0) }
+                    when h == 1 { pl_put_number(hi - lo - 1) }
+                    pl_put(" }")
+                    pl_end_line()
+                }
+                pl_put("count ")
+                pl_put_aname(atom)
+                count h below 2 {
+                    when h == 0 { pl_put(" from ") }
+                    when h == 1 { pl_put(" to ") }
+                    pl_put_pre()
+                    when h == 0 { pl_put("_l") }
+                    when h == 1 { pl_put("_h") }
+                    pl_put_number(r)
+                    when lo > 0 {
+                        pl_put(" + ")
+                        pl_put_number(lo)
+                    }
+                    when lo < 0 {
+                        pl_put(" - ")
+                        pl_put_number(-lo)
+                    }
+                }
             }
             otherwise {
-                pl_put(" from ")
-                pl_put_number(lo)
-                pl_put(" to ")
-                pl_put_number(hi - 1)
+                pl_put("count ")
+                pl_put_aname(atom)
+                choose {
+                    when lo == 0 {
+                        pl_put(" below ")
+                        pl_put_number(hi)
+                    }
+                    otherwise {
+                        pl_put(" from ")
+                        pl_put_number(lo)
+                        pl_put(" to ")
+                        pl_put_number(hi - 1)
+                    }
+                }
             }
         }
         pl_put(" {")
         pl_end_line()
         closes = closes + 1
+    }
+    count r below digits_many {             // the last part of such a digit: what is left
+        j = pl_digit_part(z, r)
+        many_parts = pl_parts_in_digit(z, j)
+        when many_parts > 1 {
+            last_at = j + many_parts - 1
+            start = count(pl_abuf)
+            pl_begin_aname()
+            pl_put_pre()
+            pl_put("_g")
+            pl_put_number(r)
+            pl_end_aname(pl_parts.last_at.atom, start)
+            pl_put_aname(pl_parts.last_at.atom)
+            pl_put(" = ")
+            pl_put_left(z, r, j, last_at)
+            lo = pl_parts.last_at.lo
+            when lo > 0 {
+                pl_put(" + ")
+                pl_put_number(lo)
+            }
+            when lo < 0 {
+                pl_put(" - ")
+                pl_put_number(-lo)
+            }
+            pl_end_line()
+        }
     }
     count k below sl.counts_many {
         cj = sl.counts_first + k
@@ -1588,7 +1971,7 @@ def pl_write_slot(int z) {                  // 2. every place gathers what was s
         }
     }
     choose {
-        when pl.step < 0 {
+        when count(pl_digits) == 0 {
             when not pl_aname_is(pl_row_i, pl.place) {
                 pl_put_word(pl.place)
                 pl_put(" = ")
@@ -1599,11 +1982,14 @@ def pl_write_slot(int z) {                  // 2. every place gathers what was s
         otherwise {
             pl_put_word(pl.place)
             pl_put(" = ")
-            pl_put_aname(pl_row_q)
-            pl_put(" * ")
-            pl_put_number(pl.step)
-            pl_put(" + ")
-            pl_put_aname(pl_row_m)
+            in order pl_digits as digit at r {
+                when r > 0 { pl_put(" + ") }
+                pl_put_aname(digit.atom)
+                when digit.worth != 1 {
+                    pl_put(" * ")
+                    pl_put_number(digit.worth)
+                }
+            }
             pl_end_line()
         }
     }
@@ -1962,7 +2348,7 @@ def pl_back_line(int k) {                   // "    back_weights = 120 float", o
     when good {
         letters_at = count(pl_letters)
         add part(unfolded, name_at, name_size) to pl_letters
-        add pl_mem(letters_at, name_size, many, true, false, true) to pl_mems
+        add pl_mem(letters_at, name_size, many, true, false, true, 0, 0) to pl_mems
     }
 }
 
@@ -1977,7 +2363,7 @@ def pl_ready() {                            // the memories, constants and files
         when m.many.length > 0 { many = pl_number_of_token(m.many) }
         is_blamed = false
         in order bl_keys as key { when bl_same(key.to_memory, m.name) { is_blamed = true } }
-        add pl_mem(letters_at, m.name.length, many, bl_is(m.kind, "float"), m.on_gpu, is_blamed) to pl_mems
+        add pl_mem(letters_at, m.name.length, many, bl_is(m.kind, "float"), m.on_gpu, is_blamed, m.shape_first, m.shape_many) to pl_mems
     }
     in order bl_consts as c { when c.is_number and bl_same(c.home, blamer.home) {
         letters_at = count(pl_letters)

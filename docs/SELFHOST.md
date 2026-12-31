@@ -5,6 +5,7 @@
 ```
 sh selfhost/build.sh                 needs only a C compiler. No Python
 sh selfhost/build.sh a.plexi a        compiles a program
+sh selfhost/build.sh examples/lab lab    a folder, with the packages it uses and their C. More pairs: more programs with one compiler
 ./plexi selfhost                  the same on the slow machine, vm.py
 sh selfhost/from_wasm.sh             the full circle: WebAssembly runs the slow machine, that runs the compiler, that makes a real program
 ```
@@ -53,6 +54,7 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 | `selfhost/run.plexi` | the slow machine | about 1,080 |
 | `selfhost/runtime.h` | the only C that a person wrote: one small function for each step | 304 |
 | `selfhost/window.h` | for the two games without a package for their window: how `controls` and `boxes` get in and out | 50 |
+| `selfhost/outside.c` | what `host/outside.h` promises the C of a package, for a program that is not a game | 6 |
 | `selfhost/host.js` | the outside world for WebAssembly | 59 |
 | `selfhost/seed/` | what Plexi made of itself: as C, as WebAssembly and in the middle. A new computer begins with this | |
 
@@ -87,7 +89,18 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 - As WebAssembly, in the jsc of this Mac, the same sorting takes 5.4 ms, and the way to the beer 4.1. So that is two to three times slower than C.
   It was four times slower at first. Two things did that: a question before each read was a call of a function, and so was every division. Dividing by 8 is a shift now, that rounds down just like Plexi.
 
+- **Whole programs without Python** (31 December). `selfhost/build.sh FOLDER PROGRAM` finds the packages the way `python/compiler/__init__.py` does (the program's own
+  `packages/` first), puts them in, and builds what `package.toml` says is their C (`[outside.NAME]`: `silent` when nobody looks, `mac` on a Mac, else `code` and `needs`).
+  Our own compiler writes `program_outside.h` for that C: the layouts that go out whole and what each function looks like, as `outside_header` of Python does.
+  A program with an `update` is a game and gets `host/game.c`, with our window (`host/sdl.c`) or the one of its package (`host/plain.c`); `PLEXI_SILENT=1` without window or sound.
+  `examples/lab`, `odds`, `filters`, `raft`, `survey`, `motion`, `gates`, `curb`, `given`, `guesses`, `tictactoe` and `chip` (Core ML) say the same as with Python, and write the
+  same files; `cellar` (raylib), `crates` and `pong` give the same checksum after 300 frames. All cores are there: an `each` that can be split goes to `python/compiler/threads.c` (lab: 5 cores busy).
+  `./plexi test selfhost SelfHost.test_examples_alone`.
+
 ## What it cannot do yet
+
+- Memory `on gpu` goes to the cores in a program of `build.sh`: the GPU is only there with SPIR-V and Vulkan (`build_game`), not Metal. So `examples/chip` is right but slower (9 ms against 1.6).
+- `build.sh` is a shell script, and the package files it finds are read by `sed` and `awk`: a name with a space in it, or a `package.toml` with a list over more lines, it does not know.
 
 - `named by` has a table only for memory of the same file, and only where memory may change: not inside `each`, not in a function that gives something back, and not for `remove`. There it still looks at everyone. `near by` has its squares only inside `each`, also for memory of the same file.
 - `save everything` makes a file that both can read, but this one only loads a file of exactly the same program. Python also takes one where fields were added or are gone.

@@ -22,7 +22,9 @@ from dataclasses import dataclass
 from .errors import CompileError
 from .lexer import Token, in_place_of, lex
 
-SMOOTH = {"float": 1, "vec3": 3, "vec4": 4}
+SMOOTH = {"float": 1, "double": 1, "vec3": 3, "vec4": 4}
+FLOATY = ("float", "vec3", "vec4")    # of two functions with one name, the one of these has the slope
+ONE = ("float", "double")           # one number, so one slope
 CUTS = {"as_int", "as_float", "as_byte", "as_bits", "from_bits", "luck", "rest", "bit", "shifted", "both_bits", "different_bits", "count", "sum", "part"}      # a small change does nothing here
 NO_NUMBER = {"<", "<=", ">", ">=", "==", "!=", "and", "or", "not", "has"}
 
@@ -78,10 +80,10 @@ def functions_of(file, tokens, known):
                     break
                 closes += 1
             key = file, str(tokens[at + 1].text)
-            smooth = returns in SMOOTH or any(kind in SMOOTH for _, kind, _ in params)
+            smooth = returns in FLOATY or any(kind in FLOATY for _, kind, _ in params)
             if key in known and not smooth:
-                continue                            # log of a double, next to log of a float: only one of them has a slope
-            twice = key in known and (known[key].returns in SMOOTH or any(kind in SMOOTH for _, kind, _ in known[key].params))
+                continue                            # log of a double, next to log of a float: the float one keeps the slope
+            twice = key in known and (known[key].returns in FLOATY or any(kind in FLOATY for _, kind, _ in known[key].params))
             known[key] = Known(tokens, at, opens, closes, params, returns, twice)
 
 
@@ -146,13 +148,17 @@ class Slopes:
                 raise CompileError(token.line, f"there is more than one function called '{token.text}', so it is not clear which slope that is")
             name = str(token.text)
             can = [p for p, kind, is_many in f.params if kind in SMOOTH and not is_many]
+            ones = [p for p, kind, is_many in f.params if kind in ONE and is_many]          # f'ys(ys, k): by ys.k, the one that is given last
+            if len(by) > 1 and any(word is not None and word.text in ones for word in by):
+                raise CompileError(token.line, "a slope by one of many goes alone: cost'ys(ys, k)")
+            can_named = can + ones
             for word in by:
                 if word is None and len(can) != 1:
-                    raise CompileError(token.line, f"'{token.text}' has no float, vec3 or vec4 that can change" if not can else
+                    raise CompileError(token.line, f"'{token.text}' has no float, double, vec3 or vec4 that can change" if not can else
                                        f"the slope by which one? {' or '.join(f'''{token.text}'{p}(...)''' for p in can)}")
-                if word is not None and word.text not in can:
-                    raise CompileError(word.line, f"'{token.text}' has no float, vec3 or vec4 called '{word.text}'")
-                param = can[0] if word is None else next(p for p in can if p == word.text)
+                if word is not None and word.text not in can_named:
+                    raise CompileError(word.line, f"'{token.text}' has no float, double, vec3 or vec4 called '{word.text}'")
+                param = can[0] if word is None else next(p for p in can_named if p == word.text)
                 if word is not None:
                     self.same.append((word.text, param))
                 self.waiting.append((home, name, str(param), token.line))
@@ -168,18 +174,18 @@ class Slopes:
 
     def make_slope(self, file, name, by, line):
         f = self.known[file, name]
-        kind = next(k for p, k, _ in f.params if p == by)
+        kind, is_one_of_many = next((k, m) for p, k, m in f.params if p == by)
         if f.returns not in SMOOTH:
-            raise CompileError(line, f"'{name}' says {f.returns or 'nothing'}, and only a float, vec3 or vec4 has a slope")
-        if kind != "float" and f.returns != "float":
+            raise CompileError(line, f"'{name}' says {f.returns or 'nothing'}, and only a float, double, vec3 or vec4 has a slope")
+        if kind not in ONE and f.returns not in ONE:
             raise CompileError(line, f"'{name}' makes a {f.returns} of a {kind}. That would be a slope for each of both, so ask for one float at a time")
         self.waiting.insert(0, (file, name, (by,), line))
-        given = ", ".join(f"{'many ' * is_many}{k} {p}" for p, k, is_many in f.params)
+        given = ", ".join([f"{'many ' * is_many}{k} {p}" for p, k, is_many in f.params] + ["int slope_by_one"] * is_one_of_many)
         names = ", ".join(p for p, _, _ in f.params)
         calls = [f"rated_{name}_{self.mask(f, (by,))}({names}, {way})" for way in
-                 (["1"] if kind == "float" else [f"{kind}({', '.join(str(int(i == k)) for k in range(SMOOTH[kind]))})" for i in range(SMOOTH[kind])])]
-        answer = calls[0] if kind == "float" else f"{kind}({', '.join(calls)})"
-        self.add(file, said(f"\ndef slope_of_{name}_by_{by}({given}) -> {f.returns if kind == 'float' else kind} {{ return {answer} }}\n", f.tokens[f.begins].line))
+                 (["slope_by_one"] if is_one_of_many else ["1"] if kind in ONE else [f"{kind}({', '.join(str(int(i == k)) for k in range(SMOOTH[kind]))})" for i in range(SMOOTH[kind])])]
+        answer = calls[0] if kind in ONE else f"{kind}({', '.join(calls)})"
+        self.add(file, said(f"\ndef slope_of_{name}_by_{by}({given}) -> {f.returns if kind in ONE else kind} {{ return {answer} }}\n", f.tokens[f.begins].line))
 
     def mask(self, f, moving):
         return "".join(str(int(p in moving)) for p, _, _ in f.params)
@@ -194,6 +200,7 @@ class Slopes:
         self.taken = {str(t.text) for t in inside if is_name(t)}
         self.partner = {}                       # variable: how fast it changes
         self.moving = set(moving)
+        self.one_of = {p: k for p, k, is_many in f.params if p in moving and is_many}       # a slope by one of many: its partner says which one
         lines = list(self.lines(f.tokens, f.opens + 1, f.closes))
         size = -1
         while size != len(self.moving):         # a loop can bring it back to an earlier line
@@ -201,7 +208,7 @@ class Slopes:
             for begins, value, ends in lines:
                 if f.tokens[begins].text != "return" and self.moves(f.tokens, value, ends):
                     self.moving.add(str(f.tokens[begins].text))
-        given = ", ".join([f"{'many ' * is_many}{k} {p}" for p, k, is_many in f.params] + [f"{k} {self.slope_of(p)}" for p, k, _ in f.params if p in moving])
+        given = ", ".join([f"{'many ' * is_many}{k} {p}" for p, k, is_many in f.params] + [f"{'int' if is_many else k} {self.slope_of(p)}" for p, k, is_many in f.params if p in moving])
         out = said(f"\ndef rated_{name}_{self.mask(f, moving)}({given}) -> {f.returns} {{\n", f.tokens[f.begins].line)
         for p, _, _ in f.params:
             if p in self.moving and p not in moving:                # it changes later on, in the function
@@ -345,6 +352,8 @@ class Slopes:
             k += 2
         if k + 1 < b and is_symbol(tokens[k + 1], "("):
             return self.derived_call(tokens, a, k, b, s)
+        if str(tokens[a].text) in self.one_of and b > a + 2:                    # ys.k: 1 if k is the one, or else 0
+            return s(f"as_{self.one_of[str(tokens[a].text)]}(as_int((") + tokens[a + 2:b] + s(f") == {self.slope_of(str(tokens[a].text))}))")
         return s(self.slope_of(str(tokens[a].text))) + tokens[a + 1:b]          # speed.x
 
     def derived_call(self, tokens, a, name, b, s):

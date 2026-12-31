@@ -1,0 +1,259 @@
+// The MATLAB side of Plexi: tables of doubles, things that change, where a cost is lowest, and heat on a plate. Each part against an answer that is known.
+//
+//     ./plexi run examples/workshop
+//
+// 1. Hilbert tables: 1 / (r + c + 1). Famous for how badly they solve: each size more loses more than one digit. A x = b with x all 1, by lu and by qr.
+//    And the eigenvalues of the table with 2 on the slope and -1 next to it, which a book knows: 2 - 2 cos(k pi / (n + 1)).
+// 2. Van der Pol with 1000: a swing that jumps and then creeps. rk45 needs tiny steps all the way, stiff() takes long ones. One swing takes about 1614 seconds
+//    (in a book: (3 - 2 log 2) 1000, and a bit). The Jacobian comes from the compiler: vdp'y(y, t, i, j).
+// 3. Rosenbrock's valley: lowest at (1, 1), and the way there is a long bent ditch. Downhill, L-BFGS and Nelder and Mead, from (-1.2, 1).
+// 4. Heat on a square plate with cold edges, 31 by 31 cells. It begins as sin(pi x) sin(pi y), and then that shape stays and fades with e^(-2 pi^2 t).
+//    Each cell is an each. Explicit: each step of now, but they must be short. Implicit: each step solves where it will be, with conjugate gradients,
+//    and steps 10 times longer are fine. heat.svg: the middle of the plate, both ways and the book. Conjugate gradients needs only one round here,
+//    because the plate begins in one of its own shapes, and that one stays a shape (an eigenvector) of each step too.
+
+use page
+use chart
+use linear
+use ode
+use lowest
+use maths
+
+constant side = 31                          // cells along one side of the plate
+constant cells = 961
+
+memory {
+    hilbert  = 16384 double
+    ones     = 128 double
+    wants    = 128 double
+    springs  = 16384 double
+    first    = 2 double
+    strength = double
+
+    plate    = 961 double
+    next     = 961 double
+    share    = double                       // dt / h^2: how much of the difference to its neighbours a cell takes in one step
+    times    = room for 101 float
+    exact    = room for 101 float
+    explicit = room for 101 float
+    implicit = room for 101 float
+}
+
+def pi() -> double { return 4.0 * maths.atan(as_double(1)) }
+
+def show(text name, double x, int digits) {
+    page.words(name)
+    page.precise(x, digits, 60)
+    page.next()
+}
+
+// 1
+def hilbert_of(int n) {
+    each hilbert as x at i {
+        x = as_double(0)
+        when i < n * n { x = as_double(1) / as_double(i / n + rest(i, n) + 1) }
+    }
+    each ones as x { x = as_double(1) }
+    each wants as x at i {
+        x = as_double(0)
+        when i < n { x = row_sum(i, n) }
+    }
+}
+def row_sum(int r, int n) -> double {
+    total = as_double(0)
+    count c below n { total = total + hilbert.(r * n + c) }
+    return total
+}
+def worst(int n) -> double {
+    out = as_double(0)
+    count i below n {
+        off = linear.answer.i - 1.0
+        when off < 0 { off = -off }
+        when off > out { out = off }
+    }
+    return out
+}
+
+// 2
+def vdp(many double y, double t, int i) -> double {
+    out = y.1
+    when i == 1 { out = strength * (1.0 - y.0 * y.0) * y.1 - y.0 }
+    return out
+}
+
+// The time between the first and the second time it goes through 0 downward: one whole swing
+def one_swing() -> double {
+    found = 0
+    t1 = as_double(0)
+    t2 = as_double(0)
+    count k from 1 to count(ode.times) - 1 {
+        a = ode.seen.(2 * k - 2)
+        b = ode.seen.(2 * k)
+        when a > 0 and b <= 0 {
+            found = found + 1
+            at = ode.times.(k - 1) + (ode.times.k - ode.times.(k - 1)) * a / (a - b)
+            when found == 1 { t1 = at }
+            when found == 2 { t2 = at }
+        }
+    }
+    return t2 - t1
+}
+
+// 3
+def rosenbrock(many double x) -> double { return (1.0 - x.0) * (1.0 - x.0) + 100.0 * (x.1 - x.0 * x.0) * (x.1 - x.0 * x.0) }
+
+def found(text name) {
+    page.words(name)
+    page.precise(lowest.x.0, 9, 34)
+    page.precise(lowest.x.1, 9, 48)
+    page.whole(lowest.rounds, 56)
+    page.whole(lowest.costs, 64)
+    page.next()
+}
+
+// 4. The cells around this one, minus four times itself. Outside the plate it is 0
+def around(many double u, int i) -> double {
+    row = i / side
+    column = rest(i, side)
+    total = as_double(0) - 4.0 * u.i
+    when column > 0 { total = total + u.(i - 1) }
+    when column < side - 1 { total = total + u.(i + 1) }
+    when row > 0 { total = total + u.(i - side) }
+    when row < side - 1 { total = total + u.(i + side) }
+    return total
+}
+
+// What (1 - r times around) makes of u: where the plate will be, as the step that solves sees it
+def implicit_times(many double u, int i) -> double { return u.i - share * around(u, i) }
+
+def begin_plate() {
+    h = as_double(1) / as_double(side + 1)
+    each plate as u at i { u = maths.sin(pi() * h * as_double(rest(i, side) + 1)) * maths.sin(pi() * h * as_double(i / side + 1)) }
+}
+
+def middle() -> float { return as_float(plate.(cells / 2)) }
+
+def start() {
+    page.words("1. Hilbert, x all 1                worst of lu        worst of qr")
+    page.next()
+    count k below 5 {
+        n = 4 + 2 * k
+        hilbert_of(n)
+        linear.lu(hilbert, n)
+        linear.solve(wants)
+        by_lu = worst(n)
+        linear.least(hilbert, wants, n, n)
+        page.words("   n =")
+        page.whole(n, 9)
+        page.precise(by_lu, 12, 50)
+        page.precise(worst(n), 12, 68)
+        page.next()
+    }
+    hilbert_of(4)
+    linear.lu(hilbert, 4)
+    show("   det of n = 4, 1/6048000 =", linear.determinant() * 6048000.0, 12)
+    count i below 400 { springs.i = as_double(0) }
+    count i below 20 {
+        springs.(i * 20 + i) = as_double(2)
+        when i > 0 { springs.(i * 20 + i - 1) = as_double(-1) }
+        when i < 19 { springs.(i * 20 + i + 1) = as_double(-1) }
+    }
+    linear.eigen(springs, 20)
+    show("   smallest eigenvalue of 20:", linear.values.0, 15)
+    show("   and the book: 2 - 2 cos(pi / 21)", 2.0 - 2.0 * maths.cos(pi() / 21.0), 15)
+    page.next()
+
+    page.words("2. Van der Pol")
+    page.next()
+    strength = as_double(1)
+    first.0 = as_double(2)
+    first.1 = as_double(0)
+    ode.begin(first, as_double(0))
+    ode.rk4(vdp, 0.001, 20000)
+    by_rk4 = ode.y.0
+    ode.begin(first, as_double(0))
+    ode.rk45(vdp, as_double(20), 0.0000000001)
+    page.words("   with 1, after 20 s: rk4 and rk45 apart, rk45 steps")
+    page.precise(by_rk4 - ode.y.0, 12, 70)
+    page.whole(ode.steps, 76)
+    page.next()
+    page.words("   with 1000, for 3000 s")
+    page.next()
+    strength = as_double(1000)
+    ode.begin(first, as_double(0))
+    ode.stiff(vdp, as_double(3000), 0.00000001)
+    page.words("   stiff: steps, too far off")
+    page.whole(ode.steps, 50)
+    page.whole(ode.rejected, 60)
+    page.next()
+    show("   one swing, s", one_swing(), 2)
+    ode.begin(first, as_double(0))
+    ode.rk45(vdp, as_double(30), 0.000001)
+    page.words("   rk45 for only 30 s: steps, too far off")
+    page.whole(ode.steps, 50)
+    page.whole(ode.rejected, 60)
+    page.next()
+    page.next()
+
+    page.words("3. Rosenbrock, from (-1.2, 1)          x               y  rounds  costs")
+    page.next()
+    first.0 = as_double(-1.2)
+    first.1 = as_double(1)
+    lowest.begin(first)
+    lowest.descent(rosenbrock, 0.000001, 100000)
+    found("   downhill")
+    lowest.begin(first)
+    lowest.lbfgs(rosenbrock, 0.000001, 1000)
+    found("   L-BFGS")
+    lowest.begin(first)
+    lowest.simplex(rosenbrock, 0.1, 0.0000000001, 10000)
+    found("   Nelder and Mead")
+    page.next()
+
+    page.words("4. Heat on a plate, 31 by 31, the middle after 0.1 s")
+    page.next()
+    h = as_double(1) / as_double(side + 1)
+    short = as_double(1) / 10000.0          // explicit needs dt / h^2 below 1/4: here it is 0.1
+    long = short * 10.0
+    begin_plate()
+    add 0 to times
+    add 1 to exact
+    add 1 to explicit
+    share = short / (h * h)
+    count k below 100 {
+        count j below 10 {
+            each next as u at i { u = plate.i + share * around(plate, i) }
+            each plate as u at i { u = next.i }
+        }
+        t = long * as_double(k + 1)
+        add as_float(t) to times
+        add as_float(maths.exp(-2.0 * pi() * pi() * t)) to exact
+        add middle() to explicit
+    }
+    by_now = plate.(cells / 2)
+    begin_plate()
+    add 1 to implicit
+    share = long / (h * h)
+    rounds = 0
+    count k below 100 {
+        each next as u at i { u = plate.i }
+        linear.conjugate(implicit_times, next, next, cells, 0.0000000001, 1000)
+        rounds = rounds + linear.rounds
+        each plate as u at i { u = linear.found.i }
+        add middle() to implicit
+    }
+    t = long * 100.0
+    show("   the book, e^(-2 pi^2 t)", maths.exp(-2.0 * pi() * pi() * t), 6)
+    show("   explicit, 1000 steps", by_now, 6)
+    show("   implicit, 100 steps", plate.(cells / 2), 6)
+    page.words("   conjugate gradients: rounds in each step")
+    page.whole(rounds / 100, 60)
+    page.next()
+
+    chart.begin("Heat in the middle of a plate", "seconds", "heat")
+    chart.line("the book", times, exact)
+    chart.line("explicit, 1000 steps", times, explicit)
+    chart.line("implicit, 100 steps", times, implicit)
+    chart.keep("heat.svg")
+    page.show()
+}

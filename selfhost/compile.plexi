@@ -807,7 +807,8 @@ def file_called(int start, int length) -> int {
 // sin, exp and the others of packages/maths, that need no maths. in front
 def is_maths_name() -> bool {
     return is_here("sin") or is_here("cos") or is_here("tan") or is_here("asin") or is_here("acos") or is_here("atan") or is_here("atan2") or is_here("exp") or
-        is_here("log") or is_here("log2") or is_here("log10") or is_here("pow") or is_here("sinh") or is_here("cosh") or is_here("tanh")
+        is_here("log") or is_here("log2") or is_here("log10") or is_here("pow") or is_here("sinh") or is_here("cosh") or is_here("tanh") or
+        is_here("erf")
 }
 
 def maths_file() -> int {
@@ -2536,7 +2537,8 @@ def do_given(int given) {
                 when values.v.form == in_source { fit(v, type_double) }
                 when type == type_int { wide_step("dint", 1, 2, type_double) }
                 when type == type_float { wide_step("dfloat", 1, 2, type_double) }
-                otherwise { wrong("as_double wants one int, float or int64") }
+                when type == type_double { }            // itself, so a program may not know which it has
+                otherwise { wrong("as_double wants one int, float, int64 or double") }
             }
         }
         when given == 9 {                       // below 0 there is none, and a shift of 0 stays 0
@@ -6366,6 +6368,110 @@ def number_of_constant(int c) -> int {
     return number
 }
 
+// constant pictures.most_dots = 1920 * 1080 in main: words in, words out, before anything else. The number of that constant in its own file
+// becomes this one, also where it says how big a memory is, and the line goes. Only main can, and only for a constant that is a plain whole
+// number. python/compiler/sizes.py (settings_from_main) does the same
+def is_setting_at(int k) -> bool {
+    before = k - 1
+    is_alone = k == 0
+    when k > 0 { is_alone = tokens.before.kind == kind_newline }
+    return is_alone and is_token(k, "constant") and k + 4 < count(tokens) and is_token(k + 2, ".")
+}
+
+def set_from_main() {
+    s_in_main = true
+    s_k = 0
+    repeat until s_k >= count(tokens) or count(bad_shape) > 0 {
+        when gv_is_file_mark(s_k) { s_in_main = false }
+        when is_setting_at(s_k) {
+            choose {
+                when s_in_main { set_one(s_k) }
+                otherwise { bad("only main can set a constant of another file", tokens.s_k.line) }
+            }
+        }
+        s_k = s_k + 1
+    }
+}
+
+// The setting at k: the constant gets its number, and the words of the line go, all but the end of the line
+def set_one(int k) {
+    line = tokens.k.line
+    s_other = k + 1
+    s_name = k + 3
+    when not is_name_token(s_other) or not is_name_token(s_name) or not is_token(k + 4, "=") { bad("main sets a constant of another file like this: constant pictures.most_dots = 1920 * 1080", line) }
+    s_at = k + 5
+    total = 0
+    term = 1
+    sign = 1
+    more = true
+    repeat until not more or count(bad_shape) > 0 {
+        choose {
+            when s_at >= count(tokens) { bad("a constant of another file is set to whole numbers with * + and -, like 1920 * 1080", line) }
+            when tokens.s_at.kind != kind_int { bad("a constant of another file is set to whole numbers with * + and -, like 1920 * 1080", line) }
+            when is_too_big(s_at) { bad("this does not fit in an int", line) }
+            otherwise {
+                value = digits_from(tokens.s_at.start, tokens.s_at.length)
+                when value > 0 and term > 2147483647 / value { bad("this does not fit in an int", line) }
+                term = term * value
+                s_at = s_at + 1
+                choose {
+                    when is_token(s_at, "*") { s_at = s_at + 1 }
+                    otherwise {
+                        when sign == 1 and total > 2147483647 - term { bad("this does not fit in an int", line) }
+                        when sign == -1 and total < term - 2147483647 { bad("this does not fit in an int", line) }
+                        total = total + sign * term
+                        term = 1
+                        choose {
+                            when is_token(s_at, "+") {
+                                sign = 1
+                                s_at = s_at + 1
+                            }
+                            when is_token(s_at, "-") {
+                                sign = -1
+                                s_at = s_at + 1
+                            }
+                            otherwise {
+                                more = false
+                                when tokens.s_at.kind != kind_newline and tokens.s_at.kind != kind_end { bad("a constant of another file is set to whole numbers with * + and -, like 1920 * 1080", line) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    when total < 0 { bad("a constant of another file is set to a whole number of 0 or more", line) }
+    s_file = -1
+    in order tokens as one at i { when s_file < 0 and gv_is_file_mark(i) { when same_word(i + 1, s_other) { s_file = i + 1 } } }
+    when s_file < 0 or is_token(s_other, "main") { bad("there is no file with this name, with a constant to set", line) }
+    s_found = -1
+    s_j = s_file + 1
+    repeat until s_j + 4 >= count(tokens) or count(bad_shape) > 0 or gv_is_file_mark(s_j) {
+        before = s_j - 1
+        when tokens.before.kind == kind_newline and tokens.s_j.kind == kind_keyword and is_token(s_j, "constant") {
+            v = s_j + 3
+            e = s_j + 4
+            when same_word(s_j + 1, s_name) and is_token(s_j + 2, "=") and tokens.v.kind == kind_int and (tokens.e.kind == kind_newline or tokens.e.kind == kind_end) { s_found = v }
+        }
+        s_j = s_j + 1
+    }
+    when s_found < 0 { bad("that file has no constant of this name that is a plain whole number, so main cannot set it", line) }
+    when count(bad_shape) == 0 {
+        tokens.s_found.start = count(source)
+        add_digits(total)
+        tokens.s_found.length = count(source) - tokens.s_found.start
+        gone = s_at - k                 // the newline stays
+        count i from k to count(tokens) - gone - 1 {
+            j = i + gone
+            tokens.i.kind = tokens.j.kind
+            tokens.i.start = tokens.j.start
+            tokens.i.length = tokens.j.length
+            tokens.i.line = tokens.j.line
+        }
+        count i below gone { take last of tokens as left_over { } }
+    }
+}
+
 // cells = most * games cell, room for longest + 1 float, room for model.size float: whole numbers and int constants, with * + and -, and * goes first.
 // The name is the file's own constant, or else the only one there is. What it comes to is in my.size, and my.at is behind it. python/compiler/sizes.py does the same.
 def read_size() {
@@ -6448,6 +6554,7 @@ def read_group() {
     many_length = tokens.many.length
     when not is_single {
         read_size()
+        when my.size == 0 and count(complaint) == 0 { wrong("the count must be at least 1") }
         when not is_plain {             // cells = most * games cell: the number it is, behind the source
             many_start = count(source)
             add_digits(my.size)
@@ -6989,6 +7096,122 @@ def read_outside() {
     forward()
 }
 
+// For the C of a package: what is outside, the way C says it, and the layouts that go there whole. A program that build.sh makes needs it,
+// because there is no Python to write it. python/compiler/emit_c.py outside_header writes the same, for each library
+memory {
+    c_wanted  = 1000 bool                   // a layout that the C of a package has to know
+    c_written = 1000 bool
+}
+
+def say_c_type(int type, bool is_kept) {
+    choose {
+        when type == type_int { say("int32_t") }
+        when type == type_float { say("float") }
+        when type == type_bool and is_kept { say("int32_t") }         // in memory a yes or no is as wide as an int
+        when type == type_bool { say("bool") }
+        when type == type_byte { say("uint8_t") }
+        when type == type_text { say("const char *") }
+        when type == type_double { say("double") }
+        when type == type_int64 { say("int64_t") }
+        when type == type_none { say("void") }
+        otherwise { say_type(type) }
+    }
+}
+
+def write_outside_header() {
+    clear out
+    has_outside = false
+    in order functions as one where one.is_outside { has_outside = true }
+    when has_outside {
+        say("/* Made by our own compiler from what the source says is outside. */")
+        add newline to out
+        say("#pragma once")
+        add newline to out
+        say("#include <stdbool.h>")
+        add newline to out
+        say("#include <stdint.h>")
+        add newline to out
+        count i below count(shapes) {
+            c_wanted.i = i < 3
+            c_written.i = false
+        }
+        in order functions as one where one.is_outside {
+            count k below one.params {
+                p = one.first + k
+                kind = params.p.type
+                when params.p.is_many and kind >= first_shape {
+                    s = kind - first_shape
+                    c_wanted.s = true
+                }
+            }
+        }
+        count round below 40 {                      // a layout can have others inside
+            count i below count(shapes) {
+                when c_wanted.i {
+                    count k below shapes.i.fields {
+                        f = shapes.i.first + k
+                        kind = fields.f.type
+                        when kind >= first_shape {
+                            s = kind - first_shape
+                            c_wanted.s = true
+                        }
+                    }
+                }
+            }
+        }
+        count round below 40 {                      // the ones inside first
+            count i below count(shapes) {
+                when c_wanted.i and not c_written.i and i != 3 and i != 4 {
+                    ready = true
+                    count k below shapes.i.fields {
+                        f = shapes.i.first + k
+                        kind = fields.f.type
+                        when kind >= first_shape {
+                            s = kind - first_shape
+                            when not c_written.s and s != 3 and s != 4 { ready = false }
+                        }
+                    }
+                    when ready {
+                        say("typedef struct { ")
+                        count k below shapes.i.fields {
+                            f = shapes.i.first + k
+                            say_c_type(fields.f.type, true)
+                            say(" ")
+                            say_part(fields.f.start, fields.f.length)
+                            say("; ")
+                        }
+                        say("} ")
+                        say_part(shapes.i.start, shapes.i.length)
+                        say(";")
+                        add newline to out
+                        c_written.i = true
+                    }
+                }
+            }
+        }
+        in order functions as one where one.is_outside {
+            say_c_type(one.returns, false)
+            say(" ")
+            say_part(one.start, one.length)
+            say("(")
+            count k below one.params {
+                p = one.first + k
+                when k > 0 { say(", ") }
+                when params.p.is_many {
+                    say("const ")
+                    say_c_type(params.p.type, true)
+                    say(" *, int32_t")
+                }
+                when not params.p.is_many { say_c_type(params.p.type, false) }
+            }
+            when one.params == 0 { say("void") }
+            say(");")
+            add newline to out
+        }
+        save out to "program_outside.h" otherwise { stop "cannot write program_outside.h" }
+    }
+}
+
 def read_promise() {
     t = my.at
     can_have_name(t)
@@ -7294,7 +7517,9 @@ def compile(text from, text into) {
     my.version = -1
     my.bound = -1
     unfold_files()
+    when now.state != failed and count(bad_shape) == 0 { set_from_main() }
     add_givens()
+    add_fields()
     add_units()
     add_colors()
     add_blocks()
@@ -7395,6 +7620,7 @@ def compile(text from, text into) {
         end_row()
     }
     save out to into otherwise { stop "cannot write the answer" }
+    when count(complaint) == 0 { write_outside_header() }
 }
 
 // Which file is this line in?

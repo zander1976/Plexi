@@ -1,0 +1,4 @@
+What is 17.5% of 2340, plus 99?
+How many bytes does the letter é take in a text in Plexi?
+In packages/crowd/example, a frame with 6,000 fireflies got faster. From how many ms to how many ms, and how many times faster is that?
+What does after do in a load of Plexi, and which example uses it?

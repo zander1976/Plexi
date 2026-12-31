@@ -1,0 +1,210 @@
+// A year of sales of 40 bakeries in 12 towns, asked as pandas and Polars ask a table: read, filter, sort, group, join, write.
+//
+//     ./plexi run examples/bakery                   a million sales
+//     ./plexi run examples/bakery 50000             fewer
+//
+// The sales are made up here, from seed 2026, so they are the same every time and on every machine. They go to sales.csv and stores.csv first,
+// and are read back from there, as a file of somebody else would be. The same in pandas:
+//
+//     sales = pd.read_csv("sales.csv")
+//     stores = pd.read_csv("stores.csv")
+//     big = sales[(sales.day > 334) & (sales.units >= 10)]
+//     big.to_csv("december.csv")
+//     top = sales.sort_values("amount", ascending=False)
+//     by_store = sales.groupby("store").amount.agg(["count", "sum", "mean", "min", "max"])
+//     both = sales.merge(stores, on="store")
+//     by_town = both.groupby("town").amount.agg(["count", "sum", "mean", "min", "max"])
+//     by_town.to_csv("by_town.csv")
+
+use table
+use sorting
+use chance
+use page
+
+constant seed = 2026
+constant most = 2000000
+
+layout sale {
+    int   day                       // 1 to 365
+    int   store
+    int   product                   // a word: bread, croissant, ...
+    int   units
+    float amount                    // francs
+}
+layout store {
+    int   store
+    int   town                      // a word
+    float area                      // square metres
+}
+layout sold {                       // a sale, with the town of its store
+    int   town
+    float amount
+}
+
+memory {
+    sales  = room for most sale, packed by field
+    big    = room for most sale, packed by field
+    stores = room for 100 store, packed by field
+    both   = room for most sold, packed by field
+    order  = room for most int
+    made   = room for 64000000 byte
+    given  = room for 100 byte
+}
+
+def start() {
+    load given from arguments otherwise { stop "too many words" }
+    make_up(rows_asked())
+    table.read("sales.csv", sale, into sales)
+    table.read("stores.csv", store, into stores)
+
+    in order sales as s where day > 334 and units >= 10 { add s to big }
+    table.write("december.csv", sale, big)
+    sorting.down(sales.amount, into order)
+    began = page.microseconds()
+    table.group_by("store", sales.store, sales.amount)
+    grouped = page.microseconds() - began
+    table.write_groups("by_store.csv")
+    began = page.microseconds()
+    table.join(sales.store, stores.store)
+    joined = page.microseconds() - began
+    in order table.pairs as p { add sold(stores.(p.right).town, sales.(p.left).amount) to both }
+    table.group_by("town", both.town, both.amount)
+    table.write_groups("by_town.csv")
+
+    page.whole(count(sales), 0)
+    page.words(" sales in ")
+    page.whole(count(stores), 0)
+    page.words(" bakeries. In December, ")
+    page.whole(count(big), 0)
+    page.words(" sales had 10 or more")
+    page.next()
+    page.words("The biggest: ")
+    count i below 3 {
+        it = sales.(order.i)
+        page.number(it.amount, 2, 0)
+        page.words(" (")
+        page.whole(it.units, 0)
+        page.words(" of ")
+        name = table.word(it.product)
+        page.piece(table.spoken, name.from, name.long)
+        page.words(") ")
+    }
+    page.next()
+    page.next()
+    show_towns()
+    page.next()
+    page.words("group by: ")
+    page.whole(rate(count(sales), grouped), 0)
+    page.words(" rows a second. join: ")
+    page.whole(rate(count(sales), joined), 0)
+    page.words(" rows a second")
+    page.next()
+    page.show()
+}
+
+def rate(int rows, int microseconds) -> int {
+    out = 0
+    when microseconds > 0 { out = as_int(as_double(rows) / as_double(microseconds) * 1000000) }
+    return out
+}
+
+def show_towns() {
+    page.words("town")
+    page.ends_at("sales", 22)
+    page.ends_at("francs", 36)
+    page.ends_at("mean", 44)
+    page.ends_at("max", 54)
+    page.next()
+    page.line(54)
+    in order table.groups as g {
+        name = table.word(g.key)
+        page.piece(table.spoken, name.from, name.long)
+        page.whole(g.rows, 22)
+        page.number(g.total, 0, 36)
+        page.number(g.mean, 2, 44)
+        page.number(g.max, 2, 54)
+        page.next()
+    }
+}
+
+// ---------------------------------------------------------------- the made up year
+
+def rows_asked() -> int {
+    n = 0
+    count k below count(given) {
+        d = as_int(given.k) - 48
+        when d >= 0 and d <= 9 { n = n * 10 + d }
+    }
+    when n == 0 { n = 1000000 }
+    when n > most { n = most }
+    return n
+}
+
+table prices of float { 3.2, 1.6, 2.1, 4.8, 3.9, 0.9, 5.5, 2.6 }
+
+def add_product(int p) {
+    choose {
+        when p == 0 { add "bread" to made }
+        when p == 1 { add "croissant" to made }
+        when p == 2 { add "pretzel" to made }
+        when p == 3 { add "cake" to made }
+        when p == 4 { add "quiche" to made }
+        when p == 5 { add "roll" to made }
+        when p == 6 { add "tart" to made }
+        otherwise { add "sandwich" to made }
+    }
+}
+
+def add_town(int t) {
+    choose {
+        when t == 0 { add "Zürich" to made }
+        when t == 1 { add "Genève" to made }
+        when t == 2 { add "Basel" to made }
+        when t == 3 { add "Lausanne" to made }
+        when t == 4 { add "Bern" to made }
+        when t == 5 { add "Winterthur" to made }
+        when t == 6 { add "Luzern" to made }
+        when t == 7 { add "St. Gallen" to made }
+        when t == 8 { add "Lugano" to made }
+        when t == 9 { add "Biel/Bienne" to made }
+        when t == 10 { add "Thun" to made }
+        otherwise { add "Fribourg" to made }
+    }
+}
+
+// Each town has three or four bakeries, and bigger bakeries sell more
+def town_of(int s) -> int { return rest(s * 5, 12) }
+def area_of(int s) -> float { return 40 + as_float(rest(s * 37, 23)) * 5 }
+
+def make_up(int rows) {
+    clear made
+    add "store,town,area", newline to made
+    count s from 1 to 40 {
+        add "${s},", newline to made
+        take last of made as gone { }
+        add_town(town_of(s))
+        add ",${area_of(s)}", newline to made
+    }
+    save made to "stores.csv" otherwise { stop "stores.csv cannot be written" }
+    clear made
+    add "day,store,product,units,amount", newline to made
+    count r below rows {
+        who = chance.stream(seed, r)
+        day = 1 + as_int(luck(who, 0) * 365)
+        store = 1 + as_int(luck(who, 1) * luck(who, 2) * 40)
+        when luck(who, 3) < area_of(store) / 200 { store = 1 + as_int(luck(who, 4) * 40) }
+        product = as_int(luck(who, 5) * luck(who, 5) * 8)
+        units = 1 + as_int(luck(who, 6) * luck(who, 7) * luck(who, 8) * 24)
+        when rest(day, 7) == 6 { units = units + 2 }                    // Saturday
+        cents = as_int(as_float(units) * prices.product * 100 + 0.5)
+        when units >= 12 { cents = cents * 9 / 10 }                    // a tenth less for many
+        add "${day},${store},", newline to made
+        take last of made as gone { }
+        add_product(product)
+        add ",${units},${cents / 100}.", newline to made
+        take last of made as gone { }
+        when rest(cents, 100) < 10 { add "0" to made }
+        add "${rest(cents, 100)}", newline to made
+    }
+    save made to "sales.csv" otherwise { stop "sales.csv cannot be written" }
+}

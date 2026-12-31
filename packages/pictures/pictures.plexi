@@ -17,8 +17,15 @@
 // to full size in libjpeg's way ("fancy upsampling"), so the dots are the same as Pillow's and OpenCV's. Not yet: progressive JPEGs,
 // JPEGs in more than one scan, 12 bits, CMYK, and lossless or arithmetic ones. A phone or camera almost always writes the first kind.
 //
-// Up to 4,096 by 3,072 dots, and files up to 40 million bytes.
+// Memory is as big as the biggest picture: 4,096 by 3,072 dots and files of 40 million bytes, unless main says how many it takes:
+//
+//     constant pictures.most_dots = 1920 * 1080      34 bytes for each dot: 71 MB, not 428
+//     constant pictures.most_bytes = 2000000         the longest file. Twice this: 4 MB, not 80
+//
+// A picture with more dots stops the program, and says so. Up to 50 million dots.
 
+constant most_dots  = 12582912             // 4096 * 3072: main can say another number
+constant most_bytes = 40000000
 constant is_png  = 1
 constant is_jpeg = 2
 
@@ -30,20 +37,20 @@ table zigzag of int { 0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12
 table length_order of int { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 }
 
 memory {
-    file       = room for 40000000 byte     // the file, as it is
-    dots       = 37748736 byte              // the picture
+    file       = room for most_bytes byte   // the file, as it is
+    dots       = most_dots * 3 byte         // the picture
     wide       = int
     high       = int
     came_as    = int                        // is_png or is_jpeg
-    sized      = 37748736 byte              // what resize() made
+    sized      = most_dots * 3 byte         // what resize() made
     sized_wide = int
     sized_high = int
 
-    coded      = room for 40000000 byte     // PNG: the IDAT parts behind each other. JPEG: the codes, without the 0 behind a 255
+    coded      = room for most_bytes byte   // PNG: the IDAT parts behind each other. JPEG: the codes, without the 0 behind a 255
     at_bit     = int                        // where we read in coded
 
     // PNG
-    raw        = room for 50400000 byte     // unpacked: each row a byte that says how it was made smaller, then the row
+    raw        = room for most_dots * 4 + 65536 byte    // unpacked: each row a byte that says how it was made smaller, then the row
     palette    = 768 byte
     deep       = int                        // bits of one number
     png_color  = int                        // 0 gray, 2 colors, 3 palette, 4 gray and see-through, 6 colors and see-through
@@ -79,17 +86,27 @@ memory {
     wave_place = 256 int                    // per part and wave in zigzag order: where it goes from the corner of its square
     by_wave    = 256 int                    // and what it is multiplied with
     total      = int                        // numbers in coefs
-    coefs      = 37748736 int               // the waves of each square where its dots will be, then the dots
-    work       = 37748736 int               // halfway: the waves back to dots in one direction
+    coefs      = most_dots * 3 + 65536 int  // the waves of each square where its dots will be, then the dots
+    work       = most_dots * 3 + 65536 int  // halfway: the waves back to dots in one direction
+    why        = room for 200 byte
 }
 
 def open(text name) {
-    load file from name otherwise { stop "this picture is not there, or it is bigger than 40 million bytes" }
+    load file from name otherwise {
+        add "this picture is not there, or it has more than ${most_bytes} bytes. Main can say how many it takes: constant pictures.most_bytes = 90000000" to why
+        stop why
+    }
     choose {
         when count(file) > 8 and as_int(file.0) == 137 and file.1 == "P" and file.2 == "N" and file.3 == "G" { read_png() }
         when count(file) > 4 and as_int(file.0) == 255 and as_int(file.1) == 216 { read_jpeg() }
         otherwise { stop "this is not a PNG or a JPEG" }
     }
+}
+
+def too_many(text what) {
+    add what to why
+    add " has more than ${most_dots} dots. Main can say how many it takes: constant pictures.most_dots = 4000 * 3000" to why
+    stop why
 }
 
 def byte_at(int k) -> int {                 // of the file, 0 behind its end
@@ -163,7 +180,7 @@ def read_png() {
         at = at + 12 + long
     }
     when wide < 1 or high < 1 { stop "this PNG has no size" }
-    when wide > 4096 * 3072 / high { stop "this PNG has more than 12.5 million dots" }
+    when wide > most_dots / high { too_many("this PNG") }
     numbers_in = 0
     choose {
         when png_color == 0 or png_color == 3 { numbers_in = 1 }
@@ -175,6 +192,7 @@ def read_png() {
     when deep != 1 and deep != 2 and deep != 4 and deep != 8 and deep != 16 { stop "this PNG has a number of bits that does not exist" }
     when deep < 8 and png_color != 0 and png_color != 3 { stop "this PNG has a number of bits that does not exist" }
     row_bytes = (wide * numbers_in * deep + 7) / 8
+    when row_bytes + 1 > (most_dots * 4 + 65536) / high { too_many("unpacked, this PNG") }
     inflate()
     when count(raw) < high * (row_bytes + 1) { stop "this PNG has fewer dots than it says" }
     unfilter(numbers_in * deep)
@@ -585,7 +603,7 @@ def read_frame(int at) {
     wide = big16(at + 3)
     parts = byte_at(at + 5)
     when wide < 1 or high < 1 { stop "this JPEG has no size" }
-    when wide > 4096 * 3072 / high { stop "this JPEG has more than 12.5 million dots" }
+    when wide > most_dots / high { too_many("this JPEG") }
     when parts != 1 and parts != 3 { stop "only gray JPEGs and those with three colors are read: no CMYK" }
     h_most = 1
     v_most = 1
@@ -624,7 +642,7 @@ def read_frame(int at) {
             otherwise { }
         }
         total = total + c_wide.c * groups_y * c_v.c * 8
-        when total > 37748736 { stop "this JPEG has more than 12.5 million dots" }
+        when total > most_dots * 3 + 65536 { too_many("with its squares, this JPEG") }
     }
 }
 
@@ -696,7 +714,7 @@ def decode() {
             by_wave.j = quant.q
         }
     }
-    when count(coded) > 37748736 { stop "the codes of this JPEG are longer than 37 million bytes" }
+    when count(coded) > most_dots * 3 + 65536 { too_many("for its codes, this JPEG") }
     each work as x at i where i < count(coded) - 4 {
         i1 = i + 1
         i2 = i + 2
@@ -939,7 +957,8 @@ def jpeg_dot(int i) -> int {
 // Like OpenCV's resize with INTER_LINEAR: each new dot lies somewhere between 4 old ones, and gets of each as much as it is near,
 // in whole numbers with 11 bits behind the point. The middle of a dot is at + 0.5, so the edges stay where they are
 def resize(int to_wide, int to_high) {
-    when to_wide < 1 or to_high < 1 or to_wide > 4096 * 3072 / to_high { stop "a picture of this size cannot be made" }
+    when to_wide < 1 or to_high < 1 { stop "a picture of this size cannot be made" }
+    when to_wide > most_dots / to_high { too_many("a picture of this size") }
     when wide < 1 { stop "there is no picture to make smaller or bigger" }
     sized_wide = to_wide
     sized_high = to_high

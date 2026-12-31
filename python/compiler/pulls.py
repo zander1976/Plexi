@@ -23,6 +23,10 @@ a loop goes as far as a row says, two lines send to the same weight, or what is 
 
 A weight that counts through i / cells reads every cells-th row. So the rows also go into a copy that is turned around, where those come behind each other.
 
+The row can have more digits: in conv = 2 by 3 by 4 by 4 float, each conv as c at b, k, y, x has b = i / 48, k = rest(i / 16, 3) and so on. And two parts of a
+place may be worth as much: back_pool.(((b * 3 + c) * 6 + (y + dy)) * 6 + (x + dx)) has y + dy, which is one digit. Then y is counted, only as far as dy can
+follow, and dy is what is left. A weight still adds in the order of the rows, so the bits stay the same.
+
 selfhost/pulls.plexi does the same, and writes the same words.
 """
 import re
@@ -30,7 +34,7 @@ import re
 TURN = True                     # False: as before, one row after the other (to compare, in the tests)
 MOST = 1 << 22                  # places that are looked at while compiling, to see that two lines do not send to the same weight
 MARK = "b_rows_of_each"
-ROW_I, ROW_Q, ROW_M = 0, 1, 2   # what a place is made of: the row, or i / step and rest(i, step). A loop is 1000 + its step
+ROW_I, ROW_Q, ROW_M = 0, 1, 2   # what a place is made of: the row, or its digits: i / step and rest(i, step), or more. A loop is 1000 + its step
 TOKEN = re.compile(r"\s*(?:(\d+\.\d+)|(\d+)|([A-Za-z_][A-Za-z0-9_]*)|(<=|>=|==|!=|[(){}.,'=+\-*/<>]))")
 ZEROS = ("0", "0.0", "false")
 
@@ -97,9 +101,68 @@ def scaled(a, n):
 
 
 class Pull:
-    def __init__(self, memories, constants, number, blamed, files, on_gpu):
-        """memories: {name: (how many or None, kind)}, constants: {name: int}"""
+    def __init__(self, memories, constants, number, blamed, files, on_gpu, sizes):
+        """memories: {name: (how many or None, kind)}, constants: {name: int}, sizes: {name: [20, 30]} for cells = 20 by 30 cell"""
         self.memories, self.constants, self.number, self.blamed, self.files, self.on_gpu = memories, constants, number, blamed, files, on_gpu
+        self.sizes, self.digits = sizes, []         # digits: (atom, worth, how many) of the place, the biggest first
+
+    def numbers_of(self, memory):
+        return len(self.sizes.get(memory, [1]))
+
+    def path_end(self, toks, k):
+        """toks[k] is a memory with many: (its numbers, each as words, and where they end). pool.k.c.y.x has four, back_pool.(a * 4 + b) one"""
+        parts, j = [], k + 1
+        for _ in range(self.numbers_of(toks[k][1])):
+            if j + 1 >= len(toks) or toks[j][1] != ".":
+                return None, j
+            if toks[j + 1][1] == "(":
+                ends = closing(toks, j + 1)
+                parts.append(toks[j + 1:ends + 1])
+                j = ends + 1
+            elif toks[j + 1][0] in ("name", "int"):
+                parts.append(toks[j + 1:j + 2])
+                j += 2
+            else:
+                return None, j
+        return parts, j
+
+    def target_of(self, s):
+        """back_pool.(k * 16 + y) = ..., or weights.k.dy.dx.matters = ...: (the memory, its numbers, the field or None)"""
+        t = s.target
+        memory = t[0][1]
+        if self.memories.get(memory, (None,))[0] is None:
+            raise Give()
+        numbers, end = self.path_end(t, 0)
+        if numbers is None or not (end == len(t) or end + 2 == len(t) and t[end][1] == "." and t[end + 1][0] == "name"):
+            raise Give()
+        return memory, numbers, t[end + 1][1] if end < len(t) else None
+
+    def as_digits(self, v):
+        """The place as a whole, in its digits"""
+        if v is None or ROW_I not in v[0] or not self.digits:
+            return v
+        n = v[0][ROW_I]
+        rest_of = {a: x for a, x in v[0].items() if a != ROW_I}
+        return added((rest_of, v[1]), ({atom: worth * n for atom, worth, _ in self.digits}, 0))
+
+    def split(self, a, m):
+        """a / m and rest(a, m), when a is made of digits of the place: (rest(i, 100) / 10 is digit 2 of 3), or (None, None)"""
+        a = self.as_digits(a)
+        sizes = {atom: size for atom, _, size in self.digits}
+        if a is None or a[1] != 0 or not a[0]:
+            return None, None
+        high, low, top = {}, {}, 0
+        for atom, n in a[0].items():
+            if atom not in sizes or n <= 0:
+                return None, None
+            if n % m == 0:
+                high[atom] = n // m
+            else:
+                low[atom] = n
+                top += n * (sizes[atom] - 1)
+        if top >= m:
+            return None, None
+        return (high, 0), (low, 0)
 
     def ints(self, toks, name_value):
         """What an int is made of, or None. The words are as blames.py writes them: (a + b), (-a), rest(a, b), count(xs)"""
@@ -133,10 +196,8 @@ class Pull:
                         values.append(None)
                     elif not a[0]:
                         values.append(({}, a[1] % b[1]))
-                    elif a == ({ROW_I: 1}, 0) and b[1] == self.step:
-                        values.append(({ROW_M: 1}, 0))
                     else:
-                        values.append(None)
+                        values.append(self.split(a, b[1])[1])
                 elif name == "count" and len(inside) == 1 and not signs and toks[k - 1][1] in self.memories and self.memories[toks[k - 1][1]][0] is not None:
                     values.append(({}, self.memories[toks[k - 1][1]][0]))
                 elif name == "" and len(inside) == 1 and signs in ([], ["neg"]):
@@ -163,8 +224,8 @@ class Pull:
             return scaled(b, a[1]) if not a[0] else scaled(a, b[1]) if not b[0] else None
         if not b[0] and b[1] != 0 and not a[0]:
             return {}, a[1] // b[1]
-        if not b[0] and a == ({ROW_I: 1}, 0) and b[1] == self.step:
-            return {ROW_Q: 1}, 0
+        if not b[0] and b[1] > 0:
+            return self.split(a, b[1])[0]
         return None
 
     # Reading the rows
@@ -219,8 +280,8 @@ class Pull:
             raise Give()
         many = self.memories[rows][0]
         steps = self.read(lines)
-        # i / step and rest(i, step): the place has digits
-        self.step = None
+        # i / step and rest(i, step): the place has digits. More steps are more digits, when each step goes into the next one
+        self.digits, found = [], set()
         known = lambda text: ({}, self.constants[text]) if text in self.constants else None
         for s in steps:
             toks = s.value if s.kind == "set" else s.toks
@@ -233,12 +294,15 @@ class Pull:
                 if by is None:
                     continue
                 n = self.ints(toks[by[0]:by[1]], known)
-                if n is None or n[0] or n[1] <= 0 or self.step not in (None, n[1]):
+                if n is None or n[0] or n[1] <= 0:
                     raise Give()
-                self.step = n[1]
-        step = self.step
-        if step is not None and many % step:
-            raise Give()
+                found.add(n[1])
+        if found:
+            bounds = sorted(found | {1, many})
+            if bounds[-1] != many or any(b % a for a, b in zip(bounds, bounds[1:])):
+                raise Give()
+            self.digits = [(len(bounds) - j, bounds[j - 1], bounds[j] // bounds[j - 1]) for j in range(len(bounds) - 1, 0, -1)]
+        step = self.step = self.digits[0][1] if len(self.digits) == 2 else None     # with two digits the rows can be turned around
         sets = [s for s in steps if s.kind == "set"]
         assigned = {}                   # name -> the lines that set it, but not the first one, if it only says that it begins at 0
         firsts = {}                     # name -> the first line that sets it
@@ -264,12 +328,7 @@ class Pull:
                 return {}, self.constants[text]
             return made.get(text)
 
-        def as_digits(v):               # the place as a whole, in its digits
-            if v is None or ROW_I not in v[0] or step is None:
-                return v
-            n = v[0][ROW_I]
-            rest_of = {a: x for a, x in v[0].items() if a != ROW_I}
-            return added((rest_of, v[1]), ({ROW_Q: step * n, ROW_M: n}, 0))
+        as_digits = self.as_digits
 
         for s in sets:
             if len(s.target) != 1:
@@ -316,25 +375,26 @@ class Pull:
                 raise Give()                                # something else in memory changes: that stays as it was
         if not pushes:
             raise Give()
-        sent_to = {(s.target[0][1], s.target[4][1] if len(s.target) == 5 else None) for s in pushes}
+        sent_to = {self.target_of(s)[::2] for s in pushes}
         groups = {}                     # (memory, field) -> [slots]
         kept, kept_conds = set(), set()
         for s in pushes:
             t = s.target
-            memory = t[0][1]
-            n = self.memories.get(memory, (None,))[0]
-            if n is None or len(t) not in (3, 5) or t[1][1] != "." or len(t) == 5 and t[3][1] != ".":
-                raise Give()
+            memory, numbers, field = self.target_of(s)
             v = s.value
             if len(v) < len(t) + 2 or v[:len(t)] != t or v[len(t)] != ("sign", "+"):
                 raise Give()
             sent = v[len(t) + 1:]
-            where = as_digits(self.ints([t[2]], name_value))
+            where, worth = ({}, 0), 1                       # pool.k.c.y.x is ((k * 4 + c) * 10 + y) * 10 + x
+            for number, size in reversed(list(zip(numbers, self.sizes.get(memory, [0])))):
+                where = added(where, scaled(self.ints(number, name_value), worth))
+                worth *= size
+            where = as_digits(where)
             if where is None:
                 raise Give()
             counts, conds = self.around(s, "count"), self.around(s, "when")
             ranges = {atom_of[c.toks[0][1]]: range_of(c) for c in counts}
-            ranges.update({ROW_I: (0, many)} if step is None else {ROW_Q: (0, many // step), ROW_M: (0, step)})
+            ranges.update({ROW_I: (0, many)} if not self.digits else {atom: (0, size) for atom, _, size in self.digits})
             needs, inline, todo, seen = set(), set(), [sent], set()
             for c in conds:
                 if self.around(c, "count"):
@@ -349,12 +409,20 @@ class Pull:
                     before = toks[k - 1][1] if k else ""
                     after = toks[k + 1][1] if k + 1 < len(toks) else ""
                     if before == ".":
-                        if not (k >= 2 and toks[k - 2][1] in self.memories and self.memories[toks[k - 2][1]][0] is not None and (k < 3 or toks[k - 3][1] != ".")):
+                        p = k                                           # where the path begins
+                        while p >= 2 and toks[p - 1][1] == "." and toks[p - 2][0] in ("name", "int"):
+                            p -= 2
+                        owner = toks[p][1]
+                        if not (p < k and owner in self.memories and self.memories[owner][0] is not None and (k - p) // 2 <= self.numbers_of(owner)):
                             continue                                    # a field
                     elif after in ("(", "'") or text in ("and", "or", "not", "true", "false"):
                         continue                                        # a function, or a word
                     elif text in self.memories:
-                        part = toks[k + 4][1] if after == "." and k + 4 < len(toks) and toks[k + 3][1] == "." else None
+                        part = None
+                        if self.memories[text][0] is not None:
+                            numbers, end = self.path_end(toks, k)
+                            if numbers is not None and end + 1 < len(toks) and toks[end][1] == ".":
+                                part = toks[end + 1][1]
                         if (text, part) in sent_to or (text, None) in sent_to and self.memories[text][1] == "float":
                             raise Give()                                # it reads what is being sent to
                         continue
@@ -390,13 +458,19 @@ class Pull:
                 lo, hi = ranges[atom]
                 plus += n * lo
                 parts.append((atom, n, hi - lo, lo))
-            for j, (atom, n, size, lo) in enumerate(parts):
-                if size <= 0 or n <= sum(m * (sz - 1) for _, m, sz, _ in parts[j + 1:]):
+            digits = []                 # parts that are worth as much are one digit: y + dy in a convolution
+            for part in parts:
+                if digits and digits[-1][0] == part[1]:
+                    digits[-1] = (part[1], digits[-1][1] + part[2] - 1, digits[-1][2] + [part])
+                else:
+                    digits.append((part[1], part[2], [part]))
+            for j, (n, size, _) in enumerate(digits):
+                if any(part[2] <= 0 for part in parts) or n <= sum(m * (sz - 1) for m, sz, _ in digits[j + 1:]):
                     raise Give()
-            row_atoms = [ROW_I] if step is None else [ROW_Q, ROW_M]
+            row_atoms = [ROW_I] if not self.digits else [atom for atom, _, _ in self.digits]
             free = [a for a in row_atoms + [atom_of[c.toks[0][1]] for c in counts] if a not in where[0]]
-            groups.setdefault((memory, None if len(t) == 3 else t[4][1]), []).append(
-                {"step": s, "parts": parts, "plus": plus, "free": free, "ranges": ranges, "sent": sent, "inline": inline, "needs": needs, "conds": conds,
+            groups.setdefault((memory, field), []).append(
+                {"step": s, "parts": parts, "digits": digits, "plus": plus, "free": free, "ranges": ranges, "sent": sent, "inline": inline, "needs": needs, "conds": conds,
                  "counts": counts})
         # Do two lines send to the same place? And is every place there?
         for (memory, field), slots in groups.items():
@@ -494,7 +568,7 @@ class Pull:
                 item, at, total = f"{pre}_pull", f"{pre}_t", f"{pre}_x"
                 taken = less(at, slot["plus"])
                 tests, digits = [f"{taken} >= 0"], []
-                for atom, n, size, lo in slot["parts"]:
+                for n, size, _ in slot["digits"]:
                     digits.append(f"{taken} / {n}")
                     tests.append(f"{taken} / {n} < {size}")
                     taken = f"rest({taken}, {n})"
@@ -502,25 +576,44 @@ class Pull:
                 out.append(f"each {memory} as {item} at {at} where {' and '.join(tests)} {{")
                 out.append(f"{total} = {field if field else item}")
                 names = {}
-                for j, (atom, n, size, lo) in enumerate(slot["parts"]):
+                for j, (n, size, parts) in enumerate(slot["digits"]):
                     out.append(f"{pre}_d{j} = {digits[j]}")
-                    names[atom] = more(f"{pre}_d{j}", lo)
+                    if len(parts) == 1:
+                        names[parts[0][0]] = more(f"{pre}_d{j}", parts[0][3])
                 closes = 0
-                for atom in slot["free"]:
+                # a digit of more parts, like y + dy: all but the last are counted through, in the order of the rows and loops, and the last is what is left
+                # The one before the last only goes as far as the last one can follow, so nothing is counted that is not there.
+                counted = sorted(slot["free"] + [part[0] for _, _, parts in slot["digits"] if len(parts) > 1 for part in parts[:-1]])
+                left_of = lambda j, parts: f"{pre}_d{j}" + "".join(f" - {names[a] if lo == 0 else less(names[a], lo)}" for a, _, _, lo in parts)
+                bounded = {parts[-2][0]: (j, parts) for j, (_, _, parts) in enumerate(slot["digits"]) if len(parts) > 1}
+                for atom in counted:
                     lo, hi = slot["ranges"][atom]
-                    name = next(c.toks[0][1] for c in slot["counts"] if atom_of[c.toks[0][1]] == atom) if atom >= 1000 else f"{pre}_{'iqm'[atom]}"
-                    out.append(f"count {name} below {hi} {{" if lo == 0 else f"count {name} from {lo} to {hi - 1} {{")
+                    name = next(c.toks[0][1] for c in slot["counts"] if atom_of[c.toks[0][1]] == atom) if atom >= 1000 else \
+                        f"{pre}_{'iqm'[atom]}" if atom < 3 else f"{pre}_r{atom}"
+                    if atom in bounded:
+                        j, parts = bounded[atom]
+                        left, last = left_of(j, parts[:-2]), parts[-1][2] - 1
+                        out += [f"{pre}_l{j} = {left} - {last}", f"when {pre}_l{j} < 0 {{ {pre}_l{j} = 0 }}",
+                                f"{pre}_h{j} = {left}", f"when {pre}_h{j} > {hi - lo - 1} {{ {pre}_h{j} = {hi - lo - 1} }}",
+                                f"count {name} from {more(f'{pre}_l{j}', lo)} to {more(f'{pre}_h{j}', lo)} {{"]
+                    else:
+                        out.append(f"count {name} below {hi} {{" if lo == 0 else f"count {name} from {lo} to {hi - 1} {{")
                     closes += 1
                     names[atom] = name
+                for j, (n, size, parts) in enumerate(slot["digits"]):
+                    if len(parts) > 1:
+                        atom, _, size, lo = parts[-1]
+                        names[atom] = f"{pre}_g{j}"
+                        out.append(f"{names[atom]} = {more(left_of(j, parts[:-1]), lo)}")
                 for c in slot["counts"]:
                     name = c.toks[0][1]
                     if names[atom_of[name]] != name:
                         out.append(f"{name} = {names[atom_of[name]]}")
-                if step is None:
+                if not self.digits:
                     if names[ROW_I] != place:
                         out.append(f"{place} = {names[ROW_I]}")
                 else:
-                    out.append(f"{place} = {names[ROW_Q]} * {step} + {names[ROW_M]}")
+                    out.append(f"{place} = " + " + ".join(names[atom] if worth == 1 else f"{names[atom]} * {worth}" for atom, worth, _ in self.digits))
                 for name in sorted((x for x in slot["needs"] if x in made and x != place and x not in loops), key=lambda x: firsts[x].at):
                     out.append(f"{name} = {self.formula(made[name], names)}")
                 home, row = keeps, place
@@ -549,7 +642,7 @@ class Pull:
         return text + ")"
 
 
-def turn_around(text, memories, constants, blamed, files, on_gpu=()):
+def turn_around(text, memories, constants, blamed, files, on_gpu=(), sizes=None):
     """text: what blames.py wrote for one blame_of. Every each in it that can go at once does"""
     lines = text.split("\n")
     if MARK not in lines:
@@ -578,7 +671,7 @@ def turn_around(text, memories, constants, blamed, files, on_gpu=()):
             j += 1
         made += 1
         try:
-            declared, turned = Pull(memories, constants, number * 100 + made, blamed, files, set(on_gpu)).turn(lines[k + 1], lines[k + 2:j])
+            declared, turned = Pull(memories, constants, number * 100 + made, blamed, files, set(on_gpu), sizes or {}).turn(lines[k + 1], lines[k + 2:j])
             more_lines += declared
             out += turned
         except Give:

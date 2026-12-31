@@ -247,6 +247,16 @@ class Everything(unittest.TestCase):
             path.write_text("def mean(many float all) -> float {\n    return sum(al) / as_float(count(all))\n}\n")
             self.assertEqual([(one.line, one.message) for one in names.look(path).mistakes], [(2, "unknown name 'al'. Did you mean 'all'?")])
 
+    def test_bare_maths(self):
+        """With use maths, exp(x) is maths.exp(x), and the editor knows that where exp is written"""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "main.plexi"
+            path.write_text("use maths\nmemory { x = float }\ndef start() {\n    x = exp(1.5) + maths.exp(0.5)\n}\n")
+            known = names.look(path)
+            self.assertEqual(known.mistakes, [])
+            self.assertEqual([(note.what, note.of) for (line, column), note in sorted(known.names[path].items()) if str(note.word) == "exp"],
+                             [("function", "maths_exp"), ("function", "maths_exp")])
+
     def test_words(self):
         self.assertEqual((KEYWORDS | ALWAYS) - set(words.WORDS) - {"by", "for", "from"}, set())
 

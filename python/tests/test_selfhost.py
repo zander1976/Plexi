@@ -1,9 +1,13 @@
 """./plexi test selfhost     the compiler written in plexi compiles itself, and says the same as the one in Python"""
+import os
+import hashlib
+import json
 import random
 import cmath
 import math
 import re
 import struct
+from fractions import Fraction
 import shutil
 import subprocess
 import struct
@@ -12,9 +16,11 @@ import unittest
 from pathlib import Path
 
 import selfhost
+import test_seeing
 import vm
 from compiler import CompileError, compile_text, middle, understand
 from contestants import PROBLEMS
+from test_language import CONV
 
 
 def expression(luck, kind, depth):
@@ -1408,6 +1414,10 @@ for name in ("waves", "system", "stats", "judge", "space", "numbers"):
     MATHS[name] = (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text()
 
 
+# packages/pictures, with memory as big as main says, and packages/seeing
+SEEING = test_seeing.PROGRAM.replace('    pictures.open("a.png")', '    pictures.open("in.jpg")\n    add part(pictures.dots, 0, pictures.wide * pictures.high * 3) to out\n    pictures.open("a.png")')
+
+
 # packages/chance: luck with a seed for each row, how sure, Bayes, walks. And the filters of waves
 CHANCE = {"main": """use chance
 use stats
@@ -1486,10 +1496,215 @@ for name in ("chance", "stats", "numbers", "waves", "space"):
     CHANCE[name] = (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text()
 
 
+# The MATLAB side: packages/linear, ode and lowest, and heat on a small plate. Doubles, each, and the slopes of the compiler by one of many
+SOLVERS = {"main": """use linear
+use ode
+use lowest
+use maths
+memory { out = room for 90000 byte
+    a = 64 double
+    b = 8 double
+    zeros = 64 double
+    first = room for 2 double
+    plate = 25 double
+    next = 25 double
+    strength = double }
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def f(float x) { number(as_bits(x)) }
+def d(double x) {
+    h = as_float(x)
+    m = as_float(x - as_double(h))
+    f(h)
+    f(m)
+    f(as_float((x - as_double(h)) - as_double(m)))
+}
+def vdp(many double y, double t, int i) -> double {
+    rate = y.1
+    when i == 1 { rate = strength * (1.0 - y.0 * y.0) * y.1 - y.0 }
+    return rate
+}
+def rosenbrock(many double x) -> double { return (1.0 - x.0) * (1.0 - x.0) + 100.0 * (x.1 - x.0 * x.0) * (x.1 - x.0 * x.0) }
+def around(many double u, int i) -> double {
+    total = as_double(0) - 4.0 * u.i
+    when rest(i, 5) > 0 { total = total + u.(i - 1) }
+    when rest(i, 5) < 4 { total = total + u.(i + 1) }
+    when i >= 5 { total = total + u.(i - 5) }
+    when i < 20 { total = total + u.(i + 5) }
+    return total
+}
+def solving(many double u, int i) -> double { return u.i - 0.5 * around(u, i) }
+def start() {
+    each a as x at i { x = as_double(1) / as_double(i / 5 + rest(i, 5) + 1) + as_double(rest(i * 7, 3)) }
+    each b as x at i { x = as_double(i) - 2.5 }
+    linear.lu(a, 5)
+    linear.solve(b)
+    count i below 5 { d(linear.answer.i) }
+    d(linear.determinant())
+    linear.invert()
+    count i below 25 { d(linear.inverse.i) }
+    linear.qr(a, 6, 4)
+    count i below 24 { d(linear.orthogonal.i) }
+    linear.least(a, b, 6, 4)
+    count i below 4 { d(linear.answer.i) }
+    d(linear.left_over)
+    each a as x at i { x = as_double(1) / as_double(i / 5 + rest(i, 5) + 1) }
+    linear.cholesky(a, 5)
+    count i below 25 { d(linear.lower.i) }
+    linear.eigen(a, 5)
+    count i below 5 { d(linear.values.i) }
+    count i below 25 { d(linear.vectors.i) }
+    linear.svd(a, 6, 4)
+    count i below 4 { d(linear.singular.i) }
+    linear.conjugate(solving, a, zeros, 25, 0.000000000001, 100)
+    count i below 25 { d(linear.found.i) }
+    strength = as_double(1)
+    add as_double(2) to first
+    add as_double(0) to first
+    ode.begin(first, as_double(0))
+    ode.rk4(vdp, 0.01, 50)
+    d(ode.y.0)
+    ode.rk45(vdp, as_double(2), 0.000001)
+    d(ode.y.1)
+    strength = as_double(100)
+    ode.stiff(vdp, as_double(6), 0.0001)
+    d(ode.y.0)
+    number(ode.steps)
+    first.0 = as_double(-1.2)
+    first.1 = as_double(1)
+    lowest.begin(first)
+    lowest.lbfgs(rosenbrock, 0.000001, 100)
+    d(lowest.x.0)
+    number(lowest.rounds)
+    lowest.begin(first)
+    lowest.simplex(rosenbrock, 0.1, 0.000001, 300)
+    d(lowest.x.1)
+    each plate as u at i { u = maths.sin(as_double(rest(i, 5) + 1) * 0.5) * as_double(i / 5 + 1) }
+    count k below 3 {
+        each next as u at i { u = plate.i + 0.2 * around(plate, i) }
+        each plate as u at i { u = next.i }
+    }
+    linear.conjugate(solving, plate, plate, 25, 0.000000000001, 100)
+    count i below 25 { d(linear.found.i) }
+    save out to "out" otherwise { stop "cannot save" }
+}
+"""}
+for name in ("linear", "ode", "lowest", "maths"):
+    SOLVERS[name] = (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text()
+
+# Tables to ask things of (26f): a .csv made from a seed, read into rows by the names of the fields, a loop over the fields, int(x), filter, sort, group, join and
+# write. Smaller rooms, so the slow machine in plexi has room for it
+FRAMES = {"main": """use table
+use sorting
+layout sale {
+    int   day
+    int   store
+    int   product
+    float amount
+}
+layout store { int store, int town, float area }
+layout sold { int town, float amount }
+layout mixed { int64 big, double fine, int store }
+memory {
+    out    = room for 200000 byte
+    made   = room for 100000 byte
+    sales  = room for 3000 sale, packed by field
+    stores = room for 20 store
+    both   = room for 3000 sold, packed by field
+    order  = room for 3000 int
+    mixes  = room for 10 mixed
+}
+def word(int n) {
+    choose {
+        when n == 0 { add "bread" to made }
+        when n == 1 { add "Zürich" to made }
+        when n == 2 { add "cake, big" to made }
+        otherwise { add "tart" to made }
+    }
+}
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def f(float x) { number(as_bits(x)) }
+def write_file(text name) {
+    load made from name otherwise { stop "cannot load" }
+    add part(made, 0, count(made)) to out
+    clear made
+}
+def show(layout thing, many thing rows) {
+    in order rows as one { each field of thing as w at k {
+        number(k)
+        f(float(one.w))
+    } }
+}
+def start() {
+    add "store,area,town", newline to made
+    count s from 1 to 9 {
+        add "${s},${s * 7}.5,", newline to made
+        take last of made as gone { }
+        word(rest(s, 4))
+        add newline to made
+    }
+    save made to "stores.csv" otherwise { stop "cannot save" }
+    clear made
+    add "day;store;product;amount", newline to made
+    count r below 2500 {
+        who = r * 7919 + 2026
+        add "${1 + as_int(luck(who, 0) * 365)};${1 + as_int(luck(who, 1) * 10)};", newline to made
+        take last of made as gone { }
+        word(as_int(luck(who, 2) * 4))
+        add ";${as_int(luck(who, 3) * 1000)}.${as_int(luck(who, 4) * 100)}", newline to made
+        when rest(r, 500) == 7 { add newline to made }
+    }
+    save made to "sales.csv" otherwise { stop "cannot save" }
+    clear made
+    table.read("sales.csv", sale, into sales)
+    table.read("stores.csv", store, into stores)
+    number(count(sales))
+    number(count(sales where day > 300 and amount > 500))
+    sorting.down(sales.amount, into order)
+    count i below 50 { number(order.i) }
+    sorting.up(sales.amount, into order)
+    count i below 50 { number(order.i) }
+    table.group_by("store", sales.store, sales.amount)
+    table.write_groups("by_store.csv")
+    write_file("by_store.csv")
+    table.group_by("product", sales.product where day < 100, sales.amount where day < 100)
+    table.write_groups("by_product.csv")
+    write_file("by_product.csv")
+    table.join(sales.store, stores.store)
+    number(count(table.pairs))
+    in order table.pairs as p { add sold(stores.(p.right).town, sales.(p.left).amount) to both }
+    table.group_by("town", both.town, both.amount)
+    show(table_group, table.groups)
+    table.write("both.csv", sold, both)
+    write_file("both.csv")
+    table.write("stores_again.csv", store, stores)
+    write_file("stores_again.csv")
+    add "big,fine,store", newline, "3000000000,0.1,7", newline, "-5,2.25e-3,-1", newline, "12,-3.4e38,0", newline, "0,1e-30,9", newline to made
+    save made to "mixed.csv" otherwise { stop "cannot save" }
+    clear made
+    table.read("mixed.csv", mixed, into mixes)
+    in order mixes as m {
+        number(as_int(m.big / 1000))
+        number(int(m.fine * 1000000))
+        number(m.store)
+    }
+    table.write("mixed_again.csv", mixed, mixes)
+    write_file("mixed_again.csv")
+    save out to "out" otherwise { stop "cannot save" }
+}
+"""}
+for name in ("table", "sorting"):
+    FRAMES[name] = (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text()
+for old, new in (("table_letters = 64000000", "table_letters = 200000"), ("table_rows    = 4000000", "table_rows    = 20000"), ("table_words   = 1000000", "table_words   = 1000"),
+                 ("table_slots   = 2097152", "table_slots   = 2048"), ("table_spoken  = 16000000", "table_spoken  = 20000"), ("table_groups  = 100000", "table_groups  = 1000"),
+                 ("table_keys    = 262144", "table_keys    = 4096"), ("room for 4000000 cell", "room for 1000 cell"), ("room for 1000000 int", "room for 1000 int")):
+    assert old in FRAMES["table"], old
+    FRAMES["table"] = FRAMES["table"].replace(old, new)
+
+
 # Sine, e to the power and the rest, written in Plexi itself (packages/maths): the same bits in every machine. Far away sines too (Payne and Hanek)
 # A conv net in small: a convolution that cuts off below 0, pooling that takes the biggest of four, a dense layer, and cross entropy through maths.exp and
 # maths.log (which also have a double version). The blame of every weight, and the same from two sides: mistake with the weight a bit more, and a bit less
-CONV = {"main": """use maths
+CONV_NET = {"main": """use maths
 layout weight { float is
  float matters }
 layout cell { float v }
@@ -1619,6 +1834,7 @@ def start() {
         f(maths.sinh(x))
         f(maths.cosh(x))
         f(maths.tanh(x))
+        f(erf(x * 0.5))
     }
     save out to "out" otherwise { stop "no" }
 }
@@ -2274,15 +2490,17 @@ class SelfHost(unittest.TestCase):
                 if not said:                                        # and both slow machines count the same
                     self.assertEqual(totals(report), [machine.summary()[n] for n in ("steps", "reads", "writes")])
 
-    def everywhere(self, source, ways=("Python", "vm.c", "C", "all cores", "wasm", "run.plexi"), arguments=()):
+    def everywhere(self, source, ways=("Python", "vm.c", "C", "all cores", "wasm", "run.plexi"), arguments=(), files=None):
         """What a program saves in out: compiled by Python, and by plexi in plexi as C on one core and on all, as WebAssembly and in both slow machines.
-        arguments: what it was started with, for load given from arguments"""
+        arguments: what it was started with, for load given from arguments. files: {name: bytes} that are in its folder"""
         text, to_c, to_wasm = self.made(source), selfhost.c_writer(self.b), selfhost.wasm_writer(self.b)
         self.assertTrue(text.startswith("middle"), text)
         found = {}
         for way in ways:
             with tempfile.TemporaryDirectory() as folder:
                 folder, said = Path(folder), ""
+                for name, data in (files or {}).items():
+                    (folder / name).write_bytes(data)
                 if way in ("Python", "vm.c"):
                     vm.Machine(middle.lower(understand(source)) if way == "Python" else text, home=folder, saves=True, arguments=arguments).call("start")
                 elif way in ("C", "all cores"):
@@ -2326,6 +2544,31 @@ class SelfHost(unittest.TestCase):
         calls = re.findall(r"each_row_later_\(w\$\d+, given\$, sizeof given\$, 0, n\$\w+, 1, &took\$, (\d)\); }( each_rows_now_\(\);)?|(each_row_\()", c)
         self.assertEqual("".join(way + "|" * bool(now) if way else "-" for way, now, alone in calls), "1212|12122222|")
 
+    def test_the_way_back_through_a_convolution(self):
+        """The conv net of test_language: the way back that the compiler writes, turned around by pulls, and a few steps of learning. The same bits in
+        Python, vm.c, C on one core and on all, WebAssembly and run.plexi"""
+        source = CONV.replace("    mistake  = float\n", "    mistake  = float\n    out      = room for 2000 byte\n") + """
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def start() {
+    fill()
+    count n below 3 {
+        learn()
+        better()
+    }
+    learn()
+    in order w1 as me { number(as_bits(me.matters)) }
+    in order bias1 as me { number(as_bits(me.matters)) }
+    in order w2 as me { number(as_bits(me.matters)) }
+    in order w3 as me { number(as_bits(me.matters)) }
+    number(as_bits(mistake))
+    save out to "out" otherwise { stop "no" }
+}
+"""
+        self.assertIn("b_kept_rows_", self.made(source))
+        out = self.everywhere(source)
+        self.assertEqual(len(out), 4 * 101)
+        self.assertGreater(len(set(struct.unpack("<101f", out))), 75)
+
     def test_maths(self):
         """waves, the poles of system (with doubles inside), stats, judge and Hamilton's slopes: the same to the last bit everywhere. run.plexi has no doubles yet"""
         self.everywhere(MATHS, ("Python", "vm.c", "C", "all cores", "wasm"))
@@ -2333,7 +2576,7 @@ class SelfHost(unittest.TestCase):
     def test_a_conv_net(self):
         """The blame of every weight of a small conv net (max pooling, cross entropy through maths.exp and maths.log): the same bits everywhere, and the same
         as moving each weight a little and looking at the mistake"""
-        out = self.everywhere(CONV)
+        out = self.everywhere(CONV_NET)
         got = struct.unpack(f"<{len(out) // 4}f", out)
         self.assertEqual(len(got), 1 + 47 + 47)
         blames, sides = got[1:48], got[48:]
@@ -2346,15 +2589,33 @@ class SelfHost(unittest.TestCase):
         out = self.everywhere(CHANCE)
         self.assertGreater(len(out), 4 * (64 + 40 + 300 + 32 + 900))
 
+    def test_solvers(self):
+        """packages/linear, ode and lowest, and heat on a plate: LU, QR, Cholesky, Jacobi, the SVD, conjugate gradients, RK4, RK45, BDF2 with Newton and
+        the slopes of the compiler, L-BFGS and Nelder and Mead. The same bits everywhere. run.plexi has no doubles yet"""
+        out = self.everywhere(SOLVERS, ("Python", "vm.c", "C", "all cores", "wasm"))
+        self.assertEqual(len(out), 12 * (5 + 1 + 25 + 24 + 4 + 1 + 25 + 5 + 25 + 4 + 25 + 3 + 2 + 25) + 4 * 2)
+        three = struct.unpack("<15f", out[:60])
+        x = [three[k] + three[k + 1] + three[k + 2] for k in range(0, 15, 3)]
+        a = [[Fraction(1, i // 5 + i % 5 + 1) + (i * 7) % 3 for i in range(r * 5, r * 5 + 5)] for r in range(5)]
+        for r in range(5):
+            self.assertAlmostEqual(float(sum(a[r][c] * Fraction(x[c]) for c in range(5))), r - 2.5, delta=1e-12)
+
+    def test_frames(self):
+        """Tables to ask things of: read a .csv into rows, filter, sort, group, join and write, the same to the last bit everywhere. Numbers are read as doubles, so not run.plexi"""
+        out = self.everywhere(FRAMES, ("Python", "vm.c", "C", "all cores", "wasm"))
+        self.assertIn(b"store,rows,total,mean,min,max", out)
+        self.assertIn("big,fine,store\n3000000000,0.1,7\n-5,0.00225,-1\n12,-3.4e38,0\n0,1e-30,9\n".encode(), out)
+
     def test_functions(self):
-        """sin, cos, tan, atan2, exp, log, pow, tanh... in Plexi (packages/maths), with maths. in front or without: the same bits everywhere, and close to the C library"""
+        """sin, cos, tan, atan2, exp, log, pow, tanh, erf... in Plexi (packages/maths), with maths. in front or without: the same bits everywhere, and close to the C library"""
         out = self.everywhere(FUNCTIONS)
         got = struct.unpack(f"<{len(out) // 4}f", out)
         x = [(i - 12) * 0.731 + 0.001 for i in range(24)]
         for i in range(24):
-            self.assertAlmostEqual(got[17 * i], math.sin(x[i]), delta=1e-6)
-            self.assertAlmostEqual(got[17 * i + 9], math.exp(x[i]), delta=1e-6 * math.exp(x[i]))
-            self.assertAlmostEqual(got[17 * i + 16], math.tanh(x[i]), delta=1e-6)
+            self.assertAlmostEqual(got[18 * i], math.sin(x[i]), delta=1e-6)
+            self.assertAlmostEqual(got[18 * i + 9], math.exp(x[i]), delta=1e-6 * math.exp(x[i]))
+            self.assertAlmostEqual(got[18 * i + 16], math.tanh(x[i]), delta=1e-6)
+            self.assertAlmostEqual(got[18 * i + 17], math.erf(x[i] * 0.5), delta=1e-6)
         out = self.everywhere(FUNCTIONS_DOUBLE, ("Python", "vm.c", "C", "all cores", "wasm"))
         got = struct.unpack(f"<{len(out) // 4}f", out)
         three = [got[k] + got[k + 1] + got[k + 2] for k in range(0, len(got), 3)]
@@ -2556,6 +2817,43 @@ def start() {
         rows = [int.from_bytes(found[3 * k:3 * k + 3], "little") for k in range(3000)]
         self.assertEqual(sorted(rows[:2500]), sorted(set(rows[:2500])))
 
+    def test_constants_set_by_main(self):
+        """constant model.size = 3 * 4 + 1: the constant of the other file, also in its memory. What is wrong is said in the same words by both"""
+        model = "constant size = 12\nconstant other = 2\nmemory {\n    x = size int\n}\ndef go() { x.0 = 1 }\n"
+        main = "use model\nSET\nmemory {\n    n = int\n}\ndef start() { n = model.size * 100 + count(model.x) }\n"
+        for setting, right in (("constant model.size = 3 * 4 + 1", 1313), ("constant model.size = 0", None), ("constant model.size = 3 - 4", None), ("constant model.nope = 3", None),
+                               ("constant nobody.size = 3", None), ("constant model.size = 70000 * 70000", None), ("constant model.size = 2147483647 + 1", None),
+                               ("constant model.size = 3 * other", None), ("constant model.size 3", None), ("constant main.size = 3", None)):
+            files = {"main": main.replace("SET", setting), "model": model}
+            text = self.made(files)
+            if right is None:
+                with self.assertRaises(CompileError) as theirs:
+                    understand(files)
+                self.assertEqual(text.strip(), str(theirs.exception), setting)
+                continue
+            for machine in (vm.Machine(text), vm.Machine(middle.lower(understand(files)))):
+                machine.call("start")
+                self.assertEqual(machine.raw("n"), [right], setting)
+        files = {"main": main.replace("SET", ""), "model": "constant other.size = 3\n" + model}
+        with self.assertRaises(CompileError) as theirs:
+            understand(files)
+        self.assertEqual(self.made(files).strip(), str(theirs.exception))
+        self.assertIn("only main can set a constant of another file", str(theirs.exception))
+
+    def test_pictures_and_seeing(self):
+        """packages/pictures with memory as big as main says, a JPEG and two PNGs, and packages/seeing: gray, blur, Sobel, a histogram, Lucas-Kanade
+        and resize. The same bytes everywhere, and the same as test_seeing finds with the compiler in Python"""
+        a, b = test_seeing.pictures(random.Random(7))
+        files = {"in.jpg": (test_seeing.HERE / "colors_420.jpg").read_bytes(), "a.png": test_seeing.as_png(a), "b.png": test_seeing.as_png(b)}
+        found = self.everywhere({"main": SEEING, "pictures": (selfhost.HERE / "packages/pictures/pictures.plexi").read_text(),
+                                 "seeing": (selfhost.HERE / "packages/seeing/seeing.plexi").read_text()}, files=files)
+        n, jpeg = test_seeing.WIDE * test_seeing.HIGH, 37 * 23 * 3
+        self.assertEqual(len(found), jpeg + 4 * (7 * n + 256 + 37 * 29))
+        self.assertEqual(hashlib.sha256(found[:jpeg]).hexdigest(), json.loads((test_seeing.HERE / "pillow.json").read_text())["colors_420.jpg"][2])
+        gray = test_seeing.gray_of(b)
+        self.assertEqual(list(struct.unpack(f"<{n}i", found[jpeg:jpeg + 4 * n])), gray)
+        self.assertEqual(list(struct.unpack(f"<{n}i", found[jpeg + 4 * n:jpeg + 8 * n])), test_seeing.blur(gray))
+
     def test_texts(self):
         """packages/texts: UTF-8, kinds of letters, cutting, numbers and a pattern, the same to the last letter everywhere. Numbers are read with doubles, which run.plexi has not yet"""
         found = self.everywhere({"main": TEXTS, "texts": (selfhost.HERE / "packages/texts/texts.plexi").read_text()}, ("Python", "vm.c", "C", "all cores", "wasm"))
@@ -2662,6 +2960,40 @@ def start() {
             }""")
         numbers = lambda *all: b"".join(n.to_bytes(4, "little", signed=True) for n in all)
         self.assertEqual(out, numbers(7, *[k * 1000000 - 7 for k in range(6)], 0x40200000, -7 + 1000000, -7 + 2000000, -7 + 3000000, 1, 25) + b"abc\xf9" + numbers(0, 33, 35, 7))
+
+    def test_each_field(self):
+        """each field of a layout, in a loop in a loop and given, and int(x): the same everywhere. A loop that is written wrong: both compilers say the same"""
+        out = self.everywhere("""layout sale { int store, float price
+    double fine }
+layout two { int a, int b }
+memory { out = room for 1000 byte
+    rows = room for 4 sale }
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def fill(layout thing, many thing all) {
+    one = thing
+    each field of thing as f at k { one.f = f.kind(as_double(k) + 0.75) }
+    add one to all
+}
+def start() {
+    fill(sale, into rows)
+    one = rows.0
+    each field of sale as f at k {
+        number(as_bits(float(one.f)))
+        add f.name to out
+        each field of two as g at j { number(k * 10 + j) }
+    }
+    number(int(2.9) + int(int64(3)) + int(byte(65)))
+    save out to "out" otherwise { }
+}""", ("Python", "vm.c", "C", "all cores", "wasm"))
+        self.assertIn(b"store", out)
+        self.assertIn(b"fine", out)
+        for source, words in (("layout a { int x }\ndef start() { each field of b as f { } }", "line 2: there is no layout called 'b', so it has no fields to go through"),
+                              ("layout a { int x }\ndef start() { each field of a as f k { } }", "line 2: write each field of a layout like this: each field of sale as f at k { ... }")):
+            with self.subTest(source=source):
+                self.assertTrue(self.made(source).startswith(words), self.made(source)[:200])
+                with self.assertRaises(CompileError) as caught:
+                    understand(source)
+                self.assertTrue(str(caught.exception).startswith(words), str(caught.exception))
 
     def test_file_layouts_that_are_wrong(self):
         for line, words in (("h = read nobody from out at 0", "there is no file layout with"), ("add h as nobody to out", "there is no file layout with")):
@@ -2838,6 +3170,40 @@ def each_number() {
             self.assertEqual(text, (selfhost.HERE / "selfhost/seed" / name).read_bytes(), "./plexi selfhost seed")
         done = subprocess.run(["/bin/sh", str(selfhost.HERE / "selfhost/build.sh")], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"})
         self.assertIn("it is the same.\nThe seed is up to date.", done.stdout, done.stderr)
+
+    def test_examples_alone(self):
+        """Real examples, built by selfhost/build.sh alone: their packages, the C of those (page, raylib), and the host of a game come along.
+        What they say and the files they write are the same as with the Python compiler. Times are left out"""
+        import play
+        from compiler import read_files
+        plain, games = ("lab", "odds", "filters", "raft", "survey"), ("cellar", "crates")
+        if not shutil.which("sdl2-config"):
+            games = ("cellar",)
+        without_times = lambda text: re.sub(r"\s*[\d.]+ ms\b", "", text)
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            for name in plain + games:
+                for who in ("ours", "python"):
+                    shutil.copytree(selfhost.HERE / "examples" / name, folder / who / name)
+            pairs = [str(word) for name in plain + games for word in (folder / "ours" / name, folder / "ours" / f"{name}.program")]
+            done = subprocess.run(["/bin/sh", str(selfhost.HERE / "selfhost/build.sh"), *pairs], capture_output=True, text=True, env={**os.environ, "PLEXI_SILENT": "1"})
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            for name in plain + games:
+                home, theirs_home = folder / "ours" / name, folder / "python" / name
+                frames = ["300"] if name in games else []
+                if name in games:
+                    theirs = play.build(read_files(theirs_home), name, folder / "built", at=theirs_home, is_silent=True)
+                else:
+                    theirs = play.build_plain(read_files(theirs_home), name, folder / "built", theirs_home)
+                said = subprocess.run([folder / "ours" / f"{name}.program", *frames], cwd=home, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+                they_said = subprocess.run([theirs, *frames], cwd=theirs_home, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+                self.assertEqual((said.returncode, without_times(said.stdout)), (they_said.returncode, without_times(they_said.stdout)), name)
+                self.assertGreater(len(said.stdout), 20, name)
+                made = {p.relative_to(home): p.read_bytes() for p in home.rglob("*") if p.is_file()}
+                they_made = {p.relative_to(theirs_home): p.read_bytes() for p in theirs_home.rglob("*") if p.is_file()}
+                self.assertEqual(sorted(made), sorted(they_made), name)
+                for file in made:
+                    self.assertEqual(made[file], they_made[file], f"{name}/{file}")
 
     def test_says_no(self):
         """What is wrong is never compiled quietly, and Python says no at the same line."""

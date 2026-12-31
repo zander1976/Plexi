@@ -22,3 +22,6 @@ examples/writer/thin.safetensors
 *.safetensors.ours
 examples/tune/*.svg
 examples/assignment/*.svg
+examples/seeing/*.pgm
+examples/seeing/photo.jpg
+examples/bakery/*.csv

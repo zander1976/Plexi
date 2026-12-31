@@ -20,6 +20,13 @@
 // How: take a line away from all lines under it, so often that the first unknown is gone there, then the second. The last line then has one unknown.
 // Every time the line with the biggest number goes first, because dividing by something tiny makes a small mistake big. (Others say: LU with pivoting.)
 // Then it looks how far off it is, and solves that too. That gives back digits, because the numbers here have only about 7 of them.
+//
+// After solve(), with the same lines:
+//
+//     matrix.determinant()                 det(A)
+//     matrix.invert()                      inv(A), into matrix.inverse.line.column
+//
+// These are floats. packages/linear has the same in doubles, with QR, Cholesky, eigenvalues and the SVD too.
 
 constant most = 300
 
@@ -33,6 +40,10 @@ memory {
     step    = 300 float
     answer  = 300 float
     is_one  = bool                              // there is exactly one answer
+    flips   = int                               // how often two lines changed places
+    inverse = 300 by 300 float
+    kept_goal   = 300 float
+    kept_answer = 300 float
 }
 
 // One number of a times b. `wide_a` is how many are on a line of a, and that is how many lines b has
@@ -81,14 +92,46 @@ def solve() {
     each answer as x { x = 0 }
     each left as x at i { x = goal.i }
     is_one = true
+    flips = 0
     count c below size { when is_one { take_away(c) } }
-    when is_one {
-        count again below 3 {
-            go_back()
-            each answer as x at i { x = x + step.i }
-            each left as x at i { when i < size { x = goal.i - said(i) } }
-        }
+    when is_one { better() }
+}
+
+// Three times: how far off is it, and solve that too
+def better() {
+    count again below 3 {
+        go_back()
+        each answer as x at i { x = x + step.i }
+        each left as x at i { when i < size { x = goal.i - said(i) } }
     }
+}
+
+// det(A) of the last solve(): what is on the slope, times each other, and -1 for each time two lines changed places. 0 if there is not one answer
+def determinant() -> float {
+    out = 1.0
+    count c below size { out = out * work.c.c }
+    when rest(flips, 2) == 1 { out = 0 - out }
+    when not is_one { out = 0 }
+    return out
+}
+
+// inv(A) of the last solve(): column j is the answer for a goal that is 1 in line j. What was wanted and found stays as it was
+def invert() {
+    when not is_one { stop "matrix.invert needs lines with exactly one answer: solve() them first" }
+    each kept_goal as x at i { x = goal.i }
+    each kept_answer as x at i { x = answer.i }
+    count j below size {
+        each goal as x at i {
+            x = 0
+            when i == j { x = 1 }
+        }
+        each answer as x { x = 0 }
+        each left as x at i { x = goal.i }
+        better()
+        each inverse as x at r, c where c == j and r < size { x = answer.r }
+    }
+    each goal as x at i { x = kept_goal.i }
+    each answer as x at i { x = kept_answer.i }
 }
 
 // The biggest number in this column goes to the top, and then the column is emptied under it
@@ -104,6 +147,7 @@ def take_away(int c) {
         keeps_line = line_of.c
         line_of.c = line_of.best
         line_of.best = keeps_line
+        flips = flips + 1
     }
     biggest = 0.0
     count k below size { when size_of(given.(line_of.c).k) > biggest { biggest = size_of(given.(line_of.c).k) } }

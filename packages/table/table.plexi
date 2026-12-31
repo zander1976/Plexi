@@ -5,18 +5,84 @@
 //     count r from 1 to table.rows() { add person(table.number(r, age)) to people }
 //
 // Row 0 is the line with the names, so the first real row is 1. A ; or a tab in between is fine too, and what is in quotes can have a comma in it.
+//
+// Or straight into rows of a layout of yours, as pandas and Polars keep a table: a column for each field, found by its name.
+//
+//     layout sale { int store, int product, float amount }
+//     table.read("sales.csv", sale, into sales)                  sales = room for 2000000 sale, packed by field
+//     table.group_by("store", sales.store, sales.amount)         table.groups: key, rows, total, mean, min, max. By key, on all cores
+//     table.join(sales.store, stores.store)                      table.pairs: left and right, a row of each that have the same key
+//     table.write("big.csv", sale, sales)                        the names of the fields first
+//
+// A word, like a town, is a number in an int field: the same word is the same number in every file that is read, and it is written as the word again.
+
+use sorting
+
+constant table_letters = 64000000           // the longest file that open, read and write take
+constant table_rows    = 4000000            // the most rows that read, group and join take
+constant table_spoken  = 16000000           // their letters
+constant table_words   = 1000000            // the most different words in all files
+constant table_slots   = 2097152            // twice that, a power of 2
+constant table_groups  = 100000             // the most groups
+constant table_keys    = 262144             // more than twice that, a power of 2
 
 layout cell {
     int from
     int long
 }
 memory {
-    letters = room for 32000000 byte
+    letters = room for table_letters byte
     cells   = room for 4000000 cell         // row after row
     across  = int                           // how many are in a row
     between = byte                          // what is between them
     kinds   = room for 100000 cell          // see find_kinds
     kind    = room for 1000000 int
+}
+
+layout table_group {
+    int   key                               // what the rows of this group have in common
+    int   rows                              // how many have it
+    float total
+    float mean
+    float min
+    float max
+}
+layout table_pair {
+    int left                                // a row of the left table
+    int right                               // and one of the right table, with the same key
+}
+
+memory {
+    reading     = int                                   // where the next line begins
+    reading_row = int                                   // the row of the file, for what is wrong
+    line_cells  = room for 1000 cell                    // the cells of that line
+    heads       = room for 1000 cell                    // the cells of the first line
+    columns     = room for 1000 int                     // for each field, its column
+    looks       = room for 1000 int                     // for each field: 0 not known yet, 1 numbers, 2 words
+    values      = 1000 double                           // for each field, what this line has
+    is_whole    = room for 1000 bool                    // for write: that field has no point
+    are_fine    = room for 1000 bool                    // for write: that field is a double
+    is_wordy    = room for 1000 bool                    // for write: that field is words
+    spoken      = room for table_spoken byte            // every word of every file, once
+    words       = room for table_words cell
+    word_slots  = table_slots int                       // the number of a word + 1. 0: free
+    word_found  = int
+    named       = room for 4000 byte                    // the names of columns that are words
+    names       = room for 200 cell
+    groups      = room for table_groups table_group
+    group_of    = room for table_rows int               // the group of each row
+    members     = room for table_rows int               // the rows of group 0, then of group 1, ...
+    firsts      = room for table_groups + 1 int         // where the rows of a group begin in members
+    key_slots   = table_keys int                        // the group + 1 of a key. 0: free
+    ranks       = room for table_groups int
+    sorted      = room for table_groups int
+    called      = room for 200 byte                     // the name of the key of the groups
+    are_words   = bool                                  // the keys of the groups are words
+    group_keys  = room for table_groups int
+    complaint   = room for 300 byte
+    pairs       = room for table_rows table_pair
+    join_slots  = table_slots int                       // the first right row + 1 with this key. 0: none
+    join_next   = room for table_rows int               // the next right row + 1 with the same key
 }
 
 def open(text name) {
@@ -174,5 +240,598 @@ def find_kinds(int column) {
             add it to kinds
         }
         add found to kind
+    }
+}
+
+
+// ---------------------------------------------------------------- rows of your own
+
+// Rows of a layout from a .csv. Each field takes the column with its name, in any order, and other columns are left out. An empty cell is 0.
+// int, float, double and int64 fields. A column with words goes in an int field, and the same word is always the same number: see word
+def read(text file_name, layout thing, many thing all_rows) {
+    clear all_rows
+    open_lines(file_name)
+    each field of thing as f at k { find_head(k, f.name) }
+    repeat until reading >= count(letters) {
+        cut_line()
+        when count(line_cells) > 0 {
+            take_values(count(columns))
+            row_now = thing
+            each field of thing as f at k { row_now.f = f.kind(values.k) }
+            add row_now to all_rows
+        }
+    }
+}
+
+def open_lines(text name) {
+    clear letters
+    clear cells
+    load letters from name otherwise { stop "there is no such table, or it is too big" }
+    across = 0
+    find_between()
+    reading = 0
+    reading_row = 0
+    clear columns
+    clear looks
+    cut_line()
+    clear heads
+    in order line_cells as it { add it to heads }
+}
+
+def find_head(int k, text name) {
+    found = -1
+    in order heads as it at c { when found < 0 and part(letters, it.from, it.long) == name { found = c } }
+    when found < 0 {
+        clear complaint
+        add "this table has no column called " to complaint
+        add name to complaint
+        stop complaint
+    }
+    add found to columns
+    add 0 to looks
+}
+
+// The cells of the line at reading, and reading goes to the next one. An empty line has none
+def cut_line() {
+    clear line_cells
+    from = reading
+    is_quoted = false
+    was_quoted = false
+    at = reading
+    is_done = false
+    repeat until is_done or at >= count(letters) {
+        letter = letters.at
+        choose {
+            when letter == quote {
+                when at == from { was_quoted = true }
+                is_quoted = not is_quoted
+            }
+            when is_quoted { }
+            when letter == between {
+                add_line_cell(from, at, was_quoted)
+                from = at + 1
+                was_quoted = false
+            }
+            when letter == newline { is_done = true }
+            otherwise { }
+        }
+        at = at + 1
+    }
+    end = at
+    when is_done { end = at - 1 }
+    when count(line_cells) > 0 or not is_nothing(from, end) { add_line_cell(from, end, was_quoted) }
+    reading = at
+    reading_row = reading_row + 1
+}
+
+def add_line_cell(int from, int end, bool was_quoted) {
+    repeat until from >= end or not is_space(end - 1) { end = end - 1 }
+    when was_quoted and end - from >= 2 {
+        from = from + 1
+        end = end - 1
+    }
+    repeat until from >= end or not is_space(from) { from = from + 1 }
+    add cell(from, end - from) to line_cells
+}
+
+// What each field has in this line: a number, or the number of a word
+def take_values(int fields) {
+    count k below fields {
+        c = columns.k
+        v = as_double(0)
+        when c < count(line_cells) {
+            it = line_cells.c
+            choose {
+                when it.long == 0 { }
+                when looks.k != 2 and is_plain_number(it.from, it.long) {
+                    looks.k = 1
+                    v = double_of(it.from, it.long)
+                }
+                when looks.k == 0 {
+                    looks.k = 2
+                    head = heads.c
+                    remember_words(head.from, head.long)
+                    word_of(letters, it.from, it.long)
+                    v = as_double(word_found)
+                }
+                when looks.k == 2 {
+                    word_of(letters, it.from, it.long)
+                    v = as_double(word_found)
+                }
+                otherwise {
+                    head = heads.c
+                    clear complaint
+                    add "row ${reading_row - 1} has no number in column " to complaint
+                    add part(letters, head.from, head.long), ", where the rows above have numbers" to complaint
+                    stop complaint
+                }
+            }
+        }
+        values.k = v
+    }
+}
+
+def digit_at(int at) -> int { return as_int(letters.at) - 48 }
+
+// 12, -3, 4.75, .5, 1e6, 2.5E-3
+def is_plain_number(int from, int long) -> bool {
+    at = from
+    end = from + long
+    when letters.at == "-" or letters.at == "+" { at = at + 1 }
+    digits = 0
+    dots = 0
+    is_good = true
+    repeat until at >= end or not is_good {
+        d = digit_at(at)
+        choose {
+            when d >= 0 and d <= 9 { digits = digits + 1 }
+            when letters.at == "." and dots == 0 { dots = 1 }
+            when (letters.at == "e" or letters.at == "E") and digits > 0 and at + 1 < end {
+                k = at + 1
+                when letters.k == "-" or letters.k == "+" { k = k + 1 }
+                is_good = k < end
+                repeat until k >= end or not is_good {
+                    e = digit_at(k)
+                    is_good = e >= 0 and e <= 9
+                    k = k + 1
+                }
+                at = end
+            }
+            otherwise { is_good = false }
+        }
+        at = at + 1
+    }
+    return is_good and digits > 0
+}
+
+// The closest double, when it has up to 15 digits that count
+def double_of(int from, int long) -> double {
+    value = as_double(0)
+    tens = 0
+    at = from
+    end = from + long
+    is_minus = letters.at == "-"
+    when letters.at == "-" or letters.at == "+" { at = at + 1 }
+    is_behind = false
+    used = 0
+    repeat until at >= end or letters.at == "e" or letters.at == "E" {
+        d = digit_at(at)
+        choose {
+            when d < 0 or d > 9 { is_behind = true }
+            when used < 17 {
+                when used > 0 or d > 0 { used = used + 1 }
+                value = value * 10 + as_double(d)
+                when is_behind { tens = tens - 1 }
+            }
+            otherwise { when not is_behind { tens = tens + 1 } }
+        }
+        at = at + 1
+    }
+    when at < end {
+        at = at + 1
+        sign = 1
+        when letters.at == "-" { sign = -1 }
+        when letters.at == "-" or letters.at == "+" { at = at + 1 }
+        e = 0
+        repeat until at >= end {
+            when e < 100000 { e = e * 10 + digit_at(at) }
+            at = at + 1
+        }
+        tens = tens + sign * e
+    }
+    when tens > 400 { tens = 400 }
+    when tens < -400 { tens = -400 }
+    far = tens
+    when far < 0 { far = -far }
+    repeat until far == 0 {                 // 10 ** 22 is the biggest power of ten that a double has exactly
+        step = far
+        when step > 22 { step = 22 }
+        size = as_double(1)
+        count k below step { size = size * 10 }
+        choose {
+            when tens < 0 { value = value / size }
+            otherwise { value = value * size }
+        }
+        far = far - step
+    }
+    when is_minus { value = as_double(0) - value }
+    return value
+}
+
+// ---------------------------------------------------------------- words
+
+// The number of a word, in word_found. A new word gets the next number
+def word_of(many byte all, int first, int length) {
+    h = -2128831035
+    count k below length { h = different_bits(h, as_int(all.(first + k))) * 16777619 }
+    slot = both_bits(h, table_slots - 1)
+    word_found = -1
+    repeat until word_found >= 0 {
+        s = word_slots.slot
+        choose {
+            when s == 0 {
+                when count(words) == table_words { stop "there are too many different words in these tables" }
+                word_found = count(words)
+                add cell(count(spoken), length) to words
+                add part(all, first, length) to spoken
+                word_slots.slot = word_found + 1
+            }
+            when words.(s - 1).long == length and part(spoken, words.(s - 1).from, length) == part(all, first, length) { word_found = s - 1 }
+            otherwise { slot = both_bits(slot + 1, table_slots - 1) }
+        }
+    }
+}
+
+// Where the letters of word n are in spoken: page.piece(table.spoken, w.from, w.long)
+def word(int n) -> cell {
+    out = cell(0, 0)
+    when n >= 0 and n < count(words) { out = words.n }
+    return out
+}
+
+def remember_words(int from, int length) {
+    when not is_words(part(letters, from, length)) {
+        add cell(count(named), length) to names
+        add part(letters, from, length) to named
+    }
+}
+
+// Was a column with this name read as words?
+def is_words(text name) -> bool {
+    found = false
+    in order names as it { when part(named, it.from, it.long) == name { found = true } }
+    return found
+}
+
+// ---------------------------------------------------------------- and back to a file
+
+// The rows as a .csv: the names of the fields in the first line. Numbers come out with as few digits as they need to be read back the same,
+// and a field with the name of a column that was read as words comes out as words again. This uses the letters of open, so read first
+def write(text file_name, layout thing, many thing all_rows) {
+    clear letters
+    clear is_whole
+    clear are_fine
+    clear is_wordy
+    each field of thing as f at k {
+        when k > 0 { add between to letters }
+        add f.name to letters
+        add (double(f.kind(0.5)) == double(0)) to is_whole
+        add (double(f.kind(as_double(1) / 3)) == as_double(1) / 3) to are_fine
+        add is_words(f.name) to is_wordy
+    }
+    add newline to letters
+    in order all_rows as row_now {
+        each field of thing as f at k {
+            when k > 0 { add between to letters }
+            put_value(double(row_now.f), k)
+        }
+        add newline to letters
+    }
+    save letters to file_name otherwise { stop "this table cannot be written there" }
+}
+
+def put_value(double x, int k) {
+    choose {
+        when is_wordy.k { put_word(as_int(x)) }
+        when is_whole.k { put_whole(as_int64(x), 0) }
+        otherwise { put_number(x, are_fine.k) }
+    }
+}
+
+def put_word(int n) {
+    w = word(n)
+    is_odd = false
+    count i below w.long {
+        b = spoken.(w.from + i)
+        when b == between or b == quote or b == newline { is_odd = true }
+    }
+    when is_odd { add quote to letters }
+    add part(spoken, w.from, w.long) to letters
+    when is_odd { add quote to letters }
+}
+
+// A whole number, with a point behind so many digits
+def put_whole(int64 n, int behind) {
+    when n < 0 { add "-" to letters }
+    v = n
+    when n < 0 { v = 0 - n }
+    size = as_int64(1)
+    digits = 1
+    repeat until v / size < 10 {
+        size = size * 10
+        digits = digits + 1
+    }
+    repeat until digits > behind {
+        size = size * 10
+        digits = digits + 1
+    }
+    count d below digits {
+        when d == digits - behind and behind > 0 { add "." to letters }
+        add as_byte(48 + as_int(rest(v / size, 10))) to letters
+        size = size / 10
+    }
+}
+
+// A float, as few digits behind the point as it needs to be the same float again. A double the same way, but with at most 15 digits that count,
+// as many as double_of reads exactly: 0.1 stays 0.1. Very big and very small ones as 3.4e38
+def put_number(double x, bool is_fine) {
+    f = as_float(x)
+    choose {
+        when f != f { add "nan" to letters }
+        when both_bits(shifted(as_bits(f), -23), 255) == 255 and f > 0 { add "inf" to letters }
+        when both_bits(shifted(as_bits(f), -23), 255) == 255 { add "-inf" to letters }
+        otherwise {
+            behind = 0
+            size = as_double(1)
+            whole = as_int64(0)
+            is_done = false
+            is_far = false
+            too_far = as_double(1000000000) * 1000000000      // an int64 has more, but then it is cut
+            repeat until is_done {
+                y = x * size
+                is_far = y > too_far or y < as_double(0) - too_far or not is_fine and (y > 100000000000000.0 or y < -100000000000000.0)
+                when not is_far {
+                    whole = as_int64(y + 0.5)
+                    when y < 0 { whole = as_int64(y - 0.5) }
+                    is_done = as_float(as_double(whole) / size) == f and not is_fine or as_double(whole) / size == x
+                    is_done = is_done or is_fine and (whole >= 100000000000000 or whole <= -100000000000000)
+                    is_far = not is_done and behind == 12 + 5 * as_int(is_fine)
+                    when not is_done and not is_far {
+                        behind = behind + 1
+                        size = size * 10
+                    }
+                }
+                is_done = is_done or is_far
+            }
+            choose {
+                when is_far { put_far(x, is_fine) }
+                otherwise { put_whole(whole, behind) }
+            }
+        }
+    }
+}
+
+// So many tens times v, in steps that a double has exactly, as double_of does
+def times_ten(double v, int tens) -> double {
+    out = v
+    far = tens
+    when far < 0 { far = -far }
+    repeat until far == 0 {
+        step = far
+        when step > 22 { step = 22 }
+        size = as_double(1)
+        count k below step { size = size * 10 }
+        choose {
+            when tens < 0 { out = out / size }
+            otherwise { out = out * size }
+        }
+        far = far - step
+    }
+    return out
+}
+
+def put_far(double x, bool is_fine) {
+    v = x
+    when x < 0 {
+        add "-" to letters
+        v = as_double(0) - x
+    }
+    f = as_float(v)
+    tens = 0                                // v is between 10 ** tens and 10 ** (tens + 1)
+    repeat until times_ten(v, -tens) < 10 { tens = tens + 1 }
+    repeat until times_ten(v, -tens) >= 1 { tens = tens - 1 }
+    digits = 1
+    whole = as_int64(0)
+    is_done = false
+    repeat until is_done {
+        whole = as_int64(times_ten(v, digits - 1 - tens) + 0.5)
+        back = times_ten(as_double(whole), tens - digits + 1)
+        is_done = digits == 9 and not is_fine or digits == 15 or as_float(back) == f and not is_fine or back == v
+        when not is_done { digits = digits + 1 }
+    }
+    size = as_int64(1)
+    long = 1
+    repeat until whole / size < 10 {
+        size = size * 10
+        long = long + 1
+    }
+    tens = tens + long - digits             // it was rounded up to one more digit
+    repeat until long == 1 or rest(whole, 10) != 0 {
+        whole = whole / 10
+        long = long - 1
+    }
+    put_whole(whole, long - 1)
+    add "e" to letters
+    put_whole(as_int64(tens), 0)
+}
+
+// ---------------------------------------------------------------- groups
+
+// Rows with the same key are a group, and for each: how many, the total, the mean, the smallest and the biggest value.
+// The groups are in table.groups, ordered by key (words by their letters), and table.group_of.r is the group of row r.
+// Each group adds its own rows, in the order they come, so the answer is the same on one core or all of them
+def group_by(text name, many int keys, many float values) {
+    expects count(values) == count(keys)
+    clear groups
+    clear group_of
+    clear called
+    add name to called
+    are_words = is_words(name)
+    each key_slots as s { s = 0 }
+    in order keys as wanted at r {
+        slot = both_bits(wanted * -1640531535, table_keys - 1)
+        found = -1
+        repeat until found >= 0 {
+            s = key_slots.slot
+            choose {
+                when s == 0 {
+                    when count(groups) == table_groups { stop "there are too many groups" }
+                    found = count(groups)
+                    add table_group(wanted, 0, 0, 0, 0, 0) to groups
+                    key_slots.slot = found + 1
+                }
+                when groups.(s - 1).key == wanted { found = s - 1 }
+                otherwise { slot = both_bits(slot + 1, table_keys - 1) }
+            }
+        }
+        add found to group_of
+    }
+    clear sorted
+    clear ranks
+    in order groups as g {
+        add 0 to sorted
+        add 0 to ranks
+    }
+    sorting.sort_rows(table_group, key_before, groups, into sorted)
+    clear group_keys
+    in order sorted as was at i {
+        ranks.was = i
+        add groups.was.key to group_keys
+    }
+    each groups as g at i { key = group_keys.i }
+    each group_of as g { g = ranks.g }
+    clear firsts
+    in order groups as g { add 0 to firsts }
+    add 0 to firsts
+    in order group_of as g { firsts.(g + 1) = firsts.(g + 1) + 1 }
+    count i below count(groups) { firsts.(i + 1) = firsts.(i + 1) + firsts.i }
+    clear members
+    in order group_of as g { add 0 to members }
+    in order group_of as g at r {
+        members.(firsts.g) = r
+        firsts.g = firsts.g + 1
+    }
+    count i below count(groups) {
+        j = count(groups) - i
+        firsts.j = firsts.(j - 1)
+    }
+    firsts.0 = 0
+    each groups as g at i { g = group_at(i, g.key, values) }
+}
+
+def key_before(table_group a, table_group b) -> bool {
+    out = a.key < b.key
+    when are_words { out = word_before(a.key, b.key) }
+    return out
+}
+
+def word_before(int a, int b) -> bool {
+    wa = word(a)
+    wb = word(b)
+    n = wa.long
+    when wb.long < n { n = wb.long }
+    k = 0
+    repeat until k >= n or spoken.(wa.from + k) != spoken.(wb.from + k) { k = k + 1 }
+    out = wa.long < wb.long
+    when k < n { out = spoken.(wa.from + k) < spoken.(wb.from + k) }
+    return out
+}
+
+def group_at(int i, int wanted, many float values) -> table_group {
+    from = firsts.i
+    many = firsts.(i + 1) - from
+    total = as_double(0)
+    low = values.(members.from)
+    high = low
+    count j below many {
+        x = values.(members.(from + j))
+        total = total + as_double(x)
+        when x < low { low = x }
+        when x > high { high = x }
+    }
+    return table_group(wanted, many, as_float(total), as_float(total / as_double(many)), low, high)
+}
+
+// The groups as a .csv, with the name of the key in front
+def write_groups(text name) {
+    clear letters
+    add part(called, 0, count(called)), ",rows,total,mean,min,max", newline to letters
+    in order groups as g {
+        choose {
+            when are_words { put_word(g.key) }
+            otherwise { put_whole(as_int64(g.key), 0) }
+        }
+        add between to letters
+        put_whole(as_int64(g.rows), 0)
+        add between to letters
+        put_number(as_double(g.total), false)
+        add between to letters
+        put_number(as_double(g.mean), false)
+        add between to letters
+        put_number(as_double(g.min), false)
+        add between to letters
+        put_number(as_double(g.max), false)
+        add newline to letters
+    }
+    save letters to name otherwise { stop "this table cannot be written there" }
+}
+
+// ---------------------------------------------------------------- joins
+
+// Every row of left with every row of right that has the same key, in table.pairs: in the order of left, and for one left row in the order of right.
+// Rows without a partner are left out (an inner join). The right one is put in a table first, so it is best the smaller one
+def join(many int left, many int right) {
+    clear pairs
+    clear join_next
+    size = 2
+    repeat until size >= 2 * count(right) or size == table_slots { size = size * 2 }
+    count s below size { join_slots.s = 0 }
+    in order right as key { add 0 to join_next }
+    count i below count(right) {
+        r = count(right) - 1 - i                    // from the back, so the first one is first in the end
+        slot = both_bits(right.r * -1640531535, size - 1)
+        is_done = false
+        repeat until is_done {
+            s = join_slots.slot
+            choose {
+                when s == 0 {
+                    join_slots.slot = r + 1
+                    is_done = true
+                }
+                when right.(s - 1) == right.r {
+                    join_next.r = s
+                    join_slots.slot = r + 1
+                    is_done = true
+                }
+                otherwise { slot = both_bits(slot + 1, size - 1) }
+            }
+        }
+    }
+    in order left as key at l {
+        slot = both_bits(key * -1640531535, size - 1)
+        at = -1
+        repeat until at >= 0 {
+            s = join_slots.slot
+            choose {
+                when s == 0 { at = 0 }
+                when right.(s - 1) == key { at = s }
+                otherwise { slot = both_bits(slot + 1, size - 1) }
+            }
+        }
+        repeat until at == 0 {
+            when count(pairs) == table_rows { stop "this join has too many pairs" }
+            add table_pair(l, at - 1) to pairs
+            at = join_next.(at - 1)
+        }
     }
 }

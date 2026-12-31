@@ -18,6 +18,8 @@ from compiler.units import unit_words
 from compiler.lexer import Word, lex, words_of
 from compiler.parser import parse
 from compiler.picks import pick
+from compiler.said import said
+from compiler.sizes import constants_of, is_setting, sizes_from_constants
 from compiler.together import arrange
 
 HERE = Path(__file__).resolve().parent.parent
@@ -100,6 +102,12 @@ def tokens_of(path, text):
     return lex(text, path)
 
 
+def is_copy_of(word, first):
+    """A name that was written in another place by a step before: a function that takes a whole group gives its own a new name, but it stays where it was"""
+    place = getattr(first, "place", None)
+    return place is not None and getattr(word, "place", None) == place and getattr(word, "file", None) == getattr(first, "file", None)
+
+
 def parsed(places, texts, same):
     words, programs = {}, {}
     names = sorted(places, key=lambda n: (n != "main", n))
@@ -107,14 +115,63 @@ def parsed(places, texts, same):
         words[name] = []
         for path in places[name]:
             words[name] = words[name][:-1] + tokens_of(path, texts[path])
-    words = pick(words, same)
+    sized = size_names(words)
+    try:
+        words = pick(sizes_from_constants(words), same)            # sizes of constants, and what main sets of another file
+    except CompileError as error:
+        error.file = error.file or "main"
+        raise
     for name in names:
         try:
             programs[name] = parse(words[name])            # with text made of values and sizes, as when it is compiled
         except CompileError as error:
             error.file = name
             raise
-    return programs
+    return programs, sized
+
+
+def field_loop_names(places, texts):
+    """each field of thing as f at k { ... f.name ... k }: these words are written out before anything else sees them"""
+    notes = []
+    for paths in places.values():
+        for path in paths:
+            tokens = tokens_of(path, texts[path])
+            for at in range(len(tokens) - 6):
+                if not (tokens[at].text == "each" and tokens[at + 1].text == "field" and tokens[at + 2].text == "of" and tokens[at + 4].text == "as"):
+                    continue
+                kind, word, number = tokens[at + 3].text, tokens[at + 5].text, tokens[at + 7].text if tokens[at + 6].text == "at" else None
+                notes += [Note(kind, "layout", str(kind), "", False), Note(word, "item", word, "", True)] + ([Note(number, "number", number, "int", True)] if number else [])
+                opens = at + (8 if number else 6)
+                deep, k = 0, opens
+                while k < len(tokens):
+                    deep += (tokens[k].text == "{" and tokens[k].kind == "symbol") - (tokens[k].text == "}" and tokens[k].kind == "symbol")
+                    if deep == 0:
+                        break
+                    one = tokens[k]
+                    if one.kind == "name" and str(one.text) == str(word) and tokens[k + 1].text == "." and tokens[k + 2].text in ("name", "kind"):
+                        notes += [Note(one.text, "item", word, "", False), Note(tokens[k + 2].text, "item", word, "", False)]
+                    elif number and one.kind == "name" and str(one.text) == str(number):
+                        notes.append(Note(one.text, "number", number, "int", False))
+                    k += 1
+    return [note for note in notes if isinstance(note.word, Word)]
+
+
+def size_names(words):
+    """The constants in sizes of memory, room for most float, as (the file of the constant, the word): they become a number before anything else sees them"""
+    constants, found = constants_of(words), []
+    for file, tokens in words.items():
+        deep, inside = 0, False
+        for at, token in enumerate(tokens):
+            if token.kind == "symbol" and token.text in "{}":
+                deep += 1 if token.text == "{" else -1
+                inside = inside and deep > 0
+            elif deep == 0 and token.kind == "keyword" and token.text == "memory":
+                inside = True
+            elif inside and deep == 1 and token.kind == "name" and at > 0 and tokens[at - 1].text in ("for", "*", "+", "-", "by", "=") and tokens[at + 1].text != "=":
+                owners = [file] if str(token.text) in constants.get(file, {}) else [f for f, own in constants.items() if str(token.text) in own]
+                if len(owners) == 1 and constants[owners[0]][str(token.text)][1] == "int":
+                    found.append((owners[0], token))
+    return found
 
 
 def where(error, places):
@@ -156,11 +213,13 @@ def look(path, now=None, leave_out=None):
     for _ in range(TRIES):
         notes, errors, same, now_at, checker = [], [], [], "reading", None
         try:
-            programs = parsed(places, mended, same)
+            programs, sized = parsed(places, mended, same)
             now_at = "checking"
             notes += in_file_names(programs)
             checker = Checker(spell_out(add_clock(programs)), notes, errors)
             module = checker.run()
+            notes += [Note(token.text, "constant", checker.full_name(file, str(token.text)), "int", False) for file, token in sized if isinstance(token.text, Word)]
+            notes += field_loop_names(places, mended)
             if not errors:
                 give_c_names(arrange(module))
         except CompileError as error:
@@ -169,7 +228,7 @@ def look(path, now=None, leave_out=None):
             if not errors and stage is None:    # with a mistake in it, what comes after can be anything. Without one it is a mistake of ours
                 raise
         if checker:
-            notes += [replace(note, word=again) for again, first in same for note in notes if note.word is first]
+            notes += [replace(note, word=again) for again, first in same for note in notes if note.word is first or is_copy_of(note.word, first)]
             keep(known, checker, notes, mended)
         if errors and stage in (None, now_at) and (stage is None or stage == "reading"):
             known.mistakes += [mistake(error, places, texts) for error in errors]
@@ -190,6 +249,28 @@ def look(path, now=None, leave_out=None):
             units = []
         for token, size in units:
             known.names.setdefault(path, {})[int(token.line), token.line.column] = Note(Word(token.text, path, token.line), "unit", token.text, f"unit: {size}", False)
+    for file, paths in places.items():              # constants in the size of memory: a number before the compiler looks
+        for path in paths:
+            try:
+                tokens = tokens_of(path, mended[path])
+            except CompileError:
+                continue
+            own = constants_of({file: tokens})[file]
+            found = known.names.setdefault(path, {})
+            for t in tokens:
+                if t.kind == "name" and t.text in own and (int(t.line), t.line.column) not in found:
+                    found[int(t.line), t.line.column] = Note(Word(t.text, path, t.line), "constant", t.text if file == "main" else f"{file}_{t.text}", own[t.text][1], False)
+    for path in places.get("main", []):             # constant pictures.most_dots = 1920 * 1080: gone before the compiler looks too
+        try:
+            tokens = tokens_of(path, mended[path])
+        except CompileError:
+            tokens = []
+        for i in range(len(tokens)):
+            if is_setting(tokens, i) and tokens[i + 1].kind == "name" and tokens[i + 3].kind == "name":
+                other, name = tokens[i + 1], tokens[i + 3]
+                found = known.names.setdefault(path, {})
+                found[int(other.line), other.line.column] = Note(Word(other.text, path, other.line), "file", other.text, "", False)
+                found[int(name.line), name.line.column] = Note(Word(name.text, path, name.line), "constant", f"{other.text}_{name.text}", "int", False)
     for one in known.mistakes:
         one.message += meant(known, one)
     known.mistakes = list({(m.path, m.line, m.message): m for m in known.mistakes}.values())

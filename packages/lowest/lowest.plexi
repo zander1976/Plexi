@@ -1,0 +1,312 @@
+// Where a cost is lowest, in doubles: fminunc and fminsearch of MATLAB, scipy.optimize.minimize of Python.
+//
+//     def cost(many double x) -> double { return (1.0 - x.0) * (1.0 - x.0) + 100.0 * (x.1 - x.0 * x.0) * (x.1 - x.0 * x.0) }       Rosenbrock
+//
+//     lowest.begin(start)                  where to begin: one number for each that can change
+//     lowest.descent(cost, 0.000001, 100000)       downhill, until it is that flat, or after so many rounds
+//     lowest.lbfgs(cost, 0.000001, 1000)           downhill, and it remembers the last 8 steps to know how the ground bends (L-BFGS)
+//     lowest.simplex(cost, 0.1, 0.0000000001, 10000)   without slopes: a triangle that tumbles and shrinks toward the lowest place (Nelder and Mead, 1965)
+//
+//     lowest.x.i, lowest.value             where it is lowest, and how low
+//     lowest.rounds, lowest.costs          how many rounds, and how often it asked the cost
+//     lowest.is_done                       it is sure: flat enough, or the triangle small enough
+//
+// The many must be called x, because descent and lbfgs ask the compiler for cost'x(x, j): how fast the cost changes when x.j does. Nobody writes that
+// by hand, and it is the real slope, not two costs close to each other. All slopes are worked out at once, with each.
+//
+// How far to go each time: try a step, and halve it until the cost goes down by at least a bit of what the slope promised (Armijo). descent then tries a
+// longer one next time. lbfgs begins with 1 each time: from how the slope changed over the last steps it knows how long a step should be.
+
+constant most = 64                          // numbers
+constant kept = 8                           // steps that lbfgs remembers
+
+memory {
+    x        = 64 double
+    n        = int
+    value    = double
+    rounds   = int
+    costs    = int
+    is_done  = bool
+    flat     = double                       // the biggest slope at the end
+
+    slope    = 64 double
+    tried    = 64 double
+    way      = 64 double
+    old_x    = 64 double
+    old_slope = 64 double
+    steps    = 512 double                   // lbfgs: step k is steps.(k * 64 + i)
+    changes  = 512 double                   // and how the slope changed with it
+    alongs   = 8 double                     // 1 / (step . change)
+    goes     = 8 double
+    many_kept = int
+    newest   = int
+    has_walked = bool                       // walk() found a step that goes down enough
+    there    = double                       // the cost at tried
+    taken    = double                       // how long the step of walk() was, along way
+    corners  = 4160 double                  // simplex: corner k is corners.(k * 64 + i)
+    heights  = 65 double                    // the cost of each corner
+    middle   = 64 double                    // of all corners but the highest
+    other    = 64 double
+}
+
+def begin(many double start) {
+    when count(start) < 1 or count(start) > most { stop "lowest can change 1 to 64 numbers" }
+    n = count(start)
+    each x as v at i {
+        v = as_double(0)
+        when i < n { v = start.i }
+    }
+    rounds = 0
+    costs = 0
+    is_done = false
+}
+
+def size_of(double v) -> double {
+    out = v
+    when v < 0 { out = -v }
+    return out
+}
+def along(many double a, many double b) -> double {
+    total = as_double(0)
+    count i below n { total = total + a.i * b.i }
+    return total
+}
+def biggest_of(many double a) -> double {
+    out = as_double(0)
+    count i below n { when size_of(a.i) > out { out = size_of(a.i) } }
+    return out
+}
+
+// Halve the step until the cost goes down enough. tried and value are then where it went, and has_walked says if it found one
+def walk(def cost, double first) {
+    promise = along(slope, way)
+    step = first
+    has_walked = false
+    halves = 0
+    repeat until has_walked or halves >= 60 {
+        each tried as v at i where i < n { v = x.i + step * way.i }
+        there = cost(tried)
+        costs = costs + 1
+        choose {
+            when there <= value + 0.0001 * step * promise {
+                has_walked = true
+                value = there
+                taken = step
+            }
+            otherwise {
+                step = step * 0.5
+                halves = halves + 1
+            }
+        }
+    }
+}
+
+// Steps straight downhill
+def descent(def cost, double sure, int longest) {
+    value = cost(x)
+    costs = costs + 1
+    step = as_double(1)
+    is_done = false
+    is_stuck = false
+    repeat until is_done or is_stuck or rounds >= longest {
+        each slope as g at j where j < n { g = cost'x(x, j) }
+        flat = biggest_of(slope)
+        is_done = flat <= sure
+        when not is_done {
+            each way as v at i where i < n { v = 0 - slope.i }
+            walk(cost, step)
+            choose {
+                when has_walked {
+                    each x as v at i where i < n { v = tried.i }
+                    step = taken * 2.0
+                }
+                otherwise { is_stuck = true }
+            }
+            rounds = rounds + 1
+        }
+    }
+}
+
+// Downhill, with a way that follows how the ground bends, from the last steps
+def lbfgs(def cost, double sure, int longest) {
+    value = cost(x)
+    costs = costs + 1
+    many_kept = 0
+    newest = -1
+    is_done = false
+    is_stuck = false
+    each slope as g at j where j < n { g = cost'x(x, j) }
+    repeat until is_done or is_stuck or rounds >= longest {
+        flat = biggest_of(slope)
+        is_done = flat <= sure
+        when not is_done {
+            find_way()
+            when along(slope, way) >= 0 {                       // not downhill: forget what it knew
+                many_kept = 0
+                each way as v at i where i < n { v = 0 - slope.i }
+            }
+            first = as_double(1)
+            when many_kept == 0 { first = 1.0 / most_of(biggest_of(slope), 1.0) }
+            walk(cost, first)
+            choose {
+                when has_walked {
+                    each old_x as v at i where i < n { v = x.i }
+                    each old_slope as v at i where i < n { v = slope.i }
+                    each x as v at i where i < n { v = tried.i }
+                    each slope as g at j where j < n { g = cost'x(x, j) }
+                    remember()
+                }
+                otherwise {
+                    choose {
+                        when many_kept > 0 { many_kept = 0 }
+                        otherwise { is_stuck = true }
+                    }
+                }
+            }
+            rounds = rounds + 1
+        }
+    }
+}
+
+def most_of(double a, double b) -> double {
+    out = a
+    when b > a { out = b }
+    return out
+}
+
+// The step and how the slope changed, as the newest of the last 8. Only if the ground bends up there
+def remember() {
+    slot = rest(newest + 1, kept)
+    total = as_double(0)
+    count i below n {
+        steps.(slot * most + i) = x.i - old_x.i
+        changes.(slot * most + i) = slope.i - old_slope.i
+        total = total + steps.(slot * most + i) * changes.(slot * most + i)
+    }
+    when total > 0 {
+        alongs.slot = 1.0 / total
+        newest = slot
+        when many_kept < kept { many_kept = many_kept + 1 }
+    }
+}
+
+// The two loops of Nocedal (1980): way = minus the slope, times what the last steps say about how it bends
+def find_way() {
+    each way as v at i where i < n { v = slope.i }
+    count back below many_kept {
+        k = rest(newest - back + kept, kept)
+        total = as_double(0)
+        count i below n { total = total + steps.(k * most + i) * way.i }
+        goes.k = alongs.k * total
+        count i below n { way.i = way.i - goes.k * changes.(k * most + i) }
+    }
+    when many_kept > 0 {
+        s_y = as_double(0)
+        y_y = as_double(0)
+        count i below n {
+            s_y = s_y + steps.(newest * most + i) * changes.(newest * most + i)
+            y_y = y_y + changes.(newest * most + i) * changes.(newest * most + i)
+        }
+        count i below n { way.i = way.i * s_y / y_y }
+    }
+    count up below many_kept {
+        k = rest(newest - (many_kept - 1 - up) + kept, kept)
+        total = as_double(0)
+        count i below n { total = total + changes.(k * most + i) * way.i }
+        more = goes.k - alongs.k * total
+        count i below n { way.i = way.i + steps.(k * most + i) * more }
+    }
+    count i below n { way.i = 0 - way.i }
+}
+
+// Without slopes: n + 1 corners. The highest one goes through the middle of the others, further if that was good, back if not, and if nothing
+// helps, all go halfway to the lowest. Until all corners are less than `sure` apart in cost and place
+def simplex(def cost, double size, double sure, int longest) {
+    count k below n + 1 {
+        count i below n {
+            corners.(k * most + i) = x.i
+            when k == i + 1 { corners.(k * most + i) = x.i + size }
+        }
+        cost_of_corner(cost, k)
+    }
+    is_done = false
+    repeat until is_done or rounds >= longest {
+        low = 0
+        high = 0
+        count k below n + 1 {
+            when heights.k < heights.low { low = k }
+            when heights.k > heights.high { high = k }
+        }
+        next = low
+        count k below n + 1 { when k != high and heights.k > heights.next { next = k } }
+        apart = as_double(0)
+        count k below n + 1 { count i below n { apart = most_of(apart, size_of(corners.(k * most + i) - corners.(low * most + i))) } }
+        is_done = heights.high - heights.low <= sure and apart <= sure
+        when not is_done {
+            rounds = rounds + 1
+            count i below n {
+                total = as_double(0)
+                count k below n + 1 { when k != high { total = total + corners.(k * most + i) } }
+                middle.i = total / as_double(n)
+            }
+            point(cost, high, -1.0)
+            through = there
+            choose {
+                when through < heights.low {
+                    each other as v at i where i < n { v = tried.i }
+                    point(cost, high, -2.0)
+                    choose {
+                        when there < through { take(high) }
+                        otherwise {
+                            each tried as v at i where i < n { v = other.i }
+                            there = through
+                            take(high)
+                        }
+                    }
+                }
+                when through < heights.next { take(high) }
+                otherwise {
+                    is_outside = through < heights.high
+                    choose {
+                        when is_outside { point(cost, high, -0.5) }
+                        otherwise { point(cost, high, 0.5) }
+                    }
+                    choose {
+                        when is_outside and there <= through or not is_outside and there < heights.high { take(high) }
+                        otherwise {
+                            count k below n + 1 {
+                                when k != low {
+                                    count i below n { corners.(k * most + i) = corners.(low * most + i) + 0.5 * (corners.(k * most + i) - corners.(low * most + i)) }
+                                    cost_of_corner(cost, k)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    low = 0
+    count k below n + 1 { when heights.k < heights.low { low = k } }
+    count i below n { x.i = corners.(low * most + i) }
+    value = heights.low
+}
+
+// middle + by (corner - middle), into tried, and its cost into there
+def point(def cost, int corner, double by) {
+    each tried as v at i where i < n { v = middle.i + by * (corners.(corner * most + i) - middle.i) }
+    costs = costs + 1
+    there = cost(tried)
+}
+
+// tried, with its cost there, in the place of this corner
+def take(int corner) {
+    count i below n { corners.(corner * most + i) = tried.i }
+    heights.corner = there
+}
+
+def cost_of_corner(def cost, int k) {
+    count i below n { tried.i = corners.(k * most + i) }
+    costs = costs + 1
+    heights.k = cost(tried)
+}

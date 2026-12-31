@@ -26,7 +26,7 @@ WORDS = {
     "near": ("near by place and kind", "Says where a thing is, so `nearest to` does not have to look at everyone."),
     "gpu": ("on gpu", "The GPU may work on this memory, if that is quicker. The answers are the same."),
     # What happens
-    "each": ("each orcs as me where tired < 1 { tired = tired + 0.1 }", "All items at once, on as many cores as help, or the GPU. Each sees the others as they were before, and changes only its own fields. So it never matters who is first."),
+    "each": ("each orcs as me where tired < 1 { tired = tired + 0.1 }", "All items at once, on as many cores as help, or the GPU. Each sees the others as they were before, and changes only its own fields. So it never matters who is first. `each field of sale as f at k { }` is written out once for every field of a layout: `f.name` is its name, `f.kind` its type."),
     "in": ("in order orcs as it at i where health > 0 { ... }", "One after another. Can say `nearest it.depth`, to begin with the smallest. The group cannot grow or shrink meanwhile."),
     "order": ("in order orcs as it { ... }", "One after another. If the order does not matter, use `each`: that uses all cores."),
     "find": ("find orcs as it where health > 0 nearest to here within 50 { ... } otherwise { ... }", "One of them: the closest, or the first."),
@@ -59,6 +59,7 @@ WORDS = {
     "after": ("load numbers from \"model\" after 8 otherwise { ... }", "Without the first 8 bytes, and then the numbers as they are in the file: as many as there are, or as fit."),
     "load": ("load source from \"levels/\", 3, \".txt\" otherwise { ... }", "A file into memory. If that goes wrong, memory has not changed, and `otherwise` runs."),
     "save": ("save bodies to \"saved/bodies\" otherwise { ... }", "Memory into a file. It only gets its name when it is complete."),
+    "arguments": ("load given from arguments otherwise { ... }", "The words the program was started with, each with a newline behind it. They can only be read."),
     "everything": ("save everything to \"saved/quick\" otherwise { ... }", "All memory of all files. Load it, and the same things happen again."),
     "read": ("here = read cut number 7 from bytes at 100", "Something with a `file layout`, or a byte, short, ushort, int, float or vec3, out of bytes."),
     "stop": ("stop \"no level\"", "Ends the program and says why."),

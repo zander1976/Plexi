@@ -4,6 +4,7 @@ import io
 import random
 import re
 import statistics
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -204,6 +205,143 @@ def start() {
         for words, at_word, wanted in (("ten years older", 3, columns[0][0] * 10), ("  each beer more ", 3, columns[1][0]), ("how much of the mood", -1, explains)):
             line = [line for line in said.split("\n") if words in line][-1]
             self.assertAlmostEqual(float(line.split()[at_word]), wanted, delta=0.0051)
+
+
+def f32(x):
+    return struct.unpack("<f", struct.pack("<f", x))[0]
+
+
+FRAME = """use table
+use sorting
+layout sale { int store, int product, float amount }
+layout store { int store, int town }
+memory {
+    sales  = room for 5000 sale, packed by field
+    stores = room for 50 store
+    order  = room for 5000 int
+    out    = room for 100000 byte
+}
+def put(int n) { add "${n}", newline to out }
+def start() {
+    table.read("sales.csv", sale, into sales)
+    table.read("stores.csv", store, into stores)
+    table.write("back.csv", sale, sales)
+    table.group_by("product", sales.product, sales.amount)
+    table.write_groups("by_product.csv")
+    table.group_by("store", sales.store where amount > 0, sales.amount where amount > 0)
+    table.write_groups("by_store.csv")
+    table.join(sales.store, stores.store)
+    in order table.pairs as p {
+        add "${p.left} ${p.right}", newline to out
+    }
+    save out to "pairs.txt" otherwise { stop "no" }
+    clear out
+    sorting.down(sales.amount, into order)
+    in order order as o { put(o) }
+    sorting.up(sales.amount, into order)
+    in order order as o { put(o) }
+    save out to "order.txt" otherwise { stop "no" }
+}
+"""
+
+
+class Frames(unittest.TestCase):
+    """packages/table as pandas: read a .csv into rows of a layout, group, join, sort and write, next to what Python works out"""
+
+    def test_against_python(self):
+        luck = random.Random(26)
+        words = ["bread", "Zürich", "cake, big", "tart", "Genève", "roll"]
+        sales = [(luck.randrange(1, 30), luck.choice(words), luck.choice([round(luck.uniform(-50, 900), luck.randrange(4)), luck.randrange(-9, 99), 0.1]))
+                 for _ in range(3000)]
+        stores = [(s, luck.choice(words)) for s in range(1, 30) for _ in range(1 + (s % 3 == 0))]
+        quoted = lambda w: f'"{w}"' if "," in w else w
+        text = "amount;store;day;product\r\n" + "".join(f"{a};{s};{luck.randrange(365)};{quoted(p)}\r\n" + ("\r\n" if i % 700 == 3 else "") for i, (s, p, a) in enumerate(sales))
+        with tempfile.TemporaryDirectory() as folder:
+            files = {"sales.csv": text, "stores.csv": "town,store\n" + "".join(f"{quoted(w)},{s}\n" for s, w in stores)}
+            folder = Path(folder)
+            for name, body in files.items():
+                (folder / name).write_bytes(body.encode())
+            (folder / "main.plexi").write_text(FRAME)
+            said, wrong = run(read_files(folder), at=folder)
+            self.assertEqual(wrong, "")
+            amounts = [f32(float(a)) for _, _, a in sales]
+            back = list(csv.reader((folder / "back.csv").read_text().splitlines()))
+            self.assertEqual(back[0], ["store", "product", "amount"])
+            self.assertEqual([(int(s), p, f32(float(a))) for s, p, a in back[1:]], [(s, p, x) for (s, p, _), x in zip(sales, amounts)])
+            for name, key, keep in (("by_product", lambda r: r[1].encode(), lambda x: True), ("by_store", lambda r: r[0], lambda x: x > 0)):
+                groups = {}
+                for row, x in zip(sales, amounts):
+                    if keep(x):
+                        groups.setdefault(key(row), []).append(x)
+                lines = list(csv.reader((folder / f"{name}.csv").read_text().splitlines()))
+                self.assertEqual(lines[0], [name[3:], "rows", "total", "mean", "min", "max"])
+                self.assertEqual(len(lines) - 1, len(groups))
+                for line, k in zip(lines[1:], sorted(groups)):
+                    xs, total = groups[k], 0.0
+                    for x in xs:
+                        total += x
+                    self.assertEqual(line[0], k.decode() if isinstance(k, bytes) else str(k))
+                    self.assertEqual([int(line[1]), *map(lambda t: f32(float(t)), line[2:])], [len(xs), f32(total), f32(total / len(xs)), min(xs), max(xs)])
+            pairs = [(l, r) for l, (s, _, _) in enumerate(sales) for r, (t, _) in enumerate(stores) if s == t]
+            self.assertEqual((folder / "pairs.txt").read_text(), "".join(f"{l} {r}\n" for l, r in pairs))
+            down = sorted(range(len(sales)), key=lambda i: -amounts[i])
+            up = sorted(range(len(sales)), key=lambda i: amounts[i])
+            self.assertEqual((folder / "order.txt").read_text(), "".join(f"{i}\n" for i in down + up))
+
+    def test_numbers_written_back(self):
+        """As few digits as it takes to be the same float again, or the same double, also for big and small ones"""
+        luck = random.Random(3)
+        xs = [0.0, -0.0, 1.5, -2.25, 0.1, 1e-7, 123456.78, 3.4e38, -1e30, 16777217.0, 2.0 ** 60, 123456789012345.0] + [luck.uniform(-1e6, 1e6) for _ in range(300)] + \
+            [luck.uniform(-1, 1) * 10 ** luck.randrange(-30, 30) for _ in range(300)]
+        xs = [float(f"{x:.15g}") for x in xs]          # what a double has exactly from 15 digits
+        source = "use table\nlayout one { float x, int n, double d }\nmemory { rows = room for 1000 one }\ndef start() {\n    table.read(\"in.csv\", one, into rows)\n    table.write(\"out.csv\", one, rows)\n}\n"
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "in.csv").write_text("d,x,n\n" + "".join(f"{x!r},{x!r},{i - 300}\n" for i, x in enumerate(xs)))
+            (folder / "main.plexi").write_text(source)
+            self.assertEqual(run(read_files(folder), at=folder), ("", ""))
+            lines = (folder / "out.csv").read_text().splitlines()[1:]
+            for i, (x, line) in enumerate(zip(xs, lines)):
+                a, n, d = line.split(",")
+                self.assertEqual((f32(float(a)), int(n), float(d)), (f32(x), i - 300, x), line)
+                self.assertLessEqual(len(a.lstrip("-")), 15 if abs(x) < 1e14 else 50, line)
+
+    def test_what_is_wrong(self):
+        source = "use table\nlayout one { float x, int n }\nmemory { rows = room for 10 one }\ndef start() { table.read(\"in.csv\", one, into rows) }\n"
+        for text, why in (("x,m\n1,2\n", "this table has no column called n"), ("x,n\n1,2\nbig,3\n", "row 2 has no number in column x, where the rows above have numbers")):
+            with tempfile.TemporaryDirectory() as folder:
+                folder = Path(folder)
+                (folder / "in.csv").write_text(text)
+                (folder / "main.plexi").write_text(source)
+                self.assertIn(why, run(read_files(folder), at=folder)[1])
+
+
+    def test_bakery(self):
+        """examples/bakery with 30,000 sales: what it wrote is what Python works out from its own sales.csv and stores.csv"""
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            program = play.build_plain(read_files(HERE / "examples/bakery"), "it", folder / "built", folder, [])
+            done = subprocess.run([program, "30000"], cwd=folder, capture_output=True, text=True)
+            self.assertEqual(done.stderr, "")
+            sales = list(csv.DictReader((folder / "sales.csv").read_text().splitlines()))
+            towns = {row["store"]: row["town"] for row in csv.DictReader((folder / "stores.csv").read_text().splitlines())}
+            self.assertEqual(len(sales), 30000)
+            self.assertIn("30000 sales in 40 bakeries. In December, ", done.stdout)
+            big = sum(1 for row in sales if int(row["day"]) > 334 and int(row["units"]) >= 10)
+            self.assertIn(f"In December, {big} sales had 10 or more", done.stdout)
+            december = (folder / "december.csv").read_text().splitlines()
+            self.assertEqual(december, ["day,store,product,units,amount"] + [",".join((r["day"], r["store"], r["product"], r["units"], r["amount"].rstrip("0").rstrip(".")))
+                                                                              for r in sales if int(r["day"]) > 334 and int(r["units"]) >= 10])
+            for name, key in (("by_store", lambda row: int(row["store"])), ("by_town", lambda row: towns[row["store"]].encode())):
+                groups = {}
+                for row in sales:
+                    groups.setdefault(key(row), []).append(f32(float(row["amount"])))
+                lines = list(csv.reader((folder / f"{name}.csv").read_text().splitlines()))[1:]
+                self.assertEqual([line[0] for line in lines], [k.decode() if isinstance(k, bytes) else str(k) for k in sorted(groups)])
+                for line, k in zip(lines, sorted(groups)):
+                    xs = groups[k]
+                    self.assertEqual([int(line[1]), f32(float(line[4])), f32(float(line[5]))], [len(xs), min(xs), max(xs)])
+                    self.assertEqual(f32(float(line[2])), f32(sum(xs)))
 
 
 if __name__ == "__main__":

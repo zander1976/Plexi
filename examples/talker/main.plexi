@@ -1,26 +1,54 @@
 // Talk with a language model, all in Plexi: how its file is read, how words become numbers, and how it thinks. Nothing here is somebody else's program.
 //
-//     sh examples/talker/get.sh           Llama 3.2 with 1.2 billion numbers, 0.7 GB
-//     sh examples/talker/get.sh qwen      or Qwen3 with 4 billion, 2.3 GB
-//     ./plexi run examples/talker         type something. An empty line and it stops
+//     sh examples/talker/get.sh            Llama 3.2 with 1.2 billion numbers, 0.7 GB
+//     sh examples/talker/get.sh qwen       or Qwen3 with 4 billion, 2.3 GB
+//     ./plexi run examples/talker          type something. An empty line and it stops
+//     ./plexi run examples/talker agent    an agent with tools answers the questions of questions.txt, and writes agent_log.txt
 //
 // Both are in 4 bits, as mlx-community made them. Which one it is, the model says itself in config.json.
 //
 //   store    the file with all its numbers
 //   words    from text to numbers and back
 //   brain    how it thinks
+//   agent    what the agent is told, and how to read what it says (ReAct)
+//   tools    what the agent can use: calculate, search and read
+//
+// Main has the talk in turns, and the loop of the agent, because only main may tell the other files to change.
 
 use json
 use page
+use texts
 use numbers
 use space
 
+// ---- a talk in turns ----------------------------------------------------------------------------------------------------
+//
+// All words of the talk stay in words.ids, and what the model made of each of them stays in brain (all_has and all_gives), so a new turn only reads
+// its own words. That memory has room for brain.kept words: 2,034 for Qwen3 4B, 4,096 for Llama 1B. The mark is where the system prompt ends:
+// back_to_mark() forgets the rest, and the next question begins there without reading the system prompt again.
+
 memory {
-    place = int                             // so many words are in this talk
-    turns = int
+    given    = room for 1000 byte           // the words this was started with
+    place    = int                          // so many words of the talk the model has read
+    mark     = int
+    said     = room for 20000 byte          // what the model said in this turn, in letters
+    is_over  = bool                         // it said its turn is over, or there is no room for more
+    read_n   = int                          // words that somebody else said, read many at once
+    read_us  = int                          // and how long that took, in microseconds
+    made_n   = int                          // words the model said itself
+    made_us  = int
 }
 
 def start() {
+    load given from arguments otherwise { stop "too many words" }
+    open_model()
+    choose {
+        when count(given) >= 5 and part(given, 0, 5) == "agent" { run_agent("../../docs/") }
+        otherwise { chat() }
+    }
+}
+
+def open_model() {
     json.open("model/config.json")
     brain.read_shape()
     store.open()
@@ -30,12 +58,112 @@ def start() {
     json.open("model/tokenizer.json")
     words.learn()
     when brain.is_qwen { words.digits_together(1) }
-    when not brain.is_qwen { say_special("<|begin_of_text|>") }
+    when not brain.is_qwen { special("<|begin_of_text|>") }
+}
+
+def special(text name) { words.add_number(words.special_called(name)) }
+
+// Who says what, as the model learned it. Qwen: <|im_start|>user, a line end, what is said, <|im_end|> and a line end. Llama: a header, two line ends, and <|eot_id|>
+def begin_turn(text role) {
+    choose {
+        when brain.is_qwen {
+            special("<|im_start|>")
+            words.add_text(role)
+            words.add_line_end()
+        }
+        otherwise {
+            special("<|start_header_id|>")
+            words.add_text(role)
+            special("<|end_header_id|>")
+            words.add_line_ends()
+        }
+    }
+}
+
+def end_turn() {
+    choose {
+        when brain.is_qwen {
+            special("<|im_end|>")
+            words.add_line_end()
+        }
+        otherwise { special("<|eot_id|>") }
+    }
+}
+
+def say(text role, many byte content) {
+    begin_turn(role)
+    words.add_part(content)
+    end_turn()
+}
+
+def begin_reply() {
+    begin_turn("assistant")
+    clear said
+    is_over = false
+}
+
+// The model reads what it has not read yet, and says the word that fits best behind it
+def next_word() {
+    began = page.microseconds()
+    new = count(words.ids) - place
+    repeat until place >= count(words.ids) {
+        brain.read(words.ids.place, place, place == count(words.ids) - 1)
+        place = place + 1
+    }
+    next = brain.best()
+    words.add_number(next)
+    took = page.microseconds() - began
+    choose {
+        when new > 1 {
+            read_n = read_n + new
+            read_us = read_us + took
+        }
+        otherwise {
+            made_n = made_n + 1
+            made_us = made_us + took
+        }
+    }
+    is_over = next >= words.special or count(words.ids) >= brain.kept - 1
+    when not is_over {
+        it = words.pieces.next
+        when count(said) + it.long < 20000 { add part(words.letters, it.from, it.long) to said }
+    }
+}
+
+// The end of its turn. When the model said it itself, that word is in words.ids already
+def end_reply() {
+    is_ended = false
+    when count(words.ids) > 0 { is_ended = words.ids.(count(words.ids) - 1) >= words.special }
+    when is_ended and brain.is_qwen { words.add_line_end() }
+    when not is_ended { end_turn() }
+}
+
+def keep_mark() { mark = count(words.ids) }
+
+def back_to_mark() {
+    words.keep_first(mark)
+    when place > mark { place = mark }
+}
+
+def room_left() -> int { return brain.kept - count(words.ids) }
+
+// ---- talking with somebody ----------------------------------------------------------------------------------------------
+
+def chat() {
     page.words("Say something. An empty line is the end.")
     page.next()
     talk()
     repeat until count(page.asked) == 0 {
-        answer()
+        say("user", page.asked)
+        begin_reply()
+        repeat until is_over {
+            before = count(said)
+            next_word()
+            page.piece(said, before, count(said) - before)
+            page.show()
+        }
+        end_reply()
+        page.next()
         talk()
     }
 }
@@ -47,50 +175,147 @@ def talk() {
     page.ask()
 }
 
-def say_special(text name) { words.add_number(words.special_called(name)) }
+// ---- the agent ------------------------------------------------------------------------------------------------------------
+//
+// The model thinks out loud, asks a tool, reads what the tool says, and goes on, until it knows the answer (ReAct, Yao and others, 2022):
+//
+//   Thought: I need to know how fast it was.                  the model
+//   Action: search: fireflies frame ms                         the model, and here it is stopped
+//   Observation: REFERENCE.md 1006: ... from 45 ms to 1.1 ms   the tool, as a turn of the user
+//   Final Answer: from 45 to 1.1 ms                            the model
+//
+// After agent.most_steps, or when the memory of the model is nearly full, it stops without an answer. Every step goes to agent_log.txt.
 
-// Who says what, as the model learned it. Llama: a header for each, and two line ends. Qwen: <|im_start|>user, a line end, and <|im_end|>
-def answer() {
-    turns = turns + 1
+memory {
+    turn      = room for 6000 byte
+    questions = room for 20000 byte
+    log       = room for 400000 byte
+    shown     = int                         // so much of log is on the screen already
+    steps     = int                         // of this question
+    all_steps = int
+    answered  = int
+    asked     = int
+    is_done   = bool
+    began_ms  = int
+}
+
+def run_agent(text docs_at) {
+    tools.find_docs_at(docs_at)
+    began_ms = page.milliseconds()
+    agent.write_prompt()
+    say("system", agent.prompt)
+    keep_mark()
+    add "System prompt:" to log
+    add newline to log
+    add part(agent.prompt, 0, count(agent.prompt)) to log
+    add newline to log
+    add newline to log
+    show()
+    load questions from "questions.txt" otherwise { stop "there is no questions.txt: one question on each line" }
+    at = 0
+    repeat until at >= count(questions) {
+        end = at
+        repeat until end >= count(questions) or questions.end == newline { end = end + 1 }
+        long = texts.trimmed_long(questions, at, end - at)
+        when long > 0 { ask(texts.trimmed_from(questions, at, end - at), long) }
+        at = end + 1
+    }
+    add "Answered ${answered} of ${asked} in ${all_steps} steps and ${(page.milliseconds() - began_ms) / 1000} seconds." to log
+    add newline to log
+    when read_us > 0 and made_us > 0 {
+        add "Read ${read_n} words at ${as_float(read_n) * 1000000 / as_float(read_us), 1} a second, and said ${made_n} at ${as_float(made_n) * 1000000 / as_float(made_us), 1} a second." to log
+        add newline to log
+    }
+    show()
+    save log to "agent_log.txt" otherwise { stop "agent_log.txt cannot be written" }
+}
+
+def show() {
+    page.piece(log, shown, count(log) - shown)
+    shown = count(log)
+    page.show()
+}
+
+def ask(int from, int long) {
+    asked = asked + 1
+    steps = 0
+    is_done = false
+    back_to_mark()
+    clear turn
+    add "Question: " to turn
+    add part(questions, from, long) to turn
+    say("user", turn)
+    add "==== Question ${asked}: " to log
+    add part(questions, from, long) to log
+    add newline to log
+    show()
+    repeat until is_done {
+        step()
+        show()
+    }
+    add "(${steps} steps, ${room_left()} words of room left)" to log
+    add newline to log
+    add newline to log
+    all_steps = all_steps + steps
+    show()
+}
+
+def step() {
+    steps = steps + 1
+    begin_reply()
+    repeat until is_over or agent.is_stopped(said) or count(said) > agent.most_said { next_word() }
+    end_reply()
+    long = agent.said_long(said)
+    add "-- step ${steps}" to log
+    add newline to log
+    add part(said, 0, long) to log
+    add newline to log
+    final = agent.final_at(said, long)
+    action = agent.action_at(said, long)
     choose {
-        when brain.is_qwen {
-            say_special("<|im_start|>")
-            words.add_text("user")
-            words.add_line_end()
-            words.add_part(page.asked)
-            say_special("<|im_end|>")
-            words.add_line_end()
-            say_special("<|im_start|>")
-            words.add_text("assistant")
-            words.add_line_end()
+        when final >= 0 and (action < 0 or final < action) {
+            from = texts.trimmed_from(said, final + 13, long - final - 13)
+            add "Answer: " to log
+            add part(said, from, texts.trimmed_long(said, final + 13, long - final - 13)) to log
+            add newline to log
+            answered = answered + 1
+            is_done = true
         }
         otherwise {
-            say_special("<|start_header_id|>")
-            words.add_text("user")
-            say_special("<|end_header_id|>")
-            words.add_line_ends()
-            words.add_part(page.asked)
-            say_special("<|eot_id|>")
-            say_special("<|start_header_id|>")
-            words.add_text("assistant")
-            say_special("<|end_header_id|>")
-            words.add_line_ends()
+            clear turn
+            add "Observation: " to turn
+            when action < 0 { add "there was no Action. Write one line Action: tool: input, or one line Final Answer: ..." to turn }
+            when action >= 0 {
+                use_tool(action, agent.line_end(said, action, long))
+                add part(tools.out, 0, count(tools.out)) to turn
+            }
+            add part(turn, 0, count(turn)) to log
+            add newline to log
+            choose {
+                when steps >= agent.most_steps {
+                    add "No answer after ${steps} steps." to log
+                    add newline to log
+                    is_done = true
+                }
+                when room_left() < agent.room_for_a_step + count(turn) / 4 {      // about 4 letters in a word
+                    add "No answer: the memory of the model is nearly full." to log
+                    add newline to log
+                    is_done = true
+                }
+                otherwise { say("user", turn) }
+            }
         }
     }
-    is_done = false
-    repeat until is_done {
-        repeat until place >= count(words.ids) {
-            brain.read(words.ids.place, place, place == count(words.ids) - 1)
-            place = place + 1
-        }
-        next = brain.best()
-        words.add_number(next)
-        is_done = next >= words.special or place >= brain.kept - 1
-        when not is_done {
-            it = words.pieces.next
-            page.piece(words.letters, it.from, it.long)
-            page.show()
-        }
+}
+
+def use_tool(int action, int end) {
+    from = agent.input_from(said, action, end)
+    long = agent.input_end(said, action, end) - from
+    name = agent.name_from(said, action, end)
+    choose {
+        when agent.tool_of(said, action, end) == agent.to_calculate { tools.calculate(said, from, long) }
+        when agent.tool_of(said, action, end) == agent.to_search { tools.search(said, from, long) }
+        when agent.tool_of(said, action, end) == agent.to_read { tools.read(said, from, long) }
+        otherwise { tools.unknown(said, name, agent.name_end(said, action, end) - name) }
     }
-    page.next()
 }

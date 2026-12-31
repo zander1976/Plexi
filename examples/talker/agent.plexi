@@ -1,0 +1,135 @@
+// What the agent is told, and how to read what it says. ReAct (Yao and others, 2022): each step is a Thought, and then an Action that a tool
+// answers with an Observation, or the Final Answer. The loop is in main, because only main may tell brain, words and tools what to do.
+// Everything here only looks, so a test can give it anything.
+
+use texts
+
+constant most_steps = 6
+constant most_said  = 1500                  // letters in one reply. A thought is short
+constant room_for_a_step = 300              // words the model must still have room for, to begin a step, besides the Observation
+
+constant to_calculate = 1
+constant to_search    = 2
+constant to_read      = 3
+
+memory { prompt = room for 6000 byte }
+
+def write_prompt() {
+    clear prompt
+    add "You answer questions about Plexi, a small programming language, and you work out sums. You have three tools:" to prompt
+    add newline to prompt
+    add "calculate: works out a sum with + - * / ^ ( ) and sqrt( ). Example: Action: calculate: (45 - 1.1) / 3" to prompt
+    add newline to prompt
+    add "search: gives the lines of the docs of Plexi that have most of these words, with the doc and the line number. Example: Action: search: GPU memory" to prompt
+    add newline to prompt
+    add "read: gives a doc from a line number on. Example: Action: read: REFERENCE.md 900" to prompt
+    add newline to prompt
+    add newline to prompt
+    add "Work in steps. Each step is one line that begins with Thought: and says what you think, and then one line that is either" to prompt
+    add newline to prompt
+    add "Action: tool: input" to prompt
+    add newline to prompt
+    add "after which you stop and get back a line Observation: with what the tool says, or" to prompt
+    add newline to prompt
+    add "Final Answer: the answer, in one or two sentences." to prompt
+    add newline to prompt
+    add newline to prompt
+    add "Never write an Observation yourself. Use calculate for every sum, and search or read for every fact about Plexi. Do not guess." to prompt
+}
+
+// ---- reading what the model said. These only look, so a test can give them anything ----
+
+// The reply is done when it has an Action and the end of that line, or when it begins to write an Observation of its own
+def is_stopped(many byte all) -> bool {
+    action = action_at(all, count(all))
+    return action >= 0 and line_end(all, action, count(all)) < count(all) or observation_at(all) >= 0
+}
+
+// So much of it counts: up to the end of the line of the Action, and never an Observation the model made up itself
+def said_long(many byte all) -> int {
+    n = count(all)
+    seen = observation_at(all)
+    when seen >= 0 { n = seen }
+    action = action_at(all, n)
+    when action >= 0 { n = line_end(all, action, n) }
+    return texts.trimmed_from(all, 0, n) + texts.trimmed_long(all, 0, n)
+}
+
+def final_at(many byte all, int long) -> int { return line_begins_with(all, long, "Final Answer:") }
+
+def observation_at(many byte all) -> int { return line_begins_with(all, count(all), "Observation:") }
+
+// Where "Action:" begins a line, the first time. -1: nowhere
+def action_at(many byte all, int long) -> int { return line_begins_with(all, long, "Action:") }
+
+def line_begins_with(many byte all, int long, text word) -> int {
+    found = -1
+    at = texts.first_at(all, 0, long, word)
+    repeat until at < 0 or found >= 0 {
+        k = at - 1
+        repeat until k < 0 or all.k != " " { k = k - 1 }
+        when k < 0 or all.k == newline { found = at }
+        when found < 0 { at = texts.first_at(all, at + 1, long - at - 1, word) }
+    }
+    return found
+}
+
+def line_end(many byte all, int from, int long) -> int {
+    end = from
+    repeat until end >= long or all.end == newline { end = end + 1 }
+    return end
+}
+
+def is_name_letter(byte c) -> bool { return c >= "a" and c <= "z" or c >= "A" and c <= "Z" or c == "_" }
+
+// Action: calculate: 2 + 3, or calculate[2 + 3], or calculate(2 + 3). Where the name of the tool ends
+def name_end(many byte all, int action, int end) -> int {
+    at = name_from(all, action, end)
+    repeat until at >= end or not is_name_letter(all.at) { at = at + 1 }
+    return at
+}
+
+// Where the input begins, behind the name and a : [ or (
+def opener_at(many byte all, int action, int end) -> int {
+    at = name_end(all, action, end)
+    repeat until at >= end or all.at != " " { at = at + 1 }
+    return at
+}
+
+def is_opener(byte c) -> bool { return c == ":" or c == "[" or c == "(" }
+
+def is_wrap(byte c) -> bool { return c == " " or c == "`" or c == as_byte(34) or c == as_byte(39) }
+
+def input_from(many byte all, int action, int end) -> int {
+    at = opener_at(all, action, end)
+    when at < end and is_opener(all.at) { at = at + 1 }
+    repeat until at >= end or not is_wrap(all.at) { at = at + 1 }
+    return at
+}
+
+// Without the ] or ) of the [ or (, and without quotes around it
+def input_end(many byte all, int action, int end) -> int {
+    from = input_from(all, action, end)
+    opened = all.(opener_at(all, action, end))
+    n = end
+    repeat until n <= from or not is_wrap(all.(n - 1)) { n = n - 1 }
+    when n > from and (all.(n - 1) == "]" and opened == "[" or all.(n - 1) == ")" and opened == "(") { n = n - 1 }
+    repeat until n <= from or not is_wrap(all.(n - 1)) { n = n - 1 }
+    return n
+}
+
+def name_from(many byte all, int action, int end) -> int { return texts.trimmed_from(all, action + 7, end - action - 7) }
+
+// Which tool: to_calculate, to_search, to_read, or 0 for none of them
+def tool_of(many byte all, int action, int end) -> int {
+    from = name_from(all, action, end)
+    long = name_end(all, action, end) - from
+    w = 0
+    when is_word(all, from, long, "calculate") or is_word(all, from, long, "calculator") or is_word(all, from, long, "calc") { w = to_calculate }
+    when is_word(all, from, long, "search") { w = to_search }
+    when is_word(all, from, long, "read") { w = to_read }
+    return w
+}
+
+def is_word(many byte all, int from, int long, text word) -> bool { return long == count(word) and part(all, from, long) == word }
+

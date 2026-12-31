@@ -94,6 +94,7 @@ What it is, what it is meant for, and what you can take with you to any other la
 | Stories | Code that waits, and is a row in memory while it does | everything that takes longer than one moment | do not build a machine of states by hand if your language has `async` |
 | Each | All rows at once, and each only changes itself | worlds, and many cores | read the old, write the new, and you need no lock |
 | Bits and tables (in Rules) | Facts and switches as data | animations, weapons, maps | a table is easier to check than ten `if`s |
+| An agent with tools | A language model that thinks, asks a tool and goes on (ReAct) | answers that need sums or the docs | stop the model at the end of its Action, and never let it write the Observation |
 | On the GPU | The same `each`, on thousands of small cores | a hundred thousand of something | the trip there and back costs more than small work |
 | At the same time | `together`, for files | using all cores without thinking of them | copy what others look at, and then let everybody go |
 | Touching | Who is close to whom, found quickly | bodies that bump | put things in a grid by place. Do not compare everybody with everybody |
@@ -405,6 +406,10 @@ def push(float force N, float t s) -> float m/s { return force * t / weight }
 - `100ms` is a mistake, and so is `5m/s`: a letter on a number is only its size. Write `100 ms` and `5 m/s`.
 - Not yet: units on `x'` in `each ... for`, and on what `area` adds up.
 
+Main can also say how big a constant of another file is, and so how big its memory: `constant pictures.most_dots = 1920 * 1080`. That is whole numbers with * + and -, 0 or more,
+and only for a constant that is a plain whole number there. Then it is that number in its own file too, everywhere, as if it had been written there. Only main can, because main decides how much memory the
+program takes. python/compiler/sizes.py (`settings_from_main`) and selfhost/compile.plexi (`set_from_main`), before anything else.
+
 `examples/pole` has units, and they found one thing: the controller added `6 * (place - goal)`, metres, to newtons. It is `6 N/m` now, and the pole does exactly what it did.
 
 *What to take with you:* a mistake in units is a mistake that a computer can find before anything runs, and it costs nothing when it runs.
@@ -432,7 +437,10 @@ count k below 9 { best = best - wobble'(best) / wobble''(best) }          Newton
 
 - It is the real slope, not `(cost(3.01) - cost(3)) / 0.01`. Nothing is worked out twice with a small step in between, so no digits are lost.
 - It is about what happens there. In `when x < 0 { x = 0 }` the slope is 0 as soon as x is 0. And exactly on a corner you get the slope of the side that it takes.
-- It goes by a float, a vec3 or a vec4. A small change of an int is not possible, and `as_int(x)` jumps, so it has no slope. Neither has `x > 3`.
+- It goes by a float, a double, a vec3 or a vec4. A small change of an int is not possible, and `as_int(x)` jumps, so it has no slope. Neither has `x > 3`.
+- By one number of many floats or doubles: `rates'y(y, t, i, j)` is how fast `rates(y, t, i)` changes when `y.j` does. Which one is given last, behind what
+  the function itself takes. Asked for every i and j, that is the Jacobian: `each jacobian as x at k { x = rates'y(y, t, k / n, rest(k, n)) }`. Inside, `y.k` moves
+  by 1 where k is j, and by 0 everywhere else. It goes alone: not `rates'y'y`, and not with another one. `packages/ode` and `packages/lowest` use it.
 - Memory stands still: `cost'` is about what you give to the function, and not about what it reads somewhere.
 - Not yet: through a `mat4`, and through functions of C. By many numbers at once, as in a network, see the next part.
 - It is ordinary Plexi that is written next to your function (`./plexi layout` shows it), so it works on all cores and on the GPU.
@@ -489,6 +497,65 @@ In 252 ticks the car never comes in a circle: the least H is 0.27. Without the b
 path on average. A plan with 43 numbers and 103 limits takes 0.5 to 0.6 ms on an M4 Max, the same on one core as on more, and qp is most of it: 77 rounds on average, and in 12 ticks of 252
 it is not sure after 400 rounds. Then it takes what it has, and the barrier still held.
 
+## Tables, things that change, and the lowest place
+
+What MATLAB is for, in doubles, as packages. A table is its lines one after the other: line r, column c of a table that is `wide` wide is `a.(r * wide + c)`.
+
+```
+use linear
+
+linear.lu(a, 3)                     then linear.solve(b): x in linear.answer (A \ b), linear.determinant(), linear.invert() into linear.inverse
+linear.qr(a, 5, 3)                  linear.orthogonal is Q, 5 by 3, and linear.triangle is R
+linear.least(a, b, 5, 3)            the x for which A x is closest to b, and linear.left_over how far it still is
+linear.cholesky(a, 3)               linear.lower, with L L' = A. Then linear.solve_cholesky(b)
+linear.eigen(a, 3)                  for a table that is the same turned around: linear.values from small to big, linear.vectors in columns
+linear.svd(a, 5, 3)                 linear.singular from big to small, linear.u_side and linear.v_side
+linear.conjugate(times, b, start, n, 0.000000001, 1000)        A x = b, where times(x, i) says line i of A x. For tables too big to write down
+```
+
+- lu takes the line with the biggest number first (partial pivoting), and all lines under it at once, with `each`. `linear.is_one` says there is one answer,
+  `linear.how_sure` how close it came to not: below 1e-15, most digits are gone. A Hilbert table of 10 still gives x to 4 digits, one of 14 is as good as the same lines.
+- qr is mirrors (Householder), the values turn two lines at a time until all that is not on the slope is lost digits (Jacobi), and the SVD turns two columns
+  until they stand square on each other (Hestenes). Up to 128 columns, 16,384 numbers in a table, and 65,536 for conjugate.
+- `packages/matrix` has the same `determinant()` and `invert()` in floats, after its `solve()`.
+
+```
+use ode
+
+def rates(many double y, double t, int i) -> double { ... }         how fast y.i changes now. The many must be called y
+
+ode.begin(start, 0)                 y and t at the start
+ode.rk4(rates, 0.01, 1000)          1000 steps of 0.01, four tries each
+ode.rk45(rates, 20, 0.000001)       up to 20, with steps as long as they can be, each 0.000001 close (Dormand and Prince: ode45)
+ode.stiff(rates, 3000, 0.00000001)  for what is stiff (ode15s): BDF2, Newton, and the Jacobian from rates'y(y, t, i, j)
+ode.y, ode.t, ode.times, ode.seen, ode.steps, ode.rejected
+```
+
+- Stiff is something fast next to something slow. Van der Pol with 1000 jumps in a moment and then creeps for 800 seconds: rk45 needs 27,000 steps for the first
+  30 seconds, stiff() 20,000 for 3000 seconds, and finds that one swing takes 1614.4 seconds, as the book says. Its steps are checked too: steps of the same length
+  can be pulled onto a way that is not there, where it jumps.
+
+```
+use lowest
+
+def cost(many double x) -> double { ... }                          the many must be called x
+
+lowest.begin(start)
+lowest.lbfgs(cost, 0.000001, 1000)  downhill, remembering the last 8 steps to know how it bends. The slopes are cost'x(x, j), from the compiler
+lowest.descent(cost, 0.000001, 100000)      only downhill
+lowest.simplex(cost, 0.1, 0.0000000001, 10000)      without slopes: Nelder and Mead (fminsearch)
+lowest.x, lowest.value, lowest.rounds, lowest.costs, lowest.is_done
+```
+
+From (-1.2, 1) to the lowest place of Rosenbrock's valley, (1, 1): L-BFGS needs 39 rounds, Nelder and Mead 142, and only downhill 15,000.
+
+`examples/workshop` does all of it, and heat on a plate of 31 by 31 cells, each one an `each`: explicit, with short steps, and implicit, where each step
+solves with conjugate gradients and can be 10 times longer. heat.svg shows the middle of the plate, both ways and the book. The same bits come out on one core, all cores,
+both slow machines and WebAssembly.
+
+*What to take with you:* this is `\`, `det`, `inv`, `qr`, `chol`, `eig`, `svd`, `pcg`, `ode45`, `ode15s`, `fminunc` and `fminsearch`. Each one is a page of
++ - * / and `root`, and the slopes that a stiff solver and L-BFGS need are the compiler's, not a formula written by hand.
+
 ## How much each weight matters
 
 A network has thousands of weights and one number that says how wrong it is. To learn, it needs to know for every weight: if this one was a little more, how much would
@@ -515,8 +582,34 @@ same mistake and the same `after`, share that one run. Without a field it is a w
 - think() may only write its `each` rows and the mistake. It may call functions of its file that say nothing back.
 - It says what it cannot follow, and does not guess: a `choose`, a loop that does more than add up (like the biggest of a row), an `each` in an `each`, a vec3 in between,
   and a function that reads the weights itself (`value_of(board)` that looks at `to_cells`). Give it what it needs as a number, or write that part in think().
-- Not yet: the way back of an `each` goes one row after the other, on one core, because two rows may send blame to the same weight. The forward part runs as written, on
-  all cores or the GPU. For `examples/learn` that is no slower than the blame that was written by hand (2.0 ms a step against 2.7).
+- Two rows may send blame to the same weight, so the way back of an `each` is first written one row after the other. Where the compiler can see that it is right, it
+  turns that around (python/compiler/pulls.py): every row keeps what it sends, and every weight adds what its rows send, in the same order as row by row. So it runs on
+  all cores or the GPU, with the same bits as on one core. Where it cannot see that, it stays one row after the other.
+- A convolution is written plainly, with tables of more numbers in a row, sizes from constants, `at b, k, y, x` and `( )` in a row:
+
+  ```plexi
+  memory {
+      pictures = batch by side by side float
+      conv1    = batch by kinds by inner by inner float
+      w1       = kinds by 3 by 3 weight
+  }
+  def think() {
+      each conv1 as c at b, k, y, x {
+          total = 0.0
+          count dy below 3 {
+              count dx below 3 { total = total + pictures.b.(y + dy).(x + dx) * w1.k.dy.dx.is }
+          }
+          c = total
+      }
+      ...
+  }
+  ```
+
+  Its way back goes on all cores too: a weight `w1.k.dy.dx` finds its rows by its own numbers (k, dy and dx) and counts through b, y and x; the blame of a picture
+  or of conv1 below another layer finds its rows through `y + dy`, which is one number of the place: it counts y, and dy is what is left. Each weight adds in the same
+  order as row by row. A conv net of 32 pictures of 16 by 16, 8 filters of 5 by 5, 8 more of 8 by 5 by 5 and 512 to 10: 3.9 ms a batch row by row, 1.35 ms turned
+  around, on the cores of an M4 Max (rough: other work ran too). On one core it is slower turned around: 8.4 against 5.2 ms.
+- Not yet: a step of 2 (`y * 2 + dy`): those rows stay one after the other. And what is in `( )` cannot have another `( )` of memory inside.
 - Lines with another mistake or another think() get a function of their own, and these share the blame memories (`back_first_out`): they run one after the other.
 - Ask only for what learns. What is not asked for gets no blame, so a table that should stay as it is (LoRA, in the next parts) costs nothing on the way back.
 - Both compilers know this: `selfhost/blames.plexi` writes the same function as `python/compiler/blames.py`.
@@ -551,7 +644,7 @@ weight, backward once for every mistake. A language that knows what a memory is 
   this round, from -10 to 10 degrees. Between the dots it takes the four nearest, by how near they are (bilinear), and outside is 0. Others say: RandomAffine.
   With 0 degrees it is what `moved` gives.
 - `data.find_lines(text)` finds the lines of a file with one thing on each, like JSON lines: `data.lines` has where they begin and how long they are, for `json.open_part`.
-- Not yet: PNG and JPEG, data that is bigger than memory, and idx files of other numbers than bytes, because their highest byte comes first.
+- PNG and JPEG are read by `packages/pictures`, see [Files](#files). Not yet: data that is bigger than memory, and idx files of other numbers than bytes, because their highest byte comes first.
 
 `examples/digits` learns the digits with it: 784 dots, 64 cells, 10 answers, three rounds of 2 seconds on the cores, and 9,443 of 10,000 right at the end. Only how it answers
 is written down: the compiler writes how it learns.
@@ -697,6 +790,33 @@ with cross entropy and Adam, 100 pictures in a batch, from 55,000 pictures that 
   dot of the layer before. The forward part takes 1 ms of the 27, on all cores. With the layers `on gpu` it is the same.
 - The places are worked out by hand, `((k * wide1 + c) * half1 + y + dy) * half1 + x + dx`, because the way back cannot read `pool1.k.c.(y + dy).(x + dx)` of a table
   of 100 by 8 by 12 by 12 yet (PLAN 21m).
+
+## An agent with tools
+
+`examples/talker` can also be an agent: the model thinks out loud, asks a tool, reads what the tool said, and goes on until it knows (ReAct). All in Plexi, the model too.
+
+    sh examples/talker/get.sh qwen                  Qwen3 4B, 2.3 GB
+    ./plexi run examples/talker agent               the questions of examples/talker/questions.txt, one on each line. Every step goes to agent_log.txt
+
+    Thought: I need to find how fast it got.        the model
+    Action: search: packages/crowd/example frame    the model, and here it is stopped
+    Observation: REFERENCE.md 1005: ... from 45 ms to 1.1 ms ...       the tool, as a turn of the user
+    Action: calculate: 45 / 1.1
+    Observation: 40.909091
+    Final Answer: from 45 ms to 1.1 ms, about 40.9 times faster
+
+- **Turns in the memory of the model.** A system prompt says what the tools are and how a step looks, in the chat template the model learned (`<|im_start|>system`...).
+  Every turn stays in `words.ids`, and what the model made of it in its own memory (the KV cache: `brain.all_has` and `all_gives`), so a turn only reads its own words. That
+  memory has a size that is known before it runs: `brain.kept` words, 2,034 for Qwen3 4B. The system prompt is read once; each question begins behind it (`keep_mark`, `back_to_mark`).
+- **Tools** (`tools.plexi`): `calculate` (`+ - * / ^ ( )`, `sqrt( )`, `17.5% of 2340`, in doubles), `search` (the lines of the docs with most of the words, a rare word counting more,
+  as tf-idf does), and `read` (a doc from a line on). Only the files of `docs` can be read. Each answer is cut to some 1,200 letters, so a few fit in the memory of the model.
+- **Reading what it says** (`agent.plexi`): it is stopped at the end of the line with `Action:`, or when it begins an `Observation:` of its own, which it never gets to keep.
+  `Action: search: x`, `search[x]` and `search(x)` all work, and quotes around x go. No Action and no `Final Answer:` gets a reminder as the Observation. After 6 steps,
+  or when the memory of the model is nearly full, it stops without an answer. These functions only look, so `python/tests/test_agent.py` gives them anything.
+- **Without a model.** `test_agent.py` builds examples/talker as it is, with a brain of a few lines whose words are bytes and that says what a script says. So the loop, the
+  tools and the memory are tested anywhere, also that the system prompt is read once. With Qwen3 4B on the computer it asks the real one too.
+- Only main may tell other files to change something, so the turns and the loop are in `main.plexi`, and `agent.plexi` only reads.
+- Measured on this Mac, with other work beside it: 4 questions of `questions.txt`, all 4 right, in 10 steps and 90 seconds. The model read 2,043 words at 30 a second and said 633 at 29 (34 ms a word; 21c has 16 ms without other work).
 
 ## On the GPU
 
@@ -1004,7 +1124,40 @@ become one. So all of it is there, from the first step on, also after a week. Se
     }
 
 An empty cell gives 0, and `table.is_number(r, age)` says if there really was a number, so look at that when people may leave something out. `table.find_kinds(town)` gives every word that comes back a number.
-A table can be 32 million letters and 4 million cells. A comma inside a number is not read. `examples/survey` has all of it.
+A table can be 64 million letters and 4 million cells. A comma inside a number is not read. `examples/survey` has all of it.
+
+**Tables to ask things of**, as pandas and Polars ask them. Memory `packed by field` is already how those keep a table: a column for each field. So the rows are a layout of yours:
+
+    layout sale { int day, int store, int product, float amount }
+    layout sold { int town, float amount }
+    memory {
+        sales  = room for 2000000 sale, packed by field
+        stores = room for 100 store, packed by field
+        both   = room for 2000000 sold, packed by field
+        order  = room for 2000000 int
+    }
+
+    table.read("sales.csv", sale, into sales)                       pd.read_csv("sales.csv")
+    big = count(sales where day > 334 and amount > 50)              len(sales[(sales.day > 334) & (sales.amount > 50)])
+    sorting.down(sales.amount, into order)                          sales.sort_values("amount", ascending=False)
+    table.group_by("store", sales.store, sales.amount)              sales.groupby("store").amount.agg(["count", "sum", "mean", "min", "max"])
+    table.write_groups("by_store.csv")                              .to_csv("by_store.csv")
+    table.join(sales.store, stores.store)                           sales.merge(stores, on="store")
+    in order table.pairs as p { add sold(stores.(p.right).town, sales.(p.left).amount) to both }
+    table.write("both.csv", sold, both)                             both.to_csv("both.csv")
+
+- `table.read` gives each field the column with its name, in any order; columns that no field wants are left out, and an empty cell is 0. A field is an `int`, `float`, `double` or `int64`.
+  A column with words, like a town, goes in an `int`: the same word is the same number in every file that is read, so two tables can be joined on it, and `table.word(n)` says where its letters are
+  (`page.piece(table.spoken, w.from, w.long)`). When a column has numbers above and a word below, it stops and says which row.
+- `table.group_by(name, keys, values)` makes `table.groups`: `key`, `rows`, `total`, `mean`, `min` and `max` for each key, ordered by key, and words by their letters. `table.group_of.r` is the group of row r.
+  Each group adds its own rows in the order they came, in an `each`, so all cores give the same bits as one. With `where` it takes only some rows: `table.group_by("store", sales.store where day < 100, sales.amount where day < 100)`.
+- `table.join(left, right)` puts the right keys in a table of known size (a hash join) and gives `table.pairs`: `left` and `right`, every row of the left with every row of the right that has its key,
+  in the order of the left, and for one left row in the order of the right. Rows without a partner are left out, as in an inner join.
+- `table.write(file, layout, rows)` writes the names of the fields first. An `int` field with the name of a column that was read as words is written as the words again. A float has as few digits as it needs
+  to be the same float again, a double has at most 15 that count, so 0.1 stays 0.1, and very big or small ones look like 3.4e38. `table.write_groups(file)` writes the groups, with the name of the key first.
+- `sorting.up(xs, into order)` and `sorting.down(xs, into order)` give the rows by one column, smallest or biggest first, and two that are the same keep their order. It is `in order ... nearest` of the language, eight bits at a time.
+- They are ordinary Plexi in `packages/table`, so the answers are the same in C, on all cores, in WebAssembly and in both slow machines, and whichever compiler made them. `examples/bakery`: a million made up sales of 40 bakeries,
+  group by in 3 ms (about 340 million rows a second, 48 million with 100,000 groups) and the join in 2 ms, on an M4 Max.
 
 `packages/numbers` has powers, logarithms and angles, and `packages/physics` balls and springs.
 
@@ -1088,7 +1241,10 @@ on, and every check sees who reads and writes what, as if the lines were written
 it runs. A function that is given something and that nobody calls is not there at all, so it is not checked either, and an editor only knows its words where a program calls it.
 
 - `packages/sorting`: `sorting.sort(cheaper, prices, into order)` and `sorting.sort_rows(enemy, weaker, enemies, into order)`. A heap, in order
-  itself: n log n, nothing more is needed, and two that are as good as each other keep the order they had.
+  itself: n log n, nothing more is needed, and two that are as good as each other keep the order they had. By one column it is easier: `sorting.up(prices, into order)`, `sorting.down(...)`.
+- **Each field of a layout.** In a function that is given a layout, or anywhere, `each field of thing as f at k { }` is written out once for every field before anything else, in its own `{ }`.
+  There `f` is the field, `f.name` its name as a text, `f.kind` its type and `k` its place. With `int(x)`, `float(x)`, `double(x)`, `int64(x)` and `byte(x)`, which are `as_int(x)` and the others,
+  one line fills any row: `each field of thing as f at k { one.f = f.kind(values.k) }`. That is how `table.read` and `table.write` work for every layout, without anything that is decided while it runs.
 - `energy.leap(energy, q, p, dt)`: one step of a thing that you only give the energy of (Hamilton). The motion comes from the compiler's
   slopes, and the energy does not run away over many steps. The energy needs a q and a p, by those names.
 - `examples/given` shows all three.
@@ -1341,7 +1497,30 @@ Pictures that somebody else made, PNG or JPEG, with `packages/pictures`:
     pictures.resize(384, 384)                     // pictures.sized, sized_wide, sized_high: like OpenCV's INTER_LINEAR
 
 - A JPEG gives the same bytes as Pillow and OpenCV: the same integer steps as libjpeg. See-through in a PNG is left out, as `convert("RGB")` does.
-- Not yet: progressive JPEGs, JPEGs in more than one scan, 12 bits and CMYK, and PNGs in 7 passes. Up to 4,096 by 3,072 dots.
+  Apple's own reader (`sips`, Preview) rounds in other places: of a photo of 1920 by 1080, 94 of 100 numbers are at most 1 away from it, 99 at most 2.
+- Its memory is as big as the biggest picture: 4,096 by 3,072 dots, 428 MB, and 80 MB for files of 40 million bytes. Main says how many dots it takes:
+  `constant pictures.most_dots = 1920 * 1080` makes it 34 bytes for a dot, 71 MB, and `constant pictures.most_bytes = 2000000` the longest file.
+  A bigger picture stops the program and says how many it can take. Up to 50 million dots.
+- On 16 cores of an M4 Max: a JPEG (4:2:0) of 1920 by 1080 in 12 ms, 170 million dots a second, and of 4032 by 3024 187 (one core: 22). OpenCV: 770.
+  A PNG of those sizes: 55 to 60 million a second (one core: 38), OpenCV 120 to 130. Unpacking a PNG goes one byte after the other.
+- Not yet: progressive JPEGs, JPEGs in more than one scan, 12 bits and CMYK, and PNGs in 7 passes.
+
+Seeing without learning, with `packages/seeing`: what OpenCV does to a picture before anything learns from it. Each dot is a row of an `each`:
+
+    use seeing
+    constant seeing.most_dots = 1920 * 1080             // 40 bytes a dot. Without it: 2048 by 2048
+    seeing.take(pictures.dots, pictures.wide, pictures.high)     // to gray, as cvtColor(RGB2GRAY): seeing.gray. take_gray() for a byte a dot
+    seeing.blur()                                       // Gaussian 5 by 5: seeing.blurred
+    seeing.edges()                                      // Sobel 3 by 3: seeing.dx, seeing.dy (CV_16S), seeing.edge = |dx| + |dy|, at most 255
+    seeing.resize(960, 540)                             // INTER_LINEAR: seeing.sized, sized_wide, sized_high
+    seeing.count_levels()                               // how many of each of the 256 grays: seeing.levels (spill, so all at once)
+    seeing.keep()                                       // this is the picture before. take() the next one, and
+    seeing.flow(2)                                      // Lucas and Kanade in a window of 5 by 5: seeing.went.i.x and .y, in dots. 0 where it cannot say
+
+- Gray, blur and Sobel are the same as OpenCV 4.13 to the last byte, resize at most 1 off, with BORDER_REFLECT_101 at the edges. The sums of the flow are whole numbers,
+  so the flow is the same bits on one core, all cores, the GPU, WebAssembly and the slow machines. One window, no pyramid: it finds moves of up to about one dot.
+- 1920 by 1080 on an M4 Max, in ms, on all cores and on the GPU: blur 1.2 and 0.24, Sobel 1.7 and 0.29, half as big 0.46 and 0.15, the histogram 0.12 and 0.24, the flow 7.6 and 0.72.
+  See `examples/seeing`, which finds 0.584 and -0.379 for a picture that moved 0.6 to the right and 0.4 up.
 
 The levels of pong are drawings in `examples/pong/levels`. For a new one, add a file with the next number.
 
@@ -1625,7 +1804,7 @@ functions of its own, and what is called is known before the program runs.
 - `find bodies as it at i where kind == is_beer nearest apart(me, it.position) { } otherwise { }` finds one: the
   one for which that number is smallest, or the first one without `nearest`.
 - **Sine and the others.** With `use maths` there are `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`, `exp`, `log`, `log2`, `log10`, `pow(x, y)`, `sinh`,
-  `cosh` and `tanh`, in radians, for a float and for a double. A double gives a double. `maths.sin(x)` is the same, and a function `sin` of your own comes first:
+  `cosh` and `tanh`, in radians, for a float and for a double, and `erf` for a float (GELU is `x / 2 * (1 + erf(x / root(2)))`), within 1.6 steps of its last bit. A double gives a double. `maths.sin(x)` is the same, and a function `sin` of your own comes first:
 
   ```plexi
   use maths
@@ -1659,6 +1838,7 @@ functions of its own, and what is called is known before the program runs.
 - `luck(who, when)` is a number from 0 up to 1. The same question has the same answer, always. So use numbers that
   are different each time you want new luck. `root(x)`, `as_float(n)` and `as_int(x)` exist too.
 - `as_int(letter)` is the number of a byte, and `as_byte(n)` makes one, or the nearest there is. `as_int(true)` is 1 and `as_int(false)` is 0.
+- In a function, `int(x)` is `as_int(x)`, and the same for `float`, `double`, `int64` and `byte`. `as_double` of a double is itself, as `as_int` of an int is.
 - `as_bits(x)` gives the 32 bits of a float as an int, and `from_bits(n)` makes a float of them again.
 - A file name can come from memory: `load level from part(path, 0, count(path))`.
 - `true` and `false` are bools. A bool can be a field or in memory, like `is_open = bool(true)`.

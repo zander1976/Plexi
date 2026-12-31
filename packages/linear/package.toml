@@ -1,0 +1,2 @@
+about = "Tables of doubles as in MATLAB: LU, solve, det, inv, QR, least squares, Cholesky, eigenvalues, SVD, and conjugate gradients"
+version = "1"

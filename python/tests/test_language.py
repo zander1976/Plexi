@@ -217,8 +217,8 @@ class Comfort(unittest.TestCase):
 
     def test_what_has_no_slope(self):
         self.refuses({"def f() -> float { return nothing'(3) }": "there is no function called 'nothing'",
-                      "def g(int x) -> float { return as_float(x) } def f() -> float { return g'(3) }": "no float, vec3 or vec4 that can change",
-                      "def g(float x) -> int { return as_int(x) } def f() -> float { return g'(3) }": "only a float, vec3 or vec4 has a slope",
+                      "def g(int x) -> float { return as_float(x) } def f() -> float { return g'(3) }": "no float, double, vec3 or vec4 that can change",
+                      "def g(float x) -> int { return as_int(x) } def f() -> float { return g'(3) }": "only a float, double, vec3 or vec4 has a slope",
                       "def g(float x, float y) -> float { return x * y } def f() -> float { return g'(3, 4) }": "the slope by which one? g'x(...) or g'y(...)",
                       "def g(float x) -> float { return x } def f() -> float { return g'z(3) }": "called 'z'",
                       "def g(vec3 x) -> vec3 { return x } def f() -> vec3 { return g'(vec3(1, 2, 3)) }": "one float at a time",
@@ -693,6 +693,31 @@ def far(float x) -> float { return sin(x) + maths.cos(x) }
         far = struct.unpack("<f", struct.pack("<f", 1e30))[0]                    # 1e30 as a float is 1.0000000150474662e30
         self.assertAlmostEqual(float.fromhex(lines[-2]), math.sin(far) + math.cos(far), places=6)
 
+    def test_erf(self):
+        """erf, for GELU: within 1.6 steps of the last bit of Python's math.erf, for 20,000 floats from -5 to 5 and a few small ones, and 0, -0, infinity and not a number as C has them"""
+        xs = [(i - 10000) / 2000 for i in range(20001)] + [0.000001, 0.00003, -0.00002, 0.01]
+        table = "table xs of float { " + ", ".join(f"{x:.6f}" for x in xs) + " }\n"
+        code = "use maths\n" + table + """def one(int i) -> float { return erf(xs.i) }
+def bits(float x) -> int { return as_bits(x) }
+def special() -> int {
+    inf = from_bits(2139095040)
+    n = 0
+    when bits(erf(-0.0)) == bits(-0.0) and bits(erf(0.0)) == 0 { n = n + 1 }
+    when erf(inf) == 1 and erf(-inf) == -1 and erf(inf - inf) != erf(inf - inf) { n = n + 2 }
+    when erf(4.0) == 1 and erf(-9.0) == -1 { n = n + 4 }
+    return n
+}
+"""
+        result = self.built({"main": code, "maths": self.MATHS}, f'for (int i = 0; i < {len(xs)}; i++) printf("%a\\n", t_one(i)); printf("%d", t_special());')
+        self.assertEqual(result.stderr, "")
+        lines = result.stdout.split("\n")
+        self.assertEqual(lines[-1], "7")
+        for x, line in zip(xs, lines):
+            x32 = struct.unpack("<f", struct.pack("<f", x))[0]
+            truth = math.erf(x32)
+            step = math.ulp(struct.unpack("<f", struct.pack("<f", abs(truth)))[0]) * 2 ** 29 if truth else 2 ** -149
+            self.assertLessEqual(abs(float.fromhex(line) - truth), 1.6 * step, x)
+
     def test_special_numbers(self):
         """0 and -0, infinity and what is not a number: as C has them"""
         code = """use maths
@@ -719,6 +744,98 @@ def go() -> int {
         self.assertIn("Write 1.0 for a float", str(caught.exception))
         header, source = compile_text({"main": "use maths\ndef sin(float x) -> float { return x }\ndef f() -> float { return sin(5.0) }", "maths": self.MATHS}, "t")
         self.assertIn("t_f(void)\n{\n    return t_sin(5.0f);", source)          # its own sin comes first
+
+
+CONV = """constant batch = 2
+constant side = 6
+constant kinds = 3
+constant inner = 4
+layout weight {
+    float is
+    float matters
+}
+memory {
+    pictures = batch by side by side float
+    wanted   = batch * 2 float
+    conv1    = batch by kinds by inner by inner float
+    conv2    = batch by 2 by 2 by 2 float
+    outs     = batch by 2 float
+    w1       = kinds by 3 by 3 weight
+    bias1    = kinds weight
+    w2       = 2 by kinds by 3 by 3 weight
+    w3       = 2 by 8 weight
+    mistake  = float
+}
+def fill() {
+    each pictures as p at i { p = as_float(rest(i * 7, 11)) * 0.2 - 0.9 }
+    each wanted as w at i { w = as_float(rest(i * 3, 5)) * 0.3 - 0.5 }
+    each w1 as me at i { is = as_float(rest(i * 5, 9)) * 0.15 - 0.55 }
+    each bias1 as me at i { is = as_float(i) * 0.1 - 0.1 }
+    each w2 as me at i { is = as_float(rest(i * 7, 13)) * 0.05 - 0.3 }
+    each w3 as me at i { is = as_float(rest(i * 3, 7)) * 0.2 - 0.6 }
+}
+def think() {
+    each conv1 as c at b, k, y, x {
+        total = bias1.k.is
+        count dy below 3 {
+            count dx below 3 { total = total + pictures.b.(y + dy).(x + dx) * w1.k.dy.dx.is }
+        }
+        when total < 0 { total = total * 0.1 }
+        c = total
+    }
+    each conv2 as c at b, k, y, x {
+        total = 0.0
+        count f below kinds {
+            count dy from 1 to 3 {
+                count dx below 3 { total = total + conv1.b.f.(y + dy - 1).(x + dx) * w2.k.f.(dy - 1).dx.is }
+            }
+        }
+        c = total / (1 + root(total * total + 0.01))
+    }
+    each outs as o at b, j {
+        total = 0.0
+        count k below 2 {
+            count y below 2 {
+                count x below 2 { total = total + conv2.b.k.y.x * w3.j.(k * 4 + y * 2 + x).is }
+            }
+        }
+        o = total
+    }
+    total = 0.0
+    in order outs as o at i {
+        gap = o - wanted.i
+        total = total + gap * gap
+    }
+    mistake = total
+}
+def learn() {
+    w1.matters = mistake'w1.is after think()
+    bias1.matters = mistake'bias1.is after think()
+    w2.matters = mistake'w2.is after think()
+    w3.matters = mistake'w3.is after think()
+}
+def better() {
+    each w1 as me { is = is - matters * 0.05 }
+    each bias1 as me { is = is - matters * 0.05 }
+    each w2 as me { is = is - matters * 0.05 }
+    each w3 as me { is = is - matters * 0.05 }
+}
+def loss() -> float { return mistake }
+def nudge(int k, float by) {
+    each w1 as me at i where i == k { is = is + by }
+    each bias1 as me at i where i + 27 == k { is = is + by }
+    each w2 as me at i where i + 30 == k { is = is + by }
+    each w3 as me at i where i + 84 == k { is = is + by }
+}
+def blame(int k) -> float {
+    found = 0.0
+    in order w1 as me at i where i == k { found = me.matters }
+    in order bias1 as me at i where i + 27 == k { found = me.matters }
+    in order w2 as me at i where i + 30 == k { found = me.matters }
+    in order w3 as me at i where i + 84 == k { found = me.matters }
+    return found
+}
+"""      # a small convolutional network: 2 pictures of 6 by 6, 3 filters of 3 by 3, then 2 of 3 by 3 by 3, then 8 to 2. 100 weights
 
 
 class Answers(unittest.TestCase):
@@ -1217,6 +1334,43 @@ class Answers(unittest.TestCase):
                 self.assertLess(found[20], 1e-6)
                 self.assertLess(found[21], 1e-6)
 
+    def test_the_slope_by_a_double_and_by_one_of_many(self):
+        """rosen'x with doubles, and g'ys(ys, t, j): how fast g changes when ys.j does, through a count and another function. That is a column of a Jacobian"""
+        source = """memory { ys = room for 3 double
+                fs = room for 3 float
+                out = 9 double
+                floats = 3 float }
+            def rosen(double x, double y) -> double { return (1.0 - x) * (1.0 - x) + 100.0 * (y - x * x) * (y - x * x) }
+            def g(many double y, double t, int i) -> double {
+                total = as_double(0)
+                count k below count(y) { total = total + y.k * y.k * as_double(k + 1) }
+                return total * t + y.(i) * first_times(y, i)
+            }
+            def first_times(many double y, int i) -> double { return y.i * y.0 }
+            def h(many float y, int i) -> float { return y.i * y.i * y.0 }
+            def fill() {
+                add 1.5 to ys
+                add -2.0 to ys
+                add 0.5 to ys
+                add 1.5 to fs
+                add 2.5 to fs
+                add 3.0 to fs
+                out.0 = rosen'x(as_double(-1.2), as_double(1))
+                out.1 = rosen'x'y(as_double(-1.2), as_double(1))
+                out.2 = rosen'x'x(as_double(-1.2), as_double(1))
+                count j below 3 { out.(j + 3) = g'y(ys, as_double(2), 1, j) }
+                count j below 3 { floats.j = h'y(fs, 1, j) }
+            }
+            def answer(int i) -> double { return out.i }
+            def answer_float(int i) -> float { return floats.i }"""
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(source, "t"), 't_fill(); printf("%.17g %.17g %.17g ", t_answer(0), t_answer(1), t_answer(2)); for (int i = 3; i < 6; i++) printf("%.17g ", t_answer(i)); '
+                                 'for (int i = 0; i < 3; i++) printf("%g ", t_answer_float(i));')
+        self.assertEqual(done.stderr, "")
+        self.assertEqual([float(x) for x in done.stdout.split()], [-2 * 2.2 - 400 * -1.2 * (1 - 1.44), 480.0, 2 - 400 * (1 - 3 * 1.44), 10, -22, 6, 6.25, 7.5, 0])
+        refuses(self, {"def g(many double y, double x) -> double { return y.0 * x }\ndef f(many double y) -> double { return g'y'x(y, as_double(1), 0) }": "a slope by one of many goes alone",
+                      "def g(many double y) -> double { return y.0 }\ndef f(many double y) -> double { return g'(y) }": "no float, double, vec3 or vec4 that can change"})
+
     NET = """layout weight { float is
  float matters }
 layout cell { float out }
@@ -1423,6 +1577,50 @@ def out_blame(int k) -> float { return to_out.k.matters }
                 self.assertEqual(len(said[0].split()), 16)
                 self.assertEqual(said[0], said[1])
                 self.assertIn("b_kept_turned_", c_text[1])                         # the rows that one weight reads, behind each other
+
+    def test_the_way_back_through_a_convolution(self):
+        """A small convolutional network, written plainly: tables of 2 to 4 numbers in a row, sizes from constants, each conv1 as c at b, k, y, x and
+        pictures.b.(y + dy).(x + dx). Every blame is what moving the weight a little does, and pulls.py turns all three way backs around (the weights by
+        their own digits, and the blame of conv1 through y + dy and x + dx), with the same bits as row by row, packed or not"""
+        import compiler.pulls as pulls
+        main = r"""t_fill(); t_learn();
+            for (int k = 0; k < 100; k++) {
+                float said = t_blame(k);
+                t_nudge(k, 1e-3f); t_think(); float more = t_loss();
+                t_nudge(k, -2e-3f); t_think(); float less = t_loss();
+                t_nudge(k, 1e-3f);
+                printf("%a %.7f %.7f\n", said, said, (more - less) / 2e-3f); }
+            for (int n = 0; n < 20; n++) { t_learn(); t_better(); }
+            t_think(); printf("%a\n", t_loss());"""
+        for packed in ("", ", packed by field"):
+            with self.subTest(packed):
+                program = CONV.replace("inner by inner float", "inner by inner float" + packed).replace("3 by 3 weight", "3 by 3 weight" + packed)
+                said = []
+                try:
+                    for turn in (False, True):
+                        pulls.TURN = turn
+                        with tempfile.TemporaryDirectory() as folder:
+                            c_text = compile_text(program, "t")
+                            done = build_and_run(Path(folder), *c_text, main)
+                        self.assertEqual(done.stderr, "")
+                        said.append(done.stdout)
+                        self.assertEqual(len(set(re.findall(r"b_kept_rows_\d+", c_text[1]))), 3 if turn else 0)
+                finally:
+                    pulls.TURN = True
+                self.assertEqual(said[0], said[1])
+                lines = said[1].split("\n")
+                pairs = [[float(x) for x in line.split()[1:]] for line in lines[:100]]
+                self.assertGreater(min(abs(blame) for blame, _ in pairs[:84]), 1e-4)
+                for blame, real in pairs:
+                    self.assertAlmostEqual(blame, real, delta=1e-3)
+                self.assertLess(float.fromhex(lines[100]), 0.3)
+
+    def test_what_a_convolution_cannot_say(self):
+        for old, new, words in (("each conv1 as c at b, k, y, x {", "each conv1 as c at b, k, y {", "names after at"),
+                                ("pictures.b.(y + dy).(x + dx)", "pictures.b.(y + pictures.0.(dy).0).(x + dx)", "inside the ( ) of another")):
+            with self.subTest(new), self.assertRaises(CompileError) as wrong:
+                compile_text(CONV.replace(old, new), "t")
+            self.assertIn(words, str(wrong.exception))
 
     def test_what_has_no_blame(self):
         start = "memory { xs = 4 float\n ys = 4 float\n mistake = float\n blames = 4 float }\n def go() { blames = mistake'xs after think() }\n"
@@ -2194,6 +2392,41 @@ def never(def f) -> float { return f(1.0) }
         """A function that is given something, and that nobody calls, is not there, and is not checked either"""
         header, source = compile_text("def never(def f) -> float { return f(1.0) }\ndef start() { }", "t")
         self.assertNotIn("never", source)
+
+    def test_each_field(self):
+        """each field of a layout: written out for each field, with its name as text, its type, and its place. In a loop in a loop too. And int(x) is as_int(x)"""
+        code = """layout sale { int store, float price
+    double fine }
+layout two { int a, int b }
+memory { out = 20 float
+    rows = room for 4 sale
+    seen = room for 100 byte }
+def fill(layout thing, many thing all) {
+    one = thing
+    each field of thing as f at k { one.f = f.kind(as_double(k) + 0.75) }
+    add one to all
+}
+def start() {
+    fill(sale, into rows)
+    one = rows.0
+    each field of sale as f at k {
+        out.k = float(one.f)
+        add f.name to seen
+        each field of two as g at j { out.(3 + k * 2 + j) = float(k * 10 + j) }
+    }
+    out.9 = float(int(2.9)) + float(int(int64(3))) + float(int(byte(65)))
+}
+def got(int k) -> float { return out.k }
+def letters() -> int { return count(seen) }
+def letter(int k) -> int { return as_int(seen.k) }
+"""
+        header, source = compile_text(code, "t")
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), header, source, 't_start(); for (int k = 0; k < 10; k++) printf("%g ", t_got(k)); for (int k = 0; k < t_letters(); k++) printf("%c", t_letter(k));')
+        self.assertEqual(done.stderr, "")
+        self.assertEqual(done.stdout, "0 1.75 2.75 0 1 10 11 20 21 70 storepricefine")
+        refuses(self, {"layout a { int x }\ndef start() { each field of b as f { } }": "there is no layout called 'b', so it has no fields to go through",
+                       "layout a { int x }\ndef start() { each field of a as f k { } }": "write each field of a layout like this: each field of sale as f at k { ... }"})
 
 
 class OwnNames(unittest.TestCase):

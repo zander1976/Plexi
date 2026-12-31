@@ -94,8 +94,108 @@ def read_size(tokens, i, file, constants, lenient=False):
         return total, i
 
 
+BIGGEST = 2147483647
+
+
+def is_setting(tokens, i):
+    """constant pictures.most_dots = 1920 * 1080: main sets a constant of another file"""
+    return (tokens[i].kind == "keyword" and tokens[i].text == "constant" and (i == 0 or tokens[i - 1].kind == "newline") and i + 4 < len(tokens)
+            and tokens[i + 2].text == "." and tokens[i + 2].kind == "symbol")
+
+
+def setting_value(tokens, i):
+    """The whole numbers with * + and - behind the = of a setting at i: (value, where the line ends)"""
+    line = tokens[i].line
+    if tokens[i + 4].text != "=" or tokens[i + 1].kind not in TYPES_BEHIND or tokens[i + 3].kind not in TYPES_BEHIND:
+        raise CompileError(line, "main sets a constant of another file like this: constant pictures.most_dots = 1920 * 1080")
+    k, total, term, sign = i + 5, 0, 1, 1
+    while True:
+        t = tokens[k]
+        if t.kind != "int":
+            raise CompileError(line, "a constant of another file is set to whole numbers with * + and -, like 1920 * 1080")
+        value = int(t.text)
+        if value > BIGGEST or (value > 0 and term > BIGGEST // value):
+            raise CompileError(line, "this does not fit in an int")
+        term *= value
+        k += 1
+        if tokens[k].text == "*" and tokens[k].kind == "symbol":
+            k += 1
+            continue
+        total += sign * term
+        term = 1
+        if total > BIGGEST or total < -BIGGEST:
+            raise CompileError(line, "this does not fit in an int")
+        if tokens[k].text in ("+", "-") and tokens[k].kind == "symbol":
+            sign = 1 if tokens[k].text == "+" else -1
+            k += 1
+            continue
+        if tokens[k].kind not in ("newline", "end"):
+            raise CompileError(line, "a constant of another file is set to whole numbers with * + and -, like 1920 * 1080")
+        return total, k
+
+
+def settings_from_main(words):
+    """constant pictures.most_dots = 1920 * 1080 in main: the constant most_dots of pictures is that, also where it says how big its memory
+    is. Words in, words out, before anything else: the line goes, and the number of the constant in its own file is the new one. Only main can,
+    and only for a constant that is a plain whole number. selfhost/compile.plexi (set_from_main) does the same"""
+    made = dict(words)
+    tokens = words.get("main", [])
+    out, i = [], 0
+    while i < len(tokens):
+        if not is_setting(tokens, i):
+            out.append(tokens[i])
+            i += 1
+            continue
+        try:
+            value, end = setting_value(tokens, i)
+        except CompileError as error:
+            error.file = "main"
+            raise
+        if value < 0:
+            error = CompileError(tokens[i].line, "a constant of another file is set to a whole number of 0 or more")
+            error.file = "main"
+            raise error
+        other, name, line = tokens[i + 1].text, tokens[i + 3].text, tokens[i].line
+        theirs = made.get(other) if other != "main" else None
+        found = None
+        for k, t in enumerate(theirs or []):
+            if (t.kind == "keyword" and t.text == "constant" and (k == 0 or theirs[k - 1].kind == "newline") and k + 4 < len(theirs)
+                    and theirs[k + 1].text == name and theirs[k + 2].text == "=" and theirs[k + 3].kind == "int" and theirs[k + 4].kind in ("newline", "end")):
+                found = k + 3
+        if found is None:
+            error = CompileError(line, "that file has no constant of this name that is a plain whole number, so main cannot set it" if theirs is not None else
+                                 "there is no file with this name, with a constant to set")
+            error.file = "main"
+            raise error
+        made[other] = theirs[:found] + [Token("int", str(value), theirs[found].line)] + theirs[found + 1:]
+        i = end                         # the newline stays
+    if "main" in made:
+        made["main"] = out
+    for file, tokens in words.items():
+        for i in range(len(tokens)):
+            if is_setting(tokens, i) and file != "main":
+                error = CompileError(tokens[i].line, "only main can set a constant of another file")
+                error.file = file
+                raise error
+    return made
+
+
+def without_settings(tokens):
+    """One file alone, for an editor: what main sets is left out"""
+    out, i = [], 0
+    while i < len(tokens):
+        if is_setting(tokens, i):
+            while i < len(tokens) and tokens[i].kind not in ("newline", "end"):
+                i += 1
+            continue
+        out.append(tokens[i])
+        i += 1
+    return out
+
+
 def sizes_from_constants(words):
     """words: {file: tokens}. The same, with every size in memory made of constants as one whole number"""
+    words = settings_from_main(words)
     constants = constants_of(words)
     made = {}
     for file, tokens in words.items():
@@ -121,7 +221,7 @@ def sizes_in(tokens, file, constants, lenient=False):
                 if depth == 0:
                     in_memory = False
             # name = [room for | inbox for] SIZE [by SIZE]* type, on a line of its own inside memory { }
-            begins = in_memory and depth == 1 and t.text == "=" and i > 0 and tokens[i - 1].kind == "name" and (i < 2 or tokens[i - 2].kind == "newline" or tokens[i - 2].text == "{")
+            begins = in_memory and depth == 1 and t.text == "=" and i > 0 and tokens[i - 1].kind in ("name", "keyword") and (i < 2 or tokens[i - 2].kind == "newline" or tokens[i - 2].text == "{")
             if not begins:
                 out.append(t)
                 i += 1

@@ -180,7 +180,7 @@ class Gpu(unittest.TestCase):
             self.assertNotIn("stays on the cores", report(understand(source)))
 
     def test_functions(self):
-        """sin, exp, log, atan2, pow... of packages/maths in an each on the GPU: the same bits as on the cores. Metal has its own sin, and that is not used"""
+        """sin, exp, log, atan2, pow, erf... of packages/maths in an each on the GPU: the same bits as on the cores. Metal has its own sin, and that is not used"""
         source = {"main": """use maths
 memory { xs = 20000 float, on gpu
     ys = 20000 float, on gpu }
@@ -190,6 +190,7 @@ def step(int turn) {
         x = xs.i
         y = maths.sin(x) + maths.cos(x * 1000) * 0.5 + maths.tan(x * 0.03) + maths.atan2(x, 1.5 - x) + maths.exp(x * 0.2) + maths.log(x * x + 0.001)
         y = y + maths.pow(x * x + 0.5, 0.3 * x) + maths.tanh(x) + maths.asin(x * 0.02) + maths.log2(x * x) + maths.sinh(x * 0.1) + maths.sin(x * 100000)
+        y = y + maths.erf(x * 0.2)
     }
     each xs as x at i { x = x + 0.001 * as_float(turn) }
 }

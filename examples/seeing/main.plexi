@@ -1,0 +1,170 @@
+// Seeing without learning: a picture to gray, blurred, its edges, smaller, its grays counted, and where everything went in the next one.
+//
+//     ./plexi run examples/seeing
+//     sips -s format jpeg -s formatOptions 90 any.heic --out examples/seeing/photo.jpg      then it reads that one, PNG works too
+//
+// Without photo.jpg it makes a picture itself, of 1920 by 1080 dots, and a second one where it all moved 0.6 dots to the right and 0.4 up.
+// With photo.jpg, the next picture is the same one moved by one whole dot to the right. Every step is an `each` over the dots, on all cores,
+// or on the GPU when Plexi finds that quicker. It says how long each took, and saves blurred.pgm and edges.pgm (Preview opens them).
+//
+// Memory is as big as main says here: up to 3000 by 2000 dots. A photo of a phone has 12 million: say 4032 * 3024 below.
+
+use pictures
+use seeing
+use maths
+use page
+
+constant pictures.most_dots = 3000 * 2000
+constant pictures.most_bytes = 20000000
+constant seeing.most_dots = 3000 * 2000
+constant times = 5                          // each step so often, and the quickest counts
+
+memory {
+    probe  = room for 16 byte
+    made   = 18000000 byte                  // a picture of our own, red, green, blue
+    out    = room for 6000100 byte          // a PGM: a line of words, then one byte for each dot
+    wide   = int
+    high   = int
+    begun  = int
+    best   = int
+    seen   = int
+}
+
+def start() {
+    load probe from "photo.jpg" after 0 otherwise { }
+    is_photo = count(probe) > 0
+    page.words("what")
+    page.ends_at("ms", 40)
+    page.ends_at("million dots a second", 66)
+    page.next()
+    page.line(66)
+    choose {
+        when is_photo {
+            best = 2000000000
+            count k below times {
+                begun = page.microseconds()
+                pictures.open("photo.jpg")
+                best = less(best, page.microseconds() - begun)
+            }
+            wide = pictures.wide
+            high = pictures.high
+            say("read photo.jpg", best)
+            each made as m at i where i < wide * high * 3 {        // the same, one dot to the right
+                x = rest(i / 3, wide)
+                from = i - 3
+                when x == 0 { from = i }
+                m = pictures.dots.from
+            }
+            seeing.take(pictures.dots, wide, high)
+        }
+        otherwise {
+            wide = 1920
+            high = 1080
+            draw(0.0, 0.0)
+            seeing.take(made, wide, high)
+            draw(0.6, -0.4)
+        }
+    }
+    seeing.keep()
+    seeing.take(made, wide, high)
+    time_steps()
+    flow_found()
+    save_pgm(true)
+    save out to "blurred.pgm" otherwise { stop "cannot save blurred.pgm" }
+    save_pgm(false)
+    save out to "edges.pgm" otherwise { stop "cannot save edges.pgm" }
+    page.show()
+}
+
+def less(int a, int b) -> int {
+    out_of = a
+    when b < a { out_of = b }
+    return out_of
+}
+
+def say(text what, int microseconds) {
+    page.words(what)
+    page.number(as_float(microseconds) / 1000, 2, 40)
+    page.number(as_float(wide) * as_float(high) / as_float(microseconds), 1, 66)
+    page.next()
+}
+
+// Waves of light and dark of many sizes, and a few squares, all moved by dx and dy
+def draw(float dx, float dy) {
+    each made as m at i where i < wide * high * 3 {
+        c = rest(i, 3)
+        x = as_float(rest(i / 3, wide)) - dx
+        y = as_float(i / 3 / wide) - dy
+        v = 128 + 50 * maths.sin(x * 0.031 + y * 0.012) + 40 * maths.cos(y * 0.027 - x * 0.005) + 25 * maths.sin(x * 0.21) * maths.cos(y * 0.17)
+        when rest(as_int(x / 120) + as_int(y / 120), 2) == 0 and rest(as_int(y / 120), 3) == 0 { v = v * 0.5 + 20 }
+        v = v + as_float(c * 15)
+        when v < 0 { v = 0.0 }
+        when v > 255 { v = 255.0 }
+        m = as_byte(as_int(v))
+    }
+}
+
+def time_steps() {
+    count step below 5 {
+        best = 2000000000
+        count k below times {
+            begun = page.microseconds()
+            choose {
+                when step == 0 { seeing.blur() }
+                when step == 1 { seeing.edges() }
+                when step == 2 { seeing.resize(wide / 2, high / 2) }
+                when step == 3 { seeing.count_levels() }
+                otherwise { seeing.flow(2) }
+            }
+            seen = seen + seeing.blurred.0 + seeing.edge.0 + seeing.sized.0 + seeing.levels.0 + as_int(seeing.went.0.x)     // the GPU is done
+            best = less(best, page.microseconds() - begun)
+        }
+        choose {
+            when step == 0 { say("blur, 5 by 5", best) }
+            when step == 1 { say("edges (Sobel)", best) }
+            when step == 2 { say("half as big", best) }
+            when step == 3 { say("count the grays", best) }
+            otherwise { say("flow (Lucas-Kanade, 5 by 5)", best) }
+        }
+    }
+}
+
+// How far the dots went, on average of all that could say
+def flow_found() {
+    across = 0.0
+    down = 0.0
+    many = 0
+    count i below wide * high {
+        when seeing.went.i.x != 0 or seeing.went.i.y != 0 {
+            across = across + seeing.went.i.x
+            down = down + seeing.went.i.y
+            many = many + 1
+        }
+    }
+    page.next()
+    page.words("moved to the right, on average")
+    page.number(across / as_float(many), 3, 40)
+    page.next()
+    page.words("moved down, on average")
+    page.number(down / as_float(many), 3, 40)
+    page.next()
+    page.words("dots that could say, of 100")
+    page.number(as_float(many) * 100 / as_float(wide * high), 1, 40)
+    page.next()
+    page.words("most common gray")
+    most = 0
+    count g below 256 { when seeing.levels.g > seeing.levels.most { most = g } }
+    page.whole(most, 40)
+    page.next()
+}
+
+def save_pgm(bool is_blurred) {
+    clear out
+    add "P5", newline, "${wide} ${high}", newline, "255", newline to out
+    count i below wide * high {
+        choose {
+            when is_blurred { add as_byte(seeing.blurred.i) to out }
+            otherwise { add as_byte(seeing.edge.i) to out }
+        }
+    }
+}

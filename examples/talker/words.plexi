@@ -249,6 +249,7 @@ def cut(int from, int until_here) {
 
 def digits_together(int n) { digits = n }
 def add_number(int number) { add number to ids }
+def keep_first(int n) { repeat until count(ids) <= n { take last of ids as gone { } } }
 def add_text(text it) {
     clear said
     add it to said

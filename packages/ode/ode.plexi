@@ -1,0 +1,275 @@
+// Things that change, in doubles, when you can say how fast each number changes now: ode45 and ode15s of MATLAB, solve_ivp of Python.
+//
+//     def rates(many double y, double t, int i) -> double {       how fast y.i changes. Van der Pol:
+//         out = y.1
+//         when i == 1 { out = 1000.0 * (1.0 - y.0 * y.0) * y.1 - y.0 }
+//         return out
+//     }
+//
+//     ode.begin(start, 0)                  y and t at the start: start has one number for each that changes
+//     ode.rk4(rates, 0.01, 1000)           1000 steps of 0.01: four tries for each step, and the best mix of them (Runge and Kutta, 1901)
+//     ode.rk45(rates, 20, 0.000001)        up to t = 20, with steps that are as long as they can be, so that each one is 0.000001 close (Dormand and Prince, 1980)
+//     ode.stiff(rates, 3000, 0.000001)     up to t = 3000, for what is stiff: a step that looks back two steps, and solves where it will be (BDF2)
+//
+//     ode.y.i, ode.t                       where it is now
+//     ode.times, ode.seen                  every step: the time, and the n numbers of y then. Up to a million numbers of y
+//     ode.steps, ode.rejected              how many steps were taken, and how many were too far off and tried again shorter
+//
+// The many must be called y, because stiff() asks the compiler for rates'y(y, t, i, j): how fast rates of i changes when y.j does. That is a
+// column of the Jacobian, and nobody writes it by hand. All numbers of a try are worked out at once, with each.
+//
+// Stiff: something that settles very fast, next to something that is slow. Van der Pol with 1000 jumps in a few steps, and then creeps for 800 seconds.
+// A step that only looks at now (rk4, rk45) must stay shorter than the fast part, also when it is long settled: millions of steps. stiff() asks
+// where it will be after the step, so that the rates there bring it back to where it is now: z - 4/3 y + 1/3 y_before = 2/3 dt rates(z). That is
+// solved with Newton, and the slopes of the compiler, and linear.lu. Its steps can be a hundred times longer. Each step is checked too: a step
+// that is long where it jumps can be pulled onto a way that is not there, and steps of the same length do that with Van der Pol.
+
+use linear
+use maths
+
+constant most = 64                          // numbers that change
+constant most_seen = 1000000             // numbers of y that are kept, for all times together
+
+memory {
+    y        = 64 double
+    t        = double
+    n        = int
+    steps    = int
+    rejected = int
+    newtons  = int                          // of stiff: rounds of Newton, all steps together
+    is_done  = bool                         // it came to the end. If not: the step became too small
+
+    times    = room for 1000001 double
+    seen     = room for 1000000 double
+
+    before   = 64 double                    // the y of one step back, for stiff
+    tried    = 64 double
+    k1       = 64 double
+    k2       = 64 double
+    k3       = 64 double
+    k4       = 64 double
+    k5       = 64 double
+    k6       = 64 double
+    k7       = 64 double
+    next_y   = 64 double
+    guess    = 64 double
+    known    = 64 double                    // what stiff wants from z, without rates(z)
+    twice    = 64 double                    // y of two steps back
+    guessed  = 64 double                    // what the steps before guess for z
+    t_before = double
+    t_twice  = double
+    jacobian = 4096 double
+    newton   = 4096 double
+    wants    = 64 double
+}
+
+def begin(many double start, double t0) {
+    when count(start) < 1 or count(start) > most { stop "ode can follow 1 to 64 numbers" }
+    n = count(start)
+    each y as x at i {
+        x = as_double(0)
+        when i < n { x = start.i }
+    }
+    t = t0
+    steps = 0
+    rejected = 0
+    newtons = 0
+    clear times
+    clear seen
+    note()
+}
+
+def note() {
+    when count(seen) + n <= most_seen {
+        add t to times
+        count i below n { add y.i to seen }
+    }
+}
+
+def size_of(double x) -> double {
+    out = x
+    when x < 0 { out = -x }
+    return out
+}
+
+// Steps of the same length, four tries each
+def rk4(def rates, double dt, int many) {
+    count s below many {
+        each k1 as k at i where i < n { k = rates(y, t, i) }
+        each tried as x at i where i < n { x = y.i + dt * 0.5 * k1.i }
+        each k2 as k at i where i < n { k = rates(tried, t + dt * 0.5, i) }
+        each tried as x at i where i < n { x = y.i + dt * 0.5 * k2.i }
+        each k3 as k at i where i < n { k = rates(tried, t + dt * 0.5, i) }
+        each tried as x at i where i < n { x = y.i + dt * k3.i }
+        each k4 as k at i where i < n { k = rates(tried, t + dt, i) }
+        each y as x at i where i < n { x = x + dt / 6.0 * (k1.i + 2.0 * k2.i + 2.0 * k3.i + k4.i) }
+        t = t + dt
+        steps = steps + 1
+        note()
+    }
+}
+
+// Dormand and Prince: six tries give one answer with five right powers of dt and one with four. How far they are apart is how far off the step is
+def rk45(def rates, double until, double sure) {
+    dt = (until - t) * 0.01
+    is_done = false
+    smallest = size_of(until - t) * 0.000000000001
+    each k1 as k at i where i < n { k = rates(y, t, i) }
+    repeat until is_done or size_of(dt) < smallest {
+        is_last = (t + dt - until) * dt >= 0
+        when is_last { dt = until - t }
+        each tried as x at i where i < n { x = y.i + dt * (k1.i / 5.0) }
+        each k2 as k at i where i < n { k = rates(tried, t + dt / 5.0, i) }
+        each tried as x at i where i < n { x = y.i + dt * (as_double(3) / 40.0 * k1.i + as_double(9) / 40.0 * k2.i) }
+        each k3 as k at i where i < n { k = rates(tried, t + dt * 3.0 / 10.0, i) }
+        each tried as x at i where i < n { x = y.i + dt * (as_double(44) / 45.0 * k1.i - as_double(56) / 15.0 * k2.i + as_double(32) / 9.0 * k3.i) }
+        each k4 as k at i where i < n { k = rates(tried, t + dt * 4.0 / 5.0, i) }
+        each tried as x at i where i < n { x = y.i + dt * (as_double(19372) / 6561.0 * k1.i - as_double(25360) / 2187.0 * k2.i + as_double(64448) / 6561.0 * k3.i - as_double(212) / 729.0 * k4.i) }
+        each k5 as k at i where i < n { k = rates(tried, t + dt * 8.0 / 9.0, i) }
+        each tried as x at i where i < n { x = y.i + dt * (as_double(9017) / 3168.0 * k1.i - as_double(355) / 33.0 * k2.i + as_double(46732) / 5247.0 * k3.i + as_double(49) / 176.0 * k4.i - as_double(5103) / 18656.0 * k5.i) }
+        each k6 as k at i where i < n { k = rates(tried, t + dt, i) }
+        each next_y as x at i where i < n { x = y.i + dt * (as_double(35) / 384.0 * k1.i + as_double(500) / 1113.0 * k3.i + as_double(125) / 192.0 * k4.i - as_double(2187) / 6784.0 * k5.i + as_double(11) / 84.0 * k6.i) }
+        each k7 as k at i where i < n { k = rates(next_y, t + dt, i) }
+        off = as_double(0)
+        count i below n {
+            e = dt * (as_double(71) / 57600.0 * k1.i - as_double(71) / 16695.0 * k3.i + as_double(71) / 1920.0 * k4.i - as_double(17253) / 339200.0 * k5.i + as_double(22) / 525.0 * k6.i - as_double(1) / 40.0 * k7.i)
+            scale = sure + sure * most_of(size_of(y.i), size_of(next_y.i))
+            off = off + (e / scale) * (e / scale)
+        }
+        off = root(off / as_double(n))
+        choose {
+            when off <= 1 {
+                t = t + dt
+                when is_last {
+                    t = until
+                    is_done = true
+                }
+                each y as x at i where i < n { x = next_y.i }
+                each k1 as k at i where i < n { k = k7.i }
+                steps = steps + 1
+                note()
+            }
+            otherwise { rejected = rejected + 1 }
+        }
+        dt = dt * grown_by(off)
+    }
+}
+
+// How much longer the next step can be: 0.9 off^(-1/5), from a fifth to five times
+def grown_by(double off) -> double {
+    out = as_double(5)
+    when off > 0 { out = 0.9 * maths.pow(off, -0.2) }
+    when out > 5 { out = as_double(5) }
+    when out < 0.2 { out = 0.2 }
+    return out
+}
+
+def most_of(double a, double b) -> double {
+    out = a
+    when b > a { out = b }
+    return out
+}
+
+// For what is stiff, up to until, with steps that are as long as they can be, so that each one is `sure` close. The first step is backward Euler:
+// z = y + h rates(z). Then BDF2, for steps that are not all as long: z - a y + b y_before = c h rates(z), with a, b and c from how much longer this
+// step is than the one before. Newton solves for z: (1 - c h J) moved = what is still wrong, with J from the slopes of rates. How far off a step is:
+// what three steps back guessed for z, against z (Milne). If Newton does not come close, the step is a quarter as long
+def stiff(def rates, double until, double sure) {
+    is_done = false
+    h = (until - t) * 0.000001
+    smallest = (until - t) * 0.00000000000001
+    many_back = 0
+    repeat until is_done or h < smallest {
+        is_last = t + h >= until
+        when is_last { h = until - t }
+        a = as_double(1)
+        b = as_double(0)
+        c = as_double(1)
+        choose {
+            when many_back == 0 { each guess as x at i where i < n { x = y.i } }
+            otherwise {
+                w = h / (t - t_before)
+                a = (1.0 + w) * (1.0 + w) / (1.0 + 2.0 * w)
+                b = w * w / (1.0 + 2.0 * w)
+                c = (1.0 + w) / (1.0 + 2.0 * w)
+                choose {
+                    when many_back == 1 { each guess as x at i where i < n { x = y.i + w * (y.i - before.i) } }
+                    otherwise {
+                        at = t + h
+                        l0 = (at - t_before) * (at - t) / ((t_twice - t_before) * (t_twice - t))
+                        l1 = (at - t_twice) * (at - t) / ((t_before - t_twice) * (t_before - t))
+                        l2 = (at - t_twice) * (at - t_before) / ((t - t_twice) * (t - t_before))
+                        each guess as x at i where i < n { x = l0 * twice.i + l1 * before.i + l2 * y.i }
+                    }
+                }
+            }
+        }
+        each guessed as x at i where i < n { x = guess.i }
+        each known as x at i where i < n { x = a * y.i - b * before.i }
+        rounds = 0
+        is_close = false
+        repeat until is_close or rounds >= 10 {
+            each wants as x at i where i < n { x = known.i + c * h * rates(guess, t + h, i) - guess.i }
+            each jacobian as x at i where i < n * n { x = rates'y(guess, t + h, i / n, rest(i, n)) }
+            each newton as x at i where i < n * n {
+                x = 0 - c * h * jacobian.i
+                when i / n == rest(i, n) { x = x + 1.0 }
+            }
+            linear.lu(newton, n)
+            linear.solve(wants)
+            moved = as_double(0)
+            big = as_double(0)
+            each guess as x at i where i < n { x = x + linear.answer.i }
+            count i below n {
+                moved = most_of(moved, size_of(linear.answer.i))
+                big = most_of(big, size_of(guess.i))
+            }
+            rounds = rounds + 1
+            is_close = moved <= 0.0000000001 * (1.0 + big)
+        }
+        newtons = newtons + rounds
+        off = as_double(0)
+        when many_back >= 2 {
+            count i below n {
+                e = as_double(2) / 11.0 * (guess.i - guessed.i) / (sure + sure * most_of(size_of(guess.i), size_of(y.i)))
+                off = off + e * e
+            }
+            off = root(off / as_double(n))
+        }
+        choose {
+            when not is_close {
+                rejected = rejected + 1
+                h = h / 4.0
+            }
+            when off <= 1 {
+                each twice as x at i where i < n { x = before.i }
+                each before as x at i where i < n { x = y.i }
+                each y as x at i where i < n { x = guess.i }
+                t_twice = t_before
+                t_before = t
+                t = t + h
+                when is_last {
+                    t = until
+                    is_done = true
+                }
+                when many_back < 2 { many_back = many_back + 1 }
+                steps = steps + 1
+                note()
+                h = h * longer_by(off)
+            }
+            otherwise {
+                rejected = rejected + 1
+                h = h * longer_by(off)
+            }
+        }
+    }
+}
+
+// 0.9 off^(-1/3), from a fifth to twice: a step that is more than twice as long as the one before makes BDF2 swing
+def longer_by(double off) -> double {
+    out = as_double(2)
+    when off > 0 { out = 0.9 * maths.pow(off, as_double(-1) / 3.0) }
+    when out > 2 { out = as_double(2) }
+    when out < 0.2 { out = 0.2 }
+    return out
+}

@@ -22,6 +22,7 @@ import re
 from dataclasses import dataclass, field
 
 from .errors import CompileError
+from .lexer import Token
 from .pulls import MARK, turn_around
 from .slopes import functions_of, said
 
@@ -215,6 +216,15 @@ class Reader:
         raise CompileError(token.line, f"a function that is learned from cannot have '{token.text}' in a value yet")
 
 
+def matching_paren(tokens, opens):
+    deep = 0
+    for k in range(opens, len(tokens)):
+        deep += is_sign(tokens[k], "(") - is_sign(tokens[k], ")")
+        if deep == 0:
+            return k
+    raise CompileError(tokens[opens].line, "this ( has no )")
+
+
 def matching(tokens, opens):
     deep = 0
     for k in range(opens, len(tokens)):
@@ -225,8 +235,8 @@ def matching(tokens, opens):
 
 
 def memories_of(tokens):
-    """{name: (how many, or None for one, its type)}, and {constant: its type}"""
-    out, constants, deep, inside = {}, {}, 0, False
+    """{name: (how many, or None for one, its type)}, {constant: its type}, and {name: its sizes}: cells = 20 by 30 cell is [20, 30]"""
+    out, constants, sizes_of, deep, inside = {}, {}, {}, 0, False
     for k, token in enumerate(tokens):
         if is_sign(token, "{") or is_sign(token, "}"):
             deep += 1 if token.text == "{" else -1
@@ -241,10 +251,16 @@ def memories_of(tokens):
             if tokens[j].text in ("room", "inbox"):
                 j += 2
             if tokens[j].kind == "int":
-                out[str(token.text)] = (int(tokens[j].text), str(tokens[j + 1].text))
+                many, sizes = int(tokens[j].text), [int(tokens[j].text)]
+                while tokens[j + 1].text == "by" and tokens[j + 2].kind == "int":     # cells = 20 by 30 cell
+                    j += 2
+                    sizes.append(int(tokens[j].text))
+                    many *= sizes[-1]
+                out[str(token.text)] = (many, str(tokens[j + 1].text))
+                sizes_of[str(token.text)] = sizes
             elif is_name(tokens[j]):
                 out[str(token.text)] = (None, str(tokens[j].text))
-    return out, constants
+    return out, constants, sizes_of
 
 
 def gpu_memories(tokens):
@@ -277,10 +293,10 @@ class Blames:
         for file, tokens in files.items():
             functions_of(file, tokens, self.known)
         self.memory, self.constants = {}, {}
-        self.values, self.on_gpu = {}, {}
+        self.values, self.on_gpu, self.sizes = {}, {}, {}
         for file, tokens in files.items():
             self.on_gpu[file] = gpu_memories(tokens)
-            self.memory[file], self.constants[file] = memories_of(tokens)
+            self.memory[file], self.constants[file], self.sizes[file] = memories_of(tokens)
             self.values[file] = {str(tokens[k + 1].text): int(tokens[k + 3].text) for k in range(len(tokens) - 3)
                                  if tokens[k].kind == "keyword" and tokens[k].text == "constant" and tokens[k + 2].text == "=" and tokens[k + 3].kind == "int"
                                  and (k + 4 >= len(tokens) or tokens[k + 4].kind == "newline")}
@@ -296,10 +312,13 @@ class Blames:
         """(the same, as it is called now, what it is: local / mem / other, (memory, field) or None, its type)"""
         first, rest = segs[0], list(segs[1:])
         rename = lambda parts: [scope.names[p][0] if p in scope.names else p for p in parts]
-        if scope.row and (first == scope.row[2] or first in scope.row[3] and first not in scope.names):
+        is_row = scope.row and (first == scope.row[2] or first in scope.row[3] and first not in scope.names)
+        self.own_place = None
+        if is_row:
             memory, place, item, fields = scope.row
-            segs = [memory, place] + (rest if first == item else [first] + rest)
+            segs = [memory, *self.row_parts(memory, place)] + (rest if first == item else [first] + rest)
             first, rest = segs[0], segs[1:]
+            self.own_place = place
         if first in scope.names:
             name, kind = scope.names[first]
             if rest:
@@ -309,9 +328,11 @@ class Blames:
         if first in mine:
             many, kind = mine[first]
             rest = rename(rest)
-            index, fields = (rest[:1], rest[1:]) if many is not None else ([], rest)
-            if many is not None and not index:
-                raise CompileError(self.line, f"'{first}' has many, so it needs a row here: {first}.i")
+            n = 0 if many is None else len(self.sizes[self.file].get(first, [0]))
+            index, fields = rest[:n], rest[n:]
+            self.numbers = n
+            if len(index) < n:
+                raise CompileError(self.line, f"'{first}' has many, so it needs a row here: {first}.{'.'.join('ijklmn'[:n])}")
             name = None
             for f in fields:
                 name = f if name is None else name
@@ -416,9 +437,31 @@ class Blames:
             raise CompileError(self.line, f"'{'.'.join(node[1])}' is a part of something, and the blame of that is not known yet")
         if what == "mem" and key in self.blames:
             memory, place = self.blames[key]
-            index = segs[1:2] if self.memory[self.file][segs[0]][0] is not None else []
+            index = [self.own_place] if self.own_place else segs[1:1 + self.numbers]
+            if len(index) > 1 and len(self.sizes[self.file].get(memory, [])) != len(index):
+                index = [self.flat(segs[0], index)]                     # back_pool = 400 float has one number in a row
             return ".".join([memory, *index, *([place] if place else [])])
         return None
+
+    def row_parts(self, memory, place):
+        """Row i of outs = 4 by 2 float is outs.(i / 2).(rest(i, 2))"""
+        shape = self.sizes[self.file].get(memory, [0])
+        if len(shape) < 2:
+            return [place]
+        parts, step = [], 1
+        for size in shape[1:]:
+            step *= size
+        for n, size in enumerate(shape):
+            parts.append(f"({place} / {step})" if n == 0 else f"(rest({place}, {size}))" if n == len(shape) - 1 else f"(rest({place} / {step}, {size}))")
+            step //= shape[n + 1] if n + 1 < len(shape) else 1
+        return parts
+
+    def flat(self, memory, index):
+        """pool.k.c.y.x as one number: ((((((k * 4) + c) * 10) + y) * 10) + x)"""
+        text = index[0]
+        for size, one in zip(self.sizes[self.file][memory][1:], index[1:]):
+            text = f"(({text} * {size}) + {one})"
+        return text
 
     def temp(self, value, out):
         if all(c.isalnum() or c in "_." for c in value):
@@ -637,7 +680,7 @@ class Blames:
         if one.is_each:          # as it was written, on all cores or the GPU
             out.append(f"each {one.memory} as {item} at {place}" + (f" where {self.text(one.where, Scope(dict(scope.names), row))}" if one.where else "") + " {")
             # In an each a field is written without its row
-            out += inner_decls + [line_of_own(l, row) for l in inner]
+            out += inner_decls + [line_of_own(l, row, self.row_parts(one.memory, place)) for l in inner]
             out.append("}")
         else:
             out.append(f"count {place} below count({one.memory}) {{")
@@ -710,13 +753,89 @@ class Blames:
                 for name, (old, total) in adds.items():
                     out.append(f"b_{old} = b_{old} + b_{total}")
 
+    def plain_paths(self, body):
+        """The words of a function, from behind its { to its }, where every number of a row of memory is one name or number: in pool.k.c.(y + dy).(x + dx)
+        and xs.(k + 1), what is in ( ) gets a name of its own, the line before: b_ix1 = (y + dy), and then pool.k.c.b_ix1.b_ix2.
+        each conv as c at k, y, x { } is each conv as c at b_at2 { }, with k = b_at2 / 100, y = rest(b_at2 / 10, 10) and x = rest(b_at2, 10) inside"""
+        sizes = self.sizes[self.file]
+        out, start, k, waiting, head = [], 0, 0, [], None             # head: where the each or in order begins that is being read
+        while k < len(body):
+            t = body[k]
+            if t.kind == "newline" or is_sign(t, "{") or is_sign(t, "}"):
+                out.append(t)
+                k += 1
+                if is_sign(t, "{"):
+                    out += waiting
+                    waiting = []
+                start, head = len(out), None
+                continue
+            if len(out) == start and (t.text == "each" or t.text == "in" and body[k + 1].text == "order"):
+                head = k
+            if head is not None and t.text == "at" and k + 2 < len(body) and is_sign(body[k + 2], ","):
+                memory = body[head + 1 if body[head].text == "each" else head + 2].text
+                names, j = [body[k + 1].text], k + 2
+                while is_sign(body[j], ",") and is_name(body[j + 1]):
+                    names.append(body[j + 1].text)
+                    j += 2
+                shape = sizes.get(memory, [])
+                if len(shape) != len(names):
+                    raise CompileError(t.line, f"'{memory}' has {len(shape)} numbers in a row, so it needs as many names after at, not {len(names)}")
+                self.pieces += 1
+                row, line = f"b_at{self.pieces}", t.line
+                out += said(f"at {row}", line)
+                for n, name in enumerate(names):
+                    step = 1
+                    for size in shape[n + 1:]:
+                        step *= size
+                    value = f"{row} / {step}" if n == 0 else f"rest({row}, {shape[n]})" if n == len(names) - 1 else f"rest({row} / {step}, {shape[n]})"
+                    waiting += said(f"{name} = {value}\n", line)
+                k = j
+                continue
+            if not (is_name(t) and t.text in sizes and k + 1 < len(body) and is_sign(body[k + 1], ".") and (k == 0 or not is_sign(body[k - 1], "."))):
+                out.append(t)
+                k += 1
+                continue
+            shape, index, j = sizes[t.text], [], k + 1
+            while len(index) < len(shape) and is_sign(body[j], ".") and (is_name(body[j + 1]) or body[j + 1].kind == "int" or is_sign(body[j + 1], "(")):
+                if is_sign(body[j + 1], "("):
+                    ends = matching_paren(body, j + 1)
+                    index.append(body[j + 1:ends + 1])
+                    j = ends + 1
+                else:
+                    index.append([body[j + 1]])
+                    j += 2
+            if all(len(part) == 1 for part in index):
+                out.append(t)
+                k += 1
+                continue
+            if head is not None:
+                raise CompileError(t.line, "a row of memory with ( ) cannot be learned from in the head of an each yet. Say it inside")
+            out.append(t)
+            for part in index:
+                out.append(Token("symbol", ".", t.line))
+                if len(part) == 1:
+                    out.append(part[0])
+                    continue
+                for q, one in enumerate(part):
+                    if is_sign(one, "(") and q > 0 and is_sign(part[q - 1], "."):
+                        raise CompileError(t.line, "a row of memory with ( ) inside the ( ) of another cannot be learned from yet. Give it a name of its own, the line before")
+                self.pieces += 1
+                name = f"b_ix{self.pieces}"
+                more = said(f"{name} = {' '.join(str(one.text) for one in part)}\n", t.line)
+                out[start:start] = more
+                start += len(more)
+                out.append(Token("name", name, t.line))
+            k = j
+        return out
+
     def inline(self, name, line, seen=()):
         f = self.known.get((self.file, name))
         if not f or f.returns:
             raise CompileError(line, f"'{name}' should be a function of this file that says nothing back")
         if name in seen:
             raise CompileError(line, f"'{name}' calls itself")
-        body = Reader(f.tokens, f.opens + 1, f.closes + 1).block()
+        plain = self.plain_paths(f.tokens[f.opens + 1:f.closes + 1])
+        body = Reader(plain + f.tokens[f.closes + 1:], 0, len(plain)).block()
         out = []
         for one in body:
             out += self.inline(one.name, one.line, (*seen, name)) if isinstance(one, Call) else [one]
@@ -727,6 +846,7 @@ class Blames:
         self.file, self.loss, self.line = file, loss, lines_at
         if self.memory[file].get(loss, (0,))[0] is not None or self.memory[file].get(loss, (None, ""))[1] != "float":
             raise CompileError(lines_at, f"'{loss}' should be one float in memory of this file: {loss} = float")
+        self.pieces = 0
         body = self.inline(function, lines_at)
         self.blames, self.written, extra = {}, set(), []
         for by, into in wanted:
@@ -763,15 +883,17 @@ class Blames:
         memory = ["memory {", *extra, "}"] if extra else []
         said_text = "\n".join(memory + text)
         counts = {name: (n, kind) for name, (n, kind) in self.memory[file].items()}
-        said_text = turn_around(said_text, counts, self.values[file], list(dict.fromkeys(self.blames.values())), set(self.files), self.on_gpu[file])
+        said_text = turn_around(said_text, counts, self.values[file], list(dict.fromkeys(self.blames.values())), set(self.files), self.on_gpu[file],
+                                self.sizes[file])
         return "\n" + said_text + "\n"
 
 
-def line_of_own(text, row):
+def line_of_own(text, row, parts):
     """In the each itself the rows are not written with their place: me.sum is sum"""
     memory, place, item, fields = row
-    text = re.sub(rf"(?<![\w.]){memory}\.{place}\.", "", text)
-    return re.sub(rf"(?<![\w.]){memory}\.{place}(?![\w.])", item, text)
+    whole = re.escape(".".join([memory, *parts]))
+    text = re.sub(rf"(?<![\w.]){whole}\.", "", text)
+    return re.sub(rf"(?<![\w.]){whole}(?![\w.])", item, text)
 
 
 def values_of(one):

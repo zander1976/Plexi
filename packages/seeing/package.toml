@@ -1,0 +1,2 @@
+about = "Seeing without learning: gray, blur, Sobel edges, resize, a histogram and optical flow (Lucas-Kanade), each dot an each, as OpenCV does them"
+version = "1"

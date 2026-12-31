@@ -1,0 +1,570 @@
+// What the agent can do besides talking: work out sums, find words in the docs of Plexi, and read a piece of one of them.
+// Each one gets its input as letters, and writes what it found in `out`. The model reads that back as an Observation.
+//
+//   calculate: (45 - 1.1) / 3 * 2^3          + - * / ^ ( ), sqrt( ), 17.5% is 0.175, and 2,340 is 2340. In doubles
+//   search: GPU memory                         the lines of the docs with most of these words, and where they are
+//   read: REFERENCE.md 900                     a doc from that line on. Only the docs of Plexi, nothing else
+
+use maths
+
+constant most_out   = 1200                  // letters of an Observation, so a few of them fit in what the model can keep
+constant most_found = 5                     // lines that search gives back
+
+layout found_line {
+    int doc
+    int line
+    int from                                // in book
+    int long
+    int score
+}
+
+memory {
+    out     = room for 4000 byte
+    book    = room for 200000 byte          // one doc
+    low     = room for 200000 byte          // the same in small letters
+    path    = room for 200 byte
+    asked   = room for 400 byte             // what to search, in small letters, and the words of it
+    wanted  = room for 40 found_line        // where each word of asked begins (from) and how long it is (long)
+    best    = room for 10 found_line
+    values  = room for 64 double            // for calculate: numbers that wait for their sign
+    signs   = room for 64 int               // and signs that wait for their numbers
+    digits  = room for 40 byte
+    is_bad  = bool
+    is_open = bool                          // the last doc could be read
+}
+
+// The docs that read and search know, behind each other with a space. Nothing outside them can be read
+constant docs = 14
+
+memory {
+    docs_at = room for 100 byte             // where the docs are, from the folder the program runs in
+    names   = room for 400 byte
+    name_at = room for 20 found_line        // from and long of each name in names
+}
+
+def find_docs_at(text folder) {
+    clear docs_at
+    add folder to docs_at
+    clear names
+    add "REFERENCE.md TUTORIAL.md PLAN.md IDEAS.md LEARNED.md LANGUAGES.md ENGINE.md GRAPHICS.md SELFHOST.md THINKING.md VISION.md PROOFS.md DOOM.md PROFESSOR.md" to names
+    clear name_at
+    at = 0
+    repeat until at >= count(names) {
+        end = at
+        repeat until end >= count(names) or names.end == " " { end = end + 1 }
+        add found_line(0, 0, at, end - at, 0) to name_at
+        at = end + 1
+    }
+}
+
+def say_name(int d) { say_part(names, name_at.d.from, name_at.d.long) }
+
+def is_name(many byte all, int begin, int size, int d) -> bool { return size == name_at.d.long and part(all, begin, size) == part(names, name_at.d.from, size) }
+
+def open_doc(int k) {
+    clear path
+    add part(docs_at, 0, count(docs_at)) to path
+    add part(names, name_at.k.from, name_at.k.long) to path
+    clear book
+    is_open = true
+    load book from part(path, 0, count(path)) otherwise { is_open = false }
+    clear low
+    in order book as c { add small(c) to low }
+}
+
+def small(byte c) -> byte {
+    out_c = c
+    when c >= "A" and c <= "Z" { out_c = as_byte(as_int(c) + 32) }
+    return out_c
+}
+
+def is_word_letter(byte c) -> bool { return c >= "a" and c <= "z" or c >= "A" and c <= "Z" or c >= "0" and c <= "9" or c == "_" or as_int(c) >= 128 }
+
+def is_space(byte c) -> bool { return c == " " or c == tab or c == newline or c == carriage_return }
+
+def say(text it) { when count(out) + count(it) < 4000 { add it to out } }
+
+def say_end() { when count(out) < 4000 { add newline to out } }
+
+def say_part(many byte all, int from, int long) {
+    count k below long { when count(out) < 4000 { add all.(from + k) to out } }
+}
+
+def say_whole(int n) {
+    clear digits
+    m = n
+    when m < 0 {
+        say("-")
+        m = -m
+    }
+    repeat until m < 10 {
+        add as_byte(48 + rest(m, 10)) to digits
+        m = m / 10
+    }
+    add as_byte(48 + m) to digits
+    count k below count(digits) { add digits.(count(digits) - 1 - k) to out }
+}
+
+// A double as people write it: up to 6 digits behind the point, without zeros at the end
+def say_double(double x) {
+    choose {
+        when x != x { say("not a number") }
+        when x - x != x - x { say("too big") }
+        otherwise {
+            when x < 0 {
+                say("-")
+                x = -x
+            }
+            choose {
+                when x >= 1000000000000.0 {
+                    far = as_double(1000000000) * 1000000000.0         // 10^18, still an int64
+                    when x >= far { say("too big") }
+                    when x < far { say_whole64(as_int64(x)) }
+                }
+                otherwise {
+                    all = as_int64(x * 1000000.0 + 0.5)
+                    say_whole64(all / 1000000)
+                    behind = as_int(rest(all, 1000000))
+                    when behind > 0 {
+                        say(".")
+                        size = 100000
+                        repeat until behind == 0 {
+                            add as_byte(48 + behind / size) to out
+                            behind = rest(behind, size)
+                            size = size / 10
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+def say_whole64(int64 n) {
+    clear digits
+    m = n
+    repeat until m < 10 {
+        add as_byte(48 + as_int(rest(m, 10))) to digits
+        m = m / 10
+    }
+    add as_byte(48 + as_int(m)) to digits
+    count k below count(digits) { add digits.(count(digits) - 1 - k) to out }
+}
+
+def unknown(many byte all, int from, int long) {
+    clear out
+    say("there is no tool called ")
+    say_part(all, from, long)
+    say(". The tools are calculate, search and read")
+}
+
+// ---- calculate ------------------------------------------------------------------------------------------------------------
+
+constant open_sign = 0                      // ( on the signs
+constant root_sign = 1                      // sqrt(
+constant plus_sign = 2
+constant minus_sign = 3
+constant times_sign = 4
+constant over_sign = 5
+constant power_sign = 6
+constant turned_sign = 7                    // a minus in front: -3
+
+def before(int sign) -> int {               // which goes first
+    n = 0
+    choose {
+        when sign == plus_sign or sign == minus_sign { n = 1 }
+        when sign == times_sign or sign == over_sign { n = 2 }
+        when sign == turned_sign { n = 3 }
+        when sign == power_sign { n = 4 }
+    }
+    return n
+}
+
+def wrong(text why) {
+    when not is_bad {
+        clear out
+        say("error: ")
+        say(why)
+    }
+    is_bad = true
+}
+
+// The last sign, with the numbers it needs
+def work_out() {
+    take last of signs as sign {
+        choose {
+            when sign == turned_sign {
+                take last of values as a { add -a to values } otherwise { wrong("a minus without a number") }
+            }
+            when sign == open_sign or sign == root_sign { wrong("a ( that is not closed") }
+            otherwise {
+                b = as_double(0)
+                a = as_double(0)
+                take last of values as v { b = v } otherwise { wrong("a sign without a number behind it") }
+                take last of values as v { a = v } otherwise { wrong("a sign without a number in front") }
+                choose {
+                    when sign == plus_sign { add a + b to values }
+                    when sign == minus_sign { add a - b to values }
+                    when sign == times_sign { add a * b to values }
+                    when sign == over_sign {
+                        when b == 0 { wrong("divided by 0") }
+                        add a / b to values
+                    }
+                    otherwise { add maths.pow(a, b) to values }
+                }
+            }
+        }
+    }
+}
+
+// Signs that go first, or as early, are worked out before this one comes on the signs
+def push_sign(int sign) {
+    is_done = false
+    repeat until is_done or is_bad {
+        is_done = true
+        take last of signs as top {
+            add top to signs
+            right = sign == power_sign or sign == turned_sign      // 2^3^2 is 2^9, and --3 is 3
+            when top >= plus_sign and (before(top) > before(sign) or before(top) == before(sign) and not right) {
+                work_out()
+                is_done = false
+            }
+        }
+    }
+    when count(signs) < 64 { add sign to signs }
+}
+
+def calculate(many byte all, int from, int long) {
+    clear out
+    clear values
+    clear signs
+    is_bad = false
+    wants_number = true                     // after a sign, or at the start
+    at = from
+    end = from + long
+    repeat until at >= end or is_bad {
+        c = all.at
+        choose {
+            when is_space(c) or c == "=" and at == end - 1 { at = at + 1 }
+            when c >= "0" and c <= "9" or c == "." {
+                when not wants_number { wrong("two numbers without a sign between them") }
+                v = as_double(0)
+                behind = as_double(0)
+                size = as_double(1)
+                repeat until at >= end or not (all.at >= "0" and all.at <= "9" or all.at == "." or all.at == "," and at + 1 < end and all.(at + 1) >= "0" and all.(at + 1) <= "9") {
+                    d = all.at
+                    choose {
+                        when d == "." { behind = as_double(1) }
+                        when d == "," { }
+                        otherwise {
+                            v = v * 10.0 + as_double(as_int(d) - 48)
+                            when behind > 0 { size = size * 10.0 }
+                        }
+                    }
+                    at = at + 1
+                }
+                v = v / size
+                when at < end and all.at == "%" {
+                    v = v / 100.0
+                    at = at + 1
+                }
+                when count(values) < 64 { add v to values }
+                wants_number = false
+            }
+            when c == "(" {
+                when count(signs) < 64 { add open_sign to signs }
+                at = at + 1
+            }
+            when c == ")" {
+                is_closed = false
+                repeat until is_closed or is_bad {
+                    take last of signs as top {
+                        choose {
+                            when top == open_sign { is_closed = true }
+                            when top == root_sign {
+                                is_closed = true
+                                take last of values as a {
+                                    when a < 0 { wrong("sqrt of a number below 0") }
+                                    add root(a) to values
+                                } otherwise { wrong("sqrt of nothing") }
+                            }
+                            otherwise {
+                                add top to signs
+                                work_out()
+                            }
+                        }
+                    } otherwise { wrong("a ) without a (") }
+                }
+                at = at + 1
+            }
+            when c == "o" and at + 1 < end and all.(at + 1) == "f" {           // 17.5% of 2340
+                when wants_number { wrong("of without a number in front") }
+                push_sign(times_sign)
+                wants_number = true
+                at = at + 2
+            }
+            when c == "s" and at + 4 < end and part(all, at, 5) == "sqrt(" {
+                when count(signs) < 64 { add root_sign to signs }
+                at = at + 5
+            }
+            when c == "+" or c == "-" or c == "*" or c == "/" or c == "^" or c == "x" {
+                sign = plus_sign
+                choose {
+                    when c == "-" and wants_number { sign = turned_sign }
+                    when c == "+" and wants_number { sign = -1 }
+                    when c == "-" { sign = minus_sign }
+                    when c == "*" and at + 1 < end and all.(at + 1) == "*" {
+                        sign = power_sign
+                        at = at + 1
+                    }
+                    when c == "*" or c == "x" { sign = times_sign }
+                    when c == "/" { sign = over_sign }
+                    when c == "^" { sign = power_sign }
+                }
+                when sign >= 0 {
+                    when wants_number and sign != turned_sign { wrong("two signs after each other") }
+                    push_sign(sign)
+                }
+                wants_number = true
+                at = at + 1
+            }
+            otherwise { wrong("only numbers, + - * / ^ ( ) and sqrt( ) can be in it") }
+        }
+    }
+    repeat until count(signs) == 0 or is_bad { work_out() }
+    when not is_bad and count(values) != 1 { wrong("that is no sum") }
+    when not is_bad { say_double(values.0) }
+}
+
+// ---- search -------------------------------------------------------------------------------------------------------------------
+
+// Words of 2 letters or less, and the most common ones, say nothing about where something is
+def is_plain_word(int from, int long) -> bool {
+    return long <= 2 and as_int(asked.from) < 128 or is_it(from, long, "the") or is_it(from, long, "and") or is_it(from, long, "for") or is_it(from, long, "what") or
+        is_it(from, long, "how") or is_it(from, long, "does") or is_it(from, long, "with") or is_it(from, long, "plexi") or is_it(from, long, "that") or
+        is_it(from, long, "this") or is_it(from, long, "which") or is_it(from, long, "are") or is_it(from, long, "can") or is_it(from, long, "from") or
+        is_it(from, long, "many") or is_it(from, long, "much") or is_it(from, long, "into") or is_it(from, long, "there")
+}
+
+def is_it(int from, int long, text word) -> bool { return long == count(word) and part(asked, from, long) == word }
+
+// A rare word says more than a common one: each word counts 100,000 / (1 + the lines it is in), as tf-idf does it. So it looks at the docs twice
+def search(many byte all, int from, int long) {
+    clear out
+    clear asked
+    clear wanted
+    count k below long { when count(asked) < 400 { add small(all.(from + k)) to asked } }
+    at = 0
+    repeat until at >= count(asked) {
+        when not is_word_letter(asked.at) { at = at + 1 }
+        when at < count(asked) and is_word_letter(asked.at) {
+            begin = at
+            repeat until at >= count(asked) or not is_word_letter(asked.at) { at = at + 1 }
+            when not is_plain_word(begin, at - begin) and count(wanted) < 40 { add found_line(0, 0, begin, at - begin, 0) to wanted }
+        }
+    }
+    choose {
+        when count(wanted) == 0 { say("give a few words to search for") }
+        otherwise {
+            count d below docs {
+                open_doc(d)
+                when is_open { count_lines_with(d) }
+            }
+            clear best
+            count d below docs {
+                open_doc(d)
+                when is_open { find_in(d) }
+            }
+            choose {
+                when count(best) == 0 { say("no line has any of these words") }
+                otherwise {
+                    in order best as it {
+                        open_doc(it.doc)
+                        when is_open { say_found(it) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The doc, the line, and some 240 letters from a little before the first word that was found
+def say_found(found_line it) {
+    say_name(it.doc)
+    say(" ")
+    say_whole(it.line)
+    say(": ")
+    first = it.from + it.long
+    in order wanted as w {
+        k = first_in(it.from, it.long, w.from, w.long)
+        when k >= 0 and k < first { first = k }
+    }
+    begin = first - 60
+    when begin <= it.from { begin = it.from }
+    repeat until begin == it.from or both_bits(as_int(book.begin), 192) != 128 { begin = begin - 1 }
+    when begin > it.from { say("...") }
+    n = count(book) - begin                 // and on behind the lines, because what was asked for may come right after them
+    when n > 240 { n = texts_end(begin, 240) }
+    count k below n {
+        c = book.(begin + k)
+        when c == newline { c = as_byte(32) }
+        when count(out) < 4000 { add c to out }
+    }
+    when begin + n < count(book) { say("...") }
+    say_end()
+}
+
+def texts_end(int from, int long) -> int {      // so many bytes, but not in the middle of a letter
+    n = long
+    repeat until n == 0 or both_bits(as_int(book.(from + n)), 192) != 128 { n = n - 1 }
+    return n
+}
+
+// Docs wrap their lines, so a line and the one behind it are looked at together. Where the second one ends
+def window_end(int end) -> int {
+    far = end + 1
+    repeat until far >= count(low) or low.far == newline { far = far + 1 }
+    when far > count(low) { far = count(low) }
+    return far
+}
+
+def line_end(int at) -> int {
+    end = at
+    repeat until end >= count(low) or low.end == newline { end = end + 1 }
+    return end
+}
+
+// In how many lines is each word? That goes in its score
+def count_lines_with(int d) {
+    at = 0
+    repeat until at >= count(low) {
+        end = line_end(at)
+        far = window_end(end)
+        in order wanted as w at k {
+            when has_word(at, far - at, w.from, w.long) { wanted.k.score = wanted.k.score + 1 }
+        }
+        at = end + 1
+    }
+}
+
+def find_in(int d) {
+    line = 1
+    at = 0
+    repeat until at >= count(low) {
+        end = line_end(at)
+        far = window_end(end)
+        score = 0
+        in order wanted as w {
+            when has_word(at, far - at, w.from, w.long) { score = score + 100000 / (1 + w.score) }
+        }
+        when score > 0 { keep_line(found_line(d, line, at, far - at, score)) }
+        at = end + 1
+        line = line + 1
+    }
+}
+
+// Where the word w of n letters of asked is first, in small letters. -1: not there
+def first_in(int from, int long, int w, int n) -> int {
+    found = -1
+    k = from
+    repeat until found >= 0 or k > from + long - n {
+        when low.k == asked.w { when part(low, k, n) == part(asked, w, n) { found = k } }
+        k = k + 1
+    }
+    return found
+}
+
+def has_word(int from, int long, int w, int n) -> bool { return first_in(from, long, w, n) >= 0 }
+
+// The best lines, the best first. With the same score the one that came first stays in front, and of two neighbours only the better one
+def keep_line(found_line it) {
+    near = -1
+    in order best as other at k { when other.doc == it.doc and other.line >= it.line - 1 and other.line <= it.line + 1 { near = k } }
+    choose {
+        when near >= 0 {
+            when it.score > best.near.score {
+                best.near = it
+                move_up(near)
+            }
+        }
+        when count(best) < most_found or it.score > best.(count(best) - 1).score {
+            when count(best) == most_found { take last of best as gone { } }
+            add it to best
+            move_up(count(best) - 1)
+        }
+    }
+}
+
+def move_up(int from_here) {
+    k = from_here
+    repeat until k == 0 or best.(k - 1).score >= best.k.score {
+        here = best.k
+        best.k = best.(k - 1)
+        best.(k - 1) = here
+        k = k - 1
+    }
+}
+
+// ---- read -------------------------------------------------------------------------------------------------------------------
+
+def read(many byte all, int from, int long) {
+    clear out
+    at = from
+    end = from + long
+    repeat until at >= end or not is_space(all.at) { at = at + 1 }
+    begin = at
+    repeat until at >= end or is_space(all.at) { at = at + 1 }
+    name_long = at - begin
+    when name_long > 5 and part(all, begin, 5) == "docs/" {
+        begin = begin + 5
+        name_long = name_long - 5
+    }
+    repeat until at >= end or not is_space(all.at) { at = at + 1 }
+    first = 0
+    repeat until at >= end or all.at < "0" or all.at > "9" {
+        when first < 1000000 { first = first * 10 + as_int(all.at) - 48 }
+        at = at + 1
+    }
+    when first < 1 { first = 1 }
+    found = -1
+    count d below docs { when is_name(all, begin, name_long, d) { found = d } }
+    choose {
+        when found < 0 {
+            say("there is no doc called ")
+            say_part(all, begin, name_long)
+            say(". The docs are: ")
+            count d below docs {
+                say_name(d)
+                when d < docs - 1 { say(", ") }
+            }
+        }
+        otherwise {
+            open_doc(found)
+            when not is_open { say("that doc cannot be read") }
+            line = 1
+            k = 0
+            repeat until k >= count(book) or line >= first {
+                when book.k == newline { line = line + 1 }
+                k = k + 1
+            }
+            choose {
+                when not is_open { }
+                when k >= count(book) { say("the doc is not that long") }
+                otherwise {
+                    repeat until k >= count(book) or count(out) > most_out {
+                        end = k
+                        repeat until end >= count(book) or book.end == newline { end = end + 1 }
+                        say_whole(line)
+                        say(": ")
+                        n = end - k
+                        when n > 400 { n = texts_end(k, 400) }
+                        say_part(book, k, n)
+                        say_end()
+                        k = end + 1
+                        line = line + 1
+                    }
+                }
+            }
+        }
+    }
+}

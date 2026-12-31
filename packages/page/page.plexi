@@ -21,10 +21,11 @@ memory {
 
 def words(text it) { add it to letters }
 
-// Go on at this column. The first one is 0
+// Go on at this column. The first one is 0. A letter of more than one byte, like é, is one column
 def to(int column) {
-    many = column - (count(letters) - begins)
-    count k below many { add " " to letters }
+    used = 0
+    count k below count(letters) - begins { when both_bits(as_int(letters.(begins + k)), 192) != 128 { used = used + 1 } }
+    count k below column - used { add " " to letters }
 }
 
 def next() {

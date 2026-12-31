@@ -1,0 +1,2 @@
+about = "Things that change, in doubles: RK4, an RK45 that picks its steps (Dormand and Prince), and BDF2 with Newton for what is stiff, with the slopes of the compiler"
+version = "1"

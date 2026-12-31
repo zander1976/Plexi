@@ -797,6 +797,7 @@ class Parser:
 def parse(tokens):
     """One file. A size made of constants is a number by now when it came through understand(). Alone, a name it cannot know counts as 1:
     who parses one file alone wants to know what is in it, not how big"""
-    from .sizes import sizes_in, constants_of
+    from .sizes import sizes_in, constants_of, without_settings
     from .said import said
+    tokens = without_settings(tokens)
     return Parser(said(sizes_in(tokens, "main", constants_of({"main": tokens}), lenient=True))).program()

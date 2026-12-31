@@ -1,3 +1,21 @@
+// By a column, the smallest first or the biggest first, as pandas does with sort_values:
+//
+//     sorting.up(sales.amount, into order)                 order.0 is the row with the smallest amount
+//     sorting.down(sales.amount, into order)               the biggest first
+//
+// Two that are the same keep the order they had. This is `in order ... nearest` of the language itself: eight bits at a time, so n steps and not n log n.
+// order is made as long as xs.
+
+def up(many float xs, many int order) {
+    clear order
+    in order xs as x at i nearest x { add i to order }
+}
+
+def down(many float xs, many int order) {
+    clear order
+    in order xs as x at i nearest 0 - x { add i to order }
+}
+
 // Put things in your own order. You say which of two comes first, with a function of yours, and give it by its name:
 //
 //     def cheaper(float a, float b) -> bool { return a < b }

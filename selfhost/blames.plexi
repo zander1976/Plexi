@@ -91,9 +91,12 @@ layout bl_name {                            // what a variable is called now. Ea
 }
 layout bl_mem {
     token name
-    token many                              // without letters: just one
+    token many                              // without letters: just one. cells = 20 by 30 cell: 600
     token kind
     bool  on_gpu
+    int   shape_first                       // its sizes in bl_shapes: 20 and 30
+    int   shape_many
+    int   size_at                           // where its size begins in tokens. -1: just one
 }
 layout bl_const {
     token home
@@ -112,6 +115,7 @@ layout bl_row {                             // the each or in order we are in
     token place
     token item
     token kind
+    token whole                             // the row as it is written: i, or (i / 2).(rest(i, 2)) in outs = 4 by 2 float
 }
 layout bl_key {                             // whose blame goes where: (to_first, is) to (to_first, matters)
     token held_in
@@ -249,6 +253,10 @@ layout bl_state {
     bool  reads                             // a function of ours reads a weight itself
     token reads_file
     token reads_what
+    bool  is_own                            // the path that was just looked at is the row of the each we are in
+    int   numbers                           // and how many numbers its row has: pool.k.c.y.x has 4
+    int   pieces                            // b_ix1, b_at2: names for what was in ( ), and for each ... at k, y, x
+    int   plain                             // where the words of a function are, with those names
 }
 
 layout bl_words {
@@ -303,6 +311,12 @@ memory {
     bl_step_pile = room for 20000 int
     bl_found    = room for 2000 token
     bl_segout   = room for 400 token
+    bl_shapes   = room for 8000 int
+    bl_stmt     = room for 4000 token        // the words of the line that is read now, while other lines go before it
+    bl_wait     = room for 400 token         // the lines that come behind the next {
+    bl_at_names = room for 100 token
+    bl_part_from = room for 100 int
+    bl_part_to  = room for 100 int
     bl_frames   = room for 4000 bl_frame
     bl_tasks    = room for 10000 bl_task
     bl_emits    = room for 400 bl_emit
@@ -726,13 +740,230 @@ def bl_function(int from, int many) -> int {
     return found
 }
 
+// The words of a function where every number of a row of memory is one name or number, as plain_paths in blames.py. In pool.k.c.(y + dy).(x + dx)
+// and xs.(k + 1), what is in ( ) gets a name of its own, the line before: b_ix1 = (y + dy), and then pool.k.c.b_ix1.b_ix2. And each conv as c at k, y, x
+// is each conv as c at b_at2, with k = b_at2 / 100, y = rest(b_at2 / 10, 10) and x = rest(b_at2, 10) inside. The words go behind tokens, from blamer.plain on
+
+def bl_tok_put(token one, int to) {         // behind tokens (0), in the line that is read now (1), or behind the next { (2)
+    choose {
+        when to == 0 { add one to tokens }
+        when to == 1 { add one to bl_stmt }
+        otherwise { add one to bl_wait }
+    }
+}
+def bl_tok(int kind, text letters, int line, int to) {
+    start = count(source)
+    add letters to source
+    bl_tok_put(token(kind, start, count(source) - start, line), to)
+}
+def bl_tok_number(int n, int line, int to) {
+    start = count(source)
+    bl_add_number(n)
+    bl_tok_put(token(kind_int, start, count(source) - start, line), to)
+}
+def bl_tok_piece(text letters, int line, int to) {          // b_ix3
+    start = count(source)
+    add letters to source
+    bl_add_number(blamer.pieces)
+    bl_tok_put(token(kind_name, start, count(source) - start, line), to)
+}
+def bl_shape_at(int m, int j) -> int {
+    spot = bl_mems.m.shape_first + j
+    return bl_shapes.spot
+}
+
+def bl_plain_at(int k, int head) {          // each conv as c at k, y, x: blamer.at is behind it
+    line = tokens.k.line
+    mw = head + 1
+    when is_token(head, "in") { mw = head + 2 }
+    m = bl_mem_at(tokens.mw)
+    clear bl_at_names
+    name_at = k + 1
+    add tokens.name_at to bl_at_names
+    j = k + 2
+    repeat until not (is_token(j, ",") and is_name_token(j + 1)) {
+        after_comma = j + 1
+        add tokens.after_comma to bl_at_names
+        j = j + 2
+    }
+    shape_size = 0
+    when m >= 0 { shape_size = bl_mems.m.shape_many }
+    when shape_size != count(bl_at_names) { bad("this memory has as many numbers in a row as it needs names after at", line) }
+    when count(bad_shape) == 0 {
+        blamer.pieces = blamer.pieces + 1
+        bl_tok(kind_keyword, "at", line, 1)
+        bl_tok_piece("b_at", line, 1)
+        in order bl_at_names as one at n {
+            step = 1
+            count q from n + 1 to shape_size - 1 { step = step * bl_shape_at(m, q) }
+            bl_tok_put(one, 2)
+            bl_tok(kind_symbol, "=", line, 2)
+            choose {
+                when n == 0 {
+                    bl_tok_piece("b_at", line, 2)
+                    bl_tok(kind_symbol, "/", line, 2)
+                    bl_tok_number(step, line, 2)
+                }
+                otherwise {
+                    bl_tok(kind_name, "rest", line, 2)
+                    bl_tok(kind_symbol, "(", line, 2)
+                    bl_tok_piece("b_at", line, 2)
+                    when n < shape_size - 1 {
+                        bl_tok(kind_symbol, "/", line, 2)
+                        bl_tok_number(step, line, 2)
+                    }
+                    bl_tok(kind_symbol, ",", line, 2)
+                    bl_tok_number(bl_shape_at(m, n), line, 2)
+                    bl_tok(kind_symbol, ")", line, 2)
+                }
+            }
+            bl_tok(kind_newline, "", line, 2)
+        }
+    }
+    blamer.at = j
+}
+
+def bl_plain_path(int k, int m, int head, int closes) {     // pool.k.c.(y + dy).(x + dx): blamer.at is behind it
+    line = tokens.k.line
+    clear bl_part_from
+    clear bl_part_to
+    shape_size = bl_mems.m.shape_many
+    j = k + 1
+    is_single = true
+    is_read = false
+    repeat until is_read or count(bl_part_from) >= shape_size or count(bad_shape) > 0 {
+        next_at = j + 1
+        is_read = not (is_token(j, ".") and (is_name_token(next_at) or bl_int_at(next_at) or is_token(next_at, "(")))
+        when not is_read {
+            choose {
+                when is_token(next_at, "(") {
+                    is_single = false
+                    ends = next_at
+                    deep = 0
+                    is_shut = false
+                    repeat until is_shut or ends > closes {
+                        when is_token(ends, "(") { deep = deep + 1 }
+                        when is_token(ends, ")") { deep = deep - 1 }
+                        choose {
+                            when deep == 0 { is_shut = true }
+                            otherwise { ends = ends + 1 }
+                        }
+                    }
+                    when not is_shut { bad("this ( has no )", line) }
+                    add next_at to bl_part_from
+                    add ends to bl_part_to
+                    j = ends + 1
+                }
+                otherwise {
+                    add next_at to bl_part_from
+                    add next_at to bl_part_to
+                    j = j + 2
+                }
+            }
+        }
+    }
+    add tokens.k to bl_stmt
+    choose {
+        when is_single { blamer.at = k + 1 }
+        otherwise {
+            when head >= 0 { bad("a row of memory with ( ) cannot be learned from in the head of an each yet. Say it inside", line) }
+            in order bl_part_from as from at p {
+                dot_at = from - 1
+                bl_tok_put(tokens.dot_at, 1)
+                upto = bl_part_to.p
+                choose {
+                    when from == upto { bl_tok_put(tokens.from, 1) }
+                    otherwise {
+                        count q from from + 1 to upto { when is_token(q, "(") and is_token(q - 1, ".") {
+                            bad("a row of memory with ( ) inside the ( ) of another cannot be learned from yet. Give it a name of its own, the line before", line)
+                        } }
+                        blamer.pieces = blamer.pieces + 1
+                        bl_tok_piece("b_ix", line, 0)
+                        bl_tok(kind_symbol, "=", line, 0)
+                        count q from from to upto { add tokens.q to tokens }
+                        bl_tok(kind_newline, "", line, 0)
+                        bl_tok_piece("b_ix", line, 1)
+                    }
+                }
+            }
+            blamer.at = j
+        }
+    }
+}
+
+def bl_plain(int opens) {
+    closes = opens
+    deep = 0
+    is_shut = false
+    repeat until is_shut or closes >= count(tokens) - 1 {
+        when is_token(closes, "{") { deep = deep + 1 }
+        when is_token(closes, "}") { deep = deep - 1 }
+        choose {
+            when deep == 0 { is_shut = true }
+            otherwise { closes = closes + 1 }
+        }
+    }
+    blamer.plain = count(tokens)
+    add tokens.opens to tokens
+    clear bl_stmt
+    clear bl_wait
+    head = -1                                   // where the each or in order begins that is being read
+    k = opens + 1
+    repeat until k > closes or count(bad_shape) > 0 {
+        one = tokens.k
+        choose {
+            when one.kind == kind_newline or is_token(k, "{") or is_token(k, "}") {
+                in order bl_stmt as said_one { add said_one to tokens }
+                clear bl_stmt
+                add one to tokens
+                when is_token(k, "{") {
+                    in order bl_wait as waiting { add waiting to tokens }
+                    clear bl_wait
+                }
+                head = -1
+                k = k + 1
+            }
+            otherwise {
+                when count(bl_stmt) == 0 and (is_token(k, "each") or is_token(k, "in") and is_token(k + 1, "order")) { head = k }
+                is_at = head >= 0 and is_token(k, "at") and is_token(k + 2, ",")
+                m = -1
+                when not is_at and is_name_token(k) and is_token(k + 1, ".") and not is_token(k - 1, ".") {
+                    m = bl_mem_at(one)
+                    when m >= 0 { when bl_mems.m.many.length == 0 { m = -1 } }
+                }
+                choose {
+                    when is_at {
+                        bl_plain_at(k, head)
+                        k = blamer.at
+                    }
+                    when m >= 0 {
+                        bl_plain_path(k, m, head, closes)
+                        k = blamer.at
+                    }
+                    otherwise {
+                        add one to bl_stmt
+                        k = k + 1
+                    }
+                }
+            }
+        }
+    }
+    in order bl_stmt as said_one { add said_one to tokens }
+    clear bl_stmt
+    bl_tok(kind_newline, "", 0, 0)
+}
+
 // think(), and what it calls is put in its place
 def bl_inline(token think) {
+    words_before = count(tokens)
     opens = slope_of_what(blamer.home, think)
     choose {
         when opens < 0 { bad("this should be a function of this file that says nothing back", blamer.line) }
         when says_what(opens) >= 0 { bad("this should be a function of this file that says nothing back", blamer.line) }
-        otherwise { bl_read_steps(opens) }
+        otherwise {
+            bl_plain(opens)
+            bl_read_steps(blamer.plain)
+        }
     }
     head = blamer.first
     before = -1
@@ -749,7 +980,8 @@ def bl_inline(token think) {
                     when inner < 0 { bad("this should be a function of this file that says nothing back", bl_steps.at.line) }
                     when says_what(inner) >= 0 { bad("this should be a function of this file that says nothing back", bl_steps.at.line) }
                     otherwise {
-                        bl_read_steps(inner)
+                        bl_plain(inner)
+                        bl_read_steps(blamer.plain)
                         sub = blamer.first
                         tail = sub
                         when tail >= 0 { repeat until bl_steps.tail.next < 0 { tail = bl_steps.tail.next } }
@@ -773,6 +1005,7 @@ def bl_inline(token think) {
         }
     }
     blamer.first = head
+    repeat until count(tokens) <= words_before { take last of tokens as gone { } }
 }
 
 // Every step from first on, and all inside them, in the order they are written: into bl_list
@@ -794,6 +1027,7 @@ def bl_walk(int first) {
 
 def bl_read_memory() {
     clear bl_mems
+    clear bl_shapes
     clear bl_consts
     clear bl_fields
     add bl_field(bl_word.vec3_word, bl_word.x_word, bl_word.float_word) to bl_fields
@@ -859,8 +1093,8 @@ def bl_read_memory() {
                     }
                 }
                 choose {
-                    when bl_int_at(j) { add bl_mem(word_at(i), word_at(j), word_at(kind_at), is_gpu) to bl_mems }
-                    when is_name_token(j) { add bl_mem(word_at(i), bl_none(), word_at(j), is_gpu) to bl_mems }
+                    when bl_is_size(j) { add bl_mem(word_at(i), bl_none(), bl_none(), is_gpu, 0, 0, j) to bl_mems }      // its size comes below
+                    when is_name_token(j) { add bl_mem(word_at(i), bl_none(), word_at(j), is_gpu, 0, 0, -1) to bl_mems }
                     otherwise { }
                 }
             }
@@ -870,6 +1104,116 @@ def bl_read_memory() {
             when tokens.before.kind == kind_newline or is_token(before, "{") or is_token(before, ",") { add bl_field(owner, word_at(i + 1), word_at(i)) to bl_fields }
         }
     }
+    bl_read_sizes()
+}
+
+// Is there a size at k? A number is, and a name when * + - . or the name of a type comes behind it, as in sizes.py: cells = most cell
+def bl_is_size(int k) -> bool {
+    after = k + 1
+    found = bl_int_at(k)
+    when not found and k < count(tokens) and after < count(tokens) { when tokens.k.kind == kind_name {
+        is_type_word = is_token(k, "float") or is_token(k, "int") or is_token(k, "double") or is_token(k, "int64") or is_token(k, "vec3") or is_token(k, "vec4")
+        is_type_word = is_type_word or is_token(k, "mat4") or is_token(k, "byte") or is_token(k, "short") or is_token(k, "ushort") or is_token(k, "bool") or is_token(k, "text")
+        when not is_type_word {
+            when tokens.after.kind == kind_symbol { found = is_token(after, "*") or is_token(after, "+") or is_token(after, "-") or is_token(after, ".") }
+            when tokens.after.kind == kind_name or tokens.after.kind == kind_keyword { found = true }
+        }
+    } }
+    return found
+}
+// A constant that is a whole number: of this file, or the only one with that name. -1: none
+def bl_number_const(token word) -> int {
+    found = bl_const_of(blamer.home, word)
+    when found >= 0 { when not bl_consts.found.is_number { found = -1 } }
+    when found < 0 {
+        many_found = 0
+        in order bl_consts as c at i { when c.is_number and bl_same(c.name, word) {
+            found = i
+            many_found = many_found + 1
+        } }
+        when many_found != 1 { found = -1 }
+    }
+    return found
+}
+// The size that begins at k: whole numbers and int constants with * + and -, and * goes first. Into blamer.node, and blamer.at is behind it
+def bl_read_size(int k) {
+    total = 0
+    term = 1
+    sign = 1
+    is_more = true
+    at = k
+    repeat until not is_more {
+        value = 0
+        behind = at + 2
+        choose {
+            when bl_int_at(at) {
+                value = whole_number(at)
+                at = at + 1
+            }
+            when is_name_token(at) and is_token(at + 1, ".") and is_name_token(behind) {         // model.size
+                home_file = word_at(at)
+                when is_token(at, "main") { home_file.length = 0 }
+                c = bl_const_of(home_file, word_at(behind))
+                when c >= 0 { value = bl_consts.c.number }
+                at = at + 3
+            }
+            when is_name_token(at) {
+                c = bl_number_const(word_at(at))
+                when c >= 0 { value = bl_consts.c.number }
+                at = at + 1
+            }
+            otherwise { is_more = false }
+        }
+        term = term * value
+        choose {
+            when is_token(at, "*") { at = at + 1 }
+            otherwise {
+                total = total + sign * term
+                term = 1
+                choose {
+                    when is_token(at, "+") {
+                        sign = 1
+                        at = at + 1
+                    }
+                    when is_token(at, "-") {
+                        sign = -1
+                        at = at + 1
+                    }
+                    otherwise { is_more = false }
+                }
+            }
+        }
+    }
+    blamer.node = total
+    blamer.at = at
+}
+// The sizes of what is in memory, when all constants are known: cells = 20 by 30 cell has 20 and 30, and 600 in it
+def bl_read_sizes() {
+    count m below count(bl_mems) { when bl_mems.m.size_at >= 0 {
+        j = bl_mems.m.size_at
+        shape_from = count(bl_shapes)
+        bl_read_size(j)
+        product = blamer.node
+        is_plain = bl_int_at(j) and blamer.at == j + 1
+        add product to bl_shapes
+        repeat until not (is_token(blamer.at, "by") and bl_is_size(blamer.at + 1)) {
+            bl_read_size(blamer.at + 1)
+            add blamer.node to bl_shapes
+            product = product * blamer.node
+            is_plain = false
+        }
+        many_word = word_at(j)
+        when not is_plain {
+            bl_begin_word()
+            bl_add_number(product)
+            bl_end_word()
+            many_word = blamer.word
+        }
+        bl_mems.m.many = many_word
+        bl_mems.m.kind = word_at(blamer.at)
+        bl_mems.m.shape_first = shape_from
+        bl_mems.m.shape_many = count(bl_shapes) - shape_from
+    } }
 }
 
 def bl_mem_at(token word) -> int {
@@ -963,9 +1307,10 @@ def bl_path_of(int from, int many, int names, int row) {
         is_row = is_item
         when not is_item and bl_is_field(row, head) { is_row = bl_lookup(head, names) < 0 }
     }
+    blamer.is_own = is_row
     when is_row {
         add bl_rows.row.held_in to bl_segout
-        add bl_rows.row.place to bl_segout
+        add bl_rows.row.whole to bl_segout
         when not is_item { add head to bl_segout }
     }
     when not is_row { add head to bl_segout }
@@ -994,9 +1339,11 @@ def bl_path_of(int from, int many, int names, int row) {
             kind = bl_mems.m.kind
             begins = 1
             when bl_mems.m.many.length > 0 {
-                begins = 2
-                when size < 2 { bad("this has many, so it needs a row here: xs.i", blamer.line) }
+                begins = 1 + bl_mems.m.shape_many
+                when is_row { begins = 2 }
+                when size < begins { bad("this has many, so it needs a row here: xs.i", blamer.line) }
             }
+            blamer.numbers = begins - 1
             count j from begins to size - 1 { kind = bl_field_kind(kind, bl_segout.j) }
             blamer.where_is = bl_is_memory
             blamer.kind = kind
@@ -1856,7 +2203,35 @@ def bl_forward_rows(int f, int s) {
             item = bl_steps.s.item
             when item.length == 0 { item = bl_word.item_word }
             r = count(bl_rows)
-            add bl_row(rows_of, place, item, bl_mems.m.kind) to bl_rows
+            row_text = place                                // row i of outs = 4 by 2 float is outs.(i / 2).(rest(i, 2))
+            shape_size = bl_mems.m.shape_many
+            when shape_size > 1 {
+                bl_begin_word()
+                step = 1
+                count q from 1 to shape_size - 1 { step = step * bl_shape_at(m, q) }
+                count n below shape_size {
+                    when n > 0 { add "." to source }
+                    choose {
+                        when n == 0 { add "(" to source }
+                        otherwise { add "(rest(" to source }
+                    }
+                    add part(source, place.start, place.length) to source
+                    when n < shape_size - 1 {
+                        add " / " to source
+                        bl_add_number(step)
+                    }
+                    when n > 0 {
+                        add ", " to source
+                        bl_add_number(bl_shape_at(m, n))
+                        add ")" to source
+                    }
+                    add ")" to source
+                    when n + 1 < shape_size { step = step / bl_shape_at(m, n + 1) }
+                }
+                bl_end_word()
+                row_text = blamer.word
+            }
+            add bl_row(rows_of, place, item, bl_mems.m.kind, row_text) to bl_rows
             bl_find_changed(bl_steps.s.body, names, -1, false)
             when is_each and count(bl_found) > 0 { bad("an each cannot change this, only its own row", blamer.line) }
             told = count(bl_notes)
@@ -2074,9 +2449,33 @@ def bl_blame_to(int n, int names, int row) {
             when k >= 0 {
                 bl_put_word(bl_keys.k.to_memory)
                 m = bl_mem_at(bl_segout.0)
+                to_m = bl_mem_at(bl_keys.k.to_memory)
+                to_numbers = 0
+                when to_m >= 0 { when bl_mems.to_m.many.length > 0 { to_numbers = bl_mems.to_m.shape_many } }
+                n = blamer.numbers
                 when m >= 0 { when bl_mems.m.many.length > 0 and count(bl_segout) > 1 {
                     bl_put(".")
-                    bl_put_word(bl_segout.1)
+                    choose {
+                        when blamer.is_own { bl_put_word(bl_rows.row.place) }
+                        when n == 1 { bl_put_word(bl_segout.1) }
+                        when to_numbers == n {                  // weights.k.dy.dx.matters
+                            count j from 1 to n {
+                                when j > 1 { bl_put(".") }
+                                bl_put_word(bl_segout.j)
+                            }
+                        }
+                        otherwise {                             // back_pool = 400 float has one number in a row: ((((((k * 4) + c) * 10) + y) * 10) + x)
+                            count j below n - 1 { bl_put("((") }
+                            bl_put_word(bl_segout.1)
+                            count j from 2 to n {
+                                bl_put(" * ")
+                                bl_put_number(bl_shape_at(m, j - 1))
+                                bl_put(") + ")
+                                bl_put_word(bl_segout.j)
+                                bl_put(")")
+                            }
+                        }
+                    }
                 } }
                 when bl_keys.k.to_part.length > 0 {
                     bl_put(".")
@@ -2395,7 +2794,7 @@ def bl_is_word_byte(int c) -> bool { return c >= 48 and c <= 57 or c >= 65 and c
 def bl_put_own(int begin, int size, int row) {
     clear bl_scratch
     held_in = bl_rows.row.held_in
-    place = bl_rows.row.place
+    place = bl_rows.row.whole
     stretch = held_in.length + 1 + place.length
     k = begin
     ends = begin + size
@@ -2573,6 +2972,7 @@ def bl_make(int g) {
     is_good = m >= 0
     when is_good { is_good = bl_mems.m.many.length == 0 and bl_is(bl_mems.m.kind, "float") }
     when not is_good { bad("the mistake should be one float in memory of this file: mistake = float", group.line) }
+    blamer.pieces = 0
     when count(bad_shape) == 0 { bl_inline(group.think) }
     count j below group.wants {
         w = group.first_want + j

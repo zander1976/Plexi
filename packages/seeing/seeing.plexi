@@ -1,0 +1,274 @@
+// Seeing without learning: what OpenCV does with a picture before anything learns from it. Every dot is a row of an `each`, so all of it
+// goes on all cores, and on the GPU where that is quicker.
+//
+//     seeing.take(pictures.dots, pictures.wide, pictures.high)  red, green and blue to gray, as OpenCV's cvtColor(RGB2GRAY): seeing.gray
+//     seeing.blur()                     a Gaussian of 5 by 5 (1 4 6 4 1, twice), as GaussianBlur(gray, (5, 5), 0): seeing.blurred
+//     seeing.edges()                    Sobel of 3 by 3, as Sobel(gray, CV_16S, 1, 0) and (0, 1): seeing.dx, seeing.dy, and seeing.edge = |dx| + |dy|, at most 255
+//     seeing.resize(320, 240)           smaller or bigger, as resize with INTER_LINEAR: seeing.sized, sized_wide, sized_high
+//     seeing.count_levels()             how many dots have each of the 256 grays (a histogram): seeing.levels
+//     seeing.keep()                     this picture is the one before, and take() brings the next one. Then
+//     seeing.flow(2)                    where each dot went, as Lucas and Kanade, in a window of 5 by 5: seeing.went.i.x and .y, in dots
+//
+// Gray, blur, edges and resize are whole numbers in the same steps as OpenCV, so they are the same to the last byte (resize: at most 1 off).
+// At the edge a picture is mirrored without the edge itself, as OpenCV's BORDER_REFLECT_101. The flow is floats, and the same bits everywhere.
+//
+// Memory is as big as most_dots, 2048 by 2048 dots unless main says so: constant seeing.most_dots = 1920 * 1080. That is 40 bytes for a dot.
+
+constant most_dots = 4194304
+
+layout seeing_move { float x
+    float y }
+
+memory {
+    wide       = int
+    high       = int
+    gray       = most_dots int, on gpu      // 0 to 255, rows from the top
+    before     = most_dots int, on gpu      // the picture before, for flow()
+    across     = most_dots int, on gpu      // halfway through a blur: only across
+    blurred    = most_dots int, on gpu
+    dx         = most_dots int, on gpu      // how much it gets lighter to the right, times 8
+    dy         = most_dots int, on gpu      // and down
+    edge       = most_dots int, on gpu
+    sized      = most_dots int, on gpu
+    sized_wide = int
+    sized_high = int
+    levels     = 256 int, on gpu
+    went       = most_dots seeing_move, packed by field, on gpu      // where each dot went: x to the right, y down
+    why        = room for 200 byte
+}
+
+def too_many(int to_wide, int to_high) {
+    when to_wide < 1 or to_high < 1 { stop "a picture has at least one dot" }
+    when to_wide > most_dots / to_high {
+        add "this picture has more than ${most_dots} dots. Main can say how many it takes: constant seeing.most_dots = 4000 * 3000" to why
+        stop why
+    }
+}
+
+// Red, green and blue behind each other, wide * high * 3 bytes: as OpenCV, 0.299 red, 0.587 green, 0.114 blue, with 14 bits behind the point
+def take(many byte dots, int to_wide, int to_high) {
+    expects count(dots) >= to_wide * to_high * 3
+    too_many(to_wide, to_high)
+    wide = to_wide
+    high = to_high
+    each gray as g at i where i < to_wide * to_high {
+        r = i * 3
+        green = r + 1
+        blue = r + 2
+        g = (as_int(dots.r) * 4899 + as_int(dots.green) * 9617 + as_int(dots.blue) * 1868 + 8192) / 16384
+    }
+}
+
+// Gray already: one byte for each dot
+def take_gray(many byte dots, int to_wide, int to_high) {
+    expects count(dots) >= to_wide * to_high
+    too_many(to_wide, to_high)
+    wide = to_wide
+    high = to_high
+    each gray as g at i where i < to_wide * to_high { g = as_int(dots.i) }
+}
+
+// A place outside the picture, mirrored back in without the edge itself: -1 is 1, and n is n - 2
+def mirrored(int at, int n) -> int {
+    out = at
+    when n == 1 { out = 0 }
+    when n > 1 {
+        when out < 0 { out = 0 - out }
+        when out >= n { out = 2 * n - 2 - out }
+    }
+    return out
+}
+
+def between(int v) -> int {
+    out = v
+    when v < 0 { out = 0 }
+    when v > 255 { out = 255 }
+    return out
+}
+
+def sign_off(int v) -> int {
+    out = v
+    when v < 0 { out = 0 - v }
+    return out
+}
+
+// 1 4 6 4 1 across and then down: 256 times too much, which is taken off once at the end, rounded
+def blur() {
+    each across as a at i where i < wide * high {
+        x = rest(i, wide)
+        row = i - x
+        p0 = row + mirrored(x - 2, wide)
+        p1 = row + mirrored(x - 1, wide)
+        p3 = row + mirrored(x + 1, wide)
+        p4 = row + mirrored(x + 2, wide)
+        a = gray.p0 + 4 * gray.p1 + 6 * gray.i + 4 * gray.p3 + gray.p4
+    }
+    each blurred as b at i where i < wide * high {
+        x = rest(i, wide)
+        y = i / wide
+        p0 = mirrored(y - 2, high) * wide + x
+        p1 = mirrored(y - 1, high) * wide + x
+        p3 = mirrored(y + 1, high) * wide + x
+        p4 = mirrored(y + 2, high) * wide + x
+        b = (across.p0 + 4 * across.p1 + 6 * across.i + 4 * across.p3 + across.p4 + 128) / 256
+    }
+}
+
+// -1 0 1 across, and 1 2 1 down: Sobel. And the other way round for dy
+def edges() {
+    each dx as d at i where i < wide * high { d = sobel(i, true) }
+    each dy as d at i where i < wide * high { d = sobel(i, false) }
+    each edge as e at i where i < wide * high { e = less(sign_off(dx.i) + sign_off(dy.i), 255) }
+}
+
+def less(int a, int b) -> int {
+    out = a
+    when b < a { out = b }
+    return out
+}
+
+def sobel(int i, bool is_across) -> int {
+    x = rest(i, wide)
+    y = i / wide
+    left = mirrored(x - 1, wide)
+    right = mirrored(x + 1, wide)
+    up = mirrored(y - 1, high) * wide
+    down = mirrored(y + 1, high) * wide
+    here = y * wide
+    a = up + left
+    b = up + x
+    c = up + right
+    d = here + left
+    f = here + right
+    g = down + left
+    h = down + x
+    k = down + right
+    out = gray.c + 2 * gray.f + gray.k - gray.a - 2 * gray.d - gray.g
+    when not is_across { out = gray.g + 2 * gray.h + gray.k - gray.a - 2 * gray.b - gray.c }
+    return out
+}
+
+// As OpenCV's INTER_LINEAR: each new dot lies between 4 old ones, and gets of each as much as it is near, with 11 bits behind the point
+def resize(int to_wide, int to_high) {
+    too_many(to_wide, to_high)
+    when wide < 1 { stop "there is no picture to make smaller or bigger" }
+    sized_wide = to_wide
+    sized_high = to_high
+    each sized as s at i where i < to_wide * to_high { s = sized_dot(i) }
+}
+
+def from_place(int at, int new, int old) -> float {     // where a new dot lies in the old ones
+    return (as_float(at) + 0.5) * as_float(old) / as_float(new) - 0.5
+}
+
+def rounded(float v) -> int {               // to the nearest whole number, half away from 0
+    out = as_int(v + 0.5)
+    when v < 0 { out = 0 - as_int(0.5 - v) }
+    return out
+}
+
+def nearer(int v, int most) -> int {        // 0 up to most
+    out = v
+    when v < 0 { out = 0 }
+    when v > most { out = most }
+    return out
+}
+
+def sized_dot(int i) -> int {
+    fx = from_place(rest(i, sized_wide), sized_wide, wide)
+    fy = from_place(i / sized_wide, sized_high, high)
+    x0 = as_int(fx)
+    when as_float(x0) > fx { x0 = x0 - 1 }
+    y0 = as_int(fy)
+    when as_float(y0) > fy { y0 = y0 - 1 }
+    fx = fx - as_float(x0)
+    fy = fy - as_float(y0)
+    when x0 < 0 {
+        x0 = 0
+        fx = 0.0
+    }
+    when x0 >= wide - 1 {
+        x0 = wide - 1
+        fx = 0.0
+    }
+    when y0 < 0 {
+        y0 = 0
+        fy = 0.0
+    }
+    when y0 >= high - 1 {
+        y0 = high - 1
+        fy = 0.0
+    }
+    x1 = nearer(x0 + 1, wide - 1)
+    y1 = nearer(y0 + 1, high - 1)
+    ax = rounded((1 - fx) * 2048)
+    bx = 2048 - ax
+    ay = rounded((1 - fy) * 2048)
+    by = 2048 - ay
+    a = y0 * wide + x0
+    b = y0 * wide + x1
+    c = y1 * wide + x0
+    d = y1 * wide + x1
+    top = gray.a * ax + gray.b * bx
+    under = gray.c * ax + gray.d * bx
+    return between((top * ay + under * by + 2097152) / 4194304)
+}
+
+// Every dot adds one to its gray: all at once, in any order, because whole numbers do not round
+def count_levels() {
+    each levels as n { n = 0 }
+    each gray as g at i where i < wide * high { spill 1 into levels.g }
+}
+
+def keep() {
+    each before as b at i where i < wide * high { b = gray.i }
+}
+
+// Lucas and Kanade: in a window around each dot, how the picture before gets lighter across (ix) and down (iy), and how much lighter it got
+// since then (later). If the window moved by u and v, then ix u + iy v + later = 0 for every dot in it, and u and v are what fits all of them best.
+// The sums are whole numbers, so they come out the same in any order. A window that is flat, or has only one straight edge, cannot say: 0 there
+def flow(int radius) {
+    expects radius >= 1 and radius <= 7
+    each went as w at i where i < wide * high { w = moved(i, radius) }
+}
+
+def moved(int i, int radius) -> seeing_move {
+    x = rest(i, wide)
+    y = i / wide
+    xx = 0
+    xy = 0
+    yy = 0
+    xt = 0
+    yt = 0
+    count j below 2 * radius + 1 {
+        row = nearer(y + j - radius, high - 1)
+        up = nearer(row - 1, high - 1) * wide
+        down = nearer(row + 1, high - 1) * wide
+        count k below 2 * radius + 1 {
+            col = nearer(x + k - radius, wide - 1)
+            here = row * wide + col
+            left = row * wide + nearer(col - 1, wide - 1)
+            right = row * wide + nearer(col + 1, wide - 1)
+            above = up + col
+            below = down + col
+            ix = before.right - before.left             // twice the slope
+            iy = before.below - before.above
+            later = gray.here - before.here
+            xx = xx + ix * ix
+            xy = xy + ix * iy
+            yy = yy + iy * iy
+            xt = xt + ix * later
+            yt = yt + iy * later
+        }
+    }
+    a = as_float(xx)
+    b = as_float(xy)
+    c = as_float(yy)
+    det = a * c - b * b
+    both = a + c
+    out = seeing_move(0, 0)
+    when both > 0 and det > 0.01 * both * both {                       // both ways have enough to say
+        out = seeing_move(2 * (b * as_float(yt) - c * as_float(xt)) / det, 2 * (b * as_float(xt) - a * as_float(yt)) / det)
+    }
+    return out
+}

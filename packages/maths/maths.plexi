@@ -448,6 +448,29 @@ def tanh(float x) -> float {
 }
 
 
+// The error function: 2 / root(pi) times the area under e^(-t*t) from 0 to x. GELU is x / 2 * (1 + erf(x / root(2))).
+// Below 1 it is x + x * (a short sum in x*x), from 1 to 4 it is 1 - e^(-x*x) * (a short sum in x - 1), and from 4 on it is 1 in a float.
+// The numbers of the sums were fitted to Python's math.erf, so it is never more than 1.2 steps of the last bit away (1.6 with the steps of exp)
+def erf(float x) -> float {
+    a = float_abs(x)
+    out = 1.0
+    choose {
+        when a < 1 {
+            z = a * a
+            out = a + a * (0.12837917 + z * (-0.37612623 + z * (0.112835616 + z * (-0.026852962 + z * (0.005186866 + z * (-0.0007998256 + z * 0.00007816596))))))
+        }
+        when a < 4 {
+            s = a - 1
+            out = 1 - exp(-(a * a)) * (0.42758352 + s * (-0.27320752 + s * (0.1543109 + s * (-0.078901246 + s * (0.03665107 + s * (-0.01508716 +
+                s * (0.0052038245 + s * (-0.0013907703 + s * (0.00026163182 + s * (-0.000030193825 + s * 0.0000015882091))))))))))
+        }
+    }
+    when x < 0 { out = -out }
+    when x != x { out = x }
+    when x == 0 { out = x }                      // 0 and -0 stay as they are
+    return out
+}
+
 // The same for doubles. A double has no bits to look at in Plexi (an int has 32), so powers of 2 are found by halving and doubling, which is exact.
 
 def double_abs(double x) -> double {

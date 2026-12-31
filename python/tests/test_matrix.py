@@ -69,6 +69,37 @@ class Matrix(unittest.TestCase):
             self.assertIsNone(exactly(lines, [1] * len(lines)))
             self.assertFalse(self.solved(lines, [1] * len(lines))[1], lines)
 
+    def test_determinant_and_inverse(self):
+        """det and inv after solve(), against fractions: inv(A) A is 1 on the slope, det is the product the book gives"""
+        luck = random.Random(7)
+        for size in (1, 2, 4, 6):
+            with self.subTest(size=size):
+                lines = [[luck.randint(-20, 20) / 4 for _ in range(size)] for _ in range(size)]
+                if exactly(lines, [1] * size) is None:
+                    continue
+                it, is_one, _ = self.solved(lines, [1] * size)
+                self.assertTrue(is_one)
+                exact = [[Fraction(x) for x in line] for line in lines]
+                det, rows = Fraction(1), [line[:] for line in exact]
+                for c in range(size):
+                    best = next(r for r in range(c, size) if rows[r][c])
+                    if best != c:
+                        rows[c], rows[best], det = rows[best], rows[c], -det
+                    det *= rows[c][c]
+                    for r in range(c + 1, size):
+                        rows[r] = [x - rows[r][c] / rows[c][c] * y for x, y in zip(rows[r], rows[c])]
+                found = machine(f"use matrix\ndef start() {{\n    matrix.begin({size})\n" + "".join(f"    matrix.put({r}, {c}, {x:.9f})\n" for r, line in enumerate(lines) for c, x in enumerate(line) if x)
+                                + "".join(f"    matrix.wants({r}, 1)\n" for r in range(size)) + "    matrix.solve()\n    matrix.invert()\n}\ndef det() -> float { return matrix.determinant() }\n")
+                found.call("start")
+                self.assertAlmostEqual(found.call("det"), float(det), delta=abs(float(det)) * 1e-5)
+                inverse = self.of(found, "inverse")
+                big = max(abs(inverse[r * 300 + c]) for r in range(size) for c in range(size)) * max(abs(x) for line in lines for x in line) * size
+                for r in range(size):
+                    for c in range(size):
+                        one = sum(inverse[r * 300 + k] * float(exact[k][c]) for k in range(size))
+                        self.assertAlmostEqual(one, float(r == c), delta=1e-6 * big)
+                self.assertEqual(self.of(found, "answer")[:size], self.of(it, "answer")[:size])          # what was solved stays
+
     def test_times(self):
         luck = random.Random(5)
         a, b = [luck.randint(-9, 9) for _ in range(6)], [luck.randint(-9, 9) for _ in range(12)]

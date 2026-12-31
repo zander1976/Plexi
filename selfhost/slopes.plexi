@@ -52,6 +52,7 @@ memory {
     slope_lines  = room for 20000 slope_line
     slope_params = room for 100 slope_param
     slope_words  = room for 1000 slope_word
+    slope_ones   = room for 100 slope_param       // many floats or doubles of the function that is rated: their partner says which one moves
     slope        = slope_now
 }
 
@@ -218,7 +219,7 @@ def moves_there(int k, int a, int b) -> bool {
                 when is_token(called, "root") or is_token(called, "vec3") or is_token(called, "vec4") { }
                 otherwise {
                     opens = slope_of_what(home_of_call(called), tokens.called)
-                    when opens >= 0 { good = is_smooth(says_what(opens)) }
+                    when opens >= 0 { good = is_sloped(says_what(opens)) }
                 }
             }
         }
@@ -349,6 +350,15 @@ def split_slope(int a, int b) {
             repeat until not is_token(k + 1, ".") or k + 2 >= b { k = k + 2 }
             choose {
                 when k + 1 < b and is_token(k + 1, "(") { split_call(a, k, b) }
+                when b > a + 2 and one_of_many(a) >= 0 {                    // ys.k: 1 if k is the one, or else 0
+                    put("as_")
+                    put_token(one_of_many(a))
+                    put("(as_int((")
+                    put_words_from(a + 2, b)
+                    put(") == ")
+                    put_partner(tokens.a)
+                    put(")) ")
+                }
                 otherwise {
                     put_partner(tokens.a)
                     put(" ")
@@ -357,6 +367,14 @@ def split_slope(int a, int b) {
             }
         }
     }
+}
+
+// The type of the many that this is, if a slope is by one of it. Or -1
+def one_of_many(int k) -> int {
+    found = -1
+    one = tokens.k
+    when is_name_token(k) and not is_token(k - 1, ".") { in order slope_ones as p { when is_same_text(word_at(p.name), one) { found = p.type } } }
+    return found
 }
 
 def split_times(int a, int k, int b) {
@@ -489,6 +507,9 @@ def rename_slopes() {
     }
 }
 
+// A double has a slope too: one number, as a float
+def is_sloped(int type) -> bool { return is_smooth(type) or is_token(type, "double") }
+
 def rename_one(int at) {
     line = tokens.at.line
     home = home_of_call(at)
@@ -499,22 +520,32 @@ def rename_one(int at) {
     k = at + 1
     when opens >= 0 {
         read_params(opens)
+        taken = 0
+        took_many = false
         repeat until not is_token(k, "'") or count(bad_shape) > 0 {
             k = k + 1
             has_name = is_name_token(k) and (is_token(k + 1, "(") or is_token(k + 1, "'"))
             by = -1
             can = 0
-            in order slope_params as p where not p.is_many { when is_smooth(p.type) {
-                can = can + 1
-                choose {
-                    when not has_name { by = p.name }
-                    when same_word(p.name, k) { by = p.name }
-                    otherwise { }
+            in order slope_params as p {
+                when not p.is_many and is_sloped(p.type) {
+                    can = can + 1
+                    choose {
+                        when not has_name { by = p.name }
+                        when same_word(p.name, k) { by = p.name }
+                        otherwise { }
+                    }
                 }
-            } }
+                when p.is_many and has_name and (is_token(p.type, "float") or is_token(p.type, "double")) { when same_word(p.name, k) {      // cost'ys(ys, k): by ys.k
+                    by = p.name
+                    took_many = true
+                } }
+            }
+            taken = taken + 1
+            when took_many and taken > 1 { bad("a slope by one of many goes alone: cost'ys(ys, k)", line) }
             when has_name { k = k + 1 }
             choose {
-                when by < 0 { bad("it has no float, vec3 or vec4 with this name that can change", line) }
+                when by < 0 { bad("it has no float, double, vec3 or vec4 with this name that can change", line) }
                 when can > 1 and not has_name { bad("the slope by which one? It has more than one that can change: cost'damper(spring, damper)", line) }
                 otherwise {
                     add slope_job(home, name, tokens.by, false, line) to slope_jobs
@@ -558,6 +589,7 @@ def make_slope(slope_job job) {
     opens = slope.opens
     back = says_what(opens)
     kind = -1
+    is_one_of_many = false
     mask = token(kind_name, count(source), count(slope_params), 0)
     in order slope_params as p {
         letter = as_byte(48)
@@ -565,13 +597,14 @@ def make_slope(slope_job job) {
         when is_same_text(name, job.what) {
             letter = as_byte(49)
             kind = p.type
+            is_one_of_many = p.is_many
         }
         add letter to source
     }
-    is_number = is_token(kind, "float")
+    is_number = is_token(kind, "float") or is_token(kind, "double")
     choose {
-        when not is_smooth(back) { bad("only something that says a float, vec3 or vec4 has a slope", job.line) }
-        when not is_number and not is_token(back, "float") { bad("this makes many numbers of many. That would be a slope for each of both, so ask for one float at a time", job.line) }
+        when not is_sloped(back) { bad("only something that says a float, double, vec3 or vec4 has a slope", job.line) }
+        when not is_number and not is_token(back, "float") and not is_token(back, "double") { bad("this makes many numbers of many. That would be a slope for each of both, so ask for one float at a time", job.line) }
         otherwise {
             add slope_job(job.home, job.name, mask, true, job.line) to slope_jobs
             put_row("")
@@ -581,6 +614,7 @@ def make_slope(slope_job job) {
             put_text(job.what)
             put("(")
             put_given()
+            when is_one_of_many { put(", int slope_by_one") }
             put(") -> ")
             sides = 1
             choose {
@@ -608,6 +642,7 @@ def make_slope(slope_job job) {
                     put(", ")
                 }
                 choose {
+                    when is_one_of_many { put("slope_by_one") }
                     when is_number { put("1") }
                     otherwise {
                         put_token(kind)
@@ -688,9 +723,11 @@ def copy_to_later(int a, int b) { count k from a to b - 1 { add tokens.k to late
 
 def make_rated(slope_job job) {
     clear slope_words
+    clear slope_ones
     in order slope_params as p at i {
         letter = letter_at(job.what.start + i)
         when as_int(letter) == 49 { add_slope_word(word_at(p.name)) }
+        when as_int(letter) == 49 and p.is_many { add p to slope_ones }
     }
     find_slope_lines()
     size = -1
@@ -713,7 +750,10 @@ def make_rated(slope_job job) {
         letter = letter_at(job.what.start + i)
         when as_int(letter) == 49 {
             put(", ")
-            put_token(p.type)
+            choose {
+                when p.is_many { put("int") }
+                otherwise { put_token(p.type) }
+            }
             put(" ")
             put_partner(word_at(p.name))
         }

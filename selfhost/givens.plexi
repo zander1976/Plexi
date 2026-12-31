@@ -533,3 +533,205 @@ def add_givens() {
         }
     }
 }
+
+// ---------------------------------------------------------------- the fields of a layout, one after the other
+//
+//     each field of thing as f at k { one.f = f.kind(table.cell(r, f.name)) }
+//
+// Right after the givens, so thing is a layout by now. In the copy for `float price`, the third field: f is price, f.name the text "price", f.kind is float
+// and k is 2. Each copy is a `when true { }`. A loop in a loop is written out the next round. And in a function, int(x) is as_int(x), also float, double,
+// int64 and byte. The same job as take_fields in python/compiler/givens.py
+
+layout fd_field {
+    int kind                                // the token of its type
+    int name                                // and of its name
+}
+
+memory {
+    fd_fields = room for 400 fd_field
+    fd        = gv_state                    // next: where to go on. is_new: there is such a layout
+    fd_more   = bool                        // a loop in a loop was written out, so one more round
+}
+
+def fd_is_loop(int k) -> bool {
+    good = is_token(k, "each") and is_token(k + 1, "field") and is_token(k + 2, "of") and is_name_token(k + 3) and is_token(k + 4, "as") and is_name_token(k + 5)
+    when good and k > 0 { good = not is_token(k - 1, ".") }
+    return good
+}
+
+// The fields of the layout with the name of token `name`, in fd_fields. fd.is_new says if there is such a layout
+def fd_find_fields(int name) {
+    clear fd_fields
+    fd.is_new = false
+    deep = 0
+    inside = false
+    count k below count(tokens) - 1 {
+        before = k - 1
+        when is_token(k, "{") { deep = deep + 1 }
+        when is_token(k, "}") {
+            deep = deep - 1
+            when deep == 0 { inside = false }
+        }
+        when deep == 0 and is_token(k, "layout") and is_name_token(k + 1) and not fd.is_new {
+            when same_word(k + 1, name) {
+                inside = true
+                fd.is_new = true
+            }
+        }
+        when inside and deep == 1 and k > 0 and is_name_token(k) and is_name_token(k + 1) {
+            when is_token(before, "{") or is_token(before, ",") or tokens.before.kind == kind_newline { add fd_field(k, k + 1) to fd_fields }
+        }
+    }
+}
+
+def fd_wrong(text why, int line) {
+    when count(bad_shape) == 0 {
+        add why to bad_shape
+        bad_line = line
+    }
+}
+
+def fd_put_copy(int k, int line) {
+    one = tokens.k
+    one.line = line
+    add one to later
+}
+
+// The loop at `at`, once for each field, behind what is in later. fd.next: where to go on
+def fd_write_out(int at) {
+    line = tokens.at.line
+    layout_at = at + 3
+    word = at + 5
+    number = -1
+    opens = at + 6
+    when is_token(opens, "at") and is_name_token(opens + 1) {
+        number = opens + 1
+        opens = opens + 2
+    }
+    choose {
+        when not is_token(opens, "{") { fd_wrong("write each field of a layout like this: each field of sale as f at k { ... }", line) }
+        otherwise {
+            fd_find_fields(layout_at)
+            when not fd.is_new {
+                when count(bad_shape) == 0 {
+                    add "there is no layout called '" to bad_shape
+                    add part(source, tokens.layout_at.start, tokens.layout_at.length) to bad_shape
+                    add "', so it has no fields to go through" to bad_shape
+                    bad_line = line
+                }
+            }
+        }
+    }
+    closes = at
+    when count(bad_shape) == 0 { closes = end_of_block(opens) }
+    when count(bad_shape) == 0 {
+        in order fd_fields as field at place {
+            put("when true {")
+            put_words(line)
+            j = opens + 1
+            repeat until j >= closes {
+                is_after = is_token(j - 1, ".")
+                choose {
+                    when is_name_token(j) and same_word(j, word) and not is_after and is_token(j + 1, ".") and is_token(j + 2, "name") {
+                        add quote to unfolded
+                        put_token(field.name)
+                        add quote to unfolded
+                        put_words(tokens.j.line)
+                        j = j + 2
+                    }
+                    when is_name_token(j) and same_word(j, word) and not is_after and is_token(j + 1, ".") and is_token(j + 2, "kind") {
+                        fd_put_copy(field.kind, tokens.j.line)
+                        j = j + 2
+                    }
+                    when is_name_token(j) and same_word(j, word) { fd_put_copy(field.name, tokens.j.line) }
+                    when number >= 0 and is_name_token(j) and same_word(j, number) {
+                        put_number(place)
+                        put_words(tokens.j.line)
+                    }
+                    otherwise {
+                        when fd_is_loop(j) { fd_more = true }
+                        add tokens.j to later
+                    }
+                }
+                j = j + 1
+            }
+            put("}")
+            add newline to unfolded
+            put_words(line)
+        }
+    }
+    fd.next = closes + 1
+}
+
+def fd_round() {
+    clear later
+    fd_more = false
+    at = 0
+    repeat until at >= count(tokens) or count(bad_shape) > 0 {
+        choose {
+            when fd_is_loop(at) {
+                fd_write_out(at)
+                at = fd.next
+            }
+            otherwise {
+                add tokens.at to later
+                at = at + 1
+            }
+        }
+    }
+    when count(bad_shape) == 0 {
+        clear tokens
+        in order later as one { add one to tokens }
+    }
+}
+
+def fd_is_type_call(int k) -> bool {
+    good = is_token(k, "int") or is_token(k, "float") or is_token(k, "double") or is_token(k, "int64") or is_token(k, "byte")
+    when good { good = tokens.k.kind == kind_name and is_token(k + 1, "(") }
+    when good and k > 0 { good = not is_token(k - 1, ".") }
+    return good
+}
+
+// int(x) in a function is as_int(x)
+def fd_types() {
+    clear later
+    deep = 0
+    in_def = false
+    count k below count(tokens) {
+        when deep == 0 and is_token(k, "def") and tokens.k.kind == kind_keyword { in_def = true }
+        when is_token(k, "{") { deep = deep + 1 }
+        when is_token(k, "}") {
+            deep = deep - 1
+            when deep == 0 { in_def = false }
+        }
+        choose {
+            when in_def and deep > 0 and fd_is_type_call(k) {
+                put("as_")
+                put_token(k)
+                put_words(tokens.k.line)
+            }
+            otherwise { add tokens.k to later }
+        }
+    }
+    clear tokens
+    in order later as one { add one to tokens }
+}
+
+def add_fields() {
+    when now.state != failed and count(bad_shape) == 0 {
+        state = now.state
+        is_any = false
+        in order tokens as one at k where one.kind == kind_name and not is_any { when is_token(k, "field") or fd_is_type_call(k) { is_any = true } }
+        when is_any {
+            clear unfolded
+            rounds = 0
+            fd_more = true
+            repeat until not fd_more or rounds > gv_rounds or count(bad_shape) > 0 {
+                fd_round()
+                rounds = rounds + 1
+            }
+            when count(bad_shape) == 0 { fd_types() }
+        }
+        now.state = state
+    }
+}

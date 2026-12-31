@@ -1,4 +1,6 @@
-"""./plexi test lab     examples/lab: 256 carts learn to keep a pole up, with a network (policy gradient, the slope by the compiler) and without (cross-entropy)"""
+"""./plexi test lab     examples/lab: 4096 carts learn to keep a pole up, with a network (policy gradient, the slope by the compiler) and without (cross-entropy),
+and 4096 cars learn to stay in their lane with the same network. The worlds are those of packages/worlds, that examples/pole plays"""
+import re
 import subprocess
 import tempfile
 import unittest
@@ -23,6 +25,11 @@ def seconds(said, name):
     return float(next(word for word in line.split() if "." in word))
 
 
+def learned_after(said, name):
+    line = next(line for line in said.split("\n") if line.startswith(name))
+    return int(re.search(r"all up after round (\d+)", line).group(1))
+
+
 def rounds(said, after):
     lines = said.split("\n")
     at = next(i for i, line in enumerate(lines) if line.startswith(after))
@@ -36,15 +43,24 @@ def rounds(said, after):
 
 class Lab(unittest.TestCase):
     def test_learns_to_balance(self):
+        """A seeded run that has to get better: from poles that fall at once to all 4096 up for 20 seconds, and the same for the cars"""
         said, wrong = run(read_files(LAB), LAB, ["-fsanitize=address,undefined"])
         self.assertEqual(wrong, "")
-        self.assertEqual(seconds(said, "by hand"), 20)                  # the controller of examples/pole keeps all 256 up for 20 seconds
+        self.assertEqual(seconds(said, "by hand"), 20)                  # the controller of examples/pole keeps all 4096 up for 20 seconds
         learned = rounds(said, "policy,")
-        self.assertLess(learned[0], 5)                                  # after 5 rounds it still falls within seconds
-        self.assertEqual(seconds(said, "policy "), 20)                  # and after 60 none falls
-        tried = rounds(said, "evolve,")
+        self.assertLess(learned[0], 1)                                  # before it learned, every pole falls within a second
+        self.assertLess(learned[1], 5)                                  # and after 5 rounds still within seconds
+        self.assertEqual(seconds(said, "policy "), 20)                  # then none falls any more
+        self.assertLessEqual(learned_after(said, "policy "), 30)
+        playing = [line for line in said.split("\n") if line.endswith("degrees") or line.endswith("fell")]
+        self.assertEqual(len(playing), 40)                              # the network plays one cart for 20 seconds, and is shoved twice
+        self.assertFalse(any("fell" in line for line in playing))
         self.assertEqual(seconds(said, "evolve "), 20)
-        self.assertEqual(tried[-1], 20)
+        self.assertEqual(rounds(said, "evolve,")[-1], 20)
+        on_road = rounds(said, "road,")
+        self.assertLess(on_road[0], 1)
+        self.assertEqual(seconds(said, "road "), 20)
+        self.assertLessEqual(learned_after(said, "road "), 30)
 
     def test_the_same_every_time(self):
         """Luck has a key, so two runs are the same to the last digit. And on one core the same as on all"""

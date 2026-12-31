@@ -1447,6 +1447,113 @@ for name in ("chance", "stats", "numbers", "waves", "space"):
 
 
 # Sine, e to the power and the rest, written in Plexi itself (packages/maths): the same bits in every machine. Far away sines too (Payne and Hanek)
+# A conv net in small: a convolution that cuts off below 0, pooling that takes the biggest of four, a dense layer, and cross entropy through maths.exp and
+# maths.log (which also have a double version). The blame of every weight, and the same from two sides: mistake with the weight a bit more, and a bit less
+CONV = {"main": """use maths
+layout weight { float is
+ float matters }
+layout cell { float v }
+memory {
+    seen = 72 float
+    name = 2 int
+    conv = 64 cell
+    pool = 16 cell
+    logits = 6 cell
+    losses = 2 float
+    w1 = 20 weight
+    w2 = 27 weight
+    mistake = float
+    out = room for 4000 byte
+}
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def think() {
+    each conv as me at i {
+        k = i / 32
+        f = rest(i / 16, 2)
+        y = rest(i / 4, 4)
+        x = rest(i, 4)
+        b = f * 10 + 9
+        total = w1.b.is
+        count dy below 3 {
+            count dx below 3 {
+                a = k * 36 + (y + dy) * 6 + x + dx
+                w = f * 10 + dy * 3 + dx
+                total = total + seen.a * w1.w.is
+            }
+        }
+        when total < 0 { total = 0 }
+        v = total
+    }
+    each pool as me at i {
+        k = i / 8
+        f = rest(i / 4, 2)
+        y = rest(i / 2, 2)
+        x = rest(i, 2)
+        a = ((k * 2 + f) * 4 + y * 2) * 4 + x * 2
+        b = a + 1
+        c = a + 4
+        d = c + 1
+        m = conv.a.v
+        when conv.b.v > m { m = conv.b.v }
+        when conv.c.v > m { m = conv.c.v }
+        when conv.d.v > m { m = conv.d.v }
+        v = m
+    }
+    each logits as me at i {
+        k = i / 3
+        c = rest(i, 3)
+        b = c * 9 + 8
+        total = w2.b.is
+        count j below 8 {
+            a = k * 8 + j
+            w = c * 9 + j
+            total = total + pool.a.v * w2.w.is
+        }
+        v = total
+    }
+    each losses as me at k {
+        first = k * 3
+        top = logits.first.v
+        total = 0.0
+        count c below 3 {
+            a = first + c
+            total = total + maths.exp(logits.a.v - top)
+        }
+        right = first + name.k
+        me = maths.log(total) + top - logits.right.v
+    }
+    total = 0.0
+    in order losses as it { total = total + it }
+    mistake = total / 2
+}
+def nudge(int k, float by) {
+    j = k - 20
+    when k < 20 { w1.k.is = w1.k.is + by }
+    when k >= 20 { w2.j.is = w2.j.is + by }
+    think()
+}
+def start() {
+    each seen as x at i { x = luck(i, 5) - 0.3 }
+    name.0 = 2
+    name.1 = 0
+    each w1 as me at i { is = (luck(i, 16) - 0.4) * 0.8 }
+    each w2 as me at i { is = (luck(i, 7) - 0.5) * 0.9 }
+    w1.matters = mistake'w1.is after think()
+    w2.matters = mistake'w2.is after think()
+    number(as_bits(mistake))
+    in order w1 as it { number(as_bits(it.matters)) }
+    in order w2 as it { number(as_bits(it.matters)) }
+    count k below 47 {
+        nudge(k, 0.001)
+        more = mistake
+        nudge(k, -0.002)
+        less = mistake
+        nudge(k, 0.001)
+        number(as_bits((more - less) / 0.002))
+    }
+    save out to "out" otherwise { stop "no" }
+}""", "maths": (selfhost.HERE / "packages/maths/maths.plexi").read_text()}
+
 FUNCTIONS = {"main": """use maths
 memory { out = room for 40000 byte }
 def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
@@ -1851,6 +1958,27 @@ def start() {
 """
 
 
+CHART_MORE = """use chart
+memory {
+    table = 25 int
+    tall = 7 float
+    low = 7 float
+}
+def start() {
+    each table as n at i { n = rest(i * 13, 17) * (1 + 40 * as_int(rest(i, 6) == 0)) }
+    each tall as x at i { x = as_float(i) * 0.15 }
+    each low as x at i { x = 0.9 - as_float(rest(i * 3, 7)) * 0.2 }
+    chart.begin("Columns", "kind", "0 to 1")
+    chart.columns("tall", tall)
+    chart.columns("low", low)
+    chart.keep("columns")
+    chart.begin("What was guessed", "guessed", "was")
+    chart.squares(table, 5)
+    chart.keep("squares")
+}
+"""
+
+
 LETTERS = """
 table greek of byte {
     "αβγ"
@@ -1973,6 +2101,7 @@ memory {
     got   = 3000 int
     pics  = room for 600 byte
     seen  = 600 float
+    tilted = 600 float
     words = room for 200 byte
     all   = room for 40000 byte
 }
@@ -1988,6 +2117,7 @@ def start() {
     learn = data.share(3000, 0, 2500, 9)
     each got as r at i { r = data.batch_row(learn, i / 100, 100, rest(i, 100)) }
     each seen as x at i { x = data.moved(pics, 1, rest(i, 300), 10, 10, 3, data.jiggle(i, 2, 2, 0), -1, data.coin(i, 2)) }
+    each tilted as x at i { x = data.turned(pics, 1, rest(i, 300), 10, 10, 3, data.tilt(i, 2, 15), data.jiggle(i, 2, 2, 0), 1) }
     add "{a: 1}" to words
     add carriage_return to words
     add newline to words
@@ -1996,6 +2126,7 @@ def start() {
     data.find_lines(words)
     in order got as r { bytes_of(r) }
     in order seen as x { bytes_of(as_int(x * 10000)) }
+    in order tilted as x { bytes_of(as_int(x * 10000000)) }
     in order data.lines as it {
         bytes_of(it.from)
         bytes_of(it.long)
@@ -2148,6 +2279,17 @@ class SelfHost(unittest.TestCase):
     def test_maths(self):
         """waves, the poles of system (with doubles inside), stats, judge and Hamilton's slopes: the same to the last bit everywhere. run.plexi has no doubles yet"""
         self.everywhere(MATHS, ("Python", "vm.c", "C", "all cores", "wasm"))
+
+    def test_a_conv_net(self):
+        """The blame of every weight of a small conv net (max pooling, cross entropy through maths.exp and maths.log): the same bits everywhere, and the same
+        as moving each weight a little and looking at the mistake"""
+        out = self.everywhere(CONV)
+        got = struct.unpack(f"<{len(out) // 4}f", out)
+        self.assertEqual(len(got), 1 + 47 + 47)
+        blames, sides = got[1:48], got[48:]
+        self.assertGreater(max(abs(b) for b in blames), 0.05)
+        for k, (blame, side) in enumerate(zip(blames, sides)):
+            self.assertAlmostEqual(blame, side, delta=2e-3 + 0.02 * abs(side), msg=k)
 
     def test_chance(self):
         """packages/chance and the filters of waves: luck for each row from a seed, how sure, Bayes and walks, the same to the last bit everywhere"""
@@ -2348,10 +2490,19 @@ def start() {
         found = self.everywhere({"main": CHART, "chart": (selfhost.HERE / "packages/chart/chart.plexi").read_text(), "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()})
         self.assertGreater(len(found), 5000)
 
+    def test_squares_and_columns(self):
+        """packages/chart: a confusion matrix as squares, and columns side by side, the same to the last letter"""
+        for keep in ("squares", "columns"):
+            found = self.everywhere({"main": CHART_MORE.replace(f'chart.keep("{keep}")', 'chart.keep("out")'), "chart": (selfhost.HERE / "packages/chart/chart.plexi").read_text(),
+                                     "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()})
+            self.assertTrue(found.startswith(b"<svg"))
+            self.assertEqual(found.count(b"<rect class='sq'"), 25 if keep == "squares" else 0)
+            self.assertEqual(found.count(b"<rect class='bar c"), 0 if keep == "squares" else 14)
+
     def test_data(self):
-        """packages/data: the mixed order, moved pictures and lines are the same everywhere"""
-        found = self.everywhere({"main": DATA, "data": (selfhost.HERE / "packages/data/data.plexi").read_text()})
-        self.assertEqual(len(found), 3 * (3000 + 600 + 4))
+        """packages/data: the mixed order, moved and turned pictures and lines are the same everywhere"""
+        found = self.everywhere({"main": DATA, "data": (selfhost.HERE / "packages/data/data.plexi").read_text(), "maths": (selfhost.HERE / "packages/maths/maths.plexi").read_text()})
+        self.assertEqual(len(found), 3 * (3000 + 600 + 600 + 4))
         rows = [int.from_bytes(found[3 * k:3 * k + 3], "little") for k in range(3000)]
         self.assertEqual(sorted(rows[:2500]), sorted(set(rows[:2500])))
 

@@ -1,0 +1,118 @@
+// Learning round after round, as a course teaches it: how fast to learn at each step, when to stop, and what happened in each round.
+//
+//     teach.begin(3)                                           stop after 3 rounds in which the part to check got no better. Others say: early stopping, patience 3
+//     speed = teach.warm_then_cosine(step, all_steps, 200, 0.002)     up in 200 steps to 0.002, then down to 0 as a cosine (warmup and cosine annealing)
+//     speed = teach.step_down(round, 5, 0.5, 0.002)            0.002, and every 5 rounds half of it (StepLR)
+//     teach.after_round(learn_loss, learn_right, check_loss, check_right)   after each round
+//     teach.is_best                                            this round had the lowest loss to check so far: keep the weights now
+//     teach.is_tired                                           it got no better for so many rounds: stop, and take the kept weights
+//     teach.show(seconds, speed)                               a line for this round on the page, and before the first one what is in the columns
+//     teach.draw("loss.svg", "right.svg")                      both parts, round after round
+//
+// Nothing here knows the network: it is numbers in and numbers out, so any program that learns can use it.
+
+use maths
+use chart
+use page
+
+memory {
+    rounds      = room for 1000 float           // 1, 2, 3: for across in the charts
+    learn_loss  = room for 1000 float
+    learn_right = room for 1000 float
+    check_loss  = room for 1000 float
+    check_right = room for 1000 float
+    patience    = int
+    waited      = int                           // rounds since the best one
+    best_round  = int                           // from 1. 0: none yet
+    best_loss   = float
+    is_best     = bool
+    is_tired    = bool
+}
+
+def begin(int rounds_to_wait) {
+    expects rounds_to_wait >= 1
+    clear rounds
+    clear learn_loss
+    clear learn_right
+    clear check_loss
+    clear check_right
+    patience = rounds_to_wait
+    waited = 0
+    best_round = 0
+    best_loss = 0
+    is_best = false
+    is_tired = false
+}
+
+// Up in a straight line for `warm` steps, then down to 0 along half a cosine, at step `all` - 1
+def warm_then_cosine(int step, int all, int warm, float top) -> float {
+    out = top
+    choose {
+        when step < warm { out = top * as_float(step + 1) / as_float(warm) }
+        when step >= all { out = 0 }
+        otherwise { out = top * 0.5 * (1 + maths.cos(3.1415927 * as_float(step - warm) / as_float(all - warm))) }
+    }
+    return out
+}
+
+// top, and after every `every` rounds so much of it again: 0.5 is half
+def step_down(int round, int every, float times, float top) -> float {
+    out = top
+    count k below round / every { out = out * times }
+    return out
+}
+
+// What happened in this round. right is from 0 to 1
+def after_round(float loss, float right, float loss_to_check, float right_to_check) {
+    when count(rounds) == 1000 { stop "teach can keep 1000 rounds" }
+    add as_float(count(rounds) + 1) to rounds
+    add loss to learn_loss
+    add right to learn_right
+    add loss_to_check to check_loss
+    add right_to_check to check_right
+    is_best = best_round == 0 or loss_to_check < best_loss
+    choose {
+        when is_best {
+            best_round = count(rounds)
+            best_loss = loss_to_check
+            waited = 0
+        }
+        otherwise { waited = waited + 1 }
+    }
+    is_tired = waited >= patience
+}
+
+//  round    loss   right    loss   right  seconds     speed
+//      1  0.4738  0.8491  0.0961  0.9730     14.7   0.00199  best so far
+def show(float seconds, float speed) {
+    when count(rounds) == 0 { stop "show comes after after_round" }
+    last = count(rounds) - 1
+    when last == 0 {
+        page.words("        learned from    checked")
+        page.next()
+        page.words("round    loss   right    loss   right  seconds     speed")
+        page.next()
+    }
+    page.whole(count(rounds), 5)
+    page.number(learn_loss.last, 4, 13)
+    page.number(learn_right.last, 4, 21)
+    page.number(check_loss.last, 4, 29)
+    page.number(check_right.last, 4, 37)
+    page.number(seconds, 1, 46)
+    page.number(speed, 5, 56)
+    when is_best { page.words("  best so far") }
+    page.next()
+    page.show()
+}
+
+def draw(text loss_file, text right_file) {
+    when count(rounds) == 0 { stop "there are no rounds to draw yet" }
+    chart.begin("Loss in each round", "round", "loss")
+    chart.line("learned from", rounds, learn_loss)
+    chart.line("checked", rounds, check_loss)
+    chart.keep(loss_file)
+    chart.begin("Right in each round", "round", "right (0 to 1)")
+    chart.line("learned from", rounds, learn_right)
+    chart.line("checked", rounds, check_right)
+    chart.keep(right_file)
+}

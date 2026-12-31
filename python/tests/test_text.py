@@ -104,6 +104,10 @@ def make_letters() {
     texts.add_letter(233)
     texts.add_letter(128512)
 }
+def make_plain() {
+    texts.clear_made()
+    texts.add_plain(book, 0, count(book))
+}
 def made_byte(int k) -> int { return as_int(texts.made.k) }
 def made() -> int { return count(texts.made) }
 
@@ -215,6 +219,18 @@ class Text(Base):
         self.assertEqual(wrong, 0)
         self.assertEqual([kind(-1), kind(0x110000), up(-5), low(0x200000)], [0, 0, -5, 0x200000])
         self.assertEqual([up(ord(x)) for x in "aéßǆω"], [ord(x) for x in "AÉßǄΩ"])
+
+    def test_without_accents(self):
+        """Every letter of Unicode without its accents, as NFD without the marks Mn: what BERT does to small letters"""
+        size, one = self.f("texts_plain_size"), self.f("texts_plain_of", args=(ctypes.c_int32, ctypes.c_int32))
+        wrong = 0
+        for c in range(0x110000):
+            right = [ord(x) for x in unicodedata.normalize("NFD", chr(c)) if unicodedata.category(x) != "Mn"]
+            wrong += [one(c, n) for n in range(size(c))] != right
+        self.assertEqual(wrong, 0)
+        self.book("Ça va? Ǖ, 한국, Ωμέγα, e\u0301 ok".encode() + b"\xff")
+        self.c.s_make_plain()
+        self.assertEqual(self.made(), "Ca va? U, \u1112\u1161\u11ab\u1100\u116e\u11a8, Ωμεγα, e ok".encode() + b"\xff")
 
     def test_letters_in_utf8(self):
         luck = random.Random(1)

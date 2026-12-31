@@ -1,0 +1,212 @@
+// From text to the numbers that the model knows, as BERT does it (WordPiece). The model knows 30,522 pieces of words, one on each line of vocab.txt,
+// and the line is the number. A piece that goes on a word begins with ##: "playing" is "play" and "##ing".
+//
+// First the text is cut into words: at spaces, and every sign (. , ( and the others) and every Chinese letter is a word by itself. All small, and without accents:
+// "Ça va?" is "ca", "va" and "?". Then each word is cut into pieces, from the front: the longest piece that is known, then again the longest that goes on it,
+// up to the end. If some part is not known, the whole word is [UNK]. A text begins with [CLS] and ends with [SEP], and is at most 256 long, as the model learned it.
+
+use texts
+
+constant slots   = 131072
+constant longest = 256                      // pieces in one text, with [CLS] and [SEP]
+
+layout word_piece {
+    int from
+    int long
+}
+
+memory {
+    vocab   = room for 1000000 byte         // vocab.txt as it is
+    letters = room for 1000000 byte         // of all pieces, behind each other
+    pieces  = room for 40000 word_piece     // by number
+    slot    = 131072 int                    // where a piece is, by what its letters add up to. -1: nobody
+    unknown = int                           // [UNK], [CLS], [SEP]
+    first   = int
+    last    = int
+
+    word    = room for 4000 byte            // the word that is cut now: small, without accents
+    ids     = room for 4000000 int          // what came out, behind each other
+    started = int                           // where the text that is cut now began in ids
+}
+
+def step(int n, int b) -> int {
+    m = both_bits((n * 31 + b) * 40503, 1073741823)
+    return different_bits(m, shifted(m, -13))
+}
+
+// "##" first, when it goes on a word
+def sum_of(many byte all, int from, int long, bool follows) -> int {
+    n = 7
+    when follows { n = step(step(n, 35), 35) }
+    count k below long { n = step(n, as_int(all.(from + k))) }
+    return rest(n, slots)
+}
+
+def is_equal(many byte all, int from, int long, bool follows, word_piece it) -> bool {
+    good = false
+    choose {
+        when follows { good = it.long == long + 2 and letters.(it.from) == "#" and letters.(it.from + 1) == "#" }
+        otherwise { good = it.long == long }
+    }
+    skip = it.from + it.long - long
+    k = 0
+    repeat until not good or k >= long {
+        i = from + k
+        j = skip + k
+        good = all.i == letters.j
+        k = k + 1
+    }
+    return good
+}
+
+// Which piece is this? -1: none
+def number_of(many byte all, int from, int long, bool follows) -> int {
+    s = sum_of(all, from, long, follows)
+    found = -1
+    repeat until found >= 0 or slot.s < 0 {
+        n = slot.s
+        when is_equal(all, from, long, follows, pieces.n) { found = n }
+        s = rest(s + 1, slots)
+    }
+    return found
+}
+
+def remember(int number, int begin) {
+    add word_piece(begin, count(letters) - begin) to pieces
+    follows = count(letters) - begin > 2 and letters.begin == "#" and letters.(begin + 1) == "#"
+    skip = 0
+    when follows { skip = 2 }
+    s = sum_of(letters, begin + skip, count(letters) - begin - skip, follows)
+    repeat until slot.s < 0 { s = rest(s + 1, slots) }
+    slot.s = number
+}
+
+def special(text name) -> int {
+    found = -1
+    in order pieces as it at n { when it.long == count(name) { when part(letters, it.from, it.long) == name { found = n } } }
+    when found < 0 { stop "this vocab.txt does not have [UNK], [CLS] and [SEP]" }
+    return found
+}
+
+def learn() {
+    load vocab from "model/vocab.txt" otherwise { stop "there is no model yet. First: sh examples/search/get.sh" }
+    each slot as s { s = -1 }
+    clear pieces
+    clear letters
+    texts.split_lines(vocab, 0, count(vocab))
+    in order texts.cuts as it at k {
+        when it.long > 0 or k == 0 {
+            begin = count(letters)
+            add part(vocab, it.from, it.long) to letters
+            remember(count(pieces), begin)
+        }
+    }
+    unknown = special("[UNK]")
+    first = special("[CLS]")
+    last = special("[SEP]")
+}
+
+// ---------------------------------------------------------------- what kind of letter, as BERT sees it
+
+def is_chinese(int c) -> bool {
+    return c >= 19968 and c <= 40959 or c >= 13312 and c <= 19903 or c >= 131072 and c <= 173791 or c >= 173824 and c <= 177983 or
+        c >= 177984 and c <= 178207 or c >= 178208 and c <= 183983 or c >= 63744 and c <= 64255 or c >= 194560 and c <= 195103
+}
+
+// Signs that cut: all of ASCII that is no letter, digit or space, and what Unicode calls punctuation
+def is_sign(int c) -> bool {
+    return c >= 33 and c <= 47 or c >= 58 and c <= 64 or c >= 91 and c <= 96 or c >= 123 and c <= 126 or c >= 128 and texts.kind_of(c) == texts.kind_sign
+}
+
+// Space, tab, the line ends and the spaces of Unicode. The other codes below 32 that are a space for texts are left out instead
+def is_space(int c) -> bool { return c == 32 or c == 9 or c == 10 or c == 13 or c >= 128 and texts.kind_of(c) == texts.kind_white }
+
+// Left out, as if they were not there: what is not a letter in UTF-8, the codes below 32 and from 127 to 159 (but tab and the line ends), and all
+// that is no letter, mark, number, space, sign or symbol: codes that only say how to show text (Cf, like the soft hyphen), letters of your own (Co)
+// and numbers that are no letter yet (Cn). As the tokenizers of Hugging Face do it; the BertTokenizer of Python leaves the last two in
+def is_left_out(int c) -> bool {
+    return c <= 0 or c == 65533 or c < 32 and c != 9 and c != 10 and c != 13 or c >= 127 and c <= 159 or c >= 128 and texts.kind_of(c) == texts.kind_other
+}
+
+// ---------------------------------------------------------------- cutting
+
+def piece(int n) {
+    when count(ids) - started < longest - 1 { add n to ids }
+}
+
+// The word is done: its pieces go to ids
+def end_word() {
+    long = count(word)
+    when long > 0 {
+        choose {
+            when texts.letters_in(word, 0, long) > 100 { piece(unknown) }
+            otherwise {
+                before = count(ids)
+                start = 0
+                good = true
+                repeat until start >= long or not good {
+                    end = long
+                    found = -1
+                    repeat until found >= 0 or end <= start {
+                        found = number_of(word, start, end - start, start > 0)
+                        when found < 0 { end = texts.before_letter(word, start, end) }
+                    }
+                    choose {
+                        when found < 0 { good = false }
+                        otherwise {
+                            piece(found)
+                            start = end
+                        }
+                    }
+                }
+                when not good {
+                    repeat until count(ids) <= before { take last of ids as gone { } }
+                    piece(unknown)
+                }
+            }
+        }
+        clear word
+    }
+}
+
+def add_letter(int c) { count k below texts.size_of_letter(c) { add texts.byte_of_letter(c, k) to word } }
+
+def one_word(int c) {
+    end_word()
+    add_letter(c)
+    end_word()
+}
+
+// One letter of the text: without accents it can be more than one, and those are made small, one by one, and can be signs again
+def take_letter(int c) {
+    count n below texts.plain_size(c) {
+        p = texts.lower_of(texts.plain_of(c, n))
+        choose {
+            when is_sign(p) { one_word(p) }
+            otherwise { add_letter(p) }
+        }
+    }
+}
+
+def clear_ids() { clear ids }
+
+// [CLS], the pieces of this text, and [SEP], behind what is in ids already
+def cut(many byte all, int from, int long) {
+    started = count(ids)
+    clear word
+    add first to ids
+    at = from
+    end = from + long
+    repeat until at >= end {
+        c = texts.letter_at(all, at, end)
+        choose {
+            when is_left_out(c) { }
+            when is_space(c) { end_word() }
+            when is_chinese(c) { one_word(c) }
+            otherwise { take_letter(c) }
+        }
+        at = texts.after_letter(all, at, end)
+    }
+    end_word()
+    add last to ids
+}

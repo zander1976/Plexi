@@ -1,32 +1,36 @@
-// A lab where something learns by playing. Here: keep a pole up on a cart. 256 carts learn at once, and nobody tells them how.
+// A lab where something learns by playing. Here: keep a pole up on a cart. 4096 carts learn at once, and nobody tells them how.
 //
 //     ./plexi run examples/lab
 //
-//   world    the carts and the poles: what they see, what a step gives, and the step itself (for 0.02 s, with Runge-Kutta)
-//   policy   a network learns, with the slope that the compiler writes (policy gradient)
-//   evolve   256 tries, and the best say where to try next (no slopes)
+//   world    the carts and the poles of examples/pole, the game (packages/worlds): what they see, what a step gives, and the step for 0.02 s
+//   policy   a network learns, with the slope that the compiler writes (policy gradient, REINFORCE with a baseline)
+//   evolve   4096 tries, and the best say where to try next (no slopes)
 //   hand     the controller of examples/pole, that a person wrote. The yardstick
+//   road     a second world: 4096 cars on a road that bends. The same network and the same lines learn to keep them in their lane
 //
-// A test: the same 256 carts for 20 seconds, without luck. How long do the poles stay up, on average? The picture of that is in learned.svg.
-// Another world, a rope or a car, would need the same three things in world.plexi: seen, scores and step.
+// A test: 4096 other carts for 20 seconds, without luck. How long do the poles stay up, on average? The picture of that is in learned.svg.
+// At the end the network plays one cart for 20 seconds, and somebody shoves it twice. That is drawn with letters.
 
-use space
-use numbers
 use page
 use chart
 
 constant test_ticks = 1000                  // 20 seconds
 constant test_round = 99999                 // carts that no learner learned with
-constant rounds_of_policy = 60
-constant rounds_of_evolve = 30
+constant rounds_most = 80
+constant rounds_of_evolve = 20
+constant seed = 1                          // of the first weights
+constant columns = 49                       // the rail, from fence to fence
 
 memory {
     up_for   = float                        // seconds, after a test
     busy     = int                          // milliseconds of learning, without the tests
-    at_round = room for 100 float
-    learned  = room for 100 float
-    at_try   = room for 100 float
-    tried    = room for 100 float
+    learned_at = int                        // the first round after which all of them stayed up
+    at_round = room for 200 float
+    learned  = room for 200 float
+    at_try   = room for 200 float
+    tried    = room for 200 float
+    at_road  = room for 200 float
+    on_road  = room for 200 float
 }
 
 def test_hand() {
@@ -41,7 +45,7 @@ def test_hand() {
 def test_policy() {
     world.begin(test_round)
     count t below test_ticks {
-        policy.act(t, false)
+        policy.act(world.seen, t, false)
         world.step(policy.now.push)
     }
     up_for = world.mean_lived()
@@ -56,27 +60,33 @@ def test_evolve() {
     up_for = world.mean_lived()
 }
 
+// A round: every cart plays 5 seconds with luck, and then the network learns from all 1,024,000 steps at once
 def learn_policy() {
-    policy.forget()
+    policy.forget(seed)
     test_policy()
     add 0.0 to at_round
     add up_for to learned
+    say_round(0, up_for)
     busy = 0
+    learned_at = 0
     begun = page.milliseconds()
-    count round from 1 to rounds_of_policy {
-        world.begin(round)
-        count t below policy.ticks {
-            policy.act(t, true)
-            world.step(policy.now.push)
-            policy.after(t)
+    count round from 1 to rounds_most {
+        when learned_at == 0 {
+            world.begin(round)
+            count t below policy.ticks {
+                policy.act(world.seen, t, true)
+                world.step(policy.now.push)
+                policy.after(world.rewards, t)
+            }
+            policy.learn()
+            busy = busy + page.milliseconds() - begun
+            test_policy()
+            begun = page.milliseconds()
+            add as_float(round) to at_round
+            add up_for to learned
+            when up_for > 19.999 { learned_at = round }
+            when rest(round, 5) == 0 or learned_at > 0 { say_round(round, up_for) }
         }
-        policy.learn()
-        busy = busy + page.milliseconds() - begun
-        test_policy()
-        begun = page.milliseconds()
-        add as_float(round) to at_round
-        add up_for to learned
-        when rest(round, 5) == 0 { say_round(round, up_for) }
     }
 }
 
@@ -86,6 +96,7 @@ def learn_evolve() {
     add 0.0 to at_try
     add up_for to tried
     busy = 0
+    learned_at = 0
     begun = page.milliseconds()
     count round from 1 to rounds_of_evolve {
         world.begin(round)
@@ -99,7 +110,47 @@ def learn_evolve() {
         begun = page.milliseconds()
         add as_float(round) to at_try
         add up_for to tried
+        when up_for > 19.999 and learned_at == 0 { learned_at = round }
         when rest(round, 5) == 0 { say_round(round, up_for) }
+    }
+}
+
+def test_road() {
+    road.begin(test_round)
+    count t below test_ticks {
+        policy.act(road.seen, t, false)
+        road.step(policy.now.push)
+    }
+    up_for = road.mean_lived()
+}
+
+// The same as learn_policy, in the other world
+def learn_road() {
+    policy.forget(seed)
+    test_road()
+    add 0.0 to at_road
+    add up_for to on_road
+    say_round(0, up_for)
+    busy = 0
+    learned_at = 0
+    begun = page.milliseconds()
+    count round from 1 to rounds_most {
+        when learned_at == 0 {
+            road.begin(round)
+            count t below policy.ticks {
+                policy.act(road.seen, t, true)
+                road.step(policy.now.push)
+                policy.after(road.rewards, t)
+            }
+            policy.learn()
+            busy = busy + page.milliseconds() - begun
+            test_road()
+            begun = page.milliseconds()
+            add as_float(round) to at_road
+            add up_for to on_road
+            when up_for > 19.999 { learned_at = round }
+            when rest(round, 5) == 0 or learned_at > 0 { say_round(round, up_for) }
+        }
     }
 }
 
@@ -110,30 +161,77 @@ def say_round(int round, float seconds) {
     page.next()
 }
 
+def say_learned(text name) {
+    page.words(name)
+    page.number(up_for, 2, 24)
+    page.whole(busy, 36)
+    page.words(" ms")
+    when learned_at > 0 {
+        page.words(", all up after round ")
+        page.whole(learned_at, 0)
+    }
+    page.next()
+}
+
+// The network plays one cart, and at 5 and 12 seconds somebody shoves it. Each line is half a second: the rail, the cart and where the pole points
+def show_playing() {
+    page.words("the network plays a cart for 20 seconds, and it is shoved at 5 and 12 s")
+    page.next()
+    world.begin(test_round)
+    count t below test_ticks {
+        world.push_all(0)
+        when t >= 250 and t < 255 or t >= 600 and t < 605 { world.push_all(10) }
+        policy.act(world.seen, t, false)
+        world.step(policy.now.push)
+        when rest(t, 25) == 0 { draw_cart(t) }
+    }
+}
+
+def draw_cart(int t) {
+    c = world.all.0
+    page.number(as_float(t) * world.tick, 1, 5)
+    page.words(" s  |")
+    at = as_int((c.place / world.fence + 1) * 0.5 * as_float(columns - 1) + 0.5)
+    count k below columns {
+        choose {
+            when k == at and c.lean > 0.03 { page.words("/") }
+            when k == at and c.lean < -0.03 { page.words("\") }
+            when k == at { page.words("|") }
+            otherwise { page.words(" ") }
+        }
+    }
+    page.words("|  leans")
+    page.number(c.lean * 57.29578, 1, 76)
+    page.words(" degrees")
+    when not c.up { page.words(", fell") }
+    page.next()
+}
+
 def start() {
     test_hand()
     page.words("by hand")
     page.number(up_for, 2, 24)
     page.next()
-    page.words("policy, seconds up out of 20")
-    page.next()
-    learn_policy()
-    page.words("policy")
-    page.number(up_for, 2, 24)
-    page.whole(busy, 36)
-    page.words(" ms")
-    page.next()
-    page.words("evolve, seconds up out of 20")
-    page.next()
-    learn_evolve()
-    page.words("evolve")
-    page.number(up_for, 2, 24)
-    page.whole(busy, 36)
-    page.words(" ms")
+    page.words("policy, seconds up out of 20, 4096 carts")
     page.next()
     page.show()
-    chart.begin("Keeping a pole up, learned by playing", "rounds of 10 seconds, 256 carts at once", "seconds up, out of 20")
-    chart.line("network (policy gradient)", at_round, learned)
-    chart.line("256 tries (cross-entropy)", at_try, tried)
+    learn_policy()
+    say_learned("policy")
+    show_playing()
+    page.words("evolve, seconds up out of 20")
+    page.next()
+    page.show()
+    learn_evolve()
+    say_learned("evolve")
+    page.words("road, seconds in the lane out of 20, 4096 cars")
+    page.next()
+    page.show()
+    learn_road()
+    say_learned("road")
+    page.show()
+    chart.begin("Learned by playing: 4096 copies of a world at once", "rounds of 5 seconds", "seconds up, of 20")
+    chart.line("pole, network", at_round, learned)
+    chart.line("pole, no slopes", at_try, tried)
+    chart.line("car, network", at_road, on_road)
     chart.keep("learned.svg")
 }

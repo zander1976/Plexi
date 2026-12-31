@@ -1,0 +1,67 @@
+// A second world to learn in: 4096 cars on a road that bends (packages/worlds), each somewhere else on it. They have to stay in their lane.
+// For a learner it looks the same as the pole on the cart: 4 numbers that each car sees, what a step gives (rewards), and a push for each car.
+// A push to the right steers to the right. It is over when a car is more than 1.8 m from the middle of its lane.
+
+use worlds
+use chance
+
+constant cars   = 4096
+constant senses = 4
+constant tick   = 0.02
+constant lane   = 1.0                       // meters from the middle to where it is over
+constant ahead  = 15.0                      // meters: what bend is coming, a second from now
+constant steer_of_push = 0.02               // radians for 1 newton of a push: 10 is 0.2
+
+memory {
+    all     = 4096 road_car, packed by field
+    seen    = 16384 float
+    rewards = 4096 float
+}
+
+def begin(int round) {
+    each all as it at i {
+        who = chance.stream(round, i)
+        along = luck(who, 0) * 5000
+        side = (luck(who, 1) - 0.5) * 1.0
+        heading = (luck(who, 2) - 0.5) * 0.1
+        steer = 0
+        wanted = 0
+        up = true
+        lived = 0
+    }
+    each rewards as it { it = 0 }
+    see()
+}
+
+def step(many float told) {
+    each all as it at i { wanted = 0 - told.i * steer_of_push }
+    worlds.car_step(into all, tick)
+    each rewards as it at i {
+        it = 0
+        when all.i.up { it = 1 }
+    }
+    each all as it where it.up {
+        when it.side > lane or it.side < 0 - lane { up = false }
+    }
+    see()
+}
+
+def see() {
+    each seen as x at k {
+        c = k / senses
+        which = rest(k, senses)
+        car = all.c
+        choose {
+            when which == 0 { x = car.side / lane }
+            when which == 1 { x = car.heading / 0.1 }
+            when which == 2 { x = car.steer / 0.2 }
+            otherwise { x = worlds.bend(car.along + ahead) * 30 }
+        }
+    }
+}
+
+def mean_lived() -> float {
+    total = 0.0
+    in order all as it { total = total + it.lived }
+    return total / as_float(cars)
+}

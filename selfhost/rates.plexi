@@ -21,6 +21,7 @@ memory {
 layout rating {
     int  many                               // so many of those in this file
     bool is_own                             // a field without anything before it is one of the item, and now somebody has to say so
+    int  def_at                             // the def we are in: what it was given can be a group, def step(many cart all, float dt)
 }
 
 def rate_begins(int t) -> bool {            // is this the first word of a line?
@@ -42,6 +43,17 @@ def is_timed_each(int at) -> bool {
     good = is_token(at, "each") and is_name_token(at + 1) and rate_begins(at)
     when good { good = time_of(at) >= 0 }
     return good
+}
+
+// The type of a group that the def at def_at was given with this name: the cart of `many cart all`. -1: none
+def given_type(int def_at, int name) -> int {
+    found = -1
+    i = def_at
+    repeat until def_at < 0 or i >= count(tokens) - 3 or is_token(i, ")") {
+        when is_token(i, "many") and is_name_token(i + 1) and is_name_token(i + 2) { when same_word(i + 2, name) { found = i + 1 } }
+        i = i + 1
+    }
+    return found
 }
 
 def end_of_block(int opens) -> int {
@@ -95,6 +107,7 @@ def read_rate_body(int at, int opens, int closes) {
     pick.group = made_at(pick.file, at + 1)
     type = -1
     when pick.group >= 0 { type = many_of(pick.group) + 1 }
+    when pick.group < 0 { type = given_type(rates.def_at, at + 1) }
     is_number = is_smooth(type)
     count k from opens + 1 to closes - 1 {
         line = tokens.k.line
@@ -521,6 +534,7 @@ def read_rates() {
     clear later
     clear rated
     rates.many = 0
+    rates.def_at = -1
     state = now.state
     pick.file = -1
     deep = 0
@@ -534,6 +548,7 @@ def read_rates() {
             pick.file = at + 1
         }
         when at == count(tokens) - 1 { add_rated() }
+        when deep == 0 and is_token(at, "def") { rates.def_at = at }
         choose {
             when is_timed_each(at) {
                 time = time_of(at)
@@ -547,6 +562,7 @@ def read_rates() {
                         find_changing(opens, closes)
                         find_own(at, opens)
                         when is_token(at + 2, "as") { when same_word(at + 1, at + 3) { rates.is_own = false } }         // each heats as heats
+                        when rates.is_own and given_type(rates.def_at, at + 1) >= 0 { bad("this group was given to the function, and its rows cannot pull each other yet. Do it in the file that has the memory", tokens.at.line) }
                         choose {
                             when rates.is_own { write_together(at, time, opens, closes) }
                             otherwise { write_rates(at, time, opens, closes) }

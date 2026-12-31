@@ -1442,7 +1442,6 @@ def far_double(double x, int what) -> double {
     g = (big + 1500) / 15 - 100
     sh = big - 15 * g
     m = a * two_to_double(sh - big)                // whole, below 2^67
-    piece = as_double(32768)
     a4 = as_int(m * two_to_double(-60))
     m = m - as_double(a4) * two_to_double(60)
     a3 = as_int(m * two_to_double(-45))

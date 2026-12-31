@@ -78,7 +78,11 @@ def functions_of(file, tokens, known):
                     break
                 closes += 1
             key = file, str(tokens[at + 1].text)
-            known[key] = Known(tokens, at, opens, closes, params, returns, key in known)
+            smooth = returns in SMOOTH or any(kind in SMOOTH for _, kind, _ in params)
+            if key in known and not smooth:
+                continue                            # log of a double, next to log of a float: only one of them has a slope
+            twice = key in known and (known[key].returns in SMOOTH or any(kind in SMOOTH for _, kind, _ in known[key].params))
+            known[key] = Known(tokens, at, opens, closes, params, returns, twice)
 
 
 def take_slopes(files, look_around, same):

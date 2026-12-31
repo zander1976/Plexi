@@ -13,9 +13,10 @@ from compiler.checker import Checker, Note, find_all
 from compiler.clock import add_clock
 from compiler.c_names import give_c_names
 from compiler.in_files import spell_out
+from compiler.said import said
 from compiler.units import unit_words
 from compiler.lexer import Word, lex, words_of
-from compiler.parser import Parser
+from compiler.parser import parse
 from compiler.picks import pick
 from compiler.together import arrange
 
@@ -109,7 +110,7 @@ def parsed(places, texts, same):
     words = pick(words, same)
     for name in names:
         try:
-            programs[name] = Parser(words[name]).program()
+            programs[name] = parse(words[name])            # with text made of values and sizes, as when it is compiled
         except CompileError as error:
             error.file = name
             raise

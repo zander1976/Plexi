@@ -7,6 +7,15 @@
 //
 //     chart.by_tens(true, true)            1, 10, 100, 1000: for numbers that are very different. First across, then upward. Say it right after begin
 //
+//     chart.begin("Each digit", "digit", "0 to 1")
+//     chart.columns("precision", precision)        bars that stand, side by side: one for each group at 0, 1, 2 and so on
+//     chart.columns("recall", recall)
+//     chart.keep("digits.svg")
+//
+//     chart.begin("What was guessed", "guessed", "was")
+//     chart.squares(judge.table, judge.kinds)      a table of n by n whole numbers, row after row: the more of its line, the darker. Others say: a heat map
+//     chart.keep("confusion.svg")
+//
 //     chart.begin("Beers in each town", "", "")
 //     in order towns as it { chart.bar("Bern", it.beers) }
 //     chart.keep("towns.svg")
@@ -21,6 +30,7 @@ constant most_groups = 8                    // more colors than that nobody can 
 constant is_dots     = 0
 constant is_line     = 1
 constant is_straight = 2
+constant is_columns  = 3
 
 constant left_side = 70.0
 constant right_side = 610.0
@@ -64,6 +74,8 @@ memory {
     groups  = room for 8 chart_set
     places  = room for 200000 chart_spot
     bars    = room for 60 chart_row
+    square_table = room for 10000 int       // n by n
+    square_side = int                       // n
     flat_side = chart_side
     tall_side = chart_side
     first_x = float                         // the smallest number across, and the biggest
@@ -78,6 +90,8 @@ def begin(text name, text below, text beside) {
     clear groups
     clear places
     clear bars
+    clear square_table
+    square_side = 0
     tens_across = false
     tens_upward = false
     title = chart_text(0, count(name))
@@ -113,12 +127,30 @@ def group(text name, int kind, many float xs, many float ys) {
     add name to words
 }
 
+// Bars that stand up, one for each number, at 0, 1, 2... Groups stand side by side. They all begin at 0
+def columns(text name, many float sizes) {
+    when count(groups) == most_groups { stop "a chart can have 8 groups. With more nobody can tell the colors apart" }
+    when count(places) + count(sizes) > 200000 { stop "a chart can have 200000 places" }
+    first = count(places)
+    count i below count(sizes) { add chart_spot(as_float(i), sizes.i) to places }
+    add chart_set(is_columns, chart_text(count(words), count(name)), first, count(sizes), 0, 0) to groups
+    add name to words
+}
+
 // start + slope * x. Only as far as there are numbers: what comes after that is a guess
 def straight(text name, float start, float slope) {
     when tens_across or tens_upward { stop "a straight line is not straight in a chart by tens" }
     when count(groups) == most_groups { stop "a chart can have 8 groups. With more nobody can tell the colors apart" }
     add chart_set(is_straight, chart_text(count(words), count(name)), 0, 0, start, slope) to groups
     add name to words
+}
+
+// A table of whole numbers, n by n, row after row: line r column c is all.(r * n + c). The more a square has of its line, the darker it is
+def squares(many int all, int n) {
+    when n < 1 or n > 100 or count(all) < n * n { stop "squares need a table of n by n, and n from 1 to 100" }
+    clear square_table
+    square_side = n
+    count k below n * n { add all.k to square_table }
 }
 
 def bar(text name, float size) {
@@ -228,10 +260,11 @@ def look_for_sides() {
 }
 
 def keep(text name) {
-    when count(places) == 0 and count(bars) == 0 { stop "there is nothing in this chart yet" }
+    when count(places) == 0 and count(bars) == 0 and square_side == 0 { stop "there is nothing in this chart yet" }
     look_for_sides()
     tall = 400.0
     when count(bars) > 0 { tall = 90 + as_float(count(bars)) * 30 }
+    when square_side > 0 { tall = 640 }
     add "<svg xmlns='http://www.w3.org/2000/svg' width='640' height='" to letters
     number(tall, 0)
     add "' viewBox='0 0 640 " to letters
@@ -243,6 +276,11 @@ def keep(text name) {
     add "</title><rect class='back' width='100%' height='100%'/>" to letters
     label(20, 30, title, "head")
     choose {
+        when square_side > 0 { draw_squares() }
+        when has_columns() {
+            draw_columns()
+            when count(groups) > 1 { draw_names() }
+        }
         when count(bars) > 0 { draw_bars() }
         otherwise {
             draw_sides()
@@ -259,8 +297,8 @@ def keep(text name) {
 def styles() {
     add "<style>.back{fill:#fff}text{fill:#666}.head{fill:#191919;font-size:16px;font-weight:600}.value{fill:#191919}.grid{stroke:#e6e6e6}.g{stroke-width:2;stroke-linejoin:round;stroke-linecap:round}" to letters
     add ".c0{--c:#257de0}.c1{--c:#f47230}.c2{--c:#00b894}.c3{--c:#f2a600}.c4{--c:#ee7fac}.c5{--c:#008a17}.c6{--c:#6a4ce2}.c7{--c:#ec4647}" to letters
-    add ".dot{fill:var(--c);stroke:#fff}.path{fill:none;stroke:var(--c)}.bar{fill:var(--c)}" to letters
-    add "@media(prefers-color-scheme:dark){.back{fill:#191919}text{fill:#9c9c9c}.head,.value{fill:#efefef}.grid{stroke:#333}.dot{stroke:#191919}" to letters
+    add ".dot{fill:var(--c);stroke:#fff}.sq{fill:#257de0}.on{fill:#fff}.path{fill:none;stroke:var(--c)}.bar{fill:var(--c)}" to letters
+    add "@media(prefers-color-scheme:dark){.back{fill:#191919}.sq{fill:#338ced}text{fill:#9c9c9c}.head,.value{fill:#efefef}.grid{stroke:#333}.dot{stroke:#191919}" to letters
     add ".c0{--c:#338ced}.c1{--c:#e76624}.c2{--c:#00a888}.c3{--c:#d28e05}.c4{--c:#e24d8b}.c5{--c:#0aac23}.c6{--c:#9887ef}.c7{--c:#eb6263}}</style>" to letters
 }
 
@@ -281,6 +319,11 @@ def draw_sides() {
         say_side(x, flat_side)
         add "</text>" to letters
     }
+    draw_upward()
+}
+
+// The lines across, with their numbers, and the name of what is across
+def draw_upward() {
     repeat_y = as_int((tall_side.high - tall_side.low) / tall_side.step + 0.5)
     count k from 0 to repeat_y {
         y = tall_side.low + tall_side.step * as_float(k)
@@ -359,6 +402,124 @@ def draw_names() {
         label(x + 20, 62, it.name, "side")
         x = x + as_float(it.name.long) * 7 + 34
     }
+}
+
+def has_columns() -> bool {
+    out = false
+    in order groups as it { when it.kind == is_columns { out = true } }
+    return out
+}
+
+// The numbers upward as always, and across one place for each number, with a bar of each group in it
+def draw_columns() {
+    n = 0
+    groups_many = 0
+    low = 0.0
+    high = 0.0
+    in order groups as it where kind == is_columns {
+        when it.many > n { n = it.many }
+        groups_many = groups_many + 1
+    }
+    in order places as it {
+        when it.y < low { low = it.y }
+        when it.y > high { high = it.y }
+    }
+    tall_side = scale_of(low, high)
+    flat_side = chart_side(-0.5, as_float(n) - 0.5, 1, 0, false)
+    label(20, 62, upward, "side")
+    draw_upward()
+    count k below n {
+        begin_text(x_of(as_float(k)), low_side + 20, "middle")
+        number(as_float(k), 0)
+        add "</text>" to letters
+    }
+    wide = (x_of(1) - x_of(0)) * 0.8 / as_float(groups_many)
+    g = 0
+    in order groups as it at which where kind == is_columns {
+        count k below it.many {
+            p = places.(it.first + k)
+            x = x_of(p.x) - wide * as_float(groups_many) / 2 + wide * as_float(g)
+            top = y_of(p.y)
+            bottom = y_of(0)
+            when top > bottom {
+                top = bottom
+                bottom = y_of(p.y)
+            }
+            add "<rect class='bar " to letters
+            color(which)
+            add "' x='" to letters
+            number(x + 1, 1)
+            add "' y='" to letters
+            number(top, 1)
+            add "' width='" to letters
+            number(wide - 2, 1)
+            add "' height='" to letters
+            number(bottom - top, 1)
+            add "'><title>" to letters
+            number(p.x, 0)
+            add ": " to letters
+            number(p.y, tall_side.digits + 2)
+            add "</title></rect>" to letters
+        }
+        g = g + 1
+    }
+}
+
+// Squares from 90 to 590 across and from 80 to 580 down. The numbers stand in them, and in white where it is dark
+def draw_squares() {
+    n = square_side
+    size = 500 / as_float(n)
+    label(20, 62, upward, "side")
+    count r below n {
+        all = 0
+        count c below n { all = all + square_table.(r * n + c) }
+        begin_text(82, 80 + (as_float(r) + 0.5) * size + 4, "end")
+        number(as_float(r), 0)
+        add "</text>" to letters
+        count c below n {
+            many = square_table.(r * n + c)
+            dark = 0.0
+            when all > 0 { dark = as_float(many) / as_float(all) }
+            x = 90 + as_float(c) * size
+            y = 80 + as_float(r) * size
+            add "<rect class='sq' x='" to letters
+            number(x + 1, 1)
+            add "' y='" to letters
+            number(y + 1, 1)
+            add "' width='" to letters
+            number(size - 2, 1)
+            add "' height='" to letters
+            number(size - 2, 1)
+            add "' fill-opacity='" to letters
+            number(0.04 + dark * 0.96, 3)
+            add "'><title>" to letters
+            number(as_float(r), 0)
+            add ", " to letters
+            number(as_float(c), 0)
+            add ": " to letters
+            number(as_float(many), 0)
+            add "</title></rect>" to letters
+            when n <= 20 {
+                add "<text text-anchor='middle'" to letters
+                when dark > 0.5 { add " class='on'" to letters }
+                add " x='" to letters
+                number(x + size / 2, 1)
+                add "' y='" to letters
+                number(y + size / 2 + 4, 1)
+                add "'>" to letters
+                number(as_float(many), 0)
+                add "</text>" to letters
+            }
+        }
+    }
+    count c below n {
+        begin_text(90 + (as_float(c) + 0.5) * size, 598, "middle")
+        number(as_float(c), 0)
+        add "</text>" to letters
+    }
+    begin_text(340, 622, "middle")
+    say(across)
+    add "</text>" to letters
 }
 
 // They lie on their side, so there is room for a name. All begin at 0, because who begins somewhere else makes a small difference look big

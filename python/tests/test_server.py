@@ -215,7 +215,7 @@ class Asks(unittest.TestCase):
 class Everything(unittest.TestCase):
     def test_every_name_is_known(self):
         """In all that we have. What is left are words of plexi itself, and promises"""
-        fine = set(words.WORDS) | set(words.KINDS) | set(words.BUILT_IN) | {"item", "field", "number", "of", "on", "level", "step", "last"}
+        fine = set(words.WORDS) | set(words.KINDS) | set(words.BUILT_IN) | {"item", "field", "number", "of", "on", "level", "step", "last", "arguments"}
         looked, seen = {}, 0
         for path in OURS:
             known = next((k for k in looked.values() if k.file_of(path) and server.Server.belongs(path, k.places["main"][0])), None) or looked.setdefault(path, names.look(path))

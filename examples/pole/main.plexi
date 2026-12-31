@@ -27,4 +27,7 @@ def listen() {
     when raylib.is_held() and screen.is_in_map(hand) { cart.tune(screen.lean_at(hand.x), screen.going_at(hand.y)) }
 }
 
+// The cart is a world of packages/worlds, and its memory goes into it with `into`. So it does not run together with other files, but here, after each step
+def stepped() { cart.move() }
+
 def draw() { screen.draw() }

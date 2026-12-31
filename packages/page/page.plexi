@@ -42,6 +42,7 @@ def piece(many byte all, int from, int long) {
     count k below long {
         i = from + k
         add all.i to letters
+        when all.i == newline { begins = count(letters) }          // so columns count from the new line
     }
 }
 

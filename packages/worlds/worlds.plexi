@@ -1,0 +1,90 @@
+// Worlds to play in and to learn in. Each is a layout and a step for a whole group of them, so the same lines are a game with one on the screen,
+// a map of a thousand, and a lab where four thousand learn at once. The memory is yours: give it with `into`.
+//
+//     memory { carts = 4096 pole_cart, packed by field }
+//     each carts as it at i { wanted = ... }                       what each one is told, in newton
+//     worlds.pole_step(into carts, shove, 0.02)                    0.02 s for all of them, with Runge-Kutta, on all cores. Those that fell (up is false) stand still
+//
+// A pole on a cart: what a book says, and a motor that needs 0.05 s to do what it is told. Up to you: when it fell, and what happens then.
+// A car on a road: it goes at a speed of its own, the wheels follow the steering, and the road bends. Where it is, is how far it is from the middle.
+
+use space
+
+constant cart_weight = 1.0 kg
+constant pole_weight = 0.2 kg
+constant half   = 0.6 m                     // from the hinge to the middle of the pole
+constant gravity = 9.81 m/s2
+constant late   = 0.05 s                    // that the motor needs to do what it is told
+constant strongest = 25.0 N
+
+layout pole_cart {
+    float place m
+    float speed m/s
+    float lean rad                          // 0 is straight up, and more is to the right
+    float going rad/s                       // how fast that changes
+    float push N                            // what the motor gives now
+    float wanted N                          // what it was told
+    bool  up                                // false: it stands still
+    float lived s                           // while it was up
+}
+
+def between(float x, float low, float high) -> float {
+    when x < low { x = low }
+    when x > high { x = high }
+    return x
+}
+
+def sine(float angle) -> float { return space.sine(space.rest_of(angle / 6.2831853)) }
+def cosine(float angle) -> float { return space.cosine(space.rest_of(angle / 6.2831853)) }
+
+// All carts that are up, dt seconds further. shove is from outside, for all of them: a finger, or the wind
+def pole_step(many pole_cart carts, float shove N, float dt s) {
+    each carts as it where it.up for dt {
+        push' = (between(it.wanted, 0 - strongest, strongest) - it.push) / late
+
+        // what a book says about a cart and a pole
+        s = sine(it.lean)
+        c = cosine(it.lean)
+        both_weights = cart_weight + pole_weight
+        both = (it.push + shove + pole_weight * half * it.going * it.going * s) / both_weights
+        turning = (gravity * s - c * both) / (half * (1.3333333 - pole_weight * c * c / both_weights))
+        lean'  = it.going
+        going' = turning
+        place' = it.speed
+        speed' = both - pole_weight * half * turning * c / both_weights
+        lived' = 1
+    }
+}
+
+
+// A car on a road that bends. It goes at the same speed all the time, and the wheels need 0.2 s to turn as far as they are told.
+// side is how far it is from the middle of its lane, heading is how much it goes against the road. A book calls this a bicycle model, seen from the road.
+
+constant car_speed = 20.0 m/s
+constant wheelbase = 2.5 m
+constant steer_late = 0.2 s
+constant most_steer = 0.4                   // radians, of the wheels
+
+layout road_car {
+    float along m                           // how far on the road
+    float side m                            // from the middle of the lane, more is to the left
+    float heading rad                       // 0 is along the road, more is to the left
+    float steer rad                         // of the wheels now. More is to the left
+    float wanted rad                        // what they were told
+    bool  up                                // false: it stands still
+    float lived s                           // while it was up
+}
+
+// How much the road bends here: 1 / the radius, in 1/m. More is to the left. Two waves, so it is never the same for long
+def bend(float along) -> float { return 0.025 * sine(along / 40) + 0.015 * sine(along / 17 + 2) }
+
+def car_step(many road_car cars, float dt s) {
+    each cars as it where it.up for dt {
+        steer' = (between(it.wanted, 0 - most_steer, most_steer) - it.steer) / steer_late
+        going = car_speed * cosine(it.heading)
+        along' = going
+        side' = car_speed * sine(it.heading)
+        heading' = car_speed * sine(it.steer) / (wheelbase * cosine(it.steer)) - bend(it.along) * going
+        lived' = 1
+    }
+}

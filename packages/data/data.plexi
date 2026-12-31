@@ -13,6 +13,8 @@
 // The files go from disk to memory as they are, without reading them one by one: `look` only reads the part in front, and says how many bytes that is.
 // Only main can look, because it changes memory here. Everything else gives an answer, so it can be used in an `each`.
 
+use maths
+
 constant is_byte  = 1
 constant is_int   = 2                        // 4 bytes, the lowest first
 constant is_float = 3                        // 4 bytes
@@ -244,6 +246,42 @@ def moved(many byte all, int row, int k, int wide, int high, int colors, int dx,
     }
     return out
 }
+// Number k of row `row`, turned by `degrees` around its middle and then moved by dx and dy. Between the dots it takes
+// a bit of the four that are nearest (bilinear), and from outside 0. Others say: RandomAffine. 0 degrees and whole moves give what `moved` gives
+def turned(many byte all, int row, int k, int wide, int high, int colors, float degrees, int dx, int dy) -> float {
+    c = rest(k, colors)
+    angle = degrees * 0.017453292
+    along = maths.cos(angle)
+    side = maths.sin(angle)
+    middle_x = as_float(wide - 1) / 2
+    middle_y = as_float(high - 1) / 2
+    u = as_float(rest(k / colors, wide) - dx) - middle_x
+    v = as_float(k / colors / wide - dy) - middle_y
+    x = along * u - side * v + middle_x            // where this dot was, before it turned
+    y = side * u + along * v + middle_y
+    left = as_int(x)                                // down, also below 0
+    when as_float(left) > x { left = left - 1 }
+    top = as_int(y)
+    when as_float(top) > y { top = top - 1 }
+    fx = x - as_float(left)
+    fy = y - as_float(top)
+    a = dot_of(all, row, left, top, wide, high, colors, c)
+    b = dot_of(all, row, left + 1, top, wide, high, colors, c)
+    d = dot_of(all, row, left, top + 1, wide, high, colors, c)
+    e = dot_of(all, row, left + 1, top + 1, wide, high, colors, c)
+    return (a + (b - a) * fx) + ((d + (e - d) * fx) - (a + (b - a) * fx)) * fy
+}
+def dot_of(many byte all, int row, int x, int y, int wide, int high, int colors, int c) -> float {
+    out = 0.0
+    when x >= 0 and x < wide and y >= 0 and y < high {
+        at = ((row * high + y) * wide + x) * colors + c
+        out = unit(all.at)
+    }
+    return out
+}
+// How far to turn row `row` in round `round`: from -most to most degrees, the same for the same row and round
+def tilt(int row, int round, float most) -> float { return (luck(row, round + 3000017) * 2 - 1) * most }
+
 // How far to move row `row` in round `round`: from -most to most. which is 0 for across and 1 for down
 def jiggle(int row, int round, int most, int which) -> int {
     return as_int(luck(row, round * 2 + which + 1000003) * as_float(2 * most + 1)) - most

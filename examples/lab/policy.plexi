@@ -1,7 +1,8 @@
-// A small network that learns to keep the poles up, from nothing. It only sees world.seen and world.scores, so it would learn in another world too.
+// A small network that learns to keep the poles up, from nothing. It is only given what the copies see and what each step gave them, so it learns
+// in another world too: the car on the road learns with the same lines.
 //
 // For each cart it says how sure it is that pushing right is better (p). The cart does that with luck, so that it tries things. After a round of
-// 10 seconds every step gets a number: how much came after it, of that cart only, the near future counting more (back). Steps that went better than
+// 5 seconds every step gets a number: how much came after it, of that cart only, the near future counting more (back). Steps that went better than
 // the other carts at the same time (weight > 0) should get more likely, worse ones less likely. That is all. Others call it REINFORCE, with a baseline.
 //
 //     mistake   the less likely the good steps are, the bigger. Its slope is what the network has to change:
@@ -12,13 +13,17 @@
 //   - p is written down when the step was done. The mistake only moves through z, and (action - p) * z has the same slope as the log of how likely
 //     that step was. So no log is needed, and the network that learns is the network that acted
 //
-// The network is written twice: in act() for 256 carts that do a step, and in think() for all 128,000 steps of a round. think() cannot call a function
+// The network is written twice: in act() for 4096 copies that do a step, and in think() for all 1,024,000 steps of a round. think() cannot call a function
 // that reads the weights itself yet, see docs/PLAN.md.
+
+use chance
+use numbers
 
 constant looks   = 4                        // what a cart sees: looks
 constant wide    = 16                       // cells in the middle
-constant ticks   = 500                      // steps in a round: 10 seconds
-constant records = 128000                   // world.carts * ticks
+constant copies  = 4096                     // of the world, side by side
+constant ticks   = 250                      // steps in a round: 5 seconds
+constant records = 1024000                  // copies * ticks
 constant force   = 10.0                     // newton, left or right
 constant keep    = 0.99                     // how much a step later counts: after 100 steps (2 seconds) about a third
 
@@ -50,11 +55,11 @@ layout guess {
 memory {
     to_cells = 80 weight, packed by field   // wide * (looks + 1). The last of each cell is for something that is always 1
     to_out   = 17 weight, packed by field   // wide + 1
-    felt     = 512000 float                 // records * looks: what each cart saw before each step
-    moments  = 128000 moment, packed by field
-    cells    = 2048000 cell, packed by field // records * wide
-    outs     = 128000 outcome, packed by field
-    now      = 256 guess
+    felt     = 4096000 float                // records * looks: what each copy saw before each step
+    moments  = 1024000 moment, packed by field
+    cells    = 16384000 cell, packed by field // records * wide
+    outs     = 1024000 outcome, packed by field
+    now      = 4096 guess
     mistake  = float
     used_count = float
     steps    = int
@@ -67,23 +72,24 @@ def bent(float x) -> float {
     return x / (1 + size)
 }
 
-def forget() {
+// Weights from nothing but luck. Another seed, another network to begin with
+def forget(int seed) {
     each to_cells as me at i {
-        is = (luck(i, 11) - 0.5) * 1.0
+        is = (luck(chance.stream(seed, i), 0) - 0.5) * 1.0
         went = 0
         size = 0
     }
     each to_out as me at i {
-        is = (luck(i, 12) - 0.5) * 0.2
+        is = (luck(chance.stream(seed, i), 1) - 0.5) * 0.2
         went = 0
         size = 0
     }
     steps = 0
 }
 
-// Every cart does what the network says. With trying, by luck. Without, the side it is surest of
-def act(int t, bool trying) {
-    key = steps * ticks + t
+// Every copy does what the network says, from what it sees (looks numbers each). With trying, by luck: each copy its own, and another every round.
+// Without, the side it is surest of
+def act(many float seen, int t, bool trying) {
     each now as me at i {
         from = i * looks
         last = wide
@@ -95,37 +101,37 @@ def act(int t, bool trying) {
             count k below looks {
                 a = from + k
                 b = w + k
-                sum = sum + world.seen.a * to_cells.b.is
+                sum = sum + seen.a * to_cells.b.is
             }
             total = total + bent(sum) * to_out.j.is
         }
         p = 1 / (1 + numbers.grown(0 - total))
         action = 0
-        when trying and luck(i, key) < p { action = 1 }
+        when trying and luck(chance.stream(-1 - steps, i), t) < p { action = 1 }
         when not trying and p > 0.5 { action = 1 }
         push = (action * 2 - 1) * force
     }
-    when trying { keep_seen(t) }
+    when trying { keep_seen(seen, t) }
 }
 
-def keep_seen(int t) {
-    first = t * world.carts * looks
-    end = first + world.carts * looks
+def keep_seen(many float seen, int t) {
+    first = t * copies * looks
+    end = first + copies * looks
     each felt as x at q where q >= first and q < end {
         k = q - first
-        x = world.seen.k
+        x = seen.k
     }
 }
 
-// After the world did the step: what it gave
-def after(int t) {
-    first = t * world.carts
-    end = first + world.carts
+// After the world did the step: what it gave each copy
+def after(many float rewards, int t) {
+    first = t * copies
+    end = first + copies
     each moments as m at r where r >= first and r < end {
         c = r - first
         action = now.c.action
         p = now.c.p
-        reward = world.scores.c.reward
+        reward = rewards.c
         used = reward > 0
     }
 }
@@ -134,7 +140,7 @@ def after(int t) {
 def look_back() {
     count k below records {
         r = records - 1 - k
-        later = r + world.carts
+        later = r + copies
         after_this = 0.0
         when later < records { after_this = moments.later.back }
         moments.r.back = moments.r.reward + keep * after_this
@@ -145,8 +151,8 @@ def look_back() {
     count t below ticks {
         sum = 0.0
         many = 0.0
-        count c below world.carts {
-            r = t * world.carts + c
+        count c below copies {
+            r = t * copies + c
             when moments.r.used {
                 sum = sum + moments.r.back
                 many = many + 1
@@ -154,8 +160,8 @@ def look_back() {
         }
         middle = 0.0
         when many > 0 { middle = sum / many }
-        count c below world.carts {
-            r = t * world.carts + c
+        count c below copies {
+            r = t * copies + c
             moments.r.weight = 0
             when moments.r.used {
                 moments.r.weight = moments.r.back - middle
@@ -227,7 +233,7 @@ def learn() {
     steps = steps + 1
     look_back()
     ask_who_is_to_blame()
-    speed = 0.01
+    speed = 0.06
     now_step = steps
     to_cells = better(to_cells, now_step, speed)
     to_out = better(to_out, now_step, speed)

@@ -5,8 +5,12 @@ __pycache__/
 examples/quake/id1/
 examples/survey/*.svg
 examples/talker/model
+examples/search/model
+examples/search/vectors.kept
+examples/search/vectors.of
 examples/curb/*.svg
 examples/tictactoe/*.svg
+examples/lab/*.svg
 examples/five/mnist/
 examples/writer/brain.safetensors
 examples/detector/model.onnx
@@ -17,3 +21,4 @@ examples/steps/model.onnx
 examples/writer/thin.safetensors
 *.safetensors.ours
 examples/tune/*.svg
+examples/assignment/*.svg

@@ -1,8 +1,8 @@
-// Learning without slopes: every cart gets a controller of its own, a push that is 4 numbers times what it sees. After a round the best 26 of the
-// 256 say where to look next: around the middle of them, and about as far apart as they are. Others call it the cross-entropy method.
+// Learning without slopes: every cart gets a controller of its own, a push that is 4 numbers times what it sees. After a round the best 410 of the
+// 4096 say where to look next: around the middle of them, and about as far apart as they are. Others call it the cross-entropy method.
 // No network and no backward pass, and every cart is a try of its own, so it is as parallel as it gets. It only fits a small controller.
 
-constant best = 26                          // a tenth of the carts
+constant best = 410                         // a tenth of the carts
 constant reach = 10.0                       // newton for 1 of what a cart sees
 
 layout gene {
@@ -15,9 +15,9 @@ layout gene {
 }
 
 memory {
-    pop    = 256 gene
+    pop    = 4096 gene
     middle = 2 gene                         // 0: the middle of the best, 1: how far apart they are
-    now    = 256 deed
+    now    = 4096 deed
     rounds = int
 }
 

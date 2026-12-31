@@ -32,3 +32,12 @@ print(f"// From here on everything is written by a program, from the Unicode dat
 print(table("letter_runs", runs, "Where a run of letters of one kind begins, times 16, plus its kind. Sorted, so it can be looked up by halves"))
 print(table("upper_runs", ranges(up), "Four numbers each: the first and last letter, what to add, and 1 for all of them or 2 for every second one"))
 print(table("lower_runs", ranges(lo), "The same, to make it small"))
+keys, starts, letters = [], [], []
+for c in range(0x110000):
+    if 0xAC00 <= c <= 0xD7A3: continue                  # Hangul: worked out, not looked up
+    plain = [ord(x) for x in unicodedata.normalize("NFD", chr(c)) if unicodedata.category(x) != "Mn"]
+    if plain != [c]:
+        keys.append(c * 4 + len(plain)); starts.append(len(letters)); letters += plain
+print(table("plain_keys", keys, "Letters that are other letters without their accents (NFD, without the marks Mn): the letter times 4, plus how many are left, 0 to 3"))
+print(table("plain_starts", starts, "Where those begin in plain_letters"))
+print(table("plain_letters", letters, "What is left of them"))

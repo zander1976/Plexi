@@ -110,6 +110,11 @@ def precision(int k) -> float { return judge.precision(k) }
 def recall(int k) -> float { return judge.recall(k) }
 def f1(int k) -> float { return judge.f1(k) }
 def f1_of_all() -> float { return judge.f1_of_all() }
+def f1_by_many() -> float { return judge.f1_by_many() }
+def many(int k) -> int { return judge.many(k) }
+def report() { judge.report() }
+def report_long() -> int { return count(judge.words) }
+def report_letter(int k) -> int { return as_int(judge.words.k) }
 def area() -> float { return judge.area }
 def exact_area() -> float { return judge.exact_area }
 def curve_points() -> int { return count(judge.found) }
@@ -348,6 +353,25 @@ class Math(unittest.TestCase):
                 self.assertAlmostEqual(self.f("recall", (I,))(k), r, 6)
                 self.assertAlmostEqual(self.f("f1", (I,))(k), f1s[-1], 6)
             self.assertAlmostEqual(self.f("f1_of_all")(), sum(f1s) / kinds, 6)
+            support = [sum(row) for row in cells]
+            self.assertEqual([self.f("many", (I,), I)(k) for k in range(kinds)], support)
+            self.assertAlmostEqual(self.f("f1_by_many")(), sum(f * m for f, m in zip(f1s, support)) / n, 6)
+            self.made.s_report()                                            # as sklearn's classification_report, with 3 digits
+            text = bytes(self.f("report_letter", (I,), I)(k) for k in range(self.f("report_long", (), I)())).decode()
+            lines = text.splitlines()
+            self.assertEqual(lines[0].split(), ["kind", "precision", "recall", "f1", "many"])
+            for k in range(kinds):
+                p = cells[k][k] / max(1, sum(cells[a][k] for a in range(kinds)))
+                r = cells[k][k] / max(1, sum(cells[k]))
+                self.assertEqual(len(lines[1 + k]), 43)                     # in columns
+                said = [float(x) for x in lines[1 + k].split()]
+                self.assertEqual(said[0], k)
+                self.assertEqual(said[4], support[k])
+                for got, want in zip(said[1:4], (p, r, f1s[k])):
+                    self.assertLessEqual(abs(got - want), 0.0005 + 1e-6)     # 0.8125 is 0.813 here, and 0.812 in Python, which rounds to even
+            self.assertEqual(lines[kinds + 2].split()[::2], ["right", str(n)])
+            self.assertLessEqual(abs(float(lines[kinds + 2].split()[1]) - sum(cells[k][k] for k in range(kinds)) / n), 0.0005 + 1e-6)
+            self.assertEqual(len(lines), kinds + 5)
             yes = [int(luck.random() < 0.2) for _ in range(n)]
             score = [as_float(round(y * 1.2 + luck.gauss(0, 1), digits)) for y in yes]
             self.made.s_again()

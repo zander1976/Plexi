@@ -1009,6 +1009,45 @@ class Answers(unittest.TestCase):
                 compile_text(BASE.replace("PACKING", "item") + "def f() { " + code + " }", "t")
             self.assertIn(words, str(wrong.exception))
 
+    def test_how_fast_a_group_that_was_given_changes(self):
+        """A function for a whole group can say how fast it changes: a world in a package, and the memory of who uses it goes in with `into`"""
+        source = {"main": """layout body { float place, float speed
+                float wanted
+                bool up }
+            memory { mine = 3 body, packed by field
+                others = 2 body }
+            def go() {
+                each mine as it at i { wanted = as_float(i)
+                    up = i != 1 }
+                each others as it { up = true }
+                count k below 100 {
+                    world.step(into mine, 1.0, 0.01)
+                    world.step(into others, -2.0, 0.01)
+                }
+            }
+            def read(int i) -> float {
+                out = others.0.place
+                when i < 3 { out = mine.i.place }
+                return out
+            }""",
+                  "world": """constant weight = 2.0
+            def step(many body all, float shove, float dt) {
+                each all as it at i where it.up for dt {
+                    place' = it.speed
+                    speed' = (it.wanted + shove) / weight
+                }
+            }"""}
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(source, "t"), "t_go(); for (int i = 0; i < 4; i++) printf(\"%g \", t_read(i));")
+        self.assertEqual(done.stderr, "")
+        for one, wanted in zip((float(x) for x in done.stdout.split()), [0.25, 0, 0.75, -0.5], strict=True):
+            self.assertAlmostEqual(one, wanted, delta=1e-5)
+        pulls = {"main": "layout body { float place }\nmemory { all = 3 body }\ndef go() { world.step(into all) }",
+                 "world": "def step(many body beads) { each beads as it at i for 0.1 { k = rest(i + 1, 3)\n place' = beads.k.place } }"}
+        with self.assertRaises(CompileError) as wrong:
+            compile_text(pulls, "t")
+        self.assertIn("cannot pull each other yet", str(wrong.exception))
+
     ROPE = """layout bead { vec3 place, vec3 speed
                 int kind }
             layout wind { vec3 push }

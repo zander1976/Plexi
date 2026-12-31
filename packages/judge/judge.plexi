@@ -6,6 +6,8 @@
 //     judge.recall(1)                         of all that were 1, how much was found
 //     judge.f1(1)                             both in one: 2 p r / (p + r). Low if either is low
 //     judge.f1_of_all()                       the f1 of each kind, on average: every kind counts the same, also a rare one (macro)
+//     judge.many(1)                           how many were 1 (support)
+//     judge.report()                          all of it as text in judge.words, a line for each kind, as sklearn's classification_report
 //
 // For a guesser that says how sure it is, a number for each, with truth 1 for yes and 0 for no:
 //
@@ -29,6 +31,7 @@ memory {
     from_score = room for 100001 float          // the score of each step: everything with at least this got a yes
     area    = float
     exact_area = float
+    words   = room for 20000 byte               // what report() wrote
 }
 
 def confusion(many int truth, many int guess, int how_many) {
@@ -92,6 +95,91 @@ def f1_of_all() -> float {
     total = 0.0
     count k below kinds { total = total + f1(k) }
     return total / as_float(kinds)
+}
+
+def many(int kind) -> int {
+    was = 0
+    count g below kinds { was = was + cell(kind, g) }
+    return was
+}
+
+// Each kind counts as often as it was there (weighted)
+def f1_by_many() -> float {
+    total = 0.0
+    all = 0
+    count k below kinds {
+        total = total + f1(k) * as_float(many(k))
+        all = all + many(k)
+    }
+    return total / as_float(all)
+}
+
+//     kind   precision   recall       f1     many
+//        0       0.990    0.995    0.992      980
+def report() {
+    clear words
+    add "kind   precision   recall       f1     many", newline to words
+    count k below kinds {
+        put_int(k, 4)
+        put_float(precision(k), 7)
+        put_float(recall(k), 4)
+        put_float(f1(k), 4)
+        put_int(many(k), 9)
+        add newline to words
+    }
+    all = 0
+    count k below kinds { all = all + many(k) }
+    add newline, "right" to words
+    put_float(right(), 24)
+    put_int(all, 9)
+    add newline, "on average" to words
+    put_float(average_of(true), 1)
+    put_float(average_of(false), 4)
+    put_float(f1_of_all(), 4)
+    put_int(all, 9)
+    add newline, "by many   " to words
+    put_float(weighted_of(true), 1)
+    put_float(weighted_of(false), 4)
+    put_float(f1_by_many(), 4)
+    put_int(all, 9)
+    add newline to words
+}
+def average_of(bool is_precision) -> float {
+    total = 0.0
+    count k below kinds {
+        choose {
+            when is_precision { total = total + precision(k) }
+            otherwise { total = total + recall(k) }
+        }
+    }
+    return total / as_float(kinds)
+}
+def weighted_of(bool is_precision) -> float {
+    total = 0.0
+    all = 0
+    count k below kinds {
+        choose {
+            when is_precision { total = total + precision(k) * as_float(many(k)) }
+            otherwise { total = total + recall(k) * as_float(many(k)) }
+        }
+        all = all + many(k)
+    }
+    return total / as_float(all)
+}
+// A number that ends `wide` letters further on
+def put_int(int n, int wide) {
+    long = 1
+    rest_of = n / 10
+    repeat until rest_of == 0 {
+        long = long + 1
+        rest_of = rest_of / 10
+    }
+    count k below wide - long { add " " to words }
+    add "${n}" to words
+}
+def put_float(float x, int before) {
+    count k below before { add " " to words }
+    add "${x, 3}" to words
 }
 
 // From the surest to the least sure. Those with the same score come in together: you cannot stop between them

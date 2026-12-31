@@ -1,0 +1,2 @@
+about = "Learning round after round: how fast at each step (warm up, cosine, steps down), stop when the check gets no better, and the curves of each round"
+version = "1"

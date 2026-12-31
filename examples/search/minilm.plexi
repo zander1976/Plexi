@@ -1,0 +1,294 @@
+// all-MiniLM-L6-v2: texts in, 384 numbers out for each, and texts that mean the same have numbers that point the same way. A small BERT of Microsoft
+// (MiniLM), that sentence-transformers taught to do this. Its file has 22.7 million floats, and they go from the file straight into `numbers`.
+//
+// A piece of a word is a row of 384 numbers: what the piece is, where it is in the text, and the same for all (type 0), added up and made calm (LayerNorm).
+// Then 6 layers, and each one changes the rows a little:
+//   look     12 heads. Each piece asks all pieces of its own text something (asks), they have an answer to some questions (has), and give what they know (gives)
+//   think    1,536 ideas, each one GELU: x times how sure a normal number is to be below x
+// At the end the mean of all rows of a text, made 1 long. So the cosine of two texts is only the sum of the products.
+//
+// Many texts go through at once, behind each other (a batch), and a piece only looks at the pieces of its own text. Everything is `each`, so all cores.
+
+use json
+use maths
+
+constant wide      = 384
+constant heads     = 12
+constant each_head = 32
+constant ideas     = 1536
+constant layers    = 6
+constant longest   = 256                    // pieces in one text
+constant most      = 4096                   // pieces in one batch
+constant most_texts = 1024                  // texts in one batch
+constant three     = 1152                   // asks, has and gives of one piece, behind each other
+
+layout piece_here {
+    int id                                  // which piece of a word
+    int place                               // where in its text, from 0
+    int from                                // where its text begins in the batch
+    int long                                // and how many pieces it has
+}
+
+layout text_here {
+    int from
+    int long
+}
+
+// Where the numbers of one layer are in `numbers`, counted in floats
+layout layer_here {
+    int ask, int ask_by
+    int have, int have_by
+    int give, int give_by
+    int seen, int seen_by
+    int calm1, int calm1_by
+    int idea, int idea_by
+    int back, int back_by
+    int calm2, int calm2_by
+}
+
+memory {
+    top      = room for 100000 byte         // the first part of the file: how long the list is, and the list
+    numbers  = room for 23000000 float      // all of the model, 91 MB
+    list     = int
+    words_at = int                          // the tables in front of the layers
+    places_at = int
+    types_at = int
+    calm0    = int
+    calm0_by = int
+    tables   = room for 6 layer_here
+
+    pieces   = room for 4096 piece_here     // the batch
+    texts    = room for 1024 text_here
+    state    = 1572864 float                // most * wide: the rows of all pieces
+    sum      = 1572864 float                // what is added to them, before it is made calm
+    qkv      = 4718592 float                // most * three
+    seen     = 1572864 float                // what each piece got from the others
+    idea     = 6291456 float                // most * ideas
+    looks    = 12582912 float               // most * heads * longest: how much a piece looks at each piece of its text
+    top_look = 49152 float                  // most * heads: the highest of those, and all of them added up
+    all_look = 49152 float
+    calm     = 4096 vec3                    // of each row: the mean, and 1 / how far from it
+    mean     = 393216 float                 // most_texts * wide: what comes out, 1 long
+    size     = 1024 float
+}
+
+// After json.open_part of the list: where a table begins, in floats behind the list. Layer -1 is for what has no layer,
+// and encoder.layer.3.output.dense.weight is layer 3 and "output.dense.weight"
+def at_of(int layer, text name) -> int {
+    found = -1
+    k = json.first(0)
+    repeat until k < 0 or found >= 0 {
+        it = json.items.k
+        at = it.name + 14                                       // behind "encoder.layer."
+        here = -1
+        when json.begins_with(k, "encoder.layer.") {
+            here = 0
+            repeat until json.digit_at(at) < 0 {
+                here = here * 10 + json.digit_at(at)
+                at = at + 1
+            }
+            at = at + 1
+        }
+        when here < 0 { at = it.name }
+        long = it.name + it.name_long - at
+        when here == layer and long == count(name) { when part(json.letters, at, count(name)) == name { found = k } }
+        k = json.next(k)
+    }
+    when found < 0 { stop "this model has a table missing that all-MiniLM-L6-v2 has" }
+    when not json.is_same(json.of(found, "dtype"), "F32") { stop "only a model in F32 works for now" }
+    return json.whole_by(json.first(json.of(found, "data_offsets")), 4)
+}
+
+def open() {
+    load top from "model/model.safetensors" after 0 otherwise { stop "there is no model yet. First: sh examples/search/get.sh" }
+    list = read int from top at 0
+    when list > count(top) - 8 { stop "the list in front of this model is longer than minilm.plexi has room for" }
+    load numbers from "model/model.safetensors" after 8 + list otherwise { stop "the numbers of this model cannot be read" }
+    json.open_part(top, 8, list)
+    words_at = at_of(-1, "embeddings.word_embeddings.weight")
+    places_at = at_of(-1, "embeddings.position_embeddings.weight")
+    types_at = at_of(-1, "embeddings.token_type_embeddings.weight")
+    calm0 = at_of(-1, "embeddings.LayerNorm.weight")
+    calm0_by = at_of(-1, "embeddings.LayerNorm.bias")
+    clear tables
+    count n below layers {
+        add layer_here(at_of(n, "attention.self.query.weight"), at_of(n, "attention.self.query.bias"),
+            at_of(n, "attention.self.key.weight"), at_of(n, "attention.self.key.bias"),
+            at_of(n, "attention.self.value.weight"), at_of(n, "attention.self.value.bias"),
+            at_of(n, "attention.output.dense.weight"), at_of(n, "attention.output.dense.bias"),
+            at_of(n, "attention.output.LayerNorm.weight"), at_of(n, "attention.output.LayerNorm.bias"),
+            at_of(n, "intermediate.dense.weight"), at_of(n, "intermediate.dense.bias"),
+            at_of(n, "output.dense.weight"), at_of(n, "output.dense.bias"),
+            at_of(n, "output.LayerNorm.weight"), at_of(n, "output.LayerNorm.bias")) to tables
+    }
+}
+
+// ---------------------------------------------------------------- the batch
+
+def clear_batch() {
+    clear pieces
+    clear texts
+}
+
+// The pieces of one text, from ids. At most `longest`, and the batch must have room: fits() says so
+def fits(int long) -> bool { return count(pieces) + long <= most and count(texts) < most_texts }
+
+def add_text(many int ids, int from, int long) {
+    begin = count(pieces)
+    count k below long { add piece_here(ids.(from + k), k, begin, long) to pieces }
+    add text_here(begin, long) to texts
+}
+
+// ---------------------------------------------------------------- the maths
+
+// A row of a table times a row of numbers. Four sums at once, so a core does not wait for each one (twice as quick as one sum, and eight were slower: measured).
+// The order of adding is not the one of PyTorch, and the answers stay within 0.0000002 of it
+def times(int w, many float given, int at, int long) -> float {
+    a = 0.0
+    b = 0.0
+    c = 0.0
+    d = 0.0
+    count k below long / 4 {
+        m = k * 4
+        a = a + numbers.(w + m) * given.(at + m)
+        b = b + numbers.(w + m + 1) * given.(at + m + 1)
+        c = c + numbers.(w + m + 2) * given.(at + m + 2)
+        d = d + numbers.(w + m + 3) * given.(at + m + 3)
+    }
+    return (a + b) + (c + d)
+}
+
+// How sure a normal number is to be... : erf. For |x| from 4 on it is 1 in a float. Below: 2 / root(pi) e^(-x^2) (x + 2x^3/3 + 4x^5/15 + ...),
+// where every part is above 0, so nothing is lost, in doubles
+def erf(float x) -> float {
+    a = x
+    when x < 0 { a = -x }
+    out = 1.0
+    when a < 4 {
+        d = as_double(a)
+        dd = d * d * 2
+        term = d
+        total = d
+        n = 1
+        repeat until n > 120 or term < total * 0.00000000000000001 {
+            term = term * dd / as_double(2 * n + 1)
+            total = total + term
+            n = n + 1
+        }
+        out = as_float(total * 1.128379167095513) * maths.exp(-a * a)
+    }
+    when x < 0 { out = -out }
+    return out
+}
+
+def gelu(float x) -> float { return x * 0.5 * (1 + erf(x * 0.70710678118654752)) }
+
+// sum, made calm, into state: (x - mean) / root(how far + 1e-12) * weight + bias
+def make_calm(int weight, int bias) {
+    n = count(pieces)
+    each calm as c at t where t < n {
+        total = 0.0
+        count k below wide { total = total + sum.(t * wide + k) }
+        middle = total / wide
+        far = 0.0
+        count k below wide {
+            y = sum.(t * wide + k) - middle
+            far = far + y * y
+        }
+        c = vec3(middle, 1 / root(far / wide + 0.000000000001), 0)
+    }
+    each state as x at i where i < n * wide {
+        t = i / wide
+        o = rest(i, wide)
+        x = (sum.i - calm.t.x) * calm.t.y * numbers.(weight + o) + numbers.(bias + o)
+    }
+}
+
+def look(layer_here it) {
+    n = count(pieces)
+    each qkv as x at i where i < n * three {
+        t = i / three
+        r = rest(i, three)
+        which = r / wide
+        o = rest(r, wide)
+        w = it.ask
+        by = it.ask_by
+        when which == 1 {
+            w = it.have
+            by = it.have_by
+        }
+        when which == 2 {
+            w = it.give
+            by = it.give_by
+        }
+        x = numbers.(by + o) + times(w + o * wide, state, t * wide, wide)
+    }
+    // Every head of every piece asks every piece of its text: do your numbers look like what I ask?
+    each looks as x at i where i < n * heads * longest and rest(i, longest) < pieces.(i / (heads * longest)).long {
+        t = i / (heads * longest)
+        h = rest(i / longest, heads)
+        other = pieces.t.from + rest(i, longest)
+        total = 0.0
+        count k below each_head { total = total + qkv.(t * three + h * each_head + k) * qkv.(other * three + wide + h * each_head + k) }
+        x = total * 0.17677669529663688                         // 1 / root(32)
+    }
+    each top_look as x at r where r < n * heads {
+        best = -1000000000.0
+        count j below pieces.(r / heads).long { when looks.(r * longest + j) > best { best = looks.(r * longest + j) } }
+        x = best
+    }
+    each looks as x at i where i < n * heads * longest and rest(i, longest) < pieces.(i / (heads * longest)).long { x = maths.exp(x - top_look.(i / longest)) }
+    each all_look as x at r where r < n * heads {
+        total = 0.0
+        count j below pieces.(r / heads).long { total = total + looks.(r * longest + j) }
+        x = total
+    }
+    each seen as x at i where i < n * wide {
+        t = i / wide
+        o = rest(i, wide)
+        r = t * heads + o / each_head
+        from = pieces.t.from
+        total = 0.0
+        count j below pieces.t.long { total = total + looks.(r * longest + j) * qkv.((from + j) * three + 2 * wide + o) }
+        x = total / all_look.r
+    }
+    each sum as x at i where i < n * wide { x = state.i + numbers.(it.seen_by + rest(i, wide)) + times(it.seen + rest(i, wide) * wide, seen, i / wide * wide, wide) }
+    make_calm(it.calm1, it.calm1_by)
+}
+
+def think(layer_here it) {
+    n = count(pieces)
+    each idea as x at i where i < n * ideas { x = gelu(numbers.(it.idea_by + rest(i, ideas)) + times(it.idea + rest(i, ideas) * wide, state, i / ideas * wide, wide)) }
+    each sum as x at i where i < n * wide { x = state.i + numbers.(it.back_by + rest(i, wide)) + times(it.back + rest(i, wide) * ideas, idea, i / wide * ideas, ideas) }
+    make_calm(it.calm2, it.calm2_by)
+}
+
+// All texts of the batch: mean holds 384 numbers for each, 1 long
+def embed() {
+    n = count(pieces)
+    each sum as x at i where i < n * wide {
+        it = pieces.(i / wide)
+        o = rest(i, wide)
+        x = numbers.(words_at + it.id * wide + o) + numbers.(places_at + it.place * wide + o) + numbers.(types_at + o)
+    }
+    make_calm(calm0, calm0_by)
+    count layer below layers {
+        look(tables.layer)
+        think(tables.layer)
+    }
+    m = count(texts)
+    each mean as x at i where i < m * wide {
+        it = texts.(i / wide)
+        o = rest(i, wide)
+        total = 0.0
+        count j below it.long { total = total + state.((it.from + j) * wide + o) }
+        x = total / as_float(it.long)
+    }
+    each size as x at p where p < m {
+        total = 0.0
+        count k below wide { total = total + mean.(p * wide + k) * mean.(p * wide + k) }
+        x = root(total)
+        when x < 0.000000000001 { x = 0.000000000001 }
+    }
+    each mean as x at i where i < m * wide { x = x / size.(i / wide) }
+}

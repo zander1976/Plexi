@@ -17,6 +17,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi play examples/writer        a small language model learns to write plexi, and you look in its head
     ./plexi play examples/ride          a car on a bad road, and 120 dampers that try to be the best
     ./plexi play examples/pole          a pole on a cart, a controller that keeps it up, and a map of all the others
+    ./plexi run examples/lab            4096 poles on carts and 4096 cars on a road learn by playing, with the compiler's slopes
     ./plexi play examples/flag          a flag in the wind: 960 points that pull each other
     ./plexi play examples/galaxy        twenty thousand stars that all pull each other, on the GPU
     ./plexi play examples/fireflies     six thousand of them, all following each other
@@ -26,6 +27,8 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi run examples/chip           one network on the cores, the GPU and the NPU
     ./plexi run examples/five           one network in five ways: 32 bits, 16, 8, only -1/0/1, and only gates
     ./plexi run examples/tune           a network learns the digits, then only two thin tables (LoRA) learn them turned
+    ./plexi run examples/search how do I fine-tune a model    the 5 paragraphs of docs/ that mean the most the same, by a model of sentences in Plexi
+    ./plexi run examples/assignment     a conv net learns the digits as in a course: more pictures, early stopping, and a report with curves and a confusion matrix
     ./plexi run examples/survey         not a game: read a table, count, and say what came out
     ./plexi layout examples/enemy.plexi    write C to build/ and print the memory layout
     ./plexi measure                     compare with handwritten C, 10,000 enemies
@@ -361,7 +364,8 @@ each cars as it for 0.01 {
 
 `examples/ride` is a car on springs, with a tyre that can leave the road. For what is a straight line, `packages/system` does the same with powers of s.
 `examples/flag` is a cloth in the wind: 960 points that pull each other, and one line for the wind.
-`examples/pole` has a controller in it: a push that depends on how far a pole leans, and on how fast that changes.
+`examples/pole` has a controller in it: a push that depends on how far a pole leans, and on how fast that changes. Its cart is `worlds.pole_step` of `packages/worlds`: a function for a
+whole group can say how fast it changes too, for the group it was given (see [a lab](#a-lab-where-it-learns-by-playing)).
 
 *What to take with you:* this is what `ode45` does in MATLAB and `solve_ivp` in Python. Any problem with a "how fast does it change" in it can be written like this, also with only first steps: how fast
 the speed changes is one line, how fast the place changes is the next.
@@ -505,7 +509,9 @@ same mistake and the same `after`, share that one run. Without a field it is a w
 - The compiler writes the way back, as ordinary Plexi: a function `blame_of_1` next to yours. think() is done once more, then every step backwards: for `a = b * c`, b gets the blame
   of a times c. What an `each` wrote gets a blame memory of its own (`back_first_out`, `./plexi layout` shows it), and what is cut off by `when total < 0 { total = 0 }` gets nothing.
 - It follows `+ - * /`, `root`, `when`, `count` and `in order` that add up (`total = total + x`), an `each` that writes its own rows, and functions of ours that answer
-  something: `bent(total)` goes through `bent'(total)`, from the part above.
+  something: `bent(total)` goes through `bent'(total)`, from the part above. Also those of a package: `maths.exp` and `maths.log` give cross entropy. Where a
+  function is there for a float and for a double, as those two, the float one has the slope.
+- The biggest of a few, as pooling wants it, is `m = a` and then `when b > m { m = b }` for each other one: the blame goes to the one that was biggest.
 - think() may only write its `each` rows and the mistake. It may call functions of its file that say nothing back.
 - It says what it cannot follow, and does not guess: a `choose`, a loop that does more than add up (like the biggest of a row), an `each` in an `each`, a vec3 in between,
   and a function that reads the weights itself (`value_of(board)` that looks at `to_cells`). Give it what it needs as a number, or write that part in think().
@@ -541,6 +547,9 @@ weight, backward once for every mistake. A language that knows what a memory is 
   and `data.round_of` say how many batches make so many rounds, and which round a batch is in.
 - `data.unit(b)` is a byte as 0 to 1. `data.jiggle(row, round, most, which)` is how far to move a picture this round, and `data.coin(row, round)` if it is turned. Moving
   happens while the first layer reads it, so there is no second copy of the pictures.
+- `data.turned(pictures, row, k, 28, 28, 1, degrees, dx, dy)` turns a picture around its middle and then moves it, and `data.tilt(row, round, 10)` says by how much
+  this round, from -10 to 10 degrees. Between the dots it takes the four nearest, by how near they are (bilinear), and outside is 0. Others say: RandomAffine.
+  With 0 degrees it is what `moved` gives.
 - `data.find_lines(text)` finds the lines of a file with one thing on each, like JSON lines: `data.lines` has where they begin and how long they are, for `json.open_part`.
 - Not yet: PNG and JPEG, data that is bigger than memory, and idx files of other numbers than bytes, because their highest byte comes first.
 
@@ -604,6 +613,90 @@ tensors.take("model.safetensors")   as open. Changed once, kept as model.safeten
 - `tensors.chose` says what it did: `as_it_is`, `made_ours` or `from_ours`. A changed file, or other wishes, make it again.
 - Without anything to turn, `take` reads the file as it is: F16 and BF16 are quicker to read than twice as many bytes of F32. Measured on 12 million BF16 numbers: open and read
   them 7 ms; make the copy once 0.9 s; the copy again 11 ms. Turned on the fly while reading, 7 ms too, so on this Mac a copy pays only when the change is dear.
+
+## A lab where it learns by playing
+
+A game is a state and a step `for dt`. So the same lines are the game, a simulation, and a place where something learns: give the step a whole group, and play thousands
+at once. `packages/worlds` has two such worlds, each a layout and a step for a group of them:
+
+    use worlds
+    memory { all = 4096 pole_cart, packed by field }
+    each all as it at i { wanted = ... }                    what each cart is told, in newton
+    worlds.pole_step(into all, shove, 0.02)                 0.02 s for all 4096, with Runge-Kutta, on all cores. The memory is yours, and goes in with into
+
+`examples/pole` is the game with one cart on the screen and 1,440 behind it. `examples/lab` is the lab, with the same `pole_step`, where 4096 carts learn to keep the pole up.
+A world for a learner is three things in memory and a step: `seen` (4 numbers for each copy), `rewards` (what the last step gave each one) and `step(told)`, where told is
+a push for each copy. `examples/lab/world.plexi` is the pole, `road.plexi` a car on a road that bends (`worlds.car_step`), and both look the same to a learner:
+
+    world.begin(round)                                      every copy a little different, with luck of its own: chance.stream(round, i)
+    count t below policy.ticks {
+        policy.act(world.seen, t, true)                     the network says how sure it is of right, for all 4096, and each one tries by its own luck
+        world.step(policy.now.push)
+        policy.after(world.rewards, t)
+    }
+    policy.learn()                                          policy gradient: the slope by the compiler, mistake'to_cells.is after think()
+
+- The policy only gets what the copies see and what they were given, as groups (`many float seen`). So the car learns with the same lines: `policy.act(road.seen, t, true)`.
+- What a step was worth is what came after it, of that copy only, the near future counting more. Better than the other copies at the same moment is good, worse is bad. That
+  is REINFORCE with a baseline. The mistake is `weight * (action - p) * z`, with `p` as it was when the step was done, so no log is needed and the network that learns is the one that acted.
+- All copies play at once, as an `each`. think() goes over all 1,024,000 steps of a round (4096 copies, 5 seconds) as an `each` on all cores. The way back that the compiler
+  writes still goes one row after the other, on one core (see [how much each weight matters](#how-much-each-weight-matters)).
+- A function that was given a group can say how fast it changes, as in `pole_step`: `each carts as it where it.up for dt { lean' = it.going ... }`. Its rows may not pull each
+  other yet (a rope): do that in the file that has the memory.
+- A file that gives its own memory to a package with `into` cannot run `together` with others. `examples/pole` calls it from `stepped()` in main.
+- The same seed gives the same run to the last digit, on all cores and on one. `on gpu` for the carts gives the same too, and no quicker: a step of 4096 carts is too little work for a trip.
+
+`./plexi run examples/lab` on an M4 Max, the Mac busy with other work: all 4096 poles stay up for 20 seconds after 14 rounds of 5 seconds (11 to 17 with other first weights), in 0.9 s
+of learning (all of it, with the tests after each round, 8 s). The cars stay in their lane after 7 rounds (2 to 9), in 0.5 s. 4096 tries without slopes (cross-entropy) keep
+the poles up after 2 rounds: four numbers are enough here. Then the network plays one cart for 20 seconds, drawn with letters, and is shoved twice. `learned.svg` has the
+seconds that the copies stayed up after each round.
+
+*What to take with you:* a world with a step for a whole group is a gym of a thousand environments, without a second copy of the game written for learning. Whoever learns only
+sees numbers in and a push out, so one learner fits many worlds.
+
+## A course assignment
+
+What a student hands in after the first weeks of a course on learning from pictures, in `examples/assignment`: a small conv net learns the digits, and a report
+says how well. In PyTorch it would be `nn.Conv2d`, `nn.MaxPool2d`, `nn.Linear`, `CrossEntropyLoss`, `Adam`, a `DataLoader` with `RandomAffine`, a scheduler, a loop for
+early stopping, and then sklearn and matplotlib. Here:
+
+| | PyTorch | Plexi |
+|---|---|---|
+| the network | `nn.Module`, layers, `forward` | `net.plexi`: one `each` for each layer, and `think()`. Only forward |
+| the way back | `loss.backward()` | `w1.matters = mistake'w1.is after think()`, written by the compiler |
+| the data | `Dataset`, `random_split`, `DataLoader` | `data.share(60000, 0, 55000, 7)`, `data.batch_row`, `data.look` |
+| more pictures | `RandomAffine(10, translate=(0.07, 0.07))` | `data.tilt` and `data.jiggle` choose, `data.turned` reads the picture so |
+| how fast | `OneCycleLR`, `CosineAnnealingLR`, `StepLR` | `teach.warm_then_cosine(step, all, 200, 0.002)`, `teach.step_down` |
+| when to stop | a loop of your own | `teach.after_round(...)`, then `teach.is_best` and `teach.is_tired` |
+| the report | `classification_report`, `ConfusionMatrixDisplay`, `plt.plot` | `judge.report()`, `chart.squares`, `chart.columns`, `teach.draw` |
+
+`packages/teach` is the part that knows nothing of the network: numbers in, numbers out.
+
+```
+teach.begin(3)                                                    stop after 3 rounds that did not get better on the part to check
+speed = teach.warm_then_cosine(step, all_steps, 200, 0.002)       up in 200 steps, then down as half a cosine
+teach.after_round(loss, right, loss_to_check, right_to_check)
+when teach.is_best { net.keep() }                                 later: net.take_back()
+teach.show(seconds, speed)                                        a line on the page
+teach.draw("loss.svg", "right.svg")                               both parts, round after round
+```
+
+The network is 8 filters of 5 by 5, pooling 2 by 2 that takes the biggest, 16 filters of 5 by 5 by 8, pooling again, and 256 to 10: 5,994 weights. It learns
+with cross entropy and Adam, 100 pictures in a batch, from 55,000 pictures that are turned by up to 10 degrees and moved by up to 2 dots, another way in every round.
+5,000 others say how it goes. In one run on the cores of an M4 Max:
+
+| | |
+|---|---|
+| right of the 10,000 that nobody looked at | 9,915 (99.15 percent), with the weights of round 14 of 15 |
+| loss to check, after round 1 and round 15 | 0.096 and 0.039 |
+| a round of 550 batches | 14.7 s (27 ms a batch: the way back 26 of it, forward 1) |
+
+- `./plexi run examples/assignment quick` is a short run of 3 rounds of 40 batches, in about 5 seconds. Python's compiler and our own give the same numbers, to the last digit.
+- The SVGs are made again each time, and git does not keep them.
+- A round is slow because the way back through a convolution goes one row after the other, on one core: two rows send blame to the same weight, and to the same
+  dot of the layer before. The forward part takes 1 ms of the 27, on all cores. With the layers `on gpu` it is the same.
+- The places are worked out by hand, `((k * wide1 + c) * half1 + y + dy) * half1 + x + dx`, because the way back cannot read `pool1.k.c.(y + dy).(x + dx)` of a table
+  of 100 by 8 by 12 by 12 yet (PLAN 21m).
 
 ## On the GPU
 
@@ -800,6 +893,8 @@ that is the same for the same question: a bell (`bell_height`, `bell_below`, `be
 so many times something happens (`times_...`: Poisson). Compared with scipy.
 
 `packages/judge` says how good a guesser is, as scikit-learn does: `judge.confusion(truth, guess, kinds)` fills `judge.table` (the confusion matrix), and then `judge.right()`, `precision(k)`, `recall(k)`, `f1(k)` and `f1_of_all()`.
+`judge.many(k)` is how many were k, `f1_by_many()` the f1 where each kind counts as often as it was there (weighted), and `judge.report()` writes all of it in `judge.words`,
+a line for each kind and the averages, as `classification_report` does: `page.piece(judge.words, 0, count(judge.words))`.
 With a score for each, `judge.curves(truth, score)` walks from the surest down: `judge.false_alarms` against `judge.found` is the ROC curve, `judge.area` the area under it, and `judge.found` against `judge.exact`
 the precision-recall curve, with `judge.exact_area` (average precision). It needs no sorting of its own: `in order score as s at i nearest 0 - s` visits the highest first. See `examples/guesses`, where 15 of 100 are yes.
 `packages/chance` is for how sure an answer is. Luck with a seed: `who = chance.stream(seed, i)` gives row i a who of its own, and `luck(who, 0)`, `luck(who, 1)` ... are its numbers.
@@ -872,6 +967,8 @@ have lost 74 percent of its energy, and by leaps 0.04.
     chart.keep("mood.svg")
 
 `chart.line` goes from one place to the next, and `chart.bar("Bern", 12.5)` makes bars, which always begin at 0. Between dots, more than three colors are hard to tell apart.
+`chart.columns("recall", recall)` makes bars that stand, one at 0, 1, 2 and so on for each number, and a second or third group stands beside them. `chart.squares(judge.table, 10)`
+draws a table of 10 by 10 whole numbers as squares, line after line, with the number in it: the more of its line, the darker. That is how a confusion matrix looks.
 
 `packages/trace` is a line on the screen, for while it happens: `trace.put(0, mistake)` in every step, and `trace.draw(corner, wide, high, trace.by_tens)` in every frame. It has 512 places for each line, and if they are full, every two
 become one. So all of it is there, from the first step on, also after a week. See `examples/learn`.
@@ -921,6 +1018,8 @@ back views, where something begins and how many bytes it has, as `part` does. So
   through one. Bytes that are no letter (cut off, written too long, or only half of a pair) count as one letter each, and `first_bad` says where the first one is. `add_letter(233)` writes one.
 - **Kinds.** `kind_of`, `is_letter`, `is_decimal`, `is_white`, `is_upper`, `is_lower`, `upper_of` and `lower_of` know all 1,114,112 numbers of Unicode 16, from tables that
   a program wrote from Python's `unicodedata`. A letter that becomes two others when it is big, like ß, stays as it is.
+- **Without accents.** `plain_size(c)` and `plain_of(c, n)` give a letter without its accents, as NFD without the marks (Mn) does it: é is e, a mark alone is nothing, a Korean
+  syllable its two or three parts. `add_plain(book, from, long)` writes a whole text so into `texts.made`. For all of Unicode 16, from a table that Python wrote too.
 - **Finding and cutting.** `first_at`, `last_at`, `times_in`, `starts_with`, `ends_with`, `trimmed_from` and `trimmed_long`. `split` cuts at a text as Python's `split(",")` does,
   `split_white` as `split()` does, and `split_lines` at the ends of lines. The pieces are in `texts.cuts`. `add_replaced` and `add_cuts` make new text in `texts.made`.
 - **Numbers.** `add_int` and `add_number(x, digits)` write them exactly as Python's `f"{x:.2f}"` does, also for the biggest and smallest floats. `is_int`, `int_of`,
@@ -1163,6 +1262,32 @@ Most programs that learn can give a model away as ONNX: PyTorch, TensorFlow, Rob
 - `./plexi from onnx` is itself a program in Plexi, `examples/from_onnx`: it is built, and runs in a folder of its own where `model.onnx` is the model and `wishes.txt`
   says the rest. It writes the same program as `python/from_onnx.py`, to the letter, and that one stays to compare with: `./plexi from onnx ... --python`.
   `examples/from_onnx/shortest.plexi` writes a float as Python's `repr` does, with the fewest digits, exactly, with whole numbers of 300 digits.
+
+## Search by what it means
+
+The part of RAG that finds: every paragraph becomes 384 numbers, a question too, and the paragraphs whose numbers point most the same way come out.
+The model is all-MiniLM-L6-v2 of sentence-transformers, and all of it is in Plexi: its words, its 6 layers and the mean at the end.
+
+    sh examples/search/get.sh                                 the model, 91 MB, or a link to the one Hugging Face has on this computer
+    ./plexi run examples/search how do I fine-tune a model    the 5 best paragraphs of docs/*.md, with their file, line and heading
+    ./plexi run examples/search                               without words it asks, until an empty line
+    ./plexi run examples/search embed "a text" "another"      only the pieces of each and its 384 numbers, to compare
+    ./plexi run examples/search pieces                        only the pieces of every paragraph
+
+- **Words** (`words.plexi`): cut at spaces, every sign and every Chinese letter alone, accents off (`texts.add_plain`, `plain_size`, `plain_of`: NFD
+  without the marks, for all of Unicode), small letters, and then the longest pieces of `vocab.txt` from the front, `##` for those that go on a word. As the
+  tokenizers of Hugging Face do it: the same pieces for all 809 paragraphs of docs/ and 300 made of all kinds of letters (also what only says how to show text,
+  letters of your own, words of more than 100 letters, texts cut at 256).
+- **The model** (`minilm.plexi`): the 22.7 million floats go from `model.safetensors` straight into memory (`load ... after`), and every step is an `each`, so it runs
+  on all cores: three tables at once for what a piece asks, has and gives, 12 heads that look only at their own text, GELU with `erf` as a sum in doubles,
+  LayerNorm, the mean, made 1 long. Many paragraphs go through at once, up to 4,096 pieces, one behind the other. A sum of a row is four sums side by side:
+  twice as quick as one, and eight were slower.
+- **The same numbers.** Against sentence-transformers on the same file: at most 0.00000021 apart, also for texts of 256 pieces. `python/tests/minilm.py` is the same maths
+  in plain Python, in doubles (`./plexi test search`, skipped without the model). The compiler in Plexi makes a program that gives the same pieces and numbers, to the last digit.
+- **Kept.** The vectors are kept in `vectors.kept`, with how many paragraphs, a sum of all their letters and the list of the model in `vectors.of`. When one of them changes,
+  they are made again. Which files are read is in `books.txt`.
+- One run on an M4 Max, with other programs busy too: 809 paragraphs, 69,831 pieces, in 18.6 to 19.9 s on all cores (23 to 25 ms a paragraph, 0.27 to 0.29 ms a piece). A
+  question then takes 6 ms, and the whole run from the kept vectors 1.5 s, most of it to build. Not on the GPU yet: `erf` has doubles, and Apple's GPU has none.
 
 ## Files
 

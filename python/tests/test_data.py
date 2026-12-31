@@ -176,6 +176,43 @@ def start() {{
         self.assertEqual(set(moves), {-2, -1, 0, 1, 2})
 
 
+    def test_turned_pictures(self):
+        """data.turned: 0 degrees and whole moves is what moved gives. Turned, every dot is what four dots around where it was give, by how near they are (bilinear),
+        and the turns of data.tilt are the same for the same row and round, and from -most to most"""
+        import math
+        wide, high, colors = 6, 5, 2
+        raw = bytes((11 * k + 5) % 256 for k in range(2 * wide * high * colors))
+        n = wide * high * colors
+        main = f"""memory {{ all = room for 1000 byte }}
+def start() {{
+    load all from "p" otherwise {{ stop "no" }}
+    count k below {n} {{ say(data.turned(all, 1, k, {wide}, {high}, {colors}, 0, 2, -1) - data.moved(all, 1, k, {wide}, {high}, {colors}, 2, -1, false)) }}
+    count k below {n} {{ say(data.turned(all, 1, k, {wide}, {high}, {colors}, 17.5, 1, 0)) }}
+    count k below 300 {{ say(data.tilt(k, 4, 10)) }}
+    count k below 300 {{ say(data.tilt(k, 4, 10) - data.tilt(k, 4, 10)) }}
+}}"""
+        got = numbers(main, {"p": raw})
+        self.assertEqual(got[:n], [0] * n)
+
+        def dot(x, y, c):
+            return raw[((1 * high + y) * wide + x) * colors + c] / 255 if 0 <= x < wide and 0 <= y < high else 0.0
+        angle = math.radians(17.5)
+        for k in range(n):
+            c, px, py = k % colors, k // colors % wide, k // colors // wide
+            u, v = px - 1 - (wide - 1) / 2, py - (high - 1) / 2
+            x = math.cos(angle) * u - math.sin(angle) * v + (wide - 1) / 2
+            y = math.sin(angle) * u + math.cos(angle) * v + (high - 1) / 2
+            left, top = math.floor(x), math.floor(y)
+            fx, fy = x - left, y - top
+            near = dot(left, top, c) * (1 - fx) * (1 - fy) + dot(left + 1, top, c) * fx * (1 - fy) + dot(left, top + 1, c) * (1 - fx) * fy + dot(left + 1, top + 1, c) * fx * fy
+            self.assertAlmostEqual(got[n + k], near, delta=2e-4)
+        tilts = got[2 * n:2 * n + 300]
+        self.assertTrue(all(-10 <= t <= 10 for t in tilts))
+        self.assertGreater(max(tilts), 8)
+        self.assertLess(min(tilts), -8)
+        self.assertEqual(got[2 * n + 300:], [0] * 300)
+
+
 class Digits(unittest.TestCase):
     HERE = Path(__file__).resolve().parent.parent.parent / "examples/digits"
 
@@ -212,6 +249,35 @@ class Tune(unittest.TestCase):
         self.assertGreater(said["right of 10,000 turned, all learned"], 9000)
         self.assertLess(said["numbers that learn, thin"] * 10, said["numbers that learn, all"])
         self.assertTrue((self.HERE / "tuned.svg").read_text().startswith("<svg"))
+
+
+class Assignment(unittest.TestCase):
+    HERE = Path(__file__).resolve().parent.parent.parent / "examples/assignment"
+
+    @unittest.skipUnless((HERE.parent / "five/mnist/train-images-idx3").exists(), "no digits yet: sh examples/five/get.sh")
+    def test_a_short_run(self):
+        """examples/assignment, short (any word behind it): a conv net with pooling learns 3 rounds of 40 batches of moved and turned digits, checks itself
+        after each, and the report has every digit, the averages, and four charts"""
+        with tempfile.TemporaryDirectory() as folder:
+            program = play.build_plain(read_files(self.HERE), "assignment", Path(folder), self.HERE, [])
+            done = subprocess.run([program, "quick"], cwd=self.HERE, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        lines = done.stdout.splitlines()
+        rounds = [line.split() for line in lines if len(line.split()) >= 7 and line.split()[0].isdigit()]
+        self.assertEqual([int(r[0]) for r in rounds], [1, 2, 3])
+        self.assertLess(float(rounds[-1][1]), float(rounds[0][1]))                   # the loss went down
+        self.assertGreater(float(rounds[-1][4]), 0.85)                               # right of 1,000 to check
+        kinds = [line.split() for line in lines if len(line.split()) == 5 and line.split()[0].isdigit() and len(line.split()[0]) == 1]
+        self.assertEqual([int(k[0]) for k in kinds], list(range(10)))
+        self.assertEqual(sum(int(k[4]) for k in kinds), 2000)
+        for k in kinds:
+            p, r, f1 = (float(x) for x in k[1:4])
+            self.assertAlmostEqual(f1, 2 * p * r / (p + r) if p + r else 0, delta=0.0015)
+        test = float(next(line for line in lines if line.startswith("right ")).split()[1])
+        self.assertGreater(test, 0.85)
+        self.assertIn("seconds a round:", lines[-1])
+        for name in ("loss", "right", "confusion", "digits"):
+            self.assertTrue((self.HERE / f"{name}.svg").read_text().startswith("<svg"), name)
 
 
 if __name__ == "__main__":

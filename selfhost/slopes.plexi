@@ -70,6 +70,8 @@ def slope_of_what(token home, token name) -> int {
     deep = 0
     is_right = home.length == 0
     is_wanted = false
+    def_at = 0
+    found_smooth = false
     in order tokens as one at i where one.kind != kind_text {
         when deep == 0 and is_token(i, "file") and is_name_token(i + 1) and not is_token(i + 1, "layout") {
             is_right = false
@@ -81,12 +83,22 @@ def slope_of_what(token home, token name) -> int {
             is_wanted = is_right and is_token(i + 2, "(")
             next = word_at(i + 1)
             when is_wanted { is_wanted = is_same_text(next, name) }
+            def_at = i
         }
         when is_token(i, "{") {
             when is_wanted and deep == 0 {
+                smooth = has_smooth(def_at, i)          // log of a double, next to log of a float: only one of them has a slope
                 choose {
-                    when found == -1 { found = i }
-                    otherwise { found = -2 }
+                    when found == -1 {
+                        found = i
+                        found_smooth = smooth
+                    }
+                    when smooth and found_smooth { found = -2 }
+                    when smooth {
+                        found = i
+                        found_smooth = true
+                    }
+                    otherwise { }
                 }
             }
             is_wanted = false
@@ -95,6 +107,15 @@ def slope_of_what(token home, token name) -> int {
         when is_token(i, "}") { deep = deep - 1 }
     }
     return found
+}
+
+// Is there a float, vec3 or vec4 between def and {? Then it can have a slope
+def has_smooth(int a, int b) -> bool {
+    smooth = false
+    count k from a to b - 1 {
+        when is_token(k, "float") or is_token(k, "vec3") or is_token(k, "vec4") { smooth = true }
+    }
+    return smooth
 }
 
 def says_what(int opens) -> int {           // the word behind ->, or -1

@@ -76,16 +76,21 @@ def take_steps(files, look_around, same):
 
 def one_file(tokens, memories, layouts, same, files, file):
     out, at, more = [], 0, []                       # more: the memories that are needed next to a group
+    given = {}                                      # the groups that the function we are in was given: def step(many cart all, float dt)
     while at < len(tokens):
         token = tokens[at]
+        if token.kind == "keyword" and token.text == "def":
+            given = groups_given(tokens, at)
         if is_mark(token):
             raise CompileError(token.line, "a ' says how fast something changes, and that only means something in an each with a time: each cars as it for 0.01 { place' = speed }")
         if token.text == "each" and token.kind == "name" and begins_line(tokens, at) and is_name(tokens[at + 1]):
             opens, time = header(tokens, at)
             if time:
                 closes = end_of(tokens, opens)
-                body, names, fields, kind = read_body(tokens, at, time, opens, closes, memories, layouts, same)
+                body, names, fields, kind = read_body(tokens, at, time, opens, closes, {**memories, **given}, layouts, same)
                 if looks_at_own(tokens, at, opens, closes, files, file):
+                    if tokens[at + 1].text in given:
+                        raise CompileError(token.line, f"{tokens[at + 1].text} was given to this function, and its rows cannot pull each other yet. Do it in the file that has the memory")
                     out += together(tokens, at, time, opens, closes, body, names, fields, kind, more, file)
                 else:
                     out += tokens[at:time] + steps(tokens, time, opens, closes, body, names)
@@ -95,6 +100,16 @@ def one_file(tokens, memories, layouts, same, files, file):
         at += 1
     for text in more:
         out[-1:-1] = said(text, out[-1].line)
+    return out
+
+
+def groups_given(tokens, at):
+    """{name: ("", its type)} for each `many cart name` between the ( and ) of this def"""
+    out = {}
+    while tokens[at].kind != "end" and tokens[at].text != ")":
+        if tokens[at].text == "many" and is_name(tokens[at + 1]) and is_name(tokens[at + 2]):
+            out[tokens[at + 2].text] = ("", tokens[at + 1].text)
+        at += 1
     return out
 
 

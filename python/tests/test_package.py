@@ -547,5 +547,76 @@ class Chance(unittest.TestCase):
             self.made.c_quiet()
 
 
+TEACH = """use teach
+def speed(int at, int all, int warm, float top) -> float { return teach.warm_then_cosine(at, all, warm, top) }
+def down(int round, int every, float times, float top) -> float { return teach.step_down(round, every, times, top) }
+def begin(int patience) { teach.begin(patience) }
+def after(float a, float b, float c, float d) { teach.after_round(a, b, c, d) }
+def is_best() -> bool { return teach.is_best }
+def is_tired() -> bool { return teach.is_tired }
+def best_round() -> int { return teach.best_round }
+def rounds() -> int { return count(teach.rounds) }
+def draw() { teach.draw("loss.svg", "right.svg") }
+"""
+
+
+class Teach(unittest.TestCase):
+    """packages/teach: how fast to learn at each step, and when to stop"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        home = Path(cls.folder.name)
+        files = {"main": TEACH, **{name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("teach", "maths", "chart", "numbers", "page")}}
+        header, source = compile_text(files, "c")
+        (home / "c.h").write_text(header)
+        (home / "c.c").write_text(source)
+        (home / "page.c").write_text("#include <stdint.h>\nvoid page_print(const void *p, int32_t n) { (void)p; (void)n; }\nint32_t page_next_letter(void) { return -1; }\nint32_t page_milliseconds(void) { return 0; }\n")
+        subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-shared", "-fPIC", "-pthread", f"-I{home}", str(home / "c.c"), str(home / "page.c"), "-o", str(home / "c.so")], check=True)
+        cls.made = ctypes.CDLL(str(home / "c.so"))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.folder.cleanup()
+
+    def f(self, name, kinds=(), back=ctypes.c_float):
+        one = getattr(self.made, "c_" + name)
+        one.argtypes, one.restype = list(kinds), back
+        return one
+
+    def test_speed(self):
+        """Up in a straight line, then half a cosine down to 0, as PyTorch's LinearLR and CosineAnnealingLR one after the other. And StepLR"""
+        I, F = ctypes.c_int32, ctypes.c_float
+        speed, down = self.f("speed", (I, I, I, F)), self.f("down", (I, I, F, F))
+        for step in range(0, 1100, 7):
+            want = 0.002 * (step + 1) / 100 if step < 100 else 0.0 if step >= 1000 else 0.001 * (1 + math.cos(math.pi * (step - 100) / 900))
+            self.assertAlmostEqual(speed(step, 1000, 100, 0.002), want, delta=2e-9)
+        for round in range(30):
+            self.assertAlmostEqual(down(round, 5, 0.5, 0.1), 0.1 * 0.5 ** (round // 5), delta=1e-8)
+
+    def test_stop_when_tired(self):
+        """The best round is the one with the lowest loss to check. After `patience` rounds without a better one it is tired"""
+        F = ctypes.c_float
+        after = self.f("after", (F, F, F, F), None)
+        is_best, is_tired = self.f("is_best", (), ctypes.c_bool), self.f("is_tired", (), ctypes.c_bool)
+        self.f("begin", (ctypes.c_int32,), None)(2)
+        said = []
+        for loss in (0.9, 0.5, 0.6, 0.4, 0.45, 0.41, 0.3):
+            after(1.0, 0.5, loss, 0.8)
+            said.append((is_best(), is_tired()))
+        self.assertEqual(said, [(True, False), (True, False), (False, False), (True, False), (False, False), (False, True), (True, False)])
+        self.assertEqual(self.f("best_round", (), ctypes.c_int32)(), 7)
+        self.assertEqual(self.f("rounds", (), ctypes.c_int32)(), 7)
+        here = Path.cwd()
+        try:
+            import os
+            os.chdir(self.folder.name)
+            self.made.c_draw()
+            for name in ("loss.svg", "right.svg"):
+                self.assertEqual((Path(self.folder.name) / name).read_text().count("<polyline"), 2)
+        finally:
+            os.chdir(here)
+
+
 if __name__ == "__main__":
     unittest.main()

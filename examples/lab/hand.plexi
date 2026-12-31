@@ -1,7 +1,7 @@
 // The controller of examples/pole, written by a person: push harder if the pole leans more, and if it leans more and more, and go back to the middle.
 // The yardstick for what is learned. It knows what the numbers of the world mean, so it only fits this world.
 
-memory { now = 256 deed }
+memory { now = 4096 deed }
 
 def act() {
     each now as me at i {

@@ -374,6 +374,12 @@ class Count:
 
 
 @dataclass
+class Into:             # fill(into weights): this call lets the function change that memory
+    value: object
+    line: int
+
+
+@dataclass
 class Part:             # part(source, start, length)
     group: str
     start: object

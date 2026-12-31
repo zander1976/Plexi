@@ -272,7 +272,7 @@ class Comfort(unittest.TestCase):
                  "a": "constant size = 5\nconstant deep = 7\ntable t of int { deep, main.size, b.lens\n last = 9 }\ndef all() -> int { lens = 1\n return size * 10 + lens + t.last - t.0 }",
                  "b": "constant lens = 4\ndef size() -> int { return 1 }"}
         self.says(files, 'printf("%d", t_go());', str(3 * 1000 + 5 * 100 + 5 * 10 + 1 + 9 - 7 + 7))
-        for code, message in (("def f() -> int { return much }", "say which one: a.much"), ("def f() -> int { return a.nothing }", "has no memory called 'nothing'"), ("constant x = 1\ndef x() { }", "already taken"),
+        for code, message in (("def f() -> int { return much }", "say which one: a.much"), ("def f() -> int { return a.nothing }", "has no memory called 'nothing'"),
                               ("constant x = 1\ndef f() { x = 2 }", "already taken")):
             with self.assertRaises(CompileError) as caught:
                 compile_text({"main": code, "a": "constant much = 1", "b": "constant much = 2"}, "t")
@@ -1656,7 +1656,7 @@ class Files(unittest.TestCase):
         "def f() -> int { return count(bank.wishes) }": "is an inbox, so only bank can read it",
         "def f() -> int { return bank.wishes.0.amount }": "is an inbox, so only bank can read it",
         "def f() { in order bank.wishes as it { } }": "is an inbox, so only bank can read it",
-        "def f() { bank.update() }": "only main can tell another file",
+        "def f() { bank.update() }": "so only main, bank itself, or a file that says 'use bank' can tell it",
         "def f() -> int { return bank.nothing.0 }": "bank has no memory called 'nothing'",
         "def f() { bank.nothing() }": "there is no function called 'bank.nothing'",
     }
@@ -1667,6 +1667,75 @@ class Files(unittest.TestCase):
                 compile_text({"main": "", "shop": "\n" + code, "bank": self.BANK}, "t")
             self.assertIn(message, str(caught.exception))
             self.assertTrue(str(caught.exception).startswith("shop.plexi, line 2: "), str(caught.exception))
+
+
+class OwnNames(unittest.TestCase):
+    """Every file has its own names. A file may change a package that it uses. A function changes memory that it is given only when the call says into"""
+    FILES = {"main": """use helper
+use keeper
+layout number { float v }
+constant keeper = 2
+memory {
+    weights = 6 float
+    all = room for 4 number
+}
+def helper_begin() -> int { return 7 }
+def start() {
+    helper.fill(into weights, 1.5)
+    helper.twice(into weights)
+    add number(helper.number(3.0)) to all
+    helper.half(into all)
+    keeper.go()
+}
+def total() -> float { return sum(weights) + all.0.v }
+def names() -> int { return helper_begin() * 100 + helper.begin() * 10 + keeper + keeper.counted() }
+""", "helper": """def fill(many float table, float v) {
+    each table as me at i { me = v + as_float(i) }
+}
+def twice(many float table) {
+    count i below count(table) { table.i = table.i * 2.0 }
+}
+def half(many number table) {
+    each table as me { v = v / 2.0 }
+}
+def number(float x) -> float { return x * 3.0 }
+def begin() -> int { return 1 }
+""", "keeper": """use counter
+memory { times = room for 4 float }
+def times(float k) -> float { return 2.0 * k }
+def go() {
+    add times(3.0) to times
+    counter.add_one()
+    counter.add_one()
+}
+def counted() -> int { return counter.n + count(times) - 1 }
+""", "counter": """memory { n = int }
+def add_one() { n = n + 1 }
+"""}
+
+    def test_names_of_their_own(self):
+        header, source = compile_text(self.FILES, "t")
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), header, source, 't_start(); printf("%g %d", t_total(), t_names());')
+        self.assertEqual(done.stderr, "")
+        self.assertEqual(done.stdout, "52.5 714")
+
+    def test_what_into_does_not_let(self):
+        fill = "def fill(many float table) {\n each table as me { me = 1.0 }\n}\n"
+        cases = [
+            ({"main": "memory { a = 4 float }\n" + fill + "def start() { fill(a) }"}, "'fill' was given 'a' to look at. If it may change it, the call says so: fill(into a)"),
+            ({"main": "memory { a = 4 float }\ndef look(many float table) {\n table.0 = 2.0\n}\ndef start() { look(a) }"}, "If it may change it, the call says so"),
+            ({"main": "def f(float x) -> float { return x }\ndef start() { y = 1.0\n z = f(into y) }"}, "into goes with memory that a function fills"),
+            ({"main": "use p\nuse q\ndef start() { p.go() }", "p": "use q\ndef go() { q.fill(into q.a) }", "q": "memory { a = 4 float }\n" + fill}, "'q.a' belongs to q, so only q can change it"),
+            ({"main": "memory { a = 4 float }\n" + fill + "def few() -> int {\n fill(into a)\n return 1\n}"}, "returns a value, so it cannot change memory"),
+            ({"main": "use p\nuse q\ndef start() { p.go() }", "p": "def go() { q.set() }", "q": "memory { n = int }\ndef set() { n = 5 }"}, "or a file that says 'use q' can tell it"),
+            ({"main": "use p\nuse q\ndef start() { together {\n p.update()\n q.update() } }", "p": "use q\nmemory { a = int }\ndef update() { a = 1\n q.set() }",
+              "q": "memory { n = int }\ndef set() { n = 5 }\ndef update() { n = n + 1 }"}, "while files run together, p changes only its own memory"),
+        ]
+        for files, message in cases:
+            with self.subTest(files=files), self.assertRaises(CompileError) as caught:
+                compile_text(files, "t")
+            self.assertIn(message, str(caught.exception))
 
 
 class Messages(unittest.TestCase):

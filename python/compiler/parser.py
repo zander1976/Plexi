@@ -754,7 +754,12 @@ class Parser:
         while not self.accept(")"):
             if args:
                 self.expect(",")
-            args.append(self.expression())
+            if self.now.kind == "name" and self.now.text == "into" and (self.after.kind == "name" or self.after.kind == "keyword" and self.after.text not in ALWAYS):
+                # fill(into weights). Alone it is a name
+                line = self.next().line
+                args.append(tree.Into(self.expression(), line))
+            else:
+                args.append(self.expression())
         return args
 
     def path_parts(self, first):

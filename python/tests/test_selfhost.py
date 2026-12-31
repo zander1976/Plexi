@@ -1,5 +1,6 @@
 """./plexi test selfhost     the compiler written in plexi compiles itself, and says the same as the one in Python"""
 import random
+import struct
 import shutil
 import subprocess
 import tempfile
@@ -1004,6 +1005,55 @@ def start() {
 }
 """, "stats": (selfhost.HERE / "packages/stats/stats.plexi").read_text(), "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()}
 
+OWN = {"main": """use helper
+use keeper
+use counter
+// Every file has names of its own, and a package can fill memory that it is given
+layout number { float v }
+constant counter = 2.5                          // a constant can have the name of a file: counter.total() is the file
+memory {
+    all = room for 8 number
+    weights = 16 float
+    others = 6 float
+    out = room for 4000 byte
+}
+def write(float x) { add as_bits(x) as int to out }
+def helper_begin() -> float { return 7.0 }      // main has helper_begin, and helper has begin
+def start() {
+    helper.fill(into weights, 1.5)              // a package fills memory of main, because main says into
+    helper.fill(into others, -2.0)
+    helper.twice(into weights)
+    add number(helper.number(3.0)) to all       // helper has a function number, main a layout number
+    keeper.go()                                 // keeper uses counter, which changes its own memory
+    write(sum(weights) + sum(others))
+    write(all.0.v + helper_begin() + helper.begin() + counter + counter.total())
+    write(keeper.times(2.0) + keeper.times.0 + keeper.times.1)
+    write(helper.mean(weights))
+    save out to "out" otherwise { stop "cannot save" }
+}
+""", "helper": """def fill(many float table, float v) {
+    each table as me at i { me = v + as_float(i) }
+}
+def twice(many float table) {
+    count i below count(table) { table.i = table.i * 2.0 }
+}
+def mean(many float table) -> float { return sum(table) / as_float(count(table)) }
+def number(float x) -> float { return x * 3.0 }
+def begin() -> float { return 1.0 }
+""", "keeper": """use counter
+memory { times = room for 4 float }
+def times(float k) -> float { return 2.0 * k }  // a function can have the name of memory: it is called, so it is always clear
+def go() {
+    add times(3.0) to times
+    add times(0.5) to times
+    counter.add_one()
+    counter.add_one()
+}
+""", "counter": """memory { n = int }
+def add_one() { n = n + 1 }
+def total() -> float { return as_float(n) }
+"""}
+
 KEEP = """// What is saved comes back the same, and what is damaged or from another program does not
 layout inner { vec4 paint
     bool is_wet }
@@ -1332,6 +1382,11 @@ class SelfHost(unittest.TestCase):
 
     def test_functions_that_take_memory(self):
         self.assertEqual(len(self.everywhere(MANY)), 44)
+
+    def test_names_of_their_own(self):
+        """Every file has its own names, a package may change a package it uses, and a function fills memory when the call says into"""
+        out = self.everywhere(OWN)
+        self.assertEqual(struct.unpack("<4f", out), (291.0, 21.5, 11.0, 18.0))
 
     def test_save_and_load_anything(self):
         """The same as the C of Python, and each can load what the other saved"""

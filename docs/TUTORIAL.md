@@ -419,6 +419,33 @@ twice. So let the one who owns the answer decide: tell the wolf that he *can* bi
 
 **Take with you.** Everything has one owner. If only one piece of code can change something, you know where to look when it is wrong. And if messages arrive at a fixed moment, it does not matter who was first.
 
+### Lending memory for a moment
+
+Sometimes the owner wants help: a package that fills a table, reads a file into it, or makes it begin again. The owner says so with `into`:
+
+```plexi
+// main.plexi
+memory { weights = 4 float }
+def start() { tools.fill(into weights, 0.5) }
+
+// tools.plexi
+def fill(many float table, float v) {
+    each table as me at i { me = v * as_float(i) }
+}
+```
+
+```do
+start()
+```
+
+```ask
+weights.3               // 1.5
+```
+
+Without `into`, `fill` could only look at it, and the compiler says what to add. The compiler makes a version of `fill` for `weights` alone,
+so it still knows every line that can change `weights`: it is as if main wrote them itself. A package that says `use json` may also let `json`
+change its own memory, the way `tensors` lets `json` read the list in front of the weights.
+
 ## 8. Things that take time
 
 *For everything that is a series of moments: opening a door, a fight between two orcs, a talk with an innkeeper.*

@@ -13,7 +13,9 @@
 // and where its bytes begin and end. Then only numbers, behind each other. F32 is a float of 32 bits, F16 and BF16 have 16. BF16 is a float with the
 // last 16 bits cut off, so it goes as far, with fewer digits. F16 has more digits, and does not go beyond 65504.
 //
-// Only main can do begin, put, keep and open: they change memory here. Reading a number is for everyone.
+// begin, put, keep and open change memory here, so main or a file that says `use tensors` can do them. Reading a number is for everyone.
+
+use json
 
 constant f32  = 0
 constant f16  = 1
@@ -169,75 +171,33 @@ def open(text file) {
     read_list()
 }
 
-// The list is JSON of one shape: { "name": { "dtype": "F32", "shape": [2, 3], "data_offsets": [0, 24] }, ... }. So it is read here, letter by letter
+// The list is JSON: { "name": { "dtype": "F32", "shape": [2, 3], "data_offsets": [0, 24] }, ... }. json reads it. Its letters are those of whole from 8 on
 def read_list() {
     clear found
-    deep = 0
-    is_inside = false                       // of a text
-    begins = 0
-    text_from = 0                           // the last text that ended
-    text_long = 0
-    key = 0                                 // 1: dtype is coming, 2: the offsets
-    numbers = 0
-    now = tensor_table(0, 0, -1, 0, 0)
-    count at from 8 to first - 1 {
-        c = whole.at
-        choose {
-            when is_inside and c == quote {
-                is_inside = false
-                text_from = begins
-                text_long = at - begins
-                when deep == 2 and key == 1 {
-                    when part(whole, text_from, text_long) == "F32" { now.kind = f32 }
-                    when part(whole, text_from, text_long) == "F16" { now.kind = f16 }
-                    when part(whole, text_from, text_long) == "BF16" { now.kind = bf16 }
-                    key = 0
-                }
+    json.open_part(whole, 8, first - 8)
+    k = json.first(0)
+    repeat until k < 0 {
+        when not json.is_called(k, "__metadata__") {
+            kind = -1
+            dtype = json.of(k, "dtype")
+            when dtype >= 0 {
+                when json.is_same(dtype, "F32") { kind = f32 }
+                when json.is_same(dtype, "F16") { kind = f16 }
+                when json.is_same(dtype, "BF16") { kind = bf16 }
             }
-            when is_inside { }
-            when c == quote {
-                is_inside = true
-                begins = at + 1
+            begins = -1
+            ends = -1
+            offsets = json.of(k, "data_offsets")
+            one = json.first(offsets)
+            when one >= 0 {
+                begins = json.whole(one)
+                when json.next(one) >= 0 { ends = json.whole(json.next(one)) }
             }
-            when c == ":" {
-                when deep == 1 {
-                    now = tensor_table(text_from, text_long, -1, -1, -1)
-                    when part(whole, text_from, text_long) == "__metadata__" { now.name_long = -1 }
-                }
-                when deep == 2 and part(whole, text_from, text_long) == "dtype" { key = 1 }
-                when deep == 2 and part(whole, text_from, text_long) == "data_offsets" {
-                    key = 2
-                    numbers = 0
-                }
-            }
-            when c == "{" or c == "[" { deep = deep + 1 }
-            when c == "}" or c == "]" {
-                deep = deep - 1
-                when deep == 2 and key == 2 { key = 0 }
-                when deep == 1 and c == "}" and now.name_long >= 0 {
-                    when now.kind < 0 or now.from < 0 or now.to < now.from { stop "a table in this list has no dtype or offsets that tensors knows" }
-                    now.from = now.from + first
-                    now.to = now.to + first
-                    when now.to > count(whole) { stop "these weights are cut off" }
-                    add now to found
-                }
-            }
-            when key == 2 and deep == 3 and c >= "0" and c <= "9" {
-                before = at - 1
-                is_new = not (whole.before >= "0" and whole.before <= "9")
-                when is_new { numbers = numbers + 1 }
-                digit = as_int(c) - 48
-                when numbers == 1 {
-                    when is_new { now.from = 0 }
-                    now.from = now.from * 10 + digit
-                }
-                when numbers == 2 {
-                    when is_new { now.to = 0 }
-                    now.to = now.to * 10 + digit
-                }
-            }
-            otherwise { }
+            when kind < 0 or begins < 0 or ends < begins { stop "a table in this list has no dtype or offsets that tensors knows" }
+            when first + ends > count(whole) { stop "these weights are cut off" }
+            add tensor_table(json.items.k.name + 8, json.items.k.name_long, kind, first + begins, first + ends) to found
         }
+        k = json.next(k)
     }
 }
 

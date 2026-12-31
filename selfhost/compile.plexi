@@ -152,6 +152,7 @@ layout binding {                // def mean(many float all), called with things.
     int field                   // things.a: only this of each row. Or no length: all of it
     int field_length
     int type
+    int into                    // 1: the call said into, so this version may change it
 }
 layout also_row { int group      // in order names as name, colors as color
     int word
@@ -306,6 +307,7 @@ memory {
     params    = room for 9000 param
     calls     = room for 20000 call_made
     asked_of_others = room for 20000 call_made      // which function of another file, and which word that is
+    asked_from      = room for 20000 int            // and the file that asks
     news      = room for 1000 kept_new
     mails     = room for 500 known_mail
     listeners = room for 500 listener
@@ -626,6 +628,13 @@ def is_layout_name(int t) -> bool {
     return found
 }
 
+// A layout of this file, or one that is there everywhere. One of another file is no reason not to have a function with this name
+def is_own_layout_name(int t) -> bool {
+    found = false
+    in order shapes as one { when same(one.start, one.length, tokens.t.start, tokens.t.length) and (one.file == my.file or one.file < 0) { found = true } }
+    return found
+}
+
 // Is there a function with this name that takes a whole memory, or is this one? Then there can be no other one with that name
 def takes_memory_at(int t, int first) -> bool {
     found = false
@@ -800,6 +809,7 @@ def is_call_elsewhere() -> bool {
 }
 
 // Kegs of the file orcs is called orcs_kegs everywhere else. That is nowhere in the source, so it is put behind the source.
+// If main has something called orcs_kegs too, or a layout is called that, it is orcs_kegs_. Main comes first, so what it has is known by now
 def whole_name(int start, int length) {
     f = my.file
     whole = piece_of_text(start, length)
@@ -808,8 +818,35 @@ def whole_name(int start, int length) {
         add part(source, files.f.start, files.f.length) to source
         add "_" to source
         add part(source, start, length) to source
+        repeat until not is_main_name(begin, count(source) - begin) { add "_" to source }
         whole = piece_of_text(begin, count(source) - begin)
     }
+}
+
+def is_main_name(int start, int length) -> bool {
+    found = false
+    in order functions as one where one.file == 0 { when same(one.short, one.short_length, start, length) { found = true } }
+    in order groups as one where one.file == 0 { when same(one.short, one.short_length, start, length) { found = true } }
+    in order constants as one where one.file == 0 { when same(one.start, one.length, start, length) { found = true } }
+    in order shapes as one where one.file >= 0 { when same(one.start, one.length, start, length) { found = true } }
+    return found
+}
+
+// A function can have the name of memory of its file, because it is always called. Inside it is called times_ then
+def whole_of_function(int start, int length) {
+    whole_name(start, length)
+    when is_whole_of_group(whole.start, whole.length) {
+        begin = count(source)
+        add part(source, whole.start, whole.length) to source
+        repeat until not is_whole_of_group(begin, count(source) - begin) { add "_" to source }
+        whole = piece_of_text(begin, count(source) - begin)
+    }
+}
+
+def is_whole_of_group(int start, int length) -> bool {
+    found = false
+    in order groups as one { when same(one.start, one.length, start, length) { found = true } }
+    return found
 }
 
 // This function of ours, seen from the function that is being written
@@ -1483,7 +1520,10 @@ def begin_dotted() {
     when f < 0 { wrong("there is no function with this name that begins with this") }
     when f >= 0 {
         note_reach(functions.f.file, my.at)
-        when functions.f.file != my.file and my.file > 0 and my.mode == alone { add call_made(f, my.at) to asked_of_others }
+        when functions.f.file != my.file and my.file > 0 and my.mode == alone {
+            add call_made(f, my.at) to asked_of_others
+            add my.file to asked_from
+        }
         forward()
         forward()
         begin_paren(wait_call, f)
@@ -2044,11 +2084,18 @@ def take_value() {
             when made == type_double { made = type_none }               // as_double(x) makes one
             called = function_in(file, tokens.t.start, tokens.t.length)
             when called >= 0 and file != my.file { note_reach(file, t) }
+            when made >= first_shape and called >= 0 and file == my.file {            // a layout of another file has this name, and this file a function
+                i = made - first_shape
+                when shapes.i.file != my.file and shapes.i.file >= 0 { made = type_none }
+            }
             given = given_here()
             when file != my.file {
                 made = type_none
                 given = 0
-                when called >= 0 and my.file > 0 and my.mode == alone { add call_made(called, my.at) to asked_of_others }
+                when called >= 0 and my.file > 0 and my.mode == alone {
+                    add call_made(called, my.at) to asked_of_others
+                    add my.file to asked_from
+                }
             }
             forward()
             forward()
@@ -2060,10 +2107,19 @@ def take_value() {
             }
         }
         when takes_a_group() {
+            is_into = 0
+            when is_here("into") and is_name_token(my.at + 1) {         // fill(into weights): it may change that. Only who may change it can say so
+                forward()
+                is_into = 1
+            }
             group_name()
             g = here.which
             when g >= 0 {
                 when groups.g.is_single or groups.g.type < type_int { wrong("a whole group goes in here") }
+                when is_into == 1 {
+                    may_change()
+                    will_change(g)
+                }
                 type = groups.g.type
                 field = 0
                 length = 0
@@ -2099,7 +2155,7 @@ def take_value() {
                     }
                     forward()
                 }
-                push(as_group, g, field, length, 0, type)
+                push(as_group, g, field, length, is_into, type)
             }
             got_value()
         }
@@ -2259,7 +2315,7 @@ def make_version(int f, int base) {
         good = true
         in order bindings as it where it.version == i {
             v = base + it.param - one.first
-            when values.v.n1 != it.group or not same(it.field, it.field_length, values.v.n2, values.v.n3) { good = false }
+            when values.v.n1 != it.group or not same(it.field, it.field_length, values.v.n2, values.v.n3) or values.v.n4 != it.into { good = false }
         }
         when good { my.found = i }
     }
@@ -2279,7 +2335,7 @@ def make_version(int f, int base) {
         count k below functions.f.params {
             p = functions.f.first + k
             v = base + k
-            when params.p.is_many { add binding(my.found, p, values.v.n1, values.v.n2, values.v.n3, params.p.type) to bindings }
+            when params.p.is_many { add binding(my.found, p, values.v.n1, values.v.n2, values.v.n3, params.p.type, values.v.n4) to bindings }
         }
     }
 }
@@ -2639,8 +2695,20 @@ def will_change(int g) {
     when g >= 0 {
         note_use(g, true)
         when groups.g.is_table { wrong("this is a table, and a table never changes") }
-        when groups.g.file != my.file { wrong("this belongs to another file, so only that one can change it") }
+        given = given_as(g)
+        when given == 0 { wrong("this function was given this memory to look at. If it may change it, the call says so: into") }
+        when given < 0 and groups.g.file != my.file { wrong("this belongs to another file, so only that one can change it") }
+        when my.mode == in_past { wrong("while files run together, a file changes only its own memory, and this belongs to another one. Do it before or after together") }
     }
+}
+
+// In a version of a function that takes memory: -1 if this memory was not given, 0 if it was to look at, 1 if the call said into
+def given_as(int g) -> int {
+    found = -1
+    when my.version >= 0 {
+        in order bindings as one where one.version == my.version and one.group == g { when one.into > found { found = one.into } }
+    }
+    return found
 }
 
 // Something for every row
@@ -3524,7 +3592,8 @@ def assign() {
     aim = here
     may_be_set()
     when my.is_bare and local_at(aim.field, aim.field_length) >= 0 { wrong("this is both a field and a variable, rename one") }
-    when my.bound >= 0 { wrong("this belongs to somebody else, so this function can only look at it") }
+    b = my.bound
+    when b >= 0 { when bindings.b.into == 0 { wrong("this belongs to somebody else, so this function can only look at it. If it may change it, the call says so: into") } }
     when aim.leads == to_constant and constant_in(my.file, aim.row_start, aim.row_length) < 0 and file_is_mine { aim.leads = to_nothing }     // a constant of another file is no reason not to call a variable that
     expect("=")
     is_all = false
@@ -6360,7 +6429,7 @@ def read_promise() {
     count p from first to count(params) - 1 { count q from p + 1 to count(params) - 1 {
         when same(params.p.start, params.p.length, params.q.start, params.q.length) { wrong("two things here have the same name") }
     } }
-    when group_in(my.file, tokens.t.start, tokens.t.length) >= 0 or constant_in(my.file, tokens.t.start, tokens.t.length) >= 0 or (is_given_name(t) or is_layout_name(t)) and not my.is_for_outside { wrong("this name is already taken") }
+    when (is_given_name(t) or is_own_layout_name(t)) and not my.is_for_outside { wrong("this name is already taken") }
     returns = type_none
     when is_here("->") {
         forward()
@@ -6368,7 +6437,7 @@ def read_promise() {
         when returns == type_none { wrong("nobody knows this type") }
         forward()
     }
-    whole_name(tokens.t.start, tokens.t.length)
+    whole_of_function(tokens.t.start, tokens.t.length)
     before = 0
     in order functions as one where one.file == my.file { when same(one.short, one.short_length, tokens.t.start, tokens.t.length) { before = before + 1 } }
     when before > 0 {                           // fear_of(dog) and fear_of(wolf): what goes in says which one is meant
@@ -6572,7 +6641,7 @@ def go_through(int turn) {
     }
 }
 
-// A file can ask another one something, but only main can let it change things
+// A file can ask another one something, but only main, or a file that says it uses that one, can let it change things
 def nobody_changes_others() {
     changed = true
     repeat until not changed {
@@ -6586,14 +6655,25 @@ def nobody_changes_others() {
             }
         }
     }
-    in order asked_of_others as one where count(complaint) == 0 {
+    in order asked_of_others as one at i where count(complaint) == 0 {
         f = one.from
         word = one.to
-        when functions.f.changes {
-            wrong("this function of another file can change things, so only that file or main can call it")
+        asker = asked_from.i
+        when functions.f.changes and not file_uses(asker, functions.f.file) {
+            wrong("this function of another file can change things, so only that file, main, or a file that says it uses it can call it")
             my.trouble_line = tokens.word.line
         }
     }
+}
+
+// Does this file say: use that one?
+def file_uses(int file, int used) -> bool {
+    found = false
+    in order packages_used as one where one.from == file {
+        w = one.to
+        when file_called(tokens.w.start, tokens.w.length) == used { found = true }
+    }
+    return found
 }
 
 // Registers belong to a function for ever, so no function may end up in itself. A function is done when all that it calls are done.

@@ -52,16 +52,21 @@ class Arranger:
 
     # First find out what happens at the same time
 
-    def visit(self, name, mode):
+    def visit(self, name, mode, turn=None):
+        """turn: the file whose turn it is. It changes its own memory, and nobody else's"""
         if (name, mode) in self.needed:
             return
         function = self.functions[name]
+        turn = turn or function.file
         self.needed[name, mode] = function
         for node in every_node(function):
             if isinstance(node, meaning.Call):
                 inner = self.mode_of(function, mode, node.name)
                 if inner:
-                    self.visit(node.name, inner)
+                    self.visit(node.name, inner, turn)
+            elif function.file != turn and isinstance(node, (*WRITES, meaning.SetPlace)) and not (isinstance(node, meaning.Add) and self.is_mailbox(node.memory)):
+                raise self.error(function, getattr(node, "line", function.line), f"while files run together, {turn} changes only its own memory, and "
+                                 f"'{function.name if function.file == 'main' else self.module.shown.get(function.name, function.name)}' of {function.file} changes memory. Do it before or after the together")
             elif isinstance(node, meaning.Add) and self.module.owners[node.memory] != function.file:
                 if not self.is_mailbox(node.memory):
                     raise self.error(function, node.line, f"'{self.module.shown[node.memory]}' cannot be added to while "

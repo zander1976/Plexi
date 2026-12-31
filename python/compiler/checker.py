@@ -53,6 +53,11 @@ class Checker:
     def __init__(self, programs, notes=None, errors=None):
         self.programs = programs        # {file: tree.Program}
         self.layout_names = {str(layout.name) for program in programs.values() for layout in program.layouts}
+        main = programs.get("main")
+        self.main_names = set() if main is None else {str(n) for n in [*(c.name for c in main.constants), *(g.name for g in main.groups),
+                                                                       *(f.name for f in main.functions), *(s.name for s in main.stories)]}
+        self.short = {}                 # full name -> what its file calls it: system_begin_ -> begin
+        self.function_names = {}        # (file, name) -> full name of the function, when memory of that file has the name already
         self.notes = notes              # a list for what every name is, see note()
         self.errors = errors            # a list too: then a function with a mistake is no reason to stop looking at the others
         self.owners = {}                # memory or function -> the file it belongs to
@@ -116,11 +121,27 @@ class Checker:
 
     def full_name(self, file, name):
         """What main has keeps its short name, so a program of one file is nothing special. group in the file chart is chart_group, and if that is the
-        name of a layout it is chart_group_. No name in the source ends with _, so that one is free"""
+        name of a layout, or main has something called chart_group, it is chart_group_. No name in the source ends with _, so that one is free"""
         if file == "main":
             return name
         full = f"{file}_{name}"
-        return full + "_" if full in self.layout_names else full
+        while full in self.layout_names or full in self.main_names:
+            full += "_"
+        return full
+
+    def short_of(self, full):
+        """What the file of this full name calls it"""
+        if full in self.short:
+            return self.short[full]
+        owner = self.owners[full]
+        return full if owner == "main" else full[len(owner) + 1:]
+
+    def function_named(self, file, name):
+        """The full name of the function that this file calls `begin` or `system.begin`. A function can have the name of memory: one is called"""
+        other, dot, rest = name.partition(".")
+        if dot:
+            return self.function_names.get((other, rest), self.full_name(other, rest)) if other in self.programs else None
+        return self.function_names.get((file, name), self.full_name(file, name))
 
     def own(self, file, name, line):
         full = self.full_name(file, name)
@@ -131,6 +152,7 @@ class Checker:
         self.claim(full, line)
         self.owners[full] = file
         self.shown[full] = name if file == "main" else f"{file}.{name}"
+        self.short[full] = str(name)
         return full
 
     def own_constant(self, file, name):
@@ -158,6 +180,10 @@ class Checker:
         full = self.full_name(have[0], name)
         self.note(name, "constant", full, self.constants[full].type)
         return self.constants[full]
+
+    def uses_of(self, file):
+        """The packages that this file says it uses"""
+        return {str(name) for name, _ in self.programs[file].uses} if file in self.programs else set()
 
     def find(self, file, name):
         """The full name of what this file calls `touches` or `physics.touches`."""
@@ -202,7 +228,7 @@ class Checker:
         self.go_through(self.programs, lambda file: self.keep_contract(file, contracts[file]))
         return meaning.Module(self.layouts, self.groups, self.starts, self.varies, self.owners, getattr(self, "hidden", set()), self.shown,
                               list(self.done.values()), self.outside, contracts, self.says,
-                              {file: self.done[f"{file}_update" if file != "main" else "update"].promises[-many:] for file, many in self.kept.items()})
+                              {file: self.done[self.full_name(file, "update")].promises[-many:] for file, many in self.kept.items()})
 
     def nobody_asked(self):
         """Of a function that takes a whole group versions are made for who calls it. If nobody does, it can still be wrong: look at one."""
@@ -219,7 +245,8 @@ class Checker:
             made = f"{name}__some"
             memories = {n if o == "main" else n[len(o) + 1:] for n, o in self.owners.items() if o == file and n in self.groups}
             try:
-                self.go_through([file], lambda _: self.sources.update({made: many.version(function, given, memories, function.line)}))
+                fields = {str(f.name) for p in function.params if p.is_many for f in self.layouts.get(p.type, [])}
+                self.go_through([file], lambda _: self.sources.update({made: many.version(function, given, memories, function.line, (), fields)}))
             except CompileError as error:
                 if self.errors is None:
                     raise
@@ -259,9 +286,10 @@ class Checker:
     def add_constant(self, file, constant):
         full = self.full_name(file, constant.name)
         self.shown.setdefault(full, constant.name)
-        if self.own_constant(file, constant.name) or constant.name in TYPES or full in self.programs or constant.name in self.programs:
+        if self.own_constant(file, constant.name) or constant.name in TYPES:
             raise CompileError(constant.line, f"the name '{constant.name}' is already taken{self.taken_by(file, constant.name)}")
         self.claim(full, constant.line)
+        self.short[full] = str(constant.name)
         if isinstance(constant.value, tree.Call):         # vec3(0.1, 0.1, 0.2)
             parts = [self.number(a) if isinstance(a, tree.Number) else self.number(tree.Number("-" + a.value.text, a.value.is_float, a.line)) for a in constant.value.args]
             self.constants[full] = meaning.Make(constant.value.name, [self.fit(p, "float", constant.line) for p in parts], None)
@@ -270,20 +298,33 @@ class Checker:
         self.note(constant.name, "constant", full, self.constants[full].type, True)
 
     def add_function(self, file, function):
-        self.cannot_be_called(function.name, function.line)
-        self.note(function.name, "function", self.full_name(file, function.name), "", True)
+        self.cannot_be_called(function.name, function.line, file)
         full = self.full_name(file, function.name)
+        if (file, str(function.name)) not in self.function_names and (full in self.groups or full in self.constants):
+            other = full + "_"          # times() next to memory times: a call has ( behind it, so it is always clear which one is meant
+            while other in self.used or other in self.layout_names:
+                other += "_"
+            self.function_names[file, str(function.name)] = other
+        full = self.function_names.get((file, str(function.name)), full)
+        self.note(function.name, "function", full, "", True)
         if any(p.is_many for p in function.params):
             if full in self.sources:
                 raise CompileError(function.line, f"the name '{function.name}' is already taken")
             for param in function.params:
                 if param.is_many and param.type not in TYPES and param.type not in self.layouts:
                     raise CompileError(param.line, f"unknown type '{param.type}'")
+                if param.is_many and param.type in self.layouts:
+                    self.note_type(param.type)          # only its versions are looked at, and they have no such parameter
             self.takes_many.add(full)
         elif full in self.takes_many:
             raise CompileError(function.line, f"the name '{function.name}' is already taken")
         if full not in self.sources:
-            self.sources[self.own(file, function.name, function.line)] = function
+            if (file, str(function.name)) in self.function_names:
+                self.claim(full, function.line)
+                self.owners[full], self.shown[full], self.short[full] = file, function.name if file == "main" else f"{file}.{function.name}", str(function.name)
+                self.sources[full] = function
+            else:
+                self.sources[self.own(file, function.name, function.line)] = function
             self.same_name[full] = [full]
             return
         # The same word for other kinds of things. Which one is meant is clear from what it is given.
@@ -322,8 +363,9 @@ class Checker:
         raise CompileError(line, f"{given} fits both {some}. Write 1.0 for a float" if fits else
                                  f"there is no '{self.sources[name].name}' for {given}. There is {some}")
 
-    def cannot_be_called(self, name, line):
-        if name in CALLED or name in self.layouts:
+    def cannot_be_called(self, name, line, file=None):
+        """A layout of this file is made with its name. One of another file is no reason that this file cannot have a function with that name"""
+        if name in CALLED or name in self.layouts and (file is None or self.homes.get(str(name), file) == file or name in matrix.LAYOUTS):
             raise CompileError(line, f"the name '{name}' is already taken{self.taken_by('main', name)}")
 
     def add_outside(self, file):
@@ -589,7 +631,7 @@ class Checker:
 
     def name_in_file(self, full):
         source = self.sources.get(full)
-        return source.name if source else full if self.owners[full] == "main" else full[len(self.owners[full]) + 1:]
+        return source.name if source else self.short_of(full)
 
     def contract_of(self, file):
         """What this file really does: {word: names}."""
@@ -1114,9 +1156,15 @@ class FunctionChecker:
         return self.module.owners[full] == self.file
 
     def must_be_mine(self, full, line):
-        """The rule that keeps many files sane: every piece of memory is changed by one file only."""
+        """The rule that keeps many files sane: every piece of memory is changed by one file only. Or by a function that it was given to with into:
+        the compiler made a version of that function for this memory alone, so it still knows every place that changes it."""
         if self.module.groups[full].rows:
             raise CompileError(line, f"'{self.module.shown.get(full, full)}' is a table, and a table never changes")
+        if full in getattr(self.source, "fills", ()):
+            return
+        if full in getattr(self.source, "looks", ()):
+            shown = self.module.shown.get(full, full)
+            raise CompileError(line, f"'{self.source.name}' was given '{shown}' to look at. If it may change it, the call says so: {self.source.name}(into {shown})")
         if not self.is_mine(full):
             owner, shown = self.module.owners[full], self.module.shown.get(full, full)
             raise CompileError(line, f"'{shown}' belongs to {owner}, so only {owner} can change it. "
@@ -1749,18 +1797,23 @@ class FunctionChecker:
         if self.module.find(self.file, node.name) in self.module.doors:
             self.module.note_full(node.name, "outside", self.module.find(self.file, node.name))
             return self.go_outside(node, self.module.find(self.file, node.name))
-        if self.module.find(self.file, node.name) in self.module.takes_many:
-            self.module.note_full(node.name, "function", self.module.find(self.file, node.name))
+        if self.module.function_named(self.file, node.name) in self.module.takes_many:
+            self.module.note_full(node.name, "function", self.module.function_named(self.file, node.name))
             node = self.with_memory(node)
+        for arg in node.args:
+            if isinstance(arg, tree.Into):
+                raise CompileError(arg.line, f"into goes with memory that a function fills, and '{node.name}' takes no memory there. It would be: def {node.name}(many float table)")
         args = [self.expression(arg) for arg in node.args]
         group = self.shared_group(args, node.line)
-        if node.name in self.module.layouts:
+        # A layout of another file has this name, and this file has a function with it: the function is meant
+        is_function = self.module.homes.get(node.name) not in (None, self.file) and self.module.function_named(self.file, node.name) in self.module.sources
+        if node.name in self.module.layouts and not is_function:
             self.module.note_type(node.name)
         if node.name in matrix.LAYOUTS:
             made = matrix.make(node.name, args, group, node.line)
             if made:
                 return made
-        if node.name in self.module.layouts:
+        if node.name in self.module.layouts and not is_function:
             wanted = [f.type for f in self.module.layouts[node.name]]
             return meaning.Make(node.name, self.fit_all(node, args, wanted), group)
         if node.name == "as_int" and len(args) == 1 and args[0].type == "byte":
@@ -1775,16 +1828,16 @@ class FunctionChecker:
             if node.name == "rest":
                 return self.divided("rest", self.fit_all(node, args, wanted), node.line)
             return meaning.Basic(node.name, self.fit_all(node, args, wanted), kind, group)
-        name = self.module.find(self.file, node.name)
+        name = self.module.function_named(self.file, node.name)
         if name not in self.module.sources:
             raise CompileError(node.line, f"there is no function called '{node.name}'")
         self.module.note_full(node.name, "function", name)
         name = self.module.which(name, args, node.line)
         self.module.reach(self.file, name, node.line)
         function = self.module.function(name, node.line)
-        if function.changes and function.file != self.file != "main":
-            raise CompileError(node.line, f"'{node.name}' changes things in {function.file}, and only main can "
-                                          f"tell another file to do that. Add a message to an inbox instead")
+        if function.changes and function.file != self.file != "main" and function.file not in self.module.uses_of(self.file):
+            raise CompileError(node.line, f"'{node.name}' changes things in {function.file}, so only main, {function.file} itself, or a file that "
+                                          f"says 'use {function.file}' can tell it to do that. Or add a message to an inbox")
         args = self.fit_all(node, args, [p.type for p in function.params])
         self.result.resizes |= function.resizes
         self.module.turns[name] = self.module.turns.get(name, 0) + 1
@@ -1806,37 +1859,48 @@ class FunctionChecker:
         return meaning.Call(name, args, function.returns, group, node.line)
 
     def with_memory(self, node):
-        """mean(orcs.mood) becomes a call of a mean that is made for orcs.mood."""
-        name = self.module.find(self.file, node.name)
+        """mean(orcs.mood) becomes a call of a mean that is made for orcs.mood. fill(into weights) one of a fill that may change weights"""
+        name = self.module.function_named(self.file, node.name)
         function, file = self.module.sources[name], self.module.owners[name]
         if len(node.args) != len(function.params):
             raise CompileError(node.line, f"'{node.name}' takes {len(function.params)} values but got {len(node.args)}")
-        given, words, others = {}, [], []
+        given, words, others, fills, looks = {}, [], [], set(), set()
         for arg, param in zip(node.args, function.params):
             if not param.is_many:
                 others.append(arg)
                 continue
+            is_into = isinstance(arg, tree.Into)
+            arg = arg.value if is_into else arg
             full, fields = self.memory_at(arg.parts) if isinstance(arg, tree.Path) else (None, [])
             group = self.module.groups.get(full)
             if group is None or group.count is None or any(not isinstance(f, str) or f in self.locals for f in fields) or \
                     self.type_of_field(group.type, fields, node.line) != param.type:
                 raise CompileError(node.line, f"'{node.name}' wants a whole group of {param.type}, or one field of a group that is {param.type}")
             self.can_read(full, node.line)
+            if is_into:             # only who may change it can let another change it, and then this call changes it too
+                self.changes_memory(node.line)
+                self.must_be_mine(full, node.line)
+                fills.add(full)
+            else:
+                looks.add(full)
             self.note_memory(arg.parts, full, fields)
             self.module.reach(self.file, full, node.line)
             owner = self.module.owners[full]
-            short = full if owner == "main" else full[len(owner) + 1:]
+            short = self.module.short_of(full)
             given[param.name] = (short if owner == file else f"{owner}.{short}", list(fields))
-            words.append("_".join([full, *fields]))
+            words.append("_".join([full, *fields, *(["into"] if is_into else [])]))
         made = f"{name}__{'__'.join(words)}"
         if made not in self.module.sources:
-            memories = {n if o == "main" else n[len(o) + 1:] for n, o in self.module.owners.items() if o == file and n in self.module.groups}
-            self.module.sources[made] = many.version(function, given, memories, node.line)
+            memories = {self.module.short_of(n) for n, o in self.module.owners.items() if o == file and n in self.module.groups}
+            fields = {str(f.name) for p in function.params if p.is_many for f in self.module.layouts.get(p.type, [])}
+            self.module.sources[made] = many.version(function, given, memories, node.line, {p.name for p, a in zip(function.params, node.args) if p.is_many and isinstance(a, tree.Into)}, fields)
+            self.module.sources[made].fills, self.module.sources[made].looks = fills, looks - fills
             self.module.same_name[made] = [made]
             self.module.owners[made] = file
             self.module.shown[made] = self.module.shown[name]
+            self.module.short[made] = self.module.short_of(name) + made[len(name):]
             self.module.used.add(made)
-        short = made if file == "main" else made[len(file) + 1:]
+        short = self.module.short_of(made)
         return replace(node, name=short if file == self.file else f"{file}.{short}", args=others)
 
     def type_of_field(self, kind, fields, line):

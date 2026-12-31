@@ -144,10 +144,14 @@ programs that need them. `bench/` holds the handwritten C.
 
 A program is one file, or a folder with a `main.plexi`. `examples/pong` shows how it is meant to be used.
 
-- Memory and functions belong to their file. From another file, write `physics.touches`.
-- Everyone can read memory. Only the file it belongs to can change it.
-- A function with `->` can be called from anywhere. One that changes memory can only be called from its
-  own file, or from main.
+- Memory, functions and constants belong to their file. From another file, write `physics.touches`. A file's own names come first:
+  main can have a function `system_begin` next to `system.begin`, a package can have a function `number` while main has a layout `number`,
+  and a function can have the name of memory of its file (`times()` next to `times`), because a call always has `(` behind it.
+  A constant can have the name of a file: `numbers` is the constant, `numbers.between` the file.
+- Everyone can read memory. Only the file it belongs to can change it, or a function it gives it to with `into` (see below).
+- A function with `->` can be called from anywhere. One that changes memory can be called from its own file, from main,
+  and from a file that says `use` for it: `tensors` says `use json`, and lets `json` read the list in front of the weights.
+  While files run `together`, each turn still changes only its own memory, so there that is not allowed, and the compiler says so.
 - Layouts are shared by all files. A constant belongs to its file, like memory: `size` is the one of this file, or else the only one there is. If two other files have one, say which: `level.size`.
 - A constant can also be a color or a point made of plain numbers: `constant sky = vec3(0.1, 0.1, 0.2)`, or `vec4`. `sky.z` is one of them.
 
@@ -583,7 +587,18 @@ disagree, it does not build. `package.toml` says which C files belong to it and 
     mean(orcs.mood)         one field of a group
     mean(orcs.place.x)      or a part of a field
 
-The compiler makes a version of the function for each group that you give it, so nothing is copied, and it works however that group is packed. The function can only look at it.
+The compiler makes a version of the function for each group that you give it, so nothing is copied, and it works however that group is packed. The function can only look at it,
+unless the call says `into`:
+
+    def fill(many weight table, int t) {
+        each table as me at i { is = tensors.value(t, i) }
+    }
+    fill(into letters, t)       this version of fill may change letters, and nothing else
+    fill(into order, t)
+
+Only who may change that memory can say `into`: its own file, or a function that got it with `into` itself. A version is made for
+each memory, so the compiler still knows every place that changes it, as if the lines were written there. Nothing is a pointer.
+If the function changes what it was given and the call has no `into`, the error says to add it.
 A field can have the same name as a variable in the function: that is sorted out.
 
 Only some of the rows? Say which:

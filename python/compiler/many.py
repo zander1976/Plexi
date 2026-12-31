@@ -42,11 +42,22 @@ def names_given(function):
     return found
 
 
-def version(function, given, memories, line):
-    """A copy of this function. given: {parameter: (memory as this file calls it, [fields])}. memories: what this file calls its own memory"""
+def fields_set_in_each(function, fields):
+    """each table as me { is = 0 }: there `is` is a field of the item, and no new variable"""
+    found = set()
+    for node in every(function.body):
+        if isinstance(node, tree.Each):
+            found |= {inner.target.parts[0] for inner in every(node.body)
+                      if isinstance(inner, tree.Assign) and isinstance(inner.target, tree.Path) and len(inner.target.parts) == 1 and inner.target.parts[0] in fields}
+    return found
+
+
+def version(function, given, memories, line, fills=(), fields=()):
+    """A copy of this function. given: {parameter: (memory as this file calls it, [fields])}. memories: what this file calls its own memory.
+    fills: the parameters that the call gave with into, so the copy may change them. fields: those of the layouts of what it is given"""
     made = deepcopy(replace(function, params=[p for p in function.params if p.name not in given]))
     kinds = {p.name: p.type for p in function.params}
-    mine = names_given(function) - memories - set(given)
+    mine = names_given(function) - memories - set(given) - fields_set_in_each(function, set(fields))
     new = {name: f"{name}_v" for name in mine}            # or a variable i would be in the way of a field i
     made.params = [replace(p, name=in_place_of(p.name, new[p.name])) for p in made.params]
     for node in every([made.body, made.promises]):
@@ -73,8 +84,9 @@ def version(function, given, memories, line):
     for node in every([made.body, made.promises]):
         if isinstance(node, tree.Count) and node.group in new:       # of a text
             node.group = in_place_of(node.group, new[node.group])
-        if isinstance(node, tree.Assign) and node.target.parts[0] in given:
-            raise CompileError(node.line, f"'{node.target.parts[0]}' belongs to somebody else, so '{function.name}' can only look at it")
+        if isinstance(node, tree.Assign) and node.target.parts[0] in given and node.target.parts[0] not in fills:
+            raise CompileError(node.line, f"'{node.target.parts[0]}' belongs to somebody else, so '{function.name}' can only look at it. "
+                                          f"If it may change it, the call says so: {function.name}(into ...)")
         if isinstance(node, tree.Path):
             first, rest = node.parts[0], node.parts[1:]
             if first in given:

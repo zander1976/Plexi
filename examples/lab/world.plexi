@@ -1,0 +1,128 @@
+// The world that is learned in: 256 carts, each with a pole on it, as in examples/pole. Nobody tells them how to keep it up.
+//
+// A learner sees only three things, and they are all here:
+//   seen     what each cart sees: 4 numbers, mostly between -1 and 1. Where it is, how fast it goes, how much the pole leans, how fast that changes
+//   scores   for each cart: what the last step gave (1 for each step that the pole stayed up), and if it is over
+//   tick     how many seconds a step is
+// And it gives one thing back: a push for each cart. That is all. Another world, a rope or a car, has the same three things and the same push.
+//
+// The cart and the pole are the same as in examples/pole: what a book says, a motor that needs 0.05 s, and Runge-Kutta for each step (`for tick`).
+// It is over when the pole leans more than 0.5 (about 29 degrees), or when the cart runs into a fence.
+
+constant carts  = 256
+constant senses = 4
+constant tick   = 0.02                      // seconds: 50 steps in a second
+
+constant cart_weight = 1.0                  // kg
+constant pole_weight = 0.2
+constant half   = 0.6                       // meters, from the hinge to the middle of the pole
+constant gravity = 9.81
+constant late   = 0.05                      // seconds that the motor needs to do what it is told
+constant strongest = 25.0                   // newton
+constant fence  = 2.4                       // meters
+constant falls  = 0.5                       // radians
+
+layout cart {
+    float place
+    float speed
+    float lean                              // radians. 0 is straight up, and more is to the right
+    float going                             // how fast that changes
+    float push                              // what the motor gives now
+    float wanted                            // what it was told
+    bool  up
+    float lived                             // seconds that it stayed up
+}
+
+// What a learner gives back: a push for each cart, in newton. A memory `now = 256 deed`
+layout deed { float push }
+
+layout score {
+    float reward
+    bool  is_over
+}
+
+memory {
+    all    = 256 cart, packed by field
+    seen   = 1024 float                     // carts * senses
+    scores = 256 score
+}
+
+def between(float x, float low, float high) -> float {
+    when x < low { x = low }
+    when x > high { x = high }
+    return x
+}
+
+def sine(float angle) -> float { return space.sine(space.rest_of(angle / 6.2831853)) }
+def cosine(float angle) -> float { return space.cosine(space.rest_of(angle / 6.2831853)) }
+
+// All carts again, each a little different. The same round gives the same carts, so a test is the same every time
+def begin(int round) {
+    each all as it at i {
+        k = round * 4
+        place = (luck(i, k) - 0.5) * 1.0
+        speed = (luck(i, k + 1) - 0.5) * 0.4
+        lean = (luck(i, k + 2) - 0.5) * 0.2
+        going = (luck(i, k + 3) - 0.5) * 0.4
+        push = 0
+        wanted = 0
+        up = true
+        lived = 0
+    }
+    each scores as it {
+        reward = 0
+        is_over = false
+    }
+    see()
+}
+
+// One step of 0.02 s. told is what each cart is told, in newton: a learner's now.push
+def step(many float told) {
+    each all as it at i { wanted = told.i }
+    each all as it where it.up for tick {
+        push' = (between(it.wanted, 0 - strongest, strongest) - it.push) / late
+
+        // what a book says about a cart and a pole
+        s = sine(it.lean)
+        c = cosine(it.lean)
+        both_weights = cart_weight + pole_weight
+        both = (it.push + pole_weight * half * it.going * it.going * s) / both_weights
+        turning = (gravity * s - c * both) / (half * (1.3333333 - pole_weight * c * c / both_weights))
+        lean'  = it.going
+        going' = turning
+        place' = it.speed
+        speed' = both - pole_weight * half * turning * c / both_weights
+        lived' = 1
+    }
+    each scores as it at i {
+        cart_now = all.i
+        reward = 0
+        when cart_now.up { reward = 1 }
+        is_over = not cart_now.up
+    }
+    each all as it where it.up {
+        when it.lean > falls or it.lean < 0 - falls or it.place > fence or it.place < 0 - fence { up = false }
+    }
+    see()
+}
+
+def see() {
+    each seen as x at k {
+        c = k / senses
+        which = rest(k, senses)
+        cart_now = all.c
+        choose {
+            when which == 0 { x = cart_now.place / fence }
+            when which == 1 { x = cart_now.speed / 2 }
+            when which == 2 { x = cart_now.lean / falls }
+            otherwise { x = cart_now.going / 2 }
+        }
+    }
+}
+
+// On average, how many seconds the poles stayed up
+def mean_lived() -> float {
+    total = 0.0
+    in order all as it { total = total + it.lived }
+    return total / as_float(carts)
+}

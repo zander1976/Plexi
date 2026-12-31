@@ -1,10 +1,12 @@
-// A language model of the family Llama. One word goes in, and out come scores: how well does each of the 128,256 words fit behind it?
+// A language model of the family Llama, or Qwen3. One word goes in, and out come scores: how well does each of the 128,256 words fit behind it (151,936 for Qwen)?
 //
-// In between, a word is a row of 2,048 numbers. It goes through 16 layers, and each one changes it a little:
+// In between, a word is a row of 2,048 numbers (2,560). It goes through 16 layers (36), and each one changes it a little:
 //   look      it asks all words before it something (asks), they have an answer to some questions (has), and give what they know (gives)
 //   think     it goes through 8,192 ideas, and most of those say nothing
 //
 // Everything is `each`: one number, and how to get it from the numbers before it. So here is no word about the graphics card, except in memory.
+//
+// Qwen3 does one more thing: what a head asks, and what it has, are made equally loud first, head by head (q_norm and k_norm), before they turn.
 
 constant longest   = 4096                   // so many can be in one talk
 constant most_wide = 4096
@@ -19,8 +21,11 @@ memory {
     ideas     = int
     known     = int                         // words
     tiny      = float
+    is_qwen   = bool
+    kept      = int                         // so many words fit in all_has and all_gives. 4096 for Llama 1B, fewer for a bigger model
     tables    = room for 1000 table_here    // of layer 0: asks, has, gives, seen, gate, idea, back. Then layer 1. The last one is for the words
     norms     = room for 200 int            // two for each layer, and one at the end. Where it is, in halves
+    head_norms = room for 200 int           // Qwen3: for what a head asks, and for what it has. Two for each layer
 
     speeds    = 64 float                    // how fast each pair of numbers turns, in rounds for each word further
     waves     = 128 vec3, on gpu            // cosine and sine, for the place of this word
@@ -32,8 +37,9 @@ memory {
     asks      = 4096 float, on gpu
     has       = 4096 float, on gpu
     gives     = 4096 float, on gpu
-    all_has   = 34000000 float, on gpu
-    all_gives = 34000000 float, on gpu
+    all_has   = 75000000 float, on gpu
+    all_gives = 75000000 float, on gpu
+    head_loud = 32 float, on gpu            // Qwen3: how loud each head is
     looks     = 131072 float, on gpu        // for each head and each word before: how much
     most      = 32 vec3, on gpu             // for each head: the highest, and all together
     seen      = 4096 float, on gpu
@@ -72,7 +78,7 @@ def tensor(int layer, text name) -> int {
         when here == layer and long == count(name) { when part(json.letters, at, count(name)) == name { found = k } }
         k = json.next(k)
     }
-    when found < 0 { stop "this model has no table with a name that belongs to it. Only the family of Llama works" }
+    when found < 0 { stop "this model has no table with a name that belongs to it. Only the families of Llama and Qwen3 work" }
     return found
 }
 
@@ -87,8 +93,16 @@ def read_shape() {
     tiny = json.number_of(0, "rms_norm_eps")
     small = json.of(0, "quantization")
     when json.whole_of(small, "bits") != 4 or json.whole_of(small, "group_size") != 64 { stop "only models with 4 bits for each number, 64 in a group, work for now" }
-    when wide > most_wide or ideas > 16384 or known > 200000 or heads > 32 or layers * longest * few * each_head > 34000000 { stop "this model is too big for the memory in brain.plexi" }
-    set_speeds(json.number_of(0, "rope_theta"), json.of(0, "rope_scaling"))
+    family = json.of(0, "model_type")
+    it = json.items.family
+    is_qwen = part(json.letters, it.from, it.long) == "qwen3"
+    when not is_qwen and part(json.letters, it.from, it.long) != "llama" { stop "only the families of Llama and Qwen3 work" }
+    when wide > most_wide or ideas > 16384 or known > 200000 or heads > 32 or heads * each_head > 4096 { stop "this model is too big for the memory in brain.plexi" }
+    kept = 75000000 / (layers * few * each_head)
+    when kept > longest { kept = longest }
+    longer = json.of(0, "rope_scaling")
+    when longer >= 0 { when json.items.longer.kind != json.is_group { longer = -1 } }      // null: the same speeds for every length
+    set_speeds(json.number_of(0, "rope_theta"), longer)
 }
 
 // Each pair of numbers in a head turns, a bit for every word further. The first pair fast, and the last so slow that it is not once around in a book.
@@ -125,11 +139,15 @@ def find_tables() {
         add store.table_of(tensor(n, "mlp.gate_proj.weight"), tensor(n, "mlp.gate_proj.scales"), tensor(n, "mlp.gate_proj.biases")) to tables
         add store.table_of(tensor(n, "mlp.up_proj.weight"), tensor(n, "mlp.up_proj.scales"), tensor(n, "mlp.up_proj.biases")) to tables
         add store.table_of(tensor(n, "mlp.down_proj.weight"), tensor(n, "mlp.down_proj.scales"), tensor(n, "mlp.down_proj.biases")) to tables
-        add store.place_of(tensor(n, "input_layernorm.weight")) / 2 to norms
-        add store.place_of(tensor(n, "post_attention_layernorm.weight")) / 2 to norms
+        add store.place_in(tensor(n, "input_layernorm.weight"), 2) to norms
+        add store.place_in(tensor(n, "post_attention_layernorm.weight"), 2) to norms
+        when is_qwen {
+            add store.place_in(tensor(n, "self_attn.q_norm.weight"), 2) to head_norms
+            add store.place_in(tensor(n, "self_attn.k_norm.weight"), 2) to head_norms
+        }
     }
     add store.table_of(tensor(-1, "model.embed_tokens.weight"), tensor(-1, "model.embed_tokens.scales"), tensor(-1, "model.embed_tokens.biases")) to tables
-    add store.place_of(tensor(-1, "model.norm.weight")) / 2 to norms
+    add store.place_in(tensor(-1, "model.norm.weight"), 2) to norms
 }
 
 // Part of one number of: this table times these numbers. 64 of them share a scale and a bias, so first add them up as they are
@@ -201,6 +219,18 @@ def make_calm(int norm) {
     }
 }
 
+// Qwen3: each head of `all` equally loud, and then each number by how much it counts there. All heads share the same 128 of those
+def calm_heads(many float all, int these, int norm) {
+    each head_loud as x at h where h < these {
+        x = 0.0
+        count k below each_head {
+            n = h * each_head + k
+            x = x + all.n * all.n
+        }
+    }
+    each all as x at i where i < these * each_head { x = x / root(head_loud.(i / each_head) / as_float(each_head) + tiny) * store.half_at(norm + rest(i, each_head)) }
+}
+
 // How a number is after its pair turned
 def turned(many float all, int i) -> float {
     half = each_head / 2
@@ -217,7 +247,7 @@ def turned(many float all, int i) -> float {
 }
 
 // Where the numbers of this head are, for a word that came before
-def cell(int layer, int word, int head) -> int { return ((layer * longest + word) * few + head) * each_head }
+def cell(int layer, int word, int head) -> int { return ((layer * kept + word) * few + head) * each_head }
 
 def given_at(int i) -> float { return gives.i }
 
@@ -236,6 +266,11 @@ def look(int layer, int word) {
     each asks as x at i where i < a.tall { x = sum_of(a, i) }
     each pieces as x at i where i < b.tall * b.wide / 64 / piece { x = piece_of(b, i, calm) }
     each has as x at i where i < b.tall { x = sum_of(b, i) }
+    when is_qwen {
+        n = layer * 2
+        calm_heads(into asks, heads, head_norms.n)
+        calm_heads(into has, few, head_norms.(n + 1))
+    }
     each pieces as x at i where i < c.tall * c.wide / 64 / piece { x = piece_of(c, i, calm) }
     each gives as x at i where i < c.tall { x = sum_of(c, i) }
     // What this word has and gives stays, because all words after it can ask for it

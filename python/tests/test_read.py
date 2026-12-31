@@ -122,17 +122,19 @@ def listen() { place = raylib.mouse()
             clock.ORDER[0] = lambda turns: turns
 
     def test_every_example(self):
+        """Every game reads as a story. A program that is not a game says so, and points to ./plexi run"""
         for path in sorted((HERE / "examples").iterdir()):
-            if path.name == "survey":                   # not a game
-                with self.assertRaises(CompileError) as wrong:
-                    read(path, 3)
-                self.assertIn("./plexi run", str(wrong.exception))
-            elif (path / "main.plexi").exists() or path.name in ("swarm.plexi", "pong.plexi"):
+            if path.name == "detector" and not (path / "model.plexi").exists():
+                continue                                # made of a model that is not part of Plexi: examples/detector/get.sh
+            if (path / "main.plexi").exists() or path.name in ("swarm.plexi", "pong.plexi"):
                 with self.subTest(game=path.name):
-                    story = read(path, 3)
+                    try:
+                        story = read(path, 3)
+                    except CompileError as wrong:
+                        self.assertIn("./plexi run", str(wrong))    # not a game: nothing goes on in it by itself
+                        continue
                     self.assertNotIn("STOPPED", story)
                     self.assertGreater(len(story), 80)
-
 
 if __name__ == "__main__":
     unittest.main()

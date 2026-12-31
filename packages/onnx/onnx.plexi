@@ -1,0 +1,362 @@
+// A model in a file the way ONNX writes it: what most programs that learn can give away, like PyTorch, and what ONNX Runtime and TensorRT run.
+//
+//     onnx.open("model.onnx")
+//     in order onnx.nodes as it { }                       what is done, in order: it.op says what, onnx.input_of(it, 0) with what
+//     t = onnx.find_weight("backbone.0.weight")            -1 if it is not there
+//     onnx.weight_begins(t)                                where its numbers begin in the file, so `load w from file after` that takes them
+//
+// The file is protobuf: one field after the other, and each begins with a number that says which field it is and how it is written.
+// 0: a whole number of 7 bits a byte, as long as the highest bit is on. 1: 8 bytes. 2: first how long, then that many bytes. 5: 4 bytes.
+// A field of kind 2 can have fields inside again. Which ones those are is known here, so nothing has to call itself.
+//
+// Only main can do open: it changes memory here. Reading is for everyone.
+
+constant most = 120000000                   // bytes in one file
+
+// What a number in a table is, as ONNX counts. A weight is nearly always a float
+constant is_float  = 1
+constant is_byte   = 2
+constant is_int32  = 6
+constant is_int64  = 7
+constant is_bool   = 9
+constant is_half   = 10
+
+layout onnx_node {                          // one step of the model
+    int op                                  // where its name is in whole, like "MatMul", and how long
+    int op_long
+    int name
+    int name_long
+    int inputs                              // where its words begin in `words`, and how many
+    int input_count
+    int outputs
+    int output_count
+    int settings                            // where its settings begin in `settings`, and how many
+    int setting_count
+}
+
+layout onnx_word {                          // a name in the file, like the name of a table that goes in
+    int at
+    int long
+}
+
+layout onnx_setting {                       // one attribute of a step, like "strides" or "axis"
+    int name
+    int name_long
+    int kind                                // 1 a float, 2 a whole, 3 text, 4 a table, 6 floats, 7 wholes
+    int whole
+    float number
+    int list                                // floats or wholes behind each other in the file: where, and how many bytes
+    int list_long
+    int is_packed                           // or one field for each
+    int table                               // in `weights`, for a table: -1 if none
+}
+
+layout onnx_weight {                        // a table of numbers in the file
+    int name
+    int name_long
+    int kind                                // is_float...
+    int sizes                               // where its sizes begin in `sizes`, and how many there are
+    int size_count
+    int data                                // its bytes, behind each other in the file. -1 if they are written as fields
+    int data_long
+    int list                                // or written as fields: where, and how many bytes
+    int list_long
+}
+
+memory {
+    whole    = room for 120000000 byte      // all of the file
+    nodes    = room for 20000 onnx_node
+    words    = room for 100000 onnx_word
+    settings = room for 50000 onnx_setting
+    weights  = room for 20000 onnx_weight
+    sizes    = room for 100000 int
+    ins      = room for 1000 onnx_word      // what goes into the model, and what comes out
+    outs     = room for 1000 onnx_word
+    version  = int                          // of the steps: opset
+}
+
+def open(text file) {
+    load whole from file otherwise { stop "this model is not there, or it is bigger than 120 million bytes" }
+    clear nodes
+    clear words
+    clear settings
+    clear weights
+    clear sizes
+    clear ins
+    clear outs
+    version = 0
+    read_model(0, count(whole))
+}
+
+def byte_at(int at) -> int { return as_int(whole.at) }
+
+// A whole number of 7 bits a byte. Only the lowest 32 bits are kept, so -1 in 10 bytes is -1 again
+def number_at(int at) -> int {
+    out = 0
+    k = 0
+    repeat until byte_at(at + k) < 128 or k > 9 {
+        when k < 5 { out = out + shifted(byte_at(at + k) - 128, 7 * k) }
+        k = k + 1
+    }
+    when k < 5 { out = out + shifted(byte_at(at + k), 7 * k) }
+    return out
+}
+
+def after_number(int at) -> int {
+    k = at
+    repeat until byte_at(k) < 128 { k = k + 1 }
+    return k + 1
+}
+
+// Behind a field: where the next one begins. `at` is where its first number is, the one that says which field it is
+def after_field(int at) -> int {
+    kind = both_bits(number_at(at), 7)
+    here = after_number(at)
+    out = here
+    choose {
+        when kind == 0 { out = after_number(here) }
+        when kind == 1 { out = here + 8 }
+        when kind == 2 { out = after_number(here) + number_at(here) }
+        when kind == 5 { out = here + 4 }
+        otherwise { stop "this is not a file of ONNX: a field is written in a way that protobuf does not know" }
+    }
+    return out
+}
+
+def field_of(int at) -> int { return shifted(number_at(at), -3) }
+
+// Where what is inside a field of kind 2 begins, and how long it is
+def inside(int at) -> int { return after_number(after_number(at)) }
+def inside_long(int at) -> int { return number_at(after_number(at)) }
+
+// A field of kind 0 or 5: its value
+def value_at(int at) -> int { return number_at(after_number(at)) }
+
+def read_model(int from, int to) {
+    at = from
+    repeat until at >= to {
+        f = field_of(at)
+        when f == 7 { read_graph(inside(at), inside(at) + inside_long(at)) }
+        when f == 8 { read_version(inside(at), inside(at) + inside_long(at)) }
+        at = after_field(at)
+    }
+    when at > to { stop "this model is cut off" }
+}
+
+def read_version(int from, int to) {
+    at = from
+    is_ours = true
+    v = 0
+    repeat until at >= to {
+        f = field_of(at)
+        when f == 1 and inside_long(at) > 0 { is_ours = false }         // a domain of somebody else
+        when f == 2 { v = value_at(at) }
+        at = after_field(at)
+    }
+    when is_ours { version = v }
+}
+
+def read_graph(int from, int to) {
+    at = from
+    repeat until at >= to {
+        f = field_of(at)
+        b = inside(at)
+        e = inside(at) + inside_long(at)
+        when f == 1 { read_node(b, e) }
+        when f == 5 { read_weight(b, e) }
+        when f == 11 { add onnx_word(name_in(b, e), name_long_in(b, e)) to ins }
+        when f == 12 { add onnx_word(name_in(b, e), name_long_in(b, e)) to outs }
+        at = after_field(at)
+    }
+}
+
+// A ValueInfo: field 1 is its name
+def name_in(int from, int to) -> int {
+    out = -1
+    at = from
+    repeat until at >= to {
+        when field_of(at) == 1 { out = inside(at) }
+        at = after_field(at)
+    }
+    return out
+}
+def name_long_in(int from, int to) -> int {
+    out = 0
+    at = from
+    repeat until at >= to {
+        when field_of(at) == 1 { out = inside_long(at) }
+        at = after_field(at)
+    }
+    return out
+}
+
+def read_node(int from, int to) {
+    n = onnx_node(0, 0, 0, 0, count(words), 0, 0, 0, count(settings), 0)
+    // first the words that go in, then the ones that come out, so each kind is behind each other
+    at = from
+    repeat until at >= to {
+        when field_of(at) == 1 {
+            add onnx_word(inside(at), inside_long(at)) to words
+            n.input_count = n.input_count + 1
+        }
+        at = after_field(at)
+    }
+    n.outputs = count(words)
+    at = from
+    repeat until at >= to {
+        f = field_of(at)
+        when f == 2 {
+            add onnx_word(inside(at), inside_long(at)) to words
+            n.output_count = n.output_count + 1
+        }
+        when f == 3 {
+            n.name = inside(at)
+            n.name_long = inside_long(at)
+        }
+        when f == 4 {
+            n.op = inside(at)
+            n.op_long = inside_long(at)
+        }
+        when f == 5 {
+            read_setting(inside(at), inside(at) + inside_long(at))
+            n.setting_count = n.setting_count + 1
+        }
+        at = after_field(at)
+    }
+    add n to nodes
+}
+
+def read_setting(int from, int to) {
+    s = onnx_setting(0, 0, 0, 0, 0.0, 0, 0, 0, -1)
+    at = from
+    repeat until at >= to {
+        f = field_of(at)
+        choose {
+            when f == 1 {
+                s.name = inside(at)
+                s.name_long = inside_long(at)
+            }
+            when f == 2 {
+                bits_at = after_number(at)
+                s.number = from_bits(read int from whole at bits_at)
+            }
+            when f == 3 { s.whole = value_at(at) }
+            when f == 4 {
+                s.list = inside(at)
+                s.list_long = inside_long(at)
+            }
+            when f == 5 {
+                s.table = count(weights)
+                read_weight(inside(at), inside(at) + inside_long(at))
+            }
+            when f == 7 or f == 8 {
+                choose {
+                    when both_bits(number_at(at), 7) == 2 {         // all behind each other
+                        s.list = inside(at)
+                        s.list_long = inside_long(at)
+                        s.is_packed = 1
+                    }
+                    otherwise {                                     // a field for each one: from the first to the last
+                        when s.list_long == 0 { s.list = at }
+                        s.list_long = after_field(at) - s.list
+                    }
+                }
+            }
+            when f == 20 { s.kind = value_at(at) }
+            otherwise { }
+        }
+        at = after_field(at)
+    }
+    add s to settings
+}
+
+def read_weight(int from, int to) {
+    w = onnx_weight(0, 0, 0, count(sizes), 0, -1, 0, 0, 0)
+    at = from
+    repeat until at >= to {
+        f = field_of(at)
+        choose {
+            when f == 1 and both_bits(number_at(at), 7) == 2 {      // sizes, behind each other
+                k = inside(at)
+                e = inside(at) + inside_long(at)
+                repeat until k >= e {
+                    add number_at(k) to sizes
+                    w.size_count = w.size_count + 1
+                    k = after_number(k)
+                }
+            }
+            when f == 1 {
+                add value_at(at) to sizes
+                w.size_count = w.size_count + 1
+            }
+            when f == 2 { w.kind = value_at(at) }
+            when f == 8 {
+                w.name = inside(at)
+                w.name_long = inside_long(at)
+            }
+            when f == 9 {
+                w.data = inside(at)
+                w.data_long = inside_long(at)
+            }
+            when f == 4 or f == 5 or f == 7 {
+                w.list = inside(at)
+                w.list_long = inside_long(at)
+            }
+            when f == 13 or f == 14 { stop "the numbers of this model are in another file. Only models in one file work for now" }
+            otherwise { }
+        }
+        at = after_field(at)
+    }
+    add w to weights
+}
+
+// What is said about a node
+def input_of(onnx_node n, int k) -> onnx_word {
+    i = n.inputs + k
+    return words.i
+}
+def output_of(onnx_node n, int k) -> onnx_word {
+    i = n.outputs + k
+    return words.i
+}
+
+def is_op(onnx_node n, text name) -> bool {
+    out = false
+    when n.op_long == count(name) { out = part(whole, n.op, n.op_long) == name }
+    return out
+}
+
+def same_words(int a, int a_long, int b, int b_long) -> bool {
+    out = false
+    when a_long == b_long { out = part(whole, a, a_long) == part(whole, b, b_long) }
+    return out
+}
+
+def find_weight(text name) -> int {
+    out = -1
+    in order weights as it at i { when out < 0 and it.name_long == count(name) { when part(whole, it.name, it.name_long) == name { out = i } } }
+    return out
+}
+
+// How many numbers a table has: all its sizes times each other
+def many(int t) -> int {
+    out = 1
+    w = weights.t
+    count k below w.size_count {
+        s = w.sizes + k
+        out = out * sizes.s
+    }
+    return out
+}
+
+// Where the numbers of a table begin in the file. -1 if they are written as fields
+def weight_begins(int t) -> int { return weights.t.data }
+
+// One float of a table, wherever it is written
+def float_of(int t, int i) -> float {
+    w = weights.t
+    at = w.list + 4 * i
+    when w.data >= 0 { at = w.data + 4 * i }
+    out = from_bits(read int from whole at at)
+    return out
+}

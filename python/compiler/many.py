@@ -43,12 +43,13 @@ def names_given(function):
 
 
 def fields_set_in_each(function, fields):
-    """each table as me { is = 0 }: there `is` is a field of the item, and no new variable"""
+    """each table as me { is = 0 }: there `is` is a field of the item, and no new variable. The item and the place of an `each` are its own too, and keep their names"""
     found = set()
     for node in every(function.body):
         if isinstance(node, tree.Each):
+            found |= {n for n in (node.item, node.place) if isinstance(n, str)}
             found |= {inner.target.parts[0] for inner in every(node.body)
-                      if isinstance(inner, tree.Assign) and isinstance(inner.target, tree.Path) and len(inner.target.parts) == 1 and inner.target.parts[0] in fields}
+                      if isinstance(inner, tree.Assign) and isinstance(inner.target, tree.Path) and len(inner.target.parts) == 1}
     return found
 
 

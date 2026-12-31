@@ -452,6 +452,33 @@ weight, backward once for every mistake. A language that knows what a memory is 
 `examples/digits` learns the digits with it: 784 dots, 64 cells, 10 answers, three rounds of 2 seconds on the cores, and 9,443 of 10,000 right at the end. Only how it answers
 is written down: the compiler writes how it learns.
 
+## Teaching it one more thing, small
+
+To fine-tune a model, the big tables can stay as they are, and each one learns only a small change: two thin tables `a` and `b`, with `table = base + b * a`.
+Others call that *LoRA*. `examples/writer` does it with Y (and J keeps the change, H takes the old brain with the change on top):
+
+```
+brain.thin_begin(4)                 4 rows: a table of 128 by 128 learns through 128 * 4 + 4 * 128 numbers, a sixteenth
+brain.thin_learn(step, speed)       answer, the way back, and then only a and b get better
+```
+
+- `b` begins at 0, so before the first step it is exactly the old brain. The change is put into the table before each step, so answer() and the way back stay as they are,
+  and from how much each number of the table matters comes how much `a` and `b` matter.
+- Only the change is kept: `thin.safetensors` is 198 KB, the brain 2.1 MB. The old brain with it on top gives the same answers as the one that learned.
+- In the writer (one run, GPU, 200 steps on the tutorial from the same brain), how surprised it is by the tutorial, from 2.599: all weights 2.304, thin tables of 8 rows 2.355,
+  of 4 rows 2.389. A step takes as long, because all of the table still gets its blame first: it is quicker only when the blame goes through `a` and `b` themselves (PLAN 31e).
+
+A file can also be changed while it loads into the way a program reads it, and kept so:
+
+```
+tensors.turn("ask")                 this table the other way round: what the sum goes through comes in order
+tensors.take("model.safetensors")   as open. Changed once, kept as model.safetensors.ours, and the next time only copied from the disk
+```
+
+- `tensors.chose` says what it did: `as_it_is`, `made_ours` or `from_ours`. A changed file, or other wishes, make it again.
+- Without anything to turn, `take` reads the file as it is: F16 and BF16 are quicker to read than twice as many bytes of F32. Measured on 12 million BF16 numbers: open and read
+  them 7 ms; make the copy once 0.9 s; the copy again 11 ms. Turned on the fly while reading, 7 ms too, so on this Mac a copy pays only when the change is dear.
+
 ## On the GPU
 
 ```
@@ -924,6 +951,20 @@ take that time, which memory each line really uses, and whether packing somethin
   every time. The accesses are real, the cache is a model.
 - An idea is safe to try: packing can never change the answer, and for other changes there are the tests,
   the checksum of a game without a window, and the promises.
+
+## A model of PyTorch and others
+
+Most programs that learn can give a model away as ONNX: PyTorch, TensorFlow, Roboflow. Plexi makes a program of it:
+
+    ./plexi from onnx rf-detr-nano.onnx examples/detector --as model     model.plexi, a file of your program
+    ./plexi from onnx model.onnx folder                                  folder/main.plexi, a program by itself: input.f32 in, .out files out
+
+- Every table is a memory and every step a function with an `each`, so it is a program like all others, and you can read it. What only depends on sizes is worked out before.
+- The weights stay in the file of the model: `begin()` takes them from there with `load ... after`. So `model.onnx` has to be next to the program.
+- With `--as`, the file has `begin()`, `take_input(picture)` (one for each input, by its name) and `think()`, and the memories of what comes out have their names: `model.labels.7`.
+- `--time` runs it 5 times and says how long, `--gpu` puts all memory on the GPU, and `--dump` saves every step, to compare with somebody else.
+- The sizes have to be known in the model. Most steps of ONNX are there, not all of them: it says which one is missing.
+- `packages/onnx` reads the same file in Plexi: `onnx.open("model.onnx")`, then `onnx.nodes`, `onnx.weights`, and `onnx.float_of(t, i)`. `examples/steps` says what is in one.
 
 ## Files
 

@@ -9,6 +9,8 @@
 //
 // K keeps what it knows in brain.safetensors, and L takes it again. That file can be read by Python and by most other programs that learn.
 // T teaches it one more thing: from then on it reads the tutorial, and writes like it. Others call that fine-tuning.
+// Y does the same with thin tables (LoRA): the brain stays as it was, and only a small change learns. J keeps only that change in thin.safetensors,
+// and H takes brain.safetensors and puts the change from thin.safetensors on top.
 
 use raylib
 use space
@@ -26,6 +28,7 @@ memory {
     hurry     = bool
     turn      = float(0.06)
     tuning    = bool
+    rank      = 1 float                     // of the thin tables, in the file with them
 }
 
 def listen() {
@@ -35,6 +38,9 @@ def listen() {
     when raylib.is_pressed("k") { keep() }
     when raylib.is_pressed("l") { take() }
     when raylib.is_pressed("t") { tune(not tuning) }
+    when raylib.is_pressed("y") { tune_thin(4) }
+    when raylib.is_pressed("j") { keep_thin() }
+    when raylib.is_pressed("h") { take_thin() }
     when raylib.is_down("left") { turn = turn - 0.004 }
     when raylib.is_down("right") { turn = turn + 0.004 }
 }
@@ -56,7 +62,10 @@ def learn() {
             }
             speed = 0.0001                                                  // it knows a lot already, so small steps
             when steps < 50 { speed = speed * as_float(steps) / 50 }
-            brain.learn(steps, speed)
+            choose {
+                when brain.thin > 0 { brain.thin_learn(steps, speed * 10) }         // thin tables begin at 0, so they can take bigger steps
+                otherwise { brain.learn(steps, speed) }
+            }
         }
         otherwise {
             brain.open_book(steps, 0, book.learned)
@@ -94,6 +103,41 @@ def tune(bool on) {
         when on { book.write_from(book.tuned, count(book.source)) }
         otherwise { book.write_from(book.learned, book.ends) }
     }
+}
+
+// The same, but only thin tables learn (LoRA), with so many rows
+def tune_thin(int rows) {
+    tune(true)
+    brain.thin_begin(rows)
+}
+
+// Only the change: a few thin tables, not the brain
+def keep_thin() {
+    tensors.begin()
+    rank.0 = as_float(brain.thin)
+    tensors.put("thin", rank, 1, tensors.f32)
+    tensors.put("ask_a", brain.ask_a.is, brain.layers * brain.thin_most, tensors.f32)
+    tensors.put("ask_b", brain.ask_b.is, brain.layers * brain.numbers, tensors.f32)
+    tensors.put("have_a", brain.have_a.is, brain.layers * brain.thin_most, tensors.f32)
+    tensors.put("have_b", brain.have_b.is, brain.layers * brain.numbers, tensors.f32)
+    tensors.put("give_a", brain.give_a.is, brain.layers * brain.thin_most, tensors.f32)
+    tensors.put("give_b", brain.give_b.is, brain.layers * brain.numbers, tensors.f32)
+    tensors.put("seen_a", brain.seen_a.is, brain.layers * brain.thin_most, tensors.f32)
+    tensors.put("seen_b", brain.seen_b.is, brain.layers * brain.numbers, tensors.f32)
+    tensors.put("idea_a", brain.idea_a.is, brain.layers * brain.thin_most, tensors.f32)
+    tensors.put("idea_b", brain.idea_b.is, brain.layers * brain.ideas, tensors.f32)
+    tensors.put("know_a", brain.know_a.is, brain.layers * brain.thin_most, tensors.f32)
+    tensors.put("know_b", brain.know_b.is, brain.layers * brain.numbers, tensors.f32)
+    tensors.keep("thin.safetensors")
+}
+
+// The old brain, and the change on top: the same brain as the one that learned the change
+def take_thin() {
+    take()
+    tensors.open("thin.safetensors")
+    rows = as_int(tensors.value(tensors.find("thin"), 0))
+    brain.thin_begin(rows)
+    brain.take_thin()
 }
 
 def write(int seed, float heat) {

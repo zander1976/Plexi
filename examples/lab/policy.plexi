@@ -1,0 +1,234 @@
+// A small network that learns to keep the poles up, from nothing. It only sees world.seen and world.scores, so it would learn in another world too.
+//
+// For each cart it says how sure it is that pushing right is better (p). The cart does that with luck, so that it tries things. After a round of
+// 10 seconds every step gets a number: how much came after it, of that cart only, the near future counting more (back). Steps that went better than
+// the other carts at the same time (weight > 0) should get more likely, worse ones less likely. That is all. Others call it REINFORCE, with a baseline.
+//
+//     mistake   the less likely the good steps are, the bigger. Its slope is what the network has to change:
+//     blame     mistake'to_cells.is after think(). The compiler writes how, see docs/REFERENCE.md
+//
+// Two things that go wrong easily, and do not here:
+//   - each cart has its own future. A cart that fell does not make the steps of another cart worse, and the steps after a cart fell count for nothing
+//   - p is written down when the step was done. The mistake only moves through z, and (action - p) * z has the same slope as the log of how likely
+//     that step was. So no log is needed, and the network that learns is the network that acted
+//
+// The network is written twice: in act() for 256 carts that do a step, and in think() for all 128,000 steps of a round. think() cannot call a function
+// that reads the weights itself yet, see docs/PLAN.md.
+
+constant looks   = 4                        // what a cart sees: looks
+constant wide    = 16                       // cells in the middle
+constant ticks   = 500                      // steps in a round: 10 seconds
+constant records = 128000                   // world.carts * ticks
+constant force   = 10.0                     // newton, left or right
+constant keep    = 0.99                     // how much a step later counts: after 100 steps (2 seconds) about a third
+
+layout cell { float out }
+layout outcome { float z }
+
+layout weight {
+    float is
+    float matters
+    float went                              // where it was going the last times, so it does not shake
+    float size                              // and how big those steps usually are
+}
+
+layout moment {                             // one step of one cart
+    float action                            // 1 is right, 0 is left
+    float p                                 // how sure the network was of right, then
+    float reward
+    float back                              // what came after it, of that cart
+    float weight                            // how much better that was than the others at the same time
+    bool  used
+}
+
+layout guess {
+    float push
+    float p
+    float action
+}
+
+memory {
+    to_cells = 80 weight, packed by field   // wide * (looks + 1). The last of each cell is for something that is always 1
+    to_out   = 17 weight, packed by field   // wide + 1
+    felt     = 512000 float                 // records * looks: what each cart saw before each step
+    moments  = 128000 moment, packed by field
+    cells    = 2048000 cell, packed by field // records * wide
+    outs     = 128000 outcome, packed by field
+    now      = 256 guess
+    mistake  = float
+    used_count = float
+    steps    = int
+}
+
+// Not a straight line, or else two layers would be no better than one
+def bent(float x) -> float {
+    size = x
+    when size < 0 { size = 0 - size }
+    return x / (1 + size)
+}
+
+def forget() {
+    each to_cells as me at i {
+        is = (luck(i, 11) - 0.5) * 1.0
+        went = 0
+        size = 0
+    }
+    each to_out as me at i {
+        is = (luck(i, 12) - 0.5) * 0.2
+        went = 0
+        size = 0
+    }
+    steps = 0
+}
+
+// Every cart does what the network says. With trying, by luck. Without, the side it is surest of
+def act(int t, bool trying) {
+    key = steps * ticks + t
+    each now as me at i {
+        from = i * looks
+        last = wide
+        total = to_out.last.is
+        count j below wide {
+            w = j * (looks + 1)
+            always = w + looks
+            sum = to_cells.always.is
+            count k below looks {
+                a = from + k
+                b = w + k
+                sum = sum + world.seen.a * to_cells.b.is
+            }
+            total = total + bent(sum) * to_out.j.is
+        }
+        p = 1 / (1 + numbers.grown(0 - total))
+        action = 0
+        when trying and luck(i, key) < p { action = 1 }
+        when not trying and p > 0.5 { action = 1 }
+        push = (action * 2 - 1) * force
+    }
+    when trying { keep_seen(t) }
+}
+
+def keep_seen(int t) {
+    first = t * world.carts * looks
+    end = first + world.carts * looks
+    each felt as x at q where q >= first and q < end {
+        k = q - first
+        x = world.seen.k
+    }
+}
+
+// After the world did the step: what it gave
+def after(int t) {
+    first = t * world.carts
+    end = first + world.carts
+    each moments as m at r where r >= first and r < end {
+        c = r - first
+        action = now.c.action
+        p = now.c.p
+        reward = world.scores.c.reward
+        used = reward > 0
+    }
+}
+
+// What came after each step, for that cart only. From the end back, so each one needs only the one after it
+def look_back() {
+    count k below records {
+        r = records - 1 - k
+        later = r + world.carts
+        after_this = 0.0
+        when later < records { after_this = moments.later.back }
+        moments.r.back = moments.r.reward + keep * after_this
+    }
+    // better or worse than the other carts that were still up at the same time
+    all_squares = 0.0
+    used_count = 0
+    count t below ticks {
+        sum = 0.0
+        many = 0.0
+        count c below world.carts {
+            r = t * world.carts + c
+            when moments.r.used {
+                sum = sum + moments.r.back
+                many = many + 1
+            }
+        }
+        middle = 0.0
+        when many > 0 { middle = sum / many }
+        count c below world.carts {
+            r = t * world.carts + c
+            moments.r.weight = 0
+            when moments.r.used {
+                moments.r.weight = moments.r.back - middle
+                all_squares = all_squares + moments.r.weight * moments.r.weight
+            }
+        }
+        used_count = used_count + many
+    }
+    spread = root(all_squares / used_count) + 0.000001
+    count r below records { moments.r.weight = moments.r.weight / spread }
+}
+
+def think() {
+    each cells as me at i {
+        r = i / wide
+        j = rest(i, wide)
+        from = r * looks
+        w = j * (looks + 1)
+        always = w + looks
+        total = to_cells.always.is
+        count k below looks {
+            a = from + k
+            b = w + k
+            total = total + felt.a * to_cells.b.is
+        }
+        out = bent(total)
+    }
+    each outs as o at r {
+        from = r * wide
+        last = wide
+        total = to_out.last.is
+        count j below wide {
+            a = from + j
+            total = total + cells.a.out * to_out.j.is
+        }
+        z = total
+    }
+    measure()
+}
+
+def measure() {
+    total = 0.0
+    in order outs as o at r { total = total + moments.r.weight * (moments.r.action - moments.r.p) * o.z }
+    mistake = 0 - total / used_count
+}
+
+def ask_who_is_to_blame() {
+    to_cells.matters = mistake'to_cells.is after think()
+    to_out.matters = mistake'to_out.is after think()
+}
+
+// A step against what matters. If a weight keeps going the same way the step is big, and if it shakes it is small (Adam)
+def better(weight w, int now_step, float how_much) -> weight {
+    w.went = w.went * 0.9 + w.matters * 0.1
+    w.size = w.size * 0.999 + w.matters * w.matters * 0.001
+    begin_went = 1 - power(0.9, now_step)
+    begin_size = 1 - power(0.999, now_step)
+    w.is = w.is - how_much * (w.went / begin_went) / (root(w.size / begin_size) + 0.00000001)
+    return w
+}
+
+def power(float x, int times) -> float {
+    out = 1.0
+    count i from 1 to times { out = out * x }
+    return out
+}
+
+def learn() {
+    steps = steps + 1
+    look_back()
+    ask_who_is_to_blame()
+    speed = 0.01
+    now_step = steps
+    to_cells = better(to_cells, now_step, speed)
+    to_out = better(to_out, now_step, speed)
+}

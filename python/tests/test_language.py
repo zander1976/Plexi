@@ -3132,6 +3132,8 @@ def update() { tell bank hurt(1) }
         from compiler import read_files, understand
         from contract import written
         for game in sorted(p for p in (Path(__file__).resolve().parent.parent.parent / "examples").iterdir() if (p / "main.plexi").exists()):
+            if game.name == "detector" and not (game / "model.plexi").exists():
+                continue                                # made of a model that is not part of Plexi: examples/detector/get.sh
             with self.subTest(game=game.name):
                 files = read_files(game)
                 real = understand(files).contracts

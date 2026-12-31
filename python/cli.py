@@ -20,6 +20,7 @@
   ./plexi contract GAME               what is between the files, on one page
   ./plexi prove GAME                  do functions keep what they promise?
   ./plexi report GAME                 where the time goes, on your processor
+  ./plexi from onnx MODEL.onnx FOLDER a model of PyTorch and others, as a Plexi program
 
   ./plexi vm PROGRAM "go()"           run it on the slow machine, that shows what every line waits for
   ./plexi see PROGRAM "go()"          the same, for a model that looks: the order of steps, cores, waits, and what to rethink
@@ -178,6 +179,8 @@ def main():
         return run("package", what, args[0])
     if what == "test":
         return test(args)
+    if what == "from" and args and args[0] == "onnx":
+        return run("from_onnx", *args[1:])
     if what in AS_IT_IS:
         return run(what, *args)
     print(__doc__, end="")

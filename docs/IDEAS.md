@@ -83,6 +83,35 @@ We tried both on 28 December 2026, outside of the compiler.
 - *What is left:* MLX is still 3 times faster. It adds with 32 threads that work as one, and lets work that does not depend on each other overlap. Plexi does each `each` after the one before it.
 - *The NPU:* others measured 47 to 62 words a second for this model there, with about 2 watt where the GPU takes 20. We did not measure that. So it is not for speed, it is for the battery.
 
+*31 December 2026, the same Mac, Qwen3 4B Instruct (2507) with 4 billion numbers of 4 bits, 2.26 GB.* The same `examples/talker`, with three things more: places that are too big for an int in bytes are counted in ints and halves, scales are bfloat16 instead of float16, and what each head asks and has is made equally loud first.
+
+| | ms a word | the words |
+|---|---|---|
+| Plexi, float32 | 16 | 43 of 43 the same as MLX |
+| MLX, bfloat16 | 7 to 8 | |
+
+- The first scores are 0.31 apart from MLX, but 0.00009 apart from MLX made to work in float32 too. So all of that is bfloat16, and every word is still the same.
+- The gap is 2 times here, and 3 times for Llama 1B: a bigger model spends more of its time reading the 4-bit tables, and that part is as good as MLX's already.
+
+## A model of somebody else, as a program of our own
+
+*30 December 2026.* RF-DETR finds things in pictures, and in Ben's car it found him. Roboflow trained it with PyTorch and gave it away as ONNX: a list of 1,424 steps with 27 million weights. ONNX Runtime goes through that list while it runs. `./plexi from onnx` writes it down as Plexi instead: a memory for every table and a function with an `each` for every step, so the model is a program like any other, and the compiler sees all of it.
+
+- *What only depends on sizes is gone.* 594 of the 1,424 steps give the same for every picture: 427 constants, and Shape, Sqrt and Div of sizes, Cast, Slice, Where on masks. They are worked out once, before the program is written. 129 more (Reshape, Unsqueeze) are no step at all: the same memory, other sizes. 701 are left.
+- *The weights stay where they are.* `load w from "model.onnx" after 41169` takes each table from the file of the model, without a copy. The ONNX file is read by a protobuf reader in Plexi (`packages/onnx`), and by its twin in Python that writes the program.
+- *Right:* the boxes are 0.0001 off from ONNX Runtime, the scores of all 91 kinds too, and each of the more than 800 results on the way is at most 0.0085 percent of its biggest number. D-FINE Nano, another detector with other steps (Pad, MaxPool, Resize), as well: the same 300 kinds, boxes 0.005 dots off. On a photo: the same stop sign at 0.96, the same fire hydrant at 0.97, to the dot.
+- *Slow:* 1 s for a picture on the cores, where ONNX Runtime takes 32 ms. The first version took 1.8: the weights of a MatMul were read with steps of 384, and turning them around once when the program begins made both go through memory in order. The rest is the same as in `examples/talker`: sums one after the other, 700 small `each` one after the other, every step its own memory. On the GPU it is 2 s. What to do is in the program for anybody to see, and that is the point: 21r.
+
+| step | how many | in Plexi |
+|---|---|---|
+| Constant, and Sqrt, Cast, Slice, Shape, Div, Concat, Where... of sizes and masks | 594 | worked out before |
+| Reshape, Unsqueeze, Cast of floats | 129 | the same memory |
+| MatMul, Gemm, Conv | 140 | a sum for each number |
+| Add, Mul, Div, Sub, Erf, Sigmoid, Relu, Sin, Cos, Exp, Not, Greater, Where... | 327 | one `each` |
+| LayerNormalization, Softmax, ReduceSum, ReduceMax | 66 | two or three `each` |
+| Transpose, Slice, Concat, Expand, Gather, Tile, GatherElements, Split | 165 | where each number comes from |
+| GridSample, TopK | 3 | written out |
+
 ## One network, five ways to write down its numbers
 *30 December 2026, one Mac (M4 Max), `examples/five`.* Ben asked why a network needs floats, if it only adds things up. So here are five, that all learn the same 60,000 digits that people wrote, and are asked
 10,000 others. Learning and answering is all Plexi, except for the second one: that answers on the NPU. The times are for all 10,000 answers together. The computer was not quiet, so they are rough.

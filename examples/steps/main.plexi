@@ -1,0 +1,68 @@
+// What is inside a model of ONNX: which steps, how many of each, and how many weights.
+//
+//     ln -s ~/somewhere/model.onnx examples/steps/model.onnx
+//     ./plexi run examples/steps
+
+use onnx
+use page
+
+memory {
+    kinds = room for 500 int                // for each kind of step: the first node of it
+    many  = room for 500 int                // and how many there are
+}
+
+def kind_of(int n) -> int {
+    out = -1
+    in order kinds as first at k { when out < 0 { when onnx.same_words(onnx.nodes.first.op, onnx.nodes.first.op_long, onnx.nodes.n.op, onnx.nodes.n.op_long) { out = k } } }
+    return out
+}
+
+def count_kinds() {
+    in order onnx.nodes as it at n {
+        k = kind_of(n)
+        choose {
+            when k < 0 {
+                add n to kinds
+                add 1 to many
+            }
+            otherwise { many.k = many.k + 1 }
+        }
+    }
+}
+
+def start() {
+    onnx.open("model.onnx")
+    count_kinds()
+    numbers = 0
+    count t below count(onnx.weights) { numbers = numbers + onnx.many(t) }
+    page.words("version ")
+    page.whole(onnx.version, 0)
+    page.words(", steps ")
+    page.whole(count(onnx.nodes), 0)
+    page.words(", tables ")
+    page.whole(count(onnx.weights), 0)
+    page.words(", numbers in them ")
+    page.whole(numbers, 0)
+    page.next()
+    in order onnx.ins as it {
+        page.words("in: ")
+        page.piece(onnx.whole, it.at, it.long)
+        page.next()
+    }
+    in order onnx.outs as it {
+        page.words("out: ")
+        page.piece(onnx.whole, it.at, it.long)
+        page.next()
+    }
+    // the most first
+    count round below count(kinds) {
+        best = -1
+        in order many as m at k { when m > 0 { when best < 0 or m > many.best { best = k } } }
+        n = kinds.best
+        page.piece(onnx.whole, onnx.nodes.n.op, onnx.nodes.n.op_long)
+        page.whole(many.best, 24)
+        page.next()
+        many.best = 0
+    }
+    page.show()
+}

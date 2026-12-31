@@ -24,6 +24,7 @@ constant layer_spots = 262144   // spots * numbers
 constant layer_ideas = 786432   // spots * ideas
 constant layer_looks = 524288   // texts * heads * places * places
 constant layer_rows  = 8192     // texts * heads * places
+constant thin_most   = 8        // the most rows a thin table can have (LoRA's rank)
 
 layout spot {
     int letter
@@ -92,6 +93,27 @@ memory {
     to_idea  = 147456 weight, packed by field, on gpu           // layers * ideas * numbers
     to_know  = 147456 weight, packed by field, on gpu           // layers * numbers * ideas
     to_say   = 12288 weight, packed by field, on gpu            // known * numbers
+
+    // LoRA, see "Thin tables" at the end. Each tuned table keeps how it was (base), and learns only through two thin tables a and b
+    thin     = int                                              // how many rows a thin table uses: 0 means that everything learns
+    base_ask  = 49152 float, on gpu
+    base_have = 49152 float, on gpu
+    base_give = 49152 float, on gpu
+    base_seen = 49152 float, on gpu
+    base_idea = 147456 float, on gpu
+    base_know = 147456 float, on gpu
+    ask_a  = 3072 weight, packed by field, on gpu               // layers * thin_most * numbers: what goes in, made thin
+    ask_b  = 3072 weight, packed by field, on gpu               // layers * numbers * thin_most: and made wide again
+    have_a = 3072 weight, packed by field, on gpu
+    have_b = 3072 weight, packed by field, on gpu
+    give_a = 3072 weight, packed by field, on gpu
+    give_b = 3072 weight, packed by field, on gpu
+    seen_a = 3072 weight, packed by field, on gpu
+    seen_b = 3072 weight, packed by field, on gpu
+    idea_a = 3072 weight, packed by field, on gpu               // layers * thin_most * numbers
+    idea_b = 9216 weight, packed by field, on gpu               // layers * ideas * thin_most
+    know_a = 9216 weight, packed by field, on gpu               // layers * thin_most * ideas
+    know_b = 3072 weight, packed by field, on gpu               // layers * numbers * thin_most
 }
 
 // e to the power x, for x below 0: (1 + x / 256) 256 times itself, only a bit more precise
@@ -721,4 +743,173 @@ def natural_log(float x) -> float {                 // halves until it is close 
     y = (x - 1) / (x + 1)
     z = y * y
     return 2 * y * (1 + z * (0.33333333 + z * (0.2 + z * (0.14285714 + z * 0.11111111)))) - as_float(halves) * 0.69314718
+}
+
+// Thin tables (others say LoRA). To teach it one more thing, the big tables stay as they were, and each learns only a change that is made of two
+// thin tables: b times a. A table of 128 by 128 numbers is 16,384 of them, a change of rank 4 is 128 * 4 + 4 * 128 = 1,024. Only those learn,
+// so what is kept for the new thing is small, and the old brain stays the same for everything else.
+//
+//     table = base + b * a          a: thin rows by what goes in. b: what comes out by thin rows. b begins at 0, so in the beginning it is the old brain
+//
+// Here the change is added into the table itself before each step (merge), so answer() and the way back stay as they are. The way back says how much
+// each number of the table matters, and from that comes how much a and b matter. The letters, the places and say do not learn.
+
+def thin_begin(int rank) {
+    expects rank >= 1 and rank <= thin_most
+    thin = rank
+    keep_base(into base_ask, to_ask)
+    keep_base(into base_have, to_have)
+    keep_base(into base_give, to_give)
+    keep_base(into base_seen, to_seen)
+    keep_base(into base_idea, to_idea)
+    keep_base(into base_know, to_know)
+    thin_start(into ask_a, numbers, 31)
+    thin_start(into have_a, numbers, 33)
+    thin_start(into give_a, numbers, 35)
+    thin_start(into seen_a, numbers, 37)
+    thin_start(into idea_a, numbers, 39)
+    thin_start(into know_a, ideas, 41)
+    thin_zero(into ask_b)
+    thin_zero(into have_b)
+    thin_zero(into give_b)
+    thin_zero(into seen_b)
+    thin_zero(into idea_b)
+    thin_zero(into know_b)
+}
+
+def keep_base(many float base, many weight table) { each base as x at i { x = table.i.is } }
+
+// a: small numbers by luck in the rows that are used. ins: how many go in
+def thin_start(many weight a, int ins, int seed) {
+    each a as me at i {
+        r = rest(i / ins, thin_most)
+        out = 0.0
+        when r < thin { out = (luck(i, seed) + luck(i, seed + 1) - 1) * 0.1 }
+        is = out
+        matters = 0
+        went = 0
+        usual = 0
+    }
+}
+def thin_zero(many weight b) {
+    each b as me at i {
+        is = 0
+        matters = 0
+        went = 0
+        usual = 0
+    }
+}
+
+// table = base + b * a, for every layer. outs by ins numbers in a layer
+def merge(many weight table, many float base, many weight a, many weight b, int outs, int ins) {
+    each table as me at i {
+        l = i / (outs * ins)
+        j = i - l * outs * ins
+        o = j / ins
+        k = rest(j, ins)
+        total = 0.0
+        count r below thin {
+            at_a = (l * thin_most + r) * ins + k
+            at_b = (l * outs + o) * thin_most + r
+            total = total + ask_thin(b, at_b) * ask_thin(a, at_a)
+        }
+        is = base.i + total
+    }
+}
+def ask_thin(many weight t, int at) -> float { return t.at.is }
+
+// How much a number of a matters: the numbers of the table it changes, through b
+def blame_a(many weight a, many weight table, many weight b, int outs, int ins) {
+    each a as me at i {
+        l = i / (thin_most * ins)
+        j = i - l * thin_most * ins
+        r = j / ins
+        k = rest(j, ins)
+        total = 0.0
+        when r < thin {
+            count o below outs {
+                at_t = (l * outs + o) * ins + k
+                at_b = (l * outs + o) * thin_most + r
+                total = total + ask_thin(b, at_b) * table.at_t.matters
+            }
+        }
+        matters = total
+    }
+}
+def blame_b(many weight b, many weight table, many weight a, int outs, int ins) {
+    each b as me at i {
+        l = i / (outs * thin_most)
+        j = i - l * outs * thin_most
+        o = j / thin_most
+        r = rest(j, thin_most)
+        total = 0.0
+        when r < thin {
+            count k below ins {
+                at_t = (l * outs + o) * ins + k
+                at_a = (l * thin_most + r) * ins + k
+                total = total + table.at_t.matters * ask_thin(a, at_a)
+            }
+        }
+        matters = total
+    }
+}
+
+def thin_merge() {
+    merge(into to_ask, base_ask, ask_a, ask_b, numbers, numbers)
+    merge(into to_have, base_have, have_a, have_b, numbers, numbers)
+    merge(into to_give, base_give, give_a, give_b, numbers, numbers)
+    merge(into to_seen, base_seen, seen_a, seen_b, numbers, numbers)
+    merge(into to_idea, base_idea, idea_a, idea_b, ideas, numbers)
+    merge(into to_know, base_know, know_a, know_b, numbers, ideas)
+}
+
+// One step, where only the thin tables learn
+def thin_learn(int step_number, float speed) {
+    answer()
+    ask_who_is_to_blame()
+    weigh()
+    blame_a(into ask_a, to_ask, ask_b, numbers, numbers)
+    blame_b(into ask_b, to_ask, ask_a, numbers, numbers)
+    blame_a(into have_a, to_have, have_b, numbers, numbers)
+    blame_b(into have_b, to_have, have_a, numbers, numbers)
+    blame_a(into give_a, to_give, give_b, numbers, numbers)
+    blame_b(into give_b, to_give, give_a, numbers, numbers)
+    blame_a(into seen_a, to_seen, seen_b, numbers, numbers)
+    blame_b(into seen_b, to_seen, seen_a, numbers, numbers)
+    blame_a(into idea_a, to_idea, idea_b, ideas, numbers)
+    blame_b(into idea_b, to_idea, idea_a, ideas, numbers)
+    blame_a(into know_a, to_know, know_b, numbers, ideas)
+    blame_b(into know_b, to_know, know_a, numbers, ideas)
+    a = 1 - power(0.9, step_number)
+    b = 1 - power(0.99, step_number)
+    ask_a = better(ask_a, speed, a, b)
+    ask_b = better(ask_b, speed, a, b)
+    have_a = better(have_a, speed, a, b)
+    have_b = better(have_b, speed, a, b)
+    give_a = better(give_a, speed, a, b)
+    give_b = better(give_b, speed, a, b)
+    seen_a = better(seen_a, speed, a, b)
+    seen_b = better(seen_b, speed, a, b)
+    idea_a = better(idea_a, speed, a, b)
+    idea_b = better(idea_b, speed, a, b)
+    know_a = better(know_a, speed, a, b)
+    know_b = better(know_b, speed, a, b)
+    thin_merge()
+}
+
+// The thin tables from a file that main.keep_thin wrote, on top of the brain that is there now (take_all first)
+def take_thin() {
+    take_into("ask_a", into ask_a)
+    take_into("ask_b", into ask_b)
+    take_into("have_a", into have_a)
+    take_into("have_b", into have_b)
+    take_into("give_a", into give_a)
+    take_into("give_b", into give_b)
+    take_into("seen_a", into seen_a)
+    take_into("seen_b", into seen_b)
+    take_into("idea_a", into idea_a)
+    take_into("idea_b", into idea_b)
+    take_into("know_a", into know_a)
+    take_into("know_b", into know_b)
+    thin_merge()
 }

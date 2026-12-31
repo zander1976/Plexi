@@ -1,7 +1,10 @@
 // Talk with a language model, all in Plexi: how its file is read, how words become numbers, and how it thinks. Nothing here is somebody else's program.
 //
 //     sh examples/talker/get.sh           Llama 3.2 with 1.2 billion numbers, 0.7 GB
+//     sh examples/talker/get.sh qwen      or Qwen3 with 4 billion, 2.3 GB
 //     ./plexi run examples/talker         type something. An empty line and it stops
+//
+// Both are in 4 bits, as mlx-community made them. Which one it is, the model says itself in config.json.
 //
 //   store    the file with all its numbers
 //   words    from text to numbers and back
@@ -22,10 +25,12 @@ def start() {
     brain.read_shape()
     store.open()
     json.open_part(store.top, 8, store.list)
+    store.find_kind(brain.tensor(-1, "model.norm.weight"))
     brain.find_tables()
     json.open("model/tokenizer.json")
     words.learn()
-    say_special("<|begin_of_text|>")
+    when brain.is_qwen { words.digits_together(1) }
+    when not brain.is_qwen { say_special("<|begin_of_text|>") }
     page.words("Say something. An empty line is the end.")
     page.next()
     talk()
@@ -44,18 +49,34 @@ def talk() {
 
 def say_special(text name) { words.add_number(words.special_called(name)) }
 
+// Who says what, as the model learned it. Llama: a header for each, and two line ends. Qwen: <|im_start|>user, a line end, and <|im_end|>
 def answer() {
     turns = turns + 1
-    say_special("<|start_header_id|>")
-    words.add_text("user")
-    say_special("<|end_header_id|>")
-    words.add_line_ends()
-    words.add_part(page.asked)
-    say_special("<|eot_id|>")
-    say_special("<|start_header_id|>")
-    words.add_text("assistant")
-    say_special("<|end_header_id|>")
-    words.add_line_ends()
+    choose {
+        when brain.is_qwen {
+            say_special("<|im_start|>")
+            words.add_text("user")
+            words.add_line_end()
+            words.add_part(page.asked)
+            say_special("<|im_end|>")
+            words.add_line_end()
+            say_special("<|im_start|>")
+            words.add_text("assistant")
+            words.add_line_end()
+        }
+        otherwise {
+            say_special("<|start_header_id|>")
+            words.add_text("user")
+            say_special("<|end_header_id|>")
+            words.add_line_ends()
+            words.add_part(page.asked)
+            say_special("<|eot_id|>")
+            say_special("<|start_header_id|>")
+            words.add_text("assistant")
+            say_special("<|end_header_id|>")
+            words.add_line_ends()
+        }
+    }
     is_done = false
     repeat until is_done {
         repeat until place >= count(words.ids) {
@@ -64,7 +85,7 @@ def answer() {
         }
         next = brain.best()
         words.add_number(next)
-        is_done = next >= words.special or place >= brain.longest - 1
+        is_done = next >= words.special or place >= brain.kept - 1
         when not is_done {
             it = words.pieces.next
             page.piece(words.letters, it.from, it.long)

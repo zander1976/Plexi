@@ -1,0 +1,139 @@
+// A lab where something learns by playing. Here: keep a pole up on a cart. 256 carts learn at once, and nobody tells them how.
+//
+//     ./plexi run examples/lab
+//
+//   world    the carts and the poles: what they see, what a step gives, and the step itself (for 0.02 s, with Runge-Kutta)
+//   policy   a network learns, with the slope that the compiler writes (policy gradient)
+//   evolve   256 tries, and the best say where to try next (no slopes)
+//   hand     the controller of examples/pole, that a person wrote. The yardstick
+//
+// A test: the same 256 carts for 20 seconds, without luck. How long do the poles stay up, on average? The picture of that is in learned.svg.
+// Another world, a rope or a car, would need the same three things in world.plexi: seen, scores and step.
+
+use space
+use numbers
+use page
+use chart
+
+constant test_ticks = 1000                  // 20 seconds
+constant test_round = 99999                 // carts that no learner learned with
+constant rounds_of_policy = 60
+constant rounds_of_evolve = 30
+
+memory {
+    up_for   = float                        // seconds, after a test
+    busy     = int                          // milliseconds of learning, without the tests
+    at_round = room for 100 float
+    learned  = room for 100 float
+    at_try   = room for 100 float
+    tried    = room for 100 float
+}
+
+def test_hand() {
+    world.begin(test_round)
+    count t below test_ticks {
+        hand.act()
+        world.step(hand.now.push)
+    }
+    up_for = world.mean_lived()
+}
+
+def test_policy() {
+    world.begin(test_round)
+    count t below test_ticks {
+        policy.act(t, false)
+        world.step(policy.now.push)
+    }
+    up_for = world.mean_lived()
+}
+
+def test_evolve() {
+    world.begin(test_round)
+    count t below test_ticks {
+        evolve.act(true)
+        world.step(evolve.now.push)
+    }
+    up_for = world.mean_lived()
+}
+
+def learn_policy() {
+    policy.forget()
+    test_policy()
+    add 0.0 to at_round
+    add up_for to learned
+    busy = 0
+    begun = page.milliseconds()
+    count round from 1 to rounds_of_policy {
+        world.begin(round)
+        count t below policy.ticks {
+            policy.act(t, true)
+            world.step(policy.now.push)
+            policy.after(t)
+        }
+        policy.learn()
+        busy = busy + page.milliseconds() - begun
+        test_policy()
+        begun = page.milliseconds()
+        add as_float(round) to at_round
+        add up_for to learned
+        when rest(round, 5) == 0 { say_round(round, up_for) }
+    }
+}
+
+def learn_evolve() {
+    evolve.forget()
+    test_evolve()
+    add 0.0 to at_try
+    add up_for to tried
+    busy = 0
+    begun = page.milliseconds()
+    count round from 1 to rounds_of_evolve {
+        world.begin(round)
+        count t below policy.ticks {
+            evolve.act(false)
+            world.step(evolve.now.push)
+        }
+        evolve.learn()
+        busy = busy + page.milliseconds() - begun
+        test_evolve()
+        begun = page.milliseconds()
+        add as_float(round) to at_try
+        add up_for to tried
+        when rest(round, 5) == 0 { say_round(round, up_for) }
+    }
+}
+
+def say_round(int round, float seconds) {
+    page.words("  round")
+    page.whole(round, 12)
+    page.number(seconds, 2, 24)
+    page.next()
+}
+
+def start() {
+    test_hand()
+    page.words("by hand")
+    page.number(up_for, 2, 24)
+    page.next()
+    page.words("policy, seconds up out of 20")
+    page.next()
+    learn_policy()
+    page.words("policy")
+    page.number(up_for, 2, 24)
+    page.whole(busy, 36)
+    page.words(" ms")
+    page.next()
+    page.words("evolve, seconds up out of 20")
+    page.next()
+    learn_evolve()
+    page.words("evolve")
+    page.number(up_for, 2, 24)
+    page.whole(busy, 36)
+    page.words(" ms")
+    page.next()
+    page.show()
+    chart.begin("Keeping a pole up, learned by playing", "rounds of 10 seconds, 256 carts at once", "seconds up, out of 20")
+    chart.line("network (policy gradient)", at_round, learned)
+    chart.line("256 tries (cross-entropy)", at_try, tried)
+    chart.keep("learned.svg")
+}

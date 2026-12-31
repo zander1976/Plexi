@@ -1,0 +1,124 @@
+// Learning without slopes: every cart gets a controller of its own, a push that is 4 numbers times what it sees. After a round the best 26 of the
+// 256 say where to look next: around the middle of them, and about as far apart as they are. Others call it the cross-entropy method.
+// No network and no backward pass, and every cart is a try of its own, so it is as parallel as it gets. It only fits a small controller.
+
+constant best = 26                          // a tenth of the carts
+constant reach = 10.0                       // newton for 1 of what a cart sees
+
+layout gene {
+    float w0
+    float w1
+    float w2
+    float w3
+    float score
+    int   rank                              // 0 is the best
+}
+
+memory {
+    pop    = 256 gene
+    middle = 2 gene                         // 0: the middle of the best, 1: how far apart they are
+    now    = 256 deed
+    rounds = int
+}
+
+def forget() {
+    each middle as it at i {
+        w0 = as_float(i)
+        w1 = as_float(i)
+        w2 = as_float(i)
+        w3 = as_float(i)
+    }
+    rounds = 0
+    new_genes()
+}
+
+// Every cart a new try around the middle, only the best of the last round stays as it was
+def new_genes() {
+    key = rounds * 4
+    each pop as it at i where i > 0 or rounds == 0 {
+        w0 = middle.0.w0 + middle.1.w0 * numbers.bell(i, key)
+        w1 = middle.0.w1 + middle.1.w1 * numbers.bell(i, key + 1)
+        w2 = middle.0.w2 + middle.1.w2 * numbers.bell(i, key + 2)
+        w3 = middle.0.w3 + middle.1.w3 * numbers.bell(i, key + 3)
+    }
+}
+
+// Each cart its own try. For a test all carts take the middle of the best instead
+def act(bool is_test) {
+    each now as me at i {
+        g = pop.i
+        when is_test { g = middle.0 }
+        from = i * world.senses
+        a = from + 1
+        b = from + 2
+        c = from + 3
+        push = reach * (g.w0 * world.seen.from + g.w1 * world.seen.a + g.w2 * world.seen.b + g.w3 * world.seen.c)
+    }
+}
+
+// Who was best, the middle of the best, and new tries around it
+def learn() {
+    each pop as it at i { score = world.all.i.lived }
+    each pop as it at i {
+        better_ones = 0
+        count j below world.carts {
+            other = pop.j
+            when other.score > it.score or other.score == it.score and j < i { better_ones = better_ones + 1 }
+        }
+        rank = better_ones
+    }
+    sums()
+    rounds = rounds + 1
+    top = 0
+    count i below world.carts {
+        when pop.i.rank == 0 { top = i }
+    }
+    swap_first(top)
+    new_genes()
+}
+
+// the best goes to place 0, so that it stays
+def swap_first(int i) {
+    when i > 0 {
+        kept = pop.0
+        pop.0 = pop.i
+        pop.i = kept
+    }
+}
+
+def sums() {
+    a = 0.0
+    b = 0.0
+    c = 0.0
+    d = 0.0
+    in order pop as it where it.rank < best {
+        a = a + it.w0
+        b = b + it.w1
+        c = c + it.w2
+        d = d + it.w3
+    }
+    many = as_float(best)
+    a = a / many
+    b = b / many
+    c = c / many
+    d = d / many
+    sa = 0.0
+    sb = 0.0
+    sc = 0.0
+    sd = 0.0
+    in order pop as it where it.rank < best {
+        sa = sa + (it.w0 - a) * (it.w0 - a)
+        sb = sb + (it.w1 - b) * (it.w1 - b)
+        sc = sc + (it.w2 - c) * (it.w2 - c)
+        sd = sd + (it.w3 - d) * (it.w3 - d)
+    }
+    middle.0.w0 = a
+    middle.0.w1 = b
+    middle.0.w2 = c
+    middle.0.w3 = d
+    noise = 0.05 / as_float(rounds + 1)     // a little more than they are apart, less and less, so it does not stop too early
+    middle.1.w0 = root(sa / many) + noise
+    middle.1.w1 = root(sb / many) + noise
+    middle.1.w2 = root(sc / many) + noise
+    middle.1.w3 = root(sd / many) + noise
+}

@@ -15,6 +15,7 @@ memory {
     pieces  = room for 200000 word_piece         // by number
     slot    = 524288 int                    // where a piece is, by what its letters add up to. -1: nobody
     special = int                           // from here on they mean something, like "now you"
+    digits  = int                           // so many digits can be one word: 3 for Llama, 1 for Qwen. 0 until somebody says
 
     said    = room for 100000 byte
     parts   = room for 2000 word_piece           // of the word that is cut at the moment
@@ -175,7 +176,9 @@ def end_of_word(int at) -> int {
         end = at + 1
         repeat until not is_letter(end) { end = end + 1 }
     }
-    when end == at and is_digit(at) { repeat until not is_digit(end) or end == at + 3 { end = end + 1 } }
+    together = digits
+    when together == 0 { together = 3 }
+    when end == at and is_digit(at) { repeat until not is_digit(end) or end == at + together { end = end + 1 } }
     when end == at and (is_sign(at) or said.at == " " and is_sign(at + 1)) {
         end = at + 1
         repeat until not is_sign(end) { end = end + 1 }
@@ -244,6 +247,7 @@ def cut(int from, int until_here) {
     }
 }
 
+def digits_together(int n) { digits = n }
 def add_number(int number) { add number to ids }
 def add_text(text it) {
     clear said
@@ -253,6 +257,11 @@ def add_text(text it) {
 def add_part(many byte all) {
     clear said
     count k below count(all) { add all.k to said }
+    cut_all()
+}
+def add_line_end() {
+    clear said
+    add newline to said
     cut_all()
 }
 def add_line_ends() {

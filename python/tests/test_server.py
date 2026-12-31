@@ -13,7 +13,8 @@ import words
 from compiler.lexer import ALWAYS, KEYWORDS, lex
 
 HERE = Path(__file__).resolve().parent.parent.parent
-OURS = sorted(p for part in ("examples", "packages", "selfhost") for p in (HERE / part).glob("**/*.plexi"))
+OURS = sorted(p for part in ("examples", "packages", "selfhost") for p in (HERE / part).glob("**/*.plexi")
+              if not (p.parent.name == "detector" and not (p.parent / "model.plexi").exists()))     # detector needs a model: examples/detector/get.sh
 MAIN = """// A small game
 use space
 layout orc { vec3 place, int health }

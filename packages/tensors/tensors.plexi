@@ -14,6 +14,17 @@
 // last 16 bits cut off, so it goes as far, with fewer digits. F16 has more digits, and does not go beyond 65504.
 //
 // begin, put, keep and open change memory here, so main or a file that says `use tensors` can do them. Reading a number is for everyone.
+//
+//     tensors.turn("ask")                                         this table the other way round: its columns become rows
+//     tensors.take("model.safetensors")                           open it, changed into the way this program reads it
+//
+// A sum goes through memory quickest in order. If a program adds up a table by columns, say turn first, and take gives it with the columns as rows,
+// so that tensors.value(t, i) goes on in order. Changing a big file costs time, so take does it once, and keeps the result next to the file as
+// model.safetensors.ours (also safetensors, F32, so others can read it), with what it was made from: the length of the file, a sum of its list and of
+// 64 places in it, and of what was turned. The next time take only copies that from the disk. If the file or the wishes changed, it makes it again.
+// Without anything to turn, take reads the file as it is: F16 and BF16 are quicker to read as they are than twice as many bytes of F32 (measured).
+// tensors.chose says what it did: as_it_is, made_ours or from_ours. Without a time of a file in the language, a change that leaves the length, the list
+// and those 64 places the same is not seen: open is for that.
 
 use json
 
@@ -23,12 +34,22 @@ constant bf16 = 2
 
 constant most = 64000000                    // bytes in one file
 
+constant as_it_is  = 0                      // what take did
+constant made_ours = 1
+constant from_ours = 2
+constant samples   = 64
+
 layout tensor_table {                             // one table in a file that was read
     int name                                // where its name is in whole, and how long
     int name_long
     int kind
     int from                                // where its bytes begin and end in whole
     int to
+    int dims                                // its shape: so many numbers, up to 4
+    int d0
+    int d1
+    int d2
+    int d3
 }
 
 memory {
@@ -37,6 +58,12 @@ memory {
     whole = room for 64000000 byte          // all of the file
     first = int                             // where the numbers begin in whole, when it was read
     found = room for 20000 tensor_table
+    chose = int                             // what take did
+    ours  = room for 2000 byte              // the name of the file that take keeps
+    head  = room for 1000000 byte           // the first part of the file that take was given
+    probe = room for 8 byte
+    fresh = bool
+    wishes = room for 100000 byte           // the names to turn, each with a newline behind it
 }
 
 def begin() {
@@ -195,7 +222,22 @@ def read_list() {
             }
             when kind < 0 or begins < 0 or ends < begins { stop "a table in this list has no dtype or offsets that tensors knows" }
             when first + ends > count(whole) { stop "these weights are cut off" }
-            add tensor_table(json.items.k.name + 8, json.items.k.name_long, kind, first + begins, first + ends) to found
+            dims = 0
+            d0 = 1
+            d1 = 1
+            d2 = 1
+            d3 = 1
+            d = json.first(json.of(k, "shape"))
+            repeat until d < 0 {
+                when dims == 0 { d0 = json.whole(d) }
+                when dims == 1 { d1 = json.whole(d) }
+                when dims == 2 { d2 = json.whole(d) }
+                when dims == 3 { d3 = json.whole(d) }
+                dims = dims + 1
+                d = json.next(d)
+            }
+            when dims > 4 { stop "a table in this file has more than 4 sizes, and tensors keeps only 4" }
+            add tensor_table(json.items.k.name + 8, json.items.k.name_long, kind, first + begins, first + ends, dims, d0, d1, d2, d3) to found
         }
         k = json.next(k)
     }
@@ -244,4 +286,238 @@ def value(int t, int i) -> float {
         otherwise { stop "these numbers are written in a way that tensors does not know yet" }
     }
     return out
+}
+
+// Open, and the next time quicker. See at the top
+def turn(text name) {
+    add name to wishes
+    add newline to wishes
+}
+
+// Is the name of table t one that should be turned?
+def is_wished(int t) -> bool {
+    out = false
+    from = 0
+    count k below count(wishes) {
+        when wishes.k == newline {
+            when k - from == found.t.name_long { when part(wishes, from, k - from) == part(whole, found.t.name, found.t.name_long) { out = true } }
+            from = k + 1
+        }
+    }
+    return out
+}
+
+def take(text file) {
+    clear ours
+    add file to ours
+    add ".ours" to ours
+    fresh = false
+    look_at_ours(file)
+    choose {
+        when fresh {
+            read_list()
+            chose = from_ours
+        }
+        otherwise {
+            open(file)
+            any = false
+            in order found as it at t { when is_wished(t) { any = true } }
+            choose {
+                when not any { chose = as_it_is }
+                otherwise {
+                    make_ours()
+                    save whole to part(ours, 0, count(ours)) otherwise { stop "tensors cannot keep its quick copy next to this file" }
+                    first = 8 + (read int from whole at 0)
+                    read_list()
+                    chose = made_ours
+                }
+            }
+        }
+    }
+    clear wishes                                    // a next take has wishes of its own
+}
+
+// A sum of bytes, so that two different lists are very likely to have different ones (FNV)
+def sum_of_bytes(many byte all, int from, int long) -> int {
+    out = -2128831035
+    count k below long {
+        at = from + k
+        out = (different_bits(out, as_int(all.at))) * 16777619
+    }
+    return out
+}
+
+// The 64 places of a file that are looked at: spread over its numbers, 8 bytes each
+def sample_at(int numbers_from, int size, int k) -> int {
+    room = size - numbers_from - 8
+    out = numbers_from
+    when room > 0 { out = numbers_from + room / (samples - 1) * k }
+    return out
+}
+
+// The sum of the 64 places, from whole as it was read
+def samples_now(int size) -> int {
+    out = 0
+    count k below samples {
+        at = sample_at(first, size, k)
+        long = 8
+        when at + 8 > size { long = size - at }
+        out = out * 31 + sum_of_bytes(whole, at, long)
+    }
+    return out
+}
+
+// Is there a quick copy, and was it made from this file as it is now? Then whole is that copy, and fresh is true.
+// Only small pieces of the file itself are read: its beginning, one byte at its end, and the 64 places
+def look_at_ours(text file) {
+    fresh = false
+    clear whole
+    load whole from part(ours, 0, count(ours)) otherwise { fresh = false }
+    size = -1
+    list_sum = 0
+    places = 0
+    when count(whole) >= 8 {
+        long = read int from whole at 0
+        when long > 1 and long <= count(whole) - 8 {
+            first = 8 + long
+            json.open_part(whole, 8, long)
+            said = json.of(0, "__metadata__")
+            when said >= 0 { when json.of(said, "made_from_size") >= 0 and json.of(said, "made_from_list") >= 0 and json.of(said, "made_from_samples") >= 0 and json.of(said, "made_with") >= 0 {
+                when json.whole(json.of(said, "made_with")) == sum_of_bytes(wishes, 0, count(wishes)) { size = json.whole(json.of(said, "made_from_size")) }
+                list_sum = json.whole(json.of(said, "made_from_list"))
+                places = json.whole(json.of(said, "made_from_samples"))
+            } }
+        }
+    }
+    same = size > 0
+    when same {
+        load head from file after 0 otherwise { same = false }
+        when count(head) < 8 { same = false }
+    }
+    long = 0
+    when same {
+        long = read int from head at 0
+        when long < 2 or 8 + long > count(head) { same = false }
+    }
+    when same { when sum_of_bytes(head, 0, 8 + long) != list_sum { same = false } }
+    when same {
+        load probe from file after size - 1 otherwise { same = false }
+        when count(probe) != 1 { same = false }
+    }
+    when same {
+        load probe from file after size otherwise { same = false }
+        when count(probe) != 0 { same = false }
+    }
+    sum = 0
+    when same {
+        count k below samples {
+            at = sample_at(8 + long, size, k)
+            load probe from file after at otherwise { same = false }
+            sum = sum * 31 + sum_of_bytes(probe, 0, count(probe))
+        }
+    }
+    when same and sum != places { same = false }
+    when same {                                     // whole is the copy
+        long = read int from whole at 0
+        first = 8 + long
+    }
+    fresh = same
+}
+
+// The file that is in whole now, as F32 only, with what it was made from. Afterwards whole is that, and not the file
+def make_ours() {
+    size = count(whole)
+    list_sum = sum_of_bytes(whole, 0, first)
+    places = samples_now(size)
+    begin()
+    add quote to list
+    add "__metadata__" to list
+    add quote to list
+    add ":{" to list
+    meta("made_from_size", size)
+    add "," to list
+    meta("made_from_list", list_sum)
+    add "," to list
+    meta("made_from_samples", places)
+    add "," to list
+    meta("made_with", sum_of_bytes(wishes, 0, count(wishes)))
+    add "}" to list
+    in order found as it at t {
+        turned = is_wished(t)
+        when turned and it.dims != 2 { stop "only a table with two sizes can be turned" }
+        size_now = count(data) + many(t) * 4
+        when size_now > most { stop "tensors has room for 64 million bytes in one file, and the quick copy is bigger" }
+        add "," to list
+        add quote to list
+        add part(whole, it.name, it.name_long) to list
+        add quote to list
+        add ":{" to list
+        add quote to list
+        add "dtype" to list
+        add quote to list
+        add ":" to list
+        add quote to list
+        add "F32" to list
+        add quote to list
+        add "," to list
+        add quote to list
+        add "shape" to list
+        add quote to list
+        add ":[" to list
+        add_shape(t, turned)
+        add "]," to list
+        add quote to list
+        add "data_offsets" to list
+        add quote to list
+        add ":[" to list
+        add_whole(count(data))
+        add "," to list
+        add_whole(size_now)
+        add "]}" to list
+        choose {
+            when turned {                           // column c, row r of the new one is row r, column c of the old one
+                count c below it.d1 { count r below it.d0 { add_bytes(as_bits(value(t, r * it.d1 + c)), 4) } }
+            }
+            otherwise { count i below many(t) { add_bytes(as_bits(value(t, i)), 4) } }
+        }
+    }
+    add "}" to list
+    repeat until rest(count(list), 8) != 0 { add " " to list }
+    repeat until rest(count(list), 8) == 0 { add " " to list }
+    clear whole
+    long = count(list)
+    count k below 8 { add as_byte(both_bits(shifted(long, 0 - 8 * k), 255)) to whole }
+    add part(list, 0, count(list)) to whole
+    add part(data, 0, count(data)) to whole
+}
+
+// The sizes of table t, the other way round if it is turned
+def add_shape(int t, bool turned) {
+    it = found.t
+    choose {
+        when turned {
+            add_whole(it.d1)
+            add "," to list
+            add_whole(it.d0)
+        }
+        otherwise {
+            count d below it.dims {
+                when d > 0 { add "," to list }
+                when d == 0 { add_whole(it.d0) }
+                when d == 1 { add_whole(it.d1) }
+                when d == 2 { add_whole(it.d2) }
+                when d == 3 { add_whole(it.d3) }
+            }
+        }
+    }
+}
+
+def meta(text name, int n) {                        // "name":"123", because metadata are texts in safetensors
+    add quote to list
+    add name to list
+    add quote to list
+    add ":" to list
+    add quote to list
+    add_whole(n)
+    add quote to list
 }

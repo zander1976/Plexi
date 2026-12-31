@@ -1,0 +1,183 @@
+// What is in a picture, and where: a detector of the family DETR, like RF-DETR, that somebody trained with PyTorch and gave away as ONNX.
+//
+//     sh examples/detector/get.sh ~/models/rf-detr-nano.onnx      makes model.plexi of it: the whole model as Plexi
+//     sips -s format bmp photo.jpg --out examples/detector/picture.bmp
+//     ./plexi run examples/detector
+//
+//   main    the picture in, the boxes out: what RF-DETR's own predict() does around the model
+//   model   made by ./plexi from onnx: every step of the model, with its weights from model.onnx
+//
+// A BMP, because it is only the dots, behind each other. A Mac makes one of every picture with sips.
+
+use page
+use numbers
+
+constant most_bytes = 60000000              // a picture of 4,000 by 4,000 dots
+constant shown      = 0.5                   // boxes that are at least this sure
+constant best       = 300                   // of all questions and kinds together, only so many
+
+// The kinds of COCO, by their number, each with a | behind it. N/A: numbers that COCO does not use
+table kinds of byte { "N/A|person|bicycle|car|motorcycle|airplane|bus|train|truck|boat|traffic light|fire hydrant|N/A|"
+                      "stop sign|parking meter|bench|bird|cat|dog|horse|sheep|cow|elephant|bear|zebra|giraffe|N/A|backpack|"
+                      "umbrella|N/A|N/A|handbag|tie|suitcase|frisbee|skis|snowboard|sports ball|kite|baseball bat|"
+                      "baseball glove|skateboard|surfboard|tennis racket|bottle|N/A|wine glass|cup|fork|knife|spoon|bowl|"
+                      "banana|apple|sandwich|orange|broccoli|carrot|hot dog|pizza|donut|cake|chair|couch|potted plant|bed|"
+                      "N/A|dining table|N/A|N/A|toilet|N/A|tv|laptop|mouse|remote|keyboard|cell phone|microwave|oven|"
+"toaster|sink|refrigerator|N/A|book|clock|vase|scissors|teddy bear|hair drier|toothbrush|" }
+
+// Where the name of a kind begins in `kinds`
+def name_of(int kind) -> int {
+    out = 0
+    seen = 0
+    in order kinds as letter at k { when letter == "|" {
+        seen = seen + 1
+        when seen == kind { out = k + 1 }
+    } }
+    return out
+}
+def name_long(int kind) -> int {
+    from = name_of(kind)
+    at = from
+    repeat until kinds.at == "|" { at = at + 1 }
+    return at - from
+}
+
+layout found_box {
+    float sure                              // 0 to 1
+    int   kind                              // a number of COCO, 1 is a person
+    float left
+    float top
+    float right
+    float bottom
+}
+
+memory {
+    file    = room for 60000000 byte
+    wide    = int
+    high    = int
+    begins  = int                           // where the dots begin
+    row     = int                           // bytes in a row, with what makes it a multiple of 4
+    is_down = bool                          // the first row is the bottom one
+    picture = 442368 float                  // 3 colors of 384 by 384, the way the model wants them
+    sure    = 27300 float                   // for each of 300 questions and 91 kinds
+    taken   = 27300 bool
+    boxes   = room for 300 found_box
+}
+
+// The mean and spread of the photos of ImageNet, for red, green and blue: every model that learned from those wants its colors like that
+def middle_of(int color) -> float {
+    out = 0.485
+    when color == 1 { out = 0.456 }
+    when color == 2 { out = 0.406 }
+    return out
+}
+def spread_of(int color) -> float {
+    out = 0.229
+    when color == 1 { out = 0.224 }
+    when color == 2 { out = 0.225 }
+    return out
+}
+
+def read_picture() {
+    load file from "picture.bmp" otherwise { stop "there is no picture.bmp. On a Mac: sips -s format bmp photo.jpg --out examples/detector/picture.bmp" }
+    when count(file) < 54 or file.0 != "B" or file.1 != "M" { stop "picture.bmp is not a BMP" }
+    begins = read int from file at 10
+    wide = read int from file at 18
+    high = read int from file at 22
+    is_down = high > 0
+    when high < 0 { high = 0 - high }
+    dots = read short from file at 28
+    when dots != 24 { stop "only BMPs with 24 bits for a dot work for now: sips makes those" }
+    row = (wide * 3 + 3) / 4 * 4
+}
+
+// One color of the picture at a dot, from 0 to 1. y = 0 is the top
+def color_at(int x, int y, int color) -> float {
+    r = y
+    when is_down { r = high - 1 - y }
+    at = begins + r * row + x * 3 + 2 - color           // blue, green, red
+    return as_float(as_int(file.at)) / 255
+}
+
+// Smaller or bigger, as OpenCV does it: between the 4 dots around, without looking further
+def make_input() {
+    each picture as x at n {
+        c = n / 147456
+        y = rest(n / 384, 384)
+        x_here = rest(n, 384)
+        fy = (as_float(y) + 0.5) * as_float(high) / 384 - 0.5
+        fx = (as_float(x_here) + 0.5) * as_float(wide) / 384 - 0.5
+        when fy < 0 { fy = 0.0 }
+        when fx < 0 { fx = 0.0 }
+        y0 = as_int(fy)
+        x0 = as_int(fx)
+        dy = fy - as_float(y0)
+        dx = fx - as_float(x0)
+        y1 = y0 + 1
+        x1 = x0 + 1
+        when y1 > high - 1 { y1 = high - 1 }
+        when x1 > wide - 1 { x1 = wide - 1 }
+        top = color_at(x0, y0, c) * (1 - dx) + color_at(x1, y0, c) * dx
+        down = color_at(x0, y1, c) * (1 - dx) + color_at(x1, y1, c) * dx
+        x = (top * (1 - dy) + down * dy - middle_of(c)) / spread_of(c)
+    }
+}
+
+// How sure for each question and kind, and then the best 300 of those: one question can be a car and a truck
+def find_boxes() {
+    each sure as x at n { x = 1 / (1 + numbers.grown(0 - model.labels.n)) }
+    each taken as x { x = false }
+    clear boxes
+    is_over = false
+    count q below best {
+        top = -1
+        in order sure as p at k { when not taken.k and (top < 0 or p > sure.top) { top = k } }
+        when not is_over and top >= 0 and sure.top > shown {
+            taken.top = true
+            asked = top / 91
+            b = asked * 4
+            b1 = b + 1
+            b2 = b + 2
+            b3 = b + 3
+            cx = model.dets.b
+            cy = model.dets.b1
+            w = model.dets.b2
+            h = model.dets.b3
+            fw = as_float(wide)
+            fh = as_float(high)
+            add found_box(sure.top, rest(top, 91), numbers.between((cx - w / 2) * fw, 0.0, fw), numbers.between((cy - h / 2) * fh, 0.0, fh),
+                          numbers.between((cx + w / 2) * fw, 0.0, fw), numbers.between((cy + h / 2) * fh, 0.0, fh)) to boxes
+        }
+        when top < 0 or sure.top <= shown { is_over = true }
+    }
+}
+
+def start() {
+    model.begin()
+    read_picture()
+    make_input()
+    model.take_input(picture)
+    begins_at = page.milliseconds()
+    model.think()
+    took = page.milliseconds() - begins_at
+    find_boxes()
+    page.words("a picture of ")
+    page.whole(wide, 0)
+    page.words(" by ")
+    page.whole(high, 0)
+    page.words(", the model took ")
+    page.whole(took, 0)
+    page.words(" ms")
+    page.next()
+    in order boxes as it {
+        page.piece(kinds, name_of(it.kind), name_long(it.kind))
+        page.number(it.sure, 2, 20)
+        page.number(it.left, 0, 28)
+        page.number(it.top, 0, 34)
+        page.number(it.right, 0, 40)
+        page.number(it.bottom, 0, 46)
+        page.next()
+    }
+    when count(boxes) == 0 { page.words("nothing that it is sure of") }
+    page.show()
+}

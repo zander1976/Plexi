@@ -33,6 +33,8 @@ class FrontDoor(unittest.TestCase):
 
     def test_every_example(self):
         for game in sorted((HERE / "examples").iterdir()):
+            if game.name == "detector" and not (game / "model.plexi").exists():
+                continue                                # its model.plexi is made of a model that is not part of Plexi: get.sh
             self.assertIn("Nothing is wrong", self.plexi("check", game).stdout, game)
 
 

@@ -180,6 +180,21 @@ def whole(int item) -> int {
     return n
 }
 
+// A whole number that can be too big for an int, divided by `size`: a place in a file of more than 2 GB, counted in ints (4) or halves (2).
+// The digits go into a double, which is exact up to 2^53
+def whole_by(int item, int size) -> int {
+    n = as_double(0)
+    at = items.item.from
+    repeat until at >= items.item.from + items.item.long {
+        when digit_at(at) < 0 { at = 2000000000 }
+        when at < 2000000000 {
+            n = n * 10 + as_double(digit_at(at))
+            at = at + 1
+        }
+    }
+    return as_int(n / as_double(size))
+}
+
 // Also 1.5e-05
 def number(int item) -> float {
     n = 0.0

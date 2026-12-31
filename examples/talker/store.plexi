@@ -2,6 +2,9 @@
 // For each table the list says what it is called, how its numbers are written, how big it is, and where it begins.
 //
 // Nobody has to change the numbers. They go from the file straight to where they are used, four bytes in each int, and the graphics card takes out what it needs.
+//
+// A file can be bigger than 2 GB (Qwen3 4B is 2.26 GB), and an int only counts to 2^31. So places are never kept in bytes: in ints for the tables of numbers from 0 to 15,
+// in halves for scales, biases and norms. Those stay far below 2^31. Only the list says bytes, and json.whole_by divides them in a double.
 
 layout table_here {                         // one of the big tables, and what belongs to it
     int weight                              // where its numbers begin, in ints. Eight numbers from 0 to 15 are in each
@@ -13,8 +16,9 @@ layout table_here {                         // one of the big tables, and what b
 
 memory {
     top     = room for 4000000 byte         // the first part of the file: how long the list is, and the list
-    numbers = room for 180000000 int, on gpu
+    numbers = room for 570000000 int, on gpu   // 2.28 GB, enough for Qwen3 4B in 4 bits
     list    = int                           // how long it is
+    is_bf16 = bool                          // scales and the rest are bfloat16 (Qwen) instead of float16 (Llama)
 }
 
 def open() {
@@ -24,8 +28,14 @@ def open() {
     load numbers from "model/model.safetensors" after 8 + list otherwise { stop "the numbers of this model cannot be read" }
 }
 
-def place_of(int item) -> int {             // where its bytes begin, behind the list
-    return json.whole(json.first(json.of(item, "data_offsets")))
+// Where it begins, behind the list, counted in pieces of `size` bytes
+def place_in(int item, int size) -> int { return json.whole_by(json.first(json.of(item, "data_offsets")), size) }
+
+// After the list is read: are the halves float16 or bfloat16? A model has only one kind
+def find_kind(int item) {
+    dtype = json.of(item, "dtype")
+    it = json.items.dtype
+    is_bf16 = part(json.letters, it.from, it.long) == "BF16"
 }
 
 // The shape of it is written in ints of 32 bits, so times 8 is how many numbers are on a line
@@ -33,10 +43,11 @@ def table_of(int weight, int scales, int biases) -> table_here {
     shape = json.of(weight, "shape")
     tall = json.first(shape)
     wide = json.next(tall)
-    return table_here(place_of(weight) / 4, place_of(scales) / 2, place_of(biases) / 2, json.whole(wide) * 8, json.whole(tall))
+    return table_here(place_in(weight, 4), place_in(scales, 2), place_in(biases, 2), json.whole(wide) * 8, json.whole(tall))
 }
 
-// A number of 16 bits: one for the sign, 5 for how big, and 10 for the digits
+// A number of 16 bits. float16: one for the sign, 5 for how big, and 10 for the digits.
+// bfloat16 is simply the first half of a float: one for the sign, 8 for how big, and 7 for the digits
 def half_at(int at) -> float {
     n = at / 2
     bits = both_bits(shifted(numbers.n, rest(at, 2) * -16), 65535)
@@ -44,5 +55,6 @@ def half_at(int at) -> float {
     x = as_float(both_bits(bits, 1023)) * 0.000000059604645
     when big > 0 { x = from_bits(shifted(both_bits(bits, 32767), 13) + 939524096) }
     when bits >= 32768 { x = -x }
+    when is_bf16 { x = from_bits(shifted(bits, 16)) }
     return x
 }

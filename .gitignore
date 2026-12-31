@@ -16,3 +16,4 @@ examples/detector/*.bmp
 examples/steps/model.onnx
 examples/writer/thin.safetensors
 *.safetensors.ours
+examples/tune/*.svg

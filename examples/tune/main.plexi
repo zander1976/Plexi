@@ -1,0 +1,187 @@
+// Teach a network one more thing, small. First it learns the digits as people write them. Then the digits come turned a quarter round, and only
+// two thin tables learn (others say LoRA): the network itself stays as it was, to the last bit.
+//
+//     sh examples/five/get.sh              brings 70,000 digits that people wrote (MNIST)
+//     ./plexi run examples/tune
+//
+//   net    784 dots, 64 cells, 10 answers, and the thin tables a and b next to each table. Only how it answers is written down:
+//          the compiler writes how it learns, through a and b alone
+//
+// At the end it learns the same turned digits with all weights, as a yardstick, and draws both in tuned.svg.
+
+use data
+use page
+use chart
+
+constant rounds = 2                         // of the upright digits, all weights
+constant tune_rounds = 10                   // of the turned digits
+constant tune_steps = 50                    // in each of those: 5,000 pictures
+constant rank = 4
+
+memory {
+    pictures      = room for 47040000 byte
+    names         = room for 60000 byte
+    test_pictures = room for 7840000 byte
+    test_names    = room for 10000 byte
+    known         = int
+    at_round      = room for 20 float
+    thin_loss     = room for 20 float
+    thin_right    = room for 20 float
+    all_loss      = room for 20 float
+    all_right     = room for 20 float
+    loss          = float
+    busy          = int
+}
+
+def open() {
+    data.look("../five/mnist/train-images-idx3")
+    load pictures from "../five/mnist/train-images-idx3" after data.after otherwise { stop "there are no digits yet: sh examples/five/get.sh" }
+    data.look("../five/mnist/train-labels-idx1")
+    load names from "../five/mnist/train-labels-idx1" after data.after otherwise { stop "there are no digits yet: sh examples/five/get.sh" }
+    data.look("../five/mnist/t10k-images-idx3")
+    load test_pictures from "../five/mnist/t10k-images-idx3" after data.after otherwise { stop "there are no digits yet: sh examples/five/get.sh" }
+    data.look("../five/mnist/t10k-labels-idx1")
+    load test_names from "../five/mnist/t10k-labels-idx1" after data.after otherwise { stop "there are no digits yet: sh examples/five/get.sh" }
+    when count(pictures) != count(names) * net.dots or count(test_pictures) != count(test_names) * net.dots { stop "these are not the digits" }
+}
+
+// How many of a part it knows, in batches, in the order of the part
+def ask(data_part p, bool is_test) {
+    n = 0
+    count b below (p.many + net.batch - 1) / net.batch {
+        net.pick_in_order(p, b * net.batch)
+        choose {
+            when is_test { net.fill(test_pictures, test_names) }
+            otherwise { net.fill(pictures, names) }
+        }
+        net.answer()
+        n = n + net.right(p.many - b * net.batch)
+    }
+    known = n
+}
+
+def say(text what, int many) {
+    page.words(what)
+    page.whole(many, 60)
+    page.next()
+    page.show()
+}
+
+// The 10,000 that nobody learned from, upright and turned
+def test_both(data_part test, text upright, text turned) {
+    net.turn(false)
+    ask(test, true)
+    say(upright, known)
+    net.turn(true)
+    ask(test, true)
+    say(turned, known)
+}
+
+// Learn the turned digits for tune_rounds, with only thin tables or with all weights. busy: the milliseconds of learning
+def tune(data_part learn, data_part check, bool is_thin) {
+    net.turn(true)
+    busy = 0
+    step = 0
+    count round below tune_rounds {
+        begin = page.milliseconds()
+        loss = 0
+        count s below tune_steps {
+            net.pick(learn, step)
+            net.fill(pictures, names)
+            choose {
+                when is_thin { net.thin_learn(0.003) }
+                otherwise { net.learn(0.0004) }
+            }
+            loss = loss + net.mistake
+            step = step + 1
+        }
+        busy = busy + page.milliseconds() - begin
+        ask(check, false)
+        right = as_float(known) / as_float(check.many)
+        loss = loss / as_float(tune_steps)
+        choose {
+            when is_thin {
+                add as_float(round + 1) to at_round
+                add loss to thin_loss
+                add right to thin_right
+            }
+            otherwise {
+                add loss to all_loss
+                add right to all_right
+            }
+        }
+        page.words("  round")
+        page.whole(round + 1, 12)
+        page.number(loss, 4, 24)
+        page.number(right, 4, 36)
+        page.next()
+        page.show()
+    }
+}
+
+def say_time(text what, int ms) {
+    page.words(what)
+    page.number(as_float(ms) / as_float(tune_rounds * tune_steps), 2, 60)
+    page.words(" ms")
+    page.next()
+}
+
+def start() {
+    open()
+    learn = data.share(count(names), 0, 55000, 7)              // 55,000 to learn from
+    check = data.share(count(names), 55000, 5000, 7)           // and 5,000 others, to see how it goes
+    test = data.everything_of(count(test_names))               // the 10,000 that nobody looked at
+
+    net.begin()
+    net.turn(false)
+    step = 0
+    begin = page.milliseconds()
+    count round below rounds {
+        count s below data.steps(learn, net.batch, 1) {
+            net.pick(learn, step)
+            net.fill(pictures, names)
+            speed = 0.001
+            when step < 100 { speed = 0.001 * as_float(step + 1) / 100 }
+            when round > 0 { speed = 0.0004 }
+            net.learn(speed)
+            step = step + 1
+        }
+    }
+    page.words("learned the upright digits in s")
+    page.number(as_float(page.milliseconds() - begin) / 1000, 1, 60)
+    page.next()
+    test_both(test, "right of 10,000 upright, before:", "right of 10,000 turned, before:")
+    net.keep()
+
+    page.words("only thin tables of ")
+    page.whole(rank, 0)
+    page.words(" rows learn the turned digits (round, loss, right of 5,000)")
+    page.next()
+    net.thin_begin(rank)
+    tune(learn, check, true)
+    thin_busy = busy
+    test_both(test, "right of 10,000 upright, with the change:", "right of 10,000 turned, with the change:")
+    say("numbers of the network that changed:", net.changed())
+    net.thin_end()
+    test_both(test, "right of 10,000 upright, without the change:", "right of 10,000 turned, without the change:")
+
+    page.words("all weights learn the turned digits")
+    page.next()
+    net.take_back()
+    tune(learn, check, false)
+    all_busy = busy
+    test_both(test, "right of 10,000 upright, all learned:", "right of 10,000 turned, all learned:")
+
+    say("numbers that learn, thin:", net.thin_weights(rank))
+    say("numbers that learn, all:", net.all_weights())
+    say_time("a step, only thin tables:", thin_busy)
+    say_time("a step, all weights:", all_busy)
+    page.show()
+
+    chart.begin("Turned digits, learned two ways", "rounds of 5,000 pictures", "loss, and right of 5,000 (0 to 1)")
+    chart.line("thin tables, loss", at_round, thin_loss)
+    chart.line("thin tables, right", at_round, thin_right)
+    chart.line("all weights, loss", at_round, all_loss)
+    chart.line("all weights, right", at_round, all_right)
+    chart.keep("tuned.svg")
+}

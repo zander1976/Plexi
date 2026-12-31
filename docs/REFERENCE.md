@@ -25,6 +25,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi play examples/pong.plexi     an earlier pong, all in one file
     ./plexi run examples/chip           one network on the cores, the GPU and the NPU
     ./plexi run examples/five           one network in five ways: 32 bits, 16, 8, only -1/0/1, and only gates
+    ./plexi run examples/tune           a network learns the digits, then only two thin tables (LoRA) learn them turned
     ./plexi run examples/survey         not a game: read a table, count, and say what came out
     ./plexi layout examples/enemy.plexi    write C to build/ and print the memory layout
     ./plexi measure                     compare with handwritten C, 10,000 enemies
@@ -510,6 +511,8 @@ same mistake and the same `after`, share that one run. Without a field it is a w
   and a function that reads the weights itself (`value_of(board)` that looks at `to_cells`). Give it what it needs as a number, or write that part in think().
 - Not yet: the way back of an `each` goes one row after the other, on one core, because two rows may send blame to the same weight. The forward part runs as written, on
   all cores or the GPU. For `examples/learn` that is no slower than the blame that was written by hand (2.0 ms a step against 2.7).
+- Lines with another mistake or another think() get a function of their own, and these share the blame memories (`back_first_out`): they run one after the other.
+- Ask only for what learns. What is not asked for gets no blame, so a table that should stay as it is (LoRA, in the next parts) costs nothing on the way back.
 - Both compilers know this: `selfhost/blames.plexi` writes the same function as `python/compiler/blames.py`.
 
 *What to take with you:* others call this *reverse mode automatic differentiation*, or *backpropagation*. It is the forward slope turned around: forward asks once for every
@@ -546,19 +549,50 @@ is written down: the compiler writes how it learns.
 
 ## Teaching it one more thing, small
 
-To fine-tune a model, the big tables can stay as they are, and each one learns only a small change: two thin tables `a` and `b`, with `table = base + b * a`.
-Others call that *LoRA*. `examples/writer` does it with Y (and J keeps the change, H takes the old brain with the change on top):
+To fine-tune a model, the big tables can stay as they are, and each one learns only a small change: two thin tables `a` and `b`, so that the table works as
+`table + b * a`. Others call that *LoRA*. The best way is also the short way: send what is seen through `a` and then `b`, next to the table, and ask the compiler
+only for the blame of `a` and `b`:
+
+```
+each low as x at i where i < thin_rows {       what each picture gives each thin row: the sum of seen times a
+    ...
+}
+each first as me at i {
+    total = ...                                 the table, as before
+    count r below thin { total = total + low.(r * batch + k) * first_b.(c * most + r).is }
+    ...
+}
+
+first_a.matters = mistake'first_a.is after think()          only a and b are asked for, so the table gets no blame
+first_b.matters = mistake'first_b.is after think()
+```
+
+- The way back that the compiler writes then goes through `a` and `b` only. The table gets no blame memory and nothing is added to it, so it keeps every bit.
+- `b` begins at 0, so before the first step it is the old network. With `thin = 0` there are no thin rows: the same file is the plain network, and learns as one.
+- `examples/tune` does it: 784 dots, 64 cells, 10 answers learn the digits (2 rounds, all weights), then the digits come turned a quarter round, and only thin tables
+  of 4 rows learn, 10 rounds of 5,000 pictures. In one run on the cores of an M4 Max:
+
+| | right of 10,000 upright | turned | numbers that learn | a step |
+|---|---|---|---|---|
+| learned upright | 9,410 | 1,575 | | |
+| thin tables learned turned | 2,671 | 8,817 | 3,688 (7 percent) | 2.7 to 2.9 ms |
+| the same without the change | 9,410 | 1,575 | | |
+| all weights learned turned | 2,953 | 9,331 | 50,890 | 3.4 to 3.7 ms |
+
+  Not one number of the network changed. The loss and the right answers of each round are drawn in `examples/tune/tuned.svg`.
+- A step is not much quicker yet, because the way back works out each row of the table again (PLAN 31e).
+
+`examples/writer` does it the older way, with Y (and J keeps the change, H takes the old brain with the change on top): the change is put into the table before each
+step, all of the table gets its blame, and from that come `a` and `b`. So a step takes as long as when all weights learn.
 
 ```
 brain.thin_begin(4)                 4 rows: a table of 128 by 128 learns through 128 * 4 + 4 * 128 numbers, a sixteenth
 brain.thin_learn(step, speed)       answer, the way back, and then only a and b get better
 ```
 
-- `b` begins at 0, so before the first step it is exactly the old brain. The change is put into the table before each step, so answer() and the way back stay as they are,
-  and from how much each number of the table matters comes how much `a` and `b` matter.
 - Only the change is kept: `thin.safetensors` is 198 KB, the brain 2.1 MB. The old brain with it on top gives the same answers as the one that learned.
 - In the writer (one run, GPU, 200 steps on the tutorial from the same brain), how surprised it is by the tutorial, from 2.599: all weights 2.304, thin tables of 8 rows 2.355,
-  of 4 rows 2.389. A step takes as long, because all of the table still gets its blame first: it is quicker only when the blame goes through `a` and `b` themselves (PLAN 31e).
+  of 4 rows 2.389.
 
 A file can also be changed while it loads into the way a program reads it, and kept so:
 

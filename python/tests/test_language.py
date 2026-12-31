@@ -1406,6 +1406,130 @@ def out_blame(int k) -> float { return to_out.k.matters }
                 compile_text(start.replace("blames = mistake'xs after think()", line) + "def think() { mistake = xs.0 }", "t")
             self.assertIn(words, str(wrong.exception))
 
+    THIN = """layout weight { float is
+ float matters }
+memory {
+    inputs = 12 float
+    wanted = 6 float
+    low = 3 float
+    outs = 6 float
+    table = 10 weight
+    a = 4 weight
+    b = 2 weight
+    kept = 10 float
+    mistake = float
+}
+def fill() {
+    each inputs as x at i { x = as_float(rest(i * 5, 7)) * 0.25 - 0.6 }
+    each wanted as w at e { w = as_float(rest(e * 3, 5)) * 0.3 - 0.5 }
+    each table as me at i { is = as_float(rest(i * 7, 9)) * 0.2 - 0.7 }
+    each a as me at i { is = as_float(rest(i * 3, 5)) * 0.3 - 0.5 }
+    each b as me { is = 0.0 }
+}
+def think() {
+    each low as x at s {
+        total = 0.0
+        count k below 4 {
+            p = s * 4 + k
+            total = total + inputs.p * a.k.is
+        }
+        x = total
+    }
+    each outs as o at e {
+        s = e / 2
+        c = rest(e, 2)
+        w = c * 5 + 4
+        total = table.w.is
+        count k below 4 {
+            p = s * 4 + k
+            v = c * 5 + k
+            total = total + inputs.p * table.v.is
+        }
+        total = total + low.s * b.c.is
+        o = total / (1 + root(total * total))
+    }
+    total = 0.0
+    in order outs as o at e {
+        gap = o - wanted.e
+        total = total + gap * gap
+    }
+    mistake = total
+}
+def learn_all() {
+    table.matters = mistake'table.is after think()
+}
+def learn_thin() {
+    a.matters = mistake'a.is after think()
+    b.matters = mistake'b.is after think()
+}
+def loss() -> float { return mistake }
+def train_thin() {
+    count n below 200 {
+        learn_thin()
+        each a as me { is = is - matters * 0.3 }
+        each b as me { is = is - matters * 0.3 }
+    }
+    think()
+}
+def nudge(int k, float by) {
+    when k < 4 { a.k.is = a.k.is + by }
+    when k >= 4 {
+        j = k - 4
+        b.j.is = b.j.is + by
+    }
+}
+def thin_blame(int k) -> float {
+    blame = 0.0
+    when k < 4 { blame = a.k.matters }
+    when k >= 4 {
+        j = k - 4
+        blame = b.j.matters
+    }
+    return blame
+}
+def keep() {
+    each kept as x at i { x = table.i.is }
+    each table as me { matters = 0.0 }
+}
+def changed() -> int {
+    n = 0
+    count k below 10 { when as_bits(table.k.is) != as_bits(kept.k) { n = n + 1 } }
+    return n
+}
+def table_blame() -> float {
+    n = 0.0
+    count k below 10 { n = n + table.k.matters * table.k.matters }
+    return n
+}
+"""
+
+    def test_thin_tables_learn_alone(self):
+        """LoRA: table + b * a, and only a and b learn. The way back goes through a and b, the table gets no blame and keeps every bit, and what the
+        compiler says about a and b is what moving them a little does. Two blame_of_ functions share the blame memory of what both see (back_outs)"""
+        main = r"""t_fill(); t_think(); float first = t_loss();
+            t_learn_all(); printf("%d ", t_table_blame() > 0);
+            t_keep(); t_train_thin(); float last = t_loss();
+            printf("%d %d %g %g\n", t_changed(), t_table_blame() > 0, first, last);
+            t_fill(); t_nudge(4, 0.4f); t_nudge(5, -0.3f); t_learn_thin();
+            for (int k = 0; k < 6; k++) {
+                float said = t_thin_blame(k);
+                t_nudge(k, 1e-3f); t_think(); float more = t_loss();
+                t_nudge(k, -2e-3f); t_think(); float less = t_loss();
+                t_nudge(k, 1e-3f);
+                printf("%.7f %.7f\n", said, (more - less) / 2e-3f); }"""
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(self.THIN, "t"), main)
+        self.assertEqual(done.stderr, "")
+        lines = done.stdout.split("\n")
+        said = lines[0].split()
+        self.assertEqual(said[:3], ["1", "0", "0"])              # the table had blame once, then kept every bit and had none while a and b learned
+        self.assertLess(float(said[4]), float(said[3]) * 0.5)
+        pairs = [[float(x) for x in line.split()] for line in lines[1:] if line]
+        self.assertEqual(len(pairs), 6)
+        self.assertGreater(min(abs(said) for said, _ in pairs), 0.01)
+        for said, real in pairs:
+            self.assertAlmostEqual(said, real, delta=2e-3)
+
     def test_a_point_in_the_bits(self):
         """weights = 9 bits 8/2: read, written, added, in every kind of loop, and from another file. ./plexi test points has the rest"""
         source = {"main": """memory { weights = 9 bits 8/2

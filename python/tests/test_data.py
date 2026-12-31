@@ -191,5 +191,28 @@ class Digits(unittest.TestCase):
         self.assertGreater(int(last.split()[-1]), 9300)
 
 
+class Tune(unittest.TestCase):
+    HERE = Path(__file__).resolve().parent.parent.parent / "examples/tune"
+
+    @unittest.skipUnless((HERE.parent / "five/mnist/train-images-idx3").exists(), "no digits yet: sh examples/five/get.sh")
+    def test_only_thin_tables_learn(self):
+        """examples/tune (LoRA): learned upright, then only a and b learn the turned digits. The network keeps every bit, the change knows most
+        turned digits, and without it the network answers as before"""
+        with tempfile.TemporaryDirectory() as folder:
+            program = play.build_plain(read_files(self.HERE), "tune", Path(folder), self.HERE, [])
+            done = subprocess.run([program], cwd=self.HERE, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        said = {line.split(":")[0]: float(line.split()[-2 if line.endswith(" ms") else -1]) for line in done.stdout.splitlines() if ":" in line}
+        self.assertGreater(said["right of 10,000 upright, before"], 9300)
+        self.assertLess(said["right of 10,000 turned, before"], 3000)
+        self.assertGreater(said["right of 10,000 turned, with the change"], 8500)
+        self.assertEqual(said["numbers of the network that changed"], 0)
+        self.assertEqual(said["right of 10,000 upright, without the change"], said["right of 10,000 upright, before"])
+        self.assertEqual(said["right of 10,000 turned, without the change"], said["right of 10,000 turned, before"])
+        self.assertGreater(said["right of 10,000 turned, all learned"], 9000)
+        self.assertLess(said["numbers that learn, thin"] * 10, said["numbers that learn, all"])
+        self.assertTrue((self.HERE / "tuned.svg").read_text().startswith("<svg"))
+
+
 if __name__ == "__main__":
     unittest.main()

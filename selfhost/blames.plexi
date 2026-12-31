@@ -309,6 +309,7 @@ memory {
     bl_wants    = room for 1000 bl_want
     bl_groups   = room for 400 bl_group
     bl_looks    = room for 400 bl_look
+    bl_backs    = room for 2000 bl_look      // back_ memories already made, by file: a second blame_of_ shares them
     bl_reach    = 40000 bool
     bl_reach_order = room for 40000 int
     blamer      = bl_state
@@ -1633,6 +1634,7 @@ def bl_forward_set(int f, int s) {
                     bl_put_node(value, names, row)
                     size = count(bl_text) - begin
                     bl_kind_of(value, names, row)
+                    before = bl_frames.f.names              // total = total + x: the blame of x goes to the total before
                     bl_version(f, word, blamer.kind)
                     made = blamer.word
                     bl_begin()
@@ -1641,7 +1643,8 @@ def bl_forward_set(int f, int s) {
                     bl_put_span(begin, size)
                     bl_end(writes)
                     told = count(bl_notes)
-                    bl_note_made(which, bl_set_note, bl_frames.f.names, row)
+                    bl_note_made(which, bl_set_note, before, row)
+                    bl_notes.told.sums = bl_frames.f.names  // and what it is now, for its kind
                     bl_notes.told.node = value
                     bl_notes.told.word = word
                     bl_notes.told.total = made
@@ -2222,7 +2225,7 @@ def bl_back_note(int f, int n) {
     kind = one.kind
     choose {
         when kind == bl_set_note {
-            found = bl_lookup(one.word, one.names)
+            found = bl_lookup(one.word, one.sums)
             when found >= 0 { when bl_is(bl_names.found.kind, "float") {
                 bs = count(bl_text)
                 bl_put("b_")
@@ -2644,14 +2647,19 @@ def bl_make(int g) {
                 }
                 bl_end_word()
                 add bl_key(seen.held_in, seen.part, blamer.word, bl_none()) to bl_keys
-                bl_begin()
-                bl_put("    ")
-                bl_put_word(blamer.word)
-                bl_put(" = ")
-                bl_put_word(bl_mems.ms.many)
-                bl_put(" float")
-                when bl_mems.ms.on_gpu { bl_put(", on gpu") }
-                bl_end(extra)
+                is_made = false
+                in order bl_backs as made { when bl_same(made.home, group.home) and bl_same(made.name, blamer.word) { is_made = true } }
+                when not is_made {
+                    add bl_look(group.home, blamer.word, 0, 0) to bl_backs
+                    bl_begin()
+                    bl_put("    ")
+                    bl_put_word(blamer.word)
+                    bl_put(" = ")
+                    bl_put_word(bl_mems.ms.many)
+                    bl_put(" float")
+                    when bl_mems.ms.on_gpu { bl_put(", on gpu") }
+                    bl_end(extra)
+                }
             }
         }
     }
@@ -2864,6 +2872,7 @@ def add_blames() {
         state = now.state
         clear unfolded
         bl_words_made()
+        clear bl_backs
         bl_rename()
         in order bl_groups as group at g {
             when count(bad_shape) == 0 {

@@ -285,6 +285,7 @@ class Blames:
                                  if tokens[k].kind == "keyword" and tokens[k].text == "constant" and tokens[k + 2].text == "=" and tokens[k + 3].kind == "int"
                                  and (k + 4 >= len(tokens) or tokens[k + 4].kind == "newline")}
         self.made = 0
+        self.declared = set()                       # (file, back_...) already in a memory: a second blame_of_ shares it
 
     # what things are
 
@@ -552,9 +553,10 @@ class Blames:
                 if len(one.path) > 1:
                     raise CompileError(one.line, "a part of a variable cannot change in a function that is learned from yet")
                 value = self.text(one.value, scope)
+                before = dict(scope.names)                  # total = total + x: the blame of x goes to the total before
                 new = self.version(name, self.kind_of(one.value, scope), scope, decls)
                 out.append(f"{new} = {value}")
-                notes.append(("set", new, one.value, dict(scope.names)))
+                notes.append(("set", new, one.value, before, scope.names[name][1]))
             elif isinstance(one, When):
                 self.made += 1
                 flag = f"took_{self.made}"
@@ -648,8 +650,8 @@ class Blames:
         for note in reversed(notes):
             kind = note[0]
             if kind == "set":
-                _, new, value, names = note
-                if names[new.rsplit("_v", 1)[0]][1] == "float":
+                _, new, value, names, kind = note
+                if kind == "float":
                     self.back(value, f"b_{new}", Scope(names, scope.row), out)
             elif kind == "loss":
                 self.back(note[1], "b_loss", Scope(note[2], scope.row), out)
@@ -747,6 +749,9 @@ class Blames:
             if (self.layouts.get(kind, {}).get(part) if part else kind) == "float":
                 name = f"back_{memory}" + (f"_{part}" if part else "")
                 self.blames[key] = (name, None)
+                if (file, name) in self.declared:
+                    continue                                # blame_of_ functions run one after the other, so they can share it
+                self.declared.add((file, name))
                 extra.append(f"    {name} = {many} float" + (", on gpu" if memory in self.on_gpu[file] else ""))
         self.made = 0
         decls, ahead, notes = [], [], []

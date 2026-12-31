@@ -1,0 +1,293 @@
+// 784 dots, 64 cells, 10 answers, as in examples/digits. And for each of the two tables of weights a change that is made of two thin tables:
+//
+//     table + b * a          a: thin rows by what goes in. b: what comes out by thin rows. b begins at 0, so in the beginning it is the table as it was
+//
+// Others call that LoRA. The change is not put into the table: answer() sends what is seen through a first (a few numbers for each picture, in `low`),
+// and then through b, next to the table. So the way back that the compiler writes goes through a and b only, and never makes a blame for the table:
+//
+//     first_a.matters = mistake'first_a.is after think()       the table itself is not asked for, so it gets no blame, and it stays as it was
+//
+// With thin = 0 there are no thin rows, and it is the plain network: that is how it learns first.
+
+constant dots  = 784
+constant side  = 28
+constant wide  = 64
+constant kinds = 10
+constant batch = 100
+constant most  = 8                          // the most thin rows there can be (LoRA's rank)
+
+layout cell {
+    float sum
+    float out
+}
+
+layout weight {
+    float is
+    float matters
+    float went
+    float size
+}
+
+memory {
+    seen     = 78400 float                  // batch * dots, from 0 to 1
+    name     = 100 int
+    picked   = 100 int                      // which rows of the data
+    turned   = bool                         // are the pictures turned a quarter round?
+    first    = 6400 cell, packed by field   // batch * wide
+    last     = 1000 cell, packed by field   // batch * kinds
+    to_first = 50240 weight, packed by field     // wide * (dots + 1). The last one is for something that is always 1
+    to_last  = 650 weight, packed by field       // kinds * (wide + 1)
+
+    thin      = int                         // how many thin rows are used, 0 to most
+    thin_rows = int                         // thin * batch: so many of low are worked out
+    first_a  = 6272 weight, packed by field      // most * dots: row r is what thin row r takes from the dots
+    first_b  = 512 weight, packed by field       // wide * most: what each cell takes from the thin rows
+    last_a   = 512 weight, packed by field       // most * wide
+    last_b   = 80 weight, packed by field        // kinds * most
+    first_low = 800 float                   // most * batch: what each picture gives each thin row
+    last_low  = 800 float
+
+    kept_first = 50240 float                // the tables as they were, to see that they did not change, and to begin again
+    kept_last  = 650 float
+
+    mistake  = float
+    steps    = int
+}
+
+def begin() {
+    each to_first as me at i {
+        is = (luck(i, 1) - 0.5) * 0.1
+        went = 0
+        size = 0
+    }
+    each to_last as me at i {
+        is = (luck(i, 2) - 0.5) * 0.3
+        went = 0
+        size = 0
+    }
+    thin = 0
+    thin_rows = 0
+    steps = 0
+}
+
+// From now on only a change of `rank` thin rows learns
+def thin_begin(int rank) {
+    expects rank >= 1 and rank <= most
+    thin = rank
+    thin_rows = rank * batch
+    thin_start(into first_a, dots, 31)
+    thin_start(into last_a, wide, 33)
+    thin_zero(into first_b)
+    thin_zero(into last_b)
+    steps = 0
+}
+// The plain network again, as it was before the change
+def thin_end() {
+    thin = 0
+    thin_rows = 0
+}
+
+// a: small numbers by luck, as big as a first weight would be. ins: how many go in
+def thin_start(many weight a, int ins, int seed) {
+    each a as me at i {
+        is = (luck(i, seed) - 0.5) * 2 / root(as_float(ins))
+        matters = 0
+        went = 0
+        size = 0
+    }
+}
+def thin_zero(many weight b) {
+    each b as me at i {
+        is = 0
+        matters = 0
+        went = 0
+        size = 0
+    }
+}
+
+// How many numbers learn: all weights, or only a and b
+def all_weights() -> int { return count(to_first) + count(to_last) }
+def thin_weights(int rank) -> int { return rank * (dots + wide + wide + kinds) }
+
+def turn(bool is_turned) { turned = is_turned }
+
+def keep() {
+    each kept_first as x at i { x = to_first.i.is }
+    each kept_last as x at i { x = to_last.i.is }
+}
+// How many numbers of the tables are not as they were kept
+def changed() -> int {
+    n = 0
+    count i below count(kept_first) {
+        when kept_first.i != to_first.i.is { n = n + 1 }
+    }
+    count i below count(kept_last) {
+        when kept_last.i != to_last.i.is { n = n + 1 }
+    }
+    return n
+}
+// The tables as they were kept, and all learning begins again
+def take_back() {
+    each to_first as w at i {
+        is = kept_first.i
+        went = 0
+        size = 0
+    }
+    each to_last as w at i {
+        is = kept_last.i
+        went = 0
+        size = 0
+    }
+    thin_end()
+}
+
+// The rows of batch `step`
+def pick(data_part p, int step) {
+    each picked as r at i { r = data.batch_row(p, step, batch, i) }
+}
+def pick_in_order(data_part p, int from) {
+    each picked as r at i { r = data.in_order(p, rest(from + i, p.many)) }
+}
+// The pictures of those rows, as the first layer sees them. Turned, dot (x, y) is what was at (y, 27 - x)
+def fill(many byte pictures, many byte names) {
+    each name as x at i {
+        r = picked.i
+        x = as_int(names.r)
+    }
+    each seen as x at i {
+        k = i / dots
+        at = rest(i, dots)
+        when turned { at = (side - 1 - rest(at, side)) * side + at / side }
+        x = data.unit(pictures.(picked.k * dots + at))
+    }
+}
+
+def bent(float x) -> float {
+    size = x
+    when size < 0 { size = -size }
+    return x / (1 + size)
+}
+
+def answer() {
+    each first_low as x at i where i < thin_rows {
+        r = i / batch
+        from = rest(i, batch) * dots
+        total = 0.0
+        count j below dots {
+            a = from + j
+            w = r * dots + j
+            total = total + seen.a * first_a.w.is
+        }
+        x = total
+    }
+    each first as me at i {
+        k = i / wide
+        from = k * dots
+        weight_at = rest(i, wide) * (dots + 1)
+        always = weight_at + dots
+        total = to_first.always.is
+        count j below dots {
+            a = from + j
+            w = weight_at + j
+            total = total + seen.a * to_first.w.is
+        }
+        count r below thin {
+            low = r * batch + k
+            w = rest(i, wide) * most + r
+            total = total + first_low.low * first_b.w.is
+        }
+        sum = total
+        out = bent(total)
+    }
+    each last_low as x at i where i < thin_rows {
+        r = i / batch
+        from = rest(i, batch) * wide
+        total = 0.0
+        count j below wide {
+            a = from + j
+            w = r * wide + j
+            total = total + first.a.out * last_a.w.is
+        }
+        x = total
+    }
+    each last as me at i {
+        k = i / kinds
+        from = k * wide
+        weight_at = rest(i, kinds) * (wide + 1)
+        always = weight_at + wide
+        total = to_last.always.is
+        count j below wide {
+            a = from + j
+            w = weight_at + j
+            total = total + first.a.out * to_last.w.is
+        }
+        count r below thin {
+            low = r * batch + k
+            w = rest(i, kinds) * most + r
+            total = total + last_low.low * last_b.w.is
+        }
+        sum = total
+        out = total
+    }
+}
+
+// How far the ten answers are from 1 for the right one and 0 for the others
+def measure() {
+    total = 0.0
+    in order last as it at i {
+        row = i / kinds
+        wanted = 0.0
+        when rest(i, kinds) == name.row { wanted = 1 }
+        gap = it.out - wanted
+        total = total + gap * gap
+    }
+    mistake = total / as_float(batch)
+}
+
+def think() {
+    answer()
+    measure()
+}
+
+def better(weight w, float how_much) -> weight {
+    w.went = w.went * 0.9 + w.matters * 0.1
+    w.size = w.size * 0.999 + w.matters * w.matters * 0.001
+    w.is = w.is - how_much * w.went / (root(w.size) + 0.00001)
+    return w
+}
+
+// All weights learn
+def learn(float speed) {
+    steps = steps + 1
+    to_first.matters = mistake'to_first.is after think()
+    to_last.matters = mistake'to_last.is after think()
+    to_first = better(to_first, speed)
+    to_last = better(to_last, speed)
+}
+
+// Only a and b learn. The tables stay as they are
+def thin_learn(float speed) {
+    steps = steps + 1
+    first_a.matters = mistake'first_a.is after think()
+    first_b.matters = mistake'first_b.is after think()
+    last_a.matters = mistake'last_a.is after think()
+    last_b.matters = mistake'last_b.is after think()
+    first_a = better(first_a, speed)
+    first_b = better(first_b, speed)
+    last_a = better(last_a, speed)
+    last_b = better(last_b, speed)
+}
+
+// Of the first `many` in the batch, how many have the biggest answer at the right digit
+def right(int many) -> int {
+    n = 0
+    count r below batch {
+        best = r * kinds
+        count k below kinds {
+            a = r * kinds + k
+            when last.a.out > last.best.out { best = a }
+        }
+        when r < many and best - r * kinds == name.r { n = n + 1 }
+    }
+    return n
+}

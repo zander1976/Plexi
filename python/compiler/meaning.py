@@ -233,6 +233,7 @@ class Save:
 class Stop:
     message: str
     line: int
+    memory: str = None
 
 
 @dataclass

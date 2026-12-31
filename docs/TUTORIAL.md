@@ -851,6 +851,25 @@ how_warm(1)             // -2
 What you read is an ordinary value. There is no counting of bytes anywhere, so nobody can count wrong. If the file ends too early, or begins with other letters, the program stops and says what is
 wrong. Also when all other checks are off, because a file comes from outside, and you never know who made it.
 
+A file that people read is made in one line, and the numbers go between `${ }`. `${price, 2}` has two digits behind the point:
+
+```plexi
+memory { out = room for 100 byte }
+
+def tell(int beers, float price) { add "${beers} beers cost ${price * as_float(beers), 2}", newline to out }
+```
+
+```do
+tell(3, 2.5)
+```
+
+```ask
+count(out)              // 18
+```
+
+That is `3 beers cost 7.50` and a newline. The compiler writes it out as the adds that were there already, so it costs nothing new. `stop why` stops with what is in
+`why`, made the same way.
+
 **To think about.** Quake keeps its levels like this too, and so do pictures and sounds. The file looks like memory, so reading is only looking. What do you lose, against a file that people can read, like JSON? And who should
 decide what happens if version 3 comes?
 

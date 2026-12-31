@@ -1,0 +1,386 @@
+// Text made of values, in one line:   add "x = ${x}, y = ${y, 2}, and ", name, "!" to out
+// python/compiler/said.py does the same. Words in, words out: such an add becomes plain adds, and for a number a few lines that write its digits,
+// so nothing new is needed where it runs. ${x} is the whole number, as as_int gives it, ${y, 2} has 2 digits behind the point. A { or } alone is a letter as always.
+// It goes behind selfhost/picks.plexi, where Python's parser does it.
+// Here too:   load given from arguments   the words the program was started with, each with a newline behind it. That is a file whose
+// name is empty, which no real file can have, so every runtime knows it without anything new in the middle.
+
+layout saying_now {
+    int made                                // how many numbers were written out
+    int from                                // the words of where it goes
+    int long
+    int next                                // where to go on reading, or -1: this add stays as it is
+    bool is_open                            // an add of plain letters has begun
+    bool has_one                            // a line was written already
+}
+
+memory {
+    saying      = saying_now
+    saying_from = room for 200 int          // where each piece begins
+    saying_to   = room for 200 int          // and the word behind it: a comma, or `to`
+}
+
+def is_said_start(int k) -> bool {
+    before = k - 1
+    found = is_token(k, "add") and tokens.k.kind == kind_keyword
+    when found and k > 0 { found = tokens.before.kind == kind_newline or is_token(before, "{") }
+    return found
+}
+
+def has_braces(int t) -> bool {                // a ${ in it
+    found = false
+    count sd_i below tokens.t.length - 1 {
+        sd_at = tokens.t.start + sd_i
+        sd_next = sd_at + 1
+        when as_int(source.sd_at) == 36 and as_int(source.sd_next) == 123 { found = true }
+    }
+    return found
+}
+
+// Is the add at k one to write out? Then saying.next >= 0, the pieces are in saying_from and saying_to, and where it goes in saying.from and .long
+def look_said(int k) {
+    saying.next = -1
+    clear saying_from
+    clear saying_to
+    add k + 1 to saying_from
+    sd_depth = 0
+    sd_at = k + 1
+    sd_to = -1
+    repeat until sd_to >= 0 or tokens.sd_at.kind == kind_newline or tokens.sd_at.kind == kind_end {
+        when is_token(sd_at, "(") { sd_depth = sd_depth + 1 }
+        when is_token(sd_at, ")") { sd_depth = sd_depth - 1 }
+        when sd_depth == 0 and is_token(sd_at, "to") and tokens.sd_at.kind == kind_keyword { sd_to = sd_at }
+        when sd_depth == 0 and is_token(sd_at, ",") {
+            add sd_at to saying_to
+            add sd_at + 1 to saying_from
+        }
+        when sd_to < 0 { sd_at = sd_at + 1 }
+    }
+    when sd_to >= 0 {
+        add sd_to to saying_to
+        sd_values = false
+        in order saying_from as sd_a at sd_p {
+            sd_b = saying_to.sd_p
+            when sd_b - sd_a == 1 and tokens.sd_a.kind == kind_text { when has_braces(sd_a) { sd_values = true } }
+        }
+        when count(saying_from) > 1 or sd_values {
+            sd_end = sd_to + 1
+            repeat until tokens.sd_end.kind == kind_newline or tokens.sd_end.kind == kind_end or is_token(sd_end, "}") { sd_end = sd_end + 1 }
+            saying.from = sd_to + 1
+            saying.long = sd_end - sd_to - 1
+            saying.next = sd_end
+            sd_line = tokens.k.line
+            when saying.long == 0 { bad("say where it goes: add ... to name", sd_line) }
+            in order saying_from as sd_a at sd_p { when saying_to.sd_p == sd_a { bad("between two commas there is nothing: add a, b to out", sd_line) } }
+        }
+    }
+}
+
+def put_said_target() {
+    put(" to ")
+    count sd_i below saying.long {
+        put(" ")
+        put_token(saying.from + sd_i)
+    }
+}
+
+def begin_said_line() {
+    when saying.has_one { add newline to unfolded }
+    saying.has_one = true
+}
+
+def open_plain() {
+    when not saying.is_open {
+        begin_said_line()
+        put("add ")
+        add quote to unfolded
+        saying.is_open = true
+    }
+}
+
+def close_plain() {
+    when saying.is_open {
+        add quote to unfolded
+        put_said_target()
+        saying.is_open = false
+    }
+}
+
+def put_said_name(text last) {
+    put("said_")
+    put_number(saying.made)
+    put(last)
+}
+
+// The lines that write the number between a and b in the source, with so many digits behind the point
+def put_said_number(int a, int b, int digits, int line) {
+    saying.made = saying.made + 1
+    begin_said_line()
+    scale = 1
+    count sd_i below digits { scale = scale * 10 }
+    choose {
+        when digits == 0 {
+            put_said_name("_w = as_int(")
+            add part(source, a, b - a) to unfolded
+            put(")")
+            add newline to unfolded
+            put("when ")
+            put_said_name("_w < 0 {")
+            put_said_minus()
+            put_said_name("_w = 0 - ")
+            put_said_name("_w")
+            add newline to unfolded
+            put("}")
+        }
+        otherwise {
+            put_said_name("_v = as_float(")
+            add part(source, a, b - a) to unfolded
+            put(")")
+            add newline to unfolded
+            put("when ")
+            put_said_name("_v < 0.0 {")
+            put_said_minus()
+            put_said_name("_v = 0.0 - ")
+            put_said_name("_v")
+            add newline to unfolded
+            put("}")
+            add newline to unfolded
+            put_said_name("_w = as_int(")
+            put_said_name("_v)")
+            add newline to unfolded
+            put_said_name("_f = as_int((")
+            put_said_name("_v - as_float(")
+            put_said_name("_w)) * ")
+            put_number(scale)
+            put(".0 + 0.5)")
+            add newline to unfolded
+            put("when ")
+            put_said_name("_f >= ")
+            put_number(scale)
+            put(" {")
+            add newline to unfolded
+            put_said_name("_w = ")
+            put_said_name("_w + 1")
+            add newline to unfolded
+            put_said_name("_f = ")
+            put_said_name("_f - ")
+            put_number(scale)
+            add newline to unfolded
+            put("}")
+        }
+    }
+    add newline to unfolded
+    put_said_name("_p = 1")
+    add newline to unfolded
+    put("repeat until ")
+    put_said_name("_w / ")
+    put_said_name("_p < 10 { ")
+    put_said_name("_p = ")
+    put_said_name("_p * 10 }")
+    add newline to unfolded
+    put_said_digits("_w")
+    when digits > 0 {
+        add newline to unfolded
+        put("add ")
+        add quote to unfolded
+        put(".")
+        add quote to unfolded
+        put_said_target()
+        add newline to unfolded
+        put_said_name("_p = ")
+        put_number(scale)
+        put(" / 10")
+        add newline to unfolded
+        put_said_digits("_f")
+    }
+}
+
+def put_said_minus() {
+    add newline to unfolded
+    put("add ")
+    add quote to unfolded
+    put("-")
+    add quote to unfolded
+    put_said_target()
+    add newline to unfolded
+}
+
+def put_said_digits(text which) {
+    put("repeat until ")
+    put_said_name("_p == 0 {")
+    add newline to unfolded
+    put("add as_byte(48 + rest(")
+    put_said_name(which)
+    put(" / ")
+    put_said_name("_p, 10))")
+    put_said_target()
+    add newline to unfolded
+    put_said_name("_p = ")
+    put_said_name("_p / 10")
+    add newline to unfolded
+    put("}")
+}
+
+// ${x} or ${y, 2}: what is inside, between a and b in the source
+def put_said_value(int a, int b, int line) {
+    sd_comma = -1
+    sd_depth = 0
+    count sd_j from a to b - 1 {
+        sd_c = as_int(source.sd_j)
+        when sd_c == 40 { sd_depth = sd_depth + 1 }
+        when sd_c == 41 { sd_depth = sd_depth - 1 }
+        when sd_c == 44 and sd_depth == 0 { sd_comma = sd_j }
+    }
+    sd_digits = 0
+    sd_end = b
+    when sd_comma >= 0 {
+        sd_many = 0
+        sd_digit = -1
+        count sd_j from sd_comma + 1 to b - 1 {
+            sd_c = as_int(source.sd_j)
+            when sd_c != 32 {
+                sd_many = sd_many + 1
+                when sd_c >= 48 and sd_c <= 57 { sd_digit = sd_c - 48 }
+            }
+        }
+        when sd_many != 1 or sd_digit < 0 { bad("behind the comma comes how many digits behind the point, 0 to 9: like ${y, 2}", line) }
+        sd_digits = sd_digit
+        sd_end = sd_comma
+    }
+    sd_any = false
+    count sd_j from a to sd_end - 1 { when as_int(source.sd_j) != 32 { sd_any = true } }
+    when not sd_any { bad("say what goes in the ${ }: a number, like ${x} or ${y, 2}", line) }
+    when count(bad_shape) == 0 { put_said_number(a, sd_end, sd_digits, line) }
+}
+
+// A text with ${ } in it
+def put_said_text(int t, int line) {
+    sd_start = tokens.t.start
+    sd_n = tokens.t.length
+    sd_i = 0
+    repeat until sd_i >= sd_n or count(bad_shape) > 0 {
+        sd_at = sd_start + sd_i
+        sd_c = as_int(source.sd_at)
+        sd_c2 = -1
+        sd_next = sd_at + 1
+        when sd_i + 1 < sd_n { sd_c2 = as_int(source.sd_next) }
+        choose {
+            when sd_c == 36 and sd_c2 == 123 {
+                close_plain()
+                sd_e = sd_i + 2
+                sd_e_at = sd_start + sd_e
+                repeat until sd_e >= sd_n or as_int(source.sd_e_at) == 125 {
+                    sd_e = sd_e + 1
+                    sd_e_at = sd_start + sd_e
+                }
+                choose {
+                    when sd_e >= sd_n {
+                        bad("a ${ in a text needs its }", line)
+                        sd_i = sd_n
+                    }
+                    otherwise {
+                        put_said_value(sd_at + 2, sd_e_at, line)
+                        sd_i = sd_e + 1
+                    }
+                }
+            }
+            otherwise {
+                open_plain()
+                add source.sd_at to unfolded
+                sd_i = sd_i + 1
+            }
+        }
+    }
+    close_plain()
+}
+
+def write_said(int k) {
+    sd_line = tokens.k.line
+    saying.is_open = false
+    saying.has_one = false
+    in order saying_from as sd_a at sd_p {
+        sd_b = saying_to.sd_p
+        choose {
+            when sd_b - sd_a == 1 and tokens.sd_a.kind == kind_text { put_said_text(sd_a, sd_line) }
+            otherwise {
+                begin_said_line()
+                put("add")
+                count sd_i below sd_b - sd_a {
+                    put(" ")
+                    put_token(sd_a + sd_i)
+                }
+                put_said_target()
+            }
+        }
+    }
+    when count(bad_shape) == 0 { put_words(sd_line) }
+}
+
+// 1 for the arguments in load ... from arguments, 2 in save ... to arguments, which cannot be, else 0
+def arguments_kind(int k) -> int {
+    sd_kind = 0
+    sd_before = k - 1
+    when k > 0 and tokens.k.kind == kind_name and is_token(k, "arguments") {
+        when tokens.sd_before.kind == kind_keyword {
+            sd_head = sd_before                     // where the statement begins
+            sd_going = true
+            repeat until not sd_going {
+                sd_back = sd_head - 1
+                choose {
+                    when sd_head == 0 { sd_going = false }
+                    when tokens.sd_back.kind == kind_newline or is_token(sd_back, "{") or is_token(sd_back, "}") { sd_going = false }
+                    otherwise { sd_head = sd_back }
+                }
+            }
+            when is_token(sd_head, "load") and is_token(sd_before, "from") { sd_kind = 1 }
+            when is_token(sd_head, "save") and is_token(sd_before, "to") { sd_kind = 2 }
+        }
+    }
+    return sd_kind
+}
+
+def add_said() {
+    any = false
+    count k below count(tokens) {
+        when not any and is_said_start(k) {
+            look_said(k)
+            any = saying.next >= 0
+        }
+        when not any and arguments_kind(k) > 0 { any = true }
+    }
+    when any and now.state != failed and count(bad_shape) == 0 { read_said() }
+}
+
+def read_said() {
+    clear unfolded
+    clear later
+    state = now.state
+    saying.made = 0
+    k = 0
+    repeat until k >= count(tokens) or count(bad_shape) > 0 {
+        saying.next = -1
+        when is_said_start(k) { look_said(k) }
+        choose {
+            when saying.next >= 0 and count(bad_shape) == 0 {
+                write_said(k)
+                k = saying.next
+            }
+            otherwise {
+                add tokens.k to later
+                sd_given = arguments_kind(k)
+                when sd_given == 2 { bad("the arguments can only be read: load given from arguments", tokens.k.line) }
+                when sd_given == 1 {                // an empty name
+                    sd_last = count(later) - 1
+                    later.sd_last.kind = kind_text
+                    later.sd_last.length = 0
+                }
+                k = k + 1
+            }
+        }
+    }
+    now.state = state
+    when count(bad_shape) == 0 {
+        clear tokens
+        in order later as one { add one to tokens }
+    }
+}

@@ -3,6 +3,7 @@
   ./plexi new mygame                  a new game, that works right away
   ./plexi play examples/keg           play it, and change it while you play
   ./plexi run examples/survey         a program that is not a game: start() does everything
+  ./plexi run prog.plexi a b          the same, and it can load given from arguments: a and b, each on a line
   ./plexi release examples/keg        a folder to give away
   ./plexi web examples/jam            one web page with everything in it
 
@@ -202,11 +203,11 @@ def main():
     what, args = sys.argv[1] if len(sys.argv) > 1 else "", sys.argv[2:]
     if what == "play" and args:
         return run("play", *args)
-    if what == "run" and len(args) == 1:
+    if what == "run" and args:
         from compiler import CompileError
         from play import run_plain
         try:
-            return run_plain(Path(args[0]).absolute())
+            return run_plain(Path(args[0]).absolute(), args[1:])
         except CompileError as error:
             print(f"{args[0]}, {error}")
             return 1

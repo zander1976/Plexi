@@ -26,6 +26,14 @@ class FrontDoor(unittest.TestCase):
             self.assertEqual(wrong.returncode, 1)
             self.assertIn("main.plexi, line 1", wrong.stdout)
 
+    def test_run_with_arguments(self):
+        """./plexi run prog a b: the program can load given from arguments"""
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder) / "echo.plexi"
+            program.write_text('memory {\n    given = room for 100 byte\n}\ndef start() {\n    load given from arguments otherwise { }\n    stop given\n}\n')
+            done = self.plexi("run", program, "hello", "two words")
+            self.assertEqual((done.returncode, done.stderr), (1, "line 6: hello\ntwo words\n\n"))
+
     def test_words(self):
         self.assertIn("./plexi play", self.plexi().stdout)
         self.assertEqual(self.plexi("nonsense").returncode, 1)

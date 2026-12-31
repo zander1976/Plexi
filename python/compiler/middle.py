@@ -44,7 +44,7 @@ STEPS = {
     "search": ("", "m"), "touching": ("r", "mrr"),                                          # the k-th that touches this row, or -1
     "begin": ("", "w"), "give": ("", "wrr"), "sort": ("", "w"), "turn": ("r", "wr"),        # in order ... nearest: who comes first
     "piece": ("", "w*"), "load": ("r", "m*"), "save": ("r", "m"),                                               # a file name, piece by piece. Then 1 if it was read
-    "inside": ("", "rrs"), "stop": ("", "s"), "tell": ("", "ws*"), "broken": ("", "ws"), "outside": ("*", "s*"), "cannot": ("", "s"),
+    "inside": ("", "rrs"), "stop": ("", "s"), "stopwith": ("", "m"), "tell": ("", "ws*"), "broken": ("", "ws"), "outside": ("*", "s*"), "cannot": ("", "s"),
 }
 # Nobody notices if these did not happen, as long as nobody uses what comes out.
 PURE = {"mov", "add", "sub", "mul", "addf", "subf", "mulf", "divf", "negf", "root", "lt", "le", "eq", "ne", "ltf", "lef", "eqf", "nef", "not", "and", "or",
@@ -353,7 +353,7 @@ class Lower:
         self.step("reset", [node.memory])
 
     def do_stop(self, node):
-        self.step("stop", [node.message])
+        self.step("stop", [node.message]) if node.memory is None else self.step("stopwith", [node.memory])
 
     def do_load(self, node):
         if node.memory not in self.whole.program.memories or self.module.groups[node.memory].type != "byte" and node.after is None:

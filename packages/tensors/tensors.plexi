@@ -76,18 +76,7 @@ def begin() {
 def add_bytes(int n, int many) {
     count k below many { add as_byte(both_bits(shifted(n, 0 - 8 * k), 255)) to data }
 }
-def add_whole(int n) {                      // as text, into the list
-    when n < 0 {
-        add "-" to list
-        n = 0 - n
-    }
-    size = 1
-    repeat until n / size < 10 { size = size * 10 }
-    repeat until size == 0 {
-        add as_byte(48 + rest(n / size, 10)) to list
-        size = size / 10
-    }
-}
+def add_whole(int n) { add "${n}" to list }                       // as text, into the list
 
 // The closest one with 16 bits. Halfway goes to the even one, as a processor does
 def as_bf16(float x) -> int {

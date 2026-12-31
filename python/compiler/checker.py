@@ -1047,7 +1047,12 @@ class FunctionChecker:
         if isinstance(node, tree.Save):
             return self.save(node)
         if isinstance(node, tree.Stop):
-            return meaning.Stop(node.message, node.line)
+            if node.memory is None:
+                return meaning.Stop(node.message, node.line)
+            full = self.whole_memory(node.memory, node.line)
+            if full == EVERYTHING or self.module.groups[full].type != "byte" or self.module.groups[full].count is None:
+                raise CompileError(node.line, "stop says what is in a memory of bytes, like why = room for 100 byte")
+            return meaning.Stop(None, node.line, full)
         if isinstance(node, tree.InOrder):
             return self.in_order(node)
         if isinstance(node, tree.InPairs):
@@ -1864,6 +1869,8 @@ class FunctionChecker:
             return meaning.Make(node.name, self.fit_all(node, args, wanted), group)
         if node.name == "as_int" and len(args) == 1 and args[0].type == "byte":
             return meaning.Basic("byte_as_int", args, "int", group)
+        if (node.name, len(args), args[0].type if args else None) in (("as_int", 1, "int"), ("as_float", 1, "float")):
+            return args[0]                      # itself, so a program may not know which of the two it has, and an int keeps all its digits
         if node.name == "as_int" and len(args) == 1 and args[0].type == "bool":       # as_int(true) is 1
             return meaning.Basic("bool_as_int", args, "int", group)
         if node.name in WIDE:

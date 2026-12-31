@@ -116,6 +116,10 @@ def note_step(int u) {
             units.u.fails = true
         }
         when is_word(o, "stop") or is_word(o, "tell") or is_word(o, "broken") { units.u.fails = true }
+        when is_word(o, "stopwith") {
+            note_look(u, memory_of(a))
+            units.u.fails = true
+        }
         when is_word(o, "div") or is_word(o, "rest") or is_word(o, "inside") {
             note_use(a)
             note_use(b)

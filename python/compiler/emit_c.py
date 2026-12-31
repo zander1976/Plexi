@@ -1227,6 +1227,9 @@ class FunctionEmitter:
         return self.emitter.moved(node.target.memory, node.target.fields[0] if node.target.fields else None)
 
     def stop(self, node):
+        if node.memory is not None:
+            self.write(f'fprintf(stderr, "%s: %.*s\\n", {self.quoted(self.line(node.line))}, (int){node.memory}_count, (const char *){node.memory}_data);', "exit(1);")
+            return
         self.write(f'fprintf(stderr, "%s: %s\\n", {self.quoted(self.line(node.line))}, {self.quoted(node.message)});', "exit(1);")
 
     def in_order(self, node):

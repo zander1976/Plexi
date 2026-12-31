@@ -983,6 +983,19 @@ def write_step(int f, int step) {
             call_it(2)
             op(0)
         }
+        when is_word(o, "stopwith") {               // stopwith why: the same, with the words where the bytes of why are
+            m = memory_at(a)
+            c = memories.m.first
+            constant_of(5)
+            constant_of(now.line)
+            constant_of(0)
+            constant_of(0)
+            constant_of(0)
+            constant_of(places.c.at)
+            get_global(1 + m)
+            call_it(2)
+            op(0)
+        }
         when is_double_step(o) {                    // the high half first, aside, so that what goes in is all read before the first one is written
             double_of(o, a)
             op(189)

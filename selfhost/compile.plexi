@@ -2479,6 +2479,8 @@ def do_given(int given) {
         when type == type_double and given == 3 { wide_step("rootd", 1, 2, type_double) }
         when type == type_double and given == 4 { wide_step("floatd", 1, 1, type_float) }
         when type == type_double and given == 5 { wide_step("intd", 1, 1, type_int) }
+        when type == type_int and given == 5 { one_to_one("mov", type_int) }           // as_int of an int is itself, so a program may not know which it has
+        when type == type_float and given == 4 { one_to_one("mov", type_float) }
         when given == 13 {                      // as_double(x): the same number, with room for twice the digits
             choose {
                 when values.v.form == in_source { fit(v, type_double) }
@@ -5776,11 +5778,25 @@ def ask_promises(int type) {
 def do_stop() {
     forward()
     t = my.at
-    when kind_here() != kind_text { wrong("say why it stops, in quotes") }
-    say("    stop ")
-    say_quoted(tokens.t.start, tokens.t.length)
-    end_row()
-    forward()
+    choose {
+        when kind_here() == kind_name and not is_here("everything") {        // stop why: what is in a memory of bytes
+            group_name()
+            g = here.which
+            when g >= 0 {
+                when groups.g.type != type_byte or groups.g.is_single { wrong("stop says what is in a memory of bytes, like why = room for 100 byte") }
+                say("    stopwith ")
+                say_group(g)
+                end_row()
+            }
+        }
+        otherwise {
+            when kind_here() != kind_text { wrong("say why it stops, in quotes") }
+            say("    stop ")
+            say_quoted(tokens.t.start, tokens.t.length)
+            end_row()
+            forward()
+        }
+    }
 }
 
 // step 5 = add step 5 and 1
@@ -7187,6 +7203,7 @@ def compile(text from, text into) {
     add_slopes()
     add_rates()
     add_picks()
+    add_said()
     add_touching()
     add_names()
     add_clock()

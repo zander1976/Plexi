@@ -3788,6 +3788,55 @@ def f() -> float {
 }""", "t")
 
 
+class Said(unittest.TestCase):
+    """add "n = ${n}, y = ${y, 2}", name to out: text made of values in one line, made into the adds there were already. A { alone is a letter"""
+    CODE = """
+memory {
+    out  = room for 200 byte
+    name = room for 10 byte
+}
+def go(int n, float y) {
+    add "Plexi" to name
+    add "n = ${n}, y = ${y, 2}, big ${123456789}; ", part(name, 0, count(name)), "!{}" to out
+    count k below 3 { add " k${k}" to out }
+    add " {x}, ", "{}" to out
+    add " ${y, 0} ${0 - y, 1} ${as_int(y) * 1000} ${2.675, 2} ${0.5, 0} ${-0.04, 1} ${y * 0.001, 4} ${y}" to out
+    save out to "FOLDER/out" otherwise { }
+}
+"""
+
+    def test_text(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for packing in ("item", "field"):
+                result = run(self.CODE.replace("FOLDER", folder), "t_go(-42, 3.14159f);", packing)
+                self.assertEqual(result.stderr, "")
+                self.assertEqual(Path(folder, "out").read_text(), "n = -42, y = 3.14, big 123456789; Plexi!{} k0 k1 k2 {x}, {} 3 -3.1 3000 2.67 0 -0.0 0.0031 3")
+
+    CASES = {
+        'add "a ${n" to out': "a ${ in a text needs its }",
+        'add "a ${n, x}" to out': "how many digits behind the point, 0 to 9",
+        'add "a ${n, 12}" to out': "how many digits behind the point, 0 to 9",
+        'add "a ${}" to out': "say what goes in the ${ }",
+        'add "a", , "b" to out': "between two commas there is nothing",
+        'add "a ${n}" to': "say where it goes",
+        'add "a ${nope}" to out': "unknown name 'nope'",
+        'stop n': "stop says what is in a memory of bytes",
+    }
+
+    def test_stop_with(self):
+        """stop why: the words are what is in a memory of bytes"""
+        code = "memory {\n    why = room for 50 byte\n}\ndef go(int n) {\n    add \"row ${n} has no end\" to why\n    stop why\n}\n"
+        result = run(code, "t_go(12);", "item")
+        self.assertEqual((result.returncode, result.stderr), (1, "line 23: row 12 has no end\n"))       # BASE comes first
+
+    def test_errors(self):
+        for line, message in self.CASES.items():
+            with self.subTest(line=line), self.assertRaises(CompileError) as caught:
+                compile_text("memory {\n    out = room for 10 byte\n    n = int\n}\ndef f() {\n    " + line + "\n}\n", "t")
+            self.assertIn(message, str(caught.exception))
+            self.assertIn("line 6", str(caught.exception))
+
+
 class Errors(unittest.TestCase):
     CASES = {
         "def f(int health) -> int { return things.health.n }": "both a field and a variable",

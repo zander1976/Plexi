@@ -171,8 +171,10 @@ class World:
 
 
 class Machine:
-    def __init__(self, program, cores=1, gpu=False, packing=(), world=None, first_core=0, watches=True, fetches=0, sources=None, answers=(), home=".", saves=False):
-        """program is our language in the middle, as text or as middle.Program. packing: {memory: "item" or "field"}."""
+    def __init__(self, program, cores=1, gpu=False, packing=(), world=None, first_core=0, watches=True, fetches=0, sources=None, answers=(), home=".", saves=False, arguments=()):
+        """program is our language in the middle, as text or as middle.Program. packing: {memory: "item" or "field"}.
+        arguments: what load given from arguments finds, each with a newline behind it."""
+        self.arguments = b"".join(a.encode() + b"\n" for a in arguments)
         self.program = middle.read(program) if isinstance(program, str) else program
         self.packing, self.sources, self.answers = dict(packing), sources or {}, dict(answers)
         self.home, self.saves = Path(home), saves               # where files are, and if it may write them. If not, it only says that it did
@@ -314,6 +316,8 @@ class Machine:
                     add(op, 0, self.string(args[1]), self.back[f.name] if args[0] == "expects" else 0)
                 elif op in ("stop", "cannot"):
                     add(op, 0, self.string(args[0]))
+                elif op == "stopwith":
+                    add(op, 0, self.memory(args[0]))
                 elif op in WIDE:                                    # see OP_wide in vm.c
                     a = [reg(x) for x in args] + [0] * (4 - len(args))
                     add("wide", to[0], a[0], a[1], a[2])
@@ -434,8 +438,8 @@ class Machine:
         op, to, index, after, is_after, *_ = self.steps[self.m.at]
         memory, file = self.c_memories[index], self.home / name.decode()
         if op == OPS["save"]:
-            good = True
-            if self.saves:
+            good = bool(name)                           # an empty name is the arguments, and they are only read
+            if self.saves and good:
                 try:
                     fresh = file.with_name(file.name + ".new")
                     fresh.write_bytes(c.string_at(self.m.data + memory.at, memory.count))
@@ -446,7 +450,7 @@ class Machine:
             self.m.told_count, self.m.status = 0, RUNNING
             self.m.at += 1
             return
-        found = file.read_bytes() if name and file.is_file() else None
+        found = file.read_bytes() if name and file.is_file() else None if name else self.arguments
         if is_after and found is not None:              # as many as there are, or as fit
             after = number(self.current()[after], "int")
             each = 1 if next(m for i, _, m in self.memories.values() if i == index).fields[0][1] == "byte" else 4
@@ -507,6 +511,9 @@ class Machine:
             return f"{where}: a {strings[e]} has no part {a}, the last one is {b - 1}"
         if op == "stop":
             return f"{where}: {strings[a]}"
+        if op == "stopwith":
+            name = next(n for n, (i, _, _) in self.memories.items() if i == a)
+            return f"{where}: " + bytes(self.raw(name)).decode("utf-8", "replace")
         if op == "broken":
             if self.steps[self.m.at][3]:                    # expects: it is about who asked
                 back = self.current()[self.steps[self.m.at][3]]

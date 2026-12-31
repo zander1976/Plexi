@@ -1067,7 +1067,7 @@ def write_step(int step) {
             work(op_or, t_bool, 2)
             leave_if()
         }
-        when is_word(o, "stop") or is_word(o, "tell") or is_word(o, "broken") {
+        when is_word(o, "stop") or is_word(o, "stopwith") or is_word(o, "tell") or is_word(o, "broken") {
             when not it.is_closed { leave() }
             gives = false
         }

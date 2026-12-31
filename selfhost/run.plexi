@@ -132,6 +132,7 @@ constant do_shift = 56
 constant do_spill = 57
 constant do_inside_kind = 58
 constant do_no_doubles = 59         // a step with doubles: it stops only when it comes, so a program with doubles it never uses runs
+constant do_stop_with = 60
 
 
 // Reading the program
@@ -570,6 +571,7 @@ def read_step(int f) {
             write_op(do_load, to, m, b, is_after, 0, 1)
         }
         when is_word(o, "save") { write_op(do_save, to, m, 0, 0, 0, 1) }
+        when is_word(o, "stopwith") { write_op(do_stop_with, 0, m, 0, 0, 0, 1) }
         when is_word(o, "inside") {
             find_register(o + 1)
             a = vm.found
@@ -883,6 +885,11 @@ def rare_step(int s) {
             say_part(a, b)
         }
         when one.op == do_no_doubles { stop "run.plexi has no doubles yet: let host/vm.c or C run this" }
+        when one.op == do_stop_with {                   // the words are what is in memory a
+            begin_wrong(one.line)
+            p = memories.a.first
+            add part(bytes, places.p.at, counted.a) to out
+        }
         when one.op == do_copy {
             p = memories.a.first
             b = registers.b

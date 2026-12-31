@@ -14,7 +14,7 @@
 #define OPS(X) X(halt) X(mov) X(add) X(sub) X(mul) X(div) X(rest) X(both) X(either) X(differ) X(shift) X(addf) X(subf) X(mulf) X(divf) X(negf) X(root) X(lt) X(le) X(eq) X(ne) \
     X(ltf) X(lef) X(eqf) X(nef) X(not) X(and) X(or) X(choose) X(luck) X(float) X(int) X(byte) X(wide) X(get) X(put) X(spill) X(count) X(setcount) X(check) \
     X(append) X(reset) X(copy) X(mail) X(samecount) X(sametext) X(words) X(part) X(go) X(if) X(unless) X(call) X(ret) X(each) X(done) \
-    X(core) X(search) X(touching) X(begin) X(give) X(sort) X(turn) X(inside) X(stop) X(tell) X(broken) X(outside) X(cannot) X(piece) X(load) X(save) X(addtext) X(more)
+    X(core) X(search) X(touching) X(begin) X(give) X(sort) X(turn) X(inside) X(stop) X(stopwith) X(tell) X(broken) X(outside) X(cannot) X(piece) X(load) X(save) X(addtext) X(more)
 enum {
 #define X(name) OP_##name,
     OPS(X)
@@ -1067,6 +1067,7 @@ int32_t vm_run(machine *m, int64_t most)
         }
         case OP_broken: wrong(m, it->a, I(b), 0); break;        /* b: where the question came from */
         case OP_stop:
+        case OP_stopwith:                                       /* a: the memory of bytes with the words */
         case OP_cannot: wrong(m, it->a, 0, 0); break;
         case OP_outside: m->asked[it->a]++; m->on_trip = m->could_trip = 0; SET(it->d ? m->answers[it->a] : 0);
         default: wrong(m, -1, it->op, 0); break;

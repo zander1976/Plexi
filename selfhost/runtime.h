@@ -169,6 +169,13 @@ static void stop(int line, const char *words)
     exit(1);
 }
 
+static __attribute__((unused)) void stop_with(int line, const void *words, int32_t many)       /* stop why: the words are in memory */
+{
+    wrong_at(line);
+    fprintf(stderr, "%.*s\n", (int)many, (const char *)words);
+    exit(1);
+}
+
 /* A promise that is not kept: first what the numbers in it were (tell), then what it said (broken). From python/compiler/middle.py */
 static __attribute__((unused)) char told_[1000];
 static __attribute__((unused)) int told_used_;
@@ -254,8 +261,34 @@ static void piece_int(int32_t number)       /* digits are on the stack, and that
     piece_bytes_(digits, snprintf(digits, sizeof digits, "%d", number));
 }
 
+/* load given from arguments: a file whose name is empty, made of the words the program was started with, each with a newline behind it */
+static int arguments_count_;
+static char **arguments_;
+
+static int32_t load_arguments_(uint8_t *memory, int32_t *count, int32_t room, int is_room)
+{
+    int32_t size = 0;
+    for (int i = 1; i < arguments_count_; i++) {
+        size += (int32_t)strlen(arguments_[i]) + 1;
+    }
+    if (is_room ? size > room : size != room) {
+        return 0;
+    }
+    *count = 0;
+    for (int i = 1; i < arguments_count_; i++) {
+        int32_t length = (int32_t)strlen(arguments_[i]);
+        memcpy(memory + *count, arguments_[i], (size_t)length);
+        memory[*count + length] = '\n';
+        *count += length + 1;
+    }
+    return 1;
+}
+
 static int32_t load(uint8_t *memory, int32_t *count, int32_t room, int is_room)
 {
+    if (name_size_ == 0) {
+        return load_arguments_(memory, count, room, is_room);
+    }
     name_size_ = 0;
     FILE *file = fopen(name_, "rb");
     long size = file && fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
@@ -294,6 +327,9 @@ static int32_t load_after(int32_t after, int32_t each, uint8_t *memory, int32_t 
 /* First a new file, that takes the name of the old one when it is complete. */
 static int32_t save(const uint8_t *memory, int32_t count)
 {
+    if (name_size_ == 0) {          /* that is the arguments, and they are only read */
+        return 0;
+    }
     char fresh[sizeof name_ + 8];
     snprintf(fresh, sizeof fresh, "%s.new", name_);
     name_size_ = 0;

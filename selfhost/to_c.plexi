@@ -915,6 +915,15 @@ def write_step() {
             say_word(a)
             say(");")
         }
+        when is_word(o, "stopwith") {               // stopwith why: the words are in a memory of bytes
+            say("stop_with(")
+            say_number(now.line)
+            say(", m$")
+            say_word(a)
+            say(", n$")
+            say_word(a)
+            say(");")
+        }
         when e < 0 {                                // L4:
             say_word(0)
             say(";")
@@ -1905,7 +1914,7 @@ def start() {
     end_row()
     when has_update { write_doors(has_start) }
     when has_start and not has_update {
-        say("int main(void) { begin_all(); f$start(); return 0; }")
+        say("int main(int count, char **words) { arguments_count_ = count; arguments_ = words; begin_all(); f$start(); return 0; }")
         end_row()
     }
     save out to "program.c" otherwise { stop "cannot write program.c" }

@@ -163,10 +163,11 @@ def build_plain(source, name, folder, at=HERE, extra=()):
     return program
 
 
-def run_plain(path):
+def run_plain(path, arguments=()):
+    """./plexi run prog a b: the program can load given from arguments, and then it has a and b, each with a newline"""
     chosen = Choices.read(home(path))
     program = build_plain(chosen.files(path), path.stem, HERE / "build" / "programs", home(path), chosen.flags())
-    return subprocess.run([program], cwd=home(path)).returncode
+    return subprocess.run([program, *arguments], cwd=home(path)).returncode
 
 
 def home(path):

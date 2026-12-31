@@ -305,6 +305,7 @@ class Save:             # save source to path otherwise { ... }
 class Stop:
     message: str
     line: int
+    memory: str = None      # stop why: the words are in this memory of bytes
 
 
 @dataclass

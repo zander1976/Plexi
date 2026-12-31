@@ -100,11 +100,7 @@ def name(int field, int step) {
             }
             put(field * 8 + 2)
             put(digits + 1)
-            add "v" to shape
-            repeat until size == 0 {
-                add as_byte(48 + rest(step / size, 10)) to shape
-                size = size / 10
-            }
+            add "v${step}" to shape
         }
     }
 }

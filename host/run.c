@@ -9,8 +9,13 @@ int host_rehearses;
 const char *host_picture, *host_wrong = "";
 void host_seen(const void *bytes, size_t count) { (void)bytes, (void)count; }
 
-int main(void)
+int host_argument_count;            /* load given from arguments. See compiler/files.c */
+char **host_arguments;
+
+int main(int count, char **arguments)
 {
+    host_argument_count = count;
+    host_arguments = arguments;
     JOINED(GAME, _start)();
     return 0;
 }

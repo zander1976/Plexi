@@ -35,9 +35,41 @@ static bool file_name_(char *name, const piece_ *pieces, int count)
     return length > 0;
 }
 
+/* load given from arguments: a file whose name is empty, made of the words the program was started with, each with a newline behind it.
+ * host/run.c knows them. Where nobody does, there are none */
+__attribute__((weak)) int host_argument_count;
+__attribute__((weak)) char **host_arguments;
+
+static uint8_t *arguments_(size_t most, size_t *got)
+{
+    size_t size = 0;
+    for (int i = 1; i < host_argument_count; i++) {
+        size += strlen(host_arguments[i]) + 1;
+    }
+    uint8_t *data = size <= most ? malloc(size + 1) : NULL;
+    if (data) {
+        *got = 0;
+        for (int i = 1; i < host_argument_count; i++) {
+            size_t length = strlen(host_arguments[i]);
+            memcpy(data + *got, host_arguments[i], length);
+            data[*got + length] = '\n';
+            *got += length + 1;
+        }
+        data[size] = 0;
+    }
+    return data;
+}
+
 /* The whole file, or NULL if it is missing, unreadable or bigger than most. */
 static uint8_t *read_file_(const piece_ *pieces, int count, size_t most, size_t *got)
 {
+    bool is_arguments = true;
+    for (int i = 0; i < count; i++) {
+        is_arguments = is_arguments && !pieces[i].is_number && pieces[i].words.count == 0;
+    }
+    if (is_arguments) {
+        return arguments_(most, got);
+    }
     char name[LONGEST_NAME_];
     FILE *file = file_name_(name, pieces, count) ? fopen(name, "rb") : NULL;
     long size = file && fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;

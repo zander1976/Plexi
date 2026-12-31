@@ -47,19 +47,22 @@ function run_plexi(bytes, files, start = "start") {
 
 // Files that are really there. They are written when the program is done
 class Folder {
-    constructor(read, write) { this.read = read; this.write = write; this.fresh = new Map(); }
-    get(name) { if (this.fresh.has(name)) return this.fresh.get(name); try { return this.read(name); } catch { return undefined; } }
-    set(name, bytes) { this.fresh.set(name, bytes); return true; }
+    constructor(read, write, given = []) {      // given: load given from arguments, a file whose name is empty. Each word with a newline behind it
+        this.read = read; this.write = write; this.fresh = new Map();
+        this.given = new Uint8Array([...given.map(word => word + "\n").join("")].map(letter => letter.charCodeAt(0) & 255));
+    }
+    get(name) { if (name === "") return this.given; if (this.fresh.has(name)) return this.fresh.get(name); try { return this.read(name); } catch { return undefined; } }
+    set(name, bytes) { if (name === "") return false; this.fresh.set(name, bytes); return true; }
     keep() { for (const [name, bytes] of this.fresh) this.write(name, bytes); }
 }
 
 if (typeof readFile === "function" || typeof process === "object") {
     const is_node = typeof process === "object";
-    const [program, folder = "."] = is_node ? process.argv.slice(2) : arguments;
+    const [program, folder = ".", ...given] = is_node ? process.argv.slice(2) : arguments;
     const fs = is_node ? require("fs") : null;
     const read = is_node ? path => new Uint8Array(fs.readFileSync(path)) : path => readFile(path, "binary");
     const write = is_node ? fs.writeFileSync : writeFile;
-    const files = new Folder(name => read(`${folder}/${name}`), (name, bytes) => write(`${folder}/${name}`, bytes));
+    const files = new Folder(name => read(`${folder}/${name}`), (name, bytes) => write(`${folder}/${name}`, bytes), given);
     const { said } = run_plexi(read(program), files);
     files.keep();
     if (said) { is_node ? console.log(said) : print(said); is_node ? process.exit(1) : quit(1); }

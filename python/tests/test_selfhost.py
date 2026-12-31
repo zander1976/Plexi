@@ -1583,6 +1583,25 @@ def start() {
 """
 
 
+SAID = """
+memory {
+    out  = room for 300 byte
+    name = room for 10 byte
+    n    = int
+    y    = float
+}
+def start() {
+    n = -42
+    y = 3.14159
+    add "Plexi" to name
+    add "n = ${n}, y = ${y, 2}, big ${123456789}; ", part(name, 0, count(name)), "!{}" to out
+    count k below 3 { add " k${k}" to out }
+    add " ${y, 0} ${0 - y, 1} ${as_int(y) * 1000} ${2.675, 2} ${0.5, 0} ${-0.04, 1} ${y * 0.001, 4} ${y} ${n * n, 3}" to out
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+
 MANY_NUMBERS = """
 constant high = 5
 constant wide = 6
@@ -1780,8 +1799,9 @@ class SelfHost(unittest.TestCase):
                 if not said:                                        # and both slow machines count the same
                     self.assertEqual(totals(report), [machine.summary()[n] for n in ("steps", "reads", "writes")])
 
-    def everywhere(self, source, ways=("Python", "vm.c", "C", "all cores", "wasm", "run.plexi")):
-        """What a program saves in out: compiled by Python, and by plexi in plexi as C on one core and on all, as WebAssembly and in both slow machines."""
+    def everywhere(self, source, ways=("Python", "vm.c", "C", "all cores", "wasm", "run.plexi"), arguments=()):
+        """What a program saves in out: compiled by Python, and by plexi in plexi as C on one core and on all, as WebAssembly and in both slow machines.
+        arguments: what it was started with, for load given from arguments"""
         text, to_c, to_wasm = self.made(source), selfhost.c_writer(self.b), selfhost.wasm_writer(self.b)
         self.assertTrue(text.startswith("middle"), text)
         found = {}
@@ -1789,16 +1809,16 @@ class SelfHost(unittest.TestCase):
             with tempfile.TemporaryDirectory() as folder:
                 folder, said = Path(folder), ""
                 if way in ("Python", "vm.c"):
-                    vm.Machine(middle.lower(understand(source)) if way == "Python" else text, home=folder, saves=True).call("start")
+                    vm.Machine(middle.lower(understand(source)) if way == "Python" else text, home=folder, saves=True, arguments=arguments).call("start")
                 elif way in ("C", "all cores"):
                     looks_for = ["-fsanitize=address,undefined"] if way == "C" else ["-DPLEXI_THREADS=1", "-fsanitize=thread"]       # two that touch the same memory
                     (folder / "p.c").write_text(selfhost.as_c(to_c, text))
                     subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-w", *looks_for, f"-I{selfhost.HERE / 'selfhost'}", str(folder / "p.c"), "-o", str(folder / "p")], check=True)
-                    said = subprocess.run([folder / "p"], cwd=folder, capture_output=True, text=True).stderr
+                    said = subprocess.run([folder / "p", *arguments], cwd=folder, capture_output=True, text=True).stderr
                 else:
                     (folder / "p.wasm").write_bytes(selfhost.as_wasm(to_wasm, text if way == "wasm" else self.made(selfhost.part("run"))))
                     (folder / "run.middle").write_text(text)
-                    said = selfhost.run_wasm(folder / "p.wasm", folder)
+                    said = selfhost.run_wasm(folder / "p.wasm", folder, arguments)
                 self.assertEqual(said, "", way)
                 found[way] = (folder / "out").read_bytes()
         self.assertEqual(len(set(found.values())), 1, found)
@@ -1855,6 +1875,55 @@ class SelfHost(unittest.TestCase):
         """weights = 256 bits 4 by 32: numbers in blocks of their own point, packed in bytes. The same bits everywhere"""
         out = self.everywhere(BLOCKS)
         self.assertEqual(len(out), 4 * (1 + 256 + 128 + 64))
+
+    def test_said(self):
+        """add "n = ${n}, y = ${y, 2}" to out: the same text, whoever compiles it and wherever it runs"""
+        self.assertEqual(self.everywhere(SAID), b"n = -42, y = 3.14, big 123456789; Plexi!{} k0 k1 k2 3 -3.1 3000 2.67 0 -0.0 0.0031 3 1764.000")
+
+    def test_arguments(self):
+        """load given from arguments: the words it was started with, each with a newline. The same everywhere, and none is fine too"""
+        source = """
+memory {
+    given = room for 100 byte
+    out   = room for 200 byte
+}
+def start() {
+    load given from arguments otherwise { stop "too many" }
+    lines = 0
+    count k below count(given) { when given.k == newline { lines = lines + 1 } }
+    add "${lines} words, ${count(given)} bytes: ", part(given, 0, count(given)) to out
+    save out to "out" otherwise { stop "no" }
+}
+"""
+        self.assertEqual(self.everywhere(source, arguments=("one", "two words", "3")), b"3 words, 16 bytes: one\ntwo words\n3\n")
+        self.assertEqual(self.everywhere(source), b"0 words, 0 bytes: ")
+        self.assertIn("the arguments can only be read", self.made(source.replace('save out to "out"', "save out to arguments")))
+
+    def test_stop_with(self):
+        """stop why: it says what is in a memory of bytes, the same words in every way"""
+        source = SAID.replace("    save out", "    add \"row ${n * 2} has no end\" to why\n    stop why\n    save out").replace("    y    = float", "    y    = float\n    why  = room for 50 byte")
+        text, to_c, to_wasm = self.made(source), selfhost.c_writer(self.b), selfhost.wasm_writer(self.b)
+        self.assertTrue(text.startswith("middle"), text)
+        found = {}
+        for way in ("Python", "vm.c", "C", "wasm", "run.plexi"):
+            with tempfile.TemporaryDirectory() as folder:
+                folder = Path(folder)
+                if way in ("Python", "vm.c"):
+                    with self.assertRaises(vm.Wrong) as wrong:
+                        vm.Machine(middle.lower(understand(source)) if way == "Python" else text, home=folder, saves=True).call("start")
+                    found[way] = f"{wrong.exception}\n"
+                elif way == "C":
+                    (folder / "p.c").write_text(selfhost.as_c(to_c, text))
+                    subprocess.run(["cc", "-std=gnu11", "-O2", "-w", f"-I{selfhost.HERE / 'selfhost'}", str(folder / "p.c"), "-o", str(folder / "p")], check=True)
+                    found[way] = subprocess.run([folder / "p"], cwd=folder, capture_output=True, text=True).stderr
+                else:
+                    (folder / "p.wasm").write_bytes(selfhost.as_wasm(to_wasm, text if way == "wasm" else self.made(selfhost.part("run"))))
+                    (folder / "run.middle").write_text(text)
+                    found[way] = selfhost.run_wasm(folder / "p.wasm", folder)
+                    if way == "run.plexi":                          # it says it in the first line of its report
+                        found[way] += (folder / "run.report").read_text().splitlines(True)[0]
+        self.assertEqual(found, dict.fromkeys(found, "line 17: row -84 has no end\n"))
+        self.assertIn("stop says what is in a memory of bytes", self.made(source.replace("stop why", "stop n")))
 
     def test_tables_with_rows(self):
         """picture = 3 by 5 by 6 float, picture.k.(y + 1).x: rows of many numbers, and maths in a path. The same everywhere"""

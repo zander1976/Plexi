@@ -427,10 +427,7 @@ def pair(float x, float y) {
     add " " to letters
 }
 
-def color(int which) {
-    add "c" to letters
-    add as_byte(48 + which) to letters
-}
+def color(int which) { add "c${which}" to letters }
 def label(float x, float y, chart_text it, text class) {
     add "<text class='" to letters
     add class to letters

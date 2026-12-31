@@ -879,6 +879,31 @@ back views, where something begins and how many bytes it has, as `part` does. So
 
 A text in the source can only have plain letters for now, so `é` is `texts.add_letter(233)`, or `\u{e9}` in a pattern.
 
+### Text made of values
+
+    memory {
+        out   = room for 1000 byte
+        why   = room for 100 byte
+        given = room for 200 byte
+    }
+    def start() {
+        load given from arguments otherwise { stop "too many words" }      ./plexi run prog.plexi a b: "a", a newline, "b", a newline
+        add "row ${r} has ${n} values, the mean is ${mean, 2}", newline to out
+        add "${x}, ${y}: ", part(name, 0, count(name)), "!" to out
+        when n == 0 {
+            add "row ${r} is empty" to why
+            stop why
+        }
+    }
+
+- **Values in a text.** In `add "..." to out`, what stands between `${ }` is a number: `${n}` is the whole number (a float is cut, as `as_int` does it), `${mean, 2}`
+  has 2 digits behind the point, rounded, from 0 to 9. A comma outside the quotes adds the next piece as it is: a text, a `part(...)`, a byte or `newline`. A `{` or `}`
+  alone is a letter as always, so CSS and JSON need nothing new. The compiler makes plain adds of it, and a few lines that write the digits, so it works everywhere, also in the slow machines, and needs no
+  memory of its own. The whole part of a number has to be smaller than 2,147,483,648.
+- **`stop why`** says what is in a memory of bytes, instead of a text in quotes, with the line in front of it as always.
+- **`load given from arguments`** has the words the program was started with, each with a newline behind it: `./plexi run prog.plexi a b`, `./prog a b` for the C of
+  `selfhost/build.sh`, or behind the folder for WebAssembly. None is fine too, and then `given` is empty. If they do not fit, `otherwise` runs. They can only be read.
+
 ## Something given to a function
 
 A function, a file or a layout can be given by its name. The function says what it wants with `def`, `file` or `layout`:
@@ -1095,6 +1120,7 @@ Most programs that learn can give a model away as ONNX: PyTorch, TensorFlow, Rob
 - Works for a group, one single thing, or `everything`. Bytes stay as they are, so those can be text.
 - `add "hello" to out` puts all letters behind each other in a `room for` bytes. That is how a program makes text, and `save` writes it.
 - A file name is text and ints behind each other. A game runs in its own folder, so start from there.
+- `load given from arguments` is what the program was started with, see [Text made of values](#text-made-of-values).
 - If anything is wrong, `otherwise` runs and memory has not changed. The file can be missing, too big, damaged,
   or made for other fields. Those last two are also reported.
 - What is in a file does not depend on packing. Change the packing and old files still work. Change the fields

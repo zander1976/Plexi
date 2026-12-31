@@ -442,7 +442,9 @@ class Parser:
         if self.accept("save"):
             return self.file(tree.Save, "to", line)
         if self.accept("stop"):
-            return tree.Stop(self.text("a message in quotes"), line)
+            if self.now.kind == "name":                                  # stop why: what is in a text memory
+                return tree.Stop(None, line, self.memory_name())
+            return tree.Stop(self.text("a message in quotes, or a memory of bytes with the words"), line)
         if self.accept("in"):
             return self.in_order(line)
         if self.accept("find"):
@@ -796,4 +798,5 @@ def parse(tokens):
     """One file. A size made of constants is a number by now when it came through understand(). Alone, a name it cannot know counts as 1:
     who parses one file alone wants to know what is in it, not how big"""
     from .sizes import sizes_in, constants_of
-    return Parser(sizes_in(tokens, "main", constants_of({"main": tokens}), lenient=True)).program()
+    from .said import said
+    return Parser(said(sizes_in(tokens, "main", constants_of({"main": tokens}), lenient=True))).program()

@@ -223,7 +223,10 @@ class Everything(unittest.TestCase):
             for token in lex(path.read_text(), path):
                 if token.kind == "name" and token.text not in fine and token.text not in ("net", "raylib", "page", "npu"):       # outside net { }
                     seen += 1
-                    self.assertIn((int(token.line), token.line.column), known.names[path], f"{path} line {token.line}: {token.text}")
+                    place = int(token.line), token.line.column
+                    if place not in known.names.get(path, {}):        # in a function that is given something, that the package itself never calls: where an example calls it
+                        known = next((k for k in looked.values() if place in k.names.get(path, {})), known)
+                    self.assertIn(place, known.names.get(path, {}), f"{path} line {token.line}: {token.text}")
         self.assertGreater(seen, 30000)
 
     def test_tidy_leaves_ours_alone(self):

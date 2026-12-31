@@ -1,5 +1,6 @@
 """./plexi test selfhost     the compiler written in plexi compiles itself, and says the same as the one in Python"""
 import random
+import math
 import struct
 import shutil
 import subprocess
@@ -1178,6 +1179,58 @@ for name in ("waves", "system", "stats", "judge", "space", "numbers"):
     MATHS[name] = (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text()
 
 
+GIVENS = {"main": """use moves
+use sorting
+// A function, a file and a layout given to a function, by name: each gift is a copy of its own
+layout enemy { float hp
+ int kind }
+memory {
+    prices = 7 float
+    order = 7 int
+    weak = 3 int
+    seen = 3 float
+    enemies = 3 enemy
+    out = room for 4000 byte
+}
+def write(float x) { add as_bits(x) as int to out }
+def bob(float q, float p) -> float { return q * q / 2 + p * p / 2 }
+def stiff(float q, float p) -> float { return q * q * q * q / 4 + p * p / 2 }
+def bigger(float a, float b) -> bool { return a > b }
+def weaker(enemy a, enemy b) -> bool { return a.hp < b.hp }
+def start() {
+    each prices as x at i { x = as_float(rest(i * 5 + 5, 4)) }
+    each seen as x at i { x = as_float(i) + 0.5 }
+    each enemies as e at i { hp = as_float(rest(i * 2 + 1, 3)) }
+    q = 1.0
+    p = 0.0
+    count k below 50 {
+        next = moves.leap(bob, q, p, 0.1)
+        q = next.x
+        p = next.y
+    }
+    write(q)
+    write(moves.leap(stiff, 1.0, 0.0, 0.1).z)
+    sorting.sort(bigger, prices, into order)
+    sorting.sort_rows(enemy, weaker, enemies, into weak)
+    count k below 7 { write(as_float(order.k)) }
+    count k below 3 { write(as_float(weak.k)) }
+    write(moves.total(main) + as_float(moves.strongest(enemy, enemies)))
+    save out to "out" otherwise { stop "cannot save" }
+}
+""", "moves": """def leap(def energy, float q, float p, float dt) -> vec3 {
+    half = p - energy'q(q, p) * dt / 2
+    there = q + energy'p(q, half) * dt
+    pushed = half - energy'q(there, half) * dt / 2
+    return vec3(there, pushed, energy(there, pushed))
+}
+def total(file world) -> float { return sum(world.seen) }
+def strongest(layout thing, many thing all) -> int {
+    best = 0
+    count i below count(all) { when all.i.hp > all.best.hp { best = i } }
+    return best
+}
+""", "sorting": (selfhost.HERE / "packages/sorting/sorting.plexi").read_text()}
+
 KEEP = """// What is saved comes back the same, and what is damaged or from another program does not
 layout inner { vec4 paint
     bool is_wet }
@@ -1712,6 +1765,13 @@ class SelfHost(unittest.TestCase):
     def test_functions_that_take_memory(self):
         self.assertEqual(len(self.everywhere(MANY)), 44)
 
+    def test_given_by_name(self):
+        """A function, a file and a layout given to a function: the same everywhere"""
+        out = self.everywhere(GIVENS)
+        found = struct.unpack("<13f", out)
+        self.assertEqual(found[2:], (2.0, 6.0, 1.0, 5.0, 0.0, 4.0, 3.0, 1.0, 0.0, 2.0, 6.5))
+        self.assertAlmostEqual(found[0], math.cos(5.0), delta=0.01)        # 50 leaps of 0.1 on a spring: cos(5)
+
     def test_names_of_their_own(self):
         """Every file has its own names, a package may change a package it uses, and a function fills memory when the call says into"""
         out = self.everywhere(OWN)
@@ -1986,7 +2046,7 @@ def each_number() {
                 at = luck.randrange(len(broken))
                 broken[at] = luck.choice(["", "{", "}", "(", ")", "def", "=", broken[at] + " " + broken[at], luck.choice(words), "when", "."])
             text = self.made(" ".join(broken))
-            self.assertRegex(text, r"^(middle 1|(\w+\.plexi, )?line \d+: \w)")
+            self.assertRegex(text, r"^(middle 1|(\w+\.plexi, )?line \d+: [\w'])")
 
 
 if __name__ == "__main__":

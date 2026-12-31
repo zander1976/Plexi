@@ -1,0 +1,77 @@
+// Something given to a function, by its name: a function, a file, or a layout. For each one the compiler makes a copy of its own, so nothing
+// points anywhere and every check still sees who reads and writes what.
+//
+//   energy.leap(bob, ...)            a step for any energy: the motion comes from its slopes
+//   sorting.sort(cheaper, ...)       your own order
+//   coach.score(world)               a coach for any world, like the lab's learners
+
+use energy
+use sorting
+use page
+
+layout enemy { float hp
+    int kind }
+
+memory {
+    prices  = 8 float
+    order   = 8 int
+    enemies = 4 enemy
+    weak    = 4 int
+}
+
+def bob(float q, float p) -> float { return q * q / 2 + p * p / 2 }
+def stiff(float q, float p) -> float { return q * q * q * q / 4 + p * p / 2 }
+def cheaper(float a, float b) -> bool { return a < b }
+def weaker(enemy a, enemy b) -> bool { return a.hp < b.hp }
+
+// After 10,000 leaps of 0.01 the energy is still where it began
+def drift(int steps) -> float {
+    q = 1.0
+    p = 0.0
+    at_start = bob(q, p)
+    last = at_start
+    count i below steps {
+        next = energy.leap(bob, q, p, 0.01)
+        q = next.x
+        p = next.y
+        last = next.z
+    }
+    return last - at_start
+}
+
+def stiff_after(int steps) -> float {
+    q = 1.0
+    p = 0.0
+    count i below steps {
+        next = energy.leap(stiff, q, p, 0.01)
+        q = next.x
+        p = next.y
+    }
+    return stiff(q, p)
+}
+
+def start() {
+    each prices as x at i { x = as_float(rest(i * 5 + 3, 8)) + 0.5 }
+    sorting.sort(cheaper, prices, into order)
+    each enemies as e at i { hp = as_float(rest(i * 3 + 2, 4)) }
+    sorting.sort_rows(enemy, weaker, enemies, into weak)
+    world.go(20)
+    page.words("bob on a spring, energy after 10000 leaps of 0.01, minus at the start:")
+    page.number(drift(10000), 9, 84)
+    page.next()
+    page.words("a stiffer spring, its energy after 10000 leaps (it began at 0.25):")
+    page.number(stiff_after(10000), 6, 84)
+    page.next()
+    page.words("the places of the prices, cheapest first:")
+    page.to(60)
+    count i below count(order) { page.whole(order.i, 63 + 3 * i) }
+    page.next()
+    page.words("the places of the enemies, weakest first:")
+    page.to(60)
+    count i below count(weak) { page.whole(weak.i, 63 + 3 * i) }
+    page.next()
+    page.words("the coach says about the world:")
+    page.number(coach.score(world), 3, 84)
+    page.next()
+    page.show()
+}

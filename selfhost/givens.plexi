@@ -1,0 +1,535 @@
+// Something given to a function: a function, a file or a layout.   def leap(def energy, float q, float p, float dt) -> vec3 { ... energy'p(q, p) ... }
+// The same job as python/compiler/givens.py, and the same words come out. It goes first, right after unfold_files().
+//
+// Nothing points somewhere. Each call says by name what it gives, so for every different gift there is a copy of the function, with the name written in
+// where the word was, and the call goes to that copy: leap(spring, 1.0, 0.0, 0.1) becomes leap_with_main_spring(1.0, 0.0, 0.1). After that it is ordinary
+// Plexi, and every check sees what it always sees. The function with the words itself goes away: only its copies stay.
+
+constant gv_function = 0
+constant gv_file     = 1
+constant gv_layout   = 2
+constant gv_rounds   = 20                  // a copy that gives itself something new each time would go on for ever
+
+layout gv_generic {
+    token home                              // the file. Without any letters: main
+    token name
+    int   begins                            // the word def
+    int   opens                             // its (
+    int   first                             // its first one in gv_wants
+    int   wants
+}
+layout gv_want {
+    int   place                             // which one in ( ) it is
+    int   kind
+    token word
+}
+layout gv_bind {
+    token word
+    int   kind
+    token home                              // where what is given lives. Without letters: main
+    token what
+}
+layout gv_copy {
+    int   generic
+    token name
+    int   first                             // its first one in gv_binds
+    int   binds
+    bool  is_made
+}
+layout gv_piece {
+    int a                                   // from a, up to b
+    int b
+}
+layout gv_state {
+    token home                              // the file that is read now
+    int   next                              // where to go on
+    bool  is_new                            // a copy that is not there yet was asked for
+}
+
+memory {                                    // small: the slow machine in plexi runs this compiler too, and has room for 24 million numbers in all
+    gv_generics = room for 100 gv_generic
+    gv_wants    = room for 300 gv_want
+    gv_copies   = room for 500 gv_copy
+    gv_binds    = room for 1000 gv_bind
+    gv_now      = room for 40 gv_bind       // of the call that is read
+    gv_pieces   = room for 100 gv_piece
+    gv          = gv_state
+}
+
+def gv_body_ends(int opens) -> int {        // the } of the function whose ( is here
+    k = after_all(opens)
+    repeat until is_token(k, "{") or k >= count(tokens) - 1 { k = k + 1 }
+    return end_of_block(k)
+}
+
+def gv_main_home() -> token { return token(kind_name, 0, 0, 0) }
+
+def gv_is_file_mark(int k) -> bool {     // file moves, on a line of its own. Not file world, given to a function
+    before = k - 1
+    is_alone = k == 0
+    when k > 0 { is_alone = tokens.before.kind == kind_newline }
+    return is_alone and is_token(k, "file") and is_name_token(k + 1) and not is_token(k + 1, "layout")
+}
+
+def gv_same_home(token a, token b) -> bool {
+    same = a.length == 0 and b.length == 0
+    when a.length > 0 and b.length > 0 { same = is_same_text(a, b) }
+    return same
+}
+
+def gv_home_of(int k) -> token {            // the word k as the name of a file: main has no letters
+    found = word_at(k)
+    when is_token(k, "main") { found = gv_main_home() }
+    return found
+}
+
+def gv_is_kind(int k) -> bool { return is_token(k, "def") or is_token(k, "file") or is_token(k, "layout") }
+
+def gv_kind_of(int k) -> int {
+    found = gv_function
+    when is_token(k, "file") { found = gv_file }
+    when is_token(k, "layout") { found = gv_layout }
+    return found
+}
+
+def same_text_as(token a, int k) -> bool { return part(source, a.start, a.length) == part(source, tokens.k.start, tokens.k.length) }
+
+// Functions that are given something, with what they want
+def gv_find() {
+    clear gv_generics
+    clear gv_wants
+    place_home = gv_main_home()
+    deep = 0
+    count k below count(tokens) - 3 {
+        when is_token(k, "{") { deep = deep + 1 }
+        when is_token(k, "}") { deep = deep - 1 }
+        when deep == 0 and gv_is_file_mark(k) { place_home = gv_home_of(k + 1) }
+        when deep == 0 and is_token(k, "def") and is_name_token(k + 1) and is_token(k + 2, "(") {
+            closes = after_all(k + 2) - 1
+            first = count(gv_wants)
+            place = 0
+            count j from k + 3 to closes - 1 {
+                when is_token(j, ",") { place = place + 1 }
+                when gv_is_kind(j) and is_name_token(j + 1) and (is_token(j + 2, ",") or j + 2 == closes) {
+                    add gv_want(place, gv_kind_of(j), word_at(j + 1)) to gv_wants
+                }
+            }
+            when count(gv_wants) > first {
+                add gv_generic(place_home, word_at(k + 1), k, k + 2, first, count(gv_wants) - first) to gv_generics
+            }
+        }
+    }
+}
+
+def gv_which(token in_home, int name) -> int {          // which one is called here, or -1
+    found = -1
+    in order gv_generics as g at i { when found < 0 and gv_same_home(g.home, in_home) and same_text_as(g.name, name) { found = i } }
+    return found
+}
+
+def gv_begins_at(int k) -> int {                         // the one whose def is here, or -1
+    found = -1
+    in order gv_generics as g at i { when g.begins == k { found = i } }
+    return found
+}
+
+def gv_is_wanted(int generic, int place) -> bool {
+    found = false
+    g = gv_generics.generic
+    count w below g.wants {
+        n = g.first + w
+        when gv_wants.n.place == place { found = true }
+    }
+    return found
+}
+
+// The parts between ( and ): from a up to b
+def gv_cut(int opens, int closes) {
+    clear gv_pieces
+    begins = opens + 1
+    deep = 0
+    count k from opens + 1 to closes - 1 {
+        when is_token(k, "(") or is_token(k, "[") { deep = deep + 1 }
+        when is_token(k, ")") or is_token(k, "]") { deep = deep - 1 }
+        when deep == 0 and is_token(k, ",") {
+            add gv_piece(begins, k) to gv_pieces
+            begins = k + 1
+        }
+    }
+    when begins < closes or count(gv_pieces) > 0 { add gv_piece(begins, closes) to gv_pieces }
+}
+
+def gv_has_function(token in_home, token name) -> bool {
+    found = false
+    place_home = gv_main_home()
+    deep = 0
+    in order tokens as one at k where one.kind != kind_text and not found {
+        when is_token(k, "{") { deep = deep + 1 }
+        when is_token(k, "}") { deep = deep - 1 }
+        when deep == 0 and gv_is_file_mark(k) { place_home = gv_home_of(k + 1) }
+        when deep == 0 and is_token(k, "def") and is_name_token(k + 1) and is_token(k + 2, "(") and gv_same_home(place_home, in_home) {
+            found = same_text_as(name, k + 1)
+        }
+    }
+    return found
+}
+
+def gv_has_file(int k) -> bool {
+    found = is_token(k, "main")
+    in order tokens as one at i where one.kind != kind_text and not found { when gv_is_file_mark(i) { found = same_word(i + 1, k) } }
+    return found
+}
+
+def gv_has_layout(int k) -> bool {
+    found = false
+    in order tokens as one at i where one.kind != kind_text and not found { when is_token(i, "layout") and is_name_token(i + 1) { found = same_word(i + 1, k) } }
+    return found
+}
+
+def gv_put_text(token it) { add part(source, it.start, it.length) to unfolded }
+
+def gv_put_home(token it) {
+    choose {
+        when it.length == 0 { put("main") }
+        otherwise { gv_put_text(it) }
+    }
+}
+
+// 'leap' wants a function for energy: give the name of one, without ( ), like leap(spring, ...)
+def gv_wrong(token name, int kind, token word, int line) {
+    when count(bad_shape) == 0 {
+        add "'" to bad_shape
+        add part(source, name.start, name.length) to bad_shape
+        choose {
+            when kind == gv_file { add "' wants a file for " to bad_shape }
+            when kind == gv_layout { add "' wants a layout for " to bad_shape }
+            otherwise { add "' wants a function for " to bad_shape }
+        }
+        add part(source, word.start, word.length) to bad_shape
+        choose {
+            when kind == gv_file { add ": give the name of one, like " to bad_shape }
+            when kind == gv_layout { add ": give the name of one, like " to bad_shape }
+            otherwise { add ": give the name of one, without ( ), like " to bad_shape }
+        }
+        add part(source, name.start, name.length) to bad_shape
+        choose {
+            when kind == gv_file { add "(world, ...)" to bad_shape }
+            when kind == gv_layout { add "(enemy, ...)" to bad_shape }
+            otherwise { add "(spring, ...)" to bad_shape }
+        }
+        bad_line = line
+    }
+}
+
+// What this call gives goes to gv_now
+def gv_read_call(int generic, int opens, int closes, int line) {
+    clear gv_now
+    g = gv_generics.generic
+    gv_cut(opens, closes)
+    count w below g.wants {
+        n = g.first + w
+        want = gv_wants.n
+        p = want.place
+        is_good = p < count(gv_pieces)
+        a = 0
+        long = 0
+        when is_good {
+            a = gv_pieces.p.a
+            long = gv_pieces.p.b - a
+        }
+        in_home = gv.home
+        what = token(kind_name, 0, 0, 0)
+        when is_good and want.kind == gv_function {
+            choose {
+                when long == 1 and is_name_token(a) { what = word_at(a) }
+                when long == 3 and is_name_token(a) and is_token(a + 1, ".") and is_name_token(a + 2) {
+                    in_home = gv_home_of(a)
+                    what = word_at(a + 2)
+                }
+                otherwise { is_good = false }
+            }
+            when is_good { is_good = gv_has_function(in_home, what) }
+        }
+        when is_good and want.kind == gv_file {
+            is_good = long == 1 and is_name_token(a)
+            when is_good { is_good = gv_has_file(a) }
+            when is_good {
+                in_home = gv_home_of(a)
+                what = word_at(a)
+            }
+        }
+        when is_good and want.kind == gv_layout {
+            is_good = long == 1 and is_name_token(a)
+            when is_good { is_good = gv_has_layout(a) }
+            when is_good { what = word_at(a) }
+        }
+        choose {
+            when is_good { add gv_bind(want.word, want.kind, in_home, what) to gv_now }
+            otherwise { gv_wrong(g.name, want.kind, want.word, line) }
+        }
+    }
+}
+
+// leap_with_main_spring, behind what is in later
+def gv_put_name(int generic, int line) {
+    g = gv_generics.generic
+    gv_put_text(g.name)
+    put("_with_")
+    count i below count(gv_now) {
+        b = gv_now.i
+        when i > 0 { put("_") }
+        when b.kind == gv_function and not gv_same_home(b.home, g.home) {
+            gv_put_home(b.home)
+            put("_")
+        }
+        gv_put_text(b.what)
+    }
+    put_words(line)
+}
+
+def gv_known(int generic, token name) -> bool {
+    found = false
+    in order gv_copies as c where c.generic == generic { when is_same_text(c.name, name) { found = true } }
+    return found
+}
+
+// A call of one that is given something: it goes to its copy
+def gv_call(int at, int generic) {
+    line = tokens.at.line
+    opens = at + 1
+    closes = after_all(opens) - 1
+    gv_read_call(generic, opens, closes, line)
+    when count(bad_shape) == 0 {
+        gv_put_name(generic, line)
+        last = count(later) - 1
+        made = later.last
+        add tokens.opens to later
+        is_first = true
+        count i below count(gv_pieces) {
+            piece = gv_pieces.i
+            when not gv_is_wanted(generic, i) {
+                when not is_first {
+                    put(",")
+                    put_words(line)
+                }
+                is_first = false
+                count k from piece.a to piece.b - 1 { add tokens.k to later }
+            }
+        }
+        add tokens.closes to later
+        when not gv_known(generic, made) {
+            first = count(gv_binds)
+            in order gv_now as b { add b to gv_binds }
+            add gv_copy(generic, made, first, count(gv_now), false) to gv_copies
+            gv.is_new = true
+        }
+    }
+    gv.next = closes + 1
+}
+
+def gv_round() {
+    clear later
+    gv.home = gv_main_home()
+    gv.is_new = false
+    deep = 0
+    at = 0
+    repeat until at >= count(tokens) or count(bad_shape) > 0 {
+        generic = -1
+        called = -1
+        when deep == 0 { generic = gv_begins_at(at) }
+        when generic < 0 and is_name_token(at) and is_token(at + 1, "(") and not is_token(at - 1, "def") {
+            in_home = gv.home
+            when is_token(at - 1, ".") and is_name_token(at - 2) { in_home = gv_home_of(at - 2) }
+            called = gv_which(in_home, at)
+        }
+        choose {
+            when generic >= 0 {                             // its words mean nothing yet
+                g = gv_generics.generic
+                ends = gv_body_ends(g.opens)
+                count k from at to ends { add tokens.k to later }
+                at = ends + 1
+            }
+            when called >= 0 {
+                gv_call(at, called)
+                at = gv.next
+            }
+            otherwise {
+                when is_token(at, "{") { deep = deep + 1 }
+                when is_token(at, "}") { deep = deep - 1 }
+                when deep == 0 and gv_is_file_mark(at) { gv.home = gv_home_of(at + 1) }
+                add tokens.at to later
+                at = at + 1
+            }
+        }
+    }
+    when count(bad_shape) == 0 {
+        clear tokens
+        in order later as one { add one to tokens }
+    }
+}
+
+// What was given goes in place of the words, from a to b, behind what is in later
+def gv_written_in(int copy, int a, int b) {
+    c = gv_copies.copy
+    gi = c.generic
+    g = gv_generics.gi
+    k = a
+    repeat until k > b {
+        found = -1
+        when is_name_token(k) and not is_token(k - 1, ".") {
+            count i below c.binds {
+                n = c.first + i
+                when found < 0 and same_text_as(gv_binds.n.word, k) { found = n }
+            }
+        }
+        line = tokens.k.line
+        choose {
+            when found < 0 { add tokens.k to later }
+            otherwise {
+                bind = gv_binds.found
+                what = bind.what
+                what.line = line
+                when bind.kind == gv_function {
+                    choose {
+                        when gv_same_home(bind.home, g.home) { add what to later }
+                        otherwise {
+                            gv_put_home(bind.home)
+                            put(".")
+                            gv_put_text(what)
+                            put_words(line)
+                        }
+                    }
+                }
+                when bind.kind == gv_layout { add what to later }
+                when bind.kind == gv_file {
+                    choose {
+                        when is_token(k + 1, ".") and gv_same_home(bind.home, g.home) { k = k + 1 }          // its own: only seen
+                        when is_token(k + 1, ".") { add what to later }
+                        otherwise { add tokens.k to later }
+                    }
+                }
+            }
+        }
+        k = k + 1
+    }
+}
+
+// The copy goes to the end of the file of its function
+def gv_make(int copy) {
+    c = gv_copies.copy
+    gi = c.generic
+    g = gv_generics.gi
+    clear later
+    closes = after_all(g.opens) - 1
+    ends = gv_body_ends(g.opens)
+    name = c.name
+    word_def = g.begins
+    word_open = g.opens
+    name.line = tokens.word_def.line
+    add tokens.word_def to later
+    add name to later
+    add tokens.word_open to later
+    gv_cut(g.opens, closes)
+    is_first = true
+    count i below count(gv_pieces) {
+        piece = gv_pieces.i
+        when not gv_is_wanted(gi, i) {
+            when not is_first {
+                put(",")
+                put_words(name.line)
+            }
+            is_first = false
+            gv_written_in(copy, piece.a, piece.b - 1)
+        }
+    }
+    gv_written_in(copy, closes, ends)
+    add newline to unfolded
+    put_words(tokens.ends.line)
+    gv_put_in_file(g.home)
+}
+
+def gv_put_in_file(token in_home) {
+    many = count(later)
+    old = count(tokens)
+    place_home = gv_main_home()
+    ends = -1
+    deep = 0
+    count k below old - 1 {
+        when is_token(k, "{") { deep = deep + 1 }
+        when is_token(k, "}") { deep = deep - 1 }
+        when deep == 0 and gv_is_file_mark(k) {
+            when ends < 0 and gv_same_home(place_home, in_home) { ends = k }
+            place_home = gv_home_of(k + 1)
+        }
+    }
+    when ends < 0 { ends = old - 1 }
+    count k below many { add later.k to tokens }
+    count k below old - ends {
+        from = old - 1 - k
+        to_there = from + many
+        tokens.to_there = tokens.from
+    }
+    count k below many {
+        there = ends + k
+        tokens.there = later.k
+    }
+}
+
+// In the end the ones with words go away
+def gv_take_away() {
+    gv_find()
+    clear later
+    at = 0
+    repeat until at >= count(tokens) {
+        generic = gv_begins_at(at)
+        choose {
+            when generic >= 0 {
+                g = gv_generics.generic
+                at = gv_body_ends(g.opens) + 1
+            }
+            otherwise {
+                add tokens.at to later
+                at = at + 1
+            }
+        }
+    }
+    clear tokens
+    in order later as one { add one to tokens }
+}
+
+def add_givens() {
+    when now.state != failed and count(bad_shape) == 0 {
+        gv_find()
+        when count(gv_generics) > 0 {
+            state = now.state
+            clear gv_copies
+            clear gv_binds
+            clear unfolded
+            rounds = 0
+            gv.is_new = true
+            repeat until not gv.is_new or rounds > gv_rounds or count(bad_shape) > 0 {
+                gv_find()
+                gv_round()
+                rounds = rounds + 1
+                count c below count(gv_copies) {
+                    when count(bad_shape) == 0 and not gv_copies.c.is_made {
+                        gv_find()
+                        gv_make(c)
+                        gv_copies.c.is_made = true
+                    }
+                }
+            }
+            when rounds > gv_rounds and count(bad_shape) == 0 {
+                one = gv_generics.0
+                when count(bad_shape) == 0 {
+                    add "'" to bad_shape
+                    add part(source, one.name.start, one.name.length) to bad_shape
+                    add "' gives itself something new each time, so its copies would never end" to bad_shape
+                    bad_line = one.name.line
+                }
+            }
+            when count(bad_shape) == 0 { gv_take_away() }
+            now.state = state
+        }
+    }
+}

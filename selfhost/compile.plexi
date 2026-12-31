@@ -7125,6 +7125,7 @@ def compile(text from, text into) {
     my.version = -1
     my.bound = -1
     unfold_files()
+    add_givens()
     add_units()
     add_colors()
     add_points()
@@ -7142,7 +7143,7 @@ def compile(text from, text into) {
         in order tokens as one at i {                       // so it can say in which file
             n = i + 1
             when one.kind == kind_keyword or one.kind == kind_name {
-                when is_token(i, "file") and is_name_token(n) and not is_token(n, "layout") { add known_file(tokens.n.start, tokens.n.length, one.line) to later_files }
+                when gv_is_file_mark(i) { add known_file(tokens.n.start, tokens.n.length, one.line) to later_files }      // not file world, given to a function
             }
         }
     }

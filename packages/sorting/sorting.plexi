@@ -1,0 +1,119 @@
+// Put things in your own order. You say which of two comes first, with a function of yours, and give it by its name:
+//
+//     def cheaper(float a, float b) -> bool { return a < b }
+//     sorting.sort(cheaper, prices, into order)            order.0 is the place of the cheapest price, order.1 the next one, ...
+//
+//     def weaker(enemy a, enemy b) -> bool { return a.hp < b.hp }
+//     sorting.sort_rows(enemy, weaker, enemies, into order)
+//
+// Nothing moves but the places in order, and nothing else is needed: it is a heap, in order itself. That takes about n log n steps, also when it was
+// in order already. Two that are as good as each other keep the order they had, as if it went one by one.
+// The function is not something that points somewhere: for each one you give, the compiler makes a sort of its own.
+
+// The places of xs, in the order that `earlier` says
+def sort(def earlier, many float xs, many int order) {
+    expects count(order) == count(xs)
+    count i below count(order) { order.i = i }
+    n = count(order)
+    top = n / 2
+    repeat until top == 0 {
+        top = top - 1
+        sink(earlier, xs, into order, top, n)
+    }
+    last = n
+    repeat until last <= 1 {
+        last = last - 1
+        first = order.0
+        order.0 = order.last
+        order.last = first
+        sink(earlier, xs, into order, 0, last)
+    }
+}
+
+// Does the one at place a come before the one at place b? When neither comes first, the one that was first stays first
+def goes_before(def earlier, many float xs, int a, int b) -> bool {
+    return earlier(xs.a, xs.b) or not earlier(xs.b, xs.a) and a < b
+}
+
+// The one at `at` goes down, until all below it come before it
+def sink(def earlier, many float xs, many int order, int at, int ends) {
+    here_now = at
+    is_done = false
+    repeat until is_done {
+        left = 2 * here_now + 1
+        right = left + 1
+        biggest = here_now
+        when left < ends {
+            b = order.biggest
+            l = order.left
+            when goes_before(earlier, xs, b, l) { biggest = left }
+        }
+        when right < ends {
+            b = order.biggest
+            r = order.right
+            when goes_before(earlier, xs, b, r) { biggest = right }
+        }
+        choose {
+            when biggest == here_now { is_done = true }
+            otherwise {
+                was = order.here_now
+                order.here_now = order.biggest
+                order.biggest = was
+                here_now = biggest
+            }
+        }
+    }
+}
+
+// The same for rows of a layout of yours
+def sort_rows(layout thing, def earlier, many thing rows, many int order) {
+    expects count(order) == count(rows)
+    count i below count(order) { order.i = i }
+    n = count(order)
+    top = n / 2
+    repeat until top == 0 {
+        top = top - 1
+        sink_rows(thing, earlier, rows, into order, top, n)
+    }
+    last = n
+    repeat until last <= 1 {
+        last = last - 1
+        first = order.0
+        order.0 = order.last
+        order.last = first
+        sink_rows(thing, earlier, rows, into order, 0, last)
+    }
+}
+
+def row_before(layout thing, def earlier, many thing rows, int a, int b) -> bool {
+    return earlier(rows.a, rows.b) or not earlier(rows.b, rows.a) and a < b
+}
+
+def sink_rows(layout thing, def earlier, many thing rows, many int order, int at, int ends) {
+    here_now = at
+    is_done = false
+    repeat until is_done {
+        left = 2 * here_now + 1
+        right = left + 1
+        biggest = here_now
+        when left < ends {
+            b = order.biggest
+            l = order.left
+            when row_before(thing, earlier, rows, b, l) { biggest = left }
+        }
+        when right < ends {
+            b = order.biggest
+            r = order.right
+            when row_before(thing, earlier, rows, b, r) { biggest = right }
+        }
+        choose {
+            when biggest == here_now { is_done = true }
+            otherwise {
+                was = order.here_now
+                order.here_now = order.biggest
+                order.biggest = was
+                here_now = biggest
+            }
+        }
+    }
+}

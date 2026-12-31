@@ -1,0 +1,15 @@
+// Things that you only say the energy of. How they move comes from the energy itself (Hamilton), with the compiler's slopes.
+// One step of a thing that you only say the energy of, at place q with push p (mass times speed). Give the energy by its name:
+//
+//     def bob(float q, float p) -> float { return q * q / 2 + p * p / 2 }
+//     next = energy.leap(bob, q, p, 0.01)            next.x is the new q, next.y the new p, next.z the energy there
+//
+// How it moves comes from the energy itself: q changes as fast as energy'p, and p as fast as minus energy'q (Hamilton). The slopes are the
+// compiler's, so there is nothing more to write. It is a leap: half a push, a whole step, half a push. Then the energy does not run away over
+// many steps, the way it does with Runge-Kutta: it swings a little and comes back. The energy needs a q and a p, by those names.
+def leap(def energy, float q, float p, float dt) -> vec3 {
+    half = p - energy'q(q, p) * dt / 2
+    there = q + energy'p(q, half) * dt
+    pushed = half - energy'q(there, half) * dt / 2
+    return vec3(there, pushed, energy(there, pushed))
+}

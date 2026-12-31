@@ -1,0 +1,10 @@
+// A small world: a few carts that drift. It could be the pole, the rope or the car: a coach only reads seen and scores
+memory {
+    seen   = 4 float
+    scores = 4 float
+}
+
+def go(int steps) {
+    each seen as x at i { x = as_float(i) * 0.5 }
+    count k below steps { each scores as s at i { s = s + seen.i / as_float(steps) } }
+}

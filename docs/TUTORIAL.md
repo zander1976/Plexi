@@ -494,6 +494,31 @@ Without `into`, `fill` could only look at it, and the compiler says what to add.
 so it still knows every line that can change `weights`: it is as if main wrote them itself. A package that says `use json` may also let `json`
 change its own memory, the way `tensors` lets `json` read the list in front of the weights.
 
+### Giving a function, a file or a layout
+
+A function can be given another function, by its name, and use it as its own:
+
+```plexi
+// main.plexi
+def half(float x) -> float { return x / 2 }
+def square(float x) -> float { return x * x }
+def start() { }
+
+// tools.plexi
+def twice(def f, float x) -> float { return f(f(x)) }
+```
+
+```ask
+tools.twice(half, 12.0)      // 3
+tools.twice(square, 3.0)     // 81
+```
+
+`def f` says that `twice` is given a function, and calls it `f`. Nothing points anywhere: for each function that a call gives, the compiler
+writes a copy of `twice` with that name in the place of `f`, and the call goes to that copy. So the compiler still sees every line, and
+whatever `half` may or may not do, it sees there too. The same works with `file world`, to say which file to look at (`world.seen`), and with
+`layout thing`, for groups of any layout (`many thing all`). `packages/sorting` sorts by an order that you give, and `energy.leap` moves
+anything that you only give the energy of.
+
 ## 8. Things that take time
 
 *For everything that is a series of moments: opening a door, a fight between two orcs, a talk with an innkeeper.*

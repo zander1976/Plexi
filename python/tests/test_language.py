@@ -1724,6 +1724,90 @@ class Files(unittest.TestCase):
             self.assertTrue(str(caught.exception).startswith("shop.plexi, line 2: "), str(caught.exception))
 
 
+class Givens(unittest.TestCase):
+    """Something given to a function by its name: a function, a file or a layout. Each gift makes a copy of its own"""
+    SORTING = (Path(__file__).resolve().parent.parent.parent / "packages/sorting/sorting.plexi").read_text()
+    FILES = {"main": """use moves
+use sorting
+layout enemy { float hp
+ int kind }
+memory {
+    out = 4 float
+    prices = 7 float
+    order = 7 int
+    weak = 3 int
+    seen = 3 float
+    enemies = 3 enemy
+}
+def bob(float q, float p) -> float { return q * q / 2 + p * p / 2 }
+def stiff(float q, float p) -> float { return q * q * q * q / 4 + p * p / 2 }
+def bigger(float a, float b) -> bool { return a > b }
+def weaker(enemy a, enemy b) -> bool { return a.hp < b.hp }
+def start() {
+    each prices as x at i { x = as_float(rest(i * 5 + 5, 4)) }
+    each seen as x at i { x = as_float(i) + 0.5 }
+    each enemies as e at i { hp = as_float(rest(i * 2 + 1, 3)) }
+    a = moves.leap(bob, 1.0, 0.0, 0.1)
+    b = moves.leap(stiff, 1.0, 0.0, 0.1)
+    out.0 = a.x
+    out.1 = b.x
+    sorting.sort(bigger, prices, into order)
+    sorting.sort_rows(enemy, weaker, enemies, into weak)
+    out.2 = moves.total(main)
+    out.3 = as_float(moves.strongest(enemy, enemies))
+}
+def got(int k) -> float { return out.k }
+def place(int k) -> int { return order.k }
+def weakest(int k) -> int { return weak.k }
+""", "moves": """def leap(def energy, float q, float p, float dt) -> vec3 {
+    half = p - energy'q(q, p) * dt / 2
+    there = q + energy'p(q, half) * dt
+    return vec3(there, half - energy'q(there, half) * dt / 2, energy(there, half))
+}
+def total(file world) -> float { return sum(world.seen) }
+def strongest(layout thing, many thing all) -> int {
+    best = 0
+    count i below count(all) { when all.i.hp > all.best.hp { best = i } }
+    return best
+}
+def never(def f) -> float { return f(1.0) }
+"""}
+
+    def test_given_things(self):
+        header, source = compile_text({**self.FILES, "sorting": self.SORTING}, "t")
+        self.assertNotIn("t_moves_leap(", source)                  # only its copies are there
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), header, source, 't_start(); printf("%.6f %.6f %g %g |", t_got(0), t_got(1), t_got(2), t_got(3));'
+                                 ' for (int k = 0; k < 7; k++) printf(" %d", t_place(k)); printf(" |"); for (int k = 0; k < 3; k++) printf(" %d", t_weakest(k));')
+        self.assertEqual(done.stderr, "")
+        prices = [(i * 5 + 5) % 4 for i in range(7)]
+        hp = [(i * 2 + 1) % 3 for i in range(3)]
+        order = sorted(range(7), key=lambda i: -prices[i])            # Python's sort keeps ties in the order they had, and so does ours
+        weak = sorted(range(3), key=lambda i: hp[i])
+        self.assertEqual(done.stdout, f"0.995000 0.995000 4.5 {hp.index(max(hp))} | {' '.join(map(str, order))} | {' '.join(map(str, weak))}")
+
+    def test_what_givens_refuse(self):
+        leap = "def twice(def f, float x) -> float { return f(x) * 2 }\n"
+        cases = [
+            ("def g(float x) -> float { return x }\n" + leap + "def start() { y = twice(3.0, 1.0) }", "'twice' wants a function for f: give the name of one, without ( ), like twice(spring, ...)"),
+            (leap + "def start() { y = twice(nothing, 1.0) }", "'twice' wants a function for f"),
+            ("def g(float x) -> float { return x }\n" + leap + "def start() { y = twice(g(1.0), 1.0) }", "without ( )"),
+            (leap + "def start() { y = twice() }", "'twice' wants a function for f"),
+            ("def look(file world) -> int { return 1 }\ndef start() { y = look(nowhere) }", "'look' wants a file for world: give the name of one, like look(world, ...)"),
+            ("def first(layout thing, many thing all) -> int { return 0 }\nmemory { a = 3 float }\ndef start() { y = first(nothing, a) }", "'first' wants a layout for thing"),
+            ("def deeper(def f, float x) -> float { return deeper(f, x) }\ndef g(float x) -> float { return x }\ndef start() { y = deeper(g, 1.0) }", "calling itself"),
+        ]
+        for source, message in cases:
+            with self.subTest(source=source), self.assertRaises(CompileError) as caught:
+                compile_text(source, "t")
+            self.assertIn(message, str(caught.exception))
+
+    def test_only_copies_go_on(self):
+        """A function that is given something, and that nobody calls, is not there, and is not checked either"""
+        header, source = compile_text("def never(def f) -> float { return f(1.0) }\ndef start() { }", "t")
+        self.assertNotIn("never", source)
+
+
 class OwnNames(unittest.TestCase):
     """Every file has its own names. A file may change a package that it uses. A function changes memory that it is given only when the call says into"""
     FILES = {"main": """use helper

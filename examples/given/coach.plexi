@@ -1,0 +1,6 @@
+// A coach for any world that has seen and scores. Which world, the call says: coach.score(world)
+def score(file world) -> float {
+    total = 0.0
+    count i below count(world.scores) { total = total + world.scores.i * (1 + world.seen.i) }
+    return total / as_float(count(world.scores))
+}

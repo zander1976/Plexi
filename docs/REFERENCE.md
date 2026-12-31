@@ -828,6 +828,31 @@ back views, where something begins and how many bytes it has, as `part` does. So
 
 A text in the source can only have plain letters for now, so `é` is `texts.add_letter(233)`, or `\u{e9}` in a pattern.
 
+## Something given to a function
+
+A function, a file or a layout can be given by its name. The function says what it wants with `def`, `file` or `layout`:
+
+    def leap(def energy, float q, float p, float dt) -> vec3 { ... energy'q(q, p) ... energy(there, pushed) }
+    def score(file world) -> float { return sum(world.scores) }
+    def strongest(layout thing, many thing all) -> int { ... }
+
+    energy.leap(bob, q, p, 0.01)               a function of main, or other.name of another file. Without ( )
+    coach.score(world)                          a file of the program, or main
+    lab.strongest(enemy, enemies)
+
+For every different gift the compiler writes a copy of the function, with the name in the place of the word (`leap_with_main_bob`), and the
+call goes to that copy. That happens before anything else, so the copy is ordinary Plexi: slopes like `energy'q` work, `into` can be passed
+on, and every check sees who reads and writes what, as if the lines were written there. Nothing is a pointer, and nothing is decided while
+it runs. A function that is given something and that nobody calls is not there at all, so it is not checked either, and an editor only knows its words where a program calls it.
+
+- `packages/sorting`: `sorting.sort(cheaper, prices, into order)` and `sorting.sort_rows(enemy, weaker, enemies, into order)`. A heap, in order
+  itself: n log n, nothing more is needed, and two that are as good as each other keep the order they had.
+- `energy.leap(energy, q, p, dt)`: one step of a thing that you only give the energy of (Hamilton). The motion comes from the compiler's
+  slopes, and the energy does not run away over many steps. The energy needs a q and a p, by those names.
+- `examples/given` shows all three.
+- A copy may give its own words further (`sink(earlier, xs, into order, ...)`), and gets its own copy. One that gives itself something new
+  each time is stopped after 20 rounds.
+
 ## Packages, and more than one way to do something
 
     ./plexi packages                                 what comes with plexi

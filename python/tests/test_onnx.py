@@ -1,7 +1,12 @@
 """./plexi test onnx     models of ONNX: packages/onnx reads them, and ./plexi from onnx makes Plexi programs of them
 
 The models here are small, and written here with nothing but struct: protobuf is only numbers and lengths. What they give is worked out
-here too, in plain Python. A real detector like RF-DETR is in examples/detector; set PLEXI_DETR to the path of one to try it as well."""
+here too, in plain Python. A real detector like RF-DETR is in examples/detector; set PLEXI_DETR to the path of one to try it as well.
+
+./plexi from onnx is written in Plexi (examples/from_onnx), and python/from_onnx.py stays to compare with: both have to write the same
+program, to the letter. Set PLEXI_MODELS to a folder with rf-detr-nano.onnx and dfine_n_coco.onnx, and those are compared too."""
+import contextlib
+import io
 import math
 import os
 import random
@@ -12,6 +17,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import cli
 import play
 from compiler import read_files
 
@@ -258,7 +264,8 @@ def start() {
             folder = Path(folder)
             (folder / "model.onnx").symlink_to(Path(os.environ["PLEXI_DETR"]).resolve())
             (folder / "main.plexi").write_text((HERE / "examples/detector/main.plexi").read_text())
-            from_onnx.main([str(folder / "model.onnx"), str(folder), "--as", "model"])
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cli.from_onnx([str(folder / "model.onnx"), str(folder), "--as", "model"]), 0)          # the one in Plexi
             # a gray picture with a red square: whatever it finds, it has to run and say so
             w, h = 64, 48
             row = (w * 3 + 3) // 4 * 4
@@ -273,6 +280,56 @@ def start() {
             done = run(folder)
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertIn("a picture of 64 by 48", done.stdout)
+
+
+class InPlexi(unittest.TestCase):
+    """examples/from_onnx, a program in Plexi, writes the same as python/from_onnx.py"""
+    @classmethod
+    def setUpClass(cls):
+        cls.program = cli.onnx_converter()
+
+    def same(self, model, *flags):
+        name = (flags[flags.index("--as") + 1] if "--as" in flags else "main") + ".plexi"
+        with tempfile.TemporaryDirectory() as python, tempfile.TemporaryDirectory() as plexi:
+            python, plexi = Path(python), Path(plexi)
+            said_python, said_plexi = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(said_python):
+                from_onnx.main([str(model), str(python), *flags])
+            with contextlib.redirect_stdout(said_plexi):
+                self.assertEqual(cli.from_onnx([str(model), str(plexi), *flags], self.program), 0)
+            self.assertEqual((plexi / name).read_text(), (python / name).read_text(), f"{model.name} {flags}")
+            self.assertEqual((plexi / "folded.f32").read_bytes(), (python / "folded.f32").read_bytes())
+            self.assertEqual(said_plexi.getvalue(), said_python.getvalue())
+
+    def test_a_small_network(self):
+        data, _, _ = small_network()
+        with tempfile.TemporaryDirectory() as folder:
+            model = Path(folder) / "small.onnx"
+            model.write_bytes(data)
+            for flags in [(), ("--as", "small"), ("--time",), ("--gpu", "--dump"), ("--as", "x", "--dump")]:
+                self.same(model, *flags)
+
+    def test_what_it_cannot_do_it_says(self):
+        data = model([node("Hardmax", ["x"], ["y"])], [], [("x", [1, 4])], [("y", [1, 4])])
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "odd.onnx").write_bytes(data)
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                self.assertNotEqual(cli.from_onnx([str(folder / "odd.onnx"), str(folder / "out")], self.program), 0)
+            self.assertIn("a step that is not known yet: Hardmax", said.getvalue())
+
+    @unittest.skipUnless(os.environ.get("PLEXI_MODELS"), "set PLEXI_MODELS to a folder with rf-detr-nano.onnx and dfine_n_coco.onnx")
+    def test_real_models(self):
+        found = 0
+        for name in ("rf-detr-nano.onnx", "dfine_n_coco.onnx"):
+            path = Path(os.environ["PLEXI_MODELS"]).expanduser() / name
+            if path.exists():
+                found += 1
+                self.same(path)
+                self.same(path, "--as", "model")
+        if not found:
+            self.skipTest("no models in PLEXI_MODELS")
 
 
 if __name__ == "__main__":

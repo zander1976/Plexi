@@ -1082,6 +1082,9 @@ Most programs that learn can give a model away as ONNX: PyTorch, TensorFlow, Rob
 - `--time` runs it 5 times and says how long, `--gpu` puts all memory on the GPU, and `--dump` saves every step, to compare with somebody else.
 - The sizes have to be known in the model. Most steps of ONNX are there, not all of them: it says which one is missing.
 - `packages/onnx` reads the same file in Plexi: `onnx.open("model.onnx")`, then `onnx.nodes`, `onnx.weights`, and `onnx.float_of(t, i)`. `examples/steps` says what is in one.
+- `./plexi from onnx` is itself a program in Plexi, `examples/from_onnx`: it is built, and runs in a folder of its own where `model.onnx` is the model and `wishes.txt`
+  says the rest. It writes the same program as `python/from_onnx.py`, to the letter, and that one stays to compare with: `./plexi from onnx ... --python`.
+  `examples/from_onnx/shortest.plexi` writes a float as Python's `repr` does, with the fewest digits, exactly, with whole numbers of 300 digits.
 
 ## Files
 

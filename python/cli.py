@@ -20,7 +20,7 @@
   ./plexi contract GAME               what is between the files, on one page
   ./plexi prove GAME                  do functions keep what they promise?
   ./plexi report GAME                 where the time goes, on your processor
-  ./plexi from onnx MODEL.onnx FOLDER a model of PyTorch and others, as a Plexi program
+  ./plexi from onnx MODEL.onnx FOLDER a model of PyTorch and others, as a Plexi program. Written in Plexi; --python for the old one
 
   ./plexi vm PROGRAM "go()"           run it on the slow machine, that shows what every line waits for
   ./plexi see PROGRAM "go()"          the same, for a model that looks: the order of steps, cores, waits, and what to rethink
@@ -75,6 +75,54 @@ def run(module, *args):
         runpy.run_module(module, run_name="__main__")
     except SystemExit as done:
         return done.code or 0
+    return 0
+
+
+def onnx_converter():
+    """examples/from_onnx, built: the program that makes a Plexi program of a model"""
+    from compiler import read_files
+    from play import build_plain
+    source = HERE / "examples" / "from_onnx"
+    return build_plain(read_files(source), "from_onnx", HERE / "build" / "programs", source)
+
+
+def from_onnx(args, program=None):
+    """./plexi from onnx MODEL FOLDER [--as NAME] [--time] [--gpu] [--dump]: examples/from_onnx does it, a program in Plexi.
+
+    A program is not given words when it starts, so they go in wishes.txt, in a folder of its own where model.onnx is the model."""
+    import shutil
+    import tempfile
+    from compiler import CompileError
+    if len(args) < 2:
+        print("./plexi from onnx MODEL.onnx FOLDER [--as NAME] [--time] [--gpu] [--dump]")
+        return 1
+    model, folder = Path(args[0]).absolute(), Path(args[1])
+    if not model.exists():
+        print(f"{args[0]} is not there")
+        return 1
+    part = args[args.index("--as") + 1] if "--as" in args else None
+    wishes = [f"file {model.name}"] + ([f"as {part}"] if part else []) + [w[2:] for w in ("--time", "--gpu", "--dump") if w in args]
+    if program is None:
+        try:
+            program = onnx_converter()
+        except CompileError as error:
+            print(f"examples/from_onnx, {error}")
+            return 1
+    with tempfile.TemporaryDirectory() as work:
+        work = Path(work)
+        (work / "model.onnx").symlink_to(model)
+        (work / "wishes.txt").write_text("\n".join(wishes) + "\n")
+        done = subprocess.run([program], cwd=work)
+        said = work / "said.txt"
+        if said.exists():
+            print(said.read_text(), end="")
+        if done.returncode != 0:
+            return done.returncode
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(work / "made.plexi", folder / f"{part or 'main'}.plexi")
+        shutil.copyfile(work / "folded.f32", folder / "folded.f32")
+        if "--dump" in args:
+            (folder / "dump").mkdir(exist_ok=True)
     return 0
 
 
@@ -180,7 +228,9 @@ def main():
     if what == "test":
         return test(args)
     if what == "from" and args and args[0] == "onnx":
-        return run("from_onnx", *args[1:])
+        if "--python" in args:
+            return run("from_onnx", *[a for a in args[1:] if a != "--python"])
+        return from_onnx(args[1:])
     if what in AS_IT_IS:
         return run(what, *args)
     print(__doc__, end="")

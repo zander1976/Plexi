@@ -1,0 +1,3773 @@
+// A model of ONNX as an ordinary Plexi program, written by a program in Plexi: memory for every table, and a function with an `each`
+// for every step. This is what `./plexi from onnx` runs:
+//
+//     ./plexi from onnx model.onnx folder              folder/main.plexi, and folder/folded.f32 with numbers that were worked out here
+//     ./plexi from onnx model.onnx folder --as model   folder/model.plexi, a file of a bigger program
+//
+// It runs in a folder with model.onnx in it, and wishes.txt says the rest, one on each line: `file NAME` (what the model is called),
+// `as NAME`, `time`, `gpu` and `dump`. It makes made.plexi, folded.f32 and said.txt there, and ./plexi puts them where they belong.
+// The program it writes is the same, to the letter, as what python/from_onnx.py writes. That one stays, to compare with.
+//
+// All sizes have to be known. What only depends on those, like Shape, Gather of a shape, Concat of it and the rest, is worked out
+// here, once, and does not come into the program. Every table in the program is floats: a whole number or a bool is a float that is whole.
+// Here they are doubles, so a whole number of 64 bits from the file stays exact up to 2 to the 53.
+//
+//   the file         what is in it: tables, steps, and what goes in and out
+//   vals             a table while the model is read: its sizes, and its numbers if those are known here
+//   sizes, fold      how big what comes out of a step is, and what can be worked out here already
+//   a step as Plexi  its lines, without those nobody needs
+//   the program      all of it behind each other
+//   shortest.plexi   a float as Python writes it, with the fewest digits
+
+use onnx
+
+// what a number in a table is, as ONNX counts
+constant k_float  = 1
+constant k_byte   = 2
+constant k_int32  = 6
+constant k_int64  = 7
+constant k_bool   = 9
+constant k_half   = 10
+constant k_double = 11
+constant small    = 16                      // a table with so many numbers or fewer is worked out here, and written in the program
+
+// where `put` writes
+constant to_code   = 1
+constant to_funcs  = 2
+constant to_loads  = 3
+constant to_calls  = 4
+constant to_saves  = 5
+constant to_final  = 6
+constant to_whys   = 7
+constant to_items  = 8
+constant to_dumped = 9
+constant to_said   = 10
+
+// what `x = ...` says at the end of an elementwise step
+constant by_op     = 0
+constant to_bool   = 1
+constant to_whole  = 2
+constant clipped   = 3
+constant is_picked = 4
+
+layout val {                                // a table while the model is read
+    int rank
+    int shape                               // where its sizes begin in `dims`
+    int known                               // 1 if its numbers are known here
+    int at                                  // where they begin in `nums`
+    int kind
+    int mem                                 // its memory in the program, 0 if it has none yet
+    int weight                              // where its numbers begin in the file of the model, -1 if they are not there
+    int turned                              // a memory with it turned around, 0 if none
+}
+
+layout memo {                               // a memory of the program that comes out
+    int size
+    int why                                 // in `whys`
+    int why_long
+}
+
+memory {
+    vals      = room for 40000 val
+    dims      = room for 400000 int
+    nums      = room for 2000000 double
+    slot_val  = 65536 int                   // which val has a name: val + 1, at a number made of the name
+    slot_at   = 65536 int
+    slot_long = 65536 int
+    mems      = room for 20000 memo
+    whys      = room for 2000000 byte
+    folded    = room for 2000000 float
+    is_setting = 40000 bool                 // a table that is a setting of a step, and not one of the graph
+    // what goes in and what comes out of the model
+    in_at     = room for 100 int
+    in_long   = room for 100 int
+    in_rank   = room for 100 int
+    in_dims   = room for 1000 int           // 0 where a size is not known
+    in_val    = room for 100 int            // the val of each, -1 if it is a table of the model
+    out_at    = room for 100 int
+    out_long  = room for 100 int
+    graph_from = int
+    graph_to   = int
+    // one step
+    nd        = int                         // which node
+    xs        = room for 400 int            // the vals that go in, -1 for one that is left out
+    outs      = room for 64 int             // the vals that come out
+    osh       = room for 1000 int           // the sizes of what comes out, behind each other
+    orank     = room for 64 int
+    tsh       = room for 1000 int           // sizes of a val that is made
+    tnum      = room for 2000000 double     // and its numbers
+    t_known   = bool
+    folded_ok = bool
+    ints      = room for 1000 int           // a list of a setting
+    dubs      = room for 1000 double
+    cs        = room for 16 int             // the sizes `coords` splits n into
+    co        = room for 16 int             // coordinates
+    co2       = room for 16 int
+    bshapes   = room for 1000 int           // sizes to broadcast, behind each other
+    branks    = room for 64 int
+    ew        = room for 16 int             // the vals of an elementwise step
+    form      = int
+    clip_low  = double
+    clip_high = double
+    sl_start  = room for 16 int             // what a Slice takes
+    sl_step   = room for 16 int
+    sl_size   = room for 16 int
+    // pieces of text, like a variable or a way to find a place: new for every step
+    items     = room for 400000 byte
+    item_at   = room for 40000 int
+    item_long = room for 40000 int
+    item_from = int
+    item_was  = int
+    nm        = room for 16 int             // items: the names of the coordinates, c0, c1...
+    ci        = room for 16 int             // items: where to look in what goes in
+    // the program that comes out
+    target    = int
+    code      = room for 1000000 byte
+    funcs     = room for 4000000 byte
+    loads     = room for 400000 byte
+    calls     = room for 200000 byte
+    saves     = room for 400000 byte
+    dumped    = room for 400000 byte
+    final     = room for 6000000 byte
+    said      = room for 6000000 byte
+    lines_at   = room for 40000 int         // the lines of a step, to leave out what nobody uses
+    lines_long = room for 40000 int
+    lines_on   = room for 40000 bool
+    renamed_at   = 20000 int                // what a memory is called in a file of a bigger program: where in `whys`
+    renamed_long = 20000 int
+    wishes    = room for 10000 byte
+    file_at   = int                         // the name of the model, in `whys`
+    file_long = int
+    as_part   = bool
+    timed     = bool
+    on_gpu    = bool
+    dump      = bool
+    names_made = int
+    steps_made = int
+}
+
+// ---------------------------------------------------------------- writing
+
+def put(text t) {
+    choose {
+        when target == to_code { add t to code }
+        when target == to_funcs { add t to funcs }
+        when target == to_loads { add t to loads }
+        when target == to_calls { add t to calls }
+        when target == to_saves { add t to saves }
+        when target == to_final { add t to final }
+        when target == to_whys { add t to whys }
+        when target == to_items { add t to items }
+        when target == to_dumped { add t to dumped }
+        otherwise { add t to said }
+    }
+}
+
+def put_byte(byte b) {
+    choose {
+        when target == to_code { add b to code }
+        when target == to_funcs { add b to funcs }
+        when target == to_loads { add b to loads }
+        when target == to_calls { add b to calls }
+        when target == to_saves { add b to saves }
+        when target == to_final { add b to final }
+        when target == to_whys { add b to whys }
+        when target == to_items { add b to items }
+        when target == to_dumped { add b to dumped }
+        otherwise { add b to said }
+    }
+}
+
+def nl() { put_byte(newline) }
+def put_quote() { put_byte(quote) }
+
+def line(text t) {
+    put(t)
+    nl()
+}
+
+def put_int(int n) {
+    when n < 0 { put("-") }
+    m = n
+    when m < 0 { m = 0 - m }
+    digits = 1
+    p = 10
+    repeat until m < p or digits == 10 {
+        digits = digits + 1
+        p = p * 10
+    }
+    count k below digits {
+        q = m
+        count j below digits - 1 - k { q = q / 10 }
+        put_byte(as_byte(48 + rest(q, 10)))
+    }
+}
+
+// 1,228,800
+def put_commas(int n) {
+    groups = 1
+    p = 1000
+    repeat until n < p or groups == 4 {
+        groups = groups + 1
+        p = p * 1000
+    }
+    count g below groups {
+        q = n
+        count j below groups - 1 - g { q = q / 1000 }
+        q = rest(q, 1000)
+        when g > 0 {
+            put(",")
+            when q < 100 { put("0") }
+            when q < 10 { put("0") }
+        }
+        put_int(q)
+    }
+}
+
+def put_mem(int m) {
+    put("m")
+    put_int(m)
+}
+
+// a whole number after some text, and the end of the line
+def put_line_int(text t, int n) {
+    put(t)
+    put_int(n)
+    nl()
+}
+
+def put_word(int at, int long) { count k below long { put_byte(onnx.whole.(at + k)) } }
+def put_whys(int at, int long) { count k below long { put_byte(whys.(at + k)) } }
+
+// a word of the file with only letters and digits, and only the last 60: as Python's safe()
+def is_alnum(int c) -> bool { return (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c >= 128 }
+
+def put_safe(int at, int long) {
+    first = 0
+    when long > 60 { first = long - 60 }
+    count k below long - first {
+        b = onnx.whole.(at + first + k)
+        choose {
+            when is_alnum(as_int(b)) { put_byte(b) }
+            otherwise { put("_") }
+        }
+    }
+}
+
+def put_num(double x) {
+    shortest.write(x)
+    count k below count(shortest.said) { put_byte(shortest.said.k) }
+}
+
+def put_item(int i) { count k below item_long.i { put_byte(items.(item_at.i + k)) } }
+
+// a piece of text that is kept: item_begin, put, and item_end. Then it is last_item()
+def item_begin() {
+    item_was = target
+    item_from = count(items)
+    target = to_items
+}
+
+def item_end() {
+    add item_from to item_at
+    add count(items) - item_from to item_long
+    target = item_was
+}
+
+def last_item() -> int { return count(item_at) - 1 }
+
+def item_text(text t) {
+    item_begin()
+    put(t)
+    item_end()
+}
+
+def item_name(text t, int n) {
+    item_begin()
+    put(t)
+    put_int(n)
+    item_end()
+}
+
+def stop_with(text why) {
+    clear said
+    target = to_said
+    put(why)
+    put(": ")
+    node = onnx.nodes.nd
+    put_word(node.op, node.op_long)
+    put(" ")
+    put_word(node.name, node.name_long)
+    nl()
+    save said to "said.txt" otherwise { }
+    stop "this model cannot be made into a program: said.txt says why"
+}
+
+// ---------------------------------------------------------------- vals
+
+def size_of(int v) -> int {
+    out = 1
+    count k below vals.v.rank { out = out * dims.(vals.v.shape + k) }
+    return out
+}
+
+def dim(int v, int k) -> int { return dims.(vals.v.shape + k) }
+def num(int v, int k) -> double { return nums.(vals.v.at + k) }
+def known(int v) -> bool { return vals.v.known == 1 }
+def single(int v) -> bool { return vals.v.known == 1 and size_of(v) == 1 }
+def is_whole_kind(int kind) -> bool { return kind == k_int64 or kind == k_int32 }
+def is_float_kind(int kind) -> bool { return kind == k_float or kind == k_half or kind == k_double }
+
+def same_shape(int a, int b) -> bool {
+    out = vals.a.rank == vals.b.rank
+    count k below vals.a.rank { when out { out = dim(a, k) == dim(b, k) } }
+    return out
+}
+
+def product_of_tsh() -> int {
+    out = 1
+    in order tsh as d { out = out * d }
+    return out
+}
+
+def product_of(int v, int from, int to) -> int {
+    out = 1
+    count k below to - from { out = out * dim(v, from + k) }
+    return out
+}
+
+// a new val with the sizes in tsh, and the numbers in tnum if t_known. Then it is last_val()
+def make_val(int kind) {
+    at = count(nums)
+    with_numbers = 0
+    when t_known {
+        with_numbers = 1
+        in order tnum as d { add d to nums }
+    }
+    add val(count(tsh), count(dims), with_numbers, at, kind, 0, -1, 0) to vals
+    in order tsh as d { add d to dims }
+}
+
+def last_val() -> int { return count(vals) - 1 }
+
+def tsh_of(int v) {
+    clear tsh
+    count k below vals.v.rank { add dim(v, k) to tsh }
+}
+
+// whole numbers of a double: toward 0, down and up
+def toward_zero_d(double x) -> double {
+    out = x
+    big = as_double(1048576) * as_double(1048576) * as_double(4096)
+    when x < big and x > as_double(0) - big {
+        step = as_double(67108864)
+        h = as_double(as_int(x / step))
+        r = x - h * step
+        out = h * step + as_double(as_int(r))
+    }
+    return out
+}
+
+def floor_d(double x) -> double {
+    out = toward_zero_d(x)
+    when out > x { out = out - 1.0 }
+    return out
+}
+
+def ceil_d(double x) -> double {
+    out = toward_zero_d(x)
+    when out < x { out = out + 1.0 }
+    return out
+}
+
+def whole_of(double x) -> int { return as_int(toward_zero_d(x)) }
+
+def biggest_d() -> double {
+    out = as_double(34) / 10.0
+    count k below 38 { out = out * 10.0 }
+    return out
+}
+
+def axis_of(int a, int rank) -> int {
+    out = a
+    when a < 0 { out = a + rank }
+    return out
+}
+
+// ---------------------------------------------------------------- names: which val has which name in the file
+
+def hash_of(int at, int long) -> int {
+    h = 5381
+    count k below long { h = both_bits(h * 33 + as_int(onnx.whole.(at + k)), 16777215) }
+    return rest(h, 65536)
+}
+
+def slot_of(int at, int long) -> int {
+    s = hash_of(at, long)
+    found = -1
+    repeat until found >= 0 {
+        choose {
+            when slot_val.s == 0 { found = s }
+            when onnx.same_words(slot_at.s, slot_long.s, at, long) { found = s }
+            otherwise { s = rest(s + 1, 65536) }
+        }
+    }
+    return found
+}
+
+def name_val(int at, int long, int v) {
+    s = slot_of(at, long)
+    slot_val.s = v + 1
+    slot_at.s = at
+    slot_long.s = long
+}
+
+// -1 if nothing has that name yet
+def val_named(int at, int long) -> int { return slot_val.(slot_of(at, long)) - 1 }
+
+// ---------------------------------------------------------------- the file
+
+// a whole number of 64 bits, as protobuf writes it: the low 32 bits, and the high 32
+def varint_low(int at) -> int {
+    out = 0
+    k = 0
+    repeat until onnx.byte_at(at + k) < 128 or k > 9 {
+        when k < 5 { out = out + shifted(onnx.byte_at(at + k) - 128, 7 * k) }
+        k = k + 1
+    }
+    when k < 5 { out = out + shifted(onnx.byte_at(at + k), 7 * k) }
+    return out
+}
+
+def varint_high(int at) -> int {
+    out = 0
+    k = 0
+    repeat until onnx.byte_at(at + k) < 128 or k > 9 {
+        when k == 4 { out = out + shifted(onnx.byte_at(at + k) - 128, -4) }
+        when k > 4 { out = out + shifted(onnx.byte_at(at + k) - 128, 7 * k - 32) }
+        k = k + 1
+    }
+    when k == 4 { out = out + shifted(onnx.byte_at(at + k), -4) }
+    when k > 4 { out = out + shifted(onnx.byte_at(at + k), 7 * k - 32) }
+    return out
+}
+
+def as_whole(int low, int high) -> double {
+    out = as_double(high) * 4294967296.0 + as_double(low)
+    when low < 0 { out = out + 4294967296.0 }
+    return out
+}
+
+def varint_value(int at) -> double { return as_whole(varint_low(at), varint_high(at)) }
+
+def int_at(int at) -> int {
+    return onnx.byte_at(at) + onnx.byte_at(at + 1) * 256 + onnx.byte_at(at + 2) * 65536 + onnx.byte_at(at + 3) * 16777216
+}
+
+def float_at(int at) -> double { return as_double(from_bits(int_at(at))) }
+
+def half_at(int at) -> double {
+    h = onnx.byte_at(at) + onnx.byte_at(at + 1) * 256
+    e = both_bits(shifted(h, -10), 31)
+    m = both_bits(h, 1023)
+    out = as_double(m) / 16777216.0
+    when e == 31 { out = 0.0 }
+    when e > 0 and e < 31 {
+        out = as_double(m + 1024)
+        count k below e { out = out * 2.0 }
+        count k below 25 { out = out / 2.0 }
+    }
+    when shifted(h, -15) == 1 { out = as_double(0) - out }
+    return out
+}
+
+// the graph, and what goes in and out of it with their sizes: packages/onnx only keeps their names
+def find_graph() {
+    at = 0
+    to = count(onnx.whole)
+    repeat until at >= to {
+        when onnx.field_of(at) == 7 {
+            graph_from = onnx.inside(at)
+            graph_to = onnx.inside(at) + onnx.inside_long(at)
+        }
+        at = onnx.after_field(at)
+    }
+    at = graph_from
+    repeat until at >= graph_to {
+        f = onnx.field_of(at)
+        when f == 11 { read_io(onnx.inside(at), onnx.inside(at) + onnx.inside_long(at), true) }
+        when f == 12 { read_io(onnx.inside(at), onnx.inside(at) + onnx.inside_long(at), false) }
+        at = onnx.after_field(at)
+    }
+}
+
+// the sizes of a TensorShapeProto, into in_dims
+def read_dims(int from, int to) -> int {
+    rank = 0
+    j_at = from
+    repeat until j_at >= to {
+        when onnx.field_of(j_at) == 1 { rank = rank + 1 }
+        j_at = onnx.after_field(j_at)
+    }
+    return rank
+}
+
+def dim_in(int from, int to) -> int {
+    d = 0
+    q_at = from
+    repeat until q_at >= to {
+        when onnx.field_of(q_at) == 1 { d = onnx.value_at(q_at) }
+        q_at = onnx.after_field(q_at)
+    }
+    return d
+}
+
+def read_io(int from, int to, bool is_in) {
+    name = 0
+    name_long = 0
+    rank = 0
+    at = from
+    repeat until at >= to {
+        f = onnx.field_of(at)
+        when f == 1 {
+            name = onnx.inside(at)
+            name_long = onnx.inside_long(at)
+        }
+        when f == 2 and is_in {                                     // TypeProto
+            h_at = onnx.inside(at)
+            h_to = h_at + onnx.inside_long(at)
+            repeat until h_at >= h_to {
+                when onnx.field_of(h_at) == 1 {                     // a tensor
+                    i_at = onnx.inside(h_at)
+                    i_to = i_at + onnx.inside_long(h_at)
+                    repeat until i_at >= i_to {
+                        when onnx.field_of(i_at) == 2 {             // its sizes
+                            j_at = onnx.inside(i_at)
+                            j_to = j_at + onnx.inside_long(i_at)
+                            repeat until j_at >= j_to {
+                                when onnx.field_of(j_at) == 1 {
+                                    add dim_in(onnx.inside(j_at), onnx.inside(j_at) + onnx.inside_long(j_at)) to in_dims
+                                    rank = rank + 1
+                                }
+                                j_at = onnx.after_field(j_at)
+                            }
+                        }
+                        i_at = onnx.after_field(i_at)
+                    }
+                }
+                h_at = onnx.after_field(h_at)
+            }
+        }
+        at = onnx.after_field(at)
+    }
+    choose {
+        when is_in {
+            add name to in_at
+            add name_long to in_long
+            add rank to in_rank
+            add -1 to in_val
+        }
+        otherwise {
+            add name to out_at
+            add name_long to out_long
+        }
+    }
+}
+
+// the numbers of a table of the file, into tnum
+def numbers_of(int w) {
+    clear tnum
+    t = onnx.weights.w
+    choose {
+        when t.data >= 0 {
+            choose {
+                when t.kind == k_float { count k below t.data_long / 4 { add float_at(t.data + 4 * k) to tnum } }
+                when t.kind == k_int64 { count k below t.data_long / 8 { add as_whole(int_at(t.data + 8 * k), int_at(t.data + 8 * k + 4)) to tnum } }
+                when t.kind == k_int32 { count k below t.data_long / 4 { add as_double(int_at(t.data + 4 * k)) to tnum } }
+                when t.kind == k_bool or t.kind == k_byte { count k below t.data_long { add as_double(onnx.byte_at(t.data + k)) to tnum } }
+                when t.kind == k_half { count k below t.data_long / 2 { add half_at(t.data + 2 * k) to tnum } }
+                otherwise { stop_with("numbers of a kind that is not known yet, like double") }
+            }
+        }
+        when is_float_kind(t.kind) { count k below t.list_long / 4 { add float_at(t.list + 4 * k) to tnum } }
+        otherwise {
+            at = t.list
+            repeat until at >= t.list + t.list_long {
+                add varint_value(at) to tnum
+                at = onnx.after_number(at)
+            }
+        }
+    }
+}
+
+// a table of the file as a val: a big one stays in the file, a small one is read here
+def table_val(int w) {
+    t = onnx.weights.w
+    clear tsh
+    count k below t.size_count { add onnx.sizes.(t.sizes + k) to tsh }
+    choose {
+        when t.kind == k_float and t.data >= 0 and product_of_tsh() > small {
+            t_known = false
+            make_val(k_float)
+            v = last_val()
+            vals.v.weight = t.data
+        }
+        otherwise {
+            numbers_of(w)
+            t_known = true
+            make_val(t.kind)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- settings of a step
+
+def setting_of(text name) -> int {
+    out = -1
+    node = onnx.nodes.nd
+    count k below node.setting_count {
+        s = onnx.settings.(node.settings + k)
+        when s.name_long == count(name) { when part(onnx.whole, s.name, s.name_long) == name { out = node.settings + k } }
+    }
+    return out
+}
+
+def has_setting(text name) -> bool { return setting_of(name) >= 0 }
+
+def int_setting(text name, int otherwise_this) -> int {
+    s = setting_of(name)
+    out = otherwise_this
+    when s >= 0 { out = onnx.settings.s.whole }
+    return out
+}
+
+def double_setting(text name, double otherwise_this) -> double {
+    s = setting_of(name)
+    out = otherwise_this
+    when s >= 0 { out = as_double(onnx.settings.s.number) }
+    return out
+}
+
+// is the text of this setting `want`? When it is not there or empty, the default is asked
+def text_is(text name, text default, text want) -> bool {
+    s = setting_of(name)
+    out = default == want
+    when s >= 0 {
+        when onnx.settings.s.list_long > 0 {
+            out = false
+            when onnx.settings.s.list_long == count(want) { out = part(onnx.whole, onnx.settings.s.list, onnx.settings.s.list_long) == want }
+        }
+    }
+    return out
+}
+
+// is it there, and not empty and not the default?
+def text_is_not(text name, text default) -> bool {
+    s = setting_of(name)
+    out = false
+    when s >= 0 {
+        when onnx.settings.s.list_long > 0 {
+            out = true
+            when onnx.settings.s.list_long == count(default) { out = not (part(onnx.whole, onnx.settings.s.list, onnx.settings.s.list_long) == default) }
+        }
+    }
+    return out
+}
+
+// the wholes of a setting into ints. None there: none
+def ints_setting(text name) {
+    clear ints
+    s = setting_of(name)
+    when s >= 0 {
+        at = onnx.settings.s.list
+        to = at + onnx.settings.s.list_long
+        choose {
+            when onnx.settings.s.is_packed == 1 {
+                repeat until at >= to {
+                    add whole_of(varint_value(at)) to ints
+                    at = onnx.after_number(at)
+                }
+            }
+            otherwise {
+                repeat until at >= to {
+                    add whole_of(varint_value(onnx.after_number(at))) to ints
+                    at = onnx.after_field(at)
+                }
+            }
+        }
+    }
+}
+
+def floats_setting(text name) {
+    clear dubs
+    s = setting_of(name)
+    when s >= 0 {
+        at = onnx.settings.s.list
+        to = at + onnx.settings.s.list_long
+        choose {
+            when onnx.settings.s.is_packed == 1 { count k below onnx.settings.s.list_long / 4 { add float_at(at + 4 * k) to dubs } }
+            otherwise {
+                repeat until at >= to {
+                    add float_at(onnx.after_number(at)) to dubs
+                    at = onnx.after_field(at)
+                }
+            }
+        }
+    }
+}
+
+def table_setting(text name) -> int {
+    s = setting_of(name)
+    out = -1
+    when s >= 0 { out = onnx.settings.s.table }
+    return out
+}
+
+def op_is(text name) -> bool { return onnx.is_op(onnx.nodes.nd, name) }
+
+def x_of(int k) -> int {
+    out = -1
+    when k < count(xs) { out = xs.k }
+    return out
+}
+
+// the numbers of an input that has to be known here, as ints
+def ints_of(int v) {
+    clear ints
+    when v >= 0 {
+        when not known(v) { stop_with("a size that is only known when the program runs") }
+        count k below size_of(v) { add whole_of(num(v, k)) to ints }
+    }
+}
+
+def ints_has(int a) -> bool {
+    out = false
+    in order ints as it { when it == a { out = true } }
+    return out
+}
+
+// ---------------------------------------------------------------- the start
+
+def is_line(int at, int long, text t) -> bool {
+    out = false
+    when long == count(t) { out = part(wishes, at, long) == t }
+    return out
+}
+
+def starts_line(int at, int long, text t) -> bool {
+    out = false
+    when long > count(t) { out = part(wishes, at, count(t)) == t }
+    return out
+}
+
+def read_wishes() {
+    load wishes from "wishes.txt" otherwise { }
+    at = 0
+    repeat until at >= count(wishes) {
+        e = at
+        repeat until e >= count(wishes) or wishes.e == newline { e = e + 1 }
+        long = e - at
+        when is_line(at, long, "time") { timed = true }
+        when is_line(at, long, "gpu") { on_gpu = true }
+        when is_line(at, long, "dump") { dump = true }
+        when starts_line(at, long, "as ") { as_part = true }
+        when starts_line(at, long, "file ") {
+            file_at = count(whys)
+            count k below long - 5 { add wishes.(at + 5 + k) to whys }
+            file_long = long - 5
+        }
+        at = e + 1
+    }
+    when as_part { timed = false }
+    when file_long == 0 {
+        file_at = count(whys)
+        add "model.onnx" to whys
+        file_long = 10
+    }
+}
+
+def start() {
+    read_wishes()
+    onnx.open("model.onnx")
+    find_graph()
+    make()
+    write_program()
+    save_out()
+}
+
+def save_out() {
+    choose {
+        when as_part { save said to "made.plexi" otherwise { stop "cannot write made.plexi" } }
+        otherwise { save final to "made.plexi" otherwise { stop "cannot write made.plexi" } }
+    }
+    // floats behind each other, as they are, without what `save` writes in front of a room of floats
+    clear said
+    in order folded as f {
+        bits = as_bits(f)
+        count k below 4 { add as_byte(both_bits(shifted(bits, -8 * k), 255)) to said }
+    }
+    save said to "folded.f32" otherwise { stop "cannot write folded.f32" }
+    target = to_said
+    clear said
+    put_int(count(onnx.nodes))
+    put(" steps in the model, ")
+    put_int(steps_made)
+    put(" in the program, ")
+    put_int(count(mems))
+    put(" memories with ")
+    total = 0
+    in order mems as it { total = total + it.size }
+    put_commas(total)
+    put(" floats, ")
+    put_commas(count(folded))
+    line(" numbers worked out here")
+    save said to "said.txt" otherwise { stop "cannot write said.txt" }
+}
+
+def make() {
+    // which tables are settings of steps, and which belong to the graph
+    in order onnx.settings as s { when s.table >= 0 { is_setting.(s.table) = true } }
+    in order onnx.weights as it at w {
+        when not is_setting.w {
+            table_val(w)
+            name_val(it.name, it.name_long, last_val())
+        }
+    }
+    dims_at = 0
+    count i below count(in_at) {
+        when val_named(in_at.i, in_long.i) < 0 { take_in(i, dims_at) }
+        dims_at = dims_at + in_rank.i
+    }
+    in order onnx.nodes as it at k { do_step(k) }
+    // what comes out is saved, and with --as it gets its name
+    count i below count(out_at) {
+        v = val_named(out_at.i, out_long.i)
+        when v < 0 { stop "something comes out of the model that is never made" }
+        memory_of(v)
+        m = vals.v.mem
+        target = to_saves
+        put("save ")
+        put_mem(m)
+        put(" to ")
+        put_quote()
+        put_word(out_at.i, out_long.i)
+        put(".out")
+        put_quote()
+        put(" otherwise { stop ")
+        put_quote()
+        put("cannot write ")
+        put_word(out_at.i, out_long.i)
+        put(".out")
+        put_quote()
+        line(" }")
+        when as_part and renamed_long.m == 0 { rename(m, out_at.i, out_long.i, "out") }
+    }
+    count k below count(dumped) { add dumped.k to saves }
+    when as_part {
+        count i below count(in_at) {
+            v = in_val.i
+            when v >= 0 {
+                m = vals.v.mem
+                when renamed_long.m == 0 { rename(m, in_at.i, in_long.i, "in") }
+            }
+        }
+    }
+}
+
+def take_in(int i, int dims_at) {
+    clear tsh
+    count k below in_rank.i {
+        d = in_dims.(dims_at + k)
+        when d <= 0 { stop "the size of something that goes in is not known. Only models with sizes that are known work" }
+        add d to tsh
+    }
+    t_known = false
+    make_val(k_float)
+    v = last_val()
+    // in: NAME, 1 x 3 x 640 x 640
+    why_at = count(whys)
+    target = to_whys
+    put("in: ")
+    put_word(in_at.i, in_long.i)
+    put(", ")
+    count k below in_rank.i {
+        when k > 0 { put(" x ") }
+        put_int(in_dims.(dims_at + k))
+    }
+    new_memory(size_of(v), why_at, count(whys) - why_at)
+    vals.v.mem = names_made
+    when not as_part {
+        target = to_loads
+        put("load ")
+        put_mem(vals.v.mem)
+        put(" from ")
+        put_quote()
+        put_word(in_at.i, in_long.i)
+        put(".f32")
+        put_quote()
+        put(" after 0 otherwise { stop ")
+        put_quote()
+        put_word(in_at.i, in_long.i)
+        put(".f32 is not there")
+        put_quote()
+        line(" }")
+    }
+    name_val(in_at.i, in_long.i, v)
+    in_val.i = v
+}
+
+// a new memory of the program, and why it is there: whys from `at`, so long
+def new_memory(int size, int at, int long) {
+    names_made = names_made + 1
+    s = size
+    when s < 1 { s = 1 }
+    add memo(s, at, long) to mems
+}
+
+def new_memory_why(int size, text why) {
+    at = count(whys)
+    add why to whys
+    new_memory(size, at, count(whys) - at)
+}
+
+// a val as a memory of the program: tables of the model are read from its file, what was worked out here from folded.f32
+def memory_of(int v) {
+    when vals.v.mem == 0 {
+        was = target
+        choose {
+            when vals.v.weight >= 0 {
+                new_memory_why(size_of(v), "")
+                vals.v.mem = names_made
+                target = to_loads
+                put("load ")
+                put_mem(vals.v.mem)
+                put(" from ")
+                put_quote()
+                put("model.onnx")
+                put_quote()
+                put(" after ")
+                put_int(vals.v.weight)
+                put(" otherwise { stop ")
+                put_quote()
+                put("model.onnx is not there")
+                put_quote()
+                line(" }")
+            }
+            when known(v) {
+                new_memory_why(size_of(v), "worked out")
+                vals.v.mem = names_made
+                first = count(folded)
+                count k below size_of(v) { add as_float(num(v, k)) to folded }
+                target = to_funcs
+                put("def fill_")
+                put_mem(vals.v.mem)
+                put("() { each ")
+                put_mem(vals.v.mem)
+                line(" as x at n {")
+                put_line_int("    k = n + ", first)
+                line("    x = folded.k")
+                line("} }")
+                target = to_loads
+                put("fill_")
+                put_mem(vals.v.mem)
+                line("()")
+            }
+            otherwise { stop "a table without numbers" }
+        }
+        target = was
+    }
+}
+
+// a weight of K rows and N columns, as N rows of K: turned once, when the program begins
+def turned(int b) {
+    when vals.b.turned == 0 {
+        was = target
+        kk = dim(b, 0)
+        nn = dim(b, 1)
+        memory_of(b)
+        src = vals.b.mem
+        new_memory_why(size_of(b), "turned around")
+        t = names_made
+        vals.b.turned = t
+        target = to_funcs
+        put("def turn_")
+        put_mem(t)
+        put("() { each ")
+        put_mem(t)
+        line(" as x at n {")
+        put("    at = rest(n, ")
+        put_int(kk)
+        put(") * ")
+        put_int(nn)
+        put_line_int(" + n / ", kk)
+        put("    x = ")
+        put_mem(src)
+        line(".at")
+        line("} }")
+        target = to_loads
+        put("turn_")
+        put_mem(t)
+        line("()")
+        target = was
+    }
+}
+
+// ---------------------------------------------------------------- what a memory is called in a file of a bigger program
+
+def rename(int m, int at, int long, text why) {
+    renamed_at.m = count(whys)
+    first = 0
+    when long > 60 { first = long - 60 }
+    count k below long - first {
+        c = as_int(onnx.whole.(at + first + k))
+        choose {
+            when c >= 65 and c <= 90 { add as_byte(c + 32) to whys }
+            when is_alnum(c) { add as_byte(c) to whys }
+            otherwise { add "_" to whys }
+        }
+    }
+    made = count(whys) - renamed_at.m
+    fits = made > 0
+    when fits { fits = fits_as_name(renamed_at.m, made) }
+    when not fits {
+        add "_" to whys
+        add why to whys
+    }
+    renamed_long.m = count(whys) - renamed_at.m
+}
+
+def is_digit(int at) -> bool { return as_int(whys.at) >= 48 and as_int(whys.at) <= 57 }
+
+// a name that is no word of Plexi, no memory like m12, and no variable of a step: as Python's plexi_name
+def fits_as_name(int at, int long) -> bool {
+    out = not is_digit(at)
+    when is_word(at, long) or is_local(at, long) { out = false }
+    first = as_int(whys.at)
+    when first == 109 and long > 1 {                                        // m and digits
+        digits = true
+        count k below long - 1 { when not is_digit(at + 1 + k) { digits = false } }
+        when digits { out = false }
+    }
+    when is_digit(at + long - 1) {
+        when first == 99 or first == 98 { out = false }
+        when long >= 3 { when part(whys, at, 3) == "at_" { out = false } }
+    }
+    return out
+}
+
+def word_is(int at, int long, text t) -> bool {
+    out = false
+    when long == count(t) { out = part(whys, at, long) == t }
+    return out
+}
+
+def is_word(int at, int long) -> bool {
+    return word_is(at, long, "and") or word_is(at, long, "or") or word_is(at, long, "not") or word_is(at, long, "where") or
+        word_is(at, long, "when") or word_is(at, long, "otherwise") or word_is(at, long, "return") or word_is(at, long, "layout") or
+        word_is(at, long, "memory") or word_is(at, long, "def") or word_is(at, long, "constant") or word_is(at, long, "choose") or
+        word_is(at, long, "true") or word_is(at, long, "false") or word_is(at, long, "int") or word_is(at, long, "float") or
+        word_is(at, long, "bool") or word_is(at, long, "byte") or word_is(at, long, "short") or word_is(at, long, "ushort") or
+        word_is(at, long, "text") or word_is(at, long, "vec3") or word_is(at, long, "vec4") or word_is(at, long, "mat4") or
+        word_is(at, long, "double") or word_is(at, long, "folded") or word_is(at, long, "numbers") or word_is(at, long, "page")
+}
+
+// the names of variables in the steps, so memory cannot have them
+def is_local(int at, int long) -> bool {
+    out = false
+    when long == 1 {
+        c = as_int(whys.at)
+        // x n a b c d k j i r v w p q g
+        out = c == 120 or c == 110 or c == 97 or c == 98 or c == 99 or c == 100 or c == 107 or c == 106 or c == 105 or c == 114 or
+            c == 118 or c == 119 or c == 112 or c == 113 or c == 103
+    }
+    when long > 1 {
+        out = word_is(at, long, "at") or word_is(at, long, "pa") or word_is(at, long, "pb") or word_is(at, long, "total") or
+            word_is(at, long, "cv") or word_is(at, long, "ox") or word_is(at, long, "oy") or word_is(at, long, "co") or
+            word_is(at, long, "bn") or word_is(at, long, "first") or word_is(at, long, "plane") or word_is(at, long, "pw") or
+            word_is(at, long, "ky") or word_is(at, long, "kx") or word_is(at, long, "iy") or word_is(at, long, "ix") or
+            word_is(at, long, "pi") or word_is(at, long, "best") or word_is(at, long, "sum_here") or word_is(at, long, "wi") or
+            word_is(at, long, "g1") or word_is(at, long, "gx") or word_is(at, long, "gy") or word_is(at, long, "px") or
+            word_is(at, long, "py") or word_is(at, long, "x0") or word_is(at, long, "y0") or word_is(at, long, "wx") or
+            word_is(at, long, "wy") or word_is(at, long, "dy") or word_is(at, long, "dx") or word_is(at, long, "yy") or
+            word_is(at, long, "xx") or word_is(at, long, "fx_here") or word_is(at, long, "fy_here") or word_is(at, long, "ch") or
+            word_is(at, long, "got") or word_is(at, long, "put") or word_is(at, long, "best_v") or word_is(at, long, "first_at") or
+            word_is(at, long, "round") or word_is(at, long, "begins") or word_is(at, long, "given")
+    }
+    return out
+}
+
+// ---------------------------------------------------------------- a step of the model
+
+def do_step(int k) {
+    nd = k
+    node = onnx.nodes.k
+    clear xs
+    count i below node.input_count {
+        w = onnx.words.(node.inputs + i)
+        v = -1
+        when w.long > 0 {
+            v = val_named(w.at, w.long)
+            when v < 0 { stop_with("something is used before it is made") }
+        }
+        add v to xs
+    }
+    choose {
+        when op_is("Constant") { constant_step() }
+        when op_is("Shape") { shape_step() }
+        when op_is("ConstantOfShape") { constant_of_shape() }
+        otherwise { ordinary_step(k) }
+    }
+}
+
+def name_out(int i, int v) {
+    w = onnx.words.(onnx.nodes.nd.outputs + i)
+    name_val(w.at, w.long, v)
+}
+
+def constant_step() {
+    clear tsh
+    clear tnum
+    t_known = true
+    choose {
+        when has_setting("value") { table_val(table_setting("value")) }
+        when has_setting("value_float") {
+            add double_setting("value_float", 0.0) to tnum
+            make_val(k_float)
+        }
+        when has_setting("value_int") {
+            add as_double(int_setting("value_int", 0)) to tnum
+            make_val(k_int64)
+        }
+        when has_setting("value_ints") {
+            ints_setting("value_ints")
+            in order ints as it { add as_double(it) to tnum }
+            add count(ints) to tsh
+            make_val(k_int64)
+        }
+        when has_setting("value_floats") {
+            floats_setting("value_floats")
+            in order dubs as it { add it to tnum }
+            add count(dubs) to tsh
+            make_val(k_float)
+        }
+        otherwise { stop_with("a Constant that is not known yet") }
+    }
+    name_out(0, last_val())
+}
+
+def shape_step() {
+    x = xs.0
+    rank = vals.x.rank
+    a = int_setting("start", 0)
+    b = int_setting("end", rank)
+    // as Python's x.shape[a:b]
+    when a < 0 { a = a + rank }
+    when b < 0 { b = b + rank }
+    when a < 0 { a = 0 }
+    when b < 0 { b = 0 }
+    when b > rank { b = rank }
+    when a > rank { a = rank }
+    clear tnum
+    count k below b - a { add as_double(dim(x, a + k)) to tnum }
+    clear tsh
+    add count(tnum) to tsh
+    t_known = true
+    make_val(k_int64)
+    name_out(0, last_val())
+}
+
+def constant_of_shape() {
+    t = table_setting("value")
+    fill = as_double(0)
+    kind = k_float
+    when t >= 0 {
+        numbers_of(t)
+        fill = tnum.0
+        kind = onnx.weights.t.kind
+    }
+    ints_of(xs.0)
+    clear tsh
+    in order ints as it { add it to tsh }
+    clear tnum
+    count k below product_of_tsh() { add fill to tnum }
+    t_known = true
+    make_val(kind)
+    name_out(0, last_val())
+}
+
+def ordinary_step(int k) {
+    sizes()
+    clear outs
+    at = 0
+    in order orank as r {
+        clear tsh
+        count j below r { add osh.(at + j) to tsh }
+        at = at + r
+        t_known = false
+        make_val(k_float)
+        add last_val() to outs
+    }
+    all_known = true
+    in order xs as x { when x >= 0 { when not known(x) { all_known = false } } }
+    folded_ok = false
+    when all_known { fold() }
+    when not folded_ok {
+        names_out = onnx.nodes.nd.output_count
+        count i below count(outs) { when i < names_out { name_out(i, outs.i) } }
+        emit(k)
+        when dump {
+            count i below count(outs) {
+                when i < names_out {
+                    v = outs.i
+                    when vals.v.mem > 0 {
+                        w = onnx.words.(onnx.nodes.nd.outputs + i)
+                        target = to_dumped
+                        put("save ")
+                        put_mem(vals.v.mem)
+                        put(" to ")
+                        put_quote()
+                        put("dump/")
+                        put_int(k)
+                        put("_")
+                        put_safe(w.at, w.long)
+                        put(".out")
+                        put_quote()
+                        line(" otherwise { }")
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- sizes
+
+def add_out_tsh() {
+    add count(tsh) to orank
+    in order tsh as d { add d to osh }
+}
+
+def push_shape(int v) {
+    add vals.v.rank to branks
+    count k below vals.v.rank { add dim(v, k) to bshapes }
+}
+
+// the sizes in bshapes, made to fit together, into tsh
+def broadcast() {
+    rank = 0
+    in order branks as r { when r > rank { rank = r } }
+    clear tsh
+    count k below rank {
+        big = 1
+        at = 0
+        in order branks as r {
+            j = k - rank + r
+            when j >= 0 { when bshapes.(at + j) > big { big = bshapes.(at + j) } }
+            at = at + r
+        }
+        at = 0
+        in order branks as r {
+            j = k - rank + r
+            when j >= 0 { when bshapes.(at + j) != 1 and bshapes.(at + j) != big { stop_with("these sizes do not fit together") } }
+            at = at + r
+        }
+        add big to tsh
+    }
+}
+
+def broadcast_xs() {
+    clear bshapes
+    clear branks
+    in order xs as x { push_shape(x) }
+    broadcast()
+}
+
+def is_same_size_op() -> bool {
+    return op_is("Relu") or op_is("Sigmoid") or op_is("Sqrt") or op_is("Erf") or op_is("Exp") or op_is("Sin") or op_is("Cos") or
+        op_is("Not") or op_is("Neg") or op_is("Abs") or op_is("Log") or op_is("Tanh") or op_is("Cast") or op_is("Identity") or
+        op_is("Floor") or op_is("Ceil") or op_is("Reciprocal") or op_is("Softmax") or op_is("LayerNormalization") or op_is("Clip")
+}
+
+def is_broadcast_op() -> bool {
+    return op_is("Add") or op_is("Sub") or op_is("Mul") or op_is("Div") or op_is("Pow") or op_is("Equal") or op_is("Greater") or
+        op_is("Less") or op_is("And") or op_is("Or") or op_is("Where") or op_is("Max") or op_is("Min") or op_is("GreaterOrEqual") or
+        op_is("LessOrEqual") or op_is("Mod")
+}
+
+def is_compare_op() -> bool {
+    return op_is("Equal") or op_is("Greater") or op_is("Less") or op_is("And") or op_is("Or") or op_is("GreaterOrEqual") or op_is("LessOrEqual")
+}
+
+def is_move_op() -> bool {
+    return op_is("Transpose") or op_is("Slice") or op_is("Concat") or op_is("Gather") or op_is("Expand") or op_is("Tile") or op_is("Split")
+}
+
+def is_unary_op() -> bool {
+    return op_is("Relu") or op_is("Sigmoid") or op_is("Sqrt") or op_is("Erf") or op_is("Exp") or op_is("Sin") or op_is("Cos") or
+        op_is("Neg") or op_is("Abs") or op_is("Log") or op_is("Reciprocal") or op_is("Floor") or op_is("Not") or op_is("Tanh")
+}
+
+def is_binary_op() -> bool {
+    return op_is("Add") or op_is("Sub") or op_is("Mul") or op_is("Div") or op_is("Max") or op_is("Min") or op_is("Pow") or
+        op_is("Equal") or op_is("Greater") or op_is("Less") or op_is("And") or op_is("Or") or op_is("GreaterOrEqual") or op_is("LessOrEqual")
+}
+
+def is_reduce_op() -> bool { return op_is("ReduceSum") or op_is("ReduceMax") or op_is("ReduceMin") or op_is("ReduceMean") }
+
+// the sizes of what comes out of a step, into osh and orank
+def sizes() {
+    clear osh
+    clear orank
+    x = x_of(0)
+    rank = 0
+    when x >= 0 { rank = vals.x.rank }
+    choose {
+        when is_same_size_op() {
+            tsh_of(x)
+            add_out_tsh()
+        }
+        when is_broadcast_op() {
+            broadcast_xs()
+            add_out_tsh()
+        }
+        when op_is("Reshape") { sizes_reshape(x) }
+        when op_is("Squeeze") {
+            choose {
+                when count(xs) > 1 { ints_of(xs.1) }
+                otherwise { ints_setting("axes") }
+            }
+            count i below count(ints) { ints.i = axis_of(ints.i, rank) }
+            when count(ints) == 0 { count d below rank { when dim(x, d) == 1 { add d to ints } } }
+            clear tsh
+            count d below rank { when not ints_has(d) { add dim(x, d) to tsh } }
+            add_out_tsh()
+        }
+        when op_is("Unsqueeze") {
+            choose {
+                when count(xs) > 1 { ints_of(xs.1) }
+                otherwise { ints_setting("axes") }
+            }
+            out_rank = rank + count(ints)
+            count i below count(ints) { ints.i = axis_of(ints.i, out_rank) }
+            clear tsh
+            j = 0
+            count d below out_rank {
+                choose {
+                    when ints_has(d) { add 1 to tsh }
+                    otherwise {
+                        add dim(x, j) to tsh
+                        j = j + 1
+                    }
+                }
+            }
+            add_out_tsh()
+        }
+        when op_is("Flatten") {
+            a = axis_of(int_setting("axis", 1), rank)
+            clear tsh
+            add product_of(x, 0, a) to tsh
+            add product_of(x, a, rank) to tsh
+            add_out_tsh()
+        }
+        when op_is("Transpose") {
+            perm_of(rank)
+            clear tsh
+            in order ints as p { add dim(x, p) to tsh }
+            add_out_tsh()
+        }
+        when op_is("Slice") {
+            slice_of()
+            clear tsh
+            count d below rank { add sl_size.d to tsh }
+            add_out_tsh()
+        }
+        when op_is("Concat") {
+            a = axis_of(int_setting("axis", 0), rank)
+            tsh_of(x)
+            total = 0
+            in order xs as y { total = total + dim(y, a) }
+            tsh.a = total
+            add_out_tsh()
+        }
+        when op_is("Gather") {
+            a = axis_of(int_setting("axis", 0), rank)
+            idx = xs.1
+            clear tsh
+            count d below a { add dim(x, d) to tsh }
+            count d below vals.idx.rank { add dim(idx, d) to tsh }
+            count d below rank - a - 1 { add dim(x, a + 1 + d) to tsh }
+            add_out_tsh()
+        }
+        when op_is("GatherElements") {
+            tsh_of(xs.1)
+            add_out_tsh()
+        }
+        when op_is("Expand") {
+            clear bshapes
+            clear branks
+            push_shape(x)
+            ints_of(xs.1)
+            add count(ints) to branks
+            in order ints as it { add it to bshapes }
+            broadcast()
+            add_out_tsh()
+        }
+        when op_is("Tile") {
+            ints_of(xs.1)
+            clear tsh
+            count d below rank { when d < count(ints) { add dim(x, d) * ints.d to tsh } }
+            add_out_tsh()
+        }
+        when op_is("Split") { sizes_split(x, rank) }
+        when op_is("Range") {
+            clear tsh
+            add range_long() to tsh
+            add_out_tsh()
+        }
+        when op_is("MatMul") { sizes_matmul(x) }
+        when op_is("Gemm") {
+            b = xs.1
+            m = dim(x, 0)
+            when int_setting("transA", 0) != 0 { m = dim(x, 1) }
+            nn = dim(b, 1)
+            when int_setting("transB", 0) != 0 { nn = dim(b, 0) }
+            clear tsh
+            add m to tsh
+            add nn to tsh
+            add_out_tsh()
+        }
+        when op_is("Conv") { sizes_conv(x) }
+        when is_reduce_op() {
+            reduce_axes(x)
+            keep = int_setting("keepdims", 1)
+            clear tsh
+            count d below rank {
+                choose {
+                    when ints_has(d) { when keep != 0 { add 1 to tsh } }
+                    otherwise { add dim(x, d) to tsh }
+                }
+            }
+            add_out_tsh()
+        }
+        when op_is("TopK") {
+            a = axis_of(int_setting("axis", -1), rank)
+            tsh_of(x)
+            ints_of(xs.1)
+            tsh.a = ints.0
+            add_out_tsh()
+            add_out_tsh()
+        }
+        when op_is("GridSample") {
+            g = xs.1
+            clear tsh
+            add dim(x, 0) to tsh
+            add dim(x, 1) to tsh
+            add dim(g, 1) to tsh
+            add dim(g, 2) to tsh
+            add_out_tsh()
+        }
+        when op_is("Pad") {
+            pads_of()
+            clear tsh
+            count d below rank { add dim(x, d) + ints.d + ints.(d + rank) to tsh }
+            add_out_tsh()
+        }
+        when op_is("MaxPool") { sizes_maxpool(x) }
+        when op_is("Resize") {
+            clear tsh
+            choose {
+                when resize_has_sizes() {
+                    ints_of(xs.3)
+                    in order ints as it { add it to tsh }
+                }
+                otherwise {
+                    sc = xs.2
+                    count d below rank { when d < size_of(sc) { add whole_of(floor_d(as_double(dim(x, d)) * num(sc, d))) to tsh } }
+                }
+            }
+            add_out_tsh()
+        }
+        otherwise { stop_with("a step that is not known yet") }
+    }
+}
+
+def resize_has_sizes() -> bool {
+    out = false
+    when count(xs) > 3 {
+        s = xs.3
+        when s >= 0 { when known(s) and size_of(s) > 0 { out = true } }
+    }
+    return out
+}
+
+// the axes of Transpose into ints
+def perm_of(int rank) {
+    ints_setting("perm")
+    when count(ints) == 0 { count d below rank { add rank - 1 - d to ints } }
+}
+
+def pads_of() {
+    choose {
+        when count(xs) > 1 { ints_of(xs.1) }
+        otherwise { ints_setting("pads") }
+    }
+}
+
+def reduce_axes(int x) {
+    rank = vals.x.rank
+    choose {
+        when x_of(1) >= 0 { ints_of(xs.1) }
+        otherwise { ints_setting("axes") }
+    }
+    count i below count(ints) { ints.i = axis_of(ints.i, rank) }
+    when count(ints) == 0 { count d below rank { add d to ints } }
+}
+
+def sizes_reshape(int x) {
+    ints_of(xs.1)
+    allow_zero = int_setting("allowzero", 0)
+    clear tsh
+    count k below count(ints) {
+        d = ints.k
+        when d == 0 and allow_zero == 0 { d = dim(x, k) }
+        add d to tsh
+    }
+    gone = -1
+    rest_of = 1
+    count k below count(tsh) {
+        choose {
+            when tsh.k == -1 { when gone < 0 { gone = k } }
+            otherwise { rest_of = rest_of * tsh.k }
+        }
+    }
+    when gone >= 0 { tsh.gone = size_of(x) / rest_of }
+    add_out_tsh()
+}
+
+def sizes_split(int x, int rank) {
+    a = axis_of(int_setting("axis", 0), rank)
+    choose {
+        when x_of(1) >= 0 { ints_of(xs.1) }
+        otherwise { ints_setting("split") }
+    }
+    when count(ints) == 0 {
+        parts = int_setting("num_outputs", 0)
+        count k below parts { add dim(x, a) / parts to ints }
+    }
+    count p below count(ints) {
+        tsh_of(x)
+        tsh.a = ints.p
+        add_out_tsh()
+    }
+}
+
+def range_long() -> int {
+    a = num(xs.0, 0)
+    b = num(xs.1, 0)
+    d = num(xs.2, 0)
+    out = whole_of(ceil_d((b - a) / d))
+    when out < 0 { out = 0 }
+    return out
+}
+
+def sizes_matmul(int a) {
+    b = xs.1
+    ra = vals.a.rank
+    rb = vals.b.rank
+    clear tsh
+    choose {
+        when rb == 1 { count d below ra - 1 { add dim(a, d) to tsh } }
+        when ra == 1 {
+            count d below rb - 2 { add dim(b, d) to tsh }
+            add dim(b, rb - 1) to tsh
+        }
+        otherwise {
+            clear bshapes
+            clear branks
+            add ra - 2 to branks
+            count d below ra - 2 { add dim(a, d) to bshapes }
+            add rb - 2 to branks
+            count d below rb - 2 { add dim(b, d) to bshapes }
+            broadcast()
+            add dim(a, ra - 2) to tsh
+            add dim(b, rb - 1) to tsh
+        }
+    }
+    add_out_tsh()
+}
+
+// kernel, strides, dilations and pads of a Conv or a MaxPool: into co, co2, cs and ints
+def window_of(int w, bool from_weight) {
+    ints_setting("kernel_shape")
+    clear co
+    in order ints as it { add it to co }
+    when count(co) == 0 and from_weight { count d below vals.w.rank - 2 { add dim(w, 2 + d) to co } }
+    sides = count(co)
+    ints_setting("strides")
+    clear co2
+    in order ints as it { add it to co2 }
+    when count(co2) == 0 { count d below sides { add 1 to co2 } }
+    ints_setting("dilations")
+    clear cs
+    in order ints as it { add it to cs }
+    when count(cs) == 0 { count d below sides { add 1 to cs } }
+    ints_setting("pads")
+    when count(ints) == 0 { count d below 2 * sides { add 0 to ints } }
+}
+
+def sizes_conv(int x) {
+    w = xs.1
+    window_of(w, true)
+    when text_is_not("auto_pad", "NOTSET") { stop_with("Conv with auto_pad is not known yet") }
+    sides = count(co)
+    clear tsh
+    add dim(x, 0) to tsh
+    add dim(w, 0) to tsh
+    count d below sides { add (dim(x, 2 + d) + ints.d + ints.(d + sides) - cs.d * (co.d - 1) - 1) / co2.d + 1 to tsh }
+    add_out_tsh()
+}
+
+def sizes_maxpool(int x) {
+    window_of(x, false)
+    sides = count(co)
+    ceil_mode = int_setting("ceil_mode", 0)
+    clear tsh
+    add dim(x, 0) to tsh
+    add dim(x, 1) to tsh
+    count d below sides {
+        span = dim(x, 2 + d) + ints.d + ints.(d + sides) - cs.d * (co.d - 1) - 1
+        o = span / co2.d
+        when ceil_mode != 0 { o = 0 - (0 - span) / co2.d }
+        add o + 1 to tsh
+    }
+    add_out_tsh()
+}
+
+// what a Slice takes, for each size of what goes in: where it begins, how big its steps are, and how many
+def slice_of() {
+    x = xs.0
+    rank = vals.x.rank
+    starts = xs.1
+    ends = xs.2
+    clear sl_start
+    clear sl_step
+    clear sl_size
+    count d below rank {
+        add 0 to sl_start
+        add 1 to sl_step
+        add dim(x, d) to sl_size
+    }
+    count i below size_of(starts) {
+        a = i
+        when x_of(3) >= 0 { a = axis_of(whole_of(num(xs.3, i)), rank) }
+        st = 1
+        when x_of(4) >= 0 { st = whole_of(num(xs.4, i)) }
+        dd = as_double(dim(x, a))
+        b = toward_zero_d(num(starts, i))
+        e = toward_zero_d(num(ends, i))
+        when b < 0.0 { b = b + dd }
+        when e < 0.0 { e = e + dd }
+        n = 0
+        bi = 0
+        choose {
+            when st > 0 {
+                when b < 0.0 { b = 0.0 }
+                when b > dd { b = dd }
+                when e < 0.0 { e = 0.0 }
+                when e > dd { e = dd }
+                bi = as_int(b)
+                n = (as_int(e) - bi + st - 1) / st
+            }
+            otherwise {
+                when b < -1.0 { b = -1.0 }
+                when b > dd - 1.0 { b = dd - 1.0 }
+                when e < -1.0 { e = -1.0 }
+                when e > dd - 1.0 { e = dd - 1.0 }
+                bi = as_int(b)
+                n = (bi - as_int(e) - st - 1) / (0 - st)
+            }
+        }
+        when n < 0 { n = 0 }
+        sl_start.a = bi
+        sl_step.a = st
+        sl_size.a = n
+    }
+}
+
+// ---------------------------------------------------------------- worked out here
+
+// coordinates of place n in val v, into co
+def index_of(int n, int v) {
+    clear co
+    r = vals.v.rank
+    count d below r { add 0 to co }
+    m = n
+    count j below r {
+        d = r - 1 - j
+        co.d = rest(m, dim(v, d))
+        m = m / dim(v, d)
+    }
+}
+
+def index_of_tsh(int n) {
+    clear co
+    r = count(tsh)
+    count d below r { add 0 to co }
+    m = n
+    count j below r {
+        d = r - 1 - j
+        co.d = rest(m, tsh.d)
+        m = m / tsh.d
+    }
+}
+
+// the place of coordinates co (there are `rank` of them) in val v, that may be smaller: broadcast
+def from_index_co(int v, int rank) -> int {
+    at = 0
+    step = 1
+    r = vals.v.rank
+    count j below r {
+        k = r - 1 - j
+        when dim(v, k) != 1 { at = at + co.(k - r + rank) * step }
+        step = step * dim(v, k)
+    }
+    return at
+}
+
+def from_index_co2(int v) -> int {
+    at = 0
+    step = 1
+    r = vals.v.rank
+    count j below r {
+        k = r - 1 - j
+        when dim(v, k) != 1 { at = at + co2.k * step }
+        step = step * dim(v, k)
+    }
+    return at
+}
+
+def pick(int v, int at) -> double { return nums.(vals.v.at + at) }
+
+def is_true(double a) -> bool { return a != 0.0 }
+
+def bool_d(bool b) -> double {
+    out = as_double(0)
+    when b { out = 1.0 }
+    return out
+}
+
+def binary_of(double a, double b, bool is_int) -> double {
+    out = as_double(0)
+    choose {
+        when op_is("Add") { out = a + b }
+        when op_is("Sub") { out = a - b }
+        when op_is("Mul") { out = a * b }
+        when op_is("Div") {
+            out = a / b
+            when is_int { out = toward_zero_d(a / b) }
+        }
+        when op_is("Pow") {
+            out = as_double(1)
+            count k below as_int(b) { out = out * a }
+        }
+        when op_is("Equal") { out = bool_d(a == b) }
+        when op_is("Greater") { out = bool_d(a > b) }
+        when op_is("Less") { out = bool_d(a < b) }
+        when op_is("And") { out = bool_d(is_true(a) and is_true(b)) }
+        when op_is("Or") { out = bool_d(is_true(a) or is_true(b)) }
+        when op_is("Max") {
+            out = a
+            when b > a { out = b }
+        }
+        when op_is("Min") {
+            out = a
+            when b < a { out = b }
+        }
+        when op_is("GreaterOrEqual") { out = bool_d(a >= b) }
+        when op_is("LessOrEqual") { out = bool_d(a <= b) }
+        otherwise { out = a - floor_d(a / b) * b }
+    }
+    return out
+}
+
+def unary_of(double a) -> double {
+    out = a
+    choose {
+        when op_is("Not") { out = bool_d(not is_true(a)) }
+        when op_is("Sqrt") { out = root(a) }
+        when op_is("Neg") { out = as_double(0) - a }
+        when op_is("Abs") { when a < 0.0 { out = as_double(0) - a } }
+        when op_is("Floor") { out = floor_d(a) }
+        when op_is("Ceil") { out = ceil_d(a) }
+        when op_is("Reciprocal") { out = 1.0 / a }
+        when op_is("Relu") { when 0.0 > a { out = 0.0 } }
+        otherwise { }
+    }
+    return out
+}
+
+def needs_more_maths() -> bool {
+    return op_is("Sin") or op_is("Cos") or op_is("Exp") or op_is("Log") or op_is("Sigmoid") or op_is("Erf") or op_is("Tanh")
+}
+
+def whole_powers() -> bool {
+    out = true
+    when op_is("Pow") {
+        b = xs.1
+        count k below size_of(b) {
+            p = pick(b, k)
+            when not (toward_zero_d(p) == p and p >= 0.0 and p < 64.0) { out = false }
+        }
+    }
+    return out
+}
+
+// the step worked out here, when all that goes in is known. folded_ok says if it knew how
+def fold() {
+    x = x_of(0)
+    choose {
+        when op_is("Identity") { fold_copy(x, vals.x.kind) }
+        when op_is("Cast") {
+            to = int_setting("to", 0)
+            tsh_of(x)
+            clear tnum
+            count k below size_of(x) {
+                a = pick(x, k)
+                choose {
+                    when is_whole_kind(to) { add toward_zero_d(a) to tnum }
+                    when to == k_bool { add bool_d(is_true(a)) to tnum }
+                    otherwise { add a to tnum }
+                }
+            }
+            kind = k_float
+            when is_whole_kind(to) or to == k_bool { kind = to }
+            fold_done(kind)
+        }
+        when is_broadcast_op() and not op_is("Where") {
+            when not whole_powers() { stop_with("this Pow cannot be worked out here yet: Plexi has no power of a double") }
+            is_int = is_whole_kind(vals.x.kind)
+            broadcast_xs()
+            clear tnum
+            b = xs.1
+            rank = count(tsh)
+            count n below product_of_tsh() {
+                index_of_tsh(n)
+                add binary_of(pick(x, from_index_co(x, rank)), pick(b, from_index_co(b, rank)), is_int) to tnum
+            }
+            kind = vals.x.kind
+            when is_compare_op() { kind = k_bool }
+            fold_done(kind)
+        }
+        when op_is("Where") {
+            broadcast_xs()
+            clear tnum
+            a = xs.1
+            b = xs.2
+            rank = count(tsh)
+            count n below product_of_tsh() {
+                index_of_tsh(n)
+                choose {
+                    when is_true(pick(x, from_index_co(x, rank))) { add pick(a, from_index_co(a, rank)) to tnum }
+                    otherwise { add pick(b, from_index_co(b, rank)) to tnum }
+                }
+            }
+            fold_done(vals.a.kind)
+        }
+        when is_same_size_op() and not op_is("Softmax") and not op_is("LayerNormalization") and not op_is("Clip") {
+            when needs_more_maths() { stop_with("this cannot be worked out here yet: Plexi has no sine, exp, log or erf of a double") }
+            tsh_of(x)
+            clear tnum
+            count k below size_of(x) { add unary_of(pick(x, k)) to tnum }
+            kind = vals.x.kind
+            when op_is("Not") { kind = k_bool }
+            fold_done(kind)
+        }
+        when op_is("Reshape") or op_is("Squeeze") or op_is("Unsqueeze") or op_is("Flatten") {
+            tsh_of(outs.0)
+            clear tnum
+            count k below size_of(x) { add pick(x, k) to tnum }
+            fold_done(vals.x.kind)
+        }
+        when op_is("Range") {
+            a = num(xs.0, 0)
+            d = num(xs.2, 0)
+            clear tsh
+            clear tnum
+            long = range_long()
+            add long to tsh
+            count k below long { add a + as_double(k) * d to tnum }
+            fold_done(vals.x.kind)
+        }
+        when is_move_op() { fold_moves(x) }
+        when op_is("GatherElements") { stop_with("a GatherElements of what is known here is not known yet") }
+        otherwise { }
+    }
+}
+
+def fold_copy(int x, int kind) {
+    tsh_of(x)
+    clear tnum
+    count k below size_of(x) { add pick(x, k) to tnum }
+    fold_done(kind)
+}
+
+// a val that was worked out: what comes out of the step
+def fold_done(int kind) {
+    t_known = true
+    make_val(kind)
+    when onnx.nodes.nd.output_count > 0 { name_out(0, last_val()) }
+    folded_ok = true
+}
+
+// steps that only move numbers: for each number that comes out, which one goes in
+def fold_moves(int x) {
+    kind = vals.x.kind
+    rank = vals.x.rank
+    when op_is("Transpose") { perm_of(rank) }
+    when op_is("Slice") { slice_of() }
+    names_out = onnx.nodes.nd.output_count
+    count k below count(outs) {
+        o = outs.k
+        clear tnum
+        count n below size_of(o) {
+            index_of(n, o)
+            source_of(x, k, o)
+        }
+        tsh_of(o)
+        t_known = true
+        make_val(kind)
+        when k < names_out { name_out(k, last_val()) }
+    }
+    folded_ok = true
+}
+
+// the number at coordinates co of output k, added to tnum
+def source_of(int x, int k, int o) {
+    rank = vals.x.rank
+    clear co2
+    count d below rank { add 0 to co2 }
+    choose {
+        when op_is("Transpose") {
+            count d below rank { co2.(ints.d) = co.d }
+            add pick(x, from_index_co2(x)) to tnum
+        }
+        when op_is("Slice") {
+            count d below rank { co2.d = sl_start.d + co.d * sl_step.d }
+            add pick(x, from_index_co2(x)) to tnum
+        }
+        when op_is("Concat") { concat_source(o) }
+        when op_is("Gather") { gather_source(x) }
+        when op_is("Expand") { add pick(x, from_index_co(x, vals.o.rank)) to tnum }
+        when op_is("Tile") {
+            count d below rank { co2.d = rest(co.d, dim(x, d)) }
+            add pick(x, from_index_co2(x)) to tnum
+        }
+        otherwise {
+            a = axis_of(int_setting("axis", 0), rank)
+            before = 0
+            count j below k { before = before + dim(outs.j, a) }
+            count d below rank { co2.d = co.d }
+            co2.a = co.a + before
+            add pick(x, from_index_co2(x)) to tnum
+        }
+    }
+}
+
+def concat_source(int o) {
+    rank = vals.o.rank
+    a = axis_of(int_setting("axis", 0), rank)
+    at = co.a
+    found = false
+    count i below count(xs) {
+        y = xs.i
+        when not found {
+            choose {
+                when at < dim(y, a) {
+                    count d below rank { co2.d = co.d }
+                    co2.a = at
+                    add pick(y, from_index_co2(y)) to tnum
+                    found = true
+                }
+                otherwise { at = at - dim(y, a) }
+            }
+        }
+    }
+}
+
+def gather_source(int x) {
+    rank = vals.x.rank
+    a = axis_of(int_setting("axis", 0), rank)
+    idx = xs.1
+    r = vals.idx.rank
+    at = 0
+    step = 1
+    count j below r {
+        k = r - 1 - j
+        when dim(idx, k) != 1 { at = at + co.(a + k) * step }
+        step = step * dim(idx, k)
+    }
+    which = whole_of(pick(idx, at))
+    when which < 0 { which = which + dim(x, a) }
+    count d below a { co2.d = co.d }
+    co2.a = which
+    count d below rank - a - 1 { co2.(a + 1 + d) = co.(a + r + d) }
+    add pick(x, from_index_co2(x)) to tnum
+}
+
+// ---------------------------------------------------------------- a step as Plexi
+
+def emit_why() {
+    node = onnx.nodes.nd
+    at = count(whys)
+    target = to_whys
+    put_word(node.op, node.op_long)
+    put(" ")
+    put_word(node.name, node.name_long)
+    long = count(whys) - at
+    when long > 80 { long = 80 }
+    in order outs as o {
+        new_memory(size_of(o), at, long)
+        vals.o.mem = names_made
+    }
+}
+
+def emit(int k) {
+    o = outs.0
+    x = x_of(0)
+    clear code
+    clear items
+    clear item_at
+    clear item_long
+    form = by_op
+    choose {
+        when op_is("Reshape") or op_is("Squeeze") or op_is("Unsqueeze") or op_is("Flatten") or op_is("Identity") or op_is("Cast") {
+            to = int_setting("to", k_float)
+            choose {
+                when not op_is("Cast") or is_float_kind(to) or not is_float_kind(vals.x.kind) {
+                    memory_of(x)                                    // the same numbers, other sizes: no copy
+                    vals.o.mem = vals.x.mem
+                    vals.o.kind = vals.x.kind
+                    when op_is("Cast") { vals.o.kind = to }
+                }
+                otherwise {
+                    // a float that becomes a whole number, or a bool
+                    new_memory_why(size_of(o), "Cast")
+                    vals.o.mem = names_made
+                    form = to_whole
+                    when to == k_bool { form = to_bool }
+                    clear ew
+                    add x to ew
+                    elementwise(o)
+                    vals.o.kind = to
+                    finish_step(k)
+                }
+            }
+        }
+        otherwise {
+            emit_why()
+            choose {
+                when op_is("GatherElements") { emit_gather_elements() }
+                when op_is("Where") {
+                    form = is_picked
+                    clear ew
+                    in order xs as it { add it to ew }
+                    elementwise(o)
+                }
+                when op_is("Clip") { emit_clip() }
+                when op_is("MatMul") { emit_matmul() }
+                when op_is("Gemm") { emit_gemm() }
+                when op_is("Conv") { emit_conv() }
+                when op_is("LayerNormalization") { emit_layer_norm() }
+                when op_is("Softmax") { emit_softmax() }
+                when op_is("ReduceSum") { emit_reduce(0) }
+                when op_is("ReduceMean") { emit_reduce(1) }
+                when op_is("ReduceMax") { emit_reduce(2) }
+                when op_is("TopK") { emit_topk() }
+                when op_is("Pad") { emit_pad() }
+                when op_is("MaxPool") { emit_maxpool() }
+                when op_is("Resize") { emit_resize() }
+                when op_is("GridSample") { emit_grid_sample() }
+                when is_unary_op() or is_binary_op() {
+                    clear ew
+                    in order xs as it { add it to ew }
+                    elementwise(o)
+                }
+                when is_move_op() { moved() }
+                otherwise { stop_with("a step that is not known yet") }
+            }
+            finish_step(k)
+        }
+    }
+}
+
+// the lines of `code`, without those that make a name nobody looks at, as the function of the step
+def finish_step(int k) {
+    clear lines_at
+    clear lines_long
+    clear lines_on
+    at = 0
+    repeat until at >= count(code) {
+        e = at
+        repeat until code.e == newline { e = e + 1 }
+        add at to lines_at
+        add e - at to lines_long
+        add true to lines_on
+        at = e + 1
+    }
+    // each `each` by itself
+    from = 0
+    lines = count(lines_at)
+    repeat until from >= lines {
+        to = from + 1
+        repeat until to >= lines or starts_each(to) { to = to + 1 }
+        unused_gone(from, to)
+        from = to
+    }
+    was = target
+    target = to_funcs
+    put("def step_")
+    put_int(k)
+    line("() {")
+    count j below lines {
+        when lines_on.j {
+            count b below lines_long.j { put_byte(code.(lines_at.j + b)) }
+            nl()
+        }
+    }
+    line("}")
+    target = to_calls
+    put("step_")
+    put_int(k)
+    line("()")
+    target = was
+    steps_made = steps_made + 1
+}
+
+def starts_each(int j) -> bool {
+    out = false
+    when lines_long.j >= 5 { out = part(code, lines_at.j, 5) == "each " }
+    return out
+}
+
+def is_low_letter(int c) -> bool { return c >= 97 and c <= 122 }
+def is_name_letter(int c) -> bool { return (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c == 95 }
+def is_word_letter(int c) -> bool { return (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 95 }
+def is_space(int c) -> bool { return c == 32 or c == 9 or c == 13 or c == 11 or c == 12 }
+
+// a line like `    name = ...`: where the name begins, -1 if it is no such line. Python's re.match(r"\s+([a-z][a-z0-9_]*) = ")
+def name_begins(int j) -> int {
+    at = lines_at.j
+    e = at + lines_long.j
+    k = at
+    repeat until k >= e or not is_space(as_int(code.k)) { k = k + 1 }
+    out = -1
+    when k > at and k < e {
+        when is_low_letter(as_int(code.k)) {
+            b = k
+            repeat until k >= e or not is_name_letter(as_int(code.k)) { k = k + 1 }
+            when k + 3 <= e { when part(code, k, 3) == " = " { out = b } }
+        }
+    }
+    return out
+}
+
+def name_ends(int b) -> int {
+    k = b
+    repeat until not is_name_letter(as_int(code.k)) { k = k + 1 }
+    return k
+}
+
+// is the name at b, so long, a whole word somewhere in line j? Python's re.search(rf"\b{name}\b")
+def is_in_line(int b, int long, int j) -> bool {
+    out = false
+    at = lines_at.j
+    e = at + lines_long.j
+    count i below lines_long.j - long + 1 {
+        p = at + i
+        when not out {
+            when part(code, p, long) == part(code, b, long) {
+                before_ok = p == at
+                when not before_ok { before_ok = not is_word_letter(as_int(code.(p - 1))) }
+                after_ok = p + long == e
+                when not after_ok { after_ok = not is_word_letter(as_int(code.(p + long))) }
+                when before_ok and after_ok { out = true }
+            }
+        }
+    }
+    return out
+}
+
+def unused_gone(int from, int to) {
+    gone = true
+    repeat until not gone {
+        gone = false
+        count j below to - from {
+            l = from + j
+            when lines_on.l {
+                b = name_begins(l)
+                when b >= 0 {
+                    long = name_ends(b) - b
+                    when not (long == 1 and code.b == as_byte(120)) {
+                        used = false
+                        count i below to - from {
+                            m = from + i
+                            when m != l and lines_on.m and not used { when is_in_line(b, long, m) { used = true } }
+                        }
+                        when not used {
+                            lines_on.l = false
+                            gone = true
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- pieces of steps
+
+def each_line(int o) {
+    put("each ")
+    put_mem(vals.o.mem)
+    line(" as x at n {")
+}
+
+// what comes before a rest of n: n, or the one before
+def put_rest_name(text first_name, text prefix, int j, int d) {
+    choose {
+        when j == 0 { put(first_name) }
+        otherwise {
+            put(prefix)
+            put_int(d + 1)
+        }
+    }
+}
+
+// lines that split n into one variable for each size in cs, and their names into nm: c0, c1...
+def coords() {
+    clear nm
+    r = count(cs)
+    count d below r { add 0 to nm }
+    count j below r {
+        d = r - 1 - j
+        item_name("c", d)
+        nm.d = last_item()
+        put("    c")
+        put_int(d)
+        put(" = ")
+        choose {
+            when d == 0 {
+                put_rest_name("n", "cr", j, d)
+                nl()
+            }
+            otherwise {
+                put("rest(")
+                put_rest_name("n", "cr", j, d)
+                put(", ")
+                put_int(cs.d)
+                line(")")
+                put("    cr")
+                put_int(d)
+                put(" = ")
+                put_rest_name("n", "cr", j, d)
+                put_line_int(" / ", cs.d)
+            }
+        }
+    }
+}
+
+def cs_of(int v) {
+    clear cs
+    count d below vals.v.rank { add dim(v, d) to cs }
+}
+
+// lines that put the number of x at the coordinates nm (in the sizes of o) into the variable `var`
+def read_into(int x, int o, int var) {
+    choose {
+        when single(x) {
+            put("    ")
+            put_item(var)
+            put(" = ")
+            put_num(num(x, 0))
+            nl()
+        }
+        otherwise {
+            memory_of(x)
+            m = vals.x.mem
+            choose {
+                when same_shape(x, o) {
+                    put("    ")
+                    put_item(var)
+                    put(" = ")
+                    put_mem(m)
+                    line(".n")
+                }
+                otherwise {
+                    put("    at_")
+                    put_item(var)
+                    put(" = ")
+                    rank = vals.o.rank
+                    xr = vals.x.rank
+                    step = 1
+                    first = true
+                    count j below xr {
+                        d = xr - 1 - j
+                        when dim(x, d) != 1 {
+                            when not first { put(" + ") }
+                            first = false
+                            put_item(nm.(d - xr + rank))
+                            when step != 1 {
+                                put(" * ")
+                                put_int(step)
+                            }
+                        }
+                        step = step * dim(x, d)
+                    }
+                    when first { put("0") }
+                    nl()
+                    put("    ")
+                    put_item(var)
+                    put(" = ")
+                    put_mem(m)
+                    put(".at_")
+                    put_item(var)
+                    nl()
+                }
+            }
+        }
+    }
+}
+
+// var = x at the coordinates ci, one for each of its sizes. Inside a `when`, 4 spaces more
+def at_coords(int x, int var, text indent) {
+    choose {
+        when single(x) {
+            put(indent)
+            put_item(var)
+            put(" = ")
+            put_num(num(x, 0))
+            nl()
+        }
+        otherwise {
+            memory_of(x)
+            put(indent)
+            put("at_")
+            put_item(var)
+            put(" = ")
+            xr = vals.x.rank
+            step = 1
+            first = true
+            count j below xr {
+                d = xr - 1 - j
+                when dim(x, d) != 1 {
+                    when not first { put(" + ") }
+                    first = false
+                    put("(")
+                    put_item(ci.d)
+                    put(")")
+                    when step != 1 {
+                        put(" * ")
+                        put_int(step)
+                    }
+                }
+                step = step * dim(x, d)
+            }
+            when first { put("0") }
+            nl()
+            put(indent)
+            put_item(var)
+            put(" = ")
+            put_mem(vals.x.mem)
+            put(".at_")
+            put_item(var)
+            nl()
+        }
+    }
+}
+
+def ci_names() {
+    clear ci
+    in order nm as it { add it to ci }
+}
+
+def put_form() {
+    choose {
+        when form == to_bool { put("is_not_zero(a)") }
+        when form == to_whole { put("toward_zero(a)") }
+        when form == is_picked { put("picked(a, b, c)") }
+        when form == clipped {
+            put("most_of(least_of(a, ")
+            put_num(clip_high)
+            put("), ")
+            put_num(clip_low)
+            put(")")
+        }
+        when op_is("Relu") { put("most_of(a, 0.0)") }
+        when op_is("Sigmoid") { put("sigmoid(a)") }
+        when op_is("Sqrt") { put("root(a)") }
+        when op_is("Erf") { put("erf(a)") }
+        when op_is("Exp") { put("grown(a)") }
+        when op_is("Sin") { put("sine(a)") }
+        when op_is("Cos") { put("cosine(a)") }
+        when op_is("Neg") { put("0 - a") }
+        when op_is("Abs") { put("most_of(a, 0 - a)") }
+        when op_is("Log") { put("numbers.log(a)") }
+        when op_is("Reciprocal") { put("1 / a") }
+        when op_is("Floor") { put("whole_down(a)") }
+        when op_is("Not") { put("1 - a") }
+        when op_is("Tanh") { put("2 * sigmoid(2 * a) - 1") }
+        when op_is("Add") { put("a + b") }
+        when op_is("Sub") { put("a - b") }
+        when op_is("Mul") { put("a * b") }
+        when op_is("Div") { put("a / b") }
+        when op_is("Max") { put("most_of(a, b)") }
+        when op_is("Min") { put("least_of(a, b)") }
+        when op_is("Pow") { put("numbers.power(a, b)") }
+        when op_is("Equal") { put("same_as(a, b)") }
+        when op_is("Greater") { put("above(a, b)") }
+        when op_is("Less") { put("above(b, a)") }
+        when op_is("And") { put("a * b") }
+        when op_is("Or") { put("most_of(a, b)") }
+        when op_is("GreaterOrEqual") { put("1 - above(b, a)") }
+        otherwise { put("1 - above(a, b)") }
+    }
+}
+
+// x = a form of a, b and c: the vals in ew
+def elementwise(int o) {
+    target = to_code
+    needs = false
+    in order ew as x {
+        when not same_shape(x, o) { when not known(x) or size_of(x) > 1 { needs = true } }
+    }
+    each_line(o)
+    clear nm
+    when needs {
+        cs_of(o)
+        coords()
+    }
+    count i below count(ew) {
+        choose {
+            when i == 0 { item_text("a") }
+            when i == 1 { item_text("b") }
+            when i == 2 { item_text("c") }
+            otherwise { item_text("d") }
+        }
+        read_into(ew.i, o, last_item())
+    }
+    put("    x = ")
+    put_form()
+    nl()
+    line("}")
+}
+
+def emit_clip() {
+    target = to_code
+    clip_low = as_double(0) - biggest_d()
+    clip_high = biggest_d()
+    when has_setting("min") { clip_low = double_setting("min", 0.0) }
+    when has_setting("max") { clip_high = double_setting("max", 0.0) }
+    when x_of(1) >= 0 { clip_low = num(xs.1, 0) }
+    when x_of(2) >= 0 { clip_high = num(xs.2, 0) }
+    form = clipped
+    clear ew
+    add xs.0 to ew
+    elementwise(outs.0)
+}
+
+// each number that comes out is one that went in: the place it comes from, worked out from its coordinates
+def moved() {
+    target = to_code
+    x = xs.0
+    rank = vals.x.rank
+    count k below count(outs) {
+        o = outs.k
+        each_line(o)
+        cs_of(o)
+        coords()
+        item_text("a")
+        var_a = last_item()
+        choose {
+            when op_is("Transpose") {
+                perm_of(rank)
+                clear ci
+                count d below rank { add 0 to ci }
+                count d below rank { ci.(ints.d) = nm.d }
+                at_coords(x, var_a, "    ")
+            }
+            when op_is("Slice") {
+                slice_of()
+                clear ci
+                count d below rank {
+                    st = sl_step.d
+                    item_begin()
+                    when sl_start.d != 0 {
+                        put_int(sl_start.d)
+                        put(" + ")
+                    }
+                    when st < 0 { put("0 - ") }
+                    put_item(nm.d)
+                    when st != 1 {
+                        put(" * ")
+                        when st > 0 { put_int(st) }
+                        when st < 0 { put_int(0 - st) }
+                    }
+                    item_end()
+                    add last_item() to ci
+                }
+                at_coords(x, var_a, "    ")
+            }
+            when op_is("Split") {
+                a = axis_of(int_setting("axis", 0), rank)
+                before = 0
+                count j below k { before = before + dim(outs.j, a) }
+                ci_names()
+                when before != 0 {
+                    item_begin()
+                    put_item(nm.a)
+                    put(" + ")
+                    put_int(before)
+                    item_end()
+                    ci.a = last_item()
+                }
+                at_coords(x, var_a, "    ")
+            }
+            when op_is("Expand") { read_into(x, o, var_a) }
+            when op_is("Tile") {
+                clear ci
+                count d below rank {
+                    item_begin()
+                    put("rest(")
+                    put_item(nm.d)
+                    put(", ")
+                    put_int(dim(x, d))
+                    put(")")
+                    item_end()
+                    add last_item() to ci
+                }
+                at_coords(x, var_a, "    ")
+            }
+            when op_is("Concat") {
+                a = axis_of(int_setting("axis", 0), vals.o.rank)
+                line("    a = 0.0")
+                first = 0
+                count i below count(xs) {
+                    y = xs.i
+                    ci_names()
+                    when first != 0 {
+                        item_begin()
+                        put_item(nm.a)
+                        put(" - ")
+                        put_int(first)
+                        item_end()
+                        ci.a = last_item()
+                    }
+                    put("    when ")
+                    put_item(nm.a)
+                    put(" >= ")
+                    put_int(first)
+                    put(" and ")
+                    put_item(nm.a)
+                    put(" < ")
+                    put_int(first + dim(y, a))
+                    line(" {")
+                    item_name("p", i)
+                    at_coords(y, last_item(), "        ")
+                    put_line_int("        a = p", i)
+                    line("    }")
+                    first = first + dim(y, a)
+                }
+            }
+            otherwise { moved_gather(x, o, var_a) }
+        }
+        line("    x = a")
+        line("}")
+    }
+}
+
+def moved_gather(int x, int o, int var_a) {
+    a = axis_of(int_setting("axis", 0), vals.x.rank)
+    idx = xs.1
+    r = vals.idx.rank
+    after = vals.o.rank - a - r
+    choose {
+        when single(idx) {
+            which = whole_of(num(idx, 0))
+            when which < 0 { which = which + dim(x, a) }
+            clear ci
+            count d below a { add nm.d to ci }
+            item_name("", which)
+            add last_item() to ci
+            count d below after { add nm.(a + r + d) to ci }
+            at_coords(x, var_a, "    ")
+        }
+        otherwise {
+            clear ci
+            count d below r { add nm.(a + d) to ci }
+            item_text("w")
+            at_coords(idx, last_item(), "    ")
+            line("    wi = as_int(w)")
+            put("    when wi < 0 { wi = wi + ")
+            put_int(dim(x, a))
+            line(" }")
+            clear ci
+            count d below a { add nm.d to ci }
+            item_text("wi")
+            add last_item() to ci
+            count d below after { add nm.(a + r + d) to ci }
+            at_coords(x, var_a, "    ")
+        }
+    }
+}
+
+def emit_gather_elements() {
+    target = to_code
+    x = xs.0
+    idx = xs.1
+    o = outs.0
+    a = axis_of(int_setting("axis", 0), vals.x.rank)
+    each_line(o)
+    cs_of(o)
+    coords()
+    item_text("w")
+    read_into(idx, o, last_item())
+    line("    wi = as_int(w)")
+    put("    when wi < 0 { wi = wi + ")
+    put_int(dim(x, a))
+    line(" }")
+    ci_names()
+    item_text("wi")
+    ci.a = last_item()
+    item_text("a")
+    at_coords(x, last_item(), "    ")
+    line("    x = a")
+    line("}")
+}
+
+def emit_matmul() {
+    target = to_code
+    a = xs.0
+    b = xs.1
+    o = outs.0
+    ra = vals.a.rank
+    rb = vals.b.rank
+    when ra < 2 or rb < 2 { stop_with("MatMul of a list is not known yet") }
+    mm = dim(a, ra - 2)
+    kk = dim(a, ra - 1)
+    nn = dim(b, rb - 1)
+    batch = vals.o.rank - 2
+    memory_of(a)
+    memory_of(b)
+    bm = vals.b.mem
+    is_turned = vals.b.weight >= 0 and rb == 2
+    when is_turned {
+        turned(b)
+        bm = vals.b.turned
+    }
+    each_line(o)
+    put("    j = rest(n, ")
+    put_int(nn)
+    line(")")
+    put("    i = rest(n / ")
+    put_int(nn)
+    put(", ")
+    put_int(mm)
+    line(")")
+    choose {
+        when batch > 0 {
+            put_line_int("    r = n / ", nn * mm)
+            count j below batch {
+                d = batch - 1 - j
+                put("    b")
+                put_int(d)
+                put(" = ")
+                choose {
+                    when d == 0 {
+                        put_rest_name("r", "br", j, d)
+                        nl()
+                    }
+                    otherwise {
+                        put("rest(")
+                        put_rest_name("r", "br", j, d)
+                        put(", ")
+                        put_int(dim(o, d))
+                        line(")")
+                        put("    br")
+                        put_int(d)
+                        put(" = ")
+                        put_rest_name("r", "br", j, d)
+                        put_line_int(" / ", dim(o, d))
+                    }
+                }
+            }
+            put("    pa = ")
+            batch_at(a, ra - 2, batch, mm * kk)
+            put_line_int(" + i * ", kk)
+            choose {
+                when is_turned { put_line_int("    pb = j * ", kk) }
+                otherwise {
+                    put("    pb = ")
+                    batch_at(b, rb - 2, batch, kk * nn)
+                    line(" + j")
+                }
+            }
+        }
+        otherwise {
+            put_line_int("    pa = i * ", kk)
+            choose {
+                when is_turned { put_line_int("    pb = j * ", kk) }
+                otherwise { line("    pb = j") }
+            }
+        }
+    }
+    line("    total = 0.0")
+    put("    count k below ")
+    put_int(kk)
+    line(" {")
+    put("        total = total + ")
+    put_mem(vals.a.mem)
+    put(".pa * ")
+    put_mem(bm)
+    line(".pb")
+    line("        pa = pa + 1")
+    step_b = nn
+    when is_turned { step_b = 1 }
+    put_line_int("        pb = pb + ", step_b)
+    line("    }")
+    line("    x = total")
+    line("}")
+}
+
+// the place of the batch: names b0, b1... of `rank`, in the first `sides` sizes of v
+def batch_at(int v, int sides, int rank, int inner) {
+    step = inner
+    first = true
+    count j below sides {
+        d = sides - 1 - j
+        when dim(v, d) != 1 {
+            when not first { put(" + ") }
+            first = false
+            put("b")
+            put_int(d - sides + rank)
+            put(" * ")
+            put_int(step)
+        }
+        step = step * dim(v, d)
+    }
+    when first { put("0") }
+}
+
+def emit_gemm() {
+    target = to_code
+    a = xs.0
+    b = xs.1
+    c = x_of(2)
+    o = outs.0
+    ta = int_setting("transA", 0)
+    tb = int_setting("transB", 0)
+    alpha = double_setting("alpha", 1.0)
+    beta = double_setting("beta", 1.0)
+    mm = dim(o, 0)
+    nn = dim(o, 1)
+    kk = dim(a, 1)
+    when ta != 0 { kk = dim(a, 0) }
+    memory_of(a)
+    memory_of(b)
+    each_line(o)
+    put("    j = rest(n, ")
+    put_int(nn)
+    line(")")
+    put_line_int("    i = n / ", nn)
+    choose {
+        when ta != 0 { line("    pa = i") }
+        otherwise { put_line_int("    pa = i * ", kk) }
+    }
+    choose {
+        when tb != 0 { put_line_int("    pb = j * ", kk) }
+        otherwise { line("    pb = j") }
+    }
+    line("    total = 0.0")
+    put("    count k below ")
+    put_int(kk)
+    line(" {")
+    put("        total = total + ")
+    put_mem(vals.a.mem)
+    put(".pa * ")
+    put_mem(vals.b.mem)
+    line(".pb")
+    step_a = 1
+    when ta != 0 { step_a = mm }
+    put_line_int("        pa = pa + ", step_a)
+    step_b = nn
+    when tb != 0 { step_b = 1 }
+    put_line_int("        pb = pb + ", step_b)
+    line("    }")
+    when c >= 0 {
+        clear nm
+        item_text("i")
+        add last_item() to nm
+        item_text("j")
+        add last_item() to nm
+        item_text("cv")
+        read_into(c, o, last_item())
+    }
+    put("    x = total")
+    when alpha != 1.0 {
+        put(" * ")
+        put_num(alpha)
+    }
+    when c >= 0 {
+        put(" + cv")
+        when beta != 1.0 {
+            put(" * ")
+            put_num(beta)
+        }
+    }
+    nl()
+    line("}")
+}
+
+def emit_conv() {
+    target = to_code
+    x = xs.0
+    w = xs.1
+    bias = x_of(2)
+    o = outs.0
+    when vals.x.rank != 4 { stop_with("only Conv of pictures (2 sizes) is known yet") }
+    g = int_setting("group", 1)
+    kh = dim(w, 2)
+    kw = dim(w, 3)
+    window_of(w, true)
+    sh = co2.0
+    sw = co2.1
+    dh = cs.0
+    dw = cs.1
+    pt = ints.0
+    pl = ints.1
+    c = dim(x, 1)
+    h = dim(x, 2)
+    wd = dim(x, 3)
+    cc = dim(o, 1)
+    oh = dim(o, 2)
+    ow = dim(o, 3)
+    cin = c / g
+    cout = cc / g
+    memory_of(x)
+    memory_of(w)
+    each_line(o)
+    put("    ox = rest(n, ")
+    put_int(ow)
+    line(")")
+    put("    oy = rest(n / ")
+    put_int(ow)
+    put(", ")
+    put_int(oh)
+    line(")")
+    put("    co = rest(n / ")
+    put_int(ow * oh)
+    put(", ")
+    put_int(cc)
+    line(")")
+    put_line_int("    bn = n / ", ow * oh * cc)
+    put("    first = (co / ")
+    put_int(cout)
+    put_line_int(") * ", cin)
+    line("    total = 0.0")
+    put("    count ci below ")
+    put_int(cin)
+    line(" {")
+    put("        plane = (bn * ")
+    put_int(c)
+    put_line_int(" + first + ci) * ", h * wd)
+    put("        pw = (co * ")
+    put_int(cin)
+    put_line_int(" + ci) * ", kh * kw)
+    put("        count ky below ")
+    put_int(kh)
+    line(" {")
+    put("            iy = oy * ")
+    put_int(sh)
+    put(" - ")
+    put_int(pt)
+    put_line_int(" + ky * ", dh)
+    put("            count kx below ")
+    put_int(kw)
+    line(" {")
+    put("                ix = ox * ")
+    put_int(sw)
+    put(" - ")
+    put_int(pl)
+    put_line_int(" + kx * ", dw)
+    put("                when iy >= 0 and iy < ")
+    put_int(h)
+    put(" and ix >= 0 and ix < ")
+    put_int(wd)
+    line(" {")
+    put("                    pi = plane + iy * ")
+    put_int(wd)
+    line(" + ix")
+    put("                    total = total + ")
+    put_mem(vals.x.mem)
+    put(".pi * ")
+    put_mem(vals.w.mem)
+    line(".pw")
+    line("                }")
+    line("                pw = pw + 1")
+    line("            }")
+    line("        }")
+    line("    }")
+    choose {
+        when bias >= 0 {
+            memory_of(bias)
+            put("    x = total + ")
+            put_mem(vals.bias.mem)
+            line(".co")
+        }
+        otherwise { line("    x = total") }
+    }
+    line("}")
+}
+
+def emit_layer_norm() {
+    target = to_code
+    x = xs.0
+    scale = xs.1
+    bias = x_of(2)
+    o = outs.0
+    rank = vals.x.rank
+    a = axis_of(int_setting("axis", -1), rank)
+    eps = as_double(1) / 100000.0
+    when has_setting("epsilon") { eps = double_setting("epsilon", 0.0) }
+    ll = product_of(x, a, rank)
+    rows = product_of(x, 0, a)
+    memory_of(x)
+    xm = vals.x.mem
+    new_memory_why(rows, "middle of each row")
+    mean = names_made
+    new_memory_why(rows, "1 / spread of each row")
+    spread = names_made
+    memory_of(scale)
+    put("each ")
+    put_mem(mean)
+    line(" as x at r {")
+    line("    total = 0.0")
+    put("    count k below ")
+    put_int(ll)
+    line(" {")
+    put("        at = r * ")
+    put_int(ll)
+    line(" + k")
+    put("        total = total + ")
+    put_mem(xm)
+    line(".at")
+    line("    }")
+    put_line_int("    x = total / ", ll)
+    line("}")
+    put("each ")
+    put_mem(spread)
+    line(" as x at r {")
+    line("    total = 0.0")
+    put("    count k below ")
+    put_int(ll)
+    line(" {")
+    put("        at = r * ")
+    put_int(ll)
+    line(" + k")
+    put("        d = ")
+    put_mem(xm)
+    put(".at - ")
+    put_mem(mean)
+    line(".r")
+    line("        total = total + d * d")
+    line("    }")
+    put("    x = 1 / root(total / ")
+    put_int(ll)
+    put(" + ")
+    put_num(eps)
+    line(")")
+    line("}")
+    each_line(o)
+    put_line_int("    r = n / ", ll)
+    put("    k = rest(n, ")
+    put_int(ll)
+    line(")")
+    put("    v = (")
+    put_mem(xm)
+    put(".n - ")
+    put_mem(mean)
+    put(".r) * ")
+    put_mem(spread)
+    put(".r * ")
+    put_mem(vals.scale.mem)
+    line(".k")
+    when bias >= 0 {
+        memory_of(bias)
+        put("    v = v + ")
+        put_mem(vals.bias.mem)
+        line(".k")
+    }
+    line("    x = v")
+    line("}")
+}
+
+def row_start(int inner, int ll) {
+    put("    at = (r / ")
+    put_int(inner)
+    put(") * ")
+    put_int(ll * inner)
+    put(" + rest(r, ")
+    put_int(inner)
+    line(")")
+}
+
+def emit_softmax() {
+    target = to_code
+    x = xs.0
+    o = outs.0
+    rank = vals.x.rank
+    a = axis_of(int_setting("axis", -1), rank)
+    ll = dim(x, a)
+    inner = product_of(x, a + 1, rank)
+    rows = size_of(x) / ll
+    memory_of(x)
+    xm = vals.x.mem
+    new_memory_why(rows, "highest of each row")
+    top = names_made
+    new_memory_why(rows, "sum of each row")
+    total = names_made
+    put("each ")
+    put_mem(top)
+    line(" as x at r {")
+    row_start(inner, ll)
+    put("    best = ")
+    put_mem(xm)
+    line(".at")
+    put("    count k below ")
+    put_int(ll)
+    line(" {")
+    put("        v = ")
+    put_mem(xm)
+    line(".at")
+    line("        when v > best { best = v }")
+    put_line_int("        at = at + ", inner)
+    line("    }")
+    line("    x = best")
+    line("}")
+    put("each ")
+    put_mem(total)
+    line(" as x at r {")
+    row_start(inner, ll)
+    line("    sum_here = 0.0")
+    put("    count k below ")
+    put_int(ll)
+    line(" {")
+    put("        sum_here = sum_here + grown(")
+    put_mem(xm)
+    put(".at - ")
+    put_mem(top)
+    line(".r)")
+    put_line_int("        at = at + ", inner)
+    line("    }")
+    line("    x = sum_here")
+    line("}")
+    each_line(o)
+    put("    r = (n / ")
+    put_int(ll * inner)
+    put(") * ")
+    put_int(inner)
+    put(" + rest(n, ")
+    put_int(inner)
+    line(")")
+    put("    x = grown(")
+    put_mem(xm)
+    put(".n - ")
+    put_mem(top)
+    put(".r) / ")
+    put_mem(total)
+    line(".r")
+    line("}")
+}
+
+def steps_of(int x, int d) -> int { return product_of(x, d + 1, vals.x.rank) }
+
+// g / 3 / 4: what is left of g for axis number i of `axes` in ints
+def put_left(int i, int axes, int x) {
+    put("g")
+    count j below axes - 1 - i {
+        k = axes - 1 - j
+        put(" / ")
+        put_int(dim(x, ints.k))
+    }
+}
+
+// how: 0 sum, 1 mean, 2 max
+def emit_reduce(int how) {
+    target = to_code
+    x = xs.0
+    o = outs.0
+    rank = vals.x.rank
+    reduce_axes(x)
+    memory_of(x)
+    xm = vals.x.mem
+    clear cs
+    count d below rank {
+        choose {
+            when ints_has(d) { add 1 to cs }
+            otherwise { add dim(x, d) to cs }
+        }
+    }
+    gone_all = 1
+    in order ints as d { gone_all = gone_all * dim(x, d) }
+    each_line(o)
+    coords()
+    put("    first_at = ")
+    step = 1
+    first = true
+    count j below rank {
+        d = rank - 1 - j
+        when not ints_has(d) and dim(x, d) != 1 {
+            when not first { put(" + ") }
+            first = false
+            put_item(nm.d)
+            when step != 1 {
+                put(" * ")
+                put_int(step)
+            }
+        }
+        step = step * dim(x, d)
+    }
+    when first { put("0") }
+    nl()
+    choose {
+        when how == 2 {
+            put("    total = ")
+            put_mem(xm)
+            line(".first_at")
+        }
+        otherwise { line("    total = 0.0") }
+    }
+    put("    count g below ")
+    put_int(gone_all)
+    line(" {")
+    put("        at = first_at + ")
+    axes = count(ints)
+    count j below axes {
+        i = axes - 1 - j
+        d = ints.i
+        when j > 0 { put(" + ") }
+        choose {
+            when i == 0 {
+                put("(")
+                put_left(i, axes, x)
+                put(") * ")
+                put_int(steps_of(x, d))
+            }
+            otherwise {
+                put("rest(")
+                put_left(i, axes, x)
+                put(", ")
+                put_int(dim(x, d))
+                put(") * ")
+                put_int(steps_of(x, d))
+            }
+        }
+    }
+    nl()
+    choose {
+        when how == 2 {
+            put("        when ")
+            put_mem(xm)
+            put(".at > total { total = ")
+            put_mem(xm)
+            line(".at }")
+        }
+        otherwise {
+            put("        total = total + ")
+            put_mem(xm)
+            line(".at")
+        }
+    }
+    line("    }")
+    choose {
+        when how == 1 { put_line_int("    x = total / ", gone_all) }
+        otherwise { line("    x = total") }
+    }
+    line("}")
+}
+
+def emit_topk() {
+    target = to_code
+    x = xs.0
+    rank = vals.x.rank
+    a = axis_of(int_setting("axis", -1), rank)
+    when int_setting("largest", 1) == 0 { stop_with("TopK of the smallest is not known yet") }
+    ll = dim(x, a)
+    inner = product_of(x, a + 1, rank)
+    o = outs.0
+    kk = dim(o, a)
+    rows = size_of(x) / ll
+    memory_of(x)
+    xm = vals.x.mem
+    new_memory_why(size_of(x), "taken by TopK")
+    taken = names_made
+    vm = vals.o.mem
+    o2 = outs.1
+    im = vals.o2.mem
+    put("each ")
+    put_mem(taken)
+    line(" as x { x = 0.0 }")
+    put("count r below ")
+    put_int(rows)
+    line(" {")
+    put("    first = (r / ")
+    put_int(inner)
+    put(") * ")
+    put_int(ll * inner)
+    put(" + rest(r, ")
+    put_int(inner)
+    line(")")
+    put("    count q below ")
+    put_int(kk)
+    line(" {")
+    line("        best = -1")
+    line("        best_v = 0.0")
+    line("        at = first")
+    put("        count k below ")
+    put_int(ll)
+    line(" {")
+    put("            when ")
+    put_mem(taken)
+    put(".at == 0 and (best < 0 or ")
+    put_mem(xm)
+    line(".at > best_v) {")
+    line("                best = k")
+    put("                best_v = ")
+    put_mem(xm)
+    line(".at")
+    line("            }")
+    put_line_int("            at = at + ", inner)
+    line("        }")
+    put_line_int("        got = first + best * ", inner)
+    put("        ")
+    put_mem(taken)
+    line(".got = 1.0")
+    put("        put = (r / ")
+    put_int(inner)
+    put(") * ")
+    put_int(kk * inner)
+    put(" + q * ")
+    put_int(inner)
+    put(" + rest(r, ")
+    put_int(inner)
+    line(")")
+    put("        ")
+    put_mem(vm)
+    line(".put = best_v")
+    put("        ")
+    put_mem(im)
+    line(".put = as_float(best)")
+    line("    }")
+    line("}")
+}
+
+def emit_pad() {
+    target = to_code
+    x = xs.0
+    o = outs.0
+    when text_is_not("mode", "constant") { stop_with("Pad is only known with constant") }
+    rank = vals.x.rank
+    pads_of()
+    fill = as_double(0)
+    when x_of(2) >= 0 { fill = num(xs.2, 0) }
+    each_line(o)
+    cs_of(o)
+    coords()
+    clear ci
+    count d below rank {
+        choose {
+            when ints.d != 0 {
+                item_begin()
+                put_item(nm.d)
+                put(" - ")
+                put_int(ints.d)
+                item_end()
+                add last_item() to ci
+            }
+            otherwise { add nm.d to ci }
+        }
+    }
+    put("    a = ")
+    put_num(fill)
+    nl()
+    put("    when ")
+    first = true
+    count d below rank {
+        when ints.d != 0 or ints.(d + rank) != 0 {
+            when not first { put(" and ") }
+            first = false
+            put_item(nm.d)
+            put(" >= ")
+            put_int(ints.d)
+            put(" and ")
+            put_item(nm.d)
+            put(" < ")
+            put_int(ints.d + dim(x, d))
+        }
+    }
+    when first { put("true") }
+    line(" {")
+    item_text("p")
+    at_coords(x, last_item(), "        ")
+    line("        a = p")
+    line("    }")
+    line("    x = a")
+    line("}")
+}
+
+def emit_maxpool() {
+    target = to_code
+    x = xs.0
+    o = outs.0
+    when vals.x.rank != 4 { stop_with("only MaxPool of pictures is known yet") }
+    window_of(x, false)
+    kh = co.0
+    kw = co.1
+    sh = co2.0
+    sw = co2.1
+    dh = cs.0
+    dw = cs.1
+    pt = ints.0
+    pl = ints.1
+    h = dim(x, 2)
+    wd = dim(x, 3)
+    oh = dim(o, 2)
+    ow = dim(o, 3)
+    memory_of(x)
+    xm = vals.x.mem
+    each_line(o)
+    put("    ox = rest(n, ")
+    put_int(ow)
+    line(")")
+    put("    oy = rest(n / ")
+    put_int(ow)
+    put(", ")
+    put_int(oh)
+    line(")")
+    put("    plane = (n / ")
+    put_int(ow * oh)
+    put_line_int(") * ", h * wd)
+    line("    best = 0 - biggest")
+    put("    count ky below ")
+    put_int(kh)
+    line(" {")
+    put("        iy = oy * ")
+    put_int(sh)
+    put(" - ")
+    put_int(pt)
+    put_line_int(" + ky * ", dh)
+    put("        count kx below ")
+    put_int(kw)
+    line(" {")
+    put("            ix = ox * ")
+    put_int(sw)
+    put(" - ")
+    put_int(pl)
+    put_line_int(" + kx * ", dw)
+    put("            when iy >= 0 and iy < ")
+    put_int(h)
+    put(" and ix >= 0 and ix < ")
+    put_int(wd)
+    line(" {")
+    put("                at = plane + iy * ")
+    put_int(wd)
+    line(" + ix")
+    put("                when ")
+    put_mem(xm)
+    put(".at > best { best = ")
+    put_mem(xm)
+    line(".at }")
+    line("            }")
+    line("        }")
+    line("    }")
+    line("    x = best")
+    line("}")
+}
+
+def emit_resize() {
+    target = to_code
+    x = xs.0
+    o = outs.0
+    when not text_is("mode", "nearest", "nearest") or not text_is("coordinate_transformation_mode", "half_pixel", "asymmetric") or
+        not text_is("nearest_mode", "round_prefer_floor", "floor") {
+        stop_with("Resize is only known as nearest, asymmetric and floor for now")
+    }
+    each_line(o)
+    cs_of(o)
+    coords()
+    clear ci
+    count d below vals.x.rank {
+        choose {
+            when dim(o, d) == dim(x, d) { add nm.d to ci }
+            otherwise {
+                // floor(c * in / out), as whole numbers
+                item_begin()
+                put_item(nm.d)
+                put(" * ")
+                put_int(dim(x, d))
+                put(" / ")
+                put_int(dim(o, d))
+                item_end()
+                add last_item() to ci
+            }
+        }
+    }
+    item_text("a")
+    at_coords(x, last_item(), "    ")
+    line("    x = a")
+    line("}")
+}
+
+def emit_grid_sample() {
+    target = to_code
+    x = xs.0
+    grid = xs.1
+    o = outs.0
+    when not (text_is("mode", "bilinear", "bilinear") or text_is("mode", "bilinear", "linear")) or text_is_not("padding_mode", "zeros") {
+        stop_with("GridSample is only known with bilinear and zeros")
+    }
+    corners = int_setting("align_corners", 0)
+    c = dim(x, 1)
+    h = dim(x, 2)
+    wd = dim(x, 3)
+    oh = dim(o, 2)
+    ow = dim(o, 3)
+    memory_of(x)
+    memory_of(grid)
+    gm = vals.grid.mem
+    each_line(o)
+    put("    ox = rest(n, ")
+    put_int(ow)
+    line(")")
+    put("    oy = rest(n / ")
+    put_int(ow)
+    put(", ")
+    put_int(oh)
+    line(")")
+    put("    ch = rest(n / ")
+    put_int(ow * oh)
+    put(", ")
+    put_int(c)
+    line(")")
+    put_line_int("    bn = n / ", ow * oh * c)
+    put("    g = ((bn * ")
+    put_int(oh)
+    put(" + oy) * ")
+    put_int(ow)
+    line(" + ox) * 2")
+    line("    g1 = g + 1")
+    put("    gx = ")
+    put_mem(gm)
+    line(".g")
+    put("    gy = ")
+    put_mem(gm)
+    line(".g1")
+    choose {
+        when corners != 0 {
+            put_line_int("    px = (gx + 1) * 0.5 * ", wd - 1)
+            put_line_int("    py = (gy + 1) * 0.5 * ", h - 1)
+        }
+        otherwise {
+            put("    px = ((gx + 1) * ")
+            put_int(wd)
+            line(" - 1) * 0.5")
+            put("    py = ((gy + 1) * ")
+            put_int(h)
+            line(" - 1) * 0.5")
+        }
+    }
+    line("    x0 = whole_down(px)")
+    line("    y0 = whole_down(py)")
+    line("    wx = px - x0")
+    line("    wy = py - y0")
+    line("    ix = as_int(x0)")
+    line("    iy = as_int(y0)")
+    put("    plane = (bn * ")
+    put_int(c)
+    put_line_int(" + ch) * ", h * wd)
+    line("    total = 0.0")
+    line("    count dy below 2 {")
+    line("        count dx below 2 {")
+    line("            yy = iy + dy")
+    line("            xx = ix + dx")
+    put("            when yy >= 0 and yy < ")
+    put_int(h)
+    put(" and xx >= 0 and xx < ")
+    put_int(wd)
+    line(" {")
+    put("                at = plane + yy * ")
+    put_int(wd)
+    line(" + xx")
+    line("                fx_here = 1 - wx")
+    line("                when dx == 1 { fx_here = wx }")
+    line("                fy_here = 1 - wy")
+    line("                when dy == 1 { fy_here = wy }")
+    put("                total = total + ")
+    put_mem(vals.x.mem)
+    line(".at * fx_here * fy_here")
+    line("            }")
+    line("        }")
+    line("    }")
+    line("    x = total")
+    line("}")
+}
+
+// ---------------------------------------------------------------- the program
+
+def put_loads(text indent) {
+    at = 0
+    repeat until at >= count(loads) {
+        put(indent)
+        repeat until loads.at == newline {
+            put_byte(loads.at)
+            at = at + 1
+        }
+        nl()
+        at = at + 1
+    }
+}
+
+def put_calls(text indent) {
+    at = 0
+    repeat until at >= count(calls) {
+        put(indent)
+        repeat until calls.at == newline {
+            put_byte(calls.at)
+            at = at + 1
+        }
+        nl()
+        at = at + 1
+    }
+}
+
+def put_saves(text indent) {
+    at = 0
+    repeat until at >= count(saves) {
+        put(indent)
+        repeat until saves.at == newline {
+            put_byte(saves.at)
+            at = at + 1
+        }
+        nl()
+        at = at + 1
+    }
+}
+
+def write_begin() {
+    when count(folded) > 0 {
+        put("    load folded from ")
+        put_quote()
+        put("folded.f32")
+        put_quote()
+        put(" after 0 otherwise { stop ")
+        put_quote()
+        put("folded.f32 is not there: make the program again")
+        put_quote()
+        line(" }")
+    }
+    put_loads("    ")
+}
+
+def write_program() {
+    target = to_final
+    put("// Made by ./plexi from onnx, from ")
+    put_whys(file_at, file_long)
+    line(". Make it again when the model changes")
+    line("")
+    line("use numbers")
+    when timed { line("use page") }
+    line("")
+    line("memory {")
+    in order mems as it at i {
+        put("    m")
+        put_int(i + 1)
+        put(" = ")
+        put_int(it.size)
+        put(" float")
+        when on_gpu { put(", on gpu") }
+        when it.why_long > 0 {
+            put("           // ")
+            put_whys(it.why, it.why_long)
+        }
+        nl()
+    }
+    put("    folded = room for ")
+    folded_long = count(folded)
+    when folded_long < 1 { folded_long = 1 }
+    put_int(folded_long)
+    line(" float")
+    line("}")
+    line("")
+    write_helpers()
+    line("")
+    count k below count(funcs) { put_byte(funcs.k) }
+    choose {
+        when as_part {
+            line("// The weights from the file, and what does not change")
+            line("def begin() {")
+            write_begin()
+            line("}")
+            count i below count(in_at) {
+                v = in_val.i
+                when v >= 0 {
+                    put("// What goes in: ")
+                    put_word(in_at.i, in_long.i)
+                    nl()
+                    put("def take_")
+                    put_safe(in_at.i, in_long.i)
+                    put("(many float given) { each ")
+                    put_mem(vals.v.mem)
+                    line(" as x at n { x = given.n } }")
+                }
+            }
+            line("// What the model does, one step after the other")
+            line("def think() {")
+            put_calls("    ")
+            line("}")
+            renamed()
+        }
+        otherwise {
+            line("def start() {")
+            write_begin()
+            choose {
+                when timed {
+                    line("    count round below 5 {")
+                    line("        begins = page.milliseconds()")
+                    put_calls("        ")
+                    line("        page.whole(page.milliseconds() - begins, 0)")
+                    put("        page.words(")
+                    put_quote()
+                    put(" ms")
+                    put_quote()
+                    line(")")
+                    line("        page.next()")
+                    line("    }")
+                    line("    page.show()")
+                }
+                otherwise { put_calls("    ") }
+            }
+            put_saves("    ")
+            line("}")
+        }
+    }
+}
+
+def is_digit_at(int at) -> bool { return as_int(final.at) >= 48 and as_int(final.at) <= 57 }
+
+// the program again, into `said`, with the names of what goes in and comes out instead of m12: Python's re.sub(r"\bm(\d+)\b")
+def renamed() {
+    target = to_said
+    clear said
+    at = 0
+    long = count(final)
+    repeat until at >= long {
+        b = final.at
+        done = false
+        when b == as_byte(109) {
+            before_ok = at == 0
+            when not before_ok { before_ok = not is_word_letter(as_int(final.(at - 1))) }
+            when before_ok {
+                e = at + 1
+                number = 0
+                repeat until e >= long or not is_digit_at(e) {
+                    when e - at <= 6 { number = number * 10 + as_int(final.e) - 48 }
+                    e = e + 1
+                }
+                after_ok = e > at + 1 and e - at <= 6
+                when after_ok and e < long { after_ok = not is_word_letter(as_int(final.e)) }
+                when after_ok and number < 20000 {
+                    when renamed_long.number > 0 {
+                        put_whys(renamed_at.number, renamed_long.number)
+                        at = e
+                        done = true
+                    }
+                }
+            }
+        }
+        when not done {
+            put_byte(b)
+            at = at + 1
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the functions every program of a model has: Python's HELPERS
+
+def write_helpers() {
+    line("constant biggest = 340000000000000000000000000000000000000.0")
+    line("")
+    line("def most_of(float a, float b) -> float {")
+    line("    out = a")
+    line("    when b > a { out = b }")
+    line("    return out")
+    line("}")
+    line("def least_of(float a, float b) -> float {")
+    line("    out = a")
+    line("    when b < a { out = b }")
+    line("    return out")
+    line("}")
+    line("def whole_down(float x) -> float {")
+    line("    out = as_float(as_int(x))")
+    line("    when out > x { out = out - 1 }")
+    line("    return out")
+    line("}")
+    line("def grown(float x) -> float { return numbers.grown(x) }")
+    line("def toward_zero(float x) -> float { return as_float(as_int(x)) }")
+    line("def is_not_zero(float x) -> float {")
+    line("    out = 0.0")
+    line("    when x != 0 { out = 1.0 }")
+    line("    return out")
+    line("}")
+    line("def same_as(float a, float b) -> float {")
+    line("    out = 0.0")
+    line("    when a == b { out = 1.0 }")
+    line("    return out")
+    line("}")
+    line("def above(float a, float b) -> float {")
+    line("    out = 0.0")
+    line("    when a > b { out = 1.0 }")
+    line("    return out")
+    line("}")
+    line("def picked(float c, float a, float b) -> float {")
+    line("    out = b")
+    line("    when c != 0 { out = a }")
+    line("    return out")
+    line("}")
+    line("def sigmoid(float x) -> float { return 1 / (1 + numbers.grown(0 - x)) }")
+    line("// erf, to 1.2 in 10 million: Numerical Recipes, erfc by Chebyshev")
+    line("def erf(float x) -> float {")
+    line("    z = x")
+    line("    when z < 0 { z = 0 - z }")
+    line("    t = 1 / (1 + 0.5 * z)")
+    line("    r = t * numbers.grown(0 - z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))))")
+    line("    out = 1 - r")
+    line("    when x < 0 { out = r - 1 }")
+    line("    return out")
+    line("}")
+    line("// sine and cosine: first to between -pi/4 and pi/4, and which quarter")
+    line("def wave(float x, int shift) -> float {")
+    line("    q = whole_down(x / 1.5707963267948966 + 0.5)")
+    line("    r = x - q * 1.5707963705062866 + q * 0.00000004371139000186")
+    line("    k = rest(as_int(q) + shift, 4)")
+    line("    when k < 0 { k = k + 4 }")
+    line("    s = r * r")
+    line("    sine = r * (1 + s * (-0.16666667 + s * (0.0083333333 + s * (-0.00019841270 + s * 0.0000027557319))))")
+    line("    cosine = 1 + s * (-0.5 + s * (0.041666667 + s * (-0.0013888889 + s * 0.000024801587)))")
+    line("    out = sine")
+    line("    when k == 1 { out = cosine }")
+    line("    when k == 2 { out = 0 - sine }")
+    line("    when k == 3 { out = 0 - cosine }")
+    line("    return out")
+    line("}")
+    line("def sine(float x) -> float { return wave(x, 0) }")
+    line("def cosine(float x) -> float { return wave(x, 1) }")
+}

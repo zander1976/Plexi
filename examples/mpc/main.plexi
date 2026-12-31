@@ -151,18 +151,20 @@ def tell_it() {
 }
 
 def draw() {
-    count k below 91 {
-        at = car.ground_of(as_float(k) * 0.5, 0)
-        add at.x to path_xs
-        add at.y to path_ys
-    }
-    count c below 3 {
-        spot = plan.keep_out.c
-        count k below 40 {
-            turn = as_float(k) / 40
-            at = car.ground_of(spot.s + spot.r * car.cos_of(turn * 6.2831853), spot.e + spot.r * car.sin_of(turn * 6.2831853))
-            add at.x to ring_xs
-            add at.y to ring_ys
+    when count(path_xs) == 0 {
+        count k below 91 {
+            at = car.ground_of(as_float(k) * 0.5, 0)
+            add at.x to path_xs
+            add at.y to path_ys
+        }
+        count c below 3 {
+            spot = plan.keep_out.c
+            count k below 40 {
+                turn = as_float(k) / 40
+                at = car.ground_of(spot.s + spot.r * car.cos_of(turn * 6.2831853), spot.e + spot.r * car.sin_of(turn * 6.2831853))
+                add at.x to ring_xs
+                add at.y to ring_ys
+            }
         }
     }
     chart.begin("A car that keeps out of three circles", "meters", "meters")

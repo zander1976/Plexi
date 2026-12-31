@@ -1,0 +1,328 @@
+// A float as the fewest digits that still give it back exactly: what Python's repr does, then written without e.
+//
+//     shortest.write(as_double(0.00001))      then shortest.said is 0.000009999999747378752
+//
+// The number is first rounded to a float, because that is what the program keeps. Then all of it is worked out exactly, with
+// whole numbers of up to 300 digits: a float is a whole number times a power of 2, and 2 to the -1 is 5 / 10, so every float
+// is a finite row of decimal digits. Of all the shorter rows, the first one that still rounds to the same double is the one.
+
+constant longest = 320                      // digits of one whole number here, the lowest first
+
+memory {
+    vs   = 320 int                          // the float, times 10 to the power `behind`
+    us   = 320 int                          // a step of the double next to it, the same way
+    lo   = 320 int                          // the lowest and the highest that still give the same double back
+    hi   = 320 int
+    cand = 320 int                          // a row of digits that is tried
+    work = 320 int
+    vs_long   = int
+    us_long   = int
+    lo_long   = int
+    hi_long   = int
+    cand_long = int
+    work_long = int
+    behind    = int                         // how many of the digits are behind the point
+    said = room for 400 byte                // what comes out
+}
+
+// ---------------------------------------------------------------- whole numbers as rows of digits
+
+def set_vs(int n) {
+    vs_long = 0
+    m = n
+    repeat until m == 0 {
+        vs.vs_long = rest(m, 10)
+        vs_long = vs_long + 1
+        m = m / 10
+    }
+}
+
+def set_us(int n) {
+    us_long = 0
+    m = n
+    repeat until m == 0 {
+        us.us_long = rest(m, 10)
+        us_long = us_long + 1
+        m = m / 10
+    }
+}
+
+def vs_times(int f) {
+    carry = 0
+    count k below vs_long {
+        t = vs.k * f + carry
+        vs.k = rest(t, 10)
+        carry = t / 10
+    }
+    repeat until carry == 0 {
+        vs.vs_long = rest(carry, 10)
+        vs_long = vs_long + 1
+        carry = carry / 10
+    }
+}
+
+def us_times(int f) {
+    carry = 0
+    count k below us_long {
+        t = us.k * f + carry
+        us.k = rest(t, 10)
+        carry = t / 10
+    }
+    repeat until carry == 0 {
+        us.us_long = rest(carry, 10)
+        us_long = us_long + 1
+        carry = carry / 10
+    }
+}
+
+// lo = vs - f * us, hi = vs + g * us
+def make_bounds(int f, int g) {
+    borrow = 0
+    lo_long = vs_long
+    count k below vs_long {
+        u = 0
+        when k < us_long { u = us.k }
+        t = vs.k - f * u - borrow
+        borrow = 0
+        repeat until t >= 0 {
+            t = t + 10
+            borrow = borrow + 1
+        }
+        lo.k = t
+    }
+    repeat until lo_long == 0 or lo.(lo_long - 1) != 0 { lo_long = lo_long - 1 }
+    carry = 0
+    hi_long = vs_long
+    when us_long > hi_long { hi_long = us_long }
+    count k below hi_long {
+        u = 0
+        when k < us_long { u = us.k }
+        v = 0
+        when k < vs_long { v = vs.k }
+        t = v + g * u + carry
+        hi.k = rest(t, 10)
+        carry = t / 10
+    }
+    repeat until carry == 0 {
+        hi.hi_long = rest(carry, 10)
+        hi_long = hi_long + 1
+        carry = carry / 10
+    }
+}
+
+// -1, 0 or 1: cand against lo, and against hi
+def cand_against_lo() -> int {
+    out = 0
+    choose {
+        when cand_long > lo_long { out = 1 }
+        when cand_long < lo_long { out = -1 }
+        otherwise {
+            k = cand_long - 1
+            repeat until k < 0 or out != 0 {
+                when cand.k > lo.k { out = 1 }
+                when cand.k < lo.k { out = -1 }
+                k = k - 1
+            }
+        }
+    }
+    return out
+}
+
+def cand_against_hi() -> int {
+    out = 0
+    choose {
+        when cand_long > hi_long { out = 1 }
+        when cand_long < hi_long { out = -1 }
+        otherwise {
+            k = cand_long - 1
+            repeat until k < 0 or out != 0 {
+                when cand.k > hi.k { out = 1 }
+                when cand.k < hi.k { out = -1 }
+                k = k - 1
+            }
+        }
+    }
+    return out
+}
+
+def cand_fits() -> bool { return cand_against_lo() >= 0 and cand_against_hi() <= 0 }
+
+// cand = vs with its lowest `gone` digits rounded away, half to even. up: 1 to round up, -1 down, 0 to the nearest
+def round_vs(int gone, int way) {
+    cand_long = vs_long
+    count k below vs_long { cand.k = vs.k }
+    when gone > 0 {
+        // what goes, against half of 10 to the power gone
+        top = vs.(gone - 1)
+        rest_on = false
+        count k below gone - 1 { when vs.k != 0 { rest_on = true } }
+        up = false
+        choose {
+            when way == 1 { up = top != 0 or rest_on }
+            when way == -1 { up = false }
+            when top > 5 { up = true }
+            when top == 5 and rest_on { up = true }
+            when top == 5 { up = rest(vs.gone, 2) == 1 }          // half: to even
+            otherwise { up = false }
+        }
+        count k below gone { cand.k = 0 }
+        when up {
+            k = gone
+            carry = 1
+            repeat until carry == 0 {
+                when k == cand_long {
+                    cand.k = 0
+                    cand_long = cand_long + 1
+                }
+                t = cand.k + 1
+                cand.k = rest(t, 10)
+                carry = t / 10
+                k = k + 1
+            }
+        }
+    }
+}
+
+// work = cand, and back
+def keep_cand() {
+    work_long = cand_long
+    count k below cand_long { work.k = cand.k }
+}
+
+def back_to_kept() {
+    cand_long = work_long
+    count k below work_long { cand.k = work.k }
+}
+
+// is cand below vs?
+def cand_below_vs() -> bool {
+    out = 0
+    choose {
+        when cand_long > vs_long { out = 1 }
+        when cand_long < vs_long { out = -1 }
+        otherwise {
+            k = cand_long - 1
+            repeat until k < 0 or out != 0 {
+                when cand.k > vs.k { out = 1 }
+                when cand.k < vs.k { out = -1 }
+                k = k - 1
+            }
+        }
+    }
+    return out < 0
+}
+
+// ---------------------------------------------------------------- the float
+
+def write(double x) {
+    clear said
+    f = as_float(x)
+    bits = as_bits(f)
+    e8 = both_bits(shifted(bits, -23), 255)
+    m = both_bits(bits, 8388607)
+    is_minus = bits < 0
+    choose {
+        when e8 == 255 and m == 0 {
+            when is_minus { add "-" to said }
+            add "biggest" to said
+        }
+        when e8 == 255 { stop "not a number in a table" }
+        when e8 == 0 and m == 0 {
+            when is_minus { add "(0 - " to said }
+            add "0.0" to said
+            when is_minus { add ")" to said }
+        }
+        otherwise {
+            when is_minus { add "(0 - " to said }
+            digits_of(e8, m)
+            when is_minus { add ")" to said }
+        }
+    }
+}
+
+def digits_of(int e8, int m) {
+    whole = m
+    e = -149
+    when e8 > 0 {
+        whole = m + 8388608
+        e = e8 - 150
+    }
+    bits_long = 0
+    n = whole
+    repeat until n == 0 {
+        bits_long = bits_long + 1
+        n = n / 2
+    }
+    power_of_two = whole == shifted(1, bits_long - 1)
+    // in steps of 2 to the q: the float is whole * 2^(55 - bits_long), half a step of a double is 2 (and 1 below a power of 2)
+    q = e + bits_long - 55
+    set_vs(whole)
+    count k below 55 - bits_long { vs_times(2) }
+    set_us(1)
+    behind = 0
+    choose {
+        when q >= 0 {
+            count k below q {
+                vs_times(2)
+                us_times(2)
+            }
+        }
+        otherwise {
+            behind = 0 - q
+            count k below behind {
+                vs_times(5)
+                us_times(5)
+            }
+        }
+    }
+    below = 2
+    when power_of_two { below = 1 }
+    make_bounds(below, 2)
+    // the fewest digits that still fit
+    n_digits = 1
+    found = false
+    repeat until found or n_digits > 17 {
+        gone = vs_long - n_digits
+        when gone < 0 { gone = 0 }
+        round_vs(gone, 0)
+        choose {
+            when cand_fits() { found = true }
+            otherwise {
+                keep_cand()
+                way = 1
+                when not cand_below_vs() { way = -1 }
+                round_vs(gone, way)
+                when cand_fits() { found = true }
+                when not found { back_to_kept() }
+            }
+        }
+        n_digits = n_digits + 1
+    }
+    when not found { round_vs(0, 0) }
+    put_cand()
+}
+
+// cand / 10^behind, as 12.5 or 0.001 or 340000.0
+def put_cand() {
+    when cand_long <= behind { add "0" to said }
+    k = cand_long - 1
+    repeat until k < behind {
+        add as_byte(48 + cand.k) to said
+        k = k - 1
+    }
+    lowest = 0
+    repeat until lowest >= behind or cand.lowest != 0 { lowest = lowest + 1 }
+    add "." to said
+    choose {
+        when lowest >= behind { add "0" to said }
+        otherwise {
+            k = behind - 1
+            repeat until k < lowest {
+                d = 0
+                when k < cand_long { d = cand.k }
+                add as_byte(48 + d) to said
+                k = k - 1
+            }
+        }
+    }
+}

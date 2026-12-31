@@ -147,7 +147,7 @@ class Book:
     def write(self, lines):
         """Messages are told for each second, because in a step there is too little and in a minute too much."""
         chapter, events, looks = None, [], []
-        for line in lines + [""]:
+        for line in [l for l in lines if l.split("\t")[0].isdigit()] + [""]:     # what the program prints itself is not part of the story
             step, *rest = line.split("\t") if line else ("", "")
             now = self.clock(int(step)) if step else None
             if now != chapter:

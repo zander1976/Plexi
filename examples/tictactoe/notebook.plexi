@@ -1,0 +1,90 @@
+// The first learner: a notebook with one number for every board, what it thinks that board is worth for the one who moves. All start at 0: it knows nothing.
+//
+// It plays against itself. At each board it looks at every move: a move that makes three in a row is worth 1, one that fills the board 0, and any other is worth what
+// the notebook says about the board that the other one gets, turned around. The board it is on is then written down as worth the best of those. And it moves: mostly
+// the best one, and sometimes any, so that it sees boards it would never choose (exploring).
+//
+// Nobody tells it how to play. What is right at the end of a game creeps back, game after game, to the boards before. Others call this learning values by
+// playing yourself: temporal differences, with the best move (Q-learning, with the board after a move as the thing that is learned).
+
+memory {
+    guess  = 19683 float
+    played = int
+}
+
+def forget() {
+    each guess as g { g = 0.0 }
+    played = 0
+}
+
+// What move k is worth for the one who moves
+def after(int mine, int theirs, int k) -> float {
+    made = mine + shifted(1, k)
+    out = 0.0
+    choose {
+        when rules.is_line(made) { out = 1.0 }
+        when made + theirs == rules.full { out = 0.0 }
+        otherwise {
+            n = rules.number_of(theirs, made)
+            out = -guess.n
+        }
+    }
+    return out
+}
+
+def best_of(int mine, int theirs) -> float {
+    best = -2.0
+    count k below 9 {
+        when rules.is_free(mine, theirs, k) and after(mine, theirs, k) > best { best = after(mine, theirs, k) }
+    }
+    return best
+}
+
+def move(int mine, int theirs) -> int {
+    best = -2.0
+    out = -1
+    count k below 9 {
+        when rules.is_free(mine, theirs, k) and after(mine, theirs, k) > best {
+            best = after(mine, theirs, k)
+            out = k
+        }
+    }
+    return out
+}
+
+// A free place, chosen by luck
+def any(int mine, int theirs, float chance) -> int {
+    many = 9 - rules.marks_of(mine + theirs)
+    pick = as_int(chance * as_float(many))
+    out = -1
+    seen = 0
+    count k below 9 {
+        when rules.is_free(mine, theirs, k) {
+            when seen == pick { out = k }
+            seen = seen + 1
+        }
+    }
+    return out
+}
+
+// So many games against itself, one after the other. Each one writes into the notebook, and the next one reads that
+def learn(int games, float exploring) {
+    count g below games {
+        mine = 0
+        theirs = 0
+        is_over = false
+        count ply below 9 {
+            when not is_over {
+                n = rules.number_of(mine, theirs)
+                guess.n = best_of(mine, theirs)
+                k = move(mine, theirs)
+                when luck(played, ply * 2) < exploring { k = any(mine, theirs, luck(played, ply * 2 + 1)) }
+                made = mine + shifted(1, k)
+                is_over = rules.is_line(made) or made + theirs == rules.full
+                mine = theirs
+                theirs = made
+            }
+        }
+        played = played + 1
+    }
+}

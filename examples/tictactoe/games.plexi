@@ -1,0 +1,65 @@
+// Many games at the same time, one `each` for every move. Who plays X and who plays O is a number: one of the kinds below.
+
+constant is_perfect  = 0
+constant is_notebook = 1
+constant is_net      = 2
+constant is_random   = 3
+
+layout game {
+    int  mine                               // seen by the one who moves now
+    int  theirs
+    bool is_over
+    int  winner                             // 1 X, -1 O, 0 nobody
+}
+
+memory {
+    many  = 1000 game
+    x_won = int
+    o_won = int
+    draws = int
+}
+
+// A move for one board. The learners play their best here: no exploring
+def choice(int kind, int mine, int theirs, float chance) -> int {
+    out = -1
+    choose {
+        when kind == is_perfect { out = perfect.move(mine, theirs, chance) }
+        when kind == is_notebook { out = notebook.move(mine, theirs) }
+        when kind == is_net { out = net.move(mine, theirs) }
+        otherwise { out = notebook.any(mine, theirs, chance) }
+    }
+    return out
+}
+
+def play(int x, int o, int seed) {
+    each many as g { mine = 0
+        theirs = 0
+        is_over = false
+        winner = 0 }
+    count ply below 9 {
+        each many as g at i where not is_over {
+            kind = x
+            when rest(ply, 2) == 1 { kind = o }
+            k = choice(kind, mine, theirs, luck(i, seed * 16 + ply))
+            made = mine + shifted(1, k)
+            when rules.is_line(made) {
+                is_over = true
+                winner = 1
+                when rest(ply, 2) == 1 { winner = -1 }
+            }
+            when made + theirs == rules.full { is_over = true }
+            mine = theirs
+            theirs = made
+        }
+    }
+    x_won = 0
+    o_won = 0
+    draws = 0
+    in order many as g {
+        choose {
+            when g.winner == 1 { x_won = x_won + 1 }
+            when g.winner == -1 { o_won = o_won + 1 }
+            otherwise { draws = draws + 1 }
+        }
+    }
+}

@@ -1,0 +1,246 @@
+// The second learner: a small network instead of a notebook. It sees a board as 18 numbers (is there a mark of mine here, is there one of theirs) and says one
+// number, what the board is worth for the one who moves. 18 in, 64 cells, 1 out. That is 1,281 weights instead of 19,683 places: it has to find what boards have in
+// common, a fork, a corner, instead of knowing each one.
+//
+// It learns like the notebook: what a board is worth is the best of what its moves leave behind, turned around. Only now that is a target, and the weights take a
+// small step towards it, for 1,152 boards at once: 128 games against itself, all at the same time (an `each`), and every board each of them came to.
+// How much every weight matters for the mistake, the compiler works out: mistake'to_cells.is after think(). Nobody wrote that by hand.
+//
+// Two things matter here, and are easy to get wrong:
+//   - the network has to know who moves. Here it always sees the board from the one who moves, so "mine" means the same for X and O.
+//     A board with X and O as they are, the same for both players, does not say whose turn it is, and the same board is good for one and bad for the other.
+//   - a win is good only for the one who made it. Going back through a game, every move turns the value around: the one before was the other player's.
+//     If every move of a won game gets the same reward, the loser learns that its moves were good too.
+
+constant at_once = 128
+constant rows   = 1152                      // games * 9: every board of every game
+constant senses = 18
+constant wide   = 64
+
+layout cell { float out }
+
+layout weight {
+    float is
+    float matters
+    float went
+    float size
+}
+
+layout spot {                               // one board that a game came to
+    int   mine
+    int   theirs
+    float target                            // what it should be worth
+    float used                              // 1 if the game was not over yet. Then it counts
+}
+
+layout play_now {
+    int  mine
+    int  theirs
+    bool is_over
+}
+
+memory {
+    seen     = 20736 float                  // rows * senses
+    cells    = 73728 cell, packed by field   // rows * wide
+    outs     = 1152 float
+    spots    = 1152 spot
+    now      = 128 play_now
+    to_cells = 1216 weight, packed by field  // wide * (senses + 1). The last of each cell is for something that is always 1
+    to_out   = 65 weight, packed by field
+    mistake  = float
+    steps    = int
+    rounds   = int
+}
+
+def bent(float x) -> float { return x / (1 + root(x * x + 0.01)) }
+
+def forget() {
+    each to_cells as me at i { is = (luck(i, 7) - 0.5) * 0.6
+        went = 0
+        size = 0 }
+    each to_out as me at i { is = (luck(i, 8) - 0.5) * 0.4
+        went = 0
+        size = 0 }
+    steps = 0
+    rounds = 0
+}
+
+// One board, the way think() does it for 1,152. For playing
+def value_of(int mine, int theirs) -> float {
+    bias = wide
+    total = to_out.bias.is
+    count c below wide {
+        w = c * (senses + 1)
+        always = w + senses
+        sum = to_cells.always.is
+        count k below 9 {
+            when rules.is_on(mine, k) {
+                a = w + k
+                sum = sum + to_cells.a.is
+            }
+            when rules.is_on(theirs, k) {
+                b = w + 9 + k
+                sum = sum + to_cells.b.is
+            }
+        }
+        when sum < 0 { sum = 0.0 }
+        total = total + sum * to_out.c.is
+    }
+    return bent(total)
+}
+
+def after(int mine, int theirs, int k) -> float {
+    made = mine + shifted(1, k)
+    out = 0.0
+    choose {
+        when rules.is_line(made) { out = 1.0 }
+        when made + theirs == rules.full { out = 0.0 }
+        otherwise { out = -value_of(theirs, made) }
+    }
+    return out
+}
+
+def best_of(int mine, int theirs) -> float {
+    best = -2.0
+    count k below 9 {
+        when rules.is_free(mine, theirs, k) {
+            v = after(mine, theirs, k)
+            when v > best { best = v }
+        }
+    }
+    return best
+}
+
+def move(int mine, int theirs) -> int {
+    best = -2.0
+    out = -1
+    count k below 9 {
+        when rules.is_free(mine, theirs, k) {
+            v = after(mine, theirs, k)
+            when v > best {
+                best = v
+                out = k
+            }
+        }
+    }
+    return out
+}
+
+// 128 games against itself, at the same time. Before each move, every game writes down its board and what that is worth by now
+def play(float exploring) {
+    each now as g { mine = 0
+        theirs = 0
+        is_over = false }
+    count ply below 9 {
+        each spots as s at r {
+            when rest(r, 9) == ply {
+                g = r / 9
+                mine = now.g.mine
+                theirs = now.g.theirs
+                used = 0.0
+                target = 0.0
+                when not now.g.is_over {
+                    used = 1.0
+                    target = best_of(mine, theirs)
+                }
+            }
+        }
+        each now as g at i where not is_over {
+            k = move(mine, theirs)
+            when luck(i, rounds * 32 + ply * 2) < exploring { k = notebook.any(mine, theirs, luck(i, rounds * 32 + ply * 2 + 1)) }
+            made = mine + shifted(1, k)
+            is_over = rules.is_line(made) or made + theirs == rules.full
+            mine = theirs
+            theirs = made
+        }
+    }
+    each seen as x at i {
+        r = i / senses
+        k = rest(i, senses)
+        x = 0.0
+        when k < 9 and rules.is_on(spots.r.mine, k) { x = 1.0 }
+        when k >= 9 and rules.is_on(spots.r.theirs, k - 9) { x = 1.0 }
+    }
+    rounds = rounds + 1
+}
+
+def answer() {
+    each cells as me at i {
+        r = i / wide
+        c = rest(i, wide)
+        from = r * senses
+        w = c * (senses + 1)
+        always = w + senses
+        total = to_cells.always.is
+        count k below senses {
+            a = from + k
+            b = w + k
+            total = total + seen.a * to_cells.b.is
+        }
+        when total < 0 { total = 0.0 }
+        out = total
+    }
+    each outs as o at r {
+        from = r * wide
+        bias = wide
+        total = to_out.bias.is
+        count c below wide {
+            a = from + c
+            total = total + cells.a.out * to_out.c.is
+        }
+        o = bent(total)
+    }
+}
+
+def measure() {
+    total = 0.0
+    many = 0.0
+    in order outs as o at r {
+        gap = o - spots.r.target
+        total = total + gap * gap * spots.r.used
+        many = many + spots.r.used
+    }
+    mistake = total / many
+}
+
+def think() {
+    answer()
+    measure()
+}
+
+def ask_who_is_to_blame() {
+    to_cells.matters = mistake'to_cells.is after think()
+    to_out.matters = mistake'to_out.is after think()
+}
+
+// A step against what matters (Adam). If a weight keeps going the same way the step is big, and if it shakes it is small
+def better(weight w, int now_step, float how_much) -> weight {
+    w.went = w.went * 0.9 + w.matters * 0.1
+    w.size = w.size * 0.999 + w.matters * w.matters * 0.001
+    begin_went = 1.0
+    begin_size = 1.0
+    when now_step < 5000 {
+        begin_went = 1 - power(0.9, now_step)
+        begin_size = 1 - power(0.999, now_step)
+    }
+    w.is = w.is - how_much * (w.went / begin_went) / (root(w.size / begin_size) + 0.00000001)
+    return w
+}
+
+def power(float x, int times) -> float {
+    out = 1.0
+    count i from 1 to times { out = out * x }
+    return out
+}
+
+// One round: play, then a few steps towards what the boards should be worth
+def learn(float exploring, int many_steps, float speed) {
+    play(exploring)
+    count n below many_steps {
+        steps = steps + 1
+        now_step = steps
+        ask_who_is_to_blame()
+        to_cells = better(to_cells, now_step, speed)
+        to_out = better(to_out, now_step, speed)
+    }
+}

@@ -1,0 +1,78 @@
+// The board, always seen by the one who moves now. Two ints of nine bits: `mine` and `theirs`. Place k is bit k:
+//
+//     0 1 2
+//     3 4 5          a board is also one number of nine digits that are 0, 1 or 2 (nothing, mine, theirs). Then it is a place in memory:
+//     6 7 8          3 ^ 9 = 19,683 of them, and not all of those can happen in a game
+//
+// Why from the one who moves: then "a good board" means the same thing for both players, and one table or one network can play X and O.
+// After a move the other one moves, so mine and theirs change places. What was good for me is that bad for them: a value turns around, -v.
+
+table lines of int { 7, 56, 448, 73, 146, 292, 273, 84 }           // three in a row: rows, columns, and the two across
+table threes of int { 1, 3, 9, 27, 81, 243, 729, 2187, 6561 }
+
+constant full   = 511                       // all nine bits
+constant boards = 19683
+
+def is_line(int marks) -> bool {
+    yes = false
+    count k below 8 {
+        l = lines.k
+        when both_bits(marks, l) == l { yes = true }
+    }
+    return yes
+}
+
+def is_on(int marks, int place) -> bool { return both_bits(marks, shifted(1, place)) != 0 }
+
+def is_free(int mine, int theirs, int place) -> bool { return not is_on(mine + theirs, place) }
+
+def marks_of(int marks) -> int {
+    n = 0
+    count k below 9 {
+        when is_on(marks, k) { n = n + 1 }
+    }
+    return n
+}
+
+def number_of(int mine, int theirs) -> int {
+    n = 0
+    count k below 9 {
+        when is_on(mine, k) { n = n + threes.k }
+        when is_on(theirs, k) { n = n + threes.k * 2 }
+    }
+    return n
+}
+
+def mine_in(int number) -> int { return digits_of(number, 1) }
+
+def theirs_in(int number) -> int { return digits_of(number, 2) }
+
+def digits_of(int number, int which) -> int {
+    marks = 0
+    left = number
+    count k below 9 {
+        when rest(left, 3) == which { marks = marks + shifted(1, k) }
+        left = left / 3
+    }
+    return marks
+}
+
+// Can this happen in a game? X begins, so the one who moves has as many marks as the other, or one less. And the one who moves cannot have three in a row:
+// then the game would have ended before.
+def can_be(int mine, int theirs) -> bool {
+    a = marks_of(mine)
+    b = marks_of(theirs)
+    return (a == b or a + 1 == b) and not is_line(mine)
+}
+
+def is_x_to_move(int mine, int theirs) -> bool { return marks_of(mine) == marks_of(theirs) }
+
+// The game is over when the one who moved last has three in a row, or when nothing is free.
+def is_over(int mine, int theirs) -> bool { return is_line(theirs) or mine + theirs == full }
+
+// How it ended, for the one who would move now: -1 lost, 0 nobody
+def end_of(int mine, int theirs) -> int {
+    out = 0
+    when is_line(theirs) { out = -1 }
+    return out
+}

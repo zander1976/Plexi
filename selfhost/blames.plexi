@@ -1,0 +1,2786 @@
+// The backward pass of a network:   to_first.matters = mistake'to_first.is after think()
+// The same job as python/compiler/blames.py, and the same words come out. It goes between selfhost/bits.plexi and selfhost/slopes.plexi: it writes bent'(total),
+// and slopes.plexi makes that.
+//
+// think() is read into steps (x = ..., when, count, each) and values (a + b, a path, a call). Then the steps go forward again, every new value with a name of its
+// own, and then backwards, each sending its blame to what it was made of.
+// A function of ours never calls itself, so what is inside something is a pile: frames for the steps, tasks for the values. What is written goes into buffers, and
+// a buffer can hold another buffer. So the inside of a when can be filled after the line behind it was written already.
+
+constant bl_number_node = 1
+constant bl_path_node   = 2                 // a.b.c
+constant bl_front_node  = 3                 // - x, or not x
+constant bl_sign_node   = 4                 // a + b, a < b, a and b
+constant bl_call_node   = 5
+
+constant bl_set_step    = 1                 // x = ...
+constant bl_when_step   = 2
+constant bl_count_step  = 3
+constant bl_rows_step   = 4                 // each, or in order
+constant bl_call_step   = 5
+
+constant bl_set_note    = 1                 // what the way back needs to know of a step
+constant bl_loss_note   = 2
+constant bl_own_note    = 3
+constant bl_sum_note    = 4
+constant bl_when_note   = 5
+constant bl_count_note  = 6
+constant bl_rows_note   = 7
+
+constant bl_forward_frame  = 1
+constant bl_after_frame    = 2              // what a when does when its inside went forward
+constant bl_backward_frame = 3
+
+constant bl_is_local    = 1
+constant bl_is_memory   = 2
+constant bl_is_other    = 3
+
+constant bl_as_is       = 0                 // how the blame changes on its way to a value
+constant bl_turned      = 1                 // (0 - blame)
+constant bl_times_other = 2                 // blame * b
+constant bl_other_times = 3                 // a * blame
+constant bl_by_other    = 4                 // blame / b
+constant bl_under       = 5                 // (0 - blame * a / (b * b))
+constant bl_rooted      = 6                 // blame / (2 * root(x))
+constant bl_through     = 7                 // blame * f'(x)
+
+constant bl_between     = 1                 // signs while a value is read
+constant bl_in_front    = 2
+constant bl_open_paren  = 3
+constant bl_open_call   = 4
+
+layout bl_node {
+    int   kind
+    token word                              // the number, or the sign
+    int   a                                 // the value, or the left one. A call: where its values begin in bl_args
+    int   b                                 // the right one. A call: how many values it gets
+    int   from                              // a path, or what is called: where its words begin in bl_segs
+    int   many                              // and how many words
+}
+layout bl_step {
+    int   kind
+    int   line
+    int   next                              // the step behind it. -1: none
+    int   body                              // the first step inside. -1: none
+    int   from                              // x.y = ...: where its words begin in bl_segs
+    int   many
+    int   value                             // what is written, what a when asks, where a count stops, the where of an each. -1: none
+    int   first                             // where a count begins. -1: below
+    bool  is_each
+    token name                              // count k: k. each xs: xs. A call: what it calls
+    token item                              // as x
+    token place                             // at i
+}
+layout bl_open {
+    int step                                // the step that this { belongs to. -1: the function
+    int tail                                // the last step inside it so far
+}
+layout bl_op {
+    int   kind
+    token word
+    int   level
+    int   from                              // a call: its words
+    int   many
+    int   mark                              // a call: how many values there were before it
+}
+layout bl_name {                            // what a variable is called now. Each looks further down, so a snapshot is just a number
+    token word
+    token now
+    token kind
+    int   up
+}
+layout bl_mem {
+    token name
+    token many                              // without letters: just one
+    token kind
+}
+layout bl_const {
+    token home
+    token name
+    token kind
+}
+layout bl_field {
+    token owner
+    token name
+    token kind
+}
+layout bl_row {                             // the each or in order we are in
+    token held_in
+    token place
+    token item
+    token kind
+}
+layout bl_key {                             // whose blame goes where: (to_first, is) to (to_first, matters)
+    token held_in
+    token part                              // without letters: the number itself
+    token to_memory
+    token to_part
+}
+layout bl_look {                            // a function whose inside is looked at, for what it reads
+    token home
+    token name
+    int   at                                // the next word
+    int   deep                              // how many { are open
+}
+layout bl_seen {
+    token held_in
+    token part
+}
+layout bl_set {
+    token word
+    int   up
+}
+layout bl_note {
+    int   list                              // which forward it belongs to
+    int   kind
+    int   names
+    int   row
+    int   node
+    token word                              // the variable
+    token total                             // what it is called now
+    int   sign                              // of a sum: 1 or -1
+    token held_in                           // own: whose row
+    token part
+    int   step
+    int   inner                             // when: the notes inside
+    token flag
+    int   sums
+    int   head_start                        // count: its first line
+    int   head_size
+}
+layout bl_change {                          // a variable that a when changes
+    int   told
+    token word
+    token old
+    token merged
+    token ended_as
+}
+layout bl_add {                             // a variable that a loop adds to
+    int   told
+    token word
+    token old
+    token total
+}
+layout bl_line {
+    int start                               // in bl_text
+    int size
+    int ref                                 // or the buffer that stands here
+    int own                                 // in the each of this row, the rows are written without their place
+    int next
+}
+layout bl_buffer {
+    int first
+    int tail
+}
+layout bl_frame {
+    int  kind
+    int  at                                 // the next step. Going back: the next note, -2: the newest
+    int  names
+    int  row
+    int  decls
+    int  writes
+    int  notes
+    int  sums
+    int  skip
+    bool write_own
+    int  told                               // after a when: its note
+    int  parent                             // and the frame of the when
+    int  before                             // the names before the when
+    int  inner                              // the buffer inside the when
+}
+layout bl_task {
+    int node
+    int how
+    int other
+    int which                               // through: which value of the call
+    int start                               // the blame it gets, before how
+    int size
+}
+layout bl_emit {
+    int at
+    int own
+}
+layout bl_want {
+    token by_memory
+    token by_part
+    token into_memory
+    token into_part
+    bool  is_long
+    token loss
+    token think
+}
+layout bl_group {
+    token home
+    token loss
+    token think
+    int   line
+    int   first_want
+    int   wants
+    int   number
+}
+layout bl_state {
+    token home                              // the file. Without letters: main
+    token loss
+    int   line
+    int   made
+    int   lists
+    int   result                            // the names when the last forward was done
+    int   node                              // what was just read
+    int   at
+    int   first
+    int   where_is
+    bool  has_key
+    token key_memory
+    token key_part
+    token kind
+    bool  moves
+    bool  mentions
+    int   sign
+    token word                              // a word that was just made
+    int   word_start
+    int   mark                              // where the line that is written now began
+    int   blame_start
+    int   blame_size
+    int   to_start
+    int   to_size
+    bool  reads                             // a function of ours reads a weight itself
+    token reads_file
+    token reads_what
+}
+
+layout bl_words {
+    token float_word
+    token int_word
+    token bool_word
+    token vec3_word
+    token vec4_word
+    token unknown_word
+    token minus_word
+    token row_word
+    token item_word
+    token x_word
+    token y_word
+    token z_word
+    token w_word
+}
+
+memory {
+    bl_nodes    = room for 40000 bl_node
+    bl_args     = room for 20000 int
+    bl_segs     = room for 60000 token
+    bl_steps    = room for 10000 bl_step
+    bl_opens    = room for 400 bl_open
+    bl_ops      = room for 1000 bl_op
+    bl_vals     = room for 1000 int
+    bl_names    = room for 80000 bl_name
+    bl_mems     = room for 4000 bl_mem
+    bl_consts   = room for 8000 bl_const
+    bl_fields   = room for 20000 bl_field
+    bl_rows     = room for 2000 bl_row
+    bl_keys     = room for 2000 bl_key
+    bl_seens    = room for 2000 bl_seen
+    bl_reads    = room for 40000 token
+    bl_sets     = room for 20000 bl_set
+    bl_notes    = room for 40000 bl_note
+    bl_changes  = room for 10000 bl_change
+    bl_adds     = room for 10000 bl_add
+    bl_lines    = room for 200000 bl_line
+    bl_buffers  = room for 40000 bl_buffer
+    bl_text     = room for 8000000 byte
+    bl_scratch  = room for 400000 byte
+    bl_starts   = 40000 int
+    bl_sizes    = 40000 int
+    bl_kinds    = 40000 token
+    bl_moving   = 40000 bool
+    bl_order    = room for 40000 int
+    bl_pile     = room for 40000 int
+    bl_spine    = room for 2000 int
+    bl_list     = room for 20000 int
+    bl_step_pile = room for 20000 int
+    bl_found    = room for 2000 token
+    bl_segout   = room for 400 token
+    bl_frames   = room for 4000 bl_frame
+    bl_tasks    = room for 10000 bl_task
+    bl_emits    = room for 400 bl_emit
+    bl_wants    = room for 1000 bl_want
+    bl_groups   = room for 400 bl_group
+    bl_looks    = room for 400 bl_look
+    bl_reach    = 40000 bool
+    bl_reach_order = room for 40000 int
+    blamer      = bl_state
+    bl_word     = bl_words
+}
+
+// Words
+
+def bl_same(token a, token b) -> bool { return a.length == b.length and part(source, a.start, a.length) == part(source, b.start, b.length) }
+def bl_is(token a, text letters) -> bool { return part(source, a.start, a.length) == letters }
+def bl_none() -> token { return token(kind_name, 0, 0, 0) }
+
+def bl_begin_word() { blamer.word_start = count(source) }
+def bl_end_word() { blamer.word = token(kind_name, blamer.word_start, count(source) - blamer.word_start, 0) }
+def bl_make_word(text letters) {
+    bl_begin_word()
+    add letters to source
+    bl_end_word()
+}
+def bl_add_number(int n) {                  // behind the source
+    size = 1
+    repeat until n / size < 10 { size = size * 10 }
+    repeat until size == 0 {
+        add as_byte(rest(n / size, 10) + 48) to source
+        size = size / 10
+    }
+}
+def bl_words_made() {
+    bl_make_word("float")
+    bl_word.float_word = blamer.word
+    bl_make_word("int")
+    bl_word.int_word = blamer.word
+    bl_make_word("bool")
+    bl_word.bool_word = blamer.word
+    bl_make_word("vec3")
+    bl_word.vec3_word = blamer.word
+    bl_make_word("vec4")
+    bl_word.vec4_word = blamer.word
+    bl_make_word("?")
+    bl_word.unknown_word = blamer.word
+    bl_make_word("-")
+    bl_word.minus_word = blamer.word
+    bl_make_word("b_row")
+    bl_word.row_word = blamer.word
+    bl_make_word("b_item")
+    bl_word.item_word = blamer.word
+    bl_make_word("x")
+    bl_word.x_word = blamer.word
+    bl_make_word("y")
+    bl_word.y_word = blamer.word
+    bl_make_word("z")
+    bl_word.z_word = blamer.word
+    bl_make_word("w")
+    bl_word.w_word = blamer.word
+}
+
+// What is written
+
+def bl_put(text letters) { add letters to bl_text }
+def bl_put_word(token t) { add part(source, t.start, t.length) to bl_text }
+def bl_put_span(int begin, int size) { add part(bl_text, begin, size) to bl_text }
+def bl_put_number(int n) {
+    size = 1
+    repeat until n / size < 10 { size = size * 10 }
+    repeat until size == 0 {
+        add as_byte(rest(n / size, 10) + 48) to bl_text
+        size = size / 10
+    }
+}
+def bl_buffer_made() { add bl_buffer(-1, -1) to bl_buffers }
+def bl_link(int buffer, int begin, int size, int ref, int own) {
+    spot = count(bl_lines)
+    add bl_line(begin, size, ref, own, -1) to bl_lines
+    tail = bl_buffers.buffer.tail
+    choose {
+        when tail < 0 { bl_buffers.buffer.first = spot }
+        otherwise { bl_lines.tail.next = spot }
+    }
+    bl_buffers.buffer.tail = spot
+}
+def bl_begin() { blamer.mark = count(bl_text) }
+def bl_end(int buffer) { bl_link(buffer, blamer.mark, count(bl_text) - blamer.mark, -1, -1) }
+def bl_row_of(int buffer, text letters) {
+    bl_begin()
+    bl_put(letters)
+    bl_end(buffer)
+}
+def bl_holds(int buffer, int inner, int own) { bl_link(buffer, 0, 0, inner, own) }
+
+// Reading what think() says
+
+def bl_int_at(int k) -> bool { return k < count(tokens) and tokens.k.kind == kind_int }
+
+def bl_read_path(int k) {                   // name.name.3, into bl_segs
+    add word_at(k) to bl_segs
+    at = k + 1
+    repeat until not (is_token(at, ".") and (is_name_token(at + 1) or bl_int_at(at + 1))) {
+        add word_at(at + 1) to bl_segs
+        at = at + 2
+    }
+    blamer.at = at
+}
+
+def bl_level(int k) -> int {                // 0: no sign between two values
+    level = 0
+    when is_token(k, "or") { level = 1 }
+    when is_token(k, "and") { level = 2 }
+    when is_token(k, "<") or is_token(k, "<=") or is_token(k, ">") or is_token(k, ">=") or is_token(k, "==") or is_token(k, "!=") or is_token(k, "has") { level = 3 }
+    when is_token(k, "+") or is_token(k, "-") { level = 4 }
+    when is_token(k, "*") or is_token(k, "/") { level = 5 }
+    return level
+}
+
+def bl_node_made(int kind, token word, int a, int b, int from, int many) {
+    add bl_node(kind, word, a, b, from, many) to bl_nodes
+    add count(bl_nodes) - 1 to bl_vals
+}
+
+def bl_fold() {                             // the sign on top gets its values
+    end = count(bl_ops) - 1
+    one = bl_ops.end
+    take last of bl_ops as gone { }
+    need = 2
+    when one.kind == bl_in_front { need = 1 }
+    choose {
+        when count(bl_vals) < need { bad("a function that is learned from cannot read this value", blamer.line) }
+        when one.kind == bl_in_front {
+            top = count(bl_vals) - 1
+            a = bl_vals.top
+            take last of bl_vals as gone { }
+            bl_node_made(bl_front_node, one.word, a, -1, 0, 0)
+        }
+        otherwise {
+            top = count(bl_vals) - 1
+            b = bl_vals.top
+            take last of bl_vals as gone { }
+            under = count(bl_vals) - 1
+            a = bl_vals.under
+            take last of bl_vals as gone { }
+            bl_node_made(bl_sign_node, one.word, a, b, 0, 0)
+        }
+    }
+}
+
+def bl_top_is_open() -> bool {
+    answer = true
+    end = count(bl_ops) - 1
+    when end >= 0 { answer = bl_ops.end.kind == bl_open_paren or bl_ops.end.kind == bl_open_call }
+    return answer
+}
+def bl_folds_before(int level) -> bool {
+    answer = false
+    end = count(bl_ops) - 1
+    when end >= 0 { answer = bl_ops.end.kind == bl_in_front or bl_ops.end.kind == bl_between and bl_ops.end.level >= level }
+    return answer
+}
+def bl_is_empty_call() -> bool {
+    answer = false
+    end = count(bl_ops) - 1
+    when end >= 0 { answer = bl_ops.end.kind == bl_open_call and bl_ops.end.mark == count(bl_vals) }
+    return answer
+}
+
+def bl_close() {                            // a ) : what was in ( ), or a call
+    choose {
+        when count(bl_ops) == 0 { bad("a function that is learned from cannot read this value", blamer.line) }
+        otherwise {
+            end = count(bl_ops) - 1
+            one = bl_ops.end
+            take last of bl_ops as gone { }
+            when one.kind == bl_open_call {
+                begin = count(bl_args)
+                many = count(bl_vals) - one.mark
+                count j below many {
+                    spot = one.mark + j
+                    add bl_vals.spot to bl_args
+                }
+                count j below many { take last of bl_vals as gone { } }
+                bl_node_made(bl_call_node, one.word, begin, many, one.from, one.many)
+            }
+        }
+    }
+}
+
+// A value, with signs that go first: * before +, + before <, < before and, and before or. Into blamer.node, and blamer.at is behind it
+def bl_read_value(int k) {
+    clear bl_ops
+    clear bl_vals
+    at = k
+    wants_value = true
+    deep = 0
+    is_done = false
+    repeat until is_done or count(bad_shape) > 0 or at >= count(tokens) - 1 {
+        choose {
+            when wants_value {
+                choose {
+                    when is_token(at, "-") or is_token(at, "not") and tokens.at.kind == kind_keyword {
+                        add bl_op(bl_in_front, word_at(at), 6, 0, 0, 0) to bl_ops
+                        at = at + 1
+                    }
+                    when tokens.at.kind == kind_int or tokens.at.kind == kind_float {
+                        bl_node_made(bl_number_node, word_at(at), -1, -1, 0, 0)
+                        at = at + 1
+                        wants_value = false
+                    }
+                    when is_token(at, "(") {
+                        add bl_op(bl_open_paren, word_at(at), 0, 0, 0, 0) to bl_ops
+                        deep = deep + 1
+                        at = at + 1
+                    }
+                    when is_token(at, ")") and bl_is_empty_call() {
+                        bl_close()
+                        deep = deep - 1
+                        at = at + 1
+                        wants_value = false
+                    }
+                    when is_name_token(at) {
+                        from = count(bl_segs)
+                        word = word_at(at)
+                        bl_read_path(at)
+                        many = count(bl_segs) - from
+                        at = blamer.at
+                        choose {
+                            when is_token(at, "(") {
+                                add bl_op(bl_open_call, word, 0, from, many, count(bl_vals)) to bl_ops
+                                deep = deep + 1
+                                at = at + 1
+                            }
+                            otherwise {
+                                bl_node_made(bl_path_node, word, -1, -1, from, many)
+                                wants_value = false
+                            }
+                        }
+                    }
+                    otherwise { bad("a function that is learned from cannot have this in a value yet", tokens.at.line) }
+                }
+            }
+            otherwise {
+                level = bl_level(at)
+                choose {
+                    when level > 0 {
+                        repeat until not bl_folds_before(level) or count(bad_shape) > 0 { bl_fold() }
+                        add bl_op(bl_between, word_at(at), level, 0, 0, 0) to bl_ops
+                        at = at + 1
+                        wants_value = true
+                    }
+                    when is_token(at, ")") and deep > 0 {
+                        repeat until bl_top_is_open() or count(bad_shape) > 0 { bl_fold() }
+                        bl_close()
+                        deep = deep - 1
+                        at = at + 1
+                    }
+                    when is_token(at, ",") and deep > 0 {
+                        repeat until bl_top_is_open() or count(bad_shape) > 0 { bl_fold() }
+                        at = at + 1
+                        wants_value = true
+                    }
+                    otherwise { is_done = true }
+                }
+            }
+        }
+    }
+    repeat until count(bl_ops) == 0 or count(bad_shape) > 0 {
+        end = count(bl_ops) - 1
+        choose {
+            when bl_ops.end.kind == bl_open_paren or bl_ops.end.kind == bl_open_call { bad("this ( has no )", blamer.line) }
+            otherwise { bl_fold() }
+        }
+    }
+    when count(bad_shape) == 0 and count(bl_vals) != 1 { bad("a function that is learned from cannot read this value", blamer.line) }
+    blamer.node = -1
+    when count(bl_vals) > 0 { blamer.node = bl_vals.0 }
+    blamer.at = at
+}
+
+def bl_expect(int at, text letters) {
+    when not is_token(at, letters) { bad("a function that is learned from cannot have this here", tokens.at.line) }
+}
+
+def bl_hang(int s) {                        // behind the step before, or the first one inside
+    end = count(bl_opens) - 1
+    parent = bl_opens.end.step
+    tail = bl_opens.end.tail
+    choose {
+        when tail >= 0 { bl_steps.tail.next = s }
+        when parent >= 0 { bl_steps.parent.body = s }
+        otherwise { blamer.first = s }
+    }
+    bl_opens.end.tail = s
+}
+
+def bl_read_step(int k) {
+    line = tokens.k.line
+    blamer.line = line
+    s = count(bl_steps)
+    add bl_step(0, line, -1, -1, 0, 0, -1, -1, false, bl_none(), bl_none(), bl_none()) to bl_steps
+    bl_hang(s)
+    at = k
+    is_rows = is_token(k, "each") or is_token(k, "in") and is_token(k + 1, "order")
+    choose {
+        when is_rows {
+            bl_steps.s.kind = bl_rows_step
+            bl_steps.s.is_each = is_token(k, "each")
+            at = k + 2
+            when is_token(k, "each") { at = k + 1 }
+            bl_steps.s.name = word_at(at)
+            at = at + 1
+            when is_token(at, "as") {
+                bl_steps.s.item = word_at(at + 1)
+                at = at + 2
+            }
+            when is_token(at, "at") {
+                bl_steps.s.place = word_at(at + 1)
+                at = at + 2
+            }
+            when is_token(at, "where") {
+                bl_read_value(at + 1)
+                bl_steps.s.value = blamer.node
+                at = blamer.at
+            }
+            bl_expect(at, "{")
+            at = at + 1
+            add bl_open(s, -1) to bl_opens
+        }
+        when is_token(k, "when") {
+            bl_steps.s.kind = bl_when_step
+            bl_read_value(k + 1)
+            bl_steps.s.value = blamer.node
+            at = blamer.at
+            bl_expect(at, "{")
+            at = at + 1
+            add bl_open(s, -1) to bl_opens
+        }
+        when is_token(k, "count") {
+            bl_steps.s.kind = bl_count_step
+            bl_steps.s.name = word_at(k + 1)
+            at = k + 2
+            choose {
+                when is_token(at, "below") { at = at + 1 }
+                otherwise {
+                    bl_expect(at, "from")
+                    bl_read_value(at + 1)
+                    bl_steps.s.first = blamer.node
+                    at = blamer.at
+                    bl_expect(at, "to")
+                    at = at + 1
+                }
+            }
+            bl_read_value(at)
+            bl_steps.s.value = blamer.node
+            at = blamer.at
+            bl_expect(at, "{")
+            at = at + 1
+            add bl_open(s, -1) to bl_opens
+        }
+        when is_name_token(k) and is_token(k + 1, "(") and is_token(k + 2, ")") {
+            bl_steps.s.kind = bl_call_step
+            bl_steps.s.name = word_at(k)
+            at = k + 3
+        }
+        when is_name_token(k) and (is_token(k + 1, "=") or is_token(k + 1, ".")) {
+            from = count(bl_segs)
+            bl_read_path(k)
+            bl_steps.s.from = from
+            bl_steps.s.many = count(bl_segs) - from
+            at = blamer.at
+            choose {
+                when is_token(at, "=") {
+                    bl_steps.s.kind = bl_set_step
+                    bl_read_value(at + 1)
+                    bl_steps.s.value = blamer.node
+                    at = blamer.at
+                }
+                otherwise { bad("a function that is learned from cannot do this yet. It can do each, in order, count, when, x = ..., and call another one of this file", line) }
+            }
+        }
+        otherwise { bad("a function that is learned from cannot do this yet. It can do each, in order, count, when, x = ..., and call another one of this file", line) }
+    }
+    blamer.at = at
+}
+
+def bl_read_steps(int opens) {              // the steps of a function, from behind its {. The first one is blamer.first
+    clear bl_opens
+    add bl_open(-1, -1) to bl_opens
+    blamer.first = -1
+    at = opens + 1
+    repeat until count(bl_opens) == 0 or count(bad_shape) > 0 or at >= count(tokens) - 1 {
+        repeat until at >= count(tokens) - 1 or tokens.at.kind != kind_newline { at = at + 1 }
+        choose {
+            when is_token(at, "}") {
+                take last of bl_opens as gone { }
+                at = at + 1
+            }
+            otherwise {
+                bl_read_step(at)
+                at = blamer.at
+            }
+        }
+    }
+}
+
+// A function of this file, or other.function: where its { is, or -1
+def bl_function(int from, int many) -> int {
+    home = blamer.home
+    name = bl_segs.from
+    when many == 2 {
+        home = bl_segs.from
+        second = from + 1
+        name = bl_segs.second
+        when bl_is(home, "main") { home.length = 0 }
+    }
+    found = slope_of_what(home, name)
+    when found < 0 { found = -1 }
+    return found
+}
+
+// think(), and what it calls is put in its place
+def bl_inline(token think) {
+    opens = slope_of_what(blamer.home, think)
+    choose {
+        when opens < 0 { bad("this should be a function of this file that says nothing back", blamer.line) }
+        when says_what(opens) >= 0 { bad("this should be a function of this file that says nothing back", blamer.line) }
+        otherwise { bl_read_steps(opens) }
+    }
+    head = blamer.first
+    before = -1
+    at = head
+    spliced = 0
+    repeat until at < 0 or count(bad_shape) > 0 {
+        choose {
+            when bl_steps.at.kind == bl_call_step {
+                spliced = spliced + 1
+                behind = bl_steps.at.next
+                inner = slope_of_what(blamer.home, bl_steps.at.name)
+                choose {
+                    when spliced > 1000 { bad("this calls itself", bl_steps.at.line) }
+                    when inner < 0 { bad("this should be a function of this file that says nothing back", bl_steps.at.line) }
+                    when says_what(inner) >= 0 { bad("this should be a function of this file that says nothing back", bl_steps.at.line) }
+                    otherwise {
+                        bl_read_steps(inner)
+                        sub = blamer.first
+                        tail = sub
+                        when tail >= 0 { repeat until bl_steps.tail.next < 0 { tail = bl_steps.tail.next } }
+                        go_to = behind
+                        when sub >= 0 {
+                            bl_steps.tail.next = behind
+                            go_to = sub
+                        }
+                        choose {
+                            when before < 0 { head = go_to }
+                            otherwise { bl_steps.before.next = go_to }
+                        }
+                        at = go_to
+                    }
+                }
+            }
+            otherwise {
+                before = at
+                at = bl_steps.at.next
+            }
+        }
+    }
+    blamer.first = head
+}
+
+// Every step from first on, and all inside them, in the order they are written: into bl_list
+def bl_walk(int first) {
+    clear bl_list
+    clear bl_step_pile
+    when first >= 0 { add first to bl_step_pile }
+    repeat until count(bl_step_pile) == 0 {
+        end = count(bl_step_pile) - 1
+        s = bl_step_pile.end
+        take last of bl_step_pile as gone { }
+        add s to bl_list
+        when bl_steps.s.next >= 0 { add bl_steps.s.next to bl_step_pile }
+        when bl_steps.s.body >= 0 { add bl_steps.s.body to bl_step_pile }
+    }
+}
+
+// What is in memory and in layouts
+
+def bl_read_memory() {
+    clear bl_mems
+    clear bl_consts
+    clear bl_fields
+    add bl_field(bl_word.vec3_word, bl_word.x_word, bl_word.float_word) to bl_fields
+    add bl_field(bl_word.vec3_word, bl_word.y_word, bl_word.float_word) to bl_fields
+    add bl_field(bl_word.vec3_word, bl_word.z_word, bl_word.float_word) to bl_fields
+    add bl_field(bl_word.vec4_word, bl_word.x_word, bl_word.float_word) to bl_fields
+    add bl_field(bl_word.vec4_word, bl_word.y_word, bl_word.float_word) to bl_fields
+    add bl_field(bl_word.vec4_word, bl_word.z_word, bl_word.float_word) to bl_fields
+    add bl_field(bl_word.vec4_word, bl_word.w_word, bl_word.float_word) to bl_fields
+    home = bl_none()
+    is_right = blamer.home.length == 0
+    deep = 0
+    inside = 0                              // 1: memory, 2: a layout
+    owner = bl_none()
+    in order tokens as one at i where one.kind != kind_text {
+        when is_token(i, "{") { deep = deep + 1 }
+        when is_token(i, "}") {
+            deep = deep - 1
+            when deep == 0 { inside = 0 }
+        }
+        when deep == 0 and is_token(i, "file") and is_name_token(i + 1) and not is_token(i + 1, "layout") {
+            home = word_at(i + 1)
+            when is_token(i + 1, "main") { home.length = 0 }
+            is_right = bl_same(home, blamer.home)
+        }
+        when deep == 0 and is_token(i, "memory") and one.kind == kind_keyword { inside = 1 }
+        when deep == 0 and is_token(i, "layout") and one.kind == kind_keyword and is_name_token(i + 1) {
+            inside = 2
+            owner = word_at(i + 1)
+        }
+        when deep == 0 and is_token(i, "constant") and one.kind == kind_keyword and is_name_token(i + 1) {
+            value = i + 3
+            kind = bl_word.unknown_word
+            when value < count(tokens) {
+                when tokens.value.kind == kind_float { kind = bl_word.float_word }
+                when tokens.value.kind == kind_int { kind = bl_word.int_word }
+            }
+            add bl_const(home, word_at(i + 1), kind) to bl_consts
+        }
+        when deep == 1 and inside == 1 and is_right and i > 0 and is_name_token(i) and is_token(i + 1, "=") {
+            before = i - 1
+            when tokens.before.kind == kind_newline or is_token(before, "{") {
+                j = i + 2
+                when is_token(j, "room") or is_token(j, "inbox") { j = j + 2 }
+                kind_at = j + 1
+                choose {
+                    when bl_int_at(j) { add bl_mem(word_at(i), word_at(j), word_at(kind_at)) to bl_mems }
+                    when is_name_token(j) { add bl_mem(word_at(i), bl_none(), word_at(j)) to bl_mems }
+                    otherwise { }
+                }
+            }
+        }
+        when deep == 1 and inside == 2 and i > 0 and is_name_token(i) and is_name_token(i + 1) {
+            before = i - 1
+            when tokens.before.kind == kind_newline or is_token(before, "{") or is_token(before, ",") { add bl_field(owner, word_at(i + 1), word_at(i)) to bl_fields }
+        }
+    }
+}
+
+def bl_mem_at(token word) -> int {
+    found = -1
+    in order bl_mems as m at i { when bl_same(m.name, word) { found = i } }
+    return found
+}
+def bl_const_of(token home, token word) -> int {
+    found = -1
+    in order bl_consts as c at i { when bl_same(c.home, home) and bl_same(c.name, word) { found = i } }
+    return found
+}
+def bl_field_kind(token kind, token field) -> token {
+    found = bl_word.unknown_word
+    when bl_is(kind, "vec3") or bl_is(kind, "vec4") { found = bl_word.float_word }
+    in order bl_fields as f { when bl_same(f.owner, kind) and bl_same(f.name, field) { found = f.kind } }
+    return found
+}
+def bl_is_field(int row, token word) -> bool {
+    found = false
+    kind = bl_rows.row.kind
+    in order bl_fields as f { when bl_same(f.owner, kind) and bl_same(f.name, word) { found = true } }
+    return found
+}
+def bl_key_at(token held_in, token part_of) -> int {
+    found = -1
+    in order bl_keys as k at i { when bl_same(k.held_in, held_in) and bl_same(k.part, part_of) { found = i } }
+    return found
+}
+def bl_lookup(token word, int names) -> int {
+    at = names
+    is_found = false
+    repeat until at < 0 or is_found {
+        is_found = bl_same(bl_names.at.word, word)
+        when not is_found { at = bl_names.at.up }
+    }
+    return at
+}
+def bl_renamed(token word, int names) -> token {
+    found = bl_lookup(word, names)
+    answer = word
+    when found >= 0 { answer = bl_names.found.now }
+    return answer
+}
+def bl_in_set(token word, int head) -> bool {
+    at = head
+    is_found = false
+    repeat until at < 0 or is_found {
+        is_found = bl_same(bl_sets.at.word, word)
+        at = bl_sets.at.up
+    }
+    return is_found
+}
+def bl_is_found(token word) -> bool {
+    found = false
+    in order bl_found as w { when bl_same(w, word) { found = true } }
+    return found
+}
+def bl_is_read(token word) -> bool {
+    found = false
+    in order bl_reads as w { when bl_same(w, word) { found = true } }
+    return found
+}
+def bl_is_changed(int told, token word) -> bool {
+    found = false
+    in order bl_changes as c where c.told == told { when bl_same(c.word, word) { found = true } }
+    return found
+}
+def bl_is_int_call(token word) -> bool {
+    return bl_is(word, "as_int") or bl_is(word, "rest") or bl_is(word, "count") or bl_is(word, "shifted") or bl_is(word, "both_bits") or bl_is(word, "different_bits") or
+        bl_is(word, "bit") or bl_is(word, "as_bits")
+}
+def bl_is_float_call(token word) -> bool { return bl_is(word, "as_float") or bl_is(word, "luck") or bl_is(word, "root") or bl_is(word, "from_bits") }
+def bl_is_question(token word) -> bool {
+    return bl_is(word, "<") or bl_is(word, "<=") or bl_is(word, ">") or bl_is(word, ">=") or bl_is(word, "==") or bl_is(word, "!=") or bl_is(word, "has") or
+        bl_is(word, "and") or bl_is(word, "or")
+}
+def bl_is_arithmetic(token word) -> bool { return bl_is(word, "+") or bl_is(word, "-") or bl_is(word, "*") or bl_is(word, "/") }
+
+// What a path is: the words as they are called now in bl_segout, and what it is in blamer
+def bl_rename_rest(int names) {
+    count j from 1 to count(bl_segout) - 1 { bl_segout.j = bl_renamed(bl_segout.j, names) }
+}
+def bl_path_of(int from, int many, int names, int row) {
+    clear bl_segout
+    head = bl_segs.from
+    is_row = false
+    is_item = false
+    when row >= 0 {
+        is_item = bl_same(head, bl_rows.row.item)
+        is_row = is_item
+        when not is_item and bl_is_field(row, head) { is_row = bl_lookup(head, names) < 0 }
+    }
+    when is_row {
+        add bl_rows.row.held_in to bl_segout
+        add bl_rows.row.place to bl_segout
+        when not is_item { add head to bl_segout }
+    }
+    when not is_row { add head to bl_segout }
+    count j from from + 1 to from + many - 1 { add bl_segs.j to bl_segout }
+    first = bl_segout.0
+    size = count(bl_segout)
+    blamer.has_key = false
+    blamer.key_memory = first
+    blamer.key_part = bl_none()
+    found = bl_lookup(first, names)
+    m = bl_mem_at(first)
+    c = bl_const_of(blamer.home, first)
+    other = -1
+    when size > 1 { other = bl_const_of(first, bl_segout.1) }
+    choose {
+        when found >= 0 {
+            kind = bl_names.found.kind
+            when size > 1 { kind = bl_field_kind(kind, bl_segout.1) }
+            bl_segout.0 = bl_names.found.now
+            bl_rename_rest(names)
+            blamer.where_is = bl_is_local
+            blamer.kind = kind
+        }
+        when m >= 0 {
+            bl_rename_rest(names)
+            kind = bl_mems.m.kind
+            begins = 1
+            when bl_mems.m.many.length > 0 {
+                begins = 2
+                when size < 2 { bad("this has many, so it needs a row here: xs.i", blamer.line) }
+            }
+            count j from begins to size - 1 { kind = bl_field_kind(kind, bl_segout.j) }
+            blamer.where_is = bl_is_memory
+            blamer.kind = kind
+            when size - begins <= 1 and bl_is(kind, "float") {
+                blamer.has_key = true
+                when size > begins { blamer.key_part = bl_segout.begins }
+            }
+        }
+        when c >= 0 {
+            blamer.where_is = bl_is_other
+            blamer.kind = bl_consts.c.kind
+        }
+        when other >= 0 {
+            blamer.where_is = bl_is_other
+            blamer.kind = bl_consts.other.kind
+        }
+        otherwise {
+            bl_rename_rest(names)
+            blamer.where_is = bl_is_other
+            blamer.kind = bl_word.unknown_word
+        }
+    }
+}
+
+// Every node inside top, each one after what is inside it: bl_order from the end to the front
+def bl_order_of(int top) {
+    clear bl_order
+    clear bl_pile
+    add top to bl_pile
+    repeat until count(bl_pile) == 0 {
+        end = count(bl_pile) - 1
+        n = bl_pile.end
+        take last of bl_pile as gone { }
+        add n to bl_order
+        kind = bl_nodes.n.kind
+        when kind == bl_front_node { add bl_nodes.n.a to bl_pile }
+        when kind == bl_sign_node {
+            add bl_nodes.n.a to bl_pile
+            add bl_nodes.n.b to bl_pile
+        }
+        when kind == bl_call_node {
+            begin = bl_nodes.n.a
+            many = bl_nodes.n.b
+            count j below many {
+                spot = begin + j
+                add bl_args.spot to bl_pile
+            }
+        }
+    }
+}
+
+def bl_scratch_node(int n) { add part(bl_scratch, bl_starts.n, bl_sizes.n) to bl_scratch }
+def bl_scratch_word(token t) { add part(source, t.start, t.length) to bl_scratch }
+
+// How a value is written, behind bl_text
+def bl_put_node(int top, int names, int row) {
+    bl_order_of(top)
+    clear bl_scratch
+    many = count(bl_order)
+    count j below many {
+        spot = many - 1 - j
+        n = bl_order.spot
+        begin = count(bl_scratch)
+        kind = bl_nodes.n.kind
+        word = bl_nodes.n.word
+        choose {
+            when kind == bl_number_node { bl_scratch_word(word) }
+            when kind == bl_path_node {
+                bl_path_of(bl_nodes.n.from, bl_nodes.n.many, names, row)
+                in order bl_segout as w at i {
+                    when i > 0 { add "." to bl_scratch }
+                    bl_scratch_word(w)
+                }
+            }
+            when kind == bl_front_node {
+                choose {
+                    when bl_is(word, "not") { add "(not " to bl_scratch }
+                    otherwise { add "(-" to bl_scratch }
+                }
+                bl_scratch_node(bl_nodes.n.a)
+                add ")" to bl_scratch
+            }
+            when kind == bl_sign_node {
+                add "(" to bl_scratch
+                bl_scratch_node(bl_nodes.n.a)
+                add " " to bl_scratch
+                bl_scratch_word(word)
+                add " " to bl_scratch
+                bl_scratch_node(bl_nodes.n.b)
+                add ")" to bl_scratch
+            }
+            otherwise {
+                from = bl_nodes.n.from
+                count i below bl_nodes.n.many {
+                    when i > 0 { add "." to bl_scratch }
+                    seg = from + i
+                    bl_scratch_word(bl_segs.seg)
+                }
+                add "(" to bl_scratch
+                begins = bl_nodes.n.a
+                count i below bl_nodes.n.b {
+                    when i > 0 { add ", " to bl_scratch }
+                    spot_of = begins + i
+                    bl_scratch_node(bl_args.spot_of)
+                }
+                add ")" to bl_scratch
+            }
+        }
+        bl_starts.n = begin
+        bl_sizes.n = count(bl_scratch) - begin
+    }
+    add part(bl_scratch, bl_starts.top, bl_sizes.top) to bl_text
+}
+
+// What kind of value it is: into blamer.kind
+def bl_kind_of(int top, int names, int row) {
+    bl_order_of(top)
+    many = count(bl_order)
+    count j below many {
+        spot = many - 1 - j
+        n = bl_order.spot
+        kind = bl_nodes.n.kind
+        word = bl_nodes.n.word
+        found = bl_word.unknown_word
+        choose {
+            when kind == bl_number_node {
+                found = bl_word.int_word
+                when word.kind == kind_float { found = bl_word.float_word }
+            }
+            when kind == bl_path_node {
+                bl_path_of(bl_nodes.n.from, bl_nodes.n.many, names, row)
+                found = blamer.kind
+            }
+            when kind == bl_front_node {
+                a = bl_nodes.n.a
+                found = bl_kinds.a
+                when bl_is(word, "not") { found = bl_word.bool_word }
+            }
+            when kind == bl_sign_node {
+                a = bl_nodes.n.a
+                b = bl_nodes.n.b
+                left = bl_kinds.a
+                right = bl_kinds.b
+                choose {
+                    when bl_is_question(word) { found = bl_word.bool_word }
+                    when bl_is(left, "float") or bl_is(right, "float") { found = bl_word.float_word }
+                    when bl_same(left, right) { found = left }
+                    when bl_is(left, "vec3") or bl_is(right, "vec3") { found = bl_word.vec3_word }
+                    otherwise { found = left }
+                }
+            }
+            otherwise {
+                from = bl_nodes.n.from
+                called = bl_segs.from
+                is_one = bl_nodes.n.many == 1
+                choose {
+                    when is_one and bl_is_int_call(called) { found = bl_word.int_word }
+                    when is_one and bl_is_float_call(called) { found = bl_word.float_word }
+                    when is_one and bl_is(called, "vec3") { found = bl_word.vec3_word }
+                    when is_one and bl_is(called, "vec4") { found = bl_word.vec4_word }
+                    otherwise {
+                        opens = bl_function(from, bl_nodes.n.many)
+                        when opens >= 0 {
+                            said = says_what(opens)
+                            when said >= 0 { found = word_at(said) }
+                        }
+                    }
+                }
+            }
+        }
+        bl_kinds.n = found
+    }
+    blamer.kind = bl_kinds.top
+}
+
+// Does it change when a weight changes a little: into blamer.moves
+def bl_moves_of(int top, int names, int row) {
+    bl_order_of(top)
+    many = count(bl_order)
+    count j below many {
+        spot = many - 1 - j
+        n = bl_order.spot
+        kind = bl_nodes.n.kind
+        word = bl_nodes.n.word
+        found = false
+        choose {
+            when kind == bl_path_node {
+                bl_path_of(bl_nodes.n.from, bl_nodes.n.many, names, row)
+                choose {
+                    when blamer.where_is == bl_is_local { found = bl_is(blamer.kind, "float") }
+                    when blamer.where_is == bl_is_memory and blamer.has_key { found = bl_key_at(blamer.key_memory, blamer.key_part) >= 0 }
+                    otherwise { }
+                }
+            }
+            when kind == bl_front_node {
+                a = bl_nodes.n.a
+                found = bl_moving.a and bl_is(word, "-")
+            }
+            when kind == bl_sign_node {
+                a = bl_nodes.n.a
+                b = bl_nodes.n.b
+                found = (bl_moving.a or bl_moving.b) and bl_is_arithmetic(word)
+            }
+            when kind == bl_call_node {
+                from = bl_nodes.n.from
+                called = bl_segs.from
+                is_cut = bl_nodes.n.many == 1 and (bl_is_int_call(called) or bl_is(called, "as_float") or bl_is(called, "luck") or bl_is(called, "from_bits"))
+                when not is_cut {
+                    begins = bl_nodes.n.a
+                    count i below bl_nodes.n.b {
+                        spot_of = begins + i
+                        arg = bl_args.spot_of
+                        when bl_moving.arg { found = true }
+                    }
+                }
+            }
+            otherwise { }
+        }
+        bl_moving.n = found
+    }
+    blamer.moves = bl_moving.top
+    bl_check_reads(top)
+}
+
+// A function of ours that reads a weight itself: the blame cannot go in there yet. What is looked at is what Python looks at:
+// the right of a + only when the left does not move, the values of a call one after the other until one moves. Then the first such call
+def bl_check_reads(int top) {
+    clear bl_reach_order
+    clear bl_pile
+    add top to bl_pile
+    bl_reach.top = true
+    repeat until count(bl_pile) == 0 or count(bad_shape) > 0 {
+        end = count(bl_pile) - 1
+        n = bl_pile.end
+        take last of bl_pile as gone { }
+        add n to bl_reach_order
+        kind = bl_nodes.n.kind
+        word = bl_nodes.n.word
+        is_reached = bl_reach.n
+        when kind == bl_front_node {
+            a = bl_nodes.n.a
+            bl_reach.a = is_reached and bl_is(word, "-")
+            add a to bl_pile
+        }
+        when kind == bl_sign_node {
+            a = bl_nodes.n.a
+            b = bl_nodes.n.b
+            is_sum = is_reached and bl_is_arithmetic(word)
+            bl_reach.a = is_sum
+            bl_reach.b = is_sum and not bl_moving.a
+            add b to bl_pile
+            add a to bl_pile
+        }
+        when kind == bl_call_node {
+            from = bl_nodes.n.from
+            called = bl_segs.from
+            is_cut = bl_nodes.n.many == 1 and (bl_is_int_call(called) or bl_is(called, "as_float") or bl_is(called, "luck") or bl_is(called, "from_bits"))
+            goes_on = is_reached and not is_cut
+            begins = bl_nodes.n.a
+            count i below bl_nodes.n.b {
+                spot_of = begins + i
+                arg = bl_args.spot_of
+                bl_reach.arg = goes_on
+                when bl_moving.arg { goes_on = false }
+            }
+            count i below bl_nodes.n.b {
+                back_spot = begins + bl_nodes.n.b - 1 - i
+                add bl_args.back_spot to bl_pile
+            }
+            when is_reached { bl_call_reads(n) }
+        }
+    }
+}
+
+def bl_is_blamed(token word) -> bool {
+    found = false
+    in order bl_keys as key { when bl_same(key.held_in, word) { found = true } }
+    return found
+}
+
+def bl_is_this_file(token word) -> bool {
+    answer = bl_same(word, blamer.home)
+    when blamer.home.length == 0 { answer = bl_is(word, "main") }
+    return answer
+}
+
+def bl_is_looked_at(token home, token name) -> bool {
+    found = false
+    in order bl_looks as one { when bl_same(one.home, home) and bl_same(one.name, name) { found = true } }
+    return found
+}
+
+def bl_look_into(token home, token name) {
+    opens = slope_of_what(home, name)
+    when opens >= 0 and not bl_is_looked_at(home, name) { add bl_look(home, name, opens + 1, 1) to bl_looks }
+}
+
+// Does this call, or one it makes, read a weight: blamer.reads, reads_file (without letters: none) and reads_what
+def bl_call_reads(int n) {
+    from = bl_nodes.n.from
+    many = bl_nodes.n.many
+    called_home = blamer.home
+    called_name = bl_segs.from
+    when many == 2 {
+        called_home = bl_segs.from
+        second = from + 1
+        called_name = bl_segs.second
+        when bl_is(called_home, "main") { called_home = bl_none() }
+    }
+    blamer.reads = false
+    clear bl_looks
+    bl_look_into(called_home, called_name)
+    repeat until count(bl_looks) == 0 or blamer.reads {
+        last_look = count(bl_looks) - 1
+        k = bl_looks.last_look.at
+        open_now = bl_looks.last_look.deep
+        in_home = bl_looks.last_look.home
+        choose {
+            when open_now == 0 { take last of bl_looks as gone { } }
+            otherwise {
+                bl_looks.last_look.at = k + 1
+                when is_token(k, "{") { bl_looks.last_look.deep = open_now + 1 }
+                when is_token(k, "}") { bl_looks.last_look.deep = open_now - 1 }
+                when is_name_token(k) and not is_token(k - 1, ".") { bl_reads_word(k, in_home) }
+            }
+        }
+    }
+    when blamer.reads and count(bad_shape) == 0 {        // as bad() does, with the names in it
+        bad_line = blamer.line
+        add "'" to bad_shape
+        count i below many {
+            spot = from + i
+            when i > 0 { add "." to bad_shape }
+            add part(source, bl_segs.spot.start, bl_segs.spot.length) to bad_shape
+        }
+        add "' reads " to bad_shape
+        when blamer.reads_file.length > 0 {
+            add part(source, blamer.reads_file.start, blamer.reads_file.length) to bad_shape
+            add "." to bad_shape
+        }
+        add part(source, blamer.reads_what.start, blamer.reads_what.length) to bad_shape
+        add " itself, and the blame cannot go into a function yet. Write that part in think(), or give it what it needs as a number" to bad_shape
+    }
+}
+
+def bl_reads_word(int k, token in_home) {
+    t = word_at(k)
+    is_dot = is_token(k + 1, ".")
+    is_their_function = false
+    when is_dot and is_name_token(k + 2) { is_their_function = slope_of_what(t, word_at(k + 2)) >= 0 }
+    choose {
+        when is_their_function {
+            their_home = t
+            when bl_is(t, "main") { their_home = bl_none() }
+            bl_look_into(their_home, word_at(k + 2))
+        }
+        when is_dot and bl_is_this_file(t) and bl_is_blamed(word_at(k + 2)) {
+            blamer.reads = true
+            blamer.reads_file = t
+            blamer.reads_what = word_at(k + 2)
+        }
+        when is_token(k + 1, "(") { bl_look_into(in_home, t) }
+        when bl_same(in_home, blamer.home) and bl_is_blamed(t) {
+            blamer.reads = true
+            blamer.reads_file = bl_none()
+            blamer.reads_what = t
+        }
+        otherwise { }
+    }
+}
+
+def bl_mention(int top, token word) {       // is this variable in it: blamer.mentions
+    bl_order_of(top)
+    found = false
+    in order bl_order as n { when bl_nodes.n.kind == bl_path_node {
+        from = bl_nodes.n.from
+        when bl_same(bl_segs.from, word) { found = true }
+    } }
+    blamer.mentions = found
+}
+def bl_is_just(int n, token word) -> bool {
+    answer = false
+    when n >= 0 { when bl_nodes.n.kind == bl_path_node and bl_nodes.n.many == 1 {
+        from = bl_nodes.n.from
+        answer = bl_same(bl_segs.from, word)
+    } }
+    return answer
+}
+def bl_is_sum_sign(int n) -> bool {
+    answer = false
+    when n >= 0 { when bl_nodes.n.kind == bl_sign_node { answer = bl_is(bl_nodes.n.word, "+") or bl_is(bl_nodes.n.word, "-") } }
+    return answer
+}
+
+// total = total + x, or total - x, or total + a - b: blamer.sign is 1 or -1 and blamer.node is x. 0: it is no sum
+def bl_adds_up(int top, token word) {
+    clear bl_spine
+    n = top
+    goes_on = true
+    repeat until not goes_on {
+        goes_on = false
+        when bl_is_sum_sign(n) and not bl_is_just(bl_nodes.n.a, word) {
+            bl_mention(bl_nodes.n.b, word)
+            when not blamer.mentions {
+                add n to bl_spine
+                n = bl_nodes.n.a
+                goes_on = true
+            }
+        }
+    }
+    sign = 0
+    value = -1
+    when bl_is_sum_sign(n) {
+        when bl_is_just(bl_nodes.n.a, word) {
+            bl_mention(bl_nodes.n.b, word)
+            when not blamer.mentions {
+                sign = 1
+                when bl_is(bl_nodes.n.word, "-") { sign = -1 }
+                value = bl_nodes.n.b
+            }
+        }
+        when sign == 0 and bl_is(bl_nodes.n.word, "+") and bl_is_just(bl_nodes.n.b, word) {
+            bl_mention(bl_nodes.n.a, word)
+            when not blamer.mentions {
+                sign = 1
+                value = bl_nodes.n.a
+            }
+        }
+    }
+    when sign != 0 {
+        many = count(bl_spine)
+        count j below many {
+            spot = many - 1 - j
+            upper = bl_spine.spot
+            inside = value
+            when sign < 0 {
+                add bl_node(bl_front_node, bl_word.minus_word, value, -1, 0, 0) to bl_nodes
+                inside = count(bl_nodes) - 1
+            }
+            add bl_node(bl_sign_node, bl_nodes.upper.word, inside, bl_nodes.upper.b, 0, 0) to bl_nodes
+            value = count(bl_nodes) - 1
+            sign = 1
+        }
+    }
+    blamer.sign = sign
+    blamer.node = value
+}
+
+// Going forward
+
+def bl_forward(int first, int names, int row, int decls, int writes, int notes, int sums, int skip, bool write_own) {
+    add bl_frame(bl_forward_frame, first, names, row, decls, writes, notes, sums, skip, write_own, -1, -1, -1, -1) to bl_frames
+}
+def bl_backward(int notes, int row, int writes) {
+    add bl_frame(bl_backward_frame, -2, -1, row, -1, writes, notes, -1, -1, false, -1, -1, -1, -1) to bl_frames
+}
+def bl_note_made(int which, int kind, int names, int row) {
+    add bl_note(which, kind, names, row, -1, bl_none(), bl_none(), 0, bl_none(), bl_none(), -1, -1, bl_none(), -1, 0, 0) to bl_notes
+}
+
+// A new name for a variable: total_v3, in blamer.word
+def bl_version(int f, token word, token kind) {
+    names = bl_frames.f.names
+    decls = bl_frames.f.decls
+    is_float = bl_is(kind, "float")
+    found = bl_lookup(word, names)
+    when found >= 0 { when bl_is(kind, "int") and bl_is(bl_names.found.kind, "float") { is_float = true } }
+    really = kind
+    when is_float { really = bl_word.float_word }
+    blamer.made = blamer.made + 1
+    bl_begin_word()
+    add part(source, word.start, word.length) to source
+    add "_v" to source
+    bl_add_number(blamer.made)
+    bl_end_word()
+    made = blamer.word
+    add bl_name(word, made, really, names) to bl_names
+    bl_frames.f.names = count(bl_names) - 1
+    bl_begin()
+    bl_put_word(made)
+    choose {
+        when is_float { bl_put(" = 0.0") }
+        when bl_is(really, "int") { bl_put(" = 0") }
+        when bl_is(really, "bool") { bl_put(" = false") }
+        when bl_is(really, "vec3") { bl_put(" = vec3(0, 0, 0)") }
+        otherwise { bad("a function that is learned from can only have int, float, bool and vec3 in between yet", blamer.line) }
+    }
+    bl_end(decls)
+    when is_float {
+        bl_begin()
+        bl_put("b_")
+        bl_put_word(made)
+        bl_put(" = 0.0")
+        bl_end(decls)
+    }
+    blamer.word = made
+}
+
+def bl_run() {
+    repeat until count(bl_frames) == 0 or count(bad_shape) > 0 {
+        top = count(bl_frames) - 1
+        kind = bl_frames.top.kind
+        choose {
+            when kind == bl_forward_frame { bl_forward_step(top) }
+            when kind == bl_after_frame { bl_after_when(top) }
+            otherwise { bl_backward_step(top) }
+        }
+    }
+    clear bl_frames
+}
+
+def bl_forward_step(int f) {
+    s = bl_frames.f.at
+    choose {
+        when s < 0 {
+            blamer.result = bl_frames.f.names
+            take last of bl_frames as gone { }
+        }
+        otherwise {
+            bl_frames.f.at = bl_steps.s.next
+            blamer.line = bl_steps.s.line
+            kind = bl_steps.s.kind
+            choose {
+                when kind == bl_set_step { bl_forward_set(f, s) }
+                when kind == bl_when_step { bl_forward_when(f, s) }
+                when kind == bl_count_step { bl_forward_count(f, s) }
+                when kind == bl_rows_step { bl_forward_rows(f, s) }
+                otherwise { bad("only a function of this file can be called here, and not inside something", blamer.line) }
+            }
+        }
+    }
+}
+
+def bl_forward_set(int f, int s) {
+    names = bl_frames.f.names
+    row = bl_frames.f.row
+    writes = bl_frames.f.writes
+    which = bl_frames.f.notes
+    from = bl_steps.s.from
+    many = bl_steps.s.many
+    value = bl_steps.s.value
+    word = bl_segs.from
+    is_sum = many == 1 and bl_in_set(word, bl_frames.f.sums)
+    is_own = false
+    when not is_sum and row >= 0 {
+        is_own = bl_same(word, bl_rows.row.item)
+        when not is_own and bl_is_field(row, word) { is_own = bl_lookup(word, names) < 0 }
+    }
+    choose {
+        when is_sum {
+            bl_adds_up(value, word)
+            found = bl_lookup(word, names)
+            choose {
+                when blamer.sign == 0 or found < 0 { bad("in a loop this can only be added up, like total = total + x, to be learned from", blamer.line) }
+                otherwise {
+                    total = bl_names.found.now
+                    sign = blamer.sign
+                    added = blamer.node
+                    told = count(bl_notes)
+                    bl_note_made(which, bl_sum_note, names, row)
+                    bl_notes.told.node = added
+                    bl_notes.told.word = word
+                    bl_notes.told.total = total
+                    bl_notes.told.sign = sign
+                    when not bl_in_set(word, bl_frames.f.skip) {
+                        bl_begin()
+                        bl_put_word(total)
+                        bl_put(" = ")
+                        bl_put_word(total)
+                        choose {
+                            when sign > 0 { bl_put(" + ") }
+                            otherwise { bl_put(" - ") }
+                        }
+                        bl_put_node(added, names, row)
+                        bl_end(writes)
+                    }
+                }
+            }
+        }
+        when is_own {
+            part_of = word
+            when bl_same(word, bl_rows.row.item) {
+                part_of = bl_none()
+                when many > 1 {
+                    second = from + 1
+                    part_of = bl_segs.second
+                }
+            }
+            told = count(bl_notes)
+            bl_note_made(which, bl_own_note, names, row)
+            bl_notes.told.node = value
+            bl_notes.told.held_in = bl_rows.row.held_in
+            bl_notes.told.part = part_of
+            when bl_frames.f.write_own {
+                bl_begin()
+                count j below many {
+                    when j > 0 { bl_put(".") }
+                    seg = from + j
+                    bl_put_word(bl_segs.seg)
+                }
+                bl_put(" = ")
+                bl_put_node(value, names, row)
+                bl_end(writes)
+            }
+        }
+        otherwise {
+            what = 0
+            when bl_lookup(word, names) >= 0 or bl_mem_at(word) >= 0 {
+                bl_path_of(from, many, names, row)
+                what = blamer.where_is
+            }
+            choose {
+                when what == bl_is_memory {
+                    is_loss = blamer.has_key and bl_same(blamer.key_memory, blamer.loss) and blamer.key_part.length == 0
+                    choose {
+                        when not is_loss { bad("only the mistake can be written here, and the rows of an each", blamer.line) }
+                        otherwise {
+                            told = count(bl_notes)
+                            bl_note_made(which, bl_loss_note, names, row)
+                            bl_notes.told.node = value
+                            bl_begin()
+                            in order bl_segout as w at i {
+                                when i > 0 { bl_put(".") }
+                                bl_put_word(w)
+                            }
+                            bl_put(" = ")
+                            bl_put_node(value, names, row)
+                            bl_end(writes)
+                        }
+                    }
+                }
+                when many > 1 { bad("a part of a variable cannot change in a function that is learned from yet", blamer.line) }
+                otherwise {
+                    begin = count(bl_text)
+                    bl_put_node(value, names, row)
+                    size = count(bl_text) - begin
+                    bl_kind_of(value, names, row)
+                    bl_version(f, word, blamer.kind)
+                    made = blamer.word
+                    bl_begin()
+                    bl_put_word(made)
+                    bl_put(" = ")
+                    bl_put_span(begin, size)
+                    bl_end(writes)
+                    told = count(bl_notes)
+                    bl_note_made(which, bl_set_note, bl_frames.f.names, row)
+                    bl_notes.told.node = value
+                    bl_notes.told.word = word
+                    bl_notes.told.total = made
+                }
+            }
+        }
+    }
+}
+
+// The variables that are known already and written in there, each once: into bl_found
+def bl_find_changed(int first, int names, int sums, bool skip_sums) {
+    clear bl_found
+    bl_walk(first)
+    in order bl_list as s {
+        when bl_steps.s.kind == bl_set_step and bl_steps.s.many == 1 {
+            from = bl_steps.s.from
+            word = bl_segs.from
+            good = bl_lookup(word, names) >= 0
+            when good and skip_sums { good = not bl_in_set(word, sums) }
+            when good { good = not bl_is_found(word) }
+            when good { add word to bl_found }
+        }
+    }
+}
+
+def bl_forward_when(int f, int s) {
+    names = bl_frames.f.names
+    row = bl_frames.f.row
+    writes = bl_frames.f.writes
+    decls = bl_frames.f.decls
+    blamer.made = blamer.made + 1
+    bl_begin_word()
+    add "took_" to source
+    bl_add_number(blamer.made)
+    bl_end_word()
+    flag = blamer.word
+    bl_begin()
+    bl_put_word(flag)
+    bl_put(" = false")
+    bl_end(decls)
+    bl_begin()
+    bl_put_word(flag)
+    bl_put(" = ")
+    bl_put_node(bl_steps.s.value, names, row)
+    bl_end(writes)
+    bl_find_changed(bl_steps.s.body, names, bl_frames.f.sums, true)
+    told = count(bl_notes)
+    bl_note_made(bl_frames.f.notes, bl_when_note, names, row)
+    inner_list = blamer.lists
+    blamer.lists = blamer.lists + 1
+    bl_notes.told.inner = inner_list
+    bl_notes.told.flag = flag
+    before = names
+    in order bl_found as word {
+        found = bl_lookup(word, before)
+        old = bl_names.found.now
+        bl_version(f, word, bl_names.found.kind)
+        merged = blamer.word
+        bl_begin()
+        bl_put_word(merged)
+        bl_put(" = ")
+        bl_put_word(old)
+        bl_end(writes)
+        add bl_change(told, word, old, merged, bl_none()) to bl_changes
+    }
+    inner = count(bl_buffers)
+    bl_buffer_made()
+    bl_begin()
+    bl_put("when ")
+    bl_put_word(flag)
+    bl_put(" {")
+    bl_end(writes)
+    bl_holds(writes, inner, -1)
+    bl_row_of(writes, "}")
+    add bl_frame(bl_after_frame, 0, before, row, decls, inner, inner_list, -1, -1, false, told, f, before, inner) to bl_frames
+    bl_forward(bl_steps.s.body, before, row, decls, inner, inner_list, bl_frames.f.sums, bl_frames.f.skip, bl_frames.f.write_own)
+}
+
+def bl_after_when(int top) {
+    result = blamer.result
+    told = bl_frames.top.told
+    up_frame = bl_frames.top.parent
+    before = bl_frames.top.before
+    inner = bl_frames.top.inner
+    take last of bl_frames as gone { }
+    count i below count(bl_changes) {
+        when bl_changes.i.told == told {
+            found = bl_lookup(bl_changes.i.word, result)
+            ended_as = bl_names.found.now
+            bl_changes.i.ended_as = ended_as
+            bl_begin()
+            bl_put_word(bl_changes.i.merged)
+            bl_put(" = ")
+            bl_put_word(ended_as)
+            bl_end(inner)
+        }
+    }
+    at = result
+    repeat until at < 0 or at == before {
+        word = bl_names.at.word
+        good = bl_lookup(word, result) == at and bl_lookup(word, before) < 0
+        when good { good = not bl_is_changed(told, word) }
+        when good {
+            add bl_name(word, bl_names.at.now, bl_names.at.kind, bl_frames.up_frame.names) to bl_names
+            bl_frames.up_frame.names = count(bl_names) - 1
+        }
+        at = bl_names.at.up
+    }
+}
+
+def bl_forward_count(int f, int s) {
+    names = bl_frames.f.names
+    row = bl_frames.f.row
+    writes = bl_frames.f.writes
+    hs = count(bl_text)
+    bl_put("count ")
+    bl_put_word(bl_steps.s.name)
+    choose {
+        when bl_steps.s.first < 0 { bl_put(" below ") }
+        otherwise {
+            bl_put(" from ")
+            bl_put_node(bl_steps.s.first, names, row)
+            bl_put(" to ")
+        }
+    }
+    bl_put_node(bl_steps.s.value, names, row)
+    hl = count(bl_text) - hs
+    told = count(bl_notes)
+    bl_note_made(bl_frames.f.notes, bl_count_note, names, row)
+    bl_notes.told.step = s
+    bl_notes.told.head_start = hs
+    bl_notes.told.head_size = hl
+    bl_notes.told.sums = bl_frames.f.sums
+    bl_find_changed(bl_steps.s.body, names, bl_frames.f.sums, true)
+    inner_sums = bl_frames.f.sums
+    in order bl_found as word {
+        found = bl_lookup(word, bl_frames.f.names)
+        old = bl_names.found.now
+        bl_version(f, word, bl_names.found.kind)
+        add bl_add(told, word, old, blamer.word) to bl_adds
+        bl_begin()
+        bl_put_word(blamer.word)
+        bl_put(" = ")
+        bl_put_word(old)
+        bl_end(writes)
+        add bl_set(word, inner_sums) to bl_sets
+        inner_sums = count(bl_sets) - 1
+    }
+    bl_notes.told.names = bl_frames.f.names
+    loop_word = bl_steps.s.name
+    add bl_name(loop_word, loop_word, bl_word.int_word, bl_frames.f.names) to bl_names
+    inner_names = count(bl_names) - 1
+    inner_decls = count(bl_buffers)
+    bl_buffer_made()
+    inner = count(bl_buffers)
+    bl_buffer_made()
+    bl_begin()
+    bl_put_span(hs, hl)
+    bl_put(" {")
+    bl_end(writes)
+    bl_holds(writes, inner_decls, -1)
+    bl_holds(writes, inner, -1)
+    bl_row_of(writes, "}")
+    nowhere = blamer.lists
+    blamer.lists = blamer.lists + 1
+    bl_forward(bl_steps.s.body, inner_names, row, inner_decls, inner, nowhere, inner_sums, bl_frames.f.skip, bl_frames.f.write_own)
+}
+
+// Which rows an each writes: that is worked out, so it gets a blame of its own
+def bl_see_written(int first, int r) {
+    bl_walk(first)
+    item = bl_rows.r.item
+    in order bl_list as s {
+        when bl_steps.s.kind == bl_set_step {
+            from = bl_steps.s.from
+            word = bl_segs.from
+            is_item = bl_same(word, item)
+            when is_item or bl_is_field(r, word) {
+                part_of = word
+                when is_item {
+                    part_of = bl_none()
+                    when bl_steps.s.many > 1 {
+                        second = from + 1
+                        part_of = bl_segs.second
+                    }
+                }
+                is_new_one = true
+                in order bl_seens as seen { when bl_same(seen.held_in, bl_rows.r.held_in) and bl_same(seen.part, part_of) { is_new_one = false } }
+                when is_new_one { add bl_seen(bl_rows.r.held_in, part_of) to bl_seens }
+            }
+        }
+    }
+}
+
+def bl_forward_rows(int f, int s) {
+    names = bl_frames.f.names
+    writes = bl_frames.f.writes
+    rows_of = bl_steps.s.name
+    m = bl_mem_at(rows_of)
+    is_each = bl_steps.s.is_each
+    is_many = false
+    when m >= 0 { is_many = bl_mems.m.many.length > 0 }
+    choose {
+        when bl_frames.f.row >= 0 { bad("an each in an each cannot be learned from yet", blamer.line) }
+        when not is_many { bad("this should be a memory of this file with many in it", blamer.line) }
+        otherwise {
+            place = bl_steps.s.place
+            when place.length == 0 { place = bl_word.row_word }
+            item = bl_steps.s.item
+            when item.length == 0 { item = bl_word.item_word }
+            r = count(bl_rows)
+            add bl_row(rows_of, place, item, bl_mems.m.kind) to bl_rows
+            bl_find_changed(bl_steps.s.body, names, -1, false)
+            when is_each and count(bl_found) > 0 { bad("an each cannot change this, only its own row", blamer.line) }
+            told = count(bl_notes)
+            bl_note_made(bl_frames.f.notes, bl_rows_note, names, r)
+            bl_notes.told.step = s
+            inner_sums = -1
+            in order bl_found as word {
+                found = bl_lookup(word, bl_frames.f.names)
+                old = bl_names.found.now
+                bl_version(f, word, bl_names.found.kind)
+                add bl_add(told, word, old, blamer.word) to bl_adds
+                bl_begin()
+                bl_put_word(blamer.word)
+                bl_put(" = ")
+                bl_put_word(old)
+                bl_end(writes)
+                add bl_set(word, inner_sums) to bl_sets
+                inner_sums = count(bl_sets) - 1
+            }
+            now_names = bl_frames.f.names
+            bl_notes.told.names = now_names
+            when is_each { bl_see_written(bl_steps.s.body, r) }
+            add bl_name(place, place, bl_word.int_word, now_names) to bl_names
+            inner_names = count(bl_names) - 1
+            inner_decls = count(bl_buffers)
+            bl_buffer_made()
+            inner = count(bl_buffers)
+            bl_buffer_made()
+            asked = bl_steps.s.value
+            choose {
+                when is_each {
+                    bl_begin()
+                    bl_put("each ")
+                    bl_put_word(rows_of)
+                    bl_put(" as ")
+                    bl_put_word(item)
+                    bl_put(" at ")
+                    bl_put_word(place)
+                    when asked >= 0 {
+                        bl_put(" where ")
+                        bl_put_node(asked, now_names, r)
+                    }
+                    bl_put(" {")
+                    bl_end(writes)
+                    bl_holds(writes, inner_decls, -1)
+                    bl_holds(writes, inner, r)
+                    bl_row_of(writes, "}")
+                }
+                otherwise {
+                    bl_begin()
+                    bl_put("count ")
+                    bl_put_word(place)
+                    bl_put(" below count(")
+                    bl_put_word(rows_of)
+                    bl_put(") {")
+                    bl_end(writes)
+                    when asked >= 0 {
+                        bl_begin()
+                        bl_put("when ")
+                        bl_put_node(asked, inner_names, r)
+                        bl_put(" {")
+                        bl_end(writes)
+                    }
+                    bl_holds(writes, inner_decls, -1)
+                    bl_holds(writes, inner, -1)
+                    when asked >= 0 { bl_row_of(writes, "}") }
+                    bl_row_of(writes, "}")
+                }
+            }
+            nowhere = blamer.lists
+            blamer.lists = blamer.lists + 1
+            bl_forward(bl_steps.s.body, inner_names, r, inner_decls, inner, nowhere, inner_sums, -1, true)
+        }
+    }
+}
+
+// Going back
+
+def bl_is_plain(int begin, int size) -> bool {          // a name or a number: it needs no name of its own
+    good = true
+    count j below size {
+        spot = begin + j
+        c = as_int(bl_text.spot)
+        is_ok = c >= 48 and c <= 57 or c >= 65 and c <= 90 or c >= 97 and c <= 122 or c == 95 or c == 46
+        when not is_ok { good = false }
+    }
+    return good
+}
+def bl_temp(int begin, int size, int writes) {          // the blame is this value: blamer.blame_start and blame_size
+    choose {
+        when bl_is_plain(begin, size) {
+            blamer.blame_start = begin
+            blamer.blame_size = size
+        }
+        otherwise {
+            blamer.made = blamer.made + 1
+            ns = count(bl_text)
+            bl_put("d_")
+            bl_put_number(blamer.made)
+            nn = count(bl_text) - ns
+            bl_begin()
+            bl_put_span(ns, nn)
+            bl_put(" = ")
+            bl_put_span(begin, size)
+            bl_end(writes)
+            blamer.blame_start = ns
+            blamer.blame_size = nn
+        }
+    }
+}
+
+def bl_smooth_params() -> int {             // of slope_params
+    many = 0
+    in order slope_params as p where not p.is_many { when is_token(p.type, "float") { many = many + 1 } }
+    return many
+}
+
+def bl_blame_for(bl_task job, int names, int row, int writes) {
+    how = job.how
+    choose {
+        when how == bl_as_is {
+            blamer.blame_start = job.start
+            blamer.blame_size = job.size
+        }
+        otherwise {
+            vs = count(bl_text)
+            o = job.other
+            choose {
+                when how == bl_turned {
+                    bl_put("(0 - ")
+                    bl_put_span(job.start, job.size)
+                    bl_put(")")
+                }
+                when how == bl_times_other {
+                    bl_put_span(job.start, job.size)
+                    bl_put(" * ")
+                    bl_put_node(o, names, row)
+                }
+                when how == bl_other_times {
+                    bl_put_node(o, names, row)
+                    bl_put(" * ")
+                    bl_put_span(job.start, job.size)
+                }
+                when how == bl_by_other {
+                    bl_put_span(job.start, job.size)
+                    bl_put(" / ")
+                    bl_put_node(o, names, row)
+                }
+                when how == bl_under {
+                    a = bl_nodes.o.a
+                    b = bl_nodes.o.b
+                    bl_put("(0 - ")
+                    bl_put_span(job.start, job.size)
+                    bl_put(" * ")
+                    bl_put_node(a, names, row)
+                    bl_put(" / (")
+                    bl_put_node(b, names, row)
+                    bl_put(" * ")
+                    bl_put_node(b, names, row)
+                    bl_put("))")
+                }
+                when how == bl_rooted {
+                    bl_put_span(job.start, job.size)
+                    bl_put(" / (2 * ")
+                    bl_put_node(o, names, row)
+                    bl_put(")")
+                }
+                otherwise {
+                    from = bl_nodes.o.from
+                    many = bl_nodes.o.many
+                    bl_put_span(job.start, job.size)
+                    bl_put(" * ")
+                    count i below many {
+                        when i > 0 { bl_put(".") }
+                        seg = from + i
+                        bl_put_word(bl_segs.seg)
+                    }
+                    bl_put("'")
+                    opens = bl_function(from, many)
+                    when opens >= 0 {
+                        read_params(opens)
+                        when bl_smooth_params() != 1 {
+                            which = job.which
+                            bl_put_word(word_at(slope_params.which.name))
+                        }
+                    }
+                    bl_put("(")
+                    begins = bl_nodes.o.a
+                    count i below bl_nodes.o.b {
+                        when i > 0 { bl_put(", ") }
+                        spot = begins + i
+                        bl_put_node(bl_args.spot, names, row)
+                    }
+                    bl_put(")")
+                }
+            }
+            bl_temp(vs, count(bl_text) - vs, writes)
+        }
+    }
+}
+
+// Where the blame of this path goes, behind bl_text: blamer.to_start and to_size. 0 stretch: nowhere
+def bl_blame_to(int n, int names, int row) {
+    bl_path_of(bl_nodes.n.from, bl_nodes.n.many, names, row)
+    blamer.to_start = count(bl_text)
+    is_local_float = blamer.where_is == bl_is_local and bl_is(blamer.kind, "float")
+    choose {
+        when is_local_float and count(bl_segout) == 1 {
+            bl_put("b_")
+            bl_put_word(bl_segout.0)
+        }
+        when is_local_float { bad("this is a part of something, and the blame of that is not known yet", blamer.line) }
+        when blamer.where_is == bl_is_memory and blamer.has_key {
+            k = bl_key_at(blamer.key_memory, blamer.key_part)
+            when k >= 0 {
+                bl_put_word(bl_keys.k.to_memory)
+                m = bl_mem_at(bl_segout.0)
+                when m >= 0 { when bl_mems.m.many.length > 0 and count(bl_segout) > 1 {
+                    bl_put(".")
+                    bl_put_word(bl_segout.1)
+                } }
+                when bl_keys.k.to_part.length > 0 {
+                    bl_put(".")
+                    bl_put_word(bl_keys.k.to_part)
+                }
+            }
+        }
+        otherwise { }
+    }
+    blamer.to_size = count(bl_text) - blamer.to_start
+}
+
+def bl_task_made(int node, int how, int other, int which, int begin, int size) { add bl_task(node, how, other, which, begin, size) to bl_tasks }
+
+// Send this much blame to everything in top
+def bl_back(int top, int begin, int size, int names, int row, int writes) {
+    clear bl_tasks
+    bl_task_made(top, bl_as_is, -1, -1, begin, size)
+    repeat until count(bl_tasks) == 0 or count(bad_shape) > 0 {
+        end = count(bl_tasks) - 1
+        job = bl_tasks.end
+        take last of bl_tasks as gone { }
+        bl_moves_of(job.node, names, row)
+        when blamer.moves {
+            bl_blame_for(job, names, row, writes)
+            bs = blamer.blame_start
+            bn = blamer.blame_size
+            n = job.node
+            kind = bl_nodes.n.kind
+            word = bl_nodes.n.word
+            a = bl_nodes.n.a
+            b = bl_nodes.n.b
+            choose {
+                when kind == bl_path_node {
+                    bl_blame_to(n, names, row)
+                    when blamer.to_size > 0 {
+                        ts = blamer.to_start
+                        tn = blamer.to_size
+                        bl_begin()
+                        bl_put_span(ts, tn)
+                        bl_put(" = ")
+                        bl_put_span(ts, tn)
+                        bl_put(" + ")
+                        bl_put_span(bs, bn)
+                        bl_end(writes)
+                    }
+                }
+                when kind == bl_front_node { bl_task_made(a, bl_turned, -1, -1, bs, bn) }
+                when kind == bl_sign_node {
+                    choose {
+                        when bl_is(word, "+") {
+                            bl_task_made(b, bl_as_is, -1, -1, bs, bn)
+                            bl_task_made(a, bl_as_is, -1, -1, bs, bn)
+                        }
+                        when bl_is(word, "-") {
+                            bl_moves_of(b, names, row)
+                            when blamer.moves { bl_task_made(b, bl_turned, -1, -1, bs, bn) }
+                            bl_task_made(a, bl_as_is, -1, -1, bs, bn)
+                        }
+                        when bl_is(word, "*") {
+                            bl_task_made(b, bl_other_times, a, -1, bs, bn)
+                            bl_task_made(a, bl_times_other, b, -1, bs, bn)
+                        }
+                        when bl_is(word, "/") {
+                            bl_task_made(b, bl_under, n, -1, bs, bn)
+                            bl_task_made(a, bl_by_other, b, -1, bs, bn)
+                        }
+                        otherwise { }
+                    }
+                }
+                otherwise { bl_back_call(n, bs, bn, names, row) }
+            }
+        }
+    }
+}
+
+def bl_back_call(int n, int bs, int bn, int names, int row) {
+    from = bl_nodes.n.from
+    many = bl_nodes.n.many
+    begins = bl_nodes.n.a
+    args = bl_nodes.n.b
+    called = bl_segs.from
+    choose {
+        when many == 1 and bl_is(called, "root") {
+            when args > 0 { bl_task_made(bl_args.begins, bl_rooted, n, -1, bs, bn) }
+        }
+        otherwise {
+            opens = bl_function(from, many)
+            choose {
+                when opens < 0 { bad("the blame cannot go through this yet", blamer.line) }
+                otherwise {
+                    read_params(opens)
+                    pairs = count(slope_params)
+                    when args < pairs { pairs = args }
+                    count j below pairs {
+                        spot = begins + j
+                        bl_moves_of(bl_args.spot, names, row)
+                        when blamer.moves and not is_token(slope_params.j.type, "float") { bad("this gets something that is not a float here, and the blame of that is not known yet", blamer.line) }
+                    }
+                    count j below pairs {
+                        k = pairs - 1 - j
+                        spot = begins + k
+                        bl_task_made(bl_args.spot, bl_through, n, k, bs, bn)
+                    }
+                }
+            }
+        }
+    }
+}
+
+def bl_backward_step(int f) {
+    at = bl_frames.f.at
+    when at == -2 { at = count(bl_notes) - 1 }
+    which = bl_frames.f.notes
+    is_found = false
+    repeat until at < 0 or is_found {
+        is_found = bl_notes.at.list == which
+        when not is_found { at = at - 1 }
+    }
+    choose {
+        when at < 0 { take last of bl_frames as gone { } }
+        otherwise {
+            bl_frames.f.at = at - 1
+            bl_back_note(f, at)
+        }
+    }
+}
+
+def bl_adds_back(int told, int writes) {    // what the loop added to gives its blame to what was there before it
+    in order bl_adds as one where one.told == told {
+        bl_begin()
+        bl_put("b_")
+        bl_put_word(one.old)
+        bl_put(" = b_")
+        bl_put_word(one.old)
+        bl_put(" + b_")
+        bl_put_word(one.total)
+        bl_end(writes)
+    }
+}
+
+def bl_back_note(int f, int n) {
+    one = bl_notes.n
+    row = bl_frames.f.row
+    writes = bl_frames.f.writes
+    kind = one.kind
+    choose {
+        when kind == bl_set_note {
+            found = bl_lookup(one.word, one.names)
+            when found >= 0 { when bl_is(bl_names.found.kind, "float") {
+                bs = count(bl_text)
+                bl_put("b_")
+                bl_put_word(one.total)
+                bl_back(one.node, bs, count(bl_text) - bs, one.names, row, writes)
+            } }
+        }
+        when kind == bl_loss_note {
+            bs = count(bl_text)
+            bl_put("b_loss")
+            bl_back(one.node, bs, count(bl_text) - bs, one.names, row, writes)
+        }
+        when kind == bl_own_note {
+            k = bl_key_at(one.held_in, one.part)
+            when k >= 0 {
+                bs = count(bl_text)
+                bl_put_word(bl_keys.k.to_memory)
+                bl_put(".")
+                bl_put_word(bl_rows.row.place)
+                when bl_keys.k.to_part.length > 0 {
+                    bl_put(".")
+                    bl_put_word(bl_keys.k.to_part)
+                }
+                bl_back(one.node, bs, count(bl_text) - bs, one.names, row, writes)
+            }
+        }
+        when kind == bl_sum_note {
+            bs = count(bl_text)
+            bl_put("b_")
+            bl_put_word(one.total)
+            bn = count(bl_text) - bs
+            when one.sign < 0 {
+                vs = count(bl_text)
+                bl_put("(0 - ")
+                bl_put_span(bs, bn)
+                bl_put(")")
+                bl_temp(vs, count(bl_text) - vs, writes)
+                bs = blamer.blame_start
+                bn = blamer.blame_size
+            }
+            bl_back(one.node, bs, bn, one.names, row, writes)
+        }
+        when kind == bl_when_note {
+            sub = count(bl_buffers)
+            bl_buffer_made()
+            bl_begin()
+            bl_put("when ")
+            bl_put_word(one.flag)
+            bl_put(" {")
+            bl_end(writes)
+            any_change = false
+            in order bl_changes as c where c.told == n {
+                any_change = true
+                bl_begin()
+                bl_put("b_")
+                bl_put_word(c.ended_as)
+                bl_put(" = b_")
+                bl_put_word(c.ended_as)
+                bl_put(" + b_")
+                bl_put_word(c.merged)
+                bl_end(writes)
+            }
+            bl_holds(writes, sub, -1)
+            bl_row_of(writes, "}")
+            when any_change {
+                bl_begin()
+                bl_put("when not ")
+                bl_put_word(one.flag)
+                bl_put(" {")
+                bl_end(writes)
+                in order bl_changes as c where c.told == n {
+                    bl_begin()
+                    bl_put("b_")
+                    bl_put_word(c.old)
+                    bl_put(" = b_")
+                    bl_put_word(c.old)
+                    bl_put(" + b_")
+                    bl_put_word(c.merged)
+                    bl_end(writes)
+                }
+                bl_row_of(writes, "}")
+            }
+            bl_backward(one.inner, row, sub)
+        }
+        when kind == bl_count_note {
+            st = one.step
+            loop_word = bl_steps.st.name
+            add bl_name(loop_word, loop_word, bl_word.int_word, one.names) to bl_names
+            inner_names = count(bl_names) - 1
+            inner_list = blamer.lists
+            blamer.lists = blamer.lists + 1
+            inner_decls = count(bl_buffers)
+            bl_buffer_made()
+            inner = count(bl_buffers)
+            bl_buffer_made()
+            going_back = count(bl_buffers)
+            bl_buffer_made()
+            bl_begin()
+            bl_put_span(one.head_start, one.head_size)
+            bl_put(" {")
+            bl_end(writes)
+            bl_holds(writes, inner_decls, -1)
+            bl_holds(writes, inner, -1)
+            bl_holds(writes, going_back, -1)
+            bl_row_of(writes, "}")
+            inner_sums = one.sums
+            in order bl_adds as added where added.told == n {
+                add bl_set(added.word, inner_sums) to bl_sets
+                inner_sums = count(bl_sets) - 1
+            }
+            bl_adds_back(n, writes)
+            bl_backward(inner_list, row, going_back)
+            bl_forward(bl_steps.st.body, inner_names, row, inner_decls, inner, inner_list, inner_sums, inner_sums, false)
+        }
+        otherwise {
+            r = one.row
+            st = one.step
+            place = bl_rows.r.place
+            add bl_name(place, place, bl_word.int_word, one.names) to bl_names
+            inner_names = count(bl_names) - 1
+            inner_list = blamer.lists
+            blamer.lists = blamer.lists + 1
+            inner_decls = count(bl_buffers)
+            bl_buffer_made()
+            inner = count(bl_buffers)
+            bl_buffer_made()
+            going_back = count(bl_buffers)
+            bl_buffer_made()
+            asked = bl_steps.st.value
+            bl_begin()
+            bl_put("count ")
+            bl_put_word(place)
+            bl_put(" below count(")
+            bl_put_word(bl_rows.r.held_in)
+            bl_put(") {")
+            bl_end(writes)
+            when asked >= 0 {
+                bl_begin()
+                bl_put("when ")
+                bl_put_node(asked, inner_names, r)
+                bl_put(" {")
+                bl_end(writes)
+            }
+            bl_holds(writes, inner_decls, -1)
+            bl_holds(writes, inner, -1)
+            bl_holds(writes, going_back, -1)
+            when asked >= 0 { bl_row_of(writes, "}") }
+            bl_row_of(writes, "}")
+            inner_sums = -1
+            in order bl_adds as added where added.told == n {
+                add bl_set(added.word, inner_sums) to bl_sets
+                inner_sums = count(bl_sets) - 1
+            }
+            bl_adds_back(n, writes)
+            bl_backward(inner_list, r, going_back)
+            bl_forward(bl_steps.st.body, inner_names, r, inner_decls, inner, inner_list, inner_sums, inner_sums, false)
+        }
+    }
+}
+
+// Writing it out
+
+def bl_is_word_byte(int c) -> bool { return c >= 48 and c <= 57 or c >= 65 and c <= 90 or c >= 97 and c <= 122 or c == 95 }
+
+// In the each itself the rows are written without their place: hidden.i.out is out, and outs.e is o
+def bl_put_own(int begin, int size, int row) {
+    clear bl_scratch
+    held_in = bl_rows.row.held_in
+    place = bl_rows.row.place
+    stretch = held_in.length + 1 + place.length
+    k = begin
+    ends = begin + size
+    repeat until k >= ends {
+        is_cut = false
+        when k + stretch + 1 <= ends {
+            is_free = true
+            when k > begin {
+                before = k - 1
+                c = as_int(bl_text.before)
+                is_free = not (bl_is_word_byte(c) or c == 46)
+            }
+            when is_free { when part(bl_text, k, held_in.length) == part(source, held_in.start, held_in.length) {
+                dot = k + held_in.length
+                at_place = dot + 1
+                dot_after = at_place + place.length
+                when as_int(bl_text.dot) == 46 and as_int(bl_text.dot_after) == 46 { is_cut = part(bl_text, at_place, place.length) == part(source, place.start, place.length) }
+            } }
+        }
+        choose {
+            when is_cut { k = k + stretch + 1 }
+            otherwise {
+                add bl_text.k to bl_scratch
+                k = k + 1
+            }
+        }
+    }
+    item = bl_rows.row.item
+    k = 0
+    ends = count(bl_scratch)
+    repeat until k >= ends {
+        is_item = false
+        when k + stretch <= ends {
+            is_free = true
+            when k > 0 {
+                before = k - 1
+                c = as_int(bl_scratch.before)
+                is_free = not (bl_is_word_byte(c) or c == 46)
+            }
+            behind = k + stretch
+            when behind < ends {
+                c = as_int(bl_scratch.behind)
+                when bl_is_word_byte(c) or c == 46 { is_free = false }
+            }
+            when is_free { when part(bl_scratch, k, held_in.length) == part(source, held_in.start, held_in.length) {
+                dot = k + held_in.length
+                at_place = dot + 1
+                when as_int(bl_scratch.dot) == 46 { is_item = part(bl_scratch, at_place, place.length) == part(source, place.start, place.length) }
+            } }
+        }
+        choose {
+            when is_item {
+                add part(source, item.start, item.length) to unfolded
+                k = k + stretch
+            }
+            otherwise {
+                add bl_scratch.k to unfolded
+                k = k + 1
+            }
+        }
+    }
+}
+
+def bl_emit_all(int buffer) {
+    clear bl_emits
+    add bl_emit(bl_buffers.buffer.first, -1) to bl_emits
+    repeat until count(bl_emits) == 0 {
+        end = count(bl_emits) - 1
+        at = bl_emits.end.at
+        own = bl_emits.end.own
+        choose {
+            when at < 0 { take last of bl_emits as gone { } }
+            otherwise {
+                bl_emits.end.at = bl_lines.at.next
+                inner = bl_lines.at.ref
+                choose {
+                    when inner >= 0 {
+                        inner_own = own
+                        when bl_lines.at.own >= 0 { inner_own = bl_lines.at.own }
+                        add bl_emit(bl_buffers.inner.first, inner_own) to bl_emits
+                    }
+                    when own >= 0 {
+                        bl_put_own(bl_lines.at.start, bl_lines.at.size, own)
+                        add newline to unfolded
+                    }
+                    otherwise {
+                        add part(bl_text, bl_lines.at.start, bl_lines.at.size) to unfolded
+                        add newline to unfolded
+                    }
+                }
+            }
+        }
+    }
+}
+
+// One function blame_of_1() for lines that have the same mistake and the same think(). Into unfolded
+def bl_make(int g) {
+    group = bl_groups.g
+    blamer.home = group.home
+    blamer.loss = group.loss
+    blamer.line = group.line
+    clear bl_nodes
+    clear bl_args
+    clear bl_segs
+    clear bl_steps
+    clear bl_names
+    clear bl_rows
+    clear bl_keys
+    clear bl_seens
+    clear bl_sets
+    clear bl_notes
+    clear bl_changes
+    clear bl_adds
+    clear bl_lines
+    clear bl_buffers
+    clear bl_text
+    clear bl_frames
+    blamer.lists = 0
+    blamer.made = 0
+    blamer.first = -1
+    bl_read_memory()
+    m = bl_mem_at(group.loss)
+    is_good = m >= 0
+    when is_good { is_good = bl_mems.m.many.length == 0 and bl_is(bl_mems.m.kind, "float") }
+    when not is_good { bad("the mistake should be one float in memory of this file: mistake = float", group.line) }
+    when count(bad_shape) == 0 { bl_inline(group.think) }
+    count j below group.wants {
+        w = group.first_want + j
+        want = bl_wants.w
+        mb = bl_mem_at(want.by_memory)
+        mi = bl_mem_at(want.into_memory)
+        is_fine = mb >= 0 and mi >= 0 and not want.is_long
+        when is_fine { is_fine = bl_mems.mb.many.length > 0 and bl_mems.mi.many.length > 0 }
+        when not is_fine { bad("this should be a memory of this file with many floats, or one float field of that: weights.is", group.line) }
+        add bl_key(want.by_memory, want.by_part, want.into_memory, want.into_part) to bl_keys
+    }
+    body = blamer.first
+    when count(bad_shape) == 0 {                            // once to see what it writes, and if it can
+        probe = count(bl_buffers)
+        bl_buffer_made()
+        bl_forward(body, -1, -1, probe, probe, blamer.lists, -1, -1, false)
+        blamer.lists = blamer.lists + 1
+        bl_run()
+    }
+    clear bl_reads
+    when count(bad_shape) > 0 { body = -1 }
+    bl_walk(body)
+    in order bl_list as s {
+        count h below 2 {
+            v = bl_steps.s.value
+            when h == 1 { v = bl_steps.s.first }
+            when v >= 0 {
+                bl_order_of(v)
+                in order bl_order as n where bl_nodes.n.kind == bl_path_node {
+                    from = bl_nodes.n.from
+                    count i below bl_nodes.n.many {
+                        seg = from + i
+                        add bl_segs.seg to bl_reads
+                    }
+                }
+            }
+        }
+    }
+    extra = count(bl_buffers)
+    bl_buffer_made()
+    in order bl_seens as seen {
+        good = seen.part.length == 0
+        when not good { good = bl_is_read(seen.part) }
+        ms = bl_mem_at(seen.held_in)
+        when good and ms >= 0 {
+            kind = bl_mems.ms.kind
+            when seen.part.length > 0 { kind = bl_field_kind(kind, seen.part) }
+            when bl_is(kind, "float") {
+                bl_begin_word()
+                add "back_" to source
+                add part(source, seen.held_in.start, seen.held_in.length) to source
+                when seen.part.length > 0 {
+                    add "_" to source
+                    add part(source, seen.part.start, seen.part.length) to source
+                }
+                bl_end_word()
+                add bl_key(seen.held_in, seen.part, blamer.word, bl_none()) to bl_keys
+                bl_begin()
+                bl_put("    ")
+                bl_put_word(blamer.word)
+                bl_put(" = ")
+                bl_put_word(bl_mems.ms.many)
+                bl_put(" float")
+                bl_end(extra)
+            }
+        }
+    }
+    blamer.made = 0
+    decls = count(bl_buffers)
+    bl_buffer_made()
+    ahead = count(bl_buffers)
+    bl_buffer_made()
+    going_back = count(bl_buffers)
+    bl_buffer_made()
+    which = blamer.lists
+    blamer.lists = blamer.lists + 1
+    when count(bad_shape) == 0 {
+        bl_forward(body, -1, -1, decls, ahead, which, -1, -1, false)
+        bl_run()
+    }
+    when count(bad_shape) == 0 {
+        bl_backward(which, -1, going_back)
+        bl_run()
+    }
+    complete = count(bl_buffers)
+    bl_buffer_made()
+    when bl_buffers.extra.first >= 0 {
+        bl_row_of(complete, "memory {")
+        bl_holds(complete, extra, -1)
+        bl_row_of(complete, "}")
+    }
+    bl_begin()
+    bl_put("def blame_of_")
+    bl_put_number(group.number)
+    bl_put("() {")
+    bl_end(complete)
+    bl_holds(complete, decls, -1)
+    bl_holds(complete, ahead, -1)
+    count i below count(bl_keys) {
+        is_first = true
+        count j below i { when bl_same(bl_keys.j.to_memory, bl_keys.i.to_memory) and bl_same(bl_keys.j.to_part, bl_keys.i.to_part) { is_first = false } }
+        when is_first {
+            bl_begin()
+            bl_put("each ")
+            bl_put_word(bl_keys.i.to_memory)
+            bl_put(" as b_clear { ")
+            choose {
+                when bl_keys.i.to_part.length > 0 {
+                    bl_put_word(bl_keys.i.to_part)
+                    bl_put(" = 0.0")
+                }
+                otherwise { bl_put("b_clear = 0.0") }
+            }
+            bl_put(" }")
+            bl_end(complete)
+        }
+    }
+    bl_row_of(complete, "b_loss = 1.0")
+    bl_holds(complete, going_back, -1)
+    bl_row_of(complete, "}")
+    when count(bad_shape) == 0 {
+        add newline to unfolded
+        bl_emit_all(complete)
+    }
+}
+
+// The lines
+
+// to_first.matters = mistake'to_first.is after think(): where it ends, or -1
+def bl_wanted_at(int k) -> int {
+    found = -1
+    good = k == 0
+    when k > 0 {
+        before = k - 1
+        good = tokens.before.kind == kind_newline or is_token(before, "{")
+    }
+    when good { good = is_name_token(k) }
+    j = k + 1
+    when good {
+        repeat until not (is_token(j, ".") and is_name_token(j + 1)) { j = j + 2 }
+        good = is_token(j, "=") and is_name_token(j + 1) and is_token(j + 2, "'") and is_name_token(j + 3)
+    }
+    when good {
+        j = j + 4
+        repeat until not (is_token(j, ".") and is_name_token(j + 1)) { j = j + 2 }
+        good = is_token(j, "after") and is_name_token(j + 1) and is_token(j + 2, "(") and is_token(j + 3, ")")
+        when good { found = j + 4 }
+    }
+    return found
+}
+
+def bl_want_made(int k) {
+    into_memory = word_at(k)
+    into_part = bl_none()
+    is_long = false
+    j = k + 1
+    when is_token(j, ".") {
+        into_part = word_at(j + 1)
+        j = j + 2
+    }
+    when is_token(j, ".") { is_long = true }
+    repeat until not is_token(j, ".") { j = j + 2 }
+    loss = word_at(j + 1)
+    j = j + 3
+    by_memory = word_at(j)
+    by_part = bl_none()
+    j = j + 1
+    when is_token(j, ".") {
+        by_part = word_at(j + 1)
+        j = j + 2
+    }
+    when is_token(j, ".") { is_long = true }
+    repeat until not is_token(j, ".") { j = j + 2 }
+    add bl_want(by_memory, by_part, into_memory, into_part, is_long, loss, word_at(j + 1)) to bl_wants
+}
+
+// The lines become blame_of_1(), and what they want is kept in bl_groups
+def bl_rename() {
+    clear later
+    clear bl_groups
+    clear bl_wants
+    home = bl_none()
+    deep = 0
+    at = 0
+    repeat until at >= count(tokens) or count(bad_shape) > 0 {
+        when is_token(at, "{") { deep = deep + 1 }
+        when is_token(at, "}") { deep = deep - 1 }
+        when deep == 0 and is_token(at, "file") and is_name_token(at + 1) and not is_token(at + 1, "layout") {
+            home = word_at(at + 1)
+            when is_token(at + 1, "main") { home.length = 0 }
+        }
+        ends = bl_wanted_at(at)
+        choose {
+            when ends >= 0 {
+                number = count(bl_groups) + 1
+                line = tokens.at.line
+                first_want = count(bl_wants)
+                bl_want_made(at)
+                goes_on = true
+                repeat until not goes_on {
+                    at = ends
+                    repeat until at >= count(tokens) - 1 or tokens.at.kind != kind_newline { at = at + 1 }
+                    ends = bl_wanted_at(at)
+                    goes_on = ends >= 0
+                    when goes_on {
+                        bl_want_made(at)
+                        newest = count(bl_wants) - 1
+                        goes_on = bl_same(bl_wants.newest.loss, bl_wants.first_want.loss) and bl_same(bl_wants.newest.think, bl_wants.first_want.think)
+                        when not goes_on { take last of bl_wants as gone { } }
+                    }
+                }
+                add bl_group(home, bl_wants.first_want.loss, bl_wants.first_want.think, line, first_want, count(bl_wants) - first_want, number) to bl_groups
+                put("blame_of_")
+                put_number(number)
+                put_row("()")
+                put_words(line)
+            }
+            otherwise {
+                add tokens.at to later
+                at = at + 1
+            }
+        }
+    }
+    when count(bad_shape) == 0 {
+        clear tokens
+        in order later as one { add one to tokens }
+    }
+}
+
+// What is in later goes to the end of this file
+def bl_put_in_file(token home) {
+    is_right = home.length == 0
+    deep = 0
+    spot = count(tokens) - 1
+    is_found = false
+    in order tokens as one at i where one.kind != kind_text {
+        when not is_found and deep == 0 and is_token(i, "file") and is_name_token(i + 1) and not is_token(i + 1, "layout") {
+            choose {
+                when is_right {
+                    spot = i
+                    is_found = true
+                }
+                otherwise {
+                    next_word = word_at(i + 1)
+                    choose {
+                        when home.length > 0 { is_right = bl_same(next_word, home) }
+                        otherwise { is_right = is_token(i + 1, "main") }
+                    }
+                }
+            }
+        }
+        when is_token(i, "{") { deep = deep + 1 }
+        when is_token(i, "}") { deep = deep - 1 }
+    }
+    many = count(later)
+    old = count(tokens)
+    count k below many { add later.k to tokens }
+    count k below old - spot {
+        from = old - 1 - k
+        to_there = from + many
+        tokens.to_there = tokens.from
+    }
+    count k below many {
+        there = spot + k
+        tokens.there = later.k
+    }
+}
+
+def add_blames() {
+    any = false
+    count k below count(tokens) - 1 { when not any { any = bl_wanted_at(k) >= 0 } }
+    when any and now.state != failed and count(bad_shape) == 0 {
+        state = now.state
+        clear unfolded
+        bl_words_made()
+        bl_rename()
+        in order bl_groups as group at g {
+            when count(bad_shape) == 0 {
+                clear unfolded
+                bl_make(g)
+                when count(bad_shape) == 0 {
+                    clear later
+                    put_words(group.line)
+                    bl_put_in_file(group.home)
+                }
+            }
+        }
+        now.state = state
+    }
+}

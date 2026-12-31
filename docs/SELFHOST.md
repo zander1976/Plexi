@@ -39,6 +39,7 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 | `examples/lexer.plexi` | letters to words. It was there already, and did not have to change | 242 |
 | `selfhost/in_files.plexi` | file layouts to ordinary words, before the next one sees them | about 870 |
 | `selfhost/touching.plexi` | who touches whom: it writes the search in Plexi, for each memory that asks | about 410 |
+| `selfhost/blames.plexi` | the backward pass of a network, `x.matters = mistake'x.is after think()`: it writes `blame_of_1()`. No function of ours calls itself, so what is inside something is a pile | about 2,630 |
 | `selfhost/clock.plexi` | the steps, the turns and `ticks` that every game needs | about 170 |
 | `selfhost/compile.plexi` | words to our language in the middle | about 6,190 |
 | `selfhost/stories.plexi` | functions that take time: a row for each that runs, and a function that moves it on | about 700 |

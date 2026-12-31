@@ -1,0 +1,177 @@
+// Perfect play, found in two ways that have to say the same.
+//
+//   solve()       every board at once, from the end of the game back to the beginning. A board with 9 marks is over. A board with 8 is worth the best of what
+//                 its moves leave behind, turned around. Then 7, down to the empty board. Each of the ten steps is an `each` over all 19,683: they only look at
+//                 boards with one mark more, and those are done already. Others call this solving a game backwards (retrograde analysis)
+//   search()      one board, by trying moves in depth: minimax, with alpha-beta to skip what cannot change the answer. Plexi has no function that calls itself, so
+//                 the moves that wait are in memory (`waiting`), where you can see them. At most 10 deep
+//
+// A value is for the one who moves: 1 wins, 0 nobody wins, -1 loses, if both play as well as they can.
+
+constant not_a_board = 9
+
+layout try {                                // one board in the search, with how far it got
+    int mine
+    int theirs
+    int next                                // the next place to try
+    int best
+    int low                                 // alpha: what the one who moves here is sure of already
+    int high                                // beta: more than this, and the other one never lets it come here
+}
+
+memory {
+    worth   = 19683 int                     // for every board number. not_a_board if it cannot happen
+    marks   = 19683 int                     // how many marks a board has, once
+    waiting = 10 try
+    found   = int                           // what search() found
+    looked  = int                           // how many boards search() looked at, all together
+    reached = 19683 bool
+    can_reach = int                         // boards a game can come to, from the empty one
+    disagree  = int                         // boards where solve() and search() do not say the same
+}
+
+def solve() {
+    each marks as n at i { n = rules.marks_of(rules.mine_in(i)) + rules.marks_of(rules.theirs_in(i)) }
+    count step below 10 {
+        level = 9 - step
+        each worth as w at i where marks.i == level {
+            w = value_of(i)
+        }
+    }
+}
+
+// The best of what the moves leave behind. They have one mark more, so they are in worth already
+def value_of(int number) -> int {
+    mine = rules.mine_in(number)
+    theirs = rules.theirs_in(number)
+    out = not_a_board
+    when rules.can_be(mine, theirs) {
+        out = rules.end_of(mine, theirs)
+        when not rules.is_over(mine, theirs) {
+            out = -2
+            count k below 9 {
+                when rules.is_free(mine, theirs, k) {
+                    after = rules.number_of(theirs, mine + shifted(1, k))       // now the other one moves
+                    when -worth.after > out { out = -worth.after }
+                }
+            }
+        }
+    }
+    return out
+}
+
+def worth_of(int mine, int theirs) -> int {
+    n = rules.number_of(mine, theirs)
+    return worth.n
+}
+
+// A best move. Of the ones that are just as good, luck says which, so the games are not always the same
+def move(int mine, int theirs, float chance) -> int {
+    goal = worth_of(mine, theirs)
+    many = 0
+    count k below 9 {
+        when rules.is_free(mine, theirs, k) and -worth_of(theirs, mine + shifted(1, k)) == goal { many = many + 1 }
+    }
+    pick = as_int(chance * as_float(many))
+    out = -1
+    seen = 0
+    count k below 9 {
+        when rules.is_free(mine, theirs, k) and -worth_of(theirs, mine + shifted(1, k)) == goal {
+            when seen == pick { out = k }
+            seen = seen + 1
+        }
+    }
+    return out
+}
+
+// All boards that a game can come to, from the empty one, by any moves. The famous number is 5,478
+def reach() {
+    each reached as r { r = false }
+    reached.0 = true
+    count level below 9 {
+        count i below rules.boards {
+            when reached.i and marks.i == level {
+                mine = rules.mine_in(i)
+                theirs = rules.theirs_in(i)
+                when not rules.is_over(mine, theirs) {
+                    count k below 9 {
+                        when rules.is_free(mine, theirs, k) {
+                            after = rules.number_of(theirs, mine + shifted(1, k))
+                            reached.after = true
+                        }
+                    }
+                }
+            }
+        }
+    }
+    can_reach = 0
+    count i below rules.boards {
+        when reached.i { can_reach = can_reach + 1 }
+    }
+}
+
+// Minimax with alpha-beta, one board. The answer goes to `found`
+def search(int mine, int theirs) {
+    depth = 0
+    waiting.0 = start_of(mine, theirs, -2, 2)
+    back = 0                                // what the board above gets, when one is done
+    is_back = false
+    repeat until depth < 0 {
+        here = waiting.depth
+        choose {
+            when is_back {                  // a move below is done: its value, turned around
+                is_back = false
+                when -back > here.best { here.best = -back }
+                when here.best > here.low { here.low = here.best }
+                waiting.depth = here
+            }
+            when here.next == 0 and rules.is_over(here.mine, here.theirs) {
+                looked = looked + 1
+                back = rules.end_of(here.mine, here.theirs)
+                is_back = true
+                depth = depth - 1
+            }
+            otherwise {
+                when here.next == 0 { looked = looked + 1 }
+                k = here.next
+                repeat until k > 8 or rules.is_free(here.mine, here.theirs, k) { k = k + 1 }
+                choose {
+                    when k > 8 or here.low >= here.high {          // nothing left to try, or the other one never lets it come here
+                        back = here.best
+                        is_back = true
+                        depth = depth - 1
+                    }
+                    otherwise {
+                        here.next = k + 1
+                        waiting.depth = here
+                        depth = depth + 1
+                        waiting.depth = start_of(here.theirs, here.mine + shifted(1, k), -here.high, -here.low)
+                    }
+                }
+            }
+        }
+    }
+    found = back
+}
+
+def start_of(int mine, int theirs, int low, int high) -> try {
+    t = try
+    t.mine = mine
+    t.theirs = theirs
+    t.best = -2
+    t.low = low
+    t.high = high
+    return t
+}
+
+// Search every board a game can come to, and count where the two ways do not agree
+def compare() {
+    wrong = 0
+    count i below rules.boards {
+        when reached.i {
+            search(rules.mine_in(i), rules.theirs_in(i))
+            when found != worth.i { wrong = wrong + 1 }
+        }
+    }
+    disagree = wrong
+}

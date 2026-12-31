@@ -1,0 +1,122 @@
+// The smallest networks there are: AND, OR and XOR, all three at once. Two bits go in, and each gate has to say one bit.
+//
+//     ./plexi run examples/gates
+//
+// AND and OR a single cell can learn: a line between the four corners of the square that puts the right ones on each side. XOR it cannot: 01 and 10 are on one
+// side, 00 and 11 on the other, and no straight line does that. With cells in between, that bend, it can. So every gate here has four cells of its own.
+//
+// How much each weight matters, the compiler works out: mistake'to_cells.is after think(). Nobody wrote the way back by hand.
+
+use page
+
+constant gates = 3                          // and, or, xor
+constant cells_each = 4
+
+layout cell { float out }
+
+layout weight {
+    float is
+    float matters
+}
+
+memory {
+    inputs   = 8 float                      // 00 01 10 11, two bits each
+    wanted   = 12 float                     // for each of the 4 questions, each gate
+    cells    = 48 cell                      // questions * gates * cells_each
+    outs     = 12 float
+    to_cells = 36 weight                    // gates * cells_each * 3: two bits and one that is always 1
+    to_out   = 15 weight                    // gates * (cells_each + 1)
+    mistake  = float
+}
+
+def bent(float x) -> float { return x / (1 + root(x * x + 0.01)) }
+
+def fill() {
+    each inputs as x at i {
+        question = i / 2
+        x = as_float(rest(question / (2 - rest(i, 2)), 2))
+    }
+    each wanted as w at i {
+        question = i / gates
+        a = question / 2
+        b = rest(question, 2)
+        gate = rest(i, gates)
+        w = 0.0
+        when gate == 0 and a == 1 and b == 1 { w = 1.0 }
+        when gate == 1 and (a == 1 or b == 1) { w = 1.0 }
+        when gate == 2 and a != b { w = 1.0 }
+    }
+    each to_cells as me at i { is = (luck(i, 1) - 0.5) * 2 }
+    each to_out as me at i { is = (luck(i, 2) - 0.5) }
+}
+
+def think() {
+    each cells as me at i {
+        question = i / (gates * cells_each)
+        c = rest(i, gates * cells_each)
+        w = c * 3
+        always = w + 2
+        total = to_cells.always.is
+        count k below 2 {
+            a = question * 2 + k
+            v = w + k
+            total = total + inputs.a * to_cells.v.is
+        }
+        when total < 0 { total = 0.0 }
+        out = total
+    }
+    each outs as o at i {
+        question = i / gates
+        gate = rest(i, gates)
+        w = gate * (cells_each + 1)
+        always = w + cells_each
+        total = to_out.always.is
+        count k below cells_each {
+            c = question * gates * cells_each + gate * cells_each + k
+            v = w + k
+            total = total + cells.c.out * to_out.v.is
+        }
+        o = 0.5 + bent(total) / 2
+    }
+    total = 0.0
+    in order outs as o at i {
+        gap = o - wanted.i
+        total = total + gap * gap
+    }
+    mistake = total / 12.0
+}
+
+def learn() {
+    to_cells.matters = mistake'to_cells.is after think()
+    to_out.matters = mistake'to_out.is after think()
+    each to_cells as me { is = is - matters * 2 }
+    each to_out as me { is = is - matters * 2 }
+}
+
+def start() {
+    fill()
+    think()
+    first = mistake
+    count n below 3000 { learn() }
+    think()
+    page.words("a b")
+    page.ends_at("AND", 10)
+    page.ends_at("OR", 18)
+    page.ends_at("XOR", 26)
+    page.next()
+    count question below 4 {
+        page.whole(question / 2, 1)
+        page.whole(rest(question, 2), 3)
+        count gate below gates {
+            i = question * gates + gate
+            page.number(outs.i, 2, 10 + gate * 8)
+        }
+        page.next()
+    }
+    page.words("mistake before ")
+    page.number(first, 4, 0)
+    page.words(", after 3,000 steps ")
+    page.number(mistake, 6, 0)
+    page.next()
+    page.show()
+}

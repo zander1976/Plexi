@@ -63,7 +63,7 @@ memory {
     file_at     = int                       // the token that comes next
     file_room   = int                       // the memory it is about, as a token, and how many tokens
     file_room_long = int
-    bad_shape   = room for 200 byte         // what is wrong
+    bad_shape   = room for 400 byte         // what is wrong
     bad_line    = int
 }
 

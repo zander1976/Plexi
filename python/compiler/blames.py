@@ -15,7 +15,8 @@ Words in, words out. Next to think() comes a function blame_of_1() that is ordin
     4. each row of an `each` is worked out again, alone, and sends its blame to all that it read. Two rows may send to the same weight, so this goes one row after the
        other, on one core. (That it can go at once, as the turned around `each`, is not here yet.)
 
-What it cannot follow, it says, and does not guess: a `choose`, a loop that does more than add up, the biggest of a row, vec3 in between. selfhost/ has no blames.plexi yet."""
+What it cannot follow, it says, and does not guess: a `choose`, a loop that does more than add up, the biggest of a row, vec3 in between, and a function of ours
+that reads a weight itself (reads_blamed). selfhost/blames.plexi does the same in Plexi."""
 import re
 from dataclasses import dataclass, field
 
@@ -352,8 +353,36 @@ class Blames:
             return node[1] in "+-*/" and (self.moves(node[2], scope) or self.moves(node[3], scope))
         if kind == "call":
             name = ".".join(node[1])
+            home, short = (node[1][0], node[1][1]) if len(node[1]) == 2 else (self.file, node[1][0])
+            reads = self.reads_blamed(home, short)
+            if reads:
+                raise CompileError(self.line, f"'{name}' reads {reads} itself, and the blame cannot go into a function yet. Write that part in think(), "
+                                              f"or give it what it needs as a number")
             return name not in INTS and name not in ("as_float", "luck", "from_bits") and any(self.moves(a, scope) for a in node[2])
         return False
+
+    def reads_blamed(self, home, name, seen=()):
+        """A memory that the blame goes into, if this function of ours, or one it calls, looks at it. Else None"""
+        f = self.known.get((home, name))
+        if not f or (home, name) in seen:
+            return None
+        blamed = {memory for memory, _ in self.blames} if home == self.file else set()
+        tokens = f.tokens
+        for k in range(f.opens, f.closes):
+            t = tokens[k]
+            if not is_name(t) or is_sign(tokens[k - 1], "."):
+                continue
+            if is_sign(tokens[k + 1], ".") and is_name(tokens[k + 2]) and (t.text, tokens[k + 2].text) in self.known:
+                found = self.reads_blamed(t.text, tokens[k + 2].text, (*seen, (home, name)))
+            elif is_sign(tokens[k + 1], ".") and t.text == self.file and tokens[k + 2].text in {memory for memory, _ in self.blames}:
+                found = f"{t.text}.{tokens[k + 2].text}"
+            elif is_sign(tokens[k + 1], "("):
+                found = self.reads_blamed(home, t.text, (*seen, (home, name)))
+            else:
+                found = t.text if t.text in blamed else None
+            if found:
+                return found
+        return None
 
     def blame_of(self, node, scope):
         """Where the blame of this goes, or None"""

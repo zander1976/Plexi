@@ -1142,7 +1142,9 @@ def out_blame(int k) -> float { return to_out.k.matters }
                              ("def think() { total = 1.0\n count i below 4 { total = total * xs.i }\n mistake = total }", "can only be added up"),
                              ("def think() { each ys as y at i { each xs as x { x = 0.0 } } }", "an each in an each"),
                              ("def think() { ys.0 = xs.0 }", "only 'mistake' can be written"),
-                             ("def think() -> float { return 1.0 }", "says nothing back")):
+                             ("def think() -> float { return 1.0 }", "says nothing back"),
+                             ("def think() { mistake = sum_of(2) }\n def sum_of(int n) -> float { return xs.0 * as_float(n) }", "'sum_of' reads xs itself"),
+                             ("def think() { mistake = twice(1) }\n def twice(int n) -> float { return sum_of(n) * 2 }\n def sum_of(int n) -> float { return xs.0 }", "'twice' reads xs itself")):
             with self.subTest(think):
                 if words is None:
                     compile_text(start + think, "t")

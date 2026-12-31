@@ -1,0 +1,135 @@
+// Tic-tac-toe, and two learners that find out how to play it by playing against themselves.
+//
+//     ./plexi run examples/tictactoe
+//
+//   rules      the board, seen by the one who moves
+//   perfect    perfect play, found twice: all boards backwards, and a search with alpha-beta. They have to agree on all 5,478 boards a game can reach
+//   notebook   learner 1: a number for every board
+//   net        learner 2: a small network, 128 games at once, and the compiler works out how much each weight matters
+//   games      many games at the same time, one `each` for each move
+//   judge      can it be beaten at all? It tries every answer to every move
+//
+// It writes learned.svg: how many boards it still loses, while it learns.
+
+use page
+use chart
+
+constant blocks = 20                        // so often the judge looks, for each learner
+
+memory {
+    played_notebook = 21 float
+    lost_notebook   = 21 float
+    played_net      = 21 float
+    lost_net        = 21 float
+}
+
+
+def start() {
+    perfect.solve()
+    perfect.reach()
+    perfect.compare()
+    page.words("Perfect play: ")
+    page.whole(perfect.can_reach, 0)
+    page.words(" boards a game can reach, solved backwards and searched with alpha-beta: they differ on ")
+    page.whole(perfect.disagree, 0)
+    page.words(". The empty board is worth ")
+    page.whole(perfect.worth.0, 0)
+    page.words(", nobody wins.")
+    page.next()
+    page.next()
+    page.words("learner")
+    page.ends_at("games", 30)
+    page.ends_at("seconds", 42)
+    page.ends_at("lost boards as X", 60)
+    page.ends_at("as O", 68)
+    page.ends_at("best moves", 88)
+    page.next()
+    page.line(88)
+    page.show()
+
+    notebook.forget()
+    begin = page.milliseconds()
+    count b from 0 to blocks {
+        when b > 0 { notebook.learn(25000, 0.5) }
+        judge.beaten(games.is_notebook, true)
+        as_x = judge.lost
+        judge.beaten(games.is_notebook, false)
+        played_notebook.b = as_float(notebook.played)
+        lost_notebook.b = as_float(as_x + judge.lost)
+        when b == blocks { tell("notebook", games.is_notebook, notebook.played, page.milliseconds() - begin, as_x, judge.lost) }
+    }
+
+    net.forget()
+    begin = page.milliseconds()
+    count b from 0 to blocks {
+        when b > 0 {
+            count r below 60 {
+                exploring = 0.4
+                speed = 0.002
+                when b > blocks / 2 {
+                    exploring = 0.2
+                    speed = 0.0005
+                }
+                when b > blocks * 3 / 4 { speed = 0.0001 }
+                when b > blocks * 9 / 10 { speed = 0.00003 }
+                net.learn(exploring, 16, speed)
+            }
+        }
+        judge.beaten(games.is_net, true)
+        as_x = judge.lost
+        judge.beaten(games.is_net, false)
+        played_net.b = as_float(net.rounds * net.at_once)
+        lost_net.b = as_float(as_x + judge.lost)
+        when b == blocks { tell("network", games.is_net, net.rounds * net.at_once, page.milliseconds() - begin, as_x, judge.lost) }
+    }
+
+    page.next()
+    page.words("1,000 games, the learner against perfect play that picks any of its best moves")
+    page.next()
+    page.words("learner")
+    page.ends_at("X: won", 30)
+    page.ends_at("draw", 38)
+    page.ends_at("lost", 46)
+    page.ends_at("O: won", 58)
+    page.ends_at("draw", 66)
+    page.ends_at("lost", 74)
+    page.next()
+    page.line(74)
+    against("perfect", games.is_perfect)
+    against("notebook", games.is_notebook)
+    against("network", games.is_net)
+    against("random", games.is_random)
+    page.show()
+
+    chart.begin("Learning by playing itself", "games played", "boards where it loses, as X and as O")
+    chart.line("notebook", played_notebook, lost_notebook)
+    chart.line("network", played_net, lost_net)
+    chart.keep("learned.svg")
+}
+
+def tell(text name, int kind, int played, int ms, int as_x, int as_o) {
+    judge.agreement(kind)
+    page.words(name)
+    page.whole(played, 30)
+    page.number(as_float(ms) / 1000, 2, 42)
+    page.whole(as_x, 60)
+    page.whole(as_o, 68)
+    page.whole(judge.best_moves, 77)
+    page.words(" of ")
+    page.whole(judge.boards_to_move, 0)
+    page.next()
+    page.show()
+}
+
+def against(text name, int kind) {
+    page.words(name)
+    games.play(kind, games.is_perfect, 1)
+    page.whole(games.x_won, 30)
+    page.whole(games.draws, 38)
+    page.whole(games.o_won, 46)
+    games.play(games.is_perfect, kind, 2)
+    page.whole(games.o_won, 58)
+    page.whole(games.draws, 66)
+    page.whole(games.x_won, 74)
+    page.next()
+}

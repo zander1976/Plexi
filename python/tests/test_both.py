@@ -22,8 +22,6 @@ from lessons import lessons
 
 HERE = Path(__file__).resolve().parent.parent.parent
 STILL_QUIET = 1
-ONLY_PYTHON = 4                     # programs with  x.matters = mistake'x.is after think()  (python/compiler/blames.py). May only go down
-ONLY_PYTHON_KNOWS = re.compile(r"\w'[\w.]+ after \w+\(\)")
 GIVEN = {"int": (2, 0, -3), "float": (1.5, 0.0, -2.25), "bool": (1, 0, 1)}
 
 
@@ -103,11 +101,7 @@ class Both(unittest.TestCase):
 
     def test_what_is_right(self):
         self.assertGreater(len(self.right), 250)
-        later = [name for name in self.right if ONLY_PYTHON_KNOWS.search(name)]
-        self.assertLessEqual(len(later), ONLY_PYTHON)
         for name, source in self.right.items():
-            if name in later:
-                continue
             with self.subTest(source=name[-600:]):
                 text = selfhost.compiled(self.compiler, source)[0]
                 self.assertTrue(text.startswith("middle"), text)

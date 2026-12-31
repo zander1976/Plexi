@@ -11,6 +11,8 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi play examples/village       gnomes chop trees and build a village in real 3D, and orcs come
     ./plexi play examples/duel          start it twice: two gnomes, two players, one network
     ./plexi play examples/learn         a small network learns to paint a gnome, while you watch
+    ./plexi run examples/gates          AND, OR and XOR, the smallest networks there are
+    ./plexi run examples/tictactoe      perfect play found twice, and two learners that play themselves until nobody can beat them
     ./plexi play examples/jam           cars, and three of the same drive away
     ./plexi play examples/writer        a small language model learns to write plexi, and you look in its head
     ./plexi play examples/ride          a car on a bad road, and 120 dampers that try to be the best
@@ -408,10 +410,11 @@ same mistake and the same `after`, share that one run. Without a field it is a w
 - It follows `+ - * /`, `root`, `when`, `count` and `in order` that add up (`total = total + x`), an `each` that writes its own rows, and functions of ours that answer
   something: `bent(total)` goes through `bent'(total)`, from the part above.
 - think() may only write its `each` rows and the mistake. It may call functions of its file that say nothing back.
-- It says what it cannot follow, and does not guess: a `choose`, a loop that does more than add up (like the biggest of a row), an `each` in an `each`, a vec3 in between.
+- It says what it cannot follow, and does not guess: a `choose`, a loop that does more than add up (like the biggest of a row), an `each` in an `each`, a vec3 in between,
+  and a function that reads the weights itself (`value_of(board)` that looks at `to_cells`). Give it what it needs as a number, or write that part in think().
 - Not yet: the way back of an `each` goes one row after the other, on one core, because two rows may send blame to the same weight. The forward part runs as written, on
   all cores or the GPU. For `examples/learn` that is no slower than the blame that was written by hand (2.0 ms a step against 2.7).
-- Only the compiler in Python knows this yet.
+- Both compilers know this: `selfhost/blames.plexi` writes the same function as `python/compiler/blames.py`.
 
 *What to take with you:* others call this *reverse mode automatic differentiation*, or *backpropagation*. It is the forward slope turned around: forward asks once for every
 weight, backward once for every mistake. A language that knows what a memory is can do it without a library of tensors: the rows of an `each` are the cells.

@@ -1,0 +1,62 @@
+// Can it be beaten at all? Not by playing some games, but by trying every answer: the learner makes its one move, the other one tries all moves there are. If no
+// board that comes from that is lost, then nobody can beat it, also not someone who knows its every move. Boards with the same marks are looked at once.
+
+memory {
+    seen = 19683 bool
+    lost = int                              // boards where the learner has lost
+}
+
+def beaten(int kind, bool as_x) {
+    each seen as s { s = false }
+    seen.0 = true
+    lost = 0
+    count level below 10 {
+        count i below rules.boards {
+            when seen.i and perfect.marks.i == level {
+                mine = rules.mine_in(i)
+                theirs = rules.theirs_in(i)
+                is_mine = rules.is_x_to_move(mine, theirs) == as_x           // does the learner move here?
+                choose {
+                    when rules.is_over(mine, theirs) {
+                        when is_mine and rules.is_line(theirs) { lost = lost + 1 }
+                    }
+                    when is_mine {
+                        k = games.choice(kind, mine, theirs, 0)
+                        after = rules.number_of(theirs, mine + shifted(1, k))
+                        seen.after = true
+                    }
+                    otherwise {
+                        count k below 9 {
+                            when rules.is_free(mine, theirs, k) {
+                                after = rules.number_of(theirs, mine + shifted(1, k))
+                                seen.after = true
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// On how many boards a game can reach, and that are not over, is its move one of the best? The judge above only looks at boards its own play lets come
+memory {
+    boards_to_move = int
+    best_moves     = int
+}
+
+def agreement(int kind) {
+    boards_to_move = 0
+    best_moves = 0
+    count i below rules.boards {
+        when perfect.reached.i {
+            mine = rules.mine_in(i)
+            theirs = rules.theirs_in(i)
+            when not rules.is_over(mine, theirs) {
+                boards_to_move = boards_to_move + 1
+                k = games.choice(kind, mine, theirs, 0)
+                when -perfect.worth_of(theirs, mine + shifted(1, k)) == perfect.worth.i { best_moves = best_moves + 1 }
+            }
+        }
+    }
+}

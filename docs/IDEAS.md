@@ -51,6 +51,21 @@ We tried both on 28 December 2026, outside of the compiler.
 - It counts with 16 bits, and answers were up to 0.001 off. So it can never be a word in `memory`, because those do not change the answer. It has to be said in the
   code, where everyone can see that this answer is *about* right.
 
+## Eight rows side by side
+*30 December 2026, M4 Max, `examples/writer`, a training step on all cores, the same program.* The slope of a weight is a sum: `count here below spots { total = total + asks.(a + here * 128).blame * calm1.(b + here * 128).is }`. The next row has the same `a` and the next `b`. One row after the other reads one number of every line of memory, 2,048 times.
+
+| what changed | ms a step on the cores | bits |
+|---|---|---|
+| one row after the other | 175 | 18d5206e |
+| 8 rows side by side: the count goes round once, and inside it the 8 rows each take their next number | 90 | 18d5206e |
+| the GPU, for comparison (not changed) | 13 | 18d5206e |
+
+- The compiler does it (`in_lanes` in `emit_c.py`), the source did not change. 25 `each` of the writer have it: all of `weigh`, and most of `answer` and `ask_who_is_to_blame`.
+- It may, because the rows of an `each` do not look at each other, and there are no pointers: the compiler knows every memory a row reads, and that nothing it writes is read by another row. A C compiler cannot know that.
+- Every row adds in its own order, as before, so the answer is the same to the last bit, on one core, all cores and the GPU. The VM and our own compiler need nothing for that. (Lanes *inside* one sum change the order, so there everybody has to agree on the same fixed order.)
+- If a row could read outside memory, those 8 go the ordinary way, and the message is the usual one. 4 rows at once: 98 ms, 16: 90.
+- *What is left:* 92 times a step the cores wait for each other, but only 6 ms of the 90 is one core alone, so 21o is worth a few ms at most. More is in reading each number for more than one row: `weigh` is a product of two tables, and 4 by 8 rows (also the next `a`) would read a third as much. Our own compiler does not have lanes yet: it would need the same shape check, and names that become `name[l_]`.
+
 ## A language model, and what it taught the compiler
 *30 December 2026, one Mac (M4 Max), Llama 3.2 with 1.2 billion numbers of 4 bits, one word at a time.* The first version of `examples/talker` was right and slow: 31 ms for each word. MLX of Apple takes 2.1.
 

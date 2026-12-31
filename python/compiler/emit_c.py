@@ -625,6 +625,14 @@ class Emitter:
 WORK = (meaning.Basic, meaning.Call, meaning.Make, meaning.Sum, meaning.Count, meaning.Part, meaning.Text)      # more than + - * / of what is there
 
 
+def plain(node):
+    """A line that only works out numbers for this row: the kind in_lanes can do for eight rows at once."""
+    if isinstance(node, meaning.Choose):
+        return all(plain(n) for _, body in node.cases for n in body) and all(plain(n) for n in node.otherwise)
+    return isinstance(node, meaning.SetLocal) and not node.fields or isinstance(node, meaning.SetMine)
+
+
+LANES = 8                   # rows of an each that go side by side, see in_lanes
 FEW_PLACES = 1024           # to spill into. That many are quickly added up for each piece, and of more it is rare that two cores want the same
 
 
@@ -732,6 +740,7 @@ class FunctionEmitter:
         self.sending = {}           # inside each: memory -> the box where new items wait
         self.spilling = {}          # inside each: (memory, field) -> the box of this piece, or None if everybody adds in memory itself
         self.sure = {}           # {id of a place: which one}, if it is there for sure. See surely.py
+        self.lanes = set()          # inside in_lanes: the names that are one for each row, name[l_]
         self.before = []            # functions that do some rows of a group
         self.known = {p.name: c_type(p.type) for p in function.params}      # C variables those may need
 
@@ -833,10 +842,10 @@ class FunctionEmitter:
         elif isinstance(node, meaning.Run):
             self.write(f"{self.value(node.call)};")
         elif isinstance(node, meaning.SetLocal):
-            kind = "MAYBE " * bool(self.sure) + c_type(node.type) + " " if node.is_new else ""
+            kind = "MAYBE " * bool(self.sure) + c_type(node.type) + " " if node.is_new and node.name not in self.lanes else ""
             if not node.fields:
                 self.known[node.name] = c_type(node.type)
-            self.write(f"{kind}{'.'.join([node.name, *node.fields])} = {self.value(node.value)};")
+            self.write(f"{kind}{'.'.join([self.lane(node.name), *node.fields])} = {self.value(node.value)};")
         elif isinstance(node, meaning.Remove):
             self.remove(node)
         elif isinstance(node, meaning.Clear):
@@ -880,7 +889,7 @@ class FunctionEmitter:
         elif isinstance(node, meaning.Each):
             self.maybe_on_gpu(node, node.memory, self.each)
         elif isinstance(node, meaning.SetMine):
-            self.write(f"{'.'.join([node.item] + node.fields)} = {self.value(node.value)};")
+            self.write(f"{'.'.join([self.lane(node.item)] + node.fields)} = {self.value(node.value)};")
         elif isinstance(node, meaning.Choose):
             self.choose(node.cases, node.otherwise)
         elif node.target.group is None:
@@ -1002,12 +1011,13 @@ class FunctionEmitter:
             made.append(f"static struct {{ {' '.join(f'{types[f]} {f or "all_"};' for f in fields)} }} {worker}new_[{emitter.module.groups[name].count}];")
         if given:
             made.append(f"typedef struct {{ {' '.join(f'{known[v]} {v};' for v in given)} }} {worker}given;")
-        made += [f"static void {worker}(int32_t from_, int32_t to_, MAYBE const void *given_)", "{",
-                 *[f"    MAYBE const {known[v]} {v} = ((const {worker}given *)given_)->{v};" for v in given],
+        taken = [f"    MAYBE const {known[v]} {v} = ((const {worker}given *)given_)->{v};" for v in given]
+        lanes = None if (sending or spilling or is_apart or node.others) else self.in_lanes(node, worker, row, kind, fields, known, taken, rows)
+        made += [f"static void {worker}{'one_' * bool(lanes)}(int32_t from_, int32_t to_, MAYBE const void *given_)", "{", *taken,
                  *[f"    box_of_ *{box} = open_box_(&{worker}{box}, from_);" for box in sending.values()],
                  *[f"    int32_t *{box} = memset({worker}{box}[atomic_fetch_add(&{worker}{box}used, 1)], 0, sizeof *{worker}{box});" for _, _, box, _ in few],
                  f"    for (int32_t {row} = from_ + first_; {row} < to_ + first_; {row}++) {{" if rows else f"    for (int32_t {row} = from_; {row} < to_; {row}++) {{"]
-        self.before[place_in_before] = "\n".join([self.lined(line) for line in made] + body + [self.lined(line) for line in ("    }", "}", "")])
+        self.before[place_in_before] = "\n".join([self.lined(line) for line in made] + body + [self.lined(line) for line in ("    }", "}", "")] + (lanes or []))
         took, room = self.temp(), f"{name}_count"
         if rows:
             here, room = self.temp(), self.temp()
@@ -1029,6 +1039,70 @@ class FunctionEmitter:
         self.write(*dict.fromkeys(line for f in fields for line in emitter.moved(name, f or None)))
         for memory, box in sending.items():
             self.empty_boxes(memory, f"{worker}{box}", next(n.line for n in find_all(node.body, meaning.Add) if n.memory == memory))
+
+    def in_lanes(self, node, worker, row, kind, fields, known, taken, rows):
+        """Eight rows side by side, when a row works out a few numbers, adds up in a count, and keeps what came out:
+
+            each to_ask as me at i {  a = ...  b = ...  total = 0.0  count here below spots { total = total + asks.(a + here * 128).blame * calm1.(b + here * 128).is }  matters = total }
+
+        One row after the other reads one number in every line of memory, and the next row reads the one beside it. So the count goes
+        round once, and inside it the eight rows each take their next number: eight that lie side by side, in one vector. Every row adds
+        in the same order as before, so the answer is the same to the last bit. The rows of an each do not look at each other, and the
+        compiler knows who reads what, so nobody can tell. If a place could be outside, those eight rows go the ordinary way.
+        The C for that, or None if this each is not like that."""
+        body = node.body
+        counts = [at for at, n in enumerate(body) if isinstance(n, meaning.CountUp)]
+        if len(counts) != 1:
+            return None
+        count = body[counts[0]]
+        pre, post = body[:counts[0]], body[counts[0] + 1:]
+        if not all(plain(n) for n in pre + count.body + post):
+            return None
+        if any(find_all(body, (meaning.Call, meaning.Each, meaning.Find, meaning.InOrder, meaning.InPairs, meaning.Sum, meaning.Outside))) or len(list(find_all(body, meaning.CountUp))) != 1:
+            return None
+        lanes = {row, node.item} | {n.name for n in find_all(pre + post, meaning.SetLocal)}
+        if any(n.name in lanes for n in find_all([count.first, count.last], meaning.Local)) or count.name in lanes:
+            return None
+        inner = {n.name for n in find_all(count.body, meaning.SetLocal) if n.is_new}
+        if inner & lanes:
+            return None
+        types = {row: "int32_t", node.item: kind} | {n.name: c_type(n.type) for n in find_all(pre + post, meaning.SetLocal)}
+        saved = self.out, self.depth, self.known, self.lanes, self.sure
+        self.out, self.depth, self.known, self.lanes = [], 1, dict(known) | types, lanes
+        try:
+            surely = Surely(count, self.value)
+            asks = surely.look()
+            if not asks:
+                return None
+            at, end, begin, last, fine = self.temp(), self.temp(), self.temp(), self.temp(), self.temp()
+            self.write(f"const int32_t {end} = {self.value(count.last)};", f"const int64_t {begin} = {self.value(count.first)}, {last} = {end}{' - 1LL' if count.is_below else ''};",
+                       f"int32_t from_lanes_ = from_;", f"for (; from_lanes_ + {LANES} <= to_; from_lanes_ += {LANES}) {{")
+            self.depth += 1
+            self.write(*[f"MAYBE {types[name]} {name}[{LANES}];" for name in types], f"bool {fine} = true;", f"for (int l_ = 0; l_ < {LANES}; l_++) {{")
+            self.write(f"    {row}[l_] = from_lanes_ + l_{' + first_' * bool(rows)};", f"    {node.item}[l_] = {self.emitter.whole_item(node.memory, f'{row}[l_]')};")
+            if node.where:                  # a row that is not asked for, and the eight go the ordinary way
+                self.write(f"    {fine} = {fine} && ({self.condition(node.where)});")
+            self.block(pre)
+            text = " && ".join(asks).replace("FIRST_", begin).replace("LAST_", last)
+            self.write(f"    {fine} = {fine} && ({begin} > {last} || ({text}));", "}",
+                       f"if (!{fine}) {{", f"    {worker}one_(from_lanes_, from_lanes_ + {LANES}, given_);", "    continue;", "}")
+            self.write(f"for (int64_t {at} = {begin}; {at} {'<' if count.is_below else '<='} {end}; {at}++) {{", f"    MAYBE const int32_t {count.name} = (int32_t){at};",
+                       f"    for (int l_ = 0; l_ < {LANES}; l_++) {{")
+            self.sure = {place: text.replace("J_", at) for place, text in surely.sure.items()}
+            self.known[count.name] = "int32_t"
+            self.depth += 1
+            self.block(count.body)
+            self.depth -= 1
+            self.sure = {}
+            self.write("    }", "}", f"for (int l_ = 0; l_ < {LANES}; l_++) {{")
+            self.block(post)
+            self.write(*[f"    {self.emitter.location(node.memory, f'{row}[l_]', [f] * bool(f))} = {part_of(f'{node.item}[l_]', f)};" for f in fields], "}")
+            self.depth -= 1
+            self.write("}", f"if (from_lanes_ < to_) {{", f"    {worker}one_(from_lanes_, to_, given_);", "}")
+            lines = self.out
+        finally:
+            self.out, self.depth, self.known, self.lanes, self.sure = saved
+        return [self.lined(line) for line in (f"static void {worker}(int32_t from_, int32_t to_, MAYBE const void *given_)", "{", *taken)] + lines + [self.lined("}"), ""]
 
     def spill(self, node):
         place = meaning.Place(node.memory, node.index, node.fields, "int", None, node.line)
@@ -1560,7 +1634,10 @@ class FunctionEmitter:
         return self.emitter.constant(node)
 
     def value_local(self, node, _):
-        return node.name
+        return self.lane(node.name)
+
+    def lane(self, name):
+        return f"{name}[l_]" if name in self.lanes else name
 
     def value_inside(self, node, inside_loop):
         return ".".join([self.value(node.value, inside_loop)] + node.fields)

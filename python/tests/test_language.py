@@ -2927,6 +2927,67 @@ def go(int from, int many, int by) {
             self.assertGreater(stopped, 5)
 
 
+class Lanes(unittest.TestCase):
+    """Eight rows of an each side by side, when each adds up a count: emit_c.py in_lanes. The same numbers to the last bit, also for the
+    rows that are left over, with a where, and when a place is not there in the middle of eight."""
+    SOURCE = """layout weight { float is
+ float matters }
+memory {
+    xs = 300 float
+    ys = 900 float
+    ws = 75 weight
+    vs = 75 weight
+}
+def fill() {
+    each xs as x at i { x = as_float(rest(i * 7, 13)) * 0.25 - 1.0 }
+    each ys as y at i { y = as_float(rest(i * 5, 11)) * 0.5 - 2.0 }
+}
+def weigh(int far) {
+    each ws as me at i {
+        a = i / 15
+        b = rest(i, 15)
+        total = 0.0
+        count h below 20 {
+            a_h = a + h * 5
+            b_h = b + h * 15 + far
+            total = total + xs.a_h * ys.b_h
+        }
+        matters = total
+        when total < 0 { matters = 0 - total }
+    }
+    each vs as me at i where i >= 20 and i < 70 {
+        total = 0.0
+        count h below 30 {
+            c = i + h * 10
+            total = total + ys.c
+        }
+        matters = total
+    }
+}
+"""
+
+    @staticmethod
+    def wanted():
+        xs = [(i * 7 % 13) * 0.25 - 1 for i in range(300)]
+        ys = [(i * 5 % 11) * 0.5 - 2 for i in range(900)]
+        ws = [abs(sum(xs[i // 15 + h * 5] * ys[i % 15 + h * 15] for h in range(20))) for i in range(75)]
+        vs = [sum(ys[i + h * 10] for h in range(30)) if 20 <= i < 70 else 0 for i in range(75)]
+        return ws + vs
+
+    def test_the_same_numbers(self):
+        header, source = compile_text(self.SOURCE, "t")
+        self.assertEqual(source.count("from_lanes_ + 8 <= to_"), 2)
+        with tempfile.TemporaryDirectory() as folder:
+            show = "for (int i = 0; i < 75; i++) printf(\"%g \", t_ws_get(i).matters); for (int i = 0; i < 75; i++) printf(\"%g \", t_vs_get(i).matters);"
+            done = build_and_run(Path(folder), header, source, "t_fill(); t_weigh(0);" + show)
+            self.assertEqual(done.stderr, "")
+            self.assertEqual([float(x) for x in done.stdout.split()], self.wanted())
+            far = build_and_run(Path(folder), header, source, "t_fill(); t_weigh(611);" + show)        # row 4 reads ys.900, in the first eight
+        self.assertEqual(far.returncode, 1)
+        self.assertIn("does not exist", far.stderr)
+        self.assertIn("line 21", far.stderr)
+
+
 class Contracts(unittest.TestCase):
     """What a file says about itself is exactly what it does."""
     FILES = {"main": """layout hurt { int who }

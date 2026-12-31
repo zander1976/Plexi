@@ -1,0 +1,1724 @@
+// Sine, cosine, e to the power, logarithms and the rest, in radians, as MATLAB and C have them.
+//
+//     use maths
+//     y = maths.sin(x)            maths.cos  tan  asin  acos  atan  atan2(y, x)
+//     y = maths.exp(x)            maths.log  log2  log10  pow(x, y)  sinh  cosh  tanh
+//     d = maths.sin(d)     and the same names with _double for doubles
+//
+// All of it is ordinary Plexi: + - * / and root, and for floats the bits of a number (as_bits). Nothing comes from the C library or from the GPU.
+// So every machine works out the same steps in the same order, and the answer has the same bits everywhere: one core, all cores, the GPU, the slow
+// machines and WebAssembly. A C library and the GPU of Apple each have their own sine, and they do not agree to the last bit.
+//
+// How it works is what fdlibm (Sun, 1993) and Cephes (Moshier) do: take whole turns away (or whole powers of 2), so that a small rest is left,
+// and for that rest a short sum of powers that is as close as it can be. How close, in ulps (steps of the last bit), measured against
+// mpmath over a million numbers, is in python/tests/test_maths_functions.py and docs/REFERENCE.md.
+//
+// sin, cos and tan of a float are good up to |x| = 8192, and still a number but less exact beyond. Of a double, up to about a million.
+
+constant float_infinity = 2139095040        // the bits of +infinity
+constant float_nan      = 2143289344        // and of not a number
+
+def float_abs(float x) -> float { return from_bits(both_bits(as_bits(x), 2147483647)) }       // -0 too
+
+def nearest(float v) -> int {                 // the whole number that is nearest: v + 1/2 with the sign of v, made whole toward 0. Without a branch
+    return as_int(v + from_bits(both_bits(as_bits(v), -2147483647 - 1) + 1056964608))
+}
+
+def two_to(int k) -> float { return from_bits(shifted(k + 127, 23)) }      // 2^k, for k from -126 to 127
+
+def scaled(float p, int n) -> float {          // p * 2^n, also when 2^n itself is too big or too small for a float
+    out = p
+    choose {
+        when n > 127 { out = p * two_to(127) * two_to(n - 127) }
+        when n < -126 { out = p * two_to(n + 64) * two_to(-64) }
+        otherwise { out = p * two_to(n) }
+    }
+    return out
+}
+
+// Turns: x is n quarters of a circle (pi / 2) and a rest r from -pi/4 to pi/4. pi/2 in five parts of 11 bits (the last has 24), so that n * part
+// is exact for n below 8192 (Cody and Waite). r is in two parts too, r + lo, so that it is right also when x is very near a whole number of quarters
+def quarters(float x) -> int { return nearest(x * 0.63661977) }
+def after_two(float x, int n) -> float {         // exact
+    k = as_float(n)
+    return (x - k * 1.5703125) - k * 0.0004837512969970703125
+}
+def after_quarters(float x, int n) -> float {
+    k = as_float(n)
+    t = after_two(x, n)
+    w = k * 0.0000000754953362047672271728515625
+    r = t - w
+    return r + ((t - r) - w - (k * 0.00000000000256328291925456142053 + k * 0.0000000000000000612323426292583927))
+}
+def after_quarters_low(float x, int n, float r) -> float {      // what r leaves out
+    k = as_float(n)
+    t = after_two(x, n)
+    w = k * 0.0000000754953362047672271728515625
+    h = t - w
+    b = h - t
+    e = (t - (h - b)) - (w + b)                                   // t - w = h + e, exactly (Knuth)
+    return (h - r) + (e - (k * 0.00000000000256328291925456142053 + k * 0.0000000000000000612323426292583927))
+}
+
+def sin_near(float r, float lo) -> float {       // sin(r + lo), for r from -pi/4 to pi/4
+    z = r * r
+    return r + (z * r * (-0.16666667 + z * (0.0083333338 + z * (-0.00019841270 + z * (0.0000027557315 - z * 0.000000025050760)))) + lo * (1 - 0.5 * z))
+}
+
+def cos_near(float r, float lo) -> float {
+    z = r * r
+    hz = 0.5 * z
+    w = 1 - hz
+    return w + (((1 - w) - hz) + (z * z * (0.041666668 + z * (-0.0013888889 + z * (0.000024801588 + z * (-0.00000027557314 + z * 0.0000000020875723)))) - r * lo))
+}
+
+def is_infinite(float x) -> bool { return x == x and x - x != x - x }
+def is_odd_one(float x) -> bool { return x - x != x - x }      // not a number, or infinity
+
+// x is n quarters and r + lo: sin(x) is one of sin(r), cos(r), -sin(r), -cos(r). Far away it is worked out bit by bit
+def turned(float x) -> vec3 {
+    n = quarters(x)
+    r = after_quarters(x, n)
+    out = vec3(as_float(both_bits(n, 3)), r, after_quarters_low(x, n, r))
+    when float_abs(x) > 8192 { out = far_quarters(x) }
+    return out
+}
+
+// Both, and then the one that is wanted: no branch to guess wrong
+def sin(float x) -> float {
+    t = turned(x)
+    out = sin_near(t.y, t.z)
+    c = cos_near(t.y, t.z)
+    when t.x == 1 or t.x == 3 { out = c }
+    when t.x >= 2 { out = -out }
+    when x == 0 { out = x }                                      // 0 and -0 stay as they are
+    when is_odd_one(x) { out = x - x }                           // and infinity is not a number
+    return out
+}
+
+def cos(float x) -> float {
+    t = turned(x)
+    out = cos_near(t.y, t.z)
+    s = sin_near(t.y, t.z)
+    when t.x == 1 or t.x == 3 { out = s }
+    when t.x == 1 or t.x == 2 { out = -out }
+    when is_odd_one(x) { out = x - x }
+    return out
+}
+
+def tan_near(float x0, float y0, int iy) -> float {       // tan(x0 + y0), or -1/tan when iy is -1, for x0 from -pi/4 to pi/4: fdlibm's __kernel_tan
+    x = x0
+    y = y0
+    big = float_abs(x) >= 0.6744
+    when big and x0 < 0 {
+        x = -x
+        y = -y
+    }
+    when big {
+        z0 = 0.78539818525 - x
+        w0 = -0.000000021855694 - y
+        x = z0 + w0
+        y = 0.0
+    }
+    z = x * x
+    w = z * z
+    r = 0.1333333333 + w * (0.02186948829 + w * (0.003592079108 + w * (0.0005880412408 + w * (0.00007817944429 + w * -0.00001855863749))))
+    v = z * (0.05396825398 + w * (0.008863239824 + w * (0.001456209454 + w * (0.0002464631348 + w * (0.00007140724914 + w * 0.00002590730519)))))
+    s = z * x
+    r = y + z * (s * (r + v) + y)
+    r = r + 0.3333333333 * s
+    w = x + r
+    vv = as_float(iy)
+    out = vv - 2 * (x - (w * w / (w + vv) - r))
+    when x0 < 0 { out = -out }
+    when not big and iy == 1 { out = w }
+    when not big and iy != 1 {
+        zz = from_bits(both_bits(as_bits(w), -4096))
+        v2 = r - (zz - x)
+        a = -1 / w
+        t = from_bits(both_bits(as_bits(a), -4096))
+        s2 = 1 + t * zz
+        out = t + a * (s2 + t * v2)
+    }
+    return out
+}
+def tan(float x) -> float {
+    t = turned(x)
+    iy = 1
+    when t.x == 1 or t.x == 3 { iy = -1 }
+    out = tan_near(t.y, t.z, iy)
+    when is_odd_one(x) { out = x - x }
+    when x == 0 { out = x }                      // 0 and -0 stay as they are
+    return out
+}
+
+def atan(float x) -> float {                      // as FreeBSD does it: four places where the answer is known in two parts, and a short sum around them
+    a = float_abs(x)
+    hi = 0.0
+    lo = 0.0
+    known = true
+    choose {
+        when a < 0.4375 { known = false }
+        when a < 0.6875 {
+            hi = 0.46364760399
+            lo = 0.0000000050121582440
+            a = (2 * a - 1) / (2 + a)
+        }
+        when a < 1.1875 {
+            hi = 0.78539812565
+            lo = 0.000000037748947079
+            a = (a - 1) / (a + 1)
+        }
+        when a < 2.4375 {
+            hi = 0.98279368877
+            lo = 0.000000034473217170
+            a = (a - 1.5) / (1 + 1.5 * a)
+        }
+        otherwise {
+            hi = 1.5707962513
+            lo = 0.000000075497894159
+            a = -1 / a
+        }
+    }
+    when float_abs(x) > 67108864.0 { a = 0.0 }      // 1 / a is too small to matter, and infinity stays a number
+    z = a * a
+    w = z * z
+    s1 = z * (0.33333328366 + w * (0.14253635705 + w * 0.061687607318))
+    s2 = w * (-0.19999158382 - w * 0.10648017377)
+    out = a - a * (s1 + s2)
+    when known { out = hi - ((a * (s1 + s2) - lo) - a) }
+    when x < 0 { out = -out }
+    when x != x { out = x }
+    when x == 0 { out = x }                      // 0 and -0 stay as they are
+    return out
+}
+
+def atan2(float y, float x) -> float {          // the angle of the point (x, y), from -pi to pi
+    z = atan(float_abs(y / x))
+    when is_infinite(y) and is_infinite(x) { z = 0.78539819 }
+    out = z
+    choose {
+        when x != x or y != y { out = x + y }
+        when y == 0 and x >= 0 and as_bits(x) >= 0 { out = y }               // 0 and -0 stay as they are
+        when y == 0 and as_bits(y) >= 0 { out = 3.1415927 }
+        when y == 0 { out = -3.1415927 }
+        when x == 0 and y > 0 { out = 1.5707964 }
+        when x == 0 { out = -1.5707964 }
+        when x < 0 and y < 0 { out = (z + 0.000000087422776573) - 3.1415927 }
+        when x < 0 { out = 3.1415927 - (z + 0.000000087422776573) }
+        when y < 0 { out = -z }
+    }
+    return out
+}
+
+def asin_rest(float t) -> float {              // asin(x) = x + x * this(x * x), for x from -1/2 to 1/2 (FreeBSD)
+    return t * (0.16666586697 + t * (-0.042743422091 + t * -0.0086563630030)) / (1 + t * -0.70662963390)
+}
+def asin_near(float x) -> float { return x + x * asin_rest(x * x) }
+
+def asin(float x) -> float {
+    a = float_abs(x)
+    out = asin_near(x)
+    when a > 0.5 {
+        t = 0.5 * (1 - a)
+        s = root(t)
+        w = from_bits(both_bits(as_bits(s), -4096))        // s with 12 bits, so w * w is exact
+        c = (t - w * w) / (s + w)                          // and s = w + c, closer than s itself
+        when s == 0 { c = 0.0 }
+        r = s * asin_rest(t)
+        out = 0.78539818525 - ((2 * r - (-0.000000043711388287 - 2 * c)) - (0.78539818525 - 2 * w))
+        when x < 0 { out = -out }
+    }
+    when a == 1 { out = 1.5707964 * x }                           // the float that is nearest to pi/2
+    when a > 1 { out = from_bits(float_nan) }
+    when x != x { out = x }
+    when x == 0 { out = x }                      // 0 and -0 stay as they are
+    return out
+}
+
+def acos(float x) -> float {
+    out = 1.5707964 - (asin_near(x) + 0.000000043711388287)
+    when x > 0.5 {
+        t = 0.5 * (1 - x)
+        s = root(t)
+        w = from_bits(both_bits(as_bits(s), -4096))
+        c = (t - w * w) / (s + w)
+        when s == 0 { c = 0.0 }
+        out = 2 * (w + (s * asin_rest(t) + c))
+    }
+    when x < -0.5 { out = 3.1415927 - (2 * asin_near(root(0.5 * (1 + x))) + 0.000000087422776573) }
+    when float_abs(x) > 1 { out = from_bits(float_nan) }
+    when x != x { out = x }
+    return out
+}
+
+// e^(hi - lo) * 2^n, for hi - lo from -log(2)/2 to log(2)/2 (FreeBSD)
+def exp_parts(float hi, float lo, int n) -> float {
+    r = hi - lo
+    t = r * r
+    c = r - t * (0.16666625440 - t * 0.0027667332906)
+    return scaled(1 - ((lo - (r * c) / (2 - c)) - hi), n)
+}
+
+def exp(float x) -> float {
+    out = x
+    choose {
+        when x != x { out = x }
+        when x > 88.722839 { out = from_bits(float_infinity) }
+        when x < -103.97208 { out = 0.0 }
+        otherwise {
+            n = nearest(x * 1.4426950409)
+            k = as_float(n)
+            out = exp_parts(x - k * 0.69314575195, k * 0.0000014286067653, n)
+        }
+    }
+    return out
+}
+
+// x = m * 2^e with m from sqrt(1/2) to sqrt(2). Numbers below 2^-126 (subnormal) are made big first
+def power_of_two_in(float x) -> int {
+    b = as_bits(x)
+    e = shifted(b, -23) - 127
+    when e == -127 {
+        b = as_bits(x * 33554432.0)
+        e = shifted(b, -23) - 127 - 25
+    }
+    when both_bits(b, 8388607) > 3474675 { e = e + 1 }       // above sqrt(2) = 1.0110101000001001111001101...
+    return e
+}
+
+def log_rest(float f) -> float {               // log(1 + f) = f - f*f/2 + this, for f from sqrt(1/2) - 1 to sqrt(2) - 1, as fdlibm does it
+    s = f / (2 + f)
+    z = s * s
+    w = z * z
+    t1 = w * (0.40000972152 + w * 0.24279078841)
+    t2 = z * (0.66666662693 + w * 0.28498786688)
+    return s * (0.5 * f * f + t1 + t2)
+}
+
+def log_parts(float f, float k) -> float {      // log(1 + f) + k log(2)
+    hfsq = 0.5 * f * f
+    return k * 0.69313812256 - ((hfsq - (log_rest(f) + k * 0.0000090580006145)) - f)
+}
+
+def log_high(float f) -> float { return from_bits(both_bits(as_bits(f - 0.5 * f * f), -4096)) }     // f - f*f/2 with 12 bits less, so that it times a short number is exact
+def log_low(float f, float hi) -> float { return ((f - hi) - 0.5 * f * f) + log_rest(f) }
+
+def log(float x) -> float {
+    out = x
+    choose {
+        when x != x { out = x }
+        when x < 0 { out = from_bits(float_nan) }
+        when x == 0 { out = 0 - from_bits(float_infinity) }
+        when is_infinite(x) { out = x }
+        otherwise {
+            e = power_of_two_in(x)
+            out = log_parts(scaled(x, 0 - e) - 1, as_float(e))
+        }
+    }
+    return out
+}
+
+def log2(float x) -> float {                     // exact for powers of 2
+    out = 0.0
+    when not (x > 0 and not is_infinite(x)) { out = log(x) }
+    when x > 0 and not is_infinite(x) {
+        e = power_of_two_in(x)
+        f = scaled(x, 0 - e) - 1
+        hi = log_high(f)
+        lo = log_low(f, hi)
+        out = (lo + hi) * -0.00017605285393 + lo * 1.4428710938 + hi * 1.4428710938 + as_float(e)
+    }
+    return out
+}
+
+def log10(float x) -> float {
+    out = 0.0
+    when not (x > 0 and not is_infinite(x)) { out = log(x) }
+    when x > 0 and not is_infinite(x) {
+        e = power_of_two_in(x)
+        k = as_float(e)
+        f = scaled(x, 0 - e) - 1
+        hi = log_high(f)
+        lo = log_low(f, hi)
+        out = k * 0.00000079034151668 + (lo + hi) * -0.000031689971365 + lo * 0.43432617188 + hi * 0.43432617188 + k * 0.30102920532
+    }
+    return out
+}
+
+def is_whole(float y) -> bool { return float_abs(y) >= 8388608.0 or as_float(as_int(y)) == y }       // from 2^23 on, every float is whole
+def is_odd(float y) -> bool { return float_abs(y) < 16777216.0 and as_float(as_int(y)) == y and both_bits(as_int(y), 1) == 1 }
+
+// Two numbers that are one: a * b is p and this, exactly (Dekker). Without fused steps, so it is the same everywhere
+def high_half(float a) -> float {
+    c = 4097 * a
+    return c - (c - a)
+}
+def times_error(float a, float b, float p) -> float {
+    ah = high_half(a)
+    al = a - ah
+    bh = high_half(b)
+    bl = b - bh
+    return ((ah * bh - p) + ah * bl + al * bh) + al * bl
+}
+
+def pow(float x, float y) -> float {             // x to the power y: log(x) and y log(x) in two parts, so that a big y does not make it worse
+    a = float_abs(x)
+    e = power_of_two_in(a)
+    k = as_float(e)
+    f = scaled(a, 0 - e) - 1
+    hi = log_high(f)
+    lo = log_low(f, hi)
+    th = k * 0.693115234375                       // log(2) in 12 bits, so that k * it is exact
+    s = th + hi
+    b = s - th
+    l = s + ((th - (s - b)) + (hi - b) + lo + k * 0.000031946184945)
+    ll = ((th - (s - b)) + (hi - b) + lo + k * 0.000031946184945) - (l - s)
+    ph = y * l
+    pl = y * ll
+    when float_abs(y) < 1000000000000000000000000000000.0 { pl = times_error(y, l, ph) + y * ll }
+    t = ph + pl
+    tl = pl - (t - ph)
+    out = 0.0
+    choose {
+        when t != t { out = t }
+        when t > 88.722839 { out = from_bits(float_infinity) }
+        when t < -103.97208 { out = 0.0 }
+        otherwise {
+            n = nearest(t * 1.4426950409)
+            kk = as_float(n)
+            out = exp_parts(t - kk * 0.69314575195, kk * 0.0000014286067653 - tl, n)
+        }
+    }
+    choose {
+        when y == 0 { out = 1.0 }
+        when x == 1 { out = 1.0 }
+        when x != x or y != y { out = x + y }
+        when x == -1 and is_infinite(y) { out = 1.0 }
+        when is_infinite(y) and ((a > 1 and y > 0) or (a < 1 and y < 0)) { out = from_bits(float_infinity) }
+        when is_infinite(y) { out = 0.0 }
+        when is_infinite(a) and y > 0 { out = from_bits(float_infinity) }
+        when is_infinite(a) { out = 0.0 }
+        when x == 0 and y > 0 { out = 0.0 }
+        when x == 0 { out = from_bits(float_infinity) }
+        when x < 0 and not is_whole(y) { out = from_bits(float_nan) }
+    }
+    when as_bits(x) < 0 and is_odd(y) { out = -out }              // -0 too
+    return out
+}
+
+def sinh(float x) -> float {
+    a = float_abs(x)
+    out = 0.0
+    choose {
+        when a < 1 {
+            z = a * a
+            out = a + a * z * (0.16666667 + z * (0.0083333333 + z * (0.00019841270 + z * (0.0000027557319 + z * 0.000000025052108))))
+        }
+        otherwise {
+            e = exp(a)
+            out = 0.5 * e - 0.5 / e
+        }
+    }
+    when x < 0 { out = -out }
+    when x != x { out = x }
+    when x == 0 { out = x }                      // 0 and -0 stay as they are
+    return out
+}
+
+def cosh(float x) -> float {
+    e = exp(float_abs(x))
+    return 0.5 * e + 0.5 / e
+}
+
+def tanh(float x) -> float {
+    a = float_abs(x)
+    out = 1.0
+    choose {
+        when a < 0.625 {
+            z = a * a
+            out = ((((-0.0057049887 * z + 0.020639089) * z - 0.053739716) * z + 0.13331442) * z - 0.33333281) * z * a + a
+        }
+        when a < 9 { out = 1 - 2 / (exp(2 * a) + 1) }
+    }
+    when x < 0 { out = -out }
+    when x != x { out = x }
+    when x == 0 { out = x }                      // 0 and -0 stay as they are
+    return out
+}
+
+
+// The same for doubles. A double has no bits to look at in Plexi (an int has 32), so powers of 2 are found by halving and doubling, which is exact.
+
+def double_abs(double x) -> double {
+    a = x
+    when x < 0.0 { a = -x }
+    when x == 0.0 { a = x * x }                    // -0 too
+    return a
+}
+
+def nearest_double(double v) -> int {
+    w = v
+    when w > 2000000000.0 { w = 2000000000.0 }
+    when w < -2000000000.0 { w = -2000000000.0 }
+    n = as_int(w + 0.5)
+    when w < 0.0 { n = as_int(w - 0.5) }
+    return n
+}
+
+def two_to_double(int n) -> double {           // 2^n, exact, from -1074 to 1023: the float 2^k is exact, and 2^120 at a time
+    out = as_double(two_to(n))
+    when n > 126 or n < -126 {
+        k = n
+        out = as_double(1)
+        count i below 9 {
+            when k > 120 {
+                out = out * as_double(two_to(120))
+                k = k - 120
+            }
+            when k < -120 {
+                out = out * as_double(two_to(-120))
+                k = k + 120
+            }
+        }
+        out = out * as_double(two_to(k))
+    }
+    return out
+}
+
+def scaled_double(double p, int n) -> double {   // p * 2^n, rounded once, also when the answer is tiny
+    out = p * two_to_double(n)
+    when n > 1000 { out = p * two_to_double(1000) * two_to_double(n - 1000) }
+    when n < -1000 { out = p * two_to_double(n + 600) * two_to_double(-600) }
+    return out
+}
+
+def is_infinite_double(double x) -> bool { return x == x and x - x != x - x }
+
+// Numbers that have to be exactly these bits: whole numbers times powers of 2 (2^-20 is 0.00000095367431640625), which is exact
+def half_pi_double() -> double { return as_double(2) * 0.7853981633974483 }
+def pio2_1() -> double { return as_double(1) * 1686629713.0 * 0.00000095367431640625 * 0.0009765625 }                // 33 bits of pi / 2
+def pio2_2() -> double { return as_double(1) * 2242054355.0 * 0.00000095367431640625 * 0.00000095367431640625 * 0.00000095367431640625 * 0.03125 }
+def pio2_3() -> double { return as_double(1) * 160220439.0 * 0.00000095367431640625 * 0.00000095367431640625 * 0.00000095367431640625 * 0.00000095367431640625 * 0.0000152587890625 }
+def ln2_hi() -> double { return as_double(1) * 2977044471.0 * 0.00000095367431640625 * 0.000244140625 }
+def ln2_lo() -> double { return as_double(1) * 0.0000000001 * 1.908214929270588 }
+
+def quarters_double(double x) -> int { return nearest_double(x * 0.6366197723675814) }
+def pio2_3t() -> double { return as_double(1) * 0.0000000000000001 * 0.0000000000000001 * 8.478427660368900 }
+def after_quarters_double(double x, int n) -> double {
+    k = as_double(n)
+    w = k * pio2_2()
+    t = x - k * pio2_1()
+    h = t - w
+    b = h - t
+    e = (t - (h - b)) - (w + b)
+    return h + (e - (k * pio2_3() + k * pio2_3t()))
+}
+def after_quarters_low_double(double x, int n, double r) -> double {
+    k = as_double(n)
+    w = k * pio2_2()
+    t = x - k * pio2_1()
+    h = t - w
+    b = h - t
+    e = (t - (h - b)) - (w + b)
+    return (h - r) + (e - (k * pio2_3() + k * pio2_3t()))
+}
+
+def sin_near_double(double r, double lo) -> double {     // sin(r + lo), as fdlibm's __kernel_sin
+    z = r * r
+    v = z * r
+    p = 0.008333333333322489 + z * (-0.0001984126982985795 + z * (0.000002755731370707007 + (z * 0.00000001) * (-2.505076025340686 + (z * 0.01) * 1.589690995211550)))
+    return r - ((z * (0.5 * lo - v * p) - lo) - v * -0.1666666666666663)
+}
+
+def cos_near_double(double r, double lo) -> double {
+    z = r * r
+    hz = 0.5 * z
+    w = 1.0 - hz
+    return w + (((1.0 - w) - hz) + (z * z * (0.04166666666666660 + z * (-0.001388888888887411 + z * (0.00002480158728947673 + z * (-0.0000002755731435139066 + (z * 0.000000001) * (2.087572321298175 - (z * 0.01) * 1.135964755778819))))) - r * lo))
+}
+
+def near_quarters_double(double x) -> int {
+    out = both_bits(quarters_double(x), 3)
+    when double_abs(x) > 1000000.0 { out = as_int(far_double(x, 0)) }
+    return out
+}
+def near_rest_double(double x) -> double {
+    out = after_quarters_double(x, quarters_double(x))
+    when double_abs(x) > 1000000.0 { out = far_double(x, 1) }
+    return out
+}
+def near_low_double(double x, double r) -> double {
+    out = after_quarters_low_double(x, quarters_double(x), r)
+    when double_abs(x) > 1000000.0 { out = far_double(x, 2) }
+    return out
+}
+
+def sin(double x) -> double {
+    q = near_quarters_double(x)
+    r = near_rest_double(x)
+    lo = near_low_double(x, r)
+    out = sin_near_double(r, lo)
+    choose {
+        when x != x or is_infinite_double(x) { out = x - x }
+        when q == 1 { out = cos_near_double(r, lo) }
+        when q == 2 { out = 0.0 - sin_near_double(r, lo) }
+        when q == 3 { out = 0.0 - cos_near_double(r, lo) }
+    }
+    when x == 0.0 { out = x }                      // 0 and -0 stay as they are
+    return out
+}
+
+def cos(double x) -> double {
+    q = near_quarters_double(x)
+    r = near_rest_double(x)
+    lo = near_low_double(x, r)
+    out = cos_near_double(r, lo)
+    choose {
+        when x != x or is_infinite_double(x) { out = x - x }
+        when q == 1 { out = 0.0 - sin_near_double(r, lo) }
+        when q == 2 { out = 0.0 - cos_near_double(r, lo) }
+        when q == 3 { out = sin_near_double(r, lo) }
+    }
+    return out
+}
+
+def short_double(double a) -> double {          // a with 21 bits (Veltkamp)
+    c = 4294967297.0 * a
+    return c - (c - a)
+}
+
+def tan_near_double(double x0, double y0, int iy) -> double {
+    x = x0
+    y = y0
+    big = double_abs(x) >= 0.6744
+    when big and x0 < 0.0 {
+        x = -x
+        y = -y
+    }
+    when big {
+        z0 = 0.7853981633974483 - x
+        w0 = as_double(1) * 0.0000000000000001 * 0.3061616997868383 - y
+        x = z0 + w0
+        y = 0.0 * x
+    }
+    z = x * x
+    w = z * z
+    r = 0.1333333333332012 + w * (0.02186948829485954 + w * (0.003592079107591312 + w * (0.0005880412408202641 + w * (0.00007817944429395571 + w * -0.00001855863748552755))))
+    v = z * (0.05396825397622605 + w * (0.008863239823599300 + w * (0.001456209454325290 + w * (0.0002464631348184699 + w * (0.00007140724913826082 + w * 0.00002590730518636337)))))
+    s = z * x
+    r = y + z * (s * (r + v) + y)
+    r = r + 0.3333333333333341 * s
+    w = x + r
+    vv = as_double(iy)
+    out = vv - 2.0 * (x - (w * w / (w + vv) - r))
+    when x0 < 0.0 { out = -out }
+    when not big and iy == 1 { out = w }
+    when not big and iy != 1 {
+        zz = short_double(w)
+        v2 = r - (zz - x)
+        a = -1.0 / w
+        t = short_double(a)
+        s2 = 1.0 + t * zz
+        out = t + a * (s2 + t * v2)
+    }
+    return out
+}
+def tan(double x) -> double {
+    q = near_quarters_double(x)
+    r = near_rest_double(x)
+    iy = 1
+    when q == 1 or q == 3 { iy = -1 }
+    out = tan_near_double(r, near_low_double(x, r), iy)
+    when x != x or is_infinite_double(x) { out = x - x }
+    when x == 0.0 { out = x }                      // 0 and -0 stay as they are
+    return out
+}
+
+def atan(double x) -> double {           // fdlibm: four places where the answer is known, and a short sum around them
+    a = double_abs(x)
+    one = as_double(1)
+    hi = 0.0 * one
+    lo = 0.0 * one
+    known = true
+    choose {
+        when a < 0.4375 { known = false }
+        when a < 0.6875 {
+            hi = 0.4636476090008061 * one
+            lo = one * 0.0000000000000001 * 0.2269877745296169
+            a = (2.0 * a - 1.0) / (2.0 + a)
+        }
+        when a < 1.1875 {
+            hi = 0.7853981633974483 * one
+            lo = one * 0.0000000000000001 * 0.3061616997868383
+            a = (a - 1.0) / (a + 1.0)
+        }
+        when a < 2.4375 {
+            hi = 0.982793723247329 * one
+            lo = one * 0.0000000000000001 * 0.1390331103123100
+            a = (a - 1.5) / (1.0 + 1.5 * a)
+        }
+        otherwise {
+            hi = 1.570796326794897 * one
+            lo = one * 0.0000000000000001 * -3.828568698926950
+            a = -1.0 / a
+        }
+    }
+    z = a * a
+    w = z * z
+    s1 = z * (0.3333333333333293 + w * (0.1428571427250347 + w * (0.0909088713343651 + w * (0.06661073137387531 + w * (0.04976877994615932 + w * 0.01628582011536578)))))
+    s2 = w * (-0.1999999999987648 + w * (-0.1111111040546236 + w * (-0.07691876205044830 + w * (-0.05833570133790573 - w * 0.03653157274421692))))
+    out = a - a * (s1 + s2)
+    when known { out = hi - ((a * (s1 + s2) - lo) - a) }
+    when x < 0.0 { out = -out }
+    when x != x { out = x }
+    when is_infinite_double(x) and x > 0.0 { out = half_pi_double() }
+    when is_infinite_double(x) and x < 0.0 { out = 0.0 - half_pi_double() }
+    when x == 0.0 { out = x }                      // 0 and -0 stay as they are
+    return out
+}
+
+def atan2(double y, double x) -> double {
+    z = atan(double_abs(y / x))
+    when is_infinite_double(y) and is_infinite_double(x) { z = 0.7853981633974483 * as_double(1) }
+    out = z
+    lo = as_double(1) * 0.0000000000000001 * 1.224646799147353          // pi - the double that is nearest to it
+    choose {
+        when x != x or y != y { out = x + y }
+        when y == 0.0 and x > 0.0 { out = y }
+        when y == 0.0 and x == 0.0 and 1.0 / x > 0.0 { out = y }
+        when y == 0.0 and 1.0 / y > 0.0 { out = pi_double() }
+        when y == 0.0 { out = 0.0 - pi_double() }
+        when x == 0.0 and y > 0.0 { out = half_pi_double() }
+        when x == 0.0 { out = 0.0 - half_pi_double() }
+        when x < 0.0 and y < 0.0 { out = (z - lo) - pi_double() }
+        when x < 0.0 { out = pi_double() - (z - lo) }
+        when y < 0.0 { out = -z }
+    }
+    return out
+}
+
+def pi_double() -> double { return 3.141592653589793 * as_double(1) }
+def pio2_lo() -> double { return as_double(1) * 0.0000000000000001 * 0.6123233995736766 }
+
+def asin_rest(double t) -> double {             // asin(x) = x + x * this(x * x), as fdlibm does it
+    p = t * (0.1666666666666667 + t * (-0.3255658186224009 + t * (0.2012125321348629 + t * (-0.04005553450067941 + t * (0.0007915349942898145 + (t * 0.00001) * 3.479331075960212)))))
+    q = 1.0 + t * (-2.403394911734414 + t * (2.020945760233506 + t * (-0.6882839716054533 + t * 0.07703815055590194)))
+    return p / q
+}
+
+def high_half_double(double a) -> double {      // a with 26 bits, so that it times another of 26 is exact (Dekker, Veltkamp)
+    c = 134217729.0 * a
+    return c - (c - a)
+}
+
+def times_error_double(double a, double b, double p) -> double {
+    ah = high_half_double(a)
+    al = a - ah
+    bh = high_half_double(b)
+    bl = b - bh
+    return ((ah * bh - p) + ah * bl + al * bh) + al * bl
+}
+
+def asin(double x) -> double {
+    a = double_abs(x)
+    out = x + x * asin_rest(x * x)
+    when a >= 0.5 {
+        t = (1.0 - a) * 0.5
+        s = root(t)
+        r = asin_rest(t)
+        out = half_pi_double() - (2.0 * (s + s * r) - pio2_lo())
+        when a < 0.975 {
+            w = high_half_double(s)
+            c = (t - w * w) / (s + w)
+            when s == 0.0 { c = 0.0 * s }
+            when s == 0 { c = 0.0 }
+            p = 2.0 * s * r - (pio2_lo() - 2.0 * c)
+            q = 0.7853981633974483 - 2.0 * w
+            out = 0.7853981633974483 - (p - q)
+        }
+        when x < 0.0 { out = -out }
+    }
+    when a > 1.0 { out = (x - x) / (x - x) }
+    when x != x { out = x }
+    when x == 0.0 { out = x }                      // 0 and -0 stay as they are
+    return out
+}
+
+def acos(double x) -> double {
+    out = half_pi_double() - (x - (pio2_lo() - x * asin_rest(x * x)))
+    when x > 0.5 {
+        t = (1.0 - x) * 0.5
+        s = root(t)
+        w = high_half_double(s)
+        c = (t - w * w) / (s + w)
+        when s == 0.0 { c = 0.0 * s }
+        out = 2.0 * (w + (asin_rest(t) * s + c))
+    }
+    when x < -0.5 {
+        t = (1.0 + x) * 0.5
+        s = root(t)
+        out = pi_double() - 2.0 * (s + (asin_rest(t) * s - pio2_lo()))
+    }
+    when double_abs(x) > 1.0 { out = (x - x) / (x - x) }
+    when x != x { out = x }
+    return out
+}
+
+def exp_parts_double(double hi, double lo, int n) -> double {      // e^(hi - lo) * 2^n, for hi - lo from -log(2)/2 to log(2)/2
+    r = hi - lo
+    t = r * r
+    c = r - t * (0.1666666666666660 + t * (-0.002777777777701559 + t * (0.00006613756321437934 + t * (-0.000001653390220546525 + (t * 0.0000001) * 0.4138136797057238))))
+    return scaled_double(1.0 - ((lo - (r * c) / (2.0 - c)) - hi), n)
+}
+
+def exp(double x) -> double {
+    out = x
+    choose {
+        when x != x { out = x }
+        when x > 709.782712893384 { out = two_to_double(1023) * 2.0 }
+        when x < -745.1332191019412 { out = 0.0 * as_double(1) }
+        otherwise {
+            n = nearest_double(x * 1.442695040888963)
+            k = as_double(n)
+            out = exp_parts_double(x - k * ln2_hi(), k * ln2_lo(), n)
+        }
+    }
+    return out
+}
+
+def floor_power_of_two_double(double x) -> int {    // the e with 2^e <= x < 2^(e+1): 2^120 at a time, then the bits of the float that is nearest
+    m = x
+    e = 0
+    big = as_double(two_to(120))
+    small = as_double(two_to(-120))
+    when m >= big or m < small {
+        count i below 9 {
+            when m >= big {
+                m = m * small
+                e = e + 120
+            }
+            when m < small {
+                m = m * big
+                e = e - 120
+            }
+        }
+    }
+    near = shifted(as_bits(as_float(m)), -23) - 127
+    m = m * as_double(two_to(0 - near))
+    e = e + near
+    when m >= 2.0 { e = e + 1 }
+    when m < 1.0 { e = e - 1 }
+    return e
+}
+
+def power_of_two_in_double(double x) -> int {     // x = m * 2^e, m from sqrt(1/2) to sqrt(2)
+    e = floor_power_of_two_double(x)
+    when scaled_double(x, 0 - e) > 1.414213562373095 { e = e + 1 }
+    return e
+}
+
+def log_rest_double(double f) -> double {        // log(1 + f) = f - f*f/2 + this
+    s = f / (2.0 + f)
+    z = s * s
+    w = z * z
+    t1 = w * (0.3999999999940942 + w * (0.2222219843214978 + w * 0.1531383769920937))
+    t2 = z * (0.6666666666666735 + w * (0.2857142874366239 + w * (0.1818357216161805 + w * 0.1479819860511659)))
+    return s * (0.5 * f * f + t1 + t2)
+}
+
+def log_parts_double(double f, double k) -> double {
+    hfsq = 0.5 * f * f
+    return k * ln2_hi() - ((hfsq - (log_rest_double(f) + k * ln2_lo())) - f)
+}
+
+def log(double x) -> double {
+    out = x
+    choose {
+        when x != x { out = x }
+        when x < 0.0 { out = (x - x) / (x - x) }
+        when x == 0.0 { out = -1.0 / (x * x) }
+        when is_infinite_double(x) { out = x }
+        otherwise {
+            e = power_of_two_in_double(x)
+            out = log_parts_double(scaled_double(x, 0 - e) - 1.0, as_double(e))
+        }
+    }
+    return out
+}
+
+// log(1 + f) as hi + lo, where hi has 21 bits (FreeBSD's k_log), so that hi times a number of 32 bits is exact
+def log_high_double(double f) -> double {
+    h = f - 0.5 * f * f
+    c = 4294967297.0 * h
+    return c - (c - h)
+}
+def log_low_double(double f, double hi) -> double { return ((f - hi) - 0.5 * f * f) + log_rest_double(f) }
+
+def ivln2_hi() -> double { return (as_double(46) * 67108864.0 + as_double(11156265)) * 0.00000095367431640625 * 0.00048828125 }       // 1.4426950407214463
+def ivln10_hi() -> double { return (as_double(55) * 67108864.0 + as_double(39573673)) * 0.00000095367431640625 * 0.0001220703125 }      // 0.4342944818781689
+def log10_2_hi() -> double { return (as_double(9864) * 67108864.0 + as_double(10126587)) * 0.00000095367431640625 * 0.00000095367431640625 * 0.5 }    // 0.30102999566361177
+
+def is_ordinary_double(double x) -> bool { return x > 0.0 and not is_infinite_double(x) }
+
+def log2(double x) -> double {
+    out = 0.0 * x
+    when not (is_ordinary_double(x)) { out = log(x) }
+    when is_ordinary_double(x) {
+        e = power_of_two_in_double(x)
+        f = scaled_double(x, 0 - e) - 1.0
+        hi = log_high_double(f)
+        lo = log_low_double(f, hi)
+        val_hi = hi * ivln2_hi()
+        val_lo = (lo + hi) * (as_double(1) * 0.0000000001 * 1.675171316488651) + lo * ivln2_hi()
+        k = as_double(e)
+        w = k + val_hi
+        val_lo = val_lo + ((k - w) + val_hi)
+        out = val_lo + w
+    }
+    return out
+}
+
+def log10(double x) -> double {
+    out = 0.0 * x
+    when not (is_ordinary_double(x)) { out = log(x) }
+    when is_ordinary_double(x) {
+        e = power_of_two_in_double(x)
+        k = as_double(e)
+        f = scaled_double(x, 0 - e) - 1.0
+        hi = log_high_double(f)
+        lo = log_low_double(f, hi)
+        val_hi = hi * ivln10_hi()
+        y2 = k * log10_2_hi()
+        val_lo = k * (as_double(1) * 0.0000000000001 * 3.694239077158931) + (lo + hi) * (as_double(1) * 0.00000000001 * 2.508294671164528) + lo * ivln10_hi()
+        w = y2 + val_hi
+        val_lo = val_lo + ((y2 - w) + val_hi)
+        out = val_lo + w
+    }
+    return out
+}
+
+def is_whole_double(double y) -> bool { return double_abs(y) >= two_to_double(52) or as_double(as_int(y)) == y or (double_abs(y) >= 2000000000.0 and is_whole_big_double(y)) }
+def is_whole_big_double(double y) -> bool {        // y - (the whole part of y / 2^31) * 2^31 is small enough for an int
+    big = as_double(65536) * as_double(32768)
+    a = double_abs(y)
+    over = as_double(as_int(a / big)) * big
+    return as_double(as_int(a - over)) == a - over
+}
+def is_odd_double(double y) -> bool {
+    a = double_abs(y)
+    big = as_double(65536) * as_double(32768)
+    rest_of = a - as_double(as_int(a / big)) * big
+    when a < 2000000000.0 { rest_of = a }
+    return a < two_to_double(53) and as_double(as_int(rest_of)) == rest_of and both_bits(as_int(rest_of), 1) == 1
+}
+
+def pow(double x, double y) -> double {   // as pow: log(x) and y log(x) in two parts
+    a = double_abs(x)
+    e = power_of_two_in_double(a)
+    k = as_double(e)
+    f = scaled_double(a, 0 - e) - 1.0
+    ff = f * f
+    ffl = times_error_double(f, f, ff)
+    hi = f - 0.5 * ff
+    lo = ((f - hi) - 0.5 * ff) - 0.5 * ffl + log_rest_double(f)
+    th = k * ln2_hi()
+    s = th + hi
+    b = s - th
+    small = (th - (s - b)) + (hi - b) + lo + k * ln2_lo()
+    l = s + small
+    ll = small - (l - s)
+    ph = y * l
+    pl = y * ll
+    when double_abs(y) < two_to_double(900) { pl = times_error_double(y, l, ph) + y * ll }
+    t = ph + pl
+    tl = pl - (t - ph)
+    out = 0.0 * a
+    choose {
+        when t != t { out = t }
+        when t > 709.782712893384 { out = two_to_double(1023) * 2.0 }
+        when t < -745.1332191019412 { out = 0.0 * a }
+        otherwise {
+            n = nearest_double(t * 1.442695040888963)
+            kk = as_double(n)
+            out = exp_parts_double(t - kk * ln2_hi(), kk * ln2_lo() - tl, n)
+        }
+    }
+    one = as_double(1)
+    choose {
+        when y == 0.0 { out = one }
+        when x == 1.0 { out = one }
+        when x != x or y != y { out = x + y }
+        when x == -1.0 and is_infinite_double(y) { out = one }
+        when is_infinite_double(y) and ((a > 1.0 and y > 0.0) or (a < 1.0 and y < 0.0)) { out = two_to_double(1023) * 2.0 }
+        when is_infinite_double(y) { out = 0.0 * one }
+        when is_infinite_double(a) and y > 0.0 { out = a }
+        when is_infinite_double(a) { out = 0.0 * one }
+        when x == 0.0 and y > 0.0 { out = 0.0 * one }
+        when x == 0.0 { out = two_to_double(1023) * 2.0 }
+        when x < 0.0 and not is_whole_double(y) { out = (x - x) / (x - x) }
+    }
+    when (x < 0.0 or (x == 0.0 and 1.0 / x < 0.0)) and is_odd_double(y) { out = -out }
+    return out
+}
+
+def sinh(double x) -> double {
+    a = double_abs(x)
+    out = 0.0 * a
+    choose {
+        when a < 1.0 {
+            z = a * a
+            out = a + a * z * (0.1666666666666667 + z * (0.008333333333333333 + z * (0.0001984126984126984 + z * (0.000002755731922398589 + (z * 0.0000001) * (0.2505210838544172 + z * (0.001605904383682161 + z * (0.000007647163731819816 + z * 0.0000000281145725434552)))))))
+        }
+        otherwise {
+            e = exp(a)
+            out = 0.5 * e - 0.5 / e
+        }
+    }
+    when x < 0.0 { out = -out }
+    when x != x { out = x }
+    when x == 0.0 { out = x }                      // 0 and -0 stay as they are
+    return out
+}
+
+def cosh(double x) -> double {
+    e = exp(double_abs(x))
+    return 0.5 * e + 0.5 / e
+}
+
+def tanh(double x) -> double {
+    a = double_abs(x)
+    out = 1.0 * as_double(1)
+    choose {
+        when a < 0.625 {
+            z = a * a
+            p = (-0.964399179425052 * z - 99.2877231001919) * z - 1614.687684417084
+            q = ((z + 112.8116784916329) * z + 2235.488390601004) * z + 4844.063053251255
+            out = a + a * z * p / q
+        }
+        when a < 22.0 { out = 1.0 - 2.0 / (exp(2.0 * a) + 1.0) }
+    }
+    when x < 0.0 { out = -out }
+    when x != x { out = x }
+    when x == 0.0 { out = x }                      // 0 and -0 stay as they are
+    return out
+}
+
+
+// 2/pi = 0.1010001011111001100... in pieces of 15 bits: piece i is bits 15i + 1 to 15i + 15 behind the point
+def two_over_pi(int i) -> int {
+    out = 0
+    choose {
+        when i < 40 {
+            choose {
+                when i < 20 {
+                    choose {
+                        when i < 10 {
+                            choose {
+                                when i < 5 {
+                                    choose {
+                                        when i < 2 {
+                                            when i == 0 { out = 20860 }
+                                            when i == 1 { out = 24795 }
+                                        }
+                                        otherwise {
+                                            when i == 2 { out = 18888 }
+                                            when i == 3 { out = 16722 }
+                                            when i == 4 { out = 20449 }
+                                        }
+                                    }
+                                }
+                                otherwise {
+                                    choose {
+                                        when i < 7 {
+                                            when i == 5 { out = 7519 }
+                                            when i == 6 { out = 9194 }
+                                        }
+                                        otherwise {
+                                            when i == 7 { out = 13533 }
+                                            when i == 8 { out = 24685 }
+                                            when i == 9 { out = 22693 }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        otherwise {
+                            choose {
+                                when i < 15 {
+                                    choose {
+                                        when i < 12 {
+                                            when i == 10 { out = 13095 }
+                                            when i == 11 { out = 17465 }
+                                        }
+                                        otherwise {
+                                            when i == 12 { out = 527 }
+                                            when i == 13 { out = 31045 }
+                                            when i == 14 { out = 18263 }
+                                        }
+                                    }
+                                }
+                                otherwise {
+                                    choose {
+                                        when i < 17 {
+                                            when i == 15 { out = 24251 }
+                                            when i == 16 { out = 25264 }
+                                        }
+                                        otherwise {
+                                            when i == 17 { out = 28105 }
+                                            when i == 18 { out = 3527 }
+                                            when i == 19 { out = 9252 }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                otherwise {
+                    choose {
+                        when i < 30 {
+                            choose {
+                                when i < 25 {
+                                    choose {
+                                        when i < 22 {
+                                            when i == 20 { out = 28311 }
+                                            when i == 21 { out = 25 }
+                                        }
+                                        otherwise {
+                                            when i == 22 { out = 4701 }
+                                            when i == 23 { out = 27145 }
+                                            when i == 24 { out = 26825 }
+                                        }
+                                    }
+                                }
+                                otherwise {
+                                    choose {
+                                        when i < 27 {
+                                            when i == 25 { out = 1855 }
+                                            when i == 26 { out = 17341 }
+                                        }
+                                        otherwise {
+                                            when i == 27 { out = 12747 }
+                                            when i == 28 { out = 2381 }
+                                            when i == 29 { out = 7419 }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        otherwise {
+                            choose {
+                                when i < 35 {
+                                    choose {
+                                        when i < 32 {
+                                            when i == 30 { out = 20740 }
+                                            when i == 31 { out = 13813 }
+                                        }
+                                        otherwise {
+                                            when i == 32 { out = 5981 }
+                                            when i == 33 { out = 20769 }
+                                            when i == 34 { out = 7475 }
+                                        }
+                                    }
+                                }
+                                otherwise {
+                                    choose {
+                                        when i < 37 {
+                                            when i == 35 { out = 18178 }
+                                            when i == 36 { out = 13730 }
+                                        }
+                                        otherwise {
+                                            when i == 37 { out = 32249 }
+                                            when i == 38 { out = 627 }
+                                            when i == 39 { out = 4566 }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        otherwise {
+            choose {
+                when i < 60 {
+                    choose {
+                        when i < 50 {
+                            choose {
+                                when i < 45 {
+                                    choose {
+                                        when i < 42 {
+                                            when i == 40 { out = 7361 }
+                                            when i == 41 { out = 21710 }
+                                        }
+                                        otherwise {
+                                            when i == 42 { out = 16019 }
+                                            when i == 43 { out = 18501 }
+                                            when i == 44 { out = 31837 }
+                                        }
+                                    }
+                                }
+                                otherwise {
+                                    choose {
+                                        when i < 47 {
+                                            when i == 45 { out = 30692 }
+                                            when i == 46 { out = 20598 }
+                                        }
+                                        otherwise {
+                                            when i == 47 { out = 8184 }
+                                            when i == 48 { out = 19455 }
+                                            when i == 49 { out = 30593 }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        otherwise {
+                            choose {
+                                when i < 55 {
+                                    choose {
+                                        when i < 52 {
+                                            when i == 50 { out = 13057 }
+                                            when i == 51 { out = 32498 }
+                                        }
+                                        otherwise {
+                                            when i == 52 { out = 30860 }
+                                            when i == 53 { out = 11624 }
+                                            when i == 54 { out = 5338 }
+                                        }
+                                    }
+                                }
+                                otherwise {
+                                    choose {
+                                        when i < 57 {
+                                            when i == 55 { out = 8045 }
+                                            when i == 56 { out = 6975 }
+                                        }
+                                        otherwise {
+                                            when i == 57 { out = 13257 }
+                                            when i == 58 { out = 31073 }
+                                            when i == 59 { out = 7028 }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                otherwise {
+                    choose {
+                        when i < 70 {
+                            choose {
+                                when i < 65 {
+                                    choose {
+                                        when i < 62 {
+                                            when i == 60 { out = 31281 }
+                                            when i == 61 { out = 32154 }
+                                        }
+                                        otherwise {
+                                            when i == 62 { out = 15551 }
+                                            when i == 63 { out = 27181 }
+                                            when i == 64 { out = 14995 }
+                                        }
+                                    }
+                                }
+                                otherwise {
+                                    choose {
+                                        when i < 67 {
+                                            when i == 65 { out = 28337 }
+                                            when i == 66 { out = 32124 }
+                                        }
+                                        otherwise {
+                                            when i == 67 { out = 24343 }
+                                            when i == 68 { out = 23016 }
+                                            when i == 69 { out = 7399 }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        otherwise {
+                            choose {
+                                when i < 75 {
+                                    choose {
+                                        when i < 72 {
+                                            when i == 70 { out = 28436 }
+                                            when i == 71 { out = 21138 }
+                                        }
+                                        otherwise {
+                                            when i == 72 { out = 30005 }
+                                            when i == 73 { out = 32471 }
+                                            when i == 74 { out = 30243 }
+                                        }
+                                    }
+                                }
+                                otherwise {
+                                    choose {
+                                        when i < 77 {
+                                            when i == 75 { out = 30933 }
+                                            when i == 76 { out = 26690 }
+                                        }
+                                        otherwise {
+                                            when i == 77 { out = 22540 }
+                                            when i == 78 { out = 24717 }
+                                            when i == 79 { out = 31867 }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return out
+}
+
+// For |x| above 8192: x * 2/pi exactly enough, from whole numbers only, so it is the same everywhere and right for every float
+// (Payne and Hanek). Gives the quarters (0 to 3), and the rest in radians in two parts
+def far_quarters(float x) -> vec3 {
+    b = both_bits(as_bits(x), 2147483647)
+    big = shifted(b, -23) - 150                   // |x| = m * 2^big
+    m = both_bits(b, 8388607) + 8388608
+    g = (big + 150) / 15 - 10
+    sh = big - 15 * g                             // big = 15 g + sh
+    a0 = shifted(both_bits(m, 32767), sh)
+    a1 = shifted(shifted(m, -15), sh) + shifted(a0, -15)
+    a0 = both_bits(a0, 32767)
+    a2 = shifted(a1, -15)
+    a1 = both_bits(a1, 32767)
+    t0 = 0
+    when g - 1 + 0 >= 0 { t0 = two_over_pi(g - 1 + 0) }
+    t1 = 0
+    when g - 1 + 1 >= 0 { t1 = two_over_pi(g - 1 + 1) }
+    t2 = 0
+    when g - 1 + 2 >= 0 { t2 = two_over_pi(g - 1 + 2) }
+    t3 = 0
+    when g - 1 + 3 >= 0 { t3 = two_over_pi(g - 1 + 3) }
+    t4 = 0
+    when g - 1 + 4 >= 0 { t4 = two_over_pi(g - 1 + 4) }
+    t5 = 0
+    when g - 1 + 5 >= 0 { t5 = two_over_pi(g - 1 + 5) }
+    t6 = 0
+    when g - 1 + 6 >= 0 { t6 = two_over_pi(g - 1 + 6) }
+    t7 = 0
+    when g - 1 + 7 >= 0 { t7 = two_over_pi(g - 1 + 7) }
+    s0 = 0
+    s1 = 0
+    s2 = 0
+    s3 = 0
+    s4 = 0
+    s5 = 0
+    s6 = 0
+    p = a0 * t0
+    s0 = s0 + both_bits(p, 32767)
+    p = a0 * t1
+    s1 = s1 + both_bits(p, 32767)
+    s0 = s0 + shifted(p, -15)
+    p = a0 * t2
+    s2 = s2 + both_bits(p, 32767)
+    s1 = s1 + shifted(p, -15)
+    p = a0 * t3
+    s3 = s3 + both_bits(p, 32767)
+    s2 = s2 + shifted(p, -15)
+    p = a0 * t4
+    s4 = s4 + both_bits(p, 32767)
+    s3 = s3 + shifted(p, -15)
+    p = a0 * t5
+    s5 = s5 + both_bits(p, 32767)
+    s4 = s4 + shifted(p, -15)
+    p = a0 * t6
+    s6 = s6 + both_bits(p, 32767)
+    s5 = s5 + shifted(p, -15)
+    p = a1 * t1
+    s0 = s0 + both_bits(p, 32767)
+    p = a1 * t2
+    s1 = s1 + both_bits(p, 32767)
+    s0 = s0 + shifted(p, -15)
+    p = a1 * t3
+    s2 = s2 + both_bits(p, 32767)
+    s1 = s1 + shifted(p, -15)
+    p = a1 * t4
+    s3 = s3 + both_bits(p, 32767)
+    s2 = s2 + shifted(p, -15)
+    p = a1 * t5
+    s4 = s4 + both_bits(p, 32767)
+    s3 = s3 + shifted(p, -15)
+    p = a1 * t6
+    s5 = s5 + both_bits(p, 32767)
+    s4 = s4 + shifted(p, -15)
+    p = a1 * t7
+    s6 = s6 + both_bits(p, 32767)
+    s5 = s5 + shifted(p, -15)
+    p = a2 * t2
+    s0 = s0 + both_bits(p, 32767)
+    p = a2 * t3
+    s1 = s1 + both_bits(p, 32767)
+    s0 = s0 + shifted(p, -15)
+    p = a2 * t4
+    s2 = s2 + both_bits(p, 32767)
+    s1 = s1 + shifted(p, -15)
+    p = a2 * t5
+    s3 = s3 + both_bits(p, 32767)
+    s2 = s2 + shifted(p, -15)
+    p = a2 * t6
+    s4 = s4 + both_bits(p, 32767)
+    s3 = s3 + shifted(p, -15)
+    p = a2 * t7
+    s5 = s5 + both_bits(p, 32767)
+    s4 = s4 + shifted(p, -15)
+    s5 = s5 + shifted(s6, -15)
+    s6 = both_bits(s6, 32767)
+    s4 = s4 + shifted(s5, -15)
+    s5 = both_bits(s5, 32767)
+    s3 = s3 + shifted(s4, -15)
+    s4 = both_bits(s4, 32767)
+    s2 = s2 + shifted(s3, -15)
+    s3 = both_bits(s3, 32767)
+    s1 = s1 + shifted(s2, -15)
+    s2 = both_bits(s2, 32767)
+    s0 = s0 + shifted(s1, -15)
+    s1 = both_bits(s1, 32767)
+    q = both_bits(s0, 3)
+    h = 0.0
+    l = 0.0
+    scale = 1.0
+    scale = scale * 0.000030517578125
+    c = as_float(s1) * scale
+    hs = h + c
+    bb = hs - h
+    l = l + ((h - (hs - bb)) + (c - bb))
+    h = hs
+    scale = scale * 0.000030517578125
+    c = as_float(s2) * scale
+    hs = h + c
+    bb = hs - h
+    l = l + ((h - (hs - bb)) + (c - bb))
+    h = hs
+    scale = scale * 0.000030517578125
+    c = as_float(s3) * scale
+    hs = h + c
+    bb = hs - h
+    l = l + ((h - (hs - bb)) + (c - bb))
+    h = hs
+    scale = scale * 0.000030517578125
+    c = as_float(s4) * scale
+    hs = h + c
+    bb = hs - h
+    l = l + ((h - (hs - bb)) + (c - bb))
+    h = hs
+    scale = scale * 0.000030517578125
+    c = as_float(s5) * scale
+    hs = h + c
+    bb = hs - h
+    l = l + ((h - (hs - bb)) + (c - bb))
+    h = hs
+    when h >= 0.5 {
+        h = h - 1
+        q = q + 1
+    }
+    f = h + l
+    fl = l - (f - h)
+    rh = f * 1.5707963705
+    rl = times_error(f, 1.5707963705, rh) + (fl * 1.5707963705 + f * -0.000000043711388287)
+    r = rh + rl
+    rl = rl - (r - rh)
+    when x < 0 {
+        q = 0 - q
+        r = 0 - r
+        rl = 0 - rl
+    }
+    return vec3(as_float(both_bits(q, 3)), r, rl)
+}
+
+// The same for a double above a million, in 15 bit pieces too. what is 0 for the quarters, 1 for the rest, 2 for what the rest leaves out
+def far_double(double x, int what) -> double {
+    a = double_abs(x)
+    e = floor_power_of_two_double(a)
+    big = e - 52                                  // |x| = m * 2^big, m whole and below 2^53
+    g = (big + 1500) / 15 - 100
+    sh = big - 15 * g
+    m = a * two_to_double(sh - big)                // whole, below 2^67
+    piece = as_double(32768)
+    a4 = as_int(m * two_to_double(-60))
+    m = m - as_double(a4) * two_to_double(60)
+    a3 = as_int(m * two_to_double(-45))
+    m = m - as_double(a3) * two_to_double(45)
+    a2 = as_int(m * two_to_double(-30))
+    m = m - as_double(a2) * two_to_double(30)
+    a1 = as_int(m * two_to_double(-15))
+    m = m - as_double(a1) * two_to_double(15)
+    a0 = as_int(m * two_to_double(0))
+    m = m - as_double(a0) * two_to_double(0)
+    t0 = 0
+    when g - 1 + 0 >= 0 { t0 = two_over_pi(g - 1 + 0) }
+    t1 = 0
+    when g - 1 + 1 >= 0 { t1 = two_over_pi(g - 1 + 1) }
+    t2 = 0
+    when g - 1 + 2 >= 0 { t2 = two_over_pi(g - 1 + 2) }
+    t3 = 0
+    when g - 1 + 3 >= 0 { t3 = two_over_pi(g - 1 + 3) }
+    t4 = 0
+    when g - 1 + 4 >= 0 { t4 = two_over_pi(g - 1 + 4) }
+    t5 = 0
+    when g - 1 + 5 >= 0 { t5 = two_over_pi(g - 1 + 5) }
+    t6 = 0
+    when g - 1 + 6 >= 0 { t6 = two_over_pi(g - 1 + 6) }
+    t7 = 0
+    when g - 1 + 7 >= 0 { t7 = two_over_pi(g - 1 + 7) }
+    t8 = 0
+    when g - 1 + 8 >= 0 { t8 = two_over_pi(g - 1 + 8) }
+    t9 = 0
+    when g - 1 + 9 >= 0 { t9 = two_over_pi(g - 1 + 9) }
+    t10 = 0
+    when g - 1 + 10 >= 0 { t10 = two_over_pi(g - 1 + 10) }
+    t11 = 0
+    when g - 1 + 11 >= 0 { t11 = two_over_pi(g - 1 + 11) }
+    t12 = 0
+    when g - 1 + 12 >= 0 { t12 = two_over_pi(g - 1 + 12) }
+    s0 = 0
+    s1 = 0
+    s2 = 0
+    s3 = 0
+    s4 = 0
+    s5 = 0
+    s6 = 0
+    s7 = 0
+    s8 = 0
+    s9 = 0
+    p = a0 * t0
+    s0 = s0 + both_bits(p, 32767)
+    p = a0 * t1
+    s1 = s1 + both_bits(p, 32767)
+    s0 = s0 + shifted(p, -15)
+    p = a0 * t2
+    s2 = s2 + both_bits(p, 32767)
+    s1 = s1 + shifted(p, -15)
+    p = a0 * t3
+    s3 = s3 + both_bits(p, 32767)
+    s2 = s2 + shifted(p, -15)
+    p = a0 * t4
+    s4 = s4 + both_bits(p, 32767)
+    s3 = s3 + shifted(p, -15)
+    p = a0 * t5
+    s5 = s5 + both_bits(p, 32767)
+    s4 = s4 + shifted(p, -15)
+    p = a0 * t6
+    s6 = s6 + both_bits(p, 32767)
+    s5 = s5 + shifted(p, -15)
+    p = a0 * t7
+    s7 = s7 + both_bits(p, 32767)
+    s6 = s6 + shifted(p, -15)
+    p = a0 * t8
+    s8 = s8 + both_bits(p, 32767)
+    s7 = s7 + shifted(p, -15)
+    p = a0 * t9
+    s9 = s9 + both_bits(p, 32767)
+    s8 = s8 + shifted(p, -15)
+    p = a1 * t1
+    s0 = s0 + both_bits(p, 32767)
+    p = a1 * t2
+    s1 = s1 + both_bits(p, 32767)
+    s0 = s0 + shifted(p, -15)
+    p = a1 * t3
+    s2 = s2 + both_bits(p, 32767)
+    s1 = s1 + shifted(p, -15)
+    p = a1 * t4
+    s3 = s3 + both_bits(p, 32767)
+    s2 = s2 + shifted(p, -15)
+    p = a1 * t5
+    s4 = s4 + both_bits(p, 32767)
+    s3 = s3 + shifted(p, -15)
+    p = a1 * t6
+    s5 = s5 + both_bits(p, 32767)
+    s4 = s4 + shifted(p, -15)
+    p = a1 * t7
+    s6 = s6 + both_bits(p, 32767)
+    s5 = s5 + shifted(p, -15)
+    p = a1 * t8
+    s7 = s7 + both_bits(p, 32767)
+    s6 = s6 + shifted(p, -15)
+    p = a1 * t9
+    s8 = s8 + both_bits(p, 32767)
+    s7 = s7 + shifted(p, -15)
+    p = a1 * t10
+    s9 = s9 + both_bits(p, 32767)
+    s8 = s8 + shifted(p, -15)
+    p = a2 * t2
+    s0 = s0 + both_bits(p, 32767)
+    p = a2 * t3
+    s1 = s1 + both_bits(p, 32767)
+    s0 = s0 + shifted(p, -15)
+    p = a2 * t4
+    s2 = s2 + both_bits(p, 32767)
+    s1 = s1 + shifted(p, -15)
+    p = a2 * t5
+    s3 = s3 + both_bits(p, 32767)
+    s2 = s2 + shifted(p, -15)
+    p = a2 * t6
+    s4 = s4 + both_bits(p, 32767)
+    s3 = s3 + shifted(p, -15)
+    p = a2 * t7
+    s5 = s5 + both_bits(p, 32767)
+    s4 = s4 + shifted(p, -15)
+    p = a2 * t8
+    s6 = s6 + both_bits(p, 32767)
+    s5 = s5 + shifted(p, -15)
+    p = a2 * t9
+    s7 = s7 + both_bits(p, 32767)
+    s6 = s6 + shifted(p, -15)
+    p = a2 * t10
+    s8 = s8 + both_bits(p, 32767)
+    s7 = s7 + shifted(p, -15)
+    p = a2 * t11
+    s9 = s9 + both_bits(p, 32767)
+    s8 = s8 + shifted(p, -15)
+    p = a3 * t3
+    s0 = s0 + both_bits(p, 32767)
+    p = a3 * t4
+    s1 = s1 + both_bits(p, 32767)
+    s0 = s0 + shifted(p, -15)
+    p = a3 * t5
+    s2 = s2 + both_bits(p, 32767)
+    s1 = s1 + shifted(p, -15)
+    p = a3 * t6
+    s3 = s3 + both_bits(p, 32767)
+    s2 = s2 + shifted(p, -15)
+    p = a3 * t7
+    s4 = s4 + both_bits(p, 32767)
+    s3 = s3 + shifted(p, -15)
+    p = a3 * t8
+    s5 = s5 + both_bits(p, 32767)
+    s4 = s4 + shifted(p, -15)
+    p = a3 * t9
+    s6 = s6 + both_bits(p, 32767)
+    s5 = s5 + shifted(p, -15)
+    p = a3 * t10
+    s7 = s7 + both_bits(p, 32767)
+    s6 = s6 + shifted(p, -15)
+    p = a3 * t11
+    s8 = s8 + both_bits(p, 32767)
+    s7 = s7 + shifted(p, -15)
+    p = a3 * t12
+    s9 = s9 + both_bits(p, 32767)
+    s8 = s8 + shifted(p, -15)
+    p = a4 * t4
+    s0 = s0 + both_bits(p, 32767)
+    p = a4 * t5
+    s1 = s1 + both_bits(p, 32767)
+    s0 = s0 + shifted(p, -15)
+    p = a4 * t6
+    s2 = s2 + both_bits(p, 32767)
+    s1 = s1 + shifted(p, -15)
+    p = a4 * t7
+    s3 = s3 + both_bits(p, 32767)
+    s2 = s2 + shifted(p, -15)
+    p = a4 * t8
+    s4 = s4 + both_bits(p, 32767)
+    s3 = s3 + shifted(p, -15)
+    p = a4 * t9
+    s5 = s5 + both_bits(p, 32767)
+    s4 = s4 + shifted(p, -15)
+    p = a4 * t10
+    s6 = s6 + both_bits(p, 32767)
+    s5 = s5 + shifted(p, -15)
+    p = a4 * t11
+    s7 = s7 + both_bits(p, 32767)
+    s6 = s6 + shifted(p, -15)
+    p = a4 * t12
+    s8 = s8 + both_bits(p, 32767)
+    s7 = s7 + shifted(p, -15)
+    s8 = s8 + shifted(s9, -15)
+    s9 = both_bits(s9, 32767)
+    s7 = s7 + shifted(s8, -15)
+    s8 = both_bits(s8, 32767)
+    s6 = s6 + shifted(s7, -15)
+    s7 = both_bits(s7, 32767)
+    s5 = s5 + shifted(s6, -15)
+    s6 = both_bits(s6, 32767)
+    s4 = s4 + shifted(s5, -15)
+    s5 = both_bits(s5, 32767)
+    s3 = s3 + shifted(s4, -15)
+    s4 = both_bits(s4, 32767)
+    s2 = s2 + shifted(s3, -15)
+    s3 = both_bits(s3, 32767)
+    s1 = s1 + shifted(s2, -15)
+    s2 = both_bits(s2, 32767)
+    s0 = s0 + shifted(s1, -15)
+    s1 = both_bits(s1, 32767)
+    q = both_bits(s0, 3)
+    h = 0.0 * a
+    l = 0.0 * a
+    scale = as_double(1)
+    scale = scale * 0.000030517578125
+    c = as_double(s1) * scale
+    hs = h + c
+    bb = hs - h
+    l = l + ((h - (hs - bb)) + (c - bb))
+    h = hs
+    scale = scale * 0.000030517578125
+    c = as_double(s2) * scale
+    hs = h + c
+    bb = hs - h
+    l = l + ((h - (hs - bb)) + (c - bb))
+    h = hs
+    scale = scale * 0.000030517578125
+    c = as_double(s3) * scale
+    hs = h + c
+    bb = hs - h
+    l = l + ((h - (hs - bb)) + (c - bb))
+    h = hs
+    scale = scale * 0.000030517578125
+    c = as_double(s4) * scale
+    hs = h + c
+    bb = hs - h
+    l = l + ((h - (hs - bb)) + (c - bb))
+    h = hs
+    scale = scale * 0.000030517578125
+    c = as_double(s5) * scale
+    hs = h + c
+    bb = hs - h
+    l = l + ((h - (hs - bb)) + (c - bb))
+    h = hs
+    scale = scale * 0.000030517578125
+    c = as_double(s6) * scale
+    hs = h + c
+    bb = hs - h
+    l = l + ((h - (hs - bb)) + (c - bb))
+    h = hs
+    scale = scale * 0.000030517578125
+    c = as_double(s7) * scale
+    hs = h + c
+    bb = hs - h
+    l = l + ((h - (hs - bb)) + (c - bb))
+    h = hs
+    scale = scale * 0.000030517578125
+    c = as_double(s8) * scale
+    hs = h + c
+    bb = hs - h
+    l = l + ((h - (hs - bb)) + (c - bb))
+    h = hs
+    when h >= 0.5 {
+        h = h - 1.0
+        q = q + 1
+    }
+    f = h + l
+    fl = l - (f - h)
+    rh = f * half_pi_double()
+    rl = times_error_double(f, half_pi_double(), rh) + (fl * half_pi_double() + f * pio2_lo())
+    r = rh + rl
+    rl = rl - (r - rh)
+    when x < 0.0 {
+        q = 0 - q
+        r = 0.0 - r
+        rl = 0.0 - rl
+    }
+    out = r
+    when what == 0 { out = as_double(both_bits(q, 3)) }
+    when what == 2 { out = rl }
+    return out
+}
+

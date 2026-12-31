@@ -802,6 +802,18 @@ def file_called(int start, int length) -> int {
     return found
 }
 
+// sin, exp and the others of packages/maths, that need no maths. in front
+def is_maths_name() -> bool {
+    return is_here("sin") or is_here("cos") or is_here("tan") or is_here("asin") or is_here("acos") or is_here("atan") or is_here("atan2") or is_here("exp") or
+        is_here("log") or is_here("log2") or is_here("log10") or is_here("pow") or is_here("sinh") or is_here("cosh") or is_here("tanh")
+}
+
+def maths_file() -> int {
+    found = -1
+    in order files as one at i { when part(source, one.start, one.length) == "maths" { found = i } }
+    return found
+}
+
 // orcs.kegs or orcs.count_them( ): which file is this about? -1 if it is about something of our own
 def other_file() -> int {
     t = my.at
@@ -2262,6 +2274,11 @@ def take_value() {
             made = type_here()
             when made == type_double { made = type_none }               // as_double(x) makes one
             called = function_in(file, tokens.t.start, tokens.t.length)
+            when called < 0 and file == my.file and is_maths_name() {        // with use maths, sin(x) is maths.sin(x)
+                file = maths_file()
+                when file < 0 or file == my.file { wrong("this is in the package maths: write use maths at the top, and it works as it is") }
+                called = function_in(file, tokens.t.start, tokens.t.length)
+            }
             when called >= 0 and file != my.file { note_reach(file, t) }
             when made >= first_shape and called >= 0 and file == my.file {            // a layout of another file has this name, and this file a function
                 i = made - first_shape
@@ -2634,7 +2651,8 @@ def that_fits(int f, int base) -> int {
             count k below many {
                 p = one.first + k
                 v = base + k
-                is_number = values.v.form == in_source and values.v.type == type_int and params.p.type == type_float
+                is_number = values.v.form == in_source and (values.v.type == type_int and (params.p.type == type_float or params.p.type == type_double) or
+                    values.v.type == type_float and params.p.type == type_double)          // 2 could be a float or a double, and 2.5 a double
                 when params.p.type != values.v.type { exact = false }
                 when params.p.type != values.v.type and not is_number { good = false }
                 when (values.v.form == as_group) != params.p.is_many { good = false }

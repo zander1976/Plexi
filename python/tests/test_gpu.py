@@ -153,6 +153,7 @@ class Gpu(unittest.TestCase):
         found = run_all(source, "t_go(); " + seen("balls", "ball"))
         self.assertEqual({(sum, wrong) for sum, wrong, _ in found.values()}, {(found["one core"][0], "")})
         self.assertGreater(found["the GPU"][2], 0)
+        self.assertNotIn("stays on the cores", report(understand(source)))
 
     def test_the_blame_of_every_weight(self):
         """mistake'to_hidden.is after think() of the language tests, with everything on the GPU: the same blame, to the last bit"""
@@ -177,6 +178,26 @@ class Gpu(unittest.TestCase):
             self.assertEqual({way: trips for way, (_, _, trips) in found.items() if way != "plexi picks"},
                              {"one core": 0, "all cores": 0, "the GPU": 12 * 8, "no GPU": 0})
             self.assertNotIn("stays on the cores", report(understand(source)))
+
+    def test_functions(self):
+        """sin, exp, log, atan2, pow... of packages/maths in an each on the GPU: the same bits as on the cores. Metal has its own sin, and that is not used"""
+        source = {"main": """use maths
+memory { xs = 20000 float, on gpu
+    ys = 20000 float, on gpu }
+def start() { count i below 20000 { xs.i = (luck(i, 1) - 0.5) * 40 } }
+def step(int turn) {
+    each ys as y at i {
+        x = xs.i
+        y = maths.sin(x) + maths.cos(x * 1000) * 0.5 + maths.tan(x * 0.03) + maths.atan2(x, 1.5 - x) + maths.exp(x * 0.2) + maths.log(x * x + 0.001)
+        y = y + maths.pow(x * x + 0.5, 0.3 * x) + maths.tanh(x) + maths.asin(x * 0.02) + maths.log2(x * x) + maths.sinh(x * 0.1) + maths.sin(x * 100000)
+    }
+    each xs as x at i { x = x + 0.001 * as_float(turn) }
+}
+""", "maths": (Path(__file__).parents[2] / "packages/maths/maths.plexi").read_text()}
+        found = run_all(source, f"t_start(); for (int turn = 0; turn < 3; turn++) {{ t_step(turn); {seen('ys', 'float')} }}")
+        self.assertEqual({wrong for _, wrong, _ in found.values()}, {""})
+        self.assertEqual(len({out for out, _, _ in found.values()}), 1, found)
+        self.assertGreater(found["the GPU"][2], 0)
 
     def test_rows_of_many_numbers(self):
         """picture = 3 by 40 by 64 float, and picture.k.(y + 1).x: on the GPU too, and a number that is too big says so in the same words"""

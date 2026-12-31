@@ -26,6 +26,7 @@ volatile while main
 """.split())
 TURNS = {"update", "start", "listen", "stepped", "draw"}      # of these, a file has only one
 WIDE = {"as_double"}              # a number with twice the digits, from an int or a float
+MATHS = {"sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "log", "log2", "log10", "pow", "sinh", "cosh", "tanh"}   # with use maths, sin(x) is maths.sin(x)
 CALLED = set(BASICS) | WIDE | LIKE_CALLS          # what is written like a call, so no function or layout can have that name
 
 
@@ -1875,6 +1876,10 @@ class FunctionChecker:
             if node.name == "rest":
                 return self.divided("rest", self.fit_all(node, args, wanted), node.line)
             return meaning.Basic(node.name, self.fit_all(node, args, wanted), kind, group)
+        if node.name in MATHS and self.module.function_named(self.file, node.name) not in self.module.sources:
+            if "maths" not in self.module.programs or self.file == "maths":
+                raise CompileError(node.line, f"{node.name} is in the package maths: write 'use maths' at the top, and {node.name}(x) works as it is")
+            node = replace(node, name=f"maths.{node.name}")
         name = self.module.function_named(self.file, node.name)
         if name not in self.module.sources:
             raise CompileError(node.line, f"there is no function called '{node.name}'")

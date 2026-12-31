@@ -1329,7 +1329,8 @@ functions of its own, and what is called is known before the program runs.
   `d + x` with a float `x` is an error, and so is `sum` of doubles. A `vec3` stays three floats. `page.precise(d, 15, 40)` writes one with up to 15 digits behind the
   dot. A number written down has at most 15 or 16 digits, so that every compiler finds the same closest double, and a double in memory begins at 0. Not yet: tables
   of doubles, and doubles on a GPU: the GPU of Apple has none, so an `each` over them stays on the cores. In the middle a double is
-  two registers, `low` and `high`, so the slow machine can do it. `selfhost/run.plexi`, the one for a web page, cannot do it yet and says so.
+  two registers, `low` and `high`, so the slow machine can do it. `selfhost/run.plexi`, the one for a web page, cannot do it yet and says so when it comes to one,
+  so a program that has doubles somewhere but does not use them there still runs.
 - **Memory of bits.** `on = 8000 bit` means the same as `on = 8000 bool`, but it takes 1,000 bytes instead of 8,000: 32 of them are in one int. You write what happens to one,
   and Plexi does 32 at once:
 
@@ -1358,6 +1359,22 @@ functions of its own, and what is called is known before the program runs.
   are fine. Everything else still works, but one after the other, and `./plexi check` says which lines those are and why. Bits are always there, so there is no room and no `add`.
 - `find bodies as it at i where kind == is_beer nearest apart(me, it.position) { } otherwise { }` finds one: the
   one for which that number is smallest, or the first one without `nearest`.
+- **Sine and the others.** With `use maths` there are `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`, `exp`, `log`, `log2`, `log10`, `pow(x, y)`, `sinh`,
+  `cosh` and `tanh`, in radians, for a float and for a double. A double gives a double. `maths.sin(x)` is the same, and a function `sin` of your own comes first:
+
+  ```plexi
+  use maths
+
+  def swing(float t) -> float { return 0.3 * sin(2 * t) * exp(-t / 4) + atan2(1.0, t) }
+  def orbit(double t) -> double { return cos(t) * pow(t, as_double(1) / 3) }
+  ```
+
+  They are written in Plexi itself (`packages/maths`), with `+ - * /`, `root` and the bits of a float, as fdlibm and Cephes do it: take whole turns or whole powers of 2
+  away, and for the small rest a short sum. Nothing comes from the C library or from Metal, because those have their own and do not agree to the last bit. So the answer
+  has the same bits everywhere: one core, all cores, the GPU, both slow machines and WebAssembly. A float is never more than 1.6 steps of its last bit (ulp) from the
+  right answer, a double never more than 1.5, most of them below 1 (measured against mpmath, a million floats and 20,000 doubles of each). Far away sines are right too:
+  `sin(1e30)` takes x times 2/pi bit by bit (Payne and Hanek). 0 and -0, infinity and what is not a number come out as in C. For numbers near 0 they take 1 to 5 times as long as
+  the C library on the Mac (`pow` and the logs of doubles up to 10), far away sines of doubles about 20 times. `maths.sin(2)` does not know if 2 is a float or a double: write `2.0`.
 - `luck(who, when)` is a number from 0 up to 1. The same question has the same answer, always. So use numbers that
   are different each time you want new luck. `root(x)`, `as_float(n)` and `as_int(x)` exist too.
 - `as_int(letter)` is the number of a byte, and `as_byte(n)` makes one, or the nearest there is. `as_int(true)` is 1 and `as_int(false)` is 0.

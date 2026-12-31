@@ -609,6 +609,117 @@ def ones(int x) -> int { return as_int(x > 2) + as_int(true) * 10 + as_int(x == 
                        "def f() { choose { otherwise { } } }": "needs at least one 'when'"})
 
 
+class Functions(unittest.TestCase):
+    """sin, cos, tan, asin, acos, atan, atan2, exp, log, log2, log10, pow, sinh, cosh, tanh: Plexi of its own in packages/maths, for floats and
+    doubles. With use maths they need no maths. in front, and a double gives a double"""
+    MATHS = (Path(__file__).resolve().parent.parent.parent / "packages/maths/maths.plexi").read_text()
+    CODE = """use maths
+def one(int k, float x) -> float {
+    out = 0.0
+    choose {
+        when k == 0 { out = sin(x) }
+        when k == 1 { out = cos(x) }
+        when k == 2 { out = tan(x) }
+        when k == 3 { out = asin(x / 40) }
+        when k == 4 { out = acos(x / 40) }
+        when k == 5 { out = atan(x) }
+        when k == 6 { out = atan2(x, 3.5) }
+        when k == 7 { out = exp(x / 4) }
+        when k == 8 { out = log(x + 40) }
+        when k == 9 { out = log2(x + 40) }
+        when k == 10 { out = log10(x + 40) }
+        when k == 11 { out = pow(x + 40, 0.37) }
+        when k == 12 { out = sinh(x / 4) }
+        when k == 13 { out = cosh(x / 4) }
+        when k == 14 { out = tanh(x / 4) }
+    }
+    return out
+}
+def two(int k, double x) -> double {
+    out = 0.0 * x
+    choose {
+        when k == 0 { out = sin(x) }
+        when k == 1 { out = cos(x) }
+        when k == 2 { out = tan(x) }
+        when k == 3 { out = asin(x / 40) }
+        when k == 4 { out = acos(x / 40) }
+        when k == 5 { out = atan(x) }
+        when k == 6 { out = atan2(x, 3.5 * as_double(1)) }
+        when k == 7 { out = exp(x / 4) }
+        when k == 8 { out = log(x + 40) }
+        when k == 9 { out = log2(x + 40) }
+        when k == 10 { out = log10(x + 40) }
+        when k == 11 { out = pow(x + 40, 0.37 * as_double(1)) }
+        when k == 12 { out = sinh(x / 4) }
+        when k == 13 { out = cosh(x / 4) }
+        when k == 14 { out = tanh(x / 4) }
+    }
+    return out
+}
+def far(float x) -> float { return sin(x) + maths.cos(x) }
+"""
+    FLOATS = [math.sin, math.cos, math.tan, lambda x: math.asin(x / 40), lambda x: math.acos(x / 40), math.atan, lambda x: math.atan2(x, 3.5),
+              lambda x: math.exp(x / 4), lambda x: math.log(x + 40), lambda x: math.log2(x + 40), lambda x: math.log10(x + 40),
+              lambda x: (x + 40) ** 0.37, lambda x: math.sinh(x / 4), lambda x: math.cosh(x / 4), lambda x: math.tanh(x / 4)]
+
+    def built(self, files, main):
+        """As plexi builds it: without fused steps, which would change the last bits"""
+        header, source = compile_text(files, "t")
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "t.h").write_text(header)
+            (folder / "t.c").write_text(source)
+            (folder / "main.c").write_text('#include "t.h"\n#include <stdio.h>\nint main(void)\n{\n' + main + "\nreturn 0;\n}\n")
+            subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-Wall", "-Werror", "-fsanitize=address,undefined", f"-I{folder}",
+                            str(folder / "t.c"), str(folder / "main.c"), "-o", str(folder / "run")], check=True)
+            return subprocess.run([folder / "run"], capture_output=True, text=True)
+
+    def test_answers(self):
+        """A float within 1.5 steps of its last bit, a double within 2 of the C library, far away sines too"""
+        xs = [-37.5 + 1.37 * i for i in range(55)]
+        calls = "".join(f'printf("%a %a\\n", t_one({k}, {x}f), t_two({k}, {x}));' for k in range(15) for x in xs)
+        result = self.built({"main": self.CODE, "maths": self.MATHS}, calls + 'printf("%a\\n", t_far(1e30f));')
+        self.assertEqual(result.stderr, "")
+        lines = result.stdout.split("\n")
+        for k in range(15):
+            for i, x in enumerate(xs):
+                f, d = (float.fromhex(v) for v in lines[k * len(xs) + i].split())
+                x32 = struct.unpack("<f", struct.pack("<f", x))[0]
+                truth = self.FLOATS[k](x32)
+                step = math.ulp(struct.unpack("<f", struct.pack("<f", truth))[0]) * 2 ** 29
+                self.assertLessEqual(abs(f - truth), 1.5 * step, (k, x))
+                self.assertLessEqual(abs(d - self.FLOATS[k](x)), 2 * math.ulp(self.FLOATS[k](x)), (k, x))      # the C library is not always closer than 1 either
+        far = struct.unpack("<f", struct.pack("<f", 1e30))[0]                    # 1e30 as a float is 1.0000000150474662e30
+        self.assertAlmostEqual(float.fromhex(lines[-2]), math.sin(far) + math.cos(far), places=6)
+
+    def test_special_numbers(self):
+        """0 and -0, infinity and what is not a number: as C has them"""
+        code = """use maths
+def bits(float x) -> int { return as_bits(x) }
+def go() -> int {
+    inf = from_bits(2139095040)
+    nan = inf - inf
+    n = 0
+    when bits(sin(-0.0)) == bits(-0.0) { n = n + 1 }
+    when bits(atan2(0.0, -1.0)) == bits(3.1415927) { n = n + 2 }
+    when exp(-inf) == 0 and exp(inf) == inf and log(0.0) == -inf { n = n + 4 }
+    when sin(inf) != sin(inf) and log(-1.0) != log(-1.0) and pow(-8.0, 0.5) != pow(-8.0, 0.5) { n = n + 8 }
+    when pow(-2.0, 3.0) == -8 and pow(nan, 0.0) == 1 and pow(1.0, nan) == 1 and asin(1.0) == 1.5707964 { n = n + 16 }
+    when tanh(inf) == 1 and atan(-inf) == -1.5707964 and bits(pow(-0.0, 3.0)) == bits(-0.0) { n = n + 32 }
+    return n
+}
+"""
+        self.assertEqual(self.built({"main": code, "maths": self.MATHS}, 'printf("%d", t_go());').stdout, "63")
+
+    def test_what_is_wrong(self):
+        refuses(self, {"def f(float x) -> float { return sin(x) }": "sin is in the package maths: write 'use maths' at the top"})
+        with self.assertRaises(CompileError) as caught:
+            compile_text({"main": "use maths\ndef f() -> float { return maths.sin(2) }", "maths": self.MATHS}, "t")
+        self.assertIn("Write 1.0 for a float", str(caught.exception))
+        header, source = compile_text({"main": "use maths\ndef sin(float x) -> float { return x }\ndef f() -> float { return sin(5.0) }", "maths": self.MATHS}, "t")
+        self.assertIn("t_f(void)\n{\n    return t_sin(5.0f);", source)          # its own sin comes first
+
+
 class Answers(unittest.TestCase):
     def check(self, code, main, wanted):
         for packing in ("item", "field"):

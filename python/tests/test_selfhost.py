@@ -1194,6 +1194,73 @@ for name in ("waves", "system", "stats", "judge", "space", "numbers"):
     MATHS[name] = (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text()
 
 
+# Sine, e to the power and the rest, written in Plexi itself (packages/maths): the same bits in every machine. Far away sines too (Payne and Hanek)
+FUNCTIONS = {"main": """use maths
+memory { out = room for 40000 byte }
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def f(float x) { number(as_bits(x)) }
+def start() {
+    count i below 24 {
+        x = as_float(i - 12) * 0.731 + 0.001
+        far = from_bits(1065353216 + i * 50000000)
+        f(sin(x))
+        f(cos(x))
+        f(maths.tan(x))
+        f(maths.sin(far))
+        f(maths.cos(-far))
+        f(maths.atan(x))
+        f(maths.atan2(x, 1.5 - x))
+        f(maths.asin(x * 0.11))
+        f(maths.acos(x * 0.11))
+        f(maths.exp(x))
+        f(maths.log(far))
+        f(maths.log2(x * x))
+        f(maths.log10(far))
+        f(maths.pow(x * x, x))
+        f(maths.sinh(x))
+        f(maths.cosh(x))
+        f(maths.tanh(x))
+    }
+    save out to "out" otherwise { stop "no" }
+}
+""", "maths": (selfhost.HERE / "packages/maths/maths.plexi").read_text()}
+FUNCTIONS_DOUBLE = {"main": """use maths
+memory { out = room for 40000 byte }
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def f(float x) { number(as_bits(x)) }
+def d(double x) {
+    h = as_float(x)
+    m = as_float(x - as_double(h))
+    f(h)
+    f(m)
+    f(as_float((x - as_double(h)) - as_double(m)))
+}
+def start() {
+    count i below 24 {
+        y = as_double(i - 12) * 0.731 + 0.001
+        far = as_double(from_bits(1065353216 + i * 50000000)) * 1234567.0
+        d(sin(y))
+        d(cos(y))
+        d(maths.tan(y))
+        d(maths.sin(far))
+        d(maths.cos(-far))
+        d(maths.atan(y))
+        d(maths.atan2(y, 1.5 - y))
+        d(maths.asin(y * 0.11))
+        d(maths.acos(y * 0.11))
+        d(maths.exp(y))
+        d(maths.log(far))
+        d(maths.log2(y * y))
+        d(maths.log10(far))
+        d(maths.pow(y * y, y))
+        d(maths.sinh(y))
+        d(maths.cosh(y))
+        d(maths.tanh(y))
+    }
+    save out to "out" otherwise { stop "no" }
+}
+""", "maths": FUNCTIONS["maths"]}
+
 GIVENS = {"main": """use moves
 use sorting
 // A function, a file and a layout given to a function, by name: each gift is a copy of its own
@@ -1757,6 +1824,23 @@ class SelfHost(unittest.TestCase):
     def test_maths(self):
         """waves, the poles of system (with doubles inside), stats, judge and Hamilton's slopes: the same to the last bit everywhere. run.plexi has no doubles yet"""
         self.everywhere(MATHS, ("Python", "vm.c", "C", "all cores", "wasm"))
+
+    def test_functions(self):
+        """sin, cos, tan, atan2, exp, log, pow, tanh... in Plexi (packages/maths), with maths. in front or without: the same bits everywhere, and close to the C library"""
+        out = self.everywhere(FUNCTIONS)
+        got = struct.unpack(f"<{len(out) // 4}f", out)
+        x = [(i - 12) * 0.731 + 0.001 for i in range(24)]
+        for i in range(24):
+            self.assertAlmostEqual(got[17 * i], math.sin(x[i]), delta=1e-6)
+            self.assertAlmostEqual(got[17 * i + 9], math.exp(x[i]), delta=1e-6 * math.exp(x[i]))
+            self.assertAlmostEqual(got[17 * i + 16], math.tanh(x[i]), delta=1e-6)
+        out = self.everywhere(FUNCTIONS_DOUBLE, ("Python", "vm.c", "C", "all cores", "wasm"))
+        got = struct.unpack(f"<{len(out) // 4}f", out)
+        three = [got[k] + got[k + 1] + got[k + 2] for k in range(0, len(got), 3)]
+        y = [(i - 12) * 0.731 + 0.001 for i in range(24)]
+        for i in range(24):
+            self.assertLessEqual(abs(three[17 * i] - math.sin(y[i])), math.ulp(math.sin(y[i])))          # one step of the last bit, at most
+            self.assertLessEqual(abs(three[17 * i + 9] - math.exp(y[i])), math.ulp(math.exp(y[i])))
 
     def test_doubles(self):
         """Numbers with twice the digits: the same to the last bit everywhere. run.plexi has none yet, and says so"""

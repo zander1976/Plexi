@@ -59,6 +59,10 @@ class FetchC(c.Structure):
     _fields_ = [(n, c.c_int32) for n in ("step", "column", "row", "level", "core")]
 
 
+class SeenC(c.Structure):
+    _fields_ = [(n, c.c_int32) for n in ("step", "core", "row", "level")] + [("retired", c.c_int64)]
+
+
 class ToldC(c.Structure):
     _fields_ = [("words", c.c_int32), ("kind", c.c_int32), ("values", c.c_uint32 * 3)]
 
@@ -83,7 +87,9 @@ class MachineC(c.Structure):
                                  "each_gpu", "each_could", "level", "expected", "wrong_guess", "turning", "did", "asker")] + [
         ("touched", c.c_int64),
         ("each_row", c.c_int32 * MOST_CORES), ("each_end", c.c_int32 * MOST_CORES), ("each_registers", c.c_void_p), ("added", c.c_void_p),
-        ("added_count", c.c_int32), ("added_room", c.c_int32), ("told", ToldC * MOST_TOLD), ("told_count", c.c_int32), ("wrong", c.c_int32 * 4)]
+        ("added_count", c.c_int32), ("added_room", c.c_int32), ("told", ToldC * MOST_TOLD), ("told_count", c.c_int32), ("wrong", c.c_int32 * 4),
+        ("trace", c.c_void_p), ("trace_from", c.c_int64), ("trace_count", c.c_int64), ("trace_room", c.c_int32), ("each_rows", c.c_int32),
+        ("each_began", c.c_int64), ("each_waits", c.c_void_p), ("of_step", c.c_void_p)]
 
 
 def library():

@@ -733,6 +733,29 @@ core guesses wrong 380,000 times. `contest/ways/way/no_guess.plexi` leaves nothi
   at all of them. The report says at which lines.
 - It does not write files, `load everything` does not work, and everything outside answers 0. The sizes and speeds are of one Mac: `bench/waiting.c` measures them.
 
+### See inside
+
+`./plexi see` runs on the same machine, and is written for a model that looks (an AI, or `evolve`), and for you. One JSON with `--json`, or a short text:
+
+```
+./plexi see examples/learn "start()" "net.learn()"           where a step of learning goes, and what to rethink
+        --live 5000000      a line of JSON every 5 million steps while it runs. A line `stop` on stdin stops it
+        --from 1000000      the steps it writes down one by one begin there      --order 400   that many
+        --cores 6 (if not said)   --gpu   --pack map by field   --no-try
+```
+
+- `functions`, `lines`: time and steps, and why: work, memory, the big cache, wrong guesses, a number that was still being written.
+- `loops`: the loops that ran most, the innermost first. How much of it ran on one core, what kind of steps, what it read and wrote.
+- `order`: the steps as they ran, as runs of one line on one core, with the rows of the `each`.
+- `eaches`: how often, how many rows, how long the cores waited at its end, what it reads and writes, and if it needs the `each` before it.
+- `walks`: how a line goes through memory: in order or jumping, by how many bytes from one row to the next.
+- `rethink`: what to change, the most first, with the reason. A change of packing needs no new compile, so it tries it and says what it did, and if the answer stayed the same.
+
+What it found in `examples/learn`: the way back that the compiler writes (`mistake'to_first.is after think()`) does 62% of all steps in loops on one core,
+because they add into the weights from all rows, and the other five cores have nothing to do. The `each` of the way there uses all six. In real C on 1 core that
+version takes 2.3 ms a step, and 1.8 with all cores; the way back by hand, with an `each` for every layer, takes 4.3 and 1.8. So the machine was right that the way
+back is on one core, but it made the gain look 4 times as big: C does those simple loops 4 to 8 at once and the machine does not. It says that now, next to the loop.
+
 ## Somebody who keeps trying
 
 `python/improve.py` is for a person or an AI that sits with a contest for a while. `./plexi improve sort brief` prints the contract, the best way so far, what it waits for, and what was tried before.

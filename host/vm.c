@@ -43,6 +43,7 @@ typedef struct {
 typedef struct { int64_t steps, reads, writes, near, far, surprise, near_puts, far_puts, taken, jumps, guessed, gpu, time, for_far, for_near, for_guess, for_write; } counts;
 typedef struct { int64_t brought, used; } brought;
 typedef struct { int32_t step, column, row, level, core; } fetch;
+typedef struct { int32_t step, core, row, level; int64_t retired; } seen;     /* one step as it ran, for a model that watches: see.py */
 
 enum { LINE = 128, L1_WAYS = 8, L2_WAYS = 16, STREAMS = 16, MOST_CORES = 16, CLUSTER = 6, MOST_TOLD = 64, GUESSES = 1 << 16 };
 typedef struct { uint64_t line; uint32_t used; int32_t memory; int16_t owner; int16_t dirty; } way;     /* line + 1, so 0 is empty */
@@ -109,6 +110,13 @@ typedef struct {
     int32_t added_count, added_room;
     told told[MOST_TOLD];
     int32_t told_count, wrong[4];
+    /* For a model that watches (see.py): the steps from step trace_from on, as they ran, and for each `each` what it cost */
+    seen *trace;
+    int64_t trace_from, trace_count;
+    int32_t trace_room, each_rows;
+    int64_t each_began;
+    int64_t *each_waits;            /* by step, 4 each: how often it ran, its rows, how long cores waited at its end, how long it took. Time in turns */
+    int64_t *of_step;               /* by step, 2 each: how often it ran, and how often of that outside an `each`, on one core */
 } machine;
 
 enum { RUNNING, FINISHED, WRONG, AT_LINE, ASKS };            /* ASKS: vm.py has to read a file first */
@@ -325,7 +333,7 @@ static void touch(machine *m, int64_t address, uint32_t used, bool writes, int32
         }
     }
     set[0].dirty |= writes;
-    if (m->log_room && (level || m->log_all) && m->log_count < m->log_room) {
+    if (m->log_room && (level || m->log_all) && m->log_count < m->log_room && m->total > m->trace_from) {
         m->log[m->log_count++] = (fetch){m->at, where, row, level, core};
     }
 }
@@ -561,6 +569,8 @@ static void begin_each(machine *m, const step *it, uint32_t *r)
     }
     r[it->d] = 0;
     m->core = ways > 1 ? 0 : m->home;
+    m->each_rows = count;
+    m->each_began = m->timings[m->home].retired;
     m->at++;
 }
 
@@ -582,6 +592,19 @@ static uint32_t *next_row(machine *m)
     }
     m->busy = 0;
     m->core = m->home;
+    if (m->each_waits) {
+        int64_t last = 0, waited = 0, *mine = m->each_waits + (size_t)m->each_step * 4;
+        for (int32_t k = 0; k < m->each_ways; k++) {
+            last = later(last, m->timings[k].retired);
+        }
+        for (int32_t k = 0; k < m->each_ways; k++) {
+            waited += last - m->timings[k].retired;
+        }
+        mine[0]++;
+        mine[1] += m->each_rows;
+        mine[2] += waited;
+        mine[3] += last > m->each_began ? last - m->each_began : 0;
+    }
     if (m->each_ways > 1) {
         timing *mine = &m->timings[m->home];
         for (int32_t k = 0; k < m->each_ways; k++) {
@@ -742,9 +765,13 @@ int32_t vm_run(machine *m, int64_t most)
             m->total++;
             m->of_line[it->line].steps++;
             m->core_steps[m->core]++;
+            if (m->of_step) {
+                m->of_step[2 * m->at]++;
+                m->of_step[2 * m->at + 1] += !m->busy;
+            }
         }
         m->did = (int32_t)(((uint32_t)m->at * 31u + (uint32_t)m->asker * 2654435761u) >> 7 & (HABITS - 1));     /* small functions are copied to where they are called */
-        int32_t core = m->core, copy = m->busy ? m->each_turn : 0;
+        int32_t core = m->core, copy = m->busy ? m->each_turn : 0, row = m->busy && it->op != OP_each ? m->each_row[m->each_turn] : -1, here = m->at;
         m->level = m->expected = m->wrong_guess = 0;
         switch (it->op) {
         case OP_halt: m->status = FINISHED; break;
@@ -1046,6 +1073,9 @@ int32_t vm_run(machine *m, int64_t most)
         }
         if (m->watches && !m->each_gpu && it->op != OP_core && it->op != OP_halt && it->op != OP_each && it->op != OP_done) {
             passes(m, it, core, copy);
+        }
+        if (m->trace_room && m->total > m->trace_from && m->trace_count < m->trace_room && it->op != OP_more && it->op != OP_halt) {
+            m->trace[m->trace_count++] = (seen){here, core, row, m->level, m->timings[core].retired};
         }
     }
 #if defined(__aarch64__)

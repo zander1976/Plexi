@@ -22,6 +22,7 @@
   ./plexi report GAME                 where the time goes, on your processor
 
   ./plexi vm PROGRAM "go()"           run it on the slow machine, that shows what every line waits for
+  ./plexi see PROGRAM "go()"          the same, for a model that looks: the order of steps, cores, waits, and what to rethink
   ./plexi selfhost                    the compiler that is written in plexi compiles itself
   ./plexi test                        the quick tests. ./plexi test all, ./plexi test timing, or ./plexi test NAME
 
@@ -38,7 +39,7 @@ PYTHON = HERE / "python"
 TESTS = PYTHON / "tests"
 QUICK = ["cli", "stats", "package", "tape", "physics"]            # a few seconds each
 TIMING = ["report", "machine", "evolve", "contest", "gpu", "live", "net", "game"]       # they need the computer for themselves, or look at the clock
-AS_IT_IS = {"server", "editor", "layout", "contest", "evolve", "improve", "lessons", "machine", "measure", "prove", "read", "report", "selfhost", "vm", "web", "contract", "package"}
+AS_IT_IS = {"server", "editor", "layout", "contest", "evolve", "improve", "lessons", "machine", "measure", "prove", "read", "report", "see", "selfhost", "vm", "web", "contract", "package"}
 
 START = """// Move with the arrows. Change something in here while you play, and save it.
 

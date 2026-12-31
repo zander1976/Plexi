@@ -718,6 +718,35 @@ def write_number(int o, int a) {
                 op(2)
             }
         }
+        when looks_at_int64(o) {
+            i64_of(a)
+            choose {
+                when is_word(o, "intl") {           // the nearest int there is
+                    set_local(there.each_local + 3)
+                    i64_constant(2147483647)
+                    get_local(there.each_local + 3)
+                    get_local(there.each_local + 3)
+                    i64_constant(2147483647)
+                    op(85)
+                    op(27)
+                    set_local(there.each_local + 3)
+                    i64_constant(-2147483647 - 1)
+                    get_local(there.each_local + 3)
+                    get_local(there.each_local + 3)
+                    i64_constant(-2147483647 - 1)
+                    op(83)
+                    op(27)
+                    op(167)
+                }
+                otherwise {
+                    i64_of(a + 2)
+                    when is_word(o, "ltl") { op(83) }
+                    when is_word(o, "lel") { op(87) }
+                    when is_word(o, "eql") { op(81) }
+                    when is_word(o, "nel") { op(82) }
+                }
+            }
+        }
         when is_word(o, "div") or is_word(o, "rest") { divide(o, a) }
         when is_word(o, "get") {
             c = column_at(a)
@@ -739,8 +768,16 @@ def write_number(int o, int a) {
             room = digits_at(memories.m.room_start, memories.m.room_length)
             when not memories.m.is_room and not is_after { room = -room }           // exactly that many
             constant_of(room)
-            when is_after {
+            when is_after {                                     // where it begins as two halves, so it can be behind 2 GB
                 value(a + 1)
+                choose {
+                    when a + 2 < count(words) { value(a + 2) }
+                    otherwise {
+                        value(a + 1)
+                        constant_of(31)
+                        op(117)
+                    }
+                }
                 constant_of(width_of(f))
             }
             constant_of(0)
@@ -996,6 +1033,18 @@ def write_step(int f, int step) {
             call_it(2)
             op(0)
         }
+        when is_int64_step(o) {                     // all that goes in is read first, and the answer waits in an i64 until both halves are written
+            int64_of(o, a)
+            set_local(there.each_local + 7)
+            get_local(there.each_local + 7)
+            op(167)
+            keep_in(0)
+            get_local(there.each_local + 7)
+            i64_constant(32)
+            op(136)
+            op(167)
+            keep_in(1)
+        }
         when is_double_step(o) {                    // the high half first, aside, so that what goes in is all read before the first one is written
             double_of(o, a)
             op(189)
@@ -1029,6 +1078,122 @@ def f64_of(int w) {
     op(134)
     op(132)
     op(191)
+}
+
+def i64_constant(int number) {
+    op(66)
+    signed(number)
+}
+
+// Two registers, low and high, as an i64
+def i64_of(int w) {
+    value(w)
+    op(173)
+    value(w + 1)
+    op(173)
+    i64_constant(32)
+    op(134)
+    op(132)
+}
+
+// The i64 that a step for an int64 works out. divl and restl round down, as div and rest, and stop at 0 as they do
+def int64_of(int o, int a) {
+    first = there.each_local + 3
+    choose {
+        when is_word(o, "addl") or is_word(o, "subl") or is_word(o, "mull") {
+            i64_of(a)
+            i64_of(a + 2)
+            when is_word(o, "addl") { op(124) }
+            when is_word(o, "subl") { op(125) }
+            when is_word(o, "mull") { op(126) }
+        }
+        when is_word(o, "negl") {
+            i64_constant(0)
+            i64_of(a)
+            op(125)
+        }
+        when is_word(o, "lint") {
+            value(a)
+            op(172)
+        }
+        when is_word(o, "ldouble") {               // cut toward 0, the nearest there is, and 0 if it is not a number
+            f64_of(a)
+            op(252)
+            op(6)
+        }
+        when is_word(o, "doublel") {
+            i64_of(a)
+            op(185)
+            op(189)
+        }
+        otherwise {                                 // divl and restl: a in first, b in first + 1, what is left in first + 2
+            i64_of(a)
+            set_local(first)
+            i64_of(a + 2)
+            set_local(first + 1)
+            get_local(first + 1)
+            op(80)
+            begin_if()                              // the div for an int says that it divides by 0
+            constant_of(0)
+            constant_of(0)
+            constant_of(now.line)
+            call_it(imports + 2)
+            op(26)
+            close_if()
+            get_local(first)
+            get_local(first + 1)
+            op(129)
+            set_local(first + 2)
+            choose {
+                when is_word(o, "restl") {
+                    get_local(first + 2)
+                    get_local(first + 1)
+                    i64_constant(0)
+                    goes_down(first)
+                    op(27)
+                    op(124)
+                }
+                otherwise {                         // by -1 it is 0 - a, also for the smallest, where div_s would stop
+                    get_local(first)
+                    i64_constant(1)
+                    get_local(first + 1)
+                    is_minus_one(first)
+                    op(27)
+                    op(127)
+                    set_local(first + 3)
+                    i64_constant(0)
+                    get_local(first + 3)
+                    op(125)
+                    get_local(first + 3)
+                    is_minus_one(first)
+                    op(27)
+                    goes_down(first)
+                    op(173)
+                    op(125)
+                }
+            }
+        }
+    }
+}
+
+// b is -1, as an i32
+def is_minus_one(int first) {
+    get_local(first + 1)
+    i64_constant(-1)
+    op(81)
+}
+
+// what is left is not 0, and it has another sign than b: then it goes one further down
+def goes_down(int first) {
+    get_local(first + 2)
+    i64_constant(0)
+    op(82)
+    get_local(first + 2)
+    get_local(first + 1)
+    op(133)
+    i64_constant(0)
+    op(83)
+    op(113)
 }
 
 // The f64 that a step for a double works out
@@ -1092,9 +1257,11 @@ def write_function(int f) {
     read_params(functions.f.params)
     collect()
     make_spans()
-    op(1)
+    op(2)
     unsigned(there.locals - functions.f.params + now.most + 3)
     op(127)
+    unsigned(5)                                 // and five i64 for the steps of an int64, from each_local + 3 on
+    op(126)
     there.opens = 0
     step = 0
     more = true
@@ -1610,7 +1777,7 @@ def start() {
     import_it("load", 4, most_params + 4)
     import_it("save", 4, most_params + 4)
     import_it("wrong", 5, 7)
-    import_it("load_after", 10, most_params + 6)
+    import_it("load_after", 10, most_params + 7)
     end_section(2)
     unsigned(helpers + count(memories) + count(functions) + 1)
     unsigned(5)

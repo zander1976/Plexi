@@ -46,7 +46,7 @@ TOO_HIGH = -3       # m*m*m*m*m*m*m*m: is only wrong where it is used
 NONE = sum(8 << (4 * i) for i in range(7))      # every power 0. Each power is 4 bits, 8 is 0
 DIGITS = 15         # so many that count, at most: what a double can hold
 
-TYPES = {"float", "int", "double", "vec3", "vec4", "byte", "short", "ushort", "bool"}
+TYPES = {"float", "int", "double", "int64", "vec3", "vec4", "byte", "short", "ushort", "bool"}
 
 
 def packed(powers):
@@ -749,7 +749,7 @@ class Checker:
         given = call[4:]
         name = key[1]
         if key[0] == self.file and over is None:
-            if name in ("as_float", "as_int", "as_double", "rest") and given:
+            if name in ("as_float", "as_int", "as_double", "as_int64", "rest") and given:
                 return given[0] if given[0] != ANY else ANY
             if name == "vec3" and given:
                 units = [u for u in given if known(u)]

@@ -110,7 +110,7 @@ def un_glued(int a, int b) -> bool {         // b written straight behind a
 def un_is_word(int t) -> bool { return t >= 0 and t < count(tokens) and (tokens.t.kind == kind_name or tokens.t.kind == kind_keyword) }
 
 def un_is_type(int t) -> bool {
-    return is_token(t, "float") or is_token(t, "int") or is_token(t, "double") or is_token(t, "vec3") or is_token(t, "vec4") or is_token(t, "byte") or
+    return is_token(t, "float") or is_token(t, "int") or is_token(t, "double") or is_token(t, "int64") or is_token(t, "vec3") or is_token(t, "vec4") or is_token(t, "byte") or
         is_token(t, "short") or is_token(t, "ushort") or is_token(t, "bool")
 }
 
@@ -1526,7 +1526,7 @@ def un_result_of(int at) {                  // into un.dim
     unit = un_unknown
     is_done = false
     when c.file == -4 and c.over < 0 {
-        when (is_token(c.name, "as_float") or is_token(c.name, "as_int") or is_token(c.name, "as_double") or is_token(c.name, "rest")) and c.given > 0 {
+        when (is_token(c.name, "as_float") or is_token(c.name, "as_int") or is_token(c.name, "as_double") or is_token(c.name, "as_int64") or is_token(c.name, "rest")) and c.given > 0 {
             unit = c.first
             is_done = true
         }

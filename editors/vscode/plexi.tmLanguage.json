@@ -33,7 +33,7 @@
     },
     {
       "name": "storage.type.plexi",
-      "match": "(?<![\\w.])(bool|byte|double|float|int|mat4|short|text|ushort|vec3|vec4)\\b(?!\\s*(=(?!=)|\\.))"
+      "match": "(?<![\\w.])(bool|byte|double|float|int|int64|mat4|short|text|ushort|vec3|vec4)\\b(?!\\s*(=(?!=)|\\.))"
     },
     {
       "name": "keyword.control.plexi",

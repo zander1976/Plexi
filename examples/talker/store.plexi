@@ -4,7 +4,7 @@
 // Nobody has to change the numbers. They go from the file straight to where they are used, four bytes in each int, and the graphics card takes out what it needs.
 //
 // A file can be bigger than 2 GB (Qwen3 4B is 2.26 GB), and an int only counts to 2^31. So places are never kept in bytes: in ints for the tables of numbers from 0 to 15,
-// in halves for scales, biases and norms. Those stay far below 2^31. Only the list says bytes, and json.whole_by divides them in a double.
+// in halves for scales, biases and norms. Those stay far below 2^31. Only the list says bytes, and json.whole_by reads them as an int64 and divides.
 
 layout table_here {                         // one of the big tables, and what belongs to it
     int weight                              // where its numbers begin, in ints. Eight numbers from 0 to 15 are in each

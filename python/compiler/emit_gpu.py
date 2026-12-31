@@ -169,6 +169,8 @@ class Row(FunctionEmitter):
             raise CannotGo(NO[type(node)])
         if getattr(node, "type", None) == "double":
             raise CannotGo("works with doubles, and a GPU of Apple has none")
+        if getattr(node, "type", None) == "int64":
+            raise CannotGo("works with an int64, and those stay on the cores for now")
         if inside_loop and node.group is None and not isinstance(node, (meaning.Const, meaning.Local)):
             name = f"same{len(self.wanted)}_"
             self.wanted.append((name, c_type(node.type), node))

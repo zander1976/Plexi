@@ -1188,6 +1188,7 @@ A file that somebody else made does not have to fit in memory of its own first:
     load numbers from "model.safetensors" after 41169 otherwise { ... }
 
 - The first 41169 bytes are skipped. What is behind them goes straight into memory as it is, without a copy: as many as there are, or as fit.
+- An `int64` after `after` can be a place behind 2 GB. Only that part of the file is read, also by the slow machine.
 - Only for bytes, ints and floats. A room gets as many items as came. Other memory keeps what was in the rest.
 - `after 0` takes the first part of a file that is too big. That is how `examples/talker` reads the list in front of a language model of 0.7 GB, and then the model in 0.06 seconds.
 
@@ -1217,7 +1218,7 @@ The levels of pong are drawings in `examples/pong/levels`. For a new one, add a 
 
     here = read cut_in_file from bytes at 100
     here = read cut_in_file number 7 from bytes at 100          // the eighth, if they stand behind each other
-    n    = read ushort from bytes at 20                         // also byte, short, int, float and vec3
+    n    = read ushort from bytes at 20                         // also byte, short, int, int64, float and vec3
     in order cut_in_file from bytes at 100 for size as it at i { }
     add it as cut_in_file to out
 
@@ -1431,6 +1432,30 @@ functions of its own, and what is called is known before the program runs.
   of doubles, and doubles on a GPU: the GPU of Apple has none, so an `each` over them stays on the cores. In the middle a double is
   two registers, `low` and `high`, so the slow machine can do it. `selfhost/run.plexi`, the one for a web page, cannot do it yet and says so when it comes to one,
   so a program that has doubles somewhere but does not use them there still runs.
+- **Whole numbers of 64 bits.** An `int64` goes up to 9,223,372,036,854,775,807, where an `int` stops at 2,147,483,647. It is for places in a file of more than
+  2 GB, and for sums of whole numbers that get very big. The name says how many bits, as `vec3` says how many numbers. (`long` is used as a name in many programs here.)
+
+  ```plexi
+  table sizes of int64 { 1500000000, 2430000000, -7 }
+  memory { places = 10 int64
+           numbers = room for 1000 int }
+
+  def start() {
+      far = 3000000000                        // too big for an int, so it is an int64 by itself
+      places.0 = far * 4 + 1                  // 1 next to an int64 is one too
+      half = places.0 / 2                     // rounds down, as for an int: 6000000000
+      n = as_int(rest(half, 1000))            // 0
+      load numbers from "model.safetensors" after far otherwise { }
+  }
+  ```
+
+  `as_int64(x)` makes one of an int, a float or a double: a float or a double is cut toward 0, the nearest there is if it is too big, and 0 if it is not a number.
+  `as_int(x)` and `as_double(x)` take one: `as_int` gives the nearest int there is, `as_double` the nearest double. `+ - * /`, `rest` and `< <= == != > >=` work
+  between two of them. What does not fit goes around, as for an int, and `/` and `rest` round down. A whole number that is written next to an int64 is one too,
+  but an `int` in a variable is never turned into one without `as_int64`. It can be in a layout, a table, a file layout (`read int64 from bytes at 8`, 8 bytes,
+  the lowest first) and after `load ... after`. Not yet: `sum`, bits (`shifted`, `both_bits`), a constant, all digits in a text (`${n}` gives the nearest int for now),
+  and a GPU: an `each` over them stays on the cores. In memory it begins at 0. In the middle it is two registers, `low` and `high`, as a double. `selfhost/run.plexi` can do all of it, but not when it
+  goes to or from a double.
 - **Memory of bits.** `on = 8000 bit` means the same as `on = 8000 bool`, but it takes 1,000 bytes instead of 8,000: 32 of them are in one int. You write what happens to one,
   and Plexi does 32 at once:
 
@@ -1475,6 +1500,22 @@ functions of its own, and what is called is known before the program runs.
   right answer, a double never more than 1.5, most of them below 1 (measured against mpmath, a million floats and 20,000 doubles of each). Far away sines are right too:
   `sin(1e30)` takes x times 2/pi bit by bit (Payne and Hanek). 0 and -0, infinity and what is not a number come out as in C. For numbers near 0 they take 1 to 5 times as long as
   the C library on the Mac (`pow` and the logs of doubles up to 10), far away sines of doubles about 20 times. `maths.sin(2)` does not know if 2 is a float or a double: write `2.0`.
+- **Numbers with a side.** With `use complex` there is a layout `complex` of two floats, `x` forward and `y` to the side (others say: the real and the imaginary
+  part), for waves and the FFT:
+
+  ```plexi
+  use complex
+
+  def wave(many float sound, int k) -> complex {
+      total = complex(0, 0)
+      count i below count(sound) { total = total.plus(complex.turned(-6.2831855 * as_float(k * i) / as_float(count(sound))).scaled(sound.i)) }
+      return total
+  }
+  ```
+
+  `plus`, `minus`, `times`, `over` and `scaled(a, 2.5)` make a new one, `a.mirrored()` is x - y i (the conjugate), `a.size()` how long the arrow is (abs),
+  `a.size2()` that squared, `a.angle()` which way it points, and `complex.turned(t)` is cos t + i sin t. It is ordinary Plexi (`packages/complex`), so the
+  bits are the same everywhere. Not yet: `+` and `*` between them, and one of doubles. `packages/waves` has the quick way, the FFT, with a layout of its own.
 - `luck(who, when)` is a number from 0 up to 1. The same question has the same answer, always. So use numbers that
   are different each time you want new luck. `root(x)`, `as_float(n)` and `as_int(x)` exist too.
 - `as_int(letter)` is the number of a byte, and `as_byte(n)` makes one, or the nearest there is. `as_int(true)` is 1 and `as_int(false)` is 0.

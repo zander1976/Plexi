@@ -6,8 +6,8 @@ from . import many, matrix, meaning, says, story, tree
 from .errors import CompileError
 from .lexer import ALWAYS, LIKE_CALLS, Word, dotted, place_of, words_of
 
-NUMBERS = ("int", "float", "double")
-BASIC = ("int", "float", "double", "bool", "byte", "text")
+NUMBERS = ("int", "float", "double", "int64")
+BASIC = ("int", "float", "double", "int64", "bool", "byte", "text")
 BYTES = {"newline": 10, "tab": 9, "carriage_return": 13, "quote": 34}     # hard to type inside quotes
 EVERYTHING = "everything"
 BIT_WORDS = ("has", "with", "without")
@@ -18,14 +18,14 @@ BASICS = {"luck": (["int", "int"], "float"), "root": (["float"], "float"), "as_f
           "as_bits": (["float"], "int"), "from_bits": (["int"], "float"),
           "bit": (["int"], "int"), "shifted": (["int", "int"], "int"),
           "both_bits": (["int", "int"], "int"), "different_bits": (["int", "int"], "int")}        # the same 32 bits, looked at in another way
-TYPES = {"int", "float", "double", "bool", "byte", "text", *matrix.LAYOUTS}
+TYPES = {"int", "float", "double", "int64", "bool", "byte", "text", *matrix.LAYOUTS}
 VALUES = {"true", "false"} | set(BYTES)
 C_WORDS = set("""auto break case char const continue default do double else enum extern for goto if
 inline long register restrict short signed sizeof static struct switch typedef union unsigned void
 volatile while main
 """.split())
 TURNS = {"update", "start", "listen", "stepped", "draw"}      # of these, a file has only one
-WIDE = {"as_double"}              # a number with twice the digits, from an int or a float
+WIDE = {"as_double", "as_int64"}   # a number with twice the digits, from an int or a float. An int64 is a whole number of 64 bits
 MATHS = {"sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "log", "log2", "log10", "pow", "sinh", "cosh", "tanh"}   # with use maths, sin(x) is maths.sin(x)
 CALLED = set(BASICS) | WIDE | LIKE_CALLS          # what is written like a call, so no function or layout can have that name
 
@@ -296,6 +296,8 @@ class Checker:
             self.constants[full] = meaning.Make(constant.value.name, [self.fit(p, "float", constant.line) for p in parts], None)
         else:
             self.constants[full] = self.number(constant.value)
+            if self.constants[full].type == "int64":
+                raise CompileError(constant.line, f"{constant.value.text} does not fit in an int, and a constant is an int or a float")
         self.note(constant.name, "constant", full, self.constants[full].type, True)
 
     def add_function(self, file, function):
@@ -355,7 +357,7 @@ class Checker:
             wanted = [p.type for p in self.sources[one].params]
             if wanted == [a.type for a in args]:
                 return one
-            if len(wanted) == len(args) and all(a.type == w or w in ("float", "double") and a.type == "int" and isinstance(a, meaning.Const) or w == "double" and a.type == "float" and isinstance(a, meaning.Const)
+            if len(wanted) == len(args) and all(a.type == w or w in ("float", "double") and a.type == "int" and isinstance(a, meaning.Const) or w in ("double", "int64") and a.type == ("float" if w == "double" else "int") and isinstance(a, meaning.Const)
                                                 for a, w in zip(args, wanted)):
                 fits.append(one)
         if len(fits) == 1:
@@ -590,8 +592,8 @@ class Checker:
                 return
             if isinstance(start, tree.Unary) and start.op == "-":
                 start, sign = start.value, "-"
-            if group.type == "double":
-                raise CompileError(group.line, "a double in memory begins at 0 for now, so give it its number in a function")
+            if group.type in ("double", "int64"):
+                raise CompileError(group.line, f"a {group.type} in memory begins at 0 for now, so give it its number in a function")
             if not isinstance(start, tree.Number) or group.type not in NUMBERS:
                 raise CompileError(group.line, "a starting value must be a plain number, or true for a bool")
             self.starts[name] = self.fit(self.number(tree.Number(sign + start.text, start.is_float, start.line)),
@@ -789,8 +791,11 @@ class Checker:
 
     @staticmethod
     def number(node):
+        """A whole number that is too big for an int is an int64"""
+        if not node.is_float and int(node.text) > 2**63 - 1:
+            raise CompileError(node.line, f"{node.text} does not fit in an int64")
         if not node.is_float and int(node.text) > 2**31 - 1:
-            raise CompileError(node.line, f"{node.text} does not fit in an int")
+            return meaning.Const(node.text, "int64")
         return meaning.Const(node.text, "float" if node.is_float else "int")
 
     @staticmethod
@@ -802,6 +807,10 @@ class Checker:
             return meaning.Const(value.text + ".0", "float")
         if wanted == "double" and isinstance(value, meaning.Const) and value.type in ("int", "float"):
             return meaning.Const(exact_double(value.text, line), "double")         # 0.1 written in the source is 0.1 with all its digits
+        if wanted == "int64" and isinstance(value, meaning.Const) and value.type == "int":
+            return meaning.Const(value.text, "int64")
+        if wanted in ("int", "byte") and isinstance(value, meaning.Const) and value.type == "int64":
+            raise CompileError(line, f"{value.text} does not fit in an int. Next to an int64 it is one")
         if wanted == "byte":
             as_byte = byte_from(value)
             if as_byte is not None:
@@ -1258,7 +1267,10 @@ class FunctionChecker:
         if node.after is not None:
             if name == EVERYTHING or self.module.groups[name].type not in ("byte", "int", "float"):
                 raise CompileError(node.line, "only bytes, ints or floats can be loaded with after, because they come as they are in the file")
-            after = self.one(node.after, "int", node.line)
+            after = self.expression(node.after)                 # an int, or an int64 for a place behind 2 GB
+            after = self.module.fit(after, "int64" if after.type == "int64" else "int", node.line)
+            if after.group is not None:
+                raise CompileError(node.line, "expected one value but this is many")
         return meaning.Load(name, path, self.block(node.otherwise), node.line, after)
 
     def save(self, node):
@@ -1693,7 +1705,7 @@ class FunctionChecker:
         value = self.expression(node.value)
         if value.group is None:
             raise CompileError(node.line, "sum needs many values but this is one")
-        if value.type not in NUMBERS + matrix.VECTORS or value.type == "double":
+        if value.type not in NUMBERS + matrix.VECTORS or value.type in ("double", "int64"):
             raise CompileError(node.line, f"sum works on int, float, vec3 or vec4, not {value.type}")
         # Adding up what touches an item gives one value for each item.
         is_list = value.group.startswith(TOUCHING)
@@ -1735,6 +1747,8 @@ class FunctionChecker:
             right = self.as_double(right, node.line)
         if right.type == "double":
             left = self.as_double(left, node.line)
+        if "int64" in (left.type, right.type):
+            left, right = self.as_int64(left), self.as_int64(right)
         if left.type in matrix.VECTORS and node.op in "*/":
             right = self.as_float(right)
         if right.type in matrix.VECTORS and node.op == "*":
@@ -1747,6 +1761,8 @@ class FunctionChecker:
             raise CompileError(node.line, f"put this sum in a variable before using it after '{node.op}'")
         if node.op == "/" and left.type == right.type == "int":
             return self.divided("divided", [left, right], node.line)
+        if node.op == "/" and left.type == right.type == "int64":
+            return self.divided("int64_divided", [left, right], node.line)
         kind = self.result_type(node.op, left.type, right.type)
         if kind is None:
             raise CompileError(node.line, f"'{node.op}' does not work on {left.type} and {right.type}")
@@ -1767,24 +1783,43 @@ class FunctionChecker:
         return meaning.Basic("as_byte", [made], "byte", group) if left.type == "byte" else made
 
     def wide(self, node, args, group):
-        """as_double(x): the same number, with room for twice the digits. From a float that adds nothing, but from then on nothing is lost"""
-        if len(args) != 1 or args[0].type not in ("int", "float"):
-            raise CompileError(node.line, "as_double wants one int or one float")
+        """as_double(x): the same number, with room for twice the digits. From a float that adds nothing, but from then on nothing is lost.
+        as_int64(x): a whole number of 64 bits, from an int, or from a float or a double cut toward 0, the nearest there is if it is too big"""
+        if node.name == "as_int64":
+            if len(args) != 1 or args[0].type not in ("int", "int64", "float", "double"):
+                raise CompileError(node.line, "as_int64 wants one int, int64, float or double")
+            if args[0].type == "int64":
+                return args[0]
+            if args[0].type == "int":
+                return self.as_int64(args[0]) if isinstance(args[0], meaning.Const) else meaning.Basic("as_int64", args, "int64", group)
+            wide = args[0] if args[0].type == "double" else meaning.Basic("as_double", args, "double", group)
+            return meaning.Basic("double_as_int64", [wide], "int64", group)
+        if len(args) != 1 or args[0].type not in ("int", "float", "int64"):
+            raise CompileError(node.line, "as_double wants one int, float or int64")
+        if args[0].type == "int64":
+            return meaning.Basic("int64_as_double", args, "double", group)
         if isinstance(args[0], meaning.Const):
             return self.as_double(args[0], node.line)
         return meaning.Basic("as_double", args, "double", group)
 
     def divided(self, name, args, line):
-        """For ints: divided rounds down, and rest is what is left then."""
+        """For ints and int64s: divided rounds down, and rest is what is left then."""
         if isinstance(args[1], meaning.Const) and int(args[1].text) == 0:
             raise CompileError(line, "nothing can be divided by 0")
-        return meaning.Basic(name, args, "int", self.shared_group(args, line), line)
+        return meaning.Basic(name, args, "int64" if name.startswith("int64_") else "int", self.shared_group(args, line), line)
 
     @staticmethod
     def as_double(value, line=0):
         """A number written in the source next to a double is one too, with all its digits"""
         if isinstance(value, meaning.Const) and value.type in ("int", "float"):
             return meaning.Const(exact_double(value.text, line), "double")
+        return value
+
+    @staticmethod
+    def as_int64(value):
+        """A whole number written in the source next to an int64 is one too"""
+        if isinstance(value, meaning.Const) and value.type == "int":
+            return meaning.Const(value.text, "int64")
         return value
 
     @staticmethod
@@ -1875,6 +1910,10 @@ class FunctionChecker:
             return meaning.Basic("bool_as_int", args, "int", group)
         if node.name in WIDE:
             return self.wide(node, args, group)
+        if node.name == "as_int" and len(args) == 1 and args[0].type == "int64":       # the nearest int there is
+            return meaning.Basic("int64_as_int", args, "int", group)
+        if node.name == "rest" and len(args) == 2 and "int64" in (args[0].type, args[1].type):
+            return self.divided("int64_rest", self.fit_all(node, [self.as_int64(a) for a in args], ["int64", "int64"]), node.line)
         if node.name in BASICS and args and args[0].type == "double" and node.name in ("as_float", "as_int", "root"):
             name, kind = {"as_float": ("double_as_float", "float"), "as_int": ("double_as_int", "int"), "root": ("double_root", "double")}[node.name]
             return meaning.Basic(name, args, kind, group)

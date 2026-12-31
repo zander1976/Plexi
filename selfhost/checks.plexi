@@ -182,8 +182,42 @@ def is_too_big(int t) -> bool {                         // 2147483647 is the big
     return out_of
 }
 
+// More than 9223372036854775807, the biggest int64
+def is_too_big_64(int t) -> bool {
+    length = tokens.t.length
+    out_of = length > 19
+    when length == 19 {
+        front = int64_written(tokens.t.start, 18)
+        last = tokens.t.start + 18
+        out_of = front > 922337203685477580 or front == 922337203685477580 and source.last > "7"
+    }
+    return out_of
+}
+
+// The digits from start on, as an int64. They have to fit
+def int64_written(int start, int length) -> int64 {
+    n = as_int64(0)
+    count k below length {
+        i = start + k
+        n = n * 10 + as_int64(as_int(source.i) - 48)
+    }
+    return n
+}
+
+// Half k of an int64 that is written down: 0 is the low 32 bits and 1 the high ones, each as an int
+def int64_half(int start, int length, bool is_minus, int k) -> int {
+    n = int64_written(start, length)
+    when is_minus { n = -n }
+    top_half = as_int(n / 4294967296)              // rounds down, so what is left is from 0 to 2^32 - 1
+    low_half = n - as_int64(top_half) * 4294967296
+    when low_half > 2147483647 { low_half = low_half - 4294967296 }
+    the_half = top_half
+    when k == 0 { the_half = as_int(low_half) }
+    return the_half
+}
+
 def is_nothing(int v) -> bool {                         // a 0 that somebody wrote
-    out_of = values.v.form == in_source and values.v.type == type_int
+    out_of = values.v.form == in_source and (values.v.type == type_int or values.v.type == type_int64)
     when out_of { count k below values.v.n2 {
         i = values.v.n1 + k
         when source.i != "0" { out_of = false }

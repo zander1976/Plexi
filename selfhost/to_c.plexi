@@ -862,7 +862,16 @@ def write_step() {
             choose {
                 when has_after {
                     say(" = load_after(")
-                    say_value(b)
+                    choose {
+                        when b + 1 < count(words) {         // an int64: low and high
+                            say("L(")
+                            say_value(b)
+                            say(", ")
+                            say_value(b + 1)
+                            say(")")
+                        }
+                        otherwise { say_value(b) }
+                    }
                     say(", ")
                     choose {
                         when starts_with_bytes(m) { say("1, ") }
@@ -928,11 +937,15 @@ def write_step() {
             say_word(0)
             say(";")
         }
-        when e == 2 and is_double_step(o) {         // a double: two registers from one int64_t
+        when e == 2 and (is_double_step(o) or is_int64_step(o)) {         // a double or an int64: two registers from one int64_t
             say("{ const int64_t w$ = do_")
             say_word(o)
             say("(")
             say_values(a, false)
+            when is_word(o, "divl") or is_word(o, "restl") {
+                say(", ")
+                say_number(now.line)
+            }
             say("); ")
             say_value(0)
             say(" = (int32_t)w$; ")

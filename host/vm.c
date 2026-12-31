@@ -396,9 +396,43 @@ static uint32_t luck(uint32_t a, uint32_t b)
 
 /* A double is two registers. wide does all that can be done with them: the next step holds the fourth number, where the high half of the answer goes,
  * and which of these it is. They are in the same order as WIDE in vm.py */
-enum { W_add, W_sub, W_mul, W_div, W_neg, W_root, W_lt, W_le, W_eq, W_ne, W_float, W_int, W_tofloat, W_toint, W_decimal };
+enum { W_add, W_sub, W_mul, W_div, W_neg, W_root, W_lt, W_le, W_eq, W_ne, W_float, W_int, W_tofloat, W_toint, W_decimal,
+       L_add, L_sub, L_mul, L_div, L_rest, L_neg, L_lt, L_le, L_eq, L_ne, L_int, L_toint, L_double, L_todouble };      /* and an int64, a whole number of 64 bits */
 static double joined(uint32_t low, uint32_t high) { uint64_t all = (uint64_t)high << 32 | low; double x; memcpy(&x, &all, 8); return x; }
 static int32_t whole_of_double(double x) { return x >= 2147483648.0 ? INT32_MAX : x <= -2147483648.0 ? INT32_MIN : x == x ? (int32_t)x : 0; }
+static int64_t int64_of_double(double x) { return x >= 9223372036854775808.0 ? INT64_MAX : x <= -9223372036854775808.0 ? INT64_MIN : x == x ? (int64_t)x : 0; }
+
+/* The steps for an int64: what does not fit goes around, and divided rounds down, as for an int. Done in uint64_t, so C does not mind */
+static bool int64_step(int which, uint64_t x, uint64_t y, uint64_t *out, uint32_t *small)
+{
+    int64_t a = (int64_t)x, b = (int64_t)y;
+    switch (which) {
+    case L_add: *out = x + y; break;
+    case L_sub: *out = x - y; break;
+    case L_mul: *out = x * y; break;
+    case L_div:
+    case L_rest: {
+        if (b == 0) {
+            return false;
+        }
+        int64_t rest = b == -1 ? 0 : a % b;
+        bool goes_down = rest != 0 && (rest ^ b) < 0;
+        *out = which == L_rest ? (uint64_t)(goes_down ? rest + b : rest) : b == -1 ? 0 - x : (uint64_t)(a / b - goes_down);
+        break;
+    }
+    case L_neg: *out = 0 - x; break;
+    case L_lt: *small = a < b; return true;
+    case L_le: *small = a <= b; return true;
+    case L_eq: *small = a == b; return true;
+    case L_ne: *small = a != b; return true;
+    case L_int: *out = (uint64_t)(int64_t)(int32_t)(uint32_t)x; break;
+    case L_toint: *small = (uint32_t)(a > INT32_MAX ? INT32_MAX : a < INT32_MIN ? INT32_MIN : (int32_t)a); return true;
+    case L_double: { double d; memcpy(&d, &x, 8); *out = (uint64_t)int64_of_double(d); break; }
+    case L_todouble: { double d = (double)a; memcpy(out, &d, 8); break; }
+    }
+    *small = (uint32_t)*out;
+    return true;
+}
 static const double tens[23] = {1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
 static int32_t whole(float x) { return x >= 2147483648.0f ? INT32_MAX : x <= -2147483648.0f ? INT32_MIN : x == x ? (int32_t)x : 0; }
 
@@ -822,6 +856,21 @@ int32_t vm_run(machine *m, int64_t most)
         case OP_byte: SET(I(a) < 0 ? 0 : I(a) > 255 ? 255 : I(a));
         case OP_wide: {
             const step *more = &m->steps[m->at + 1];
+            if (more->b >= L_add) {
+                uint64_t out = 0;
+                uint32_t small = 0;
+                if (!int64_step(more->b, (uint64_t)R(b) << 32 | R(a), (uint64_t)r[more->a] << 32 | R(c), &out, &small)) {
+                    wrong(m, 0, 0, 0);          /* divides by 0 */
+                    break;
+                }
+                bool is_small = more->b >= L_lt && more->b <= L_ne || more->b == L_toint;
+                r[it->d] = small;
+                if (!is_small) {
+                    r[more->d] = (uint32_t)(out >> 32);
+                }
+                m->at += 2;
+                break;
+            }
             double x = joined(R(a), R(b)), y = joined(R(c), r[more->a]), out = 0;
             uint32_t small = 0;
             bool is_wide = true;

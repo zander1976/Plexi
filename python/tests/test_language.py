@@ -3797,6 +3797,120 @@ def order(double a, double b) -> int {
         self.assertEqual(who_goes(understand(source)), ([("main", 4)], [("main", 3, "works with doubles, and a GPU of Apple has none")]))
 
 
+class Int64(unittest.TestCase):
+    """int64: a whole number of 64 bits, for places in files of more than 2 GB. What does not fit goes around, and / rounds down, as for an int"""
+    CODE = """
+layout spot {
+    int64 place
+    int   n
+}
+table far of int64 { 1, -2, 5000000000, -9223372036854775807 }
+memory {
+    ws = 4 int64
+    seen = 3 spot
+    biggest = int64
+}
+def put() {
+    biggest = 9223372036854775807
+    ws.1 = as_int64(3) * 3000000000
+    ws.2 = -ws.1 / 7
+    ws.3 = rest(ws.2, 1000)
+    seen.1 = spot(far.2 * 2, 9)
+    each seen as s at i { place = place + as_int64(i) }
+}
+def at(int i) -> int64 { return ws.i }
+def place(int i) -> int64 { return seen.i.place }
+def table(int i) -> int64 { return far.i }
+def around() -> int64 { return biggest + 1 }
+def small() -> int { return as_int(biggest) }
+def cut() -> int64 { return as_int64(-2.75) }
+def twice() -> double { return as_double(ws.1) * 2 }
+def back() -> int64 { return as_int64(as_double(123456789012.9)) }
+def order(int64 a, int64 b) -> int {
+    n = 0
+    when a < b { n = n + 1 }
+    when a <= b { n = n + 10 }
+    when a == b { n = n + 100 }
+    when a != b { n = n + 1000 }
+    when a > b { n = n + 10000 }
+    when a >= b { n = n + 100000 }
+    return n
+}
+"""
+    ANSWERS = [0, 9000000000, -1285714286, 714, 5000000000 * 2 + 1, -2, 5000000000, -9223372036854775807, -2 ** 63, 2147483647, -2, 123456789012]
+
+    def test_answers(self):
+        for packing in ("item", "field"):
+            result = run(self.CODE, 't_put(); printf("%lld %lld %lld %lld %lld %lld %lld %lld %lld %d %lld %lld %.17g %d %d %d", (long long)t_at(0), (long long)t_at(1),'
+                         ' (long long)t_at(2), (long long)t_at(3), (long long)t_place(1), (long long)t_table(1), (long long)t_table(2), (long long)t_table(3),'
+                         ' (long long)t_around(), t_small(), (long long)t_cut(), (long long)t_back(), t_twice(), t_order(1, 2), t_order(2, 2), t_order(3, 2));', packing)
+            self.assertEqual(result.stdout.split(), [str(n) for n in self.ANSWERS] + ["18000000000", "1011", "100110", "111000"])
+
+    def test_on_the_slow_machine(self):
+        """The machine of the middle language does the same. An int64 is two words there: low and high"""
+        import vm
+        from compiler import middle, understand
+        machine = vm.Machine(middle.lower(understand(self.CODE)), home="/dev/null")
+        machine.call("put")
+        number = lambda words: struct.unpack("<q", struct.pack("<ii", *words))[0]
+        words = lambda x: struct.unpack("<ii", struct.pack("<q", x))
+        found = [number(machine.call("at", i)) for i in range(4)] + [number(machine.call("place", 1))] + [number(machine.call("table", i)) for i in (1, 2, 3)]
+        found += [number(machine.call("around")), machine.call("small"), number(machine.call("cut")), number(machine.call("back"))]
+        self.assertEqual(found, self.ANSWERS)
+        self.assertEqual([machine.call("order", *words(a), *words(2)) for a in (1, 2, 3)], [1011, 100110, 111000])
+
+    def test_no_silent_mixing(self):
+        for code, wanted in {
+            "def f(int x) -> int64 { return as_int64(1) + x }": "'+' does not work on int64 and int",
+            "def f(int64 x) -> int { return x }": "expected int but this is int64",
+            "def f(int x) -> int64 { return x }": "expected int64 but this is int",
+            "def f() -> int64 { return sum(ws) }": "sum works on int, float, vec3 or vec4, not int64",
+            "memory { d = int64(5) }": "begins at 0 for now",
+            "def f() -> int64 { return 9223372036854775808 + ws.0 }": "does not fit in an int64",
+            "def f() -> int { return 3000000000 }": "3000000000 does not fit in an int",
+            "constant huge = 3000000000": "does not fit in an int",
+            "def f(text t) -> int64 { return as_int64(t) }": "as_int64",
+            "def f() -> int64 { return ws.0 / 0 }": "nothing can be divided by 0",
+            "def f(int64 x) -> float { return as_float(x) }": "expected int but this is int64",
+        }.items():
+            with self.subTest(code=code):
+                with self.assertRaises(CompileError) as error:
+                    compile_text(BASE.replace("PACKING", "item") + self.CODE + code, "t")
+                self.assertIn(wanted, str(error.exception))
+
+    def test_not_on_a_gpu(self):
+        from compiler import understand
+        from compiler.report import who_goes
+        source = "memory { ws = 64 int64, on gpu\n fs = 64 int, on gpu }\ndef f() { each ws as w { w = w * 2 } }\ndef g() { each fs as w { w = w * 2 } }"
+        self.assertEqual(who_goes(understand(source)), ([("main", 4)], [("main", 3, "works with an int64, and those stay on the cores for now")]))
+
+    def test_load_after_2_gb(self):
+        """load ... after an int64: a place behind 2 GB. The file is 2 GB of nothing, which takes no room on the disk"""
+        result = run("""memory { some = room for 8 int }
+            def go(int64 far) { load some from "/tmp/plexi_big" after far otherwise { add -1 to some } }
+            def first() -> int { return some.0 }""", """
+            FILE *f = fopen("/tmp/plexi_big", "wb"); fseeko(f, 2147483656LL, SEEK_SET); int32_t n[2] = {-5, 7}; fwrite(n, 4, 2, f); fclose(f);
+            t_go(2147483656LL); printf("%d %d ", t_some_count(), t_first());
+            t_go(4294967296LL); printf("%d %d", t_some_count(), t_first());
+            remove("/tmp/plexi_big");""", "item")
+        self.assertEqual(result.stdout, "2 -5 3 -5")
+
+    def test_in_a_file(self):
+        """read int64 from bytes at, and add it as int64: 8 bytes, the lowest first"""
+        result = run("""file layout head { int kind
+                int64 place }
+            memory { out = room for 100 byte }
+            def fill() {
+                add head(7, -1234567890123) as head to out
+                add as_int64(5000000000) as int64 to out
+            }
+            def go() -> int64 {
+                it = read head from out at 0
+                return it.place * 10 + read int64 from out at 12
+            }""", 't_fill(); printf("%lld", (long long)t_go());', "item")
+        self.assertEqual(result.stdout, str(-12345678901230 + 5000000000))
+
+
 class Units(unittest.TestCase):
     """100k, 4.7u, 30 cm, 100 km/h: a size on a number, and a unit after it. The units are only checked, and what runs is a plain number in SI"""
     CODE = """

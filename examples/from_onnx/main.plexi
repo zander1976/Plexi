@@ -355,16 +355,11 @@ def tsh_of(int v) {
     count k below vals.v.rank { add dim(v, k) to tsh }
 }
 
-// whole numbers of a double: toward 0, down and up
+// whole numbers of a double: toward 0, down and up. From 2^52 on a double is whole already
 def toward_zero_d(double x) -> double {
     out = x
-    big = as_double(1048576) * as_double(1048576) * as_double(4096)
-    when x < big and x > as_double(0) - big {
-        step = as_double(67108864)
-        h = as_double(as_int(x / step))
-        r = x - h * step
-        out = h * step + as_double(as_int(r))
-    }
+    big = as_double(4503599627370496)
+    when x < big and x > -big { out = as_double(as_int64(x)) }
     return out
 }
 
@@ -452,10 +447,11 @@ def varint_high(int at) -> int {
     return out
 }
 
+// an int64 of the file, in two halves, as a double: rounded once, as Python does it
 def as_whole(int low, int high) -> double {
-    out = as_double(high) * 4294967296.0 + as_double(low)
-    when low < 0 { out = out + 4294967296.0 }
-    return out
+    whole = as_int64(high) * 4294967296 + as_int64(low)
+    when low < 0 { whole = whole + 4294967296 }
+    return as_double(whole)
 }
 
 def varint_value(int at) -> double { return as_whole(varint_low(at), varint_high(at)) }
@@ -1068,7 +1064,7 @@ def is_word(int at, int long) -> bool {
         word_is(at, long, "true") or word_is(at, long, "false") or word_is(at, long, "int") or word_is(at, long, "float") or
         word_is(at, long, "bool") or word_is(at, long, "byte") or word_is(at, long, "short") or word_is(at, long, "ushort") or
         word_is(at, long, "text") or word_is(at, long, "vec3") or word_is(at, long, "vec4") or word_is(at, long, "mat4") or
-        word_is(at, long, "double") or word_is(at, long, "folded") or word_is(at, long, "numbers") or word_is(at, long, "page")
+        word_is(at, long, "double") or word_is(at, long, "int64") or word_is(at, long, "folded") or word_is(at, long, "numbers") or word_is(at, long, "page")
 }
 
 // the names of variables in the steps, so memory cannot have them

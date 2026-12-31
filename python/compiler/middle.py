@@ -35,6 +35,10 @@ STEPS = {
     "addd": ("rr", "rrrr"), "subd": ("rr", "rrrr"), "muld": ("rr", "rrrr"), "divd": ("rr", "rrrr"), "negd": ("rr", "rr"), "rootd": ("rr", "rr"),
     "ltd": ("r", "rrrr"), "led": ("r", "rrrr"), "eqd": ("r", "rrrr"), "ned": ("r", "rrrr"),
     "dfloat": ("rr", "r"), "dint": ("rr", "r"), "floatd": ("r", "rr"), "intd": ("r", "rr"), "decimal": ("rr", "rrr"),
+    # an int64 is two registers too, a whole number of 64 bits. divl and restl round down, as div and rest. lint: an int64 of an int, intl: the nearest int of one
+    "addl": ("rr", "rrrr"), "subl": ("rr", "rrrr"), "mull": ("rr", "rrrr"), "divl": ("rr", "rrrr"), "restl": ("rr", "rrrr"), "negl": ("rr", "rr"),
+    "ltl": ("r", "rrrr"), "lel": ("r", "rrrr"), "eql": ("r", "rrrr"), "nel": ("r", "rrrr"),
+    "lint": ("rr", "r"), "intl": ("r", "rr"), "ldouble": ("rr", "rr"), "doublel": ("rr", "rr"),
     "luck": ("r", "rr"), "float": ("r", "r"), "int": ("r", "r"), "byte": ("r", "r"),
     "get": ("r", "fr"), "put": ("", "frr"), "spill": ("", "frr"), "count": ("r", "m"), "setcount": ("", "mr"), "check": ("", "mr"),
     "append": ("", "m*"), "addtext": ("", "mrr"), "reset": ("", "m"), "copy": ("", "mm"), "mail": ("", "mm"), "samecount": ("", "mm"),
@@ -50,6 +54,7 @@ STEPS = {
 PURE = {"mov", "add", "sub", "mul", "addf", "subf", "mulf", "divf", "negf", "root", "lt", "le", "eq", "ne", "ltf", "lef", "eqf", "nef", "not", "and", "or",
         "both", "either", "differ", "shift", "choose", "luck", "float", "int", "byte", "get", "count", "words", "sametext"}
 BITS = {"with": "either", "both_bits": "both", "different_bits": "differ", "shifted": "shift"}
+LONG = {"as_int64": "lint", "double_as_int64": "ldouble", "int64_as_double": "doublel", "int64_divided": "divl", "int64_rest": "restl"}     # what gives an int64, or a double of one
 FLOAT = {"add": "addf", "sub": "subf", "mul": "mulf", "lt": "ltf", "le": "lef", "eq": "eqf", "ne": "nef"}
 
 
@@ -105,6 +110,13 @@ def flat_rows(rows):
             yield one
 
 
+def words_of_const(one):
+    """A number of a table as the registers it has: an int64 has two, low and high"""
+    if one.type == "int64":
+        return [str(v) for v in struct.unpack("<ii", struct.pack("<q", int(one.text)))]
+    return [{"true": "1", "false": "0"}.get(one.text, one.text)]
+
+
 def is_number(word):
     return re.fullmatch(r"-?(\d.*|inf|nan)", word) is not None
 
@@ -126,7 +138,7 @@ class Lowerer:
             self.memory(name, module.shown[name], module.owners[name], group.count or 1, group.packing, group.type, group.is_room, group.on_gpu,
                         {"true": "1", "false": "0"}.get(start.text, start.text) if start else "0", list(group.box or []))
             if group.rows:
-                self.program.memories[name].values = [{"true": "1", "false": "0"}.get(one.text, one.text) for one in flat_rows(group.rows)]
+                self.program.memories[name].values = [v for one in flat_rows(group.rows) for v in words_of_const(one)]
 
     def memory(self, name, shown, owner, room, packing, kind, is_room=False, on_gpu=False, start="0", box=()):
         fields = [(path, prim) for path, prim in self.flat(kind)]
@@ -136,7 +148,7 @@ class Lowerer:
         """[(path, number type)] of all numbers in a thing like this, in the order of memory."""
         if kind == "text":
             return [("start", "int"), ("count", "int")]
-        if kind == "double":
+        if kind in ("double", "int64"):
             return [("low", "int"), ("high", "int")]
         if kind not in self.module.layouts and kind not in matrix.LAYOUTS:
             return [("", kind)] if kind else []
@@ -760,6 +772,9 @@ class Lower:
         if node.type == "double":                                   # the 64 bits as two whole numbers
             low, high = struct.unpack("<ii", struct.pack("<d", float(node.text)))
             return [str(low), str(high)]
+        if node.type == "int64":
+            low, high = struct.unpack("<ii", struct.pack("<q", int(node.text)))
+            return [str(low), str(high)]
         return [{"true": "1", "false": "0"}.get(node.text, node.text)]
 
     def two(self, op, *args):
@@ -823,6 +838,10 @@ class Lower:
 
     def of_basic(self, node):
         args, name = [self.value(a) for a in node.args], node.name
+        if name in LONG:
+            return self.two(LONG[name], *[v for a in args for v in a])
+        if name == "int64_as_int":
+            return [self.one("intl", *args[0])]
         if name in ("luck", "root", "divided", "rest", "as_float", "as_int", "as_byte"):
             return [self.one({"divided": "div", "as_float": "float", "as_int": "int", "as_byte": "byte"}.get(name, name), *[a[0] for a in args])]
         if name == "as_double":
@@ -906,6 +925,8 @@ class Lower:
             return [self.one("mulf", v, "-1.0") for v in value]
         if node.type == "double":
             return self.two("negd", *value)
+        if node.type == "int64":
+            return self.two("negl", *value)
         return [self.one("negf", value[0]) if node.type == "float" else self.one("sub", "0", value[0])]
 
     def add_up(self, products):
@@ -940,6 +961,10 @@ class Lower:
             x, y = (left, right) if node.op not in (">", ">=") else (right, left)
             op = {"+": "addd", "-": "subd", "*": "muld", "/": "divd", "<": "ltd", ">": "ltd", "<=": "led", ">=": "led", "==": "eqd", "!=": "ned"}[node.op]
             return self.two(op, *x, *y) if op in ("addd", "subd", "muld", "divd") else [self.one(op, *x, *y)]
+        if a == "int64":
+            x, y = (left, right) if node.op not in (">", ">=") else (right, left)
+            op = {"+": "addl", "-": "subl", "*": "mull", "<": "ltl", ">": "ltl", "<=": "lel", ">=": "lel", "==": "eql", "!=": "nel"}[node.op]
+            return self.two(op, *x, *y) if op in ("addl", "subl", "mull") else [self.one(op, *x, *y)]
         is_float = "float" in (a, b)
         if is_float:
             left, right = (self.fit(v, [("", k)], [("", "float")]) for v, k in ((left, a), (right, b)))

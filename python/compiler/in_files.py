@@ -15,8 +15,8 @@ from .errors import CompileError
 from .lexer import lex, words_of
 from .parser import parse
 
-SIZES = {"byte": 1, "short": 2, "ushort": 2, "int": 4, "float": 4, "vec3": 12}
-MEANS = {"byte": "int", "short": "int", "ushort": "int", "int": "int", "float": "float", "vec3": "vec3"}        # what it is once it was read
+SIZES = {"byte": 1, "short": 2, "ushort": 2, "int": 4, "int64": 8, "float": 4, "vec3": 12}
+MEANS = {"byte": "int", "short": "int", "ushort": "int", "int": "int", "int64": "int64", "float": "float", "vec3": "vec3"}        # what it is once it was read
 
 
 def size_of(shape):
@@ -44,6 +44,8 @@ def together(kind, at):
         return f"rest({whole(2)} + 32768, 65536) - 32768"
     if kind == "vec3":
         return f"vec3({', '.join(together('float', at + k) for k in (0, 4, 8))})"
+    if kind == "int64":                         # two ushorts and an int, so nothing goes around on the way
+        return f"as_int64({together('ushort', at)}) + as_int64({together('ushort', at + 2)}) * 65536 + as_int64({together('int', at + 4)}) * 4294967296"
     return {"ushort": whole(2), "int": whole(4), "float": f"from_bits({whole(4)})"}[kind]
 
 
@@ -82,6 +84,9 @@ def writer(shape, group, is_plain):
         elif kind == "vec3":
             for axis in "xyz":
                 put("float", f"{value}.{axis}")
+        elif kind == "int64":                   # divided rounds down, so the rest is from 0 to 255, also below 0
+            for k in range(8):
+                lines.append(f"add as_byte(as_int(rest({value} / {256 ** k}, 256))) to {group}")
         else:
             for k in range(SIZES[kind]):
                 whole = f"as_bits({value})" if kind == "float" else value

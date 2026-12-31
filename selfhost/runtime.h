@@ -64,6 +64,24 @@ static inline int64_t do_decimal(int32_t a, int32_t b, int32_t k)
     static const double tens[23] = {1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
     return W(((double)a * 1e9 + (double)b) / tens[k < 0 ? 0 : k > 22 ? 22 : k]);
 }
+/* An int64 is two registers as well: low and high. What does not fit goes around, and divided rounds down, as for an int */
+static inline int64_t L(int32_t low, int32_t high) { return (int64_t)((uint64_t)(uint32_t)high << 32 | (uint32_t)low); }
+static inline int64_t do_addl(int32_t a, int32_t b, int32_t c, int32_t d) { return (int64_t)((uint64_t)L(a, b) + (uint64_t)L(c, d)); }
+static inline int64_t do_subl(int32_t a, int32_t b, int32_t c, int32_t d) { return (int64_t)((uint64_t)L(a, b) - (uint64_t)L(c, d)); }
+static inline int64_t do_mull(int32_t a, int32_t b, int32_t c, int32_t d) { return (int64_t)((uint64_t)L(a, b) * (uint64_t)L(c, d)); }
+static inline int64_t do_negl(int32_t a, int32_t b) { return (int64_t)(0u - (uint64_t)L(a, b)); }
+static inline int32_t do_ltl(int32_t a, int32_t b, int32_t c, int32_t d) { return L(a, b) < L(c, d); }
+static inline int32_t do_lel(int32_t a, int32_t b, int32_t c, int32_t d) { return L(a, b) <= L(c, d); }
+static inline int32_t do_eql(int32_t a, int32_t b, int32_t c, int32_t d) { return L(a, b) == L(c, d); }
+static inline int32_t do_nel(int32_t a, int32_t b, int32_t c, int32_t d) { return L(a, b) != L(c, d); }
+static inline int64_t do_lint(int32_t a) { return a; }
+static inline int32_t do_intl(int32_t a, int32_t b) { int64_t x = L(a, b); return x > INT32_MAX ? INT32_MAX : x < INT32_MIN ? INT32_MIN : (int32_t)x; }
+static inline int64_t do_doublel(int32_t a, int32_t b) { return W((double)L(a, b)); }
+static inline int64_t do_ldouble(int32_t a, int32_t b)
+{
+    double x = D(a, b);
+    return x >= 9223372036854775808.0 ? INT64_MAX : x <= -9223372036854775808.0 ? INT64_MIN : x == x ? (int64_t)x : 0;
+}
 static inline int32_t do_byte(int32_t a) { return a < 0 ? 0 : a > 255 ? 255 : a; }
 
 static inline int32_t do_int(int32_t a)
@@ -129,6 +147,29 @@ static inline int32_t do_div(int32_t a, int32_t b, int line)
         return do_sub(0, a);
     }
     int32_t rest = a % b;
+    return a / b - (rest != 0 && (rest ^ b) < 0);
+}
+
+static inline int64_t do_restl(int32_t a0, int32_t a1, int32_t b0, int32_t b1, int line)
+{
+    int64_t a = L(a0, a1), b = L(b0, b1);
+    if (b == 0) {
+        by_zero(line);
+    }
+    int64_t rest = b == -1 ? 0 : a % b;
+    return rest != 0 && (rest ^ b) < 0 ? rest + b : rest;
+}
+
+static inline int64_t do_divl(int32_t a0, int32_t a1, int32_t b0, int32_t b1, int line)
+{
+    int64_t a = L(a0, a1), b = L(b0, b1);
+    if (b == 0) {
+        by_zero(line);
+    }
+    if (b == -1) {
+        return (int64_t)(0u - (uint64_t)a);
+    }
+    int64_t rest = a % b;
     return a / b - (rest != 0 && (rest ^ b) < 0);
 }
 
@@ -304,7 +345,7 @@ static int32_t load(uint8_t *memory, int32_t *count, int32_t room, int is_room)
 }
 
 /* load numbers from "model" after 8: the bytes behind the first 8, as they are. As many as there are, or as fit. */
-static int32_t load_after(int32_t after, int32_t each, uint8_t *memory, int32_t *count, int32_t room, int is_room)
+static int32_t load_after(int64_t after, int32_t each, uint8_t *memory, int32_t *count, int32_t room, int is_room)
 {
     name_size_ = 0;
     FILE *file = fopen(name_, "rb");

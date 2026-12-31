@@ -131,7 +131,7 @@ MAYBE static uint8_t *load_(const piece_ *pieces, int count, const char *shape, 
 
 /* load numbers from "model" after 8: the bytes behind the first 8 go straight into memory, as they are. As many as there are, or as fit.
  * Nothing changes if there is no such file, or if it is not that long. */
-MAYBE static bool load_after_(const piece_ *pieces, int count, int32_t after, void *into, size_t each, int32_t most, bool is_room, int32_t *found)
+MAYBE static bool load_after_(const piece_ *pieces, int count, int64_t after, void *into, size_t each, int32_t most, bool is_room, int32_t *found)
 {
     char name[LONGEST_NAME_];
     FILE *file = file_name_(name, pieces, count) ? fopen(name, "rb") : NULL;

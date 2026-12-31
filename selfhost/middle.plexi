@@ -313,7 +313,18 @@ def is_double_step(int o) -> bool {
         is_word(o, "dfloat") or is_word(o, "dint") or is_word(o, "decimal")
 }
 
+// An int64 is two registers too, low and high. These give one back
+def is_int64_step(int o) -> bool {
+    return is_word(o, "addl") or is_word(o, "subl") or is_word(o, "mull") or is_word(o, "divl") or is_word(o, "restl") or is_word(o, "negl") or
+        is_word(o, "lint") or is_word(o, "ldouble") or is_word(o, "doublel")
+}
+
 // And these look at one or two of them, and give one register back
+def looks_at_int64(int o) -> bool {
+    return is_word(o, "ltl") or is_word(o, "lel") or is_word(o, "eql") or is_word(o, "nel") or is_word(o, "intl")
+}
+
+// And these look at one or two doubles, and give one register back
 def looks_at_double(int o) -> bool {
     return is_word(o, "ltd") or is_word(o, "led") or is_word(o, "eqd") or is_word(o, "ned") or is_word(o, "floatd") or is_word(o, "intd")
 }

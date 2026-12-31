@@ -149,7 +149,8 @@ def words_of(value, kind):
     return short if to_float(short.encode(), None) == value or value != value else f"{value:.9g}"
 
 
-WIDE = ["addd", "subd", "muld", "divd", "negd", "rootd", "ltd", "led", "eqd", "ned", "dfloat", "dint", "floatd", "intd", "decimal"]       # doubles, in this order in vm.c
+WIDE = ["addd", "subd", "muld", "divd", "negd", "rootd", "ltd", "led", "eqd", "ned", "dfloat", "dint", "floatd", "intd", "decimal",       # doubles, in this order in vm.c
+        "addl", "subl", "mull", "divl", "restl", "negl", "ltl", "lel", "eql", "nel", "lint", "intl", "ldouble", "doublel"]                  # and int64s
 
 
 class Wrong(Exception):
@@ -312,6 +313,8 @@ class Machine:
                     add(op, 0, self.memory(args[0]), reg(args[1]), reg(args[2]))
                 elif op in ("load", "save"):
                     add(op, to[0], self.memory(args[0]), reg(args[1]) if args[1:] else 0, len(args) - 1)
+                    if len(args) > 2:                               # after an int64: its high half
+                        add("more", 0, reg(args[2]))
                 elif op == "broken":
                     add(op, 0, self.string(args[1]), self.back[f.name] if args[0] == "expects" else 0)
                 elif op in ("stop", "cannot"):
@@ -450,25 +453,34 @@ class Machine:
             self.m.told_count, self.m.status = 0, RUNNING
             self.m.at += 1
             return
-        found = file.read_bytes() if name and file.is_file() else None if name else self.arguments
-        if is_after and found is not None:              # as many as there are, or as fit
+        if is_after and (file.is_file() if name else True):     # as many as there are, or as fit. Only that part is read, so a file can be bigger than memory
             after = number(self.current()[after], "int")
+            if is_after == 2:                           # an int64: the high half is in the next step
+                after = (after & 0xffffffff) + number(self.current()[self.steps[self.m.at + 1][2]], "int") * 2 ** 32
             each = 1 if next(m for i, _, m in self.memories.values() if i == index).fields[0][1] == "byte" else 4
-            many = min(memory.room, (len(found) - after) // each) if 0 <= after <= len(found) else -1
+            size = file.stat().st_size if name else len(self.arguments)
+            many = min(memory.room, (size - after) // each) if 0 <= after <= size else -1
             if many >= 0:
-                c.memmove(self.m.data + memory.at, found[after:after + many * each], many * each)
+                if name:
+                    with file.open("rb") as opened:
+                        opened.seek(after)
+                        found = opened.read(many * each)
+                else:
+                    found = self.arguments[after:after + many * each]
+                c.memmove(self.m.data + memory.at, found, many * each)
                 memory.count = many if memory.is_room else memory.count
             self.current()[to] = many >= 0
             self.m.told_count, self.m.status = 0, RUNNING
-            self.m.at += 1
+            self.m.at += 1 + (is_after == 2)
             return
+        found = file.read_bytes() if name and file.is_file() else None if name else self.arguments
         good = found is not None and (len(found) <= memory.room if memory.is_room else len(found) == memory.room)
         if good:
             c.memmove(self.m.data + memory.at, found, len(found))
             memory.count = len(found)
         self.current()[to] = good
         self.m.told_count, self.m.status = 0, RUNNING
-        self.m.at += 1
+        self.m.at += 1 + (is_after == 2)
 
     def call(self, name, *args):
         self.begin(name, *args)
@@ -500,7 +512,7 @@ class Machine:
             return f"{where}: {shown[a]}.{b} does not exist, {shown[a]} has {e} items"
         if op in ("append", "mail", "addtext"):
             return f"{'delivering messages' if op == 'mail' else where}: {shown[a]} is full, it has room for {b}"
-        if op in ("div", "rest"):
+        if op in ("div", "rest", "wide"):                  # wide: divl or restl
             return f"{where}: this divides by 0"
         if op == "samecount":
             counts = [self.c_memories[i].count for i in (a, b)]

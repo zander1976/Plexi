@@ -16,6 +16,7 @@ constant type_vec3  = 10        // the first layouts, and everybody has them
 constant type_vec4  = 11
 constant type_mat4  = 12
 constant type_double = 13       // a number with twice the digits: two ints, low and high, that only the steps for doubles look at
+constant type_int64 = 14        // a whole number of 64 bits: two ints, low and high, as well
 constant first_shape = 10
 
 // How a function runs
@@ -663,7 +664,7 @@ def takes_memory_at(int t, int first) -> bool {
 def is_given_name(int t) -> bool {
     return (is_token(t, "count") or is_token(t, "sum") or is_token(t, "part") or is_token(t, "root") or is_token(t, "luck") or is_token(t, "rest") or
             is_token(t, "bit") or is_token(t, "as_int") or is_token(t, "as_float") or is_token(t, "as_byte") or is_token(t, "as_bits") or is_token(t, "from_bits") or
-            is_token(t, "shifted") or is_token(t, "both_bits") or is_token(t, "different_bits") or is_token(t, "as_double"))
+            is_token(t, "shifted") or is_token(t, "both_bits") or is_token(t, "different_bits") or is_token(t, "as_double") or is_token(t, "as_int64"))
 }
 
 // From a { to just behind its }
@@ -950,6 +951,7 @@ def given_here() -> int {
     when is_here("both_bits") { found = 11 }
     when is_here("different_bits") { found = 12 }
     when is_here("as_double") { found = 13 }
+    when is_here("as_int64") { found = 14 }
     return found
 }
 
@@ -1031,7 +1033,8 @@ def say_value(int v, int k) {
             say_field(values.v.type, k)
         }
     }
-    when form == in_source {
+    when form == in_source and values.v.type == type_int64 { say_number(int64_half(values.v.n1, values.v.n2, values.v.n3 == 1, k)) }      // low, then high
+    when form == in_source and values.v.type != type_int64 {
         when values.v.n3 == 1 { say("-") }
         say_part(values.v.n1, values.v.n2)
         when values.v.n4 == 1 { say(".0") }
@@ -1069,6 +1072,8 @@ def fit(int v, int wanted) {
     }
     when wanted == type_double and values.v.form == in_source and (values.v.type == type_int or values.v.type == type_float) { fit_double(v) }
     when wanted == type_double and values.v.form == as_number and values.v.type == type_int { double_in_place(v, "dint") }
+    when wanted == type_int64 and values.v.form == in_source and values.v.type == type_int { values.v.type = type_int64 }       // 5 next to an int64 is one too
+    when wanted == type_int64 and values.v.form == as_number and values.v.type == type_int { double_in_place(v, "lint") }
     when values.v.form == as_words and wanted == type_text {
         begin_step(2)
         say("words ")
@@ -1115,13 +1120,15 @@ def fit_double(int v) {
     when is_minus { double_in_place(v, "negd") }
 }
 
-// Value v, wherever it is, becomes the double that this step makes of it
+// Value v, wherever it is, becomes the double that this step makes of it. Or the int64, with lint
 def double_in_place(int v, text op) {
     begin_step(2)
     say(op)
     say_all(v)
     end_row()
-    values.v = value(in_steps, my.steps + 1, 0, 0, 0, type_double)
+    made = type_double
+    when op == "lint" { made = type_int64 }
+    values.v = value(in_steps, my.steps + 1, 0, 0, 0, made)
     my.steps = my.steps + 2
 }
 
@@ -1369,6 +1376,9 @@ def do_plain_sign(int sign) {
     when values.b.type == type_float and values.a.type == type_int { fit(a, type_float) }
     when values.a.type == type_double and (values.b.form == in_source or values.b.form == as_number) { fit(b, type_double) }        // 0.1 next to a double is one too
     when values.b.type == type_double and (values.a.form == in_source or values.a.form == as_number) { fit(a, type_double) }
+    when sign == 4 and values.a.type == type_int64 { when is_nothing(b) { wrong("nothing can be divided by 0") } }
+    when values.a.type == type_int64 and values.b.type == type_int and (values.b.form == in_source or values.b.form == as_number) { fit(b, type_int64) }
+    when values.b.type == type_int64 and values.a.type == type_int and (values.a.form == in_source or values.a.form == as_number) { fit(a, type_int64) }
     when values.a.type == type_byte and values.b.type == type_int and fits_byte(b) { fit(b, type_byte) }
     when values.b.type == type_byte and values.a.type == type_int and fits_byte(a) { fit(a, type_byte) }
     type = values.a.type
@@ -1409,6 +1419,18 @@ def do_plain_sign(int sign) {
             when sign == 8 { two_doubles("led", 1, type_bool, true) }
             when sign == 9 { two_doubles("eqd", 1, type_bool, false) }
             when sign == 10 { two_doubles("ned", 1, type_bool, false) }
+        }
+        when type == type_int64 {                   // two registers as well, and / rounds down as for an int
+            when sign == 1 { two_doubles("addl", 2, type, false) }
+            when sign == 2 { two_doubles("subl", 2, type, false) }
+            when sign == 3 { two_doubles("mull", 2, type, false) }
+            when sign == 4 { two_doubles("divl", 2, type, false) }
+            when sign == 5 { two_doubles("ltl", 1, type_bool, false) }
+            when sign == 6 { two_doubles("lel", 1, type_bool, false) }
+            when sign == 7 { two_doubles("ltl", 1, type_bool, true) }
+            when sign == 8 { two_doubles("lel", 1, type_bool, true) }
+            when sign == 9 { two_doubles("eql", 1, type_bool, false) }
+            when sign == 10 { two_doubles("nel", 1, type_bool, false) }
         }
         when type == type_int or sign >= 5 and type < type_text {
             when sign == 1 { two_to_one("add", type, false) }
@@ -1584,6 +1606,7 @@ def finish_value() {
             when values.v.form == in_source { values.v.n3 = 1 - values.v.n3 }
             when values.v.type == type_float { one_to_one("negf", type_float) }
             when values.v.type == type_double { wide_step("negd", 1, 2, type_double) }
+            when values.v.type == type_int64 { wide_step("negl", 1, 2, type_int64) }
             when is_vector(v) {
                 type = values.v.type
                 first = my.steps + 1
@@ -2164,7 +2187,7 @@ def is_empty_one() -> bool {
     t = my.at
     start = tokens.t.start
     length = tokens.t.length
-    return can_be_name() and type_here() >= first_shape and type_here() != type_double and (not is_next(".") or is_token(my.at + 3, "(")) and local_at(start, length) < 0 and group_at(start, length) < 0 and
+    return can_be_name() and type_here() >= first_shape and type_here() != type_double and type_here() != type_int64 and (not is_next(".") or is_token(my.at + 3, "(")) and local_at(start, length) < 0 and group_at(start, length) < 0 and
            constant_at(start, length) < 0 and not is_field_of_item(start, length)
 }
 
@@ -2202,7 +2225,10 @@ def take_value() {
         when kind_here() == kind_int or kind_here() == kind_float {
             type = type_int
             when kind_here() == kind_float { type = type_float }
-            when type == type_int { when is_too_big(t) { wrong("this does not fit in an int") } }
+            when type == type_int and is_too_big(t) {             // a whole number that is too big for an int is an int64
+                when is_too_big_64(t) { wrong("this does not fit in an int64") }
+                type = type_int64
+            }
             push(in_source, tokens.t.start, tokens.t.length, 0, 0, type)
             forward()
             got_value()
@@ -2272,7 +2298,7 @@ def take_value() {
             }
             t = my.at
             made = type_here()
-            when made == type_double { made = type_none }               // as_double(x) makes one
+            when made == type_double or made == type_int64 { made = type_none }       // as_double(x) and as_int64(x) make one
             called = function_in(file, tokens.t.start, tokens.t.length)
             when called < 0 and file == my.file and is_maths_name() {        // with use maths, sin(x) is maths.sin(x)
                 file = maths_file()
@@ -2474,11 +2500,34 @@ def row_now() {
 
 def do_given(int given) {
     v = my.values - 1
+    before = v - 1                              // of rest(a, b), a. Not there if it has one value
+    when before < 0 { before = 0 }
     type = values.v.type
     choose {
         when type == type_double and given == 3 { wide_step("rootd", 1, 2, type_double) }
         when type == type_double and given == 4 { wide_step("floatd", 1, 1, type_float) }
         when type == type_double and given == 5 { wide_step("intd", 1, 1, type_int) }
+        when type == type_int64 and given == 5 { wide_step("intl", 1, 1, type_int) }         // the nearest int there is
+        when type == type_int64 and given == 13 { wide_step("doublel", 1, 2, type_double) }
+        when given == 14 {                      // as_int64(x): a whole number of 64 bits. Of a float or a double it is cut toward 0
+            choose {
+                when type == type_int64 { }
+                when values.v.form == in_source and type == type_int { fit(v, type_int64) }
+                when type == type_int { wide_step("lint", 1, 2, type_int64) }
+                when type == type_double { wide_step("ldouble", 1, 2, type_int64) }
+                when type == type_float {
+                    wide_step("dfloat", 1, 2, type_double)
+                    wide_step("ldouble", 1, 2, type_int64)
+                }
+                otherwise { wrong("as_int64 wants one int, int64, float or double") }
+            }
+        }
+        when given == 1 and (type == type_int64 or values.before.type == type_int64) {
+            fit(before, type_int64)
+            fit(v, type_int64)
+            when is_nothing(v) { wrong("nothing can be divided by 0") }
+            two_doubles("restl", 2, type_int64, false)
+        }
         when type == type_int and given == 5 { one_to_one("mov", type_int) }           // as_int of an int is itself, so a program may not know which it has
         when type == type_float and given == 4 { one_to_one("mov", type_float) }
         when given == 13 {                      // as_double(x): the same number, with room for twice the digits
@@ -2486,7 +2535,7 @@ def do_given(int given) {
                 when values.v.form == in_source { fit(v, type_double) }
                 when type == type_int { wide_step("dint", 1, 2, type_double) }
                 when type == type_float { wide_step("dfloat", 1, 2, type_double) }
-                otherwise { wrong("as_double wants one int or one float") }
+                otherwise { wrong("as_double wants one int, float or int64") }
             }
         }
         when given == 9 {                       // below 0 there is none, and a shift of 0 stays 0
@@ -2653,7 +2702,7 @@ def that_fits(int f, int base) -> int {
             count k below many {
                 p = one.first + k
                 v = base + k
-                is_number = values.v.form == in_source and (values.v.type == type_int and (params.p.type == type_float or params.p.type == type_double) or
+                is_number = values.v.form == in_source and (values.v.type == type_int and (params.p.type == type_float or params.p.type == type_double or params.p.type == type_int64) or
                     values.v.type == type_float and params.p.type == type_double)          // 2 could be a float or a double, and 2.5 a double
                 when params.p.type != values.v.type { exact = false }
                 when params.p.type != values.v.type and not is_number { good = false }
@@ -5082,7 +5131,7 @@ def begin_file(bool is_load) {
     when has_after {
         forward()
         expression()
-        fit(0, type_int)
+        when values.0.type != type_int64 { fit(0, type_int) }      // an int64 for a place behind 2 GB
         is_bytes = g >= 0
         when is_bytes { is_bytes = groups.g.type == type_byte or groups.g.type == type_int or groups.g.type == type_float }
         when not is_bytes { wrong("only bytes, ints or floats can be loaded with after, because they come as they are in the file") }
@@ -6194,6 +6243,15 @@ def make_vec3() {
     add named_type(start + 6, 3, type_int) to numbers
     add named_type(start + 9, 4, type_int) to numbers
     add shape(start, 6, first, 2, first_number, 2, true, -1) to shapes
+    first = count(fields)
+    first_number = count(numbers)
+    start = count(source)
+    add "int64lowhigh" to source
+    add named_type(start + 5, 3, type_int) to fields
+    add named_type(start + 8, 4, type_int) to fields
+    add named_type(start + 5, 3, type_int) to numbers
+    add named_type(start + 8, 4, type_int) to numbers
+    add shape(start, 5, first, 2, first_number, 2, true, -1) to shapes
 }
 
 // right is a vec3, and right_w is the fourth number, that only a lens needs
@@ -6263,7 +6321,7 @@ def is_size_here() -> bool {
     t = my.at
     after = my.at + 1
     found = kind_here() == kind_int
-    is_type_word = is_here("float") or is_here("int") or is_here("double") or is_here("vec3") or is_here("vec4") or is_here("mat4")
+    is_type_word = is_here("float") or is_here("int") or is_here("double") or is_here("int64") or is_here("vec3") or is_here("vec4") or is_here("mat4")
     is_type_word = is_type_word or is_here("byte") or is_here("short") or is_here("ushort") or is_here("bool") or is_here("text")
     when tokens.t.kind == kind_name and after < count(tokens) and not is_type_word {     // x = float m is a float in metres, not a count of float
         when tokens.after.kind == kind_symbol { found = is_next("*") or is_next("+") or is_next("-") or is_next(".") }
@@ -6390,6 +6448,7 @@ def read_group() {
     begin_word = my.at + 1
     when is_here("(") and type == type_bool and not is_token(begin_word, "true") and not is_token(begin_word, "false") { wrong("a bool begins with true or false") }
     when is_here("(") and type == type_double { wrong("a double in memory begins at 0 for now, so give it its number in a function") }
+    when is_here("(") and type == type_int64 { wrong("an int64 in memory begins at 0 for now, so give it its number in a function") }
     begins_true = false
     minus = false
     when is_here("(") {
@@ -6508,7 +6567,7 @@ def read_table(bool only_names) {
     expect("of")
     type = type_here()
     choose {
-        when only_names { when type == type_none or type > type_mat4 { type = type_mat4 + 1 } }        // the layout can come later
+        when only_names { when type == type_none or type > type_mat4 and type != type_int64 { type = type_mat4 + 1 } }        // the layout can come later
         otherwise {
             when type == type_none or type == type_text { wrong("nobody knows this type") }
             when type == type_double { wrong("a table of doubles is not built yet here") }
@@ -6552,21 +6611,21 @@ def read_table(bool only_names) {
                 otherwise {
                     kind = field_type(type, k)
                     choose {
-                        when kind >= first_shape { say_fixed_layout(kind) }
+                        when kind >= first_shape and kind != type_int64 { say_fixed_layout(kind) }
                         otherwise { say_fixed(kind) }
                     }
                 }
             }
             when is_words { items = items + tokens.v.length }
-            when type <= type_mat4 and not is_words { items = items + 1 }
+            when (type <= type_mat4 or type == type_int64) and not is_words { items = items + 1 }
             k = k + 1
             more = is_here(",")
             when more { forward() }
         }
-        when type > type_mat4 { items = items + 1 }
+        when type > type_mat4 and type != type_int64 { items = items + 1 }
         when not only_names {
             end_row()
-            when type > type_mat4 { when k != fields_of(type) { wrong("this layout has another number of fields") } }
+            when type > type_mat4 and type != type_int64 { when k != fields_of(type) { wrong("this layout has another number of fields") } }
         }
         when not is_here("}") and kind_here() != kind_newline { wrong("a row of a table is values with a , between them") }
         skip_lines()
@@ -6620,7 +6679,7 @@ def say_fixed_layout(int type) {
                     kind = fields.f.type
                     add half_made(now_at.type, now_at.k + 1) to halves
                     choose {
-                        when kind >= first_shape { begin_half(kind) }
+                        when kind >= first_shape and kind != type_int64 { begin_half(kind) }
                         otherwise { say_fixed(kind) }
                     }
                 }
@@ -6629,8 +6688,22 @@ def say_fixed_layout(int type) {
     }
 }
 
+// An int64 in a table: one number, maybe with a - in front, as its two registers
+def say_fixed_int64() {
+    is_minus = is_here("-")
+    when is_minus { forward() }
+    t = my.at
+    when kind_here() != kind_int { wrong("this is not a whole number") }
+    when is_too_big_64(t) { wrong("this does not fit in an int64") }
+    count k below 2 {
+        say(" ")
+        say_number(int64_half(tokens.t.start, tokens.t.length, is_minus, k))
+    }
+    forward()
+}
+
 def field_type(int type, int k) -> int {
-    when type > type_mat4 {
+    when type > type_mat4 and type != type_int64 {
         i = type - first_shape
         f = shapes.i.first + k
         type = type_none
@@ -6689,6 +6762,7 @@ def say_fixed(int type) {
             forward()
         }
         when type == type_float { say_fixed_float() }
+        when type == type_int64 { say_fixed_int64() }
         when type == type_int or type == type_byte {
             fixed_int()
             repeat until not (is_here("with") or is_here("without")) {

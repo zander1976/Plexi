@@ -1,0 +1,36 @@
+// Numbers with a side: complex numbers, x + y i, where i times i is -1. For waves, the FFT and anything that turns.
+// A complex is an arrow: x forward and y to the side. Times turns one arrow by the angle of the other, and makes it as much longer.
+//
+//     use complex
+//     a = complex(1, 2)                  x forward, y to the side. Others say: the real and the imaginary part
+//     c = a.plus(b)                      also minus, times, over, and scaled(a, 2.5)
+//     a.mirrored()                       x - y i. Others say: the conjugate
+//     a.size()                           how long the arrow is, a.size2() the same squared. Others say: abs
+//     a.angle()                          which way it points, from -pi to pi
+//     complex.turned(t)                  an arrow of size 1 at angle t: cos t + i sin t, e to the i t
+//
+// It is ordinary Plexi on two floats, so it gives the same bits everywhere: the cores, the GPU, the slow machines and WebAssembly.
+// A double version, or one that is part of the language with + and *, is not there yet.
+
+use maths
+
+layout complex {
+    float x                                 // forward: the real part
+    float y                                 // to the side: the imaginary part
+}
+
+def plus(complex a, complex b) -> complex { return complex(a.x + b.x, a.y + b.y) }
+def minus(complex a, complex b) -> complex { return complex(a.x - b.x, a.y - b.y) }
+def times(complex a, complex b) -> complex { return complex(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x) }
+def scaled(complex a, float k) -> complex { return complex(a.x * k, a.y * k) }
+def mirrored(complex a) -> complex { return complex(a.x, -a.y) }
+def size2(complex a) -> float { return a.x * a.x + a.y * a.y }
+def size(complex a) -> float { return root(a.x * a.x + a.y * a.y) }
+def angle(complex a) -> float { return maths.atan2(a.y, a.x) }
+def turned(float t) -> complex { return complex(maths.cos(t), maths.sin(t)) }
+
+// a / b: a times b mirrored, divided by b.size2(). Over 0 it is not a number
+def over(complex a, complex b) -> complex {
+    d = b.x * b.x + b.y * b.y
+    return complex((a.x * b.x + a.y * b.y) / d, (a.y * b.x - a.x * b.y) / d)
+}

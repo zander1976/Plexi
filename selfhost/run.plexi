@@ -133,6 +133,8 @@ constant do_spill = 57
 constant do_inside_kind = 58
 constant do_no_doubles = 59         // a step with doubles: it stops only when it comes, so a program with doubles it never uses runs
 constant do_stop_with = 60
+constant do_int64 = 61              // a step for an int64: two registers each. The next step says which one, and where the high half goes
+constant do_int64_more = 62
 
 
 // Reading the program
@@ -409,6 +411,41 @@ def plain_op(int o) -> int {
     return out_of
 }
 
+memory { found_registers = room for 4 int }
+
+// addl %1 %2 %3 %4: the numbers of an int64 step, which one it is, and where the high half goes
+def int64_op(int o) -> int {
+    which = 0
+    when is_word(o, "subl") { which = 1 }
+    when is_word(o, "mull") { which = 2 }
+    when is_word(o, "divl") { which = 3 }
+    when is_word(o, "restl") { which = 4 }
+    when is_word(o, "negl") { which = 5 }
+    when is_word(o, "ltl") { which = 6 }
+    when is_word(o, "lel") { which = 7 }
+    when is_word(o, "eql") { which = 8 }
+    when is_word(o, "nel") { which = 9 }
+    when is_word(o, "lint") { which = 10 }
+    when is_word(o, "intl") { which = 11 }
+    return which
+}
+
+def read_int64_step(int o, int to) {
+    count k below 4 { add 0 to found_registers }
+    count k below count(words) - o - 1 {
+        find_register(o + 1 + k)
+        found_registers.k = vm.found
+    }
+    high = 0
+    when now.equals > 1 {
+        find_register(1)
+        high = vm.found
+    }
+    write_op(do_int64, to, found_registers.0, found_registers.1, found_registers.2, found_registers.3, 1)
+    write_op(do_int64_more, high, int64_op(o), 0, 0, 0, 0)
+    clear found_registers
+}
+
 def label_of(int w) -> int { return digits_at(words.w.start, words.w.length) }
 
 // What is in quotes goes to bytes. Then the number of the first letter and how many there are, in two registers
@@ -568,7 +605,12 @@ def read_step(int f) {
                 b = vm.found
                 is_after = 1
             }
-            write_op(do_load, to, m, b, is_after, 0, 1)
+            when count(words) > o + 3 {                 // an int64: the high half too
+                find_register(o + 3)
+                d = vm.found
+                is_after = 2
+            }
+            write_op(do_load, to, m, b, is_after, d, 1)
         }
         when is_word(o, "save") { write_op(do_save, to, m, 0, 0, 0, 1) }
         when is_word(o, "stopwith") { write_op(do_stop_with, 0, m, 0, 0, 0, 1) }
@@ -583,7 +625,8 @@ def read_step(int f) {
             w = o + 1
             write_op(do_stop, 0, words.w.start + 1, words.w.length - 2, 0, 0, 1)
         }
-        when is_double_step(o) or looks_at_double(o) { write_op(do_no_doubles, 0, 0, 0, 0, 0, 1) }
+        when is_double_step(o) or looks_at_double(o) or is_word(o, "ldouble") or is_word(o, "doublel") { write_op(do_no_doubles, 0, 0, 0, 0, 0, 1) }
+        when is_int64_step(o) or looks_at_int64(o) { read_int64_step(o, to) }
         otherwise {
             say("run.plexi does not know the step in line ")
             say_number(vm.text_line)
@@ -786,6 +829,56 @@ def goes_outside(int m, int start, int length, int line) {
     say(" bytes")
 }
 
+// Two registers as one int64, and back
+def joined(int low, int high) -> int64 {
+    both = as_int64(high) * 4294967296 + as_int64(low)
+    when low < 0 { both = both + 4294967296 }
+    return both
+}
+def high_of(int64 x) -> int { return as_int(x / 4294967296) }
+def low_of(int64 x) -> int {
+    left = x - as_int64(high_of(x)) * 4294967296             // from 0 to 2^32 - 1
+    when left > 2147483647 { left = left - 4294967296 }
+    return as_int(left)
+}
+
+// What do_int64 does, the same as host/vm.c. Then it goes on behind the step that helps it
+def int64_step(int s) {
+    one = steps.s
+    more = s + 1
+    which = steps.more.a
+    high = steps.more.to
+    a = one.a
+    b = one.b
+    c = one.c
+    d = one.d
+    to = one.to
+    x = joined(registers.a, registers.b)
+    y = joined(registers.c, registers.d)
+    answer = as_int64(0)
+    is_small = which >= 6 and which <= 9 or which == 11
+    choose {
+        when which == 0 { answer = x + y }
+        when which == 1 { answer = x - y }
+        when which == 2 { answer = x * y }
+        when (which == 3 or which == 4) and y == 0 { by_zero(one.line) }
+        when which == 3 { answer = x / y }
+        when which == 4 { answer = rest(x, y) }
+        when which == 5 { answer = -x }
+        when which == 6 { put_yes(to, x < y) }
+        when which == 7 { put_yes(to, x <= y) }
+        when which == 8 { put_yes(to, x == y) }
+        when which == 9 { put_yes(to, x != y) }
+        when which == 10 { answer = as_int64(registers.a) }
+        otherwise { registers.to = as_int(x) }
+    }
+    when not is_small {
+        registers.to = low_of(answer)
+        registers.high = high_of(answer)
+    }
+    vm.at = s + 2
+}
+
 def by_zero(int line) {
     begin_wrong(line)
     say("this divides by 0")
@@ -814,7 +907,7 @@ def load_it(int m, int to) {
 }
 
 // The same, but it comes as it is in the file, and it begins after so many bytes
-def load_behind(int m, int to, int begin) {
+def load_behind(int m, int to, int64 begin) {
     p = memories.m.first
     registers.to = 1
     load file from part(path, 0, count(path)) after begin otherwise { registers.to = 0 }
@@ -873,9 +966,12 @@ def rare_step(int s) {
         when one.op == do_piece_number { add_digits(registers.a) }
         when one.op == do_load {
             b = registers.b
-            when c == 1 { load_behind(a, to, b) }
+            d = one.d
+            when c == 2 { load_behind(a, to, joined(b, registers.d)) }
+            when c == 1 { load_behind(a, to, as_int64(b)) }
             when c == 0 { load_it(a, to) }
         }
+        when one.op == do_int64 { int64_step(s) }
         when one.op == do_save { save_it(a, to) }
         when one.op == do_reset {
             begin_again(a)

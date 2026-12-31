@@ -1374,7 +1374,7 @@ BINARY = {"Add": "a + b", "Sub": "a - b", "Mul": "a * b", "Div": "a / b", "Max":
 
 
 WORDS = {"and", "or", "not", "where", "when", "otherwise", "return", "layout", "memory", "def", "constant", "choose", "true", "false",
-         "int", "float", "bool", "byte", "short", "ushort", "text", "vec3", "vec4", "mat4", "double", "folded", "numbers", "page"}
+         "int", "float", "bool", "byte", "short", "ushort", "text", "vec3", "vec4", "mat4", "double", "int64", "folded", "numbers", "page"}
 
 
 # the names of variables in the steps, so memory cannot have them

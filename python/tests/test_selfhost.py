@@ -1,5 +1,6 @@
 """./plexi test selfhost     the compiler written in plexi compiles itself, and says the same as the one in Python"""
 import random
+import cmath
 import math
 import re
 import struct
@@ -204,6 +205,179 @@ def start() {
     save out to "out" otherwise { stop "no" }
 }
 """
+
+
+INT64 = """layout spot {
+    int64 place
+    int   n
+}
+table far of int64 { 1, -2, 5000000000, -9223372036854775807, 9223372036854775807 }
+memory { out = room for 9000 byte
+    ws = 6 int64
+    spots = 3 spot }
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def wide(int64 x) {
+    number(as_int(rest(x, 4294967296) - 2147483648))
+    number(as_int(x / 4294967296))
+}
+def twice(int64 x) -> int64 { return x * 2 + 1 }
+def order(int64 a, int64 b) -> int {
+    n = 0
+    when a < b { n = n + 1 }
+    when a <= b { n = n + 10 }
+    when a == b { n = n + 100 }
+    when a != b { n = n + 1000 }
+    when a > b { n = n + 10000 }
+    when a >= b { n = n + 100000 }
+    return n
+}
+def start() {
+    big = 9223372036854775807
+    small = -big - 1
+    wide(big + 1)
+    wide(small - 1)
+    wide(big * 3)
+    wide(small / -1)
+    wide(rest(small, -1))
+    wide(-small)
+    count i below count(far) {
+        count j below count(far) {
+            a = far.i
+            b = far.j
+            wide(a + b)
+            wide(a - b)
+            wide(a * b)
+            wide(a / b)
+            wide(rest(a, b))
+            number(order(a, b))
+        }
+    }
+    wide(as_int64(-7) / 2)
+    wide(rest(as_int64(-7), 2))
+    wide(as_int64(7) / -2)
+    wide(rest(as_int64(7), -2))
+    number(as_int(big))
+    number(as_int(small))
+    number(as_int(as_int64(-12345)))
+    each ws as w at i { w = as_int64(i) * 3000000000 - 1 }
+    each ws as w at i where i > 2 { w = twice(w) }
+    in order ws as w { wide(w) }
+    spots.1 = spot(far.2 * 2, 9)
+    each spots as s at i { place = place + as_int64(i) - 4 }
+    in order spots as s {
+        wide(s.place)
+        number(s.n)
+    }
+    x = 3000000000
+    x = x + 5
+    when x > 3000000004 { number(1) }
+    when 2 < x { number(2) }
+    wide(x)
+    wide(-x)
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+INT64_DOUBLES = """memory { out = room for 9000 byte }
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def wide(int64 x) {
+    number(as_int(rest(x, 4294967296) - 2147483648))
+    number(as_int(x / 4294967296))
+}
+def d(double x) {
+    h = as_float(x)
+    number(as_bits(h))
+    number(as_bits(as_float(x - as_double(h))))
+}
+def start() {
+    big = 9223372036854775807
+    wide(as_int64(as_double(1) / 0))
+    wide(as_int64(as_double(-1) / 0))
+    wide(as_int64(as_double(0) / 0))
+    wide(as_int64(-2.75))
+    wide(as_int64(as_double(-2.75)))
+    wide(as_int64(as_double(123456789012.9)))
+    wide(as_int64(3000000000.0))
+    wide(as_int64(as_double(9300000000.0) * 1000000000))
+    wide(as_int64(as_double(-9300000000.0) * 1000000000))
+    wide(as_int64(as_float(1) / 0))
+    d(as_double(big))
+    d(as_double(big - 1023))
+    d(as_double(-big))
+    d(as_double(as_int64(9007199254740993)))
+    d(as_double(as_int64(-9007199254740995)))
+    d(as_double(as_int64(-5)) / 2)
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+
+COMPLEX = {"main": """use complex
+memory { out = room for 9000 byte
+    sound = 8 float
+    waves = 8 complex }
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def f(float x) { number(as_bits(x)) }
+def start() {
+    each sound as s at i { s = as_float(rest(i * 5, 7)) - 3.0 }
+    each waves as w at k {                       // a slow Fourier transform: each wave asks every number
+        total = complex(0, 0)
+        count i below 8 {
+            turn = complex.turned(-6.2831855 * as_float(k * i) / 8.0)
+            total = total.plus(turn.scaled(sound.i))
+        }
+        x = total.x
+        y = total.y
+    }
+    in order waves as w {
+        f(w.x)
+        f(w.y)
+        f(w.size())
+        f(w.angle())
+    }
+    a = complex(1, 2)
+    b = complex(3, -4)
+    c = a.times(b).minus(a.over(b)).plus(b.mirrored())
+    f(c.x)
+    f(c.y)
+    f(a.size2())
+    save out to "out" otherwise { stop "no" }
+}
+""", "complex": (selfhost.HERE / "packages/complex/complex.plexi").read_text(), "maths": (selfhost.HERE / "packages/maths/maths.plexi").read_text()}
+
+
+def int64_answers():
+    """What INT64 writes, worked out by Python: what does not fit goes around, and / and rest round down"""
+    out = []
+    wrap = lambda x: (x + 2 ** 63) % 2 ** 64 - 2 ** 63
+    number = lambda n: out.append(wrap(n) % 2 ** 32)
+    wide = lambda x: (number(x % 2 ** 32 - 2 ** 31), number(x // 2 ** 32))
+    big, small = 2 ** 63 - 1, -2 ** 63
+    far = [1, -2, 5000000000, -big, big]
+    for x in (big + 1, small - 1, big * 3, small // -1, 0, -small):
+        wide(wrap(x))
+    for a in far:
+        for b in far:
+            for x in (a + b, a - b, a * b, a // b, a % b):
+                wide(wrap(x))
+            number(sum(n for n, yes in ((1, a < b), (10, a <= b), (100, a == b), (1000, a != b), (10000, a > b), (100000, a >= b)) if yes))
+    for x in (-7 // 2, -7 % 2, 7 // -2, 7 % -2):
+        wide(x)
+    for x in (2 ** 31 - 1, -2 ** 31, -12345):
+        number(x)
+    ws = [i * 3000000000 - 1 for i in range(6)]
+    ws = [w * 2 + 1 if i > 2 else w for i, w in enumerate(ws)]
+    for x in ws:
+        wide(x)
+    spots = [(0, 0), (5000000000 * 2, 9), (0, 0)]
+    for i, (place, n) in enumerate(spots):
+        wide(place + i - 4)
+        number(n)
+    number(1)
+    number(2)
+    wide(3000000005)
+    wide(-3000000005)
+    return b"".join(n.to_bytes(4, "little") for n in out)
 
 
 LAST = """layout place { int x
@@ -2005,6 +2179,61 @@ class SelfHost(unittest.TestCase):
             (Path(folder) / "p.wasm").write_bytes(selfhost.as_wasm(selfhost.wasm_writer(self.b), self.made(selfhost.part("run"))))
             (Path(folder) / "run.middle").write_text(self.made(DOUBLES))
             self.assertIn("run.plexi has no doubles yet", selfhost.run_wasm(Path(folder) / "p.wasm", folder))
+
+    def test_int64(self):
+        """A whole number of 64 bits: the same to the last bit everywhere, also run.plexi, and the same as Python works it out"""
+        self.assertEqual(self.everywhere(INT64), int64_answers())
+
+    def test_int64_and_doubles(self):
+        """From an int64 to a double and back: cut toward 0, and the nearest there is if it does not fit. run.plexi has no doubles yet, and says so"""
+        out = self.everywhere(INT64_DOUBLES, ("Python", "vm.c", "C", "all cores", "wasm"))
+        whole = [struct.unpack("<ii", out[k:k + 8]) for k in range(0, 80, 8)]
+        self.assertEqual([(a + 2 ** 31) + b * 2 ** 32 for a, b in whole], [2 ** 63 - 1, -2 ** 63, 0, -2, -2, 123456789012, 3000000000, 2 ** 63 - 1, -2 ** 63, 2 ** 63 - 1])
+        floats = struct.unpack("<12f", out[80:])
+        self.assertEqual([floats[k] + floats[k + 1] for k in range(0, 12, 2)], [2.0 ** 63, 2.0 ** 63 - 1024, -2.0 ** 63, 9007199254740992.0, -9007199254740996.0, -2.5])
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "p.wasm").write_bytes(selfhost.as_wasm(selfhost.wasm_writer(self.b), self.made(selfhost.part("run"))))
+            (Path(folder) / "run.middle").write_text(self.made(INT64_DOUBLES))
+            self.assertIn("run.plexi has no doubles yet", selfhost.run_wasm(Path(folder) / "p.wasm", folder))
+
+    def test_load_after_2_gb(self):
+        """load ... after an int64: a place behind 2 GB, straight from the file. In C and the slow machine, which read only that part of it"""
+        source = """memory { some = room for 8 int
+                out = room for 100 byte }
+            def start() {
+                far = as_int64(2147483647) + 9
+                load some from "big" after far otherwise { add -1 as int to out }
+                add count(some) as int to out
+                in order some as it { add it as int to out }
+                load some from "big" after far * 2 otherwise { add -2 as int to out }
+                save out to "out" otherwise { }
+            }"""
+        text, to_c, numbers = self.made(source), selfhost.c_writer(self.b), (-5, 7, 1 << 30, 99)
+        for way in ("Python", "vm.c", "C"):
+            with tempfile.TemporaryDirectory() as folder:
+                folder = Path(folder)
+                with (folder / "big").open("wb") as big:            # 2 GB of nothing, which takes no room on the disk
+                    big.seek(2 ** 31 + 8)
+                    big.write(struct.pack("<4i", *numbers))
+                if way == "C":
+                    (folder / "p.c").write_text(selfhost.as_c(to_c, text))
+                    subprocess.run(["cc", "-std=gnu11", "-O2", "-w", f"-I{selfhost.HERE / 'selfhost'}", str(folder / "p.c"), "-o", str(folder / "p")], check=True)
+                    self.assertEqual(subprocess.run([folder / "p"], cwd=folder, capture_output=True, text=True).stderr, "")
+                else:
+                    vm.Machine(middle.lower(understand(source)) if way == "Python" else text, home=folder, saves=True).call("start")
+                self.assertEqual(struct.unpack("<6i", (folder / "out").read_bytes()), (4, *numbers, -2), way)
+
+    def test_complex(self):
+        """packages/complex: numbers with a side, and a slow Fourier transform with them. The same bits everywhere, and close to what Python finds"""
+        got = struct.unpack("<35f", self.everywhere(COMPLEX))
+        sound = [(i * 5) % 7 - 3 for i in range(8)]
+        for k in range(8):
+            wave = sum(sound[i] * cmath.exp(-2j * math.pi * k * i / 8) for i in range(8))
+            self.assertAlmostEqual(complex(*got[4 * k:4 * k + 2]), wave, delta=2e-5)
+            self.assertAlmostEqual(got[4 * k + 2], abs(wave), delta=2e-5)
+        a, b = 1 + 2j, 3 - 4j
+        self.assertAlmostEqual(complex(*got[32:34]), a * b - a / b + b.conjugate(), delta=1e-5)
+        self.assertEqual(got[34], 5.0)
 
     def test_blocks(self):
         """weights = 256 bits 4 by 32: numbers in blocks of their own point, packed in bytes. The same bits everywhere"""

@@ -4,7 +4,7 @@
 // It makes ordinary Plexi of every file layout, and of everything that reads or writes one. So behind this, nobody knows that they exist.
 // The new text is read again, and every line remembers which line it was. Most programs have no file layouts, and then nothing happens here.
 
-constant plain_shapes = 6                   // byte, short, ushort, int, float, vec3: they are there without a layout
+constant plain_shapes = 7                   // byte, short, ushort, int, float, vec3, int64: they are there without a layout
 
 constant as_byte_kind   = 0
 constant as_short_kind  = 1
@@ -12,7 +12,8 @@ constant as_ushort_kind = 2
 constant as_int_kind    = 3
 constant as_float_kind  = 4
 constant as_vec3_kind   = 5
-constant skip_kind      = 6
+constant as_int64_kind  = 6
+constant skip_kind      = 7
 
 constant is_reading = 0
 constant is_writing = 1
@@ -116,6 +117,7 @@ def kind_of_token(int t) -> int {
     when is_token(t, "int") { k = as_int_kind }
     when is_token(t, "float") { k = as_float_kind }
     when is_token(t, "vec3") { k = as_vec3_kind }
+    when is_token(t, "int64") { k = as_int64_kind }
     return k
 }
 def bytes_of_kind(int k) -> int {
@@ -123,6 +125,7 @@ def bytes_of_kind(int k) -> int {
     when k == as_byte_kind or k == skip_kind { n = 1 }
     when k == as_short_kind or k == as_ushort_kind { n = 2 }
     when k == as_vec3_kind { n = 12 }
+    when k == as_int64_kind { n = 8 }
     return n
 }
 def put_kind(int k) {
@@ -132,6 +135,7 @@ def put_kind(int k) {
         when k == as_ushort_kind { put("ushort") }
         when k == as_float_kind { put("float") }
         when k == as_vec3_kind { put("vec3") }
+        when k == as_int64_kind { put("int64") }
         otherwise { put("int") }
     }
 }
@@ -139,6 +143,7 @@ def put_meaning(int k) {                    // what it is once it was read
     choose {
         when k == as_float_kind { put("float") }
         when k == as_vec3_kind { put("vec3") }
+        when k == as_int64_kind { put("int64") }
         otherwise { put("int") }
     }
 }
@@ -232,7 +237,7 @@ def read_piece(int from) {                  // ushort first     16 byte name    
                 t = t + 1
             }
             new.kind = kind_of_token(t)
-            when new.kind < 0 { bad("in a file there can be byte, short, ushort, int, float and vec3", tokens.t.line) }
+            when new.kind < 0 { bad("in a file there can be byte, short, ushort, int, int64, float and vec3", tokens.t.line) }
             new.name = t + 1
             t = t + 2
             when is_token(t, "=") {
@@ -361,6 +366,15 @@ def put_read(int kind, int from) {
             put("from_bits(")
             put_bytes(from, 4)
             put(")")
+        }
+        when kind == as_int64_kind {                // two ushorts and an int, so nothing goes around on the way
+            put("as_int64(")
+            put_bytes(from, 2)
+            put(") + as_int64(")
+            put_bytes(from + 2, 2)
+            put(") * 65536 + as_int64(")
+            put_bytes(from + 4, 4)
+            put(") * 4294967296")
         }
         otherwise {
             put("vec3(from_bits(")
@@ -506,17 +520,27 @@ def write_bytes_of(int p, int axis, int line) {
     count k below size {
         new_line(line)
         put("add as_byte(")
-        when kind != as_byte_kind { put("both_bits(shifted(") }
-        when kind == as_float_kind or axis >= 0 { put("as_bits(") }
-        put_value(p)
-        when axis == 0 { put(".x") }
-        when axis == 1 { put(".y") }
-        when axis == 2 { put(".z") }
-        when kind == as_float_kind or axis >= 0 { put(")") }
-        when kind != as_byte_kind {
-            put(", ")
-            put_number(-8 * k)
-            put("), 255)")
+        choose {
+            when kind == as_int64_kind {            // divided rounds down, so the rest is from 0 to 255, also below 0
+                put("as_int(rest(")
+                put_value(p)
+                count j below k { put(" / 256") }
+                put(", 256))")
+            }
+            otherwise {
+                when kind != as_byte_kind { put("both_bits(shifted(") }
+                when kind == as_float_kind or axis >= 0 { put("as_bits(") }
+                put_value(p)
+                when axis == 0 { put(".x") }
+                when axis == 1 { put(".y") }
+                when axis == 2 { put(".z") }
+                when kind == as_float_kind or axis >= 0 { put(")") }
+                when kind != as_byte_kind {
+                    put(", ")
+                    put_number(-8 * k)
+                    put("), 255)")
+                }
+            }
         }
         put(")")
         end_adding(line)

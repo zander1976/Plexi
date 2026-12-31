@@ -9,7 +9,7 @@ from .errors import CompileError
 from .surely import Surely
 from .report import notes_for_names, notes_for_near, notes_for_touching, size_of
 
-C_TYPES = {"int": "int32_t", "float": "float", "double": "double", "bool": "bool", "byte": "uint8_t", None: "void"}
+C_TYPES = {"int": "int32_t", "float": "float", "double": "double", "int64": "int64_t", "bool": "bool", "byte": "uint8_t", None: "void"}
 
 SUPPORT = """
 #pragma GCC diagnostic ignored "-Wtautological-compare"       /* a function that got the same memory twice compares it with itself */
@@ -88,6 +88,14 @@ MAYBE static inline int32_t double_as_int_(double x)
 {
     return x >= 2147483648.0 ? INT32_MAX : x <= -2147483648.0 ? INT32_MIN : x == x ? (int32_t)x : 0;
 }
+/* An int64: a whole number of 64 bits. Of a float or a double it is cut toward 0, and the nearest there is if it does not fit */
+MAYBE static inline int64_t as_int64_(int32_t x) { return x; }
+MAYBE static inline int32_t int64_as_int_(int64_t x) { return x > INT32_MAX ? INT32_MAX : x < INT32_MIN ? INT32_MIN : (int32_t)x; }
+MAYBE static inline double int64_as_double_(int64_t x) { return (double)x; }
+MAYBE static inline int64_t double_as_int64_(double x)
+{
+    return x >= 9223372036854775808.0 ? INT64_MAX : x <= -9223372036854775808.0 ? INT64_MIN : x == x ? (int64_t)x : 0;
+}
 MAYBE static inline int32_t as_int_(float x)
 {
     return x >= 2147483648.0f ? INT32_MAX : x <= -2147483648.0f ? INT32_MIN : x == x ? (int32_t)x : 0;
@@ -162,6 +170,27 @@ MAYBE static inline int32_t rest_(int32_t a, int32_t b, const char *where)
     }
     int32_t rest = b == -1 ? 0 : a % b;
     return rest != 0 && (rest ^ b) < 0 ? rest + b : rest;
+}
+
+MAYBE static inline int64_t int64_rest_(int64_t a, int64_t b, const char *where)
+{
+    if (b == 0) {
+        by_zero_(where);
+    }
+    int64_t rest = b == -1 ? 0 : a % b;
+    return rest != 0 && (rest ^ b) < 0 ? rest + b : rest;
+}
+
+MAYBE static inline int64_t int64_divided_(int64_t a, int64_t b, const char *where)
+{
+    if (b == 0) {
+        by_zero_(where);
+    }
+    if (b == -1) {
+        return (int64_t)(0u - (uint64_t)a);
+    }
+    int64_t rest = a % b;
+    return a / b - (rest != 0 && (rest ^ b) < 0);
 }
 
 MAYBE static inline int32_t divided_(int32_t a, int32_t b, const char *where)
@@ -302,7 +331,7 @@ class Emitter:
             out += [OUTSIDE] + [line for library in self.module.outside for line in outside_signatures(self.module, library)] + [""]
             if self.tapes:
                 out += [line for functions in self.module.outside.values() for name, f in functions.items() if f.returns for line in self.heard(name, f)]
-        divides = any(n.name in ("divided", "rest") for n in find_all(self.module.functions, meaning.Basic))
+        divides = any(n.name in ("divided", "rest", "int64_divided", "int64_rest") for n in find_all(self.module.functions, meaning.Basic))
         has_matrix = any(re.search(r"\b(vec4|mat4|vec3_of|vec3_part|vec3_with)_", line) for line in functions)
         if self.promising or divides or has_matrix:
             out.append(self.from_file(PROMISES, "promises.c"))
@@ -374,11 +403,11 @@ class Emitter:
     def telling(self):
         """Everything as one line of numbers. read.py makes words of it."""
         out = ["extern FILE *tells_;", "extern int32_t tells_step_;", ""]
-        marks = {"int": "%d", "bool": "%d", "byte": "%d", "float": "%.7g", "double": "%.16g"}
+        marks = {"int": "%d", "bool": "%d", "byte": "%d", "float": "%.7g", "double": "%.16g", "int64": "%lld"}
         for kind in dict.fromkeys(g.type for g in self.module.groups.values()):
             flat = self.every_number(kind)
             words = "\\t".join(marks[k] for _, k in flat)
-            values = ", ".join(f"(double)item{''.join('.' + p for p in path)}" if k == "float" else f"item{''.join('.' + p for p in path)}"
+            values = ", ".join(f"({'double' if k == 'float' else 'long long'})item{''.join('.' + p for p in path)}" if k in ("float", "int64") else f"item{''.join('.' + p for p in path)}"
                                for path, k in flat)
             out += [f"MAYBE static void words_of_{kind}_({kept_type(kind)} item)", "{", f'    fprintf(tells_, "\\t{words}\\n", {values});', "}", ""]
         out += [f"void {self.name}_tell_memory_(void)", "{"]
@@ -630,6 +659,8 @@ class Emitter:
 
     @staticmethod
     def constant(node):
+        if node.type == "int64":                 # the smallest one cannot be written as it is in C
+            return "INT64_MIN" if int(node.text) == -2 ** 63 else f"INT64_C({node.text})"
         return node.text + "f" if node.type == "float" else node.text
 
 
@@ -1190,7 +1221,7 @@ class FunctionEmitter:
         kind, most = kept_type(group.type), group.count or 1
         if node.after is not None:
             after = self.temp()
-            self.write(f"const int32_t {after} = {self.value(node.after)};",
+            self.write(f"const {c_type(node.after.type)} {after} = {self.value(node.after)};",
                        f"if (load_after_({self.file_name(node)}, {after}, &{self.emitter.location(name, 0, [])}, sizeof({kind}), {most}, {str(group.is_room).lower()}, &{name}_count)) {{",
                        *["    " + line for line in self.emitter.moved(name)], "} else {")
             self.block(node.otherwise)
@@ -1707,7 +1738,7 @@ class FunctionEmitter:
             return f"{args[0]}.count"
         if node.name.startswith("within:"):
             return f'within_({args[0]}, {args[1]}, "{node.name.split(":", 1)[1]}", {self.quoted(self.line(node.line))})'
-        if node.name in {"divided", "rest"} | matrix.PARTS:
+        if node.name in {"divided", "rest", "int64_divided", "int64_rest"} | matrix.PARTS:
             args.append(self.quoted(self.line(node.line)))
         return f"{node.name}_({', '.join(args)})"
 

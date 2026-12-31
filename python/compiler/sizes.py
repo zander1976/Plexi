@@ -8,7 +8,7 @@ from .errors import CompileError
 from .lexer import Token
 
 TYPES_BEHIND = ("name", "keyword")
-TYPE_WORDS = {"float", "int", "double", "vec3", "vec4", "mat4", "byte", "short", "ushort", "bool", "text"}
+TYPE_WORDS = {"float", "int", "double", "int64", "vec3", "vec4", "mat4", "byte", "short", "ushort", "bool", "text"}
 
 
 def constants_of(words):

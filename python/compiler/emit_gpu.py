@@ -33,6 +33,7 @@ NO = {meaning.Add: "adds or tells something", meaning.AddText: "adds text", mean
 
 HELPERS = r"""
 static inline bool is_there_(int64_t index, int32_t count) { return index >= 0 && index < count; }
+static inline bool is_inside_(int64_t at, int32_t size) { return at >= 0 && at < size; }
 static inline int32_t checked_(int32_t index, int32_t count, thread const memory_ &m_)
 {
     if (index < 0 || index >= count) {
@@ -244,6 +245,8 @@ class Row(FunctionEmitter):
         return f"{self.emitter.name}_{node.name}({args})"
 
     def value_basic(self, node, inside_loop):
+        if node.name.startswith("within:"):
+            return f"checked_({self.value(node.args[0], inside_loop)}, {self.value(node.args[1], inside_loop)}, m_)"
         if node.name in matrix.PARTS and node.name not in PARTS:
             raise CannotGo("asks for a part of a vector or matrix by number")
         args = [self.value(a, inside_loop) for a in node.args] + ["m_"] * (node.name in {"divided", "rest"} | PARTS)

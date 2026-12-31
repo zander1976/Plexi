@@ -5,12 +5,13 @@
 //     %5 = add %3 1       becomes     $5 = do_add($3, 1);
 //     put map.far i 7     becomes     at$map$far(v$i) = 7;
 
-// map.far becomes map$far
+// map.far becomes map$far. A name that Python's middle gave a number, b_clear~2, becomes b_clear$$2
 def say_with_dollars(int start, int length) {
     count k below length {
         at = start + k
         choose {
             when source.at == "." { add "$" to out }
+            when source.at == "~" { add "$$" to out }
             otherwise { add source.at to out }
         }
     }
@@ -18,9 +19,11 @@ def say_with_dollars(int start, int length) {
 
 // A register or a number
 def say_value(int w) {
-    letter = first_letter(w)
-    start = words.w.start
-    length = words.w.length
+    say_text_value(words.w.start, words.w.length)
+    when is_lane_word(w) { say("[l$]") }
+}
+def say_text_value(int start, int length) {
+    letter = source.start
     choose {
         when letter == "%" {
             say("$")
@@ -58,9 +61,39 @@ layout known_outside {
 layout writing {
     int  kernel                 // which one we are in, or -1
     bool is_split               // this each is a function of its own
+    bool in_lanes               // eight rows side by side: what is one for each row is name[l$]
+    int  lane_unit              // the each that goes eight at once
+    int  lane_from              // the part of it that is being written. A jump out of it means: these eight go the ordinary way
+    int  lane_to
+}
+// Where the parts of an each are that can go eight rows at once, see find_lanes
+layout lane_plan {
+    bool ok
+    int  head                   // where the count begins:     %5 = mov 0
+    int  body                   // what it does for each number
+    int  tail                   // where that ends:            %5 = add %5 1
+    int  post                   // what comes behind the count
+    int  first_start            // where the count begins and ends: a number, or something from outside the each
+    int  first_length
+    int  last_start
+    int  last_length
+    bool is_below               // count h below 20: the last one is 19
+}
+// A name in the count that is only made with + - * of the name that counts and what is the same all the way: where it goes, it goes in a straight line
+layout lane_link {
+    int  start
+    int  length
+    int  at                     // the line that makes it
+    bool moves                  // it changes with the count
 }
 memory {
     there    = writing
+    lane     = lane_plan
+    lane_lines  = room for 200000 int       // where the steps of the each begin
+    lane_shared = room for 8 word           // the same for all eight rows: the counter, its two tests, where it ends, its labels, the name that counts
+    lane_chain  = room for 5000 lane_link
+    lane_proven = room for 5000 int         // the checks in the count that are known before it begins: where their first word is
+    lane_body_sets = room for 20000 word    // what gets a value in the count
     outsides = room for 1000 known_outside
     kinds    = room for 5000 word
 }
@@ -597,6 +630,9 @@ def write_step() {
     d = o + 3
     say("    ")
     choose {
+        when there.in_lanes and is_word(o, "check") { lane_check(a, b) }
+        when there.in_lanes and is_lane_jump(o) { lane_jump(o) }
+        when there.in_lanes and e == 1 and (is_word(o, "div") or is_word(o, "rest")) { lane_divide(o) }
         when is_word(o, "get") {
             say_value(0)
             say(" = at$")
@@ -654,9 +690,10 @@ def write_step() {
             say(", ")
             say_value(b)
             say(", ")
-            add quote to out
+            is_quoted = first_letter(d) == quote             // Python's middle says "vec3", ours vec3
+            when not is_quoted { add quote to out }
             say_word(d)
-            add quote to out
+            when not is_quoted { add quote to out }
             say(", ")
             say_number(now.line)
             say(");")
@@ -853,6 +890,24 @@ def write_step() {
             say_word(a)
             say(");")
         }
+        when is_word(o, "tell") {                   // tell float "result" result     What was in a promise that is not kept
+            say("tell_")
+            say_word(a)
+            say("_(")
+            say_word(b)
+            count w from d to count(words) - 1 {
+                say(", ")
+                say_value(w)
+            }
+            say(");")
+        }
+        when is_word(o, "broken") {
+            say("broken_(")
+            say_number(now.line)
+            say(", ")
+            say_word(b)
+            say(");")
+        }
         when is_word(o, "stop") {
             say("stop(")
             say_number(now.line)
@@ -998,10 +1053,606 @@ def say_full_end(int w) {
     say("); ")
 }
 
-// The rows of one each. Many cores can do it at once, and everyone has registers of their own
-def write_rows(int u) {
+// Eight rows side by side, as in_lanes of python/compiler/emit_c.py does it. When a row works out a few numbers, adds up in one count, and keeps what came out:
+//
+//     each ws as me at i {  a = i / 15  total = 0.0  count h below 20 { total = total + xs.(a + h * 5) * ys.(b + h * 15) }  matters = total }
+//
+// one row after the other reads one number in every line of memory, and the next row reads the one beside it. So the count goes round once, and inside it
+// the eight rows each take their next number: eight that lie side by side. Every row adds in the same order as before, so the answer is the same to the last bit.
+// The rows of an each do not look at each other, and nothing is put in memory before the count is over, so nobody can tell. If a place is outside, a row is not
+// asked for (where), or a number is divided by 0, those eight rows go again the ordinary way, w$5$one, and it says what is wrong where it always does.
+//
+// In our language in the middle a count is always these lines:
+//     %5 = mov 0        %6 = mov 20        %7 = lt %5 %6        unless %7 go L4        L3:        h = mov %5
+//     ...
+//     %5 = add %5 1        %17 = lt %5 %6        if %17 go L3        L4:
+
+def lane_line(int k) {
+    begin = lane_lines.k
+    now.at = begin
+    read_line()
+}
+def keep_shared(int w) { add word(words.w.start, words.w.length) to lane_shared }
+def is_kept_word(int w, int k) -> bool {
+    return w < count(words) and part(source, words.w.start, words.w.length) == part(source, lane_shared.k.start, lane_shared.k.length)
+}
+def is_shared_word(int w) -> bool {
+    found = false
+    in order lane_shared as one { when part(source, one.start, one.length) == part(source, words.w.start, words.w.length) { found = true } }
+    return found
+}
+// Comes it from outside the each? Then it is the same for all rows
+def is_lane_given(int w) -> bool {
+    found = false
+    u = there.lane_unit
+    count k below units.u.given_many {
+        g = units.u.given + k
+        when part(source, known.g.start, known.g.length) == part(source, words.w.start, words.w.length) { found = true }
+    }
+    return found
+}
+// Is this one for each row, name[l$]?
+def is_lane_word(int w) -> bool {
+    found = false
+    when there.in_lanes and w < count(words) {
+        letter = first_letter(w)
+        is_number = letter == "-" or (letter >= "0" and letter <= "9") or letter == quote
+        when not is_number { found = not is_shared_word(w) and not is_lane_given(w) }
+    }
+    return found
+}
+// A number, or something from outside the each: where a count may begin and end
+def is_fixed(int w) -> bool {
+    letter = first_letter(w)
+    return letter == "-" or (letter >= "0" and letter <= "9") or is_lane_given(w)
+}
+def is_shared_register(int k) -> bool {
+    found = false
+    in order lane_shared as one where part(source, one.start, 1) == "%" { when digits_at(one.start + 1, one.length - 1) == k { found = true } }
+    return found
+}
+def is_lane_jump(int o) -> bool { return is_word(o, "go") or is_word(o, "if") or is_word(o, "unless") }
+def jump_target(int o) -> int {
+    target = o + 3
+    when is_word(o, "go") { target = o + 1 }
+    return target
+}
+// Is L3: one of the lines between these two places?
+def has_label(int w, int begin_at, int end_at) -> bool {
+    found = false
+    length = words.w.length
+    count k from begin_at to end_at - length - 2 {
+        colon = k + length
+        before = k - 1
+        when source.colon == ":" and source.before == " " {
+            when part(source, k, length) == part(source, words.w.start, length) { found = true }
+        }
+    }
+    return found
+}
+// L3:
+def is_label_line() -> bool {
+    last_letter = words.0.start + words.0.length - 1
+    return count(words) == 1 and source.last_letter == ":"
+}
+def is_label_of(int k) -> bool {
+    return is_label_line() and words.0.length == lane_shared.k.length + 1 and part(source, words.0.start, lane_shared.k.length) == part(source, lane_shared.k.start, lane_shared.k.length)
+}
+// What the eight rows cannot do side by side
+def is_banned(int o) -> bool {
+    bad = false
+    choose {
+        when now.equals < 0 {
+            bad = not (is_label_line() or is_word(0, "put") or is_word(0, "check") or is_word(0, "go") or is_word(0, "if") or is_word(0, "unless"))
+        }
+        otherwise {
+            bad = is_word(o, "call") or is_word(o, "each") or is_word(o, "load") or is_word(o, "save") or is_word(o, "part") or is_word(o, "words") or
+                  is_word(o, "outside") or is_word(o, "touching") or is_word(o, "spill") or is_word(o, "piece") or is_word(o, "append")
+        }
+    }
+    return bad
+}
+
+// Can the rows of this each go eight at once? Then lane.ok, and lane says where its parts begin
+def find_lanes(int u) {
+    lane.ok = false
+    clear lane_lines
+    clear lane_shared
+    there.lane_unit = u
+    begin = now.at
+    line = now.line
+    now.at = units.u.from
+    banned = false
+    repeat until now.at >= units.u.ends {
+        at = now.at
+        read_line()
+        when count(words) > 0 {
+            when first_letter(0) != "@" {
+                add at to lane_lines
+                when is_banned(now.equals + 1) { banned = true }
+            }
+        }
+    }
+    backs = 0
+    back = -1
+    when not banned {
+        count k below count(lane_lines) {
+            lane_line(k)
+            o = now.equals + 1
+            when is_lane_jump(o) {
+                p = lane_lines.k
+                when has_label(jump_target(o), units.u.from, p) {
+                    backs = backs + 1
+                    back = k
+                }
+            }
+        }
+    }
+    when backs == 1 and back >= 7 and back + 1 < count(lane_lines) { check_count(u, back) }
+    now.at = begin
+    now.line = line
+}
+
+// Are the lines around the jump back really a count, and nothing else changes what they change?
+def check_count(int u, int back) {
+    lane_line(back)
+    is_up_to = count(words) == 2 and is_word(0, "go")      // count h from 1 to 30 ends with:  %39 = eq %27 %28   if %39 go L11   %27 = add %27 1   go L10
+    k = back - 2
+    when is_up_to { k = back - 1 }
+    lane_line(k)                                    // %5 = add %5 1
+    good = now.equals == 1 and count(words) == 5 and is_word(2, "add") and is_word(4, "1") and part(source, words.0.start, words.0.length) == part(source, words.3.start, words.3.length)
+    when good { keep_shared(0) }                    // 0: the counter
+    tail_k = back - 2                               // where the count ends
+    when is_up_to { tail_k = back - 3 }
+    tail_at = lane_lines.tail_k
+    k = back - 1
+    when is_up_to { k = back - 3 }
+    lane_line(k)                                    // %17 = lt %5 %6, or %39 = eq %27 %28
+    good = good and now.equals == 1 and count(words) == 5 and is_kept_word(3, 0)
+    choose {
+        when is_up_to { good = good and is_word(2, "eq") }
+        otherwise { good = good and (is_word(2, "lt") or is_word(2, "le")) }
+    }
+    when good {
+        keep_shared(0)                              // 1: the test at the end
+        keep_shared(4)                              // 2: where it ends
+    }
+    lane_line(back)                                 // if %17 go L3, or go L10
+    choose {
+        when is_up_to {
+            when good { keep_shared(1) }            // 3: the label at the top
+        }
+        otherwise {
+            good = good and count(words) == 4 and is_word(0, "if") and is_word(2, "go") and is_kept_word(1, 1)
+            when good { keep_shared(3) }
+        }
+    }
+    top = -1
+    when good {
+        count j below back {
+            lane_line(j)
+            when is_label_of(3) { top = j }
+        }
+    }
+    good = good and top >= 4 and top + 1 < tail_k
+    when good {
+        k = top - 1
+        lane_line(k)                                // unless %7 go L4
+        good = count(words) == 4 and is_word(0, "unless") and is_word(2, "go")
+        when good {
+            keep_shared(1)                          // 4: the test at the top
+            keep_shared(3)                          // 5: the label at the end
+        }
+    }
+    when good {
+        k = top - 2
+        lane_line(k)                                // %7 = lt %5 %6
+        good = now.equals == 1 and count(words) == 5 and is_kept_word(0, 4) and (is_word(2, "lt") or is_word(2, "le")) and is_kept_word(3, 0) and is_kept_word(4, 2)
+        lane.is_below = is_word(2, "lt")
+    }
+    when good {
+        k = top - 3
+        lane_line(k)                                // %6 = mov 20
+        good = now.equals == 1 and count(words) == 4 and is_kept_word(0, 2) and is_word(2, "mov") and is_fixed(3)
+        lane.last_start = words.3.start
+        lane.last_length = words.3.length
+    }
+    head_at = 0
+    when good {
+        k = top - 4
+        lane_line(k)                                // %5 = mov 0
+        good = now.equals == 1 and count(words) == 4 and is_kept_word(0, 0) and is_word(2, "mov") and is_fixed(3)
+        lane.first_start = words.3.start
+        lane.first_length = words.3.length
+        head_at = lane_lines.k
+    }
+    body_at = 0
+    when good {
+        k = top + 1
+        lane_line(k)                                // h = mov %5
+        good = now.equals == 1 and count(words) == 4 and is_word(2, "mov") and is_kept_word(3, 0)
+        when good { keep_shared(0) }                // 6: the name that counts
+        body_at = now.at
+    }
+    post_at = 0
+    when good {
+        k = back + 1
+        lane_line(k)                                // L4:
+        good = is_label_of(5)
+        post_at = now.at
+    }
+    when good and is_up_to {
+        k = back - 2
+        lane_line(k)                                // if %39 go L11
+        good = count(words) == 4 and is_word(0, "if") and is_kept_word(1, 1) and is_word(2, "go") and is_kept_word(3, 5)
+    }
+    // Nothing else may give them a value, nothing is put in memory before the count is over, and the count reads memory
+    when good {
+        set_count = 0
+        gets = 0
+        count j below count(lane_lines) {
+            lane_line(j)
+            at = lane_lines.j
+            when now.equals >= 1 {
+                count w below now.equals { when is_shared_word(w) { set_count = set_count + 1 } }
+                when is_word(now.equals + 1, "get") and at >= body_at and at < tail_at { gets = gets + 1 }
+            }
+            when now.equals < 0 and is_word(0, "put") and at < post_at { good = false }
+        }
+        good = good and set_count == 6 and gets > 0
+    }
+    when good {
+        lane.ok = true
+        lane.head = head_at
+        lane.body = body_at
+        lane.tail = tail_at
+        lane.post = post_at
+    }
+}
+
+// Checks that can be done before the count begins, as Surely in python/compiler/emit_c.py does. A place like  a_h = a + h * 5  only goes one way while h counts,
+// so if it is fine for the first h and for the last one, it is fine for all of them. Then the count itself checks nothing, and the eight rows go side by side.
+def count_body_sets(int w) -> int {
+    many = 0
+    in order lane_body_sets as one { when part(source, one.start, one.length) == part(source, words.w.start, words.w.length) { many = many + 1 } }
+    return many
+}
+def chain_index(int w) -> int {
+    found = -1
+    in order lane_chain as link at k { when part(source, link.start, link.length) == part(source, words.w.start, words.w.length) { found = k } }
+    return found
+}
+def is_counting_word(int w) -> bool { return is_kept_word(w, 6) }
+// Can it be in such a place? A number, the name that counts, what is the same all the way, or one of the straight lines
+def is_straight(int w) -> bool {
+    letter = first_letter(w)
+    is_number = letter == "-" or (letter >= "0" and letter <= "9")
+    found = is_number or is_counting_word(w) or is_lane_given(w) or chain_index(w) >= 0
+    when not found { found = count_body_sets(w) == 0 and not is_shared_word(w) }
+    return found
+}
+def moves_with_count(int w) -> bool {
+    k = chain_index(w)
+    found = is_counting_word(w)
+    when k >= 0 { found = lane_chain.k.moves }
+    return found
+}
+def is_proven() -> bool {
+    found = false
+    in order lane_proven as at { when at == words.0.start { found = true } }
+    return found
+}
+def find_proofs() {
+    clear lane_chain
+    clear lane_proven
+    clear lane_body_sets
+    now.at = lane.body
+    repeat until now.at >= lane.tail {
+        read_line()
+        when now.equals >= 1 { count w below now.equals { add word(words.w.start, words.w.length) to lane_body_sets } }
+    }
+    now.at = lane.body
+    repeat until now.at >= lane.tail {
+        at = now.at
+        read_line()
+        when now.equals == 1 {
+            one_side = count(words) == 4 and is_word(2, "mov")
+            two_sides = count(words) == 5 and (is_word(2, "add") or is_word(2, "sub") or is_word(2, "mul"))
+            good = (one_side or two_sides) and not is_shared_word(0)
+            when good { good = count_body_sets(0) == 1 and is_straight(3) }
+            when good and two_sides { good = is_straight(4) }
+            moves = false
+            when good {
+                moves = moves_with_count(3)
+                when two_sides {
+                    when is_word(2, "mul") and moves and moves_with_count(4) { good = false }       // h * h is no straight line
+                    moves = moves or moves_with_count(4)
+                }
+            }
+            when good { add lane_link(words.0.start, words.0.length, at, moves) to lane_chain }
+        }
+        when now.equals < 0 and count(words) == 3 and is_word(0, "check") {
+            when is_straight(2) { add words.0.start to lane_proven }
+        }
+    }
+}
+// The first or the last number of the count, as a wide whole number
+def say_end(bool is_last) {
+    say("((__int128)")
+    choose {
+        when is_last {
+            say_text_value(lane.last_start, lane.last_length)
+            when lane.is_below { say(" - 1") }
+        }
+        otherwise { say_text_value(lane.first_start, lane.first_length) }
+    }
+    say(")")
+}
+def say_shadow(int w, bool is_last) {
+    choose {
+        when is_counting_word(w) { say_end(is_last) }
+        when chain_index(w) >= 0 {
+            choose {
+                when is_last { say("last_") }
+                otherwise { say("first_") }
+            }
+            say_text_value(words.w.start, words.w.length)
+        }
+        otherwise {
+            say("((__int128)")
+            say_value(w)
+            say(")")
+        }
+    }
+}
+def write_proofs() {
+    there.in_lanes = true
+    when count(lane_proven) > 0 {
+        say("    if (")
+        say_end(false)
+        say(" <= ")
+        say_end(true)
+        say(") {")
+        end_row()
+        in order lane_chain as link {
+            now.at = link.at
+            read_line()
+            count side below 2 {
+                is_last = side == 1
+                say("    __int128 ")
+                choose {
+                    when is_last { say("last_") }
+                    otherwise { say("first_") }
+                }
+                say_text_value(words.0.start, words.0.length)
+                say(" = ")
+                say_shadow(3, is_last)
+                when count(words) == 5 {
+                    when is_word(2, "add") { say(" + ") }
+                    when is_word(2, "sub") { say(" - ") }
+                    when is_word(2, "mul") { say(" * ") }
+                    say_shadow(4, is_last)
+                }
+                say("; (void)")
+                choose {
+                    when is_last { say("last_") }
+                    otherwise { say("first_") }
+                }
+                say_text_value(words.0.start, words.0.length)
+                say(";")
+                end_row()
+            }
+        }
+        now.at = lane.body
+        repeat until now.at >= lane.tail {
+            read_line()
+            when now.equals < 0 and count(words) == 3 and is_word(0, "check") {
+                when is_proven() {
+                    count side below 2 {
+                        say("    bad$ |= ")
+                        say_shadow(2, side == 1)
+                        say(" < 0 || ")
+                        say_shadow(2, side == 1)
+                        say(" >= n$")
+                        say_word(1)
+                        say(";")
+                        end_row()
+                    }
+                }
+            }
+        }
+        say_line("    }")
+    }
+    there.in_lanes = false
+}
+
+// check xs a_h, for eight rows. If one is outside, it remembers that, and reads row 0 until the eight go again the ordinary way
+def lane_check(int a, int b) {
+    choose {
+        when is_proven() { say("// sure") }
+        when is_lane_word(b) {
+            say("bad$ |= (uint32_t)")
+            say_value(b)
+            say(" >= (uint32_t)n$")
+            say_word(a)
+            say("; ")
+            say_value(b)
+            say(" = (uint32_t)")
+            say_value(b)
+            say(" < (uint32_t)n$")
+            say_word(a)
+            say(" ? ")
+            say_value(b)
+            say(" : 0;")
+        }
+        otherwise {
+            say("if ((uint32_t)")
+            say_value(b)
+            say(" >= (uint32_t)n$")
+            say_word(a)
+            say(") goto bail$;")
+        }
+    }
+}
+// A jump inside this part is a jump. One out of it, like where a row is not asked for: these eight go the ordinary way
+def lane_jump(int o) {
+    target = jump_target(o)
+    choose {
+        when has_label(target, there.lane_from, there.lane_to) {
+            choose {
+                when is_word(o, "go") { say("goto ") }
+                otherwise {
+                    say("if (")
+                    when is_word(o, "unless") { say("!") }
+                    say_value(o + 1)
+                    say(") goto ")
+                }
+            }
+            say_word(target)
+            say(";")
+        }
+        when is_word(o, "go") { say("bad$ = 1;") }
+        otherwise {
+            say("bad$ |= ")
+            when is_word(o, "unless") { say("!") }
+            say_value(o + 1)
+            say(";")
+        }
+    }
+}
+// %3 = div i 15, without stopping when it is by 0: then the eight go the ordinary way, and that says so
+def lane_divide(int o) {
+    a = o + 1
+    b = o + 2
+    say("bad$ |= ")
+    say_value(b)
+    say(" == 0; ")
+    say_value(0)
+    say(" = do_")
+    say_word(o)
+    say("(")
+    say_value(a)
+    say(", ")
+    say_value(b)
+    say(" == 0 ? 1 : ")
+    say_value(b)
+    say(", ")
+    say_number(now.line)
+    say(");")
+}
+def lane_part(int begin_at, int end_at, bool is_eight) {
+    there.in_lanes = is_eight
+    there.lane_from = begin_at
+    there.lane_to = end_at
+    now.at = begin_at
+    repeat until now.at >= end_at {
+        read_line()
+        choose {
+            when count(words) == 0 { }
+            when first_letter(0) == "@" { note_line() }
+            otherwise { write_step() }
+        }
+    }
+    there.in_lanes = false
+}
+def lane_loop() {
+    say("    for (int l$ = 0; l$ < 8; l$++) {")
+    end_row()
+}
+def say_line(text letters) {
+    say(letters)
+    end_row()
+}
+// w$5, that does eight rows at once, and leaves the rest to w$5$one
+def write_lanes(int u) {
+    there.lane_unit = u
+    find_proofs()
     say("static void w$")
     say_number(u)
+    say("(int32_t from$, int32_t to$, const void *all$)")
+    end_row()
+    say_line("{")
+    say_line("    const int32_t *given$ = all$; (void)given$;")
+    count k below units.u.given_many {
+        g = units.u.given + k
+        clear words
+        add known.g to words
+        say("    int32_t ")
+        say_value(0)
+        say(" = given$[")
+        say_number(k)
+        say("];")
+        end_row()
+    }
+    now.at = units.u.from
+    collect(units.u.ends)
+    count k from 1 to now.most {
+        when is_set_in(u, k) {
+            say("    int32_t $")
+            say_number(k)
+            choose {
+                when is_shared_register(k) { say(" = 0;") }
+                otherwise { say("[8];") }
+            }
+            end_row()
+        }
+    }
+    in order names as one {
+        say("    int32_t v$")
+        say_with_dollars(one.start, one.length)
+        is_one = false
+        in order lane_shared as kept { when part(source, kept.start, kept.length) == part(source, one.start, one.length) { is_one = true } }
+        choose {
+            when is_one { say(" = 0;") }
+            otherwise { say("[8];") }
+        }
+        end_row()
+    }
+    clear words
+    add word(units.u.start, units.u.length) to words
+    say("    int32_t ")
+    say_value(0)
+    say("[8];")
+    end_row()
+    say_line("    int32_t bad$ = 0, from_lanes$ = from$;")
+    say_line("    for (; from_lanes$ + 8 <= to$; from_lanes$ += 8) {")
+    say_line("    bad$ = 0;")
+    lane_loop()
+    there.in_lanes = true
+    say("    ")
+    say_value(0)
+    say(" = from_lanes$ + l$;")
+    end_row()
+    lane_part(units.u.from, lane.head, true)
+    write_proofs()
+    say_line("    }")
+    say_line("    if (bad$) goto bail$;")
+    lane_part(lane.head, lane.body, false)
+    lane_loop()
+    lane_part(lane.body, lane.tail, true)
+    say_line("    }")
+    lane_part(lane.tail, lane.post, false)
+    say_line("    if (bad$) goto bail$;")
+    lane_loop()
+    lane_part(lane.post, units.u.ends, true)
+    say_line("    }")
+    say_line("    if (!bad$) continue;")
+    say("    bail$: w$")
+    say_number(u)
+    say_line("$one(from_lanes$, from_lanes$ + 8, all$);")
+    say_line("    }")
+    say("    if (from_lanes$ < to$) w$")
+    say_number(u)
+    say_line("$one(from_lanes$, to$, all$);")
+    say_line("}")
+}
+
+// The rows of one each. Many cores can do it at once, and everyone has registers of their own
+def write_rows(int u) {
+    find_lanes(u)
+    say("static void w$")
+    say_number(u)
+    when lane.ok { say("$one") }
     say("(int32_t from$, int32_t to$, const void *all$)")
     end_row()
     say("{")
@@ -1053,6 +1704,7 @@ def write_rows(int u) {
     end_row()
     say("}")
     end_row()
+    when lane.ok { write_lanes(u) }
 }
 // Does %k get its value in here, and not before it?
 def is_set_in(int u, int k) -> bool {

@@ -111,6 +111,30 @@ def step(int turn) {
 """
 
 
+PICTURE = """
+constant high = 40
+constant wide = 64
+memory {
+    picture = 3 by 40 by 64 float, packed by PACKING, on gpu
+    soft = 3 by 40 by 64 float, on gpu
+    marks = 100 int, on gpu
+}
+def start() { count k below 3 { count y below high { count x below wide { picture.k.y.x = as_float(k * 7 + y * y - x) * 0.25 } } }
+    count i below 100 { marks.i = rest(i * 7, 100) } }
+def step(int turn) {
+    each soft as s at k, y, x {
+        r = (k * high + y) * wide + x
+        total = picture.k.y.x
+        when x > 0 { total = total + picture.k.y.(x - 1) }
+        when x < wide - 1 { total = total + picture.k.y.(x + 1) }
+        when y > 0 { total = total + picture.k.(y - 1).x }
+        when y < high - 1 { total = total + picture.(k).(y + 1).(x) }
+        s = total / 5 + as_float(marks.(rest(r + turn, 99) + 1))
+    }
+}
+"""
+
+
 @unittest.skipUnless(sys.platform == "darwin", "only a Mac has host/gpu.m")
 class Gpu(unittest.TestCase):
     def test_how_fast_it_changes(self):
@@ -153,6 +177,18 @@ class Gpu(unittest.TestCase):
             self.assertEqual({way: trips for way, (_, _, trips) in found.items() if way != "plexi picks"},
                              {"one core": 0, "all cores": 0, "the GPU": 12 * 8, "no GPU": 0})
             self.assertNotIn("stays on the cores", report(understand(source)))
+
+    def test_rows_of_many_numbers(self):
+        """picture = 3 by 40 by 64 float, and picture.k.(y + 1).x: on the GPU too, and a number that is too big says so in the same words"""
+        body = "t_start(); for (int turn = 0; turn < 4; turn++) { t_step(turn); for (int i = 0; i < 3 * 40 * 64; i++) { float f = t_soft_get(i); see(&f, 4); } }"
+        for packing in ("field", "item"):
+            found = run_all(PICTURE.replace("PACKING", packing), body)
+            self.assertEqual({wrong for _, wrong, _ in found.values()}, {""})
+            self.assertEqual(len({out for out, _, _ in found.values()}), 1, found)
+            self.assertEqual(found["the GPU"][2], 4)
+        found = run_all(PICTURE.replace("PACKING", "field").replace("picture.(k).(y + 1).(x)", "picture.(k).(y + 1).(x + 1)"), body)
+        for _, wrong, _ in found.values():
+            self.assertEqual({line for line in wrong.splitlines()}, {"line 18: a picture.i.j has no part 64, the last one is 63"}, found)
 
     def test_what_goes_wrong(self):
         """The GPU cannot stop and tell. So it changes nothing, and the cores do the same again."""

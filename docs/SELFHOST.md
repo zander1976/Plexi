@@ -46,12 +46,12 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 | `selfhost/checks.plexi` | what is wrong and can only be seen when all was read | about 520 |
 | `selfhost/keep.plexi` | saving and loading what is not bytes, and everything | about 400 |
 | `selfhost/middle.plexi` | reads our language in the middle. It goes in front of the next three | about 300 |
-| `selfhost/to_c.plexi` | our language in the middle to C | about 1,030 |
+| `selfhost/to_c.plexi` | our language in the middle to C, with eight rows of an `each` side by side when it can (`lane_` and `find_lanes`) | about 1,910 |
 | `selfhost/kernels.plexi` | which `each` can go to a graphics card, for the two that need to know | about 320 |
 | `selfhost/to_spirv.plexi` | our language in the middle to SPIR-V, the words that a graphics card gets from Vulkan | about 1,540 |
 | `selfhost/to_wasm.plexi` | our language in the middle to WebAssembly, the bytes themselves | about 1,580 |
 | `selfhost/run.plexi` | the slow machine | about 1,080 |
-| `selfhost/runtime.h` | the only C that a person wrote: one small function for each step | 204 |
+| `selfhost/runtime.h` | the only C that a person wrote: one small function for each step | 304 |
 | `selfhost/window.h` | for the two games without a package for their window: how `controls` and `boxes` get in and out | 50 |
 | `selfhost/host.js` | the outside world for WebAssembly | 59 |
 | `selfhost/seed/` | what Plexi made of itself: as C, as WebAssembly and in the middle. A new computer begins with this | |
@@ -73,6 +73,13 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 - **`near by`** gets squares too now. 10,000 fireflies that each look for the nearest one of another color went from 3.1 to 0.27 ms, and with the Python compiler it is 0.22.
   All of this was measured roughly, while other programs were running. Six other games were about as fast with both, or a bit faster with this one.
 
+- **Eight rows side by side** (31 December), like `in_lanes` of the Python compiler. When a row of an `each` works out a few numbers, adds up one count, and keeps what came out, the C writer
+  makes two functions: one that does eight rows together, and the ordinary one for what is left over, and for eight rows that cannot (a `where` that says no, a place outside, dividing by 0).
+  Then the ordinary one says what is wrong, at the same line. A place like `a + h * 5` only goes one way while `h` counts, so it is checked for the first and the last `h` before the count begins,
+  and inside the count nothing is checked. `examples/writer` without its window (11 steps, all weights compared): the same bits as the Python compiler, and a step went from about 240 to 134 ms
+  on all cores (Python: 112), and from 1,930 to 1,030 ms on one core (Python: 960). The Mac was not quiet. `./plexi test selfhost SelfHost.test_lanes`.
+- The C writer now also reads what the Python compiler writes in the middle: `and` and `or` that work out both sides, names like `b_clear~2`, and `tell` and `broken` of a promise
+  that is not kept. So the network of `examples/learn` with the way back by the compiler goes to C too. Saving does not yet: Python's middle says `outside` another way.
 - As WebAssembly, in the jsc of this Mac, the same sorting takes 5.4 ms, and the way to the beer 4.1. So that is two to three times slower than C.
   It was four times slower at first. Two things did that: a question before each read was a call of a function, and so was every division. Dividing by 8 is a shift now, that rounds down just like Plexi.
 

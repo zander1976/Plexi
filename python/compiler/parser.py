@@ -280,6 +280,14 @@ class Parser:
             if self.now.kind != "int":
                 raise CompileError(self.now.line, "'room for' and 'inbox for' need a count")
         count = int(self.next().text) if self.now.kind == "int" else None
+        sizes = [count] if count is not None and self.now.text == "by" else None
+        while sizes and self.accept("by"):         # cells = 20 by 30 cell
+            if self.now.kind != "int":
+                raise CompileError(self.now.line, "after 'by' comes how many there are, like 20 by 30 float")
+            sizes.append(int(self.next().text))
+            count *= sizes[-1]
+        if sizes and is_room:
+            raise CompileError(name.line, "a room grows, so it has only one count. Make it 20 by 30 float without room")
         kind = self.name("a type")
         start = None
         if self.accept("("):
@@ -317,7 +325,7 @@ class Parser:
             if word.text not in ("item", "field"):
                 raise CompileError(word.line, "packing is 'by item' or 'by field'")
             packing = word.text
-        return tree.Group(name.text, count, kind.text, packing, start, is_room, is_inbox, name.line, box, names, near, None, on_gpu)
+        return tree.Group(name.text, count, kind.text, packing, start, is_room, is_inbox, name.line, box, names, near, None, on_gpu, sizes=sizes)
 
     def table(self):
         """table states of state { look = 12, 10, stand }"""
@@ -633,8 +641,13 @@ class Parser:
         item = self.name("a name for each item").text if self.accept("as") else None
         others = self.others() if item else []
         place = self.name("a name for the position").text if self.accept("at") else None
+        places = [place] if place and self.now.text == "," else None
+        while places and self.accept(","):         # each cells as c at y, x
+            places.append(self.name("a name for the position").text)
+        if places:
+            place = "_".join(places) + "_at_"
         where = self.expression() if self.accept("where") else None
-        return tree.Each(group, item, place, where, self.block(self.statement), line, others)
+        return tree.Each(group, item, place, where, self.block(self.statement), line, others, places)
 
     def in_pairs(self, line):
         group = self.memory_name()
@@ -769,9 +782,12 @@ class Parser:
                 parts.append(int(self.next().text))
             elif self.now.kind in ("name", "keyword"):
                 parts.append(self.next().text)
+            elif self.now.text == "(" and self.now.kind == "symbol":
+                line = self.next().line
+                parts.append(tree.Index(self.expression(), line))
+                self.expect(")")
             else:
-                raise CompileError(self.now.line,
-                                   "after a dot, use a field, a number or a variable (no math in a path)")
+                raise CompileError(self.now.line, "after a dot, use a field, a number, a variable or maths in ( )")
         return parts
 
 

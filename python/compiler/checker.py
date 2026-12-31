@@ -1333,6 +1333,8 @@ class FunctionChecker:
         others = self.along(node, name, group)
         if node.place:
             self.new_local(node.place, "int", node.line, "number")
+        if node.places:
+            node = self.many_places(node, group)
         self.fixed = set(self.locals)           # everything from outside is shared by all of them
         self.mine, self.mine_count = item, group.count
         self.said_through = said_through(node)
@@ -1346,6 +1348,27 @@ class FunctionChecker:
         made = meaning.Each(name, item, group.type, node.place, where, body, others)
         self.mine_each.append(made)
         return made
+
+    def many_places(self, node, group):
+        """each cells as c at y, x: y and x are worked out from the row, in the where and at the beginning of the body"""
+        sizes = getattr(group, "sizes", None) or []
+        if len(node.places) != len(sizes):
+            raise CompileError(node.line, f"'{node.group}' has {len(sizes) or 1} number{'s' * (len(sizes) > 1)} in a row, so say {len(sizes) or 1} after at" if sizes else
+                               f"'{node.group}' has one number in a row, so say one after at. Make it like 20 by 30 to have more")
+        made = {}
+        for k, place in enumerate(node.places):
+            stride = 1
+            for size in sizes[k + 1:]:
+                stride *= size
+            value = tree.Path([node.place], node.line)
+            if stride > 1:
+                value = tree.Binary("/", value, tree.Number(str(stride), False, node.line), node.line)
+            if k > 0:
+                value = tree.Call("rest", [value, tree.Number(str(sizes[k]), False, node.line)], node.line)
+            made[place] = value
+        where = None if node.where is None else instead(node.where, made)
+        body = [tree.Assign(tree.Path([place], node.line), value, None, node.line) for place, value in made.items()] + list(node.body)
+        return tree.Each(node.group, node.item, node.place, where, body, node.line, node.others)
 
     def spill(self, node):
         """spill 1 into ground.here. Adding whole numbers gives the same in any order, so inside each it can go into other memory too."""
@@ -1974,6 +1997,11 @@ class FunctionChecker:
         self.note_fields(group.type, rest)
 
     def path(self, node):
+        for part in node.parts[1:]:
+            if isinstance(part, tree.Index):            # living.(i + 1): the row is worked out first
+                part.checked = self.expression(part.value)
+                if part.checked.type != "int":
+                    raise CompileError(part.line, f"this is {part.checked.type}, but an index must be int")
         first = node.parts[0]
         fields = self.fields_of(self.where_group) if self.where_group else {}
         item_here = self.where_item or (None if self.where_group else self.mine)
@@ -2037,6 +2065,10 @@ class FunctionChecker:
         if not rest:
             return self.place(name, None, rest, line)
         head = rest[0]
+        if getattr(group, "sizes", None) and not (isinstance(head, tree.Index) and head.is_long):
+            return self.place(name, self.rows_of(name, group.sizes, rest, line), rest[len(group.sizes):], line)
+        if isinstance(head, tree.Index):
+            return self.place(name, head.checked, rest[1:], line)
         if isinstance(head, int):
             if head >= group.count:
                 raise CompileError(line, f"'{shown}' has {group.count} items, so the last one is "
@@ -2062,6 +2094,37 @@ class FunctionChecker:
             return self.memory_path(name, [int(known.text), *rest[1:]], line)
         raise CompileError(line, f"'{shown}' has no field called '{head}', and there is no such variable")
 
+    def rows_of(self, name, sizes, rest, line):
+        """cells.i.j in cells = 20 by 30 cell is row i * 30 + j. Each one is a number, a variable, a constant or ( maths )"""
+        shown = self.module.shown[name]
+        if len(rest) < len(sizes) or any(part in self.fields_of(name) for part in rest[:len(sizes)] if isinstance(part, str)):
+            raise CompileError(line, f"'{shown}' is {' by '.join(map(str, sizes))}, so it needs {len(sizes)} numbers: "
+                                     f"{shown}.{'.'.join('ijklmn'[:len(sizes)])}")
+        row = None
+        for position, (part, size) in enumerate(zip(rest, sizes)):
+            if isinstance(part, tree.Index):
+                one = part.checked
+            elif isinstance(part, int):
+                one = meaning.Const(str(part), "int")
+            elif part in self.locals:
+                if self.locals[part] != "int":
+                    raise CompileError(line, f"'{part}' is {self.locals[part]}, but an index must be int")
+                one = meaning.Local(part, "int")
+            elif self.own_number(part):
+                self.result.touches_memory = True
+                one = meaning.Place(self.own_number(part), meaning.Const("0", "int"), [], "int", None, line)
+            else:
+                one = self.module.constant(self.file, part, line)
+                if not one or one.type != "int":
+                    raise CompileError(line, f"'{shown}' has no field called '{part}', and there is no such variable")
+            if isinstance(one, meaning.Const) and not 0 <= int(one.text) < size:
+                raise CompileError(line, f"'{shown}' is {' by '.join(map(str, sizes))}, so here the last one is {size - 1}, not {one.text}")
+            if not isinstance(one, meaning.Const):          # each number is checked by itself: in 3 by 4, g.0.4 is not g.1.0
+                kind = shown + "".join("." + "ijklmn"[k] for k in range(position))
+                one = meaning.Basic("within:" + kind, [one, meaning.Const(str(size), "int")], "int", one.group, line)
+            row = one if row is None else meaning.Binary("+", meaning.Binary("*", row, meaning.Const(str(size), "int"), "int", None), one, "int", None)
+        return row
+
     def place(self, name, index, fields, line):
         start = self.module.groups[name].type
         fields, more, _ = self.dig(start, fields, line)
@@ -2079,6 +2142,21 @@ class FunctionChecker:
 
     def dig(self, kind, path, line):
         return matrix.dig(self.module.layouts, self.locals, kind, path, line)
+
+
+def instead(node, made):
+    """The same tree, with these names as what they stand for: y becomes (row / 30), and cells.y.x becomes cells.(row / 30).(...)"""
+    if isinstance(node, tree.Path):
+        if len(node.parts) == 1 and node.parts[0] in made:
+            return made[node.parts[0]]
+        return tree.Path([node.parts[0], *[tree.Index(made[p], node.line) if isinstance(p, str) and p in made else instead(p, made) for p in node.parts[1:]]], node.line)
+    if isinstance(node, tree.Index):
+        return tree.Index(instead(node.value, made), node.line)
+    if isinstance(node, list):
+        return [instead(n, made) for n in node]
+    if is_dataclass(node):
+        return replace(node, **{f.name: instead(getattr(node, f.name), made) for f in parts_of(node)})
+    return node
 
 
 def said_through(node):

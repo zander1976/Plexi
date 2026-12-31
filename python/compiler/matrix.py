@@ -32,6 +32,8 @@ def dig(layouts, variables, kind, path, line):
                 fields.append(part)
             kind = names[part]
             continue
+        if isinstance(part, tree.Index):
+            raise CompileError(line, "maths in ( ) is only for a row of memory, like things.(i + 1)")
         if kind not in SIZES or isinstance(part, str) and part not in variables:
             raise CompileError(line, f"{kind} has no field called '{part}'")
         if isinstance(part, str) and variables[part] != "int":

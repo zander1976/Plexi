@@ -933,7 +933,31 @@ functions of its own, and what is called is known before the program runs.
   constant choose`, the types, and `true` and `false`. A variable can also have the name of a function, a layout or a file.
 - The fields of a layout stand below each other, or behind each other with a comma: `layout orc { vec3 place, int health }`.
 - `health = 3` makes a new variable if there was none. If nothing ever looks at it, `./plexi check` asks if you meant something else.
-- A dot goes inside. After an array: a number, a variable, a field, or one int in memory of this file: `weapons.holds`.
+- A dot goes inside. After an array: a number, a variable, a field, or one int in memory of this file: `weapons.holds`. Or maths in `( )`:
+  `edges.(k + 1)`, `picked.(i / 784).x`, `xs.(xs.(1) + 1)`. That is only for a row of memory; for a part of a vector say `v.k`.
+- **Tables with more numbers in a row.** `cells = 20 by 30 cell` is 600 cells, and `cells.y.x` is the one in line y and place x. So is
+  `cells.(y + 1).x`. It is one long row in memory, line after line, so `cells.y.x` is row `y * 30 + x`, and `count(cells)` is 600. Each number is
+  checked by itself: in `grid = 3 by 4 int`, `grid.0.4` stops with "a grid.i has no part 4, the last one is 3" and is not `grid.1.0`.
+  `each cells as c at y, x { }` gives all of them for each cell, also in `where`; `at i` alone is the row. On the GPU and in `count` loops it costs
+  nothing more than working out the row yourself, because what is surely there is asked once before the loop.
+
+  ```plexi
+  memory {
+      a = 4 by 3 float
+      b = 3 by 5 float
+      c = 4 by 5 float
+  }
+
+  def times() {
+      each c as x at r, k {
+          total = 0.0
+          count m below 3 { total = total + a.r.m * b.m.k }
+          x = total
+      }
+  }
+  ```
+
+  `room for` grows, so it has only one count. A function that takes `many float` gets the long row.
 - If a field and a variable share a name, it is an error.
 
 - `room for 100 token` starts empty. `add token(...) to tokens` fills it. If it is full, the program stops.

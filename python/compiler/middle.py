@@ -847,6 +847,10 @@ class Lower:
             return args[0][:3]
         if name in ("vec4_of", "mat4_of"):
             return [v for a in args for v in a]
+        if name.startswith("within:"):                             # cells.i.j: each number by itself
+            if not is_number(args[0][0]):
+                self.step("inside", [args[0][0], args[1][0], name.split(":", 1)[1]])
+            return args[0]
         kind, what = name.rsplit("_", 1)                            # a part of a vector, and which one is only known now
         whole, at, size = args[0], args[1][0], matrix.SIZES[kind]
         wide = len(whole) // size

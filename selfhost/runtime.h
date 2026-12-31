@@ -33,6 +33,8 @@ static inline int32_t do_nef(int32_t a, int32_t b) { return F(a) != F(b); }
 static inline int32_t do_negf(int32_t a) { return bits(-F(a)); }
 static inline int32_t do_root(int32_t a) { return bits(sqrtf(F(a))); }
 static inline int32_t do_not(int32_t a) { return !a; }
+static inline int32_t do_and(int32_t a, int32_t b) { return a != 0 && b != 0; }      /* both sides are worked out already */
+static inline int32_t do_or(int32_t a, int32_t b) { return a != 0 || b != 0; }
 static inline int32_t do_choose(int32_t a, int32_t b, int32_t c) { return a ? b : c; }
 static inline int32_t do_float(int32_t a) { return bits((float)a); }
 /* A double is two registers: low and high. What gives a double back gives both in one int64_t */
@@ -164,6 +166,31 @@ static void stop(int line, const char *words)
 {
     wrong_at(line);
     fprintf(stderr, "%s\n", words);
+    exit(1);
+}
+
+/* A promise that is not kept: first what the numbers in it were (tell), then what it said (broken). From python/compiler/middle.py */
+static __attribute__((unused)) char told_[1000];
+static __attribute__((unused)) int told_used_;
+static inline void tell_(const char *words, const char *value)
+{
+    told_used_ += snprintf(told_ + told_used_, sizeof told_ - (size_t)told_used_, "%s%s is %s", told_used_ ? ", " : "", words, value);
+    if (told_used_ > (int)sizeof told_ - 1) {
+        told_used_ = (int)sizeof told_ - 1;
+    }
+}
+static inline void tell_int_(const char *words, int32_t a) { char room[32]; snprintf(room, sizeof room, "%d", a); tell_(words, room); }
+static inline void tell_float_(const char *words, int32_t a) { char room[32]; snprintf(room, sizeof room, "%g", F(a)); tell_(words, room); }
+static inline void tell_bool_(const char *words, int32_t a) { tell_(words, a ? "true" : "false"); }
+static inline void tell_byte_(const char *words, int32_t a) { tell_int_(words, a); }
+static inline void tell_short_(const char *words, int32_t a) { tell_int_(words, a); }
+static inline void tell_ushort_(const char *words, int32_t a) { tell_int_(words, a); }
+static inline void tell_double_(const char *words, int32_t low, int32_t high) { char room[40]; snprintf(room, sizeof room, "%.15g", D(low, high)); tell_(words, room); }
+static inline void tell_vec3_(const char *words, int32_t x, int32_t y, int32_t z) { char room[100]; snprintf(room, sizeof room, "vec3(%g, %g, %g)", F(x), F(y), F(z)); tell_(words, room); }
+static inline void broken_(int line, const char *words)
+{
+    wrong_at(line);
+    fprintf(stderr, told_used_ ? "%s, but %s\n" : "%s\n", words, told_);
     exit(1);
 }
 

@@ -132,6 +132,51 @@ def start() {
 """
 
 
+# Eight rows of an each side by side (lane_ in selfhost/to_c.plexi): a count that reads memory, with a where, a when, and rows left over
+LANES = """layout weight { float is
+ float matters }
+memory {
+    out = room for 9000 byte
+    xs = 300 float
+    ys = 900 float
+    ws = 75 weight
+    vs = 75 weight
+}
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def weigh(int far) {
+    each ws as me at i {
+        a = i / 15
+        b = rest(i, 15)
+        total = 0.0
+        count h below 20 {
+            a_h = a + h * 5
+            b_h = b + h * 15 + far
+            total = total + xs.a_h * ys.b_h
+        }
+        matters = total
+        when total < 0 { matters = 0 - total }
+    }
+    each vs as me at i where i >= 20 and i < 70 {
+        total = 0.0
+        count h from 1 to 30 {
+            c = i + h * 10 - 10
+            total = total + ys.c * as_float(rest(i, 3) + 1)
+        }
+        matters = total
+    }
+}
+def start() {
+    each xs as x at i { x = as_float(rest(i * 7, 13)) * 0.25 - 1.0 }
+    each ys as y at i { y = as_float(rest(i * 5, 11)) * 0.5 - 2.0 }
+    weigh(FAR)
+    count i below 75 {
+        number(as_bits(ws.i.matters))
+        number(as_bits(vs.i.matters))
+    }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
 DOUBLES = """memory { out = room for 9000 byte
     ds = 8 double }
 def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
@@ -1217,6 +1262,47 @@ def start() {
 """
 
 
+MANY_NUMBERS = """
+constant high = 5
+constant wide = 6
+memory {
+    out = room for 9000 byte
+    picture = 3 by 5 by 6 float, packed by field
+    soft = 3 by 5 by 6 float
+    a = 4 by 3 int
+    b = 3 by 5 int
+    c = 4 by 5 int
+    marks = 30 int
+}
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def around(int k, int y, int x) -> float {
+    total = picture.k.y.x
+    when x > 0 { total = total + picture.k.y.(x - 1) }
+    when x < wide - 1 { total = total + picture.k.y.(x + 1) }
+    when y > 0 { total = total + picture.k.(y - 1).x }
+    when y < high - 1 { total = total + picture.(k).(y + 1).(x) }
+    return total / 5
+}
+def start() {
+    count k below 3 { count y below high { count x below wide { picture.k.y.x = as_float(k * 7 + y * y - x) * 0.25 } } }
+    each soft as s at k, y, x { s = around(k, y, x) }
+    count i below 4 { count j below 3 { a.i.j = i - j * 2 } }
+    count i below 3 { count j below 5 { b.i.j = i * j + 1 } }
+    count i below 4 { count j below 5 {
+        total = 0
+        count m below 3 { total = total + a.i.m * b.m.j }
+        c.i.j = total
+    } }
+    count i below 30 { marks.i = rest(i * 7, 30) }
+    count i below 29 { number(marks.(marks.(i + 1))) }
+    count k below 3 { count y below high { count x below wide { number(as_bits(soft.k.y.x)) } } }
+    count i below 4 { count j below 5 { number(c.i.j) } }
+    number(c.(count(a) / 3 - 1).(high - 1))
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+
 class SelfHost(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -1339,6 +1425,24 @@ class SelfHost(unittest.TestCase):
         self.assertEqual(len(set(found.values())), 1, found)
         return found["C"]
 
+    def test_lanes(self):
+        """Eight rows of an each at once in C: the same bits as everywhere else, and when a place is outside in the middle of eight, the same words as the slow machine"""
+        out = self.everywhere(LANES.replace("FAR", "0"))
+        self.assertEqual(len(out), 600)
+        text = self.made(LANES.replace("FAR", "611"))               # row 4 reads ys.900, in the first eight
+        c = selfhost.as_c(selfhost.c_writer(self.b), text)
+        self.assertEqual(c.count("from_lanes$ + 8 <= to$"), 2)
+        self.assertIn("// sure", c)                                 # known before the count begins
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "p.c").write_text(c)
+            subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-w", "-fsanitize=address,undefined", f"-I{selfhost.HERE / 'selfhost'}", str(folder / "p.c"), "-o", str(folder / "p")], check=True)
+            said = subprocess.run([folder / "p"], cwd=folder, capture_output=True, text=True).stderr
+            with self.assertRaises(vm.Wrong) as wrong:
+                vm.Machine(text, home=folder, saves=True).call("start")
+        self.assertIn("ys.900 does not exist", said)
+        self.assertEqual(said, f"{wrong.exception}\n")
+
     def test_doubles(self):
         """Numbers with twice the digits: the same to the last bit everywhere. run.plexi has none yet, and says so"""
         out = self.everywhere(DOUBLES, ("Python", "vm.c", "C", "all cores", "wasm"))
@@ -1347,6 +1451,17 @@ class SelfHost(unittest.TestCase):
             (Path(folder) / "p.wasm").write_bytes(selfhost.as_wasm(selfhost.wasm_writer(self.b), self.made(selfhost.part("run"))))
             (Path(folder) / "run.middle").write_text(self.made(DOUBLES))
             self.assertIn("run.plexi has no doubles yet", selfhost.run_wasm(Path(folder) / "p.wasm", folder))
+
+    def test_tables_with_rows(self):
+        """picture = 3 by 5 by 6 float, picture.k.(y + 1).x: rows of many numbers, and maths in a path. The same everywhere"""
+        out = self.everywhere(MANY_NUMBERS)
+        numbers = [int.from_bytes(out[k:k + 4], "little", signed=True) for k in range(0, len(out), 4)]
+        a = [[i - j * 2 for j in range(3)] for i in range(4)]
+        b = [[i * j + 1 for j in range(5)] for i in range(3)]
+        product = [sum(a[i][m] * b[m][j] for m in range(3)) for i in range(4) for j in range(5)]
+        self.assertEqual(numbers[29 + 90:29 + 90 + 20], product)
+        self.assertEqual(numbers[-1], product[3 * 5 + 4])
+        self.assertEqual(numbers[:3], [(((i + 1) * 7) % 30 * 7) % 30 for i in range(3)])
 
     def test_file_layouts(self):
         """The same bytes in and out, whoever compiles it"""

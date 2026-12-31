@@ -3140,6 +3140,93 @@ def update() { tell bank hurt(1) }
                 self.assertEqual(understand(made).contracts, real)
 
 
+class Rows(unittest.TestCase):
+    """Maths in a path, things.(i + 1), and memory with more numbers in a row: grid = 3 by 4 int, grid.i.j"""
+    CODE = """
+layout dot { float x
+    int n }
+memory {
+    xs = room for 10 int
+    dots = 6 dot
+    grid = 3 by 4 int
+    cube = 2 by 3 by 4 float
+    which = int
+}
+constant wide = 4
+def fill() {
+    count i below 10 { add i * i to xs }
+    count i below 6 { dots.i.n = i * 3 }
+    k = 2
+    dots.(k * 2).x = 1.5
+    dots.(k + 1).n = xs.(k + 1) + xs.(xs.(1) + 1)
+    count i below 3 { count j below 4 { grid.i.j = i * 10 + j } }
+    count i below 2 { count j below 3 { count n below 4 { cube.i.j.n = as_float(i * 100 + j * 10 + n) } } }
+    which = 2
+    grid.which.(wide - 1) = 99
+    cube.(which - 1).(which).0 = -1.0
+}
+def at(int k) -> int { return xs.(k + 1) }
+def n_of(int k) -> int { return dots.(k - 1).n }
+def cell(int i, int j) -> int { return grid.i.j }
+def deep(int i, int j, int n) -> float { return cube.i.(j).(n - 1) }
+def walk() -> int {
+    i = 0
+    repeat until i >= 9 or xs.(i + 1) > 20 { i = i + 1 }
+    return i
+}
+def total() -> int {
+    t = 0
+    count r below count(grid) { t = t + grid.(r / 4).(r - r / 4 * 4) }
+    return t
+}
+def turn() {
+    each cube as v at i, j, n where n > 0 and grid.(i).(n - 1) > 1 { v = as_float(grid.(2 - j).(3 - n)) }
+}
+def long_sum(many int all) -> int {
+    t = 0
+    count i below count(all) { t = t + all.i * (i + 1) }
+    return t + all.(count(all) - 1)
+}
+def grid_sum() -> int { return long_sum(grid) }
+"""
+
+    def test_answers(self):
+        for packing in ("item", "field"):
+            with self.subTest(packing=packing):
+                result = run(self.CODE, 't_fill(); printf("%d %d %d %d %g %g %d %d", t_at(2), t_n_of(4), t_cell(2, 3), t_cell(1, 2), t_deep(1, 2, 4), '
+                                        't_deep(1, 2, 1), t_walk(), t_total());', packing)
+                self.assertEqual(result.stderr, "")
+                self.assertEqual(result.stdout.split(), "9 13 99 12 123 -1 4 214".split())
+                result = run(self.CODE, 't_fill(); t_turn(); printf("%g %g %g %g", t_deep(0, 1, 1), t_deep(0, 1, 4), t_deep(1, 0, 2), t_deep(1, 2, 4));', packing)
+                self.assertEqual(result.stdout.split(), "10 10 22 0".split())
+                result = run(self.CODE, 't_fill(); printf("%d", t_grid_sum());', packing)       # a function that takes many int gets the long row
+                grid = [i * 10 + j for i in range(3) for j in range(4)]
+                grid[11] = 99
+                self.assertEqual(result.stdout.split(), [str(sum(x * (i + 1) for i, x in enumerate(grid)) + 99)])
+
+    def test_each_number_is_checked_by_itself(self):
+        """In 3 by 4, grid.0.4 is not grid.1.0"""
+        for call, words in (("t_cell(0, 4)", "a grid.i has no part 4, the last one is 3"), ("t_cell(3, 0)", "a grid has no part 3, the last one is 2"),
+                            ("t_deep(0, -1, 1)", "a cube.i has no part -1, the last one is 2"), ("t_at(9)", "xs.10 does not exist, xs has 10 items")):
+            with self.subTest(call=call):
+                result = run(self.CODE, f"t_fill(); {call};", "item")
+                self.assertIn(words, result.stderr)
+
+    def test_what_is_wrong(self):
+        refuses(self, {"def f() -> int { return grid.1 }": "'grid' is 3 by 4, so it needs 2 numbers: grid.i.j",
+                       "def f() -> int { return grid.1.4 }": "'grid' is 3 by 4, so here the last one is 3, not 4",
+                       "def f() -> int { return grid.(1.5).0 }": "this is float, but an index must be int",
+                       "def f() -> float { v = vec3(1, 2, 3)\n return v.(1 + 1) }": "maths in ( ) is only for a row of memory",
+                       "def f() -> int { return xs.(1 + ) }": "expected a value",
+                       "def f() -> int { return xs.\"a\" }": "after a dot, use a field, a number, a variable or maths in ( )"},
+                "memory {\n xs = 10 int\n grid = 3 by 4 int\n}\n")
+        refuses(self, {"def f() { each grid as g at i { g = 1 }\n each grid as g at i, j, k { g = 1 } }": "'grid' has 2 numbers in a row, so say 2 after at",
+                       "def f() { each xs as x at i, j { x = 1 } }": "'xs' has one number in a row, so say one after at"},
+                "memory {\n xs = 10 int\n grid = 3 by 4 int\n}\n")
+        refuses(self, {"memory { g = room for 3 by 4 int }": "a room grows, so it has only one count",
+                       "memory { g = 3 by four int }": "after 'by' comes how many there are"})
+
+
 class Doubles(unittest.TestCase):
     """double: a number with twice the digits. Only on the cores, and never mixed with a float without saying so."""
     CODE = """
@@ -3227,7 +3314,7 @@ class Errors(unittest.TestCase):
         "def f(int health) { remove things where health == 0 }": "both a field and a variable",
         "def f() { value.10 = 1 }": "the last one is 9, not 10",
         "def f(int i) { value.i+1 = 1 }": "expected '='",
-        "def f() { value.(1) = 1 }": "no math in a path",
+        "def f() { value.\"a\" = 1 }": "after a dot, use a field, a number, a variable or maths in ( )",
         "def f() { things.health = others.health }": "'things' and 'others' are different groups",
         "def f() { things.0.health = value }": "many values cannot go into one place",
         "def f() -> int { value.0 = 1 \n return 1 }": "cannot change memory",

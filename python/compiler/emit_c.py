@@ -31,6 +31,16 @@ MAYBE static inline int32_t checked_(int32_t index, int32_t count, const char *n
 }
 
 MAYBE static inline bool is_there_(int64_t index, int32_t count) { return index >= 0 && index < count; }
+MAYBE static inline bool is_inside_(int64_t at, int32_t size) { return at >= 0 && at < size; }
+
+MAYBE static inline int32_t within_(int32_t at, int32_t size, const char *kind, const char *where)
+{
+    if (at < 0 || at >= size) {
+        fprintf(stderr, "%s: a %s has no part %d, the last one is %d\\n", where, kind, at, size - 1);
+        exit(1);
+    }
+    return at;
+}
 
 /* A number from 0 up to but not including 1. The same question always has the same answer. */
 MAYBE static inline float luck_(int32_t a, int32_t b)
@@ -1691,6 +1701,8 @@ class FunctionEmitter:
         args = [self.value(a, inside_loop) for a in node.args]
         if node.name == "letters":
             return f"{args[0]}.count"
+        if node.name.startswith("within:"):
+            return f'within_({args[0]}, {args[1]}, "{node.name.split(":", 1)[1]}", {self.quoted(self.line(node.line))})'
         if node.name in {"divided", "rest"} | matrix.PARTS:
             args.append(self.quoted(self.line(node.line)))
         return f"{node.name}_({', '.join(args)})"

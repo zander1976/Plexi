@@ -171,6 +171,38 @@ clear message, and not as a game that gets slower and then stops.
 
 **Take with you.** Ask of every list: how many can there be, really? If you know, ask for all of it once, at the start. That is quicker, it can never run out halfway, and you find out on the first day and not on the last.
 
+A board, a picture or a table of numbers has lines and places. Say both sizes, and give both numbers:
+
+```plexi
+memory {
+    board = 3 by 3 int
+}
+
+def play(int line, int place, int who) { board.line.place = who }
+
+def full_line(int who) -> bool {
+    found = false
+    count l below 3 { when board.l.0 == who and board.l.1 == who and board.l.2 == who { found = true } }
+    return found
+}
+
+def right_of(int line, int place) -> int { return board.line.(place + 1) }
+```
+
+```do
+play(1, 0, 2)
+play(1, 1, 2)
+play(1, 2, 2)
+```
+
+```ask
+full_line(2)            // true
+right_of(1, 0)          // 2
+```
+
+`board.line.(place + 1)`: maths after a dot goes in `( )`. `right_of(1, 2)` stops, and says that a line has no place 3. In memory the board is still one row of
+9, line after line, so it costs nothing to have two numbers.
+
 ## 5. What it says, and how it is found
 
 *For speed. First make it right, and then say how it is kept. Nothing else has to change.*

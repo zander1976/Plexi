@@ -67,6 +67,13 @@ class Surely:
 
     def line(self, node):
         """(does it change with j, the same in C with 64 bits)"""
+        if isinstance(node, meaning.Basic) and node.name.startswith("within:"):        # cells.i.j: each number is asked about too, also once before
+            goes, text = self.line(node.args[0])
+            for end in ("FIRST_", "LAST_") if goes else ("",):
+                new = f"is_inside_({text.replace('J_', end)}, {node.args[1].text})"
+                if new not in self.asks:
+                    self.asks.append(new)
+            return goes, text
         if isinstance(node, meaning.Local):
             if node.name == self.count.name:
                 return True, "(int64_t)J_"

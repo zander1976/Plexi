@@ -886,10 +886,11 @@ def rare_step(int s) {
             b = registers.b
             to = places.p.at + counted.a
             line = one.line
+            first = places.p.real + counted.a
             count k below registers.c {
                 bytes.to = bytes.b
-                when rest(k, 128) == 0 {
-                    touch(places.p.real + counted.a + k, line)
+                when k == 0 or rest(first + k, 128) == 0 {      // every line it writes into, as the bytes go: also the last one when it began inside a line
+                    touch(first + k, line)
                 }
                 to = to + 1
                 b = b + 1

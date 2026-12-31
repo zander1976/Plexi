@@ -687,6 +687,9 @@ class Follower:
 
     def value_basic(self, node, *rest):
         values = [self.value(a, *rest) for a in node.args]
+        if node.name.startswith("within:"):
+            self.duty(f"line {node.line}: {node.name.split(':', 1)[1]} has this part", rest[1], z3.And(values[0] >= 0, values[0] < values[1]))
+            return values[0]
         if node.name in ("divided", "rest"):
             self.duty(f"line {node.line}: never divides by 0", rest[1], values[1] != 0)
             a, b = values

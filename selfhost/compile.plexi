@@ -41,6 +41,7 @@ constant wait_make   = 6
 constant wait_part   = 7
 constant wait_sum    = 9
 constant wait_given  = 8        // functions that every program has
+constant wait_row    = 10       // things.(i + 1): the row, and then the path goes on
 
 // Blocks that wait for their }
 constant block_def    = 1
@@ -72,6 +73,7 @@ constant row_digit = 2
 constant row_all   = 3
 constant row_step  = 5          // it was in memory, and row_start says in which step it is now
 constant row_known = 4          // a constant, and row_start says which
+constant row_waits = 6          // things.(i + 1): the row comes when the ) is there
 
 layout shape { int start
     int length
@@ -145,6 +147,9 @@ layout known_group { int file
 }
 layout piece { int start
     int length }
+layout sized { int group                // cells = 20 by 30 cell: its sizes are in table_sizes, from first on
+    int first
+    int many }
 layout binding {                // def mean(many float all), called with things.a: there is a version of mean where `all` is that
     int version                 // which function
     int param
@@ -339,6 +344,16 @@ memory {
     all       = 50 all_rows
     here      = path
     aim       = path
+    paths_waiting  = room for 50 path       // things.(i + 1): what the path was before the (
+    bounds_waiting = room for 50 int
+    places_waiting = room for 50 int        // cells.i.(j + 1): how many numbers of the row were there already
+    rows_waiting   = room for 50 int        // and in which step the row is so far
+    sized_groups = room for 200 sized
+    table_sizes  = room for 1000 int
+    index_k      = int                      // cells.i.j: how many numbers of the row are read
+    index_row    = int                      // the step with the row so far
+    index_known  = bool                     // the last number was known before it runs, so it was checked already
+    row_again    = bool                     // after a ), the path waits for the next ( again
     out       = room for 8000000 byte
     complaint   = room for 1000 byte
 }
@@ -1691,7 +1706,12 @@ def read_path() {
                     here.row = row_all
                     next = my.at + 1
                     next = less_of(next, count(tokens) - 1)
-                    when is_here(".") and not is_dotted_call() and not is_for_all(g, bound, tokens.next.start, tokens.next.length) {
+                    index_k = 0
+                    index_row = -1
+                    is_rows = sizes_of(g) > 0 and bound < 0                // in a function that takes many float it is the long row
+                    when is_rows and is_here(".") and not is_dotted_call() { read_indices() }
+                    when not is_rows and is_here(".") and is_next("(") { here.row = row_waits }
+                    when not is_rows and here.row == row_all and is_here(".") and not is_dotted_call() and not is_for_all(g, bound, tokens.next.start, tokens.next.length) {
                         forward()
                         r = my.at
                         here.row = row_name
@@ -1738,7 +1758,13 @@ def read_path() {
             }
         }
     }
-    repeat until not is_here(".") or here.leads == to_nothing or is_dotted_call() {      // place.x is one piece of the source, so it can be written as one
+    when here.row != row_waits { read_fields() }
+}
+
+// The fields behind the row: place.x is one piece of the source, so it can be written as one
+def read_fields() {
+    when is_here(".") and is_next("(") { wrong("maths in ( ) is only for a row of memory, like things.(i + 1)") }
+    repeat until not is_here(".") or here.leads == to_nothing or is_dotted_call() {
         forward()
         f = my.at
         found = field_at(here.type, tokens.f.start, tokens.f.length)
@@ -1779,6 +1805,138 @@ def read_path() {
         }
         forward()
     }
+}
+
+// cells = 20 by 30 cell: how many numbers a row has, 0 for one
+def sizes_of(int g) -> int {
+    many = 0
+    in order sized_groups as one where one.group == g { many = one.many }
+    return many
+}
+
+def size_at(int g, int k) -> int {
+    size = 0
+    in order sized_groups as one where one.group == g {
+        at = one.first + k
+        size = table_sizes.at
+    }
+    return size
+}
+
+// cells.i.j: the numbers of the row one after the other, until one is ( maths ). Then the path waits for its )
+def read_indices() {
+    g = here.which
+    n = sizes_of(g)
+    repeat until index_k >= n or here.row == row_waits or count(complaint) > 0 {
+        choose {
+            when not is_here(".") { wrong("this memory has more numbers in a row, like cells.i.j") }
+            when is_next("(") { here.row = row_waits }
+            otherwise {
+                forward()
+                index_step(g)
+                forward()
+                add_index(g)
+            }
+        }
+    }
+    when here.row != row_waits {
+        here.row = row_step
+        here.row_start = index_row
+    }
+}
+
+// One number of a row, in a step of its own: 3, i, a constant, or an int in memory
+def index_step(int g) {
+    r = my.at
+    start = tokens.r.start
+    length = tokens.r.length
+    size = size_at(g, index_k)
+    mine = local_at(start, length)
+    known = constant_at(start, length)
+    number = group_at(start, length)
+    when number >= 0 { when not groups.number.is_single or groups.number.type != type_int { number = -1 } }
+    index_known = false
+    my.steps = my.steps + 1
+    choose {
+        when tokens.r.kind == kind_int {
+            when length > 9 or digits_from(start, length) >= size { wrong("this memory has not so many here. The first one is 0") }
+            index_known = true
+            say_register(my.steps)
+            say("mov ")
+            say_part(start, length)
+        }
+        when mine >= 0 {
+            when locals.mine.type != type_int { wrong("a row must be an int") }
+            say_register(my.steps)
+            say("mov ")
+            say_part(start, length)
+        }
+        when known >= 0 {
+            when constants.known.type != type_int { wrong("a row must be an int") }
+            when constants.known.from >= 0 and count(complaint) == 0 { when constants.known.minus == 1 or digits_from(constants.known.from, constants.known.size) >= size { wrong("this memory has not so many here. The first one is 0") } }
+            index_known = true
+            say_register(my.steps)
+            say("mov ")
+            choose {
+                when constants.known.from < 0 { say_number(constants.known.size) }
+                otherwise { say_part(constants.known.from, constants.known.size) }
+            }
+        }
+        when number >= 0 {
+            say_register(my.steps)
+            say("get ")
+            say_group(number)
+            say(" 0")
+        }
+        when field_at(groups.g.type, start, length) >= 0 { wrong("this memory has more numbers in a row, like cells.i.j") }
+        otherwise { wrong("a row is a number, or a variable that is an int") }
+    }
+    end_row()
+}
+
+// The number in the last step is the next one of the row: it is checked by itself, and the row so far is made longer with it
+def add_index(int g) {
+    size = size_at(g, index_k)
+    number = my.steps
+    when not index_known {
+        say("    inside %")
+        say_number(number)
+        say(" ")
+        say_number(size)
+        say(" ")
+        f = groups.g.file
+        when f > 0 {
+            say_part(files.f.start, files.f.length)
+            say(".")
+        }
+        say_part(groups.g.short, groups.g.short_length)
+        count j below index_k {
+            say(".")
+            add as_byte(105 + j) to out
+        }
+        end_row()
+    }
+    choose {
+        when index_k == 0 { index_row = number }
+        otherwise {
+            my.steps = my.steps + 1
+            say_register(my.steps)
+            say("mul %")
+            say_number(index_row)
+            say(" ")
+            say_number(size)
+            end_row()
+            my.steps = my.steps + 1
+            say_register(my.steps)
+            say("add %")
+            say_number(my.steps - 1)
+            say(" %")
+            say_number(number)
+            end_row()
+            index_row = my.steps
+        }
+    }
+    index_k = index_k + 1
 }
 
 // spot.k and m.i.j: which one is only known when it runs
@@ -2179,21 +2337,87 @@ def take_value() {
                 otherwise { when not all.d.is_touching { wrong("each of them can touch many others, so use sum( ) to make it one value") } }
             }
             read_path()
+            when here.row == row_waits { wrong("maths in ( ) cannot come behind touching") }
             push_path()
             got_value()
         }
         when can_be_name() {
             when is_field_of_item(tokens.t.start, tokens.t.length) and local_at(tokens.t.start, tokens.t.length) >= 0 and not is_said_through(t) { wrong("this is both a field and a variable. Give the item a name, and say which one: as it where it.number == number") }
             read_path()
-            column = here.column
-            number = here.number
-            when column > 0 { here.type = here.whole }
-            push_path()
-            when column > 0 { pick_part(column) }
-            when number != 0 { pick_part(number) }
-            got_value()
+            choose {
+                when here.row == row_waits { wait_for_row() }
+                otherwise {
+                    push_here()
+                    got_value()
+                }
+            }
         }
         otherwise { wrong("expected a value") }
+    }
+}
+
+// What the path leads to, also a part of a vector or a matrix
+def push_here() {
+    column = here.column
+    number = here.number
+    when column > 0 { here.type = here.whole }
+    push_path()
+    when column > 0 { pick_part(column) }
+    when number != 0 { pick_part(number) }
+}
+
+// things.(i + 1): what the path is so far waits, and the ( is a paren of its own
+def keep_waiting() {
+    add here to paths_waiting
+    add my.bound to bounds_waiting
+    add index_k to places_waiting
+    add index_row to rows_waiting
+    forward()
+    forward()
+}
+
+def wait_for_row() {
+    keep_waiting()
+    begin_paren(wait_row, 0)
+}
+
+// The ) of things.(i + 1) is there: the row is the last value. Then the path goes on where it was, maybe to the next (
+def row_is_there(int base) {
+    v = my.values - 1
+    fit(v, type_int)
+    my.steps = my.steps + 1
+    say_register(my.steps)
+    say("mov ")
+    say_value(v, 0)
+    end_row()
+    my.values = base
+    take last of paths_waiting as kept_path { here = kept_path }
+    take last of bounds_waiting as kept_bound { my.bound = kept_bound }
+    take last of places_waiting as kept_place { index_k = kept_place }
+    take last of rows_waiting as kept_row { index_row = kept_row }
+    g = here.which
+    choose {
+        when sizes_of(g) > 0 and my.bound < 0 {
+            index_known = false
+            add_index(g)
+            here.row = row_step
+            read_indices()
+        }
+        otherwise {
+            here.row = row_step
+            here.row_start = my.steps
+        }
+    }
+    when here.row != row_waits { read_fields() }
+}
+
+// A statement begins with things.(i + 1): nothing else is waiting, so the row can be worked out at once
+def row_now() {
+    repeat until here.row != row_waits or count(complaint) > 0 {
+        keep_waiting()
+        expression()
+        expect(")")
+        row_is_there(0)
     }
 }
 
@@ -2420,6 +2644,21 @@ def close_paren() {
     }
     choose {
         when kind == wait_paren { when many != 1 { wrong("one value goes in here") } }
+        when kind == wait_row {
+            choose {
+                when many != 1 { wrong("one value goes in here") }
+                otherwise {
+                    row_is_there(base)
+                    choose {
+                        when here.row == row_waits {            // cells.(i + 1).(j + 1): on to the next one
+                            wait_for_row()
+                            row_again = true
+                        }
+                        otherwise { push_here() }
+                    }
+                }
+            }
+        }
         when kind == wait_given {
             choose {
                 when (a <= 2 or a >= 10 and a <= 12) and many != 2 or (a > 2 and a < 10 or a == 13) and many != 1 { wrong("this function wants another number of values") }
@@ -2572,8 +2811,10 @@ def take_sign() {
         when is_here(")") and my.open > 0 {
             finish_waiting(0)
             forward()
+            row_again = false
             close_paren()
-            got_value()
+            when not row_again { got_value() }
+            row_again = false
         }
         when is_here(",") and my.open > 0 {
             finish_waiting(0)
@@ -3589,6 +3830,7 @@ def assign() {
     can_have_name(my.at)
     file_is_mine = not is_next(".")
     read_path()
+    row_now()
     aim = here
     may_be_set()
     when my.is_bare and local_at(aim.field, aim.field_length) >= 0 { wrong("this is both a field and a variable, rename one") }
@@ -4506,10 +4748,17 @@ def begin_each() {
     when g >= 0 { say_group(g) }
     end_row()
     place = -1
+    places = 1
     when is_here("at") {
         forward()
         place = my.at
         forward()
+        repeat until not is_here(",") or count(complaint) > 0 {        // each cells as c at y, x
+            forward()
+            can_have_name(my.at)
+            forward()
+            places = places + 1
+        }
     }
     make_ready()
     new_labels(2)
@@ -4558,7 +4807,7 @@ def begin_each() {
             end_row()
         }
     }
-    when place >= 0 {
+    when place >= 0 and places == 1 {
         new_local(tokens.place.start, tokens.place.length, type_int)
         begin_row()
         say_part(tokens.place.start, tokens.place.length)
@@ -4566,10 +4815,47 @@ def begin_each() {
         say_number(row)
         end_row()
     }
+    when place >= 0 and places > 1 and g >= 0 { places_of_row(g, place, places, row) }
     new_others(row)
     clear also
     ask_where(g, tokens.item.start, tokens.item.length, after)
     expect("{")
+}
+
+// each cells as c at y, x: in cells = 20 by 30 cell, y is the row / 30 and x what is left
+def places_of_row(int g, int place, int places, int row) {
+    n = sizes_of(g)
+    when n != places { wrong("this memory has another number of numbers in a row, so say as many after at") }
+    count k below places {
+        when count(complaint) == 0 {
+            name = place + 2 * k
+            new_local(tokens.name.start, tokens.name.length, type_int)
+            stride = 1
+            count m from k + 1 to n - 1 { stride = stride * size_at(g, m) }
+            my.steps = my.steps + 1
+            say_register(my.steps)
+            say("div %")
+            say_number(row)
+            say(" ")
+            say_number(stride)
+            end_row()
+            begin_row()
+            say_part(tokens.name.start, tokens.name.length)
+            choose {
+                when k == 0 {
+                    say(" = mov %")
+                    say_number(my.steps)
+                }
+                otherwise {
+                    say(" = rest %")
+                    say_number(my.steps)
+                    say(" ")
+                    say_number(size_at(g, k))
+                }
+            }
+            end_row()
+        }
+    }
 }
 
 // .far, or nothing if it is only a number
@@ -4788,6 +5074,7 @@ def do_spill() {
     expect("into")
     my.is_spilling = true                           // naming where it goes is not looking at it
     read_path()
+    row_now()
     choose {
         when here.leads != to_memory or here.row == row_all { wrong("say where, like: spill 1 into ground.here") }
         otherwise {
@@ -5916,6 +6203,25 @@ def read_group() {
     many = my.at
     is_single = kind_here() != kind_int
     when not is_single { forward() }
+    many_start = tokens.many.start
+    many_length = tokens.many.length
+    sizes_first = count(table_sizes)
+    when not is_single and is_here("by") {          // cells = 20 by 30 cell
+        when is_room { wrong("a room grows, so it has only one count. Make it 20 by 30 float without room") }
+        add digits_from(many_start, many_length) to table_sizes
+        total = digits_from(many_start, many_length)
+        repeat until not is_here("by") or count(complaint) > 0 {
+            forward()
+            when kind_here() != kind_int { wrong("after 'by' comes how many there are, like 20 by 30 float") }
+            t2 = my.at
+            add digits_from(tokens.t2.start, tokens.t2.length) to table_sizes
+            total = total * digits_from(tokens.t2.start, tokens.t2.length)
+            forward()
+        }
+        many_start = count(source)
+        add_digits(total)
+        many_length = count(source) - many_start
+    }
     type = type_here()
     when type == type_none { wrong("nobody knows this type") }
     forward()
@@ -5994,7 +6300,8 @@ def read_group() {
     }
     when group_at(tokens.t.start, tokens.t.length) >= 0 { wrong("there are two memories with this name") }
     whole_name(tokens.t.start, tokens.t.length)
-    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, is_single, is_room, tokens.many.start, tokens.many.length, false, by_field, false, 0, 0, false, false, false, near_start, near_length, names_first, count(names_by) - names_first, my.life, is_inbox) to groups
+    add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, is_single, is_room, many_start, many_length, false, by_field, false, 0, 0, false, false, false, near_start, near_length, names_first, count(names_by) - names_first, my.life, is_inbox) to groups
+    when count(table_sizes) > sizes_first { add sized(count(groups) - 1, sizes_first, count(table_sizes) - sizes_first) to sized_groups }
     check_group(count(groups) - 1)
     say("memory ")
     say_part(whole.start, whole.length)
@@ -6005,7 +6312,7 @@ def read_group() {
     say(" = ")
     choose {
         when is_single { say("1") }
-        otherwise { say_part(tokens.many.start, tokens.many.length) }
+        otherwise { say_part(many_start, many_length) }
     }
     say(" by ")
     when by_field { say("field") }
@@ -6319,6 +6626,18 @@ def fixed_int() {
     }
     when minus { plain_int = -plain_int }
     forward()
+}
+
+// The digits of a number, at the end of the source
+def add_digits(int whole_number) {
+    left = whole_number
+    tens_of = 1
+    repeat until tens_of * 10 > left { tens_of = tens_of * 10 }
+    repeat until tens_of == 0 {
+        add as_byte(48 + left / tens_of) to source
+        left = rest(left, tens_of)
+        tens_of = tens_of / 10
+    }
 }
 
 def digits_from(int start, int length) -> int {

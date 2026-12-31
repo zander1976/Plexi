@@ -80,6 +80,7 @@ class Group:            # living = 10000 enemy, packed by field
     life: object = None     # memory level { ... }: all of that is gone at once, with clear level
     on_gpu: bool = False    # on gpu: the GPU may work on it, if that is faster
     rows: object = None     # table states of state { look = 12, 10, stand }: [(name or None, line, values)]. Nobody can change it. The checker makes it one Const or list for each item
+    sizes: object = None    # cells = 20 by 30 cell: [20, 30]. Then count is 600, and cells.i.j is row i * 30 + j
 
 
 @dataclass
@@ -149,6 +150,7 @@ class Each:             # each gnomes as me at i where work < 0 { work = 5 }, al
     body: list
     line: int
     others: list = field(default_factory=list)
+    places: object = None   # each cells as c at y, x: in cells = 20 by 30 cell, y is the row / 30 and x what is left
 
 
 @dataclass
@@ -398,6 +400,17 @@ class Number:
 class Path:             # living.0.health is ["living", 0, "health"]
     parts: list
     line: int
+
+
+@dataclass(eq=False)
+class Index:            # living.(i + 1).health: maths in a path. One row, worked out where the path is read
+    value: object
+    line: int
+    checked: object = None      # what the checker made of it
+    is_long: bool = False       # in a function that takes many float: the long row, also of cells = 20 by 30 cell
+
+    def __str__(self):
+        return "(...)"
 
 
 @dataclass

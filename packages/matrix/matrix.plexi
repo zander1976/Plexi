@@ -25,8 +25,8 @@ constant most = 300
 
 memory {
     size    = int
-    given   = 90000 float                       // what you put in. That stays, to see at the end how good the answer is
-    work    = 90000 float                       // above and on the slope what is left, and under it how often a line was taken away
+    given   = 300 by 300 float                  // what you put in, given.line.unknown. That stays, to see at the end how good the answer is
+    work    = 300 by 300 float                  // above and on the slope what is left, and under it how often a line was taken away
     line_of = 300 int                           // which line is here now
     goal    = 300 float
     left    = 300 float
@@ -62,8 +62,7 @@ def begin(int many) {
 }
 def put(int line, int unknown, float x) {
     when line < 0 or line >= size or unknown < 0 or unknown >= size { stop "this place is not in the matrix" }
-    n = line * most + unknown
-    given.n = x
+    given.line.unknown = x
 }
 def wants(int line, float x) {
     when line < 0 or line >= size { stop "this line is not in the matrix" }
@@ -77,7 +76,7 @@ def size_of(float x) -> float {
 }
 
 def solve() {
-    each work as x at i { x = given.i }
+    each work as x at r, k { x = given.r.k }
     each line_of as x at i { x = i }
     each answer as x { x = 0 }
     each left as x at i { x = goal.i }
@@ -95,43 +94,27 @@ def solve() {
 // The biggest number in this column goes to the top, and then the column is emptied under it
 def take_away(int c) {
     best = c
-    count r from c to size - 1 {
-        n = r * most + c
-        m = best * most + c
-        when size_of(work.n) > size_of(work.m) { best = r }
-    }
+    count r from c to size - 1 { when size_of(work.r.c) > size_of(work.best.c) { best = r } }
     when best != c {
         count k below size {
-            n = c * most + k
-            m = best * most + k
-            keeps = work.n
-            work.n = work.m
-            work.m = keeps
+            keeps = work.c.k
+            work.c.k = work.best.k
+            work.best.k = keeps
         }
         keeps_line = line_of.c
         line_of.c = line_of.best
         line_of.best = keeps_line
     }
-    top = c * most + c
     biggest = 0.0
-    count k below size {
-        n = line_of.c * most + k
-        when size_of(given.n) > biggest { biggest = size_of(given.n) }
-    }
+    count k below size { when size_of(given.(line_of.c).k) > biggest { biggest = size_of(given.(line_of.c).k) } }
     // What is left is nothing but lost digits, so this line says the same as others
-    when size_of(work.top) <= biggest * 0.000001 { is_one = false }
+    when size_of(work.c.c) <= biggest * 0.000001 { is_one = false }
     when is_one {
-        each work as x at i {
-            r = i / most
-            k = rest(i, most)
-            when r > c and r < size and k >= c and k < size {
-                from = r * most + c
-                over = c * most + k
-                often = work.from / work.top
-                choose {
-                    when k == c { x = often }
-                    otherwise { x = x - often * work.over }
-                }
+        each work as x at r, k where r > c and r < size and k >= c and k < size {
+            often = work.r.c / work.c.c
+            choose {
+                when k == c { x = often }
+                otherwise { x = x - often * work.c.k }
             }
         }
     }
@@ -140,23 +123,15 @@ def take_away(int c) {
 // `left` through all that was done to the lines, and then from the last unknown to the first
 def go_back() {
     count r below size {
-        n = line_of.r
-        total = left.n
-        count k below r {
-            m = r * most + k
-            total = total - work.m * step.k
-        }
+        total = left.(line_of.r)
+        count k below r { total = total - work.r.k * step.k }
         step.r = total
     }
     count again below size {
         r = size - 1 - again
         total = step.r
-        count k from r + 1 to size - 1 {
-            m = r * most + k
-            total = total - work.m * step.k
-        }
-        n = r * most + r
-        step.r = total / work.n
+        count k from r + 1 to size - 1 { total = total - work.r.k * step.k }
+        step.r = total / work.r.r
     }
 }
 
@@ -165,8 +140,7 @@ def said(int line) -> float {
     total = 0.0
     lost = 0.0
     count k below size {
-        n = line * most + k
-        x = given.n * answer.k - lost
+        x = given.line.k * answer.k - lost
         new = total + x
         lost = (new - total) - x
         total = new

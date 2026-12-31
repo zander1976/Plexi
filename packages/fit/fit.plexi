@@ -39,11 +39,11 @@ memory {
     now      = 41 float                   // the row that is coming in
     first    = 41 float                   // the first row. All others are seen from there, that keeps digits
     first_answer = float
-    triangle = 1681 float
+    triangle = 41 by 41 float
     answers  = 41 float                   // what belongs to each row of the triangle
     size     = 41 float                   // of a column, squared
     left     = float                        // what nothing explains, squared
-    back     = 1681 float             // the triangle turned around
+    back     = 41 by 41 float               // the triangle turned around
 }
 
 def begin(int how_many) {
@@ -74,15 +74,13 @@ def row(float answer) {
     each size as x at i { x = x + now.i * now.i }
     rest_of_it = answer - first_answer
     count k below many {
-        at = k * wide + k
-        long = root(triangle.at * triangle.at + now.k * now.k)
+        long = root(triangle.k.k * triangle.k.k + now.k * now.k)
         when now.k != 0 and long > 0 {
-            keeps = triangle.at / long
+            keeps = triangle.k.k / long
             gives = now.k / long
             count j from k to many - 1 {
-                i = k * wide + j
-                old = triangle.i
-                triangle.i = keeps * old + gives * now.j
+                old = triangle.k.j
+                triangle.k.j = keeps * old + gives * now.j
                 now.j = keeps * now.j - gives * old
             }
             old_answer = answers.k
@@ -96,8 +94,7 @@ def row(float answer) {
 def solve() {
     expects rows > many
     count k below many {
-        at = k * wide + k
-        when triangle.at <= 0.0001 * root(size.k) { stop "one of these columns says nothing new: it is always the same, or it follows from the others" }
+        when triangle.k.k <= 0.0001 * root(size.k) { stop "one of these columns says nothing new: it is always the same, or it follows from the others" }
     }
     turn_around()
     explained = 0.0
@@ -122,35 +119,22 @@ def solve() {
 def turn_around() {
     each back as x { x = 0 }
     count j below many {
-        corner = j * wide + j
-        back.corner = 1 / triangle.corner
+        back.j.j = 1 / triangle.j.j
         count up below j {
             i = j - 1 - up
             total = 0.0
-            count k from i + 1 to j {
-                a = i * wide + k
-                b = k * wide + j
-                total = total + triangle.a * back.b
-            }
-            here = i * wide + j
-            own = i * wide + i
-            back.here = -total / triangle.own
+            count k from i + 1 to j { total = total + triangle.i.k * back.k.j }
+            back.i.j = -total / triangle.i.i
         }
     }
 }
 def slope_of(int k) -> float {
     total = 0.0
-    count j from k to many - 1 {
-        i = k * wide + j
-        total = total + back.i * answers.j
-    }
+    count j from k to many - 1 { total = total + back.k.j * answers.j }
     return total
 }
 def length_of(int k) -> float {
     total = 0.0
-    count j from k to many - 1 {
-        i = k * wide + j
-        total = total + back.i * back.i
-    }
+    count j from k to many - 1 { total = total + back.k.j * back.k.j }
     return total
 }

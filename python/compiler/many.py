@@ -93,6 +93,9 @@ def version(function, given, memories, line, fills=(), fields=()):
                 memory, fields = given[first]
                 is_whole = not rest or isinstance(rest[0], str) and rest[0] in VECTORS.get(kinds[first], "") and rest[0] not in new
                 rest = [in_place_of(p, new.get(p, p)) for p in rest[:1]] + rest[1:]
+                if not is_whole and (isinstance(rest[0], (int, tree.Index)) or rest[0] in new.values()):      # xs.i is a row of the long row
+                    rest[0] = tree.Index(rest[0].value if isinstance(rest[0], tree.Index) else tree.Path([rest[0]], node.line) if isinstance(rest[0], str) else
+                                         tree.Number(str(rest[0]), False, node.line), node.line, is_long=True)
                 node.parts = [*memory.split("."), *(fields + rest if is_whole else rest[:1] + fields + rest[1:])]
             elif first in new:
                 node.parts = [in_place_of(first, new[first]), *rest]

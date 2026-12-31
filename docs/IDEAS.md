@@ -68,22 +68,6 @@ We tried both on 28 December 2026, outside of the compiler.
 - *What is left:* MLX is still 3 times faster. It adds with 32 threads that work as one, and lets work that does not depend on each other overlap. Plexi does each `each` after the one before it.
 - *The NPU:* others measured 47 to 62 words a second for this model there, with about 2 watt where the GPU takes 20. We did not measure that. So it is not for speed, it is for the battery.
 
-## Train, keep, take back, learn more
-*30 December 2026, one busy Mac (M4 Max), `examples/writer`: 1.3 million numbers, 8 x 256 letters a step.* What an ordinary user does with a model, in Plexi only.
-
-| | surprise on programs it never saw | on the tutorial |
-|---|---|---|
-| knows nothing | 4.56 | 4.56 |
-| 3,000 steps on programs, kept in `brain.safetensors` (2.1 MB) | 1.078 | 2.322 |
-| taken back in a new run | 1.078 | 2.322 |
-| 500 steps on the tutorial, speed 0.0004 | 1.868 | 1.995 |
-| 500 steps, speed 0.0001, every other page from the programs | 1.096 | 1.660 |
-
-- Taking it back gives the same surprise to the last digit, so nothing is lost on the way. Python reads the file as it is.
-- Learning only the new text forgets the old one. A smaller speed, and old pages in between, keeps both.
-- *Where a step goes:* 15 ms on the GPU, 812 on the cores (10 cores, 446 percent busy). On the cores 64 percent is `weigh`, the slope of every weight: one long sum of 2,048 for each weight, with steps of 384 through memory, and added one after the other. 22 percent is the blame going back, 14 the answer itself. The cores also wait a lot: many small `each` one after the other.
-- *The language:* a package could not ask `json` to read the list in front of the file, because only main may tell another file to change its memory. So `tensors` reads it letter by letter itself. And there is no way to give a function a memory to fill, so `writer` says the same five lines for each of its 9 tables.
-
 ## One network, five ways to write down its numbers
 *30 December 2026, one Mac (M4 Max), `examples/five`.* Ben asked why a network needs floats, if it only adds things up. So here are five, that all learn the same 60,000 digits that people wrote, and are asked
 10,000 others. Learning and answering is all Plexi, except for the second one: that answers on the NPU. The times are for all 10,000 answers together. The computer was not quiet, so they are rough.
@@ -193,7 +177,11 @@ and somebody else does the sums.
 - Forward: every variable gets a partner that says how fast it changes, one line before the line itself. A `when` or a `count` does not need a rule. It is the slope of what happens.
 - Our compiler in Plexi has no functions that call themselves. So "the slope of a * b" is a pile of notes: take the top one, write it down, or put smaller notes in its place. It is as long as the one in Python, and does the same.
 - *Before us:* Wengert wrote down how in 1964. Slang has it in the compiler, Swift has tried it, and in Julia the package Zygote can write `f'(x)` just like this. So the sign is not new. That it is only words in, words out, and that the same sign takes the steps in time, we have not seen elsewhere.
-- *Not yet:* backwards, for a network with a million numbers. Forward asks once for each number that can change.
+- Backwards: `to_first.matters = mistake'to_first.is after think()`. The same rules turned around, as words in, words out: think() once more with a new name for every value (`total_v3`),
+  a blame next to everything, then every line from the last to the first. Where a forward slope asks once for each weight, this asks once for the mistake. `examples/learn` lost
+  its 75 lines of blame written by hand, and learns the same, as fast.
+- *Not yet:* the way back of an `each` as an `each`. Every row sends blame to what it read, and two rows can read the same weight, so now it goes row by row. Turned around it is
+  "every weight adds up what came to it", and for that the compiler has to see which rows read which weight.
 
 ## Same answer everywhere
 Files that run together see each other as at the start of the step, and messages arrive in a fixed order. So the number of

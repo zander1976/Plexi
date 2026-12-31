@@ -1011,6 +1011,150 @@ class Answers(unittest.TestCase):
                 self.assertLess(found[20], 1e-6)
                 self.assertLess(found[21], 1e-6)
 
+    NET = """layout weight { float is
+ float matters }
+layout cell { float out }
+memory {
+    inputs = 8 float
+    wanted = 4 float
+    hidden = 12 cell
+    outs = 4 float
+    to_hidden = 9 weight
+    to_out = 4 weight
+    mistake = float
+}
+def bent(float x) -> float { return x / (1 + root(x * x + 0.01)) }
+def fill() {
+    each inputs as x at i { x = as_float(rest(i / 2 / (1 + rest(i, 2)), 2)) }          // 00 10 01 11
+    each wanted as w at e { w = as_float(rest(e + e / 2, 2)) - 0.5 }                   // xor
+    each to_hidden as me at i { is = as_float(rest(i * 7, 5)) * 0.3 - 0.55 }
+    each to_out as me at i { is = as_float(rest(i * 3, 4)) * 0.4 - 0.5 }
+}
+def think() {
+    each hidden as h at i {
+        unit = rest(i, 3)
+        e = i / 3
+        w = unit * 3 + 2
+        total = to_hidden.w.is
+        count k below 2 {
+            a = e * 2 + k
+            v = unit * 3 + k
+            total = total + inputs.a * to_hidden.v.is
+        }
+        when total < 0 { total = 0.0 }
+        out = total
+    }
+    each outs as o at e {
+        total = to_out.3.is
+        count k below 3 {
+            c = e * 3 + k
+            total = total + hidden.c.out * to_out.k.is
+        }
+        o = bent(total)
+    }
+    total = 0.0
+    in order outs as o at e {
+        gap = o - wanted.e
+        total = total + gap * gap
+    }
+    mistake = total / 4.0
+}
+def learn() {
+    to_hidden.matters = mistake'to_hidden.is after think()
+    to_out.matters = mistake'to_out.is after think()
+}
+def loss() -> float { return mistake }
+def train() {
+    count n below 300 {
+        learn()
+        each to_hidden as me { is = is - matters * 0.5 }
+        each to_out as me { is = is - matters * 0.5 }
+    }
+    think()
+}
+def nudge(int k, float by) { to_hidden.k.is = to_hidden.k.is + by }
+def nudge_out(int k, float by) { to_out.k.is = to_out.k.is + by }
+def hidden_blame(int k) -> float { return to_hidden.k.matters }
+def out_blame(int k) -> float { return to_out.k.matters }
+"""
+    FROM_TWO_SIDES = r"""t_fill(); t_learn();
+        for (int k = 0; k < 13; k++) {
+            float said = k < 9 ? t_hidden_blame(k) : t_out_blame(k - 9);
+            if (k < 9) t_nudge(k, 1e-3f); else t_nudge_out(k - 9, 1e-3f);
+            t_think(); float more = t_loss();
+            if (k < 9) t_nudge(k, -2e-3f); else t_nudge_out(k - 9, -2e-3f);
+            t_think(); float less = t_loss();
+            if (k < 9) t_nudge(k, 1e-3f); else t_nudge_out(k - 9, 1e-3f);
+            printf("%.7f %.7f\n", said, (more - less) / 2e-3f); }"""
+
+    def test_the_blame_of_every_weight(self):
+        """to_hidden.matters = mistake'to_hidden.is after think(): a small network with a bend that cuts off below 0, and what the compiler says about every weight is what moving it a little does.
+        By one number it is the same as the slope g'(x) of slopes.py"""
+        for packed in ("", ", packed by field"):
+            with self.subTest(packed), tempfile.TemporaryDirectory() as folder:
+                source = self.NET.replace("12 cell", "12 cell" + packed).replace("9 weight", "9 weight" + packed)
+                done = build_and_run(Path(folder), *compile_text(source, "t"), self.FROM_TWO_SIDES)
+                self.assertEqual(done.stderr, "")
+                pairs = [[float(x) for x in line.split()] for line in done.stdout.split("\n") if line]
+                self.assertEqual(len(pairs), 13)
+                self.assertGreater(max(abs(said) for said, _ in pairs), 0.1)
+                self.assertEqual(sum(said == 0 for said, _ in pairs), 4)            # the cut off cell, and what only that sees
+                for said, real in pairs:
+                    self.assertAlmostEqual(said, real, delta=1e-4)
+                done = build_and_run(Path(folder), *compile_text(source, "t"), 't_fill(); t_think(); printf("%g ", t_loss()); t_train(); printf("%g", t_loss());')
+                before, after = (float(x) for x in done.stdout.split())
+                self.assertGreater(before, 0.25)
+                self.assertLess(after, 0.001)                                       # it learned xor
+        one_by_one = """memory { xs = 4 float
+                ys = 4 float
+                mistake = float
+                blames = 4 float
+                slopes = 4 float }
+            def g(float x) -> float {
+                y = root(x * x + 1) - x / (2 + x * x)
+                when y < 1 { y = y * 0.5 }
+                return -y * y
+            }
+            def fill() { each xs as x at i { x = as_float(i) * 0.7 - 1 } }
+            def think() {
+                each ys as y at i { y = g(xs.i) }
+                total = 0.0
+                count i below 4 { total = total + ys.i * 3.0 - 1.0 }
+                mistake = total
+            }
+            def go() {
+                fill()
+                blames = mistake'xs after think()
+                each slopes as s at i { s = g'(xs.i) * 3.0 }
+            }
+            def read(int i) -> float { return blames.i - slopes.i }
+            def size(int i) -> float { return slopes.i }"""
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(one_by_one, "t"), "t_go(); for (int i = 0; i < 4; i++) printf(\"%g %g \", t_read(i), t_size(i));")
+        found = [float(x) for x in done.stdout.split()]
+        self.assertEqual(found[0::2], [0, 0, 0, 0])
+        self.assertGreater(min(abs(x) for x in found[1::2]), 0.01)
+
+    def test_what_has_no_blame(self):
+        start = "memory { xs = 4 float\n ys = 4 float\n mistake = float\n blames = 4 float }\n def go() { blames = mistake'xs after think() }\n"
+        for think, words in (("def think() { mistake = xs.0 * xs.1 }", None),
+                             ("def think() { choose { when xs.0 > 0 { mistake = 1.0 } otherwise { mistake = 0.0 } } }", "cannot do 'choose'"),
+                             ("def think() { total = 1.0\n count i below 4 { total = total * xs.i }\n mistake = total }", "can only be added up"),
+                             ("def think() { each ys as y at i { each xs as x { x = 0.0 } } }", "an each in an each"),
+                             ("def think() { ys.0 = xs.0 }", "only 'mistake' can be written"),
+                             ("def think() -> float { return 1.0 }", "says nothing back")):
+            with self.subTest(think):
+                if words is None:
+                    compile_text(start + think, "t")
+                    continue
+                with self.assertRaises(CompileError) as wrong:
+                    compile_text(start + think, "t")
+                self.assertIn(words, str(wrong.exception))
+        for line, words in (("blames = ys'xs after think()", "one float in memory"), ("blames = mistake'nothing after think()", "should be a memory of this file")):
+            with self.subTest(line), self.assertRaises(CompileError) as wrong:
+                compile_text(start.replace("blames = mistake'xs after think()", line) + "def think() { mistake = xs.0 }", "t")
+            self.assertIn(words, str(wrong.exception))
+
     def test_a_point_in_the_bits(self):
         """weights = 9 bits 8/2: read, written, added, in every kind of loop, and from another file. ./plexi test points has the rest"""
         source = {"main": """memory { weights = 9 bits 8/2

@@ -1,5 +1,6 @@
 """./plexi test gpu     memory on gpu: the same bits as on the cores, and the same words when something is wrong. Needs a Mac."""
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -126,6 +127,16 @@ class Gpu(unittest.TestCase):
                     when it.place > 0 { at' = vec3(1, 0, 0) - it.at } } }
             }"""
         found = run_all(source, "t_go(); " + seen("balls", "ball"))
+        self.assertEqual({(sum, wrong) for sum, wrong, _ in found.values()}, {(found["one core"][0], "")})
+        self.assertGreater(found["the GPU"][2], 0)
+
+    def test_the_blame_of_every_weight(self):
+        """mistake'to_hidden.is after think() of the language tests, with everything on the GPU: the same blame, to the last bit"""
+        from test_language import Answers
+        source = Answers.NET
+        for name in ("inputs", "wanted", "hidden", "outs", "to_hidden", "to_out"):
+            source = re.sub(rf"(\n    {name} = \d+ \w+)", r"\1, on gpu", source)
+        found = run_all(source, "t_fill(); for (int k = 0; k < 3; k++) t_learn(); " + seen("to_hidden", "weight") + seen("to_out", "weight"))
         self.assertEqual({(sum, wrong) for sum, wrong, _ in found.values()}, {(found["one core"][0], "")})
         self.assertGreater(found["the GPU"][2], 0)
 

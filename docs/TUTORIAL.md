@@ -615,7 +615,7 @@ same_number(space.moved(vec3(8, 0, 0)))     // true
 
 A turn is a whole turn: 0.5 is half around. The hand comes along with the gnome, because it is made as `gnome * something`.
 
-`examples/village` is a whole game made like this, and `examples/learn` uses only what is in parts 1 to 6 to build a network that learns.
+`examples/village` is a whole game made like this, and `examples/learn` uses what is in parts 1 to 6 to build a network that learns, and one line of REFERENCE.md (how much each weight matters) to make it learn.
 
 **Take with you.** Every engine does it with this same matrix. If something stands in the wrong place, look at the four columns: they are just three directions and a place.
 

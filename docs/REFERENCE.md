@@ -381,10 +381,40 @@ count k below 9 { best = best - wobble'(best) / wobble''(best) }          Newton
 - It is about what happens there. In `when x < 0 { x = 0 }` the slope is 0 as soon as x is 0. And exactly on a corner you get the slope of the side that it takes.
 - It goes by a float, a vec3 or a vec4. A small change of an int is not possible, and `as_int(x)` jumps, so it has no slope. Neither has `x > 3`.
 - Memory stands still: `cost'` is about what you give to the function, and not about what it reads somewhere.
-- Not yet: through a `mat4`, through functions of C, and by many numbers at once, as in a network.
+- Not yet: through a `mat4`, and through functions of C. By many numbers at once, as in a network, see the next part.
 - It is ordinary Plexi that is written next to your function (`./plexi layout` shows it), so it works on all cores and on the GPU.
 
 *What to take with you:* others call this *automatic differentiation*. In MATLAB and Python it is a big library. But the rules are those from school, one for each + - * /, and a compiler can do them line by line.
+
+## How much each weight matters
+
+A network has thousands of weights and one number that says how wrong it is. To learn, it needs to know for every weight: if this one was a little more, how much would
+the mistake change? Write how it works out the mistake, forward, as always. Then ask:
+
+```
+def think() {
+    answer()                            each layer: an each over its cells, that adds up what it sees, times weights
+    measure()                           mistake = ... (one float in memory)
+}
+
+to_first.matters = mistake'to_first.is after think()
+```
+
+That runs think() once, and fills `to_first.matters` with the slope of `mistake` by each `to_first.is`, all of them. More lines like it right behind each other, with the
+same mistake and the same `after`, share that one run. Without a field it is a whole memory of floats: `blames = mistake'xs after think()`.
+
+- The compiler writes the way back, as ordinary Plexi: a function `blame_of_1` next to yours. think() is done once more, then every step backwards: for `a = b * c`, b gets the blame
+  of a times c. What an `each` wrote gets a blame memory of its own (`back_first_out`, `./plexi layout` shows it), and what is cut off by `when total < 0 { total = 0 }` gets nothing.
+- It follows `+ - * /`, `root`, `when`, `count` and `in order` that add up (`total = total + x`), an `each` that writes its own rows, and functions of ours that answer
+  something: `bent(total)` goes through `bent'(total)`, from the part above.
+- think() may only write its `each` rows and the mistake. It may call functions of its file that say nothing back.
+- It says what it cannot follow, and does not guess: a `choose`, a loop that does more than add up (like the biggest of a row), an `each` in an `each`, a vec3 in between.
+- Not yet: the way back of an `each` goes one row after the other, on one core, because two rows may send blame to the same weight. The forward part runs as written, on
+  all cores or the GPU. For `examples/learn` that is no slower than the blame that was written by hand (2.0 ms a step against 2.7).
+- Only the compiler in Python knows this yet.
+
+*What to take with you:* others call this *reverse mode automatic differentiation*, or *backpropagation*. It is the forward slope turned around: forward asks once for every
+weight, backward once for every mistake. A language that knows what a memory is can do it without a library of tensors: the rows of an `each` are the cells.
 
 ## On the GPU
 
@@ -795,21 +825,6 @@ A file that somebody else made does not have to fit in memory of its own first:
 - The first 41169 bytes are skipped. What is behind them goes straight into memory as it is, without a copy: as many as there are, or as fit.
 - Only for bytes, ints and floats. A room gets as many items as came. Other memory keeps what was in the rest.
 - `after 0` takes the first part of a file that is too big. That is how `examples/talker` reads the list in front of a language model of 0.7 GB, and then the model in 0.06 seconds.
-
-Weights of a network, in the file that everybody reads (safetensors, as PyTorch, MLX and Hugging Face write it): `packages/tensors`.
-
-    tensors.begin()
-    tensors.put("letters", letters_is, known, tensors.f32)       // a many float, and how many rows it has
-    tensors.put("say", say_is, known, tensors.bf16)              // or tensors.f16: rounded to the nearest, ties to even
-    tensors.keep("brain.safetensors")
-
-    tensors.open("brain.safetensors")
-    t = tensors.find("letters")                                  // -1 if it is not there
-    each letters as me at i { is = tensors.value(t, i) }         // F32, F16 and BF16 all come back as floats
-
-- `begin`, `put`, `keep` and `open` only from main. `find`, `many(t)` and `value(t, i)` from everybody.
-- Up to 64 MB, 20,000 tables. 1 row means the shape is `[n]`, more rows `[rows, n / rows]`.
-- `examples/writer` keeps what it learned with K, takes it back with L, and T learns the tutorial on top of it (and again T: the programs).
 
 The levels of pong are drawings in `examples/pong/levels`. For a new one, add a file with the next number.
 

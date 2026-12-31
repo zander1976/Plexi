@@ -1,11 +1,11 @@
 // The network. Three layers of cells. Each cell looks at all cells before it, each through a weight, adds that up, and bends it.
 //
 //     answer   sum = weight 0 * cell 0 + weight 1 * cell 1 + ...      out = bent(sum)
-//     blame    how much would it matter if my sum was a little more? The last layer sees that from the mistake.
-//              Every other cell asks the ones behind it: my blame = (their blame * the weight between us, added up) * slope(sum)
-//     better   how much a weight matters is the blame of the cell behind it * out of the cell before it. Then go the other way.
+//     mistake  how far the colors are from what they should be
+//     blame    how much the mistake changes, for each weight: mistake'to_first.is after think(). The compiler writes how, see docs/REFERENCE.md
+//     better   a step against that
 //
-// That is all there is to learning. All cells do this at the same time, and nobody has to say that: they only change themselves.
+// That is all there is to learning. All cells answer at the same time, and nobody has to say that: they only change themselves.
 
 constant grid = 40                                  // the picture is 40 by 40 places
 constant places = 1600
@@ -17,7 +17,6 @@ constant colors = 3
 layout cell {
     float sum
     float out
-    float blame
 }
 
 layout weight {
@@ -45,12 +44,6 @@ def bent(float x) -> float {
     size = x
     when size < 0 { size = -size }
     return x / (1 + size)
-}
-
-def slope(float x) -> float {                       // how steep it is there
-    size = x
-    when size < 0 { size = -size }
-    return 1 / ((1 + size) * (1 + size))
 }
 
 def place_of(int which) -> vec3 {
@@ -143,79 +136,16 @@ def answer() {
     }
 }
 
+// How much each weight matters to the mistake. The compiler writes that: it goes through think() backwards.
 def ask_who_is_to_blame() {
-    each last as me at i {
-        place = i / colors
-        color = rest(i, colors)
-        blame = (me.out - wanted.place.color) * 2 / as_float(places * colors)
-    }
-    each next as me at i {
-        number = rest(i, next_cells)
-        behind = i / next_cells * colors
-        total = 0.0
-        count j below colors {
-            a = behind + j
-            w = j * (next_cells + 1) + number
-            total = total + last.a.blame * to_last.w.is
-        }
-        blame = total * slope(me.sum)
-    }
-    each first as me at i {
-        number = rest(i, first_cells)
-        behind = i / first_cells * next_cells
-        total = 0.0
-        count j below next_cells {
-            a = behind + j
-            w = j * (first_cells + 1) + number
-            total = total + next.a.blame * to_next.w.is
-        }
-        blame = total * slope(me.sum)
-    }
-    each to_last as me at i {
-        cell_there = i / (next_cells + 1)
-        cell_here = rest(i, next_cells + 1)
-        total = 0.0
-        count place below places {
-            b = place * colors + cell_there
-            value = 1.0
-            when cell_here < next_cells {
-                a = place * next_cells + cell_here
-                value = next.a.out
-            }
-            total = total + last.b.blame * value
-        }
-        matters = total
-    }
-    each to_next as me at i {
-        cell_there = i / (first_cells + 1)
-        cell_here = rest(i, first_cells + 1)
-        total = 0.0
-        count place below places {
-            b = place * next_cells + cell_there
-            value = 1.0
-            when cell_here < first_cells {
-                a = place * first_cells + cell_here
-                value = first.a.out
-            }
-            total = total + next.b.blame * value
-        }
-        matters = total
-    }
-    each to_first as me at i {
-        cell_there = i / (senses + 1)
-        cell_here = rest(i, senses + 1)
-        total = 0.0
-        count place below places {
-            b = place * first_cells + cell_there
-            value = 1.0
-            when cell_here < senses {
-                a = place * senses + cell_here
-                value = here.a
-            }
-            total = total + first.b.blame * value
-        }
-        matters = total
-    }
+    to_first.matters = mistake'to_first.is after think()
+    to_next.matters = mistake'to_next.is after think()
+    to_last.matters = mistake'to_last.is after think()
+}
+
+def think() {
+    answer()
+    measure()
 }
 
 // A step against what matters. If a weight keeps going the same way the step is big, and if it shakes it is small.
@@ -244,12 +174,10 @@ def learn() {
     when steps > 1500 { speed = 0.002 }             // first big steps, then careful ones
     when steps > 4000 { speed = 0.0006 }
     now = steps
-    answer()
-    ask_who_is_to_blame()
+    ask_who_is_to_blame()                           // this also answers, and measures
     to_first = better(to_first, now, speed)
     to_next = better(to_next, now, speed)
     to_last = better(to_last, now, speed)
-    measure()
 }
 
 def measure() {

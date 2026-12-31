@@ -497,7 +497,7 @@ class Checker:
 
     @staticmethod
     def items_in(table, values):
-        return sum(len(v.text) if isinstance(v, tree.Text) else 1 for v in values) if table.type in BASIC + ("vec3",) else 1
+        return sum(len(v.text.encode()) if isinstance(v, tree.Text) else 1 for v in values) if table.type in BASIC + ("vec3",) else 1
 
     def add_rows(self, file, table):
         """Of a layout, a line is one item. Of a number, every value is one, and a text is all its letters."""
@@ -507,7 +507,7 @@ class Checker:
                 values = values if table.type in BASIC else [tree.Call(table.type, values, line)]
             for value in values:
                 if isinstance(value, tree.Text) and table.type == "byte":
-                    items += [meaning.Const(str(ord(letter)), "byte") for letter in value.text]
+                    items += [meaning.Const(str(b), "byte") for b in value.text.encode()]
                 else:
                     items.append(self.fixed_value(file, value, table.type, line))
         table.rows, table.count = items, len(items)
@@ -525,8 +525,8 @@ class Checker:
             value = self.fixed_value(file, node.value, kind, line)
             if isinstance(value, meaning.Const) and kind in NUMBERS:
                 return meaning.Const(value.text[1:] if value.text.startswith("-") else "-" + value.text, kind)
-        if isinstance(node, tree.Text) and kind == "byte" and len(node.text) == 1:
-            return meaning.Const(str(ord(node.text)), "byte")
+        if isinstance(node, tree.Text) and kind == "byte" and len(node.text.encode()) == 1:
+            return meaning.Const(str(node.text.encode()[0]), "byte")
         if isinstance(node, tree.Binary) and node.op in ("with", "without") and kind == "int":
             a, b = (int(self.fixed_value(file, side, kind, line).text) for side in (node.left, node.right))
             return meaning.Const(str(a | b if node.op == "with" else a & ~b), "int")
@@ -811,8 +811,8 @@ class Checker:
 
 def byte_from(value):
     """"a" or 97 written in the source can be used as a byte. Anything else is None."""
-    if isinstance(value, meaning.Text) and len(value.text) == 1:
-        return meaning.Const(str(ord(value.text)), "byte")
+    if isinstance(value, meaning.Text) and len(value.text.encode()) == 1:
+        return meaning.Const(str(value.text.encode()[0]), "byte")
     if isinstance(value, meaning.Const) and value.type == "int" and 0 <= int(value.text) < 256:
         return meaning.Const(value.text, "byte")
     return None
@@ -1234,7 +1234,7 @@ class FunctionChecker:
             self.must_be_mine(name, node.line)
         if group.type == "byte" and not group.is_inbox:
             words = self.expression(node.value)
-            if words.type == "text" and not (isinstance(words, meaning.Text) and len(words.text) == 1):       # one letter is a byte
+            if words.type == "text" and not (isinstance(words, meaning.Text) and len(words.text.encode()) == 1):       # one letter is a byte
                 self.only_mine(node.line, "it cannot add text to other memory yet. Do that in order")
                 self.resizes(name)
                 return meaning.AddText(name, words, node.line)

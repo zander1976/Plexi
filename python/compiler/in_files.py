@@ -29,8 +29,8 @@ def check(shape):
             raise CompileError(part.line, f"in a file there can be {', '.join(SIZES)}, and not '{part.type}'")
         if part.value is None:
             continue
-        if isinstance(part.value, tree.Text) and (part.type != "byte" or part.count != len(part.value.text)):
-            raise CompileError(part.line, f'"{part.value.text}" is {len(part.value.text)} byte')
+        if isinstance(part.value, tree.Text) and (part.type != "byte" or part.count != len(part.value.text.encode())):
+            raise CompileError(part.line, f'"{part.value.text}" is {len(part.value.text.encode())} byte')
         if isinstance(part.value, tree.Number) and (part.count != 1 or part.type == "vec3" or part.value.is_float != (part.type == "float")):
             raise CompileError(part.line, f"this value is not one {part.type}")
 
@@ -59,7 +59,7 @@ def reader(shape, is_plain):
             value = together(part.type, at)
             used |= set(range(at, at + SIZES[part.type]))
             if part.value is not None:
-                wanted = str(ord(part.value.text)) if isinstance(part.value, tree.Text) else part.value.text
+                wanted = str(part.value.text.encode()[0]) if isinstance(part.value, tree.Text) else part.value.text
                 tests.append((f"it.{part.name} != {wanted}", f"{shape.name}: {part.name} should be {part.value.text}"))
         if part.name:
             values.append(value)
@@ -95,7 +95,7 @@ def writer(shape, group, is_plain):
         elif part.count != 1:
             raise CompileError(part.line, f"'{part.name}' is a row of {part.count}, and a {shape.name} only knows where that is. So add those bytes yourself")
         elif part.value is not None:
-            put(part.type, str(ord(part.value.text)) if isinstance(part.value, tree.Text) else part.value.text)
+            put(part.type, str(part.value.text.encode()[0]) if isinstance(part.value, tree.Text) else part.value.text)
         else:
             low, high = {"byte": (0, 255), "short": (-32768, 32767), "ushort": (0, 65535)}.get(part.type, (None, None))
             if low is not None:

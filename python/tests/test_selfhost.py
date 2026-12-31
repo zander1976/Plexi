@@ -1616,6 +1616,22 @@ def start() {
     count k below 4 { when lines.k.hit { say_int(k) } }
     texts.pattern("(a|a)*b(")
     add part(texts.rule_wrong, 0, count(texts.rule_wrong)) to said
+    clear book
+    add "Ça va? Ωμέγα, Жук 😀 ÿ", newline to said
+    add "Ça va? Ωμέγα, Жук 😀 ÿ" to book
+    n = count(book)
+    say_int(texts.letters_in(book, 0, n))
+    texts.pattern("[α-ωΑ-Ω]+")
+    at = texts.match_at(book, 0, n)
+    say_int(at)
+    say_int(texts.match_long(book, at, n))
+    texts.pattern("[^\\u{0}-\\u{ff}]+ [^а-я ]")
+    say_int(texts.match_at(book, 0, n))
+    texts.pattern("[à-ÿ]$")
+    when texts.found_in(book, 0, n) { say_int(1) }
+    texts.clear_made()
+    texts.add_upper(book, 0, n)
+    say_made()
     save said to "out" otherwise { stop "no" }
 }
 """
@@ -1657,6 +1673,22 @@ def start() {
     chart.line("others", ys, xs)
     chart.straight("what fits", 0.5, 0.35)
     chart.keep("out")
+}
+"""
+
+
+LETTERS = """
+table greek of byte {
+    "αβγ"
+}
+memory { out = room for 200 byte }
+def put(text words) { add words to out }
+def start() {
+    add "héllo wörld, 😀 ", "ça" to out
+    add "é" to out
+    put(" Ωμέγα")
+    add " ${count(out)} ${count(greek)} ${as_int(greek.0)} ${as_int(out.1)}" to out
+    save out to "out" otherwise { stop "no file, désolé" }
 }
 """
 
@@ -1726,6 +1758,8 @@ memory {
     ws = 256 bits 4 by 32
     two = 128 bits 2 by 16
     eight = 64 bits 8 by 32
+    xs = 256 bits 8 by 32
+    fl = 300 float
 }
 def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
 def start() {
@@ -1735,6 +1769,24 @@ def start() {
     total = 0.0
     count i below count(ws) { total = total + ws.i * two.(rest(i, count(two))) }
     number(as_bits(total))
+    each xs as x at i { x = as_float(rest(i * 29, 61)) * 0.37 - 9.0 }
+    each fl as f at i { f = as_float(rest(i * 17, 23)) * 0.11 - 1.2 }
+    count s below 5 {
+        whole = 0.25
+        count j below 200 - s * 37 { whole = whole + xs.(s * 7 + j) * ws.(j + s * 16) }
+        number(as_bits(whole))
+        part_sum = 0.0
+        count j below 100 { part_sum = part_sum + two.(s * 3 + j) * fl.(j * 2) }
+        number(as_bits(part_sum))
+        mixed = 0.0
+        count j below 64 + s {
+            mixed = mixed + ws.(j + s) * two.j
+        }
+        number(as_bits(mixed))
+        none = 1.0
+        count j below s - s { none = none + fl.j * eight.j }
+        number(as_bits(none))
+    }
     count i below count(ws) { number(as_bits(ws.i)) }
     count i below count(two) { number(as_bits(two.i)) }
     count i below count(eight) { number(as_bits(eight.(count(eight) - 1 - i))) }
@@ -1957,7 +2009,31 @@ class SelfHost(unittest.TestCase):
     def test_blocks(self):
         """weights = 256 bits 4 by 32: numbers in blocks of their own point, packed in bytes. The same bits everywhere"""
         out = self.everywhere(BLOCKS)
-        self.assertEqual(len(out), 4 * (1 + 256 + 128 + 64))
+        self.assertEqual(len(out), 4 * (1 + 20 + 256 + 128 + 64))
+        lib = "memory { w = 192 bits 4 by 32 }\ndef fill() { each w as v at i { v = as_float(rest(i * 5, 9)) - 4.0 } }\n"
+        main = """memory {
+    out = room for 400 byte
+    xs = 128 bits 8 by 16
+    sums = 40 float
+}
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def start() {
+    lib.fill()
+    each xs as x at i { x = as_float(rest(i * 3, 11)) * 0.5 }
+    each sums as r at i {
+        t = 0.0
+        count j below 60 { t = t + xs.(i + j) * lib.w.(j + i * 2) }
+        r = t
+    }
+    in order sums as r { number(as_bits(r)) }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+        self.assertEqual(len(self.everywhere({"main": main, "lib": lib})), 160)          # another file's table, and in an each on all cores
+
+    def test_letters(self):
+        """A text in the source with letters of UTF-8: the same bytes, whoever compiles it"""
+        self.assertEqual(self.everywhere(LETTERS), "héllo wörld, 😀 çaé Ωμέγα 37 6 206 195".encode())
 
     def test_said(self):
         """add "n = ${n}, y = ${y, 2}" to out: the same text, whoever compiles it and wherever it runs"""
@@ -2055,6 +2131,8 @@ def start() {
         found = self.everywhere({"main": TEXTS, "texts": (selfhost.HERE / "packages/texts/texts.plexi").read_text()}, ("Python", "vm.c", "C", "all cores", "wasm"))
         self.assertIn("( has no )".encode(), found)
         self.assertIn("  HELLO, WÖRLD".encode(), found)
+        self.assertIn("Ça va? Ωμέγα, Жук 😀 ÿ\n".encode(), found)
+        self.assertIn("21 8 4 20 1 ÇA VA? ΩΜΈΓΑ, ЖУК 😀 Ÿ\n".encode(), found)
 
     def test_equations(self):
         """packages/matrix: 40 equations at once. On all cores nobody may touch what somebody else is changing"""

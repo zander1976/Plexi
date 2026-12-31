@@ -4,6 +4,7 @@
 // 4 bits for every number, and every 32 of them in a row share one point: a power of two for the whole block (block floating point, the MX formats). So the memory becomes
 // bytes, 2 numbers in each, and weights_point gets a byte for each block. What is read goes through out_of_blocks_4( ). A table with blocks is filled all at once, with one
 // `each` of one line: first every block finds its biggest number and its point, then every number is rounded into it.
+// A count that adds a table with blocks times another one, or times floats, goes block by block: whole numbers inside a block, and its point once (sum_of_blocks).
 
 layout block_kind {
     int file                                // the name of the file, or -1: main
@@ -18,12 +19,23 @@ layout block_now {
     int from                                // where its name begins: the file, or the name itself
     int ends                                // and where it ends
     int next                                // where to go on reading
+    bool summed                             // was the last count a sum of blocks
+    int sums                                // how many of those in this file
+}
+layout block_side {                         // one half of a product in a sum
+    int found                               // which of block_kinds, -1: another number, -2: neither
+    int begins
+    int ends
+    int name_ends                           // of the table
+    int base_from                           // what is added to j
+    int base_ends
 }
 
 memory {
     block_kinds  = room for 500 block_kind
     block_widths = room for 8 int           // of this file
     blk          = block_now
+    block_sides  = room for 2 block_side
 }
 
 def is_block_kind(int k) -> bool {          // bits 4 by 32
@@ -185,6 +197,25 @@ def write_block_widths(int line) {
         put("return both_bits(b_n, ")
         put_number(mask)
         put_row(") }")
+        put("def code_in_blocks_")
+        put_number(bits)
+        put("(byte b_x, int b_k) -> int { return ")
+        choose {
+            when bits == 8 { put("different_bits(as_int(b_x), 128) - 128") }
+            otherwise {
+                put("different_bits(both_bits(shifted(as_int(b_x), -")
+                put_number(bits)
+                put(" * rest(b_k, ")
+                put_number(per)
+                put(")), ")
+                put_number(mask)
+                put("), ")
+                put_number(half)
+                put(") - ")
+                put_number(half)
+            }
+        }
+        put_row(" }")
         put_words(line)
     }
     clear block_widths
@@ -411,6 +442,7 @@ def read_blocks() {
     clear block_widths
     state = now.state
     blk.file = -1
+    blk.sums = 0
     inside = 0
     k = 0
     is_memory = false
@@ -419,6 +451,7 @@ def read_blocks() {
         when inside == 0 and is_token(k, "file") and is_name_token(k + 1) and not is_token(k + 1, "layout") {
             write_block_widths(tokens.k.line)
             blk.file = k + 1
+            blk.sums = 0
         }
         when k == count(tokens) - 1 { write_block_widths(tokens.k.line) }
         when inside == 0 and is_token(k, "memory") { is_memory = true }
@@ -432,10 +465,14 @@ def read_blocks() {
             when is_memory and tokens.k.kind == kind_int and is_block_kind(k + 1) { read_block_kind(k) }
             when is_memory { add tokens.k to later }
             otherwise {
-                find_block(k)
-                choose {
-                    when blk.found >= 0 { read_block(k, is_first) }
-                    otherwise { add tokens.k to later }
+                blk.summed = false
+                when is_first and is_token(k, "count") { sum_of_blocks(k) }
+                when not blk.summed {
+                    find_block(k)
+                    choose {
+                        when blk.found >= 0 { read_block(k, is_first) }
+                        otherwise { add tokens.k to later }
+                    }
                 }
             }
         }
@@ -446,4 +483,420 @@ def read_blocks() {
         clear tokens
         in order later as one { add one to tokens }
     }
+}
+
+// count j below n { total = total + a.(x + j) * weights.(w + j) }: the sum of a block is whole numbers, and its point is multiplied once.
+// As sum_at( ) in python/compiler/blocks.py. If this is such a count, its new words go to later and blk.summed is true
+def sum_of_blocks(int k) {
+    loop = k + 1
+    clear block_sides
+    is_good = is_name_token(loop) and is_token(k + 2, "below")
+    j = k + 3
+    deep = 0
+    is_over = false
+    repeat until is_over or not is_good {
+        choose {
+            when tokens.j.kind == kind_newline or tokens.j.kind == kind_end or j >= count(tokens) - 1 { is_good = false }
+            when deep == 0 and is_token(j, "{") { is_over = true }
+            otherwise {
+                when is_token(j, "(") { deep = deep + 1 }
+                when is_token(j, ")") { deep = deep - 1 }
+                j = j + 1
+            }
+        }
+    }
+    many_ends = j
+    j = j + 1
+    repeat until not is_good or tokens.j.kind != kind_newline or j >= count(tokens) - 1 { j = j + 1 }
+    sum_total = j
+    when is_good { is_good = tokens.j.kind == kind_name and is_token(j + 1, "=") and same_word(j + 2, j) and is_token(j + 3, "+") }
+    when is_good {
+        find_block(j)
+        is_good = blk.found < 0
+    }
+    begins = j + 4
+    j = begins
+    deep = 0
+    star = -1
+    stars = 0
+    repeat until not is_good or j >= count(tokens) - 1 or deep == 0 and (tokens.j.kind == kind_newline or tokens.j.kind == kind_end or is_token(j, "}")) {
+        when deep == 0 and tokens.j.kind == kind_symbol and not is_token(j, ".") and not is_token(j, "(") and not is_token(j, ")") {
+            choose {
+                when is_token(j, "*") {
+                    star = j
+                    stars = stars + 1
+                }
+                otherwise { is_good = false }
+            }
+        }
+        when is_token(j, "(") { deep = deep + 1 }
+        when is_token(j, ")") { deep = deep - 1 }
+        j = j + 1
+    }
+    product_ends = j
+    repeat until not is_good or tokens.j.kind != kind_newline or j >= count(tokens) - 1 { j = j + 1 }
+    when is_good { is_good = stars == 1 and is_token(j, "}") and many_ends > k + 3 and begins != star and star + 1 != product_ends }
+    when is_good {
+        block_side_at(begins, star, loop, sum_total)
+        block_side_at(star + 1, product_ends, loop, sum_total)
+        letters = 0
+        in order block_sides as one {
+            when one.found < -1 { is_good = false }
+            when one.found >= 0 { letters = letters + 1 }
+        }
+        is_good = is_good and letters > 0
+    }
+    blk.summed = is_good
+    when is_good {
+        write_sum_of_blocks(loop, sum_total, k + 3, many_ends, tokens.k.line)
+        blk.next = j + 1
+    }
+}
+
+// One half of the product: a table with blocks and what is added to j, or another number (found -1), or neither (found -2)
+def block_side_at(int a, int b, int loop, int sum_total) {
+    find_block(a)
+    side_found = blk.found
+    name_ends = blk.ends
+    side_begins = a
+    side_ends = b
+    is_block = false
+    when side_found >= 0 and is_token(name_ends, ".") { is_block = end_of_index(name_ends + 1) == b }
+    base_from = 0
+    base_ends = 0
+    choose {
+        when is_block {
+            at = name_ends + 1
+            is_good = false
+            when b - at == 1 { is_good = is_name_token(at) and same_word(at, loop) }
+            when b - at > 4 and is_token(at, "(") and is_token(b - 1, ")") {
+                last_one = b - 2
+                before_last = b - 3
+                first = at + 1
+                second = at + 2
+                choose {
+                    when is_name_token(last_one) and same_word(last_one, loop) and is_token(before_last, "+") {
+                        base_from = at + 1
+                        base_ends = b - 3
+                        is_good = true
+                    }
+                    when is_name_token(first) and same_word(first, loop) and is_token(second, "+") {
+                        base_from = at + 3
+                        base_ends = b - 1
+                        is_good = true
+                    }
+                }
+                count t from base_from to base_ends - 1 { when is_name_token(t) and same_word(t, loop) { is_good = false } }
+            }
+            when is_good {
+                count t from at to b - 1 {
+                    find_block(t)
+                    when blk.found >= 0 { is_good = false }
+                }
+            }
+            when not is_good { side_found = -2 }
+        }
+        otherwise {
+            side_found = -1
+            count t from a to b - 1 {
+                find_block(t)
+                when blk.found >= 0 { side_found = -2 }
+                when tokens.t.kind == kind_name and same_word(t, sum_total) and not is_token(t - 1, ".") { side_found = -2 }
+            }
+        }
+    }
+    add block_side(side_found, side_begins, side_ends, name_ends, base_from, base_ends) to block_sides
+}
+
+def put_blk(text after) {                   // blk3_ and what comes after
+    put("blk")
+    put_number(blk.sums)
+    put("_")
+    put(after)
+}
+def put_blk_with(text before, int letter, text after) {   // blk3_ka: before, a or b, after
+    put_blk(before)
+    choose {
+        when letter == 0 { put("a") }
+        otherwise { put("b") }
+    }
+    put(after)
+}
+
+// Block by block: the whole numbers of a block (or floats times them, if the other half is a float), and then one multiply by its point.
+// Where both begin at a whole byte, a byte is read once for all its numbers, and what is read goes up in a straight line
+def write_sum_of_blocks(int loop, int sum_total, int many_from, int many_ends, int line) {
+    blk.sums = blk.sums + 1
+    sum_group = 1
+    letters = 0
+    in order block_sides as one where one.found >= 0 {
+        f = one.found
+        per = 8 / block_kinds.f.bits
+        when per > sum_group { sum_group = per }
+        letters = letters + 1
+        use_width(block_kinds.f.bits)
+    }
+    is_whole = letters == 2
+    letter = 0
+    in order block_sides as one where one.found >= 0 {
+        put_blk_with("", letter, " = ")
+        choose {
+            when one.base_ends > one.base_from {
+                put("(")
+                put_tokens(one.base_from, one.base_ends)
+                put_row(")")
+            }
+            otherwise { put_row("0") }
+        }
+        letter = letter + 1
+    }
+    put_blk("end = (")
+    put_tokens(many_from, many_ends)
+    put_row(")")
+    put_blk("go = 0")
+    put_row("")
+    put("repeat until ")
+    put_blk("go >= ")
+    put_blk("end {")
+    put_row("")
+    put_blk("to = ")
+    put_blk("end")
+    put_row("")
+    letter = 0
+    in order block_sides as one where one.found >= 0 {
+        f = one.found
+        block = block_kinds.f.block
+        put_blk_with("k", letter, " = (")
+        put_blk_with("", letter, " + ")
+        put_blk("go) / ")
+        put_number(block)
+        put_row("")
+        put("when (")
+        put_blk_with("k", letter, " + 1) * ")
+        put_number(block)
+        put(" - ")
+        put_blk_with("", letter, " < ")
+        put_blk("to { ")
+        put_blk("to = (")
+        put_blk_with("k", letter, " + 1) * ")
+        put_number(block)
+        put(" - ")
+        put_blk_with("", letter, " }")
+        put_row("")
+        letter = letter + 1
+    }
+    put_blk_inner(is_whole)
+    choose {
+        when is_whole { put_row(" = 0") }
+        otherwise { put_row(" = 0.0") }
+    }
+    put_row("choose {")
+    smallest = 1000000000
+    in order block_sides as one where one.found >= 0 {
+        f = one.found
+        when block_kinds.f.block < smallest { smallest = block_kinds.f.block }
+    }
+    when rest(smallest, sum_group) == 0 and smallest / sum_group >= 8 { put_fast_blocks(smallest, letters, sum_group, is_whole, loop) }
+    put_fast_blocks(0, letters, sum_group, is_whole, loop)
+    put("otherwise { count ")
+    put_token(loop)
+    put(" from ")
+    put_blk("go to ")
+    put_blk("to - 1 { ")
+    put_blk_inner(is_whole)
+    put(" = ")
+    put_blk_inner(is_whole)
+    put(" + ")
+    put_block_product(-1, sum_group, is_whole, loop)
+    put_row(" } }")
+    put_row("}")
+    put_token(sum_total)
+    put(" = ")
+    put_token(sum_total)
+    put(" + ")
+    choose {
+        when is_whole {
+            put("as_float(")
+            put_blk_inner(is_whole)
+            put(")")
+        }
+        otherwise { put_blk_inner(is_whole) }
+    }
+    letter = 0
+    in order block_sides as one where one.found >= 0 {
+        put(" * from_bits(shifted(as_int(")
+        put_block_point(one.begins, one.name_ends)
+        put(".")
+        put_blk_with("k", letter, "), 23))")
+        letter = letter + 1
+    }
+    put_row("")
+    put_blk("go = ")
+    put_blk("to")
+    put_row("")
+    put("}")
+    put_words(line)
+}
+def put_blk_inner(bool is_whole) {
+    choose {
+        when is_whole { put_blk("n") }
+        otherwise { put_blk("s") }
+    }
+}
+
+// One number of each half, multiplied. u: which one of a group, or -1: as j says
+def put_block_product(int u, int sum_group, bool is_whole, int loop) {
+    letter = 0
+    in order block_sides as one at k {
+        when k > 0 { put(" * ") }
+        choose {
+            when one.found < 0 {
+                put("(")
+                count t from one.begins to one.ends - 1 {
+                    choose {
+                        when u >= 0 and is_name_token(t) and same_word(t, loop) {
+                            put("(")
+                            put_blk("go + ")
+                            put_blk("t * ")
+                            put_number(sum_group)
+                            put(" + ")
+                            put_number(u)
+                            put(")")
+                        }
+                        otherwise { put_token(t) }
+                    }
+                    put(" ")
+                }
+                put(")")
+            }
+            otherwise {
+                f = one.found
+                bits = block_kinds.f.bits
+                per = 8 / bits
+                when not is_whole { put("as_float(") }
+                choose {
+                    when u < 0 {
+                        put("code_in_blocks_")
+                        put_number(bits)
+                        put("(")
+                        put_tokens(one.begins, one.name_ends)
+                        put(".((")
+                        put_blk_with("", letter, " + ")
+                        put_token(loop)
+                        put(") / ")
+                        put_number(per)
+                        put("), ")
+                        put_blk_with("", letter, " + ")
+                        put_token(loop)
+                        put(")")
+                    }
+                    otherwise {
+                        half = 1
+                        count h below bits - 1 { half = half * 2 }
+                        put("(different_bits(")
+                        when bits < 8 {
+                            put("both_bits(")
+                            when rest(u, per) > 0 { put("shifted(") }
+                        }
+                        put("as_int(")
+                        put_tokens(one.begins, one.name_ends)
+                        put(".(")
+                        put_blk_with("b", letter, " + ")
+                        put_blk("t * ")
+                        put_number(sum_group / per)
+                        put(" + ")
+                        put_number(u / per)
+                        put("))")
+                        when bits < 8 {
+                            when rest(u, per) > 0 {
+                                put(", ")
+                                put_number(-bits * rest(u, per))
+                                put(")")
+                            }
+                            put(", ")
+                            put_number(half * 2 - 1)
+                            put(")")
+                        }
+                        put(", ")
+                        put_number(half)
+                        put(") - ")
+                        put_number(half)
+                        put(")")
+                    }
+                }
+                when not is_whole { put(")") }
+                letter = letter + 1
+            }
+        }
+    }
+}
+
+// The way of a group of numbers that begins at a whole byte. known_many: the numbers in it, if that is known, or 0
+def put_fast_blocks(int known_many, int letters, int sum_group, bool is_whole, int loop) {
+    put("when ")
+    count l below letters {
+        put("rest(")
+        put_blk_with("", l, " + ")
+        put_blk("go, ")
+        put_number(sum_group)
+        put(") == 0 and ")
+    }
+    choose {
+        when known_many > 0 {
+            put_blk("to - ")
+            put_blk("go == ")
+            put_number(known_many)
+            put_row(" {")
+        }
+        otherwise {
+            put("rest(")
+            put_blk("to - ")
+            put_blk("go, ")
+            put_number(sum_group)
+            put_row(") == 0 {")
+        }
+    }
+    letter = 0
+    in order block_sides as one where one.found >= 0 {
+        f = one.found
+        bits = block_kinds.f.bits
+        choose {
+            when bits == 8 {
+                put_blk_with("b", letter, " = ")
+                put_blk_with("", letter, " + ")
+                put_blk("go")
+            }
+            otherwise {
+                put_blk_with("b", letter, " = (")
+                put_blk_with("", letter, " + ")
+                put_blk("go) / ")
+                put_number(8 / bits)
+            }
+        }
+        put_row("")
+        letter = letter + 1
+    }
+    put("count ")
+    choose {
+        when known_many > 0 {
+            put_blk("t below ")
+            put_number(known_many / sum_group)
+        }
+        otherwise {
+            put_blk("t below (")
+            put_blk("to - ")
+            put_blk("go) / ")
+            put_number(sum_group)
+        }
+    }
+    put(" { ")
+    put_blk_inner(is_whole)
+    put(" = ")
+    put_blk_inner(is_whole)
+    count u below sum_group {                                               // the numbers of one byte, one after another
+        put(" + ")
+        put_block_product(u, sum_group, is_whole, loop)
+    }
+    put_row(" }")
+    put_row("}")
 }

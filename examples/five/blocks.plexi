@@ -1,14 +1,17 @@
-// The seventh way: 4 bits for every weight, and every 32 of them share one point, a power of two for how big that block is. Others call this block floating point, or the
+// The seventh way: 4 bits for every weight, and every 16 or 32 of them share one point, a power of two for how big that block is. Others call this block floating point, or the
 // MX formats. So a block of small weights and a block of big ones both keep their digits, and nobody has to work out a size for each cell, as bytes.plexi does.
 //
 // It reads like the first way, with floats: first.b is a weight. Only filling it is different: all of a table at once, so that every block can find its biggest weight.
+// What it sees is in blocks too, of 8 bits. Then a sum of seen times first is whole numbers inside a block, and only the total of a block is multiplied by
+// the two points. The compiler does that by itself, for every count that adds one table with blocks times another, or times floats.
 
 memory {
-    first  = 200704 bits 4 by 32, on gpu
+    first  = 200704 bits 4 by 16, on gpu     // a row of 784 is 49 blocks of 16, so a block never has two cells in it
     second = 65536 bits 4 by 32, on gpu
     third  = 2560 bits 4 by 32, on gpu
-    seen   = 7840000 float, on gpu
+    seen   = 7840000 bits 8 by 32, on gpu
     out1   = 2560000 float, on gpu
+    kept1  = 2560000 bits 8 by 32, on gpu    // out1 again, in blocks, so that the sums of the second layer are whole numbers too
     out2   = 2560000 float, on gpu
     out3   = 100000 float, on gpu
     added  = 522 float, on gpu              // what is always added: those stay floats, there are only a few
@@ -38,12 +41,13 @@ def go() {
         when total < 0 { total = 0 }
         x = total
     }
+    each kept1 as x at i { x = out1.i }
     each out2 as x at i {
         c = rest(i, net.wide)
         from = i / net.wide * net.wide
         w = c * net.wide
         total = added.(c + net.wide)
-        count j below net.wide { total = total + out1.(from + j) * second.(w + j) }
+        count j below net.wide { total = total + kept1.(from + j) * second.(w + j) }
         when total < 0 { total = 0 }
         x = total
     }

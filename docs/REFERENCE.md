@@ -927,10 +927,10 @@ back views, where something begins and how many bytes it has, as `part` does. So
   `is_number` and `number_of_text` read them back, `-1.5e-3` too.
 - **Patterns.** `pattern(...)` makes a machine of it once, and then `found_in`, `whole_match`, `match_long` and `match_at` read every byte only once, whatever the pattern is.
   So `(a|a)*b` cannot take years, as it can elsewhere. It is a `->` function, so all cores can ask it at once: `each lines as it { hit = texts.found_in(book, from, long) }`.
-  It knows letters, `.`, `[a-z]`, `[^ ]`, `\d \w \s`, `* + ?`, `{2,5}`, `|`, `( )`, `^` and `$` (for the whole pattern), and `\u{e9}` for a letter by its number. Not yet: `[^ ]`
-  with letters above 127, ranges above 127, and where the groups were.
-
-A text in the source can only have plain letters for now, so `é` is `texts.add_letter(233)`, or `\u{e9}` in a pattern.
+  It knows letters, `.`, `[a-z]`, `[^ ]`, `\d \w \s`, `* + ?`, `{2,5}`, `|`, `( )`, `^` and `$` (for the whole pattern), and `\u{e9}` for a letter by its number.
+  `[ ]` takes any letters, also as ranges: `[à-ÿ]`, `[α-ωΑ-Ω]`, `[^а-я ]`, `[\u{4e00}-\u{9fff}]`. `\d \w \s` are only the ones of ASCII, as Python's `re.ASCII`. Not yet: where the groups were.
+- **Letters in the source.** A text in quotes can have any letter: `add "Ωμέγα, ça va? 😀" to out`. It is its bytes in UTF-8, so `"é"` is 2 bytes, and only a text of one
+  byte, like `"a"`, can be a `byte`. A tab or a newline in quotes is still no good.
 
 ### Text made of values
 
@@ -1386,7 +1386,28 @@ functions of its own, and what is called is known before the program runs.
 
   A block chooses its point when it is filled: its biggest number just fits. So a table with blocks is filled all at once, with an `each` of one line that does not read the table itself, and
   `weights.i = x` alone is a mistake. Reading `weights.i` gives the float, as with `bits 8/2`. `count(weights)` is 200704. A block that was never filled is zeros. Each number is rounded to the
-  closest step of its block, and too big stops at the end. Not yet: sums inside a block as whole numbers (so the reading is slower than floats), saving a table with blocks, filling a part of one.
+  closest step of its block, and too big stops at the end.
+
+  A sum of a table with blocks times another one is whole numbers inside a block, and only the total of a block is multiplied by the two points:
+
+  ```plexi
+  memory {
+      first = 200704 bits 4 by 16
+      seen  = 7840000 bits 8 by 32
+  }
+
+  def cell(int from, int w) -> float {
+      total = 0.0
+      count j below 784 { total = total + seen.(from + j) * first.(w + j) }      // 49 sums of whole numbers, and 49 multiplies by the points
+      return total
+  }
+  ```
+
+  The compiler sees a `count` of one line that adds one product, with `j` or `(something + j)` behind each table. Where the blocks of the two do not begin at the same place,
+  it goes from one edge to the next. Codes of 8 bits times each other fit in an int, and in a block of up to 1,024 also in a float, so the sum of a block is exact. Only adding it to
+  `total` rounds, once a block. Times floats, it adds floats times the codes of a block, and multiplies by its point once. A byte is read once for all its numbers. The answer
+  is the same on all cores, the GPU, the slow machines and WebAssembly, but it is not the same as adding floats one by one: there the rounding is after every number.
+  Not yet: saving a table with blocks, filling a part of one.
 - **Numbers with twice the digits.** A `double` is a float with 53 bits behind the point instead of 24: about 16 digits instead of 7. It is called that because C, Java, C#
   and WebAssembly (`f64`) call it that too, and the other types are the names of the machine as well. It is for sums that have to stay right for a long time: money, an
   orbit, a clock that runs for a year. `0.1` that stands next to a double is `0.1` with all its digits, but a `float` or an `int` in a variable is never turned into a double

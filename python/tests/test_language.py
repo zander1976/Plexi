@@ -41,7 +41,7 @@ def build_and_run(folder, header, source, main):
     (folder / "t.c").write_text(source)
     (folder / "main.c").write_text('#include "t.h"\n#include <stdio.h>\nint main(void)\n{\n'
                                    + main + "\nreturn 0;\n}\n")
-    subprocess.run(["gcc", "-std=gnu11", "-O2", "-fwrapv", "-pthread", "-Wall", "-Wextra", "-Werror",
+    subprocess.run(["gcc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-pthread", "-Wall", "-Wextra", "-Werror",
                     "-fsanitize=address,undefined", f"-I{folder}", str(folder / "t.c"),
                     str(folder / "main.c"), "-o", str(folder / "run")], check=True)
     return subprocess.run([folder / "run"], capture_output=True, text=True)
@@ -3959,6 +3959,43 @@ def go(int n, float y) {
                 compile_text("memory {\n    out = room for 10 byte\n    n = int\n}\ndef f() {\n    " + line + "\n}\n", "t")
             self.assertIn(message, str(caught.exception))
             self.assertIn("line 6", str(caught.exception))
+
+
+class Letters(unittest.TestCase):
+    """A text in the source can have any letter: its bytes are its UTF-8, so "é" is 2 bytes and never one byte"""
+    CODE = """
+table greek of byte {
+    "αβγ"
+}
+memory {
+    out = room for 200 byte
+}
+def put(text words) { add words to out }
+def go() {
+    add "héllo wörld, 😀 ", "ça" to out
+    add "é" to out
+    put(" Ωμέγα")
+    add " ${count(out)} ${count(greek)} ${as_int(greek.0)} ${as_int(out.1)}" to out
+    save out to "FOLDER/out" otherwise { stop "no file, désolé" }
+}
+"""
+
+    def test_letters(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for packing in ("item", "field"):
+                result = run(self.CODE.replace("FOLDER", folder), "t_go();", packing)
+                self.assertEqual(result.stderr, "")
+                self.assertEqual(Path(folder, "out").read_text(), "héllo wörld, 😀 çaé Ωμέγα 37 6 206 195")
+
+    def test_stop_says_letters(self):
+        result = run(self.CODE.replace("FOLDER", "/no/such/place"), "t_go();", "item")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no file, désolé", result.stderr)
+
+    def test_no_tab(self):
+        with self.assertRaises(CompileError) as caught:
+            compile_text('def f() {\n    stop "a\tb"\n}\n', "t")
+        self.assertIn("plain characters", str(caught.exception))
 
 
 class Errors(unittest.TestCase):

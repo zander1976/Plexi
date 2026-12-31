@@ -68,8 +68,8 @@ def is_space(byte letter) -> bool {
     return letter == " " or letter == tab or letter == carriage_return
 }
 
-def is_plain(byte letter) -> bool {
-    return letter >= " " and letter <= "~"
+def is_plain(byte letter) -> bool {           // in a text: plain letters, and the bytes of any other letter in UTF-8
+    return (letter >= " " and letter <= "~") or as_int(letter) >= 128
 }
 
 def is_symbol(byte letter) -> bool {

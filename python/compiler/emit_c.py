@@ -1666,7 +1666,7 @@ class FunctionEmitter:
         return self.emitter.whole_item(node.memory, index)
 
     def value_text(self, node, _):
-        return f"(text){{(const uint8_t *){self.quoted(node.text)}, {len(node.text)}}}"
+        return f"(text){{(const uint8_t *){self.quoted(node.text)}, {len(node.text.encode())}}}"
 
     def value_count(self, node, _):
         return f"{node.memory}_count"

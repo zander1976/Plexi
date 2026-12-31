@@ -179,6 +179,16 @@ is filled, from the biggest of them, as the MX formats of OCP do. The program re
 - *4 bits are enough,* if 32 share a point: the same digits as floats, in an eighth of the memory. 2 bits lose 1.5 percent, as -1, 0 and 1 did.
 - *But it is the slowest row.* Every weight is taken out of its byte, its point read, and made a float, and then floats are added, one after the other. `bits 8/1` is fast because the sums are whole numbers;
   for blocks that proof has to be made per block, and then one multiply by the point. That is next, and the reason the GPU is only 4 times slower and not 40: there the reading is not what costs.
+- *And then it was made.* A sum goes block by block now: inside a block the codes are whole numbers, exact, and then one multiply by the two points. With what it sees in `bits 8 by 32` too,
+  the first layer in `bits 4 by 16` (so a block never has two cells) and the first layer's answers kept again in `bits 8 by 32`, both big layers are whole numbers. The Mac busy, two runs each:
+
+| ms for 10,000 answers | right of 10,000 | weights in KB | all cores | GPU |
+|---|---|---|---|---|
+| floats of 32 bits | 9829 | 1052 | 35 to 43 | 5.8 to 6.0 |
+| blocks, floats one by one (before) | 9829 | 142 | 195 to 229 | 17.9 to 18.4 |
+| blocks, whole sums per block | 9829 | 148 | 42 to 45 | 7.4 |
+
+  Not as fast as floats yet: where the blocks of the two tables do not begin together, it goes 16 at a time, and floats on the cores add 8 cells side by side, which a loop that stops at every block cannot.
 - Nothing was tuned on the 10,000: the point is chosen from the weights alone.
 
 ### And then learning without floats

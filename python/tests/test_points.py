@@ -127,7 +127,12 @@ def f32(x):
 
 def in_blocks(xs, bits, block):
     """What `bits B by K` keeps of these: every block takes the point that its biggest one needs, and the others are rounded into it"""
-    half, out = 1 << (bits - 1), []
+    return blocks_of(xs, bits, block)[0]
+
+
+def blocks_of(xs, bits, block):
+    """(what is kept, the point of every block: 127 + its power of two, 0 for a block of zeros)"""
+    half, out, points = 1 << (bits - 1), [], []
     for b in range(0, len(xs), block):
         part = xs[b:b + block]
         most, p = max(abs(x) for x in part), 0
@@ -138,7 +143,31 @@ def in_blocks(xs, bits, block):
         for x in part:
             n = 0 if p == 0 else math.floor(min(max(f32(f32(x * 2.0 ** (127 - p)) + 0.5), -half), half - 1))
             out.append(f32(n * 2.0 ** (p - 127)) if p else 0.0)
-    return out
+        points.append(p)
+    return out, points
+
+
+def summed_by_blocks(total, a, b, a_bits, a_block, b_bits, b_block, from_a, from_b, many):
+    """What total = total + a.(from_a + j) * b.(from_b + j) for j below many gives, block by block. A list of floats for a is no table with blocks:
+    then each block adds floats times its codes, one after the other, and multiplies by its point once. Two tables with blocks: each block is a
+    whole number, so it is exact, and only adding it to the total rounds"""
+    va, pa = blocks_of(a, a_bits, a_block) if a_bits else (a, None)
+    vb, pb = blocks_of(b, b_bits, b_block)
+    j = 0
+    while j < many:
+        to = min(many, ((from_b + j) // b_block + 1) * b_block - from_b)
+        if pa is not None:
+            to = min(to, ((from_a + j) // a_block + 1) * a_block - from_a)
+        point = 2.0 ** (pb[(from_b + j) // b_block] - 127) if pb[(from_b + j) // b_block] else 0.0
+        if pa is None:
+            s = 0.0
+            for k in range(j, to):
+                s = f32(s + f32(va[from_a + k] * (vb[from_b + k] / point if point else 0.0)))
+            total = f32(total + f32(s * point))
+        else:
+            total = f32(total + sum(va[from_a + k] * vb[from_b + k] for k in range(j, to)))
+        j = to
+    return total
 
 
 class Blocks(unittest.TestCase):
@@ -156,6 +185,29 @@ class Blocks(unittest.TestCase):
             self.assertEqual(many, "32")
             for x, want, got in zip(self.TRIES, in_blocks([f32(x) for x in self.TRIES], bits, block), found, strict=True):
                 self.assertAlmostEqual(float(got), want, delta=abs(want) * 1e-7, msg=(bits, block, x))
+
+    def test_sums_by_blocks(self):
+        """A sum of a table with blocks times another one, or times floats: whole numbers inside a block, and its point once. Also where the two begin in
+        the middle of a block, and with all widths"""
+        luck = random.Random(31)
+        for a_bits, b_bits, a_block, b_block in ((8, 4, 32, 32), (4, 4, 16, 32), (2, 8, 8, 16), (0, 4, 0, 32), (0, 2, 0, 16), (0, 8, 0, 8), (8, 2, 32, 4)):
+            a = [f32(luck.uniform(-3, 3) * luck.choice([1, 0.01, 100])) for _ in range(256)]
+            b = [f32(luck.uniform(-1, 1) * luck.choice([1, 0.001])) for _ in range(256)]
+            kind = f"bits {a_bits} by {a_block}" if a_bits else "float"
+            source = (f"memory {{ raw_a = 256 float\n raw_b = 256 float\n a = 256 {kind}\n b = 256 bits {b_bits} by {b_block} }}\n"
+                      "def put(int i, float x, float y) { raw_a.i = x\n raw_b.i = y }\n"
+                      "def fill() {\n each a as v at i { v = raw_a.i }\n each b as v at i { v = raw_b.i }\n}\n"
+                      "def go(int from_a, int from_b, int many) -> float {\n total = 0.375\n count j below many { total = total + a.(from_a + j) * b.(j + from_b) }\n return total\n}\n")
+            tries = [(luck.randrange(0, 60), luck.randrange(0, 60), luck.randrange(0, 190)) for _ in range(30)] + [(0, 0, 0), (0, 0, 256), (3, 5, 1)]
+            main = "".join(f"t_put({i}, {x!r}f, {y!r}f); " for i, (x, y) in enumerate(zip(a, b))) + "t_fill(); " + "".join(
+                f'printf("%a ", (double)t_go({x}, {y}, {n})); ' for x, y, n in tries)
+            header, code = compile_text(source, "t")
+            self.assertIn("blk1_go", code)
+            with tempfile.TemporaryDirectory() as folder:
+                done = build_and_run(Path(folder), header, code, main)
+            for (x, y, n), got in zip(tries, done.stdout.split(), strict=True):
+                want = summed_by_blocks(0.375, a, b, a_bits, a_block, b_bits, b_block, x, y, n)
+                self.assertEqual(float.fromhex(got), want, (a_bits, b_bits, x, y, n))
 
     def test_small_in_memory(self):
         """4 bits are half a byte, and a block of 32 has one byte for its point"""

@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent.parent.parent
 KINDS = ["name", "keyword", "int", "float", "text", "symbol", "newline", "end"]
 TROUBLES = ["unexpected character", "end with an underscore", "no closing quote", "plain characters"]
 PIECES = (sorted(KEYWORDS) + SYMBOLS * 2 + ["x", "living", "a_b", "Z9", "bad_", "_", "0", "7", "42", "1.5",
-          "12.", ".5", "3.x", '"', '"a b"', '"."', '"("', '"//"', "//", "/", "///", "// note", "é", "!", "\t",
+          "12.", ".5", "3.x", '"', '"a b"', '"."', '"("', '"//"', "//", "/", "///", "// note", "é", '"é"', '"aé😀b"', "😀", "!", "\t",
           "\r", "\r\n"] + [" "] * 25 + ["\n"] * 12)
 
 

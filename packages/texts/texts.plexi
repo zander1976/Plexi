@@ -22,7 +22,7 @@
 //
 //   a b c          that letter. \. \* \( \\ and so on for the signs themselves, \n \t \r, and \u{e9} for any letter by its number
 //   .              any one letter, except the end of a line
-//   [abc] [a-z]    one of these. [^abc] any letter but these. Inside, \d \w \s and \u{e9} too, but [^ ] only knows letters up to 127 for now
+//   [abc] [a-z]    one of these. [^abc] any letter but these. Inside, \d \w \s and \u{e9} too, and ranges of any letters: [à-ÿ] [α-ω] [^а-я]
 //   \d \w \s       a digit, a letter of a word (a-z, A-Z, 0-9 and _), and a space. \D \W \S are the others
 //   x* x+ x?       none or more, one or more, none or one
 //   x{3} x{2,5} x{2,}   so many
@@ -782,6 +782,10 @@ layout rule_hole {                          // an out of a state that does not g
     int second
     int next
 }
+layout rule_span {                          // letters from low to high in a [ ]
+    int low
+    int high
+}
 layout rule_part {
     int start
     int first
@@ -795,6 +799,8 @@ memory {
     rule_starts = room for 60000 int        // where each finished piece of the row begins
     rule_signs  = room for 4000 int
     rule_ascii  = 128 int                   // a [ ] that is being read
+    rule_spans  = room for 4000 rule_span   // and its letters above 127
+    rule_pieces = int                       // how many pieces with "or" between them it put
     rule_states = room for 200000 rule_state
     rule_holes  = room for 400000 rule_hole
     rule_parts  = room for 60000 rule_part
@@ -898,9 +904,8 @@ def put_letter(int code) {
     }
 }
 
-// What rule_ascii says, as ranges with "or" between them. With `wide`, any letter above 127 too
-def put_ascii(bool wide) {
-    pieces = 0
+// What rule_ascii says, as ranges with "or" between them. With `wide`, any letter above 127 too. rule_pieces counts what was put
+def put_ascii_only() {
     c = 0
     repeat until c >= 128 {
         choose {
@@ -908,19 +913,146 @@ def put_ascii(bool wide) {
                 low = c
                 repeat until c >= 128 or rule_ascii.c == 0 { c = c + 1 }
                 put_range(low, c - 1)
-                pieces = pieces + 1
-                when pieces > 1 { put_piece(rule_or) }
+                rule_pieces = rule_pieces + 1
+                when rule_pieces > 1 { put_piece(rule_or) }
             }
             otherwise { c = c + 1 }
         }
     }
+}
+def put_ascii(bool wide) {
+    rule_pieces = 0
+    put_ascii_only()
     when wide {
         put_any_wide()
-        pieces = pieces + 1
-        when pieces > 1 { put_piece(rule_or) }
+        rule_pieces = rule_pieces + 1
+        when rule_pieces > 1 { put_piece(rule_or) }
     }
-    when pieces == 0 { wrong_rule("this [ ] leaves nothing that could fit") }
-    when pieces == 0 { put_piece(rule_none) }
+    when rule_pieces == 0 { wrong_rule("this [ ] leaves nothing that could fit") }
+    when rule_pieces == 0 { put_piece(rule_none) }
+}
+
+// All letters from low to high, all of the same size in UTF-8, as few rows of byte ranges as it can: a fixed front, one byte that goes from .. to, and behind it any follow byte
+def put_same_size(int low, int high) {
+    n = size_of_letter(low)
+    at = low
+    repeat until at > high {
+        free = n - 1                        // how many bytes at the end can be anything
+        step = 1
+        count k below n - 1 { step = step * 64 }
+        repeat until free == 0 or (rest(at, step) == 0 and at + step - 1 <= high) {
+            free = free - 1
+            step = step / 64
+        }
+        times = (high - at + 1) / step
+        when free < n - 1 {
+            above = rest(at / step, 64)
+            when times > 64 - above { times = 64 - above }
+        }
+        last = at + (times - 1) * step
+        count k below n {
+            choose {
+                when k < n - 1 - free {
+                    b = as_int(byte_of_letter(at, k))
+                    put_range(b, b)
+                }
+                when k == n - 1 - free { put_range(as_int(byte_of_letter(at, k)), as_int(byte_of_letter(last, k))) }
+                otherwise { put_range(128, 191) }
+            }
+            when k > 0 { put_piece(rule_cat) }
+        }
+        rule_pieces = rule_pieces + 1
+        when rule_pieces > 1 { put_piece(rule_or) }
+        at = last + step
+    }
+}
+
+// All letters from low to high, above 127, but not the halves of UTF-16
+def put_letters(int low, int high) {
+    count k below 4 {
+        a = low
+        b = high
+        when k == 0 { when b > 2047 { b = 2047 } }
+        when k == 1 {
+            when a < 2048 { a = 2048 }
+            when b > 55295 { b = 55295 }
+        }
+        when k == 2 {
+            when a < 57344 { a = 57344 }
+            when b > 65535 { b = 65535 }
+        }
+        when k == 3 { when a < 65536 { a = 65536 } }
+        when a <= b { put_same_size(a, b) }
+    }
+}
+
+def span_before(int j) -> int {
+    i = j - 1
+    return rule_spans.i.low
+}
+
+// The letters above 127 in a [ ]: sorted, and those that touch become one. With is_not, all the others
+def put_wide_spans(bool is_not) {
+    n = count(rule_spans)
+    count i below n {
+        j = i
+        repeat until j == 0 or span_before(j) <= rule_spans.j.low {
+            keep_low = rule_spans.j.low
+            keep_high = rule_spans.j.high
+            j_before = j - 1
+            rule_spans.j.low = rule_spans.j_before.low
+            rule_spans.j.high = rule_spans.j_before.high
+            rule_spans.j_before.low = keep_low
+            rule_spans.j_before.high = keep_high
+            j = j_before
+        }
+    }
+    next_low = 128                          // with is_not: the first letter that may still be in
+    i = 0
+    repeat until i >= n {
+        span_low = rule_spans.i.low
+        span_high = rule_spans.i.high
+        i = i + 1
+        repeat until i >= n or rule_spans.i.low > span_high + 1 {
+            when rule_spans.i.high > span_high { span_high = rule_spans.i.high }
+            i = i + 1
+        }
+        choose {
+            when is_not { when span_low > next_low { put_letters(next_low, span_low - 1) } }
+            otherwise { put_letters(span_low, span_high) }
+        }
+        next_low = span_high + 1
+    }
+    when is_not and next_low <= most_letter { put_letters(next_low, most_letter) }
+}
+
+// One letter in a [ ] at k: its number in rule_code, or -1 for \d \w \s, which mark rule_ascii. rule_at is behind it
+def class_letter(int k) {
+    c = rule_byte(k)
+    rule_code = c
+    rule_at = k + 1
+    when c == 92 {
+        d = 0
+        when k + 1 < count(rule_text) { d = rule_byte(k + 1) }
+        rule_code = d
+        rule_at = k + 2
+        choose {
+            when d == 100 or d == 119 or d == 115 {
+                mark_escape(d, 1)
+                rule_code = -1
+            }
+            when d == 110 { rule_code = 10 }
+            when d == 116 { rule_code = 9 }
+            when d == 114 { rule_code = 13 }
+            when d == 117 { letter_by_number(k) }
+            otherwise { }
+        }
+    }
+    when c >= 128 {
+        rule_code = letter_at(rule_text, k, count(rule_text))
+        rule_at = k + letter_size(rule_text, k, count(rule_text))
+        when rule_code < 0 { wrong_rule("this pattern is no good UTF-8") }
+    }
 }
 
 def mark_ascii(int low, int high, int on) {
@@ -1002,77 +1134,45 @@ def put_escape(int at) {
 // [ ]. rule_at is behind it
 def put_class(int at) {
     mark_ascii(0, 127, 0)
+    clear rule_spans
     k = at + 1
     is_not = false
     when k < count(rule_text) { is_not = rule_byte(k) == 94 }
     when is_not { k = k + 1 }
-    wide = 0                                // letters above 127 that were put already
     first = true
     repeat until k >= count(rule_text) or rule_byte(k) == 93 and not first or count(rule_wrong) > 0 {
         first = false
-        c = rule_byte(k)
-        low = c
-        size = 1
-        choose {
-            when c == 92 {
-                d = 0
-                when k + 1 < count(rule_text) { d = rule_byte(k + 1) }
-                size = 2
-                choose {
-                    when d == 100 or d == 119 or d == 115 {
-                        mark_escape(d, 1)
-                        low = -1
-                    }
-                    when d == 110 { low = 10 }
-                    when d == 116 { low = 9 }
-                    when d == 114 { low = 13 }
-                    when d == 117 {
-                        letter_by_number(k)
-                        size = rule_at - k
-                        low = rule_code
-                    }
-                    otherwise { low = d }
-                }
-            }
-            when c >= 128 {
-                low = letter_at(rule_text, k, count(rule_text))
-                size = letter_size(rule_text, k, count(rule_text))
-                when low < 0 { wrong_rule("this pattern is no good UTF-8") }
-            }
-            otherwise { }
-        }
-        k = k + size
+        class_letter(k)
+        low = rule_code
+        k = rule_at
         high = low
         when low >= 0 and k + 1 < count(rule_text) { when rule_byte(k) == 45 and rule_byte(k + 1) != 93 {
-            high = rule_byte(k + 1)
-            size = 1
-            when high == 92 and k + 2 < count(rule_text) {
-                high = rule_byte(k + 2)
-                size = 2
-            }
-            when high >= 128 or low >= 128 { wrong_rule("a range in [ ] only goes up to letter 127 for now") }
-            when high < low { wrong_rule("a range in [ ] has to go up, like a-z") }
-            k = k + 1 + size
+            class_letter(k + 1)
+            high = rule_code
+            k = rule_at
+            when high < 0 { wrong_rule("a range in [ ] needs a letter on both sides") }
+            when high >= 0 and high < low { wrong_rule("a range in [ ] has to go up, like a-z") }
         } }
-        when low >= 128 and is_not { wrong_rule("[^ ] can only leave out letters up to 127 for now") }
-        when low >= 128 and not is_not {
-            put_letter(low)
-            wide = wide + 1
-            when wide > 1 { put_piece(rule_or) }
+        when low >= 0 and low < 128 {
+            top = high
+            when top > 127 { top = 127 }
+            mark_ascii(low, top, 1)
         }
-        when low >= 0 and low < 128 { mark_ascii(low, high, 1) }
+        when high >= 128 and count(rule_spans) < 4000 {
+            bottom = low
+            when bottom < 128 { bottom = 128 }
+            add rule_span(bottom, high) to rule_spans
+        }
     }
     when k >= count(rule_text) { wrong_rule("[ has no ]") }
     when is_not {
         count c below 128 { rule_ascii.c = 1 - rule_ascii.c }
     }
-    any = 0
-    count c below 128 { any = any + rule_ascii.c }
-    when any > 0 or is_not {
-        put_ascii(is_not)
-        when wide > 0 { put_piece(rule_or) }
-    }
-    when any == 0 and not is_not and wide == 0 { put_ascii(false) }
+    rule_pieces = 0
+    put_ascii_only()
+    put_wide_spans(is_not)
+    when rule_pieces == 0 { wrong_rule("this [ ] leaves nothing that could fit") }
+    when rule_pieces == 0 { put_piece(rule_none) }
     rule_at = k + 1
 }
 

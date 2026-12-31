@@ -122,6 +122,6 @@ def read_text(text, start, line):
     for at in range(start, len(text)):
         if text[at] == '"':
             return text[start:at]
-        if not " " <= text[at] <= "~":
+        if not (" " <= text[at] <= "~" or text[at] >= "\x80"):      # any letter of UTF-8, but no tab or newline
             raise CompileError(line, "text can only hold plain characters for now")
     raise CompileError(line, "this text has no closing quote")

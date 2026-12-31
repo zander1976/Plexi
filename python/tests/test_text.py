@@ -353,9 +353,14 @@ class Text(Base):
         Text.number_exact = (exact, off)
 
 
+def as_python(pattern):
+    """\\u{e9} is written \\u00e9 in Python"""
+    return re.sub(r"\\u\{([0-9a-fA-F]+)\}", lambda m: f"\\U{int(m.group(1), 16):08x}", pattern)
+
+
 def some_pattern(luck, depth=0):
     """Patterns that mean the same in Python's re"""
-    atoms = ["a", "b", "c", "é", "😀", ".", "[ab]", "[a-c]", "[^ab]", "[é😀a]", "\\d", "\\w", "\\s", "\\D", "\\S", "x", " ", "\\.", "[^c]"]
+    atoms = ["a", "b", "c", "é", "😀", ".", "[ab]", "[a-c]", "[^ab]", "[é😀a]", "[^é]", "[^a😀]", "[à-ü]", "[^a-zà-ÿ]", "[α-ωΑ-Ω]", "[\\u{80}-\\u{10ffff}]", "[^\\u{100}-\\u{fffff}]", "[ -é]", "\\d", "\\w", "\\s", "\\D", "\\S", "x", " ", "\\.", "[^c]"]
     r = luck.random()
     if depth > 3 or r < 0.35:
         out = luck.choice(atoms)
@@ -399,10 +404,10 @@ class Patterns(Base):
             front, back = luck.random() < 0.15, luck.random() < 0.15     # here ^ and $ are for the whole pattern, so a | inside needs ( ) in Python
             if front or back:
                 pattern = "^" * front + "(" + pattern + ")" + "$" * back
-            lines = [some_text(luck, luck.randrange(0, 9), "abcé😀x .1\t") for _ in range(20)]
+            lines = [some_text(luck, luck.randrange(0, 9), "abcé😀x .1\tüÿĀωΩЖ\u0800\uffff\U00010000\U0010ffff") for _ in range(20)]
             spans = self.rule(pattern, lines)
             self.assertTrue(self.f("rule_good", ctypes.c_bool, ())(), (pattern, self.wrong()))
-            python = re.compile(pattern, re.ASCII)
+            python = re.compile(as_python(pattern), re.ASCII)
             mark()
             for k, line in enumerate(lines):
                 tried += 1
@@ -411,7 +416,7 @@ class Patterns(Base):
                 self.assertEqual(whole(k), bool(python.fullmatch(line)), (pattern, line))
                 first = python.search(line)
                 self.assertEqual(match(k), -1 if not first else spans[k][0] + len(line[:first.start()].encode()), (pattern, line))
-                bare = re.compile(pattern[:-1] if pattern.endswith("$") else pattern, re.ASCII)
+                bare = re.compile(as_python(pattern[:-1] if pattern.endswith("$") else pattern), re.ASCII)
                 ends = [n for n in range(len(line) + 1) if bare.fullmatch(line, 0, n)]
                 if pattern.endswith("$"):
                     ends = [n for n in ends if n == len(line)]
@@ -425,7 +430,7 @@ class Patterns(Base):
 
     def test_wrong_patterns(self):
         for pattern, why in [("(a", "( has no )"), ("a)", ") has no ("), ("*a", "* + and ? need something in front of them"), ("a|", "| needs something on both sides"), ("[ab", "[ has no ]"),
-                             ("a{2", "{ has no }"), ("a{3,1}", "in x{a,b} b cannot be smaller than a"), ("a^b", "^ and $ can only be at the beginning and the end"), ("[^é]", "[^ ] can only leave out letters up to 127 for now"),
+                             ("a{2", "{ has no }"), ("a{3,1}", "in x{a,b} b cannot be smaller than a"), ("a^b", "^ and $ can only be at the beginning and the end"), ("[a-\\d]", "a range in [ ] needs a letter on both sides"),
                              ("\\u{zz}", "\\u{ } has a letter that is no hexadecimal digit"), ("[z-a]", "a range in [ ] has to go up, like a-z"), ("a{200}", "x{ } can be at most 100 times for now"), ("()", "( ) or | ) has nothing inside"), ("a(", "( has no )"), ("(a|", "| needs something on both sides")]:
             self.rule(pattern, ["a"])
             self.assertFalse(self.f("rule_good", ctypes.c_bool, ())(), pattern)

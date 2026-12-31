@@ -1090,13 +1090,13 @@ def write(program):
     out = ["middle 1" + ", small is zero" * program.small_is_zero, ""]
     for m in program.memories.values():
         more = " room" * m.is_room + " gpu" * m.on_gpu + (f" start {m.start}" if m.start != "0" else "") + (f" box {' '.join(m.box)}" if m.box else "")
-        out += [f"memory {m.name} {json.dumps(m.shown)} of {m.owner} = {m.room} by {m.packing}{more}"]
+        out += [f"memory {m.name} {json.dumps(m.shown, ensure_ascii=False)} of {m.owner} = {m.room} by {m.packing}{more}"]
         out += [f"    {kind} {path}".rstrip() for path, kind in m.fields]
         wide = len(m.fields) if len(m.fields) > 1 else 20
         out += ["    = " + " ".join(m.values[at:at + wide]) for at in range(0, len(m.values), wide)]
     out += [""] + [f"looks at all {file} {line}" for file, line in program.looks_at_all]
     for f in program.functions.values():
-        out += ["", f"def {f.name} {json.dumps(f.shown)} ({' '.join(f.params)}) -> ({' '.join(f.returns)}) in {f.file}"]
+        out += ["", f"def {f.name} {json.dumps(f.shown, ensure_ascii=False)} ({' '.join(f.params)}) -> ({' '.join(f.returns)}) in {f.file}"]
         line = None
         for step in f.steps:
             if step.line != line:
@@ -1112,7 +1112,7 @@ def words_of(step):
     if step.op in ("if", "unless"):
         return f"{step.op} {step.args[0]} go {step.args[1]}"
     marks = STEPS[step.op.split()[0]][1]
-    args = [json.dumps(a) if marks[min(i, len(marks) - 1)] == "s" else a for i, a in enumerate(step.args)]
+    args = [json.dumps(a, ensure_ascii=False) if marks[min(i, len(marks) - 1)] == "s" else a for i, a in enumerate(step.args)]
     return " ".join([*step.to, *["="] * bool(step.to), step.op, *args])
 
 

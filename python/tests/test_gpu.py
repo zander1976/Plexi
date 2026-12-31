@@ -286,6 +286,25 @@ def go() { each dots as d at i where rest(i, 7) != 0 { before = i - 1
         self.assertEqual({(out, wrong) for out, wrong, _ in found.values()}, {("", found["one core"][1])})
         self.assertIn("divides by 0", found["the GPU"][1])
 
+    def test_along(self):
+        """Changes in a trip that do not touch what the ones before write need not wait for them (PLAN 21o). If one of those goes wrong, the cores do
+        all of them again, and the answer and the words are the same"""
+        begin = "memory { xs = 300 float, on gpu\n ys = 300 float, on gpu\n zs = 100 float, on gpu\n few = 10 int }\ndef step(int k) {\n"
+        body = "each xs as x at i { x = as_float(rest(i * 7 + k, 13)) * 0.25 }\n each zs as z at i { z = as_float(rest(i * 3 + k, 5)) + WHAT }\n" \
+               "each ys as y at i { j = rest(i * 7, 300)\n y = xs.i * 2.0 + xs.j } }"
+        see = seen("xs", "float") + seen("ys", "float") + seen("zs", "float")
+        source = begin + body.replace("WHAT", "0.5")
+        alongs = re.findall(r"gpu_work_here_ = .*, (true|false)\};", compile_text(source, "t")[1])
+        self.assertEqual(alongs, ["false", "true", "false"])          # the third reads another row of xs
+        found = run_all(source, f"for (int k = 0; k < 5; k++) {{ t_step(k); {see} }}")
+        self.assertEqual({wrong for _, wrong, _ in found.values()}, {""})
+        self.assertEqual(len({out for out, _, _ in found.values()}), 1, found)
+        self.assertEqual(found["the GPU"][2], 5 * 3)
+        found = run_all(begin + body.replace("WHAT", "as_float(few.i)"), f"t_step(1); {see}")
+        self.assertEqual({out for out, _, _ in found.values()}, {""})
+        for _, wrong, _ in found.values():              # two cores can both find something, so there can be more lines than one
+            self.assertEqual({"does not exist, few has 10 items" in line for line in wrong.splitlines()}, {True}, found)
+
     def test_names(self):
         """A layout can be called like a field of something else, or like a word of the GPU."""
         source = "layout place { float right\n int n }\nlayout quad { vec3 x }\nmemory { all = 500 place, on gpu\n more = 500 quad, on gpu }\n" \

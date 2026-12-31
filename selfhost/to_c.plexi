@@ -65,6 +65,7 @@ layout writing {
     int  lane_unit              // the each that goes eight at once
     int  lane_from              // the part of it that is being written. A jump out of it means: these eight go the ordinary way
     int  lane_to
+    bool has_joins              // some eaches are joined, see find_joins
 }
 // Where the parts of an each are that can go eight rows at once, see find_lanes
 layout lane_plan {
@@ -85,6 +86,22 @@ layout lane_link {
     int  length
     int  at                     // the line that makes it
     bool moves                  // it changes with the count
+}
+// What an each touches, to know if it can be joined with the ones right before it (PLAN 21o)
+layout touch {
+    int  which                  // memory
+    bool is_put
+    bool is_local               // only in its own row
+}
+memory {
+    j_touches = room for 200000 touch
+    j_from   = 6000 int                     // of an each: where its touches begin, and how many
+    j_many   = 6000 int
+    j_first  = 6000 int                     // the first each of the run it is joined in. Itself if it is alone
+    j_group  = 6000 int                     // and the first of its group in there
+    j_way    = 6000 int                     // 0 alone, 1 it begins a group, 2 it is in the group before it. See threads.c
+    j_seen   = room for 6000 int            // functions it asks for, and those ask for
+    j_rows   = room for 1000 word           // the register with the row, and those that are the same
 }
 memory {
     there    = writing
@@ -984,7 +1001,21 @@ def begin_trip() {
             end_row()
             say("if (goes$) { gpu_begin_();")
             end_row()
-            in order units as one at k where is_each and trip == u { when is_kernel(k) { pack(k) } }
+            is_failing = false                  // of those since the last that waits
+            is_again = true
+            in order units as one at k where is_each and trip == u {
+                when is_kernel(k) {
+                    // If one of those goes wrong, the cores do all of them again. That is only the same if nothing went wrong, or none looks at what was there
+                    is_along = one.place > 0 and j_way.k == 1 and j_first.k != k
+                    when not is_along {
+                        is_failing = false
+                        is_again = true
+                    }
+                    is_failing = is_failing or one.fails
+                    is_again = is_again and is_done_again(k)
+                    pack(k, is_along and (not is_failing or is_again))
+                }
+            }
             say("did$ = gpu_came_back_(&race$, from$); }")
             end_row()
             say("#else")
@@ -999,7 +1030,19 @@ def begin_trip() {
         say(") ")
     }
 }
-def pack(int u) {
+// It does not look at what it writes, so doing it again over what is half done gives the same
+def is_done_again(int u) -> bool {
+    found = true
+    count a below j_many.u {
+        ta = j_from.u + a
+        count b from 1 to j_many.u - 1 {
+            tb = j_from.u + b
+            when j_touches.ta.is_put and not j_touches.tb.is_put and j_touches.ta.which == j_touches.tb.which { found = false }
+        }
+    }
+    return found
+}
+def pack(int u, bool is_along) {
     say("{ const int32_t given$[] = {n$")
     say_name(units.u.rows_of)
     in order shares as m {
@@ -1022,7 +1065,9 @@ def pack(int u) {
     say_name(units.u.rows_of)
     say(", given$, sizeof given$, shared$, ")
     say_number(count(shares))
-    say(", {0}}; gpu_add_(gpu_code_, &work$); }")
+    say(", {0}")
+    when is_along { say(", false, false, true") }               // it need not wait for the ones before it, see host/gpu.h
+    say("}; gpu_add_(gpu_code_, &work$); }")
     end_row()
 }
 def end_trip() {
@@ -1035,6 +1080,7 @@ def end_trip() {
             end_row()
             say("#ifdef PLEXI_GPU_HERE")
             end_row()
+            when there.has_joins { say("each_rows_now_(); ") }          // what is joined goes before the clock stops
             say("cores_did_(&race$, from$, goes$);")
             end_row()
             say("#endif")
@@ -1744,6 +1790,131 @@ def read_head(int f) {
     now.at = at
     read_line()
 }
+// Eaches right behind each other that do not wait for each other go together: the cores wait once, at the end of the last one. The same as
+// join_runs in python/compiler/emit_c.py. What it touches is memory, and in its own row if the row is the one of the each
+def note_touch(int m, bool is_put, bool is_local) { add touch(m, is_put, is_local) to j_touches }
+def note_touches(int u) {
+    j_from.u = count(j_touches)
+    note_touch(units.u.rows_of, false, true)
+    now.at = units.u.from
+    is_moved = false
+    clear j_rows
+    add word(units.u.start, units.u.length) to j_rows
+    repeat until now.at >= units.u.ends {
+        read_line()
+        o = now.equals + 1
+        a = o + 1
+        b = o + 2
+        choose {
+            when now.equals == 1 and count(words) == 4 and is_word(o, "mov") and is_row_word(a) { add words.0 to j_rows }     // i = mov %2
+            otherwise { count w below now.equals { when is_row_word(w) { is_moved = true } } }
+        }
+        when count(words) > b {
+            when is_word(o, "get") { note_touch(memory_of(a), false, is_row_word(b)) }
+            when is_word(o, "put") { note_touch(memory_of(a), true, true) }
+        }
+        when count(words) > a {
+            when is_word(o, "count") or is_word(o, "stopwith") { note_touch(memory_of(a), false, false) }
+            when is_word(o, "call") { note_called(unit_called(a)) }
+        }
+    }
+    j_many.u = count(j_touches) - j_from.u
+    when is_moved {
+        count k below j_many.u {
+            t = j_from.u + k
+            j_touches.t.is_local = false
+        }
+    }
+}
+def is_row_word(int w) -> bool {
+    found = false
+    in order j_rows as one { when part(source, one.start, one.length) == part(source, words.w.start, words.w.length) { found = true } }
+    return found
+}
+// All that a function looks at, and those it asks
+def note_called(int f) {
+    clear j_seen
+    when f >= 0 { add f to j_seen }
+    k = 0
+    repeat until k >= count(j_seen) {
+        g = j_seen.k
+        in order looks as one where from == g { note_touch(one.to, false, false) }
+        in order asks as one where from == g {
+            is_unseen = true
+            in order j_seen as seen_one { when seen_one == one.to { is_unseen = false } }
+            when is_unseen { add one.to to j_seen }
+        }
+        k = k + 1
+    }
+}
+// 0: side by side, 1: only in the same row, 2: v has to wait for all of u
+def relation(int u, int v) -> int {
+    clash = false
+    is_row = true
+    count a below j_many.u {
+        ta = j_from.u + a
+        count b below j_many.v {
+            tb = j_from.v + b
+            when j_touches.ta.which == j_touches.tb.which and (j_touches.ta.is_put or j_touches.tb.is_put) {
+                clash = true
+                when not j_touches.ta.is_put and not j_touches.ta.is_local { is_row = false }
+                when not j_touches.tb.is_put and not j_touches.tb.is_local { is_row = false }
+            }
+        }
+    }
+    out_of = 0
+    when clash { out_of = 1 }
+    when clash and not is_row { out_of = 2 }
+    return out_of
+}
+// A group may not touch what an earlier group of its run writes. In a group one may read what one before it writes, but only in its own row.
+// Then they have the same rows, and only the first can stop
+def find_joins() {
+    count u below count(units) {
+        j_first.u = u
+        j_group.u = u
+        j_way.u = 0
+        when can_split(u) { note_touches(u) }
+    }
+    count v below count(units) {
+        p = units.v.follows
+        when p >= 0 and can_split(v) {
+            when can_split(p) {
+                first = j_first.p
+                group = j_group.p
+                is_free = true
+                is_rows = false
+                count k from first to p {
+                    r = relation(k, v)
+                    when r == 2 or (r == 1 and k < group) { is_free = false }
+                    when r == 1 { is_rows = true }
+                }
+                when is_free and is_rows {
+                    when units.v.fails { is_free = false }
+                    count k from group to p { when units.k.rows_of != units.v.rows_of { is_free = false } }
+                }
+                when is_free {
+                    there.has_joins = true
+                    j_first.v = first
+                    j_way.first = 1
+                    j_way.v = 1
+                    when is_rows {
+                        j_group.v = group
+                        j_way.v = 2
+                    }
+                }
+            }
+        }
+    }
+}
+// Is it the last of its run?
+def is_join_end(int u) -> bool {
+    next = u + 1
+    is_last = next >= count(units)
+    when not is_last { is_last = j_first.next != j_first.u }
+    return is_last
+}
+
 def share_rows(int u) {
     say("{ static int64_t took$; const int32_t given$[] = {")
     count k below units.u.given_many {
@@ -1753,11 +1924,25 @@ def share_rows(int u) {
         take last of words as gone { }
         say(", ")
     }
-    say("0}; each_row_(w$")
-    say_number(u)
-    say(", given$, n$")
-    say_name(units.u.rows_of)
-    say(", 1, &took$); }")
+    choose {
+        when j_way.u > 0 {
+            say("0}; each_row_later_(w$")
+            say_number(u)
+            say(", given$, sizeof given$, 0, n$")
+            say_name(units.u.rows_of)
+            say(", 1, &took$, ")
+            say_number(j_way.u)
+            say("); }")
+            when is_join_end(u) { say(" each_rows_now_();") }
+        }
+        otherwise {
+            say("0}; each_row_(w$")
+            say_number(u)
+            say(", given$, n$")
+            say_name(units.u.rows_of)
+            say(", 1, &took$); }")
+        }
+    }
 }
 
 def write_function() {
@@ -1863,6 +2048,7 @@ def start() {
     }
     write_outsides()
     find_kernels()
+    find_joins()
     count u below count(units) { when can_split(u) { needs_cores = true } }
     when needs_cores {
         when small_is_zero {

@@ -43,7 +43,7 @@ static int shared_count;
 static struct { char name[16]; VkPipeline pipeline; } kernels[MOST_KERNELS];
 static int kernel_count;
 
-static struct { uint32_t given_at, count; const char *name; } trip;
+static struct { uint32_t given_at, count, waited, *waits, room; const char *name; } trip;      /* waits: of each work the last that waited, see gpu.h */
 
 static bool has_name(const VkExtensionProperties *all, uint32_t count, const char *name)
 {
@@ -342,9 +342,15 @@ void gpu_add_(const char *code, const gpu_work_ *work)
         VkCommandBufferBeginInfo begin = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
         vkBeginCommandBuffer(commands, &begin);
         vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &list, 0, NULL);
-    } else {
+    } else if (!work->goes_along) {
         wait_for_the_one_before(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
     }
+    trip.waited = work->goes_along && trip.count > 1 ? trip.waited : trip.count;
+    if (trip.count > trip.room) {
+        trip.room = trip.count * 2;
+        trip.waits = realloc(trip.waits, trip.room * sizeof *trip.waits);
+    }
+    trip.waits[trip.count - 1] = trip.waited;
     trip.name = work->name;
     if (work->rows <= 0) {
         return;
@@ -390,7 +396,7 @@ int32_t gpu_end_(void)
     pthread_mutex_unlock(&travels);
     atomic_fetch_add(&gpu_trips_, count);
     atomic_fetch_add(&gpu_journeys_, 1);
-    return bad ? (int32_t)bad - 1 : INT32_MAX;
+    return bad ? (int32_t)trip.waits[bad - 1] - 1 : INT32_MAX;
 }
 
 void gpu_stop_(void)

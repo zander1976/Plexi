@@ -253,6 +253,7 @@ class Emitter:
         self.knows_lines = knows_lines      # every line of C says which line of plexi it is for
         self.module = module
         self.name = name
+        self.joined = []            # (file, [(line, way) of each]): eaches that the cores do together, see FunctionEmitter.in_runs
         self.named = {n.memory for n in find_all(module.functions, meaning.Find) if n.names}
         self.named |= {n.target.memory for n in find_all(module.functions, meaning.SetPlace) if n.names}
         self.functions = {f.name: f for f in module.functions}
@@ -324,7 +325,7 @@ class Emitter:
         files = list(find_all(self.module.functions, (meaning.Load, meaning.Save)))
         needs_everything = self.is_live or any(n.memory == EVERYTHING for n in files)
         everything = self.everything() if needs_everything else []
-        self.uses_threads = bool(self.searched) or any("each_row_(" in line or "run_together_(" in line for line in functions)
+        self.uses_threads = bool(self.searched) or any("each_row_(" in line or "each_row_later_(" in line or "run_together_(" in line for line in functions)
         if self.tapes:
             out += ["#define PLEXI_TAPE_", self.from_file(TAPE, "tape.c")]
         if any(self.module.outside.values()):
@@ -683,6 +684,86 @@ def changed_fields(each):
     return list(dict.fromkeys((n.fields or [""])[0] for n in find_all(each.body, meaning.SetMine)))
 
 
+JOIN_SIDE, JOIN_ROWS = 1, 2     # see threads.c, each_row_later_
+
+
+class Touch:
+    """What one `each` (or a change of a whole group) touches, for joining it with the ones right behind it (PLAN 21o).
+    reads: {memory: True if only in its own row}. Memory, and not fields, so that both compilers decide the same."""
+
+    def __init__(self, emitter, node):
+        is_each = isinstance(node, meaning.Each)
+        parts = [node.where, node.body] if is_each else [node.value, node.where]
+        own = node.memory if is_each else node.target.memory
+        row = node.place if is_each else None
+        self.rows = (own, repr(node.where))
+        self.reads, self.writes, self.fails = {own: True}, {own}, False
+        moved = row is not None and any(n.name == row for n in find_all(parts, meaning.SetLocal))
+        summed = {id(p) for s in find_all(parts, meaning.Sum) for p in find_all(s, meaning.Place)}
+        for n in find_all(parts, object):
+            if isinstance(n, meaning.Place):
+                local = isinstance(n.index, meaning.Local) and n.index.name == row and not moved if is_each else n.index is None
+                self.read(n.memory, local and id(n) not in summed)
+                self.fails |= not (n.index is None or isinstance(n.index, meaning.Const))
+            elif isinstance(n, meaning.Call):
+                self.fails = True
+                for inside in emitter.reached(n):
+                    if isinstance(getattr(inside, "memory", None), str):
+                        self.read(inside.memory, False)
+            elif isinstance(getattr(n, "memory", None), str):
+                self.read(n.memory, False)
+            elif isinstance(n, meaning.Stop) or isinstance(n, meaning.Basic) and n.line:
+                self.fails = True
+
+    def read(self, memory, local):
+        self.reads[memory] = self.reads.get(memory, True) and local
+
+    def after(self, before):
+        """'free' if it can go next to the one before, 'rows' if only in the same row, None if it has to wait for all of it."""
+        clash, local = False, True
+        for memory in before.writes:
+            if memory in self.reads:
+                clash, local = True, local and self.reads[memory]
+            clash = clash or memory in self.writes
+        for memory in self.writes:
+            if memory in before.reads:
+                clash, local = True, local and before.reads[memory]
+        return "free" if not clash else "rows" if local else None
+
+
+def join_runs(touches):
+    """touches: of eaches right behind each other, None for one that cannot join. Gives a way for each: 0 alone, JOIN_SIDE if it begins a
+    group, JOIN_ROWS if it goes in the group before it, and the runs as {first: last}. A group may only read what an earlier group writes
+    or write what it touches, if it does not. In a group one may read what one before it writes, but only in its own row. Then they have
+    the same rows, and none but the first may stop, or another message could come first."""
+    ways, runs, at = [0] * len(touches), {}, 0
+    while at < len(touches):
+        if touches[at] is None:
+            at += 1
+            continue
+        end, group = at + 1, at
+        while end < len(touches) and touches[end] is not None:
+            new = touches[end]
+            if any(new.after(old) != "free" for old in touches[at:group]):
+                break
+            how = [new.after(old) for old in touches[group:end]]
+            if None in how:
+                break
+            if "rows" in how:
+                if new.fails or any(old.rows != new.rows for old in touches[group:end]):
+                    break
+                ways[end] = JOIN_ROWS
+            else:
+                group, ways[end] = end, JOIN_SIDE
+            end += 1
+        if end - at > 1:
+            ways[at], runs[at] = JOIN_SIDE, end - 1
+        else:
+            ways[at] = 0
+        at = end
+    return ways, runs
+
+
 def part_of(item, field):
     return f"{item}.{field}" if field else item
 
@@ -779,6 +860,8 @@ class FunctionEmitter:
         self.at = function.line     # the line of plexi this is about
         self.inside = []            # lines that must run again for each row, before the value can be used
         self.trip = None            # {id of a change: Kernel} while writing one journey
+        self.join_way = 0           # the each that is written now waits with the next ones: JOIN_SIDE or JOIN_ROWS
+        self.gpu_along = False      # and on the GPU it need not wait for the ones before it
         self.sending = {}           # inside each: memory -> the box where new items wait
         self.spilling = {}          # inside each: (memory, field) -> the box of this piece, or None if everybody adds in memory itself
         self.sure = {}           # {id of a place: which one}, if it is there for sure. See surely.py
@@ -949,6 +1032,9 @@ class FunctionEmitter:
 
     def statements(self, nodes):
         """What can go to the GPU and comes right after each other goes in one journey, because the trip takes longer than most work."""
+        if not (self.emitter.gpu and self.trip is None):
+            self.in_runs(nodes)
+            return
         waiting = list(nodes)
         while waiting:
             journey = Journey(self)
@@ -973,14 +1059,59 @@ class FunctionEmitter:
                    f"for (int way_ = first_way_(&race_here_, {size}, &is_mine_); way_ != AT_HOME_; way_ = next_way_(&race_here_, is_mine_))", "#endif", "{")
         self.depth += 1
         self.trip = journey.kernels
-        for node in nodes:
-            self.statement(node)
+        self.in_runs(nodes)
         self.trip = None
         self.depth -= 1
         self.write("}")
         self.depth -= 1
         self.known = known              # what was worked out on the way is gone after the }
         self.write("}")
+
+    def in_runs(self, nodes):
+        """Eaches right behind each other that do not wait for each other are joined: the cores wait once for all of them (PLAN 21o)."""
+        ways, runs = join_runs([self.joins(node) for node in nodes])
+        window = []                     # kernels on the GPU since the last one that waits
+        for at, node in enumerate(nodes):
+            kernel = (self.trip or {}).get(id(node))
+            along = bool(kernel and window and ways[at] == JOIN_SIDE and at not in runs)
+            # If one of those goes wrong, the cores do all of them again. That is only the same if nothing went wrong, or none looks at what was there
+            along = along and (not any(k.can_fail for k in window + [kernel]) or all(k.can_again for k in window + [kernel]))
+            window = window + [kernel] if along else [kernel] if kernel else []
+            self.gpu_along = along
+            self.join_way = ways[at]
+            self.statement(node)
+            self.join_way = 0
+            if at in runs:
+                lines = [getattr(n, "line", 0) or getattr(getattr(n, "target", None), "line", 0) for n in nodes[at:runs[at] + 1]]
+                self.emitter.joined.append((self.function.file, list(zip(lines, ways[at:runs[at] + 1]))))
+            if at in runs.values():
+                self.write("each_rows_now_();")
+
+    def joins(self, node):
+        """What it touches, if it is an each that can be joined with others: it does nothing before or after its rows, but for its own."""
+        emitter = self.emitter
+        if isinstance(node, meaning.Each):
+            body = [node.where, node.body]
+            name = node.memory
+            looks = (meaning.Place, meaning.InOrder, meaning.Find, meaning.InPairs, meaning.Part)
+            if node.others or any(find_all(body, (meaning.Add, meaning.Spill))) or emitter.all_ready(body) or \
+                    any(isinstance(n, looks) and n.memory == name for n in emitter.reached(body)):
+                return None
+        elif isinstance(node, meaning.SetPlace) and node.target.group is not None:
+            name = node.target.memory
+            if node.names or any(n.group == name for n in find_all(node.value, meaning.Sum)):
+                return None
+        else:
+            return None
+        if name.startswith(TOUCHING) or emitter.moved(name):
+            return None
+        return Touch(emitter, node)
+
+    def share(self, worker, given, count, weight, took, first="0", way=0):
+        """The call that lets the cores do the rows. In a run of joined eaches it only writes them down, and each_rows_now_ does all."""
+        if way:
+            return f"each_row_later_({worker}, {'&given_' if given else 'NULL'}, {'sizeof given_' if given else '0'}, {first}, {count}, {weight}, &{took}, {way});"
+        return f"each_row_({worker}, {'&given_' if given else 'NULL'}, {count}, {weight}, &{took});"
 
     def maybe_on_gpu(self, node, memory, on_cores):
         kernel = (self.trip or {}).get(id(node))
@@ -989,7 +1120,8 @@ class FunctionEmitter:
             return
         self.write("#ifdef PLEXI_GPU_HERE", "if (way_ == BY_GPU_) {")
         self.depth += 1
-        self.write(*kernel.setup(self), "gpu_add_(gpu_code_, &gpu_work_here_);", *self.moved_after(node, memory))
+        along, self.gpu_along = self.gpu_along, False
+        self.write(*kernel.setup(self, along), "gpu_add_(gpu_code_, &gpu_work_here_);", *self.moved_after(node, memory))
         self.depth -= 1
         self.write("} else", "#endif", "if (my_turn_()) {")
         self.depth += 1
@@ -1007,6 +1139,7 @@ class FunctionEmitter:
         """A function that does some of the items, like for any other change of a whole group. If they look at each other,
         what is new is kept apart until everyone is done."""
         emitter, name, kind = self.emitter, node.memory, c_type(node.type)
+        way, self.join_way = self.join_way, 0          # what is inside is not joined with what comes after this
         self.write(*emitter.all_ready([node.where, node.body]))
         self.equally_long(node)
         fields = changed_fields(node)
@@ -1067,7 +1200,7 @@ class FunctionEmitter:
         self.write("{", f"    static int64_t {took};")
         if given:
             self.write(f"    const {worker}given given_ = {{{', '.join(given)}}};")
-        self.write(f"    each_row_({worker}, {'&given_' if given else 'NULL'}, {room}, 8, &{took});", "}")
+        self.write("    " + self.share(worker, given, room, 8, took, "first_" if rows else "0", way), "}")
         for memory, field, box, room in few:
             piece, at = self.temp(), self.temp()
             self.write(f"for (int {piece} = 0, all_ = atomic_exchange(&{worker}{box}used, 0); {piece} < all_; {piece}++) {{",
@@ -1546,6 +1679,7 @@ class FunctionEmitter:
         # Values that are the same for every item are worked out before the loop starts.
         # So the loop never sees memory it has already changed.
         name, kind = node.target.memory, c_type(node.target.type)
+        way, self.join_way = self.join_way, 0
         self.inside = []
         value = self.value(node.value, inside_loop=True)
         question = self.condition(node.where, inside_loop=True) if node.where else None
@@ -1567,7 +1701,7 @@ class FunctionEmitter:
             if self.can_always_write(node) and not self.inside:
                 place = self.emitter.location(name, "row_", node.target.fields)
                 skip, store = [], [f"{place} = ({question}) ? {value} : {place};"]
-            self.each_row(name, skip + self.inside + store)
+            self.each_row(name, skip + self.inside + store, way=way)
         self.write(*self.moved_by(node))
 
     def can_always_write(self, node):
@@ -1624,7 +1758,7 @@ class FunctionEmitter:
                 end += [(right, op != "<")] if op in ("<", "<=", "==") else []
         return first, end
 
-    def each_row(self, group, body, rows=None):
+    def each_row(self, group, body, rows=None, way=0):
         """Rows do not depend on each other, so they go in a function that can do any part of them. rows is how many, from first_ on."""
         name = f"{self.function.name}_rows{len(self.before)}_"
         text = "\n".join(body)
@@ -1641,7 +1775,7 @@ class FunctionEmitter:
         self.write("{", f"    static int64_t {took};")
         if given:
             self.write(f"    const {name}given given_ = {{{', '.join(given)}}};")
-        self.write(f"    each_row_({name}, {'&given_' if given else 'NULL'}, {rows or f'{group}_filled_'}, 1, &{took});", "}")
+        self.write("    " + self.share(name, given, rows or f'{group}_filled_', 1, took, "first_" if rows else "0", way), "}")
 
     def remove(self, node):
         name = node.memory

@@ -181,6 +181,46 @@ def start() {
 }
 """
 
+# Eaches right behind each other that do not wait for each other (find_joins in selfhost/to_c.plexi): side by side, in one pass, and one that
+# reads another row of what came before, so it waits
+JOINS = """layout cell { float a
+ float b }
+memory {
+    out = room for 9000 byte
+    xs = 300 float
+    ys = 300 float
+    zs = 100 float
+    cs = 200 cell
+}
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def step(int k) {
+    each xs as x at i { x = as_float(rest(i * 7 + k, 13)) * 0.25 }
+    each zs as z at i { z = as_float(rest(i * 3 + k, 5)) }
+    each ys as y at i {
+        j = rest(i * 7, 300)
+        y = xs.i * 2.0 + xs.j
+    }
+    each cs as c at i {
+        j = rest(i, 100)
+        a = as_float(i) + zs.j
+    }
+    each cs as c at i { b = a * 3.0 }
+    each cs as c at i { a = b + 1.0 }
+}
+def start() {
+    step(0)
+    step(4)
+    count i below 300 { number(as_bits(xs.i)) }
+    count i below 300 { number(as_bits(ys.i)) }
+    count i below 100 { number(as_bits(zs.i)) }
+    count i below 200 {
+        number(as_bits(cs.i.a))
+        number(as_bits(cs.i.b))
+    }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
 DOUBLES = """memory { out = room for 9000 byte
     ds = 8 double }
 def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
@@ -2276,6 +2316,16 @@ class SelfHost(unittest.TestCase):
                 vm.Machine(text, home=folder, saves=True).call("start")
         self.assertIn("ys.900 does not exist", said)
         self.assertEqual(said, f"{wrong.exception}\n")
+    def test_joins(self):
+        """Eaches that do not wait for each other are joined, and the same bytes come out everywhere. Every each is two here: the new rows
+        are made apart, and then brought back in their own row, so those two always go in one pass"""
+        out = self.everywhere(JOINS)
+        self.assertEqual(len(out), 4 * (300 + 300 + 100 + 400))
+        c = selfhost.as_c(selfhost.c_writer(self.b), self.made(JOINS))
+        c = c[c.rindex("void f$step("):c.rindex("void f$start(")]
+        calls = re.findall(r"each_row_later_\(w\$\d+, given\$, sizeof given\$, 0, n\$\w+, 1, &took\$, (\d)\); }( each_rows_now_\(\);)?|(each_row_\()", c)
+        self.assertEqual("".join(way + "|" * bool(now) if way else "-" for way, now, alone in calls), "1212|12122222|")
+
     def test_maths(self):
         """waves, the poles of system (with doubles inside), stats, judge and Hamilton's slopes: the same to the last bit everywhere. run.plexi has no doubles yet"""
         self.everywhere(MATHS, ("Python", "vm.c", "C", "all cores", "wasm"))

@@ -73,11 +73,18 @@ static id<MTLBuffer> buffer_for(gpu_memory_ memory)
     return found;
 }
 
+/* -DPLEXI_GPU_ALONG=0: every work waits for the one before it, as it was before PLAN 21o, to compare */
+#ifndef PLEXI_GPU_ALONG
+#define PLEXI_GPU_ALONG 1
+#endif
+#define DISPATCH_ (PLEXI_GPU_ALONG ? MTLDispatchTypeConcurrent : MTLDispatchTypeSerial)
+
 /* Of this trip. Files that run together can each make their own. */
 static _Thread_local struct {
     void *pool, *commands, *encoder, *wrong;
     const char *name;
-    uint32_t count;
+    uint32_t count, waited;     /* the last that waited for those before it */
+    uint32_t *waits, room;      /* of each work: the last that waited before it or with it */
     bool can_again;
 } trip;
 
@@ -123,10 +130,10 @@ void gpu_begin_(void)
     id<MTLBuffer> wrong = [device newBufferWithLength:4 options:MTLResourceStorageModeShared];
     id<MTLCommandBuffer> commands = [queue commandBuffer];
     *(uint32_t *)wrong.contents = 0;
-    trip.encoder = (__bridge_retained void *)[commands computeCommandEncoder];
+    trip.encoder = (__bridge_retained void *)[commands computeCommandEncoderWithDispatchType:DISPATCH_];
     trip.commands = (__bridge_retained void *)commands;
     trip.wrong = (__bridge_retained void *)wrong;
-    trip.count = 0;
+    trip.count = trip.waited = 0;
 }
 
 void gpu_add_(const char *code, const gpu_work_ *work)
@@ -136,7 +143,18 @@ void gpu_add_(const char *code, const gpu_work_ *work)
     uint32_t number = ++trip.count;
     trip.name = work->name;
     trip.can_again = work->is_apart || work->can_again;
+    bool along = PLEXI_GPU_ALONG && work->goes_along && number > 1;
+    bool waits = PLEXI_GPU_ALONG && number > 1 && !along;      /* the dispatches may overlap, so the ones that need those before them say so */
+    trip.waited = along ? trip.waited : number;
+    if (number > trip.room) {
+        trip.room = number * 2;
+        trip.waits = realloc(trip.waits, trip.room * sizeof *trip.waits);
+    }
+    trip.waits[number - 1] = trip.waited;
     if (work->rows <= 0) {
+        if (waits) {
+            [now memoryBarrierWithScope:MTLBarrierScopeBuffers];
+        }
         return;
     }
     if (work->given_size <= 4096) {
@@ -167,6 +185,9 @@ void gpu_add_(const char *code, const gpu_work_ *work)
         id<MTLComputePipelineState> kernel = kernels[part ? [name stringByAppendingString:@"back_"] : name];
         NSUInteger most = kernel.maxTotalThreadsPerThreadgroup;
         [now setComputePipelineState:kernel];
+        if (waits || (PLEXI_GPU_ALONG && part > 0)) {
+            [now memoryBarrierWithScope:MTLBarrierScopeBuffers];
+        }
         [now dispatchThreads:MTLSizeMake((NSUInteger)work->rows, 1, 1) threadsPerThreadgroup:MTLSizeMake(most < 256 ? most : 256, 1, 1)];
     }
 #if PLEXI_GPU_TIMES
@@ -177,7 +198,7 @@ void gpu_add_(const char *code, const gpu_work_ *work)
     [commands waitUntilCompleted];
     note_time(work->name, commands.GPUEndTime - commands.GPUStartTime);
     commands = [queue commandBuffer];
-    trip.encoder = (__bridge_retained void *)[commands computeCommandEncoder];
+    trip.encoder = (__bridge_retained void *)[commands computeCommandEncoderWithDispatchType:DISPATCH_];
     trip.commands = (__bridge_retained void *)commands;
 #endif
 }
@@ -199,7 +220,7 @@ int32_t gpu_end_(void)
             }
             done = 0;
         } else if (*(uint32_t *)wrong.contents) {
-            done = (int32_t)*(uint32_t *)wrong.contents - 1;
+            done = (int32_t)trip.waits[*(uint32_t *)wrong.contents - 1] - 1;
         }
     }
     objc_autoreleasePoolPop(trip.pool);

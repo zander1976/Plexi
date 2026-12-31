@@ -21,6 +21,7 @@ layout unit {                   // a function, or what is inside an each
     int  given_many
     int  trip                   // kernels right behind each other go in one trip. This is the first of them
     int  place                  // how many there are before it in that trip
+    int  follows                // of an each: the each right before it, with nothing in between, or -1
 }
 layout pair {
     int from
@@ -173,6 +174,7 @@ def begin_unit(int from, int owner, bool is_each) {
     new.is_each = is_each
     new.rows_of = -1
     new.trip = -1
+    new.follows = -1
     add new to units
 }
 
@@ -189,6 +191,7 @@ def find_units() {
     f = -1                                          // the function we are in, and the each
     e = -1
     last_done = -1                                  // the each that just ended, if nothing came behind it
+    last_each = -1                                  // the same, but how many a memory has may come behind it
     repeat until now.at >= count(source) {
         before = now.at
         read_line()
@@ -197,6 +200,7 @@ def find_units() {
                 f = unit_called(1)
                 e = -1
                 last_done = -1
+                last_each = -1
             }
             when is_word(0, "memory") { f = -1 }
             when f < 0 or count(words) == 0 { }
@@ -211,6 +215,7 @@ def find_units() {
                 clear uses
                 note_set(0)
                 units.e.trip = e
+                units.e.follows = last_each
                 when last_done >= 0 {
                     units.e.trip = units.last_done.trip
                     units.e.place = units.last_done.place + 1
@@ -223,6 +228,7 @@ def find_units() {
                 units.e.given_many = count(uses)
                 in order uses as one { add one to known }
                 last_done = e
+                last_each = e
                 e = -1
             }
             when e >= 0 { note_step(e) }
@@ -231,6 +237,7 @@ def find_units() {
                 clear uses
                 note_step(f)
                 last_done = -1
+                when not (now.equals == 1 and count(words) == 4 and is_word(2, "count")) { last_each = -1 }
             }
         }
         when f >= 0 and e < 0 { units.f.ends = now.at }

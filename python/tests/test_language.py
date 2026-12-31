@@ -2,6 +2,7 @@
 import math
 import os
 import random
+import re
 import struct
 import subprocess
 import tempfile
@@ -3583,6 +3584,63 @@ def weigh(int far) {
         self.assertEqual(far.returncode, 1)
         self.assertIn("does not exist", far.stderr)
         self.assertIn("line 21", far.stderr)
+
+
+class Joins(unittest.TestCase):
+    """Eaches right behind each other that do not wait for each other: the cores wait once for all of them (PLAN 21o, emit_c.py join_runs).
+    Side by side when none touches what another writes, in one pass when one reads what one before it writes only in its own row.
+    What reads another row of what came before is not joined. The same numbers with and without, on one core and on all."""
+    SOURCE = """layout cell { float a
+ float b }
+memory {
+    xs = 300 float
+    ys = 300 float
+    zs = 100 float
+    cs = 200 cell
+}
+def step(int k) {
+    each xs as x at i { x = as_float(rest(i * 7 + k, 13)) * 0.25 }
+    each zs as z at i { z = as_float(rest(i * 3 + k, 5)) }
+    each ys as y at i {
+        j = rest(i * 7, 300)
+        y = xs.i * 2.0 + xs.j
+    }
+    each cs as c at i {
+        j = rest(i, 100)
+        a = as_float(i) + zs.j
+    }
+    each cs as c at i { b = a * 3.0 }
+    each cs as c at i { a = b + 1.0 }
+}
+"""
+
+    @staticmethod
+    def wanted(k):
+        xs = [((i * 7 + k) % 13) * 0.25 for i in range(300)]
+        zs = [float((i * 3 + k) % 5) for i in range(100)]
+        ys = [xs[i] * 2 + xs[i * 7 % 300] for i in range(300)]
+        bs = [(i + zs[i % 100]) * 3 for i in range(200)]
+        return xs + zs + ys + [b + 1 for b in bs] + bs
+
+    def test_joined(self):
+        header, source = compile_text(self.SOURCE, "t")
+        calls = re.findall(r"each_row_later_\(step_rows\d+_, [&\w]+, [\w ]+, \w+, \w+, \d, &\w+, (\d)\);|(each_rows_now_\(\);)|(each_row_\(step)", source[source.index("void t_step(int32_t k)"):])
+        ways = "".join(way or ("|" if now else "-") for way, now, alone in calls)
+        self.assertEqual(ways, "11|1122|")             # the third reads another row of xs, so it waits for the first two
+        show = "".join(f'for (int i = 0; i < {n}; i++) printf("%g ", t_{name}_get(i){field});' for name, n, field in
+                       (("xs", 300, ""), ("zs", 100, ""), ("ys", 300, ""), ("cs", 200, ".a"), ("cs", 200, ".b")))
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "t.h").write_text(header)
+            (folder / "t.c").write_text(source)
+            (folder / "main.c").write_text('#include "t.h"\n#include <stdio.h>\nint main(void) { t_step(0); t_step(4); ' + show + " return 0; }\n")
+            for flags in ([], ["-DPLEXI_JOIN=0"], ["-DPLEXI_THREADS=1", "-fsanitize=thread"], ["-DPLEXI_THREADS=1", "-DPLEXI_CORES=3"]):
+                with self.subTest(flags=flags):
+                    subprocess.run(["gcc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-pthread", "-Wall", "-Wextra", "-Werror", *flags,
+                                    f"-I{folder}", str(folder / "t.c"), str(folder / "main.c"), "-o", str(folder / "run")], check=True)
+                    done = subprocess.run([folder / "run"], capture_output=True, text=True)
+                    self.assertEqual(done.stderr, "")
+                    self.assertEqual([float(x) for x in done.stdout.split()], self.wanted(4))
 
 
 class Contracts(unittest.TestCase):

@@ -78,6 +78,10 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
   Then the ordinary one says what is wrong, at the same line. A place like `a + h * 5` only goes one way while `h` counts, so it is checked for the first and the last `h` before the count begins,
   and inside the count nothing is checked. `examples/writer` without its window (11 steps, all weights compared): the same bits as the Python compiler, and a step went from about 240 to 134 ms
   on all cores (Python: 112), and from 1,930 to 1,030 ms on one core (Python: 960). The Mac was not quiet. `./plexi test selfhost SelfHost.test_lanes`.
+- **Eaches that do not wait for each other** (31 December, PLAN 21o), like `join_runs` of the Python compiler: `find_joins` in to_c.plexi knows from the middle what every
+  `each` gets and puts, and in which row. Those right behind each other that do not need each other are written down with `each_row_later_`, and the cores wait once for all
+  of them. Every `each` is two here (the new rows apart, then back in their own row), and those two always go in one pass. `examples/writer`: 226 waits a step became 90,
+  and a step on all cores about 106 to 97 ms. `./plexi test selfhost SelfHost.test_joins`.
 - The C writer now also reads what the Python compiler writes in the middle: `and` and `or` that work out both sides, names like `b_clear~2`, and `tell` and `broken` of a promise
   that is not kept. So the network of `examples/learn` with the way back by the compiler goes to C too. Saving does not yet: Python's middle says `outside` another way.
 - As WebAssembly, in the jsc of this Mac, the same sorting takes 5.4 ms, and the way to the beer 4.1. So that is two to three times slower than C.

@@ -87,13 +87,17 @@ class See(unittest.TestCase):
         self.assertGreater(min(hurt["cores"]), 0)               # the rows went to all six
 
     def test_who_waits_for_whom(self):
-        """An each that does not need the one before it is said; one that reads what the one before wrote needs it"""
+        """An each that does not need the one before it is said; one that reads what the one before wrote needs it. The compiler joins the first
+        two, so the cores wait once for both (PLAN 21o), and that is said too. The third reads right, so it waits"""
         view = looked([("start", []), ("both", [])], tries=False)
         first, second, third = sorted(view["eaches"], key=lambda e: int(e["at"].split(":")[1]))
         self.assertNotIn("needs_the_one_before_for", first)
         self.assertEqual(second["needs_the_one_before_for"], [])
         self.assertEqual(sorted(third["needs_the_one_before_for"]), ["right"])
-        self.assertTrue(any(one["what"] == "needless wait" and one["at"] == second["at"] for one in view["rethink"]))
+        self.assertEqual((first["joined"], second["joined"]), ("the first of 2 that the cores wait for once", "side by side with the ones before"))
+        self.assertNotIn("joined", third)
+        self.assertFalse(any(one["what"] == "needless wait" for one in view["rethink"]))
+        self.assertIn("joined: side by side", see.text(view))
 
     def test_order(self):
         """The steps as they ran: runs of one line on one core, with the rows of the each"""

@@ -208,6 +208,101 @@ MAYBE static __attribute__((noinline)) void each_row_(void (*work)(int32_t, int3
     *took = clock_() - start;
 }
 
+/* Eaches right behind each other that the compiler joined (PLAN 21o). Each one is written down here, and nothing runs before each_rows_now_.
+ * Then all go as one job, so the cores wait once and not once for every each. They come in groups:
+ *   JOIN_SIDE_ it begins a group. It does not touch what one before it writes, and does not write what they touch. So its rows go behind
+ *              the rows of the group before, and a core that is done with the last rows of one takes rows of the next one.
+ *   JOIN_ROWS_ it is in the group of the one before. It reads what one of them writes, but only in its own row, and they have the same rows.
+ *              So a piece of rows goes through all of the group in turn. If the rows are not the same after all, all go one after the other.
+ * Either way every row does the same as before, and in the same order, so the answer is the same to the last bit. */
+enum { JOIN_SIDE_ = 1, JOIN_ROWS_ = 2, MOST_LATER_ = 16, LATER_GIVEN_ = 1024 };
+typedef struct {
+    void (*work)(int32_t, int32_t, const void *);
+    int32_t first, count, weight;
+    int64_t *took;
+    int way;
+    bool has_given;
+    _Alignas(16) unsigned char given[LATER_GIVEN_];
+} later_;
+typedef struct { later_ *all; int many; } laters_;
+static _Thread_local later_ later_list_[MOST_LATER_];
+static _Thread_local int later_many_;
+
+MAYBE static void later_rows_(int32_t from, int32_t to, const void *given)
+{
+    const laters_ *all = given;
+    for (int i = 0, at = 0; i < all->many && at < to;) {
+        int32_t count = all->all[i].count, begin = from > at ? from - at : 0, end = to - at < count ? to - at : count;
+        do {
+            if (begin < end) {
+                all->all[i].work(begin, end, all->all[i].has_given ? all->all[i].given : NULL);
+            }
+            i++;
+        } while (i < all->many && all->all[i].way == JOIN_ROWS_);
+        at += count;
+    }
+}
+
+MAYBE static void each_rows_now_(void)
+{
+    int many = later_many_;
+    if (many == 0) {
+        return;
+    }
+    later_ *all = later_list_;
+    later_many_ = 0;
+    all[0].way = JOIN_SIDE_;
+    bool same = true;
+    int64_t took = 0, work = 0, total = 0, weight = INT32_MAX, group = 0;
+    for (int i = 0, begins = 0; i < many; i++) {
+        if (all[i].way != JOIN_ROWS_) {
+            begins = i;
+            total += all[i].count;
+            weight = i > 0 && group < weight ? group : weight;
+            group = 0;
+        }
+        same = same && all[i].first == all[begins].first && all[i].count == all[begins].count;
+        took += *all[i].took;
+        work += (int64_t)all[i].count * all[i].weight;
+        group += all[i].weight;
+    }
+    weight = group < weight ? group : weight;
+    if (many == 1 || !same || total > INT32_MAX) {
+        for (int i = 0; i < many; i++) {
+            each_row_(all[i].work, all[i].has_given ? all[i].given : NULL, all[i].count, all[i].weight, all[i].took);
+        }
+        return;
+    }
+    laters_ given = {all, many};
+    each_row_(later_rows_, &given, (int32_t)total, (int32_t)weight, &took);
+    for (int i = 0; i < many; i++) {           /* how long it took last time is only known for all together: share it out by the work */
+        int64_t mine = work > 0 ? (int64_t)((double)took * all[i].count * all[i].weight / work) : 0;
+        *all[i].took = took > 0 && mine < 1 ? 1 : mine;
+    }
+}
+
+MAYBE static void each_row_later_(void (*work)(int32_t, int32_t, const void *), const void *given, size_t size, int32_t first, int32_t count,
+                                  int32_t weight, int64_t *took, int way)
+{
+#if defined(PLEXI_JOIN) && !PLEXI_JOIN                 /* -DPLEXI_JOIN=0: every each waits for itself, as before, to compare */
+    (void)size, (void)first, (void)way;
+    each_row_(work, given, count, weight, took);
+#else
+    if (later_many_ == MOST_LATER_ || size > LATER_GIVEN_) {
+        each_rows_now_();
+    }
+    if (size > LATER_GIVEN_) {
+        each_row_(work, given, count, weight, took);
+        return;
+    }
+    later_ *one = &later_list_[later_many_++];
+    *one = (later_){.work = work, .first = first, .count = count, .weight = weight, .took = took, .way = way, .has_given = given != NULL};
+    if (given) {
+        memcpy(one->given, given, size);
+    }
+#endif
+}
+
 /* each x at i where i >= from and i < end: only those rows are visited. */
 typedef struct { int32_t first, count; } rows_;
 MAYBE static rows_ rows_between_(int64_t first, int64_t end, int32_t count)

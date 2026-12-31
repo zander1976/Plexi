@@ -18,7 +18,10 @@ typedef struct {
     gpu_memory_ apart;
     bool can_again;             /* it does not look at what was there, so if it stops halfway the cores can do it all again */
     bool is_listed;             /* there are too many memories to hand over one by one, so it gets one list that says where they are */
+    bool goes_along;            /* it need not wait for the ones before it since the last that waits (PLAN 21o): it does not touch what they write,
+                                   and does not write what they touch. If one of them goes wrong, the cores do all of those again */
 } gpu_work_;
+/* How many were done before a trip went wrong is counted from the first of those that went along with each other */
 
 bool gpu_ready_(const char *code, bool waits);                  /* the first time this starts building it, next to everything else */
 /* One trip: begin, add as much as you want, end. Nothing happens before the end, and then all of it in this order. */

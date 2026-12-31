@@ -30336,9 +30336,9 @@ static void f$read_points(void)
     $47 = do_add(v$inside, (1));
     v$inside = do_mov($47);
     $48 = n$point_items;
-    { static int64_t took$; const int32_t given$[] = {v$inside, 0}; each_row_(w$969, given$, n$point_items, 1, &took$); }
+    { static int64_t took$; const int32_t given$[] = {v$inside, 0}; each_row_later_(w$969, given$, sizeof given$, 0, n$point_items, 1, &took$, 1); }
     
-    { static int64_t took$; const int32_t given$[] = {0}; each_row_(w$970, given$, n$point_items, 1, &took$); }
+    { static int64_t took$; const int32_t given$[] = {0}; each_row_later_(w$970, given$, sizeof given$, 0, n$point_items, 1, &took$, 2); } each_rows_now_();
     
     L17:;
     $53 = place("}"); $54 = (int32_t)sizeof "}" - 1;

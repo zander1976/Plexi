@@ -710,6 +710,8 @@ game runs, and let the fastest do it. It looks again now and then.
 
 - A trip to the GPU takes about 0.1 ms, however small the work is. So few things, or simple things, stay on the cores.
 - Changes that come right behind each other go in one trip, also in a `count`. If one of them goes wrong, those before it have happened, and the cores go on from there.
+- In a trip a change waits for the ones before it only if it needs them. Those that the cores would join side by side (see *Many cores in one file*) can run
+  at the same time. If one of those goes wrong, the cores do all of them again, so they only go along if nothing in them can go wrong, or none looks at what was there.
 - `./plexi layout` tells which lines may go, and why others stay: sending, adding, putting in order, text, and what touches what are for the cores.
 - If something is wrong (an item that is not there, a broken promise), the GPU changes nothing. The cores do it again and tell you.
 - **A journey.** What comes behind each other goes to the GPU together, also through `count`, `when` and functions that only change memory `on gpu`. It goes on until somebody asks for something that was
@@ -775,6 +777,18 @@ gives them to whoever is free, if it was slow enough last time to be worth it.
 
 `in order`, and `sum` of a whole group, still happen one after another. Adding floats in another order gives
 another answer.
+
+At the end of an `each` the cores wait for each other, so that the next one sees all of it. Not when it does not need to: the compiler knows
+what every `each` reads and writes, and joins those right behind each other, so the cores wait once for all of them.
+
+- **Side by side.** None of them reads or writes what another one of them writes. Their rows go behind each other in one job, and a core
+  that is done with the last rows of one takes rows of the next. `asks`, `has` and `gives` in `examples/writer` are three, and all of `weigh` is one.
+- **In one pass.** One reads what the one before it writes, but only in its own row (`each cs as c at i { b = a * 3 }` behind one that wrote `a`),
+  and both have the same rows. Then a piece of rows goes through both. Only the first of them may stop with a message, or another message could come first.
+- What reads another row of what came before (`xs.(i + 1)`, a `sum`, a function that reads it), sends, adds, spills or finds with notes is not joined.
+- Every row does the same as before, in the same order, so the answer is the same to the last bit. `./plexi see` says which ones are joined.
+  `-DPLEXI_JOIN=0` makes every `each` wait for itself again, to compare.
+- On the GPU the same ones need not wait for each other either (`-DPLEXI_GPU_ALONG=0` makes them). See *On the GPU*.
 
 ## Touching
 
@@ -1170,7 +1184,8 @@ core guesses wrong 380,000 times. `contest/ways/way/no_guess.plexi` leaves nothi
 - `functions`, `lines`: time and steps, and why: work, memory, the big cache, wrong guesses, a number that was still being written.
 - `loops`: the loops that ran most, the innermost first. How much of it ran on one core, what kind of steps, what it read and wrote.
 - `order`: the steps as they ran, as runs of one line on one core, with the rows of the `each`.
-- `eaches`: how often, how many rows, how long the cores waited at its end, what it reads and writes, and if it needs the `each` before it.
+- `eaches`: how often, how many rows, how long the cores waited at its end, what it reads and writes, if it needs the `each` before it, and if the C compiler
+  joined it with the ones before it (`joined`: side by side, or in one pass, see *Many cores in one file*). The slow machine itself still waits at the end of every one.
 - `walks`: how a line goes through memory: in order or jumping, by how many bytes from one row to the next.
 - `rethink`: what to change, the most first, with the reason. A change of packing needs no new compile, so it tries it and says what it did, and if the answer stayed the same.
 

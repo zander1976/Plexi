@@ -54,6 +54,7 @@ class Seer:
         m.m.trace, m.m.trace_room, m.m.trace_from, m.m.trace_count = c.cast(self.trace, c.c_void_p), order, start, 0
         m.m.each_waits = c.cast(self.waits, c.c_void_p)
         m.begin(calls[-1][0], *calls[-1][1])
+        self._joined = None
         self.function_of_line = {}
         for at, s in enumerate(m.steps):
             self.function_of_line.setdefault(s[5], m.function_at(at))
@@ -256,6 +257,11 @@ class Seer:
                    "writes": sorted(m.memories[w][2].shown for w in writes), "_reads": reads, "_writes": writes}
             by_function[function].append(one)
             out.append(one)
+        joined = self.joined()
+        for at, one in zip([f[0] for f in found], out):
+            how = joined.get(m.where_of.get(m.steps[at][5]))
+            if how:
+                one["joined"] = how
         for mine in by_function.values():
             for before, one in zip(mine, mine[1:]):
                 needs = sorted(m.memories[x][2].shown for x in (one["_reads"] & before["_writes"]) | (one["_writes"] & (before["_reads"] | before["_writes"])))
@@ -264,6 +270,23 @@ class Seer:
         for one in out:
             del one["_reads"], one["_writes"]
         return [one for one in out if one["runs"]]
+
+    def joined(self):
+        """{(file, line): what the C compiler does with this each}: eaches right behind each other that the cores wait for once (PLAN 21o)"""
+        if not self.sources:
+            return {}
+        if self._joined is None:
+            from compiler import understand
+            from compiler.emit_c import JOIN_ROWS, Emitter
+            emitter = Emitter(understand(self.sources), "x")
+            emitter.source()
+            self._joined = {}
+            for file, run in emitter.joined:
+                for k, (line, way) in enumerate(run):
+                    how = f"in one pass with the one before, row by row" if way == JOIN_ROWS else "side by side with the ones before" if k else \
+                        f"the first of {len(run)} that the cores wait for once"
+                    self._joined[(file, line)] = how
+        return self._joined
 
     def walks(self, most):
         """How lines go through memory in the window: for each line and column, how far each touch is from the one before on that core."""
@@ -349,7 +372,7 @@ class Seer:
                 out.append({"at": one["at"], "what": "waiting cores", "stake_ns": round(one["waited_ns"] / max(1, len(view["cores"]))),
                             "why": f"the cores wait {vm.time_of(one['waited_ns'])} at the end, of {vm.time_of(one['ns'] * len(view['cores']))}: their rows are not the same work",
                             "try": "rows of the same work together, or smaller pieces handed out as cores are free"})
-            if one.get("needs_the_one_before_for") == [] and one["runs"]:
+            if one.get("needs_the_one_before_for") == [] and one["runs"] and not one.get("joined", "").startswith(("side", "in one")):
                 before = next((e for e in view["eaches"] if f"{e['at']}, over {e['over']}" == one["after"]), None)
                 waited = before["waited_ns"] / max(1, len(view["cores"])) if before else 0
                 out.append({"at": one["at"], "what": "needless wait", "stake_ns": round(waited),
@@ -417,6 +440,7 @@ def text(view):
         for one in sorted(view["eaches"], key=lambda e: -e["ns"])[:8]:
             needs = one.get("needs_the_one_before_for")
             after = "" if needs is None else f", needs the one before for {', '.join(needs)}" if needs else ", does not need the one before"
+            after += f", joined: {one['joined']}" if one.get("joined") else ""
             out.append(f"  {one['at']:<16} over {one['over']:<14} {one['runs']}x {one['rows'] // max(1, one['runs'])} rows, {vm.time_of(one['ns'])}, waited {vm.time_of(one['waited_ns'])}{after}")
     if view["loops"]:
         out += ["", "loops that ran most:"]

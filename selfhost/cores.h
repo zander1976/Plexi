@@ -6,6 +6,12 @@ static inline void each_row_(void (*work)(int32_t, int32_t, const void *), const
 {
     work(0, count, given);
 }
+static inline void each_row_later_(void (*work)(int32_t, int32_t, const void *), const void *given, size_t size, int32_t first, int32_t count,
+                                   int32_t weight, int64_t *took, int way)
+{
+    work(0, count, given);              /* one core: right away is the same as all together */
+}
+static inline void each_rows_now_(void) { }
 static inline void run_together_(void (*const *turns)(void), int count, int64_t *took)
 {
     for (int i = 0; i < count; i++) {

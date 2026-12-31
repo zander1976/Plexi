@@ -8,6 +8,7 @@
 //   floats    1. floats of 32 bits
 //             2. floats of 16 bits, on the NPU, with packages/npu
 //   bytes     3. 8 bits with a point in them, and all weights of a cell share one size
+//   blocks       and 4 bits, where each 32 weights in a row have a point of their own
 //   signs     4. only -1, 0 and 1, and cells that are on or off
 //   gates     5. no weights at all, only gates like AND and XOR. That is another network
 //   chip      the finished gates, only bits
@@ -90,6 +91,17 @@ def start() {
     ms = as_float(page.milliseconds() - begin) / 10
     each scores as x at i { x = bytes.out3.i }
     tell("8 bits, one size for a cell", took, ms, 267)
+
+    blocks.begin()
+    blocks.go()
+    begin = page.milliseconds()
+    count i below 10 {
+        blocks.go()
+        see = see + blocks.out3.0
+    }
+    ms = as_float(page.milliseconds() - begin) / 10
+    each scores as x at i { x = blocks.out3.i }
+    tell("4 bits, a point for 32", took, ms, 142)
 
     begin = page.milliseconds()
     net.begin(true)

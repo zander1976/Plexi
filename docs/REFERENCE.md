@@ -1288,6 +1288,23 @@ functions of its own, and what is called is known before the program runs.
   The point is known when the program is built, so nobody has to carry it along. And Plexi knows more: 784 of these times each other always fit in 24 bits, so a float never has to round here. Then whole numbers give the same answer, to the
   last bit, and those can go 16 at once. So `total` is a whole number until `total * 0.3`. With 1,100 of them that is not sure any more, and then it adds floats. The answer is right in both, only the time is not the same. `sum(weights)`, or all of
   them to a function, is not possible yet: ask for one at a time.
+- **Numbers in blocks, each block with its own point.** `weights = 200704 bits 4 by 32` are numbers of 4 bits, and every 32 of them share one point: a power of two for how big that block is,
+  as the MX formats do. So a block of small weights and a block of big ones both keep their digits, and nobody has to say where the point is. 2, 4 and 8 bits; 4 and 2 are packed in a byte.
+  `bits 8/2` says where the point is, `bits 4 by 32` says how many share it: so `/` and `by` are not the same thing, and both read as they are said.
+
+  ```plexi
+  memory {
+      weights = 200704 bits 4 by 32, on gpu         // 98 KB and 6 KB for the points, against 784 KB of floats
+  }
+
+  def begin() {
+      each weights as w at i { w = net.one.(i / 784 * 785 + rest(i, 784)).is }     // the float table has one more for each cell
+  }
+  ```
+
+  A block chooses its point when it is filled: its biggest number just fits. So a table with blocks is filled all at once, with an `each` of one line that does not read the table itself, and
+  `weights.i = x` alone is a mistake. Reading `weights.i` gives the float, as with `bits 8/2`. `count(weights)` is 200704. A block that was never filled is zeros. Each number is rounded to the
+  closest step of its block, and too big stops at the end. Not yet: sums inside a block as whole numbers (so the reading is slower than floats), saving a table with blocks, filling a part of one.
 - **Numbers with twice the digits.** A `double` is a float with 53 bits behind the point instead of 24: about 16 digits instead of 7. It is called that because C, Java, C#
   and WebAssembly (`f64`) call it that too, and the other types are the names of the machine as well. It is for sums that have to stay right for a long time: money, an
   orbit, a clock that runs for a year. `0.1` that stands next to a double is `0.1` with all its digits, but a `float` or an `int` in a variable is never turned into a double

@@ -1556,6 +1556,28 @@ def start() {
 }
 """
 
+BLOCKS = """
+memory {
+    out = room for 9000 byte
+    ws = 256 bits 4 by 32
+    two = 128 bits 2 by 16
+    eight = 64 bits 8 by 32
+}
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def start() {
+    each ws as w at i { w = as_float(rest(i * 37, 101) - 50) * 0.013 * as_float(1 + i / 32) }
+    each two as t at i { t = as_float(rest(i * 11, 7)) - 3.5 }
+    each eight as e at i { e = as_float(i) * 100.0 - 3000.0 }
+    total = 0.0
+    count i below count(ws) { total = total + ws.i * two.(rest(i, count(two))) }
+    number(as_bits(total))
+    count i below count(ws) { number(as_bits(ws.i)) }
+    count i below count(two) { number(as_bits(two.i)) }
+    count i below count(eight) { number(as_bits(eight.(count(eight) - 1 - i))) }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
 DATA = """use data
 memory {
     got   = 3000 int
@@ -1744,6 +1766,11 @@ class SelfHost(unittest.TestCase):
             (Path(folder) / "p.wasm").write_bytes(selfhost.as_wasm(selfhost.wasm_writer(self.b), self.made(selfhost.part("run"))))
             (Path(folder) / "run.middle").write_text(self.made(DOUBLES))
             self.assertIn("run.plexi has no doubles yet", selfhost.run_wasm(Path(folder) / "p.wasm", folder))
+
+    def test_blocks(self):
+        """weights = 256 bits 4 by 32: numbers in blocks of their own point, packed in bytes. The same bits everywhere"""
+        out = self.everywhere(BLOCKS)
+        self.assertEqual(len(out), 4 * (1 + 256 + 128 + 64))
 
     def test_tables_with_rows(self):
         """picture = 3 by 5 by 6 float, picture.k.(y + 1).x: rows of many numbers, and maths in a path. The same everywhere"""

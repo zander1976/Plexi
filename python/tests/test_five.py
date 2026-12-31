@@ -49,6 +49,7 @@ class Five(unittest.TestCase):
             right = {name: int(n) for name, n in rows}
             self.assertGreater(min(right.values()), 8800, right)
             self.assertLess(abs(right["floats of 32 bits"] - right["8 bits, one size for a cell"]), 60, right)
+            self.assertLess(abs(right["floats of 32 bits"] - right["4 bits, a point for 32"]), 60, right)
 
 
 if __name__ == "__main__":

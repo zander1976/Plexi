@@ -7161,6 +7161,7 @@ def compile(text from, text into) {
     add_givens()
     add_units()
     add_colors()
+    add_blocks()
     add_points()
     add_bits()
     add_areas()

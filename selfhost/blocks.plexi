@@ -1,0 +1,449 @@
+// Numbers in blocks that each have a point of their own:   weights = 200704 bits 4 by 32
+// python/compiler/blocks.py, and the same words come out. It goes before selfhost/points.plexi.
+//
+// 4 bits for every number, and every 32 of them in a row share one point: a power of two for the whole block (block floating point, the MX formats). So the memory becomes
+// bytes, 2 numbers in each, and weights_point gets a byte for each block. What is read goes through out_of_blocks_4( ). A table with blocks is filled all at once, with one
+// `each` of one line: first every block finds its biggest number and its point, then every number is rounded into it.
+
+layout block_kind {
+    int file                                // the name of the file, or -1: main
+    int name
+    int many                                // numbers, not bytes
+    int bits
+    int block
+}
+layout block_now {
+    int file
+    int found                               // which of block_kinds the last question found
+    int from                                // where its name begins: the file, or the name itself
+    int ends                                // and where it ends
+    int next                                // where to go on reading
+}
+
+memory {
+    block_kinds  = room for 500 block_kind
+    block_widths = room for 8 int           // of this file
+    blk          = block_now
+}
+
+def is_block_kind(int k) -> bool {          // bits 4 by 32
+    good = is_token(k, "bits") and k + 3 < count(tokens) and k > 1 and is_token(k + 2, "by")
+    when good {
+        a = k + 1
+        b = k + 3
+        good = tokens.a.kind == kind_int and tokens.b.kind == kind_int
+    }
+    return good
+}
+
+def find_block_kinds() {
+    clear block_kinds
+    file = -1
+    deep = 0
+    is_memory = false
+    in order tokens as one at k where one.kind != kind_text {
+        when deep == 0 and is_token(k, "file") and is_name_token(k + 1) and not is_token(k + 1, "layout") { file = k + 1 }
+        when is_token(k, "{") { deep = deep + 1 }
+        when is_token(k, "}") {
+            deep = deep - 1
+            when deep == 0 { is_memory = false }
+        }
+        when deep == 0 and is_token(k, "memory") { is_memory = true }
+        when is_block_kind(k) {
+            bits = number_in(k + 1)
+            block = number_in(k + 3)
+            when not is_memory or deep != 1 { bad("numbers in blocks are only for memory: weights = 200704 bits 4 by 32", one.line) }
+            when bits != 2 and bits != 4 and bits != 8 { bad("a number in a block has 2, 4 or 8 bits", one.line) }
+            many_at = k - 1
+            good = is_name_token(k - 3) and is_token(k - 2, "=") and tokens.many_at.kind == kind_int
+            when not good { bad("say how many, then the bits: weights = 200704 bits 4 by 32", one.line) }
+            when good and count(bad_shape) == 0 {
+                many = number_in(k - 1)
+                per = 8 / bits
+                when block < 1 or rest(block, per) != 0 or rest(many, block) != 0 { bad("a block is a whole number of bytes, and the memory a whole number of blocks", one.line) }
+                add block_kind(file, k - 3, many, bits, block) to block_kinds
+            }
+        }
+    }
+}
+
+// Is one of these memories written here? Then blk.found says which one, or it is -1
+def find_block(int k) {
+    blk.found = -1
+    when is_name_token(k) and not is_token(k - 1, ".") {
+        in order block_kinds as one at i {
+            when is_same_file(one.file, blk.file) and same_word(one.name, k) {
+                blk.found = i
+                blk.from = k
+                blk.ends = k + 1
+            }
+        }
+        when blk.found < 0 and is_token(k + 1, ".") and is_name_token(k + 2) {
+            in order block_kinds as one at i where not is_same_file(one.file, blk.file) {
+                good = one.file < 0 and is_token(k, "main")
+                when one.file >= 0 { good = same_word(one.file, k) }
+                when good { when same_word(one.name, k + 2) {
+                    blk.found = i
+                    blk.from = k
+                    blk.ends = k + 3
+                } }
+            }
+        }
+    }
+}
+
+def end_of_index(int k) -> int {            // one word, or ( ... )
+    ends = k + 1
+    when is_token(k, "(") {
+        deep = 0
+        j = k
+        is_done = false
+        repeat until is_done or j >= count(tokens) - 1 {
+            when is_token(j, "(") { deep = deep + 1 }
+            when is_token(j, ")") { deep = deep - 1 }
+            j = j + 1
+            is_done = deep == 0
+        }
+        ends = j
+    }
+    return ends
+}
+
+def put_tokens(int a, int b) {              // the words from a up to b, as text
+    count t from a to b - 1 {
+        put_token(t)
+        put(" ")
+    }
+}
+def put_block_point(int from, int ends) {   // weights_point, or net.weights_point
+    put_tokens(from, ends - 1)
+    put_token(ends - 1)
+    put("_point")
+}
+
+def use_width(int bits) {
+    is_known = false
+    in order block_widths as one { when one == bits { is_known = true } }
+    when not is_known { add bits to block_widths }
+}
+
+// The three functions for each width that this file uses
+def write_block_widths(int line) {
+    in order block_widths as bits {
+        half = 1
+        count k below bits - 1 { half = half * 2 }
+        mask = half * 2 - 1
+        per = 8 / bits
+        put_row("")
+        put("def out_of_blocks_")
+        put_number(bits)
+        put("(byte b_x, byte b_p, int b_k) -> float { return as_float(")
+        choose {
+            when bits == 8 { put("different_bits(as_int(b_x), 128) - 128") }
+            otherwise {
+                put("different_bits(both_bits(shifted(as_int(b_x), -")
+                put_number(bits)
+                put(" * rest(b_k, ")
+                put_number(per)
+                put(")), ")
+                put_number(mask)
+                put("), ")
+                put_number(half)
+                put(") - ")
+                put_number(half)
+            }
+        }
+        put_row(") * from_bits(shifted(as_int(b_p), 23)) }")
+        put("def point_of_blocks_")
+        put_number(bits)
+        put_row("(float b_most) -> byte { b_p = 0")
+        put("when b_most > 0.0 { b_p = shifted(as_bits(b_most), -23) - ")
+        put_number(bits - 2)
+        put_row("")
+        put_row("when b_p < 1 { b_p = 1 }")
+        put_row("when b_p > 253 { b_p = 253 }")
+        put("when b_most * from_bits(shifted(254 - b_p, 23)) + 0.5 >= ")
+        put_number(half)
+        put_row(".0 and b_p < 253 { b_p = b_p + 1 } }")
+        put_row("return as_byte(b_p) }")
+        put("def code_of_blocks_")
+        put_number(bits)
+        put_row("(float b_x, byte b_p) -> int { b_n = 0")
+        put_row("when as_int(b_p) > 0 { b_y = b_x * from_bits(shifted(254 - as_int(b_p), 23)) + 0.5")
+        put("when b_y < ")
+        put_number(-half)
+        put(".0 { b_y = ")
+        put_number(-half)
+        put_row(".0 }")
+        put("when b_y > ")
+        put_number(half - 1)
+        put(".0 { b_y = ")
+        put_number(half - 1)
+        put_row(".0 }")
+        put_row("b_n = as_int(b_y)")
+        put_row("when as_float(b_n) > b_y { b_n = b_n - 1 } }")
+        put("return both_bits(b_n, ")
+        put_number(mask)
+        put_row(") }")
+        put_words(line)
+    }
+    clear block_widths
+}
+
+// weights = 200704 bits 4 by 32, from the number on. Then blk.next is where it goes on
+def read_block_kind(int k) {
+    line = tokens.k.line
+    f = -1
+    in order block_kinds as one at i { when one.name == k - 2 { f = i } }
+    it = block_kinds.f
+    per = 8 / it.bits
+    put_number(it.many / per)
+    put(" byte")
+    put_words(line)
+    j = k + 5
+    repeat until tokens.j.kind == kind_newline or j >= count(tokens) - 1 or is_token(j, "}") { j = j + 1 }
+    copy_to_later(k + 5, j)
+    put_row("")
+    put_token(it.name)
+    put("_point = ")
+    put_number(it.many / it.block)
+    put(" byte")
+    put_words(line)
+    copy_to_later(k + 5, j)
+    blk.next = j
+}
+
+def read_block(int k, bool is_first) {
+    line = tokens.k.line
+    f = blk.found
+    it = block_kinds.f
+    ends = blk.ends
+    choose {
+        when is_token(ends, ".") {                                          // weights.i
+            after = end_of_index(ends + 1)
+            index = ends + 1
+            when not is_token(index, "(") and tokens.index.kind != kind_name and tokens.index.kind != kind_int { bad("a table with blocks has one number in a row: weights.i, or weights.(i + 1)", line) }
+            when is_first and is_token(after, "=") { bad("a table with blocks is filled all at once, so that every block can choose its point: each weights as w at i { w = ... }", line) }
+            when is_token(after, ".") { bad("a table with blocks has one number in a row: weights.i, or weights.(i + 1)", line) }
+            blocks_inside(ends + 1, after, line)
+            use_width(it.bits)
+            put("out_of_blocks_")
+            put_number(it.bits)
+            put("(")
+            put_tokens(k, ends)
+            put(".((")
+            put_tokens(ends + 1, after)
+            put(") / ")
+            put_number(8 / it.bits)
+            put("), ")
+            put_block_point(k, ends)
+            put(".((")
+            put_tokens(ends + 1, after)
+            put(") / ")
+            put_number(it.block)
+            put("), ")
+            put_tokens(ends + 1, after)
+            put(")")
+            put_words(line)
+            blk.next = after
+        }
+        when is_token(k - 1, "each") and is_token(ends, "as") { fill_blocks(k, ends) }
+        otherwise { bad("this has numbers in blocks, so ask for one at a time: weights.i, or fill all of it: each weights as w at i { w = ... }", line) }
+    }
+}
+
+// each weights as w at i { w = ... }: one line, worked out twice
+def fill_blocks(int k, int ends) {
+    line = tokens.k.line
+    f = blk.found
+    it = block_kinds.f
+    item = ends + 1
+    j = ends + 2
+    place = -1
+    when is_token(j, "at") {
+        place = j + 1
+        j = j + 2
+    }
+    is_good = is_token(j, "{")
+    j = j + 1
+    repeat until tokens.j.kind != kind_newline or j >= count(tokens) - 1 { j = j + 1 }
+    when is_good { is_good = is_name_token(j) and same_word(j, item) and is_token(j + 1, "=") }
+    begins = j + 2
+    j = begins
+    deep = 0
+    repeat until j >= count(tokens) - 1 or deep == 0 and (tokens.j.kind == kind_newline or is_token(j, "}")) {
+        when is_token(j, "(") { deep = deep + 1 }
+        when is_token(j, ")") { deep = deep - 1 }
+        j = j + 1
+    }
+    value_ends = j
+    repeat until tokens.j.kind != kind_newline or j >= count(tokens) - 1 { j = j + 1 }
+    when is_good { is_good = is_token(j, "}") }
+    when not is_good { bad("a table with blocks is filled with one line, so that every block can choose its point: each weights as w at i { w = ... }", line) }
+    count v from begins to value_ends - 1 {
+        before = v - 1
+        is_after_dot = v > begins and is_token(before, ".")
+        when is_name_token(v) and not is_after_dot {
+            when same_word(v, item) or same_word(v, ends - 1) { bad("a table with blocks cannot read itself while it is filled: its points change", line) }
+        }
+    }
+    blocks_inside(begins, value_ends, line)
+    when count(bad_shape) == 0 {
+        use_width(it.bits)
+        per = 8 / it.bits
+        take last of later as gone { }                                      // the each, again below
+        put("each ")
+        put_block_point(k, ends)
+        put_row(" as blk_p at blk_k {")
+        put_row("blk_most = 0.0")
+        put("count blk_j below ")
+        put_number(it.block)
+        put_row(" {")
+        put_block_place(place)
+        put(" = blk_k * ")
+        put_number(it.block)
+        put_row(" + blk_j")
+        put("blk_v = ")
+        put_tokens(begins, value_ends)
+        put_row("")
+        put_row("when blk_v < 0.0 { blk_v = 0.0 - blk_v }")
+        put_row("when blk_v > blk_most { blk_most = blk_v }")
+        put_row("}")
+        put("blk_p = point_of_blocks_")
+        put_number(it.bits)
+        put_row("(blk_most)")
+        put_row("}")
+        put("each ")
+        put_tokens(k, ends)
+        put_row(" as blk_c at blk_q {")
+        put_row("blk_n = 0")
+        put("count blk_j below ")
+        put_number(per)
+        put_row(" {")
+        put_block_place(place)
+        put(" = blk_q * ")
+        put_number(per)
+        put_row(" + blk_j")
+        put("blk_n = blk_n + shifted(code_of_blocks_")
+        put_number(it.bits)
+        put("(")
+        put_tokens(begins, value_ends)
+        put(", ")
+        put_block_point(k, ends)
+        put(".(")
+        put_block_place(place)
+        put(" / ")
+        put_number(it.block)
+        put(")), ")
+        put_number(it.bits)
+        put_row(" * blk_j)")
+        put_row("}")
+        put_row("blk_c = as_byte(blk_n)")
+        put("}")
+        put_words(line)
+    }
+    blk.next = j + 1
+}
+def put_block_place(int place) {
+    choose {
+        when place >= 0 { put_token(place) }
+        otherwise { put("blk_i") }
+    }
+}
+
+// Another of these in the number of one, or in the line that fills one, is not read yet
+def blocks_inside(int a, int b, int line) {
+    count j from a to b - 1 {
+        find_block(j)
+        when blk.found >= 0 { bad("a table with blocks inside the number or the line of another one: give it a name of its own first, on a line before", line) }
+    }
+}
+
+def add_blocks() {
+    any = false
+    count k below count(tokens) - 1 { when not any { any = is_block_kind(k) } }
+    when any and now.state != failed and count(bad_shape) == 0 {
+        find_block_kinds()
+        when count(bad_shape) == 0 { count_blocks() }
+        when count(bad_shape) == 0 { find_block_kinds() }       // the words moved
+        when count(bad_shape) == 0 { read_blocks() }
+    }
+}
+
+// count(weights) is how many numbers, not bytes: first of all, also inside the number of another one
+def count_blocks() {
+    clear unfolded
+    clear later
+    state = now.state
+    blk.file = -1
+    inside = 0
+    k = 0
+    repeat until k >= count(tokens) {
+        when inside == 0 and is_token(k, "file") and is_name_token(k + 1) and not is_token(k + 1, "layout") { blk.file = k + 1 }
+        when is_token(k, "{") { inside = inside + 1 }
+        when is_token(k, "}") { inside = inside - 1 }
+        blk.next = k + 1
+        blk.found = -1
+        when is_token(k - 1, "(") and is_token(k - 2, "count") { find_block(k) }
+        is_count = false
+        when blk.found >= 0 { is_count = is_token(blk.ends, ")") }
+        choose {
+            when is_count {
+                f = blk.found
+                take last of later as gone { }
+                take last of later as gone { }
+                put_number(block_kinds.f.many)
+                put_words(tokens.k.line)
+                blk.next = blk.ends + 1
+            }
+            otherwise { add tokens.k to later }
+        }
+        k = blk.next
+    }
+    now.state = state
+    clear tokens
+    in order later as one { add one to tokens }
+}
+
+def read_blocks() {
+    clear unfolded
+    clear later
+    clear block_widths
+    state = now.state
+    blk.file = -1
+    inside = 0
+    k = 0
+    is_memory = false
+    repeat until k >= count(tokens) or count(bad_shape) > 0 {
+        is_first = rate_begins(k)
+        when inside == 0 and is_token(k, "file") and is_name_token(k + 1) and not is_token(k + 1, "layout") {
+            write_block_widths(tokens.k.line)
+            blk.file = k + 1
+        }
+        when k == count(tokens) - 1 { write_block_widths(tokens.k.line) }
+        when inside == 0 and is_token(k, "memory") { is_memory = true }
+        when is_token(k, "{") { inside = inside + 1 }
+        when is_token(k, "}") {
+            inside = inside - 1
+            when inside == 0 { is_memory = false }
+        }
+        blk.next = k + 1
+        choose {
+            when is_memory and tokens.k.kind == kind_int and is_block_kind(k + 1) { read_block_kind(k) }
+            when is_memory { add tokens.k to later }
+            otherwise {
+                find_block(k)
+                choose {
+                    when blk.found >= 0 { read_block(k, is_first) }
+                    otherwise { add tokens.k to later }
+                }
+            }
+        }
+        k = blk.next
+    }
+    now.state = state
+    when count(bad_shape) == 0 {
+        clear tokens
+        in order later as one { add one to tokens }
+    }
+}

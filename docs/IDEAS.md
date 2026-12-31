@@ -164,6 +164,23 @@ then whole numbers in any order give the same answer. If the proof fails, it sta
   hard enough for a paper.
 - *Not yet:* 4 bits still take a byte, and the proof stops at 1,024 numbers of 8 bits. A language model has longer rows than that. Then the sum has to be cut in pieces.
 
+### Blocks with a point of their own
+Ben, 31 Dec: "make it so the best choice is the easiest choice". With `bits 8/1` somebody still has to know where the point goes. `weights = 200704 bits 4 by 32` does not ask: every 32 weights find their own point when the table
+is filled, from the biggest of them, as the MX formats of OCP do. The program reads like the one with floats. The same network as above, after the same 10 rounds of learning, the Mac busy, one run each:
+
+| ms for 10,000 answers | right of 10,000 | weights in KB | all cores | GPU |
+|---|---|---|---|---|
+| floats of 32 bits | 9829 | 1052 | 36 | 10 |
+| `bits 8/1`, one point for all | 9830 | 267 | 5.2 | 5.6 |
+| `bits 8 by 32` | 9828 | 273 | 181 | 36 |
+| `bits 4 by 32` | 9829 | 142 | 210 | 42 |
+| `bits 2 by 32` | 9676 | 76 | 200 | 43 |
+
+- *4 bits are enough,* if 32 share a point: the same digits as floats, in an eighth of the memory. 2 bits lose 1.5 percent, as -1, 0 and 1 did.
+- *But it is the slowest row.* Every weight is taken out of its byte, its point read, and made a float, and then floats are added, one after the other. `bits 8/1` is fast because the sums are whole numbers;
+  for blocks that proof has to be made per block, and then one multiply by the point. That is next, and the reason the GPU is only 4 times slower and not 40: there the reading is not what costs.
+- Nothing was tuned on the 10,000: the point is chosen from the weights alone.
+
 ### And then learning without floats
 Ben's next question: can it learn in bits too? `examples/five/voting.plexi` has the same 32,000 gates with the same wires, and there is no float in it.
 

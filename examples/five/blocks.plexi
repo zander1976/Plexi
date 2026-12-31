@@ -1,0 +1,58 @@
+// The seventh way: 4 bits for every weight, and every 32 of them share one point, a power of two for how big that block is. Others call this block floating point, or the
+// MX formats. So a block of small weights and a block of big ones both keep their digits, and nobody has to work out a size for each cell, as bytes.plexi does.
+//
+// It reads like the first way, with floats: first.b is a weight. Only filling it is different: all of a table at once, so that every block can find its biggest weight.
+
+memory {
+    first  = 200704 bits 4 by 32, on gpu
+    second = 65536 bits 4 by 32, on gpu
+    third  = 2560 bits 4 by 32, on gpu
+    seen   = 7840000 float, on gpu
+    out1   = 2560000 float, on gpu
+    out2   = 2560000 float, on gpu
+    out3   = 100000 float, on gpu
+    added  = 522 float, on gpu              // what is always added: those stay floats, there are only a few
+}
+
+def begin() {
+    each seen as x at i { x = as_float(as_int(digits.test_dots.i)) / 255 }
+    each first as w at i { w = net.one.(i / digits.dots * (digits.dots + 1) + rest(i, digits.dots)).is }
+    each second as w at i { w = net.two.(i / net.wide * (net.wide + 1) + rest(i, net.wide)).is }
+    each third as w at i { w = net.three.(i / net.wide * (net.wide + 1) + rest(i, net.wide)).is }
+    each added as x at i {
+        choose {
+            when i < net.wide { x = net.one.(i * (digits.dots + 1) + digits.dots).is }
+            when i < net.wide * 2 { x = net.two.((i - net.wide) * (net.wide + 1) + net.wide).is }
+            otherwise { x = net.three.((i - net.wide * 2) * (net.wide + 1) + net.wide).is }
+        }
+    }
+}
+
+def go() {
+    each out1 as x at i {
+        c = rest(i, net.wide)
+        from = i / net.wide * digits.dots
+        w = c * digits.dots
+        total = added.c
+        count j below digits.dots { total = total + seen.(from + j) * first.(w + j) }
+        when total < 0 { total = 0 }
+        x = total
+    }
+    each out2 as x at i {
+        c = rest(i, net.wide)
+        from = i / net.wide * net.wide
+        w = c * net.wide
+        total = added.(c + net.wide)
+        count j below net.wide { total = total + out1.(from + j) * second.(w + j) }
+        when total < 0 { total = 0 }
+        x = total
+    }
+    each out3 as x at i {
+        c = rest(i, net.kinds)
+        from = i / net.kinds * net.wide
+        w = c * net.wide
+        total = added.(c + net.wide * 2)
+        count j below net.wide { total = total + out2.(from + j) * third.(w + j) }
+        x = total
+    }
+}

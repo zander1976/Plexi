@@ -1,0 +1,101 @@
+// Three notes at once, and three filters that each keep one of them.
+//
+//     ./plexi run examples/filters
+//
+// The sound of examples/tones: an A of 440 times a second, an E of 659.26 and a high C of 1046.5, with noise. A low pass at 520 keeps the A,
+// a high pass at 1000 the C (it rings a bit at 1000, so the C is louder), and a band pass around 659 the E. waves.split() says what is loudest in what came through.
+// The sound goes through the filters in pieces of 1024, as it would come from a microphone, and that gives the same as all at once.
+//
+// filters.svg: how much of each frequency comes through each filter.
+
+use waves
+use space
+use numbers
+use page
+use chart
+
+constant rate = 44100.0
+constant long = 16384
+constant piece = 1024
+
+memory {
+    sound   = room for 16384 float
+    part    = room for 1024 float
+    through = room for 16384 float
+    at_once = room for 16384 float
+    often   = room for 200 float
+    low     = room for 200 float
+    high    = room for 200 float
+    band    = room for 200 float
+    apart   = float                         // how far the pieces are from all at once
+}
+
+// The sound through the filter that was set last: piece by piece, and then all at once again
+def through_it() {
+    clear through
+    count p below long / piece {
+        clear part
+        count k below piece {
+            at = p * piece + k
+            add sound.at to part
+        }
+        waves.filter(part)
+        in order waves.filtered as y { add y to through }
+    }
+    waves.quiet()
+    waves.filter(sound)
+    apart = 0
+    in order through as y at i { apart = numbers.most(apart, numbers.without_sign(y - waves.filtered.i)) }
+    waves.take(through)
+    waves.hann()
+    waves.split()
+}
+
+def say(text name) {
+    through_it()
+    page.words(name)
+    page.number(waves.gain(440, rate), 2, 30)
+    page.number(waves.gain(659.26, rate), 2, 38)
+    page.number(waves.gain(1046.5, rate), 2, 46)
+    page.number(waves.loudest(rate), 2, 58)
+    page.number(apart, 7, 72)
+    page.next()
+}
+
+def start() {
+    count i below long {
+        t = as_float(i) / rate
+        add space.sine(440 * t) + 0.5 * space.sine(659.26 * t + 0.3) + 0.25 * space.sine(1046.5 * t + 0.7) + 0.1 * numbers.bell(i, 1) to sound
+    }
+    page.words("how much comes through")
+    page.ends_at("A", 30)
+    page.ends_at("E", 38)
+    page.ends_at("C", 46)
+    page.ends_at("loudest", 58)
+    page.ends_at("in pieces", 72)
+    page.next()
+    page.ends_at("after", 58)
+    page.ends_at("or at once", 72)
+    page.next()
+    waves.low_pass(rate, 520, 0.7071)
+    say("low pass at 520")
+    waves.high_pass(rate, 1000, 2)
+    say("high pass at 1000")
+    waves.band_pass(rate, 659.26, 8)
+    say("band pass around 659")
+
+    count k below 200 { add 20 * numbers.grown(as_float(k) / 200 * numbers.log(1000)) to often }        // from 20 to 20,000, by tens
+    waves.low_pass(rate, 520, 0.7071)
+    in order often as f { add waves.gain(f, rate) to low }
+    waves.high_pass(rate, 1000, 2)
+    in order often as f { add waves.gain(f, rate) to high }
+    waves.band_pass(rate, 659.26, 8)
+    in order often as f { add waves.gain(f, rate) to band }
+    chart.begin("Three filters", "times in a second", "how much")
+    chart.by_tens(true, false)
+    chart.line("low pass at 520", often, low)
+    chart.line("high pass at 1000", often, high)
+    chart.line("band pass around 659", often, band)
+    chart.keep("filters.svg")
+    page.show()
+}

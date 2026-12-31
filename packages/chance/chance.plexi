@@ -1,0 +1,366 @@
+// Chance: luck with a seed, a million tries at once, and how sure an answer is.
+//
+//     who = chance.stream(seed, i)                   the luck of row i, from one seed. Then luck(who, 0), luck(who, 1) ... are its own numbers
+//     each rows as r at i { r = darts(seed, i) }     a Monte Carlo: every row its own tries, on all cores. The same seed gives the same answer, always
+//
+// How sure is it?
+//
+//     chance.share_between(hits, tries, 0.95)        where the real share is, 95 times in 100 (Wilson). A chance_range: .low and .high
+//     chance.mean_between(heights, 0.95)             where the real mean is (with t, for few numbers too)
+//     chance.bootstrap(heights, 2000, seed)          draw them again 2000 times, each time as many and some twice: chance.again has the means.
+//     chance.again_between(0.95)                     then the middle 95 of 100 of those. No curve is needed for this
+//
+// Bayes: what you thought first, and what you saw, give what you think now.
+//
+//     now = chance.beta_after(chance_beta(1, 1), 7, 3)    a coin: first anything (1, 1), then 7 heads and 3 tails. chance.beta_mean(now), beta_between(now, 0.95)
+//     now = chance.bell_after(chance_bell(170, 10), seen, 2)    a length: first about 170, give or take 10. Then measured, each give or take 2
+//     chance.grid(0, 1, 1001)                         any curve: 1001 places, all as likely. chance.grid_times(likely, seen) for each thing seen,
+//                                                     where likely(place, seen) is a function of yours. Then grid_mean() and grid_between(0.95)
+//
+// A walk (Metropolis): for a curve that is only known up to a factor. Give its log:
+//
+//     chance.walk(log_height, 0.5, 0.1, 100000, 1000, seed)       start at 0.5, steps of about 0.1, keep 100000 places after 1000 to warm up. chance.walked has them, walked_between(0.95)
+//     chance.walks(log_height, 0.5, 0.1, 4096, 500, seed)         4096 walkers at once on all cores, 500 steps each. chance.ends has where they are
+
+use numbers
+use stats
+
+layout chance_range {                       // from low to high
+    float low
+    float high
+}
+
+layout chance_beta {                        // a share that is not sure: as if `yes` yes and `no` no were seen. Others say Beta(a, b)
+    float yes
+    float no
+}
+
+layout chance_bell {                        // a number that is not sure: about mean, give or take spread. Others say a normal prior
+    float mean
+    float spread
+}
+
+memory {
+    again   = room for 100000 float         // bootstrap(): the mean of each round
+    places  = room for 10001 float          // grid(): where, and how likely, all together 1
+    heights = room for 10001 float
+    walked  = room for 1000000 float        // walk(): every place it was, after the warm up
+    ends    = room for 65536 float          // walks(): where each walker is at the end
+    taken   = int                           // walk(): how many steps were taken. A third to a half is good
+}
+
+
+// Luck with a seed
+
+// Each row gets a who of its own, so rows next to each other do not look alike. For one seed, no two rows get the same (Murmur's last steps)
+def stream(int seed, int row) -> int {
+    x = seed * -1640531527 + row
+    x = different_bits(x, shifted(x, -16)) * -2048144789
+    x = different_bits(x, shifted(x, -13)) * -1028477387
+    return different_bits(x, shifted(x, -16))
+}
+
+def luck_of(int seed, int row, int k) -> float { return luck(stream(seed, row), k) }
+
+// A whole number from 0 up to n, all as likely
+def pick(int who, int k, int n) -> int {
+    expects n > 0
+    out = as_int(luck(who, k) * as_float(n))
+    when out >= n { out = n - 1 }
+    return out
+}
+
+
+// How sure
+
+// Where a bell has this much below it: bell_at(0.975) is 1.96. Others say the inverse of the normal, or a z score (Acklam, then Newton)
+def bell_at(float p) -> float {
+    expects p > 0 and p < 1
+    out = 0.0
+    choose {
+        when p < 0.02425 {
+            q = root(-2 * numbers.log(p))
+            out = (((((-0.007784894 * q - 0.32239646) * q - 2.4007583) * q - 2.5497325) * q + 4.3746641) * q + 2.9381640) / ((((0.0077846957 * q + 0.32246713) * q + 2.4451341) * q + 3.7544087) * q + 1)
+        }
+        when p > 0.97575 {
+            q = root(-2 * numbers.log(1 - p))
+            out = 0 - (((((-0.007784894 * q - 0.32239646) * q - 2.4007583) * q - 2.5497325) * q + 4.3746641) * q + 2.9381640) / ((((0.0077846957 * q + 0.32246713) * q + 2.4451341) * q + 3.7544087) * q + 1)
+        }
+        otherwise {
+            q = p - 0.5
+            r = q * q
+            out = (((((-39.696830 * r + 220.94610) * r - 275.92851) * r + 138.35775) * r - 30.664798) * r + 2.5066283) * q / (((((-54.476099 * r + 161.58584) * r - 155.69898) * r + 66.801312) * r - 13.280682) * r + 1)
+        }
+    }
+    count k below 2 { out = out - (stats.bell_below(out, 0, 1) - p) / stats.bell_height(out, 0, 1) }    // that was close, and Newton makes it closer
+    return out
+}
+
+// The same for t with so many left (for a mean of n numbers: n - 1). Halves where it can be, until it is one float
+def t_at(float p, float left) -> float {
+    expects p > 0 and p < 1 and left > 0
+    away = p - 0.5
+    when away < 0 { away = 0 - away }
+    wanted = 1 - 2 * away                           // the chance on both sides together
+    low = 0.0
+    high = 1000000.0
+    count k below 80 {
+        middle = (low + high) / 2
+        choose {
+            when stats.chance_t(middle, left) > wanted { low = middle }
+            otherwise { high = middle }
+        }
+    }
+    out = (low + high) / 2
+    when p < 0.5 { out = 0 - out }
+    return out
+}
+
+// The share is yes of n, and the real one is in here, sure times in 1. Also good for few tries, or none or all yes (Wilson)
+def share_between(int yes, int n, float sure) -> chance_range {
+    expects n > 0 and yes >= 0 and yes <= n and sure > 0 and sure < 1
+    z = bell_at(1 - (1 - sure) / 2)
+    tries = as_float(n)
+    p = as_float(yes) / tries
+    under = 1 + z * z / tries
+    middle = (p + z * z / (2 * tries)) / under
+    half = z * root(p * (1 - p) / tries + z * z / (4 * tries * tries)) / under
+    return chance_range(numbers.most(middle - half, 0), numbers.least(middle + half, 1))
+}
+
+// The real mean is in here, sure times in 1. With t, so it is right for few numbers too, if they lie like a bell
+def mean_between(many float all, float sure) -> chance_range {
+    expects count(all) > 1 and sure > 0 and sure < 1
+    n = as_float(count(all))
+    t = t_at(1 - (1 - sure) / 2, n - 1)
+    middle = stats.mean(all)
+    half = t * stats.spread(all) / root(n)
+    return chance_range(middle - half, middle + half)
+}
+
+// Draw as many again, some twice and some not at all, rounds times: the mean of each is in again. All rounds at once
+def bootstrap(many float all, int rounds, int seed) {
+    expects count(all) > 0 and rounds > 1 and rounds <= 100000
+    clear again
+    count r below rounds { add 0 to again }
+    each again as m at r { m = drawn_mean(all, seed, r) }
+}
+
+def drawn_mean(many float all, int seed, int round) -> float {
+    expects count(all) > 0
+    who = stream(seed, round)
+    n = count(all)
+    first = all.0
+    total = 0.0
+    lost = 0.0
+    count k below n {
+        j = pick(who, k, n)
+        more = all.j - first - lost
+        sum_now = total + more
+        lost = sum_now - total - more
+        total = sum_now
+    }
+    return first + total / as_float(n)
+}
+
+// The middle of what bootstrap() found: without the (1 - sure) / 2 lowest and highest
+def again_between(float sure) -> chance_range {
+    expects count(again) > 1 and sure > 0 and sure < 1
+    return chance_range(stats.at_part(again, (1 - sure) / 2), stats.at_part(again, 1 - (1 - sure) / 2))
+}
+
+
+// Bayes for a share: a beta stays a beta. Each yes adds one to yes, and each no to no
+
+def beta_after(chance_beta first, int yes, int no) -> chance_beta {
+    expects yes >= 0 and no >= 0
+    return chance_beta(first.yes + as_float(yes), first.no + as_float(no))
+}
+
+def beta_mean(chance_beta b) -> float { return b.yes / (b.yes + b.no) }
+
+def beta_spread(chance_beta b) -> float {
+    all = b.yes + b.no
+    return root(b.yes * b.no / (all * all * (all + 1)))
+}
+
+// The most likely share. Only if both are more than 1, else it is at an end
+def beta_most(chance_beta b) -> float {
+    expects b.yes >= 1 and b.no >= 1 and b.yes + b.no > 2
+    return (b.yes - 1) / (b.yes + b.no - 2)
+}
+
+// How likely each share is: the curve, where the area below it is 1
+def beta_height(chance_beta b, float x) -> float {
+    expects b.yes > 0 and b.no > 0
+    out = 0.0
+    when x > 0 and x < 1 { out = stats.beta_height(b.yes, b.no, x, 1 - x) / x / (1 - x) }
+    return out
+}
+
+def beta_below(chance_beta b, float x) -> float {
+    expects b.yes > 0 and b.no > 0
+    return stats.piece_of_beta(b.yes, b.no, x, 1 - x)
+}
+
+def beta_at(chance_beta b, float p) -> float {
+    expects p > 0 and p < 1
+    low = 0.0
+    high = 1.0
+    count k below 40 {
+        middle = (low + high) / 2
+        choose {
+            when beta_below(b, middle) < p { low = middle }
+            otherwise { high = middle }
+        }
+    }
+    return (low + high) / 2
+}
+
+// The middle sure of 1, with as much left out on both sides
+def beta_between(chance_beta b, float sure) -> chance_range {
+    expects sure > 0 and sure < 1
+    return chance_range(beta_at(b, (1 - sure) / 2), beta_at(b, 1 - (1 - sure) / 2))
+}
+
+
+// Bayes for a number: a bell stays a bell, if each measure is a bell around it with a known spread. Who is surer counts more
+
+def bell_after_one(chance_bell first, float seen, float noise) -> chance_bell {
+    expects first.spread > 0 and noise > 0
+    a = 1 / (first.spread * first.spread)
+    b = 1 / (noise * noise)
+    return chance_bell((first.mean * a + seen * b) / (a + b), 1 / root(a + b))
+}
+
+def bell_after(chance_bell first, many float seen, float noise) -> chance_bell {
+    expects first.spread > 0 and noise > 0 and count(seen) > 0
+    a = 1 / (first.spread * first.spread)
+    b = as_float(count(seen)) / (noise * noise)
+    return chance_bell((first.mean * a + stats.mean(seen) * b) / (a + b), 1 / root(a + b))
+}
+
+def bell_between(chance_bell b, float sure) -> chance_range {
+    expects b.spread > 0 and sure > 0 and sure < 1
+    z = bell_at(1 - (1 - sure) / 2)
+    return chance_range(b.mean - z * b.spread, b.mean + z * b.spread)
+}
+
+
+// Bayes for any curve, on a grid: n places from low to high, each as likely first
+
+def grid(float low, float high, int n) {
+    expects n > 1 and n <= 10001 and high > low
+    clear places
+    clear heights
+    count i below n {
+        add low + (high - low) * as_float(i) / as_float(n - 1) to places
+        add 1 / as_float(n) to heights
+    }
+}
+
+// Something was seen: each place now counts as much more as likely(place, seen) says. Then they are made to add up to 1 again
+def grid_times(def likely, float seen) {
+    expects count(heights) > 1
+    each heights as h at i { h = h * likely(places.i, seen) }
+    all = sum(heights)
+    when all > 0 { each heights as h { h = h / all } }
+}
+
+def grid_mean() -> float {
+    out = 0.0
+    in order heights as h at i { out = out + h * places.i }
+    return out
+}
+
+// The place with the most
+def grid_most() -> float {
+    best = 0
+    in order heights as h at i { when h > heights.best { best = i } }
+    return places.best
+}
+
+// Walk up from below until (1 - sure) / 2 is behind, and the same from above
+def grid_between(float sure) -> chance_range {
+    expects count(heights) > 1 and sure > 0 and sure < 1
+    side = (1 - sure) / 2
+    low = places.0
+    high = places.0
+    below = 0.0
+    found_low = false
+    found_high = false
+    in order heights as h at i {
+        below = below + h
+        when not found_low and below >= side {
+            low = places.i
+            found_low = true
+        }
+        when not found_high and below >= 1 - side {
+            high = places.i
+            found_high = true
+        }
+    }
+    last = count(places) - 1
+    when not found_high { high = places.last }
+    return chance_range(low, high)
+}
+
+
+// A walk (Metropolis). From here a step by luck to there: if there is higher, go. If it is lower, go only sometimes, as often as it is lower.
+// So it is everywhere as often as the curve says, also if you only know the curve up to a factor. log_height(x) gives its log
+
+def walk(def log_height, float start, float step, int keep, int warm, int seed) {
+    expects keep > 0 and keep <= 1000000 and warm >= 0 and step > 0
+    clear walked
+    who = stream(seed, 0)
+    dice = stream(seed, 1)
+    here = start
+    height = log_height(here)
+    taken = 0
+    count k below warm + keep {
+        there = here + step * numbers.bell(who, k)
+        new_height = log_height(there)
+        when goes(new_height - height, luck(dice, k)) {
+            here = there
+            height = new_height
+            when k >= warm { taken = taken + 1 }
+        }
+        when k >= warm { add here to walked }
+    }
+}
+
+// The middle of where the walk was, as again_between() does it
+def walked_between(float sure) -> chance_range {
+    expects count(walked) > 1 and sure > 0 and sure < 1
+    return chance_range(stats.at_part(walked, (1 - sure) / 2), stats.at_part(walked, 1 - (1 - sure) / 2))
+}
+
+def goes(float higher, float u) -> bool {
+    out = true
+    when higher < 0 { out = higher > -80 and u < numbers.grown(higher) }
+    return out
+}
+
+// Many walkers at once, each with its own luck from the seed and its number
+def walks(def log_height, float start, float step, int walkers, int steps, int seed) {
+    expects walkers > 0 and walkers <= 65536 and steps > 0 and step > 0
+    clear ends
+    count w below walkers { add start to ends }
+    each ends as e at w { e = one_walk(log_height, start, step, steps, seed, w) }
+}
+
+def one_walk(def log_height, float start, float step, int steps, int seed, int walker) -> float {
+    who = stream(seed, 2 * walker + 2)
+    dice = stream(seed, 2 * walker + 3)
+    here = start
+    height = log_height(here)
+    count k below steps {
+        there = here + step * numbers.bell(who, k)
+        new_height = log_height(there)
+        when goes(new_height - height, luck(dice, k)) {
+            here = there
+            height = new_height
+        }
+    }
+    return here
+}

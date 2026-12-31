@@ -1194,6 +1194,84 @@ for name in ("waves", "system", "stats", "judge", "space", "numbers"):
     MATHS[name] = (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text()
 
 
+# packages/chance: luck with a seed for each row, how sure, Bayes, walks. And the filters of waves
+CHANCE = {"main": """use chance
+use stats
+use numbers
+use waves
+memory { out = room for 90000 byte
+    rows = room for 64 int
+    xs = room for 30 float
+    sound = room for 300 float
+    heads = int }
+def write(float x) { count k below 4 { add as_byte(both_bits(shifted(as_bits(x), -8 * k), 255)) to out } }
+def range(chance_range r) {
+    write(r.low)
+    write(r.high)
+}
+def darts(int row) -> int {
+    who = chance.stream(11, row)
+    n = 0
+    count k below 200 { when luck(who, 2 * k) * luck(who, 2 * k) + luck(who, 2 * k + 1) * luck(who, 2 * k + 1) < 1 { n = n + 1 } }
+    return n
+}
+def likely(float p, float seen) -> float {
+    r = 1 - p
+    when seen > 0.5 { r = p }
+    return r
+}
+def log_likely(float p) -> float {
+    r = -1000000.0
+    when p > 0 and p < 1 { r = as_float(heads) * numbers.log(p) + as_float(20 - heads) * numbers.log(1 - p) }
+    return r
+}
+def start() {
+    count i below 64 { add 0 to rows }
+    each rows as r at i { r = darts(i) }
+    in order rows as r { write(as_float(r) + as_float(chance.stream(r, -7))) }
+    write(chance.bell_at(0.975) + chance.bell_at(0.001) + chance.t_at(0.95, 3))
+    range(chance.share_between(150, 200, 0.95))
+    count i below 30 { add stats.bell_luck(chance.stream(5, i), 0, 3, 1) to xs }
+    range(chance.mean_between(xs, 0.9))
+    chance.bootstrap(xs, 40, 7)
+    in order chance.again as a { write(a) }
+    range(chance.again_between(0.9))
+    b = chance.beta_after(chance_beta(2, 2), 13, 7)
+    range(chance.beta_between(b, 0.95))
+    write(chance.beta_height(b, 0.6) + chance.beta_spread(b))
+    n = chance.bell_after(chance_bell(0, 10), xs, 1)
+    range(chance.bell_between(n, 0.95))
+    chance.grid(0, 1, 101)
+    count k below 20 {
+        side = 0
+        when luck(3, k) < 0.6 { side = 1 }
+        heads = heads + side
+        chance.grid_times(likely, as_float(side))
+    }
+    write(chance.grid_mean())
+    range(chance.grid_between(0.9))
+    chance.walk(log_likely, 0.5, 0.2, 300, 20, 4)
+    in order chance.walked as w { write(w) }
+    chance.walks(log_likely, 0.5, 0.2, 32, 30, 4)
+    in order chance.ends as w { write(w) }
+    count i below 300 { add numbers.bell(i, 9) + 0.5 * luck(i, 8) to sound }
+    waves.low_pass(1000, 50, 0.7)
+    waves.filter(sound)
+    in order waves.filtered as y { write(y) }
+    waves.band_pass(1000, 120, 3)
+    waves.filter(sound)
+    in order waves.filtered as y { write(y) }
+    waves.high_pass(1000, 200, 0.7)
+    waves.filter(sound)
+    in order waves.filtered as y { write(y) }
+    write(waves.gain(150, 1000))
+    save out to "out" otherwise { stop "cannot save" }
+}
+"""}
+for name in ("chance", "stats", "numbers", "waves", "space"):
+    CHANCE[name] = (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text()
+
+
 # Sine, e to the power and the rest, written in Plexi itself (packages/maths): the same bits in every machine. Far away sines too (Payne and Hanek)
 FUNCTIONS = {"main": """use maths
 memory { out = room for 40000 byte }
@@ -1844,6 +1922,11 @@ class SelfHost(unittest.TestCase):
     def test_maths(self):
         """waves, the poles of system (with doubles inside), stats, judge and Hamilton's slopes: the same to the last bit everywhere. run.plexi has no doubles yet"""
         self.everywhere(MATHS, ("Python", "vm.c", "C", "all cores", "wasm"))
+
+    def test_chance(self):
+        """packages/chance and the filters of waves: luck for each row from a seed, how sure, Bayes and walks, the same to the last bit everywhere"""
+        out = self.everywhere(CHANCE)
+        self.assertGreater(len(out), 4 * (64 + 40 + 300 + 32 + 900))
 
     def test_functions(self):
         """sin, cos, tan, atan2, exp, log, pow, tanh... in Plexi (packages/maths), with maths. in front or without: the same bits everywhere, and close to the C library"""

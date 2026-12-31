@@ -12,6 +12,14 @@
 //     waves.loudest_ones(44100, 3)   the 3 loudest, in waves.found, loudest first
 //     waves.back()                   and back again: waves.again has the sound
 //
+// Filters, for sound that comes in pieces too. Each keeps what it needs of the piece before (a biquad: 2 numbers in and 2 out, as in the Audio EQ Cookbook):
+//
+//     waves.low_pass(44100, 1000, 0.7071)      only what is slower than 1000 times a second. 0.7071 is as flat as can be, more rings at the edge
+//     waves.high_pass(44100, 1000, 0.7071)     only what is quicker
+//     waves.band_pass(44100, 1000, 2)          only around 1000. The higher the last number, the narrower
+//     waves.filter(sound)                      then waves.filtered has the sound through it. The next piece goes on where this one stopped
+//     waves.gain(440, 44100)                   how much of a wave of 440 times a second comes through: 1 is all of it
+//
 // For any length there is waves.slow(): the same answer, without the trick. Each frequency is a question of its own, so all cores share it.
 //
 // The trick: a wave that goes round k times in 8 numbers is the same as one that goes round k times in the 4 even ones, and in the 4 odd ones,
@@ -40,6 +48,14 @@ memory {
     sizes   = room for 64 float             // how loud those are, squared
     real    = bool                          // take() was given only one row: nothing to the side
     long    = int
+    filtered = room for 65536 float         // what filter() made
+    with_now = float                        // a filter: y = with_now * x + with_one * (x a moment ago) + with_two * (two ago) - back_one * (y a moment ago) - back_two * (two ago)
+    with_one = float
+    with_two = float
+    back_one = float
+    back_two = float
+    kept_one = float                        // what it keeps of the piece before
+    kept_two = float
 }
 
 def take(many float sound) {
@@ -285,4 +301,75 @@ def is_found(int k, float rate) -> bool {
     f = frequency_of(k, rate)
     in order found as x { when x == f { seen = true } }
     return seen
+}
+
+
+// Filters. Each kind gives six numbers, and the first of the bottom is made 1
+def filter_of(float b0, float b1, float b2, float a0, float a1, float a2) {
+    with_now = b0 / a0
+    with_one = b1 / a0
+    with_two = b2 / a0
+    back_one = a1 / a0
+    back_two = a2 / a0
+    kept_one = 0
+    kept_two = 0
+}
+
+def low_pass(float rate, float edge, float q) {
+    expects rate > 0 and edge > 0 and edge < rate / 2 and q > 0
+    c = space.cosine(edge / rate)
+    a = space.sine(edge / rate) / (2 * q)
+    half = space.sine(edge / rate / 2)
+    less = 2 * half * half                          // 1 - c, without losing the digits when c is almost 1
+    filter_of(less / 2, less, less / 2, 1 + a, -2 * c, 1 - a)
+}
+
+def high_pass(float rate, float edge, float q) {
+    expects rate > 0 and edge > 0 and edge < rate / 2 and q > 0
+    c = space.cosine(edge / rate)
+    a = space.sine(edge / rate) / (2 * q)
+    filter_of((1 + c) / 2, 0 - (1 + c), (1 + c) / 2, 1 + a, -2 * c, 1 - a)
+}
+
+// All of the middle comes through, and less and less away from it
+def band_pass(float rate, float middle, float q) {
+    expects rate > 0 and middle > 0 and middle < rate / 2 and q > 0
+    c = space.cosine(middle / rate)
+    a = space.sine(middle / rate) / (2 * q)
+    filter_of(a, 0, 0 - a, 1 + a, -2 * c, 1 - a)
+}
+
+// One after the other: each number needs the one before. What it keeps is two numbers (the transposed direct form II)
+def filter(many float sound) {
+    expects count(sound) <= 65536
+    clear filtered
+    one = kept_one
+    two = kept_two
+    in order sound as x {
+        y = with_now * x + one
+        one = with_one * x - back_one * y + two
+        two = with_two * x - back_two * y
+        add y to filtered
+    }
+    kept_one = one
+    kept_two = two
+}
+
+// From quiet again, as if nothing came before
+def quiet() {
+    kept_one = 0
+    kept_two = 0
+}
+
+// How much of a wave of this frequency comes through. The filter at e to the -i w, top and bottom, squared. Written with the sine of half of w,
+// so the digits are not lost where cos w is almost 1 (the Audio EQ Cookbook)
+def gain(float often, float rate) -> float {
+    expects rate > 0
+    half = space.sine(often / rate / 2)
+    p = half * half
+    top_sum = with_now + with_one + with_two
+    top = top_sum * top_sum - 4 * (with_now * with_one + 4 * with_now * with_two + with_one * with_two) * p + 16 * with_now * with_two * p * p
+    under_sum = 1 + back_one + back_two
+    under = under_sum * under_sum - 4 * (back_one + 4 * back_two + back_one * back_two) * p + 16 * back_two * p * p
+    return root(numbers.most(top, 0) / under)
 }

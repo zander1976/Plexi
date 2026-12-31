@@ -3,6 +3,7 @@ import ctypes
 import math
 import random
 import shutil
+import statistics
 import subprocess
 import tempfile
 import unittest
@@ -228,6 +229,304 @@ class Adding(unittest.TestCase):
                  "outside gl { def f() }": ["runs C code (gl), which can do anything"]}
         for text, wanted in cases.items():
             self.assertEqual(package.reaches(text), wanted)
+
+
+CHANCE = """use chance
+use stats
+use numbers
+use waves
+memory {
+    xs = room for 1000 float
+    sound = room for 4096 float
+    rows = room for 100000 int
+    heads = int
+    throws = int
+    kept = chance_range
+}
+def put(float x) { add x to xs }
+def again() { clear xs }
+def stream(int seed, int row) -> int { return chance.stream(seed, row) }
+def bell_at(float p) -> float { return chance.bell_at(p) }
+def t_at(float p, float left) -> float { return chance.t_at(p, left) }
+def share(int yes, int n, float sure) { kept = chance.share_between(yes, n, sure) }
+def mean_sure(float sure) { kept = chance.mean_between(xs, sure) }
+def bootstrap(int rounds, int seed) {
+    chance.bootstrap(xs, rounds, seed)
+    kept = chance.again_between(0.95)
+}
+def drawn(int k) -> float { return chance.again.k }
+def drawn_count() -> int { return count(chance.again) }
+def beta(float a, float b, float sure) { kept = chance.beta_between(chance_beta(a, b), sure) }
+def beta_below(float a, float b, float x) -> float { return chance.beta_below(chance_beta(a, b), x) }
+def beta_height(float a, float b, float x) -> float { return chance.beta_height(chance_beta(a, b), x) }
+def beta_after_mean(float a, float b, int yes, int no) -> float { return chance.beta_mean(chance.beta_after(chance_beta(a, b), yes, no)) }
+def bell_after(float m, float s, float noise) -> float {
+    now = chance.bell_after(chance_bell(m, s), xs, noise)
+    return now.mean * 1000 + now.spread
+}
+def bell_after_one(float m, float s, float seen, float noise) -> float {
+    now = chance.bell_after_one(chance_bell(m, s), seen, noise)
+    return now.mean * 1000 + now.spread
+}
+def likely(float p, float seen) -> float {
+    r = 1 - p
+    when seen > 0.5 { r = p }
+    return r
+}
+def log_likely(float p) -> float {
+    r = -1000000.0
+    when p > 0 and p < 1 { r = as_float(heads) * numbers.log(p) + as_float(throws - heads) * numbers.log(1 - p) }
+    return r
+}
+def grid(int yes, int no, int n) {
+    heads = yes
+    throws = yes + no
+    chance.grid(0, 1, n)
+    count k below yes { chance.grid_times(likely, 1) }
+    count k below no { chance.grid_times(likely, 0) }
+    kept = chance.grid_between(0.95)
+}
+def grid_mean() -> float { return chance.grid_mean() }
+def grid_most() -> float { return chance.grid_most() }
+def walk(int keep, int seed) {
+    chance.walk(log_likely, 0.5, 0.15, keep, 1000, seed)
+    kept = chance.walked_between(0.95)
+}
+def walked_mean() -> float { return stats.mean(chance.walked) }
+def taken() -> int { return chance.taken }
+def walks(int walkers, int steps, int seed) { chance.walks(log_likely, 0.5, 0.15, walkers, steps, seed) }
+def ends_mean() -> float { return stats.mean(chance.ends) }
+def low() -> float { return kept.low }
+def high() -> float { return kept.high }
+def darts(int seed, int row) -> int {
+    who = chance.stream(seed, row)
+    n = 0
+    count k below 1000 {
+        x = luck(who, 2 * k)
+        y = luck(who, 2 * k + 1)
+        when x * x + y * y < 1 { n = n + 1 }
+    }
+    return n
+}
+def pi(int many, int seed) {
+    clear rows
+    count i below many { add 0 to rows }
+    each rows as r at i { r = darts(seed, i) }
+    total = 0
+    in order rows as r { total = total + r }
+    heads = total
+}
+def hits() -> int { return heads }
+def put_sound(float x) { add x to sound }
+def clear_sound() { clear sound }
+def low_pass(float rate, float edge, float q) { waves.low_pass(rate, edge, q) }
+def high_pass(float rate, float edge, float q) { waves.high_pass(rate, edge, q) }
+def band_pass(float rate, float edge, float q) { waves.band_pass(rate, edge, q) }
+def filter() { waves.filter(sound) }
+def quiet() { waves.quiet() }
+def filtered(int k) -> float { return waves.filtered.k }
+def gain(float f, float rate) -> float { return waves.gain(f, rate) }
+"""
+
+
+def beta_below(a, b, x, steps=20000):
+    """The area below a beta curve from 0 to x, by Simpson"""
+    log_front = math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b)
+    height = lambda t: math.exp(log_front + (a - 1) * math.log(max(t, 1e-300)) + (b - 1) * math.log(1 - t))
+    h = x / steps
+    return h / 3 * sum(height(i * h) * (1 if i in (0, steps) else 4 if i % 2 else 2) for i in range(steps + 1))
+
+
+def biquad(kind, rate, edge, q, xs):
+    """The Audio EQ Cookbook in doubles"""
+    w = 2 * math.pi * edge / rate
+    c, a = math.cos(w), math.sin(w) / (2 * q)
+    b = {"low": ((1 - c) / 2, 1 - c, (1 - c) / 2), "high": ((1 + c) / 2, -(1 + c), (1 + c) / 2), "band": (a, 0, -a)}[kind]
+    a0, a1, a2 = 1 + a, -2 * c, 1 - a
+    out, x1, x2, y1, y2 = [], 0.0, 0.0, 0.0, 0.0
+    for x in xs:
+        y = (b[0] * x + b[1] * x1 + b[2] * x2 - a1 * y1 - a2 * y2) / a0
+        x1, x2, y1, y2 = x, x1, y, y1
+        out.append(y)
+    at = lambda f: complex(math.cos(2 * math.pi * f / rate), -math.sin(2 * math.pi * f / rate))
+    return out, lambda f: abs((b[0] + b[1] * at(f) + b[2] * at(f) ** 2) / (a0 + a1 * at(f) + a2 * at(f) ** 2))
+
+
+class Chance(unittest.TestCase):
+    """packages/chance: luck with a seed, how sure, Bayes and walks, next to what the books say. And the filters of waves"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        home = Path(cls.folder.name)
+        files = {"main": CHANCE, **{name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("chance", "stats", "numbers", "waves", "space")}}
+        header, source = compile_text(files, "c")
+        (home / "c.h").write_text(header)
+        (home / "c.c").write_text(source)
+        subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-shared", "-fPIC", "-pthread", f"-I{home}", str(home / "c.c"), "-o", str(home / "c.so")], check=True)
+        cls.made = ctypes.CDLL(str(home / "c.so"))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.folder.cleanup()
+
+    def f(self, name, kinds=(), back=ctypes.c_float):
+        one = getattr(self.made, "c_" + name)
+        one.argtypes, one.restype = list(kinds), back
+        return one
+
+    def kept(self):
+        return self.f("low")(), self.f("high")()
+
+    def fill(self, xs):
+        self.made.c_again()
+        put = self.f("put", (ctypes.c_float,), None)
+        for x in xs:
+            put(x)
+
+    def test_streams(self):
+        """Every row of a seed its own who, the same as Murmur's last steps say, and the same seed the same darts"""
+        I = ctypes.c_int32
+        stream = self.f("stream", (I, I), I)
+
+        def murmur(seed, row):
+            x = (seed * 0x9E3779B9 + row) & 0xFFFFFFFF
+            x = ((x ^ (x >> 16)) * 0x85EBCA6B) & 0xFFFFFFFF
+            x = ((x ^ (x >> 13)) * 0xC2B2AE35) & 0xFFFFFFFF
+            x ^= x >> 16
+            return x - (1 << 32) if x >= 1 << 31 else x
+        for seed in (0, 1, 7, -3, 2026):
+            whos = [stream(seed, row) for row in range(20000)]
+            self.assertEqual(len(set(whos)), 20000)
+            self.assertEqual(whos[:50], [murmur(seed, row) for row in range(50)])
+        pi, hits = self.f("pi", (I, I), None), self.f("hits", (), I)
+        pi(100000, 5)
+        first = hits()
+        pi(100000, 5)
+        self.assertEqual(first, hits())
+        pi(100000, 6)
+        self.assertNotEqual(first, hits())
+        share = first / 1e8
+        self.assertLess(abs(share - math.pi / 4), 4 * math.sqrt(share * (1 - share) / 1e8))
+
+    def test_how_sure(self):
+        """z and t where the tables have them, Wilson's interval, and t for a mean"""
+        F = ctypes.c_float
+        bell_at, t_at = self.f("bell_at", (F,)), self.f("t_at", (F, F))
+        for p in (0.000001, 0.001, 0.01, 0.025, 0.1, 0.3, 0.5, 0.7, 0.9, 0.975, 0.99, 0.999):
+            self.assertAlmostEqual(bell_at(p), statistics.NormalDist().inv_cdf(p), delta=3e-5 * (1 + abs(bell_at(p))) / min(1, 20 * min(p, 1 - p)), msg=p)
+        for p, left, right in ((0.975, 1, 12.7062047), (0.975, 4, 2.7764451), (0.975, 10, 2.2281389), (0.975, 30, 2.0422725), (0.995, 5, 4.0321430), (0.05, 7, -1.8945786)):
+            self.assertAlmostEqual(t_at(p, left), right, delta=2e-4 * abs(right))
+        for yes, n in ((0, 10), (3, 10), (10, 10), (150, 200), (785000, 1000000)):
+            self.f("share", (ctypes.c_int, ctypes.c_int, F), None)(yes, n, 0.95)
+            z, p = statistics.NormalDist().inv_cdf(0.975), yes / n
+            middle, half = (p + z * z / (2 * n)) / (1 + z * z / n), z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+            low, high = self.kept()
+            self.assertAlmostEqual(low, max(0, middle - half), delta=2e-5)
+            self.assertAlmostEqual(high, min(1, middle + half), delta=2e-5)
+        luck = random.Random(4)
+        xs = [luck.gauss(10, 3) for _ in range(5)]
+        self.fill(xs)
+        self.f("mean_sure", (F,), None)(0.95)
+        low, high = self.kept()
+        half = 2.7764451 * statistics.stdev(xs) / math.sqrt(5)
+        self.assertAlmostEqual(low, statistics.mean(xs) - half, delta=1e-4)
+        self.assertAlmostEqual(high, statistics.mean(xs) + half, delta=1e-4)
+
+    def test_bootstrap(self):
+        """The means of 4000 rounds lie around the mean, as far as the spread over the root of n says, and the same seed draws the same"""
+        luck = random.Random(5)
+        xs = [luck.expovariate(0.1) for _ in range(40)]
+        self.fill(xs)
+        self.f("bootstrap", (ctypes.c_int, ctypes.c_int), None)(4000, 3)
+        drawn = self.f("drawn", (ctypes.c_int,))
+        means = [drawn(k) for k in range(4000)]
+        self.assertEqual(self.f("drawn_count", (), ctypes.c_int)(), 4000)
+        self.assertAlmostEqual(statistics.mean(means), statistics.mean(xs), delta=0.05 * statistics.mean(xs))
+        self.assertAlmostEqual(statistics.stdev(means), statistics.pstdev(xs) / math.sqrt(40), delta=0.06 * statistics.pstdev(xs) / math.sqrt(40))
+        low, high = self.kept()
+        ordered = sorted(means)
+        self.assertAlmostEqual(low, ordered[99] + (ordered[100] - ordered[99]) * 0.975, delta=1e-4 * high)
+        self.f("bootstrap", (ctypes.c_int, ctypes.c_int), None)(4000, 3)
+        self.assertEqual(means, [drawn(k) for k in range(4000)])
+
+    def test_bayes(self):
+        """A beta, the same on a grid and in a walk. A bell after a bell"""
+        F = ctypes.c_float
+        for a, b in ((1, 1), (3, 9), (15, 9), (40.5, 60)):
+            self.f("beta", (F, F, F), None)(a, b, 0.95)
+            low, high = self.kept()
+            self.assertAlmostEqual(beta_below(a, b, low), 0.025, delta=2e-5)
+            self.assertAlmostEqual(beta_below(a, b, high), 0.975, delta=2e-5)
+            for x in (0.1, 0.35, 0.6):
+                self.assertAlmostEqual(self.f("beta_below", (F, F, F))(a, b, x), beta_below(a, b, x), delta=2e-6)
+                height = math.exp(math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + (a - 1) * math.log(x) + (b - 1) * math.log(1 - x))
+                self.assertAlmostEqual(self.f("beta_height", (F, F, F))(a, b, x), height, delta=1e-5 * (1 + height))
+        self.assertAlmostEqual(self.f("beta_after_mean", (F, F, ctypes.c_int, ctypes.c_int))(1, 1, 7, 3), 8 / 12, places=6)
+        self.f("grid", (ctypes.c_int,) * 3, None)(14, 26, 2001)
+        low, high = self.kept()
+        self.assertAlmostEqual(self.f("grid_mean")(), 15 / 42, delta=2e-5)
+        self.assertAlmostEqual(self.f("grid_most")(), 14 / 40, delta=1e-6)
+        self.assertLess(abs(beta_below(15, 27, low) - 0.025), 0.004)
+        self.assertLess(abs(beta_below(15, 27, high) - 0.975), 0.004)
+        self.f("walk", (ctypes.c_int, ctypes.c_int), None)(400000, 8)
+        self.assertAlmostEqual(self.f("walked_mean")(), 15 / 42, delta=0.003)
+        low, high = self.kept()
+        self.assertLess(abs(beta_below(15, 27, low) - 0.025), 0.005)
+        self.assertLess(abs(beta_below(15, 27, high) - 0.975), 0.005)
+        self.assertTrue(0.2 * 400000 < self.f("taken", (), ctypes.c_int)() < 0.8 * 400000)
+        walks, ends_mean = self.f("walks", (ctypes.c_int,) * 3, None), self.f("ends_mean")
+        walks(20000, 200, 8)
+        self.assertAlmostEqual(ends_mean(), 15 / 42, delta=0.003)
+        walks(500, 50, 9)
+        first = ends_mean()
+        walks(500, 50, 9)
+        self.assertEqual(first, ends_mean())
+        xs = [3.1, 2.7, 3.6, 2.9]
+        self.fill(xs)
+        a, b = 1 / 10 ** 2, len(xs) / 0.5 ** 2
+        both = self.f("bell_after", (F, F, F))(0, 10, 0.5)
+        right = ((sum(xs) / len(xs)) * b / (a + b)) * 1000 + 1 / math.sqrt(a + b)
+        self.assertAlmostEqual(both, right, delta=1e-3 * right)
+        one = self.f("bell_after_one", (F, F, F, F))(2, 1, 4, 1)
+        self.assertAlmostEqual(one, 3 * 1000 + 1 / math.sqrt(2), delta=1e-3)
+
+    def test_filters(self):
+        """A low, high and band pass: what the Audio EQ Cookbook gives in doubles, how much of a wave comes through, and in two pieces as at once"""
+        luck = random.Random(6)
+        xs = [luck.gauss(0, 1) + math.sin(i * 0.05) for i in range(4096)]
+        F = ctypes.c_float
+        self.made.c_clear_sound()
+        put = self.f("put_sound", (F,), None)
+        for x in xs:
+            put(x)
+        filtered = self.f("filtered", (ctypes.c_int,))
+        for kind, edge, q in (("low", 500, 0.7071), ("high", 2000, 0.7071), ("band", 1000, 4), ("low", 60, 2)):
+            self.f(kind + "_pass", (F, F, F), None)(44100, edge, q)
+            self.made.c_filter()
+            right, gain = biquad(kind, 44100, edge, q, xs)
+            biggest = max(map(abs, right))
+            close = 2e-4 if edge > 200 else 1e-3              # a float has too few digits for a bend at 60 of 44100: the six numbers alone are 1 in 2000 off
+            self.assertLess(max(abs(filtered(k) - right[k]) for k in range(4096)), close * biggest, (kind, edge))
+            for f in (20, 100, edge, 3000, 15000):
+                self.assertAlmostEqual(self.f("gain", (F, F))(f, 44100), gain(f), delta=close / 2 * (1 + gain(f)), msg=(kind, edge, f))
+            at_once = [filtered(k) for k in range(4096)]
+            self.made.c_quiet()
+            self.made.c_clear_sound()
+            for x in xs[:1000]:
+                put(x)
+            self.made.c_filter()
+            pieces = [filtered(k) for k in range(1000)]
+            self.made.c_clear_sound()
+            for x in xs[1000:]:
+                put(x)
+            self.made.c_filter()
+            pieces += [filtered(k) for k in range(3096)]
+            self.assertEqual(pieces, at_once)
+            self.made.c_clear_sound()
+            for x in xs:
+                put(x)
+            self.made.c_quiet()
 
 
 if __name__ == "__main__":

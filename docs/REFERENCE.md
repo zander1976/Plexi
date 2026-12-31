@@ -768,6 +768,21 @@ so many times something happens (`times_...`: Poisson). Compared with scipy.
 `packages/judge` says how good a guesser is, as scikit-learn does: `judge.confusion(truth, guess, kinds)` fills `judge.table` (the confusion matrix), and then `judge.right()`, `precision(k)`, `recall(k)`, `f1(k)` and `f1_of_all()`.
 With a score for each, `judge.curves(truth, score)` walks from the surest down: `judge.false_alarms` against `judge.found` is the ROC curve, `judge.area` the area under it, and `judge.found` against `judge.exact`
 the precision-recall curve, with `judge.exact_area` (average precision). It needs no sorting of its own: `in order score as s at i nearest 0 - s` visits the highest first. See `examples/guesses`, where 15 of 100 are yes.
+`packages/chance` is for how sure an answer is. Luck with a seed: `who = chance.stream(seed, i)` gives row i a who of its own, and `luck(who, 0)`, `luck(who, 1)` ... are its numbers.
+So a Monte Carlo is an `each`, every row on its own, on all cores, and the same seed gives the same answer, to the last bit, also on one core and in the slow machines:
+
+    each hits as h at i { h = darts(seed, i) }                  in darts: who = chance.stream(seed, row), and luck(who, k) for each throw
+    sure = chance.share_between(sum_of_hits, tries, 0.95)       where the real share is, 95 times in 100: sure.low and sure.high (Wilson)
+
+`chance.mean_between(heights, 0.95)` is the same for a mean, with t, so few numbers are fine too. `chance.bootstrap(heights, 5000, seed)` draws them again 5000 times, as many each time and some twice,
+all rounds at once: `chance.again` has the means, and `chance.again_between(0.95)` the middle 95 of 100 of them. No curve is needed for that. `chance.bell_at(0.975)` is 1.96 (z) and `chance.t_at(0.975, 4)` is 2.78.
+Bayes: what you thought first and what you saw give what you think now. For a share that is a beta, `chance.beta_after(chance_beta(1, 1), 7, 3)`, with `beta_mean`, `beta_most`, `beta_spread`, `beta_height`,
+`beta_below` and `beta_between(b, 0.95)`. For a number that is measured with a known spread it is a bell: `chance.bell_after(chance_bell(1200, 50), measured, 2)` and `bell_between`. Any other curve goes on a grid:
+`chance.grid(0, 1, 1001)`, then `chance.grid_times(likely, seen)` for each thing seen, where `likely(place, seen)` is a function of yours, and `grid_mean`, `grid_most`, `grid_between`.
+A walk (Metropolis) needs only the log of a curve, up to a factor: `chance.walk(log_height, start, step, 100000, 1000, seed)` keeps 100,000 places after 1,000 to warm up in `chance.walked`
+(`walked_between(0.95)`, and `chance.taken` says how many steps were taken), and `chance.walks(log_height, start, step, 4096, 300, seed)` sends 4096 walkers at once, each with its own luck, to `chance.ends`.
+It was compared with the tables of z and t, with Wilson's formula, and with the area under a beta. See `examples/odds`: pi with 16.7 million darts, a coin in four ways that agree, a bootstrap of twelve waiting times
+next to t, and a table that is measured five times. Keep the name of a program different from its packages: `examples/chance` with `use chance` gives C names that meet.
 `packages/fit` is for one number that follows from up to 40 others (linear regression): slopes, how unsure they are, and how much it all explains. It was compared with exact fractions.
 
 `packages/matrix` is for tables of numbers, as in MATLAB. A table is a row of numbers, line after line. `A * B` is a question for each number of the answer, so all cores share it:
@@ -806,6 +821,10 @@ Up to 300 equations at once (`A \ b`) go in with `matrix.put` and `matrix.wants`
 row, `waves.power.k` how loud it is. `waves.loudest(44100)` is the main frequency, also between two k, `waves.loudest_ones(44100, 3)` the three loudest, and `waves.back()` makes the sound again. A row is 2 to 65,536 long,
 a power of 2, and `waves.slow()` does any length, one question for each frequency. Every round of the trick is an `each` (Stockham's way: each number of the next round looks at two of the one before), so it is
 ordinary Plexi on all cores. A row without a side is done as one half as long, with a side. 65,536 numbers take 0.9 ms on one core, numpy takes 0.26. See `examples/tones`: three notes in noise, found to 0.04 times a second.
+Filters, for sound that comes in pieces: `waves.low_pass(44100, 1000, 0.7071)`, `waves.high_pass(...)` or `waves.band_pass(44100, 659, 8)` (the rate, where, and how sharp: 0.7071 is as flat as it goes,
+more rings at the edge), then `waves.filter(piece)`, and `waves.filtered` has it. The next piece goes on where this one stopped, so pieces of 1024 give exactly what all at once gives; `waves.quiet()` begins again.
+`waves.gain(440, 44100)` says how much of a wave of 440 comes through. They are the biquads of the Audio EQ Cookbook, one number after the other, and compared with it in doubles: with a bend
+far below the rate, like 60 of 44100, a float has too few digits and it is 1 in 1000 off. See `examples/filters`: a low, a high and a band pass each keep one of the three notes.
 
 **Hamilton's way** needs nothing new: write how much energy something has, and the slopes say how it moves. `q' = energy'p(it.q, it.p)` and `p' = 0 - energy'q(it.q, it.p)` in an `each ... for dt`, or a step by leaps
 (half a push, a whole move, half a push), which keeps the energy over a long time. `examples/motion` has a spring, a pendulum and a planet, three lines each. After 1,000 rounds of the planet, steps of 0.1 by tries

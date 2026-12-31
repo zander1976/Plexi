@@ -1,2 +1,2 @@
-about = "Which waves a sound is made of: the Fourier transform, like fft in MATLAB"
+about = "Which waves a sound is made of: the Fourier transform, like fft in MATLAB, and low, high and band pass filters"
 version = "1"

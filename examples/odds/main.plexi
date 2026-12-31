@@ -1,0 +1,200 @@
+// How sure is an answer? Darts for pi, a coin that is not fair, and a mean of few numbers.
+//
+//     ./plexi run examples/odds
+//
+// 1. Pi with darts: throw at a square with a quarter of a circle in it. pi / 4 of them land in the circle. 4096 rows throw 4096 darts each,
+//    16.7 million, all rows at once on all cores. Each row has its own luck from the seed and its number, so the answer is the same every time.
+//    pi.svg: what you think pi is after so many darts, and where it really is, 95 times in 100.
+// 2. A coin that falls heads 3 times in 10. Throw it 40 times. What do we know about it now? Four ways that should agree:
+//    the beta (exact), a grid of 1001 places, a walk (Metropolis) of 200,000 steps, and 4096 short walks at once.
+//    coin.svg: the curves of the first two, and where the walk was.
+// 3. Twelve waiting times, some long. The mean, and how sure: with t, and by drawing them again 5000 times (bootstrap).
+// 4. A table measured five times, each give or take 2 mm. What we thought first, and what we think now.
+
+use chance
+use stats
+use numbers
+use page
+use chart
+
+constant seed = 2026
+constant rows = 4096
+constant darts = 4096
+constant throws = 40
+
+memory {
+    hits    = room for 4096 int              // how many darts of each row are in the circle
+    tries   = room for 13 float              // for pi.svg: after so many darts
+    guesses = room for 13 float
+    lows    = room for 13 float
+    highs   = room for 13 float
+    real    = room for 13 float
+    coin    = room for 40 int                // 1: heads
+    shares  = room for 101 float             // for coin.svg
+    exact   = room for 101 float
+    gridded = room for 101 float
+    middles = room for 50 float
+    walked  = room for 50 float
+    waits   = room for 12 float
+    measured = room for 5 float
+    heads   = int
+}
+
+def in_circle(int row) -> int {
+    who = chance.stream(seed, row)
+    out = 0
+    count k below darts {
+        x = luck(who, 2 * k)
+        y = luck(who, 2 * k + 1)
+        when x * x + y * y < 1 { out = out + 1 }
+    }
+    return out
+}
+
+// How likely is what we saw, if the coin falls heads `share` of the time? seen is 1 for heads
+def likely(float share, float seen) -> float {
+    out = 1 - share
+    when seen > 0.5 { out = share }
+    return out
+}
+
+// The log of the same, for all throws at once: only known up to a factor, which is all a walk needs
+def log_likely(float share) -> float {
+    out = -1000000.0
+    when share > 0 and share < 1 { out = as_float(heads) * numbers.log(share) + as_float(throws - heads) * numbers.log(1 - share) }
+    return out
+}
+
+def range_at(text name, chance_range r, int digits) {
+    page.words(name)
+    page.number(r.low, digits, 44)
+    page.words("  to")
+    page.number(r.high, digits, 56)
+    page.next()
+}
+
+def start() {
+    // 1. Pi
+    count i below rows { add 0 to hits }
+    each hits as h at i { h = in_circle(i) }
+    so_far = 0
+    next_one = 1
+    in order hits as h at i {
+        so_far = so_far + h
+        when i + 1 == next_one {
+            n = (i + 1) * darts
+            sure = chance.share_between(so_far, n, 0.95)
+            add as_float(n) to tries
+            add 4 * as_float(so_far) / as_float(n) to guesses
+            add 4 * sure.low to lows
+            add 4 * sure.high to highs
+            add 3.14159265 to real
+            next_one = next_one * 2
+        }
+    }
+    all = rows * darts
+    sure = chance.share_between(so_far, all, 0.95)
+    page.words("1. pi after 16,777,216 darts")
+    page.number(4 * as_float(so_far) / as_float(all), 5, 44)
+    page.next()
+    page.words("   95 in 100 it is from")
+    page.number(4 * sure.low, 5, 44)
+    page.words("  to")
+    page.number(4 * sure.high, 5, 56)
+    page.next()
+    chart.begin("Pi with darts", "darts", "pi")
+    chart.by_tens(true, false)
+    chart.line("what the darts say", tries, guesses)
+    chart.line("95 in 100 from here", tries, lows)
+    chart.line("up to here", tries, highs)
+    chart.line("pi", tries, real)
+    chart.keep("pi.svg")
+
+    // 2. The coin
+    who = chance.stream(seed, rows)
+    count k below throws {
+        side = 0
+        when luck(who, k) < 0.3 { side = 1 }
+        add side to coin
+        heads = heads + side
+    }
+    page.next()
+    page.words("2. a coin: heads")
+    page.whole(heads, 44)
+    page.words(" of")
+    page.whole(throws, 56)
+    page.next()
+    page.words("                                  the share of heads")
+    page.next()
+    after = chance.beta_after(chance_beta(1, 1), heads, throws - heads)
+    page.words("   beta: most likely")
+    page.number(chance.beta_most(after), 3, 44)
+    page.next()
+    page.words("   on average")
+    page.number(chance.beta_mean(after), 3, 44)
+    page.next()
+    range_at("   95 in 100 from", chance.beta_between(after, 0.95), 3)
+    chance.grid(0, 1, 1001)
+    in order coin as side { chance.grid_times(likely, as_float(side)) }
+    page.words("   a grid: on average")
+    page.number(chance.grid_mean(), 3, 44)
+    page.next()
+    range_at("   95 in 100 from", chance.grid_between(0.95), 3)
+    chance.walk(log_likely, 0.5, 0.15, 200000, 1000, seed)
+    page.words("   a walk: on average")
+    page.number(stats.mean(chance.walked), 3, 44)
+    page.next()
+    range_at("   95 in 100 from", chance.walked_between(0.95), 3)
+    page.words("   steps taken, of 200,000")
+    page.whole(chance.taken, 44)
+    page.next()
+    chance.walks(log_likely, 0.5, 0.15, 4096, 300, seed)
+    page.words("   4096 walks: on average")
+    page.number(stats.mean(chance.ends), 3, 44)
+    page.next()
+    count k below 101 {
+        share = as_float(k) / 100
+        add share to shares
+        add chance.beta_height(after, share) to exact
+        at = k * 10
+        add chance.heights.at * 1000 to gridded            // 1000 places in 1: the share of each place is a thousandth of the height
+    }
+    stats.count_in(chance.walked, 0, 1, 50)
+    count k below 50 {
+        add (as_float(k) + 0.5) / 50 to middles
+        add as_float(stats.counted.k) / as_float(count(chance.walked)) * 50 to walked
+    }
+    chart.begin("A coin, after 40 throws", "the share of heads", "how likely")
+    chart.line("beta", shares, exact)
+    chart.dots("grid", shares, gridded)
+    chart.line("where the walk was", middles, walked)
+    chart.keep("coin.svg")
+
+    // 3. Waiting times: most short, some long. Not like a bell at all
+    count i below 12 { add -10 * numbers.log(1 - luck(chance.stream(seed, rows + 1), i)) to waits }
+    page.next()
+    page.words("3. twelve waits, minutes: mean")
+    page.number(stats.mean(waits), 2, 44)
+    page.next()
+    range_at("   95 in 100, with t", chance.mean_between(waits, 0.95), 2)
+    chance.bootstrap(waits, 5000, seed)
+    range_at("   95 in 100, bootstrap", chance.again_between(0.95), 2)
+
+    // 4. A table, measured
+    count i below 5 { add 1203 + 2 * numbers.bell(chance.stream(seed, rows + 2), i) to measured }
+    first = chance_bell(1200, 50)
+    now = chance.bell_after(first, measured, 2)
+    page.next()
+    page.words("4. a table, mm: first")
+    page.number(first.mean, 1, 44)
+    page.words("  give or take")
+    page.number(first.spread, 2, 66)
+    page.next()
+    page.words("   after 5 measures")
+    page.number(now.mean, 1, 44)
+    page.words("  give or take")
+    page.number(now.spread, 2, 66)
+    page.next()
+    range_at("   95 in 100 from", chance.bell_between(now, 0.95), 1)
+    page.show()
+}

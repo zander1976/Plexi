@@ -580,6 +580,7 @@ def read_step(int f) {
             w = o + 1
             write_op(do_stop, 0, words.w.start + 1, words.w.length - 2, 0, 0, 1)
         }
+        when is_double_step(o) or looks_at_double(o) { stop "run.plexi has no doubles yet: let host/vm.c or C run this" }
         otherwise {
             say("run.plexi does not know the step in line ")
             say_number(vm.text_line)

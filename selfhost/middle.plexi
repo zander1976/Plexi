@@ -306,3 +306,14 @@ def find_bits(int start, int length) {
     }
     when is_minus { nearest.bits = nearest.bits - 2147483647 - 1 }
 }
+
+// A double is two registers, low and high. These steps give one back, so they write two registers
+def is_double_step(int o) -> bool {
+    return is_word(o, "addd") or is_word(o, "subd") or is_word(o, "muld") or is_word(o, "divd") or is_word(o, "negd") or is_word(o, "rootd") or
+        is_word(o, "dfloat") or is_word(o, "dint") or is_word(o, "decimal")
+}
+
+// And these look at one or two of them, and give one register back
+def looks_at_double(int o) -> bool {
+    return is_word(o, "ltd") or is_word(o, "led") or is_word(o, "eqd") or is_word(o, "ned") or is_word(o, "floatd") or is_word(o, "intd")
+}

@@ -702,6 +702,22 @@ def write_number(int o, int a) {
             value(a + 1)
             call_it(imports + 4)
         }
+        when looks_at_double(o) {
+            f64_of(a)
+            when is_word(o, "ltd") or is_word(o, "led") or is_word(o, "eqd") or is_word(o, "ned") { f64_of(a + 2) }
+            when is_word(o, "ltd") { op(99) }
+            when is_word(o, "led") { op(101) }
+            when is_word(o, "eqd") { op(97) }
+            when is_word(o, "ned") { op(98) }
+            when is_word(o, "floatd") {
+                op(182)
+                op(188)
+            }
+            when is_word(o, "intd") {               // 0 if it is not a number, and the nearest int if it is too big: the same as for a float
+                op(252)
+                op(2)
+            }
+        }
         when is_word(o, "div") or is_word(o, "rest") { divide(o, a) }
         when is_word(o, "get") {
             c = column_at(a)
@@ -967,9 +983,86 @@ def write_step(int f, int step) {
             call_it(2)
             op(0)
         }
+        when is_double_step(o) {                    // the high half first, aside, so that what goes in is all read before the first one is written
+            double_of(o, a)
+            op(189)
+            op(66)
+            op(32)
+            op(136)
+            op(167)
+            set_local(there.each_local + 2)
+            double_of(o, a)
+            op(189)
+            op(167)
+            keep_in(0)
+            get_local(there.each_local + 2)
+            keep_in(1)
+        }
         otherwise {
             write_number(o, a)
             keep_in(0)
+        }
+    }
+}
+
+// Two registers, low and high, as an f64: i64.extend_i32_u of both, the high one 32 to the left, or, f64.reinterpret_i64
+def f64_of(int w) {
+    value(w)
+    op(173)
+    value(w + 1)
+    op(173)
+    op(66)
+    op(32)
+    op(134)
+    op(132)
+    op(191)
+}
+
+// The f64 that a step for a double works out
+def double_of(int o, int a) {
+    choose {
+        when is_word(o, "addd") or is_word(o, "subd") or is_word(o, "muld") or is_word(o, "divd") {
+            f64_of(a)
+            f64_of(a + 2)
+            when is_word(o, "addd") { op(160) }
+            when is_word(o, "subd") { op(161) }
+            when is_word(o, "muld") { op(162) }
+            when is_word(o, "divd") { op(163) }
+        }
+        when is_word(o, "negd") {
+            f64_of(a)
+            op(154)
+        }
+        when is_word(o, "rootd") {
+            f64_of(a)
+            op(159)
+        }
+        when is_word(o, "dfloat") {
+            value(a)
+            op(190)
+            op(187)
+        }
+        when is_word(o, "dint") {
+            value(a)
+            op(183)
+        }
+        otherwise {                                 // decimal a b k: (a * 1000000000 + b) / 10 ** k, and 10 ** k is ten times ten, and so on. Up to 10 ** 22 that is exact
+            value(a)
+            op(183)
+            constant_of(1000000000)
+            op(183)
+            op(162)
+            value(a + 1)
+            op(183)
+            op(160)
+            constant_of(1)
+            op(183)
+            count k below number_of_word(a + 2) {
+                constant_of(10)
+                op(183)
+                op(162)
+            }
+            op(163)
         }
     }
 }

@@ -226,7 +226,7 @@ class Comfort(unittest.TestCase):
     def test_every_word_can_be_a_name(self):
         from compiler.c_names import C_WORDS
         from compiler.lexer import ALWAYS, KEYWORDS
-        words = sorted((KEYWORDS - ALWAYS | C_WORDS | {"item", "field", "luck", "root", "wait", "take", "each", "near", "story", "below", "within"}) - {"int", "float", "bool", "true", "false", "return"})
+        words = sorted((KEYWORDS - ALWAYS | C_WORDS | {"item", "field", "luck", "root", "wait", "take", "each", "near", "story", "below", "within"}) - {"int", "float", "double", "bool", "true", "false", "return"})
         for word in words:
             main = f"""layout thing {{ int {word}
                 vec3 spot }}
@@ -3006,6 +3006,87 @@ def update() { tell bank hurt(1) }
                 module = understand(files)
                 made = {name: text if "contract {" in text else written(module, name) + "\n" + text for name, text in files.items()}
                 self.assertEqual(understand(made).contracts, real)
+
+
+class Doubles(unittest.TestCase):
+    """double: a number with twice the digits. Only on the cores, and never mixed with a float without saying so."""
+    CODE = """
+memory {
+    ds = 4 double
+    tenth = double
+}
+def tens() -> double {
+    d = as_double(0)
+    count i below 10 { d = d + 0.1 }
+    return d
+}
+def tens_float() -> float {
+    f = 0.0
+    count i below 10 { f = f + 0.1 }
+    return f
+}
+def put() { tenth = 0.1
+    ds.1 = tenth * 3
+    ds.2 = -ds.1 / 7 + 1 }
+def at(int i) -> double { return ds.i }
+def third() -> float { return as_float(as_double(1) / 3) }
+def big() -> int { return as_int(as_double(3000000000.0) * 2) }
+def side() -> double { return root(as_double(2)) }
+def order(double a, double b) -> int {
+    n = 0
+    when a < b { n = n + 1 }
+    when a <= b { n = n + 10 }
+    when a == b { n = n + 100 }
+    when a != b { n = n + 1000 }
+    when a > b { n = n + 10000 }
+    when a >= b { n = n + 100000 }
+    return n
+}
+"""
+
+    def test_answers(self):
+        result = run(self.CODE, 't_put(); printf("%.17g %.9g %.17g %.17g %.9g %d %.17g %d %d %d", t_tens(), t_tens_float(), t_at(1), t_at(2),'
+                     ' t_third(), t_big(), t_side(), t_order(1, 2), t_order(2, 2), t_order(3, 2));', "item")
+        d, f = 0.0, struct.unpack("<f", struct.pack("<f", 0.0))[0]
+        for _ in range(10):
+            d = d + 0.1
+            f = struct.unpack("<f", struct.pack("<f", f + struct.unpack("<f", struct.pack("<f", 0.1))[0]))[0]
+        wanted = f"{d:.17g} {f:.9g} {0.1 * 3:.17g} {-(0.1 * 3) / 7 + 1:.17g} {struct.unpack('<f', struct.pack('<f', 1 / 3))[0]:.9g} 2147483647 {math.sqrt(2):.17g} 1011 100110 111000"
+        self.assertEqual(result.stdout.strip(), wanted)
+
+    def test_on_the_slow_machine(self):
+        """The machine of the middle language does the same. A double is two words there: low and high"""
+        import vm
+        from compiler import middle, understand
+        machine = vm.Machine(middle.lower(understand(self.CODE)), home="/dev/null")
+        machine.call("put")
+        number = lambda words: struct.unpack("<d", struct.pack("<ii", *words))[0]
+        words = lambda x: struct.unpack("<ii", struct.pack("<d", x))
+        self.assertEqual([number(machine.call(f)) for f in ("tens", "side")], [0.9999999999999999, math.sqrt(2)])
+        self.assertEqual([number(machine.call("at", i)) for i in (1, 2)], [0.1 * 3, -(0.1 * 3) / 7 + 1])
+        self.assertEqual([machine.call("big"), [machine.call("order", *words(a), *words(2)) for a in (1, 2, 3)]], [2147483647, [1011, 100110, 111000]])
+
+    def test_no_silent_mixing(self):
+        for code, wanted in {
+            "def f(float x) -> double { return as_double(1) + x }": "'+' does not work on double and float",
+            "def f(double x) -> float { return x }": "expected float but this is double",
+            "def f(float x) -> double { return x }": "expected double but this is float",
+            "def f() -> double { return sum(ds) }": "sum works on int, float, vec3 or vec4, not double",
+            "memory { d = double(0.5) }": "begins at 0 for now",
+            "def f() -> double { return 12345678901234567.0 * ds.0 }": "more digits than a double can hold exactly",
+            "def f(text t) -> double { return as_double(t) }": "as_double",
+            "def f(double x) -> vec3 { return vec3(x, x, x) }": "expected float but this is double",
+        }.items():
+            with self.subTest(code=code):
+                with self.assertRaises(CompileError) as error:
+                    compile_text(BASE.replace("PACKING", "item") + self.CODE + code, "t")
+                self.assertIn(wanted, str(error.exception))
+
+    def test_not_on_a_gpu(self):
+        from compiler import understand
+        from compiler.report import who_goes
+        source = "memory { ds = 64 double, on gpu\n fs = 64 float, on gpu }\ndef f() { each ds as d { d = d * 2 } }\ndef g() { each fs as d { d = d * 2 } }"
+        self.assertEqual(who_goes(understand(source)), ([("main", 4)], [("main", 3, "works with doubles, and a GPU of Apple has none")]))
 
 
 class Errors(unittest.TestCase):

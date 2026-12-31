@@ -15,6 +15,7 @@ can change without compiling again. And `each ... done` says that all rows happe
 A function never calls itself, so each has registers of its own, for ever. There is no stack.
 """
 import json
+import struct
 import re
 from dataclasses import dataclass, field
 
@@ -30,6 +31,10 @@ STEPS = {
     "lt": ("r", "rr"), "le": ("r", "rr"), "eq": ("r", "rr"), "ne": ("r", "rr"),
     "ltf": ("r", "rr"), "lef": ("r", "rr"), "eqf": ("r", "rr"), "nef": ("r", "rr"),
     "not": ("r", "r"), "and": ("r", "rr"), "or": ("r", "rr"), "choose": ("r", "rrr"),       # choose a b c is b if a, and c if not
+    # a double is two registers: the low 32 bits and the high 32 bits. decimal a b k is (a * 1000000000 + b) / 10 to the power k, as a double
+    "addd": ("rr", "rrrr"), "subd": ("rr", "rrrr"), "muld": ("rr", "rrrr"), "divd": ("rr", "rrrr"), "negd": ("rr", "rr"), "rootd": ("rr", "rr"),
+    "ltd": ("r", "rrrr"), "led": ("r", "rrrr"), "eqd": ("r", "rrrr"), "ned": ("r", "rrrr"),
+    "dfloat": ("rr", "r"), "dint": ("rr", "r"), "floatd": ("r", "rr"), "intd": ("r", "rr"), "decimal": ("rr", "rrr"),
     "luck": ("r", "rr"), "float": ("r", "r"), "int": ("r", "r"), "byte": ("r", "r"),
     "get": ("r", "fr"), "put": ("", "frr"), "spill": ("", "frr"), "count": ("r", "m"), "setcount": ("", "mr"), "check": ("", "mr"),
     "append": ("", "m*"), "addtext": ("", "mrr"), "reset": ("", "m"), "copy": ("", "mm"), "mail": ("", "mm"), "samecount": ("", "mm"),
@@ -131,6 +136,8 @@ class Lowerer:
         """[(path, number type)] of all numbers in a thing like this, in the order of memory."""
         if kind == "text":
             return [("start", "int"), ("count", "int")]
+        if kind == "double":
+            return [("low", "int"), ("high", "int")]
         if kind not in self.module.layouts and kind not in matrix.LAYOUTS:
             return [("", kind)] if kind else []
         fields = self.module.layouts.get(kind) or matrix.LAYOUTS[kind]
@@ -750,7 +757,15 @@ class Lower:
         return out
 
     def of_const(self, node):
+        if node.type == "double":                                   # the 64 bits as two whole numbers
+            low, high = struct.unpack("<ii", struct.pack("<d", float(node.text)))
+            return [str(low), str(high)]
         return [{"true": "1", "false": "0"}.get(node.text, node.text)]
+
+    def two(self, op, *args):
+        out = [self.temp(), self.temp()]
+        self.step(op, list(args), out)
+        return out
 
     def of_local(self, node):
         return list(self.scope[node.name])
@@ -810,6 +825,12 @@ class Lower:
         args, name = [self.value(a) for a in node.args], node.name
         if name in ("luck", "root", "divided", "rest", "as_float", "as_int", "as_byte"):
             return [self.one({"divided": "div", "as_float": "float", "as_int": "int", "as_byte": "byte"}.get(name, name), *[a[0] for a in args])]
+        if name == "as_double":
+            return self.two("dfloat" if node.args[0].type == "float" else "dint", args[0][0])
+        if name in ("double_as_float", "double_as_int"):
+            return [self.one("floatd" if name == "double_as_float" else "intd", *args[0])]
+        if name == "double_root":
+            return self.two("rootd", *args[0])
         if name in ("byte_as_int", "as_bits", "from_bits"):
             return args[0]
         if name == "letters":                                       # a text is where it begins, and how long it is
@@ -879,6 +900,8 @@ class Lower:
             return [self.one("not", value[0])]
         if node.type in matrix.VECTORS:
             return [self.one("mulf", v, "-1.0") for v in value]
+        if node.type == "double":
+            return self.two("negd", *value)
         return [self.one("negf", value[0]) if node.type == "float" else self.one("sub", "0", value[0])]
 
     def add_up(self, products):
@@ -909,6 +932,10 @@ class Lower:
         if a == "text":
             same = self.one("sametext", *left, *right)
             return [self.one("not", same) if node.op == "!=" else same]
+        if a == "double":
+            x, y = (left, right) if node.op not in (">", ">=") else (right, left)
+            op = {"+": "addd", "-": "subd", "*": "muld", "/": "divd", "<": "ltd", ">": "ltd", "<=": "led", ">=": "led", "==": "eqd", "!=": "ned"}[node.op]
+            return self.two(op, *x, *y) if op in ("addd", "subd", "muld", "divd") else [self.one(op, *x, *y)]
         is_float = "float" in (a, b)
         if is_float:
             left, right = (self.fit(v, [("", k)], [("", "float")]) for v, k in ((left, a), (right, b)))

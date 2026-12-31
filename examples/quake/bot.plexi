@@ -540,7 +540,7 @@ def is_got() -> bool {
 def best_of() -> int {
     best = gun.axe
     when gun.can(gun.single) { best = gun.single }
-    when gun.can(gun.double) { best = gun.double }
+    when gun.can(gun.double_barrel) { best = gun.double_barrel }
     when gun.can(gun.nailer) { best = gun.nailer }
     when gun.can(gun.big_nailer) { best = gun.big_nailer }
     when gun.can(gun.lightning) and whom >= 0 and water.deep < water.waist {

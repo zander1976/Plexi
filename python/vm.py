@@ -143,6 +143,9 @@ def words_of(value, kind):
     return short if to_float(short.encode(), None) == value or value != value else f"{value:.9g}"
 
 
+WIDE = ["addd", "subd", "muld", "divd", "negd", "rootd", "ltd", "led", "eqd", "ned", "dfloat", "dint", "floatd", "intd", "decimal"]       # doubles, in this order in vm.c
+
+
 class Wrong(Exception):
     """The program stopped, and this is what it said."""
 
@@ -305,6 +308,10 @@ class Machine:
                     add(op, 0, self.string(args[1]), self.back[f.name] if args[0] == "expects" else 0)
                 elif op in ("stop", "cannot"):
                     add(op, 0, self.string(args[0]))
+                elif op in WIDE:                                    # see OP_wide in vm.c
+                    a = [reg(x) for x in args] + [0] * (4 - len(args))
+                    add("wide", to[0], a[0], a[1], a[2])
+                    add("more", to[1] if len(to) > 1 else 0, a[3], WIDE.index(op))
                 elif op == "outside":
                     for t in to[1:]:
                         add("more", t, reg("0"))

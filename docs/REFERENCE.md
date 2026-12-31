@@ -940,6 +940,28 @@ functions of its own, and what is called is known before the program runs.
   The point is known when the program is built, so nobody has to carry it along. And Plexi knows more: 784 of these times each other always fit in 24 bits, so a float never has to round here. Then whole numbers give the same answer, to the
   last bit, and those can go 16 at once. So `total` is a whole number until `total * 0.3`. With 1,100 of them that is not sure any more, and then it adds floats. The answer is right in both, only the time is not the same. `sum(weights)`, or all of
   them to a function, is not possible yet: ask for one at a time.
+- **Numbers with twice the digits.** A `double` is a float with 53 bits behind the point instead of 24: about 16 digits instead of 7. It is called that because C, Java, C#
+  and WebAssembly (`f64`) call it that too, and the other types are the names of the machine as well. It is for sums that have to stay right for a long time: money, an
+  orbit, a clock that runs for a year. `0.1` that stands next to a double is `0.1` with all its digits, but a `float` or an `int` in a variable is never turned into a double
+  without your word, because then it would look more exact than it is:
+
+  ```plexi
+  memory { orbit = 1000 double }
+
+  def turn(float speed) { orbit.0 = orbit.0 + as_double(speed) * 0.25 }
+
+  def go() -> float {
+      d = as_double(0)
+      count i below 10 { d = d + 0.1 }               // 0.9999999999999999, as a float it would be 1.0000001
+      return as_float(root(d) / 3)
+  }
+  ```
+
+  `as_double(x)` makes one of an int or a float, and `as_float(d)`, `as_int(d)` and `root(d)` take one. `+ - * /` and `< <= == != > >=` work between two doubles.
+  `d + x` with a float `x` is an error, and so is `sum` of doubles. A `vec3` stays three floats. `page.precise(d, 15, 40)` writes one with up to 15 digits behind the
+  dot. A number written down has at most 15 or 16 digits, so that every compiler finds the same closest double, and a double in memory begins at 0. Not yet: tables
+  of doubles, and doubles on a GPU: the GPU of Apple has none, so an `each` over them stays on the cores. In the middle a double is
+  two registers, `low` and `high`, so the slow machine can do it. `selfhost/run.plexi`, the one for a web page, cannot do it yet and says so.
 - **Memory of bits.** `on = 8000 bit` means the same as `on = 8000 bool`, but it takes 1,000 bytes instead of 8,000: 32 of them are in one int. You write what happens to one,
   and Plexi does 32 at once:
 

@@ -22,7 +22,7 @@ layout weapon {
 }
 table weapons of weapon {
     single     = models.holds_single, shells, 1, 0.5, 6, 0.08, 4, 0, 0, 0
-    double     = models.holds_double, shells, 2, 0.7, 14, 0.2, 4, 0, 0, 0
+    double_barrel = models.holds_double, shells, 2, 0.7, 14, 0.2, 4, 0, 0, 0
     nailer     = models.holds_nails, nails, 1, 0.1, 0, 0, 0, 0, nail, 1000
     big_nailer = models.holds_big_nails, nails, 2, 0.1, 0, 0, 0, 0, big_nail, 1000
     thrower    = models.holds_thrower, rockets, 1, 0.6, 0, 0, 0, 0, grenade, 600

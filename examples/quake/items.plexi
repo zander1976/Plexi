@@ -24,7 +24,7 @@ table goods of good {
     green_armor  = models.armor_1, 0, 100, 0, 0, 0, 0, false
     yellow_armor = models.armor_2, 0, 150, 0, 0, 0, 0, false
     red_armor    = models.armor_3, 0, 200, 0, 0, 0, 0, false
-    double_gun   = models.lies_double, 0, 0, gun.shells, 5, gun.double, 0, false
+    double_gun   = models.lies_double, 0, 0, gun.shells, 5, gun.double_barrel, 0, false
     nail_gun     = models.lies_nails, 0, 0, gun.nails, 30, gun.nailer, 0, false
     big_nail_gun = models.lies_big_nails, 0, 0, gun.nails, 30, gun.big_nailer, 0, false
     thrower      = models.lies_thrower, 0, 0, gun.rockets, 5, gun.thrower, 0, false

@@ -12,7 +12,7 @@
 #include <string.h>
 
 #define OPS(X) X(halt) X(mov) X(add) X(sub) X(mul) X(div) X(rest) X(both) X(either) X(differ) X(shift) X(addf) X(subf) X(mulf) X(divf) X(negf) X(root) X(lt) X(le) X(eq) X(ne) \
-    X(ltf) X(lef) X(eqf) X(nef) X(not) X(and) X(or) X(choose) X(luck) X(float) X(int) X(byte) X(get) X(put) X(spill) X(count) X(setcount) X(check) \
+    X(ltf) X(lef) X(eqf) X(nef) X(not) X(and) X(or) X(choose) X(luck) X(float) X(int) X(byte) X(wide) X(get) X(put) X(spill) X(count) X(setcount) X(check) \
     X(append) X(reset) X(copy) X(mail) X(samecount) X(sametext) X(words) X(part) X(go) X(if) X(unless) X(call) X(ret) X(each) X(done) \
     X(core) X(search) X(touching) X(begin) X(give) X(sort) X(turn) X(inside) X(stop) X(tell) X(broken) X(outside) X(cannot) X(piece) X(load) X(save) X(addtext) X(more)
 enum {
@@ -386,6 +386,12 @@ static uint32_t luck(uint32_t a, uint32_t b)
     return bits_of((float)(x >> 8) * 0x1p-24f);
 }
 
+/* A double is two registers. wide does all that can be done with them: the next step holds the fourth number, where the high half of the answer goes,
+ * and which of these it is. They are in the same order as WIDE in vm.py */
+enum { W_add, W_sub, W_mul, W_div, W_neg, W_root, W_lt, W_le, W_eq, W_ne, W_float, W_int, W_tofloat, W_toint, W_decimal };
+static double joined(uint32_t low, uint32_t high) { uint64_t all = (uint64_t)high << 32 | low; double x; memcpy(&x, &all, 8); return x; }
+static int32_t whole_of_double(double x) { return x >= 2147483648.0 ? INT32_MAX : x <= -2147483648.0 ? INT32_MIN : x == x ? (int32_t)x : 0; }
+static const double tens[23] = {1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
 static int32_t whole(float x) { return x >= 2147483648.0f ? INT32_MAX : x <= -2147483648.0f ? INT32_MIN : x == x ? (int32_t)x : 0; }
 
 static int by_number(const void *a, const void *b)
@@ -600,11 +606,11 @@ static const uint8_t looks_at[] = {
     [OP_mov] = A, [OP_more] = A, [OP_add] = A | B, [OP_sub] = A | B, [OP_mul] = A | B, [OP_div] = A | B, [OP_rest] = A | B, [OP_both] = A | B, [OP_either] = A | B, [OP_differ] = A | B, [OP_shift] = A | B, [OP_addf] = A | B, [OP_subf] = A | B,
     [OP_mulf] = A | B, [OP_divf] = A | B, [OP_negf] = A, [OP_root] = A, [OP_lt] = A | B, [OP_le] = A | B, [OP_eq] = A | B, [OP_ne] = A | B, [OP_ltf] = A | B,
     [OP_lef] = A | B, [OP_eqf] = A | B, [OP_nef] = A | B, [OP_not] = A, [OP_and] = A | B, [OP_or] = A | B, [OP_choose] = A | B | C, [OP_luck] = A | B,
-    [OP_float] = A, [OP_int] = A, [OP_byte] = A, [OP_get] = B, [OP_put] = B | C, [OP_spill] = B | C, [OP_check] = B, [OP_if] = A, [OP_unless] = A, [OP_cannot] = 0};
+    [OP_float] = A, [OP_int] = A, [OP_byte] = A, [OP_wide] = A | B | C, [OP_get] = B, [OP_put] = B | C, [OP_spill] = B | C, [OP_check] = B, [OP_if] = A, [OP_unless] = A, [OP_cannot] = 0};
 static const uint8_t takes[] = {                        /* turns until the answer is there */
     [OP_add] = 1, [OP_sub] = 1, [OP_mul] = 3, [OP_div] = 8, [OP_rest] = 8, [OP_both] = 1, [OP_either] = 1, [OP_differ] = 1, [OP_shift] = 1, [OP_addf] = 3, [OP_subf] = 3, [OP_mulf] = 4, [OP_divf] = 8, [OP_root] = 10,
     [OP_lt] = 1, [OP_le] = 1, [OP_eq] = 1, [OP_ne] = 1, [OP_ltf] = 2, [OP_lef] = 2, [OP_eqf] = 2, [OP_nef] = 2, [OP_not] = 1, [OP_and] = 1, [OP_or] = 1,
-    [OP_choose] = 1, [OP_luck] = 10, [OP_float] = 3, [OP_int] = 3, [OP_byte] = 1, [OP_cannot] = 0};
+    [OP_choose] = 1, [OP_luck] = 10, [OP_float] = 3, [OP_int] = 3, [OP_byte] = 1, [OP_wide] = 4, [OP_cannot] = 0};
 
 static void passes(machine *m, const step *it, int32_t core, int32_t copy)
 {
@@ -787,6 +793,43 @@ int32_t vm_run(machine *m, int64_t most)
         case OP_float: SETF((float)I(a));
         case OP_int: SET(whole(F(a)));
         case OP_byte: SET(I(a) < 0 ? 0 : I(a) > 255 ? 255 : I(a));
+        case OP_wide: {
+            const step *more = &m->steps[m->at + 1];
+            double x = joined(R(a), R(b)), y = joined(R(c), r[more->a]), out = 0;
+            uint32_t small = 0;
+            bool is_wide = true;
+            switch (more->b) {
+            case W_add: out = x + y; break;
+            case W_sub: out = x - y; break;
+            case W_mul: out = x * y; break;
+            case W_div: out = x / y; break;
+            case W_neg: out = -x; break;
+            case W_root: out = sqrt(x); break;
+            case W_lt: small = x < y; is_wide = false; break;
+            case W_le: small = x <= y; is_wide = false; break;
+            case W_eq: small = x == y; is_wide = false; break;
+            case W_ne: small = x != y; is_wide = false; break;
+            case W_float: out = (double)as_f(R(a)); break;
+            case W_int: out = (double)(int32_t)R(a); break;
+            case W_tofloat: small = bits_of((float)x); is_wide = false; break;
+            case W_toint: small = (uint32_t)whole_of_double(x); is_wide = false; break;
+            case W_decimal: {
+                int32_t k = (int32_t)R(c);
+                out = ((double)(int32_t)R(a) * 1e9 + (double)(int32_t)R(b)) / tens[k < 0 ? 0 : k > 22 ? 22 : k];
+                break;
+            }
+            }
+            if (is_wide) {
+                uint64_t all;
+                memcpy(&all, &out, 8);
+                r[it->d] = (uint32_t)all;
+                r[more->d] = (uint32_t)(all >> 32);
+            } else {
+                r[it->d] = small;
+            }
+            m->at += 2;
+            break;
+        }
         case OP_get:
             watched(m, it->a, I(b), false, it->line);
             SET(load(m, it->a, I(b)));

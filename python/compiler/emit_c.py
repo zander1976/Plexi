@@ -9,7 +9,7 @@ from .errors import CompileError
 from .surely import Surely
 from .report import notes_for_names, notes_for_near, notes_for_touching, size_of
 
-C_TYPES = {"int": "int32_t", "float": "float", "bool": "bool", "byte": "uint8_t", None: "void"}
+C_TYPES = {"int": "int32_t", "float": "float", "double": "double", "bool": "bool", "byte": "uint8_t", None: "void"}
 
 SUPPORT = """
 #pragma GCC diagnostic ignored "-Wtautological-compare"       /* a function that got the same memory twice compares it with itself */
@@ -70,6 +70,13 @@ MAYBE static inline int32_t bit_(int32_t which) { return which < 0 ? 0 : shifted
 MAYBE static inline uint8_t as_byte_(int32_t x) { return x < 0 ? 0 : x > 255 ? 255 : (uint8_t)x; }     /* the nearest there is */
 
 /* Without what is behind the dot. The nearest there is if it does not fit, and 0 if it is not a number. */
+MAYBE static inline double as_double_(double x) { return x; }
+MAYBE static inline float double_as_float_(double x) { return (float)x; }
+MAYBE static inline double double_root_(double x) { return __builtin_sqrt(x); }
+MAYBE static inline int32_t double_as_int_(double x)
+{
+    return x >= 2147483648.0 ? INT32_MAX : x <= -2147483648.0 ? INT32_MIN : x == x ? (int32_t)x : 0;
+}
 MAYBE static inline int32_t as_int_(float x)
 {
     return x >= 2147483648.0f ? INT32_MAX : x <= -2147483648.0f ? INT32_MIN : x == x ? (int32_t)x : 0;
@@ -356,7 +363,7 @@ class Emitter:
     def telling(self):
         """Everything as one line of numbers. read.py makes words of it."""
         out = ["extern FILE *tells_;", "extern int32_t tells_step_;", ""]
-        marks = {"int": "%d", "bool": "%d", "byte": "%d", "float": "%.7g"}
+        marks = {"int": "%d", "bool": "%d", "byte": "%d", "float": "%.7g", "double": "%.16g"}
         for kind in dict.fromkeys(g.type for g in self.module.groups.values()):
             flat = self.every_number(kind)
             words = "\\t".join(marks[k] for _, k in flat)

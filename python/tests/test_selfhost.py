@@ -131,6 +131,32 @@ def start() {
 """
 
 
+DOUBLES = """memory { out = room for 9000 byte
+    ds = 8 double }
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def third(double d) -> double { return d / 3 }
+def start() {
+    d = as_double(0)
+    count i below 10 { d = d + 0.1 }
+    number(as_int((d - 1) * 1000000000 * 1000000000))
+    ds.3 = -third(d) + root(as_double(2))
+    each ds as x at i { x = x + as_double(i) * 0.25 - 0.000000001 }
+    count i below 8 {
+        number(as_int(ds.i * 1000000000))
+        number(as_bits(as_float(ds.i)))
+    }
+    when d < 1 { number(1) }
+    when d >= 1.0 { number(2) }
+    when d == 1 { number(3) }
+    when d != 1 { number(4) }
+    number(as_int(as_double(3000000000.0)))
+    number(as_int(as_double(-1.5)))
+    number(as_int(as_double(as_float(7)) * 3))
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+
 LAST = """layout place { int x
     int y }
 memory { waiting = room for 500 place, packed by field
@@ -1239,12 +1265,12 @@ class SelfHost(unittest.TestCase):
                 if not said:                                        # and both slow machines count the same
                     self.assertEqual(totals(report), [machine.summary()[n] for n in ("steps", "reads", "writes")])
 
-    def everywhere(self, source):
+    def everywhere(self, source, ways=("Python", "vm.c", "C", "all cores", "wasm", "run.plexi")):
         """What a program saves in out: compiled by Python, and by plexi in plexi as C on one core and on all, as WebAssembly and in both slow machines."""
         text, to_c, to_wasm = self.made(source), selfhost.c_writer(self.b), selfhost.wasm_writer(self.b)
         self.assertTrue(text.startswith("middle"), text)
         found = {}
-        for way in ("Python", "vm.c", "C", "all cores", "wasm", "run.plexi"):
+        for way in ways:
             with tempfile.TemporaryDirectory() as folder:
                 folder, said = Path(folder), ""
                 if way in ("Python", "vm.c"):
@@ -1262,6 +1288,15 @@ class SelfHost(unittest.TestCase):
                 found[way] = (folder / "out").read_bytes()
         self.assertEqual(len(set(found.values())), 1, found)
         return found["C"]
+
+    def test_doubles(self):
+        """Numbers with twice the digits: the same to the last bit everywhere. run.plexi has none yet, and says so"""
+        out = self.everywhere(DOUBLES, ("Python", "vm.c", "C", "all cores", "wasm"))
+        self.assertEqual(int.from_bytes(out[:4], "little", signed=True), -111)
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "p.wasm").write_bytes(selfhost.as_wasm(selfhost.wasm_writer(self.b), self.made(selfhost.part("run"))))
+            (Path(folder) / "run.middle").write_text(self.made(DOUBLES))
+            self.assertIn("run.plexi has no doubles yet", selfhost.run_wasm(Path(folder) / "p.wasm", folder))
 
     def test_file_layouts(self):
         """The same bytes in and out, whoever compiles it"""

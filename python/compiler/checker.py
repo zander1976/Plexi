@@ -6,8 +6,8 @@ from . import many, matrix, meaning, says, story, tree
 from .errors import CompileError
 from .lexer import ALWAYS, LIKE_CALLS, Word, dotted, place_of, words_of
 
-NUMBERS = ("int", "float")
-BASIC = ("int", "float", "bool", "byte", "text")
+NUMBERS = ("int", "float", "double")
+BASIC = ("int", "float", "double", "bool", "byte", "text")
 BYTES = {"newline": 10, "tab": 9, "carriage_return": 13, "quote": 34}     # hard to type inside quotes
 EVERYTHING = "everything"
 BIT_WORDS = ("has", "with", "without")
@@ -18,14 +18,15 @@ BASICS = {"luck": (["int", "int"], "float"), "root": (["float"], "float"), "as_f
           "as_bits": (["float"], "int"), "from_bits": (["int"], "float"),
           "bit": (["int"], "int"), "shifted": (["int", "int"], "int"),
           "both_bits": (["int", "int"], "int"), "different_bits": (["int", "int"], "int")}        # the same 32 bits, looked at in another way
-TYPES = {"int", "float", "bool", "byte", "text", *matrix.LAYOUTS}
+TYPES = {"int", "float", "double", "bool", "byte", "text", *matrix.LAYOUTS}
 VALUES = {"true", "false"} | set(BYTES)
 C_WORDS = set("""auto break case char const continue default do double else enum extern for goto if
 inline long register restrict short signed sizeof static struct switch typedef union unsigned void
 volatile while main
 """.split())
 TURNS = {"update", "start", "listen", "stepped", "draw"}      # of these, a file has only one
-CALLED = set(BASICS) | LIKE_CALLS          # what is written like a call, so no function or layout can have that name
+WIDE = {"as_double"}              # a number with twice the digits, from an int or a float
+CALLED = set(BASICS) | WIDE | LIKE_CALLS          # what is written like a call, so no function or layout can have that name
 
 
 @dataclass
@@ -35,6 +36,15 @@ class Note:
     of: object          # which one: the full name, (layout, field), or for what is in a function the Word where it begins
     kind: str           # its type
     is_made: bool       # this is where it is made
+
+
+def exact_double(text, line):
+    """0.1 as a double, written as 0.1. Its digits without the point have to be below 2 ** 53, so that
+    (digits) / 10 ** (how many after the point) is the double that is closest, in every compiler and on every machine."""
+    whole, _, after = text.lstrip("-").partition(".")
+    if int(whole + after) >= 2 ** 53 or len(after) > 22:
+        raise CompileError(line, f"{text} has more digits than a double can hold exactly: at most 15 or 16")
+    return text if after else text + ".0"
 
 
 class Checker:
@@ -303,7 +313,7 @@ class Checker:
             wanted = [p.type for p in self.sources[one].params]
             if wanted == [a.type for a in args]:
                 return one
-            if len(wanted) == len(args) and all(a.type == w or w == "float" and a.type == "int" and isinstance(a, meaning.Const)
+            if len(wanted) == len(args) and all(a.type == w or w in ("float", "double") and a.type == "int" and isinstance(a, meaning.Const) or w == "double" and a.type == "float" and isinstance(a, meaning.Const)
                                                 for a, w in zip(args, wanted)):
                 fits.append(one)
         if len(fits) == 1:
@@ -389,7 +399,7 @@ class Checker:
     def zero(self, kind):
         if kind in self.layouts:
             return meaning.Make(kind, [self.zero(f.type) for f in self.layouts[kind]], None)
-        return meaning.Const("0.0" if kind == "float" else "0", kind)
+        return meaning.Const("0.0" if kind in ("float", "double") else "0", kind)
 
     def finish_stories(self):
         """The variables of a story begin as 0, but which there are is only known now."""
@@ -537,6 +547,8 @@ class Checker:
                 return
             if isinstance(start, tree.Unary) and start.op == "-":
                 start, sign = start.value, "-"
+            if group.type == "double":
+                raise CompileError(group.line, "a double in memory begins at 0 for now, so give it its number in a function")
             if not isinstance(start, tree.Number) or group.type not in NUMBERS:
                 raise CompileError(group.line, "a starting value must be a plain number, or true for a bool")
             self.starts[name] = self.fit(self.number(tree.Number(sign + start.text, start.is_float, start.line)),
@@ -745,6 +757,8 @@ class Checker:
             return value
         if wanted == "float" and isinstance(value, meaning.Const) and value.type == "int":
             return meaning.Const(value.text + ".0", "float")
+        if wanted == "double" and isinstance(value, meaning.Const) and value.type in ("int", "float"):
+            return meaning.Const(exact_double(value.text, line), "double")         # 0.1 written in the source is 0.1 with all its digits
         if wanted == "byte":
             as_byte = byte_from(value)
             if as_byte is not None:
@@ -1580,7 +1594,7 @@ class FunctionChecker:
         value = self.expression(node.value)
         if value.group is None:
             raise CompileError(node.line, "sum needs many values but this is one")
-        if value.type not in NUMBERS + matrix.VECTORS:
+        if value.type not in NUMBERS + matrix.VECTORS or value.type == "double":
             raise CompileError(node.line, f"sum works on int, float, vec3 or vec4, not {value.type}")
         # Adding up what touches an item gives one value for each item.
         is_list = value.group.startswith(TOUCHING)
@@ -1618,6 +1632,10 @@ class FunctionChecker:
             right = self.as_float(right)
         if right.type == "float":
             left = self.as_float(left)
+        if left.type == "double":
+            right = self.as_double(right, node.line)
+        if right.type == "double":
+            left = self.as_double(left, node.line)
         if left.type in matrix.VECTORS and node.op in "*/":
             right = self.as_float(right)
         if right.type in matrix.VECTORS and node.op == "*":
@@ -1649,11 +1667,26 @@ class FunctionChecker:
         made = meaning.Basic(node.op, both, "int", group)
         return meaning.Basic("as_byte", [made], "byte", group) if left.type == "byte" else made
 
+    def wide(self, node, args, group):
+        """as_double(x): the same number, with room for twice the digits. From a float that adds nothing, but from then on nothing is lost"""
+        if len(args) != 1 or args[0].type not in ("int", "float"):
+            raise CompileError(node.line, "as_double wants one int or one float")
+        if isinstance(args[0], meaning.Const):
+            return self.as_double(args[0], node.line)
+        return meaning.Basic("as_double", args, "double", group)
+
     def divided(self, name, args, line):
         """For ints: divided rounds down, and rest is what is left then."""
         if isinstance(args[1], meaning.Const) and int(args[1].text) == 0:
             raise CompileError(line, "nothing can be divided by 0")
         return meaning.Basic(name, args, "int", self.shared_group(args, line), line)
+
+    @staticmethod
+    def as_double(value, line=0):
+        """A number written in the source next to a double is one too, with all its digits"""
+        if isinstance(value, meaning.Const) and value.type in ("int", "float"):
+            return meaning.Const(exact_double(value.text, line), "double")
+        return value
 
     @staticmethod
     def as_float(value):
@@ -1674,7 +1707,7 @@ class FunctionChecker:
         if op in "+-":
             return left if left == right and left in NUMBERS + matrix.VECTORS else None
         if op == "/":
-            return left if left in ("float",) + matrix.VECTORS and right == "float" else None
+            return left if left in ("float",) + matrix.VECTORS and right == "float" or left == right == "double" else None
         return left if left == right and left in NUMBERS else matrix.times(left, right)
 
     def shared_group(self, values, line):
@@ -1732,6 +1765,11 @@ class FunctionChecker:
             return meaning.Make(node.name, self.fit_all(node, args, wanted), group)
         if node.name == "as_int" and len(args) == 1 and args[0].type == "byte":
             return meaning.Basic("byte_as_int", args, "int", group)
+        if node.name in WIDE:
+            return self.wide(node, args, group)
+        if node.name in BASICS and args and args[0].type == "double" and node.name in ("as_float", "as_int", "root"):
+            name, kind = {"as_float": ("double_as_float", "float"), "as_int": ("double_as_int", "int"), "root": ("double_root", "double")}[node.name]
+            return meaning.Basic(name, args, kind, group)
         if node.name in BASICS:
             wanted, kind = BASICS[node.name]
             if node.name == "rest":

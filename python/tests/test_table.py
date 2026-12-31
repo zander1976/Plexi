@@ -84,6 +84,26 @@ class Table(unittest.TestCase):
                 self.assertNotIn("-0.00", [line.strip()])
         self.assertEqual([int(line) for line in said.split("\n")[len(cases):-1]], [0, -7, 10, -10, 99, 2147483647, -2147483648])
 
+    def test_doubles_on_a_page(self):
+        """page.precise: a double with up to 15 digits behind the dot"""
+        luck = random.Random(5)
+        written = lambda x: (lambda t: t + "0" if t.endswith(".") else t)(f"{x:.10f}".rstrip("0"))
+        cases = [(0.0, 0), (-0.0000001, 3), (0.1, 15), (2.5, 0), (-1234.5678, 2), (3e9, 1)] + [(round(luck.uniform(-3000, 3000), luck.randrange(10)), luck.randrange(13)) for _ in range(60)]
+        text = "use page\ndef start() {\n" + "".join(f"page.precise(as_double({written(x)}), {digits}, 24)\n page.next()\n" for x, digits in cases)
+        text += "page.precise(as_double(0.1) + 0.2, 15, 24)\n page.next()\n f = 0.1\n f = f + 0.2\n page.precise(as_double(f), 15, 24)\n page.next()\n page.show()\n}\n"
+        said, wrong = run(text.replace("as_double(-", "-as_double("))
+        self.assertEqual(wrong, "")
+        lines = said.split("\n")
+        for (x, digits), line in zip(cases, lines):
+            self.assertEqual(len(line), 24, line)
+            if x > 1e9:
+                self.assertEqual(line.strip(), "too big")
+            else:
+                self.assertLessEqual(abs(float(line) - x), 0.5 / 10 ** digits + abs(x) * 1e-15, (x, digits, line))
+                self.assertEqual(len(line.strip().partition(".")[2]), digits)
+                self.assertNotIn("-0.000", [line.strip()])
+        self.assertEqual([line.strip() for line in lines[len(cases):len(cases) + 2]], ["0.300000000000000", "0.300000011920929"])
+
     def test_charts(self):
         """What is in the picture has to be what was in the numbers: where each dot is, how long each bar is, and no letter that breaks the file."""
         xs, ys = [0.5, -3, 7.25, 1e6 / 3e5], [2, 900, -40.5, 13]

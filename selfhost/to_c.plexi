@@ -864,6 +864,17 @@ def write_step() {
             say_word(0)
             say(";")
         }
+        when e == 2 and is_double_step(o) {         // a double: two registers from one int64_t
+            say("{ const int64_t w$ = do_")
+            say_word(o)
+            say("(")
+            say_values(a, false)
+            say("); ")
+            say_value(0)
+            say(" = (int32_t)w$; ")
+            say_value(1)
+            say(" = (int32_t)(w$ >> 32); }")
+        }
         otherwise {
             say_value(0)
             say(" = do_")

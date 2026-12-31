@@ -69,6 +69,47 @@ def number(float x, int digits, int column) {
         }
     }
 }
+// A double, with up to 15 digits behind the dot: 0.1 + 0.2 is 0.300000000000000, and as a float it would be 0.300000011920929.
+// Digit by digit: ten times what is left, and the whole part of that
+def precise(double x, int digits, int column) {
+    is_minus = x < 0
+    when is_minus { x = -x }
+    half = as_double(0.5)
+    count k below digits { half = half / 10 }
+    x = x + half
+    choose {
+        when x != x { ends_at("?", column) }
+        when x >= 2000000000 { ends_at("too big", column) }
+        otherwise {
+            front = as_int(x)
+            behind = x - as_double(front)
+            shows = front > 0                       // -0.000 has no minus
+            left = behind
+            count k below digits {
+                left = left * 10
+                digit = as_int(left)
+                when digit > 9 { digit = 9 }
+                left = left - as_double(digit)
+                shows = shows or digit > 0
+            }
+            is_minus = is_minus and shows
+            long = long_of(front)
+            when digits > 0 { long = long + 1 + digits }
+            when is_minus { long = long + 1 }
+            to(column - long)
+            when is_minus { add "-" to letters }
+            digits_of(front, long_of(front))
+            when digits > 0 { add "." to letters }
+            count k below digits {
+                behind = behind * 10
+                digit = as_int(behind)
+                when digit > 9 { digit = 9 }
+                behind = behind - as_double(digit)
+                add as_byte(48 + digit) to letters
+            }
+        }
+    }
+}
 def whole(int n, int column) {
     long = long_of(n)
     when n < 0 { long = long + 1 }

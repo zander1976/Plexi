@@ -149,6 +149,43 @@ of the last kind, `and` becomes one instruction for 32 bits, `when` becomes a ma
 - *What is still slower than by hand:* counting for 32 columns at once, and turning bytes into bits. The table above is from before, packed by hand. With `bit` the last two rows are 29 and 87 ms on one core, 2.5 and 8 on all, and 0.9 and 1.2 on the GPU.
 - *Before us:* bit slicing is old, from Biham's DES in 1997, and ispc gives every number a kind like this (uniform and varying) for the lanes of a processor. Here the lanes are bits, and nobody writes the kinds down.
 
+## Learning quicker, because of what the language knows
+*30 December 2026, one Mac (M4 Max), `examples/five`, floats of 32 bits, while learning.* Ben asked if the language can give new ways to learn and to answer quicker. Not a new kind of network: the same one, but quicker, because the compiler knows
+things that a library does not. Plexi has no pointers, the size of all memory is known, the rows of an `each` do not look at each other, and the compiler writes the way back itself (24l). So here are seven ideas, and one of them is tried.
+
+1. **Sums in eight lanes, in an order that the language says.** A sum of floats has to go one after the other now, or the answer is different on another computer. If Plexi says *what* the order is, eight lanes and then the lanes together, it is the same
+   everywhere and still quick. PyTorch can be quick or the same on the GPU and the cores, not both. Tried, see below. (21k)
+2. **Learning with whole numbers forwards.** The weights that the cells see (`used`) are already a second copy. As `bits 8/1` the sums are whole numbers, because the compiler can prove that they fit (25b), and answering is 20 times quicker on a core.
+   Others do this to make a small network later, and then learning gets slower. Here it would get quicker. Test: `five` learns with it, and knows about as many digits.
+3. **Eight rows of an `each` at once.** Rows do not look at each other, the language says so, so the compiler may do eight of them in one vector. Every row still adds in its own order, so this changes no bit at all. It helps where idea 1 does not: the slope
+   of a weight is a sum through memory with big steps. (21n)
+4. **The step of a weight right after its slope.** `better` is the same for every weight and looks at no other. The compiler writes the slope (24l), so it can do the step in the same loop, and `matters` is never written to memory and read again. (21p)
+5. **No work where the slope is surely 0.** A cell that bends like `when x < 0 { x = 0 }` has a slope of 0 there, and the compiler knows that from the source. Then the whole row of blame behind that cell is 0, and about half of the cells are like that.
+   Test: `five`, the time of `blame()`.
+6. **The compiler picks the bits for answering.** It knows what a pixel can be (a byte / 255), and after learning it knows how big the weights are. So it could pick `bits 8/1` itself, check that the answers are the same on the 10,000, and keep floats if not.
+7. **The same weights everywhere, as a test.** With 1 and 2 learning gives the same bits on one core, all cores and the GPU (WebAssembly not tried). So a step on the GPU can be checked on a core, and a mistake in a GPU is found by comparing, not by guessing.
+
+**Idea 1, tried by hand.** In `examples/five/net.plexi` the six big sums were written with eight totals (four for the sum over the 100 digits of a step), that are added at the end as (0+1)+(2+3) and so on. That is what the compiler would write.
+
+| ms for a step of 100 digits | answer, one core | blame, one core | a round of 60,000, one core | all cores | GPU |
+|---|---|---|---|---|---|
+| one after the other | 13.8 | 14.6 | 15.6 s | 1.7 s | 1.7 s |
+| eight lanes, by hand | 6.2 | 8.9 | 9.3 s | 1.2 s | 1.0 s |
+
+| after learning | right of 10,000 |
+|---|---|
+| 1 round, one after the other | 9683, the same on one core, all cores and the GPU |
+| 1 round, eight lanes | 9675, the same on one core, all cores and the GPU |
+| 10 rounds, one after the other (22 s on all cores) | 9829 |
+| 10 rounds, eight lanes (12 s) | 9841 |
+
+- So a step is 1.6 times quicker on one core, and it learns as well. The answers are other ones, because the order is another one, but again the same everywhere.
+- *By hand is not the end.* In C (`bench/lanes.c`) the first sum takes 8.7 ms in order, 4.5 with eight lanes, and 1.35 with eight lanes as NEON vectors. The last two give the same bits. So the compiler can get 6 times as quick as now, where Plexi by hand
+  got 2: every index still has a check of its own for overflow, and the C compiler does not see that the eight are next to each other.
+- *What it costs:* a sum of fewer than eight numbers, or a total that is used inside the loop, stays one after the other. Nothing is fused (x * y + z rounds twice), on all machines, as before.
+- *Before us:* ReproBLAS and Intel's CNR mode give the same sums with a fixed order too, as a library or a setting. That a *language* says the order of its sums, so that nobody can get it wrong, we did not find. We did not look for a paper yet.
+- *The computer was not quiet,* so the times are rough. One run each.
+
 ## A shadow is light that is missing
 *`examples/quake/glow.plexi`.* The walls of Quake have their light from a program that ran for minutes in 1996, so nobody who walks by has a shadow. We do not throw that light away, and we do not light the level again. For everybody who is close it
 is known which three lamps shine on them most. A dot on a wall with somebody between itself and such a lamp loses the light of *that lamp*, worked out with the same formula as in 1996. Everything else stays as it was made.
@@ -189,6 +226,13 @@ cores never shows. The same source gives the same game on this Mac and in WebAss
 *Before us:* games have worked with an old and a new state for long, and Bloom and synchronous languages like Esterel did it
 for programs.
 *Not tested:* other processors, and a real phone or car.
+
+## A double is two ints in the middle
+Our language in the middle has only registers of 32 bits. A `double` is not a new kind of register there: it is a layout of two ints, `low` and `high`, like a vec3 is
+three floats. So memory, copying, functions and both compilers already knew what to do with it, and only the steps that compute need to know: `addd`, `ltd`,
+`decimal`. The compiler in Plexi has no doubles itself, so it cannot work out the bits of `0.1`. It writes `decimal 0 1 1`, which means 1 / 10, and the machine does that
+division. That is exact as long as the digits are below 2 ** 53, so both compilers allow only those: then every machine gets the same bits.
+*Before us:* soft floats, and the i64 pairs of early WebAssembly and of JavaScript engines for 32-bit machines.
 
 ## What a program can reach is in its source
 There is no way out but `load`, `save` and `outside`, so `python/package.py look` can say "this can not reach anything".

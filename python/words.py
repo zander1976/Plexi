@@ -83,6 +83,7 @@ KINDS = {
     "bits": "In memory, `weights = 784 bits 8/2`: numbers of 8 bits, and 2 of them stand before the point. From -2 to 1.984, in steps of 1/64. It is a float that is rounded when you write it down.",
     "int": "A whole number, 4 bytes: from -2,147,483,648 to 2,147,483,647.",
     "float": "A number with a fraction, 4 bytes. About 7 digits are right.",
+    "double": "A number with a fraction, 8 bytes. About 16 digits are right. It stays on the cores.",
     "bool": "`true` or `false`.",
     "byte": "A number from 0 to 255. One letter, for example.",
     "text": "Letters in quotes. Only known before the program runs, or as a `part` of bytes in memory.",
@@ -102,7 +103,8 @@ KINDS = {
 BUILT_IN = {
     "luck": ("luck(int who, int when) -> float", "From 0 up to 1. The same question always has the same answer, so any core can ask, and a game can be played again exactly."),
     "root": ("root(float x) -> float", "The square root."),
-    "as_float": ("as_float(int n) -> float", "The same number, as a float."),
+    "as_float": ("as_float(int n) -> float", "The same number, as a float. Of a double it is the nearest float."),
+    "as_double": ("as_double(float x) -> double", "The same number, with room for twice the digits. Of an int too."),
     "as_int": ("as_int(float x) -> int", "A float without its fraction, or the number of a byte."),
     "rest": ("rest(int a, int b) -> int", "What is left after dividing: `rest(7, 2)` is 1."),
     "as_byte": ("as_byte(int n) -> byte", "The number as a byte, or the nearest there is."),

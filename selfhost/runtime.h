@@ -35,6 +35,33 @@ static inline int32_t do_root(int32_t a) { return bits(sqrtf(F(a))); }
 static inline int32_t do_not(int32_t a) { return !a; }
 static inline int32_t do_choose(int32_t a, int32_t b, int32_t c) { return a ? b : c; }
 static inline int32_t do_float(int32_t a) { return bits((float)a); }
+/* A double is two registers: low and high. What gives a double back gives both in one int64_t */
+static inline double D(int32_t low, int32_t high) { uint64_t all = (uint64_t)(uint32_t)high << 32 | (uint32_t)low; double x; memcpy(&x, &all, 8); return x; }
+static inline int64_t W(double x) { int64_t all; memcpy(&all, &x, 8); return all; }
+static inline int64_t do_addd(int32_t a, int32_t b, int32_t c, int32_t d) { return W(D(a, b) + D(c, d)); }
+static inline int64_t do_subd(int32_t a, int32_t b, int32_t c, int32_t d) { return W(D(a, b) - D(c, d)); }
+static inline int64_t do_muld(int32_t a, int32_t b, int32_t c, int32_t d) { return W(D(a, b) * D(c, d)); }
+static inline int64_t do_divd(int32_t a, int32_t b, int32_t c, int32_t d) { return W(D(a, b) / D(c, d)); }
+static inline int64_t do_negd(int32_t a, int32_t b) { return W(-D(a, b)); }
+static inline int64_t do_rootd(int32_t a, int32_t b) { return W(sqrt(D(a, b))); }
+static inline int32_t do_ltd(int32_t a, int32_t b, int32_t c, int32_t d) { return D(a, b) < D(c, d); }
+static inline int32_t do_led(int32_t a, int32_t b, int32_t c, int32_t d) { return D(a, b) <= D(c, d); }
+static inline int32_t do_eqd(int32_t a, int32_t b, int32_t c, int32_t d) { return D(a, b) == D(c, d); }
+static inline int32_t do_ned(int32_t a, int32_t b, int32_t c, int32_t d) { return D(a, b) != D(c, d); }
+static inline int64_t do_dfloat(int32_t a) { return W((double)F(a)); }
+static inline int64_t do_dint(int32_t a) { return W((double)a); }
+static inline int32_t do_floatd(int32_t a, int32_t b) { return bits((float)D(a, b)); }
+static inline int32_t do_intd(int32_t a, int32_t b)
+{
+    double x = D(a, b);
+    return x >= 2147483648.0 ? INT32_MAX : x <= -2147483648.0 ? INT32_MIN : x == x ? (int32_t)x : 0;
+}
+/* 0.1 written down: (1 * 1000000000 + 0) / 10 ** 1. Below 2 ** 53 all of it is exact, so it is the closest double */
+static inline int64_t do_decimal(int32_t a, int32_t b, int32_t k)
+{
+    static const double tens[23] = {1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
+    return W(((double)a * 1e9 + (double)b) / tens[k < 0 ? 0 : k > 22 ? 22 : k]);
+}
 static inline int32_t do_byte(int32_t a) { return a < 0 ? 0 : a > 255 ? 255 : a; }
 
 static inline int32_t do_int(int32_t a)

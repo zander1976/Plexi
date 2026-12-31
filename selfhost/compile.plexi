@@ -15,6 +15,7 @@ constant type_text  = 5
 constant type_vec3  = 10        // the first layouts, and everybody has them
 constant type_vec4  = 11
 constant type_mat4  = 12
+constant type_double = 13       // a number with twice the digits: two ints, low and high, that only the steps for doubles look at
 constant first_shape = 10
 
 // How a function runs
@@ -637,7 +638,7 @@ def takes_memory_at(int t, int first) -> bool {
 def is_given_name(int t) -> bool {
     return (is_token(t, "count") or is_token(t, "sum") or is_token(t, "part") or is_token(t, "root") or is_token(t, "luck") or is_token(t, "rest") or
             is_token(t, "bit") or is_token(t, "as_int") or is_token(t, "as_float") or is_token(t, "as_byte") or is_token(t, "as_bits") or is_token(t, "from_bits") or
-            is_token(t, "shifted") or is_token(t, "both_bits") or is_token(t, "different_bits"))
+            is_token(t, "shifted") or is_token(t, "both_bits") or is_token(t, "different_bits") or is_token(t, "as_double"))
 }
 
 // From a { to just behind its }
@@ -883,6 +884,7 @@ def given_here() -> int {
     when is_here("shifted") { found = 10 }
     when is_here("both_bits") { found = 11 }
     when is_here("different_bits") { found = 12 }
+    when is_here("as_double") { found = 13 }
     return found
 }
 
@@ -1000,6 +1002,8 @@ def fit(int v, int wanted) {
         values.v = value(in_steps, my.steps + 1, 0, 0, 0, type_float)
         my.steps = my.steps + 1
     }
+    when wanted == type_double and values.v.form == in_source and (values.v.type == type_int or values.v.type == type_float) { fit_double(v) }
+    when wanted == type_double and values.v.form == as_number and values.v.type == type_int { double_in_place(v, "dint") }
     when values.v.form == as_words and wanted == type_text {
         begin_step(2)
         say("words ")
@@ -1009,6 +1013,51 @@ def fit(int v, int wanted) {
         my.steps = my.steps + 2
     }
     when values.v.type != wanted { wrong("this is another type than what is wanted here") }
+}
+
+// 0.1 written down, as a double: decimal 0 1 1 is (0 * 1000000000 + 1) / 10 ** 1. Its digits have to be below 2 ** 53, so that this is the closest double.
+def fit_double(int v) {
+    high = 0
+    low = 0
+    after = 0
+    is_after = false
+    too_many = false
+    count j below values.v.n2 {
+        i = values.v.n1 + j
+        letter = source.i
+        choose {
+            when letter == "." { is_after = true }
+            otherwise {
+                when is_after { after = after + 1 }
+                when high > 100000000 { too_many = true }
+                high = high * 10 + low / 100000000
+                low = rest(low, 100000000) * 10 + as_int(letter) - 48
+            }
+        }
+    }
+    when too_many or high > 9007199 or high == 9007199 and low >= 254740992 or after > 22 { wrong("this has more digits than a double can hold exactly: at most 15 or 16") }
+    is_minus = values.v.n3 == 1
+    begin_step(2)
+    say("decimal ")
+    say_number(high)
+    say(" ")
+    say_number(low)
+    say(" ")
+    say_number(after)
+    end_row()
+    values.v = value(in_steps, my.steps + 1, 0, 0, 0, type_double)
+    my.steps = my.steps + 2
+    when is_minus { double_in_place(v, "negd") }
+}
+
+// Value v, wherever it is, becomes the double that this step makes of it
+def double_in_place(int v, text op) {
+    begin_step(2)
+    say(op)
+    say_all(v)
+    end_row()
+    values.v = value(in_steps, my.steps + 1, 0, 0, 0, type_double)
+    my.steps = my.steps + 2
 }
 
 // The two last values go in, one comes out. swapped: b op a
@@ -1032,6 +1081,36 @@ def two_to_one(text op, int type, bool swapped) {
     }
     my.values = my.values - 2
     end_step(1, type)
+}
+
+// A double is two registers, so the steps for it look at both. swapped: b op a
+def two_doubles(text op, int outs, int type, bool swapped) {
+    a = my.values - 2
+    b = my.values - 1
+    begin_step(outs)
+    say(op)
+    choose {
+        when swapped {
+            say_all(b)
+            say_all(a)
+        }
+        otherwise {
+            say_all(a)
+            say_all(b)
+        }
+    }
+    my.values = a
+    end_step(outs, type)
+}
+
+// The last one goes in, with all its registers, and outs come out
+def wide_step(text op, int ins, int outs, int type) {
+    v = my.values - 1
+    begin_step(outs)
+    say(op)
+    say_all(v)
+    my.values = v
+    end_step(outs, type)
 }
 
 def one_to_one(text op, int type) {
@@ -1223,6 +1302,8 @@ def do_plain_sign(int sign) {
     when values.b.form == as_words { fit(b, values.a.type) }
     when values.a.type == type_float and values.b.type == type_int { fit(b, type_float) }
     when values.b.type == type_float and values.a.type == type_int { fit(a, type_float) }
+    when values.a.type == type_double and (values.b.form == in_source or values.b.form == as_number) { fit(b, type_double) }        // 0.1 next to a double is one too
+    when values.b.type == type_double and (values.a.form == in_source or values.a.form == as_number) { fit(a, type_double) }
     when values.a.type == type_byte and values.b.type == type_int and fits_byte(b) { fit(b, type_byte) }
     when values.b.type == type_byte and values.a.type == type_int and fits_byte(a) { fit(a, type_byte) }
     type = values.a.type
@@ -1251,6 +1332,18 @@ def do_plain_sign(int sign) {
             when sign == 8 { two_to_one("lef", type_bool, true) }
             when sign == 9 { two_to_one("eqf", type_bool, false) }
             when sign == 10 { two_to_one("nef", type_bool, false) }
+        }
+        when type == type_double {
+            when sign == 1 { two_doubles("addd", 2, type, false) }
+            when sign == 2 { two_doubles("subd", 2, type, false) }
+            when sign == 3 { two_doubles("muld", 2, type, false) }
+            when sign == 4 { two_doubles("divd", 2, type, false) }
+            when sign == 5 { two_doubles("ltd", 1, type_bool, false) }
+            when sign == 6 { two_doubles("led", 1, type_bool, false) }
+            when sign == 7 { two_doubles("ltd", 1, type_bool, true) }
+            when sign == 8 { two_doubles("led", 1, type_bool, true) }
+            when sign == 9 { two_doubles("eqd", 1, type_bool, false) }
+            when sign == 10 { two_doubles("ned", 1, type_bool, false) }
         }
         when type == type_int or sign >= 5 and type < type_text {
             when sign == 1 { two_to_one("add", type, false) }
@@ -1422,6 +1515,7 @@ def finish_value() {
             }
             when values.v.form == in_source { values.v.n3 = 1 - values.v.n3 }
             when values.v.type == type_float { one_to_one("negf", type_float) }
+            when values.v.type == type_double { wide_step("negd", 1, 2, type_double) }
             when is_vector(v) {
                 type = values.v.type
                 first = my.steps + 1
@@ -1839,7 +1933,7 @@ def is_empty_one() -> bool {
     t = my.at
     start = tokens.t.start
     length = tokens.t.length
-    return can_be_name() and type_here() >= first_shape and (not is_next(".") or is_token(my.at + 3, "(")) and local_at(start, length) < 0 and group_at(start, length) < 0 and
+    return can_be_name() and type_here() >= first_shape and type_here() != type_double and (not is_next(".") or is_token(my.at + 3, "(")) and local_at(start, length) < 0 and group_at(start, length) < 0 and
            constant_at(start, length) < 0 and not is_field_of_item(start, length)
 }
 
@@ -1947,6 +2041,7 @@ def take_value() {
             }
             t = my.at
             made = type_here()
+            when made == type_double { made = type_none }               // as_double(x) makes one
             called = function_in(file, tokens.t.start, tokens.t.length)
             when called >= 0 and file != my.file { note_reach(file, t) }
             given = given_here()
@@ -2050,6 +2145,17 @@ def do_given(int given) {
     v = my.values - 1
     type = values.v.type
     choose {
+        when type == type_double and given == 3 { wide_step("rootd", 1, 2, type_double) }
+        when type == type_double and given == 4 { wide_step("floatd", 1, 1, type_float) }
+        when type == type_double and given == 5 { wide_step("intd", 1, 1, type_int) }
+        when given == 13 {                      // as_double(x): the same number, with room for twice the digits
+            choose {
+                when values.v.form == in_source { fit(v, type_double) }
+                when type == type_int { wide_step("dint", 1, 2, type_double) }
+                when type == type_float { wide_step("dfloat", 1, 2, type_double) }
+                otherwise { wrong("as_double wants one int or one float") }
+            }
+        }
         when given == 9 {                       // below 0 there is none, and a shift of 0 stays 0
             fit(v, type_int)
             begin_step(1)
@@ -2260,7 +2366,7 @@ def close_paren() {
         when kind == wait_paren { when many != 1 { wrong("one value goes in here") } }
         when kind == wait_given {
             choose {
-                when (a <= 2 or a >= 10) and many != 2 or a > 2 and a < 10 and many != 1 { wrong("this function wants another number of values") }
+                when (a <= 2 or a >= 10 and a <= 12) and many != 2 or (a > 2 and a < 10 or a == 13) and many != 1 { wrong("this function wants another number of values") }
                 otherwise { do_given(a) }
             }
         }
@@ -4359,7 +4465,7 @@ def begin_each() {
         when groups.g.is_single { wrong("each is for many, and here is only one") }
         when named {
             new_local(tokens.item.start, tokens.item.length, type)
-            when type <= type_mat4 { open_local() }                 // each chains as c { c = -1 }
+            when type <= type_double { open_local() }               // each chains as c { c = -1 }
         }
         my.each_group = g
         my.each_locals = my.locals
@@ -5653,6 +5759,15 @@ def make_vec3() {
     add_column("back.x")
     add_column("place.x")
     add shape(begin, 4, first, 8, 7, 16, true, -1) to shapes
+    first = count(fields)
+    first_number = count(numbers)
+    start = count(source)
+    add "doublelowhigh" to source
+    add named_type(start + 6, 3, type_int) to fields
+    add named_type(start + 9, 4, type_int) to fields
+    add named_type(start + 6, 3, type_int) to numbers
+    add named_type(start + 9, 4, type_int) to numbers
+    add shape(start, 6, first, 2, first_number, 2, true, -1) to shapes
 }
 
 // right is a vec3, and right_w is the fourth number, that only a lens needs
@@ -5738,6 +5853,7 @@ def read_group() {
     begins = -1
     begin_word = my.at + 1
     when is_here("(") and type == type_bool and not is_token(begin_word, "true") and not is_token(begin_word, "false") { wrong("a bool begins with true or false") }
+    when is_here("(") and type == type_double { wrong("a double in memory begins at 0 for now, so give it its number in a function") }
     begins_true = false
     minus = false
     when is_here("(") {
@@ -5856,7 +5972,10 @@ def read_table(bool only_names) {
     type = type_here()
     choose {
         when only_names { when type == type_none or type > type_mat4 { type = type_mat4 + 1 } }        // the layout can come later
-        otherwise { when type == type_none or type == type_text { wrong("nobody knows this type") } }
+        otherwise {
+            when type == type_none or type == type_text { wrong("nobody knows this type") }
+            when type == type_double { wrong("a table of doubles is not built yet here") }
+        }
     }
     forward()
     by_field = false

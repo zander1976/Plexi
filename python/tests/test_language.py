@@ -554,6 +554,61 @@ def refuses(test, cases, before=""):
         test.assertIn(message, str(caught.exception))
 
 
+class FitsBetter(unittest.TestCase):
+    """Small things that were in the way: a size from constants, a whole item at once in each, choose without otherwise, as_int of a bool"""
+    CODE = """
+layout pair { int a
+    float b }
+constant most = 9
+constant games = 4
+memory {
+    cells = most * games int
+    grid = most by games + 1 float
+    kept = room for most - 2 float
+    pairs = games pair
+    fresh = pair
+}
+def fill() {
+    fresh = pair(9, 2.5)
+    each pairs as p at i { p = pair(i, as_float(i) * 0.5) }
+    each pairs as p at i where i > 1 { p = fresh }
+    add 1.5 to kept
+}
+def sizes() -> int { return count(cells) * 10000 + count(grid) * 100 + count(kept) }
+def pair_a(int i) -> int { return pairs.i.a }
+def pair_b(int i) -> float { return pairs.i.b }
+def sign(int x) -> int {
+    s = 0
+    choose {
+        when x > 0 { s = 1 }
+        when x < 0 { s = -1 }
+    }
+    return s
+}
+def ones(int x) -> int { return as_int(x > 2) + as_int(true) * 10 + as_int(x == 0) * 100 }
+"""
+
+    def test_answers(self):
+        for packing in ("item", "field"):
+            with self.subTest(packing=packing):
+                result = run(self.CODE, 't_fill(); printf("%d %d %d %d %d %g %g %d %d %d %d %d %d", t_sizes(), t_pair_a(0), t_pair_a(1), t_pair_a(2), t_pair_a(3), '
+                                        't_pair_b(1), t_pair_b(3), t_sign(5), t_sign(-2), t_sign(0), t_ones(3), t_ones(0), t_ones(1));', packing)
+                self.assertEqual(result.stderr, "")
+                self.assertEqual(result.stdout.split(), "364501 0 1 9 9 0.5 2.5 1 -1 0 11 110 10".split())
+
+    def test_a_size_from_another_file(self):
+        header, source = compile_text({"main": "memory {\n    pics = room for model.size * 3 float\n    n = int\n}\ndef start() { n = model.size }\n",
+                                       "model": "constant size = 12\nmemory {\n    x = size int\n}\ndef go() { x.0 = 1 }\n"}, "t")
+        self.assertIn("36", header + source)
+
+    def test_what_is_wrong(self):
+        refuses(self, {"memory {\n    a = nope int\n}\n": "there is no constant nope",
+                       "constant f = 1.5\nmemory {\n    a = f int\n}\n": "a count is a whole number, and f is not",
+                       "constant m = 3\nmemory {\n    a = 2 - m - 5 int\n}\n": "a count cannot be below 0",
+                       "layout pair { int a\n float b }\nmemory {\n ps = 4 pair\n}\ndef f() { each ps as p { p.a = 1 } }": "without 'p'",
+                       "def f() { choose { otherwise { } } }": "needs at least one 'when'"})
+
+
 class Answers(unittest.TestCase):
     def check(self, code, main, wanted):
         for packing in ("item", "field"):
@@ -3226,7 +3281,7 @@ def grid_sum() -> int { return long_sum(grid) }
                        "def f() { each xs as x at i, j { x = 1 } }": "'xs' has one number in a row, so say one after at"},
                 "memory {\n xs = 10 int\n grid = 3 by 4 int\n}\n")
         refuses(self, {"memory { g = room for 3 by 4 int }": "a room grows, so it has only one count",
-                       "memory { g = 3 by four int }": "after 'by' comes how many there are"})
+                       "memory { g = 3 by four int }": "there is no constant four"})
 
 
 class Doubles(unittest.TestCase):
@@ -3454,7 +3509,7 @@ class Errors(unittest.TestCase):
         "def f() { repeat until 1 { } }": "expected bool",
         "def f() { repeat value.0 == 1 { } }": "expected 'until'",
         "def f() { load letters from \"x\" }": "say what happens",
-        "def f() { choose { when value.0 == 1 { } } }": "then an 'otherwise'",
+        "def f() { choose { otherwise { value.0 = 1 } } }": "needs at least one 'when'",
         "def f() { in order few as x { remove few where health == 0 } }": "cannot grow or shrink",
         "def g() { add things.0 to few } \n def f() { in order few as x { g() } }": "cannot grow or shrink",
         "def f() { in order value as x { x = 1 } }": "cannot be changed",

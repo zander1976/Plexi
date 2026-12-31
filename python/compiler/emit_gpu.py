@@ -55,6 +55,7 @@ static inline float as_float_(int32_t x) { return (float)x; }
 static inline int32_t as_bits_(float x) { return as_type<int32_t>(x); }
 static inline float from_bits_(int32_t bits) { return as_type<float>(bits); }
 static inline int32_t byte_as_int_(uint8_t x) { return x; }
+static inline int32_t bool_as_int_(bool x) { return x ? 1 : 0; }
 static inline bool has_(int32_t a, int32_t b) { return (a & b) == b; }
 static inline int32_t with_(int32_t a, int32_t b) { return a | b; }
 static inline int32_t without_(int32_t a, int32_t b) { return a & ~b; }

@@ -1137,9 +1137,22 @@ class FunctionChecker:
     def block(self, statements):
         """A variable first set inside { } is gone after the }."""
         before = dict(self.locals)
-        checked = [self.statement(s) for s in statements]
+        checked = [self.statement(one) for s in statements for one in self.whole_item(s)]
         self.locals = before
         return checked
+
+    def whole_item(self, node):
+        """In each things as it: it = pair(1, 2.5), or it = other, is all its fields at once. That is a variable, and then field after field"""
+        if not (isinstance(node, tree.Assign) and self.mine and node.target.parts == [self.mine] and node.where is None and node.names is None):
+            return [node]
+        kind = self.locals.get(self.mine)
+        fields = self.module.layouts.get(kind)
+        if not fields or kind in BASIC + ("vec3", "vec4", "mat4"):     # those are all of it already, see assign
+            return [node]
+        self.note_local(node.target.parts[0])               # for an editor it is still the item
+        whole = f"{self.mine}_whole_"
+        return [tree.Assign(tree.Path([whole], node.line), node.value, None, node.line),
+                *[tree.Assign(tree.Path([f.name], node.line), tree.Path([whole, f.name], node.line), None, node.line) for f in fields]]
 
     def group_named(self, name, line):
         """Return (full name, group)."""
@@ -1333,6 +1346,7 @@ class FunctionChecker:
         others = self.along(node, name, group)
         if node.place:
             self.new_local(node.place, "int", node.line, "number")
+        asked, place_names = (node.where, list(node.places)) if node.places else (None, [])    # at y, x: in the where they are written out, so an editor hears of them below
         if node.places:
             node = self.many_places(node, group)
         self.fixed = set(self.locals)           # everything from outside is shared by all of them
@@ -1342,6 +1356,10 @@ class FunctionChecker:
         self.result.resizes = set()
         where = None if node.where is None else self.one(node.where, "bool", node.line)
         body = self.block(node.body)
+        for path in find_all(asked, tree.Path) if asked is not None else []:
+            if path.parts and path.parts[0] in place_names and self.module.notes is not None:
+                what, begin = self.births.get(path.parts[0], ("number", path.parts[0]))
+                self.module.note(path.parts[0], what, begin, "int")
         self.result.resizes |= resized
         self.mine = None
         self.locals, self.fixed = before, fixed
@@ -1844,6 +1862,8 @@ class FunctionChecker:
             return meaning.Make(node.name, self.fit_all(node, args, wanted), group)
         if node.name == "as_int" and len(args) == 1 and args[0].type == "byte":
             return meaning.Basic("byte_as_int", args, "int", group)
+        if node.name == "as_int" and len(args) == 1 and args[0].type == "bool":       # as_int(true) is 1
+            return meaning.Basic("bool_as_int", args, "int", group)
         if node.name in WIDE:
             return self.wide(node, args, group)
         if node.name in BASICS and args and args[0].type == "double" and node.name in ("as_float", "as_int", "root"):

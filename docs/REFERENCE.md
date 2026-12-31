@@ -318,6 +318,8 @@ All of them do this at once, on as many cores as help. Inside, a bare name is a 
 - An item can only change its own fields. That is why no locks are needed.
 - Your own fields are like variables: after `state = open`, `me.state` is `open` too. So ask how it was *before* you change it. Only the others stay how they were.
 - What has no fields needs a name: `each dots as dot at i { dot = color_of(i) }`.
+- All fields at once: `each pairs as p { p = pair(1, 2.5) }`, or `p = fresh`. That is field after field underneath, so it is the same packed by
+  field and on the GPU. One field is still `a = 1`, not `p.a = 1`.
 - It can send messages and `add` new items. They arrive in the order of the items, whatever the cores did.
 - To reach another item of its own group, it can `tell` its own file. That arrives in the next turn. A crazy orc in
   `examples/keg` hits others that way.
@@ -1133,6 +1135,9 @@ functions of its own, and what is called is known before the program runs.
   ```
 
   `room for` grows, so it has only one count. A function that takes `many float` gets the long row.
+- **A count can come from constants:** `cells = most * games cell`, `grid = most by games + 1 float`, `kept = room for longest - 2 float`, and from another
+  file: `pics = room for model.size float`. Whole numbers and int constants with `*`, `+` and `-`, and `*` goes first. A name is the file's own constant,
+  or else the only one there is. It is worked out while compiling, so what runs is the same as `cells = 36 int`.
 - If a field and a variable share a name, it is an error.
 
 - `room for 100 token` starts empty. `add token(...) to tokens` fills it. If it is full, the program stops.
@@ -1232,13 +1237,13 @@ functions of its own, and what is called is known before the program runs.
   one for which that number is smallest, or the first one without `nearest`.
 - `luck(who, when)` is a number from 0 up to 1. The same question has the same answer, always. So use numbers that
   are different each time you want new luck. `root(x)`, `as_float(n)` and `as_int(x)` exist too.
-- `as_int(letter)` is the number of a byte, and `as_byte(n)` makes one, or the nearest there is.
+- `as_int(letter)` is the number of a byte, and `as_byte(n)` makes one, or the nearest there is. `as_int(true)` is 1 and `as_int(false)` is 0.
 - `as_bits(x)` gives the 32 bits of a float as an int, and `from_bits(n)` makes a float of them again.
 - A file name can come from memory: `load level from part(path, 0, count(path))`.
 - `true` and `false` are bools. A bool can be a field or in memory, like `is_open = bool(true)`.
 - `7 / 2` is 3. Dividing ints rounds down, also below 0, so `-1 / 8` is -1. `rest(7, 2)` is what is left, 1. Dividing by 0
   stops the program with the line, and `python/prove.py` can show that it never happens.
-- `choose` runs the first `when` that is true, and needs an `otherwise`. A single `when` can stand alone.
+- `choose` runs the first `when` that is true. An `otherwise` at the end runs when none is; without one, nothing happens then. A single `when` can stand alone.
 - `repeat until question { }` asks before every round. Nothing stops it if the answer is never yes. To count, use `count`.
 - `take last of waiting as here { } otherwise { }` takes the last one off a room: in the `{ }` it has a name, and there is one less. If it was empty, the
   `otherwise` runs, if there is one. With `repeat until count(waiting) == 0` this does what other languages do with a function that calls itself: what still has to

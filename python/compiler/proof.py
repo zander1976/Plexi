@@ -719,6 +719,8 @@ class Follower:
             return z3.If(values[1] < 0, z3.LShR(values[0], -values[1]), values[0] << values[1])
         if node.name == "bit":
             return z3.If(values[0] < 0, z3.BitVecVal(0, 32), z3.BitVecVal(1, 32) << values[0])
+        if node.name == "bool_as_int":
+            return z3.If(values[0], z3.BitVecVal(1, 32), z3.BitVecVal(0, 32)) if z3.is_bool(values[0]) else values[0]
         if node.name == "byte_as_int":
             return z3.ZeroExt(32 - values[0].size(), values[0])
         if node.name == "as_byte":

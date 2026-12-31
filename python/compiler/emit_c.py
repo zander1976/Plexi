@@ -66,6 +66,7 @@ MAYBE static inline float as_float_(int32_t x) { return (float)x; }
 MAYBE static inline int32_t as_bits_(float x) { int32_t bits; memcpy(&bits, &x, sizeof bits); return bits; }
 MAYBE static inline float from_bits_(int32_t bits) { float x; memcpy(&x, &bits, sizeof x); return x; }
 MAYBE static inline int32_t byte_as_int_(uint8_t x) { return x; }
+MAYBE static inline int32_t bool_as_int_(bool x) { return x ? 1 : 0; }
 MAYBE static inline bool has_(int32_t a, int32_t b) { return (a & b) == b; }
 MAYBE static inline int32_t with_(int32_t a, int32_t b) { return a | b; }
 MAYBE static inline int32_t without_(int32_t a, int32_t b) { return a & ~b; }

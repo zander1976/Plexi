@@ -10,6 +10,7 @@ from .emit_c import emit, outside_header
 from .errors import CompileError
 from .in_files import spell_out
 from .lexer import lex
+from .sizes import sizes_from_constants
 from .parser import parse
 from .picks import pick
 from .points import count_whole
@@ -76,6 +77,7 @@ def understand(source, slow=None):
                 raise
 
     in_all(lambda name: words.update({name: lex(files[name])}))
+    words = sizes_from_constants(words)
     plain = None
     if has_bits(words):                 # a bit means the same as a bool. So look at it like that first, and a mistake is about what was written
         picked = pick(words, [])

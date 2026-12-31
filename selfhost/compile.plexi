@@ -288,6 +288,7 @@ layout progress_here {
     int version                     // -1, or the function that has to be written now
     int touch                       // of selfhost/touching.plexi: the function that was asked for
     bool is_bare                    // what was just read is a field of the row that this is about
+    int size                        // what read_size found
     int each_locals                 // how many names there were when the each began
     bool has_trial                  // everything is read twice
     bool is_for_outside             // what is read now belongs to somebody else, and has a dot in front of it
@@ -2472,6 +2473,7 @@ def do_given(int given) {
             one_to_one("mov", type_float)
         }
         when given == 5 and type == type_byte { one_to_one("mov", type_int) }
+        when given == 5 and type == type_bool { one_to_one("mov", type_int) }         // as_int(true) is 1
         when given == 5 {
             fit(v, type_float)
             one_to_one("int", type_int)
@@ -4783,7 +4785,7 @@ def begin_each() {
         when groups.g.is_single { wrong("each is for many, and here is only one") }
         when named {
             new_local(tokens.item.start, tokens.item.length, type)
-            when type <= type_double { open_local() }               // each chains as c { c = -1 }
+            open_local()                    // each chains as c { c = -1 }, and each pairs as p { p = pair(1, 2.5) }: all its fields at once
         }
         my.each_group = g
         my.each_locals = my.locals
@@ -5783,7 +5785,7 @@ def close_block() {
             otherwise { put_label(after) }
         }
     }
-    when kind == block_choose and not blocks.b.is_below { wrong("choose needs at least one 'when', then an 'otherwise' at the end") }
+    when kind == block_choose and not blocks.b.is_below { wrong("choose needs at least one 'when', and an 'otherwise' at the end if something is left to do") }
     when kind == block_choose and blocks.b.test == 1 { close_slow(blocks.b) }
     when kind == block_choose and blocks.b.test == 0 { put_label(end) }
     when kind == block_case {
@@ -5874,14 +5876,15 @@ def statement() {
             choose {
                 when is_here("when") {
                     forward()
+                    blocks.b.is_below = true                // a choose has a when: an otherwise is not needed
                     choose {
                         when blocks.b.test == 1 { begin_slow_when(blocks.b.after) }
                         otherwise { begin_case(block_case, blocks.b.end) }
                     }
                 }
                 otherwise {
+                    when not blocks.b.is_below { wrong("choose needs at least one 'when', and an 'otherwise' at the end if something is left to do") }
                     expect("otherwise")
-                    blocks.b.is_below = true
                     expect("{")
                     open(block_other, 0, 0, 0, 0)
                 }
@@ -6188,6 +6191,91 @@ def add_name_field() {
     forward()
 }
 
+// Is there a count here, of how many there are in memory? A number is, and a name is when * + - . or the name of a type comes behind it: cells = most cell
+def is_size_here() -> bool {
+    t = my.at
+    after = my.at + 1
+    found = kind_here() == kind_int
+    is_type_word = is_here("float") or is_here("int") or is_here("double") or is_here("vec3") or is_here("vec4") or is_here("mat4")
+    is_type_word = is_type_word or is_here("byte") or is_here("short") or is_here("ushort") or is_here("bool") or is_here("text")
+    when tokens.t.kind == kind_name and after < count(tokens) and not is_type_word {     // x = float m is a float in metres, not a count of float
+        when tokens.after.kind == kind_symbol { found = is_next("*") or is_next("+") or is_next("-") or is_next(".") }
+        when tokens.after.kind == kind_name or tokens.after.kind == kind_keyword { found = true }
+    }
+    return found
+}
+
+// The number of a constant that is an int
+def number_of_constant(int c) -> int {
+    number = constants.c.size
+    when constants.c.from >= 0 { number = digits_from(constants.c.from, constants.c.size) }
+    when constants.c.minus == 1 { number = 0 - number }
+    return number
+}
+
+// cells = most * games cell, room for longest + 1 float, room for model.size float: whole numbers and int constants, with * + and -, and * goes first.
+// The name is the file's own constant, or else the only one there is. What it comes to is in my.size, and my.at is behind it. python/compiler/sizes.py does the same.
+def read_size() {
+    total = 0
+    term = 1
+    sign = 1
+    more = true
+    begins_at = my.at
+    repeat until not more or count(complaint) > 0 {
+        value = 0
+        f = -1                          // model.size: a constant of the file model. Not other_file(): before memory there is no field or variable to be
+        first = my.at
+        behind = my.at + 2
+        when is_next(".") and is_name_token(behind) and tokens.first.kind == kind_name { f = file_called(tokens.first.start, tokens.first.length) }
+        when f >= 0 {
+            forward()
+            forward()
+        }
+        t = my.at
+        choose {
+            when f < 0 and kind_here() == kind_int {
+                when is_too_big(t) { wrong("this does not fit in an int") }
+                value = digits_from(tokens.t.start, tokens.t.length)
+            }
+            when tokens.t.kind == kind_name {
+                c = constant_at(tokens.t.start, tokens.t.length)
+                when f >= 0 { c = constant_in(f, tokens.t.start, tokens.t.length) }
+                when c < 0 { wrong("a count is a number or a constant, and there is no such constant") }
+                when c >= 0 {
+                    when constants.c.type != type_int { wrong("a count is a whole number, and this constant is not") }
+                    value = number_of_constant(c)
+                }
+            }
+            otherwise { wrong("a count is a number or a constant, like 20 or most * 2") }
+        }
+        forward()
+        term = term * value
+        choose {
+            when is_here("*") { forward() }
+            otherwise {
+                total = total + sign * term
+                term = 1
+                choose {
+                    when is_here("+") {
+                        sign = 1
+                        forward()
+                    }
+                    when is_here("-") {
+                        sign = -1
+                        forward()
+                    }
+                    otherwise { more = false }
+                }
+            }
+        }
+    }
+    when total < 0 and count(complaint) == 0 {
+        my.at = begins_at
+        wrong("a count cannot be below 0")
+    }
+    my.size = total
+}
+
 def read_group() {
     t = my.at
     can_have_name(t)
@@ -6201,22 +6289,28 @@ def read_group() {
         expect("for")
     }
     many = my.at
-    is_single = kind_here() != kind_int
-    when not is_single { forward() }
+    is_single = not is_size_here() and not is_room
+    is_plain = kind_here() == kind_int and not is_next("*") and not is_next("+") and not is_next("-")
     many_start = tokens.many.start
     many_length = tokens.many.length
+    when not is_single {
+        read_size()
+        when not is_plain {             // cells = most * games cell: the number it is, behind the source
+            many_start = count(source)
+            add_digits(my.size)
+            many_length = count(source) - many_start
+        }
+    }
     sizes_first = count(table_sizes)
     when not is_single and is_here("by") {          // cells = 20 by 30 cell
         when is_room { wrong("a room grows, so it has only one count. Make it 20 by 30 float without room") }
-        add digits_from(many_start, many_length) to table_sizes
-        total = digits_from(many_start, many_length)
+        add my.size to table_sizes
+        total = my.size
         repeat until not is_here("by") or count(complaint) > 0 {
             forward()
-            when kind_here() != kind_int { wrong("after 'by' comes how many there are, like 20 by 30 float") }
-            t2 = my.at
-            add digits_from(tokens.t2.start, tokens.t2.length) to table_sizes
-            total = total * digits_from(tokens.t2.start, tokens.t2.length)
-            forward()
+            read_size()
+            add my.size to table_sizes
+            total = total * my.size
         }
         many_start = count(source)
         add_digits(total)

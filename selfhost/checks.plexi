@@ -37,6 +37,9 @@ def may_be_set() {
     choose {
         when aim.leads != to_local or count(complaint) > 0 { }
         when my.is_bare { }                                         // a field of the row that each is busy with
+        when my.each_group >= 0 and aim.field_length > 0 and same(aim.row_start, aim.row_length, my.item_start, my.item_length) {
+            wrong("write the field = ..., without the name of the item")
+        }
         when not open_locals.i { wrong("this cannot be changed here, because it is not a variable. A loop or a question gave it") }
         when my.each_group >= 0 and i < my.each_locals and not same(aim.row_start, aim.row_length, my.item_start, my.item_length) { wrong("inside each, all items work at once, so what is from outside cannot be changed") }
         otherwise { }

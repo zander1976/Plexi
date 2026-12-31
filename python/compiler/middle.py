@@ -831,7 +831,7 @@ class Lower:
             return [self.one("floatd" if name == "double_as_float" else "intd", *args[0])]
         if name == "double_root":
             return self.two("rootd", *args[0])
-        if name in ("byte_as_int", "as_bits", "from_bits"):
+        if name in ("byte_as_int", "bool_as_int", "as_bits", "from_bits"):
             return args[0]
         if name == "letters":                                       # a text is where it begins, and how long it is
             return args[0][1:]

@@ -671,11 +671,12 @@ class Parser:
         while self.accept("when"):
             cases.append(self.case())
             self.skip_lines()
-        if not cases or self.now.text != "otherwise":
-            raise CompileError(line, "choose needs at least one 'when', then an 'otherwise' at the end")
-        self.expect("otherwise")
-        otherwise = self.block(self.statement)
-        self.skip_lines()
+        if not cases:
+            raise CompileError(line, "choose needs at least one 'when', and an 'otherwise' at the end if something is left to do")
+        otherwise = []                  # without one, nothing happens when no when is true
+        if self.accept("otherwise"):
+            otherwise = self.block(self.statement)
+            self.skip_lines()
         self.expect("}")
         return tree.Choose(cases, otherwise, line)
 
@@ -792,4 +793,7 @@ class Parser:
 
 
 def parse(tokens):
-    return Parser(tokens).program()
+    """One file. A size made of constants is a number by now when it came through understand(). Alone, a name it cannot know counts as 1:
+    who parses one file alone wants to know what is in it, not how big"""
+    from .sizes import sizes_in, constants_of
+    return Parser(sizes_in(tokens, "main", constants_of({"main": tokens}), lenient=True)).program()

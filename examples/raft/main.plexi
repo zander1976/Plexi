@@ -1,0 +1,221 @@
+// Five machines agree on one log, while the network does its worst. It is made up from a seed, so every run can be played again.
+//
+//     ./plexi run examples/raft
+//
+// First 200 seeds with Raft as it should be: after every step, checks.plexi looks if anything is wrong. Then the same with a mistake
+// put in on purpose: a machine votes twice in one term. A seed that finds it is played again, and it goes wrong at the same step.
+//
+//   raft      the machines
+//   checks    what must always be true
+//   cluster   the network (packages/cluster)
+
+use cluster
+use page
+
+constant seeds = 200
+constant steps = 1500                   // and the last 400 of them calm
+constant calm_from = 1100
+constant looking = 2000                 // seeds to look for a mistake that was put in
+
+memory {
+    failed_seed = int
+    failed_step = int
+    failed_what = int
+    failed_trail = int
+    committed_all = int
+    looked_all = int
+    leaders_all = int
+}
+
+// One run. Its answer is in checks.wrong (0: fine), and cluster.trail says exactly what happened
+def run(int seed, int mistake) {
+    cluster.begin(seed, raft.machines)
+    cluster.faults(0.15, 0.05, 8, 0.003, 0.004)
+    raft.begin(mistake)
+    checks.begin()
+    committed_when_calm = 0
+    count now from 0 to steps - 1 {
+        when checks.wrong == 0 {
+            when now == calm_from {
+                cluster.calm()
+                committed_when_calm = count(checks.chosen)
+            }
+            cluster.deliver()
+            raft.step()
+            cluster.send()
+            checks.look(now)
+        }
+    }
+    when checks.wrong == 0 and not checks.is_done(committed_when_calm) { checks.found(checks.stuck, steps) }
+}
+
+def start() {
+    page.words("Raft on 5 machines, ")
+    page.whole(seeds, 0)
+    page.words(" seeds of ")
+    page.whole(steps, 0)
+    page.words(" steps. Lost 15%, twice 5%, up to 8 steps late, machines fall over, the network is cut in two")
+    page.next()
+    fine = 0
+    committed_all = 0
+    looked_all = 0
+    leaders_all = 0
+    sent = 0
+    lost = 0
+    doubled = 0
+    falls = 0
+    cuts = 0
+    count seed from 1 to seeds {
+        run(seed, 0)
+        when checks.wrong == 0 { fine = fine + 1 }
+        when checks.wrong != 0 { tell_wrong(seed) }
+        committed_all = committed_all + count(checks.chosen)
+        looked_all = looked_all + checks.looked
+        in order checks.leader_of as who where who >= 0 { leaders_all = leaders_all + 1 }
+        sent = sent + cluster.sent_all
+        lost = lost + cluster.lost_all
+        doubled = doubled + cluster.twice_all
+        falls = falls + cluster.falls_all
+        cuts = cuts + cluster.cuts_all
+    }
+    page.words("  as it should be: ")
+    page.whole(fine, 0)
+    page.words(" of ")
+    page.whole(seeds, 0)
+    page.words(" fine")
+    page.next()
+    page.words("  parcels sent ")
+    page.whole(sent, 0)
+    page.words(", lost ")
+    page.whole(lost, 0)
+    page.words(", twice ")
+    page.whole(doubled, 0)
+    page.words(". Machines fell over ")
+    page.whole(falls, 0)
+    page.words(" times, the network was cut ")
+    page.whole(cuts, 0)
+    page.words(" times")
+    page.next()
+    page.words("  leaders ")
+    page.whole(leaders_all, 0)
+    page.words(", values committed ")
+    page.whole(committed_all, 0)
+    page.words(", checks ")
+    page.whole(looked_all, 0)
+    page.next()
+    page.words("With a voter that says yes twice in one term:")
+    page.next()
+    find_the_mistake(1)
+    page.words("With a leader that commits a value of an older term once most have it (figure 8 of the paper):")
+    page.next()
+    find_the_mistake(2)
+    page.show()
+}
+
+def tell_wrong(int seed) {
+    page.words("  seed ")
+    page.whole(seed, 0)
+    page.words(" went wrong at step ")
+    page.whole(checks.wrong_at, 0)
+    page.words(": ")
+    say_what(checks.wrong)
+    page.next()
+}
+
+def say_what(int what) {
+    choose {
+        when what == checks.one_leader { page.words("two leaders in one term") }
+        when what == checks.logs_agree { page.words("two logs do not agree") }
+        when what == checks.stays { page.words("a committed value changed") }
+        when what == checks.too_long { page.words("too many terms") }
+        when what == checks.stuck { page.words("no leader, or not all values everywhere, after a calm time") }
+        otherwise { page.words("?") }
+    }
+}
+
+// With a mistake in: which seed finds it first? Then that seed again, to see that it is the same run
+def find_the_mistake(int mistake) {
+    failed_seed = 0
+    tried = 0
+    count seed from 1 to looking {
+        when failed_seed == 0 {
+            tried = seed
+            run(seed, mistake)
+            when checks.wrong != 0 {
+                failed_seed = seed
+                failed_step = checks.wrong_at
+                failed_what = checks.wrong
+                failed_trail = cluster.trail
+            }
+        }
+    }
+    choose {
+        when failed_seed == 0 {
+            page.words("  no seed of ")
+            page.whole(tried, 0)
+            page.words(" found it")
+        }
+        otherwise {
+            tell_wrong(failed_seed)
+            when mistake == 1 { show_before() }
+            run(failed_seed, mistake)
+            page.words("  played again: ")
+            choose {
+                when checks.wrong == failed_what and checks.wrong_at == failed_step and cluster.trail == failed_trail {
+                    page.words("the same, to the last parcel (trail ")
+                    page.whole(cluster.trail, 0)
+                    page.words(")")
+                }
+                otherwise { page.words("different!") }
+            }
+        }
+    }
+    page.next()
+}
+
+def show_before() {
+    page.words("  just before:")
+    page.next()
+    in order cluster.seen as it {
+        page.words("    step ")
+        page.whole(it.now, 0)
+        page.to(16)
+        choose {
+            when it.what == cluster.arrived_now { page.words("arrived ") }
+            when it.what == cluster.got_lost { page.words("lost    ") }
+            when it.what == cluster.came_twice { page.words("twice   ") }
+            when it.what == cluster.fell_over { page.words("fell over") }
+            when it.what == cluster.up_again { page.words("came back") }
+            when it.what == cluster.cut_in_two { page.words("cut in two") }
+            otherwise { page.words("healed") }
+        }
+        when it.what <= cluster.came_twice {
+            page.to(26)
+            say_kind(it.kind)
+            page.words(" ")
+            page.whole(it.from, 0)
+            page.words(" to ")
+            page.whole(it.to, 0)
+            page.words(", term ")
+            page.whole(it.term, 0)
+        }
+        when it.what == cluster.fell_over or it.what == cluster.up_again {
+            page.words(" ")
+            page.whole(it.from, 0)
+        }
+        page.next()
+    }
+}
+
+def say_kind(int kind) {
+    choose {
+        when kind == raft.ask_vote { page.words("ask vote") }
+        when kind == raft.vote { page.words("vote    ") }
+        when kind == raft.append { page.words("append  ") }
+        otherwise { page.words("appended") }
+    }
+}
+
+// For the slow machine, and for the tests: the run of one seed, as one number. Two runs with the same number were the same run
+def trail_now() -> int { return cluster.trail }
+def wrong_now() -> int { return checks.wrong * 100000 + checks.wrong_at }

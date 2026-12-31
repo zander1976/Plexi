@@ -1624,6 +1624,26 @@ def is_said_through(int name) -> bool {
     return found
 }
 
+// where p.term == term inside each: the where itself says p.term, so term alone is a field of the row that each is busy with
+def is_said_in_where(int name) -> bool {
+    found = false
+    item = -1
+    in order tokens as one at i { when one.start == my.bare_start and one.kind == kind_name { item = i } }
+    when item > 0 { when is_token(item - 1, "as") {
+        k = item + 1
+        repeat until k >= count(tokens) - 1 or is_token(k, "{") { k = k + 1 }
+        count i from item + 1 to k - 2 { when same_word(i, item) and is_token(i + 1, ".") and not is_token(i - 1, ".") { when same_word(i + 2, name) { found = true } } }
+    } }
+    return found
+}
+
+def is_field_of_each_row(int start, int length) -> bool {
+    found = false
+    g = my.each_group
+    when g >= 0 and my.bare_group >= 0 and my.bare_start != my.item_start { found = field_at(groups.g.type, start, length) >= 0 }
+    return found
+}
+
 def item_field_type(int start, int length) -> int {
     g = my.bare_group
     f = field_at(groups.g.type, start, length)
@@ -2344,7 +2364,20 @@ def take_value() {
         }
         when can_be_name() {
             when is_field_of_item(tokens.t.start, tokens.t.length) and local_at(tokens.t.start, tokens.t.length) >= 0 and not is_said_through(t) { wrong("this is both a field and a variable. Give the item a name, and say which one: as it where it.number == number") }
+            asked_group = my.bare_group
+            asked_start = my.bare_start
+            asked_length = my.bare_length
+            when is_field_of_item(tokens.t.start, tokens.t.length) and local_at(tokens.t.start, tokens.t.length) < 0 and is_field_of_each_row(tokens.t.start, tokens.t.length) {
+                when is_said_in_where(t) {
+                    my.bare_group = my.each_group
+                    my.bare_start = my.item_start
+                    my.bare_length = my.item_length
+                }
+            }
             read_path()
+            my.bare_group = asked_group
+            my.bare_start = asked_start
+            my.bare_length = asked_length
             choose {
                 when here.row == row_waits { wait_for_row() }
                 otherwise {

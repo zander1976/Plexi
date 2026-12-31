@@ -1283,6 +1283,36 @@ def out_blame(int k) -> float { return to_out.k.matters }
         refuses(self, {"def g(int number) -> float {\n    out = 0.0\n    find orcs as o where number == number { out = o.life }\n    return out\n}": "as it where it.number == number"},
                      "layout orc { int number\n float life }\nmemory { orcs = room for 9 orc }\n")
 
+    def test_where_p_term_is_term(self):
+        """Inside each, a where about another row: once it says p.term, a bare term is the own field of the row that each is busy with.
+        Without p.term in it, a bare name is a field of p, as everywhere in a where. examples/raft counted old votes before this"""
+        source = """layout ship { int term
+                int got
+                int other }
+            layout note { int term
+                int to }
+            memory {
+                ships = room for 3 ship
+                notes = room for 9 note
+            }
+            def go() {
+                count i below 3 { add ship(i + 1, 0, 0) to ships }
+                add note(1, 0) to notes
+                add note(2, 0) to notes
+                add note(2, 1) to notes
+                add note(2, 1) to notes
+                add note(9, 2) to notes
+                add note(3, 2) to notes
+                each ships as me at i {
+                    in order notes as p where p.to == i and p.term == term { got = got + 1 }
+                    in order notes as p where to == i and term == 2 { other = other + 1 }
+                }
+            }
+            def answer() -> int { return ships.0.got * 100000 + ships.1.got * 10000 + ships.2.got * 1000 + ships.0.other * 100 + ships.1.other * 10 + ships.2.other }"""
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(source, "t"), 't_go(); printf("%d", t_answer());')
+        self.assertEqual(done.stdout, "121120")
+
     def test_a_function_and_a_layout_with_the_same_name_inside(self):
         """group in the file chart is chart_group inside, and that can be a layout too"""
         source = {"main": "layout chart_group { int a }\nmemory { all = 3 chart_group }\ndef go() { all.1.a = 4 }\ndef answer() -> int { return chart.group() + all.1.a }",

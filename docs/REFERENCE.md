@@ -327,6 +327,7 @@ All of them do this at once, on as many cores as help. Inside, a bare name is a 
   numbers gives the same in any order. So counting, heat maps and smells need no messages and no locks. Floats round, so they are not allowed: spill thousandths, or
   other small whole parts. Nobody can look at that memory in the same `each`, because half of it would be there. In C this is an *atomic add*, on a graphics card a *scatter*.
 - It can only use functions with `->`. So everything that changes is visible right there.
+- A `where` about another row inside it, like `in order notes as p where p.to == i and p.term == term`: once the `where` says `p.term`, a bare `term` is the own field of the row that `each` is busy with. Without `p.term` in it, a bare name is a field of `p`, as in every `where`.
 
 `near by place` says where a thing is, so `nearest to` does not have to look at everyone. `near by place and kind` also finds
 what is rare without looking everywhere. Both only change how long it takes (`-DPLEXI_NEAR=0` looks at all). In a frame with
@@ -1095,6 +1096,33 @@ The levels of pong are drawings in `examples/pong/levels`. For a new one, add a 
 - `add ... as ... to` writes what `=` says itself, and zeros for `skip`. A number that does not fit stops the program. A row like `16 byte name` you add yourself.
 - `read` cannot run on the GPU, because it can stop. Read first, and let the GPU use what you made of it.
 - `examples/quake/formats.plexi` has all of a level of Quake. Both compilers know this. It is ordinary Plexi before anything else sees it: `python/compiler/in_files.py`, and `selfhost/in_files.plexi`.
+
+## Many machines
+
+    use cluster                                         // examples/raft has all of it
+
+A program can be five machines and a network between them. The machines are the rows of an `each`: a row can only change itself and sees the others as they were,
+which is how real machines are. What one knows about another came in a parcel. `packages/cluster` is the network, and it is not kind:
+
+    cluster.begin(seed, 5)
+    cluster.faults(0.15, 0.05, 8, 0.003, 0.004)        lost, twice, at most 8 steps late, falls over, cut in two: chances in one step
+    cluster.deliver()                                   what arrived is in cluster.arrived. For a machine that is down it is lost
+    each servers as me at i {
+        when cluster.is_up(i) {
+            in order cluster.arrived as p where p.to == i { ... }
+            add parcel(vote, i, p.from, term, 1, 0, 0, 0, 0, 0) to cluster.outbox
+        }
+    }
+    cluster.send()                                      and the next step begins
+    cluster.calm()                                      no new trouble: everybody comes back, and the cut heals
+
+- All the trouble comes from the seed. Plexi gives the same answer to the same question everywhere, so the same seed is the same run, to the last parcel: in C on one core
+  or on all, in WebAssembly, in both slow machines, and whichever compiler made it. `cluster.trail` is one number made of all that happened, and `cluster.seen` keeps the
+  last 64 things, to show what came just before a mistake.
+- So check what must always be true after every step, try a few hundred seeds, and when one goes wrong, play that seed again and look. `examples/raft` does this for Raft:
+  200 seeds with lost, doubled and late parcels, machines that fall over and a network cut in two, then two mistakes put in on purpose. Both are found and played again.
+- `./plexi vm examples/raft "run(4, 1)" "trail_now()"` and `./plexi see` work on one seed too.
+- Between real machines, `packages/net` sends the same small parcels over UDP. Then a run can no longer be made again from a seed: keep a tape instead.
 
 ## How long memory lives
 

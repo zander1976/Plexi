@@ -874,6 +874,7 @@ class FunctionChecker:
         self.fixed = set()          # names that cannot be set again
         self.where_group = None     # inside "where", bare names can be fields of this
         self.where_item = None      # the same, for one item that has a name
+        self.said_in_where = set()  # fields written as it.field in the where that is being read
         self.said_through = set()   # the fields that are written as item.field in there
         self.mine = None            # inside "each", bare names are fields of this item, and it can change those
         self.kept = None            # in a story: variable -> (type, line)
@@ -1298,9 +1299,9 @@ class FunctionChecker:
         where = None
         if node.where is not None:
             self.where_item = node.item if node.has_bare_fields else None
-            self.said_through = said_through(node)
+            self.said_through, self.said_in_where = said_through(node), said_in_where(node)
             where = self.one(node.where, "bool", node.line)
-            self.where_item = None
+            self.where_item, self.said_in_where = None, set()
         nearest = self.nearest(node, name, where)
         self.result.resizes = set()
         body = self.block(node.body)
@@ -1455,9 +1456,9 @@ class FunctionChecker:
         where = None
         if node.where is not None:
             outer, self.where_item = self.where_item, node.item if node.has_bare_fields else None
-            self.said_through = said_through(node)
+            outer_said, self.said_through, self.said_in_where = self.said_in_where, said_through(node), said_in_where(node)
             where = self.one(node.where, "bool", node.line)
-            self.where_item = outer
+            self.where_item, self.said_in_where = outer, outer_said
         nearest = self.nearest(node, name, where)
         body = self.block(node.body)
         self.locals, self.fixed = before, fixed
@@ -2032,6 +2033,11 @@ class FunctionChecker:
             fields = {f.name for f in self.module.layouts.get(self.locals[item_here], [])}
         if first in fields and first in self.locals and item_here and first in self.said_through:
             fields = set()                  # where o.number == number: the field is written as o.number there, so number is the variable
+        if first in fields and self.mine and item_here != self.mine and first not in self.locals and first in self.said_in_where and \
+                first in {f.name for f in self.module.layouts.get(self.locals.get(self.mine), [])}:
+            mine = meaning.Local(self.mine, self.locals[self.mine])     # where p.term == term inside each: p's is written as p.term,
+            self.note_fields(mine.type, node.parts)                     # so term alone is the field of the row that each is busy with
+            return self.inside(mine, node.parts, node.line)
         if first in fields:
             if first in self.locals or self.module.find(self.file, first) in self.module.groups:
                 raise CompileError(node.line, f"'{first}' is both a field and a variable. Give the item a name, and say which one: as it where it.{first} == {first}" if first in self.locals else
@@ -2195,6 +2201,12 @@ def said_through(node):
     """number, if it says it.number somewhere in this find, each or in order"""
     item = getattr(node, "item", None)
     return {p.parts[1] for p in find_all([node.where, node.body], tree.Path) if item and len(p.parts) > 1 and p.parts[0] == item}
+
+
+def said_in_where(node):
+    """term, if the where itself says it.term: then a bare term in it is not of it"""
+    item = getattr(node, "item", None)
+    return {p.parts[1] for p in find_all([node.where], tree.Path) if item and len(p.parts) > 1 and p.parts[0] == item}
 
 
 def check(programs, notes=None, errors=None):

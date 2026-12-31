@@ -1,0 +1,234 @@
+// Many machines, and a network between them that is not kind: parcels come late, in another order, twice, or not at all,
+// a machine falls over and comes back later, and sometimes the network is cut in two. All of it comes from one number,
+// the seed. Plexi gives the same answer to the same question everywhere, so the same seed is the same run, to the last
+// parcel, as often as you like. That is how you find a mistake that happens once in a thousand runs, and then look at it.
+// (FoundationDB is tested this way. Here it comes with the language.)
+//
+//     cluster.begin(seed, 5)                     five machines, 0 to 4
+//     cluster.faults(0.1, 0.05, 6, 0.002, 0.004) lost, twice, at most so many steps late, falls over, cut in two: chances in one step
+//     each step:
+//         cluster.deliver()                      what has arrived is in cluster.arrived. Parcels for a machine that is down are lost
+//         each machines as me at i {             your own machines: each one only changes itself, like real ones
+//             when cluster.is_up(i) {
+//                 in order cluster.arrived as p where p.to == i { ... }
+//                 add parcel(kind, i, to, term, a, b, c, d, e, 0) to cluster.outbox
+//             }
+//         }
+//         cluster.send()                         the network takes what was sent, and the next step begins
+//     cluster.calm()                             no new trouble: everybody comes back, the cut heals, nothing gets lost
+//
+// What a parcel means is up to you: a kind and some numbers, as on a real wire. cluster.trail is a number made of every parcel
+// that arrived and every machine that fell, in order: two runs with the same trail were the same run. cluster.seen keeps the
+// last ones, to show what happened just before a mistake.
+//
+// For real machines, packages/net sends the same small parcels over UDP. Then the network is real and the trouble too, but a run
+// can no longer be played again from a seed: keep a tape instead.
+
+layout parcel {
+    int kind
+    int from
+    int to
+    int term
+    int a
+    int b
+    int c
+    int d
+    int e
+    int at                      // the step it arrives. When you send, leave it 0
+}
+
+layout box {                    // one machine, as the network sees it
+    int down_until              // it is down while now is below this
+    int came_back               // the step it came up again, or -1
+    int side                    // 0 or 1, while the network is cut
+}
+
+layout happening {              // for cluster.seen: what happened, and when
+    int now
+    int what                    // 1 arrived, 2 lost, 3 twice, 4 fell over, 5 came back, 6 cut, 7 healed
+    int kind
+    int from
+    int to
+    int term
+}
+
+constant most_machines = 16
+constant most_seen     = 64
+constant arrived_now   = 1
+constant got_lost      = 2
+constant came_twice    = 3
+constant fell_over     = 4
+constant up_again      = 5
+constant cut_in_two    = 6
+constant healed        = 7
+
+memory {
+    flying   = room for 8192 parcel
+    arrived  = room for 2048 parcel         // what has arrived in this step
+    outbox   = inbox for 2048 parcel        // everybody puts what they send in here
+    boxes    = room for 16 box
+    seen     = room for 64 happening
+    seed     = int
+    machines = int
+    now      = int
+    lose     = float
+    twice    = float
+    late     = int
+    falls    = float
+    cuts     = float
+    is_calm  = bool
+    is_cut   = bool
+    cut_until = int
+    trail    = int
+    // what happened in all of the run
+    sent_all = int
+    lost_all = int
+    twice_all = int
+    falls_all = int
+    cuts_all = int
+}
+
+def begin(int number, int many) {
+    clear flying
+    clear arrived
+    clear boxes
+    clear seen
+    seed = number
+    machines = many
+    now = 0
+    is_calm = false
+    is_cut = false
+    cut_until = 0
+    trail = 17
+    sent_all = 0
+    lost_all = 0
+    twice_all = 0
+    falls_all = 0
+    cuts_all = 0
+    count k from 1 to many { add box(0, -1, 0) to boxes }
+    faults(0.0, 0.0, 1, 0.0, 0.0)
+}
+
+def faults(float losing, float doubling, int most_late, float falling, float cutting) {
+    lose = losing
+    twice = doubling
+    late = most_late
+    falls = falling
+    cuts = cutting
+}
+
+// No new trouble from now on. Who is down comes back, the cut heals, and nothing gets lost
+def calm() {
+    is_calm = true
+    in order boxes as it at k where it.down_until > now {
+        boxes.k.down_until = now
+        boxes.k.came_back = now
+        note(up_again, 0, k, k, 0)
+    }
+    when is_cut {
+        is_cut = false
+        note(healed, 0, 0, 0, 0)
+    }
+}
+
+def is_up(int machine) -> bool { return boxes.machine.down_until <= now }
+def came_back(int machine) -> bool { return boxes.machine.came_back == now }
+def is_cut_off(int from, int to) -> bool { return is_cut and boxes.from.side != boxes.to.side }
+
+// The same question always has the same answer: so this is the luck of this seed, at this step, for this question
+def chance(int question, int which) -> float { return luck(seed * 7919 + question, now * 4099 + which) }
+
+def note(int what, int kind, int from, int to, int term) {
+    when count(seen) == most_seen {
+        count k from 1 to most_seen - 1 {
+            before = k - 1
+            seen.before = seen.k
+        }
+        take last of seen as gone { }
+    }
+    add happening(now, what, kind, from, to, term) to seen
+    trail = trail * 31 + what * 7 + kind * 131 + from * 1031 + to * 8191 + term * 65537 + now
+}
+
+def deliver() {
+    trouble()
+    clear arrived
+    in order flying as it where at <= now {
+        there = it.to
+        choose {
+            when boxes.there.down_until > now {
+                lost_all = lost_all + 1
+                note(got_lost, it.kind, it.from, it.to, it.term)
+            }
+            otherwise {
+                add it to arrived
+                note(arrived_now, it.kind, it.from, it.to, it.term)
+            }
+        }
+    }
+    remove flying where at <= now
+}
+
+// Machines fall over and come back, and the network is cut in two and heals
+def trouble() {
+    when not is_calm {
+        in order boxes as it at k {
+            when it.down_until <= now and chance(1, k) < falls {
+                boxes.k.down_until = now + 20 + as_int(chance(2, k) * 180.0)
+                falls_all = falls_all + 1
+                note(fell_over, 0, k, k, 0)
+            }
+            when it.down_until == now and now > 0 and it.came_back != now {
+                boxes.k.came_back = now
+                note(up_again, 0, k, k, 0)
+            }
+        }
+        choose {
+            when is_cut and now >= cut_until {
+                is_cut = false
+                note(healed, 0, 0, 0, 0)
+            }
+            when not is_cut and chance(3, 0) < cuts {
+                is_cut = true
+                cut_until = now + 50 + as_int(chance(4, 0) * 250.0)
+                cuts_all = cuts_all + 1
+                in order boxes as it at k {
+                    boxes.k.side = 0
+                    when chance(5, k) < 0.5 { boxes.k.side = 1 }
+                }
+                note(cut_in_two, 0, 0, 0, 0)
+            }
+            otherwise { }
+        }
+    }
+}
+
+// The network takes what was sent in this step, and then the next step begins
+def send() {
+    in order outbox as it at k {
+        sent_all = sent_all + 1
+        question = 10 + k * 8
+        choose {
+            when is_cut_off(it.from, it.to) or not is_calm and chance(question, 1) < lose {
+                lost_all = lost_all + 1
+                note(got_lost, it.kind, it.from, it.to, it.term)
+            }
+            otherwise {
+                fly(it, question + 2)
+                when not is_calm and chance(question, 3) < twice {
+                    twice_all = twice_all + 1
+                    note(came_twice, it.kind, it.from, it.to, it.term)
+                    fly(it, question + 4)
+                }
+            }
+        }
+    }
+    clear outbox
+    now = now + 1
+}
+
+def fly(parcel it, int question) {
+    wait_for = 1
+    when not is_calm { wait_for = 1 + as_int(chance(question, 0) * as_float(late)) }
+    add parcel(it.kind, it.from, it.to, it.term, it.a, it.b, it.c, it.d, it.e, now + wait_for) to flying
+}

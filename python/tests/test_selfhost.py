@@ -1,6 +1,7 @@
 """./plexi test selfhost     the compiler written in plexi compiles itself, and says the same as the one in Python"""
 import random
 import math
+import re
 import struct
 import shutil
 import subprocess
@@ -1051,6 +1052,19 @@ def start() {
 }
 """, "stats": (selfhost.HERE / "packages/stats/stats.plexi").read_text(), "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()}
 
+
+def raft_program(seeds=((1, 0), (4, 1), (1063, 2))):
+    """examples/raft as files by name: the run of a few seeds, and what each one left behind (its trail, and what went wrong where)"""
+    main = (selfhost.HERE / "examples/raft/main.plexi").read_text()
+    run = re.search(r"\ndef run\(int seed, int mistake\) \{.*?\n\}\n", main, re.S).group(0)
+    known = "\n".join(line for line in main.splitlines() if line.startswith(("constant steps", "constant calm_from")))
+    calls = "\n".join(f"    run({seed}, {mistake})\n    write(cluster.trail)\n    write(checks.wrong * 100000 + checks.wrong_at)" for seed, mistake in seeds)
+    return {"main": f"use cluster\nuse raft\nuse checks\n{known}\nmemory {{ out = room for 4000 byte }}\ndef write(int x) {{ add x as int to out }}\n{run}\n"
+                    f"def start() {{\n{calls}\n    save out to \"out\" otherwise {{ stop \"cannot save\" }}\n}}\n",
+            "raft": (selfhost.HERE / "examples/raft/raft.plexi").read_text(),
+            "checks": "use raft\n" + (selfhost.HERE / "examples/raft/checks.plexi").read_text(),
+            "cluster": (selfhost.HERE / "packages/cluster/cluster.plexi").read_text()}
+
 OWN = {"main": """use helper
 use keeper
 use counter
@@ -1771,6 +1785,14 @@ class SelfHost(unittest.TestCase):
         found = struct.unpack("<13f", out)
         self.assertEqual(found[2:], (2.0, 6.0, 1.0, 5.0, 0.0, 4.0, 3.0, 1.0, 0.0, 2.0, 6.5))
         self.assertAlmostEqual(found[0], math.cos(5.0), delta=0.01)        # 50 leaps of 0.1 on a spring: cos(5)
+
+    def test_raft(self):
+        """Five machines and a network that loses, doubles and holds back: the same run, to the last parcel, whoever compiles it and wherever it runs"""
+        out = self.everywhere(raft_program())
+        told = struct.unpack("<6i", out)
+        self.assertEqual(told[1], -1)                       # Raft as it should be: nothing wrong
+        self.assertEqual(told[3], 100029)                   # a voter that says yes twice: two leaders in one term, at step 29
+        self.assertEqual(told[5], 301112)                   # figure 8: a committed value changed, at step 1112
 
     def test_names_of_their_own(self):
         """Every file has its own names, a package may change a package it uses, and a function fills memory when the call says into"""

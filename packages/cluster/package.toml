@@ -1,0 +1,3 @@
+name = "cluster"
+version = "0.1.0"
+description = "Many machines and a network between them, made up from a seed: late, lost, doubled, cut in two, machines that fall over. The same seed, the same run"

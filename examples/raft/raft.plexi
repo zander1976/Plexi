@@ -1,0 +1,256 @@
+// Raft: five machines agree on one list of values (a log), though the network loses, doubles and holds back their parcels,
+// and machines fall over. Diego Ongaro and John Ousterhout wrote it down in 2014 ("In Search of an Understandable Consensus
+// Algorithm"). This is that, written for Plexi: each machine is one item of `servers`, and an `each` runs them all at once.
+// An item can only change its own fields, and sees the others as they were: so the compiler itself makes sure that a machine
+// never reaches into another one. Everything a machine knows about the others came in a parcel.
+//
+//   a follower   waits. If no leader is heard for a while, it becomes a candidate
+//   a candidate  asks everybody for a vote, for a new term. Who gets most of them leads that term
+//   a leader     adds values to its log, sends them on one by one, and once most have one, it is committed: it can never change again
+//
+// What a machine keeps when it falls over: its term, who it voted for, and its log. The rest it forgets.
+// The log of machine s is in `entries`, places s * longest to s * longest + longest - 1. Rows of `peers` are what a leader knows
+// about each other machine: how far their logs agree, and if they voted for it.
+
+use cluster
+
+constant machines = 5
+constant most     = 3               // most of 5
+constant longest  = 64              // values in a log
+
+constant follower  = 0
+constant candidate = 1
+constant leader    = 2
+
+constant ask_vote = 1               // term, a: my last place, b: the term there
+constant vote     = 2               // term, a: 1 yes 0 no
+constant append   = 3               // term, a: place before, b: its term, c: the term of the new value (0: none), d: the value, e: committed
+constant appended = 4               // term, a: 1 it fits 0 no, b: how far we agree
+
+layout server {
+    int term
+    int voted_for                   // -1: nobody in this term
+    int role
+    int length                      // values 1 to length
+    int commit                      // values 1 to commit can never change
+    int timer                       // steps until it asks for votes
+    int write_at                    // a value to write in this step: its place (0: none), term and value
+    int write_term
+    int write_value
+    int leads_since
+}
+
+layout entry {
+    int term
+    int value
+}
+
+layout peer {
+    int term                        // the term of its leader that this row is about
+    int next                        // the place to send next
+    int match                       // the logs agree up to here
+    int voted                       // 1: it voted for this leader in this term
+}
+
+memory {
+    servers = room for 5 server
+    entries = room for 320 entry    // machines * longest
+    peers   = room for 25 peer      // leader * machines + other
+    planted = int                   // 1: a voter says yes twice in one term. A mistake, on purpose
+    added   = int
+}
+
+def begin(int mistake) {
+    clear servers
+    clear entries
+    clear peers
+    planted = mistake
+    added = 0
+    count k from 1 to machines { add server(0, -1, follower, 0, 0, 0, 0, 0, 0, -1) to servers }
+    count k from 1 to machines * longest { add entry(0, 0) to entries }
+    count k from 1 to machines * machines { add peer(0, 1, 0, 0) to peers }
+    in order servers as it at i { servers.i.timer = wait_of(i, 0) }
+}
+
+// How long to wait for a leader: 10 to 30 steps, different for everybody, so that two rarely ask at once
+def wait_of(int i, int now) -> int { return 10 + as_int(cluster.chance(100 + i, now) * 20.0) }
+
+def term_at(int s, int place) -> int {
+    k = s * longest + place - 1
+    found = 0
+    when place > 0 { found = entries.k.term }
+    return found
+}
+
+def value_at(int s, int place) -> int {
+    k = s * longest + place - 1
+    return entries.k.value
+}
+
+// Is a log that ends at (place, term) at least as new as the log of s?
+def is_new_enough(int s, int length, int place, int term) -> bool {
+    mine = term_at(s, length)
+    return term > mine or term == mine and place >= length
+}
+
+def votes_for(int s, int term) -> int {
+    many = 1
+    count p from 0 to machines - 1 {
+        k = s * machines + p
+        when p != s and peers.k.term == term and peers.k.voted == 1 { many = many + 1 }
+    }
+    return many
+}
+
+def agree_on(int s, int term, int place) -> int {
+    many = 1
+    count p from 0 to machines - 1 {
+        k = s * machines + p
+        when p != s and peers.k.term == term and peers.k.match >= place { many = many + 1 }
+    }
+    return many
+}
+
+def step() {
+    now = cluster.now
+    each servers as me at i {
+        write_at = 0
+        when cluster.is_up(i) {
+            when cluster.came_back(i) {
+                role = follower
+                commit = 0
+                timer = wait_of(i, now)
+            }
+            in order cluster.arrived as p where p.to == i {
+                when p.term > term {
+                    term = p.term
+                    role = follower
+                    voted_for = -1
+                }
+                choose {
+                    when p.kind == ask_vote {
+                        yes = p.term == term and (voted_for == -1 or voted_for == p.from or planted == 1) and is_new_enough(i, length, p.a, p.b)
+                        when yes {
+                            voted_for = p.from
+                            timer = wait_of(i, now)
+                        }
+                        add parcel(vote, i, p.from, term, one_if(yes), 0, 0, 0, 0, 0) to cluster.outbox
+                    }
+                    when p.kind == append and p.term < term {
+                        add parcel(appended, i, p.from, term, 0, 0, 0, 0, 0, 0) to cluster.outbox
+                    }
+                    when p.kind == append {
+                        role = follower
+                        timer = wait_of(i, now)
+                        place = p.a + 1
+                        fits = p.a == 0 or p.a <= length and term_at(i, p.a) == p.b
+                        when fits and p.c > 0 and write_at > 0 { fits = false }        // one new value a step; the leader sends it again
+                        agree = 0
+                        when fits {
+                            agree = p.a
+                            when p.c > 0 {
+                                agree = place
+                                when not (place <= length and term_at(i, place) == p.c) {
+                                    write_at = place
+                                    write_term = p.c
+                                    write_value = p.d
+                                    length = place
+                                }
+                            }
+                            when p.e > commit { commit = numbers_least(p.e, agree) }
+                        }
+                        add parcel(appended, i, p.from, term, one_if(fits), agree, 0, 0, 0, 0) to cluster.outbox
+                    }
+                    otherwise { }
+                }
+            }
+            when role != leader {
+                timer = timer - 1
+                when role == candidate and votes_for(i, term) >= most {
+                    role = leader
+                    leads_since = now
+                }
+                when role != leader and timer <= 0 {
+                    term = term + 1
+                    role = candidate
+                    voted_for = i
+                    timer = wait_of(i, now)
+                    count o from 0 to machines - 1 {
+                        when o != i { add parcel(ask_vote, i, o, term, length, term_at(i, length), 0, 0, 0, 0) to cluster.outbox }
+                    }
+                }
+            }
+            when role == leader {
+                when rest(now, 30) == 0 and write_at == 0 and length < longest {
+                    write_at = length + 1
+                    write_term = term
+                    write_value = now * 8 + i
+                    length = length + 1
+                }
+                count place from commit + 1 to length {
+                    when (term_at(i, place) == term or planted == 2) and agree_on(i, term, place) >= most { commit = place }
+                }
+                count o from 0 to machines - 1 {
+                    k = i * machines + o
+                    when o != i {
+                        next = peers.k.next
+                        when peers.k.term != term { next = length + 1 }
+                        before = next - 1
+                        new_term = 0
+                        new_value = 0
+                        when next <= length and not (next == write_at) {
+                            new_term = term_at(i, next)
+                            new_value = value_at(i, next)
+                        }
+                        add parcel(append, i, o, term, before, term_at(i, before), new_term, new_value, commit, 0) to cluster.outbox
+                    }
+                }
+            }
+        }
+    }
+    each entries as me at k {
+        s = k / longest
+        place = k - s * longest + 1
+        when servers.s.write_at == place {
+            term = servers.s.write_term
+            value = servers.s.write_value
+        }
+    }
+    each peers as me at k {
+        s = k / machines
+        other = k - s * machines
+        leads = servers.s
+        when leads.term != term {
+            term = leads.term
+            next = leads.length + 1
+            match = 0
+            voted = 0
+        }
+        in order cluster.arrived as p where p.to == s and p.from == other and p.term == term {
+            when p.kind == vote and p.a == 1 { voted = 1 }
+            when p.kind == appended and p.a == 1 {
+                match = numbers_most(match, p.b)
+                next = numbers_most(next, p.b + 1)
+            }
+            when p.kind == appended and p.a == 0 and next > 1 { next = next - 1 }
+        }
+    }
+}
+
+def numbers_least(int a, int b) -> int {
+    least = a
+    when b < a { least = b }
+    return least
+}
+
+def numbers_most(int a, int b) -> int {
+    most_of = a
+    when b > a { most_of = b }
+    return most_of
+}
+
+def one_if(bool it) -> int {
+    one = 0
+    when it { one = 1 }
+    return one
+}

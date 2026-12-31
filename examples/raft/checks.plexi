@@ -1,0 +1,102 @@
+// What must always be true in Raft, checked after every step. A run stops at the first that is not.
+//
+//   one leader a term     two machines never lead the same term
+//   logs agree            if two logs have the same term at a place, they are the same up to there
+//   committed stays       what a machine committed is what all others committed there, and it never changes
+//
+// And when the network is calm again: a leader is found, new values are committed, and every machine has all of them.
+
+
+constant most_terms  = 4096
+constant one_leader  = 1
+constant logs_agree  = 2
+constant stays       = 3
+constant too_long    = 4
+constant stuck       = 5
+
+memory {
+    leader_of = room for 4096 int       // who led each term, or -1
+    chosen    = room for 64 entry       // what was committed, at each place
+    wrong     = int                     // 0, or which of the above
+    wrong_at  = int
+    looked    = int                     // how many times something was checked
+}
+
+def begin() {
+    clear leader_of
+    clear chosen
+    wrong = 0
+    wrong_at = -1
+    looked = 0
+    count k from 1 to most_terms { add -1 to leader_of }
+}
+
+def found(int what, int now) {
+    when wrong == 0 {
+        wrong = what
+        wrong_at = now
+    }
+}
+
+def look(int now) {
+    in order raft.servers as it at s {
+        when it.role == raft.leader {
+            looked = looked + 1
+            term = it.term
+            choose {
+                when term >= most_terms { found(too_long, now) }
+                when leader_of.term == -1 { leader_of.term = s }
+                otherwise { when leader_of.term != s { found(one_leader, now) } }
+            }
+        }
+        count place from 1 to it.commit {
+            looked = looked + 1
+            choose {
+                when place > count(chosen) { add entry(raft.term_at(s, place), raft.value_at(s, place)) to chosen }
+                otherwise {
+                    k = place - 1
+                    when chosen.k.term != raft.term_at(s, place) or chosen.k.value != raft.value_at(s, place) { found(stays, now) }
+                }
+            }
+        }
+    }
+    count s from 0 to raft.machines - 1 {
+        count t from s + 1 to raft.machines - 1 {
+            looked = looked + 1
+            when not logs_match(s, t) { found(logs_agree, now) }
+        }
+    }
+}
+
+// From the last place where both have the same term, everything before must be the same too
+def logs_match(int s, int t) -> bool {
+    shorter = numbers_least(raft.servers.s.length, raft.servers.t.length)
+    same = 0
+    count place from 1 to shorter {
+        when raft.term_at(s, place) == raft.term_at(t, place) { same = place }
+    }
+    fine = true
+    count place from 1 to same {
+        when raft.term_at(s, place) != raft.term_at(t, place) or raft.value_at(s, place) != raft.value_at(t, place) { fine = false }
+    }
+    return fine
+}
+
+// At the end, after a calm time: is there a leader, and does everybody have what it committed?
+def is_done(int committed_when_calm) -> bool {
+    leaders = 0
+    best = 0
+    in order raft.servers as it {
+        when it.role == raft.leader { leaders = leaders + 1 }
+        when it.commit > best { best = it.commit }
+    }
+    all_have = true
+    in order raft.servers as it where it.commit < best { all_have = false }
+    return leaders == 1 and best > committed_when_calm and all_have
+}
+
+def numbers_least(int a, int b) -> int {
+    least = a
+    when b < a { least = b }
+    return least
+}

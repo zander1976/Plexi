@@ -7163,6 +7163,7 @@ def compile(text from, text into) {
     add_colors()
     add_points()
     add_bits()
+    add_areas()
     add_blames()
     add_slopes()
     add_rates()

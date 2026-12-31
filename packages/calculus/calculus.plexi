@@ -1,0 +1,91 @@
+// From a push to the speed to the place, and back, for numbers that were measured: one every `step` seconds, as a sensor gives them.
+//
+//     each speeds as v at i { v = calculus.change_at(places, 0.01, i) }        how fast the place changes: the speed
+//     each pushes as a at i { a = calculus.twice_at(places, 0.01, i) }         how fast that changes
+//     calculus.add_up(pushes, 0.01, 0)                                         and back: in calculus.added is the speed after each step,
+//                                                                              when it was 0 at the begin
+//     calculus.area_of(speeds, 0.01)                                           all of it at once: how far it went
+//
+// For a function the language does it itself, and that is exact for all that is smooth:
+//
+//     area(speed(t) for t from 0 to 3)         how far it went in 3 seconds
+//     place'(t)  and  place''(t)               the speed, and how fast that changes
+//
+// Here it can only be close, because what happened between two numbers nobody knows. Between two numbers it takes a straight line (others say:
+// the trapezoid rule, and the middle difference). A mistake in that is like step * step: half the step, and a quarter of the mistake. Noise in what
+// was measured gets bigger when you look how fast it changes, and smaller when you add it up.
+
+constant most = 100000
+
+memory {
+    added = room for 100000 float               // what add_up() found: the area up to each number
+}
+
+// How fast it changes at number i. In the middle it looks one back and one ahead. At both ends it looks two to one side, so it is as good there
+def change_at(many float xs, float step, int i) -> float {
+    expects count(xs) >= 3 and i >= 0 and i < count(xs)
+    last = count(xs) - 1
+    a = i - 1
+    b = i + 1
+    out = 0.0
+    choose {
+        when i == 0 {
+            a = 1
+            b = 2
+            out = (0 - 3 * xs.0 + 4 * xs.a - xs.b) / (2 * step)
+        }
+        when i == last {
+            a = last - 1
+            b = last - 2
+            out = (3 * xs.last - 4 * xs.a + xs.b) / (2 * step)
+        }
+        otherwise { out = (xs.b - xs.a) / (2 * step) }
+    }
+    return out
+}
+
+// How fast the change changes at number i
+def twice_at(many float xs, float step, int i) -> float {
+    expects count(xs) >= 4 and i >= 0 and i < count(xs)
+    last = count(xs) - 1
+    k = i
+    when k == 0 { k = 1 }
+    when k == last { k = last - 1 }
+    a = k - 1
+    b = k + 1
+    out = (xs.b - 2 * xs.k + xs.a) / (step * step)
+    when i == 0 {
+        c = 3
+        out = (2 * xs.0 - 5 * xs.1 + 4 * xs.2 - xs.c) / (step * step)
+    }
+    when i == last {
+        c = last - 1
+        d = last - 2
+        e = last - 3
+        out = (2 * xs.last - 5 * xs.c + 4 * xs.d - xs.e) / (step * step)
+    }
+    return out
+}
+
+// The area up to every number, into `added`. `begin` is what it was before the first one: the speed at the start, or where it was
+def add_up(many float xs, float step, float begin) {
+    when count(xs) > most { stop "calculus adds up to 100,000 numbers" }
+    clear added
+    total = begin
+    add total to added
+    count i from 1 to count(xs) - 1 {
+        before = i - 1
+        total = total + (xs.before + xs.i) * step / 2
+        add total to added
+    }
+}
+
+// All of it at once
+def area_of(many float xs, float step) -> float {
+    total = 0.0
+    count i from 1 to count(xs) - 1 {
+        before = i - 1
+        total = total + (xs.before + xs.i) * step / 2
+    }
+    return total
+}

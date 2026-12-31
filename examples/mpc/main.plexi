@@ -1,0 +1,173 @@
+// A car follows a path, and three things are in its way. Every 0.1 seconds it plans the next 2 seconds again (plan.plexi), and the plan may never
+// bring it into a circle around a thing. The plan uses a car that is a bit simpler than this one, as every plan does.
+//
+//     ./plexi run examples/mpc            what it did, and path.svg: the path, where the car went, and the circles
+//
+//   car    the car as the plan sees it, and the barrier H
+//   plan   the MPC: the car made straight near the last plan with slopes, a sum of squares, and limits for packages/qp
+//
+// Here the car moves for real: in 10 steps of 0.01 seconds, four tries each (`each ... for`), and the wheels follow the steering as a transfer
+// function of packages/system, 1 / (0.2 s + 1).
+
+use system
+use qp
+use page
+use chart
+
+constant ticks_most = 300
+constant small      = 0.01                  // seconds of a step of the real car
+
+layout rig {
+    float ey
+    float eth
+    float s
+    float v
+}
+
+memory {
+    cars      = room for 1 rig
+    xs        = room for 400 float          // where it went, on the ground
+    ys        = room for 400 float
+    path_xs   = room for 100 float
+    path_ys   = room for 100 float
+    ring_xs   = room for 200 float
+    ring_ys   = room for 200 float
+    lowest    = 3 float                     // the least H of each circle, of every small step
+    worst_off = float                       // meters off the path, where no thing is near
+    all_off   = float
+    clear_ticks = int
+    ticks     = int
+    rounds    = int
+    most_rounds = int
+    unsure    = int                         // ticks where qp was not sure
+    thinking  = int                         // milliseconds for the plans, all together
+    longest   = int
+}
+
+def start() {
+    system.begin()
+    system.over(1)
+    system.under(car.steer_late)
+    system.under(1)
+    plan.begin()
+    add rig(0.5, 0, 0, 1) to cars
+    count c below 3 { lowest.c = 1000000 }
+    repeat until ticks >= ticks_most or cars.0.s > 42 {
+        it = cars.0
+        before = page.milliseconds()
+        plan.build(it.ey, it.eth, it.s, it.v, system.answer)
+        qp.from_nothing()
+        qp.solve(plan.p, plan.q, plan.a, plan.low, plan.high)
+        plan.take(qp.answer)
+        took = page.milliseconds() - before
+        thinking = thinking + took
+        when took > longest { longest = took }
+        rounds = rounds + qp.rounds
+        when qp.rounds > most_rounds { most_rounds = qp.rounds }
+        when not qp.is_done { unsure = unsure + 1 }
+        count k below 10 {
+            system.go(plan.steer, small)
+            move(system.answer, plan.speed)
+            look()
+        }
+        note()
+        ticks = ticks + 1
+    }
+    tell_it()
+    draw()
+}
+
+def move(float wheels, float aim) {
+    each cars as it for small {
+        kappa = car.bend_at(it.s)
+        s' = car.along(it.ey, it.eth, it.v, kappa)
+        ey' = it.v * car.sin_of(it.eth)
+        eth' = car.turning(it.v, wheels) - kappa * car.along(it.ey, it.eth, it.v, kappa)
+        v' = (aim - it.v) / car.speed_late
+    }
+}
+
+// H of every circle, for the real car
+def look() {
+    it = cars.0
+    count c below 3 {
+        spot = plan.keep_out.c
+        h = car.barrier(it.ey, it.eth, it.s, spot.s, spot.e, spot.r)
+        when h < lowest.c { lowest.c = h }
+    }
+}
+
+def note() {
+    it = cars.0
+    at = car.ground_of(it.s, it.ey)
+    add at.x to xs
+    add at.y to ys
+    is_clear = true
+    count c below 3 {
+        spot = plan.keep_out.c
+        when it.s > spot.s - 5 and it.s < spot.s + 4 { is_clear = false }
+    }
+    when is_clear and it.s > 3 {
+        off = it.ey
+        when off < 0 { off = -off }
+        when off > worst_off { worst_off = off }
+        all_off = all_off + off
+        clear_ticks = clear_ticks + 1
+    }
+}
+
+def tell_it() {
+    page.words("ticks of 0.1 seconds")
+    page.whole(ticks, 40)
+    page.next()
+    page.words("meters along the path")
+    page.number(cars.0.s, 1, 40)
+    page.next()
+    count c below 3 {
+        page.words("least H of circle ")
+        page.whole(c + 1, 19)
+        page.words(" (more than 0: never in it)")
+        page.number(lowest.c, 3, 52)
+        page.next()
+    }
+    page.words("off the path where nothing is near: on average")
+    page.number(all_off / as_float(clear_ticks), 3, 54)
+    page.words(" m, at most")
+    page.number(worst_off, 3, 72)
+    page.next()
+    page.words("rounds of qp: on average")
+    page.number(as_float(rounds) / as_float(ticks), 1, 40)
+    page.words(", at most")
+    page.whole(most_rounds, 55)
+    page.words(", not sure")
+    page.whole(unsure, 69)
+    page.next()
+    page.words("milliseconds for a plan: on average")
+    page.number(as_float(thinking) / as_float(ticks), 2, 44)
+    page.words(", at most")
+    page.whole(longest, 56)
+    page.next()
+    page.show()
+}
+
+def draw() {
+    count k below 91 {
+        at = car.ground_of(as_float(k) * 0.5, 0)
+        add at.x to path_xs
+        add at.y to path_ys
+    }
+    count c below 3 {
+        spot = plan.keep_out.c
+        count k below 40 {
+            turn = as_float(k) / 40
+            at = car.ground_of(spot.s + spot.r * car.cos_of(turn * 6.2831853), spot.e + spot.r * car.sin_of(turn * 6.2831853))
+            add at.x to ring_xs
+            add at.y to ring_ys
+        }
+    }
+    chart.begin("A car that keeps out of three circles", "meters", "meters")
+    chart.line("the path", path_xs, path_ys)
+    chart.line("the car", xs, ys)
+    chart.dots("keep out", ring_xs, ring_ys)
+    chart.keep("path.svg")
+}

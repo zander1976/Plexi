@@ -5,6 +5,7 @@ import re
 import struct
 import shutil
 import subprocess
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -1474,6 +1475,30 @@ def start() {
 }
 """
 
+AREAS = """use space
+memory { out = room for 400 byte }
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def speed(float t) -> float { return 2 * t }
+def push(float t) -> float { return 1.5 }
+def place_at(float t) -> float { return area(area(push(u) for u from 0 to s) for s from 0 to t) }
+def start() {
+    w = 1.5
+    g = 9.81
+    number(as_bits(area(t * t for t from 0 to 3)))
+    number(as_bits(area(speed(t) for t from 0 to 4)))
+    number(as_bits(area(w * t for t from 0 to 2)))
+    number(as_bits(area(space.sine(t) for t from 0 to 0.5)))
+    number(as_bits(area(t * t * t * t * t * t * t * t * t for t from -1 to 2)))
+    number(as_bits(area(1 / (1 + t * t) for t from 0 to 1)))
+    number(as_bits(place_at(2)))
+    number(as_bits(place_at'(2)))
+    number(as_bits(place_at''(2)))
+    number(as_bits(area(area(g * w for u from 0 to s) for s from 0 to 3)))
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+
 CHART = """use chart
 memory {
     xs = 40 float
@@ -1743,6 +1768,12 @@ class SelfHost(unittest.TestCase):
     def test_squares(self):
         """near by: the nearest one is found in squares, and it is the one that you find when you look at everyone"""
         self.assertGreater(len(self.everywhere(SQUARES)), 10000)
+
+    def test_areas(self):
+        """area(f(t) for t from a to b), also an area of an area and slopes back through it: the same to the last bit everywhere"""
+        found = self.everywhere({"main": AREAS, "space": (selfhost.HERE / "packages/space/space.plexi").read_text(), "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()})
+        self.assertEqual(len(found), 40)
+        self.assertAlmostEqual(struct.unpack("<f", found[:4])[0], 9, places=4)
 
     def test_a_chart(self):
         """packages/chart: a picture with many numbers in it, the same to the last letter"""

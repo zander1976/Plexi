@@ -434,6 +434,56 @@ count k below 9 { best = best - wobble'(best) / wobble''(best) }          Newton
 
 *What to take with you:* others call this *automatic differentiation*. In MATLAB and Python it is a big library. But the rules are those from school, one for each + - * /, and a compiler can do them line by line.
 
+## What it adds up to
+
+The other way around: from a push to the speed, and from the speed to how far it went. The area under it, as in a book:
+
+```
+distance = area(speed(t) for t from 0 to 3)                     how far it went in 3 seconds
+speed = area(push * t for t from 0 to time)                     any float with t in it, and numbers from around it
+place = area(area(9.81 for u from 0 to s) for s from 0 to 3)    twice: from the push to the speed to the place. 44.145
+place'(3)  and  place''(3)                                      and back, if place is a function: the speed, and the push
+```
+
+- It asks what is in front of `for` 160 times: in 32 pieces of the way, 5 times in each, at the places that Gauss found. That is exact for every polynomial up to t^9, and
+  very close for anything smooth. `area(t * t for t from 0 to 3)` is 9, and `area(1 / (1 + t * t) for t from 0 to 1)` is pi / 4 to the 7 digits that a float has.
+- It is ordinary Plexi that is written next to yours: a function of t, and one that adds up. So it works on all cores, on the GPU, and `'` goes through it.
+- What it takes from around it, it gets as a float. A field must be put in a float first: `x = p.x`, then `area(x * t for t from 0 to 1)`.
+- `area` is not a word of the language: without `for` it is your own function, if you have one.
+- Both compilers know it: python/compiler/areas.py and selfhost/areas.plexi write the same words.
+
+For numbers that were measured, one every so many seconds, there is `packages/calculus`:
+
+```
+each speeds as v at i { v = calculus.change_at(places, 0.01, i) }      how fast it changes there
+each pushes as a at i { a = calculus.twice_at(places, 0.01, i) }       and how fast that changes
+calculus.add_up(pushes, 0.01, 0)                                       and back: calculus.added is the speed after each step
+calculus.area_of(speeds, 0.01)                                         all of it: how far it went
+```
+
+Between two numbers it takes a straight line, so it is close and not exact: half the step, a quarter of the mistake. And what moves through it all, from one time to
+the next, is `each ... for` above.
+
+*What to take with you:* this is calculus: the slope and the area are each other's way back. Others write it ∫ and d/dt, and in MATLAB it is `integral`, `cumtrapz` and
+`gradient`. A compiler that knows what a function is can do both, because both are only + - * /, done many times.
+
+## Plans with limits
+
+`examples/mpc` is a car that follows a path, while three things are in its way. Every 0.1 seconds it plans the next 2 seconds again, and does only the first part of it.
+Others call that model predictive control, MPC. Everything in it is something from this page:
+
+- The car, as the plan sees it, is functions with `->` (`examples/mpc/car.plexi`). The plan needs to know how much the next place changes with a bit more steering,
+  and the compiler says it: `car.next_eth'd(ey, eth, v, d, kappa)`. In other languages that is a Jacobian, written by hand.
+- The wheels follow the steering late, as a transfer function of `packages/system`: 1 / (0.2 s + 1). The real car moves with `each cars as it for 0.01`.
+- A circle around each thing has a barrier H: more than 0 outside, 0 on the edge. The plan asks that H of the next tick is at least 0.9 of H now. So it can come close,
+  and never in (A. M. Ali, C. Shen and H. A. Hashim, "A linear MPC with control barrier functions for differential drive robots", 2024). Others call H a control barrier function.
+- The best plan within those limits is a question for `packages/qp`: the least of a sum of squares, with every row of A z between a low and a high.
+  `qp.solve(p, q, a, low, high)`, and then `qp.answer`.
+
+In 252 ticks the car never comes in a circle: the least H is 0.27. Without the barriers it drives through all three. Where nothing is near, it is 2 cm off the
+path on average. A plan with 43 numbers and 103 limits takes 0.5 to 0.6 ms on an M4 Max, the same on one core as on more, and qp is most of it: 77 rounds on average, and in 12 ticks of 252
+it is not sure after 400 rounds. Then it takes what it has, and the barrier still held.
+
 ## How much each weight matters
 
 A network has thousands of weights and one number that says how wrong it is. To learn, it needs to know for every weight: if this one was a little more, how much would

@@ -1,0 +1,74 @@
+// The car, as the plan sees it: where it is next to the path, and how that changes in one tick of 0.1 seconds. All with `->`, so nothing here
+// remembers anything, and the compiler can give the slope of each: how much does the next place change, if the steering is a little more?
+//
+//   ey      meters left of the path
+//   eth     how much it points away from the path, in radians
+//   s       meters along the path
+//   v       its speed. It follows what it is told late, like 1 / (0.5 s + 1)
+//   d       where the wheels point. They follow late too, like 1 / (0.2 s + 1)
+//
+// The path is 12 meters straight, then a quarter of a circle with a radius of 10 meters to the left, then straight again.
+
+use space
+use numbers
+
+constant wheelbase   = 1.6                  // meters between the axles
+constant steer_late  = 0.2                  // seconds: 1 / (0.2 s + 1)
+constant speed_late  = 0.5
+constant tick        = 0.1                  // seconds of one step of the plan
+constant steer_share = 0.39346934           // how much of the way the wheels go in a tick: 1 - e^(-tick / steer_late)
+constant speed_share = 0.18126925           // 1 - e^(-tick / speed_late)
+constant ahead       = 0.8                  // meters in front of the back axle: the middle of the body, that must stay out of a circle
+constant straight    = 12.0
+constant bend        = 10.0                 // radius of the bend
+constant bend_ends   = 27.707963            // straight + bend * pi / 2
+
+def sin_of(float a) -> float { return space.sine(a / 6.2831853) }
+def cos_of(float a) -> float { return space.cosine(a / 6.2831853) }
+
+// How much the path bends here: 1 / radius, to the left
+def bend_at(float s) -> float {
+    out = 0.0
+    when s >= straight and s < bend_ends { out = 1 / bend }
+    return out
+}
+
+// How fast it goes along the path. In a bend, the inside is shorter
+def along(float ey, float eth, float v, float kappa) -> float { return v * cos_of(eth) / (1 - kappa * ey) }
+
+// How fast it turns, for wheels that point d
+def turning(float v, float d) -> float { return v * sin_of(d) / cos_of(d) / wheelbase }
+
+// One tick later
+def next_ey(float ey, float eth, float v, float d, float kappa) -> float { return ey + tick * v * sin_of(eth) }
+def next_eth(float ey, float eth, float v, float d, float kappa) -> float { return eth + tick * (turning(v, d) - kappa * along(ey, eth, v, kappa)) }
+def next_s(float ey, float eth, float v, float d, float kappa) -> float { return tick * along(ey, eth, v, kappa) }
+def next_v(float v, float aim) -> float { return v + (aim - v) * speed_share }
+def next_d(float d, float aim) -> float { return d + (aim - d) * steer_share }
+
+// Others call it a control barrier function, H: more than 0 outside the circle, 0 on its edge, less than 0 inside. The plan asks that H never
+// shrinks faster than a part gamma of itself in a tick. Then it can come close to 0, and never get under it (A. M. Ali, C. Shen and H. A. Hashim,
+// "A linear MPC with control barrier functions for differential drive robots", 2024)
+def barrier(float ey, float eth, float s, float cs, float ce, float r) -> float {
+    forward = s + ahead * cos_of(eth) - cs
+    left = ey + ahead * sin_of(eth) - ce
+    return forward * forward + left * left - r * r
+}
+
+// Where on the ground that is, to draw it
+def ground_of(float s, float ey) -> vec3 {
+    x = s
+    y = 0.0
+    heading = 0.0
+    when s >= straight and s < bend_ends {
+        heading = (s - straight) / bend
+        x = straight + bend * sin_of(heading)
+        y = bend - bend * cos_of(heading)
+    }
+    when s >= bend_ends {
+        heading = 1.5707963
+        x = straight + bend
+        y = bend + s - bend_ends
+    }
+    return vec3(x - ey * sin_of(heading), y + ey * cos_of(heading), 0)
+}

@@ -1,0 +1,235 @@
+// The best numbers within limits. Find z with the least of
+//
+//     1/2 z'Pz + q'z         a sum of squares: how bad a plan is
+//
+// and every row of A z between its low and its high (the same for "exactly", 1e20 for "no limit"). An MPC asks this many times a second,
+// and so do lines that fit with limits, portfolios and robots. Others call it a quadratic program, a QP.
+//
+//     qp.solve(p, q, a, low, high)          p has n * n numbers by lines, q has n, a has rows * n, low and high one for each row
+//     qp.answer.i                           what it found
+//     qp.is_done, qp.rounds, qp.off         whether it is sure, after how many rounds, and how far from right it still is
+//     qp.from_nothing()                     the next one begins at 0, but with what it learned about the limits
+//
+// How: it splits the question in two that are easy (Boyd and others call it ADMM; OSQP of Stellato and others does it like this). One half has no
+// limits: that is equations, and they are solved with a triangle that is made once (Cholesky). The other half are only the limits: take what is too
+// big back to the edge. Then both are made to agree a little more, again and again. If the next question is like the last one, as in an MPC, it
+// begins where the last one ended, and it needs only a few rounds.
+//
+// It uses floats, so it is right to about 0.001. What must hold exactly, the one who asks keeps that himself.
+
+constant most      = 64                     // numbers to find
+constant most_rows = 160
+constant sure      = 0.001                  // how close is right
+constant longest   = 400                    // rounds at most
+constant first_rho = 0.1                    // how hard the limits pull, at the begin
+constant sigma     = 0.00001
+constant alpha     = 1.6                    // a bit further than the step, which is quicker
+
+memory {
+    answer  = 64 float
+    is_done = bool
+    rounds  = int
+    off     = float
+    size    = int                           // of the last question
+    rows    = int
+    tri     = 4096 float                    // the triangle, lines of `size`
+    tried   = 64 float
+    wants   = 64 float
+    az      = 160 float
+    w       = 160 float                     // A z, within the limits
+    y       = 160 float                     // how hard each limit pushes back
+    wants_rho = float
+    rho     = float                         // how hard the limits pull now. If one half is much further from right than the other, it changes
+    scale   = 160 float                     // each row is divided by its biggest number, so that all rows count the same
+}
+
+def solve(many float p, many float q, many float a, many float low, many float high) {
+    n = count(q)
+    m = count(low)
+    when n > most or m > most_rows { stop "qp finds up to 64 numbers with up to 160 limits" }
+    when count(p) != n * n or count(a) != m * n or count(high) != m { stop "qp needs p with n * n numbers, a with rows * n, and low and high one for each row" }
+    when n != size or m != rows {
+        count i below most { answer.i = 0 }
+        count r below most_rows {
+            y.r = 0
+            w.r = 0
+        }
+        size = n
+        rows = m
+        rho = first_rho
+    }
+    each scale as x at r { x = biggest_in(a, n, m, r) }
+    again(p, a, n, m)
+    is_done = false
+    rounds = 0
+    repeat until is_done or rounds >= longest {
+        one_round(q, a, low, high, n, m)
+        rounds = rounds + 1
+        when rest(rounds, 10) == 0 {
+            look_how_close(p, q, a, n, m)
+            when not is_done and rest(rounds, 50) == 0 and (wants_rho > rho * 5 or wants_rho * 5 < rho) {
+                rho = wants_rho
+                again(p, a, n, m)
+            }
+        }
+    }
+}
+
+// For a question that is the last one moved: an MPC that keeps what it found in its plan already. How hard the limits pushed stays
+def from_nothing() { count i below most { answer.i = 0 } }
+
+def again(many float p, many float a, int n, int m) {
+    each tri as x at i { x = sum_at(p, a, n, m, i) }
+    make_triangle(n)
+}
+
+def biggest_in(many float a, int n, int m, int r) -> float {
+    out = 0.0
+    when r < m {
+        count i below n {
+            ri = r * n + i
+            out = most_of(out, size_of(a.ri))
+        }
+    }
+    when out == 0 { out = 1 }
+    return out
+}
+
+// One number of P + sigma + rho A'A
+def sum_at(many float p, many float a, int n, int m, int i) -> float {
+    out = 0.0
+    when i < n * n {
+        r = i / n
+        c = rest(i, n)
+        out = p.i
+        when r == c { out = out + sigma }
+        count k below m {
+            x = k * n + r
+            z = k * n + c
+            out = out + rho * a.x * a.z / (scale.k * scale.k)
+        }
+    }
+    return out
+}
+
+// The triangle L, with L L' = what is in tri now. Only the part under the slope is made
+def make_triangle(int n) {
+    count j below n {
+        jj = j * n + j
+        total = tri.jj
+        count k below j {
+            jk = j * n + k
+            total = total - tri.jk * tri.jk
+        }
+        when total <= 0 { stop "qp: P is not a sum of squares" }
+        tri.jj = root(total)
+        count i from j + 1 to n - 1 {
+            ij = i * n + j
+            total = tri.ij
+            count k below j {
+                ik = i * n + k
+                jk = j * n + k
+                total = total - tri.ik * tri.jk
+            }
+            tri.ij = total / tri.jj
+        }
+    }
+}
+
+// tried = what L L' tried = wants gives
+def solve_triangle(int n) {
+    count i below n {
+        total = wants.i
+        count k below i {
+            ik = i * n + k
+            total = total - tri.ik * tried.k
+        }
+        ii = i * n + i
+        tried.i = total / tri.ii
+    }
+    count back below n {
+        i = n - 1 - back
+        total = tried.i
+        count k from i + 1 to n - 1 {
+            ki = k * n + i
+            total = total - tri.ki * tried.k
+        }
+        ii = i * n + i
+        tried.i = total / tri.ii
+    }
+}
+
+def one_round(many float q, many float a, many float low, many float high, int n, int m) {
+    count i below n {
+        total = sigma * answer.i - q.i
+        count r below m {
+            ri = r * n + i
+            total = total + a.ri / scale.r * (rho * w.r - y.r)
+        }
+        wants.i = total
+    }
+    solve_triangle(n)
+    count r below m {
+        total = 0.0
+        count i below n {
+            ri = r * n + i
+            total = total + a.ri * tried.i
+        }
+        total = total / scale.r
+        az.r = alpha * total + (1 - alpha) * w.r
+    }
+    count i below n { answer.i = alpha * tried.i + (1 - alpha) * answer.i }
+    count r below m {
+        edge = az.r + y.r / rho
+        when edge < low.r / scale.r { edge = low.r / scale.r }
+        when edge > high.r / scale.r { edge = high.r / scale.r }
+        y.r = y.r + rho * (az.r - edge)
+        w.r = edge
+    }
+}
+
+// Both halves agree, and nothing pulls any more: A z is w, and P z + q + A'y is 0. Close is `sure`, and a part `sure` of how big the numbers are
+def look_how_close(many float p, many float q, many float a, int n, int m) {
+    apart = 0.0
+    big_az = 0.0
+    count r below m {
+        total = 0.0
+        count i below n {
+            ri = r * n + i
+            total = total + a.ri * answer.i
+        }
+        total = total / scale.r
+        apart = most_of(apart, size_of(total - w.r))
+        big_az = most_of(big_az, most_of(size_of(total), size_of(w.r)))
+    }
+    pulls = 0.0
+    big_pull = 0.0
+    count i below n {
+        pz = 0.0
+        count k below n {
+            ik = i * n + k
+            pz = pz + p.ik * answer.k
+        }
+        ay = 0.0
+        count r below m {
+            ri = r * n + i
+            ay = ay + a.ri / scale.r * y.r
+        }
+        pulls = most_of(pulls, size_of(pz + q.i + ay))
+        big_pull = most_of(big_pull, most_of(size_of(pz), most_of(size_of(ay), size_of(q.i))))
+    }
+    off = most_of(apart, pulls)
+    is_done = apart < sure + sure * big_az and pulls < sure + sure * big_pull
+    wants_rho = rho * root((apart / (big_az + 0.000001)) / (pulls / (big_pull + 0.000001) + 0.000001) + 0.000001)
+}
+
+def size_of(float x) -> float {
+    out = x
+    when x < 0 { out = -x }
+    return out
+}
+def most_of(float a, float b) -> float {
+    out = a
+    when b > a { out = b }
+    return out
+}

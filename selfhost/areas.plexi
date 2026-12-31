@@ -1,0 +1,314 @@
+// What something adds up to over time:   distance = area(speed(t) for t from 0 to 3)
+// The same job as python/compiler/areas.py, and the same words come out. It goes behind selfhost/bits.plexi and before the slopes.
+//
+// The part in front of `for` becomes a function of t of its own, and the line calls another one, that asks it 160 times: 32 pieces of the way, and in
+// each piece 5 times, at the places that Gauss found. What it uses from around it, that is not memory or a constant of its file, it gets with it.
+// One area in another is done from the inside out: take the innermost area, write it down, and look again. So no function calls itself.
+
+layout area_now {
+    int  at                                 // the word area
+    int  closes                             // its )
+    bool found
+    int  split                              // the for of this area
+    int  until                              // the to
+    int  mark                               // where `file NAME` of its file is. -1: main, from the beginning
+    int  ends                               // where its file ends: the next `file NAME`, or the end
+    bool is_main
+    int  made                               // how many areas there are by now, in all files
+}
+
+memory {
+    area       = area_now
+    area_kept  = room for 3000 int          // memory and constants of the file: the words that name them
+    area_taken = room for 100 int           // names from around it, the first word that says each one
+}
+
+def is_area_mark(int k) -> bool { return gv_is_file_mark(k) }        // file moves, on a line of its own, as givens.plexi says
+
+def area_somewhere() -> bool {
+    seen = false
+    count k below count(tokens) - 1 { when tokens.k.kind == kind_name and is_token(k, "area") and is_token(k + 1, "(") { seen = true } }
+    return seen
+}
+
+// Where an area( begins that has no other one in it, and where its ) is
+def find_area() {
+    area.found = false
+    k = 0
+    words_long = count(tokens) - 1
+    repeat until area.found or k >= words_long {
+        is_area = tokens.k.kind == kind_name and is_token(k, "area") and is_token(k + 1, "(")
+        when is_area and k > 0 { is_area = not is_token(k - 1, ".") }
+        when is_area {
+            deep = 0
+            j = k + 1
+            is_there = false
+            repeat until is_there {
+                choose {
+                    when tokens.j.kind == kind_end { is_there = true }
+                    otherwise {
+                        when is_token(j, "(") { deep = deep + 1 }
+                        when is_token(j, ")") { deep = deep - 1 }
+                        choose {
+                            when deep == 0 { is_there = true }
+                            otherwise { j = j + 1 }
+                        }
+                    }
+                }
+            }
+            has_for = false
+            has_inner = false
+            count m from k + 2 to j - 1 {
+                when tokens.m.kind == kind_keyword and is_token(m, "for") { has_for = true }
+                when m + 1 <= j - 1 and is_token(m, "area") and is_token(m + 1, "(") { has_inner = true }
+            }
+            when has_for and not has_inner {
+                area.found = true
+                area.at = k
+                area.closes = j
+            }
+        }
+        k = k + 1
+    }
+}
+
+// Which file the area is in, where that ends, and what that file keeps in memory and constants
+def find_area_file() {
+    area.mark = -1
+    area.ends = count(tokens) - 1
+    deep = 0
+    is_after = false
+    count k below count(tokens) - 1 {
+        when is_token(k, "{") { deep = deep + 1 }
+        when is_token(k, "}") { deep = deep - 1 }
+        when deep == 0 and is_area_mark(k) {
+            when k < area.at { area.mark = k }
+            when k > area.at and not is_after {
+                area.ends = k
+                is_after = true
+            }
+        }
+    }
+    area.is_main = area.mark < 0
+    when area.mark >= 0 { area.is_main = is_token(area.mark + 1, "main") }
+    clear area_kept
+    first = 0
+    when area.mark >= 0 { first = area.mark }
+    deep = 0
+    is_inside = false
+    count k from first to area.ends - 1 {
+        choose {
+            when is_token(k, "{") or is_token(k, "}") {
+                choose {
+                    when is_token(k, "{") { deep = deep + 1 }
+                    otherwise { deep = deep - 1 }
+                }
+                is_inside = is_inside and deep > 0
+            }
+            when deep == 0 and tokens.k.kind == kind_keyword and is_token(k, "memory") { is_inside = true }
+            when deep == 0 and tokens.k.kind == kind_keyword and is_token(k, "constant") and is_name_token(k + 1) { add k + 1 to area_kept }
+            when is_inside and deep == 1 and is_name_token(k) and is_token(k + 1, "=") { add k to area_kept }
+            otherwise { }
+        }
+    }
+}
+
+def is_kept_word(int k) -> bool {
+    seen = false
+    in order area_kept as one { when same_word(one, k) { seen = true } }
+    return seen
+}
+
+def is_taken_word(int k) -> bool {
+    seen = false
+    in order area_taken as one { when same_word(one, k) { seen = true } }
+    return seen
+}
+
+def is_file_name(int k) -> bool {
+    seen = is_token(k, "main")
+    deep = 0
+    count i below count(tokens) - 1 {
+        when is_token(i, "{") { deep = deep + 1 }
+        when is_token(i, "}") { deep = deep - 1 }
+        when deep == 0 and is_area_mark(i) { when same_word(i + 1, k) { seen = true } }
+    }
+    return seen
+}
+
+def is_known_word(int k) -> bool {
+    return is_token(k, "root") or is_token(k, "as_float") or is_token(k, "as_int") or is_token(k, "true") or is_token(k, "false")
+}
+
+// for, from and to, as python/compiler/areas.py reads them
+def read_area() {
+    a = area.at
+    c = area.closes
+    line = tokens.a.line
+    deep = 0
+    area.split = -1
+    count m from a + 2 to c - 1 {
+        when is_token(m, "(") { deep = deep + 1 }
+        when is_token(m, ")") { deep = deep - 1 }
+        when deep == 0 and tokens.m.kind == kind_keyword and is_token(m, "for") { area.split = m }
+    }
+    sp = area.split
+    choose {
+        when sp < 0 or sp + 3 >= c { bad("an area is said like this: area(speed(t) for t from 0 to 3)", line) }
+        when not is_name_token(sp + 1) or not is_token(sp + 2, "from") { bad("an area is said like this: area(speed(t) for t from 0 to 3)", line) }
+        when sp == a + 2 { bad("an area of what? area(speed(t) for t from 0 to 3)", line) }
+        otherwise {
+            deep = 0
+            area.until = -1
+            m = sp + 3
+            repeat until m >= c or area.until >= 0 {
+                when is_token(m, "(") { deep = deep + 1 }
+                when is_token(m, ")") { deep = deep - 1 }
+                when deep == 0 and tokens.m.kind == kind_keyword and is_token(m, "to") { area.until = m }
+                m = m + 1
+            }
+            tt = area.until
+            when tt < 0 or tt == sp + 3 or tt + 1 >= c { bad("from where to where? area(speed(t) for t from 0 to 3)", line) }
+        }
+    }
+}
+
+// The names from around it: not t, no word of the language, no memory or constant of its file, no function and no field
+def take_area_names() {
+    clear area_taken
+    a = area.at
+    sp = area.split
+    along = sp + 1
+    count m from a + 2 to sp - 1 {
+        is_plain = tokens.m.kind == kind_name and not same_word(m, along) and not is_known_word(m)
+        when is_plain { is_plain = not is_kept_word(m) }
+        when is_plain {
+            is_call = m + 1 <= sp - 1 and is_token(m + 1, "(")
+            is_field = m > a + 2 and is_token(m - 1, ".")
+            has_dot = m + 1 <= sp - 1 and is_token(m + 1, ".")
+            when not is_call and not is_field {
+                choose {
+                    when has_dot {
+                        when not is_file_name(m) and count(bad_shape) == 0 {
+                            add "put what is in '" to bad_shape
+                            add part(source, tokens.m.start, tokens.m.length) to bad_shape
+                            add "' in a float of its own first, and use that in the area" to bad_shape
+                            bad_line = tokens.m.line
+                        }
+                    }
+                    when not is_taken_word(m) { add m to area_taken }
+                    otherwise { }
+                }
+            }
+        }
+    }
+}
+
+def put_area_number() {
+    when not area.is_main {
+        put_token(area.mark + 1)
+        put("_")
+    }
+    put_number(area.made)
+}
+def put_area_given(text before) {
+    in order area_taken as one {
+        put(before)
+        put_token(one)
+    }
+}
+def copy_area_words(int a, int b) { count k from a to b - 1 { add tokens.k to later } }
+def put_area_ask(text weight, text place) {
+    put(weight)
+    put(" * inside_area_")
+    put_area_number()
+    put("(area_middle + ")
+    put(place)
+    put(" * area_half")
+    put_area_given(", ")
+    put(")")
+}
+
+// The line calls area_of_1(0, 3), and the end of the file gets inside_area_1 and area_of_1
+def write_area() {
+    a = area.at
+    c = area.closes
+    line = tokens.a.line
+    sp = area.split
+    tt = area.until
+    area.made = area.made + 1
+    clear later
+    copy_area_words(0, a)
+    put("area_of_")
+    put_area_number()
+    put("(")
+    put_words(line)
+    copy_area_words(sp + 3, tt)
+    put(",")
+    put_words(line)
+    copy_area_words(tt + 1, c)
+    put_area_given(", ")
+    put(")")
+    put_words(line)
+    copy_area_words(c + 1, area.ends)
+    add newline to unfolded
+    put("def inside_area_")
+    put_area_number()
+    put("(float ")
+    put_token(sp + 1)
+    put_area_given(", float ")
+    put(") -> float { return ")
+    put_words(line)
+    copy_area_words(a + 2, sp)
+    put_row(" }")
+    add newline to unfolded
+    put("def area_of_")
+    put_area_number()
+    put("(float area_low, float area_high")
+    put_area_given(", float ")
+    put_row(") -> float {")
+    put_row("    area_half = (area_high - area_low) / 64")
+    put_row("    area_total = 0.0")
+    put_row("    count area_k below 32 {")
+    put_row("        area_middle = area_low + (as_float(area_k) * 2 + 1) * area_half")
+    put("        area_total = area_total + ")
+    put_area_ask("0.5688888888888889", "0")
+    put(" + ")
+    put_area_ask("0.4786286704993665", "-0.5384693101056831")
+    put(" + ")
+    put_area_ask("0.4786286704993665", "0.5384693101056831")
+    put(" + ")
+    put_area_ask("0.2369268850561891", "-0.9061798459386640")
+    put(" + ")
+    put_area_ask("0.2369268850561891", "0.9061798459386640")
+    add newline to unfolded
+    put_row("    }")
+    put_row("    return area_total * area_half")
+    put_row("}")
+    put_words(line)
+    copy_area_words(area.ends, count(tokens))
+    clear tokens
+    in order later as one { add one to tokens }
+}
+
+def add_areas() {
+    when area_somewhere() and now.state != failed and count(bad_shape) == 0 {
+        state = now.state
+        clear unfolded
+        area.made = 0
+        is_done = false
+        repeat until is_done or count(bad_shape) > 0 {
+            find_area()
+            choose {
+                when not area.found { is_done = true }
+                otherwise {
+                    find_area_file()
+                    read_area()
+                    when count(bad_shape) == 0 { take_area_names() }
+                    when count(bad_shape) == 0 { write_area() }
+                }
+            }
+        }
+        now.state = state
+    }
+}

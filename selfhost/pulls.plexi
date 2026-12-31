@@ -1,0 +1,2102 @@
+// The way back through an each, on all cores. The same job as python/compiler/pulls.py, and the same words come out. It goes behind selfhost/blames.plexi:
+// bl_make lets it read unfolded, when the way back of one blame_of_ is there, and it writes unfolded again.
+//
+// blames writes the way back through `each first as me at i { }` as one row after the other, because every row sends its blame to the weights it read.
+// Where it can see that it is right, this turns it around: an each over the rows keeps what every row sends on, and an each over every weight adds what
+// the rows send to it, in the same order as before. So every number is the same, to the last bit. pulls.py says how.
+//
+// There are no exceptions here: pl.gives says that this each stays one row after the other.
+
+constant pl_most       = 4194304            // places that are looked at while compiling, to see that two lines do not send to the same weight
+constant pl_row_i      = 0                  // what a place is made of: the row, or i / step and rest(i, step). A loop is 1000 + its step
+constant pl_row_q      = 1
+constant pl_row_m      = 2
+constant pl_float_tok  = 1
+constant pl_int_tok    = 2
+constant pl_name_tok   = 3
+constant pl_sign_tok   = 4
+constant pl_set_kind   = 1
+constant pl_count_kind = 2
+constant pl_when_kind  = 3
+constant pl_plus       = 1                  // the signs of an int that is read
+constant pl_minus      = 2
+constant pl_times      = 3
+constant pl_by         = 4
+constant pl_neg        = 5
+
+layout pl_line {
+    int start                               // in unfolded
+    int size
+}
+layout pl_tok {
+    int kind
+    int start                               // in unfolded
+    int size
+    int word                                // a name: its pl_word. -1: none
+}
+layout pl_word {                            // a name in this each
+    int  start                              // in unfolded
+    int  size
+    int  first                              // the step that sets it first. -1: none
+    int  defs                               // the steps that set it, without the first one if that only says it begins at 0
+    int  last_def
+    int  made                               // an int that is known from the digits of the place: its pl_val. -1: not
+    int  loop                               // the last count with this name. -1: none
+    int  atom
+    bool is_const
+    int  value
+    int  mem                                // pl_mems. -1: no memory
+    bool is_file
+    bool kept                               // the row keeps it, for the weights
+    int  kept_k
+    bool live
+    bool seen
+}
+layout pl_mem {
+    int  start                              // in pl_letters
+    int  size
+    int  many                               // -1: just one
+    bool is_float
+    bool on_gpu
+    bool is_blamed
+}
+layout pl_known {                           // a constant with a number, or a file
+    int  start                              // in pl_letters
+    int  size
+    int  value
+    bool is_file
+}
+layout pl_step {
+    int  kind
+    int  first                              // its words in pl_toks: a set all of them, a count or when without count, when and {
+    int  many
+    int  eq                                 // a set: the words before =
+    int  parent                             // -1: none
+    int  word                               // a set: the word it sets. A count: its name
+    bool is_def
+    bool is_push                            // it sends blame to a weight
+    bool kept_cond                          // a when around a push, in no loop: the row keeps what it says
+    int  cond                               // and its number among the kept fields. -1: none
+    bool stays
+}
+layout pl_val {                             // an int: plus, and so many times each atom
+    int plus
+    int first                               // in pl_terms, by atom
+    int many
+}
+layout pl_term {
+    int atom
+    int times
+}
+layout pl_paren {
+    int name                                // 0: ( 1: rest( 2: count( 3: something else
+    int v                                   // the values and signs that were there before it
+    int o
+}
+layout pl_range {
+    int atom
+    int lo
+    int hi
+}
+layout pl_part {                            // a digit of the place of a weight
+    int atom
+    int times
+    int size
+    int lo
+}
+layout pl_sent {
+    int mem_word                            // pl_word
+    int field                               // -1: none, -2: no name
+}
+layout pl_slot {                            // a line that sends to a weight
+    int step
+    int mem_word
+    int field
+    int group
+    int sent_first
+    int sent_many
+    int plus
+    int parts_first
+    int parts_many
+    int free_first
+    int free_many
+    int ranges_first
+    int ranges_many
+    int counts_first
+    int counts_many
+    int conds_first
+    int conds_many
+    int needs_first
+    int needs_many
+    int inline_first
+    int inline_many
+}
+layout pl_group {
+    int mem_word
+    int field
+}
+layout pl_span {
+    int first
+    int many
+}
+layout pl_aname {                           // what an atom is called in the each of a weight
+    int atom
+    int start                               // in pl_abuf
+    int size
+}
+layout pl_state {
+    bool gives
+    bool none
+    int  number
+    int  step                               // -1: none
+    int  place                              // pl_word
+    int  rows                               // pl_word
+    int  many
+    int  val                                // what was just worked out
+    int  found
+    int  to                                 // where is written. 0: pl_out, 1: pl_decl, 2: pl_abuf
+    int  lo
+    int  hi
+    int  push
+    int  counts_first
+    int  counts_many
+    int  ranges_first
+    int  ranges_many
+    int  kept_n
+    int  g
+    int  z
+    int  insert_at                          // where the layouts and memories went in pl_out
+}
+
+memory {
+    pl          = pl_state
+    pl_lines    = room for 5000 pl_line
+    pl_toks     = room for 3000 pl_tok
+    pl_words    = room for 500 pl_word
+    pl_mems     = room for 500 pl_mem
+    pl_knowns   = room for 1000 pl_known
+    pl_letters  = room for 200000 byte
+    pl_steps    = room for 800 pl_step
+    pl_vals     = room for 4000 pl_val
+    pl_terms    = room for 8000 pl_term
+    pl_vstack   = room for 200 int
+    pl_ostack   = room for 200 int
+    pl_parens   = room for 200 pl_paren
+    pl_ranges   = room for 800 pl_range
+    pl_parts    = room for 800 pl_part
+    pl_free     = room for 800 int
+    pl_counts   = room for 800 int
+    pl_conds    = room for 800 int
+    pl_needs    = room for 2000 int
+    pl_inline   = room for 2000 int
+    pl_sents    = room for 200 pl_sent
+    pl_slots    = room for 200 pl_slot
+    pl_groups   = room for 200 pl_group
+    pl_todo     = room for 1000 pl_span
+    pl_around   = room for 200 int
+    pl_odo      = room for 100 int
+    pl_opened   = room for 200 int
+    pl_anames   = room for 300 pl_aname
+    pl_abuf     = room for 100000 byte
+    pl_out      = room for 4000000 byte
+    pl_decl     = room for 400000 byte
+}
+
+def pl_give() { pl.gives = true }
+def pl_is_full() -> bool {                  // a very big each stays one row after the other, and the rooms here stay small
+    return (count(pl_toks) > 2800 or count(pl_words) > 420 or count(pl_steps) > 750 or count(pl_vals) > 2600 or count(pl_terms) > 5200 or
+            count(pl_ranges) > 700 or count(pl_parts) > 700 or count(pl_free) > 700 or count(pl_counts) > 700 or count(pl_conds) > 700 or
+            count(pl_needs) > 1400 or count(pl_inline) > 1400 or count(pl_slots) > 190 or count(pl_groups) > 190 or count(pl_sents) > 190)
+}
+
+// Words
+
+def pl_is(int t, text letters) -> bool { return t >= 0 and t < count(pl_toks) and part(unfolded, pl_toks.t.start, pl_toks.t.size) == letters }
+def pl_same_tok(int a, int b) -> bool { return pl_toks.a.size == pl_toks.b.size and part(unfolded, pl_toks.a.start, pl_toks.a.size) == part(unfolded, pl_toks.b.start, pl_toks.b.size) }
+def pl_line_is(int k, text letters) -> bool { return part(unfolded, pl_lines.k.start, pl_lines.k.size) == letters }
+def pl_int_of(int t) -> int {
+    n = 0
+    count k below pl_toks.t.size {
+        at = pl_toks.t.start + k
+        n = n * 10 + as_int(unfolded.at) - 48
+    }
+    return n
+}
+def pl_is_sign_byte(byte letter) -> bool {
+    return (letter == "(" or letter == ")" or letter == "{" or letter == "}" or letter == "." or letter == "," or letter == "'" or letter == "=" or
+            letter == "+" or letter == "-" or letter == "*" or letter == "/" or letter == "<" or letter == ">")
+}
+
+def pl_intern(int start, int size) {        // pl.found: the pl_word of these letters
+    found = -1
+    in order pl_words as w at i { when found < 0 and w.size == size { when part(unfolded, w.start, size) == part(unfolded, start, size) { found = i } } }
+    when found < 0 {
+        mem = -1
+        in order pl_mems as m at i { when m.size == size { when part(pl_letters, m.start, size) == part(unfolded, start, size) { mem = i } } }
+        is_const = false
+        value = 0
+        is_file = false
+        in order pl_knowns as kn { when kn.size == size { when part(pl_letters, kn.start, size) == part(unfolded, start, size) {
+            choose {
+                when kn.is_file { is_file = true }
+                otherwise {
+                    is_const = true
+                    value = kn.value
+                }
+            }
+        } } }
+        found = count(pl_words)
+        add pl_word(start, size, -1, 0, -1, -1, -1, 0, is_const, value, mem, is_file, false, -1, false, false) to pl_words
+    }
+    pl.found = found
+}
+
+def pl_lex_line(int line) {                 // the words of a line, behind pl_toks
+    k = pl_lines.line.start
+    ends = k + pl_lines.line.size
+    when pl_is_full() { pl_give() }
+    repeat until k >= ends or pl.gives {
+        when count(pl_toks) >= 2990 or count(pl_words) >= 495 { pl_give() }
+        letter = unfolded.k
+        after_at = k + 1
+        choose {
+            when is_space(letter) { k = k + 1 }
+            when is_digit(letter) {
+                j = k
+                repeat until j >= ends or not is_digit(unfolded.j) { j = j + 1 }
+                kind = pl_int_tok
+                dot_after = j + 1
+                when dot_after < ends {
+                    when unfolded.j == "." and is_digit(unfolded.dot_after) {
+                        kind = pl_float_tok
+                        j = dot_after
+                        repeat until j >= ends or not is_digit(unfolded.j) { j = j + 1 }
+                    }
+                }
+                add pl_tok(kind, k, j - k, -1) to pl_toks
+                k = j
+            }
+            when is_letter(letter) or letter == "_" {
+                j = k
+                repeat until j >= ends or not (is_letter(unfolded.j) or is_digit(unfolded.j) or unfolded.j == "_") { j = j + 1 }
+                pl_intern(k, j - k)
+                add pl_tok(pl_name_tok, k, j - k, pl.found) to pl_toks
+                k = j
+            }
+            otherwise {
+                size = 0
+                when after_at < ends {
+                    when unfolded.after_at == "=" and (letter == "<" or letter == ">" or letter == "=" or letter == "!") { size = 2 }
+                }
+                when size == 0 and pl_is_sign_byte(letter) { size = 1 }
+                choose {
+                    when size == 0 { pl_give() }
+                    otherwise {
+                        add pl_tok(pl_sign_tok, k, size, -1) to pl_toks
+                        k = k + size
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Ints that are known while compiling: plus, and so many times each atom
+
+def pl_const_val(int c) {
+    add pl_val(c, count(pl_terms), 0) to pl_vals
+    pl.val = count(pl_vals) - 1
+}
+def pl_atom_val(int atom, int times) {
+    add pl_val(0, count(pl_terms), 1) to pl_vals
+    add pl_term(atom, times) to pl_terms
+    pl.val = count(pl_vals) - 1
+}
+def pl_times_of(int v, int atom) -> int {
+    answer = 0
+    count k below pl_vals.v.many {
+        j = pl_vals.v.first + k
+        when pl_terms.j.atom == atom { answer = pl_terms.j.times }
+    }
+    return answer
+}
+def pl_is_row_i(int v) -> bool {
+    answer = false
+    when v >= 0 {
+        f = pl_vals.v.first
+        when pl_vals.v.many == 1 and pl_vals.v.plus == 0 { answer = pl_terms.f.atom == pl_row_i and pl_terms.f.times == 1 }
+    }
+    return answer
+}
+def pl_added(int a, int b, int sign) {
+    answer = -1
+    when a >= 0 and b >= 0 {
+        terms_from = count(pl_terms)
+        i = pl_vals.a.first
+        i_end = i + pl_vals.a.many
+        j = pl_vals.b.first
+        j_end = j + pl_vals.b.many
+        repeat until i >= i_end and j >= j_end {
+            choose {
+                when j >= j_end {
+                    add pl_term(pl_terms.i.atom, pl_terms.i.times) to pl_terms
+                    i = i + 1
+                }
+                when i >= i_end {
+                    add pl_term(pl_terms.j.atom, sign * pl_terms.j.times) to pl_terms
+                    j = j + 1
+                }
+                when pl_terms.i.atom < pl_terms.j.atom {
+                    add pl_term(pl_terms.i.atom, pl_terms.i.times) to pl_terms
+                    i = i + 1
+                }
+                when pl_terms.j.atom < pl_terms.i.atom {
+                    add pl_term(pl_terms.j.atom, sign * pl_terms.j.times) to pl_terms
+                    j = j + 1
+                }
+                otherwise {
+                    sum = pl_terms.i.times + sign * pl_terms.j.times
+                    when sum != 0 { add pl_term(pl_terms.i.atom, sum) to pl_terms }
+                    i = i + 1
+                    j = j + 1
+                }
+            }
+        }
+        add pl_val(pl_vals.a.plus + sign * pl_vals.b.plus, terms_from, count(pl_terms) - terms_from) to pl_vals
+        answer = count(pl_vals) - 1
+    }
+    pl.val = answer
+}
+def pl_scaled(int a, int n) {
+    answer = -1
+    when a >= 0 {
+        terms_from = count(pl_terms)
+        when n != 0 {
+            count k below pl_vals.a.many {
+                j = pl_vals.a.first + k
+                add pl_term(pl_terms.j.atom, pl_terms.j.times * n) to pl_terms
+            }
+        }
+        add pl_val(pl_vals.a.plus * n, terms_from, count(pl_terms) - terms_from) to pl_vals
+        answer = count(pl_vals) - 1
+    }
+    pl.val = answer
+}
+def pl_as_digits(int v) {                   // the place as a whole, in its digits
+    answer = v
+    when v >= 0 and pl.step >= 0 {
+        n = pl_times_of(v, pl_row_i)
+        when n != 0 {
+            terms_from = count(pl_terms)
+            count k below pl_vals.v.many {
+                j = pl_vals.v.first + k
+                when pl_terms.j.atom != pl_row_i { add pl_term(pl_terms.j.atom, pl_terms.j.times) to pl_terms }
+            }
+            add pl_val(pl_vals.v.plus, terms_from, count(pl_terms) - terms_from) to pl_vals
+            others = count(pl_vals) - 1
+            add pl_val(0, count(pl_terms), 2) to pl_vals
+            add pl_term(pl_row_q, pl.step * n) to pl_terms
+            add pl_term(pl_row_m, n) to pl_terms
+            pl_added(others, count(pl_vals) - 1, 1)
+            answer = pl.val
+        }
+    }
+    pl.val = answer
+}
+def pl_name_value(int w) {
+    answer = -1
+    choose {
+        when w < 0 { }
+        when w == pl.place {
+            pl_atom_val(pl_row_i, 1)        // as_digits takes it apart, at the end
+            answer = pl.val
+        }
+        when pl_words.w.loop >= 0 {
+            pl_atom_val(pl_words.w.atom, 1)
+            answer = pl.val
+        }
+        when pl_words.w.is_const {
+            pl_const_val(pl_words.w.value)
+            answer = pl.val
+        }
+        otherwise { answer = pl_words.w.made }
+    }
+    pl.val = answer
+}
+def pl_rest_of(int a, int b) {
+    answer = -1
+    when a >= 0 and b >= 0 {
+        when pl_vals.b.many == 0 and pl_vals.b.plus > 0 {
+            choose {
+                when pl_vals.a.many == 0 {
+                    pl_const_val(rest(pl_vals.a.plus, pl_vals.b.plus))
+                    answer = pl.val
+                }
+                when pl_is_row_i(a) and pl_vals.b.plus == pl.step {
+                    pl_atom_val(pl_row_m, 1)
+                    answer = pl.val
+                }
+                otherwise { }
+            }
+        }
+    }
+    pl.val = answer
+}
+def pl_joined(int op, int a, int b) {
+    answer = -1
+    when a >= 0 and b >= 0 {
+        a_plain = pl_vals.a.many == 0
+        b_plain = pl_vals.b.many == 0
+        choose {
+            when op == pl_plus {
+                pl_added(a, b, 1)
+                answer = pl.val
+            }
+            when op == pl_minus {
+                pl_added(a, b, -1)
+                answer = pl.val
+            }
+            when op == pl_times {
+                choose {
+                    when a_plain {
+                        pl_scaled(b, pl_vals.a.plus)
+                        answer = pl.val
+                    }
+                    when b_plain {
+                        pl_scaled(a, pl_vals.b.plus)
+                        answer = pl.val
+                    }
+                    otherwise { }
+                }
+            }
+            otherwise {
+                choose {
+                    when b_plain and pl_vals.b.plus != 0 and a_plain {
+                        pl_const_val(pl_vals.a.plus / pl_vals.b.plus)
+                        answer = pl.val
+                    }
+                    when b_plain and pl_is_row_i(a) and pl_vals.b.plus == pl.step {
+                        pl_atom_val(pl_row_q, 1)
+                        answer = pl.val
+                    }
+                    otherwise { }
+                }
+            }
+        }
+    }
+    pl.val = answer
+}
+def pl_close(int k) {                       // a ) : what was in ( ), rest( ) or count( )
+    choose {
+        when count(pl_parens) == 0 { pl.none = true }
+        otherwise {
+            top = count(pl_parens) - 1
+            p = pl_parens.top
+            take last of pl_parens as gone { }
+            inside = count(pl_vstack) - p.v
+            signs = count(pl_ostack) - p.o
+            a_at = p.v
+            b_at = p.v + 1
+            o_at = p.o
+            a = -1
+            b = -1
+            op = 0
+            when inside >= 1 { a = pl_vstack.a_at }
+            when inside >= 2 { b = pl_vstack.b_at }
+            when signs >= 1 { op = pl_ostack.o_at }
+            before = k - 1
+            is_many = false
+            bw = -1
+            when before >= 0 { bw = pl_toks.before.word }
+            when bw >= 0 {
+                bm = pl_words.bw.mem
+                when bm >= 0 { is_many = pl_mems.bm.many >= 0 }
+            }
+            answer = -1
+            choose {
+                when p.name == 1 and inside == 2 and signs == 0 {
+                    pl_rest_of(a, b)
+                    answer = pl.val
+                }
+                when p.name == 2 and inside == 1 and signs == 0 and is_many {
+                    bm = pl_words.bw.mem
+                    pl_const_val(pl_mems.bm.many)
+                    answer = pl.val
+                }
+                when p.name == 0 and inside == 1 and signs == 0 { answer = a }
+                when p.name == 0 and inside == 1 and signs == 1 and op == pl_neg {
+                    pl_scaled(a, -1)
+                    answer = pl.val
+                }
+                when p.name == 0 and inside == 2 and signs == 1 {
+                    pl_joined(op, a, b)
+                    answer = pl.val
+                }
+                otherwise { }
+            }
+            repeat until count(pl_vstack) <= p.v { take last of pl_vstack as gone { } }
+            repeat until count(pl_ostack) <= p.o { take last of pl_ostack as gone { } }
+            add answer to pl_vstack
+        }
+    }
+}
+// What an int is made of, from so many words: pl.val, or -1. The words are as blames writes them: (a + b), (-a), rest(a, b), count(xs)
+def pl_ints(int from, int many) {
+    clear pl_vstack
+    clear pl_ostack
+    clear pl_parens
+    pl.none = pl_is_full() or many > 190
+    when pl.none { pl_give() }
+    ends = from + many
+    k = from
+    repeat until k >= ends or pl.none {
+        t = pl_toks.k
+        after_at = k + 1
+        has_after = after_at < ends
+        choose {
+            when t.kind == pl_int_tok {
+                pl_const_val(pl_int_of(k))
+                add pl.val to pl_vstack
+            }
+            when t.kind == pl_name_tok and has_after and pl_is(after_at, "(") {
+                name = 3
+                when pl_is(k, "rest") { name = 1 }
+                when pl_is(k, "count") { name = 2 }
+                add pl_paren(name, count(pl_vstack), count(pl_ostack)) to pl_parens
+                k = k + 1
+            }
+            when t.kind == pl_name_tok and has_after and (pl_is(after_at, ".") or pl_is(after_at, "'")) { pl.none = true }
+            when t.kind == pl_name_tok {
+                pl_name_value(t.word)
+                add pl.val to pl_vstack
+            }
+            when pl_is(k, "(") { add pl_paren(0, count(pl_vstack), count(pl_ostack)) to pl_parens }
+            when pl_is(k, "+") or pl_is(k, "-") or pl_is(k, "*") or pl_is(k, "/") {
+                op = pl_neg
+                when count(pl_vstack) > 0 and count(pl_parens) > 0 {
+                    top = count(pl_parens) - 1
+                    when count(pl_vstack) > pl_parens.top.v {
+                        when pl_is(k, "+") { op = pl_plus }
+                        when pl_is(k, "-") { op = pl_minus }
+                        when pl_is(k, "*") { op = pl_times }
+                        when pl_is(k, "/") { op = pl_by }
+                    }
+                }
+                add op to pl_ostack
+            }
+            when pl_is(k, ",") { }
+            when pl_is(k, ")") { pl_close(k) }
+            otherwise { pl.none = true }
+        }
+        k = k + 1
+    }
+    answer = -1
+    zero = 0
+    when not pl.none and count(pl_parens) == 0 and count(pl_ostack) == 0 and count(pl_vstack) == 1 { answer = pl_vstack.zero }
+    pl.val = answer
+}
+
+// Reading the rows
+
+def pl_read(int from, int ends) {           // the lines inside the count, into pl_steps
+    inside_of = -1
+    line = from
+    repeat until line >= ends or pl.gives {
+        a = count(pl_toks)
+        pl_lex_line(line)
+        b = count(pl_toks)
+        n = b - a
+        when not pl.gives {
+            choose {
+                when n == 0 { pl_give() }
+                when n == 1 and pl_is(a, "}") {
+                    choose {
+                        when inside_of < 0 { pl_give() }
+                        otherwise { inside_of = pl_steps.inside_of.parent }
+                    }
+                }
+                when (pl_is(a, "count") or pl_is(a, "when")) and pl_is(b - 1, "{") {
+                    kind = pl_when_kind
+                    when pl_is(a, "count") { kind = pl_count_kind }
+                    add pl_step(kind, a + 1, n - 2, 0, inside_of, -1, false, false, false, -1, false) to pl_steps
+                    inside_of = count(pl_steps) - 1
+                }
+                otherwise {
+                    is_bad = pl_toks.a.kind != pl_name_tok
+                    is_bad = is_bad or pl_is(a, "each") or pl_is(a, "in") or pl_is(a, "repeat") or pl_is(a, "take") or pl_is(a, "add") or pl_is(a, "clear")
+                    is_bad = is_bad or pl_is(a, "choose") or pl_is(a, "otherwise") or pl_is(a, "when") or pl_is(a, "count")
+                    eq = -1
+                    count k below n {
+                        j = a + k
+                        when pl_is(j, "{") or pl_is(j, "}") { is_bad = true }
+                        when eq < 0 and pl_is(j, "=") { eq = k }
+                    }
+                    when eq <= 0 { is_bad = true }
+                    choose {
+                        when is_bad { pl_give() }
+                        otherwise { add pl_step(pl_set_kind, a, n, eq, inside_of, pl_toks.a.word, false, false, false, -1, false) to pl_steps }
+                    }
+                }
+            }
+        }
+        line = line + 1
+    }
+    when inside_of >= 0 { pl_give() }
+}
+
+def pl_closing(int k, int ends) -> int {    // the ) that closes the ( at k. ends: there is none
+    found = ends
+    deep = 0
+    j = k
+    repeat until j >= ends or found < ends {
+        when pl_is(j, "(") { deep = deep + 1 }
+        when pl_is(j, ")") { deep = deep - 1 }
+        when deep == 0 { found = j }
+        j = j + 1
+    }
+    return found
+}
+def pl_has_up(int s, int kind) -> bool {    // is there a count or a when around it
+    answer = false
+    up = pl_steps.s.parent
+    repeat until up < 0 {
+        when pl_steps.up.kind == kind { answer = true }
+        up = pl_steps.up.parent
+    }
+    return answer
+}
+def pl_around_of(int s, int kind) {         // the counts or the whens around a step, inside first
+    clear pl_around
+    up = pl_steps.s.parent
+    repeat until up < 0 {
+        when pl_steps.up.kind == kind { add up to pl_around }
+        up = pl_steps.up.parent
+    }
+}
+def pl_in_counts(int c) -> bool {
+    answer = false
+    count k below pl.counts_many {
+        j = pl.counts_first + k
+        when pl_counts.j == c { answer = true }
+    }
+    return answer
+}
+def pl_shares_count(int a) -> bool {        // a loop around it is also around the line that sends
+    answer = false
+    up = pl_steps.a.parent
+    repeat until up < 0 {
+        when pl_steps.up.kind == pl_count_kind and pl_in_counts(up) { answer = true }
+        up = pl_steps.up.parent
+    }
+    return answer
+}
+def pl_has_range(int atom) -> bool {
+    answer = false
+    count k below pl.ranges_many {
+        j = pl.ranges_first + k
+        when pl_ranges.j.atom == atom { answer = true }
+    }
+    return answer
+}
+def pl_find_range(int atom) {
+    count k below pl.ranges_many {
+        j = pl.ranges_first + k
+        when pl_ranges.j.atom == atom {
+            pl.lo = pl_ranges.j.lo
+            pl.hi = pl_ranges.j.hi
+        }
+    }
+}
+def pl_kind_of(int w) -> int {              // what its first line says it is. 0: that is not known, 1: int, 2: float, 3: bool
+    answer = 0
+    f = pl_words.w.first
+    when f >= 0 {
+        when pl_steps.f.many == 3 {
+            v = pl_steps.f.first + 2
+            when pl_is(v, "0") { answer = 1 }
+            when pl_is(v, "0.0") { answer = 2 }
+            when pl_is(v, "false") { answer = 3 }
+        }
+    }
+    return answer
+}
+def pl_value_has(int s, int w) -> bool {
+    answer = false
+    count k below pl_steps.s.many - pl_steps.s.eq - 1 {
+        j = pl_steps.s.first + pl_steps.s.eq + 1 + k
+        when pl_toks.j.word == w { answer = true }
+    }
+    return answer
+}
+def pl_range_of(int c) {                    // of a count: pl.lo, pl.hi
+    f = pl_steps.c.first
+    n = pl_steps.c.many
+    second = f + 1
+    choose {
+        when n >= 3 and pl_is(second, "below") {
+            pl_ints(f + 2, n - 2)
+            v = pl.val
+            choose {
+                when v < 0 { pl_give() }
+                when pl_vals.v.many > 0 { pl_give() }
+                otherwise {
+                    pl.lo = 0
+                    pl.hi = pl_vals.v.plus
+                }
+            }
+        }
+        otherwise {
+            to_at = -1
+            count k below n {
+                j = f + k
+                when to_at < 0 and pl_is(j, "to") { to_at = j }
+            }
+            choose {
+                when n < 3 or not pl_is(second, "from") or to_at < 0 { pl_give() }
+                otherwise {
+                    pl_ints(f + 2, to_at - f - 2)
+                    lo = pl.val
+                    pl_ints(to_at + 1, f + n - to_at - 1)
+                    hi = pl.val
+                    choose {
+                        when lo < 0 or hi < 0 { pl_give() }
+                        when pl_vals.lo.many > 0 or pl_vals.hi.many > 0 { pl_give() }
+                        otherwise {
+                            pl.lo = pl_vals.lo.plus
+                            pl.hi = pl_vals.hi.plus + 1
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// One each
+
+def pl_need(int w) {                        // a name that what is sent needs
+    pl_words.w.seen = true
+    loop_at = pl_words.w.loop
+    choose {
+        when w == pl.place or loop_at >= 0 or pl_words.w.made >= 0 {
+            when loop_at >= 0 { when not pl_in_counts(loop_at) { pl_give() } }
+            when w != pl.place and loop_at < 0 {
+                v = pl_words.w.made
+                count k below pl_vals.v.many {
+                    j = pl_vals.v.first + k
+                    when not pl_has_range(pl_terms.j.atom) { pl_give() }        // made in a loop that is not around this line
+                }
+            }
+            add w to pl_needs
+        }
+        otherwise {
+            when pl_words.w.defs == 0 or pl_words.w.first < 0 { pl_give() }
+            when not pl.gives {
+                is_shared = false
+                count s below count(pl_steps) { when pl_steps.s.is_def and pl_steps.s.word == w { when pl_shares_count(s) { is_shared = true } } }
+                d = pl_words.w.last_def
+                choose {
+                    when is_shared {                   // worked out in the same loop: that line again
+                        when pl_words.w.defs != 1 or pl_value_has(d, w) or pl_has_up(d, pl_when_kind) or d > pl.push { pl_give() }
+                        when not pl.gives {
+                            add d to pl_inline
+                            add pl_span(pl_steps.d.first + pl_steps.d.eq + 1, pl_steps.d.many - pl_steps.d.eq - 1) to pl_todo
+                        }
+                    }
+                    otherwise {
+                        when d > pl.push or pl_kind_of(w) == 0 { pl_give() }       // it changes after it was sent
+                        when not pl.gives {
+                            pl_words.w.kept = true
+                            add w to pl_needs
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+def pl_scan(int from, int many) {           // the names in these words
+    count r below many {
+        k = from + r
+        w = pl_toks.k.word
+        when not pl.gives and w >= 0 { when not pl_words.w.seen {
+            before = k - 1
+            after_at = k + 1
+            is_needed = true
+            choose {
+                when r > 0 and pl_is(before, ".") {
+                    two_before = k - 2
+                    three_before = k - 3
+                    is_index = r >= 2
+                    when is_index {
+                        bw = pl_toks.two_before.word
+                        is_index = bw >= 0
+                        when is_index {
+                            bm = pl_words.bw.mem
+                            is_index = bm >= 0
+                            when is_index { is_index = pl_mems.bm.many >= 0 }
+                        }
+                    }
+                    when is_index and r >= 3 { is_index = not pl_is(three_before, ".") }
+                    is_needed = is_index                            // else a field
+                }
+                when r + 1 < many and (pl_is(after_at, "(") or pl_is(after_at, "'")) { is_needed = false }
+                when pl_is(k, "and") or pl_is(k, "or") or pl_is(k, "not") or pl_is(k, "true") or pl_is(k, "false") { is_needed = false }
+                when pl_words.w.mem >= 0 {
+                    is_needed = false
+                    field = -1
+                    three_after = k + 3
+                    four_after = k + 4
+                    when r + 4 < many and pl_is(after_at, ".") and pl_is(three_after, ".") {
+                        field = pl_toks.four_after.word
+                        when field < 0 { field = -2 }
+                    }
+                    wm = pl_words.w.mem
+                    in order pl_sents as sent { when sent.mem_word == w and (sent.field == field or sent.field == -1 and pl_mems.wm.is_float) { pl_give() } }
+                }
+                when pl_words.w.is_const or pl_words.w.is_file { is_needed = false }
+                otherwise { }
+            }
+            when is_needed { pl_need(w) }
+        } }
+    }
+}
+
+def pl_push(int si) {                       // a line that sends to a weight: its slot
+    when pl_is_full() { pl_give() }
+    s = pl_steps.si
+    f = s.first
+    tn = s.eq
+    w = s.word
+    m = pl_words.w.mem
+    good = m >= 0
+    when good { good = pl_mems.m.many >= 0 and (tn == 3 or tn == 5) and pl_is(f + 1, ".") }
+    when good and tn == 5 { good = pl_is(f + 3, ".") }
+    value_at = f + tn + 1
+    value_many = s.many - tn - 1
+    when good { good = value_many >= tn + 2 }
+    when good {
+        count k below tn {
+            a = f + k
+            b = value_at + k
+            when not pl_same_tok(a, b) { good = false }
+        }
+        good = good and pl_is(value_at + tn, "+")
+    }
+    when not good { pl_give() }
+    where_is = -1
+    when not pl.gives {
+        pl_ints(f + 2, 1)
+        pl_as_digits(pl.val)
+        where_is = pl.val
+        when where_is < 0 { pl_give() }
+    }
+    when not pl.gives {
+        pl.push = si
+        pl.counts_first = count(pl_counts)
+        pl_around_of(si, pl_count_kind)
+        count k below count(pl_around) {
+            j = count(pl_around) - 1 - k
+            add pl_around.j to pl_counts
+        }
+        pl.counts_many = count(pl_counts) - pl.counts_first
+        conds_first = count(pl_conds)
+        pl_around_of(si, pl_when_kind)
+        count k below count(pl_around) {
+            j = count(pl_around) - 1 - k
+            add pl_around.j to pl_conds
+        }
+        conds_many = count(pl_conds) - conds_first
+        pl.ranges_first = count(pl_ranges)
+        count k below pl.counts_many {
+            j = pl.counts_first + k
+            c = pl_counts.j
+            when not pl.gives {
+                pl_range_of(c)
+                cw = pl_steps.c.word
+                when not pl.gives { add pl_range(pl_words.cw.atom, pl.lo, pl.hi) to pl_ranges }
+            }
+        }
+        choose {
+            when pl.step < 0 { add pl_range(pl_row_i, 0, pl.many) to pl_ranges }
+            otherwise {
+                add pl_range(pl_row_q, 0, pl.many / pl.step) to pl_ranges
+                add pl_range(pl_row_m, 0, pl.step) to pl_ranges
+            }
+        }
+        pl.ranges_many = count(pl_ranges) - pl.ranges_first
+        // what is sent, and what that needs
+        needs_first = count(pl_needs)
+        inline_first = count(pl_inline)
+        clear pl_todo
+        add pl_span(value_at + tn + 1, value_many - tn - 1) to pl_todo
+        count k below count(pl_words) { pl_words.k.seen = false }
+        count k below conds_many {
+            j = conds_first + k
+            c = pl_conds.j
+            choose {
+                when pl_has_up(c, pl_count_kind) { add pl_span(pl_steps.c.first, pl_steps.c.many) to pl_todo }
+                otherwise { pl_steps.c.kept_cond = true }
+            }
+        }
+        repeat until count(pl_todo) == 0 or pl.gives {
+            top = count(pl_todo) - 1
+            span = pl_todo.top
+            take last of pl_todo as gone { }
+            pl_scan(span.first, span.many)
+        }
+        // where it goes, taken apart: the biggest digit first
+        plus = pl_vals.where_is.plus
+        parts_first = count(pl_parts)
+        terms_from = pl_vals.where_is.first
+        terms_many = pl_vals.where_is.many
+        count r below terms_many {
+            best = -1
+            count q below terms_many {
+                j = terms_from + q
+                is_used = false
+                count u below count(pl_parts) - parts_first {
+                    pu = parts_first + u
+                    when pl_parts.pu.atom == pl_terms.j.atom { is_used = true }
+                }
+                when not is_used {
+                    choose {
+                        when best < 0 { best = j }
+                        when pl_terms.j.times > pl_terms.best.times { best = j }
+                        otherwise { }
+                    }
+                }
+            }
+            when not pl.gives {
+                bt = pl_terms.best.times
+                ba = pl_terms.best.atom
+                when bt <= 0 or not pl_has_range(ba) { pl_give() }
+                when not pl.gives {
+                    pl_find_range(ba)
+                    plus = plus + bt * pl.lo
+                    add pl_part(ba, bt, pl.hi - pl.lo, pl.lo) to pl_parts
+                }
+            }
+        }
+        parts_many = count(pl_parts) - parts_first
+        count r below parts_many {
+            j = parts_first + r
+            sum = 0
+            is_big = false
+            count q below parts_many - r - 1 {
+                p = j + 1 + q
+                more_size = pl_parts.p.size - 1
+                when more_size > 0 {
+                    choose {
+                        when pl_parts.p.times > 1000000000 / more_size { is_big = true }
+                        otherwise { sum = sum + pl_parts.p.times * more_size }
+                    }
+                }
+                when sum > 1000000000 { is_big = true }
+            }
+            when pl_parts.j.size <= 0 or is_big or pl_parts.j.times <= sum { pl_give() }
+        }
+        free_first = count(pl_free)
+        choose {
+            when pl.step < 0 { when pl_times_of(where_is, pl_row_i) == 0 { add pl_row_i to pl_free } }
+            otherwise {
+                when pl_times_of(where_is, pl_row_q) == 0 { add pl_row_q to pl_free }
+                when pl_times_of(where_is, pl_row_m) == 0 { add pl_row_m to pl_free }
+            }
+        }
+        count k below pl.counts_many {
+            j = pl.counts_first + k
+            c = pl_counts.j
+            cw = pl_steps.c.word
+            atom = pl_words.cw.atom
+            when pl_times_of(where_is, atom) == 0 { add atom to pl_free }
+        }
+        field = -1
+        four = f + 4
+        when tn == 5 { field = pl_toks.four.word }
+        g = -1
+        in order pl_groups as one at i { when g < 0 and one.mem_word == w and one.field == field { g = i } }
+        when g < 0 {
+            g = count(pl_groups)
+            add pl_group(w, field) to pl_groups
+        }
+        add pl_slot(si, w, field, g, value_at + tn + 1, value_many - tn - 1, plus, parts_first, parts_many, free_first, count(pl_free) - free_first,
+                    pl.ranges_first, pl.ranges_many, pl.counts_first, pl.counts_many, conds_first, conds_many,
+                    needs_first, count(pl_needs) - needs_first, inline_first, count(pl_inline) - inline_first) to pl_slots
+    }
+}
+
+def pl_slot_has(int z, int x) -> bool {     // does this slot send to place x? Its digits are one way only, so the biggest first finds them
+    sl = pl_slots.z
+    left = x - sl.plus
+    answer = left >= 0
+    count r below sl.parts_many {
+        j = sl.parts_first + r
+        when answer {
+            digit = left / pl_parts.j.times
+            answer = digit < pl_parts.j.size
+            left = rest(left, pl_parts.j.times)
+        }
+    }
+    return answer and left == 0
+}
+def pl_places_of(int z) -> int {            // how many places this slot sends to. pl_most + 1: too many to look at
+    how_many = 1
+    count r below pl_slots.z.parts_many {
+        j = pl_slots.z.parts_first + r
+        size = pl_parts.j.size
+        choose {
+            when how_many > pl_most / size { how_many = pl_most + 1 }
+            otherwise { how_many = how_many * size }
+        }
+    }
+    when how_many > pl_most { how_many = pl_most + 1 }
+    return how_many
+}
+def pl_mark(int z, int n) {                 // all places of this slot are there
+    sl = pl_slots.z
+    is_big = pl_places_of(z) > pl_most
+    top = sl.plus
+    count r below sl.parts_many {
+        j = sl.parts_first + r
+        size = pl_parts.j.size
+        when size > 1 { when pl_parts.j.times > 1000000000 / (size - 1) { is_big = true } }
+        when not is_big { top = top + pl_parts.j.times * (size - 1) }
+    }
+    when is_big or sl.plus < 0 or top >= n { pl_give() }
+}
+def pl_meets(int z, int other) {            // does slot z send to a place that other sends to too? Each place of z is asked
+    sl = pl_slots.z
+    clear pl_odo
+    count r below sl.parts_many { add 0 to pl_odo }
+    is_done = false
+    repeat until is_done or pl.gives {
+        at_place = sl.plus
+        count r below sl.parts_many {
+            j = sl.parts_first + r
+            at_place = at_place + pl_parts.j.times * pl_odo.r
+        }
+        when pl_slot_has(other, at_place) { pl_give() }
+        r = sl.parts_many - 1
+        is_carry = true
+        repeat until not is_carry or r < 0 {
+            j = sl.parts_first + r
+            pl_odo.r = pl_odo.r + 1
+            choose {
+                when pl_odo.r >= pl_parts.j.size {
+                    pl_odo.r = 0
+                    r = r - 1
+                }
+                otherwise { is_carry = false }
+            }
+        }
+        when is_carry { is_done = true }
+    }
+}
+
+def pl_turn(int head) {                     // head: count i below count(first) {
+    a = count(pl_toks)
+    pl_lex_line(head)
+    one_at = a + 1
+    five_at = a + 5
+    good = not pl.gives and count(pl_toks) - a == 8
+    when good { good = pl_is(a, "count") and pl_is(a + 2, "below") and pl_is(a + 3, "count") and pl_is(a + 4, "(") and pl_is(a + 6, ")") and pl_is(a + 7, "{") }
+    when good { good = pl_toks.one_at.word >= 0 and pl_toks.five_at.word >= 0 }
+    when good {
+        rw = pl_toks.five_at.word
+        rm = pl_words.rw.mem
+        good = rm >= 0
+        when good { good = pl_mems.rm.many >= 0 }
+    }
+    when not good { pl_give() }
+    when not pl.gives {
+        pl.place = pl_toks.one_at.word
+        pl.rows = pl_toks.five_at.word
+        rw = pl.rows
+        rm = pl_words.rw.mem
+        pl.many = pl_mems.rm.many
+    }
+}
+
+def pl_look() {                             // everything that has to be known before anything is written
+    place = pl.place
+    // i / step and rest(i, step): the place has digits
+    pl.step = -1
+    count si below count(pl_steps) {
+        f = pl_steps.si.first
+        ends = f + pl_steps.si.many
+        when pl_steps.si.kind == pl_set_kind { f = f + pl_steps.si.eq + 1 }
+        k = f
+        repeat until k + 2 >= ends or pl.gives {
+            by = -1                                         // where the step is: from by to by_end
+            by_end = -1
+            k1 = k + 1
+            k2 = k + 2
+            when pl_toks.k.word == place and pl_is(k1, "/") and not (k > f and pl_is(k - 1, ".")) {
+                by = k2
+                by_end = k2 + 1
+                when pl_is(k2, "(") { by_end = pl_closing(k2, ends) + 1 }
+            }
+            when pl_is(k, "rest") and pl_is(k1, "(") and pl_toks.k2.word == place and k + 4 < ends and pl_is(k + 3, ",") {
+                by = k + 4
+                by_end = pl_closing(k1, ends)
+            }
+            when by >= 0 {
+                pl_ints(by, by_end - by)
+                v = pl.val
+                n = 0
+                is_known = v >= 0
+                when is_known {
+                    is_known = pl_vals.v.many == 0
+                    n = pl_vals.v.plus
+                }
+                when not is_known or n <= 0 or pl.step >= 0 and pl.step != n { pl_give() }
+                pl.step = n
+            }
+            k = k + 1
+        }
+    }
+    when not pl.gives and pl.step >= 0 { when rest(pl.many, pl.step) != 0 { pl_give() } }
+    // what sets what
+    count si below count(pl_steps) {
+        when pl_steps.si.kind == pl_set_kind and pl_steps.si.eq == 1 {
+            w = pl_steps.si.word
+            is_zero = false
+            when pl_words.w.first < 0 {
+                pl_words.w.first = si
+                v = pl_steps.si.first + 2
+                is_zero = pl_steps.si.many == 3 and (pl_is(v, "0") or pl_is(v, "0.0") or pl_is(v, "false"))
+            }
+            when not is_zero {
+                pl_steps.si.is_def = true
+                pl_words.w.defs = pl_words.w.defs + 1
+                pl_words.w.last_def = si
+            }
+        }
+        when pl_steps.si.kind == pl_count_kind {
+            f = pl_steps.si.first
+            w = -1
+            when pl_steps.si.many >= 1 { w = pl_toks.f.word }
+            choose {
+                when w < 0 { pl_give() }
+                otherwise {
+                    pl_words.w.loop = si
+                    pl_words.w.atom = 1000 + si
+                    pl_steps.si.word = w
+                }
+            }
+        }
+    }
+    // ints that are made of the digits of the place
+    count si below count(pl_steps) {
+        when not pl.gives and pl_steps.si.kind == pl_set_kind and pl_steps.si.eq == 1 and pl_steps.si.is_def {
+            w = pl_steps.si.word
+            when pl_words.w.defs == 1 {
+                up = pl_steps.si.parent
+                fw = pl_words.w.first
+                home_step = pl_steps.fw.parent
+                repeat until up < 0 or up == home_step or pl_steps.up.kind == pl_when_kind { up = pl_steps.up.parent }
+                when up < 0 or up == home_step {                    // else it is set inside a when: that is not always so
+                    pl_ints(pl_steps.si.first + 2, pl_steps.si.many - 2)
+                    pl_as_digits(pl.val)
+                    when pl.val >= 0 { pl_words.w.made = pl.val }
+                }
+            }
+        }
+    }
+    // the lines that send
+    pushes = 0
+    clear pl_sents
+    count si below count(pl_steps) {
+        when not pl.gives and pl_steps.si.kind == pl_set_kind {
+            w = pl_steps.si.word
+            wm = pl_words.w.mem
+            is_blamed = false
+            when wm >= 0 { is_blamed = pl_mems.wm.is_blamed }
+            choose {
+                when is_blamed {
+                    pl_steps.si.is_push = true
+                    pushes = pushes + 1
+                    field = -1
+                    four = pl_steps.si.first + 4
+                    when pl_steps.si.eq == 5 {
+                        field = pl_toks.four.word
+                        when field < 0 { field = -2 }
+                    }
+                    add pl_sent(w, field) to pl_sents
+                }
+                when pl_steps.si.eq > 1 or wm >= 0 { pl_give() }         // something else in memory changes: that stays as it was
+                otherwise { }
+            }
+        }
+    }
+    when pushes == 0 { pl_give() }
+    count si below count(pl_steps) { when not pl.gives and pl_steps.si.is_push { pl_push(si) } }
+    // do two lines send to the same place? And is every place there?
+    count g below count(pl_groups) {
+        when not pl.gives {
+            gw = pl_groups.g.mem_word
+            gm = pl_words.gw.mem
+            n = pl_mems.gm.many
+            when n > pl_most { pl_give() }
+            when not pl.gives {
+                count z below count(pl_slots) { when not pl.gives and pl_slots.z.group == g { pl_mark(z, n) } }
+                count z below count(pl_slots) { when pl_slots.z.group == g {                 // two slots: the one with fewer places asks the other
+                    count y below z { when not pl.gives and pl_slots.y.group == g {
+                        choose {
+                            when pl_places_of(z) <= pl_places_of(y) { pl_meets(z, y) }
+                            otherwise { pl_meets(y, z) }
+                        }
+                    } }
+                } }
+            }
+        }
+    }
+    // what the row keeps, in the order it was first set
+    pl.kept_n = 0
+    count t below count(pl_steps) {
+        when pl_steps.t.kind == pl_set_kind and pl_steps.t.eq == 1 {
+            w = pl_steps.t.word
+            when pl_words.w.first == t and pl_words.w.kept {
+                pl_words.w.kept_k = pl.kept_n
+                pl.kept_n = pl.kept_n + 1
+            }
+        }
+    }
+    conds = 0
+    count t below count(pl_steps) {
+        when pl_steps.t.kept_cond {
+            pl_steps.t.cond = pl.kept_n + conds
+            conds = conds + 1
+        }
+    }
+}
+
+// Writing
+
+def pl_put(text letters) {
+    choose {
+        when pl.to == 0 { add letters to pl_out }
+        when pl.to == 1 { add letters to pl_decl }
+        otherwise { add letters to pl_abuf }
+    }
+}
+def pl_put_part(int start, int size) {      // of unfolded
+    choose {
+        when pl.to == 0 { add part(unfolded, start, size) to pl_out }
+        when pl.to == 1 { add part(unfolded, start, size) to pl_decl }
+        otherwise { add part(unfolded, start, size) to pl_abuf }
+    }
+}
+def pl_put_byte(byte letter) {
+    choose {
+        when pl.to == 0 { add letter to pl_out }
+        when pl.to == 1 { add letter to pl_decl }
+        otherwise { add letter to pl_abuf }
+    }
+}
+def pl_end_line() { pl_put_byte(newline) }
+def pl_put_number(int n) {
+    positive = n
+    when n < 0 {
+        pl_put("-")
+        positive = -n
+    }
+    size = 1
+    repeat until positive / size < 10 { size = size * 10 }
+    repeat until size == 0 {
+        pl_put_byte(as_byte(rest(positive / size, 10) + 48))
+        size = size / 10
+    }
+}
+def pl_put_tok(int t) { pl_put_part(pl_toks.t.start, pl_toks.t.size) }
+def pl_put_word(int w) { pl_put_part(pl_words.w.start, pl_words.w.size) }
+def pl_put_words(int from, int many) {
+    count k below many {
+        when k > 0 { pl_put(" ") }
+        pl_put_tok(from + k)
+    }
+}
+def pl_put_line(int s) {                    // a step as it was: words joined by one space
+    pl_put_words(pl_steps.s.first, pl_steps.s.many)
+    pl_end_line()
+}
+def pl_put_field(int k) {
+    pl_put("b_kept_")
+    pl_put_number(pl.number)
+    pl_put("_")
+    pl_put_number(k)
+}
+def pl_put_pre() {                          // b_101_0_0
+    pl_put("b_")
+    pl_put_number(pl.number)
+    pl_put("_")
+    pl_put_number(pl.g)
+    pl_put("_")
+    pl_put_number(pl.z)
+}
+def pl_put_aname(int atom) {
+    start = 0
+    size = 0
+    in order pl_anames as an { when an.atom == atom {
+        start = an.start
+        size = an.size
+    } }
+    add part(pl_abuf, start, size) to pl_out
+}
+def pl_aname_is(int atom, int w) -> bool {  // is the atom called as this word
+    start = 0
+    size = 0
+    in order pl_anames as an { when an.atom == atom {
+        start = an.start
+        size = an.size
+    } }
+    return size == pl_words.w.size and part(pl_abuf, start, size) == part(unfolded, pl_words.w.start, size)
+}
+def pl_begin_aname() { pl.to = 2 }
+def pl_end_aname(int atom, int start) {
+    add pl_aname(atom, start, count(pl_abuf) - start) to pl_anames
+    pl.to = 0
+}
+def pl_is_turned(int z) -> bool {           // it counts through i / step, so it reads every step-th row: a copy that is turned around has those behind each other
+    has_q = false
+    has_m = false
+    count k below pl_slots.z.free_many {
+        j = pl_slots.z.free_first + k
+        when pl_free.j == pl_row_q { has_q = true }
+        when pl_free.j == pl_row_m { has_m = true }
+    }
+    return pl.step >= 0 and has_q and not has_m
+}
+def pl_is_kept_line(int t) -> bool {
+    w = pl_steps.t.word
+    answer = false
+    when pl_steps.t.kind == pl_set_kind and not pl_steps.t.is_push { answer = pl_words.w.live }
+    return answer
+}
+def pl_put_ends(int p) {                    // what is kept at the end of this step
+    count t below count(pl_steps) {
+        when pl_steps.t.kind == pl_set_kind and pl_steps.t.eq == 1 {
+            w = pl_steps.t.word
+            fw = pl_words.w.first
+            when fw == t and pl_words.w.kept and pl_steps.fw.parent == p {
+                pl_put_field(pl_words.w.kept_k)
+                pl_put(" = ")
+                pl_put_word(w)
+                pl_end_line()
+            }
+        }
+    }
+}
+def pl_close_to(int p) {
+    is_there = false
+    repeat until is_there {
+        choose {
+            when count(pl_opened) == 0 { is_there = true }
+            otherwise {
+                top = count(pl_opened) - 1
+                inner = pl_opened.top
+                choose {
+                    when inner == p { is_there = true }
+                    otherwise {
+                        take last of pl_opened as gone { }
+                        pl_put_ends(inner)
+                        pl_put("}")
+                        pl_end_line()
+                    }
+                }
+            }
+        }
+    }
+}
+def pl_put_taken(int z, int r) {            // the place, without the digits before digit r
+    count i below r { pl_put("rest(") }
+    pl_put("(")
+    pl_put_pre()
+    pl_put("_t")
+    plus = pl_slots.z.plus
+    choose {
+        when plus >= 0 {
+            pl_put(" - ")
+            pl_put_number(plus)
+        }
+        otherwise {
+            pl_put(" + ")
+            pl_put_number(-plus)
+        }
+    }
+    pl_put(")")
+    count i below r {
+        j = pl_slots.z.parts_first + i
+        pl_put(", ")
+        pl_put_number(pl_parts.j.times)
+        pl_put(")")
+    }
+}
+def pl_in_slot(int from, int many, int x) -> bool {
+    answer = false
+    count k below many {
+        j = from + k
+        when pl_needs.j == x { answer = true }
+    }
+    return answer
+}
+def pl_in_inline(int from, int many, int x) -> bool {
+    answer = false
+    count k below many {
+        j = from + k
+        when pl_inline.j == x { answer = true }
+    }
+    return answer
+}
+def pl_put_home(bool is_turned) {           // where the row kept it
+    pl_put("b_kept_")
+    when is_turned { pl_put("turned_") }
+    when not is_turned { pl_put("rows_") }
+    pl_put_number(pl.number)
+    pl_put(".")
+    choose {
+        when is_turned {
+            pl_put_pre()
+            pl_put("_at")
+        }
+        otherwise { pl_put_word(pl.place) }
+    }
+    pl_put(".")
+}
+
+def pl_write_slot(int z) {                  // 2. every place gathers what was sent to it
+    sl = pl_slots.z
+    clear pl_anames
+    clear pl_abuf
+    pl_put("each ")
+    pl_put_word(sl.mem_word)
+    pl_put(" as ")
+    pl_put_pre()
+    pl_put("_pull at ")
+    pl_put_pre()
+    pl_put("_t where ")
+    pl_put_taken(z, 0)
+    pl_put(" >= 0")
+    count r below sl.parts_many {
+        j = sl.parts_first + r
+        pl_put(" and ")
+        pl_put_taken(z, r)
+        pl_put(" / ")
+        pl_put_number(pl_parts.j.times)
+        pl_put(" < ")
+        pl_put_number(pl_parts.j.size)
+    }
+    pl_put(" and ")
+    pl_put_taken(z, sl.parts_many)
+    pl_put(" == 0 {")
+    pl_end_line()
+    pl_put_pre()
+    pl_put("_x = ")
+    choose {
+        when sl.field >= 0 { pl_put_word(sl.field) }
+        otherwise {
+            pl_put_pre()
+            pl_put("_pull")
+        }
+    }
+    pl_end_line()
+    count r below sl.parts_many {
+        j = sl.parts_first + r
+        pl_put_pre()
+        pl_put("_d")
+        pl_put_number(r)
+        pl_put(" = ")
+        pl_put_taken(z, r)
+        pl_put(" / ")
+        pl_put_number(pl_parts.j.times)
+        pl_end_line()
+        start = count(pl_abuf)
+        pl_begin_aname()
+        pl_put_pre()
+        pl_put("_d")
+        pl_put_number(r)
+        lo = pl_parts.j.lo
+        when lo > 0 {
+            pl_put(" + ")
+            pl_put_number(lo)
+        }
+        when lo < 0 {
+            pl_put(" - ")
+            pl_put_number(-lo)
+        }
+        pl_end_aname(pl_parts.j.atom, start)
+    }
+    closes = 0
+    pl.ranges_first = sl.ranges_first
+    pl.ranges_many = sl.ranges_many
+    count r below sl.free_many {
+        j = sl.free_first + r
+        atom = pl_free.j
+        pl_find_range(atom)
+        lo = pl.lo
+        hi = pl.hi
+        start = count(pl_abuf)
+        pl_begin_aname()
+        choose {
+            when atom >= 1000 {
+                found = -1
+                count k below sl.counts_many {
+                    cj = sl.counts_first + k
+                    c = pl_counts.cj
+                    cw = pl_steps.c.word
+                    when found < 0 and pl_words.cw.atom == atom { found = cw }
+                }
+                pl_put_word(found)
+            }
+            otherwise {
+                pl_put_pre()
+                when atom == pl_row_i { pl_put("_i") }
+                when atom == pl_row_q { pl_put("_q") }
+                when atom == pl_row_m { pl_put("_m") }
+            }
+        }
+        pl_end_aname(atom, start)
+        pl_put("count ")
+        pl_put_aname(atom)
+        choose {
+            when lo == 0 {
+                pl_put(" below ")
+                pl_put_number(hi)
+            }
+            otherwise {
+                pl_put(" from ")
+                pl_put_number(lo)
+                pl_put(" to ")
+                pl_put_number(hi - 1)
+            }
+        }
+        pl_put(" {")
+        pl_end_line()
+        closes = closes + 1
+    }
+    count k below sl.counts_many {
+        cj = sl.counts_first + k
+        c = pl_counts.cj
+        cw = pl_steps.c.word
+        when not pl_aname_is(pl_words.cw.atom, cw) {
+            pl_put_word(cw)
+            pl_put(" = ")
+            pl_put_aname(pl_words.cw.atom)
+            pl_end_line()
+        }
+    }
+    choose {
+        when pl.step < 0 {
+            when not pl_aname_is(pl_row_i, pl.place) {
+                pl_put_word(pl.place)
+                pl_put(" = ")
+                pl_put_aname(pl_row_i)
+                pl_end_line()
+            }
+        }
+        otherwise {
+            pl_put_word(pl.place)
+            pl_put(" = ")
+            pl_put_aname(pl_row_q)
+            pl_put(" * ")
+            pl_put_number(pl.step)
+            pl_put(" + ")
+            pl_put_aname(pl_row_m)
+            pl_end_line()
+        }
+    }
+    count t below count(pl_steps) {                 // the ints that the row worked out, from the digits that are there now
+        when pl_steps.t.kind == pl_set_kind and pl_steps.t.eq == 1 {
+            w = pl_steps.t.word
+            when pl_words.w.first == t and pl_words.w.made >= 0 and w != pl.place and pl_words.w.loop < 0 and pl_in_slot(sl.needs_first, sl.needs_many, w) {
+                v = pl_words.w.made
+                pl_put_word(w)
+                pl_put(" = (0")
+                plus = pl_vals.v.plus
+                choose {
+                    when plus >= 0 {
+                        pl_put(" + ")
+                        pl_put_number(plus)
+                    }
+                    otherwise {
+                        pl_put(" - ")
+                        pl_put_number(-plus)
+                    }
+                }
+                count k below pl_vals.v.many {
+                    j = pl_vals.v.first + k
+                    times = pl_terms.j.times
+                    choose {
+                        when times > 0 { pl_put(" + (") }
+                        otherwise { pl_put(" - (") }
+                    }
+                    pl_put_aname(pl_terms.j.atom)
+                    pl_put(") * ")
+                    when times < 0 { times = -times }
+                    pl_put_number(times)
+                }
+                pl_put(")")
+                pl_end_line()
+            }
+        }
+    }
+    is_turned = false
+    when pl_is_turned(z) {
+        count k below sl.needs_many {
+            j = sl.needs_first + k
+            nw = pl_needs.j
+            when pl_words.nw.kept { is_turned = true }
+        }
+        count k below sl.conds_many {
+            j = sl.conds_first + k
+            c = pl_conds.j
+            when pl_steps.c.cond >= 0 { is_turned = true }
+        }
+    }
+    when is_turned {
+        pl_put_pre()
+        pl_put("_at = ")
+        pl_put_aname(pl_row_m)
+        pl_put(" * ")
+        pl_put_number(pl.many / pl.step)
+        pl_put(" + ")
+        pl_put_aname(pl_row_q)
+        pl_end_line()
+    }
+    count t below count(pl_steps) {
+        when pl_steps.t.kind == pl_set_kind and pl_steps.t.eq == 1 {
+            w = pl_steps.t.word
+            when pl_words.w.first == t and pl_words.w.kept and pl_in_slot(sl.needs_first, sl.needs_many, w) {
+                pl_put_word(w)
+                pl_put(" = ")
+                pl_put_home(is_turned)
+                pl_put_field(pl_words.w.kept_k)
+                pl_end_line()
+            }
+        }
+    }
+    when sl.conds_many > 0 {                        // what the row did not do, is not done here either
+        pl_put("when ")
+        count k below sl.conds_many {
+            j = sl.conds_first + k
+            c = pl_conds.j
+            when k > 0 { pl_put(" and ") }
+            choose {
+                when pl_steps.c.cond >= 0 {
+                    pl_put_home(is_turned)
+                    pl_put_field(pl_steps.c.cond)
+                }
+                otherwise {
+                    pl_put("(")
+                    pl_put_words(pl_steps.c.first, pl_steps.c.many)
+                    pl_put(")")
+                }
+            }
+        }
+        pl_put(" {")
+        pl_end_line()
+        closes = closes + 1
+    }
+    count t below count(pl_steps) { when pl_in_inline(sl.inline_first, sl.inline_many, t) { pl_put_line(t) } }
+    pl_put_pre()
+    pl_put("_x = ")
+    pl_put_pre()
+    pl_put("_x + ")
+    pl_put_words(sl.sent_first, sl.sent_many)
+    pl_end_line()
+    count k below closes {
+        pl_put("}")
+        pl_end_line()
+    }
+    choose {
+        when sl.field >= 0 { pl_put_word(sl.field) }
+        otherwise {
+            pl_put_pre()
+            pl_put("_pull")
+        }
+    }
+    pl_put(" = ")
+    pl_put_pre()
+    pl_put("_x")
+    pl_end_line()
+    pl_put("}")
+    pl_end_line()
+}
+
+def pl_write() {
+    rw = pl.rows
+    rm = pl_words.rw.mem
+    is_turned_any = false
+    count z below count(pl_slots) { when pl_is_turned(z) { is_turned_any = true } }
+    conds = 0
+    count t below count(pl_steps) { when pl_steps.t.cond >= 0 { conds = conds + 1 } }
+    pl.to = 1
+    pl_put("layout b_kept_")
+    pl_put_number(pl.number)
+    pl_put(" {")
+    pl_end_line()
+    count t below count(pl_steps) {
+        when pl_steps.t.kind == pl_set_kind and pl_steps.t.eq == 1 {
+            w = pl_steps.t.word
+            when pl_words.w.first == t and pl_words.w.kept {
+                kind = pl_kind_of(w)
+                when kind == 1 { pl_put("    int ") }
+                when kind == 2 { pl_put("    float ") }
+                when kind == 3 { pl_put("    bool ") }
+                pl_put_field(pl_words.w.kept_k)
+                pl_end_line()
+            }
+        }
+    }
+    count k below conds {
+        pl_put("    bool ")
+        pl_put_field(pl.kept_n + k)
+        pl_end_line()
+    }
+    pl_put("}")
+    pl_end_line()
+    pl_put("memory {")
+    pl_end_line()
+    count k below 2 {
+        when k == 0 or is_turned_any {
+            pl_put("    b_kept_")
+            when k == 0 { pl_put("rows_") }
+            when k == 1 { pl_put("turned_") }
+            pl_put_number(pl.number)
+            pl_put(" = ")
+            pl_put_number(pl.many)
+            pl_put(" b_kept_")
+            pl_put_number(pl.number)
+            pl_put(", packed by field")
+            when pl_mems.rm.on_gpu { pl_put(", on gpu") }
+            pl_end_line()
+        }
+    }
+    pl_put("}")
+    pl_end_line()
+    pl.to = 0
+    // 1. every row again, without sending, and it keeps what it sends on
+    count k below count(pl_words) { pl_words.k.live = pl_words.k.kept }
+    count t below count(pl_steps) {
+        when pl_steps.t.kind != pl_set_kind {
+            count k below pl_steps.t.many {
+                j = pl_steps.t.first + k
+                tw = pl_toks.j.word
+                when tw >= 0 { pl_words.tw.live = true }
+            }
+        }
+    }
+    is_changed = true
+    repeat until not is_changed {
+        is_changed = false
+        count t below count(pl_steps) {
+            w = pl_steps.t.word
+            when pl_steps.t.kind == pl_set_kind and not pl_steps.t.is_push and pl_words.w.live {
+                count k below pl_steps.t.many - pl_steps.t.eq - 1 {
+                    j = pl_steps.t.first + pl_steps.t.eq + 1 + k
+                    tw = pl_toks.j.word
+                    when tw >= 0 { when not pl_words.tw.live {
+                        pl_words.tw.live = true
+                        is_changed = true
+                    } }
+                }
+            }
+        }
+    }
+    count t below count(pl_steps) {                 // a count or when stays when something stays inside it, or it is kept
+        when pl_is_kept_line(t) or pl_steps.t.cond >= 0 {
+            up = t
+            when pl_steps.t.kind == pl_set_kind { up = pl_steps.t.parent }
+            repeat until up < 0 {
+                pl_steps.up.stays = true
+                up = pl_steps.up.parent
+            }
+        }
+    }
+    pl_put("each b_kept_rows_")
+    pl_put_number(pl.number)
+    pl_put(" as b_keep_")
+    pl_put_number(pl.number)
+    pl_put(" at ")
+    pl_put_word(pl.place)
+    pl_put(" {")
+    pl_end_line()
+    clear pl_opened
+    count t below count(pl_steps) {
+        p = pl_steps.t.parent
+        is_there = p < 0
+        when not is_there { is_there = pl_steps.p.stays }
+        when is_there {
+            pl_close_to(p)
+            choose {
+                when pl_steps.t.kind == pl_set_kind { when pl_is_kept_line(t) { pl_put_line(t) } }
+                otherwise {
+                    when pl_steps.t.cond >= 0 {
+                        pl_put_field(pl_steps.t.cond)
+                        pl_put(" = ")
+                        pl_put_words(pl_steps.t.first, pl_steps.t.many)
+                        pl_end_line()
+                    }
+                    when pl_steps.t.stays {
+                        when pl_steps.t.kind == pl_count_kind { pl_put("count ") }
+                        when pl_steps.t.kind == pl_when_kind { pl_put("when ") }
+                        pl_put_words(pl_steps.t.first, pl_steps.t.many)
+                        pl_put(" {")
+                        pl_end_line()
+                        add t to pl_opened
+                    }
+                }
+            }
+        }
+    }
+    pl_close_to(-1)
+    pl_put_ends(-1)
+    pl_put("}")
+    pl_end_line()
+    when is_turned_any {
+        q = pl.many / pl.step
+        pl_put("each b_kept_turned_")
+        pl_put_number(pl.number)
+        pl_put(" as b_turn_")
+        pl_put_number(pl.number)
+        pl_put(" at b_j_")
+        pl_put_number(pl.number)
+        pl_put(" {")
+        pl_end_line()
+        pl_put("b_i_")
+        pl_put_number(pl.number)
+        pl_put(" = rest(b_j_")
+        pl_put_number(pl.number)
+        pl_put(", ")
+        pl_put_number(q)
+        pl_put(") * ")
+        pl_put_number(pl.step)
+        pl_put(" + b_j_")
+        pl_put_number(pl.number)
+        pl_put(" / ")
+        pl_put_number(q)
+        pl_end_line()
+        count k below pl.kept_n + conds {
+            pl_put_field(k)
+            pl_put(" = b_kept_rows_")
+            pl_put_number(pl.number)
+            pl_put(".b_i_")
+            pl_put_number(pl.number)
+            pl_put(".")
+            pl_put_field(k)
+            pl_end_line()
+        }
+        pl_put("}")
+        pl_end_line()
+    }
+    // 2. two lines never send to the same place, so each line has an each of its own, over the places it sends to
+    count g below count(pl_groups) {
+        pl.g = g
+        pl.z = 0
+        count z below count(pl_slots) {
+            when pl_slots.z.group == g {
+                pl_write_slot(z)
+                pl.z = pl.z + 1
+            }
+        }
+    }
+}
+
+def pl_block(int head, int close) {         // one each, from its head to the } that closes it: written into pl_out, unless pl.gives
+    pl.gives = false
+    clear pl_toks
+    clear pl_words
+    clear pl_steps
+    clear pl_vals
+    clear pl_terms
+    clear pl_ranges
+    clear pl_parts
+    clear pl_free
+    clear pl_counts
+    clear pl_conds
+    clear pl_needs
+    clear pl_inline
+    clear pl_slots
+    clear pl_groups
+    pl_turn(head)
+    when not pl.gives { pl_read(head + 1, close) }
+    when not pl.gives { pl_look() }
+    when not pl.gives { pl_write() }
+}
+
+def pl_back_line(int k) {                   // "    back_weights = 120 float", or with ", on gpu": a memory that is blamed
+    start = pl_lines.k.start
+    ends = start + pl_lines.k.size
+    good = pl_lines.k.size > 9
+    when good { good = part(unfolded, start, 9) == "    back_" }
+    name_at = start + 4
+    j = start + 9
+    when good {
+        good = j < ends
+        when good { good = is_letter(unfolded.j) or is_digit(unfolded.j) or unfolded.j == "_" }
+        repeat until j >= ends or not (is_letter(unfolded.j) or is_digit(unfolded.j) or unfolded.j == "_") { j = j + 1 }
+    }
+    name_size = j - name_at
+    when good {
+        good = j + 3 <= ends
+        when good { good = part(unfolded, j, 3) == " = " }
+        j = j + 3
+    }
+    many = 0
+    when good {
+        digit_at = j
+        repeat until j >= ends or not is_digit(unfolded.j) {
+            many = many * 10 + as_int(unfolded.j) - 48
+            j = j + 1
+        }
+        good = j > digit_at and j + 6 <= ends
+        when good { good = part(unfolded, j, 6) == " float" }
+        j = j + 6
+    }
+    when good and j < ends {
+        good = ends - j == 8
+        when good { good = part(unfolded, j, 8) == ", on gpu" }
+    }
+    when good {
+        letters_at = count(pl_letters)
+        add part(unfolded, name_at, name_size) to pl_letters
+        add pl_mem(letters_at, name_size, many, true, false, true) to pl_mems
+    }
+}
+
+def pl_ready() {                            // the memories, constants and files of this file, and what is blamed
+    clear pl_mems
+    clear pl_knowns
+    clear pl_letters
+    in order bl_mems as m {
+        letters_at = count(pl_letters)
+        add part(source, m.name.start, m.name.length) to pl_letters
+        many = -1
+        when m.many.length > 0 { many = pl_number_of_token(m.many) }
+        is_blamed = false
+        in order bl_keys as key { when bl_same(key.to_memory, m.name) { is_blamed = true } }
+        add pl_mem(letters_at, m.name.length, many, bl_is(m.kind, "float"), m.on_gpu, is_blamed) to pl_mems
+    }
+    in order bl_consts as c { when c.is_number and bl_same(c.home, blamer.home) {
+        letters_at = count(pl_letters)
+        add part(source, c.name.start, c.name.length) to pl_letters
+        add pl_known(letters_at, c.name.length, c.number, false) to pl_knowns
+    } }
+    letters_at = count(pl_letters)
+    add "main" to pl_letters
+    add pl_known(letters_at, 4, 0, true) to pl_knowns
+    deep = 0
+    in order tokens as one at i where one.kind != kind_text {
+        when deep == 0 and is_token(i, "file") and is_name_token(i + 1) and not is_token(i + 1, "layout") {
+            name_at = i + 1
+            letters_at = count(pl_letters)
+            add part(source, tokens.name_at.start, tokens.name_at.length) to pl_letters
+            add pl_known(letters_at, tokens.name_at.length, 0, true) to pl_knowns
+        }
+        when is_token(i, "{") { deep = deep + 1 }
+        when is_token(i, "}") { deep = deep - 1 }
+    }
+    count k below count(pl_lines) { pl_back_line(k) }
+}
+def pl_number_of_token(token t) -> int {
+    n = 0
+    count k below t.length {
+        at = t.start + k
+        n = n * 10 + as_int(source.at) - 48
+    }
+    return n
+}
+
+// What blames wrote for one blame_of_: every each in it that can go at once does
+def pl_turn_around(int number) {
+    clear pl_lines
+    start = 0
+    is_small = count(bl_mems) < 450 and count(bl_consts) < 900     // else it stays as it was: the rooms here are small
+    count k below count(unfolded) {
+        when unfolded.k == newline {
+            choose {
+                when count(pl_lines) < 4900 { add pl_line(start, k - start) to pl_lines }
+                otherwise { is_small = false }
+            }
+            start = k + 1
+        }
+    }
+    when start < count(unfolded) and count(pl_lines) < 4900 { add pl_line(start, count(unfolded) - start) to pl_lines }
+    has_mark = false
+    count k below count(pl_lines) { when pl_line_is(k, "b_rows_of_each") { has_mark = true } }
+    when not is_small {                                             // without the marks, as Python does when it does not turn
+        clear pl_out
+        start = 0
+        count k below count(unfolded) {
+            when unfolded.k == newline {
+                is_mark = k - start == 14
+                when is_mark { is_mark = part(unfolded, start, 14) == "b_rows_of_each" }
+                when not is_mark { add part(unfolded, start, k + 1 - start) to pl_out }
+                start = k + 1
+            }
+        }
+        when start < count(unfolded) { add part(unfolded, start, count(unfolded) - start) to pl_out }
+        clear unfolded
+        add part(pl_out, 0, count(pl_out)) to unfolded
+        has_mark = false
+    }
+    when has_mark {
+        pl_ready()
+        clear pl_out
+        clear pl_decl
+        pl.to = 0
+        insert_at = -1
+        made_n = 0
+        k = 0
+        repeat until k >= count(pl_lines) {
+            choose {
+                when not pl_line_is(k, "b_rows_of_each") {
+                    when insert_at < 0 and pl_lines.k.size >= 13 {
+                        when part(unfolded, pl_lines.k.start, 13) == "def blame_of_" { insert_at = count(pl_out) }
+                    }
+                    add part(unfolded, pl_lines.k.start, pl_lines.k.size) to pl_out
+                    add newline to pl_out
+                    k = k + 1
+                }
+                otherwise {
+                    depth = 0
+                    j = k + 1
+                    is_closed = false
+                    repeat until is_closed or j >= count(pl_lines) {
+                        count b below pl_lines.j.size {
+                            at = pl_lines.j.start + b
+                            when unfolded.at == "{" { depth = depth + 1 }
+                            when unfolded.at == "}" { depth = depth - 1 }
+                        }
+                        choose {
+                            when depth == 0 { is_closed = true }
+                            otherwise { j = j + 1 }
+                        }
+                    }
+                    made_n = made_n + 1
+                    pl.number = number * 100 + made_n
+                    pl.gives = not is_closed
+                    when is_closed { pl_block(k + 1, j) }
+                    when pl.gives {
+                        count b below j - k {
+                            line = k + 1 + b
+                            when line < count(pl_lines) {
+                                add part(unfolded, pl_lines.line.start, pl_lines.line.size) to pl_out
+                                add newline to pl_out
+                            }
+                        }
+                    }
+                    k = j + 1
+                }
+            }
+        }
+        when insert_at < 0 { insert_at = 0 }
+        pl.insert_at = insert_at
+        clear unfolded
+        when insert_at > 0 { add part(pl_out, 0, insert_at) to unfolded }
+        when count(pl_decl) > 0 { add part(pl_decl, 0, count(pl_decl)) to unfolded }
+        when count(pl_out) > insert_at { add part(pl_out, insert_at, count(pl_out) - insert_at) to unfolded }
+    }
+}

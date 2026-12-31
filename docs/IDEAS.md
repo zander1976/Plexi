@@ -280,8 +280,22 @@ and somebody else does the sums.
 - Backwards: `to_first.matters = mistake'to_first.is after think()`. The same rules turned around, as words in, words out: think() once more with a new name for every value (`total_v3`),
   a blame next to everything, then every line from the last to the first. Where a forward slope asks once for each weight, this asks once for the mistake. `examples/learn` lost
   its 75 lines of blame written by hand, and learns the same, as fast.
-- *Not yet:* the way back of an `each` as an `each`. Every row sends blame to what it read, and two rows can read the same weight, so now it goes row by row. Turned around it is
-  "every weight adds up what came to it", and for that the compiler has to see which rows read which weight.
+- The way back of an `each` as an `each`. Every row sends blame to what it read, and two rows can read the same weight, so blames writes it row by row. Turned around it is
+  "every weight adds up what came to it" (pulls.py, and selfhost/pulls.plexi with the same words). The place of a weight, like `w = rest(i, cells) * 15 + j`, has digits as a number has:
+  the weight knows them back (`w / 15`, `rest(w, 15)`), and counts through what is not in it (`i / cells`). Only one way may give w: every digit is worth more than all smaller
+  ones together can make, and the compiler checks that before anything runs. A weight adds in the old order, the rows from first to last, so not one bit changes.
+
+| ms, M4 Max, the Mac busy | row by row | turned around |
+|---|---|---|
+| `examples/learn`, a step, all cores | 1.7 | 1.1 |
+| the same, one core | 2.5 | 4.0 |
+| its way back alone, all cores | 1.55 | 1.0 |
+| the same, one core | 2.2 | 3.7 |
+| the same, `on gpu` | 1.57 | 1.55 |
+| `examples/gates`, a step, all cores / one core | 0.0006 / 0.00045 | 0.0013 / 0.0008 |
+
+- On one core it is slower: every weight adds up its own rows one after the other, and the 8 rows at once of the C writer read 8 neighbouring numbers one by one, not as one vector.
+  `examples/tictactoe` hardly changes (13.8 s, 14.1), because its time is in playing. The GPU is not quicker yet at this size.
 
 ## Same answer everywhere
 Files that run together see each other as at the start of the step, and messages arrive in a fixed order. So the number of

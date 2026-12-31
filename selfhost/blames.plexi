@@ -93,11 +93,14 @@ layout bl_mem {
     token name
     token many                              // without letters: just one
     token kind
+    bool  on_gpu
 }
 layout bl_const {
     token home
     token name
     token kind
+    bool  is_number                         // constant n = 12, and nothing behind it
+    int   number
 }
 layout bl_field {
     token owner
@@ -279,6 +282,7 @@ memory {
     bl_rows     = room for 2000 bl_row
     bl_keys     = room for 2000 bl_key
     bl_seens    = room for 2000 bl_seen
+    bl_seen_order = room for 2000 int
     bl_reads    = room for 40000 token
     bl_sets     = room for 20000 bl_set
     bl_notes    = room for 40000 bl_note
@@ -826,7 +830,18 @@ def bl_read_memory() {
                 when tokens.value.kind == kind_float { kind = bl_word.float_word }
                 when tokens.value.kind == kind_int { kind = bl_word.int_word }
             }
-            add bl_const(home, word_at(i + 1), kind) to bl_consts
+            is_number = false
+            number = 0
+            eq_at = i + 2
+            behind = i + 4
+            when value < count(tokens) and is_token(eq_at, "=") {
+                when tokens.value.kind == kind_int {
+                    is_number = behind >= count(tokens)
+                    when not is_number { is_number = tokens.behind.kind == kind_newline }
+                    when is_number { number = whole_number(value) }
+                }
+            }
+            add bl_const(home, word_at(i + 1), kind, is_number, number) to bl_consts
         }
         when deep == 1 and inside == 1 and is_right and i > 0 and is_name_token(i) and is_token(i + 1, "=") {
             before = i - 1
@@ -834,9 +849,17 @@ def bl_read_memory() {
                 j = i + 2
                 when is_token(j, "room") or is_token(j, "inbox") { j = j + 2 }
                 kind_at = j + 1
+                is_gpu = false                                  // on gpu, on its line
+                when tokens.before.kind == kind_newline {
+                    g = i + 2
+                    repeat until g + 1 >= count(tokens) or tokens.g.kind == kind_newline {
+                        when is_token(g, "on") and is_token(g + 1, "gpu") { is_gpu = true }
+                        g = g + 1
+                    }
+                }
                 choose {
-                    when bl_int_at(j) { add bl_mem(word_at(i), word_at(j), word_at(kind_at)) to bl_mems }
-                    when is_name_token(j) { add bl_mem(word_at(i), bl_none(), word_at(j)) to bl_mems }
+                    when bl_int_at(j) { add bl_mem(word_at(i), word_at(j), word_at(kind_at), is_gpu) to bl_mems }
+                    when is_name_token(j) { add bl_mem(word_at(i), bl_none(), word_at(j), is_gpu) to bl_mems }
                     otherwise { }
                 }
             }
@@ -2329,6 +2352,7 @@ def bl_back_note(int f, int n) {
             going_back = count(bl_buffers)
             bl_buffer_made()
             asked = bl_steps.st.value
+            when bl_steps.st.is_each { bl_row_of(writes, "b_rows_of_each") }     // selfhost/pulls.plexi may turn this around, so it goes on all cores
             bl_begin()
             bl_put("count ")
             bl_put_word(place)
@@ -2430,6 +2454,58 @@ def bl_put_own(int begin, int size, int row) {
             }
         }
     }
+}
+
+// The letters of str((memory, part)) in Python, one by one: ('weights', 'is') or ('outs', None). -1 behind the end
+def bl_seen_byte(int s, int p) -> int {
+    held_in = bl_seens.s.held_in
+    part_of = bl_seens.s.part
+    answer = -1
+    q = p - 2 - held_in.length
+    r = q - 3
+    choose {
+        when p == 0 { answer = 40 }
+        when p == 1 { answer = 39 }
+        when q < 0 {
+            at = held_in.start + p - 2
+            answer = as_int(source.at)
+        }
+        when q == 0 { answer = 39 }
+        when q == 1 { answer = 44 }
+        when q == 2 { answer = 32 }
+        when part_of.length == 0 {
+            when r == 0 { answer = 78 }
+            when r == 1 { answer = 111 }
+            when r == 2 { answer = 110 }
+            when r == 3 { answer = 101 }
+            when r == 4 { answer = 41 }
+        }
+        when r == 0 { answer = 39 }
+        when r <= part_of.length {
+            at = part_of.start + r - 1
+            answer = as_int(source.at)
+        }
+        when r == part_of.length + 1 { answer = 39 }
+        when r == part_of.length + 2 { answer = 41 }
+        otherwise { }
+    }
+    return answer
+}
+def bl_seen_before(int a, int b) -> bool {
+    p = 0
+    is_done = false
+    answer = false
+    repeat until is_done {
+        x = bl_seen_byte(a, p)
+        y = bl_seen_byte(b, p)
+        when x != y {
+            answer = x < y
+            is_done = true
+        }
+        when x < 0 and y < 0 { is_done = true }
+        p = p + 1
+    }
+    return answer
 }
 
 def bl_emit_all(int buffer) {
@@ -2534,7 +2610,24 @@ def bl_make(int g) {
     }
     extra = count(bl_buffers)
     bl_buffer_made()
-    in order bl_seens as seen {
+    clear bl_seen_order                                     // by name, as Python sorts them: str((memory, part))
+    count k below count(bl_seens) {
+        best = -1
+        in order bl_seens as candidate at c {
+            is_taken = false
+            in order bl_seen_order as taken_one { when taken_one == c { is_taken = true } }
+            when not is_taken {
+                choose {
+                    when best < 0 { best = c }
+                    when bl_seen_before(c, best) { best = c }
+                    otherwise { }
+                }
+            }
+        }
+        add best to bl_seen_order
+    }
+    in order bl_seen_order as seen_at {
+        seen = bl_seens.seen_at
         good = seen.part.length == 0
         when not good { good = bl_is_read(seen.part) }
         ms = bl_mem_at(seen.held_in)
@@ -2557,6 +2650,7 @@ def bl_make(int g) {
                 bl_put(" = ")
                 bl_put_word(bl_mems.ms.many)
                 bl_put(" float")
+                when bl_mems.ms.on_gpu { bl_put(", on gpu") }
                 bl_end(extra)
             }
         }
@@ -2617,6 +2711,7 @@ def bl_make(int g) {
     when count(bad_shape) == 0 {
         add newline to unfolded
         bl_emit_all(complete)
+        pl_turn_around(group.number)
     }
 }
 

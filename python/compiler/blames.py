@@ -12,8 +12,9 @@ Words in, words out. Next to think() comes a function blame_of_1() that is ordin
     2. one blame for everything that was worked out: a float memory next to each memory that think() writes (back_first_out), and b_total_v3 for a variable
     3. then the same steps backwards. For a = b * c: b gets the blame of a times c, and c gets it times b. For `when total < 0 { total = 0 }` what was cut off
        gets nothing. A function of ours, like bent(total), sends blame through its slope: bent'(total), which slopes.py then writes
-    4. each row of an `each` is worked out again, alone, and sends its blame to all that it read. Two rows may send to the same weight, so this goes one row after the
-       other, on one core. (That it can go at once, as the turned around `each`, is not here yet.)
+    4. each row of an `each` is worked out again, alone, and sends its blame to all that it read. Two rows may send to the same weight, so this is written one row
+       after the other. pulls.py then turns it around where it can see that it is right: every weight adds up what its rows send, in the same order as before, as an
+       `each` on all cores or the GPU. Where it cannot see that, it stays one row after the other, on one core
 
 What it cannot follow, it says, and does not guess: a `choose`, a loop that does more than add up, the biggest of a row, vec3 in between, and a function of ours
 that reads a weight itself (reads_blamed). selfhost/blames.plexi does the same in Plexi."""
@@ -21,6 +22,7 @@ import re
 from dataclasses import dataclass, field
 
 from .errors import CompileError
+from .pulls import MARK, turn_around
 from .slopes import functions_of, said
 
 SMOOTH = ("float",)
@@ -245,6 +247,21 @@ def memories_of(tokens):
     return out, constants
 
 
+def gpu_memories(tokens):
+    """The memories of a file that say `on gpu`"""
+    out, k = set(), 0
+    while k < len(tokens):
+        if is_name(tokens[k]) and k + 1 < len(tokens) and is_sign(tokens[k + 1], "=") and (k == 0 or tokens[k - 1].kind == "newline"):
+            j = k + 2
+            while j + 1 < len(tokens) and tokens[j].kind != "newline":
+                if tokens[j].text == "on" and tokens[j + 1].text == "gpu":
+                    out.add(str(tokens[k].text))
+                j += 1
+            k = j
+        k += 1
+    return out
+
+
 # Writing it backwards
 
 @dataclass
@@ -260,8 +277,13 @@ class Blames:
         for file, tokens in files.items():
             functions_of(file, tokens, self.known)
         self.memory, self.constants = {}, {}
+        self.values, self.on_gpu = {}, {}
         for file, tokens in files.items():
+            self.on_gpu[file] = gpu_memories(tokens)
             self.memory[file], self.constants[file] = memories_of(tokens)
+            self.values[file] = {str(tokens[k + 1].text): int(tokens[k + 3].text) for k in range(len(tokens) - 3)
+                                 if tokens[k].kind == "keyword" and tokens[k].text == "constant" and tokens[k + 2].text == "=" and tokens[k + 3].kind == "int"
+                                 and (k + 4 >= len(tokens) or tokens[k + 4].kind == "newline")}
         self.made = 0
 
     # what things are
@@ -675,6 +697,8 @@ class Blames:
                 self.forward(one.body, inner_scope, inner_decls, inner, inner_notes, tuple(adds), set(adds))
                 back = []
                 self.backward(inner_notes, inner_scope, back)
+                if one.is_each:
+                    out.append(MARK)                        # pulls.py may turn this around, so it goes on all cores
                 out.append(f"count {row[1]} below count({one.memory}) {{")
                 if one.where:
                     out.append(f"when {self.text(one.where, inner_scope)} {{")
@@ -723,7 +747,7 @@ class Blames:
             if (self.layouts.get(kind, {}).get(part) if part else kind) == "float":
                 name = f"back_{memory}" + (f"_{part}" if part else "")
                 self.blames[key] = (name, None)
-                extra.append(f"    {name} = {many} float")
+                extra.append(f"    {name} = {many} float" + (", on gpu" if memory in self.on_gpu[file] else ""))
         self.made = 0
         decls, ahead, notes = [], [], []
         self.forward(body, Scope(), decls, ahead, notes)
@@ -732,7 +756,10 @@ class Blames:
         self.backward(notes, Scope(), back)
         text = [f"def blame_of_{number}() {{", *decls, *ahead, *clean, "b_loss = 1.0", *back, "}"]
         memory = ["memory {", *extra, "}"] if extra else []
-        return "\n" + "\n".join(memory + text) + "\n"
+        said_text = "\n".join(memory + text)
+        counts = {name: (n, kind) for name, (n, kind) in self.memory[file].items()}
+        said_text = turn_around(said_text, counts, self.values[file], list(dict.fromkeys(self.blames.values())), set(self.files), self.on_gpu[file])
+        return "\n" + said_text + "\n"
 
 
 def line_of_own(text, row):

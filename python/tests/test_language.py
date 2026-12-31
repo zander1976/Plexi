@@ -1190,6 +1190,89 @@ def out_blame(int k) -> float { return to_out.k.matters }
         self.assertEqual(found[0::2], [0, 0, 0, 0])
         self.assertGreater(min(abs(x) for x in found[1::2]), 0.01)
 
+    def test_the_way_back_on_all_cores(self):
+        """pulls.py turns the way back through an each around: every weight adds up what its rows send. The same bits as row by row, packed or not,
+        with a step that is a constant, a loop from 1 and a when that cuts off"""
+        import compiler.pulls as pulls
+        source = """constant cells = 3
+            layout weight {
+                float is
+                float matters
+            }
+            layout cell { float out }
+            memory {
+                xs = 8 float
+                wanted = 4 float
+                hidden = 12 cell
+                outs = 4 float
+                to_hidden = 12 weight
+                to_out = 4 weight
+                mistake = float
+            }
+            def bend(float x) -> float { return x / (1 + root(x * x + 0.01)) }
+            def fill() {
+                each xs as x at i { x = as_float(rest(i * 7, 5)) * 0.3 - 0.6 }
+                each wanted as x at i { x = as_float(rest(i * 3, 4)) * 0.25 - 0.3 }
+                each to_hidden as me at i { is = as_float(rest(i * 3, 7)) * 0.2 - 0.5 }
+                each to_out as me at i { is = as_float(rest(i * 5, 9)) * 0.15 - 0.55 }
+            }
+            def think() {
+                each hidden as h at i {
+                    s = i / (cells * 1)
+                    c = rest(i, cells * 1)
+                    b = c * 3
+                    total = to_hidden.b.is
+                    count k from 1 to 2 {
+                        a = s * 2 + k - 1
+                        v = c * 3 + k
+                        total = total + xs.a * to_hidden.v.is
+                    }
+                    when total < 0 { total = total * 0.25 }
+                    out = bend(total)
+                }
+                each outs as o at e {
+                    total = to_out.3.is
+                    count c below cells {
+                        a = e * cells + c
+                        total = total + hidden.a.out * to_out.c.is
+                    }
+                    o = total
+                }
+                total = 0.0
+                in order outs as o at e {
+                    gap = o - wanted.e
+                    total = total + gap * gap
+                }
+                mistake = total / 4.0
+            }
+            def train() {
+                count r below 5 {
+                    to_hidden.matters = mistake'to_hidden.is after think()
+                    to_out.matters = mistake'to_out.is after think()
+                    each to_hidden as me { is = is - matters * 0.3 }
+                    each to_out as me { is = is - matters * 0.3 }
+                }
+            }
+            def b1(int k) -> float { return to_hidden.k.matters }
+            def b2(int k) -> float { return to_out.k.matters }"""
+        main = 't_fill(); t_train(); for (int k = 0; k < 12; k++) printf("%a ", t_b1(k)); for (int k = 0; k < 4; k++) printf("%a ", t_b2(k));'
+        for packed in ("", ", packed by field"):
+            with self.subTest(packed):
+                program = source.replace("12 cell", "12 cell" + packed).replace("12 weight", "12 weight" + packed)
+                said = []
+                try:
+                    for turn in (False, True):
+                        pulls.TURN = turn
+                        with tempfile.TemporaryDirectory() as folder:
+                            c_text = compile_text(program, "t")
+                            said.append(build_and_run(Path(folder), *c_text, main).stdout)
+                        self.assertEqual("b_kept_rows_" in c_text[1], turn)
+                finally:
+                    pulls.TURN = True
+                self.assertEqual(len(said[0].split()), 16)
+                self.assertEqual(said[0], said[1])
+                self.assertIn("b_kept_turned_", c_text[1])                         # the rows that one weight reads, behind each other
+
     def test_what_has_no_blame(self):
         start = "memory { xs = 4 float\n ys = 4 float\n mistake = float\n blames = 4 float }\n def go() { blames = mistake'xs after think() }\n"
         for think, words in (("def think() { mistake = xs.0 * xs.1 }", None),

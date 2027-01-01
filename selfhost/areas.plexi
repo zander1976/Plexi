@@ -443,49 +443,28 @@ def sum_digits(int t) -> int {
     return n
 }
 
-// How many in place `place` (0 is the first) of the memory of this file that is named like word m. -1: it is no table with plain numbers
-def sum_table_size(int m, int place) -> int {
+// How many in place `place` (0 is the first) of the memory that is named like word m, of this file or of the one that is word `home`. -1: it is no table
+def sum_table_size(int home, int m, int place) -> int {
     found = -1
-    first = 0
-    when area.mark >= 0 { first = area.mark }
-    deep = 0
-    is_inside = false
-    count k from first to area.ends - 1 {
-        choose {
-            when is_token(k, "{") or is_token(k, "}") {
-                choose {
-                    when is_token(k, "{") { deep = deep + 1 }
-                    otherwise { deep = deep - 1 }
-                }
-                is_inside = is_inside and deep > 0
-            }
-            when deep == 0 and tokens.k.kind == kind_keyword and is_token(k, "memory") { is_inside = true }
-            when is_inside and deep == 1 and is_name_token(k) and is_token(k + 1, "=") and same_word(k, m) {
-                j = k + 2
-                p = 0
-                is_done = false
-                repeat until is_done {
-                    choose {
-                        when tokens.j.kind != kind_int { is_done = true }
-                        otherwise {
-                            when p == place and is_name_token(j + 1) { found = sum_digits(j) }
-                            p = p + 1
-                            j = j + 1
-                            choose {
-                                when is_token(j, "by") { j = j + 1 }
-                                otherwise { is_done = true }
-                            }
-                        }
-                    }
-                }
-            }
-            otherwise { }
-        }
+    in_home = gv_main_home()
+    when area.mark >= 0 { in_home = gv_home_of(area.mark + 1) }
+    when home >= 0 { in_home = gv_home_of(home) }
+    k = gv_memory_at(in_home, word_at(m)) + 2
+    p = 0
+    more = k >= 2
+    when more { more = gv_is_size(k) and not is_token(k, "room") }
+    repeat until not more {
+        n = gv_size_at(in_home, k)
+        when p == place { found = n }
+        p = p + 1
+        k = gv_size_ends(k)
+        more = is_token(k, "by") and gv_is_size(k + 1)
+        when more { k = k + 1 }
     }
     return found
 }
 
-// for j alone: the size of the tables of this file where j is a place
+// for j alone: the size of the tables where j is a place
 def sum_how_far() {
     a = summing.at
     sp = summing.split
@@ -498,6 +477,13 @@ def sum_how_far() {
         is_start = tokens.m.kind == kind_name and not is_token(m - 1, ".") and is_token(m + 1, ".")
         when is_start {
             k = m + 1
+            named = m
+            home = -1
+            when is_token(m + 3, ".") and is_name_token(m + 2) and is_file_name(m) {         // other.a.i.j
+                home = m
+                named = m + 2
+                k = m + 3
+            }
             place = 0
             is_done = false
             repeat until is_done or k + 1 >= sp {
@@ -509,15 +495,15 @@ def sum_how_far() {
                     }
                     otherwise {
                         when tokens.(k + 1).kind == kind_name and same_word(k + 1, by) {
-                            size = sum_table_size(m, place)
+                            size = sum_table_size(home, named, place)
                             when size >= 0 {
                                 choose {
                                     when first_at < 0 {
                                         summing.size = size
-                                        first_at = m
+                                        first_at = named
                                     }
                                     when size != summing.size and other_at < 0 {
-                                        other_at = m
+                                        other_at = named
                                         other = size
                                     }
                                     otherwise { }

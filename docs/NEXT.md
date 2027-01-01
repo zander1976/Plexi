@@ -202,7 +202,7 @@ Inside a function, a plain name is a variable first. The file's memory is also f
 
 ## 6. A way out of a loop
 
-**Done, both compilers:** `leave` in `count`, `repeat` and `in order`, right on every writer, Metal and Vulkan too. Slopes of a function go through it. **Left:** the way back of a net (`after think()`) and stories refuse it.
+**Done, both compilers:** `leave` in `count`, `repeat` and `in order`, right on every writer that could be tried: Metal too. Vulkan was not tried, MoltenVK is not on this Mac. Slopes of a function go through it. **Left:** the way back of a net (`after think()`) and stories refuse it.
 
 **The pain.**
 - packages/state: "no `break` either, so hqr is `repeat until is_found`".

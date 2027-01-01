@@ -33,8 +33,8 @@ assembly of a line (`machine`), `evolve` and `improve`. What is missing is that 
 - [ ] Constants of text (NEXT 1)
 - [x] `leave`: a way out of a loop (NEXT 6). Left: stories, and the way back of a net
 - [ ] Numbers that fit where they stand: `0.0 - x` with a double (NEXT 4)
-- [ ] **Tables that know their sides, and `A = [0, 1; -k / m, -c / m]`** (the plan: [TABLES.md](TABLES.md); NEXT 2 and 7, PLAN 88, 50c). The biggest one: control, physics, statistics and learning all wait for it
-- [ ] A function that changes memory may answer: `n = take_bits(3)` (NEXT 3)
+- [ ] *Begun: `table double p` knows its sides, in both compilers. Left: `into`, `[0, 1; 2, 3]` and `given` memory.* **Tables that know their sides, and `A = [0, 1; -k / m, -c / m]`** (the plan: [TABLES.md](TABLES.md); NEXT 2 and 7, PLAN 88, 50c). The biggest one: control, physics, statistics and learning all wait for it
+- [x] A function that changes memory may answer: `def take_bits(int n) changes -> int`, and `n = take_bits(3)` on a line of its own (NEXT 3)
 - [ ] Names that belong to their file, then two copies of a package (NEXT 5, 14). Two models, two filters, two robots
 
 ### 2. Text and data, so that Plexi can make its own tools

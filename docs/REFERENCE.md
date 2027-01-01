@@ -1747,7 +1747,7 @@ back views, where something begins and how many bytes it has, as `part` does. So
 
 ## Something given to a function
 
-A function, a file or a layout can be given by its name. The function says what it wants with `def`, `file` or `layout`:
+A function, a file, a layout or a table can be given by its name. The function says what it wants with `def`, `file`, `layout` or `table`:
 
     def leap(def energy, float q, float p, float dt) -> vec3 { ... d energy(q, p) / d q ... energy(there, pushed) }
     def score(file world) -> float { return sum(world.scores) }
@@ -1762,6 +1762,17 @@ call goes to that copy. That happens before anything else, so the copy is ordina
 on, and every check sees who reads and writes what, as if the lines were written there. Nothing is a pointer, and nothing is decided while
 it runs. A function that is given something and that nobody calls is not there at all, so it is not checked either, and an editor only knows its words where a program calls it.
 
+- **A table that knows its sides.** `table double p` (also `float` and `int`) is memory with rows and columns, like `a = 3 by 4 double`, of this file or another one:
+
+      def dot(table double p, table double s, int row, int col) -> double {
+          return sum(p.row.j * s.j.col for j)
+      }
+      x = dot(a, b, 1, 2)                     instead of dot(a, 4, b, 3, 1, 2, 4)
+
+  In the function `p.i.j` is one number, `lines(p)` and `columns(p)` are its two sides as whole numbers, and `p` can be given on, also to a `many`. The sides are those memory was made with, so a
+  function for a smaller part takes how much of it counts as an `int`. It is only looked at: `p.i.j = 1`, `clear p` and `into p` are refused, and so is memory with one or three sides or of another
+  type. A slope goes through it, `d cost(w, x) / d x`, but blame (`after think()`) does not go into a function that reads the weight itself, as always. `many` stays one long row. A call in `${ }` is not
+  seen: put it in a variable first. `table kinds of ball { }` in a file is something else, and stays what it was.
 - `packages/sorting`: `sorting.sort(cheaper, prices, into order)` and `sorting.sort_rows(enemy, weaker, enemies, into order)`. A heap, in order
   itself: n log n, nothing more is needed, and two that are as good as each other keep the order they had. By one column it is easier: `sorting.up(prices, into order)`, `sorting.down(...)`.
 - **Each field of a layout.** In a function that is given a layout, or anywhere, `each field of thing as f at k { }` is written out once for every field before anything else, in its own `{ }`.

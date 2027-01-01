@@ -1,8 +1,9 @@
-"""Step 1, before all others: something given to a function. A function, a file, or a layout:
+"""Step 1, before all others: something given to a function. A function, a file, a layout, or a table:
 
     def leap(def energy, float q, float p, float dt) -> vec3 { ... energy'p(q, p) ... }
     def learn(file world) { ... world.seen ... }
     def biggest(layout thing, many thing all) -> int { ... }
+    def dot(table double p, table double s, int row, int col) -> double { return sum(p.row.j * s.j.col for j below columns(p)) }
 
     next = physics.leap(spring, q, p, 0.1)
 
@@ -13,12 +14,14 @@ different gift there is a copy of the function, with the name written in where t
     next = physics.leap_with_main_spring(q, p, 0.1)
 
 After that it is ordinary Plexi, so every check sees what it always sees: who reads and writes what, slopes, `->`. The function with the words
-itself is not there any more: only its copies are. Others call this a template, or monomorphisation. Words in, words out.
+itself is not there any more: only its copies are. A table is memory with rows and columns, and it can only be looked at: in the copy for a, p.row.j is
+a.row.j, and lines(p) and columns(p) are its two sides, as numbers. Others call this a template, or monomorphisation. Words in, words out.
 selfhost/givens.plexi does the same job in plexi itself."""
 from .errors import CompileError
 from .lexer import Token, in_place_of
 
 KINDS = ("def", "file", "layout")
+TABLE_TYPES = ("double", "float", "int")
 ROUNDS = 20                     # a copy that calls itself with something new each time would go on for ever
 
 
@@ -48,7 +51,8 @@ def end_of(tokens, at, opens, closes):
 
 
 def given_functions(files):
-    """{(file, name): (where def is, where ( is, [(place in the params, kind, word)])}, for functions that are given something"""
+    """{(file, name): (where def is, where ( is, [(place in the params, kind, word)])}, for functions that are given something.
+    Of `table double p` the kind is "table double", with its type"""
     found = {}
     for file, tokens in files.items():
         deep = 0
@@ -61,6 +65,11 @@ def given_functions(files):
                         place += 1
                     elif tokens[k].text in KINDS and is_name(tokens[k]) and is_name(tokens[k + 1]) and (is_symbol(tokens[k + 2], ",") or k + 2 == ends):
                         givens.append((place, str(tokens[k].text), str(tokens[k + 1].text)))
+                    elif tokens[k].text == "table" and is_name(tokens[k]) and k + 2 < ends and is_name(tokens[k + 1]) and is_name(tokens[k + 2]) and (is_symbol(tokens[k + 3], ",") or k + 3 == ends):
+                        if tokens[k + 1].text not in TABLE_TYPES:
+                            raise wrong(file, tokens[k].line, f"a table that is given holds double, float or int, like table double {tokens[k + 2].text}")
+                        givens.append((place, f"table {tokens[k + 1].text}", str(tokens[k + 2].text)))
+                        k += 2
                     k += 1
                 if givens:
                     found[file, str(tokens[at + 1].text)] = (at, at + 2, givens)
@@ -87,6 +96,106 @@ def as_seen_from(where, home, name, old):
     return [Token("name", in_place_of(old.text, home), old.line), Token("symbol", ".", old.line), Token("name", in_place_of(old.text, name), old.line)]
 
 
+def memory_of(tokens):
+    """{memory: ([its sides], its type)} of a file: `a = 4 by 3 float` is [4, 3], `x = room for 12 double` is [12], and one thing alone has none"""
+    out, deep, inside = {}, 0, False
+    for at, token in enumerate(tokens[:-2]):
+        if is_symbol(token, "{") or is_symbol(token, "}"):
+            deep += 1 if token.text == "{" else -1
+            inside = inside and deep > 0
+        elif deep == 0 and token.kind == "keyword" and token.text == "memory":
+            inside = True
+        elif inside and deep == 1 and is_name(token) and is_symbol(tokens[at + 1], "=") and (tokens[at - 1].kind == "newline" or is_symbol(tokens[at - 1], "{")):
+            k, sides = at + 2, []
+            if is_name(tokens[k]) and tokens[k].text in ("room", "inbox") and is_name(tokens[k + 1]) and tokens[k + 1].text == "for":
+                k += 2
+            while tokens[k].kind == "int":
+                sides.append(int(tokens[k].text))
+                k += 1
+                if not (is_name(tokens[k]) and tokens[k].text == "by"):
+                    break
+                k += 1
+            out[str(token.text)] = sides, str(tokens[k].text)
+    return out
+
+
+def function_around(tokens, at):
+    """Where the def is that this word is in, and where its } is"""
+    while at > 0 and not (tokens[at].kind == "keyword" and tokens[at].text == "def"):
+        at -= 1
+    return at, end_of(tokens, at, "{", "}")
+
+
+def has_own(tokens, begins, ends, word):
+    """Has the function from begins to ends a variable, an input or a row with this name?"""
+    closes, deep = end_of(tokens, begins, "(", ")"), 1           # the ( of the def is open
+    for k in range(begins + 3, ends):
+        t, before, after = tokens[k], tokens[k - 1], tokens[k + 1]
+        deep += is_symbol(t, "(") - is_symbol(t, ")")
+        if not is_name(t) or t.text != word or is_symbol(before, "."):
+            continue
+        if k < closes:
+            if is_name(before) and (k + 1 == closes or is_symbol(after, ",")):
+                return True
+        elif is_symbol(after, "=") or is_name(before) and before.text in ("as", "at", "count", "for") and not is_symbol(after, "."):
+            return True
+        elif deep == 0 and is_symbol(before, ",") and not is_symbol(after, "."):        # each cells as c at y, x
+            return True
+    return False
+
+
+def table_given(file, line, tokens, scope, got, name, type_, word, memories):
+    """(the file, the name, (rows, columns)) of the memory that is given for `table double p`"""
+    if len(got) > 1 and is_name(got[0]) and got[0].text == "into" and is_name(got[1]):
+        raise wrong(file, line, f"'{name}' only looks at {word}, so give it without into")
+    at_home = what = None
+    if len(got) == 1 and is_name(got[0]):
+        at_home, what = file, str(got[0].text)
+    elif len(got) == 3 and is_name(got[0]) and is_symbol(got[1], ".") and is_name(got[2]):
+        at_home, what = str(got[0].text), str(got[2].text)
+    if what not in memories.get(at_home, ()) or has_own(tokens, *scope, str(got[0].text)):
+        raise wrong(file, line, f"'{name}' wants a table of {type_} for {word}: give the name of memory with rows and columns, like a = 3 by 4 {type_}")
+    sides, holds = memories[at_home][what]
+    if len(sides) != 2:
+        raise wrong(file, line, f"'{name}' wants rows and columns for {word}, so two sides like 3 by 4 {type_}, and '{what}' has {len(sides)}")
+    if holds != type_:
+        raise wrong(file, line, f"'{name}' wants a table of {type_} for {word}, and '{what}' holds {holds}")
+    return at_home, what, sides
+
+
+def only_looked_at(file, tokens, known, name, words, fields):
+    """A table that is given is only read, and its file is no name in this function"""
+    at, opens, _ = known
+    closes = end_of(tokens, opens, "(", ")")
+    ends = end_of(tokens, closes, "{", "}")
+    for word, (kind, home, *_) in words.items():
+        if not kind.startswith("table"):
+            continue
+        has_rows = any(is_name(t) and t.text in ("each", "where") for t in tokens[closes:ends])
+        if home != file and (has_own(tokens, at, ends, home) or has_rows and home in fields):
+            raise wrong(file, tokens[at].line, f"'{name}' has a name '{home}' of its own, or a field, and {word} comes from the file {home}: give one of them another name")
+        for k in range(closes, ends):
+            t, before, after = tokens[k], tokens[k - 1], tokens[k + 1]
+            if not is_name(t) or t.text != word or is_symbol(before, "."):
+                continue
+            if is_symbol(after, "."):
+                good = before.kind != "newline" and not is_symbol(before, "{") and not is_symbol(before, "}") and not (is_name(before) and before.text in ("clear", "into"))
+            else:                               # count(p), or given on
+                good = (is_symbol(before, "(") or is_symbol(before, ",")) and (is_symbol(after, ")") or is_symbol(after, ","))
+            if not good:
+                raise wrong(file, t.line, f"'{name}' can only look at the table {word}: {word}.i.j, lines({word}) and columns({word}), or give it on to another function")
+
+
+def opens_call(tokens, k):
+    """Where the ( is, if a function is called here: leap(   or its slope, as leibniz.py writes it: cost'x(   cost'x'y(. Or None"""
+    if not is_name(tokens[k]) or k > 0 and tokens[k - 1].kind == "keyword" and tokens[k - 1].text == "def":
+        return None
+    at = k + 1
+    while at + 1 < len(tokens) and is_symbol(tokens[at], "'"):
+        at += 2 if is_name(tokens[at + 1]) else 1
+    return at if at < len(tokens) and is_symbol(tokens[at], "(") else None
+
+
 def take_givens(files, same=None):
     generic = given_functions(files)
     if not generic:
@@ -96,13 +205,15 @@ def take_givens(files, same=None):
         functions[file] = {str(tokens[k + 1].text) for k in range(len(tokens) - 2)
                            if tokens[k].kind == "keyword" and tokens[k].text == "def" and is_name(tokens[k + 1]) and is_symbol(tokens[k + 2], "(")}
     layouts = {str(tokens[k + 1].text) for tokens in files.values() for k in range(len(tokens) - 1) if tokens[k].kind == "keyword" and tokens[k].text == "layout"}
+    known = functions, layouts, {file: memory_of(tokens) for file, tokens in files.items()}, {name for fields in layout_fields(files).values() for name, _ in fields}
+    written = files                             # where generic says things are: below, the files change
     files = {file: list(tokens) for file, tokens in files.items()}
     links = [] if same is not None else None    # for an editor: (a word somebody wrote, a word that came in its place)
     made, waiting = {}, list(files)             # what is copied already: {(file, its name): what came in place of each word}. And the files that may still call one
     for _ in range(ROUNDS):
         more = {file: [] for file in files}     # copies, that go to the end of the file of the function
         for file in waiting:
-            files[file] = calls_changed(file, files[file], files, generic, functions, layouts, made, more, links)
+            files[file] = calls_changed(file, files[file], written, generic, known, made, more, links)
         waiting = [file for file in files if more[file]]
         if not waiting:
             break
@@ -112,7 +223,7 @@ def take_givens(files, same=None):
                 files[file] += copies + [ends]
     else:
         file, name = next(iter(generic))
-        raise wrong(file, files[file][generic[file, name][0] + 1].line, f"'{name}' gives itself something new each time, so its copies would never end")
+        raise wrong(file, written[file][generic[file, name][0] + 1].line, f"'{name}' gives itself something new each time, so its copies would never end")
     out = {}
     for file, tokens in files.items():
         cut = sorted((at, end_of(tokens, at, "{", "}")) for (home, name), (at, _, _) in given_functions({file: tokens}).items())
@@ -148,7 +259,9 @@ def what_stays(out, links):
     return pairs
 
 
-def calls_changed(file, tokens, files, generic, functions, layouts, made, more, links):
+def calls_changed(file, tokens, files, generic, known, made, more, links, within=None):
+    """within: (all words of the file, the function we are in), for what stands in the ( ) of a call"""
+    functions, layouts, memories, fields = known
     out, k = [], 0
     own = {at: end_of(tokens, at, "{", "}") for at, _, _ in given_functions({file: tokens}).values()}
     while k < len(tokens):
@@ -157,18 +270,26 @@ def calls_changed(file, tokens, files, generic, functions, layouts, made, more, 
             k = own[k] + 1
             continue
         token = tokens[k]
-        is_called = is_name(token) and k + 1 < len(tokens) and is_symbol(tokens[k + 1], "(") and not (k > 0 and tokens[k - 1].kind == "keyword" and tokens[k - 1].text == "def")
-        home = str(tokens[k - 2].text) if is_called and k > 1 and is_symbol(tokens[k - 1], ".") else file
-        if not is_called or (home, str(token.text)) not in generic:
+        opens = opens_call(tokens, k)
+        home = str(tokens[k - 2].text) if opens and k > 1 and is_symbol(tokens[k - 1], ".") else file
+        if not opens or (home, str(token.text)) not in generic:
             out.append(token)
             k += 1
             continue
         name, line = str(token.text), token.line
         _, _, givens = generic[home, name]
-        closes = end_of(tokens, k + 1, "(", ")")
-        parts = pieces(tokens, k + 1, closes)
+        closes = end_of(tokens, opens, "(", ")")
+        parts = pieces(tokens, opens, closes)
+        words_around, scope = within or (tokens, function_around(tokens, k))
         names, words, places, gifts = [], {}, {place for place, _, _ in givens}, {}
         for place, kind, word in givens:
+            if kind.startswith("table"):
+                got = tokens[slice(*parts[place])] if place < len(parts) else []
+                at_home, what, sides = table_given(file, line, words_around, scope, got, name, kind[6:], word, memories)
+                words[word] = kind, at_home, what, sides
+                gifts[word] = [t for t in got if is_name(t)]
+                names.append(what if at_home == home else f"{at_home}_{what}")
+                continue
             example = {"def": "spring", "file": "world", "layout": "enemy"}[kind]
             why = f"'{name}' wants a {('function', 'file', 'layout')[KINDS.index(kind)]} for {word}: give the name of one, {'without ( ), ' if kind == 'def' else ''}like {name}({example}, ...)"
             if place >= len(parts):
@@ -192,23 +313,28 @@ def calls_changed(file, tokens, files, generic, functions, layouts, made, more, 
             words[word] = kind, at_home, what
             gifts[word] = [t for t in got if is_name(t)]
             names.append(what if kind != "def" or at_home == home else f"{at_home}_{what}")
-        copy = f"{name}_with_{'_'.join(names)}"
+        copy = named = f"{name}_with_{'_'.join(names)}"
+        again = 1                               # a_b and c, or a and b_c: two gifts never have one name
+        while copy in functions.get(home, ()) and made.get((home, copy), (None,))[0] != (name, words):
+            again += 1
+            copy = f"{named}_{again}"
         out.append(Token(token.kind, in_place_of(token.text, copy), line))
-        out.append(tokens[k + 1])
+        out += tokens[k + 1:opens + 1]
         kept = [part for i, part in enumerate(parts) if i not in places]
         for i, (a, b) in enumerate(kept):
             if i:
                 out.append(Token("symbol", ",", line))
-            out += tokens[a:b]
+            out += calls_changed(file, tokens[a:b], files, generic, known, made, more, links, (words_around, scope))
         out.append(tokens[closes])
         if (home, copy) not in made:
-            made[home, copy] = {}
-            more[home] += copied(files[home], generic[home, name], copy, words, home, made[home, copy], links)
+            made[home, copy] = (name, words), {}
+            only_looked_at(home, files[home], generic[home, name], name, words, fields)
+            more[home] += copied(files[home], generic[home, name], copy, words, home, made[home, copy][1], links)
             functions.setdefault(home, set()).add(copy)
         if links is not None:                   # what was given is what came in its place
             for word, given in gifts.items():
-                links += [(a.text, b.text) for a, b in zip(given[::-1], made[home, copy].get(word, [None])[1:][::-1])]       # bob goes with the bob of main.bob
-                links += [(given[-1].text, b.text) for b in made[home, copy].get(("all", word), []) if given]
+                links += [(a.text, b.text) for a, b in zip(given[::-1], made[home, copy][1].get(word, [None])[1:][::-1])]       # bob goes with the bob of main.bob
+                links += [(given[-1].text, b.text) for b in made[home, copy][1].get(("all", word), []) if given]
         k = closes + 1
     return out
 
@@ -232,6 +358,8 @@ def copied(tokens, known, copy, words, home, firsts, links):
         for k in range(opens + 1, closes):
             if tokens[k].text in KINDS and is_name(tokens[k + 1]):
                 links += [(tokens[k + 1].text, b.text) for b in firsts.get(("all", str(tokens[k + 1].text)), [])]
+            elif tokens[k].text == "table" and is_name(tokens[k + 2]):
+                links += [(tokens[k + 2].text, b.text) for b in firsts.get(("all", str(tokens[k + 2].text)), [])]
     out.append(Token("newline", "end of line", tokens[ends].line))
     return out
 
@@ -243,9 +371,14 @@ def written_in(tokens, a, b, words, home, firsts):
         token = tokens[k]
         word = words.get(str(token.text)) if is_name(token) else None
         before = len(out)
+        side = {"lines": 0, "columns": 1}.get(str(token.text)) if is_name(token) and k + 3 <= b and not is_symbol(tokens[k - 1], ".") else None
+        if side is not None and is_symbol(tokens[k + 1], "(") and is_name(tokens[k + 2]) and is_symbol(tokens[k + 3], ")") and words.get(str(tokens[k + 2].text), ("",))[0].startswith("table"):
+            out.append(Token("int", str(words[str(tokens[k + 2].text)][3][side]), token.line))
+            k += 4
+            continue
         if word is None or is_symbol(tokens[k - 1], "."):
             out.append(token)
-        elif word[0] == "def":
+        elif word[0] == "def" or word[0].startswith("table"):
             out += as_seen_from(home, word[1], word[2], token)
         elif word[0] == "layout":
             out.append(Token("name", in_place_of(token.text, word[2]), token.line))

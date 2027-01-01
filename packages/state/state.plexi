@@ -203,8 +203,8 @@ def turned_dot(many double p, int pw, many double s, int sw, int row, int col, i
     return sum(p.(j * pw + row) * s.(j * sw + col) for j below inner)
 }
 // And with the second one turned around: line `col` of s
-def dot_turned(many double p, int pw, many double s, int sw, int row, int col, int inner) -> double {
-    return sum(p.(row * pw + j) * s.(col * sw + j) for j below inner)
+def dot_turned(table double p, table double s, int row, int col, int inner) -> double {
+    return sum(p.row.j * s.col.j for j below inner)
 }
 
 // ---- The model
@@ -1324,7 +1324,7 @@ def doubling() {
         each t5 as v at i, j where i < n and j < n { v = dot(t3, 24, linear.inverse, n, i, j, n) }       // H W^-1
         each z as v at i, j where i < n and j < n { v = dot(t4, 24, t1, 24, i, j, n) }                   // A W^-1 A
         each zn as v at i, j where i < n and j < n { v = dot(t4, 24, t2, 24, i, j, n) }                  // A W^-1 G
-        each t2 as v at i, j where i < n and j < n { v = v + dot_turned(zn, 24, t1, 24, i, j, n) }       // G + A W^-1 G A'
+        each t2 as v at i, j where i < n and j < n { v = v + dot_turned(zn, t1, i, j, n) }       // G + A W^-1 G A'
         each zn as v at i, j where i < n and j < n { v = dot(t5, 24, t1, 24, i, j, n) }                  // H W^-1 A
         change = zero()
         whole = zero()
@@ -1455,7 +1455,7 @@ def filter_all() {
                     count l below n { total = total + a.i.l * kept_p.before.l.j }
                     v = total
                 }
-                count i below n { count j below n { ahead_p.t.i.j = dot_turned(w1, 12, a, 12, i, j, n) + qn.i.j } }
+                count i below n { count j below n { ahead_p.t.i.j = dot_turned(w1, a, i, j, n) + qn.i.j } }
             }
         }
         // S = C P⁻ C' + R, and how far the look is from what was thought: e = y - C x̂⁻
@@ -1611,7 +1611,7 @@ def learn_noise(int times_over) {
         each w4 as v at i, j where i < n and j < n { v = dot(a, 12, w3, 12, i, j, n) }       // A S00
         // Q = (S11 - A S10' - S10 A' + A S00 A') / (ticks - 1)
         each qn as v at i, j where i < n and j < n {
-            total = w1.i.j - dot_turned(a, 12, w2, 12, i, j, n) - dot_turned(w2, 12, a, 12, i, j, n) + dot_turned(w4, 12, a, 12, i, j, n)
+            total = w1.i.j - dot_turned(a, w2, i, j, n) - dot_turned(w2, a, i, j, n) + dot_turned(w4, a, i, j, n)
             v = total / steps
         }
         count i below n {
@@ -1651,7 +1651,7 @@ def inform_all() {
             }
             invert_into_w4(n)
             each w2 as v at i, j where i < n and j < n { v = dot(w1, 12, w4, 12, i, j, n) }
-            each w3 as v at i, j where i < n and j < n { v = noise_info.i.j - dot_turned(w2, 12, w1, 12, i, j, n) }
+            each w3 as v at i, j where i < n and j < n { v = noise_info.i.j - dot_turned(w2, w1, i, j, n) }
             each column as v at i where i < n { v = dot(w2, 12, info_v, 1, i, 0, n) }
             each info as v at i, j where i < n and j < n { v = w3.i.j }
             each info_v as v at i where i < n { v = column.i }

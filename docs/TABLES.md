@@ -1,7 +1,23 @@
 # Tables that know their sides, and matrices in one line
 
-A plan. No code is changed yet. It is for NEXT 2 and 7, and PLAN 50c, 80, 88 and 92.
-**[V]** was read in the code at 5bdfd0a. **[A]** is assumed, and nothing was run.
+The plan, and what is done of it. It is for NEXT 2 and 7, and PLAN 50c, 80, 88 and 92.
+**[V]** was read in the code at 5bdfd0a. **[A]** was assumed before anything was built.
+
+## Done
+
+Steps 1, 3 and 4 below, and one helper of step 2. In python/compiler/givens.py and selfhost/givens.plexi:
+
+- `table double p`, `table float p` and `table int p`: only looked at, with `lines(p)` and `columns(p)`, and given on to other functions. The tests are `test_given_tables` and `test_what_tables_refuse`, for both compilers.
+- Names that meet. A variable cannot have the name of memory of its own file, so that was refused already. What was left: memory of *another* file is written `moon.a` in the copy, and a
+  variable, an input or a field `moon` would be in the way. That is refused, and the message says which name. Where the call is, an input `a` is never taken for the memory `a`.
+- Two different gifts never share a copy: `a_b` with `c` and `a` with `b_c` both said `f_with_a_b_c`, and now the second one is `f_with_a_b_c_2`. That was wrong for `def` and `file` too.
+- A given function in the `( )` of another one, `f(a, f(b, 1))`, and the slope of one, `d f(a, x) / d x`, work now, for `def` too. Ours also finds the end of `for j` in a table of another file, or with a constant as its size.
+- packages/state: `dot_turned` takes two tables. The 12,040 numbers that the tests of state and smoother read are the same to the last bit. `dot` and `turned_dot` stay: they also get one long row, `column`, and `linear.inverse`.
+
+What we know now about the questions marked [A]: a slope sees an ordinary table, as hoped. Blame does not go into a function that reads the weight itself, and a table changes nothing about that.
+
+Left: `into` for a table (5), and the matrix in one line (6 and 7). The owner decided: the word is `table`, and a matrix is `[0, 1; 2, 3]`.
+Not tried: Vulkan on a real card. The SPIR-V is written, but there was no MoltenVK on this Mac.
 
 ## Today: where the sides are lost
 

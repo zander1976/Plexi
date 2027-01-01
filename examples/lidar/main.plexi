@@ -1,0 +1,189 @@
+// A made-up lidar: scans of 720 rays in a ring of 32, and what it says compared with what is really there.
+//
+//     ./plexi run examples/lidar
+//
+// What was awkward to say (PLAN 106). First what we wanted to write, then what we had to write:
+// 1. A ring.           `stamps = ring of 32 stamp`, `add`, `stamps.newest`
+//                      `written`, `rest(number, slots)`, `newest()`, and `where i < written` in every question, or empty slots answer too.
+// 2. A scan is one thing, with its rays in it.     `layout scan { int time  ranges = 720 float }`
+//                      two memories, `stamps` and `ranges`, that only go together because we give both the same slot.
+// 3. One line of a table.     `each ranges.slot as r at ray { }`
+//                      `each ranges as r at i where i / rays == slot`, and `ray = rest(i, rays)`. It asks all 32 lines for one.
+// 4. Nearest in time.  `find stamps as s nearest to time`, with an int
+//                      `nearest as_float(maths.abs(s.time - time))`: after `nearest` only a float. Above 16,777,216 (16.8 s in microseconds)
+//                      a float is not exact, so `nearest as_float(s.time)` could give the wrong order. We order by number.
+// 5. All since a time, oldest first.     `in order stamps since 9500000`
+//                      a `where` and `nearest as_float(s.number)`: it sorts what the ring has in order already.
+// 6. Time.             `9.5 s`, kept exactly
+//                      an int of microseconds, which is full after 35 minutes. Longer needs an int64, and we did not try that here.
+// 7. The least of a sum over rows.     `least(real_range(x, y, angle_of(ray)) for ray in sector)`
+//                      a variable that begins at 1000 and a `count`.
+
+use chance
+use numbers
+use maths
+use page
+
+constant seed = 106
+constant rays = 720
+constant slots = 32
+constant scans = 100
+constant sectors = 8
+constant noise = 0.02                           // m, one sigma
+constant wide = 8.0                             // the room, in m
+constant high = 6.0
+constant post_x = 5.5                           // a round post in it
+constant post_y = 4.0
+constant post_r = 0.4
+
+layout stamp {
+    int number                                  // the how manieth scan, from 0
+    int time                                    // microseconds
+    float x                                     // where the lidar really was
+    float y
+}
+
+layout point {
+    float far
+    float x                                     // in the room
+    float y
+}
+
+layout sector {
+    float seen
+    float real
+}
+
+memory {
+    stamps  = slots stamp
+    ranges  = slots by rays float                 // one line for each slot of the ring
+    written = int                               // scans so far, also those that are gone
+    points  = rays point
+    nearby  = sectors sector
+}
+
+def angle_of(int ray) -> float { return as_float(ray) * 6.2831853 / as_float(rays) }
+
+// How far it really is from (x, y) in this direction: the nearest of four walls and the post
+def real_range(float x, float y, float angle) -> float {
+    dx = maths.cos(angle)
+    dy = maths.sin(angle)
+    out = 1000.0
+    when dx > 0.000001 { out = numbers.least(out, (wide - x) / dx) }
+    when dx < -0.000001 { out = numbers.least(out, (0 - x) / dx) }
+    when dy > 0.000001 { out = numbers.least(out, (high - y) / dy) }
+    when dy < -0.000001 { out = numbers.least(out, (0 - y) / dy) }
+    along = (post_x - x) * dx + (post_y - y) * dy
+    aside = (post_x - x) * dy - (post_y - y) * dx
+    inside = post_r * post_r - aside * aside
+    when inside > 0 and along > 0 { out = numbers.least(out, along - root(inside)) }
+    return out
+}
+
+// One scan comes in: about every 100 ms, and up to 5 ms late
+def scan(int number) {
+    who = chance.stream(seed, number)
+    slot = rest(number, slots)
+    x = 2 + 0.03 * as_float(number)
+    y = 2.0
+    stamps.slot = stamp(number, number * 100000 + as_int(luck(who, 0) * 5000), x, y)
+    each ranges as r at i where i / rays == slot {
+        ray = rest(i, rays)
+        r = real_range(x, y, angle_of(ray)) + noise * numbers.bell(who, ray + 1)
+    }
+    written = written + 1
+}
+
+def newest() -> int { return rest(written - 1, slots) }
+
+// The slot of the scan nearest to this time
+def slot_at(int time) -> int {
+    out = -1
+    find stamps as s at i where i < written nearest as_float(maths.abs(s.time - time)) { out = i }
+    return out
+}
+
+def look(int slot) {
+    each points as p at ray {
+        far = ranges.slot.ray
+        x = stamps.slot.x + ranges.slot.ray * maths.cos(angle_of(ray))
+        y = stamps.slot.y + ranges.slot.ray * maths.sin(angle_of(ray))
+    }
+    each nearby as s at k {
+        find points as p at ray where ray * sectors / rays == k nearest p.far { seen = p.far }
+        least_far = 1000.0
+        count ray below rays {
+            when ray * sectors / rays == k { least_far = numbers.least(least_far, real_range(stamps.slot.x, stamps.slot.y, angle_of(ray))) }
+        }
+        real = least_far
+    }
+}
+
+def show_stamp(text what, int slot) {
+    page.words(what)
+    page.whole(stamps.slot.number, 36)
+    page.whole(stamps.slot.time, 50)
+    page.next()
+}
+
+// The wall on the right is x = 8: the line x = a + b y through the points near it, by least squares
+def fit_wall() {
+    n = 0.0
+    sy = 0.0
+    sx = 0.0
+    syy = 0.0
+    sxy = 0.0
+    in order points as p {
+        when p.x > wide - 0.15 and p.y > 0.3 and p.y < high - 0.3 {
+            n = n + 1
+            sy = sy + p.y
+            sx = sx + p.x
+            syy = syy + p.y * p.y
+            sxy = sxy + p.x * p.y
+        }
+    }
+    b = (n * sxy - sx * sy) / (n * syy - sy * sy)
+    a = (sx - b * sy) / n
+    page.words("wall on the right, at y = 3: seen")
+    page.number(a + b * 3, 4, 50)
+    page.words("  real 8, points")
+    page.whole(as_int(n), 72)
+    page.next()
+    page.words("how crooked it is (real 0)")
+    page.number(b, 5, 50)
+    page.next()
+}
+
+def start() {
+    count k below scans { scan(k) }
+    page.words("which scan")
+    page.ends_at("number", 36)
+    page.ends_at("microseconds", 50)
+    page.next()
+    show_stamp("the newest", newest())
+    show_stamp("nearest to 8.14 s", slot_at(8140000))
+    show_stamp("nearest to 1 s (gone: the oldest)", slot_at(1000000))
+    page.words("since 9.5 s, oldest first:")
+    in order stamps as s at i where i < written and s.time > 9500000 nearest as_float(s.number) {
+        page.words(" ")
+        page.whole(s.number, 0)
+    }
+    page.next()
+    page.next()
+    look(newest())
+    page.words("sector")
+    page.ends_at("seen (m)", 20)
+    page.ends_at("real (m)", 34)
+    page.ends_at("wrong (m)", 48)
+    page.next()
+    in order nearby as s at k {
+        page.whole(k, 6)
+        page.number(s.seen, 3, 20)
+        page.number(s.real, 3, 34)
+        page.number(s.seen - s.real, 3, 48)
+        page.next()
+    }
+    page.next()
+    fit_wall()
+    page.show()
+}

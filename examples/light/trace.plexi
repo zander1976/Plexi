@@ -1,0 +1,225 @@
+// What one ray sees, and what light comes back along a path of rays. Only functions with `->`: they change nothing, so every dot of the
+// picture can be worked out at the same moment, on the cores or on the GPU, and the answer is the same.
+//
+// A path: from the eye into the room. Where it meets something matte, it asks the light directly (a ray to a place on the light,
+// chosen by luck: is anything in between?), and then goes on in a way chosen by luck, more often straight up from the surface than
+// flat along it. A mirror sends it on as a mirror does. Glass sends it in or back, by luck, as often as Fresnel says (Schlick's way).
+// Each choice has its own number of luck, so the same seed gives the same picture, whoever works it out.
+
+use chance
+use space
+
+constant eye     = vec3(0.4, 1.7, 6.2)
+constant looks   = vec3(0, 0.55, -0.6)
+constant zoom    = 0.42                     // half the height of the picture, one step in front of the eye
+constant sky     = vec3(0.16, 0.2, 0.28)    // what comes in through the front, where there is no wall
+constant bounces = 7
+constant near    = 0.0005                   // a ray begins a little away from where it was, so it does not meet the same place again
+constant pi      = 3.1415927
+
+layout seen {                               // where a ray first meets something
+    float far
+    vec3  normal
+    vec3  color
+    int   kind                              // -1: nothing
+}
+
+layout sample {                             // the light of one path, and how many rays it took
+    vec3 light
+    int  rays
+}
+
+def times(vec3 a, vec3 b) -> vec3 { return vec3(a.x * b.x, a.y * b.y, a.z * b.z) }
+
+def first_seen(vec3 from, vec3 way) -> seen {
+    out = seen(scene.nowhere, vec3(0, 1, 0), vec3(0, 0, 0), -1)
+    count p below 5 {
+        along_way = space.along(scene.planes.p.normal, way)
+        when along_way < -0.000001 or along_way > 0.000001 {
+            t = (scene.planes.p.far - space.along(scene.planes.p.normal, from)) / along_way
+            when t > near and t < out.far { out = seen(t, scene.planes.p.normal, scene.planes.p.color, scene.planes.p.kind) }
+        }
+    }
+    when way.y > 0.000001 {                 // the light shines down, and only a ray that goes up sees it
+        t = (light_y() - from.y) / way.y
+        at = from + way * t
+        when t > near and t < out.far and at.x > scene.light_low.x and at.x < scene.light_high.x and at.z > scene.light_low.z and at.z < scene.light_high.z {
+            out = seen(t, vec3(0, -1, 0), vec3(1, 1, 1), scene.is_light)
+        }
+    }
+    return in_tree(from, way, out)
+}
+
+def light_y() -> float { return scene.light_low.y }
+
+// Down the tree: into a box that the ray meets nearer than what it saw so far, else on to the next box on the right. That is the
+// sibling of the node, or of the first parent that is a left child. Back at the root, all was seen. No stack is needed
+def in_tree(vec3 from, vec3 way, seen before) -> seen {
+    out = before
+    turned = vec3(1 / away_from_0(way.x), 1 / away_from_0(way.y), 1 / away_from_0(way.z))
+    i = 0
+    is_done = false
+    repeat until is_done {
+        go_down = false
+        when meets_box(scene.nodes.i, from, turned, out.far) {
+            choose {
+                when i >= scene.first_leaf {
+                    count k below scene.in_a_leaf {
+                        b = (i - scene.first_leaf) * scene.in_a_leaf + k
+                        when b < count(scene.balls) {
+                            t = meets_ball(scene.balls.b, from, way)
+                            when t < out.far { out = seen(t, space.way(from + way * t - scene.balls.b.middle), scene.balls.b.color, scene.balls.b.kind) }
+                        }
+                    }
+                }
+                otherwise { go_down = true }
+            }
+        }
+        choose {
+            when go_down { i = 2 * i + 1 }
+            otherwise {
+                repeat until i == 0 or rest(i, 2) == 1 { i = (i - 1) / 2 }
+                choose {
+                    when i == 0 { is_done = true }
+                    otherwise { i = i + 1 }
+                }
+            }
+        }
+    }
+    return out
+}
+
+def away_from_0(float v) -> float {
+    out = v
+    when v >= 0 and v < 0.000001 { out = 0.000001 }
+    when v < 0 and v > -0.000001 { out = -0.000001 }
+    return out
+}
+
+// Slabs: where the ray is between the low and high x, y and z. It meets the box if those three pieces overlap in front of it
+def meets_box(node box, vec3 from, vec3 turned, float before) -> bool {
+    a = times(box.low - from, turned)
+    b = times(box.high - from, turned)
+    enter = scene.higher(scene.higher(scene.lower(a.x, b.x), scene.lower(a.y, b.y)), scene.lower(a.z, b.z))
+    leave = scene.lower(scene.lower(scene.higher(a.x, b.x), scene.higher(a.y, b.y)), scene.higher(a.z, b.z))
+    return leave >= scene.higher(enter, 0) and enter < before
+}
+
+// How far along a way of length 1 it meets the ball, or scene.nowhere
+def meets_ball(ball it, vec3 from, vec3 way) -> float {
+    to = from - it.middle
+    b = space.along(to, way)
+    c = space.along(to, to) - it.size * it.size
+    gap = b * b - c
+    out = scene.nowhere
+    when gap > 0 {
+        s = root(gap)
+        t = 0 - b - s
+        when t <= near { t = s - b }
+        when t > near { out = t }
+    }
+    return out
+}
+
+// More often straight away from the surface than flat along it: as much as the cosine (Malley: even on a disc, then up)
+def bounced(vec3 normal, float a, float b) -> vec3 {
+    helper = vec3(1, 0, 0)
+    when normal.x > 0.5 or normal.x < -0.5 { helper = vec3(0, 1, 0) }
+    side = space.way(space.across(normal, helper))
+    other = space.across(normal, side)
+    r = root(b)
+    return side * (r * space.cosine(a)) + other * (r * space.sine(a)) + normal * root(1 - b)
+}
+
+// One path for dot `dot` of a picture `wide` by `high`, the pass-th time
+def path(int dot, int wide, int high, int pass, int seed) -> sample {
+    who = chance.stream(chance.stream(seed, pass), dot)
+    x = as_float(rest(dot, wide)) + luck(who, 0)
+    y = as_float(dot / wide) + luck(who, 1)
+    ahead = space.way(looks - eye)
+    right = space.way(space.across(ahead, vec3(0, 1, 0)))
+    up = space.across(right, ahead)
+    sees = zoom * 2 / as_float(high)
+    way = space.way(ahead + right * ((x - as_float(wide) / 2) * sees) + up * ((as_float(high) / 2 - y) * sees))
+    from = eye
+    through = vec3(1, 1, 1)                 // how much of the light still comes back along the path
+    light = vec3(0, 0, 0)
+    rays = 0
+    counts_light = true                     // the light itself is seen from the eye, a mirror and glass. After matte it was already asked
+    is_done = false
+    count bounce below bounces {
+        when not is_done {
+            hit = first_seen(from, way)
+            rays = rays + 1
+            k = 2 + bounce * 6
+            choose {
+                when hit.kind < 0 {
+                    light = light + times(through, sky)
+                    is_done = true
+                }
+                when hit.kind == scene.is_light {
+                    when counts_light { light = light + times(through, scene.glow) }
+                    is_done = true
+                }
+                otherwise {
+                    at = from + way * hit.far
+                    facing = hit.normal
+                    when space.along(way, facing) > 0 { facing = vec3(0, 0, 0) - facing }
+                    choose {
+                        when hit.kind == scene.is_matte {
+                            to_light = light_place(luck(who, k), luck(who, k + 1)) - at
+                            far = space.length(to_light)
+                            to_light = to_light / far
+                            here = space.along(facing, to_light)
+                            when here > 0 and to_light.y > 0 {
+                                rays = rays + 1
+                                there = first_seen(at + facing * near, to_light)
+                                when there.kind == scene.is_light {
+                                    light = light + times(times(through, hit.color), scene.glow) * (here * to_light.y * light_area() / (far * far * pi))
+                                }
+                            }
+                            through = times(through, hit.color)
+                            way = bounced(facing, luck(who, k + 2), luck(who, k + 3))
+                            from = at + facing * near
+                            counts_light = false
+                        }
+                        when hit.kind == scene.is_mirror {
+                            way = way - facing * (2 * space.along(way, facing))
+                            through = times(through, hit.color)
+                            from = at + facing * near
+                            counts_light = true
+                        }
+                        otherwise {
+                            is_out = space.along(way, hit.normal) < 0
+                            ratio = 1.5
+                            when is_out { ratio = 1 / 1.5 }
+                            cos_in = 0 - space.along(way, facing)
+                            left = 1 - ratio * ratio * (1 - cos_in * cos_in)
+                            gone = 1 - cos_in
+                            back = 0.04 + 0.96 * gone * gone * gone * gone * gone
+                            choose {
+                                when left <= 0 or luck(who, k + 4) < back {
+                                    way = way + facing * (2 * cos_in)
+                                    from = at + facing * near
+                                }
+                                otherwise {
+                                    way = space.way(way * ratio + facing * (ratio * cos_in - root(left)))
+                                    from = at - facing * near
+                                }
+                            }
+                            through = times(through, hit.color)
+                            counts_light = true
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return sample(light, rays)
+}
+
+def light_place(float a, float b) -> vec3 {
+    return vec3(scene.light_low.x + a * (scene.light_high.x - scene.light_low.x), light_y(), scene.light_low.z + b * (scene.light_high.z - scene.light_low.z))
+}
+
+def light_area() -> float { return (scene.light_high.x - scene.light_low.x) * (scene.light_high.z - scene.light_low.z) }

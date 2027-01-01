@@ -4,6 +4,8 @@
 //     pictures.wide, pictures.high                how many dots
 //     pictures.dots.k                             wide * high * 3 bytes: the rows from the top, each dot red, green, blue
 //     pictures.resize(384, 384)                   smaller or bigger, like OpenCV's INTER_LINEAR: pictures.sized, sized_wide, sized_high
+//     pictures.keep("seen.png", colors, 640, 400) a group of vec3, red, green and blue from 0 to 1, rows from the top, as a PNG
+//     pictures.keep_ppm("seen.ppm", colors, 640, 400)   the same as a PPM
 //
 // A PNG is packed with DEFLATE, like a zip file: codes of a few bits for letters that come often, and "the same as 300 bytes ago, 12 long".
 // Then each row was made smaller by writing only how much it differs from the dot to the left, or above. Unpacking goes one byte
@@ -89,6 +91,10 @@ memory {
     coefs      = most_dots * 3 + 65536 int  // the waves of each square where its dots will be, then the dots
     work       = most_dots * 3 + 65536 int  // halfway: the waves back to dots in one direction
     why        = room for 200 byte
+
+    // keep()
+    written    = room for 38000000 byte     // the file that keep() makes
+    crc        = int                        // of a PNG chunk, as it goes
 }
 
 def open(text name) {
@@ -1016,4 +1022,128 @@ def rounded(float v) -> int {               // to the nearest whole number, half
 def dot_of(int x, int y, int color) -> int {
     k = (y * wide + x) * 3 + color
     return as_int(dots.k)
+}
+
+
+// ------------------------------------------------------------------ keeping a picture
+
+// Colors from 0 to 1 become bytes from 0 to 255, rounded, and what is outside stops at the edge. A PPM is a line of text and then the bytes.
+// A PNG packs nothing here: DEFLATE has blocks that are stored as they are, up to 65,535 bytes each, so only a CRC for each chunk and an
+// Adler sum for the whole are worked out. It is a bit bigger than it could be, and every program reads it
+def keep(text name, many vec3 colors, int wide_now, int high_now) {
+    can_keep(colors, wide_now, high_now)
+    make_png(colors, wide_now, high_now)
+    save written to name otherwise { stop "this picture cannot be kept there" }
+}
+
+def keep_ppm(text name, many vec3 colors, int wide_now, int high_now) {
+    can_keep(colors, wide_now, high_now)
+    add "P6", newline, "${wide_now} ${high_now}", newline, "255", newline to written
+    count k below wide_now * high_now {
+        add as_byte(color_byte(colors.k.x)) to written
+        add as_byte(color_byte(colors.k.y)) to written
+        add as_byte(color_byte(colors.k.z)) to written
+    }
+    save written to name otherwise { stop "this picture cannot be kept there" }
+}
+
+def can_keep(many vec3 colors, int wide_now, int high_now) {
+    when wide_now < 1 or high_now < 1 or wide_now > 4096 * 3072 / high_now { stop "a picture of this size cannot be kept" }
+    when count(colors) < wide_now * high_now { stop "there are fewer colors than dots" }
+    clear written
+}
+
+def color_byte(float c) -> int {
+    out = rounded(c * 255)
+    when out < 0 { out = 0 }
+    when out > 255 { out = 255 }
+    return out
+}
+
+def make_png(many vec3 colors, int wide_now, int high_now) {
+    count k below 8 { add as_byte(png_start.k) to written }
+    begin_chunk(13, 1229472850)                 // IHDR
+    write_big(wide_now)
+    write_big(high_now)
+    write_byte(8)                               // bits of a number
+    write_byte(2)                               // red, green and blue
+    count k below 3 { write_byte(0) }           // packed, made smaller and in rows as usual
+    end_chunk()
+    row = 1 + wide_now * 3
+    raw_size = row * high_now
+    blocks = (raw_size + 65534) / 65535
+    begin_chunk(2 + raw_size + 5 * blocks + 4, 1229209940)        // IDAT
+    write_byte(120)                             // zlib: DEFLATE with a window of 32 KB
+    write_byte(1)                               // and no dictionary. 120 * 256 + 1 is a multiple of 31, as it has to be
+    low = 1                                     // Adler
+    high_sum = 0
+    at = 0
+    count b below blocks {
+        many_here = raw_size - at
+        when many_here > 65535 { many_here = 65535 }
+        write_byte(as_int(b == blocks - 1))     // the last block, stored
+        write_byte(both_bits(many_here, 255))
+        write_byte(shifted(many_here, -8))
+        write_byte(both_bits(different_bits(many_here, 65535), 255))
+        write_byte(shifted(different_bits(many_here, 65535), -8))
+        count k below many_here {
+            v = raw_at(colors, at + k, wide_now)
+            write_byte(v)
+            low = rest(low + v, 65521)
+            high_sum = rest(high_sum + low, 65521)
+        }
+        at = at + many_here
+    }
+    write_big(shifted(high_sum, 16) + low)
+    end_chunk()
+    begin_chunk(0, 1229278788)                  // IEND
+    end_chunk()
+}
+
+table png_start of int { 137, 80, 78, 71, 13, 10, 26, 10 }
+
+def raw_at(many vec3 colors, int k, int wide_now) -> int {     // byte k of the rows: a 0 in front of each row (nothing made smaller), then the dots
+    row = 1 + wide_now * 3
+    x = rest(k, row) - 1
+    out = 0
+    when x >= 0 {
+        here = colors.(k / row * wide_now + x / 3)
+        part_of_it = rest(x, 3)
+        value = here.x
+        when part_of_it == 1 { value = here.y }
+        when part_of_it == 2 { value = here.z }
+        out = color_byte(value)
+    }
+    return out
+}
+
+def begin_chunk(int size, int kind) {         // kind: its 4 letters as one big-endian int
+    add as_byte(shifted(size, -24)) to written
+    add as_byte(both_bits(shifted(size, -16), 255)) to written
+    add as_byte(both_bits(shifted(size, -8), 255)) to written
+    add as_byte(both_bits(size, 255)) to written
+    crc = -1
+    write_big(kind)
+}
+
+def end_chunk() { write_big(different_bits(crc, -1)) }
+
+def write_big(int v) {
+    write_byte(shifted(v, -24))
+    write_byte(both_bits(shifted(v, -16), 255))
+    write_byte(both_bits(shifted(v, -8), 255))
+    write_byte(both_bits(v, 255))
+}
+
+// One byte into the file, and into the CRC of its chunk: the bits from the lowest, with the polynomial 0xEDB88320 turned around
+def write_byte(int v) {
+    add as_byte(v) to written
+    c = different_bits(crc, v)
+    count k below 8 {
+        choose {
+            when both_bits(c, 1) == 1 { c = different_bits(shifted(c, -1), -306674912) }
+            otherwise { c = shifted(c, -1) }
+        }
+    }
+    crc = c
 }

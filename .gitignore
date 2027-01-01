@@ -25,3 +25,4 @@ examples/assignment/*.svg
 examples/seeing/*.pgm
 examples/seeing/photo.jpg
 examples/bakery/*.csv
+examples/light/*.png

@@ -29,6 +29,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi run examples/tune           a network learns the digits, then only two thin tables (LoRA) learn them turned
     ./plexi run examples/search how do I fine-tune a model    the 5 paragraphs of docs/ that mean the most the same, by a model of sentences in Plexi
     ./plexi run examples/assignment     a conv net learns the digits as in a course: more pictures, early stopping, and a report with curves and a confusion matrix
+    ./plexi run examples/light          a picture made of rays: glass, mirrors and a sunflower of 1,500 balls, the same on the cores and the GPU
     ./plexi run examples/survey         not a game: read a table, count, and say what came out
     ./plexi layout examples/enemy.plexi    write C to build/ and print the memory layout
     ./plexi measure                     compare with handwritten C, 10,000 enemies
@@ -876,6 +877,33 @@ One step on an M4 Max, in milliseconds (`bench/gpu.py`, and `examples/galaxy`):
 | 100,000 look for the nearest | 47 | 4.1 | 1.8 |
 | 16,000 all pull each other | 188 | 16 | 4.8 |
 
+## Light
+
+`examples/light` makes a picture the way light goes, backwards: from the eye into a room, and on until it finds the light (a path tracer). Every dot is a row of an `each`,
+so every ray is one too:
+
+    memory { seen = room for 256000 dot, packed by field, on gpu }
+    count pass below 256 {
+        each seen as d at i {
+            s = trace.path(i, wide, high, pass, seed)        // one path of up to 7 rays, with its own luck
+            light = light + s.light
+            rays = rays + s.rays
+        }
+    }
+    pictures.keep("light.png", colors, wide, high)
+
+- **What there is**: planes, balls and a square light in the ceiling. Matte (it asks the light directly at each bounce, with a ray to a place on the light that luck chooses, and then goes on more often
+  straight up than flat), mirror, and glass (in or back, as often as Fresnel says, in Schlick's way). All in `trace.plexi`, only functions with `->`.
+- **Luck with a seed**: `chance.stream(chance.stream(seed, pass), dot)`, and every choice of a path has its own number for `luck`. So it does not matter who works out a dot, or when:
+  one core, all cores and the GPU give the same picture, to the last bit, and so does the C of our own compiler. Floats allow it here: nothing is fused, and the GPU rounds as the cores do.
+- **A tree of boxes**, built into memory of known size (`scene.plexi`): the balls are put in order along a curve that keeps what is near near (Morton, with `in order ... nearest`), 4 go in a
+  leaf, and the leaves are the last level of a whole binary tree in one row, as a heap. Then each level is an `each`, from the leaves up. 4,096 balls need 2,047 nodes, and that is all.
+  A ray walks it without a stack: into a box that it meets nearer than what it saw so far, or else to the sibling of the first parent that is a left child. Back at the root it is done.
+- The program first makes 8 paths a dot on the cores and 8 on the GPU, compares them, and says how many rays went in a second. Then the GPU goes on to 256, and that is `light.png`.
+
+On an M4 Max, 640 by 400, 1,500 balls: all cores 44 to 45 million rays a second; the GPU 85 to 107 for the first 8 paths (that includes its first trip) and 137 to 138 over all 256
+(687 million rays in 5 s). Without a GPU, `on gpu` is the cores, and it says the same.
+
 ## On the NPU
 
 The NPU of a chip can do only one thing, big tables of numbers times each other, but that very well and with little power. Nobody can write steps for it, as for a GPU. You
@@ -1549,6 +1577,9 @@ Pictures that somebody else made, PNG or JPEG, with `packages/pictures`:
     pictures.dots.k                               // wide * high * 3 bytes: rows from the top, each dot red, green, blue
     pictures.resize(384, 384)                     // pictures.sized, sized_wide, sized_high: like OpenCV's INTER_LINEAR
 
+    pictures.keep("seen.png", colors, 640, 400)   // a group of vec3, red, green and blue from 0 to 1, rows from the top
+    pictures.keep_ppm("seen.ppm", colors, 640, 400)
+
 - A JPEG gives the same bytes as Pillow and OpenCV: the same integer steps as libjpeg. See-through in a PNG is left out, as `convert("RGB")` does.
   Apple's own reader (`sips`, Preview) rounds in other places: of a photo of 1920 by 1080, 94 of 100 numbers are at most 1 away from it, 99 at most 2.
 - Its memory is as big as the biggest picture: 4,096 by 3,072 dots, 428 MB, and 80 MB for files of 40 million bytes. Main says how many dots it takes:
@@ -1574,6 +1605,10 @@ Seeing without learning, with `packages/seeing`: what OpenCV does to a picture b
   so the flow is the same bits on one core, all cores, the GPU, WebAssembly and the slow machines. One window, no pyramid: it finds moves of up to about one dot.
 - 1920 by 1080 on an M4 Max, in ms, on all cores and on the GPU: blur 1.2 and 0.24, Sobel 1.7 and 0.29, half as big 0.46 and 0.15, the histogram 0.12 and 0.24, the flow 7.6 and 0.72.
   See `examples/seeing`, which finds 0.584 and -0.379 for a picture that moved 0.6 to the right and 0.4 up.
+
+- `keep` rounds each color to a byte, and what is below 0 or above 1 stops at the edge. The PNG is not made smaller: DEFLATE's stored blocks, so only the CRCs and the Adler sum are worked
+  out. zlib reads it, and so does `pictures.open`.
+- Not yet: progressive JPEGs, JPEGs in more than one scan, 12 bits and CMYK, and PNGs in 7 passes. Up to 4,096 by 3,072 dots.
 
 The levels of pong are drawings in `examples/pong/levels`. For a new one, add a file with the next number.
 

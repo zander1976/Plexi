@@ -1,0 +1,144 @@
+// What is there to see: a room without a front, a light in its ceiling, and a sunflower of small balls on the floor around a big glass
+// ball and a mirror ball. And a tree of boxes around the balls, so that a ray does not have to ask all of them.
+//
+// The tree is a whole binary tree in one row of memory, as a heap: the children of node i are 2i + 1 and 2i + 2, and the last level
+// are the leaves, each with up to 4 balls. The balls are put in order along a curve that keeps what is near near (Morton: the bits of
+// x, y and z in turns), so a leaf has balls that are close to each other. Then every level is an `each`, from the leaves up. Its size
+// is known before the program runs: 1024 leaves for 4096 balls, 2047 nodes. A ray walks it without a stack (see trace.plexi).
+
+use chance
+use space
+
+constant most_balls = 4096
+constant in_a_leaf  = 4
+constant most_leaves = 1024
+constant is_matte   = 0
+constant is_mirror  = 1
+constant is_glass   = 2
+constant is_light   = 3
+constant nowhere    = 1000000000.0            // further than anything
+
+layout ball {
+    vec3  middle
+    float size
+    vec3  color
+    int   kind
+}
+
+layout plane {                              // all places p with along(p, normal) == far
+    vec3  normal
+    float far
+    vec3  color
+    int   kind
+}
+
+layout node {                               // a box: everything in it is between low and high
+    vec3 low
+    vec3 high
+}
+
+layout placed {                             // a ball and where it is on the curve
+    ball  one
+    float code
+}
+
+memory {
+    balls     = room for 4096 ball          // in the order of the curve
+    unsorted  = room for 4096 placed
+    planes    = 5 plane
+    nodes     = 2047 node
+    leaves    = int                         // how many the tree uses: a power of 2
+    first_leaf = int                        // leaves - 1, the node of the first leaf
+}
+
+// The light: a square in the ceiling that shines down
+constant light_low  = vec3(-0.9, 3.99, -1.6)
+constant light_high = vec3(0.9, 3.99, 0.2)
+constant glow       = vec3(14, 12.5, 10)
+
+def begin(int many, int seed) {
+    expects many >= 2 and many <= most_balls
+    planes.0 = plane(vec3(0, 1, 0), 0, vec3(0.78, 0.72, 0.62), is_matte)           // floor
+    planes.1 = plane(vec3(0, -1, 0), -4, vec3(0.8, 0.8, 0.8), is_matte)            // ceiling
+    planes.2 = plane(vec3(0, 0, 1), -4, vec3(0.42, 0.52, 0.62), is_matte)          // back
+    planes.3 = plane(vec3(1, 0, 0), -4.5, vec3(0.7, 0.28, 0.18), is_matte)         // left
+    planes.4 = plane(vec3(-1, 0, 0), -4.5, vec3(0.9, 0.9, 0.9), is_mirror)         // right: a mirror
+    clear unsorted
+    add placed(ball(vec3(-0.2, 0.9, 0.4), 0.9, vec3(0.97, 0.99, 0.97), is_glass), 0) to unsorted
+    add placed(ball(vec3(1.7, 0.7, -1.8), 0.7, vec3(0.95, 0.9, 0.8), is_mirror), 0) to unsorted
+    count k below many - 2 { add sunflower(k, seed) to unsorted }
+    each unsorted as p { code = curve_at(one.middle) }
+    clear balls
+    in order unsorted as p nearest p.code { add p.one to balls }
+    build()
+}
+
+// Seed k of a sunflower: each a golden angle on from the one before, and further out by the root, so they fill the floor evenly.
+// The ones that would be in the big balls get out of the way
+def sunflower(int k, int seed) -> placed {
+    who = chance.stream(seed, k)
+    out = 0.25 + 0.075 * root(as_float(k) + 4)
+    turn = as_float(k) * 0.381966
+    size = 0.05 + 0.06 * luck(who, 0)
+    here = vec3(space.cosine(turn) * out, size, space.sine(turn) * out - 0.8)
+    when space.length(here - vec3(-0.2, size, 0.4)) < 0.9 + size { here = here + space.way(here - vec3(-0.2, size, 0.4)) * 0.9 }
+    hue = turn - as_float(as_int(turn))
+    color = vec3(0.55 + 0.4 * space.cosine(hue), 0.45 + 0.35 * space.cosine(hue - 0.33), 0.4 + 0.4 * space.cosine(hue + 0.33))
+    kind = is_matte
+    when luck(who, 1) < 0.08 { kind = is_glass }
+    when luck(who, 1) > 0.95 { kind = is_mirror }
+    return placed(ball(here, size, color, kind), 0)
+}
+
+// 8 bits of each of x, y and z in turns: 24 bits, so a float holds them exactly
+def curve_at(vec3 p) -> float {
+    x = as_int((p.x + 5) * 25.5)
+    y = as_int(p.y * 63.75)
+    z = as_int((p.z + 5) * 25.5)
+    code = 0
+    count b below 8 {
+        code = code + shifted(both_bits(shifted(x, 0 - b), 1), 3 * b + 2) + shifted(both_bits(shifted(y, 0 - b), 1), 3 * b + 1) +
+               shifted(both_bits(shifted(z, 0 - b), 1), 3 * b)
+    }
+    return as_float(code)
+}
+
+def build() {
+    leaves = 1
+    repeat until leaves * in_a_leaf >= count(balls) { leaves = leaves * 2 }
+    first_leaf = leaves - 1
+    each nodes as n at i where i >= first_leaf { n = leaf_box(i - first_leaf) }
+    level = leaves / 2
+    repeat until level == 0 {
+        each nodes as n at i where i >= level - 1 and i < level * 2 - 1 { n = around(nodes.(2 * i + 1), nodes.(2 * i + 2)) }
+        level = level / 2
+    }
+}
+
+def leaf_box(int leaf) -> node {
+    out = node(vec3(nowhere, nowhere, nowhere), vec3(0 - nowhere, 0 - nowhere, 0 - nowhere))          // empty: no ray meets it
+    count k below in_a_leaf {
+        b = leaf * in_a_leaf + k
+        when b < count(balls) {
+            out = around(out, node(balls.b.middle - vec3(balls.b.size, balls.b.size, balls.b.size), balls.b.middle + vec3(balls.b.size, balls.b.size, balls.b.size)))
+        }
+    }
+    return out
+}
+
+def around(node a, node b) -> node {
+    return node(vec3(lower(a.low.x, b.low.x), lower(a.low.y, b.low.y), lower(a.low.z, b.low.z)),
+                vec3(higher(a.high.x, b.high.x), higher(a.high.y, b.high.y), higher(a.high.z, b.high.z)))
+}
+
+def lower(float a, float b) -> float {
+    out = a
+    when b < a { out = b }
+    return out
+}
+
+def higher(float a, float b) -> float {
+    out = a
+    when b > a { out = b }
+    return out
+}

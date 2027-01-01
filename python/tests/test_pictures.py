@@ -43,6 +43,28 @@ def start() {
 """
 
 
+KEEP = """use pictures
+memory {
+    asked  = room for 100 byte
+    colors = room for 40000 vec3
+    out    = room for 200000 byte
+}
+def digit(int k) -> int { return as_int(asked.k) - 48 }
+def part_of(int n) -> float { return as_float(rest(n, 300)) / 256 - 0.0625 }      // from below 0 to above 1, and exact in a float
+def start() {
+    load asked from "size.txt" otherwise { }
+    wide = digit(0) * 100 + digit(1) * 10 + digit(2)
+    high = digit(3) * 100 + digit(4) * 10 + digit(5)
+    count k below wide * high { add vec3(part_of(k * 7), part_of(k * 13 + 1), part_of(k * 29 + 2)) to colors }
+    pictures.keep("kept.png", colors, wide, high)
+    pictures.keep_ppm("kept.ppm", colors, wide, high)
+    pictures.open("kept.png")
+    add part(pictures.dots, 0, pictures.wide * pictures.high * 3) to out
+    save out to "out.raw" otherwise { stop "cannot save" }
+}
+"""
+
+
 def chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
@@ -196,6 +218,37 @@ class Pictures(unittest.TestCase):
             opencv = HERE / ("opencv_%dx%d.raw" % (to_wide, to_high))
             if opencv.exists():
                 self.assertLessEqual(max(abs(a - b) for a, b in zip(got, opencv.read_bytes())), 1)
+
+    def test_keep(self):
+        """keep() writes a PNG that zlib reads, with right CRCs, and in more than one block when it is big; keep_ppm() the same dots. And open() reads it back"""
+        folder = Path(tempfile.mkdtemp())
+        (folder / "main.plexi").write_text(KEEP)
+        program = play.build_plain(read_files(folder), "it", folder / "built", folder)
+        part_of = lambda n: (n % 300) / 256 - 0.0625
+        byte = lambda v: max(0, min(255, int(v * 255 + 0.5) if v >= 0 else -int(0.5 - v * 255)))
+        for wide, high in [(1, 1), (7, 3), (200, 120)]:            # 200 by 120 is 72,120 bytes: two stored blocks
+            (folder / "size.txt").write_text("%03d%03d" % (wide, high))
+            done = subprocess.run([str(program)], cwd=folder, capture_output=True, text=True)
+            self.assertEqual(done.stderr, "")
+            wanted = bytes(byte(part_of(k * m + a)) for k in range(wide * high) for m, a in ((7, 0), (13, 1), (29, 2)))
+            data = (folder / "kept.png").read_bytes()
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+            at, packed = 8, b""
+            while at < len(data):
+                size, = struct.unpack(">I", data[at:at + 4])
+                kind, body = data[at + 4:at + 8], data[at + 8:at + 8 + size]
+                self.assertEqual(struct.unpack(">I", data[at + 8 + size:at + 12 + size])[0], zlib.crc32(kind + body), kind)
+                if kind == b"IHDR":
+                    self.assertEqual(body, struct.pack(">IIBBBBB", wide, high, 8, 2, 0, 0, 0))
+                packed += body if kind == b"IDAT" else b""
+                at += 12 + size
+            self.assertEqual(kind, b"IEND")
+            raw = zlib.decompress(packed)
+            row = 1 + wide * 3
+            self.assertEqual(raw[::row], bytes(high))
+            self.assertEqual(b"".join(raw[r * row + 1:(r + 1) * row] for r in range(high)), wanted)
+            self.assertEqual((folder / "kept.ppm").read_bytes(), b"P6\n%d %d\n255\n" % (wide, high) + wanted)
+            self.assertEqual((folder / "out.raw").read_bytes(), wanted)
 
     def test_what_is_not_read(self):
         luck = random.Random(2)

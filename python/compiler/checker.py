@@ -2183,9 +2183,12 @@ class FunctionChecker:
         if len(node.parts) == 1 and self.module.own_constant(self.file, first):
             return self.module.constant(self.file, first, node.line)
         if isinstance(self.module.own_constant(self.file, first), meaning.Make):          # sky.z
-            return self.inside(self.module.constant(self.file, first, node.line), node.parts[1:], node.line)
+            known = self.module.constant(self.file, first, node.line)
+            self.note_fields(known.type, node.parts[1:])
+            return self.inside(known, node.parts[1:], node.line)
         if len(node.parts) > 2 and first in self.module.programs and isinstance(self.module.constants.get(self.module.full_name(first, node.parts[1])), meaning.Make):
             known = self.module.constant(self.file, dotted(node.parts[:2]), node.line)           # screen.sky.z
+            self.note_fields(known.type, node.parts[2:])
             return self.inside(known, node.parts[2:], node.line)
         name, rest = self.memory_at(node.parts)
         if name:

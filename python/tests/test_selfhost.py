@@ -2392,6 +2392,37 @@ def start() {
 """
 
 
+LIGHT = {"main": """use scene
+use trace
+memory { out = room for 4000 byte
+    dots = room for 48 vec3
+    rays = room for 48 int }
+def write(float x) { add as_bits(x) as int to out }
+def start() {
+    scene.begin(40, 3)
+    count k below 48 {
+        add vec3(0, 0, 0) to dots
+        add 0 to rays
+    }
+    count pass below 2 {
+        each dots as d at i { d = d + trace.path(i, 8, 6, pass, 26).light }
+        each rays as r at i { r = r + trace.path(i, 8, 6, pass, 26).rays }
+    }
+    in order dots as d {
+        write(d.x)
+        write(d.y)
+        write(d.z)
+    }
+    in order rays as r { add r as int to out }
+    in order scene.nodes as n where n.low.x < n.high.x { write(n.low.x + n.high.y) }
+    write(as_float(scene.leaves))
+    save out to "out" otherwise { stop "cannot save" }
+}
+""", "scene": (selfhost.HERE / "examples/light/scene.plexi").read_text(), "trace": (selfhost.HERE / "examples/light/trace.plexi").read_text()}
+for name in ("chance", "stats", "numbers", "space"):
+    LIGHT[name] = (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text()
+
+
 class SelfHost(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -2605,6 +2636,15 @@ def start() {
         out = self.everywhere(FRAMES, ("Python", "vm.c", "C", "all cores", "wasm"))
         self.assertIn(b"store,rows,total,mean,min,max", out)
         self.assertIn("big,fine,store\n3000000000,0.1,7\n-5,0.00225,-1\n12,-3.4e38,0\n0,1e-30,9\n".encode(), out)
+
+    def test_light(self):
+        """examples/light: a tree of boxes built level by level, and paths through it with luck from a seed: the same picture to the last bit everywhere"""
+        out = self.everywhere(LIGHT)
+        light = struct.unpack("<144f", out[:576])
+        rays = struct.unpack("<48i", out[576:768])
+        self.assertGreater(min(light), 0)                       # every dot sees some light
+        self.assertTrue(all(2 <= r <= 2 * 2 * 7 for r in rays))     # 2 paths of up to 7 rays, and a ray to the light after each
+        self.assertEqual(struct.unpack("<f", out[-4:])[0], 16)  # 40 balls, 4 in a leaf: 16 leaves
 
     def test_functions(self):
         """sin, cos, tan, atan2, exp, log, pow, tanh, erf... in Plexi (packages/maths), with maths. in front or without: the same bits everywhere, and close to the C library"""

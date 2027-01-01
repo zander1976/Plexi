@@ -1,0 +1,140 @@
+// Light: a picture made of rays. Every dot is an `each`, and every ray of it goes as far as it has to.
+//
+//     ./plexi run examples/light             light.png, 640 by 400, and how many rays went in a second on the cores and on the GPU
+//     ./plexi run examples/light small       160 by 100, for a quick look and for the tests
+//
+// A room without a front, with a light in the ceiling, a mirror on the right, and a sunflower of 1,500 small balls around a big glass
+// ball and a mirror ball (scene.plexi). Each dot follows paths of up to 7 rays into it (trace.plexi), and luck chooses where: with
+// the same seed it is the same picture, on one core, on all, and on the GPU.
+//
+// First the cores and the GPU each make the same 8 paths for every dot, and they are compared. Then the GPU goes on to 256 paths a dot,
+// and that is light.png. The picture is kept by packages/pictures, as a PNG.
+
+use page
+use pictures
+
+constant seed   = 26
+constant first  = 8                         // paths a dot, on both
+constant most   = 256                       // paths a dot in the picture
+constant balls  = 1500
+
+layout dot {
+    vec3 light                              // all paths together
+    int  rays
+}
+
+memory {
+    on_cores = room for 256000 dot
+    on_gpu   = room for 256000 dot, packed by field, on gpu
+    colors   = room for 256000 vec3
+    given    = room for 100 byte
+    line     = room for 400 byte            // what is said next
+    wide     = int
+    high     = int
+}
+
+def start() {
+    load given from arguments otherwise { stop "too many words" }
+    wide = 640
+    high = 400
+    passes = most
+    when count(given) > 0 {
+        wide = 160
+        high = 100
+        passes = 32
+    }
+    scene.begin(balls, seed)
+    count k below wide * high {
+        add dot(vec3(0, 0, 0), 0) to on_cores
+        add dot(vec3(0, 0, 0), 0) to on_gpu
+    }
+
+    began = page.microseconds()
+    count pass below first { cores_pass(pass) }
+    cores_took = page.microseconds() - began
+    began = page.microseconds()
+    count pass below first { gpu_pass(pass) }
+    sure = on_gpu.0.rays                    // asks the GPU, so the time is all of it
+    gpu_took = page.microseconds() - began
+
+    differ = 0
+    most_off = 0.0
+    count k below wide * high {
+        a = on_cores.k.light
+        b = on_gpu.k.light
+        when a.x != b.x or a.y != b.y or a.z != b.z or on_cores.k.rays != on_gpu.k.rays { differ = differ + 1 }
+        most_off = scene.higher(most_off, scene.higher(scene.higher(away(a.x - b.x), away(a.y - b.y)), away(a.z - b.z)))
+    }
+    rays = 0
+    count k below wide * high { rays = rays + on_cores.k.rays }
+    add "${wide} by ${high}, ${count(scene.balls)} balls in a tree of ${scene.leaves} leaves, ${first} paths a dot" to line
+    told()
+    add "on the cores" to line
+    say(rays, cores_took)
+    add "on the GPU" to line
+    say(rays, gpu_took)
+    choose {
+        when differ == 0 { add "the cores and the GPU: the same picture, to the last bit" to line }
+        otherwise { add "the cores and the GPU: ${differ} dots are not the same, at most ${most_off * 1000000, 2} millionths" to line }
+    }
+    told()
+
+    began = page.microseconds()
+    count pass below passes - first { gpu_pass(first + pass) }
+    sure = on_gpu.0.rays
+    took = page.microseconds() - began + gpu_took
+    rays = 0
+    count k below wide * high { rays = rays + on_gpu.k.rays }
+    count k below wide * high { add shown(on_gpu.k.light / as_float(passes)) to colors }
+    add "${passes} paths a dot on the GPU" to line
+    say(rays, took)
+    add "kept in " to line
+    choose {
+        when count(given) > 0 {
+            pictures.keep("small.png", colors, wide, high)
+            add "small.png" to line
+        }
+        otherwise {
+            pictures.keep("light.png", colors, wide, high)
+            add "light.png" to line
+        }
+    }
+    told()
+    page.show()
+}
+
+def cores_pass(int pass) {
+    each on_cores as d at i {
+        s = trace.path(i, main.wide, main.high, pass, seed)
+        light = light + s.light
+        rays = rays + s.rays
+    }
+}
+
+def gpu_pass(int pass) {
+    each on_gpu as d at i {
+        s = trace.path(i, main.wide, main.high, pass, seed)
+        light = light + s.light
+        rays = rays + s.rays
+    }
+}
+
+def say(int rays, int took) {
+    add ": ${rays} rays in ${as_float(took) / 1000, 1} ms, ${as_float(rays) / as_float(took), 2} million a second" to line
+    told()
+}
+
+def told() {
+    page.piece(line, 0, count(line))
+    page.next()
+    clear line
+}
+
+def away(float v) -> float {
+    out = v
+    when v < 0 { out = 0 - v }
+    return out
+}
+
+// Light as the eye takes it: what is brighter than 1 stays 1, and then the root, which is close to what a screen wants (gamma 2)
+def shown(vec3 light) -> vec3 { return vec3(root(scene.lower(light.x, 1)), root(scene.lower(light.y, 1)), root(scene.lower(light.z, 1))) }

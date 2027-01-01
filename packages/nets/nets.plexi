@@ -1,0 +1,173 @@
+// The pieces that every network needs, so that a program only says what its network is. What PyTorch has in torch.optim and nn.functional.
+//
+// Your weights are your own layout, with at least these fields (m and v only for the steps that need them):
+//
+//     layout weight {
+//         float is                            the weight
+//         float matters                       its slope: w.matters = d loss / d w.is after think()
+//         float m                             the mean of the slopes (momentum, Adam)
+//         float v                             and of their squares (Adam)
+//     }
+//
+//     nets.sgd(weight, into w, 0.1)                      is = is - 0.1 matters
+//     nets.momentum(weight, into w, 0.1, 0.9)            with a memory of the slopes before: SGD with momentum, as PyTorch does it
+//     nets.adam(weight, into w, t, 0.001)                Adam (Kingma and Ba 2015) at step t = 1, 2, 3 ..., with the bias correction
+//     nets.adamw(weight, into w, t, 0.001, 0.01)         AdamW: the weight also shrinks by itself, not through the slope (Loshchilov and Hutter 2019)
+//
+// Each is an ordinary `each` over your memory, so it uses all cores, and the GPU if that memory says `on gpu`: the same bits everywhere.
+//
+// Losses, with their slopes. A slope also goes through them by itself: loss = nets.bce(z, y), then d loss / d w.is after think().
+//
+//     nets.squared(guess, truth)                         (guess - truth)^2. mean_squared(guesses, truths, from, n) over n rows
+//     nets.bce(z, y)                                     binary cross entropy from the logit z (before the sigmoid), the stable way: BCEWithLogitsLoss
+//     nets.sigmoid(z)                                    1 / (1 + e^-z), also for a big z. bce_slope(z, y) = sigmoid(z) - y
+//     nets.softmax_loss(scores, from, kinds, truth)      cross entropy of one row of logits: log-sum-exp with the biggest taken out first
+//     nets.softmax_slope(scores, from, kinds, truth, k)  its slope for logit k: softmax - 1 where k is the truth
+//
+// How good is it, over the rows from `from` to `from + n - 1`:
+//
+//     nets.right(guesses, truths, from, n, 0.5)          how much is right, where yes is a guess above 0.5 (accuracy)
+//     nets.right_kind(scores, kinds, truths, from, n)    for many kinds: the biggest score is the guess
+//     nets.counts(guesses, truths, from, n, 0.5)         nets.yes_right, yes_wrong, no_right, no_wrong. More in packages/judge
+//
+// Also elsewhere: data.share(rows, from, many, key) for a split of train and test with a key, teach.warm_then_cosine for a cosine schedule.
+// Adam was compared with a hand computation in plain floats (python/tests/test_nets.py).
+
+use maths
+
+memory {
+    yes_right = int                         // true positives
+    yes_wrong = int                         // false positives
+    no_right  = int                         // true negatives
+    no_wrong  = int                         // false negatives
+}
+
+// Steps
+
+def sgd(layout thing, many thing w, float rate) {
+    each w as one { is = is - rate * matters }
+}
+
+// keep is how much of the slopes before stays (0.9). m = keep m + matters, as PyTorch, not (1 - keep) matters
+def momentum(layout thing, many thing w, float rate, float keep) {
+    each w as one {
+        m = keep * m + matters
+        is = is - rate * m
+    }
+}
+
+def adam(layout thing, many thing w, int t, float rate) { adamw(thing, into w, t, rate, 0.0) }
+
+// At step t the means are too small, because they start at 0: divided by 1 - 0.9^t and 1 - 0.999^t they are not
+def adamw(layout thing, many thing w, int t, float rate, float decay) {
+    expects t >= 1
+    fix1 = 1 - maths.pow(0.9, as_float(t))
+    fix2 = 1 - maths.pow(0.999, as_float(t))
+    shrink = 1 - rate * decay
+    each w as one {
+        m = 0.9 * m + 0.1 * matters
+        v = 0.999 * v + 0.001 * matters * matters
+        is = is * shrink - rate * (m / fix1) / (root(v / fix2) + 0.00000001)
+    }
+}
+
+// Losses
+
+def squared(float guess, float truth) -> float { return (guess - truth) * (guess - truth) }
+def squared_slope(float guess, float truth) -> float { return 2 * (guess - truth) }
+
+def mean_squared(many float guesses, many float truths, int from, int n) -> float {
+    expects n > 0
+    total = 0.0
+    count i from from to from + n - 1 { total = total + squared(guesses.i, truths.i) }
+    return total / as_float(n)
+}
+
+// e^z is never taken of a big z
+def sigmoid(float z) -> float {
+    out = 0.0
+    choose {
+        when z > 0 { out = 1 / (1 + maths.exp(0 - z)) }
+        otherwise {
+            e = maths.exp(z)
+            out = e / (1 + e)
+        }
+    }
+    return out
+}
+
+// -y log(sigmoid z) - (1 - y) log(1 - sigmoid z), without the sigmoid: log(1 + e^z) - z y, and for z > 0 that is z + log(1 + e^-z) - z y
+def bce(float z, float y) -> float {
+    out = 0.0
+    choose {
+        when z > 0 { out = z - z * y + maths.log(1 + maths.exp(0 - z)) }
+        otherwise { out = maths.log(1 + maths.exp(z)) - z * y }
+    }
+    return out
+}
+
+def bce_slope(float z, float y) -> float { return sigmoid(z) - y }
+
+def biggest_of(many float scores, int from, int kinds) -> float {
+    top = scores.from
+    count k from from + 1 to from + kinds - 1 { when scores.k > top { top = scores.k } }
+    return top
+}
+
+// log of the sum of e^score: the biggest first, so that e^ is never more than 1
+def log_sum_exp(many float scores, int from, int kinds) -> float {
+    expects kinds > 0
+    top = biggest_of(scores, from, kinds)
+    total = 0.0
+    count k from from to from + kinds - 1 { total = total + maths.exp(scores.k - top) }
+    return top + maths.log(total)
+}
+
+def softmax_loss(many float scores, int from, int kinds, int truth) -> float {
+    expects truth >= 0 and truth < kinds
+    return log_sum_exp(scores, from, kinds) - scores.(from + truth)
+}
+
+def softmax_slope(many float scores, int from, int kinds, int truth, int k) -> float {
+    out = maths.exp(scores.(from + k) - log_sum_exp(scores, from, kinds))
+    when k == truth { out = out - 1 }
+    return out
+}
+
+// How good it is
+
+def right(many float guesses, many float truths, int from, int n, float cut) -> float {
+    expects n > 0
+    hits = 0
+    count i from from to from + n - 1 {
+        when (guesses.i > cut) == (truths.i > 0.5) { hits = hits + 1 }
+    }
+    return as_float(hits) / as_float(n)
+}
+
+// scores has kinds numbers for each row, one row after the other
+def right_kind(many float scores, int kinds, many int truths, int from, int n) -> float {
+    expects n > 0
+    hits = 0
+    count i from from to from + n - 1 {
+        best = 0
+        count k from 1 to kinds - 1 { when scores.(i * kinds + k) > scores.(i * kinds + best) { best = k } }
+        when best == truths.i { hits = hits + 1 }
+    }
+    return as_float(hits) / as_float(n)
+}
+
+def counts(many float guesses, many float truths, int from, int n, float cut) {
+    yes_right = 0
+    yes_wrong = 0
+    no_right = 0
+    no_wrong = 0
+    count i from from to from + n - 1 {
+        said = guesses.i > cut
+        was = truths.i > 0.5
+        when said and was { yes_right = yes_right + 1 }
+        when said and not was { yes_wrong = yes_wrong + 1 }
+        when not said and not was { no_right = no_right + 1 }
+        when not said and was { no_wrong = no_wrong + 1 }
+    }
+}

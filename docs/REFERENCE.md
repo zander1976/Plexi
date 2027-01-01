@@ -1041,6 +1041,35 @@ seconds that the copies stayed up after each round.
 *What to take with you:* a world with a step for a whole group is a gym of a thousand environments, without a second copy of the game written for learning. Whoever learns only
 sees numbers in and a push out, so one learner fits many worlds.
 
+## The pieces of every network
+
+`packages/nets` has what `torch.optim` and `nn.functional` have, so a program only says what its network is. The weights are your own layout, with the fields
+`is` (the weight), `matters` (its slope), and `m` and `v` for the steps that keep a memory. The layout is given by its name, and the memory with `into`:
+
+```
+w1.matters = d loss / d w1.is after think()
+nets.sgd(weight, into w1, 0.1)                           is = is - 0.1 matters
+nets.momentum(weight, into w1, 0.1, 0.9)                 m = 0.9 m + matters, is = is - 0.1 m (as PyTorch)
+nets.adam(weight, into w1, t, 0.001)                     Adam (Kingma and Ba 2015), t = 1, 2, 3 ..., with the bias correction
+nets.adamw(weight, into w1, t, 0.001, 0.01)              AdamW: the weight also shrinks by rate * 0.01 of itself, not through the slope
+
+loss = nets.bce(z, y)                                    cross entropy from the logit z, the stable way (BCEWithLogitsLoss). A slope goes through it
+nets.sigmoid(z)                                          also for z = 1000. nets.bce_slope(z, y) = sigmoid(z) - y
+nets.squared(guess, truth)                               and nets.mean_squared(guesses, truths, from, n)
+nets.softmax_loss(scores, from, kinds, truth)            cross entropy of one row of logits, log-sum-exp with the biggest taken out first
+nets.softmax_slope(scores, from, kinds, truth, k)        softmax - 1 where k is the truth
+
+nets.right(guesses, truths, from, n, 0.5)                accuracy over the rows from .. from + n - 1: yes is a guess above 0.5
+nets.right_kind(scores, kinds, truths, from, n)          for many kinds: the biggest score is the guess
+nets.counts(guesses, truths, from, n, 0.5)               nets.yes_right, yes_wrong, no_right, no_wrong (the confusion of two kinds)
+```
+
+- Each step is one `each` over your memory, so it uses all cores, and the GPU when that memory says `on gpu`: the same bits on one core, all cores and the GPU.
+- Adam was checked against three steps worked out by hand in Python, and the losses against logits of plus and minus 1000: nothing is infinite or not a number.
+- A train and test split with a key is `data.share(rows, from, many, key)`, a cosine schedule `teach.warm_then_cosine`, and more about how good it is `packages/judge`.
+- `./plexi run examples/optimisers`: the four steps down Rosenbrock's valley, side by side. Adam gets to the bottom in 3000 steps, SGD with a rate that does not jump out is still far.
+- `docs/review-jan1/programs/net` uses it: 97 lines became 75, with the same loss and the same 94.5 % on the test set.
+
 ## A course assignment
 
 What a student hands in after the first weeks of a course on learning from pictures, in `examples/assignment`: a small conv net learns the digits, and a report

@@ -1,0 +1,67 @@
+// Four ways to step, on the same valley: Rosenbrock's banana, (1 - x)^2 + 100 (y - x^2)^2. The bottom is at (1, 1), along a long bent valley
+// where the slope points mostly at the walls. Every way starts at (-1.5, 2) and takes 3000 steps, with packages/nets.
+//
+//     ./plexi run examples/optimisers
+//
+// SGD needs a small rate or it jumps out; momentum goes faster along the valley; Adam takes steps of about `rate` whatever the size of the slope;
+// AdamW does the same and pulls every weight a little toward 0, so it stops a little short of (1, 1).
+
+use maths
+use nets
+use page
+
+constant steps = 3000
+
+layout weight {
+    float is
+    float matters
+    float m
+    float v
+}
+
+memory {
+    plain  = 2 weight
+    rolled = 2 weight
+    adam   = 2 weight
+    adamw  = 2 weight
+    valley = float
+    out    = room for 4000 byte
+}
+
+def banana(float x, float y) -> float { return (1 - x) * (1 - x) + 100 * (y - x * x) * (y - x * x) }
+
+def think() {
+    valley = banana(plain.0.is, plain.1.is) + banana(rolled.0.is, rolled.1.is) + banana(adam.0.is, adam.1.is) + banana(adamw.0.is, adamw.1.is)
+}
+
+def where_it_is(many weight w) {
+    add "  x ${w.0.is, 4}  y ${w.1.is, 4}  height ${banana(w.0.is, w.1.is), 6}", newline to out
+}
+
+def start() {
+    each plain as w at i { is = 2.0 - 3.5 * as_float(1 - i) }
+    each rolled as w at i { is = 2.0 - 3.5 * as_float(1 - i) }
+    each adam as w at i { is = 2.0 - 3.5 * as_float(1 - i) }
+    each adamw as w at i { is = 2.0 - 3.5 * as_float(1 - i) }
+    count t from 1 to steps {
+        plain.matters = d valley / d plain.is after think()
+        rolled.matters = d valley / d rolled.is after think()
+        adam.matters = d valley / d adam.is after think()
+        adamw.matters = d valley / d adamw.is after think()
+        nets.sgd(weight, into plain, 0.0002)
+        nets.momentum(weight, into rolled, 0.0002, 0.9)
+        nets.adam(weight, into adam, t, 0.02)
+        nets.adamw(weight, into adamw, t, 0.02, 0.01)
+    }
+    add "after ${steps} steps, from (-1.5, 2). The bottom is at (1, 1)", newline to out
+    add "sgd     " to out
+    where_it_is(plain)
+    add "momentum" to out
+    where_it_is(rolled)
+    add "adam    " to out
+    where_it_is(adam)
+    add "adamw   " to out
+    where_it_is(adamw)
+    page.piece(out, 0, count(out))
+    page.show()
+}

@@ -1,0 +1,2 @@
+about = "The steps and losses every network needs: SGD with momentum, Adam, AdamW, mean squared, cross entropy from logits, accuracy over rows"
+version = "1"

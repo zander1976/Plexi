@@ -38,6 +38,7 @@ Every example is a test of the language, not only of the code. When Plexi code c
 | examples/orbits | `H(q, p)` written once as `def planets(many double q, many double p)`, and `d energy(tq, tp) / d p.i` gives Hamilton's equations for RK4, leapfrog and Yoshida alike: one function given to three steps, no force written by hand |
 
 | examples/fluid | Lattice Boltzmann needed nothing new: "everyone sees the others as they were before" is exactly the streaming step, so one `each` over `high by wide cell` with `cells.(y - 1).(x + 1).nw` is move and meet, with no second copy of the grid |
+| packages/nets | An optimiser is one `each` in a function that gets the layout and the memory: `nets.adam(weight, into w1, t, rate)` works for any layout with `is`, `matters`, `m` and `v`, on all cores and the GPU with the same bits, and the slope goes through `nets.bce(z, y)` by itself. The review net went from 97 lines to 75 with the same numbers |
 
 ## What was awkward
 
@@ -161,6 +162,7 @@ until the owner says yes.
 
 | packages/gp | a `->` function cannot hold a table (no scratch memory), so the evidence with its Cholesky cannot be one function that the compiler differentiates: the package writes R&W 5.9 around the kernel's slope | scratch memory in `->` functions, and slopes through a Cholesky |
 | packages/gp | a kernel cannot take a part of h (`h.2` onwards) to pass to another kernel, and the h of a kernel must be called `h` and may not be a memory name; `maths.erf` has no double, and a literal may have only 15-16 digits, so `log(2 pi)` is typed short | slices of a many; erf for doubles |
+| packages/nets | The layout must be named twice (`nets.adam(weight, into w1, ...)`), and the field names are fixed by the package. The stable BCE first used `float_abs(z)`, and its slope at z = 0 is +1, so with `when z > 0` the slope at 0 was wrong by 1: it is a `choose` with both sides written out | a layout that a `many` brings with it; a `max` with a slope; a word for the side a corner takes |
 
 ## What the owner asked for, in his words
 

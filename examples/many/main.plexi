@@ -1,0 +1,203 @@
+// Training on many machines with the same bits as on one (docs/MANY.md).
+//
+// A straight line through 512 made-up points with 8 inputs, learned by steps down the slope.
+// The 512 points are cut into 8 chunks of 64. This is the one rule that makes it work:
+//
+//     the chunks are fixed by the data, not by how many machines there are.
+//     Each chunk adds its own rows in order, and the chunks are added in the order 0, 1, ..., 7.
+//
+// So 1, 2, 4 or 8 machines all add the same numbers in the same order, and get the same bits.
+// A machine only decides *who* works out a chunk, never *how* it is added.
+//
+//     ./plexi run examples/many alone         all rounds in one program, and the same sum cut the wrong way
+//     ./plexi run examples/many begin         the first weights, to the file weights
+//     ./plexi run examples/many work 1 2      machine 1 of 2: its chunks (1, 3, 5, 7), to the files slope_1 ...
+//     ./plexi run examples/many step          adds slope_0 to slope_7 in order, one step, to weights
+//
+// examples/many/machines.sh runs the last three as real processes, two at a time. python/tests/test_many.py checks the bits.
+
+use chance
+use page
+
+constant seed = 49
+constant rows = 512
+constant chunks = 8
+constant size = 64                 // rows in a chunk
+constant inputs = 8
+constant wide = 9                  // the weights and the bias
+constant rounds = 20
+constant rate = 0.05
+
+memory {
+    x      = room for 4096 float   // rows * inputs
+    y      = room for 512 float
+    w      = room for 9 float      // what is learned: 8 weights, then the bias
+    part   = room for 72 float     // chunks * wide: the slope of every chunk
+    one    = room for 9 float      // one chunk's slope, as it goes over the wire
+    given  = room for 100 byte
+    out    = room for 4000 byte
+    me       = int
+    machines = int
+}
+
+// The same points on every machine, from the seed: nobody has to send the data
+def make_up() {
+    clear x
+    clear y
+    count r below rows {
+        total = 0.0
+        count j below inputs {
+            v = chance.luck_of(seed, r, j) * 2.0 - 1.0
+            add v to x
+            total = total + v * (as_float(j) - 3.5) * 0.25
+        }
+        add total + 0.5 + (chance.luck_of(seed, r, 99) - 0.5) * 0.1 to y
+    }
+}
+
+def begin() {
+    clear w
+    count j below wide { add 0.0 to w }
+    clear part
+    count k below chunks * wide { add 0.0 to part }
+}
+
+// What row r gets wrong with the weights now
+def miss(int r) -> float {
+    guess = w.8
+    count j below inputs { guess = guess + w.(j) * x.(r * inputs + j) }
+    return guess - y.(r)
+}
+
+// Input j of row r; the bias has an input of 1
+def input(int r, int j) -> float {
+    v = 1.0
+    when j < inputs { v = x.(r * inputs + j) }
+    return v
+}
+
+// The slope of one chunk by weight j: its own 64 rows, first to last
+def chunk_slope(int c, int j) -> float {
+    total = 0.0
+    count k below size {
+        r = c * size + k
+        m = miss(r)
+        total = total + m * input(r, j)
+    }
+    return total
+}
+
+// Every chunk this machine owns, at once on all cores: a row of part is one chunk and one weight
+def work_out() {
+    each part as p at i where rest(i / wide, machines) == me { p = chunk_slope(i / wide, rest(i, wide)) }
+}
+
+// The chunks in the one order, then one step. The same code for one machine and for many
+def step_all() {
+    count j below wide {
+        total = 0.0
+        count c below chunks { total = total + part.(c * wide + j) }
+        w.(j) = w.(j) - rate * total / as_float(rows)
+    }
+}
+
+// The wrong way, for the table in MANY.md: every machine adds all of its rows in one go, then the machines are added.
+// With 1 machine that is rows 0 to 511; with 2 it is 0 to 255 plus 256 to 511. Other bits
+def slope_by_machines(int j, int many) -> float {
+    total = 0.0
+    count m below many {
+        mine = 0.0
+        count k below rows / many {
+            r = m * (rows / many) + k
+            a = miss(r)
+            mine = mine + a * input(r, j)
+        }
+        total = total + mine
+    }
+    return total
+}
+
+def fingerprint() -> int {
+    f = 17
+    count j below wide { f = f * 31 + as_bits(w.(j)) }
+    return f
+}
+
+def alone() {
+    // First the wrong way: the sum cut by machines, not by chunks
+    count many from 1 to 4 {
+        when many != 3 {
+            begin()
+            count round below rounds {
+                count j below wide { part.(j) = slope_by_machines(j, many) }
+                count j below wide { w.(j) = w.(j) - rate * part.(j) / as_float(rows) }
+            }
+            add "cut by ${many} machines:     ${fingerprint()}", newline to out
+        }
+    }
+    // Then the right way, with the same code as the workers and the one who adds
+    begin()
+    machines = 1
+    me = 0
+    count round below rounds {
+        work_out()
+        step_all()
+    }
+    save w to "alone" otherwise { stop "cannot save alone" }
+    add "alone, chunks in order:  ${fingerprint()}", newline, "w =", newline to out
+    count j below wide { add "  ${w.(j), 6}", newline to out }
+}
+
+// A worker: reads the weights, works out its chunks, and sends each chunk's slope as a file of its own
+def work() {
+    make_up_weights()
+    work_out()
+    count c below chunks {
+        when rest(c, machines) == me {
+            clear one
+            count j below wide { add part.(c * wide + j) to one }
+            save one to "slope_", c otherwise { stop "cannot save a slope" }
+        }
+    }
+}
+
+def make_up_weights() {
+    begin()
+    load w from "weights" otherwise { stop "no weights: run begin first" }
+}
+
+// The one who adds: every chunk, in the order 0 to 7, whoever made it
+def step() {
+    make_up_weights()
+    count c below chunks {
+        load one from "slope_", c otherwise { stop "a chunk's slope is missing" }
+        count j below wide { part.(c * wide + j) = one.(j) }
+    }
+    step_all()
+    save w to "weights" otherwise { stop "cannot save the weights" }
+    add "${fingerprint()}", newline to out
+}
+
+def digit(int at) -> int { return as_int(given.(at)) - 48 }
+
+def start() {
+    load given from arguments otherwise { stop "too many words" }
+    make_up()
+    clear out
+    choose {
+        when count(given) == 0 { alone() }
+        when given.0 == 97 { alone() }                                                     // alone
+        when given.0 == 98 {                                                               // begin
+            begin()
+            save w to "weights" otherwise { stop "cannot save the weights" }
+        }
+        when given.0 == 119 and count(given) >= 9 {                                        // work 1 2
+            me = digit(5)
+            machines = digit(7)
+            work()
+        }
+        when given.0 == 115 { step() }                                                     // step
+        otherwise { stop "alone, begin, work 1 2, or step" }
+    }
+    page.print(out)
+}

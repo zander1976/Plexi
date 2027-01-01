@@ -1,0 +1,56 @@
+// What the nets learn. Each example is a row: two numbers from 0 to 1 that it sees, and which of two kinds it is.
+//
+//   xor     the four corners of a square: the same bits are kind 0, different bits kind 1. No straight line does that
+//   moons   two half moons that hook into each other, with some noise, made from a seed (no download): 200 to learn from,
+//           and 200 others to see if it really learned the shape, or only the points
+
+constant most  = 400                        // rows of the biggest set
+constant sees  = 2
+
+// One layout for both nets, because a layout belongs to the whole program. Settling never uses matters
+layout weight {
+    float is
+    float matters
+}
+
+memory {
+    seen    = most by sees float
+    kind    = most int
+    learned = int                           // rows 0 to learned - 1 are learned from
+    asked   = int                           // the next asked rows are only asked
+}
+
+def xor() {
+    count r below 8 {                       // rows 4 to 7 are the same corners again: XOR has nothing else to ask
+        a = rest(r, 4) / 2
+        b = rest(r, 2)
+        seen.r.0 = as_float(a)
+        seen.r.1 = as_float(b)
+        kind.r = 0
+        when a != b { kind.r = 1 }
+    }
+    learned = 4
+    asked = 4
+}
+
+// A bell of luck, near enough: the sum of three is hardly ever far from the middle
+def noise(int r, int k) -> float = (luck(r, k) + luck(r, k + 1) + luck(r, k + 2) - 1.5) * 0.12
+
+def moons() {
+    each seen as x at r, k {
+        half = rest(r, 2)                   // every other row is the other moon
+        turn = luck(r, 7) * 3.14159265
+        x = maths.cos(turn)
+        when k == 1 { x = maths.sin(turn) }
+        when half == 1 {
+            x = 1 - maths.cos(turn)
+            when k == 1 { x = 0.5 - maths.sin(turn) }
+        }
+        x = x + noise(r, 10 + k * 3)
+        when k == 0 { x = (x + 1.2) / 3.4 }  // from about -1.2 ... 2.2 to 0 ... 1
+        when k == 1 { x = (x + 0.7) / 1.9 }  // from about -0.7 ... 1.2
+    }
+    each kind as c at r { c = rest(r, 2) }
+    learned = 200
+    asked = 200
+}

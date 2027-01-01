@@ -1,0 +1,152 @@
+// Equilibrium propagation (Scellier and Bengio, 2017): a net that learns by settling, with no way back.
+//
+// The net is a Hopfield net in layers: what it sees (x, held), the cells (h) and the two answers (y). Every pair that touches has one weight, the same
+// both ways, so the net has an energy, as a ball on a hill has:
+//
+//     E = 1/2 (h·h + y·y)  -  x·W1·h  -  h·W2·y  -  b·h  -  c·y          (h and y are kept from 0 to 1)
+//
+// Free:    let it roll down. Each cell moves a little toward what its neighbours tell it:  h = h + step (W1 x + W2 y + b - h),  y = y + step (W2 h + c - y).
+//          That is -d E / d h: each cell only needs its own neighbours. Where it stops, y is the answer.
+// Nudged:  now pull each answer a little toward the right one, by beta:  y = y + step (... + beta (wanted - y)). It rolls a little further, and that pull
+//          spreads back through the same weights to the cells, because the weights go both ways.
+// Learn:   the change of a weight is the difference of two products of its own two ends:
+//
+//              d W1.j.k  =  rate / beta  (h.j x.k  when nudged  -  h.j x.k  when free)
+//
+//          For a small beta that is the true slope of the mistake at the place where the net settles (the paper proves it). We nudge by +beta and by -beta
+//          and take the difference of those two, which is steadier (Laborieux and others, 2021).
+//
+// Why no way back: backpropagation needs every cell to keep what it did, and then a second pass that runs the other way through the net, with other
+// numbers (the blame) on other wires. Here the same cells and the same weights settle twice, always forward in time, and every weight looks only at the
+// two cells it joins. Nothing has to remember the past, and nothing runs backwards. That is why it fits hardware that only settles: analog circuits,
+// chips of neurons, a small FPGA (PLAN 45).
+
+constant cells   = 16
+constant answers = 2
+constant free_steps  = 30
+constant nudge_steps = 12
+
+memory {
+    x       = most by sees float            // a copy, so the rows are this file's own
+    wanted  = most by answers float         // 1 for the right kind, 0 for the other
+    h       = most by cells float
+    y       = most by answers float
+    h_free  = most by cells float
+    y_free  = most by answers float
+    h_plus  = most by cells float
+    y_plus  = most by answers float
+    w1      = cells * sees + cells weight   // sees + 1 for each cell: the last one is b, for something that is always 1. One long row, see the end
+    w2      = answers * cells + answers weight  // cells + 1 for each answer: the last one is c
+    steps   = int
+}
+
+def held(float s) -> float {
+    out = s
+    when out < 0 { out = 0.0 }
+    when out > 1 { out = 1.0 }
+    return out
+}
+
+def begin(int seed) {
+    each x as v at r, k { v = data.seen.r.k }
+    each wanted as v at r, o {
+        v = 0.0
+        when data.kind.r == o { v = 1.0 }
+    }
+    each w1 as me at i { is = (luck(i / (sees + 1) * 8 + rest(i, sees + 1), seed) - 0.5) * 2 }
+    each w2 as me at i {
+        o = i / (cells + 1)
+        j = rest(i, cells + 1)
+        is = (luck(o * 64 + j, seed + 1) - 0.5) * 2 / 4
+        when j == cells { is = 0.5 }        // the answers begin in the middle, not at 0, where a held answer has no slope
+    }
+    steps = 0
+}
+
+// One small roll downhill for all rows at once. The cells first, then the answers, which already see the new cells.
+def roll(float beta) {
+    each h as s at r, j {
+        at = j * (sees + 1)
+        total = w1.(at + sees).is
+        count k below sees { total = total + x.r.k * w1.(at + k).is }
+        count o below answers { total = total + y.r.o * w2.(o * (cells + 1) + j).is }       // the same weight as from the cell to the answer: it goes both ways
+        s = held(s + 0.5 * (total - s))
+    }
+    each y as s at r, o {
+        at = o * (cells + 1)
+        total = w2.(at + cells).is
+        count j below cells { total = total + h.r.j * w2.(at + j).is }
+        pull = 0.0
+        when r < data.learned { pull = beta * (wanted.r.o - s) }        // only those it learns from are nudged
+        s = held(s + 0.5 * (total - s + pull))
+    }
+}
+
+def settle() {
+    each h as s { s = 0.0 }
+    each y as s { s = 0.0 }
+    count t below free_steps { roll(0.0) }
+    each h_free as s at r, j { s = h.r.j }
+    each y_free as s at r, o { s = y.r.o }
+}
+
+def learn(float rate, float beta) {
+    steps = steps + 1
+    settle()
+    count t below nudge_steps { roll(beta) }
+    each h_plus as s at r, j { s = h.r.j }
+    each y_plus as s at r, o { s = y.r.o }
+    each h as s at r, j { s = h_free.r.j }              // back to where it settled freely, and nudged the other way
+    each y as s at r, o { s = y_free.r.o }
+    count t below nudge_steps { roll(0.0 - beta) }
+    n = as_float(data.learned)
+    each w1 as me at i {                    // each weight looks only at its own two ends
+        j = i / (sees + 1)
+        k = rest(i, sees + 1)
+        change = 0.0
+        count r below data.learned {
+            seen = 1.0
+            when k < sees { seen = x.r.k }
+            change = change + (h_plus.r.j - h.r.j) * seen
+        }
+        is = is + rate * change / (2 * beta * n)
+    }
+    each w2 as me at i {
+        o = i / (cells + 1)
+        j = rest(i, cells + 1)
+        change = 0.0
+        count r below data.learned {
+            plus = 1.0
+            minus = 1.0
+            when j < cells {
+                plus = h_plus.r.j
+                minus = h.r.j
+            }
+            change = change + y_plus.r.o * plus - y.r.o * minus
+        }
+        is = is + rate * change / (2 * beta * n)
+    }
+}
+
+// How many of the rows from..from + many it gets right, after it settled freely
+def right(int from, int many) -> int {
+    n = 0
+    count r from from to from + many - 1 {
+        when (y_free.r.1 > y_free.r.0) == (data.kind.r == 1) { n = n + 1 }
+    }
+    return n
+}
+
+def mistake() -> float {
+    total = 0.0
+    count r below data.learned {
+        count o below answers {
+            gap = y_free.r.o - wanted.r.o
+            total = total + gap * gap
+        }
+    }
+    return total / (2 * as_float(data.learned))
+}
+
+// Why w1 and w2 are one long row, and not the tables `cells by sees + 1` and `answers by cells + 1`: the compiler takes `w1.j.k.is` and learns the same,
+// but the editor (python/names.py, which test_server asks) does not find the field `is` behind two numbers of a table of layouts.

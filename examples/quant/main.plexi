@@ -1,0 +1,418 @@
+// Options, as a quant prices them: the closed form, a million paths, the Greeks, options with no closed form, a step of a stochastic ODE,
+// and the same bits on every machine. PLAN 63.
+//
+//     ./plexi run examples/quant
+//
+// 1. Black and Scholes (1973): a European call and put in closed form, in doubles, and put-call parity, C - P = S - K e^(-rT).
+// 2. Monte Carlo: 1,000,000 paths are 1,000,000 rows of an `each`, on the GPU. Rows 2j and 2j + 1 get z and -z (antithetic variates), so a pair is
+//    one draw. The mean, its standard error, and how many standard errors it is from the closed form.
+// 3. The Greeks are slopes of the price: `d finance.call_price(...) / d spot` is delta, and so on. The compiler works them out from the formula, so nobody
+//    writes N'(d1). Next to the textbook formulas and to finite differences. And from the paths: the slope of what one path pays is the pathwise delta
+//    (Broadie and Glasserman, 1996). The slope of that slope is 0 almost everywhere (the kink of max), so pathwise gamma is wrong, and the table says so.
+// 4. Options with no closed form, by Monte Carlo on 64 dates: an Asian on the mean price, with the geometric Asian (which has one) as a control variate,
+//    and an up-and-out call, next to the closed form for a barrier watched all the time, and moved for 64 looks (Broadie, Glasserman and Kou).
+// 5. A stochastic ODE, dS = mu S dt + sigma S dW, where the exact answer is known: Euler-Maruyama and Milstein on the same Brownian paths.
+//    The strong error E|S_N - S(T)| halves when the step is a quarter for Euler (order 1/2), and when it is a half for Milstein (order 1).
+// 6. The fingerprint of every row: one core, all cores and the GPU print the same page, to the last bit. python/tests/test_quant.py checks that.
+//
+// Nothing here prints a time, so the whole page is the answer.
+
+use finance
+use chance
+use numbers
+use maths
+use page
+
+constant seed = 1973                    // the year of Black and Scholes
+constant paths = 1000000
+constant steps = 64                     // dates an Asian and a barrier look at the price
+
+constant today = 100.0                  // S: the price now
+constant strike_at = 100.0              // K
+constant interest = 0.05                // r, a year, continuous
+constant volatility = 0.2               // sigma, a year
+constant maturity = 1.0                 // T, in years
+constant ceiling = 130.0                // H, where the up-and-out call dies
+constant bump = 1.0                     // for finite differences on the paths: one dollar
+
+constant sde_paths = 50000
+constant levels = 6                     // 8, 16 ... 256 steps
+constant fine = 256                     // the Brownian path is made of 256 pieces, and the coarser steps add them up
+constant sde_start = 100.0
+constant mu = 0.05
+constant sigma = 0.4
+
+memory {
+    calls      = paths float, on gpu    // what each path pays, discounted to today
+    puts       = paths float, on gpu
+    deltas     = paths float, on gpu    // the compiler's slope of what each path pays, by the spot
+    bumped     = paths float, on gpu    // the same by finite differences, on the same paths
+    gammas     = paths float, on gpu    // the slope of the slope: 0 almost everywhere
+    bent       = paths float, on gpu    // gamma from the pathwise delta, bumped
+    asians     = paths float, on gpu
+    geometrics = paths float, on gpu
+    barriers   = paths float, on gpu
+    sde        = 2 * levels by sde_paths float, on gpu      // line m: method m / levels, level rest(m, levels). Each path's error
+    sde_error  = 2 * levels double
+}
+
+
+// The paths
+
+// z for row i at date k: row 2j and 2j + 1 share the luck of j, with opposite signs
+def shock(int i, int k) -> float {
+    z = numbers.bell(chance.stream(seed, i / 2), k)
+    when rest(i, 2) == 1 { z = 0 - z }
+    return z
+}
+
+def call_paid(float spot, float z) -> float {
+    end = finance.grown_to(spot, interest, volatility, maturity, z)
+    out = 0.0
+    when end > strike_at { out = (end - strike_at) * finance.discount(interest, maturity) }
+    return out
+}
+
+def put_paid(float spot, float z) -> float {
+    end = finance.grown_to(spot, interest, volatility, maturity, z)
+    out = 0.0
+    when end < strike_at { out = (strike_at - end) * finance.discount(interest, maturity) }
+    return out
+}
+
+// The pathwise delta of one path: e^(-rT) S_T / S where it ends above the strike, else 0. The compiler finds that from call_paid
+def call_delta(float spot, float z) -> float { return d call_paid(spot, z) / d spot }
+
+// One path of 64 dates, in logs. what: 0 the Asian on the mean, 1 the Asian on the geometric mean, 2 the up-and-out call
+def path_paid(int i, int what) -> float {
+    gap = maturity / as_float(steps)
+    drift = (interest - volatility * volatility / 2) * gap
+    kick = volatility * root(gap)
+    who = chance.stream(seed, i / 2)
+    sign = 1.0
+    when rest(i, 2) == 1 { sign = -1.0 }
+    x = 0.0
+    total = 0.0
+    logs = 0.0
+    alive = true
+    count k below steps {
+        x = x + drift + kick * sign * numbers.bell(who, k)
+        price = today * maths.exp(x)
+        total = total + price
+        logs = logs + x
+        when price >= ceiling { alive = false }
+    }
+    paid = total / as_float(steps)
+    when what == 1 { paid = today * maths.exp(logs / as_float(steps)) }
+    when what == 2 {
+        paid = 0.0
+        when alive { paid = today * maths.exp(x) }
+    }
+    out = 0.0
+    when paid > strike_at { out = (paid - strike_at) * finance.discount(interest, maturity) }
+    return out
+}
+
+// The error of one path at the end, |S_N - S(T)|, for one method and one size of step
+def sde_off(int m, int p) -> float {
+    is_milstein = m >= levels
+    n = 8 * shifted(1, rest(m, levels))
+    block = fine / n
+    gap = 1.0 / as_float(n)
+    piece = root(1.0 / as_float(fine))
+    who = chance.stream(seed + 1, p)
+    s = sde_start
+    w = 0.0
+    count j below n {
+        kick = 0.0
+        count b below block { kick = kick + piece * numbers.bell(who, j * block + b) }
+        w = w + kick
+        choose {
+            when is_milstein { s = finance.milstein_step(s, mu, sigma, gap, kick) }
+            otherwise { s = finance.euler_step(s, mu, sigma, gap, kick) }
+        }
+    }
+    exact = sde_start * maths.exp(mu - sigma * sigma / 2 + sigma * w)
+    return numbers.without_sign(s - exact)
+}
+
+
+// The page
+
+def row_of(text name, double a, double b, double c, double e) {
+    page.words(name)
+    page.precise(a, 6, 50)
+    page.precise(b, 6, 66)
+    page.precise(c, 6, 82)
+    choose {
+        when e == e and e < 1000000.0 and e > -1000000.0 { page.precise(e, 2, 96) }
+        otherwise { page.ends_at("no spread", 96) }
+    }
+    page.next()
+}
+
+def against(text name, estimate got, double exact) {
+    off = as_double(1000000000)
+    when got.error > 0.0 { off = (got.mean - exact) / got.error }
+    row_of(name, got.mean, got.error, exact, off)
+}
+
+// Against a reference that is itself close, not exact: off in percent
+def near(text name, estimate got, double close) {
+    page.words(name)
+    page.precise(got.mean, 6, 50)
+    page.precise(got.error, 6, 66)
+    page.precise(close, 6, 82)
+    page.precise((got.mean - close) / close * 100.0, 2, 95)
+    page.words("%")
+    page.next()
+}
+
+def heads(text last) {
+    page.ends_at("Monte Carlo", 50)
+    page.ends_at("std error", 66)
+    page.ends_at("reference", 82)
+    page.ends_at(last, 96)
+    page.next()
+}
+
+def greek_row(text name, double slope, double book, double close) {
+    page.words(name)
+    page.precise(slope, 9, 50)
+    page.precise(book, 9, 66)
+    page.precise(close, 9, 82)
+    page.precise(slope - book, 12, 100)
+    page.next()
+}
+
+def start() {
+    s0 = as_double(today)                   // the closed forms in doubles. The paths are floats, with 0.05 a float: 7 digits, far below their error
+    k0 = as_double(strike_at)
+    r0 = as_double(interest)
+    v0 = as_double(volatility)
+    t0 = as_double(maturity)
+
+    // 1. The closed form
+    call = finance.call_price(s0, k0, r0, v0, t0)
+    put = finance.put_price(s0, k0, r0, v0, t0)
+    page.words("1. Black-Scholes, closed form.  S 100, K 100, r 5%, vol 20%, T 1 year, no dividends")
+    page.next()
+    page.line(100)
+    page.words("call price")
+    page.precise(call, 10, 50)
+    page.next()
+    page.words("put price")
+    page.precise(put, 10, 50)
+    page.next()
+    page.words("parity  C - P")
+    page.precise(call - put, 10, 50)
+    page.next()
+    page.words("        S - K e^-rT")
+    page.precise(s0 - k0 * maths.exp(0.0 - r0 * t0), 10, 50)
+    page.next()
+    page.words("        difference")
+    page.precise(call - put - (s0 - k0 * maths.exp(0.0 - r0 * t0)), 15, 50)
+    page.next()
+    page.next()
+
+    // 2. A million paths on the GPU
+    each calls as p at i { p = call_paid(today, shock(i, 0)) }
+    each puts as p at i { p = put_paid(today, shock(i, 0)) }
+    page.words("2. Monte Carlo, 1,000,000 paths, antithetic pairs")
+    page.next()
+    page.line(100)
+    heads("off, in se")
+    against("call", finance.antithetic(calls), call)
+    against("put", finance.antithetic(puts), put)
+    one_by_one = finance.plain(calls)
+    pairs = finance.antithetic(calls)
+    against("call, pairs as two paths", one_by_one, call)
+    page.words("variance reduction of the pairs")
+    page.precise(one_by_one.error * one_by_one.error / (pairs.error * pairs.error), 2, 50)
+    page.words("   times as many paths for the same error")
+    page.next()
+    page.next()
+
+    // 3. The Greeks
+    page.words("3. The Greeks: the compiler's slope of the closed form, the textbook, finite differences")
+    page.next()
+    page.line(100)
+    page.ends_at("d price / d ...", 50)
+    page.ends_at("textbook", 66)
+    page.ends_at("finite diff.", 82)
+    page.ends_at("slope - textbook", 100)
+    page.next()
+    h = as_double(0.0001)
+    greek_row("call delta   d C / d S", d finance.call_price(s0, k0, r0, v0, t0) / d spot, finance.greek(s0, k0, r0, v0, t0, true, 0),
+        (finance.call_price(s0 + h, k0, r0, v0, t0) - finance.call_price(s0 - h, k0, r0, v0, t0)) / (2.0 * h))
+    wide = as_double(0.01)
+    greek_row("call gamma   d2 C / d S2", d2 finance.call_price(s0, k0, r0, v0, t0) / d spot2, finance.greek(s0, k0, r0, v0, t0, true, 1),
+        (finance.call_price(s0 + wide, k0, r0, v0, t0) - 2.0 * call + finance.call_price(s0 - wide, k0, r0, v0, t0)) / (wide * wide))
+    greek_row("call vega    d C / d vol", d finance.call_price(s0, k0, r0, v0, t0) / d vol, finance.greek(s0, k0, r0, v0, t0, true, 2),
+        (finance.call_price(s0, k0, r0, v0 + h, t0) - finance.call_price(s0, k0, r0, v0 - h, t0)) / (2.0 * h))
+    greek_row("call rho     d C / d r", d finance.call_price(s0, k0, r0, v0, t0) / d rate, finance.greek(s0, k0, r0, v0, t0, true, 3),
+        (finance.call_price(s0, k0, r0 + h, v0, t0) - finance.call_price(s0, k0, r0 - h, v0, t0)) / (2.0 * h))
+    greek_row("call theta   -d C / d T", 0.0 - d finance.call_price(s0, k0, r0, v0, t0) / d years, finance.greek(s0, k0, r0, v0, t0, true, 4),
+        (finance.call_price(s0, k0, r0, v0, t0 - h) - finance.call_price(s0, k0, r0, v0, t0 + h)) / (2.0 * h))
+    greek_row("put delta    d P / d S", d finance.put_price(s0, k0, r0, v0, t0) / d spot, finance.greek(s0, k0, r0, v0, t0, false, 0),
+        (finance.put_price(s0 + h, k0, r0, v0, t0) - finance.put_price(s0 - h, k0, r0, v0, t0)) / (2.0 * h))
+    greek_row("put gamma    d2 P / d S2", d2 finance.put_price(s0, k0, r0, v0, t0) / d spot2, finance.greek(s0, k0, r0, v0, t0, false, 1),
+        (finance.put_price(s0 + wide, k0, r0, v0, t0) - 2.0 * put + finance.put_price(s0 - wide, k0, r0, v0, t0)) / (wide * wide))
+    greek_row("put vega     d P / d vol", d finance.put_price(s0, k0, r0, v0, t0) / d vol, finance.greek(s0, k0, r0, v0, t0, false, 2),
+        (finance.put_price(s0, k0, r0, v0 + h, t0) - finance.put_price(s0, k0, r0, v0 - h, t0)) / (2.0 * h))
+    greek_row("put rho      d P / d r", d finance.put_price(s0, k0, r0, v0, t0) / d rate, finance.greek(s0, k0, r0, v0, t0, false, 3),
+        (finance.put_price(s0, k0, r0 + h, v0, t0) - finance.put_price(s0, k0, r0 - h, v0, t0)) / (2.0 * h))
+    greek_row("put theta    -d P / d T", 0.0 - d finance.put_price(s0, k0, r0, v0, t0) / d years, finance.greek(s0, k0, r0, v0, t0, false, 4),
+        (finance.put_price(s0, k0, r0, v0, t0 - h) - finance.put_price(s0, k0, r0, v0, t0 + h)) / (2.0 * h))
+    page.words("theta a day (365)")
+    page.precise((0.0 - d finance.call_price(s0, k0, r0, v0, t0) / d years) / 365.0, 9, 50)
+    page.precise((0.0 - d finance.put_price(s0, k0, r0, v0, t0) / d years) / 365.0, 9, 66)
+    page.words("   call, put")
+    page.next()
+    page.next()
+
+    each deltas as p at i { p = call_delta(today, shock(i, 0)) }
+    each bumped as p at i { p = (call_paid(today + bump, shock(i, 0)) - call_paid(today - bump, shock(i, 0))) / (2 * bump) }
+    each gammas as p at i { p = d2 call_paid(today, shock(i, 0)) / d spot2 }
+    each bent as p at i { p = (call_delta(today + bump, shock(i, 0)) - call_delta(today - bump, shock(i, 0))) / (2 * bump) }
+    delta = finance.greek(s0, k0, r0, v0, t0, true, 0)
+    gamma = finance.greek(s0, k0, r0, v0, t0, true, 1)
+    page.words("   from the paths")
+    heads("off, in se")
+    against("delta, pathwise (slope)", finance.antithetic(deltas), delta)
+    against("delta, bumped S +- 1", finance.antithetic(bumped), delta)
+    against("gamma, pathwise: WRONG", finance.antithetic(gammas), gamma)
+    against("gamma, pathwise delta bumped", finance.antithetic(bent), gamma)
+    page.words("   max(S - K, 0) has a corner: its slope of the slope is 0 on both sides, and the gamma lives in the corner")
+    page.next()
+    page.next()
+
+    // 4. No closed form
+    each asians as p at i { p = path_paid(i, 0) }
+    each geometrics as p at i { p = path_paid(i, 1) }
+    each barriers as p at i { p = path_paid(i, 2) }
+    geometric = finance.geometric_asian(s0, k0, r0, v0, t0, steps)
+    plain_asian = finance.antithetic(asians)
+    with_control = finance.controlled(asians, geometrics, geometric)
+    barrier = as_double(ceiling)
+    all_the_time = finance.up_and_out(s0, k0, barrier, r0, v0, t0)
+    moved = finance.up_and_out(s0, k0, finance.watched(barrier, v0, t0, steps), r0, v0, t0)
+    page.words("4. No closed form: 64 dates, 1,000,000 paths")
+    page.next()
+    page.line(100)
+    heads("off, in se")
+    against("geometric Asian", finance.antithetic(geometrics), geometric)
+    against("Asian, mean price", plain_asian, with_control.mean)
+    against("Asian, geometric as control", with_control, with_control.mean)
+    page.words("   the control variate makes it")
+    page.precise(plain_asian.error * plain_asian.error / (with_control.error * with_control.error), 0, 50)
+    page.words(" times as many paths")
+    page.next()
+    near("up-and-out call, H 130 (vs BGK)", finance.antithetic(barriers), moved)
+    page.words("   reference: the closed form, watched all the time")
+    page.precise(all_the_time, 6, 82)
+    page.next()
+    page.words("              the barrier moved for 64 looks (BGK)")
+    page.precise(moved, 6, 82)
+    page.next()
+    page.words("   BGK is itself an approximation, good to about 1%: so this row is off in percent, not in standard errors")
+    page.next()
+    page.next()
+
+    // 5. A stochastic ODE
+    each sde as e at m, p { e = sde_off(m, p) }
+    count m below 2 * levels {
+        total = as_double(0)
+        count p below sde_paths { total = total + as_double(sde.m.p) }
+        sde_error.m = total / as_double(sde_paths)
+    }
+    page.words("5. dS = mu S dt + sigma S dW, mu 5%, sigma 40%, S0 100, T 1, 50,000 paths. E|S_N - S(T)|")
+    page.next()
+    page.line(100)
+    page.words("steps")
+    page.ends_at("dt", 20)
+    page.ends_at("Euler-Maruyama", 56)
+    page.ends_at("Milstein", 72)
+    page.ends_at("EM / next", 86)
+    page.ends_at("Mil / next", 100)
+    page.next()
+    count l below levels {
+        page.whole(8 * shifted(1, l), 5)
+        page.precise(1.0 / as_double(8 * shifted(1, l)), 6, 20)
+        page.precise(sde_error.l, 6, 56)
+        page.precise(sde_error.(levels + l), 6, 72)
+        when l + 1 < levels {
+            page.precise(sde_error.l / sde_error.(l + 1), 3, 86)
+            page.precise(sde_error.(levels + l) / sde_error.(levels + l + 1), 3, 100)
+        }
+        page.next()
+    }
+    page.words("strong order, slope of log error by log dt")
+    page.precise(order_of(0), 3, 56)
+    page.precise(order_of(levels), 3, 72)
+    page.next()
+    page.words("in a book")
+    page.precise(as_double(0.5), 3, 56)
+    page.precise(as_double(1.0), 3, 72)
+    page.next()
+    page.next()
+
+    // 6. The same bits
+    page.words("6. Fingerprints (FNV-1a of every row's 32 bits). One core, all cores and the GPU print the same")
+    page.next()
+    page.line(100)
+    bits_row("call payoffs", calls)
+    bits_row("put payoffs", puts)
+    bits_row("pathwise deltas", deltas)
+    bits_row("Asian payoffs", asians)
+    bits_row("barrier payoffs", barriers)
+    bits_row("SDE errors, 600,000 rows", sde)
+    forward = 0.0
+    in order calls as p { forward = forward + p }
+    backward = 0.0
+    count k below paths { backward = backward + calls.(paths - 1 - k) }
+    page.words("the call payoffs added in floats, first to last")
+    page.precise(as_double(forward), 3, 82)
+    page.next()
+    page.words("                                  last to first")
+    page.precise(as_double(backward), 3, 82)
+    page.next()
+    page.words("                       apart, in steps of the last bit")
+    page.whole(as_bits(forward) - as_bits(backward), 82)
+    page.next()
+    page.words("                  added in doubles, as finance does")
+    page.precise(finance.plain(calls).mean * as_double(paths), 3, 82)
+    page.next()
+    page.words("   The order of a sum changes its bits. Plexi fixes the order, so a regulator, an auditor or a colleague on another machine")
+    page.next()
+    page.words("   gets the same price to the last bit, and a difference is always a change in the model, never in the hardware.")
+    page.next()
+    page.show()
+}
+
+def bits_row(text name, many float all) {
+    page.words(name)
+    page.whole(count(all), 66)
+    page.whole(finance.fingerprint(all), 82)
+    page.next()
+}
+
+// Least squares slope of log error against log dt, for one method
+def order_of(int first) -> double {
+    xs = as_double(0)
+    ys = as_double(0)
+    count l below levels {
+        xs = xs + maths.log(1.0 / as_double(8 * shifted(1, l)))
+        ys = ys + maths.log(sde_error.(first + l))
+    }
+    mx = xs / as_double(levels)
+    my = ys / as_double(levels)
+    top = as_double(0)
+    bottom = as_double(0)
+    count l below levels {
+        x = maths.log(1.0 / as_double(8 * shifted(1, l))) - mx
+        top = top + x * (maths.log(sde_error.(first + l)) - my)
+        bottom = bottom + x * x
+    }
+    return top / bottom
+}

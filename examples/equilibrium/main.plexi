@@ -1,0 +1,64 @@
+// Learning without the way back (PLAN 47). The same small net learns twice: by settling (equilibrium propagation, settle.plexi), and by the compiler's
+// slopes (slopes.plexi). First XOR, then two half moons.
+//
+//     ./plexi run examples/equilibrium
+//
+//   data     XOR, and the two moons, made from a seed
+//   settle   a Hopfield net in layers: settle, nudge toward the answer, settle again; each weight changes by what its own two ends did
+//   slopes   the same cells and first weights, forward only, with d mistake / d w.is after think()
+//
+// Both take full steps over all they learn from, with the same rate, from the same first weights.
+
+use page
+use maths
+
+memory { line = room for 300 byte }
+
+def told() {
+    page.piece(line, 0, count(line))
+    page.next()
+    clear line
+}
+
+// "there after n steps": the first step after which it gets all but `allowed` of those it learns from right, or -1
+def by_settling(text name, int most_steps, int allowed, float rate) {
+    settle.begin(5)
+    first = -1
+    count s below most_steps {
+        settle.learn(rate, 0.5)
+        when first < 0 and settle.right(0, data.learned) >= data.learned - allowed { first = s }     // learn() settled before it stepped
+    }
+    settle.settle()
+    when first < 0 and settle.right(0, data.learned) >= data.learned - allowed { first = most_steps }
+    learned = settle.right(0, data.learned)
+    asked = settle.right(data.learned, data.asked)
+    add name, " by settling: right ${learned} of ${data.learned} learned, ${asked} of ${data.asked} asked; mistake ${settle.mistake(), 4}; " to line
+    add "there after ${first} steps" to line
+    told()
+}
+
+def by_slopes(text name, int most_steps, int allowed, float rate) {
+    slopes.begin(5)
+    first = -1
+    count s below most_steps {
+        slopes.learn(rate)
+        when first < 0 and slopes.right(0, data.learned) >= data.learned - allowed { first = s }     // learn() thought before it stepped
+    }
+    slopes.think()
+    when first < 0 and slopes.right(0, data.learned) >= data.learned - allowed { first = most_steps }
+    learned = slopes.right(0, data.learned)
+    asked = slopes.right(data.learned, data.asked)
+    add name, " by slopes: right ${learned} of ${data.learned} learned, ${asked} of ${data.asked} asked; mistake ${slopes.mistake, 4}; " to line
+    add "there after ${first} steps" to line
+    told()
+}
+
+def start() {
+    data.xor()
+    by_settling("xor", 400, 0, 0.3)
+    by_slopes("xor", 400, 0, 0.3)
+    data.moons()
+    by_settling("moons", 1500, 6, 0.3)
+    by_slopes("moons", 1500, 6, 0.3)
+    page.show()
+}

@@ -1,0 +1,22 @@
+// A quantum computer, simulated on a normal one. PLAN 43: "why does that only work on quantum?"
+//
+//     ./plexi run examples/quantum
+//
+// why.plexi      n qubits are 2^n complex numbers: why a normal computer runs out of memory at about 45 of them
+// bell.plexi     two qubits that always agree (a Bell pair), and interference: two ways to the same row that cancel
+// grover.plexi   find the one of 16 that fits in 3 questions, where looking one by one needs 8.5 on average
+// shor.plexi     the period of 7^x mod 15 and 2^x mod 21 from one measurement, and from that the factors: 15 = 3 x 5, 21 = 3 x 7
+//
+// The state lives in packages/quantum, and every gate is one `each` over all amplitudes. Luck comes from a seed, so every run is the same.
+
+use page
+
+def start() {
+    why.show()
+    bell.show()
+    grover.show()
+    shor.show(15, 7, 1)
+    shor.show(21, 2, 2)
+    shor.lessons()
+    page.show()
+}

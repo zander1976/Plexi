@@ -1,0 +1,95 @@
+// Two qubits that always agree, and two ways to the same row that cancel
+
+use quantum
+use page
+
+constant shots = 1000
+constant seed = 1935                        // the year of Einstein, Podolsky and Rosen
+
+memory { seen = 4 int }
+
+def amplitudes(int n) {
+    count i below shifted(1, n) {
+        page.words("    ")
+        count b below n {
+            q = n - 1 - b
+            choose {
+                when quantum.is_one(i, q) { page.words("1") }
+                otherwise { page.words("0") }
+            }
+        }
+        page.number(quantum.amps.i.x, 3, 14)
+        page.number(quantum.amps.i.y, 3, 22)
+        page.words(" i   chance ")
+        page.number(quantum.chance_of(i), 3, 0)
+        page.next()
+    }
+}
+
+def show() {
+    page.words("2. A Bell pair: two qubits that always agree")
+    page.next()
+    page.line(60)
+    quantum.begin(2)
+    quantum.h(0)
+    page.words("H on qubit 0 (the last digit): it is 0 and 1 at once, as much of each")
+    page.next()
+    amplitudes(2)
+    quantum.cnot(0, 1)
+    page.words("then CNOT 0 -> 1: qubit 1 flips where qubit 0 is 1. Now only 00 and 11 are left")
+    page.next()
+    amplitudes(2)
+    count k below 4 { seen.k = 0 }
+    count shot below shots {
+        quantum.begin(2)
+        quantum.h(0)
+        quantum.cnot(0, 1)
+        quantum.measure(0, seed, shot * 2)
+        first = quantum.measured
+        quantum.measure(1, seed, shot * 2 + 1)
+        row = quantum.measured * 2 + first
+        seen.row = seen.row + 1
+    }
+    page.words("Looked at ")
+    page.whole(shots, 0)
+    page.words(" times, qubit 0 first, then qubit 1:")
+    page.next()
+    page.words("    00 ")
+    page.whole(seen.0, 0)
+    page.words(", 01 ")
+    page.whole(seen.1, 0)
+    page.words(", 10 ")
+    page.whole(seen.2, 0)
+    page.words(", 11 ")
+    page.whole(seen.3, 0)
+    page.next()
+    page.words("Each one alone is a coin, but the second always says what the first said. Nothing was decided before looking:")
+    page.next()
+    page.words("there is no row 01 or 10 to be in. That is entanglement, and no list of two coins does it (Bell, 1964).")
+    page.next()
+    page.next()
+    page.words("Interference: H twice gives back 0, because the two ways to 1 cancel")
+    page.next()
+    quantum.begin(1)
+    quantum.h(0)
+    quantum.h(0)
+    amplitudes(1)
+    page.words("and H, Z, H gives 1: Z turned the way over 1 around, so now the ways to 0 cancel")
+    page.next()
+    quantum.begin(1)
+    quantum.h(0)
+    quantum.z(0)
+    quantum.h(0)
+    amplitudes(1)
+    page.words("Chances alone (a coin thrown twice) cannot cancel: they only add. Amplitudes can be below 0, and that is the trick.")
+    page.next()
+    page.words("S is a quarter turn of the 1 side, T an eighth. T on 1 after H:")
+    page.next()
+    quantum.begin(1)
+    quantum.h(0)
+    quantum.t(0)
+    amplitudes(1)
+    page.words("The chances did not change; only the way it turns did. It shows up when it meets another way again.")
+    page.next()
+    page.next()
+}

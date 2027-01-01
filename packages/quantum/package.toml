@@ -1,0 +1,2 @@
+about = "A small quantum computer, simulated: n qubits as 2^n complex numbers, gates H X Z S T, CNOT, controlled phase, and measuring with a seed"
+version = "1"

@@ -1,0 +1,216 @@
+// Shor: the factors of a number from the period of a^x mod n, and the period from one measurement after a Fourier transform
+
+use quantum
+use maths
+use page
+
+constant shots = 8
+constant seed = 1994                        // the year of Shor's paper
+
+memory {
+    period  = int                           // what the guesses found
+    tries   = int
+}
+
+// a^e mod n, one multiply at a time
+def power_mod(int a, int e, int n) -> int {
+    total = 1
+    count k below e { total = rest(total * a, n) }
+    return total
+}
+
+def gcd(int a, int b) -> int {
+    x = a
+    y = b
+    repeat until y == 0 {
+        r = rest(x, y)
+        x = y
+        y = r
+    }
+    return x
+}
+
+// m / 2^t as a fraction with a small bottom, the way continued fractions do it: the bottoms of its convergents, the first one whose
+// multiple is a period of a
+def guess_period(int m, int t, int a, int n) -> int {
+    top = m
+    bottom = shifted(1, t)
+    before = 0
+    now = 1
+    found = 0
+    repeat until top == 0 or found > 0 or now > n {
+        whole = bottom / top
+        left = bottom - whole * top
+        next = whole * now + before
+        before = now
+        now = next
+        bottom = top
+        top = left
+        count times from 1 to n {
+            when found == 0 and now * times <= n and power_mod(a, now * times, n) == 1 { found = now * times }
+        }
+    }
+    return found
+}
+
+// the Fourier transform backwards, on the qubits 0 .. t - 1: the swaps, then for each qubit the turns back and an H
+def fourier_back(int t) {
+    count q below t / 2 { quantum.swap(q, t - 1 - q) }
+    count j below t {
+        count k below j { quantum.cphase(k, j, -3.1415927 / as_float(shifted(1, j - k))) }
+        quantum.h(j)
+    }
+}
+
+def bits_for(int n) -> int {
+    bits = 0
+    repeat until shifted(1, bits) > n { bits = bits + 1 }
+    return bits
+}
+
+def show(int n, int a, int part) {
+    width = bits_for(n)
+    t = 2 * width
+    when part == 1 {
+        page.words("4. Shor: the factors of a number")
+        page.next()
+        page.line(60)
+        page.words("Take a number a. a^x mod n comes back round: a^r mod n = 1 for some period r. If r is even,")
+        page.next()
+        page.words("a^(r/2) - 1 and a^(r/2) + 1 share factors with n, found by Euclid. Finding r is the hard part:")
+        page.next()
+        page.words("a normal computer tries x = 1, 2, 3 ... and for a number of 600 digits that takes longer than the universe.")
+        page.next()
+        page.words("The quantum way: x is all ")
+        page.whole(shifted(1, t), 0)
+        page.words(" numbers at once in ")
+        page.whole(t, 0)
+        page.words(" qubits, a^x mod n goes into ")
+        page.whole(width, 0)
+        page.words(" more, and a Fourier")
+        page.next()
+        page.words("transform of x makes the rows that are whole multiples of 2^t / r loud. One look gives one of them.")
+        page.next()
+    }
+    page.next()
+    page.words("n = ")
+    page.whole(n, 0)
+    page.words(", a = ")
+    page.whole(a, 0)
+    page.words(": ")
+    page.whole(t + width, 0)
+    page.words(" qubits, ")
+    page.whole(shifted(1, t + width), 0)
+    page.words(" amplitudes")
+    page.next()
+    quantum.begin(t + width)
+    quantum.x(t)                            // the lower register begins at 1
+    count q below t { quantum.h(q) }
+    count k below t {
+        by = power_mod(a, shifted(1, k), n)       // a^(2^k): where qubit k of x is 1, multiply by it
+        quantum.times_mod(k, by, n, t, width)
+    }
+    fourier_back(t)
+    page.words("    the loudest values of x after the transform, and their chance:")
+    page.next()
+    top = shifted(1, t)
+    count m below top {
+        chance = 0.0
+        count w below shifted(1, width) { chance = chance + quantum.chance_of(m + shifted(w, t)) }
+        when chance > 0.02 {
+            page.whole(m, 10)
+            page.words(" = ")
+            page.number(as_float(m) / as_float(top), 4, 0)
+            page.words(" x 2^")
+            page.whole(t, 0)
+            page.number(chance, 3, 34)
+            page.next()
+        }
+    }
+    period = 0
+    tries = 0
+    count shot below shots {
+        when period == 0 {
+            tries = tries + 1
+            m = both_bits(quantum.sample(seed + n, shot), top - 1)
+            r = guess_period(m, t, a, n)
+            page.words("    look ")
+            page.whole(shot + 1, 0)
+            page.words(": x = ")
+            page.whole(m, 0)
+            page.words(", ")
+            page.whole(m, 0)
+            page.words(" / ")
+            page.whole(top, 0)
+            choose {
+                when r > 0 {
+                    page.words(" gives the period ")
+                    page.whole(r, 0)
+                    page.words(": ")
+                    page.whole(a, 0)
+                    page.words("^")
+                    page.whole(r, 0)
+                    page.words(" mod ")
+                    page.whole(n, 0)
+                    page.words(" = 1")
+                    period = r
+                }
+                otherwise { page.words(" says nothing (0, or a fraction too small), look again") }
+            }
+            page.next()
+        }
+    }
+    when period > 0 {
+        half = power_mod(a, period / 2, n)
+        low = gcd(half + n - 1, n)
+        high = gcd(half + 1, n)
+        page.words("    ")
+        page.whole(a, 0)
+        page.words("^")
+        page.whole(period / 2, 0)
+        page.words(" mod ")
+        page.whole(n, 0)
+        page.words(" = ")
+        page.whole(half, 0)
+        page.words(", gcd(")
+        page.whole(half - 1, 0)
+        page.words(", ")
+        page.whole(n, 0)
+        page.words(") = ")
+        page.whole(low, 0)
+        page.words(", gcd(")
+        page.whole(half + 1, 0)
+        page.words(", ")
+        page.whole(n, 0)
+        page.words(") = ")
+        page.whole(high, 0)
+        page.words(", so ")
+        page.whole(n, 0)
+        page.words(" = ")
+        page.whole(low, 0)
+        page.words(" x ")
+        page.whole(n / low, 0)
+        page.next()
+    }
+}
+
+def lessons() {
+    page.next()
+    page.words("What a reader takes with them")
+    page.next()
+    page.line(60)
+    page.words("- n qubits are 2^n amplitudes. Simulating them is easy to write and quickly too big: 16 qubits here, 45 at most anywhere.")
+    page.next()
+    page.words("- Amplitudes can be below 0, so ways can cancel (interference). Chances cannot: that is all the magic there is.")
+    page.next()
+    page.words("- Looking gives one row. A quantum program is worth it when the answer is a pattern that interference makes loud:")
+    page.next()
+    page.words("  a period (Shor: much faster than any known normal way), or one that fits (Grover: root(N) against N / 2).")
+    page.next()
+    page.words("- Most problems have no such pattern, and there a quantum computer is not faster. Some that seemed to")
+    page.next()
+    page.words("  have one were done again on normal computers (Tang 2018, dequantization): see docs/CLASSICS.md.")
+    page.next()
+    page.words("- Real machines build times_mod from thousands of small gates and fight noise; here it moves rows at once.")
+    page.next()
+}

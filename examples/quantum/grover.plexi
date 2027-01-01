@@ -1,0 +1,73 @@
+// Grover: find the one row of 16 that fits, by asking a question about all of them at once
+
+use quantum
+use page
+
+constant wanted = 11                        // 1011: the one the question says yes to. The program does not look at it, only the question does
+constant all = 15                           // the 4 qubits
+constant seed = 1996                        // the year of Grover's paper
+constant shots = 1000
+
+// The question: the sign flips on the row that fits. X where it should be 0, a Z with all 4 as controls, and the X again
+def ask() {
+    count q below 4 { when not quantum.is_one(wanted, q) { quantum.x(q) } }
+    quantum.z_all(all)
+    count q below 4 { when not quantum.is_one(wanted, q) { quantum.x(q) } }
+}
+
+// Turn every amplitude around the mean: what was flipped below the mean comes out high. H, a flip of 0000, H
+def spread() {
+    count q below 4 { quantum.h(q) }
+    count q below 4 { quantum.x(q) }
+    quantum.z_all(all)
+    count q below 4 { quantum.x(q) }
+    count q below 4 { quantum.h(q) }
+}
+
+def show() {
+    page.words("3. Grover: which of 16 fits?")
+    page.next()
+    page.line(60)
+    page.words("A question says yes to one row of 16 and no to the others. Looking one by one takes 8.5 questions on average.")
+    page.next()
+    page.words("Grover asks all 16 at once: the question flips the sign of the one that fits, and a spread turns all")
+    page.next()
+    page.words("around their mean, so the flipped one grows. After about pi/4 root(16) = 3 rounds it is nearly sure.")
+    page.next()
+    quantum.begin(4)
+    count q below 4 { quantum.h(q) }
+    page.words("round   chance of 1011   of each other one")
+    page.next()
+    count round from 0 to 5 {
+        when round > 0 {
+            ask()
+            spread()
+        }
+        page.whole(round, 5)
+        page.number(quantum.chance_of(wanted), 4, 20)
+        page.number(quantum.chance_of(0), 4, 36)
+        when round == 3 { page.words("   <- best") }
+        page.next()
+    }
+    page.words("Too many rounds and it turns past: the chance goes down again, as a swing that goes on.")
+    page.next()
+    quantum.begin(4)
+    count q below 4 { quantum.h(q) }
+    count round below 3 {
+        ask()
+        spread()
+    }
+    found = 0
+    count shot below shots { when quantum.sample(seed, shot) == wanted { found = found + 1 } }
+    page.words("After 3 rounds, looked at ")
+    page.whole(shots, 0)
+    page.words(" times: 1011 came out ")
+    page.whole(found, 0)
+    page.words(" times.")
+    page.next()
+    page.words("3 questions against 8.5. For N rows root(N) against N / 2: a million rows in 785 rounds, not 500,000.")
+    page.next()
+    page.words("Faster, but only by a square root. Shor gains far more, because a period is a pattern and a needle is not.")
+    page.next()
+    page.next()
+}

@@ -1,0 +1,222 @@
+// Finance: options as a quant writes them. The closed forms in doubles, so the compiler's slopes of them are the Greeks, and the pieces of a
+// Monte Carlo in floats, so a million paths can be rows of an `each` on the GPU, with the same bits as on the cores.
+//
+//     finance.call_price(spot, strike, rate, vol, years)        Black and Scholes (1973), a European call. put_price the same for a put
+//     d finance.call_price(s, k, r, v, t) / d spot              delta, and d2 ... / d spot2 is gamma. By vol: vega, by rate: rho, by years: minus theta
+//     finance.bell_below(x)                                     N(x) in doubles, the chance that a bell is below x. bell_height(x) is n(x)
+//     finance.geometric_asian(spot, strike, rate, vol, years, steps)    an Asian on the geometric mean of `steps` prices: a closed form (Kemna and Vorst)
+//     finance.up_and_out(spot, strike, barrier, rate, vol, years)       a call that dies when the price touches the barrier, watched all the time (Merton, Reiner and Rubinstein)
+//     finance.watched(barrier, vol, years, steps)               the barrier to put in there when it is only watched `steps` times (Broadie, Glasserman and Kou)
+//
+// A Monte Carlo, in floats:
+//
+//     finance.grown_to(spot, rate, vol, years, z)               where the price is after years, with z from a bell: geometric Brownian motion, exact
+//     finance.euler_step(s, mu, sigma, gap, shock)              one step of dS = mu S dt + sigma S dW (Euler and Maruyama). milstein_step has one term more
+//     finance.plain(paid)                                       the mean of what was paid, and its standard error: an estimate, .mean and .error
+//     finance.antithetic(paid)                                  the same when rows 2j and 2j + 1 had z and -z: the pairs are the draws
+//     finance.controlled(paid, control, exact)                  and with a control variate, whose mean is known to be exact
+//     finance.fingerprint(paid)                                 all the bits of them in one int: the same number means the same bits, for an audit
+
+use maths
+
+layout estimate {
+    double mean                 // what the paths say
+    double error                // the standard error: the mean is this far off, give or take, one time in three
+}
+
+
+// The bell, in doubles
+
+def bell_height(double x) -> double { return maths.exp(0.0 - x * x / 2.0) / 2.50662827463100 }
+
+// N(x) = 1/2 + n(x) (x + x^3/3 + x^5/(3 5) + ...). Every term has the sign of x, so nothing cancels out, and 200 terms are enough up to 9 (Marsaglia, 2004).
+// Past 9 it is 0 or 1 to all the digits a double has. The compiler's slope of it is n(x), to the last digits
+def bell_below(double x) -> double {
+    out = as_double(0)
+    choose {
+        when x < -9.0 { out = as_double(0) }
+        when x > 9.0 { out = as_double(1) }
+        otherwise {
+            term = x
+            total = x
+            square = x * x
+            count k below 200 {
+                term = term * square / as_double(2 * k + 3)
+                total = total + term
+            }
+            out = 0.5 + bell_height(x) * total
+        }
+    }
+    return out
+}
+
+
+// Black and Scholes: no dividends, rate and vol a year, years to go
+
+// d1 in a book. Its partner d2 is d1 - vol root(years)
+def high_of(double spot, double strike, double rate, double vol, double years) -> double {
+    return (maths.log(spot / strike) + (rate + vol * vol / 2.0) * years) / (vol * root(years))
+}
+
+def call_price(double spot, double strike, double rate, double vol, double years) -> double {
+    high = high_of(spot, strike, rate, vol, years)
+    low = high - vol * root(years)
+    return spot * bell_below(high) - strike * maths.exp(0.0 - rate * years) * bell_below(low)
+}
+
+def put_price(double spot, double strike, double rate, double vol, double years) -> double {
+    high = high_of(spot, strike, rate, vol, years)
+    low = high - vol * root(years)
+    return strike * maths.exp(0.0 - rate * years) * bell_below(0.0 - low) - spot * bell_below(0.0 - high)
+}
+
+// The Greeks as the textbook writes them (Hull, chapter 19), to check the compiler's slopes against. what: 0 delta, 1 gamma, 2 vega, 3 rho, 4 theta
+def greek(double spot, double strike, double rate, double vol, double years, bool is_call, int what) -> double {
+    high = high_of(spot, strike, rate, vol, years)
+    low = high - vol * root(years)
+    paid_later = strike * maths.exp(0.0 - rate * years)
+    bell = bell_height(high)
+    out = bell / (spot * vol * root(years))                                             // gamma, the same for both
+    choose {
+        when what == 0 and is_call { out = bell_below(high) }
+        when what == 0 { out = bell_below(high) - 1.0 }
+        when what == 2 { out = spot * bell * root(years) }
+        when what == 3 and is_call { out = years * paid_later * bell_below(low) }
+        when what == 3 { out = 0.0 - years * paid_later * bell_below(0.0 - low) }
+        when what == 4 and is_call { out = 0.0 - spot * bell * vol / (2.0 * root(years)) - rate * paid_later * bell_below(low) }
+        when what == 4 { out = 0.0 - spot * bell * vol / (2.0 * root(years)) + rate * paid_later * bell_below(0.0 - low) }
+    }
+    return out
+}
+
+
+// Options with no simple closed form, and the closed forms next to them
+
+// The geometric mean of the prices at years / steps, 2 years / steps ... years is a bell in logs, so this has a closed form (Kemna and Vorst, 1990)
+def geometric_asian(double spot, double strike, double rate, double vol, double years, int steps) -> double {
+    m = as_double(steps)
+    middle = maths.log(spot) + (rate - vol * vol / 2.0) * years * (m + 1.0) / (2.0 * m)
+    spread = vol * root(years * (m + 1.0) * (2.0 * m + 1.0) / (6.0 * m * m))
+    low = (middle - maths.log(strike)) / spread
+    high = low + spread
+    return maths.exp(0.0 - rate * years) * (maths.exp(middle + spread * spread / 2.0) * bell_below(high) - strike * bell_below(low))
+}
+
+// An up-and-out call, barrier above the strike, watched all the time: the call, less the up-and-in call (Hull, 26.2)
+def up_and_out(double spot, double strike, double barrier, double rate, double vol, double years) -> double {
+    out = as_double(0)
+    when spot < barrier {
+        spread = vol * root(years)
+        lambda = (rate + vol * vol / 2.0) / (vol * vol)
+        y = maths.log(barrier * barrier / (spot * strike)) / spread + lambda * spread
+        x1 = maths.log(spot / barrier) / spread + lambda * spread
+        y1 = maths.log(barrier / spot) / spread + lambda * spread
+        paid_later = strike * maths.exp(0.0 - rate * years)
+        up = barrier / spot
+        came_in = spot * bell_below(x1) - paid_later * bell_below(x1 - spread) -
+            spot * maths.pow(up, 2.0 * lambda) * (bell_below(0.0 - y) - bell_below(0.0 - y1)) +
+            paid_later * maths.pow(up, 2.0 * lambda - 2.0) * (bell_below(spread - y) - bell_below(spread - y1))
+        out = call_price(spot, strike, rate, vol, years) - came_in
+    }
+    return out
+}
+
+// A barrier that is only looked at steps times is touched less often: it is as if it were higher by e^(0.5826 vol root(years / steps)).
+// 0.5826 is -zeta(1/2) / root(2 pi) (Broadie, Glasserman and Kou, 1997). Close, not exact
+def watched(double barrier, double vol, double years, int steps) -> double {
+    return barrier * maths.exp(0.5826 * vol * root(years / as_double(steps)))
+}
+
+
+// The pieces of a Monte Carlo, in floats, for the GPU
+
+def grown_to(float spot, float rate, float vol, float years, float z) -> float {
+    return spot * maths.exp((rate - vol * vol / 2) * years + vol * root(years) * z)
+}
+
+def discount(float rate, float years) -> float { return maths.exp(0 - rate * years) }
+
+// dS = mu S dt + sigma S dW, one step of gap with a shock dW. Euler and Maruyama: the first terms of the Taylor series of Ito
+def euler_step(float s, float mu, float sigma, float gap, float shock) -> float {
+    return s + mu * s * gap + sigma * s * shock
+}
+
+// Milstein (1974): one term more, 1/2 sigma S d(sigma S)/dS (dW^2 - dt). For GBM d(sigma S)/dS is sigma
+def milstein_step(float s, float mu, float sigma, float gap, float shock) -> float {
+    return s + mu * s * gap + sigma * s * shock + 0.5 * sigma * sigma * s * (shock * shock - gap)
+}
+
+
+// How sure: the sums in doubles, one after the other, so the answer is the same on every machine
+
+def plain(many float paid) -> estimate {
+    n = count(paid)
+    total = as_double(0)
+    squares = as_double(0)
+    count i below n {
+        x = as_double(paid.i)
+        total = total + x
+        squares = squares + x * x
+    }
+    many_of = as_double(n)
+    middle = total / many_of
+    variance = (squares - many_of * middle * middle) / (many_of - 1.0)
+    return estimate(middle, root(variance / many_of))
+}
+
+// Rows 2j and 2j + 1 had z and -z. They are not two draws but one: the mean of the pair is the draw, and there are half as many
+def antithetic(many float paid) -> estimate {
+    expects rest(count(paid), 2) == 0
+    n = count(paid) / 2
+    total = as_double(0)
+    squares = as_double(0)
+    count j below n {
+        x = (as_double(paid.(2 * j)) + as_double(paid.(2 * j + 1))) / 2.0
+        total = total + x
+        squares = squares + x * x
+    }
+    many_of = as_double(n)
+    middle = total / many_of
+    variance = (squares - many_of * middle * middle) / (many_of - 1.0)
+    return estimate(middle, root(variance / many_of))
+}
+
+// A control variate: something paid on the same paths whose mean is known exactly. Where it came out high, the other did too, as much as they go together (b).
+// Antithetic pairs as above. Others write: mean(Y) - b (mean(X) - E X), with b = cov(X, Y) / var(X)
+def controlled(many float paid, many float control, double exact) -> estimate {
+    expects rest(count(paid), 2) == 0 and count(paid) == count(control)
+    n = count(paid) / 2
+    many_of = as_double(n)
+    ys = as_double(0)
+    xs = as_double(0)
+    count j below n {
+        ys = ys + (as_double(paid.(2 * j)) + as_double(paid.(2 * j + 1))) / 2.0
+        xs = xs + (as_double(control.(2 * j)) + as_double(control.(2 * j + 1))) / 2.0
+    }
+    my = ys / many_of
+    mx = xs / many_of
+    together = as_double(0)
+    alone = as_double(0)
+    count j below n {
+        y = (as_double(paid.(2 * j)) + as_double(paid.(2 * j + 1))) / 2.0 - my
+        x = (as_double(control.(2 * j)) + as_double(control.(2 * j + 1))) / 2.0 - mx
+        together = together + x * y
+        alone = alone + x * x
+    }
+    b = together / alone
+    left = as_double(0)
+    count j below n {
+        y = (as_double(paid.(2 * j)) + as_double(paid.(2 * j + 1))) / 2.0 - my
+        x = (as_double(control.(2 * j)) + as_double(control.(2 * j + 1))) / 2.0 - mx
+        r = y - b * x
+        left = left + r * r
+    }
+    return estimate(my - b * (mx - exact), root(left / (many_of - 2.0) / many_of))
+}
+
+// FNV-1a over the 32 bits of each. Two runs with the same fingerprint have, as good as surely, the same bits in every row
+def fingerprint(many float paid) -> int {
+    h = -2128831035
+    count i below count(paid) { h = different_bits(h, as_bits(paid.i)) * 16777619 }
+    return h
+}

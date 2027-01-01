@@ -1,0 +1,174 @@
+// A small quantum computer, simulated. n qubits are 2^n complex numbers, one for each row of bits they can be: the amplitudes.
+// The chance to see a row when you look is its amplitude squared (size2), and all chances add up to 1.
+// A gate is an `each` over all amplitudes: every row works out its new number from the old ones, on all cores or the GPU.
+//
+//     use quantum
+//     quantum.begin(3)                  3 qubits, all 0: the row 000 has amplitude 1, the 7 others 0
+//     quantum.h(0)                      Hadamard on qubit 0: 0 becomes 0 and 1 at once, as much of each
+//     quantum.cnot(0, 1)                qubit 1 flips where qubit 0 is 1
+//     quantum.x(q)  z(q)  s(q)  t(q)    flip, sign, a quarter turn, an eighth turn of the 1 side
+//     quantum.phase(q, angle)           turn the 1 side of q by angle
+//     quantum.cphase(c, q, angle)       the same, only where c is 1 too (the controlled phase of the Fourier transform)
+//     quantum.swap(a, b)                the two qubits change places
+//     quantum.z_all(mask)               the sign flips where all qubits of mask are 1 (a Z with many controls, for Grover)
+//     quantum.times_mod(c, by, n, from, width)    where c is 1: the number in qubits from .. from + width - 1 becomes (it * by) mod n, if it is below n (Shor)
+//     quantum.chance_of(row)            the chance to see this row
+//     quantum.chance_of_one(q)          the chance that q is 1
+//     quantum.measure(q, seed, k)       look at q: quantum.measured is 0 or 1, and the rest of the state is what fits with it. luck(seed, k) decides
+//     quantum.sample(seed, k)           one row, as likely as its chance, without looking (the state stays as it is)
+//
+// Qubit q is bit q of the row number, so qubit 0 is the last digit when a row is written in binary.
+// Memory is as big as `most` amplitudes, unless main says so: constant quantum.most = 65536. That is 16 qubits, 512 KB.
+// The numbers are floats, with the same bits on one core, all cores and the GPU: a row never adds in another order.
+
+use maths
+use complex
+
+constant most      = 65536
+constant half_root = 0.70710677            // 1 / root(2)
+
+memory {
+    amps     = room for most * 1 complex      // the state: amplitude of row i
+    qubits   = int                         // how many there are now
+    measured = int                         // what measure() saw, 0 or 1
+}
+
+def begin(int n) {
+    qubits = n
+    clear amps
+    count i below shifted(1, n) { add complex(0, 0) to amps }
+    amps.0 = complex(1, 0)
+}
+
+def size() -> int { return count(amps) }
+def is_one(int row, int q) -> bool { return both_bits(row, shifted(1, q)) != 0 }
+
+// Hadamard: the 0 side becomes (0 + 1) / root 2, the 1 side (0 - 1) / root 2. Twice is nothing at all: the two ways to 1 cancel
+def h(int q) {
+    mask = shifted(1, q)
+    each amps as a at i {
+        other = amps.(different_bits(i, mask))
+        choose {
+            when both_bits(i, mask) == 0 { a = complex((a.x + other.x) * half_root, (a.y + other.y) * half_root) }
+            otherwise { a = complex((other.x - a.x) * half_root, (other.y - a.y) * half_root) }
+        }
+    }
+}
+
+// NOT: the 0 side and the 1 side change places
+def x(int q) {
+    mask = shifted(1, q)
+    each amps as a at i { a = amps.(different_bits(i, mask)) }
+}
+
+// the 1 side gets a minus
+def z(int q) {
+    mask = shifted(1, q)
+    each amps as a at i where both_bits(i, mask) != 0 { a = complex(-a.x, -a.y) }
+}
+
+// the 1 side turns by angle: times cos + i sin
+def phase(int q, float angle) {
+    mask = shifted(1, q)
+    w = complex.turned(angle)
+    each amps as a at i where both_bits(i, mask) != 0 { a = a.times(w) }
+}
+
+def s(int q) { phase(q, 1.5707964) }      // a quarter turn, i
+def t(int q) { phase(q, 0.7853982) }      // an eighth turn
+
+// q flips where c is 1
+def cnot(int c, int q) {
+    control = shifted(1, c)
+    mask = shifted(1, q)
+    each amps as a at i where both_bits(i, control) != 0 { a = amps.(different_bits(i, mask)) }
+}
+
+// turn by angle where both c and q are 1
+def cphase(int c, int q, float angle) {
+    both = shifted(1, c) + shifted(1, q)
+    w = complex.turned(angle)
+    each amps as a at i where both_bits(i, both) == both { a = a.times(w) }
+}
+
+def swap(int p, int q) {
+    one = shifted(1, p)
+    two = shifted(1, q)
+    each amps as a at i where is_one(i, p) != is_one(i, q) { a = amps.(different_bits(i, one + two)) }
+}
+
+// the sign flips where every qubit of mask is 1
+def z_all(int mask) {
+    each amps as a at i where both_bits(i, mask) == mask { a = complex(-a.x, -a.y) }
+}
+
+// Where qubit c is 1, the number y in the qubits from .. from + width - 1 becomes y * by mod n, for y below n. That only moves amplitudes
+// from row to row, so each row takes its amplitude from the row that had y / by: y times the inverse of by. by and n may share no factor
+def times_mod(int c, int by, int n, int from, int width) {
+    back = inverse_mod(by, n)
+    control = shifted(1, c)
+    ones = shifted(1, width) - 1
+    each amps as a at i where both_bits(i, control) != 0 {
+        held = both_bits(shifted(i, -from), ones)
+        when held < n {
+            was = rest(held * back, n)
+            a = amps.(i - shifted(held, from) + shifted(was, from))
+        }
+    }
+}
+
+// the number k with by * k mod n = 1, found by trying: n is small here
+def inverse_mod(int by, int n) -> int {
+    found = 0
+    count k from 1 to n - 1 {
+        when found == 0 and rest(by * k, n) == 1 { found = k }
+    }
+    return found
+}
+
+def chance_of(int row) -> float { return amps.row.size2() }
+
+def chance_of_one(int q) -> float {
+    total = 0.0
+    count i below count(amps) {
+        when is_one(i, q) { total = total + amps.i.size2() }
+    }
+    return total
+}
+
+// all chances together: 1, as far as floats go
+def total() -> float {
+    total = 0.0
+    count i below count(amps) { total = total + amps.i.size2() }
+    return total
+}
+
+// Look at qubit q. It says 1 as often as chance_of_one(q), and then everything that said 0 is gone, and the rest grows back to a total of 1
+def measure(int q, int seed, int k) {
+    p = chance_of_one(q)
+    measured = 0
+    when luck(seed, k) < p { measured = 1 }
+    kept = p
+    when measured == 0 { kept = 1 - p }
+    grow = 1.0 / root(kept)
+    wanted = measured
+    each amps as a at i {
+        choose {
+            when as_int(is_one(i, q)) == wanted { a = a.scaled(grow) }
+            otherwise { a = complex(0, 0) }
+        }
+    }
+}
+
+// a row, as likely as its chance. The state stays
+def sample(int seed, int k) -> int {
+    u = luck(seed, k)
+    total = 0.0
+    found = -1
+    count i below count(amps) {
+        total = total + amps.i.size2()
+        when found < 0 and u < total { found = i }
+    }
+    when found < 0 { found = count(amps) - 1 }
+    return found
+}

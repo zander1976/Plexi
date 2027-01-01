@@ -1,0 +1,93 @@
+// Why a normal computer needs 2^n numbers for n qubits, and a quantum computer only n qubits
+
+use quantum
+use page
+
+def show() {
+    page.words("1. Why this is hard for a normal computer")
+    page.next()
+    page.line(60)
+    page.words("A qubit is 0 and 1 at once, each with a complex number: how much of it, and which way it turns.")
+    page.next()
+    page.words("Two qubits are 00, 01, 10 and 11 at once: 4 numbers. Every qubit more doubles them, because the new one")
+    page.next()
+    page.words("can be 0 or 1 next to every row there was. So n qubits are 2^n numbers, 8 bytes each (two floats):")
+    page.next()
+    page.next()
+    page.words("qubits")
+    page.to(14)
+    page.words("numbers")
+    page.to(40)
+    page.words("memory")
+    page.next()
+    show_row(1)
+    show_row(2)
+    show_row(10)
+    show_row(16)
+    show_row(20)
+    show_row(30)
+    show_row(40)
+    show_row(50)
+    page.whole(300, 6)
+    page.to(14)
+    page.words("about 10^90")
+    page.to(40)
+    page.words("more than there are atoms in the universe (10^80)")
+    page.next()
+    page.next()
+    page.words("A quantum computer with 50 qubits holds all of them, because it does not write them down: nature does.")
+    page.next()
+    page.words("Here each gate is one `each` over all the numbers. One Hadamard on 16 qubits, 65,536 numbers, took ")
+    quantum.begin(16)
+    began = page.microseconds()
+    quantum.h(7)
+    took = page.microseconds() - began
+    page.whole(took, 0)
+    page.words(" us.")
+    page.next()
+    page.words("The catch: when you look, you see one row, not 2^n numbers. A quantum program has to make the answer loud first.")
+    page.next()
+    page.next()
+}
+
+def show_row(int n) {
+    page.whole(n, 6)
+    page.to(14)
+    numbers = 1.0
+    count k below n { numbers = numbers * 2 }
+    choose {
+        when n < 31 { page.whole(shifted(1, n), 0) }
+        otherwise {
+            page.words("2^")
+            page.whole(n, 0)
+            page.words(", about ")
+            size = numbers
+            power = 0
+            repeat until size < 10 {
+                size = size / 10
+                power = power + 1
+            }
+            page.number(size, 1, 0)
+            page.words(" x 10^")
+            page.whole(power, 0)
+        }
+    }
+    page.to(40)
+    bytes = numbers * 8
+    unit = 0
+    repeat until bytes < 1024 or unit == 6 {
+        bytes = bytes / 1024
+        unit = unit + 1
+    }
+    page.number(bytes, 0, 0)
+    choose {
+        when unit == 0 { page.words(" bytes") }
+        when unit == 1 { page.words(" KB") }
+        when unit == 2 { page.words(" MB") }
+        when unit == 3 { page.words(" GB, a laptop") }
+        when unit == 4 { page.words(" TB, the biggest computers") }
+        when unit == 5 { page.words(" PB, no computer has that") }
+        otherwise { page.words(" EB") }
+    }
+    page.next()
+}

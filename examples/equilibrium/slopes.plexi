@@ -1,0 +1,87 @@
+// The same cells, the same weights and the same first numbers, as an ordinary net that answers in one go, forward, and learns by the compiler's slopes:
+// d mistake / d w1.is after think(). The compiler writes the way back.
+//
+// It is not quite the same net: here the answers do not talk back to the cells. To train the settling net itself by slopes, the way back would have to go
+// through all 30 rolls of settle(), and the compiler cannot go back through time yet (docs/LESSONS.md, examples/mend).
+
+memory {
+    x       = most by sees float
+    wanted  = most by answers float
+    h       = most by cells float
+    y       = most by answers float
+    gaps    = most float
+    w1      = cells * sees + cells weight          // one long row, not cells by sees + 1: see the end of this file
+    w2      = answers * cells + answers weight
+    mistake = float
+    steps   = int
+}
+
+def held(float s) -> float {
+    out = s
+    when out < 0 { out = 0.0 }
+    when out > 1 { out = 1.0 }
+    return out
+}
+
+def begin(int seed) {
+    each x as v at r, k { v = data.seen.r.k }
+    each wanted as v at r, o {
+        v = 0.0
+        when data.kind.r == o { v = 1.0 }
+    }
+    each w1 as me at i { is = (luck(i / (sees + 1) * 8 + rest(i, sees + 1), seed) - 0.5) * 2 }
+    each w2 as me at i {
+        o = i / (cells + 1)
+        j = rest(i, cells + 1)
+        is = (luck(o * 64 + j, seed + 1) - 0.5) * 2 / 4
+        when j == cells { is = 0.5 }        // the answers begin in the middle, not at 0, where a held answer has no slope
+    }
+    steps = 0
+}
+
+def think() {
+    each h as s at r, j {
+        at = j * (sees + 1)
+        total = w1.(at + sees).is
+        count k below sees { total = total + x.r.k * w1.(at + k).is }
+        s = held(total)
+    }
+    each y as s at r, o {
+        at = o * (cells + 1)
+        total = w2.(at + cells).is
+        count j below cells { total = total + h.r.j * w2.(at + j).is }
+        s = held(total)
+    }
+    each gaps as g at r {
+        sum_here = 0.0                      // a variable, not g itself: g = g + ... in an each sent too much blame back (2 times for each such line)
+        when r < data.learned {
+            count o below answers {
+                gap = y.r.o - wanted.r.o
+                sum_here = sum_here + gap * gap
+            }
+        }
+        g = sum_here
+    }
+    total = 0.0
+    in order gaps as g { total = total + g }
+    mistake = total / (2 * as_float(data.learned))
+}
+
+def learn(float rate) {
+    steps = steps + 1
+    w1.matters = d mistake / d w1.is after think()
+    w2.matters = d mistake / d w2.is after think()
+    each w1 as me { is = is - rate * matters }
+    each w2 as me { is = is - rate * matters }
+}
+
+def right(int from, int many) -> int {
+    n = 0
+    count r from from to from + many - 1 {
+        when (y.r.1 > y.r.0) == (data.kind.r == 1) { n = n + 1 }
+    }
+    return n
+}
+
+// Why w1 and w2 are one long row: as in settle.plexi. And the checker of the editor also says "'slopes.w1' is 16 by 3, so it needs 2 numbers" for
+// `d mistake / d w1.is after think()` of a table, which the compiler takes.

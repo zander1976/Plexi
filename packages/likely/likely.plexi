@@ -1,0 +1,168 @@
+// What are the unknowns most likely, after the data? Fisher (1912, 1922): write how likely the data is for unknowns x, as a log, and go to its top.
+// The slope of the log-likelihood is the score, and how sharp the top is, is the information: the sharper, the surer.
+//
+//     def loglik(many double x) -> double { ... }         the log of how likely all the data is, if the unknowns were x. The many must be called x
+//
+//     likely.most(loglik, start)          Newton from start: score, information, a step, up to 16 unknowns
+//     likely.best.j, likely.unsure.j      unknown j, give or take (the standard error, from the information)
+//     likely.top                          the log-likelihood at best
+//     likely.rounds, likely.is_sure       steps, and if it stopped because it was there
+//     likely.information                  minus the second slopes at best, unknown j and k at j * n + k. Others say: observed Fisher information
+//     likely.covariance                   the information turned around: how the unknowns are unsure together
+//
+//     likely.hold(j)                      unknown j stays where start has it, for the next most(). That is the smaller model of a test
+//     likely.chance_of(bigger, smaller, fewer)    the likelihood-ratio test: if the smaller model is true, how often is 2 (bigger - smaller) this big
+//                                                 or bigger? fewer is how many unknowns it holds. Wilks (1938): a chi-square with that many
+//
+// How:
+// - The score d loglik(x) / d x.j is the compiler's slope, exact.
+// - The second slopes: the language gives d2 only by named inputs (`d2 f(a, b) / d a d b`), and a slope by one of many goes alone. So here the
+//   information is the slope of the compiler's score, by a small step h to both sides: (score(x + h) - score(x - h)) / 2h. With h near 1e-5 of x
+//   that is good to about 10 digits, which is more than a standard error needs. The example also does it with d2 by name, where there are two.
+// - Newton steps: information times step = score. If the log-likelihood does not go up, the step is halved, until it does (Fisher's scoring
+//   would use the expected information; near the top they are the same, and for Poisson counts and logistic regression they are the same everywhere).
+
+use linear
+use stats
+
+constant most_unknowns = 16
+
+memory {
+    best     = 16 double
+    unsure   = 16 double
+    score    = 16 double
+    information = 256 double
+    covariance = 256 double
+    top      = double
+    rounds   = int
+    is_sure  = bool
+    unknowns = int
+
+    held     = 16 int                       // 1: stays where start has it
+    free_of  = 16 int                       // the free ones, in order
+    frees    = int
+    tried    = 16 double
+    moved    = 16 double
+    small    = 256 double                   // the information of the free ones only
+    small_score = 16 double
+}
+
+def hold(int j) {
+    when j < 0 or j >= most_unknowns { stop "likely.hold needs an unknown from 0 to 15" }
+    held.j = 1
+}
+
+// The compiler's slope of the log-likelihood at xs, by unknown j
+def score_at(def loglik, many double xs, int j) -> double { return d loglik(xs) / d x.j }
+
+def step_for(double x) -> double { return 0.00001 * (1.0 + double_size(x)) }
+
+def double_size(double x) -> double {
+    out = x
+    when x < 0 { out = 0.0 - x }
+    return out
+}
+
+// The score and the information at best, into score and information
+def observe(def loglik) {
+    n = unknowns
+    each score as s at j {
+        s = as_double(0)
+        when j < n { s = score_at(loglik, best, j) }
+    }
+    count k below n {
+        h = step_for(best.k)
+        each tried as t at i { t = best.i }
+        tried.k = best.k + h
+        each moved as t at i { t = best.i }
+        moved.k = best.k - h
+        count j below n { information.(j * n + k) = 0.0 - (score_at(loglik, tried, j) - score_at(loglik, moved, j)) / (2.0 * h) }
+    }
+    count j below n {                       // the same turned around, as it is in truth
+        count k below j {
+            middle = (information.(j * n + k) + information.(k * n + j)) / 2.0
+            information.(j * n + k) = middle
+            information.(k * n + j) = middle
+        }
+    }
+    count a below frees {
+        small_score.a = score.(free_of.a)
+        count b below frees { small.(a * frees + b) = information.(free_of.a * n + free_of.b) }
+    }
+}
+
+def most(def loglik, many double start) {
+    n = count(start)
+    when n < 1 or n > most_unknowns { stop "likely.most finds 1 to 16 unknowns" }
+    unknowns = n
+    each best as v at j {
+        v = as_double(0)
+        when j < n { v = start.j }
+    }
+    frees = 0
+    count j below n {
+        when held.j == 0 {
+            free_of.frees = j
+            frees = frees + 1
+        }
+    }
+    now = loglik(best)
+    rounds = 0
+    is_sure = frees == 0
+    repeat until is_sure or rounds >= 100 {
+        rounds = rounds + 1
+        observe(loglik)
+        linear.lu(small, frees)
+        when not linear.is_one { stop "the information cannot be turned around: two unknowns do the same, or one does nothing" }
+        linear.solve(small_score)
+        // A step to the top of the bowl that fits here. If the top is not higher, half the step, and again
+        how_far = as_double(1)
+        there = now
+        is_better = false
+        tries = 0
+        repeat until is_better or tries >= 60 {
+            each tried as t at i { t = best.i }
+            count a below frees { tried.(free_of.a) = best.(free_of.a) + how_far * linear.answer.a }
+            there = loglik(tried)
+            choose {
+                when there >= now { is_better = true }
+                otherwise {
+                    how_far = how_far / 2.0
+                    tries = tries + 1
+                }
+            }
+        }
+        when not is_better { stop "likely.most cannot go up from here: start closer to the top" }
+        far = as_double(0)
+        size = as_double(0)
+        count a below frees {
+            j = free_of.a
+            far = far + (tried.j - best.j) * (tried.j - best.j)
+            size = size + best.j * best.j
+        }
+        is_sure = far <= 0.0000000000000000000001 * (size + 0.000000000001) or there - now <= 0.00000000000001 * (double_size(now) + 1.0)
+        each best as v at i { v = tried.i }
+        now = there
+    }
+    top = now
+    observe(loglik)
+    linear.lu(small, frees)
+    when not linear.is_one { stop "the information at the top cannot be turned around" }
+    linear.invert()
+    each covariance as v { v = as_double(0) }
+    count a below frees {
+        count b below frees { covariance.(free_of.a * n + free_of.b) = linear.inverse.(a * frees + b) }
+    }
+    each unsure as v at j {
+        v = as_double(0)
+        when j < n and covariance.(j * n + j) > 0 { v = root(covariance.(j * n + j)) }
+    }
+    each held as h { h = 0 }                // for the next one everything is free again
+}
+
+// Wilks: twice the gain in log-likelihood of the bigger model, against a chi-square with as many as it holds fewer
+def chance_of(double bigger, double smaller, int fewer) -> double {
+    gain = 2.0 * (bigger - smaller)
+    when gain < 0 { gain = as_double(0) }
+    return as_double(stats.chance_squares(as_float(gain), as_float(fewer)))
+}

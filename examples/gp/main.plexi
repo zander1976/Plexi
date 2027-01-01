@@ -1,0 +1,18 @@
+// A curve from how alike places are, and how unsure it is: Gaussian processes (Rasmussen and Williams, 2006, chapter 2), with packages/gp.
+//
+//     ./plexi run examples/gp
+//
+// made_up.plexi    a known curve with noise and a gap: length, size and noise learned from the evidence, with the compiler's slopes (made_up.svg)
+// co2.plexi        Mauna Loa, 1959 to 2025: learn to 2015, say the ten years after, and then 2026 to 2030 (co2.svg)
+// search.plexi     the lowest of Forrester's function in 13 looks, by expected improvement (Bayesian optimization)
+//
+// The made-up data has luck from a seed, so the numbers are the same every time.
+
+use page
+
+def start() {
+    made_up.show()
+    co2.show()
+    search.show()
+    page.show()
+}

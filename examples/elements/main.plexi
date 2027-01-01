@@ -1,0 +1,510 @@
+// Finite elements, as an engineer learns them: cut the thing into small pieces, write down how stiff each piece is, add the pieces together where they
+// touch, hold what is held, push what is pushed, and solve K u = f. Three of them, each against the answer from the book:
+//
+//     ./plexi run examples/elements
+//
+// 1. Heat in a rod. A steel rod of 1 m, both ends in water at 20 °C, and a current that makes heat inside, most in the middle: q(x) = q0 sin(pi x / L).
+//    -k T'' = q. Linear elements: on each piece T is a straight line. The mean square error falls as h^2, the error in the slope (the heat flow) as h.
+// 2. A cantilever beam. 2 m of steel, 50 by 100 mm, clamped at one end, 10 kN on the tip, and then 5 kN/m along it. Euler and Bernoulli: EI w'''' = q.
+//    Hermite elements: on each piece w is a cubic, with the deflection and the slope at both ends. For a load on the tip the beam really is a cubic, so
+//    PL^3 / 3EI comes out to the last digits with one element. Under a load along it the nodes are still exact, and between them the error falls as h^4.
+// 3. A plate with a hole, pulled at both ends (plane stress, triangles with a constant strain). A quarter of it is enough: the other three are mirrors.
+//    At the top of the hole the stress is about 3 times the pull (Kirsch, 1898), because the pull has to go around it. That is why a hole in a wing
+//    cracks first.
+//
+// Every element works out its own stiffness at once (`each` over elements, on all cores), and then they are added into the band in the order of the
+// elements, one after the other, so the answer has the same bits on one core and on all of them. band.plexi keeps only the band around the slope.
+
+use calculus
+use maths
+use page
+
+constant most_rod   = 512
+constant most_beam  = 64
+constant most_nodes = 3200
+constant most_tri   = 6144
+
+memory {
+    rod_n      = int
+    rod_h      = double                         // m
+    rod_local  = most_rod by 6 double           // of each element: K as 4 numbers, then its 2 loads
+    rod_errors = most_rod by 2 double           // of each element: the square error over it, and that of the slope
+
+    beam_n     = int
+    beam_h     = double
+    beam_local = most_beam by 20 double         // K as 16 numbers, then the 4 loads of q along it
+
+    turns      = int                            // of the plate: pieces around the hole
+    layers     = int                            // and from the hole out
+    nodes      = int
+    elements   = int
+    spots      = most_nodes by 2 double         // x and y of each node, m
+    corners    = most_tri by 3 int              // the 3 nodes of each triangle, the other way round from the clock
+    plate_local = most_tri by 36 double         // K of each triangle, 6 by 6: x and y at each corner
+    stresses   = most_tri by 3 double           // sigma xx, sigma yy and tau xy in each triangle, Pa
+}
+
+def pi() -> double { return as_double(3.141592653589793) }
+def order(double before, double now) -> double { return maths.log(before / now) / maths.log(as_double(2)) }
+def size_of(double x) -> double {
+    out = x
+    when x < 0 { out = 0.0 - x }
+    return out
+}
+
+// 1. The rod
+
+def rod_long() -> double { return as_double(1) }                           // m
+def conduct() -> double { return as_double(50) }                           // W/(m K), steel
+def made() -> double { return as_double(10000) }                           // W/m3 in the middle
+def ends() -> double { return as_double(20) }                              // °C
+def heat_made(double x) -> double { return made() * maths.sin(pi() * x / rod_long()) }
+def rod_exact(double x) -> double { return ends() + made() * rod_long() * rod_long() / (conduct() * pi() * pi()) * maths.sin(pi() * x / rod_long()) }
+def rod_exact_slope(double x) -> double { return made() * rod_long() / (conduct() * pi()) * maths.cos(pi() * x / rod_long()) }
+
+// Number m of element e: its stiffness k/h [1 -1; -1 1], and the heat made in it, shared by its two ends, from Gauss's 8 points.
+// On the nodes linear elements in 1-D are exact only when these loads are: with 4 points the loads are off by h^8, and with 4 elements the nodes
+// are off by 1e-8 K. With 8 points it is h^16, below rounding
+def rod_entry(int e, int m) -> double {
+    h = rod_h
+    out = as_double(0)
+    choose {
+        when m == 0 or m == 3 { out = conduct() / h }
+        when m < 4 { out = 0.0 - conduct() / h }
+        otherwise {
+            count g below 8 {
+                t = calculus.nodes.g
+                x = (as_double(e) + 0.5 + 0.5 * t) * h
+                shape = (1.0 - t) / 2.0
+                when m == 5 { shape = (1.0 + t) / 2.0 }
+                out = out + calculus.weights.g * heat_made(x) * shape * h / 2.0
+            }
+        }
+    }
+    return out
+}
+
+// Over element e, the square of how far the straight lines are from the real temperature (c = 0), or the real slope (c = 1)
+def rod_error(int e, int c) -> double {
+    h = rod_h
+    left = band.answer.e
+    right = band.answer.(e + 1)
+    out = as_double(0)
+    count g below 8 {
+        t = calculus.nodes.g
+        x = (as_double(e) + 0.5 + 0.5 * t) * h
+        off = left * (1.0 - t) / 2.0 + right * (1.0 + t) / 2.0 - rod_exact(x)
+        when c == 1 { off = (right - left) / h - rod_exact_slope(x) }
+        out = out + calculus.weights.g * off * off * h / 2.0
+    }
+    return out
+}
+
+def rod(int n) {
+    rod_n = n
+    rod_h = rod_long() / as_double(n)
+    each rod_local as x at e, m where e < n { x = rod_entry(e, m) }
+    band.begin(n + 1, 1)
+    count e below n {
+        band.put(e, e, rod_local.e.0)
+        band.put(e, e + 1, rod_local.e.1)
+        band.put(e + 1, e + 1, rod_local.e.3)
+        band.push(e, rod_local.e.4)
+        band.push(e + 1, rod_local.e.5)
+    }
+    band.fix(0, ends())
+    band.fix(n, ends())
+    band.solve()
+    each rod_errors as x at e, c where e < n { x = rod_error(e, c) }
+}
+
+def rod_nodes_off() -> double {
+    out = as_double(0)
+    count i below rod_n + 1 {
+        off = size_of(band.answer.i - rod_exact(as_double(i) * rod_h))
+        when off > out { out = off }
+    }
+    return out
+}
+def rod_off(int c) -> double {
+    total = as_double(0)
+    count e below rod_n { total = total + rod_errors.e.c }
+    return root(total / rod_long())
+}
+
+def heat() {
+    page.words("1. Heat in a rod: 1 m of steel, 20 °C at both ends, q = 10 kW/m3 sin(pi x / L). In the middle it gets ")
+    page.precise(rod_exact(0.5) - ends(), 2, 0)
+    page.words(" °C warmer")
+    page.next()
+    page.words("    elements     h, mm     worst at a node, K     mean off, K   order     slope off, K/m   order")
+    page.next()
+    before = as_double(0)
+    before_slope = as_double(0)
+    n = 4
+    count round below 8 {
+        rod(n)
+        off = rod_off(0)
+        slope_off = rod_off(1)
+        page.words("rod")
+        page.whole(n, 12)
+        page.precise(rod_h * 1000.0, 3, 22)
+        page.precise(rod_nodes_off(), 12, 45)
+        page.precise(off, 9, 60)
+        when round > 0 { page.precise(order(before, off), 2, 68) }
+        page.precise(slope_off, 7, 85)
+        when round > 0 { page.precise(order(before_slope, slope_off), 2, 93) }
+        page.next()
+        before = off
+        before_slope = slope_off
+        n = n * 2
+    }
+    page.words("    On the nodes linear elements in 1-D are exact when the loads are: with Gauss's 8 points only rounding is left. Between them the lines are off by h^2.")
+    page.next()
+    page.next()
+}
+
+// 2. The beam
+
+def beam_long() -> double { return as_double(2) }                          // m
+def young() -> double { return as_double(210) * 1000000000.0 }                      // Pa, steel
+def bend() -> double { return young() * 0.05 * 0.1 * 0.1 * 0.1 / 12.0 }    // EI, N m2: b h^3 / 12 of 50 by 100 mm
+def tip_load() -> double { return as_double(10000) }                       // N
+def along() -> double { return as_double(5000) }                           // N/m
+def beam_exact(double x) -> double {                                       // under q along it, m
+    l = beam_long()
+    return along() * x * x * (6.0 * l * l - 4.0 * l * x + x * x) / (24.0 * bend())
+}
+
+// K of a Hermite element, EI / h^3 times this: the same turned around, so the smaller of a and b first
+def hermite(int a, int b, double h) -> double {
+    lo = band.lowest(a, b)
+    hi = band.highest(a, b)
+    out = as_double(12)
+    choose {
+        when lo == 0 and hi == 0 { out = as_double(12) }
+        when lo == 0 and hi == 1 { out = 6.0 * h }
+        when lo == 0 and hi == 2 { out = as_double(-12) }
+        when lo == 0 and hi == 3 { out = 6.0 * h }
+        when lo == 1 and hi == 1 { out = 4.0 * h * h }
+        when lo == 1 and hi == 2 { out = -6.0 * h }
+        when lo == 1 and hi == 3 { out = 2.0 * h * h }
+        when lo == 2 and hi == 2 { out = as_double(12) }
+        when lo == 2 and hi == 3 { out = -6.0 * h }
+        otherwise { out = 4.0 * h * h }
+    }
+    return out
+}
+def beam_entry(int e, int m) -> double {
+    h = beam_h
+    out = as_double(0)
+    choose {
+        when m < 16 { out = bend() / (h * h * h) * hermite(m / 4, rest(m, 4), h) }
+        when m == 16 or m == 18 { out = along() * h / 2.0 }
+        when m == 17 { out = along() * h * h / 12.0 }
+        otherwise { out = 0.0 - along() * h * h / 12.0 }
+    }
+    return out
+}
+
+// Deflection w and slope at each node: unknowns 2i and 2i + 1. Clamped at x = 0: both 0
+def beam(int n, bool is_on_tip) {
+    beam_n = n
+    beam_h = beam_long() / as_double(n)
+    each beam_local as x at e, m where e < n { x = beam_entry(e, m) }
+    band.begin(2 * n + 2, 3)
+    count e below n {
+        count a below 4 {
+            count b below 4 { band.put(2 * e + a, 2 * e + b, beam_local.e.(a * 4 + b)) }
+            when not is_on_tip { band.push(2 * e + a, beam_local.e.(16 + a)) }
+        }
+    }
+    when is_on_tip { band.push(2 * n, tip_load()) }
+    band.fix(0, as_double(0))
+    band.fix(1, as_double(0))
+    band.solve()
+}
+
+// The cubic of element e at 0 <= s <= 1 along it, from the ends' deflections and slopes
+def beam_at(int e, double s) -> double {
+    h = beam_h
+    w0 = band.answer.(2 * e)
+    t0 = band.answer.(2 * e + 1)
+    w1 = band.answer.(2 * e + 2)
+    t1 = band.answer.(2 * e + 3)
+    return w0 * (1.0 - 3.0 * s * s + 2.0 * s * s * s) + t0 * h * (s - 2.0 * s * s + s * s * s) + w1 * (3.0 * s * s - 2.0 * s * s * s) + t1 * h * (s * s * s - s * s)
+}
+def beam_between_off() -> double {
+    out = as_double(0)
+    count e below beam_n {
+        count k from 1 to 3 {
+            s = as_double(k) / 4.0
+            off = size_of(beam_at(e, s) - beam_exact((as_double(e) + s) * beam_h))
+            when off > out { out = off }
+        }
+    }
+    return out
+}
+
+def cantilever() {
+    l = beam_long()
+    by_book = tip_load() * l * l * l / (3.0 * bend())
+    along_book = along() * l * l * l * l / (8.0 * bend())
+    page.words("2. A cantilever: 2 m of steel, 50 by 100 mm, clamped. 10 kN on the tip: PL^3/3EI = ")
+    page.precise(by_book * 1000.0, 6, 0)
+    page.words(" mm. 5 kN/m along it: qL^4/8EI = ")
+    page.precise(along_book * 1000.0, 6, 0)
+    page.words(" mm")
+    page.next()
+    page.words("    elements    tip under P, mm        off, mm      tip under q, mm        off, mm    worst between nodes, mm   order")
+    page.next()
+    n = 1
+    before = as_double(0)
+    count round below 5 {
+        beam(n, true)
+        tip = band.answer.(2 * n)
+        beam(n, false)
+        tip_along = band.answer.(2 * n)
+        between = beam_between_off()
+        page.words("beam")
+        page.whole(n, 12)
+        page.precise(tip * 1000.0, 9, 31)
+        page.precise((tip - by_book) * 1000.0, 12, 48)
+        page.precise(tip_along * 1000.0, 9, 69)
+        page.precise((tip_along - along_book) * 1000.0, 12, 86)
+        page.precise(between * 1000.0, 12, 112)
+        when round > 0 { page.precise(order(before, between), 2, 120) }
+        page.next()
+        before = between
+        n = n * 2
+    }
+    page.words("    A cubic is what a beam with a load on its tip really is, so one element is exact. Under q the nodes stay exact, and between them the cubic is off by h^4.")
+    page.next()
+    page.next()
+}
+
+// 3. The plate with a hole
+
+def hole() -> double { return as_double(0.01) }                           // m, the radius
+def side() -> double { return as_double(0.1) }                            // m, half the plate: it is 200 by 200 mm
+def thick() -> double { return as_double(0.01) }                          // m
+def pull() -> double { return as_double(100) * 1000000.0 }                         // Pa: 100 MPa at both ends
+def poisson() -> double { return as_double(0.3) }
+
+// Node n is layer j out from the hole and k around it, from the x axis (k = 0) to the y axis (k = turns). It lies on the line from the hole to the
+// edge of the quarter, closer to the hole, where the stress changes fast
+def node_place(int n, int c) -> double {
+    j = n / (turns + 1)
+    k = rest(n, turns + 1)
+    angle = pi() / 2.0 * as_double(k) / as_double(turns)
+    half = turns / 2
+    far_x = side()
+    far_y = side() * as_double(k) / as_double(half)
+    when k > half {
+        far_x = side() * as_double(turns - k) / as_double(half)
+        far_y = side()
+    }
+    s = as_double(j) / as_double(layers)
+    s = s * s
+    out = hole() * maths.cos(angle) + s * (far_x - hole() * maths.cos(angle))
+    when c == 1 { out = hole() * maths.sin(angle) + s * (far_y - hole() * maths.sin(angle)) }
+    return out
+}
+
+// Each piece between two layers and two turns is two triangles
+def corner_of(int e, int c) -> int {
+    q = e / 2
+    j = q / turns
+    k = rest(q, turns)
+    first = j * (turns + 1) + k
+    out = first
+    choose {
+        when rest(e, 2) == 0 and c == 1 { out = first + turns + 1 }
+        when rest(e, 2) == 0 and c == 2 { out = first + turns + 2 }
+        when c == 1 { out = first + turns + 2 }
+        when c == 2 { out = first + 1 }
+    }
+    return out
+}
+
+def x_of(int e, int c) -> double { return spots.(corners.e.c).0 }
+def y_of(int e, int c) -> double { return spots.(corners.e.c).1 }
+def twice_area(int e) -> double { return (x_of(e, 1) - x_of(e, 0)) * (y_of(e, 2) - y_of(e, 0)) - (x_of(e, 2) - x_of(e, 0)) * (y_of(e, 1) - y_of(e, 0)) }
+
+// B: strain r (xx, yy, xy) from unknown p (x and y of each corner). It is the same all over the triangle
+def strain_of(int e, int r, int p) -> double {
+    a = p / 2
+    one = rest(a + 1, 3)
+    two = rest(a + 2, 3)
+    b = y_of(e, one) - y_of(e, two)
+    c = x_of(e, two) - x_of(e, one)
+    out = as_double(0)
+    choose {
+        when r == 0 and rest(p, 2) == 0 { out = b }
+        when r == 1 and rest(p, 2) == 1 { out = c }
+        when r == 2 and rest(p, 2) == 0 { out = c }
+        when r == 2 { out = b }
+    }
+    return out / twice_area(e)
+}
+
+// D: stress from strain, in plane stress
+def stiff(int r, int s) -> double {
+    nu = poisson()
+    out = as_double(0)
+    choose {
+        when r == 2 and s == 2 { out = (1.0 - nu) / 2.0 }
+        when r == 2 or s == 2 { out = as_double(0) }
+        when r == s { out = as_double(1) }
+        otherwise { out = nu }
+    }
+    return out * young() / (1.0 - nu * nu)
+}
+
+// K = t A B' D B
+def plate_entry(int e, int m) -> double {
+    p = m / 6
+    q = rest(m, 6)
+    total = as_double(0)
+    count r below 3 {
+        count s below 3 { total = total + strain_of(e, r, p) * stiff(r, s) * strain_of(e, s, q) }
+    }
+    return total * thick() * size_of(twice_area(e)) / 2.0
+}
+
+def unknown_of(int e, int p) -> int { return 2 * corners.e.(p / 2) + rest(p, 2) }
+
+def stress_of(int e, int r) -> double {
+    total = as_double(0)
+    count s below 3 {
+        strain = as_double(0)
+        count p below 6 { strain = strain + strain_of(e, s, p) * band.answer.(unknown_of(e, p)) }
+        total = total + stiff(r, s) * strain
+    }
+    return total
+}
+
+def plate(int around, int out) {
+    turns = around
+    layers = out
+    nodes = (turns + 1) * (layers + 1)
+    elements = 2 * turns * layers
+    each spots as x at n, c where n < nodes { x = node_place(n, c) }
+    each corners as x at e, c where e < elements { x = corner_of(e, c) }
+    each plate_local as x at e, m where e < elements { x = plate_entry(e, m) }
+    band.begin(2 * nodes, 2 * turns + 5)
+    count e below elements {
+        count p below 6 {
+            count q below 6 { band.put(unknown_of(e, p), unknown_of(e, q), plate_local.e.(p * 6 + q)) }
+        }
+    }
+    half = turns / 2
+    count k below half {                                                    // the pull on the edge x = side, shared by the nodes of each piece of it
+        here = layers * (turns + 1) + k
+        share = pull() * thick() * (spots.(here + 1).1 - spots.here.1) / 2.0
+        band.push(2 * here, share)
+        band.push(2 * here + 2, share)
+    }
+    count j below layers + 1 {
+        band.fix(2 * (j * (turns + 1)) + 1, as_double(0))                  // on the x axis it cannot go up or down: the mirror below
+        band.fix(2 * (j * (turns + 1) + turns), as_double(0))             // on the y axis not sideways: the mirror left
+    }
+    band.solve()
+    each stresses as x at e, r where e < elements { x = stress_of(e, r) }
+}
+
+// The two triangles of layer j in the last turn, next to the y axis: the mean stress xx, and where their middle is
+def piece_stress(int j) -> double {
+    e = 2 * (j * turns + turns - 1)
+    a0 = size_of(twice_area(e))
+    a1 = size_of(twice_area(e + 1))
+    return (stresses.e.0 * a0 + stresses.(e + 1).0 * a1) / (a0 + a1)
+}
+def piece_middle(int j, int c) -> double {
+    e = 2 * (j * turns + turns - 1)
+    a0 = size_of(twice_area(e))
+    a1 = size_of(twice_area(e + 1))
+    m0 = (spots.(corners.e.0).(c) + spots.(corners.e.1).(c) + spots.(corners.e.2).(c)) / 3.0
+    f = e + 1
+    m1 = (spots.(corners.f.0).(c) + spots.(corners.f.1).(c) + spots.(corners.f.2).(c)) / 3.0
+    return (m0 * a0 + m1 * a1) / (a0 + a1)
+}
+def piece_radius(int j) -> double {
+    x = piece_middle(j, 0)
+    y = piece_middle(j, 1)
+    return root(x * x + y * y)
+}
+
+// Kirsch: sigma xx at (x, y) around a hole in a plate that never ends, by the pull
+def kirsch(double x, double y) -> double {
+    r2 = x * x + y * y
+    q = hole() * hole() / r2
+    angle = maths.atan2(y, x)
+    c2 = maths.cos(2.0 * angle)
+    s2 = maths.sin(2.0 * angle)
+    rr = 0.5 * (1.0 - q) + 0.5 * (1.0 - 4.0 * q + 3.0 * q * q) * c2
+    tt = 0.5 * (1.0 + q) - 0.5 * (1.0 + 3.0 * q * q) * c2
+    rt = 0.0 - 0.5 * (1.0 + 2.0 * q - 3.0 * q * q) * s2
+    c = x * x / r2
+    s = y * y / r2
+    return rr * c + tt * s - 2.0 * rt * x * y / r2
+}
+
+def concentration() -> double {
+    s0 = piece_stress(0)
+    s1 = piece_stress(1)
+    r0 = piece_radius(0)
+    r1 = piece_radius(1)
+    return (s0 + (s0 - s1) * (r0 - hole()) / (r1 - r0)) / pull()
+}
+
+def with_hole() {
+    page.words("3. A plate of 200 by 200 by 10 mm with a hole of 20 mm, pulled with 100 MPa. A quarter, in triangles. Kirsch: 3 in a plate that never ends,")
+    page.next()
+    page.words("   about 3.02 when the hole is a tenth of the width (Howland)")
+    page.next()
+    page.words("    around   out   triangles   unknowns   at the hole, by the pull   in the triangles there   held")
+    page.next()
+    around = 8
+    count round below 4 {
+        plate(around, around * 3 / 4)
+        page.words("plate")
+        page.whole(turns, 10)
+        page.whole(layers, 16)
+        page.whole(elements, 28)
+        page.whole(2 * nodes, 39)
+        page.precise(concentration(), 4, 62)
+        page.precise(piece_stress(0) / pull(), 4, 87)
+        when band.is_held { page.words("    yes") }
+        when not band.is_held { page.words("    no") }
+        page.next()
+        around = around * 2
+    }
+    page.words("    Up the y axis, from the hole out (the finest of them): the elements against Kirsch, by the pull")
+    page.next()
+    page.words("       r / a    elements    Kirsch")
+    page.next()
+    j = 0
+    repeat until j >= layers {
+        x = piece_middle(j, 0)
+        y = piece_middle(j, 1)
+        page.words("along")
+        page.precise(piece_radius(j) / hole(), 3, 12)
+        page.precise(piece_stress(j) / pull(), 4, 24)
+        page.precise(kirsch(x, y), 4, 34)
+        page.next()
+        j = j * 2 + 1
+    }
+    page.words("    The plate ends, so far from the hole it is a little more than Kirsch, who had a plate without end. At the hole they meet at 3.")
+    page.next()
+}
+
+def start() {
+    calculus.gauss(8)
+    heat()
+    page.show()
+    cantilever()
+    page.show()
+    with_hole()
+    page.show()
+}

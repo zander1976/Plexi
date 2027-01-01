@@ -1,0 +1,131 @@
+// The travelling salesman: 200 cities from a seed, one round trip that is as short as it can be. A jump turns a piece of the trip
+// around (2-opt, Croes 1958): only 4 roads change, so the change in length is 4 distances. Many chains at once: chain c holds its trip in
+// order.c.k, the city at place k. One step is two `each`es: every chain picks a jump and says yes or no, then every place of every trip
+// takes its new city, all at once.
+
+use energy
+use chance
+
+constant cities = 200
+constant most   = 64                        // chains
+
+layout trip {
+    float length
+    float heat
+    int start_at                                // the piece start_at .. end_at is turned around
+    int end_at
+    bool is_taken
+    int other                               // after a trade: the chain whose trip it takes
+    bool is_traded
+}
+
+memory {
+    xs     = cities float
+    ys     = cities float
+    far    = cities by cities float         // the distance between two cities, worked out once
+    order  = most by cities int
+    chains = most trip
+    best   = float
+}
+
+def distance(int a, int b) -> float = far.a.b
+
+def length_of(int c) -> float {
+    total = 0.0
+    count k below cities { total = total + far.(order.c.k).(order.c.(rest(k + 1, cities))) }
+    return total
+}
+
+def begin(int seed, int used) {
+    each xs as x at i { x = luck(chance.stream(seed, i), 0) }
+    each ys as y at i { y = luck(chance.stream(seed, i), 1) }
+    each far as d at a, b { d = root((xs.a - xs.b) * (xs.a - xs.b) + (ys.a - ys.b) * (ys.a - ys.b)) }
+    each order as city at c, k { city = k }
+    each chains as w at c where c < used {
+        length = length_of(c)
+        is_taken = false
+        is_traded = false
+    }
+}
+
+// Chain c picks a piece to turn around, and keeps it or not at its heat
+def jump(int seed, int used, int step) {
+    each chains as w at c where c < used {
+        who = chance.stream(seed + 104729, c)
+        a = 1 + chance.pick(who, 2 * step, cities - 1)
+        b = 1 + chance.pick(who, 2 * step + 1, cities - 1)
+        first = a
+        last = b
+        when a > b {
+            first = b
+            last = a
+        }
+        start_at = first
+        end_at = last
+        left = order.c.(first - 1)
+        head = order.c.first
+        tail = order.c.last
+        right = order.c.(rest(last + 1, cities))
+        change = distance(left, tail) + distance(head, right) - distance(left, head) - distance(tail, right)
+        is_taken = energy.takes(change, heat, seed, c, step)
+        when is_taken { length = length + change }
+    }
+    each order as city at c, k where c < used {
+        w = chains.c
+        when w.is_taken and k >= w.start_at and k <= w.end_at { city = order.c.(w.start_at + w.end_at - k) }
+    }
+}
+
+// Simulated annealing: every chain cools from hot to cold, on its own
+def cool(int seed, int used, int steps, float hot, float cold) {
+    begin(seed, used)
+    count s below steps {
+        heat_now = energy.cooled(s, steps, hot, cold)
+        each chains as w at c where c < used { heat = heat_now }
+        jump(seed, used, s)
+    }
+    settle(used)
+}
+
+// Parallel tempering: chain c stays at its own heat, and every `every` steps neighbours on the ladder may trade trips
+def temper(int seed, int used, int steps, int every, float hot, float cold) {
+    begin(seed, used)
+    each chains as w at c where c < used { heat = energy.rung(c, used, hot, cold) }
+    count s below steps {
+        jump(seed, used, s)
+        when rest(s + 1, every) == 0 { trade(seed, used, s / every, hot, cold) }
+    }
+    settle(used)
+}
+
+def trade(int seed, int used, int round, float hot, float cold) {
+    each chains as w at c where c < used {
+        p = energy.partner(c, used, round)
+        low = c
+        when p < c { low = p }
+        is_traded = p != c and energy.trades(chains.low.length, chains.(low + 1).length, low, used, hot, cold, seed, round)
+        other = p
+        when is_traded { length = chains.p.length }
+    }
+    each order as city at c, k where c < used {
+        when chains.c.is_traded { city = order.(chains.c.other).k }
+    }
+}
+
+// The length again from the cities, not from the changes added up, and the shortest of all chains
+def settle(int used) {
+    each chains as w at c where c < used { length = length_of(c) }
+    best = chains.0.length
+    count c below used { when chains.c.length < best { best = chains.c.length } }
+}
+
+// Every city once in the trip of chain c
+def is_whole(int c) -> bool {
+    total = 0
+    squares = 0
+    count k below cities {
+        total = total + order.c.k
+        squares = squares + order.c.k * order.c.k
+    }
+    return total == cities * (cities - 1) / 2 and squares == (cities - 1) * cities * (2 * cities - 1) / 6
+}

@@ -1,0 +1,117 @@
+// A stiffness table that is nonzero only near its slope, and the same turned around, as every table of finite elements is. So only the slope and
+// what is right of it is kept: near.i.d is K(i, i + d). A rod of 512 elements is 513 lines of 2 numbers, not 513 by 513.
+//
+//     band.begin(n, w)              n unknowns, and no number farther than w from the slope
+//     band.put(i, j, v)             K(i, j) gets v more (the half left of the slope is left out: it is the same)
+//     band.push(i, v)               the load on unknown i gets v more
+//     band.fix(i, value)            unknown i is held at value: a wall, a clamp, an end in ice water. After all add and push
+//     band.solve()                  K x = f, into band.answer
+//
+// How: Cholesky, K = U'U, line by line, and only inside the band (others say: a banded or skyline solver). That is n w^2 steps instead of n^3, and
+// nothing outside the band is ever made, because Cholesky of a band stays in the band. K must be a sum of squares: it is, when the structure is held
+// so that it cannot move as a whole. If it can, a number on the slope becomes 0 or less, and solve says so.
+
+constant most = 8192                        // unknowns
+constant most_wide = 160                    // how far from the slope
+
+memory {
+    size   = int
+    wide   = int
+    near   = most by most_wide double
+    load   = most double
+    answer = most double
+    is_held = bool                          // after solve: false when it could move as a whole
+}
+
+def lowest(int a, int b) -> int {
+    out = a
+    when b < a { out = b }
+    return out
+}
+def highest(int a, int b) -> int {
+    out = a
+    when b > a { out = b }
+    return out
+}
+
+def begin(int n, int w) {
+    when n < 1 or n > most or w < 0 or w >= most_wide { stop "band.begin takes up to 8192 unknowns and up to 159 from the slope" }
+    size = n
+    wide = w
+    each near as x { x = as_double(0) }
+    each load as x { x = as_double(0) }
+    each answer as x { x = as_double(0) }
+}
+
+def put(int i, int j, double v) {
+    when j >= i {
+        when j - i > wide { stop "band.put: farther from the slope than band.begin said" }
+        d = j - i
+        near.i.d = near.i.d + v
+    }
+}
+
+def push(int i, double v) { load.i = load.i + v }
+
+// Line and column i go, and what they would have pushed on the others goes to the load
+def fix(int i, double value) {
+    count j from highest(0, i - wide) to i - 1 {
+        d = i - j
+        load.j = load.j - near.j.d * value
+        near.j.d = as_double(0)
+    }
+    count d from 1 to lowest(wide, size - 1 - i) {
+        k = i + d
+        load.k = load.k - near.i.d * value
+        near.i.d = as_double(0)
+    }
+    near.i.0 = as_double(1)
+    load.i = value
+}
+
+// U'U = K in place, then U'y = f and U x = y. Sums in one order, always, so the bits are the same everywhere
+def solve() {
+    n = size
+    w = wide
+    is_held = true
+    count i below n {
+        total = near.i.0
+        count k from highest(0, i - w) to i - 1 {
+            d = i - k
+            total = total - near.k.d * near.k.d
+        }
+        when total <= 0 {
+            is_held = false
+            total = as_double(1)
+        }
+        top = root(total)
+        near.i.0 = top
+        count d from 1 to lowest(w, n - 1 - i) {
+            j = i + d
+            still = near.i.d
+            count k from highest(0, j - w) to i - 1 {
+                a = i - k
+                b = j - k
+                still = still - near.k.a * near.k.b
+            }
+            near.i.d = still / top
+        }
+    }
+    count i below n {
+        total = load.i
+        count k from highest(0, i - w) to i - 1 {
+            d = i - k
+            total = total - near.k.d * answer.k
+        }
+        answer.i = total / near.i.0
+    }
+    count back below n {
+        i = n - 1 - back
+        total = answer.i
+        count d from 1 to lowest(w, n - 1 - i) {
+            j = i + d
+            total = total - near.i.d * answer.j
+        }
+        answer.i = total / near.i.0
+    }
+}

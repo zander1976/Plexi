@@ -1,0 +1,96 @@
+// The ancestor: a lattice gas (Hardy, de Pazzis and Pomeau, 1973: HPP). Four bits a cell, one for each way a particle can go:
+// east, north, west, south. At most one particle each way. A step: all particles hop one cell their way, and where exactly two meet
+// head on (east and west, or north and south) and nothing else is there, they leave at right angles. Nothing else.
+//
+// Why averaging it gives a fluid. A meeting keeps the number of particles and their momentum, in every cell, exactly. So a block of
+// many cells, looked at over many steps, forgets everything about its particles except those two things, which can only change by
+// flowing to the neighbours. What is left, for the averages, are the laws that say mass and momentum are kept: the equations of a
+// fluid (Chapman and Enskog's way down from Boltzmann to Navier and Stokes). The single cells are noise; the averages are water.
+//
+// HPP is on squares, and squares are not round enough: its flow feels the grid, and its viscosity is not the same every way.
+// On hexagons (Frisch, Hasslacher and Pomeau, 1986: FHP) it is, and that is the Navier-Stokes equation. Lattice Boltzmann
+// (McNamara and Zanetti, 1988; Higuera and Jimenez, 1989) then keeps the averages themselves, the chance that each bit is on, as a float,
+// with more ways (D2Q9 adds the corners so squares are round enough) and no noise: flow.plexi.
+
+constant side = 128
+
+constant east  = bit(0)
+constant north = bit(1)
+constant west  = bit(2)
+constant south = bit(3)
+
+memory {
+    bits = side by side int, on gpu
+}
+
+// Two head on and nothing else: they leave at right angles
+def met(int s) -> int {
+    out = s
+    when s == east + west { out = north + south }
+    when s == north + south { out = east + west }
+    return out
+}
+
+def left(int x) -> int = rest(x + side - 1, side)
+def right(int x) -> int = rest(x + 1, side)
+
+// A gas at rest, one in five ways taken, and a square in the middle four times as full: a puff that spreads as a sound wave
+def start() {
+    each bits as b at y, x {
+        full = 0.2
+        when x >= side * 3 / 8 and x < side * 5 / 8 and y >= side * 3 / 8 and y < side * 5 / 8 { full = 0.8 }
+        b = 0
+        when luck(y * side + x, 1) < full { b = b with east }
+        when luck(y * side + x, 2) < full { b = b with north }
+        when luck(y * side + x, 3) < full { b = b with west }
+        when luck(y * side + x, 4) < full { b = b with south }
+    }
+}
+
+// Meet, then hop, as one pull: each cell asks its neighbours what they sent after they met. The box goes round at the edges
+def step() {
+    each bits as b at y, x {
+        out = 0
+        when met(bits.y.(left(x))) has east { out = out with east }
+        when met(bits.(left(y)).x) has north { out = out with north }
+        when met(bits.y.(right(x))) has west { out = out with west }
+        when met(bits.(right(y)).x) has south { out = out with south }
+        b = out
+    }
+}
+
+def one(int s, int way) -> int {
+    out = 0
+    when s has way { out = 1 }
+    return out
+}
+
+def particles() -> int {
+    n = 0
+    in order bits as b { n = n + one(b, east) + one(b, north) + one(b, west) + one(b, south) }
+    return n
+}
+
+def momentum_x() -> int {
+    n = 0
+    in order bits as b { n = n + one(b, east) - one(b, west) }
+    return n
+}
+
+def momentum_y() -> int {
+    n = 0
+    in order bits as b { n = n + one(b, north) - one(b, south) }
+    return n
+}
+
+// The average: particles a cell in the block of 16 by 16 that begins at block (by, bx)
+def block(int by, int bx) -> float {
+    n = 0
+    count k below 16 {
+        count j below 16 {
+            s = bits.(by * 16 + k).(bx * 16 + j)
+            n = n + one(s, east) + one(s, north) + one(s, west) + one(s, south)
+        }
+    }
+    return as_float(n) / 256
+}

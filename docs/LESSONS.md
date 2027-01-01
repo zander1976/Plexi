@@ -16,6 +16,9 @@ Every example is a test of the language, not only of the code. When Plexi code c
 | examples/mend | The slope by one weight went through 99 steps of a Kalman filter with a net inside each, in an `each` of a row per run and weight, the first time: `d track.follow(w, run, ..., j) / d w`. A filter along a whole run as one `->` function made 200 runs at once one line |
 | everything | The same bits on one core, all cores, the GPU, WebAssembly and our own compiler made every comparison fair (optimizers, detectors, samplers) |
 | packages/fit, curves | A function given to a function, and the compiler's `d model(x, i, j) / d x` of it, made Gauss-Newton a page: nobody writes a Jacobian, and Rosenbrock, Michaelis-Menten, a decay and a sine all just work |
+
+| packages/fit, curves | A function given to a function, and the compiler's `model'x(x, i, j)` of it, made Gauss-Newton a page: nobody writes a Jacobian, and Rosenbrock, Michaelis-Menten, a decay and a sine all just work |
+| examples/gp | A kernel given to `gp.learn` and `d kernel(found, xs.a, xs.b) / d h.k` in an `each` made the slopes of the evidence for any kernel, also a sum of a bell and a line: nobody writes dK/dθ |
 | packages/fit, beliefs | A prior is one more row, so weights, ridge and Bayes needed nothing new: the same Givens triangle, and the same QR for curves |
 | examples/circuits | `i' = (battery - it.r * it.i - it.v) / coil` and `v' = it.i / small_cap` in one `each ... for` is Kirchhoff, and the units check it: V over ohm*s is A/s. Four RLCs are four rows, and Heaviside's expansion theorem agrees with the stepped ODE to 5 uV in floats and 6 nV in doubles |
 
@@ -24,12 +27,16 @@ Every example is a test of the language, not only of the code. When Plexi code c
 | packages/rotations | A quaternion is a plain layout of four floats with functions, and `q.times(p).rotate(v)` reads like the book; the whole package compiled the first time, with no compiler change |
 
 | examples/shannon | Huffman's tree is a table of rows with the numbers of two other rows, and a letter's code is a walk `up`: no pointers needed. Each block of 4 bits through a noisy line is a row of an `each` with its own luck, so Hamming (7,4) gives the same counts on one core and all |
+
+| packages/state, smoother | A table of 1001 by 12 by 12 doubles made P at every tick `state.kept_p.t.i.j`, and the RTS smoother and EM (Shumway and Stoffer) ran right the first time: the likelihood rises every round, with nothing new in the language |
 | examples/brake | The model adds up its own integral over `calculus.nodes`, and the slopes go straight through the sum: physics as an integral, fitted, with no derivative by hand and no special case for no air |
 | examples/lagrange | `d slope(z, i) / d z.j` of `slope = d box_l(z) / d z.i` is the compiler's slope of its own slope: the KKT matrix of Newton on (x, lambda), also of a 32-link chain, and nobody writes it. Worked the first time |
 
 | examples/arm | M, Coriolis and gravity from two energies by Lagrange: `d kinetic(q0, q1, e0, e1, load) / d w0` is M, `d2 kinetic / d q1 d w0` the turning pushes; the DH Jacobian is `d kinematics.frame(arm, q, n, r) / d q.j`, equal to the book's to 1e-15 |
 
 | examples/orbits | `H(q, p)` written once as `def planets(many double q, many double p)`, and `d energy(tq, tp) / d p.i` gives Hamilton's equations for RK4, leapfrog and Yoshida alike: one function given to three steps, no force written by hand |
+
+| examples/fluid | Lattice Boltzmann needed nothing new: "everyone sees the others as they were before" is exactly the streaming step, so one `each` over `high by wide cell` with `cells.(y - 1).(x + 1).nw` is move and meet, with no second copy of the grid |
 
 ## What was awkward
 
@@ -70,7 +77,8 @@ Every example is a test of the language, not only of the code. When Plexi code c
 | examples/pole | `./plexi run` of a game said nothing at all, because run only does `start()` | fixed: it says that it is a game and to `./plexi play` it (or release). R starts the carts again, and the screen says what the green boxes are |
 | games, tests | a function that reads the clock cannot give back a value (`-> float`), so it is `score(...)` and then `x = scored`, two lines | not changed, on purpose, see below |
 | examples/causal, examples/arm, examples/bootstrap | Three things the tools got wrong on new code: our own compiler took `town = 1000 patient` as many rows but not `town = people patient` (a constant), so it refused `count(town where well)` that Python took; the editor lost the names in a one-line body `-> double = frame(arm, q)`; and `resample.jackknife` was never called, so the editor could not read it. The last one also taught something: the jackknife of a median says 0.47 where the bootstrap says 5.38 (Efron 1982) | fixed in selfhost/picks.plexi and python/names.py; every function of a package is called by an example |
-| examples/hopfield, examples/shannon, examples/attitude | Three new examples printed a number on top of its words (`picture-1.76`, `alike1.000000`, `for127`): `page.number(x, digits, column)` says where the number ends, and nothing says when it runs into what is already there. Each test caught it only because it read the line | the page should refuse, or move on by one space, when a number would touch the words before it |
+| examples/hopfield, examples/shannon, examples/attitude | Three new examples printed a number on top of its words (`picture-1.76`, `alike1.000000`, `for127`): `page.number(x, digits, column)` says where the number ends, and nothing says when it runs into what is already there. Each test caught it only because it read the line | the page should refuse, or move on by one space, when a number would touch the words before it. Seen again in examples/gp (11 times), koopman (3), anneal (1): it is the most common slip of all |
+| examples/anneal | Inside an `each`, a field of a row cannot say which row: `order.c.start_at` and `time_of.c.exam` are refused, so the tour and the timetable first copy them to names and then index with those. Two lines where one was meant | let a field of the row be the index, as a name already can |
 | python/tests/test_rotations.py | Plexi has no `1e-5` or `6.674e-11`: `1.5e-05` is refused as "a letter on a number is its size". Sizes are `10u`, `4.7k`, but only f p n u k M G, so 1e-20 or 6.674e-11 cannot be written at all, and every Python, C, R and MATLAB user writes e. Our own docs say "to 1e-10" | ask Ben: take `e` as the power of ten (it is never a size letter), or say in the refusal how to write it |
 
 ## Why a function with `->` cannot read the clock
@@ -100,6 +108,11 @@ until the owner says yes.
 
 | examples/forward | `d mistake1 / d w1.is` wants a flat memory: a table `wide by 784 weight` is refused ("needs 2 numbers"), so weights are `200704 weight` and read as `w1.(c * 784 + j)` | slopes by a whole table |
 | examples/forward | layouts are for the whole program, so `back.plexi` cannot have its own `cell` and `weight`; `ask()` changes memory, so it leaves its count in `said_right`; `at r, j` with j unused is a warning | layouts of a file; impure functions that answer |
+
+| examples/fluid | the nine ways are nine fields, so moving and bouncing back is nine lines of `came(cells...e, w, walls has to_w)`, and a fraction of 4/9 is a function (`weight_still()`), as REFERENCE only promises constants that are plain numbers (a float `4.0 / 9` was not tried); the sizes are constants, so the test rewrites the source for a small channel; `save` cannot make the folder build/ | a layout with a row of numbers by direction (`f.d` for a `d` of a table of ways), constant expressions, sizes given when it starts, folders made by save |
+
+| examples/elements | a double literal must be made by hand (`as_double(12)`, `as_double(210) * 1000000000.0`, `maths.log(as_double(2))`), and constants are floats, so E, L and P are one-line functions with no units: `210 GPa` cannot be said of a double | numbers that take the kind they meet; units on doubles and on constants that are doubles |
+| examples/elements | `add` is a word of Plexi, so the stiffness goes in by `band.put`; a table that is nonzero only near its slope is `near.i.d` with the column worked out by hand; an element's 6 by 6 K is a row of 36 | a band table the language knows (`K(i, j)` with the half that is the same left out), and small tables as values |
 | examples/brake, packages/fit | `maths.exp'(x)` of a double was an error ("expected float"): only the float one had a slope, so a decay could not be fitted in doubles | done: a version for doubles with the same names gets its slope too, in both compilers |
 | examples/brake | `100.0 / 3.6` is a float, so `as_double(100) / 3.6`; 1e24 is "more digits than a double can hold" and becomes `as_double(1000000000000.0) * 1000000000000.0` | numbers that become doubles by themselves, and a way to write 1e24 |
 | examples/arm | a constant is a float, so a link 0.8 m long is `def long_2() -> double`; a `->` function has no table of its own, so a 3 by 4 DH frame is 12 variables and 12 `when which ==` lines, and every number of it works the whole chain out again; no `break`, so IK is `when not is_there` in a count | double constants; small tables as values (docs/NOTATION.md); a function that gives back a layout |
@@ -113,6 +126,11 @@ until the owner says yes.
 | examples/equilibrium | Settling has no way back, so equilibrium propagation needed nothing new; but the settling net cannot be trained by slopes to compare, because the way back cannot go through the 30 rolls of `count` (as in mend), so it is compared with a forward net instead. And `g = g + gap * gap` on a row's own field inside an `each` sent twice the blame back for every such line (2x, 4x), so the forward net was stuck at 0.25 until the sum went into a variable | reverse slopes through a recursion |
 
 | examples/lyapunov | a grid check of dV/dt is one `each` of a row per point, but finding c, the smallest V where it fails, is a `find ... nearest` on one core, and the counts after it are `count` loops with `when`; a constant `ticks` is refused as "taken" with no word of by whom, and a layout `start` meets `def start()` | a smallest and a count over an `each` that run where it ran (a reduction on the GPU); say who took a name |
+
+| examples/barrier | a safety filter is one call in every other language; here it is three: `robot.ask(...)` fills the question, main calls `qp.solve` (only main may change qp's memory), then reads `qp.answer` | a function that changes a package's memory and gives back a value; a package's memory as a value |
+| examples/barrier | a chart line needs its name as text, so each alpha has its own `drive("alpha 0.3", ...)` line; h'' of a barrier is a slope of a function that has a slope in it (`d rate / d place`, with `rate` made of `d h / d place`): not yet run in either compiler | text made of values anywhere; slopes of slopes through vec3, checked |
+
+| packages/state, smoother | a parameter `rounds` clashed with the package's memory `rounds`; scratch tables `w1`..`w4` and `1001` ticks fixed in memory, because a function cannot give back a table | names of memory only after a dot; tables as values with a size |
 | packages/fit, curves | unknowns are `x.0`, `x.1`, `x.2`: what they mean is only in a comment, and the results are `fit.best.1` | unknowns with names, like the fields of a layout, and units on them |
 | docs/review-slopes.md | five kinds of wrong slope gave a number and no error: `as_float` of a float cut it, `g(x, x > 1)` lost the `x`, by one of many through `in order` and `sum` gave 0, an int memory was blamed as 0, `g = g + x` twice in a row of an `each` sent the blame back 2 and 4 times, and maths was wrong far away and at its special points (erf at 0, pow at x = 1, atan2 on the lines). Fixed in both compilers and in maths, with the value kept to the bit (`y / x` is 0 on the line, but has the slope) | a slope that cannot be right is refused, never 0; every slope rule checked against a finite difference |
 
@@ -129,6 +147,19 @@ until the owner says yes.
 
 | examples/hopfield | Hopfield's one cell at a time is `count i below cells { each states as x at t, j where j == i { ... } }`: a row of a question cannot turn its own cells in order, so each sweep is 100 `each`es over all rows, and the field, which is minus `d E / d s.i`, is written by hand because slopes go through inputs and the state is memory; `constant probes = 1881` is 4 * (1 + ... + 30) + (1 + ... + 6) by hand | rows that own a slice of another memory (`states.t`); slopes by memory; sums in constants |
 | examples/hopfield | a `table ... of byte` of pictures takes one text a line: ten on a line is refused ("expected the line to end") | texts next to each other on a line |
+
+| examples/koopman | `constant tick = 0.02` is a float, so every use in doubles is `as_double(tick)`, and `turn = 6.283185307179586` is a float too (`4.0 * maths.half_pi_double()`) | constants and literals that take the type they meet |
+| examples/koopman | A slope by a memory number (`d rate(top, i) / d held`) is refused, so the push became an argument of rate() | slopes by memory, as `d rate / d x after ...` |
+| examples/koopman | RK4 of two numbers in a `->` function gives back one, so `after(..., which)` runs the step twice, once for the lean and once for the spin | a function that gives back a small layout |
+
+| examples/anneal | A chain cannot hold its trip in its own row (a layout has no room for 200 cities, and a row cannot own `order.c`), so a step is two `each`es: every chain picks a jump and says yes or no, then all 200 places of every trip follow it. A 2-opt jump changes 4 roads but touches 200 cells | rows that own a slice of another memory (as examples/mend) |
+| examples/anneal | `constant sites = side * side` is refused, so it is `1024` with a comment; a function that picks from luck needs `chance.stream(seed + 104729, c)` so that two uses of the same (seed, row) do not share numbers | constants made of constants; luck with a name for what it is for |
+
+| examples/likelihood | `d2 f(a, b) / d a d b` made a 2 by 2 Newton for a Weibull read as the book, but by one of many (`d loglik(x) / d x.j`) there is no second slope, so packages/likely gets the information as a slope of the compiler's score by a small step (about 10 digits) | second slopes by one of many: a Hessian as one value |
+| examples/likelihood | a memory named `start` is taken by `def start()`, `part` is a word, and giving two of a memory of three as a `many double` was not clear (not tried), so each case has its own `two_from`, `three_from` | the same as brake: names that know what they are; slices as values |
+
+| packages/gp | a `->` function cannot hold a table (no scratch memory), so the evidence with its Cholesky cannot be one function that the compiler differentiates: the package writes R&W 5.9 around the kernel's slope | scratch memory in `->` functions, and slopes through a Cholesky |
+| packages/gp | a kernel cannot take a part of h (`h.2` onwards) to pass to another kernel, and the h of a kernel must be called `h` and may not be a memory name; `maths.erf` has no double, and a literal may have only 15-16 digits, so `log(2 pi)` is typed short | slices of a many; erf for doubles |
 
 ## What the owner asked for, in his words
 

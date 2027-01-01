@@ -1,0 +1,144 @@
+// Fluid: water that flows past a post in a channel, and the vortices it leaves behind, one side after the other (von Karman's street).
+//
+//     ./plexi run examples/fluid
+//
+//   gas     the ancestor: a lattice gas of bits, four a cell, that becomes a fluid when you average it
+//   flow    lattice Boltzmann, D2Q9: those averages, nine floats a cell, and every cell a row of an `each` on the GPU
+//
+// At Reynolds 100 the street comes by itself, and the lift on the post swings with it. How often, times the size of the post over the speed
+// of the water, is the Strouhal number: about 0.2 (Roshko, 1954; a narrow channel makes it a little more). The program counts the swings.
+// The answer is the same bits on one core, on all cores and on the GPU; the last line says which bits. A picture of how the water turns
+// is kept in build/vorticity.pgm: dark one way, light the other.
+
+use page
+
+constant gas_steps = 200
+constant steps     = 24000
+constant look      = 10                     // steps between two looks at the lift
+
+memory {
+    lifts   = room for 10000 float
+    drags   = room for 10000 float
+    line    = room for 400 byte
+    picture = room for 200000 byte
+}
+
+def start() {
+    lattice_gas()
+    flow.start()
+    add "lattice Boltzmann D2Q9, ${flow.wide} by ${flow.high} cells, a post of ${flow.across}, Reynolds ${as_int(flow.re)}, relax ${flow.relax, 4}" to line
+    told()
+    add "  steps   lift swings by   (as the street appears)" to line
+    told()
+    began = page.microseconds()
+    part = steps / 8
+    low = 0.0
+    high = 0.0
+    count t below steps {
+        flow.step()
+        when rest(t + 1, look) == 0 {
+            l = flow.lift_now()
+            add l to lifts
+            add flow.drag_now() to drags
+            when rest(t + 1, part) == look or l < low { low = l }
+            when rest(t + 1, part) == look or l > high { high = l }
+        }
+        when rest(t + 1, part) == 0 {
+            add "  ${t + 1}   ${coefficient(high - low) / 2, 4}" to line
+            told()
+        }
+    }
+    took = page.microseconds() - began
+    strouhal()
+    flow.spinning()
+    keep_picture()
+    add "the bits of all cells: ${flow.fingerprint()}" to line
+    told()
+    add "took ${as_float(took) / 1000000, 2} s, ${as_float(flow.wide * flow.high) * as_float(steps) / as_float(took), 1} million cells a second" to line
+    told()
+    page.show()
+}
+
+// A push as a coefficient: over 1/2 rho u^2 D
+def coefficient(float push) -> float = push / (0.5 * flow.speed * flow.speed * as_float(flow.across))
+
+// From the second half of the run, when the street is there: how often the lift goes up through its middle
+def strouhal() {
+    first = count(lifts) / 2
+    total = 0.0
+    pushed = 0.0
+    count k below count(lifts) - first {
+        total = total + lifts.(first + k)
+        pushed = pushed + drags.(first + k)
+    }
+    middle = total / as_float(count(lifts) - first)
+    ups = 0
+    first_up = 0.0
+    last_up = 0.0
+    count k below count(lifts) - first - 1 {
+        a = lifts.(first + k) - middle
+        b = lifts.(first + k + 1) - middle
+        when a < 0 and b >= 0 {
+            at = (as_float(first + k) + a / (a - b)) * as_float(look)
+            when ups == 0 { first_up = at }
+            last_up = at
+            ups = ups + 1
+        }
+    }
+    choose {
+        when ups >= 3 {
+            period = (last_up - first_up) / as_float(ups - 1)
+            add "Strouhal ${as_float(flow.across) / (period * flow.speed), 3}: the lift swings every ${period, 1} steps (${ups} swings counted)" to line
+        }
+        otherwise { add "no street yet: the lift went up through its middle ${ups} times" to line }
+    }
+    told()
+    add "drag ${coefficient(pushed / as_float(count(lifts) - first)), 3}, in the second half" to line
+    told()
+}
+
+// A PGM: gray, rows from the top. 128 is still water
+def keep_picture() {
+    clear picture
+    add "P5", newline, "${flow.wide} ${flow.high}", newline, "255", newline to picture
+    count k below flow.high {
+        y = flow.high - 1 - k
+        count x below flow.wide {
+            g = as_int(128 + flow.spin.y.x * 4000)
+            when g < 0 { g = 0 }
+            when g > 255 { g = 255 }
+            when flow.cells.y.x.kind == flow.solid { g = 0 }
+            add as_byte(g) to picture
+        }
+    }
+    save picture to "build/vorticity.pgm" otherwise { stop "build/vorticity.pgm cannot be kept: is there a folder build?" }
+    add "the vorticity is in build/vorticity.pgm" to line
+    told()
+}
+
+def lattice_gas() {
+    gas.start()
+    before = gas.particles()
+    add "lattice gas HPP, ${gas.side} by ${gas.side}, 4 bits a cell: ${before} particles, momentum ${gas.momentum_x()} ${gas.momentum_y()}" to line
+    told()
+    blocks()
+    count t below gas_steps { gas.step() }
+    add "after ${gas_steps} steps: ${gas.particles()} particles, momentum ${gas.momentum_x()} ${gas.momentum_y()} (kept by every meeting)" to line
+    told()
+    blocks()
+}
+
+// The gas averaged over blocks of 16 by 16: a smooth density, where a cell alone is only 0 to 4
+def blocks() {
+    count by below gas.side / 16 {
+        add "   " to line
+        count bx below gas.side / 16 { add " ${gas.block(by, bx), 2}" to line }
+        told()
+    }
+}
+
+def told() {
+    page.piece(line, 0, count(line))
+    page.next()
+    clear line
+}

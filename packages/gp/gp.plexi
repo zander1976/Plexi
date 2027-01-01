@@ -1,0 +1,320 @@
+// A curve that nobody wrote down: only how much two places are alike. Others say: a Gaussian process (Rasmussen and Williams, 2006, chapter 2).
+// Before the data, every smooth curve could be it. Each point that is seen pins the curve down near it, and far from all points it is as unsure as at
+// the start. So it says where the curve most likely is, and how unsure it is there.
+//
+//     def near(many double h, double a, double b) -> double = gp.bell(h, a, b)     how alike places a and b are. h are logs, so they can be anything.
+//                                                                                   The many must be called h: the compiler gives d near(h, a, b) / d h.k
+//     gp.begin()
+//     gp.point(x, y)                       a place and what was measured there, up to 128
+//     gp.learn(near, start, 0.1)           h and the noise that make the points most likely, from start and a noise of 0.1
+//     gp.use(near, h, 0.1)                 or take these, and learn nothing
+//     gp.mean_at(near, x)                  where the curve most likely is at x
+//     gp.spread_at(near, x)                how unsure that is (one standard deviation of the curve, the noise not counted)
+//     gp.gain_at(near, x, lowest)          how much lower than lowest a look at x can be expected to find (expected improvement)
+//     gp.evidence, gp.slopes.k, gp.found.k (the h it found), gp.noise, gp.rounds
+//
+// How:
+// - K is how alike all points are with each other, with noise^2 on the slope. Cholesky: L with L L' = K (packages/linear). Then alpha = K^-1 y.
+//   The mean at x is k(x)' alpha, and its spread^2 is k(x, x) - k(x)' K^-1 k(x) (R&W 2.25, 2.26).
+// - How likely the points are, with these h: log p(y) = -y' alpha / 2 - sum of log L.i.i - n log(2 pi) / 2 (R&W 2.30). Others say: the evidence,
+//   or the marginal likelihood. It weighs fitting the points against being simple by itself, so no points have to be held back.
+// - Its slope by h.k is (alpha alpha' - K^-1) times d K / d h.k, all added up, and halved (R&W 5.9). d K / d h.k is the compiler's slope of your near:
+//   nobody writes the slope of a kernel by hand, also not of a new one.
+// - learn walks uphill along those slopes, and remembers how the slopes changed on the way, to walk as if it knew the bend (BFGS).
+// - What was measured is seen from its mean: y less the mean of all y. So far from all points the curve goes back to that mean.
+
+use linear
+use maths
+
+constant most = 128                         // points
+constant most_h = 8                         // numbers in h
+
+memory {
+    xs       = room for 128 double
+    ys       = room for 128 double
+    middle   = double                       // the mean of ys, that is taken away
+    found    = room for 8 double            // h of the last learn or use
+    noise    = double                       // how far a measurement is from the curve, one standard deviation
+    evidence = double                       // log p(y): how likely the points are with h and noise
+    slopes   = 9 double                     // d evidence / d h.k, and the last: by the log of the noise
+    rounds   = int                          // of learn
+    is_fine  = bool                         // K was a sum of squares. Only not so when the noise is far too small
+
+    alike    = 16384 double                 // K, with noise^2 on the slope
+    alpha    = 128 double                   // K^-1 (y - middle)
+    inverse  = 16384 double                 // K^-1
+    parts    = 16384 double                 // each point with each, for the slopes
+    tried    = 9 double                     // the unknowns of learn: h, then the log of the noise
+    went     = 9 double
+    slopes_before = 9 double
+    bend     = 81 double                    // what BFGS remembers: how far to go for a slope, as a table
+    way      = 9 double
+    changed  = 9 double
+    moved    = 9 double
+    kept_h   = room for 8 double
+}
+
+def begin() {
+    clear xs
+    clear ys
+    clear found
+}
+
+def point(double x, double y) {
+    when count(xs) >= most { stop "gp takes up to 128 points" }
+    add x to xs
+    add y to ys
+}
+
+// How alike a and b are, when they are apart by r: size^2 e^(-r^2 / (2 length^2)), with h.0 the log of the length and h.1 the log of the size.
+// Others say: the squared exponential, or RBF, kernel. Its curves are smooth, and wiggle about once a length
+def bell(many double h, double a, double b) -> double {
+    r = (a - b) / maths.exp(h.0)
+    return maths.exp(2.0 * h.1 - r * r / 2.0)
+}
+
+// A line through 0, with a slope of about e^h.0: how alike a and b are, if the curve were a straight line
+def straight(many double h, double a, double b) -> double { return maths.exp(2.0 * h.0) * a * b }
+
+def square_of(double x) -> double { return x * x }
+def least_of(double a, double b) -> double {
+    out = a
+    when b < a { out = b }
+    return out
+}
+def between(double low, double x, double high) -> double { return linear.most_of(low, least_of(x, high)) }
+
+def mean_of_ys() -> double {
+    total = as_double(0)
+    in order ys as y { total = total + y }
+    return total / as_double(count(ys))
+}
+
+// K for these h and noise, L, alpha, K^-1, the evidence and its slopes
+def use(def kernel, many double with_h, double with_noise) {
+    when count(with_h) < 1 or count(with_h) > most_h { stop "gp.use needs 1 to 8 numbers in h" }
+    when count(xs) < 1 { stop "gp needs at least one point" }
+    clear found
+    in order with_h as v { add v to found }
+    noise = with_noise
+    settle(kernel)
+}
+
+def settle(def kernel) {
+    n = count(xs)
+    middle = mean_of_ys()
+    on_slope = noise * noise
+    each alike as k at i where i < n * n {
+        a = i / n
+        b = rest(i, n)
+        k = kernel(found, xs.a, xs.b)
+        when a == b { k = k + on_slope }
+    }
+    linear.cholesky(alike, n)
+    is_fine = linear.is_one
+    evidence = as_double(-1) * 1000000000000.0 * 1000000000000.0
+    when is_fine {
+        each alpha as v at i {
+            v = as_double(0)
+            when i < n { v = ys.i - middle }
+        }
+        linear.solve_cholesky(alpha)
+        each alpha as v at i where i < n { v = linear.answer.i }
+        fits = as_double(0)
+        count i below n { fits = fits + (ys.i - middle) * alpha.i }
+        logs = as_double(0)
+        count i below n { logs = logs + maths.log(linear.lower.(i * n + i)) }
+        evidence = 0.0 - fits / 2.0 - logs - as_double(n) * 1.837877066409345 / 2.0           // log(2 pi)
+        count j below n {                               // K^-1, a column at a time
+            each parts as v at i {
+                v = as_double(0)
+                when i == j { v = as_double(1) }
+            }
+            linear.solve_cholesky(parts)
+            count i below n { inverse.(i * n + j) = linear.answer.i }
+        }
+        slopes_now(kernel)
+    }
+}
+
+// d evidence / d h.k for each k, and by the log of the noise, at the last settle
+def slopes_now(def kernel) {
+    n = count(xs)
+    m = count(found)
+    count k below m {
+        each parts as v at i where i < n * n {
+            a = i / n
+            b = rest(i, n)
+            v = (alpha.a * alpha.b - inverse.i) * d kernel(found, xs.a, xs.b) / d h.k
+        }
+        slopes.k = added(n * n) / 2.0
+    }
+    total = as_double(0)
+    count i below n { total = total + alpha.i * alpha.i - inverse.(i * n + i) }
+    slopes.m = total * noise * noise                // d (noise^2) / d log(noise) is 2 noise^2, and the half
+}
+
+def added(int many) -> double {
+    total = as_double(0)
+    count i below many { total = total + parts.i }
+    return total
+}
+
+// The h and the noise that make the points most likely, from start and start_noise. The noise never gets smaller than a ten-thousandth of how
+// far the points are spread, so that K stays a sum of squares
+def learn(def kernel, many double start, double start_noise) {
+    when count(start) < 1 or count(start) > most_h { stop "gp.learn needs 1 to 8 numbers in h" }
+    when start_noise <= 0 { stop "gp.learn needs a noise of more than 0 to begin with" }
+    m = count(start) + 1
+    each tried as v at i {
+        v = as_double(0)
+        when i < m - 1 { v = start.i }
+        when i == m - 1 { v = maths.log(start_noise) }
+    }
+    take(kernel, m)
+    when not is_fine { stop "gp.learn: with the start, K is no sum of squares. Begin with more noise" }
+    start_bend(m)
+    rounds = 0
+    is_done = false
+    repeat until is_done or rounds >= 200 {
+        rounds = rounds + 1
+        uphill = as_double(0)                          // which way: the bend times the slopes. Uphill, or else just the slopes
+        count i below m {
+            total = as_double(0)
+            count j below m { total = total + bend.(i * m + j) * slopes.j }
+            way.i = total
+            uphill = uphill + total * slopes.i
+        }
+        when not (uphill > 0) {
+            start_bend(m)
+            count i below m { way.i = slopes.i }
+        }
+        longest = as_double(0)
+        count i below m { longest = linear.most_of(longest, linear.size_of(way.i)) }
+        step = as_double(1)
+        when longest > 2 { step = 2.0 / longest }            // no more than a factor of e^2 at once
+        before = evidence
+        count i below m {
+            went.i = tried.i
+            slopes_before.i = slopes.i
+        }
+        is_better = false
+        halves = 0
+        repeat until is_better or halves >= 30 {
+            count i below m { tried.i = went.i + step * way.i }
+            take(kernel, m)
+            is_better = is_fine and evidence >= before + 0.0001 * step * uphill_of(m)
+            when not is_better {
+                step = step / 2.0
+                halves = halves + 1
+            }
+        }
+        choose {
+            when not is_better {
+                count i below m { tried.i = went.i }
+                take(kernel, m)
+                is_done = true
+            }
+            otherwise {
+                count i below m {
+                    moved.i = tried.i - went.i
+                    changed.i = slopes_before.i - slopes.i            // the slopes of -evidence: BFGS goes downhill
+                }
+                remember(m)
+                flat = as_double(0)
+                count i below m { flat = linear.most_of(flat, linear.size_of(slopes.i)) }
+                is_done = flat < 0.00001 or evidence - before < 0.000000001
+            }
+        }
+    }
+}
+
+def uphill_of(int m) -> double {
+    total = as_double(0)
+    count i below m { total = total + way.i * slopes_before.i }
+    return total
+}
+
+def start_bend(int m) {
+    each bend as v at i {
+        v = as_double(0)
+        when i < m * m and i / m == rest(i, m) { v = as_double(1) }
+    }
+}
+
+// BFGS: H' = (I - rho s y') H (I - rho y s') + rho s s', with s the step and y how much the slope changed. Here: H' = H - rho (H y s' + s y' H)
+// + (rho^2 y' H y + rho) s s'
+def remember(int m) {
+    sy = as_double(0)
+    count i below m { sy = sy + moved.i * changed.i }
+    when sy > 0.0000000001 {
+        rho = 1.0 / sy
+        count i below m {                              // H y
+            total = as_double(0)
+            count j below m { total = total + bend.(i * m + j) * changed.j }
+            way.i = total
+        }
+        yhy = as_double(0)
+        count i below m { yhy = yhy + changed.i * way.i }
+        each bend as v at k where k < m * m {
+            i = k / m
+            j = rest(k, m)
+            v = v - rho * (way.i * moved.j + moved.i * way.j) + (rho * rho * yhy + rho) * moved.i * moved.j
+        }
+    }
+}
+
+// tried as h and the noise, kept from -12 to 12 as logs, and the noise from a ten-thousandth of the spread of the points
+def take(def kernel, int m) {
+    clear kept_h
+    count i below m - 1 { add between(-12.0, tried.i, 12.0) to kept_h }
+    mean = mean_of_ys()
+    total = as_double(0)
+    in order ys as y { total = total + square_of(y - mean) }
+    least = maths.log(0.0001 * root(total / as_double(count(ys))) + 0.000000000001)
+    use(kernel, kept_h, maths.exp(between(least, tried.(m - 1), 12.0)))
+}
+
+// Where the curve most likely is at x
+def mean_at(def kernel, double x) -> double {
+    total = middle
+    count i below count(xs) { total = total + kernel(found, x, xs.i) * alpha.i }
+    return total
+}
+
+// How unsure the curve is at x: one standard deviation, the noise of a measurement not counted
+def spread_at(def kernel, double x) -> double {
+    n = count(xs)
+    known = as_double(0)
+    count i below n {
+        row = as_double(0)
+        count j below n { row = row + inverse.(i * n + j) * kernel(found, x, xs.j) }
+        known = known + kernel(found, x, xs.i) * row
+    }
+    left = kernel(found, x, x) - known
+    out = as_double(0)
+    when left > 0 { out = root(left) }
+    return out
+}
+
+// What a new measurement at x could be: the curve's spread and the noise together
+def measured_spread_at(def kernel, double x) -> double {
+    s = spread_at(kernel, x)
+    return root(s * s + noise * noise)
+}
+
+// How much lower than lowest a look at x is expected to find: (lowest - mean) Phi(z) + spread phi(z), z = (lowest - mean) / spread (Mockus, 1975;
+// Jones, Schonlau and Welch, 1998). High where the curve is likely low, and high where it is unsure: both, in one number.
+// Phi goes by maths.erf, which is only there for a float: enough to pick a place, not for 16 digits
+def gain_at(def kernel, double x, double lowest) -> double {
+    mean = mean_at(kernel, x)
+    s = spread_at(kernel, x)
+    out = linear.most_of(0.0, lowest - mean)
+    when s > 0.000000000001 {
+        z = (lowest - mean) / s
+        below = 0.5 * (1.0 + as_double(maths.erf(as_float(z / 1.414213562373095))))
+        height = maths.exp(0.0 - z * z / 2.0) / 2.506628274631000
+        out = (lowest - mean) * below + s * height
+    }
+    return out
+}

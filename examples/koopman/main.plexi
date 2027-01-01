@@ -1,0 +1,363 @@
+// A pendulum kept up two ways: LQR on the straight line at the top, and LQR on a model that is a straight line in more numbers (Koopman, 1931).
+// PLAN 34k.
+//
+//     ./plexi run examples/koopman
+//
+// 1. The pendulum: lean' = spin and spin' = g sin(lean) - 0.1 spin + push, with the lean 0 at the top. The motor gives at most 8 N m, less than
+//    the 9.81 it takes to hold the pole flat, so from far over it cannot simply be pushed up.
+// 2. The line at the top: A and B are the compiler's slopes of rate() where it stands up (d rate / d x, d rate / d u), then c2d at 50 ticks a second.
+// 3. Koopman: look at 9 numbers of the state at once, lean, spin and all their products up to three (lean^2, lean spin, ... spin^3). In those the
+//    pendulum is almost a straight line: z+ = A z + B push. A and B come from 1500 made-up steps by least squares (linear.least, by mirrors).
+//    Others call this EDMD, extended dynamic mode decomposition, with a dictionary of monomials.
+// 4. How well each model says where the pendulum is after one step, and after half a second, for 300 starts it never saw. Further out both
+//    lose it: by 0.9 s the lifted one is as far off as the line, and by a second both are off by many radians.
+// 5. LQR on each (packages/state): the lean counts 10, the spin 1, the push 0.1. The Koopman one only weighs lean and spin, the 7 others are free.
+// 6. Both on the real pendulum, from 0.5 to 3 rad over, 10 seconds each: where it ends, and what it cost (the sum of 10 lean^2 + spin^2 + 0.1 push^2 dt).
+//
+// What it shows: the lifted model predicts far better, and its LQR is still not the better controller: here it gets none of the starts up.
+// LQR treats lean^3 as a number of its own that it may steer, but it is not: it is fixed by the lean. A better model is not yet a better plan.
+
+use state
+use linear
+use maths
+use chance
+use page
+
+constant tick    = 0.02                     // s
+constant inside  = 4                        // Runge-Kutta steps in one tick
+constant samples = 1500
+constant tests   = 300
+constant lifts   = 9                        // numbers of the lifted state
+constant wide_row = 10                      // and the push
+constant seed    = 1931                     // the year of Koopman's paper
+constant ticks   = 500                      // 10 seconds
+constant starts  = 6
+constant strongest = 8.0                    // N m
+constant box_lean = 2.0                     // where the samples come from
+constant box_spin = 4.0
+
+layout sample {
+    double lean
+    double spin
+    double push
+    double next_lean
+    double next_spin
+}
+
+memory {
+    z        = 9 double                     // a lifted state on its way
+    z_next   = 9 double
+    top      = 2 double                     // the state where it stands up
+    seen     = 1500 sample
+    unseen   = 300 sample
+    table    = 15000 double                 // a row: the 9 lifted numbers, then the push
+    wanted   = 1500 double                  // one lifted number one step later, for each row
+    lift_a   = 9 by 9 double
+    lift_b   = 9 double
+    line_a   = 2 by 2 double                // the line at the top, discrete
+    line_b   = 2 double
+    line_k   = 2 double
+    lift_k   = 9 double
+    misses   = 4 double                     // one step: line, lifted. One second: line, lifted
+    fit_left = double
+    ends     = 12 double                    // per start: lean at the end, line then lifted
+    spins    = 12 double
+    costs    = 12 double
+}
+
+def g() -> double { return as_double(9.81) }
+
+// How fast lean (i = 0) and spin (i = 1) change, with push u
+def rate(many double x, double u, int i) -> double {
+    out = x.1
+    when i == 1 { out = g() * maths.sin(x.0) - 0.1 * x.1 + u }
+    return out
+}
+
+def rate_of(double lean, double spin, double u, int i) -> double {
+    out = spin
+    when i == 1 { out = g() * maths.sin(lean) - 0.1 * spin + u }
+    return out
+}
+
+// One tick of the real pendulum, with the push held: Runge-Kutta, `inside` steps. which = 0 is the lean after, 1 the spin
+def after(double lean, double spin, double u, int which) -> double {
+    h = as_double(tick) / as_double(inside)
+    t = lean
+    w = spin
+    count k below inside {
+        a0 = rate_of(t, w, u, 0)
+        a1 = rate_of(t, w, u, 1)
+        b0 = rate_of(t + 0.5 * h * a0, w + 0.5 * h * a1, u, 0)
+        b1 = rate_of(t + 0.5 * h * a0, w + 0.5 * h * a1, u, 1)
+        c0 = rate_of(t + 0.5 * h * b0, w + 0.5 * h * b1, u, 0)
+        c1 = rate_of(t + 0.5 * h * b0, w + 0.5 * h * b1, u, 1)
+        d0 = rate_of(t + h * c0, w + h * c1, u, 0)
+        d1 = rate_of(t + h * c0, w + h * c1, u, 1)
+        t = t + h / 6.0 * (a0 + 2.0 * b0 + 2.0 * c0 + d0)
+        w = w + h / 6.0 * (a1 + 2.0 * b1 + 2.0 * c1 + d1)
+    }
+    out = t
+    when which == 1 { out = w }
+    return out
+}
+
+// Number k of the lifted state: lean, spin, then the products of two, then of three
+def lifted(double t, double w, int k) -> double {
+    out = t
+    when k == 1 { out = w }
+    when k == 2 { out = t * t }
+    when k == 3 { out = t * w }
+    when k == 4 { out = w * w }
+    when k == 5 { out = t * t * t }
+    when k == 6 { out = t * t * w }
+    when k == 7 { out = t * w * w }
+    when k == 8 { out = w * w * w }
+    return out
+}
+
+def between(double x, double low, double high) -> double {
+    out = x
+    when out < low { out = low }
+    when out > high { out = high }
+    return out
+}
+
+def size(double x) -> double { return maths.double_abs(x) }
+
+// The lean from -pi to pi: a turn more is the same place
+def around(double t) -> double {
+    turn = 4.0 * maths.half_pi_double()
+    return t - turn * as_double(maths.nearest_double(t / turn))
+}
+
+def made_up(int set, int i, int k) -> double {
+    return as_double(luck(chance.stream(seed + set, i), k)) * 2.0 - 1.0
+}
+
+// 1. Made-up steps: a state and a push from a box, and where one tick takes them
+def make_samples() {
+    each seen as s at i {
+        lean = as_double(box_lean) * made_up(0, i, 0)
+        spin = as_double(box_spin) * made_up(0, i, 1)
+        push = as_double(strongest) * made_up(0, i, 2)
+        next_lean = after(lean, spin, push, 0)
+        next_spin = after(lean, spin, push, 1)
+    }
+    each unseen as s at i {
+        lean = as_double(box_lean) * made_up(1, i, 0)
+        spin = as_double(box_spin) * made_up(1, i, 1)
+        push = as_double(strongest) * made_up(1, i, 2)
+        next_lean = after(lean, spin, push, 0)
+        next_spin = after(lean, spin, push, 1)
+    }
+}
+
+// 2. The line at the top, from the compiler's slopes of rate, then held for a tick (c2d)
+def line_model() {
+    top.0 = as_double(0)
+    top.1 = as_double(0)
+    state.begin(2, 1, 1)
+    count i below 2 {
+        count j below 2 { state.put_a(i, j, d rate(top, 0.0, i) / d x.j) }
+        state.put_b(i, 0, d rate(top, 0.0, i) / d u)
+    }
+    state.put_c(0, 0, 1.0)
+    state.to_discrete(as_double(tick))
+    count i below 2 {
+        count j below 2 { line_a.i.j = state.a.i.j }
+        line_b.i = state.b.i.0
+    }
+}
+
+// 3. EDMD: for each lifted number k, the least squares line from the 9 lifted numbers and the push now to number k one tick later
+def lifted_model() {
+    each table as v at n {
+        i = n / wide_row
+        k = rest(n, wide_row)
+        v = seen.i.push
+        when k < lifts { v = lifted(seen.i.lean, seen.i.spin, k) }
+    }
+    fit_left = as_double(0)
+    count k below lifts {
+        each wanted as v at i { v = lifted(seen.i.next_lean, seen.i.next_spin, k) }
+        linear.least(table, wanted, samples, wide_row)
+        count j below lifts { lift_a.k.j = linear.answer.j }
+        lift_b.k = linear.answer.(lifts)
+        when k < 2 { fit_left = fit_left + linear.left_over * linear.left_over }
+    }
+    fit_left = root(fit_left / as_double(samples))
+}
+
+def line_next(double t, double w, double u, int i) -> double { return line_a.i.0 * t + line_a.i.1 * w + line_b.i * u }
+
+def lift_next(many double z, double u, int i) -> double {
+    total = lift_b.i * u
+    count j below lifts { total = total + lift_a.i.j * z.j }
+    return total
+}
+
+// 4. How far each model is from the truth, root of the mean square of lean and spin, after one tick and after 25 ticks (half a second) with no push
+def compare_models() {
+    one_line = as_double(0)
+    one_lift = as_double(0)
+    far_line = as_double(0)
+    far_lift = as_double(0)
+    count i below tests {
+        count k below lifts { z.k = lifted(unseen.i.lean, unseen.i.spin, k) }
+        p0 = line_next(unseen.i.lean, unseen.i.spin, unseen.i.push, 0) - unseen.i.next_lean
+        p1 = line_next(unseen.i.lean, unseen.i.spin, unseen.i.push, 1) - unseen.i.next_spin
+        one_line = one_line + p0 * p0 + p1 * p1
+        q0 = lift_next(z, unseen.i.push, 0) - unseen.i.next_lean
+        q1 = lift_next(z, unseen.i.push, 1) - unseen.i.next_spin
+        one_lift = one_lift + q0 * q0 + q1 * q1
+
+        t = unseen.i.lean * 0.5                    // start nearer the top, so a second later it is still in the box
+        w = unseen.i.spin * 0.5
+        lt = t
+        lw = w
+        count k below lifts { z.k = lifted(t, w, k) }
+        count step below 25 {
+            nt = after(t, w, 0.0, 0)
+            w = after(t, w, 0.0, 1)
+            t = nt
+            mt = line_next(lt, lw, 0.0, 0)
+            lw = line_next(lt, lw, 0.0, 1)
+            lt = mt
+            count k below lifts { z_next.k = lift_next(z, 0.0, k) }
+            count k below lifts { z.k = z_next.k }
+        }
+        far_line = far_line + (lt - t) * (lt - t) + (lw - w) * (lw - w)
+        far_lift = far_lift + (z.0 - t) * (z.0 - t) + (z.1 - w) * (z.1 - w)
+    }
+    misses.0 = root(one_line / as_double(tests))
+    misses.1 = root(one_lift / as_double(tests))
+    misses.2 = root(far_line / as_double(tests))
+    misses.3 = root(far_lift / as_double(tests))
+}
+
+def weights(int n) {
+    state.put_q(0, 0, 10.0)
+    state.put_q(1, 1, 1.0)
+    state.put_r(0, 0, 0.1)
+}
+
+// 5. dlqr on both
+def design() {
+    state.begin_discrete(2, 1, 1, as_double(tick))
+    count i below 2 {
+        count j below 2 { state.put_a(i, j, line_a.i.j) }
+        state.put_b(i, 0, line_b.i)
+    }
+    weights(2)
+    state.lqr()
+    count i below 2 { line_k.i = state.gain.0.i }
+
+    state.begin_discrete(lifts, 1, 1, as_double(tick))
+    count i below lifts {
+        count j below lifts { state.put_a(i, j, lift_a.i.j) }
+        state.put_b(i, 0, lift_b.i)
+    }
+    weights(lifts)
+    state.lqr()
+    count i below lifts { lift_k.i = state.gain.0.i }
+}
+
+// 6. One run on the real pendulum, with the motor limit. way 0: the line, 1: lifted
+def fly(int way, int s) {
+    t = 0.5 * as_double(s + 1)
+    w = as_double(0)
+    cost = as_double(0)
+    count step below ticks {
+        u = as_double(0)
+        choose {
+            when way == 0 { u = 0.0 - line_k.0 * around(t) - line_k.1 * w }
+            otherwise {
+                a = around(t)
+                count k below lifts { u = u - lift_k.k * lifted(a, w, k) }
+            }
+        }
+        u = between(u, 0.0 - as_double(strongest), as_double(strongest))
+        a = around(t)
+        cost = cost + as_double(tick) * (10.0 * a * a + w * w + 0.1 * u * u)
+        nt = after(t, w, u, 0)
+        w = after(t, w, u, 1)
+        t = nt
+    }
+    i = way * starts + s
+    ends.i = around(t)
+    spins.i = w
+    costs.i = cost
+}
+
+def say_up(double t, double w, int column) {
+    choose {
+        when size(t) < 0.01 and size(w) < 0.01 { page.words("  up") }
+        otherwise { page.words("  not up") }
+    }
+}
+
+def start() {
+    make_samples()
+    line_model()
+    lifted_model()
+    compare_models()
+    design()
+
+    page.words("A pendulum, kept up by LQR on the line at the top and on a Koopman model of 9 numbers")
+    page.next()
+    page.next()
+    page.words("the line at the top, one tick:   A")
+    page.precise(line_a.0.0, 5, 44)
+    page.precise(line_a.0.1, 5, 56)
+    page.words("  B")
+    page.precise(line_b.0, 5, 72)
+    page.next()
+    page.precise(line_a.1.0, 5, 44)
+    page.precise(line_a.1.1, 5, 56)
+    page.precise(line_b.1, 5, 72)
+    page.next()
+    page.words("least squares over 1500 steps, left for lean and spin")
+    page.precise(fit_left, 8, 66)
+    page.next()
+    page.next()
+    page.words("how far off, 300 new starts               the line     Koopman")
+    page.next()
+    page.words("after one tick")
+    page.precise(misses.0, 6, 40)
+    page.precise(misses.1, 6, 54)
+    page.next()
+    page.words("after half a second, no push")
+    page.precise(misses.2, 6, 40)
+    page.precise(misses.3, 6, 54)
+    page.next()
+    page.next()
+    page.words("K on the line")
+    count i below 2 { page.precise(line_k.i, 3, 24 + 11 * i) }
+    page.next()
+    page.words("K on Koopman")
+    count i below lifts { page.precise(lift_k.i, 3, 24 + 11 * i) }
+    page.next()
+    page.next()
+
+    count s below starts {
+        fly(0, s)
+        fly(1, s)
+    }
+    page.words("from, rad    the line: ends at   spin      cost         Koopman: ends at   spin      cost")
+    page.next()
+    count s below starts {
+        page.precise(0.5 * as_double(s + 1), 1, 6)
+        page.precise(ends.s, 4, 26)
+        page.precise(spins.s, 4, 36)
+        page.precise(costs.s, 2, 48)
+        say_up(ends.s, spins.s, 0)
+        k = starts + s
+        page.precise(ends.k, 4, 76)
+        page.precise(spins.k, 4, 86)
+        page.precise(costs.k, 2, 98)
+        say_up(ends.k, spins.k, 0)
+        page.next()
+    }
+    page.show()
+}

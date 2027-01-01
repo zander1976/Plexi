@@ -1,4 +1,8 @@
 // Things that you only say the energy of. How they move comes from the energy itself (Hamilton), with the compiler's slopes.
+
+use maths
+use chance
+
 // One step of a thing that you only say the energy of, at place q with push p (mass times speed). Give the energy by its name:
 //
 //     def bob(float q, float p) -> float { return q * q / 2 + p * p / 2 }
@@ -12,4 +16,60 @@ def leap(def energy, float q, float p, float dt) -> vec3 {
     there = q + d energy(q, half) / d p * dt
     pushed = half - d energy(there, half) / d q * dt / 2
     return vec3(there, pushed, energy(there, pushed))
+}
+
+// Where the energy has no slope at all: yes/no choices, a route, a timetable, spins. Then nothing rolls downhill, so jump at random
+// and keep a jump that goes up only now and then: the hotter, the more often (Metropolis, 1953). Cool slowly and it settles in a deep
+// valley, not the first one (Kirkpatrick, Gelatt and Vecchi, 1983). Many chains at once are the rows of an `each`, each with its own
+// luck from (seed, chain), so one core, all cores and the GPU give the same bits:
+//
+//     energy.takes(change, heat, seed, row, step)          keep this jump? Always if the energy goes down, else with chance e^(-change / heat)
+//     energy.cooled(step, steps, hot, cold)                simulated annealing: from hot to cold, a little colder each step
+//     energy.rung(chain, chains, hot, cold)                parallel tempering: chain k stays at this heat, 0 the coldest
+//     energy.partner(chain, chains, round)                 who it may trade with in this round: the one above or below on the ladder, or itself
+//     energy.trades(cold_energy, hot_energy, low, chains, hot, cold, seed, round)      do chain low and low + 1 trade what they hold?
+//                                                          Both ask, with the colder one first, and both get the same answer
+//
+// Which way to find the lowest energy: quadratic, solve it at once (packages/fit, packages/state); smooth and small, Newton or L-BFGS
+// (packages/lowest); smooth and huge, slopes (packages/teach); no slope, these.
+
+def takes(float change, float heat, int seed, int row, int step) -> bool {
+    out = true
+    when change > 0 {
+        out = false
+        when heat > 0 and change / heat < 80 { out = luck(chance.stream(seed, row), step) < maths.exp(-change / heat) }
+    }
+    return out
+}
+
+def cooled(int step, int steps, float hot, float cold) -> float {
+    out = cold
+    when steps > 1 { out = hot * maths.pow(cold / hot, as_float(step) / as_float(steps - 1)) }
+    return out
+}
+
+def rung(int chain, int chains, float hot, float cold) -> float {
+    out = cold
+    when chains > 1 { out = cold * maths.pow(hot / cold, as_float(chain) / as_float(chains - 1)) }
+    return out
+}
+
+// In even rounds 0-1, 2-3, ..., in odd rounds 1-2, 3-4, ...
+def partner(int chain, int chains, int round) -> int {
+    out = chain + 1
+    when rest(chain + round, 2) == 1 { out = chain - 1 }
+    when out < 0 or out >= chains { out = chain }
+    return out
+}
+
+// The chance to trade is e^((1/cold - 1/hot)(cold_energy - hot_energy)): always when the hotter one found lower ground
+def trades(float cold_energy, float hot_energy, int low, int chains, float hot, float cold, int seed, int round) -> bool {
+    a = rung(low, chains, hot, cold)
+    b = rung(low + 1, chains, hot, cold)
+    gain = (1.0 / a - 1.0 / b) * (cold_energy - hot_energy)
+    out = true
+    when gain < 0 {
+        out = gain > -80 and luck(chance.stream(seed + 7919, low), round) < maths.exp(gain)
+    }
+    return out
 }

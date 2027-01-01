@@ -1,0 +1,245 @@
+// A safety filter. A fast controller that knows nothing about danger says what it wants, and at every step a small question for packages/qp
+// changes that as little as it can, so that a barrier h never goes under 0. Others call it a control barrier function (CBF) safety filter.
+//
+//     ./plexi run examples/barrier        what each run did, paths.svg (the robot among the rocks) and cruise.svg (h of the cruise control)
+//
+//   robot    a double integrator past three rocks: h = distance^2 - r^2, used twice, because the push is in h'' only
+//   cruise   adaptive cruise control: h = far - 1.8 v, keep 1.8 seconds behind the car in front
+//
+// What to look at: the nominal controller alone drives into a rock, and the cruise control alone into the car in front. With the filter the least
+// h stays above 0. And alpha: small is careful (it keeps far away and is slow), big comes close and brakes late.
+
+use space
+use qp
+use page
+use chart
+
+constant tick       = 0.01                  // seconds of a step
+constant most_ticks = 2000                  // 20 seconds for the robot
+constant road_ticks = 6000                  // 60 seconds on the road
+
+layout body {
+    vec3 place
+    vec3 speed
+}
+
+layout road {
+    float far                               // meters to the car in front
+    float v                                 // own speed
+    float lead                              // speed of the car in front
+}
+
+memory {
+    cars        = room for 1 body
+    roads       = room for 1 road
+    push        = vec3                      // what the robot does in this step
+    road_push   = float
+    clock       = float
+    least       = float                     // the least h of a run
+    closest     = float                     // meters, or for the road, meters to the car in front
+    crashed_at  = float                     // seconds, or -1
+    arrived_at  = float
+    most_change = float                     // how much the filter changed the push, at most
+    unsure      = int                       // steps where qp was not sure
+    xs          = room for 2000 float
+    ys          = room for 2000 float
+    ring_xs     = room for 120 float
+    ring_ys     = room for 120 float
+}
+
+def start() {
+    robot.begin()
+    chart.begin("A robot past three rocks", "meters", "meters")
+    drive("nominal alone", false, 0)
+    tell("nominal alone", 0)
+    count k below 4 {
+        alpha = alpha_of(k)
+        drive_with(k, alpha)
+        tell("filter, alpha", alpha)
+    }
+    rings()
+    chart.dots("rocks", ring_xs, ring_ys)
+    chart.keep("paths.svg")
+    page.next()
+
+    chart.begin("Adaptive cruise control: h = far - 1.8 v", "seconds", "h, m")
+    cruise_along("cruise control alone", false)
+    tell_road("cruise control alone")
+    cruise_along("with the barrier", true)
+    tell_road("with the barrier")
+    chart.keep("cruise.svg")
+    page.show()
+}
+
+def alpha_of(int k) -> float {
+    out = 0.3
+    when k == 1 { out = 1 }
+    when k == 2 { out = 3 }
+    when k == 3 { out = 10 }
+    return out
+}
+
+// A chart needs its name as text, so each alpha has its own line here
+def drive_with(int k, float alpha) {
+    when k == 0 { drive("alpha 0.3", true, alpha) }
+    when k == 1 { drive("alpha 1", true, alpha) }
+    when k == 2 { drive("alpha 3", true, alpha) }
+    when k == 3 { drive("alpha 10", true, alpha) }
+}
+
+// One run from (0, 0) at rest, until the goal, a rock, or 20 seconds
+def drive(text name, bool is_filtered, float alpha) {
+    clear cars
+    add body(vec3(0, 0, 0), vec3(0, 0, 0)) to cars
+    clear xs
+    clear ys
+    add 0.0 to xs
+    add 0.0 to ys
+    least = robot.no_limit
+    closest = robot.no_limit
+    crashed_at = -1
+    arrived_at = -1
+    most_change = 0
+    unsure = 0
+    t = 0
+    repeat until t >= most_ticks or crashed_at >= 0 or arrived_at >= 0 {
+        now = cars.0
+        wanted = robot.nominal(now.place, now.speed)
+        push = wanted
+        when is_filtered {
+            robot.ask(now.place, now.speed, wanted, alpha)
+            qp.from_nothing()
+            qp.solve(robot.p, robot.q, robot.a, robot.low, robot.high)
+            when not qp.is_done { unsure = unsure + 1 }
+            push = vec3(qp.answer.0, qp.answer.1, 0)
+            change = space.length(push - wanted)
+            when change > most_change { most_change = change }
+        }
+        each cars as me for tick {
+            place' = me.speed
+            speed' = push
+        }
+        t = t + 1
+        now = cars.0
+        lowest = robot.lowest_h(now.place)
+        gap = robot.closest_gap(now.place)
+        when lowest < least { least = lowest }
+        when gap < closest { closest = gap }
+        when lowest < 0 { crashed_at = as_float(t) * tick }
+        when space.length(now.place - robot.goal) < 0.05 and space.length(now.speed) < 0.1 { arrived_at = as_float(t) * tick }
+        when rest(t, 5) == 0 or crashed_at >= 0 {
+            add now.place.x to xs
+            add now.place.y to ys
+        }
+    }
+    chart.line(name, xs, ys)
+}
+
+def tell(text name, float alpha) {
+    page.words(name)
+    when alpha > 0 { page.number(alpha, 1, 20) }
+    page.words("   least h")
+    page.number(least, 3, 40)
+    page.words("   closest gap m")
+    page.number(closest, 3, 64)
+    when crashed_at >= 0 {
+        page.words("   hits a rock after")
+        page.number(crashed_at, 2, 94)
+        page.words(" s")
+    }
+    when arrived_at >= 0 {
+        page.words("   at the goal after")
+        page.number(arrived_at, 2, 94)
+        page.words(" s")
+    }
+    when crashed_at < 0 and arrived_at < 0 { page.words("   not at the goal in 20 s") }
+    page.words("   most change")
+    page.number(most_change, 2, 118)
+    page.words("   qp not sure")
+    page.whole(unsure, 134)
+    page.next()
+}
+
+def rings() {
+    in order robot.rocks as it {
+        count k below 40 {
+            turn = as_float(k) / 40
+            add it.centre.x + it.r * space.cosine(turn) to ring_xs
+            add it.centre.y + it.r * space.sine(turn) to ring_ys
+        }
+    }
+}
+
+// 60 seconds on the road: 100 m behind a car that goes 14 m/s, at 20 m/s
+def cruise_along(text name, bool is_filtered) {
+    clear roads
+    add road(100, 20, 14) to roads
+    clear xs
+    clear ys
+    least = robot.no_limit
+    closest = robot.no_limit
+    crashed_at = -1
+    arrived_at = -1
+    most_change = 0
+    unsure = 0
+    clock = 0
+    t = 0
+    repeat until t >= road_ticks or crashed_at >= 0 {
+        now = roads.0
+        wanted = cruise.nominal(now.v)
+        road_push = wanted
+        when is_filtered {
+            cruise.ask(now.far, now.v, now.lead, wanted)
+            qp.from_nothing()
+            qp.solve(cruise.p, cruise.q, cruise.a, cruise.low, cruise.high)
+            when not qp.is_done { unsure = unsure + 1 }
+            road_push = qp.answer.0
+            change = road_push - wanted
+            when change < 0 { change = -change }
+            when change > most_change { most_change = change }
+        }
+        each roads as me for tick {
+            far' = me.lead - me.v
+            v' = road_push - cruise.drag(me.v)
+            lead' = cruise.lead_push(clock)
+        }
+        t = t + 1
+        clock = as_float(t) * tick
+        now = roads.0
+        room_left = cruise.h(now.far, now.v)
+        when room_left < least { least = room_left }
+        when now.far < closest { closest = now.far }
+        when now.far < 0 { crashed_at = clock }
+        when rest(t, 50) == 0 or crashed_at >= 0 {
+            add clock to xs
+            add room_left to ys
+        }
+    }
+    chart.line(name, xs, ys)
+}
+
+def tell_road(text name) {
+    now = roads.0
+    page.words(name)
+    page.words("   least h")
+    page.number(least, 3, 40)
+    page.words("   closest m")
+    page.number(closest, 2, 60)
+    when crashed_at >= 0 {
+        page.words("   hits the car in front after")
+        page.number(crashed_at, 2, 100)
+        page.words(" s")
+    }
+    when crashed_at < 0 {
+        page.words("   at the end: speed")
+        page.number(now.v, 2, 86)
+        page.words(" m/s, behind by")
+        page.number(now.far / now.v, 2, 108)
+        page.words(" s")
+    }
+    page.words("   most change")
+    page.number(most_change, 2, 128)
+    page.words("   qp not sure")
+    page.whole(unsure, 144)
+    page.next()
+}

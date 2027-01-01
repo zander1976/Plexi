@@ -1,0 +1,68 @@
+// Adaptive cruise control: the classic example of a barrier (A. D. Ames, J. W. Grizzle and P. Tabuada, "Control barrier function based quadratic
+// programs with application to adaptive cruise control", 2014). The numbers of the car are theirs.
+//
+// A car wants to go 24 m/s. In front of it, on the same lane, a slower car goes 14 m/s, and later it brakes to 8. The cruise control only
+// knows the speed it wants. The barrier knows one more thing: keep 1.8 seconds behind the one in front.
+//
+//     h = far - 1.8 v              far: meters to the car in front, v: own speed. More than 0: far enough behind
+//     h' >= -alpha h
+//
+// Here the push (how much the car speeds up) is in h' straight away, so the rule is used once. h' is written as the physics says, and the
+// compiler gives its slope by the push: how much more h' goes up for a bit more push. Others write L_f h + L_g h u, and work both out by hand.
+
+constant mass     = 1650.0                  // kg
+constant f0       = 0.1                     // the road and the air hold the car back by f0 + f1 v + f2 v^2, in N
+constant f1       = 5.0
+constant f2       = 0.25
+constant wanted   = 24.0                    // m/s, what the driver set
+constant headway  = 1.8                     // seconds behind the one in front
+constant most_up  = 2.943                   // 0.3 g, m/s2: the motor and the brakes
+constant follow   = 0.8                     // 1/s: how fast the cruise control goes to the speed it wants
+constant alpha    = 1.0
+constant spare    = 0.01
+constant no_limit = 1000000.0
+
+memory {
+    p    = 1 float                          // for qp: one number to find, the push
+    q    = 1 float
+    a    = 2 float                          // the barrier, and the motor
+    low  = 2 float
+    high = 2 float
+}
+
+def drag(float v) -> float = (f0 + f1 * v + f2 * v * v) / mass
+
+def h(float far, float v) -> float = far - headway * v
+
+// How fast h changes, for a push: far' = lead - v, v' = push - drag
+def rate(float far, float v, float lead, float push) -> float {
+    return (d h(far, v) / d far) * (lead - v) + (d h(far, v) / d v) * (push - drag(v))
+}
+
+// The car in front: 14 m/s, and from 20 s to 26 s it slows by 1 m/s2
+def lead_push(float t) -> float {
+    out = 0.0
+    when t >= 20 and t < 26 { out = -1 }
+    return out
+}
+
+// The cruise control: toward the speed it wants, and what the road takes back. Within what the car can do
+def nominal(float v) -> float {
+    out = follow * (wanted - v) + drag(v)
+    when out > most_up { out = most_up }
+    when out < -most_up { out = -most_up }
+    return out
+}
+
+// The question for qp: the push closest to what the cruise control wants, with rate >= -alpha h. rate is a straight line in the push, so
+// its slope by the push times the push, plus rate without a push
+def ask(float far, float v, float lead, float push) {
+    p.0 = 1
+    q.0 = -push
+    a.0 = d rate(far, v, lead, push) / d push
+    low.0 = spare - alpha * h(far, v) - rate(far, v, lead, 0)
+    high.0 = no_limit
+    a.1 = 1
+    low.1 = -most_up
+    high.1 = most_up
+}

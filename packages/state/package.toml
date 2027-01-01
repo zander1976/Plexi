@@ -1,2 +1,2 @@
-about = "State space as in MATLAB: ss, tf2ss and ss2tf, c2d, step and lsim, eig, ctrb and obsv, place, lqr and dlqr, kalman and LQG"
+about = "State space as in MATLAB: ss, tf2ss and ss2tf, c2d, step and lsim, eig, ctrb and obsv, place, lqr and dlqr, kalman and LQG; a whole run: the filter, the RTS smoother, EM for the noise, and the information filter"
 version = "1"

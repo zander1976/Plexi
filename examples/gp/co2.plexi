@@ -1,0 +1,140 @@
+// 2. Carbon dioxide in the air at Mauna Loa, the mean of each year from 1959 to 2025, in ppm (NOAA Global Monitoring Laboratory, co2_annmean_mlo.txt,
+//    public). The GP learns from 1959 to 2015 alone, and then says 2016 to 2025, which it never saw, with how unsure it is, next to what was measured.
+//    The kernel is a bell (a smooth bend) plus a straight line: how alike two years are is both at once, and the compiler gives the slopes of the sum.
+//    Then it learns from all years, and says 2026 to 2030. co2.svg
+
+use gp
+use maths
+use page
+use chart
+
+constant first_year = 1959
+constant years = 67
+constant learned_to = 2015
+
+// hundredths of a ppm, so that every number is exact
+table measured of int {
+    31598, 31691, 31764, 31845, 31899, 31962, 32004, 32137, 32218, 32305,
+    32462, 32568, 32632, 32746, 32968, 33019, 33113, 33203, 33384, 33541,
+    33683, 33876, 34012, 34148, 34315, 34487, 34635, 34761, 34931, 35169,
+    35320, 35445, 35570, 35654, 35721, 35896, 36097, 36274, 36388, 36684,
+    36854, 36971, 37132, 37345, 37598, 37770, 37998, 38209, 38402, 38583,
+    38764, 39010, 39185, 39406, 39674, 39881, 40101, 40441, 40676, 40872,
+    41165, 41421, 41641, 41853, 42108, 42461, 42735
+}
+
+memory {
+    begin_at = room for 3 double            // the log of the bend's length and size, the log of the line's slope
+    across   = room for 80 float
+    middle   = room for 80 float
+    lows     = room for 80 float
+    highs    = room for 80 float
+    seen_x   = room for 67 float
+    seen_y   = room for 67 float
+}
+
+// Years as decades from 1990, so that the numbers in h are near 1
+def decades(int year) -> double { return as_double(year - 1990) / 10.0 }
+def ppm(int k) -> double { return as_double(measured.k) / 100.0 }
+
+def near(many double h, double a, double b) -> double = gp.bell(h, a, b) + maths.exp(2.0 * h.2) * a * b
+
+def learn_to(int last) {
+    gp.begin()
+    count k below years { when first_year + k <= last { gp.point(decades(first_year + k), ppm(k)) } }
+    clear begin_at
+    add as_double(0) to begin_at
+    add maths.log(as_double(10)) to begin_at
+    add maths.log(as_double(10)) to begin_at
+    gp.learn(near, begin_at, 1.0)
+}
+
+def say_learned() {
+    page.words("   learned: bend of")
+    page.precise(10.0 * maths.exp(gp.found.0), 1, 24)
+    page.words(" years, ")
+    page.precise(maths.exp(gp.found.1), 1, 0)
+    page.words(" ppm   a line of about ")
+    page.precise(maths.exp(gp.found.2) / 10.0, 2, 0)
+    page.words(" ppm a year   noise ")
+    page.precise(gp.noise, 2, 0)
+    page.words(" ppm   rounds ")
+    page.whole(gp.rounds, 0)
+    page.next()
+}
+
+def show() {
+    learn_to(learned_to)
+    page.next()
+    page.words("2. CO2 at Mauna Loa, ppm: learned from 1959 to 2015, and 2016 to 2025 never seen")
+    page.next()
+    say_learned()
+    page.next()
+    page.words("   year      GP   give or take  measured")
+    page.next()
+    inside = 0
+    count k below years {
+        year = first_year + k
+        when year > learned_to {
+            x = decades(year)
+            s = 2.0 * gp.measured_spread_at(near, x)
+            m = gp.mean_at(near, x)
+            page.whole(year, 7)
+            page.precise(m, 2, 15)
+            page.precise(s, 2, 27)
+            page.precise(ppm(k), 2, 38)
+            choose {
+                when ppm(k) >= m - s and ppm(k) <= m + s {
+                    page.words("   inside")
+                    inside = inside + 1
+                }
+                otherwise { page.words("   outside") }
+            }
+            page.next()
+        }
+    }
+    page.words("   inside the 95 in 100: ")
+    page.whole(inside, 0)
+    page.words(" of 10")
+    page.next()
+
+    learn_to(2025)
+    page.next()
+    page.words("   and from all 67 years:")
+    page.next()
+    say_learned()
+    count k below 5 {
+        year = 2026 + k
+        page.whole(year, 7)
+        page.precise(gp.mean_at(near, decades(year)), 2, 15)
+        page.precise(2.0 * gp.measured_spread_at(near, decades(year)), 2, 27)
+        page.words("   unsure: never seen")
+        page.next()
+    }
+
+    clear seen_x
+    clear seen_y
+    count k below years {
+        add as_float(first_year + k) to seen_x
+        add as_float(ppm(k)) to seen_y
+    }
+    clear across
+    clear middle
+    clear lows
+    clear highs
+    count k below 80 {
+        year = first_year + k
+        m = gp.mean_at(near, decades(year))
+        s = 2.0 * gp.measured_spread_at(near, decades(year))
+        add as_float(year) to across
+        add as_float(m) to middle
+        add as_float(m - s) to lows
+        add as_float(m + s) to highs
+    }
+    chart.begin("CO2 at Mauna Loa, and what comes next", "year", "ppm")
+    chart.dots("measured, a year's mean", seen_x, seen_y)
+    chart.line("the GP, most likely", across, middle)
+    chart.line("95 in 100 from here", across, lows)
+    chart.line("up to here", across, highs)
+    chart.keep("co2.svg")
+}

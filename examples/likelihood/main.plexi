@@ -1,0 +1,363 @@
+// What are the unknowns most likely, after the data? Fisher's maximum likelihood (1912, 1922), in three cases. PLAN 42 (the classics)
+//
+//     ./plexi run examples/likelihood
+//
+// Each case writes the log-likelihood as a function, and nothing else. The compiler's slope of it is the score (`d poisson(rate) / d rate`), its second
+// slope the information (`d2 poisson(rate) / d rate2`), and Newton walks to where the score is 0. One over the information is how unsure: the standard
+// error. And Wilks's test (1938) asks whether a smaller model is enough: twice what the log-likelihood loses, against a chi-square.
+//
+// 1. Accidents on a road, counted each month, 36 months before a roundabout and 36 after (Poisson). One rate first, by hand with d2: it must be the mean,
+//    give or take root(mean / months). Then a rate before and after, with packages/likely, and the test: did the roundabout change anything?
+// 2. How long pumps last (Weibull): 40 pumps on a test bench, stopped at 1500 hours, so some never broke (censored). Shape and scale, by Newton with the
+//    mixed second slope `d2 weibull(shape, scale) / d shape d scale`, and again by packages/likely: the two must agree. Does the pump wear (shape > 1),
+//    or does it break by chance alone (shape = 1, the exponential, which has a closed form)?
+// 3. Who gets better, by dose and age (logistic regression), 300 people: three unknowns with packages/likely, the information against X'WX from the
+//    book, and the test: does the dose do anything?
+//
+// Where there is a closed form, it is printed next to what Newton found.
+
+use likely
+use stats
+use chance
+use maths
+use page
+
+constant months = 72                        // the first 36 before, the rest after
+constant pumps = 40
+constant people = 300
+constant seed = 1922                        // On the mathematical foundations of theoretical statistics
+
+memory {
+    accidents = 72 int
+    hours    = 40 double                    // until it broke, or until the bench stopped
+    broke    = 40 int                       // 1 if it broke, 0 if it was still running at the end
+    dose     = 300 double                   // mg
+    age      = 300 double                   // years, less 50
+    better   = 300 int
+
+    two_from = 2 double                    // where Newton begins
+    three_from = 3 double
+    full     = 3 double                     // what likely found for the bigger model
+    full_unsure = 3 double
+    book_information = 9 double
+}
+
+// 1. Poisson. The log of how likely the counts are, for one rate a month. The log(y!) is left out: it does not depend on the rate
+def poisson(double rate) -> double {
+    out = as_double(0)
+    count i below months { out = out + as_double(accidents.i) * maths.log(rate) - rate }
+    return out
+}
+
+// And a rate of its own after the roundabout: log rate = x.0 before, x.0 + x.1 after
+def roads(many double x) -> double {
+    out = as_double(0)
+    count i below months {
+        log_rate = x.0
+        when i >= months / 2 { log_rate = x.0 + x.1 }
+        out = out + as_double(accidents.i) * log_rate - maths.exp(log_rate)
+    }
+    return out
+}
+
+// 2. Weibull, with shape and scale (hours). A pump that broke at t adds log of the density, one still running at t adds log of the chance to last
+// that long: -(t / scale)^shape
+def weibull(double shape, double scale) -> double {
+    out = as_double(0)
+    count i below pumps {
+        z = hours.i / scale
+        out = out - maths.exp(shape * maths.log(z))
+        when broke.i == 1 { out = out + maths.log(shape / scale) + (shape - 1.0) * maths.log(z) }
+    }
+    return out
+}
+
+def lifetimes(many double x) -> double { return weibull(x.0, x.1) }
+
+// 3. Logistic: the chance to get better is 1 / (1 + e^-(x.0 + x.1 dose + x.2 age))
+def sum_of(many double x, int i) -> double { return x.0 + x.1 * dose.i + x.2 * age.i }
+
+def logistic(many double x) -> double {
+    out = as_double(0)
+    count i below people {
+        s = sum_of(x, i)
+        out = out + as_double(better.i) * s - log_one_plus_exp(s)
+    }
+    return out
+}
+
+def log_one_plus_exp(double s) -> double {              // log(1 + e^s), without e^s running away for a big s
+    out = s + maths.log(1.0 + maths.exp(0.0 - s))
+    when s < 0 { out = maths.log(1.0 + maths.exp(s)) }
+    return out
+}
+
+def chance_of_better(many double x, int i) -> double { return 1.0 / (1.0 + maths.exp(0.0 - sum_of(x, i))) }
+
+// The data, made up with a seed, so every run is the same
+def make_data() {
+    each accidents as a at i {
+        average = 4.0
+        when i >= months / 2 { average = 2.5 }
+        a = stats.times_luck(chance.stream(seed, i), 0, average)
+    }
+    each hours as t at i {                  // a real shape of 1.8 and scale of 1000 hours: t = scale (-log(1 - u))^(1 / shape)
+        u = as_double(luck(chance.stream(seed + 1, i), 0))
+        t = 1000.0 * maths.exp(maths.log(0.0 - maths.log(1.0 - u)) / 1.8)
+        when t > 1500.0 { t = as_double(1500) }
+    }
+    each broke as b at i {
+        b = 1
+        when hours.i >= 1500.0 { b = 0 }
+    }
+    each dose as d at i { d = as_double(luck(chance.stream(seed + 2, i), 0)) * 10.0 }
+    each age as a at i { a = as_double(luck(chance.stream(seed + 2, i), 1)) * 40.0 - 20.0 }
+    each better as b at i {
+        s = -1.0 + 0.3 * dose.i - 0.04 * age.i
+        p = 1.0 / (1.0 + maths.exp(0.0 - s))
+        b = 0
+        when as_double(luck(chance.stream(seed + 2, i), 2)) < p { b = 1 }
+    }
+}
+
+def give_or_take(double x, double unsure, int digits, int column) {
+    page.precise(x, digits, column)
+    page.words(" ± ")
+    page.precise(unsure, digits, 0)
+}
+
+def one_rate() {
+    rate = as_double(1)
+    count round below 30 {                  // Newton: rate - score / its slope. The top of a log is a long way up, so it is a few steps
+        score = d poisson(rate) / d rate
+        bend = d2 poisson(rate) / d rate2
+        next_rate = rate - score / bend
+        when next_rate <= 0 { next_rate = rate / 2.0 }
+        rate = next_rate
+    }
+    information = 0.0 - d2 poisson(rate) / d rate2
+    total = 0
+    count i below months { total = total + accidents.i }
+    average = as_double(total) / as_double(months)
+    page.words("1. Accidents a month, 72 months, Poisson")
+    page.next()
+    page.words("one rate, Newton with d2")
+    give_or_take(rate, 1.0 / root(information), 6, 34)
+    page.next()
+    page.words("the book: the mean")
+    give_or_take(average, root(average / as_double(months)), 6, 34)
+    page.next()
+    page.words("score at the top")
+    page.precise(d poisson(rate) / d rate, 12, 34)
+    page.next()
+}
+
+def two_rates() {
+    two_from.0 = as_double(0)
+    two_from.1 = as_double(0)
+    before = 0
+    after = 0
+    count i below months {
+        choose {
+            when i < months / 2 { before = before + accidents.i }
+            otherwise { after = after + accidents.i }
+        }
+    }
+    half = as_double(months / 2)
+    likely.most(roads, two_from)
+    full.0 = likely.best.0
+    full.1 = likely.best.1
+    full_unsure.1 = likely.unsure.1
+    bigger = likely.top
+    likely.hold(1)                          // the roundabout does nothing: x.1 stays 0
+    likely.most(roads, two_from)
+    smaller = likely.top
+    page.words("log rate before")
+    page.precise(full.0, 6, 34)
+    page.words("   the book: log(before / 36) ")
+    page.precise(maths.log(as_double(before) / half), 6, 0)
+    page.next()
+    page.words("change of the log rate after")
+    give_or_take(full.1, full_unsure.1, 6, 34)
+    page.words("   the book: log(after / before) ")
+    give_or_take(maths.log(as_double(after) / as_double(before)), root(1.0 / as_double(before) + 1.0 / as_double(after)), 6, 0)
+    page.next()
+    average = as_double(before + after) / as_double(months)
+    by_book = 2.0 * (as_double(before) * maths.log(as_double(before) / half / average) + as_double(after) * maths.log(as_double(after) / half / average))
+    page.words("likelihood ratio, 2 (l1 - l0)")
+    page.precise(2.0 * (bigger - smaller), 6, 34)
+    page.words("   the book: ")
+    page.precise(by_book, 6, 0)
+    page.next()
+    page.words("by chance, if nothing changed")
+    page.precise(likely.chance_of(bigger, smaller, 1), 6, 34)
+    page.next()
+    page.next()
+}
+
+def pumps_by_hand() {
+    // From the exponential, which the book solves: shape 1, scale = all hours / how many broke
+    total = as_double(0)
+    failures = 0
+    count i below pumps {
+        total = total + hours.i
+        failures = failures + broke.i
+    }
+    shape = as_double(1)
+    scale = total / as_double(failures)
+    exponential_scale = scale
+    exponential_top = weibull(shape, scale)
+    now = exponential_top
+    count round below 50 {
+        gk = d weibull(shape, scale) / d shape
+        gl = d weibull(shape, scale) / d scale
+        hkk = d2 weibull(shape, scale) / d shape2
+        hkl = d2 weibull(shape, scale) / d shape d scale
+        hll = d2 weibull(shape, scale) / d scale2
+        det = hkk * hll - hkl * hkl
+        step_k = (hll * gk - hkl * gl) / det                  // H^-1 times the score, as 2 by 2
+        step_l = (hkk * gl - hkl * gk) / det
+        how_far = as_double(1)
+        tries = 0
+        repeat until tries >= 40 or (shape - how_far * step_k > 0 and scale - how_far * step_l > 0 and weibull(shape - how_far * step_k, scale - how_far * step_l) >= now) {
+            how_far = how_far / 2.0
+            tries = tries + 1
+        }
+        when tries < 40 {
+            shape = shape - how_far * step_k
+            scale = scale - how_far * step_l
+            now = weibull(shape, scale)
+        }
+    }
+    hkk = d2 weibull(shape, scale) / d shape2
+    hkl = d2 weibull(shape, scale) / d shape d scale
+    hll = d2 weibull(shape, scale) / d scale2
+    det = hkk * hll - hkl * hkl                            // of the information too, which is minus this
+    shape_unsure = root(0.0 - hll / det)
+    scale_unsure = root(0.0 - hkk / det)
+
+    // The book, for a Weibull: at the top, scale = (sum of t^shape / failures)^(1 / shape)
+    powers = as_double(0)
+    count i below pumps { powers = powers + maths.exp(shape * maths.log(hours.i)) }
+    book_scale = maths.exp(maths.log(powers / as_double(failures)) / shape)
+
+    two_from.0 = as_double(1)
+    two_from.1 = exponential_scale
+    likely.most(lifetimes, two_from)
+
+    page.words("2. Pumps on a bench, 40, stopped at 1500 hours, Weibull")
+    page.next()
+    page.words("broke")
+    page.whole(failures, 34)
+    page.words(" of 40")
+    page.next()
+    page.words("shape, Newton with d2 by name")
+    give_or_take(shape, shape_unsure, 4, 34)
+    page.words("   packages/likely ")
+    give_or_take(likely.best.0, likely.unsure.0, 4, 0)
+    page.next()
+    page.words("scale, hours")
+    give_or_take(scale, scale_unsure, 2, 34)
+    page.words("   packages/likely ")
+    give_or_take(likely.best.1, likely.unsure.1, 2, 0)
+    page.next()
+    page.words("scale by the book at that shape")
+    page.precise(book_scale, 2, 34)
+    page.next()
+    page.words("the same 'shape' from both")
+    page.precise(shape - likely.best.0, 12, 34)
+    page.next()
+    page.words("shape 1, scale by the book")
+    page.precise(exponential_scale, 2, 34)
+    likely.hold(0)
+    likely.most(lifetimes, two_from)
+    page.words("   packages/likely ")
+    page.precise(likely.best.1, 2, 0)
+    page.next()
+    page.words("likelihood ratio, wear or chance")
+    page.precise(2.0 * (now - exponential_top), 6, 34)
+    page.next()
+    page.words("by chance, if the pump did not wear")
+    page.precise(likely.chance_of(now, exponential_top, 1), 6, 34)
+    page.next()
+    page.next()
+}
+
+def who_gets_better() {
+    each three_from as s { s = as_double(0) }
+    likely.most(logistic, three_from)
+    each full as v at j { v = likely.best.j }
+    each full_unsure as v at j { v = likely.unsure.j }
+    bigger = likely.top
+    rounds = likely.rounds
+    // The book: the information is X'WX, with W = p (1 - p) at the top
+    each book_information as v at k {
+        a = k / 3
+        b = rest(k, 3)
+        v = as_double(0)
+        count i below people {
+            p = chance_of_better(full, i)
+            xa = as_double(1)
+            when a == 1 { xa = dose.i }
+            when a == 2 { xa = age.i }
+            xb = as_double(1)
+            when b == 1 { xb = dose.i }
+            when b == 2 { xb = age.i }
+            v = v + p * (1.0 - p) * xa * xb
+        }
+    }
+    off = as_double(0)
+    count k below 9 {
+        far = (likely.information.k - book_information.k) / book_information.k
+        when far < 0 { far = 0.0 - far }
+        when far > off { off = far }
+    }
+    likely.hold(1)                          // the dose does nothing
+    likely.most(logistic, three_from)
+    smaller = likely.top
+    likely.hold(1)                          // and only the start: the book says log(p / (1 - p)) of those that got better
+    likely.hold(2)
+    likely.most(logistic, three_from)
+    only_start = likely.best.0
+    yes = 0
+    count i below people { yes = yes + better.i }
+    share = as_double(yes) / as_double(people)
+
+    page.words("3. Who gets better, 300 people, logistic")
+    page.next()
+    page.words("start")
+    give_or_take(full.0, full_unsure.0, 4, 34)
+    page.next()
+    page.words("per mg of dose")
+    give_or_take(full.1, full_unsure.1, 4, 34)
+    page.next()
+    page.words("per year of age")
+    give_or_take(full.2, full_unsure.2, 4, 34)
+    page.next()
+    page.words("Newton steps")
+    page.whole(rounds, 34)
+    page.next()
+    page.words("information against X'WX, most off")
+    page.precise(off, 12, 34)
+    page.next()
+    page.words("only a start")
+    page.precise(only_start, 6, 34)
+    page.words("   the book: log(p / (1 - p)) ")
+    page.precise(maths.log(share / (1.0 - share)), 6, 0)
+    page.next()
+    page.words("likelihood ratio, dose or not")
+    page.precise(2.0 * (bigger - smaller), 6, 34)
+    page.next()
+    page.words("by chance, if the dose did nothing")
+    page.precise(likely.chance_of(bigger, smaller, 1), 6, 34)
+    page.next()
+}
+
+def start() {
+    make_data()
+    one_rate()
+    two_rates()
+    pumps_by_hand()
+    who_gets_better()
+    page.show()
+}

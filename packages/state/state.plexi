@@ -34,6 +34,16 @@
 //     Running it, discrete, each tick: state.measured(i, y) for each sensor, state.correct() (x̂ = x̂⁻ + M (y - C x̂⁻ - D u)), state.control() (u = -K x̂),
 //     state.predict() (x̂⁻ = A x̂ + B u). state.estimate is x̂. Or state.observe(): x̂ = A x̂ + B u + L (y - C x̂ - D u), one step, for an observer by place.
 //
+//     A whole run at once, discrete, with no push (u = 0), up to 1001 ticks. state.look(k, i, y) for sensor i at tick k, state.put_estimate(i, v) and
+//     state.put_start(i, j, v) for the first guess and its P, and qn and rn for the noise:
+//     state.filter_all()               the Kalman filter, tick after tick: state.kept.k.i is x̂ after look k, state.ahead.k.i before it, with their P in
+//                                      state.kept_p.k.i.j and state.ahead_p.k.i.j. state.likelihood is log p(all the looks), for these qn and rn
+//     state.smooth()                   the filter, and then back in time (Rauch, Tung and Striebel, 1965): state.smoothed.k.i uses the looks after k too
+//     state.learn_noise(rounds)        EM (Shumway and Stoffer, 1982): qn and rn that make the looks most likely, from the qn and rn it is given.
+//                                      state.likelihoods.k is the log-likelihood before round k, and one more after the last: it never goes down
+//     state.inform_all()               the information filter: Y = P^-1 and Y x̂ instead of P and x̂. It may start knowing nothing (state.put_start_info,
+//                                      or nothing put at all): state.informed.k.i from tick state.informed_from on. Needs A and qn that can be inverted
+//
 // Up to 12 states, 4 inputs and 4 outputs. Everything in doubles. The tables have places by dots: state.a.i.j is line i, column j.
 //
 // How:
@@ -53,6 +63,12 @@
 //   and lqr of the mirror gives the same P to the last bit (./plexi test state).
 // - P is more than a step on the way to K: V(x) = x'P x is an energy of the loop that only goes down, as long as x is not 0. With u = -K x,
 //   V' = -x'(Q + K'R K) x (discrete: V+ - V = -x'(Q + K'R K) x). That is Lyapunov's proof that the loop is stable, and it comes for free.
+// - smooth: J = P A' (P⁻ of the next tick)^-1, x̂s = x̂ + J (x̂s next - x̂⁻ next), Ps = P + J (Ps next - P⁻ next) J', from the last tick back to the first.
+//   How x at t + 1 and at t go together is Ps next J' (de Jong 1989), so EM needs no more.
+// - learn_noise: with x̂s, Ps and the lag, R = mean of (y - C x̂s)(y - C x̂s)' + C Ps C', and Q = mean of E (x - A x before)(x - A x before)', as sums
+//   S11 - A S10' - S10 A' + A S00 A'. Each round makes the likelihood more (or leaves it): a proof that comes with EM (Dempster, Laird and Rubin, 1977).
+// - inform_all: after a look Y = Y + C'R^-1 C and Y x̂ = Y x̂ + C'R^-1 y. Before it, with W = Q^-1 and Ω = Y + A'W A: Y⁻ = W - W A Ω^-1 A'W and
+//   Y x̂⁻ = W A Ω^-1 (Y x̂), by Woodbury, so Y = 0 (knowing nothing) is allowed.
 
 use linear
 use maths
@@ -139,6 +155,30 @@ memory {
     pg       = 4 by 12 double
     pm       = int
     mix      = 4 double                     // of the inputs, for place
+
+    looked   = 1001 by 4 double             // y at each tick, for filter_all(), smooth(), learn_noise() and inform_all()
+    looks    = int                          // ticks in looked
+    start_p  = 12 by 12 double              // P of the first guess, whose mean is state.estimate
+    ahead    = 1001 by 12 double            // x̂⁻ at each tick, before its look
+    ahead_p  = 1001 by 12 by 12 double      // P⁻
+    kept     = 1001 by 12 double            // x̂ after the look: the filter
+    kept_p   = 1001 by 12 by 12 double
+    smoothed = 1001 by 12 double            // after all the looks, before and after: the smoother
+    smoothed_p = 1001 by 12 by 12 double
+    lagged_p = 1001 by 12 by 12 double      // how x at t and x at t - 1 go together, after all the looks (for EM)
+    likelihood = double                     // log p(all the looks) of the last filter_all()
+    likelihoods = room for 502 double       // of each round of learn_noise(), and after the last
+    start_info = 12 by 12 double            // P^-1 of the first guess, for inform_all(): 0 is "knows nothing"
+    info     = 12 by 12 double              // Y = P^-1, the information
+    info_v   = 12 double                    // Y x̂
+    noise_info = 12 by 12 double            // Q^-1
+    informed = 1001 by 12 double            // x̂ of inform_all(), 0 while Y cannot be inverted
+    informed_from = int                     // the first tick with a whole x̂
+    w1       = 12 by 12 double              // for the filter, the smoother and EM
+    w2       = 12 by 12 double
+    w3       = 12 by 12 double
+    w4       = 12 by 12 double
+    wy       = 4 by 4 double
 }
 
 def zero() -> double { return as_double(0) }
@@ -194,6 +234,10 @@ def begin(int states, int ins, int outs) {
     each observer as v { v = zero() }
     each current as v { v = zero() }
     each riccati as v { v = zero() }
+    each start_p as v { v = zero() }
+    each start_info as v { v = zero() }
+    looks = 0
+    clear likelihoods
     clear wanted
     clear poles
     at_rest()
@@ -1244,4 +1288,286 @@ def observe() {
         v = total
     }
     each estimate as v at i where i < n { v = predicted.i }
+}
+
+// ---- A whole run: the filter, the smoother, EM for the noise, and the information filter
+
+// Sensor i said v at tick k
+def look(int k, int i, double v) {
+    when k < 0 or k > 1000 or i >= outputs { stop "state.look: ticks 0 to 1000, and a sensor there is" }
+    looked.k.i = v
+    when k + 1 > looks { looks = k + 1 }
+}
+def forget_looks() { looks = 0 }
+def put_start(int i, int j, double v) {
+    when i >= n or j >= n { stop "state.put_start: P is n by n" }
+    start_p.i.j = v
+}
+def put_start_info(int i, int j, double v) {
+    when i >= n or j >= n { stop "state.put_start_info: Y is n by n" }
+    start_info.i.j = v
+}
+
+// inv of the m by m table in packed, into w4
+def invert_into_w4(int m) {
+    linear.lu(packed, m)
+    when not linear.is_one { stop "state: P (or Ω of the information filter) cannot be inverted. Is qn more than 0?" }
+    linear.invert()
+    each w4 as v at i, j {
+        v = zero()
+        when i < m and j < m { v = linear.inverse.(i * m + j) }
+    }
+}
+
+// The Kalman filter along all the looks, with qn and rn as they are, and the log-likelihood of the looks
+def filter_all() {
+    when dt <= 0 { stop "state.filter_all: the model must be discrete (to_discrete or begin_discrete)" }
+    when looks < 1 { stop "state.filter_all: no looks yet, state.look(k, i, v)" }
+    m = outputs
+    log_turn = maths.log(as_double(2) * maths.pi_double())
+    likelihood = zero()
+    count t below looks {
+        choose {
+            when t == 0 {
+                count i below n {
+                    ahead.0.i = estimate.i
+                    count j below n { ahead_p.0.i.j = start_p.i.j }
+                }
+            }
+            otherwise {
+                // x̂⁻ = A x̂ and P⁻ = A P A' + Q
+                before = t - 1
+                count i below n {
+                    total = zero()
+                    count l below n { total = total + a.i.l * kept.before.l }
+                    ahead.t.i = total
+                }
+                each w1 as v at i, j where i < n and j < n {
+                    total = zero()
+                    count l below n { total = total + a.i.l * kept_p.before.l.j }
+                    v = total
+                }
+                count i below n { count j below n { ahead_p.t.i.j = dot_turned(w1, 12, a, 12, i, j, n) + qn.i.j } }
+            }
+        }
+        // S = C P⁻ C' + R, and how far the look is from what was thought: e = y - C x̂⁻
+        each w2 as v at i, k where i < n and k < m {                  // P⁻ C'
+            total = zero()
+            count l below n { total = total + ahead_p.t.i.l * c.k.l }
+            v = total
+        }
+        each packed as v at i where i < m * m {
+            j = i / m
+            k = rest(i, m)
+            total = rn.j.k
+            count l below n { total = total + c.j.l * w2.l.k }
+            v = total
+        }
+        linear.lu(packed, m)
+        when not linear.is_one { stop "state.filter_all: C P C' + rn cannot be inverted. Is rn more than 0?" }
+        spread = linear.determinant()
+        linear.invert()
+        each wy as v at i, j {
+            v = zero()
+            when i < m and j < m { v = linear.inverse.(i * m + j) }
+        }
+        each column as v at k where k < m {
+            total = looked.t.k
+            count i below n { total = total - c.k.i * ahead.t.i }
+            v = total
+        }
+        far = zero()
+        count j below m { count k below m { far = far + column.j * wy.j.k * column.k } }
+        likelihood = likelihood - 0.5 * (maths.log(spread) + far + as_double(m) * log_turn)
+        // K = P⁻ C' S^-1, x̂ = x̂⁻ + K e, P = P⁻ - K C P⁻
+        each w3 as v at i, k where i < n and k < m {
+            total = zero()
+            count l below m { total = total + w2.i.l * wy.l.k }
+            v = total
+        }
+        count i below n {
+            total = ahead.t.i
+            count k below m { total = total + w3.i.k * column.k }
+            kept.t.i = total
+        }
+        count i below n {
+            count j below n {
+                total = ahead_p.t.i.j
+                count k below m { total = total - w3.i.k * w2.j.k }
+                kept_p.t.i.j = total
+            }
+        }
+        count i below n {
+            count j below i {
+                middle = (kept_p.t.i.j + kept_p.t.j.i) * 0.5
+                kept_p.t.i.j = middle
+                kept_p.t.j.i = middle
+            }
+        }
+    }
+}
+
+// The filter, and then back from the last tick to the first (Rauch, Tung and Striebel): each guess also knows the looks after it
+def smooth() {
+    filter_all()
+    final = looks - 1
+    count i below n {
+        smoothed.final.i = kept.final.i
+        count j below n {
+            smoothed_p.final.i.j = kept_p.final.i.j
+            lagged_p.0.i.j = zero()
+        }
+    }
+    count back below final {
+        t = final - 1 - back
+        after = t + 1
+        // J = P A' (P⁻ of the next tick)^-1, in w2
+        each packed as v at i where i < n * n { v = ahead_p.after.(i / n).(rest(i, n)) }
+        invert_into_w4(n)
+        each w1 as v at i, j where i < n and j < n {
+            total = zero()
+            count l below n { total = total + kept_p.t.i.l * a.j.l }
+            v = total
+        }
+        each w2 as v at i, j where i < n and j < n { v = dot(w1, 12, w4, 12, i, j, n) }
+        count i below n {
+            total = kept.t.i
+            count l below n { total = total + w2.i.l * (smoothed.after.l - ahead.after.l) }
+            smoothed.t.i = total
+        }
+        // Ps = P + J (Ps next - P⁻ next) J', and the lag: Ps next J'
+        each w3 as v at i, j where i < n and j < n {
+            total = zero()
+            count l below n { total = total + (smoothed_p.after.i.l - ahead_p.after.i.l) * w2.j.l }
+            v = total
+        }
+        count i below n {
+            count j below n {
+                smoothed_p.t.i.j = kept_p.t.i.j + dot(w2, 12, w3, 12, i, j, n)
+                total = zero()
+                count l below n { total = total + smoothed_p.after.i.l * w2.j.l }
+                lagged_p.after.i.j = total
+            }
+        }
+        count i below n {
+            count j below i {
+                middle = (smoothed_p.t.i.j + smoothed_p.t.j.i) * 0.5
+                smoothed_p.t.i.j = middle
+                smoothed_p.t.j.i = middle
+            }
+        }
+    }
+}
+
+// EM for qn and rn (Shumway and Stoffer, 1982): smooth with what it has, then the qn and rn that the smoothed run says, again and again
+def learn_noise(int times_over) {
+    when looks < 2 { stop "state.learn_noise needs 2 looks or more" }
+    when times_over < 1 or times_over > 500 { stop "state.learn_noise: 1 to 500 rounds" }
+    clear likelihoods
+    ticks = as_double(looks)
+    steps = as_double(looks - 1)
+    count turn below times_over {
+        smooth()
+        add likelihood to likelihoods
+        // R = mean of (y - C x̂s)(y - C x̂s)' + C Ps C'
+        each rn as v at j, k where j < outputs and k < outputs {
+            total = zero()
+            count t below looks {
+                off_j = looked.t.j
+                off_k = looked.t.k
+                count l below n {
+                    off_j = off_j - c.j.l * smoothed.t.l
+                    off_k = off_k - c.k.l * smoothed.t.l
+                }
+                total = total + off_j * off_k
+                count l below n { count i below n { total = total + c.j.l * smoothed_p.t.l.i * c.k.i } }
+            }
+            v = total / ticks
+        }
+        // S11, S10 and S00: E x x', E x x before', and E x before x before', added up from tick 1 on
+        each w1 as v at i, j where i < n and j < n {
+            total = zero()
+            count t from 1 to looks - 1 { total = total + smoothed_p.t.i.j + smoothed.t.i * smoothed.t.j }
+            v = total
+        }
+        each w2 as v at i, j where i < n and j < n {
+            total = zero()
+            count t from 1 to looks - 1 { total = total + lagged_p.t.i.j + smoothed.t.i * smoothed.(t - 1).j }
+            v = total
+        }
+        each w3 as v at i, j where i < n and j < n {
+            total = zero()
+            count t from 1 to looks - 1 { total = total + smoothed_p.(t - 1).i.j + smoothed.(t - 1).i * smoothed.(t - 1).j }
+            v = total
+        }
+        each w4 as v at i, j where i < n and j < n { v = dot(a, 12, w3, 12, i, j, n) }       // A S00
+        // Q = (S11 - A S10' - S10 A' + A S00 A') / (ticks - 1)
+        each qn as v at i, j where i < n and j < n {
+            total = w1.i.j - dot_turned(a, 12, w2, 12, i, j, n) - dot_turned(w2, 12, a, 12, i, j, n) + dot_turned(w4, 12, a, 12, i, j, n)
+            v = total / steps
+        }
+        count i below n {
+            count j below i {
+                middle = (qn.i.j + qn.j.i) * 0.5
+                qn.i.j = middle
+                qn.j.i = middle
+            }
+        }
+    }
+    filter_all()
+    add likelihood to likelihoods
+}
+
+// The information filter along all the looks: Y = P^-1 and Y x̂, from state.start_info and state.estimate. Y may start at 0
+def inform_all() {
+    when dt <= 0 { stop "state.inform_all: the model must be discrete" }
+    when looks < 1 { stop "state.inform_all: no looks yet, state.look(k, i, v)" }
+    m = outputs
+    each packed as v at i where i < n * n { v = qn.(i / n).(rest(i, n)) }
+    invert_into_w4(n)
+    each noise_info as v at i, j { v = w4.i.j }
+    each packed as v at i where i < m * m { v = rn.(i / m).(rest(i, m)) }
+    invert_small(m)
+    each wy as v at i, j { v = small.i.j }
+    each info as v at i, j { v = start_info.i.j }
+    each info_v as v at i where i < n { v = dot(start_info, 12, estimate, 1, i, 0, n) }
+    each w1 as v at i, j where i < n and j < n { v = dot(noise_info, 12, a, 12, i, j, n) }    // W A, it stays
+    informed_from = -1
+    count t below looks {
+        when t > 0 {
+            // Ω = Y + A'W A, then Y⁻ = W - W A Ω^-1 A'W and Y x̂⁻ = W A Ω^-1 Y x̂
+            each packed as v at i where i < n * n {
+                row = i / n
+                col = rest(i, n)
+                v = info.row.col + turned_dot(a, 12, w1, 12, row, col, n)
+            }
+            invert_into_w4(n)
+            each w2 as v at i, j where i < n and j < n { v = dot(w1, 12, w4, 12, i, j, n) }
+            each w3 as v at i, j where i < n and j < n { v = noise_info.i.j - dot_turned(w2, 12, w1, 12, i, j, n) }
+            each column as v at i where i < n { v = dot(w2, 12, info_v, 1, i, 0, n) }
+            each info as v at i, j where i < n and j < n { v = w3.i.j }
+            each info_v as v at i where i < n { v = column.i }
+        }
+        // Y = Y + C'R^-1 C, Y x̂ = Y x̂ + C'R^-1 y
+        each info as v at i, j where i < n and j < n {
+            total = v
+            count k below m { count l below m { total = total + c.k.i * wy.k.l * c.l.j } }
+            v = total
+        }
+        each info_v as v at i where i < n {
+            total = v
+            count k below m { count l below m { total = total + c.k.i * wy.k.l * looked.t.l } }
+            v = total
+        }
+        each packed as v at i where i < n * n { v = info.(i / n).(rest(i, n)) }
+        linear.lu(packed, n)
+        choose {
+            when linear.is_one {
+                linear.solve(info_v)
+                count i below n { informed.t.i = linear.answer.i }
+                when informed_from < 0 { informed_from = t }
+            }
+            otherwise { count i below n { informed.t.i = zero() } }
+        }
+    }
 }

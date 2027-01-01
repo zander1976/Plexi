@@ -1,0 +1,133 @@
+// A timetable: 60 exams in 12 times, for 500 students who each write 4. A student with two exams at the same time costs 10, with two
+// right after each other 1. There is no slope here: an exam is in one time or another. A jump moves one exam to another time, and the
+// change is only about the students of that exam.
+
+use energy
+use chance
+
+constant exams    = 60
+constant times    = 12
+constant students = 500
+constant papers_each = 4
+constant most     = 64                      // chains
+
+layout timetable {
+    float heat
+    int cost
+    int exam                                // the jump: this exam to this slot
+    int slot
+    bool is_taken
+    int other
+    bool is_traded
+}
+
+memory {
+    together = exams by exams int           // how many students write both
+    time_of  = most by exams int
+    chains   = most timetable
+    best     = int
+}
+
+def pain(int a, int b) -> int {
+    out = 0
+    when a == b { out = 10 }
+    when a == b + 1 or b == a + 1 { out = 1 }
+    return out
+}
+
+def cost_of(int c) -> int {
+    total = 0
+    count a below exams {
+        count b below a { total = total + together.a.b * pain(time_of.c.a, time_of.c.b) }
+    }
+    return total
+}
+
+def begin(int seed, int used) {
+    each together as n at a, b { n = 0 }
+    count s below students {
+        who = chance.stream(seed + 2, s)
+        count k below papers_each {
+            a = chance.pick(who, k, exams)
+            count j below k {
+                b = chance.pick(who, j, exams)
+                when a != b { together.a.b = together.a.b + 1 }
+            }
+        }
+    }
+    count a below exams { count b below a { together.b.a = together.a.b } }
+    each time_of as t at c, e { t = chance.pick(chance.stream(seed + 3, c), e, times) }
+    each chains as w at c where c < used {
+        cost = cost_of(c)
+        is_taken = false
+        is_traded = false
+    }
+}
+
+def jump(int seed, int used, int step) {
+    each chains as w at c where c < used {
+        who = chance.stream(seed + 104729, c)
+        moved = chance.pick(who, 2 * step, exams)
+        to = chance.pick(who, 2 * step + 1, times)
+        exam = moved
+        slot = to
+        was = time_of.c.moved
+        change = 0
+        count x below exams {
+            when x != moved { change = change + together.moved.x * (pain(to, time_of.c.x) - pain(was, time_of.c.x)) }
+        }
+        is_taken = energy.takes(as_float(change), heat, seed, c, step)
+        when is_taken { cost = cost + change }
+    }
+    each time_of as t at c, e where c < used {
+        when chains.c.is_taken and chains.c.exam == e { t = chains.c.slot }
+    }
+}
+
+def cool(int seed, int used, int steps, float hot, float cold) {
+    begin(seed, used)
+    count s below steps {
+        heat_now = energy.cooled(s, steps, hot, cold)
+        each chains as w at c where c < used { heat = heat_now }
+        jump(seed, used, s)
+    }
+    settle(used)
+}
+
+def temper(int seed, int used, int steps, int every, float hot, float cold) {
+    begin(seed, used)
+    each chains as w at c where c < used { heat = energy.rung(c, used, hot, cold) }
+    count s below steps {
+        jump(seed, used, s)
+        when rest(s + 1, every) == 0 { trade(seed, used, s / every, hot, cold) }
+    }
+    settle(used)
+}
+
+def trade(int seed, int used, int round, float hot, float cold) {
+    each chains as w at c where c < used {
+        p = energy.partner(c, used, round)
+        low = c
+        when p < c { low = p }
+        is_traded = p != c and energy.trades(as_float(chains.low.cost), as_float(chains.(low + 1).cost), low, used, hot, cold, seed, round)
+        other = p
+        when is_traded { cost = chains.p.cost }
+    }
+    each time_of as t at c, e where c < used {
+        when chains.c.is_traded { t = time_of.(chains.c.other).e }
+    }
+}
+
+// The cost again from the timetable, and the best of all chains
+def settle(int used) {
+    each chains as w at c where c < used { cost = cost_of(c) }
+    best = chains.0.cost
+    count c below used { when chains.c.cost < best { best = chains.c.cost } }
+}
+
+// Students with two exams at the same time, in the timetable of chain c
+def clashes_of(int c) -> int {
+    total = 0
+    count a below exams { count b below a { when time_of.c.a == time_of.c.b { total = total + together.a.b } } }
+    return total
+}

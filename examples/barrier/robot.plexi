@@ -1,0 +1,119 @@
+// A robot on flat ground, pushed by how much it speeds up: a double integrator. place' = speed and speed' = push, in x and y.
+// Three rocks stand between it and the goal. Here is the rule that keeps it out of them, and the question for packages/qp.
+//
+// The rule (A. D. Ames, S. Coogan, M. Egerstedt, G. Notomista, K. Sreenath and P. Tabuada, "Control barrier functions: theory and applications", 2019):
+//
+//     h = distance^2 - r^2          more than 0 outside a rock, 0 on its edge, less than 0 inside
+//     h' >= -alpha h                h may go down, but never faster than alpha times itself
+//
+// Far away h is big, so it may shrink fast. Near the edge h is small, so it may only shrink slowly, and at the edge not at all: h can come to
+// 0 but never under it. Alpha says how close it lets you come in a hurry. Small alpha: careful, it brakes early. Big alpha: it brakes late and hard.
+//
+// One catch. This robot is pushed by how much it speeds up, and h' = 2 (place - rock) . speed has no push in it. The push only changes h''.
+// So the rule is used twice (Nguyen and Sreenath 2016, "exponential control barrier functions"): call h' + alpha h the new barrier, and ask that it
+// too never shrinks faster than alpha times itself. That gives
+//
+//     h'' + 2 alpha h' + alpha^2 h >= 0
+//
+// and h'' = (d rate / d place) . speed + (d rate / d speed) . push. The push stands in it as a straight line, so it is one row for qp.
+// Nobody writes a slope here by hand: the compiler takes them of h and of rate, so another shape of rock needs only another h.
+
+use space
+
+constant most_push = 4.0                    // m/s2, each way, in x and in y
+constant pull      = 4.0                    // the nominal controller: 1/s2 toward the goal,
+constant calm      = 3.0                    // and 1/s against the speed
+constant spare     = 0.02                   // qp is right to about 0.001: ask for this much more, so that the rule still holds
+constant no_limit  = 1000000.0
+
+layout rock {
+    vec3 centre
+    float r
+}
+
+memory {
+    rocks = room for 3 rock
+    goal  = vec3
+    p     = 4 float                         // for qp: 1/2 z'Pz + q'z, with z the push in x and y
+    q     = 2 float
+    a     = 10 float                        // a row for each rock, then a row for x and one for y
+    low   = 5 float
+    high  = 5 float
+}
+
+def begin() {
+    clear rocks
+    add rock(vec3(4, -0.1, 0), 1.0) to rocks
+    add rock(vec3(8, 0.9, 0), 0.9) to rocks
+    add rock(vec3(10.5, 0.2, 0), 0.5) to rocks
+    goal = vec3(12, 0.6, 0)
+}
+
+// The barrier of one rock, and how fast it changes
+def h(vec3 place, vec3 centre, float r) -> float {
+    off = place - centre
+    return space.along(off, off) - r * r
+}
+def rate(vec3 place, vec3 speed, vec3 centre, float r) -> float = space.along(d h(place, centre, r) / d place, speed)
+
+// The smallest h of all rocks, and how far the robot is from the nearest edge, in meters
+def lowest_h(vec3 place) -> float {
+    out = no_limit
+    in order rocks as it {
+        x = h(place, it.centre, it.r)
+        when x < out { out = x }
+    }
+    return out
+}
+def closest_gap(vec3 place) -> float {
+    out = no_limit
+    in order rocks as it {
+        x = space.length(place - it.centre) - it.r
+        when x < out { out = x }
+    }
+    return out
+}
+
+// The fast controller, that knows nothing about rocks: a spring to the goal and a damper, as strong as the motor allows
+def nominal(vec3 place, vec3 speed) -> vec3 {
+    want = (goal - place) * pull - speed * calm
+    return vec3(within(want.x), within(want.y), 0)
+}
+def within(float x) -> float {
+    out = x
+    when out > most_push { out = most_push }
+    when out < -most_push { out = -most_push }
+    return out
+}
+
+// The question for qp: a push as close as it can be to the one that was wanted (the least of 1/2 |z - wanted|^2), and for every rock
+// (d rate / d speed) . z >= -(d rate / d place) . speed - 2 alpha h' - alpha^2 h. Main asks qp, because only main may change qp's memory
+def ask(vec3 place, vec3 speed, vec3 wanted, float alpha) {
+    p.0 = 1
+    p.1 = 0
+    p.2 = 0
+    p.3 = 1
+    q.0 = -wanted.x
+    q.1 = -wanted.y
+    count k below 3 {
+        it = rocks.k
+        by_speed = d rate(place, speed, it.centre, it.r) / d speed
+        by_place = d rate(place, speed, it.centre, it.r) / d place
+        now = h(place, it.centre, it.r)
+        changes = rate(place, speed, it.centre, it.r)
+        x = k * 2
+        y = x + 1
+        a.x = by_speed.x
+        a.y = by_speed.y
+        low.k = spare - space.along(by_place, speed) - 2 * alpha * changes - alpha * alpha * now
+        high.k = no_limit
+    }
+    a.6 = 1
+    a.7 = 0
+    a.8 = 0
+    a.9 = 1
+    count k from 3 to 4 {
+        low.k = -most_push
+        high.k = most_push
+    }
+}

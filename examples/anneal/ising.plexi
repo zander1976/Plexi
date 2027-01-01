@@ -1,0 +1,135 @@
+// Ising's magnet (1925): 32 by 32 spins, each up (1) or down (-1), on a ring in both ways. The energy is minus the sum of s times s over
+// all neighbours, so alike is low. Lowest of all: all alike, -2 for each spin. Cold, the spins line up and the magnet is strong. Hot, they
+// are a mess. In between, at 2.269 (Onsager, 1944), it changes all at once: a phase change.
+//
+// Parallel tempering (Swendsen and Wang, 1986; Geyer, 1991): chain c stays at its own heat on a ladder, and neighbours on the ladder
+// trade what they hold now and then, so a cold one that is stuck gets the state of a warmer one that is not. One sweep is two `each`es over
+// every spin of every chain: the black squares of a chess board, then the white ones, so no spin changes next to one that changes.
+
+use energy
+use chance
+
+constant side  = 32
+constant sites = 1024                        // side * side: a constant cannot be made of constants
+constant most  = 32                         // chains, one for each heat
+
+layout magnet {
+    float heat
+    int now                                 // the energy now
+    int lowest                              // the lowest it saw
+    int aligned                             // the sum of all spins
+    float sum_e                             // of the energy of a spin, over the sweeps that are measured
+    float sum_e2
+    float sum_m                             // of |magnet| of a spin
+    int seen
+    int other
+    bool is_traded
+}
+
+memory {
+    spins  = most by sites int
+    chains = most magnet
+}
+
+def spin_of(int c, int x, int y) -> int = spins.c.(rest(y + side, side) * side + rest(x + side, side))
+
+def measure(int c) -> int {
+    total = 0
+    count i below sites {
+        x = rest(i, side)
+        y = i / side
+        total = total - spins.c.i * (spin_of(c, x + 1, y) + spin_of(c, x, y + 1))
+    }
+    return total
+}
+def sum_of(int c) -> int {
+    total = 0
+    count i below sites { total = total + spins.c.i }
+    return total
+}
+
+def begin(int seed, int used, float hot, float cold) {
+    each spins as s at c, i {
+        s = 1
+        when luck(chance.stream(seed + 1, c * sites + i), 0) < 0.5 { s = -1 }
+    }
+    each chains as w at c where c < used {
+        heat = energy.rung(c, used, hot, cold)
+        now = measure(c)
+        lowest = now
+        sum_e = 0
+        sum_e2 = 0
+        sum_m = 0
+        seen = 0
+        is_traded = false
+    }
+}
+
+def sweep(int seed, int used, int round) {
+    count colour below 2 {
+        each spins as s at c, i where c < used and rest(i / side + rest(i, side), 2) == colour {
+            x = rest(i, side)
+            y = i / side
+            around = spin_of(c, x + 1, y) + spin_of(c, x - 1, y) + spin_of(c, x, y + 1) + spin_of(c, x, y - 1)
+            when energy.takes(as_float(2 * s * around), chains.c.heat, seed, c * sites + i, 2 * round + colour) { s = 0 - s }
+        }
+    }
+    each chains as w at c where c < used {
+        now = measure(c)
+        aligned = sum_of(c)
+        when now < lowest { lowest = now }
+    }
+}
+
+def trade(int seed, int used, int round, float hot, float cold) {
+    each chains as w at c where c < used {
+        p = energy.partner(c, used, round)
+        low = c
+        when p < c { low = p }
+        is_traded = p != c and energy.trades(as_float(chains.low.now), as_float(chains.(low + 1).now), low, used, hot, cold, seed, round)
+        other = p
+        when is_traded {
+            now = chains.p.now
+            aligned = chains.p.aligned
+        }
+    }
+    each spins as s at c, i where c < used {
+        when chains.c.is_traded { s = spins.(chains.c.other).i }
+    }
+}
+
+def keep_count(int used) {
+    each chains as w at c where c < used {
+        e = as_float(now) / as_float(sites)
+        m = as_float(aligned) / as_float(sites)
+        when m < 0 { m = 0 - m }
+        sum_e = sum_e + e
+        sum_e2 = sum_e2 + e * e
+        sum_m = sum_m + m
+        seen = seen + 1
+    }
+}
+
+// `warm` sweeps to settle, then `sweeps` that are measured; a trade after every sweep
+def temper(int seed, int used, int warm, int sweeps, float hot, float cold) {
+    begin(seed, used, hot, cold)
+    count r below warm + sweeps {
+        sweep(seed, used, r)
+        trade(seed, used, r, hot, cold)
+        when r >= warm { keep_count(used) }
+    }
+}
+
+def energy_of(int c) -> float = chains.c.sum_e / as_float(chains.c.seen)
+def magnet_of(int c) -> float = chains.c.sum_m / as_float(chains.c.seen)
+// How much the energy swings, for each spin: the heat it takes to warm it (specific heat). Highest at the phase change
+def warmth_of(int c) -> float {
+    e = energy_of(c)
+    t = chains.c.heat
+    return as_float(sites) * (chains.c.sum_e2 / as_float(chains.c.seen) - e * e) / (t * t)
+}
+def lowest_of(int used) -> int {
+    out = chains.0.lowest
+    count c below used { when chains.c.lowest < out { out = chains.c.lowest } }
+    return out
+}

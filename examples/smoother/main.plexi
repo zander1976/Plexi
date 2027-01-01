@@ -1,0 +1,217 @@
+// Follow a thing that moves, when nobody says how noisy it is: the Kalman filter, the smoother, and EM that learns the noise from the looks alone.
+//
+//     ./plexi run examples/smoother            1000 ticks, 100 rounds of EM
+//     ./plexi run examples/smoother small      300 ticks, 20 rounds, for the tests
+//
+// A thing drifts on a field, looked at 10 times a second: x, y and how fast in each. Each tick the wind gives it a little luck in place and in speed
+// (Q), and a camera says where it is, 1 m off in x and 0.5 m in y (R). Nobody tells the filter Q or R.
+//
+//   1. The filter and the smoother, with the true Q and R: the filter only knows the looks so far, the smoother all of them, also the ones after.
+//   2. EM from a bad start (Q = 1 on everything, R = 10): each round smooths, then takes the Q and R that the smoothed run says. The log-likelihood
+//      of the looks goes up every round (a theorem, not luck), and Q and R come near the true ones.
+//   3. The filter and the smoother with what EM learned.
+//   4. The information filter, which starts knowing nothing at all (Y = 0), against the Kalman filter that starts very unsure: the same x̂.
+
+use state
+use numbers
+use page
+
+constant tick = 0.1
+constant wind_place = 0.1                   // m each tick: how much luck in the place
+constant wind_speed = 0.2                   // m/s each tick
+constant camera_x = 1.0                     // m
+constant camera_y = 0.5
+constant start_unsure = 10                  // the first P of the filter
+
+memory {
+    given   = room for 100 byte
+    truth   = 1001 by 4 double              // x, y, speed in x, speed in y, at each tick
+    ticks   = int
+    rounds  = int
+    fell    = int                           // rounds where the likelihood went down
+}
+
+def variance(float sd) -> double { return as_double(sd) * as_double(sd) }
+
+// A discrete model of a thing that keeps its speed: place + tick speed
+def model() {
+    state.begin_discrete(4, 1, 2, as_double(tick))
+    count i below 4 { state.put_a(i, i, as_double(1)) }
+    state.put_a(0, 2, as_double(tick))
+    state.put_a(1, 3, as_double(tick))
+    state.put_c(0, 0, as_double(1))
+    state.put_c(1, 1, as_double(1))
+}
+
+// The true run, and what the camera said, from the same luck every time
+def make_the_run() {
+    truth.0.0 = as_double(0)
+    truth.0.1 = as_double(0)
+    truth.0.2 = as_double(1)
+    truth.0.3 = as_double(0.5)
+    count t from 1 to ticks - 1 {
+        before = t - 1
+        truth.t.0 = truth.before.0 + as_double(tick) * truth.before.2 + as_double(wind_place * numbers.bell(10, t))
+        truth.t.1 = truth.before.1 + as_double(tick) * truth.before.3 + as_double(wind_place * numbers.bell(11, t))
+        truth.t.2 = truth.before.2 + as_double(wind_speed * numbers.bell(12, t))
+        truth.t.3 = truth.before.3 + as_double(wind_speed * numbers.bell(13, t))
+    }
+    state.forget_looks()
+    count t below ticks {
+        state.look(t, 0, truth.t.0 + as_double(camera_x * numbers.bell(20, t)))
+        state.look(t, 1, truth.t.1 + as_double(camera_y * numbers.bell(21, t)))
+    }
+}
+
+def noise(double place, double speed, double x, double y) {
+    count i below 4 {
+        count j below 4 { state.put_qn(i, j, as_double(0)) }
+    }
+    state.put_qn(0, 0, place)
+    state.put_qn(1, 1, place)
+    state.put_qn(2, 2, speed)
+    state.put_qn(3, 3, speed)
+    state.put_rn(0, 1, as_double(0))
+    state.put_rn(1, 0, as_double(0))
+    state.put_rn(0, 0, x)
+    state.put_rn(1, 1, y)
+}
+
+def first_guess(double unsure) {
+    count i below 4 {
+        state.put_estimate(i, as_double(0))
+        count j below 4 { state.put_start(i, j, as_double(0)) }
+        state.put_start(i, i, unsure)
+    }
+}
+
+// How far off the place is, the root of the mean square in m: 0 the camera, 1 the filter, 2 the smoother, 3 the information filter
+def off(int way) -> double {
+    total = as_double(0)
+    count t below ticks {
+        gx = state.looked.t.0
+        gy = state.looked.t.1
+        when way == 1 {
+            gx = state.kept.t.0
+            gy = state.kept.t.1
+        }
+        when way == 2 {
+            gx = state.smoothed.t.0
+            gy = state.smoothed.t.1
+        }
+        when way == 3 {
+            gx = state.informed.t.0
+            gy = state.informed.t.1
+        }
+        total = total + (gx - truth.t.0) * (gx - truth.t.0) + (gy - truth.t.1) * (gy - truth.t.1)
+    }
+    return root(total / as_double(2 * ticks))
+}
+
+def errors(text what) {
+    page.words(what)
+    page.next()
+    page.words("   the camera alone (m)")
+    page.precise(off(0), 4, 64)
+    page.next()
+    page.words("   the Kalman filter (m)")
+    page.precise(off(1), 4, 64)
+    page.next()
+    page.words("   the smoother (m)")
+    page.precise(off(2), 4, 64)
+    page.next()
+}
+
+def start() {
+    load given from arguments otherwise { stop "too many words" }
+    ticks = 1000
+    rounds = 100
+    when count(given) > 0 {
+        ticks = 300
+        rounds = 20
+    }
+    model()
+    make_the_run()
+
+    // 1. With the true noise
+    noise(variance(wind_place), variance(wind_speed), variance(camera_x), variance(camera_y))
+    first_guess(as_double(start_unsure))
+    state.smooth()
+    errors("1. With the true Q and R")
+    page.words("   log-likelihood of the looks, true Q and R")
+    page.precise(state.likelihood, 4, 64)
+    page.next()
+    page.next()
+
+    // 2. EM from a bad start
+    noise(as_double(1), as_double(1), as_double(10), as_double(10))
+    state.learn_noise(rounds)
+    page.words("2. EM from Q = 1 and R = 10: the log-likelihood, round by round")
+    page.next()
+    fell = 0
+    count k below rounds + 1 {
+        page.words("   round")
+        page.whole(k, 14)
+        page.precise(state.likelihoods.k, 4, 64)
+        page.next()
+        when k > 0 and state.likelihoods.k < state.likelihoods.(k - 1) { fell = fell + 1 }
+    }
+    page.words("   rounds where it went down")
+    page.whole(fell, 64)
+    page.next()
+    page.words("                                          true        learned")
+    page.next()
+    page.words("   Q, place in x")
+    page.precise(variance(wind_place), 4, 52)
+    page.precise(state.qn.0.0, 4, 66)
+    page.next()
+    page.words("   Q, place in y")
+    page.precise(variance(wind_place), 4, 52)
+    page.precise(state.qn.1.1, 4, 66)
+    page.next()
+    page.words("   Q, speed in x")
+    page.precise(variance(wind_speed), 4, 52)
+    page.precise(state.qn.2.2, 4, 66)
+    page.next()
+    page.words("   Q, speed in y")
+    page.precise(variance(wind_speed), 4, 52)
+    page.precise(state.qn.3.3, 4, 66)
+    page.next()
+    page.words("   R, camera in x")
+    page.precise(variance(camera_x), 4, 52)
+    page.precise(state.rn.0.0, 4, 66)
+    page.next()
+    page.words("   R, camera in y")
+    page.precise(variance(camera_y), 4, 52)
+    page.precise(state.rn.1.1, 4, 66)
+    page.next()
+    page.next()
+
+    // 3. With what EM learned
+    state.smooth()
+    errors("3. With the Q and R that EM learned")
+    page.next()
+
+    // 4. The information filter knows nothing at first; the Kalman filter is very unsure instead
+    noise(variance(wind_place), variance(wind_speed), variance(camera_x), variance(camera_y))
+    first_guess(as_double(1000000))
+    state.filter_all()
+    state.inform_all()
+    worst = as_double(0)
+    count t from 5 to ticks - 1 {
+        count i below 4 {
+            gap = state.kept.t.i - state.informed.t.i
+            when gap < 0 { gap = -gap }
+            when gap > worst { worst = gap }
+        }
+    }
+    page.words("4. The information filter, from knowing nothing")
+    page.next()
+    page.words("   first tick with a whole guess")
+    page.whole(state.informed_from, 64)
+    page.next()
+    page.words("   most apart from the unsure Kalman filter (m)")
+    page.precise(worst, 9, 64)
+    page.next()
+    page.show()
+}

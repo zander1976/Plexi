@@ -1,0 +1,143 @@
+// Energy without a slope: annealing and parallel tempering, with many chains at once as the rows of an `each` (packages/energy).
+//
+//     ./plexi run examples/anneal           a trip through 200 cities, Ising's magnet and its phase change, and a timetable of exams
+//     ./plexi run examples/anneal quick     the same, with a tenth of the steps (half for the trip)
+//
+//   tour    the travelling salesman: turn a piece of the trip around (2-opt)
+//   ising   32 by 32 spins at 32 heats: the lowest energy, and how the magnet is lost at 2.269
+//   school  60 exams in 12 times: no student with two at once, few with two in a row
+//
+// Each chain has its own luck from (seed, chain), so the answer is the same on one core, all cores and with our own compiler. For each
+// problem: the best energy with 1, 4, 16 and 64 chains, and how long it took. The times are the only thing that changes.
+
+use page
+
+constant seed = 2027
+
+memory {
+    given = room for 100 byte
+}
+
+def took(int began) {
+    page.whole((page.microseconds() - began) / 1000, 66)
+    page.words(" ms")
+    page.next()
+}
+
+def do_trips(int steps) {
+    page.words("A trip through 200 cities, ")
+    page.whole(steps, 0)
+    page.words(" jumps for each chain")
+    page.next()
+    count k below 4 {
+        n = shifted(1, 2 * k)
+        began = page.microseconds()
+        tour.cool(seed, n, steps, 0.3, 0.001)
+        page.words("tour  annealing  chains")
+        page.whole(n, 30)
+        page.words("  shortest")
+        page.number(tour.best, 4, 52)
+        took(began)
+    }
+    count k below 2 {
+        n = shifted(16, 2 * k)
+        began = page.microseconds()
+        tour.temper(seed, n, steps, 100, 0.2, 0.002)
+        page.words("tour  tempering  chains")
+        page.whole(n, 30)
+        page.words("  shortest")
+        page.number(tour.best, 4, 52)
+        took(began)
+    }
+    is_whole = true
+    count c below 64 { when not tour.is_whole(c) { is_whole = false } }
+    page.words("every trip has every city once: ")
+    choose {
+        when is_whole { page.words("yes") }
+        otherwise { page.words("no") }
+    }
+    page.next()
+    page.next()
+}
+
+def do_magnet(int warm, int sweeps) {
+    page.words("Ising, 32 by 32 spins, 32 heats from 1.5 to 3.5, ")
+    page.whole(sweeps, 0)
+    page.words(" sweeps measured")
+    page.next()
+    began = page.microseconds()
+    ising.temper(seed, 32, warm, sweeps, 3.5, 1.5)
+    page.words("heat      energy of a spin   magnet   warmth")
+    took(began)
+    count c below 32 {
+        page.words("ising ")
+        page.number(ising.chains.c.heat, 3, 10)
+        page.number(ising.energy_of(c), 4, 24)
+        page.number(ising.magnet_of(c), 4, 34)
+        page.number(ising.warmth_of(c), 3, 43)
+        page.next()
+    }
+    page.words("lowest energy found")
+    page.whole(ising.lowest_of(32), 30)
+    page.words(", all alike is")
+    page.whole(-2048, 52)
+    page.next()
+    count k below 4 {
+        n = shifted(4, k)
+        began = page.microseconds()
+        ising.temper(seed + 1, n, warm / 4, sweeps / 4, 3.5, 1.5)
+        page.words("ising tempering  chains")
+        page.whole(n, 30)
+        page.words("  lowest")
+        page.whole(ising.lowest_of(n), 52)
+        took(began)
+    }
+    page.next()
+}
+
+def do_timetable(int steps) {
+    page.words("60 exams in 12 times for 500 students, ")
+    page.whole(steps, 0)
+    page.words(" jumps for each chain")
+    page.next()
+    count k below 4 {
+        n = shifted(1, 2 * k)
+        began = page.microseconds()
+        school.cool(seed, n, steps, 20.0, 0.2)
+        page.words("exams annealing  chains")
+        page.whole(n, 30)
+        page.words("  lowest cost")
+        page.whole(school.best, 52)
+        took(began)
+    }
+    began = page.microseconds()
+    school.temper(seed, 64, steps, 100, 20.0, 0.2)
+    page.words("exams tempering  chains")
+    page.whole(64, 30)
+    page.words("  lowest cost")
+    page.whole(school.best, 52)
+    took(began)
+    least = school.chains.0.cost
+    c_best = 0
+    count c below 64 {
+        when school.chains.c.cost < least {
+            least = school.chains.c.cost
+            c_best = c
+        }
+    }
+    page.words("students with two exams at once in the best timetable")
+    page.whole(school.clashes_of(c_best), 60)
+    page.next()
+}
+
+def start() {
+    load given from arguments otherwise { stop "too many words" }
+    tenth = 1
+    when count(given) > 0 and given.0 == 113 { tenth = 10 }        // "quick"
+    trips = 200000
+    when tenth > 1 { trips = 100000 }                               // a tenth is too few jumps for 200 cities to find a short trip
+    do_trips(trips)
+    do_magnet(2000 / tenth, 4000 / tenth)
+    do_timetable(50000 / tenth)
+    page.show()
+}

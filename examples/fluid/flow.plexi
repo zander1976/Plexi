@@ -1,0 +1,238 @@
+// Water past a post: lattice Boltzmann, D2Q9 with one relaxation time (Bhatnagar, Gross and Krook, 1954).
+//
+// Each cell holds nine numbers: how much of the fluid there moves which way. Still, the four sides, the four corners:
+//
+//     nw  n  ne
+//      w  .  e
+//     sw  s  se
+//
+// One step is two things. Moving: each number goes one cell its way (a cell pulls them from its neighbours). Meeting: in each cell
+// the nine relax a part of the way to what they would be if the fluid there were calm at its own density and speed (the balance).
+// How big that part is, is how thick the fluid is: the viscosity is (1 / relax - 1/2) / 3 cells squared a step.
+//
+// A number that would go into something solid comes back the way it came (bounce back, halfway). What it gave the solid, twice its
+// size, is the push on the post. Its side part is the lift, and the lift swings as the vortices leave, one side after the other.
+//
+// Every cell is a row of one `each`, and everyone sees the others as they were before the step: that is exactly the moving.
+
+constant wide   = 400
+constant high   = 100
+constant across = 20                        // the post: how many cells across
+constant at_x   = 80                        // where its middle is
+constant speed  = 0.1                       // of the water coming in, in cells a step (well below the speed of sound, 0.577)
+constant re     = 100.0                     // Reynolds: speed * across / viscosity
+constant ramp   = 1000                      // steps for the water coming in to speed up from still to speed
+
+constant fluid  = 0
+constant solid  = 1
+constant inlet  = 2
+constant outlet = 3
+
+// Which neighbour is solid, a bit for each way
+constant to_e  = bit(0)
+constant to_n  = bit(1)
+constant to_w  = bit(2)
+constant to_s  = bit(3)
+constant to_ne = bit(4)
+constant to_nw = bit(5)
+constant to_sw = bit(6)
+constant to_se = bit(7)
+
+layout cell {
+    float here, float e, float n, float w, float s
+    float ne, float nw, float sw, float se
+    float lift                              // what this cell pushed on what is solid next to it, sideways
+    float drag                              // and along the flow
+    int   kind
+    int   walls
+}
+
+memory {
+    cells = high by wide cell, packed by field, on gpu
+    spin  = high by wide float, on gpu      // the vorticity, d v / d x - d u / d y
+    relax = float
+    at_y  = float
+    now   = int                             // steps done
+}
+
+def weight_still() -> float = 4.0 / 9
+def weight_side() -> float = 1.0 / 9
+def weight_corner() -> float = 1.0 / 36
+
+// How much goes one way when the fluid is calm at density rho and speed (u, v): Maxwell and Boltzmann, to the second power of the speed
+def share(float weight, float rho, float along, float uu) -> float = weight * rho * (1 + 3 * along + 4.5 * along * along - uu)
+
+def balance(float rho, float u, float v, int kind, int walls) -> cell {
+    uu = 1.5 * (u * u + v * v)
+    return cell(share(weight_still(), rho, 0, uu),
+                share(weight_side(), rho, u, uu), share(weight_side(), rho, v, uu),
+                share(weight_side(), rho, 0 - u, uu), share(weight_side(), rho, 0 - v, uu),
+                share(weight_corner(), rho, u + v, uu), share(weight_corner(), rho, v - u, uu),
+                share(weight_corner(), rho, 0 - u - v, uu), share(weight_corner(), rho, u - v, uu),
+                0, 0, kind, walls)
+}
+
+def density(cell c) -> float = c.here + c.e + c.n + c.w + c.s + c.ne + c.nw + c.sw + c.se
+
+// The speed of the fluid in a cell, as x and y of a vec3
+def moving(cell c) -> vec3 {
+    rho = density(c)
+    u = (c.e + c.ne + c.se - c.w - c.nw - c.sw) / rho
+    v = (c.n + c.ne + c.nw - c.s - c.se - c.sw) / rho
+    return vec3(u, v, 0)
+}
+
+def is_solid(int y, int x) -> bool {
+    dy = as_float(y) - at_y
+    dx = as_float(x) - as_float(at_x)
+    half = as_float(across) / 2
+    return y == 0 or y == high - 1 or dx * dx + dy * dy <= half * half
+}
+
+// What comes in from there, or, if there is solid, what went out this way and bounced back
+def came(float there, float back, bool is_wall) -> float {
+    out = there
+    when is_wall { out = back }
+    return out
+}
+
+def pushed(float going, bool is_wall) -> float {
+    out = 0.0
+    when is_wall { out = 2 * going }
+    return out
+}
+
+def start() {
+    viscosity = speed * as_float(across) / re
+    relax = 1 / (3 * viscosity + 0.5)
+    at_y = as_float(high) / 2 + 0.7         // a little off the middle, so the street does not wait for rounding to begin
+    each cells as c at y, x {
+        kind = fluid
+        when x == 0 { kind = inlet }
+        when x == wide - 1 { kind = outlet }
+        when is_solid(y, x) { kind = solid }
+        walls = 0
+        when x > 0 and x < wide - 1 and y > 0 and y < high - 1 {
+            when is_solid(y, x + 1) { walls = walls with to_e }
+            when is_solid(y + 1, x) { walls = walls with to_n }
+            when is_solid(y, x - 1) { walls = walls with to_w }
+            when is_solid(y - 1, x) { walls = walls with to_s }
+            when is_solid(y + 1, x + 1) { walls = walls with to_ne }
+            when is_solid(y + 1, x - 1) { walls = walls with to_nw }
+            when is_solid(y - 1, x - 1) { walls = walls with to_sw }
+            when is_solid(y - 1, x + 1) { walls = walls with to_se }
+        }
+        c = balance(1, 0, 0, kind, walls)
+    }
+    now = 0
+}
+
+// The water coming in speeds up smoothly from still: started all at once, a fluid that can be squeezed a little (as this one can) rings
+// with sound, back and forth in the channel, and that push on the post is far bigger than the lift of the street at first
+def coming() -> float {
+    part = 1.0
+    when now < ramp {
+        s = as_float(now) / as_float(ramp)
+        part = s * s * (3 - 2 * s)
+    }
+    return speed * part
+}
+
+// One step: move, then meet
+def step() {
+    each cells as c at y, x {
+        choose {
+            when kind == fluid {
+                f = cell(here,
+                         came(cells.y.(x - 1).e, w, walls has to_w),
+                         came(cells.(y - 1).x.n, s, walls has to_s),
+                         came(cells.y.(x + 1).w, e, walls has to_e),
+                         came(cells.(y + 1).x.s, n, walls has to_n),
+                         came(cells.(y - 1).(x - 1).ne, sw, walls has to_sw),
+                         came(cells.(y - 1).(x + 1).nw, se, walls has to_se),
+                         came(cells.(y + 1).(x + 1).sw, ne, walls has to_ne),
+                         came(cells.(y + 1).(x - 1).se, nw, walls has to_nw),
+                         0, 0, kind, walls)
+                c = met(f, main_relax())
+                lift = pushed(n, walls has to_n) + pushed(ne, walls has to_ne) + pushed(nw, walls has to_nw) -
+                       pushed(s, walls has to_s) - pushed(se, walls has to_se) - pushed(sw, walls has to_sw)
+                drag = pushed(e, walls has to_e) + pushed(ne, walls has to_ne) + pushed(se, walls has to_se) -
+                       pushed(w, walls has to_w) - pushed(nw, walls has to_nw) - pushed(sw, walls has to_sw)
+            }
+            when kind == inlet {             // the speed is held here, the density is what the water next to it has
+                c = balance(density(cells.y.(x + 1)), coming(), 0, kind, walls)
+            }
+            when kind == outlet {            // the density (the pressure) is held here, the water leaves as fast as just before
+                to = moving(cells.y.(x - 1))
+                c = balance(1, to.x, to.y, kind, walls)
+            }
+        }
+    }
+    now = now + 1
+}
+
+def main_relax() -> float = relax
+
+// Meeting: every number a part of the way to the balance of its cell
+def met(cell f, float part) -> cell {
+    to = moving(f)
+    b = balance(density(f), to.x, to.y, f.kind, f.walls)
+    return cell(f.here + (b.here - f.here) * part, f.e + (b.e - f.e) * part, f.n + (b.n - f.n) * part,
+                f.w + (b.w - f.w) * part, f.s + (b.s - f.s) * part, f.ne + (b.ne - f.ne) * part,
+                f.nw + (b.nw - f.nw) * part, f.sw + (b.sw - f.sw) * part, f.se + (b.se - f.se) * part,
+                0, 0, f.kind, f.walls)
+}
+
+// The push on the post, from the cells around it only (the walls of the channel are pushed too)
+def lift_now() -> float {
+    total = 0.0
+    reach = across / 2 + 3
+    count k below 2 * reach {
+        y = as_int(at_y) - reach + k
+        count j below 2 * reach {
+            x = at_x - reach + j
+            total = total + cells.y.x.lift
+        }
+    }
+    return total
+}
+
+def drag_now() -> float {
+    total = 0.0
+    reach = across / 2 + 3
+    count k below 2 * reach {
+        y = as_int(at_y) - reach + k
+        count j below 2 * reach {
+            x = at_x - reach + j
+            total = total + cells.y.x.drag
+        }
+    }
+    return total
+}
+
+// How the water turns in each cell: d v / d x - d u / d y, by the cells on both sides
+def spinning() {
+    each spin as turn at y, x {
+        turn = 0
+        when x > 0 and x < wide - 1 and y > 0 and y < high - 1 and cells.y.x.kind == fluid {
+            turn = (moving(cells.y.(x + 1)).y - moving(cells.y.(x - 1)).y - moving(cells.(y + 1).x).x + moving(cells.(y - 1).x).x) / 2
+        }
+    }
+}
+
+// All the bits of all nine numbers of all cells in one int, so two runs can be compared at a glance
+def fingerprint() -> int {
+    h = 17
+    in order cells as c {
+        h = different_bits(h * 31, as_bits(c.here))
+        h = different_bits(h * 31, as_bits(c.e))
+        h = different_bits(h * 31, as_bits(c.n))
+        h = different_bits(h * 31, as_bits(c.w))
+        h = different_bits(h * 31, as_bits(c.s))
+        h = different_bits(h * 31, as_bits(c.ne))
+        h = different_bits(h * 31, as_bits(c.nw))
+        h = different_bits(h * 31, as_bits(c.sw))
+        h = different_bits(h * 31, as_bits(c.se))
+    }
+    return h
+}

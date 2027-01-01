@@ -1,0 +1,96 @@
+// 3. The lowest place of a function that is dear to ask, in few looks (Bayesian optimization). Forrester's function, (6 x - 2)^2 sin(12 x - 4) on 0 to 1,
+//    has its lowest at x = 0.7572, -6.0207, and a smaller dip at 0.14 that catches those who only walk downhill. Three looks to begin with. Then each time:
+//    a GP through all looks so far, and the next look where the expected improvement is biggest, over 501 places at once (an each). So it looks where
+//    the curve is likely low, or where nobody knows yet.
+
+use gp
+use maths
+use page
+
+constant places = 501
+constant first_looks = 3
+constant more_looks = 10
+
+memory {
+    begin_at = room for 2 double
+    gains    = 501 double
+    looked_x = room for 13 double
+    looked_y = room for 13 double
+}
+
+def near(many double h, double a, double b) -> double = gp.bell(h, a, b)
+
+def forrester(double x) -> double {
+    a = 6.0 * x - 2.0
+    return a * a * maths.sin(12.0 * x - 4.0)
+}
+
+def place(int i) -> double { return as_double(i) / as_double(places - 1) }
+
+def look(double x) {
+    add x to looked_x
+    add forrester(x) to looked_y
+}
+
+def lowest_seen() -> int {
+    best = 0
+    count k below count(looked_y) { when looked_y.k < looked_y.best { best = k } }
+    return best
+}
+
+def show() {
+    clear looked_x
+    clear looked_y
+    look(0.1)
+    look(0.5)
+    look(0.9)
+    page.next()
+    page.words("3. The lowest of (6 x - 2)^2 sin(12 x - 4), by expected improvement. Really at 0.7572, -6.0207")
+    page.next()
+    page.next()
+    page.words("   look       x        f(x)   lowest so far   expected gain   length")
+    page.next()
+    count k below first_looks {
+        page.whole(k + 1, 7)
+        page.precise(looked_x.k, 4, 15)
+        page.precise(looked_y.k, 4, 27)
+        page.next()
+    }
+    clear begin_at
+    add maths.log(as_double(0.2)) to begin_at
+    add maths.log(as_double(3)) to begin_at
+    count turn below more_looks {
+        gp.begin()
+        count k below count(looked_x) { gp.point(looked_x.k, looked_y.k) }
+        gp.learn(near, begin_at, 0.01)
+        lowest = looked_y.(lowest_seen())
+        each gains as g at i { g = gp.gain_at(near, place(i), lowest) }
+        best = 0
+        count i below places { when gains.i > gains.best { best = i } }
+        x = place(best)
+        look(x)
+        n = count(looked_x) - 1
+        page.whole(n + 1, 7)
+        page.precise(x, 4, 15)
+        page.precise(looked_y.n, 4, 27)
+        page.precise(looked_y.(lowest_seen()), 4, 43)
+        page.precise(gains.best, 4, 59)
+        page.precise(maths.exp(gp.found.0), 3, 68)
+        page.next()
+    }
+    b = lowest_seen()
+    page.words("   after 13 looks: lowest at ")
+    page.precise(looked_x.b, 4, 0)
+    page.words(", ")
+    page.precise(looked_y.b, 4, 0)
+    page.words(". A grid that good would ask 501 times")
+    page.next()
+    // Where it is still unsure, at the end: the widest spread between 0 and 1
+    widest = 0
+    count i below places { when gp.spread_at(near, place(i)) > gp.spread_at(near, place(widest)) { widest = i } }
+    page.words("   most unsure at the end: x = ")
+    page.precise(place(widest), 3, 0)
+    page.words(", give or take ")
+    page.precise(2.0 * gp.spread_at(near, place(widest)), 3, 0)
+    page.next()
+}

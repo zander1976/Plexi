@@ -1,0 +1,132 @@
+// 1. A curve that is known, y = sin(3 x) + 0.3 x, seen at 24 places from 0 to 6 with noise 0.2, and none between 2.5 and 4. The GP learns
+//    how long its wiggles are, how big, and how much noise there is, from the points alone. Then it says where the curve is, and where it is
+//    unsure: in the gap, and past the last point. made_up.svg: the points, the curve, and where it is 95 times in 100.
+
+use gp
+use maths
+use chance
+use page
+use chart
+
+constant seed = 2006                        // the year of Rasmussen and Williams
+constant points = 24
+constant places = 121                       // for the chart, from 0 to 7.2
+
+memory {
+    begin_at = room for 2 double            // the log of the length, the log of the size
+    nudged   = room for 2 double
+    across   = room for 121 float
+    middle   = room for 121 float
+    lows     = room for 121 float
+    highs    = room for 121 float
+    truth    = room for 121 float
+    seen_x   = room for 24 float
+    seen_y   = room for 24 float
+}
+
+def near(many double h, double a, double b) -> double = gp.bell(h, a, b)
+
+def curve(double x) -> double { return maths.sin(3.0 * x) + 0.3 * x }
+
+// A number from a bell with a spread of 1, for row i (Box and Muller)
+def bell_luck(int i) -> double {
+    who = chance.stream(seed, i)
+    a = as_double(luck(who, 0))
+    b = as_double(luck(who, 1))
+    return root(-2.0 * maths.log(1.0 - a)) * maths.cos(6.28318530717959 * b)
+}
+
+// Where point i is: 14 from 0 to 2.5, and 10 from 4 to 6
+def place_of(int i) -> double {
+    out = 2.5 * as_double(i) / 13.0
+    when i >= 14 { out = 4.0 + 2.0 * as_double(i - 14) / 9.0 }
+    return out
+}
+
+def show() {
+    gp.begin()
+    count i below points {
+        x = place_of(i)
+        y = curve(x) + 0.2 * bell_luck(i)
+        gp.point(x, y)
+        add as_float(x) to seen_x
+        add as_float(y) to seen_y
+    }
+    clear begin_at
+    add as_double(0) to begin_at
+    add as_double(0) to begin_at
+
+    // The slope of the evidence by the log of the length: from the compiler, and from two small steps to each side
+    gp.use(near, begin_at, 0.5)
+    by_compiler = gp.slopes.0
+    small = as_double(1) / 100000.0
+    clear nudged
+    add small to nudged
+    add as_double(0) to nudged
+    gp.use(near, nudged, 0.5)
+    up = gp.evidence
+    clear nudged
+    add 0.0 - small to nudged
+    add as_double(0) to nudged
+    gp.use(near, nudged, 0.5)
+    by_steps = (up - gp.evidence) / (2.0 * small)
+
+    gp.learn(near, begin_at, 0.5)
+
+    page.words("1. y = sin(3 x) + 0.3 x, at 24 places with noise 0.2, and nothing between 2.5 and 4")
+    page.next()
+    page.next()
+    page.words("   d evidence / d log length at the start, by the compiler")
+    page.precise(by_compiler, 6, 80)
+    page.next()
+    page.words("                                    and by two small steps")
+    page.precise(by_steps, 6, 80)
+    page.next()
+    page.words("   learned: length")
+    page.precise(maths.exp(gp.found.0), 3, 30)
+    page.words("   size ")
+    page.precise(maths.exp(gp.found.1), 3, 0)
+    page.words("   noise ")
+    page.precise(gp.noise, 3, 0)
+    page.words(" (really 0.2)   evidence ")
+    page.precise(gp.evidence, 3, 0)
+    page.words("   rounds ")
+    page.whole(gp.rounds, 0)
+    page.next()
+    page.next()
+    page.words("       x       curve   give or take    really")
+    page.next()
+    count k below 15 {
+        x = 0.5 * as_double(k)
+        s = gp.spread_at(near, x)
+        page.precise(x, 1, 8)
+        page.precise(gp.mean_at(near, x), 3, 20)
+        page.precise(2.0 * s, 3, 32)
+        page.precise(curve(x), 3, 44)
+        when s > 2.0 * gp.noise { page.words("   unsure") }
+        page.next()
+    }
+
+    clear across
+    clear middle
+    clear lows
+    clear highs
+    clear truth
+    count k below places {
+        x = 7.2 * as_double(k) / as_double(places - 1)
+        m = gp.mean_at(near, x)
+        s = 2.0 * gp.spread_at(near, x)
+        add as_float(x) to across
+        add as_float(m) to middle
+        add as_float(m - s) to lows
+        add as_float(m + s) to highs
+        add as_float(curve(x)) to truth
+    }
+    chart.begin("A Gaussian process, and where it is unsure", "x", "y")
+    chart.dots("seen, with noise", seen_x, seen_y)
+    chart.line("the curve, really", across, truth)
+    chart.line("the GP, most likely", across, middle)
+    chart.line("95 in 100 from here", across, lows)
+    chart.line("up to here", across, highs)
+    chart.keep("made_up.svg")
+}

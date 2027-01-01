@@ -1,0 +1,2 @@
+about = "Fisher's most likely: give the log-likelihood, get the unknowns that make the data most likely, how unsure each is, and the likelihood-ratio test"
+version = "1"

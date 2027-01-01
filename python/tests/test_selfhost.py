@@ -22,7 +22,7 @@ import test_seeing
 import vm
 from compiler import CompileError, compile_text, middle, understand
 from contestants import PROBLEMS
-from test_language import CARTS, CONV, FIELDS_RIGHT, FIELDS_WRONG, PUSH
+from test_language import CARTS, CONV, FIELDS_RIGHT, FIELDS_WRONG, GIVEN_TABLES, PUSH, GIVEN_TABLES_LAB, GIVEN_TABLES_SAY, GIVEN_TABLES_WRONG
 from test_language import CONV, habit_sources
 
 KNOWS_VULKAN = selfhost.vulkan()
@@ -2972,6 +2972,68 @@ def start() {
         self.assertEqual(numbers[:46], [3, 10, 7, 6, 14, 3] + [until(i) for i in range(40)])
         for i in range(40):
             self.assertAlmostEqual(numbers[46 + i], 1000 * sum(0.1 * ((j * 40 + i) * 7 % 13) for j in range(i + 1)), delta=2)
+
+    TABLES_ON_CARD = """memory {
+    a = 3 by 4 float, on gpu
+    b = 4 by 3 float, on gpu
+    c = 3 by 3 float, on gpu
+    k = 3 by 4 int, on gpu
+    most = 3 int, on gpu
+    w = 2 by 3 float
+    x = 4 by 3 float
+    mistake = float
+    blames = 2 by 3 float
+    out = room for 4000 byte
+}
+def dot(table float p, table float s, int row, int col) -> float {
+    t = 0.0
+    count j below columns(p) { t = t + p.row.j * s.j.col }
+    return t
+}
+def biggest(table int p, int row) -> int {
+    best = p.row.0
+    count j below columns(p) { when p.row.j > best { best = p.row.j } }
+    return best
+}
+def line_of(table float p, table float s, int row, int at) -> float { return sum(p.row.j * s.at.j for j) }
+def one_of(table float s, float m, int at, int j) -> float { return m * s.at.j * as_float(columns(s)) }
+def think() {
+    mistake = 0
+    count n below 4 { count r below 2 {
+        y = one_of(x, w.r.0, n, 0) + one_of(x, w.r.1, n, 1) + one_of(x, w.r.2, n, 2) - 1.0
+        mistake = mistake + y * y
+    } }
+}
+def start() {
+    each a as v at i, j { v = as_float(i * 4 + j) * 0.3 }
+    each b as v at i, j { v = as_float(i - j * 2) + 0.7 }
+    each k as v at i, j { v = rest(i * 5 + j * 7, 11) }
+    each w as v at i, j { v = as_float(i + j) * 0.25 }
+    each x as v at i, j { v = as_float(i * j) - 0.5 }
+    each c as v at i, j { v = dot(a, b, i, j) }
+    each most as v at i { v = biggest(k, i) }
+    count i below 3 {
+        count j below 3 { add "${as_bits(c.i.j)} " to out }
+        add "${most.i} " to out
+    }
+    blames = d mistake / d w after think()
+    bits = as_bits(line_of(w, x, 1, 2))
+    add "${bits} " to out
+    count i below 2 { count j below 3 { add "${as_bits(blames.i.j)} " to out } }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+    def test_given_tables(self):
+        """def dot(table double p, ...): the same everywhere, through slopes, on the card, and with names that meet"""
+        self.assertEqual(self.everywhere({"main": GIVEN_TABLES, "lab": GIVEN_TABLES_LAB}, ("Python", "vm.c", "C", "all cores", "wasm")).decode(), GIVEN_TABLES_SAY)
+        self.everywhere(self.TABLES_ON_CARD, ("Python", "vm.c", "C", "all cores", "wasm", "run.plexi", "Metal", "Vulkan"))
+        self.assertGreater(len(selfhost.written(selfhost.spirv_writer(self.b), self.made(self.TABLES_ON_CARD), "program_spirv.h")), 1000)
+
+    def test_what_tables_refuse(self):
+        for source, message in GIVEN_TABLES_WRONG:
+            with self.subTest(source=source):
+                self.assertIn(message, self.made(source))
 
     def test_lanes(self):
         """Eight rows of an each at once in C: the same bits as everywhere else, and when a place is outside in the middle of eight, the same words as the slow machine"""

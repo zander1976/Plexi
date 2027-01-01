@@ -9,7 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from compiler import CompileError, compile_text, understand
+import vm
+from compiler import CompileError, compile_text, middle, understand
 
 BASE = """
 layout inner { float x
@@ -63,6 +64,102 @@ def fill() {
     bodies.pose = camera
 }
 """
+
+
+# Tables that are given, for both compilers. test_selfhost.py uses them too
+GIVEN_TABLES_LAB = """def dot(table double p, table double s, int row, int col) -> double {
+    return sum(p.row.j * s.j.col for j)
+}
+def trace(table double p) -> double {
+    t = as_double(0)
+    count i below lines(p) { when i < columns(p) { t = t + p.i.i } }
+    return t
+}
+def far(table double p, double x) -> double { return x * x * p.0.1 + trace(p) * x }
+def total(many double all) -> double { return all.0 + all.3 }
+def both(table double p) -> double { return total(p) + as_double(count(p)) + as_double(lines(p) * 10 + columns(p)) }
+"""
+GIVEN_TABLES = """use lab
+constant most = 3
+layout ball { int size }
+table kinds of ball {                   // the other table, in a file
+    small = 1
+    big   = 5
+}
+memory {
+    a = most by 4 double
+    b = 4 by most - 1 double
+    a_b = 2 by 2 double
+    c = 2 by 2 double
+    b_c = 2 by 2 double
+    w = 2 by 2 float
+    k = 2 by 2 int
+    out = room for 4000 byte
+}
+def say(double x) { add "${as_float(x), 4} " to out }
+def two(table double p, table double s) -> double { return p.0.0 - s.0.0 }
+def cost(table float p, float x, float y) -> float { return p.0.0 * x * x + p.1.0 * x * y + p.1.1 * y }
+def most_of(table int p) -> int {
+    best = p.0.0
+    count i below lines(p) { count j below columns(p) { when p.i.j > best { best = p.i.j } } }
+    return best
+}
+def deeper(table int p, int n) -> int { return most_of(p) + n }
+def start() {
+    each a as x at i, j { x = as_double(i * 4 + j) + 0.1 }
+    each b as x at i, j { x = as_double(i - j * 2) + 0.3 }
+    each w as x at i, j { x = as_float(i * 2 + j + 1) }
+    each k as x at i, j { x = i * 7 - j * 3 }
+    a_b.0.0 = 5
+    c.0.0 = 3
+    b_c.0.0 = 2
+    say(lab.dot(a, b, 1, 1))
+    say(lab.trace(a) + lab.trace(b))
+    say(lab.far(a, lab.far(b, lab.far(b, as_double(2)))))
+    say(lab.both(a))
+    say(two(a_b, c))
+    say(two(a, b_c))
+    x = 3.0
+    y = 2.0
+    say(as_double(d cost(w, x, y) / d x))
+    say(as_double(d2 cost(w, x, y) / d x d y))
+    say(d lab.far(a, as_double(x)) / d x)
+    say(as_double(deeper(k, deeper(k, deeper(k, 1)))))
+    say(as_double(kinds.big.size))
+    save out to "out" otherwise { stop "no" }
+}
+"""
+GIVEN_TABLES_SAY = "0.5200 14.9000 8503.4678 49.2000 2.0000 -1.9000 12.0000 3.0000 21.9000 22.0000 5.0000 "        # worked out by hand
+
+
+def tables_wrong():
+    """[(a program, what both compilers say about it)]"""
+    memory = "memory { a = 2 by 3 double\n v = 6 double\n one = double\n box = 2 by 2 by 2 double\n r = room for 4 double\n g = 2 by 2 float\n out = double }\n"
+    first = memory + "def f(table double p, int i) -> double { return p.i.0 }\n"
+    moon = "memory { a = 2 by 3 double }\n"
+    wants, looks, taken = "'f' wants a table of double for p: give the name of memory with rows and columns, like a = 3 by 4 double", "'w' can only look at the table p: p.i.j, lines(p) and columns(p)", \
+        "has a name 'moon' of its own, or a field, and p comes from the file moon"
+    out = [(first + f"def start() {{ out = f({gift}) }}", message) for gift, message in (
+        ("v, 0", "two sides like 3 by 4 double, and 'v' has 1"), ("one, 0", "and 'one' has 0"), ("box, 0", "and 'box' has 3"), ("r, 0", "and 'r' has 1"),
+        ("g, 0", "'f' wants a table of double for p, and 'g' holds float"), ("nothing, 0", wants), ("3, 0", wants), ("", wants), ("a.0, 0", wants),
+        ("into a, 0", "'f' only looks at p, so give it without into"))]
+    out.append((first + "def h(many double a) -> double { return f(a, 0) }\ndef start() { out = h(v) }", wants))        # a is not the memory a here
+    out += [(memory + "def fill(many double x) { x.0 = as_double(1) }\n" + f"def w(table double p) {{ {body} }}\ndef start() {{ w(a) }}", looks) for body in (
+        "p.0.0 = as_double(1)", "when true { p.0.0 = as_double(1) }", "clear p", "each p as x { x = as_double(1) }", "fill(into p)", "p = 3", "count p below 2 { }")]
+    out += [(memory + "def fill(many double x) { x.0 = as_double(1) }\ndef w(table double p) { fill(p) }\ndef start() { w(a) }", "belongs to somebody else, so "),
+            (memory + "def w(table vec3 p) -> int { return 3 }\ndef start() { x = w(a) }", "a table that is given holds double, float or int, like table double p"),
+            (memory + "def w(table double p) -> double { a = 3\n return p.a.0 }\ndef start() { out = w(a) }", "this is the memory 'a'"),            # a name of memory was never free
+            (memory + "def w(table double p, int a) -> double { return p.a.0 }\ndef start() { out = w(a, 1) }", "already taken")]
+    out += [({"main": f"use moon\nuse lab\n{memory}def start() {{ {call} }}", "moon": moon, "lab": lab}, taken) for call, lab in (
+        ("out = lab.f(moon.a, 1)", "def f(table double p, int i) -> double {\n moon = i\n return p.moon.0\n}\n"),
+        ("out = lab.f(moon.a, 1)", "def f(table double p, int moon) -> double { return p.moon.0 }\n"),
+        ("lab.f(moon.a)", "layout rock { int moon\n double big }\nmemory { rocks = 3 rock }\ndef f(table double p) { each rocks { big = p.0.0 } }\n"),
+        ("out = lab.f(moon.a, 2)", "def f(table double p, int n) -> double {\n s = as_double(0)\n count moon below n { s = s + p.moon.0 }\n return s }\n"))]
+    out.append(({"main": "use moon\n" + first + "def h(int moon) -> double { return f(moon.a, moon) }\ndef start() { out = h(1) }", "moon": moon}, wants))
+    return out
+
+
+GIVEN_TABLES_WRONG = tables_wrong()
 
 
 class Matrices(unittest.TestCase):
@@ -2761,6 +2858,21 @@ def never(def f) -> float { return f(1.0) }
         for source, message in cases:
             with self.subTest(source=source), self.assertRaises(CompileError) as caught:
                 compile_text(source, "t")
+            self.assertIn(message, str(caught.exception))
+
+    def test_given_tables(self):
+        """A table that is given knows its sides, is only read, and its two gifts never share a copy. selfhost's test_given_tables runs it everywhere"""
+        source = {"main": GIVEN_TABLES, "lab": GIVEN_TABLES_LAB}
+        with tempfile.TemporaryDirectory() as folder:
+            vm.Machine(middle.lower(understand(source)), home=folder, saves=True).call("start")
+            self.assertEqual((Path(folder) / "out").read_text(), GIVEN_TABLES_SAY)
+        _, code = compile_text(source, "t")
+        self.assertIn("two_with_a_b_c_2", code)                     # a_b and c, and a and b_c
+
+    def test_what_tables_refuse(self):
+        for source, message in GIVEN_TABLES_WRONG:
+            with self.subTest(source=source), self.assertRaises(CompileError) as caught:
+                understand(source)
             self.assertIn(message, str(caught.exception))
 
     def test_only_copies_go_on(self):

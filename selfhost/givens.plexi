@@ -1,13 +1,17 @@
-// Something given to a function: a function, a file or a layout.   def leap(def energy, float q, float p, float dt) -> vec3 { ... energy'p(q, p) ... }
+// Something given to a function: a function, a file, a layout or a table.   def leap(def energy, float q, float p, float dt) -> vec3 { ... energy'p(q, p) ... }
 // The same job as python/compiler/givens.py, and the same words come out. It goes first, right after unfold_files().
 //
 // Nothing points somewhere. Each call says by name what it gives, so for every different gift there is a copy of the function, with the name written in
 // where the word was, and the call goes to that copy: leap(spring, 1.0, 0.0, 0.1) becomes leap_with_main_spring(1.0, 0.0, 0.1). After that it is ordinary
 // Plexi, and every check sees what it always sees. The function with the words itself goes away: only its copies stay.
+//
+// A table is memory with rows and columns:   def dot(table double p, ...) -> double. It is only looked at. In the copy for a, p.i.j is a.i.j, and lines(p)
+// and columns(p) are its two sides, as numbers.
 
 constant gv_function = 0
 constant gv_file     = 1
 constant gv_layout   = 2
+constant gv_table    = 3
 constant gv_rounds   = 20                  // a copy that gives itself something new each time would go on for ever
 
 layout gv_generic {
@@ -22,12 +26,15 @@ layout gv_want {
     int   place                             // which one in ( ) it is
     int   kind
     token word
+    token type                              // of one number, for a table
 }
 layout gv_bind {
     token word
     int   kind
     token home                              // where what is given lives. Without letters: main
     token what
+    int   rows                              // the sides of a table
+    int   columns
 }
 layout gv_copy {
     int   generic
@@ -43,7 +50,15 @@ layout gv_piece {
 layout gv_state {
     token home                              // the file that is read now
     int   next                              // where to go on
-    bool  is_new                            // a copy that is not there yet was asked for
+    bool  is_new                            // something was written in, so look once more: it may say another one
+}
+layout gv_sides {                           // what gv_read_sides and gv_look_around found
+    int   many                              // how many sides: 2 for 3 by 4 double
+    int   rows
+    int   columns
+    int   type                              // the word of its type
+    int   begins                            // the function a call is in: its def
+    int   ends                              // and its }
 }
 
 memory {                                    // small: the slow machine in plexi runs this compiler too, and has room for 24 million numbers in all
@@ -54,6 +69,7 @@ memory {                                    // small: the slow machine in plexi 
     gv_now      = room for 40 gv_bind       // of the call that is read
     gv_pieces   = room for 100 gv_piece
     gv          = gv_state
+    gv_side     = gv_sides
 }
 
 def gv_body_ends(int opens) -> int {        // the } of the function whose ( is here
@@ -94,6 +110,11 @@ def gv_kind_of(int k) -> int {
 
 def same_text_as(token a, int k) -> bool { return part(source, a.start, a.length) == part(source, tokens.k.start, tokens.k.length) }
 
+// table double p, in the ( ) that end at closes
+def gv_is_table(int j, int closes) -> bool {
+    return is_token(j, "table") and j + 3 <= closes and is_name_token(j + 1) and is_name_token(j + 2) and (is_token(j + 3, ",") or j + 3 == closes)
+}
+
 // Functions that are given something, with what they want
 def gv_find() {
     clear gv_generics
@@ -111,7 +132,15 @@ def gv_find() {
             count j from k + 3 to closes - 1 {
                 when is_token(j, ",") { place = place + 1 }
                 when gv_is_kind(j) and is_name_token(j + 1) and (is_token(j + 2, ",") or j + 2 == closes) {
-                    add gv_want(place, gv_kind_of(j), word_at(j + 1)) to gv_wants
+                    add gv_want(place, gv_kind_of(j), word_at(j + 1), gv_main_home()) to gv_wants
+                }
+                when gv_is_table(j, closes) {
+                    when not (is_token(j + 1, "double") or is_token(j + 1, "float") or is_token(j + 1, "int")) and count(bad_shape) == 0 {
+                        add "a table that is given holds double, float or int, like table double " to bad_shape
+                        gv_say(word_at(j + 2))
+                        bad_line = tokens.j.line
+                    }
+                    add gv_want(place, gv_table, word_at(j + 2), word_at(j + 1)) to gv_wants
                 }
             }
             when count(gv_wants) > first {
@@ -221,6 +250,302 @@ def gv_wrong(token name, int kind, token word, int line) {
     }
 }
 
+def gv_say(token it) { add part(source, it.start, it.length) to bad_shape }
+
+// ---- A table that is given: which memory that is, and its sides
+
+// Where the name of this memory is, or -1
+def gv_memory_at(token in_home, token name) -> int {
+    found = -1
+    place_home = gv_main_home()
+    deep = 0
+    is_inside = false
+    count k below count(tokens) - 2 {
+        when is_token(k, "{") { deep = deep + 1 }
+        when is_token(k, "}") {
+            deep = deep - 1
+            when deep == 0 { is_inside = false }
+        }
+        when deep == 0 and gv_is_file_mark(k) { place_home = gv_home_of(k + 1) }
+        when deep == 0 and tokens.k.kind == kind_keyword and is_token(k, "memory") { is_inside = gv_same_home(place_home, in_home) }
+        when is_inside and deep == 1 and is_name_token(k) and is_token(k + 1, "=") and same_text_as(name, k) {
+            before = k - 1
+            when is_token(before, "{") or tokens.before.kind == kind_newline { found = k }
+        }
+    }
+    return found
+}
+
+// A constant in a size: the one of this file, or else the one that is there. One that is not whole is refused later, where memory is made
+def gv_constant(token in_home, bool is_any, int name) -> int {
+    found = 1
+    is_own = false
+    place_home = gv_main_home()
+    count k below count(tokens) - 4 {
+        when gv_is_file_mark(k) { place_home = gv_home_of(k + 1) }
+        is_here = gv_same_home(place_home, in_home)
+        when not is_own and (is_here or is_any) and wk_is_constant(k) {
+            when same_word(k + 1, name) {
+                is_own = is_here
+                sign = 1
+                v = k + 3
+                when is_token(v, "-") {
+                    sign = -1
+                    v = v + 1
+                }
+                is_bit = is_token(v, "bit") and is_token(v + 1, "(")
+                when is_bit { v = v + 2 }
+                when tokens.v.kind == kind_int {
+                    when not is_too_big(v) { found = sign * digits_from(tokens.v.start, tokens.v.length) }
+                    when is_bit { found = bit(found) }
+                }
+            }
+        }
+    }
+    return found
+}
+
+// 20, or most * games + 1, from `from` on. selfhost/compile.plexi says what is wrong with one, in read_size
+def gv_size_at(token in_home, int from) -> int {
+    k = from
+    ends = gv_size_ends(from)
+    total = 0
+    term = 1
+    sign = 1
+    repeat until k >= ends {
+        value = 1
+        choose {
+            when tokens.k.kind == kind_int { when not is_too_big(k) { value = digits_from(tokens.k.start, tokens.k.length) } }
+            when is_token(k + 1, ".") {
+                value = gv_constant(gv_home_of(k), false, k + 2)
+                k = k + 2
+            }
+            otherwise { value = gv_constant(in_home, true, k) }
+        }
+        term = term * value
+        k = k + 1
+        when not is_token(k, "*") {
+            total = total + sign * term
+            term = 1
+            sign = 1
+            when is_token(k, "-") { sign = -1 }
+        }
+        k = k + 1
+    }
+    return total
+}
+
+def gv_size_ends(int from) -> int {         // what is behind it
+    k = from
+    more = true
+    repeat until not more {
+        when is_token(k + 1, ".") and is_name_token(k + 2) { k = k + 2 }
+        k = k + 1
+        more = (is_token(k, "*") or is_token(k, "+") or is_token(k, "-")) and k < count(tokens) - 2
+        when more { k = k + 1 }
+    }
+    return k
+}
+
+def gv_is_size(int k) -> bool {
+    is_sum = is_token(k + 1, "*") or is_token(k + 1, "+") or is_token(k + 1, "-") or is_token(k + 1, ".") or is_name_token(k + 1)
+    return tokens.k.kind == kind_int or tokens.k.kind == kind_name and is_sum and not un_is_type(k)
+}
+
+// The sides and the type of the memory with its name at `name`
+def gv_read_sides(token in_home, int name) {
+    k = name + 2
+    when (is_token(k, "room") or is_token(k, "inbox")) and is_token(k + 1, "for") { k = k + 2 }
+    gv_side.many = 0
+    gv_side.rows = 0
+    gv_side.columns = 0
+    more = gv_is_size(k)
+    repeat until not more {
+        when gv_side.many == 0 { gv_side.rows = gv_size_at(in_home, k) }
+        when gv_side.many == 1 { gv_side.columns = gv_size_at(in_home, k) }
+        k = gv_size_ends(k)
+        gv_side.many = gv_side.many + 1
+        more = is_token(k, "by") and gv_is_size(k + 1)
+        when more { k = k + 1 }
+    }
+    gv_side.type = k
+}
+
+// Has the function from begins to ends a variable, an input or a row with this name?
+def gv_has_own(int begins, int ends, token name) -> bool {
+    found = false
+    closes = after_all(begins + 2) - 1
+    deep = 1                                // the ( of the def is open
+    count k from begins + 3 to ends - 1 {
+        when is_token(k, "(") { deep = deep + 1 }
+        when is_token(k, ")") { deep = deep - 1 }
+        when is_name_token(k) and same_text_as(name, k) and not is_token(k - 1, ".") {
+            is_sign = is_token(k - 1, "as") or is_token(k - 1, "at") or is_token(k - 1, "count") or is_token(k - 1, "for") or deep == 0 and is_token(k - 1, ",")
+            choose {
+                when k < closes { when is_name_token(k - 1) and (k + 1 == closes or is_token(k + 1, ",")) { found = true } }
+                otherwise { when is_token(k + 1, "=") or is_sign and not is_token(k + 1, ".") { found = true } }
+            }
+        }
+    }
+    return found
+}
+
+// The function that the word at `at` is in, into gv_side.begins and gv_side.ends
+def gv_look_around(int at) {
+    k = at
+    repeat until k <= 0 or is_token(k, "def") and tokens.k.kind == kind_keyword { k = k - 1 }
+    gv_side.begins = k
+    gv_side.ends = gv_body_ends(k + 2)
+}
+
+// The words from a to b are given for a table. What is wrong goes to bad_shape
+def gv_read_table(token name, gv_want want, int a, int b, int line) {
+    long = b - a
+    gives_into = long > 1 and is_token(a, "into") and is_name_token(a + 1)
+    w = -1
+    in_home = gv.home
+    when long == 1 and is_name_token(a) { w = a }
+    when long == 3 and is_name_token(a) and is_token(a + 1, ".") and is_name_token(a + 2) {
+        in_home = gv_home_of(a)
+        w = a + 2
+    }
+    what = gv_main_home()
+    m = -1
+    when w >= 0 {
+        what = word_at(w)
+        m = gv_memory_at(in_home, what)
+        when m >= 0 { when gv_has_own(gv_side.begins, gv_side.ends, word_at(a)) { m = -1 } }
+    }
+    is_right = false
+    when m >= 0 {
+        gv_read_sides(in_home, m)
+        is_right = same_text_as(want.type, gv_side.type)
+    }
+    when count(bad_shape) == 0 and (m < 0 or gv_side.many != 2 or not is_right) {
+        add "'" to bad_shape
+        gv_say(name)
+        choose {
+            when gives_into {
+                add "' only looks at " to bad_shape
+                gv_say(want.word)
+                add ", so give it without into" to bad_shape
+            }
+            when m < 0 {
+                add "' wants a table of " to bad_shape
+                gv_say(want.type)
+                add " for " to bad_shape
+                gv_say(want.word)
+                add ": give the name of memory with rows and columns, like a = 3 by 4 " to bad_shape
+                gv_say(want.type)
+            }
+            when gv_side.many != 2 {
+                add "' wants rows and columns for " to bad_shape
+                gv_say(want.word)
+                add ", so two sides like 3 by 4 " to bad_shape
+                gv_say(want.type)
+                add ", and '" to bad_shape
+                gv_say(what)
+                add "' has " to bad_shape
+                put_number(gv_side.many)
+                add part(unfolded, 0, count(unfolded)) to bad_shape
+                clear unfolded
+            }
+            otherwise {
+                add "' wants a table of " to bad_shape
+                gv_say(want.type)
+                add " for " to bad_shape
+                gv_say(want.word)
+                add ", and '" to bad_shape
+                gv_say(what)
+                add "' holds " to bad_shape
+                gv_say(word_at(gv_side.type))
+            }
+        }
+        bad_line = line
+    }
+    add gv_bind(want.word, gv_table, in_home, what, gv_side.rows, gv_side.columns) to gv_now
+}
+
+def gv_has_field(token name) -> bool {       // has any layout a field with this name?
+    found = false
+    deep = 0
+    is_inside = false
+    count k from 1 to count(tokens) - 2 {
+        before = k - 1
+        when is_token(k, "{") { deep = deep + 1 }
+        when is_token(k, "}") {
+            deep = deep - 1
+            when deep == 0 { is_inside = false }
+        }
+        when deep == 0 and tokens.k.kind == kind_keyword and is_token(k, "layout") { is_inside = true }
+        when is_inside and deep == 1 and is_name_token(k) and is_name_token(k + 1) {
+            when is_token(before, "{") or is_token(before, ",") or tokens.before.kind == kind_newline { when same_text_as(name, k + 1) { found = true } }
+        }
+    }
+    return found
+}
+
+// A table that is given is only read, and its file is no name in this function
+def gv_only_looked_at(int copy) {
+    c = gv_copies.copy
+    gi = c.generic
+    g = gv_generics.gi
+    closes = after_all(g.opens) - 1
+    ends = gv_body_ends(g.opens)
+    has_rows = false
+    count k from closes to ends - 1 { when is_token(k, "each") or is_token(k, "where") { has_rows = true } }
+    count i below c.binds {
+        n = c.first + i
+        bind = gv_binds.n
+        when bind.kind == gv_table {
+            when not gv_same_home(bind.home, g.home) {
+                in_home = bind.home
+                when in_home.length == 0 {                  // main, as a word
+                    in_home = token(kind_name, count(source), 4, 0)
+                    add "main" to source
+                }
+                is_taken = gv_has_own(g.begins, ends, in_home)
+                when has_rows and not is_taken { is_taken = gv_has_field(in_home) }
+                when is_taken and count(bad_shape) == 0 {
+                    add "'" to bad_shape
+                    gv_say(g.name)
+                    add "' has a name '" to bad_shape
+                    gv_say(in_home)
+                    add "' of its own, or a field, and " to bad_shape
+                    gv_say(bind.word)
+                    add " comes from the file " to bad_shape
+                    gv_say(in_home)
+                    add ": give one of them another name" to bad_shape
+                    at_def = g.begins
+                    bad_line = tokens.at_def.line
+                }
+            }
+            count k from closes to ends - 1 {
+                when is_name_token(k) and same_text_as(bind.word, k) and not is_token(k - 1, ".") {
+                    before = k - 1
+                    begins_line = tokens.before.kind == kind_newline or is_token(before, "{") or is_token(before, "}")
+                    is_good = (is_token(before, "(") or is_token(before, ",")) and (is_token(k + 1, ")") or is_token(k + 1, ","))      // count(p), or given on
+                    when is_token(k + 1, ".") { is_good = not begins_line and not is_token(before, "clear") and not is_token(before, "into") }
+                    when not is_good and count(bad_shape) == 0 {
+                        add "'" to bad_shape
+                        gv_say(g.name)
+                        add "' can only look at the table " to bad_shape
+                        gv_say(bind.word)
+                        add ": " to bad_shape
+                        gv_say(bind.word)
+                        add ".i.j, lines(" to bad_shape
+                        gv_say(bind.word)
+                        add ") and columns(" to bad_shape
+                        gv_say(bind.word)
+                        add "), or give it on to another function" to bad_shape
+                        bad_line = tokens.k.line
+                    }
+                }
+            }
+        }
+    }
+}
+
 // What this call gives goes to gv_now
 def gv_read_call(int generic, int opens, int closes, int line) {
     clear gv_now
@@ -258,52 +583,101 @@ def gv_read_call(int generic, int opens, int closes, int line) {
                 what = word_at(a)
             }
         }
+        when want.kind == gv_table { gv_read_table(g.name, want, a, a + long, line) }
         when is_good and want.kind == gv_layout {
             is_good = long == 1 and is_name_token(a)
             when is_good { is_good = gv_has_layout(a) }
             when is_good { what = word_at(a) }
         }
         choose {
-            when is_good { add gv_bind(want.word, want.kind, in_home, what) to gv_now }
+            when want.kind == gv_table { }
+            when is_good { add gv_bind(want.word, want.kind, in_home, what, 0, 0) to gv_now }
             otherwise { gv_wrong(g.name, want.kind, want.word, line) }
         }
     }
 }
 
-// leap_with_main_spring, behind what is in later
-def gv_put_name(int generic, int line) {
+// leap_with_main_spring, behind what is in later. With a number above 1 that comes behind it
+def gv_put_name(int generic, int number, int line) {
     g = gv_generics.generic
     gv_put_text(g.name)
     put("_with_")
     count i below count(gv_now) {
         b = gv_now.i
         when i > 0 { put("_") }
-        when b.kind == gv_function and not gv_same_home(b.home, g.home) {
+        when (b.kind == gv_function or b.kind == gv_table) and not gv_same_home(b.home, g.home) {
             gv_put_home(b.home)
             put("_")
         }
         gv_put_text(b.what)
     }
+    when number > 1 {
+        put("_")
+        put_number(number)
+    }
     put_words(line)
 }
 
-def gv_known(int generic, token name) -> bool {
-    found = false
-    in order gv_copies as c where c.generic == generic { when is_same_text(c.name, name) { found = true } }
+def gv_same_gifts(int copy) -> bool {       // is what gv_now has what this copy was made for?
+    c = gv_copies.copy
+    same = c.binds == count(gv_now)
+    count i below count(gv_now) { when same {
+        n = c.first + i
+        a = gv_now.i
+        b = gv_binds.n
+        same = gv_same_home(a.home, b.home) and is_same_text(a.what, b.what)
+    } }
+    return same
+}
+
+// 0: this name is free in the file of the function. 1: it is the copy for these gifts. 2: it is something else. a_b and c, and a and b_c, say the same
+def gv_known(int generic, token name) -> int {
+    found = 0
+    g = gv_generics.generic
+    in order gv_copies as c at i where found == 0 {
+        gi = c.generic
+        when is_same_text(c.name, name) and gv_same_home(gv_generics.gi.home, g.home) {
+            found = 2
+            when gi == generic { when gv_same_gifts(i) { found = 1 } }
+        }
+    }
+    when found == 0 { when gv_has_function(g.home, name) { found = 2 } }
     return found
+}
+
+// Where the ( is, if a function is called at k: leap(   or its slope, as selfhost/leibniz.plexi writes it: cost'x(   cost'x'y(. Or -1
+def gv_opens_call(int k) -> int {
+    at = -1
+    when is_name_token(k) and not is_token(k - 1, "def") {
+        at = k + 1
+        repeat until not is_token(at, "'") {
+            at = at + 1
+            when is_name_token(at) { at = at + 1 }
+        }
+        when not is_token(at, "(") { at = -1 }
+    }
+    return at
 }
 
 // A call of one that is given something: it goes to its copy
 def gv_call(int at, int generic) {
     line = tokens.at.line
-    opens = at + 1
+    opens = gv_opens_call(at)
     closes = after_all(opens) - 1
+    gv_look_around(at)
     gv_read_call(generic, opens, closes, line)
     when count(bad_shape) == 0 {
-        gv_put_name(generic, line)
-        last = count(later) - 1
-        made = later.last
-        add tokens.opens to later
+        number = 0
+        known = 2
+        made = gv_main_home()
+        repeat until known != 2 {
+            number = number + 1
+            gv_put_name(generic, number, line)
+            take last of later as it { made = it }
+            known = gv_known(generic, made)
+        }
+        add made to later
+        count k from at + 1 to opens { add tokens.k to later }
         is_first = true
         count i below count(gv_pieces) {
             piece = gv_pieces.i
@@ -317,11 +691,11 @@ def gv_call(int at, int generic) {
             }
         }
         add tokens.closes to later
-        when not gv_known(generic, made) {
+        gv.is_new = true                                    // one may stand in the ( ) of another
+        when known == 0 {
             first = count(gv_binds)
             in order gv_now as b { add b to gv_binds }
             add gv_copy(generic, made, first, count(gv_now), false) to gv_copies
-            gv.is_new = true
         }
     }
     gv.next = closes + 1
@@ -337,7 +711,7 @@ def gv_round() {
         generic = -1
         called = -1
         when deep == 0 { generic = gv_begins_at(at) }
-        when generic < 0 and is_name_token(at) and is_token(at + 1, "(") and not is_token(at - 1, "def") {
+        when generic < 0 and gv_opens_call(at) >= 0 {
             in_home = gv.home
             when is_token(at - 1, ".") and is_name_token(at - 2) { in_home = gv_home_of(at - 2) }
             called = gv_which(in_home, at)
@@ -383,13 +757,28 @@ def gv_written_in(int copy, int a, int b) {
             }
         }
         line = tokens.k.line
+        side = -1
+        when k + 3 <= b and (is_token(k, "lines") or is_token(k, "columns")) and is_token(k + 1, "(") and is_name_token(k + 2) and is_token(k + 3, ")") and not is_token(k - 1, ".") {
+            count i below c.binds {
+                n = c.first + i
+                when gv_binds.n.kind == gv_table and same_text_as(gv_binds.n.word, k + 2) {
+                    side = gv_binds.n.rows
+                    when is_token(k, "columns") { side = gv_binds.n.columns }
+                }
+            }
+        }
         choose {
+            when side >= 0 {                                // lines(p) and columns(p) are numbers
+                put_number(side)
+                put_words(line)
+                k = k + 3
+            }
             when found < 0 { add tokens.k to later }
             otherwise {
                 bind = gv_binds.found
                 what = bind.what
                 what.line = line
-                when bind.kind == gv_function {
+                when bind.kind == gv_function or bind.kind == gv_table {
                     choose {
                         when gv_same_home(bind.home, g.home) { add what to later }
                         otherwise {
@@ -419,6 +808,7 @@ def gv_make(int copy) {
     c = gv_copies.copy
     gi = c.generic
     g = gv_generics.gi
+    gv_only_looked_at(copy)
     clear later
     closes = after_all(g.opens) - 1
     ends = gv_body_ends(g.opens)

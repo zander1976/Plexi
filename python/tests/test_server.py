@@ -247,6 +247,17 @@ class Everything(unittest.TestCase):
             path.write_text("def mean(many float all) -> float {\n    return sum(al) / as_float(count(all))\n}\n")
             self.assertEqual([(one.line, one.message) for one in names.look(path).mistakes], [(2, "unknown name 'al'. Did you mean 'all'?")])
 
+    def test_a_variable_only_in_a_text(self):
+        """n is only looked at in "${n}": that is looking at it, and the editor knows the n in the text. m nobody looks at"""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "main.plexi"
+            path.write_text('memory {\n    out = room for 100 byte\n}\ndef start() {\n    n = 7\n    t = 2.5\n    m = 1\n    add "score ${n} and ${ t * 2, 1}" to out\n}\n')
+            known = names.look(path)
+            self.assertEqual([(one.line, one.message) for one in known.mistakes], [(7, "'m' is a new variable, and nothing ever looks at it")])
+            line = path.read_text().split("\n")[7]
+            self.assertEqual([(known.names[path][8, line.index(name, 10)].what, str(known.names[path][8, line.index(name, 10)].word)) for name in ("n}", "t *")],
+                             [("variable", "n"), ("variable", "t")])
+
     def test_bare_maths(self):
         """With use maths, exp(x) is maths.exp(x), and the editor knows that where exp is written"""
         with tempfile.TemporaryDirectory() as folder:

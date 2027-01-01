@@ -718,6 +718,26 @@ def special() -> int {
             step = math.ulp(struct.unpack("<f", struct.pack("<f", abs(truth)))[0]) * 2 ** 29 if truth else 2 ** -149
             self.assertLessEqual(abs(float.fromhex(line) - truth), 1.6 * step, x)
 
+    def test_slopes(self):
+        """The slope of every maths function of a float, by the compiler, against a small step both ways of Python's own. float_abs does not work on the
+        bits, or the slope of tanh, sinh, cosh, atan, atan2, pow and erf would be 0. With use maths tanh'(x) is maths.tanh'(x)"""
+        names = ["sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "log", "log2", "log10", "pow", "sinh", "cosh", "tanh", "erf"]
+        given = {"asin": "x / 40", "acos": "x / 40", "atan2": "x, 3.5", "exp": "x / 4", "log": "x + 40", "log2": "x + 40", "log10": "x + 40", "pow": "x + 40, 0.37",
+                 "sinh": "x / 4", "cosh": "x / 4", "tanh": "x / 4"}
+        code = "use maths\n" + "".join(f"def f_{n}(float x) -> float {{ return {n}({given.get(n, 'x')}) }}\ndef s_{n}(float x) -> float {{ return f_{n}'(x) }}\n" for n in names)
+        code += "def by_name(float x) -> float { return tanh'(x) - maths.tanh'(x) + atan2'y(x, 2.0) + maths.atan2'x(x, 2.0) }\n"
+        truth = dict(zip(names, self.FLOATS + [math.erf]))
+        xs = [-3.3, -0.7, -0.2, 0.3, 0.9, 2.5, 7.1]
+        calls = "".join(f'printf("%a\\n", t_s_{n}({x}f));' for n in names for x in xs) + 'printf("%a\\n", t_by_name(0.5f));'
+        result = self.built({"main": code, "maths": self.MATHS}, calls)
+        self.assertEqual(result.stderr, "")
+        lines = result.stdout.split("\n")
+        for k, n in enumerate(names):
+            for i, x in enumerate(xs):
+                near = (truth[n](x + 0.000001) - truth[n](x - 0.000001)) / 0.000002
+                self.assertLess(abs(float.fromhex(lines[k * len(xs) + i]) - near), 0.0001 * max(1, abs(near)), (n, x))
+        self.assertAlmostEqual(float.fromhex(lines[-2]), 2 / 4.25 - 0.5 / 4.25, places=6)
+
     def test_special_numbers(self):
         """0 and -0, infinity and what is not a number: as C has them"""
         code = """use maths

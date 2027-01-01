@@ -1851,8 +1851,9 @@ def read_fields() {
             }
             otherwise {
                 when here.field_length == 0 { here.field = tokens.f.start }
+                is_apart = here.field_length > 0 and here.field + here.field_length + 1 != tokens.f.start         // taken.name . long: with a space
                 choose {
-                    when my.bound >= 0 and here.field != tokens.f.start and here.leads != to_nothing {      // things.place, and then .x of that: not behind each other
+                    when my.bound >= 0 and here.field != tokens.f.start and here.leads != to_nothing or is_apart {      // things.place, and then .x of that: not behind each other
                         begin = count(source)
                         add part(source, here.field, here.field_length) to source
                         add "." to source

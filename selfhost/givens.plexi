@@ -631,8 +631,18 @@ def fd_write_out(int at) {
             j = opens + 1
             repeat until j >= closes {
                 is_after = is_token(j - 1, ".")
+                is_name_of = is_name_token(j) and same_word(j, word) and not is_after and is_token(j + 1, ".") and is_token(j + 2, "name")
+                is_counted = is_name_of and j >= opens + 3 and is_token(j - 2, "count") and is_token(j - 1, "(") and not is_token(j - 3, ".") and is_token(j + 3, ")")
                 choose {
-                    when is_name_token(j) and same_word(j, word) and not is_after and is_token(j + 1, ".") and is_token(j + 2, "name") {
+                    when is_counted {                                   // count(f.name): how many letters the name has
+                        take last of later as gone { }
+                        take last of later as gone { }
+                        named = field.name
+                        put_number(tokens.named.length)
+                        put_words(tokens.j.line)
+                        j = j + 3
+                    }
+                    when is_name_of {
                         add quote to unfolded
                         put_token(field.name)
                         add quote to unfolded

@@ -56,7 +56,7 @@ def find_bit_mems() {
             when deep == 0 { is_memory = false }
         }
         when deep == 0 and is_token(k, "memory") { is_memory = true }
-        when is_memory and deep == 1 and is_token(k, "bit") and not is_token(k + 1, "(") {
+        when is_memory and deep == 1 and is_token(k, "bit") and not is_token(k + 1, "(") and not is_token(k + 1, "=") {       // bit = int is a memory called bit
             before = word_at(k - 1)
             choose {
                 when before.kind == kind_int and is_token(k - 2, "=") { add bit_mem(file, k - 3, number_in(k - 1)) to bit_mems }

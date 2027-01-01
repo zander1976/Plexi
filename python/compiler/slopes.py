@@ -19,6 +19,7 @@ So `when`, `count` and other functions simply go along: it is the slope of what 
 Others call that forward mode automatic differentiation. selfhost/slopes.plexi does the same job in plexi itself."""
 from dataclasses import dataclass
 
+from .checker import MATHS
 from .errors import CompileError
 from .lexer import Token, in_place_of, lex
 
@@ -140,7 +141,7 @@ class Slopes:
                 out.append(token)
                 at += 1
                 continue
-            home = str(tokens[at - 2].text) if at > 1 and is_symbol(tokens[at - 1], ".") else file
+            home = str(tokens[at - 2].text) if at > 1 and is_symbol(tokens[at - 1], ".") else self.home_of(file, str(token.text))
             f = self.known.get((home, str(token.text)))
             if not f:
                 raise CompileError(token.line, f"there is no function called '{token.text}' in Plexi, so nobody knows its slope")
@@ -164,6 +165,8 @@ class Slopes:
                 self.waiting.append((home, name, str(param), token.line))
                 name = f"slope_of_{name}_by_{param}"
             self.same.append((token.text, f.tokens[f.begins + 1].text))
+            if home != file and not (at > 1 and is_symbol(tokens[at - 1], ".")):
+                out += said(f"{home}.", token.line)        # tanh'(x) with use maths is maths.slope_of_tanh_by_x(x)
             out.append(Token("name", in_place_of(token.text, name), token.line))
             at = k
         return out
@@ -280,9 +283,13 @@ class Slopes:
             if deep == 0:
                 return k
 
+    def home_of(self, file, name):
+        """With use maths, sin(x) is maths.sin(x), if the file has no sin of its own"""
+        return "maths" if name in MATHS and (file, name) not in self.known and ("maths", name) in self.known and file != "maths" else file
+
     def called(self, tokens, k):
         """The function that is called here, and the file it is in"""
-        home = str(tokens[k - 2].text) if is_symbol(tokens[k - 1], ".") else self.file
+        home = str(tokens[k - 2].text) if is_symbol(tokens[k - 1], ".") else self.home_of(self.file, str(tokens[k].text))
         return home, self.known.get((home, str(tokens[k].text)))
 
     def moves(self, tokens, a, b):
@@ -379,7 +386,7 @@ class Slopes:
             raise CompileError(tokens[a].line, f"'{called}' is not one function in Plexi, so nobody knows its slope")
         moving = tuple(str(p) for (p, _, _), part in zip(f.params, parts) if self.moves(tokens, *part))
         self.waiting.append((home, called, moving, tokens[a].line))
-        out = tokens[a:name] + s(f"rated_{called}_{self.mask(f, moving)}") + tokens[name + 1:b - 1]
+        out = tokens[a:name] + s(f"{home}." * (a == name and home != self.file)) + s(f"rated_{called}_{self.mask(f, moving)}") + tokens[name + 1:b - 1]
         for part in parts:
             if self.moves(tokens, *part):
                 out += s(",") + self.derived(tokens, *part)

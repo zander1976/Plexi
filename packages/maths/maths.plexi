@@ -18,7 +18,11 @@
 constant float_infinity = 2139095040        // the bits of +infinity
 constant float_nan      = 2143289344        // and of not a number
 
-def float_abs(float x) -> float { return from_bits(both_bits(as_bits(x), 2147483647)) }       // -0 too
+def float_abs(float x) -> float {             // -0 and not a number with a sign too. With the bits themselves, the slope would be lost
+    a = x
+    when as_bits(x) < 0 { a = -x }
+    return a
+}
 
 def nearest(float v) -> int {                 // the whole number that is nearest: v + 1/2 with the sign of v, made whole toward 0. Without a branch
     return as_int(v + from_bits(both_bits(as_bits(v), -2147483647 - 1) + 1056964608))

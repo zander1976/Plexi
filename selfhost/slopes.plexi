@@ -175,8 +175,27 @@ def home_of_call(int k) -> token {
     answer = slope.home
     when is_token(k - 1, ".") { answer = word_at(k - 2) }
     when is_token(k - 1, ".") and is_token(k - 2, "main") { answer.length = 0 }
+    when not is_token(k - 1, ".") and is_maths_word(k) { when slope_of_what(answer, tokens.k) == -1 { answer = maths_home(answer) } }
     return answer
 }
+
+// With use maths, sin(x) is maths.sin(x), if the file has no sin of its own
+def is_maths_word(int k) -> bool {
+    return is_token(k, "sin") or is_token(k, "cos") or is_token(k, "tan") or is_token(k, "asin") or is_token(k, "acos") or is_token(k, "atan") or
+        is_token(k, "atan2") or is_token(k, "exp") or is_token(k, "log") or is_token(k, "log2") or is_token(k, "log10") or is_token(k, "pow") or
+        is_token(k, "sinh") or is_token(k, "cosh") or is_token(k, "tanh") or is_token(k, "erf")
+}
+def maths_home(token mine) -> token {
+    answer = mine
+    deep = 0
+    in order tokens as one at i where one.kind != kind_text {
+        when deep == 0 and is_token(i, "file") and is_token(i + 1, "maths") { answer = word_at(i + 1) }
+        when is_token(i, "{") { deep = deep + 1 }
+        when is_token(i, "}") { deep = deep - 1 }
+    }
+    return answer
+}
+def is_bare_maths(int k, token home) -> bool { return not is_token(k - 1, ".") and not is_same_text(home, slope.home) }      // maths. has to go in front
 
 def is_slope_word(int k) -> bool {
     found = false
@@ -459,6 +478,10 @@ def split_call(int a, int name, int b) {
 def put_rated_call(int name, int b) {
     home = home_of_call(name)
     when slope_of_what(home, tokens.name) < 0 { bad("this is not one function in Plexi, so nobody knows its slope", tokens.name.line) }
+    when is_bare_maths(name, home) {
+        put_text(home)
+        put(".")
+    }
     put("rated_")
     put_token(name)
     put("_")
@@ -561,6 +584,11 @@ def rename_one(int at) {
             }
         }
         name.line = line
+        when is_bare_maths(at, home) {
+            put_text(home)
+            put(".")
+            put_words(line)
+        }
         add name to later
     }
     slope.next = k

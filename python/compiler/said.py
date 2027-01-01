@@ -9,7 +9,7 @@ Here too:   load given from arguments   the words the program was started with, 
 whose name is empty, which no real file can have, so every runtime knows it without anything new in the middle.
 """
 from .errors import CompileError
-from .lexer import Token, lex
+from .lexer import Place, Token, Word, lex
 
 WHOLE = """said_N_w = as_int(xvaluex)
 when said_N_w < 0 {
@@ -108,7 +108,7 @@ def statement_at(tokens, k):
 def write_out(out, pieces, target, line, made):
     first = True
     for piece in pieces:
-        parts = [("as it is", piece)] if not (len(piece) == 1 and piece[0].kind == "text") else cut(piece[0].text, line)
+        parts = [("as it is", piece)] if not (len(piece) == 1 and piece[0].kind == "text") else cut(piece[0].text, piece[0].line)
         for kind, what in parts:
             if not first:
                 out.append(Token("newline", "end of line", line))
@@ -136,7 +136,7 @@ def cut(text, line):
             if plain:
                 parts.append(("text", plain))
             plain = ""
-            parts.append(("value", value_of(text[k + 2:end], line)))
+            parts.append(("value", value_of(text[k + 2:end], line, k + 3)))
             k = end + 1
         else:
             plain += text[k]
@@ -146,8 +146,9 @@ def cut(text, line):
     return parts
 
 
-def value_of(inside, line):
-    """x, or y, 2: the words of the value, and how many digits behind the point"""
+def value_of(inside, line, behind_quote=0):
+    """x, or y, 2: the words of the value, and how many digits behind the point. The names know where they are in the text, so an editor
+    and ./plexi check see that ${n} looks at n"""
     digits, depth, comma = 0, 0, -1
     for k, letter in enumerate(inside):
         depth += {"(": 1, ")": -1}.get(letter, 0)
@@ -164,8 +165,14 @@ def value_of(inside, line):
         words = [w for w in lex(inside) if w.kind not in ("newline", "end")]
     except CompileError as wrong:
         raise CompileError(line, str(wrong).split(": ", 1)[-1])
+    file, column = getattr(line, "file", None), getattr(line, "column", None)
     for w in words:
+        at, long = w.line.column, w.line.length
         w.line = line
+        if file and column is not None:
+            w.line = Place(int(line), column + behind_quote + at, long, file)
+            if w.kind in ("name", "keyword"):
+                w.text = Word(w.text, file, w.line)
     return words, digits
 
 

@@ -3001,6 +3001,50 @@ def start() {
         numbers = lambda *all: b"".join(n.to_bytes(4, "little", signed=True) for n in all)
         self.assertEqual(out, numbers(7, *[k * 1000000 - 7 for k in range(6)], 0x40200000, -7 + 1000000, -7 + 2000000, -7 + 3000000, 1, 25) + b"abc\xf9" + numbers(0, 33, 35, 7))
 
+    def test_a_path_with_spaces(self):
+        """taken.c.name . from, a field of a field of a variable with a space before a dot, also in a part inside add ... to: the same everywhere"""
+        out = self.everywhere("""layout span {
+    int from
+    int long
+}
+layout card {
+    span name
+    int kind
+}
+layout hold {
+    card c
+    int n
+}
+memory {
+    names = room for 100 byte
+    out = room for 100 byte
+    held = room for 4 hold
+}
+def start() {
+    add "hello world" to names
+    add hold(card(span(6, 5), 1), 2) to held
+    taken = held.0
+    add part(names, taken.c.name.from, taken.c.name.long) to out
+    add "-", part(names, taken.c.name . from, taken . c . name . long), "!" to out
+    in order held as t { add part(names, t.c.name . from, t.c . name.long), " ${t.c.name . long}" to out }
+    save out to "out" otherwise { }
+}""")
+        self.assertEqual(out, b"world-world!world 5")
+
+    def test_each_field_count_of_its_name(self):
+        """count(f.name) in each field is how many letters the name has, as count of a text is: not a memory called store. The same everywhere"""
+        out = self.everywhere("""layout sale { int store, float price
+    double fine }
+memory { out = room for 100 byte }
+def start() {
+    each field of sale as f at k {
+        add f.name to out
+        add as_byte(48 + count(f.name)) to out
+    }
+    save out to "out" otherwise { }
+}""")
+        self.assertEqual(out, b"store5price5fine4")
+
     def test_each_field(self):
         """each field of a layout, in a loop in a loop and given, and int(x): the same everywhere. A loop that is written wrong: both compilers say the same"""
         out = self.everywhere("""layout sale { int store, float price

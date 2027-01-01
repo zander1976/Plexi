@@ -36,6 +36,7 @@ static VkCommandPool command_pool;
 static VkCommandBuffer commands;
 static VkFence fence;
 static VkDeviceSize page;           /* 0: this card cannot look at memory of the program */
+static uint32_t most_later;         /* how many memories a kernel may look at, if the list is filled in after it is bound (descriptor indexing). 0: not at all */
 static PFN_vkGetMemoryHostPointerPropertiesEXT ask_pointer;
 static place_ wrong, given, shared[MOST_SHARED];
 static gpu_memory_ shares[MOST_SHARED];
@@ -153,17 +154,28 @@ static const char *open_card(void)
     if (can_look) {
         names[used++] = "VK_EXT_external_memory_host";
     }
-    VkPhysicalDeviceExternalMemoryHostPropertiesEXT host = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_MEMORY_HOST_PROPERTIES_EXT};
-    VkPhysicalDeviceFloatControlsProperties floats = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FLOAT_CONTROLS_PROPERTIES, .pNext = can_look ? &host : NULL};
+    bool can_index = has_name(has, count, "VK_EXT_descriptor_indexing");      /* more memories than the card can look at otherwise: 31 on a Mac, and Quake has more */
+    VkPhysicalDeviceDescriptorIndexingPropertiesEXT indexing = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_PROPERTIES_EXT};
+    VkPhysicalDeviceExternalMemoryHostPropertiesEXT host = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_MEMORY_HOST_PROPERTIES_EXT, .pNext = can_index ? &indexing : NULL};
+    VkPhysicalDeviceFloatControlsProperties floats = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FLOAT_CONTROLS_PROPERTIES, .pNext = can_look ? (void *)&host : can_index ? (void *)&indexing : NULL};
     VkPhysicalDeviceProperties2 is = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &floats};
     vkGetPhysicalDeviceProperties2(card, &is);
     if (!floats.shaderSignedZeroInfNanPreserveFloat32) {
         return "it does not keep what is not a number";
     }
     page = can_look && getenv("PLEXI_GPU_COPIES") == NULL ? host.minImportedHostPointerAlignment : 0;
-    VkPhysicalDevice8BitStorageFeatures bytes = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_8BIT_STORAGE_FEATURES};
+    VkPhysicalDeviceDescriptorIndexingFeaturesEXT later = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES_EXT};
+    VkPhysicalDevice8BitStorageFeatures bytes = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_8BIT_STORAGE_FEATURES, .pNext = can_index ? &later : NULL};
     VkPhysicalDeviceFeatures2 can = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &bytes};
     vkGetPhysicalDeviceFeatures2(card, &can);
+    can_index = can_index && later.descriptorBindingStorageBufferUpdateAfterBind;
+    most_later = can_index ? indexing.maxPerStageDescriptorUpdateAfterBindStorageBuffers : 0;
+    if (most_later > indexing.maxPerStageUpdateAfterBindResources) {
+        most_later = indexing.maxPerStageUpdateAfterBindResources;
+    }
+    if (can_index) {
+        names[used++] = "VK_EXT_descriptor_indexing";
+    }
     if (!bytes.storageBuffer8BitAccess) {
         return "it cannot work with bytes";
     }
@@ -174,7 +186,8 @@ static const char *open_card(void)
     if (family == count) {
         return "it only draws";
     }
-    bytes = (VkPhysicalDevice8BitStorageFeatures){.sType = bytes.sType, .storageBuffer8BitAccess = VK_TRUE};
+    later = (VkPhysicalDeviceDescriptorIndexingFeaturesEXT){.sType = later.sType, .descriptorBindingStorageBufferUpdateAfterBind = VK_TRUE};
+    bytes = (VkPhysicalDevice8BitStorageFeatures){.sType = bytes.sType, .pNext = can_index ? &later : NULL, .storageBuffer8BitAccess = VK_TRUE};
     float first = 1;
     VkDeviceQueueCreateInfo line = {.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = family, .queueCount = 1, .pQueuePriorities = &first};
     VkDeviceCreateInfo info = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = &bytes, .queueCreateInfoCount = 1, .pQueueCreateInfos = &line,
@@ -208,18 +221,24 @@ static const char *read_code(const uint32_t *code, uint32_t size)
     }
     VkPhysicalDeviceProperties is;
     vkGetPhysicalDeviceProperties(card, &is);
-    if ((uint32_t)bindings > is.limits.maxPerStageDescriptorStorageBuffers) {
+    bool is_later = (uint32_t)bindings > is.limits.maxPerStageDescriptorStorageBuffers;         /* then the list is one that is filled in after it is bound */
+    if (is_later && (uint32_t)bindings > most_later) {
         return "it cannot look at so many memories at once";
     }
     static VkDescriptorSetLayoutBinding places[MOST_SHARED + 2];
+    static VkDescriptorBindingFlagsEXT how[MOST_SHARED + 2];
     for (int i = 0; i < bindings; i++) {
         places[i] = (VkDescriptorSetLayoutBinding){.binding = (uint32_t)i, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
+        how[i] = VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT_EXT;
     }
-    VkDescriptorSetLayoutCreateInfo set = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = (uint32_t)bindings, .pBindings = places};
+    VkDescriptorSetLayoutBindingFlagsCreateInfoEXT flags = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO_EXT, .bindingCount = (uint32_t)bindings, .pBindingFlags = how};
+    VkDescriptorSetLayoutCreateInfo set = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .pNext = is_later ? &flags : NULL,
+                                           .flags = is_later ? VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT_EXT : 0, .bindingCount = (uint32_t)bindings, .pBindings = places};
     VkPushConstantRange push = {.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT, .size = 8};
     VkPipelineLayoutCreateInfo whole = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &list_layout, .pushConstantRangeCount = 1, .pPushConstantRanges = &push};
     VkDescriptorPoolSize room = {.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .descriptorCount = (uint32_t)bindings};
-    VkDescriptorPoolCreateInfo pool = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 1, .poolSizeCount = 1, .pPoolSizes = &room};
+    VkDescriptorPoolCreateInfo pool = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .flags = is_later ? VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT_EXT : 0,
+                                       .maxSets = 1, .poolSizeCount = 1, .pPoolSizes = &room};
     VkShaderModuleCreateInfo text = {.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = size * 4, .pCode = code};
     VkCommandPoolCreateInfo keeps = {.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, .queueFamilyIndex = family};
     VkFenceCreateInfo done = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};

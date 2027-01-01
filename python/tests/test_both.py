@@ -217,6 +217,16 @@ class Both(unittest.TestCase):
         self.same_in_both(source)
         self.assertEqual(vm.Machine(middle.lower(understand(source)), home="/dev/null").call("whole"), 39)
 
+    def test_a_memory_called_bit(self):
+        """bit is a memory of its own, next to bit(k) and memory of bits: both take it, and do the same"""
+        source = ("memory {\n    bit = int\n    on = 64 bit\n}\ndef start() {\n    bit = 3\n    on.5 = true\n    bit = bit + bit(0)\n"
+                  "    when on.5 { bit = bit + 10 }\n}\ndef got() -> int { return bit }\n")
+        for one in (source, source.replace("    on = 64 bit\n", "").replace("    on.5 = true\n", "").replace("on.5", "true")):
+            self.same_in_both(one)
+            machine = vm.Machine(middle.lower(understand(one)), home="/dev/null")
+            machine.call("start")
+            self.assertEqual(machine.call("got"), 14)
+
     def test_the_way_back_with_sizes_of_constants(self):
         """hidden = cases * units cell: the way back reads it as 12 cell, in both"""
         plain = test_language.Answers.NET

@@ -445,6 +445,7 @@ count k below 9 { best = best - wobble'(best) / wobble''(best) }          Newton
   the function itself takes. Asked for every i and j, that is the Jacobian: `each jacobian as x at k { x = rates'y(y, t, k / n, rest(k, n)) }`. Inside, `y.k` moves
   by 1 where k is j, and by 0 everywhere else. It goes alone: not `rates'y'y`, and not with another one. `packages/ode` and `packages/lowest` use it.
 - Memory stands still: `cost'` is about what you give to the function, and not about what it reads somewhere.
+- Through `packages/maths` too, for a float: `tanh'(x)` with `use maths` is `maths.tanh'(x)`, and `sin`, `atan2`, `pow`, `erf` and the others go along. Of a double not yet: only the float one has a slope.
 - Not yet: through a `mat4`, and through functions of C. By many numbers at once, as in a network, see the next part.
 - It is ordinary Plexi that is written next to your function (`./plexi layout` shows it), so it works on all cores and on the GPU.
 
@@ -1377,7 +1378,7 @@ it runs. A function that is given something and that nobody calls is not there a
 - `packages/sorting`: `sorting.sort(cheaper, prices, into order)` and `sorting.sort_rows(enemy, weaker, enemies, into order)`. A heap, in order
   itself: n log n, nothing more is needed, and two that are as good as each other keep the order they had. By one column it is easier: `sorting.up(prices, into order)`, `sorting.down(...)`.
 - **Each field of a layout.** In a function that is given a layout, or anywhere, `each field of thing as f at k { }` is written out once for every field before anything else, in its own `{ }`.
-  There `f` is the field, `f.name` its name as a text, `f.kind` its type and `k` its place. With `int(x)`, `float(x)`, `double(x)`, `int64(x)` and `byte(x)`, which are `as_int(x)` and the others,
+  There `f` is the field, `f.name` its name as a text (`count(f.name)` is how many letters it has), `f.kind` its type and `k` its place. With `int(x)`, `float(x)`, `double(x)`, `int64(x)` and `byte(x)`, which are `as_int(x)` and the others,
   one line fills any row: `each field of thing as f at k { one.f = f.kind(values.k) }`. That is how `table.read` and `table.write` work for every layout, without anything that is decided while it runs.
 - `energy.leap(energy, q, p, dt)`: one step of a thing that you only give the energy of (Hamilton). The motion comes from the compiler's
   slopes, and the energy does not run away over many steps. The energy needs a q and a p, by those names.

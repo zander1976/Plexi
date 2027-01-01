@@ -336,6 +336,13 @@ def fields_written(file, tokens, fields):
             while j < len(body):
                 t = body[j]
                 after = is_name(t) and not (j > 0 and is_symbol(body[j - 1], "."))
+                is_name_of = is_name(t) and str(t.text) == word and after and j + 2 < len(body) and is_symbol(body[j + 1], ".") and body[j + 2].text == "name"
+                if is_name_of and j >= 2 and str(body[j - 2].text) == "count" and is_symbol(body[j - 1], "(") and not (j >= 3 and is_symbol(body[j - 3], ".")) \
+                        and j + 3 < len(body) and is_symbol(body[j + 3], ")"):
+                    del out[-2:]                        # count(f.name): how many letters the name has
+                    out.append(Token("int", str(len(name.encode())), t.line))
+                    j += 4
+                    continue
                 if is_name(t) and str(t.text) == word and after and j + 2 < len(body) and is_symbol(body[j + 1], ".") and body[j + 2].text in ("name", "kind"):
                     out.append(Token("text", name, t.line) if body[j + 2].text == "name" else Token("name", kind, t.line))
                     j += 3

@@ -100,7 +100,7 @@ class Bits:
                 self.constants[file, tokens[at + 1].text] = int(tokens[at + 3].text)
             elif depth == 0 and token.kind == "keyword" and token.text == "def" and is_sign(tokens[at + 2], "("):
                 self.functions[file, tokens[at + 1].text] = at
-            elif inside == "memory" and depth == 1 and token.text == "bit" and is_name(token):
+            elif inside == "memory" and depth == 1 and token.text == "bit" and is_name(token) and not is_sign(tokens[at + 1], "="):      # bit = int is a memory called bit
                 if tokens[at - 1].kind != "int" or not is_sign(tokens[at - 2], "="):
                     raise CompileError(token.line, "bits are always there, so say only how many: on = 8000 bit")
                 mine[tokens[at - 3].text] = int(tokens[at - 1].text)

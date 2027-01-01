@@ -1,0 +1,396 @@
+// A function of one line, def f(float x) -> float = x * x, is def f(float x) -> float { return x * x }, and it is done here too.
+// Slopes as they are written on paper, as Leibniz wrote them:   d place / dt = it.speed    d cost(3) / d damper    d mistake / d w.is after think()
+// The same job as python/compiler/leibniz.py, and the same words come out. It goes first, before selfhost/givens.plexi. What it is for is written there.
+//
+// Each slope becomes the words that the steps behind it have always read, so slopes, rates, blames and pulls change nothing:
+//     d place / dt -> place'     d cost(3) / d damper -> cost'damper(3)     d2 cost(3) / d damper2 -> cost'damper'damper(3)
+//     d rates(y, t, i) / d y.j -> rates'y(y, t, i, j)     d mistake / d w after ... -> mistake'w after ...
+// A function cannot call itself, so a slope in a slope is done as the outer one is written: the words go round again until there is none left.
+// Before that, what is written the old way, a slope by a name with ', is refused with the new way in the message.
+
+layout leibniz_now {
+    int  top                                // the first word of what the slope is of
+    int  top_ends                           // behind its last word
+    int  opens                              // its (, or -1
+    int  closes
+    int  by                                 // the word that names what it goes by, or -1
+    int  other                              // d2 f(x, y) / d x d y: the y, or -1
+    int  cut                                // 0: that word, 1: its second letter (dx, dt), 2: without its last letter (damper2), 3: t (dt2)
+    int  path_ends                          // behind a name with dots: w.is
+    int  index                              // y.j: where j begins, or -1
+    int  index_ends
+    int  ends                               // behind the slope
+    bool is_second
+    bool found
+    bool changed
+    int  gives                              // def f(float x) -> float = x * x: the =, or -1
+    int  line_ends
+}
+
+memory {
+    leibniz = leibniz_now
+}
+
+def lz_somewhere() -> bool {
+    seen = false
+    count k below count(tokens) {
+        when tokens.k.kind == kind_symbol and is_token(k, "'") { seen = true }
+        when tokens.k.kind == kind_name and (is_token(k, "d") or is_token(k, "d2")) { seen = true }
+        when tokens.k.kind == kind_symbol and is_token(k, "->") { seen = true }
+    }
+    return seen
+}
+
+def lz_is_type(int t) -> bool {
+    return is_token(t, "float") or is_token(t, "int") or is_token(t, "double") or is_token(t, "int64") or is_token(t, "vec3") or is_token(t, "vec4") or
+        is_token(t, "byte") or is_token(t, "short") or is_token(t, "ushort") or is_token(t, "bool") or is_token(t, "many")
+}
+
+def lz_say(int t) { add part(source, tokens.t.start, tokens.t.length) to bad_shape }
+def lz_say_words(int from, int ends) { count k from from to ends - 1 { lz_say(k) } }
+def lz_wrong(text why, int line) {
+    add why to bad_shape
+    bad_line = line
+}
+
+// name' followed by ( or a name is a slope by a name, the old way
+def lz_refuse() {
+    count at below count(tokens) - 3 {
+        when count(bad_shape) == 0 and is_name_token(at) and tokens.(at + 1).kind == kind_symbol and is_token(at + 1, "'") {
+            n = at + 2
+            line = tokens.at.line
+            after = at + 3
+            is_two = tokens.n.kind == kind_symbol and is_token(n, "'")
+            when is_two { is_two = (tokens.after.kind == kind_symbol and is_token(after, "(")) or tokens.after.kind == kind_name }
+            choose {
+                when tokens.n.kind == kind_name {
+                    lz_say(at)
+                    add "'" to bad_shape
+                    lz_say(n)
+                    add ": a ' only means a change in time now. Write d " to bad_shape
+                    lz_say(at)
+                    add "(...) / d " to bad_shape
+                    lz_say(n)
+                    add ", or d " to bad_shape
+                    lz_say(at)
+                    add " / d " to bad_shape
+                    lz_say(n)
+                    lz_wrong(" after ... for a memory. ./plexi tidy slopes rewrites it", line)
+                }
+                when tokens.n.kind == kind_symbol and is_token(n, "(") {
+                    lz_say(at)
+                    add "'(...): a ' only means a change in time now. Write d " to bad_shape
+                    lz_say(at)
+                    lz_wrong("(...) / d and the name of its input. ./plexi tidy slopes rewrites it", line)
+                }
+                when is_two {
+                    lz_say(at)
+                    add "''(...): a ' only means a change in time now. Write d2 " to bad_shape
+                    lz_say(at)
+                    lz_wrong("(...) / d and the name of its input, with a 2 behind it. ./plexi tidy slopes rewrites it", line)
+                }
+                otherwise { }
+            }
+        }
+    }
+}
+
+// def f(float x) -> float = x * x: where its = is, and the end of its line. -1 if it has a { as always
+def lz_one_line(int at) {
+    leibniz.gives = -1
+    k = at + 1
+    is_done = false
+    repeat until is_done {
+        is_done = tokens.k.kind == kind_newline or tokens.k.kind == kind_end or is_token(k, "{")
+        when not is_done and tokens.k.kind == kind_symbol and is_token(k, "=") {
+            leibniz.gives = k
+            e = k + 1
+            repeat until tokens.e.kind == kind_newline or tokens.e.kind == kind_end { e = e + 1 }
+            leibniz.line_ends = e
+            is_done = true
+        }
+        k = k + 1
+    }
+}
+
+def lz_begins(int at) -> bool {
+    is_it = tokens.at.kind == kind_name and (is_token(at, "d") or is_token(at, "d2")) and at + 1 < count(tokens)
+    when is_it { is_it = tokens.(at + 1).kind == kind_name }
+    when is_it and at > 0 { is_it = not is_token(at - 1, ".") and not (is_name_token(at - 1) and lz_is_type(at - 1)) }
+    return is_it
+}
+
+def lz_dotted_end(int k) -> int {
+    e = k + 1
+    repeat until not (is_token(e, ".") and is_name_token(e + 1)) { e = e + 2 }
+    return e
+}
+
+def lz_closed(int e) {                      // the ) that lz_closing found, or the end
+    when tokens.e.kind == kind_end and count(bad_shape) == 0 { lz_wrong("this ( has no )", tokens.e.line) }
+}
+
+def lz_closing(int k) -> int {
+    deep = 0
+    e = k
+    is_there = false
+    repeat until is_there {
+        choose {
+            when tokens.e.kind == kind_end { is_there = true }
+            otherwise {
+                when is_token(e, "(") { deep = deep + 1 }
+                when is_token(e, ")") { deep = deep - 1 }
+                choose {
+                    when deep == 0 { is_there = true }
+                    otherwise { e = e + 1 }
+                }
+            }
+        }
+    }
+    return e
+}
+
+def lz_ends_in_2(int t) -> bool {
+    last = tokens.t.start + tokens.t.length - 1
+    return tokens.t.length > 1 and source.last == "2"
+}
+
+def lz_glued_letter(int t, int long) -> bool {        // dx, or dx2 with long 3
+    first = tokens.t.start
+    is_it = tokens.t.kind == kind_name and tokens.t.length == long and source.first == "d"
+    when is_it and long == 3 { is_it = lz_ends_in_2(t) }
+    return is_it
+}
+
+def lz_name_words(int from, int ends) { count k from from to ends - 1 { lz_say(k) } }
+
+// What the slope at at is of, and by what. leibniz.found is false if it is none after all: float d m is a unit
+def lz_read(int at) {
+    line = tokens.at.line
+    leibniz.is_second = is_token(at, "d2")
+    leibniz.top = at + 1
+    k = lz_dotted_end(at + 1)
+    leibniz.top_ends = k
+    leibniz.opens = -1
+    leibniz.by = -1
+    leibniz.other = -1
+    leibniz.cut = 0
+    leibniz.index = -1
+    leibniz.path_ends = -1
+    when is_token(k, "(") {
+        leibniz.opens = k
+        leibniz.closes = lz_closing(k)
+        lz_closed(leibniz.closes)
+        k = leibniz.closes + 1
+    }
+    leibniz.found = tokens.k.kind == kind_symbol and is_token(k, "/") and count(bad_shape) == 0
+    when leibniz.found {
+        k = k + 1
+        b = k
+        is_d = tokens.b.kind == kind_name and is_token(b, "d")
+        choose {
+            when leibniz.is_second {
+                is_mixed = is_d and is_name_token(b + 1) and tokens.(b + 2).kind == kind_name and is_token(b + 2, "d")
+                when is_mixed { is_mixed = is_name_token(b + 3) }
+                choose {
+                    when is_mixed {                             // by y, and that by x
+                        leibniz.by = b + 1
+                        leibniz.other = b + 3
+                        k = k + 4
+                    }
+                    when tokens.b.kind == kind_name and is_token(b, "dt2") {
+                        leibniz.by = b
+                        leibniz.cut = 3
+                        k = k + 1
+                    }
+                    when is_d and is_name_token(b + 1) and lz_ends_in_2(b + 1) {
+                        leibniz.by = b + 1
+                        leibniz.cut = 2
+                        k = k + 2
+                    }
+                    when lz_glued_letter(b, 3) {
+                        leibniz.by = b
+                        leibniz.cut = 1
+                        k = k + 1
+                    }
+                    otherwise { lz_wrong("a second slope is said like this: d2 cost(3) / d damper2, with a 2 behind the name", line) }
+                }
+            }
+            when is_d and is_name_token(b + 1) {
+                leibniz.by = b + 1
+                leibniz.path_ends = lz_dotted_end(b + 1)
+                k = k + 2
+                choose {
+                    when is_token(k, ".") and leibniz.opens >= 0 {
+                        choose {
+                            when is_token(k + 1, "(") {
+                                leibniz.index = k + 1
+                                leibniz.index_ends = lz_closing(k + 1) + 1
+                                lz_closed(leibniz.index_ends - 1)
+                                k = leibniz.index_ends
+                            }
+                            when is_name_token(k + 1) or tokens.(k + 1).kind == kind_int {
+                                leibniz.index = k + 1
+                                leibniz.index_ends = k + 2
+                                k = k + 2
+                            }
+                            otherwise { }
+                        }
+                        when is_token(k, ".") and count(bad_shape) == 0 { lz_wrong("by one number of many, as d rates(y, t, i) / d y.j: one dot, and which one behind it", line) }
+                    }
+                    when leibniz.opens < 0 { k = leibniz.path_ends }
+                    otherwise { }
+                }
+            }
+            when lz_glued_letter(b, 2) {
+                leibniz.by = b
+                leibniz.cut = 1
+                k = k + 1
+            }
+            otherwise { lz_wrong("a slope is said like this: d cost(3) / d damper, and a change in time d place / dt", line) }
+        }
+        leibniz.ends = k
+        when leibniz.opens < 0 and count(bad_shape) == 0 { lz_alone(at, line) }
+    }
+}
+
+def lz_is_t() -> bool {                     // it goes by t: dt, d t
+    b = leibniz.by
+    is_t = leibniz.cut == 3 or (leibniz.cut == 1 and source.(tokens.b.start + 1) == "t") or (leibniz.cut == 0 and is_token(b, "t"))
+    when is_t and leibniz.path_ends >= 0 { is_t = leibniz.path_ends == b + 1 }
+    return is_t
+}
+
+// Without ( ): a change in time, or a blame after a run. Nothing else
+def lz_alone(int at, int line) {
+    k = leibniz.ends
+    choose {
+        when leibniz.is_second {
+            add "d2 " to bad_shape
+            lz_name_words(leibniz.top, leibniz.top_ends)
+            add " / dt2: a second change in time is not one line. Write d " to bad_shape
+            lz_name_words(leibniz.top, leibniz.top_ends)
+            lz_wrong(" / dt = speed, and d speed / dt = ...", line)
+        }
+        when lz_is_t() { }
+        when is_name_token(k) and is_token(k, "after") { }
+        otherwise {
+            add "d " to bad_shape
+            lz_name_words(leibniz.top, leibniz.top_ends)
+            add " / d " to bad_shape
+            lz_put_path()
+            add ": of what? d " to bad_shape
+            lz_name_words(leibniz.top, leibniz.top_ends)
+            add "(...) / d " to bad_shape
+            lz_put_path()
+            add " for a function, or d " to bad_shape
+            lz_name_words(leibniz.top, leibniz.top_ends)
+            add " / d " to bad_shape
+            lz_put_path()
+            lz_wrong(" after think() for a memory", line)
+        }
+    }
+}
+
+def lz_put_path() {
+    b = leibniz.by
+    choose {
+        when leibniz.path_ends >= 0 { lz_name_words(b, leibniz.path_ends) }
+        otherwise { add part(source, tokens.b.start + 1, 1) to bad_shape }
+    }
+}
+
+def lz_copy(int from, int ends) { count k from from to ends - 1 { add tokens.k to later } }
+
+def lz_put_by(int line) {
+    b = leibniz.by
+    choose {
+        when leibniz.cut == 0 { add tokens.b to later }
+        otherwise {
+            when leibniz.cut == 1 { add part(source, tokens.b.start + 1, 1) to unfolded }
+            when leibniz.cut == 2 { add part(source, tokens.b.start, tokens.b.length - 1) to unfolded }
+            when leibniz.cut == 3 { put("t") }
+            put_words(line)
+        }
+    }
+}
+
+def lz_write(int at) {
+    line = tokens.at.line
+    lz_copy(leibniz.top, leibniz.top_ends)
+    put("'")
+    put_words(line)
+    when leibniz.opens < 0 and not lz_is_t() { lz_copy(leibniz.by, leibniz.path_ends) }
+    when leibniz.opens >= 0 {
+        lz_put_by(line)
+        when leibniz.is_second {
+            put("'")
+            put_words(line)
+            choose {
+                when leibniz.other >= 0 { add tokens.(leibniz.other) to later }
+                otherwise { lz_put_by(line) }
+            }
+        }
+        lz_copy(leibniz.opens, leibniz.closes)
+        when leibniz.index >= 0 {
+            when leibniz.closes > leibniz.opens + 1 {
+                put(",")
+                put_words(line)
+            }
+            lz_copy(leibniz.index, leibniz.index_ends)
+        }
+        put(")")
+        put_words(line)
+    }
+}
+
+def add_leibniz() {
+    when lz_somewhere() and now.state != failed and count(bad_shape) == 0 {
+        state = now.state
+        clear unfolded
+        lz_refuse()
+        leibniz.changed = count(bad_shape) == 0
+        repeat until not leibniz.changed {
+            leibniz.changed = false
+            clear later
+            k = 0
+            repeat until k >= count(tokens) {
+                is_slope = false
+                leibniz.gives = -1
+                when tokens.k.kind == kind_symbol and is_token(k, "->") { lz_one_line(k) }
+                when leibniz.gives < 0 and count(bad_shape) == 0 and lz_begins(k) {
+                    lz_read(k)
+                    is_slope = leibniz.found and count(bad_shape) == 0
+                }
+                choose {
+                    when leibniz.gives >= 0 {             // is def f(float x) -> float { return x * x }
+                        g = leibniz.gives
+                        lz_copy(k, g)
+                        put("{ return")
+                        put_words(tokens.g.line)
+                        lz_copy(g + 1, leibniz.line_ends)
+                        put("}")
+                        put_words(tokens.g.line)
+                        k = leibniz.line_ends
+                        leibniz.changed = true
+                    }
+                    when is_slope {
+                        lz_write(k)
+                        k = leibniz.ends
+                        leibniz.changed = true
+                    }
+                    otherwise {
+                        add tokens.k to later
+                        k = k + 1
+                    }
+                }
+            }
+            when count(bad_shape) > 0 { leibniz.changed = false }
+            when leibniz.changed {
+                clear tokens
+                in order later as one { add one to tokens }
+            }
+        }
+        now.state = state
+    }
+}

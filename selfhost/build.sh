@@ -25,7 +25,7 @@ to_c() {            # plexi in, C out, with the compiler and the C writer that a
     cp "$work/program.c" "$3"
 }
 
-cat "$root/examples/lexer.plexi" "$here/in_files.plexi" "$here/givens.plexi" "$here/touching.plexi" "$here/units.plexi" "$here/colors.plexi" "$here/blocks.plexi" "$here/points.plexi" "$here/bits.plexi" "$here/areas.plexi" "$here/blames.plexi" "$here/pulls.plexi" "$here/slopes.plexi" "$here/rates.plexi" "$here/picks.plexi" "$here/said.plexi" "$here/clock.plexi" "$here/compile.plexi" "$here/stories.plexi" "$here/checks.plexi" "$here/keep.plexi" > "$work/source.plexi"
+cat "$root/examples/lexer.plexi" "$here/in_files.plexi" "$here/leibniz.plexi" "$here/givens.plexi" "$here/touching.plexi" "$here/units.plexi" "$here/colors.plexi" "$here/blocks.plexi" "$here/points.plexi" "$here/bits.plexi" "$here/areas.plexi" "$here/blames.plexi" "$here/pulls.plexi" "$here/slopes.plexi" "$here/rates.plexi" "$here/picks.plexi" "$here/said.plexi" "$here/clock.plexi" "$here/compile.plexi" "$here/stories.plexi" "$here/checks.plexi" "$here/keep.plexi" > "$work/source.plexi"
 cat "$here/middle.plexi" "$here/kernels.plexi" "$here/to_c.plexi" > "$work/to_c.plexi"
 to_program "$here/seed/plexi.c" "$work/seed_plexi"
 to_program "$here/seed/to_c.c" "$work/seed_to_c"

@@ -5,7 +5,7 @@
 // Others call that LoRA. The change is not put into the table: answer() sends what is seen through a first (a few numbers for each picture, in `low`),
 // and then through b, next to the table. So the way back that the compiler writes goes through a and b only, and never makes a blame for the table:
 //
-//     first_a.matters = mistake'first_a.is after think()       the table itself is not asked for, so it gets no blame, and it stays as it was
+//     first_a.matters = d mistake / d first_a.is after think()       the table itself is not asked for, so it gets no blame, and it stays as it was
 //
 // With thin = 0 there are no thin rows, and it is the plain network: that is how it learns first.
 
@@ -259,8 +259,8 @@ def better(weight w, float how_much) -> weight {
 // All weights learn
 def learn(float speed) {
     steps = steps + 1
-    to_first.matters = mistake'to_first.is after think()
-    to_last.matters = mistake'to_last.is after think()
+    to_first.matters = d mistake / d to_first.is after think()
+    to_last.matters = d mistake / d to_last.is after think()
     to_first = better(to_first, speed)
     to_last = better(to_last, speed)
 }
@@ -268,10 +268,10 @@ def learn(float speed) {
 // Only a and b learn. The tables stay as they are
 def thin_learn(float speed) {
     steps = steps + 1
-    first_a.matters = mistake'first_a.is after think()
-    first_b.matters = mistake'first_b.is after think()
-    last_a.matters = mistake'last_a.is after think()
-    last_b.matters = mistake'last_b.is after think()
+    first_a.matters = d mistake / d first_a.is after think()
+    first_b.matters = d mistake / d first_b.is after think()
+    last_a.matters = d mistake / d last_a.is after think()
+    last_b.matters = d mistake / d last_b.is after think()
     first_a = better(first_a, speed)
     first_b = better(first_b, speed)
     last_a = better(last_a, speed)

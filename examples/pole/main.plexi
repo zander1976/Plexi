@@ -4,8 +4,10 @@
 //     space             the controller: on or off. Can you do it yourself?
 //     a and d           where the cart should be
 //     mouse             pick another controller in the map
+//     r                 start again
 //
-// Every dot of the map is a cart of its own, that gets the same pushes as yours, with another controller. Where it is dark, the pole falls.
+// Every box of the map below is a cart of its own, that gets the same pushes as yours, with another controller: to the right it pushes harder
+// when the pole leans, and up harder when it leans more and more. Bright green: that pole stands still. Dark: it swings, or it fell.
 //
 //   cart      the cart, the pole and the controller
 //   screen    what it looks like
@@ -23,6 +25,7 @@ def listen() {
     when raylib.is_pressed("space") { cart.switch() }
     when raylib.is_pressed("a") { cart.go_to(cart.goal - 0.5) }
     when raylib.is_pressed("d") { cart.go_to(cart.goal + 0.5) }
+    when raylib.is_pressed("r") { cart.again() }
     hand = raylib.mouse()
     when raylib.is_held() and screen.is_in_map(hand) { cart.tune(screen.lean_at(hand.x), screen.going_at(hand.y)) }
 }

@@ -1,5 +1,5 @@
 // 784 dots, 64 cells, 10 answers. Each cell adds up what it sees, times a weight, and bends it. The answer with the biggest number is the digit.
-// How it learns is not written here: `mistake'to_first.is after think()` asks the compiler, see examples/learn.
+// How it learns is not written here: `d mistake / d to_first.is after think()` asks the compiler, see examples/learn.
 
 constant dots  = 784
 constant side  = 28
@@ -133,8 +133,8 @@ def better(weight w, float how_much) -> weight {
 
 def learn(int round) {
     steps = steps + 1
-    to_first.matters = mistake'to_first.is after think()
-    to_last.matters = mistake'to_last.is after think()
+    to_first.matters = d mistake / d to_first.is after think()
+    to_last.matters = d mistake / d to_last.is after think()
     speed = 0.001
     when steps < 100 { speed = 0.001 * as_float(steps) / 100 }
     when round > 0 { speed = 0.0004 }

@@ -556,7 +556,7 @@ def read_rates() {
                 repeat until is_token(opens, "{") or opens >= count(tokens) - 1 or tokens.opens.kind == kind_newline { opens = opens + 1 }
                 closes = end_of_block(opens)
                 choose {
-                    when not is_token(opens, "{") { bad("after the time comes what happens: each cars as it for 0.01 { place' = speed }", tokens.at.line) }
+                    when not is_token(opens, "{") { bad("after the time comes what happens: each cars as it for 0.01 { d place / dt = speed }", tokens.at.line) }
                     when opens == time + 1 { bad("for how long? each cars as it for 0.01 { place' = speed }", tokens.at.line) }
                     otherwise {
                         find_changing(opens, closes)
@@ -574,7 +574,7 @@ def read_rates() {
                 at = closes
             }
             otherwise {
-                when is_token(at, "'") { bad("a ' says how fast something changes, and that only means something in an each with a time: each cars as it for 0.01 { place' = speed }", tokens.at.line) }
+                when is_token(at, "'") { bad("a change in time, d place / dt or place', is only in an each with a time: each cars as it for 0.01 { d place / dt = speed }. For the slope of a function write d f(x) / d x", tokens.at.line) }
                 add tokens.at to later
                 at = at + 1
             }

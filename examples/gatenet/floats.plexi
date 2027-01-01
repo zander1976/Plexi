@@ -1,0 +1,139 @@
+// What the gates are compared with: an ordinary network of floats. The same 1,568 bits of each picture come in as 0 and 1, then 128 cells that add up
+// what they see times a weight and bend (ReLU), then 10 answers. Slopes by the compiler and Adam, as soft.plexi.
+
+use maths
+
+constant wide  = 128
+constant kinds = 10
+constant batch = 100
+constant ins   = 1568                       // digits.senses
+
+layout weight {
+    float is
+    float matters
+    float m
+    float v
+}
+
+memory {
+    first   = 200832 weight, packed by field    // wide * (ins + 1). The last one of each cell is for something that is always 1
+    last    = 1290 weight, packed by field      // kinds * (wide + 1)
+    seen    = 156800 float                      // batch * ins
+    name    = 100 int
+    picked  = 100 int
+    cells   = 12800 float
+    outs    = 1000 float
+    losses  = 100 float
+    mistake = float
+    steps   = int
+    seen_all  = 15680000 float                  // all 10,000 at once, to see how quick it answers
+    cells_all = 1280000 float
+    outs_all  = 100000 float
+}
+
+def begin() {
+    each first as me at i {
+        is = (luck(i, 41) - 0.5) * 2 / root(as_float(ins))
+        when rest(i, ins + 1) == ins { is = 0 }
+        m = 0
+        v = 0
+    }
+    each last as me at i {
+        is = (luck(i, 42) - 0.5) * 2 / root(as_float(wide))
+        m = 0
+        v = 0
+    }
+    steps = 0
+    each seen_all as x at i {
+        x = 0
+        when digits.test_sense(i / ins, rest(i, ins)) { x = 1 }
+    }
+}
+
+def answer() {
+    each cells as x at i {
+        r = i / wide
+        w = rest(i, wide) * (ins + 1)
+        total = first.(w + ins).is
+        count j below ins { total = total + seen.(r * ins + j) * first.(w + j).is }
+        when total < 0 { total = 0 }
+        x = total
+    }
+    each outs as x at i {
+        r = i / kinds
+        w = rest(i, kinds) * (wide + 1)
+        total = last.(w + wide).is
+        count j below wide { total = total + cells.(r * wide + j) * last.(w + j).is }
+        x = total
+    }
+}
+
+def measure() {
+    each losses as x at r {
+        right_one = outs.(r * kinds + name.r)
+        all = 0.0
+        count k below kinds { all = all + maths.exp(outs.(r * kinds + k) - right_one) }
+        x = maths.log(all)
+    }
+    total = 0.0
+    in order losses as x { total = total + x }
+    mistake = total / as_float(batch)
+}
+
+def think() {
+    answer()
+    measure()
+}
+
+def adam(weight me, float speed, float c1, float c2) -> weight {
+    me.m = me.m * 0.9 + me.matters * 0.1
+    me.v = me.v * 0.999 + me.matters * me.matters * 0.001
+    me.is = me.is - speed * (me.m / c1) / (root(me.v / c2) + 0.00000001)
+    return me
+}
+
+def learn(int step, float speed) {
+    steps = steps + 1
+    round = step * batch / digits.learned
+    each picked as p at r { p = digits.which(step * batch + r, round + 50) }
+    each name as x at r { x = as_int(digits.learn_names.(picked.r)) }
+    each seen as x at i {
+        x = 0
+        when digits.sense(picked.(i / ins), rest(i, ins)) { x = 1 }
+    }
+    first.matters = d mistake / d first.is after think()
+    last.matters = d mistake / d last.is after think()
+    c1 = 1 - maths.pow(0.9, as_float(steps))
+    c2 = 1 - maths.pow(0.999, as_float(steps))
+    first = adam(first, speed, c1, c2)
+    last = adam(last, speed, c1, c2)
+}
+
+// All 10,000 at once
+def go() {
+    each cells_all as x at i {
+        r = i / wide
+        w = rest(i, wide) * (ins + 1)
+        total = first.(w + ins).is
+        count j below ins { total = total + seen_all.(r * ins + j) * first.(w + j).is }
+        when total < 0 { total = 0 }
+        x = total
+    }
+    each outs_all as x at i {
+        r = i / kinds
+        w = rest(i, kinds) * (wide + 1)
+        total = last.(w + wide).is
+        count j below wide { total = total + cells_all.(r * wide + j) * last.(w + j).is }
+        x = total
+    }
+}
+
+def right() -> int {
+    n = 0
+    count d below digits.asked {
+        best = 0
+        count k below kinds { when outs_all.(d * kinds + k) > outs_all.(d * kinds + best) { best = k } }
+        when best == as_int(digits.test_names.d) { n = n + 1 }
+    }
+    return n
+}

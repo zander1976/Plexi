@@ -1,0 +1,290 @@
+// A pole on a cart, kept up the way a control engineer does it: a model, LQR, and a Kalman filter that sees through noisy sensors.
+//
+//     ./plexi run examples/control
+//
+// 1. The model. The cart of examples/pole (packages/worlds), five numbers: place, speed, lean, going (how fast the lean changes) and push (the motor,
+//    which needs 0.05 s to do what it is told). model.plexi says how fast each changes, and the compiler's slopes at the top give A and B.
+// 2. What the model says by itself: one pole is more than 0, so the pole falls. ctrb and obsv have rank 5: one push can bring it anywhere, and a
+//    sensor on the place and one on the lean are enough to know all five.
+// 3. The controller of examples/pole, 80 for the lean, 20 for how fast, 6 and 8 for the place: stable, and its poles say how fast it calms down.
+// 4. LQR: what is the push that keeps lean, place and push small together, over all time? K comes from the Riccati equation, continuous and at 100 ticks a second.
+// 5. The Kalman filter: the sensors are off by 1 cm and 0.01 rad, nobody measures the speeds, and it does not know at first that the pole leans.
+// 6. The real cart (worlds.pole_step, with `each ... for`, sin and cos, and a motor that stops at 25 N), twice: LQR with the filter, next to the
+//    controller of examples/pole that is told the true state. Both start with the pole 0.2 rad over, are shoved with 15 N at 5 s, and go to 1 m at 8 s.
+//
+// pole.svg (the filter), both.svg, cart.svg and push.svg show how it went. docs/CONTROL.md says in plain words what state space, LQR, controllable and Kalman are.
+
+use worlds
+use state
+use chart
+use page
+use numbers
+
+constant tick   = 0.01 s
+constant ticks  = 1200                      // 12 seconds
+constant first_lean = 0.2                   // rad
+constant place_noise = 0.01 m               // how far the sensors are off, on average
+constant lean_noise  = 0.01                 // rad
+
+memory {
+    carts = 2 pole_cart                     // 0: LQR and Kalman. 1: the controller of examples/pole, told the truth
+    shove = float N
+    goal  = float m
+    top   = 5 float                         // the state where the model is made straight: all 0, the pole up
+
+    times      = room for 1201 float
+    leans      = room for 1201 float
+    guess      = room for 1201 float
+    sensed     = room for 121 float           // every tenth, so the lines can still be seen
+    sensed_at  = room for 121 float
+    hand_lean  = room for 1201 float
+    places     = room for 1201 float
+    hand_place = room for 1201 float
+    goals      = room for 1201 float
+    told       = room for 1201 float
+    hand_told  = room for 1201 float
+
+    worst_lean = float                      // from 2 to 8 seconds, with the shove, of the LQR cart
+    worst_hand = float
+    worst_move = float                      // after 8 seconds, on the way to 1 m
+    worst_hand_move = float
+    off_going  = float                      // how far the filter was from how fast it leans, after the first second: root of the mean square
+    off_speed  = float
+    most_push  = float N
+}
+
+def between(float x, float low, float high) -> float {
+    when x < low { x = low }
+    when x > high { x = high }
+    return x
+}
+
+def show(text name, double x) {
+    page.words(name)
+    page.precise(x, 4, 60)
+    page.next()
+}
+
+def show_poles(text name) {
+    page.words(name)
+    page.next()
+    in order state.poles as p {
+        page.precise(p.x, 4, 16)
+        when p.y != 0 {
+            page.precise(p.y, 4, 32)
+            page.words(" i")
+        }
+        page.next()
+    }
+}
+
+def show_gain(text name) {
+    page.words(name)
+    count i below 5 { page.precise(state.gain.0.i, 3, 44 + 10 * i) }
+    page.next()
+}
+
+// 1. A.i.j is how fast number i changes when number j is a little more, and B.i how fast when the motor is told a little more. The compiler says both
+def make_model() {
+    count i below 5 { top.i = 0 }
+    state.begin(5, 1, 2)
+    count i below 5 {
+        count j below 5 { state.put_a(i, j, as_double(model.rate'at(top, 0.0, i, j))) }
+        state.put_b(i, 0, as_double(d model.rate(top, 0.0, i) / d wanted))
+    }
+    state.put_c(0, 0, 1.0)                                  // the sensors: the place, and the lean
+    state.put_c(1, 2, 1.0)
+}
+
+def weights() {
+    state.put_q(0, 0, 10.0)                                 // a metre off is as bad as 0.3 rad of lean
+    state.put_q(1, 1, 1.0)
+    state.put_q(2, 2, 100.0)
+    state.put_q(3, 3, 1.0)
+    state.put_r(0, 0, 0.01)                                 // and 10 N of push as 1 m
+}
+
+def design() {
+    make_model()
+    page.words("A, from the slopes of model.rate at the top           place     speed      lean     going      push")
+    page.next()
+    count i below 5 {
+        count j below 5 { page.precise(state.a.i.j, 3, 48 + 10 * j) }
+        page.next()
+    }
+    page.words("B")
+    count i below 5 { page.precise(state.b.i.0, 3, 48 + 10 * i) }
+    page.next()
+    page.next()
+    state.find_poles()
+    show_poles("2. poles of A: one above 0, it falls")
+    state.controllability()
+    page.words("   rank of ctrb")
+    page.whole(state.rank, 60)
+    page.next()
+    state.observability()
+    page.words("   rank of obsv, with a sensor on place and lean")
+    page.whole(state.rank, 60)
+    page.next()
+    page.next()
+
+    state.put_gain(0, 0, -6.0)                              // wanted = 6 place + 8 speed + 80 lean + 20 going is u = -K x with these
+    state.put_gain(0, 1, -8.0)
+    state.put_gain(0, 2, -80.0)
+    state.put_gain(0, 3, -20.0)
+    state.poles_with_gain()
+    show_poles("3. the controller of examples/pole, with the motor: poles of A - B K")
+    page.next()
+
+    weights()
+    state.lqr()
+    show_gain("4. lqr, continuous: K")
+    state.poles_with_gain()
+    show_poles("   poles of A - B K")
+    state.to_discrete(as_double(tick))
+    weights()
+    state.lqr()
+    show_gain("   dlqr at 100 ticks a second: K")
+    state.poles_with_gain()
+    page.words("   the slowest pole of the loop, in z")
+    page.precise(state.poles.4.x, 4, 60)
+    page.next()
+    page.next()
+
+    state.put_qn(0, 0, 0.000001)
+    state.put_qn(1, 1, 0.01)
+    state.put_qn(2, 2, 0.000001)
+    state.put_qn(3, 3, 0.1)
+    state.put_qn(4, 4, 0.01)
+    state.put_rn(0, 0, as_double(place_noise * place_noise))
+    state.put_rn(1, 1, as_double(lean_noise * lean_noise))
+    state.kalman()
+    page.words("5. kalman: M, what a look changes        place      lean")
+    page.next()
+    count i below 5 {
+        page.precise(state.current.i.0, 4, 36)
+        page.precise(state.current.i.1, 4, 48)
+        page.next()
+    }
+    state.poles_with_both()
+    page.words("   LQG, the loop and the filter: all 10 poles in the circle")
+    choose {
+        when state.is_stable { page.ends_at("yes", 67) }
+        otherwise { page.ends_at("no", 67) }
+    }
+    page.next()
+    page.next()
+}
+
+// 6. Tick after tick: what the sensors say, the filter, LQR, and then the real cart 0.01 s further
+def run() {
+    each carts as it {
+        lean = first_lean
+        up = true
+    }
+    goal = 0
+    state.at_rest()                                         // the filter does not know that the pole leans
+    off_going = 0
+    off_speed = 0
+    count k from 0 to ticks {
+        t = as_float(k) * tick
+        me = carts.0
+        hand = carts.1
+        seen_place = me.place + place_noise * numbers.bell(1, k)
+        seen_lean = me.lean + lean_noise * numbers.bell(2, k)
+        state.measured(0, as_double(seen_place))
+        state.measured(1, as_double(seen_lean))
+        state.correct()
+        state.control()
+        pushed = between(as_float(state.u.0 + state.gain.0.0 * as_double(goal)), -25, 25)      // u = -K (x̂ - the goal)
+        state.put_u(0, as_double(pushed))
+        state.predict()
+        by_hand = 6 N/m * (hand.place - goal) + 8 N*s/m * hand.speed + 80 N/rad * hand.lean + 20 N*s/rad * hand.going
+
+        add t to times
+        add me.lean to leans
+        add as_float(state.estimate.2) to guess
+        when rest(k, 10) == 0 {
+            add t to sensed_at
+            add seen_lean to sensed
+        }
+        add hand.lean to hand_lean
+        add me.place to places
+        add hand.place to hand_place
+        add goal to goals
+        add pushed to told
+        add between(by_hand, -25, 25) to hand_told
+        when t > 2 and t < 8 {
+            worst_lean = numbers.most(worst_lean, numbers.without_sign(me.lean))
+            worst_hand = numbers.most(worst_hand, numbers.without_sign(hand.lean))
+        }
+        when t >= 8 {
+            worst_move = numbers.most(worst_move, numbers.without_sign(me.lean))
+            worst_hand_move = numbers.most(worst_hand_move, numbers.without_sign(hand.lean))
+        }
+        when t > 1 {
+            off_going = off_going + (as_float(state.estimate.3) - me.going) * (as_float(state.estimate.3) - me.going)
+            off_speed = off_speed + (as_float(state.estimate.1) - me.speed) * (as_float(state.estimate.1) - me.speed)
+        }
+        most_push = numbers.most(most_push, numbers.without_sign(pushed))
+
+        carts.0.wanted = pushed
+        carts.1.wanted = by_hand
+        shove = 0
+        when t >= 5 and t < 5.1 { shove = 15 }
+        when t >= 8 { goal = 1 }
+        worlds.pole_step(into carts, shove, tick)
+    }
+    off_going = root(off_going / 1100)
+    off_speed = root(off_speed / 1100)
+}
+
+def start() {
+    page.words("1. The cart and the pole of examples/pole, near the top")
+    page.next()
+    design()
+    run()
+    page.words("6. On the real cart, 12 seconds: shoved at 5 s, to 1 m at 8 s        LQR and Kalman    examples/pole")
+    page.next()
+    page.words("   most lean from 2 to 8 s, with the shove (rad)")
+    page.number(worst_lean, 4, 64)
+    page.number(worst_hand, 4, 82)
+    page.next()
+    page.words("   most lean on the way to 1 m (rad)")
+    page.number(worst_move, 4, 64)
+    page.number(worst_hand_move, 4, 82)
+    page.next()
+    page.words("   where it is at the end (m)")
+    page.number(carts.0.place, 4, 64)
+    page.number(carts.1.place, 4, 82)
+    page.next()
+    page.words("   most push (N)")
+    page.number(most_push, 2, 64)
+    page.next()
+    page.words("   the filter, how far off how fast it leans (rad/s)")
+    page.number(off_going, 4, 64)
+    page.next()
+    page.words("   and how fast the cart goes (m/s)")
+    page.number(off_speed, 4, 64)
+    page.next()
+
+    chart.begin("The pole: what is true, what the sensor says, and what the filter makes of it", "seconds", "lean, rad")
+    chart.dots("the sensor, every tenth", sensed_at, sensed)
+    chart.line("the Kalman filter", times, guess)
+    chart.line("true", times, leans)
+    chart.keep("pole.svg")
+    chart.begin("The pole, with LQR and the filter, and with the controller of examples/pole", "seconds", "lean, rad")
+    chart.line("LQR and Kalman", times, leans)
+    chart.line("examples/pole, told the truth", times, hand_lean)
+    chart.keep("both.svg")
+    chart.begin("The cart", "seconds", "place, m")
+    chart.line("where it should be", times, goals)
+    chart.line("LQR and Kalman", times, places)
+    chart.line("examples/pole", times, hand_place)
+    chart.keep("cart.svg")
+    chart.begin("What the motor is told", "seconds", "N")
+    chart.line("LQR and Kalman", times, told)
+    chart.line("examples/pole", times, hand_told)
+    chart.keep("push.svg")
+    page.show()
+}

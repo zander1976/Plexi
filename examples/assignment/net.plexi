@@ -214,9 +214,9 @@ def better(weight w, float how_much) -> weight {
 
 def learn(float speed) {
     steps = steps + 1
-    w1.matters = mistake'w1.is after think()
-    w2.matters = mistake'w2.is after think()
-    w3.matters = mistake'w3.is after think()
+    w1.matters = d mistake / d w1.is after think()
+    w2.matters = d mistake / d w2.is after think()
+    w3.matters = d mistake / d w3.is after think()
     w1 = better(w1, speed)
     w2 = better(w2, speed)
     w3 = better(w3, speed)

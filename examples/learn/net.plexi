@@ -2,7 +2,7 @@
 //
 //     answer   sum = weight 0 * cell 0 + weight 1 * cell 1 + ...      out = bent(sum)
 //     mistake  how far the colors are from what they should be
-//     blame    how much the mistake changes, for each weight: mistake'to_first.is after think(). The compiler writes how, see docs/REFERENCE.md
+//     blame    how much the mistake changes, for each weight: d mistake / d to_first.is after think(). The compiler writes how, see docs/REFERENCE.md
 //     better   a step against that
 //
 // That is all there is to learning. All cells answer at the same time, and nobody has to say that: they only change themselves.
@@ -138,9 +138,9 @@ def answer() {
 
 // How much each weight matters to the mistake. The compiler writes that: it goes through think() backwards.
 def ask_who_is_to_blame() {
-    to_first.matters = mistake'to_first.is after think()
-    to_next.matters = mistake'to_next.is after think()
-    to_last.matters = mistake'to_last.is after think()
+    to_first.matters = d mistake / d to_first.is after think()
+    to_next.matters = d mistake / d to_next.is after think()
+    to_last.matters = d mistake / d to_last.is after think()
 }
 
 def think() {

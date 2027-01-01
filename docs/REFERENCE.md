@@ -17,6 +17,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi play examples/writer        a small language model learns to write plexi, and you look in its head
     ./plexi play examples/ride          a car on a bad road, and 120 dampers that try to be the best
     ./plexi play examples/pole          a pole on a cart, a controller that keeps it up, and a map of all the others
+    ./plexi run examples/control        the same pole the engineer's way: a model from the compiler's slopes, LQR, and a Kalman filter through noisy sensors
     ./plexi run examples/lab            4096 poles on carts and 4096 cars on a road learn by playing, with the compiler's slopes
     ./plexi play examples/flag          a flag in the wind: 960 points that pull each other
     ./plexi play examples/galaxy        twenty thousand stars that all pull each other, on the GPU
@@ -30,9 +31,12 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi run examples/tune           a network learns the digits, then only two thin tables (LoRA) learn them turned
     ./plexi run examples/search how do I fine-tune a model    the 5 paragraphs of docs/ that mean the most the same, by a model of sentences in Plexi
     ./plexi run examples/assignment     a conv net learns the digits as in a course: more pictures, early stopping, and a report with curves and a confusion matrix
+    ./plexi run examples/mend           a Kalman filter, and a small net that learns only what it gets wrong
     ./plexi run examples/light          a picture made of rays: glass, mirrors and a sunflower of 1,500 balls, the same on the cores and the GPU
     ./plexi run examples/survey         not a game: read a table, count, and say what came out
+    ./plexi run examples/pole           a game (it has listen, stepped or draw) is not run: it says to play it, ./plexi play examples/pole
     ./plexi run examples/bayes          what you thought and what you saw: a coin, a test, naive Bayes, and a line with how sure it is
+    ./plexi run examples/brake          how far a car goes before it stops: physics with three unknowns, found from 40 made-up stops by Gauss-Newton, with error bars
     ./plexi layout examples/enemy.plexi    write C to build/ and print the memory layout
     ./plexi measure                     compare with handwritten C, 10,000 enemies
     ./plexi measure 1000000             the same with a million
@@ -162,6 +166,7 @@ A program is one file, or a folder with a `main.plexi`. `examples/pong` shows ho
   While files run `together`, each turn still changes only its own memory, so there that is not allowed, and the compiler says so.
 - Layouts are shared by all files. A constant belongs to its file, like memory: `size` is the one of this file, or else the only one there is. If two other files have one, say which: `level.size`.
 - A constant can also be a color or a point made of plain numbers: `constant sky = vec3(0.1, 0.1, 0.2)`, or `vec4`. `sky.z` is one of them.
+- A constant can be `true` or `false`: `constant varied = false` is a switch at the top of a file, for `when varied { ... }`. Both compilers.
 
 ## Files run by themselves
 
@@ -346,19 +351,23 @@ what is rare without looking everywhere. Both only change how long it takes (`-D
 Springs, rockets, planets, motors and hot soup have one thing in common. Nobody can say at once where they will be, but it is easy to say how fast they change *now*. So say that, and for how long:
 
 ```
-each cars as it for 0.01 {
-    push   = 0 - stiffness * it.place - damping * it.speed
-    place' = it.speed
-    speed' = push / mass
+each cars as it for 0.01 s {
+    push = 0 - stiffness * it.place - damping * it.speed
+    d place / dt = it.speed
+    d speed / dt = push / mass
 }
 ```
 
-`place'` is how fast `place` changes, the dot above the x in a book. `for 0.01` is how much time goes by.
+`d place / dt` is how fast `place` changes, dx/dt in a book. `for 0.01 s` is how much time goes by in one step, and `dt` is that step. `place'` is short for
+`d place / dt`, as engineers type the dot above the x: `place' = it.speed` is the same line. A `'` means nothing else.
 
 - One simple step, `place = place + speed * 0.01`, is always a bit wrong, and with a stiff spring it flies away. So the body is asked four times: now, twice in the
   middle and at the end, and the step is the best mix of those. That is called *Runge-Kutta*. A spring that swings for 10 seconds in steps of 0.01 is right to 5 digits.
 - In between, `it.place` is what is tried. The body does not have to know that.
-- Everything has its own four tries at the same moment. `'` in one line can use another one: `spot' = vec3(1, place', 0)`, if that is said above it.
+- Everything has its own four tries at the same moment. One line can use another one: `d spot / dt = vec3(1, d place / dt, 0)`, or short `spot' = vec3(1, place', 0)`, if that is said above it.
+- How fast the speed changes is a line of its own: `d2 place / dt2` is not allowed here. Plexi has no memory without a name, and a second change needs a speed somewhere:
+  write `d place / dt = speed` and `d speed / dt = ...`.
+- With units, `d place / dt` of a place in m is in m/s, and what it gets must be in m/s too. The step may say its unit, `for 0.01 s`, and then it must be a time.
 - Only a `float`, `vec3` or `vec4` can change like this. What the body does not mention stays as it is. If it is in a `when` that is not true, it stands still.
 - Because of the four tries, nothing else can change in there, and it cannot `add`, `tell`, `announce` or `spill`. Do that in an `each` behind it.
 - It may look at others of its own group: `things.k.place`, also in a function it calls. Then everybody takes the four tries together: first all of them try, then all of them
@@ -379,12 +388,13 @@ the speed changes is one line, how fast the place changes is the next.
 A letter straight on a number is its size, as an engineer writes it. A unit is a word of its own, after a space:
 
 ```
-big   = 100k              100000            f p n u m k M G T: 1e-15 to 1e12
-small = 4.7u              0.0000047         100m is 0.1: on a number, m is always milli
+big   = 100k              100000            f p n u k M G: 1e-15 to 1e9
+small = 4.7u              0.0000047
 gap   = 30 cm + 2 m       2.3
 speed = 100 km/h          27.7777777777778, in m/s
-quick = 5m s              0.005: five milliseconds
+quick = 5 ms              0.005: five milliseconds
 far   = 100k m            100000.0
+wrong = 10m               a mistake: "10m: write 10 m for 10 metres, or 0.01 for 10 milli"
 shown = mass in g         2500 for 2.5 kg, for who wants to show it
 ```
 
@@ -402,12 +412,17 @@ def push(float force N, float t s) -> float m/s { return force * t / weight }
 - A unit is one word without spaces: `km/h`, `kg*m/s2`, `N*s/rad`. A 2 or a 3 behind a unit is its power: `m2`, `s2`. With spaces, `/` and `*` are ordinary maths again.
 - The words: `m g s A K mol cd N J W Pa Hz C V ohm F T L min h day rad deg`, and with f p n u m c k M G T in front: `km`, `cm`, `mm`, `ms`, `kg`, `kN`, `MPa`, `uF`. A word that is a
   unit as it is wins: `min`, `cd`, `Pa`, `mol`, `day`. `rad` is no unit at all, and `deg` is `rad` times pi / 180.
-- `+`, `-`, comparing and `=` need the same unit on both sides. `*` and `/` make a new one, `root` halves it, and `place'(t)` of something in m is in m/s.
+- `+`, `-`, comparing and `=` need the same unit on both sides. `*` and `/` make a new one, `root` halves it, and `d place(t) / dt` of something in m is in m/s.
 - A variable has the unit of what it got first. What a function takes and gives back is checked where it is called.
 - A number without a unit fits any unit (`place + 0.5`), and in `*` and `/` it is only a number. So code without units says nothing, and a little can be added at a time.
   `luck`, and functions and packages that say no units, are not checked.
 - `100ms` is a mistake, and so is `5m/s`: a letter on a number is only its size. Write `100 ms` and `5 m/s`.
-- Not yet: units on `x'` in `each ... for`, and on what `area` adds up.
+- `m` and `T` are units too (metre and tesla), so they are never glued to a number: `10m` could be ten metres or 0.01, and the compiler says both and takes
+  neither. Write `10 m`, or `0.01`, or `10 mm`. The other letters stay glued: `4.7u`, `100k`, `100n`. SPICE has the same trap, where `1M` is milli.
+- A number with a size and no unit that meets a unit is a mistake too: `place + 4.7u`, with place in m, says "4.7u has a size but no unit, and it meets m:
+  write 4.7u m if that is what it is". In a variable of its own, `x = 4.7u`, it is a plain number again.
+- `d x / dt`, and `x'`, are in the unit of x per second; `d cost(3) / d damper` is in the unit of cost over the unit of damper.
+- Not yet: units on what `area` adds up.
 
 Main can also say how big a constant of another file is, and so how big its memory: `constant pictures.most_dots = 1920 * 1080`. That is whole numbers with * + and -, 0 or more,
 and only for a constant that is a plain whole number there. Then it is that number in its own file too, everywhere, as if it had been written there. Only main can, because main decides how much memory the
@@ -419,15 +434,17 @@ program takes. python/compiler/sizes.py (`settings_from_main`) and selfhost/comp
 
 ## The slope of a function
 
-How much does the answer change, if you change this a little? Put a `'` behind the name of the function:
+How much does the answer change, if you change this a little? Write it as on paper, as Leibniz did: d, the function, and by which input:
 
 ```
 def cost(float damper) -> float { return damper * damper + 1 / damper }
 
-cost'(3)                            the slope at 3: 5.889
-cost''(3)                           the slope of the slope
-comfort'damper(spring, damper)      by which one, if there are more that can change
-height'(place)                      with a vec3: a vec3 with all three slopes. That is the way up, and how steep it is
+d cost(3) / d damper                    the slope at 3, by its input damper: 5.889
+d2 cost(3) / d damper2                  the slope of the slope: d2 on top, and a 2 behind the name
+d comfort(spring, 3) / d damper         by which one, if there are more that can change
+d2 rosen(x, y) / d x d y                by y, and that by x
+d height(place) / d place               with a vec3: a vec3 with all three slopes. That is the way up, and how steep it is
+d place(3) / dt                         an input called t: dt, and d2 place(3) / dt2
 ```
 
 The function can be as long as you like, with `when`, `count`, variables and other functions, also from other files. If you can work out where a car is after 500 small steps, then you
@@ -435,17 +452,29 @@ can also ask how that depends on its damper. And so a computer can look for the 
 
 ```
 best = 1.0
-count k below 9 { best = best - wobble'(best) / wobble''(best) }          Newton did this in 1669
+count k below 9 {                                          Newton did this in 1669
+    slope = d wobble(best) / d damper
+    bend = d2 wobble(best) / d damper2
+    best = best - slope / bend
+}
 ```
 
+- `d` with a name straight behind it begins a slope. `d` alone is a name like any other (a steering `d`, a dot `d`), and so is `dt` outside a slope. After the
+  top, the `/` and what follows are the bottom, never a division. Glued is only for one letter, `dt` and `dx`; a longer name has a space: `d weights`.
+- A slope is one value, as tight as a call: `a * d f(x) / d x * b` is a times the slope times b. Put ( ) around it where that reads better.
+- The top is a name or a call. `d (x * x) / d x` is not allowed: make it a function.
+- A part of a vec3 slope is a part like any other: `(d height(place) / d place).y`. A dot at the bottom, `d f(v) / d v.y`, is only for one of many.
+- The old way, `d cost(3) / d damper` and `d cost(...) / d damper`, is refused with the new way in the message. `./plexi tidy slopes FILE --write` rewrites a program, and leaves
+  `place' = ...` as it is. It takes the name of the one input from the function.
 - It is the real slope, not `(cost(3.01) - cost(3)) / 0.01`. Nothing is worked out twice with a small step in between, so no digits are lost.
 - It is about what happens there. In `when x < 0 { x = 0 }` the slope is 0 as soon as x is 0. And exactly on a corner you get the slope of the side that it takes.
 - It goes by a float, a double, a vec3 or a vec4. A small change of an int is not possible, and `as_int(x)` jumps, so it has no slope. Neither has `x > 3`.
-- By one number of many floats or doubles: `rates'y(y, t, i, j)` is how fast `rates(y, t, i)` changes when `y.j` does. Which one is given last, behind what
-  the function itself takes. Asked for every i and j, that is the Jacobian: `each jacobian as x at k { x = rates'y(y, t, k / n, rest(k, n)) }`. Inside, `y.k` moves
-  by 1 where k is j, and by 0 everywhere else. It goes alone: not `rates'y'y`, and not with another one. `packages/ode` and `packages/lowest` use it.
-- Memory stands still: `cost'` is about what you give to the function, and not about what it reads somewhere.
-- Through `packages/maths` too, for a float: `tanh'(x)` with `use maths` is `maths.tanh'(x)`, and `sin`, `atan2`, `pow`, `erf` and the others go along. Of a double not yet: only the float one has a slope.
+- By one number of many floats or doubles: `d rates(y, t, i) / d y.j` is how fast `rates(y, t, i)` changes when `y.j` does: y is the name of the many that
+  rates takes, and j says which one. Asked for every i and j, that is the Jacobian: `each jacobian as x at k { x = d rates(y, t, k / n) / d y.(rest(k, n)) }`. Inside, `y.k` moves
+  by 1 where k is j, and by 0 everywhere else. It goes alone: not a second slope, and not with another one. `packages/ode` and `packages/lowest` use it.
+- Memory stands still: a slope is about what you give to the function, and not about what it reads somewhere.
+- Through `packages/maths` too: `d tanh(x) / d x` with `use maths` is `d maths.tanh(x) / d x`, and `sin`, `atan2`, `pow`, `erf` and the others go along. For a float and for a double: where a function has a version for
+  doubles next to the one for floats, with the same names, both get a slope, and the call takes the one its numbers are. So `a * maths.exp(0.0 - b * t)` can be fitted in doubles.
 - Not yet: through a `mat4`, and through functions of C. By many numbers at once, as in a network, see the next part.
 - It is ordinary Plexi that is written next to your function (`./plexi layout` shows it), so it works on all cores and on the GPU.
 
@@ -459,12 +488,12 @@ The other way around: from a push to the speed, and from the speed to how far it
 distance = area(speed(t) for t from 0 to 3)                     how far it went in 3 seconds
 speed = area(push * t for t from 0 to time)                     any float with t in it, and numbers from around it
 place = area(area(9.81 for u from 0 to s) for s from 0 to 3)    twice: from the push to the speed to the place. 44.145
-place'(3)  and  place''(3)                                      and back, if place is a function: the speed, and the push
+d place(3) / dt  and  d2 place(3) / dt2                          and back, if place is a function of t: the speed, and the push
 ```
 
 - It asks what is in front of `for` 160 times: in 32 pieces of the way, 5 times in each, at the places that Gauss found. That is exact for every polynomial up to t^9, and
   very close for anything smooth. `area(t * t for t from 0 to 3)` is 9, and `area(1 / (1 + t * t) for t from 0 to 1)` is pi / 4 to the 7 digits that a float has.
-- It is ordinary Plexi that is written next to yours: a function of t, and one that adds up. So it works on all cores, on the GPU, and `'` goes through it.
+- It is ordinary Plexi that is written next to yours: a function of t, and one that adds up. So it works on all cores, on the GPU, and a slope goes through it.
 - What it takes from around it, it gets as a float. A field must be put in a float first: `x = p.x`, then `area(x * t for t from 0 to 1)`.
 - `area` is not a word of the language: without `for` it is your own function, if you have one.
 - Both compilers know it: python/compiler/areas.py and selfhost/areas.plexi write the same words.
@@ -490,7 +519,7 @@ the next, is `each ... for` above.
 Others call that model predictive control, MPC. Everything in it is something from this page:
 
 - The car, as the plan sees it, is functions with `->` (`examples/mpc/car.plexi`). The plan needs to know how much the next place changes with a bit more steering,
-  and the compiler says it: `car.next_eth'd(ey, eth, v, d, kappa)`. In other languages that is a Jacobian, written by hand.
+  and the compiler says it: `d car.next_eth(ey, eth, v, d, kappa) / d d`. In other languages that is a Jacobian, written by hand.
 - The wheels follow the steering late, as a transfer function of `packages/system`: 1 / (0.2 s + 1). The real car moves with `each cars as it for 0.01`.
 - A circle around each thing has a barrier H: more than 0 outside, 0 on the edge. The plan asks that H of the next tick is at least 0.9 of H now. So it can come close,
   and never in (A. M. Ali, C. Shen and H. A. Hashim, "A linear MPC with control barrier functions for differential drive robots", 2024). Others call H a control barrier function.
@@ -500,6 +529,29 @@ Others call that model predictive control, MPC. Everything in it is something fr
 In 252 ticks the car never comes in a circle: the least H is 0.27. Without the barriers it drives through all three. Where nothing is near, it is 2 cm off the
 path on average. A plan with 43 numbers and 103 limits takes 0.5 to 0.6 ms on an M4 Max, the same on one core as on more, and qp is most of it: 77 rounds on average, and in 12 ticks of 252
 it is not sure after 400 rounds. Then it takes what it has, and the barrier still held.
+
+## A filter that a net mends
+
+`examples/mend` follows a car with a GPS that is 2 m off, while the road pulls back in a way the model does not know. A Kalman filter does what the
+model knows, and a net of 8 cells learns only what it gets wrong: one more push, from the speed the filter thinks and how far the GPS was from its guess
+(in the spirit of KalmanNet, 2022). Everything in it is something from this page:
+
+```
+def follow(many float w, int run, int upto, float q, int kind, int what) -> float { ... 99 steps of the filter, with the net in each ... }
+
+each slopes as s at i where i < runs * weights {
+    s = d track.follow(w, first + i / weights, track.steps, q, track.mended, 0) / d w.(rest(i, weights))
+}
+```
+
+- The filter along a whole run is one function with `->`, so a row of an `each` follows one run, and 200 runs go at once on all cores.
+- The slope of a whole run by one weight is the compiler's, through all 99 steps and the net inside each: `d track.follow(w, ...) / d w.j`. A row for each run and
+  weight, then Adam. It is forward, so a step costs as many runs as there are weights: with 58, about 0.1 s for 300 steps.
+- On 200 new runs: the tuned filter is 0.92 m off, the net alone (the last 10 GPS places, 170 weights) 1.16 after 128 runs, and the mix 1.03 after 2 runs
+  and 0.83 after 8. With a GPS twice as bad or twice the drag the mix is still the best of those that learned; with no drag it is worse than the filter
+  (1.04 against 0.85), but better than the GPS. When q learns too, it is best inside what it learned, and as bad as the GPS without drag: see
+  examples/mend/README.md.
+- `./plexi test mend`: the three kinds of filter and the net alone against the same in Python, the mix learns, one core and all cores give the same bits.
 
 ## Tables, things that change, and the lowest place
 
@@ -531,7 +583,7 @@ def rates(many double y, double t, int i) -> double { ... }         how fast y.i
 ode.begin(start, 0)                 y and t at the start
 ode.rk4(rates, 0.01, 1000)          1000 steps of 0.01, four tries each
 ode.rk45(rates, 20, 0.000001)       up to 20, with steps as long as they can be, each 0.000001 close (Dormand and Prince: ode45)
-ode.stiff(rates, 3000, 0.00000001)  for what is stiff (ode15s): BDF2, Newton, and the Jacobian from rates'y(y, t, i, j)
+ode.stiff(rates, 3000, 0.00000001)  for what is stiff (ode15s): BDF2, Newton, and the Jacobian from d rates(y, t, i) / d y.j
 ode.y, ode.t, ode.times, ode.seen, ode.steps, ode.rejected
 ```
 
@@ -545,7 +597,7 @@ use lowest
 def cost(many double x) -> double { ... }                          the many must be called x
 
 lowest.begin(start)
-lowest.lbfgs(cost, 0.000001, 1000)  downhill, remembering the last 8 steps to know how it bends. The slopes are cost'x(x, j), from the compiler
+lowest.lbfgs(cost, 0.000001, 1000)  downhill, remembering the last 8 steps to know how it bends. The slopes are d cost(x) / d x.j, from the compiler
 lowest.descent(cost, 0.000001, 100000)      only downhill
 lowest.simplex(cost, 0.1, 0.0000000001, 10000)      without slopes: Nelder and Mead (fminsearch)
 lowest.x, lowest.value, lowest.rounds, lowest.costs, lowest.is_done
@@ -559,6 +611,55 @@ both slow machines and WebAssembly.
 
 *What to take with you:* this is `\`, `det`, `inv`, `qr`, `chol`, `eig`, `svd`, `pcg`, `ode45`, `ode15s`, `fminunc` and `fminsearch`. Each one is a page of
 + - * / and `root`, and the slopes that a stiff solver and L-BFGS need are the compiler's, not a formula written by hand.
+
+## Least squares, as Gauss did it
+
+The most likely answer, when the noise is bell-shaped, is the one where the misses squared add up to the least (Gauss, 1809). `packages/fit` does that for a line
+through many columns, and now for any curve of yours. `examples/brake` uses all of it.
+
+```
+fit.weighted(answer, weight)                a row that counts weight times. 1 / noise^2 is the fair weight, when each row has its own noise
+fit.believe(column, guess, spread)          before the data: this slope is about guess, give or take spread. A bell-shaped belief
+fit.ridge(strength)                         every slope about 0: least squares plus strength times the slopes squared (Ridge, weight decay)
+```
+
+A belief is not something new for Gauss: it is one more row, with only that column, that says `guess`, with a weight of 1 / spread^2. So what comes out is what Bayes
+says you should think after the data, and a ridge is a bell around 0 on every slope. The rows are still turned into a triangle one by one (Givens), so nothing is kept.
+It was compared with fractions that minimize the sum of weight times miss squared, plus the beliefs.
+
+```
+def stopping(many double x, int i) -> double { ... }         what row i should be, if the unknowns were x. The many must be called x
+
+fit.curve(stopping, measured, start)                        start: where to begin, one number for each unknown, up to 16
+fit.curve_weighted(stopping, measured, weights, start)      and with a weight for each row
+fit.believe_unknown(j, guess, spread)                       a belief about unknown j, for the next curve
+fit.best.j, fit.unsure.j                                    unknown j, give or take (the standard error)
+fit.curve_off_by, fit.rounds, fit.is_sure                   how far a row is from the curve most of the time, steps, and if it stopped because it was there
+fit.unsure_at(stopping, i)                                  how far the curve itself can be off at row i, from all unknowns together
+fit.covariance                                              how the unknowns are unsure together: i * unknowns + j
+```
+
+- Gauss-Newton with Levenberg and Marquardt's damping: near where it is, the curve is almost a line in the unknowns, so a step is a line fit. The Jacobian for that is
+  `d stopping(x, i) / d x.j`, the compiler's slope, not one written by hand and not two guesses close together. Far from the answer each unknown gets a row that holds it back.
+- Each step is `linear.least` by mirrors on the Jacobian itself, not on J'J, which would lose half the digits. How unsure comes from R of the last one: (J'J)^-1
+  times the misses squared per row that is left. Michaelis and Menten's example of the books comes out at 0.362 and 0.556, Rosenbrock's valley at (1, 1).
+- Rows times unknowns can be up to 16,384. Each row is an `each`, so the same bits come on one core and on all.
+
+Gauss's points are for a function of yours in doubles, in `packages/calculus`:
+
+```
+calculus.area_by_gauss(speed, 0, 3, 8)      the area under speed(t) from 0 to 3, from 8 questions
+calculus.gauss(8)                           or the places and weights themselves, from -1 to 1: calculus.nodes and calculus.weights
+calculus.gauss_node(8, i), gauss_weight(8, i)
+calculus.area_of_doubles(xs, step)          a straight line between numbers, as area_of, in doubles
+```
+
+n points are exact for every polynomial up to t^(2n - 1), because there are 2n numbers to choose and Gauss chose them so t^0 to t^(2n - 1) all come out right.
+The places are where Legendre's P_n is 0, found by Newton; the weights are 2 / ((1 - x^2) P_n'(x)^2). From 1 to 64 points. `area(... for t from a to b)` of the language
+does the same with 5 points in 32 pieces, in floats.
+
+*What to take with you:* this is `lsqcurvefit` and `nlinfit` of MATLAB, `scipy.optimize.curve_fit` and `least_squares`, R's `nls`, and `integral` with Gauss-Legendre. Least squares is the
+most likely answer with bells, a weight is how much you trust a row, a prior is a row too, and one step of a curve is one line. docs/CLASSICS.md has how far that goes: the Kalman filter and LQR are the same idea.
 
 ## What you thought, what you saw, and what you think now
 
@@ -608,7 +709,7 @@ bayes.roll(log_height, begin_at, 0.05, 20, 4000, 1000, seed)     a ball that rol
 bayes.pick(j)   bayes.column_mean()   column_spread()   column_between(0.95)   column_independent()
 ```
 
-- The roll goes along `log_height'x(x, j)`: the slope that the compiler writes, not one written by hand, as [the slope of a function](#the-slope-of-a-function) says. That is what Stan and PyMC
+- The roll goes along `d log_height(x) / d x.j`: the slope that the compiler writes, not one written by hand, as [the slope of a function](#the-slope-of-a-function) says. That is what Stan and PyMC
   need a library of their own for.
 - Both learn in the warm up how long a step should be, and how far each number goes by itself, so the step that is given is only where they begin. After the warm up nothing changes,
   so what is kept is exact. `bayes.taken` says how many steps were taken, and `column_independent()` how many of the places are worth as much as places that know nothing of each other (Geyer).
@@ -629,6 +730,55 @@ once without, so `after` with a group has a name of its own.
 *What to take with you:* others write P(A | B) = P(B | A) P(A) / P(B). A conjugate prior is a curve that stays the same kind after it sees data, so learning is adding counts.
 Naive Bayes is that for every number by itself. And MCMC is a way to get many places where a curve is high, as often as it is high, when only its log is known: a walk needs only that, a roll also the slope.
 
+## State space: a model, LQR and a Kalman filter
+
+What a control course does with MATLAB's `ss`, `c2d`, `step`, `eig`, `ctrb`, `obsv`, `place`, `lqr` and `kalman`, as `packages/state`. The model is
+x' = A x + B u and y = C x + D u: x the state (the few numbers that say everything about now), u what you do, y what the sensors say.
+Up to 12 states, 4 inputs and 4 outputs, in doubles. A place is dots: `state.a.i.j` is line i, column j. docs/CONTROL.md says it all in plain words.
+
+```
+use state
+
+state.begin(2, 1, 1)                2 states, 1 input, 1 output, all 0 and continuous. state.begin_discrete(2, 1, 1, 0.01) is ss(A, B, C, D, Ts)
+state.put_a(0, 1, 1.0)              A.0.1 = 1. And put_b, put_c, put_d
+state.from_transfer(tops, lows)     tf2ss, the highest power first, in MATLAB's own form. to_transfer(0, 0) and back: state.over and state.under
+state.to_discrete(0.01)             c2d with a zero-order hold, by e^(A T). state.dt is 0.01 from then on, and lqr and kalman are discrete too
+state.step(0, 5)                    step: state.times, state.seen.k.i (output i), state.path.k.i (state i). answers_of(1) gives output 1 as floats for a chart
+state.simulate(pushes, 0.01)        lsim, from state.x: one line of pushes for each step, each held for 0.01 s
+state.find_poles()                  eig(A) into state.poles (x forward, y to the side), and state.is_stable (in the circle, if discrete)
+state.controllability()             ctrb into state.ctrb, state.rank, state.is_controllable. observability() the same with obsv
+state.wanted_pole(-2, 1)            -2 ± 1i. Then state.place(): K in state.gain, with u = -K x. state.place_observer(): L in state.observer
+state.put_q(2, 2, 100.0)            the weights, and put_r. Then state.lqr(): K, and P in state.riccati
+state.put_qn(i, i, 0.001)           the noise, and put_rn. Then state.kalman(): L, and for a discrete model also M in state.current
+state.poles_with_gain()             eig(A - B K). poles_with_observer(): eig(A - L C). poles_with_both(): the 2n poles of LQG
+```
+
+Each tick of a discrete controller: `state.measured(i, y)` for each sensor, `state.correct()` (the look: x̂ = x̂⁻ + M (y - C x̂⁻ - D u)), `state.control()`
+(u = -K x̂, in `state.u`), `state.predict()` (x̂⁻ = A x̂ + B u). `state.estimate` is x̂. `state.observe()` is one tick of an observer of place. `state.rates` is
+how fast x changes, for `ode.rk45(state.rates, ...)`, and `system.take(state.over, state.under)` gives a model to `packages/system`.
+
+- c2d: [A B; 0 0] T, halved until it is small, e to that by its sum, and squared back. So `step` and `simulate` are exact for a push that is held: no small steps.
+- eig: balanced, made Hessenberg, then QR with two shifts at a time (Francis, as EISPACK's hqr). Against the roots of det(sI - A) in fractions, for random tables up to 12.
+- place: Ackermann. With more inputs a small K0 first, so that no pole has two chains, and then Ackermann for one mix of the inputs: one K of many. MATLAB's
+  `place` finds another one, with the same poles.
+- lqr: continuous by the sign of the Hamiltonian [A -G; -Q -A'] (Z = (Z + Z^-1) / 2, scaled: 3 to 8 rounds up to 12 states), discrete by doubling (each round
+  twice as far in time: 9 to 12 rounds). kalman is the same solver for the mirror (A', C'), with qn for Q and rn for R, and lqr of the mirror gives the same P to the last bit (duality).
+  No eigenvectors and no Schur form. The Riccati equation then holds to about 1e-10 of P. And x'P x is a Lyapunov energy of the loop: it goes down by x'(Q + K'R K) x, the proof that it is stable.
+
+Checked against the books (`./plexi test state`): the double integrator, K = [1, √3] to 13 digits; the inverted pendulum of the Michigan control tutorials,
+poles 0, -0.1428, -5.6041 and 5.5651 and the gains -1.0000 -1.6567 18.6854 3.4594 and -70.7107 -37.8345 105.5298 20.9238 of their page; Ogata's Ackermann example,
+K = [199 55 8]; the DC motor of the tutorials, 2 / (s^2 + 12 s + 20.02); a mass on a spring, whose step is the book's formula to 1e-13; a random walk, whose Kalman gain is
+(q + √(q² + 4 q r)) / 2; and dlqr and kalman against the Riccati equation stepped by hand until it stands still.
+
+`examples/control` keeps the pole of examples/pole up the engineer's way. Its model is the cart of packages/worlds, and A and B are the compiler's slopes of
+those lines where the pole stands up (`d model.rate(top, 0.0, i) / d at.j`): nobody linearises by hand. One pole is 3.74, so it falls with e^(3.74 t). LQR at
+100 ticks a second, and a Kalman filter that sees the place to 1 cm and the lean to 0.01 rad, finds the speeds that nobody measures, and does not know at first
+that the pole leans 0.2 rad. On the real cart (`worlds.pole_step`, with sin, cos and a motor that stops at 25 N) it leans less after a shove of 15 N than the
+controller of examples/pole that is told the true state (0.10 rad against 0.12), and it ends 2 cm from the 1 m it was told (examples/pole: 9 cm, still going). pole.svg, both.svg, cart.svg, push.svg.
+
+*What to take with you:* this is a control course's toolbox: `ss`, `tf2ss`, `ss2tf`, `c2d`, `step`, `lsim`, `eig`, `ctrb`, `obsv`, `rank`, `place`, `acker`, `lqr`, `dlqr`,
+`kalman`, `lqe` and `lqg`. Each one is a page of + - * / and `root`, and the Jacobian of the model comes from the compiler.
+
 ## How much each weight matters
 
 A network has thousands of weights and one number that says how wrong it is. To learn, it needs to know for every weight: if this one was a little more, how much would
@@ -640,16 +790,16 @@ def think() {
     measure()                           mistake = ... (one float in memory)
 }
 
-to_first.matters = mistake'to_first.is after think()
+to_first.matters = d mistake / d to_first.is after think()
 ```
 
 That runs think() once, and fills `to_first.matters` with the slope of `mistake` by each `to_first.is`, all of them. More lines like it right behind each other, with the
-same mistake and the same `after`, share that one run. Without a field it is a whole memory of floats: `blames = mistake'xs after think()`.
+same mistake and the same `after`, share that one run. Without a field it is a whole memory of floats: `blames = d mistake / d xs after think()`.
 
 - The compiler writes the way back, as ordinary Plexi: a function `blame_of_1` next to yours. think() is done once more, then every step backwards: for `a = b * c`, b gets the blame
   of a times c. What an `each` wrote gets a blame memory of its own (`back_first_out`, `./plexi layout` shows it), and what is cut off by `when total < 0 { total = 0 }` gets nothing.
 - It follows `+ - * /`, `root`, `when`, `count` and `in order` that add up (`total = total + x`), an `each` that writes its own rows, and functions of ours that answer
-  something: `bent(total)` goes through `bent'(total)`, from the part above. Also those of a package: `maths.exp` and `maths.log` give cross entropy. Where a
+  something: `bent(total)` goes through `d bent(total) / d x` (x is the name of its input), from the part above. Also those of a package: `maths.exp` and `maths.log` give cross entropy. Where a
   function is there for a float and for a double, as those two, the float one has the slope.
 - The biggest of a few, as pooling wants it, is `m = a` and then `when b > m { m = b }` for each other one: the blame goes to the one that was biggest.
 - think() may only write its `each` rows and the mistake. It may call functions of its file that say nothing back.
@@ -717,8 +867,7 @@ weight, backward once for every mistake. A language that knows what a memory is 
   this round, from -10 to 10 degrees. Between the dots it takes the four nearest, by how near they are (bilinear), and outside is 0. Others say: RandomAffine.
   With 0 degrees it is what `moved` gives.
 - `data.find_lines(text)` finds the lines of a file with one thing on each, like JSON lines: `data.lines` has where they begin and how long they are, for `json.open_part`.
-- PNG and JPEG are read by `packages/pictures`, see [Files](#files). Not yet: data that is bigger than memory, and idx files of other numbers than bytes, because their highest byte comes first.
-
+- PNG and JPEG are read by `packages/pictures`, see [Files](#files).
 - Data that is bigger than memory comes in parts, and the next part is read while the cores or the GPU learn from this one: `load ... meanwhile`, see *Files*.
 - Not yet: idx files of other numbers than bytes, because their highest byte comes first.
 
@@ -760,8 +909,8 @@ each first as me at i {
     ...
 }
 
-first_a.matters = mistake'first_a.is after think()          only a and b are asked for, so the table gets no blame
-first_b.matters = mistake'first_b.is after think()
+first_a.matters = d mistake / d first_a.is after think()          only a and b are asked for, so the table gets no blame
+first_b.matters = d mistake / d first_b.is after think()
 ```
 
 - The way back that the compiler writes then goes through `a` and `b` only. The table gets no blame memory and nothing is added to it, so it keeps every bit.
@@ -802,6 +951,42 @@ tensors.take("model.safetensors")   as open. Changed once, kept as model.safeten
 - Without anything to turn, `take` reads the file as it is: F16 and BF16 are quicker to read than twice as many bytes of F32. Measured on 12 million BF16 numbers: open and read
   them 7 ms; make the copy once 0.9 s; the copy again 11 ms. Turned on the fly while reading, 7 ms too, so on this Mac a copy pays only when the change is dear.
 
+## Networks of gates
+
+A network does not have to be weights and sums. `packages/gates` is made of logic gates: every cell takes two bits and says one, as and, or, xor or one of the
+13 others. Which two bits is luck; which gate it is, is learned (Petersen and others, 2022).
+
+```plexi
+use gates
+
+def sense(int row, int c) -> bool { ... }           bit c of your row
+def kind_of(int row) -> int { ... }                  what it should say: 0 .. kinds - 1
+def wanted(int x, int answer) -> bool { ... }        for check_all: is this answer right for input x?
+
+gates.make(1568, 4, 8000, 10, 5)                     inputs, layers (up to 8), gates in a layer, kinds, seed
+count s below steps { gates.learn(sense, kind_of, rows, s, 0.05) }      a batch of 100 of your rows, the compiler's slopes and Adam
+gates.sharpen(4.0)                                   in the second half, step by step up to 8: each gate nearly one gate, so snapping loses little
+gates.snap()                                         each gate becomes the one it likes most. From here on it is bits only
+gates.ask(sense, 0, 10000)                           10,000 rows at once, 32 in one int: gates.answer_of(d), gates.votes(d, k), gates.right(kind_of, 0)
+gates.run_one(sense, row)                            one row, gate after gate: gates.one_answer. gates.run_number(x): the bits of x are the input
+gates.check_all(wanted, 12)                          all 4,096 inputs of 12 bits: gates.failed, gates.first_failed
+gates.keep("net")                                    net.shape, net.kinds, net.left, net.right; gates.take("net") reads them back
+gates.tally()                                        gates.chosen.k: how many are gate k (gates.name_of(k) puts its name in gates.named)
+```
+
+- While it learns, a gate is all 16 at once, each as much as the softmax of its 16 numbers, and a bit is a number from 0 to 1: and is `a * b`, or `a + b - a * b`,
+  xor `a + b - 2 a b`. Those are sums of 1, a, b and a b, so the mix is four numbers per gate, and the compiler writes the way back.
+- A gate is numbered by what it says: bit j of k is its answer when j = 2 a + b. And is 8, or 14, xor 6, nand 7, "a" 12.
+- The answer is a vote: the last layer is cut into `kinds` groups, and the group with the most gates that are on wins.
+- After `snap` a gate is at most three ands and three xors (`!=` of two bools). Bits are the same everywhere, so there is nothing to round: one core, all cores and
+  floats of 0 and 1 give the same votes (`./plexi test gates`).
+- `check_all` is why this is more than fast: a controller of up to 24 bits can be asked *every* input it will ever get, and what it gets wrong is known, not sampled.
+  `packages/gates/example` learns "is a bigger than b" for two numbers of 6 bits and checks all 4,096.
+- Memory is as big as `most_gates` (32,000), `most_inputs` (2,048) and `lanes` (10,016 asked at once), unless main says so: `constant gates.most_gates = 4000`.
+- `examples/gatenet`: the digits with 32,000 gates, 9,657 of 10,000 right as bits, 116 KB, 6.8 ms for 10,000 on all cores; a float net of 128 cells 9,764 in 23 ms;
+  and a Tsetlin machine (no slopes at all) 9,302 in 3.3 ms. Its README has the table and what the gates chose.
+- Not yet: 64 in an int (an `int64` has no bits), votes counted as fast as the gates (it reads 800 single bits per picture), the GPU, and learning it on the GPU.
+
 ## A lab where it learns by playing
 
 A game is a state and a step `for dt`. So the same lines are the game, a simulation, and a place where something learns: give the step a whole group, and play thousands
@@ -822,7 +1007,7 @@ a push for each copy. `examples/lab/world.plexi` is the pole, `road.plexi` a car
         world.step(policy.now.push)
         policy.after(world.rewards, t)
     }
-    policy.learn()                                          policy gradient: the slope by the compiler, mistake'to_cells.is after think()
+    policy.learn()                                          policy gradient: the slope by the compiler, d mistake / d to_cells.is after think()
 
 - The policy only gets what the copies see and what they were given, as groups (`many float seen`). So the car learns with the same lines: `policy.act(road.seen, t, true)`.
 - What a step was worth is what came after it, of that copy only, the near future counting more. Better than the other copies at the same moment is good, worse is bad. That
@@ -851,7 +1036,7 @@ early stopping, and then sklearn and matplotlib. Here:
 | | PyTorch | Plexi |
 |---|---|---|
 | the network | `nn.Module`, layers, `forward` | `net.plexi`: one `each` for each layer, and `think()`. Only forward |
-| the way back | `loss.backward()` | `w1.matters = mistake'w1.is after think()`, written by the compiler |
+| the way back | `loss.backward()` | `w1.matters = d mistake / d w1.is after think()`, written by the compiler |
 | the data | `Dataset`, `random_split`, `DataLoader` | `data.share(60000, 0, 55000, 7)`, `data.batch_row`, `data.look` |
 | more pictures | `RandomAffine(10, translate=(0.07, 0.07))` | `data.tilt` and `data.jiggle` choose, `data.turned` reads the picture so |
 | how fast | `OneCycleLR`, `CosineAnnealingLR`, `StepLR` | `teach.warm_then_cosine(step, all, 200, 0.002)`, `teach.step_down` |
@@ -885,6 +1070,46 @@ with cross entropy and Adam, 100 pictures in a batch, from 55,000 pictures that 
   dot of the layer before. The forward part takes 1 ms of the 27, on all cores. With the layers `on gpu` it is the same.
 - The places are worked out by hand, `((k * wide1 + c) * half1 + y + dy) * half1 + x + dx`, because the way back cannot read `pool1.k.c.(y + dy).(x + dx)` of a table
   of 100 by 8 by 12 by 12 yet (PLAN 21m).
+
+## A curve on every edge
+
+A plain net has a weight on each edge and a fixed bend (ReLU) in each cell. A KAN (Kolmogorov-Arnold network) has a curve that learns on
+each edge, and the cell only adds up. `packages/kan` has the parts; the layer is two `count`s in your think(), as any layer:
+
+```
+use kan
+each outs as me at r {
+    total = 0.0
+    count j below inputs {
+        x = seen.(r * inputs + j)
+        at = j * 10                                             an edge is kan.edge_size(6) = 10 numbers: a slant, then 9 heights
+        total = total + edge.at.is * x
+        u = kan.place(x, -1, 1, 6)                              where x is, counted in pieces from -1 to 1
+        count m below 9 { total = total + edge.(at + 1 + m).is * kan.hill(u - as_float(m) + 1) }
+    }
+    out = total
+}
+
+edge.matters = d mistake / d edge.is after think()                  the compiler's slopes go through kan.hill
+```
+
+- `kan.hill(u)` is the cubic B-spline of one step: 2/3 at 0, nothing from 2 away. Between low and high all hills add up to 1. The slope
+  of it is the compiler's, as for any function of ours, and on the way back too.
+- `kan.curve(all, first, low, high, pieces, x)` is one edge from plain floats, to draw it. `kan.draw(...)` draws it at 41 places, in the units
+  of the reader, and `kan.name(biggest)` says what it looks like: `a + b f(x)` for a line, a square, a cube, a root, a sine, a sine of 2x, a log,
+  e to the x or one over x, with packages/fit, and flat for one that moves less than a fiftieth of `biggest`. `kan.say(kan.named)` puts the name
+  on the page; `kan.named_a`, `named_b`, `named_explains` and `kan.fitted` are the rest. `kan.clear_points` and `kan.put(x, y)` name points of your own.
+- The layer itself cannot be a function of the package, because the way back does not follow a package that reads your memory.
+
+`examples/kan` (see `examples/kan/kan.md`) has two experiments:
+
+- **Laws of physics, read back.** Made-up measurements of a pendulum, the energy of a ball and how far it is thrown. A KAN of 2, 1 and 1
+  (30 numbers) against an MLP of 2, 7 and 1 (29), 3,000 steps of Adam: off by 0.0084 s against 0.0307 (the noise alone is 0.0082), 0.435 J
+  against 0.498 (noise 0.428), and 4.08 m against 0.338 for the thrown ball, a product that one cell cannot learn (with 3 cells: 0.166 against 0.337).
+  Its curves say the law: for the energy the edges are *a line* (height) and *a square* (speed), behind them *a line*; for the pendulum
+  the mass is *flat*. Along the length the whole KAN is *a root*, 2.005 sqrt(L), the law says 2.006; but the MLP read that way says 1.994.
+- **A KAN head on the conv net of the assignment**, with the same seed: 99.04 percent of the 10,000 against 99.2, with 17,930 numbers in
+  the head against 2,570, and 6.4 to 7.5 s a round against 4.5. No better here.
 
 ## An agent with tools
 
@@ -1111,6 +1336,8 @@ disagree, it does not build. `package.toml` says which C files belong to it and 
 - C can do anything, so nothing that we promise holds there. That is why a function with `->` cannot go outside, and
   nothing that runs `together` can. Remember what has to happen, and do it when the world stands still. See
   `examples/orcs/sounds.plexi`.
+  The clock (`page.microseconds()`) is outside too, so a function that reads it gives nothing back: write what it found to memory, and read that
+  on the next line. Why, and what could come instead: docs/LESSONS.md.
 - Outside understands int, float, bool, vec3, vec4, mat4 and text. Text can be a `part` of memory, and C gets a copy.
 - `def quads(many quad all)` gives C a whole group with one call: `raylib.quads(screen.pieces)`. In C that is a pointer and a
   count, and nothing is copied. The group must be packed by item.
@@ -1182,6 +1409,7 @@ A walk (Metropolis) needs only the log of a curve, up to a factor: `chance.walk(
 It was compared with the tables of z and t, with Wilson's formula, and with the area under a beta. Curves of chance as values, naive Bayes and a roll are in [`packages/bayes`](#what-you-thought-what-you-saw-and-what-you-think-now). See `examples/odds`: pi with 16.7 million darts, a coin in four ways that agree, a bootstrap of twelve waiting times
 next to t, and a table that is measured five times.
 `packages/fit` is for one number that follows from up to 40 others (linear regression): slopes, how unsure they are, and how much it all explains. It was compared with exact fractions.
+With weights, beliefs and ridge, and for curves of your own by Gauss-Newton, see [least squares](#least-squares-as-gauss-did-it).
 
 `packages/matrix` is for tables of numbers, as in MATLAB. A table is a row of numbers, line after line. `A * B` is a question for each number of the answer, so all cores share it:
 
@@ -1202,6 +1430,8 @@ Up to 300 equations at once (`A \ b`) go in with `matrix.put` and `matrix.wants`
 
 `system.highest`, `system.ends_at` and `system.settled` say how far it went, where it ends and after how long it is quiet. `system.go(push, seconds)` is one small step, for a push that changes. See
 `examples/curb`, a car that drives up a curb. It was compared with the exact answer. What is not a straight line, like a wheel that leaves the road, cannot be said this way.
+
+`system.take(state.over, state.under)` takes one from a state-space model of `packages/state` (see [state space](#state-space-a-model-lqr-and-a-kalman-filter)).
 
 `system.find_poles()` says what makes it go: `system.poles` and `system.zeros` (where the bottom and the top are 0, as arrows: x forward, y to the side), `system.is_steady`, and the fraction in pieces,
 `over / under = system.direct + parts.0 / (s - poles.0) + ...`. Others call that the Laplace transform and its partial fractions, `tf2zpk` and `residue` in MATLAB and scipy. Then `system.knocked(3)` is the answer to one short hard knock
@@ -1224,7 +1454,7 @@ more rings at the edge), then `waves.filter(piece)`, and `waves.filtered` has it
 `waves.gain(440, 44100)` says how much of a wave of 440 comes through. They are the biquads of the Audio EQ Cookbook, one number after the other, and compared with it in doubles: with a bend
 far below the rate, like 60 of 44100, a float has too few digits and it is 1 in 1000 off. See `examples/filters`: a low, a high and a band pass each keep one of the three notes.
 
-**Hamilton's way** needs nothing new: write how much energy something has, and the slopes say how it moves. `q' = energy'p(it.q, it.p)` and `p' = 0 - energy'q(it.q, it.p)` in an `each ... for dt`, or a step by leaps
+**Hamilton's way** needs nothing new: write how much energy something has, and the slopes say how it moves. `d q / dt = d energy(it.q, it.p) / d p` and `d p / dt = 0 - d energy(it.q, it.p) / d q` in an `each ... for dt`, or a step by leaps
 (half a push, a whole move, half a push), which keeps the energy over a long time. `examples/motion` has a spring, a pendulum and a planet, three lines each. After 1,000 rounds of the planet, steps of 0.1 by tries
 have lost 74 percent of its energy, and by leaps 0.04.
 
@@ -1362,7 +1592,7 @@ back views, where something begins and how many bytes it has, as `part` does. So
 
 A function, a file or a layout can be given by its name. The function says what it wants with `def`, `file` or `layout`:
 
-    def leap(def energy, float q, float p, float dt) -> vec3 { ... energy'q(q, p) ... energy(there, pushed) }
+    def leap(def energy, float q, float p, float dt) -> vec3 { ... d energy(q, p) / d q ... energy(there, pushed) }
     def score(file world) -> float { return sum(world.scores) }
     def strongest(layout thing, many thing all) -> int { ... }
 
@@ -1371,7 +1601,7 @@ A function, a file or a layout can be given by its name. The function says what 
     lab.strongest(enemy, enemies)
 
 For every different gift the compiler writes a copy of the function, with the name in the place of the word (`leap_with_main_bob`), and the
-call goes to that copy. That happens before anything else, so the copy is ordinary Plexi: slopes like `energy'q` work, `into` can be passed
+call goes to that copy. That happens before anything else, so the copy is ordinary Plexi: slopes like `d energy(q, p) / d q` work, `into` can be passed
 on, and every check sees who reads and writes what, as if the lines were written there. Nothing is a pointer, and nothing is decided while
 it runs. A function that is given something and that nobody calls is not there at all, so it is not checked either, and an editor only knows its words where a program calls it.
 
@@ -1480,7 +1710,7 @@ core guesses wrong 380,000 times. `contest/ways/way/no_guess.plexi` leaves nothi
 - `walks`: how a line goes through memory: in order or jumping, by how many bytes from one row to the next.
 - `rethink`: what to change, the most first, with the reason. A change of packing needs no new compile, so it tries it and says what it did, and if the answer stayed the same.
 
-What it found in `examples/learn`: the way back that the compiler writes (`mistake'to_first.is after think()`) does 62% of all steps in loops on one core,
+What it found in `examples/learn`: the way back that the compiler writes (`d mistake / d to_first.is after think()`) does 62% of all steps in loops on one core,
 because they add into the weights from all rows, and the other five cores have nothing to do. The `each` of the way there uses all six. In real C on 1 core that
 version takes 2.3 ms a step, and 1.8 with all cores; the way back by hand, with an `each` for every layer, takes 4.3 and 1.8. So the machine was right that the way
 back is on one core, but it made the gain look 4 times as big: C does those simple loops 4 to 8 at once and the machine does not. It says that now, next to the loop.
@@ -1765,6 +1995,7 @@ functions of its own, and what is called is known before the program runs.
 - A name is a value. There are no pointers.
 - A function written for one item runs on each item when given many.
 - A function with `->` returns a value and cannot change memory.
+- A function of one line says `=` instead of `{ return ... }`: `def square(float x) -> float = x * x`. It gives something, so `=` means "is". The line ends it.
 - A function without `->` may change memory. If it does, only its own file and main can call it.
 - The right side is worked out before memory changes.
 - `e = entity` makes an empty one: everything in it is 0. Then `e.pos = vec3(1, 2, 3)`, or `e.pos.y = 2` for only one part.
@@ -1907,8 +2138,8 @@ functions of its own, and what is called is known before the program runs.
 
   `as_double(x)` makes one of an int or a float, and `as_float(d)`, `as_int(d)` and `root(d)` take one. `+ - * /` and `< <= == != > >=` work between two doubles.
   `d + x` with a float `x` is an error, and so is `sum` of doubles. A `vec3` stays three floats. `page.precise(d, 15, 40)` writes one with up to 15 digits behind the
-  dot. A number written down has at most 15 or 16 digits, so that every compiler finds the same closest double, and a double in memory begins at 0. Not yet: tables
-  of doubles, and doubles on a GPU: the GPU of Apple has none, so an `each` over them stays on the cores. In the middle a double is
+  dot. A number written down has at most 15 or 16 digits, so that every compiler finds the same closest double, and a double in memory begins at 0. Tables of doubles work
+  (`t = 3 by 3 double`, `t.1.2`). Not yet: doubles on a GPU: the GPU of Apple has none, so an `each` over them stays on the cores. In the middle a double is
   two registers, `low` and `high`, so the slow machine can do it. `selfhost/run.plexi`, the one for a web page, cannot do it yet and says so when it comes to one,
   so a program that has doubles somewhere but does not use them there still runs.
 - **Whole numbers of 64 bits.** An `int64` goes up to 9,223,372,036,854,775,807, where an `int` stops at 2,147,483,647. It is for places in a file of more than

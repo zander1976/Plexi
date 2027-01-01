@@ -96,7 +96,7 @@ def play(path, seconds, moves_text="", look_every=LOOK_EVERY, change=None, extra
         (folder / f"{path.stem}.c").write_text(source)
         (folder / "moves.h").write_text(moves.table(step))
         silent, flags, libraries = build_outside(module, folder, home(path), True)
-        subprocess.run(["cc", *FLAGS, "-w", "-O1", "-DPLEXI_READS", f"-DGAME={path.stem}", f'-DGAME_HEADER="{path.stem}.h"', f"-I{folder}",
+        subprocess.run(["cc", *FLAGS, "-w", "-O1", "-DPLEXI_READS", f"-DGAME={path.stem}", f'-DGAME_HEADER="{path.stem}.h"', "-iquote", str(folder),
                         f"-I{HERE / 'host'}", str(folder / f"{path.stem}.c"), str(HERE / "host/read.c"), *silent, *flags, "-lm", *extra,
                         "-o", str(folder / "read"), *libraries], check=True)
         done = subprocess.run([folder / "read", str(round(seconds / step)), str(round(look_every / step))], capture_output=True, text=True,

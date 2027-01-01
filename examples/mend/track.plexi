@@ -1,0 +1,206 @@
+// The world of examples/mend, and the three ways to follow a car in it.
+//
+// A car on a flat field, seen from above. The driver's push is known (the pedals and the wheel, as an acceleration in x and y), and every 0.1 s
+// a GPS says where it is, give or take 2 m in x and in y. What the model does not know: the road pulls back, harder the faster it goes, as
+// `drag * speed * velocity` (a sandy road, a trailer, a wind that nobody wrote down). And a small push of luck every tick.
+//
+//     track.make(first, n, drag, noise, seed)          n runs from row first on: the real places, what the GPS said, and the push
+//     track.follow(w, run, upto, q, kind, what)         a Kalman filter along one run, up to step upto. kind: plain, mended or knowing
+//     track.guess(w, run, upto, what)                   a net that sees only the last 10 places the GPS said
+//
+// what: 0 the mean square of how far it is off, in x and y, over steps 1 to upto - 1. 1 and 2: where it thinks the car is (x and y) at step upto - 1.
+// Both are functions with `->`, so a row of an each can follow a whole run, and the compiler gives the slope by one weight: track.follow'w(w, ...).
+
+use chance
+use maths
+use numbers
+
+constant most  = 1024                   // runs there is room for
+constant steps = 100                    // GPS readings a run: 10 seconds
+constant tick  = 0.1                    // seconds between readings
+constant inner = 10                     // the real car moves in 10 small steps a tick
+constant heard = 4.0                    // how far off the GPS is, as the filters believe it: 2 m, squared
+constant plain   = 0                    // kinds of follow
+constant mended  = 1
+constant knowing = 2
+constant hidden  = 8                    // cells of both nets
+constant mix_weights = 59               // 8 by (4 + 1), 2 by 8, 2, and 1 for q
+constant back    = 10                   // places the net alone sees
+constant net_weights = 170              // 8 by (18 + 1), 2 by 8, 2
+
+memory {
+    truth  = most by steps by 2 float       // where the car really is
+    gps    = most by steps by 2 float       // what the GPS said
+    push   = most by steps by 2 float       // what the driver asked for, in m/s2. Known to all
+    drag_of = most float                    // only the filter that knows uses it
+}
+
+// A number from -1 to 1 that grows like x for small x and never gets past 1. Others say softsign. Its slope is there everywhere
+def soft(float x) -> float {
+    size = x
+    when x < 0 { size = 0 - x }
+    return x / (1 + size)
+}
+
+def make(int first, int n, float drag, float noise, int seed, bool is_varied) {
+    count k below n {
+        run = first + k
+        who = chance.stream(seed, run)
+        speed = 8 + 8 * luck(who, 0)
+        heading = 6.2831853 * luck(who, 1)
+        vx = speed * maths.cos(heading)
+        vy = speed * maths.sin(heading)
+        x = 0.0
+        y = 0.0
+        often_x = 0.2 + 0.6 * luck(who, 2)
+        often_y = 0.2 + 0.6 * luck(who, 3)
+        from_x = 6.2831853 * luck(who, 4)
+        from_y = 6.2831853 * luck(who, 5)
+        strong_x = 1 + 2 * luck(who, 6)
+        strong_y = 1 + 2 * luck(who, 7)
+        drag_of.run = drag
+        when is_varied { drag_of.run = 2 * drag * luck(who, 8) }
+        pull = drag_of.run
+        count t below steps {
+            truth.run.t.0 = x
+            truth.run.t.1 = y
+            gps.run.t.0 = x + noise * numbers.bell(who, 100 + t * 4)
+            gps.run.t.1 = y + noise * numbers.bell(who, 101 + t * 4)
+            now = as_float(t) * tick
+            ux = strong_x * maths.sin(often_x * now + from_x)
+            uy = strong_y * maths.sin(often_y * now + from_y)
+            push.run.t.0 = ux
+            push.run.t.1 = uy
+            wx = 0.3 * numbers.bell(who, 102 + t * 4)          // luck in the push, the same through the whole tick
+            wy = 0.3 * numbers.bell(who, 103 + t * 4)
+            count s below inner {
+                size = root(vx * vx + vy * vy)
+                ax = ux + wx - pull * size * vx
+                ay = uy + wy - pull * size * vy
+                vx = vx + ax * tick / inner
+                vy = vy + ay * tick / inner
+                x = x + vx * tick / inner
+                y = y + vy * tick / inner
+            }
+        }
+    }
+}
+
+// A Kalman filter on x and on y, each with a place and a speed, and P = [a b; b d] how unsure it is of them. It is the same for x and y, so it is kept once.
+// Predict: place + tick * speed + tick^2 / 2 * push, speed + tick * push. Then the GPS: the innovation is what it said minus what was predicted, and the
+// gain says how much of that to believe (a / (a + heard) for the place, b / (a + heard) for the speed).
+//   plain:    only the push. q is how much luck it expects in the push, squared
+//   mended:   the net adds a push of its own, from the speed it thinks and the innovation of the tick before: what the model gets wrong. And q * (1 + w.58)^2
+//   knowing:  the real drag, as if somebody knew it. The best that can be done with this filter
+def follow(many float w, int run, int upto, float q, int kind, int what) -> float {
+    x = gps.run.0.0
+    y = gps.run.0.1
+    vx = 0.0
+    vy = 0.0
+    a = heard
+    b = 0.0
+    d = 100.0
+    seen_x = 0.0                        // the innovation of the tick before
+    seen_y = 0.0
+    luck_q = q
+    when kind == mended { luck_q = q * (1 + w.58) * (1 + w.58) }
+    off = 0.0
+    count k below upto - 1 {
+        t = k + 1
+        ax = push.run.k.0
+        ay = push.run.k.1
+        when kind == mended {
+            i0 = vx / 10
+            i1 = vy / 10
+            i2 = seen_x / 2
+            i3 = seen_y / 2
+            more_x = w.56
+            more_y = w.57
+            count h below hidden {
+                at = h * 5
+                cell = soft(w.at * i0 + w.(at + 1) * i1 + w.(at + 2) * i2 + w.(at + 3) * i3 + w.(at + 4))
+                more_x = more_x + w.(40 + h) * cell
+                more_y = more_y + w.(48 + h) * cell
+            }
+            ax = ax + more_x
+            ay = ay + more_y
+        }
+        when kind == knowing {
+            size = root(vx * vx + vy * vy)
+            ax = ax - drag_of.run * size * vx
+            ay = ay - drag_of.run * size * vy
+        }
+        x = x + tick * vx + 0.5 * tick * tick * ax
+        y = y + tick * vy + 0.5 * tick * tick * ay
+        vx = vx + tick * ax
+        vy = vy + tick * ay
+        a = a + 2 * tick * b + tick * tick * d + luck_q * tick * tick * tick * tick / 4
+        b = b + tick * d + luck_q * tick * tick * tick / 2
+        d = d + luck_q * tick * tick
+        sure = a + heard
+        gain_place = a / sure
+        gain_speed = b / sure
+        seen_x = gps.run.t.0 - x
+        seen_y = gps.run.t.1 - y
+        x = x + gain_place * seen_x
+        y = y + gain_place * seen_y
+        vx = vx + gain_speed * seen_x
+        vy = vy + gain_speed * seen_y
+        d = d - gain_speed * b
+        a = (1 - gain_place) * a
+        b = (1 - gain_place) * b
+        ex = x - truth.run.t.0
+        ey = y - truth.run.t.1
+        off = off + ex * ex + ey * ey
+    }
+    out = off / as_float(2 * (upto - 1))
+    when what == 1 { out = x }
+    when what == 2 { out = y }
+    return out
+}
+
+// The net alone: where the car is at step t, from the last 10 places the GPS said (as far from the newest, in 5 m), and nothing else.
+// Before step 9 the oldest reading stands in for those that were not there yet
+// The GPS alone, as a guess: the mean square of how far it is off
+def heard_off(int run) -> float {
+    off = 0.0
+    count k below steps - 1 {
+        t = k + 1
+        ex = gps.run.t.0 - truth.run.t.0
+        ey = gps.run.t.1 - truth.run.t.1
+        off = off + ex * ex + ey * ey
+    }
+    return off / as_float(2 * (steps - 1))
+}
+
+def guess_at(many float w, int run, int t, int what) -> float {
+    more_x = w.168
+    more_y = w.169
+    count h below hidden {
+        at = h * 19
+        total = w.(at + 18)
+        count j below back - 1 {
+            then = numbers.most(t - j - 1, 0)
+            total = total + w.(at + j) * (gps.run.then.0 - gps.run.t.0) / 5 + w.(at + 9 + j) * (gps.run.then.1 - gps.run.t.1) / 5
+        }
+        cell = soft(total)
+        more_x = more_x + w.(152 + h) * cell
+        more_y = more_y + w.(160 + h) * cell
+    }
+    out = gps.run.t.0 + 2 * more_x
+    when what == 2 { out = gps.run.t.1 + 2 * more_y }
+    return out
+}
+
+def guess(many float w, int run, int upto, int what) -> float {
+    off = 0.0
+    count k below upto - 1 {
+        t = k + 1
+        ex = guess_at(w, run, t, 1) - truth.run.t.0
+        ey = guess_at(w, run, t, 2) - truth.run.t.1
+        off = off + ex * ex + ey * ey
+    }
+    out = off / as_float(2 * (upto - 1))
+    when what > 0 { out = guess_at(w, run, upto - 1, what) }
+    return out
+}

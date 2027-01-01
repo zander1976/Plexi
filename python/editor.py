@@ -51,7 +51,7 @@ def all_words():
     """Three lists: what is a word of the language, what is a type, and what is a value"""
     types = TYPES | {"short", "ushort"}
     values = set(words.KINDS) - types
-    return sorted((KEYWORDS | set(words.WORDS) | {"by", "of", "on", "for", "from"}) - types - values), sorted(types), sorted(values)
+    return sorted((KEYWORDS | set(words.WORDS) | {"by", "of", "on", "for", "from"}) - types - values - {"d", "d2"}), sorted(types), sorted(values)     # d is a slope only with a name behind it
 
 
 def colors():

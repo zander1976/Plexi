@@ -1,0 +1,201 @@
+// Experiment A: a small KAN and a small plain net (MLP) of the same size learn a formula of physics from made-up measurements, and
+// then we look at the KAN's curves to see if we can read the formula back.
+//
+//   the KAN   2 inputs -> `width` cells -> 1 answer. Every edge is a curve of its own (packages/kan): a slant and 9 heights
+//   the MLP   2 inputs -> `hidden` cells, each bent by SiLU -> 1 answer. About as many numbers as the KAN
+//
+// Both learn with Adam from the same 1,000 measurements, all at once, and are asked 1,000 others. The inputs come in from -1 to 1,
+// and the answer from 0 to 1, so both nets see the same numbers. Only how they answer is written down: the compiler writes how they learn.
+
+use kan
+use maths
+
+constant rows    = 1000
+constant inputs  = 2
+constant width   = 1                        // cells in the middle of the KAN. main can say 3: `constant formulas.width = 3`
+constant pieces  = 6                        // of each curve
+constant per     = 10                       // numbers of an edge: kan.edge_size(pieces)
+constant hidden  = 7                        // cells of the MLP
+constant middle_low  = -2.0                 // where the curves of the second layer are drawn
+constant middle_high = 2.0
+
+// `cell` and `weight` are the layouts of head.plexi: a layout has one name in all files of a program
+
+memory {
+    seen     = rows * inputs float          // from -1 to 1
+    wanted   = rows float                   // from 0 to 1
+    middle   = rows * width cell
+    outs     = rows cell
+    cells    = rows * hidden cell
+    guesses  = rows cell
+    losses   = rows float
+    mlp_losses = rows float
+    inner    = inputs * width * per weight, packed by field
+    outer    = width * per weight, packed by field
+    first    = inputs * hidden + hidden weight, packed by field
+    last     = hidden + 1 weight, packed by field
+    mistake  = float
+    mlp_mistake = float
+}
+
+def begin(int seed) {
+    each inner as me at i {
+        is = (luck(i, seed) - 0.5) * 0.2
+        when rest(i, per) == 0 { is = (luck(i, seed) - 0.5) * 2 }
+        went = 0
+        size = 0
+    }
+    each outer as me at i {
+        is = (luck(i, seed + 1) - 0.5) * 0.2
+        when rest(i, per) == 0 { is = (luck(i, seed + 1) - 0.5) * 2 }
+        went = 0
+        size = 0
+    }
+    each first as me at i {
+        is = (luck(i, seed + 2) - 0.5) * 2 / root(as_float(inputs))
+        went = 0
+        size = 0
+    }
+    each last as me at i {
+        is = (luck(i, seed + 3) - 0.5) * 2 / root(as_float(hidden))
+        went = 0
+        size = 0
+    }
+}
+
+// The KAN: each cell adds up the curves of its edges, and that is all
+def answer() {
+    each middle as me at i {
+        r = i / width
+        j = rest(i, width)
+        total = 0.0
+        count e below inputs {
+            a = r * inputs + e
+            x = seen.a
+            at = (e * width + j) * per
+            total = total + inner.at.is * x
+            u = kan.place(x, -1, 1, pieces)
+            count m below pieces + 3 {
+                w = at + 1 + m
+                total = total + inner.w.is * kan.hill(u - as_float(m) + 1)
+            }
+        }
+        out = total
+    }
+    each outs as me at r {
+        total = 0.0
+        count j below width {
+            a = r * width + j
+            x = middle.a.out
+            at = j * per
+            total = total + outer.at.is * x
+            u = kan.place(x, middle_low, middle_high, pieces)
+            count m below pieces + 3 {
+                w = at + 1 + m
+                total = total + outer.w.is * kan.hill(u - as_float(m) + 1)
+            }
+        }
+        out = total
+    }
+}
+
+def measure() {
+    each losses as me at r {
+        d = outs.r.out - wanted.r
+        me = d * d
+    }
+    total = 0.0
+    in order losses as it { total = total + it }
+    mistake = total / as_float(rows)
+}
+
+def think() {
+    answer()
+    measure()
+}
+
+// x times how sure a bell is that it is above 0: smooth, and near ReLU. Others say SiLU
+def silu(float x) -> float { return x / (1 + maths.exp(0 - x)) }
+
+// The MLP: a weight on each edge, and a fixed bend in each cell
+def guess() {
+    each cells as me at i {
+        r = i / hidden
+        j = rest(i, hidden)
+        b = j * (inputs + 1) + inputs
+        total = first.b.is
+        count e below inputs {
+            a = r * inputs + e
+            w = j * (inputs + 1) + e
+            total = total + seen.a * first.w.is
+        }
+        out = silu(total)
+    }
+    each guesses as me at r {
+        total = last.hidden.is
+        count j below hidden {
+            a = r * hidden + j
+            total = total + cells.a.out * last.j.is
+        }
+        out = total
+    }
+}
+
+def mlp_measure() {
+    each mlp_losses as me at r {
+        d = guesses.r.out - wanted.r
+        me = d * d
+    }
+    total = 0.0
+    in order mlp_losses as it { total = total + it }
+    mlp_mistake = total / as_float(rows)
+}
+
+def mlp_think() {
+    guess()
+    mlp_measure()
+}
+
+def better(weight w, float how_much) -> weight {
+    w.went = w.went * 0.9 + w.matters * 0.1
+    w.size = w.size * 0.999 + w.matters * w.matters * 0.001
+    w.is = w.is - how_much * w.went / (root(w.size) + 0.00000001)
+    return w
+}
+
+def learn(float speed) {
+    inner.matters = d mistake / d inner.is after think()
+    outer.matters = d mistake / d outer.is after think()
+    inner = better(inner, speed)
+    outer = better(outer, speed)
+}
+
+def mlp_learn(float speed) {
+    first.matters = d mlp_mistake / d first.is after mlp_think()
+    last.matters = d mlp_mistake / d last.is after mlp_think()
+    first = better(first, speed)
+    last = better(last, speed)
+}
+
+// Measurements of a law: the inputs from -1 to 1, the answer from 0 to 1 with noise. Another seed, other measurements
+def measure_law(int law, int seed) {
+    each seen as x at i { x = luck(i, seed) * 2 - 1 }
+    each wanted as y at r {
+        a0 = r * inputs
+        a1 = a0 + 1
+        p = measured.low(law, 0) + (seen.a0 + 1) / 2 * (measured.high(law, 0) - measured.low(law, 0))
+        q = measured.low(law, 1) + (seen.a1 + 1) / 2 * (measured.high(law, 1) - measured.low(law, 1))
+        y = measured.law_of(law, p, q) / measured.top(law) + (luck(r, seed + 1) * 2 - 1) * measured.noise
+    }
+}
+
+// The first 41 rows go along input e from -1 to 1, and the other inputs stay in their middle, at 0. Then both nets answer
+def sweep(int e) {
+    each seen as x at i {
+        r = i / inputs
+        x = 0
+        when rest(i, inputs) == e and r < 41 { x = as_float(r) / 20 - 1 }
+    }
+    answer()
+    guess()
+}

@@ -1,0 +1,591 @@
+// Networks of logic gates that learn. Not weights and sums: every cell is a gate with two bits in and one out, AND, OR, XOR or one of the 13 others.
+// Petersen, Borgelt, Kuehne and Deussen: Deep Differentiable Logic Gate Networks (NeurIPS 2022).
+//
+//     gates.make(inputs, layers, wide, kinds, seed)          layers of `wide` gates; which two bits each gate looks at is luck, and stays so
+//     gates.learn(bit_of, kind_of, rows, step, speed)        one step of Adam on batch `step` of your rows: bit_of(row, c) -> bool, kind_of(row) -> int
+//     gates.sharpen(s)                                       s from 1 up to 8, in the second half of learning: each gate is then nearly one gate
+//     gates.snap()                                           each gate becomes the one of its 16 that it likes most. From here on it is only bits
+//     gates.ask(bit_of, from, n)                             rows from .. from + n - 1 (n up to `lanes`), 32 at once in an int: gates.answer(d), gates.votes(d, k)
+//     gates.run_one(bit_of, row)                             one input, bit by bit: gates.one_answer. gates.run_number(x): the bits of x are the input
+//     gates.check_all(wanted, n)                             every input of n bits (up to 24): gates.failed is how many have wanted(x, answer) false,
+//                                                            gates.first_failed the first of them (-1: none)
+//     gates.keep("net") and gates.take("net")                the snapped net in files net.shape, net.kinds, net.left and net.right
+//     gates.tally()                                          gates.chosen.k: how many gates are gate k. gates.bytes(): how big the snapped net is
+//
+// A gate is numbered by what it says: bit j of k is its answer when j = 2 a + b. AND is 8, OR 14, XOR 6, NAND 7, "a" 12, "b" 10, "not a" 3; gates.name_of(k) puts it in gates.named.
+// The answer is a vote: the last layer is cut into `kinds` groups, and the group with the most gates that are on wins (the first one, if two have as many).
+// Memory is as big as most_gates, most_inputs and lanes, unless main says so: constant gates.most_gates = 4000.
+//
+// While it learns, a gate says all 16 at once, each as much as the softmax of its 16 numbers, and a bit is a number from 0 to 1. Every gate then has a smooth
+// form (and = a b, or = a + b - a b, xor = a + b - 2 a b), and all 16 are sums of 1, a, b and a b. So their mix is too:
+// (1 - a)(1 - b) q0 + (1 - a) b q1 + a (1 - b) q2 + a b q3, where q_j is the chance of the gates that say 1 to j. That is the same number as the 16 one by one.
+
+use maths
+use data
+
+constant most_gates  = 32000                // of all layers together
+constant most_inputs = 2048
+constant batch       = 100                  // rows in a step of learning
+constant lanes       = 10016                // inputs at once when asking, a multiple of 32. (32 lanes in an int: an int64 has no bits yet)
+constant most_kinds  = 16
+constant ways        = 16                   // gates with two bits in and one out
+constant most_layers = 8
+
+layout gate_weight {
+    float is
+    float matters
+    float m                                 // Adam: the slope, on average
+    float v                                 // and its square
+}
+
+memory {
+    shape  = 6 int                          // inputs, layers, wide, kinds, seed, learned steps
+    inputs = int
+    layers = int
+    wide   = int
+    kinds  = int
+    groups = int                            // wide / kinds
+    tau    = float                          // votes are divided by so much while learning
+    sharp  = float                          // the 16 numbers are times so much in the softmax: more is closer to one gate. See sharpen
+    steps  = int
+
+    w      = 512000 gate_weight, packed by field     // most_gates * ways
+    ex     = 512000 float
+    den    = 32000 float
+    q      = 128000 float                   // most_gates * 4: the chance that a gate says 1 to 00, 01, 10, 11
+    left   = 32000 int                      // who a gate looks at, in the layer before (the first layer: an input)
+    right  = 32000 int
+    given  = 204800 float                   // batch * most_inputs, 0 or 1
+    picked = 100 int
+    name   = 100 int
+    says   = 3200000 float                  // most_gates * batch: what every gate says, (l * batch + r) * wide + g
+    votes_of = 1600 float                   // batch * most_kinds
+    losses = 100 float
+    mistake = float
+    known  = int                            // ask_soft: right of so many
+
+    truth  = 32000 int                      // after snap: which of the 16 each gate is
+    form   = 32000 int                      // the same as and and xor: bit 0 alone, bit 1 with a, bit 2 with b, bit 3 with a and b
+    in_on  = 20512768 bit                   // most_inputs * lanes: input c of lane d is in_on.(c * lanes + d)
+    on     = 320512000 bit                  // most_gates * lanes
+    group_on = 160256 int                    // lanes * most_kinds: gates that are on in each group
+    asked  = int                            // lanes that ask now
+
+    one_on = 32000 bool                     // run_one
+    one_in = 2048 bool
+    one_out = 16 int
+    one_answer = int
+    failed = int
+    first_failed = int
+    chosen = 16 int
+    slope_by_compiler = float
+    slope_by_nudge = float
+    named  = room for 20 byte
+}
+
+def make(int n_inputs, int n_layers, int n_wide, int n_kinds, int seed) {
+    expects n_inputs >= 2 and n_inputs <= most_inputs
+    expects n_layers >= 1 and n_layers <= most_layers and n_wide >= 2 and n_layers * n_wide <= most_gates
+    expects n_kinds >= 1 and n_kinds <= most_kinds and rest(n_wide, n_kinds) == 0
+    inputs = n_inputs
+    layers = n_layers
+    wide = n_wide
+    kinds = n_kinds
+    groups = wide / kinds
+    tau = as_float(groups) / 80
+    sharp = 1
+    steps = 0
+    shape.0 = inputs
+    shape.1 = layers
+    shape.2 = wide
+    shape.3 = kinds
+    shape.4 = seed
+    each w as me at i {                     // at first most gates nearly pass their left bit on ("a", 12), so deep layers still hear something
+        is = (luck(i, seed) - 0.5) * 0.2
+        when rest(i, ways) == 12 { is = is + 3.0 }
+        matters = 0
+        m = 0
+        v = 0
+    }
+    wiring(seed)
+    each truth as x at g { x = 12 }
+}
+
+// Who looks at whom. Past the first layer each gate is looked at twice: once as a left bit and once as a right one
+def wiring(int seed) {
+    n_in = inputs
+    n = wide
+    each left as x at i {
+        l = i / n
+        x = data.mixed(rest(i, n), n, seed * 4 + l * 2)
+        when l == 0 { x = as_int(luck(i, seed + 11) * (as_float(n_in) - 0.01)) }
+    }
+    each right as x at i {
+        l = i / n
+        x = data.mixed(rest(i, n), n, seed * 4 + l * 2 + 1)
+        when l == 0 { x = as_int(luck(i, seed + 12) * (as_float(n_in) - 0.01)) }
+        when l > 0 and x == left.i { x = rest(x + 1, n) }
+        when l == 0 and x == left.i { x = rest(x + 1, n_in) }
+    }
+}
+
+// The 16 smooth gates one by one, as the paper writes them. Learning uses their mix, `mixed`
+def relaxed(int k, float a, float b) -> float {
+    out = 0.0
+    choose {
+        when k == 0 { out = 0 }                             // false
+        when k == 1 { out = 1 - (a + b - a * b) }           // not (a or b)
+        when k == 2 { out = b - a * b }                     // b and not a
+        when k == 3 { out = 1 - a }                         // not a
+        when k == 4 { out = a - a * b }                     // a and not b
+        when k == 5 { out = 1 - b }                         // not b
+        when k == 6 { out = a + b - 2 * a * b }             // a xor b
+        when k == 7 { out = 1 - a * b }                     // not (a and b)
+        when k == 8 { out = a * b }                         // a and b
+        when k == 9 { out = 1 - (a + b - 2 * a * b) }       // a is b
+        when k == 10 { out = b }                            // b
+        when k == 11 { out = 1 - a + a * b }                // b, or not a
+        when k == 12 { out = a }                            // a
+        when k == 13 { out = 1 - b + a * b }                // a, or not b
+        when k == 14 { out = a + b - a * b }                // a or b
+        otherwise { out = 1 }                               // true
+    }
+    return out
+}
+
+// The name of gate k, in `named`
+def name_of(int k) {
+    clear named
+    choose {
+        when k == 0 { add "false" to named }
+        when k == 1 { add "nor" to named }
+        when k == 2 { add "b and not a" to named }
+        when k == 3 { add "not a" to named }
+        when k == 4 { add "a and not b" to named }
+        when k == 5 { add "not b" to named }
+        when k == 6 { add "xor" to named }
+        when k == 7 { add "nand" to named }
+        when k == 8 { add "and" to named }
+        when k == 9 { add "a is b" to named }
+        when k == 10 { add "b" to named }
+        when k == 11 { add "b or not a" to named }
+        when k == 12 { add "a" to named }
+        when k == 13 { add "a or not b" to named }
+        when k == 14 { add "or" to named }
+        otherwise { add "true" to named }
+    }
+}
+
+def mixed(float a, float b, float q0, float q1, float q2, float q3) -> float {
+    return (1 - a) * ((1 - b) * q0 + b * q1) + a * ((1 - b) * q2 + b * q3)
+}
+
+// Each gate's chance of saying 1 to 00, 01, 10 and 11: the softmax of its 16 numbers, added up over the gates that say 1 there
+def chances() {
+    n_all = layers * wide
+    each ex as x at i where i < n_all * ways { x = maths.exp(w.i.is * sharp) }
+    each den as x at g where g < n_all {
+        total = 0.0
+        count k below ways { total = total + ex.(g * ways + k) }
+        x = total
+    }
+    each q as x at i where i < n_all * 4 {
+        g = i / 4
+        j = rest(i, 4)
+        total = 0.0
+        count k below ways { total = total + ex.(g * ways + k) * as_float(rest(shifted(k, 0 - j), 2)) }
+        x = total / den.g
+    }
+}
+
+// What every gate says, layer after layer, and the votes of the groups.
+// The layers are written out one by one, up to most_layers: in a `count` the compiler's way back would go through them first to last (see README)
+def answer() {
+    n = wide
+    n_in = inputs
+    each says as x at i where i < batch * n {
+        r = i / n
+        g = rest(i, n)
+        a = given.(r * n_in + left.g)
+        b = given.(r * n_in + right.g)
+        x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
+    }
+    from1 = 1 * batch * n
+    to1 = from1 + batch * n * as_int(layers > 1)
+    each says as x at i where i >= from1 and i < to1 {
+        r = (i - from1) / n
+        g = 1 * n + rest(i, n)
+        a = says.(from1 - batch * n + r * n + left.g)
+        b = says.(from1 - batch * n + r * n + right.g)
+        x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
+    }
+    from2 = 2 * batch * n
+    to2 = from2 + batch * n * as_int(layers > 2)
+    each says as x at i where i >= from2 and i < to2 {
+        r = (i - from2) / n
+        g = 2 * n + rest(i, n)
+        a = says.(from2 - batch * n + r * n + left.g)
+        b = says.(from2 - batch * n + r * n + right.g)
+        x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
+    }
+    from3 = 3 * batch * n
+    to3 = from3 + batch * n * as_int(layers > 3)
+    each says as x at i where i >= from3 and i < to3 {
+        r = (i - from3) / n
+        g = 3 * n + rest(i, n)
+        a = says.(from3 - batch * n + r * n + left.g)
+        b = says.(from3 - batch * n + r * n + right.g)
+        x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
+    }
+    from4 = 4 * batch * n
+    to4 = from4 + batch * n * as_int(layers > 4)
+    each says as x at i where i >= from4 and i < to4 {
+        r = (i - from4) / n
+        g = 4 * n + rest(i, n)
+        a = says.(from4 - batch * n + r * n + left.g)
+        b = says.(from4 - batch * n + r * n + right.g)
+        x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
+    }
+    from5 = 5 * batch * n
+    to5 = from5 + batch * n * as_int(layers > 5)
+    each says as x at i where i >= from5 and i < to5 {
+        r = (i - from5) / n
+        g = 5 * n + rest(i, n)
+        a = says.(from5 - batch * n + r * n + left.g)
+        b = says.(from5 - batch * n + r * n + right.g)
+        x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
+    }
+    from6 = 6 * batch * n
+    to6 = from6 + batch * n * as_int(layers > 6)
+    each says as x at i where i >= from6 and i < to6 {
+        r = (i - from6) / n
+        g = 6 * n + rest(i, n)
+        a = says.(from6 - batch * n + r * n + left.g)
+        b = says.(from6 - batch * n + r * n + right.g)
+        x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
+    }
+    from7 = 7 * batch * n
+    to7 = from7 + batch * n * as_int(layers > 7)
+    each says as x at i where i >= from7 and i < to7 {
+        r = (i - from7) / n
+        g = 7 * n + rest(i, n)
+        a = says.(from7 - batch * n + r * n + left.g)
+        b = says.(from7 - batch * n + r * n + right.g)
+        x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
+    }
+    k_all = kinds
+    per = groups
+    last = ((layers - 1) * batch) * n
+    each votes_of as x at i where i < batch * k_all {
+        r = i / k_all
+        first = last + r * n + rest(i, k_all) * per
+        total = 0.0
+        count k below per { total = total + says.(first + k) }
+        x = total / tau
+    }
+}
+
+// Cross entropy: how surprised it is by the right answer
+def measure() {
+    k_all = kinds
+    each losses as x at r {
+        right_one = votes_of.(r * k_all + name.r)
+        all = 0.0
+        count k below k_all { all = all + maths.exp(votes_of.(r * k_all + k) - right_one) }
+        x = maths.log(all)
+    }
+    total = 0.0
+    in order losses as x { total = total + x }
+    mistake = total / as_float(batch)
+}
+
+def think() {
+    chances()
+    answer()
+    measure()
+}
+
+def adam(gate_weight me, float speed, float c1, float c2) -> gate_weight {
+    me.m = me.m * 0.9 + me.matters * 0.1
+    me.v = me.v * 0.999 + me.matters * me.matters * 0.001
+    me.is = me.is - speed * (me.m / c1) / (root(me.v / c2) + 0.00000001)
+    when me.is > 10 { me.is = 10 }                          // so that exp(is * sharp) stays a number
+    when me.is < -10 { me.is = -10 }
+    return me
+}
+
+def fill(def bit_of, def kind_of) {
+    n_in = inputs
+    each name as x at r { x = kind_of(picked.r) }
+    each given as x at i where i < batch * n_in {
+        x = 0
+        when bit_of(picked.(i / n_in), rest(i, n_in)) { x = 1 }
+    }
+}
+
+// One step: batch `step` of rows 0 .. rows - 1, every row once a round, in another order each round
+def learn(def bit_of, def kind_of, int rows, int step, float speed) {
+    expects rows > 0
+    steps = steps + 1
+    shape.5 = steps
+    round = step * batch / rows
+    each picked as p at r { p = data.mixed(rest(step * batch + r, rows), rows, round + 7) }
+    fill(bit_of, kind_of)
+    w.matters = d mistake / d w.is after think()
+    c1 = 1 - maths.pow(0.9, as_float(steps))
+    c2 = 1 - maths.pow(0.999, as_float(steps))
+    w = adam(w, speed, c1, c2)
+}
+
+// Make the softmax sharper, from 1 (as it begins) up to 8: each gate is then nearly the one it likes most, so snapping loses less
+def sharpen(float s) {
+    expects s >= 1 and s <= 8
+    sharp = s
+}
+
+// For the tests: the compiler's slope of the mistake by weight k of batch 0, and the same by moving that weight by eps up and down
+def check_slope(def bit_of, def kind_of, int rows, int k, float eps) {
+    each picked as p at r { p = rest(r, rows) }
+    fill(bit_of, kind_of)
+    w.matters = d mistake / d w.is after think()
+    by_compiler = w.k.matters
+    kept = w.k.is
+    w.k.is = kept + eps
+    think()
+    up = mistake
+    w.k.is = kept - eps
+    think()
+    down = mistake
+    w.k.is = kept
+    think()
+    slope_by_nudge = (up - down) / (2 * eps)
+    slope_by_compiler = by_compiler
+}
+
+// Of the first `many_here` of this batch, how many have the most votes for the right answer
+def right_here(int many_here) -> int {
+    n = 0
+    count r below batch {
+        best = 0
+        count k below kinds { when votes_of.(r * kinds + k) > votes_of.(r * kinds + best) { best = k } }
+        when r < many_here and best == name.r { n = n + 1 }
+    }
+    return n
+}
+
+// Right of rows from .. from + n - 1, as it is while learning: every gate a mix. In `known`
+def ask_soft(def bit_of, def kind_of, int from, int n) {
+    total = 0
+    count b below (n + batch - 1) / batch {
+        each picked as p at r { p = from + rest(b * batch + r, n) }
+        fill(bit_of, kind_of)
+        chances()
+        answer()
+        total = total + right_here(n - b * batch)
+    }
+    known = total
+}
+
+// Each gate becomes the one of its 16 with the biggest number
+def snap() {
+    all = layers * wide
+    each truth as x at g where g < all {
+        x = 0
+        count k below ways { when w.(g * ways + k).is > w.(g * ways + x).is { x = k } }
+    }
+    forms()
+}
+
+def forms() { each form as x at g { x = form_of(truth.g) } }
+def form_of(int t) -> int {
+    t0 = rest(t, 2)
+    t1 = rest(t / 2, 2)
+    t2 = rest(t / 4, 2)
+    t3 = rest(t / 8, 2)
+    return t0 + 2 * rest(t0 + t2, 2) + 4 * rest(t0 + t1, 2) + 8 * rest(t0 + t1 + t2 + t3, 2)
+}
+
+// What a snapped gate says, with and and xor only (`!=` of two bools is xor): t0 xor (a and t0^t2) xor (b and t0^t1) xor (a and b and t0^t1^t2^t3)
+def gate(bool a, bool b, int f) -> bool {
+    return (f has bit(0)) != (a and (f has bit(1))) != (b and (f has bit(2))) != (a and b and (f has bit(3)))
+}
+
+// The snapped net with floats that are only 0 and 1, for rows from .. from + n - 1 (n up to batch): group_on as ask gives it, to see that bits say the same
+def ask_as_floats(def bit_of, def kind_of, int from, int n) {
+    expects n >= 1 and n <= batch
+    each picked as p at r { p = from + rest(r, n) }
+    fill(bit_of, kind_of)
+    all = layers * wide
+    each q as x at i where i < all * 4 { x = as_float(rest(shifted(truth.(i / 4), 0 - rest(i, 4)), 2)) }
+    answer()
+    k_all = kinds
+    each group_on as x at i where i < n * k_all { x = as_int(votes_of.i * tau + 0.5) }
+    asked = n
+}
+
+// The snapped net on in_on, as bits: every line here is about one lane, and Plexi does 32 lanes at once
+def go() {
+    wires()
+    count_groups()
+}
+def wires() {
+    n = wide
+    each on as x at i where i < n * lanes {
+        g = i / lanes
+        d = rest(i, lanes)
+        a = left.g * lanes + d
+        b = right.g * lanes + d
+        x = gate(in_on.a, in_on.b, form.g)
+    }
+    count l from 1 to layers - 1 {
+        from = l * n * lanes
+        to = from + n * lanes
+        each on as x at i where i >= from and i < to {
+            g = i / lanes
+            d = rest(i, lanes)
+            a = from - n * lanes + left.g * lanes + d
+            b = from - n * lanes + right.g * lanes + d
+            x = gate(on.a, on.b, form.g)
+        }
+    }
+}
+// How many gates of each group are on, for every lane. These bits are read one by one: see README
+def count_groups() {
+    n = wide
+    k_all = kinds
+    per = groups
+    last = (layers - 1) * n
+    each group_on as x at i where i < lanes * k_all {
+        d = i / k_all
+        first = last + rest(i, k_all) * per
+        total = 0
+        count k below per {
+            a = (first + k) * lanes + d
+            when on.a { total = total + 1 }
+        }
+        x = total
+    }
+}
+
+// Rows from .. from + n - 1, n up to lanes, at once
+def ask(def bit_of, int from, int n) {
+    expects n >= 1 and n <= lanes
+    n_in = inputs
+    each in_on as x at i where i < n_in * lanes {
+        d = rest(i, lanes)
+        x = d < n and bit_of(from + d, i / lanes)
+    }
+    asked = n
+    go()
+}
+
+def votes(int d, int k) -> int { return group_on.(d * kinds + k) }
+def answer_of(int d) -> int {
+    best = 0
+    count k below kinds { when group_on.(d * kinds + k) > group_on.(d * kinds + best) { best = k } }
+    return best
+}
+
+// Of what was asked, how many answers are kind_of(from + d)
+def right(def kind_of, int from) -> int {
+    n = 0
+    count d below asked { when answer_of(d) == kind_of(from + d) { n = n + 1 } }
+    return n
+}
+
+// One input, gate after gate
+def run_one(def bit_of, int row) {
+    each one_in as x at c where c < inputs { x = bit_of(row, c) }
+    run_in()
+}
+def run_number(int x) {
+    expects inputs <= 31
+    each one_in as b at c { b = c < 31 and rest(shifted(x, 0 - rest(c, 31)), 2) == 1 }
+    run_in()
+}
+def run_in() {
+    count g below layers * wide {                           // one after the other: a gate needs the layer before it
+        l = g / wide
+        choose {
+            when l == 0 { one_on.g = gate(one_in.(left.g), one_in.(right.g), form.g) }
+            otherwise { one_on.g = gate(one_on.((l - 1) * wide + left.g), one_on.((l - 1) * wide + right.g), form.g) }
+        }
+    }
+    best = 0
+    count k below kinds {
+        n = 0
+        count j below groups { when one_on.((layers - 1) * wide + k * groups + j) { n = n + 1 } }
+        one_out.k = n
+        when n > one_out.best { best = k }
+    }
+    one_answer = best
+}
+
+// Inputs first .. first + lanes - 1: the bits of the number are the input
+def ask_numbers(int first) {
+    n_in = inputs
+    each in_on as x at i where i < n_in * lanes {
+        c = i / lanes
+        x = rest(shifted(first + rest(i, lanes), 0 - c), 2) == 1
+    }
+    asked = lanes
+    go()
+}
+
+// Every input of n bits, lanes at a time. wanted(x, answer) -> bool says what is right
+def check_all(def wanted, int n) {
+    expects n >= 1 and n <= 24 and n <= inputs
+    all = shifted(1, n)
+    failed = 0
+    first_failed = -1
+    count part below (all + lanes - 1) / lanes {
+        first = part * lanes
+        ask_numbers(first)
+        count d below lanes {
+            x = first + d
+            when x < all and not wanted(x, answer_of(d)) {
+                when first_failed < 0 { first_failed = x }
+                failed = failed + 1
+            }
+        }
+    }
+}
+
+def tally() {
+    each chosen as x { x = 0 }
+    count g below layers * wide {
+        k = truth.g
+        chosen.k = chosen.k + 1
+    }
+}
+
+// The snapped net in bytes: four bits for what each gate is, and two wires of as many bits as it takes to say who
+def bits_for(int n) -> int {
+    b = 1
+    repeat until shifted(1, b) >= n { b = b + 1 }
+    return b
+}
+def bytes() -> int { return (wide * 4 + bits_for(inputs) * 2 * wide + (layers - 1) * wide * (4 + 2 * bits_for(wide)) + 7) / 8 }
+// And if the wires are made again from the seed, as make does: only what each gate is
+def bytes_without_wires() -> int { return (layers * wide * 4 + 7) / 8 + 24 }
+
+def keep(text file) {
+    save shape to file, ".shape" otherwise { stop "the net cannot be kept" }
+    save truth to file, ".kinds" otherwise { stop "the net cannot be kept" }
+    save left to file, ".left" otherwise { stop "the net cannot be kept" }
+    save right to file, ".right" otherwise { stop "the net cannot be kept" }
+}
+def take(text file) {
+    load shape from file, ".shape" otherwise { stop "there is no such net" }
+    load truth from file, ".kinds" otherwise { stop "there is no such net" }
+    load left from file, ".left" otherwise { stop "there is no such net" }
+    load right from file, ".right" otherwise { stop "there is no such net" }
+    inputs = shape.0
+    layers = shape.1
+    wide = shape.2
+    kinds = shape.3
+    steps = shape.5
+    groups = wide / kinds
+    tau = as_float(groups) / 80
+    forms()
+}

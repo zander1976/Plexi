@@ -1,6 +1,6 @@
 """Step 1a, before slopes.py: how much does one number change, for each number of a memory?   The backward pass of a network, written by the compiler.
 
-    to_first.matters = mistake'to_first.is after think()
+    to_first.matters = d mistake / d to_first.is after think()
 
 think() works out mistake (one float in memory) from to_first.is and from everything else, through `each`, `in order`, `count` and functions. This line runs think()
 once, and then fills to_first.matters with how much mistake changes if that weight changes a little: for every weight at once. Lines like it right behind each other,
@@ -245,7 +245,7 @@ def memories_of(tokens):
             inside = True
         elif deep == 0 and token.kind == "keyword" and token.text == "constant" and k + 3 < len(tokens):
             value = tokens[k + 3]
-            constants[str(tokens[k + 1].text)] = "float" if value.kind == "float" else "int" if value.kind == "int" else "?"
+            constants[str(tokens[k + 1].text)] = "float" if value.kind == "float" else "int" if value.kind == "int" else "bool" if value.text in ("true", "false") else "?"
         elif inside and deep == 1 and is_name(token) and is_sign(tokens[k + 1], "=") and (tokens[k - 1].kind == "newline" or is_sign(tokens[k - 1], "{")):
             j = k + 2
             if tokens[j].text in ("room", "inbox"):
@@ -924,7 +924,7 @@ def walk(body):
 
 
 def wanted_at(tokens, k):
-    """to_first.matters = mistake'to_first.is after think()   -> (into, loss, by, function, where the line ends), or None"""
+    """to_first.matters = d mistake / d to_first.is after think()   -> (into, loss, by, function, where the line ends), or None"""
     if not (k == 0 or tokens[k - 1].kind == "newline" or is_sign(tokens[k - 1], "{")) or not is_name(tokens[k]):
         return None
     j, into = k + 1, [str(tokens[k].text)]
@@ -960,9 +960,10 @@ def take_blames(files, look_around, same=None):
         return files
     blames = Blames(files, look_around(files)[1])
     out = {}
+    number = 0                              # over all files, as selfhost/blames.plexi counts: b_kept_103 is a layout, and a layout has one name in all files
     for file, tokens in files.items():
         try:
-            new, more, k, number = [], [], 0, 0
+            new, more, k = [], [], 0
             while k < len(tokens):
                 found = wanted_at(tokens, k) if k + 6 < len(tokens) else None
                 if not found:

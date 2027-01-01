@@ -116,30 +116,30 @@ def pendulum_total(many swing all) -> float {
 
 def go() {
     each springs_tried as it for dt {
-        q' = spring'p(it.q, it.p)
-        p' = 0 - spring'q(it.q, it.p)
+        q' = d spring(it.q, it.p) / d p
+        p' = 0 - d spring(it.q, it.p) / d q
     }
     each springs_leapt as it {
-        half = it.p - spring'q(it.q, it.p) * dt / 2
-        q = it.q + spring'p(it.q, half) * dt
-        p = half - spring'q(q, half) * dt / 2
+        half = it.p - d spring(it.q, it.p) / d q * dt / 2
+        q = it.q + d spring(it.q, half) / d p * dt
+        p = half - d spring(q, half) / d q * dt / 2
     }
     each pendulums_tried as it for dt {
-        q' = pendulum'p(it.q, it.p)
-        p' = 0 - pendulum'q(it.q, it.p)
+        q' = d pendulum(it.q, it.p) / d p
+        p' = 0 - d pendulum(it.q, it.p) / d q
     }
     each pendulums_leapt as it {
-        half = it.p - pendulum'q(it.q, it.p) * dt / 2
-        q = it.q + pendulum'p(it.q, half) * dt
-        p = half - pendulum'q(q, half) * dt / 2
+        half = it.p - d pendulum(it.q, it.p) / d q * dt / 2
+        q = it.q + d pendulum(it.q, half) / d p * dt
+        p = half - d pendulum(q, half) / d q * dt / 2
     }
     each planets_tried as it for dt {
-        q' = orbit'p(it.q, it.p)
-        p' = vec3(0, 0, 0) - orbit'q(it.q, it.p)
+        q' = d orbit(it.q, it.p) / d p
+        p' = vec3(0, 0, 0) - d orbit(it.q, it.p) / d q
     }
     each planets_leapt as it {
-        half = it.p - orbit'q(it.q, it.p) * (dt / 2)
-        q = it.q + orbit'p(it.q, half) * dt
-        p = half - orbit'q(q, half) * (dt / 2)
+        half = it.p - d orbit(it.q, it.p) / d q * (dt / 2)
+        q = it.q + d orbit(it.q, half) / d p * dt
+        p = half - d orbit(q, half) / d q * (dt / 2)
     }
 }

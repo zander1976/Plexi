@@ -304,7 +304,7 @@ and somebody else does the sums.
 - Forward: every variable gets a partner that says how fast it changes, one line before the line itself. A `when` or a `count` does not need a rule. It is the slope of what happens.
 - Our compiler in Plexi has no functions that call themselves. So "the slope of a * b" is a pile of notes: take the top one, write it down, or put smaller notes in its place. It is as long as the one in Python, and does the same.
 - *Before us:* Wengert wrote down how in 1964. Slang has it in the compiler, Swift has tried it, and in Julia the package Zygote can write `f'(x)` just like this. So the sign is not new. That it is only words in, words out, and that the same sign takes the steps in time, we have not seen elsewhere.
-- Backwards: `to_first.matters = mistake'to_first.is after think()`. The same rules turned around, as words in, words out: think() once more with a new name for every value (`total_v3`),
+- Backwards: `to_first.matters = d mistake / d to_first.is after think()`. The same rules turned around, as words in, words out: think() once more with a new name for every value (`total_v3`),
   a blame next to everything, then every line from the last to the first. Where a forward slope asks once for each weight, this asks once for the mistake. `examples/learn` lost
   its 75 lines of blame written by hand, and learns the same, as fast.
 - The way back of an `each` as an `each`. Every row sends blame to what it read, and two rows can read the same weight, so blames writes it row by row. Turned around it is

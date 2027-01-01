@@ -1,0 +1,48 @@
+// Three laws of physics that we pretend to measure, each from two numbers. Made up, with a little noise, the same for every seed.
+//
+//   pendulum   how long one swing takes (s), from its length (0.1 to 2 m) and the mass at its end (0.1 to 5 kg): T = 2 pi sqrt(L / g). Mass does nothing
+//   energy     what a ball of 1 kg has (J), from how high it is (0 to 10 m) and how fast it goes (0 to 10 m/s): g h + v^2 / 2. A sum of a line and a square
+//   thrown     how far a ball flies on flat ground (m), from its speed (5 to 20 m/s) and angle (5 to 85 degrees): v^2 sin(2 angle) / g. A product
+
+use maths
+
+constant pendulum = 0
+constant energy   = 1
+constant thrown   = 2
+constant laws     = 3
+constant g        = 9.81
+constant noise    = 0.005                   // of the biggest answer, up or down
+
+def low(int law, int input) -> float {
+    x = 0.0
+    when law == pendulum and input == 0 { x = 0.1 }
+    when law == pendulum and input == 1 { x = 0.1 }
+    when law == thrown and input == 0 { x = 5 }
+    when law == thrown and input == 1 { x = 5 }
+    return x
+}
+def high(int law, int input) -> float {
+    x = 10.0
+    when law == pendulum and input == 0 { x = 2 }
+    when law == pendulum and input == 1 { x = 5 }
+    when law == thrown and input == 0 { x = 20 }
+    when law == thrown and input == 1 { x = 85 }
+    return x
+}
+// The biggest answer there is: the net learns the answer divided by it
+def top(int law) -> float {
+    x = 2 * 3.14159265 * root(2 / g)
+    when law == energy { x = g * 10 + 50 }
+    when law == thrown { x = 400 / g }
+    return x
+}
+
+def is_angle(int law, int input) -> bool { return law == thrown and input == 1 }
+
+// The law itself, of the two numbers as they are measured (degrees for the angle)
+def law_of(int law, float a, float b) -> float {
+    y = 2 * 3.14159265 * root(a / g)
+    when law == energy { y = g * a + b * b / 2 }
+    when law == thrown { y = a * a * maths.sin(2 * b * 3.14159265 / 180) / g }
+    return y
+}

@@ -81,4 +81,9 @@ def draw_map(controller now) {
     }
     raylib.words("left and right: push", vec3(670, map_top + 116, 0), 18, quiet)
     raylib.words("a and d: go there", vec3(670, map_top + 142, 0), 18, quiet)
+    raylib.words("r: start again", vec3(670, map_top + 168, 0), 18, quiet)
+    raylib.words("each box: a cart with", vec3(670, map_top + 194, 0), 18, quiet)
+    raylib.words("that controller", vec3(670, map_top + 216, 0), 18, quiet)
+    raylib.words("green: its pole stands", vec3(670, map_top + 238, 0), 18, good)
+    raylib.words("dark: it swings or fell", vec3(670, map_top + 260, 0), 18, quiet)
 }

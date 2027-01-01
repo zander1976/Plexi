@@ -1,0 +1,205 @@
+// A Tsetlin machine (Granmo, 2018): no weights, no sums of floats and no slopes. It learns with small counters that go up and down.
+//
+// A clause is an AND of some of the 3,136 literals: each bit of the picture, and its not. For every literal a clause has a Tsetlin automaton, a counter
+// from 1 to 200: above 100 the literal is in the clause. Each answer has its clauses; half of them vote for it when they are true, half against. The answer with
+// the most votes wins.
+//
+// It learns one picture at a time. The clauses of the right answer and of one other, picked by luck, get feedback, each with a chance that is bigger the
+// further the votes are from `target` (so it stops learning what it already knows):
+//   type I, so that a clause that should be true for this picture gets it: when the clause is true, its literals that are true go up (they want in), and
+//           the others go down with a chance of 1 in s. When it is false, all go down with a chance of 1 in s (they forget, so new patterns can grow)
+//   type II, so that a clause that should be false is: when it is true, each literal that is false and not in goes up by one. One more like it, and it is false
+// After learning, only which literals are in is kept: a clause is an AND of a few bits, and the network is bits.
+
+constant literals = 3136                    // digits.senses, and the not of each
+constant clauses  = 100                     // for each answer: even ones vote for it, odd ones against
+constant kinds    = 10
+constant middle   = 100                     // a counter above this: the literal is in
+constant target   = 15                      // T: how many votes are enough
+constant forget   = 8                       // s: the chance of 1 in s to go down
+constant lanes    = 10016                   // digits.lanes
+
+memory {
+    state  = 3136000 int                    // kinds * clauses * literals
+    lit    = 3136 bit                       // the literals of the picture that it learns from now
+    fires  = 200 bool                       // the clauses of the two answers that learn: is it true?
+    kind   = 200 int                        // 0: no feedback, 1: type I, 2: type II
+    votes  = 2 int
+    seen   = int                            // pictures learned, for luck
+
+    // after learning
+    start  = 1000 int                       // where the literals of a clause begin in `inside`
+    size   = 1000 int
+    inside = room for 3136000 int
+    fired  = 10016000 bit                   // kinds * clauses * lanes: clause c is true for picture d
+    out    = 100160 int                     // lanes * kinds: votes
+    slow   = 2000 int                       // the same votes, for the first 200 of the 10,000, from the counters one by one
+}
+
+def begin() {
+    each state as s at i { s = middle - as_int(luck(i, 31) * 2) }          // 99 or 100: all out, and about to come in
+    seen = 0
+}
+
+def polarity(int c) -> int { return 1 - 2 * rest(c, 2) }
+
+def is_literal(int p, int k) -> bool {
+    is = false
+    choose {
+        when k < digits.senses { is = digits.sense(p, k) }
+        otherwise { is = not digits.sense(p, k - digits.senses) }
+    }
+    return is
+}
+
+// One picture p with answer y. The other answer that learns is `other`
+def learn_one(int p, int y, int other) {
+    seen = seen + 1
+    each lit as x at k { x = is_literal(p, k) }
+    each fires as x at j {
+        cl = y * clauses + j
+        when j >= clauses { cl = other * clauses + j - clauses }
+        base = cl * literals
+        bad = 0
+        count k below literals { when state.(base + k) > middle and not lit.k { bad = bad + 1 } }
+        x = bad == 0
+    }
+    count h below 2 {
+        n = 0
+        count c below clauses { when fires.(h * clauses + c) { n = n + polarity(c) } }
+        when n > target { n = target }
+        when n < 0 - target { n = 0 - target }
+        votes.h = n
+    }
+    vy = votes.0
+    vo = votes.1
+    now = seen
+    each kind as x at j {
+        c = rest(j, clauses)
+        x = 0
+        choose {
+            when j < clauses {
+                when luck(j, now * 7 + 1) * as_float(2 * target) < as_float(target - vy) {
+                    x = 2
+                    when polarity(c) > 0 { x = 1 }
+                }
+            }
+            otherwise {
+                when luck(j, now * 7 + 1) * as_float(2 * target) < as_float(target + vo) {
+                    x = 1
+                    when polarity(c) > 0 { x = 2 }
+                }
+            }
+        }
+    }
+    feedback(y, 0, now)
+    feedback(other, clauses, now)
+}
+
+def feedback(int y, int half, int now) {
+    from = y * clauses * literals
+    to = from + clauses * literals
+    each state as s at i where i >= from and i < to {
+        j = (i - from) / literals + half
+        k = rest(i, literals)
+        choose {
+            when kind.j == 1 {
+                choose {
+                    when fires.j and lit.k {
+                        when s < 2 * middle and luck(i, now * 7 + 2) * as_float(s) >= 1 { s = s + 1 }
+                    }
+                    otherwise {
+                        when s > 1 and luck(i, now * 7 + 3) * as_float(forget) < 1 { s = s - 1 }
+                    }
+                }
+            }
+            when kind.j == 2 {
+                when fires.j and not lit.k and s <= middle { s = s + 1 }
+            }
+            otherwise { }
+        }
+    }
+}
+
+// A round: all 60,000 once, in another order
+def learn_round(int round, int many_here) {
+    count e below many_here {
+        p = digits.which(e, round + 100)
+        y = as_int(digits.learn_names.p)
+        other = rest(y + 1 + as_int(luck(p, round * 3 + 5) * 8.999), kinds)
+        learn_one(p, y, other)
+    }
+}
+
+// Keep only which literals are in
+def finish() {
+    clear inside
+    count c below kinds * clauses {
+        start.c = count(inside)
+        count k below literals { when state.(c * literals + k) > middle { add k to inside } }
+        size.c = count(inside) - start.c
+    }
+}
+
+// All 10,000, as bits: 32 pictures at once for every literal of a clause. A clause with nothing in it says false
+def go() {
+    each fired as x at i {
+        c = i / lanes
+        d = rest(i, lanes)
+        x = size.c > 0
+        count t below size.c {
+            k = inside.(start.c + t)
+            when k < digits.senses {
+                a = k * lanes + d
+                x = x and digits.test_on.a
+            }
+            when k >= digits.senses {
+                b = (k - digits.senses) * lanes + d
+                x = x and not digits.test_on.b
+            }
+        }
+    }
+    each out as x at i {
+        d = i / kinds
+        first = rest(i, kinds) * clauses
+        n = 0
+        count c below clauses {
+            a = (first + c) * lanes + d
+            when fired.a { n = n + polarity(c) }
+        }
+        x = n
+    }
+}
+
+// The same for the first 200, from the counters themselves, one literal after the other
+def go_slowly() {
+    each slow as x at i {
+        d = i / kinds
+        first = rest(i, kinds) * clauses
+        n = 0
+        count c below clauses {
+            base = (first + c) * literals
+            any = false
+            bad = false
+            count k below literals {
+                when state.(base + k) > middle {
+                    any = true
+                    when k < digits.senses and not digits.test_sense(d, k) { bad = true }
+                    when k >= digits.senses and digits.test_sense(d, k - digits.senses) { bad = true }
+                }
+            }
+            when any and not bad { n = n + polarity(c) }
+        }
+        x = n
+    }
+}
+
+def right() -> int {
+    n = 0
+    count d below digits.asked {
+        best = 0
+        count k below kinds { when out.(d * kinds + k) > out.(d * kinds + best) { best = k } }
+        when best == as_int(digits.test_names.d) { n = n + 1 }
+    }
+    return n
+}

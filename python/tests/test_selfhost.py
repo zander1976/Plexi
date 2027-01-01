@@ -1396,13 +1396,13 @@ def start() {
     add planet(vec3(1, 0, 0), vec3(0, 0.8, 0)) to leapt
     count k below 200 {
         each tried as it for 0.1 {
-            q' = orbit'p(it.q, it.p)
-            p' = vec3(0, 0, 0) - orbit'q(it.q, it.p)
+            q' = d orbit(it.q, it.p) / d p
+            p' = vec3(0, 0, 0) - d orbit(it.q, it.p) / d q
         }
         each leapt as it {
-            half = it.p - orbit'q(it.q, it.p) * 0.05
-            q = it.q + orbit'p(it.q, half) * 0.1
-            p = half - orbit'q(q, half) * 0.05
+            half = it.p - d orbit(it.q, it.p) / d q * 0.05
+            q = it.q + d orbit(it.q, half) / d p * 0.1
+            p = half - d orbit(q, half) / d q * 0.05
         }
     }
     write(orbit(tried.0.q, tried.0.p))
@@ -1793,8 +1793,8 @@ def start() {
     name.1 = 0
     each w1 as me at i { is = (luck(i, 16) - 0.4) * 0.8 }
     each w2 as me at i { is = (luck(i, 7) - 0.5) * 0.9 }
-    w1.matters = mistake'w1.is after think()
-    w2.matters = mistake'w2.is after think()
+    w1.matters = d mistake / d w1.is after think()
+    w2.matters = d mistake / d w2.is after think()
     number(as_bits(mistake))
     in order w1 as it { number(as_bits(it.matters)) }
     in order w2 as it { number(as_bits(it.matters)) }
@@ -1915,9 +1915,9 @@ def start() {
     save out to "out" otherwise { stop "cannot save" }
 }
 """, "moves": """def leap(def energy, float q, float p, float dt) -> vec3 {
-    half = p - energy'q(q, p) * dt / 2
-    there = q + energy'p(q, half) * dt
-    pushed = half - energy'q(there, half) * dt / 2
+    half = p - d energy(q, p) / d q * dt / 2
+    there = q + d energy(q, half) / d p * dt
+    pushed = half - d energy(there, half) / d q * dt / 2
     return vec3(there, pushed, energy(there, pushed))
 }
 def total(file world) -> float { return sum(world.seen) }
@@ -2189,8 +2189,8 @@ def start() {
     number(as_bits(area(t * t * t * t * t * t * t * t * t for t from -1 to 2)))
     number(as_bits(area(1 / (1 + t * t) for t from 0 to 1)))
     number(as_bits(place_at(2)))
-    number(as_bits(place_at'(2)))
-    number(as_bits(place_at''(2)))
+    number(as_bits(d place_at(2) / dt))
+    number(as_bits(d2 place_at(2) / dt2))
     number(as_bits(area(area(g * w for u from 0 to s) for s from 0 to 3)))
     save out to "out" otherwise { stop "no" }
 }
@@ -3298,7 +3298,7 @@ def each_number() {
         What they say and the files they write are the same as with the Python compiler. Times are left out"""
         import play
         from compiler import read_files
-        plain, games = ("lab", "odds", "bayes", "filters", "raft", "survey"), ("cellar", "crates")
+        plain, games = ("lab", "odds", "bayes", "filters", "raft", "survey", "control"), ("cellar", "crates")
         if not shutil.which("sdl2-config"):
             games = ("cellar",)
         without_times = lambda text: re.sub(r"\s*[\d.]+ ms\b", "", text)

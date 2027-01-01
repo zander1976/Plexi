@@ -20,6 +20,17 @@ Papers and projects whose ideas matter for Plexi, with a line on why. Read them 
 | JEPA (LeCun, 2022) | Learning what happens next, in a space of meaning | 32v |
 | Muon (2024) and Shampoo (2018) | Steps shaped to a whole table | 32a, done |
 
+## Learning by energy, without the way back
+
+The full table is in docs/CLASSICS.md ("Learning and solving by energy"). To read first:
+
+- Scellier and Bengio, "Equilibrium Propagation: Bridging the Gap between Energy-Based Models and Backpropagation", 2017
+- LeCun and others, "A Tutorial on Energy-Based Learning", 2006
+- Hinton, "The Forward-Forward Algorithm: Some Preliminary Investigations", 2022
+- Whittington and Bogacz, "An Approximation of the Error Backpropagation Algorithm in a Predictive Coding Network with Local Hebbian Synaptic Plasticity", 2017
+- Salimans and others, "Evolution Strategies as a Scalable Alternative to Reinforcement Learning", 2017
+- Hopfield, "Neural networks and physical systems with emergent collective computational abilities", 1982
+
 ## Robots and control
 
 | Paper or project | The idea | Why it matters here |
@@ -45,6 +56,8 @@ Papers and projects whose ideas matter for Plexi, with a line on why. Read them 
 | Cilk, Legion | Splitting work and data over many cores and machines | 30f |
 
 ## Videos to watch
+
+Videos by topic (control, MPC, WCET, floats, gates, energy, stats, quantum) are in docs/VIDEOS.md.
 
 Search each title on YouTube. In order: 3Blue1Brown, then Karpathy's GPT, then Steve Brunton for control, then Russ Tedrake for robots.
 

@@ -1,0 +1,2 @@
+about = "Networks of logic gates that learn (Petersen and others, 2022): every gate a soft mix of the 16 while learning, slopes by the compiler and Adam; then each one snapped to a real gate, and the net runs as bits only, 32 inputs in one int. Ask one input, many, or every input of up to 24 bits, and keep the net in a file"
+version = "1"

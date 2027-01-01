@@ -31,7 +31,7 @@ def read(int i) -> float { return out.i }"""
 
 def build(folder, rows):
     n = len(rows[0]) - 1
-    header, code = compile_text({"main": MAIN} | {name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("fit", "stats", "numbers")}, "t")
+    header, code = compile_text({"main": MAIN} | {name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("fit", "stats", "numbers", "linear")}, "t")
     (folder / "t.h").write_text(header)
     text = ",".join("{" + ",".join(f"{x!r}f" for x in row) + "}" for row in rows)
     (folder / "m.c").write_text(f"""#include <stdio.h>

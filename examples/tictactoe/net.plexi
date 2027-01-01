@@ -4,7 +4,7 @@
 //
 // It learns like the notebook: what a board is worth is the best of what its moves leave behind, turned around. Only now that is a target, and the weights take a
 // small step towards it, for 1,152 boards at once: 128 games against itself, all at the same time (an `each`), and every board each of them came to.
-// How much every weight matters for the mistake, the compiler works out: mistake'to_cells.is after think(). Nobody wrote that by hand.
+// How much every weight matters for the mistake, the compiler works out: d mistake / d to_cells.is after think(). Nobody wrote that by hand.
 //
 // Two things matter here, and are easy to get wrong:
 //   - the network has to know who moves. Here it always sees the board from the one who moves, so "mine" means the same for X and O.
@@ -209,8 +209,8 @@ def think() {
 }
 
 def ask_who_is_to_blame() {
-    to_cells.matters = mistake'to_cells.is after think()
-    to_out.matters = mistake'to_out.is after think()
+    to_cells.matters = d mistake / d to_cells.is after think()
+    to_out.matters = d mistake / d to_out.is after think()
 }
 
 // A step against what matters (Adam). If a weight keeps going the same way the step is big, and if it shakes it is small

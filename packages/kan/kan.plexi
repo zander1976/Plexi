@@ -1,0 +1,171 @@
+// A curve that learns, for each edge of a network (Kolmogorov-Arnold networks, KAN). A plain net gives each edge one weight, and bends the sum with
+// a fixed curve like ReLU. A KAN gives each edge a curve of its own, and the cell only adds them up. The curve is a few numbers: how high each
+// of a row of little hills is. The hills are the same shape, one after the other, and together they make any smooth curve.
+//
+//     edge:  slant * x  +  sum of  height.m * kan.hill(kan.place(x, low, high, pieces) - m + 1)        for m from 0 to pieces + 2
+//
+// An edge is kan.edge_size(pieces) numbers in a row: the slant, and then the heights.
+//
+//   low, high   where the curve is drawn, cut in `pieces`. Outside it only the slant is left, a straight line
+//   slant       one weight, as a plain net has. So a KAN whose heights are all 0 is a plain net without a bend
+//   height.m    pieces + 3 numbers: the hill m sits at low + (m - 1) * (high - low) / pieces
+//
+// The hill is a cubic B-spline: 2/3 high in the middle, 0 from two steps away on. Between low and high, all hills add up to 1 at every x, so
+// heights that are all 5 make a curve that is 5 everywhere. It is smooth, and so is its slope: the compiler's `'` goes through kan.hill as it goes
+// through any of our functions, and learning is `heights.matters = d mistake / d heights.is after think()`, as for weights.
+//
+// The layer itself is written in the file that has the memory, in think(), because the way back cannot follow a package that reads your memory.
+// examples/kan does it. Here are the parts that are the same everywhere: the hill, where x is among them, one curve from numbers you give, and
+// what a curve looks like (kan.name: a line, a square, a root, a sine, ...), with packages/fit.
+
+use fit
+use maths
+use page
+
+// The cubic B-spline of one step, with its middle at 0: 2/3 there, and 0 from -2 and 2 on
+def hill(float u) -> float {
+    a = u
+    when a < 0 { a = 0 - a }
+    b = 0.0
+    when a < 2 {
+        c = 2 - a
+        b = c * c * c / 6
+    }
+    when a < 1 { b = 0.6666667 - a * a + a * a * a / 2 }
+    return b
+}
+
+// Where x is, counted in pieces from low: 0 at low, `pieces` at high
+def place(float x, float low, float high, int pieces) -> float { return (x - low) / (high - low) * as_float(pieces) }
+
+// How many numbers an edge has: its slant, and then pieces + 3 heights
+def edge_size(int pieces) -> int { return pieces + 4 }
+
+// One edge at x, from its numbers in `all`: the slant at `first`, and the heights behind it
+def curve(many float all, int first, float low, float high, int pieces, float x) -> float {
+    u = place(x, low, high, pieces)
+    total = all.first * x
+    count m below pieces + 3 {
+        a = first + 1 + m
+        total = total + all.a * hill(u - as_float(m) + 1)
+    }
+    return total
+}
+
+// What a curve looks like. It draws it at 41 places from low to high, and tries y = a + b f(x) for each f below, with packages/fit.
+// The one that explains most is kept: named is its number, named_a and named_b the two numbers, and named_explains from 0 to 1.
+constant is_flat   = 0           // does nothing: y is the same everywhere, or nearly (it moves less than a fiftieth of the biggest curve)
+constant is_line   = 1           // b x
+constant is_square = 2           // b x^2
+constant is_cube   = 3           // b x^3
+constant is_root   = 4           // b sqrt(x), for x above 0
+constant is_sine   = 5           // b sin(x)
+constant is_log    = 6           // b log(x), for x above 0
+constant is_exp    = 7           // b e^x
+constant is_over   = 8           // b / x, for x above 0
+constant is_twice  = 9           // b sin(2 x): a sine that goes round twice as fast
+constant kinds     = 10
+constant places    = 41
+
+memory {
+    named          = int
+    named_a        = float
+    named_b        = float
+    named_explains = float
+    named_moves    = float       // from the lowest to the highest of the curve
+    xs             = room for 41 float
+    ys             = room for 41 float
+    fitted         = room for 41 float   // a + b f(x) of the name that was found, at each x
+}
+
+def shape(int kind, float x) -> float {
+    y = x
+    when kind == is_square { y = x * x }
+    when kind == is_cube { y = x * x * x }
+    when kind == is_root { y = root(x) }
+    when kind == is_sine { y = maths.sin(x) }
+    when kind == is_log { y = maths.log(x) }
+    when kind == is_exp { y = maths.exp(x) }
+    when kind == is_over { y = 1 / x }
+    when kind == is_twice { y = maths.sin(2 * x) }
+    return y
+}
+
+// Its name on the page
+def say(int kind) {
+    when kind == is_flat { page.words("flat") }
+    when kind == is_line { page.words("a line") }
+    when kind == is_square { page.words("a square") }
+    when kind == is_cube { page.words("a cube") }
+    when kind == is_root { page.words("a root") }
+    when kind == is_sine { page.words("a sine") }
+    when kind == is_log { page.words("a log") }
+    when kind == is_exp { page.words("e to the x") }
+    when kind == is_over { page.words("one over x") }
+    when kind == is_twice { page.words("a sine of 2x") }
+}
+
+// Points of your own to name, in place of draw: clear_points, then put each
+def clear_points() {
+    clear xs
+    clear ys
+}
+def put(float x, float y) {
+    add x to xs
+    add y to ys
+}
+
+// Sample a curve into xs and ys: from real_low to real_high, as the reader knows x (metres, degrees), while the curve sees it from low to high
+def draw(many float all, int first, float low, float high, int pieces, float real_low, float real_high) {
+    clear xs
+    clear ys
+    count k below places {
+        t = as_float(k) / as_float(places - 1)
+        add real_low + (real_high - real_low) * t to xs
+        add curve(all, first, low, high, pieces, low + (high - low) * t) to ys
+    }
+}
+
+// x as the reader wants it for a name, as radians for a sine: xs times this
+def scale_xs(float times) { each xs as x { x = x * times } }
+
+// Name what draw drew. `biggest` is how much the biggest curve of the net moves: less than a fiftieth of that is flat
+def name(float biggest) {
+    lowest = ys.0
+    highest = ys.0
+    in order ys as y { when y < lowest { lowest = y }
+        when y > highest { highest = y } }
+    named_moves = highest - lowest
+    named = is_flat
+    named_a = (highest + lowest) / 2
+    named_b = 0
+    named_explains = 1
+    when named_moves > biggest / 50 {
+        named_explains = -1
+        count kind below kinds {
+            last = count(xs) - 1
+            can = (kind != is_root and kind != is_log and kind != is_over) or xs.0 > 0
+            when kind == is_exp and (xs.0 < -8 or xs.last > 8) { can = false }       // e^20 next to 1 is too much for a float
+            when kind > 0 and can {
+                fit.begin(1)
+                count k below count(xs) {
+                    fit.put(0, shape(kind, xs.k))
+                    fit.row(ys.k)
+                }
+                fit.solve()
+                when fit.explains > named_explains + 0.00001 {
+                    named = kind
+                    named_a = fit.start
+                    named_b = fit.columns.0.slope
+                    named_explains = fit.explains
+                }
+            }
+        }
+    }
+    clear fitted
+    in order xs as x {
+        y = named_a
+        when named != is_flat { y = named_a + named_b * shape(named, x) }
+        add y to fitted
+    }
+}

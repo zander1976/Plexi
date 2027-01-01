@@ -1,0 +1,27 @@
+// The cart and the pole of packages/worlds, as a control book writes them: how fast each of the five numbers of the state changes, now.
+//
+//     x = (place, speed, lean, going, push)        u = wanted, what the motor is told
+//
+// These are the same lines as inside worlds.pole_step, where the real cart moves (without the shove, and without the 25 N the motor can give at most).
+// Nobody works out A and B by hand: the compiler takes the slopes of these lines where the pole stands straight up, rate'at and rate'wanted.
+// That is what a book calls linearising: near the top, sin(lean) is lean and cos(lean) is 1, and the rest is a straight line.
+
+use maths
+
+// How fast number i of the state changes, if the motor is told `wanted`
+def rate(many float at, float wanted, int i) -> float {
+    lean = at.2
+    going = at.3
+    push = at.4
+    s = maths.sin(lean)
+    c = maths.cos(lean)
+    both_weights = worlds.cart_weight + worlds.pole_weight
+    both = (push + worlds.pole_weight * worlds.half * going * going * s) / both_weights
+    turning = (worlds.gravity * s - c * both) / (worlds.half * (1.3333333 - worlds.pole_weight * c * c / both_weights))
+    out = at.1
+    when i == 1 { out = both - worlds.pole_weight * worlds.half * turning * c / both_weights }
+    when i == 2 { out = going }
+    when i == 3 { out = turning }
+    when i == 4 { out = (wanted - push) / worlds.late }
+    return out
+}

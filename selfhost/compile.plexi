@@ -2141,7 +2141,7 @@ def push_path() {
         when here.leads == to_constant {
             c = here.which
             choose {
-                when constants.c.from < 0 { push(as_number, constants.c.size, 0, 0, 0, type_int) }         // made with bit( )
+                when constants.c.from < 0 { push(as_number, constants.c.size, 0, 0, 0, constants.c.type) }         // made with bit( ), or true and false
                 otherwise { push(in_source, constants.c.from, constants.c.size, constants.c.minus, 0, constants.c.type) }
             }
         }
@@ -6160,6 +6160,10 @@ def read_constant() {
     expect("=")
     choose {
         when is_here("bit") and is_next("(") { read_bit(t) }
+        when is_here("true") or is_here("false") {             // constant varied = false
+            add known_constant(my.file, tokens.t.start, tokens.t.length, -1, push_word(), 0, type_bool) to constants
+            forward()
+        }
         otherwise { read_number(t) }
     }
 }
@@ -6191,7 +6195,7 @@ def read_number(int t) {
     type = type_int
     when kind_here() == kind_float { type = type_float }
     when type == type_int { when is_too_big(n) { wrong("this does not fit in an int") } }
-    when kind_here() != kind_int and kind_here() != kind_float { wrong("a constant must be a plain number") }
+    when kind_here() != kind_int and kind_here() != kind_float { wrong("a constant must be a plain number, true or false, or a vec3 or vec4 of plain numbers") }
     add known_constant(my.file, tokens.t.start, tokens.t.length, tokens.n.start, tokens.n.length, minus, type) to constants
     forward()
 }
@@ -7583,6 +7587,7 @@ def compile(text from, text into) {
     my.bound = -1
     unfold_files()
     when now.state != failed and count(bad_shape) == 0 { set_from_main() }
+    add_leibniz()
     add_givens()
     add_fields()
     add_units()

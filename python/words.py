@@ -9,6 +9,8 @@ WORDS = {
     "memory": ("memory { orcs = room for 500 orc }", "Everything this file remembers. Everyone can read it, only this file can change it. `memory level { }` is gone with `clear level`, and `memory step { }` is empty again each turn."),
     "constant": ("constant step = 0.0166667", "A number that never changes. `bit(3)` makes one with only that bit on."),
     "table": ("table states of state { stand = 12, 10, look }", "What is known before the program runs and never changes. The name of a row is its number."),
+    "d": ("d cost(3) / d damper", "A slope, as on paper: how fast cost changes at 3 when its input damper does. `d place / dt = speed` in an `each ... for` is how fast place changes in time (short: `place' = speed`), `d rates(y, t) / d y.j` is by one number of many, and `d mistake / d w.is after think()` says how much each weight matters. `d` alone is a name like any other."),
+    "d2": ("d2 cost(3) / d damper2", "The slope of the slope: d2 on top, and a 2 behind the name at the bottom. `d2 rosen(x, y) / d x d y` is by y, and that by x."),
     "def": ("def hurt(orc it, int much) -> int { ... }", "A function. With `->` it gives a value and cannot change memory. Without, it can."),
     "story": ("story drink(int who) { wait 2 }", "A function that takes time. It moves once each step, and is one item in a group with its name: no thread, no hidden stack."),
     "contract": ("contract { shows all }", "What this file is to the others. The compiler makes sure that it is exactly true."),

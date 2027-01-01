@@ -295,6 +295,8 @@ class Checker:
         if isinstance(constant.value, tree.Call):         # vec3(0.1, 0.1, 0.2)
             parts = [self.number(a) if isinstance(a, tree.Number) else self.number(tree.Number("-" + a.value.text, a.value.is_float, a.line)) for a in constant.value.args]
             self.constants[full] = meaning.Make(constant.value.name, [self.fit(p, "float", constant.line) for p in parts], None)
+        elif isinstance(constant.value, tree.Path):          # true or false
+            self.constants[full] = meaning.Const(constant.value.parts[0], "bool")
         else:
             self.constants[full] = self.number(constant.value)
             if self.constants[full].type == "int64":

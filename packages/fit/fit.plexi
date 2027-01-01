@@ -14,14 +14,23 @@
 //     fit.start                            the mood with 0 everywhere
 //     fit.explains                         from 0, it says nothing, to 1, it says everything
 //
+//     fit.weighted(it.mood, 1 / (noise * noise))     a row that counts more or less: weighted least squares
+//     fit.believe(1, 0.5, 0.2)             before the data: beer gives about 0.5, give or take 0.2. A bell-shaped belief, which is one row more
+//     fit.ridge(2)                         every slope about 0, with a strength of 2 (ridge regression, weight decay)
+//
+// And curves of your own, with unknowns in them, by Gauss-Newton: fit.curve(model, measured, start), further down.
+//
 // No row is kept, so there can be as many as you like. How: all rows so far are a triangle of numbers. A new row is turned into it, one column after the
 // other, until nothing of it is left except what the columns cannot explain. A turn makes no number longer, so little goes wrong in the last digits.
 // (Others say: Givens rotations.) The usual way multiplies all columns with each other first, and that costs half of the digits.
 
 use stats
+use linear
 
 constant most_columns = 40
 constant wide = 41                          // and one that is always 1, for where the line starts
+constant most_unknowns = 16                 // of a curve
+constant most_numbers = 16384               // rows times unknowns, of a curve
 
 layout finding {
     float slope
@@ -44,6 +53,28 @@ memory {
     size     = 41 float                   // of a column, squared
     left     = float                        // what nothing explains, squared
     back     = 41 by 41 float               // the triangle turned around
+
+    best     = 16 double                    // of curve(): what the unknowns most likely are
+    unsure   = 16 double                    // and how far each can easily be off (standard error)
+    curve_off_by = double                   // how far a row is from the curve, most of the time
+    rounds   = int                          // how many steps curve() took
+    is_sure  = bool                         // it stopped because it could not get closer, not because it ran out of rounds
+    unknowns = int
+    measured_rows = int
+    covariance = 256 double                 // how the unknowns are unsure together: unknown i and j at i * unknowns + j
+    jacobian = 16384 double                 // row i, unknown j: how much the curve at row i changes when unknown j does. From the compiler
+    damped   = 16384 double                 // the jacobian, with a row for each unknown under it that holds it back
+    wanted   = 16384 double
+    misses   = 16384 double                 // what was measured, less the curve
+    misses_tried = 16384 double
+    roots    = 16384 double                 // of each row's weight
+    tried    = 16 double
+    scale    = 16 double                    // how big each column of the jacobian got
+    inverted = 256 double                   // R turned around
+    beliefs  = int                          // of believe_unknown, for the next curve
+    belief_of = 16 int
+    belief_guess = 16 double
+    belief_spread = 16 double
 }
 
 def begin(int how_many) {
@@ -63,7 +94,12 @@ def put(int column, float x) {
     now.i = x
 }
 
-def row(float answer) {
+def row(float answer) { weighted(answer, 1) }
+
+// A row that counts `weight` times as much as a row of weight 1. When each row was measured with its own noise, a weight of 1 / noise^2 is the fairest:
+// a row you trust twice as well (half the noise) counts four times. Others say: weighted least squares
+def weighted(float answer, float weight) {
+    expects weight >= 0
     when rows == 0 {
         each first as x at i { x = now.i }
         first_answer = answer
@@ -71,8 +107,34 @@ def row(float answer) {
     rows = rows + 1
     each now as x at i { x = x - first.i }
     now.0 = 1
+    times = root(weight)
+    each now as x { x = x * times }
+    turn_in((answer - first_answer) * times)
+}
+
+// Before the data: I think column c has a slope of about `guess`, give or take `spread`. That is a bell-shaped belief, and to Gauss it is simply one
+// row more: a row with only that column, that says `guess`, with a weight of 1 / spread^2. So a belief counts as much as the rows that measure as well.
+// With rows of weight 1 / noise^2, what comes out is what Bayes says you should think after the data (the middle of the bell after it, and its spread).
+def believe(int column, float guess, float spread) {
+    expects column >= 0 and column + 1 < many and spread > 0
+    each now as x { x = 0 }
+    i = column + 1
+    now.i = 1 / spread
+    turn_in(guess / spread)
+}
+
+// Every slope is about 0, with a strength of `strength`: the least of the sum of squares plus strength times the sum of the slopes squared. Others say:
+// ridge regression, or weight decay, and scikit-learn's Ridge(alpha = strength). The start is not pulled to 0. It is believe(c, 0, 1 / root(strength))
+// for every column: with much data the belief hardly matters, with little data or columns that say almost the same it keeps the slopes small and calm
+def ridge(float strength) {
+    expects strength > 0
+    count c below many - 1 { believe(c, 0, 1 / root(strength)) }
+}
+
+// Turn the row in now into the triangle, one column after the other
+def turn_in(float answer) {
     each size as x at i { x = x + now.i * now.i }
-    rest_of_it = answer - first_answer
+    rest_of_it = answer
     count k below many {
         long = root(triangle.k.k * triangle.k.k + now.k * now.k)
         when now.k != 0 and long > 0 {
@@ -107,10 +169,10 @@ def solve() {
     count c below many - 1 {
         i = c + 1
         slope = slope_of(i)
-        unsure = off_by * root(length_of(i))
+        spread = off_by * root(length_of(i))
         chance = 0.0
-        when unsure > 0 { chance = stats.chance_t(slope / unsure, free) }
-        columns.c = finding(slope, unsure, chance)
+        when spread > 0 { chance = stats.chance_t(slope / spread, free) }
+        columns.c = finding(slope, spread, chance)
         start = start - slope * first.i
     }
 }
@@ -137,4 +199,198 @@ def length_of(int k) -> float {
     total = 0.0
     count j from k to many - 1 { total = total + back.k.j * back.k.j }
     return total
+}
+
+// A curve with unknowns in it: the model is any function of yours, `def model(many double x, int i) -> double`, that says what row i should be if the
+// unknowns were x. The many must be called x, because curve() asks the compiler for model'x(x, i, j): how much row i changes when unknown j does
+// (the Jacobian). Nobody writes that by hand, and it is the real slope, not two guesses close to each other.
+//
+//     fit.curve(stopping, measured, start)     start: where to begin, one number for each unknown
+//     fit.best.j, fit.unsure.j                 unknown j, give or take
+//     fit.curve_off_by                         how far a row is from the curve, most of the time
+//     fit.unsure_at(stopping, i)               how far the curve itself can be off at row i, from the unknowns together
+//     fit.rounds, fit.is_sure
+//
+// How (Gauss, 1809, and Levenberg 1944, Marquardt 1963): near where it is now, the curve is almost a straight line in the unknowns, so one step is least
+// squares of a line: the Jacobian times the step, as close as can be to what is still missed. Far from the answer that line can lie, so each unknown gets a
+// row under the Jacobian that holds it back (the damping). When a step makes it closer, the damping gets 10 times less and the steps go as Gauss's; when not,
+// 10 times more, and the step is shorter and goes downhill. Each step is linear.least, by mirrors, on the Jacobian itself: not J'J, which would lose half
+// of the digits. At the end, R of the last Jacobian says how unsure: (J'J)^-1 times the misses squared, per row that is left over.
+
+def curve(def model, many double measured, many double start) {
+    when count(measured) > most_numbers { stop "fit.curve needs rows times unknowns up to 16,384" }
+    each roots as r { r = as_double(1) }
+    walk(model, measured, start)
+}
+
+// The same, where row i counts weights.i times: 1 / noise^2 when each row has a noise of its own. Then curve_off_by is near 1 if the noises were right
+def curve_weighted(def model, many double measured, many double weights, many double start) {
+    when count(measured) > most_numbers or count(weights) != count(measured) { stop "fit.curve_weighted needs one weight for each row, and rows times unknowns up to 16,384" }
+    each roots as r at i {
+        r = as_double(0)
+        when i < count(weights) {
+            when weights.i < 0 { stop "a weight cannot be less than 0" }
+            r = root(weights.i)
+        }
+    }
+    walk(model, measured, start)
+}
+
+// Before the data: unknown j is about `guess`, give or take `spread`, as for a line (believe). It is one row more, under the measured ones, and it counts
+// as a row of weight 1 / spread^2. Say it right before curve(), which uses it and then forgets it
+def believe_unknown(int j, double guess, double spread) {
+    when beliefs >= most_unknowns or j < 0 or j >= most_unknowns or spread <= 0 { stop "fit.believe_unknown needs an unknown from 0 to 15 and a spread of more than 0" }
+    belief_of.beliefs = j
+    belief_guess.beliefs = guess
+    belief_spread.beliefs = spread
+    beliefs = beliefs + 1
+}
+
+def walk(def model, many double measured, many double start) {
+    m = count(measured)
+    n = count(start)
+    b = beliefs
+    all_rows = m + b
+    when n < 1 or n > most_unknowns { stop "fit.curve finds 1 to 16 unknowns" }
+    when all_rows < n or (all_rows + n) * n > most_numbers { stop "fit.curve needs at least as many rows as unknowns, and rows times unknowns up to 16,384" }
+    count q below b { when belief_of.q >= n { stop "a belief is about an unknown that is not there" } }
+    unknowns = n
+    measured_rows = m
+    each best as v at i {
+        v = as_double(0)
+        when i < n { v = start.i }
+    }
+    each scale as v { v = as_double(0) }
+    misses_at(model, measured, best)
+    each misses as v at i where i < all_rows { v = misses_tried.i }
+    cost = squares_of(misses, all_rows)
+    damping = as_double(1) / 1000.0
+    rounds = 0
+    is_sure = cost == 0
+    repeat until is_sure or rounds >= 200 {
+        jacobian_at(model)
+        count j below n {
+            long = as_double(0)
+            count i below all_rows { long = long + jacobian.(i * n + j) * jacobian.(i * n + j) }
+            long = root(long)
+            when long > scale.j { scale.j = long }
+        }
+        is_better = false
+        repeat until is_better or is_sure {
+            holds = root(damping)
+            each damped as v at k where k < (all_rows + n) * n {
+                r = k / n
+                v = as_double(0)
+                when r < all_rows { v = jacobian.k }
+                when r - all_rows == rest(k, n) { v = holds * scale.(rest(k, n)) }
+            }
+            each wanted as v at i where i < all_rows + n {
+                v = as_double(0)
+                when i < all_rows { v = misses.i }
+            }
+            linear.least(damped, wanted, all_rows + n, n)
+            each tried as v at i where i < n { v = best.i + linear.answer.i }
+            misses_at(model, measured, tried)
+            cost_tried = squares_of(misses_tried, all_rows)
+            step = root(squares_of(linear.answer, n))
+            far = root(squares_of(best, n))
+            choose {
+                when cost_tried < cost {
+                    is_better = true
+                    is_sure = step <= 0.0000000001 * (far + 0.0000000001) or cost - cost_tried <= 0.000000000000001 * cost
+                    each best as v at i where i < n { v = tried.i }
+                    each misses as v at i where i < all_rows { v = misses_tried.i }
+                    cost = cost_tried
+                    damping = damping / 10.0
+                }
+                otherwise {
+                    damping = damping * 10.0
+                    is_sure = step <= 0.000000000001 * (far + 0.000000000001) or damping > as_double(1000000000000.0) * 1000000000000.0
+                }
+            }
+        }
+        rounds = rounds + 1
+    }
+    how_unsure(model, cost)
+    beliefs = 0
+}
+
+// What is missed at xs, into misses_tried: each measured row, weighed, and then each belief
+def misses_at(def model, many double measured, many double xs) {
+    m = measured_rows
+    each misses_tried as v at i where i < m + beliefs {
+        choose {
+            when i < m { v = (measured.i - model(xs, i)) * roots.i }
+            otherwise { v = (belief_guess.(i - m) - xs.(belief_of.(i - m))) / belief_spread.(i - m) }
+        }
+    }
+}
+
+// How much each row changes with each unknown, at best. A belief changes only with its own unknown
+def jacobian_at(def model) {
+    m = measured_rows
+    n = unknowns
+    each jacobian as v at k where k < (m + beliefs) * n {
+        r = k / n
+        choose {
+            when r < m { v = d model(best, r) / d x.(rest(k, n)) * roots.r }
+            otherwise {
+                v = as_double(0)
+                when belief_of.(r - m) == rest(k, n) { v = 1.0 / belief_spread.(r - m) }
+            }
+        }
+    }
+}
+
+def squares_of(many double xs, int n) -> double {
+    total = as_double(0)
+    count i below n { total = total + xs.i * xs.i }
+    return total
+}
+
+// (J'J)^-1 = R^-1 R^-T, with R from linear.least on the last Jacobian
+def how_unsure(def model, double cost) {
+    m = measured_rows
+    n = unknowns
+    jacobian_at(model)
+    linear.least(jacobian, misses, m + beliefs, n)
+    when not linear.is_one { stop "these rows cannot tell the unknowns apart: two of them do the same, or one does nothing" }
+    each inverted as v { v = as_double(0) }
+    count j below n {
+        inverted.(j * n + j) = 1.0 / linear.triangle.(j * n + j)
+        count up below j {
+            i = j - 1 - up
+            total = as_double(0)
+            count k from i + 1 to j { total = total + linear.triangle.(i * n + k) * inverted.(k * n + j) }
+            inverted.(i * n + j) = 0.0 - total / linear.triangle.(i * n + i)
+        }
+    }
+    each_row = as_double(0)
+    when m > n { each_row = cost / as_double(m - n) }
+    curve_off_by = root(each_row)
+    each covariance as v at k {
+        v = as_double(0)
+        when k < n * n { v = each_row * along_inverted(k / n, rest(k, n), n) }
+    }
+    each unsure as v at i {
+        v = as_double(0)
+        when i < n { v = root(covariance.(i * n + i)) }
+    }
+}
+
+def along_inverted(int i, int j, int n) -> double {
+    total = as_double(0)
+    count k below n { total = total + inverted.(i * n + k) * inverted.(j * n + k) }
+    return total
+}
+
+// How far the curve at row i can easily be off, because the unknowns are not known exactly: g' C g, with g how row i changes with each unknown
+def unsure_at(def model, int i) -> double {
+    n = unknowns
+    total = as_double(0)
+    count j below n {
+        gj = d model(best, i) / d x.j
+        count k below n { total = total + gj * covariance.(j * n + k) * d model(best, i) / d x.k }
+    }
+    return root(total)
 }

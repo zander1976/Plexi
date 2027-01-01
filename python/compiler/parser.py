@@ -214,9 +214,11 @@ class Parser:
             if not isinstance(made, tree.Call) or len(made.args) != int(made.name[3]) or not all(map(plain, made.args)):
                 raise CompileError(name.line, f"a constant {made.name if isinstance(made, tree.Call) else 'vec3'} is made of plain numbers: {name.text} = vec3(0.1, 0.1, 0.2)")
             return tree.Constant(name.text, made, name.line)
+        if self.now.text in ("true", "false") and self.now.kind == "name":      # constant varied = false
+            return tree.Constant(name.text, self.atom(), name.line)
         sign = "-" if self.accept("-") else ""
         if self.now.kind not in ("int", "float"):
-            raise CompileError(self.now.line, "a constant must be a plain number, or a vec3 or vec4 of plain numbers")
+            raise CompileError(self.now.line, "a constant must be a plain number, true or false, or a vec3 or vec4 of plain numbers")
         number = self.atom()
         number.text = sign + number.text
         return tree.Constant(name.text, number, name.line)

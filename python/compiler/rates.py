@@ -82,7 +82,7 @@ def one_file(tokens, memories, layouts, same, files, file):
         if token.kind == "keyword" and token.text == "def":
             given = groups_given(tokens, at)
         if is_mark(token):
-            raise CompileError(token.line, "a ' says how fast something changes, and that only means something in an each with a time: each cars as it for 0.01 { place' = speed }")
+            raise CompileError(token.line, "a change in time, d place / dt or place', is only in an each with a time: each cars as it for 0.01 { d place / dt = speed }. For the slope of a function write d f(x) / d x")
         if token.text == "each" and token.kind == "name" and begins_line(tokens, at) and is_name(tokens[at + 1]):
             opens, time = header(tokens, at)
             if time:
@@ -121,7 +121,7 @@ def header(tokens, at):
             time = at
         at += 1
     if time and tokens[at].text != "{":
-        raise CompileError(tokens[time].line, "after the time comes what happens: each cars as it for 0.01 { place' = speed }")
+        raise CompileError(tokens[time].line, "after the time comes what happens: each cars as it for 0.01 { d place / dt = speed }")
     return at, time
 
 

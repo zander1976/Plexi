@@ -1,0 +1,182 @@
+// Networks that are not built from the maths people like, but from what a computer does by itself: bits, and, or, xor.
+//
+//     sh examples/five/get.sh              brings the digits (MNIST)
+//     ./plexi run examples/gatenet         learns all, and says how they did
+//     ./plexi run examples/gatenet short   a few steps of each, for the tests
+//     ./plexi run examples/gatenet gates   only one of them: gates, tsetlin or floats (and short too, if you like)
+//     ./plexi run examples/gatenet take    only the gates that were kept in digits_net.*, asked again
+//
+//   digits    the digits, and the same as bits
+//   packages/gates   a network of gates: learns as a soft mix of all 16 (slopes by the compiler, Adam), then snapped and run as bits, 32 pictures in one int
+//   tsetlin   a Tsetlin machine: clauses of bits, learned by counters, no slopes
+//   floats    what they are compared with: 784 dots, 128 cells, 10 answers, in floats
+//
+// See README.md.
+
+use page
+use maths
+use gates
+
+memory {
+    given  = room for 100 byte
+    line   = room for 400 byte
+    kept   = 100000 int                     // the votes of the bits, to hold against the floats of 0 and 1
+}
+
+def told() {
+    page.piece(line, 0, count(line))
+    page.next()
+    page.show()
+    clear line
+}
+
+def has_word(text w) -> bool {
+    found = false
+    count k below count(given) - count(w) + 1 { when part(given, k, count(w)) == w { found = true } }
+    return found
+}
+
+// Pictures a second, from the microseconds for all 10,000
+def a_second(int micro) -> float { return as_float(digits.asked) * 1000000 / as_float(micro) }
+
+def start() {
+    load given from arguments otherwise { stop "too many words" }
+    is_short = has_word("short")
+    all = not has_word("gates") and not has_word("tsetlin") and not has_word("floats")
+    digits.open()
+    when has_word("take") {                 // only the kept net of gates: how many it knows, and how quick
+        gates.take("digits_net")
+        gates.ask(digits.test_sense, 0, digits.asked)
+        began = page.microseconds()
+        count k below 10 { gates.wires() }
+        only = (page.microseconds() - began) / 10
+        began = page.microseconds()
+        count k below 10 { gates.count_groups() }
+        counting = (page.microseconds() - began) / 10
+        known = gates.right(digits.test_kind, 0)
+        add "gates, taken from digits_net: ${known} right, the gates ${only} us, counting the votes ${counting}" to line
+        told()
+        all = false
+    }
+    when all or has_word("gates") { gate_net(is_short) }
+    when all or has_word("tsetlin") { tsetlin_machine(is_short) }
+    when all or has_word("floats") { float_net(is_short) }
+}
+
+def float_net(bool is_short) {
+    rounds = 10
+    floats.begin()
+    all_steps = rounds * digits.learned / floats.batch
+    when is_short { all_steps = 40 }
+    began = page.milliseconds()
+    count s below all_steps {
+        floats.learn(s, 0.001 * (1 - 0.9 * as_float(s) / as_float(all_steps)))
+        when rest(s + 1, 600) == 0 {
+            add "floats, round ${(s + 1) / 600}: surprise ${floats.mistake, 4}" to line
+            told()
+        }
+    }
+    took = page.milliseconds() - began
+    floats.go()
+    began = page.microseconds()
+    times = 10
+    when is_short { times = 1 }
+    count k below times { floats.go() }
+    micro = (page.microseconds() - began) / times
+    add "floats: ${floats.right()} right, learned in ${as_float(took) / 1000, 1} s, ${micro} us for 10,000, ${a_second(micro), 0} pictures a second" to line
+    told()
+}
+
+def gate_net(bool is_short) {
+    rounds = 15
+    when has_word("one") { rounds = 2 }
+    gates.make(digits.senses, 4, 8000, 10, 5)
+    all_steps = rounds * digits.learned / gates.batch
+    when is_short { all_steps = 40 }
+    began = page.milliseconds()
+    count s below all_steps {
+        late = as_float(s) / as_float(all_steps) * 2 - 1           // in the second half the gates are made to choose, slowly
+        when late > 0 { gates.sharpen(1 + 7 * late) }
+        gates.learn(digits.sense, digits.learn_kind, digits.learned, s, 0.05 * (1 - 0.9 * as_float(s) / as_float(all_steps)))
+        when rest(s + 1, 600) == 0 {
+            add "gates, round ${(s + 1) / 600}: surprise ${gates.mistake, 4}" to line
+            told()
+        }
+    }
+    took = page.milliseconds() - began
+    gates.ask_soft(digits.test_sense, digits.test_kind, 0, digits.asked)
+    add "gates, soft: ${gates.known} right of 10,000 after ${all_steps} steps, ${as_float(took) / 1000, 1} s" to line
+    told()
+    gates.snap()
+    gates.ask(digits.test_sense, 0, digits.asked)
+    began = page.microseconds()
+    times = 10
+    when is_short { times = 1 }
+    count k below times { gates.ask(digits.test_sense, 0, digits.asked) }
+    micro = (page.microseconds() - began) / times
+    bits_right = gates.right(digits.test_kind, 0)
+    count i below digits.asked * 10 { kept.i = gates.group_on.i }
+    began = page.microseconds()
+    count k below times { gates.wires() }
+    only = (page.microseconds() - began) / times
+    began = page.microseconds()
+    count k below times { gates.count_groups() }
+    counting = (page.microseconds() - began) / times
+    add "gates, snapped, bits: ${bits_right} right, ${micro} us for 10,000 with making the bits, the gates ${only}, counting the votes ${counting}: ${a_second(only + counting), 0} pictures a second" to line
+    told()
+    float_right = 0
+    differ = 0
+    count b below digits.asked / gates.batch {
+        gates.ask_as_floats(digits.test_sense, digits.test_kind, b * gates.batch, gates.batch)
+        count i below gates.batch * 10 { when gates.group_on.i != kept.(b * gates.batch * 10 + i) { differ = differ + 1 } }
+        float_right = float_right + gates.right(digits.test_kind, b * gates.batch)
+    }
+    add "gates, snapped, floats of 0 and 1: ${float_right} right, and ${differ} of 100,000 votes not as the bits" to line
+    told()
+    gates.tally()
+    count k below 16 {
+        gates.name_of(k)
+        add "    ${gates.chosen.k} " to line
+        page.piece(line, 0, count(line))
+        page.piece(gates.named, 0, count(gates.named))
+        page.next()
+        clear line
+    }
+    sum = 0
+    count g below gates.layers * gates.wide { sum = rest(sum * 31 + gates.truth.g + 1, 1000000007) }
+    add "gates, all chosen in one number: ${sum}, ${gates.bytes()} bytes, ${gates.bytes_without_wires()} without the wires" to line
+    told()
+    gates.keep("digits_net")
+}
+
+def tsetlin_machine(bool is_short) {
+    rounds = 10
+    many_here = digits.learned
+    when is_short {
+        rounds = 1
+        many_here = 300
+    }
+    tsetlin.begin()
+    began = page.milliseconds()
+    count r below rounds {
+        tsetlin.learn_round(r, many_here)
+        tsetlin.finish()
+        tsetlin.go()
+        add "tsetlin, round ${r + 1}: ${tsetlin.right()} right, ${as_float(page.milliseconds() - began) / 1000, 1} s" to line
+        told()
+    }
+    tsetlin.finish()
+    tsetlin.go()
+    began = page.microseconds()
+    times = 10
+    when is_short { times = 1 }
+    count k below times { tsetlin.go() }
+    micro = (page.microseconds() - began) / times
+    add "tsetlin, bits: ${tsetlin.right()} right, ${micro} us for 10,000, ${a_second(micro), 0} pictures a second, ${count(tsetlin.inside)} literals in" to line
+    told()
+    tsetlin.go_slowly()
+    differ = 0
+    count i below count(tsetlin.slow) { when tsetlin.slow.i != tsetlin.out.i { differ = differ + 1 } }
+    add "tsetlin, bits and counters differ in ${differ} of 2,000 votes" to line
+    told()
+}

@@ -1,0 +1,1247 @@
+// State space, as a control engineer writes it: x' = A x + B u and y = C x + D u. MATLAB's ss, c2d, step, lsim, eig, ctrb, obsv, place, lqr, dlqr, kalman and lqg.
+//
+// x is the state: the few numbers that say all there is to know now (where the cart is, how fast, how far the pole leans, how fast that goes).
+// u is what you do (the push), y is what you see (the sensors). A says how the state changes by itself, B how a push changes it, C what the
+// sensors see of it, and D what a push does to the sensors straight away (most of the time nothing).
+//
+//     state.begin(2, 1, 1)             2 states, 1 input, 1 output. Everything is 0 and it is continuous
+//     state.put_a(0, 1, 1.0)           A.0.1 = 1: the place changes with the speed       (the double integrator)
+//     state.put_b(1, 0, 1.0)           the push changes the speed
+//     state.put_c(0, 0, 1.0)           the sensor sees the place
+//
+//     state.from_transfer(tops, lows)  or from a transfer function, highest power first (tf2ss). state.to_transfer(0, 0) and back (ss2tf), into
+//                                      state.over and state.under. system.take(state.over, state.under) gives it to packages/system
+//     state.to_discrete(0.01)          c2d with a zero-order hold: the push is held for 0.01 s. e^(A T) by the matrix exponential. state.dt is 0.01 then
+//
+//     state.step(0, 5)                 push input 0 with 1, from rest, and look for 5 seconds: state.times, state.seen.k.i (output i at time k), state.path.k.i
+//                                      (state i), and state.answers_of(1) puts output 1 into state.answers, floats for packages/chart
+//     state.simulate(pushes, 0.01)     lsim: from state.x, with pushes held for 0.01 s each, one line of `inputs` numbers for each step
+//     state.rates                      how fast x changes, for packages/ode: ode.rk45(state.rates, 5, 0.000000001), with the push in state.u
+//
+//     state.find_poles()               eig(A) into state.poles (x forward, y to the side), and state.is_stable
+//     state.controllability()          ctrb into state.ctrb, its rank into state.rank, and state.is_controllable
+//     state.observability()            obsv into state.obsv, state.rank, state.is_observable
+//
+//     state.wanted_poles()             none yet. Then state.wanted_pole(-2, 1) is -2 + 1i and -2 - 1i, state.wanted_pole(-5, 0) is -5
+//     state.place()                    K into state.gain, so that the poles of A - B K are the wanted ones. u = -K x (Ackermann, and one more step for more inputs)
+//     state.place_observer()           L into state.observer, so that the poles of A - L C are the wanted ones
+//     state.put_q(i, i, 10.0) ...      the weights: Q for the state, R for the push (put_r)
+//     state.lqr()                      K that makes the sum of x'Q x + u'R u over all time the least. state.riccati is P. Discrete if state.dt is not 0 (dlqr)
+//     state.put_qn(i, j, v) ...        how much noise: qn on how the state moves, rn on the sensors (put_rn)
+//     state.kalman()                   the steady Kalman gain: state.observer is L, and discrete also state.current is M, the gain after a look
+//     state.poles_with_gain()          eig(A - B K), state.poles_with_observer() eig(A - L C), state.poles_with_both() the 2n poles of LQG
+//
+//     Running it, discrete, each tick: state.measured(i, y) for each sensor, state.correct() (x̂ = x̂⁻ + M (y - C x̂⁻ - D u)), state.control() (u = -K x̂),
+//     state.predict() (x̂⁻ = A x̂ + B u). state.estimate is x̂. Or state.observe(): x̂ = A x̂ + B u + L (y - C x̂ - D u), one step, for an observer by place.
+//
+// Up to 12 states, 4 inputs and 4 outputs. Everything in doubles. The tables have places by dots: state.a.i.j is line i, column j.
+//
+// How:
+// - c2d: [A B; 0 0] T, halved until it is small, e to that by its sum (Taylor, 18 terms), and squared back. The top is e^(A T), the right ∫ e^(A s) ds B.
+//   So a step from the discrete model is exact for a push that is held, and step() and simulate() use that: no small steps.
+// - eig: balance the lines and columns, make all under the line under the slope 0 (Hessenberg), and then QR with two shifts at a time until all falls
+//   apart in blocks of one and two (Francis, 1961, as EISPACK's hqr). A block of two is a pair of poles with a side.
+// - ss2tf: Faddeev and LeVerrier: (sI - A)^-1 = (N0 s^(n-1) + N1 s^(n-2) + ...) / det(sI - A), each N from the one before and a trace.
+// - place: Ackermann, K = [0 .. 0 1] ctrb^-1 φ(A), with φ the polynomial of the wanted poles. With more inputs: first a small fixed K0 so that A - B K0 has
+//   no two chains with the same pole, then Ackermann on (A - B K0, B v) for one mix v of the inputs (Chen, Linear System Theory, 8.3). Its K is one of many.
+// - lqr, continuous: the Riccati equation A'P + P A - P B R^-1 B'P + Q = 0. The Hamiltonian [A -G; -Q -A'] has n poles left and n right, and
+//   its sign (Z = (Z + Z^-1) / 2, scaled by its determinant, Roberts 1971 and Byers 1987) shows which: P is the least squares answer of
+//   [W12; W22 + I] P = -[W11 + I; W21]. 3 to 8 rounds, and no eigenvectors and no Schur form.
+// - lqr, discrete: P = A'P A - A'P B (R + B'P B)^-1 B'P A + Q by doubling (Chu, Fan and Lin 2005): each round goes twice as far in time as the one
+//   before, so 60 rounds are 2^60 steps, and it is done after 9 to 12.
+// - kalman: the same solver (sign_way or doubling) for (A', C'), with qn for Q and rn for R: the Kalman filter and LQR are each other's mirror (duality),
+//   and lqr of the mirror gives the same P to the last bit (./plexi test state).
+// - P is more than a step on the way to K: V(x) = x'P x is an energy of the loop that only goes down, as long as x is not 0. With u = -K x,
+//   V' = -x'(Q + K'R K) x (discrete: V+ - V = -x'(Q + K'R K) x). That is Lyapunov's proof that the loop is stable, and it comes for free.
+
+use linear
+use maths
+
+constant most = 12                          // states
+constant most_in = 4                        // inputs
+constant most_out = 4                       // outputs
+constant points = 1000                      // that step() writes down
+constant longest = 4000                     // steps of simulate()
+
+layout state_pole {
+    double x                                // forward: how fast it grows (below 0: it dies away)
+    double y                                // to the side: how fast it swings, in rad/s
+}
+
+memory {
+    n        = int
+    inputs   = int
+    outputs  = int
+    dt       = double                       // 0: continuous. Else the seconds of one step
+    a        = 12 by 12 double
+    b        = 12 by 4 double
+    c        = 4 by 12 double
+    d        = 4 by 4 double
+
+    q        = 12 by 12 double              // what lqr() weighs
+    r        = 4 by 4 double
+    qn       = 12 by 12 double              // what kalman() expects: noise on the state, and on the sensors
+    rn       = 4 by 4 double
+    gain     = 4 by 12 double               // K: u = -K x
+    observer = 12 by 4 double               // L
+    current  = 12 by 4 double               // M, of a discrete kalman(): the gain after a look
+    riccati  = 12 by 12 double              // P of the last lqr() or kalman()
+    rounds   = int                          // that it took
+
+    wanted   = room for 12 state_pole
+    poles    = room for 24 state_pole
+    is_stable = bool
+    ctrb     = 12 by 48 double
+    obsv     = 48 by 12 double
+    rank     = int
+    is_controllable = bool
+    is_observable = bool
+    is_placed = bool
+
+    over     = room for 13 double           // of to_transfer(), highest power first
+    under    = room for 13 double
+
+    x        = 12 double                    // the state now
+    u        = 4 double                     // the push now
+    y        = 4 double                     // what the sensors say now
+    estimate = 12 double                    // x̂
+    predicted = 12 double                   // x̂⁻, before the next look
+    times    = room for 4001 float
+    answers  = room for 4001 float
+    seen     = 4001 by 4 double             // y at each time
+    path     = 4001 by 12 double            // x at each time
+    taken    = int                          // steps of the last step() or simulate()
+
+    ad       = 12 by 12 double              // the exact step of the last simulation
+    bd       = 12 by 4 double
+    h        = 24 by 24 double              // for eig
+    re       = 24 double
+    im       = 24 double
+    z        = 24 by 24 double              // for c2d and the Riccati equations
+    zn       = 24 by 24 double
+    t1       = 24 by 24 double
+    t2       = 24 by 24 double
+    t3       = 24 by 24 double
+    t4       = 24 by 24 double
+    t5       = 24 by 24 double
+    ra       = 12 by 12 double              // the Riccati equation that is solved: A, G and Q
+    rg       = 12 by 12 double
+    rq       = 12 by 12 double
+    small    = 4 by 4 double
+    packed   = 2304 double                  // a table without gaps, for packages/linear
+    column   = 48 double
+    column2  = 48 double
+    poly     = 13 double
+    pa       = 12 by 12 double              // what place works on
+    pb       = 12 by 4 double
+    pv       = 12 double
+    pk       = 12 double
+    pg       = 4 by 12 double
+    pm       = int
+    mix      = 4 double                     // of the inputs, for place
+}
+
+def zero() -> double { return as_double(0) }
+def one() -> double { return as_double(1) }
+
+def size_of(double v) -> double {
+    out = v
+    when v < 0 { out = -v }
+    return out
+}
+def sign_of(double v) -> double {           // 1 for 0 too
+    out = as_double(1)
+    when v < 0 { out = as_double(-1) }
+    return out
+}
+
+// Line r of x times column k of y, over `inner`, for tables that are xw and yw wide
+def dot(many double p, int pw, many double s, int sw, int row, int col, int inner) -> double {
+    total = as_double(0)
+    count j below inner { total = total + p.(row * pw + j) * s.(j * sw + col) }
+    return total
+}
+// The same with the first one turned around: column `row` of p
+def turned_dot(many double p, int pw, many double s, int sw, int row, int col, int inner) -> double {
+    total = as_double(0)
+    count j below inner { total = total + p.(j * pw + row) * s.(j * sw + col) }
+    return total
+}
+// And with the second one turned around: line `col` of s
+def dot_turned(many double p, int pw, many double s, int sw, int row, int col, int inner) -> double {
+    total = as_double(0)
+    count j below inner { total = total + p.(row * pw + j) * s.(col * sw + j) }
+    return total
+}
+
+// ---- The model
+
+def begin(int states, int ins, int outs) {
+    when states < 1 or states > most or ins < 1 or ins > most_in or outs < 1 or outs > most_out { stop "state.begin takes 1 to 12 states, 1 to 4 inputs and 1 to 4 outputs" }
+    n = states
+    inputs = ins
+    outputs = outs
+    dt = zero()
+    each a as v { v = zero() }
+    each b as v { v = zero() }
+    each c as v { v = zero() }
+    each d as v { v = zero() }
+    each q as v { v = zero() }
+    each r as v { v = zero() }
+    each qn as v { v = zero() }
+    each rn as v { v = zero() }
+    each gain as v { v = zero() }
+    each observer as v { v = zero() }
+    each current as v { v = zero() }
+    each riccati as v { v = zero() }
+    clear wanted
+    clear poles
+    at_rest()
+}
+
+// ss(A, B, C, D, Ts): a model that is discrete from the start, one step every `seconds`
+def begin_discrete(int states, int ins, int outs, double seconds) {
+    when seconds <= 0 { stop "state.begin_discrete needs a step of more than 0 seconds" }
+    begin(states, ins, outs)
+    dt = seconds
+}
+
+// Nothing moves, nobody pushes, and the guess is 0 too
+def at_rest() {
+    each x as v { v = zero() }
+    each u as v { v = zero() }
+    each y as v { v = zero() }
+    each estimate as v { v = zero() }
+    each predicted as v { v = zero() }
+}
+
+def put_a(int i, int j, double v) {
+    when i >= n or j >= n { stop "state.put_a: A is n by n" }
+    a.i.j = v
+}
+def put_b(int i, int j, double v) {
+    when i >= n or j >= inputs { stop "state.put_b: B is n by inputs" }
+    b.i.j = v
+}
+def put_c(int i, int j, double v) {
+    when i >= outputs or j >= n { stop "state.put_c: C is outputs by n" }
+    c.i.j = v
+}
+def put_d(int i, int j, double v) {
+    when i >= outputs or j >= inputs { stop "state.put_d: D is outputs by inputs" }
+    d.i.j = v
+}
+def put_q(int i, int j, double v) {
+    when i >= n or j >= n { stop "state.put_q: Q is n by n" }
+    q.i.j = v
+}
+def put_r(int i, int j, double v) {
+    when i >= inputs or j >= inputs { stop "state.put_r: R is inputs by inputs" }
+    r.i.j = v
+}
+def put_qn(int i, int j, double v) {
+    when i >= n or j >= n { stop "state.put_qn: qn is n by n" }
+    qn.i.j = v
+}
+def put_rn(int i, int j, double v) {
+    when i >= outputs or j >= outputs { stop "state.put_rn: rn is outputs by outputs" }
+    rn.i.j = v
+}
+def put_x(int i, double v) { x.i = v }
+def put_u(int j, double v) { u.j = v }
+def measured(int i, double v) { y.i = v }
+def put_estimate(int i, double v) {
+    estimate.i = v
+    predicted.i = v
+}
+def put_gain(int j, int i, double v) { gain.j.i = v }
+
+// From a transfer function: top / low, the highest power of s first, as packages/system has it. MATLAB's tf2ss, in the same form:
+// A has -low.1 / low.0, -low.2 / low.0 ... on its first line and 1 under the slope, B is 1 on top, and D is what goes through at once
+def from_transfer(many float top, many float low) {
+    m = count(low) - 1
+    when m < 1 or m > most or count(top) < 1 or count(top) > count(low) or low.0 == 0 { stop "state.from_transfer: low needs 2 to 13 numbers, the first not 0, and top not more than low" }
+    begin(m, 1, 1)
+    first = as_double(low.0)
+    lead = count(low) - count(top)
+    b0 = zero()
+    when lead == 0 { b0 = as_double(top.0) / first }
+    count k below m {
+        ak = as_double(low.(k + 1)) / first
+        a.0.k = 0 - ak
+        when k > 0 { a.k.(k - 1) = one() }
+        bk = zero()
+        t = k + 1 - lead
+        when t >= 0 { bk = as_double(top.t) / first }
+        c.0.k = bk - ak * b0
+    }
+    b.0.0 = one()
+    d.0.0 = b0
+}
+
+// From input `input` to output `output`: over / under, the highest power first, with under.0 = 1. Zeros in front of over are left out
+def to_transfer(int input, int output) {
+    when input >= inputs or output >= outputs { stop "state.to_transfer: there is no such input or output" }
+    clear over
+    clear under
+    each t1 as v at i, j {
+        v = zero()
+        when i == j and i < n { v = one() }
+    }
+    add one() to under
+    column.0 = d.output.input
+    count k from 1 to n {
+        each t2 as v at i, j where i < n and j < n { v = dot(a, 12, t1, 24, i, j, n) }
+        trace = zero()
+        count i below n { trace = trace + t2.i.i }
+        ck = 0 - trace / as_double(k)
+        add ck to under
+        through = zero()
+        count i below n { count l below n { through = through + c.output.i * t1.i.l * b.l.input } }
+        column.k = through + d.output.input * ck
+        each t1 as v at i, j where i < n and j < n {
+            v = t2.i.j
+            when i == j { v = v + ck }
+        }
+    }
+    big = zero()
+    count k below n + 1 { when size_of(column.k) > big { big = size_of(column.k) } }
+    first = 0
+    repeat until first >= n or size_of(column.first) > big * 0.000000000001 { first = first + 1 }
+    count k from first to n { add column.k to over }
+}
+
+// ---- Continuous to discrete
+
+// ad = e^(A h) and bd = ∫ e^(A s) ds B, from 0 to h: what one step of h does, when the push is held
+def exact_steps(double gap) {
+    s = n + inputs
+    each z as v at i, k {
+        v = zero()
+        when i < n and k < n { v = a.i.k * gap }
+        when i < n and k >= n and k < s { v = b.i.(k - n) * gap }
+    }
+    norm = zero()
+    count k below s {
+        total = zero()
+        count i below s { total = total + size_of(z.i.k) }
+        when total > norm { norm = total }
+    }
+    halvings = 0
+    scale = one()
+    repeat until norm <= 0.5 or halvings >= 60 {
+        norm = norm * 0.5
+        scale = scale * 0.5
+        halvings = halvings + 1
+    }
+    each z as v { v = v * scale }
+    each zn as v at i, k {
+        v = zero()
+        when i == k and i < s { v = one() }
+    }
+    each t1 as v at i, k { v = zn.i.k }
+    count k from 1 to 18 {
+        each t2 as v at i, j where i < s and j < s { v = dot(t1, 24, z, 24, i, j, s) / as_double(k) }
+        each t1 as v at i, j where i < s and j < s { v = t2.i.j }
+        each zn as v at i, j where i < s and j < s { v = v + t2.i.j }
+    }
+    count k below halvings {
+        each t2 as v at i, j where i < s and j < s { v = dot(zn, 24, zn, 24, i, j, s) }
+        each zn as v at i, j where i < s and j < s { v = t2.i.j }
+    }
+    each ad as v at i, j { v = zn.i.j }
+    each bd as v at i, j { v = zn.i.(n + j) }
+}
+
+// c2d(sys, T, 'zoh'): the model becomes the one that is looked at every T seconds, with the push held in between
+def to_discrete(double seconds) {
+    when dt > 0 { stop "state.to_discrete: it is discrete already" }
+    when seconds <= 0 { stop "state.to_discrete needs a step of more than 0 seconds" }
+    exact_steps(seconds)
+    each a as v at i, j { v = ad.i.j }
+    each b as v at i, j { v = bd.i.j }
+    dt = seconds
+}
+
+// ---- Simulation
+
+// y and x of now into seen and path at k
+def note(int k, double gap) {
+    add as_float(as_double(k) * gap) to times
+    count i below outputs {
+        total = zero()
+        count l below n { total = total + c.i.l * x.l }
+        count j below inputs { total = total + d.i.j * u.j }
+        seen.k.i = total
+        y.i = total
+    }
+    count i below n { path.k.i = x.i }
+}
+
+// x = ad x + bd u
+def one_step() {
+    each column as v at i where i < n {
+        total = zero()
+        count l below n { total = total + ad.i.l * x.l }
+        count j below inputs { total = total + bd.i.j * u.j }
+        v = total
+    }
+    each x as v at i where i < n { v = column.i }
+}
+
+def steps_for(double gap) {
+    choose {
+        when dt > 0 {
+            each ad as v at i, j { v = a.i.j }
+            each bd as v at i, j { v = b.i.j }
+        }
+        otherwise { exact_steps(gap) }
+    }
+}
+
+// step(sys): from rest, input `input` is 1 from time 0 on. Look for so many seconds
+def step(int input, double seconds) {
+    when input >= inputs { stop "state.step: there is no such input" }
+    each x as v { v = zero() }
+    each u as v at j {
+        v = zero()
+        when j == input { v = one() }
+    }
+    ticks = points
+    gap = seconds / as_double(points)
+    when dt > 0 {
+        gap = dt
+        ticks = as_int(seconds / dt + 0.5)
+        when ticks > longest { ticks = longest }
+    }
+    steps_for(gap)
+    clear times
+    count k from 0 to ticks {
+        note(k, gap)
+        when k < ticks { one_step() }
+    }
+    taken = ticks
+    answers_of(0)
+}
+
+// lsim: from x as it is now, each step with the pushes of its line, held for `gap` seconds (or dt, if it is discrete)
+def simulate(many double pushes, double gap) {
+    ticks = count(pushes) / inputs
+    when ticks > longest { stop "state.simulate takes up to 4000 steps" }
+    when dt > 0 { gap = dt }
+    steps_for(gap)
+    clear times
+    count k from 0 to ticks {
+        when k < ticks { each u as v at j where j < inputs { v = pushes.(k * inputs + j) } }
+        note(k, gap)
+        when k < ticks { one_step() }
+    }
+    taken = ticks
+    answers_of(0)
+}
+
+// Output k of the last step() or simulate(), as floats for a chart
+def answers_of(int k) {
+    clear answers
+    count t from 0 to taken { add as_float(seen.t.k) to answers }
+}
+// State i of it
+def answers_of_state(int i) {
+    clear answers
+    count t from 0 to taken { add as_float(path.t.i) to answers }
+}
+
+// How fast x changes, with the push in u. For packages/ode: ode.rk4(state.rates, 0.01, 100)
+def rates(many double now, double t, int i) -> double {
+    total = as_double(0)
+    count k below n { total = total + a.i.k * now.k }
+    count j below inputs { total = total + b.i.j * u.j }
+    return total
+}
+
+// ---- Poles
+
+// eig(A)
+def find_poles() {
+    each h as v at i, j {
+        v = zero()
+        when i < n and j < n { v = a.i.j }
+    }
+    eigen_of(n)
+}
+
+// eig(A - B K): what the loop with the gain does
+def poles_with_gain() {
+    each h as v at i, j {
+        v = zero()
+        when i < n and j < n {
+            total = a.i.j
+            count k below inputs { total = total - b.i.k * gain.k.j }
+            v = total
+        }
+    }
+    eigen_of(n)
+}
+
+// eig(A - L C): how fast the guess of the observer finds the state
+def poles_with_observer() {
+    each h as v at i, j {
+        v = zero()
+        when i < n and j < n {
+            total = a.i.j
+            count k below outputs { total = total - observer.i.k * c.k.j }
+            v = total
+        }
+    }
+    eigen_of(n)
+}
+
+// The plant and the observer together, with u = -K x̂: [A, -B K; L C, A - B K - L C]. Its 2n poles are those of A - B K and of A - L C (separation)
+def poles_with_both() {
+    each h as v at i, j {
+        v = zero()
+        when i < n and j < n { v = a.i.j }
+        when i < n and j >= n and j < 2 * n { v = 0 - bk(i, j - n) }
+        when i >= n and i < 2 * n and j < n { v = lc(i - n, j) }
+        when i >= n and i < 2 * n and j >= n and j < 2 * n { v = a.(i - n).(j - n) - bk(i - n, j - n) - lc(i - n, j - n) }
+    }
+    eigen_of(2 * n)
+}
+def bk(int i, int j) -> double {
+    total = as_double(0)
+    count k below inputs { total = total + b.i.k * gain.k.j }
+    return total
+}
+def lc(int i, int j) -> double {
+    total = as_double(0)
+    count k below outputs { total = total + observer.i.k * c.k.j }
+    return total
+}
+
+// The eigenvalues of the m by m table in h, into poles
+def eigen_of(int m) {
+    balance(m)
+    hessenberg(m)
+    francis(m)
+    clear poles
+    count i below m { add state_pole(re.i, im.i) to poles }
+    count i below m {                                           // from small to big, and with the same x, the one with less side first
+        best = i
+        count k from i + 1 to m - 1 {
+            p = poles.k
+            o = poles.best
+            when p.x < o.x or (p.x == o.x and p.y < o.y) { best = k }
+        }
+        when best != i {
+            keeps = poles.i
+            poles.i = poles.best
+            poles.best = keeps
+        }
+    }
+    is_stable = true
+    in order poles as p {
+        choose {
+            when dt > 0 { when p.x * p.x + p.y * p.y >= 1 { is_stable = false } }
+            otherwise { when p.x >= 0 { is_stable = false } }
+        }
+    }
+}
+
+// Lines and columns scaled by powers of 2, so that each line is about as big as its column. The poles stay, and they are found with fewer lost digits
+def balance(int m) {
+    is_done = false
+    tries = 0
+    repeat until is_done or tries >= 100 {
+        is_done = true
+        tries = tries + 1
+        count i below m {
+            cs = zero()
+            rs = zero()
+            count j below m {
+                when j != i {
+                    cs = cs + size_of(h.j.i)
+                    rs = rs + size_of(h.i.j)
+                }
+            }
+            when cs != 0 and rs != 0 {
+                g = rs * 0.5
+                f = one()
+                s = cs + rs
+                repeat until cs >= g {
+                    f = f * 2.0
+                    cs = cs * 4.0
+                }
+                g = rs * 2.0
+                repeat until cs <= g {
+                    f = f * 0.5
+                    cs = cs * 0.25
+                }
+                when (cs + rs) / f < 0.95 * s {
+                    is_done = false
+                    count j below m { h.i.j = h.i.j / f }
+                    count j below m { h.j.i = h.j.i * f }
+                }
+            }
+        }
+    }
+}
+
+// Zeros under the line under the slope, with the same poles: take a line away from those under it, the biggest first (EISPACK's elmhes)
+def hessenberg(int m) {
+    count k from 1 to m - 2 {
+        big = zero()
+        best = k
+        count j from k to m - 1 {
+            when size_of(h.j.(k - 1)) > size_of(big) {
+                big = h.j.(k - 1)
+                best = j
+            }
+        }
+        when best != k {
+            count j from k - 1 to m - 1 {
+                keeps = h.best.j
+                h.best.j = h.k.j
+                h.k.j = keeps
+            }
+            count j below m {
+                keeps = h.j.best
+                h.j.best = h.j.k
+                h.j.k = keeps
+            }
+        }
+        when big != 0 {
+            count i from k + 1 to m - 1 {
+                often = h.i.(k - 1)
+                when often != 0 {
+                    often = often / big
+                    h.i.(k - 1) = often
+                    count j from k to m - 1 { h.i.j = h.i.j - often * h.k.j }
+                    count j below m { h.j.k = h.j.k + often * h.j.i }
+                }
+            }
+        }
+    }
+    count i below m { count j below m { when j + 1 < i { h.i.j = zero() } } }
+}
+
+// QR with two shifts, from the bottom up: a pole falls off where the number under the slope is lost in its neighbours (EISPACK's hqr)
+def francis(int m) {
+    norm = zero()
+    count i below m { count j below m { when j + 1 >= i { norm = norm + size_of(h.i.j) } } }
+    bottom = m - 1
+    shifted = zero()
+    repeat until bottom < 0 {
+        its = 0
+        is_off = false
+        repeat until is_off {
+            low = bottom
+            is_small = false
+            repeat until is_small or low < 1 {
+                s = size_of(h.(low - 1).(low - 1)) + size_of(h.low.low)
+                when s == 0 { s = norm }
+                choose {
+                    when size_of(h.low.(low - 1)) + s == s {
+                        h.low.(low - 1) = zero()
+                        is_small = true
+                    }
+                    otherwise { low = low - 1 }
+                }
+            }
+            xx = h.bottom.bottom
+            choose {
+                when low == bottom {
+                    re.bottom = xx + shifted
+                    im.bottom = zero()
+                    bottom = bottom - 1
+                    is_off = true
+                }
+                otherwise {
+                    yy = h.(bottom - 1).(bottom - 1)
+                    ww = h.bottom.(bottom - 1) * h.(bottom - 1).bottom
+                    choose {
+                        when low == bottom - 1 {
+                            pp = (yy - xx) * 0.5
+                            qq = pp * pp + ww
+                            zz = root(size_of(qq))
+                            xx = xx + shifted
+                            choose {
+                                when qq >= 0 {
+                                    zz = pp + sign_of(pp) * zz
+                                    re.(bottom - 1) = xx + zz
+                                    re.bottom = xx + zz
+                                    when zz != 0 { re.bottom = xx - ww / zz }
+                                    im.(bottom - 1) = zero()
+                                    im.bottom = zero()
+                                }
+                                otherwise {
+                                    re.(bottom - 1) = xx + pp
+                                    re.bottom = xx + pp
+                                    im.(bottom - 1) = 0 - zz
+                                    im.bottom = zz
+                                }
+                            }
+                            bottom = bottom - 2
+                            is_off = true
+                        }
+                        otherwise {
+                            when its == 60 { stop "state: the poles do not come apart after 60 rounds" }
+                            when its == 10 or its == 20 or its == 40 {             // a shift out of nowhere, when it turns in circles
+                                shifted = shifted + xx
+                                count i below bottom + 1 { h.i.i = h.i.i - xx }
+                                s = size_of(h.bottom.(bottom - 1)) + size_of(h.(bottom - 1).(bottom - 2))
+                                xx = s * 0.75
+                                yy = xx
+                                ww = 0 - s * s * 0.4375
+                            }
+                            its = its + 1
+                            sweep(low, bottom, xx, yy, ww)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// One double step, from line low to line bottom
+def sweep(int low, int bottom, double xx, double yy, double ww) {
+    mm = bottom - 2
+    pp = zero()
+    qq = zero()
+    rr = zero()
+    zz = zero()
+    s = zero()
+    is_found = false
+    repeat until is_found {
+        zz = h.mm.mm
+        rr = xx - zz
+        s = yy - zz
+        pp = (rr * s - ww) / h.(mm + 1).mm + h.mm.(mm + 1)
+        qq = h.(mm + 1).(mm + 1) - zz - rr - s
+        rr = h.(mm + 2).(mm + 1)
+        s = size_of(pp) + size_of(qq) + size_of(rr)
+        pp = pp / s
+        qq = qq / s
+        rr = rr / s
+        choose {
+            when mm == low { is_found = true }
+            otherwise {
+                left = size_of(h.mm.(mm - 1)) * (size_of(qq) + size_of(rr))
+                right = size_of(pp) * (size_of(h.(mm - 1).(mm - 1)) + size_of(zz) + size_of(h.(mm + 1).(mm + 1)))
+                choose {
+                    when left + right == right { is_found = true }
+                    otherwise { mm = mm - 1 }
+                }
+            }
+        }
+    }
+    count i from mm + 2 to bottom {
+        h.i.(i - 2) = zero()
+        when i != mm + 2 { h.i.(i - 3) = zero() }
+    }
+    count k from mm to bottom - 1 {
+        when k != mm {
+            pp = h.k.(k - 1)
+            qq = h.(k + 1).(k - 1)
+            rr = zero()
+            when k != bottom - 1 { rr = h.(k + 2).(k - 1) }
+            xx = size_of(pp) + size_of(qq) + size_of(rr)
+            when xx != 0 {
+                pp = pp / xx
+                qq = qq / xx
+                rr = rr / xx
+            }
+        }
+        s = sign_of(pp) * root(pp * pp + qq * qq + rr * rr)
+        when s != 0 {
+            choose {
+                when k == mm { when low != mm { h.k.(k - 1) = 0 - h.k.(k - 1) } }
+                otherwise { h.k.(k - 1) = 0 - s * xx }
+            }
+            pp = pp + s
+            xx = pp / s
+            yy = qq / s
+            zz = rr / s
+            qq = qq / pp
+            rr = rr / pp
+            count j from k to bottom {
+                pp = h.k.j + qq * h.(k + 1).j
+                when k != bottom - 1 {
+                    pp = pp + rr * h.(k + 2).j
+                    h.(k + 2).j = h.(k + 2).j - pp * zz
+                }
+                h.(k + 1).j = h.(k + 1).j - pp * yy
+                h.k.j = h.k.j - pp * xx
+            }
+            top = bottom
+            when k + 3 < bottom { top = k + 3 }
+            count i from low to top {
+                pp = xx * h.i.k + yy * h.i.(k + 1)
+                when k != bottom - 1 {
+                    pp = pp + zz * h.i.(k + 2)
+                    h.i.(k + 2) = h.i.(k + 2) - pp * rr
+                }
+                h.i.(k + 1) = h.i.(k + 1) - pp * qq
+                h.i.k = h.i.k - pp
+            }
+        }
+    }
+}
+
+// ---- Controllable and observable
+
+// The rank of the `lines` by n table in packed: how many singular values are more than lost digits (as MATLAB's rank)
+def rank_of(int lines) {
+    linear.svd(packed, lines, n)
+    tol = as_double(lines) * linear.singular.0 * linear.lost()
+    rank = 0
+    count k below n { when linear.singular.k > tol { rank = rank + 1 } }
+}
+
+// ctrb(A, B) = [B, A B, A^2 B, ...]: can pushes bring the state anywhere? Only if it has n columns that point different ways
+def controllability() {
+    wide = n * inputs
+    each ctrb as v { v = zero() }
+    each ctrb as v at i, j where i < n and j < inputs { v = b.i.j }
+    count k from 1 to n - 1 {
+        each ctrb as v at i, j where i < n and j / inputs == k and j < wide {
+            total = zero()
+            count l below n { total = total + a.i.l * ctrb.l.(j - inputs) }
+            v = total
+        }
+    }
+    each packed as v at i where i < wide * n { v = ctrb.(rest(i, n)).(i / n) }
+    rank_of(wide)
+    is_controllable = rank == n
+}
+
+// obsv(A, C) = [C; C A; C A^2; ...]: can the sensors tell every state apart, if you look long enough?
+def observability() {
+    tall = n * outputs
+    each obsv as v { v = zero() }
+    each obsv as v at i, j where i < outputs and j < n { v = c.i.j }
+    count k from 1 to n - 1 {
+        each obsv as v at i, j where i / outputs == k and i < tall and j < n {
+            total = zero()
+            count l below n { total = total + obsv.(i - outputs).l * a.l.j }
+            v = total
+        }
+    }
+    each packed as v at i where i < tall * n { v = obsv.(i / n).(rest(i, n)) }
+    rank_of(tall)
+    is_observable = rank == n
+}
+
+// ---- Pole placement
+
+def wanted_poles() { clear wanted }
+
+// One wanted pole, and with a side the other one of its pair too
+def wanted_pole(double forward, double side) {
+    when side == 0 {
+        when count(wanted) >= most { stop "state.wanted_pole: up to 12" }
+        add state_pole(forward, zero()) to wanted
+    }
+    when side != 0 {
+        when count(wanted) + 2 > most { stop "state.wanted_pole: up to 12" }
+        add state_pole(forward, size_of(side)) to wanted
+        add state_pole(forward, 0 - size_of(side)) to wanted
+    }
+}
+
+// The polynomial that is 0 at the wanted poles: poly.0 s^n + poly.1 s^(n-1) + ..., with poly.0 = 1
+def wanted_polynomial() {
+    when count(wanted) != n { stop "state.place needs as many wanted poles as there are states" }
+    each poly as v at i {
+        v = zero()
+        when i == 0 { v = one() }
+    }
+    made = 0
+    in order wanted as p {
+        when p.y == 0 {
+            count back below made + 1 {
+                k = made + 1 - back
+                poly.k = poly.k - p.x * poly.(k - 1)
+            }
+            made = made + 1
+        }
+        when p.y > 0 {                                          // (s - x)^2 + y^2 = s^2 - 2 x s + x^2 + y^2
+            twice_x = 0 - 2.0 * p.x
+            product = p.x * p.x + p.y * p.y
+            count back below made + 2 {
+                k = made + 2 - back
+                more = twice_x * poly.(k - 1)
+                when k >= 2 { more = more + product * poly.(k - 2) }
+                poly.k = poly.k + more
+            }
+            made = made + 2
+        }
+    }
+}
+
+// Ackermann, for pa and the one column pv: the line pk, with the poles of pa - pv pk' where they are wanted
+def ackermann() {
+    each column as v at i where i < n { v = pv.i }
+    count k below n {
+        count i below n { packed.(k * n + i) = column.i }
+        each column2 as v at i where i < n { v = dot(pa, 12, column, 1, i, 0, n) }
+        each column as v at i where i < n { v = column2.i }
+    }
+    linear.lu(packed, n)
+    is_placed = linear.how_sure > 0.0000000001
+    when is_placed {
+        each column as v at i {
+            v = zero()
+            when i == n - 1 { v = one() }
+        }
+        linear.solve(column)
+        each column as v at i where i < n { v = linear.answer.i }
+        each pk as v at j where j < n { v = poly.n * column.j }
+        count k from 1 to n {
+            each column2 as v at j where j < n { v = turned_dot(column, 1, pa, 12, 0, j, n) }
+            each column as v at j where j < n { v = column2.j }
+            each pk as v at j where j < n { v = v + poly.(n - k) * column.j }
+        }
+    }
+}
+
+// K for pa and pb, with pm inputs, into pg
+def place_in_work() {
+    wanted_polynomial()
+    size_a = zero()
+    size_b = zero()
+    count i below n { count j below n { when size_of(pa.i.j) > size_a { size_a = size_of(pa.i.j) } } }
+    count i below n { count j below pm { when size_of(pb.i.j) > size_b { size_b = size_of(pb.i.j) } } }
+    when size_b == 0 { stop "state.place: B is all 0, so nothing can be moved" }
+    each pa as v { v = zero() }
+    is_placed = false
+    tries = 0
+    repeat until is_placed or tries >= 24 {
+        // the mix of the inputs: first all together, then each by itself, then by luck, with a small K0 by luck too
+        each pg as v at j, i {
+            v = zero()
+            when tries > pm and j < pm and i < n { v = as_double(luck(tries * 31 + j, i) - 0.5) * (one() + size_a) / size_b }
+        }
+        each column as v at j {
+            v = zero()
+            when j < pm {
+                v = one()
+                when tries >= 1 and tries <= pm and j != tries - 1 { v = zero() }
+                when tries > pm { v = as_double(luck(tries * 31 + 17, j) + 0.5) }
+            }
+        }
+        each pv as v at i where i < n { v = dot(pb, 4, column, 1, i, 0, pm) }
+        each mix as v at j where j < pm { v = column.j }
+        from_work()
+        ackermann()
+        tries = tries + 1
+    }
+    when not is_placed { stop "state.place: it is not controllable, so not every pole can be put where it is wanted" }
+    each pg as v at j, i where j < pm and i < n { v = v + mix.j * pk.i }
+}
+
+// pa = A of the problem - pb K0, with the A of the problem kept in t4
+def from_work() {
+    each pa as v at i, j where i < n and j < n { v = t4.i.j - dot(pb, 4, pg, 12, i, j, pm) }
+}
+
+// place(A, B, p)
+def place() {
+    each t4 as v at i, j {
+        v = zero()
+        when i < n and j < n { v = a.i.j }
+    }
+    each pb as v at i, j { v = b.i.j }
+    pm = inputs
+    place_in_work()
+    each gain as v at j, i { v = pg.j.i }
+}
+
+// place(A', C', p)': the observer is the placement of the mirror
+def place_observer() {
+    each t4 as v at i, j {
+        v = zero()
+        when i < n and j < n { v = a.j.i }
+    }
+    each pb as v at i, j {
+        v = zero()
+        when i < n and j < outputs { v = c.j.i }
+    }
+    pm = outputs
+    place_in_work()
+    each observer as v at i, k { v = pg.k.i }
+}
+
+// ---- The Riccati equations
+
+// inv of the m by m table in packed, into small
+def invert_small(int m) {
+    linear.lu(packed, m)
+    when not linear.is_one { stop "state: R (or rn, or R + B'P B) cannot be inverted. It must be a sum of squares, more than 0" }
+    linear.invert()
+    each small as v at i, j {
+        v = zero()
+        when i < m and j < m { v = linear.inverse.(i * m + j) }
+    }
+}
+
+// lqr(sys, Q, R): u = -K x, the least sum of x'Q x + u'R u. Continuous, or dlqr if the model is discrete
+def lqr() {
+    each packed as v at i where i < inputs * inputs { v = r.(i / inputs).(rest(i, inputs)) }
+    invert_small(inputs)
+    each ra as v at i, j { v = a.i.j }
+    each rq as v at i, j { v = q.i.j }
+    each rg as v at i, j where i < n and j < n {
+        total = zero()
+        count k below inputs { count l below inputs { total = total + b.i.k * small.k.l * b.j.l } }
+        v = total
+    }
+    choose {
+        when dt > 0 {
+            doubling()
+            // K = (R + B'P B)^-1 B'P A
+            each packed as v at i where i < inputs * inputs {
+                j = i / inputs
+                k = rest(i, inputs)
+                total = r.j.k
+                count l below n { count m below n { total = total + b.l.j * riccati.l.m * b.m.k } }
+                v = total
+            }
+            invert_small(inputs)
+            each t1 as v at j, i where j < inputs and i < n {            // B'P A
+                total = zero()
+                count l below n { count m below n { total = total + b.l.j * riccati.l.m * a.m.i } }
+                v = total
+            }
+            each gain as v at j, i where j < inputs and i < n {
+                total = zero()
+                count k below inputs { total = total + small.j.k * t1.k.i }
+                v = total
+            }
+        }
+        otherwise {
+            sign_way()
+            each gain as v at j, i where j < inputs and i < n {          // R^-1 B'P
+                total = zero()
+                count k below inputs { count l below n { total = total + small.j.k * b.l.k * riccati.l.i } }
+                v = total
+            }
+        }
+    }
+}
+
+// kalman(sys, qn, rn), with the noise on each state: the steady gain. The Riccati equation of lqr for the mirror (A', C')
+def kalman() {
+    each packed as v at i where i < outputs * outputs { v = rn.(i / outputs).(rest(i, outputs)) }
+    invert_small(outputs)
+    each ra as v at i, j { v = a.j.i }
+    each rq as v at i, j { v = qn.i.j }
+    each rg as v at i, j where i < n and j < n {
+        total = zero()
+        count k below outputs { count l below outputs { total = total + c.k.i * small.k.l * c.l.j } }
+        v = total
+    }
+    choose {
+        when dt > 0 {
+            doubling()
+            // M = P C' (C P C' + rn)^-1, and L = A M
+            each packed as v at i where i < outputs * outputs {
+                j = i / outputs
+                k = rest(i, outputs)
+                total = rn.j.k
+                count l below n { count m below n { total = total + c.j.l * riccati.l.m * c.k.m } }
+                v = total
+            }
+            invert_small(outputs)
+            each t1 as v at i, k where i < n and k < outputs {            // P C'
+                total = zero()
+                count l below n { total = total + riccati.i.l * c.k.l }
+                v = total
+            }
+            each current as v at i, k where i < n and k < outputs {
+                total = zero()
+                count l below outputs { total = total + t1.i.l * small.l.k }
+                v = total
+            }
+            each observer as v at i, k where i < n and k < outputs {
+                total = zero()
+                count l below n { total = total + a.i.l * current.l.k }
+                v = total
+            }
+        }
+        otherwise {
+            sign_way()
+            each observer as v at i, k where i < n and k < outputs {       // P C' rn^-1
+                total = zero()
+                count l below n { count m below outputs { total = total + riccati.i.l * c.m.l * small.m.k } }
+                v = total
+            }
+        }
+    }
+}
+
+// ra'P + P ra - P rg P + rq = 0, by the sign of the Hamiltonian, into riccati
+def sign_way() {
+    m2 = 2 * n
+    each z as v at i, j {
+        v = zero()
+        when i < n and j < n { v = ra.i.j }
+        when i < n and j >= n and j < m2 { v = 0 - rg.i.(j - n) }
+        when i >= n and i < m2 and j < n { v = 0 - rq.(i - n).j }
+        when i >= n and i < m2 and j >= n and j < m2 { v = 0 - ra.(j - n).(i - n) }
+    }
+    rounds = 0
+    is_done = false
+    is_scaled = true
+    before = zero()
+    repeat until is_done or rounds >= 100 {
+        each packed as v at i where i < m2 * m2 { v = z.(i / m2).(rest(i, m2)) }
+        linear.lu(packed, m2)
+        when not linear.is_one { stop "state: the Hamiltonian has a pole on the axis. Is it stabilisable, and does Q see every state that does not die away by itself?" }
+        cc = one()
+        when is_scaled {
+            logs = zero()
+            count i below m2 { logs = logs + maths.log(size_of(linear.work.(i * m2 + i))) }
+            cc = maths.exp(0 - logs / as_double(m2))
+        }
+        linear.invert()
+        each zn as v at i, j where i < m2 and j < m2 { v = (cc * z.i.j + linear.inverse.(i * m2 + j) / cc) * 0.5 }
+        change = zero()
+        whole = zero()
+        count i below m2 {
+            count j below m2 {
+                change = change + size_of(zn.i.j - z.i.j)
+                whole = whole + size_of(zn.i.j)
+            }
+        }
+        each z as v at i, j where i < m2 and j < m2 { v = zn.i.j }
+        rounds = rounds + 1
+        when change < whole * 0.01 { is_scaled = false }
+        is_done = change <= whole * 0.0000000000001 or (not is_scaled and rounds > 3 and change >= before)
+        before = change
+    }
+    each packed as v at i where i < m2 * n {
+        row = i / n
+        col = rest(i, n)
+        v = z.row.(n + col)
+        when row - n == col { v = v + one() }
+    }
+    count col below n {
+        each column as v at i where i < m2 {
+            v = 0 - z.i.col
+            when i == col { v = v - one() }
+        }
+        linear.least(packed, column, m2, n)
+        count i below n { riccati.i.col = linear.answer.i }
+    }
+    symmetric()
+}
+
+def symmetric() {
+    each t1 as v at i, j where i < n and j < n { v = (riccati.i.j + riccati.j.i) * 0.5 }
+    each riccati as v at i, j where i < n and j < n { v = t1.i.j }
+}
+
+// P = ra'P ra - ra'P (I + rg P)^-1 rg P ra + rq, by doubling: t1 is A_k, t2 G_k, t3 H_k, and H_k goes to P
+def doubling() {
+    each t1 as v at i, j {
+        v = zero()
+        when i < n and j < n { v = ra.i.j }
+    }
+    each t2 as v at i, j {
+        v = zero()
+        when i < n and j < n { v = rg.i.j }
+    }
+    each t3 as v at i, j {
+        v = zero()
+        when i < n and j < n { v = rq.i.j }
+    }
+    rounds = 0
+    is_done = false
+    repeat until is_done or rounds >= 100 {
+        each packed as v at i where i < n * n {
+            row = i / n
+            col = rest(i, n)
+            v = dot(t2, 24, t3, 24, row, col, n)
+            when row == col { v = v + one() }
+        }
+        linear.lu(packed, n)
+        when not linear.is_one { stop "state: I + G H cannot be inverted while doubling" }
+        linear.invert()
+        each t4 as v at i, j where i < n and j < n { v = dot(t1, 24, linear.inverse, n, i, j, n) }       // A W^-1
+        each t5 as v at i, j where i < n and j < n { v = dot(t3, 24, linear.inverse, n, i, j, n) }       // H W^-1
+        each z as v at i, j where i < n and j < n { v = dot(t4, 24, t1, 24, i, j, n) }                   // A W^-1 A
+        each zn as v at i, j where i < n and j < n { v = dot(t4, 24, t2, 24, i, j, n) }                  // A W^-1 G
+        each t2 as v at i, j where i < n and j < n { v = v + dot_turned(zn, 24, t1, 24, i, j, n) }       // G + A W^-1 G A'
+        each zn as v at i, j where i < n and j < n { v = dot(t5, 24, t1, 24, i, j, n) }                  // H W^-1 A
+        change = zero()
+        whole = zero()
+        count i below n {
+            count j below n {
+                more = turned_dot(t1, 24, zn, 24, i, j, n)
+                change = change + size_of(more)
+                whole = whole + size_of(t3.i.j + more)
+            }
+        }
+        each t3 as v at i, j where i < n and j < n { v = v + turned_dot(t1, 24, zn, 24, i, j, n) }       // H + A' H W^-1 A
+        each t1 as v at i, j where i < n and j < n { v = z.i.j }
+        rounds = rounds + 1
+        is_done = change <= whole * 0.00000000000001
+    }
+    each riccati as v at i, j { v = t3.i.j }
+    symmetric()
+}
+
+// ---- Running it, one tick at a time (discrete)
+
+// x̂ = x̂⁻ + M (y - C x̂⁻ - D u): what the sensors said now, with the gain of kalman()
+def correct() {
+    each column as v at k where k < outputs {
+        total = y.k
+        count i below n { total = total - c.k.i * predicted.i }
+        count j below inputs { total = total - d.k.j * u.j }
+        v = total
+    }
+    each estimate as v at i where i < n {
+        total = predicted.i
+        count k below outputs { total = total + current.i.k * column.k }
+        v = total
+    }
+}
+
+// u = -K x̂
+def control() {
+    each u as v at j where j < inputs {
+        total = zero()
+        count i below n { total = total - gain.j.i * estimate.i }
+        v = total
+    }
+}
+
+// x̂⁻ = A x̂ + B u: where it will be at the next tick
+def predict() {
+    each predicted as v at i where i < n {
+        total = zero()
+        count l below n { total = total + a.i.l * estimate.l }
+        count j below inputs { total = total + b.i.j * u.j }
+        v = total
+    }
+}
+
+// x̂ = A x̂ + B u + L (y - C x̂ - D u): one tick of an observer of place_observer(), or of the L of kalman()
+def observe() {
+    each column as v at k where k < outputs {
+        total = y.k
+        count i below n { total = total - c.k.i * estimate.i }
+        count j below inputs { total = total - d.k.j * u.j }
+        v = total
+    }
+    each predicted as v at i where i < n {
+        total = zero()
+        count l below n { total = total + a.i.l * estimate.l }
+        count j below inputs { total = total + b.i.j * u.j }
+        count k below outputs { total = total + observer.i.k * column.k }
+        v = total
+    }
+    each estimate as v at i where i < n { v = predicted.i }
+}

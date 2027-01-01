@@ -60,8 +60,8 @@ def place_at(float t) -> float { return area(area(push(u) for u from 0 to s) for
 def start() {
     speed = area(push(t) for t from 0 to 2)
     place = place_at(2)
-    speed_again = place_at'(2)
-    push_again = place_at''(2)
+    speed_again = d place_at(2) / dt
+    push_again = d2 place_at(2) / dt2
     g = 9.81
     falls = area(area(g for u from 0 to s) for s from 0 to 3)
 }

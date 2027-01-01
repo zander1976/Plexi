@@ -127,10 +127,10 @@ def curve_points() -> int { return count(judge.found) }
 
 // Hamilton: only the energy is written. The slopes say how it moves
 def spring(float q, float p) -> float { return p * p / 2 + 3 * q * q / 2 }
-def spring_moves(float q, float p) -> float { return spring'p(q, p) }
-def spring_pulled(float q, float p) -> float { return 0 - spring'q(q, p) }
+def spring_moves(float q, float p) -> float { return d spring(q, p) / d p }
+def spring_pulled(float q, float p) -> float { return 0 - d spring(q, p) / d q }
 def orbit(vec3 q, vec3 p) -> float { return space.along(p, p) / 2 - 1 / space.length(q) }
-def orbit_pulled_x(float x, float y) -> float { return 0 - orbit'q(vec3(x, y, 0), vec3(0, 0, 0)).x }
+def orbit_pulled_x(float x, float y) -> float { return 0 - (d orbit(vec3(x, y, 0), vec3(0, 0, 0)) / d q).x }
 def orbit_start() {
     clear tried
     clear leapt
@@ -140,13 +140,13 @@ def orbit_start() {
 def orbit_steps(int n, float dt) {
     count k below n {
         each tried as it for dt {
-            q' = orbit'p(it.q, it.p)
-            p' = vec3(0, 0, 0) - orbit'q(it.q, it.p)
+            q' = d orbit(it.q, it.p) / d p
+            p' = vec3(0, 0, 0) - d orbit(it.q, it.p) / d q
         }
         each leapt as it {
-            half = it.p - orbit'q(it.q, it.p) * (dt / 2)
-            q = it.q + orbit'p(it.q, half) * dt
-            p = half - orbit'q(q, half) * (dt / 2)
+            half = it.p - d orbit(it.q, it.p) / d q * (dt / 2)
+            q = it.q + d orbit(it.q, half) / d p * dt
+            p = half - d orbit(q, half) / d q * (dt / 2)
         }
     }
 }

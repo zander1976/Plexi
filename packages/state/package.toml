@@ -1,0 +1,2 @@
+about = "State space as in MATLAB: ss, tf2ss and ss2tf, c2d, step and lsim, eig, ctrb and obsv, place, lqr and dlqr, kalman and LQG"
+version = "1"

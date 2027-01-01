@@ -38,9 +38,26 @@ def start() {
             for_going = 20
         }
     }
+    again()
+}
+
+// R: all carts start again, standing, in the middle, and the controllers keep their numbers
+def again() {
+    goal = 0
+    shove = 0
+    each tunes as it {
+        swings = 0
+        lies = 0
+    }
     each carts as it {
+        place = 0
+        speed = 0
         lean = 0.05
+        going = 0
+        push = 0
+        wanted = 0
         up = true
+        lived = 0
     }
 }
 

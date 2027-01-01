@@ -15,7 +15,7 @@
 //     ode.times, ode.seen                  every step: the time, and the n numbers of y then. Up to a million numbers of y
 //     ode.steps, ode.rejected              how many steps were taken, and how many were too far off and tried again shorter
 //
-// The many must be called y, because stiff() asks the compiler for rates'y(y, t, i, j): how fast rates of i changes when y.j does. That is a
+// The many must be called y, because stiff() asks the compiler for d rates(y, t, i) / d y.j: how fast rates of i changes when y.j does. That is a
 // column of the Jacobian, and nobody writes it by hand. All numbers of a try are worked out at once, with each.
 //
 // Stiff: something that settles very fast, next to something that is slow. Van der Pol with 1000 jumps in a few steps, and then creeps for 800 seconds.
@@ -210,7 +210,7 @@ def stiff(def rates, double until, double sure) {
         is_close = false
         repeat until is_close or rounds >= 10 {
             each wants as x at i where i < n { x = known.i + c * h * rates(guess, t + h, i) - guess.i }
-            each jacobian as x at i where i < n * n { x = rates'y(guess, t + h, i / n, rest(i, n)) }
+            each jacobian as x at i where i < n * n { x = d rates(guess, t + h, i / n) / d y.(rest(i, n)) }
             each newton as x at i where i < n * n {
                 x = 0 - c * h * jacobian.i
                 when i / n == rest(i, n) { x = x + 1.0 }

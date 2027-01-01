@@ -100,6 +100,40 @@ def start() {
         self.assertEqual(done.stderr, "")
         self.assertEqual(done.stdout.split(), ["1.50"])
 
+    def test_pole_starts_again(self):
+        """R in examples/pole calls cart.again(): every cart stands in the middle again, and the controllers keep their numbers"""
+        main = """use page
+
+constant step = 0.0166667
+
+def start() {
+    cart.tune(80, 20)
+    count t below 200 {
+        cart.push_all(9)
+        cart.go_to(1)
+        cart.move()
+    }
+    page.number(cart.carts.1440.place, 2, 0)
+    page.next()
+    cart.again()
+    shown = cart.carts.1440
+    page.number(shown.place, 2, 0)
+    page.number(shown.lean, 2, 10)
+    page.number(cart.goal, 2, 20)
+    page.number(cart.tunes.1440.for_lean, 2, 30)
+    page.show()
+}
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "main.plexi").write_text(main)
+            (Path(folder) / "cart.plexi").write_text((HERE / "examples/pole/cart.plexi").read_text())
+            program = play.build_plain(read_files(Path(folder)), "it", Path(folder) / "built", Path(folder))
+            done = subprocess.run([program], capture_output=True, text=True)
+        self.assertEqual(done.stderr, "")
+        before, after = done.stdout.strip().split("\n")
+        self.assertNotEqual(before.strip(), "0.00")
+        self.assertEqual(after.split(), ["0.00", "0.05", "0.00", "80.00"])
+
 
 if __name__ == "__main__":
     unittest.main()

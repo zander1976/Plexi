@@ -15,6 +15,8 @@
 //     system.shaken(0.1, 20)       shake it slowly, 0.1 times in a second, up to 20 times. Then system.shakes is how often, system.follows how many times bigger the answer is
 //                                  than what you do, and system.behind how late it comes, in degrees: 360 is one whole shake later. Others call it a Bode plot
 //
+// From packages/state, a model x' = A x + B u, y = C x + D u: state.to_transfer(0, 0) and then system.take(state.over, state.under).
+//
 // Or push it yourself, each time a little: system.rest_now(), and then system.go(push, seconds) again and again. What comes out is system.answer.
 //
 // Inside there are only first steps: how fast each number changes. With s^3 there are three of them, and each one is how fast the one before it changes.
@@ -61,6 +63,13 @@ def under(float x) {
     when count(lows) == most { stop "system goes up to s^8" }
     when count(lows) == 0 and x == 0 { stop "the first number of under cannot be 0" }
     add x to lows
+}
+
+// All at once, from doubles: what packages/state gives back with state.to_transfer(0, 0). system.take(state.over, state.under)
+def take(many double top, many double low) {
+    begin()
+    in order top as x { over(as_float(x)) }
+    in order low as x { under(as_float(x)) }
 }
 
 // Nothing moves, and nobody pushed yet

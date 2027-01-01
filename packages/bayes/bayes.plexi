@@ -569,11 +569,11 @@ def roll(def log_height, many float start, float step, int leaps, int keep, int 
         each push as p at j { p = numbers.bell(who, k * dims + j) }
         each tried as t at j { t = here.j }
         energy = half_squares() - height
-        each slope as g at j { g = log_height'x(tried, j) }
+        each slope as g at j { g = d log_height(tried, j) / d x }
         count l below leaps {
             each push as p at j { p = p + this_step / 2 * scale.j * slope.j }
             each tried as t at j { t = t + this_step * scale.j * push.j }
-            each slope as g at j { g = log_height'x(tried, j) }
+            each slope as g at j { g = d log_height(tried, j) / d x }
             each push as p at j { p = p + this_step / 2 * scale.j * slope.j }
         }
         new_height = log_height(tried)

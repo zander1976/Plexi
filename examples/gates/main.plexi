@@ -5,7 +5,7 @@
 // AND and OR a single cell can learn: a line between the four corners of the square that puts the right ones on each side. XOR it cannot: 01 and 10 are on one
 // side, 00 and 11 on the other, and no straight line does that. With cells in between, that bend, it can. So every gate here has four cells of its own.
 //
-// How much each weight matters, the compiler works out: mistake'to_cells.is after think(). Nobody wrote the way back by hand.
+// How much each weight matters, the compiler works out: d mistake / d to_cells.is after think(). Nobody wrote the way back by hand.
 
 use page
 
@@ -87,8 +87,8 @@ def think() {
 }
 
 def learn() {
-    to_cells.matters = mistake'to_cells.is after think()
-    to_out.matters = mistake'to_out.is after think()
+    to_cells.matters = d mistake / d to_cells.is after think()
+    to_out.matters = d mistake / d to_out.is after think()
     each to_cells as me { is = is - matters * 2 }
     each to_out as me { is = is - matters * 2 }
 }

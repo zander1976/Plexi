@@ -48,6 +48,20 @@ braking(100k m/h)       // 55.1146
 ```
 
 The units are there to be checked: `braking(3 kg)` is a mistake before anything runs, and so is `speed + 2 m`. What runs is a plain number in metres and seconds, so `100 km/h` is 27.78. Where nobody wrote a unit, nothing is checked.
+`m` and `T` are units too, so they are never glued to a number: `10 m` is ten metres, and `10m` is a mistake that says both ways it could be meant.
+
+How much does an answer change, if what goes in changes a little? Ask it the way it is written on paper:
+
+```plexi
+def cost(float damper) -> float { return damper * damper + 1 / damper }
+```
+
+```ask
+d cost(3) / d damper        // 5.88889
+d2 cost(3) / d damper2      // 2.07407
+```
+
+`d cost(3) / d damper` is the slope of cost at 3, by its input called damper, and `d2` with a 2 behind the name is the slope of the slope. The compiler works it out from the function itself, exactly, not with a small step. How fast something changes in time is written the same way, `d place / dt = speed`, in an `each` that takes steps of time (REFERENCE.md, *How fast it changes*).
 
 **Take with you.** Keep what you ask apart from what you change. A function that only answers can be tried, moved, kept and run on another core, in every language. Look at your own code: which functions could be like that, and are not?
 

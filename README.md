@@ -7,76 +7,109 @@ It should be quick and convenient to use, and above all it should help you do th
 Plexi is about one idea: **say what happens, say where things are in memory, and keep those two apart.** Then you can change how memory is packed, how many cores help,
 or whether the GPU does it, and the answer stays the same, to the last bit.
 
-```
-layout orc {
-    vec3  place
-    float thirst
-}
+Plexi is a small C-like language. No pointers, no heap, no garbage: all memory has a name and is there when the program starts.
+It has two compilers: one in Python, and one written in Plexi that builds itself with only a C compiler. They write C, Metal, SPIR-V and WebAssembly. No LLVM.
 
+## Three things that are new
+
+### 1. Same bits everywhere
+
+One program gives the same answer, to the last bit, on one core, on all cores, on the GPU (Metal, and Vulkan through MoltenVK), on a slow reference machine, in WebAssembly, and from both compilers. Training a network too.
+It comes from about ten small rules: rows of an `each` cannot see each other's writes, sums keep one order, no fused multiply-add, maths functions written in Plexi and not taken from libm, the same denormals on both sides, random numbers from a seed and a row, and a way back that needs no float atomics.
+
+It has been measured on 13 programs: every way but fast maths gave the same answer.
+
+### 2. Slopes written as on paper
+
+You write a slope as Leibniz did. The compiler writes the way back (reverse mode) as ordinary Plexi. Both compilers do it.
+
+```
+d cost(3) / d damper                          the slope at 3
+d2 cost(3) / d damper2                        the slope of the slope
+d height(place) / d place                     a vec3: the way up
+blame = d mistake / d w after think()         every weight of a network at once
+```
+
+### 3. `each` runs on the cores or the GPU, and Plexi chooses
+
+`each` says every row can go at once. Add `on gpu` to a memory and the code stays the same. Plexi times the cores and the GPU while the program runs, and moves work to the quicker one.
+That is only safe because the answer cannot change.
+The NPU is a package (`packages/npu`, through Core ML). It has 16-bit numbers and is not the same bits, so Plexi never picks it by itself.
+
+## What it looks like
+
+The heart of a program that fits a line by its slopes. The whole file runs, and both compilers find 3.000 and 1.000 (the points lie on y = 3x + 1).
+
+```
 memory {
-    orcs = room for 5000 orc, packed by field           // change this to `by item`, and nothing else has to change
+    points  = 1000 point, packed by field, on gpu      // where: change this line, and nothing else changes
+    w       = 2 float                                   // y = w.0 * x + w.1
+    blame   = 2 float
+    mistake = float
 }
-
-when beer announces spilled as it {                     // files talk with messages, and never touch each other's memory
-    each orcs as me where near(me.place, it.place) { thirst = thirst + 1 }
+def think() {
+    total = 0.0
+    in order points as p {
+        gap = w.0 * p.x + w.1 - p.y
+        total = total + gap * gap
+    }
+    mistake = total / 1000
+}
+count step below 500 {
+    blame = d mistake / d w after think()           // the slope, from the compiler
+    each w as v at i { v = v - blame.i * 0.5 }      // all rows at once
 }
 ```
 
-- No pointers, no hidden stack or heap, no garbage. All memory has a name, and is there when the program starts.
-- Files run at the same time, and the order never matters. `each` does all rows at once, on one core, on many, or on the GPU.
-- The same input gives the same game. So the compiler can **record any game on a tape** and play it again exactly, without the game knowing. It can also tell from which
-  frame on, and in which memory, a changed program does something else.
-- Change a game while you play it. Prove that a function keeps its promise. See what each line waits for.
-- Plexi is written in Plexi: a compiler that builds a whole game, the machine that runs it slowly, and the one that writes WebAssembly. They make themselves.
+## Three demos, no downloads, no window
 
-## Try it
-
-You need a C compiler and Python 3.11 or newer. A Mac needs nothing else. On Linux: raylib or SDL2.
+You need a C compiler and Python 3.11 or newer. A Mac needs nothing else.
 
 ```
-./plexi play examples/keg            keep orcs away from the beer
-./plexi play examples/village        a village in 3D, and orcs come
-./plexi play examples/cellar         a dark cellar full of orcs, and seven kegs. Press B and it plays itself
-sh examples/quake/get.sh             fetch the free levels of LibreQuake, and then:
-./plexi play examples/quake          real Quake levels with doors and monsters, every dot worked out in Plexi
-sh examples/talker/get.sh            a language model, Llama 3.2 with 1.2 billion numbers, and then:
-./plexi run examples/talker          talk with it. Reading its file, words, thinking: all of it is Plexi, on the GPU
-./plexi new mygame                   a game of your own
-./plexi editor zed                   mistakes, colors and names while you type. For other editors, see editors/README.md
-./plexi                              everything else
+./plexi run examples/light      a path tracer on the cores and the GPU. It says: "the same picture, to the last bit". About 8 s
+./plexi run examples/gates      AND, OR and XOR learned with the compiler's slopes. Under 1 s
+./plexi run examples/brake      a stopping distance found by Gauss-Newton from 40 stops, with error bars. About 2 s
 ```
 
-`./plexi prove` also needs a solver: `uv sync --project python` puts that in `python/.venv`, and nowhere else.
+More: `examples/control` (LQR and a Kalman filter), `examples/bayes`, `examples/chip` (one network on the cores, the GPU and the NPU).
+Games with a window: `./plexi play examples/village`, `examples/fireworks`, `examples/galaxy`.
+A 5-minute demo script is in [docs/DEMO.md](docs/DEMO.md).
+
+## Status and limits
+
+- It is young, and most of it was only tried on one computer: an Apple M4 Max.
+- The GPU was only tried on Apple hardware. Vulkan went through MoltenVK, which turns it into Metal. On other cards we expect different bits for division and square root.
+- The NPU is not the same bits: it agrees to 0.02.
+- Not every pair is tested. No test runs our own compiler's output on Metal yet. The Metal and Vulkan checks use a 32-bit hash.
+- Our own compiler knows the whole language and gives the same answers, but its C takes 1 to 5 times as long: it does not yet send work to the GPU everywhere.
+- Same bits is not right bits. Ordered sums are as accurate as a plain loop, no better.
+- There is no Windows version.
+
+## Papers
+
+Papers about Plexi are being written.
+
+## Read
+
+1. [Tutorial](docs/TUTORIAL.md): learn it, one step at a time
+2. [Plexi in two pages](docs/PROFESSOR.md): the idea to be judged
+3. [Thinking in memory, cores and messages](docs/THINKING.md)
+4. [Reference](docs/REFERENCE.md): all rules and tools
+5. [Vision](docs/VISION.md): all ideas, and which of them really work
+6. [Plexi in Plexi](docs/SELFHOST.md): how far it is on its own feet
+7. [Learned](docs/LEARNED.md): what went wrong, and what that taught us
 
 ## What is where
 
 | | |
 |---|---|
 | `plexi` | the command for everything |
-| `examples/` | the games |
-| `packages/` | what games can use: a window, network, statistics, physics, tables, charts, equations, and so on |
-| `selfhost/` | Plexi written in Plexi: compiler, C writer, WebAssembly writer and the slow machine. `sh selfhost/build.sh` needs no Python |
-| `python/` | the first compiler, and the tools around it. It knows all of the language, and has to become unnecessary |
-| `host/` | the little bit of C and JavaScript between a game and a real computer |
-| `editors/` | Plexi in Zed and other editors |
-| `lessons/` | how a computer really works: guess, measure, and why |
-| `contest/` | many ways to do one thing, under one contract, and which one wins |
-| `bench/` | measuring |
+| `examples/` | games and programs |
+| `packages/` | a window, network, statistics, physics, solvers, the NPU, and more |
+| `selfhost/` | Plexi written in Plexi. `sh selfhost/build.sh` needs no Python |
+| `python/` | the first compiler, and its tests |
+| `host/` | the little bit of C and JavaScript between a program and a real computer |
 | `docs/` | the words |
-
-## Read
-
-1. [Tutorial](docs/TUTORIAL.md): learn it, one step at a time
-2. [Thinking in memory, cores and messages](docs/THINKING.md): what it is all for, and what to take with you to other languages
-3. [Reference](docs/REFERENCE.md): all rules and tools
-4. [Vision](docs/VISION.md): all ideas on one page, and which of them really work
-5. [Plexi in Plexi](docs/SELFHOST.md): how far it is on its own feet
-6. [Learned](docs/LEARNED.md): what went wrong, and what that taught us. [Proofs](docs/PROOFS.md) and [other languages](docs/LANGUAGES.md) are about just that. [Doom](docs/DOOM.md) is what we have to learn for that game
-
-## What it cannot do yet
-
-It is young. The compiler in Plexi knows the whole language and compiles every example, and what it makes does the same, to the last bit. It writes SPIR-V itself, so its programs can use a graphics card with Vulkan. It uses all cores too, but it has no live editing yet, so for making a game you still want the one in Python. `pong` and `crates` draw through an older window that it cannot build for yet. The GPU was only tried on a Mac, with Metal and with Vulkan. There is no Windows version.
-Most of it was only tried on one computer.
 
 ## Tests
 

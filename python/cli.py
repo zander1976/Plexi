@@ -18,6 +18,7 @@
   ./plexi check GAME                  is it right? Nothing is built
   ./plexi editor zed                  mistakes, colors and names in your editor. For others see editors/README.md
   ./plexi layout FILE                 where everything is in memory
+  ./plexi tidy slopes FILE --write    old slopes by a name (d cost(3) / d damper) as on paper: d cost(3) / d damper
   ./plexi contract GAME               what is between the files, on one page
   ./plexi prove GAME                  do functions keep what they promise?
   ./plexi report GAME                 where the time goes, on your processor
@@ -41,7 +42,7 @@ PYTHON = HERE / "python"
 TESTS = PYTHON / "tests"
 QUICK = ["cli", "stats", "package", "tape", "physics"]            # a few seconds each
 TIMING = ["report", "machine", "evolve", "contest", "gpu", "live", "net", "game"]       # they need the computer for themselves, or look at the clock
-AS_IT_IS = {"server", "editor", "layout", "contest", "evolve", "improve", "lessons", "machine", "measure", "prove", "read", "report", "see", "selfhost", "vm", "web", "contract", "package"}
+AS_IT_IS = {"tidy", "server", "editor", "layout", "contest", "evolve", "improve", "lessons", "machine", "measure", "prove", "read", "report", "see", "selfhost", "vm", "web", "contract", "package"}
 
 START = """// Move with the arrows. Change something in here while you play, and save it.
 
@@ -205,9 +206,12 @@ def main():
         return run("play", *args)
     if what == "run" and args:
         from compiler import CompileError
-        from play import run_plain
+        from play import IsAGame, run_plain
         try:
-            return run_plain(Path(args[0]).absolute(), args[1:])
+            return run_plain(Path(args[0]).absolute(), args[1:], args[0])
+        except IsAGame as error:
+            print(error.message)
+            return 1
         except CompileError as error:
             print(f"{args[0]}, {error}")
             return 1

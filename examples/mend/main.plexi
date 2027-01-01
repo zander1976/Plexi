@@ -1,0 +1,336 @@
+// A Kalman filter that a small net mends: the filter does what it knows, and the net learns only what it gets wrong (in the spirit of KalmanNet, 2022).
+//
+//     ./plexi run examples/mend              the whole experiment: about 30 seconds on the cores
+//     ./plexi run examples/mend small        a short one, for the tests
+//
+// The world is in track.plexi: a car with a push that is known, a drag that the model does not know, and a GPS that is 2 m off. The ways to follow it:
+//
+//   the Kalman filter    the model as it is written: the push moves the car, nothing else. Its one knob, q (how much luck it expects in the push), is tuned
+//                        on the runs it may learn from, so it can blame the drag on luck
+//   the net alone        a net of 8 cells that sees the last 10 GPS places and nothing else, and says where the car is
+//   the mix              the same filter with the same q, and a net of 8 cells that adds a push, from the speed it thinks and from what the GPS said it got
+//                        wrong the tick before. It learns through all 99 steps of the filter: the compiler gives the slope of a whole run by each weight
+//   the mix, q learned   the same, and q learns too, from the q of the model on
+//
+// Then all of them on runs they never saw: the same world, a GPS twice as far off, twice the drag, and no drag. And how many runs each needs to learn from.
+// mend.svg: how far each one is off in one run. path.svg: the run itself. README.md says what came out.
+//
+// Learning: Adam, up for 20 steps to 0.01 and then down as a cosine (packages/teach), batches of 16 runs. A slope by one weight is a whole run worked
+// out again with that weight a little more (forward), so a step costs as many runs as there are weights. The way back (`mistake'w after think()`)
+// would be once, but it cannot go back through time yet: see docs/LESSONS.md.
+
+use teach
+use page
+use chart
+use numbers
+use chance
+
+constant seed = 2027
+constant drag = 0.02                        // in 1 / m: at 12 m/s the road pulls back 2.9 m/s2
+constant noise = 2.0                        // m, in x and in y
+constant q_model = 0.09                     // the luck in the push, as the model says: 0.3 m/s2, squared
+constant varied = 0                             // learn from runs with drags from 0 to 0.04 (1). It helps a little: README.md
+constant batch = 16
+constant learn_first = 0                    // rows of the runs
+constant test_first = 128
+constant sets = 200                         // runs in each set to check on
+constant gps_alone = 0                      // ways
+constant kalman_model = 1
+constant kalman = 2
+constant alone = 3
+constant mixed = 4
+constant mixed_q = 5
+constant knows = 6
+
+memory {
+    given   = room for 100 byte
+    w       = 170 float                     // what learns now
+    w_m     = 170 float                     // Adam's two numbers for each
+    w_v     = 170 float
+    mix     = 170 float                     // what learned last
+    mix_q   = 170 float
+    net     = 170 float
+    slopes  = 2720 float                    // batch by weights: the slope of each run by each weight
+    scores  = 200 float                     // the mean square of each run of a set
+    q_tuned = float
+    by_size = 16 float                      // kalman, alone, mixed and mixed_q, for 2, 8, 32 and 128 runs
+    learned = 12 float                      // seconds to learn: alone, mixed and mixed_q
+    scored  = float                         // what score found
+    ns_step = float
+    took    = int                           // microseconds of the last score
+    learn_took = int
+    times   = room for 100 float
+    off_gps = room for 100 float
+    off_kalman = room for 100 float
+    off_alone  = room for 100 float
+    off_mix    = room for 100 float
+    real_x  = room for 100 float
+    real_y  = room for 100 float
+    gps_x   = room for 100 float
+    gps_y   = room for 100 float
+    mix_x   = room for 100 float
+    mix_y   = room for 100 float
+}
+
+// How far off, over runs first to first + n - 1: the root of the mean square, in m. The plain filter takes q, the mix the tuned one
+def score(int way, int first, int n, float q) {
+    began = page.microseconds()
+    each scores as s at i where i < n {
+        run = first + i
+        s = 0
+        when way == gps_alone { s = track.heard_off(run) }
+        when way == kalman_model { s = track.follow(mix, run, track.steps, q_model, track.plain, 0) }
+        when way == kalman { s = track.follow(mix, run, track.steps, q, track.plain, 0) }
+        when way == alone { s = track.guess(net, run, track.steps, 0) }
+        when way == mixed { s = track.follow(mix, run, track.steps, q_tuned, track.mended, 0) }
+        when way == mixed_q { s = track.follow(mix_q, run, track.steps, q_model, track.mended, 0) }
+        when way == knows { s = track.follow(mix, run, track.steps, q_model, track.knowing, 0) }
+    }
+    total = 0.0
+    count i below n { total = total + scores.i }
+    took = page.microseconds() - began
+    scored = root(total / as_float(n))
+}
+
+// The best q of the plain filter on runs first to first + n - 1: 0.09, 0.36, 1.44 ... up to 1475
+def tune(int first, int n) {
+    best = q_model
+    least = 1000000.0
+    q = q_model
+    count k below 8 {
+        score(kalman, first, n, q)
+        when scored < least {
+            least = scored
+            best = q
+        }
+        q = q * 4
+    }
+    q_tuned = best
+}
+
+// Learn the net alone, the mix, or the mix with q, from runs first to first + n - 1, rounds steps of Adam
+def learn(int way, int first, int n, int rounds) {
+    weights = track.mix_weights                     // w.58 is q: it only learns in mixed_q
+    q = q_model
+    when way == mixed {
+        weights = track.mix_weights - 1
+        q = q_tuned
+    }
+    when way == alone { weights = track.net_weights }
+    runs = numbers.least(n, batch)
+    count j below 170 {
+        who = chance.stream(seed + way, j)
+        w.j = 0                                     // what it says: nothing at first, so the mix begins as the filter
+        when j < track.hidden * 5 and way != alone { w.j = luck(who, 0) - 0.5 }
+        when j < track.hidden * 19 and way == alone { w.j = 0.6 * (luck(who, 0) - 0.5) }
+        w_m.j = 0
+        w_v.j = 0
+    }
+    began = page.microseconds()
+    count step below rounds {
+        each slopes as s at i where i < runs * weights {
+            b = i / weights
+            j = rest(i, weights)
+            run = first + rest(step * runs + b, n)
+            s = 0
+            choose {
+                when way == alone { s = d track.guess(w, run, track.steps, 0) / d w.j }
+                otherwise { s = d track.follow(w, run, track.steps, q, track.mended, 0) / d w.j }
+            }
+        }
+        speed = teach.warm_then_cosine(step, rounds, 20, 0.01)
+        kept = 1 - numbers.power(0.9, as_float(step + 1))
+        kept_v = 1 - numbers.power(0.999, as_float(step + 1))
+        count j below weights {
+            total = 0.0
+            count b below runs { total = total + slopes.(b * weights + j) }
+            g = total / as_float(runs)
+            w_m.j = 0.9 * w_m.j + 0.1 * g
+            w_v.j = 0.999 * w_v.j + 0.001 * g * g
+            w.j = w.j - speed * (w_m.j / kept) / (root(w_v.j / kept_v) + 0.00000001)
+        }
+    }
+    learn_took = page.microseconds() - began
+    count j below 170 {
+        when way == alone { net.j = w.j }
+        when way == mixed { mix.j = w.j }
+        when way == mixed_q { mix_q.j = w.j }
+    }
+}
+
+// All the bits of all weights, folded into one number: the same weights give the same number
+def folded() -> int {
+    out = 17
+    count j below 170 {
+        out = different_bits(out * 31, as_bits(mix.j))
+        out = different_bits(out * 31, as_bits(mix_q.j))
+        out = different_bits(out * 31, as_bits(net.j))
+    }
+    return out
+}
+
+def line_of(text name, int many, float a, float b, float c, float d, float ns) {
+    page.words(name)
+    page.number(a, 2, 38)
+    when many > 1 {
+        page.number(b, 2, 48)
+        page.number(c, 2, 58)
+        page.number(d, 2, 68)
+    }
+    when ns > 0 { page.number(ns, 1, 80) }
+    page.next()
+}
+
+// ns for a step of one run, on all cores: the best of 10 times through the runs to check
+def a_step(int way, int n) {
+    best = 1000000000
+    count k below 10 {
+        score(way, test_first, n, q_tuned)
+        best = numbers.least(best, took)
+    }
+    ns_step = as_float(best) * 1000 / as_float(n * (track.steps - 1))
+}
+
+def start() {
+    load given from arguments otherwise { stop "too many words" }
+    is_small = count(given) > 0
+    rounds = 300
+    sizes = 4
+    checked = sets
+    when is_small {
+        rounds = 30
+        sizes = 1
+        checked = 40
+    }
+    track.make(learn_first, 128, drag, noise, seed, varied == 1)
+    track.make(test_first, checked, drag, noise, seed, false)
+    track.make(test_first + sets, checked, drag, 2 * noise, seed, false)
+    track.make(test_first + 2 * sets, checked, 2 * drag, noise, seed, false)
+    track.make(test_first + 3 * sets, checked, 0, noise, seed, false)
+
+    count k below sizes {
+        n = 2
+        count p below k { n = n * 4 }
+        when is_small { n = 8 }
+        tune(learn_first, n)
+        score(kalman, test_first, checked, q_tuned)
+        by_size.k = scored
+        learn(alone, learn_first, n, rounds)
+        learned.k = as_float(learn_took) / 1000000
+        score(alone, test_first, checked, 0)
+        by_size.(4 + k) = scored
+        learn(mixed, learn_first, n, rounds)
+        learned.(4 + k) = as_float(learn_took) / 1000000
+        score(mixed, test_first, checked, 0)
+        by_size.(8 + k) = scored
+        learn(mixed_q, learn_first, n, rounds)
+        learned.(8 + k) = as_float(learn_took) / 1000000
+        score(mixed_q, test_first, checked, 0)
+        by_size.(12 + k) = scored
+    }
+    page.words("m off (the root of the mean square), on runs it never saw. Learned from so many runs:")
+    page.next()
+    choose {
+        when is_small {
+            page.ends_at("8", 38)
+            page.next()
+        }
+        otherwise {
+            page.ends_at("2", 38)
+            page.ends_at("8", 48)
+            page.ends_at("32", 58)
+            page.ends_at("128", 68)
+            page.next()
+        }
+    }
+    line_of("the Kalman filter, q tuned", sizes, by_size.0, by_size.1, by_size.2, by_size.3, 0)
+    line_of("the net alone", sizes, by_size.4, by_size.5, by_size.6, by_size.7, 0)
+    line_of("the mix", sizes, by_size.8, by_size.9, by_size.10, by_size.11, 0)
+    line_of("the mix, q learned", sizes, by_size.12, by_size.13, by_size.14, by_size.15, 0)
+    when not is_small {
+        line_of("s to learn: the net alone", 4, learned.0, learned.1, learned.2, learned.3, 0)
+        line_of("s to learn: the mix", 4, learned.4, learned.5, learned.6, learned.7, 0)
+        line_of("s to learn: the mix, q learned", 4, learned.8, learned.9, learned.10, learned.11, 0)
+    }
+    page.words("q: of the model 0.09, tuned ")
+    page.number(q_tuned, 2, 0)
+    page.words(", learned by the mix ")
+    page.number(q_model * (1 + mix_q.58) * (1 + mix_q.58), 3, 0)
+    page.next()
+    page.next()
+
+    page.words("m off, learned from the most runs")
+    page.next()
+    page.ends_at("the same", 38)
+    page.ends_at("GPS x2", 48)
+    page.ends_at("drag x2", 58)
+    page.ends_at("no drag", 68)
+    when not is_small { page.ends_at("ns a step", 80) }
+    page.next()
+    count way below 7 {
+        score(way, test_first, checked, q_tuned)
+        same = scored
+        score(way, test_first + sets, checked, q_tuned)
+        louder = scored
+        score(way, test_first + 2 * sets, checked, q_tuned)
+        harder = scored
+        score(way, test_first + 3 * sets, checked, q_tuned)
+        none = scored
+        ns = 0.0
+        when not is_small {
+            a_step(way, checked)
+            ns = ns_step
+        }
+        when way == gps_alone { line_of("the GPS alone", 4, same, louder, harder, none, ns) }
+        when way == kalman_model { line_of("the Kalman filter, q of the model", 4, same, louder, harder, none, ns) }
+        when way == kalman { line_of("the Kalman filter, q tuned", 4, same, louder, harder, none, ns) }
+        when way == alone { line_of("the net alone", 4, same, louder, harder, none, ns) }
+        when way == mixed { line_of("the mix", 4, same, louder, harder, none, ns) }
+        when way == mixed_q { line_of("the mix, q learned", 4, same, louder, harder, none, ns) }
+        when way == knows { line_of("Kalman knowing the drag", 4, same, louder, harder, none, ns) }
+    }
+    page.words("all weights, folded: ")
+    page.whole(folded(), 0)
+    page.next()
+    page.show()
+
+    run = test_first
+    count k below track.steps - 1 {
+        t = k + 1
+        add as_float(t) * track.tick to times
+        ex = track.gps.run.t.0 - track.truth.run.t.0
+        ey = track.gps.run.t.1 - track.truth.run.t.1
+        add root(ex * ex + ey * ey) to off_gps
+        ex = track.follow(mix, run, t + 1, q_tuned, track.plain, 1) - track.truth.run.t.0
+        ey = track.follow(mix, run, t + 1, q_tuned, track.plain, 2) - track.truth.run.t.1
+        add root(ex * ex + ey * ey) to off_kalman
+        ex = track.guess(net, run, t + 1, 1) - track.truth.run.t.0
+        ey = track.guess(net, run, t + 1, 2) - track.truth.run.t.1
+        add root(ex * ex + ey * ey) to off_alone
+        mx = track.follow(mix, run, t + 1, q_tuned, track.mended, 1)
+        my = track.follow(mix, run, t + 1, q_tuned, track.mended, 2)
+        ex = mx - track.truth.run.t.0
+        ey = my - track.truth.run.t.1
+        add root(ex * ex + ey * ey) to off_mix
+        add track.truth.run.t.0 to real_x
+        add track.truth.run.t.1 to real_y
+        add track.gps.run.t.0 to gps_x
+        add track.gps.run.t.1 to gps_y
+        add mx to mix_x
+        add my to mix_y
+    }
+    chart.begin("How far off, in one run", "seconds", "m off")
+    chart.line("the GPS", times, off_gps)
+    chart.line("the Kalman filter, q tuned", times, off_kalman)
+    chart.line("the net alone", times, off_alone)
+    chart.line("the mix", times, off_mix)
+    chart.keep("mend.svg")
+    chart.begin("One run", "x in m", "y in m")
+    chart.dots("what the GPS said", gps_x, gps_y)
+    chart.line("where it was", real_x, real_y)
+    chart.line("the mix", mix_x, mix_y)
+    chart.keep("path.svg")
+    page.words("kept in mend.svg and path.svg")
+    page.next()
+    page.show()
+}

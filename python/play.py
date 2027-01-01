@@ -123,9 +123,9 @@ def write_c(source, name, folder, is_live=False, knows_lines=False, change=None,
         host = "sdl.c"
         knows = ["-DGAME_KEEPS"] * ({"keep", "back"} <= {f.name for f in module.layouts["buttons"]})
         flags, libraries = flags + sdl("--cflags"), libraries + sdl("--libs")
-    game = [*FLAGS, f"-DGAME={name}", f'-DGAME_HEADER="{folder.absolute() / name}.h"', f"-I{folder}", str(folder / f"{name}.c"),
+    game = [*FLAGS, f"-DGAME={name}", f'-DGAME_HEADER="{folder.absolute() / name}.h"', "-iquote", str(folder), str(folder / f"{name}.c"),
             str(HERE / "host/game.c"), *knows, *["-DGAME_IS_LIVE"] * is_live, *["-DGAME_TAPES"] * tapes]
-    return Parts(game, [str(HERE / "host" / host), *files], [f"-I{folder}", f"-I{HERE / 'host'}", *flags], libraries,
+    return Parts(game, [str(HERE / "host" / host), *files], ["-iquote", str(folder), f"-I{HERE / 'host'}", *flags], libraries,
                  (host, *headers, *[Path(file).read_text() for file in files]))
 
 
@@ -147,9 +147,15 @@ def build(source, name, folder, extra=(), at=HERE, is_silent=None, change=None, 
     return program
 
 
-def build_plain(source, name, folder, at=HERE, extra=()):
-    """A program that is not a game: it has a start(), and that does everything."""
+class IsAGame(CompileError):
+    """./plexi run of a game: not a mistake in it, so no line"""
+
+
+def build_plain(source, name, folder, at=HERE, extra=(), shown=None):
+    """A program that is not a game: it has a start(), and that does everything. With shown (how the user named it), a game is refused and play is named"""
     module = understand(source)
+    if shown and any(f.name == "update" and [p.type for p in f.params] == ["float"] for f in module.functions):
+        raise IsAGame(1, f"{shown} is a game (it has listen, stepped, draw or update), and run would only do its start() and stop, with no window. Play it: ./plexi play {shown}, or make a folder to give away: ./plexi release {shown}")
     if not any(f.name == "start" and not f.params for f in module.functions):
         raise CompileError(1, "this has no start(), so there is nothing to run")
     header, code = emit(module, name)
@@ -158,15 +164,15 @@ def build_plain(source, name, folder, at=HERE, extra=()):
     (folder / f"{name}.c").write_text(code)
     files, flags, libraries = build_outside(module, folder, at, True)
     program = folder / name
-    subprocess.run(["cc", *FLAGS, f"-DGAME={name}", f'-DGAME_HEADER="{folder.absolute() / name}.h"', f"-I{folder}", f"-I{HERE / 'host'}", str(folder / f"{name}.c"), *on_gpu(folder / f"{name}.c"),
+    subprocess.run(["cc", *FLAGS, f"-DGAME={name}", f'-DGAME_HEADER="{folder.absolute() / name}.h"', "-iquote", str(folder), f"-I{HERE / 'host'}", str(folder / f"{name}.c"), *on_gpu(folder / f"{name}.c"),
                     "-O2", *extra, str(HERE / "host/run.c"), *files, *flags, "-o", str(program), *libraries], check=True)
     return program
 
 
-def run_plain(path, arguments=()):
+def run_plain(path, arguments=(), shown=None):
     """./plexi run prog a b: the program can load given from arguments, and then it has a and b, each with a newline"""
     chosen = Choices.read(home(path))
-    program = build_plain(chosen.files(path), path.stem, HERE / "build" / "programs", home(path), chosen.flags())
+    program = build_plain(chosen.files(path), path.stem, HERE / "build" / "programs", home(path), chosen.flags(), shown or str(path))
     return subprocess.run([program, *arguments], cwd=home(path)).returncode
 
 

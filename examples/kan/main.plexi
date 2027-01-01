@@ -1,0 +1,317 @@
+// Kolmogorov-Arnold networks (KAN): a curve that learns on each edge, in place of a weight and a fixed bend. See kan.md.
+//
+//     ./plexi run examples/kan                 experiment A: three laws of physics, a KAN against an MLP, and the KAN's curves read back
+//     ./plexi run examples/kan digits          experiment B: the conv net of examples/assignment with a KAN head. 15 rounds at most
+//     ./plexi run examples/kan digits quick    3 rounds of 40 batches, as `./plexi run examples/assignment quick`
+//
+//   formulas   the small KAN and the small MLP
+//   measured   the three laws, measured with noise
+//   head       experiment B: the conv net, with a curve on each edge of its last layer
+//
+// Experiment B learns as examples/assignment does, with the same seed, the same pictures in the same order, and the same first weights.
+
+use data
+use page
+use chart
+use judge
+use teach
+use kan
+
+constant most_rounds = 15
+constant patience    = 3
+constant top_speed   = 0.002
+constant move        = 2                    // dots
+constant turn        = 10.0                 // degrees
+
+memory {
+    pictures      = room for 47040000 byte
+    names         = room for 60000 byte
+    test_pictures = room for 7840000 byte
+    test_names    = room for 10000 byte
+    given         = room for 1000 byte
+    warm          = int
+    loss          = float
+    right         = float
+    truth         = room for 10000 int
+    guess         = room for 10000 int
+}
+
+def open() {
+    data.look("../five/mnist/train-images-idx3")
+    load pictures from "../five/mnist/train-images-idx3" after data.after otherwise { stop "there are no digits yet: sh examples/five/get.sh" }
+    data.look("../five/mnist/train-labels-idx1")
+    load names from "../five/mnist/train-labels-idx1" after data.after otherwise { stop "there are no digits yet: sh examples/five/get.sh" }
+    data.look("../five/mnist/t10k-images-idx3")
+    load test_pictures from "../five/mnist/t10k-images-idx3" after data.after otherwise { stop "there are no digits yet: sh examples/five/get.sh" }
+    data.look("../five/mnist/t10k-labels-idx1")
+    load test_names from "../five/mnist/t10k-labels-idx1" after data.after otherwise { stop "there are no digits yet: sh examples/five/get.sh" }
+    when count(pictures) != count(names) * head.dots or count(test_pictures) != count(test_names) * head.dots { stop "these are not the digits" }
+}
+
+// One round: `steps` batches, moved and turned, from step `first` on. As in examples/assignment
+def learn_round(data_part learn, int first, int steps, int all_steps) {
+    loss = 0
+    known = 0
+    count s below steps {
+        head.pick(learn, first + s, move, turn)
+        head.fill(pictures, names)
+        head.learn(teach.warm_then_cosine(first + s, all_steps, warm, top_speed))
+        loss = loss + head.mistake
+        known = known + head.right(head.batch)
+    }
+    loss = loss / as_float(steps)
+    right = as_float(known) / as_float(steps * head.batch)
+}
+
+def ask(data_part p, bool is_test) {
+    clear truth
+    clear guess
+    total = 0.0
+    count b below (p.many + head.batch - 1) / head.batch {
+        head.pick_in_order(p, b * head.batch)
+        choose {
+            when is_test { head.fill(test_pictures, test_names) }
+            otherwise { head.fill(pictures, names) }
+        }
+        head.think()
+        many = p.many - b * head.batch
+        when many > head.batch { many = head.batch }
+        total = total + head.loss_of(many)
+        count r below many {
+            add head.name.r to truth
+            add head.guess(r) to guess
+        }
+    }
+    loss = total / as_float(p.many)
+    judge.confusion(truth, guess, head.kinds)
+    right = judge.right()
+}
+
+def digits(bool quick) {
+    open()
+    learn = data.share(count(names), 0, 55000, 7)
+    check = data.share(count(names), 55000, 5000, 7)
+    test = data.everything_of(count(test_names))
+    steps = data.steps(learn, head.batch, 1)
+    rounds = most_rounds
+    warm = 200
+    when quick {
+        steps = 40
+        warm = 20
+        rounds = 3
+        check = data.share(count(names), 55000, 1000, 7)
+        test = data.share(count(test_names), 0, 2000, 3)
+    }
+    head.begin()
+    teach.begin(patience)
+    busy = 0
+    repeat until count(teach.rounds) == rounds or teach.is_tired {
+        first = count(teach.rounds) * steps
+        begin = page.milliseconds()
+        learn_round(learn, first, steps, rounds * steps)
+        took = page.milliseconds() - begin
+        busy = busy + took
+        learned_loss = loss
+        learned_right = right
+        ask(check, false)
+        teach.after_round(learned_loss, learned_right, loss, right)
+        when teach.is_best { head.keep() }
+        teach.show(as_float(took) / 1000, teach.warm_then_cosine(first + steps, rounds * steps, warm, top_speed))
+    }
+    head.take_back()
+    ask(test, true)
+    page.words("with the weights of round ")
+    page.whole(teach.best_round, 0)
+    page.words(", right of the pictures that nobody looked at:")
+    page.number(right * 100, 2, 0)
+    page.words(" percent, loss")
+    page.number(loss, 4, 0)
+    page.next()
+    page.words("numbers that learn: ")
+    page.whole(count(head.w1) + count(head.w2) + count(head.w3) + count(head.w4), 0)
+    page.words(", of them in the head: ")
+    page.whole(count(head.w3) + count(head.w4), 0)
+    page.words(". Seconds a round:")
+    page.number(as_float(busy) / 1000 / as_float(count(teach.rounds)), 1, 0)
+    page.next()
+    page.show()
+    teach.draw("loss.svg", "right.svg")
+}
+
+// Experiment A: three laws, a KAN and an MLP, and the KAN's curves read back
+constant law_steps = 3000
+constant law_speed = 0.01
+constant seed      = 11
+
+memory {
+    inners  = room for 200 float             // the inner curves of the KAN, as plain floats for kan.draw
+    outers  = room for 100 float
+}
+
+def rms(float mean_square, int law) -> float { return root(mean_square) * measured.top(law) }
+
+def law_name(int law) {
+    when law == measured.pendulum { page.words("pendulum") }
+    when law == measured.energy { page.words("energy") }
+    when law == measured.thrown { page.words("thrown") }
+}
+def input_name(int law, int input) {
+    when law == measured.pendulum and input == 0 { page.words("length m") }
+    when law == measured.pendulum and input == 1 { page.words("mass kg") }
+    when law == measured.energy and input == 0 { page.words("height m") }
+    when law == measured.energy and input == 1 { page.words("speed m/s") }
+    when law == measured.thrown and input == 0 { page.words("speed m/s") }
+    when law == measured.thrown and input == 1 { page.words("angle rad") }
+}
+
+// One curve: its name, how well that fits, and 9 values of it
+def show_curve() {
+    kan.name(biggest_move())
+    kan.say(kan.named)
+    page.to(34)
+    page.words(" a ")
+    page.number(kan.named_a, 4, 44)
+    page.words("  b ")
+    page.number(kan.named_b, 4, 58)
+    page.words("  explains ")
+    page.number(kan.named_explains, 5, 78)
+    page.next()
+    page.words("        x:")
+    count k below 9 { page.number(kan.xs.(k * 5), 3, 20 + k * 9) }
+    page.next()
+    page.words("        curve:")
+    count k below 9 { page.number(kan.ys.(k * 5), 3, 20 + k * 9) }
+    page.next()
+}
+
+memory {
+    moves = room for 3 float
+}
+def biggest_move() -> float {
+    m = 0.0
+    in order moves as it { when it > m { m = it } }
+    return m
+}
+
+// One edge as a picture: the curve it learned, and the name that was found for it. pendulum_0.svg is the edge of the length, _2 the one behind the middle
+def draw_curve(int law, int e) {
+    chart.begin("What the KAN learned on one edge, and the name found for it", "the input (radians for an angle)", "the curve")
+    chart.line("learned", kan.xs, kan.ys)
+    chart.line("named", kan.xs, kan.fitted)
+    when law == measured.pendulum and e == 0 { chart.keep("pendulum_0.svg") }
+    when law == measured.pendulum and e == 1 { chart.keep("pendulum_1.svg") }
+    when law == measured.pendulum and e == 2 { chart.keep("pendulum_2.svg") }
+    when law == measured.energy and e == 0 { chart.keep("energy_0.svg") }
+    when law == measured.energy and e == 1 { chart.keep("energy_1.svg") }
+    when law == measured.energy and e == 2 { chart.keep("energy_2.svg") }
+    when law == measured.thrown and e == 0 { chart.keep("thrown_0.svg") }
+    when law == measured.thrown and e == 1 { chart.keep("thrown_1.svg") }
+    when law == measured.thrown and e == 2 { chart.keep("thrown_2.svg") }
+}
+
+def read_curves(int law) {
+    clear inners
+    clear outers
+    count i below count(formulas.inner) { add formulas.inner.i.is to inners }
+    count i below count(formulas.outer) { add formulas.outer.i.is to outers }
+    clear moves
+    count e below formulas.inputs {             // first how much each moves, so that one that moves little can be called flat
+        kan.draw(inners, e * formulas.per, -1, 1, formulas.pieces, measured.low(law, e), measured.high(law, e))
+        kan.name(0)
+        add kan.named_moves to moves
+    }
+    count e below formulas.inputs {
+        page.words("    ")
+        input_name(law, e)
+        page.words(" -> middle: ")
+        page.to(30)
+        kan.draw(inners, e * formulas.per, -1, 1, formulas.pieces, measured.low(law, e), measured.high(law, e))
+        when measured.is_angle(law, e) {            // a sine wants radians
+            kan.scale_xs(3.14159265 / 180)
+        }
+        show_curve()
+        draw_curve(law, e)
+    }
+    page.words("    middle -> answer: ")
+    page.to(30)
+    kan.draw(outers, 0, formulas.middle_low, formulas.middle_high, formulas.pieces, formulas.middle_low, formulas.middle_high)
+    show_curve()
+    draw_curve(law, 2)
+    clear moves
+    add 1.0 to moves
+    count e below formulas.inputs {             // and all of the KAN at once, along one input, with the other in its middle, in s, J or m
+        formulas.sweep(e)
+        kan.clear_points()
+        count r below 41 {
+            x = measured.low(law, e) + as_float(r) / 40 * (measured.high(law, e) - measured.low(law, e))
+            when measured.is_angle(law, e) { x = x * 3.14159265 / 180 }
+            kan.put(x, formulas.outs.r.out * measured.top(law))
+        }
+        page.words("    KAN along ")
+        input_name(law, e)
+        page.words(": ")
+        page.to(30)
+        show_curve()
+        kan.clear_points()                      // the MLP can be read so too: this part is not the KAN's own
+        count r below 41 {
+            x = measured.low(law, e) + as_float(r) / 40 * (measured.high(law, e) - measured.low(law, e))
+            when measured.is_angle(law, e) { x = x * 3.14159265 / 180 }
+            kan.put(x, formulas.guesses.r.out * measured.top(law))
+        }
+        page.words("    MLP along ")
+        input_name(law, e)
+        page.words(": ")
+        page.to(30)
+        show_curve()
+    }
+}
+
+def one_law(int law) {
+    formulas.measure_law(law, seed * 10 + law)
+    formulas.begin(seed)
+    begin = page.milliseconds()
+    count s below law_steps { formulas.learn(teach.warm_then_cosine(s, law_steps, 100, law_speed)) }
+    kan_took = page.milliseconds() - begin
+    begin = page.milliseconds()
+    count s below law_steps { formulas.mlp_learn(teach.warm_then_cosine(s, law_steps, 100, law_speed)) }
+    mlp_took = page.milliseconds() - begin
+    formulas.measure_law(law, seed * 10 + law + 5)       // 1,000 measurements that neither has seen
+    formulas.think()
+    formulas.mlp_think()
+    law_name(law)
+    page.to(12)
+    page.words("KAN off by")
+    page.number(rms(formulas.mistake, law), 4, 32)
+    page.words("  in ")
+    page.whole(kan_took, 44)
+    page.words(" ms   MLP off by")
+    page.number(rms(formulas.mlp_mistake, law), 4, 72)
+    page.words("  in ")
+    page.whole(mlp_took, 84)
+    page.words(" ms   the noise alone")
+    page.number(measured.noise * measured.top(law) / root(3.0), 4, 122)
+    page.next()
+    read_curves(law)
+    page.show()
+}
+
+def laws() {
+    page.words("Each learns 3000 steps from 1,000 made-up measurements with noise; 'off by' is on 1,000 others, the root of the mean square, in s, J and m")
+    page.next()
+    page.words("KAN: ")
+    page.whole(count(formulas.inner) + count(formulas.outer), 0)
+    page.words(" numbers.   MLP: ")
+    page.whole(count(formulas.first) + count(formulas.last), 0)
+    page.words(" numbers")
+    page.next()
+    page.show()
+    count law below measured.laws { one_law(law) }
+}
+
+def start() {
+    load given from arguments otherwise { stop "too many words" }
+    choose {
+        when count(given) > 0 and given.0 == 100 { digits(count(given) > 7) }        // "digits", and any word after it
+        otherwise { laws() }
+    }
+}

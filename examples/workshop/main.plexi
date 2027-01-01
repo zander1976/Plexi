@@ -5,7 +5,7 @@
 // 1. Hilbert tables: 1 / (r + c + 1). Famous for how badly they solve: each size more loses more than one digit. A x = b with x all 1, by lu and by qr.
 //    And the eigenvalues of the table with 2 on the slope and -1 next to it, which a book knows: 2 - 2 cos(k pi / (n + 1)).
 // 2. Van der Pol with 1000: a swing that jumps and then creeps. rk45 needs tiny steps all the way, stiff() takes long ones. One swing takes about 1614 seconds
-//    (in a book: (3 - 2 log 2) 1000, and a bit). The Jacobian comes from the compiler: vdp'y(y, t, i, j).
+//    (in a book: (3 - 2 log 2) 1000, and a bit). The Jacobian comes from the compiler: d vdp(y, t, i) / d y.j.
 // 3. Rosenbrock's valley: lowest at (1, 1), and the way there is a long bent ditch. Downhill, L-BFGS and Nelder and Mead, from (-1.2, 1).
 // 4. Heat on a square plate with cold edges, 31 by 31 cells. It begins as sin(pi x) sin(pi y), and then that shape stays and fades with e^(-2 pi^2 t).
 //    Each cell is an each. Explicit: each step of now, but they must be short. Implicit: each step solves where it will be, with conjugate gradients,

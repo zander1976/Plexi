@@ -137,8 +137,8 @@ def better(weight w, float how_much) -> weight {
 
 def learn(int round) {
     steps = steps + 1
-    to_first.matters = mistake'to_first.is after think()
-    to_last.matters = mistake'to_last.is after think()
+    to_first.matters = d mistake / d to_first.is after think()
+    to_last.matters = d mistake / d to_last.is after think()
     speed = 0.001
     when steps < 100 { speed = 0.001 * as_float(steps) / 100 }
     when round > 0 { speed = 0.0004 }

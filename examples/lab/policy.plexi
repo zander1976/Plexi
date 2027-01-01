@@ -6,7 +6,7 @@
 // the other carts at the same time (weight > 0) should get more likely, worse ones less likely. That is all. Others call it REINFORCE, with a baseline.
 //
 //     mistake   the less likely the good steps are, the bigger. Its slope is what the network has to change:
-//     blame     mistake'to_cells.is after think(). The compiler writes how, see docs/REFERENCE.md
+//     blame     d mistake / d to_cells.is after think(). The compiler writes how, see docs/REFERENCE.md
 //
 // Two things that go wrong easily, and do not here:
 //   - each cart has its own future. A cart that fell does not make the steps of another cart worse, and the steps after a cart fell count for nothing
@@ -209,8 +209,8 @@ def measure() {
 }
 
 def ask_who_is_to_blame() {
-    to_cells.matters = mistake'to_cells.is after think()
-    to_out.matters = mistake'to_out.is after think()
+    to_cells.matters = d mistake / d to_cells.is after think()
+    to_out.matters = d mistake / d to_out.is after think()
 }
 
 // A step against what matters. If a weight keeps going the same way the step is big, and if it shakes it is small (Adam)

@@ -215,14 +215,42 @@ class Comfort(unittest.TestCase):
                     compile_text(before + code, "t")
                 self.assertIn(message, str(caught.exception))
 
+    def test_as_on_paper(self):
+        """d cost(3) / d damper is the words d cost(3) / d damper that the slopes have always read: the same C. And a function of one line is { return ... }"""
+        from compiler.leibniz import take_leibniz
+        from compiler.lexer import lex
+        words = lex("""def g(many double y, double t) -> double { return y.0 * y.1 * t }
+def f(float x) -> float = d cost(x) / d damper + d2 cost(x) / d damper2 * (d2 two(x, 1) / d a d b)
+def h(float x) -> float { return (d space(vec3(x, 1, 2)) / d p).y + 2 / d cost(x) / d damper / 2 }
+def k(many double y) -> double { return d g(y, as_double(2)) / d y.(1 + 0) + d g(y, as_double(2)) / d y.0 }
+def m() { q = 1 }
+""")
+        said = " ".join(str(t.text) for t in take_leibniz({"main": words})["main"] if t.kind not in ("newline", "end"))
+        self.assertIn("def f ( float x ) -> float { return cost ' damper ( x ) + cost ' damper ' damper ( x ) * ( two ' a ' b ( x , 1 ) ) }", said)
+        self.assertIn("return ( space ' p ( vec3 ( x , 1 , 2 ) ) ) . y + 2 / cost ' damper ( x ) / 2", said)
+        self.assertIn("return g ' y ( y , as_double ( 2 ) , ( 1 + 0 ) ) + g ' y ( y , as_double ( 2 ) , 0 ) }", said)
+        self.assertIn("def m ( ) { q = 1 }", said)
+        old = """def cost(float damper) -> float { return damper * damper + 1 / damper }
+def f() -> float { return d cost(3) / d damper * 2 }"""
+        self.assertEqual(compile_text(old.replace("d cost(3) / d damper", "d cost(3) / d damper").replace("{ return damper * damper + 1 / damper }", "= damper * damper + 1 / damper"), "t"),
+                         compile_text(old.replace("d cost(3) / d damper", "d cost(3) / d damper"), "t"))
+        self.assertIn("d", compile_text("def f(float d, float e) -> float { return d * e / d }\nlayout l { float d m\n float e }\ndef d2(float x) -> float { return x }\n"
+                                        "def g(float dt) -> float { d = 3.0\n return d / dt + d2(d) }", "t")[1])
+
     def test_what_has_no_slope(self):
-        self.refuses({"def f() -> float { return nothing'(3) }": "there is no function called 'nothing'",
-                      "def g(int x) -> float { return as_float(x) } def f() -> float { return g'(3) }": "no float, double, vec3 or vec4 that can change",
-                      "def g(float x) -> int { return as_int(x) } def f() -> float { return g'(3) }": "only a float, double, vec3 or vec4 has a slope",
-                      "def g(float x, float y) -> float { return x * y } def f() -> float { return g'(3, 4) }": "the slope by which one? g'x(...) or g'y(...)",
-                      "def g(float x) -> float { return x } def f() -> float { return g'z(3) }": "called 'z'",
-                      "def g(vec3 x) -> vec3 { return x } def f() -> vec3 { return g'(vec3(1, 2, 3)) }": "one float at a time",
-                      "def g(float x) -> float { m = mat4(vec3(x, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1), vec3(0, 0, 0)) return m.place.x } def f() -> float { return g'(3) }": "a mat4 in 'g'"})
+        self.refuses({"def f() -> float { return d nothing(3) / d x }": "there is no function called 'nothing'",
+                      "def g(int x) -> float { return as_float(x) } def f() -> float { return d g(3) / d x }": "has no float, double, vec3 or vec4 called 'x'",
+                      "def g(float x) -> int { return as_int(x) } def f() -> float { return d g(3) / d x }": "only a float, double, vec3 or vec4 has a slope",
+                      "def g(float x, float y) -> float { return x * y } def f() -> float { return g'(3, 4) }": "g'(...): a ' only means a change in time now. Write d g(...) / d and the name of its input",
+                      "def g(float x, float y) -> float { return x * y } def f() -> float { return g'y(3, 4) }": "g'y: a ' only means a change in time now. Write d g(...) / d y, or d g / d y after ... for a memory",
+                      "def g(float x) -> float { return x } def f() -> float { return g''(3) }": "g''(...): a ' only means a change in time now. Write d2 g(...) / d and the name of its input, with a 2 behind it",
+                      "def g(float x) -> float { return x } def f() -> float { return d g(3) / x }": "a slope is said like this: d cost(3) / d damper",
+                      "def g(float x) -> float { return x } def f() -> float { return d2 g(3) / d x }": "a second slope is said like this: d2 cost(3) / d damper2",
+                      "def g(float x) -> float { return x } def f() -> float { return d g / d x }": "d g / d x: of what? d g(...) / d x for a function, or d g / d x after think() for a memory",
+                      "def g(many double y) -> double { return y.0 } def f(many double y) -> double { return d g(y) / d y.0.1 }": "one dot, and which one behind it",
+                      "def g(float x) -> float { return x } def f() -> float { return d g(3) / d z }": "called 'z'",
+                      "def g(vec3 x) -> vec3 { return x } def f() -> vec3 { return d g(vec3(1, 2, 3)) / d x }": "one float at a time",
+                      "def g(float x) -> float { m = mat4(vec3(x, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1), vec3(0, 0, 0)) return m.place.x } def f() -> float { return d g(3) / d x }": "a mat4 in 'g'"})
 
     def test_every_word_can_be_a_name(self):
         from compiler.c_names import C_WORDS
@@ -720,12 +748,12 @@ def special() -> int {
 
     def test_slopes(self):
         """The slope of every maths function of a float, by the compiler, against a small step both ways of Python's own. float_abs does not work on the
-        bits, or the slope of tanh, sinh, cosh, atan, atan2, pow and erf would be 0. With use maths tanh'(x) is maths.tanh'(x)"""
+        bits, or the slope of tanh, sinh, cosh, atan, atan2, pow and erf would be 0. With use maths d tanh(x) / d x is d maths.tanh(x) / d x"""
         names = ["sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "log", "log2", "log10", "pow", "sinh", "cosh", "tanh", "erf"]
         given = {"asin": "x / 40", "acos": "x / 40", "atan2": "x, 3.5", "exp": "x / 4", "log": "x + 40", "log2": "x + 40", "log10": "x + 40", "pow": "x + 40, 0.37",
                  "sinh": "x / 4", "cosh": "x / 4", "tanh": "x / 4"}
-        code = "use maths\n" + "".join(f"def f_{n}(float x) -> float {{ return {n}({given.get(n, 'x')}) }}\ndef s_{n}(float x) -> float {{ return f_{n}'(x) }}\n" for n in names)
-        code += "def by_name(float x) -> float { return tanh'(x) - maths.tanh'(x) + atan2'y(x, 2.0) + maths.atan2'x(x, 2.0) }\n"
+        code = "use maths\n" + "".join(f"def f_{n}(float x) -> float {{ return {n}({given.get(n, 'x')}) }}\ndef s_{n}(float x) -> float {{ return d f_{n}(x) / d x }}\n" for n in names)
+        code += "def by_name(float x) -> float { return d tanh(x) / d x - d maths.tanh(x) / d x + d atan2(x, 2.0) / d y + d maths.atan2(x, 2.0) / d x }\n"
         truth = dict(zip(names, self.FLOATS + [math.erf]))
         xs = [-3.3, -0.7, -0.2, 0.3, 0.9, 2.5, 7.1]
         calls = "".join(f'printf("%a\\n", t_s_{n}({x}f));' for n in names for x in xs) + 'printf("%a\\n", t_by_name(0.5f));'
@@ -829,10 +857,10 @@ def think() {
     mistake = total
 }
 def learn() {
-    w1.matters = mistake'w1.is after think()
-    bias1.matters = mistake'bias1.is after think()
-    w2.matters = mistake'w2.is after think()
-    w3.matters = mistake'w3.is after think()
+    w1.matters = d mistake / d w1.is after think()
+    bias1.matters = d mistake / d bias1.is after think()
+    w2.matters = d mistake / d w2.is after think()
+    w3.matters = d mistake / d w3.is after think()
 }
 def better() {
     each w1 as me { is = is - matters * 0.05 }
@@ -1343,40 +1371,40 @@ class Answers(unittest.TestCase):
                 xs = 3 float PACKED }
             def fill() {
                 each xs as x at i { x = as_float(i + 1) }
-                each answers as me at i where i < 3 { me = cost'(xs.i) }
-                up = height'(vec3(3, 4, 0))
+                each answers as me at i where i < 3 { me = d cost(xs.i) / d x }
+                up = d height(vec3(3, 4, 0)) / d p
                 answers.3 = up.x
                 answers.4 = up.y
                 answers.5 = up.z
-                answers.6 = cost''(3)
-                answers.7 = two'a(2, 3)
-                answers.8 = two'b(2, 3)
-                answers.9 = two'a'b(2, 3)
-                answers.10 = two'b'b(2, 3)
-                t = turn't(2, vec3(5, 6, 7), 3)
+                answers.6 = d2 cost(3) / d x2
+                answers.7 = d two(2, 3) / d a
+                answers.8 = d two(2, 3) / d b
+                answers.9 = d2 two(2, 3) / d a d b
+                answers.10 = d2 two(2, 3) / d b2
+                t = d turn(2, vec3(5, 6, 7), 3) / dt
                 answers.11 = t.x
                 answers.12 = t.y
                 answers.13 = t.z
-                t = turn't(2, vec3(5, 6, 7), 1)
+                t = d turn(2, vec3(5, 6, 7), 1) / dt
                 answers.14 = t.x
                 answers.15 = t.z
-                answers.16 = late'a(3, 1)
-                answers.17 = late'b(3, 1)
-                answers.18 = tools.half'(8) + tools.twice'(2)
+                answers.16 = d late(3, 1) / d a
+                answers.17 = d late(3, 1) / d b
+                answers.18 = d tools.half(8) / d x + d tools.twice(2) / d x
                 best = 1.0
-                count k below 9 { best = best - spring'(best) / spring''(best) }
-                answers.19 = spring'(best)
+                count k below 9 { best = best - (d spring(best) / d damper) / (d2 spring(best) / d damper2) }
+                answers.19 = d spring(best) / d damper
                 answers.20 = spring(best) - spring(best * 1.01)
                 answers.21 = spring(best) - spring(best * 0.99)
-                answers.22 = spring'(5) - (spring(5.01) - spring(4.99)) * 50
+                answers.22 = d spring(5) / d damper - (spring(5.01) - spring(4.99)) * 50
             }
             def answer(int i) -> float { return answers.i }"""
     TOOLS = """constant slow = 3
             def half(float x) -> float { return x / 2 * as_float(slow) }
-            def twice(float x) -> float { return half(x * x) + half'(x) * x }"""
+            def twice(float x) -> float { return half(x * x) + d half(x) / d x * x }"""
 
     def test_the_slope_of_a_function(self):
-        """cost'(3). Through when, count, other functions and other files, by one of many, for a vec3 at once, and the slope of a slope. With that it finds the best damper"""
+        """d cost(3) / d x. Through when, count, other functions and other files, by one of many, for a vec3 at once, and the slope of a slope. With that it finds the best damper"""
         right = [1, 3.75, 6 - 1 / 9, 1.2, 1.6, -1, 2 + 2 / 27, 9 - 1 / 3, 12 + 2 / 9, 6 + 1 / 9, 4 - 4 / 27, -10, -1, 0.36, 0, 24 / 25, 6 * 1.75, 0.125, 1.5 + 7.5, 0, 0, 0, 0]
         for packed in ("", ", packed by field", ", on gpu"):
             with self.subTest(packed), tempfile.TemporaryDirectory() as folder:
@@ -1390,7 +1418,7 @@ class Answers(unittest.TestCase):
                 self.assertLess(found[21], 1e-6)
 
     def test_the_slope_by_a_double_and_by_one_of_many(self):
-        """rosen'x with doubles, and g'ys(ys, t, j): how fast g changes when ys.j does, through a count and another function. That is a column of a Jacobian"""
+        """d rosen(x, y) / d x with doubles, and d g(ys, t) / d ys.j: how fast g changes when ys.j does, through a count and another function. That is a column of a Jacobian"""
         source = """memory { ys = room for 3 double
                 fs = room for 3 float
                 out = 9 double
@@ -1410,11 +1438,11 @@ class Answers(unittest.TestCase):
                 add 1.5 to fs
                 add 2.5 to fs
                 add 3.0 to fs
-                out.0 = rosen'x(as_double(-1.2), as_double(1))
-                out.1 = rosen'x'y(as_double(-1.2), as_double(1))
-                out.2 = rosen'x'x(as_double(-1.2), as_double(1))
-                count j below 3 { out.(j + 3) = g'y(ys, as_double(2), 1, j) }
-                count j below 3 { floats.j = h'y(fs, 1, j) }
+                out.0 = d rosen(as_double(-1.2), as_double(1)) / d x
+                out.1 = d2 rosen(as_double(-1.2), as_double(1)) / d x d y
+                out.2 = d2 rosen(as_double(-1.2), as_double(1)) / d x2
+                count j below 3 { out.(j + 3) = d g(ys, as_double(2), 1) / d y.j }
+                count j below 3 { floats.j = d h(fs, 1) / d y.j }
             }
             def answer(int i) -> double { return out.i }
             def answer_float(int i) -> float { return floats.i }"""
@@ -1423,8 +1451,8 @@ class Answers(unittest.TestCase):
                                  'for (int i = 0; i < 3; i++) printf("%g ", t_answer_float(i));')
         self.assertEqual(done.stderr, "")
         self.assertEqual([float(x) for x in done.stdout.split()], [-2 * 2.2 - 400 * -1.2 * (1 - 1.44), 480.0, 2 - 400 * (1 - 3 * 1.44), 10, -22, 6, 6.25, 7.5, 0])
-        refuses(self, {"def g(many double y, double x) -> double { return y.0 * x }\ndef f(many double y) -> double { return g'y'x(y, as_double(1), 0) }": "a slope by one of many goes alone",
-                      "def g(many double y) -> double { return y.0 }\ndef f(many double y) -> double { return g'(y) }": "no float, double, vec3 or vec4 that can change"})
+        refuses(self, {"def g(many double y, double x) -> double { return y.0 * x }\ndef f(many double y) -> double { return d2 g(y, as_double(1), 0) / d y d x }": "a slope by one of many goes alone",
+                      "def g(many double y) -> double { return y.0 }\ndef f(many double y) -> double { return d g(y) / d y }": "a slope by one of many says which one: d cost(ys) / d ys.k"})
 
     NET = """layout weight { float is
  float matters }
@@ -1475,8 +1503,8 @@ def think() {
     mistake = total / 4.0
 }
 def learn() {
-    to_hidden.matters = mistake'to_hidden.is after think()
-    to_out.matters = mistake'to_out.is after think()
+    to_hidden.matters = d mistake / d to_hidden.is after think()
+    to_out.matters = d mistake / d to_out.is after think()
 }
 def loss() -> float { return mistake }
 def train() {
@@ -1503,8 +1531,8 @@ def out_blame(int k) -> float { return to_out.k.matters }
             printf("%.7f %.7f\n", said, (more - less) / 2e-3f); }"""
 
     def test_the_blame_of_every_weight(self):
-        """to_hidden.matters = mistake'to_hidden.is after think(): a small network with a bend that cuts off below 0, and what the compiler says about every weight is what moving it a little does.
-        By one number it is the same as the slope g'(x) of slopes.py"""
+        """to_hidden.matters = d mistake / d to_hidden.is after think(): a small network with a bend that cuts off below 0, and what the compiler says about every weight is what moving it a little does.
+        By one number it is the same as the slope d g(x) / d x of slopes.py"""
         for packed in ("", ", packed by field"):
             with self.subTest(packed), tempfile.TemporaryDirectory() as folder:
                 source = self.NET.replace("12 cell", "12 cell" + packed).replace("9 weight", "9 weight" + packed)
@@ -1539,8 +1567,8 @@ def out_blame(int k) -> float { return to_out.k.matters }
             }
             def go() {
                 fill()
-                blames = mistake'xs after think()
-                each slopes as s at i { s = g'(xs.i) * 3.0 }
+                blames = d mistake / d xs after think()
+                each slopes as s at i { s = d g(xs.i) / d x * 3.0 }
             }
             def read(int i) -> float { return blames.i - slopes.i }
             def size(int i) -> float { return slopes.i }"""
@@ -1607,8 +1635,8 @@ def out_blame(int k) -> float { return to_out.k.matters }
             }
             def train() {
                 count r below 5 {
-                    to_hidden.matters = mistake'to_hidden.is after think()
-                    to_out.matters = mistake'to_out.is after think()
+                    to_hidden.matters = d mistake / d to_hidden.is after think()
+                    to_out.matters = d mistake / d to_out.is after think()
                     each to_hidden as me { is = is - matters * 0.3 }
                     each to_out as me { is = is - matters * 0.3 }
                 }
@@ -1678,7 +1706,7 @@ def out_blame(int k) -> float { return to_out.k.matters }
             self.assertIn(words, str(wrong.exception))
 
     def test_what_has_no_blame(self):
-        start = "memory { xs = 4 float\n ys = 4 float\n mistake = float\n blames = 4 float }\n def go() { blames = mistake'xs after think() }\n"
+        start = "memory { xs = 4 float\n ys = 4 float\n mistake = float\n blames = 4 float }\n def go() { blames = d mistake / d xs after think() }\n"
         for think, words in (("def think() { mistake = xs.0 * xs.1 }", None),
                              ("def think() { choose { when xs.0 > 0 { mistake = 1.0 } otherwise { mistake = 0.0 } } }", "cannot do 'choose'"),
                              ("def think() { total = 1.0\n count i below 4 { total = total * xs.i }\n mistake = total }", "can only be added up"),
@@ -1694,9 +1722,9 @@ def out_blame(int k) -> float { return to_out.k.matters }
                 with self.assertRaises(CompileError) as wrong:
                     compile_text(start + think, "t")
                 self.assertIn(words, str(wrong.exception))
-        for line, words in (("blames = ys'xs after think()", "one float in memory"), ("blames = mistake'nothing after think()", "should be a memory of this file")):
+        for line, words in (("blames = d ys / d xs after think()", "one float in memory"), ("blames = d mistake / d nothing after think()", "should be a memory of this file")):
             with self.subTest(line), self.assertRaises(CompileError) as wrong:
-                compile_text(start.replace("blames = mistake'xs after think()", line) + "def think() { mistake = xs.0 }", "t")
+                compile_text(start.replace("blames = d mistake / d xs after think()", line) + "def think() { mistake = xs.0 }", "t")
             self.assertIn(words, str(wrong.exception))
 
     THIN = """layout weight { float is
@@ -1749,11 +1777,11 @@ def think() {
     mistake = total
 }
 def learn_all() {
-    table.matters = mistake'table.is after think()
+    table.matters = d mistake / d table.is after think()
 }
 def learn_thin() {
-    a.matters = mistake'a.is after think()
-    b.matters = mistake'b.is after think()
+    a.matters = d mistake / d a.is after think()
+    b.matters = d mistake / d b.is after think()
 }
 def loss() -> float { return mistake }
 def train_thin() {
@@ -1872,6 +1900,27 @@ def table_blame() -> float {
         self.assertEqual(done.stdout, "9.6")
         refuses(self, {"constant d = vec3(1, 2, x)": "plain numbers", "constant d = vec3(1, 2)": "plain numbers", "constant d = vec3(1, 2, 3)\ndef f() -> float { return d.w }": "no field called 'w'",
                       "constant d = vec3(1, 2, 3)\ndef f() -> float {\n    d = 2.0\n    return d\n}": "already taken, by a constant"})
+
+    def test_a_constant_bool(self):
+        """constant varied = false: a switch at the top of a file, in a when, in an each, from another file and as a value"""
+        source = {"main": """constant varied = false
+            constant loud = true
+            memory { all = 4 int
+                n = int }
+            def go() {
+                when not varied and loud { n = 3 }
+                each all as v at i {
+                    v = i
+                    when other.doubled { v = i * 2 }
+                }
+            }
+            def answer() -> int { return n + all.3 + as_int(loud) + as_int(varied) + as_int(same(varied)) }
+            def same(bool b) -> bool { return b == varied }""", "other": "constant doubled = true"}
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(source, "t"), 't_go(); printf("%d", t_answer());')
+        self.assertEqual(done.stdout, "11")
+        refuses(self, {"constant d = maybe": "true or false", "constant d = true\ndef f() -> int { return d + 1 }": "",
+                       "constant d = false\ndef f() {\n    d = true\n}": "already taken, by a constant"})
 
     def test_where_number_is_number(self):
         """A field and a variable with the same name: if the item has a name, it.number is the field and number the variable"""
@@ -2401,9 +2450,9 @@ def got(int k) -> float { return out.k }
 def place(int k) -> int { return order.k }
 def weakest(int k) -> int { return weak.k }
 """, "moves": """def leap(def energy, float q, float p, float dt) -> vec3 {
-    half = p - energy'q(q, p) * dt / 2
-    there = q + energy'p(q, half) * dt
-    return vec3(there, half - energy'q(there, half) * dt / 2, energy(there, half))
+    half = p - d energy(q, p) / d q * dt / 2
+    there = q + d energy(q, half) / d p * dt
+    return vec3(there, half - d energy(there, half) / d q * dt / 2, energy(there, half))
 }
 def total(file world) -> float { return sum(world.seen) }
 def strongest(layout thing, many thing all) -> int {
@@ -4308,13 +4357,13 @@ memory {
     weight = float kg
 }
 constant fence = 2.6 m
-def sizes() -> float { return 100m + 4.7u + 2.2M }
+def sizes() -> float { return 0.1 + 4.7u + 2.2M }
 def thousand() -> int { return 100k }
 def gap() -> float { return 30 cm + 2 m }
 def fast() -> float { return 100 km/h }
 def grams() -> float { return 2.5 kg in g }
 def turn() -> float { return 90 deg }
-def quick() -> float { return 5m s }
+def quick() -> float { return 5 ms }
 def far() -> float { return 100k m }
 def push(float force N, float t s) -> float m/s { return force * t / weight }
 def side(float area m2) -> float m { return root(area) }
@@ -4323,7 +4372,7 @@ def go() {
     weight = 1.5 kg
     each carts as it at i {
         place = 0.5 m * as_float(i) + side(4 cm2)
-        speed = push(3 N, 2 s) + high'(1 s)
+        speed = push(3 N, 2 s) + d high(1 s) / dt
         when place > fence { place = fence }
     }
 }
@@ -4364,7 +4413,7 @@ def go() {
     weight = 1.5
     each carts as it at i {
         place = 0.5 * as_float(i) + side(0.0004)
-        speed = push(3.0, 2.0) + high'(1.0)
+        speed = push(3.0, 2.0) + d high(1.0) / dt
         when place > fence { place = fence }
     }
 }
@@ -4384,20 +4433,46 @@ def at(int i) -> float { return carts.i.speed }
             "def f() {\n a = 1 m\n a = 2 s\n}": "this gives s to something in m",
             "def f(float force N) -> float { return force }\ndef g() -> float { return f(3 kg) }": "f wants N for force, and this gives kg",
             "def f(float t s) -> float m { return t }": "this gives back s, and the function says m",
-            "def f() -> float { return 100ms }": "100ms: a letter on a number is its size (f p n u m k M G T), and a unit comes after a space: 100 ms",
+            "def f() -> float { return 100ms }": "100ms: a letter on a number is its size (f p n u k M G), and a unit comes after a space: 100 ms",
             "def f() -> float { return 5m/s }": "5m/s: a letter on a number is its size, and a unit comes after a space: 5 m/s",
             "def f() -> float { return 2 m + 3 m in cm }": "put the sum in ( ) first: (a + b) in cm",
             "def f() -> float { return 2 kg in m }": "this is in kg, so it cannot be in m",
             "def f() -> float { return root(2 m3) }": "the root of m3 has no unit",
             "def f() -> vec3 { return vec3(1 m, 2 s, 0) }": "a vec3 has one unit: this has m and s",
-            "def f(float t s) -> float m { return t * 1 m/s }\ndef g() -> float { return f'(2 s) + 1 m }": "this adds m/s to m",
+            "def f(float t s) -> float m { return t * 1 m/s }\ndef g() -> float { return d f(2 s) / dt + 1 m }": "this adds m/s to m",
             "layout cart2 {\n float place m\n}\nmemory { carts2 = 3 cart2 }\ndef f() { each carts2 as it { it.place = 2 s } }": "this gives s to something in m",
             "def f() -> float { return 1 m*m*m*m*m*m*m*m }": "this unit has too high a power",
+            "def f() -> float { return 10m }": "10m: write 10 m for 10 metres, or 0.01 for 10 milli. m and T are units too, so they are not glued to a number",
+            "def f() -> float { return 2.5T }": "2.5T: write 2.5 T for 2.5 tesla, or 2500000000000 for 2.5 tera",
+            "def f() -> float { return 1500m }": "or 1.5 for 1500 milli",
+            "def f() -> float { return 2 m + 4.7u }": "4.7u has a size but no unit, and it meets m: write 4.7u m if that is what it is",
+            "def f() { when 2 m < 100k { value.0 = 1 } }": "100k has a size but no unit, and it meets m",
+            "memory { x = float m }\ndef f() { x = 3n }": "3n has a size but no unit, and it meets m",
+            "layout cart2 {\n float place m\n float speed m/s\n}\nmemory { carts2 = 3 cart2 }\ndef f() { each carts2 as it for 0.01 { d place / dt = it.place } }": "this gives m to place', which is in m/s",
+            "layout cart2 {\n float place m\n float speed m/s\n}\nmemory { carts2 = 3 cart2 }\ndef f() { each carts2 as it for 0.01 { speed' = place' } }": "this gives m/s to speed', which is in m/s2",
+            "layout cart2 {\n float place m\n}\nmemory { carts2 = 3 cart2 }\ndef f() { each carts2 as it for 0.01 m { place' = 1 m/s } }": "the step of an each ... for is a time, in s, and this is in m",
         }.items():
             with self.subTest(code=code):
                 with self.assertRaises(CompileError) as error:
                     compile_text(BASE.replace("PACKING", "item") + code, "t")
                 self.assertIn(wanted, str(error.exception))
+
+    def test_changes_in_time_with_units(self):
+        """d place / dt of a place in m is in m/s, and so is place'. The step may say s. A size with no unit is fine where it meets no unit"""
+        compile_text(BASE.replace("PACKING", "item") + """
+layout cart2 {
+    float place m
+    float speed m/s
+}
+memory { carts2 = 3 cart2 }
+def f() {
+    x = 4.7u
+    y = x * 2 m + 1 m
+    each carts2 as it for 0.01 s {
+        d place / dt = it.speed
+        speed' = 0 - 4 N/m * place' * 1 s / 2 kg
+    }
+}""", "t")
 
     def test_what_is_not_checked(self):
         """Where no unit is written, nothing is checked: luck, a function without units, a number without a unit"""

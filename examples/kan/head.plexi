@@ -1,0 +1,283 @@
+// Experiment B: the conv net of examples/assignment, with a KAN head in place of its last dense layer. The same until pool2:
+//
+//     nn.Conv2d(1, 8, 5), nn.ReLU(), nn.MaxPool2d(2),          28 by 28 -> 8 by 24 by 24 -> 8 by 12 by 12
+//     nn.Conv2d(8, 16, 5), nn.ReLU(), nn.MaxPool2d(2),         -> 16 by 8 by 8 -> 16 by 4 by 4
+//
+// and then, in place of nn.Linear(256, 10), a curve on each of the 2,560 edges from the 256 to the 10 answers (packages/kan): a slant and
+// `pieces` + 3 heights, drawn from 0 to `reach`, as pool2 is 0 or more. The heights begin at 0, so before the first step it is the net of the
+// assignment with its dense layer, the same first weights too. Only how it answers is written down; the compiler writes how it learns.
+
+use data
+use maths
+use kan
+
+constant side   = 28
+constant dots   = 784
+constant batch  = 100
+constant kinds  = 10
+
+constant wide1  = 8                         // filters of the first convolution, 5 by 5
+constant side1  = 24                        // 28 - 5 + 1
+constant half1  = 12                        // after pooling 2 by 2
+constant wide2  = 16                        // filters of the second, 5 by 5 by 8
+constant side2  = 8                         // 12 - 5 + 1
+constant half2  = 4
+constant flat   = 256                       // 16 * 4 * 4
+constant pieces = 3                         // of each curve of the head
+constant per    = 7                         // numbers of an edge: kan.edge_size(pieces)
+constant reach  = 4.0                       // the curves are drawn from 0 to here. Beyond, only the slant
+
+layout cell {
+    float out
+}
+
+layout weight {
+    float is
+    float matters
+    float went
+    float size
+}
+
+memory {
+    seen    = batch * dots float            // from 0 to 1
+    name    = 100 int
+    picked  = 100 int
+    across  = 100 int                       // how far each picture is moved, and turned
+    down    = 100 int
+    tilt    = 100 float
+    conv1   = batch * wide1 * side1 * side1 cell
+    pool1   = batch * wide1 * half1 * half1 cell
+    conv2   = batch * wide2 * side2 * side2 cell
+    pool2   = batch * flat cell
+    logits  = batch * kinds cell
+    losses  = 100 float                     // one for each picture
+    w1      = 208 weight, packed by field   // wide1 * (5 * 5 + 1)
+    w2      = 3216 weight, packed by field  // wide2 * (wide1 * 5 * 5 + 1)
+    w3      = kinds * flat * per weight, packed by field     // the curves of the head: 17,920
+    w4      = kinds weight, packed by field                  // and what each answer has always
+    kept1   = 208 float                     // the best weights so far
+    kept2   = 3216 float
+    kept3   = kinds * flat * per float
+    kept4   = kinds float
+    mistake = float
+    steps   = int
+}
+
+def begin() {
+    each w1 as me at i {
+        is = (luck(i, 1) - 0.5) * 2 / root(25.0)
+        went = 0
+        size = 0
+    }
+    each w2 as me at i {
+        is = (luck(i, 2) - 0.5) * 2 / root(200.0)
+        went = 0
+        size = 0
+    }
+    each w3 as me at i {                    // the slant as the dense weight of the assignment, and the heights 0
+        e = i / per
+        c = e / flat
+        j = rest(e, flat)
+        is = 0
+        when rest(i, per) == 0 { is = (luck(c * (flat + 1) + j, 3) - 0.5) * 2 / root(256.0) }
+        went = 0
+        size = 0
+    }
+    each w4 as me at c {
+        is = (luck(c * (flat + 1) + flat, 3) - 0.5) * 2 / root(256.0)
+        went = 0
+        size = 0
+    }
+    steps = 0
+}
+
+// The rows of batch `step`, each moved by up to `move` dots and turned by up to `turn` degrees: another way in every round
+def pick(data_part p, int step, int move, float turn) {
+    round = data.round_of(p, step, batch)
+    each picked as r at i { r = data.batch_row(p, step, batch, i) }
+    each across as x at i { x = data.jiggle(picked.i, round, move, 0) }
+    each down as x at i { x = data.jiggle(picked.i, round, move, 1) }
+    each tilt as x at i { x = data.tilt(picked.i, round, turn) }
+}
+def pick_in_order(data_part p, int from) {
+    each picked as r at i { r = data.in_order(p, rest(from + i, p.many)) }
+    each across as x { x = 0 }
+    each down as x { x = 0 }
+    each tilt as x { x = 0 }
+}
+def fill(many byte pictures, many byte names) {
+    each name as x at i {
+        r = picked.i
+        x = as_int(names.r)
+    }
+    each seen as x at i {
+        k = i / dots
+        x = data.turned(pictures, picked.k, rest(i, dots), side, side, 1, tilt.k, across.k, down.k)
+    }
+}
+
+def answer() {
+    each conv1 as me at i {
+        k = i / (wide1 * side1 * side1)
+        f = rest(i / (side1 * side1), wide1)
+        y = rest(i / side1, side1)
+        x = rest(i, side1)
+        b = f * 26 + 25
+        total = w1.b.is
+        count dy below 5 {
+            count dx below 5 {
+                a = k * dots + (y + dy) * side + x + dx
+                w = f * 26 + dy * 5 + dx
+                total = total + seen.a * w1.w.is
+            }
+        }
+        when total < 0 { total = 0 }
+        out = total
+    }
+    each pool1 as me at i {
+        k = i / (wide1 * half1 * half1)
+        f = rest(i / (half1 * half1), wide1)
+        y = rest(i / half1, half1)
+        x = rest(i, half1)
+        a = ((k * wide1 + f) * side1 + y * 2) * side1 + x * 2
+        b = a + 1
+        c = a + side1
+        d = c + 1
+        m = conv1.a.out
+        when conv1.b.out > m { m = conv1.b.out }
+        when conv1.c.out > m { m = conv1.c.out }
+        when conv1.d.out > m { m = conv1.d.out }
+        out = m
+    }
+    each conv2 as me at i {
+        k = i / (wide2 * side2 * side2)
+        f = rest(i / (side2 * side2), wide2)
+        y = rest(i / side2, side2)
+        x = rest(i, side2)
+        b = f * 201 + 200
+        total = w2.b.is
+        count c below wide1 {
+            count dy below 5 {
+                count dx below 5 {
+                    a = ((k * wide1 + c) * half1 + y + dy) * half1 + x + dx
+                    w = f * 201 + c * 25 + dy * 5 + dx
+                    total = total + pool1.a.out * w2.w.is
+                }
+            }
+        }
+        when total < 0 { total = 0 }
+        out = total
+    }
+    each pool2 as me at i {
+        k = i / flat
+        f = rest(i / (half2 * half2), wide2)
+        y = rest(i / half2, half2)
+        x = rest(i, half2)
+        a = ((k * wide2 + f) * side2 + y * 2) * side2 + x * 2
+        b = a + 1
+        c = a + side2
+        d = c + 1
+        m = conv2.a.out
+        when conv2.b.out > m { m = conv2.b.out }
+        when conv2.c.out > m { m = conv2.c.out }
+        when conv2.d.out > m { m = conv2.d.out }
+        out = m
+    }
+    each logits as me at i {
+        k = i / kinds
+        c = rest(i, kinds)
+        total = w4.c.is
+        count j below flat {
+            a = k * flat + j
+            x = pool2.a.out
+            at = (c * flat + j) * per
+            total = total + x * w3.at.is
+            u = kan.place(x, 0, reach, pieces)
+            count m below pieces + 3 {
+                w = at + 1 + m
+                total = total + w3.w.is * kan.hill(u - as_float(m) + 1)
+            }
+        }
+        out = total
+    }
+}
+
+// Cross entropy: how surprised it is by the right digit. log of the sum of e to each answer, less the right answer
+def measure() {
+    each losses as me at k {
+        first = k * kinds
+        top = logits.first.out                  // any number can be taken off each answer first, and this keeps e^x small
+        total = 0.0
+        count c below kinds {
+            a = first + c
+            total = total + maths.exp(logits.a.out - top)
+        }
+        right = first + name.k
+        me = maths.log(total) + top - logits.right.out
+    }
+    total = 0.0
+    in order losses as it { total = total + it }
+    mistake = total / as_float(batch)
+}
+
+def think() {
+    answer()
+    measure()
+}
+
+def better(weight w, float how_much) -> weight {
+    w.went = w.went * 0.9 + w.matters * 0.1
+    w.size = w.size * 0.999 + w.matters * w.matters * 0.001
+    w.is = w.is - how_much * w.went / (root(w.size) + 0.00000001)
+    return w
+}
+
+def learn(float speed) {
+    steps = steps + 1
+    w1.matters = d mistake / d w1.is after think()
+    w2.matters = d mistake / d w2.is after think()
+    w3.matters = d mistake / d w3.is after think()
+    w4.matters = d mistake / d w4.is after think()
+    w1 = better(w1, speed)
+    w2 = better(w2, speed)
+    w3 = better(w3, speed)
+    w4 = better(w4, speed)
+}
+
+def keep() {
+    each kept1 as x at i { x = w1.i.is }
+    each kept2 as x at i { x = w2.i.is }
+    each kept3 as x at i { x = w3.i.is }
+    each kept4 as x at i { x = w4.i.is }
+}
+def take_back() {
+    each w1 as me at i { is = kept1.i }
+    each w2 as me at i { is = kept2.i }
+    each w3 as me at i { is = kept3.i }
+    each w4 as me at i { is = kept4.i }
+}
+
+// The loss of the first `many` of the batch, added up
+def loss_of(int many) -> float {
+    total = 0.0
+    in order losses as it at i where i < many { total = total + it }
+    return total
+}
+
+// The digit with the biggest answer
+def guess(int r) -> int {
+    best = 0
+    count k below kinds {
+        a = r * kinds + k
+        b = r * kinds + best
+        when logits.a.out > logits.b.out { best = k }
+    }
+    return best
+}
+
+// How many of the first `many` in the batch it knows
+def right(int many) -> int {
+    n = 0
+    count r below batch { when r < many and guess(r) == name.r { n = n + 1 } }
+    return n
+}

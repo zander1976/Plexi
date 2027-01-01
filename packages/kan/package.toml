@@ -1,0 +1,2 @@
+about = "Kolmogorov-Arnold networks: a curve that learns on each edge, in place of a weight and a fixed bend"
+version = "1"

@@ -1,7 +1,7 @@
 // Sizes and units on numbers:   big = 100k   small = 4.7u   gap = 30 cm   speed = 100 km/h   mass in g
 // python/compiler/units.py, and the same words come out. It goes first, before selfhost/colors.plexi. What it is for is written there.
 //
-// A letter straight on a number is its size: f p n u m k M G T. A unit is a word of its own after a space: m, kg, km/h, kg*m/s2. Units are only for
+// A letter straight on a number is its size: f p n u k M G. m and T are units too, so 10m is a mistake that says both readings. A unit is a word of its own after a space: m, kg, km/h, kg*m/s2. Units are only for
 // checking that what goes together fits. What runs is a plain number in SI. Numbers are worked out exactly, with as many digits as they need, and
 // then rounded to 15 that count, so both compilers write the same.
 
@@ -17,6 +17,8 @@ constant un_call  = -12
 constant un_minus = -13
 constant un_not   = -14
 constant un_nothing = -99
+constant un_sized = -1000                   // -1000 - k: the number at k has a size letter and no unit, as 4.7u. It fits any unit, but not one that is there
+constant un_second = 143165832              // s: un_none + 256
 
 layout un_name {
     int kind                                // 1 a memory, 2 a constant, 3 a field of a layout, 4 a layout as a field of a layout, 5 a memory of a layout
@@ -95,6 +97,7 @@ memory {
     un_out       = room for 400 int         // digits of a number that is written
     un_said      = room for 600 byte
     un_scratch   = room for 100 byte
+    un_shift     = room for 200 byte        // the digits of a number, without its point
     un           = un_now
 }
 
@@ -646,7 +649,7 @@ def un_read_number(int k, bool is_count, bool is_working) {
             when not good {
                 un_say_token(k)
                 un_say_token(e)
-                un_say(": a letter on a number is its size (f p n u m k M G T), and a unit comes after a space: ")
+                un_say(": a letter on a number is its size (f p n u k M G), and a unit comes after a space: ")
                 un_say_token(k)
                 un_say(" ")
                 un_say_token(e)
@@ -657,7 +660,9 @@ def un_read_number(int k, bool is_count, bool is_working) {
                 when is_working and size < 0 { un.up_places = un.up_places - size }
                 un.ends = e + 1
                 after = e + 1
+                is_told = false
                 when after < count(tokens) and (is_token(after, "*") or is_token(after, "/")) and un_glued(e, after) {
+                    is_told = true
                     un_say_token(k)
                     un_say_token(e)
                     un_say_token(after)
@@ -668,6 +673,30 @@ def un_read_number(int k, bool is_count, bool is_working) {
                     un_say_token(e)
                     un_say_token(after)
                     when un_is_word(after + 1) { un_say_token(after + 1) }
+                    un_wrong(t.line)
+                }
+                letter = source.first
+                when not is_told and (letter == "m" or letter == "T") {
+                    un_say_token(k)
+                    un_say_token(e)
+                    un_say(": write ")
+                    un_say_token(k)
+                    un_say(" ")
+                    un_say_token(e)
+                    un_say(" for ")
+                    un_say_token(k)
+                    choose {
+                        when letter == "m" { un_say(" metres, or ") }
+                        otherwise { un_say(" tesla, or ") }
+                    }
+                    un_say_shifted(k, size)
+                    un_say(" for ")
+                    un_say_token(k)
+                    choose {
+                        when letter == "m" { un_say(" milli") }
+                        otherwise { un_say(" tera") }
+                    }
+                    un_say(". m and T are units too, so they are not glued to a number")
                     un_wrong(t.line)
                 }
             }
@@ -686,6 +715,47 @@ def un_read_number(int k, bool is_count, bool is_working) {
         un.ends = un_unit_ends(e)
         un.may_be_int = false
     }
+}
+
+// The number at k times 10 to the power by, as plexi writes it: 10 and -3 is 0.01
+def un_say_shifted(int k, int by) {
+    clear un_shift
+    dot = -1
+    count j below tokens.k.length {
+        i = tokens.k.start + j
+        choose {
+            when source.i == "." { dot = j }
+            otherwise { add source.i to un_shift }
+        }
+    }
+    when dot < 0 { dot = count(un_shift) }
+    p = dot + by
+    lead = 0
+    when p <= 0 {
+        lead = 1 - p
+        p = 1
+    }
+    total = lead + count(un_shift)
+    when p > total { total = p }
+    first = p - 1
+    found = false
+    count q below p { when not found and un_shift_digit(q, lead) != "0" {
+        first = q
+        found = true
+    } }
+    last = p - 1
+    count q from p to total - 1 { when un_shift_digit(q, lead) != "0" { last = q } }
+    count q from first to p - 1 { add un_shift_digit(q, lead) to un_said }
+    when last >= p {
+        add "." to un_said
+        count q from p to last { add un_shift_digit(q, lead) to un_said }
+    }
+}
+def un_shift_digit(int q, int lead) -> byte {
+    digit = as_byte(48)
+    i = q - lead
+    when q >= lead and i < count(un_shift) { digit = un_shift.i }
+    return digit
 }
 
 // What is in 0 (above) and 1 (below) as plexi writes a number, into unfolded
@@ -1049,6 +1119,19 @@ def un_check_line(int k, int deep) {
 }
 
 def un_loop_at(int k, int ends, int deep) {
+    when is_token(k, "each") {                  // each cars as it for 0.01 s: the step is a time
+        count i from k to ends - 2 {
+            next = i + 1
+            when is_token(i, "for") and (tokens.next.kind == kind_int or tokens.next.kind == kind_float) {
+                un_read_number(next, false, false)
+                when un.dim >= 0 and un.dim != un_second {
+                    un_say("the step of an each ... for is a time, in s, and this is in ")
+                    un_say_unit(un.dim)
+                    un_wrong(tokens.i.line)
+                }
+            }
+        }
+    }
     found = false
     count i from k to ends - 2 {
         when not found and is_token(i, "as") and un_is_word(i + 1) {
@@ -1082,14 +1165,32 @@ def un_local_at(int name) -> int {          // the last one with this name, or -
 
 def un_gives(int k, int at, int ends, int deep) {
     un_value(at + 1, ends)
-    unit = un.dim
+    sized = un.dim
+    unit = un_plain(un.dim)
     when not un.gave_up {
         choose {
+            when at == k + 2 and is_token(k + 1, "'") and tokens.k.kind == kind_name {        // place' = it.speed: how fast place changes, in each ... for
+                un_name_at(k)
+                when un.done and un.ends == k + 1 and un.dim >= 0 {
+                    there = un_divided(un.dim, un_second, tokens.k.line)
+                    un_meets(sized, there)
+                    when unit >= 0 and there != unit and not un.gave_up {
+                        un_say("this gives ")
+                        un_say_unit(unit)
+                        un_say(" to ")
+                        un_say_token(k)
+                        un_say("', which is in ")
+                        un_say_unit(there)
+                        un_wrong(tokens.k.line)
+                    }
+                }
+            }
             when at == k + 1 and tokens.k.kind == kind_name {
                 l = un_local_at(k)
                 choose {
                     when l >= 0 {
                         was = un_locals.l.dim
+                        un_meets(sized, was)
                         choose {
                             when was == un_any { un_locals.l.dim = unit }
                             when was >= 0 and unit >= 0 and was != unit { un_say_gives(unit, was, k) }
@@ -1100,6 +1201,7 @@ def un_gives(int k, int at, int ends, int deep) {
                         un_name_at(k)
                         choose {
                             when un.done and un.ends == at {
+                                un_meets(sized, un.dim)
                                 when un.dim >= 0 and unit >= 0 and un.dim != unit { un_say_gives(unit, un.dim, k) }
                             }
                             otherwise { add un_local(k, unit, deep) to un_locals }
@@ -1109,7 +1211,8 @@ def un_gives(int k, int at, int ends, int deep) {
             }
             otherwise {
                 un_name_at(k)
-                when un.done and un.ends == at and un.dim >= 0 and unit >= 0 and un.dim != unit { un_say_gives(unit, un.dim, k) }
+                when un.done and un.ends == at { un_meets(sized, un.dim) }
+                when un.done and un.ends == at and un.dim >= 0 and unit >= 0 and un.dim != unit and not un.gave_up { un_say_gives(unit, un.dim, k) }
             }
         }
     }
@@ -1307,7 +1410,9 @@ def un_value(int from, int ends) {
                     }
                     when tokens.k.kind == kind_int or tokens.k.kind == kind_float {
                         un_read_number(k, false, false)
-                        un_push_value(un.dim, false)
+                        dim = un.dim
+                        when dim == un_any and un.ends > k + 1 { dim = un_sized - k }
+                        un_push_value(dim, false)
                         k = un.ends
                         wants_value = false
                     }
@@ -1442,7 +1547,21 @@ def un_word_at(int k, int ends) {
                     otherwise { at = at + 1 }
                 }
             }
+            is_time = (at >= ends or not is_token(at, "(")) and at == over + 1
             choose {
+                when is_time {                          // place': how fast place changes, in each ... for
+                    un_name_at(k)
+                    choose {
+                        when un.ends != k + 1 { un.gave_up = true }
+                        otherwise {
+                            dim = un.dim
+                            when dim >= 0 { dim = un_divided(dim, un_second, tokens.k.line) }
+                            un_push_value(dim, false)
+                            un.ends = at
+                            un.done = true
+                        }
+                    }
+                }
                 when at >= ends or not is_token(at, "(") { un.gave_up = true }
                 otherwise { un_begin_call(fid, name, at, over, tokens.k.line) }
             }
@@ -1480,7 +1599,7 @@ def un_begin_call(int fid, int name, int at, int over, int line) {
 def un_given_last() {                       // one more value for the last function: does it fit what it takes?
     top_at = count(un_pending) - 1
     unit = un_unknown
-    take last of un_values as v { unit = v.dim }
+    take last of un_values as v { unit = un_plain(v.dim) }
     when top_at >= 0 {
         c = un_pending.top_at
         i = c.given
@@ -1617,6 +1736,12 @@ def un_apply(int op, int line) {
             take last of un_values as va { a = va.dim }
             is_adding = is_token(op, "+") or is_token(op, "-")
             is_comparing = is_token(op, "==") or is_token(op, "!=") or is_token(op, "<") or is_token(op, ">") or is_token(op, "<=") or is_token(op, ">=")
+            when is_adding or is_comparing {
+                un_meets(a, b)
+                un_meets(b, a)
+            }
+            a = un_plain(a)
+            b = un_plain(b)
             choose {
                 when is_adding or is_comparing {
                     when a >= 0 and b >= 0 and a != b {
@@ -1671,6 +1796,30 @@ def un_apply(int op, int line) {
                 }
             }
         }
+    }
+}
+
+def un_plain(int unit) -> int {             // a number with a size is a number like any other, once it did not meet a unit
+    plain = unit
+    when unit <= un_sized { plain = un_any }
+    return plain
+}
+
+// 4.7u next to something in m: that is nearly always a unit that is missing
+def un_meets(int sized, int unit) {
+    when sized <= un_sized and unit >= 0 and not un.gave_up {
+        k = un_sized - sized
+        un_say_token(k)
+        un_say_token(k + 1)
+        un_say(" has a size but no unit, and it meets ")
+        un_say_unit(unit)
+        un_say(": write ")
+        un_say_token(k)
+        un_say_token(k + 1)
+        un_say(" ")
+        un_say_unit(unit)
+        un_say(" if that is what it is")
+        un_wrong(tokens.k.line)
     }
 }
 

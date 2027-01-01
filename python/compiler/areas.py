@@ -17,7 +17,7 @@ becomes
     def area_of_1(float low, float high) -> float { ... 32 pieces of 5 ... }
 
 What it uses from around it, that is not memory or a constant, it gets with it, as floats. One area in another is an area of an area: from the push to the
-speed and then to the place. And `'` goes the other way: `place'(t)` is the speed again, `place''(t)` how fast that changes.
+speed and then to the place. And a slope goes the other way: `d place(t) / dt` is the speed again, `d2 place(t) / dt2` how fast that changes.
 selfhost/areas.plexi does the same in Plexi, with the same words."""
 from .errors import CompileError
 from .lexer import KEYWORDS, Token, in_place_of

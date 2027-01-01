@@ -11,7 +11,7 @@
 //     lowest.rounds, lowest.costs          how many rounds, and how often it asked the cost
 //     lowest.is_done                       it is sure: flat enough, or the triangle small enough
 //
-// The many must be called x, because descent and lbfgs ask the compiler for cost'x(x, j): how fast the cost changes when x.j does. Nobody writes that
+// The many must be called x, because descent and lbfgs ask the compiler for d cost(x) / d x.j: how fast the cost changes when x.j does. Nobody writes that
 // by hand, and it is the real slope, not two costs close to each other. All slopes are worked out at once, with each.
 //
 // How far to go each time: try a step, and halve it until the cost goes down by at least a bit of what the slope promised (Armijo). descent then tries a
@@ -109,7 +109,7 @@ def descent(def cost, double sure, int longest) {
     is_done = false
     is_stuck = false
     repeat until is_done or is_stuck or rounds >= longest {
-        each slope as g at j where j < n { g = cost'x(x, j) }
+        each slope as g at j where j < n { g = d cost(x) / d x.j }
         flat = biggest_of(slope)
         is_done = flat <= sure
         when not is_done {
@@ -135,7 +135,7 @@ def lbfgs(def cost, double sure, int longest) {
     newest = -1
     is_done = false
     is_stuck = false
-    each slope as g at j where j < n { g = cost'x(x, j) }
+    each slope as g at j where j < n { g = d cost(x) / d x.j }
     repeat until is_done or is_stuck or rounds >= longest {
         flat = biggest_of(slope)
         is_done = flat <= sure
@@ -153,7 +153,7 @@ def lbfgs(def cost, double sure, int longest) {
                     each old_x as v at i where i < n { v = x.i }
                     each old_slope as v at i where i < n { v = slope.i }
                     each x as v at i where i < n { v = tried.i }
-                    each slope as g at j where j < n { g = cost'x(x, j) }
+                    each slope as g at j where j < n { g = d cost(x) / d x.j }
                     remember()
                 }
                 otherwise {

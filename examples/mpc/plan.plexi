@@ -4,7 +4,7 @@
 // How:
 //   1. Do the last plan once more in thought, from where the car is now: `xs`.
 //   2. Near that, a little more steering makes the car go a little more to the left. How much, the compiler says with the slopes of car.plexi:
-//      car.next_ey'eth(...) is how much the next ey changes for a bit more eth. So the plan is a straight line near the last one: `jac_a`, `jac_b`.
+//      d car.next_ey(...) / d eth is how much the next ey changes for a bit more eth. So the plan is a straight line near the last one: `jac_a`, `jac_b`.
 //   3. From that, how each change of the plan moves every later tick: `g`.
 //   4. How bad a plan is, as a sum of squares (off the path, crooked, too slow, a nervous steering wheel), and its limits, go to packages/qp.
 //
@@ -106,20 +106,20 @@ def think_ahead(int k) {
     xs.n = state(car.next_ey(ey, eth, v, d, kappa), car.next_eth(ey, eth, v, d, kappa), x.s + car.next_s(ey, eth, v, d, kappa), car.next_v(v, u.speed), car.next_d(d, u.steer))
 
     j = k * 25                              // a line for each number of the next tick: by ey, eth, s, v, d
-    each_of(j, car.next_ey'ey(ey, eth, v, d, kappa), car.next_ey'eth(ey, eth, v, d, kappa), 0, car.next_ey'v(ey, eth, v, d, kappa), car.next_ey'd(ey, eth, v, d, kappa))
-    each_of(j + 5, car.next_eth'ey(ey, eth, v, d, kappa), car.next_eth'eth(ey, eth, v, d, kappa), 0, car.next_eth'v(ey, eth, v, d, kappa), car.next_eth'd(ey, eth, v, d, kappa))
-    each_of(j + 10, car.next_s'ey(ey, eth, v, d, kappa), car.next_s'eth(ey, eth, v, d, kappa), 1, car.next_s'v(ey, eth, v, d, kappa), car.next_s'd(ey, eth, v, d, kappa))
-    each_of(j + 15, 0, 0, 0, car.next_v'v(v, u.speed), 0)
-    each_of(j + 20, 0, 0, 0, 0, car.next_d'd(d, u.steer))
+    each_of(j, d car.next_ey(ey, eth, v, d, kappa) / d ey, d car.next_ey(ey, eth, v, d, kappa) / d eth, 0, d car.next_ey(ey, eth, v, d, kappa) / d v, d car.next_ey(ey, eth, v, d, kappa) / d d)
+    each_of(j + 5, d car.next_eth(ey, eth, v, d, kappa) / d ey, d car.next_eth(ey, eth, v, d, kappa) / d eth, 0, d car.next_eth(ey, eth, v, d, kappa) / d v, d car.next_eth(ey, eth, v, d, kappa) / d d)
+    each_of(j + 10, d car.next_s(ey, eth, v, d, kappa) / d ey, d car.next_s(ey, eth, v, d, kappa) / d eth, 1, d car.next_s(ey, eth, v, d, kappa) / d v, d car.next_s(ey, eth, v, d, kappa) / d d)
+    each_of(j + 15, 0, 0, 0, d car.next_v(v, u.speed) / d v, 0)
+    each_of(j + 20, 0, 0, 0, 0, d car.next_d(d, u.steer) / d d)
     j = k * 10                              // and by the steering and the speed it is told
     count m below 10 {
         i = j + m
         jac_b.i = 0
     }
     i = j + 7
-    jac_b.i = car.next_v'aim(v, u.speed)
+    jac_b.i = d car.next_v(v, u.speed) / d aim
     i = j + 8
-    jac_b.i = car.next_d'aim(d, u.steer)
+    jac_b.i = d car.next_d(d, u.steer) / d aim
 }
 
 def each_of(int at, float by_ey, float by_eth, float by_s, float by_v, float by_d) {
@@ -169,11 +169,11 @@ def look_at(int k, int c) {
     i = k * circles + c
     hs.i = car.barrier(x.ey, x.eth, x.s, it.s, it.e, it.r)
     i = i * 3
-    grads.i = car.barrier'ey(x.ey, x.eth, x.s, it.s, it.e, it.r)
+    grads.i = d car.barrier(x.ey, x.eth, x.s, it.s, it.e, it.r) / d ey
     i = i + 1
-    grads.i = car.barrier'eth(x.ey, x.eth, x.s, it.s, it.e, it.r)
+    grads.i = d car.barrier(x.ey, x.eth, x.s, it.s, it.e, it.r) / d eth
     i = i + 1
-    grads.i = car.barrier's(x.ey, x.eth, x.s, it.s, it.e, it.r)
+    grads.i = d car.barrier(x.ey, x.eth, x.s, it.s, it.e, it.r) / d s
 }
 
 // How much number `row` of tick k changes with `side` (0 steering, 1 speed) told at tick j. Only for j < k

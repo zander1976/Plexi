@@ -10,7 +10,13 @@ Every example is a test of the language, not only of the code. When Plexi code c
 | packages/bayes | No new syntax was needed: layouts, overloading by type and the dot made `beta(1, 1).after(7, 3)` read well, and a beta cannot go where a normal is wanted |
 | packages/teach | One word picks the optimizer (`teach.learn_by(teach.muon)`): the best choice is the easiest one |
 | packages/learn | Forests, boosting, HMMs and t-SNE needed no compiler change at all: trees live in tables, a node is a row, grown level by level with `each` |
+| examples/control | A model from the physics by the compiler's slopes (`model.rate'at(top, 0.0, i, j)`): nobody linearises by hand, and A is the cart the game really runs |
+| packages/state | A table of doubles with dots (`state.a.i.j`, `12 by 12 double`) reads like the book, and lqr and kalman are one solver for a table and its mirror: the same P to the last bit |
+| examples/mend | The slope by one weight went through 99 steps of a Kalman filter with a net inside each, in an `each` of a row per run and weight, the first time: `d track.follow(w, run, ..., j) / d w`. A filter along a whole run as one `->` function made 200 runs at once one line |
 | everything | The same bits on one core, all cores, the GPU, WebAssembly and our own compiler made every comparison fair (optimizers, detectors, samplers) |
+| packages/fit, curves | A function given to a function, and the compiler's `d model(x, i, j) / d x` of it, made Gauss-Newton a page: nobody writes a Jacobian, and Rosenbrock, Michaelis-Menten, a decay and a sine all just work |
+| packages/fit, beliefs | A prior is one more row, so weights, ridge and Bayes needed nothing new: the same Givens triangle, and the same QR for curves |
+| examples/brake | The model adds up its own integral over `calculus.nodes`, and the slopes go straight through the sum: physics as an integral, fitted, with no derivative by hand and no special case for no air |
 
 ## What was awkward
 
@@ -21,17 +27,54 @@ Every example is a test of the language, not only of the code. When Plexi code c
 | units | `10m` is 0.01, and a number without a unit fits any unit, so `place + 10m` meant as metres passes silently | `m` and `T` may not be glued to a number (docs/REVIEW.md) |
 | packages/survey | every call repeats `person, people`; `as_double(...)` everywhere | a way to say "about these people" once; numbers that mix sensibly |
 | packages/survey | a `text` parameter cannot be read letter by letter | text views (PLAN 30b) |
-| several | `${ }` only works in `add ... to`, and `./plexi check` says a variable used only inside `${ }` is never looked at | text made of values anywhere; the checker fixed |
+| several | `${ }` only works in `add ... to`, and `./plexi check` says a variable used only inside `${ }` is never looked at | text made of values anywhere; the checker fixed. The checker part is fixed: `./plexi check` is quiet about `${r}`, `${total}` and `${mean, 2}` in a loop (looked again 1 Jan) |
 | examples/optimizers | the layout `cell` clashed with table's `cell`: layouts are global | layouts that belong to their package |
-| examples/remember | a folder called `time` broke the C build (`time.h`) | names of generated files that cannot shadow the system's |
+| examples/remember | a folder called `time` broke the C build (`time.h`) | names of generated files that cannot shadow the system's. Fixed: the folder of the C we write is `-iquote`, so `time.h` and `stdio.h` of a program are only found by `#include "..."` (python/play.py, read.py; `test_cli`). Our own compiler calls its C `made.c` already |
 | packages/layers | `maths.tanh` got a slope of 0 (`float_abs` works on bits); parts of the way back run on one core (reads across a border, pooling, steps in time) | complete and parallel slopes |
 | packages/bayes | `draw` is taken by games, so a sample is `sample`; a name cannot be used with and without a group | fewer reserved words; overloading on groups |
+| examples/mend | The way back (`d mistake / d w after think()`) cannot go through time: a `count` is turned back one turn at a time in the order it ran, a variable in a loop may only add up, and an `each` cannot read the step before it. So learning is forward, one run for every weight: 58 weights cost 58 runs a slope, 170 cost 170 (0.1 s against 3 s to learn) | reverse slopes through a recursion: keep each step, go back from the last |
+| examples/mend | A `->` function gives back one float, so the filter cannot be a `step` that gives back its state: all 99 steps are one function, with `what` to pick what it says, and the place at every step for the chart works the run out again from the start (T² steps) | a function that gives back a layout, with slopes through it |
+| examples/mend | A function that looks at the clock cannot say anything back, so `score` leaves its answer in memory and every call is two lines (`score(...)` then `x = scored`) | a function that may give back a value and still be impure, marked as such |
+| examples/mend | A row of an `each` may only change itself, so the runs, 100 steps each, are made on one core: the row of a run cannot fill its steps in `truth.run.t` | rows that own a slice of another memory (`truth.run`) |
+| examples/mend | `constant varied = false` is not allowed: a constant is a number or a vec | bool constants |
 | ./plexi play | the live host saves all 40 MB every second, and the picture freezes about 6 frames each time | save only what changed |
 | where it runs (29) | an `each` with `where` is counted with all its rows, so the compiler sent the lab to the GPU and it was 25% slower | the cost of an `each` from the rows that really run |
 | packages/video | a `part(...)` cannot be passed to a function that returns nothing; main cannot load into a package's memory | text and files as values |
-| examples/fireworks (the dog shell) | a constant cannot be text ("a constant must be a plain number, or a vec3 or vec4"), so a name to change sits in a call; a star cannot be dark, so an eye is dim blue | text constants; a colour of no light |
+| examples/fireworks (the dog shell) | a constant cannot be text ("a constant must be a plain number, or a vec3 or vec4"), so a name to change sits in a call; a star cannot be dark, so an eye is dim blue | text constants; a colour of no light. A constant can be `true` or `false` now (`constant varied = false`), in both compilers; text still cannot |
 | examples/gpt | code bent around the compiler: `squared(x)` for `x * x`, `count s below places` plus `when s <= t` for `count s from 0 to t`, an extra `by heads by head_size` so `c / head_size` is not needed, softmax shifted and capped at ±40 by hand so the loss is not NaN | slopes of any expression; counts up to a variable; a safe softmax the language knows |
+| packages/state | a model is `put_a(i, j, v)` number by number, because only the package may change its memory; engineers write `A = [0 1; 0 0]` | tables as values with a size (docs/NOTATION.md) |
+| packages/state | a table does not know it is n by n: fixed `12 by 12`, and every helper takes the width (`dot(a, 12, t1, 24, ...)`) | tables that know their shape |
+| packages/state | a package holds one model, so `to_discrete` replaces the continuous one, as MATLAB would give a new `sysd` | a package's memory as a value, or two copies of a package |
+| packages/state | the memory names x, u, y, a, b, c, d, q, r are the package's names inside too, so the QR of the eigenvalues says `pp`, `qq`, `xx`; no `break` either, so hqr is `repeat until is_found` | names that belong to a file's memory only after a dot; a way out of a loop |
+| examples/control | a slope by a double through `maths.sin` is refused: the float version keeps the slope. The model is floats | slopes for each version of a function |
+| examples/control | `model.rate'at(top, 0.0, i, j)` and `d rate(top, 0.0, i) / d wanted`: five numbers a call. In Leibniz it reads `A = d rate / d at` and `B = d rate / d wanted`, at `top`, all of it at once | the move to `d y / d x` (docs/REVIEW.md), and a Jacobian as one value |
 | our own compiler | broken C for `part(names, taken.c.name.from, ...)` inside `add`; a memory named `bit` refused | the two compilers must agree |
+| our own compiler | broken C for `part(names, taken.c.name.from, ...)` inside `add`; a memory named `bit` refused | the two compilers must agree. Looked again 1 Jan: a memory `bit`, and `add part(names, taken.c.name.from, taken.c.name.long), "!" to words` in a `count`, build and give the same in both. If it comes back, keep the program that did it |
+| examples/pole | `./plexi run` of a game said nothing at all, because run only does `start()` | fixed: it says that it is a game and to `./plexi play` it (or release). R starts the carts again, and the screen says what the green boxes are |
+| games, tests | a function that reads the clock cannot give back a value (`-> float`), so it is `score(...)` and then `x = scored`, two lines | not changed, on purpose, see below |
+
+## Why a function with `->` cannot read the clock
+
+The rule is in `go_outside` (python/compiler/checker.py) and in selfhost/compile.plexi: a function with `->` may not call anything `outside`, and the clock
+(`page.microseconds()`) is outside. That is not an accident. A function with `->` is a value of what it is given and what is in memory, nothing else, and much
+rests on that: it may be called in a `where`, in an `each` on every core and on the GPU, in any order and as often as the compiler likes; `./plexi prove`
+runs it on numbers it picks; slopes (`d f(x) / d x`) are taken through it; and any file may call it, also while files run `together`. A clock in there gives another
+answer every time, so each of those would be quietly wrong (a `where` on the GPU would see as many clocks as rows). So a function that reads the clock stays
+a function without `->`, and its answer goes into memory.
+
+What could come instead, the same as for `n = take_bits(3)` in PLAN ("Look again"): a function that says it asks the world, `def took() asks -> float`.
+It may read outside and change its own memory, and it can only be called as the whole right side of its own line in a function without `->`,
+`spent = took()`, never inside more maths, a `where`, an `each`, a slope or a proof. The checker treats that line like a call of a function without `->`
+followed by reading its answer, so nothing it promises changes. That is a new word, a check in both compilers and a line in the middle language, so it waits
+until the owner says yes.
+
+| examples/brake, packages/fit | `d maths.exp(x) / d x` of a double was an error ("expected float"): only the float one had a slope, so a decay could not be fitted in doubles | done: a version for doubles with the same names gets its slope too, in both compilers |
+| examples/brake | `100.0 / 3.6` is a float, so `as_double(100) / 3.6`; 1e24 is "more digits than a double can hold" and becomes `as_double(1000000000000.0) * 1000000000000.0` | numbers that become doubles by themselves, and a way to write 1e24 |
+| examples/brake | a memory called `start` meets `def start()`: memory and functions share one list of names | names that know what they are |
+| packages/calculus | `area_of(many double ...)` cannot stand next to `area_of(many float ...)` ("already taken"), so it is `area_of_doubles` | overloading by the kind of a group |
+| packages/calculus | a function that gives something back cannot keep anything, so Gauss's points are not kept "on first use": `area_by_gauss` works them out each time (cheap), or `calculus.gauss(n)` fills them first | a value that is worked out once, at compile time or the first time it is asked |
+| examples/brake | a function cannot be made on the spot, so an integrand that depends on the unknowns cannot go to `area_by_gauss`; the model writes the 8-point sum itself | functions that take what is around them (closures), or `area(...)` in doubles |
+| packages/fit, curves | unknowns are `x.0`, `x.1`, `x.2`: what they mean is only in a comment, and the results are `fit.best.1` | unknowns with names, like the fields of a layout, and units on them |
 
 ## What the owner asked for, in his words
 

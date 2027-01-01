@@ -2,10 +2,12 @@
 
     def cost(float damper) -> float { return damper * damper + 1 / damper }
 
-    cost'(3)                        the slope at 3
-    cost''(3)                       the slope of the slope
-    cost'damper(spring, 3)          by which one, if it has more than one number that can change a little
-    height'(place)                  with a vec3 it is three slopes at once: which way is up, and how steep
+    d cost(3) / d damper            the slope at 3
+    d2 cost(3) / d damper2          the slope of the slope
+    d cost(spring, 3) / d damper    by which one, if it has more than one number that can change a little
+    d height(place) / d place       with a vec3 it is three slopes at once: which way is up, and how steep
+
+That is how people write it. leibniz.py makes those the words that this step reads: cost'damper(3), cost'damper'damper(3), and cost'(3) by the only one.
 
 Words in, words out. Next to the function comes another one, that is ordinary Plexi. Everything that depends on damper gets a partner that says how fast it changes, one line
 before the line itself, and for each + - * / and root there is a rule from school:
@@ -39,6 +41,11 @@ class Known:
     params: list            # (word, type, many or not)
     returns: str
     is_twice: bool = False
+    twin: object = None     # the same function for doubles, which gets a slope too
+    plain: list = None      # others with this name, without a float
+
+    def __post_init__(self):
+        self.plain = self.plain or []
 
 
 def is_name(token):
@@ -82,10 +89,25 @@ def functions_of(file, tokens, known):
                 closes += 1
             key = file, str(tokens[at + 1].text)
             smooth = returns in FLOATY or any(kind in FLOATY for _, kind, _ in params)
+            here = Known(tokens, at, opens, closes, params, returns)
             if key in known and not smooth:
-                continue                            # log of a double, next to log of a float: the float one keeps the slope
-            twice = key in known and (known[key].returns in FLOATY or any(kind in FLOATY for _, kind, _ in known[key].params))
-            known[key] = Known(tokens, at, opens, closes, params, returns, twice)
+                known[key].plain.append(here)
+                if not known[key].twin and (known[key].returns in FLOATY or any(kind in FLOATY for _, kind, _ in known[key].params)):
+                    known[key].twin = is_twin(known[key], here)         # log of a double, next to log of a float: both get a slope
+                continue
+            before = known.get(key)
+            here.is_twice = before is not None and (before.returns in FLOATY or any(kind in FLOATY for _, kind, _ in before.params))
+            if before and not here.is_twice:
+                here.plain = [before] + before.plain
+                here.twin = next((one for one in here.plain if is_twin(here, one)), None)
+            known[key] = here
+
+
+def is_twin(smooth, other):
+    """The same function for doubles: the same names, and double where the smooth one has float"""
+    same = lambda a, b: a == b or a == "float" and b == "double"
+    return bool(other.returns) and len(smooth.params) == len(other.params) and same(smooth.returns, other.returns) and "double" in [k for _, k, _ in other.params] + [other.returns] and \
+        all(p == q and m == n and same(k, l) for (p, k, m), (q, l, n) in zip(smooth.params, other.params)) and other or None
 
 
 def take_slopes(files, look_around, same):
@@ -151,12 +173,12 @@ class Slopes:
             can = [p for p, kind, is_many in f.params if kind in SMOOTH and not is_many]
             ones = [p for p, kind, is_many in f.params if kind in ONE and is_many]          # f'ys(ys, k): by ys.k, the one that is given last
             if len(by) > 1 and any(word is not None and word.text in ones for word in by):
-                raise CompileError(token.line, "a slope by one of many goes alone: cost'ys(ys, k)")
+                raise CompileError(token.line, "a slope by one of many goes alone: d cost(ys) / d ys.k")
             can_named = can + ones
             for word in by:
                 if word is None and len(can) != 1:
                     raise CompileError(token.line, f"'{token.text}' has no float, double, vec3 or vec4 that can change" if not can else
-                                       f"the slope by which one? {' or '.join(f'''{token.text}'{p}(...)''' for p in can)}")
+                                       f"the slope by which one? {' or '.join(f'd {token.text}(...) / d {p}' for p in can)}")
                 if word is not None and word.text not in can_named:
                     raise CompileError(word.line, f"'{token.text}' has no float, double, vec3 or vec4 called '{word.text}'")
                 param = can[0] if word is None else next(p for p in can_named if p == word.text)
@@ -164,6 +186,10 @@ class Slopes:
                     self.same.append((word.text, param))
                 self.waiting.append((home, name, str(param), token.line))
                 name = f"slope_of_{name}_by_{param}"
+            if any(word is not None and word.text in ones for word in by) and self.given(tokens, k) <= len(f.params):
+                raise CompileError(token.line, "a slope by one of many says which one: d cost(ys) / d ys.k")
+            if not any(word is not None and word.text in ones for word in by) and self.given(tokens, k) > len(f.params):
+                raise CompileError(token.line, "only a slope by one of many has a dot at the bottom, as d rates(y, t) / d y.j. A part of a vec3 is (d f(v) / d v).x")
             self.same.append((token.text, f.tokens[f.begins + 1].text))
             if home != file and not (at > 1 and is_symbol(tokens[at - 1], ".")):
                 out += said(f"{home}.", token.line)        # tanh'(x) with use maths is maths.slope_of_tanh_by_x(x)
@@ -171,18 +197,33 @@ class Slopes:
             at = k
         return out
 
+    def given(self, tokens, opens):
+        """How many are given in the ( ) at opens"""
+        deep, many, k = 0, 0, opens
+        while True:
+            deep += is_symbol(tokens[k], "(") - is_symbol(tokens[k], ")")
+            many += deep == 1 and is_symbol(tokens[k], ",") or k == opens + 1 and not is_symbol(tokens[k], ")")
+            if deep == 0 or tokens[k].kind == "end":
+                return many
+            k += 1
+
     def add(self, file, tokens):
         self.more[file] += tokens
         functions_of(file, tokens + [Token("end", "", 0)] * 3, self.known)
 
     def make_slope(self, file, name, by, line):
         f = self.known[file, name]
+        for one in [f] + [f.twin] * bool(f.twin):
+            self.make_slope_of(file, name, by, line, one)
+
+    def make_slope_of(self, file, name, by, line, f):
         kind, is_one_of_many = next((k, m) for p, k, m in f.params if p == by)
         if f.returns not in SMOOTH:
             raise CompileError(line, f"'{name}' says {f.returns or 'nothing'}, and only a float, double, vec3 or vec4 has a slope")
         if kind not in ONE and f.returns not in ONE:
             raise CompileError(line, f"'{name}' makes a {f.returns} of a {kind}. That would be a slope for each of both, so ask for one float at a time")
-        self.waiting.insert(0, (file, name, (by,), line))
+        if f is self.known[file, name]:
+            self.waiting.insert(0, (file, name, (by,), line))
         given = ", ".join([f"{'many ' * is_many}{k} {p}" for p, k, is_many in f.params] + ["int slope_by_one"] * is_one_of_many)
         names = ", ".join(p for p, _, _ in f.params)
         calls = [f"rated_{name}_{self.mask(f, (by,))}({names}, {way})" for way in
@@ -194,8 +235,12 @@ class Slopes:
         return "".join(str(int(p in moving)) for p, _, _ in f.params)
 
     def make_rated(self, file, name, moving, line):
-        """The same function, that also gets how fast `moving` change, and says how fast its answer does"""
+        """The same function, that also gets how fast `moving` change, and says how fast its answer does. For log of a float and log of a double both"""
         f = self.known[file, name]
+        for one in [f] + [f.twin] * bool(f.twin):
+            self.make_rated_of(file, name, moving, line, one)
+
+    def make_rated_of(self, file, name, moving, line, f):
         self.file, self.f = file, f
         inside = f.tokens[f.begins:f.closes]
         if any(t.text == "mat4" or is_name(t) and self.memories.get(file, {}).get(t.text, ("", ""))[1] == "mat4" for t in inside):

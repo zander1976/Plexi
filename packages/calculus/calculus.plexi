@@ -9,16 +9,31 @@
 // For a function the language does it itself, and that is exact for all that is smooth:
 //
 //     area(speed(t) for t from 0 to 3)         how far it went in 3 seconds
-//     place'(t)  and  place''(t)               the speed, and how fast that changes
+//     d place(t) / dt,  d2 place(t) / dt2           the speed, and how fast that changes
 //
 // Here it can only be close, because what happened between two numbers nobody knows. Between two numbers it takes a straight line (others say:
 // the trapezoid rule, and the middle difference). A mistake in that is like step * step: half the step, and a quarter of the mistake. Noise in what
 // was measured gets bigger when you look how fast it changes, and smaller when you add it up.
 
+// And for a function of yours, in doubles, with the points that Gauss found (1814):
+//
+//     def speed(double t) -> double { ... }
+//     calculus.area_by_gauss(speed, 0, 3, 8)        how far it went in 3 seconds, from 8 questions to speed
+//     calculus.gauss(8)                             or the 8 places and weights themselves, from -1 to 1: calculus.nodes and calculus.weights
+//
+// n points are exact for every polynomial up to t^(2n - 1): 2 points for t^3, 5 for t^9, 10 for t^19. A straight line between numbers (area_of) is exact only
+// for t^1, and needs 1000 numbers for 6 digits where Gauss needs about 5. Why: with n places and n weights there are 2n numbers to choose, and Gauss chose them
+// so that t^0, t^1 ... t^(2n-1) all come out right. The places are where the Legendre polynomial P_n is 0, found by Newton from a good guess, and the
+// weight of each is 2 / ((1 - x^2) P_n'(x)^2). Nothing is kept: it works them out each time, which for 20 points is a few thousand + - * /.
+
 constant most = 100000
+constant most_points = 64
 
 memory {
     added = room for 100000 float               // what add_up() found: the area up to each number
+    nodes = 64 double                           // of gauss(n): where to ask, from -1 to 1
+    weights = 64 double                         // and how much each answer counts
+    points = int
 }
 
 // How fast it changes at number i. In the middle it looks one back and one ahead. At both ends it looks two to one side, so it is as good there
@@ -88,4 +103,83 @@ def area_of(many float xs, float step) -> float {
         total = total + (xs.before + xs.i) * step / 2
     }
     return total
+}
+
+// The same for doubles, when 7 digits are not enough: with a float, past about 1000 numbers the last digits are the mistake, not the straight lines
+def area_of_doubles(many double xs, double step) -> double {
+    total = as_double(0)
+    count i from 1 to count(xs) - 1 {
+        before = i - 1
+        total = total + (xs.before + xs.i) * step / 2.0
+    }
+    return total
+}
+
+// Legendre's P_n at x, and P_(n-1): P_(k+1) = ((2k + 1) x P_k - k P_(k-1)) / (k + 1)
+def legendre(int n, double x) -> double {
+    before = as_double(1)
+    now = x
+    when n == 0 { now = as_double(1) }
+    count k from 1 to n - 1 {
+        next = (as_double(2 * k + 1) * x * now - as_double(k) * before) / as_double(k + 1)
+        before = now
+        now = next
+    }
+    return now
+}
+def legendre_before(int n, double x) -> double { return legendre(n - 1, x) }
+
+// cos(a) for a from 0 to pi, by its series: 1 - a^2/2 + a^4/24 - ... Good to 1e-14, and Newton needs only a guess
+def cos_of(double a) -> double {
+    term = as_double(1)
+    total = as_double(1)
+    count k from 1 to 14 {
+        term = 0.0 - term * a * a / as_double((2 * k - 1) * (2 * k))
+        total = total + term
+    }
+    return total
+}
+
+// Place i of n, from -1 to 1. Newton from the guess cos(pi (i + 3/4) / (n + 1/2)), which is close enough that it never goes to the wrong one
+def gauss_node(int n, int i) -> double {
+    expects n >= 1 and n <= most_points and i >= 0 and i < n
+    x = cos_of(3.141592653589793 * (as_double(i) + 0.75) / (as_double(n) + 0.5))
+    step = as_double(1)
+    rounds = 0
+    repeat until rounds >= 30 or step <= 0.000000000000001 and step >= -0.000000000000001 {
+        p = legendre(n, x)
+        step = p / (as_double(n) * (x * p - legendre_before(n, x)) / (x * x - 1.0))
+        x = x - step
+        rounds = rounds + 1
+    }
+    return x
+}
+def gauss_weight(int n, int i) -> double {
+    x = gauss_node(n, i)
+    slope = as_double(n) * (x * legendre(n, x) - legendre_before(n, x)) / (x * x - 1.0)
+    return 2.0 / ((1.0 - x * x) * slope * slope)
+}
+
+// The n places and weights into nodes and weights, for when you ask many times
+def gauss(int n) {
+    when n < 1 or n > most_points { stop "calculus.gauss takes 1 to 64 points" }
+    points = n
+    each nodes as x at i {
+        x = as_double(0)
+        when i < n { x = gauss_node(n, i) }
+    }
+    each weights as w at i {
+        w = as_double(0)
+        when i < n { w = gauss_weight(n, i) }
+    }
+}
+
+// The area under f from `from` to `to`, where f(t) is a function of yours of one double, from n of Gauss's points
+def area_by_gauss(def f, double from, double to, int n) -> double {
+    when n < 1 or n > most_points { stop "calculus.area_by_gauss takes 1 to 64 points" }
+    half = (to - from) / 2.0
+    middle = (to + from) / 2.0
+    total = as_double(0)
+    count i below n { total = total + gauss_weight(n, i) * f(middle + half * gauss_node(n, i)) }
+    return total * half
 }

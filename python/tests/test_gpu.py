@@ -156,7 +156,7 @@ class Gpu(unittest.TestCase):
         self.assertNotIn("stays on the cores", report(understand(source)))
 
     def test_the_blame_of_every_weight(self):
-        """mistake'to_hidden.is after think() of the language tests, with everything on the GPU: the same blame, to the last bit"""
+        """d mistake / d to_hidden.is after think() of the language tests, with everything on the GPU: the same blame, to the last bit"""
         from test_language import Answers
         source = Answers.NET
         for name in ("inputs", "wanted", "hidden", "outs", "to_hidden", "to_out"):

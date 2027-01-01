@@ -11,6 +11,7 @@ examples/search/vectors.of
 examples/curb/*.svg
 examples/tictactoe/*.svg
 examples/lab/*.svg
+examples/control/*.svg
 examples/five/mnist/
 examples/writer/brain.safetensors
 examples/detector/model.onnx
@@ -22,6 +23,7 @@ examples/writer/thin.safetensors
 *.safetensors.ours
 examples/tune/*.svg
 examples/assignment/*.svg
+examples/kan/*.svg
 examples/seeing/*.pgm
 examples/seeing/photo.jpg
 examples/bakery/*.csv

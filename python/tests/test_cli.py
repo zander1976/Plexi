@@ -34,6 +34,23 @@ class FrontDoor(unittest.TestCase):
             done = self.plexi("run", program, "hello", "two words")
             self.assertEqual((done.returncode, done.stderr), (1, "line 6: hello\ntwo words\n\n"))
 
+    def test_names_of_the_system(self):
+        """A program in a folder called time or stdio: its time.h must not stand in for the system's"""
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ("time", "stdio"):
+                (Path(folder) / name).mkdir()
+                (Path(folder) / name / "main.plexi").write_text("use page\n\ndef start() {\n    page.whole(7, 0)\n    page.show()\n}\n")
+                done = self.plexi("run", Path(folder) / name)
+                self.assertEqual((done.returncode, done.stdout.strip()), (0, "7"), done.stderr[-2000:])
+
+    def test_run_of_a_game(self):
+        """./plexi run of a game used to say nothing: now it names play"""
+        game = HERE / "examples/pole"
+        done = self.plexi("run", game)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(f"{game} is a game", done.stdout)
+        self.assertIn(f"./plexi play {game}", done.stdout)
+
     def test_words(self):
         self.assertIn("./plexi play", self.plexi().stdout)
         self.assertEqual(self.plexi("nonsense").returncode, 1)

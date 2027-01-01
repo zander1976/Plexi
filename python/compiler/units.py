@@ -1,10 +1,12 @@
 """Step 0, before all others: sizes and units on numbers.     gap = 30 cm      speed = 100 km/h      big = 100k      small = 4.7u
 
-A letter written straight onto a number is its size, as engineers write it: 100k is 100000, 100m is 0.1, 4.7u is 0.0000047. Only these:
+A letter written straight onto a number is its size, as engineers write it: 100k is 100000, 4.7u is 0.0000047. Only these:
 
-    f  p  n  u  m  k  M  G  T        1e-15  1e-12  1e-9  1e-6  1e-3  1e3  1e6  1e9  1e12
+    f  p  n  u  k  M  G        1e-15  1e-12  1e-9  1e-6  1e3  1e6  1e9
 
-A unit is a word of its own, after a space: 100 m is a hundred metres, 5m s is five milliseconds, 100k m is a hundred kilometres. It is one word,
+m and T are units too (metre, tesla), so they are never glued to a number: 10m could be read two ways, and it is a mistake that says both.
+A size with no unit that meets a unit (place + 4.7u, with place in m) is a mistake too: that is nearly always a unit that was forgotten.
+A unit is a word of its own, after a space: 100 m is a hundred metres, 5 ms is five milliseconds, 100k m is a hundred kilometres. It is one word,
 without spaces: km/h, kg*m/s2 (a 2 or a 3 behind a unit is its power). Units are there for checking, so that what goes in and what comes out fit:
 what runs is a plain number in SI, the same as if it had been written without a unit. 100 km/h is 27.7777777777778, in m/s.
 
@@ -20,6 +22,7 @@ Where a unit is written, it is checked, and where it is not, nothing is:
 A variable has the unit of what it got first. + - and comparing need the same unit on both sides, * and / make a new one, root halves it.
 A number without a unit fits any unit (place + 0.5), and in * and / it is only a number. Something without a known unit (luck, a function or
 package without units) is not checked. `mass in g` is the number that mass is in grams, 2500 for 2.5 kg, for who wants to show it.
+place' (d place / dt, after leibniz.py) is in the unit of place per second, and the step of an each ... for 0.01 s must be a time.
 
 Words in, words out, as in points.py. selfhost/units.plexi does the same job in plexi itself, with the same steps, so both say the same."""
 from .errors import CompileError
@@ -43,6 +46,8 @@ SHOWN = [("N", "N"), ("J", "J"), ("W", "W"), ("Pa", "Pa"), ("C", "C"), ("V", "V"
 ANY = -1            # a number without a unit: it fits
 UNKNOWN = -2        # nobody said: not checked
 TOO_HIGH = -3       # m*m*m*m*m*m*m*m: is only wrong where it is used
+SIZED = -1000       # -1000 - k: the number at k has a size letter and no unit, as 4.7u. It fits any unit, but not one that is there
+SECOND = (0, 0, 1, 0, 0, 0, 0)
 NONE = sum(8 << (4 * i) for i in range(7))      # every power 0. Each power is 4 bits, 8 is 0
 DIGITS = 15         # so many that count, at most: what a double can hold
 
@@ -190,6 +195,27 @@ def name_of(dim):
     return ("*".join(above) or "1") + ("/" + "/".join(below) if below else "")
 
 
+def is_sized(unit):
+    return unit <= SIZED
+
+
+def plain(unit):
+    """A number with a size is a number like any other, once it did not meet a unit"""
+    return ANY if is_sized(unit) else unit
+
+
+def shifted(text, by):
+    """The number text times 10 to the power by, as plexi writes it: 10 and -3 is 0.01"""
+    digits, point = text.replace(".", ""), text.index(".") if "." in text else len(text)
+    p, lead = point + by, 0
+    if p <= 0:
+        lead, p = 1 - p, 1
+    padded = "0" * lead + digits
+    padded += "0" * (p - len(padded))
+    whole, rest = padded[:p].lstrip("0") or "0", padded[p:].rstrip("0")
+    return whole + ("." + rest if rest else "")
+
+
 def wrong(line, why):
     raise CompileError(line, why)
 
@@ -235,13 +261,17 @@ def number_at(tokens, k, in_memory):
     if ends < len(tokens) and is_word(tokens[ends]) and glued(t, tokens[ends]):
         letter = tokens[ends].text
         if letter not in SIZES or letter not in ON_NUMBERS:
-            wrong(t.line, f"{t.text}{letter}: a letter on a number is its size (f p n u m k M G T), and a unit comes after a space: {t.text} {letter}")
+            wrong(t.line, f"{t.text}{letter}: a letter on a number is its size (f p n u k M G), and a unit comes after a space: {t.text} {letter}")
         exponent = SIZES[letter]
         up = (up[0] * 10 ** exponent, up[1]) if exponent > 0 else (up[0], up[1] - exponent)
         ends += 1
         if ends < len(tokens) and (is_(tokens[ends], "*") or is_(tokens[ends], "/")) and glued(tokens[ends - 1], tokens[ends]):
             unit = tokens[ends].text + (tokens[ends + 1].text if ends + 1 < len(tokens) and is_word(tokens[ends + 1]) else "")
             wrong(t.line, f"{t.text}{letter}{unit}: a letter on a number is its size, and a unit comes after a space: {t.text} {letter}{unit}")
+        if letter in ("m", "T"):
+            name, size = ("metres", "milli") if letter == "m" else ("tesla", "tera")
+            wrong(t.line, f"{t.text}{letter}: write {t.text} {letter} for {t.text} {name}, or {shifted(t.text, exponent)} for {t.text} {size}. "
+                          f"m and T are units too, so they are not glued to a number")
     unit = None if in_memory else read_unit(tokens, ends)
     if unit is not None and ends < len(tokens) and glued(tokens[ends - 1], tokens[ends]):
         unit = None
@@ -494,6 +524,12 @@ class Checker:
     def loop(self, k, end, depth):
         """each carts as it, in order tokens as one, find x as it, take last of x as here: a name for one item of a memory"""
         tokens = self.tokens
+        if is_(tokens[k], "each"):                  # each cars as it for 0.01 s: the step is a time
+            for i in range(k, end - 1):
+                if is_(tokens[i], "for") and tokens[i + 1].kind in ("int", "float"):
+                    unit = number_at(tokens, i + 1, False)[3]
+                    if known(unit) and unit != packed(SECOND):
+                        wrong(tokens[i].line, f"the step of an each ... for is a time, in s, and this is in {name_of(unit)}")
         for i in range(k, end - 1):
             if is_(tokens[i], "as") and is_word(tokens[i + 1]):
                 at = i - 1
@@ -517,11 +553,21 @@ class Checker:
         """x = ..., it.place = ..., carts.i.place = ...: what is there and what comes in have to fit"""
         tokens = self.tokens
         unit, _ = self.value(at + 1, end)
+        sized, unit = unit, plain(unit)
+        if at == k + 2 and is_(tokens[k + 1], "'") and tokens[k].kind == "name":           # place' = it.speed: how fast place changes, in each ... for
+            there, found = self.path(k, k + 1)
+            if found and known(there):
+                there = self.per_second(there, tokens[k].line)
+                self.meets(sized, there)
+                if known(unit) and there != unit:
+                    wrong(tokens[k].line, f"this gives {name_of(unit)} to {tokens[k].text}', which is in {name_of(there)}")
+            return
         if at == k + 1 and tokens[k].kind == "name":
             name = tokens[k].text
             for i in range(len(self.locals) - 1, -1, -1):
                 if self.locals[i][0] == name:
                     there = self.locals[i][1]
+                    self.meets(sized, there)
                     if there == ANY:
                         self.locals[i] = (name, unit, self.locals[i][2])
                     elif known(there) and known(unit) and there != unit:
@@ -529,14 +575,27 @@ class Checker:
                     return
             there, found = self.path(k, at)
             if found:
+                self.meets(sized, there)
                 if known(there) and known(unit) and there != unit:
                     wrong(tokens[k].line, f"this gives {name_of(unit)} to something in {name_of(there)}")
                 return
             self.locals.append((name, unit, depth))
             return
         there, found = self.path(k, at)
+        if found:
+            self.meets(sized, there)
         if found and known(there) and known(unit) and there != unit:
             wrong(tokens[k].line, f"this gives {name_of(unit)} to something in {name_of(there)}")
+
+    def meets(self, sized, unit):
+        """4.7u next to something in m: that is nearly always a unit that is missing"""
+        if is_sized(sized) and known(unit):
+            k = SIZED - sized
+            word = self.tokens[k].text + self.tokens[k + 1].text
+            wrong(self.tokens[k].line, f"{word} has a size but no unit, and it meets {name_of(unit)}: write {word} {name_of(unit)} if that is what it is")
+
+    def per_second(self, unit, line):
+        return divided(unit, packed(SECOND), line)
 
     def path(self, k, end):
         """The unit of a name with dots, from k to end exactly, and whether that name was found at all"""
@@ -626,7 +685,7 @@ class Checker:
                     k += 1
                 elif t.kind in ("int", "float"):
                     ends, _, _, unit, _ = number_at(tokens, k, False)
-                    values.append((unit, False))
+                    values.append((SIZED - k if unit == ANY and ends > k + 1 else unit, False))
                     k = ends
                     wants_value = False
                 elif t.kind == "text":
@@ -711,6 +770,12 @@ class Checker:
                 else:
                     over.append(None)
                     at += 1
+            if (at >= end or not is_(tokens[at], "(")) and over == [None]:        # place': how fast place changes, in each ... for
+                unit, ends, _ = self.name(k)
+                if ends != k + 1:
+                    raise GiveUp
+                values.append((self.per_second(unit, tokens[k].line) if known(unit) else unit, False))
+                return at, True
             if at >= end or not is_(tokens[at], "("):
                 raise GiveUp
             return self.begin_call(key, at, over, tokens[k].line, work, values, calls)
@@ -732,7 +797,7 @@ class Checker:
     def given(self, call, value):
         """One more value for a function: does it fit what the function takes?"""
         key, over, i, line = call[:4]
-        unit, _ = value
+        unit = plain(value[0])
         call[2] = i + 1
         call.append(unit)
         if key in self.found.functions and over is None:
@@ -789,6 +854,9 @@ class Checker:
         b, _ = values.pop()
         a, _ = values.pop()
         if text in ("+", "-", "==", "!=", "<", ">", "<=", ">="):
+            self.meets(a, b)
+            self.meets(b, a)
+            a, b = plain(a), plain(b)
             if known(a) and known(b) and a != b:
                 what = "adds" if text == "+" else "takes" if text == "-" else "compares"
                 link = "from" if text == "-" else "to"
@@ -801,9 +869,9 @@ class Checker:
         elif text in ("and", "or"):
             values.append((ANY, False))
         elif text == "*":
-            values.append((multiplied(a, b, line), False))
+            values.append((multiplied(plain(a), plain(b), line), False))
         else:
-            values.append((divided(a, b, line), False))
+            values.append((divided(plain(a), plain(b), line), False))
 
 
 def rank_of(op):

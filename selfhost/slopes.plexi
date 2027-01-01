@@ -110,6 +110,52 @@ def slope_of_what(token home, token name) -> int {
     return found
 }
 
+// The same function for doubles, next to the one for floats: log of a double next to log of a float. Both get a slope. Where its { is, or -1.
+// The first one with that name and no float, whose words from ( to { are the same, with double where the other has float
+def twin_of(token home, token name) -> int {
+    smooth = slope_of_what(home, name)
+    found = -1
+    deep = 0
+    is_right = home.length == 0
+    is_wanted = false
+    def_at = 0
+    in order tokens as one at i where one.kind != kind_text and smooth >= 0 {
+        when deep == 0 and is_token(i, "file") and is_name_token(i + 1) and not is_token(i + 1, "layout") {
+            is_right = false
+            next = word_at(i + 1)
+            when home.length > 0 { is_right = is_same_text(next, home) }
+            when home.length == 0 { is_right = is_token(i + 1, "main") }
+        }
+        when deep == 0 and is_token(i, "def") {
+            is_wanted = is_right and is_token(i + 2, "(")
+            next = word_at(i + 1)
+            when is_wanted { is_wanted = is_same_text(next, name) }
+            def_at = i
+        }
+        when is_token(i, "{") {
+            when is_wanted and deep == 0 and found == -1 and i != smooth and not has_smooth(def_at, i) { when is_twin(smooth, def_at, i) { found = i } }
+            is_wanted = false
+            deep = deep + 1
+        }
+        when is_token(i, "}") { deep = deep - 1 }
+    }
+    return found
+}
+def is_twin(int smooth, int def_at, int opens) -> bool {
+    from = smooth
+    repeat until is_token(from, "def") and is_token(from + 2, "(") { from = from - 1 }
+    long = smooth - from
+    same = long == opens - def_at and says_what(opens) >= 0
+    has_double = false
+    count k from 3 to long - 1 { when same {
+        a = from + k
+        b = def_at + k
+        when is_token(b, "double") { has_double = true }
+        same = same_word(a, b) and tokens.a.kind == tokens.b.kind or is_token(a, "float") and is_token(b, "double")
+    } }
+    return same and has_double
+}
+
 // Is there a float, vec3 or vec4 between def and {? Then it can have a slope
 def has_smooth(int a, int b) -> bool {
     smooth = false
@@ -533,6 +579,22 @@ def rename_slopes() {
 // A double has a slope too: one number, as a float
 def is_sloped(int type) -> bool { return is_smooth(type) or is_token(type, "double") }
 
+def slope_args(int opens) -> int {          // how many are given in the ( ) at opens
+    deep = 0
+    many = 0
+    k = opens
+    is_done = false
+    repeat until is_done {
+        when is_token(k, "(") { deep = deep + 1 }
+        when is_token(k, ")") { deep = deep - 1 }
+        when deep == 1 and is_token(k, ",") { many = many + 1 }
+        when k == opens + 1 and not is_token(k, ")") { many = many + 1 }
+        is_done = deep == 0 or tokens.k.kind == kind_end
+        k = k + 1
+    }
+    return many
+}
+
 def rename_one(int at) {
     line = tokens.at.line
     home = home_of_call(at)
@@ -565,11 +627,24 @@ def rename_one(int at) {
                 } }
             }
             taken = taken + 1
-            when took_many and taken > 1 { bad("a slope by one of many goes alone: cost'ys(ys, k)", line) }
+            when took_many and taken > 1 { bad("a slope by one of many goes alone: d cost(ys) / d ys.k", line) }
             when has_name { k = k + 1 }
             choose {
-                when by < 0 { bad("it has no float, double, vec3 or vec4 with this name that can change", line) }
-                when can > 1 and not has_name { bad("the slope by which one? It has more than one that can change: cost'damper(spring, damper)", line) }
+                when by < 0 and count(bad_shape) == 0 {
+                    add "'" to bad_shape
+                    add part(source, tokens.at.start, tokens.at.length) to bad_shape
+                    choose {
+                        when has_name {
+                            add "' has no float, double, vec3 or vec4 called '" to bad_shape
+                            named = k - 1
+                            add part(source, tokens.named.start, tokens.named.length) to bad_shape
+                            add "'" to bad_shape
+                        }
+                        otherwise { add "' has no float, double, vec3 or vec4 that can change" to bad_shape }
+                    }
+                    bad_line = line
+                }
+                when can > 1 and not has_name { bad("the slope by which one? It has more than one that can change: d cost(spring, damper) / d damper", line) }
                 otherwise {
                     add slope_job(home, name, tokens.by, false, line) to slope_jobs
                     put("slope_of_")
@@ -583,6 +658,8 @@ def rename_one(int at) {
                 }
             }
         }
+        when took_many and count(bad_shape) == 0 and slope_args(k) <= count(slope_params) { bad("a slope by one of many says which one: d cost(ys) / d ys.k", line) }
+        when not took_many and count(bad_shape) == 0 and slope_args(k) > count(slope_params) { bad("only a slope by one of many has a dot at the bottom, as d rates(y, t) / d y.j. A part of a vec3 is (d f(v) / d v).x", line) }
         name.line = line
         when is_bare_maths(at, home) {
             put_text(home)
@@ -901,14 +978,19 @@ def add_slopes() {
                     }
                 }
                 slope.opens = slope_of_what(job.home, job.name)
-                slope.closes = end_of_block(slope.opens)
-                read_params(slope.opens)
-                choose {
-                    when has_mat4() { bad("there is a mat4 in this function, and the slope through that is not known yet", job.line) }
-                    when job.is_rated { make_rated(job) }
-                    otherwise { make_slope(job) }
-                }
-                when count(bad_shape) == 0 { put_in_file() }
+                count twice below 2 { when slope.opens >= 0 and count(bad_shape) == 0 {
+                    clear later
+                    slope.closes = end_of_block(slope.opens)
+                    read_params(slope.opens)
+                    choose {
+                        when has_mat4() { bad("there is a mat4 in this function, and the slope through that is not known yet", job.line) }
+                        when job.is_rated { make_rated(job) }
+                        otherwise { make_slope(job) }
+                    }
+                    when count(bad_shape) == 0 { put_in_file() }
+                    slope.opens = -1
+                    when twice == 0 { slope.opens = twin_of(job.home, job.name) }         // and the same for doubles
+                } }
             }
             next = next + 1
         }

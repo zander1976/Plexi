@@ -1,0 +1,68 @@
+// packages/gates on a small problem where every input can be tried: 12 bits are two numbers of 6 bits, a and b. Is a bigger than b?
+// A net of 4 layers of 1,000 gates learns it, and then check_all asks all 4,096 inputs, so what it gets wrong is known exactly, not guessed from a sample.
+//
+//     ./plexi run packages/gates/example
+
+use gates
+use page
+
+constant gates.most_gates = 4000
+constant gates.most_inputs = 64
+constant gates.lanes = 1024
+
+memory {
+    line  = room for 300 byte
+    agree = int
+}
+
+// 12 bits: a is the low 6, b the high 6. Is a bigger than b?
+def bit_of(int row, int c) -> bool { return rest(shifted(row, 0 - c), 2) == 1 }
+def kind_of(int row) -> int {
+    out = 0
+    when rest(row, 64) > row / 64 { out = 1 }
+    return out
+}
+def wanted(int x, int answer) -> bool { return answer == kind_of(x) }
+
+def told() {
+    page.piece(line, 0, count(line))
+    page.next()
+    page.show()
+    clear line
+}
+
+def start() {
+    gates.make(12, 4, 1000, 2, 3)
+    count s below 2000 { gates.learn(bit_of, kind_of, 4096, s, 0.05) }
+    gates.snap()
+    gates.check_all(wanted, 12)
+    add "wrong of 4096: ${gates.failed}, the first ${gates.first_failed}" to line
+    told()
+    agree = 0
+    count x below 4096 {
+        gates.run_number(x)
+        when wanted(x, gates.one_answer) { agree = agree + 1 }
+    }
+    add "one by one, right: ${agree}" to line
+    told()
+    gates.run_one(bit_of, 77)
+    add "77 one by one: ${gates.one_answer}, votes ${gates.one_out.0} ${gates.one_out.1}" to line
+    told()
+    gates.ask(bit_of, 0, 1024)
+    add "77 as bits: ${gates.answer_of(77)}, votes ${gates.votes(77, 0)} ${gates.votes(77, 1)}" to line
+    told()
+    gates.keep("cmp_net")
+    gates.make(12, 4, 1000, 2, 9)
+    gates.take("cmp_net")
+    gates.check_all(wanted, 12)
+    add "taken back, wrong of 4096: ${gates.failed}, the first ${gates.first_failed}" to line
+    told()
+    gates.tally()
+    add "and ${gates.chosen.8}, or ${gates.chosen.14}, xor ${gates.chosen.6}, a ${gates.chosen.12}, ${gates.bytes()} bytes" to line
+    told()
+    gates.make(12, 4, 1000, 2, 3)                                  // a fresh net: is the compiler's slope what a nudge of one weight says?
+    count s below 20 { gates.learn(bit_of, kind_of, 4096, s, 0.05) }
+    gates.check_slope(bit_of, kind_of, 4096, 48007, 0.01)
+    add "slope of weight 48,007: ${gates.slope_by_compiler, 7} by the compiler, ${gates.slope_by_nudge, 7} by a nudge" to line
+    told()
+}

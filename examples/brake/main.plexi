@@ -1,0 +1,232 @@
+// How far does a car go before it stands still? Physics gives the shape of the answer, measurements give the numbers. PLAN 37, grey-box: a model from
+// physics with a few unknowns in it, and the unknowns from data.
+//
+//     ./plexi run examples/brake
+//
+// 1. The physics: the driver needs a moment to react, and the car goes on at full speed. Then the brakes: the road slows it by mu g (friction), and the
+//    air by c v^2. Each bit of speed du then costs u / (mu g + c u^2) of road. That is added up with 8 of Gauss's points (calculus.gauss), so nobody has to
+//    solve the integral, and air of 0 is no special case.
+// 2. Made-up measurements at 40 speeds, from a road that is not the one in the book: the driver is quicker, the tyres are worn. Each has noise, more for
+//    longer stops, with luck from a seed, so every run is the same.
+// 3. fit.curve finds the three unknowns by Gauss-Newton, with the slopes from the compiler, and says how unsure each one is. It begins where the book is.
+// 4. The fitted model says how far at speeds that were never measured, with how unsure that is, next to what the book alone says.
+// 5. And Gauss's points against a straight line between numbers: how far the car goes while it brakes from 100 km/h, from its speed over time.
+// brake.svg: the measurements, the book, and the fitted curve.
+
+use fit
+use calculus
+use chance
+use maths
+use chart
+use page
+
+constant rows = 40
+constant new_ones = 6                       // speeds to say something about that were never measured
+constant seed = 1809                        // the year of Theoria Motus
+
+memory {
+    speeds   = 46 double                    // m/s: the 40 measured ones, then the new ones
+    measured = 40 double                    // m
+    weights  = 40 double                    // 1 / noise^2: a long stop is measured less well
+    book     = 3 double                     // physics alone: reaction time, friction and air, from a book
+    road     = 3 double                     // what this made-up road really has. In real life nobody knows it
+
+    across   = room for 100 float           // for the chart, in km/h
+    seen     = room for 40 float
+    seen_m   = room for 40 float
+    by_book  = room for 100 float
+    by_data  = room for 100 float
+    samples  = room for 100000 double       // the speed while it brakes, for area_of
+    alone    = 3 double                     // what the data alone says
+    alone_unsure = 3 double
+}
+
+def g() -> double { return as_double(9.81) }
+
+// How far the car goes at speed v (m/s) before it stands, with x = reaction time (s), friction (mu), air (c, in 1/m)
+def stopping_at(many double x, double v) -> double {
+    half = v / 2.0
+    braking = as_double(0)
+    count k below 8 {
+        u = half + half * calculus.nodes.k
+        braking = braking + calculus.weights.k * u / (x.1 * g() + x.2 * u * u)
+    }
+    return v * x.0 + braking * half
+}
+
+// Row i, as fit.curve wants it
+def stopping(many double x, int i) -> double { return stopping_at(x, speeds.i) }
+
+// A number from a bell with a spread of 1, for row i (Box and Muller)
+def bell(int i) -> double {
+    who = chance.stream(seed, i)
+    a = as_double(luck(who, 0))
+    b = as_double(luck(who, 1))
+    return root(-2.0 * maths.log(1.0 - a)) * maths.cos(6.283185307179586 * b)
+}
+
+def noise_of(double distance) -> double { return 0.5 + 0.03 * distance }
+
+def km_h(double v) -> double { return v * 3.6 }
+
+// 5: speed over time while it brakes from v0, on the road. dv/dt = -(mu g + c v^2), which a book solves with tan
+def braking_speed(double t) -> double {
+    a = road.1 * g()
+    c = road.2
+    v0 = as_double(100) / 3.6
+    k = root(a / c)
+    return k * maths.tan(maths.atan(v0 / k) - root(a * c) * t)
+}
+def braking_time() -> double {
+    a = road.1 * g()
+    c = road.2
+    return maths.atan(as_double(100) / 3.6 / root(a / c)) / root(a * c)
+}
+
+def give_or_take(double x, double unsure, int digits, int column) {
+    page.precise(x, digits, column)
+    page.words(" ± ")
+    page.precise(unsure, digits, 0)
+}
+
+def start() {
+    calculus.gauss(8)
+    book.0 = 1.5                            // the driving school: one and a half seconds
+    book.1 = 0.8                            // dry asphalt
+    book.2 = 0.000264                       // air: rho Cd A / (2 m) = 1.2 * 0.30 * 2.2 / (2 * 1500)
+    road.0 = 1.2
+    road.1 = 0.55
+    road.2 = 0.00029
+    each speeds as v at i {
+        v = (30.0 + 100.0 * as_double(i) / as_double(rows - 1)) / 3.6
+        when i >= rows {
+            n = i - rows
+            v = as_double(20)
+            when n == 1 { v = as_double(50) }
+            when n == 2 { v = as_double(100) }
+            when n == 3 { v = as_double(130) }
+            when n == 4 { v = as_double(160) }
+            when n == 5 { v = as_double(200) }
+            v = v / 3.6
+        }
+    }
+    each measured as d at i {
+        really = stopping_at(road, speeds.i)
+        d = really + noise_of(really) * bell(i)
+    }
+    each weights as w at i {
+        spread = noise_of(measured.i)
+        w = 1.0 / (spread * spread)
+    }
+
+    fit.curve_weighted(stopping, measured, weights, book)         // the data alone
+    each alone as a at j { a = fit.best.j }
+    each alone_unsure as a at j { a = fit.unsure.j }
+    alone_rounds = fit.rounds
+    fit.curve(stopping, measured, book)                           // as if every measurement were as sure, though the fast stops are noisier
+    same_reaction = fit.best.0
+    same_unsure = fit.unsure.0
+    fit.believe_unknown(2, book.2, 0.00003)                       // and what the car's papers say about the air: a bell around it
+    fit.curve_weighted(stopping, measured, weights, book)
+
+    page.words("Stopping distance: the book, 40 measurements, and what they say together")
+    page.next()
+    page.next()
+    page.words("                      the book        the data alone   with the book's air   the road really has")
+    page.next()
+    count j below 3 {
+        times = as_double(1)
+        when j == 0 { page.words("reaction time, s") }
+        when j == 1 { page.words("friction") }
+        when j == 2 {
+            page.words("air, per km")
+            times = as_double(1000)
+        }
+        page.precise(book.j * times, 3, 28)
+        give_or_take(alone.j * times, alone_unsure.j * times, 3, 42)
+        give_or_take(fit.best.j * times, fit.unsure.j * times, 3, 64)
+        page.precise(road.j * times, 3, 88)
+        page.next()
+    }
+    page.words("rounds of Gauss-Newton")
+    page.whole(alone_rounds, 42)
+    page.whole(fit.rounds, 64)
+    page.next()
+    page.words("off by, in noises (1 is as measured)")
+    page.precise(fit.curve_off_by, 3, 64)
+    page.next()
+    page.words("reaction, no weights")
+    give_or_take(same_reaction, same_unsure, 3, 42)
+    page.next()
+    page.next()
+    page.words("speed, km/h        the book, m      from the data, m      the road really has, m")
+    page.next()
+    count k below new_ones {
+        i = rows + k
+        page.precise(km_h(speeds.i), 0, 11)
+        page.precise(stopping_at(book, speeds.i), 1, 32)
+        give_or_take(stopping(fit.best, i), fit.unsure_at(stopping, i), 1, 48)
+        page.precise(stopping_at(road, speeds.i), 1, 76)
+        page.next()
+    }
+    page.next()
+
+    // 5
+    t = braking_time()
+    exact = (1.0 / (2.0 * road.2)) * maths.log(1.0 + road.2 * (as_double(100) / 3.6) * (as_double(100) / 3.6) / (road.1 * g()))
+    page.words("Braking from 100 km/h takes")
+    page.precise(t, 2, 32)
+    page.words(" s and ")
+    page.precise(exact, 6, 0)
+    page.words(" m. From its speed over time:")
+    page.next()
+    page.words("asked        Gauss's points, m off      a straight line between numbers, m off")
+    page.next()
+    count k below 5 {
+        n = 1
+        many = 10
+        when k == 1 {
+            n = 2
+            many = 100
+        }
+        when k == 2 {
+            n = 3
+            many = 1000
+        }
+        when k == 3 {
+            n = 5
+            many = 10000
+        }
+        when k == 4 {
+            n = 8
+            many = 100000
+        }
+        by_gauss = calculus.area_by_gauss(braking_speed, 0.0, t, n)
+        clear samples
+        step = t / as_double(many - 1)
+        count s below many { add braking_speed(step * as_double(s)) to samples }
+        by_line = calculus.area_of_doubles(samples, step)
+        page.whole(n, 5)
+        page.precise(by_gauss - exact, 12, 30)
+        page.whole(many, 46)
+        page.precise(by_line - exact, 12, 74)
+        page.next()
+    }
+    page.show()
+
+    chart.begin("Stopping distance", "km/h", "m")
+    count i below rows {
+        add as_float(km_h(speeds.i)) to seen
+        add as_float(measured.i) to seen_m
+    }
+    chart.dots("measured", seen, seen_m)
+    count s below 100 {
+        v = (10.0 + 200.0 * as_double(s) / 99.0) / 3.6
+        add as_float(km_h(v)) to across
+        add as_float(stopping_at(book, v)) to by_book
+        add as_float(stopping_at(fit.best, v)) to by_data
+    }
+    chart.line("the book", across, by_book)
+    chart.line("fitted to the data", across, by_data)
+    chart.keep("brake.svg")
+}

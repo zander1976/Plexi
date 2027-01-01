@@ -16,15 +16,32 @@ static id<MTLLibrary> library;
 static NSMutableDictionary<NSString *, id<MTLComputePipelineState>> *kernels;
 static NSMutableDictionary<NSNumber *, id<MTLBuffer>> *buffers;
 
+/* -DPLEXI_GPU_FAST=1: what Metal does if we let it, to see what the same bits cost. NOT the same bits, on purpose. The compilers write the same Metal either way; here the two lines
+   "#pragma METAL fp math_mode(safe)" and "#pragma METAL fp contract(off)" become comments, and the library is built fast. */
+#ifndef PLEXI_GPU_FAST
+#define PLEXI_GPU_FAST 0
+#endif
+
+static NSString *metal_source(const char *code)
+{
+    NSString *source = @(code);
+    if (PLEXI_GPU_FAST) {
+        for (NSString *pragma in @[@"#pragma METAL fp math_mode(safe)", @"#pragma METAL fp contract(off)"]) {
+            source = [source stringByReplacingOccurrencesOfString:pragma withString:[@"// fast: " stringByAppendingString:pragma]];
+        }
+    }
+    return source;
+}
+
 static void *build(void *code)
 {
     @autoreleasepool {
         NSError *wrong = nil;
         MTLCompileOptions *options = [MTLCompileOptions new];
-        options.mathMode = MTLMathModeSafe;
-        options.mathFloatingPointFunctions = MTLMathFloatingPointFunctionsPrecise;
+        options.mathMode = PLEXI_GPU_FAST ? MTLMathModeFast : MTLMathModeSafe;
+        options.mathFloatingPointFunctions = PLEXI_GPU_FAST ? MTLMathFloatingPointFunctionsFast : MTLMathFloatingPointFunctionsPrecise;
         device = MTLCreateSystemDefaultDevice();
-        library = [device newLibraryWithSource:@((const char *)code) options:options error:&wrong];
+        library = [device newLibraryWithSource:metal_source((const char *)code) options:options error:&wrong];
         queue = [device newCommandQueue];
         kernels = [NSMutableDictionary new];
         buffers = [NSMutableDictionary new];

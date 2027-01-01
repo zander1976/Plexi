@@ -382,6 +382,7 @@ class Kernels:
                    f"{{ return {emitter.whole_item(name, 'row_')}; }}" for name in groups]
         ready = [f for f in self.functions.values() if f]
         heads, bodies = [line for f in ready for line in f[0]], [line for f in ready for line in f[1]]
+        # These two pragmas are the same bits. -DPLEXI_GPU_FAST=1 (host/gpu.m) turns them into comments when the library is built.
         return "\n".join(["#include <metal_stdlib>", "#pragma METAL fp math_mode(safe)", "#pragma METAL fp contract(off)",
                           "#define MAYBE __attribute__((unused))", "#define __builtin_inff() INFINITY", "#define NOTHING_ nullptr",
                           *map(renamed, mine + vectors), *[near_for_gpu()] * bool(self.near), *memory, HELPERS, VEC3_PART, VEC4_PART if "vec4" in emitter.module.layouts else "",

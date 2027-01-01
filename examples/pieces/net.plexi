@@ -1,6 +1,8 @@
 // The net of examples/digits: 784 dots, 64 cells, 10 answers. Only which pictures a batch has is new here: they come from the part of the file that is
 // in memory, and `spot` says where in that part. Which rows of the file those are does not depend on how big that part is.
 
+use page
+
 constant dots  = 784
 constant side  = 28
 constant wide  = 64
@@ -167,4 +169,11 @@ def total() -> double {
     count k below wide * (dots + 1) { t = t + as_double(to_first.k.is) }
     count k below kinds * (wide + 1) { t = t + as_double(to_last.k.is) }
     return t
+}
+
+// The bits of all weights, as one number of 64 bits: the same here means the same weights, to the last bit, not only a sum that looks the same
+def hash() {
+    page.hash_begin()
+    count k below wide * (dots + 1) { page.hash_float(to_first.k.is) }
+    count k below kinds * (wide + 1) { page.hash_float(to_last.k.is) }
 }

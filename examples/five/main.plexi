@@ -151,6 +151,19 @@ def start() {
     each scores as x at i { x = as_float(chip.out.i) }
     tell("gates, learned without floats", took, ms, 375)
     when see != see { stop "that is not a number" }
+
+    // The bits of all that was learned, as one number of 64 bits: the same here is the same weights, not only the same number right
+    page.hash_begin()
+    count k below 200960 { page.hash_float(floats.first.k) }       // the floats of 32 bits, as learned
+    count k below 65792 { page.hash_float(floats.second.k) }
+    count k below 2570 { page.hash_float(floats.third.k) }
+    count k below 200960 { page.hash_float(net.one.k.is) }              // the weights behind -1, 0 and 1
+    count k below 65792 { page.hash_float(net.two.k.is) }
+    count k below 2570 { page.hash_float(net.three.k.is) }
+    count k below 128000 { page.hash_float(gates.quarters.k.is) }
+    count k below 128000 { page.hash_int(voting.strong.k) }
+    page.hash_line("weights hash")
+    page.show()
 }
 
 def tell(text name, float took, float ms, int kilobytes) {

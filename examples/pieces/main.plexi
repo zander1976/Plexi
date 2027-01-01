@@ -130,5 +130,7 @@ def start() {
     page.words("all weights added up:")
     page.precise(net.total(), 9, 50)
     page.next()
+    net.hash()
+    page.hash_line("weights hash")
     page.show()
 }

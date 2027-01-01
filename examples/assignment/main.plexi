@@ -154,4 +154,12 @@ def start() {
     net.take_back()
     ask(test, true)
     report(as_float(busy) / 1000 / as_float(count(teach.rounds)))
+
+    // The bits of the weights it kept, as one number of 64 bits: the same here is the same weights, not only the same scores
+    page.hash_begin()
+    count k below 208 { page.hash_float(net.w1.k.is) }
+    count k below 3216 { page.hash_float(net.w2.k.is) }
+    count k below 2570 { page.hash_float(net.w3.k.is) }
+    page.hash_line("weights hash")
+    page.show()
 }

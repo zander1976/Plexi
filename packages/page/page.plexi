@@ -30,6 +30,8 @@ memory {
     tick_worst = int                        // the longest tick so far
     ticks      = int                        // how many ended
     ticks_late = int                        // and how many of those too late
+    hash_low   = int                        // after hash_begin(): the 64 bits of the hash so far, the low 32 and the high 32
+    hash_high  = int
 }
 
 // The clock goes round after 35 minutes, but a difference of two that are close is always right, because ints go round too
@@ -49,6 +51,46 @@ def tock() {
 def in_time() -> bool { return tick_left >= 0 }
 
 def words(text it) { add it to letters }
+
+// The bits of many numbers as one number of 64 bits (FNV-1a), to show that two runs learned the same weights, not only the same scores:
+//
+//     page.hash_begin()
+//     count k below many { page.hash_float(weights.k) }
+//     page.hash_line("weights hash")      weights hash 0123456789abcdef
+//
+// Every byte of every number counts, lowest first, as they are in memory. So 0 and -0 are different here, and so is any NaN from another.
+def hash_begin() {
+    hash_high = -873292572                  // 0xcbf29ce484222325
+    hash_low = -2078137563
+}
+def hash_byte(int b) {
+    low = different_bits(hash_low, both_bits(b, 255))
+    // times 0x100000001b3, which is 435 and 1 shifted by 40: the low half in two pieces of 16 bits, so that what goes over into the high half is kept
+    a = both_bits(low, 65535) * 435
+    c = both_bits(shifted(low, -16), 65535) * 435 + shifted(a, -16)
+    hash_high = hash_high * 435 + shifted(c, -16) + shifted(low, 8)
+    hash_low = different_bits(shifted(c, 16), both_bits(a, 65535))
+}
+def hash_int(int n) {
+    count k below 4 { hash_byte(shifted(n, -8 * k)) }
+}
+def hash_float(float x) { hash_int(as_bits(x)) }
+def hash_line(text name) {
+    add name to letters
+    add " " to letters
+    hex_of(hash_high)
+    hex_of(hash_low)
+    next()
+}
+def hex_of(int n) {
+    count k below 8 {
+        d = both_bits(shifted(n, -28 + 4 * k), 15)
+        choose {
+            when d < 10 { add as_byte(48 + d) to letters }
+            otherwise { add as_byte(87 + d) to letters }
+        }
+    }
+}
 
 // Go on at this column. The first one is 0. A letter of more than one byte, like é, is one column
 def to(int column) {

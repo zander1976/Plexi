@@ -1,0 +1,131 @@
+// A Hopfield net (1982): 100 cells of a 10 by 10 picture, each +1 or -1, and a weight between every two. It keeps pictures as the low places of one energy
+//
+//     E = - 1/2  sum over i and j of  w.i.j  s.i  s.j
+//
+// Teaching is Hebb's rule (1949): cells that are on together get a bigger weight, w.i.j = 1/N sum over the pictures of p.i p.j, and no weight to itself.
+// Then every taught picture sits at the bottom of a valley of E.
+//
+// Recalling is going down. The field of a cell is h.i = sum of w.i.j s.j, which is minus d E / d s.i: the way down. A cell turns to the side its field
+// points to. One cell at a time, E can only go down or stay, and there are only so many pictures, so it must stop: in a low place. With luck, the one taught.
+//
+// How many fit? With random pictures about 0.14 N (Amit, Gutfreund and Sompolinsky, 1985): 14 for 100 cells. After that the valleys run into each other,
+// and the net recalls a mix that nobody taught. Letters are not random: they share much of their dark, so they run into each other much sooner.
+//
+// Every question here is a row, and all rows are asked at once on all cores. Inside a row the cells turn one after another, as Hopfield said, so E never goes up.
+
+constant sets     = 5                   // 4 sets of random pictures, and set 4: the letters
+constant most     = 30                  // most pictures kept at once
+constant probes   = 1881                // 4 * (1 + 2 + ... + 30) for the random sets, 1 + 2 + ... + 6 for the letters
+constant sweeps   = 8                   // each time, every cell once
+constant of_letters = 4
+
+layout probe { int set, int stored, int which }
+
+memory {
+    pictures = sets * most by cells float           // +1 or -1
+    weights  = sets * most by cells by cells float  // row k: set k / most, taught its first rest(k, most) + 1 pictures
+    asked    = probes probe
+    states   = probes by cells float                // what each question is now
+    energies = sweeps + 1 by probes float           // E after each sweep
+}
+
+// Random pictures, and the letters of main into set 4
+def make() {
+    each pictures as x at k, i {
+        x = -1.0
+        group = k / most
+        nth = rest(k, most)
+        choose {
+            when group == of_letters {
+                when nth < letters and main.drawn.(nth * cells + i) == "#" { x = 1.0 }
+            }
+            otherwise { when luck(k * cells + i, 1982) < 0.5 { x = 1.0 } }
+        }
+    }
+}
+
+// Hebb: w.i.j is how often i and j agree in the pictures taught, minus how often they do not
+def teach() {
+    each weights as w at k, i, j {
+        first = k - rest(k, most)
+        taught = rest(k, most) + 1
+        total = 0.0
+        count m below taught { total = total + pictures.(first + m).i * pictures.(first + m).j }
+        w = total / as_float(cells)
+        when i == j { w = 0.0 }
+    }
+}
+
+// Every picture of every set, as a noisy copy: a tenth of the cells turned, a fifth for the letters
+def ask() {
+    n = 0
+    count group below sets {
+        up_to = most
+        when group == of_letters { up_to = letters }
+        count p from 1 to up_to {
+            count m below p {
+                asked.n = probe(group, p, m)
+                n = n + 1
+            }
+        }
+    }
+    each states as x at t, i {
+        a = asked.t
+        noise = 0.1
+        when a.set == of_letters { noise = 0.2 }
+        x = pictures.(a.set * most + a.which).i
+        when luck(t * cells + i, 7) < noise { x = -x }
+    }
+}
+
+def weights_of(int t) -> int = asked.t.set * most + asked.t.stored - 1
+
+// E of one question now: - 1/2 sum of w.i.j s.i s.j
+def energy_of(int t) -> float {
+    k = weights_of(t)
+    total = 0.0
+    count i below cells {
+        count j below cells { total = total + weights.k.i.j * states.t.i * states.t.j }
+    }
+    return -total / 2
+}
+
+def measure(int sweep) {
+    each energies as e at s, t where s == sweep { e = energy_of(t) }
+}
+
+// Down the valley: cell i of every question at once, then cell i + 1. Where the field is 0, the cell stays
+def settle() {
+    measure(0)
+    count sweep from 1 to sweeps {
+        count i below cells {
+            each states as x at t, j where j == i {
+                k = weights_of(t)
+                field = 0.0
+                count c below cells { field = field + weights.k.i.c * states.t.c }
+                when field > 0 { x = 1.0 }
+                when field < 0 { x = -1.0 }
+            }
+        }
+        measure(sweep)
+    }
+}
+
+// How many cells of a question are not the picture it was a copy of
+def wrong_of(int t) -> int {
+    a = asked.t
+    k = a.set * most + a.which
+    n = 0
+    count i below cells { when states.t.i != pictures.k.i { n = n + 1 } }
+    return n
+}
+
+// E of a taught picture itself, and of a random one, with the letters' weights
+def energy_of_picture(int k, int taught) -> float {
+    w = of_letters * most + taught - 1
+    total = 0.0
+    count i below cells {
+        count j below cells { total = total + weights.w.i.j * pictures.k.i * pictures.k.j }
+    }
+    return -total / 2
+}

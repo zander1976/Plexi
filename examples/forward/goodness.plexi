@@ -1,0 +1,215 @@
+// The forward-forward way (Hinton, 2022). 784 dots, 256 cells, 256 cells, and no answers at the end.
+//
+// The name is written into the picture: its first ten dots are paper on every digit, so dot k says "this is a k". A good picture has its own
+// name, a bad one another name. Each layer wants to be loud on good pictures and quiet on bad ones. How loud is the goodness:
+//
+//     goodness  g = (y1² + y2² + ... + y256²) / 256                what its cells say, squared, on average
+//     mistake   softplus(-α (g_good - g_bad)), α = 4, on average over pairs: the same picture, once with its own name and once with another
+//
+// Hinton's own mistake asks each picture alone, with a line θ: softplus(θ - g) on good ones and softplus(g - θ) on bad ones. Tried here, with
+// θ = 2: in one round of 10,000 both layers go to g = θ on every picture, the mistake stops at log 2 = 0.693, and it names 10 to 17 of 100
+// (chance). The cheapest way down is to be as loud as the line, whatever the name. Asking the pair instead (Lee and Song 2023, SymBa) gives
+// no such way: only the difference counts, so the name must matter. Still nothing goes from one layer to the other.
+//
+// Which name is right? Write each of the ten in turn, and take the one that makes both layers loudest together.
+//
+// Why each layer needs only its own slope: mistake1 is worked out from w1 and the picture, nothing else. mistake2 from w2 and what layer one
+// said, made as long as 1 (seen2). For layer two that is data, as the picture is for layer one: it is filled outside layer_two(), so the
+// compiler sends no blame through it. d mistake2 / d w2 stops at seen2, and nothing goes back through layer one. Backprop keeps what every
+// layer said until the way back comes past; here a layer can learn as soon as it has answered, and forget. Layer one could be on another
+// chip, or be a thing whose slope nobody knows: layer two would not care.
+//
+// Layer two is given only the way of seen2, not how long it is (the length is divided out). Else it could just see how loud layer one was,
+// and learn nothing of its own.
+
+use data
+use maths
+use numbers
+
+constant wide  = 256
+constant batch = 100                        // good pictures, and as many bad ones
+constant rows  = 200
+constant alpha = 4.0                       // how sharp: a difference of 1/α in goodness already counts
+
+layout cell {
+    float out
+}
+
+layout weight {
+    float is
+    float matters
+    float went
+    float size
+}
+
+layout loudness {
+    float goodness
+}
+
+memory {
+    seen     = rows by 784 float            // rows 0 to 99 are good, 100 to 199 are bad. Each row as long as 1 on average
+    one      = rows by wide cell
+    seen2    = rows by wide float           // what one said, as long as 1
+    two      = rows by wide cell
+    loud1    = rows loudness
+    loud2    = rows loudness
+    length   = rows float
+    w1       = 200704 weight, packed by field     // wide * 784, flat: a slope by a table wants one number (see LESSONS)
+    b1       = wide weight, packed by field
+    w2       = 65536 weight, packed by field      // wide * wide
+    b2       = wide weight, packed by field
+    mistake1 = float
+    mistake2 = float
+    name     = rows int                     // what is written in
+    picture  = rows int
+    said_right = int                        // what ask() found: it changes memory, so it cannot say it back
+}
+
+def begin() {
+    each w1 as me at i {
+        is = (luck(i, 21) - 0.5) * 2 / root(784.0)
+        went = 0
+        size = 0
+    }
+    each w2 as me at i {
+        is = (luck(i, 22) - 0.5) * 2 / root(256.0)
+        went = 0
+        size = 0
+    }
+    each b1 as me {
+        is = 0
+        went = 0
+        size = 0
+    }
+    each b2 as me {
+        is = 0
+        went = 0
+        size = 0
+    }
+}
+
+// The picture of each row with its name in the first ten dots, then made as long as 1
+def fill(bool is_test) {
+    each seen as x at r, j {
+        x = digits.dot(picture.r, j, is_test)
+        when j < digits.kinds {
+            x = 0
+            when j == name.r { x = 1 }
+        }
+    }
+    each length as l at r {
+        total = 0.0
+        count j below digits.dots { total = total + seen.r.j * seen.r.j }
+        l = root(total / as_float(digits.dots) + 0.000001)
+    }
+    each seen as x at r, j { x = x / length.r }
+}
+
+// The good pictures of batch `step`, and the same pictures again with a wrong name
+def pick(data_part p, int step) {
+    round = data.round_of(p, step, batch)
+    each picture as x at r { x = data.batch_row(p, step, batch, rest(r, batch)) }
+    each name as x at r {
+        x = digits.name(picture.r, false)
+        when r >= batch { x = rest(x + 1 + as_int(luck(picture.r, 1000 + round) * 9), digits.kinds) }
+    }
+    fill(false)
+}
+
+// How far apart a pair is, as a mistake: softplus(-α x), with x the good goodness less the bad one. Big when the bad one is as loud
+def apart(float x) -> float {
+    y = -alpha * x
+    out = y                                 // softplus(y) = log(1 + e^y), and that is y when y is big
+    when y < 20 { out = maths.log(1 + maths.exp(y)) }
+    return out
+}
+
+def layer_one() {
+    each one as me at r, c {
+        total = b1.c.is
+        count j below 784 { total = total + seen.r.j * w1.(c * 784 + j).is }
+        when total < 0 { total = 0 }
+        out = total
+    }
+    each loud1 as me at r {
+        total = 0.0
+        count c below wide { total = total + one.r.c.out * one.r.c.out }
+        goodness = total / as_float(wide)
+    }
+    total = 0.0
+    count r below batch { total = total + apart(loud1.r.goodness - loud1.(r + batch).goodness) }
+    mistake1 = total / as_float(batch)
+}
+
+// What layer one said goes on, as long as 1: its way only
+def pass_on() {
+    each length as l at r {
+        total = 0.0
+        count c below wide { total = total + one.r.c.out * one.r.c.out }
+        l = root(total / as_float(wide) + 0.000001)
+    }
+    each seen2 as x at r, c { x = one.r.c.out / length.r }
+}
+
+def layer_two() {
+    each two as me at r, c {
+        total = b2.c.is
+        count j below wide { total = total + seen2.r.j * w2.(c * wide + j).is }
+        when total < 0 { total = 0 }
+        out = total
+    }
+    each loud2 as me at r {
+        total = 0.0
+        count c below wide { total = total + two.r.c.out * two.r.c.out }
+        goodness = total / as_float(wide)
+    }
+    total = 0.0
+    count r below batch { total = total + apart(loud2.r.goodness - loud2.(r + batch).goodness) }
+    mistake2 = total / as_float(batch)
+}
+
+def better(weight w, float how_much) -> weight {
+    w.went = w.went * 0.9 + w.matters * 0.1
+    w.size = w.size * 0.999 + w.matters * w.matters * 0.001
+    w.is = w.is - how_much * w.went / (root(w.size) + 0.00000001)
+    return w
+}
+
+// Each layer by its own mistake, and by nothing else
+def learn(float speed) {
+    w1.matters = d mistake1 / d w1.is after layer_one()
+    b1.matters = d mistake1 / d b1.is after layer_one()
+    pass_on()
+    w2.matters = d mistake2 / d w2.is after layer_two()
+    b2.matters = d mistake2 / d b2.is after layer_two()
+    w1 = better(w1, speed)
+    b1 = better(b1, speed)
+    w2 = better(w2, speed)
+    b2 = better(b2, speed)
+}
+
+// Twenty pictures from `first`, each with all ten names: rows p * 10 + k. How many does it name right? In said_right
+def ask(data_part part, int first) {
+    each picture as x at r { x = data.in_order(part, numbers.least(first + r / digits.kinds, part.many - 1)) }
+    each name as x at r { x = rest(r, digits.kinds) }
+    fill(true)
+    layer_one()
+    pass_on()
+    layer_two()
+    right = 0
+    count p below rows / digits.kinds {
+        best = 0
+        loudest = -1.0
+        count k below digits.kinds {
+            r = p * digits.kinds + k
+            g = loud1.r.goodness + loud2.r.goodness
+            when g > loudest {
+                loudest = g
+                best = k
+            }
+        }
+        r = p * digits.kinds
+        when first + p < part.many and best == digits.name(picture.r, true) { right = right + 1 }
+    }
+    said_right = right
+}

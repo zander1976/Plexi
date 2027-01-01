@@ -1,0 +1,308 @@
+// Write the energy once, and let the compiler say how it moves: Hamilton (1833). Then ask what stays the same: Noether (1918).
+//
+//     ./plexi run examples/orbits
+//
+// A thing is at q and carries p (its mass times its speed). Its energy H(q, p) is all that is written here. The motion follows from it:
+//
+//     d q / dt =   d H / d p          the place changes as fast as the energy does when p changes
+//     d p / dt = - d H / d q          and the push goes downhill
+//
+// Nobody writes those slopes: `d energy(q, p) / d q.i` is the compiler's. One planet round a sun (Kepler), and the Sun with Jupiter, Saturn, Uranus
+// and Neptune, with their real masses, places and speeds, go 10,000 rounds each, in three ways:
+//
+//     RK4        four tries and the best mix (Runge and Kutta, 1901). Very close in one step, but the energy leaks, always the same way
+//     leapfrog   half a push, a whole move, half a push (Verlet, 1967). Less close, but what it gets wrong swings back
+//     Yoshida    three leapfrogs, the middle one backwards (Yoshida, 1990): four right powers of dt, and it swings back too
+//
+// Leapfrog and Yoshida are symplectic: each step keeps the areas of q against p, so they follow an energy that is a little off, exactly, for ever.
+//
+// Noether: every symmetry gives something that stays the same. The same laws tomorrow: the energy. The same in every direction: the angular momentum,
+// q × p. The same in every place: the momentum, the sum of p. A pull along the line between two bodies keeps the last two in every push and every
+// move, so leapfrog and Yoshida keep them to the last digits. RK4 keeps the momentum too (every Runge-Kutta keeps a sum), but not q × p.
+
+use maths
+use page
+
+constant orbits = 10000
+constant kepler_steps = 100                 // steps in one round of the planet
+constant sun_dt = 100.0                     // days in one step of the Sun and its planets: 43 for one round of Jupiter
+constant sun_round = 43
+constant sun_steps = 433200                 // 10,000 rounds of Jupiter, 4,332 days each: 118,600 years
+
+memory {
+    q      = 15 double                      // where each body is: x, y and z of the first, then of the second, ...
+    p      = 15 double                      // and how much push it carries
+    mass   = 5 double
+    n      = int                            // numbers in q that are used
+    bodies = int
+    g      = double                         // Gauss's constant squared: AU^3 / (the Sun's mass day^2)
+
+    push   = 15 double                      // d H / d q of a leap
+    move   = 15 double                      // d H / d p
+    tq     = 15 double                      // what is tried in between, for RK4
+    tp     = 15 double
+    kq1    = 15 double
+    kq2    = 15 double
+    kq3    = 15 double
+    kq4    = 15 double
+    kp1    = 15 double
+    kp2    = 15 double
+    kp3    = 15 double
+    kp4    = 15 double
+    l0     = 3 double                       // q × p at the start
+    m0     = 3 double                       // and the sum of p
+}
+
+// The energies. This is all there is to know about them.
+// One planet round a sun that weighs 1 and stands still: moving, minus the pull
+def kepler(many double q, many double p) -> double {
+    return (p.0 * p.0 + p.1 * p.1 + p.2 * p.2) / 2.0 - 1.0 / root(q.0 * q.0 + q.1 * q.1 + q.2 * q.2)
+}
+
+// The Sun and four planets: each one moving, and each pair pulling
+def planets(many double q, many double p) -> double {
+    moving = as_double(0)
+    pull = as_double(0)
+    count a below bodies {
+        x = 3 * a
+        y = x + 1
+        z = x + 2
+        moving = moving + (p.x * p.x + p.y * p.y + p.z * p.z) / (2.0 * mass.a)
+        count b below a {
+            bx = 3 * b
+            by = bx + 1
+            bz = bx + 2
+            dx = q.x - q.bx
+            dy = q.y - q.by
+            dz = q.z - q.bz
+            pull = pull - g * mass.a * mass.b / root(dx * dx + dy * dy + dz * dz)
+        }
+    }
+    return moving + pull
+}
+
+// One step of RK4: four tries of how fast q and p change, and the best mix of them
+def rk4(def energy, double dt) {
+    each kq1 as k at i where i < n { k = d energy(q, p) / d p.i }
+    each kp1 as k at i where i < n { k = 0.0 - d energy(q, p) / d q.i }
+    each tq as x at i where i < n { x = q.i + dt / 2.0 * kq1.i }
+    each tp as x at i where i < n { x = p.i + dt / 2.0 * kp1.i }
+    each kq2 as k at i where i < n { k = d energy(tq, tp) / d p.i }
+    each kp2 as k at i where i < n { k = 0.0 - d energy(tq, tp) / d q.i }
+    each tq as x at i where i < n { x = q.i + dt / 2.0 * kq2.i }
+    each tp as x at i where i < n { x = p.i + dt / 2.0 * kp2.i }
+    each kq3 as k at i where i < n { k = d energy(tq, tp) / d p.i }
+    each kp3 as k at i where i < n { k = 0.0 - d energy(tq, tp) / d q.i }
+    each tq as x at i where i < n { x = q.i + dt * kq3.i }
+    each tp as x at i where i < n { x = p.i + dt * kp3.i }
+    each kq4 as k at i where i < n { k = d energy(tq, tp) / d p.i }
+    each kp4 as k at i where i < n { k = 0.0 - d energy(tq, tp) / d q.i }
+    each q as x at i where i < n { x = x + dt / 6.0 * (kq1.i + 2.0 * kq2.i + 2.0 * kq3.i + kq4.i) }
+    each p as x at i where i < n { x = x + dt / 6.0 * (kp1.i + 2.0 * kp2.i + 2.0 * kp3.i + kp4.i) }
+}
+
+// One leap of h: half a push, a whole move, half a push
+def leap(def energy, double h) {
+    each push as x at i where i < n { x = d energy(q, p) / d q.i }
+    each p as x at i where i < n { x = x - h / 2.0 * push.i }
+    each move as x at i where i < n { x = d energy(q, p) / d p.i }
+    each q as x at i where i < n { x = x + h * move.i }
+    each push as x at i where i < n { x = d energy(q, p) / d q.i }
+    each p as x at i where i < n { x = x - h / 2.0 * push.i }
+}
+
+// Yoshida's three leaps: a bit more than dt forward, more than dt back, and forward again. What each gets wrong in dt^3 cancels
+def yoshida(def energy, double dt) {
+    third = maths.pow(as_double(2), as_double(1) / 3.0)
+    ahead = 1.0 / (2.0 - third)
+    back = 0.0 - third / (2.0 - third)
+    leap(energy, ahead * dt)
+    leap(energy, back * dt)
+    leap(energy, ahead * dt)
+}
+
+def step(def energy, int way, double dt) {
+    when way == 0 { rk4(energy, dt) }
+    when way == 1 { leap(energy, dt) }
+    when way == 2 { yoshida(energy, dt) }
+}
+
+def size_of(double x) -> double {
+    out = x
+    when x < 0 { out = -x }
+    return out
+}
+
+// q × p of all bodies together, the angular momentum, along axis 0, 1 or 2
+def turning(int axis) -> double {
+    out = as_double(0)
+    count a below bodies {
+        x = 3 * a
+        y = x + 1
+        z = x + 2
+        when axis == 0 { out = out + q.y * p.z - q.z * p.y }
+        when axis == 1 { out = out + q.z * p.x - q.x * p.z }
+        when axis == 2 { out = out + q.x * p.y - q.y * p.x }
+    }
+    return out
+}
+
+// The sum of p along one axis: the momentum
+def pushing(int axis) -> double {
+    out = as_double(0)
+    count a below bodies {
+        i = 3 * a + axis
+        out = out + p.i
+    }
+    return out
+}
+
+def apart(double x, double y, double z, double a, double b, double c) -> double {
+    return root((x - a) * (x - a) + (y - b) * (y - b) + (z - c) * (z - c))
+}
+
+// A planet that starts where it is closest to the sun, eccentricity 0.5: from 0.5 to 1.5 away, one round in 2 pi
+def kepler_start() {
+    bodies = 1
+    n = 3
+    each q as x { x = as_double(0) }
+    each p as x { x = as_double(0) }
+    q.0 = 0.5
+    p.1 = root(as_double(3))                // root((1 + e) / (1 - e))
+}
+
+// The outer Solar System on 5 September 1994, as Hairer, Lubich and Wanner give it (Geometric Numerical Integration, I.2.4).
+// In AU, days and the Sun's mass. The Sun's mass has the inner planets in it, and it starts at rest
+def sun_start() {
+    bodies = 5
+    n = 15
+    g = 0.000295912208286
+    mass.0 = 1.00000597682
+    mass.1 = 0.000954786104043              // Jupiter
+    mass.2 = 0.000285583733151              // Saturn
+    mass.3 = 0.0000437273164546             // Uranus
+    mass.4 = 0.0000517759138449             // Neptune
+    each q as x { x = as_double(0) }
+    each p as x { x = as_double(0) }
+    put(1, -3.5023653, -3.8169847, -1.5507963, 0.00565429, -0.00412490, -0.00190589)
+    put(2, 9.0755314, -3.0458353, -1.6483708, 0.00168318, 0.00483525, 0.00192462)
+    put(3, 8.3101420, -16.2901086, -7.2521278, 0.00354178, 0.00137102, 0.00055029)
+    put(4, 11.4707666, -25.7294829, -10.8169456, 0.00288930, 0.00114527, 0.00039677)
+}
+
+// A body at x, y, z in AU with speed vx, vy, vz in AU a day
+def put(int body, double x, double y, double z, double vx, double vy, double vz) {
+    a = 3 * body
+    b = a + 1
+    c = a + 2
+    q.a = x
+    q.b = y
+    q.c = z
+    p.a = mass.body * vx
+    p.b = mass.body * vy
+    p.c = mass.body * vz
+}
+
+// Run one way for `steps`, and look at the energy after every step. One line of the table.
+// Not only once a round: the energy of a symplectic step is most off near the sun, and the end of each round comes back to nearly the same
+// place for a long time, so looking once a round can miss the worst of the swing in the first 100 rounds and find it later
+def run(def energy, int problem, int way, double dt, int steps, int round) {
+    when problem == 0 { kepler_start() }
+    when problem == 1 { sun_start() }
+    first = energy(q, p)
+    count axis below 3 {
+        l0.axis = turning(axis)
+        m0.axis = pushing(axis)
+    }
+    early = as_double(0)                        // the most it is off in the first 100 rounds
+    worst = as_double(0)                        // in all of them
+    count s below steps {
+        step(energy, way, dt)
+        off = size_of((energy(q, p) - first) / first)
+        when off > worst { worst = off }
+        when s < 100 * round and off > early { early = off }
+    }
+    when way == 0 {
+        page.words("RK4")
+        page.whole(8, 18)
+    }
+    when way == 1 {
+        page.words("leapfrog")
+        page.whole(3, 18)
+    }
+    when way == 2 {
+        page.words("Yoshida")
+        page.whole(9, 18)
+    }
+    tiny(early, 32)
+    tiny(worst, 46)
+    tiny(size_of((energy(q, p) - first) / first), 60)
+    l = root(l0.0 * l0.0 + l0.1 * l0.1 + l0.2 * l0.2)
+    tiny(apart(turning(0), turning(1), turning(2), l0.0, l0.1, l0.2) / l, 74)
+    when problem == 1 {
+        m = root(m0.0 * m0.0 + m0.1 * m0.1 + m0.2 * m0.2)
+        tiny(apart(pushing(0), pushing(1), pushing(2), m0.0, m0.1, m0.2) / m, 88)
+    }
+    page.next()
+}
+
+// A number far from 1, as 3.1e-11: two digits and how many tens
+def tiny(double x, int column) {
+    size = size_of(x)
+    power = 0
+    choose {
+        when size == 0 { page.ends_at("0", column) }
+        otherwise {
+            repeat until size >= 1 {
+                size = size * 10.0
+                power = power - 1
+            }
+            repeat until size < 10 {
+                size = size / 10.0
+                power = power + 1
+            }
+            when size >= 9.95 {
+                size = size / 10.0
+                power = power + 1
+            }
+            page.precise(size, 1, column - 4)
+            page.words("e")
+            choose {
+                when power < 0 { page.words("-") }
+                otherwise { page.words("+") }
+            }
+            when power < 0 { power = 0 - power }
+            page.whole(power / 10, 0)
+            page.whole(rest(power, 10), 0)
+        }
+    }
+}
+
+def heading(text what, bool has_momentum) {
+    page.words(what)
+    page.next()
+    page.next()
+    page.words("                slopes of    energy off    energy off    energy off     q × p off")
+    when has_momentum { page.words("  momentum off") }
+    page.next()
+    page.words("                H a step    100 rounds    all rounds    at the end    at the end")
+    when has_momentum { page.words("    at the end") }
+    page.next()
+    page.line(88)
+    page.next()
+}
+
+def start() {
+    heading("One planet round a sun, eccentricity 0.5: 10,000 rounds of 100 steps", false)
+    dt = 6.28318530717959 / as_double(kepler_steps)
+    count way below 3 { run(kepler, 0, way, dt, orbits * kepler_steps, kepler_steps) }
+    page.next()
+    heading("The Sun, Jupiter, Saturn, Uranus and Neptune: 10,000 rounds of Jupiter (118,600 years) in steps of 100 days", true)
+    count way below 3 { run(planets, 1, way, as_double(0) + sun_dt, sun_steps, sun_round) }
+    page.next()
+    page.words("Leapfrog and Yoshida are off by as much after 10,000 rounds as after 100: their energy swings and comes back. RK4 leaks further every round.")
+    page.next()
+    page.words("q × p is the same in every direction (Noether): the two that push along the line between bodies keep it to the last digits, RK4 does not.")
+    page.next()
+    page.show()
+}

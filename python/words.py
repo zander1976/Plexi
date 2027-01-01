@@ -58,6 +58,8 @@ WORDS = {
     "into": ("spill 1 into ground.here", "Where it is added."),
     "take": ("take 0.5 as far { ... }", "In a story: every step for half a second, and `far` goes from 0 to 1. And `take last of waiting as it { }` takes the last one off a room."),
     "wait": ("wait 2", "In a story: seconds, or `wait until` something is true, or another story like `wait sing(7)`."),
+    "dt": ("each cars as it for 0.01 s { d place / dt = speed }", "A change in time: how fast it changes each second, in an each with a time. place' says the same. d2 place / dt2 is the change of that."),
+    "dt2": ("d2 place / dt2 = pull / mass", "The change in time of the change in time, as d2 x / dt2 on paper."),
     "after": ("load numbers from \"model\" after 8 otherwise { ... }", "Without the first 8 bytes, and then the numbers as they are in the file: as many as there are, or as fit."),
     "load": ("load source from \"levels/\", 3, \".txt\" otherwise { ... }", "A file into memory. If that goes wrong, memory has not changed, and `otherwise` runs."),
     "meanwhile": ("load pictures from \"train\" after next meanwhile { ... } otherwise { ... }", "The file comes into the other half of the memory while this happens. In here it is still as it was, and nothing may change it or save anything."),

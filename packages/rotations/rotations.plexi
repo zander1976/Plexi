@@ -1,0 +1,163 @@
+// Turning in three dimensions, with quaternions. PLAN 41.
+//
+// A quaternion is four numbers, w and x, y, z, that are 1 long. It says a turn by an angle around an axis: w = cos(angle / 2), and x, y, z the
+// axis times sin(angle / 2). Hamilton found them in 1843, on a walk along a canal in Dublin, and cut i² = j² = k² = ijk = -1 into a bridge.
+//
+//     use rotations
+//     q = rotations.from_axis(vec3(0, 0, 1), 1.5707964)     a quarter turn around z. Angles are in radians, as in maths.sin
+//     q.rotate(vec3(1, 0, 0))                               is vec3(0, 1, 0)
+//     q.times(p)                                            first p, then q: the rightmost happens first, as for a mat4 in packages/space
+//     q.mirrored()                                          the turn back (others say: the conjugate). For one that is 1 long it is the inverse
+//     q.to_matrix(), rotations.from_matrix(m)              to and from the mat4 of packages/space (its place is left out)
+//     q.slerp(p, 0.25)                                      a quarter of the way from q to p, at an even speed, the short way round
+//     q.stepped(rate, dt)                                   where a body is after dt, when it turns at `rate` (rad/s, seen from the body itself)
+//     rotations.from_euler(yaw, pitch, roll), q.to_euler()  three angles, see below
+//
+// Why not three angles? Keep them for people, not for sums:
+//
+//     yaw, pitch, roll (z, then the new y, then the newest x, as aircraft do). At a pitch of a quarter turn, straight up, the axis of the roll
+//     lies on the axis of the yaw. Then two of the three angles do the same thing, and one way to turn is gone: that is gimbal lock. Apollo 11's
+//     platform had three rings and a warning light for it. Near there the angles jump and a small turn needs huge changes in them. A quaternion
+//     has no such place: every turn is a point on a ball in four dimensions, and near each turn the ball is smooth.
+//
+// Both q and -q are the same turn, so a quaternion goes around twice for each turn. slerp and from_matrix take the one with w >= 0, or the short way.
+// Plain Plexi on floats, with maths.sin and the others, so the same bits on every core, the GPU and our own compiler.
+
+use maths
+
+layout quaternion {
+    float w                                 // cos(angle / 2)
+    float x                                 // the axis times sin(angle / 2)
+    float y
+    float z
+}
+
+def none() -> quaternion { return quaternion(1, 0, 0, 0) }
+
+// Hamilton's product: first b, then a
+def times(quaternion a, quaternion b) -> quaternion {
+    return quaternion(a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+                      a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+                      a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+                      a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w)
+}
+
+def mirrored(quaternion q) -> quaternion { return quaternion(q.w, -q.x, -q.y, -q.z) }
+def alike(quaternion a, quaternion b) -> float { return a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z }     // 1: the same turn, -1: the same too, 0: half a turn apart
+def size(quaternion q) -> float { return root(alike(q, q)) }
+def scaled(quaternion q, float k) -> quaternion { return quaternion(q.w * k, q.x * k, q.y * k, q.z * k) }
+
+// 1 long again. Each step loses a little in the last bits, and a quaternion that is not 1 long also makes things bigger
+def unit(quaternion q) -> quaternion {
+    n = size(q)
+    out = none()
+    when n > 0 { out = scaled(q, 1 / n) }
+    return out
+}
+
+// Around an axis, by an angle in radians. Seen from where the axis points to, it goes against the clock
+def from_axis(vec3 axis, float angle) -> quaternion {
+    n = root(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z)
+    out = none()
+    when n > 0 {
+        s = maths.sin(angle / 2) / n
+        out = quaternion(maths.cos(angle / 2), axis.x * s, axis.y * s, axis.z * s)
+    }
+    return out
+}
+
+// q v q*, without making the quaternions: v + 2w (u × v) + 2 u × (u × v), with u = x, y, z
+def rotate(quaternion q, vec3 v) -> vec3 {
+    t = vec3(2 * (q.y * v.z - q.z * v.y), 2 * (q.z * v.x - q.x * v.z), 2 * (q.x * v.y - q.y * v.x))
+    return vec3(v.x + q.w * t.x + q.y * t.z - q.z * t.y,
+                v.y + q.w * t.y + q.z * t.x - q.x * t.z,
+                v.z + q.w * t.z + q.x * t.y - q.y * t.x)
+}
+
+// The mat4 of packages/space: where its right side, top and back point
+def to_matrix(quaternion q) -> mat4 {
+    return mat4(vec3(1 - 2 * (q.y * q.y + q.z * q.z), 2 * (q.x * q.y + q.w * q.z), 2 * (q.x * q.z - q.w * q.y)),
+                vec3(2 * (q.x * q.y - q.w * q.z), 1 - 2 * (q.x * q.x + q.z * q.z), 2 * (q.y * q.z + q.w * q.x)),
+                vec3(2 * (q.x * q.z + q.w * q.y), 2 * (q.y * q.z - q.w * q.x), 1 - 2 * (q.x * q.x + q.y * q.y)), vec3(0, 0, 0))
+}
+
+// Back from a turned mat4 (Shepperd, 1978): start from the biggest of w, x, y, z, so that nothing small is divided by
+def from_matrix(mat4 m) -> quaternion {
+    xx = m.right.x
+    yy = m.up.y
+    zz = m.back.z
+    all = xx + yy + zz
+    out = none()
+    choose {
+        when all > 0 {
+            s = 2 * root(all + 1)
+            out = quaternion(s / 4, (m.up.z - m.back.y) / s, (m.back.x - m.right.z) / s, (m.right.y - m.up.x) / s)
+        }
+        when xx >= yy and xx >= zz {
+            s = 2 * root(1 + xx - yy - zz)
+            out = quaternion((m.up.z - m.back.y) / s, s / 4, (m.up.x + m.right.y) / s, (m.back.x + m.right.z) / s)
+        }
+        when yy >= zz {
+            s = 2 * root(1 + yy - xx - zz)
+            out = quaternion((m.back.x - m.right.z) / s, (m.up.x + m.right.y) / s, s / 4, (m.back.y + m.up.z) / s)
+        }
+        otherwise {
+            s = 2 * root(1 + zz - xx - yy)
+            out = quaternion((m.right.y - m.up.x) / s, (m.back.x + m.right.z) / s, (m.back.y + m.up.z) / s, s / 4)
+        }
+    }
+    when out.w < 0 { out = scaled(out, -1) }
+    return unit(out)
+}
+
+// From a to b at an even speed, along the great circle on the ball (Shoemake, 1985). t = 0 is a, 1 is b
+def slerp(quaternion a, quaternion b, float t) -> quaternion {
+    c = alike(a, b)
+    to = b
+    when c < 0 {                            // -b is the same turn, and closer: the short way round
+        to = scaled(b, -1)
+        c = -c
+    }
+    out = unit(quaternion(a.w + t * (to.w - a.w), a.x + t * (to.x - a.x), a.y + t * (to.y - a.y), a.z + t * (to.z - a.z)))
+    when c < 0.9995 {                       // else they are so close that a straight line is as good, and the angle would be lost digits
+        half = maths.acos(c)
+        s = maths.sin(half)
+        ka = maths.sin((1 - t) * half) / s
+        kb = maths.sin(t * half) / s
+        out = quaternion(ka * a.w + kb * to.w, ka * a.x + kb * to.x, ka * a.y + kb * to.y, ka * a.z + kb * to.z)
+    }
+    return out
+}
+
+// d q / dt = q (0, rate) / 2, with the rate seen from the body. For a rate that stays the same over dt that is exactly a turn of |rate| dt
+// around the rate: so the step is that turn, on the right because the rate is the body's own. Then 1 long again
+def stepped(quaternion q, vec3 rate, float dt) -> quaternion {
+    return unit(times(q, from_axis(rate, root(rate.x * rate.x + rate.y * rate.y + rate.z * rate.z) * dt)))
+}
+
+// Yaw around z, then pitch around the new y, then roll around the newest x. In radians
+def from_euler(float yaw, float pitch, float roll) -> quaternion {
+    cy = maths.cos(yaw / 2)
+    sy = maths.sin(yaw / 2)
+    cp = maths.cos(pitch / 2)
+    sp = maths.sin(pitch / 2)
+    cr = maths.cos(roll / 2)
+    sr = maths.sin(roll / 2)
+    return quaternion(cr * cp * cy + sr * sp * sy, sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy)
+}
+
+// vec3(yaw, pitch, roll) again. Near a pitch of ±pi/2 this is gimbal lock: only yaw - roll (or yaw + roll) is known, and the two alone are
+// anything. Here roll takes all of it then. Ask rotations.lock_near(q) first
+def to_euler(quaternion q) -> vec3 {
+    s = 2 * (q.w * q.y - q.z * q.x)
+    when s > 1 { s = 1 }
+    when s < -1 { s = -1 }
+    return vec3(maths.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)), maths.asin(s),
+                maths.atan2(2 * (q.w * q.x + q.y * q.z), 1 - 2 * (q.x * q.x + q.y * q.y)))
+}
+
+// How close to gimbal lock: cos(pitch), 1 when level, 0 straight up or down. Below 0.001 the angles have lost about half their digits
+def lock_near(quaternion q) -> float {
+    s = 2 * (q.w * q.y - q.z * q.x)
+    return root(maths.float_abs(1 - s * s))
+}

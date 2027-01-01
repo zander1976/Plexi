@@ -1,0 +1,131 @@
+// A spinning body in space, with nothing that pushes it: three rackets, each spun around one of its own axes. PLAN 41.
+//
+//     ./plexi run examples/attitude
+//
+// Around the longest axis (the handle) and around the one it turns hardest about (square to the face) a spin stays a spin. Around the one in the
+// middle (across the face) it does not: after a moment the racket flips over, half a turn, and back again, on and on. That is the tennis racket
+// theorem, or the Dzhanibekov effect: a cosmonaut saw a wing nut do it on Salyut 7 in 1985.
+//
+// How fast the spin changes, seen from the body, is Euler's equations (1765), with I the three moments of inertia:
+//
+//     I1 d w1 / dt = (I2 - I3) w2 w3,  and the same turned around for w2 and w3
+//
+// That is stepped by Runge-Kutta in an `each`. Where the body points is a quaternion, stepped by the turn of that spin over dt (rotations.stepped).
+// Nothing pushes, so two things may not change: the energy, I1 w1² + I2 w2² + I3 w3² over 2, and the angular momentum, I w turned into the world.
+// Both are printed at the start and the end: that is the check that the sums are right.
+
+use rotations
+use page
+use maths
+
+constant step = 0.001                       // s
+constant steps = 20000                      // 20 s
+constant every = 1000                       // a line each second
+constant inertia = vec3(1, 2, 3)            // kg m²: the handle, across the face, square to the face
+
+layout racket {
+    vec3 rate                               // rad/s, seen from the racket
+    vec3 rate_before                        // at the start of this step
+    quaternion turn                         // how it stands in the world
+    vec3 momentum_at_start                  // I w in the world
+    float energy_at_start
+    float side_was                          // the middle axis along the momentum: +1 or -1, after the last flip
+    int flips
+    float first_flip                        // s
+}
+
+memory {
+    rackets = 3 racket
+}
+
+def energy(vec3 w) -> float { return (inertia.x * w.x * w.x + inertia.y * w.y * w.y + inertia.z * w.z * w.z) / 2 }
+def momentum(racket r) -> vec3 { return r.turn.rotate(vec3(inertia.x * r.rate.x, inertia.y * r.rate.y, inertia.z * r.rate.z)) }
+def size_of(vec3 v) -> float { return root(v.x * v.x + v.y * v.y + v.z * v.z) }
+
+// How much the middle axis points along the momentum: 1 or -1 while it spins around it, and it changes sign when the racket flips
+def middle_along(racket r) -> float {
+    l = momentum(r)
+    a = r.turn.rotate(vec3(0, 1, 0))
+    return (a.x * l.x + a.y * l.y + a.z * l.z) / size_of(l)
+}
+
+def begin() {
+    each rackets as it at k {
+        rate = vec3(0.01, 0.01, 0.01)    // a little wobble, as a hand gives it
+        when k == 0 { rate.x = 10 }
+        when k == 1 { rate.y = 10 }
+        when k == 2 { rate.z = 10 }
+        turn = rotations.none()
+        momentum_at_start = momentum(it)
+        energy_at_start = energy(it.rate)
+        side_was = 1
+    }
+}
+
+def go_on(int tick) {
+    each rackets as it { rate_before = it.rate }
+    each rackets as it for step {
+        w = it.rate
+        d rate / dt = vec3((inertia.y - inertia.z) * w.y * w.z / inertia.x,
+                           (inertia.z - inertia.x) * w.z * w.x / inertia.y,
+                           (inertia.x - inertia.y) * w.x * w.y / inertia.z)
+    }
+    each rackets as it {
+        turn = it.turn.stepped((it.rate_before + it.rate) / 2, step)       // the spin in the middle of the step
+        side = middle_along(it)
+        when side * it.side_was < -0.25 {                                      // well past the middle, so a wobble near 0 is not counted
+            when it.flips == 0 { first_flip = as_float(tick + 1) * step }
+            flips = it.flips + 1
+            side_was = -it.side_was
+        }
+    }
+}
+
+def line(racket r, float t) {
+    page.number(t, 0, 5)
+    page.number(r.rate.x, 3, 16)
+    page.number(r.rate.y, 3, 26)
+    page.number(r.rate.z, 3, 36)
+    page.number(middle_along(r), 3, 48)
+    page.number(energy(r.rate), 4, 60)
+    page.number(size_of(momentum(r)), 4, 72)
+    page.next()
+}
+
+def start() {
+    begin()
+    page.words("The middle racket, spun across its face: it flips, and the energy and the momentum stay")
+    page.next()
+    page.words("    t (s)        w1        w2        w3   middle axis      energy    momentum")
+    page.next()
+    line(rackets.1, 0)
+    count tick below steps {
+        go_on(tick)
+        when rest(tick + 1, every) == 0 { line(rackets.1, as_float(tick + 1) * step) }
+    }
+    page.next()
+    page.words("spun around        flips   first (s)   energy at start     at end   momentum moved by")
+    page.next()
+    count k below 3 {
+        r = rackets.k
+        when k == 0 { page.words("the handle") }
+        when k == 1 { page.words("across the face") }
+        when k == 2 { page.words("square to the face") }
+        page.whole(r.flips, 24)
+        page.number(r.first_flip, 2, 36)
+        page.number(r.energy_at_start, 5, 54)
+        page.number(energy(r.rate), 5, 65)
+        page.number(size_of(momentum(r) - r.momentum_at_start), 6, 85)
+        page.next()
+    }
+    page.next()
+    page.words("Gimbal lock: yaw 0.5, pitch a quarter turn up, roll 0.2, against yaw 0.7 and roll 0.4, alike")
+    a = rotations.from_euler(0.5, 1.5707964, 0.2)
+    b = rotations.from_euler(0.7, 1.5707964, 0.4)
+    page.number(maths.float_abs(a.alike(b)), 6, 102)
+    page.next()
+    page.words("two different sets of three angles, one turn: only yaw - roll is left. How far from the lock")
+    page.number(a.lock_near(), 4, 102)
+    page.next()
+    page.show()
+}

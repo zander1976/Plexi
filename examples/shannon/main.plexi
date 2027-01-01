@@ -1,0 +1,425 @@
+// How much does a text really say, and how do you send it over a line that makes mistakes? Shannon, "A Mathematical Theory of Communication" (1948).
+//
+//     ./plexi run examples/shannon
+//
+// 1. The text is this language's own book, docs/REFERENCE.md. A letter here is a byte. All cores count them at once: each byte spills 1 into its own box.
+// 2. Entropy: H = - sum of p log2 p over the letters. That is the fewest bits a letter needs on average, if each letter is sent alone. Nobody can do better.
+// 3. Huffman's code (1952): join the two rarest into one, again and again, until one is left. A letter that is often there gets a short code.
+//    The tree is a table: a node is a row, and its children are the numbers of two other rows. Nothing points anywhere, and walking up is `up`.
+//    Encode the whole book into bits, decode it again, and check that every letter came back.
+// 4. A line that turns each bit around with chance p (a binary symmetric channel). Send the coded book four bits at a time, once as it is, and once with
+//    Hamming's (7,4) code: 3 more bits that say which one bit went wrong. Each block of four is a row of an `each`, so all cores send at once,
+//    each row with its own luck.
+// 5. What the line can carry at best: capacity C = 1 - H(p) bits for each bit sent. Hamming sends 4 bits of text in 7, a rate of 0.571.
+//    Where C is less than that, no code at that rate can be free of mistakes, and Hamming can't either.
+
+use chance
+use maths
+use sorting
+use page
+
+constant seed = 1948                        // the year of the paper
+constant shown = 12                         // the most common letters in the table
+constant rounds = 4                         // chances of a wrong bit
+
+// One node of Huffman's tree. Rows 0 to 255 are the letters themselves, the rows after them are joined ones
+layout node {
+    int weight                              // how many letters of the book are below it
+    int left                                // the row on the 0 side, -1 for a letter
+    int right                               // the row on the 1 side
+    int up                                  // the row it was joined into, -1 for the root
+    bool is_taken                           // joined already, or a letter that is never there
+}
+
+// One block of four bits on its way through the line
+layout trip {
+    int plain_wrong                         // bits wrong, sent as they are
+    int coded_wrong                         // bits wrong after Hamming has mended what it could
+}
+
+memory {
+    book     = room for 1000000 byte        // the text
+    seen     = 256 int                      // how often each letter is in it
+    tree     = room for 511 node
+    codes    = 256 int                      // the code of each letter: bit k is the k-th step from the root, 1 is right
+    sizes    = 256 int                      // and how many bits it has
+    packed   = room for 250000 int          // the book in Huffman's code, 32 bits in an int, the first bit lowest
+    back     = room for 1000000 byte        // the book again, decoded
+    trips    = room for 2000000 trip
+    weights  = room for 256 float           // for sorting
+    order    = room for 256 int
+    shown_as = room for 40 byte             // a code or a letter as text
+    chances  = 4 float
+    root     = int
+    bits_sent = int                         // how many bits the coded book has
+    flip     = float                        // the chance of a wrong bit, now
+}
+
+// ---------------------------------------------------------------- entropy
+
+def share_of(int c) -> double = as_double(seen.c) / as_double(count(book))
+
+// H = - sum p log2 p, in bits a letter
+def entropy() -> double {
+    h = as_double(0)
+    count c below 256 {
+        when seen.c > 0 {
+            p = share_of(c)
+            h = h - p * maths.log2(p)
+        }
+    }
+    return h
+}
+
+// The entropy of one coin that falls 1 with chance p: H(p) = - p log2 p - (1 - p) log2 (1 - p)
+def coin_entropy(double p) -> double {
+    h = as_double(0)
+    when p > 0 and p < 1 { h = as_double(0) - p * maths.log2(p) - (1.0 - p) * maths.log2(1.0 - p) }
+    return h
+}
+
+// ---------------------------------------------------------------- Huffman
+
+// The row with the smallest weight that is not joined yet, and is not `but`. With two the same, the first. -1: there is none
+def rarest(int but) -> int {
+    best = -1
+    in order tree as n at i where not is_taken {
+        when i != but {
+            when best == -1 { best = i }
+            when best != -1 and n.weight < tree.best.weight { best = i }
+        }
+    }
+    return best
+}
+
+def grow_tree() {
+    clear tree
+    count c below 256 { add node(seen.c, -1, -1, -1, seen.c == 0) to tree }
+    is_done = false
+    repeat until is_done {
+        a = rarest(-1)
+        b = rarest(a)
+        choose {
+            when b == -1 {
+                root = a
+                is_done = true
+            }
+            otherwise {
+                joined = count(tree)
+                add node(tree.a.weight + tree.b.weight, a, b, -1, false) to tree
+                tree.a.up = joined
+                tree.a.is_taken = true
+                tree.b.up = joined
+                tree.b.is_taken = true
+            }
+        }
+    }
+}
+
+// How far a row is from the root
+def depth_of(int c) -> int {
+    at = c
+    d = 0
+    repeat until tree.at.up == -1 {
+        at = tree.at.up
+        d = d + 1
+    }
+    return d
+}
+
+// A letter's code is the way from the root down to it. Walk up from the letter, and write each step in its place
+def make_codes() {
+    count c below 256 {
+        codes.c = 0
+        sizes.c = 0
+        when seen.c > 0 {
+            steps = depth_of(c)
+            when steps > 31 { stop "a code longer than 31 bits does not fit in an int" }
+            sizes.c = steps
+            at = c
+            k = steps
+            repeat until tree.at.up == -1 {
+                above = tree.at.up
+                k = k - 1
+                when tree.above.right == at { codes.c = codes.c with shifted(1, k) }
+                at = above
+            }
+        }
+    }
+}
+
+def bit_at(int word, int k) -> int = both_bits(shifted(word, 0 - k), 1)
+
+def encode() {
+    clear packed
+    bits_sent = 0
+    in order book as letter {
+        c = as_int(letter)
+        count k below sizes.c {
+            word = bits_sent / 32
+            when word == count(packed) { add 0 to packed }
+            when bit_at(codes.c, k) == 1 { packed.word = packed.word with shifted(1, rest(bits_sent, 32)) }
+            bits_sent = bits_sent + 1
+        }
+    }
+}
+
+// Down from the root, left for 0 and right for 1. At a letter, write it, and begin at the root again
+def decode() {
+    clear back
+    at = root
+    count t below bits_sent {
+        choose {
+            when bit_at(packed.(t / 32), rest(t, 32)) == 1 { at = tree.at.right }
+            otherwise { at = tree.at.left }
+        }
+        when at < 256 {
+            add as_byte(at) to back
+            at = root
+        }
+    }
+}
+
+def is_same_again() -> bool {
+    same = count(back) == count(book)
+    when same { in order book as letter at i { when back.i != letter { same = false } } }
+    return same
+}
+
+// ---------------------------------------------------------------- the noisy line
+
+// Each of the first n bits is turned around when its luck is below p
+def through_line(int word, int n, int who, int from, float p) -> int {
+    out = word
+    count k below n { when luck(who, from + k) < p { out = different_bits(out, shifted(1, k)) } }
+    return out
+}
+
+def ones(int x) -> int {
+    n = 0
+    count k below 7 { n = n + bit_at(x, k) }
+    return n
+}
+
+// Hamming (7,4). Places 1 to 7 are bits 0 to 6: p1 p2 d1 p4 d2 d3 d4. Each p makes the ones of the places it looks after even:
+// p1 the places with 1 in their number (1 3 5 7), p2 with 2 (2 3 6 7), p4 with 4 (4 5 6 7)
+def hamming(int d) -> int {
+    d1 = bit_at(d, 0)
+    d2 = bit_at(d, 1)
+    d3 = bit_at(d, 2)
+    d4 = bit_at(d, 3)
+    p1 = rest(d1 + d2 + d4, 2)
+    p2 = rest(d1 + d3 + d4, 2)
+    p4 = rest(d2 + d3 + d4, 2)
+    return p1 + 2 * p2 + 4 * d1 + 8 * p4 + 16 * d2 + 32 * d3 + 64 * d4
+}
+
+// The checks that fail, read as a number, are the place that went wrong. 0: none did. Turn it back, and take the four bits of the text
+def mended(int r) -> int {
+    s1 = rest(bit_at(r, 0) + bit_at(r, 2) + bit_at(r, 4) + bit_at(r, 6), 2)
+    s2 = rest(bit_at(r, 1) + bit_at(r, 2) + bit_at(r, 5) + bit_at(r, 6), 2)
+    s4 = rest(bit_at(r, 3) + bit_at(r, 4) + bit_at(r, 5) + bit_at(r, 6), 2)
+    place = s1 + 2 * s2 + 4 * s4
+    fixed = r
+    when place > 0 { fixed = different_bits(r, shifted(1, place - 1)) }
+    return bit_at(fixed, 2) + 2 * bit_at(fixed, 4) + 4 * bit_at(fixed, 5) + 8 * bit_at(fixed, 6)
+}
+
+// The four bits of block i of the coded book
+def block(int i) -> int = both_bits(shifted(packed.(i / 8), 0 - 4 * rest(i, 8)), 15)
+
+def send(int round) {
+    clear trips
+    blocks = (bits_sent + 3) / 4
+    count i below blocks { add trip(0, 0) to trips }
+    each trips as t at i {
+        who = chance.stream(seed + round, i)
+        d = block(i)
+        plain_wrong = ones(different_bits(through_line(d, 4, who, 0, flip), d))
+        coded_wrong = ones(different_bits(mended(through_line(hamming(d), 7, who, 4, flip)), d))
+    }
+}
+
+// ---------------------------------------------------------------- the page
+
+def letter_name(int c) {
+    clear shown_as
+    choose {
+        when c == 32 { add "space" to shown_as }
+        when c == 10 { add "new line" to shown_as }
+        when c < 32 or c > 126 { add "byte ${c}" to shown_as }
+        otherwise { add as_byte(c) to shown_as }
+    }
+    page.piece(shown_as, 0, count(shown_as))
+}
+
+def code_name(int c) {
+    clear shown_as
+    count k below sizes.c {
+        choose {
+            when bit_at(codes.c, k) == 1 { add "1" to shown_as }
+            otherwise { add "0" to shown_as }
+        }
+    }
+    page.to(62)
+    page.piece(shown_as, 0, count(shown_as))
+}
+
+def start() {
+    load book from "../../docs/REFERENCE.md" otherwise { stop "docs/REFERENCE.md cannot be read: run this in examples/shannon" }
+    n = count(book)
+
+    // 1. Count, all at once
+    each book as letter {
+        c = as_int(letter)
+        spill 1 into seen.c
+    }
+    used = 0
+    count c below 256 { when seen.c > 0 { used = used + 1 } }
+    h = entropy()
+
+    // 3. Huffman
+    grow_tree()
+    make_codes()
+    encode()
+    decode()
+    is_back = is_same_again()
+    per_letter = as_double(bits_sent) / as_double(n)
+
+    page.words("Shannon: how much does a text say?")
+    page.next()
+    page.line(76)
+    page.words("the text: docs/REFERENCE.md")
+    page.next()
+    page.words("letters (bytes)")
+    page.whole(n, 60)
+    page.next()
+    page.words("different letters in it")
+    page.whole(used, 60)
+    page.next()
+    page.next()
+    page.words("bits a letter")
+    page.next()
+    page.words("  as it is stored, a byte each")
+    page.precise(as_double(8), 3, 60)
+    page.next()
+    page.words("  codes all as long, for ")
+    page.whole(used, 28)
+    page.words(" letters: log2 of that")
+    page.precise(maths.log2(as_double(used)), 3, 60)
+    page.next()
+    page.words("  entropy H, the fewest there can be")
+    page.precise(h, 3, 60)
+    page.next()
+    page.words("  Huffman's code")
+    page.precise(per_letter, 3, 60)
+    page.next()
+    page.words("  Huffman above H, Shannon says less than 1")
+    page.precise(per_letter - h, 3, 60)
+    page.next()
+    page.words("  the book in Huffman's code, bytes")
+    page.whole((bits_sent + 7) / 8, 60)
+    page.next()
+    page.words("decoded again, every letter the same")
+    choose {
+        when is_back { page.ends_at("yes", 60) }
+        otherwise { page.ends_at("NO", 60) }
+    }
+    page.next()
+    page.next()
+
+    // 2. The most common letters
+    count c below 256 { add as_float(seen.c) to weights }
+    sorting.down(weights, into order)
+    page.words("letter")
+    page.ends_at("times", 24)
+    page.ends_at("share", 34)
+    page.ends_at("-log2 p", 44)
+    page.ends_at("code bits", 56)
+    page.to(62)
+    page.words("code")
+    page.next()
+    page.line(76)
+    count k below shown {
+        c = order.k
+        letter_name(c)
+        page.whole(seen.c, 24)
+        page.precise(share_of(c), 4, 34)
+        page.precise(as_double(0) - maths.log2(share_of(c)), 2, 44)
+        page.whole(sizes.c, 56)
+        code_name(c)
+        page.next()
+    }
+    rarest_one = order.(used - 1)
+    page.words("... and the rarest:")
+    page.next()
+    letter_name(rarest_one)
+    page.whole(seen.rarest_one, 24)
+    page.precise(share_of(rarest_one), 6, 34)
+    page.precise(as_double(0) - maths.log2(share_of(rarest_one)), 2, 44)
+    page.whole(sizes.rarest_one, 56)
+    code_name(rarest_one)
+    page.next()
+    page.words("A code is about as long as -log2 p: the surprise of that letter.")
+    page.next()
+    page.next()
+
+    // 4 and 5. The noisy line
+    chances.0 = 0.001
+    chances.1 = 0.01
+    chances.2 = 0.05
+    chances.3 = 0.2
+    blocks = (bits_sent + 3) / 4
+    page.words("A line that turns a bit around with chance p. The coded book, ")
+    page.whole(blocks, 0)
+    page.words(" blocks of 4 bits.")
+    page.next()
+    page.words("Hamming (7,4) sends 7 bits for 4: a rate of 4/7 = 0.571.")
+    page.next()
+    page.next()
+    page.words("p")
+    page.ends_at("capacity", 20)
+    page.ends_at("bits wrong", 34)
+    page.ends_at("with Hamming", 48)
+    page.ends_at("blocks wrong", 62)
+    page.ends_at("4/7 fits?", 74)
+    page.next()
+    page.ends_at("1 - H(p)", 20)
+    page.ends_at("as it is", 34)
+    page.ends_at("(7,4)", 48)
+    page.ends_at("with Hamming", 62)
+    page.next()
+    page.line(76)
+    count round below rounds {
+        flip = chances.round
+        send(round)
+        plain = 0
+        coded = 0
+        spoilt = 0
+        in order trips as t {
+            plain = plain + t.plain_wrong
+            coded = coded + t.coded_wrong
+            when t.coded_wrong > 0 { spoilt = spoilt + 1 }
+        }
+        sent = as_double(4 * blocks)
+        capacity = 1.0 - coin_entropy(as_double(flip))
+        page.precise(as_double(flip), 3, 5)
+        page.precise(capacity, 4, 20)
+        page.precise(as_double(plain) / sent, 6, 34)
+        page.precise(as_double(coded) / sent, 6, 48)
+        page.whole(spoilt, 62)
+        choose {
+            when capacity > as_double(4) / 7.0 { page.ends_at("yes", 74) }
+            otherwise { page.ends_at("no", 74) }
+        }
+        page.next()
+    }
+    page.next()
+    page.words("Hamming mends one wrong bit in 7. Two in the same block, and it makes it worse.")
+    page.next()
+    page.words("Where the capacity is below 0.571, no code of rate 4/7 can get it all through.")
+    page.next()
+    page.words("Where it is above, Shannon says one can, with long enough blocks: Hamming's are short.")
+    page.next()
+    page.show()
+}

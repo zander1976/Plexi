@@ -1,0 +1,63 @@
+// What they learn from: the 70,000 digits of examples/five, if they are there (sh examples/five/get.sh). If not, made ones: ten shapes of
+// ink, always the same, each drawn again with noise. Both ways, the same luck every time, so every run says the same.
+
+use data
+
+constant side  = 28
+constant dots  = 784                        // 28 by 28. 0 is paper and 1 is ink
+constant kinds = 10
+
+memory {
+    learn_dots  = room for 47040000 byte
+    learn_names = room for 60000 byte
+    test_dots   = room for 7840000 byte
+    test_names  = room for 10000 byte
+    is_real     = bool
+}
+
+def open(bool made) {
+    is_real = not made
+    when is_real {
+        load learn_dots from "../five/mnist/train-images-idx3" after 16 otherwise { is_real = false }
+        load learn_names from "../five/mnist/train-labels-idx1" after 8 otherwise { is_real = false }
+        load test_dots from "../five/mnist/t10k-images-idx3" after 16 otherwise { is_real = false }
+        load test_names from "../five/mnist/t10k-labels-idx1" after 8 otherwise { is_real = false }
+    }
+    when is_real and (count(learn_dots) != 60000 * dots or count(test_dots) != 10000 * dots) { stop "these are not the digits" }
+}
+
+def pictures(bool is_test) -> int {
+    out = 60000
+    when is_test { out = 10000 }
+    return out
+}
+
+// The name of picture p: which digit it is
+def name(int p, bool is_test) -> int {
+    out = rest(as_int(luck(p, 71 + as_int(is_test))  * 10), kinds)
+    when is_real and is_test { out = as_int(test_names.p) }
+    when is_real and not is_test { out = as_int(learn_names.p) }
+    return out
+}
+
+// Dot j of picture p, from 0 to 1
+def dot(int p, int j, bool is_test) -> float {
+    out = 0.0
+    choose {
+        when is_real and is_test { out = data.unit(test_dots.(p * dots + j)) }
+        when is_real { out = data.unit(learn_dots.(p * dots + j)) }
+        otherwise { out = made_dot(p, j, is_test) }
+    }
+    return out
+}
+
+// A made digit: the shape of its kind, in the middle 20 by 20, as strong as luck says, and one dot in six is turned around
+def made_dot(int p, int j, bool is_test) -> float {
+    y = j / side
+    x = rest(j, side)
+    seed = p * 2 + as_int(is_test)
+    out = 0.0
+    when y >= 4 and y < 24 and x >= 4 and x < 24 and luck(name(p, is_test) * dots + j, 73) < 0.3 { out = 0.5 + 0.5 * luck(seed * dots + j, 74) }
+    when luck(seed * dots + j, 75) < 0.17 { out = 1 - out }
+    return out
+}

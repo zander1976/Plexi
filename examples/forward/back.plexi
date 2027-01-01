@@ -1,0 +1,153 @@
+// The same size, learned the usual way: 784 dots, 256 cells, 256 cells, and 10 answers, one mistake at the end (cross entropy), and the
+// compiler sends its blame back through all three layers: d mistake / d w1 goes through w3 and w2 first. The pictures are made as long as 1
+// too, but nothing is written into them.
+
+use data
+use maths
+
+constant wide  = 256
+constant batch = 100
+
+// cell and weight are the layouts of goodness.plexi: layouts are for the whole program
+
+memory {
+    seen    = batch by 784 float
+    one     = batch by wide cell
+    two     = batch by wide cell
+    three   = batch by 10 cell
+    losses  = batch float
+    length  = batch float
+    w1      = 200704 weight, packed by field      // wide * 784, flat as in goodness
+    b1      = wide weight, packed by field
+    w2      = 65536 weight, packed by field
+    b2      = wide weight, packed by field
+    w3      = 2560 weight, packed by field        // 10 * wide
+    b3      = 10 weight, packed by field
+    mistake = float
+    name    = batch int
+    picture = batch int
+    said_right = int
+}
+
+def begin() {                               // the same first weights as goodness.begin() for w1 and w2
+    each w1 as me at i {
+        is = (luck(i, 21) - 0.5) * 2 / root(784.0)
+        went = 0
+        size = 0
+    }
+    each w2 as me at i {
+        is = (luck(i, 22) - 0.5) * 2 / root(256.0)
+        went = 0
+        size = 0
+    }
+    each w3 as me at i {
+        is = (luck(i, 23) - 0.5) * 2 / root(256.0)
+        went = 0
+        size = 0
+    }
+    each b1 as me {
+        is = 0
+        went = 0
+        size = 0
+    }
+    each b2 as me {
+        is = 0
+        went = 0
+        size = 0
+    }
+    each b3 as me {
+        is = 0
+        went = 0
+        size = 0
+    }
+}
+
+def fill(bool is_test) {
+    each name as x at r { x = digits.name(picture.r, is_test) }
+    each seen as x at r, j { x = digits.dot(picture.r, j, is_test) }
+    each length as l at r {
+        total = 0.0
+        count j below digits.dots { total = total + seen.r.j * seen.r.j }
+        l = root(total / as_float(digits.dots) + 0.000001)
+    }
+    each seen as x at r, j { x = x / length.r }
+}
+
+def pick(data_part p, int step) {
+    each picture as x at r { x = data.batch_row(p, step, batch, r) }
+    fill(false)
+}
+
+def answer() {
+    each one as me at r, c {
+        total = b1.c.is
+        count j below 784 { total = total + seen.r.j * w1.(c * 784 + j).is }
+        when total < 0 { total = 0 }
+        out = total
+    }
+    each two as me at r, c {
+        total = b2.c.is
+        count j below wide { total = total + one.r.j.out * w2.(c * wide + j).is }
+        when total < 0 { total = 0 }
+        out = total
+    }
+    each three as me at r, c {
+        total = b3.c.is
+        count j below wide { total = total + two.r.j.out * w3.(c * wide + j).is }
+        out = total
+    }
+}
+
+// Cross entropy: log of the sum of e to each answer, less the right answer. The first answer is taken off each, so e^x stays small
+def measure() {
+    each losses as me at r {
+        top = three.r.0.out
+        total = 0.0
+        count c below 10 { total = total + maths.exp(three.r.c.out - top) }
+        me = maths.log(total) + top - three.r.(name.r).out
+    }
+    total = 0.0
+    in order losses as it { total = total + it }
+    mistake = total / as_float(batch)
+}
+
+def think() {
+    answer()
+    measure()
+}
+
+def better(weight w, float how_much) -> weight {
+    w.went = w.went * 0.9 + w.matters * 0.1
+    w.size = w.size * 0.999 + w.matters * w.matters * 0.001
+    w.is = w.is - how_much * w.went / (root(w.size) + 0.00000001)
+    return w
+}
+
+def learn(float speed) {
+    w1.matters = d mistake / d w1.is after think()
+    b1.matters = d mistake / d b1.is after think()
+    w2.matters = d mistake / d w2.is after think()
+    b2.matters = d mistake / d b2.is after think()
+    w3.matters = d mistake / d w3.is after think()
+    b3.matters = d mistake / d b3.is after think()
+    w1 = better(w1, speed)
+    b1 = better(b1, speed)
+    w2 = better(w2, speed)
+    b2 = better(b2, speed)
+    w3 = better(w3, speed)
+    b3 = better(b3, speed)
+}
+
+// A hundred pictures from `first`: how many does it name right? In said_right
+def ask(data_part part, int first) {
+    each picture as x at r { x = data.in_order(part, rest(first + r, part.many)) }
+    fill(true)
+    answer()
+    right = 0
+    count r below batch {
+        best = 0
+        count c below 10 { when three.r.c.out > three.r.best.out { best = c } }
+        when first + r < part.many and best == name.r { right = right + 1 }
+    }
+    said_right = right
+}

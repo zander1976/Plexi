@@ -1,0 +1,125 @@
+// Hinton's forward-forward (2022) against backprop, on the same size of net: 784 dots, 256 cells, 256 cells.
+//
+//     ./plexi run examples/forward              60,000 digits, 5 rounds, and then the 10,000 that nobody looked at
+//     ./plexi run examples/forward quick        10,000 digits, 1 round, asked 1,000
+//     ./plexi run examples/forward made         made digits (digits.plexi), when there are no real ones. Also with quick
+//
+//   digits     what they learn from
+//   goodness   forward-forward: each layer learns alone, by its own mistake. Why that is enough is written there
+//   back       backprop: one mistake at the end, and the blame goes back through all layers
+//
+// Both see the same pictures in the same order, with the same first weights and the same way of stepping (as Adam does).
+
+use data
+use page
+
+memory {
+    given = room for 1000 byte
+    quick = bool
+    made  = bool
+}
+
+// Is there a word that begins with this letter?
+def has_word(int letter) -> bool {
+    out = false
+    count i below count(given) {
+        when (i == 0 or as_int(given.(i - 1)) == 10) and as_int(given.i) == letter { out = true }
+    }
+    return out
+}
+
+def start() {
+    load given from arguments otherwise { stop "too many words" }
+    quick = has_word(113)                   // q
+    made = has_word(109)                    // m
+    digits.open(made)
+    choose {
+        when digits.is_real { page.words("the digits of examples/five") }
+        otherwise { page.words("made digits: there are no real ones here (sh examples/five/get.sh), or it was asked for") }
+    }
+    page.next()
+    learned = 60000
+    asked = 10000
+    rounds = 5
+    when quick {
+        learned = 10000
+        asked = 1000
+        rounds = 1
+    }
+    learn = data.share(digits.pictures(false), 0, learned, 7)
+    test = data.share(digits.pictures(true), 0, asked, 3)
+    steps = data.steps(learn, goodness.batch, 1)
+    all_steps = steps * rounds
+
+    goodness.begin()
+    back.begin()
+    page.words("round")
+    page.ends_at("forward-forward loss 1", 30)
+    page.ends_at("loss 2", 40)
+    page.ends_at("s", 48)
+    page.ends_at("backprop loss", 66)
+    page.ends_at("s", 74)
+    page.next()
+    took_ff = 0
+    took_bp = 0
+    count round below rounds {
+        loss1 = 0.0
+        loss2 = 0.0
+        loss = 0.0
+        ff = 0
+        bp = 0
+        count s below steps {
+            step = round * steps + s
+            left = 1 - as_float(step) / as_float(all_steps)      // first big steps, then careful ones
+            begin = page.milliseconds()
+            goodness.pick(learn, step)
+            goodness.learn(0.003 * left)
+            ff = ff + page.milliseconds() - begin
+            loss1 = loss1 + goodness.mistake1
+            loss2 = loss2 + goodness.mistake2
+            begin = page.milliseconds()
+            back.pick(learn, step)
+            back.learn(0.001 * left)
+            bp = bp + page.milliseconds() - begin
+            loss = loss + back.mistake
+        }
+        took_ff = took_ff + ff
+        took_bp = took_bp + bp
+        page.whole(round + 1, 5)
+        page.number(loss1 / as_float(steps), 4, 30)
+        page.number(loss2 / as_float(steps), 4, 40)
+        page.number(as_float(ff) / 1000, 1, 48)
+        page.number(loss / as_float(steps), 4, 66)
+        page.number(as_float(bp) / 1000, 1, 74)
+        page.next()
+    }
+
+    right_ff = 0
+    count b below (asked + 19) / 20 {
+        goodness.ask(test, b * 20)
+        right_ff = right_ff + goodness.said_right
+    }
+    right_bp = 0
+    count b below (asked + 99) / 100 {
+        back.ask(test, b * 100)
+        right_bp = right_bp + back.said_right
+    }
+    page.next()
+    page.words("right of ")
+    page.whole(asked, 0)
+    page.words(" that nobody looked at")
+    page.next()
+    page.words("    forward-forward ")
+    page.whole(right_ff, 0)
+    page.words(", learned in ")
+    page.number(as_float(took_ff) / 1000, 1, 0)
+    page.words(" s")
+    page.next()
+    page.words("    backprop        ")
+    page.whole(right_bp, 0)
+    page.words(", learned in ")
+    page.number(as_float(took_bp) / 1000, 1, 0)
+    page.words(" s")
+    page.next()
+    page.show()
+}

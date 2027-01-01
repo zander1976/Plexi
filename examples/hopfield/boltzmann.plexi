@@ -1,0 +1,184 @@
+// A restricted Boltzmann machine (Smolensky, 1986; Hinton, 2002). The 100 cells you see, v, are 0 or 1 now, and 20 hidden ones, h, look at all of them.
+// It has an energy too, and Boltzmann said how often a state comes up from it:
+//
+//     E(v, h) = - sum b.i v.i  - sum c.j h.j  - sum v.i w.i.j h.j          chance of (v, h)  ~  exp(-E)
+//
+// Summed over every h, a picture has a free energy F(v) = - sum b.i v.i - sum over j of log(1 + exp(c.j + sum v.i w.i.j)). Learning is: make F low where
+// the letters are, and high where the machine dreams by itself. The slope of F by w.i.j is - v.i p(h.j), so that is one product for the letters,
+// and one for a dream, and the step is their difference. The dream is only one step long (contrastive divergence, CD-1): letters up to h, a sample,
+// back down to v, up again.
+//
+// Samples come from luck(who, when), so the same seed dreams the same dreams, on one core, all cores and the GPU.
+
+use maths
+
+constant hidden   = 20
+constant chains   = 60                  // 10 copies of each letter, each with its own samples
+constant dreamers = 6
+constant rounds   = 3000
+constant speed    = 0.1
+constant noises   = 10                  // random pictures, to see F high where nothing was taught
+
+memory {
+    links       = cells by hidden float
+    seen_bias   = cells float
+    hidden_bias = hidden float
+    shown       = chains by cells float         // the letters, 0 or 1
+    up          = chains by hidden float        // p(h.j = 1 | shown)
+    picked      = chains by hidden float        // a sample of that
+    back        = chains by cells float         // p(v.i = 1 | picked): the dream, one step long
+    up_again    = chains by hidden float        // p(h.j = 1 | back)
+    dreams      = dreamers by cells float
+    dream_up    = dreamers by hidden float
+}
+
+def lit(float x) -> float = 1 / (1 + exp(-x))
+def softplus(float x) -> float = log(1 + exp(x))
+
+def begin() {
+    each links as w at i, j { w = (luck(i * hidden + j, 2002) - 0.5) * 0.02 }
+    each shown as v at n, i {
+        v = 0.0
+        when main.drawn.(rest(n, letters) * cells + i) == "#" { v = 1.0 }
+    }
+}
+
+// One round of contrastive divergence. Rows of the same letter differ only in their luck
+def learn(int round) {
+    each up as p at n, j {
+        total = hidden_bias.j
+        count i below cells { total = total + shown.n.i * links.i.j }
+        p = lit(total)
+    }
+    each picked as h at n, j {
+        h = 0.0
+        when luck(n * hidden + j, round * 2) < up.n.j { h = 1.0 }
+    }
+    each back as p at n, i {
+        total = seen_bias.i
+        count j below hidden { total = total + picked.n.j * links.i.j }
+        p = lit(total)
+    }
+    each up_again as p at n, j {
+        total = hidden_bias.j
+        count i below cells { total = total + back.n.i * links.i.j }
+        p = lit(total)
+    }
+    each links as w at i, j {
+        total = 0.0
+        count n below chains { total = total + shown.n.i * up.n.j - back.n.i * up_again.n.j }
+        w = w + speed * total / as_float(chains)
+    }
+    each seen_bias as b at i {
+        total = 0.0
+        count n below chains { total = total + shown.n.i - back.n.i }
+        b = b + speed * total / as_float(chains)
+    }
+    each hidden_bias as c at j {
+        total = 0.0
+        count n below chains { total = total + up.n.j - up_again.n.j }
+        c = c + speed * total / as_float(chains)
+    }
+}
+
+// F of the letter in row n of shown
+def free_of_letter(int n) -> float {
+    total = 0.0
+    count i below cells { total = total - seen_bias.i * shown.n.i }
+    count j below hidden {
+        pull = hidden_bias.j
+        count i below cells { pull = pull + shown.n.i * links.i.j }
+        total = total - softplus(pull)
+    }
+    return total
+}
+
+// F of random picture n, made on the spot
+def free_of_noise(int n) -> float {
+    total = 0.0
+    count i below cells { when luck(n * cells + i, 4242) < 0.5 { total = total - seen_bias.i } }
+    count j below hidden {
+        pull = hidden_bias.j
+        count i below cells { when luck(n * cells + i, 4242) < 0.5 { pull = pull + links.i.j } }
+        total = total - softplus(pull)
+    }
+    return total
+}
+
+def mean_free_of_letters() -> float {
+    total = 0.0
+    count n below letters { total = total + free_of_letter(n) }
+    return total / as_float(letters)
+}
+
+def mean_free_of_noise() -> float {
+    total = 0.0
+    count n below noises { total = total + free_of_noise(n) }
+    return total / as_float(noises)
+}
+
+// How far the one-step dream is from the letters: the mean of (v - p)^2
+def mistake() -> float {
+    total = 0.0
+    count n below chains {
+        count i below cells {
+            gap = shown.n.i - back.n.i
+            total = total + gap * gap
+        }
+    }
+    return total / as_float(chains * cells)
+}
+
+// Dreaming: start from noise, and let it walk, v to h to v, with samples each way. Where it walks most is where F is low.
+// The last step keeps p(v), not a sample, so the picture is what the machine expects
+def dream(int steps) {
+    each dreams as v at n, i {
+        v = 0.0
+        when luck(n * cells + i, 77) < 0.5 { v = 1.0 }
+    }
+    count s below steps {
+        each dream_up as h at n, j {
+            total = hidden_bias.j
+            count i below cells { total = total + dreams.n.i * links.i.j }
+            h = 0.0
+            when luck(n * hidden + j, 100000 + s * 2) < lit(total) { h = 1.0 }
+        }
+        each dreams as v at n, i {
+            total = seen_bias.i
+            count j below hidden { total = total + dream_up.n.j * links.i.j }
+            p = lit(total)
+            v = p
+            when s < steps - 1 {
+                v = 0.0
+                when luck(n * cells + i, 100001 + s * 2) < p { v = 1.0 }
+            }
+        }
+    }
+}
+
+// The letter a dream is closest to, and by how many cells it differs
+def nearest_letter(int n) -> int {
+    best = 0
+    fewest = cells + 1
+    count l below letters {
+        off = 0
+        count i below cells {
+            on = dreams.n.i > 0.5
+            when on != (main.drawn.(l * cells + i) == "#") { off = off + 1 }
+        }
+        when off < fewest {
+            fewest = off
+            best = l
+        }
+    }
+    return best
+}
+
+def cells_off(int n, int l) -> int {
+    off = 0
+    count i below cells {
+        on = dreams.n.i > 0.5
+        when on != (main.drawn.(l * cells + i) == "#") { off = off + 1 }
+    }
+    return off
+}

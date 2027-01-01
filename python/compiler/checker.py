@@ -973,6 +973,8 @@ class FunctionChecker:
                 self.note_local(part)
             if found:
                 self.module.note(part, "field", (str(kind), str(part)), found)
+            elif kind in self.module.layouts:       # one.r.j.out: r and j say which row, and the row is still a cell
+                continue
             kind = found or matrix.INSIDE.get(kind)
 
     def new_local(self, name, kind, line, what="variable"):

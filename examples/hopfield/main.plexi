@@ -1,0 +1,229 @@
+// Memory as a valley of energy. Two machines that only know an energy, and go down it.
+//
+//     ./plexi run examples/hopfield
+//
+//   hopfield    a Hopfield net keeps letters by Hebb's rule, and finds them again from noisy copies by going down its energy. How many fit: about 0.14 N
+//   boltzmann   a restricted Boltzmann machine learns the same letters by contrastive divergence, and dreams new ones
+//
+// What to take with you: remembering is a low place. Teaching digs it (Hebb, or the slope of the free energy), recalling rolls down into it (each cell turns
+// the way the energy falls), and dreaming walks around in it with the heat of Boltzmann. It is the same idea as a ball in a bowl, or Lyapunov's function of a
+// controller: a number that only goes down, so the thing must settle.
+
+use page
+
+constant side    = 10
+constant cells   = 100
+constant letters = 6
+constant taught  = 4                    // the letters the Hopfield net is shown first
+constant per_set = 465                  // questions in one random set: 1 + 2 + ... + 30
+
+// The six letters, 10 by 10, one after another: T X O L H Z
+table drawn of byte { "##########"
+                     "##########"
+                     "....##...."
+                     "....##...."
+                     "....##...."
+                     "....##...."
+                     "....##...."
+                     "....##...."
+                     "....##...."
+                     "....##...."
+                     "##......##"
+                     ".##....##."
+                     "..##..##.."
+                     "...####..."
+                     "....##...."
+                     "....##...."
+                     "...####..."
+                     "..##..##.."
+                     ".##....##."
+                     "##......##"
+                     "..######.."
+                     ".##....##."
+                     "##......##"
+                     "##......##"
+                     "##......##"
+                     "##......##"
+                     "##......##"
+                     "##......##"
+                     ".##....##."
+                     "..######.."
+                     "##........"
+                     "##........"
+                     "##........"
+                     "##........"
+                     "##........"
+                     "##........"
+                     "##........"
+                     "##........"
+                     "##########"
+                     "##########"
+                     "##......##"
+                     "##......##"
+                     "##......##"
+                     "##......##"
+                     "##########"
+                     "##########"
+                     "##......##"
+                     "##......##"
+                     "##......##"
+                     "##......##"
+                     "##########"
+                     "##########"
+                     ".......##."
+                     "......##.."
+                     ".....##..."
+                     "....##...."
+                     "...##....."
+                     "..##......"
+                     "##########"
+"##########" }
+table names of byte { "TXOLHZ" }
+
+memory {
+    noisy = taught by cells float           // the copies, before they go down
+}
+
+// Question m of a set, when p pictures were taught
+def question(int group, int p, int m) -> int = group * per_set + p * (p - 1) / 2 + m
+
+def lines_of(many float x, int first, int row) {
+    count c below side {
+        choose {
+            when x.(first + row * side + c) > 0.5 { page.words("#") }
+            otherwise { page.words(".") }
+        }
+    }
+    page.words("  ")
+}
+
+def letters_back() {
+    page.words("1. Hebb keeps T, X, O and L. A fifth of each is turned, and the net goes down its energy")
+    page.next()
+    page.next()
+    page.words("   noisy copies                                  and where they came to rest")
+    page.next()
+    count row below side {
+        page.words("   ")
+        count m below taught { lines_of(noisy, m * cells, row) }
+        page.words("      ")
+        count m below taught { lines_of(hopfield.states, question(hopfield.of_letters, taught, m) * cells, row) }
+        page.next()
+    }
+    page.next()
+    page.words("   the energy after each sweep: it only goes down")
+    page.next()
+    page.words("   sweep")
+    count m below taught {
+        page.words("        ")
+        page.piece(names, m, 1)
+    }
+    page.next()
+    count s from 0 to hopfield.sweeps {
+        page.whole(s, 8)
+        count m below taught { page.number(hopfield.energies.s.(question(hopfield.of_letters, taught, m)), 2, 17 + m * 9) }
+        page.next()
+    }
+    page.words("   cells wrong at the end:")
+    count m below taught { page.whole(hopfield.wrong_of(question(hopfield.of_letters, taught, m)), 33 + m * 4) }
+    page.next()
+    page.words("   the energy of a taught letter itself")
+    page.number(hopfield.energy_of_picture(hopfield.of_letters * hopfield.most, taught), 2, 52)
+    page.words(", of a random picture ")
+    page.number(hopfield.energy_of_picture(0, taught), 2, 0)
+    page.next()
+    page.next()
+}
+
+def how_many_fit() {
+    page.words("2. How many fit? 4 sets of random pictures: teach the first p, ask each from a copy with a tenth turned. Back if at most 2 of 100 wrong")
+    page.next()
+    page.next()
+    page.words("    p   p / N   back   of")
+    page.next()
+    count p from 1 to hopfield.most {
+        came_back = 0
+        tried = 0
+        count group below 4 {
+            count m below p {
+                tried = tried + 1
+                when hopfield.wrong_of(question(group, p, m)) <= 2 { came_back = came_back + 1 }
+            }
+        }
+        page.whole(p, 5)
+        page.number(as_float(p) / as_float(cells), 2, 13)
+        page.whole(came_back, 20)
+        page.whole(tried, 25)
+        page.words("   ")
+        count b below came_back * 40 / tried { page.words("#") }
+        when p == 14 { page.words("   <- 0.14 N") }
+        page.next()
+    }
+    page.next()
+    page.words("   and the letters, which are far from random: they share their dark, so their valleys run into each other sooner")
+    page.next()
+    count p from 1 to letters {
+        came_back = 0
+        count m below p { when hopfield.wrong_of(question(hopfield.of_letters, p, m)) <= 2 { came_back = came_back + 1 } }
+        page.words("   ")
+        page.piece(names, 0, p)
+        page.whole(came_back, 12)
+        page.words(" of ")
+        page.whole(p, 0)
+        page.next()
+    }
+    page.next()
+}
+
+def learns_and_dreams() {
+    page.words("3. A restricted Boltzmann machine, 100 seen and 20 hidden, learns all six letters by contrastive divergence")
+    page.next()
+    page.next()
+    page.words("   round   F of the letters   F of noise   one-step mistake")
+    page.next()
+    count turn from 0 to boltzmann.rounds {
+        when turn > 0 { boltzmann.learn(turn) }
+        when rest(turn, 300) == 0 {
+            page.whole(turn, 8)
+            page.number(boltzmann.mean_free_of_letters(), 2, 27)
+            page.number(boltzmann.mean_free_of_noise(), 2, 40)
+            page.number(boltzmann.mistake(), 4, 59)
+            page.next()
+        }
+    }
+    page.words("   the letters sink, the noise does not: low energy is what it has seen")
+    page.next()
+    page.next()
+    boltzmann.dream(1000)
+    page.words("   dreams, from noise, 1,000 steps there and back with samples")
+    page.next()
+    count row below side {
+        page.words("   ")
+        count n below boltzmann.dreamers { lines_of(boltzmann.dreams, n * cells, row) }
+        page.next()
+    }
+    page.words("   nearest ")
+    count n below boltzmann.dreamers {
+        l = boltzmann.nearest_letter(n)
+        page.piece(names, l, 1)
+        page.whole(boltzmann.cells_off(n, l), 0)
+        page.words(" off    ")
+    }
+    page.next()
+}
+
+def start() {
+    hopfield.make()
+    hopfield.teach()
+    hopfield.ask()
+    count m below taught {
+        t = question(hopfield.of_letters, taught, m)
+        count i below cells { noisy.m.i = hopfield.states.t.i }
+    }
+    hopfield.settle()
+    letters_back()
+    how_many_fit()
+    boltzmann.begin()
+    learns_and_dreams()
+    page.show()
+}

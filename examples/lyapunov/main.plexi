@@ -1,0 +1,307 @@
+// How far from the top can a pendulum start and still be brought back, by a motor that is not strong enough to hold it everywhere? Lyapunov's answer.
+//
+//     ./plexi run examples/lyapunov
+//
+// 1. The pendulum upside down: lean (0 is straight up) and going (how fast the lean changes). Gravity pulls it over, a little friction, and a motor at
+//    the bottom that gives at most 0.6 N m. To hold it at 90 degrees it would need 0.98 N m, so far over it cannot be saved: the loop is stable only near the top.
+// 2. LQR near the top: A and B are the compiler's slopes of the physics there, and the Riccati equation gives K and P. The torque is -K x, cut at 0.6 N m.
+// 3. V = x'P x is an energy that only goes down while the motor is not cut (docs/CONTROL.md). With the cut and with sin(lean) that is not lean, that is not
+//    sure any more. So look: dV/dt = d V / d lean * lean' + d V / d going * going', at 401 by 401 points, one row of an `each` for each point (on the GPU if
+//    there is one). Where dV/dt >= 0, V may go up.
+// 4. Lyapunov: if dV/dt < 0 everywhere in {V < c} but the top, whoever starts in there stays in there (V cannot climb to c) and comes home. So c is the
+//    smallest V of a point where dV/dt >= 0, or of a point on the edge of the grid (beyond it nobody looked). {V < c} is an estimate of the region of attraction:
+//    the starts that come home.
+// 5. The real thing: 161 by 161 starts, one row each, stepped by Runge-Kutta for 10 s, with the cut motor and sin. Who comes home? All inside the estimate must,
+//    and many outside it do too: the estimate is conservative, because it is an ellipse and the region is not.
+//
+// What the grid does not prove. It says dV/dt < 0 at the points, not between them. If dV/dt cannot change faster than L per unit of distance (a Lipschitz bound),
+// and every place of the region is within d of a point of the grid, then dV/dt < -L d at the points is a proof for all of it. Here L is only the largest slope seen
+// on the grid (by the compiler's slopes), which is not a bound either: a real one needs the largest slope over each cell (interval arithmetic), or a proof of
+// the inequality by sums of squares. And near the top dV/dt goes to 0 like |x|^2, so no grid margin works there: that part comes from the straight-line loop,
+// where V' = -x'(Q + K'R K) x, in a ball small enough that sin(lean) is lean and the motor is not cut. The program says how much of the estimate has the margin.
+//
+// region.svg: the starts that come home and those that do not, and the edge of the estimate, V = c.
+
+use state
+use maths
+use chart
+use page
+
+constant gravity = 9.81
+constant length = 0.5                       // m
+constant mass = 0.2                         // kg, all at the end
+constant friction = 0.01                    // N m s / rad
+constant most_torque = 0.6                  // N m
+constant tick = 0.01                        // s
+constant steps = 1000                       // 10 s
+constant side = 401                         // points of the grid on each side: the top is the one in the middle
+constant side_starts = 161
+constant far_lean = 3.14159265              // the grid goes from -far to far
+constant far_going = 8.0                    // rad/s
+constant home = 0.01                        // rad and rad/s: this close at the end is home
+
+layout point {
+    float lean
+    float going
+    float v                                 // x'P x
+    float v_rate                            // dV/dt
+    float steep                             // how fast dV/dt changes with the place: the length of its slope
+    int is_edge
+}
+
+layout swing {
+    float lean
+    float going
+    float v                                 // V where it begins
+}
+
+memory {
+    grid   = 160801 point, packed by field, on gpu
+    starts = 25921 swing, packed by field, on gpu
+    p_ll   = float                          // P, as floats: x'P x = p_ll lean^2 + 2 p_lg lean going + p_gg going^2
+    p_lg   = float
+    p_gg   = float
+    k_lean = float                          // K
+    k_going = float
+    c      = float                          // the level of the estimate
+
+    home_in    = room for 25921 float       // for the chart: where they began
+    home_in_g  = room for 25921 float
+    home_out   = room for 25921 float
+    home_out_g = room for 25921 float
+    lost       = room for 25921 float
+    lost_g     = room for 25921 float
+    edge       = room for 201 float
+    edge_g     = room for 201 float
+}
+
+def between(float x, float low, float high) -> float {
+    when x < low { x = low }
+    when x > high { x = high }
+    return x
+}
+
+// 1. How fast `going` changes: gravity pulls it over, friction holds it back, the motor turns it
+def turning(float lean, float going, float torque) -> float {
+    inertia = mass * length * length
+    return gravity / length * maths.sin(lean) - friction * going / inertia + torque / inertia
+}
+
+// 2. What the motor gives: -K x, but never more than it can
+def torque(float lean, float going) -> float { return between(0.0 - k_lean * lean - k_going * going, 0.0 - most_torque, most_torque) }
+
+// 3. The energy, and how fast it changes along the loop
+def energy(float lean, float going) -> float { return p_ll * lean * lean + 2.0 * p_lg * lean * going + p_gg * going * going }
+
+def energy_rate(float lean, float going) -> float {
+    going_rate = turning(lean, going, torque(lean, going))
+    return d energy(lean, going) / d lean * going + d energy(lean, going) / d going * going_rate
+}
+
+// The top, wherever the pendulum went round to: the lean between -pi and pi
+def around(float lean) -> float { return maths.atan2(maths.sin(lean), maths.cos(lean)) }
+
+def size_of(float x) -> float {
+    when x < 0 { x = 0.0 - x }
+    return x
+}
+
+// Point i of a grid with n on a side: lean across, going up
+def lean_at(int i, int n) -> float { return far_lean * (as_float(rest(i, n)) / (as_float(n - 1) / 2.0) - 1.0) }
+def going_at(int i, int n) -> float { return far_going * (as_float(i / n) / (as_float(n - 1) / 2.0) - 1.0) }
+
+def design() {
+    state.begin(2, 1, 2)
+    state.put_a(0, 1, 1.0)
+    state.put_a(1, 0, as_double(d turning(0.0, 0.0, 0.0) / d lean))
+    state.put_a(1, 1, as_double(d turning(0.0, 0.0, 0.0) / d going))
+    state.put_b(1, 0, as_double(d turning(0.0, 0.0, 0.0) / d torque))
+    state.put_c(0, 0, 1.0)
+    state.put_c(1, 1, 1.0)
+    state.put_q(0, 0, 10.0)                 // a radian off is ten times as bad as a radian a second
+    state.put_q(1, 1, 1.0)
+    state.put_r(0, 0, 1.0)                  // and 1 N m as bad as 1 rad/s
+    state.lqr()
+    k_lean = as_float(state.gain.0.0)
+    k_going = as_float(state.gain.0.1)
+    p_ll = as_float(state.riccati.0.0)
+    p_lg = as_float(state.riccati.0.1)
+    p_gg = as_float(state.riccati.1.1)
+
+    page.words("Lyapunov's region for a pendulum upside down, with LQR and a motor of at most 0.6 N m")
+    page.next()
+    page.next()
+    page.words("A, from the slopes at the top")
+    page.precise(state.a.0.0, 3, 56)
+    page.precise(state.a.0.1, 3, 72)
+    page.next()
+    page.precise(state.a.1.0, 3, 56)
+    page.precise(state.a.1.1, 3, 72)
+    page.next()
+    page.words("B")
+    page.precise(state.b.0.0, 3, 56)
+    page.precise(state.b.1.0, 3, 72)
+    page.next()
+    page.words("K, from lqr")
+    page.precise(state.gain.0.0, 4, 56)
+    page.precise(state.gain.0.1, 4, 72)
+    page.next()
+    page.words("P, the Riccati solution")
+    page.precise(state.riccati.0.0, 4, 56)
+    page.precise(state.riccati.0.1, 4, 72)
+    page.next()
+    page.precise(state.riccati.1.0, 4, 56)
+    page.precise(state.riccati.1.1, 4, 72)
+    page.next()
+    state.poles_with_gain()
+    page.words("poles of A - B K, without the cut")
+    page.precise(state.poles.0.x, 4, 56)
+    page.precise(state.poles.1.x, 4, 72)
+    page.next()
+    page.next()
+}
+
+// 3 and 4. dV/dt at every point, and the largest level that has only points where it goes down
+def check() {
+    each grid as it at i {
+        lean = lean_at(i, side)
+        going = going_at(i, side)
+        v = energy(lean, going)
+        v_rate = energy_rate(lean, going)
+        slope_lean = d energy_rate(lean, going) / d lean
+        slope_going = d energy_rate(lean, going) / d going
+        steep = root(slope_lean * slope_lean + slope_going * slope_going)
+        is_edge = 0
+        when i < side or i >= side * (side - 1) or rest(i, side) == 0 or rest(i, side) == side - 1 { is_edge = 1 }
+    }
+    c = 1000000.0
+    worst_lean = 0.0
+    worst_going = 0.0
+    find grid as it where (v_rate >= 0 and v > 0) or is_edge == 1 nearest it.v {
+        c = it.v
+        worst_lean = it.lean
+        worst_going = it.going
+    }
+    page.words("c, the largest level with dV/dt < 0 in all of {V < c}")
+    page.number(c, 4, 72)
+    page.next()
+    page.words("   where it stops: lean, going")
+    page.number(worst_lean, 4, 60)
+    page.number(worst_going, 4, 72)
+    page.next()
+
+    // The margin a Lipschitz bound would ask for
+    step_lean = 2.0 * far_lean / as_float(side - 1)
+    step_going = 2.0 * far_going / as_float(side - 1)
+    gap = root(step_lean * step_lean + step_going * step_going) / 2.0
+    steepest = 0.0
+    inside = 0
+    count i below side * side {
+        when grid.i.v < c {
+            inside = inside + 1
+            when grid.i.steep > steepest { steepest = grid.i.steep }
+        }
+    }
+    with_margin = 0
+    count i below side * side {
+        when grid.i.v < c and grid.i.v_rate < 0.0 - steepest * gap { with_margin = with_margin + 1 }
+    }
+    page.words("points of the grid in the estimate")
+    page.whole(inside, 72)
+    page.next()
+    page.words("   L, the steepest dV/dt there (seen, not a bound)")
+    page.number(steepest, 2, 72)
+    page.next()
+    page.words("   d, the farthest any place is from a point")
+    page.number(gap, 4, 72)
+    page.next()
+    page.words("   share with dV/dt < -L d: proved between points too")
+    page.number(as_float(with_margin) / as_float(inside), 3, 72)
+    page.next()
+    page.next()
+}
+
+// 5. Many starts at once, each its own row, stepped for 10 s
+def simulate() {
+    each starts as it at i {
+        lean = lean_at(i, side_starts)
+        going = going_at(i, side_starts)
+        v = energy(lean, going)
+    }
+    count k below steps {
+        each starts as it for tick {
+            lean' = it.going
+            going' = turning(it.lean, it.going, torque(it.lean, it.going))
+        }
+    }
+    inside = 0
+    inside_home = 0
+    all_home = 0
+    count i below side_starts * side_starts {
+        s = starts.i
+        is_home = size_of(around(s.lean)) < home and size_of(s.going) < home
+        was_in = s.v < c
+        first_lean = lean_at(i, side_starts)
+        first_going = going_at(i, side_starts)
+        when was_in { inside = inside + 1 }
+        when was_in and is_home { inside_home = inside_home + 1 }
+        when is_home { all_home = all_home + 1 }
+        choose {
+            when is_home and was_in {
+                add first_lean to home_in
+                add first_going to home_in_g
+            }
+            when is_home {
+                add first_lean to home_out
+                add first_going to home_out_g
+            }
+            otherwise {
+                add first_lean to lost
+                add first_going to lost_g
+            }
+        }
+    }
+    page.words("starts, 161 by 161, 10 s each")
+    page.whole(side_starts * side_starts, 72)
+    page.next()
+    page.words("   that come home")
+    page.whole(all_home, 72)
+    page.next()
+    page.words("   in the estimate")
+    page.whole(inside, 72)
+    page.next()
+    page.words("   share of those in the estimate that come home (must be 1)")
+    page.number(as_float(inside_home) / as_float(inside), 3, 72)
+    page.next()
+    page.words("   share of those that come home that the estimate knows")
+    page.number(as_float(inside_home) / as_float(all_home), 3, 72)
+    page.next()
+    page.words("   the true region is this many times the estimate, at least")
+    page.number(as_float(all_home) / as_float(inside), 2, 72)
+    page.next()
+    page.show()
+}
+
+def draw() {
+    count k below 201 {
+        turn = 6.2831853 * as_float(k) / 200.0
+        way_lean = maths.cos(turn)
+        way_going = maths.sin(turn)
+        far = root(c / energy(way_lean, way_going))
+        add far * way_lean to edge
+        add far * way_going to edge_g
+    }
+    chart.begin("Starts that come home, and Lyapunov's estimate V < c", "lean, rad", "going, rad/s")
+    chart.dots("home, in the estimate", home_in, home_in_g)
+    chart.dots("home, outside it", home_out, home_out_g)
+    chart.dots("not home", lost, lost_g)
+    chart.line("V = c", edge, edge_g)
+    chart.keep("region.svg")
+}
+
+def start() {
+    design()
+    check()
+    simulate()
+    draw()
+}

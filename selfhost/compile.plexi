@@ -6634,7 +6634,10 @@ def read_number(int t) {
     n = my.at
     type = type_int
     when kind_here() == kind_float { type = type_float }
-    when type == type_int { when is_too_big(n) { wrong("this does not fit in an int") } }
+    when type == type_int and kind_here() == kind_int { when is_too_big(n) {        // far = 3000000000 is an int64 by itself, as anywhere else
+        when is_too_big_64(n) { wrong("this does not fit in an int64") }
+        when minus == 0 or not is_token(n, "2147483648") { type = type_int64 }      // the lowest int still is one
+    } }
     when kind_here() != kind_int and kind_here() != kind_float { wrong("a constant must be a plain number, true or false, or a vec3 or vec4 of plain numbers") }
     add known_constant(my.file, tokens.t.start, tokens.t.length, tokens.n.start, tokens.n.length, minus, type) to constants
     forward()
@@ -7016,6 +7019,7 @@ def read_size() {
                 when f >= 0 { c = constant_in(f, tokens.t.start, tokens.t.length) }
                 when c < 0 { wrong("a count is a number or a constant, and there is no such constant") }
                 when c >= 0 {
+                    when constants.c.type == type_int64 { wrong("a count is an int, and this constant does not fit in one") }
                     when constants.c.type != type_int { wrong("a count is a whole number, and this constant is not") }
                     value = number_of_constant(c)
                 }
@@ -7350,12 +7354,31 @@ def say_fixed_layout(int type) {
 def say_fixed_int64() {
     is_minus = is_here("-")
     when is_minus { forward() }
+    find_fixed()
     t = my.at
-    when kind_here() != kind_int { wrong("this is not a whole number") }
-    when is_too_big_64(t) { wrong("this does not fit in an int64") }
+    start = tokens.t.start
+    length = tokens.t.length
+    c = fixed_at
+    choose {
+        when kind_here() == kind_int { when is_too_big_64(t) { wrong("this does not fit in an int64") } }
+        when c >= 0 {                                       // a constant: an int64, or an int that is one here
+            when constants.c.type != type_int and constants.c.type != type_int64 { wrong("this is not a whole number") }
+            start = constants.c.from
+            length = constants.c.size
+            when constants.c.minus == 1 { is_minus = not is_minus }
+        }
+        otherwise { wrong("this is not a whole number") }
+    }
     count k below 2 {
         say(" ")
-        say_number(int64_half(tokens.t.start, tokens.t.length, is_minus, k))
+        choose {
+            when start >= 0 { say_number(int64_half(start, length, is_minus, k)) }
+            otherwise {                                     // bit(3), or the number of a row: it has no digits in the source
+                long_one = as_int64(length)
+                when is_minus { long_one = -long_one }
+                say_number(half_of_int64(long_one, k))
+            }
+        }
     }
     forward()
 }
@@ -7470,6 +7493,7 @@ def say_fixed_float() {
         when kind_here() == kind_int or kind_here() == kind_float { }
         when c >= 0 {
             when constants.c.from < 0 { wrong("this is a number of bits or of a row, and not a float") }
+            when constants.c.type == type_int64 { wrong("expected float but this is int64") }
             start = constants.c.from
             length = constants.c.size
             is_whole = constants.c.type == type_int

@@ -4516,6 +4516,42 @@ def order(int64 a, int64 b) -> int {
         self.assertEqual(found, self.ANSWERS)
         self.assertEqual([machine.call("order", *words(a), *words(2)) for a in (1, 2, 3)], [1011, 100110, 111000])
 
+    CONSTANTS = {"main": """constant far = 3000000000
+constant deep = -5000000000
+constant lowest = -2147483648
+constant few = 7
+constant flag = bit(3)
+table all of int64 { far, -far, deep, -deep, few, -few, flag, -flag, other.edge }
+memory { out = 12 int64
+    n = int }
+def go() {
+    in order all as a at i { out.i = a }
+    out.9 = far * 2 + few
+    out.10 = deep + other.edge
+    n = lowest
+}
+def at(int i) -> int64 { return out.i }
+def low() -> int { return n }
+def is_far(int64 x) -> bool { return x > far }
+""", "other": "constant edge = 9223372036854775807"}
+    CONSTANT_ANSWERS = [3000000000, -3000000000, -5000000000, 5000000000, 7, -7, 8, -8, 2 ** 63 - 1, 6000000007, 2 ** 63 - 1 - 5000000000]
+
+    def test_constants(self):
+        """constant far = 3000000000 is an int64 by itself, also below 0, in a table and from another file. The same in C, and from both compilers"""
+        import selfhost
+        import vm
+        from compiler import middle, understand
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(self.CONSTANTS, "t"),
+                                 't_go(); for (int i = 0; i < 11; i++) printf("%lld ", (long long)t_at(i)); printf("%d %d %d", t_low(), t_is_far(3000000001LL), t_is_far(3000000000LL));')
+        self.assertEqual(done.stdout.split(), [str(n) for n in self.CONSTANT_ANSWERS] + ["-2147483648", "1", "0"])
+        ours, _ = selfhost.compiled(middle.lower(understand(selfhost.source())).text(), self.CONSTANTS)
+        self.assertTrue(ours.startswith("middle"), ours[:300])
+        for text in (middle.lower(understand(self.CONSTANTS)), ours):
+            machine = vm.Machine(text, home="/dev/null")
+            machine.call("go")
+            self.assertEqual([struct.unpack("<q", struct.pack("<ii", *machine.call("at", i)))[0] for i in range(11)] + [machine.call("low")], self.CONSTANT_ANSWERS + [-2147483648])
+
     def test_no_silent_mixing(self):
         for code, wanted in {
             "def f(int x) -> int64 { return as_int64(1) + x }": "'+' does not work on int64 and int",
@@ -4525,7 +4561,13 @@ def order(int64 a, int64 b) -> int {
             "memory { d = int64(5) }": "begins at 0 for now",
             "def f() -> int64 { return 9223372036854775808 + ws.0 }": "does not fit in an int64",
             "def f() -> int { return 3000000000 }": "3000000000 does not fit in an int",
-            "constant huge = 3000000000": "does not fit in an int",
+            "constant huge = 9223372036854775808": "does not fit in an int64",
+            "constant huge = -99999999999999999999": "does not fit in an int64",
+            "constant huge = 3000000000\ndef f() -> int { return huge }": "3000000000 does not fit in an int",
+            "constant deep = -3000000000\ndef f() -> int { return deep }": "-3000000000 does not fit in an int",
+            "constant huge = 3000000000\ndef f() -> float { return huge }": "expected float but this is int64",
+            "constant huge = 3000000000\ntable t of float { huge }": "expected float but this is int64",
+            "constant huge = 3000000000\nmemory { m = huge int }": "a count is an int, and huge does not fit in one",
             "def f(text t) -> int64 { return as_int64(t) }": "as_int64",
             "def f() -> int64 { return ws.0 / 0 }": "nothing can be divided by 0",
             "def f(int64 x) -> float { return as_float(x) }": "expected int but this is int64",

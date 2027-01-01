@@ -61,7 +61,9 @@ track.make(first, 128, drag, noise, seed, varied)
 
 **Cost: small.** `python/compiler/parser.py:219` (the rule), `checker.py` (the kind of a constant), `emit_c.py`, `emit_gpu.py`. `selfhost/compile.plexi:6194`, `to_c.plexi`, `to_wasm.plexi`, `to_spirv.plexi`. A text constant is a `table of byte` the compiler already knows how to make.
 
-**PLAN:** none. 30c lists int64 constants as "not yet".
+**Done so far, both compilers:** `true` and `false`, and an int64 (`constant far = 3000000000`, also below 0). A number with a point already keeps all its digits next to a double, so `double` behind it may not be needed. **Left:** text, and sums of constants (`1.0 / 60`, PLAN 88).
+
+**PLAN:** none.
 
 ---
 

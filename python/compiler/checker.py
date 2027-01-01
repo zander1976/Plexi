@@ -300,9 +300,7 @@ class Checker:
         elif isinstance(constant.value, tree.Path):          # true or false
             self.constants[full] = meaning.Const(constant.value.parts[0], "bool")
         else:
-            self.constants[full] = self.number(constant.value)
-            if self.constants[full].type == "int64":
-                raise CompileError(constant.line, f"{constant.value.text} does not fit in an int, and a constant is an int or a float")
+            self.constants[full] = self.number(constant.value)      # far = 3000000000 is an int64 by itself, as anywhere else
         self.note(constant.name, "constant", full, self.constants[full].type, True)
 
     def add_function(self, file, function):
@@ -797,9 +795,9 @@ class Checker:
     @staticmethod
     def number(node):
         """A whole number that is too big for an int is an int64"""
-        if not node.is_float and int(node.text) > 2**63 - 1:
+        if not node.is_float and abs(int(node.text)) > 2**63 - 1:           # a constant has its - in the text
             raise CompileError(node.line, f"{node.text} does not fit in an int64")
-        if not node.is_float and int(node.text) > 2**31 - 1:
+        if not node.is_float and not -2**31 <= int(node.text) <= 2**31 - 1:
             return meaning.Const(node.text, "int64")
         return meaning.Const(node.text, "float" if node.is_float else "int")
 

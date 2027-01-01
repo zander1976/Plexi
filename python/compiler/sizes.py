@@ -29,7 +29,8 @@ def constants_of(words):
             if tokens[k].text == "-":
                 sign, k = -1, k + 1
             if tokens[k].kind == "int":
-                own[name] = (sign * int(tokens[k].text), "int")
+                value = sign * int(tokens[k].text)
+                own[name] = (value, "int" if -BIGGEST - 1 <= value <= BIGGEST else "int64")
             elif tokens[k].kind == "float":
                 own[name] = (None, "float")
     return found
@@ -73,6 +74,8 @@ def read_size(tokens, i, file, constants, lenient=False):
                     value, kind = elsewhere[0]
             if kind != "int" and lenient:
                 value, kind = 1, "int"
+            if kind == "int64":
+                raise CompileError(t.line, f"a count is an int, and {name} does not fit in one")
             if kind != "int":
                 raise CompileError(t.line, f"a count is a whole number, and {name} is not")
         else:

@@ -2328,7 +2328,7 @@ functions of its own, and what is called is known before the program runs.
   `as_int(x)` and `as_double(x)` take one: `as_int` gives the nearest int there is, `as_double` the nearest double. `+ - * /`, `rest` and `< <= == != > >=` work
   between two of them. What does not fit goes around, as for an int, and `/` and `rest` round down. A whole number that is written next to an int64 is one too,
   but an `int` in a variable is never turned into one without `as_int64`. It can be in a layout, a table, a file layout (`read int64 from bytes at 8`, 8 bytes,
-  the lowest first) and after `load ... after`. Not yet: `sum`, bits (`shifted`, `both_bits`), a constant, all digits in a text (`${n}` gives the nearest int for now),
+  the lowest first) and after `load ... after`. A constant too big for an int is one by itself, also below 0: `constant far = 3000000000`. Not yet: `sum`, bits (`shifted`, `both_bits`), all digits in a text (`${n}` gives the nearest int for now),
   and a GPU: an `each` over them stays on the cores. In memory it begins at 0. In the middle it is two registers, `low` and `high`, as a double. `selfhost/run.plexi` can do all of it, but not when it
   goes to or from a double.
 - **Memory of bits.** `on = 8000 bit` means the same as `on = 8000 bool`, but it takes 1,000 bytes instead of 8,000: 32 of them are in one int. You write what happens to one,

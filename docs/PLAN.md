@@ -225,6 +225,16 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 86. Other plus and times (semirings): one product where + and * can be (min, +) for shortest paths and costs, (max, *) for Viterbi, (or, and) for gates, (+, *) as usual. One way to write, many algorithms.
 - [ ] 87. The compiler tries equal forms of a line and keeps the fastest one it can prove equal (e-graphs, equality saturation, Willsey et al. 2021), and shows what it picked.
 
+- [ ] 88. Matrix literals as written: `A = [0, 1; -k / m, -c / m]`, rows by `;`, in state, linear and every table. Also `double x = 1` for a local, and constants from constant expressions (`constant dt = 1.0 / 60`).
+- [ ] 89. Transfer functions as a control engineer writes them: `G = 2 / (s^2 + 12 s + 20)`, `z` for discrete; series, feedback and a step of them; discrete against continuous checked as units are.
+- [ ] 90. Word columns by name and missing values done properly (SPSS users need both): `where group == "drug"`, a missing value that is never a number by accident, and what each statistic does with it said at the line. Then formulas: `fit y ~ x + group`.
+- [ ] 91. Collisions solved in the right order by default (the review's bouncing balls gained energy 47 times with the parallel form): `touching` gives impulses pass by pass, and the parallel sum of impulses is refused or warned. A fixed time step with the drawing between steps, and events (`when hit`) in place of polling.
+- [ ] 92. Tensors with named axes (`batch`, `token`, `feature`): shapes checked by the compiler as units are; attention as one line with index notation (80); slopes through helper functions, so a net is `layer1(); layer2()`.
+- [ ] 93. Kinds for the field: complex numbers, quaternions and dual quaternions (see 64), `vec2`, and the field's names next to ours (`dot`, `cross`, `norm`, `ttest`, `cor`).
+- [ ] 94. Physics by default: symplectic steppers for orbits and springs, conserved quantities as promises (`expects energy stays within 1e-6`), grids and stencils for heat and fluids.
+- [ ] 95. Probabilistic programs: `x ~ normal(0, 1)`, `y ~ normal(a x + b, s)`, then ask for the posterior. One language for Bayes, filters and prediction.
+- [ ] 96. Live tuning and replay: change a constant while a game or simulation runs; and, as the same bits allow, play any run again exactly, for debugging and for checking control.
+
 ## Look again
 - [x] An int has 32 bits, so `load ... after` cannot reach past 2 GB: the last tables of Qwen3 4B (2.26 GB) begin behind that. Now `after` takes an `int64` too (30c), and C and the slow machine read only that part of the file
 - [x] The slope of `maths.log` could not be asked, because there is also a `log` of a double, and the slope said "more than one function called log". Now a version without a float, vec3 or vec4 does not count, so cross entropy can be learned through `maths.exp` and `maths.log`. Both compilers

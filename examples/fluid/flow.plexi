@@ -66,9 +66,9 @@ def balance(float rho, float u, float v, int kind, int walls) -> cell {
     uu = 1.5 * (u * u + v * v)
     return cell(share(weight_still(), rho, 0, uu),
                 share(weight_side(), rho, u, uu), share(weight_side(), rho, v, uu),
-                share(weight_side(), rho, 0 - u, uu), share(weight_side(), rho, 0 - v, uu),
+                share(weight_side(), rho, -u, uu), share(weight_side(), rho, -v, uu),
                 share(weight_corner(), rho, u + v, uu), share(weight_corner(), rho, v - u, uu),
-                share(weight_corner(), rho, 0 - u - v, uu), share(weight_corner(), rho, u - v, uu),
+                share(weight_corner(), rho, -u - v, uu), share(weight_corner(), rho, u - v, uu),
                 0, 0, kind, walls)
 }
 

@@ -94,7 +94,8 @@ def draw(float dx, float dy) {
     each made as m at i where i < wide * high * 3 {
         c = rest(i, 3)
         x = as_float(rest(i / 3, wide)) - dx
-        y = as_float(i / 3 / wide) - dy
+        row = i / 3 / wide
+        y = as_float(row) - dy
         v = 128 + 50 * maths.sin(x * 0.031 + y * 0.012) + 40 * maths.cos(y * 0.027 - x * 0.005) + 25 * maths.sin(x * 0.21) * maths.cos(y * 0.17)
         when rest(as_int(x / 120) + as_int(y / 120), 2) == 0 and rest(as_int(y / 120), 3) == 0 { v = v * 0.5 + 20 }
         v = v + as_float(c * 15)

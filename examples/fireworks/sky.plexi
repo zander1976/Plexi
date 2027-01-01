@@ -83,7 +83,7 @@ def sky_at(int x, int y) -> vec3 {
 }
 
 def byte_of(float v) -> int {
-    n = as_int(root(1 - maths.exp(0 - v)) * 255)        // light that adds up saturates, as on film, and does not turn milky
+    n = as_int(root(1 - maths.exp(-v)) * 255)        // light that adds up saturates, as on film, and does not turn milky
     when n > 255 { n = 255 }
     when n < 0 { n = 0 }
     return n

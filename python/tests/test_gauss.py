@@ -214,7 +214,7 @@ class Gauss(unittest.TestCase):
     def setUpClass(cls):
         cls.folder = tempfile.TemporaryDirectory()
         home = Path(cls.folder.name)
-        cls.lines = library(home, LINES, ("fit", "stats", "numbers", "linear"), "l")
+        cls.lines = library(home, LINES, ("fit", "stats", "numbers", "linear", "maths"), "l")
         cls.curves = library(home, CURVES, ("fit", "stats", "numbers", "linear", "maths", "calculus"), "g")
 
     @classmethod

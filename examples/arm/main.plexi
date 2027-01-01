@@ -55,7 +55,6 @@ memory {
 }
 
 def pi() -> double { return as_double(4) * maths.atan(as_double(1)) }
-def size_of(double x) -> double { return linear.size_of(x) }
 
 // 1. The arms
 def build_arms() {
@@ -67,7 +66,7 @@ def build_arms() {
     add joint(-0.425, 0.0, 0.0, 0.0) to six
     add joint(-0.39225, 0.0, 0.0, 0.0) to six
     add joint(0.0, half, 0.10915, 0.0) to six
-    add joint(0.0, 0.0 - half, 0.09465, 0.0) to six
+    add joint(0.0, -half, 0.09465, 0.0) to six
     add joint(0.0, 0.0, 0.0823, 0.0) to six
 }
 
@@ -84,7 +83,7 @@ def slopes(many joint arm, int n, int lines) {
 
 def most_apart(int n, int lines) -> double {
     worst = as_double(0)
-    count k below lines * n { worst = linear.most_of(worst, size_of(jac.k - book.k)) }
+    count k below lines * n { worst = max(worst, abs(jac.k - book.k)) }
     return worst
 }
 
@@ -128,7 +127,7 @@ def reach(many joint arm, int n, int lines, double damping) {
                         count j below n { x = x + jac.(k / lines * n + j) * jac.(rest(k, lines) * n + j) }
                     }
                     linear.lu(square, lines)
-                    room = root(size_of(linear.determinant()))
+                    room = root(abs(linear.determinant()))
                     when least_room < 0 or room < least_room { least_room = room }
                     count r below lines { square.(r * lines + r) = square.(r * lines + r) + damping * damping }
                     linear.lu(square, lines)
@@ -142,7 +141,7 @@ def reach(many joint arm, int n, int lines, double damping) {
                             }
                             count j below n {
                                 q.j = q.j + moved.j
-                                biggest_step = linear.most_of(biggest_step, size_of(moved.j))
+                                biggest_step = max(biggest_step, abs(moved.j))
                             }
                         }
                     }
@@ -223,9 +222,9 @@ def check_slopes() {
     count k below 20 {
         count j below 6 { q.j = joint_at(k, j) }
         slopes(flat, 3, 2)
-        worst_flat = linear.most_of(worst_flat, most_apart(3, 2))
+        worst_flat = max(worst_flat, most_apart(3, 2))
         slopes(six, 6, 6)
-        worst_six = linear.most_of(worst_six, most_apart(6, 6))
+        worst_six = max(worst_six, most_apart(6, 6))
     }
     page.words("the Jacobian from the slopes, against the book's, at 20 places, most apart:")
     page.next()
@@ -310,12 +309,12 @@ def follow(text name, int which, double load, double thinks) {
         ode.rk4(rates, as_double(1) / 1000.0, 1)
         e0 = wanted(ode.t, 0) - ode.y.0
         e1 = wanted(ode.t, 1) - ode.y.1
-        e = linear.most_of(size_of(e0), size_of(e1))
+        e = max(abs(e0), abs(e1))
         when s > 1000 {
-            worst = linear.most_of(worst, e)
+            worst = max(worst, e)
             sum = sum + e0 * e0 + e1 * e1
         }
-        most_torque = linear.most_of(most_torque, linear.most_of(size_of(torque(ode.y, ode.t, 0)), size_of(torque(ode.y, ode.t, 1))))
+        most_torque = max(most_torque, max(abs(torque(ode.y, ode.t, 0)), abs(torque(ode.y, ode.t, 1))))
         when rest(s, every) == 0 {
             when which == 0 { add as_float(e0 * 180.0 / pi()) to off_pd }
             when which == 1 { add as_float(e0 * 180.0 / pi()) to off_torque }
@@ -336,7 +335,7 @@ def dynamics_table() {
         a = joint_at(k, 0)
         b = joint_at(k, 1)
         count i below 2 {
-            count j below 2 { worst = linear.most_of(worst, size_of(dynamics.mass(a, b, i, j, as_double(0)) - dynamics.mass_by_book(b, i, j))) }
+            count j below 2 { worst = max(worst, abs(dynamics.mass(a, b, i, j, as_double(0)) - dynamics.mass_by_book(b, i, j))) }
         }
     }
     page.words("M from the energy, against the book, most apart (kg m2)")

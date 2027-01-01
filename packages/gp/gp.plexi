@@ -77,12 +77,6 @@ def bell(many double h, double a, double b) -> double {
 def straight(many double h, double a, double b) -> double { return maths.exp(2.0 * h.0) * a * b }
 
 def square_of(double x) -> double { return x * x }
-def least_of(double a, double b) -> double {
-    out = a
-    when b < a { out = b }
-    return out
-}
-def between(double low, double x, double high) -> double { return linear.most_of(low, least_of(x, high)) }
 
 def mean_of_ys() -> double {
     total = as_double(0)
@@ -124,7 +118,7 @@ def settle(def kernel) {
         count i below n { fits = fits + (ys.i - middle) * alpha.i }
         logs = as_double(0)
         count i below n { logs = logs + maths.log(linear.lower.(i * n + i)) }
-        evidence = 0.0 - fits / 2.0 - logs - as_double(n) * 1.837877066409345 / 2.0           // log(2 pi)
+        evidence = -fits / 2.0 - logs - as_double(n) * 1.837877066409345 / 2.0           // log(2 pi)
         count j below n {                               // K^-1, a column at a time
             each parts as v at i {
                 v = as_double(0)
@@ -190,7 +184,7 @@ def learn(def kernel, many double start, double start_noise) {
             count i below m { way.i = slopes.i }
         }
         longest = as_double(0)
-        count i below m { longest = linear.most_of(longest, linear.size_of(way.i)) }
+        count i below m { longest = max(longest, abs(way.i)) }
         step = as_double(1)
         when longest > 2 { step = 2.0 / longest }            // no more than a factor of e^2 at once
         before = evidence
@@ -222,7 +216,7 @@ def learn(def kernel, many double start, double start_noise) {
                 }
                 remember(m)
                 flat = as_double(0)
-                count i below m { flat = linear.most_of(flat, linear.size_of(slopes.i)) }
+                count i below m { flat = max(flat, abs(slopes.i)) }
                 is_done = flat < 0.00001 or evidence - before < 0.000000001
             }
         }
@@ -267,12 +261,12 @@ def remember(int m) {
 // tried as h and the noise, kept from -12 to 12 as logs, and the noise from a ten-thousandth of the spread of the points
 def take(def kernel, int m) {
     clear kept_h
-    count i below m - 1 { add between(-12.0, tried.i, 12.0) to kept_h }
+    count i below m - 1 { add clamp(tried.i, -12.0, 12.0) to kept_h }
     mean = mean_of_ys()
     total = as_double(0)
     in order ys as y { total = total + square_of(y - mean) }
     least = maths.log(0.0001 * root(total / as_double(count(ys))) + 0.000000000001)
-    use(kernel, kept_h, maths.exp(between(least, tried.(m - 1), 12.0)))
+    use(kernel, kept_h, maths.exp(clamp(tried.(m - 1), least, 12.0)))
 }
 
 // Where the curve most likely is at x
@@ -309,11 +303,11 @@ def measured_spread_at(def kernel, double x) -> double {
 def gain_at(def kernel, double x, double lowest) -> double {
     mean = mean_at(kernel, x)
     s = spread_at(kernel, x)
-    out = linear.most_of(0.0, lowest - mean)
+    out = max(0.0, lowest - mean)
     when s > 0.000000000001 {
         z = (lowest - mean) / s
         below = 0.5 * (1.0 + as_double(maths.erf(as_float(z / 1.414213562373095))))
-        height = maths.exp(0.0 - z * z / 2.0) / 2.506628274631000
+        height = maths.exp(-z * z / 2.0) / 2.506628274631000
         out = (lowest - mean) * below + s * height
     }
     return out

@@ -17,6 +17,8 @@
 // How far to go each time: try a step, and halve it until the cost goes down by at least a bit of what the slope promised (Armijo). descent then tries a
 // longer one next time. lbfgs begins with 1 each time: from how the slope changed over the last steps it knows how long a step should be.
 
+use maths
+
 constant most = 64                          // numbers
 constant kept = 8                           // steps that lbfgs remembers
 
@@ -61,11 +63,6 @@ def begin(many double start) {
     is_done = false
 }
 
-def size_of(double v) -> double {
-    out = v
-    when v < 0 { out = -v }
-    return out
-}
 def along(many double a, many double b) -> double {
     total = as_double(0)
     count i below n { total = total + a.i * b.i }
@@ -73,7 +70,7 @@ def along(many double a, many double b) -> double {
 }
 def biggest_of(many double a) -> double {
     out = as_double(0)
-    count i below n { when size_of(a.i) > out { out = size_of(a.i) } }
+    count i below n { when abs(a.i) > out { out = abs(a.i) } }
     return out
 }
 
@@ -113,7 +110,7 @@ def descent(def cost, double sure, int longest) {
         flat = biggest_of(slope)
         is_done = flat <= sure
         when not is_done {
-            each way as v at i where i < n { v = 0 - slope.i }
+            each way as v at i where i < n { v = -slope.i }
             walk(cost, step)
             choose {
                 when has_walked {
@@ -143,10 +140,10 @@ def lbfgs(def cost, double sure, int longest) {
             find_way()
             when along(slope, way) >= 0 {                       // not downhill: forget what it knew
                 many_kept = 0
-                each way as v at i where i < n { v = 0 - slope.i }
+                each way as v at i where i < n { v = -slope.i }
             }
             first = as_double(1)
-            when many_kept == 0 { first = 1.0 / most_of(biggest_of(slope), 1.0) }
+            when many_kept == 0 { first = 1.0 / max(biggest_of(slope), 1.0) }
             walk(cost, first)
             choose {
                 when has_walked {
@@ -166,12 +163,6 @@ def lbfgs(def cost, double sure, int longest) {
             rounds = rounds + 1
         }
     }
-}
-
-def most_of(double a, double b) -> double {
-    out = a
-    when b > a { out = b }
-    return out
 }
 
 // The step and how the slope changed, as the newest of the last 8. Only if the ground bends up there
@@ -216,7 +207,7 @@ def find_way() {
         more = goes.k - alongs.k * total
         count i below n { way.i = way.i + steps.(k * most + i) * more }
     }
-    count i below n { way.i = 0 - way.i }
+    count i below n { way.i = -way.i }
 }
 
 // Without slopes: n + 1 corners. The highest one goes through the middle of the others, further if that was good, back if not, and if nothing
@@ -240,7 +231,7 @@ def simplex(def cost, double size, double sure, int longest) {
         next = low
         count k below n + 1 { when k != high and heights.k > heights.next { next = k } }
         apart = as_double(0)
-        count k below n + 1 { count i below n { apart = most_of(apart, size_of(corners.(k * most + i) - corners.(low * most + i))) } }
+        count k below n + 1 { count i below n { apart = max(apart, abs(corners.(k * most + i) - corners.(low * most + i))) } }
         is_done = heights.high - heights.low <= sure and apart <= sure
         when not is_done {
             rounds = rounds + 1

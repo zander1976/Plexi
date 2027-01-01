@@ -57,7 +57,7 @@ def build(path, is_silent=False, extra=()):
     # The silent version is only C, so it comes along in the wasm. Otherwise the page does what is outside.
     parts = write_c(source, path.stem, folder, change=chosen.change, at=home(path), is_silent=True)
     c_files = [p for p in parts.game if p.endswith(".c")] + [str(WEB / "web.c")] + (parts.host[1:] if is_silent else [])
-    flags = [p for p in parts.game if p.startswith(("-D", "-I", "-std", "-f"))] + parts.host_flags[:2]
+    flags = [p for p in parts.game if p.startswith(("-D", "-I", "-std", "-f"))] + parts.host_flags[:3]      # -iquote FOLDER and -I host (game.h)
     objects = []
     for number, file in enumerate(c_files):
         objects.append(str(folder / f"{number}.o"))

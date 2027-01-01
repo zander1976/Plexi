@@ -97,8 +97,8 @@ def curve_at(vec3 p) -> float {
     z = as_int((p.z + 5) * 25.5)
     code = 0
     count b below 8 {
-        code = code + shifted(both_bits(shifted(x, 0 - b), 1), 3 * b + 2) + shifted(both_bits(shifted(y, 0 - b), 1), 3 * b + 1) +
-               shifted(both_bits(shifted(z, 0 - b), 1), 3 * b)
+        code = code + shifted(both_bits(shifted(x, -b), 1), 3 * b + 2) + shifted(both_bits(shifted(y, -b), 1), 3 * b + 1) +
+               shifted(both_bits(shifted(z, -b), 1), 3 * b)
     }
     return as_float(code)
 }
@@ -116,7 +116,7 @@ def build() {
 }
 
 def leaf_box(int leaf) -> node {
-    out = node(vec3(nowhere, nowhere, nowhere), vec3(0 - nowhere, 0 - nowhere, 0 - nowhere))          // empty: no ray meets it
+    out = node(vec3(nowhere, nowhere, nowhere), vec3(-nowhere, -nowhere, -nowhere))          // empty: no ray meets it
     count k below in_a_leaf {
         b = leaf * in_a_leaf + k
         when b < count(balls) {

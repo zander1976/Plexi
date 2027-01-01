@@ -243,6 +243,7 @@ def f() -> float { return d cost(3) / d damper * 2 }"""
                       "def g(float x) -> int { return as_int(x) } def f() -> float { return d g(3) / d x }": "only a float, double, vec3 or vec4 has a slope",
                       "def g(float x, float y) -> float { return x * y } def f() -> float { return g'(3, 4) }": "g'(...): a ' only means a change in time now. Write d g(...) / d and the name of its input",
                       "def g(float x, float y) -> float { return x * y } def f() -> float { return g'y(3, 4) }": "g'y: a ' only means a change in time now. Write d g(...) / d y, or d g / d y after ... for a memory",
+                      "def g(float at, float y) -> float { return at * y } def f() -> float { return g'at(3, 4) }": "g'at: a ' only means a change in time now. Write d g(...) / d at, or d g / d at after ... for a memory",
                       "def g(float x) -> float { return x } def f() -> float { return g''(3) }": "g''(...): a ' only means a change in time now. Write d2 g(...) / d and the name of its input, with a 2 behind it",
                       "def g(float x) -> float { return x } def f() -> float { return d g(3) / x }": "a slope is said like this: d cost(3) / d damper",
                       "def g(float x) -> float { return x } def f() -> float { return d2 g(3) / d x }": "a second slope is said like this: d2 cost(3) / d damper2",
@@ -1541,6 +1542,48 @@ def each_blame(int i) -> float { return w.(i / 2).(rest(i, 2)).matters }"""
             self.assertAlmostEqual(one, wanted, delta=1e-3, msg=str(number))
         refuses(self, {"memory { ns = 3 int\n bs = 3 float\n mistake = float }\ndef think() { mistake = as_float(ns.0 * ns.1) }\ndef go() { bs = d mistake / d ns after think() }": "only a float has a slope"})
 
+    WITHOUT_SLOPE = """layout cell { float out }
+memory {
+    xs = 2 float
+    ts = 2 cell
+    bs = 2 float
+    cs = 2 float
+    mistake = float
+    mistake2 = float
+    seen = float
+    masked = int
+}
+def think() { mistake = xs.0 * xs.0 + without slope (xs.1 * xs.0) + xs.1 * without slope xs.1 }
+def think2() {
+    each ts as t at i { out = xs.i * xs.i }
+    mistake2 = ts.0.out + without slope ts.1.out
+}
+def fill() {
+    xs.0 = 3.0
+    xs.1 = 0.5
+    bs = d mistake / d xs after think()
+    cs = d mistake2 / d xs after think2()
+    think()
+    seen = mistake
+    slope = 2
+    masked = 7 without slope
+}
+def answer(int i) -> float { return bs.i }
+def other(int i) -> float { return cs.i }
+def value() -> float { return seen }
+def bits() -> int { return masked }"""
+
+    def test_without_slope(self):
+        """without slope x: the same value, and the way back stops there (stop-gradient, detach). x without bit(3) is still the bits"""
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(self.WITHOUT_SLOPE, "t"),
+                                 't_fill(); printf("%g %g %g %g %g %d", t_answer(0), t_answer(1), t_other(0), t_other(1), t_value(), t_bits());')
+        self.assertEqual(done.stderr, "")
+        self.assertEqual(done.stdout.split(), ["6", "0.5", "6", "0", "10.75", "5"])          # 9 + 1.5 + 0.25, and by xs.0 only 2 xs.0
+        refuses(self, {"memory { x = float }\ndef f() { x = without slope }": "without slope of what?",
+                       "memory { x = float }\ndef f() { x = 2 * (without slope) }": "without slope of what?",
+                       "def g(float x) -> float { return without slope x * x }\ndef f() -> float { return d g(3) / d x }": "its slope is asked for"})
+
     NET = """layout weight { float is
  float matters }
 layout cell { float out }
@@ -1790,6 +1833,67 @@ def out_blame(int k) -> float { return to_out.k.matters }
                                 ("pictures.b.(y + dy).(x + dx)", "pictures.b.(y + pictures.0.(dy).0).(x + dx)", "inside the ( ) of another")):
             with self.subTest(new), self.assertRaises(CompileError) as wrong:
                 compile_text(CONV.replace(old, new), "t")
+            self.assertIn(words, str(wrong.exception))
+
+    def test_the_blame_through_a_helper(self):
+        """think() calls layer(l, 0.5) in a count: a helper that is given an int and a float and reads the weights itself. The compiler puts it in its place
+        (layer = l, scale = 0.5, then its steps), so a net is layer(0); layer(1), and what it says about every weight is what moving it a little does"""
+        source = """layout weight { float is
+ float matters }
+memory {
+    xs = 3 float
+    hidden = 6 float
+    ws = 18 weight
+    mistake = float
+}
+def fill() {
+    each xs as x at i { x = as_float(i) * 0.4 - 0.3 }
+    each ws as me at i { is = as_float(rest(i * 7, 11)) * 0.1 - 0.45 }
+}
+def layer(int l, float scale) {
+    each hidden as h at i where i / 3 == l {
+        c = rest(i, 3)
+        total = 0.0
+        count k below 3 {
+            w = (l * 3 + c) * 3 + k
+            seen = xs.k
+            when l > 0 {
+                before = k
+                seen = hidden.before
+            }
+            total = total + seen * ws.w.is
+        }
+        h = total * scale
+    }
+}
+def think() {
+    count l below 2 { layer(l, 0.5) }
+    total = 0.0
+    count i below 3 {
+        top = 3 + i
+        total = total + hidden.top * hidden.top
+    }
+    mistake = total
+}
+def learn() { ws.matters = d mistake / d ws.is after think() }
+def nudge(int i, float by) { ws.i.is = ws.i.is + by }
+def blame(int i) -> float { return ws.i.matters }
+def loss() -> float { return mistake }"""
+        main = """t_fill(); t_learn();
+            for (int i = 0; i < 18; i++) { float said = t_blame(i); t_nudge(i, 1e-3f); t_think(); float more = t_loss();
+                t_nudge(i, -2e-3f); t_think(); float less = t_loss(); t_nudge(i, 1e-3f);
+                printf("%.7f %.7f\\n", said, (more - less) / 2e-3f); }"""
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(source, "t"), main)
+        self.assertEqual(done.stderr, "")
+        pairs = [[float(x) for x in line.split()] for line in done.stdout.split("\n") if line]
+        self.assertEqual(len(pairs), 18)
+        self.assertGreater(min(abs(said) for said, _ in pairs), 1e-4)         # both layers get blame, through the helper
+        for said, real in pairs:
+            self.assertAlmostEqual(said, real, delta=1e-3)
+        for think, words in (("count l below 2 { layer(l) }", "is given 1, and it wants 2"),):
+            with self.subTest(think), self.assertRaises(CompileError) as wrong:
+                compile_text(source.replace("count l below 2 { layer(l, 0.5) }", think), "t")
             self.assertIn(words, str(wrong.exception))
 
     def test_what_has_no_blame(self):
@@ -4318,6 +4422,38 @@ def order(double a, double b) -> int {
         self.assertEqual(who_goes(understand(source)), ([("main", 4)], [("main", 3, "works with doubles, and a GPU of Apple has none")]))
 
 
+class WholeDivision(unittest.TestCase):
+    """as_float(3 / 4) was 0.0, and nothing said so: the / is in whole numbers first. Now that is refused, and the words say what to write"""
+    WORDS = ("this / is in whole numbers, so 3 / 4 is already 0 before as_float sees it. For the share, write as_float(hits) / as_float(tries); "
+             "for whole numbers on purpose, put hits / tries in a variable first")
+
+    def test_refused(self):
+        as_double = self.WORDS.replace("as_float", "as_double")
+        refuses(self, {"def f(int hits, int tries) -> float { return as_float(hits / tries) }": "line 1: " + self.WORDS,
+                       "def f() -> float { return as_float(3 / 4) }": self.WORDS,
+                       "def f(int hits, int tries) -> float { return as_float((hits / tries)) * 2.0 }": self.WORDS,
+                       "def f(int hits, int tries) -> double { return as_double(hits / tries) }": as_double,
+                       "def f(int64 hits) -> double { return as_double(hits / 2) }": as_double})
+
+    def test_the_share_and_whole_numbers(self):
+        """The share is 0.75. Whole numbers on purpose, in a variable first, stay what they were: the row of a grid"""
+        header, source = compile_text("""def share(int hits, int tries) -> float { return as_float(hits) / as_float(tries) }
+def row(int i, int wide) -> float {
+    row = i / wide
+    return as_float(row) + 0.5
+}
+def wide_share(int hits, int tries) -> double { return as_double(hits) / as_double(tries) }
+def go(int i) -> float { return as_float(rest(i, 4)) + as_float(i / 4 * 2) }""", "t")
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), header, source, 'printf("%g %g %g %g", t_share(3, 4), t_row(7, 3), t_wide_share(1, 3), t_go(9));')
+        self.assertEqual((done.stdout, done.stderr), ("0.75 2.5 0.333333 5", ""))
+
+    def test_float_and_int_say_as_float(self):
+        refuses(self, {"def f(float x, int n) -> float { return x * n }": "'*' does not work on float and int: write as_float(n) to make the int a float",
+                       "def f(float x, int n) -> bool { return n < x }": "'<' does not work on int and float: write as_float(n) to make the int a float",
+                       "def f(double x, int n) -> double { return x + n }": "'+' does not work on double and int: write as_double(n) to make the int a double"})
+
+
 class Int64(unittest.TestCase):
     """int64: a whole number of 64 bits, for places in files of more than 2 GB. What does not fit goes around, and / rounds down, as for an int"""
     CODE = """
@@ -4900,7 +5036,7 @@ class Errors(unittest.TestCase):
         "def f() { find value as n { } \n value.0 = n }": "unknown name 'n'",
         "def root(float x) -> float { return x }": "already taken",
         "def f() { value.0 = luck(1) }": "takes 2 values",
-        "def f() -> bool { return value.0 == \"a\" }": "does not work on int and text",
+        "def f() -> bool { return value.0 == \"a\" }": "a word column is an int",
         "def f() -> bool { return value.0 == 7 and sum(value) == 1 }": "put this sum in a variable",
         "def f() { value.0 = 1 \n when value.0 == 1 { return 1 } }": "return must be the last line",
         "layout bad { byte x }": "not built yet",

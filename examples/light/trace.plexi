@@ -114,7 +114,7 @@ def meets_ball(ball it, vec3 from, vec3 way) -> float {
     out = scene.nowhere
     when gap > 0 {
         s = root(gap)
-        t = 0 - b - s
+        t = -b - s
         when t <= near { t = s - b }
         when t > near { out = t }
     }
@@ -135,7 +135,8 @@ def bounced(vec3 normal, float a, float b) -> vec3 {
 def path(int dot, int wide, int high, int pass, int seed) -> sample {
     who = chance.stream(chance.stream(seed, pass), dot)
     x = as_float(rest(dot, wide)) + luck(who, 0)
-    y = as_float(dot / wide) + luck(who, 1)
+    row = dot / wide
+    y = as_float(row) + luck(who, 1)
     ahead = space.way(looks - eye)
     right = space.way(space.across(ahead, vec3(0, 1, 0)))
     up = space.across(right, ahead)
@@ -193,7 +194,7 @@ def path(int dot, int wide, int high, int pass, int seed) -> sample {
                             is_out = space.along(way, hit.normal) < 0
                             ratio = 1.5
                             when is_out { ratio = 1 / 1.5 }
-                            cos_in = 0 - space.along(way, facing)
+                            cos_in = -space.along(way, facing)
                             left = 1 - ratio * ratio * (1 - cos_in * cos_in)
                             gone = 1 - cos_in
                             back = 0.04 + 0.96 * gone * gone * gone * gone * gone

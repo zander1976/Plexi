@@ -9,7 +9,7 @@
 //     track.guess(w, run, upto, what)                   a net that sees only the last 10 places the GPS said
 //
 // what: 0 the mean square of how far it is off, in x and y, over steps 1 to upto - 1. 1 and 2: where it thinks the car is (x and y) at step upto - 1.
-// Both are functions with `->`, so a row of an each can follow a whole run, and the compiler gives the slope by one weight: track.follow'w(w, ...).
+// Both are functions with `->`, so a row of an each can follow a whole run, and the compiler gives the slope by one weight: d track.follow(w, ...) / d w.
 
 use chance
 use maths
@@ -38,7 +38,7 @@ memory {
 // A number from -1 to 1 that grows like x for small x and never gets past 1. Others say softsign. Its slope is there everywhere
 def soft(float x) -> float {
     size = x
-    when x < 0 { size = 0 - x }
+    when x < 0 { size = -x }
     return x / (1 + size)
 }
 
@@ -180,7 +180,7 @@ def guess_at(many float w, int run, int t, int what) -> float {
         at = h * 19
         total = w.(at + 18)
         count j below back - 1 {
-            then = numbers.most(t - j - 1, 0)
+            then = max(t - j - 1, 0)
             total = total + w.(at + j) * (gps.run.then.0 - gps.run.t.0) / 5 + w.(at + 9 + j) * (gps.run.then.1 - gps.run.t.1) / 5
         }
         cell = soft(total)

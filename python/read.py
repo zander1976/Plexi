@@ -125,7 +125,7 @@ class Book:
             self.numbers[kind] = self.every_number(kind)
         values = {}
         for (path, part), text in zip(self.numbers[kind], texts):
-            if part == "float":
+            if part in ("float", "double"):
                 values[path] = float(text)
             else:
                 values[path] = int(text)

@@ -24,6 +24,8 @@
 //   is lost digits (Jacobi, 1846). svd turns two columns until they stand square on each other (Hestenes, 1958).
 // - conjugate: walk downhill, every step square on all steps before it (Hestenes and Stiefel, 1952). n steps would be exact, and far fewer are enough.
 
+use maths
+
 constant most = 128                         // lines and columns
 constant all = 16384                        // numbers in a table
 constant most_long = 65536                  // for conjugate
@@ -64,16 +66,6 @@ memory {
 // 2^-52: next to 1, a double cannot tell what is smaller apart from 0
 def lost() -> double { return as_double(1) / 67108864.0 / 67108864.0 }
 
-def size_of(double x) -> double {
-    out = x
-    when x < 0 { out = -x }
-    return out
-}
-def most_of(double a, double b) -> double {
-    out = a
-    when b > a { out = b }
-    return out
-}
 def sign_of(double x) -> double {           // 1 for 0 too
     out = as_double(1)
     when x < 0 { out = as_double(-1) }
@@ -94,7 +86,7 @@ def lu(many double a, int n) {
     least = as_double(-1)
     count c below n {
         best = c
-        count r from c + 1 to n - 1 { when size_of(work.(r * n + c)) > size_of(work.(best * n + c)) { best = r } }
+        count r from c + 1 to n - 1 { when abs(work.(r * n + c)) > abs(work.(best * n + c)) { best = r } }
         when best != c {
             count k below n {
                 keeps = work.(c * n + k)
@@ -106,8 +98,8 @@ def lu(many double a, int n) {
             line_of.best = keeps_line
             flips = flips + 1
         }
-        pivot = size_of(work.(c * n + c))
-        biggest = most_of(biggest, pivot)
+        pivot = abs(work.(c * n + c))
+        biggest = max(biggest, pivot)
         when least < 0 or pivot < least { least = pivot }
         when pivot > 0 {
             each work as x at i where i < n * n and i / n > c and rest(i, n) >= c {
@@ -202,7 +194,7 @@ def mirror_all(many double a, int many_lines, int wide_too) {
         count r from k to m - 1 { long = long + triangle.(r * w + k) * triangle.(r * w + k) }
         long = root(long)
         top = triangle.(k * w + k)
-        to = 0 - sign_of(top) * long
+        to = -sign_of(top) * long
         each mirrors as v at i where i < m * w and rest(i, w) == k {
             v = as_double(0)
             when i / w >= k { v = triangle.i }
@@ -223,7 +215,7 @@ def mirror_all(many double a, int many_lines, int wide_too) {
                 }
             }
         }
-        when size_of(triangle.(k * w + k)) <= as_double(m) * lost() * long or long == 0 { is_one = false }
+        when abs(triangle.(k * w + k)) <= as_double(m) * lost() * long or long == 0 { is_one = false }
     }
 }
 
@@ -353,7 +345,7 @@ def spin(int p, int q, int n) {
     corner = work.(p * n + q)
     when corner != 0 {
         theta = (work.(q * n + q) - work.(p * n + p)) / (2.0 * corner)
-        t = sign_of(theta) / (size_of(theta) + root(theta * theta + 1.0))
+        t = sign_of(theta) / (abs(theta) + root(theta * theta + 1.0))
         c = 1.0 / root(t * t + 1.0)
         s = t * c
         count k below n {
@@ -411,10 +403,10 @@ def svd(many double a, int many_lines, int wide_too) {
                     beta = beta + uq * uq
                     gamma = gamma + up * uq
                 }
-                when size_of(gamma) > lost() * root(alpha * beta) and gamma != 0 {
+                when abs(gamma) > lost() * root(alpha * beta) and gamma != 0 {
                     is_done = false
                     zeta = (beta - alpha) / (2.0 * gamma)
-                    t = sign_of(zeta) / (size_of(zeta) + root(1.0 + zeta * zeta))
+                    t = sign_of(zeta) / (abs(zeta) + root(1.0 + zeta * zeta))
                     c = 1.0 / root(1.0 + t * t)
                     s = c * t
                     count i below m {

@@ -3,6 +3,8 @@
 // A drop is not something that is moved. The world is full of thin walls that you cannot see, one behind the other, and rain runs down on them. A ray that goes through
 // asks each of them: is there a drop here, now? So there is no list of drops, a million is as quick as none, and if you walk by, they stand where they should.
 
+use maths
+
 constant cells   = 128                      // to both sides
 constant cell    = 16.0
 constant nowhere = -99999.0
@@ -24,8 +26,9 @@ def look_up(vec3 eye) {
     corner = vec3(as_float(level.down(eye.x / cell) - cells / 2) * cell, as_float(level.down(eye.y / cell) - cells / 2) * cell, 0)
     each floors as me at i {
         me = nowhere
+        row = i / cells
         count k below 4 { when me == nowhere {                              // higher up, if this is inside of a wall
-            here = corner + vec3((as_float(rest(i, cells)) + 0.5) * cell, (as_float(i / cells) + 0.5) * cell, eye.z + 8 + as_float(k) * 120)
+            here = corner + vec3((as_float(rest(i, cells)) + 0.5) * cell, (as_float(row) + 0.5) * cell, eye.z + 8 + as_float(k) * 120)
             over = ray.look(here, vec3(0, 0, 8000))
             when over.wall >= 0 {
                 w = over.wall
@@ -79,11 +82,11 @@ def seen(vec3 eye, vec3 way, float far, float time) -> float {
             wide = 0.012 + t * 0.00025                               // never thinner than a dot of the screen
             when off < wide and off > -wide and part_of(run) < 0.2 {
                 there = eye + way * t
-                when z > floor_at(there) { sum = sum + 0.4 * sight.least_of(t / 80, 1) * (1 - part_of(run) * 4) }
+                when z > floor_at(there) { sum = sum + 0.4 * min(t / 80, 1) * (1 - part_of(run) * 4) }
             }
         }
     }
-    return sight.least_of(sum, 1)
+    return min(sum, 1)
 }
 
 // How wet is the floor here? In a puddle it is 1
@@ -98,7 +101,7 @@ def wet_at(vec3 place) -> float {
         a = a * a * (3 - 2 * a)
         b = b * b * (3 - 2 * b)
         n = (luck(x, y) * (1 - a) + luck(x + 1, y) * a) * (1 - b) + (luck(x, y + 1) * (1 - a) + luck(x + 1, y + 1) * a) * b
-        out = 0.25 + sight.least_of(sight.most_of((n - 0.45) * 6, 0), 0.75)
+        out = 0.25 + min(max((n - 0.45) * 6, 0), 0.75)
     }
     return out
 }

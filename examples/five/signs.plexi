@@ -57,11 +57,11 @@ def begin() {
         choose {
             when i < net.wide {
                 a = i * (digits.dots + 1) + digits.dots
-                x = as_int(numbers.down((0 - net.one.a.is) / net.middle.0))
+                x = as_int(numbers.down((-net.one.a.is) / net.middle.0))
             }
             when i < net.wide * 2 {
                 a = (i - net.wide) * (net.wide + 1) + net.wide
-                x = as_int(numbers.down((0 - net.two.a.is) / net.middle.1))
+                x = as_int(numbers.down((-net.two.a.is) / net.middle.1))
             }
             otherwise {
                 a = (i - net.wide * 2) * (net.wide + 1) + net.wide

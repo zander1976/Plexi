@@ -6,6 +6,8 @@
 //
 // And what goes bang is a lamp for a moment. The old look has that too, as in Quake: it is brighter close by, also behind a wall. In the new look the light has to get there.
 
+use maths
+
 constant most_blockers = 40
 constant most_solids   = 24000
 constant round         = 7.0                // a lamp is not a point, so a shadow is soft. Every dot asks another place in it
@@ -198,7 +200,7 @@ def bounced(vec3 here, vec3 normal) -> vec3 {
         far = space.along(to, to) + 400                                     // very close it would be too bright, because a spot is not a dot
         there = -space.along(to, b.aims)
         straight = space.along(to, normal)
-        when there > 0 and straight > 0 { out = out + b.color * (there * straight / far * sight.least_of(b.size / far, 1)) }
+        when there > 0 and straight > 0 { out = out + b.color * (there * straight / far * min(b.size / far, 1)) }
     }
     return out
 }
@@ -219,8 +221,8 @@ def make_solid() {
         high = -low
         count k below models.shapes.s.corners {
             p = corner_of(i, k)
-            low = vec3(sight.least_of(low.x, p.x), sight.least_of(low.y, p.y), sight.least_of(low.z, p.z))
-            high = vec3(sight.most_of(high.x, p.x), sight.most_of(high.y, p.y), sight.most_of(high.z, p.z))
+            low = vec3(min(low.x, p.x), min(low.y, p.y), min(low.z, p.z))
+            high = vec3(max(high.x, p.x), max(high.y, p.y), max(high.z, p.z))
         }
         m.middle = (low + high) * 0.5
         m.size = space.length(high - low) * 0.5

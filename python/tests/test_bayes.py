@@ -275,7 +275,7 @@ class Bayes(unittest.TestCase):
     def setUpClass(cls):
         cls.folder = tempfile.TemporaryDirectory()
         home = Path(cls.folder.name)
-        files = {"main": MAIN, **{name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("bayes", "chance", "stats", "numbers")}}
+        files = {"main": MAIN, **{name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("bayes", "chance", "stats", "numbers", "maths")}}
         header, source = compile_text(files, "c")
         (home / "c.h").write_text(header)
         (home / "c.c").write_text(source)

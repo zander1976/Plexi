@@ -62,7 +62,7 @@ memory {
 // z for row i at date k: row 2j and 2j + 1 share the luck of j, with opposite signs
 def shock(int i, int k) -> float {
     z = numbers.bell(chance.stream(seed, i / 2), k)
-    when rest(i, 2) == 1 { z = 0 - z }
+    when rest(i, 2) == 1 { z = -z }
     return z
 }
 
@@ -133,7 +133,7 @@ def sde_off(int m, int p) -> float {
         }
     }
     exact = sde_start * maths.exp(mu - sigma * sigma / 2 + sigma * w)
-    return numbers.without_sign(s - exact)
+    return abs(s - exact)
 }
 
 
@@ -208,10 +208,10 @@ def start() {
     page.precise(call - put, 10, 50)
     page.next()
     page.words("        S - K e^-rT")
-    page.precise(s0 - k0 * maths.exp(0.0 - r0 * t0), 10, 50)
+    page.precise(s0 - k0 * maths.exp(-r0 * t0), 10, 50)
     page.next()
     page.words("        difference")
-    page.precise(call - put - (s0 - k0 * maths.exp(0.0 - r0 * t0)), 15, 50)
+    page.precise(call - put - (s0 - k0 * maths.exp(-r0 * t0)), 15, 50)
     page.next()
     page.next()
 
@@ -252,7 +252,7 @@ def start() {
         (finance.call_price(s0, k0, r0, v0 + h, t0) - finance.call_price(s0, k0, r0, v0 - h, t0)) / (2.0 * h))
     greek_row("call rho     d C / d r", d finance.call_price(s0, k0, r0, v0, t0) / d rate, finance.greek(s0, k0, r0, v0, t0, true, 3),
         (finance.call_price(s0, k0, r0 + h, v0, t0) - finance.call_price(s0, k0, r0 - h, v0, t0)) / (2.0 * h))
-    greek_row("call theta   -d C / d T", 0.0 - d finance.call_price(s0, k0, r0, v0, t0) / d years, finance.greek(s0, k0, r0, v0, t0, true, 4),
+    greek_row("call theta   -d C / d T", -d finance.call_price(s0, k0, r0, v0, t0) / d years, finance.greek(s0, k0, r0, v0, t0, true, 4),
         (finance.call_price(s0, k0, r0, v0, t0 - h) - finance.call_price(s0, k0, r0, v0, t0 + h)) / (2.0 * h))
     greek_row("put delta    d P / d S", d finance.put_price(s0, k0, r0, v0, t0) / d spot, finance.greek(s0, k0, r0, v0, t0, false, 0),
         (finance.put_price(s0 + h, k0, r0, v0, t0) - finance.put_price(s0 - h, k0, r0, v0, t0)) / (2.0 * h))
@@ -262,11 +262,11 @@ def start() {
         (finance.put_price(s0, k0, r0, v0 + h, t0) - finance.put_price(s0, k0, r0, v0 - h, t0)) / (2.0 * h))
     greek_row("put rho      d P / d r", d finance.put_price(s0, k0, r0, v0, t0) / d rate, finance.greek(s0, k0, r0, v0, t0, false, 3),
         (finance.put_price(s0, k0, r0 + h, v0, t0) - finance.put_price(s0, k0, r0 - h, v0, t0)) / (2.0 * h))
-    greek_row("put theta    -d P / d T", 0.0 - d finance.put_price(s0, k0, r0, v0, t0) / d years, finance.greek(s0, k0, r0, v0, t0, false, 4),
+    greek_row("put theta    -d P / d T", -d finance.put_price(s0, k0, r0, v0, t0) / d years, finance.greek(s0, k0, r0, v0, t0, false, 4),
         (finance.put_price(s0, k0, r0, v0, t0 - h) - finance.put_price(s0, k0, r0, v0, t0 + h)) / (2.0 * h))
     page.words("theta a day (365)")
-    page.precise((0.0 - d finance.call_price(s0, k0, r0, v0, t0) / d years) / 365.0, 9, 50)
-    page.precise((0.0 - d finance.put_price(s0, k0, r0, v0, t0) / d years) / 365.0, 9, 66)
+    page.precise((-d finance.call_price(s0, k0, r0, v0, t0) / d years) / 365.0, 9, 50)
+    page.precise((-d finance.put_price(s0, k0, r0, v0, t0) / d years) / 365.0, 9, 66)
     page.words("   call, put")
     page.next()
     page.next()

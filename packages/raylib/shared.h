@@ -31,7 +31,9 @@ static int key_called(const char *name)
 }
 
 /* Seconds since midnight, local time. In a rehearsal it is made up: 65 seconds before midnight, and then as many frames as went by. */
+#ifndef __wasm__
 #include <sys/time.h>
+#endif
 #include <time.h>
 extern int host_rehearses;
 static int rehearsed;               /* frames so far */
@@ -40,12 +42,18 @@ float raylib_local_seconds(void)
     if (host_rehearses) {
         return 86400.0f - 65.0f + (float)rehearsed / 60.0f;
     }
+#ifdef __wasm__
+    struct timespec clock;           /* the web has no local time of day here: seconds of the page's clock, as a day */
+    clock_gettime(CLOCK_MONOTONIC, &clock);
+    return (float)(clock.tv_sec % 86400) + (float)clock.tv_nsec / 1e9f;
+#else
     struct timeval now;
     gettimeofday(&now, NULL);
     time_t whole = now.tv_sec;
     struct tm here;
     localtime_r(&whole, &here);
     return (float)(here.tm_hour * 3600 + here.tm_min * 60 + here.tm_sec) + (float)now.tv_usec / 1e6f;
+#endif
 }
 
 /* Made-up input. The mouse goes round everywhere, and clicks now and then. */

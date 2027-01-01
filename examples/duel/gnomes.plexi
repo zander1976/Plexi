@@ -1,5 +1,7 @@
 // Two gnomes and their kegs. What a player does comes from duet.did, and it does not matter who is on this computer.
 
+use maths
+
 constant walks = 220.0
 constant flies = 520.0
 
@@ -42,12 +44,6 @@ def start() {
 
 def is_on(int buttons, int which) -> bool { return rest(buttons / which, 2) == 1 }
 
-def between(float x, float low, float high) -> float {
-    when x < low { x = low }
-    when x > high { x = high }
-    return x
-}
-
 def walk(int who, int buttons) {
     way = vec3(0, 0, 0)
     when is_on(buttons, 1) { way.x = way.x - 1 }
@@ -59,7 +55,7 @@ def walk(int who, int buttons) {
     when long > 0 and here.dizzy <= 0 {
         here.looks = way / long
         here.place = here.place + here.looks * walks * step
-        here.place = vec3(between(here.place.x, 30, 770), between(here.place.y, 60, 570), 0)
+        here.place = vec3(clamp(here.place.x, 30, 770), clamp(here.place.y, 60, 570), 0)
     }
     here.ready = here.ready - step
     here.dizzy = here.dizzy - step

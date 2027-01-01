@@ -25,8 +25,10 @@ inline long register restrict short signed sizeof static struct switch typedef u
 volatile while main
 """.split())
 TURNS = {"update", "start", "listen", "stepped", "draw"}      # of these, a file has only one
+ARITHMETIC = ("+", "-", "*", "/", "<", "<=", ">", ">=", "==", "!=")
+WHOLE_DIVISIONS = {("as_float", "divided"), ("as_double", "divided"), ("as_double", "int64_divided")}    # as_float(hits / tries) is 0 or 1
 WIDE = {"as_double", "as_int64"}   # a number with twice the digits, from an int or a float. An int64 is a whole number of 64 bits
-MATHS = {"sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "log", "log2", "log10", "pow", "sinh", "cosh", "tanh", "erf"}   # with use maths, sin(x) is maths.sin(x)
+MATHS = {"sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "log", "log2", "log10", "pow", "sinh", "cosh", "tanh", "erf", "abs", "min", "max", "clamp", "sign"}   # with use maths, sin(x) is maths.sin(x)
 CALLED = set(BASICS) | WIDE | LIKE_CALLS          # what is written like a call, so no function or layout can have that name
 
 
@@ -819,6 +821,12 @@ class Checker:
             if as_byte is not None:
                 return as_byte
         raise CompileError(line, f"expected {wanted} but this is {value.type or 'nothing'}")
+
+
+def whole_division(name):
+    """as_float(hits / tries) is 0 when there are fewer hits than tries: the / is done in whole numbers, and only then made a float"""
+    return (f"this / is in whole numbers, so 3 / 4 is already 0 before {name} sees it. For the share, write {name}(hits) / {name}(tries); "
+            f"for whole numbers on purpose, put hits / tries in a variable first")
 
 
 def byte_from(value):
@@ -1809,6 +1817,7 @@ class FunctionChecker:
 
     def binary(self, node):
         left, right = self.expression(node.left), self.expression(node.right)
+        left, right = self.word_by_word(node, left, right)
         if node.op in BIT_WORDS:
             return self.bits(node, left, right)
         if left.type == "float":
@@ -1836,9 +1845,22 @@ class FunctionChecker:
         if node.op == "/" and left.type == right.type == "int64":
             return self.divided("int64_divided", [left, right], node.line)
         kind = self.result_type(node.op, left.type, right.type)
+        if kind is None and node.op in ARITHMETIC and sorted((left.type, right.type)) in (["float", "int"], ["double", "int"]):
+            wide = "double" if "double" in (left.type, right.type) else "float"
+            raise CompileError(node.line, f"'{node.op}' does not work on {left.type} and {right.type}: write as_{wide}(n) to make the int a {wide}")
         if kind is None:
             raise CompileError(node.line, f"'{node.op}' does not work on {left.type} and {right.type}")
         return meaning.Binary(node.op, left, right, kind, self.shared_group([left, right], node.line))
+
+    def word_by_word(self, node, left, right):
+        """group == "drug": a word column is an int, so the word is asked for its number, table.code("drug"). Never by the order first seen"""
+        if node.op not in ("==", "!=") or {left.type, right.type} != {"int", "text"}:
+            return left, right
+        words = node.right if right.type == "text" else node.left
+        if "table" not in self.module.uses_of(self.file) | self.module.uses_of("main"):
+            raise CompileError(node.line, "a word column is an int, and its words have numbers in packages/table. With use table, == and a word ask for the number of that word")
+        asked = self.expression(tree.Call("table.code", [words], node.line, tree.Path(["table"], node.line)))
+        return (left, asked) if right.type == "text" else (right, asked)        # the word last, as in the compiler in plexi
 
     def bits(self, node, left, right):
         """has, with and without. What comes out of the last two is the kind of the left side, so it fits where that came from."""
@@ -1983,6 +2005,8 @@ class FunctionChecker:
             if isinstance(arg, tree.Into):
                 raise CompileError(arg.line, f"into goes with memory that a function fills, and '{node.name}' takes no memory there. It would be: def {node.name}(many float table)")
         args = [self.expression(arg) for arg in node.args]
+        if len(args) == 1 and isinstance(args[0], meaning.Basic) and (node.name, args[0].name) in WHOLE_DIVISIONS:
+            raise CompileError(node.line, whole_division(node.name))
         group = self.shared_group(args, node.line)
         # A layout of another file has this name, and this file has a function with it: the function is meant
         is_function = self.module.homes.get(node.name) not in (None, self.file) and self.module.function_named(self.file, node.name) in self.module.sources

@@ -301,6 +301,7 @@ layout progress_here {
     int first_mail                  // the group that is the first kind of message
     int lone                        // -1, or the word of a memory that is all there is left of =, like out = 1 - p
     int reading                     // in load ... meanwhile { }: 1 + the memory that the file comes into. 0 if not
+    int divided                     // the step of the last / of two whole numbers, so as_float(a / b) is told. 0 if none
 }
 
 memory {
@@ -1001,7 +1002,7 @@ def file_called(int start, int length) -> int {
 def is_maths_name() -> bool {
     return is_here("sin") or is_here("cos") or is_here("tan") or is_here("asin") or is_here("acos") or is_here("atan") or is_here("atan2") or is_here("exp") or
         is_here("log") or is_here("log2") or is_here("log10") or is_here("pow") or is_here("sinh") or is_here("cosh") or is_here("tanh") or
-        is_here("erf")
+        is_here("erf") or is_here("abs") or is_here("min") or is_here("max") or is_here("clamp") or is_here("sign")
 }
 
 def maths_file() -> int {
@@ -1563,12 +1564,75 @@ def do_sign(int sign) {
     }
 }
 
+// A float or a double next to an int that is not a number written out, like x * hits
+def is_mixed(int wide, int other) -> bool {
+    is_wide = values.wide.type == type_float or values.wide.type == type_double
+    return is_wide and values.other.type == type_int and values.other.form != in_source and values.other.form != as_number
+}
+
+def wrong_mixed(int sign, int a, int b) {
+    when count(complaint) == 0 {
+        wrong("'")
+        say_sign(sign)
+        add "' does not work on " to complaint
+        say_kind(values.a.type)
+        add " and " to complaint
+        say_kind(values.b.type)
+        wide = values.a.type
+        when wide == type_int { wide = values.b.type }
+        add ": write as_" to complaint
+        say_kind(wide)
+        add "(n) to make the int a " to complaint
+        say_kind(wide)
+    }
+}
+
+def say_sign(int sign) {
+    when sign == 1 { add "+" to complaint }
+    when sign == 2 { add "-" to complaint }
+    when sign == 3 { add "*" to complaint }
+    when sign == 4 { add "/" to complaint }
+    when sign == 5 { add "<" to complaint }
+    when sign == 6 { add "<=" to complaint }
+    when sign == 7 { add ">" to complaint }
+    when sign == 8 { add ">=" to complaint }
+    when sign == 9 { add "==" to complaint }
+    when sign == 10 { add "!=" to complaint }
+}
+
+def say_kind(int type) {
+    when type == type_int { add "int" to complaint }
+    when type == type_float { add "float" to complaint }
+    when type == type_double { add "double" to complaint }
+}
+
+// What / of two whole numbers just made, so as_float(a / b) can be told: that is 0 when a is smaller
+def divided_here() {
+    v = my.values - 1
+    my.divided = values.v.n1
+}
+
+// as_float(hits / tries): the / is in whole numbers first, and 3 / 4 is 0. The words are those of whole_division in python/compiler/checker.py
+def wrong_whole_division(text name) {
+    when count(complaint) == 0 {
+        wrong("this / is in whole numbers, so 3 / 4 is already 0 before ")
+        add name to complaint
+        add " sees it. For the share, write " to complaint
+        add name to complaint
+        add "(hits) / " to complaint
+        add name to complaint
+        add "(tries); for whole numbers on purpose, put hits / tries in a variable first" to complaint
+    }
+}
+
 def do_plain_sign(int sign) {
+    when sign == 9 or sign == 10 { word_by_word() }
     a = my.values - 2
     b = my.values - 1
     // the one that is still open becomes what the other is
     when values.a.form == as_words { fit(a, values.b.type) }
     when values.b.form == as_words { fit(b, values.a.type) }
+    when sign <= 10 and (is_mixed(a, b) or is_mixed(b, a)) { wrong_mixed(sign, a, b) }
     when values.a.type == type_float and values.b.type == type_int { fit(b, type_float) }
     when values.b.type == type_float and values.a.type == type_int { fit(a, type_float) }
     when values.a.type == type_double and (values.b.form == in_source or values.b.form == as_number) { fit(b, type_double) }        // 0.1 next to a double is one too
@@ -1621,7 +1685,10 @@ def do_plain_sign(int sign) {
             when sign == 1 { two_doubles("addl", 2, type, false) }
             when sign == 2 { two_doubles("subl", 2, type, false) }
             when sign == 3 { two_doubles("mull", 2, type, false) }
-            when sign == 4 { two_doubles("divl", 2, type, false) }
+            when sign == 4 {
+                two_doubles("divl", 2, type, false)
+                divided_here()
+            }
             when sign == 5 { two_doubles("ltl", 1, type_bool, false) }
             when sign == 6 { two_doubles("lel", 1, type_bool, false) }
             when sign == 7 { two_doubles("ltl", 1, type_bool, true) }
@@ -1633,7 +1700,10 @@ def do_plain_sign(int sign) {
             when sign == 1 { two_to_one("add", type, false) }
             when sign == 2 { two_to_one("sub", type, false) }
             when sign == 3 { two_to_one("mul", type, false) }
-            when sign == 4 { two_to_one("div", type, false) }
+            when sign == 4 {
+                two_to_one("div", type, false)
+                divided_here()
+            }
             when sign == 5 { two_to_one("lt", type_bool, false) }
             when sign == 6 { two_to_one("le", type_bool, false) }
             when sign == 7 { two_to_one("lt", type_bool, true) }
@@ -1643,6 +1713,59 @@ def do_plain_sign(int sign) {
         }
         otherwise { wrong("this cannot be done with this type") }
     }
+}
+
+// group == "drug": a word column is an int, so the word is asked for its number, table.code("drug"). Never by the order first seen.
+// The word goes last, so "drug" == group is group == table.code("drug") too, as in checker.py
+def word_by_word() {
+    a = my.values - 2
+    b = my.values - 1
+    is_words_a = values.a.form == as_words or values.a.type == type_text
+    is_words_b = values.b.form == as_words or values.b.type == type_text
+    is_int_a = values.a.form != as_words and values.a.type == type_int
+    is_int_b = values.b.form != as_words and values.b.type == type_int
+    when is_int_a and is_words_b or is_int_b and is_words_a {
+        when is_words_a {
+            kept = values.a
+            values.a = values.b
+            values.b = kept
+        }
+        home = -1
+        count main_too below 2 {
+            in order packages_used as one where home < 0 and (one.from == my.file or main_too == 1 and one.from == 0) {
+                t = one.to
+                when is_word_at(t, "table") { home = file_called(tokens.t.start, tokens.t.length) }
+            }
+        }
+        f = -1
+        in order functions as one at i where home >= 0 and one.file == home and one.params == 1 { when part(source, one.short, one.short_length) == "code" { f = i } }
+        choose {
+            when f < 0 { wrong("a word column is an int, and its words have numbers in packages/table. With use table, == and a word ask for the number of that word") }
+            otherwise { ask_code(f) }
+        }
+    }
+}
+
+// table.code(the value on top), as close_paren calls a function of another file
+def ask_code(int f) {
+    v = my.values - 1
+    fit(v, type_text)
+    note_reach(functions.f.file, functions.f.at)
+    when functions.f.file != my.file and my.file > 0 and my.mode == alone {
+        add call_made(f, my.at) to asked_of_others
+        add my.file to asked_from
+    }
+    when my.mode == alone {
+        add call_made(my.function, f) to calls
+        note_call(f)
+    }
+    when my.reading > 0 { add call_in_loop(f, my.reading - 1, my.at) to calls_while_reading }
+    begin_step(1)
+    say("call ")
+    say_function(f)
+    say_all(v)
+    my.values = v
+    end_step(1, type_int)
 }
 
 def push_wait(int kind, int a, int b, int c, int level) {
@@ -2718,6 +2841,9 @@ def do_given(int given) {
     before = v - 1                              // of rest(a, b), a. Not there if it has one value
     when before < 0 { before = 0 }
     type = values.v.type
+    is_divided = values.v.form == in_steps and values.v.n1 == my.divided and my.divided > 0
+    when is_divided and given == 4 and type == type_int { wrong_whole_division("as_float") }
+    when is_divided and given == 13 and (type == type_int or type == type_int64) { wrong_whole_division("as_double") }
     choose {
         when type == type_double and given == 3 { wide_step("rootd", 1, 2, type_double) }
         when type == type_double and given == 4 { wide_step("floatd", 1, 1, type_float) }
@@ -7684,6 +7810,7 @@ def write_function() {
     when my.version >= 0 { f = my.version }
     my.function = f
     my.steps = 0
+    my.divided = 0
     my.labels = 0
     my.locals = 0
     my.line = -1
@@ -7987,6 +8114,7 @@ def compile(text from, text into) {
     add_sums()
     add_blames()
     add_slopes()
+    add_stills()
     add_rates()
     add_picks()
     add_said()

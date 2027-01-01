@@ -106,7 +106,7 @@ def update() {
         rel = it.speed - wind_at(it.place.y, as_float(main.ticks) * main.step)
         fast = root(rel.x * rel.x + rel.y * rel.y + rel.z * rel.z)
         place' = it.speed
-        speed' = vec3(0, 0 - gravity, 0) - rel * (fast * it.catches / it.mass)
+        speed' = vec3(0, -gravity, 0) - rel * (fast * it.catches / it.mass)
         age' = 1.0
     }
     in order flying as it where age >= fuse {

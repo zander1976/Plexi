@@ -46,11 +46,6 @@ memory {
 
 def pi() -> double { return as_double(3.141592653589793) }
 def order(double before, double now) -> double { return maths.log(before / now) / maths.log(as_double(2)) }
-def size_of(double x) -> double {
-    out = x
-    when x < 0 { out = 0.0 - x }
-    return out
-}
 
 // 1. The rod
 
@@ -70,7 +65,7 @@ def rod_entry(int e, int m) -> double {
     out = as_double(0)
     choose {
         when m == 0 or m == 3 { out = conduct() / h }
-        when m < 4 { out = 0.0 - conduct() / h }
+        when m < 4 { out = -conduct() / h }
         otherwise {
             count g below 8 {
                 t = calculus.nodes.g
@@ -121,7 +116,7 @@ def rod(int n) {
 def rod_nodes_off() -> double {
     out = as_double(0)
     count i below rod_n + 1 {
-        off = size_of(band.answer.i - rod_exact(as_double(i) * rod_h))
+        off = abs(band.answer.i - rod_exact(as_double(i) * rod_h))
         when off > out { out = off }
     }
     return out
@@ -202,7 +197,7 @@ def beam_entry(int e, int m) -> double {
         when m < 16 { out = bend() / (h * h * h) * hermite(m / 4, rest(m, 4), h) }
         when m == 16 or m == 18 { out = along() * h / 2.0 }
         when m == 17 { out = along() * h * h / 12.0 }
-        otherwise { out = 0.0 - along() * h * h / 12.0 }
+        otherwise { out = -along() * h * h / 12.0 }
     }
     return out
 }
@@ -239,7 +234,7 @@ def beam_between_off() -> double {
     count e below beam_n {
         count k from 1 to 3 {
             s = as_double(k) / 4.0
-            off = size_of(beam_at(e, s) - beam_exact((as_double(e) + s) * beam_h))
+            off = abs(beam_at(e, s) - beam_exact((as_double(e) + s) * beam_h))
             when off > out { out = off }
         }
     }
@@ -369,7 +364,7 @@ def plate_entry(int e, int m) -> double {
     count r below 3 {
         count s below 3 { total = total + strain_of(e, r, p) * stiff(r, s) * strain_of(e, s, q) }
     }
-    return total * thick() * size_of(twice_area(e)) / 2.0
+    return total * thick() * abs(twice_area(e)) / 2.0
 }
 
 def unknown_of(int e, int p) -> int { return 2 * corners.e.(p / 2) + rest(p, 2) }
@@ -416,14 +411,14 @@ def plate(int around, int out) {
 // The two triangles of layer j in the last turn, next to the y axis: the mean stress xx, and where their middle is
 def piece_stress(int j) -> double {
     e = 2 * (j * turns + turns - 1)
-    a0 = size_of(twice_area(e))
-    a1 = size_of(twice_area(e + 1))
+    a0 = abs(twice_area(e))
+    a1 = abs(twice_area(e + 1))
     return (stresses.e.0 * a0 + stresses.(e + 1).0 * a1) / (a0 + a1)
 }
 def piece_middle(int j, int c) -> double {
     e = 2 * (j * turns + turns - 1)
-    a0 = size_of(twice_area(e))
-    a1 = size_of(twice_area(e + 1))
+    a0 = abs(twice_area(e))
+    a1 = abs(twice_area(e + 1))
     m0 = (spots.(corners.e.0).(c) + spots.(corners.e.1).(c) + spots.(corners.e.2).(c)) / 3.0
     f = e + 1
     m1 = (spots.(corners.f.0).(c) + spots.(corners.f.1).(c) + spots.(corners.f.2).(c)) / 3.0
@@ -444,7 +439,7 @@ def kirsch(double x, double y) -> double {
     s2 = maths.sin(2.0 * angle)
     rr = 0.5 * (1.0 - q) + 0.5 * (1.0 - 4.0 * q + 3.0 * q * q) * c2
     tt = 0.5 * (1.0 + q) - 0.5 * (1.0 + 3.0 * q * q) * c2
-    rt = 0.0 - 0.5 * (1.0 + 2.0 * q - 3.0 * q * q) * s2
+    rt = -0.5 * (1.0 + 2.0 * q - 3.0 * q * q) * s2
     c = x * x / r2
     s = y * y / r2
     return rr * c + tt * s - 2.0 * rt * x * y / r2

@@ -70,7 +70,8 @@ def height_of(int spot) -> float {
 }
 
 def middle_of(int spot) -> vec3 {
-    return vec3(as_float(rest(spot, wide)) + 0.5, as_float(spot / wide) + 0.5, height_of(spot))
+    row = spot / wide
+    return vec3(as_float(rest(spot, wide)) + 0.5, as_float(row) + 0.5, height_of(spot))
 }
 
 def is_walkable(int spot) -> bool {

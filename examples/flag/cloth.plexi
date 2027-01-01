@@ -4,8 +4,8 @@
 // it does not fold flat. While one of them moves, the others move too: that is why all of them take their four tries together. See "How fast it
 // changes" in docs/REFERENCE.md.
 
-use numbers
 use space
+use maths
 
 constant wide = 40                          // points
 constant high = 24
@@ -33,7 +33,10 @@ def start() {
     held = -1
     wind = 12
     from = 0.05
-    each points as it at i { place = vec3(as_float(rest(i, wide)) * gap, 3.6 - as_float(i / wide) * gap, luck(i, 1) * 0.02) }
+    each points as it at i {
+        row = i / wide
+        place = vec3(as_float(rest(i, wide)) * gap, 3.6 - as_float(row) * gap, luck(i, 1) * 0.02)
+    }
 }
 
 def is_tied(int i) -> bool { return i == 0 or (rest(i, wide) == 0 and not is_loose) }
@@ -102,7 +105,7 @@ def update() {
     }
 }
 
-def set_wind(float to) { wind = numbers.between(to, 0, 25) }
+def set_wind(float to) { wind = clamp(to, 0, 25) }
 def turn_wind(float by) { from = from + by }
 def tie() { is_loose = not is_loose }
 def let_go() { held = -1 }

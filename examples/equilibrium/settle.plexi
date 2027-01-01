@@ -98,7 +98,7 @@ def learn(float rate, float beta) {
     each y_plus as s at r, o { s = y.r.o }
     each h as s at r, j { s = h_free.r.j }              // back to where it settled freely, and nudged the other way
     each y as s at r, o { s = y_free.r.o }
-    count t below nudge_steps { roll(0.0 - beta) }
+    count t below nudge_steps { roll(-beta) }
     n = as_float(data.learned)
     each w1 as me at i {                    // each weight looks only at its own two ends
         j = i / (sees + 1)

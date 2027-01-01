@@ -87,12 +87,12 @@ def logistic(many double x) -> double {
 }
 
 def log_one_plus_exp(double s) -> double {              // log(1 + e^s), without e^s running away for a big s
-    out = s + maths.log(1.0 + maths.exp(0.0 - s))
+    out = s + maths.log(1.0 + maths.exp(-s))
     when s < 0 { out = maths.log(1.0 + maths.exp(s)) }
     return out
 }
 
-def chance_of_better(many double x, int i) -> double { return 1.0 / (1.0 + maths.exp(0.0 - sum_of(x, i))) }
+def chance_of_better(many double x, int i) -> double { return 1.0 / (1.0 + maths.exp(-sum_of(x, i))) }
 
 // The data, made up with a seed, so every run is the same
 def make_data() {
@@ -103,7 +103,7 @@ def make_data() {
     }
     each hours as t at i {                  // a real shape of 1.8 and scale of 1000 hours: t = scale (-log(1 - u))^(1 / shape)
         u = as_double(luck(chance.stream(seed + 1, i), 0))
-        t = 1000.0 * maths.exp(maths.log(0.0 - maths.log(1.0 - u)) / 1.8)
+        t = 1000.0 * maths.exp(maths.log(-maths.log(1.0 - u)) / 1.8)
         when t > 1500.0 { t = as_double(1500) }
     }
     each broke as b at i {
@@ -114,7 +114,7 @@ def make_data() {
     each age as a at i { a = as_double(luck(chance.stream(seed + 2, i), 1)) * 40.0 - 20.0 }
     each better as b at i {
         s = -1.0 + 0.3 * dose.i - 0.04 * age.i
-        p = 1.0 / (1.0 + maths.exp(0.0 - s))
+        p = 1.0 / (1.0 + maths.exp(-s))
         b = 0
         when as_double(luck(chance.stream(seed + 2, i), 2)) < p { b = 1 }
     }
@@ -135,7 +135,7 @@ def one_rate() {
         when next_rate <= 0 { next_rate = rate / 2.0 }
         rate = next_rate
     }
-    information = 0.0 - d2 poisson(rate) / d rate2
+    information = -d2 poisson(rate) / d rate2
     total = 0
     count i below months { total = total + accidents.i }
     average = as_double(total) / as_double(months)
@@ -163,7 +163,8 @@ def two_rates() {
             otherwise { after = after + accidents.i }
         }
     }
-    half = as_double(months / 2)
+    first_months = months / 2
+    half = as_double(first_months)
     likely.most(roads, two_from)
     full.0 = likely.best.0
     full.1 = likely.best.1
@@ -233,8 +234,8 @@ def pumps_by_hand() {
     hkl = d2 weibull(shape, scale) / d shape d scale
     hll = d2 weibull(shape, scale) / d scale2
     det = hkk * hll - hkl * hkl                            // of the information too, which is minus this
-    shape_unsure = root(0.0 - hll / det)
-    scale_unsure = root(0.0 - hkk / det)
+    shape_unsure = root(-hll / det)
+    scale_unsure = root(-hkk / det)
 
     // The book, for a Weibull: at the top, scale = (sum of t^shape / failures)^(1 / shape)
     powers = as_double(0)
@@ -309,7 +310,7 @@ def who_gets_better() {
     off = as_double(0)
     count k below 9 {
         far = (likely.information.k - book_information.k) / book_information.k
-        when far < 0 { far = 0.0 - far }
+        when far < 0 { far = -far }
         when far > off { off = far }
     }
     likely.hold(1)                          // the dose does nothing

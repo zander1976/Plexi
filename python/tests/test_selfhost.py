@@ -69,7 +69,12 @@ def expression(luck, kind, depth):
                             lambda: f"bit({e('int')})", lambda: f"as_int(letters.k {luck.choice(['with', 'without'])} letters.2)",
                             lambda: f"more({e('int')}, {e('float')}, letters.k)"])()
     return luck.choice([lambda: f"{e('float')} {luck.choice('+-*/')} {e('float')} {luck.choice('+-*/')} x", lambda: f"(x - {e('float')}) * {e('float')}",
-                        lambda: f"as_float({e('int')})", lambda: f"from_bits(as_bits(x * {e('float')}) - 1)", lambda: f"root({e('float')} * 1.0)", lambda: f"-(x + {e('float')})"])()
+                        lambda: float_of(e('int')), lambda: f"from_bits(as_bits(x * {e('float')}) - 1)", lambda: f"root({e('float')} * 1.0)", lambda: f"-(x + {e('float')})"])()
+
+
+def float_of(whole):
+    """as_float(n / 5) is refused, as the / is in whole numbers first. 1 + n / 5 is whole on purpose"""
+    return f"as_float(1 + {whole})" if whole.endswith(") / 5") else f"as_float({whole})"
 
 
 BEGIN = """constant big = 70000
@@ -1062,7 +1067,10 @@ def start() {
         when i == 40 { size = 60.0 }
         add thing(vec3(luck(i, 1) * 200 - 100, luck(i, 2) * 200 - 100, 0), vec3(size, size + 1, 0), vec3(0, 0, 0), luck(i, 5)) to flats
     }
-    count i below 80 { solids.i = thing(vec3(luck(i, 6) * 30 - 15, as_float(i / 8), luck(i, 7) * 30), vec3(1, luck(i, 8) * 2, 3), vec3(0, 0, 0), luck(i, 9)) }
+    count i below 80 {
+        row = i / 8
+        solids.i = thing(vec3(luck(i, 6) * 30 - 15, as_float(row), luck(i, 7) * 30), vec3(1, luck(i, 8) * 2, 3), vec3(0, 0, 0), luck(i, 9))
+    }
     solids.3 = solids.4
     solids.5.half = vec3(100, 0, 0)
     look()
@@ -1296,7 +1304,7 @@ def start() {
     write(both(things.a, others) + both(others, things.b) + stats.mean(things.place.y))
     save out to "out" otherwise { stop "cannot save" }
 }
-""", "stats": (selfhost.HERE / "packages/stats/stats.plexi").read_text(), "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()}
+""", "stats": (selfhost.HERE / "packages/stats/stats.plexi").read_text(), "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text(), "maths": (selfhost.HERE / "packages/maths/maths.plexi").read_text()}
 
 
 def raft_program(seeds=((1, 0), (4, 1), (1063, 2))):
@@ -1435,7 +1443,7 @@ def start() {
     save out to "out" otherwise { stop "cannot save" }
 }
 """}
-for name in ("waves", "system", "stats", "judge", "space", "numbers"):
+for name in ("waves", "system", "stats", "judge", "space", "numbers", "maths"):
     MATHS[name] = (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text()
 
 
@@ -1517,7 +1525,7 @@ def start() {
     save out to "out" otherwise { stop "cannot save" }
 }
 """}
-for name in ("chance", "stats", "numbers", "waves", "space"):
+for name in ("chance", "stats", "numbers", "waves", "space", "maths"):
     CHANCE[name] = (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text()
 
 
@@ -1724,6 +1732,49 @@ for old, new in (("table_letters = 64000000", "table_letters = 200000"), ("table
                  ("table_keys    = 262144", "table_keys    = 4096"), ("room for 4000000 cell", "room for 1000 cell"), ("room for 1000000 int", "room for 1000 int")):
     assert old in FRAMES["table"], old
     FRAMES["table"] = FRAMES["table"].replace(old, new)
+
+# A trial as SPSS has it: words found by their word, whatever order the file has, missing cells and codes, a left join and a crosstab
+TRIAL = {"main": """use table
+layout patient { int group, float bp, float age, int site }
+layout place { int site, float beds }
+memory {
+    out    = room for 20000 byte
+    made   = room for 2000 byte
+    trial  = room for 100 patient, packed by field
+    sites  = room for 10 place
+}
+def number(float x) { add "${x, 3} " to out }
+def start() {
+    add "age,site,group,bp", newline, "30,A,placebo,140", newline, "40,B,drug,", newline, "99,A,drug,125", newline, "NA,C,placebo,138", newline, "61,,drug,121", newline to made
+    save made to "trial.csv" otherwise { stop "cannot save" }
+    clear made
+    add "site,beds", newline, "B,20", newline, "A,10", newline to made
+    save made to "sites.csv" otherwise { stop "cannot save" }
+    table.missing("age", "99")
+    table.read("trial.csv", patient, into trial)
+    table.read("sites.csv", place, into sites)
+    number(as_float(count(trial where group == "drug")))
+    number(as_float(count(trial where "placebo" != group)))
+    it = table.describe(trial.bp)
+    number(as_float(it.n))
+    number(as_float(it.missing))
+    number(it.mean)
+    number(it.sd)
+    number(as_float(table.count_missing(trial.age)))
+    number(as_float(count(trial where table.is_missing(site))))
+    table.join_left(trial.site, sites.site)
+    in order table.pairs as p { number(as_float(p.right)) }
+    table.cross("group", trial.group, "site", trial.site)
+    in order table.crossed as c { number(as_float(c.count)) }
+    number(table.cross_squares)
+    table.write("back.csv", patient, trial)
+    load made from "back.csv" otherwise { stop "cannot load" }
+    add part(made, 0, count(made)) to out
+    save out to "out" otherwise { stop "cannot save" }
+}
+"""}
+for name in ("table", "sorting"):
+    TRIAL[name] = FRAMES[name]
 
 
 # Sine, e to the power and the rest, written in Plexi itself (packages/maths): the same bits in every machine. Far away sines too (Payne and Hanek)
@@ -2539,7 +2590,7 @@ def start() {
     save out to "out" otherwise { stop "cannot save" }
 }
 """, "scene": (selfhost.HERE / "examples/light/scene.plexi").read_text(), "trace": (selfhost.HERE / "examples/light/trace.plexi").read_text()}
-for name in ("chance", "stats", "numbers", "space"):
+for name in ("chance", "stats", "numbers", "space", "maths"):
     LIGHT[name] = (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text()
 
 
@@ -2997,6 +3048,12 @@ def start() {
         self.assertIn(b"store,rows,total,mean,min,max", out)
         self.assertIn("big,fine,store\n3000000000,0.1,7\n-5,0.00225,-1\n12,-3.4e38,0\n0,1e-30,9\n".encode(), out)
 
+    def test_trial(self):
+        """A word is found by its word (table.code), missing cells and codes are nan and never a number, and describe, join_left and cross. The same bits everywhere"""
+        out = self.everywhere(TRIAL, ("Python", "vm.c", "C", "all cores", "wasm"))
+        self.assertEqual(out.decode(), "3.000 3.000 4.000 1.000 131.000 9.416 2.000 1.000 1.000 0.000 1.000 -1.000 -1.000 1.000 1.000 0.000 1.000 0.000 1.000 2.000 "
+                                       "group,bp,age,site\nplacebo,140,30,A\ndrug,,40,B\ndrug,125,,A\nplacebo,138,,C\ndrug,121,61,\n")
+
     def test_light(self):
         """examples/light: a tree of boxes built level by level, and paths through it with luck from a seed: the same picture to the last bit everywhere"""
         out = self.everywhere(LIGHT)
@@ -3207,7 +3264,7 @@ def start() {
 
     def test_areas(self):
         """area(f(t) for t from a to b), also an area of an area and slopes back through it: the same to the last bit everywhere"""
-        found = self.everywhere({"main": AREAS, "space": (selfhost.HERE / "packages/space/space.plexi").read_text(), "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()})
+        found = self.everywhere({"main": AREAS, "space": (selfhost.HERE / "packages/space/space.plexi").read_text(), "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text(), "maths": (selfhost.HERE / "packages/maths/maths.plexi").read_text()})
         self.assertEqual(len(found), 40)
         self.assertAlmostEqual(struct.unpack("<f", found[:4])[0], 9, places=4)
 
@@ -3231,14 +3288,14 @@ def start() {
 
     def test_a_chart(self):
         """packages/chart: a picture with many numbers in it, the same to the last letter"""
-        found = self.everywhere({"main": CHART, "chart": (selfhost.HERE / "packages/chart/chart.plexi").read_text(), "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()})
+        found = self.everywhere({"main": CHART, "chart": (selfhost.HERE / "packages/chart/chart.plexi").read_text(), "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text(), "maths": (selfhost.HERE / "packages/maths/maths.plexi").read_text()})
         self.assertGreater(len(found), 5000)
 
     def test_squares_and_columns(self):
         """packages/chart: a confusion matrix as squares, and columns side by side, the same to the last letter"""
         for keep in ("squares", "columns"):
             found = self.everywhere({"main": CHART_MORE.replace(f'chart.keep("{keep}")', 'chart.keep("out")'), "chart": (selfhost.HERE / "packages/chart/chart.plexi").read_text(),
-                                     "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()})
+                                     "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text(), "maths": (selfhost.HERE / "packages/maths/maths.plexi").read_text()})
             self.assertTrue(found.startswith(b"<svg"))
             self.assertEqual(found.count(b"<rect class='sq'"), 25 if keep == "squares" else 0)
             self.assertEqual(found.count(b"<rect class='bar c"), 0 if keep == "squares" else 14)
@@ -3817,6 +3874,18 @@ def each_number() {
                 continue            # a function behind a dot as a line of its own is not built here yet
             with self.subTest(source=source):
                 self.assertEqual(self.made(source).strip(), said)
+
+    def test_whole_division_said(self):
+        """as_float(3 / 4) is 0: both refuse it, and x * n of a float and an int, with the same words at the same line. In a variable first it is fine"""
+        good = "memory { out = room for 9 byte }\ndef g(int hits, int tries, float x, int64 w) {\n"
+        for code in ("f = as_float(3 / 4)", "f = as_float(hits / tries)", "f = as_float((hits / tries)) * x", "d = as_double(hits / tries)", "d = as_double(w / 2)",
+                     "f = x * hits", "f = hits < x", "f = x == (hits / 2)", "d = as_double(1) + hits"):
+            source = good + "    " + code + "\n}\n"
+            with self.subTest(code=code), self.assertRaises(CompileError) as theirs:
+                understand(source)
+            self.assertEqual(self.made(source).strip(), str(theirs.exception).splitlines()[0], code)
+        for code in ("row = hits / tries\n    f = as_float(row)", "f = as_float(hits) / as_float(tries)", "f = as_float(rest(hits, tries))", "f = as_float(hits / tries * 2)"):
+            self.assertTrue(self.made(good + "    " + code + "\n}\n").startswith("middle"), code)
 
     def test_big_numbers_said(self):
         """${p, 2} of a big float, and the lowest int: the digits are made in an int64, so all of them are there, everywhere"""

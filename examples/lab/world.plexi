@@ -57,7 +57,7 @@ def step(many float told) {
         when all.i.up { it = 1 }
     }
     each all as it where it.up {
-        when it.lean > falls or it.lean < 0 - falls or it.place > fence or it.place < 0 - fence { up = false }
+        when it.lean > falls or it.lean < -falls or it.place > fence or it.place < -fence { up = false }
     }
     see()
 }

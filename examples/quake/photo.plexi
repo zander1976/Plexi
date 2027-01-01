@@ -6,6 +6,8 @@
 //   bumps           nobody made them for these pictures. But what is dark in a picture of a wall is deep, most of the time
 //   fog             is how much air there was in between
 
+use maths
+
 constant glows_itself = 224                 // from this color on, darkness does nothing: eyes, fire, buttons
 
 memory {
@@ -71,8 +73,8 @@ def light_at(int wall, float u, float v) -> vec3 {
     w = level.walls.wall
     light = vec3(0, 0, 0)
     when w.light >= 0 {
-        x = sight.least_of(sight.most_of((u - as_float(w.u_low)) / 16, 0), as_float(w.light_wide) - 1.001)
-        y = sight.least_of(sight.most_of((v - as_float(w.v_low)) / 16, 0), as_float(w.light_high) - 1.001)
+        x = min(max((u - as_float(w.u_low)) / 16, 0), as_float(w.light_wide) - 1.001)
+        y = min(max((v - as_float(w.v_low)) / 16, 0), as_float(w.light_high) - 1.001)
         a = x - as_float(as_int(x))
         b = y - as_float(as_int(y))
         at = w.light + as_int(y) * w.light_wide + as_int(x)
@@ -138,13 +140,13 @@ def wall_color(hit seen, vec3 eye, vec3 way, float time, float fine, int dot_of)
                     when space.along(side, way) > 0 { side = -side }
                     light = light_at(seen.wall, u, v)
                     top = sight.most(light) + 0.01
-                    light = light * (sight.most_of(top - glow.missing(there + side, side, dot_of), top * 0.3) / top)
+                    light = light * (max(top - glow.missing(there + side, side, dot_of), top * 0.3) / top)
                     close = 1.6 - seen.far * fine * space.length(w.u_way)               // far away nobody sees a bump
                     choose {
                         when close > 0 {
-                            bump = bumpy(p, w, u, v, side, sight.least_of(close, 1) * 3.5)
+                            bump = bumpy(p, w, u, v, side, min(close, 1) * 3.5)
                             more = on_bump(which, there, way, side, bump)
-                            light = light * sight.most_of(more.x, 0.3)
+                            light = light * max(more.x, 0.3)
                             mirrors = more.y
                             light = light + glow.extra(there + side, bump)
                         }
@@ -255,7 +257,7 @@ def is_water(int wall) -> bool {
 
 // A screen makes dark colors too dark, so they go up first. The same as in level.bright
 def for_screen(float x) -> int {
-    c = sight.least_of(x * 0.3 + root(x) * 0.7, 1)
+    c = min(x * 0.3 + root(x) * 0.7, 1)
     return as_int(c * 255)
 }
 def as_shown(vec3 c) -> int { return for_screen(c.x) + for_screen(c.y) * 256 + for_screen(c.z) * 65536 }
@@ -271,14 +273,15 @@ def draw(float time) {
     when is_under { sways = 4 }
     red = walk.red
     is_raining = rain.is_on and not is_under
-    drop_light = vec3(0.6, 0.66, 0.75) * sight.least_of(sight.light_below(eye) / 200, 0.7)
+    drop_light = vec3(0.6, 0.66, 0.75) * min(sight.light_below(eye) / 200, 0.7)
     each dots as dot at i {
         left = as_float(rest(i, sight.across)) + 0.5
-        top = as_float(i / sight.across) + 0.5
+        row = i / sight.across
+        top = as_float(row) + 0.5
         h = left + space.sine(space.rest_of(top / 160 + time * 0.3)) * sways
         k = top + space.sine(space.rest_of(left / 160 + time * 0.3)) * sways
-        h = sight.least_of(sight.most_of(h, 0.5), as_float(sight.across) - 0.5)
-        k = sight.least_of(sight.most_of(k, 0.5), as_float(sight.lines) - 0.5)
+        h = min(max(h, 0.5), as_float(sight.across) - 0.5)
+        k = min(max(k, 0.5), as_float(sight.lines) - 0.5)
         way = ahead + right * (h * fine - 1) + up * ((as_float(sight.lines) / 2 - k) * fine)
         long = space.length(way)
         seen = ray.look(eye, way)

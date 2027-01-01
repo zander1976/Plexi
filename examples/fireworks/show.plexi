@@ -168,7 +168,7 @@ def update() {
     }
     // the last ten seconds: a Roman candle star for each
     count k from 1 to 10 {
-        when passed(0 - as_float(k)) { fire(stars.candle, 1, 360 + (as_float(k) - 5.5) * 50, stars.white, 0, k, 0, 0) }
+        when passed(-as_float(k)) { fire(stars.candle, 1, 360 + (as_float(k) - 5.5) * 50, stars.white, 0, k, 0, 0) }
     }
     // shells that are timed to burst at a moment: fired as long before it as they fly
     in order special as c at k {
@@ -186,7 +186,7 @@ def clock_words() -> int { return 0 }
 def words() {
     white = vec3(1, 1, 1)
     soft = vec3(0.55, 0.6, 0.75)
-    left = 0 - now
+    left = -now
     choose {
         when now < -10 {
             m = as_int(left) / 60

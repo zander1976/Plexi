@@ -7,10 +7,10 @@ import selfhost
 import vm
 from compiler import CompileError, middle, understand
 
-PACKAGES = {name: (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("calculus", "space", "numbers")}
+PACKAGES = {name: (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("calculus", "space", "numbers", "maths")}
 
 
-def run(source, names, more=("space", "numbers")):
+def run(source, names, more=("space", "numbers", "maths")):
     files = {"main": source} | {name: PACKAGES[name] for name in more}
     machine = vm.Machine(middle.lower(understand(files)))
     machine.call("start")
@@ -118,7 +118,7 @@ def start() {
 """
 
     def check(self, shape, place, speed, push, close):
-        found = run(self.SOURCE + shape, ["places", "speeds", "pushes", "speeds_back", "places_back", "far"], ("calculus", "space", "numbers"))
+        found = run(self.SOURCE + shape, ["places", "speeds", "pushes", "speeds_back", "places_back", "far"], ("calculus", "space", "numbers", "maths"))
         times = [i * 0.005 for i in range(401)]
         for name, right in (("speeds", speed), ("pushes", push), ("speeds_back", speed), ("places_back", place)):
             worst = max(abs(a - right(t)) for a, t in zip(found[name], times))

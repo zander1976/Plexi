@@ -19,6 +19,7 @@ use state
 use chart
 use page
 use numbers
+use maths
 
 constant tick   = 0.01 s
 constant ticks  = 1200                      // 12 seconds
@@ -53,12 +54,6 @@ memory {
     most_push  = float N
 }
 
-def between(float x, float low, float high) -> float {
-    when x < low { x = low }
-    when x > high { x = high }
-    return x
-}
-
 def show(text name, double x) {
     page.words(name)
     page.precise(x, 4, 60)
@@ -89,7 +84,7 @@ def make_model() {
     count i below 5 { top.i = 0 }
     state.begin(5, 1, 2)
     count i below 5 {
-        count j below 5 { state.put_a(i, j, as_double(model.rate'at(top, 0.0, i, j))) }
+        count j below 5 { state.put_a(i, j, as_double(d model.rate(top, 0.0, i) / d at.j)) }
         state.put_b(i, 0, as_double(d model.rate(top, 0.0, i) / d wanted))
     }
     state.put_c(0, 0, 1.0)                                  // the sensors: the place, and the lean
@@ -196,7 +191,7 @@ def run() {
         state.measured(1, as_double(seen_lean))
         state.correct()
         state.control()
-        pushed = between(as_float(state.u.0 + state.gain.0.0 * as_double(goal)), -25, 25)      // u = -K (x̂ - the goal)
+        pushed = clamp(as_float(state.u.0 + state.gain.0.0 * as_double(goal)), -25, 25)      // u = -K (x̂ - the goal)
         state.put_u(0, as_double(pushed))
         state.predict()
         by_hand = 6 N/m * (hand.place - goal) + 8 N*s/m * hand.speed + 80 N/rad * hand.lean + 20 N*s/rad * hand.going
@@ -213,20 +208,20 @@ def run() {
         add hand.place to hand_place
         add goal to goals
         add pushed to told
-        add between(by_hand, -25, 25) to hand_told
+        add clamp(by_hand, -25, 25) to hand_told
         when t > 2 and t < 8 {
-            worst_lean = numbers.most(worst_lean, numbers.without_sign(me.lean))
-            worst_hand = numbers.most(worst_hand, numbers.without_sign(hand.lean))
+            worst_lean = max(worst_lean, abs(me.lean))
+            worst_hand = max(worst_hand, abs(hand.lean))
         }
         when t >= 8 {
-            worst_move = numbers.most(worst_move, numbers.without_sign(me.lean))
-            worst_hand_move = numbers.most(worst_hand_move, numbers.without_sign(hand.lean))
+            worst_move = max(worst_move, abs(me.lean))
+            worst_hand_move = max(worst_hand_move, abs(hand.lean))
         }
         when t > 1 {
             off_going = off_going + (as_float(state.estimate.3) - me.going) * (as_float(state.estimate.3) - me.going)
             off_speed = off_speed + (as_float(state.estimate.1) - me.speed) * (as_float(state.estimate.1) - me.speed)
         }
-        most_push = numbers.most(most_push, numbers.without_sign(pushed))
+        most_push = max(most_push, abs(pushed))
 
         carts.0.wanted = pushed
         carts.1.wanted = by_hand

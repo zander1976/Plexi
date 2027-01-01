@@ -1,0 +1,94 @@
+// A small GPT, trained from scratch on the letters of docs/REFERENCE.md (190 KB): examples/gpt/net.plexi is the network, written forward only.
+//
+//     ./plexi run examples/gpt             6000 steps of Adam, about a minute and a half on all cores, then a piece of made-up text
+//     ./plexi run examples/gpt small       40 steps, for the tests
+//
+// 9 in 10 of the text is learned from, the last tenth is only looked at, to see if it learned the language or the pages.
+
+use page
+
+memory {
+    pages   = room for 400000 byte
+    given   = room for 100 byte
+    said    = room for 4000 byte
+    window  = 32 int
+    lost    = float                  // what held_out() found
+}
+
+// The mistake on the part it does not learn from, over so many batches
+def held_out(int many) {
+    from = net.length * 9 / 10
+    total = 0.0
+    count k below many {
+        net.pick(1000000 + k, from, net.length - from)
+        net.think()
+        total = total + net.mistake
+    }
+    lost = total / as_float(many)
+}
+
+def start() {
+    load given from arguments otherwise { stop "too many words" }
+    is_small = count(given) > 0
+    load pages from "../../docs/REFERENCE.md" otherwise { stop "docs/REFERENCE.md is not there" }
+    net.tokenize(pages)
+    all_steps = 6000
+    every = 500
+    when is_small {
+        all_steps = 40
+        every = 10
+    }
+    learned = net.length * 9 / 10
+    page.words("letters of text:")
+    page.number(as_float(net.length), 0, 24)
+    page.words(", kinds of letter:")
+    page.number(as_float(net.known), 0, 0)
+    page.next()
+    page.words("weights: 33792 in 2 blocks of 4 heads, 32 numbers a letter, 32 letters back")
+    page.next()
+    net.begin()
+    held_out(4)
+    page.words("held out at the start")
+    page.number(lost, 4, 32)
+    page.next()
+    page.show()
+    count s below all_steps {
+        rate = 0.003
+        when s > all_steps * 2 / 3 { rate = 0.001 }
+        net.pick(s, 0, learned)
+        net.learn(rate)
+        when rest(s + 1, every) == 0 or s == 0 {
+            page.words("step")
+            page.number(as_float(s + 1), 0, 10)
+            page.words("  loss")
+            page.number(net.mistake, 4, 24)
+            page.next()
+            page.show()
+        }
+    }
+    held_out(4)
+    page.words("held out at the end")
+    page.number(lost, 4, 32)
+    page.next()
+    page.hash_begin()
+    count k below count(net.wout) { page.hash_float(net.wout.k.is) }
+    count k below count(net.wqkv) { page.hash_float(net.wqkv.k.is) }
+    page.hash_line("weights hash")
+
+    // A piece of made-up text: it begins with 32 letters of the held out part, and then writes 200 of its own
+    from = net.length * 9 / 10 + 1000
+    count t below 32 { window.t = net.coded.(from + t) }
+    count n below 200 {
+        net.see(window)
+        net.think()
+        got = net.draw(net.context - 1, 0.8, luck(n, 99))
+        add as_byte(net.bytes.got) to said
+        count t below 31 { window.t = window.(t + 1) }
+        window.31 = got
+    }
+    page.words("it writes:")
+    page.next()
+    page.piece(said, 0, count(said))
+    page.next()
+    page.show()
+}

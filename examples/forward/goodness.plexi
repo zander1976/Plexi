@@ -24,7 +24,6 @@
 
 use data
 use maths
-use numbers
 
 constant wide  = 256
 constant batch = 100                        // good pictures, and as many bad ones
@@ -190,7 +189,7 @@ def learn(float speed) {
 
 // Twenty pictures from `first`, each with all ten names: rows p * 10 + k. How many does it name right? In said_right
 def ask(data_part part, int first) {
-    each picture as x at r { x = data.in_order(part, numbers.least(first + r / digits.kinds, part.many - 1)) }
+    each picture as x at r { x = data.in_order(part, min(first + r / digits.kinds, part.many - 1)) }
     each name as x at r { x = rest(r, digits.kinds) }
     fill(true)
     layer_one()

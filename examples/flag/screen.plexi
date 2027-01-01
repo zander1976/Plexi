@@ -41,7 +41,8 @@ def on_grass(vec3 it) -> vec3 {
 def add_grass() {
     count i below 400 {
         x = as_float(rest(i, 20)) * 1.5 - 13
-        z = as_float(i / 20) * 1.5 - 24
+        row = i / 20
+        z = as_float(row) * 1.5 - 24
         green = 0.9 + luck(i, 3) * 0.12
         add quad(vec3(x, 0, z), vec3(x + 1.5, 0, z), vec3(x + 1.5, 0, z + 1.5), vec3(x, 0, z + 1.5), vec3(0.36, 0.56, 0.27) * green) to sides
     }
@@ -62,7 +63,7 @@ def add_flag() {
         d = cloth.place_of(x, y + 1)
         face = space.way(space.across(b - a, d - a))
         light = space.along(face, sun())
-        when light < 0 { light = 0 - light * 0.8 }              // the back: the sun shines through a bit
+        when light < 0 { light = -light * 0.8 }              // the back: the sun shines through a bit
         add quad(a, b, c, d, color_of(x, y) * (0.45 + light * 0.65)) to sides
         add quad(on_grass(a), on_grass(b), on_grass(c), on_grass(d), vec3(0.22, 0.37, 0.18)) to sides
     } }

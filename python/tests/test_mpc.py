@@ -48,7 +48,7 @@ def start() {
     count k below 100 { system.go(1, 0.001) }
     got = system.answer
 }
-""", "car": (EXAMPLE / "car.plexi").read_text()} | {name: (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("system", "numbers", "space")}
+""", "car": (EXAMPLE / "car.plexi").read_text()} | {name: (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("system", "numbers", "maths", "space")}
         machine = vm.Machine(middle.lower(understand(files)))
         machine.call("start")
         got = struct.unpack("f", struct.pack("I", machine.raw("got")[0] & 0xffffffff))[0]

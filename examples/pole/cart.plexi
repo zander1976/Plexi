@@ -4,6 +4,7 @@
 // wider and wider, because the push always comes too late.
 
 use worlds
+use maths
 
 constant across = 48                        // so many different answers to "how much does leaning count"
 constant down   = 30                        // and to "how much does it count how fast that goes"
@@ -32,7 +33,8 @@ def start() {
     is_on = true
     each tunes as it at i {
         for_lean = (as_float(rest(i, across)) + 0.5) / as_float(across) * most_lean
-        for_going = (as_float(i / across) + 0.5) / as_float(down) * most_going
+        row = i / across
+        for_going = (as_float(row) + 0.5) / as_float(down) * most_going
         when i == mine {
             for_lean = 80
             for_going = 20
@@ -61,12 +63,6 @@ def again() {
     }
 }
 
-def between(float x, float low, float high) -> float {
-    when x < low { x = low }
-    when x > high { x = high }
-    return x
-}
-
 def move() {
     each carts as it at i {                 // what each controller says. The motor of packages/worlds does it, as well as it can
         me = tunes.i
@@ -87,7 +83,7 @@ def move() {
         me = tunes.i
         up = me.lies == 0
         when it.place > fence or it.place < -fence {
-            place = between(it.place, 0 - fence, fence)
+            place = clamp(it.place, -fence, fence)
             speed = 0
         }
         when me.lies == 0 and not it.up {
@@ -103,8 +99,8 @@ def move() {
 
 def push_all(float how_hard) { shove = how_hard }
 def switch() { is_on = not is_on }
-def go_to(float x) { goal = between(x, -2, 2) }
+def go_to(float x) { goal = clamp(x, -2, 2) }
 def tune(float lean, float going) {
-    tunes.mine.for_lean = between(lean, 0, most_lean)
-    tunes.mine.for_going = between(going, 0, most_going)
+    tunes.mine.for_lean = clamp(lean, 0, most_lean)
+    tunes.mine.for_going = clamp(going, 0, most_going)
 }

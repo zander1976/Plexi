@@ -133,7 +133,7 @@ def step() { each all as me at i { found = 0
                 if deep == 0:
                     return luck.choice(["me.a", "me.b", "x", "me.v.y", f"{luck.uniform(-9, 9):.4f}", "luck(i, 3)", "10000000000.0", "0.0000001", "as_float(n)"])
                 a, b = number(deep - 1), number(deep - 1)
-                return luck.choice([f"({a} {luck.choice('+-*/')} {b})", f"root({a})", f"as_float({whole(deep - 1)})", f"bent({a}, {b})"])
+                return luck.choice([f"({a} {luck.choice('+-*/')} {b})", f"root({a})", f"as_float(0 + {whole(deep - 1)})", f"bent({a}, {b})"])
 
             def whole(deep):
                 if deep == 0:

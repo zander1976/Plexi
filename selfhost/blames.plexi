@@ -309,6 +309,7 @@ memory {
     bl_spine    = room for 2000 int
     bl_list     = room for 20000 int
     bl_step_pile = room for 20000 int
+    bl_parents  = room for 20000 int         // steps whose inside still has calls to put in their place (bl_inline)
     bl_found    = room for 2000 token
     bl_segout   = room for 400 token
     bl_shapes   = room for 8000 int
@@ -508,6 +509,10 @@ def bl_close() {                            // a ) : what was in ( ), or a call
     }
 }
 
+def bl_is_without_slope(int at) -> bool {
+    return is_token(at, "without") and tokens.at.kind == kind_keyword and is_token(at + 1, "slope")
+}
+
 // A value, with signs that go first: * before +, + before <, < before and, and before or. Into blamer.node, and blamer.at is behind it
 def bl_read_value(int k) {
     clear bl_ops
@@ -523,6 +528,10 @@ def bl_read_value(int k) {
                     when is_token(at, "-") or is_token(at, "not") and tokens.at.kind == kind_keyword {
                         add bl_op(bl_in_front, word_at(at), 6, 0, 0, 0) to bl_ops
                         at = at + 1
+                    }
+                    when bl_is_without_slope(at) {                  // without slope x: a - that never moves, written as (x)
+                        add bl_op(bl_in_front, word_at(at), 6, 0, 0, 0) to bl_ops
+                        at = at + 2
                     }
                     when tokens.at.kind == kind_int or tokens.at.kind == kind_float {
                         bl_node_made(bl_number_node, word_at(at), -1, -1, 0, 0)
@@ -683,6 +692,14 @@ def bl_read_step(int k) {
             bl_steps.s.kind = bl_call_step
             bl_steps.s.name = word_at(k)
             at = k + 3
+        }
+        when is_name_token(k) and is_token(k + 1, "(") {
+            bl_steps.s.kind = bl_call_step
+            bl_steps.s.name = word_at(k)
+            bl_steps.s.from = k + 2
+            bl_helper_closes(k + 1)
+            bl_steps.s.many = blamer.at
+            at = blamer.at + 1
         }
         when is_name_token(k) and (is_token(k + 1, "=") or is_token(k + 1, ".")) {
             from = count(bl_segs)
@@ -966,46 +983,144 @@ def bl_inline(token think) {
         }
     }
     head = blamer.first
-    before = -1
-    at = head
     spliced = 0
-    repeat until at < 0 or count(bad_shape) > 0 {
-        choose {
-            when bl_steps.at.kind == bl_call_step {
-                spliced = spliced + 1
-                behind = bl_steps.at.next
-                inner = slope_of_what(blamer.home, bl_steps.at.name)
-                choose {
-                    when spliced > 1000 { bad("this calls itself", bl_steps.at.line) }
-                    when inner < 0 { bad("this should be a function of this file that says nothing back", bl_steps.at.line) }
-                    when says_what(inner) >= 0 { bad("this should be a function of this file that says nothing back", bl_steps.at.line) }
-                    otherwise {
-                        bl_plain(inner)
-                        bl_read_steps(blamer.plain)
-                        sub = blamer.first
-                        tail = sub
-                        when tail >= 0 { repeat until bl_steps.tail.next < 0 { tail = bl_steps.tail.next } }
-                        go_to = behind
-                        when sub >= 0 {
-                            bl_steps.tail.next = behind
-                            go_to = sub
+    clear bl_parents
+    add -1 to bl_parents                        // -1: the steps of think() itself. Then the inside of every count, when and each
+    repeat until count(bl_parents) == 0 or count(bad_shape) > 0 {
+        last_parent = count(bl_parents) - 1
+        parent = bl_parents.last_parent
+        take last of bl_parents as gone { }
+        before = -1
+        at = head
+        when parent >= 0 { at = bl_steps.parent.body }
+        repeat until at < 0 or count(bad_shape) > 0 {
+            choose {
+                when bl_steps.at.kind == bl_call_step {
+                    spliced = spliced + 1
+                    behind = bl_steps.at.next
+                    call_at = at
+                    inner = slope_of_what(blamer.home, bl_steps.at.name)
+                    choose {
+                        when spliced > 1000 { bad("this calls itself", bl_steps.at.line) }
+                        when inner < 0 { bad("this should be a function of this file that says nothing back", bl_steps.at.line) }
+                        when says_what(inner) >= 0 { bad("this should be a function of this file that says nothing back", bl_steps.at.line) }
+                        otherwise {
+                            bl_helper_given(call_at, inner)
+                            given = blamer.plain
+                            bl_plain(inner)
+                            bl_read_steps(blamer.plain)
+                            sub = blamer.first
+                            when given >= 0 {                   // block(l): layer = l, and then its steps
+                                bl_read_steps(given)
+                                given_tail = blamer.first
+                                when given_tail >= 0 {
+                                    repeat until bl_steps.given_tail.next < 0 { given_tail = bl_steps.given_tail.next }
+                                    bl_steps.given_tail.next = sub
+                                    sub = blamer.first
+                                }
+                            }
+                            tail = sub
+                            when tail >= 0 { repeat until bl_steps.tail.next < 0 { tail = bl_steps.tail.next } }
+                            go_to = behind
+                            when sub >= 0 {
+                                bl_steps.tail.next = behind
+                                go_to = sub
+                            }
+                            choose {
+                                when before >= 0 { bl_steps.before.next = go_to }
+                                when parent >= 0 { bl_steps.parent.body = go_to }
+                                otherwise { head = go_to }
+                            }
+                            at = go_to
                         }
-                        choose {
-                            when before < 0 { head = go_to }
-                            otherwise { bl_steps.before.next = go_to }
-                        }
-                        at = go_to
                     }
                 }
-            }
-            otherwise {
-                before = at
-                at = bl_steps.at.next
+                otherwise {
+                    when bl_steps.at.body >= 0 { add at to bl_parents }
+                    before = at
+                    at = bl_steps.at.next
+                }
             }
         }
     }
     blamer.first = head
     repeat until count(tokens) <= words_before { take last of tokens as gone { } }
+}
+
+// The ) of the ( at opens
+def bl_helper_closes(int opens) {
+    closes = opens
+    deep = 0
+    is_shut = false
+    repeat until is_shut or closes >= count(tokens) - 1 {
+        when is_token(closes, "(") { deep = deep + 1 }
+        when is_token(closes, ")") { deep = deep - 1 }
+        choose {
+            when deep == 0 { is_shut = true }
+            otherwise { closes = closes + 1 }
+        }
+    }
+    when not is_shut { bad("this ( has no )", tokens.opens.line) }
+    blamer.at = closes
+}
+
+// block(l) of def block(int layer): the words { layer = l } behind tokens, for bl_read_steps, so the blame goes through a helper that reads weights itself.
+// Where its { is goes into blamer.plain, or -1 when it is given nothing
+def bl_helper_given(int call, int opens) {
+    line = bl_steps.call.line
+    read_params(opens)
+    given = -1
+    from = bl_steps.call.from
+    closes = bl_steps.call.many
+    when closes == 0 and count(slope_params) > 0 { bad("this helper is given fewer than it wants", line) }
+    when closes > 0 {
+        given = count(tokens)
+        bl_tok(kind_symbol, "{", line, 0)
+        bl_tok(kind_newline, "", line, 0)
+        n = 0
+        k = from
+        repeat until k > closes or count(bad_shape) > 0 {
+            ends = k
+            deep = 0
+            repeat until ends >= closes or deep == 0 and is_token(ends, ",") {
+                when is_token(ends, "(") { deep = deep + 1 }
+                when is_token(ends, ")") { deep = deep - 1 }
+                ends = ends + 1
+            }
+            choose {
+                when n >= count(slope_params) { bad("this helper is given more than it wants", line) }
+                otherwise {
+                    type_at = slope_params.n.type
+                    name_at = slope_params.n.name
+                    is_float = is_token(type_at, "float")
+                    when slope_params.n.is_many or not (is_float or is_token(type_at, "int") or is_token(type_at, "bool")) {
+                        bad("a function that is learned from can only be given int, float and bool yet", line)
+                    }
+                    count q from k to ends - 1 { when is_name_token(q) and not is_token(q - 1, ".") {
+                        count p below n {
+                            earlier = slope_params.p.name
+                            when is_same_text(tokens.q, tokens.earlier) { bad("what this helper is given names one of its own, so it cannot be put in its place. Give that a name of its own, the line before", line) }
+                        }
+                    } }
+                    add tokens.name_at to tokens
+                    bl_tok(kind_symbol, "=", line, 0)
+                    when is_float {
+                        bl_tok(kind_name, "as_float", line, 0)
+                        bl_tok(kind_symbol, "(", line, 0)
+                    }
+                    count q from k to ends - 1 { add tokens.q to tokens }
+                    when is_float { bl_tok(kind_symbol, ")", line, 0) }
+                    bl_tok(kind_newline, "", line, 0)
+                }
+            }
+            n = n + 1
+            k = ends + 1
+        }
+        when n < count(slope_params) { bad("this helper is given fewer than it wants", line) }
+        bl_tok(kind_symbol, "}", line, 0)
+        bl_tok(kind_newline, "", line, 0)
+    }
+    blamer.plain = given
 }
 
 // Every step from first on, and all inside them, in the order they are written: into bl_list
@@ -1433,6 +1548,7 @@ def bl_put_node(int top, int names, int row) {
             when kind == bl_front_node {
                 choose {
                     when bl_is(word, "not") { add "(not " to bl_scratch }
+                    when bl_is(word, "without") { add "(" to bl_scratch }
                     otherwise { add "(-" to bl_scratch }
                 }
                 bl_scratch_node(bl_nodes.n.a)

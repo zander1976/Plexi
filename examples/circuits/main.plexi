@@ -88,18 +88,6 @@ def say(double x, int digits, int column, text unit) {
     page.words(unit)
 }
 
-def size_of(double x) -> double {
-    out = x
-    when x < 0 { out = -x }
-    return out
-}
-
-def most_of(double a, double b) -> double {
-    out = a
-    when b > a { out = b }
-    return out
-}
-
 // ---- 1. RC ---------------------------------------------------------------------------------------------------------------------------
 
 def charge() {
@@ -121,9 +109,9 @@ def charge() {
     worst = as_double(0)
     count k from 0 to rc_ticks {
         t = as_double(k) * as_double(rc_tick)
-        book = e() * (1.0 - maths.exp(0.0 - t / tau))
-        off = size_of(as_double(charged.k) - book)
-        worst = most_of(worst, off)
+        book = e() * (1.0 - maths.exp(-t / tau))
+        off = abs(as_double(charged.k) - book)
+        worst = max(worst, off)
         when k == 1000 or k == 2000 or k == 3000 or k == 5000 {
             say(t * 1000.0, 0, 8, "ms")
             say(as_double(charged.k), 6, 22, "V")
@@ -179,7 +167,7 @@ def ring() {
                 say(as_double(top) * as_double(tick) * 1000.0, 3, 44, "ms")
                 say(pi() / wd * 1000.0, 3, 56, "ms")
                 say(over * 100.0, 2, 72, "%")
-                say(maths.exp(0.0 - pi() * zeta / root(1.0 - zeta * zeta)) * 100.0, 2, 82, "%")
+                say(maths.exp(-pi() * zeta / root(1.0 - zeta * zeta)) * 100.0, 2, 82, "%")
             }
             otherwise { page.words("      does not ring: it creeps up") }
         }
@@ -193,8 +181,8 @@ def ring() {
 // x = (i, v): the two laws and Kirchhoff, as x' = A x + B u and y = C x. What comes out is v
 def model_of(double r) {
     state.begin(2, 1, 1)
-    state.put_a(0, 0, 0.0 - r / l())                // L di/dt = -R i - v + u
-    state.put_a(0, 1, 0.0 - 1.0 / l())
+    state.put_a(0, 0, -r / l())                // L di/dt = -R i - v + u
+    state.put_a(0, 1, -1.0 / l())
     state.put_b(0, 0, 1.0 / l())
     state.put_a(1, 0, 1.0 / c())                    // C dv/dt = i
     state.put_c(0, 1, as_double(1))
@@ -209,11 +197,11 @@ def find_answer(double w) {
         column = rest(k, 2 * n)
         p = rest(line, n)
         q = rest(column, n)
-        x = 0.0 - state.a.p.q
+        x = -state.a.p.q
         when (line >= n) != (column >= n) {
             x = as_double(0)
             when p == q { x = w }
-            when line < n { x = 0.0 - x }
+            when line < n { x = -x }
         }
         tries.k = x
     }
@@ -307,12 +295,12 @@ def find_poles_of(double r) {
     inside = b * b - 4.0 * a
     choose {
         when inside < 0 {
-            poles.0 = phasor(0.0 - b / (2.0 * a), root(0.0 - inside) / (2.0 * a))
-            poles.1 = phasor(0.0 - b / (2.0 * a), 0.0 - root(0.0 - inside) / (2.0 * a))
+            poles.0 = phasor(-b / (2.0 * a), root(-inside) / (2.0 * a))
+            poles.1 = phasor(-b / (2.0 * a), -root(-inside) / (2.0 * a))
         }
         otherwise {
-            poles.0 = phasor((0.0 - b - root(inside)) / (2.0 * a), as_double(0))
-            poles.1 = phasor((0.0 - b + root(inside)) / (2.0 * a), as_double(0))
+            poles.0 = phasor((-b - root(inside)) / (2.0 * a), as_double(0))
+            poles.1 = phasor((-b + root(inside)) / (2.0 * a), as_double(0))
         }
     }
 }
@@ -362,8 +350,8 @@ def step_both() {
         apart_doubles = as_double(0)
         count k from 0 to ticks {
             his = heaviside(r, as_double(k) * as_double(tick))
-            apart = most_of(apart, size_of(as_double(traces.(k * rows + j)) - his))
-            apart_doubles = most_of(apart_doubles, size_of(ode.seen.(k * 2 + 1) - his))
+            apart = max(apart, abs(as_double(traces.(k * rows + j)) - his))
+            apart_doubles = max(apart_doubles, abs(ode.seen.(k * 2 + 1) - his))
         }
         say(r, 0, 8, "ohm")
         page.to(12)

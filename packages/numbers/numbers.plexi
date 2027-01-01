@@ -1,11 +1,15 @@
 // Questions about numbers, answered with + - * / and root only. So every computer gives the same answer, to the last bit, and a game
 // for two stays the same on both sides. Nothing here remembers anything.
 //
-// Sine and cosine are in packages/space, with turns instead of degrees.
+// Sine and cosine are in packages/space, with turns instead of degrees. e to a power and the log are those of packages/maths,
+// so a number has one answer wherever it is asked.
+
+use maths
 
 constant biggest = 340282350000000000000000000000000000000.0
 constant log_of_2 = 0.6931471806
 
+// without_sign, least, most and between are the old names: with use maths, abs, min, max and clamp are the same, for ints and doubles too
 def without_sign(float x) -> float {
     promises result >= 0 or x != x
     when x < 0 { x = -x }
@@ -61,15 +65,7 @@ def grown(float x) -> float {
         when x != x { out = x }
         when x > 88.72 { out = biggest }            // and not endless, so you can go on with it
         when x < -87.3 { out = 0 }
-        otherwise {
-            // A whole number of doublings, and what is left is small: from -0.35 to 0.35
-            doublings = as_int(nearest_whole(x / log_of_2))
-            when doublings > 127 { doublings = 127 }
-            r = x - as_float(doublings) * 0.693359375
-            r = r + as_float(doublings) * 0.00021219444
-            series = 1 + r * (1 + r * (0.5 + r * (0.16666667 + r * (0.041666667 + r * (0.0083333333 + r * (0.0013888889 + r * 0.00019841270))))))
-            out = series * two_to(doublings)
-        }
+        otherwise { out = maths.exp(x) }            // one answer for e to a power: the one of packages/maths, the closer of the two
     }
     return out
 }
@@ -79,28 +75,7 @@ def log(float x) -> float {
     out = 0.0
     choose {
         when x == 0 { out = -biggest }
-        when x > 0 {
-            power = 0
-            when x < 0.00000000000000000000000000000000000002 {                                 // so small that it has less than 24 bits
-                x = x * 16777216
-                power = -24
-            }
-            bits = as_bits(x)
-            power = power + bits / 8388608 - 127
-            m = from_bits(rest(bits, 8388608) + 1065353216)                 // from 1 to 2
-            when m > 1.4142136 {
-                m = m / 2
-                power = power + 1
-            }
-            // log(m) is twice the sum of z, z to the third / 3, z to the fifth / 5 and so on
-            f = m - 1
-            z = f / (2 + f)
-            s = z * z
-            half = f * f * 0.5
-            series = s * (0.66666667 + s * (0.4 + s * (0.28571429 + s * (0.22222222 + s * 0.18181818))))
-            p = as_float(power)
-            out = p * 0.693359375 + ((f - (half - z * (half + series))) - p * 0.00021219444)
-        }
+        when x > 0 { out = maths.log(x) }              // one answer for a log: the one of packages/maths, the closer of the two
         otherwise { }
     }
     return out

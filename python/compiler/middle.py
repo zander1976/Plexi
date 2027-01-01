@@ -394,8 +394,13 @@ class Lower:
         self.block(node.otherwise)
         self.put_label(good)
 
+    def can_save(self, kind):
+        """Bytes, ints and floats, and layouts of only ints and floats: the machine writes those as python/compiler/files.c does"""
+        fields = self.module.layouts.get(kind)
+        return kind in ("byte", "int", "float") or fields is not None and all(f.type in ("int", "float") for f in fields)
+
     def do_save(self, node):
-        if node.memory not in self.whole.program.memories or self.module.groups[node.memory].type != "byte":
+        if node.memory not in self.whole.program.memories or not self.can_save(self.module.groups[node.memory].type):
             self.step("outside", ["save"])          # it only says that it did
             return
         self.file(node, "save")

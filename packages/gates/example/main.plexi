@@ -16,7 +16,7 @@ memory {
 }
 
 // 12 bits: a is the low 6, b the high 6. Is a bigger than b?
-def bit_of(int row, int c) -> bool { return rest(shifted(row, 0 - c), 2) == 1 }
+def bit_of(int row, int c) -> bool { return rest(shifted(row, -c), 2) == 1 }
 def kind_of(int row) -> int {
     out = 0
     when rest(row, 64) > row / 64 { out = 1 }

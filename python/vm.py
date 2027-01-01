@@ -436,6 +436,15 @@ class Machine:
             raise Wrong(self.message())
         return status != FINISHED
 
+    def file_of(self, index, memory):
+        """What save writes, as python/compiler/files.c does: bytes as they are, or made by plexi, the shape, how many, and the items"""
+        name, (_, _, m) = next((name, one) for name, one in self.memories.items() if one[0] == index)
+        if m.fields[0][1] == "byte":
+            return c.string_at(self.m.data + memory.at, memory.count)
+        shape = m.fields[0][1] if len(m.fields) == 1 and not m.fields[0][0] else "{" + ", ".join(f"{kind} {field}" for field, kind in m.fields) + "}"
+        raw = self.raw(name)
+        return f"made by plexi\n{shape}\n".encode() + struct.pack(f"<i{len(raw)}I", memory.count, *raw)
+
     def load_file(self):
         name = b""
         for piece in self.m.told[:self.m.told_count]:
@@ -459,7 +468,7 @@ class Machine:
             if self.saves and good:
                 try:
                     fresh = file.with_name(file.name + ".new")
-                    fresh.write_bytes(c.string_at(self.m.data + memory.at, memory.count))
+                    fresh.write_bytes(self.file_of(index, memory))
                     fresh.rename(file)
                 except OSError:
                     good = False

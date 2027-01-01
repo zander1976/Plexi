@@ -34,14 +34,14 @@ def begin(int round) {
 }
 
 def step(many float told) {
-    each all as it at i { wanted = 0 - told.i * steer_of_push }
+    each all as it at i { wanted = -told.i * steer_of_push }
     worlds.car_step(into all, tick)
     each rewards as it at i {
         it = 0
         when all.i.up { it = 1 }
     }
     each all as it where it.up {
-        when it.side > lane or it.side < 0 - lane { up = false }
+        when it.side > lane or it.side < -lane { up = false }
     }
     see()
 }

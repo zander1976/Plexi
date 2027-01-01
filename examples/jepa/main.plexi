@@ -1,0 +1,250 @@
+// JEPA on made-up moving dots (LeCun 2022; I-JEPA, Assran and others 2023; V-JEPA 2024). A soft dot moves on a grid of 8 by 8, four frames.
+// From frames 1 to 3 the network guesses the summary (embedding) of frame 4, not its dots. The summary of frame 4 comes from a slow copy of the
+// encoder, that gets no slope and follows the encoder (EMA). VICReg keeps the summaries spread, so they cannot all become the same (collapse).
+//
+//     ./plexi run examples/jepa
+//
+// Then a probe: a straight line (least squares, packages/fit) from the summaries of frames 2 and 3 to where the dot is and how fast it goes,
+// on rows it never learned from. The same for the encoder as it was before it learned: random weights.
+//
+// Try: read enc in place of slow for the target, spread_weight 0, and take `without slope` away. The slope then pulls both sides to one point,
+// and teach.watch says so at step 120 (python/tests/test_jepa.py does that).
+use maths
+use nets
+use teach
+use fit
+use page
+
+constant side = 8
+constant dots = 64                      // side by side
+constant n = 128                        // rows in a batch
+constant dims = 16                      // numbers in a summary
+constant wide = 32                      // in the predictor
+constant steps = 1200
+constant rate = 0.003
+constant keep = 0.99                    // the slow copy keeps 99 percent of itself each step
+constant spread_weight = 0.1            // how much VICReg counts
+constant probe_batches = 8              // 4 to fit the line, 4 to check it
+
+layout weight {
+    float is
+    float matters
+    float m
+    float v
+}
+
+memory {
+    moves    = 128 by 4 float           // each row: x and y at frame 1, and how far it goes each frame
+    frames   = 128 by 4 by 64 float     // frames 1, 2 and 3 are seen, frame 4 is hidden
+    enc      = 1040 weight              // the encoder: 16 rows of 64 dots and one that is always 1, as enc.(k * 65 + p)
+    slow     = 1040 weight              // the target encoder: the slow copy
+    random   = 1040 weight              // the encoder before it learned, for the probe
+    to_wide  = 32 by 49 weight          // the predictor: 3 summaries of 16, and 1
+    to_guess = 16 by 33 weight
+    seen     = 128 by 3 by 16 float     // the summaries of frames 1 to 3
+    target   = 2048 float               // of frame 4, by the slow copy: n rows of 16, as teach wants them
+    hidden   = 128 by 32 float
+    guess    = 2048 float               // what the predictor thinks the target is
+    pull     = 2048 float               // the slope of VICReg by each number of guess
+    summary  = 2048 float               // what the probe reads: n rows of 16
+    mistake  = float
+    guessing = float                    // only the part that guesses, for the page
+    squares  = 4 float                  // of the probe: what is left, and all of it
+    explained = float                   // what the probe found: R squared on the rows to check
+    lines    = room for 4000 byte
+}
+
+def make_moves(int step, int key) {
+    each moves as m at b, c {
+        lucky = luck((step * n + b) * 4 + c, key)
+        choose {
+            when c < 2 { m = 1.5 + lucky * 5 }
+            otherwise { m = (lucky - 0.5) * 1.2 }
+        }
+    }
+    each frames as x at b, f, p {
+        dx = as_float(rest(p, side)) - (moves.b.0 + moves.b.2 * as_float(f))
+        row = p / side
+        dy = as_float(row) - (moves.b.1 + moves.b.3 * as_float(f))
+        x = maths.exp(0 - (dx * dx + dy * dy) / 1.28)
+    }
+}
+
+def start_weights() {
+    each enc as w at i { is = (luck(i, 21) - 0.5) * 0.5 }
+    each slow as w at i { is = enc.i.is }
+    each random as w at i { is = enc.i.is }
+    each to_wide as w at j, q { is = (luck(j * 49 + q, 22) - 0.5) * 0.5 }
+    each to_guess as w at k, j { is = (luck(k * 33 + j, 23) - 0.5) * 0.5 }
+}
+
+// Forward only. The compiler writes the way back, and `without slope` says that the target is a number to be reached, not a way to learn
+def think() {
+    each seen as e at b, f, k {
+        total = enc.(k * 65 + 64).is
+        count p below dots { total = total + enc.(k * 65 + p).is * frames.b.f.p }
+        e = maths.tanh(total)
+    }
+    each target as t at i {
+        b = i / dims
+        k = rest(i, dims)
+        total = slow.(k * 65 + 64).is
+        count p below dots { total = total + slow.(k * 65 + p).is * frames.b.3.p }
+        t = maths.tanh(total)
+    }
+    each hidden as h at b, j {
+        total = to_wide.j.48.is
+        count f below 3 {
+            count k below dims { total = total + to_wide.j.(f * dims + k).is * seen.b.f.k }
+        }
+        h = maths.tanh(total)
+    }
+    each guess as g at i {
+        b = i / dims
+        k = rest(i, dims)
+        total = to_guess.k.32.is
+        count j below wide { total = total + to_guess.k.j.is * hidden.b.j }
+        g = total
+    }
+    far = 0.0
+    count b below n {
+        count k below dims { far = far + nets.squared(guess.(b * dims + k), without slope target.(b * dims + k)) }
+    }
+    spread = 0.0                                    // VICReg on the guesses, through its slope: the sum of guess times pull has the same slope
+    count b below n {
+        count k below dims { spread = spread + guess.(b * dims + k) * pull.(b * dims + k) }
+    }
+    mistake = far / as_float(n * dims) + spread_weight * spread
+}
+
+def step(int t) {
+    make_moves(t, 7)
+    think()
+    teach.vicreg_slope(guess, n, dims, into pull)
+    enc.matters = d mistake / d enc.is after think()
+    to_wide.matters = d mistake / d to_wide.is after think()
+    to_guess.matters = d mistake / d to_guess.is after think()
+    nets.adam(weight, into enc, t, rate)
+    nets.adam(weight, into to_wide, t, rate)
+    nets.adam(weight, into to_guess, t, rate)
+    teach.follow(weight, into slow, enc, keep)
+}
+
+def guessing_loss() {
+    far = 0.0
+    count b below n {
+        count k below dims { far = far + nets.squared(guess.(b * dims + k), target.(b * dims + k)) }
+    }
+    guessing = far / as_float(n * dims)
+}
+
+// The summaries of frames 2 and 3, by these weights, for the probe
+def summaries(many weight w) {
+    each summary as s at i {
+        b = i / dims
+        k = rest(i, dims)
+        total = w.(k * 65 + 64).is
+        count p below dots { total = total + w.(k * 65 + p).is * frames.b.2.p }
+        s = maths.tanh(total)
+    }
+    each seen as e at b, f, k {
+        total = w.(k * 65 + 64).is
+        count p below dots { total = total + w.(k * 65 + p).is * frames.b.f.p }
+        e = maths.tanh(total)
+    }
+}
+
+// What the probe wants to know of row b: x and y at frame 3, and how far it moves each frame
+def truth(int b, int what) -> float {
+    out = moves.b.2
+    choose {
+        when what == 0 { out = moves.b.0 + 2 * moves.b.2 }
+        when what == 1 { out = moves.b.1 + 2 * moves.b.3 }
+        when what == 2 { out = moves.b.2 }
+        otherwise { out = moves.b.3 }
+    }
+    return out
+}
+
+// How much of it a straight line from the summaries explains, on rows it was not fitted on (R squared of the check)
+def probe(many weight w, int what) {
+    fit.begin(2 * dims)
+    count batch below probe_batches / 2 {
+        make_moves(100000 + batch, 9)
+        summaries(w)
+        count b below n {
+            count k below dims {
+                fit.put(k, seen.b.1.k)
+                fit.put(dims + k, summary.(b * dims + k))
+            }
+            fit.row(truth(b, what))
+        }
+    }
+    fit.ridge(0.001)
+    fit.solve()
+    each squares as s { s = 0 }
+    all = 0.0
+    rows_seen = 0.0
+    count batch from probe_batches / 2 to probe_batches - 1 {
+        make_moves(100000 + batch, 9)
+        summaries(w)
+        count b below n {
+            said = fit.start
+            count k below dims { said = said + fit.columns.k.slope * seen.b.1.k + fit.columns.(dims + k).slope * summary.(b * dims + k) }
+            wrong = said - truth(b, what)
+            squares.0 = squares.0 + wrong * wrong
+            all = all + truth(b, what)
+            rows_seen = rows_seen + 1
+        }
+    }
+    mean = all / rows_seen
+    count batch from probe_batches / 2 to probe_batches - 1 {
+        make_moves(100000 + batch, 9)
+        count b below n { squares.1 = squares.1 + (truth(b, what) - mean) * (truth(b, what) - mean) }
+    }
+    explained = 1 - squares.0 / squares.1
+}
+
+def say_it() {
+    page.piece(lines, 0, count(lines))
+    page.show()
+    clear lines
+}
+
+def start() {
+    start_weights()
+    teach.begin(1)
+    count t from 1 to steps {
+        step(t)
+        when t == 1 or rest(t, 200) == 0 {
+            make_moves(t, 7)
+            think()
+            guessing_loss()
+            spread_now = teach.spread(target, n, dims)
+            vicreg_now = teach.vicreg(guess, n, dims)
+            add "step ${t}: guessing ${guessing, 4}, vicreg ${vicreg_now, 4}, spread of the target ${spread_now, 3}", newline to lines
+            say_it()
+        }
+        teach.watch(target, n, dims, t, 0.05)
+    }
+    add "probe on rows it never saw, R squared: x, y, speed x, speed y", newline to lines
+    probe(enc, 0)
+    learned_x = explained
+    probe(enc, 1)
+    learned_y = explained
+    probe(enc, 2)
+    learned_vx = explained
+    probe(enc, 3)
+    learned_vy = explained
+    probe(random, 0)
+    random_x = explained
+    probe(random, 1)
+    random_y = explained
+    probe(random, 2)
+    random_vx = explained
+    probe(random, 3)
+    random_vy = explained
+    add "learned ${learned_x, 3} ${learned_y, 3} ${learned_vx, 3} ${learned_vy, 3}", newline to lines
+    add "random ${random_x, 3} ${random_y, 3} ${random_vx, 3} ${random_vy, 3}", newline to lines
+    say_it()
+}

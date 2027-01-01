@@ -25,7 +25,7 @@ use page
 // The cubic B-spline of one step, with its middle at 0: 2/3 there, and 0 from -2 and 2 on
 def hill(float u) -> float {
     a = u
-    when a < 0 { a = 0 - a }
+    when a < 0 { a = -a }
     b = 0.0
     when a < 2 {
         c = 2 - a

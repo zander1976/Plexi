@@ -38,7 +38,7 @@
 //     def log_height(many float x) -> float { ... }       more numbers. The many must be called x
 //     bayes.walk(log_height, start, 0.1, 20000, 2000, seed)       a walk (Metropolis): steps of about 0.1, keep 20000 after 2000 to warm up
 //     bayes.roll(log_height, start, 0.05, 20, 5000, 500, seed)    a ball that rolls over the curve (Hamiltonian Monte Carlo): 20 leaps of 0.05, with
-//                                                                 log_height'x(x, j), the slope the compiler writes. Far fewer steps are thrown away
+//                                                                 d log_height(x) / d x.j, the slope the compiler writes. Far fewer steps are thrown away
 //     bayes.walked.(k * bayes.dims + j)                   number j at place k. bayes.taken: how many steps were taken. bayes.pick(j), then bayes.column
 //     bayes.column_mean(), column_spread(), column_between(0.95), and column_independent(): how many of them are worth as much as places that know nothing of each other
 
@@ -554,7 +554,7 @@ def walk(def log_height, many float start, float step, int keep, int warm, int s
 }
 
 // A ball on the curve turned upside down: where the curve is high, the ground is low. It gets a push by luck, rolls for a while, and where it is then is the next place.
-// How it rolls comes from the slope of the log, log_height'x(x, j), in leaps: half a push, a step, half a push (leapfrog). Rolling keeps its energy, so most rolls are taken,
+// How it rolls comes from the slope of the log, d log_height(x) / d x.j, in leaps: half a push, a step, half a push (leapfrog). Rolling keeps its energy, so most rolls are taken,
 // also far away. What the leaps get wrong is what decides if it is taken, so it is still exact. Each roll is a bit shorter or longer, by luck, so it never goes round and round
 def roll(def log_height, many float start, float step, int leaps, int keep, int warm, int seed) {
     expects keep > 0 and warm >= 0 and step > 0 and leaps > 0

@@ -41,6 +41,11 @@ def is_sign(token, text):
     return token.kind == "symbol" and token.text == text
 
 
+def is_without_slope(tokens, at):
+    """`without slope x`: the value of x, and the way back stops there. ("un", "still", x), which never moves"""
+    return tokens[at].kind == "keyword" and tokens[at].text == "without" and at + 1 < len(tokens) and tokens[at + 1].text == "slope"
+
+
 # A small reader of what the forward function says
 
 @dataclass
@@ -82,6 +87,7 @@ class Rows:                 # each, or in order
 class Call:
     name: str
     line: int
+    args: list = field(default_factory=list)       # block(l): what it is given, put in its place with its names (helper_of)
 
 
 class Reader:
@@ -157,6 +163,14 @@ class Reader:
         if is_name(token) and is_sign(self.now(1), "(") and is_sign(self.now(2), ")"):
             self.at += 3
             return Call(word, line)
+        if is_name(token) and is_sign(self.now(1), "("):
+            self.at += 2
+            args = [self.expression()]
+            while is_sign(self.now(), ","):
+                self.at += 1
+                args.append(self.expression())
+            self.expect(")")
+            return Call(word, line, args)
         if is_name(token) and (is_sign(self.now(1), "=") or is_sign(self.now(1), ".")):
             path = self.path()
             if self.text() == "=":
@@ -189,6 +203,9 @@ class Reader:
         if self.text() == "not" and self.now().kind == "keyword":
             self.at += 1
             return ("un", "not", self.unary())
+        if is_without_slope(self.tokens, self.at):
+            self.at += 2
+            return ("un", "still", self.unary())
         return self.atom()
 
     def atom(self):
@@ -379,7 +396,8 @@ class Blames:
         if kind == "path":
             return ".".join(self.path_of(node[1], scope)[0])
         if kind == "un":
-            return f"({'not ' if node[1] == 'not' else '-'}{self.text(node[2], scope)})"
+            sign = {"not": "not ", "still": ""}.get(node[1], "-")
+            return f"({sign}{self.text(node[2], scope)})"
         if kind == "bin":
             return f"({self.text(node[2], scope)} {node[1]} {self.text(node[3], scope)})"
         return f"{'.'.join(node[1])}({', '.join(self.text(a, scope) for a in node[2])})"
@@ -857,7 +875,7 @@ class Blames:
             k = j
         return out
 
-    def inline(self, name, line, seen=()):
+    def inline(self, name, line, seen=(), args=None):
         f = self.known.get((self.file, name))
         if not f or f.returns:
             raise CompileError(line, f"'{name}' should be a function of this file that says nothing back")
@@ -865,9 +883,31 @@ class Blames:
             raise CompileError(line, f"'{name}' calls itself")
         plain = self.plain_paths(f.tokens[f.opens + 1:f.closes + 1])
         body = Reader(plain + f.tokens[f.closes + 1:], 0, len(plain)).block()
+        return (self.helper_of(f, name, args, line) if args is not None else []) + self.inline_all(body, (*seen, name))
+
+    def inline_all(self, body, seen):
+        """Every call in these steps, also inside a count, a when or an each, put in its place"""
         out = []
         for one in body:
-            out += self.inline(one.name, one.line, (*seen, name)) if isinstance(one, Call) else [one]
+            if isinstance(one, Call):
+                out += self.inline(one.name, one.line, seen, one.args)
+                continue
+            if isinstance(one, (When, Count, Rows)):
+                one.body = self.inline_all(one.body, seen)
+            out.append(one)
+        return out
+
+    def helper_of(self, f, name, args, line):
+        """block(l) of def block(int layer): the steps begin with layer = l, so the blame goes through a helper that reads weights itself"""
+        if len(args) != len(f.params):
+            raise CompileError(line, f"'{name}' is given {len(args)}, and it wants {len(f.params)}")
+        out = []
+        for n, ((param, kind, many), arg) in enumerate(zip(f.params, args)):
+            if many or kind not in ("int", "float", "bool"):
+                raise CompileError(line, f"'{name}' gets a {'many ' if many else ''}{kind} here, and a function that is learned from can only be given int, float and bool yet")
+            if any(self.mentions(arg, other) for other, _, _ in f.params[:n]):
+                raise CompileError(line, f"what '{name}' is given names '{param}' of its own, so it cannot be put in its place. Give that a name of its own, the line before")
+            out.append(Assign([param], ("call", ["as_float"], [arg]) if kind == "float" else arg, line))
         return out
 
     def make(self, file, lines_at, wanted, loss, function, number):

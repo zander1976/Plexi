@@ -162,7 +162,7 @@ class Both(unittest.TestCase):
         main = ("use chance\nmemory {\n    walked = room for 10 float\n    ends = int\n}\ndef bell(float x) -> float {\n    return 0 - x * x\n}\n"
                 "def start() {\n    chance.walk(bell, 0, 1, 1000, 10, 3)\n    add 2.5 to walked\n    ends = count(chance.walked)\n"
                 "    when ends != 1000 or count(walked) != 1 { stop \"the names of the program and the package are mixed up\" }\n}\n")
-        files = {"main": main, **{name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("chance", "stats", "numbers")}}
+        files = {"main": main, **{name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("chance", "stats", "numbers", "maths")}}
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             theirs = play.build_plain(files, "chance", folder / "theirs", folder)
@@ -213,7 +213,7 @@ class Both(unittest.TestCase):
         """numbers.least and numbers.most of two ints give an int, of two floats a float"""
         main = ("use numbers\nmemory {\n    b = float\n}\ndef whole() -> int { return numbers.least(7, 3) * 10 + numbers.most(2, 9) }\n"
                 "def start() {\n    b = numbers.least(2.5, 1.0) + numbers.most(1.5, 4) + numbers.least(b, 0)\n}\n")
-        source = {"main": main, "numbers": (HERE / "packages/numbers/numbers.plexi").read_text()}
+        source = {"main": main, "numbers": (HERE / "packages/numbers/numbers.plexi").read_text(), "maths": (HERE / "packages/maths/maths.plexi").read_text()}
         self.same_in_both(source)
         self.assertEqual(vm.Machine(middle.lower(understand(source)), home="/dev/null").call("whole"), 39)
 

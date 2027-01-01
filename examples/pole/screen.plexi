@@ -48,7 +48,7 @@ def draw_cart(pole_cart now) {
     raylib.circle(vec3(x - 26, rail - 9, 0), 9, metal)
     raylib.circle(vec3(x + 26, rail - 9, 0), 9, metal)
     foot = vec3(x, rail - 34, 0)
-    top = foot + vec3(worlds.sine(now.lean), 0 - worlds.cosine(now.lean), 0) * (worlds.half * 2 * meter)
+    top = foot + vec3(worlds.sine(now.lean), -worlds.cosine(now.lean), 0) * (worlds.half * 2 * meter)
     raylib.line(foot, top, 9, wood)
     raylib.circle(foot, 6, paper)
     when now.push > 0.3 or now.push < -0.3 { raylib.line(vec3(x, rail - 23, 0), vec3(x + now.push * arrow * meter, rail - 23, 0), 5, good) }

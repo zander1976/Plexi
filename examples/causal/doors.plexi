@@ -82,7 +82,7 @@ def make_town() {
 
 def show_back() {
     make_town()
-    truth = 0 - 0.1                                                   // from the equations
+    truth = -0.1                                                   // from the equations
     done = share(count(town where well_with), people) - share(count(town where well_without), people)
     with_pill = share(count(town where pill and well), count(town where pill))
     without = share(count(town where not pill and well), count(town where not pill))

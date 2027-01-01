@@ -73,7 +73,7 @@ def mirrored(int at, int n) -> int {
     out = at
     when n == 1 { out = 0 }
     when n > 1 {
-        when out < 0 { out = 0 - out }
+        when out < 0 { out = -out }
         when out >= n { out = 2 * n - 2 - out }
     }
     return out
@@ -88,7 +88,7 @@ def between(int v) -> int {
 
 def sign_off(int v) -> int {
     out = v
-    when v < 0 { out = 0 - v }
+    when v < 0 { out = -v }
     return out
 }
 
@@ -163,7 +163,7 @@ def from_place(int at, int new, int old) -> float {     // where a new dot lies 
 
 def rounded(float v) -> int {               // to the nearest whole number, half away from 0
     out = as_int(v + 0.5)
-    when v < 0 { out = 0 - as_int(0.5 - v) }
+    when v < 0 { out = -as_int(0.5 - v) }
     return out
 }
 

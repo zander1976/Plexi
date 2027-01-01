@@ -1,5 +1,7 @@
 // Quake drew walls, and took great care to draw no dot twice. It had one core. Here every dot asks for itself, and nobody waits.
 
+use maths
+
 constant across = 640
 constant lines  = 400
 constant dots_in_all = 256000
@@ -236,12 +238,6 @@ def least(vec3 v) -> float {
     return n
 }
 def most(vec3 v) -> float { return -least(-v) }
-def between(int n, int low, int high) -> int {
-    out = n
-    when n < low { out = low }
-    when n > high { out = high }
-    return out
-}
 
 // First flatten all triangles, all at once. Then every tile gets the list of those that touch it. That goes one by one, and is the only part that does
 def flatten(vec3 eye, vec3 right, vec3 up, vec3 ahead) {
@@ -270,10 +266,10 @@ def flatten(vec3 eye, vec3 right, vec3 up, vec3 ahead) {
     count i below all {
         when flats.i.area > 0 {
             f = flats.i
-            left = most_of(least(f.x) / as_float(tile), 0)
-            right_end = least_of(most(f.x) / as_float(tile), as_float(tiles_across - 1))
-            top = most_of(least(f.y) / as_float(tile), 0)
-            end = least_of(most(f.y) / as_float(tile), as_float(tiles_down - 1))
+            left = max(least(f.x) / as_float(tile), 0)
+            right_end = min(most(f.x) / as_float(tile), as_float(tiles_across - 1))
+            top = max(least(f.y) / as_float(tile), 0)
+            end = min(most(f.y) / as_float(tile), as_float(tiles_down - 1))
             when right_end >= 0 and end >= 0 and left < as_float(tiles_across) and top < as_float(tiles_down) {
                 count y from as_int(top) to as_int(end) {
                     count x from as_int(left) to as_int(right_end) {
@@ -288,12 +284,6 @@ def flatten(vec3 eye, vec3 right, vec3 up, vec3 ahead) {
         }
     }
 }
-def most_of(float a, float b) -> float {
-    n = a
-    when b > a { n = b }
-    return n
-}
-def least_of(float a, float b) -> float { return -most_of(-a, -b) }
 
 layout painted {
     int   color                             // -1: nobody
@@ -323,7 +313,7 @@ def thing_at(float x, float y, int at, float wall_near) -> painted {
                     best.near = near
                     best.skin = dot
                     best.light = f.light
-                    dark = between(as_int((255 - f.light) / 4), 0, 63)
+                    dark = clamp(as_int((255 - f.light) / 4), 0, 63)
                     best.color = level.darker_at(dark * 256 + dot)
                 }
             }
@@ -377,7 +367,7 @@ def color_of(hit seen, vec3 eye, vec3 way, float time, float fine, int dot_of) -
                     when space.along(side, way) > 0 { side = -side }
                     there = eye + way * seen.far + side
                     light = light_at(seen.wall, u, v)
-                    light = most_of(light - glow.missing(there, side, dot_of), light * 0.3) + most(glow.extra(there, side))
+                    light = max(light - glow.missing(there, side, dot_of), light * 0.3) + most(glow.extra(there, side))
                 }
                 when p.looks == level.looks_wet {
                     old = u
@@ -437,11 +427,12 @@ def draw(float time) {
     each screen as dot at i {
         // Under water every dot looks a bit next to where it is
         left = as_float(rest(i, across)) + 0.5
-        top = as_float(i / across) + 0.5
+        row = i / across
+        top = as_float(row) + 0.5
         h = left + space.sine(space.rest_of(top / 160 + time * 0.3)) * sways
         k = top + space.sine(space.rest_of(left / 160 + time * 0.3)) * sways
-        h = least_of(most_of(h, 0.5), as_float(across) - 0.5)
-        k = least_of(most_of(k, 0.5), as_float(lines) - 0.5)
+        h = min(max(h, 0.5), as_float(across) - 0.5)
+        k = min(max(k, 0.5), as_float(lines) - 0.5)
         x = h * fine - 1
         y = (as_float(lines) / 2 - k) * fine
         way = ahead + right * x + up * y

@@ -28,7 +28,7 @@ def begin(float x, float y, float heading, float spread, float turned) {
 // The walk: stride along the heading, then turn. F is 1 on the slope, and the heading moves x and y
 def walk(int f, float stride, float turn, float q_stride, float q_turn) {
     b = beliefs.f
-    u = 0 - stride * maths.sin(b.heading)
+    u = -stride * maths.sin(b.heading)
     v = stride * maths.cos(b.heading)
     beliefs.f.x = b.x + v
     beliefs.f.y = b.y - u

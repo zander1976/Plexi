@@ -27,14 +27,16 @@ def remember() {                                    // it goes there slowly, so 
     when last > 63 { last = 63 }
     here = last
     each blocks as me at i {
-        k = i / numbers * layer_spots + here * numbers + rest(i, numbers)
+        row = i / numbers
+        k = row * layer_spots + here * numbers + rest(i, numbers)
         value = brain.knows.k.is
         strong = bright(value)
         shade = vec3(0.35, 0.6, 1)
         when value > 0 { shade = vec3(1, 0.62, 0.25) }
         color = shade * (0.25 + 0.75 * strong)
         tall = tall * 0.6 + (0.08 + strong * 1.5) * 0.4
-        place = vec3(as_float(rest(i, floor_wide)) - 7.5, as_float(i / numbers) * 3.2, as_float(rest(i, numbers) / floor_wide) - 3.5)
+        deep = rest(i, numbers) / floor_wide
+        place = vec3(as_float(rest(i, floor_wide)) - 7.5, as_float(row) * 3.2, as_float(deep) - 3.5)
     }
     count other below places {
         total = 0.0

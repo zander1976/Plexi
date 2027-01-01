@@ -13,6 +13,8 @@
 // message: who I am, who I met, and what that does to me. So physics does not know what a goal is,
 // and a goal does not know what a ball weighs.
 
+use maths
+
 constant step         = 0.0083333     // physics always moves 1/120 of a second, however fast the screen is
 constant middle_x     = 400.0
 constant middle_y     = 300.0
@@ -100,23 +102,12 @@ memory {
 
 // Questions
 
-def size_of_number(float x) -> float {
-    when x < 0 { x = -x }
-    return x
-}
-
-def between(float x, float low, float high) -> float {
-    when x < low { x = low }
-    when x > high { x = high }
-    return x
-}
-
 def moved(vec3 position, vec3 velocity, float dt) -> vec3 {
     return position + velocity * dt
 }
 
 def faded(float glow, float dt) -> float {
-    return between(glow - dt * 4, 0, 1)
+    return clamp(glow - dt * 4, 0, 1)
 }
 
 def is_paddle(int kind) -> bool {
@@ -129,8 +120,8 @@ def can_score(int kind) -> bool {
 
 // How far two bodies overlap along x and y. They touch if both are more than 0.
 def overlap(vec3 a, vec3 a_half, vec3 b, vec3 b_half) -> vec3 {
-    return vec3(a_half.x + b_half.x - size_of_number(a.x - b.x),
-                a_half.y + b_half.y - size_of_number(a.y - b.y), 0)
+    return vec3(a_half.x + b_half.x - abs(a.x - b.x),
+                a_half.y + b_half.y - abs(a.y - b.y), 0)
 }
 
 // The shortest way out for a: straight along x or along y, away from b.
@@ -154,13 +145,13 @@ def dot(vec3 a, vec3 b) -> float {
 
 // The ball always keeps going sideways, or the game would get stuck.
 def lively(float speed) -> float {
-    when speed > 0 { speed = between(speed, 280, 640) }
-    when speed < 0 { speed = between(speed, -640, -280) }
+    when speed > 0 { speed = clamp(speed, 280, 640) }
+    when speed < 0 { speed = clamp(speed, -640, -280) }
     return speed
 }
 
 def chase(float y, float target) -> float {
-    return between((target - y) * 6, -270, 270)
+    return clamp((target - y) * 6, -270, 270)
 }
 
 
@@ -177,7 +168,7 @@ def find_touches() {
                     kick = vec3(0, 0, 0)
                     when a.solid == 1 and b.solid == 1 {
                         way = way_out(a.position, b.position, deep)
-                        push = way * (size_of_number(dot(deep, way)) / (a.give + b.give))
+                        push = way * (abs(dot(deep, way)) / (a.give + b.give))
                         closing = dot(b.velocity - a.velocity, way)
                         when closing > 0 { kick = way * (closing * 2 / (a.give + b.give)) }
                     }
@@ -344,9 +335,9 @@ def rule_goals_swallow() {
 // These hold all the time, so they need no messages.
 def keep_order() {
     bodies.velocity.x = lively(bodies.velocity.x) where kind == is_ball
-    bodies.velocity.y = between(bodies.velocity.y, -430, 430) where kind == is_ball
+    bodies.velocity.y = clamp(bodies.velocity.y, -430, 430) where kind == is_ball
     bodies.velocity = bodies.velocity * 0.992 where kind == is_crate
-    bodies.position.y = between(bodies.position.y, 98, 542) where is_paddle(kind)
+    bodies.position.y = clamp(bodies.position.y, 98, 542) where is_paddle(kind)
     bodies.glow = faded(bodies.glow, step)
     remove bodies where kind == is_gone
 }

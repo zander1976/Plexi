@@ -75,12 +75,6 @@ memory {
     edge_g     = room for 201 float
 }
 
-def between(float x, float low, float high) -> float {
-    when x < low { x = low }
-    when x > high { x = high }
-    return x
-}
-
 // 1. How fast `going` changes: gravity pulls it over, friction holds it back, the motor turns it
 def turning(float lean, float going, float torque) -> float {
     inertia = mass * length * length
@@ -88,7 +82,7 @@ def turning(float lean, float going, float torque) -> float {
 }
 
 // 2. What the motor gives: -K x, but never more than it can
-def torque(float lean, float going) -> float { return between(0.0 - k_lean * lean - k_going * going, 0.0 - most_torque, most_torque) }
+def torque(float lean, float going) -> float { return clamp(-k_lean * lean - k_going * going, -most_torque, most_torque) }
 
 // 3. The energy, and how fast it changes along the loop
 def energy(float lean, float going) -> float { return p_ll * lean * lean + 2.0 * p_lg * lean * going + p_gg * going * going }
@@ -101,14 +95,12 @@ def energy_rate(float lean, float going) -> float {
 // The top, wherever the pendulum went round to: the lean between -pi and pi
 def around(float lean) -> float { return maths.atan2(maths.sin(lean), maths.cos(lean)) }
 
-def size_of(float x) -> float {
-    when x < 0 { x = 0.0 - x }
-    return x
-}
-
 // Point i of a grid with n on a side: lean across, going up
 def lean_at(int i, int n) -> float { return far_lean * (as_float(rest(i, n)) / (as_float(n - 1) / 2.0) - 1.0) }
-def going_at(int i, int n) -> float { return far_going * (as_float(i / n) / (as_float(n - 1) / 2.0) - 1.0) }
+def going_at(int i, int n) -> float {
+    row = i / n
+    return far_going * (as_float(row) / (as_float(n - 1) / 2.0) - 1.0)
+}
 
 def design() {
     state.begin(2, 1, 2)
@@ -204,7 +196,7 @@ def check() {
     }
     with_margin = 0
     count i below side * side {
-        when grid.i.v < c and grid.i.v_rate < 0.0 - steepest * gap { with_margin = with_margin + 1 }
+        when grid.i.v < c and grid.i.v_rate < -steepest * gap { with_margin = with_margin + 1 }
     }
     page.words("points of the grid in the estimate")
     page.whole(inside, 72)
@@ -239,7 +231,7 @@ def simulate() {
     all_home = 0
     count i below side_starts * side_starts {
         s = starts.i
-        is_home = size_of(around(s.lean)) < home and size_of(s.going) < home
+        is_home = abs(around(s.lean)) < home and abs(s.going) < home
         was_in = s.v < c
         first_lean = lean_at(i, side_starts)
         first_going = going_at(i, side_starts)
@@ -282,7 +274,7 @@ def simulate() {
     page.show()
 }
 
-def draw() {
+def keep_chart() {
     count k below 201 {
         turn = 6.2831853 * as_float(k) / 200.0
         way_lean = maths.cos(turn)
@@ -303,5 +295,5 @@ def start() {
     design()
     check()
     simulate()
-    draw()
+    keep_chart()
 }

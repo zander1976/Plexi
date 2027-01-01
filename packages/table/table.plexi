@@ -15,6 +15,18 @@
 //     table.write("big.csv", sale, sales)                        the names of the fields first
 //
 // A word, like a town, is a number in an int field: the same word is the same number in every file that is read, and it is written as the word again.
+// Ask for a word by the word, never by its number: the numbers go in the order the words were first seen, so they change when a file is sorted.
+//
+//     stats.mean(trial.bp where group == "drug")                the compiler asks table.code("drug") for its number
+//
+// A cell that is empty, NA, NaN or . is missing: nan in a float or double field, table.missing_whole in an int field. It is never a number
+// by accident, as 0 would be. Codes of your own, as SPSS has them: table.missing("age", "99") before read. See docs/DATA.md
+//
+//     table.describe(trial.bp)                                  n, missing, mean, sd, min and max of what is not missing
+//     stats.mean(trial.bp where not table.is_missing(bp))       what is left out is said at the line
+//     table.join_left(trial.site, sites.site)                   as join, and a left row without partner gets right -1 (SPSS MATCH FILES /TABLE)
+//     table.cross(trial.group, trial.sex)                       counts for each pair in table.crossed, and the chi-square of it:
+//                                                               stats.chance_squares(table.cross_squares, as_float(table.cross_left))
 
 use sorting
 
@@ -25,6 +37,7 @@ constant table_words   = 1000000            // the most different words in all f
 constant table_slots   = 2097152            // twice that, a power of 2
 constant table_groups  = 100000             // the most groups
 constant table_keys    = 262144             // more than twice that, a power of 2
+constant missing_whole = -2147483647        // a missing cell in an int field. A missing float is nan
 
 layout cell {
     int from
@@ -46,6 +59,29 @@ layout table_group {
     float mean
     float min
     float max
+    int   valid                             // the rows that are not missing. total, mean, min, max and sd are of them
+    float sd
+}
+layout table_summary {                      // what SPSS DESCRIPTIVES says about a column
+    int   n                                 // not missing
+    int   missing
+    float mean
+    float sd
+    float min
+    float max
+}
+layout table_cell {                         // one cell of a crosstab
+    int row                                 // the key of its row
+    int column
+    int count
+    float expected                          // if rows and columns had nothing to do with each other
+}
+layout missing_code {
+    int field                               // of the layout that is read, or -1 while it is only a name
+    int name_from                           // in missing_said
+    int name_long
+    int from
+    int long
 }
 layout table_pair {
     int left                                // a row of the left table
@@ -83,6 +119,15 @@ memory {
     pairs       = room for table_rows table_pair
     join_slots  = table_slots int                       // the first right row + 1 with this key. 0: none
     join_next   = room for table_rows int               // the next right row + 1 with the same key
+    missing_said = room for 20000 byte                  // table.missing("age", "99"): the names and the codes
+    missing_codes = room for 1000 missing_code
+    crossed     = room for table_groups table_cell      // table.cross: by row key, then column key
+    cross_rows  = int                                   // how many different row keys
+    cross_columns = int
+    cross_squares = float                               // the chi-square of it
+    cross_left  = int                                   // its degrees of freedom
+    row_keys    = room for 1000 int
+    column_keys = room for 1000 int
 }
 
 def open(text name) {
@@ -246,12 +291,18 @@ def find_kinds(int column) {
 
 // ---------------------------------------------------------------- rows of your own
 
-// Rows of a layout from a .csv. Each field takes the column with its name, in any order, and other columns are left out. An empty cell is 0.
+// Rows of a layout from a .csv. Each field takes the column with its name, in any order, and other columns are left out. An empty cell is missing.
 // int, float, double and int64 fields. A column with words goes in an int field, and the same word is always the same number: see word
 def read(text file_name, layout thing, many thing all_rows) {
     clear all_rows
     open_lines(file_name)
     each field of thing as f at k { find_head(k, f.name) }
+    clear is_whole
+    each missing_codes as m { field = -1 }
+    each field of thing as f at k {
+        add (double(f.kind(0.5)) == double(0)) to is_whole
+        each missing_codes as m { when part(missing_said, name_from, name_long) == f.name { field = k } }
+    }
     repeat until reading >= count(letters) {
         cut_line()
         when count(line_cells) > 0 {
@@ -281,7 +332,8 @@ def open_lines(text name) {
 def find_head(int k, text name) {
     found = -1
     in order heads as it at c { when found < 0 and part(letters, it.from, it.long) == name { found = c } }
-    when found < 0 {
+    in order missing_codes as m where found < 0 and m.long < 0 { when part(missing_said, m.name_from, m.name_long) == name { found = -2 } }
+    when found == -1 {
         clear complaint
         add "this table has no column called " to complaint
         add name to complaint
@@ -338,15 +390,16 @@ def add_line_cell(int from, int end, bool was_quoted) {
 def take_values(int fields) {
     count k below fields {
         c = columns.k
-        v = as_double(0)
-        when c < count(line_cells) {
+        v = missing_for(k)
+        when c >= 0 and c < count(line_cells) {
             it = line_cells.c
             choose {
-                when it.long == 0 { }
+                when it.long == 0 or is_missing_code(k, it.from, it.long) { }
                 when looks.k != 2 and is_plain_number(it.from, it.long) {
                     looks.k = 1
                     v = double_of(it.from, it.long)
                 }
+                when looks.k == 0 and is_said_missing(it.from, it.long) { }
                 when looks.k == 0 {
                     looks.k = 2
                     head = heads.c
@@ -358,6 +411,7 @@ def take_values(int fields) {
                     word_of(letters, it.from, it.long)
                     v = as_double(word_found)
                 }
+                when is_said_missing(it.from, it.long) { }
                 otherwise {
                     head = heads.c
                     clear complaint
@@ -369,6 +423,30 @@ def take_values(int fields) {
         }
         values.k = v
     }
+}
+
+// What a missing cell of field k is: nan, or missing_whole in an int field
+def missing_for(int k) -> double {
+    out = as_double(missing_whole)
+    when not is_whole.k { out = nothing() }
+    return out
+}
+def nothing() -> double {
+    zero = as_double(0)
+    return zero / zero
+}
+
+// A code that table.missing said for this field
+def is_missing_code(int k, int from, int long) -> bool {
+    found = false
+    in order missing_codes as m where m.field == k and m.long >= 0 { when part(missing_said, m.from, m.long) == part(letters, from, long) { found = true } }
+    return found
+}
+
+// What R, pandas and SPSS write for a missing number
+def is_said_missing(int from, int long) -> bool {
+    return long <= 3 and (part(letters, from, long) == "NA" or part(letters, from, long) == "N/A" or part(letters, from, long) == "nan" or
+                          part(letters, from, long) == "NaN" or part(letters, from, long) == ".")
 }
 
 def digit_at(int at) -> int { return as_int(letters.at) - 48 }
@@ -532,6 +610,7 @@ def write(text file_name, layout thing, many thing all_rows) {
 
 def put_value(double x, int k) {
     choose {
+        when x != x or (is_wordy.k or is_whole.k) and x == as_double(missing_whole) { }        // missing is an empty cell
         when is_wordy.k { put_word(as_int(x)) }
         when is_whole.k { put_whole(as_int64(x), 0) }
         otherwise { put_number(x, are_fine.k) }
@@ -554,7 +633,7 @@ def put_word(int n) {
 def put_whole(int64 n, int behind) {
     when n < 0 { add "-" to letters }
     v = n
-    when n < 0 { v = 0 - n }
+    when n < 0 { v = -n }
     size = as_int64(1)
     digits = 1
     repeat until v / size < 10 {
@@ -687,7 +766,7 @@ def group_by(text name, many int keys, many float values) {
                 when s == 0 {
                     when count(groups) == table_groups { stop "there are too many groups" }
                     found = count(groups)
-                    add table_group(wanted, 0, 0, 0, 0, 0) to groups
+                    add table_group(wanted, 0, 0, 0, 0, 0, 0, 0) to groups
                     key_slots.slot = found + 1
                 }
                 when groups.(s - 1).key == wanted { found = s - 1 }
@@ -747,19 +826,30 @@ def word_before(int a, int b) -> bool {
     return out
 }
 
+// Missing values are left out, and valid says how many are left: SPSS MEANS and R's mean(x, na.rm = TRUE) do the same
 def group_at(int i, int wanted, many float values) -> table_group {
     from = firsts.i
     many = firsts.(i + 1) - from
     total = as_double(0)
-    low = values.(members.from)
+    squares = as_double(0)
+    low = as_float(nothing())
     high = low
+    valid = 0
     count j below many {
         x = values.(members.(from + j))
-        total = total + as_double(x)
-        when x < low { low = x }
-        when x > high { high = x }
+        when x == x {
+            total = total + as_double(x)
+            when valid == 0 or x < low { low = x }
+            when valid == 0 or x > high { high = x }
+            valid = valid + 1
+        }
     }
-    return table_group(wanted, many, as_float(total), as_float(total / as_double(many)), low, high)
+    mean = total / as_double(valid)
+    count j below many {
+        x = values.(members.(from + j))
+        when x == x { squares = squares + (as_double(x) - mean) * (as_double(x) - mean) }
+    }
+    return table_group(wanted, many, as_float(total), as_float(mean), low, high, valid, as_float(root(squares / as_double(valid - 1))))
 }
 
 // The groups as a .csv, with the name of the key in front
@@ -834,4 +924,182 @@ def join(many int left, many int right) {
             at = join_next.(at - 1)
         }
     }
+}
+
+// ---------------------------------------------------------------- missing values
+
+// In this column, this is missing too, as SPSS MISSING VALUES: table.missing("age", "99"). Say it before read
+def missing(text column, text said) {
+    add missing_code(-1, count(missing_said), count(column), count(missing_said) + count(column), count(said)) to missing_codes
+    add column to missing_said
+    add said to missing_said
+}
+
+// This field is not in the file: the program works it out. read leaves it missing, where it would stop for a name written wrong
+def worked_out(text field) {
+    add missing_code(-1, count(missing_said), count(field), 0, -1) to missing_codes
+    add field to missing_said
+}
+
+def is_missing(float x) -> bool { return x != x }
+def is_missing(double x) -> bool { return x != x }
+def is_missing(int x) -> bool { return x == missing_whole }
+
+def count_missing(many float all) -> int {
+    n = 0
+    in order all as x where x != x { n = n + 1 }
+    return n
+}
+
+// n, missing, mean, sd, min and max of what is not missing, as SPSS DESCRIPTIVES. In order, so the same bits come out everywhere
+def describe(many float all) -> table_summary {
+    n = 0
+    total = as_double(0)
+    low = as_float(nothing())
+    high = low
+    in order all as x where x == x {
+        total = total + as_double(x)
+        when n == 0 or x < low { low = x }
+        when n == 0 or x > high { high = x }
+        n = n + 1
+    }
+    mean = total / as_double(n)
+    squares = as_double(0)
+    in order all as x where x == x { squares = squares + (as_double(x) - mean) * (as_double(x) - mean) }
+    return table_summary(n, count(all) - n, as_float(mean), as_float(root(squares / as_double(n - 1))), low, high)
+}
+
+// ---------------------------------------------------------------- words by their word
+
+// The number of a word that a table had. It stops if none had it, so that a word written wrong does not quietly find no rows.
+// It looks at every word, so for millions of rows give it a name first: drug = table.code("drug")
+def code(text said) -> int {
+    found = -1
+    in order words as w at i where w.long == count(said) { when found < 0 and part(spoken, w.from, w.long) == said { found = i } }
+    when found < 0 { stop "no table that was read has this word. A word is found as it is written, with its capitals" }
+    return found
+}
+
+// A word of your own for a field that the program works out, as SPSS VALUE LABELS: after table.label("band", "child"), code("child")
+// finds it, band == "child" asks for it, and write writes band as words
+def label(text field, text said) {
+    add said to missing_said
+    word_of(missing_said, count(missing_said) - count(said), count(said))
+    when not is_words(field) {
+        add cell(count(named), count(field)) to names
+        add field to named
+    }
+}
+
+// Is there a word like this yet?
+def has_word(text said) -> bool {
+    found = false
+    in order words as w where w.long == count(said) { when part(spoken, w.from, w.long) == said { found = true } }
+    return found
+}
+
+// ---------------------------------------------------------------- a join that keeps every left row
+
+// As join, but a left row without partner is still there once, with right -1. SPSS MATCH FILES /TABLE, R's merge(all.x = TRUE), pandas how="left".
+// A missing key has no partner
+def join_left(many int left, many int right) {
+    join(left, right)
+    clear join_next
+    in order left as key { add 0 to join_next }
+    in order pairs as p { join_next.(p.left) = 1 }
+    clear members
+    in order pairs as p { add p.left to members }
+    clear group_of
+    in order pairs as p { add p.right to group_of }
+    clear pairs
+    at = 0
+    in order left as key at l {
+        when join_next.l == 0 { add table_pair(l, -1) to pairs }
+        repeat until at >= count(members) or members.at != l {
+            add table_pair(l, group_of.at) to pairs
+            at = at + 1
+        }
+    }
+}
+
+// ---------------------------------------------------------------- crosstabs
+
+// How many rows have each pair of keys, as SPSS CROSSTABS and R's table(a, b): table.crossed, by row key and then column key (words by
+// their letters), every pair, also those with 0. And the chi-square of it, as if a and b had nothing to do with each other: how likely
+// that is by chance is stats.chance_squares(table.cross_squares, as_float(table.cross_left)).
+// The names say if the keys are words. Rows where one is missing are left out
+def cross(text row_name, many int a, text column_name, many int b) {
+    expects count(a) == count(b)
+    clear row_keys
+    clear column_keys
+    in order a as x at i { when x != missing_whole and b.i != missing_whole {
+        put_key(x, is_words(row_name), true)
+        put_key(b.i, is_words(column_name), false)
+    } }
+    cross_rows = count(row_keys)
+    cross_columns = count(column_keys)
+    when cross_rows * cross_columns > table_groups { stop "this crosstab has too many cells" }
+    clear crossed
+    in order row_keys as r { in order column_keys as c { add table_cell(r, c, 0, 0) to crossed } }
+    total = 0
+    in order a as x at i { when x != missing_whole and b.i != missing_whole {
+        k = key_place(x, true) * cross_columns + key_place(b.i, false)
+        crossed.k.count = crossed.k.count + 1
+        total = total + 1
+    } }
+    cross_squares = 0
+    count r below cross_rows {
+        count c below cross_columns {
+            row_total = 0
+            count j below cross_columns { row_total = row_total + crossed.(r * cross_columns + j).count }
+            column_total = 0
+            count j below cross_rows { column_total = column_total + crossed.(j * cross_columns + c).count }
+            k = r * cross_columns + c
+            crossed.k.expected = as_float(row_total) * as_float(column_total) / as_float(total)
+            off = as_float(crossed.k.count) - crossed.k.expected
+            when crossed.k.expected > 0 { cross_squares = cross_squares + off * off / crossed.k.expected }
+        }
+    }
+    cross_left = (cross_rows - 1) * (cross_columns - 1)
+}
+
+// A key goes in its sorted place, once
+def put_key(int key, bool by_words, bool is_row) {
+    when key_place(key, is_row) < 0 {
+        choose {
+            when is_row {
+                add key to row_keys
+                at = count(row_keys) - 1
+                repeat until at == 0 or not key_after(row_keys.(at - 1), key, by_words) {
+                    row_keys.at = row_keys.(at - 1)
+                    at = at - 1
+                }
+                row_keys.at = key
+            }
+            otherwise {
+                add key to column_keys
+                at = count(column_keys) - 1
+                repeat until at == 0 or not key_after(column_keys.(at - 1), key, by_words) {
+                    column_keys.at = column_keys.(at - 1)
+                    at = at - 1
+                }
+                column_keys.at = key
+            }
+        }
+    }
+}
+
+def key_after(int a, int b, bool by_words) -> bool {
+    out = a > b
+    when by_words { out = word_before(b, a) }
+    return out
+}
+
+def key_place(int key, bool is_row) -> int {
+    found = -1
+    choose {
+        when is_row { in order row_keys as k at i { when k == key { found = i } } }
+        otherwise { in order column_keys as k at i { when k == key { found = i } } }
+    }
+    return found
 }

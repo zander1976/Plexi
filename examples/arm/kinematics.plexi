@@ -50,13 +50,13 @@ def frame(many joint arm, many double q, int upto, int which) -> double {
         pz = pz + r20 * a * ct + r21 * a * st + r22 * d
         // then R times the turn of this joint, line by line
         n00 = r00 * ct + r01 * st
-        n01 = 0.0 - r00 * st * ca + r01 * ct * ca + r02 * sa
+        n01 = -r00 * st * ca + r01 * ct * ca + r02 * sa
         n02 = r00 * st * sa - r01 * ct * sa + r02 * ca
         n10 = r10 * ct + r11 * st
-        n11 = 0.0 - r10 * st * ca + r11 * ct * ca + r12 * sa
+        n11 = -r10 * st * ca + r11 * ct * ca + r12 * sa
         n12 = r10 * st * sa - r11 * ct * sa + r12 * ca
         n20 = r20 * ct + r21 * st
-        n21 = 0.0 - r20 * st * ca + r21 * ct * ca + r22 * sa
+        n21 = -r20 * st * ca + r21 * ct * ca + r22 * sa
         n22 = r20 * st * sa - r21 * ct * sa + r22 * ca
         r00 = n00
         r01 = n01

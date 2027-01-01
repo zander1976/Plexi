@@ -109,23 +109,7 @@ def catenary_a() -> double {
 }
 def catenary(double a, double x) -> double { return a * maths.cosh((x - span / 2.0) / a) - a * maths.cosh(span / (2.0 * a)) }
 
-def size_of(double v) -> double {
-    out = v
-    when v < 0 { out = -v }
-    return out
-}
-def least_of(double a, double b) -> double {
-    out = a
-    when b < a { out = b }
-    return out
-}
-
 // 4. The augmented Lagrangian of the portfolio with w >= 0: lbfgs finds the x where this is least, then the lambdas learn from what is broken
-def most_of(double a, double b) -> double {
-    out = a
-    when b > a { out = b }
-    return out
-}
 def al_cost(many double x) -> double {
     total = variance(x)
     e = gives(x)
@@ -133,7 +117,7 @@ def al_cost(many double x) -> double {
     e = spends(x)
     total = total - price.1 * e + rho / 2.0 * e * e
     count i below 4 {
-        over = most_of(as_double(0), pushes.i - rho * x.i)
+        over = max(as_double(0), pushes.i - rho * x.i)
         total = total + (over * over - pushes.i * pushes.i) / (2.0 * rho)
     }
     return total
@@ -256,22 +240,22 @@ def chain(int n) {
     each best as v at i where i < 3 * n - 2 { v = kkt.z.i }
 
     gap = as_double(0)
-    count j from 1 to n - 1 { gap = most_of(gap, size_of(joint_y(best, j) - catenary(a, joint_x(best, j)))) }
+    count j from 1 to n - 1 { gap = max(gap, abs(joint_y(best, j) - catenary(a, joint_x(best, j)))) }
     low = as_double(1000000)
     high = as_double(0)
     count i below n {
-        pull = 0.0 - best.(2 * (n - 1) + i)
+        pull = -best.(2 * (n - 1) + i)
         flat = pull * (joint_x(best, i + 1) - joint_x(best, i)) / link()
-        low = least_of(low, flat)
-        high = most_of(high, flat)
+        low = min(low, flat)
+        high = max(high, flat)
     }
     page.whole(n, 6)
     page.precise(gap, 9, 22)
     page.precise(low, 9, 36)
     page.precise(high, 9, 50)
     page.precise(a, 9, 64)
-    page.precise(0.0 - best.(2 * (n - 1)), 9, 78)
-    page.precise(0.0 - best.(2 * (n - 1) + n / 2), 9, 92)
+    page.precise(-best.(2 * (n - 1)), 9, 78)
+    page.precise(-best.(2 * (n - 1) + n / 2), 9, 92)
     page.whole(kkt.rounds, 100)
     page.next()
 }
@@ -309,7 +293,7 @@ def limits() {
         each w as v at i { v = lowest.x.i }
         price.0 = price.0 - rho * gives(w)
         price.1 = price.1 - rho * spends(w)
-        each pushes as p at i { p = most_of(as_double(0), p - rho * w.i) }
+        each pushes as p at i { p = max(as_double(0), p - rho * w.i) }
         clear first
         count i below 4 { add w.i to first }
         lowest.begin(first)

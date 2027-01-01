@@ -79,7 +79,7 @@ def close_field() {
         long = count(shape) - here - 5
         count i below 5 {
             at = here + i
-            shape.at = as_byte(both_bits(shifted(long, 0 - 7 * i), 127) + 128)
+            shape.at = as_byte(both_bits(shifted(long, -7 * i), 127) + 128)
         }
         final = here + 4
         shape.final = as_byte(shifted(long, -28))
@@ -198,7 +198,7 @@ def fixed_words(text it) {
 }
 
 // The weights. In front of every piece it says what is there
-def put_int(int n) { count i below 4 { add as_byte(both_bits(shifted(n, 0 - 8 * i), 255)) to weights } }
+def put_int(int n) { count i below 4 { add as_byte(both_bits(shifted(n, -8 * i), 255)) to weights } }
 def put_half(float x) {
     n = half_of(x)
     add as_byte(both_bits(n, 255)) to weights
@@ -220,7 +220,7 @@ def half_of(float x) -> int {
         size = 0
     }
     when lost < 25 {
-        out = size * 1024 + shifted(digits, 0 - lost)
+        out = size * 1024 + shifted(digits, -lost)
         left = both_bits(digits, shifted(1, lost) - 1)
         half = shifted(1, lost - 1)
         when left > half or left == half and both_bits(out, 1) == 1 { out = out + 1 }

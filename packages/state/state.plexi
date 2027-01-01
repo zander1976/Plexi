@@ -194,17 +194,6 @@ memory {
 def zero() -> double { return as_double(0) }
 def one() -> double { return as_double(1) }
 
-def size_of(double v) -> double {
-    out = v
-    when v < 0 { out = -v }
-    return out
-}
-def sign_of(double v) -> double {           // 1 for 0 too
-    out = as_double(1)
-    when v < 0 { out = as_double(-1) }
-    return out
-}
-
 // Line r of x times column k of y, over `inner`, for tables that are xw and yw wide
 def dot(many double p, int pw, many double s, int sw, int row, int col, int inner) -> double {
     return sum(p.(row * pw + j) * s.(j * sw + col) for j below inner)
@@ -317,7 +306,7 @@ def from_transfer(many float top, many float low) {
     when lead == 0 { b0 = as_double(top.0) / first }
     count k below m {
         ak = as_double(low.(k + 1)) / first
-        a.0.k = 0 - ak
+        a.0.k = -ak
         when k > 0 { a.k.(k - 1) = one() }
         bk = zero()
         t = k + 1 - lead
@@ -343,7 +332,7 @@ def to_transfer(int input, int output) {
         each t2 as v at i, j where i < n and j < n { v = dot(a, 12, t1, 24, i, j, n) }
         trace = zero()
         count i below n { trace = trace + t2.i.i }
-        ck = 0 - trace / as_double(k)
+        ck = -trace / as_double(k)
         add ck to under
         through = zero()
         count i below n { count l below n { through = through + c.output.i * t1.i.l * b.l.input } }
@@ -354,9 +343,9 @@ def to_transfer(int input, int output) {
         }
     }
     big = zero()
-    count k below n + 1 { when size_of(column.k) > big { big = size_of(column.k) } }
+    count k below n + 1 { when abs(column.k) > big { big = abs(column.k) } }
     first = 0
-    repeat until first >= n or size_of(column.first) > big * 0.000000000001 { first = first + 1 }
+    repeat until first >= n or abs(column.first) > big * 0.000000000001 { first = first + 1 }
     count k from first to n { add column.k to over }
 }
 
@@ -373,7 +362,7 @@ def exact_steps(double gap) {
     norm = zero()
     count k below s {
         total = zero()
-        count i below s { total = total + size_of(z.i.k) }
+        count i below s { total = total + abs(z.i.k) }
         when total > norm { norm = total }
     }
     halvings = 0
@@ -672,7 +661,7 @@ def poles_with_both() {
     each h as v at i, j {
         v = zero()
         when i < n and j < n { v = a.i.j }
-        when i < n and j >= n and j < 2 * n { v = 0 - bk(i, j - n) }
+        when i < n and j >= n and j < 2 * n { v = -bk(i, j - n) }
         when i >= n and i < 2 * n and j < n { v = lc(i - n, j) }
         when i >= n and i < 2 * n and j >= n and j < 2 * n { v = a.(i - n).(j - n) - bk(i - n, j - n) - lc(i - n, j - n) }
     }
@@ -722,8 +711,8 @@ def balance(int m) {
             rs = zero()
             count j below m {
                 when j != i {
-                    cs = cs + size_of(h.j.i)
-                    rs = rs + size_of(h.i.j)
+                    cs = cs + abs(h.j.i)
+                    rs = rs + abs(h.i.j)
                 }
             }
             when cs != 0 and rs != 0 {
@@ -755,7 +744,7 @@ def hessenberg(int m) {
         big = zero()
         best = k
         count j from k to m - 1 {
-            when size_of(h.j.(k - 1)) > size_of(big) {
+            when abs(h.j.(k - 1)) > abs(big) {
                 big = h.j.(k - 1)
                 best = j
             }
@@ -790,7 +779,7 @@ def hessenberg(int m) {
 // QR with two shifts, from the bottom up: a pole falls off where the number under the slope is lost in its neighbours (EISPACK's hqr)
 def francis(int m) {
     norm = zero()
-    count i below m { count j below m { when j + 1 >= i { norm = norm + size_of(h.i.j) } } }
+    count i below m { count j below m { when j + 1 >= i { norm = norm + abs(h.i.j) } } }
     bottom = m - 1
     shifted = zero()
     repeat until bottom < 0 {
@@ -800,10 +789,10 @@ def francis(int m) {
             low = bottom
             is_small = false
             repeat until is_small or low < 1 {
-                s = size_of(h.(low - 1).(low - 1)) + size_of(h.low.low)
+                s = abs(h.(low - 1).(low - 1)) + abs(h.low.low)
                 when s == 0 { s = norm }
                 choose {
-                    when size_of(h.low.(low - 1)) + s == s {
+                    when abs(h.low.(low - 1)) + s == s {
                         h.low.(low - 1) = zero()
                         is_small = true
                     }
@@ -825,11 +814,11 @@ def francis(int m) {
                         when low == bottom - 1 {
                             pp = (yy - xx) * 0.5
                             qq = pp * pp + ww
-                            zz = root(size_of(qq))
+                            zz = root(abs(qq))
                             xx = xx + shifted
                             choose {
                                 when qq >= 0 {
-                                    zz = pp + sign_of(pp) * zz
+                                    zz = pp + linear.sign_of(pp) * zz
                                     re.(bottom - 1) = xx + zz
                                     re.bottom = xx + zz
                                     when zz != 0 { re.bottom = xx - ww / zz }
@@ -839,7 +828,7 @@ def francis(int m) {
                                 otherwise {
                                     re.(bottom - 1) = xx + pp
                                     re.bottom = xx + pp
-                                    im.(bottom - 1) = 0 - zz
+                                    im.(bottom - 1) = -zz
                                     im.bottom = zz
                                 }
                             }
@@ -851,10 +840,10 @@ def francis(int m) {
                             when its == 10 or its == 20 or its == 40 {             // a shift out of nowhere, when it turns in circles
                                 shifted = shifted + xx
                                 count i below bottom + 1 { h.i.i = h.i.i - xx }
-                                s = size_of(h.bottom.(bottom - 1)) + size_of(h.(bottom - 1).(bottom - 2))
+                                s = abs(h.bottom.(bottom - 1)) + abs(h.(bottom - 1).(bottom - 2))
                                 xx = s * 0.75
                                 yy = xx
-                                ww = 0 - s * s * 0.4375
+                                ww = -s * s * 0.4375
                             }
                             its = its + 1
                             sweep(low, bottom, xx, yy, ww)
@@ -882,15 +871,15 @@ def sweep(int low, int bottom, double xx, double yy, double ww) {
         pp = (rr * s - ww) / h.(mm + 1).mm + h.mm.(mm + 1)
         qq = h.(mm + 1).(mm + 1) - zz - rr - s
         rr = h.(mm + 2).(mm + 1)
-        s = size_of(pp) + size_of(qq) + size_of(rr)
+        s = abs(pp) + abs(qq) + abs(rr)
         pp = pp / s
         qq = qq / s
         rr = rr / s
         choose {
             when mm == low { is_found = true }
             otherwise {
-                left = size_of(h.mm.(mm - 1)) * (size_of(qq) + size_of(rr))
-                right = size_of(pp) * (size_of(h.(mm - 1).(mm - 1)) + size_of(zz) + size_of(h.(mm + 1).(mm + 1)))
+                left = abs(h.mm.(mm - 1)) * (abs(qq) + abs(rr))
+                right = abs(pp) * (abs(h.(mm - 1).(mm - 1)) + abs(zz) + abs(h.(mm + 1).(mm + 1)))
                 choose {
                     when left + right == right { is_found = true }
                     otherwise { mm = mm - 1 }
@@ -908,18 +897,18 @@ def sweep(int low, int bottom, double xx, double yy, double ww) {
             qq = h.(k + 1).(k - 1)
             rr = zero()
             when k != bottom - 1 { rr = h.(k + 2).(k - 1) }
-            xx = size_of(pp) + size_of(qq) + size_of(rr)
+            xx = abs(pp) + abs(qq) + abs(rr)
             when xx != 0 {
                 pp = pp / xx
                 qq = qq / xx
                 rr = rr / xx
             }
         }
-        s = sign_of(pp) * root(pp * pp + qq * qq + rr * rr)
+        s = linear.sign_of(pp) * root(pp * pp + qq * qq + rr * rr)
         when s != 0 {
             choose {
-                when k == mm { when low != mm { h.k.(k - 1) = 0 - h.k.(k - 1) } }
-                otherwise { h.k.(k - 1) = 0 - s * xx }
+                when k == mm { when low != mm { h.k.(k - 1) = -h.k.(k - 1) } }
+                otherwise { h.k.(k - 1) = -s * xx }
             }
             pp = pp + s
             xx = pp / s
@@ -1007,8 +996,8 @@ def wanted_pole(double forward, double side) {
     }
     when side != 0 {
         when count(wanted) + 2 > most { stop "state.wanted_pole: up to 12" }
-        add state_pole(forward, size_of(side)) to wanted
-        add state_pole(forward, 0 - size_of(side)) to wanted
+        add state_pole(forward, abs(side)) to wanted
+        add state_pole(forward, -abs(side)) to wanted
     }
 }
 
@@ -1029,7 +1018,7 @@ def wanted_polynomial() {
             made = made + 1
         }
         when p.y > 0 {                                          // (s - x)^2 + y^2 = s^2 - 2 x s + x^2 + y^2
-            twice_x = 0 - 2.0 * p.x
+            twice_x = -2.0 * p.x
             product = p.x * p.x + p.y * p.y
             count back below made + 2 {
                 k = made + 2 - back
@@ -1073,8 +1062,8 @@ def place_in_work() {
     wanted_polynomial()
     size_a = zero()
     size_b = zero()
-    count i below n { count j below n { when size_of(pa.i.j) > size_a { size_a = size_of(pa.i.j) } } }
-    count i below n { count j below pm { when size_of(pb.i.j) > size_b { size_b = size_of(pb.i.j) } } }
+    count i below n { count j below n { when abs(pa.i.j) > size_a { size_a = abs(pa.i.j) } } }
+    count i below n { count j below pm { when abs(pb.i.j) > size_b { size_b = abs(pb.i.j) } } }
     when size_b == 0 { stop "state.place: B is all 0, so nothing can be moved" }
     each pa as v { v = zero() }
     is_placed = false
@@ -1249,9 +1238,9 @@ def sign_way() {
     each z as v at i, j {
         v = zero()
         when i < n and j < n { v = ra.i.j }
-        when i < n and j >= n and j < m2 { v = 0 - rg.i.(j - n) }
-        when i >= n and i < m2 and j < n { v = 0 - rq.(i - n).j }
-        when i >= n and i < m2 and j >= n and j < m2 { v = 0 - ra.(j - n).(i - n) }
+        when i < n and j >= n and j < m2 { v = -rg.i.(j - n) }
+        when i >= n and i < m2 and j < n { v = -rq.(i - n).j }
+        when i >= n and i < m2 and j >= n and j < m2 { v = -ra.(j - n).(i - n) }
     }
     rounds = 0
     is_done = false
@@ -1264,8 +1253,8 @@ def sign_way() {
         cc = one()
         when is_scaled {
             logs = zero()
-            count i below m2 { logs = logs + maths.log(size_of(linear.work.(i * m2 + i))) }
-            cc = maths.exp(0 - logs / as_double(m2))
+            count i below m2 { logs = logs + maths.log(abs(linear.work.(i * m2 + i))) }
+            cc = maths.exp(-logs / as_double(m2))
         }
         linear.invert()
         each zn as v at i, j where i < m2 and j < m2 { v = (cc * z.i.j + linear.inverse.(i * m2 + j) / cc) * 0.5 }
@@ -1273,8 +1262,8 @@ def sign_way() {
         whole = zero()
         count i below m2 {
             count j below m2 {
-                change = change + size_of(zn.i.j - z.i.j)
-                whole = whole + size_of(zn.i.j)
+                change = change + abs(zn.i.j - z.i.j)
+                whole = whole + abs(zn.i.j)
             }
         }
         each z as v at i, j where i < m2 and j < m2 { v = zn.i.j }
@@ -1291,7 +1280,7 @@ def sign_way() {
     }
     count col below n {
         each column as v at i where i < m2 {
-            v = 0 - z.i.col
+            v = -z.i.col
             when i == col { v = v - one() }
         }
         linear.least(packed, column, m2, n)
@@ -1342,8 +1331,8 @@ def doubling() {
         count i below n {
             count j below n {
                 more = turned_dot(t1, 24, zn, 24, i, j, n)
-                change = change + size_of(more)
-                whole = whole + size_of(t3.i.j + more)
+                change = change + abs(more)
+                whole = whole + abs(t3.i.j + more)
             }
         }
         each t3 as v at i, j where i < n and j < n { v = v + turned_dot(t1, 24, zn, 24, i, j, n) }       // H + A' H W^-1 A

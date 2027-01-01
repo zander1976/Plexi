@@ -86,12 +86,6 @@ def note() {
     }
 }
 
-def size_of(double x) -> double {
-    out = x
-    when x < 0 { out = -x }
-    return out
-}
-
 // Steps of the same length, four tries each
 def rk4(def rates, double dt, int many) {
     count s below many {
@@ -113,9 +107,9 @@ def rk4(def rates, double dt, int many) {
 def rk45(def rates, double until, double sure) {
     dt = (until - t) * 0.01
     is_done = false
-    smallest = size_of(until - t) * 0.000000000001
+    smallest = abs(until - t) * 0.000000000001
     each k1 as k at i where i < n { k = rates(y, t, i) }
-    repeat until is_done or size_of(dt) < smallest {
+    repeat until is_done or abs(dt) < smallest {
         is_last = (t + dt - until) * dt >= 0
         when is_last { dt = until - t }
         each tried as x at i where i < n { x = y.i + dt * (k1.i / 5.0) }
@@ -133,7 +127,7 @@ def rk45(def rates, double until, double sure) {
         off = as_double(0)
         count i below n {
             e = dt * (as_double(71) / 57600.0 * k1.i - as_double(71) / 16695.0 * k3.i + as_double(71) / 1920.0 * k4.i - as_double(17253) / 339200.0 * k5.i + as_double(22) / 525.0 * k6.i - as_double(1) / 40.0 * k7.i)
-            scale = sure + sure * most_of(size_of(y.i), size_of(next_y.i))
+            scale = sure + sure * max(abs(y.i), abs(next_y.i))
             off = off + (e / scale) * (e / scale)
         }
         off = root(off / as_double(n))
@@ -161,12 +155,6 @@ def grown_by(double off) -> double {
     when off > 0 { out = 0.9 * maths.pow(off, -0.2) }
     when out > 5 { out = as_double(5) }
     when out < 0.2 { out = 0.2 }
-    return out
-}
-
-def most_of(double a, double b) -> double {
-    out = a
-    when b > a { out = b }
     return out
 }
 
@@ -212,7 +200,7 @@ def stiff(def rates, double until, double sure) {
             each wants as x at i where i < n { x = known.i + c * h * rates(guess, t + h, i) - guess.i }
             each jacobian as x at i where i < n * n { x = d rates(guess, t + h, i / n) / d y.(rest(i, n)) }
             each newton as x at i where i < n * n {
-                x = 0 - c * h * jacobian.i
+                x = -c * h * jacobian.i
                 when i / n == rest(i, n) { x = x + 1.0 }
             }
             linear.lu(newton, n)
@@ -221,8 +209,8 @@ def stiff(def rates, double until, double sure) {
             big = as_double(0)
             each guess as x at i where i < n { x = x + linear.answer.i }
             count i below n {
-                moved = most_of(moved, size_of(linear.answer.i))
-                big = most_of(big, size_of(guess.i))
+                moved = max(moved, abs(linear.answer.i))
+                big = max(big, abs(guess.i))
             }
             rounds = rounds + 1
             is_close = moved <= 0.0000000001 * (1.0 + big)
@@ -231,7 +219,7 @@ def stiff(def rates, double until, double sure) {
         off = as_double(0)
         when many_back >= 2 {
             count i below n {
-                e = as_double(2) / 11.0 * (guess.i - guessed.i) / (sure + sure * most_of(size_of(guess.i), size_of(y.i)))
+                e = as_double(2) / 11.0 * (guess.i - guessed.i) / (sure + sure * max(abs(guess.i), abs(y.i)))
                 off = off + e * e
             }
             off = root(off / as_double(n))

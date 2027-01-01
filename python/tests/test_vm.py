@@ -238,6 +238,16 @@ class Vm(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("it gives back False", done.stdout)
 
+    def test_saves_numbers(self):
+        """Ints, floats and their layouts are saved as the program in C saves them (python/compiler/files.c), not only bytes"""
+        source = ("layout pair {\n    int a\n    float b\n}\nmemory {\n    pairs = room for 4 pair\n    fs = room for 4 float\n}\n"
+                  "def start() {\n    add pair(2, 0.5) to pairs\n    add pair(2, 0.5) to pairs\n    add 1.5 to fs\n"
+                  '    save pairs to "pairs" otherwise { }\n    save fs to "fs" otherwise { }\n}\n')
+        with tempfile.TemporaryDirectory() as folder:
+            vm.Machine(middle.lower(understand(source)), home=Path(folder), saves=True).call("start")
+            self.assertEqual((Path(folder) / "pairs").read_bytes(), b"made by plexi\n{int a, float b}\n" + struct.pack("<iifif", 2, 2, 0.5, 2, 0.5))
+            self.assertEqual((Path(folder) / "fs").read_bytes(), b"made by plexi\nfloat\n" + struct.pack("<if", 1, 1.5))
+
 
 if __name__ == "__main__":
     unittest.main()

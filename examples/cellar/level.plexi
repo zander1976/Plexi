@@ -64,7 +64,10 @@ def wall_of(byte letter) -> int {
     return kind
 }
 
-def middle_of(int at) -> vec3 { return vec3(as_float(rest(at, cells_across)) + 0.5, as_float(at / cells_across) + 0.5, 0) }
+def middle_of(int at) -> vec3 {
+    row = at / cells_across
+    return vec3(as_float(rest(at, cells_across)) + 0.5, as_float(row) + 0.5, 0)
+}
 def cell_at(vec3 place) -> int { return as_int(place.y) * cells_across + as_int(place.x) }
 
 def is_open(vec3 place) -> bool {

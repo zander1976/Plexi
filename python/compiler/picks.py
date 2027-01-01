@@ -25,6 +25,7 @@ from .lexer import Token
 from .rates import take_steps
 from .units import with_units
 from .slopes import take_slopes
+from .still import take_stills
 
 
 def is_name(token):
@@ -66,6 +67,7 @@ def pick(files, same=None, slow=None):
     files = take_sums(files, same)
     files = take_blames(files, look_around, same)
     files = take_slopes(files, look_around, same if same is not None else [])
+    files = take_stills(files)
     files = take_steps(files, look_around, same if same is not None else [])
     if not any(t.text == "where" and t.kind == "keyword" for tokens in files.values() for t in tokens):
         return files

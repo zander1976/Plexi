@@ -148,7 +148,7 @@ def make_codes() {
     }
 }
 
-def bit_at(int word, int k) -> int = both_bits(shifted(word, 0 - k), 1)
+def bit_at(int word, int k) -> int = both_bits(shifted(word, -k), 1)
 
 def encode() {
     clear packed
@@ -226,7 +226,7 @@ def mended(int r) -> int {
 }
 
 // The four bits of block i of the coded book
-def block(int i) -> int = both_bits(shifted(packed.(i / 8), 0 - 4 * rest(i, 8)), 15)
+def block(int i) -> int = both_bits(shifted(packed.(i / 8), -4 * rest(i, 8)), 15)
 
 def send(int round) {
     clear trips

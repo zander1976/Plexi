@@ -11,6 +11,7 @@
 
 use page
 use numbers
+use maths
 
 constant most_bytes = 60000000              // a picture of 4,000 by 4,000 dots
 constant shown      = 0.5                   // boxes that are at least this sure
@@ -85,7 +86,7 @@ def read_picture() {
     wide = read int from file at 18
     high = read int from file at 22
     is_down = high > 0
-    when high < 0 { high = 0 - high }
+    when high < 0 { high = -high }
     dots = read short from file at 28
     when dots != 24 { stop "only BMPs with 24 bits for a dot work for now: sips makes those" }
     row = (wide * 3 + 3) / 4 * 4
@@ -125,7 +126,7 @@ def make_input() {
 
 // How sure for each question and kind, and then the best 300 of those: one question can be a car and a truck
 def find_boxes() {
-    each sure as x at n { x = 1 / (1 + numbers.grown(0 - model.labels.n)) }
+    each sure as x at n { x = 1 / (1 + numbers.grown(-model.labels.n)) }
     each taken as x { x = false }
     clear boxes
     is_over = false
@@ -145,8 +146,8 @@ def find_boxes() {
             h = model.dets.b3
             fw = as_float(wide)
             fh = as_float(high)
-            add found_box(sure.top, rest(top, 91), numbers.between((cx - w / 2) * fw, 0.0, fw), numbers.between((cy - h / 2) * fh, 0.0, fh),
-                          numbers.between((cx + w / 2) * fw, 0.0, fw), numbers.between((cy + h / 2) * fh, 0.0, fh)) to boxes
+            add found_box(sure.top, rest(top, 91), clamp((cx - w / 2) * fw, 0.0, fw), clamp((cy - h / 2) * fh, 0.0, fh),
+                          clamp((cx + w / 2) * fw, 0.0, fw), clamp((cy + h / 2) * fh, 0.0, fh)) to boxes
         }
         when top < 0 or sure.top <= shown { is_over = true }
     }

@@ -80,7 +80,8 @@ WORDS = {
     "not": ("not a", "The other way around."),
     "has": ("traits has is_solid", "Are these bits on?"),
     "with": ("traits = traits with is_solid", "The same number with these bits on."),
-    "without": ("traits = traits without is_solid", "The same number with these bits off."),
+    "without": ("traits = traits without is_solid", "The same number with these bits off. In front of a value, `without slope x` is x, and the way back stops there."),
+    "slope": ("target = without slope encoder(frame, slow)", "The same value, but d mistake / d w after think() sends no blame through it. Others say stop-gradient, or detach."),
     "sum": ("sum(orcs.health)", "Everything added up."),
     "part": ("part(source, start, length)", "Looks at bytes of memory without copying them."),
 }
@@ -122,6 +123,11 @@ BUILT_IN = {
     "shifted": ("shifted(int n, int by) -> int", "All bits so many places up, or down if it is below 0. Zeros come in."),
     "both_bits": ("both_bits(int a, int b) -> int", "The bits that are on in both. `a & b` in C."),
     "different_bits": ("different_bits(int a, int b) -> int", "The bits that are on in only one. `a ^ b` in C."),
+    "abs": ("abs(float x) -> float", "x without its sign, for an int, a float or a double. `abs(-0)` is +0. With `use maths`."),
+    "min": ("min(float a, float b) -> float", "The smaller of the two: b only when b < a, so of -0 and 0, or NaN and a number, the first. Int, float or double. With `use maths`."),
+    "max": ("max(float a, float b) -> float", "The bigger of the two: b only when b > a, so of -0 and 0, or NaN and a number, the first. Int, float or double. With `use maths`."),
+    "clamp": ("clamp(float x, float low, float high) -> float", "x, but low if it is below and high if it is above. NaN stays NaN. Int, float or double. With `use maths`."),
+    "sign": ("sign(float x) -> float", "-1, 0 or 1; of -0 and NaN it is x. Int, float or double. With `use maths`."),
 }
 
 # What an editor can write for you. $1 is where the cursor goes first

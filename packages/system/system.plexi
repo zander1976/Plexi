@@ -195,7 +195,7 @@ def shaken(float from, float to) {
         often = from * numbers.power(to / from, as_float(i) / as_float(steps))
         a = answer_at(often)
         much = root(a.x * a.x + a.y * a.y)
-        late = 0 - numbers.turns_of(a.x, a.y)
+        late = -numbers.turns_of(a.x, a.y)
         late = late - numbers.nearest_whole(late - before)          // a whole turn more or less looks the same, so take the closest to the one before
         before = late
         add often to shakes
@@ -255,7 +255,7 @@ def roots_of(many float c, int n) {
     biggest = as_double(0)
     count j from 1 to n {
         a = as_double(c.j) / first
-        when a < 0 { a = 0 - a }
+        when a < 0 { a = -a }
         when a > biggest { biggest = a }
     }
     reach = as_double(1) + biggest

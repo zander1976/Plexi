@@ -68,7 +68,7 @@ def learn_one(int p, int y, int other) {
         n = 0
         count c below clauses { when fires.(h * clauses + c) { n = n + polarity(c) } }
         when n > target { n = target }
-        when n < 0 - target { n = 0 - target }
+        when n < -target { n = -target }
         votes.h = n
     }
     vy = votes.0

@@ -48,7 +48,8 @@ def bent(float x) -> float {
 
 def place_of(int which) -> vec3 {
     middle = as_float(grid - 1) / 2
-    return vec3(as_float(rest(which, grid)) - middle, as_float(which / grid) - middle, 0) / middle
+    row = which / grid
+    return vec3(as_float(rest(which, grid)) - middle, as_float(row) - middle, 0) / middle
 }
 
 // Where it is, and waves of three sizes. Small things are easier to learn from small waves.

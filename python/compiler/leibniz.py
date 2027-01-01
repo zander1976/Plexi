@@ -88,11 +88,15 @@ def begins_slope(tokens, at):
     return before is None or not (is_symbol(before, ".") or is_name(before) and before.text in TYPES)
 
 
+NEVER_BY = {"and", "or", "not", "where", "when", "otherwise", "return", "layout", "memory", "def", "constant", "choose",
+            "in", "as", "to", "by", "for", "from"}      # rate'at(...) is a slope by at; x' and (...) is not
+
+
 def refuse_prime(tokens, at):
     """name' followed by ( or a name is a slope by a name, the old way"""
     t, nxt = tokens[at], tokens[at + 2]
     f = t.text
-    if nxt.kind == "name":
+    if nxt.kind == "name" or nxt.kind == "keyword" and nxt.text not in NEVER_BY and is_symbol(tokens[at + 3], "("):
         why = f"{f}'{nxt.text}: a ' only means a change in time now. Write d {f}(...) / d {nxt.text}, or d {f} / d {nxt.text} after ... for a memory"
     elif is_symbol(nxt, "("):
         why = f"{f}'(...): a ' only means a change in time now. Write d {f}(...) / d and the name of its input"

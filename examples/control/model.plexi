@@ -3,7 +3,7 @@
 //     x = (place, speed, lean, going, push)        u = wanted, what the motor is told
 //
 // These are the same lines as inside worlds.pole_step, where the real cart moves (without the shove, and without the 25 N the motor can give at most).
-// Nobody works out A and B by hand: the compiler takes the slopes of these lines where the pole stands straight up, rate'at and rate'wanted.
+// Nobody works out A and B by hand: the compiler takes the slopes of these lines where the pole stands straight up, d rate / d at and d rate / d wanted.
 // That is what a book calls linearising: near the top, sin(lean) is lean and cos(lean) is 1, and the rest is a straight line.
 
 use maths

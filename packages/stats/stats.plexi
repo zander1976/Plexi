@@ -439,7 +439,7 @@ def count_in(many float all, float low, float high, int pieces) {
 def bell_height(float x, float mean, float spread) -> float {
     expects spread > 0
     t = (x - mean) / spread
-    return numbers.grown(0 - t * t / 2) / (spread * 2.5066283)
+    return numbers.grown(-t * t / 2) / (spread * 2.5066283)
 }
 
 def bell_below(float x, float mean, float spread) -> float {
@@ -525,7 +525,7 @@ def times_luck(int who, int time, float mean) -> int {
     expects mean > 0 and mean <= 80
     u = luck(who, time)
     k = 0
-    one = numbers.grown(0 - mean)
+    one = numbers.grown(-mean)
     below = one
     repeat until below > u or k > 1000 {
         k = k + 1

@@ -22,7 +22,7 @@ contexts:
       scope: constant.language.plexi
     - match: '(?<![\w.])(bool|byte|double|float|int|int64|mat4|short|text|ushort|vec3|vec4)\b(?!\s*(=(?!=)|\.))'
       scope: storage.type.plexi
-    - match: '(?<![\w.])(and|choose|constant|def|layout|memory|not|or|otherwise|return|when|where)\b|(?<![\w.])(add|after|and|announce|announces|arguments|as|at|before|below|by|choose|clear|constant|contract|count|def|dt|dt2|each|everything|expects|file|find|for|from|gpu|has|in|inbox|into|layout|load|many|meanwhile|meets|memory|named|near|nearest|not|of|on|or|order|otherwise|outside|packed|part|promises|read|remove|repeat|result|return|room|save|says|shows|skip|spill|stop|story|sum|table|take|tell|to|together|told|touching|until|use|uses|wait|when|where|with|within|without)\b(?!\s*(=(?!=)|\.))'
+    - match: '(?<![\w.])(and|choose|constant|def|layout|memory|not|or|otherwise|return|when|where)\b|(?<![\w.])(add|after|and|announce|announces|arguments|as|at|before|below|by|choose|clear|constant|contract|count|def|dt|dt2|each|everything|expects|file|find|for|from|gpu|has|in|inbox|into|layout|load|many|meanwhile|meets|memory|named|near|nearest|not|of|on|or|order|otherwise|outside|packed|part|promises|read|remove|repeat|result|return|room|save|says|shows|skip|slope|spill|stop|story|sum|table|take|tell|to|together|told|touching|until|use|uses|wait|when|where|with|within|without)\b(?!\s*(=(?!=)|\.))'
       scope: keyword.control.plexi
     - match: '\b[A-Za-z]\w*(?=\()'
       scope: entity.name.function.plexi

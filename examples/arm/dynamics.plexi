@@ -35,9 +35,9 @@ def kinetic(double q0, double q1, double w0, double w1, double load) -> double {
     // the middle of link 1 goes round the base
     v1 = half_1() * w0
     // the middle of link 2, and the hand: where they are, and that moved
-    x2 = 0.0 - long_1() * maths.sin(q0) * w0 - half_2() * maths.sin(both) * wb
+    x2 = -long_1() * maths.sin(q0) * w0 - half_2() * maths.sin(both) * wb
     y2 = long_1() * maths.cos(q0) * w0 + half_2() * maths.cos(both) * wb
-    xh = 0.0 - long_1() * maths.sin(q0) * w0 - long_2() * maths.sin(both) * wb
+    xh = -long_1() * maths.sin(q0) * w0 - long_2() * maths.sin(both) * wb
     yh = long_1() * maths.cos(q0) * w0 + long_2() * maths.cos(both) * wb
     return 0.5 * (mass_1() * v1 * v1 + turn_1() * w0 * w0 + mass_2() * (x2 * x2 + y2 * y2) + turn_2() * wb * wb + load * (xh * xh + yh * yh))
 }

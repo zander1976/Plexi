@@ -4,8 +4,8 @@
 //
 // A thing is at q and has p: how much push it carries (its mass times its speed). Its energy H(q, p) is all you need to write. How it moves follows:
 //
-//     q' =   H'p(q, p)          the place changes as fast as the energy changes when you change p
-//     p' = 0 - H'q(q, p)        and the push the other way round: downhill
+//     q' =   d H(q, p) / d p    the place changes as fast as the energy changes when you change p
+//     p' = 0 - d H(q, p) / d q  and the push the other way round: downhill
 //
 // Here nobody writes those slopes: the compiler does, from the energy. The same three lines do a spring, a pendulum and a planet.
 //
@@ -85,7 +85,7 @@ def start() {
     page.line(56)
     say("springs", spring_total(springs_tried) - spring_first, spring_total(springs_leapt) - spring_first, spring_first)
     say("pendulums", pendulum_total(pendulums_tried) - pendulum_first, pendulum_total(pendulums_leapt) - pendulum_first, pendulum_first)
-    say("the planet", orbit(planets_tried.0.q, planets_tried.0.p) - first, orbit(planets_leapt.0.q, planets_leapt.0.p) - first, 0 - first)
+    say("the planet", orbit(planets_tried.0.q, planets_tried.0.p) - first, orbit(planets_leapt.0.q, planets_leapt.0.p) - first, -first)
     page.show()
     chart.begin("A planet, 1,000 rounds", "rounds", "energy, against where it began")
     chart.line("by tries", times, tried)
@@ -117,7 +117,7 @@ def pendulum_total(many swing all) -> float {
 def go() {
     each springs_tried as it for dt {
         q' = d spring(it.q, it.p) / d p
-        p' = 0 - d spring(it.q, it.p) / d q
+        p' = -d spring(it.q, it.p) / d q
     }
     each springs_leapt as it {
         half = it.p - d spring(it.q, it.p) / d q * dt / 2
@@ -126,7 +126,7 @@ def go() {
     }
     each pendulums_tried as it for dt {
         q' = d pendulum(it.q, it.p) / d p
-        p' = 0 - d pendulum(it.q, it.p) / d q
+        p' = -d pendulum(it.q, it.p) / d q
     }
     each pendulums_leapt as it {
         half = it.p - d pendulum(it.q, it.p) / d q * dt / 2

@@ -11,7 +11,7 @@
 // The circles: H of the next tick may not be less than (1 - gamma) of H now. In the plan, H is a straight line too. If even that cannot be
 // held, a slack lets the plan break it, at a very high price, so that there always is a plan.
 
-use numbers
+use maths
 
 constant steps     = 20                     // ticks of 0.1 seconds that it looks ahead
 constant states    = 5                      // ey, eth, s, v, d
@@ -310,8 +310,8 @@ def low_at(int r) -> float {
         }
         when r < steps * circles + 2 * steps {
             v = r - steps * circles
-            out = 0 - told(v / 2, rest(v, 2))
-            when rest(v, 2) == 0 { out = 0 - most_steer - told(v / 2, 0) }
+            out = -told(v / 2, rest(v, 2))
+            when rest(v, 2) == 0 { out = -most_steer - told(v / 2, 0) }
         }
         otherwise { }
     }
@@ -330,8 +330,8 @@ def high_at(int r) -> float {
 
 // What qp found: do the first tick of it, and keep the rest for the next plan
 def take(many float z) {
-    steer = numbers.between(told(0, 0) + z.0, 0 - most_steer, most_steer)
-    speed = numbers.between(told(0, 1) + z.1, 0, most_speed)
+    steer = clamp(told(0, 0) + z.0, -most_steer, most_steer)
+    speed = clamp(told(0, 1) + z.1, 0, most_speed)
     count j below steps {
         n = j + 1
         when n == steps { n = j }

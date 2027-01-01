@@ -1,0 +1,206 @@
+// A small trial, the way SPSS syntax does it at work: read with missing codes, compute, recode, select, describe, means by group,
+// a t test, a lookup file merged on a key, a crosstab, and a clean file saved. 240 made-up patients in trial.csv, 3 sites in sites.csv.
+//
+//     ./plexi run examples/survey2
+//
+// In docs/DATA.md is each step beside SPSS and R. The first row is placebo, so placebo is the first word seen: that does not matter,
+// because every word is asked for by its word.
+
+use table
+use stats
+use page
+
+layout patient {
+    int   id
+    int   site                      // words in the file
+    int   group
+    int   sex
+    float age                       // 99: would not say
+    float weight                    // kg
+    float height                    // m
+    float score
+    float satisfied                 // 1 to 5, and 9: does not know
+    float bmi                       // worked out here
+    int   band                      // child, adult or senior: worked out here
+    int   region                    // from sites.csv
+}
+layout place {
+    int   site
+    int   region
+    float nurses
+}
+
+memory {
+    trial  = room for 10000 patient, packed by field
+    sites  = room for 100 place
+    adults = room for 10000 patient, packed by field
+}
+
+def start() {
+    table.missing("age", "99")                                  // MISSING VALUES age (99) satisfied (9)
+    table.missing("satisfied", "9")
+    table.worked_out("bmi")                                     // not in the file
+    table.worked_out("band")
+    table.worked_out("region")
+    table.read("trial.csv", patient, into trial)                // GET DATA. Empty cells and NA are missing too
+    table.read("sites.csv", place, into sites)
+    trial.bmi = trial.weight / (trial.height * trial.height)    // COMPUTE bmi = weight / height ** 2. Missing stays missing
+    table.label("band", "child")                                // VALUE LABELS band: the words of the recode
+    table.label("band", "adult")
+    table.label("band", "senior")
+    each trial as p { band = band_of(age) }                     // RECODE age (LO THRU 17 = 'child') ...
+    merge_sites()                                               // MATCH FILES /TABLE sites /BY site
+    in order trial as p where band == "adult" or band == "senior" { add p to adults }       // SELECT IF any(band, 'adult', 'senior')
+    say_what_is_missing()
+    say_means()
+    say_test()
+    say_regions()
+    say_cross()
+    table.write("clean.csv", patient, adults)                  // SAVE OUTFILE
+    page.show()
+}
+
+def band_of(float age) -> int {
+    out = table.missing_whole
+    choose {
+        when table.is_missing(age) { }
+        when age < 18 { out = table.code("child") }
+        when age < 65 { out = table.code("adult") }
+        otherwise { out = table.code("senior") }
+    }
+    return out
+}
+
+// Every patient gets the region of its site, or missing if sites.csv does not have it
+def merge_sites() {
+    table.join_left(trial.site, sites.site)
+    in order table.pairs as p {
+        region = table.missing_whole
+        when p.right >= 0 { region = sites.(p.right).region }
+        trial.(p.left).region = region
+    }
+}
+
+def say_word(int n, int column) {
+    w = table.word(n)
+    choose {
+        when table.is_missing(n) { page.words("missing") }
+        otherwise { page.piece(table.spoken, w.from, w.long) }
+    }
+    page.ends_at("", column)
+}
+
+// DESCRIPTIVES: what is left out is said, not hidden
+def say_what_is_missing() {
+    page.words("DESCRIPTIVES, all patients:")
+    page.whole(count(trial), 32)
+    page.next()
+    page.words("")
+    page.ends_at("n", 20)
+    page.ends_at("missing", 30)
+    page.ends_at("mean", 40)
+    page.ends_at("sd", 50)
+    page.ends_at("min", 60)
+    page.ends_at("max", 70)
+    page.next()
+    describe("age", table.describe(trial.age))
+    describe("bmi", table.describe(trial.bmi))
+    describe("score", table.describe(trial.score))
+    describe("satisfied", table.describe(trial.satisfied))
+    page.next()
+}
+
+def describe(text name, table_summary it) {
+    page.words("  ")
+    page.words(name)
+    page.whole(it.n, 20)
+    page.whole(it.missing, 30)
+    page.number(it.mean, 2, 40)
+    page.number(it.sd, 2, 50)
+    page.number(it.min, 2, 60)
+    page.number(it.max, 2, 70)
+    page.next()
+}
+
+// MEANS score BY group, without the children
+def say_means() {
+    page.words("MEANS score BY group, adults and seniors:")
+    page.whole(count(adults), 46)
+    page.next()
+    table.group_by("group", adults.group, adults.score)
+    say_groups()
+}
+
+def say_groups() {
+    page.words("")
+    page.ends_at("rows", 20)
+    page.ends_at("valid", 30)
+    page.ends_at("mean", 40)
+    page.ends_at("sd", 50)
+    page.next()
+    in order table.groups as g {
+        page.words("  ")
+        say_word(g.key, 12)
+        page.whole(g.rows, 20)
+        page.whole(g.valid, 30)
+        page.number(g.mean, 2, 40)
+        page.number(g.sd, 2, 50)
+        page.next()
+    }
+    page.next()
+}
+
+// T-TEST GROUPS=group('drug' 'placebo') /VARIABLES=score. Missing scores are left out, at this line
+def say_test() {
+    it = stats.welch(adults.score where group == "drug" and not table.is_missing(score), adults.score where group == "placebo" and not table.is_missing(score))
+    page.words("T-TEST score, drug against placebo (Welch)")
+    page.next()
+    page.words("  difference")
+    page.number(it.difference, 2, 30)
+    page.words("  t")
+    page.number(it.t, 3, 45)
+    page.words("  df")
+    page.number(it.df, 1, 58)
+    page.next()
+    page.words("  95% of the time between")
+    page.number(it.low, 2, 35)
+    page.words(" and")
+    page.number(it.high, 2, 45)
+    page.words("   p")
+    page.chance(it.p, 70)
+    page.next()
+    page.next()
+}
+
+def say_regions() {
+    page.words("MEANS score BY region, all patients. Carp is not in sites.csv")
+    page.next()
+    table.group_by("region", trial.region, trial.score)
+    say_groups()
+}
+
+// CROSSTABS group BY band /STATISTICS=CHISQ
+def say_cross() {
+    table.cross("group", trial.group, "band", trial.band)
+    page.words("CROSSTABS group BY band")
+    page.next()
+    page.words("")
+    count c below table.cross_columns {
+        page.ends_at("", 13 + 10 * c)
+        say_word(table.crossed.c.column, 20 + 10 * c)
+    }
+    page.next()
+    count r below table.cross_rows {
+        page.words("  ")
+        say_word(table.crossed.(r * table.cross_columns).row, 12)
+        count c below table.cross_columns { page.whole(table.crossed.(r * table.cross_columns + c).count, 20 + 10 * c) }
+        page.next()
+    }
+    page.words("  chi-square")
+    page.number(table.cross_squares, 3, 30)
+    page.words("  df")
+    page.whole(table.cross_left, 40)
+    page.words("  p")
+    page.chance(stats.chance_squares(table.cross_squares, as_float(table.cross_left)), 60)
+    page.next()
+}

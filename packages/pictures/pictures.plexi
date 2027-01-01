@@ -133,7 +133,7 @@ def coded_at(int k) -> int {
 def low_bits_at(int at, int n) -> int {
     k = at / 8
     v = coded_at(k) + coded_at(k + 1) * 256 + coded_at(k + 2) * 65536
-    return both_bits(shifted(v, 0 - rest(at, 8)), shifted(1, n) - 1)
+    return both_bits(shifted(v, -rest(at, 8)), shifted(1, n) - 1)
 }
 
 // The 32 bits from bit `at` on, the first bit the highest: how JPEG writes them. The top bit makes it below 0, which is fine,
@@ -243,9 +243,9 @@ def paeth(int a, int b, int c) -> int {
     pa = p - a
     pb = p - b
     pc = p - c
-    when pa < 0 { pa = 0 - pa }
-    when pb < 0 { pb = 0 - pb }
-    when pc < 0 { pc = 0 - pc }
+    when pa < 0 { pa = -pa }
+    when pb < 0 { pb = -pb }
+    when pc < 0 { pc = -pc }
     out = c
     choose {
         when pa <= pb and pa <= pc { out = a }
@@ -854,10 +854,10 @@ def one_line(int d0, int d1, int d2, int d3, int d4, int d5, int d6, int d7, int
     c = d3 * 25172
     d = d1 * 12299
     z5 = (d7 + d3 + d5 + d1) * 9633
-    y1 = 0 - (d7 + d1) * 7373
-    y2 = 0 - (d5 + d3) * 20995
-    y3 = 0 - (d7 + d3) * 16069 + z5
-    y4 = 0 - (d5 + d1) * 3196 + z5
+    y1 = -(d7 + d1) * 7373
+    y2 = -(d5 + d3) * 20995
+    y3 = -(d7 + d3) * 16069 + z5
+    y4 = -(d5 + d1) * 3196 + z5
     a = a + y1 + y3
     b = b + y2 + y4
     c = c + y2 + y3
@@ -950,7 +950,7 @@ def jpeg_dot(int i) -> int {
     when parts == 3 {
         choose {
             when color == 0 { out = out + (91881 * (work.red - 128) + 32768) / 65536 }
-            when color == 1 { out = out + (0 - 22554 * (work.blue - 128) - 46802 * (work.red - 128) + 32768) / 65536 }
+            when color == 1 { out = out + (-22554 * (work.blue - 128) - 46802 * (work.red - 128) + 32768) / 65536 }
             otherwise { out = out + (116130 * (work.blue - 128) + 32768) / 65536 }
         }
     }
@@ -1015,7 +1015,7 @@ def sized_dot(int i) -> int {
 
 def rounded(float v) -> int {               // to the nearest whole number, half away from 0
     out = as_int(v + 0.5)
-    when v < 0 { out = 0 - as_int(0.5 - v) }
+    when v < 0 { out = -as_int(0.5 - v) }
     return out
 }
 

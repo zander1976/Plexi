@@ -74,7 +74,7 @@ def begin() {
 
 // Bytes of a number, the lowest first
 def add_bytes(int n, int many) {
-    count k below many { add as_byte(both_bits(shifted(n, 0 - 8 * k), 255)) to data }
+    count k below many { add as_byte(both_bits(shifted(n, -8 * k), 255)) to data }
 }
 def add_whole(int n) { add "${n}" to list }                       // as text, into the list
 
@@ -99,7 +99,7 @@ def as_f16(float x) -> int {
         when power <= 0 {                                                           // so small that the 1 in front is not written
             all = digits + 8388608
             by = 14 - power
-            kept = shifted(all, 0 - by)
+            kept = shifted(all, -by)
             left = all - shifted(kept, by)
             half = shifted(1, by - 1)
             when left > half or left == half and both_bits(kept, 1) == 1 { kept = kept + 1 }
@@ -172,7 +172,7 @@ def keep(text file) {
     repeat until rest(count(list), 8) == 0 { add " " to list }
     clear whole
     long = count(list)
-    count k below 8 { add as_byte(both_bits(shifted(long, 0 - 8 * k), 255)) to whole }
+    count k below 8 { add as_byte(both_bits(shifted(long, -8 * k), 255)) to whole }
     add part(list, 0, count(list)) to whole
     add part(data, 0, count(data)) to whole
     save whole to file otherwise { stop "these weights cannot be kept there" }
@@ -475,7 +475,7 @@ def make_ours() {
     repeat until rest(count(list), 8) == 0 { add " " to list }
     clear whole
     long = count(list)
-    count k below 8 { add as_byte(both_bits(shifted(long, 0 - 8 * k), 255)) to whole }
+    count k below 8 { add as_byte(both_bits(shifted(long, -8 * k), 255)) to whole }
     add part(list, 0, count(list)) to whole
     add part(data, 0, count(data)) to whole
 }

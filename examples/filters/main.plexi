@@ -13,6 +13,7 @@ use space
 use numbers
 use page
 use chart
+use maths
 
 constant rate = 44100.0
 constant long = 16384
@@ -45,7 +46,7 @@ def through_it() {
     waves.quiet()
     waves.filter(sound)
     apart = 0
-    in order through as y at i { apart = numbers.most(apart, numbers.without_sign(y - waves.filtered.i)) }
+    in order through as y at i { apart = max(apart, abs(y - waves.filtered.i)) }
     waves.take(through)
     waves.hann()
     waves.split()

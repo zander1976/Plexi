@@ -135,7 +135,7 @@ def drop_rocks(float dt) {
     player.next_rock = player.next_rock - dt
     when player.next_rock <= 0 {
         size = 12 + controls.luck.y * 22
-        add rock(vec3(controls.luck.x * screen_width, 0 - size, 0),
+        add rock(vec3(controls.luck.x * screen_width, -size, 0),
                  vec3(controls.luck.z * 80 - 40, 90 + controls.luck.y * 110, 0),
                  size, 2) to rocks
         player.next_rock = 0.35

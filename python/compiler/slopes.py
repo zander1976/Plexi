@@ -111,6 +111,14 @@ def is_twin(smooth, other):
         all(p == q and m == n and same(k, l) for (p, k, m), (q, l, n) in zip(smooth.params, other.params)) and other or None
 
 
+def refuse_without_slope(inside, name):
+    """A slope of a function that has `without slope` in it: that part would be 0 here, but this way is not written yet, so it says so"""
+    for a, b in zip(inside, inside[1:]):
+        if a.kind == "keyword" and a.text == "without" and b.text == "slope":
+            raise CompileError(a.line, "this function has 'without slope' in it, and its slope is asked for. That works in think() (d mistake / d w after think()), "
+                                       "not yet in a function of its own: write 'without slope' where it is called")
+
+
 def take_slopes(files, look_around, same):
     if not any(is_symbol(b, "'") and is_name(a) and (is_symbol(c, "(") or is_symbol(c, "'") or is_name(c)) for tokens in files.values() for a, b, c in zip(tokens, tokens[1:], tokens[2:])):
         return files
@@ -246,6 +254,7 @@ class Slopes:
         inside = f.tokens[f.begins:f.closes]
         if any(t.text == "mat4" or is_name(t) and self.memories.get(file, {}).get(t.text, ("", ""))[1] == "mat4" for t in inside):
             raise CompileError(line, f"there is a mat4 in '{name}', and the slope through that is not known yet")
+        refuse_without_slope(inside, name)
         self.taken = {str(t.text) for t in inside if is_name(t)}
         self.partner = {}                       # variable: how fast it changes
         self.moving = set(moving)

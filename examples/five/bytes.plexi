@@ -5,6 +5,8 @@
 //
 // It reads like the first way, with floats. But 784 of those times each other always fit in 24 bits, and Plexi knows that. So it adds whole numbers, and 16 of them at once.
 
+use maths
+
 constant asked = 10000
 
 memory {
@@ -24,17 +26,17 @@ def highest_of(int cell) -> float {
     choose {
         when cell < net.wide { count j below digits.dots {
             a = cell * (digits.dots + 1) + j
-            x = net.size_of(net.one.a.is)
+            x = abs(net.one.a.is)
             when x > top { top = x }
         } }
         when cell < net.wide * 2 { count j below net.wide {
             a = (cell - net.wide) * (net.wide + 1) + j
-            x = net.size_of(net.two.a.is)
+            x = abs(net.two.a.is)
             when x > top { top = x }
         } }
         otherwise { count j below net.wide {
             a = (cell - net.wide * 2) * (net.wide + 1) + j
-            x = net.size_of(net.three.a.is)
+            x = abs(net.three.a.is)
             when x > top { top = x }
         } }
     }

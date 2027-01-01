@@ -116,13 +116,6 @@ def lifted(double t, double w, int k) -> double {
     return out
 }
 
-def between(double x, double low, double high) -> double {
-    out = x
-    when out < low { out = low }
-    when out > high { out = high }
-    return out
-}
-
 def size(double x) -> double { return maths.double_abs(x) }
 
 // The lean from -pi to pi: a turn more is the same place
@@ -271,13 +264,13 @@ def fly(int way, int s) {
     count step below ticks {
         u = as_double(0)
         choose {
-            when way == 0 { u = 0.0 - line_k.0 * around(t) - line_k.1 * w }
+            when way == 0 { u = -line_k.0 * around(t) - line_k.1 * w }
             otherwise {
                 a = around(t)
                 count k below lifts { u = u - lift_k.k * lifted(a, w, k) }
             }
         }
-        u = between(u, 0.0 - as_double(strongest), as_double(strongest))
+        u = clamp(u, -as_double(strongest), as_double(strongest))
         a = around(t)
         cost = cost + as_double(tick) * (10.0 * a * a + w * w + 0.1 * u * u)
         nt = after(t, w, u, 0)

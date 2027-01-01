@@ -9,6 +9,7 @@
 // A car on a road: it goes at a speed of its own, the wheels follow the steering, and the road bends. Where it is, is how far it is from the middle.
 
 use space
+use maths
 
 constant cart_weight = 1.0 kg
 constant pole_weight = 0.2 kg
@@ -28,19 +29,13 @@ layout pole_cart {
     float lived s                           // while it was up
 }
 
-def between(float x, float low, float high) -> float {
-    when x < low { x = low }
-    when x > high { x = high }
-    return x
-}
-
 def sine(float angle) -> float { return space.sine(space.rest_of(angle / 6.2831853)) }
 def cosine(float angle) -> float { return space.cosine(space.rest_of(angle / 6.2831853)) }
 
 // All carts that are up, dt seconds further. shove is from outside, for all of them: a finger, or the wind
 def pole_step(many pole_cart carts, float shove N, float dt s) {
     each carts as it where it.up for dt {
-        push' = (between(it.wanted, 0 - strongest, strongest) - it.push) / late
+        push' = (clamp(it.wanted, -strongest, strongest) - it.push) / late
 
         // what a book says about a cart and a pole
         s = sine(it.lean)
@@ -80,7 +75,7 @@ def bend(float along) -> float { return 0.025 * sine(along / 40) + 0.015 * sine(
 
 def car_step(many road_car cars, float dt s) {
     each cars as it where it.up for dt {
-        steer' = (between(it.wanted, 0 - most_steer, most_steer) - it.steer) / steer_late
+        steer' = (clamp(it.wanted, -most_steer, most_steer) - it.steer) / steer_late
         going = car_speed * cosine(it.heading)
         along' = going
         side' = car_speed * sine(it.heading)

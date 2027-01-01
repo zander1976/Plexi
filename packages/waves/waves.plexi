@@ -98,7 +98,7 @@ def make_turns(int n) {
         clear turns
         count k below n / 2 { add waves_pair(0, 0) to turns }
         each turns as it at k {
-            part = 0.0 - as_float(k) / as_float(n)
+            part = -as_float(k) / as_float(n)
             x = space.cosine(part)
             y = space.sine(part)
         }
@@ -182,7 +182,7 @@ def untied(int k, int h) -> waves_pair {
     w = waves_pair(-1, 0)                           // half a turn, at m = h
     when m < h { w = turns.m }
     made = waves_pair(even.x + w.x * odd.x - w.y * odd.y, even.y + w.x * odd.y + w.y * odd.x)
-    when k > h { made = waves_pair(made.x, 0 - made.y) }
+    when k > h { made = waves_pair(made.x, -made.y) }
     return made
 }
 
@@ -218,7 +218,7 @@ def slow() {
         total_y = 0.0
         count i below n {
             here = now.i
-            part = 0.0 - as_float(rest(k * i, n)) / as_float(n)            // whole turns change nothing, so only what is left of k * i
+            part = -as_float(rest(k * i, n)) / as_float(n)            // whole turns change nothing, so only what is left of k * i
             c = space.cosine(part)
             s = space.sine(part)
             total_x = total_x + here.x * c - here.y * s
@@ -241,10 +241,10 @@ def back() {
     n = long
     make_turns(n)
     clear now
-    in order out as it { add waves_pair(it.x, 0 - it.y) to now }
+    in order out as it { add waves_pair(it.x, -it.y) to now }
     rounds(n, 1)
     clear again
-    in order now as it { add waves_pair(it.x / as_float(n), 0 - it.y / as_float(n)) to again }
+    in order now as it { add waves_pair(it.x / as_float(n), -it.y / as_float(n)) to again }
 }
 
 // The frequency of the loudest wave, in times a second. Below the middle only: a sound of real numbers has the same above it, mirrored.
@@ -328,7 +328,7 @@ def high_pass(float rate, float edge, float q) {
     expects rate > 0 and edge > 0 and edge < rate / 2 and q > 0
     c = space.cosine(edge / rate)
     a = space.sine(edge / rate) / (2 * q)
-    filter_of((1 + c) / 2, 0 - (1 + c), (1 + c) / 2, 1 + a, -2 * c, 1 - a)
+    filter_of((1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + a, -2 * c, 1 - a)
 }
 
 // All of the middle comes through, and less and less away from it
@@ -336,7 +336,7 @@ def band_pass(float rate, float middle, float q) {
     expects rate > 0 and middle > 0 and middle < rate / 2 and q > 0
     c = space.cosine(middle / rate)
     a = space.sine(middle / rate) / (2 * q)
-    filter_of(a, 0, 0 - a, 1 + a, -2 * c, 1 - a)
+    filter_of(a, 0, -a, 1 + a, -2 * c, 1 - a)
 }
 
 // One after the other: each number needs the one before. What it keeps is two numbers (the transposed direct form II)

@@ -470,7 +470,7 @@ def update() {
         fast = root(rel.x * rel.x + rel.y * rel.y + rel.z * rel.z)
         place' = it.speed
         speed' = vec3(0, -9.81, 0) - rel * (fast * 3 * air * cd / (8 * thick * r))
-        size' = 0 - it.burn * burns
+        size' = -it.burn * burns
         age' = 1.0
     }
     each all as s where size > 0 {

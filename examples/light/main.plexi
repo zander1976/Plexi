@@ -134,7 +134,7 @@ def told() {
 
 def away(float v) -> float {
     out = v
-    when v < 0 { out = 0 - v }
+    when v < 0 { out = -v }
     return out
 }
 

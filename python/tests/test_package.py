@@ -359,7 +359,7 @@ class Chance(unittest.TestCase):
     def setUpClass(cls):
         cls.folder = tempfile.TemporaryDirectory()
         home = Path(cls.folder.name)
-        files = {"main": CHANCE, **{name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("chance", "stats", "numbers", "waves", "space")}}
+        files = {"main": CHANCE, **{name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("chance", "stats", "numbers", "waves", "space", "maths")}}
         header, source = compile_text(files, "c")
         (home / "c.h").write_text(header)
         (home / "c.c").write_text(source)
@@ -388,7 +388,7 @@ class Chance(unittest.TestCase):
         """A program called chance that uses chance, with memory of the same names: in C the names of the program and of the package stay apart"""
         main = "use chance\nmemory {\n    walked = room for 10 float\n    ends = int\n}\ndef bell(float x) -> float {\n    return 0 - x * x\n}\n" \
                "def go() {\n    chance.walk(bell, 0, 1, 1000, 10, 3)\n    add 2.5 to walked\n    ends = count(chance.walked)\n}\n"
-        files = {"main": main, **{name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("chance", "stats", "numbers")}}
+        files = {"main": main, **{name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("chance", "stats", "numbers", "maths")}}
         with tempfile.TemporaryDirectory() as folder:
             home = Path(folder)
             header, source = compile_text(files, "chance")

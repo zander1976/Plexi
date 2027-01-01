@@ -59,7 +59,7 @@ def step_for(double x) -> double { return 0.00001 * (1.0 + double_size(x)) }
 
 def double_size(double x) -> double {
     out = x
-    when x < 0 { out = 0.0 - x }
+    when x < 0 { out = -x }
     return out
 }
 
@@ -76,7 +76,7 @@ def observe(def loglik) {
         tried.k = best.k + h
         each moved as t at i { t = best.i }
         moved.k = best.k - h
-        count j below n { information.(j * n + k) = 0.0 - (score_at(loglik, tried, j) - score_at(loglik, moved, j)) / (2.0 * h) }
+        count j below n { information.(j * n + k) = -(score_at(loglik, tried, j) - score_at(loglik, moved, j)) / (2.0 * h) }
     }
     count j below n {                       // the same turned around, as it is in truth
         count k below j {

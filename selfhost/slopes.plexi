@@ -229,7 +229,8 @@ def home_of_call(int k) -> token {
 def is_maths_word(int k) -> bool {
     return is_token(k, "sin") or is_token(k, "cos") or is_token(k, "tan") or is_token(k, "asin") or is_token(k, "acos") or is_token(k, "atan") or
         is_token(k, "atan2") or is_token(k, "exp") or is_token(k, "log") or is_token(k, "log2") or is_token(k, "log10") or is_token(k, "pow") or
-        is_token(k, "sinh") or is_token(k, "cosh") or is_token(k, "tanh") or is_token(k, "erf")
+        is_token(k, "sinh") or is_token(k, "cosh") or is_token(k, "tanh") or is_token(k, "erf") or
+        is_token(k, "abs") or is_token(k, "min") or is_token(k, "max") or is_token(k, "clamp") or is_token(k, "sign")
 }
 def maths_home(token mine) -> token {
     answer = mine
@@ -1075,6 +1076,7 @@ def add_slopes() {
                     read_params(slope.opens)
                     choose {
                         when has_mat4() { bad("there is a mat4 in this function, and the slope through that is not known yet", job.line) }
+                        when has_without_slope() { bad("this function has 'without slope' in it, and its slope is asked for. That works in think() (d mistake / d w after think()), not yet in a function of its own: write 'without slope' where it is called", job.line) }
                         when job.is_rated { make_rated(job) }
                         otherwise { make_slope(job) }
                     }
@@ -1087,4 +1089,59 @@ def add_slopes() {
         }
         now.state = state
     }
+}
+
+// without slope x: the value of x, and the way back stops there. The same job as python/compiler/still.py, behind add_slopes(): blames.plexi has read it
+// already (a - that never moves), so here the two words only go away. x without bit(3) stays: there the word comes behind a value
+def ends_value(int t) -> bool {
+    answer = false
+    when t >= 0 and t < count(tokens) {
+        kind = tokens.t.kind
+        answer = kind == kind_name or kind == kind_int or kind == kind_float or kind == kind_text or is_token(t, ")") or is_token(t, "]")
+    }
+    return answer
+}
+def is_still(int k) -> bool {
+    return is_token(k, "without") and tokens.k.kind == kind_keyword and is_token(k + 1, "slope") and tokens.(k + 1).kind == kind_name and not ends_value(k - 1)
+}
+def add_stills() {
+    any = false
+    count k below count(tokens) - 1 { when not any { any = is_still(k) } }
+    when any and now.state != failed and count(bad_shape) == 0 {
+        clear later
+        k = 0
+        repeat until k >= count(tokens) or count(bad_shape) > 0 {
+            choose {
+                when is_still(k) {
+                    after = k + 2
+                    nothing = after >= count(tokens)
+                    when not nothing { nothing = tokens.after.kind == kind_newline or tokens.after.kind == kind_end or is_token(after, ")") or is_token(after, "}") or is_token(after, ",") or is_token(after, "]") }
+                    when nothing { bad("without slope of what? Write the value behind it: target = without slope encoder(frame, slow)", tokens.k.line) }
+                    last = count(later) - 1
+                    on_its_own = last < 0
+                    when not on_its_own { on_its_own = later.last.kind == kind_newline or later.last.kind == kind_symbol and (part(source, later.last.start, later.last.length) == "{" or part(source, later.last.start, later.last.length) == "}") }
+                    when on_its_own and not nothing { bad("without slope is a value, not a place to write to or a line of its own. Write it on the right: target = without slope x", tokens.k.line) }
+                    k = k + 2
+                }
+                otherwise {
+                    add tokens.k to later
+                    k = k + 1
+                }
+            }
+        }
+        when count(bad_shape) == 0 {
+            clear tokens
+            in order later as one { add one to tokens }
+        }
+    }
+}
+// A slope of a function with without slope in it: that way is not written yet, so it says so, as Python does
+def has_without_slope() -> bool {
+    found = false
+    k = slope.opens
+    repeat until k >= slope.closes or found {
+        when is_token(k, "without") and tokens.k.kind == kind_keyword and is_token(k + 1, "slope") { found = true }
+        k = k + 1
+    }
+    return found
 }

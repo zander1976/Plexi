@@ -166,7 +166,7 @@ def one_old(text, mode, known, folder, said):
             bys = [None]
         elif words[j][1] == "'" and words[j + 1][1] == "(":
             bys, j = [None, None], j + 1
-        elif words[j][0] == "name" and words[j][1] not in WORDS:
+        elif words[j][0] == "name" and (words[j][1] not in WORDS or words[j][1] == "at" and words[j + 1][1] == "("):
             x = words[j][1]
             if words[j + 1][1] == "(":
                 bys, j = [x], j + 1

@@ -5,6 +5,7 @@
 // (Others say: straight-through estimator.)
 
 use numbers
+use maths
 
 constant wide  = 256
 constant kinds = 10
@@ -59,10 +60,6 @@ def begin(bool rough) {
     choose_used()
 }
 
-def size_of(float x) -> float {
-    when x < 0 { x = -x }
-    return x
-}
 // -1, 0 or 1. What is less than half of the average is nothing
 def rough(float x, float middle_one) -> float {
     out = 0.0
@@ -74,13 +71,13 @@ def rough(float x, float middle_one) -> float {
 def choose_used() {
     when is_rough and rest(steps, 10) == 0 {
         total = 0.0
-        in order one as it { total = total + size_of(it.is) }
+        in order one as it { total = total + abs(it.is) }
         middle.0 = total / as_float(count(one))
         total = 0.0
-        in order two as it { total = total + size_of(it.is) }
+        in order two as it { total = total + abs(it.is) }
         middle.1 = total / as_float(count(two))
         total = 0.0
-        in order three as it { total = total + size_of(it.is) }
+        in order three as it { total = total + abs(it.is) }
         middle.2 = total / as_float(count(three))
     }
     a = middle.0

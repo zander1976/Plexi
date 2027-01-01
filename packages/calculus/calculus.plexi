@@ -47,7 +47,7 @@ def change_at(many float xs, float step, int i) -> float {
         when i == 0 {
             a = 1
             b = 2
-            out = (0 - 3 * xs.0 + 4 * xs.a - xs.b) / (2 * step)
+            out = (-3 * xs.0 + 4 * xs.a - xs.b) / (2 * step)
         }
         when i == last {
             a = last - 1
@@ -134,7 +134,7 @@ def cos_of(double a) -> double {
     term = as_double(1)
     total = as_double(1)
     count k from 1 to 14 {
-        term = 0.0 - term * a * a / as_double((2 * k - 1) * (2 * k))
+        term = -term * a * a / as_double((2 * k - 1) * (2 * k))
         total = total + term
     }
     return total

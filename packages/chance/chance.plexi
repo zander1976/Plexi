@@ -84,7 +84,7 @@ def bell_at(float p) -> float {
         }
         when p > 0.97575 {
             q = root(-2 * numbers.log(1 - p))
-            out = 0 - (((((-0.007784894 * q - 0.32239646) * q - 2.4007583) * q - 2.5497325) * q + 4.3746641) * q + 2.9381640) / ((((0.0077846957 * q + 0.32246713) * q + 2.4451341) * q + 3.7544087) * q + 1)
+            out = -(((((-0.007784894 * q - 0.32239646) * q - 2.4007583) * q - 2.5497325) * q + 4.3746641) * q + 2.9381640) / ((((0.0077846957 * q + 0.32246713) * q + 2.4451341) * q + 3.7544087) * q + 1)
         }
         otherwise {
             q = p - 0.5
@@ -100,7 +100,7 @@ def bell_at(float p) -> float {
 def t_at(float p, float left) -> float {
     expects p > 0 and p < 1 and left > 0
     away = p - 0.5
-    when away < 0 { away = 0 - away }
+    when away < 0 { away = -away }
     wanted = 1 - 2 * away                           // the chance on both sides together
     low = 0.0
     high = 1000000.0
@@ -112,7 +112,7 @@ def t_at(float p, float left) -> float {
         }
     }
     out = (low + high) / 2
-    when p < 0.5 { out = 0 - out }
+    when p < 0.5 { out = -out }
     return out
 }
 

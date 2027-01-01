@@ -53,6 +53,13 @@ def lz_wrong(text why, int line) {
     bad_line = line
 }
 
+// rate'at(...) is a slope by at; x' and (...) is not
+def lz_never_by(int n) -> bool {
+    is_never = is_token(n, "and") or is_token(n, "or") or is_token(n, "not") or is_token(n, "where") or is_token(n, "when") or is_token(n, "otherwise") or is_token(n, "return") or is_token(n, "layout") or is_token(n, "memory")
+    when is_token(n, "def") or is_token(n, "constant") or is_token(n, "choose") or is_token(n, "in") or is_token(n, "as") or is_token(n, "to") or is_token(n, "by") or is_token(n, "for") or is_token(n, "from") { is_never = true }
+    return is_never
+}
+
 // name' followed by ( or a name is a slope by a name, the old way
 def lz_refuse() {
     count at below count(tokens) - 3 {
@@ -62,8 +69,10 @@ def lz_refuse() {
             after = at + 3
             is_two = tokens.n.kind == kind_symbol and is_token(n, "'")
             when is_two { is_two = (tokens.after.kind == kind_symbol and is_token(after, "(")) or tokens.after.kind == kind_name }
+            is_by = tokens.n.kind == kind_name
+            when tokens.n.kind == kind_keyword and tokens.after.kind == kind_symbol and is_token(after, "(") { is_by = not lz_never_by(n) }
             choose {
-                when tokens.n.kind == kind_name {
+                when is_by {
                     lz_say(at)
                     add "'" to bad_shape
                     lz_say(n)

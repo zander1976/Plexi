@@ -9,6 +9,14 @@
 //     teach.show(seconds, speed)                               a line for this round on the page, and before the first one what is in the columns
 //     teach.draw("loss.svg", "right.svg")                      both parts, round after round
 //
+// Learning without answers, as JEPA does (LeCun 2022, I-JEPA 2023): guess the summary (embedding) of a hidden part from what is seen.
+//
+//     teach.follow(weight, into slow, w, 0.99)                 the slow copy: slow = 0.99 slow + 0.01 w, field is. Others say EMA, the target encoder
+//     teach.vicreg(z, n, d)                                    how much n embeddings of d numbers have collapsed: variance under 1 and covariance (VICReg)
+//     teach.vicreg_slope(z, n, d, into pull)                   its slope by each number of z. mistake = ... + sum of z times without slope pull
+//     teach.spread(z, n, d)                                    how far apart the embeddings are: the mean of the d standard deviations
+//     teach.watch(z, n, d, step, 0.05)                         says so on the page, with the step, when the spread falls under 0.05: teach.collapsed
+//
 // Nothing here knows the network: it is numbers in and numbers out, so any program that learns can use it.
 
 use maths
@@ -27,10 +35,15 @@ memory {
     best_loss   = float
     is_best     = bool
     is_tired    = bool
+    vr_mean     = room for 256 float            // vicreg: the mean of each of d numbers
+    vr_sd       = room for 256 float            // and its standard deviation
+    vr_cov      = room for 65536 float          // d by d: how much two of them go together
+    collapsed   = bool                          // teach.watch saw the spread fall under its level
 }
 
 def begin(int rounds_to_wait) {
     expects rounds_to_wait >= 1
+    collapsed = false
     clear rounds
     clear learn_loss
     clear learn_right
@@ -115,4 +128,117 @@ def draw(text loss_file, text right_file) {
     chart.line("learned from", rounds, learn_right)
     chart.line("checked", rounds, check_right)
     chart.keep(right_file)
+}
+
+// The slow copy of the weights: slow = keep slow + (1 - keep) w, for the field is. One each, so the same bits on one core and all cores.
+// In JEPA, BYOL and DINO this is the target: it learns nothing itself, it follows
+def follow(layout thing, many thing slow, many thing w, float keep) {
+    expects keep >= 0 and keep <= 1
+    each slow as one at i { is = keep * is + (1 - keep) * w.i.is }
+}
+
+// z: n rows of d numbers, row after row. What vicreg and its slope need: the means, the standard deviations (with 0.0001 in the root) and the covariances
+def vicreg_parts(many float z, int n, int d) {
+    expects n >= 2 and d >= 1 and d <= 256 and n * d <= count(z)
+    clear vr_mean
+    clear vr_sd
+    clear vr_cov
+    count j below d {
+        add 0.0 to vr_mean
+        add 0.0 to vr_sd
+    }
+    count k below d * d { add 0.0 to vr_cov }
+    each vr_mean as m at j {
+        total = 0.0
+        count i below n { total = total + z.(i * d + j) }
+        m = total / as_float(n)
+    }
+    each vr_cov as c at jk {
+        j = jk / d
+        k = rest(jk, d)
+        total = 0.0
+        count i below n { total = total + (z.(i * d + j) - vr_mean.j) * (z.(i * d + k) - vr_mean.k) }
+        c = total / as_float(n - 1)
+    }
+    each vr_sd as s at j { s = root(vr_cov.(j * d + j) + 0.0001) }
+}
+
+// VICReg (Bardes, Ponce and LeCun 2022) without its invariance, which is your own guess against the target:
+// variance: the mean over d of max(0, 1 - sd), so each number keeps spread. covariance: the sum of C squared off the diagonal, over d,
+// so the numbers say different things. Both are 0 when the embeddings are well spread, and 1 and more when all are the same
+def vicreg(many float z, int n, int d) -> float {
+    expects n >= 2 and d >= 1 and d <= 256 and n * d <= count(z)
+    variance = 0.0
+    covariance = 0.0
+    count j below d {
+        total = 0.0
+        count i below n { total = total + z.(i * d + j) }
+        mean_j = total / as_float(n)
+        spread = 0.0
+        count i below n { spread = spread + (z.(i * d + j) - mean_j) * (z.(i * d + j) - mean_j) }
+        sd = root(spread / as_float(n - 1) + 0.0001)
+        when sd < 1 { variance = variance + (1 - sd) }
+        count k below d {
+            when k != j {
+                total_k = 0.0
+                count i below n { total_k = total_k + z.(i * d + k) }
+                mean_k = total_k / as_float(n)
+                c = 0.0
+                count i below n { c = c + (z.(i * d + j) - mean_j) * (z.(i * d + k) - mean_k) }
+                c = c / as_float(n - 1)
+                covariance = covariance + c * c
+            }
+        }
+    }
+    return (variance + covariance) / as_float(d)
+}
+
+// The slope of vicreg by each z.(i * d + j), into pull. The covariance: 4 / ((n - 1) d) times the sum over k of C jk (z ik - mean k).
+// The variance, where sd < 1: -(z ij - mean j) / ((n - 1) sd d)
+def vicreg_slope(many float z, int n, int d, many float pull) {
+    expects n * d <= count(pull)
+    vicreg_parts(z, n, d)
+    each pull as g at ij where ij < n * d {
+        i = ij / d
+        j = rest(ij, d)
+        mine = z.ij - vr_mean.j
+        out = 0.0
+        when vr_sd.j < 1 { out = 0 - mine / (as_float(n - 1) * vr_sd.j) }
+        count k below d {
+            when k != j { out = out + 4 * vr_cov.(j * d + k) * (z.(i * d + k) - vr_mean.k) / as_float(n - 1) }
+        }
+        g = out / as_float(d)
+    }
+}
+
+// How far apart n embeddings of d numbers are: the mean of their d standard deviations. Near 0: they have collapsed to one point
+def spread(many float z, int n, int d) -> float {
+    expects n >= 2 and d >= 1 and n * d <= count(z)
+    all = 0.0
+    count j below d {
+        total = 0.0
+        count i below n { total = total + z.(i * d + j) }
+        mean_j = total / as_float(n)
+        v = 0.0
+        count i below n { v = v + (z.(i * d + j) - mean_j) * (z.(i * d + j) - mean_j) }
+        all = all + root(v / as_float(n - 1))
+    }
+    return all / as_float(d)
+}
+
+// The collapse warning: when the spread is under level, a line on the page with the step, once, and teach.collapsed
+def watch(many float z, int n, int d, int step, float level) {
+    now = spread(z, n, d)
+    when now < level and not collapsed {
+        collapsed = true
+        page.words("step ")
+        page.whole(step, 0)
+        page.words(": the embeddings collapse. Their spread is ")
+        page.number(now, 4, 0)
+        page.words(", under ")
+        page.number(level, 4, 0)
+        page.words(". Is there without slope on the target? Else more vicreg, a slower copy (keep nearer 1), or a smaller step")
+        page.next()
+        page.show()
+    }
 }

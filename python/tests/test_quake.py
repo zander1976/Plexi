@@ -474,7 +474,7 @@ def bright_as() -> int {
             (self.home / "glow.plexi").write_text(look if is_new else look.replace("bool(true)", "bool(false)"))
             (self.home / "main.plexi").write_text(text.replace("SHOOTS", "true" if shoots else "false").replace("UNDER_SKY", "true" if "rain" in name else "false"))
             if name in ("rain", "flat"):
-                file, old, new = ("rain", "is_on  = bool", "is_on  = bool(true)") if name == "rain" else ("photo", "sight.least_of(close, 1) * 3.5", "0.0")
+                file, old, new = ("rain", "is_on  = bool", "is_on  = bool(true)") if name == "rain" else ("photo", "min(close, 1) * 3.5", "0.0")
                 kept = (self.home / f"{file}.plexi").read_text()
                 self.change(file, old, new)
             if name == "bare":

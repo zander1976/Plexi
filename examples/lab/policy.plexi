@@ -68,7 +68,7 @@ memory {
 // Not a straight line, or else two layers would be no better than one
 def bent(float x) -> float {
     size = x
-    when size < 0 { size = 0 - size }
+    when size < 0 { size = -size }
     return x / (1 + size)
 }
 
@@ -105,7 +105,7 @@ def act(many float seen, int t, bool trying) {
             }
             total = total + bent(sum) * to_out.j.is
         }
-        p = 1 / (1 + numbers.grown(0 - total))
+        p = 1 / (1 + numbers.grown(-total))
         action = 0
         when trying and luck(chance.stream(-1 - steps, i), t) < p { action = 1 }
         when not trying and p > 0.5 { action = 1 }
@@ -205,7 +205,7 @@ def think() {
 def measure() {
     total = 0.0
     in order outs as o at r { total = total + moments.r.weight * (moments.r.action - moments.r.p) * o.z }
-    mistake = 0 - total / used_count
+    mistake = -total / used_count
 }
 
 def ask_who_is_to_blame() {

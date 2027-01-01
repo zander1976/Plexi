@@ -110,7 +110,7 @@ def better() {
 def determinant() -> float {
     out = 1.0
     count c below size { out = out * work.c.c }
-    when rest(flips, 2) == 1 { out = 0 - out }
+    when rest(flips, 2) == 1 { out = -out }
     when not is_one { out = 0 }
     return out
 }

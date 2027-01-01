@@ -352,7 +352,7 @@ Springs, rockets, planets, motors and hot soup have one thing in common. Nobody 
 
 ```
 each cars as it for 0.01 s {
-    push = 0 - stiffness * it.place - damping * it.speed
+    push = -stiffness * it.place - damping * it.speed
     d place / dt = it.speed
     d speed / dt = push / mass
 }
@@ -475,7 +475,7 @@ count k below 9 {                                          Newton did this in 16
   by 1 where k is j, and by 0 everywhere else. It goes alone: not a second slope, and not with another one. `packages/ode` and `packages/lowest` use it.
 - Memory stands still: a slope is about what you give to the function, and not about what it reads somewhere.
 - Through `packages/maths` too: `d tanh(x) / d x` with `use maths` is `d maths.tanh(x) / d x`, and `sin`, `atan2`, `pow`, `erf` and the others go along. For a float and for a double: where a function has a version for
-  doubles next to the one for floats, with the same names, both get a slope, and the call takes the one its numbers are. So `a * maths.exp(0.0 - b * t)` can be fitted in doubles.
+  doubles next to the one for floats, with the same names, both get a slope, and the call takes the one its numbers are. So `a * maths.exp(-b * t)` can be fitted in doubles.
 - Not yet: through a `mat4`, and through functions of C. By many numbers at once, as in a network, see the next part.
 - It is ordinary Plexi that is written next to your function (`./plexi layout` shows it), so it works on all cores and on the GPU.
 
@@ -817,8 +817,13 @@ same mistake and the same `after`, share that one run. Without a field it is a w
   go back from the last step to the first, so every layer gets its slope. Each step should write rows of its own: the way back reads them as think() left them.
 - The biggest of a few, as pooling wants it, is `m = a` and then `when b > m { m = b }` for each other one: the blame goes to the one that was biggest.
 - think() may only write its `each` rows and the mistake. It may call functions of its file that say nothing back.
+- Those functions may be given ints, floats and bools, and read the weights themselves, so a network is written as helpers: `count l below layers { block(l) }`,
+  where `block(int l)` is `norm(2 * l)`, `attention(l)` and `mlp(l)`, and each one reads the weights of layer l. The compiler puts every call in its place, also in a
+  `count`, a `when` or another helper (`l = l`, then the steps of the helper), so the blame goes through them as if they were written in think(). A helper
+  cannot be given a memory yet, and what it is given cannot name one of its own inputs (`block(j, i)` of `def block(int i, int j)`): it says so. `examples/gpt` is built this way.
 - It says what it cannot follow, and does not guess: a `choose`, a loop that does more than add up (like the biggest of a row), an `each` in an `each`, a vec3 in between,
-  and a function that reads the weights itself (`value_of(board)` that looks at `to_cells`). Give it what it needs as a number, or write that part in think().
+  and a function with `->` that reads the weights itself (`value_of(board)` that looks at `to_cells`). Give it what it needs as a number, or make it a helper that says
+  nothing back and writes its answer in a row of memory: those the blame goes through.
 - Two rows may send blame to the same weight, so the way back of an `each` is first written one row after the other. Where the compiler can see that it is right, it
   turns that around (python/compiler/pulls.py): every row keeps what it sends, and every weight adds what its rows send, in the same order as row by row. So it runs on
   all cores or the GPU, with the same bits as on one core. Where it cannot see that, it stays one row after the other.
@@ -1069,6 +1074,90 @@ nets.counts(guesses, truths, from, n, 0.5)               nets.yes_right, yes_wro
 - A train and test split with a key is `data.share(rows, from, many, key)`, a cosine schedule `teach.warm_then_cosine`, and more about how good it is `packages/judge`.
 - `./plexi run examples/optimisers`: the four steps down Rosenbrock's valley, side by side. Adam gets to the bottom in 3000 steps, SGD with a rate that does not jump out is still far.
 - `docs/review-jan1/programs/net` uses it: 97 lines became 75, with the same loss and the same 94.5 % on the test set.
+
+## A value without a slope
+
+`without slope x` is the value of x, and the way back stops there. Others call it stop-gradient, or `detach()`:
+
+```
+def think() {
+    ...
+    count b below n {
+        count k below dims { far = far + nets.squared(guess.(b * dims + k), without slope target.(b * dims + k)) }
+    }
+    mistake = far / as_float(n * dims)
+}
+enc.matters = d mistake / d enc.is after think()           target is a number to reach: no blame goes into it, or into what made it
+```
+
+- It binds like a minus in front: `without slope a * b` is `(without slope a) * b`. For more, `without slope (a * b)`.
+- Forward it changes nothing, so outside a `d ... after` it is just x. `x without bit(3)` and `flags without slope` (a mask) stay as they were: there `without` comes behind a value.
+- The slope only goes to what is asked for. A target made by weights that are not asked for (`slow`) gets no blame anyway: `without slope` says so, and the
+  way back needs no blame memory for it. It is needed when the same weights are on both sides: `examples/jepa` without it falls to one point by step 120.
+- Refused: `without slope` with nothing behind it, as a line of its own, and in a function whose slope is asked for (`d g(3) / d x` where g has it): write it where g is called.
+- Both compilers: `python/compiler/blames.py` and `still.py`, `selfhost/blames.plexi` and `slopes.plexi` (`add_stills`).
+
+## Learning without answers: JEPA
+
+JEPA (LeCun 2022; I-JEPA, Assran and others 2023; V-JEPA 2024) hides a part, and guesses the *summary* (embedding) of it from what is seen, not its pixels. The
+summary of the hidden part comes from a slow copy of the encoder. What `packages/teach` has for it:
+
+```
+teach.follow(weight, into slow, enc, 0.99)       slow = 0.99 slow + 0.01 enc, the field is: the slow copy (EMA, the target encoder). One each: the same bits everywhere
+teach.vicreg(z, n, d)                            n summaries of d numbers, row after row: the mean over d of max(0, 1 - sd), plus C squared off the diagonal over d
+teach.vicreg_slope(z, n, d, into pull)           its slope by every number of z. mistake = ... + the sum of z times pull has the same slope
+teach.spread(z, n, d)                            the mean of the d standard deviations. Near 0: collapsed
+teach.watch(z, n, d, step, 0.05)                 says on the page, once, with the step, when the spread is under 0.05; teach.collapsed
+```
+
+- VICReg is Bardes, Ponce and LeCun 2022 (variance, invariance, covariance). The invariance is your own guess against the target, so it is not in here.
+- z, pull and the memory of `follow` are read with one number, so give them memories of one number in a row (`guess = 2048 float`, `enc = 1040 weight`).
+- `vicreg_slope` is checked against a difference of `vicreg` (`python/tests/test_jepa.py`).
+
+`./plexi run examples/jepa`: a soft dot moves on 8 by 8 dots over four frames. An encoder of 64 dots to 16 (tanh), the same for frames 1 to 3, a predictor of 48 to 32
+to 16, and the slow copy for frame 4. Adam, 1200 steps of 128 rows, VICReg on the guesses with 0.1:
+
+| | guessing frame 4 | spread of the targets | probe: x | y | speed x | speed y |
+|---|---|---|---|---|---|---|
+| step 1 | 0.0802 | 0.174 | | | | |
+| step 1200 | 0.0030 | 0.346 | 0.963 | 0.985 | 0.729 | 0.861 |
+| the encoder it began with | | | 0.883 | 0.885 | 0.435 | 0.403 |
+| same weights on both sides, no `without slope`, no VICReg | 0.0000 | 0.005 | 0.264 | 0.354 | 0.028 | 0.029 |
+
+The probe is a straight line (`fit`, least squares) from the summaries of frames 2 and 3 to where the dot is in frame 3 and how far it moves a frame, fitted on 512
+rows and checked on 512 others: R squared of those. The last line says `step 120: the embeddings collapse` on the page. The same bits on one core and all cores,
+and from both compilers. `./plexi test jepa`.
+
+## A small GPT
+
+`examples/gpt` is a GPT trained from scratch on the letters of this page: a tokenizer, two blocks of causal self-attention with 4 heads and an MLP, RMS norms and
+residuals, as in nanoGPT, and Adam. Only the way forward is written, one helper for each part, and the compiler writes the way back through all of them:
+
+```
+def block(int l) {
+    norm(2 * l)                 RMS norm of slot 2 l of the stream
+    attention(l)                q, k and v, e^(q k / root 8) where a letter looks back, divided by their sum, times v, and the way out, added to the stream
+    mlp(l)                      norm, 32 to 128, cut below 0, 128 to 32, added to the stream
+}
+def think() {
+    embed()                     the letter and its place
+    count l below layers { block(l) }
+    norm(slots - 1)
+    ...                         the scores of the 128 letters, and cross entropy
+}
+def blames() {
+    emb.matters = d mistake / d emb.is after think()
+    wqkv.matters = d mistake / d wqkv.is after think()
+    ...                         seven memories of weights, one run of the way back
+}
+```
+
+- The tokenizer gives every byte a letter in the order the text first has it (127 here). 33,792 weights: 32 numbers a letter, 32 letters back, 16 pieces of text a step.
+- `./plexi run examples/gpt`: 6000 steps, about a minute and a half on the cores of an M4 Max with other work running (rough). The loss on the tenth of the text it never
+  learned from goes from 5.20 (about ln 128) to 1.70 nats a letter, and it writes things like *times the but of a line `p`, alred.sprorts at in `->` as it the core*.
+- `./plexi test gpt`: the loss falls by more than 1.5 in 40 steps; one core, all cores and our own compiler give the same weights and the same text, to the last bit;
+  and the blame of weights of q, k, v, the way out of the attention, the MLP and a letter is what moving each by 0.01 does.
+- What was awkward to write is in docs/LESSONS.md: every size and every place is worked out by hand, and that is what named axes (PLAN 92) should take away.
 
 ## A course assignment
 
@@ -1507,7 +1596,7 @@ more rings at the edge), then `waves.filter(piece)`, and `waves.filtered` has it
 `waves.gain(440, 44100)` says how much of a wave of 440 comes through. They are the biquads of the Audio EQ Cookbook, one number after the other, and compared with it in doubles: with a bend
 far below the rate, like 60 of 44100, a float has too few digits and it is 1 in 1000 off. See `examples/filters`: a low, a high and a band pass each keep one of the three notes.
 
-**Hamilton's way** needs nothing new: write how much energy something has, and the slopes say how it moves. `d q / dt = d energy(it.q, it.p) / d p` and `d p / dt = 0 - d energy(it.q, it.p) / d q` in an `each ... for dt`, or a step by leaps
+**Hamilton's way** needs nothing new: write how much energy something has, and the slopes say how it moves. `d q / dt = d energy(it.q, it.p) / d p` and `d p / dt = -d energy(it.q, it.p) / d q` in an `each ... for dt`, or a step by leaps
 (half a push, a whole move, half a push), which keeps the energy over a long time. `examples/motion` has a spring, a pendulum and a planet, three lines each. After 1,000 rounds of the planet, steps of 0.1 by tries
 have lost 74 percent of its energy, and by leaps 0.04.
 
@@ -1564,9 +1653,14 @@ A table can be 64 million letters and 4 million cells. A comma inside a number i
     in order table.pairs as p { add sold(stores.(p.right).town, sales.(p.left).amount) to both }
     table.write("both.csv", sold, both)                             both.to_csv("both.csv")
 
-- `table.read` gives each field the column with its name, in any order; columns that no field wants are left out, and an empty cell is 0. A field is an `int`, `float`, `double` or `int64`.
+- `table.read` gives each field the column with its name, in any order; columns that no field wants are left out. A field is an `int`, `float`, `double` or `int64`.
   A column with words, like a town, goes in an `int`: the same word is the same number in every file that is read, so two tables can be joined on it, and `table.word(n)` says where its letters are
   (`page.piece(table.spoken, w.from, w.long)`). When a column has numbers above and a word below, it stops and says which row.
+- A word is asked for by its word: `trial where group == "drug"` is `group == table.code("drug")`, in both compilers, so it does not matter which word came first in the file.
+  A word that no table had stops. `table.label("band", "child")` makes a word of your own for a recode, and band is written as words.
+- An empty cell, `NA`, `NaN`, `.` and the codes of `table.missing("age", "99")` are missing: `nan` in a float or double, `table.missing_whole` in an int. Never 0. `table.is_missing(x)`,
+  `table.describe(x)` (n, missing, mean, sd, min, max of the rest), `table.count_missing(x)`, and groups have `valid` and `sd`. `table.worked_out("bmi")`: a field that is not in the file.
+  `table.join_left` keeps a left row without partner (right -1), and `table.cross(name, a, name, b)` counts each pair, with the chi-square. All of it beside SPSS and R: [DATA.md](DATA.md).
 - `table.group_by(name, keys, values)` makes `table.groups`: `key`, `rows`, `total`, `mean`, `min` and `max` for each key, ordered by key, and words by their letters. `table.group_of.r` is the group of row r.
   Each group adds its own rows in the order they came, in an `each`, so all cores give the same bits as one. With `where` it takes only some rows: `table.group_by("store", sales.store where day < 100, sales.amount where day < 100)`.
 - `table.join(left, right)` puts the right keys in a table of known size (a hash join) and gives `table.pairs`: `left` and `right`, every row of the left with every row of the right that has its key,
@@ -2281,6 +2375,13 @@ functions of its own, and what is called is known before the program runs.
   right answer, a double never more than 1.5, most of them below 1 (measured against mpmath, a million floats and 20,000 doubles of each). Far away sines are right too:
   `sin(1e30)` takes x times 2/pi bit by bit (Payne and Hanek). 0 and -0, infinity and what is not a number come out as in C. For numbers near 0 they take 1 to 5 times as long as
   the C library on the Mac (`pow` and the logs of doubles up to 10), far away sines of doubles about 20 times. `maths.sin(2)` does not know if 2 is a float or a double: write `2.0`.
+- **abs, min, max, clamp and sign.** With `use maths` there are `abs(x)`, `min(a, b)`, `max(a, b)`, `clamp(x, low, high)` and `sign(x)`, for an int, a float and
+  a double, and they give what they were given: `apart = max(apart, abs(traces.k.j - his))`. One home, so no program needs a `size_of` or `between` of its own.
+  `abs(-0)` is +0, as C's `fabs`. `min(a, b)` is b only when `b < a`, and `max(a, b)` only when `b > a`: of -0 and 0 the first one, and of a number that is
+  not a number (NaN) the first one too, as Python's `min` and `max` (C's `fmin` would drop the NaN). `clamp(x, low, high)` is low below low, high above high, and NaN
+  stays NaN. `sign(x)` is -1, 0 or 1, and of -0 and NaN it is x. `numbers.least`, `most`, `between` and `without_sign` are the old names of the same.
+- **Minus.** `-x` is minus x: `push = -stiffness * it.place`, `maths.exp(-b * t)`, `-d energy(q, p) / d q`. `0.0 - x` is the same number but for x = 0: then
+  `0.0 - x` is +0 and `-x` is -0, which shows only in `1 / x`, `atan2` and the bits. Write `0.0 - x` where that matters.
 - **Numbers with a side.** With `use complex` there is a layout `complex` of two floats, `x` forward and `y` to the side (others say: the real and the imaginary
   part), for waves and the FFT:
 

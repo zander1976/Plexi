@@ -1,0 +1,357 @@
+// A small GPT: letters in, the next letter out. Two blocks of causal self-attention with 4 heads and an MLP, RMS norms and residuals, as in nanoGPT.
+// Only the way forward is written, one helper for each part: block(l) is norm(2 l), attention(l) and mlp(l), and each helper reads the weights
+// of its layer itself. The compiler puts the helpers in their place in think() and writes the way back through them (learn()).
+//
+//   the stream    slot 0 is what embed() gives, slot 2 l + 1 is after the attention of layer l, slot 2 l + 2 after its MLP
+//   a row         one letter of one piece of text: rows = batch * context
+//
+// Sizes are numbers worked out by hand, because a memory cannot be `layers by rows by wide` and read as one row yet (see docs/LESSONS.md).
+
+use maths
+use nets
+
+constant context = 32                  // letters it sees back
+constant batch   = 16                  // pieces of text at once
+constant rows    = 512                 // batch * context
+constant wide    = 32                  // numbers for each letter
+constant heads   = 4
+constant part    = 8                   // wide / heads: numbers for each head
+constant inner   = 128                 // 4 * wide, inside the MLP
+constant three   = 96                  // 3 * wide: q, k and v side by side
+constant layers  = 2
+constant slots   = 5                   // 2 * layers + 1
+constant kinds   = 128                 // letters it knows. The first 127 that the text has, and one for all others
+constant cells   = 16384               // rows * wide: one slot of the stream
+constant layer_qkv    = 49152          // rows * three
+constant squares      = 1024           // context * context
+constant head_squares = 4096           // heads * squares
+constant layer_scores = 65536          // batch * head_squares
+constant layer_heads  = 2048           // batch * heads * context
+constant layer_hid    = 65536          // rows * inner
+constant most_text    = 400000
+
+layout weight {
+    float is
+    float matters
+    float m
+    float v
+}
+
+memory {
+    coded   = most_text int            // the text as letters it knows
+    length  = int
+    ids     = 256 int                  // byte -> letter
+    bytes   = kinds int                // letter -> byte
+    known   = int                      // how many letters there are
+    ctx     = rows int                 // what it sees
+    next    = rows int                 // and the letter after each
+
+    stream  = 81920 float              // slots * cells
+    scale   = 2560 float               // slots * rows: 1 / the root of the mean square of a row
+    normed  = 81920 float
+    qkv     = 98304 float              // layers * rows * three
+    score   = 131072 float             // layers * batch * heads * context * context: e^(q k / root(part)), 0 where it would look ahead
+    sums    = 4096 float               // layers * batch * heads * context: the sum of a row of score
+    att     = 32768 float              // layers * cells
+    hid     = 131072 float             // layers * rows * inner
+    logits  = 65536 float              // rows * kinds
+    below   = 512 float                // rows: the sum of e^logit
+
+    emb     = 4096 weight              // kinds * wide
+    pos     = 1024 weight              // context * wide
+    wqkv    = 6144 weight              // layers * three * wide
+    wo      = 2048 weight              // layers * wide * wide
+    w1      = 8192 weight              // layers * inner * wide
+    w2      = 8192 weight              // layers * wide * inner
+    wout    = 4096 weight              // kinds * wide
+
+    mistake = float
+    steps   = int
+}
+
+// The tokenizer: every byte gets a letter, in the order the text first has it
+def tokenize(many byte pages) {
+    count b below 256 { ids.b = -1 }
+    known = 0
+    length = count(pages)
+    when length > most_text { length = most_text }
+    count i below length {
+        b = as_int(pages.i)
+        when ids.b < 0 {
+            ids.b = kinds - 1
+            when known < kinds - 1 {
+                ids.b = known
+                bytes.known = b
+                known = known + 1
+            }
+        }
+        coded.i = ids.b
+    }
+}
+
+def begin() {
+    each emb as me at i { is = (luck(i, 1) - 0.5) * 0.6 }
+    each pos as me at i { is = (luck(i, 2) - 0.5) * 0.2 }
+    each wqkv as me at i { is = (luck(i, 3) - 0.5) * 0.6 }
+    each wo as me at i { is = (luck(i, 4) - 0.5) * 0.3 }
+    each w1 as me at i { is = (luck(i, 5) - 0.5) * 0.6 }
+    each w2 as me at i { is = (luck(i, 6) - 0.5) * 0.15 }
+    each wout as me at i { is = (luck(i, 7) - 0.5) * 0.6 }
+    clean(into emb)
+    clean(into pos)
+    clean(into wqkv)
+    clean(into wo)
+    clean(into w1)
+    clean(into w2)
+    clean(into wout)
+    steps = 0
+}
+def clean(many weight w) {
+    each w as me {
+        m = 0
+        v = 0
+        matters = 0
+    }
+}
+
+// Pieces of text from `from` to `from + many`, a new place for each piece and step
+def pick(int step, int from, int many) {
+    each ctx as x at i {
+        b = i / context
+        at = from + as_int(luck(step * batch + b, 11) * as_float(many - context - 1))
+        x = coded.(at + rest(i, context))
+    }
+    each next as x at i {
+        b = i / context
+        at = from + as_int(luck(step * batch + b, 11) * as_float(many - context - 1))
+        x = coded.(at + rest(i, context) + 1)
+    }
+}
+
+// The way forward
+
+def embed() {
+    each stream as x at i where i < cells {
+        r = i / wide
+        f = rest(i, wide)
+        e = ctx.r * wide + f
+        p = rest(r, context) * wide + f
+        x = emb.e.is + pos.p.is
+    }
+}
+
+// RMS norm of a slot of the stream, into the same slot of normed
+def norm(int slot) {
+    each scale as s at i where i / rows == slot {
+        from = i * wide
+        total = 0.0
+        count f below wide {
+            a = from + f
+            total = total + stream.a * stream.a
+        }
+        s = 1.0 / root(total / 32.0 + 0.00001)
+    }
+    each normed as x at i where i / cells == slot {
+        r = i / wide
+        x = stream.i * scale.r
+    }
+}
+
+// Causal self-attention of layer l: slot 2 l of normed in, slot 2 l + 1 of the stream out
+def attention(int l) {
+    each qkv as x at i where i / layer_qkv == l {
+        r = rest(i / three, rows)
+        c = rest(i, three)
+        from = (2 * l * rows + r) * wide
+        w_at = (l * three + c) * wide
+        total = 0.0
+        count j below wide {
+            a = from + j
+            w = w_at + j
+            total = total + normed.a * wqkv.w.is
+        }
+        x = total
+    }
+    each score as s at i where i / layer_scores == l {
+        u = rest(i, context)
+        t = rest(i / context, context)
+        h = rest(i / squares, heads)
+        b = rest(i / head_squares, batch)
+        e = 0.0
+        when u <= t {
+            q_at = (l * rows + b * context + t) * three + h * part
+            k_at = (l * rows + b * context + u) * three + wide + h * part
+            total = 0.0
+            count d below part {
+                a = q_at + d
+                k = k_at + d
+                total = total + qkv.a * qkv.k
+            }
+            total = total * 0.35355339
+            when total > 30.0 { total = 30.0 }
+            e = maths.exp(total)
+        }
+        s = e
+    }
+    each sums as x at i where i / layer_heads == l {
+        from = i * context
+        total = 0.0
+        count u below context {
+            a = from + u
+            total = total + score.a
+        }
+        x = total
+    }
+    each att as x at i where i / cells == l {
+        r = rest(i / wide, rows)
+        f = rest(i, wide)
+        b = r / context
+        t = rest(r, context)
+        line = ((l * batch + b) * heads + f / part) * context + t
+        from = line * context
+        total = 0.0
+        count u below t + 1 {
+            a = from + u
+            v = (l * rows + b * context + u) * three + 2 * wide + f
+            total = total + score.a * qkv.v
+        }
+        x = total / sums.line
+    }
+    each stream as x at i where i / cells == 2 * l + 1 {
+        r = rest(i / wide, rows)
+        f = rest(i, wide)
+        from = (l * rows + r) * wide
+        w_at = (l * wide + f) * wide
+        before = i - cells
+        total = stream.before
+        count j below wide {
+            a = from + j
+            w = w_at + j
+            total = total + att.a * wo.w.is
+        }
+        x = total
+    }
+}
+
+// The MLP of layer l: 32 to 128, cut below 0 (ReLU), 128 to 32, added to the stream
+def mlp(int l) {
+    norm(2 * l + 1)
+    each hid as x at i where i / layer_hid == l {
+        r = rest(i / inner, rows)
+        c = rest(i, inner)
+        from = ((2 * l + 1) * rows + r) * wide
+        w_at = (l * inner + c) * wide
+        total = 0.0
+        count j below wide {
+            a = from + j
+            w = w_at + j
+            total = total + normed.a * w1.w.is
+        }
+        when total < 0.0 { total = 0.0 }
+        x = total
+    }
+    each stream as x at i where i / cells == 2 * l + 2 {
+        r = rest(i / wide, rows)
+        f = rest(i, wide)
+        from = (l * rows + r) * inner
+        w_at = (l * wide + f) * inner
+        before = i - cells
+        total = stream.before
+        count j below inner {
+            a = from + j
+            w = w_at + j
+            total = total + hid.a * w2.w.is
+        }
+        x = total
+    }
+}
+
+def block(int l) {
+    norm(2 * l)
+    attention(l)
+    mlp(l)
+}
+
+// The scores of every letter after each row, and how surprised it is by the one that came: cross entropy, in nats
+def think() {
+    embed()
+    count l below layers { block(l) }
+    norm(slots - 1)
+    each logits as x at i {
+        r = i / kinds
+        from = ((slots - 1) * rows + r) * wide
+        w_at = rest(i, kinds) * wide
+        total = 0.0
+        count j below wide {
+            a = from + j
+            w = w_at + j
+            total = total + normed.a * wout.w.is
+        }
+        x = total
+    }
+    each below as x at r {
+        from = r * kinds
+        total = 0.0
+        count k below kinds {
+            a = from + k
+            total = total + maths.exp(logits.a)
+        }
+        x = total
+    }
+    total = 0.0
+    count r below rows {
+        a = r * kinds + next.r
+        total = total + maths.log(below.r) - logits.a
+    }
+    mistake = total / 512.0
+}
+
+// How much each weight matters: the compiler writes the way back of think(), through the helpers
+def blames() {
+    emb.matters = d mistake / d emb.is after think()
+    pos.matters = d mistake / d pos.is after think()
+    wqkv.matters = d mistake / d wqkv.is after think()
+    wo.matters = d mistake / d wo.is after think()
+    w1.matters = d mistake / d w1.is after think()
+    w2.matters = d mistake / d w2.is after think()
+    wout.matters = d mistake / d wout.is after think()
+}
+
+def learn(float rate) {
+    blames()
+    steps = steps + 1
+    nets.adam(weight, into emb, steps, rate)
+    nets.adam(weight, into pos, steps, rate)
+    nets.adam(weight, into wqkv, steps, rate)
+    nets.adam(weight, into wo, steps, rate)
+    nets.adam(weight, into w1, steps, rate)
+    nets.adam(weight, into w2, steps, rate)
+    nets.adam(weight, into wout, steps, rate)
+}
+
+// The letter after row r, drawn from the softmax of its scores at a temperature: luck in 0 to 1. Only letters of one byte, so what it writes is UTF-8
+def draw(int r, float warm, float luck_now) -> int {
+    from = r * kinds
+    top = logits.from
+    count k below kinds { when logits.(from + k) > top { top = logits.(from + k) } }
+    total = 0.0
+    count k below known { when bytes.k < 128 { total = total + maths.exp((logits.(from + k) - top) / warm) } }
+    goal = luck_now * total
+    got = 0
+    run = 0.0
+    found = false
+    count k below known {
+        when bytes.k < 128 { run = run + maths.exp((logits.(from + k) - top) / warm) }
+        when not found and run >= goal and bytes.k < 128 {
+            got = k
+            found = true
+        }
+    }
+    return got
+}
+
+// Every row sees the same letters: the last `context` of what is written so far
+def see(many int window) {
+    each ctx as x at i { x = window.(rest(i, context)) }
+    each next as x { x = 0 }
+}

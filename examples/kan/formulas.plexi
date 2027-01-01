@@ -115,7 +115,7 @@ def think() {
 }
 
 // x times how sure a bell is that it is above 0: smooth, and near ReLU. Others say SiLU
-def silu(float x) -> float { return x / (1 + maths.exp(0 - x)) }
+def silu(float x) -> float { return x / (1 + maths.exp(-x)) }
 
 // The MLP: a weight on each edge, and a fixed bend in each cell
 def guess() {

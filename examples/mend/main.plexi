@@ -24,6 +24,7 @@ use page
 use chart
 use numbers
 use chance
+use maths
 
 constant seed = 2027
 constant drag = 0.02                        // in 1 / m: at 12 m/s the road pulls back 2.9 m/s2
@@ -117,7 +118,7 @@ def learn(int way, int first, int n, int rounds) {
         q = q_tuned
     }
     when way == alone { weights = track.net_weights }
-    runs = numbers.least(n, batch)
+    runs = min(n, batch)
     count j below 170 {
         who = chance.stream(seed + way, j)
         w.j = 0                                     // what it says: nothing at first, so the mix begins as the filter
@@ -186,7 +187,7 @@ def a_step(int way, int n) {
     best = 1000000000
     count k below 10 {
         score(way, test_first, n, q_tuned)
-        best = numbers.least(best, took)
+        best = min(best, took)
     }
     ns_step = as_float(best) * 1000 / as_float(n * (track.steps - 1))
 }

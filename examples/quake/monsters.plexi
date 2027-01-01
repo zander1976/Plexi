@@ -215,7 +215,8 @@ def chased(monster it, int me, vec3 goal, float long) -> try_step {
     out = try_step(false, it.place)
     count k below 7 {
         when not out.is_good {
-            by = as_float((k + 1) / 2) * 0.125 * side
+            apart = (k + 1) / 2                 // 0, 1, 1, 2, 2, 3, 3: one way and then the other
+            by = as_float(apart) * 0.125 * side
             when rest(k, 2) == 1 { by = -by }
             turn = space.rest_of(toward + by)
             way = vec3(space.cosine(turn), space.sine(turn), 0) * long

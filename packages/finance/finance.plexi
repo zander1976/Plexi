@@ -27,7 +27,7 @@ layout estimate {
 
 // The bell, in doubles
 
-def bell_height(double x) -> double { return maths.exp(0.0 - x * x / 2.0) / 2.50662827463100 }
+def bell_height(double x) -> double { return maths.exp(-x * x / 2.0) / 2.50662827463100 }
 
 // N(x) = 1/2 + n(x) (x + x^3/3 + x^5/(3 5) + ...). Every term has the sign of x, so nothing cancels out, and 200 terms are enough up to 9 (Marsaglia, 2004).
 // Past 9 it is 0 or 1 to all the digits a double has. The compiler's slope of it is n(x), to the last digits
@@ -61,20 +61,20 @@ def high_of(double spot, double strike, double rate, double vol, double years) -
 def call_price(double spot, double strike, double rate, double vol, double years) -> double {
     high = high_of(spot, strike, rate, vol, years)
     low = high - vol * root(years)
-    return spot * bell_below(high) - strike * maths.exp(0.0 - rate * years) * bell_below(low)
+    return spot * bell_below(high) - strike * maths.exp(-rate * years) * bell_below(low)
 }
 
 def put_price(double spot, double strike, double rate, double vol, double years) -> double {
     high = high_of(spot, strike, rate, vol, years)
     low = high - vol * root(years)
-    return strike * maths.exp(0.0 - rate * years) * bell_below(0.0 - low) - spot * bell_below(0.0 - high)
+    return strike * maths.exp(-rate * years) * bell_below(-low) - spot * bell_below(-high)
 }
 
 // The Greeks as the textbook writes them (Hull, chapter 19), to check the compiler's slopes against. what: 0 delta, 1 gamma, 2 vega, 3 rho, 4 theta
 def greek(double spot, double strike, double rate, double vol, double years, bool is_call, int what) -> double {
     high = high_of(spot, strike, rate, vol, years)
     low = high - vol * root(years)
-    paid_later = strike * maths.exp(0.0 - rate * years)
+    paid_later = strike * maths.exp(-rate * years)
     bell = bell_height(high)
     out = bell / (spot * vol * root(years))                                             // gamma, the same for both
     choose {
@@ -82,9 +82,9 @@ def greek(double spot, double strike, double rate, double vol, double years, boo
         when what == 0 { out = bell_below(high) - 1.0 }
         when what == 2 { out = spot * bell * root(years) }
         when what == 3 and is_call { out = years * paid_later * bell_below(low) }
-        when what == 3 { out = 0.0 - years * paid_later * bell_below(0.0 - low) }
-        when what == 4 and is_call { out = 0.0 - spot * bell * vol / (2.0 * root(years)) - rate * paid_later * bell_below(low) }
-        when what == 4 { out = 0.0 - spot * bell * vol / (2.0 * root(years)) + rate * paid_later * bell_below(0.0 - low) }
+        when what == 3 { out = -years * paid_later * bell_below(-low) }
+        when what == 4 and is_call { out = -spot * bell * vol / (2.0 * root(years)) - rate * paid_later * bell_below(low) }
+        when what == 4 { out = -spot * bell * vol / (2.0 * root(years)) + rate * paid_later * bell_below(-low) }
     }
     return out
 }
@@ -99,7 +99,7 @@ def geometric_asian(double spot, double strike, double rate, double vol, double 
     spread = vol * root(years * (m + 1.0) * (2.0 * m + 1.0) / (6.0 * m * m))
     low = (middle - maths.log(strike)) / spread
     high = low + spread
-    return maths.exp(0.0 - rate * years) * (maths.exp(middle + spread * spread / 2.0) * bell_below(high) - strike * bell_below(low))
+    return maths.exp(-rate * years) * (maths.exp(middle + spread * spread / 2.0) * bell_below(high) - strike * bell_below(low))
 }
 
 // An up-and-out call, barrier above the strike, watched all the time: the call, less the up-and-in call (Hull, 26.2)
@@ -111,10 +111,10 @@ def up_and_out(double spot, double strike, double barrier, double rate, double v
         y = maths.log(barrier * barrier / (spot * strike)) / spread + lambda * spread
         x1 = maths.log(spot / barrier) / spread + lambda * spread
         y1 = maths.log(barrier / spot) / spread + lambda * spread
-        paid_later = strike * maths.exp(0.0 - rate * years)
+        paid_later = strike * maths.exp(-rate * years)
         up = barrier / spot
         came_in = spot * bell_below(x1) - paid_later * bell_below(x1 - spread) -
-            spot * maths.pow(up, 2.0 * lambda) * (bell_below(0.0 - y) - bell_below(0.0 - y1)) +
+            spot * maths.pow(up, 2.0 * lambda) * (bell_below(-y) - bell_below(-y1)) +
             paid_later * maths.pow(up, 2.0 * lambda - 2.0) * (bell_below(spread - y) - bell_below(spread - y1))
         out = call_price(spot, strike, rate, vol, years) - came_in
     }
@@ -134,7 +134,7 @@ def grown_to(float spot, float rate, float vol, float years, float z) -> float {
     return spot * maths.exp((rate - vol * vol / 2) * years + vol * root(years) * z)
 }
 
-def discount(float rate, float years) -> float { return maths.exp(0 - rate * years) }
+def discount(float rate, float years) -> float { return maths.exp(-rate * years) }
 
 // dS = mu S dt + sigma S dW, one step of gap with a shock dW. Euler and Maruyama: the first terms of the Taylor series of Ito
 def euler_step(float s, float mu, float sigma, float gap, float shock) -> float {

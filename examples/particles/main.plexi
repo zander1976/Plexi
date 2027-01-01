@@ -153,7 +153,7 @@ def higher(float a, float b) -> float {
 
 def away(float a) -> float {
     out = a
-    when a < 0 { out = 0 - a }
+    when a < 0 { out = -a }
     return out
 }
 

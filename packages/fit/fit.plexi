@@ -294,7 +294,7 @@ def length_of(int k) -> float {
 }
 
 // A curve with unknowns in it: the model is any function of yours, `def model(many double x, int i) -> double`, that says what row i should be if the
-// unknowns were x. The many must be called x, because curve() asks the compiler for model'x(x, i, j): how much row i changes when unknown j does
+// unknowns were x. The many must be called x, because curve() asks the compiler for d model(x, i) / d x.j: how much row i changes when unknown j does
 // (the Jacobian). Nobody writes that by hand, and it is the real slope, not two guesses close to each other.
 //
 //     fit.curve(stopping, measured, start)     start: where to begin, one number for each unknown
@@ -454,7 +454,7 @@ def how_unsure(def model, double cost) {
             i = j - 1 - up
             total = as_double(0)
             count k from i + 1 to j { total = total + linear.triangle.(i * n + k) * inverted.(k * n + j) }
-            inverted.(i * n + j) = 0.0 - total / linear.triangle.(i * n + i)
+            inverted.(i * n + j) = -total / linear.triangle.(i * n + i)
         }
     }
     each_row = as_double(0)

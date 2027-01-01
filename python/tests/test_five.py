@@ -19,7 +19,7 @@ HAS_DIGITS = (FIVE / "mnist/train-images-idx3").exists()
 class Five(unittest.TestCase):
     def test_the_smallest_pieces(self):
         """A gate against its own list of four answers"""
-        source = {name: text for name, text in read_files(FIVE).items() if name in ("gates", "chip", "signs", "numbers", "digits", "net", "voting")}
+        source = {name: text for name, text in read_files(FIVE).items() if name in ("gates", "chip", "signs", "numbers", "digits", "net", "voting", "maths")}
         source["main"] = "def one_gate(int a, int b, int t) -> bool { return chip.gate(a == 1, b == 1, t) }\ndef start() { }\n"
         machine = vm.Machine(middle.lower(understand(source)), home="/dev/null")
         for t in range(16):

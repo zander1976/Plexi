@@ -193,7 +193,7 @@ def chances() {
         g = i / 4
         j = rest(i, 4)
         total = 0.0
-        count k below ways { total = total + ex.(g * ways + k) * as_float(rest(shifted(k, 0 - j), 2)) }
+        count k below ways { total = total + ex.(g * ways + k) * as_float(rest(shifted(k, -j), 2)) }
         x = total / den.g
     }
 }
@@ -363,7 +363,7 @@ def ask_as_floats(def bit_of, def kind_of, int from, int n) {
     each picked as p at r { p = from + rest(r, n) }
     fill(bit_of, kind_of)
     all = layers * wide
-    each q as x at i where i < all * 4 { x = as_float(rest(shifted(truth.(i / 4), 0 - rest(i, 4)), 2)) }
+    each q as x at i where i < all * 4 { x = as_float(rest(shifted(truth.(i / 4), -rest(i, 4)), 2)) }
     answer()
     k_all = kinds
     each group_on as x at i where i < n * k_all { x = as_int(votes_of.i * tau + 0.5) }
@@ -447,7 +447,7 @@ def run_one(def bit_of, int row) {
 }
 def run_number(int x) {
     expects inputs <= 31
-    each one_in as b at c { b = c < 31 and rest(shifted(x, 0 - rest(c, 31)), 2) == 1 }
+    each one_in as b at c { b = c < 31 and rest(shifted(x, -rest(c, 31)), 2) == 1 }
     run_in()
 }
 def run_in() {
@@ -473,7 +473,7 @@ def ask_numbers(int first) {
     n_in = inputs
     each in_on as x at i where i < n_in * lanes {
         c = i / lanes
-        x = rest(shifted(first + rest(i, lanes), 0 - c), 2) == 1
+        x = rest(shifted(first + rest(i, lanes), -c), 2) == 1
     }
     asked = lanes
     go()

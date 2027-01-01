@@ -4,6 +4,7 @@
 //     y = maths.sin(x)            maths.cos  tan  asin  acos  atan  atan2(y, x)
 //     y = maths.exp(x)            maths.log  log2  log10  pow(x, y)  sinh  cosh  tanh
 //     d = maths.sin(d)     and the same names with _double for doubles
+//     abs(x)  min(a, b)  max(a, b)  clamp(x, low, high)  sign(x)     for int, float and double; with use maths no maths. in front
 //
 // All of it is ordinary Plexi: + - * / and root, and for floats the bits of a number (as_bits). Nothing comes from the C library or from the GPU.
 // So every machine works out the same steps in the same order, and the answer has the same bits everywhere: one core, all cores, the GPU, the slow
@@ -22,6 +23,86 @@ def float_abs(float x) -> float {             // -0 and not a number with a sign
     a = x
     when as_bits(x) < 0 { a = -x }
     return a
+}
+
+// abs, min, max, clamp and sign, for int, float and double: one home for them, with the names the field writes.
+//     abs(-0) is +0, as C's fabs.
+//     min(a, b) is b only when b < a, and max(a, b) only when b > a: so min(-0, 0) is -0, the first, and of a number that is not a number
+//     (NaN) the first is kept too: max(NaN, 1) is NaN, max(1, NaN) is 1. As Python's min and max, not as C's fmin.
+//     clamp(x, low, high) is low when x < low, high when x > high, else x: NaN stays NaN.
+//     sign(x) is -1, 0 or 1; of -0, 0 and NaN it is x itself.
+def abs(int x) -> int {
+    a = x
+    when x < 0 { a = -x }
+    return a
+}
+def abs(float x) -> float { return float_abs(x) }
+def abs(double x) -> double { return double_abs(x) }
+def min(int a, int b) -> int {
+    out = a
+    when b < a { out = b }
+    return out
+}
+def min(float a, float b) -> float {
+    out = a
+    when b < a { out = b }
+    return out
+}
+def min(double a, double b) -> double {
+    out = a
+    when b < a { out = b }
+    return out
+}
+def max(int a, int b) -> int {
+    out = a
+    when b > a { out = b }
+    return out
+}
+def max(float a, float b) -> float {
+    out = a
+    when b > a { out = b }
+    return out
+}
+def max(double a, double b) -> double {
+    out = a
+    when b > a { out = b }
+    return out
+}
+def clamp(int x, int low, int high) -> int {
+    out = x
+    when x < low { out = low }
+    when x > high { out = high }
+    return out
+}
+def clamp(float x, float low, float high) -> float {
+    out = x
+    when x < low { out = low }
+    when x > high { out = high }
+    return out
+}
+def clamp(double x, double low, double high) -> double {
+    out = x
+    when x < low { out = low }
+    when x > high { out = high }
+    return out
+}
+def sign(int x) -> int {
+    out = 0
+    when x > 0 { out = 1 }
+    when x < 0 { out = -1 }
+    return out
+}
+def sign(float x) -> float {
+    out = x
+    when x > 0 { out = 1.0 }
+    when x < 0 { out = -1.0 }
+    return out
+}
+def sign(double x) -> double {
+    out = x
+    when x > 0.0 { out = as_double(1) }
+    when x < 0.0 { out = as_double(-1) }
+    return out
 }
 
 def nearest(float v) -> int {                 // the whole number that is nearest: v + 1/2 with the sign of v, made whole toward 0. Without a branch

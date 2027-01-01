@@ -170,6 +170,8 @@ A program is one file, or a folder with a `main.plexi`. `examples/pong` shows ho
   `constant dots = 1920 * 1080`. It is done exactly, so `1.0 / 3 * 3` is 1.0, and what comes out is written with 15 digits that count: the nearest float, and next to a double the
   first 15 digits and not its last bit. Between whole numbers `/` has to come out even: `1 / 60` is refused, and says to write `1.0 / 60`. Not yet: constants of other files, `bit(4) + 1` in one line (give the bit a name first), numbers with a
   unit or a size letter (`2.6 m`, `100k`), and `constant pictures.most_dots = ...` in main for one that is worked out. Both compilers.
+- `leave`, alone on its line, goes out of the `count`, `repeat` or `in order` that it stands in: `when xs.i == 9 { leave }`. It is the last line before its `}`. A `when` or a `find` in between does not matter.
+  Not in an `each` itself (all rows go at once), not in `in order touching`, and not yet in a story or in what a net learns from. Everywhere else `leave` is a name like any other. Both compilers.
 - A constant can be `true` or `false`: `constant varied = false` is a switch at the top of a file, for `when varied { ... }`. Both compilers.
 
 ## Files run by themselves

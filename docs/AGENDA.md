@@ -31,9 +31,9 @@ assembly of a line (`machine`), `evolve` and `improve`. What is missing is that 
 ### 1. What every job trips over
 - [x] Constants of 64 bits, and worked out: `constant step = 1.0 / 60` (NEXT 1, PLAN 88)
 - [ ] Constants of text (NEXT 1)
-- [ ] `leave`: a way out of a loop (NEXT 6)
+- [x] `leave`: a way out of a loop (NEXT 6). Left: stories, and the way back of a net
 - [ ] Numbers that fit where they stand: `0.0 - x` with a double (NEXT 4)
-- [ ] **Tables that know their sides, and `A = [0, 1; -k / m, -c / m]`** (NEXT 2 and 7, PLAN 88, 50c). The biggest one: control, physics, statistics and learning all wait for it
+- [ ] **Tables that know their sides, and `A = [0, 1; -k / m, -c / m]`** (the plan: [TABLES.md](TABLES.md); NEXT 2 and 7, PLAN 88, 50c). The biggest one: control, physics, statistics and learning all wait for it
 - [ ] A function that changes memory may answer: `n = take_bits(3)` (NEXT 3)
 - [ ] Names that belong to their file, then two copies of a package (NEXT 5, 14). Two models, two filters, two robots
 
@@ -65,7 +65,7 @@ assembly of a line (`machine`), `evolve` and `improve`. What is missing is that 
 ### 6. The car, all in Plexi
 - [ ] 106. **Streams from sensors:** a lidar, a camera or an IMU writes into a ring of known size, each row with its time. Ask for "the newest", "since last time" or "at time t". A scan is an `each`, so it goes to the cores or the GPU as it is
 - [ ] 107. What ROS 2 does, one at a time: messages (a layout), topics (`tell`, `announce`), transforms between frames (41), record and replay (26h), parameters (96), launch. The hard part is not these, it is the drivers
-- [ ] First a bridge that speaks the ROS 2 wire format (26j), so the car drives with half of it in Plexi. Then one node at a time. Lidar first, from recorded data
+- [ ] First a bridge that speaks the ROS 2 wire format (26j), so the car drives with half of it in Plexi. Then one node at a time. Lidar first, from recorded data. `examples/lidar` (made-up scans) has the list of what the language misses at its top
 
 ## Not now
 More kinds of learning (32), more examples of maths, CUDA, Vulkan and DirectX. They add programs, not language, or need another computer.

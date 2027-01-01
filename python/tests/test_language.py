@@ -2153,6 +2153,25 @@ constant step = 3
             with self.subTest(ours=source):
                 self.assertFalse(selfhost.compiled(ours, source)[0].startswith("middle"))
 
+    def test_leave(self):
+        """leave: what is refused, that it still can be a name, and a slope through it. test_selfhost runs it everywhere"""
+        import vm
+        from compiler import middle, understand
+        cost = """def cost(float x) -> float {
+            t = 0.0
+            count i below 9 {
+                when i == 3 { leave }
+                t = t + x * x
+            }
+            return t
+        }
+        def f(float x) -> float { return d cost(x) / d x }
+        def g(int leave) -> int { return leave + 1 }"""
+        machine = vm.Machine(middle.lower(understand(cost)), home="/dev/null")
+        self.assertEqual((machine.call("f", 2.0), machine.call("g", 2)), (12.0, 3))
+        refuses(self, {"def f() { leave }": "here is none to leave", "memory { a = 3 int }\ndef f() { each a as x { leave } }": "here is none to leave",
+                       "def f() { count i below 3 {\n leave\n b = 1\n } }": "must be the last line"})
+
     def test_a_constant_bool(self):
         """constant varied = false: a switch at the top of a file, in a when, in an each, from another file and as a value"""
         source = {"main": """constant varied = false

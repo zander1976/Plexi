@@ -198,6 +198,8 @@ Inside a function, a plain name is a variable first. The file's memory is also f
 
 ## 6. A way out of a loop
 
+**Done, both compilers:** `leave` in `count`, `repeat` and `in order`, right on every writer, Metal and Vulkan too. Slopes of a function go through it. **Left:** the way back of a net (`after think()`) and stories refuse it.
+
 **The pain.**
 - packages/state: "no `break` either, so hqr is `repeat until is_found`".
 - examples/gpt: "`count s below places` plus `when s <= t` for `count s from 0 to t`".

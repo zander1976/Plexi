@@ -2905,6 +2905,74 @@ class SelfHost(unittest.TestCase):
         self.assertEqual(len(set(found.values())), 1, {way: hashlib.sha256(out).hexdigest()[:16] for way, out in found.items()})
         return found["C"]
 
+    LEAVES = """memory { xs = 40 int, on gpu
+ ws = 1600 float
+ found = 6 int
+ rows = 40 int, on gpu
+ sums = 40 float
+ out = room for 2000 byte }
+def start() {
+    each xs as x at i { x = i * i }
+    each ws as w at i { w = as_float(rest(i * 7, 13)) * 0.1 }
+    count i below 1000 {
+        when xs.i == 9 { leave }
+        found.0 = found.0 + 1
+    }
+    count i from 1 to 5 {
+        count j below 5 {
+            when j == i { leave }
+            found.1 = found.1 + 1
+        }
+        when i == 4 { leave }
+    }
+    repeat until found.2 > 100 {
+        found.2 = found.2 + 1
+        choose {
+            when found.2 == 7 { leave }
+            otherwise { found.3 = found.3 + 1 }
+        }
+    }
+    in order xs as x at k where x > 0 {
+        when x > 10 { leave }
+        found.4 = found.4 + x
+    }
+    count i below 9 {
+        find xs as x where x == i * i and i > 2 { leave }
+        found.5 = found.5 + 1
+    }
+    each rows as r at i {
+        n = 0
+        count j below 50 {
+            when j * j > i * 10 { leave }
+            n = n + j
+        }
+        r = n
+    }
+    each sums as s at i {
+        t = 0.0
+        count j below 40 {
+            when j > i { leave }
+            t = t + ws.(j * 40 + i)
+        }
+        s = t
+    }
+    in order found as f { add "${f} " to out }
+    in order rows as r { add "${r} " to out }
+    in order sums as s { add "${as_int(s * 1000)} " to out }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+    def test_leave(self):
+        """leave goes out of the count, repeat or in order it stands in: the same everywhere, also on a card, and in rows that C takes eight at a time"""
+        def until(i):
+            return sum(j for j in range(50) if j * j <= i * 10)
+        out = self.everywhere(self.LEAVES, ("Python", "vm.c", "C", "all cores", "wasm", "run.plexi", "Metal", "Vulkan"))
+        numbers = [int(n) for n in out.split()]
+        self.assertEqual(numbers[:46], [3, 10, 7, 6, 14, 3] + [until(i) for i in range(40)])
+        for i in range(40):
+            self.assertAlmostEqual(numbers[46 + i], 1000 * sum(0.1 * ((j * 40 + i) * 7 % 13) for j in range(i + 1)), delta=2)
+
     def test_lanes(self):
         """Eight rows of an each at once in C: the same bits as everywhere else, and when a place is outside in the middle of eight, the same words as the slow machine"""
         out = self.everywhere(LANES.replace("FAR", "0"))

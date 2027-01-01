@@ -1,0 +1,19 @@
+// Bayes: what you thought first, and what you saw, give what you think now. Five times, from a coin to a line.
+//
+//     ./plexi run examples/bayes
+//
+// coin.plexi       a coin, updated after each throw, with a table of what we think over time (belief.svg). And a test: what does a yes mean?
+// guessers.plexi   naive Bayes with words (made-up messages) and with bells (made-up fruit), each with its confusion matrix (words.svg, fruit.svg)
+// line_fit.plexi   a line through points, and how sure we are of it: a walk (Metropolis) and a roll (Hamiltonian Monte Carlo), next to the exact answer (line.svg)
+//
+// All data is made up, with luck from a seed, so the numbers are the same every time.
+
+use page
+
+def start() {
+    coin.show()
+    guessers.show_words()
+    guessers.show_fruit()
+    line_fit.show()
+    page.show()
+}

@@ -226,6 +226,7 @@
         raylib_words_around(what, middle, size, color) { write(what, middle.x, middle.y, size, color, "center", "middle"); },
         raylib_number(what, corner, size, color) { write(String(what), corner.x, corner.y, size, color, "left", "top"); },
         raylib_mouse: () => mouse,
+        raylib_local_seconds: () => { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000; },
         raylib_zoom: () => zoom,
         raylib_is_clicked: () => clicked,
         raylib_is_held: () => held,

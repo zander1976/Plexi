@@ -1,0 +1,218 @@
+// The programme. The show counts to midnight on the clock of this place: calm at first, more and bigger as it comes closer,
+// ten Roman candle stars for the last ten seconds, and at 00:00:00 the year and our dog burst. Then a finale of a minute.
+//
+// A shell for midnight is fired earlier, by as long as it flies: its fuse time. That is worked out for each one.
+
+use raylib
+
+layout cue {
+    float at                            // when it bursts, in seconds after midnight
+    int   design
+    float inch
+    float x
+    int   colour
+    int   second
+    int   faces                         // 1: fired facing the crowd on purpose
+    int   many                          // so many identical shells at once, side by side
+}
+
+table special of cue {
+    dogs_early   = -45, stars.dog, 6, 360, stars.silver, stars.red, 0, 4
+    hearts_early = -32, stars.heart, 6, 240, stars.red, stars.red, 0, 3
+    smiles_early = -22, stars.smiley, 6, 480, stars.yellow, stars.yellow, 0, 3
+    year_now     = 0, stars.year, 6, 360, stars.yellow, stars.yellow, 1, 1
+    dog_left     = 0, stars.dog, 6, 130, stars.silver, stars.red, 1, 1
+    dog_right    = 0, stars.dog, 6, 590, stars.silver, stars.red, 1, 1
+    red_left     = 0, stars.peony, 6, 40, stars.red, stars.red, 0, 1
+    green_right  = 0, stars.chrysanthemum, 6, 680, stars.green, stars.blue, 0, 1
+    willow_top   = 9, stars.willow, 7, 360, stars.gold, stars.gold, 0, 1
+    palms        = 20, stars.palm, 8, 360, stars.gold, stars.gold, 0, 3
+    rings        = 30, stars.ring, 6, 360, stars.blue, stars.blue, 0, 5
+    crossettes   = 40, stars.crossette, 6, 360, stars.silver, stars.silver, 0, 4
+    year_again   = 63, stars.year, 6, 360, stars.silver, stars.silver, 1, 1
+    dogs_after   = 66, stars.dog, 6, 360, stars.silver, stars.red, 0, 4
+    dog_after    = 73, stars.dog, 6, 360, stars.silver, stars.red, 1, 1
+    hearts_after = 69, stars.heart, 6, 360, stars.red, stars.purple, 0, 3
+    willow_last  = 77, stars.willow, 7, 360, stars.gold, stars.gold, 0, 3
+}
+
+table calm of int { 0, 1, 2, 3, 6, 1, 7, 8, 4, 5, 0, 8, 2, 1, 3 }      // designs, one after the other
+
+memory {
+    now     = float                     // seconds after midnight. Before it, below 0
+    real    = float
+    shift   = float                     // for T: pretend that midnight is close
+    last    = float
+    is_on   = bool
+    wanted  = room for 64 int           // designs asked for with a key
+    picks   = int
+    fired   = int
+    caption = room for 200 byte
+    said    = room for 40 byte
+    help_until = float                  // the help goes away 10 s after the last key
+    hidden  = bool
+}
+
+def hear(float local) {
+    real = local
+    when local > 43200 { real = local - 86400 }
+    now = real - shift
+    when not is_on {
+        last = now
+        help_until = now + 10
+        is_on = true
+    }
+}
+
+def pretend(float seconds) {
+    shift = 0
+    when seconds > 0 { shift = real + seconds }
+    now = real - shift
+    last = now
+    help_until = now + 10
+}
+
+def toggle_help() {
+    hidden = not hidden
+    help_until = now + 10
+}
+
+def pick(int design) {
+    when count(wanted) < 64 { add design to wanted }
+    help_until = now + 10
+}
+
+def colour_of(int seed) -> int {
+    c = as_int(luck(seed, 31) * 9)
+    when c == stars.gold { c = stars.red }
+    return c
+}
+
+def fire(int design, float inch, float x, int colour, int second, int seed, int faces, float lean) {
+    choose {
+        when design == stars.candle {
+            count k below 5 { tell stars burst(vec3(x, 0.5, 0), vec3(lean * 40, 38 + as_float(k), 0), 1, stars.candle, colour, colour, seed + k, 0) }
+        }
+        otherwise {
+            tell shells launch(x, lean, inch, design, colour, second, seed, faces)
+            fired = fired + 1
+            clear caption
+            add "${inch} inch, lift ${shells.lift_of(inch) * 1000} g, ${shells.muzzle(inch)} m/s out of the tube, fuse ${shells.to_the_top(inch), 1} s, top ${shells.top_of(inch)} m" to caption
+        }
+    }
+}
+
+def set_of(cue c, int seed) {
+    count k below c.many {
+        spread = (as_float(k) - as_float(c.many - 1) / 2) * 600 / as_float(c.many)
+        when c.many == 1 { spread = 0 }
+        fire(c.design, c.inch, c.x + spread, c.colour, c.second, seed + k * 101, c.faces, spread * -0.0004)
+    }
+}
+
+// Was a moment passed in this step?
+def passed(float moment) -> bool { return moment > last and moment <= now }
+
+// The finale: cue j, timed by when it bursts
+def finale_cue(int j) -> cue {
+    seed = 7000 + j * 13
+    out = cue(1 + 0.22 * as_float(j), calm.(rest(j * 7, count(calm))), 4 + as_float(rest(j, 3)), 60 + luck(seed, 1) * 600, colour_of(seed), colour_of(seed + 1), 0, 1)
+    when j >= 240 { out = cue(52 + 0.03 * as_float(j - 240), calm.(rest(j, count(calm))), 3 + as_float(rest(j * 5, 6)), 20 + luck(seed, 1) * 680, colour_of(seed), colour_of(seed + 1), 0, 1) }
+    when out.at < 9 and out.x > 190 and out.x < 530 {       // the first seconds of the year keep the middle free for "2027"
+        when out.x < 360 { out.x = out.x - 160 }
+        when out.x >= 360 { out.x = out.x + 160 }
+    }
+    return out
+}
+
+def update() {
+    when now < last or now - last > 2 { last = now }
+    // what the keys asked for
+    in order wanted as d at k {
+        seed = 90000 + picks * 17
+        design = d
+        when design < 0 { design = calm.(as_int(luck(seed, 2) * as_float(count(calm)))) }
+        choose {
+            when design == stars.finale {
+                count j below 24 { fire(calm.(rest(j + picks, count(calm))), 4 + as_float(rest(j, 4)), 60 + luck(seed + j, 3) * 600, colour_of(seed + j), colour_of(seed + j + 5), seed + j * 31, 0, (luck(seed + j, 4) - 0.5) * 0.2) }
+            }
+            when design == stars.heart or design == stars.smiley or design == stars.dog {
+                set_of(cue(0, design, 8, 360, stars.silver, stars.red, 0, 3), seed)
+                when design != stars.dog { set_of(cue(0, design, 8, 360, colour_of(seed), colour_of(seed), 0, 3), seed) }
+            }
+            when design == stars.year { set_of(cue(0, design, 6, 360, stars.yellow, stars.yellow, 1, 1), seed) }
+            otherwise { fire(design, 4 + luck(seed, 5) * 4, 100 + luck(seed, 6) * 520, colour_of(seed), colour_of(seed + 3), seed, 0, (luck(seed, 7) - 0.5) * 0.06) }
+        }
+        picks = picks + 1
+    }
+    clear wanted
+    // before midnight: calm, then more and bigger
+    when now < -12 or now > 80 {
+        period = 4.5
+        when now > -75 and now < 0 { period = 2.0 }
+        j = as_int(now / period + 100000)
+        when as_int(last / period + 100000) != j {
+            seed = j * 7 + 11
+            big = 3 + as_float(rest(j, 4))
+            when now > -75 and now < 0 { big = big + 1.5 }
+            fire(calm.(rest(j, count(calm))), big, 90 + luck(seed, 1) * 540, colour_of(seed), colour_of(seed + 1), seed, 0, (luck(seed, 2) - 0.5) * 0.05)
+            when rest(j, 29) == 14 {                   // now and then a set of drawings, of which one or two face us
+                shape = stars.heart
+                when rest(j / 29, 3) == 1 { shape = stars.smiley }
+                when rest(j / 29, 3) == 2 { shape = stars.dog }
+                set_of(cue(0, shape, 6, 360, colour_of(seed + 4), stars.red, 0, 3), seed + 500)
+            }
+            when rest(j, 6) == 3 { fire(stars.candle, 1, 80 + luck(seed, 3) * 100, colour_of(seed + 2), 0, seed, 0, 0.1) }
+            when rest(j, 6) == 0 { fire(stars.candle, 1, 540 + luck(seed, 3) * 100, colour_of(seed + 2), 0, seed, 0, -0.1) }
+        }
+    }
+    // the last ten seconds: a Roman candle star for each
+    count k from 1 to 10 {
+        when passed(0 - as_float(k)) { fire(stars.candle, 1, 360 + (as_float(k) - 5.5) * 50, stars.white, 0, k, 0, 0) }
+    }
+    // shells that are timed to burst at a moment: fired as long before it as they fly
+    in order special as c at k {
+        when passed(c.at - shells.to_the_top(c.inch)) { set_of(c, 3000 + k * 57) }
+    }
+    count j below 500 {
+        c = finale_cue(j)
+        when passed(c.at - shells.to_the_top(c.inch)) { set_of(c, 7000 + j * 13) }
+    }
+    last = now
+}
+
+def clock_words() -> int { return 0 }
+
+def words() {
+    white = vec3(1, 1, 1)
+    soft = vec3(0.55, 0.6, 0.75)
+    left = 0 - now
+    choose {
+        when now < -10 {
+            m = as_int(left) / 60
+            s = as_int(left) - m * 60
+            size = 30.0
+            when now > -60 { size = 64 }
+            clear said
+            h = m / 60
+            m = m - h * 60
+            when h > 0 and m < 10 { add "${h}:0" to said }
+            when h > 0 and m >= 10 { add "${h}:" to said }
+            when s < 10 { add "${m}:0${s}" to said }
+            when s >= 10 { add "${m}:${s}" to said }
+            raylib.words(part(said, 0, count(said)), vec3(640 - size * 1.3, 16 + size, 0), size, white)
+        }
+        when now < 0 {
+            clear said
+            add "${as_int(left) + 1}" to said
+            raylib.words_around(part(said, 0, count(said)), vec3(640, 200, 0), 220, white)
+        }
+        when now < 3 { }
+        when now < 12 { raylib.words_around("Happy New Year!", vec3(640, 600, 0), 56, vec3(1, 0.85, 0.5)) }
+        otherwise { }
+    }
+    when not hidden and now <= help_until {
+        when count(caption) > 0 { raylib.words(part(caption, 0, count(caption)), vec3(16, 700, 0), 16, soft) }
+        raylib.words("space a shell, 1-9 0 D S C F N designs, T midnight in 90 s, Y the real clock, H this help", vec3(16, 24, 0), 14, vec3(0.35, 0.38, 0.5))
+    }
+}

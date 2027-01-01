@@ -1,0 +1,164 @@
+// 3. Naive Bayes with words. messages.csv has 72 short made-up messages about the weather, the kitchen and sport. It learns from 54 of them, and
+//    guesses the other 18. Every word counts by itself: how often is it in messages of each kind? The words go in 256 slots by their hash,
+//    so there is no list of words. words.svg is the confusion matrix, and four new messages say how sure it is.
+// 4. Naive Bayes with bells. 300 made-up fruits, apples, pears and lemons, each with a weight, a width and how sweet it is. It learns from 225
+//    and guesses 75. fruit.svg is the confusion matrix.
+
+use bayes
+use chance
+use table
+use judge
+use page
+use chart
+
+constant seed = 2028
+constant slots = 1024
+constant messages = 72
+constant fruits = 300
+
+table fruit_curves of normal {          // weight in g, width in cm, how sweet of 10
+    apple_weight  = 180, 25
+    apple_width   = 7.5, 0.6
+    apple_sweet   = 6.5, 1.2
+    pear_weight   = 200, 30
+    pear_width    = 6.5, 0.7
+    pear_sweet    = 6.8, 1.0
+    lemon_weight  = 120, 20
+    lemon_width   = 5.8, 0.5
+    lemon_sweet   = 2.0, 0.8
+}
+
+memory {
+    text_column   = int
+    train_rows    = room for 72 int
+    test_rows     = room for 72 int
+    train_counted = room for 72 * slots float
+    test_counted  = room for 72 * slots float
+    new_counted   = room for 8 * slots float
+    train_truth   = room for 72 int
+    test_truth    = room for 72 int
+    guessed       = room for 300 int
+    fruit_xs      = room for 900 float
+    train_xs      = room for 900 float
+    test_xs       = room for 900 float
+    fruit_train   = room for 300 int
+    fruit_test    = room for 300 int
+}
+
+def words_of(int row, int slot) -> float {
+    one = table.cell_at(row, text_column)
+    return bayes.words_in(table.letters, one.from, one.long, slots, slot)
+}
+
+def show_table(text a, text b, text c) {
+    page.words("   was, guessed")
+    page.ends_at(a, 30)
+    page.ends_at(b, 40)
+    page.ends_at(c, 50)
+    page.next()
+    count was below 3 {
+        choose {
+            when was == 0 { page.ends_at(a, 18) }
+            when was == 1 { page.ends_at(b, 18) }
+            otherwise { page.ends_at(c, 18) }
+        }
+        count g below 3 { page.whole(judge.cell(was, g), 30 + 10 * g) }
+        page.next()
+    }
+    page.words("   right")
+    page.number(judge.right(), 3, 30)
+    page.words("   f1 of all")
+    page.number(judge.f1_of_all(), 3, 50)
+    page.next()
+}
+
+def show_words() {
+    table.open("messages.csv")
+    text_column = table.column("text")
+    table.find_kinds(table.column("kind"))
+    count r from 1 to messages {
+        choose {
+            when rest(r, 4) == 0 {
+                add r to test_rows
+                add table.kind.r to test_truth
+            }
+            otherwise {
+                add r to train_rows
+                add table.kind.r to train_truth
+            }
+        }
+    }
+    count i below count(train_rows) * slots { add 0 to train_counted }
+    count i below count(test_rows) * slots { add 0 to test_counted }
+    each train_counted as c at i { c = words_of(train_rows.(i / slots), rest(i, slots)) }
+    each test_counted as c at i { c = words_of(test_rows.(i / slots), rest(i, slots)) }
+    bayes.learn_words(train_counted, slots, train_truth, 3, 1)
+    clear guessed
+    count i below count(test_rows) { add 0 to guessed }
+    each guessed as g at i { g = bayes.guess_words(test_counted, slots, i) }
+    judge.confusion(test_truth, guessed, 3)
+    page.next()
+    page.words("3. Naive Bayes with words: 54 messages to learn from, 18 to guess")
+    page.next()
+    show_table("weather", "kitchen", "sport")
+    chart.begin("Messages: what was guessed", "guessed: weather, kitchen, sport", "was")
+    chart.squares(judge.table, 3)
+    chart.keep("words.svg")
+
+    table.open("new.csv")
+    text_column = table.column("text")
+    count i below table.rows() * slots { add 0 to new_counted }
+    each new_counted as c at i { c = words_of(i / slots + 1, rest(i, slots)) }
+    page.words("   new messages")
+    page.ends_at("weather", 66)
+    page.ends_at("kitchen", 76)
+    page.ends_at("sport", 86)
+    page.next()
+    count r below table.rows() {
+        one = table.cell_at(r + 1, text_column)
+        page.words("   ")
+        page.piece(table.letters, one.from, one.long)
+        count k below 3 { page.number(bayes.words_chance(new_counted, slots, r, k), 3, 66 + 10 * k) }
+        page.next()
+    }
+}
+
+def made_up(int row, int j) -> float {
+    kind = rest(row, 3)
+    curve = fruit_curves.(kind * 3 + j)
+    return curve.sample(chance.stream(seed, row), j)
+}
+
+def show_fruit() {
+    count i below fruits * 3 { add 0 to fruit_xs }
+    each fruit_xs as x at i { x = made_up(i / 3, rest(i, 3)) }
+    count r below fruits {
+        choose {
+            when rest(r, 4) == 0 {
+                add rest(r, 3) to fruit_test
+                count j below 3 { add fruit_xs.(r * 3 + j) to test_xs }
+            }
+            otherwise {
+                add rest(r, 3) to fruit_train
+                count j below 3 { add fruit_xs.(r * 3 + j) to train_xs }
+            }
+        }
+    }
+    bayes.learn_gaussian(train_xs, 3, fruit_train, 3)
+    clear guessed
+    count i below count(fruit_test) { add 0 to guessed }
+    each guessed as g at i { g = bayes.guess_gaussian(test_xs, 3, i) }
+    judge.confusion(fruit_test, guessed, 3)
+    page.next()
+    page.words("4. Naive Bayes with bells: 225 fruits to learn from, 75 to guess")
+    page.next()
+    show_table("apple", "pear", "lemon")
+    page.words("   what it learned, apples: weight")
+    page.number(bayes.means.0, 1, 44)
+    page.words("  give or take")
+    page.number(root(bayes.variances.0), 1, 64)
+    page.next()
+    chart.begin("Fruit: what was guessed", "guessed: apple, pear, lemon", "was")
+    chart.squares(judge.table, 3)
+    chart.keep("fruit.svg")
+}

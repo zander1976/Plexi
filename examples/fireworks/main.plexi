@@ -1,0 +1,78 @@
+// Fireworks for New Year's Eve. It counts down to midnight on the clock of this place, and at 00:00:00 the big ones burst.
+//
+//     space        a shell of any design            1 to 9, 0    peony, chrysanthemum, ring, willow, palm, crossette,
+//     T            pretend midnight is 90 s away                 strobe, glitter, peanut, heart.  D a dog, S a smiley,
+//     Y            back to the real clock                        C a Roman candle, F a finale, N "2027"
+//
+// The physics of each part, in plain words:
+//
+// - The shot. A shell lies on a lift charge of black powder at the bottom of a mortar tube. The powder burns and the gas pushes the
+//   shell out: about 1.3 parts in 100 of the energy of the powder becomes speed, so the muzzle speed is v = root(2 * 0.013 * E * lift / mass).
+//   Then only two things act on it: gravity, and air that pushes against it, 1/2 * air * Cd * area * v^2, backwards. A big shell is heavy
+//   for its size, so air slows it less and it goes higher: about 35 m for each inch. The wind blows more the higher it is (to the power 1/8, over water).
+// - The fuse. It is lit by the lift and cut to burn just as long as the shell needs to reach the top. With air that is
+//   t = root(m / (g k)) * atan(v * root(k / (m g))), with k = 1/2 * air * Cd * area; without air it is v / g. Each fuse burns a little differently.
+// - The burst. A charge in the middle throws the stars out, all at about the same speed. The design is how the stars were laid in the shell:
+//   a sphere of them makes a sphere (peony, and chrysanthemum with trails of charcoal sparks), a circle makes a ring, a drawing on a flat card
+//   makes that drawing. All go out at the same speed from the middle, so the drawing grows and keeps its shape. It only looks right if the card
+//   faces you: shells tumble on the way up, so several of the same are fired at once, and one or two face the crowd.
+// - A star. A pellet of fuel and a metal salt that burns from the outside in, a few millimetres a second. Its light is as much as burns, so
+//   as the burning skin: it fades as it gets smaller. The air slows it by 3 * air * Cd / (8 * density * radius) * v^2 for each kilo:
+//   the smaller it gets, the more the air holds it, so they all end up drooping slowly. Light, fluffy charcoal stars (willow) droop most.
+// - Colours are the metal: strontium red, barium green, copper blue (weak), sodium yellow, calcium orange, strontium and copper purple,
+//   magnesium and titanium white, charcoal and iron gold. A star can have two layers, and change colour when the outer one has burnt.
+// - Strobe stars flash on and off as the layers burn. Glitter throws out drops that flash at random. A crossette star has a charge
+//   inside that splits it in four. A peanut is two shells in one casing that burst one after the other. A palm is a few big comets.
+// - Smoke. What burns leaves smoke. The wind carries it away, it spreads and thins, and the fire behind it lights it.
+// - Sound. Light comes at once, sound at 343 m/s: from 600 m away you hear the bang 1.8 s after you see it.
+//
+//   show      the programme: when which shell goes, and the count down to midnight
+//   shells    the shot and the fuse
+//   stars     every star, and the designs
+//   sky       the picture: light, trails, smoke and the lake
+//   sounds    the bangs, late
+
+use raylib
+use maths
+
+constant step = 0.0166667
+
+memory {
+    over  = bool
+    score = int
+    most_burning = int
+}
+
+def listen() {
+    over = raylib.wants_to_stop()
+    show.hear(raylib.local_seconds())
+    when raylib.is_pressed("space") { show.pick(-1) }
+    when raylib.is_pressed("1") { show.pick(stars.peony) }
+    when raylib.is_pressed("2") { show.pick(stars.chrysanthemum) }
+    when raylib.is_pressed("3") { show.pick(stars.ring) }
+    when raylib.is_pressed("4") { show.pick(stars.willow) }
+    when raylib.is_pressed("5") { show.pick(stars.palm) }
+    when raylib.is_pressed("6") { show.pick(stars.crossette) }
+    when raylib.is_pressed("7") { show.pick(stars.strobe) }
+    when raylib.is_pressed("8") { show.pick(stars.glitter) }
+    when raylib.is_pressed("9") { show.pick(stars.peanut) }
+    when raylib.is_pressed("0") { show.pick(stars.heart) }
+    when raylib.is_pressed("d") { show.pick(stars.dog) }
+    when raylib.is_pressed("s") { show.pick(stars.smiley) }
+    when raylib.is_pressed("n") { show.pick(stars.year) }
+    when raylib.is_pressed("c") { show.pick(stars.candle) }
+    when raylib.is_pressed("f") { show.pick(stars.finale) }
+    when raylib.is_pressed("t") { show.pretend(90) }
+    when raylib.is_pressed("y") { show.pretend(0) }
+    when raylib.is_pressed("h") { show.toggle_help() }
+}
+
+def draw() {
+    stars.light_up()
+    score = stars.made
+    most_burning = stars.lit.0
+    sky.draw()
+    show.words()
+    raylib.show()
+    sounds.play_due(show.now)
+}

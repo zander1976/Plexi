@@ -1,0 +1,147 @@
+// 5. A straight line through 30 made-up points, y = 1.5 + 0.8 x, each give or take 0.5. We know none of the three numbers: where the line
+//    starts, its slope, and how far the points are off it. So we ask for all three at once, and how sure we are of each.
+//    Only the log of how likely the points are, for each guess, is written down: log_height. Then two ways to go over it:
+//      a walk (Metropolis): a small step by luck, and it goes only sometimes when that is lower
+//      a roll (Hamiltonian Monte Carlo): a push by luck, and it rolls along the slope of log_height, which the compiler writes: log_height'x
+//    For a line the answer is known (a t around the least squares line), so both can be checked. line.svg: the points, the line,
+//    and where it is 95 times in 100.
+
+use bayes
+use chance
+use stats
+use numbers
+use page
+use chart
+
+constant seed = 2029
+constant points = 30
+constant walked = 40000
+constant rolled = 4000
+constant places_across = 21
+constant at_start = 0                   // the three numbers that are not known, in the many that the walk and the roll change
+constant at_slope = 1
+constant at_noise = 2                   // the log of how far the points are off
+
+table begin_at of float { 0, 0, 0 }
+
+memory {
+    xs     = room for 30 float
+    ys     = room for 30 float
+    lines  = room for 40000 float
+    across = room for 21 float
+    middle = room for 21 float
+    lows   = room for 21 float
+    highs  = room for 21 float
+}
+
+// How likely the points are, if the line and the noise are x: each point is a bell around the line. Every x is as likely at first, so this is also
+// how likely x is, after the points, up to a factor. The log of a bell is -(d / noise)^2 / 2 - log(noise), and the logs of all points add up
+def log_height(many float x) -> float {
+    off = 0.0
+    count i below points {
+        d = ys.i - x.at_start - x.at_slope * xs.i
+        off = off + d * d
+    }
+    return 0 - as_float(points) * x.at_noise - off * numbers.grown(-2 * x.at_noise) / 2
+}
+
+def show_row(text name, float exact, float walk, float roll) {
+    page.words(name)
+    page.number(exact, 3, 34)
+    page.number(walk, 3, 46)
+    page.number(roll, 3, 58)
+    page.next()
+}
+
+def show() {
+    count i below points {
+        x = 10 * as_float(i) / as_float(points - 1)
+        add x to xs
+        add 1.5 + 0.8 * x + normal(0, 0.5).sample(chance.stream(seed, 0), i) to ys
+    }
+    // What the book says: least squares, and a t with n - 2 left
+    slope = stats.slope(xs, ys)
+    start = stats.start_of_line(xs, ys)
+    off = 0.0
+    count i below points { off = off + (ys.i - start - slope * xs.i) * (ys.i - start - slope * xs.i) }
+    left = as_float(points - 2)
+    s2 = off / left
+    x_mean = stats.mean(xs)
+    sxx = stats.variance(xs) * as_float(points - 1)
+    widen = left / (left - 2)
+    slope_spread = root(s2 / sxx * widen)
+    start_spread = root(s2 * (1 / as_float(points) + x_mean * x_mean / sxx) * widen)
+    noise = root(s2 * left / 2) * numbers.grown(numbers.log_of_product((left - 1) / 2) - numbers.log_of_product(left / 2))
+
+    bayes.walk(log_height, begin_at, 0.05, walked, 4000, seed)
+    bayes.pick(at_start)
+    walk_start = bayes.column_mean()
+    walk_start_spread = bayes.column_spread()
+    walk_alone = bayes.column_independent()
+    bayes.pick(at_slope)
+    walk_slope = bayes.column_mean()
+    walk_slope_spread = bayes.column_spread()
+    walk_alone = numbers.least(walk_alone, bayes.column_independent())
+    bayes.pick(at_noise)
+    walk_noise = 0.0
+    in order bayes.column as c { walk_noise = walk_noise + numbers.grown(c) }
+    walk_noise = walk_noise / as_float(count(bayes.column))
+    walk_taken = as_float(bayes.taken) / as_float(walked)
+
+    bayes.roll(log_height, begin_at, 0.05, 20, rolled, 1000, seed)
+    bayes.pick(at_start)
+    roll_start = bayes.column_mean()
+    roll_start_spread = bayes.column_spread()
+    roll_alone = bayes.column_independent()
+    bayes.pick(at_slope)
+    roll_slope = bayes.column_mean()
+    roll_slope_spread = bayes.column_spread()
+    roll_alone = numbers.least(roll_alone, bayes.column_independent())
+    bayes.pick(at_noise)
+    roll_noise = 0.0
+    in order bayes.column as c { roll_noise = roll_noise + numbers.grown(c) }
+    roll_noise = roll_noise / as_float(count(bayes.column))
+    roll_taken = as_float(bayes.taken) / as_float(rolled)
+
+    page.next()
+    page.words("5. A line through 30 points, y = 1.5 + 0.8 x, give or take 0.5")
+    page.next()
+    page.ends_at("exact", 34)
+    page.ends_at("walk", 46)
+    page.ends_at("roll", 58)
+    page.next()
+    show_row("   start", start, walk_start, roll_start)
+    show_row("     give or take", start_spread, walk_start_spread, roll_start_spread)
+    show_row("   slope", slope, walk_slope, roll_slope)
+    show_row("     give or take", slope_spread, walk_slope_spread, roll_slope_spread)
+    show_row("   how far off, on average", noise, walk_noise, roll_noise)
+    page.words("   steps")
+    page.whole(walked, 46)
+    page.whole(rolled, 58)
+    page.next()
+    page.words("   taken, of 1")
+    page.number(walk_taken, 3, 46)
+    page.number(roll_taken, 3, 58)
+    page.next()
+    page.words("   worth as much as places alone")
+    page.whole(as_int(walk_alone), 46)
+    page.whole(as_int(roll_alone), 58)
+    page.next()
+
+    // Where the line is, 95 times in 100: for each x, the line of every place the roll was
+    count p below places_across {
+        x = 10 * as_float(p) / as_float(places_across - 1)
+        clear lines
+        count k below rolled { add bayes.walked.(k * 3 + at_start) + bayes.walked.(k * 3 + at_slope) * x to lines }
+        add x to across
+        add stats.mean(lines) to middle
+        add stats.at_part(lines, 0.025) to lows
+        add stats.at_part(lines, 0.975) to highs
+    }
+    chart.begin("A line, and how sure", "x", "y")
+    chart.dots("points", xs, ys)
+    chart.line("the line, on average", across, middle)
+    chart.line("95 in 100 from here", across, lows)
+    chart.line("up to here", across, highs)
+    chart.keep("line.svg")
+}

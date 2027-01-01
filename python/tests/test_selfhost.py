@@ -3254,7 +3254,7 @@ def each_number() {
         What they say and the files they write are the same as with the Python compiler. Times are left out"""
         import play
         from compiler import read_files
-        plain, games = ("lab", "odds", "filters", "raft", "survey"), ("cellar", "crates")
+        plain, games = ("lab", "odds", "bayes", "filters", "raft", "survey"), ("cellar", "crates")
         if not shutil.which("sdl2-config"):
             games = ("cellar",)
         without_times = lambda text: re.sub(r"\s*[\d.]+ ms\b", "", text)

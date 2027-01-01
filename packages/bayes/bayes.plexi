@@ -1,0 +1,829 @@
+// Bayes: what you thought first, and what you saw, give what you think now.
+//
+//     what you think now  =  what you thought first  x  how likely what you saw is, if that were so       (and then made to add up to 1)
+//
+// Each curve of chance is a value, a layout of its own, so a beta is never taken for a bell. Each says the same words with a dot:
+//
+//     b = beta(1, 1)                  a share that could be anything. Then b.mean(), b.variance(), b.spread(), b.most(), b.height(0.3), b.log_height(0.3),
+//                                     b.below(0.3), b.at(0.975), b.between(0.95) and b.sample(who, k): luck by this curve, the same for the same who and k
+//     normal(170, 10)                 a bell: about 170, give or take 10
+//     beta(yes, no)                   a share: as if yes yes and no no were seen
+//     gamma(shape, rate)              a rate, how often something happens: as if shape times were seen in rate spans
+//     bernoulli(0.3)                  one throw: 1 with chance 0.3, else 0. d.height(1), and sample gives 0 or 1
+//     binomial(10, 0.3)               how many of 10 throws are 1
+//     poisson(4.5)                    how many times something happens that happens 4.5 times on average
+//
+//     bayes.categorical_height(weights, k)        a group of weights, one for each kind: the chance of kind k. categorical_sample(weights, who, time)
+//     bayes.dirichlet_mean(counts, k)             shares of many kinds that are not sure: the beta of many. dirichlet_sample(counts, who, time, k)
+//
+// What you saw, in one call. The curve after is of the same kind as before (others say: a conjugate prior):
+//
+//     now = beta(1, 1).after(7, 3)                        7 yes, 3 no. Or .after_throws(seen), with a group of 0 and 1
+//     now = normal(170, 10).after_measures(measured, 2)   each measure give or take 2. Or .after(one_measure, 2)
+//     now = gamma(1, 1).after_counts(counts)              how many happened, in each span. Or .after(12, 3.0): 12 times in 3 spans
+//     bayes.dirichlet_after(into counts, seen)            for many kinds: seen are kinds, 0 1 2 ...
+//     bayes.given(0.01, 0.95, 0.05)                       Bayes' rule: 1 in 100 are ill, the test finds 95 of 100, and 5 of 100 are false alarms. After yes: 0.161
+//
+// Guessers that count, and know nothing else (naive Bayes). Every number counts by itself, as if the others were not there:
+//
+//     bayes.learn_gaussian(xs, 4, truth, 3)              rows of 4 numbers, and what kind each row really is, of 3. Each number of each kind is a bell
+//     g = bayes.guess_gaussian(xs, 4, row)               the most likely kind. bayes.gaussian_chance(xs, 4, row, k): how likely kind k is
+//     bayes.learn_words(counted, 512, truth, 3, 1)       how often each word is in a text, in 512 slots: the same, for words. 1 is added to each count (Laplace)
+//     g = bayes.guess_words(counted, 512, row)           and words_chance(counted, 512, row, k)
+//     bayes.words_in(letters, from, long, 512, slot)     how many of the words of a text fall in that slot (the hashing trick: no list of words is needed)
+//
+// When there is no formula for the curve after: only its log, up to a factor, is needed.
+//
+//     bayes.grid(log_height, 0, 1, 1001)                  one number: 1001 places. grid_mean(), grid_spread(), grid_most(), grid_between(0.95)
+//     def log_height(many float x) -> float { ... }       more numbers. The many must be called x
+//     bayes.walk(log_height, start, 0.1, 20000, 2000, seed)       a walk (Metropolis): steps of about 0.1, keep 20000 after 2000 to warm up
+//     bayes.roll(log_height, start, 0.05, 20, 5000, 500, seed)    a ball that rolls over the curve (Hamiltonian Monte Carlo): 20 leaps of 0.05, with
+//                                                                 log_height'x(x, j), the slope the compiler writes. Far fewer steps are thrown away
+//     bayes.walked.(k * bayes.dims + j)                   number j at place k. bayes.taken: how many steps were taken. bayes.pick(j), then bayes.column
+//     bayes.column_mean(), column_spread(), column_between(0.95), and column_independent(): how many of them are worth as much as places that know nothing of each other
+
+use numbers
+use stats
+use chance
+
+constant most_dims   = 64
+constant most_walked = 2000000
+constant most_kinds  = 64
+constant most_cells  = 65536
+constant nowhere     = -1000000000000000000000000000000.0        // the log of 0: as low as anything gets
+constant log_of_root_of_two_pi = 0.91893853
+
+layout normal {                             // a bell: about mean, give or take spread. Others say N(mean, spread^2), a Gaussian
+    float mean
+    float spread
+}
+layout beta {                               // a share that is not sure: as if yes yes and no no were seen. Beta(a, b)
+    float yes
+    float no
+}
+layout gamma {                              // a rate that is not sure: as if shape times were seen in rate spans. Gamma(shape, rate), the mean is shape / rate
+    float shape
+    float rate
+}
+layout bernoulli {                          // one throw, 1 with chance yes
+    float yes
+}
+layout binomial {                           // n throws, each 1 with chance yes: how many are 1
+    int   n
+    float yes
+}
+layout poisson {                            // how many times something happens, if it happens mean times on average, each time by itself
+    float mean
+}
+
+memory {
+    walked   = room for most_walked float   // walk() and roll(): number j at place k is walked.(k * dims + j)
+    dims     = int                          // how many numbers each place has
+    taken    = int                          // how many steps were taken, after the warm up
+    here     = room for most_dims float
+    tried    = room for most_dims float
+    push     = room for most_dims float     // roll(): how fast the ball goes
+    slope    = room for most_dims float     // the slope of the log, there
+    scale    = room for most_dims float     // how far each number goes in a step, learned in the warm up
+    sums     = room for most_dims float
+    squares  = room for most_dims float
+    measured = int
+    step_now = float                        // the step, as learned in the warm up
+    column   = room for 1000000 float       // pick(j): number j of every place
+    places   = room for 10001 float         // grid()
+    heights  = room for 10001 float
+
+    kinds    = int                          // the guessers
+    wide     = int
+    firsts   = room for most_kinds float    // the log of how many of all are of each kind
+    means    = room for most_cells float    // learn_gaussian: kind k, number j is k * wide + j
+    variances = room for most_cells float
+    words    = room for most_cells float    // learn_words: the log of the chance of slot v in kind k, k * wide + v
+    totals   = room for most_kinds float
+}
+
+
+// A bell
+
+def mean(normal d) -> float { return d.mean }
+def variance(normal d) -> float { return d.spread * d.spread }
+def spread(normal d) -> float { return d.spread }
+def most(normal d) -> float { return d.mean }
+def log_height(normal d, float x) -> float {
+    expects d.spread > 0
+    z = (x - d.mean) / d.spread
+    return -0.5 * z * z - numbers.log(d.spread) - log_of_root_of_two_pi
+}
+def height(normal d, float x) -> float { return stats.bell_height(x, d.mean, d.spread) }
+def below(normal d, float x) -> float { return stats.bell_below(x, d.mean, d.spread) }
+def at(normal d, float p) -> float { return d.mean + d.spread * chance.bell_at(p) }
+def between(normal d, float sure) -> chance_range { return chance.bell_between(chance_bell(d.mean, d.spread), sure) }
+def sample(normal d, int who, int time) -> float { return d.mean + d.spread * numbers.bell(who, time) }
+
+// Measured, each give or take noise: who is surer counts more. 1 / spread^2 is how sure, and how sure adds up
+def after(normal d, float seen, float noise) -> normal {
+    first = chance.bell_after_one(chance_bell(d.mean, d.spread), seen, noise)
+    return normal(first.mean, first.spread)
+}
+def after_measures(normal d, many float seen, float noise) -> normal {
+    now = chance.bell_after(chance_bell(d.mean, d.spread), seen, noise)
+    return normal(now.mean, now.spread)
+}
+
+
+// A share
+
+def mean(beta d) -> float { return d.yes / (d.yes + d.no) }
+def variance(beta d) -> float {
+    all = d.yes + d.no
+    return d.yes * d.no / (all * all * (all + 1))
+}
+def spread(beta d) -> float { return root(variance(d)) }
+def most(beta d) -> float { return chance.beta_most(chance_beta(d.yes, d.no)) }
+def log_height(beta d, float x) -> float {
+    expects d.yes > 0 and d.no > 0
+    out = nowhere
+    when x > 0 and x < 1 {
+        out = (d.yes - 1) * numbers.log(x) + (d.no - 1) * numbers.log(1 - x) + numbers.log_of_product(d.yes + d.no) - numbers.log_of_product(d.yes) - numbers.log_of_product(d.no)
+    }
+    return out
+}
+def height(beta d, float x) -> float { return chance.beta_height(chance_beta(d.yes, d.no), x) }
+def below(beta d, float x) -> float {
+    out = 0.0
+    choose {
+        when x <= 0 { out = 0 }
+        when x >= 1 { out = 1 }
+        otherwise { out = chance.beta_below(chance_beta(d.yes, d.no), x) }
+    }
+    return out
+}
+def at(beta d, float p) -> float { return chance.beta_at(chance_beta(d.yes, d.no), p) }
+def between(beta d, float sure) -> chance_range { return chance.beta_between(chance_beta(d.yes, d.no), sure) }
+// Two rates by luck, and the share of the first: that is a beta
+def sample(beta d, int who, int time) -> float {
+    a = gamma_luck(d.yes, chance.stream(who, 2 * time))
+    b = gamma_luck(d.no, chance.stream(who, 2 * time + 1))
+    return a / (a + b)
+}
+
+// Each yes adds one to yes, and each no to no
+def after(beta d, int yes, int no) -> beta {
+    expects yes >= 0 and no >= 0
+    return beta(d.yes + as_float(yes), d.no + as_float(no))
+}
+def after_throws(beta d, many int seen) -> beta {
+    yes = 0
+    count i below count(seen) { when seen.i != 0 { yes = yes + 1 } }
+    return after(d, yes, count(seen) - yes)
+}
+
+
+// A rate
+
+def mean(gamma d) -> float { return d.shape / d.rate }
+def variance(gamma d) -> float { return d.shape / (d.rate * d.rate) }
+def spread(gamma d) -> float { return root(d.shape) / d.rate }
+def most(gamma d) -> float {
+    out = 0.0
+    when d.shape > 1 { out = (d.shape - 1) / d.rate }
+    return out
+}
+def log_height(gamma d, float x) -> float {
+    expects d.shape > 0 and d.rate > 0
+    out = nowhere
+    when x > 0 { out = d.shape * numbers.log(d.rate) - numbers.log_of_product(d.shape) + (d.shape - 1) * numbers.log(x) - d.rate * x }
+    return out
+}
+def height(gamma d, float x) -> float {
+    out = 0.0
+    when x > 0 { out = numbers.grown(log_height(d, x)) }
+    return out
+}
+def below(gamma d, float x) -> float {
+    out = 0.0
+    when x > 0 { out = 1 - stats.lower_part_missing(d.shape, d.rate * x) }
+    return out
+}
+// Halve until it is one float: below() only goes up
+def at(gamma d, float p) -> float {
+    expects p > 0 and p < 1
+    low = 0.0
+    high = mean(d) + 10 * spread(d) + 1
+    repeat until below(d, high) > p { high = high * 2 }
+    count k below 60 {
+        middle = (low + high) / 2
+        choose {
+            when below(d, middle) < p { low = middle }
+            otherwise { high = middle }
+        }
+    }
+    return (low + high) / 2
+}
+def between(gamma d, float sure) -> chance_range {
+    expects sure > 0 and sure < 1
+    return chance_range(at(d, (1 - sure) / 2), at(d, 1 - (1 - sure) / 2))
+}
+def sample(gamma d, int who, int time) -> float { return gamma_luck(d.shape, chance.stream(who, time)) / d.rate }
+
+// Each span adds one to rate, and what happened in it to shape
+def after(gamma d, int happened, float spans) -> gamma {
+    expects happened >= 0 and spans >= 0
+    return gamma(d.shape + as_float(happened), d.rate + spans)
+}
+def after_counts(gamma d, many int seen) -> gamma {
+    all = 0
+    count i below count(seen) { all = all + seen.i }
+    return after(d, all, as_float(count(seen)))
+}
+
+// A rate of 1 by luck, for this who. Marsaglia and Tsang (2000): a bell, cubed, and thrown away now and then. Below 1, one more and then smaller
+def gamma_luck(float shape, int who) -> float {
+    expects shape > 0
+    a = shape
+    when shape < 1 { a = shape + 1 }
+    d = a - 1.0 / 3
+    c = 1 / root(9 * d)
+    out = d
+    done = false
+    k = 0
+    repeat until done or k >= 1000 {
+        x = numbers.bell(who, k)
+        v = 1 + c * x
+        when v > 0 {
+            v = v * v * v
+            u = luck(who, 4000 + k)
+            when u > 0 and numbers.log(u) < x * x / 2 + d - d * v + d * numbers.log(v) {
+                out = d * v
+                done = true
+            }
+        }
+        k = k + 1
+    }
+    when shape < 1 { out = out * numbers.grown(numbers.log(1 - luck(who, 3999)) / shape) }
+    return out
+}
+
+
+// One throw
+
+def mean(bernoulli d) -> float { return d.yes }
+def variance(bernoulli d) -> float { return d.yes * (1 - d.yes) }
+def spread(bernoulli d) -> float { return root(variance(d)) }
+def height(bernoulli d, int k) -> float {
+    out = 0.0
+    when k == 1 { out = d.yes }
+    when k == 0 { out = 1 - d.yes }
+    return out
+}
+def log_height(bernoulli d, int k) -> float {
+    out = nowhere
+    h = height(d, k)
+    when h > 0 { out = numbers.log(h) }
+    return out
+}
+def below(bernoulli d, int k) -> float {
+    out = 0.0
+    when k >= 0 { out = 1 - d.yes }
+    when k >= 1 { out = 1 }
+    return out
+}
+def sample(bernoulli d, int who, int time) -> int {
+    out = 0
+    when luck(who, time) < d.yes { out = 1 }
+    return out
+}
+
+
+// n throws
+
+def mean(binomial d) -> float { return as_float(d.n) * d.yes }
+def variance(binomial d) -> float { return as_float(d.n) * d.yes * (1 - d.yes) }
+def spread(binomial d) -> float { return root(variance(d)) }
+def height(binomial d, int k) -> float { return stats.tries_exactly(k, d.n, d.yes) }
+def log_height(binomial d, int k) -> float {
+    out = nowhere
+    choose {
+        when k < 0 or k > d.n { out = nowhere }
+        when d.yes > 0 and d.yes < 1 {
+            out = numbers.log_of_product(as_float(d.n + 1)) - numbers.log_of_product(as_float(k + 1)) - numbers.log_of_product(as_float(d.n - k + 1)) +
+                as_float(k) * numbers.log(d.yes) + as_float(d.n - k) * numbers.log(1 - d.yes)
+        }
+        when height(d, k) > 0 { out = 0 }
+    }
+    return out
+}
+def below(binomial d, int k) -> float { return stats.tries_up_to(k, d.n, d.yes) }
+def sample(binomial d, int who, int time) -> int { return stats.tries_luck(who, time, d.n, d.yes) }
+
+
+// How many times
+
+def mean(poisson d) -> float { return d.mean }
+def variance(poisson d) -> float { return d.mean }
+def spread(poisson d) -> float { return root(d.mean) }
+def height(poisson d, int k) -> float { return stats.times_exactly(k, d.mean) }
+def log_height(poisson d, int k) -> float {
+    expects d.mean > 0
+    out = nowhere
+    when k >= 0 { out = as_float(k) * numbers.log(d.mean) - d.mean - numbers.log_of_product(as_float(k + 1)) }
+    return out
+}
+def below(poisson d, int k) -> float { return stats.times_up_to(k, d.mean) }
+// In pieces of at most 50 on average: what happens in each piece is by itself, so the pieces add up
+def sample(poisson d, int who, int time) -> int {
+    expects d.mean > 0
+    pieces = as_int(d.mean / 50) + 1
+    piece = d.mean / as_float(pieces)
+    out = 0
+    one = chance.stream(who, time)
+    count p below pieces { out = out + stats.times_luck(one, p, piece) }
+    return out
+}
+
+
+// One of many kinds, each as likely as its weight says. The weights need not add up to 1
+
+def categorical_height(many float weights, int k) -> float {
+    expects k >= 0 and k < count(weights)
+    return weights.k / sum(weights)
+}
+def categorical_log_height(many float weights, int k) -> float {
+    out = nowhere
+    h = categorical_height(weights, k)
+    when h > 0 { out = numbers.log(h) }
+    return out
+}
+def categorical_sample(many float weights, int who, int time) -> int {
+    u = luck(who, time) * sum(weights)
+    out = count(weights) - 1
+    below_here = 0.0
+    found = false
+    count k below count(weights) {
+        below_here = below_here + weights.k
+        when not found and u < below_here {
+            out = k
+            found = true
+        }
+    }
+    return out
+}
+
+
+// Shares of many kinds, not sure: as if counts.k of kind k were seen. Others say Dirichlet. With two kinds it is a beta
+
+def dirichlet_mean(many float counts, int k) -> float { return counts.k / sum(counts) }
+def dirichlet_variance(many float counts, int k) -> float {
+    all = sum(counts)
+    return counts.k * (all - counts.k) / (all * all * (all + 1))
+}
+def dirichlet_log_height(many float counts, many float shares) -> float {
+    expects count(counts) == count(shares)
+    out = numbers.log_of_product(sum(counts))
+    count k below count(counts) {
+        choose {
+            when shares.k > 0 { out = out + (counts.k - 1) * numbers.log(shares.k) - numbers.log_of_product(counts.k) }
+            otherwise { out = nowhere }
+        }
+    }
+    return numbers.most(out, nowhere)
+}
+// Share k of sample `time`: a rate by luck for each kind, and the part of them all that is k's. So every k of the same sample sees the same rates
+def dirichlet_sample(many float counts, int who, int time, int k) -> float {
+    all = 0.0
+    mine = 0.0
+    sample_who = chance.stream(who, time)
+    count j below count(counts) {
+        g = gamma_luck(counts.j, chance.stream(sample_who, j))
+        all = all + g
+        when j == k { mine = g }
+    }
+    return mine / all
+}
+// Each kind seen adds one to its count
+def dirichlet_after(many float counts, many int seen) {
+    each counts as c at k {
+        more = 0
+        count i below count(seen) { when seen.i == k { more = more + 1 } }
+        c = c + as_float(more)
+    }
+}
+
+// Bayes' rule for yes or no. first: how likely it is before. if_so: how likely what was seen is if it is so. if_not: and if it is not
+def given(float first, float if_so, float if_not) -> float {
+    expects first >= 0 and first <= 1
+    both = if_so * first + if_not * (1 - first)
+    out = 0.0
+    when both > 0 { out = if_so * first / both }
+    return out
+}
+
+
+// A grid: n places from low to high, each as likely as the curve says. log_height(place) is the log of the curve, up to a factor
+
+def grid(def log_height, float low, float high, int n) {
+    expects n > 1 and n <= 10001 and high > low
+    clear places
+    clear heights
+    count i below n {
+        add low + (high - low) * as_float(i) / as_float(n - 1) to places
+        add 0 to heights
+    }
+    each heights as h at i { h = log_height(places.i) }
+    top = nowhere
+    in order heights as h { when h > top { top = h } }
+    each heights as h { h = numbers.grown(h - top) }
+    all = sum(heights)
+    each heights as h { h = h / all }
+}
+
+def grid_mean() -> float {
+    out = 0.0
+    in order heights as h at i { out = out + h * places.i }
+    return out
+}
+def grid_spread() -> float {
+    middle = grid_mean()
+    out = 0.0
+    in order heights as h at i { out = out + h * (places.i - middle) * (places.i - middle) }
+    return root(out)
+}
+def grid_most() -> float {
+    best = 0
+    in order heights as h at i { when h > heights.best { best = i } }
+    return places.best
+}
+def grid_between(float sure) -> chance_range {
+    expects count(heights) > 1 and sure > 0 and sure < 1
+    side = (1 - sure) / 2
+    low = places.0
+    last = count(places) - 1
+    high = places.last
+    below_here = 0.0
+    found_low = false
+    found_high = false
+    in order heights as h at i {
+        below_here = below_here + h
+        when not found_low and below_here >= side {
+            low = places.i
+            found_low = true
+        }
+        when not found_high and below_here >= 1 - side {
+            high = places.i
+            found_high = true
+        }
+    }
+    return chance_range(low, high)
+}
+
+
+// A walk and a roll, for a curve of many numbers. log_height(x) is its log, up to a factor.
+//
+// Both learn in the warm up how to go, so the step that is given is only where they begin. In the first half of the warm up the step grows when a step
+// is taken and shrinks when it is not, until as many are taken as is best: 1 in 4 for a walk, 4 in 5 for a roll. In the second quarter they measure how far each
+// number goes, and from then on each number moves by its own spread: a number that is only known to 0.03 gets steps 0.03 long, one known to 10 gets steps of 10.
+// Then the step is found again for that. After the warm up nothing changes any more, so what is kept is exact. Others say: adaptation, and a diagonal mass matrix
+
+def begin_at(many float start) {
+    when count(start) < 1 or count(start) > most_dims { stop "a walk has 1 to 64 numbers" }
+    dims = count(start)
+    clear here
+    clear tried
+    clear push
+    clear slope
+    clear scale
+    clear sums
+    clear squares
+    clear walked
+    count j below dims {
+        add start.j to here
+        add start.j to tried
+        add 0 to push
+        add 0 to slope
+        add 1 to scale
+        add 0 to sums
+        add 0 to squares
+    }
+    taken = 0
+    measured = 0
+}
+
+// In the warm up: a step taken or not, and where it is now
+def learn_the_way(int k, int warm, bool went, float wanted) {
+    when k < warm {
+        choose {
+            when went { step_now = step_now * numbers.grown(0.05 * (1 - wanted)) }
+            otherwise { step_now = step_now * numbers.grown(-0.05 * wanted) }
+        }
+        when k >= warm / 4 and k < warm / 2 {
+            measured = measured + 1
+            each sums as s at j { s = s + here.j }
+            each squares as q at j { q = q + here.j * here.j }
+        }
+        when k == warm / 2 - 1 and measured > 10 {
+            each scale as c at j {
+                middle = sums.j / as_float(measured)
+                spread_now = root(numbers.most(squares.j / as_float(measured) - middle * middle, 0))
+                when spread_now > 0 { c = spread_now }
+            }
+        }
+    }
+}
+
+// From here a step by luck to there. Higher: go. Lower: go only sometimes, as often as it is lower. So each place is visited as often as the curve says
+def walk(def log_height, many float start, float step, int keep, int warm, int seed) {
+    expects keep > 0 and warm >= 0 and step > 0
+    when keep * count(start) > most_walked { stop "a walk keeps at most 2,000,000 numbers: places times numbers" }
+    begin_at(start)
+    step_now = step
+    who = chance.stream(seed, 0)
+    dice = chance.stream(seed, 1)
+    height = log_height(here)
+    count k below warm + keep {
+        each tried as t at j { t = here.j + step_now * scale.j * numbers.bell(who, k * dims + j) }
+        new_height = log_height(tried)
+        went = new_height == new_height and chance.goes(new_height - height, luck(dice, k))
+        when went {
+            each here as h at j { h = tried.j }
+            height = new_height
+            when k >= warm { taken = taken + 1 }
+        }
+        learn_the_way(k, warm, went, 0.25)
+        when k >= warm { count j below dims { add here.j to walked } }
+    }
+}
+
+// A ball on the curve turned upside down: where the curve is high, the ground is low. It gets a push by luck, rolls for a while, and where it is then is the next place.
+// How it rolls comes from the slope of the log, log_height'x(x, j), in leaps: half a push, a step, half a push (leapfrog). Rolling keeps its energy, so most rolls are taken,
+// also far away. What the leaps get wrong is what decides if it is taken, so it is still exact. Each roll is a bit shorter or longer, by luck, so it never goes round and round
+def roll(def log_height, many float start, float step, int leaps, int keep, int warm, int seed) {
+    expects keep > 0 and warm >= 0 and step > 0 and leaps > 0
+    when keep * count(start) > most_walked { stop "a roll keeps at most 2,000,000 numbers: places times numbers" }
+    begin_at(start)
+    step_now = step
+    who = chance.stream(seed, 2)
+    dice = chance.stream(seed, 3)
+    height = log_height(here)
+    count k below warm + keep {
+        this_step = step_now * (0.8 + 0.4 * luck(dice, 2 * k + 1))
+        each push as p at j { p = numbers.bell(who, k * dims + j) }
+        each tried as t at j { t = here.j }
+        energy = half_squares() - height
+        each slope as g at j { g = log_height'x(tried, j) }
+        count l below leaps {
+            each push as p at j { p = p + this_step / 2 * scale.j * slope.j }
+            each tried as t at j { t = t + this_step * scale.j * push.j }
+            each slope as g at j { g = log_height'x(tried, j) }
+            each push as p at j { p = p + this_step / 2 * scale.j * slope.j }
+        }
+        new_height = log_height(tried)
+        went = new_height == new_height and chance.goes(energy - (half_squares() - new_height), luck(dice, 2 * k))
+        when went {
+            each here as h at j { h = tried.j }
+            height = new_height
+            when k >= warm { taken = taken + 1 }
+        }
+        learn_the_way(k, warm, went, 0.8)
+        when k >= warm { count j below dims { add here.j to walked } }
+    }
+}
+
+def half_squares() -> float {
+    out = 0.0
+    count j below dims { out = out + push.j * push.j / 2 }
+    return out
+}
+
+// Number j of every place, into column
+def pick(int j) {
+    expects j >= 0 and j < dims
+    clear column
+    places_walked = count(walked) / dims
+    count k below places_walked { add walked.(k * dims + j) to column }
+}
+def column_mean() -> float { return stats.mean(column) }
+def column_spread() -> float { return stats.spread(column) }
+def column_between(float sure) -> chance_range {
+    expects count(column) > 1 and sure > 0 and sure < 1
+    return chance_range(stats.at_part(column, (1 - sure) / 2), stats.at_part(column, 1 - (1 - sure) / 2))
+}
+
+
+// Naive Bayes with bells: rows of `across` numbers in xs, and truth says the kind of each row. Each number of each kind is a bell of its own,
+// with the mean and the spread of that number in the rows of that kind. As scikit-learn's GaussianNB: the spread of all rows (divided by n), and
+// 1e-9 of the biggest spread^2 of a number is added, so that a number that is always the same does not divide by 0
+
+def learn_gaussian(many float xs, int across, many int truth, int how_many) {
+    expects across > 0 and how_many > 0 and how_many <= most_kinds and count(xs) == across * count(truth)
+    when across * how_many > most_cells { stop "naive Bayes learns at most 65,536 numbers: kinds times numbers" }
+    kinds = how_many
+    wide = across
+    clear firsts
+    clear means
+    clear variances
+    count k below kinds { add 0 to firsts }
+    count c below kinds * wide {
+        add 0 to means
+        add 0 to variances
+    }
+    each firsts as f at k { f = first_log(truth, k) }
+    each means as m at c { m = kind_mean(xs, wide, truth, c / wide, rest(c, wide)) }
+    smallest = 0.0
+    count j below wide { smallest = numbers.most(smallest, column_variance(xs, wide, j)) }
+    smallest = smallest * 0.000000001
+    each variances as v at c { v = kind_variance(xs, wide, truth, c / wide, rest(c, wide), means.c) + smallest }
+}
+
+def first_log(many int truth, int k) -> float {
+    n = 0
+    count r below count(truth) { when truth.r == k { n = n + 1 } }
+    out = nowhere
+    when n > 0 { out = numbers.log(as_float(n) / as_float(count(truth))) }
+    return out
+}
+def kind_mean(many float xs, int across, many int truth, int k, int j) -> float {
+    total = 0.0
+    n = 0
+    count r below count(truth) {
+        when truth.r == k {
+            total = total + xs.(r * across + j)
+            n = n + 1
+        }
+    }
+    out = 0.0
+    when n > 0 { out = total / as_float(n) }
+    return out
+}
+def kind_variance(many float xs, int across, many int truth, int k, int j, float middle) -> float {
+    total = 0.0
+    n = 0
+    count r below count(truth) {
+        when truth.r == k {
+            d = xs.(r * across + j) - middle
+            total = total + d * d
+            n = n + 1
+        }
+    }
+    out = 0.0
+    when n > 0 { out = total / as_float(n) }
+    return out
+}
+def column_variance(many float xs, int across, int j) -> float {
+    rows = count(xs) / across
+    total = 0.0
+    count r below rows { total = total + xs.(r * across + j) }
+    middle = total / as_float(rows)
+    out = 0.0
+    count r below rows {
+        d = xs.(r * across + j) - middle
+        out = out + d * d
+    }
+    return out / as_float(rows)
+}
+
+// The log of how likely kind k is for this row, and what was seen, up to a factor that is the same for every kind
+def gaussian_score(many float xs, int across, int row, int k) -> float {
+    expects across == wide and k >= 0 and k < kinds
+    out = firsts.k
+    count j below wide {
+        c = k * wide + j
+        d = xs.(row * across + j) - means.c
+        out = out - 0.5 * numbers.log(6.2831853 * variances.c) - d * d / (2 * variances.c)
+    }
+    return out
+}
+def guess_gaussian(many float xs, int across, int row) -> int {
+    best = 0
+    best_score = gaussian_score(xs, across, row, 0)
+    count k from 1 to kinds - 1 {
+        score = gaussian_score(xs, across, row, k)
+        when score > best_score {
+            best = k
+            best_score = score
+        }
+    }
+    return best
+}
+// How likely kind k is, after what was seen: the scores made to add up to 1. The highest is taken away first, so nothing is too small
+def gaussian_chance(many float xs, int across, int row, int k) -> float {
+    top = gaussian_score(xs, across, row, guess_gaussian(xs, across, row))
+    all = 0.0
+    count j below kinds { all = all + numbers.grown(gaussian_score(xs, across, row, j) - top) }
+    return numbers.grown(gaussian_score(xs, across, row, k) - top) / all
+}
+
+
+// Naive Bayes with words: each row of counted is how often each slot is in one text. The chance of each slot in each kind is how often it is in the
+// texts of that kind, with `smooth` added to every count, so that a word that was never seen in a kind does not make it impossible. MultinomialNB
+
+def learn_words(many float counted, int slots, many int truth, int how_many, float smooth) {
+    expects slots > 0 and how_many > 0 and how_many <= most_kinds and count(counted) == slots * count(truth) and smooth >= 0
+    when slots * how_many > most_cells { stop "naive Bayes learns at most 65,536 numbers: kinds times slots" }
+    kinds = how_many
+    wide = slots
+    clear firsts
+    clear words
+    clear totals
+    count k below kinds {
+        add 0 to firsts
+        add 0 to totals
+    }
+    count c below kinds * wide { add 0 to words }
+    each firsts as f at k { f = first_log(truth, k) }
+    each words as w at c { w = kind_sum(counted, wide, truth, c / wide, rest(c, wide)) + smooth }
+    each totals as t at k { t = kind_total(words, wide, k) }
+    each words as w at c { w = numbers.log(w / totals.(c / wide)) }
+}
+
+def kind_sum(many float counted, int slots, many int truth, int k, int v) -> float {
+    total = 0.0
+    count r below count(truth) { when truth.r == k { total = total + counted.(r * slots + v) } }
+    return total
+}
+def kind_total(many float all, int slots, int k) -> float {
+    total = 0.0
+    count v below slots { total = total + all.(k * slots + v) }
+    return total
+}
+
+def words_score(many float counted, int slots, int row, int k) -> float {
+    expects slots == wide and k >= 0 and k < kinds
+    out = firsts.k
+    count v below wide { out = out + counted.(row * slots + v) * words.(k * wide + v) }
+    return out
+}
+def guess_words(many float counted, int slots, int row) -> int {
+    best = 0
+    best_score = words_score(counted, slots, row, 0)
+    count k from 1 to kinds - 1 {
+        score = words_score(counted, slots, row, k)
+        when score > best_score {
+            best = k
+            best_score = score
+        }
+    }
+    return best
+}
+def words_chance(many float counted, int slots, int row, int k) -> float {
+    top = words_score(counted, slots, row, guess_words(counted, slots, row))
+    all = 0.0
+    count j below kinds { all = all + numbers.grown(words_score(counted, slots, row, j) - top) }
+    return numbers.grown(words_score(counted, slots, row, k) - top) / all
+}
+
+// A word is letters and digits. Big and small letters are the same word. Its slot is where its FNV-1a hash falls, of slots, a power of two
+def is_word_letter(int b) -> bool { return (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or b == 39 or b >= 128 }
+def small_letter(int b) -> int {
+    out = b
+    when b >= 65 and b <= 90 { out = b + 32 }
+    return out
+}
+def words_in(many byte letters, int from, int long, int slots, int slot) -> float {
+    expects slots > 0 and both_bits(slots, slots - 1) == 0
+    found = 0
+    hash = -2128831035
+    in_word = false
+    count i below long + 1 {
+        b = 32
+        when i < long { b = as_int(letters.(from + i)) }
+        choose {
+            when is_word_letter(b) {
+                hash = different_bits(hash, small_letter(b)) * 16777619
+                in_word = true
+            }
+            when in_word {
+                when both_bits(hash, slots - 1) == slot { found = found + 1 }
+                hash = -2128831035
+                in_word = false
+            }
+        }
+    }
+    return as_float(found)
+}
+
+// How many of the places in column are worth as much as places that know nothing of each other (others say: the effective sample size).
+// A walk remembers where it was, so this is fewer than all of them. How much each place looks like the one so many steps later, added up in pairs
+// for as long as a pair is more than 0 (Geyer, 1992). At most all of them
+def column_independent() -> float {
+    expects count(column) > 3
+    n = count(column)
+    middle = stats.mean(column)
+    spread_all = lag_sum(0, middle)
+    total = 0.0
+    m = 0
+    going = true
+    repeat until not going or 2 * m + 1 >= n or m >= 2000 {
+        pair = (lag_sum(2 * m, middle) + lag_sum(2 * m + 1, middle)) / spread_all
+        choose {
+            when pair > 0 { total = total + pair }
+            otherwise { going = false }
+        }
+        m = m + 1
+    }
+    return as_float(n) / numbers.most(2 * total - 1, 1)
+}
+def lag_sum(int lag, float middle) -> float {
+    out = 0.0
+    count k below count(column) - lag { out = out + (column.k - middle) * (column.(k + lag) - middle) }
+    return out / as_float(count(column))
+}

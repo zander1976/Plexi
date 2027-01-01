@@ -1,0 +1,134 @@
+// 1. A coin that falls heads 7 times in 10, thrown 200 times. We do not know that: at first any share is as likely, beta(1, 1). After each throw
+//    one line: belief = belief.after(heads, tails). The table says what we think after so many throws, and belief.svg shows the curve.
+//    A grid of 1001 shares, with only the log of how likely the throws are, says the same without the formula.
+// 2. A test for something that 1 in 100 have. It finds 95 of 100 who have it, and says yes to 5 of 100 who do not. What does a yes mean?
+//    Bayes' rule says it, and 100,000 made-up people say the same when they are counted: of those with a yes, how many have it.
+
+use bayes
+use chance
+use numbers
+use page
+use chart
+
+constant seed = 2027
+constant throws = 200
+constant real_share = 0.7
+
+table shown of int { 0, 1, 2, 3, 5, 10, 20, 50, 100, 200 }
+
+layout person {
+    bool ill
+    bool yes                            // the test said yes
+}
+
+memory {
+    shares  = room for 101 float        // for belief.svg
+    at_0    = room for 101 float
+    at_10   = room for 101 float
+    at_50   = room for 101 float
+    at_200  = room for 101 float
+    people  = 100000 person
+    heads_seen = int
+}
+
+def heads_now(int k) -> int {
+    out = 0
+    when luck(chance.stream(seed, 0), k) < real_share { out = 1 }
+    return out
+}
+
+def show_belief(int n, int heads, beta belief) {
+    sure = belief.between(0.95)
+    page.whole(n, 8)
+    page.whole(heads, 16)
+    page.number(belief.mean(), 3, 26)
+    page.number(sure.low, 3, 36)
+    page.number(sure.high, 3, 44)
+    page.number(1 - belief.below(0.5), 4, 58)
+    page.next()
+}
+
+def curve(beta belief, int k) -> float { return belief.height(as_float(k) / 100) }
+
+// The same without a formula: the log of how likely the throws are, for each share
+def log_throws(float share) -> float {
+    out = bayes.nowhere
+    when share > 0 and share < 1 { out = as_float(heads_seen) * numbers.log(share) + as_float(throws - heads_seen) * numbers.log(1 - share) }
+    return out
+}
+
+def show() {
+    page.words("1. A coin, thrown 200 times. It falls heads 7 times in 10, but we do not know that")
+    page.next()
+    page.ends_at("throws", 8)
+    page.ends_at("heads", 16)
+    page.ends_at("share", 26)
+    page.ends_at("95 in 100 from", 44)
+    page.ends_at("heads more", 58)
+    page.next()
+    belief = beta(1, 1)
+    heads = 0
+    show_belief(0, 0, belief)
+    count k below 101 {
+        add as_float(k) / 100 to shares
+        add curve(belief, k) to at_0
+    }
+    next_one = 1
+    count k below throws {
+        side = heads_now(k)
+        heads = heads + side
+        belief = belief.after(side, 1 - side)
+        when k + 1 == shown.next_one {
+            show_belief(k + 1, heads, belief)
+            next_one = next_one + 1
+        }
+        when k + 1 == 10 { count j below 101 { add curve(belief, j) to at_10 } }
+        when k + 1 == 50 { count j below 101 { add curve(belief, j) to at_50 } }
+    }
+    count j below 101 { add curve(belief, j) to at_200 }
+    page.words("   share: on average, and where it is 95 times in 100. heads more: the chance that the share is more than a half")
+    page.next()
+    heads_seen = heads
+    bayes.grid(log_throws, 0, 1, 1001)
+    sure = bayes.grid_between(0.95)
+    page.words("     a grid")
+    page.number(bayes.grid_mean(), 3, 26)
+    page.number(sure.low, 3, 36)
+    page.number(sure.high, 3, 44)
+    page.next()
+    chart.begin("What we think of the coin", "the share of heads", "how likely")
+    chart.line("before", shares, at_0)
+    chart.line("after 10", shares, at_10)
+    chart.line("after 50", shares, at_50)
+    chart.line("after 200", shares, at_200)
+    chart.keep("belief.svg")
+
+    page.next()
+    page.words("2. A test. 1 in 100 are ill. It finds 95 of 100 who are, and says yes to 5 of 100 who are not")
+    page.next()
+    sick = 0.01
+    page.words("   at first, the chance to be ill")
+    page.number(sick, 4, 52)
+    page.next()
+    sick = bayes.given(sick, 0.95, 0.05)
+    page.words("   after a yes")
+    page.number(sick, 4, 52)
+    page.next()
+    sick = bayes.given(sick, 0.95, 0.05)
+    page.words("   after another yes")
+    page.number(sick, 4, 52)
+    page.next()
+    sick = bayes.given(sick, 0.05, 0.95)
+    page.words("   and then a no")
+    page.number(sick, 4, 52)
+    page.next()
+    each people as p at i {
+        who = chance.stream(seed + 1, i)
+        ill = luck(who, 0) < 0.01
+        yes = (ill and luck(who, 1) < 0.95) or (not ill and luck(who, 1) < 0.05)
+    }
+    with_yes = count(people where yes)
+    page.words("   counted in 100,000 people with a yes")
+    page.number(as_float(count(people where ill and yes)) / as_float(with_yes), 4, 52)
+    page.next()
+}

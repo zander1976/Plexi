@@ -22,6 +22,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi play examples/galaxy        twenty thousand stars that all pull each other, on the GPU
     ./plexi play examples/fireflies     six thousand of them, all following each other
     ./plexi play examples/crates        ten thousand crates, a plough, and space to blast them
+    ./plexi play examples/fireworks     a show that counts to midnight: shells, stars and smoke with real physics, and our dog. T: midnight in 90 s
     ./plexi play examples/pong          play pong, with crates and levels, in nine small files
     ./plexi play examples/pong.plexi     an earlier pong, all in one file
     ./plexi run examples/chip           one network on the cores, the GPU and the NPU
@@ -31,6 +32,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi run examples/assignment     a conv net learns the digits as in a course: more pictures, early stopping, and a report with curves and a confusion matrix
     ./plexi run examples/light          a picture made of rays: glass, mirrors and a sunflower of 1,500 balls, the same on the cores and the GPU
     ./plexi run examples/survey         not a game: read a table, count, and say what came out
+    ./plexi run examples/bayes          what you thought and what you saw: a coin, a test, naive Bayes, and a line with how sure it is
     ./plexi layout examples/enemy.plexi    write C to build/ and print the memory layout
     ./plexi measure                     compare with handwritten C, 10,000 enemies
     ./plexi measure 1000000             the same with a million
@@ -556,6 +558,75 @@ both slow machines and WebAssembly.
 
 *What to take with you:* this is `\`, `det`, `inv`, `qr`, `chol`, `eig`, `svd`, `pcg`, `ode45`, `ode15s`, `fminunc` and `fminsearch`. Each one is a page of
 + - * / and `root`, and the slopes that a stiff solver and L-BFGS need are the compiler's, not a formula written by hand.
+
+## What you thought, what you saw, and what you think now
+
+Bayes says it in one line: what you think now is what you thought first, times how likely what you saw is if that were so, made to add up to 1 again.
+Much of machine learning is this line: naive Bayes, a network with weight decay (a bell that was thought first), and every "how sure is it".
+`packages/bayes` makes a curve of chance a value, like a `vec3`:
+
+```
+use bayes
+
+coin = beta(1, 1)                          a share that could be anything: as if 1 yes and 1 no were seen
+coin = coin.after(7, 3)                    7 heads and 3 tails later: beta(8, 4). One line, because a beta stays a beta
+coin.mean()   coin.between(0.95)           0.667, and where it is 95 times in 100: 0.390 to 0.891
+coin.below(0.5)   coin.at(0.975)   coin.height(0.6)   coin.log_height(0.6)   coin.variance()   coin.most()
+x = coin.sample(who, k)                    luck by this curve: the same who and k give the same, on every core
+
+normal(170, 10).after_measures(measured, 2)      a length, about 170 give or take 10, measured with a spread of 2 each time
+gamma(1, 1).after_counts(per_day)                a rate: how often something happens. after(12, 3.0) is 12 times in 3 days
+bayes.dirichlet_after(into counts, seen)         shares of many kinds at once: the beta of many
+bayes.given(0.01, 0.95, 0.05)                    Bayes' rule: 1 in 100 are ill, the test finds 95 of 100 and says yes to 5 of 100 others. After a yes: 0.161
+```
+
+- The curves: `normal(mean, spread)`, `beta(yes, no)`, `gamma(shape, rate)`, `bernoulli(yes)`, `binomial(n, yes)` and `poisson(mean)`, with the names every book uses.
+  Each has `mean`, `variance`, `spread`, `height`, `log_height`, `below` and `sample`, and those with a float also `at`, `between` and `most`. For the ones that count, `height(k)` takes an int.
+  A group of weights is one of many kinds (`bayes.categorical_height(weights, k)`, `categorical_sample`), and a group of counts is many shares that are not sure (`dirichlet_mean`, `dirichlet_variance`,
+  `dirichlet_log_height`, `dirichlet_sample(counts, who, time, k)`: share k of sample `time`).
+- Each is a layout, so the checker knows them apart: a beta cannot go where a bell is wanted, and `coin.after(7, 3)` is a beta again. `after` is the same word for each curve, because what
+  it is given says which one is meant. What takes a whole group says what it was (`after_throws`, `after_measures`, `after_counts`), because one word cannot be both.
+- `sample` draws with `chance.stream` of who and time, so a Monte Carlo is an `each` on all cores, and the same seed gives the same bits everywhere. A gamma is Marsaglia and Tsang's, a beta two gammas.
+
+Guessers that count and know nothing else (naive Bayes): every number counts by itself, as if the others were not there.
+
+```
+bayes.learn_gaussian(xs, 3, truth, 3)                rows of 3 numbers and the kind of each, of 3: each number of each kind is a bell (GaussianNB)
+each guessed as g at i { g = bayes.guess_gaussian(tests, 3, i) }           on all cores. gaussian_chance(tests, 3, i, k): how likely kind k is
+bayes.learn_words(counted, 1024, truth, 3, 1)        how often each word is in each text, in 1024 slots, and 1 more for each (MultinomialNB, Laplace)
+c = bayes.words_in(letters, from, long, 1024, slot)  how many words of a text fall in a slot, by their hash: no list of words is needed
+```
+
+When there is no formula for the curve after, only its log is needed, up to a factor:
+
+```
+def log_height(many float x) -> float { ... }        how likely what was seen is, if x were so. The many must be called x
+bayes.grid(log_one, 0, 1, 1001)                      one number: 1001 places. grid_mean(), grid_spread(), grid_most(), grid_between(0.95)
+bayes.walk(log_height, begin_at, 0.1, 40000, 4000, seed)         a walk (Metropolis)
+bayes.roll(log_height, begin_at, 0.05, 20, 4000, 1000, seed)     a ball that rolls over it (Hamiltonian Monte Carlo), 20 leaps a roll
+bayes.pick(j)   bayes.column_mean()   column_spread()   column_between(0.95)   column_independent()
+```
+
+- The roll goes along `log_height'x(x, j)`: the slope that the compiler writes, not one written by hand, as [the slope of a function](#the-slope-of-a-function) says. That is what Stan and PyMC
+  need a library of their own for.
+- Both learn in the warm up how long a step should be, and how far each number goes by itself, so the step that is given is only where they begin. After the warm up nothing changes,
+  so what is kept is exact. `bayes.taken` says how many steps were taken, and `column_independent()` how many of the places are worth as much as places that know nothing of each other (Geyer).
+- Also in `packages/chance`: `beta_after`, `bell_after`, a grid that is given one thing seen at a time, and a walk of one number, all at once on all cores.
+
+`examples/bayes` does five things. A coin that falls heads 7 times in 10, with a line for each throw and a table of what we think after 0 to 200 throws (belief.svg): after 200 it is 0.683,
+from 0.618 to 0.745, and a grid of the log of the throws alone says the same. The test above, with 100,000 made-up people counted as `count(people where ill and yes)` of `count(people where yes)`: 0.164, where the rule says 0.161.
+Naive Bayes on 72 made-up messages about the weather, the kitchen and sport (12 of 18 right, with so few words) and on 300 made-up fruits (0.88), each with its confusion matrix. And a line
+through 30 points, with all three numbers unknown: the walk and the roll find the start, the slope and how sure they are, where the book says (1.544 give or take 0.171, 0.792
+give or take 0.029). The walk takes 1 step in 6 and its 40,000 places are worth 1,562 alone. The roll takes 87 of 100 and its 4,000 are worth 863. With three numbers a walk is as good, for
+the work; the roll wins where there are many.
+
+What was tried for the language: `chance of A given B` as words of its own, and `y ~ normal(m, s)` as in Stan. Both were left out, because Plexi says them already:
+`count(people where ill and yes)` over `count(people where yes)` is what given means, and `normal(m, s).log_height(y)` is the line of a model. A layout and a function for each kind is
+a type that the checker understands, without a new kind of type. Two things did not fit: `draw` is the turn of a game that draws, so it is `sample`, and one name cannot be given once with a group and
+once without, so `after` with a group has a name of its own.
+
+*What to take with you:* others write P(A | B) = P(B | A) P(A) / P(B). A conjugate prior is a curve that stays the same kind after it sees data, so learning is adding counts.
+Naive Bayes is that for every number by itself. And MCMC is a way to get many places where a curve is high, as often as it is high, when only its log is known: a walk needs only that, a roll also the slope.
 
 ## How much each weight matters
 
@@ -1107,7 +1178,7 @@ Bayes: what you thought first and what you saw give what you think now. For a sh
 `chance.grid(0, 1, 1001)`, then `chance.grid_times(likely, seen)` for each thing seen, where `likely(place, seen)` is a function of yours, and `grid_mean`, `grid_most`, `grid_between`.
 A walk (Metropolis) needs only the log of a curve, up to a factor: `chance.walk(log_height, start, step, 100000, 1000, seed)` keeps 100,000 places after 1,000 to warm up in `chance.walked`
 (`walked_between(0.95)`, and `chance.taken` says how many steps were taken), and `chance.walks(log_height, start, step, 4096, 300, seed)` sends 4096 walkers at once, each with its own luck, to `chance.ends`.
-It was compared with the tables of z and t, with Wilson's formula, and with the area under a beta. See `examples/odds`: pi with 16.7 million darts, a coin in four ways that agree, a bootstrap of twelve waiting times
+It was compared with the tables of z and t, with Wilson's formula, and with the area under a beta. Curves of chance as values, naive Bayes and a roll are in [`packages/bayes`](#what-you-thought-what-you-saw-and-what-you-think-now). See `examples/odds`: pi with 16.7 million darts, a coin in four ways that agree, a bootstrap of twelve waiting times
 next to t, and a table that is measured five times.
 `packages/fit` is for one number that follows from up to 40 others (linear regression): slopes, how unsure they are, and how much it all explains. It was compared with exact fractions.
 

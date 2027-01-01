@@ -1,0 +1,47 @@
+// The bang. Light is here at once, sound at 343 m/s. We stand 600 m from the mortars, across the lake.
+
+use raylib
+
+constant sound_speed = 343.0 m/s
+constant pace = 22050
+
+layout heard_later { float at, float loud, float high }
+layout bang { vec3 place, float inch }
+
+memory {
+    boom   = room for 30000 byte        // one bang, made at the start: noise that dies away, deep and soft
+    due    = room for 256 heard_later, packed by field
+    later  = float                      // how long after the light the last bang came
+    far    = float
+}
+
+def start() {
+    clear boom
+    low = 0.0
+    count i below 26000 {
+        t = as_float(i) / as_float(pace)
+        noise = luck(i, 77) * 2 - 1
+        low = low + (noise - low) * 0.18                // the air takes the high part away, far more over 600 m
+        fade = 1 / (1 + t * 14)
+        when i < 80 { fade = fade * as_float(i) / 80 }
+        v = as_int(128 + low * 330 * fade)
+        when v > 255 { v = 255 }
+        when v < 0 { v = 0 }
+        add as_byte(v) to boom
+    }
+}
+
+def update() { }
+
+when told bang as it {
+    ear = vec3(360, 1.7, -600)
+    gap = it.place - ear
+    far = root(gap.x * gap.x + gap.y * gap.y + gap.z * gap.z)
+    later = far / sound_speed
+    when count(due) < 256 { add heard_later(show.now + later, it.inch / (far / 100) * 0.6, 1.25 - it.inch * 0.06) to due }
+}
+
+def play_due(float now) {
+    in order due as it where at <= now and at > now - 0.5 { raylib.sound(boom, 0, count(boom), 1, pace, it.loud, it.high) }
+    remove due where at <= now
+}

@@ -1,0 +1,568 @@
+// Every star, from the burst until it has burnt. Each star is a row of an `each`: all of them at once, on the GPU if there is one.
+//
+// A star burns from the outside in, so its size goes down at a steady pace. How much light it gives is how much of it burns,
+// so it goes with its skin: size * size. The air slows it by 3 * air * Cd / (8 * density * size) * v * v for each kilo:
+// the smaller it gets, the harder the air holds it.
+
+use maths
+
+constant most  = 262144
+constant air   = 1.2
+constant cd    = 0.5
+constant ash   = 0.0003 m               // smaller than this is ash: it does not burn any more
+constant never = 1000000.0
+
+// The designs
+constant peony         = 0
+constant chrysanthemum = 1
+constant ring          = 2
+constant willow        = 3
+constant palm          = 4
+constant crossette     = 5
+constant strobe        = 6
+constant glitter       = 7
+constant peanut        = 8
+constant heart         = 9
+constant smiley        = 10
+constant dog           = 11
+constant year          = 12
+constant candle        = 13
+constant finale        = 14             // not a shell: many of them. The show knows
+
+// The metals
+constant red    = 0                     // strontium
+constant green  = 1                     // barium
+constant blue   = 2                     // copper
+constant yellow = 3                     // sodium
+constant orange = 4                     // calcium
+constant purple = 5                     // strontium and copper
+constant white  = 6                     // magnesium
+constant silver = 7                     // titanium
+constant gold   = 8                     // charcoal
+constant spark  = 9                     // iron
+
+layout metal { vec3 colour, float bright }
+table metals of metal {
+    strontium = vec3(1.0, 0.13, 0.05), 1.0
+    barium    = vec3(0.35, 1.0, 0.3), 0.9
+    copper    = vec3(0.2, 0.4, 1.0), 0.8
+    sodium    = vec3(1.0, 0.78, 0.22), 1.1
+    calcium   = vec3(1.0, 0.45, 0.08), 1.0
+    mixed     = vec3(0.75, 0.25, 1.0), 0.85
+    magnesium = vec3(1.0, 1.0, 1.0), 1.5
+    titanium  = vec3(0.92, 0.95, 1.0), 1.3
+    charcoal  = vec3(1.0, 0.52, 0.16), 0.55
+    iron      = vec3(1.0, 0.75, 0.42), 0.8
+}
+
+layout line { float ax, float ay, float bx, float by, int role }
+table dog_lines of line {
+    d0 = 0.100, 0.800, 0.350, 0.930, 0
+    d1 = 0.350, 0.930, 0.620, 0.820, 0
+    d2 = 0.620, 0.820, 0.900, 0.660, 0
+    d3 = 0.900, 0.660, 1.000, 0.570, 0
+    d4 = 1.000, 0.570, 0.970, 0.470, 0
+    d5 = 0.970, 0.470, 0.720, 0.410, 0
+    d6 = 0.720, 0.410, 0.480, 0.360, 0
+    d7 = 0.480, 0.360, 0.440, 0.050, 0
+    d8 = 0.440, 0.050, 0.520, -0.550, 0
+    d9 = 0.520, -0.550, 0.560, -0.900, 0
+    d10 = 0.560, -0.900, 0.800, -0.940, 0
+    d11 = 0.800, -0.940, 0.780, -1.000, 0
+    d12 = 0.780, -1.000, -0.550, -1.000, 0
+    d13 = -0.550, -1.000, -0.720, -0.820, 0
+    d14 = -0.720, -0.820, -0.660, -0.420, 0
+    d15 = -0.660, -0.420, -0.420, -0.060, 0
+    d16 = -0.420, -0.060, -0.080, 0.280, 0
+    d17 = -0.080, 0.280, 0.100, 0.800, 0
+    d18 = 0.160, 0.780, 0.040, 0.550, 0
+    d19 = 0.040, 0.550, 0.080, 0.220, 0
+    d20 = 0.080, 0.220, 0.240, 0.300, 0
+    d21 = 0.240, 0.300, 0.300, 0.680, 0
+    d22 = -0.680, -0.500, -0.860, -0.320, 0            // a short tail, up
+    d23 = -0.860, -0.320, -0.900, -0.080, 0
+    d25 = -0.100, -1.000, -0.060, -0.660, 0
+    d26 = -0.060, -0.660, -0.320, -0.400, 0
+    d27 = 0.550, 0.670, 0.600, 0.640, 0
+    d28 = 0.470, 0.310, 0.200, 0.270, 1
+    d29 = 0.200, 0.270, -0.050, 0.220, 1
+    d30 = 0.120, 0.240, 0.140, 0.120, 1
+    d31 = 0.140, 0.120, 0.180, 0.140, 1
+}
+
+table year_lines of line {
+    y0 = -0.925, 0.285, -0.850, 0.456, 0
+    y1 = -0.850, 0.456, -0.650, 0.456, 0
+    y2 = -0.650, 0.456, -0.575, 0.285, 0
+    y3 = -0.575, 0.285, -0.575, 0.114, 0
+    y4 = -0.575, 0.114, -0.925, -0.475, 0
+    y5 = -0.925, -0.475, -0.575, -0.475, 0
+    y6 = -0.325, 0.475, -0.175, 0.475, 0
+    y7 = -0.175, 0.475, -0.075, 0.285, 0
+    y8 = -0.075, 0.285, -0.075, -0.285, 0
+    y9 = -0.075, -0.285, -0.175, -0.475, 0
+    y10 = -0.175, -0.475, -0.325, -0.475, 0
+    y11 = -0.325, -0.475, -0.425, -0.285, 0
+    y12 = -0.425, -0.285, -0.425, 0.285, 0
+    y13 = -0.425, 0.285, -0.325, 0.475, 0
+    y14 = 0.075, 0.285, 0.150, 0.456, 0
+    y15 = 0.150, 0.456, 0.350, 0.456, 0
+    y16 = 0.350, 0.456, 0.425, 0.285, 0
+    y17 = 0.425, 0.285, 0.425, 0.114, 0
+    y18 = 0.425, 0.114, 0.075, -0.475, 0
+    y19 = 0.075, -0.475, 0.425, -0.475, 0
+    y20 = 0.545, 0.475, 0.935, 0.475, 0
+    y21 = 0.935, 0.475, 0.680, -0.475, 0
+}
+
+layout star {
+    vec3  place m
+    vec3  speed m/s
+    vec3  kick                          // what the charge inside adds, at kick_at: a crossette splits, a second break bursts
+    float size                          // from the middle to the outside, in m
+    float burn                          // how fast that goes down, m/s
+    float dense                         // kg/m3
+    float age
+    float kick_at
+    float wake                          // dark, inside its own small shell, until this
+    float flicker                       // above 0: a strobe, so many flashes a second. Below 0: glitter
+    float trail                         // how many seconds of sparks it leaves behind
+    float turn                          // below this size the inner layer burns, in metal2
+    float dim                           // four crossette stars are one until they split
+    float shine
+    int   metal1
+    int   metal2
+    int   who
+}
+
+layout burst {
+    vec3  place
+    vec3  speed
+    float inch
+    int   design
+    int   colour
+    int   second
+    int   seed
+    int   faces
+}
+
+memory {
+    all    = most star, packed by field, on gpu
+    next   = int                        // where the next burst goes. The oldest stars make room
+    made   = int
+    burning = int
+    lit_r  = 518400 int, on gpu         // light of this picture, in 1/256, spilled by all at once
+    lit_g  = 518400 int, on gpu
+    lit_b  = 518400 int, on gpu
+    glow_r = 32400 int, on gpu          // the same in big cells of 4 by 4, for the glow and the smoke
+    glow_g = 32400 int, on gpu
+    glow_b = 32400 int, on gpu
+    fumes  = 32400 int, on gpu          // smoke that came this picture
+    lit    = 1 int, on gpu              // how many burn
+}
+
+def start() {
+    each all as s { size = 0 }
+}
+
+// Where a place is in the picture: 0.75 m a dot, and the lake begins at row 470
+def dot_x(vec3 place) -> int { return as_int(place.x / 0.75) }
+def dot_y(vec3 place) -> int { return 470 - as_int(place.y / 0.75) }
+
+def across(vec3 a, vec3 b) -> vec3 { return vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) }
+def unit(vec3 a) -> vec3 { return a / (root(a.x * a.x + a.y * a.y + a.z * a.z) + 0.000001) }
+
+// Star k of n on a sphere, all as far from each other (a Fibonacci sphere)
+def on_sphere(int k, int n) -> vec3 {
+    z = 1 - 2 * (as_float(k) + 0.5) / as_float(n)
+    r = root(1 - z * z)
+    a = as_float(k) * 2.3999632
+    return vec3(r * maths.cos(a), r * maths.sin(a), z)
+}
+
+// Which way the card inside the shell looks: a shell tumbles on its way up, unless it is meant to face us
+def card_x(int seed, int faces) -> vec3 {
+    out = vec3(1, 0, 0)
+    when faces == 0 {
+        n = on_sphere(as_int(luck(seed, 21) * 997), 997)
+        up = vec3(0, 1, 0)
+        when n.y > 0.9 or n.y < -0.9 { up = vec3(1, 0, 0) }
+        a = unit(across(up, n))
+        b = across(n, a)
+        spin = luck(seed, 22) * 6.2831853
+        out = a * maths.cos(spin) + b * maths.sin(spin)
+    }
+    return out
+}
+def card_y(int seed, int faces) -> vec3 {
+    out = vec3(0, 1, 0)
+    when faces == 0 {
+        n = on_sphere(as_int(luck(seed, 21) * 997), 997)
+        up = vec3(0, 1, 0)
+        when n.y > 0.9 or n.y < -0.9 { up = vec3(1, 0, 0) }
+        a = unit(across(up, n))
+        b = across(n, a)
+        spin = luck(seed, 22) * 6.2831853
+        out = b * maths.cos(spin) - a * maths.sin(spin)
+    }
+    return out
+}
+
+// A point on a drawing, and the role of that part: x, y, and z is 1 for the details in the second colour
+def on_lines(int k, int n, int shape) -> vec3 {
+    lines = count(dog_lines)
+    when shape == year { lines = count(year_lines) }
+    total = 0.0
+    count j below lines {
+        l = dog_lines.j
+        when shape == year { l = year_lines.j }
+        total = total + root((l.bx - l.ax) * (l.bx - l.ax) + (l.by - l.ay) * (l.by - l.ay))
+    }
+    goal = (as_float(k) + 0.5) / as_float(n) * total
+    out = vec3(0, 0, 0)
+    gone = 0.0
+    count j below lines {
+        l = dog_lines.j
+        when shape == year { l = year_lines.j }
+        long = root((l.bx - l.ax) * (l.bx - l.ax) + (l.by - l.ay) * (l.by - l.ay))
+        when goal >= gone and goal < gone + long {
+            f = (goal - gone) / long
+            out = vec3(l.ax + (l.bx - l.ax) * f, l.ay + (l.by - l.ay) * f, as_float(l.role))
+        }
+        gone = gone + long
+    }
+    return out
+}
+
+def on_drawing(int k, int n, int shape) -> vec3 {
+    f = (as_float(k) + 0.5) / as_float(n)
+    out = vec3(0, 0, 0)
+    choose {
+        when shape == heart {
+            t = f * 6.2831853
+            s = maths.sin(t)
+            out = vec3(16 * s * s * s, 13 * maths.cos(t) - 5 * maths.cos(2 * t) - 2 * maths.cos(3 * t) - maths.cos(4 * t), 0) / 17
+        }
+        when shape == smiley {
+            choose {
+                when f < 0.6 { out = vec3(maths.cos(f / 0.6 * 6.2831853), maths.sin(f / 0.6 * 6.2831853), 0) }
+                when f < 0.7 { out = vec3(-0.35 + 0.1 * maths.cos((f - 0.6) * 62.83), 0.3 + 0.13 * maths.sin((f - 0.6) * 62.83), 1) }
+                when f < 0.8 { out = vec3(0.35 + 0.1 * maths.cos((f - 0.7) * 62.83), 0.3 + 0.13 * maths.sin((f - 0.7) * 62.83), 1) }
+                otherwise {
+                    a = 3.5 + (f - 0.8) / 0.2 * 2.42
+                    out = vec3(0.6 * maths.cos(a), 0.6 * maths.sin(a), 1)
+                }
+            }
+        }
+        when shape == dog {                             // its eye and its nose first, then the lines
+            choose {
+                when k == 0 { out = vec3(0.56, 0.66, 0) }
+                when k == 1 { out = vec3(1.0, 0.53, 0) }
+                otherwise { out = on_lines(k - 2, n - 2, shape) }
+            }
+        }
+        otherwise { out = on_lines(k, n, shape) }
+    }
+    return out
+}
+
+// How many stars a shell holds. A bigger shell has room for more, so a fine drawing needs a big one
+def stars_in(int design, float inch) -> int {
+    n = as_int(36 * inch * inch)
+    when design == ring { n = as_int(28 * inch) }
+    when design == willow { n = as_int(40 * inch * inch) }
+    when design == palm { n = 9 }
+    when design == crossette { n = 4 * as_int(4 * inch) }
+    when design == heart or design == smiley { n = as_int(40 * inch) }
+    when design == dog { n = as_int(13 * inch) }
+    when design == year { n = as_int(50 * inch) }
+    when design == candle { n = 0 }
+    return n + 1                        // and the flash of the charge
+}
+
+// Star k of a burst
+def made(burst b, int k, int n) -> star {
+    s = star(b.place, b.speed, vec3(0, 0, 0), 0, 0, 1800, 0, never, 0, 0, 0, 0, 1, 0, b.colour, b.colour, b.seed * 7919 + k)
+    inch = b.inch
+    out = 20 + 12 * inch                                // m/s
+    jitter = 1 + (luck(s.who, 1) - 0.5) * 0.24          // no two stars are thrown equally hard
+    big = 0.0035 + 0.0005 * inch
+    lasts = 1.6 + 0.12 * inch                           // seconds
+    d = b.design
+    is_drawing = d == heart or d == smiley or d == dog or d == year
+    shake = 1.0                                         // how uneven the break is. The stars of a drawing are matched, so less
+    when is_drawing { shake = 0.25 }
+    c = b.speed + vec3(luck(b.seed, 43) - 0.5, luck(b.seed, 44) - 0.5, luck(b.seed, 45) - 0.5) * (7 * shake)
+    way = uneven(on_sphere(k - 1, n - 1), b.seed, k)
+    choose {
+        when k == 0 and d != candle {                   // the burst charge itself: a flash of white
+            s.size = 0.028
+            s.burn = 0.12
+            s.metal1 = white
+            s.metal2 = white
+        }
+        when d == candle {                              // a Roman candle star: it was thrown out of its tube as it is
+            s.size = 0.011
+            s.burn = 0.011 / 2.6
+            s.trail = 0.12
+        }
+        when d == peony or d == chrysanthemum {
+            s.speed = c + way * (out * jitter)
+            s.size = big
+            s.burn = big / lasts
+            when d == chrysanthemum {
+                s.trail = 0.3
+                s.turn = big * 0.45
+                s.metal2 = b.second
+            }
+        }
+        when d == ring {
+            a = as_float(k) / as_float(n - 1) * 6.2831853
+            s.speed = c + (card_x(b.seed, b.faces) * maths.cos(a) + card_y(b.seed, b.faces) * maths.sin(a)) * (out * (1 + (luck(s.who, 1) - 0.5) * 0.03))
+            s.size = big
+            s.burn = big / lasts
+        }
+        when d == willow {                              // light charcoal stars that burn long: the air holds them, and they droop
+            s.speed = c + way * (out * 0.85 * jitter)
+            s.size = big * 1.3
+            s.dense = 450
+            s.burn = big * 1.3 / (lasts * 2.6)
+            s.trail = 0.55
+            s.metal1 = gold
+            s.metal2 = gold
+        }
+        when d == palm {                                // a few big comets, mostly upwards
+            w = on_sphere(k - 1, (n - 1) * 2)
+            s.speed = c + vec3(w.x, w.z * 0.2 + 0.35, w.y) * (out * 1.1)
+            s.size = 0.013
+            s.burn = 0.013 / (lasts * 1.7)
+            s.trail = 0.6
+            s.metal1 = gold
+            s.metal2 = gold
+        }
+        when d == crossette {                           // four stars in one, until the charge inside splits it
+            g = (k - 1) / 4
+            q = rest(k - 1, 4)
+            w = on_sphere(g, (n - 1) / 4)
+            side = unit(across(w, vec3(0.3, 1, 0.2)))
+            other = across(w, side)
+            s.speed = c + w * (out * 0.9)
+            s.size = big * 1.2
+            s.burn = big * 1.2 / (lasts * 1.2)
+            s.trail = 0.25
+            s.kick_at = 0.9 + luck(b.seed, g) * 0.15
+            s.kick = (side * maths.cos(as_float(q) * 1.5707963) + other * maths.sin(as_float(q) * 1.5707963)) * 22
+            s.dim = 0.25
+        }
+        when d == strobe {
+            s.speed = c + way * (out * jitter)
+            s.size = big
+            s.burn = big / (lasts * 1.5)
+            s.flicker = 8 + luck(s.who, 2) * 5
+            s.metal1 = white
+            s.metal2 = white
+        }
+        when d == glitter {
+            s.speed = c + way * (out * 0.8 * jitter)
+            s.size = big
+            s.burn = big / (lasts * 1.6)
+            s.flicker = -1
+            s.trail = 0.2
+            s.metal1 = spark
+            s.metal2 = spark
+        }
+        when d == peanut {                              // two shells in one casing: the second bursts 0.8 s later
+            s.size = big
+            s.burn = big / lasts
+            s.speed = c + way * (out * 0.8 * jitter)
+            when rest(k, 2) == 0 {
+                s.speed = c
+                s.wake = 0.8
+                s.kick_at = 0.8
+                s.kick = way * (out * 0.75 * jitter)
+                s.metal1 = b.second
+                s.metal2 = b.second
+            }
+        }
+        otherwise {                                     // a drawing on the card: all go out at the same speed, so it grows and keeps its shape
+            p = on_drawing(k - 1, n - 1, d)
+            wide = out * 0.85
+            when d == year { wide = out * 0.95 }
+            when d == dog { wide = out * 1.2 }
+            s.speed = c + (card_x(b.seed, b.faces) * p.x + card_y(b.seed, b.faces) * p.y) * (wide * (1 + (luck(s.who, 1) - 0.5) * 0.01))
+            s.size = big * 0.85
+            s.burn = big * 0.85 / (lasts * 1.3)
+            when d == dog or d == year {                // few big bright stars, with room between them
+                s.size = big * 1.6
+                s.burn = big * 1.6 / (lasts * 1.9)
+            }
+            when d == year {                            // the year has to stay up a while
+                s.size = big * 2
+                s.burn = big * 2 / (lasts * 2.6)
+            }
+            when p.z > 0.5 {
+                s.metal1 = b.second
+                s.metal2 = b.second
+            }
+        }
+    }
+    when k > 0 and d != candle {
+        s.size = s.size * (1 + (luck(s.who, 6) - 0.5) * 0.3 * shake)       // stars are not all the same size, so the air slows them differently
+        when not is_drawing {
+            when luck(s.who, 5) < 0.12 { s.burn = s.burn * 1.7 }          // some burn out early
+            when luck(s.who, 4) < 0.03 { s.wake = never }                 // and a few never light: blind
+            when luck(s.who, 8) < 0.05 and s.wake == 0 { s.wake = 0.06 + luck(s.who, 9) * 0.18 }     // or light late
+        }
+    }
+    return s
+}
+
+// A real break is not a perfect sphere: the shell is squashed one way, and some stars come out in clumps
+def uneven(vec3 way, int seed, int k) -> vec3 {
+    axis = on_sphere(as_int(luck(seed, 40) * 499), 499)
+    squash = 1 + (luck(seed, 41) - 0.5) * 0.45
+    along = way.x * axis.x + way.y * axis.y + way.z * axis.z
+    out = way + axis * (along * (squash - 1))
+    when luck(seed * 31 + k, 46) < 0.08 {
+        clump = on_sphere(as_int(luck(seed, 50 + rest(k, 3)) * 499), 499)
+        out = unit(out * 0.55 + clump * 0.45) * (out.x * out.x + out.y * out.y + out.z * out.z)
+    }
+    return out
+}
+
+when told burst as it {
+    n = stars_in(it.design, it.inch)
+    when next + n > most { next = 0 }
+    from = next
+    b = burst(it.place, it.speed, it.inch, it.design, it.colour, it.second, it.seed, it.faces)
+    each all as s at i where i >= from and i < from + n { s = made(b, i - from, n) }
+    next = next + n
+    made = made + n
+}
+
+
+def flashes(star s, int tick) -> float {
+    out = 1.0
+    when s.flicker > 0 {
+        phase = s.age * s.flicker + luck(s.who, 3)
+        out = 0.04
+        when phase - as_float(as_int(phase)) < 0.35 { out = 1.6 }
+    }
+    when s.flicker < 0 {
+        out = 0.15
+        when luck(s.who, tick) > 0.82 { out = 3 }
+    }
+    return out
+}
+
+def update() {
+    each all as it where size > 0 for main.step {
+        r = it.size
+        thick = it.dense
+        burns = 1.0
+        when it.age < it.wake {                         // still inside the small inner shell
+            r = 0.03
+            thick = 800
+            burns = 0
+        }
+        when r < ash { r = ash }
+        rel = it.speed - shells.wind_at(it.place.y, as_float(main.ticks) * main.step)
+        fast = root(rel.x * rel.x + rel.y * rel.y + rel.z * rel.z)
+        place' = it.speed
+        speed' = vec3(0, -9.81, 0) - rel * (fast * 3 * air * cd / (8 * thick * r))
+        size' = 0 - it.burn * burns
+        age' = 1.0
+    }
+    each all as s where size > 0 {
+        when kick_at > 0 and age >= kick_at {
+            speed = speed + kick
+            kick_at = -1
+            dim = 1
+        }
+        when size < ash or place.y < 0 { size = 0 }
+        metal = metal1
+        when size < turn { metal = metal2 }
+        shine = 0
+        when age >= wake { shine = metals.metal.bright * size * size * 75000 * dim * flashes(s, main.ticks) }
+    }
+}
+
+// The light of all stars, into this picture
+def light_up() {
+    each lit_r as v { v = 0 }
+    each lit_g as v { v = 0 }
+    each lit_b as v { v = 0 }
+    each glow_r as v { v = 0 }
+    each glow_g as v { v = 0 }
+    each glow_b as v { v = 0 }
+    each fumes as v { v = 0 }
+    each lit as v { v = 0 }
+    each all as s where size > 0 and shine > 0 {
+        spill 1 into lit.0
+        metal = metal1
+        when size < turn { metal = metal2 }
+        light = metals.metal.colour * (shine * 256)
+        fx = place.x / 0.75
+        fy = 470 - place.y / 0.75
+        x = as_int(fx)
+        y = as_int(fy)
+        when as_float(x) > fx { x = x - 1 }
+        when as_float(y) > fy { y = y - 1 }
+        when fx >= 0 and x < 959 and fy >= 0 and y < 469 {                 // shared by the four closest dots, so it moves smoothly
+            ax = fx - as_float(x)
+            ay = fy - as_float(y)
+            at = y * 960 + x
+            part = light * ((1 - ax) * (1 - ay))
+            spill as_int(part.x) into lit_r.at
+            spill as_int(part.y) into lit_g.at
+            spill as_int(part.z) into lit_b.at
+            at = at + 1
+            part = light * (ax * (1 - ay))
+            spill as_int(part.x) into lit_r.at
+            spill as_int(part.y) into lit_g.at
+            spill as_int(part.z) into lit_b.at
+            at = at + 959
+            part = light * ((1 - ax) * ay)
+            spill as_int(part.x) into lit_r.at
+            spill as_int(part.y) into lit_g.at
+            spill as_int(part.z) into lit_b.at
+            at = at + 1
+            part = light * (ax * ay)
+            spill as_int(part.x) into lit_r.at
+            spill as_int(part.y) into lit_g.at
+            spill as_int(part.z) into lit_b.at
+            c = y / 4 * 240 + x / 4
+            spill as_int(light.x) into glow_r.c
+            spill as_int(light.y) into glow_g.c
+            spill as_int(light.z) into glow_b.c
+            spill as_int(size * size * burn * 40000000000.0) into fumes.c          // as much as burns
+        }
+        when trail > 0 {
+            count j from 1 to 4 {
+                back = place - speed * (trail * as_float(j) / 4)
+                tx = dot_x(back)
+                ty = dot_y(back)
+                when tx >= 0 and tx < 960 and ty >= 0 and ty < 470 {
+                    at = ty * 960 + tx
+                    sparks = metals.charcoal.colour * (shine * 256 * 0.55 / as_float(j))
+                    spill as_int(sparks.x) into lit_r.at
+                    spill as_int(sparks.y) into lit_g.at
+                    spill as_int(sparks.z) into lit_b.at
+                }
+            }
+        }
+    }
+    in order shells.flying as it {                      // a shell on its way up leaves a thin tail of sparks
+        count j below 6 {
+            back = it.place - it.speed * (0.012 * as_float(j))
+            x = dot_x(back)
+            y = dot_y(back)
+            when x >= 0 and x < 960 and y >= 0 and y < 470 {
+                at = y * 960 + x
+                lit_r.at = lit_r.at + 180 - j * 25
+                lit_g.at = lit_g.at + 110 - j * 15
+                lit_b.at = lit_b.at + 40
+            }
+        }
+    }
+}

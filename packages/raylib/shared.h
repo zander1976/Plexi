@@ -30,8 +30,25 @@ static int key_called(const char *name)
     exit(1);
 }
 
-/* Made-up input. The mouse goes round everywhere, and clicks now and then. */
+/* Seconds since midnight, local time. In a rehearsal it is made up: 65 seconds before midnight, and then as many frames as went by. */
+#include <sys/time.h>
+#include <time.h>
+extern int host_rehearses;
 static int rehearsed;               /* frames so far */
+float raylib_local_seconds(void)
+{
+    if (host_rehearses) {
+        return 86400.0f - 65.0f + (float)rehearsed / 60.0f;
+    }
+    struct timeval now;
+    gettimeofday(&now, NULL);
+    time_t whole = now.tv_sec;
+    struct tm here;
+    localtime_r(&whole, &here);
+    return (float)(here.tm_hour * 3600 + here.tm_min * 60 + here.tm_sec) + (float)now.tv_usec / 1e6f;
+}
+
+/* Made-up input. The mouse goes round everywhere, and clicks now and then. */
 
 static int back_and_forth(int at, int most)
 {

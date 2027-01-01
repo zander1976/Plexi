@@ -1,6 +1,8 @@
 # Plexi
 
-*A small language for games.*
+*A language for people doing hard work that has to be fast: engineers, game developers, graphics designers and statisticians.*
+
+It should be quick and convenient to use, and above all it should help you do the correct thing and learn what that really means: units that must cancel, slopes the compiler works out, promises it checks and proves, the same answer on every machine. And it should use modern hardware well, all the cores and the GPU, without you having to write how.
 
 Plexi is about one idea: **say what happens, say where things are in memory, and keep those two apart.** Then you can change how memory is packed, how many cores help,
 or whether the GPU does it, and the answer stays the same, to the last bit.

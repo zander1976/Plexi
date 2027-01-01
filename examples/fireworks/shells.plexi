@@ -1,0 +1,121 @@
+// The shot: out of the mortar, up through the air, and the fuse that bursts it near the top.
+
+use maths
+
+constant gravity = 9.81 m/s2
+constant air     = 1.2 kg/m3            // how heavy air is
+constant round_cd = 0.5                 // how much air a ball catches: its drag coefficient
+constant filled  = 800.0 kg/m3          // a shell, all together: paper, stars and powder
+constant powder  = 3000000.0 J/kg           // J in a kilo of black powder
+constant pushes  = 0.013                // how much of that becomes speed in the tube
+constant with_air = 1.0                 // 0 is a world without air, for the test
+
+layout shell {
+    vec3  place m
+    vec3  speed m/s
+    float mass kg
+    float catches                       // k = 1/2 * air * Cd * area, in kg/m
+    float fuse s                        // when it bursts
+    float age s
+    float inch
+    int   design
+    int   colour
+    int   second                        // the colour of a second layer, or of a second break
+    int   seed
+    int   faces                         // 1: the card faces the crowd on purpose
+}
+
+layout launch {
+    float x m                           // where the mortar stands
+    float lean                          // how far it is tilted, as a slope
+    float inch
+    int   design
+    int   colour
+    int   second
+    int   seed
+    int   faces
+}
+
+memory {
+    flying  = room for 600 shell, packed by field
+    launched = int
+    first_height = float                // where the first shell burst, and when: for the test
+    first_age = float
+    first_speed = float
+}
+
+// What pyrotechnicians work out before they cut the fuse
+
+def size_of(float inch) -> float m { return inch * 0.0254 m }
+def mass_of(float inch) -> float kg {
+    d = size_of(inch)
+    return filled * 0.5235988 * d * d * d
+}
+def catches_of(float inch) -> float {
+    d = size_of(inch)
+    return 0.5 * air * round_cd * 0.7853982 * d * d * with_air
+}
+def lift_of(float inch) -> float kg { return mass_of(inch) * 0.021 * inch }      // about 1/10 of the shell, more for big ones
+def muzzle(float inch) -> float m/s { return root(2 * pushes * powder * lift_of(inch) / mass_of(inch)) }
+
+// How long it takes to the top, going straight up, with air that pushes back as v * v
+def to_the_top(float inch) -> float s {
+    m = mass_of(inch)
+    k = catches_of(inch)
+    v = muzzle(inch)
+    t = v / gravity
+    when k > 0 { t = root(m / (gravity * k)) * maths.atan(v * root(k / (m * gravity))) }
+    return t
+}
+
+// How high the top is
+def top_of(float inch) -> float m {
+    m = mass_of(inch)
+    k = catches_of(inch)
+    v = muzzle(inch)
+    h = v * v / (2 * gravity)
+    when k > 0 { h = m / (2 * k) * maths.log(1 + k * v * v / (m * gravity)) }
+    return h
+}
+
+// The wind: gusts of 4 to 8 m/s up where the shells burst, slower near the water (as height to the power 1/8), and it turns a little.
+// It changes slowly over the show, so smoke and drooping stars drift, and a burst is sheared by it in 2 or 3 seconds
+def wind_at(float height, float t) -> vec3 {
+    h = height / 150
+    when h < 0.007 { h = 0.007 }
+    gust = 5.5 + 1.5 * maths.sin(t * 0.043 + 1) + 0.8 * maths.sin(t * 0.13) + 0.5 * maths.sin(t * 0.41 + 2)
+    turn = 0.35 * maths.sin(t * 0.021)
+    return vec3(maths.cos(turn), 0, maths.sin(turn)) * (gust * root(root(root(h))) * with_air)
+}
+
+when told launch as it {
+    inch = it.inch
+    v = muzzle(inch)
+    way = vec3(it.lean, 1, 0)
+    way = way / root(way.x * way.x + 1)
+    burns = 1 + (luck(it.seed, 11) - 0.5) * 0.08             // a fuse is never exactly as long as cut
+    when with_air == 0 { burns = 1 }
+    add shell(vec3(it.x, 0.5, 0), way * v, mass_of(inch), catches_of(inch), to_the_top(inch) * burns, 0, inch,
+              it.design, it.colour, it.second, it.seed, it.faces) to flying
+    when launched == 0 { first_speed = way.y * v }
+    launched = launched + 1
+}
+
+def update() {
+    each flying as it for main.step {
+        rel = it.speed - wind_at(it.place.y, as_float(main.ticks) * main.step)
+        fast = root(rel.x * rel.x + rel.y * rel.y + rel.z * rel.z)
+        place' = it.speed
+        speed' = vec3(0, 0 - gravity, 0) - rel * (fast * it.catches / it.mass)
+        age' = 1.0
+    }
+    in order flying as it where age >= fuse {
+        tell stars burst(it.place, it.speed, it.inch, it.design, it.colour, it.second, it.seed, it.faces)
+        tell sounds bang(it.place, it.inch)
+        when first_age == 0 {
+            first_height = it.place.y
+            first_age = it.age
+        }
+    }
+    remove flying where age >= fuse
+}

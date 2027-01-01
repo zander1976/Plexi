@@ -36,3 +36,15 @@ What is written on paper, then what Plexi might say (B or C). Sketches, not synt
 - Do named sides feel like units to someone from maths, or like extra typing?
 - Symbols on a package's own types (a distribution with `+`) fit here. Keywords made by packages (macros) wait until later.
 - Whatever is chosen goes into both compilers, and the old way keeps working until the examples have moved.
+
+## The frame: what, check, how
+
+Ben, 1 Jan 2027: "do we really need things to make sense to humans at the algorithm level or do we just build the network and train and let math do its work?" Both, in three layers:
+
+| Layer | For | What goes there | In Plexi |
+|---|---|---|---|
+| What | people | what it must do, the units, the physics that is known | contracts, `promises`, units, `d x / dt` |
+| Check | both | that it is right and safe | proofs, tests, the same bits everywhere |
+| How | the machine | weights, gates, schedules, whole algorithms, found by optimization; they need not make sense to a person | training, where it runs (29), `evolve`, `contest` |
+
+People write the what and check the result; the machine finds the how in any form that works best for it. The how can stay unreadable because the check proves it keeps the what. Human structure wins where data is scarce, safety matters or the physics is known; learning wins where data is huge and nobody knows the rule (Sutton, The Bitter Lesson, 2019).

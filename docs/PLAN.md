@@ -232,7 +232,7 @@ Next: an engine like Quake, all in Plexi. Why and how is in [ENGINE.md](ENGINE.m
 - [ ] 86. Other plus and times (semirings): one product where + and * can be (min, +) for shortest paths and costs, (max, *) for Viterbi, (or, and) for gates, (+, *) as usual. One way to write, many algorithms.
 - [ ] 87. The compiler tries equal forms of a line and keeps the fastest one it can prove equal (e-graphs, equality saturation, Willsey et al. 2021), and shows what it picked.
 
-- [ ] 88. Matrix literals as written: `A = [0, 1; -k / m, -c / m]`, rows by `;`, in state, linear and every table. Also `double x = 1` for a local, and constants from constant expressions (`constant dt = 1.0 / 60`).
+- [ ] 88. Matrix literals as written: `A = [0, 1; -k / m, -c / m]`, rows by `;`, in state, linear and every table. Also `double x = 1` for a local, and constants from constant expressions (`constant dt = 1.0 / 60`) (this last one is done, both compilers: worked_out.py and selfhost/worked_out.plexi).
 - [ ] 89. Transfer functions as a control engineer writes them: `G = 2 / (s^2 + 12 s + 20)`, `z` for discrete; series, feedback and a step of them; discrete against continuous checked as units are.
 - [ ] 90. Word columns by name and missing values done properly (SPSS users need both): `where group == "drug"`, a missing value that is never a number by accident, and what each statistic does with it said at the line. Then formulas: `fit y ~ x + group`. Built: words by their word in both compilers, missing cells and codes, describe, join_left, cross, recode by label ([DATA.md](DATA.md), examples/survey2). Still to come: `word` fields, `recode`, a named subset, formulas.
 - [ ] 91. Collisions solved in the right order by default (the review's bouncing balls gained energy 47 times with the parallel form): `touching` gives impulses pass by pass, and the parallel sum of impulses is refused or warned. A fixed time step with the drawing between steps, and events (`when hit`) in place of polling.
@@ -252,6 +252,13 @@ Our tools were written in Python (the editor server, the fuzzer, `./plexi` itsel
 - [ ] 102. JSON in and out into layouts, by their field names.
 - [ ] 103. The fuzzer in Plexi (python/fuzz.py now): makes programs as text, runs every way, compares bytes, shrinks. The first test of 97 to 100.
 - [ ] 104. The editor server in Plexi (python/server.py now), then `./plexi` itself. Python stays only as the reference compiler and for tests until ours can run them.
+
+### The circle, the car and the use cases (Ben, 1 Jan 2027: "we can make the language smarter with each version in a circle"). The order is in [AGENDA.md](AGENDA.md)
+- [ ] 105. A contract with many ways, in the language: one interface, several ways to do it, each with its cost in time, cores, memory and traffic, and the team that is best together is picked, not each one alone. Begun outside the language: `contest/` and contest/TEAM.md.
+- [ ] 106. Streams from sensors (lidar, camera, IMU): a ring of known size, each row with its time; the newest, all since last time, or what it was at time t. Tested with recorded lidar.
+- [ ] 107. The car without ROS 2: messages, topics, frames, record and replay, parameters, launch, drivers. First a bridge (26j), then one node at a time.
+- [ ] 108. The tree-sitter grammar (and vim, bat, VS Code) reads every example, and a test says so.
+- [ ] 109. A scorecard for each job: lines, time, memory and what was ugly, for every version of the language.
 
 ## Look again
 - [x] An int has 32 bits, so `load ... after` cannot reach past 2 GB: the last tables of Qwen3 4B (2.26 GB) begin behind that. Now `after` takes an `int64` too (30c), and C and the slow machine read only that part of the file

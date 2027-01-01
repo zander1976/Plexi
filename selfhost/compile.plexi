@@ -8126,6 +8126,7 @@ def compile(text from, text into) {
     my.bound = -1
     unfold_files()
     when now.state != failed and count(bad_shape) == 0 { set_from_main() }
+    add_worked_out()
     add_leibniz()
     add_givens()
     add_fields()

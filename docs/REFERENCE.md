@@ -166,6 +166,10 @@ A program is one file, or a folder with a `main.plexi`. `examples/pong` shows ho
   While files run `together`, each turn still changes only its own memory, so there that is not allowed, and the compiler says so.
 - Layouts are shared by all files. A constant belongs to its file, like memory: `size` is the one of this file, or else the only one there is. If two other files have one, say which: `level.size`.
 - A constant can also be a color or a point made of plain numbers: `constant sky = vec3(0.1, 0.1, 0.2)`, or `vec4`. `sky.z` is one of them.
+- A constant can be worked out from numbers and the constants above it in its file, with `+ - * /` and `( )`: `constant step = 1.0 / 60`, `constant small_step = step / 4`,
+  `constant dots = 1920 * 1080`. It is done exactly, so `1.0 / 3 * 3` is 1.0, and what comes out is written with 15 digits that count: the nearest float, and next to a double the
+  first 15 digits and not its last bit. Between whole numbers `/` has to come out even: `1 / 60` is refused, and says to write `1.0 / 60`. Not yet: constants of other files, `bit(4) + 1` in one line (give the bit a name first), numbers with a
+  unit or a size letter (`2.6 m`, `100k`), and `constant pictures.most_dots = ...` in main for one that is worked out. Both compilers.
 - A constant can be `true` or `false`: `constant varied = false` is a switch at the top of a file, for `when varied { ... }`. Both compilers.
 
 ## Files run by themselves

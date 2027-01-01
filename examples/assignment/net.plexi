@@ -21,7 +21,7 @@ constant half1  = 12                        // after pooling 2 by 2
 constant wide2  = 16                        // filters of the second, 5 by 5 by 8
 constant side2  = 8                         // 12 - 5 + 1
 constant half2  = 4
-constant flat   = 256                       // 16 * 4 * 4
+constant flat   = 16 * 4 * 4
 
 layout cell {
     float out

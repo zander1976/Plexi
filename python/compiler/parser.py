@@ -853,5 +853,6 @@ def parse(tokens):
     who parses one file alone wants to know what is in it, not how big"""
     from .sizes import sizes_in, constants_of, without_settings
     from .said import said
-    tokens = without_settings(tokens)
+    from .worked_out import with_constants_worked_out
+    tokens = with_constants_worked_out({"main": without_settings(tokens)})["main"]
     return Parser(said(sizes_in(tokens, "main", constants_of({"main": tokens}), lenient=True))).program()

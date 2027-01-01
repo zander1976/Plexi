@@ -2092,6 +2092,67 @@ def table_blame() -> float {
         refuses(self, {"constant d = vec3(1, 2, x)": "plain numbers", "constant d = vec3(1, 2)": "plain numbers", "constant d = vec3(1, 2, 3)\ndef f() -> float { return d.w }": "no field called 'w'",
                       "constant d = vec3(1, 2, 3)\ndef f() -> float {\n    d = 2.0\n    return d\n}": "already taken, by a constant"})
 
+    WORKED_OUT = {"main": """constant step = 1.0 / 60
+constant small_step = step / 4
+constant whole = step * 60
+constant dots = 1920 * 1080 / 2 - (3 + -2) * 4
+constant far = dots * 1000000
+constant same = -step
+constant third = 2 / 3.0
+constant close = 9.9999999999999999 * 1
+constant flag = bit(4)
+constant bits = flag + 1
+constant speed = 100 km/h
+memory { rows = bits by 2 float
+    out = 9 double
+    n = int64 }
+def go() {
+    out.0 = as_double(step)
+    out.1 = as_double(small_step)
+    out.2 = as_double(whole)
+    out.3 = as_double(same)
+    out.4 = as_double(third)
+    out.5 = as_double(close)
+    out.6 = as_double(count(rows))
+    out.7 = as_double(other.half)
+    out.8 = as_double(other.area)
+    n = far
+}
+def a_step() -> float { return step }
+def many() -> int { return dots }
+""", "other": """constant wide = 10
+constant area = wide * wide
+constant half = 1.0 / 2
+constant step = 3
+"""}
+
+    def test_a_constant_worked_out(self):
+        """constant step = 1.0 / 60: exactly, and then 15 digits that count. From constants above it, as a size of memory, from another file, and when main sets a number it is made of"""
+        import selfhost
+        import vm
+        from compiler import middle, understand
+        wanted = [0.0166666666666667, 0.00416666666666667, 1.0, -0.0166666666666667, 0.666666666666667, 10.0, 34.0, 0.5, 100.0]
+        ours = middle.lower(understand(selfhost.source())).text()
+        for source, area in ((self.WORKED_OUT, 100.0), ({**self.WORKED_OUT, "main": "constant other.wide = 7\n" + self.WORKED_OUT["main"]}, 49.0)):
+            made, _ = selfhost.compiled(ours, source)
+            self.assertTrue(made.startswith("middle"), made[:300])
+            for text in (middle.lower(understand(source)), made):
+                machine = vm.Machine(text, home="/dev/null")
+                machine.call("go")
+                self.assertEqual(list(struct.unpack("<9d", struct.pack("<18I", *(v & 0xffffffff for v in machine.raw("out"))))), wanted[:-1] + [area])
+                self.assertEqual(struct.unpack("<q", struct.pack("<2I", *(v & 0xffffffff for v in machine.raw("n"))))[0], 1036796000000)
+                self.assertEqual(machine.call("many"), 1036796)
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(self.WORKED_OUT, "t"), 'printf("%d %d", t_a_step() == 1.0f / 60.0f, t_many());')
+        self.assertEqual(done.stdout, "1 1036796")
+        wrong = {"constant d = 1 / 60": "something is left over", "constant d = 1.0 / 0": "nothing can be divided by 0", "constant d = 2 * later\nconstant later = 3": "no constant 'later' above this line",
+                 "constant a = 2.6 m\nconstant d = a / 2": "has a unit", "constant d = 2 *": "worked out from numbers", "constant d = (2 + 3": "", "constant d = 2 + 3)": "worked out from numbers",
+                 "constant d = 1234567890123456789 * 2": "more digits than can be worked out", "constant d = 2 * \"a\"": "", "constant a = true\nconstant d = a + 1": "no constant 'a'"}
+        refuses(self, wrong)
+        for source in wrong:
+            with self.subTest(ours=source):
+                self.assertFalse(selfhost.compiled(ours, source)[0].startswith("middle"))
+
     def test_a_constant_bool(self):
         """constant varied = false: a switch at the top of a file, in a when, in an each, from another file and as a value"""
         source = {"main": """constant varied = false

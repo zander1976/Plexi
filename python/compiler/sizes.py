@@ -6,6 +6,7 @@ only one there is with that name; model.size is the constant size of the file mo
 """
 from .errors import CompileError
 from .lexer import Token
+from .worked_out import with_constants_worked_out
 
 TYPES_BEHIND = ("name", "keyword")
 TYPE_WORDS = {"float", "int", "double", "int64", "vec3", "vec4", "mat4", "byte", "short", "ushort", "bool", "text"}
@@ -14,7 +15,7 @@ TYPE_WORDS = {"float", "int", "double", "int64", "vec3", "vec4", "mat4", "byte",
 def constants_of(words):
     """{file: {name: (value, kind)}} for every `constant name = number` and `constant name = bit(n)`"""
     found = {}
-    for file, tokens in words.items():
+    for file, tokens in with_constants_worked_out(words, lenient=True).items():
         own = found.setdefault(file, {})
         for i, t in enumerate(tokens):
             if not (t.kind == "keyword" and t.text == "constant" and (i == 0 or tokens[i - 1].kind == "newline")):
@@ -198,7 +199,7 @@ def without_settings(tokens):
 
 def sizes_from_constants(words):
     """words: {file: tokens}. The same, with every size in memory made of constants as one whole number"""
-    words = settings_from_main(words)
+    words = with_constants_worked_out(settings_from_main(words))          # main first: what is worked out from its number comes out right too
     constants = constants_of(words)
     made = {}
     for file, tokens in words.items():

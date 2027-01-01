@@ -1,0 +1,425 @@
+// A constant may be worked out:   constant step = 1.0 / 60     constant small_step = step / 4     constant dots = 1920 * 1080
+// Words in, words out, before anything else. python/compiler/worked_out.py takes the same steps, and the same digits come out. What it is for is written there.
+// It is worked out exactly, as one whole number over another one, and only then written with 15 digits that count.
+
+constant wk_most = 900000000000000000       // of both whole numbers. Times 10 it still fits in an int64
+
+constant wk_open  = 1                       // what waits
+constant wk_minus = 2                       // a - in front
+constant wk_add   = 3
+constant wk_take  = 4
+constant wk_times = 5
+constant wk_over  = 6
+
+constant wk_plain = 0                       // what we know of a constant above
+constant wk_unit  = 1                       // it has a unit, or a size letter
+constant wk_long  = 2                       // too many digits
+
+layout wk_number {
+    int64 top
+    int64 under
+    bool is_float
+}
+layout wk_constant {
+    int name
+    int kind
+    int64 top
+    int64 under
+    bool is_float
+}
+layout wk_state {
+    int line
+    int found                               // in wk_known, or -1
+}
+
+memory {
+    wk_known  = room for 5000 wk_constant   // of this file, above this line
+    wk_values = room for 1000 wk_number
+    wk_waits  = room for 1000 int
+    wk_digits = room for 100 int
+    wk_read   = wk_number
+    wk        = wk_state
+}
+
+def wk_is_word(int t) -> bool { return tokens.t.kind == kind_name or tokens.t.kind == kind_keyword }
+def wk_is_number(int t) -> bool { return tokens.t.kind == kind_int or tokens.t.kind == kind_float }
+def wk_is_end(int t) -> bool { return t >= count(tokens) or tokens.t.kind == kind_newline or tokens.t.kind == kind_end }
+
+def wk_size(int64 a) -> int64 {             // without its -
+    size = a
+    when a < 0 { size = -a }
+    return size
+}
+
+def wk_shared(int64 a, int64 b) -> int64 {  // the biggest number that goes into both (Euclid)
+    big = wk_size(a)
+    small = wk_size(b)
+    repeat until small == 0 {
+        left = rest(big, small)
+        big = small
+        small = left
+    }
+    return big
+}
+
+def wk_fits(int64 a, int64 b) -> bool {     // is a * b at most wk_most?
+    fine = true
+    when a != 0 and b != 0 { fine = wk_size(a) <= wk_most / wk_size(b) }
+    return fine
+}
+
+def wk_ten_to(int many) -> int64 {
+    n = as_int64(1)
+    count k below many { n = n * 10 }
+    return n
+}
+
+def wk_bad_how() { bad("a constant is a number, or worked out from numbers and the constants above it in its file, with + - * / and ( )", wk.line) }
+def wk_bad_long() { bad("this takes more digits than can be worked out exactly. Write the number itself", wk.line) }
+
+// A number of the source into wk_read, exactly. What is wrong is in wk.found: -1 is good, -2 is too many digits
+def wk_read_number(int t) {
+    wk.found = -1
+    top = as_int64(0)
+    power = 0
+    raised = 0
+    is_after = false
+    is_power = false
+    is_below = false
+    count k below tokens.t.length {
+        i = tokens.t.start + k
+        letter = source.i
+        choose {
+            when letter == "." { is_after = true }
+            when letter == "e" or letter == "E" { is_power = true }
+            when letter == "-" { is_below = true }
+            when letter == "+" { }
+            when is_power { when raised < 1000 { raised = raised * 10 + as_int(letter) - 48 } }
+            otherwise {
+                choose {
+                    when top > 90000000000000000 { wk.found = -2 }
+                    otherwise { top = top * 10 + as_int64(as_int(letter) - 48) }
+                }
+                when is_after { power = power - 1 }
+            }
+        }
+    }
+    when is_below { raised = -raised }
+    power = power + raised
+    when top > wk_most or power > 17 or power < -17 { wk.found = -2 }
+    under = as_int64(1)
+    when wk.found == -1 and power < 0 { under = wk_ten_to(-power) }
+    when wk.found == -1 and power > 0 {
+        choose {
+            when wk_fits(top, wk_ten_to(power)) { top = top * wk_ten_to(power) }
+            otherwise { wk.found = -2 }
+        }
+    }
+    shared = wk_shared(top, under)
+    wk_read = wk_number(top / shared, under / shared, tokens.t.kind == kind_float)
+}
+
+def wk_find(int t) {                        // into wk.found
+    wk.found = -1
+    in order wk_known as one at i { when same_word(one.name, t) { wk.found = i } }
+}
+
+// The last that waits is done: with the last value, or the last two
+def wk_apply() {
+    last = count(wk_waits) - 1
+    op = wk_waits.last
+    take last of wk_waits as gone { }
+    v = count(wk_values) - 1
+    b = wk_values.v
+    choose {
+        when op == wk_minus { wk_values.v.top = -b.top }
+        otherwise {
+            take last of wk_values as gone_too { }
+            u = v - 1
+            a = wk_values.u
+            is_float = a.is_float or b.is_float
+            choose {
+                when op == wk_add or op == wk_take {
+                    g = wk_shared(a.under, b.under)
+                    up_a = b.under / g
+                    up_b = a.under / g
+                    choose {
+                        when wk_fits(a.top, up_a) and wk_fits(b.top, up_b) and wk_fits(up_b, b.under) {
+                            top = a.top * up_a
+                            when op == wk_add { top = top + b.top * up_b }
+                            when op == wk_take { top = top - b.top * up_b }
+                            under = up_b * b.under
+                            h = wk_shared(top, under)
+                            top = top / h
+                            when wk_size(top) > wk_most { wk_bad_long() }
+                            wk_values.u = wk_number(top, under / h, is_float)
+                        }
+                        otherwise { wk_bad_long() }
+                    }
+                }
+                when op == wk_over and b.top == 0 { bad("nothing can be divided by 0", wk.line) }
+                otherwise {
+                    b_top = b.top
+                    b_under = b.under
+                    when op == wk_over {
+                        b_top = b.under
+                        when b.top < 0 { b_top = -b.under }
+                        b_under = wk_size(b.top)
+                    }
+                    g = wk_shared(a.top, b_under)
+                    h = wk_shared(b_top, a.under)
+                    top_a = a.top / g
+                    top_b = b_top / h
+                    under_a = a.under / h
+                    under_b = b_under / g
+                    choose {
+                        when wk_fits(top_a, top_b) and wk_fits(under_a, under_b) { wk_values.u = wk_number(top_a * top_b, under_a * under_b, is_float) }
+                        otherwise { wk_bad_long() }
+                    }
+                    when op == wk_over and not is_float and under_a * under_b != 1 { bad("this / is in whole numbers and something is left over. Write one of them with a point, like 1.0 / 60", wk.line) }
+                }
+            }
+        }
+    }
+}
+
+def wk_rank(int op) -> int {
+    rank = 0
+    when op == wk_add or op == wk_take { rank = 1 }
+    when op == wk_times or op == wk_over { rank = 2 }
+    when op == wk_minus { rank = 3 }
+    return rank
+}
+
+def wk_waiting() -> int {                   // how much what waits last binds
+    found = -1
+    last = count(wk_waits) - 1
+    when last >= 0 { found = wk_rank(wk_waits.last) }
+    return found
+}
+
+// The words from `from` up to `ends` become one value
+def wk_work(int from, int ends) {
+    clear wk_values
+    clear wk_waits
+    wants_value = true
+    k = from
+    repeat until k >= ends or count(bad_shape) > 0 {
+        choose {
+            when wants_value {
+                choose {
+                    when wk_is_number(k) {
+                        wk_read_number(k)
+                        when wk.found == -2 { wk_bad_long() }
+                        add wk_read to wk_values
+                        wants_value = false
+                    }
+                    when wk_is_word(k) {
+                        wk_find(k)
+                        f = wk.found
+                        choose {
+                            when f < 0 { bad("there is no constant with this name above this line that is a number. A constant is a number, or worked out from numbers and the constants above it in its file, with + - * / and ( )", wk.line) }
+                            when wk_known.f.kind == wk_unit { bad("this has a unit or a size letter, and a constant cannot be worked out from that yet", wk.line) }
+                            when wk_known.f.kind == wk_long { wk_bad_long() }
+                            otherwise { add wk_number(wk_known.f.top, wk_known.f.under, wk_known.f.is_float) to wk_values }
+                        }
+                        wants_value = false
+                    }
+                    when is_token(k, "-") { add wk_minus to wk_waits }
+                    when is_token(k, "(") { add wk_open to wk_waits }
+                    otherwise { wk_bad_how() }
+                }
+            }
+            when is_token(k, ")") {
+                repeat until wk_waiting() <= 0 or count(bad_shape) > 0 { wk_apply() }
+                choose {
+                    when wk_waiting() == 0 { take last of wk_waits as gone { } }
+                    otherwise { wk_bad_how() }
+                }
+            }
+            otherwise {
+                op = 0
+                when is_token(k, "+") { op = wk_add }
+                when is_token(k, "-") { op = wk_take }
+                when is_token(k, "*") { op = wk_times }
+                when is_token(k, "/") { op = wk_over }
+                when op == 0 { wk_bad_how() }
+                repeat until op == 0 or wk_waiting() < wk_rank(op) or count(bad_shape) > 0 { wk_apply() }
+                add op to wk_waits
+                wants_value = true
+            }
+        }
+        k = k + 1
+    }
+    when wants_value { wk_bad_how() }
+    repeat until count(wk_waits) == 0 or count(bad_shape) > 0 {
+        when wk_waiting() == 0 { wk_bad_how() }
+        when count(bad_shape) == 0 { wk_apply() }
+    }
+}
+
+def wk_put_whole(int64 n) {                 // 0 or more
+    size = as_int64(1)
+    repeat until n / size < 10 { size = size * 10 }
+    repeat until size == 0 {
+        add as_byte(as_int(rest(n / size, 10)) + 48) to unfolded
+        size = size / 10
+    }
+}
+
+// top / under with a point: digits until 16 of them count or nothing is left, then the 16th rounds the 15th. As un_put_divided
+def wk_put_float(int64 top, int64 under) {
+    clear wk_digits
+    front = top / under
+    left = rest(top, under)
+    size = as_int64(1)
+    repeat until front / size < 10 { size = size * 10 }
+    repeat until size == 0 {
+        add as_int(rest(front / size, 10)) to wk_digits
+        size = size / 10
+    }
+    wk_point = count(wk_digits)
+    tally = 0
+    when front > 0 { tally = wk_point }
+    repeat until left == 0 or tally >= 16 {
+        left = left * 10
+        digit = as_int(left / under)
+        left = rest(left, under)
+        add digit to wk_digits
+        when digit != 0 or tally > 0 { tally = tally + 1 }
+    }
+    when tally == 16 and count(wk_digits) > wk_point {
+        last = count(wk_digits) - 1
+        carry = wk_digits.last >= 5
+        take last of wk_digits as gone { }
+        i = last - 1
+        repeat until not carry or i < 0 {
+            wk_digits.i = wk_digits.i + 1
+            carry = wk_digits.i == 10
+            when carry { wk_digits.i = 0 }
+            i = i - 1
+        }
+        when carry { put("1") }             // 9.99 became 10.0
+    }
+    after = count(wk_digits)
+    going = after > wk_point
+    repeat until not going {
+        behind = after - 1
+        when wk_digits.behind == 0 { after = after - 1 }
+        going = wk_digits.behind == 0 and after > wk_point
+    }
+    count i below wk_point { add as_byte(48 + wk_digits.i) to unfolded }
+    put(".")
+    when after == wk_point { put("0") }
+    count i from wk_point to after - 1 { add as_byte(48 + wk_digits.i) to unfolded }
+}
+
+// Is there something to work out behind the = ?
+def wk_is_ours(int from, int ends) -> bool {
+    fine = ends > from and not is_token(from, "bit") and not is_token(from, "vec3") and not is_token(from, "vec4") and not is_token(from, "true") and not is_token(from, "false")
+    is_more = is_token(from, "(")
+    count k from from to ends - 1 {
+        when tokens.k.kind == kind_text { fine = false }
+        when k + 1 < ends and (wk_is_word(k) or wk_is_number(k)) { when wk_is_word(k + 1) { fine = false } }        // 2.6 m, 100k, mass in g
+        when k > from and (is_token(k, "+") or is_token(k, "-") or is_token(k, "*") or is_token(k, "/") or is_token(k, "(")) { is_more = true }
+    }
+    when ends == from + 1 { when wk_is_word(from) { in order wk_known as one { when same_word(one.name, from) { is_more = true } } } }
+    when ends == from + 2 and is_token(from, "-") { when wk_is_word(from + 1) { is_more = true } }
+    return fine and is_more
+}
+
+// A line that stays as it is: what does it say for the lines below it?
+def wk_note(int name, int from, int ends) {
+    begins = from
+    when is_token(from, "-") { begins = from + 1 }
+    n = from + 2
+    when is_token(from, "bit") and ends == from + 4 { when tokens.n.kind == kind_int and tokens.n.length <= 2 {
+        which = digits_from(tokens.n.start, tokens.n.length)
+        when which <= 31 { add wk_constant(name, wk_plain, as_int64(bit(which)), 1, false) to wk_known }
+    } }
+    when begins < ends { when wk_is_number(begins) {
+        choose {
+            when ends > begins + 1 { add wk_constant(name, wk_unit, 0, 1, false) to wk_known }
+            otherwise {
+                wk_read_number(begins)
+                choose {
+                    when wk.found == -2 { add wk_constant(name, wk_long, 0, 1, false) to wk_known }
+                    otherwise {
+                        top = wk_read.top
+                        when begins > from { top = -top }
+                        add wk_constant(name, wk_plain, top, wk_read.under, wk_read.is_float) to wk_known
+                    }
+                }
+            }
+        }
+    } }
+}
+
+def wk_is_constant(int k) -> bool {         // constant name = something, on a line of its own
+    before = k - 1
+    fine = is_token(k, "constant") and k + 3 < count(tokens)
+    when fine and k > 0 { fine = tokens.before.kind == kind_newline }
+    when fine { fine = wk_is_word(k + 1) and is_token(k + 2, "=") }
+    return fine
+}
+
+def wk_is_maybe(int k) -> bool {            // more than a number, a - and a number, or true and false
+    first = k + 3
+    return not wk_is_end(k + 3) and not (wk_is_end(k + 4) and not wk_is_word(k + 3)) and not (is_token(first, "-") and wk_is_end(k + 5) and not wk_is_word(k + 4)) and not is_token(first, "true") and not is_token(first, "false")
+}
+
+def add_worked_out() {
+    any = false
+    in order tokens as one at k where one.kind == kind_keyword { when not any { when wk_is_constant(k) { any = wk_is_maybe(k) } } }
+    when any and now.state != failed and count(bad_shape) == 0 { read_worked_out() }
+}
+
+def read_worked_out() {
+    clear unfolded
+    clear later
+    clear wk_known
+    state = now.state
+    k = 0
+    repeat until k >= count(tokens) or count(bad_shape) > 0 {
+        when gv_is_file_mark(k) { clear wk_known }
+        choose {
+            when wk_is_constant(k) {
+                name = k + 1
+                from = k + 3
+                wk.line = tokens.from.line
+                count i from k to k + 2 { add tokens.i to later }
+                ends = from
+                repeat until wk_is_end(ends) { ends = ends + 1 }
+                choose {
+                    when wk_is_ours(from, ends) {
+                        wk_work(from, ends)
+                        when count(bad_shape) == 0 {
+                            made = wk_values.0
+                            add wk_constant(name, wk_plain, made.top, made.under, made.is_float) to wk_known
+                            when made.top < 0 { put("-") }
+                            choose {
+                                when made.is_float { wk_put_float(wk_size(made.top), made.under) }
+                                otherwise { wk_put_whole(wk_size(made.top)) }
+                            }
+                            put_words(wk.line)
+                        }
+                    }
+                    otherwise {
+                        wk_note(name, from, ends)
+                        count i from from to ends - 1 { add tokens.i to later }
+                    }
+                }
+                k = ends
+            }
+            otherwise {
+                add tokens.k to later
+                k = k + 1
+            }
+        }
+    }
+    now.state = state
+    when count(bad_shape) == 0 {
+        clear tokens
+        in order later as one { add one to tokens }
+    }
+}

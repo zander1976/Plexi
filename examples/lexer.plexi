@@ -15,13 +15,17 @@ constant kind_end     = 8
 constant between     = 0
 constant in_word     = 1
 constant in_int      = 2      // a whole number that could still become a fraction
-constant in_digits   = 3      // an index, or the digits after the dot
+constant in_digits   = 3      // an index: living.0.health
 constant seen_dot    = 4      // a whole number, then a dot
 constant seen_slash  = 5      // one slash, so maybe a comment
 constant in_comment  = 6
 constant in_text     = 7
 constant failed      = 8
 constant seen_bang   = 9      // a !, which only means something before =
+constant in_fraction = 10     // the digits after the dot of a number
+constant seen_e      = 11     // a number, then an e: 1e3 if digits come, or else the number and a name
+constant seen_e_sign = 12     // a number, an e and a + or a -: 1e-5 if a digit comes
+constant in_power    = 13     // the digits of the power of ten: 1e-5 is a float, as in Python
 
 // What went wrong
 constant bad_letter   = 1
@@ -150,6 +154,16 @@ def finish(int place) {
             now.state = between
             start_token(kind_symbol, before, 1)
         }
+        when now.state == seen_e {                  // 1e is the number 1 and the name e
+            start_token(kind_name, before, 1)
+            finish_word()
+        }
+        when now.state == seen_e_sign {             // 1e+ is 1, e and +
+            two_before = place - 2
+            start_token(kind_name, two_before, 1)
+            finish_word()
+            start_token(kind_symbol, before, 1)
+        }
         otherwise { now.state = between }
     }
 }
@@ -201,12 +215,29 @@ def take(byte letter, int place) {
         when now.state == in_word and is_word_part(letter) { grow_token(1) }
         when now.state == in_int and is_digit(letter) { grow_token(1) }
         when now.state == in_digits and is_digit(letter) { grow_token(1) }
+        when now.state == in_fraction and is_digit(letter) { grow_token(1) }
+        when now.state == in_power and is_digit(letter) { grow_token(1) }
         when now.state == in_int and letter == "." { now.state = seen_dot }
         when now.state == seen_dot and is_digit(letter) {
             last = count(tokens) - 1
             tokens.last.kind = kind_float
             grow_token(2)
-            now.state = in_digits
+            now.state = in_fraction
+        }
+        when (now.state == in_int or now.state == in_fraction) and (letter == "e" or letter == "E") { now.state = seen_e }
+        when now.state == seen_e and (letter == "+" or letter == "-") { now.state = seen_e_sign }
+        when (now.state == seen_e or now.state == seen_e_sign) and is_digit(letter) {
+            last = count(tokens) - 1
+            tokens.last.kind = kind_float
+            grow_token(1)
+            when now.state == seen_e_sign { grow_token(1) }
+            grow_token(1)
+            now.state = in_power
+        }
+        when now.state == seen_e and is_word_part(letter) {        // 1each is 1 and the name each
+            before = place - 1
+            start_token(kind_name, before, 2)
+            now.state = in_word
         }
         when now.state == seen_slash and letter == "/" { now.state = in_comment }
         when now.state == seen_bang and letter == "=" {

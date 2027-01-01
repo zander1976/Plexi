@@ -12,7 +12,7 @@ contexts:
       scope: string.quoted.double.plexi
     - match: '(?<=[A-Za-z0-9_]\.)[A-Za-z]\w*(?!\w|\s*\()'
       scope: variable.other.member.plexi
-    - match: '(?<!\w)[0-9]+(\.[0-9]+)?([fpnumkMGT](?!\w))?'
+    - match: '(?<!\w)[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+|[fpnumkMGT](?!\w))?'
       scope: constant.numeric.plexi
     - match: '(?<=\bdef )\s*[A-Za-z]\w*|(?<=\bstory )\s*[A-Za-z]\w*(?=\s*\()'
       scope: entity.name.function.plexi

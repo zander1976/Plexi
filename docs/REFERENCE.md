@@ -390,6 +390,7 @@ A letter straight on a number is its size, as an engineer writes it. A unit is a
 ```
 big   = 100k              100000            f p n u k M G: 1e-15 to 1e9
 small = 4.7u              0.0000047
+tiny  = 1e-5 + 6.674e-11  e is a power of ten, as in Python, C and MATLAB: 0.00001 and 0.00000000006674, a float. 1e3k is a mistake: e or a size
 gap   = 30 cm + 2 m       2.3
 speed = 100 km/h          27.7777777777778, in m/s
 quick = 5 ms              0.005: five milliseconds

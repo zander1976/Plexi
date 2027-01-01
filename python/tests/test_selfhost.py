@@ -3602,6 +3602,41 @@ def each_number() {
             self.assertEqual(selfhost.run_wasm(folder / "p.wasm", folder), "")
             self.assertEqual((folder / "out").read_bytes(), b"".join(vm.bits(w).to_bytes(4, "little") for w in words))
 
+    def test_powers_of_ten(self):
+        """1e-5 is the number written out, in both compilers, with a unit or without: the same bits in the slow machine and in WebAssembly.
+        1e3k, 1e and 1e+ are refused by both, with the same words at the same line"""
+        words = ["1e-5", "2.5e3", "1.5915494309189534e-05", "6.674e-11", "1E-30", "3.4e38", "0.0e5", "12.5e-1", "1.5E+2", "7e0", "00.5e1", "2.5e3 m", "1.5e-3 km", "1e-5 s"]
+        source = (f"memory {{ all = {len(words)} int\n out = room for 9000 byte\n wide = 2 double }}\n" + "def start() {\n" +
+                  "".join(f"    x{i} = {w}\n    all.{i} = as_bits(x{i})\n" for i, w in enumerate(words)) + "    wide.0 = 6.674e-11\n    wide.1 = 2.5e-3\n" + """
+    in order all as it { one = it
+        count k below 4 {
+            add as_byte(rest(one, 256)) to out
+            one = one / 256 } }
+    save out to "out" otherwise { stop "no" }
+}
+""")
+        text = self.made(source)
+        self.assertTrue(text.startswith("middle"), text)
+        theirs, mine = vm.Machine(middle.lower(understand(source)), saves=False), vm.Machine(text, saves=False)
+        for machine in (theirs, mine):
+            machine.call("start")
+        plain = [w.split()[0] for w in words]
+        wanted = [struct.unpack("<I", struct.pack("<f", float(Fraction(w.split()[0]) * {"km": 1000}.get(w.split()[-1], 1))))[0] for w in words]
+        self.assertEqual(mine.raw("all"), theirs.raw("all"))
+        self.assertEqual([v & 0xffffffff for v in mine.raw("all")], wanted, plain)
+        self.assertEqual(mine.raw("wide"), theirs.raw("wide"))
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "p.wasm").write_bytes(selfhost.as_wasm(selfhost.wasm_writer(self.b), text))
+            self.assertEqual(selfhost.run_wasm(folder / "p.wasm", folder), "")
+            self.assertEqual((folder / "out").read_bytes(), b"".join(w.to_bytes(4, "little") for w in wanted))
+        good = "memory { out = room for 9 byte }\ndef start() {\n    x = 1.0\n"
+        for code in ("x = 1e3k", "x = 2.5e-3u", "x = 1e3m", "x = 1e", "x = 1e+ 2", "x = 2.5E- 1", "x = 1e100", "x = 1e-100", "x = 1ex", "x = 1each", "x = 1e5 s + 1e"):
+            source = good + "    " + code + "\n}\n"
+            with self.subTest(code=code), self.assertRaises(CompileError) as no:
+                understand(source)
+            self.assertEqual(self.made(source).strip(), str(no.exception).splitlines()[0], code)
+
     def test_circle(self):
         """The slow machine in plexi runs the compiler in plexi, and that makes itself. No Python, and nothing made for this processor."""
         with tempfile.TemporaryDirectory() as folder:

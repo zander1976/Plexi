@@ -27,7 +27,7 @@ module.exports = grammar({
 
     comment: () => token(seq("//", /[^\n]*/)),
     identifier: () => /[A-Za-z][A-Za-z0-9_]*/,
-    number: () => /[0-9]+(\.[0-9]+)?/,
+    number: () => /[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?/,
     index: () => token.immediate(/[0-9]+/),
     text: () => /"[^"\n]*"/,
     boolean: () => choice("true", "false"),

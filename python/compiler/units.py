@@ -5,6 +5,8 @@ A letter written straight onto a number is its size, as engineers write it: 100k
     f  p  n  u  k  M  G        1e-15  1e-12  1e-9  1e-6  1e3  1e6  1e9
 
 m and T are units too (metre, tesla), so they are never glued to a number: 10m could be read two ways, and it is a mistake that says both.
+e is no size but a power of ten, as in Python, C and MATLAB: 1e-5 and 6.674e-11 are floats, worked out exactly, so 1.5e-05 is the same as 0.000015
+and every compiler writes 0.000015. A number has an e or a size letter, never both (1e3k is a mistake), and the power goes from e-99 to e99.
 A size with no unit that meets a unit (place + 4.7u, with place in m) is a mistake too: that is nearly always a unit that was forgotten.
 A unit is a word of its own, after a space: 100 m is a hundred metres, 5 ms is five milliseconds, 100k m is a hundred kilometres. It is one word,
 without spaces: km/h, kg*m/s2 (a 2 or a 3 behind a unit is its power). Units are there for checking, so that what goes in and what comes out fit:
@@ -69,8 +71,35 @@ def fits(dim):
 # Decimals, as whole numbers and how many places behind the point: "0.001" is (1, 3)
 
 def decimal(text):
+    """(digits, how many of them are behind the point): 4.7 is (47, 1), 1.5e-05 is (15, 6) and 2.5e3 is (2500, 0)"""
+    text, _, power = text.replace("E", "e").partition("e")
     whole, _, after = text.partition(".")
-    return int(whole + after), len(after)
+    n, places = int(whole + after), len(after) - int(power or 0)
+    return (n * 10 ** -places, 0) if places < 0 else (n, places)
+
+
+def has_power(text):
+    return "e" in text or "E" in text
+
+
+def written_out(text):
+    """1.5e-05 as plexi writes it without an e, exactly: 0.000015. 2.5e3 is 2500.0"""
+    n, places = decimal(text)
+    digits = str(n).rjust(places + 1, "0")
+    whole, after = digits[:len(digits) - places], digits[len(digits) - places:].rstrip("0")
+    return whole + "." + (after or "0")
+
+
+def powers_checked(tokens):
+    """1e5000 is too far: the power of ten behind e goes from -99 to 99"""
+    for t in tokens:
+        if t.kind == "float" and has_power(t.text) and abs(int(t.text.replace("E", "e").partition("e")[2])) > 99:
+            wrong(t.line, f"{t.text}: the power of ten behind e goes from -99 to 99")
+
+
+def without_powers(tokens):
+    """Every 1e-5 that is left becomes 0.00001, so that the rest of the compiler only sees numbers as it always did"""
+    return [Token("float", written_out(t.text), t.line) if t.kind == "float" and has_power(t.text) else t for t in tokens]
 
 
 def times(a, b):
@@ -221,8 +250,14 @@ def wrong(line, why):
 
 
 def with_units(files):
+    for file, tokens in files.items():
+        try:
+            powers_checked(tokens)
+        except CompileError as error:
+            error.file = file
+            raise
     if not any(uses_units(tokens) for tokens in files.values()):
-        return files
+        return {file: without_powers(tokens) for file, tokens in files.items()}
     try:
         found = Found(files)
     except CompileError:
@@ -231,7 +266,7 @@ def with_units(files):
     for file, tokens in files.items():
         try:
             Checker(file, tokens, found).run()
-            out[file] = rewritten(tokens)
+            out[file] = without_powers(rewritten(tokens))
         except CompileError as error:
             error.file = file
             raise
@@ -260,8 +295,13 @@ def number_at(tokens, k, in_memory):
     up, down, ends, dim = (n, places), (1, 0), k + 1, ANY
     if ends < len(tokens) and is_word(tokens[ends]) and glued(t, tokens[ends]):
         letter = tokens[ends].text
+        if letter in ("e", "E") and not has_power(t.text):
+            sign = tokens[ends + 1].text if ends + 1 < len(tokens) and tokens[ends + 1].text in ("+", "-") and glued(tokens[ends], tokens[ends + 1]) else ""
+            wrong(t.line, f"{t.text}{letter}{sign}: an e on a number is a power of ten, with its digits right behind it, as in {t.text}e3 or {t.text}e-5")
         if letter not in SIZES or letter not in ON_NUMBERS:
             wrong(t.line, f"{t.text}{letter}: a letter on a number is its size (f p n u k M G), and a unit comes after a space: {t.text} {letter}")
+        if has_power(t.text):
+            wrong(t.line, f"{t.text}{letter}: a number has a power of ten with e or a size letter, not both")
         exponent = SIZES[letter]
         up = (up[0] * 10 ** exponent, up[1]) if exponent > 0 else (up[0], up[1] - exponent)
         ends += 1

@@ -46,7 +46,7 @@ def words_of(text, mode, comments=False):
             out.append(("name", m.group(), at, at + len(m.group())))
             at += len(m.group())
             continue
-        m = re.match(r"[0-9]+(\.[0-9]+)?", text[at:at + 60])
+        m = re.match(r"[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?", text[at:at + 60])
         if m:
             out.append(("number", m.group(), at, at + len(m.group())))
             at += len(m.group())

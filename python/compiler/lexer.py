@@ -107,11 +107,11 @@ def read_token(text, at, line, before):
         if name.endswith("_"):
             raise CompileError(line, f"'{name}': names cannot end with an underscore")
         return Token("keyword" if name in KEYWORDS else "name", name, line)
-    # In living.0.health the 0 is an index, so never read "0.5" as a fraction after a dot.
+    # In living.0.health the 0 is an index, so never read "0.5" as a fraction after a dot. 1e-5 and 2.5e3 are floats, as in Python
     after_dot = bool(before) and before[-1].kind == "symbol" and before[-1].text == "."
-    number = re.match(r"[0-9]+" if after_dot else r"[0-9]+(\.[0-9]+)?", text[at:])
+    number = re.match(r"[0-9]+" if after_dot else r"[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?", text[at:])
     if number:
-        return Token("float" if "." in number.group() else "int", number.group(), line)
+        return Token("int" if number.group().isdigit() else "float", number.group(), line)
     for symbol in SYMBOLS:
         if text.startswith(symbol, at):
             return Token("symbol", symbol, line)

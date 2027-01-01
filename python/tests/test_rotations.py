@@ -87,7 +87,7 @@ class Package(unittest.TestCase):
             q = q_axis(axis, angle)
             q = q if q[0] >= 0 else tuple(-c for c in q)
             a = f"vec3({axis[0]!r}, {axis[1]!r}, {axis[2]!r})"
-            got = run(f"    q = rotations.from_axis({a}, {angle!r})\n    m = q.to_matrix()\n    t = space.turned({a}, {angle / (2 * math.pi):.20f})\n"
+            got = run(f"    q = rotations.from_axis({a}, {angle!r})\n    m = q.to_matrix()\n    t = space.turned({a}, {angle / (2 * math.pi)!r})\n"
                       f"    p = rotations.from_matrix(m)\n{put('p', 0)}\n"
                       f"    out.4 = m.right.x - t.right.x\n    out.5 = m.up.z - t.up.z\n    out.6 = m.back.y - t.back.y\n    out.7 = m.right.z - t.right.z")
             self.assertAlmostEqual(abs(sum(g * r for g, r in zip(got[0:4], q))), 1, delta=1e-5)

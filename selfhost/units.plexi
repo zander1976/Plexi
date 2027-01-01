@@ -617,12 +617,15 @@ def un_read_number(int k, bool is_count, bool is_working) {
     un.ends = k + 1
     un.dim = un_any
     un.may_be_int = t.kind == kind_int
+    power_at = un_e_at(k)
+    written = t.length
+    when power_at >= 0 { written = power_at }
     when is_working {
         un_big_long.0 = 0
         after_dot = 0
         is_after = false
-        count j below t.length {
-            i = t.start + t.length - 1 - j
+        count j below written {
+            i = t.start + written - 1 - j
             letter = source.i
             choose {
                 when letter == "." { is_after = true }
@@ -635,6 +638,13 @@ def un_read_number(int k, bool is_count, bool is_working) {
         }
         when not is_after { after_dot = 0 }
         un_trim(0)
+        when power_at >= 0 {                    // 2.5e3 is 25 with 1 place, then 3 places fewer: 2500
+            after_dot = after_dot - un_power_of_ten(k)
+            when after_dot < 0 {
+                un_times_ten(0, -after_dot)
+                after_dot = 0
+            }
+        }
         un.up_places = after_dot
         un.down_places = 0
         un_set(1, 1)
@@ -645,6 +655,24 @@ def un_read_number(int k, bool is_count, bool is_working) {
         size = un_size_of(source.first)
         good = tokens.e.length == 1 and size != 99
         when good { good = un_is_on_number(source.first) }
+        when tokens.e.length == 1 and (source.first == "e" or source.first == "E") and power_at < 0 {
+            un_say_token(k)
+            un_say_token(e)
+            sign_at = e + 1
+            when (is_token(sign_at, "+") or is_token(sign_at, "-")) and un_glued(e, sign_at) { un_say_token(sign_at) }
+            un_say(": an e on a number is a power of ten, with its digits right behind it, as in ")
+            un_say_token(k)
+            un_say("e3 or ")
+            un_say_token(k)
+            un_say("e-5")
+            un_wrong(t.line)
+        }
+        when good and power_at >= 0 {
+            un_say_token(k)
+            un_say_token(e)
+            un_say(": a number has a power of ten with e or a size letter, not both")
+            un_wrong(t.line)
+        }
         choose {
             when not good {
                 un_say_token(k)
@@ -715,6 +743,114 @@ def un_read_number(int k, bool is_count, bool is_working) {
         un.ends = un_unit_ends(e)
         un.may_be_int = false
     }
+}
+
+// Where the e of the number at k is, as in 1.5e-05, or -1
+def un_e_at(int k) -> int {
+    found = -1
+    when tokens.k.kind == kind_float {
+        count j below tokens.k.length {
+            i = tokens.k.start + j
+            when source.i == "e" or source.i == "E" { found = j }
+        }
+    }
+    return found
+}
+
+// The power of ten behind the e: -5 for 1e-5. Past 1000 it stays 1000, which is too far anyway
+def un_power_of_ten(int k) -> int {
+    at = un_e_at(k)
+    power = 0
+    is_minus = false
+    count j below tokens.k.length {
+        i = tokens.k.start + j
+        letter = source.i
+        when j > at and letter == "-" { is_minus = true }
+        when j > at and is_digit(letter) {
+            power = power * 10 + as_int(letter) - 48
+            when power > 1000 { power = 1000 }
+        }
+    }
+    when is_minus { power = -power }
+    return power
+}
+
+// 1e5000 is too far: the power of ten behind e goes from -99 to 99
+def un_check_powers() {
+    count k below count(tokens) {
+        when un_e_at(k) >= 0 {
+            power = un_power_of_ten(k)
+            when power > 99 or power < -99 {
+                un_say_token(k)
+                un_say(": the power of ten behind e goes from -99 to 99")
+                un_wrong(tokens.k.line)
+            }
+        }
+    }
+}
+
+// Digit j of the number at k, without its point and before the e
+def un_digit_of(int k, int j, int dot) -> byte {
+    i = tokens.k.start + j
+    when dot >= 0 and j >= dot { i = i + 1 }
+    return source.i
+}
+
+// Every 1e-5 that is left becomes 0.00001, written at the end of the source, so that the rest of the compiler only sees numbers as it always did
+def un_write_powers_out() {
+    count k below count(tokens) {
+        at = un_e_at(k)
+        when at >= 0 {
+            dot = -1
+            count j below at { when un_digit_of(k, j, -1) == "." { dot = j } }
+            many = at
+            after = 0
+            when dot >= 0 {
+                many = at - 1
+                after = at - 1 - dot
+            }
+            lead = many
+            count j below many { when lead == many and un_digit_of(k, j, dot) != "0" { lead = j } }
+            begin = count(source)
+            choose {
+                when lead == many { add "0.0" to source }
+                otherwise {
+                    places = after - un_power_of_ten(k)
+                    total = many - lead
+                    when places < 0 {
+                        total = total - places
+                        places = 0
+                    }
+                    wholes = total - places
+                    choose {
+                        when wholes > 0 { count i below wholes { add un_value_digit(k, lead + i, many, dot) to source } }
+                        otherwise { add "0" to source }
+                    }
+                    add "." to source
+                    behind = wholes
+                    when behind < 0 { behind = 0 }
+                    last = -1
+                    count i from behind to total - 1 { when un_value_digit(k, lead + i, many, dot) != "0" { last = i } }
+                    choose {
+                        when last < 0 { add "0" to source }
+                        otherwise { count i from wholes to last {
+                            choose {
+                                when i < 0 { add "0" to source }
+                                otherwise { add un_value_digit(k, lead + i, many, dot) to source }
+                            }
+                        } }
+                    }
+                }
+            }
+            tokens.k.start = begin
+            tokens.k.length = count(source) - begin
+        }
+    }
+}
+def un_value_digit(int k, int j, int many, int dot) -> byte {
+    digit = as_byte(48)
+    when j < many { digit = un_digit_of(k, j, dot) }
+    return digit
 }
 
 // The number at k times 10 to the power by, as plexi writes it: 10 and -3 is 0.01
@@ -1932,6 +2068,7 @@ def un_used() -> bool {                     // is was anything for units at all?
 }
 
 def add_units() {
+    when now.state != failed and count(bad_shape) == 0 { un_check_powers() }
     when now.state != failed and count(bad_shape) == 0 and un_used() {
         clear un_said
         un.done = false
@@ -1939,4 +2076,5 @@ def add_units() {
         when count(bad_shape) == 0 { un_check_all() }
         when count(bad_shape) == 0 { un_rewrite() }
     }
+    when now.state != failed and count(bad_shape) == 0 { un_write_powers_out() }
 }

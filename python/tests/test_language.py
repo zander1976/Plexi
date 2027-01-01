@@ -4572,6 +4572,51 @@ def f() -> float {
     return c + 1 m/s
 }""", "t")
 
+    POWERS = """
+def a() -> float { return 1e-5 }
+def b() -> float { return 2.5e3 }
+def c() -> float { return 1.5915494309189534e-05 }
+def d() -> double { return 6.674e-11 }
+def e() -> float { return 1.5E+2 + 1e-5 s }
+def g() -> float { return 2.5e3 m + 1.5e-3 km }
+def h() -> float { return 0.0e5 + 12.5e-1 }
+"""
+    WRITTEN_OUT = """
+def a() -> float { return 0.00001 }
+def b() -> float { return 2500.0 }
+def c() -> float { return 0.000015915494309189534 }
+def d() -> double { return 0.00000000006674 }
+def e() -> float { return 150.0 + 0.00001 }
+def g() -> float { return 2500.0 + 1.5 }
+def h() -> float { return 0.0 + 1.25 }
+"""
+
+    def test_powers_of_ten(self):
+        """1e-5 is a float, as in Python, C and MATLAB: exactly the number written out, with or without a unit, so the same C and the same bits"""
+        self.assertEqual(compile_text(BASE.replace("PACKING", "item") + self.POWERS, "t"), compile_text(BASE.replace("PACKING", "item") + self.WRITTEN_OUT, "t"))
+        result = run(self.POWERS, 'printf("%a %a %a %a %a %a %a", t_a(), t_b(), t_c(), t_d(), t_e(), t_g(), t_h());', "item")
+        f = lambda x: struct.unpack("<f", struct.pack("<f", x))[0]
+        wanted = [f(1e-5), 2500.0, f(1.5915494309189534e-05), 6.674e-11, f(150 + f(1e-5)), f(2500 + 1.5), f(1.25)]
+        self.assertEqual([float.fromhex(x) for x in result.stdout.split()], wanted)
+
+    def test_powers_of_ten_that_are_wrong(self):
+        refuses(self, {
+            "def f() -> float { return 1e3k }": "line 18: 1e3k: a number has a power of ten with e or a size letter, not both",
+            "def f() -> float { return 2.5e-3u }": "2.5e-3u: a number has a power of ten with e or a size letter, not both",
+            "def f() -> float { return 1e3m }": "1e3m: a number has a power of ten with e or a size letter, not both",
+            "def f() -> float { return 1e }": "1e: an e on a number is a power of ten, with its digits right behind it, as in 1e3 or 1e-5",
+            "def f() -> float { return 1e+ 2 }": "1e+: an e on a number is a power of ten, with its digits right behind it, as in 1e3 or 1e-5",
+            "def f() -> float { return 2.5E- 1 }": "2.5E-: an e on a number is a power of ten",
+            "def f() -> float { return 1e100 }": "1e100: the power of ten behind e goes from -99 to 99",
+            "def f() -> float { return 1ex }": "1ex: a letter on a number is its size",
+        }, BASE.replace("PACKING", "item"))
+
+    def test_an_index_has_no_power(self):
+        """After a dot a number is an index, so things.1.health stays what it was"""
+        from compiler.lexer import lex
+        self.assertEqual([t.text for t in lex("things.1.health + 1.5e-05 + 2E3")][:-2], ["things", ".", "1", ".", "health", "+", "1.5e-05", "+", "2E3"])
+        self.assertEqual([t.kind for t in lex("1e5 1.5 15")][:3], ["float", "float", "int"])
+
 
 class Said(unittest.TestCase):
     """add "n = ${n}, y = ${y, 2}", name to out: text made of values in one line, made into the adds there were already. A { alone is a letter"""

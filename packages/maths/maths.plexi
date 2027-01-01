@@ -84,7 +84,10 @@ def turned(float x) -> vec3 {
     n = quarters(x)
     r = after_quarters(x, n)
     out = vec3(as_float(both_bits(n, 3)), r, after_quarters_low(x, n, r))
-    when float_abs(x) > 8192 { out = far_quarters(x) }
+    when float_abs(x) > 8192 {
+        out = far_quarters(x)                                   // worked out with ints, so the rest gets the slope of x this way: the same number
+        when not is_odd_one(x) { out.y = out.y - (from_bits(as_bits(x)) - x) }
+    }
     return out
 }
 
@@ -203,11 +206,20 @@ def atan2(float y, float x) -> float {          // the angle of the point (x, y)
     out = z
     choose {
         when x != x or y != y { out = x + y }
-        when y == 0 and x >= 0 and as_bits(x) >= 0 { out = y }               // 0 and -0 stay as they are
-        when y == 0 and as_bits(y) >= 0 { out = 3.1415927 }
-        when y == 0 { out = -3.1415927 }
-        when x == 0 and y > 0 { out = 1.5707964 }
-        when x == 0 { out = -1.5707964 }
+        when y == 0 and x >= 0 and as_bits(x) >= 0 {               // 0 and -0 stay as they are. y / x is 0 too, and it has the slope
+            out = y
+            when x != 0 { out = y / x }
+        }
+        when y == 0 and as_bits(y) >= 0 {
+            out = 3.1415927
+            when x != 0 { out = 3.1415927 + y / x }
+        }
+        when y == 0 {
+            out = -3.1415927
+            when x != 0 { out = -3.1415927 + y / x }
+        }
+        when x == 0 and y > 0 { out = 1.5707964 - x / y }
+        when x == 0 { out = -1.5707964 - x / y }
         when x < 0 and y < 0 { out = (z + 0.000000087422776573) - 3.1415927 }
         when x < 0 { out = 3.1415927 - (z + 0.000000087422776573) }
         when y < 0 { out = -z }
@@ -233,7 +245,7 @@ def asin(float x) -> float {
         out = 0.78539818525 - ((2 * r - (-0.000000043711388287 - 2 * c)) - (0.78539818525 - 2 * w))
         when x < 0 { out = -out }
     }
-    when a == 1 { out = 1.5707964 * x }                           // the float that is nearest to pi/2
+    when a == 1 { out = 1.5707964 * x - x * root(1 - a) }                           // the float that is nearest to pi/2
     when a > 1 { out = from_bits(float_nan) }
     when x != x { out = x }
     when x == 0 { out = x }                      // 0 and -0 stay as they are
@@ -395,15 +407,24 @@ def pow(float x, float y) -> float {             // x to the power y: log(x) and
         }
     }
     choose {
-        when y == 0 { out = 1.0 }
-        when x == 1 { out = 1.0 }
+        when y == 0 {                                            // 1, and y log(x) is 0 too, but it has the slope by y
+            out = 1.0
+            when x > 0 and not is_infinite(x) { out = 1.0 + y * log(x) }
+        }
+        when x == 1 {                                            // 1, and (x - 1) y is 0 too, with the slope by x
+            out = 1.0
+            when not is_odd_one(y) { out = 1.0 + (x - 1.0) * y }
+        }
         when x != x or y != y { out = x + y }
         when x == -1 and is_infinite(y) { out = 1.0 }
         when is_infinite(y) and ((a > 1 and y > 0) or (a < 1 and y < 0)) { out = from_bits(float_infinity) }
         when is_infinite(y) { out = 0.0 }
         when is_infinite(a) and y > 0 { out = from_bits(float_infinity) }
         when is_infinite(a) { out = 0.0 }
-        when x == 0 and y > 0 { out = 0.0 }
+        when x == 0 and y > 0 {
+            out = 0.0
+            when y == 1 { out = float_abs(x) }                  // the slope by x is 1 there. -0 gets its sign below
+        }
         when x == 0 { out = from_bits(float_infinity) }
         when x < 0 and not is_whole(y) { out = from_bits(float_nan) }
     }
@@ -471,7 +492,7 @@ def erf(float x) -> float {
     }
     when x < 0 { out = -out }
     when x != x { out = x }
-    when x == 0 { out = x }                      // 0 and -0 stay as they are
+    when x == 0 { out = x * 1.1283792 }          // 0 and -0 stay as they are, and the slope is 2 / root(pi)
     return out
 }
 
@@ -565,6 +586,16 @@ def cos_near_double(double r, double lo) -> double {
     return w + (((1.0 - w) - hz) + (z * z * (0.04166666666666660 + z * (-0.001388888888887411 + z * (0.00002480158728947673 + z * (-0.0000002755731435139066 + (z * 0.000000001) * (2.087572321298175 - (z * 0.01) * 1.135964755778819))))) - r * lo))
 }
 
+def double_without_slope(double x) -> double {         // the same number, made again from ints, so that a slope sees nothing move. For |x| > 1e6
+    a = double_abs(x)
+    e = floor_power_of_two_double(a)
+    m = a * two_to_double(52 - e)                          // whole, below 2^53
+    hi = as_int(m * two_to_double(-26))
+    lo = as_int(m - as_double(hi) * two_to_double(26))
+    out = (as_double(hi) * two_to_double(26) + as_double(lo)) * two_to_double(e - 52)
+    when x < 0.0 { out = -out }
+    return out
+}
 def near_quarters_double(double x) -> int {
     out = both_bits(quarters_double(x), 3)
     when double_abs(x) > 1000000.0 { out = as_int(far_double(x, 0)) }
@@ -573,6 +604,7 @@ def near_quarters_double(double x) -> int {
 def near_rest_double(double x) -> double {
     out = after_quarters_double(x, quarters_double(x))
     when double_abs(x) > 1000000.0 { out = far_double(x, 1) }
+    when double_abs(x) > 1000000.0 and not is_infinite_double(x) { out = out - (double_without_slope(x) - x) }     // worked out with ints: the same number, with the slope of x
     return out
 }
 def near_low_double(double x, double r) -> double {
@@ -712,12 +744,18 @@ def atan2(double y, double x) -> double {
     lo = as_double(1) * 0.0000000000000001 * 1.224646799147353          // pi - the double that is nearest to it
     choose {
         when x != x or y != y { out = x + y }
-        when y == 0.0 and x > 0.0 { out = y }
+        when y == 0.0 and x > 0.0 { out = y / x }             // 0 and -0 stay as they are, with the slope by y
         when y == 0.0 and x == 0.0 and 1.0 / x > 0.0 { out = y }
-        when y == 0.0 and 1.0 / y > 0.0 { out = pi_double() }
-        when y == 0.0 { out = 0.0 - pi_double() }
-        when x == 0.0 and y > 0.0 { out = half_pi_double() }
-        when x == 0.0 { out = 0.0 - half_pi_double() }
+        when y == 0.0 and 1.0 / y > 0.0 {
+            out = pi_double()
+            when x != 0.0 { out = pi_double() + y / x }
+        }
+        when y == 0.0 {
+            out = 0.0 - pi_double()
+            when x != 0.0 { out = (0.0 - pi_double()) + y / x }
+        }
+        when x == 0.0 and y > 0.0 { out = half_pi_double() - x / y }
+        when x == 0.0 { out = (0.0 - half_pi_double()) - x / y }
         when x < 0.0 and y < 0.0 { out = (z - lo) - pi_double() }
         when x < 0.0 { out = pi_double() - (z - lo) }
         when y < 0.0 { out = -z }
@@ -766,6 +804,7 @@ def asin(double x) -> double {
         }
         when x < 0.0 { out = -out }
     }
+    when a == 1.0 { out = half_pi_double() * x - x * root(1.0 - a) }      // the same number, and the slope is infinite, as it is
     when a > 1.0 { out = (x - x) / (x - x) }
     when x != x { out = x }
     when x == 0.0 { out = x }                      // 0 and -0 stay as they are
@@ -973,15 +1012,27 @@ def pow(double x, double y) -> double {   // as pow: log(x) and y log(x) in two 
     }
     one = as_double(1)
     choose {
-        when y == 0.0 { out = one }
-        when x == 1.0 { out = one }
+        when y == 0.0 {
+            out = one
+            when x > 0.0 and not is_infinite_double(x) { out = one + y * log(x) }
+        }
+        when x == 1.0 {
+            out = one
+            when y == y and not is_infinite_double(y) { out = one + (x - 1.0) * y }
+        }
         when x != x or y != y { out = x + y }
         when x == -1.0 and is_infinite_double(y) { out = one }
         when is_infinite_double(y) and ((a > 1.0 and y > 0.0) or (a < 1.0 and y < 0.0)) { out = two_to_double(1023) * 2.0 }
         when is_infinite_double(y) { out = 0.0 * one }
         when is_infinite_double(a) and y > 0.0 { out = a }
         when is_infinite_double(a) { out = 0.0 * one }
-        when x == 0.0 and y > 0.0 { out = 0.0 * one }
+        when x == 0.0 and y > 0.0 {
+            out = 0.0 * one
+            when y == 1.0 {                                      // the slope by x is 1 there. -0 gets its sign below
+                out = x
+                when 1.0 / x < 0.0 { out = -x }
+            }
+        }
         when x == 0.0 { out = two_to_double(1023) * 2.0 }
         when x < 0.0 and not is_whole_double(y) { out = (x - x) / (x - x) }
     }

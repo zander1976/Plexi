@@ -801,6 +801,8 @@ same mistake and the same `after`, share that one run. Without a field it is a w
 - It follows `+ - * /`, `root`, `when`, `count` and `in order` that add up (`total = total + x`), an `each` that writes its own rows, and functions of ours that answer
   something: `bent(total)` goes through `d bent(total) / d x` (x is the name of its input), from the part above. Also those of a package: `maths.exp` and `maths.log` give cross entropy. Where a
   function is there for a float and for a double, as those two, the float one has the slope.
+- Layers in a `count`, where the `each` of step l reads what step l - 1 wrote (`count l from 1 to layers - 1 { each says as x at i where ... { ... says.(... - wide) ... } }`),
+  go back from the last step to the first, so every layer gets its slope. Each step should write rows of its own: the way back reads them as think() left them.
 - The biggest of a few, as pooling wants it, is `m = a` and then `when b > m { m = b }` for each other one: the blame goes to the one that was biggest.
 - think() may only write its `each` rows and the mistake. It may call functions of its file that say nothing back.
 - It says what it cannot follow, and does not guess: a `choose`, a loop that does more than add up (like the biggest of a row), an `each` in an `each`, a vec3 in between,

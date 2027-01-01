@@ -210,7 +210,7 @@ def is_cut(int k) -> bool {                 // a small change does nothing in th
     choose {
         when is_token(k - 1, ".") or not is_name_token(k) { }
         otherwise {
-            answer = is_token(k, "as_int") or is_token(k, "as_float") or is_token(k, "as_byte") or is_token(k, "as_bits") or is_token(k, "from_bits") or is_token(k, "luck") or
+            answer = is_token(k, "as_int") or is_token(k, "as_byte") or is_token(k, "as_bits") or is_token(k, "from_bits") or is_token(k, "luck") or
                 is_token(k, "rest") or is_token(k, "bit") or is_token(k, "shifted") or is_token(k, "both_bits") or is_token(k, "different_bits") or is_token(k, "count") or
                 is_token(k, "sum") or is_token(k, "part")
         }
@@ -259,29 +259,34 @@ def moves_there(int k, int a, int b) -> bool {
     is_out = false
     repeat until is_out or not good {
         deep = 0
+        is_mine = true                      // g(x, x > 1): a question only cuts its own part of the ( )
         i = left - 1
         repeat until i < a or deep < 0 {
             when is_token(i, ")") { deep = deep + 1 }
             when is_token(i, "(") { deep = deep - 1 }
-            when deep == 0 and is_yes_or_no(i) { good = false }
+            when deep == 0 and is_token(i, ",") { is_mine = false }
+            when deep == 0 and is_mine and is_yes_or_no(i) { good = false }
             i = i - 1
         }
         is_out = deep == 0
         left = i + 1
         deep = 0
+        is_mine = true
         i = right + 1
         repeat until i >= b or deep < 0 {
             when is_token(i, "(") { deep = deep + 1 }
             when is_token(i, ")") { deep = deep - 1 }
-            when deep == 0 and is_yes_or_no(i) { good = false }
+            when deep == 0 and is_token(i, ",") { is_mine = false }
+            when deep == 0 and is_mine and is_yes_or_no(i) { good = false }
             i = i + 1
         }
         right = i - 1
         when good and not is_out and left > a and is_name_token(left - 1) {
             called = left - 1
             choose {
+                when is_token(called, "sum") and not is_token(called - 1, ".") { }          // of one of many, or else split_call says so
                 when is_cut(called) { good = false }
-                when is_token(called, "root") or is_token(called, "vec3") or is_token(called, "vec4") { }
+                when is_token(called, "root") or is_token(called, "vec3") or is_token(called, "vec4") or is_token(called, "as_float") or is_token(called, "as_double") { }
                 otherwise {
                     opens = slope_of_what(home_of_call(called), tokens.called)
                     when opens >= 0 { good = is_sloped(says_what(opens)) }
@@ -491,7 +496,24 @@ def split_call(int a, int name, int b) {
             note_words(a, b)
             note(")) ")
         }
-        when a == name and (is_token(a, "vec3") or is_token(a, "vec4")) {
+        when a == name and is_token(a, "sum") {
+            one = a + 2
+            choose {
+                when b == a + 4 and one_of_many(one) >= 0 {
+                    put("as_")
+                    put_token(one_of_many(one))
+                    put("(as_int(")
+                    put_partner(tokens.one)
+                    put(" >= 0 and ")
+                    put_partner(tokens.one)
+                    put(" < count(")
+                    put_token(one)
+                    put("))) ")
+                }
+                otherwise { bad("the slope through sum( ) is known only of a many that is given, by one of it: sum(ys) and d f(ys) / d ys.k. Else add it up with in order", tokens.a.line) }
+            }
+        }
+        when a == name and (is_token(a, "vec3") or is_token(a, "vec4") or is_token(a, "as_float") or is_token(a, "as_double")) {       // as_float of a float or a double: the slope goes through
             note_words(a, a + 2)
             from = name + 2
             repeat until from >= b {
@@ -826,6 +848,74 @@ def add_slope_word(token name) {
 
 def copy_to_later(int a, int b) { count k from a to b - 1 { add tokens.k to later } }
 
+// in order zs as z { ... } with a slope by one of zs: z moves too, by 1 where its place is the one, and 0 elsewhere. Without at i, it gets one
+def is_loop_by_one(int k) -> bool {
+    good = k + 4 < slope.closes and tokens.k.kind != kind_text and is_token(k, "in") and is_token(k + 1, "order") and is_token(k + 3, "as")
+    when good { good = one_of_many(k + 2) >= 0 }
+    return good
+}
+def loop_brace(int k) -> int {              // the { of the in order at k
+    j = k + 5
+    deep = 0
+    repeat until j >= slope.closes or deep == 0 and is_token(j, "{") {
+        when is_token(j, "(") { deep = deep + 1 }
+        when is_token(j, ")") { deep = deep - 1 }
+        j = j + 1
+    }
+    return j
+}
+def loop_word(int k, int brace, bool is_place) -> int {    // the name behind at (or -1), or where at ... can go: in front of where, nearest, or the {
+    found = -1
+    deep = 0
+    count j from k + 5 to brace - 1 {
+        when is_token(j, "(") { deep = deep + 1 }
+        when is_token(j, ")") { deep = deep - 1 }
+        when found < 0 and deep == 0 and tokens.j.kind != kind_text {
+            choose {
+                when is_place { when is_token(j, "at") { found = j + 1 } }
+                otherwise { when is_token(j, "where") or is_token(j, "nearest") { found = j } }
+            }
+        }
+    }
+    when found < 0 and not is_place { found = brace }
+    return found
+}
+def copy_rated(int a, int b, int line) {
+    from = a
+    count k from a to b - 1 { when is_loop_by_one(k) {
+        brace = loop_brace(k)
+        place = loop_word(k, brace, true)
+        when place < 0 {
+            put_at = loop_word(k, brace, false)
+            copy_to_later(from, put_at)
+            put("at slope_at_")
+            put_token(k + 4)
+            put(" ")
+            put_words(line)
+            from = put_at
+        }
+        copy_to_later(from, brace + 1)
+        put_row("")
+        put_partner(word_at(k + 4))
+        put(" = as_")
+        put_token(one_of_many(k + 2))
+        put("(as_int(")
+        choose {
+            when place < 0 {
+                put("slope_at_")
+                put_token(k + 4)
+            }
+            otherwise { put_token(place) }
+        }
+        put(" == ")
+        put_partner(word_at(k + 2))
+        put_row("))")
+        put_words(line)
+        from = brace + 1
+    } }
+    copy_to_later(from, b)
+}
+
 def make_rated(slope_job job) {
     clear slope_words
     clear slope_ones
@@ -834,6 +924,7 @@ def make_rated(slope_job job) {
         when as_int(letter) == 49 { add_slope_word(word_at(p.name)) }
         when as_int(letter) == 49 and p.is_many { add p to slope_ones }
     }
+    count k from slope.opens + 1 to slope.closes - 1 { when is_loop_by_one(k) { add_slope_word(word_at(k + 4)) } }
     find_slope_lines()
     size = -1
     repeat until size == count(slope_words) {                   // a loop can bring it back to an earlier line
@@ -878,7 +969,7 @@ def make_rated(slope_job job) {
     put_words(line)
     at = slope.opens + 1
     in order slope_lines as one {
-        copy_to_later(at, one.begins)
+        copy_rated(at, one.begins, line)
         at = one.ends
         first = one.begins
         line = tokens.first.line
@@ -913,7 +1004,7 @@ def make_rated(slope_job job) {
             otherwise { copy_to_later(first, one.ends) }
         }
     }
-    copy_to_later(at, slope.closes)
+    copy_rated(at, slope.closes, line)
     put_row("}")
     put_words(line)
 }

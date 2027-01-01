@@ -142,7 +142,7 @@ layout bl_note {
     int   kind
     int   names
     int   row
-    int   node
+    int   node                              // count: the names before it, for where it begins and stops
     token word                              // the variable
     token total                             // what it is called now
     int   sign                              // of a sum: 1 or -1
@@ -1369,6 +1369,18 @@ def bl_path_of(int from, int many, int names, int row) {
 }
 
 // Every node inside top, each one after what is inside it: bl_order from the end to the front
+def bl_reads_key(int top, token held_in, token part_of, int names, int row) {     // does this value read the memory of the key, the row's own field: into blamer.moves
+    bl_order_of(top)
+    found = false
+    count j below count(bl_order) {
+        n = bl_order.j
+        when bl_nodes.n.kind == bl_path_node {
+            bl_path_of(bl_nodes.n.from, bl_nodes.n.many, names, row)
+            when blamer.where_is == bl_is_memory and blamer.has_key { when bl_same(blamer.key_memory, held_in) and bl_same(blamer.key_part, part_of) { found = true } }
+        }
+    }
+    blamer.moves = found
+}
 def bl_order_of(int top) {
     clear bl_order
     clear bl_pile
@@ -1550,7 +1562,7 @@ def bl_moves_of(int top, int names, int row) {
             when kind == bl_call_node {
                 from = bl_nodes.n.from
                 called = bl_segs.from
-                is_cut = bl_nodes.n.many == 1 and (bl_is_int_call(called) or bl_is(called, "as_float") or bl_is(called, "luck") or bl_is(called, "from_bits"))
+                is_cut = bl_nodes.n.many == 1 and (bl_is_int_call(called) or bl_is(called, "luck") or bl_is(called, "from_bits"))
                 when not is_cut {
                     begins = bl_nodes.n.a
                     count i below bl_nodes.n.b {
@@ -1600,7 +1612,7 @@ def bl_check_reads(int top) {
         when kind == bl_call_node {
             from = bl_nodes.n.from
             called = bl_segs.from
-            is_cut = bl_nodes.n.many == 1 and (bl_is_int_call(called) or bl_is(called, "as_float") or bl_is(called, "luck") or bl_is(called, "from_bits"))
+            is_cut = bl_nodes.n.many == 1 and (bl_is_int_call(called) or bl_is(called, "luck") or bl_is(called, "from_bits"))
             goes_on = is_reached and not is_cut
             begins = bl_nodes.n.a
             count i below bl_nodes.n.b {
@@ -2125,6 +2137,7 @@ def bl_forward_count(int f, int s) {
     bl_notes.told.head_start = hs
     bl_notes.told.head_size = hl
     bl_notes.told.sums = bl_frames.f.sums
+    bl_notes.told.node = names                  // where it begins and stops, as they were before it: the way back may go from the last step
     bl_find_changed(bl_steps.s.body, names, bl_frames.f.sums, true)
     inner_sums = bl_frames.f.sums
     in order bl_found as word {
@@ -2562,6 +2575,9 @@ def bl_back_call(int n, int bs, int bn, int names, int row) {
         when many == 1 and bl_is(called, "root") {
             when args > 0 { bl_task_made(bl_args.begins, bl_rooted, n, -1, bs, bn) }
         }
+        when many == 1 and bl_is(called, "as_float") {          // of a float it is the same number
+            when args > 0 { bl_task_made(bl_args.begins, bl_as_is, -1, -1, bs, bn) }
+        }
         otherwise {
             opens = bl_function(from, many)
             choose {
@@ -2648,7 +2664,27 @@ def bl_back_note(int f, int n) {
                     bl_put(".")
                     bl_put_word(bl_keys.k.to_part)
                 }
-                bl_back(one.node, bs, count(bl_text) - bs, one.names, row, writes)
+                bn = count(bl_text) - bs
+                bl_reads_key(one.node, one.held_in, one.part, one.names, row)
+                when blamer.moves {      // g = g + x: the g before gets the blame of the new g through x, and not twice
+                    blamer.made = blamer.made + 1
+                    ns = count(bl_text)
+                    bl_put("d_")
+                    bl_put_number(blamer.made)
+                    nn = count(bl_text) - ns
+                    bl_begin()
+                    bl_put_span(ns, nn)
+                    bl_put(" = ")
+                    bl_put_span(bs, bn)
+                    bl_end(writes)
+                    bl_begin()
+                    bl_put_span(bs, bn)
+                    bl_put(" = 0.0")
+                    bl_end(writes)
+                    bs = ns
+                    bn = nn
+                }
+                bl_back(one.node, bs, bn, one.names, row, writes)
             }
         }
         when kind == bl_sum_note {
@@ -2712,7 +2748,23 @@ def bl_back_note(int f, int n) {
         when kind == bl_count_note {
             st = one.step
             loop_word = bl_steps.st.name
-            add bl_name(loop_word, loop_word, bl_word.int_word, one.names) to bl_names
+            // A step that writes rows may be read by the next step (layer after layer): then the way back goes from the last step to the first
+            bl_walk(bl_steps.st.body)
+            backwards = false
+            in order bl_list as inside { when bl_steps.inside.kind == bl_rows_step { backwards = true } }
+            step_word = loop_word
+            made_at = 0
+            when backwards {
+                blamer.made = blamer.made + 1
+                made_at = blamer.made
+                bl_begin_word()
+                add part(source, loop_word.start, loop_word.length) to source
+                add "_v" to source
+                bl_add_number(blamer.made)
+                bl_end_word()
+                step_word = blamer.word
+            }
+            add bl_name(loop_word, step_word, bl_word.int_word, one.names) to bl_names
             inner_names = count(bl_names) - 1
             inner_list = blamer.lists
             blamer.lists = blamer.lists + 1
@@ -2723,9 +2775,32 @@ def bl_back_note(int f, int n) {
             going_back = count(bl_buffers)
             bl_buffer_made()
             bl_begin()
-            bl_put_span(one.head_start, one.head_size)
+            choose {
+                when backwards {
+                    bl_put("count b_step_")
+                    bl_put_number(made_at)
+                    bl_put(" below ")
+                    bl_put_node(bl_steps.st.value, one.node, row)
+                    when bl_steps.st.first >= 0 {
+                        bl_put(" - ")
+                        bl_put_node(bl_steps.st.first, one.node, row)
+                        bl_put(" + 1")
+                    }
+                }
+                otherwise { bl_put_span(one.head_start, one.head_size) }
+            }
             bl_put(" {")
             bl_end(writes)
+            when backwards {
+                bl_begin()
+                bl_put_word(step_word)
+                bl_put(" = ")
+                bl_put_node(bl_steps.st.value, one.node, row)
+                when bl_steps.st.first < 0 { bl_put(" - 1") }
+                bl_put(" - b_step_")
+                bl_put_number(made_at)
+                bl_end(writes)
+            }
             bl_holds(writes, inner_decls, -1)
             bl_holds(writes, inner, -1)
             bl_holds(writes, going_back, -1)
@@ -2982,6 +3057,13 @@ def bl_make(int g) {
         is_fine = mb >= 0 and mi >= 0 and not want.is_long
         when is_fine { is_fine = bl_mems.mb.many.length > 0 and bl_mems.mi.many.length > 0 }
         when not is_fine { bad("this should be a memory of this file with many floats, or one float field of that: weights.is", group.line) }
+        when is_fine {
+            kind_by = bl_mems.mb.kind
+            when want.by_part.length > 0 { kind_by = bl_field_kind(kind_by, want.by_part) }
+            kind_into = bl_mems.mi.kind
+            when want.into_part.length > 0 { kind_into = bl_field_kind(kind_into, want.into_part) }
+            when not bl_is(kind_by, "float") or not bl_is(kind_into, "float") { bad("this is not a float, and only a float has a slope: make it a memory of many floats, or one float field of that: weights.is", group.line) }
+        }
         add bl_key(want.by_memory, want.by_part, want.into_memory, want.into_part) to bl_keys
     }
     body = blamer.first

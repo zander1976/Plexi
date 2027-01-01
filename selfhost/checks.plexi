@@ -256,6 +256,13 @@ def check_group(int g) {
         when good { good = fields.f.type == type_int }
         when not good { wrong("a name is made of ints, and this is no int of it") }
     }
+    is_twice = false                            // as checker.py: first_named gives three names, so a fourth one would not be looked at
+    count k below groups.g.names { count j below k {
+        a = groups.g.names_first + k
+        b = groups.g.names_first + j
+        when same(names_by.a.start, names_by.a.length, names_by.b.start, names_by.b.length) { is_twice = true }
+    } }
+    when groups.g.names > 3 or is_twice { wrong("a name is one, two or three different fields") }
 }
 
 def is_announced(int owner, int shape_wanted) -> bool {

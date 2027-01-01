@@ -281,6 +281,10 @@ class Everything(unittest.TestCase):
             known = names.look(path)
             self.assertEqual(known.mistakes, [])
             self.assertEqual((known.names[path][3, 9].what, known.names[path][3, 9].of), ("constant", "rows"))
+            path.write_text("layout weight { float is\n float matters }\nmemory {\n    w1 = 16 by 3 weight\n    xs = 3 float\n    mistake = float\n}\n"       # a table: w1.j.k.is
+                            "def think() {\n    t = 0.0\n    count j below 16 { count k below 3 { t = t + w1.j.k.is * xs.k } }\n    mistake = t * t\n}\n"
+                            "def go() { w1.matters = d mistake / d w1.is after think() }\n")
+            self.assertEqual(names.look(path).mistakes, [])
 
     def test_words(self):
         self.assertEqual((KEYWORDS | ALWAYS) - set(words.WORDS) - {"by", "for", "from"}, set())

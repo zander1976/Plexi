@@ -1454,6 +1454,93 @@ class Answers(unittest.TestCase):
         refuses(self, {"def g(many double y, double x) -> double { return y.0 * x }\ndef f(many double y) -> double { return d2 g(y, as_double(1), 0) / d y d x }": "a slope by one of many goes alone",
                       "def g(many double y) -> double { return y.0 }\ndef f(many double y) -> double { return d g(y) / d y }": "a slope by one of many says which one: d cost(ys) / d ys.k"})
 
+    WRONG_BEFORE = """memory { out = 8 float
+    ys = room for 3 float
+    xs = 2 float
+    bs = 2 float
+    mistake = float
+    w = 2 by 2 weight
+    gaps = 2 float
+    used = int
+    mistake2 = float }
+layout weight { float is
+ float matters }
+def think2() {
+    each gaps as h at r {
+        h = 0.0
+        when r < used {
+            gap = w.r.0.is - 1.0
+            h = h + gap * gap
+            gap2 = w.r.1.is - 1.0
+            h = h + gap2 * gap2
+        }
+    }
+    mistake2 = gaps.0 + gaps.1
+}
+def f1(float x) -> float { return as_float(x) * x }
+def f2(float x) -> float { return as_float(as_double(x) * as_double(x)) }
+def g(float a, bool b) -> float {
+    r = a
+    when b { r = a * 2.0 }
+    return r
+}
+def f3(float x) -> float { return g(x, x > 1.0) }
+def f5(many float zs) -> float {
+    t = 0.0
+    in order zs as z { t = t + z * z }
+    return t
+}
+def f5b(many float zs) -> float {
+    t = 0.0
+    in order zs as z at i where i > 0 { t = t + z * z * as_float(i) }
+    return t
+}
+def f6(many float zs) -> float { return sum(zs) * 3.0 }
+def think() { mistake = as_float(xs.0) * xs.0 + xs.1 * as_float(xs.1 * 2.0) }
+def fill() {
+    add 1.0 to ys
+    add 2.0 to ys
+    add 3.0 to ys
+    out.0 = d f1(3) / d x
+    out.1 = d f2(3) / d x
+    out.2 = d f3(2) / d x
+    out.3 = d f5(ys) / d zs.1
+    out.4 = d f6(ys) / d zs.1
+    out.5 = d f5b(ys) / d zs.2
+    out.6 = d f5b(ys) / d zs.0
+    xs.0 = 3.0
+    xs.1 = 0.5
+    bs = d mistake / d xs after think()
+    used = 2
+    w.0.0.is = 0.5
+    w.0.1.is = 2.0
+    w.1.0.is = 8.0
+    w.1.1.is = 1.5
+    w.matters = d mistake2 / d w.is after think2()
+}
+def answer(int i) -> float { return out.i }
+def blame(int i) -> float { return bs.i }
+def each_blame(int i) -> float { return w.(i / 2).(rest(i, 2)).matters }"""
+
+    def test_slopes_that_were_wrong(self):
+        """docs/review-slopes.md 1 to 4: as_float of a float, a question given to a call, by one of many through in order and sum, forward and back, and g = g + x
+        twice in a row of an each on the way back. Against a finite difference"""
+        h = 1e-3
+        ys = [1.0, 2.0, 3.0]
+        moved = lambda f, k: (f([y + h * (i == k) for i, y in enumerate(ys)]) - f([y - h * (i == k) for i, y in enumerate(ys)])) / (2 * h)
+        finite = lambda f, x: (f(x + h) - f(x - h)) / (2 * h)
+        f5 = lambda zs: sum(z * z for z in zs)
+        f5b = lambda zs: sum(z * z * i for i, z in enumerate(zs) if i > 0)
+        mistake = lambda x0, x1: x0 * x0 + x1 * x1 * 2
+        right = [finite(lambda x: x * x, 3), finite(lambda x: x * x, 3), finite(lambda x: x * 2 if x > 1 else x, 2), moved(f5, 1), moved(lambda zs: 3 * sum(zs), 1),
+                 moved(f5b, 2), moved(f5b, 0), 0, finite(lambda x: mistake(x, 0.5), 3), finite(lambda x: mistake(3, x), 0.5)] + [finite(lambda x: (x - 1) ** 2, v) for v in (0.5, 2.0, 8.0, 1.5)]       # g = g + gap * gap twice in an each: once each
+        with tempfile.TemporaryDirectory() as folder:
+            done = build_and_run(Path(folder), *compile_text(self.WRONG_BEFORE, "t"), 't_fill(); for (int i = 0; i < 8; i++) printf("%g ", t_answer(i)); printf("%g %g ", t_blame(0), t_blame(1)); for (int i = 0; i < 4; i++) printf("%g ", t_each_blame(i));')
+        self.assertEqual(done.stderr, "")
+        for number, (one, wanted) in enumerate(zip([float(x) for x in done.stdout.split()], right, strict=True)):
+            self.assertAlmostEqual(one, wanted, delta=1e-3, msg=str(number))
+        refuses(self, {"memory { ns = 3 int\n bs = 3 float\n mistake = float }\ndef think() { mistake = as_float(ns.0 * ns.1) }\ndef go() { bs = d mistake / d ns after think() }": "only a float has a slope"})
+
     NET = """layout weight { float is
  float matters }
 layout cell { float out }

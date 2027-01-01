@@ -25,10 +25,11 @@ from .checker import MATHS
 from .errors import CompileError
 from .lexer import Token, in_place_of, lex
 
+PASSES = ("as_float", "as_double", "vec3", "vec4")      # the slope goes through as it is: as_float(x) of a float or double is the same number
 SMOOTH = {"float": 1, "double": 1, "vec3": 3, "vec4": 4}
 FLOATY = ("float", "vec3", "vec4")    # of two functions with one name, the one of these has the slope
 ONE = ("float", "double")           # one number, so one slope
-CUTS = {"as_int", "as_float", "as_byte", "as_bits", "from_bits", "luck", "rest", "bit", "shifted", "both_bits", "different_bits", "count", "sum", "part"}      # a small change does nothing here
+CUTS = {"as_int", "as_byte", "as_bits", "from_bits", "luck", "rest", "bit", "shifted", "both_bits", "different_bits", "count", "sum", "part"}      # a small change does nothing here
 NO_NUMBER = {"<", "<=", ">", ">=", "==", "!=", "and", "or", "not", "has"}
 
 
@@ -249,6 +250,7 @@ class Slopes:
         self.partner = {}                       # variable: how fast it changes
         self.moving = set(moving)
         self.one_of = {p: k for p, k, is_many in f.params if p in moving and is_many}       # a slope by one of many: its partner says which one
+        self.loops = self.loops_by_one(f.tokens, f.opens + 1, f.closes)
         lines = list(self.lines(f.tokens, f.opens + 1, f.closes))
         size = -1
         while size != len(self.moving):         # a loop can bring it back to an earlier line
@@ -263,7 +265,7 @@ class Slopes:
                 out += said(f"{self.slope_of(p)} = {p} * 0\n", f.tokens[f.begins].line)
         at = f.opens + 1
         for begins, value, ends in lines + [(f.closes, f.closes, f.closes)]:
-            out += f.tokens[at:begins]
+            out += self.copied(f.tokens, at, begins)
             at = ends
             words = f.tokens[begins:ends]
             if not words:
@@ -287,6 +289,35 @@ class Slopes:
                 continue
             out += words
         self.add(file, out + said("}\n", f.tokens[f.closes].line))
+
+    def loops_by_one(self, tokens, a, b):
+        """in order zs as z { ... } with a slope by one of zs: z moves too, by 1 where its place is the one, and 0 elsewhere.
+        {the word that the words go in front of, or behind (-1 - it): words}. Without at i, it gets one"""
+        loops = {}
+        for k in range(a, b - 4):
+            if not (tokens[k].kind == "keyword" and tokens[k].text == "in" and tokens[k + 1].text == "order" and str(tokens[k + 2].text) in self.one_of and tokens[k + 3].text == "as"):
+                continue
+            many, item, place, put_at, j, deep = str(tokens[k + 2].text), str(tokens[k + 4].text), None, None, k + 5, 0
+            while j < b and not (deep == 0 and is_symbol(tokens[j], "{")):
+                deep += is_symbol(tokens[j], "(") - is_symbol(tokens[j], ")")
+                if deep == 0 and tokens[j].kind == "keyword" and tokens[j].text == "at" and place is None:
+                    place = str(tokens[j + 1].text)
+                if deep == 0 and tokens[j].kind == "keyword" and tokens[j].text in ("where", "nearest") and put_at is None:
+                    put_at = j
+                j += 1
+            line = tokens[k].line
+            if place is None:
+                place = f"slope_at_{item}"
+                loops[put_at or j] = said(f"at {place} ", line)
+            self.moving.add(item)
+            loops[-1 - j] = said(f"\n{self.slope_of(item)} = as_{self.one_of[many]}(as_int({place} == {self.slope_of(many)}))\n", line)
+        return loops
+
+    def copied(self, tokens, a, b):
+        out = []
+        for k in range(a, b):
+            out += self.loops.get(k, []) + [tokens[k]] + self.loops.get(-1 - k, [])
+        return out
 
     def slope_of(self, variable):
         if variable not in self.partner:
@@ -344,13 +375,17 @@ class Slopes:
             if tokens[k].kind != "text" and tokens[k].text in NO_NUMBER:
                 return False                    # yes or no. That jumps, and it has no slope
             if is_symbol(tokens[k], "("):
-                found = found or self.moves(tokens, k + 1, self.after(tokens, k) - 1)
+                found = found or any(self.moves(tokens, *part) for part in self.parts(tokens, k))     # g(x, x > 1): a question only cuts its own part
                 k = self.after(tokens, k)
                 continue
             if is_name(tokens[k]):
                 is_field = is_symbol(tokens[k - 1], ".")
                 if is_symbol(tokens[k + 1], "("):
                     f = self.called(tokens, k)[1]
+                    if not is_field and tokens[k].text == "sum" and self.moves(tokens, k + 2, self.after(tokens, k + 1) - 1):
+                        found = True
+                        k = self.after(tokens, k + 1)
+                        continue
                     if not is_field and tokens[k].text in CUTS or f and f.returns not in SMOOTH:
                         k = self.after(tokens, k + 1)
                         continue
@@ -358,6 +393,19 @@ class Slopes:
                     found = True
             k += 1
         return found
+
+    def parts(self, tokens, opens):
+        """(from, to) of each value in the ( ) at opens"""
+        parts, k, begins, closes = [], opens + 1, opens + 1, self.after(tokens, opens) - 1
+        while k <= closes:
+            if k < closes and is_symbol(tokens[k], "("):
+                k = self.after(tokens, k)
+                continue
+            if k == closes or is_symbol(tokens[k], ","):
+                parts.append((begins, k))
+                begins = k + 1
+            k += 1
+        return parts
 
     def split(self, tokens, a, b, signs):
         """Where the last one of these stands between two values, and not in ( )"""
@@ -421,7 +469,13 @@ class Slopes:
         called = str(tokens[name].text)
         if a == name and called == "root":
             return s("(") + self.derived(tokens, *parts[0]) + s("/ (2 *") + tokens[a:b] + s("))")
-        if a == name and called in ("vec3", "vec4"):
+        if a == name and called == "sum":
+            many = str(tokens[name + 2].text)
+            if len(parts) != 1 or parts[0] != (name + 2, name + 3) or many not in self.one_of:
+                raise CompileError(tokens[a].line, "the slope through sum( ) is known only of a many that is given, by one of it: sum(ys) and d f(ys) / d ys.k. Else add it up with in order")
+            slope = self.slope_of(many)
+            return s(f"as_{self.one_of[many]}(as_int({slope} >= 0 and {slope} < count({many})))")
+        if a == name and called in PASSES:
             out = [tokens[a], tokens[a + 1]]
             for n, part in enumerate(parts):
                 out += s(",") * (n > 0) + self.derived(tokens, *part)

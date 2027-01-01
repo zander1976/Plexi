@@ -1,7 +1,8 @@
 """Text made of values, in one line:   add "x = ${x}, y = ${y, 2}, and ", name, "!" to out
 
 Words in, words out, before the parser: such an `add` becomes plain adds, one after the other. What stands between ${ } is a number:
-${x} is the whole number (as as_int does it), ${y, 2} has 2 digits behind the point (rounded). A comma outside the quotes gives
+${x} is the whole number (as as_int does it), ${y, 2} has 2 digits behind the point (rounded). The digits are made in an int64,
+so a big float (1e12, up to 2^61) or the lowest int has all its digits. A float is cut at 2^30 for that: no doubles, so run.plexi can do it too. A comma outside the quotes gives
 the next piece as it is, so a text, a part(...) or a byte. A { or } alone is a letter as always, so CSS and JSON stay as they are.
 The digits are written by a few lines of plain Plexi, so nothing new is needed where it runs. selfhost/said.plexi does the same.
 
@@ -11,7 +12,7 @@ whose name is empty, which no real file can have, so every runtime knows it with
 from .errors import CompileError
 from .lexer import Place, Token, Word, lex
 
-WHOLE = """said_N_w = as_int(xvaluex)
+WHOLE = """said_N_w = as_int64(as_int(xvaluex))
 when said_N_w < 0 {
     add "-" to xtox
     said_N_w = 0 - said_N_w
@@ -22,25 +23,27 @@ when said_N_v < 0.0 {
     add "-" to xtox
     said_N_v = 0.0 - said_N_v
 }
-said_N_w = as_int(said_N_v)
-said_N_f = as_int((said_N_v - as_float(said_N_w)) * xscalex.0 + 0.5)
+said_N_h = as_int(said_N_v / 1073741824.0)
+said_N_l = said_N_v - as_float(said_N_h) * 1073741824.0
+said_N_w = as_int64(said_N_h) * 1073741824 + as_int64(as_int(said_N_l))
+said_N_f = as_int((said_N_l - as_float(as_int(said_N_l))) * xscalex.0 + 0.5)
 when said_N_f >= xscalex {
     said_N_w = said_N_w + 1
     said_N_f = said_N_f - xscalex
 }
 """
-DIGITS = """said_N_p = 1
+DIGITS = """said_N_p = as_int64(1)
 repeat until said_N_w / said_N_p < 10 { said_N_p = said_N_p * 10 }
 repeat until said_N_p == 0 {
-    add as_byte(48 + rest(said_N_w / said_N_p, 10)) to xtox
+    add as_byte(48 + as_int(rest(said_N_w / said_N_p, 10))) to xtox
     said_N_p = said_N_p / 10
 }
 """
 BEHIND = """add "." to xtox
-said_N_p = xscalex / 10
-repeat until said_N_p == 0 {
-    add as_byte(48 + rest(said_N_f / said_N_p, 10)) to xtox
-    said_N_p = said_N_p / 10
+said_N_q = xscalex / 10
+repeat until said_N_q == 0 {
+    add as_byte(48 + rest(said_N_f / said_N_q, 10)) to xtox
+    said_N_q = said_N_q / 10
 }
 """
 

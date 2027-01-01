@@ -199,7 +199,7 @@ def chances() {
 }
 
 // What every gate says, layer after layer, and the votes of the groups.
-// The layers are written out one by one, up to most_layers: in a `count` the compiler's way back would go through them first to last (see README)
+// Layer after layer in a count: the way back goes from the last layer to the first
 def answer() {
     n = wide
     n_in = inputs
@@ -210,68 +210,15 @@ def answer() {
         b = given.(r * n_in + right.g)
         x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
     }
-    from1 = 1 * batch * n
-    to1 = from1 + batch * n * as_int(layers > 1)
-    each says as x at i where i >= from1 and i < to1 {
-        r = (i - from1) / n
-        g = 1 * n + rest(i, n)
-        a = says.(from1 - batch * n + r * n + left.g)
-        b = says.(from1 - batch * n + r * n + right.g)
-        x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
-    }
-    from2 = 2 * batch * n
-    to2 = from2 + batch * n * as_int(layers > 2)
-    each says as x at i where i >= from2 and i < to2 {
-        r = (i - from2) / n
-        g = 2 * n + rest(i, n)
-        a = says.(from2 - batch * n + r * n + left.g)
-        b = says.(from2 - batch * n + r * n + right.g)
-        x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
-    }
-    from3 = 3 * batch * n
-    to3 = from3 + batch * n * as_int(layers > 3)
-    each says as x at i where i >= from3 and i < to3 {
-        r = (i - from3) / n
-        g = 3 * n + rest(i, n)
-        a = says.(from3 - batch * n + r * n + left.g)
-        b = says.(from3 - batch * n + r * n + right.g)
-        x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
-    }
-    from4 = 4 * batch * n
-    to4 = from4 + batch * n * as_int(layers > 4)
-    each says as x at i where i >= from4 and i < to4 {
-        r = (i - from4) / n
-        g = 4 * n + rest(i, n)
-        a = says.(from4 - batch * n + r * n + left.g)
-        b = says.(from4 - batch * n + r * n + right.g)
-        x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
-    }
-    from5 = 5 * batch * n
-    to5 = from5 + batch * n * as_int(layers > 5)
-    each says as x at i where i >= from5 and i < to5 {
-        r = (i - from5) / n
-        g = 5 * n + rest(i, n)
-        a = says.(from5 - batch * n + r * n + left.g)
-        b = says.(from5 - batch * n + r * n + right.g)
-        x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
-    }
-    from6 = 6 * batch * n
-    to6 = from6 + batch * n * as_int(layers > 6)
-    each says as x at i where i >= from6 and i < to6 {
-        r = (i - from6) / n
-        g = 6 * n + rest(i, n)
-        a = says.(from6 - batch * n + r * n + left.g)
-        b = says.(from6 - batch * n + r * n + right.g)
-        x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
-    }
-    from7 = 7 * batch * n
-    to7 = from7 + batch * n * as_int(layers > 7)
-    each says as x at i where i >= from7 and i < to7 {
-        r = (i - from7) / n
-        g = 7 * n + rest(i, n)
-        a = says.(from7 - batch * n + r * n + left.g)
-        b = says.(from7 - batch * n + r * n + right.g)
-        x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
+    count l from 1 to layers - 1 {
+        start = l * batch * n
+        each says as x at i where i >= start and i < start + batch * n {
+            r = (i - start) / n
+            g = l * n + rest(i, n)
+            a = says.(start - batch * n + r * n + left.g)
+            b = says.(start - batch * n + r * n + right.g)
+            x = mixed(a, b, q.(g * 4), q.(g * 4 + 1), q.(g * 4 + 2), q.(g * 4 + 3))
+        }
     }
     k_all = kinds
     per = groups

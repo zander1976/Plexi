@@ -570,6 +570,43 @@ def same(int start, int length, int other, int other_length) -> bool {
     return part(source, start, length) == part(source, other, other_length)
 }
 
+// The words of checker.py, with the name in them: the name 'k' is already taken, by a constant. At the line of token t
+def wrong_named(text before, int t, text after) {
+    when count(complaint) == 0 {
+        line = tokens.t.line
+        wrong(before)
+        add part(source, tokens.t.start, tokens.t.length) to complaint
+        add after to complaint
+        my.trouble_line = line
+    }
+}
+
+def taken(int t, text by) {
+    when count(complaint) == 0 {
+        wrong_named("the name '", t, "' is already taken")
+        add by to complaint
+    }
+}
+
+def add_complaint_number(int number) {
+    size = 1
+    repeat until number / size < 10 { size = size * 10 }
+    repeat until size == 0 {
+        add as_byte(48 + rest(number / size, 10)) to complaint
+        size = size / 10
+    }
+}
+
+// int, vec3, true, tab: what checker.py calls TYPES and VALUES. Nothing that is kept can have such a name
+def is_plexi_word(int t) -> bool {
+    return (is_token(t, "int") or is_token(t, "float") or is_token(t, "double") or is_token(t, "int64") or is_token(t, "bool") or is_token(t, "byte") or
+            is_token(t, "text") or is_token(t, "vec3") or is_token(t, "vec4") or is_token(t, "mat4") or is_value_word(t))
+}
+
+def is_value_word(int t) -> bool {
+    return is_token(t, "true") or is_token(t, "false") or is_token(t, "newline") or is_token(t, "tab") or is_token(t, "carriage_return") or is_token(t, "quote")
+}
+
 def is_here(text wanted) -> bool {
     t = my.at
     return tokens.t.kind != kind_text and part(source, tokens.t.start, tokens.t.length) == wanted
@@ -6073,6 +6110,17 @@ def begin_slow() {
     }
 }
 
+// two(3) alone, where two has -> int: as checker.py, what it gives back has to go somewhere
+def kept_nothing() {
+    t = my.at
+    line = tokens.t.line
+    expression()
+    when count(complaint) == 0 and my.values > 0 { when values.0.type != type_none {
+        wrong("this result is never used")
+        my.trouble_line = line
+    } }
+}
+
 def statement() {
     say_line()
     b = my.blocks - 1
@@ -6104,9 +6152,9 @@ def statement() {
         when tale.which >= 0 and is_here("wait") and not is_next("=") and not is_next(".") { do_wait() }
         when tale.which >= 0 and is_here("take") and not is_next("=") and not is_next(".") and not is_next("last") { begin_take() }
         when is_slow_one() { begin_slow() }
-        when is_call_elsewhere() { expression() }
+        when is_call_elsewhere() { kept_nothing() }
         when can_be_name() and (is_next("=") or is_next(".")) { assign() }
-        when can_be_name() and is_next("(") and not (is_here("return") or is_here("when") or is_here("add")) { expression() }
+        when can_be_name() and is_next("(") and not (is_here("return") or is_here("when") or is_here("add")) { kept_nothing() }
         when is_here("when") {
             forward()
             begin_case(block_when, 0)
@@ -6156,6 +6204,13 @@ def statement() {
 def read_constant() {
     t = my.at
     can_have_name(t)
+    when is_plexi_word(t) { taken(t, ": it is a word of Plexi") }
+    when constant_in(my.file, tokens.t.start, tokens.t.length) >= 0 { taken(t, ", by a constant") }
+    s = shape_called(t)
+    when my.file == 0 and s >= 0 and count(complaint) == 0 {            // checker.py has all constants before the layouts, so it is the layout that is wrong
+        taken(t, ", by a constant")
+        my.trouble_line = line_of(shapes.s.start)
+    }
     forward()
     expect("=")
     choose {
@@ -6203,11 +6258,15 @@ def read_number(int t) {
 def read_layout() {
     t = my.at
     can_have_name(t)
-    when is_given_name(t) { wrong("this name is already taken") }
+    when is_given_name(t) { taken(t, "") }
+    when is_plexi_word(t) { taken(t, ": it is a word of Plexi") }
+    when constant_in(0, tokens.t.start, tokens.t.length) >= 0 { taken(t, ", by a constant") }
+    when shape_called(t) >= 0 { taken(t, ", by a layout") }
     forward()
     expect("{")
     skip_lines()
     first = count(fields)
+    when is_here("}") { wrong_named("layout '", t, "' has no fields") }
     repeat until is_here("}") or is_at_end() {
         behind = my.at + 1
         when is_here("says") and behind < count(tokens) {           // says "gnome {number}" is for python/vm.py and the reports, which tell what is in memory
@@ -6223,6 +6282,8 @@ def read_layout() {
         forward()
         f = my.at
         can_have_name(f)
+        count k from first to count(fields) - 1 { when same(fields.k.start, fields.k.length, tokens.f.start, tokens.f.length) { wrong_named("field '", f, "' appears twice") } }
+        when is_value_word(f) { taken(f, "") }
         when type == type_none { type = -word }
         add named_type(tokens.f.start, tokens.f.length, type) to fields
         forward()
@@ -6608,6 +6669,9 @@ def read_group() {
     t = my.at
     can_have_name(t)
     when is_life(t) { wrong("this name is already taken") }
+    when constant_in(my.file, tokens.t.start, tokens.t.length) >= 0 { taken(t, ", by a constant") }
+    when is_plexi_word(t) { taken(t, ": it is a word of Plexi") }
+    when my.file == 0 and shape_called(t) >= 0 { taken(t, ", by a layout") }
     forward()
     expect("=")
     is_inbox = is_here("inbox") and is_next("for")
@@ -6722,7 +6786,12 @@ def read_group() {
             otherwise { wrong("this is not built yet here") }
         }
     }
-    when group_at(tokens.t.start, tokens.t.length) >= 0 { wrong("there are two memories with this name") }
+    twice = group_at(tokens.t.start, tokens.t.length)
+    when twice >= 0 and count(complaint) == 0 {
+        taken(t, ", by memory in line ")
+        mine = my.file
+        add_complaint_number(line_of(groups.twice.short) - files.mine.line)
+    }
     whole_name(tokens.t.start, tokens.t.length)
     add known_group(my.file, tokens.t.start, tokens.t.length, whole.start, whole.length, type, is_single, is_room, many_start, many_length, false, by_field, false, 0, 0, false, false, false, near_start, near_length, names_first, count(names_by) - names_first, my.life, is_inbox) to groups
     when count(table_sizes) > sizes_first { add sized(count(groups) - 1, sizes_first, count(table_sizes) - sizes_first) to sized_groups }
@@ -7509,9 +7578,27 @@ def go_through(int turn) {
                 when turn < 3 { read_table(turn == 1) }
                 when turn == 3 { skip_block() }
             }
-            otherwise { wrong("expected constant, layout, table, memory or def") }
+            otherwise { wrong_named("expected constant, layout, memory, def or when but found '", my.at, "'") }
         }
+        when turn == 1 and kind_here() != kind_newline and not is_at_end() { wrong_named("expected the line to end but found '", my.at, "'") }      // layout a { int x } memory { }
         skip_lines()
+    }
+}
+
+// file other, written by a person: that is not where a file begins. Only build.sh and selfhost.py put those lines in, with a byte 1 before them
+def no_file_lines() {
+    deep = 0
+    in order tokens as one at i where count(complaint) == 0 {
+        when one.kind == kind_symbol and is_token(i, "{") { deep = deep + 1 }
+        when one.kind == kind_symbol and is_token(i, "}") { deep = deep - 1 }
+        is_line_start = i == 0
+        before = i - 1
+        when i > 0 { is_line_start = tokens.before.kind == kind_newline }
+        when deep == 0 and is_line_start and is_token(i, "file") and is_name_token(i + 1) and not is_token(i + 1, "layout") {
+            is_marked = false
+            in order file_marks as mark { when mark == i { is_marked = true } }
+            when not is_marked { wrong_named("expected constant, layout, memory, def or when but found '", i, "'") }
+        }
     }
 }
 
@@ -7583,6 +7670,7 @@ def compile(text from, text into) {
         add "this cannot be read" to complaint
         my.trouble_line = now.line
     }
+    when now.state != failed { no_file_lines() }
     my.version = -1
     my.bound = -1
     unfold_files()
@@ -7604,9 +7692,11 @@ def compile(text from, text into) {
     add_touching()
     add_names()
     add_clock()
-    when count(bad_shape) > 0 {
+    when count(bad_shape) > 0 and count(complaint) == 0 {
         add part(bad_shape, 0, count(bad_shape)) to complaint
         my.trouble_line = bad_line
+    }
+    when count(complaint) > 0 {
         in order tokens as one at i {                       // so it can say in which file
             n = i + 1
             when one.kind == kind_keyword or one.kind == kind_name {

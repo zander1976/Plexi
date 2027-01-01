@@ -47,6 +47,7 @@ memory {
     source = room for 4000000 byte
     tokens = room for 2000000 token
     now    = progress
+    file_marks = room for 1000 int      // the file lines that were put between files: a byte 1 is before them. A person cannot write one
 }
 
 
@@ -164,6 +165,7 @@ def begin(byte letter, int place) {
     choose {
         when letter == newline { end_line(place) }
         when is_space(letter) { }
+        when as_int(letter) == 1 { add count(tokens) to file_marks }
         when is_letter(letter) {
             now.state = in_word
             start_token(kind_name, place, 1)

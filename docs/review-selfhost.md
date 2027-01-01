@@ -1,7 +1,9 @@
 # Review: where the two compilers disagree
 
 1 January 2027. Every bug below was run through both compilers: `./plexi run` (Python) and `selfhost/build.sh` (ours).
-The programs are in `build/review/` (`neg/`, `fl/`, `cm/`, and the top level). Nothing was fixed.
+The programs are in `build/review/` (`neg/`, `fl/`, `cm/`, and the top level).
+
+**Fixed (1 January 2027):** all 13, and `${p, 2}` of big floats. The programs are `REVIEWED` in python/tests/test_selfhost.py, which wants Python's words at Python's line.
 
 ## Confirmed: Python refuses, ours takes it
 

@@ -402,8 +402,16 @@ class Blames:
             if reads:
                 raise CompileError(self.line, f"'{name}' reads {reads} itself, and the blame cannot go into a function yet. Write that part in think(), "
                                               f"or give it what it needs as a number")
-            return name not in INTS and name not in ("as_float", "luck", "from_bits") and any(self.moves(a, scope) for a in node[2])
+            return name not in INTS and name not in ("luck", "from_bits") and any(self.moves(a, scope) for a in node[2])      # as_float of a float is the same number
         return False
+
+    def reads_key(self, node, key, scope):
+        """Does this value read the memory of key: the row's own field, in g = g + x"""
+        if node[0] == "path":
+            return self.path_of(node[1], scope)[2] == key
+        if node[0] in ("bin", "un"):
+            return any(self.reads_key(n, key, scope) for n in node[2:] if isinstance(n, tuple))
+        return node[0] == "call" and any(self.reads_key(n, key, scope) for n in node[2])
 
     def reads_blamed(self, home, name, seen=()):
         """A memory that the blame goes into, if this function of ours, or one it calls, looks at it. Else None"""
@@ -509,6 +517,9 @@ class Blames:
         name, args = ".".join(node[1]), node[2]
         if name == "root":
             self.back(args[0], self.temp(f"{blame} / (2 * {self.text(node, scope)})", out), scope, out)
+            return
+        if name == "as_float":
+            self.back(args[0], blame, scope, out)
             return
         f = self.function(node[1])
         if not f:
@@ -625,6 +636,7 @@ class Blames:
                 notes.append(("when", flag, inner_notes, {n: (before[n][0], merged[n], inner_scope.names[n][0]) for n in changed}))
             elif isinstance(one, Count):
                 head = self.count_head(one, scope)
+                ahead = dict(scope.names)                # where the count begins and stops, as they were before it
                 outer = [a.path[0] for a in walk(one.body) if isinstance(a, Assign) and len(a.path) == 1 and a.path[0] in scope.names]
                 adds = {}
                 for name in dict.fromkeys(outer):
@@ -633,7 +645,7 @@ class Blames:
                     old = scope.names[name][0]
                     adds[name] = (old, self.version(name, scope.names[name][1], scope, decls))
                     out.append(f"{adds[name][1]} = {old}")
-                notes.append(("count", one, head, adds, dict(scope.names), sums))
+                notes.append(("count", one, head, adds, dict(scope.names), sums, ahead))
                 inner_scope = Scope(dict(scope.names), scope.row)
                 inner_scope.names[one.name] = (one.name, "int")
                 inner_decls, inner = [], []
@@ -704,7 +716,12 @@ class Blames:
                     memory, place = self.blames[key]
                     row = scope.row
                     to = ".".join([memory, row[1], *([place] if place else [])])
-                    self.back(value, to, Scope(names, row), out)
+                    blame = to
+                    if self.reads_key(value, key, Scope(names, row)):       # g = g + x: the g before gets the blame of the new g through x, and not twice
+                        self.made += 1
+                        blame = f"d_{self.made}"
+                        out += [f"{blame} = {to}", f"{to} = 0.0"]
+                    self.back(value, blame, Scope(names, row), out)
             elif kind == "sum":
                 _, name, total, sign, value, names = note
                 blame = f"b_{total}" if sign == "+" else self.temp(f"(0 - b_{total})", out)
@@ -722,15 +739,27 @@ class Blames:
                         out.append(f"b_{old} = b_{old} + b_{merged}")
                     out.append("}")
             elif kind == "count":
-                _, one, head, adds, names, sums = note
+                _, one, head, adds, names, sums, ahead = note
                 inner_scope = Scope(dict(names), scope.row)
                 inner_scope.names[one.name] = (one.name, "int")
+                # A step that writes rows may be read by the next step (layer after layer): then the way back goes from the last step to the first
+                backwards = any(isinstance(a, Rows) for a in walk(one.body))
+                if backwards:
+                    self.made += 1
+                    step, at = f"{one.name}_v{self.made}", f"b_step_{self.made}"
+                    inner_scope.names[one.name] = (step, "int")
+                    last = self.text(one.last, Scope(ahead, scope.row))
+                    if one.is_below:
+                        head, first_line = f"count {at} below {last}", f"{step} = {last} - 1 - {at}"
+                    else:
+                        first = self.text(one.first, Scope(ahead, scope.row))
+                        head, first_line = f"count {at} below {last} - {first} + 1", f"{step} = {last} - {at}"
                 inner_decls, inner, inner_notes = [], [], []
                 self.forward(one.body, inner_scope, inner_decls, inner, inner_notes, tuple(sums) + tuple(adds), set(sums) | set(adds))
                 back = []
                 self.backward(inner_notes, inner_scope, back)
                 out.append(head + " {")
-                out += inner_decls + inner + back
+                out += ([first_line] if backwards else []) + inner_decls + inner + back
                 out.append("}")
                 for name, (old, total) in adds.items():
                     out.append(f"b_{old} = b_{old} + b_{total}")
@@ -853,6 +882,10 @@ class Blames:
             for path in (by, into):
                 if path[0] not in self.memory[file] or self.memory[file][path[0]][0] is None or len(path) > 2:
                     raise CompileError(lines_at, f"'{'.'.join(path)}' should be a memory of this file with many floats, or one float field of that: weights.is")
+                kind = self.memory[file][path[0]][1]
+                kind = ("float" if kind in ("vec3", "vec4") else self.layouts.get(kind, {}).get(path[1])) if len(path) > 1 else kind
+                if kind != "float":
+                    raise CompileError(lines_at, f"'{'.'.join(path)}' is {kind or 'not a float'}, and only a float has a slope: make it a memory of many floats, or one float field of that: weights.is")
             self.blames[(by[0], by[1] if len(by) > 1 else None)] = (into[0], into[1] if len(into) > 1 else None)
         # What is worked out gets a blame of its own, if it can matter
         probe = Scope()
@@ -944,14 +977,28 @@ def wanted_at(tokens, k):
     return into, loss, by, str(tokens[j + 1].text), j + 4, k
 
 
+def sizes_of(tokens, name):
+    """How many numbers a row of this memory has: 2 for w = 16 by 3 weight"""
+    for k in range(len(tokens) - 2):
+        if tokens[k].text == name and is_sign(tokens[k + 1], "=") and (k == 0 or tokens[k - 1].kind == "newline" or is_sign(tokens[k - 1], "{")):
+            j, many = k + 2, 1
+            while j < len(tokens) and tokens[j].kind not in ("newline", "end") and not is_sign(tokens[j], "}"):
+                many += tokens[j].text == "by" and tokens[j - 1].text != "packed"
+                j += 1
+            return many
+    return 1
+
+
 def stand_in(tokens, found):
     """For an editor: the same words, where the checker can see them. think()  each into as b_into at b_k { matters = mistake + by.b_k.is }"""
     start, end = found[5], found[4]
     equal = next(k for k in range(start, end) if is_sign(tokens[k], "="))
     after = next(k for k in range(equal, end) if tokens[k].text == "after")
     into, by, line = tokens[start:equal], tokens[equal + 3:after], tokens[start].line
-    row = said(".b_k", line)
-    return ([tokens[after + 1], *said("()\neach", line), into[0], *said("as b_into at b_k {", line), *(into[2:] or said("b_into", line)), tokens[equal],
+    sizes = sizes_of(tokens, str(by[0].text))                  # w1 = 16 by 3 weight: w1.b_k.b_k2.is
+    names = ["b_k"] + [f"b_k{n}" for n in range(2, sizes + 1)]
+    row = said("".join(f".{n}" for n in names), line)
+    return ([tokens[after + 1], *said("()\neach", line), into[0], *said(f"as b_into at {', '.join(names)} {{", line), *(into[2:] or said("b_into", line)), tokens[equal],
              tokens[equal + 1], *said("+", line), by[0], *row, *by[1:], *said("}\n", line)])
 
 

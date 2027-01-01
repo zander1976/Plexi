@@ -75,7 +75,7 @@ build_one() {      # all files as one text: main first, and a line with its name
     program="$work/together.plexi"
     cat "$work/file_main" > "$program"
     for name in $(echo "$names" | tr ' ' '\n' | grep -v '^main$' | LC_ALL=C sort); do
-        printf '\nfile %s\n' "$name" >> "$program"
+        printf '\n\001file %s\n' "$name" >> "$program"
         cat "$work/file_$name" >> "$program"
         rm "$work/file_$name"
     done

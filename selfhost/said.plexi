@@ -120,9 +120,9 @@ def put_said_number(int a, int b, int digits, int line) {
     count sd_i below digits { scale = scale * 10 }
     choose {
         when digits == 0 {
-            put_said_name("_w = as_int(")
+            put_said_name("_w = as_int64(as_int(")
             add part(source, a, b - a) to unfolded
-            put(")")
+            put("))")
             add newline to unfolded
             put("when ")
             put_said_name("_w < 0 {")
@@ -145,12 +145,20 @@ def put_said_number(int a, int b, int digits, int line) {
             add newline to unfolded
             put("}")
             add newline to unfolded
-            put_said_name("_w = as_int(")
-            put_said_name("_v)")
+            put_said_name("_h = as_int(")                  // at 2^30 in two, so a float up to 2^61 has its digits, without doubles
+            put_said_name("_v / 1073741824.0)")
+            add newline to unfolded
+            put_said_name("_l = ")
+            put_said_name("_v - as_float(")
+            put_said_name("_h) * 1073741824.0")
+            add newline to unfolded
+            put_said_name("_w = as_int64(")
+            put_said_name("_h) * 1073741824 + as_int64(as_int(")
+            put_said_name("_l))")
             add newline to unfolded
             put_said_name("_f = as_int((")
-            put_said_name("_v - as_float(")
-            put_said_name("_w)) * ")
+            put_said_name("_l - as_float(as_int(")
+            put_said_name("_l))) * ")
             put_number(scale)
             put(".0 + 0.5)")
             add newline to unfolded
@@ -170,7 +178,7 @@ def put_said_number(int a, int b, int digits, int line) {
         }
     }
     add newline to unfolded
-    put_said_name("_p = 1")
+    put_said_name("_p = as_int64(1)")
     add newline to unfolded
     put("repeat until ")
     put_said_name("_w / ")
@@ -178,7 +186,7 @@ def put_said_number(int a, int b, int digits, int line) {
     put_said_name("_p = ")
     put_said_name("_p * 10 }")
     add newline to unfolded
-    put_said_digits("_w")
+    put_said_digits("_w", "_p")
     when digits > 0 {
         add newline to unfolded
         put("add ")
@@ -187,11 +195,11 @@ def put_said_number(int a, int b, int digits, int line) {
         add quote to unfolded
         put_said_target()
         add newline to unfolded
-        put_said_name("_p = ")
+        put_said_name("_q = ")
         put_number(scale)
         put(" / 10")
         add newline to unfolded
-        put_said_digits("_f")
+        put_said_digits("_f", "_q")
     }
 }
 
@@ -205,18 +213,22 @@ def put_said_minus() {
     add newline to unfolded
 }
 
-def put_said_digits(text which) {
+def put_said_digits(text which, text by) {      // the whole part is an int64, so a big float has all its digits
     put("repeat until ")
-    put_said_name("_p == 0 {")
+    put_said_name(by)
+    put(" == 0 {")
     add newline to unfolded
-    put("add as_byte(48 + rest(")
+    put("add as_byte(48 + as_int(rest(")
     put_said_name(which)
     put(" / ")
-    put_said_name("_p, 10))")
+    put_said_name(by)
+    put(", 10)))")
     put_said_target()
     add newline to unfolded
-    put_said_name("_p = ")
-    put_said_name("_p / 10")
+    put_said_name(by)
+    put(" = ")
+    put_said_name(by)
+    put(" / 10")
     add newline to unfolded
     put("}")
 }

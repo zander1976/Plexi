@@ -42,7 +42,7 @@ def together(files):
     if isinstance(files, str):
         return files
     others = sorted(set(files) - {"main"})
-    return files["main"] + "".join(f"\nfile {name}\n{files[name]}" for name in others)
+    return files["main"] + "".join(f"\n\x01file {name}\n{files[name]}" for name in others)
 
 
 def compiled(compiler, text):

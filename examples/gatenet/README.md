@@ -72,8 +72,8 @@ person would rarely pick and which cannot be made from one weighted sum. And is 
 
 - **The way back through a `count` of layers was wrong.** `count l below layers { each says ... where i >= from and i < to { ... reads layer l - 1 ... } }` compiles,
   but the compiler's way back goes through the layers first to last, so every layer but the last got a slope of 0 (and learned only by luck: 8,400 right).
-  `gates.check_slope` found it against moving one weight. The package now writes the layers out, up to `most_layers = 8`. The fix belongs in
-  `blames.py` and `selfhost/blames.plexi`: a `count` whose body has an `each` goes backwards in the way back.
+  `gates.check_slope` found it against moving one weight. Fixed in `blames.py` and `selfhost/blames.plexi`: a `count` whose body has an `each` (or `in order`)
+  now goes from its last step to its first in the way back, and the package has its layers in a `count` again.
 - **Two files that learn could not be in one program.** The turned around way back makes layouts named `b_kept_101` after its blame function, and `blame_of_1`
   was counted in each file, so two files made the same layout. `python/compiler/blames.py` now counts over all files, as `selfhost/blames.plexi` already did.
 - **Counting bits across wires is one bit at a time.** `bit` does 32 lanes at once when the lanes are next to each other, but a sum over 800 wires for each lane is 800

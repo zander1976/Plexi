@@ -861,5 +861,103 @@ class Solvers(unittest.TestCase):
         self.assertAlmostEqual(float(lines["one swing, s"]), 1614.4, delta=0.05)
 
 
+SLOPES = """use maths
+def slope_of(int which, float a, float b) -> float {
+    out = d maths.sin(a) / d x
+    when which == 1 { out = d maths.cos(a) / d x }
+    when which == 2 { out = d maths.tan(a) / d x }
+    when which == 3 { out = d maths.erf(a) / d x }
+    when which == 4 { out = d maths.pow(a, b) / d x }
+    when which == 5 { out = d maths.pow(a, b) / d y }
+    when which == 6 { out = d maths.atan2(a, b) / d y }
+    when which == 7 { out = d maths.atan2(a, b) / d x }
+    when which == 8 { out = d maths.asin(a) / d x }
+    return out
+}
+def value_of(int which, float a, float b) -> float {
+    out = maths.sin(a)
+    when which == 1 { out = maths.cos(a) }
+    when which == 2 { out = maths.tan(a) }
+    when which == 3 { out = maths.erf(a) }
+    when which == 4 or which == 5 { out = maths.pow(a, b) }
+    when which == 6 or which == 7 { out = maths.atan2(a, b) }
+    when which == 8 { out = maths.asin(a) }
+    return out
+}
+def slope_of_double(int which, double a, double b) -> double {
+    out = d maths.sin(a) / d x
+    when which == 1 { out = d maths.cos(a) / d x }
+    when which == 2 { out = d maths.tan(a) / d x }
+    when which == 4 { out = d maths.pow(a, b) / d x }
+    when which == 5 { out = d maths.pow(a, b) / d y }
+    when which == 6 { out = d maths.atan2(a, b) / d y }
+    when which == 7 { out = d maths.atan2(a, b) / d x }
+    when which == 8 { out = d maths.asin(a) / d x }
+    return out
+}
+def value_of_double(int which, double a, double b) -> double {
+    out = maths.sin(a)
+    when which == 1 { out = maths.cos(a) }
+    when which == 2 { out = maths.tan(a) }
+    when which == 4 or which == 5 { out = maths.pow(a, b) }
+    when which == 6 or which == 7 { out = maths.atan2(a, b) }
+    when which == 8 { out = maths.asin(a) }
+    return out
+}
+"""
+
+
+class SlopesOfMaths(unittest.TestCase):
+    """d maths.sin(x) / d x and the others where they used to be wrong: far away (worked out with ints), and where the answer is known (erf at 0, pow at x = 1 or y = 0,
+    atan2 on the lines). Against a finite difference of Python's own, for floats and doubles, and the numbers themselves stay the same bits"""
+    POINTS = [(0, 10000.5, 0), (1, 10000.5, 0), (2, 10000.5, 0), (0, -20000.25, 0), (0, 3000000.5, 0), (1, -3000000.25, 0), (2, 3000000.5, 0),
+              (3, 0, 0), (4, 1, 2.5), (5, 3, 0), (4, 0, 1), (4, -0.0, 1), (6, 0, 2), (6, 0, -1), (7, 2, 0), (7, -2, 0)]
+    RIGHT = [math.sin, math.cos, math.tan, math.erf, lambda a, b: a ** b if a or b != 1 else a, lambda a, b: a ** b, math.atan2, math.atan2, math.asin]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        home = Path(cls.folder.name)
+        header, code = compile_text({"main": SLOPES, "maths": (HERE / "packages/maths/maths.plexi").read_text()}, "d")
+        (home / "d.c").write_text(code)
+        (home / "d.h").write_text(header)
+        subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-shared", "-fPIC", "-pthread", str(home / "d.c"), "-o", str(home / "d.so")], check=True)
+        cls.made = ctypes.CDLL(str(home / "d.so"))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.folder.cleanup()
+
+    def f(self, name, kind):
+        one = getattr(self.made, "d_" + name)
+        one.argtypes, one.restype = [ctypes.c_int32, kind, kind], kind
+        return one
+
+    def finite(self, which, a, b, h=1e-6):
+        f, by_b = self.RIGHT[which], which in (5, 7)
+        one = (lambda t: f(t)) if which < 4 or which == 8 else (lambda t: f(a, t)) if by_b else (lambda t: f(t, b))
+        at = b if by_b else a
+        if which == 4 and a == 0:
+            return 1.0                                  # 0 to the power 1 from the right and the left: 1
+        if which == 6 and b < 0:
+            return (one(h) - one(0)) / h                # atan2 jumps from pi to -pi there: from above
+        if which < 3:                                   # far away a difference is lost in the digits: the rule from school
+            return [math.cos(a), -math.sin(a), 1 / math.cos(a) ** 2][which]
+        return (one(at + h) - one(at - h)) / (2 * h)
+
+    def test_slopes(self):
+        for kind, tail, far, rel in ((ctypes.c_float, "", 1e5, 2e-4), (ctypes.c_double, "_double", 1e9, 1e-6)):
+            slope, value = self.f("slope_of" + tail, kind), self.f("value_of" + tail, kind)
+            for which, a, b in self.POINTS:
+                if abs(a) > 1e6 and kind is ctypes.c_float or which == 3 and tail:
+                    continue
+                with self.subTest(kind=kind, which=which, a=a, b=b):
+                    right = self.finite(which, a, b)
+                    self.assertAlmostEqual(slope(which, a, b), right, delta=rel * max(1, abs(right)))
+                    self.assertEqual(math.copysign(1, value(which, a, b)), math.copysign(1, self.RIGHT[which](a, b) if which >= 4 and which != 8 else self.RIGHT[which](a)))
+            self.assertEqual(slope(8, 1, 0), math.inf)              # asin at 1: no slope, it is infinite
+            self.assertEqual(value(8, 1, 0), kind(math.pi / 2).value)
+
+
 if __name__ == "__main__":
     unittest.main()

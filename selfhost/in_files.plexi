@@ -239,6 +239,18 @@ def read_piece(int from) {                  // ushort first     16 byte name    
             new.kind = kind_of_token(t)
             when new.kind < 0 { bad("in a file there can be byte, short, ushort, int, int64, float and vec3", tokens.t.line) }
             new.name = t + 1
+            twice_at = count(file_shapes) - 1
+            count p from file_shapes.twice_at.first_piece to count(file_pieces) - 1 {       // as checker.py: field 'long' appears twice
+                other = file_pieces.p.name
+                when other >= 0 and count(bad_shape) == 0 {
+                    me = new.name
+                    when part(source, tokens.other.start, tokens.other.length) == part(source, tokens.me.start, tokens.me.length) {
+                        bad("field '", tokens.me.line)
+                        add part(source, tokens.me.start, tokens.me.length) to bad_shape
+                        add "' appears twice" to bad_shape
+                    }
+                }
+            }
             t = t + 2
             when is_token(t, "=") {
                 t = t + 1

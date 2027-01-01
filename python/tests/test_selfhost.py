@@ -1833,6 +1833,63 @@ def start() {
     save out to "out" otherwise { stop "no" }
 }""", "maths": (selfhost.HERE / "packages/maths/maths.plexi").read_text()}
 
+# Three layers in a count, each layer an each that reads the one before it. The way back has to go from the last step of the count to the first
+LAYERS = """constant layers = 3
+constant wide = 4
+layout weight {
+    float is
+    float matters
+}
+memory {
+    given = wide float
+    says = layers * wide float
+    w = layers * wide * wide weight
+    mistake = float
+    out = room for 4000 byte
+}
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def think() {
+    each says as x at i where i < wide {
+        total = 0.0
+        count k below wide { total = total + given.k * w.(i * wide + k).is }
+        x = total / (1 + root(total * total + 1))
+    }
+    count l from 1 to layers - 1 {
+        each says as x at i where i >= l * wide and i < (l + 1) * wide {
+            total = 0.0
+            count k below wide { total = total + says.((l - 1) * wide + k) * w.(i * wide + k).is }
+            x = total / (1 + root(total * total + 1))
+        }
+    }
+    total = 0.0
+    count k below wide {
+        gap = says.((layers - 1) * wide + k) - 0.3
+        total = total + gap * gap
+    }
+    mistake = total
+}
+def nudge(int k, float by) {
+    w.k.is = w.k.is + by
+    think()
+}
+def start() {
+    each given as x at i { x = luck(i, 3) - 0.5 }
+    each w as me at i { is = (luck(i, 11) - 0.5) * 1.6 }
+    w.matters = d mistake / d w.is after think()
+    number(as_bits(mistake))
+    in order w as it { number(as_bits(it.matters)) }
+    count k below layers * wide * wide {
+        nudge(k, 0.001)
+        more = mistake
+        nudge(k, -0.002)
+        less = mistake
+        nudge(k, 0.001)
+        number(as_bits((more - less) / 0.002))
+    }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
 FUNCTIONS = {"main": """use maths
 memory { out = room for 40000 byte }
 def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
@@ -2513,6 +2570,110 @@ def start() {
 """
 # Where a program with memory `on gpu` is run to compare: the Python compiler's C on one core and all, in its slow machine, and on the card both ways
 ON_CARD = ("Python", "C", "all cores", "Metal", "Vulkan")
+WRONG_SLOPES = """use maths
+memory { out = room for 400 byte
+    ys = room for 3 float
+    xs = 2 float
+    bs = 2 float
+    mistake = float
+    w = 2 by 2 weight
+    gaps = 2 float
+    used = int
+    mistake2 = float }
+layout weight { float is
+ float matters }
+def think2() {
+    each gaps as h at r {
+        h = 0.0
+        when r < used {
+            gap = w.r.0.is - 1.0
+            h = h + gap * gap
+            gap2 = w.r.1.is - 1.0
+            h = h + gap2 * gap2
+        }
+    }
+    mistake2 = gaps.0 + gaps.1
+}
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def f1(float x) -> float { return as_float(x) * x }
+def f2(float x) -> float { return as_float(as_double(x) * as_double(x)) }
+def g(float a, bool b) -> float {
+    r = a
+    when b { r = a * 2.0 }
+    return r
+}
+def f3(float x) -> float { return g(x, x > 1.0) }
+def f5(many float zs) -> float {
+    t = 0.0
+    in order zs as z { t = t + z * z }
+    return t
+}
+def f5b(many float zs) -> float {
+    t = 0.0
+    in order zs as z at i where i > 0 { t = t + z * z * as_float(i) }
+    return t
+}
+def f6(many float zs) -> float { return sum(zs) * 3.0 }
+def think() { mistake = as_float(xs.0) * xs.0 + xs.1 * as_float(xs.1 * 2.0) }
+def start() {
+    add 1.0 to ys
+    add 2.0 to ys
+    add 3.0 to ys
+    number(as_bits(d f1(3) / d x))
+    number(as_bits(d f2(3) / d x))
+    number(as_bits(d f3(2) / d x))
+    number(as_bits(d f5(ys) / d zs.1))
+    number(as_bits(d f6(ys) / d zs.1))
+    number(as_bits(d f5b(ys) / d zs.2))
+    number(as_bits(d f5b(ys) / d zs.0))
+    xs.0 = 3.0
+    xs.1 = 0.5
+    bs = d mistake / d xs after think()
+    number(as_bits(bs.0))
+    number(as_bits(bs.1))
+    number(as_bits(d maths.sin(10000.5) / d x))
+    number(as_bits(d maths.erf(0.0) / d x))
+    number(as_bits(d maths.pow(1.0, 2.5) / d x))
+    number(as_bits(d maths.pow(3.0, 0.0) / d y))
+    number(as_bits(d maths.atan2(0.0, 2.0) / d y))
+    number(as_bits(d maths.atan2(2.0, 0.0) / d x))
+    used = 2
+    w.0.0.is = 0.5
+    w.0.1.is = 2.0
+    w.1.0.is = 8.0
+    w.1.1.is = 1.5
+    w.matters = d mistake2 / d w.is after think2()
+    count i below 4 { number(as_bits(w.(i / 2).(rest(i, 2)).matters)) }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+# docs/review-selfhost.md: what Python refused and ours took, or said other words or another line. Now both say the same
+REVIEWED = [
+    'layout thing { int a\n    int b\n    int c\n    int d }\nmemory { out = room for 100 byte\n    things = room for 10 thing, named by a and b and c and d }\ndef start() { add 1 to out }\n',
+    'layout thing { int a\n    int b\n    int c\n    int d }\nmemory { out = room for 100 byte\n    things = room for 10 thing, named by a and a }\ndef start() { add 1 to out }\n',
+    'memory { out = room for 100 byte\n    tab = room for 10 int }\ndef start() { add tab to out }\n',
+    'memory { out = room for 100 byte\n    vec3 = room for 10 int }\ndef start() { add 1 to out }\n',
+    'constant k = 1\nconstant k = 2\nmemory { out = room for 100 byte }\ndef start() { add as_byte(k) to out }\n',
+    'layout other { int a\n    int a }\nmemory { out = room for 100 byte }\ndef start() { add 1 to out }\n',
+    'layout other { }\nmemory { out = room for 100 byte }\ndef start() { add 1 to out }\n',
+    'memory { out = room for 100 byte }\ndef two(int a) -> int { return a * 2 }\ndef start() { two(3) }\n',
+    'layout thing { int a }\nconstant things = 3\nmemory { out = room for 100 byte\n    things = room for 10 thing }\ndef start() { add 1 to out }\n',
+    'constant thing = 3\nlayout thing { int a }\nmemory { out = room for 100 byte }\ndef start() { add 1 to out }\n',
+    'layout thing { int a }\nmemory { out = room for 100 byte\n    thing = room for 3 int }\ndef start() { add 1 to out }\n',
+    'layout a { int x } memory { out = room for 100 byte }\ndef start() { add 1 to out }\n',
+    'memory { out = room for 100 byte }\ndef start() { add as_byte(other.two()) to out }\nfile other\ndef two() -> int { return 2 }\n',
+    'layout thing { int a }\nlayout thing { int b\n    int c }\nmemory { out = room for 100 byte\n    things = room for 10 thing }\ndef start() { add thing(7) to things }\n',
+    'constant cells = 3\nmemory { out = room for 100 byte\n    cells = room for 10 int }\ndef start() { add 7 to cells }\n',
+    'memory { bytes = room for 100 byte }\nfile layout head { int long\n    int long }\ndef start() { add head(1, 12) as head to bytes }\n',
+    'memory { out = room for 100 byte\n    out = room for 10 int }\ndef start() { add 1 to out }\n',
+    'layout thing { int a }\nconstant thing = 3\nmemory { out = room for 100 byte }\ndef start() { add 1 to out }\n',
+    'layout vec3 { int a }\nmemory { out = room for 100 byte }\ndef start() { add 1 to out }\n',
+    'constant tab = 3\nmemory { out = room for 100 byte }\ndef start() { add 1 to out }\n',
+    'layout t { int tab }\nmemory { out = room for 100 byte }\ndef start() { add 1 to out }\n',
+    'memory { out = room for 100 byte\n    cells = room for 10 int }\nconstant cells = 3\ndef start() { add 1 to out }\n',
+]
+
 
 class SelfHost(unittest.TestCase):
     @classmethod
@@ -2720,6 +2881,19 @@ def start() {
         self.assertGreater(max(abs(b) for b in blames), 0.05)
         for k, (blame, side) in enumerate(zip(blames, sides)):
             self.assertAlmostEqual(blame, side, delta=2e-3 + 0.02 * abs(side), msg=k)
+
+    def test_the_way_back_through_layers_in_a_count(self):
+        """count l from 1 to layers - 1 { each says ... reads says of layer l - 1 }: every layer gets its slope, the same as moving each weight a little, in
+        both compilers and to the last bit everywhere. It once went first to last, and all but the last layer got 0. count ... below too"""
+        below = LAYERS.replace("count l from 1 to layers - 1 {\n", "count m below layers - 1 {\n        l = m + 1\n")
+        self.assertNotEqual(below, LAYERS)
+        for source in (LAYERS, below):
+            with self.subTest(below=source is below):
+                got = struct.unpack("<97f", self.everywhere(source))
+                blames, sides = got[1:49], got[49:]
+                self.assertGreater(min(abs(b) for b in blames[:16]), 1e-3)          # the first layer too
+                for k, (blame, side) in enumerate(zip(blames, sides)):
+                    self.assertAlmostEqual(blame, side, delta=2e-4 + 0.01 * abs(side), msg=k)
 
     def test_chance(self):
         """packages/chance and the filters of waves: luck for each row from a seed, how sure, Bayes and walks, the same to the last bit everywhere"""
@@ -2980,6 +3154,17 @@ def start() {
     def test_squares(self):
         """near by: the nearest one is found in squares, and it is the one that you find when you look at everyone"""
         self.assertGreater(len(self.everywhere(SQUARES)), 10000)
+
+    def test_slopes_that_were_wrong(self):
+        """docs/review-slopes.md: as_float of a float, a question given to a call, by one of many through in order and sum, forward and back, and maths at its
+        special points. The same bits everywhere, the right numbers, and an int memory has no slope"""
+        found = struct.unpack("<19f", self.everywhere({"main": WRONG_SLOPES, "maths": (selfhost.HERE / "packages/maths/maths.plexi").read_text()},
+                                                        ("Python", "vm.c", "C", "all cores", "wasm")))      # run.plexi has no doubles yet, and maths has
+        right = [6, 6, 2, 4, 3, 12, 0, 6, 2, math.cos(10000.5), 2 / math.sqrt(math.pi), 2.5, math.log(3), 0.5, -0.5, -1, 2, 14, 1]
+        for number, (one, wanted) in enumerate(zip(found, right, strict=True)):
+            self.assertAlmostEqual(one, wanted, delta=1e-4 * max(1, abs(wanted)), msg=str(number))
+        self.assertIn("only a float has a slope", self.made("memory { ns = 3 int\n bs = 3 float\n mistake = float }\ndef think() { mistake = as_float(ns.0 * ns.1) }\n"
+                                                             "def go() { bs = d mistake / d ns after think() }"))
 
     def test_areas(self):
         """area(f(t) for t from a to b), also an area of an area and slopes back through it: the same to the last bit everywhere"""
@@ -3506,6 +3691,19 @@ def each_number() {
             if int(text.split(":")[0][5:]) != theirs.exception.line:
                 elsewhere += 1
         self.assertLessEqual(elsewhere, 1)          # of two functions that call each other, both can be the wrong one
+
+    def test_says_the_same_no(self):
+        """The smallest programs of docs/review-selfhost.md: both refuse them, with the same words at the same line"""
+        for source in REVIEWED:
+            with self.subTest(source=source), self.assertRaises(CompileError) as theirs:
+                understand(source)
+            self.assertEqual(self.made(source).strip(), str(theirs.exception).splitlines()[0], source)
+
+    def test_big_numbers_said(self):
+        """${p, 2} of a big float, and the lowest int: the digits are made in an int64, so all of them are there, everywhere"""
+        source = ('memory { out = room for 200 byte }\ndef start() {\n    p = 1000000000000.0\n    q = -2147483648.0\n    n = 0 - 2147483647 - 1\n'
+                  '    add "${p, 2} ${q, 0} ${p} ${n} ${2.675, 2} ${0.5, 0} ${-0.04, 1} ${3.14159, 3}|" to out\n    save out to "out" otherwise { }\n}\n')
+        self.assertIn(b"999999995904.00 -2147483648 2147483647 -2147483648 2.67 0 -0.0 3.142|", self.everywhere(source))
 
     def test_damaged(self):
         """Take words out of its own source, or put others in. It always comes to an end, with an answer or with a no, and never stops halfway."""

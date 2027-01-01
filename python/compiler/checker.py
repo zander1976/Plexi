@@ -247,8 +247,8 @@ class Checker:
             made = f"{name}__some"
             memories = {n if o == "main" else n[len(o) + 1:] for n, o in self.owners.items() if o == file and n in self.groups}
             try:
-                fields = {str(f.name) for p in function.params if p.is_many for f in self.layouts.get(p.type, [])}
-                self.go_through([file], lambda _: self.sources.update({made: many.version(function, given, memories, function.line, set(given), fields)}))
+                layouts, kinds_of = many.shapes(self.layouts, self.groups, self.owners, lambda n: n if self.owners[n] == "main" else n[len(self.owners[n]) + 1:], file)
+                self.go_through([file], lambda _: self.sources.update({made: many.version(function, given, memories, function.line, set(given), layouts, kinds_of)}))
             except CompileError as error:
                 if self.errors is None:
                     raise
@@ -1944,7 +1944,7 @@ class FunctionChecker:
         if node.name in MATHS and self.module.function_named(self.file, node.name) not in self.module.sources:
             if "maths" not in self.module.programs or self.file == "maths":
                 raise CompileError(node.line, f"{node.name} is in the package maths: write 'use maths' at the top, and {node.name}(x) works as it is")
-            node = replace(node, name=f"maths.{node.name}")
+            node = replace(node, name=dotted(["maths", node.name]))         # the editor still knows where exp was written
         name = self.module.function_named(self.file, node.name)
         if name not in self.module.sources:
             raise CompileError(node.line, f"there is no function called '{node.name}'")
@@ -2009,14 +2009,17 @@ class FunctionChecker:
         made = f"{name}__{'__'.join(words)}"
         if made not in self.module.sources:
             memories = {self.module.short_of(n) for n, o in self.module.owners.items() if o == file and n in self.module.groups}
-            fields = {str(f.name) for p in function.params if p.is_many for f in self.module.layouts.get(p.type, [])}
-            self.module.sources[made] = many.version(function, given, memories, node.line, {p.name for p, a in zip(function.params, node.args) if p.is_many and isinstance(a, tree.Into)}, fields)
+            layouts, kinds_of = many.shapes(self.module.layouts, self.module.groups, self.module.owners, self.module.short_of, file)
+            self.module.sources[made] = many.version(function, given, memories, node.line, {p.name for p, a in zip(function.params, node.args) if p.is_many and isinstance(a, tree.Into)},
+                                                     layouts, kinds_of)
             self.module.sources[made].fills, self.module.sources[made].looks = fills, looks - fills
             self.module.same_name[made] = [made]
             self.module.owners[made] = file
             self.module.shown[made] = self.module.shown[name]
             self.module.short[made] = self.module.short_of(name) + made[len(name):]
             self.module.used.add(made)
+            if self.module.full_name(file, self.module.short[made]) != made:       # group of chart next to a layout chart_group is chart_group_
+                self.module.function_names[file, self.module.short[made]] = made
         short = self.module.short_of(made)
         return replace(node, name=short if file == self.file else f"{file}.{short}", args=others)
 

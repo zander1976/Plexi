@@ -175,7 +175,7 @@ def erf(float x) -> float {
             total = total + term
             n = n + 1
         }
-        out = as_float(total * 1.128379167095513) * maths.exp(-a * a)
+        out = as_float(total * 1.128379167095513) * exp(-a * a)
     }
     when x < 0 { out = -out }
     return out
@@ -237,7 +237,7 @@ def look(layer_here it) {
         count j below pieces.(r / heads).long { when looks.(r * longest + j) > best { best = looks.(r * longest + j) } }
         x = best
     }
-    each looks as x at i where i < n * heads * longest and rest(i, longest) < pieces.(i / (heads * longest)).long { x = maths.exp(x - top_look.(i / longest)) }
+    each looks as x at i where i < n * heads * longest and rest(i, longest) < pieces.(i / (heads * longest)).long { x = exp(x - top_look.(i / longest)) }
     each all_look as x at r where r < n * heads {
         total = 0.0
         count j below pieces.(r / heads).long { total = total + looks.(r * longest + j) }

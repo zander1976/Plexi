@@ -7,8 +7,14 @@
 // Everything is `each`: one number, and how to get it from the numbers before it. So here is no word about the graphics card, except in memory.
 //
 // Qwen3 does one more thing: what a head asks, and what it has, are made equally loud first, head by head (q_norm and k_norm), before they turn.
+//
+// The words of a question are all there at once, so they go through together, 64 at a time: then a table is a table times a table, and each of its numbers
+// is read once for many words (four_times). Each word only looks at the words before it, and itself. The answer comes one word at a time, as before.
 
-constant longest   = 4096                   // so many can be in one talk
+constant longest   = 8192                   // so many words can be in one talk, if all_has and all_gives have room for them
+constant roomy     = 5120                   // so many words of Qwen3 4B fit in all_has and all_gives: 36 layers, 8 heads, 128 in a head,
+constant per_word  = 36864                  //   36,864 numbers for each word. Llama 1B needs 8,192, so it gets longest. Above 4 GB of memory the Mac cannot link
+constant at_once   = 64                     // so many words of the question go through at once. 1: one after the other
 constant most_wide = 4096
 constant piece     = 2                      // groups of 64 numbers
 
@@ -22,30 +28,46 @@ memory {
     known     = int                         // words
     tiny      = float
     is_qwen   = bool
-    kept      = int                         // so many words fit in all_has and all_gives. 4096 for Llama 1B, fewer for a bigger model
+    kept      = int                         // so many words fit in all_has and all_gives: longest, or fewer for a bigger model
     tables    = room for 1000 table_here    // of layer 0: asks, has, gives, seen, gate, idea, back. Then layer 1. The last one is for the words
     norms     = room for 200 int            // two for each layer, and one at the end. Where it is, in halves
     head_norms = room for 200 int           // Qwen3: for what a head asks, and for what it has. Two for each layer
 
     speeds    = 64 float                    // how fast each pair of numbers turns, in rounds for each word further
-    waves     = 128 vec3, on gpu            // cosine and sine, for the place of this word
+    ids       = at_once int, on gpu         // the words that go through now
 
-    state     = 4096 float, on gpu
+    // For each word that goes through now a row, one behind the other: word t of `states` begins at t * wide
+    waves     = at_once * 64 vec3, on gpu   // cosine and sine, for the place of each word
+    states    = at_once * most_wide float, on gpu
+    calms     = at_once * most_wide float, on gpu
+    louds     = at_once * 64 float, on gpu  // of each 64 numbers of a state: how loud they are
+    pieces    = 1000000 float, on gpu       // of each row of a table: pieces of 64 numbers, added up. For one word
+    fours     = at_once * 12500 tile, on gpu    // the same for four rows and four words at once
+    sums      = at_once * 256 float, on gpu  // of each 64 numbers of a word, all added up
+    lined     = at_once * 4096 vec4, on gpu  // what goes in, for four words side by side: at_once / 4 times 16,384
+    asks      = at_once * 4096 float, on gpu
+    have      = at_once * 4096 float, on gpu
+    gives     = at_once * 4096 float, on gpu
+    all_has   = roomy * per_word float, on gpu
+    all_gives = roomy * per_word float, on gpu
+    head_loud = at_once * 32 float, on gpu  // Qwen3: how loud each head is
+    looks     = at_once * 32 * longest float, on gpu   // for each word, each head and each word before: how much
+    most      = at_once * 32 vec3, on gpu   // for each word and each head: the highest, and all together
+    seen      = at_once * 4096 float, on gpu
+    gate      = at_once * 16384 float, on gpu
+    idea      = at_once * 16384 float, on gpu
+
+    state     = 4096 float, on gpu          // the last word, for the scores
     calm      = 4096 float, on gpu
-    loud      = 64 float, on gpu            // of each 64 numbers of the state: how loud they are
-    pieces    = 1000000 float, on gpu       // of each row of a table: pieces of 64 numbers, added up
-    asks      = 4096 float, on gpu
-    has       = 4096 float, on gpu
-    gives     = 4096 float, on gpu
-    all_has   = 75000000 float, on gpu
-    all_gives = 75000000 float, on gpu
-    head_loud = 32 float, on gpu            // Qwen3: how loud each head is
-    looks     = 131072 float, on gpu        // for each head and each word before: how much
-    most      = 32 vec3, on gpu             // for each head: the highest, and all together
-    seen      = 4096 float, on gpu
-    gate      = 16384 float, on gpu
-    idea      = 16384 float, on gpu
+    loud      = 64 float, on gpu
     scores    = 200000 float, on gpu
+}
+
+layout tile {                               // four rows of a table, each for four words
+    vec4 a
+    vec4 b
+    vec4 c
+    vec4 d
 }
 
 // Which of the seven tables of a layer
@@ -98,7 +120,7 @@ def read_shape() {
     is_qwen = part(json.letters, it.from, it.long) == "qwen3"
     when not is_qwen and part(json.letters, it.from, it.long) != "llama" { stop "only the families of Llama and Qwen3 work" }
     when wide > most_wide or ideas > 16384 or known > 200000 or heads > 32 or heads * each_head > 4096 { stop "this model is too big for the memory in brain.plexi" }
-    kept = 75000000 / (layers * few * each_head)
+    kept = roomy * per_word / (layers * few * each_head)
     when kept > longest { kept = longest }
     longer = json.of(0, "rope_scaling")
     when longer >= 0 { when json.items.longer.kind != json.is_group { longer = -1 } }      // null: the same speeds for every length
@@ -179,12 +201,113 @@ def piece_of(table_here it, int i, many float given) -> float { return some_time
 
 def pieces_of(table_here it) -> int { return it.wide / 64 / piece }
 
-def sum_of(table_here it, int row) -> float {
+// Four rows of the table for four words at once, from row `row` and word `quad * 4` on: each number of the table is taken out once and goes with all four words,
+// and each number of a word goes with all four rows. For each word and row it is the same sum in the same order as some_times, so the same bits come out
+def four_times(table_here it, int row, int from_group, int quad, int quads) -> tile {
+    groups = it.wide / 64
+    line = it.wide / 8                      // ints in a row of the table
+    at = it.weight + row * line + from_group * 8
+    share = row * groups + from_group
+    a = vec4(0, 0, 0, 0)
+    b = a
+    c = a
+    d = a
+    count g below piece {
+        whole_a = vec4(0, 0, 0, 0)
+        whole_b = whole_a
+        whole_c = whole_a
+        whole_d = whole_a
+        count w below 8 {
+            eight_a = store.numbers.at
+            eight_b = store.numbers.(at + line)
+            eight_c = store.numbers.(at + line * 2)
+            eight_d = store.numbers.(at + line * 3)
+            j = ((from_group + g) * 64 + w * 8) * quads + quad
+            count k below 8 {
+                x = lined.(j + k * quads)
+                whole_a = whole_a + x * as_float(both_bits(shifted(eight_a, k * -4), 15))
+                whole_b = whole_b + x * as_float(both_bits(shifted(eight_b, k * -4), 15))
+                whole_c = whole_c + x * as_float(both_bits(shifted(eight_c, k * -4), 15))
+                whole_d = whole_d + x * as_float(both_bits(shifted(eight_d, k * -4), 15))
+            }
+            at = at + 1
+        }
+        m = quad * 4 * groups + from_group + g
+        all = vec4(sums.m, sums.(m + groups), sums.(m + groups * 2), sums.(m + groups * 3))
+        n = share + g
+        a = a + whole_a * store.half_at(it.scales + n) + all * store.half_at(it.biases + n)
+        n = n + groups
+        b = b + whole_b * store.half_at(it.scales + n) + all * store.half_at(it.biases + n)
+        n = n + groups
+        c = c + whole_c * store.half_at(it.scales + n) + all * store.half_at(it.biases + n)
+        n = n + groups
+        d = d + whole_d * store.half_at(it.scales + n) + all * store.half_at(it.biases + n)
+    }
+    return tile(a, b, c, d)
+}
+
+// This table times the rows of `given`, one for each of `many_words` words. Then `summed` adds the pieces
+def times(table_here it, many float given, int many_words) {
+    rows = it.tall * pieces_of(it)
+    groups = it.wide / 64
+    choose {
+        when many_words == 1 { each pieces as x at i where i < rows { x = piece_of(it, i, given) } }
+        otherwise {
+            // What 64 numbers of a word add up to, in the same order as in some_times. The bias of a group goes with that
+            each sums as x at i where i < many_words * groups {
+                x = 0.0
+                count k below 64 { x = x + given.(i * 64 + k) }
+            }
+            // Four words side by side, so that four numbers come in one go, and those of the next four words lie right behind them
+            quads = (many_words + 3) / 4
+            each lined as v at i where i < it.wide * quads {
+                n = rest(i, quads) * 4 * it.wide + i / quads
+                x = given.n
+                y = given.(n + it.wide)
+                z = given.(n + it.wide * 2)
+                w = given.(n + it.wide * 3)
+            }
+            all = rows / 4 * quads
+            each fours as four at i where i < all {
+                place = i / quads
+                made = four_times(it, place / pieces_of(it) * 4, rest(place, pieces_of(it)) * piece, rest(i, quads), quads)
+                a = made.a
+                b = made.b
+                c = made.c
+                d = made.d
+            }
+        }
+    }
+}
+
+// Number `row` of what comes out, for word t of `many_words`
+def summed(table_here it, int row, int t, int many_words) -> float {
     total = 0.0
     many_here = pieces_of(it)
-    count k below many_here {
-        n = row * many_here + k
-        total = total + pieces.n
+    choose {
+        when many_words == 1 {
+            count k below many_here {
+                n = row * many_here + k
+                total = total + pieces.n
+            }
+        }
+        otherwise {
+            quads = (many_words + 3) / 4
+            which = rest(row, 4)
+            word = rest(t, 4)
+            count k below many_here {
+                four = fours.(((row / 4) * many_here + k) * quads + t / 4)
+                rows = four.a
+                when which == 1 { rows = four.b }
+                when which == 2 { rows = four.c }
+                when which == 3 { rows = four.d }
+                part = rows.x
+                when word == 1 { part = rows.y }
+                when word == 2 { part = rows.z }
+                when word == 3 { part = rows.w }
+                total = total + part
+            }
+        }
     }
     return total
 }
@@ -203,8 +326,26 @@ def grown(float x) -> float {
     return out
 }
 
-// `state`, equally loud for every word, and then each number by how much it counts here
-def make_calm(int norm) {
+// Each of the rows of `states`, equally loud, and then each number by how much it counts here
+def make_calm(int norm, int many_words) {
+    groups = wide / 64
+    each louds as x at i where i < many_words * groups {
+        x = 0.0
+        count k below 64 {
+            n = i * 64 + k
+            x = x + states.n * states.n
+        }
+    }
+    each calms as x at i where i < many_words * wide {
+        t = i / wide
+        total = 0.0
+        count k below groups { total = total + louds.(t * groups + k) }
+        x = states.i / root(total / as_float(wide) + tiny) * store.half_at(norm + rest(i, wide))
+    }
+}
+
+// The same for `state`, the last word, before the scores
+def make_last_calm(int norm) {
     each loud as x at i where i < wide / 64 {
         x = 0.0
         count k below 64 {
@@ -231,8 +372,8 @@ def calm_heads(many float all, int these, int norm) {
     each all as x at i where i < these * each_head { x = x / root(head_loud.(i / each_head) / as_float(each_head) + tiny) * store.half_at(norm + rest(i, each_head)) }
 }
 
-// How a number is after its pair turned
-def turned(many float all, int i) -> float {
+// How a number is after its pair turned, for word t of those that go through now
+def turned(many float all, int i, int t) -> float {
     half = each_head / 2
     k = rest(i, each_head)
     other = i + half
@@ -243,117 +384,175 @@ def turned(many float all, int i) -> float {
         pair = k - half
         sign = 1.0
     }
-    return all.i * waves.pair.x + all.other * waves.pair.y * sign
+    wave = waves.(t * 64 + pair)
+    return all.i * wave.x + all.other * wave.y * sign
 }
 
 // Where the numbers of this head are, for a word that came before
 def cell(int layer, int word, int head) -> int { return ((layer * kept + word) * few + head) * each_head }
-
-def given_at(int i) -> float { return gives.i }
 
 def table_at(int layer, int which) -> table_here {
     n = layer * 7 + which
     return tables.n
 }
 
-def look(int layer, int word) {
+// The words from `first` on look at all words before them, and at each other: each only at those before it, and itself
+def look(int layer, int first, int many_words) {
     a = table_at(layer, to_ask)
     b = table_at(layer, to_have)
     c = table_at(layer, to_give)
     d = table_at(layer, to_seen)
-    mine = cell(layer, word, 0)
-    each pieces as x at i where i < a.tall * a.wide / 64 / piece { x = piece_of(a, i, calm) }
-    each asks as x at i where i < a.tall { x = sum_of(a, i) }
-    each pieces as x at i where i < b.tall * b.wide / 64 / piece { x = piece_of(b, i, calm) }
-    each has as x at i where i < b.tall { x = sum_of(b, i) }
+    mine = cell(layer, first, 0)
+    asked = a.tall
+    own = b.tall                            // what one word has: few heads
+    span = first + many_words               // the last word sees so many
+    times(a, calms, many_words)
+    each asks as x at i where i < many_words * asked { x = summed(a, rest(i, asked), i / asked, many_words) }
+    times(b, calms, many_words)
+    each have as x at i where i < many_words * own { x = summed(b, rest(i, own), i / own, many_words) }
     when is_qwen {
         n = layer * 2
-        calm_heads(into asks, heads, head_norms.n)
-        calm_heads(into has, few, head_norms.(n + 1))
+        calm_heads(into asks, many_words * heads, head_norms.n)
+        calm_heads(into have, many_words * few, head_norms.(n + 1))
     }
-    each pieces as x at i where i < c.tall * c.wide / 64 / piece { x = piece_of(c, i, calm) }
-    each gives as x at i where i < c.tall { x = sum_of(c, i) }
-    // What this word has and gives stays, because all words after it can ask for it
-    each all_has as x at i where i >= mine and i < mine + b.tall { x = turned(has, i - mine) }
-    each all_gives as x at i where i >= mine and i < mine + c.tall { x = given_at(i - mine) }
-    // Every head asks every word: do your numbers look like what I ask? Then the highest one counts as 1, and the others less and less
-    each looks as x at i where i < heads * longest and rest(i, longest) <= word {
-        head = i / longest
-        there = cell(layer, rest(i, longest), head * few / heads)
+    times(c, calms, many_words)
+    each gives as x at i where i < many_words * own { x = summed(c, rest(i, own), i / own, many_words) }
+    // What these words have and give stays, because all words after them can ask for it. They are behind each other there too
+    each all_has as x at i where i >= mine and i < mine + many_words * own { x = turned(have, i - mine, (i - mine) / own) }
+    each all_gives as x at i where i >= mine and i < mine + many_words * own { x = gives.(i - mine) }
+    // Every head asks every word: do your numbers look like what I ask? Then the highest one counts as 1, and the others less and less.
+    // What a head asks is turned once, not again for every word it asks
+    each asks as x at i where i < many_words * asked { x = turned(asks, i, i / asked) }
+    each looks as x at i where i < many_words * heads * span and rest(i, span) <= first + i / (heads * span) {
+        t = i / (heads * span)
+        head = rest(i / span, heads)
+        there = cell(layer, rest(i, span), head * few / heads)
         total = 0.0
         count k below each_head {
-            n = head * each_head + k
+            n = (t * heads + head) * each_head + k
             m = there + k
-            total = total + turned(asks, n) * all_has.m
+            total = total + asks.n * all_has.m
         }
         x = total / root(as_float(each_head))
     }
-    each most as it at head where head < heads {
+    each most as it at h where h < many_words * heads {
         top = -1000000.0
-        count k from 0 to word {
-            n = head * longest + k
+        count k from 0 to first + h / heads {
+            n = h * span + k
             when looks.n > top { top = looks.n }
         }
+        it = vec3(top, 0, 0)
+    }
+    // How much each word counts, once: not again for each of the numbers of a head
+    each looks as x at i where i < many_words * heads * span and rest(i, span) <= first + i / (heads * span) { x = grown(x - most.(i / span).x) }
+    each most as it at h where h < many_words * heads {
         all = 0.0
-        count k from 0 to word {
-            n = head * longest + k
-            all = all + grown(looks.n - top)
+        count k from 0 to first + h / heads {
+            n = h * span + k
+            all = all + looks.n
         }
-        it = vec3(top, all, 0)
+        y = all
     }
-    each seen as x at i where i < d.wide {
-        head = i / each_head
+    each seen as x at i where i < many_words * d.wide {
+        t = i / d.wide
+        head = rest(i, d.wide) / each_head
+        h = t * heads + head
+        there = cell(layer, 0, head * few / heads) + rest(i, each_head)
+        step = few * each_head                  // from one word to the next
         total = 0.0
-        count k from 0 to word {
-            n = head * longest + k
-            m = cell(layer, k, head * few / heads) + rest(i, each_head)
-            total = total + grown(looks.n - most.head.x) * all_gives.m
+        count k from 0 to first + t {
+            n = h * span + k
+            m = there + k * step
+            total = total + looks.n * all_gives.m
         }
-        x = total / most.head.y
+        x = total / most.h.y
     }
-    each pieces as x at i where i < d.tall * d.wide / 64 / piece { x = piece_of(d, i, seen) }
-    each state as x at i where i < wide { x = x + sum_of(d, i) }
+    times(d, seen, many_words)
+    each states as x at i where i < many_words * wide { x = x + summed(d, rest(i, wide), i / wide, many_words) }
 }
 
-def think(int layer) {
+def think(int layer, int many_words) {
     a = table_at(layer, to_gate)
     b = table_at(layer, to_idea)
     c = table_at(layer, to_know)
-    each pieces as x at i where i < a.tall * a.wide / 64 / piece { x = piece_of(a, i, calm) }
-    each gate as x at i where i < a.tall { x = sum_of(a, i) }
-    each pieces as x at i where i < b.tall * b.wide / 64 / piece { x = piece_of(b, i, calm) }
-    each idea as x at i where i < b.tall {
+    times(a, calms, many_words)
+    each gate as x at i where i < many_words * ideas { x = summed(a, rest(i, ideas), i / ideas, many_words) }
+    times(b, calms, many_words)
+    each idea as x at i where i < many_words * ideas {
         open = gate.i
-        x = sum_of(b, i) * open / (1 + grown(-open))
+        x = summed(b, rest(i, ideas), i / ideas, many_words) * open / (1 + grown(-open))
     }
-    each pieces as x at i where i < c.tall * c.wide / 64 / piece { x = piece_of(c, i, idea) }
-    each state as x at i where i < wide { x = x + sum_of(c, i) }
+    times(c, idea, many_words)
+    each states as x at i where i < many_words * wide { x = x + summed(c, rest(i, wide), i / wide, many_words) }
 }
 
-// This word is at place `word` in the talk. What comes behind it is only worked out if somebody wants to know
-def read(int id, int word, bool wants_scores) {
+// Number j of the word `id`, before the first layer
+def number_of(table_here all, int id, int j) -> float {
+    g = id * (wide / 64) + j / 64
+    n = all.weight + id * (wide / 8) + j / 8
+    return as_float(both_bits(shifted(store.numbers.n, rest(j, 8) * -4), 15)) * store.half_at(all.scales + g) + store.half_at(all.biases + g)
+}
+
+// One layer for the words that go through now
+def through(int layer, int first, int many_words) {
+    n = layer * 2
+    make_calm(norms.n, many_words)
+    look(layer, first, many_words)
+    make_calm(norms.(n + 1), many_words)
+    think(layer, many_words)
+}
+
+// The words in `ids`, at places `first` and on in the talk, all at once. Each table goes through them together, so it is read once for all.
+// What comes behind the last one is only worked out if somebody wants to know
+def read_some(int first, int many_words, bool wants_scores) {
     all = table_at(layers, 0)
-    count k below each_head / 2 {
-        turn = as_float(word) * speeds.k
-        waves.k = vec3(space.cosine(turn), space.sine(turn), 0)
+    count t below many_words {
+        count k below each_head / 2 {
+            turn = as_float(first + t) * speeds.k
+            waves.(t * 64 + k) = vec3(space.cosine(turn), space.sine(turn), 0)
+        }
     }
-    each state as x at i where i < wide {
-        g = id * (wide / 64) + i / 64
-        n = all.weight + id * (wide / 8) + i / 8
-        x = as_float(both_bits(shifted(store.numbers.n, rest(i, 8) * -4), 15)) * store.half_at(all.scales + g) + store.half_at(all.biases + g)
-    }
-    count layer below layers {
-        n = layer * 2
-        make_calm(norms.n)
-        look(layer, word)
-        n = n + 1
-        make_calm(norms.n)
-        think(layer)
+    // One word goes to the GPU in one trip: all layers, some 370 changes. Many words go a few changes at a time, and the cores look after each layer.
+    // That costs a little, but so Plexi finds out after a few layers which is quicker, not after a few questions. And each way has its own trips,
+    // so Plexi finds out for each of them, and a quick trip of one does not say how long the other one takes
+    choose {
+        when many_words == 1 {
+            each states as x at i where i < wide { x = number_of(all, ids.0, i) }
+            count layer below layers { through(layer, first, 1) }
+        }
+        otherwise {
+            each states as x at i where i < many_words * wide { x = number_of(all, ids.(i / wide), rest(i, wide)) }
+            count layer below layers {
+                through(layer, first, many_words)
+                when states.0 != states.0 { stop "the numbers of the model broke: not a number" }
+            }
+        }
     }
     when wants_scores {
+        last = (many_words - 1) * wide
+        each state as x at i where i < wide { x = states.(last + i) }
         n = layers * 2
-        make_calm(norms.n)
+        make_last_calm(norms.n)
         each scores as x at i where i < known { x = some_times(all, i, 0, wide / 64, calm) }
+    }
+}
+
+// One word, at place `word` in the talk
+def read(int id, int word, bool wants_scores) {
+    ids.0 = id
+    read_some(word, 1, wants_scores)
+}
+
+// All words of `talk` from place `first` on, `at_once` at a time. Then the scores for the last one
+def read_all(many int talk, int first) {
+    at = first
+    when count(talk) > kept { stop "the talk is longer than brain.plexi has room for: longest and roomy" }
+    repeat until at >= count(talk) {
+        many_words = count(talk) - at
+        when many_words > at_once { many_words = at_once }
+        count t below many_words { ids.t = talk.(at + t) }
+        read_some(at, many_words, at + many_words == count(talk))
+        at = at + many_words
     }
 }
 

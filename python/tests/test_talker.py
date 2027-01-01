@@ -20,6 +20,27 @@ ANSWER = ("The sky appears blue because of a phenomenon called scattering, where
 QWEN_ANSWER = ("The sky appears blue because molecules in the atmosphere scatter blue light more than other colors due to its shorter "
                "wavelength. This scattered blue light reaches our eyes from all directions, making the sky appear blue during the day.")
 
+# A longer question, 177 words for Qwen and 178 for Llama: 64, 64 and then 49 or 50 at a time, and those not a multiple of 4. Again what mlx-lm says (0.30, greedy)
+PROGRAM = ("Explain in three short sentences what this program does, for somebody who has never programmed: The program reads a list of numbers from a file, "
+           "one number on each line. It keeps a running total and counts how many numbers it has seen. When a line is empty or cannot be read as a number, it "
+           "skips that line and remembers that it skipped one. At the end it prints the total, the average, the smallest and the largest number, and how many "
+           "lines were skipped. If the file does not exist, it prints a short message that says so and stops without printing anything else. The numbers can be "
+           "negative, and they can have a decimal point, like 3.25 or -0.5. Very large files are read a part at a time, so the program never needs more memory "
+           "than a few lines.")
+PROGRAM_ANSWER = ("The program reads a list of numbers from a file, one number per line, and counts how many numbers it has seen. It then calculates and prints "
+                  "out the total, average, smallest, and largest numbers, as well as how many lines were skipped. If the file doesn't exist, the program will "
+                  "print a message and stop without doing anything else.")
+QWEN_PROGRAM_ANSWER = ("This program reads a list of numbers from a file, one per line, and adds them up while keeping track of how many numbers it sees. It "
+                       "ignores empty or invalid lines, counting how many were skipped, and then reports the total, average, smallest, and largest numbers along "
+                       "with the skip count. If the file doesn’t exist, it simply tells you that and stops.")
+AT_ONCE = "constant at_once   = 64"
+
+
+def one_at_a_time(files):
+    """The same program, but every word of the question goes through alone, as a word of the answer does"""
+    assert AT_ONCE in files["brain"], "brain.plexi says at_once differently now"
+    return {**files, "brain": files["brain"].replace(AT_ONCE, "constant at_once   = 1")}
+
 
 def family(model):
     """llama or qwen3, as config.json says. None when there is no model"""
@@ -87,6 +108,27 @@ def start() {
             done = run(read_files(TALKER), home, typed=ASKED + "\n\n")
         self.assertEqual(done.stderr, "")
         self.assertIn(QWEN_ANSWER, done.stdout)
+
+    @unittest.skipUnless(family(TALKER / "model") == "llama" and (TALKER / "model/model.safetensors").exists(), "no Llama here: sh examples/talker/get.sh")
+    def test_many_words_at_once(self):
+        """The question goes through 64 words at a time, as tables times tables. The words are those of MLX, and the same as when each goes alone"""
+        files = read_files(TALKER)
+        together = run(files, TALKER, typed=PROGRAM + "\n\n")
+        alone = run(one_at_a_time(files), TALKER, typed=PROGRAM + "\n\n")
+        self.assertEqual((together.stderr, alone.stderr), ("", ""))
+        self.assertIn(PROGRAM_ANSWER, together.stdout)
+        self.assertEqual(together.stdout, alone.stdout)
+
+    @unittest.skipUnless(qwen(), "no Qwen3 4B here: sh examples/talker/get.sh qwen")
+    def test_qwen_many_words_at_once(self):
+        files = read_files(TALKER)
+        with tempfile.TemporaryDirectory() as home:
+            (Path(home) / "model").symlink_to(qwen())
+            together = run(files, home, typed=PROGRAM + "\n\n")
+            alone = run(one_at_a_time(files), home, typed=PROGRAM + "\n\n")
+        self.assertEqual((together.stderr, alone.stderr), ("", ""))
+        self.assertIn(QWEN_PROGRAM_ANSWER, together.stdout)
+        self.assertEqual(together.stdout, alone.stdout)
 
 
 if __name__ == "__main__":

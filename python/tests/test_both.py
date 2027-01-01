@@ -42,14 +42,17 @@ def programs():
             raise CompileError(1, wrong[name][1])
         return "", ""
 
-    kept = test_language.compile_text, test_language.build_and_run
+    kept = test_language.compile_text, test_language.build_and_run, test_language.subprocess
     test_language.compile_text = lambda source, *_, **__: note(source)
     test_language.build_and_run = lambda *_, **__: types.SimpleNamespace(stdout="", stderr="", returncode=0)
+    # Some tests build their C themselves. Here there is no C, only what each compiler takes, so nothing is built or run
+    test_language.subprocess = types.SimpleNamespace(run=lambda command, *_, **__: subprocess.CompletedProcess(command, 0, "", ""),
+                                                     CalledProcessError=subprocess.CalledProcessError, PIPE=subprocess.PIPE)
     try:
         with open("/dev/null", "w") as nowhere:
             unittest.TextTestRunner(stream=nowhere).run(unittest.defaultTestLoader.loadTestsFromModule(test_language))
     finally:
-        test_language.compile_text, test_language.build_and_run = kept
+        test_language.compile_text, test_language.build_and_run, test_language.subprocess = kept
     for kind, inside in re.findall(r"^```(\w+)\n(.*?)^```$", (HERE / "docs/TUTORIAL.md").read_text(), flags=re.M | re.S):
         if kind == "plexi":
             note(test_tutorial.files_of(inside))
@@ -169,6 +172,58 @@ class Both(unittest.TestCase):
             subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-w", f"-I{HERE / 'selfhost'}", str(folder / "chance.c"), "-lm", "-o", str(folder / "chance")], check=True)
             for program in (theirs, folder / "chance"):
                 self.assertEqual(subprocess.run([program], cwd=folder, capture_output=True).returncode, 0, program)
+
+    def same_in_both(self, source):
+        """Both take it, and both do the same"""
+        understand(source)
+        text = selfhost.compiled(self.compiler, source)[0]
+        self.assertTrue(text.startswith("middle"), text)
+        self.assertIsNone(difference(source, text))
+        return text
+
+    def test_a_parameter_named_like_a_field(self):
+        """from and long are parameters, and fields of found_line too. In the copy for xs the parameters have other names, the fields not"""
+        self.same_in_both("layout found_line {\n    int from\n    int long\n}\nmemory {\n    spots = room for 4 found_line\n    total = int\n    xs = room for 8 int\n}\n"
+                          "def go(many int all, int from, int long) {\n    add found_line(from, long) to spots\n"
+                          "    total = spots.0.long + spots.0.from + long + all.from\n    in order spots as it { total = total + it.long }\n}\n"
+                          "def get(many found_line all, int long) -> int {\n    found = all.0\n    return found.long + long + all.1.long\n}\n"
+                          "def start() {\n    count k below 8 { add k to xs }\n    go(xs, 2, 3)\n    total = get(spots, 2)\n}\n")
+
+    def test_a_function_named_like_a_layout_of_its_package(self):
+        """group of other is other_group_ inside, because other has a layout other_group. Its copies are found under that name too"""
+        other = ("layout other_group {\n    int key\n    int many\n}\nmemory {\n    counts = room for 4 other_group\n}\n"
+                 "def group(many int all) -> int {\n    t = 0\n    in order all as x { t = t + x }\n    return t\n}\n"
+                 "def twice(many int all) -> int { return group(all) * 2 }\n"
+                 "def shift(def key, int n) -> int { return key(n) + 1 }\n")
+        main = ("use other\nmemory {\n    xs = room for 8 int\n    t = int\n}\ndef bucket(int x) -> int { return x - x / 4 * 4 }\n"
+                "def start() {\n    count k below 4 { add k to xs }\n    t = other.group(xs) + other.twice(xs) + other.shift(bucket, 7)\n}\n")
+        self.same_in_both({"main": main, "other": other})
+        self.same_in_both({"main": main, "other": other.replace("other_group", "other_shift")})          # and shift, that is given a function
+
+    def test_a_memory_and_a_function_with_one_name(self):
+        """squares is memory, and a function that takes many. A call has ( behind it, so which one is meant is clear, also in a package"""
+        own = "memory {\n    squares = room for 4 float\n    xs = room for 4 float\n    t = float\n}\n"
+        function = "def squares(many float all) {\n    in order all as x { add x * x to squares }\n}\n"
+        self.same_in_both(own + function + "def start() {\n    add 3.0 to xs\n    squares(xs)\n    t = squares.0\n}\n")
+        self.same_in_both({"main": "use other\nmemory {\n    xs = room for 4 float\n    t = float\n}\n"
+                                   "def start() {\n    add 3.0 to xs\n    other.squares(xs)\n    t = other.squares.0\n}\n",
+                           "other": "memory {\n    squares = room for 4 float\n}\n" + function})
+
+    def test_least_of_whole_numbers(self):
+        """numbers.least and numbers.most of two ints give an int, of two floats a float"""
+        main = ("use numbers\nmemory {\n    b = float\n}\ndef whole() -> int { return numbers.least(7, 3) * 10 + numbers.most(2, 9) }\n"
+                "def start() {\n    b = numbers.least(2.5, 1.0) + numbers.most(1.5, 4) + numbers.least(b, 0)\n}\n")
+        source = {"main": main, "numbers": (HERE / "packages/numbers/numbers.plexi").read_text()}
+        self.same_in_both(source)
+        self.assertEqual(vm.Machine(middle.lower(understand(source)), home="/dev/null").call("whole"), 39)
+
+    def test_the_way_back_with_sizes_of_constants(self):
+        """hidden = cases * units cell: the way back reads it as 12 cell, in both"""
+        plain = test_language.Answers.NET
+        sized = "constant cases = 4\nconstant units = 3\n" + plain.replace("hidden = 12 cell", "hidden = cases * units cell").replace(
+            "to_hidden = 9 weight", "to_hidden = units * 3 weight").replace("to_out = 4 weight", "to_out = units + 1 weight")
+        self.assertNotEqual(plain, sized)
+        self.assertEqual(self.same_in_both(sized), selfhost.compiled(self.compiler, "constant cases = 4\nconstant units = 3\n" + plain)[0])
 
     @unittest.skipUnless(shutil.which("sdl2-config"), "SDL is not here")
     def test_games_without_a_package_for_the_window(self):

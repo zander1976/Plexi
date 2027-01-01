@@ -11,6 +11,7 @@ from dataclasses import is_dataclass, replace
 from . import tree
 from .errors import CompileError
 from .lexer import in_place_of
+from .matrix import LAYOUTS
 
 VECTORS = {"vec3": "xyz", "vec4": "xyzw"}
 
@@ -53,13 +54,29 @@ def fields_set_in_each(function, fields):
     return found
 
 
-def version(function, given, memories, line, fills=(), fields=()):
+def shapes(layouts, groups, owners, short_of, file):
+    """({kind: its fields}, {memory as this file calls it: its kind}), for version"""
+    known = {kind: {str(f.name) for f in fields} for kind, fields in (*layouts.items(), *LAYOUTS.items())}
+    return known, {(short_of(n) if owners[n] == file else f"{owners[n]}.{short_of(n)}"): group.type for n, group in groups.items() if n in owners}
+
+
+def version(function, given, memories, line, fills=(), layouts=None, kinds_of=None):
     """A copy of this function. given: {parameter: (memory as this file calls it, [fields])}. memories: what this file calls its own memory.
-    fills: the parameters that the call gave with into, so the copy may change them. fields: those of the layouts of what it is given"""
+    fills: the parameters that the call gave with into, so the copy may change them. layouts: {kind: its fields}, and kinds_of: {memory as
+    this file calls it: its kind}. A name after a dot that is a field there stays a field: in spots.0.long the long is not the parameter
+    long, which this copy calls long_v"""
     made = deepcopy(replace(function, params=[p for p in function.params if p.name not in given]))
     kinds = {p.name: p.type for p in function.params}
-    mine = names_given(function) - memories - set(given) - fields_set_in_each(function, set(fields))
+    layouts, kinds_of = layouts or {}, kinds_of or {}
+    mine = names_given(function) - memories - set(given) - fields_set_in_each(function, set())
     new = {name: f"{name}_v" for name in mine}            # or a variable i would be in the way of a field i
+    every_field = set().union(*layouts.values())
+
+    def after(kind, part):
+        """A part after a dot, in something of this kind (None: not known here): a field stays, a variable has its new name"""
+        if not isinstance(part, str) or part not in new or part in (every_field if kind is None else layouts.get(kind, ())):
+            return part
+        return in_place_of(part, new[part])
     made.params = [replace(p, name=in_place_of(p.name, new[p.name])) for p in made.params]
     for node in every([made.body, made.promises]):
         items = []                                      # what is called an item, but is only one field of it here
@@ -91,17 +108,22 @@ def version(function, given, memories, line, fills=(), fields=()):
         if isinstance(node, tree.Path):
             first, rest = node.parts[0], node.parts[1:]
             if first in given:
-                memory, fields = given[first]
+                memory, path = given[first]
                 is_whole = not rest or isinstance(rest[0], str) and rest[0] in VECTORS.get(kinds[first], "") and rest[0] not in new
-                rest = [in_place_of(p, new.get(p, p)) for p in rest[:1]] + rest[1:]
+                rest = [in_place_of(p, new.get(p, p)) for p in rest[:1]] + rest[1:]     # all.i.i: the row i, and its field i
                 if not is_whole and (isinstance(rest[0], (int, tree.Index)) or rest[0] in new.values()):      # xs.i is a row of the long row
                     rest[0] = tree.Index(rest[0].value if isinstance(rest[0], tree.Index) else tree.Path([rest[0]], node.line) if isinstance(rest[0], str) else
                                          tree.Number(str(rest[0]), False, node.line), node.line, is_long=True)
-                node.parts = [*memory.split("."), *(fields + rest if is_whole else rest[:1] + fields + rest[1:])]
+                node.parts = [*memory.split("."), *(path + rest if is_whole else rest[:1] + path + rest[1:])]
             elif first in new:
-                node.parts = [in_place_of(first, new[first]), *rest]
+                node.parts = [in_place_of(first, new[first]), *[after(None, p) for p in rest]]
             else:
-                node.parts = [first, *[in_place_of(p, new.get(p, p)) for p in rest]]
+                kind, parts = kinds_of.get(first), [first]
+                for p in rest:                  # cells.i.j: both are rows of cells. other.cells.i: cells is memory of other
+                    parts.append(after(kind, p))
+                    is_row = kind is not None and p not in layouts.get(kind, ())
+                    kind = kind if is_row else kinds_of.get(".".join(map(str, parts)))
+                node.parts = parts
         for part in ("item", "place", "name"):
             name = getattr(node, part, None)
             if isinstance(name, str) and name in new and isinstance(node, (tree.InOrder, tree.Find, tree.Each, tree.CountUp)):

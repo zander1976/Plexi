@@ -6,7 +6,6 @@
 //
 // Here each layer is an `each` over its cells, for all pictures of a batch at once, and the last weight of each filter is the one for something that is always 1.
 // Only how it answers is written down. How it learns, the compiler writes: `w1.matters = mistake'w1.is after think()`.
-// What the way back reads and writes has its size as a number: the way back cannot read `batch * dots float` yet (in our own compiler).
 
 use data
 use maths
@@ -36,17 +35,17 @@ layout weight {
 }
 
 memory {
-    seen    = 78400 float                   // batch * dots, from 0 to 1
+    seen    = batch * dots float            // from 0 to 1
     name    = 100 int
     picked  = 100 int
     across  = 100 int                       // how far each picture is moved, and turned
     down    = 100 int
     tilt    = 100 float
-    conv1   = 460800 cell                   // batch * wide1 * side1 * side1
-    pool1   = 115200 cell                   // batch * wide1 * half1 * half1
-    conv2   = 102400 cell                   // batch * wide2 * side2 * side2
-    pool2   = 25600 cell                    // batch * flat
-    logits  = 1000 cell                     // batch * kinds
+    conv1   = batch * wide1 * side1 * side1 cell
+    pool1   = batch * wide1 * half1 * half1 cell
+    conv2   = batch * wide2 * side2 * side2 cell
+    pool2   = batch * flat cell
+    logits  = batch * kinds cell
     losses  = 100 float                     // one for each picture
     w1      = 208 weight, packed by field   // wide1 * (5 * 5 + 1)
     w2      = 3216 weight, packed by field  // wide2 * (wide1 * 5 * 5 + 1)

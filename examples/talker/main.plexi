@@ -106,10 +106,8 @@ def begin_reply() {
 def next_word() {
     began = page.microseconds()
     new = count(words.ids) - place
-    repeat until place >= count(words.ids) {
-        brain.read(words.ids.place, place, place == count(words.ids) - 1)
-        place = place + 1
-    }
+    brain.read_all(words.ids, place)                // what is new many words at once, and then each new word
+    place = count(words.ids)
     next = brain.best()
     words.add_number(next)
     took = page.microseconds() - began

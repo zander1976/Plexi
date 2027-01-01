@@ -67,6 +67,9 @@ def read(int id, int word, bool wants_scores) {
         save heard to "heard.txt" otherwise { stop "heard.txt cannot be written" }
     }
 }
+def read_all(many int talk, int first) {
+    count t below count(talk) - first { read(talk.(first + t), first + t, first + t == count(talk) - 1) }
+}
 def best() -> int { return out }
 """
 

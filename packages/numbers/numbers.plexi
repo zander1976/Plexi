@@ -22,6 +22,16 @@ def most(float a, float b) -> float {
     return a
 }
 
+def least(int a, int b) -> int {                    // and for whole numbers: the last short batch is least(batch, left)
+    when b < a { a = b }
+    return a
+}
+
+def most(int a, int b) -> int {
+    when b > a { a = b }
+    return a
+}
+
 def between(float x, float low, float high) -> float {
     expects low <= high
     when x < low { x = low }

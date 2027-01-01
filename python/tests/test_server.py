@@ -257,6 +257,20 @@ class Everything(unittest.TestCase):
             self.assertEqual([(note.what, note.of) for (line, column), note in sorted(known.names[path].items()) if str(note.word) == "exp"],
                              [("function", "maths_exp"), ("function", "maths_exp")])
 
+    def test_maths_without_its_name(self):
+        """With use maths, exp(x) is maths.exp(x), and the editor knows that exp too. A size of constants is as the compiler reads it, also for the way back"""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "one.plexi"
+            path.write_text("use maths\nmemory {\n    y = float\n}\ndef start() {\n    y = exp(1.5) + maths.exp(0.5)\n}\n")
+            known = names.look(path)
+            self.assertEqual(known.mistakes, [])
+            self.assertEqual([known.names[path][6, column].of for column in (8, 25)], ["maths_exp", "maths_exp"])
+            source = "constant rows = 3\nmemory {\n    xs = rows * 2 float\n    blames = rows * 2 float\n    mistake = float\n}\n"
+            path.write_text(source + "def go() { blames = mistake'xs after think() }\ndef think() { mistake = xs.0 * xs.5 }\n")
+            known = names.look(path)
+            self.assertEqual(known.mistakes, [])
+            self.assertEqual((known.names[path][3, 9].what, known.names[path][3, 9].of), ("constant", "rows"))
+
     def test_words(self):
         self.assertEqual((KEYWORDS | ALWAYS) - set(words.WORDS) - {"by", "for", "from"}, set())
 

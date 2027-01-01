@@ -14,6 +14,7 @@ from compiler.clock import add_clock
 from compiler.c_names import give_c_names
 from compiler.in_files import spell_out
 from compiler.said import said
+from compiler.sizes import constants_of, sizes_in
 from compiler.units import unit_words
 from compiler.lexer import Word, lex, words_of
 from compiler.parser import parse
@@ -315,12 +316,28 @@ def before(texts, path, line, tried):
     return None if (path, line) in tried or not lines[line - 1].strip("{} ") else (path, line)
 
 
+
 def in_file_names(programs):
     """read cut from bytes, and add it as cut to out, become something else before the checker comes"""
     notes = []
     for node in find_all(list(programs.values()), (tree.Read, tree.AddAs, tree.RowsIn)):
         if isinstance(node.kind, Word):
             notes.append(Note(node.kind, "layout", str(node.kind), "", False))
+    return notes
+
+
+def size_notes(checker, sizes):
+    """batch in seen = batch * dots float is the constant batch, and model in model.size the file"""
+    notes, home = [], None
+    for file, word in sizes:
+        if word in checker.programs and word != file:
+            notes.append(Note(word, "file", str(word), "", False))
+            home = str(word)
+            continue
+        full = checker.full_name(home or file, word)
+        if full in checker.constants:
+            notes.append(Note(word, "constant", full, checker.constants[full].type, False))
+        home = None
     return notes
 
 

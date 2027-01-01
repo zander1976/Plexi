@@ -6,15 +6,15 @@ A plan. No code is changed yet. It is for NEXT 2 and 7, and PLAN 50c, 80, 88 and
 ## Today: where the sides are lost
 
 - `a = 12 by 12 double` has its sides in memory (packages/state/state.plexi:101). [V]
-- `dot(many double p, int pw, ...)` gets memory by name. For each memory the checker makes a copy of the function (checker.py:2081, `with_memory`). There is no pointer. [V]
-- In that copy `p` becomes `a`. many.py:114 then marks the first place as `is_long`: one long row. checker.py:2270 skips the sides when it sees that mark. **This is where they are lost.** [V]
+- `dot(many double p, int pw, ...)` gets memory by name. For each memory the checker makes a copy of the function (checker.py:2075, `with_memory`). There is no pointer. [V]
+- In that copy `p` becomes `a`. many.py:116 then marks the first place as `is_long`: one long row. checker.py:2270 skips the sides when it sees that mark. **This is where they are lost.** [V]
 - selfhost/compile.plexi:2094 does the same: "in a function that takes many float it is the long row". [V]
 
 So the sides are not gone. The copy names the real memory, and the sides are known before anything runs. We need no hidden ints. That differs from NEXT 2, which says the sides are passed along.
 
 ## The choice: words in, words out, in givens
 
-givens.py already copies a function for each `def`, `file` or `layout` it is given, and writes the name in (givens.py:27, 90, 239). selfhost/givens.plexi:86 has the same three kinds. [V] `table` becomes the fourth:
+givens.py already copies a function for each `def`, `file` or `layout` it is given, and writes the name in (givens.py:21, 90, 239). selfhost/givens.plexi:86 has the same three kinds. [V] `table` becomes the fourth:
 
 ```plexi
 def dot(table double p, table double s, int row, int col, int inner) -> double {
@@ -40,7 +40,7 @@ What the pass must add: read `table TYPE name` (three words; KINDS expects two, 
 | Slopes, forward | slopes.py:72 knows `many` and plain inputs. It never sees `table`, because the copy has none. Reading memory in a slope works as it does now. [A] |
 | Slopes, back | blames.py:906 refuses a `many` input. A copy with the table written in has only its int, float and bool inputs left, so that refusal goes away. [V for the refusal, A for the rest] Doubles are still refused there. |
 | GPU | No new kind of input reaches emit_gpu.py or to_spirv.plexi. Each copy reads named memory. The limit "looks at too many different memories" (emit_gpu.py:340) stays. [V] |
-| `part(...)` | It works on bytes only (checker.py:1774), and many.py:86 refuses it on one field. [V] First step: refuse `part` on a `table`. Use `many byte` for that. |
+| `part(...)` | It works on bytes only (checker.py:1774), and many.py:87 refuses it on one field. [V] First step: refuse `part` on a `table`. Use `many byte` for that. |
 
 ## `[`, `]` and `;`
 

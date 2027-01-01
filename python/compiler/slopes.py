@@ -29,7 +29,7 @@ PASSES = ("as_float", "as_double", "vec3", "vec4")      # the slope goes through
 SMOOTH = {"float": 1, "double": 1, "vec3": 3, "vec4": 4}
 FLOATY = ("float", "vec3", "vec4")    # of two functions with one name, the one of these has the slope
 ONE = ("float", "double")           # one number, so one slope
-CUTS = {"as_int", "as_byte", "as_bits", "from_bits", "luck", "rest", "bit", "shifted", "both_bits", "different_bits", "count", "sum", "part"}      # a small change does nothing here
+CUTS = {"as_int", "as_byte", "as_bits", "from_bits", "luck", "rest", "bit", "shifted", "both_bits", "different_bits", "count", "sum", "part", "zero_of_sum"}      # a small change does nothing here
 NO_NUMBER = {"<", "<=", ">", ">=", "==", "!=", "and", "or", "not", "has"}
 
 

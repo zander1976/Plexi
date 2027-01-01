@@ -46,7 +46,7 @@ def look_said(int k) {
     sd_depth = 0
     sd_at = k + 1
     sd_to = -1
-    repeat until sd_to >= 0 or tokens.sd_at.kind == kind_newline or tokens.sd_at.kind == kind_end {
+    repeat until sd_to >= 0 or sd_at >= count(tokens) or tokens.sd_at.kind == kind_newline or tokens.sd_at.kind == kind_end {
         when is_token(sd_at, "(") { sd_depth = sd_depth + 1 }
         when is_token(sd_at, ")") { sd_depth = sd_depth - 1 }
         when sd_depth == 0 and is_token(sd_at, "to") and tokens.sd_at.kind == kind_keyword { sd_to = sd_at }

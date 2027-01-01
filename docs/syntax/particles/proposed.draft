@@ -1,0 +1,39 @@
+// NOT RUNNABLE: proposed syntax (vec2, circles in touching, events, a promise that holds every step, show).
+constant many = 1000
+constant wide = 200.0
+constant high = 120.0
+constant radius = 0.5
+constant gravity = vec2(0, -9.81)
+constant frame = 1.0 / 60
+
+layout ball { vec2 place, vec2 speed }
+
+memory { balls = room for 1000 ball, packed by field, touching by place within 2 * radius }
+
+contract { sum(energy(balls)) stays within 2 % }        // checked after every step while you play: the parallel sum of kicks breaks it at once
+
+def energy(ball b) -> float = length(b.speed)^2 / 2 + 9.81 * b.place.y
+
+when ball a hits ball b {                              // pairs one after another, pass by pass (PLAN 91)
+    n = normal_of(a.place - b.place)
+    closing = dot(a.speed - b.speed, n)
+    when closing < 0 {
+        a.speed = a.speed - n * closing
+        b.speed = b.speed + n * closing
+    }
+}
+
+when ball hits box(0, 0, wide, high) as side { speed = speed - 2 * dot(speed, side) * side }     // side: the wall's way in
+
+def start() {
+    count i below many {
+        who = i * 7 + 1
+        add ball(vec2(luck(who, 0) * wide, luck(who, 1) * high), vec2(luck(who, 2) * 20 - 10, luck(who, 3) * 20 - 10)) to balls
+    }
+    count f below 300 {
+        each balls for frame { place' = speed, speed' = gravity }
+        when rest(f, 60) == 0 or f == 299 {
+            show "frame ${f}: energy per ball ${mean(energy(balls)), 2}, below 10 m ${count(balls where place.y < 10)}, touching pairs ${count(touching balls)}"
+        }
+    }
+}

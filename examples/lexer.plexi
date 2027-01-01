@@ -45,6 +45,7 @@ layout progress {
     int line
     int depth
     int trouble
+    int place       // where the letter is that cannot be read
 }
 
 memory {
@@ -114,6 +115,15 @@ def joins_last(byte letter, int place) -> bool {
     return (last >= 0 and tokens.last.start == before and
             ((letter == ">" and last_is("-")) or
              (letter == "=" and (last_is("=") or last_is("<") or last_is(">")))))
+}
+
+
+// i++, i += 1 and x ** 2 are never Plexi. The compiler says what to write instead
+def is_other_language(byte letter, int place) -> bool {
+    last = count(tokens) - 1
+    return (last >= 0 and tokens.last.start + 1 == place and tokens.last.length == 1 and
+            ((letter == "=" and (last_is("+") or last_is("-") or last_is("*") or last_is("/"))) or
+             (letter == "+" and last_is("+")) or (letter == "*" and last_is("*"))))
 }
 
 
@@ -196,14 +206,24 @@ def begin(byte letter, int place) {
             start_token(kind_text, after, 0)
         }
         when letter == "/" { now.state = seen_slash }
-        when letter == "!" { now.state = seen_bang }
+        when letter == "!" {
+            now.state = seen_bang
+            now.place = place
+        }
+        when is_other_language(letter, place) {
+            now.place = place - 1
+            fail(bad_letter)
+        }
         when joins_last(letter, place) { grow_token(1) }
         when is_symbol(letter) {
             when letter == "(" { now.depth = now.depth + 1 }
             when letter == ")" { now.depth = now.depth - 1 }
             start_token(kind_symbol, place, 1)
         }
-        otherwise { fail(bad_letter) }
+        otherwise {
+            now.place = place
+            fail(bad_letter)
+        }
     }
 }
 

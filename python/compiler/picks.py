@@ -13,6 +13,7 @@ becomes
 Without a field it is about the numbers themselves:   stats.mean(prices where prices > 10)
 That is a copy, and you can see it in ./plexi layout. selfhost/picks.plexi does the same job in plexi itself."""
 from .areas import take_areas
+from .sums import take_sums
 from .bits import as_bools, pack
 from .givens import take_givens, take_fields
 from .blames import take_blames
@@ -62,6 +63,7 @@ def pick(files, same=None, slow=None):
     files = with_points(files, same)
     files = as_bools(files) if same is not None else pack(files, slow)              # an editor wants to see what was written
     files = take_areas(files, same)
+    files = take_sums(files, same)
     files = take_blames(files, look_around, same)
     files = take_slopes(files, look_around, same if same is not None else [])
     files = take_steps(files, look_around, same if same is not None else [])

@@ -1,0 +1,58 @@
+// NOT RUNNABLE: proposed syntax. Two ways: (1) matrix literals and index notation, (2) ~ and ask.
+use numbers
+
+constant ticks = 200
+constant tick = 0.1
+constant gps = 2 m
+constant shaken = 0.5 m/s2
+
+memory {
+    truth = room for 200 float
+    told  = room for 200 float
+    guess = room for 200 float
+    x     = 2 float
+    P     = 2 by 2 float
+}
+
+def make_road() {
+    place = 0 m
+    speed = 10 m/s
+    count t below ticks {
+        speed = speed + shaken * tick * numbers.bell(1, t)
+        place = place + speed * tick
+        add place to truth
+        add place + gps * numbers.bell(2, t) to told
+    }
+}
+
+// (1) the filter as the book writes it: no transpose sign needed, the letters say which side meets which
+def filter() {
+    F = [1, tick; 0, 1]
+    H = [1, 0]
+    Q = shaken^2 * [tick^4 / 4, tick^3 / 2; tick^3 / 2, tick^2]
+    x = [0; 0]
+    P = [100, 0; 0, 100]
+    count t below ticks {
+        x.i = sum(F.i.j * x.j for j)
+        P.i.j = sum(F.i.k * P.k.l * F.j.l for k, l) + Q.i.j
+        K.i = sum(P.i.k * H.k for k) / (sum(H.k * P.k.l * H.l for k, l) + gps^2)
+        x.i = x.i + K.i * (told.t - sum(H.j * x.j for j))
+        P.i.j = P.i.j - K.i * sum(H.k * P.k.j for k)
+        add x.0 to guess
+    }
+}
+
+// (2) say what is known, and ask. Lines and bells: the compiler writes the Kalman filter above, and says so
+model road {
+    place' = speed
+    speed' ~ normal(0, shaken)
+    told.t ~ normal(place, gps)
+}
+
+def start() {
+    make_road()
+    filter()
+    show "after 5 s: GPS off by ${rms(told - truth where t >= 50), 3}, the filter by ${rms(guess - truth where t >= 50), 3}"
+    it = ask road.speed given told                      // "a Kalman filter: the model is lines and bells"
+    show "it thinks the speed is ${it.mean, 3} give or take ${it.spread, 3}"
+}

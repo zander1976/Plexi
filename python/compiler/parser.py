@@ -1,5 +1,5 @@
 """Step 2: tokens in, tree out. One method per piece of grammar."""
-from . import tree
+from . import habits, tree
 from .errors import CompileError
 from .lexer import ALWAYS, LIKE_CALLS, dotted, words_of
 
@@ -83,6 +83,8 @@ class Parser:
         if self.now.kind == "newline":
             self.next()
         elif self.now.text != "}":
+            if self.now.text in ("otherwise", "else"):
+                raise CompileError(self.now.line, habits.ELSE)
             raise CompileError(self.now.line, f"expected the line to end but found '{self.now.text}'")
 
     def block(self, read_one, has_commas=False):
@@ -138,6 +140,7 @@ class Parser:
                 library = self.name("the name of what is outside")
                 outside.append(tree.Outside(library.text, self.block(self.outside), library.line))
             else:
+                self.function_habit()
                 raise CompileError(self.now.line,
                                    f"expected constant, layout, memory, def or when but found '{self.now.text}'")
             self.end_line()
@@ -405,8 +408,50 @@ class Parser:
             return False
         return self.is_name(self.now) and (after in ("=", ".") or after == "(" and self.now.text not in LIKE_CALLS)
 
+    def token_at(self, n):
+        return self.tokens[min(self.at + n, len(self.tokens) - 1)]
+
+    def function_habit(self):
+        """function twice(n), void start() or int twice(int n): a function as other languages write it"""
+        word, after = self.now.text, self.after
+        if self.now.kind == "name" and self.is_name(after) and (word in habits.FUNCTION_WORDS or word in habits.DECLARED and self.token_at(2).text == "("):
+            raise CompileError(self.now.line, habits.DEF)
+
+    def asks_with_one(self):
+        """when x = 3 {: from here to the { of this line"""
+        n = 0
+        while self.token_at(n).kind not in ("newline", "end") and self.token_at(n).text != "{":
+            if self.token_at(n).kind == "symbol" and self.token_at(n).text == "=":
+                raise CompileError(self.token_at(n).line, habits.ASK)
+            n += 1
+
+    def habit(self):
+        """A line that begins the way another language does. Where it can be Plexi, it is not"""
+        now, after, line = self.now, self.after, self.now.line
+        word = now.text if now.kind in ("name", "keyword") else None
+        given = after.kind == "symbol" and after.text in ("=", ".")       # if = 3 is a variable called if
+        if word is None:
+            return
+        if word == "otherwise" or word == "elif" and not given or word == "else" and after.text in ("{", "if"):
+            raise CompileError(line, habits.ELSE)
+        if word == "for" and self.is_name(after):
+            raise CompileError(line, habits.FOR_RANGE if self.token_at(3).text == "range" else habits.FOR_IN)
+        messages = {"if": habits.IF, "while": habits.WHILE, "switch": habits.SWITCH}
+        if now.kind == "name" and word in messages and not given:
+            raise CompileError(line, messages[word])
+        if now.kind == "name" and word in habits.DECLARED and self.is_name(after) and self.token_at(2).text == "=":
+            raise CompileError(line, habits.DECLARE)
+        self.function_habit()
+        if word == "return" and (after.kind in ("newline", "end") or after.text == "}"):
+            raise CompileError(line, habits.RETURN)
+        if self.is_name(now) and after.kind == "symbol" and after.text == "==":
+            raise CompileError(line, habits.SAME)
+        if word == "when" or word == "repeat" and after.text == "until":
+            self.asks_with_one()
+
     def statement(self):
         line = self.now.line
+        self.habit()
         if self.begins_with_name():
             return self.change(line)
         if self.now.text in ("expects", "promises") and self.now.kind == "keyword":
@@ -671,6 +716,7 @@ class Parser:
         return tree.InPairs(group, items, places, self.block(self.statement), line)
 
     def case(self):
+        self.asks_with_one()
         question = self.expression()
         return question, self.block(self.statement)
 

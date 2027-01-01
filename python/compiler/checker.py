@@ -2,7 +2,7 @@
 from dataclasses import fields as parts_of
 from dataclasses import dataclass, is_dataclass, replace
 
-from . import many, matrix, meaning, says, story, tree
+from . import habits, many, matrix, meaning, says, story, tree
 from .errors import CompileError
 from .lexer import ALWAYS, LIKE_CALLS, Word, dotted, place_of, words_of
 
@@ -1876,6 +1876,23 @@ class FunctionChecker:
             return self.as_double(args[0], node.line)
         return meaning.Basic("as_double", args, "double", group)
 
+    def zero_of_sum(self, node):
+        """sums.py starts sum(... for j below n) from zero_of_sum(j, (what), 0): the 0 as the type of what is added up, with j an int (and the j of a
+        sum in it). What is added up is not worked out"""
+        before, fixed = dict(self.locals), self.fixed
+        try:
+            for name in node.args[:-2]:
+                self.new_local(name.parts[0], "int", node.line, "number")
+                self.fixed = self.fixed | {name.parts[0]}
+            value = self.expression(node.args[-2])
+        finally:
+            self.locals, self.fixed = before, fixed
+        if value.group is not None:
+            raise CompileError(node.line, "a sum with for adds up one number each time, and this is many")
+        if value.type not in ("int", "int64", "float", "double"):
+            raise CompileError(node.line, "a sum with for adds up int, float or double")
+        return self.module.fit(self.module.number(node.args[-1]), value.type, node.line)
+
     def divided(self, name, args, line):
         """For ints and int64s: divided rounds down, and rest is what is left then."""
         if isinstance(args[1], meaning.Const) and int(args[1].text) == 0:
@@ -1947,9 +1964,11 @@ class FunctionChecker:
             return node
         others = [file for file in self.module.programs if file != "main" and self.module.full_name(file, name) in self.module.sources]
         hint = f". There is one in {others[0]}, so write {others[0]}.{name}( )" if others else ""
-        raise CompileError(node.line, f"there is no function '{name}' that begins with a {kind}{hint}")
+        raise CompileError(node.line, f"there is no function '{name}' that begins with a {kind}{hint or habits.function_habit(name)}")
 
     def call(self, node):
+        if node.name == "zero_of_sum" and node.before is None and len(node.args) >= 3 and all(isinstance(a, tree.Path) and len(a.parts) == 1 for a in node.args[:-2]):
+            return self.zero_of_sum(node)
         if node.before is not None:
             node = self.with_dot(node)
         if self.in_promise and node.name == "before":
@@ -2003,7 +2022,7 @@ class FunctionChecker:
             node = replace(node, name=dotted(["maths", node.name]))         # the editor still knows where exp was written
         name = self.module.function_named(self.file, node.name)
         if name not in self.module.sources:
-            raise CompileError(node.line, f"there is no function called '{node.name}'")
+            raise CompileError(node.line, f"there is no function called '{node.name}'{habits.function_habit(node.name)}")
         self.module.note_full(written, "function", name)
         name = self.module.which(name, args, node.line)
         self.module.reach(self.file, name, node.line)
@@ -2208,7 +2227,7 @@ class FunctionChecker:
         if first in self.module.layouts and first not in self.module.stories and len(node.parts) == 1:
             self.module.note_type(first)
             return self.module.zero(first)              # entity, without anything behind it, is one where everything is 0
-        raise CompileError(node.line, f"unknown name '{first}'")
+        raise CompileError(node.line, f"unknown name '{first}'{habits.name_habit(first)}")
 
     def own_number(self, name):
         """Is this one single int in memory of this file? Then its full name"""

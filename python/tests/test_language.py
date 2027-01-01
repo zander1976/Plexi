@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from compiler import CompileError, compile_text
+from compiler import CompileError, compile_text, understand
 
 BASE = """
 layout inner { float x
@@ -4432,6 +4432,59 @@ def order(int64 a, int64 b) -> int {
         self.assertEqual(result.stdout, str(-12345678901230 + 5000000000))
 
 
+PUSH = """use page
+layout cart { float place m }
+memory { carts = room for 2 cart }
+def push(cart it) -> float N { return 3 * it.place }
+def start() {
+    add cart(1.0) to carts
+    f = push(carts.0)
+    page.number(f, 4, 20)
+    page.next()
+    page.show()
+}
+"""
+
+CARTS = """layout wheel {
+    float turn rad
+    float grip N
+}
+layout cart {
+    float place m
+    float speed m/s
+    wheel front
+}
+memory {
+    carts = room for 4 cart
+    force = float N
+}
+def tells(float x N) -> float { return x }
+"""
+# A field has its unit wherever it is read, as a variable has: what is wrong, and what is right
+FIELDS_WRONG = {
+    "def f(cart it) -> float N { return 3 * it.place }": "line 15: this gives back m, and the function says N",
+    "def f() -> float N { return 3 * carts.0.place }": "line 15: this gives back m, and the function says N",
+    "def f() { each carts as it { force = 3 * it.place } }": "line 15: this gives m to something in N",
+    "def f() { each carts as it for 0.01 s { d place / dt = place } }": "line 15: this gives m to place', which is in m/s",
+    "def f(cart it) { force = it.front.grip + it.place }": "line 15: this adds N to m, and that cannot be: both need the same unit",
+    "def f(cart it) -> float { return tells(it.speed) }": "line 15: tells wants N for x, and this gives m/s",
+    "def f() {\n    c = carts.0\n    force = 3 * c.place\n}": "line 17: this gives m to something in N",
+    "def f(cart it) { it.place = 3 s }": "line 15: this gives s to something in m",
+    "def f(cart it) -> float N { return it.place * 2 kg/s3 }": "line 15: this gives back N/s, and the function says N",
+}
+FIELDS_RIGHT = """def a(cart it) -> float N { return 3 N/m * it.place }
+def b() -> float N { return 3 kg/s2 * carts.0.place }
+def c() { each carts as it for 0.01 s { d place / dt = speed } }
+def d(cart it) { force = it.front.grip + 2 kg/s * it.speed }
+def e(cart it) -> float { return tells(2 kg*m/s2 + it.front.grip) }
+def g() {
+    c = carts.1
+    force = c.front.grip
+    in order carts as it { force = it.place * 1 N/m }
+}
+"""
+
+
 class Units(unittest.TestCase):
     """100k, 4.7u, 30 cm, 100 km/h: a size on a number, and a unit after it. The units are only checked, and what runs is a plain number in SI"""
     CODE = """
@@ -4543,6 +4596,21 @@ def at(int i) -> float { return carts.i.speed }
                 with self.assertRaises(CompileError) as error:
                     compile_text(BASE.replace("PACKING", "item") + code, "t")
                 self.assertIn(wanted, str(error.exception))
+
+    def test_a_field_has_its_unit(self):
+        """it.place of a cart that is given is in m, as place is, so 3 * it.place is no force. It was not checked, and a PID controller went to 3.3e12 mm
+        without a word. Now a field has its unit wherever it is read: it.place, carts.0.place, in each, fields of fields, and what is given to a function"""
+        from compiler import read_files, understand
+        with tempfile.TemporaryDirectory() as folder:
+            name = Path(folder) / "main.plexi"
+            name.write_text(PUSH)
+            with self.assertRaises(CompileError) as error:
+                understand(read_files(name))
+            self.assertIn("line 4: this gives back m, and the function says N", str(error.exception))
+            name.write_text(PUSH.replace("3 * it.place", "3 N/m * it.place"))
+            understand(read_files(name))
+        refuses(self, FIELDS_WRONG, CARTS)
+        compile_text(CARTS + FIELDS_RIGHT, "t")
 
     def test_changes_in_time_with_units(self):
         """d place / dt of a place in m is in m/s, and so is place'. The step may say s. A size with no unit is fine where it meets no unit"""
@@ -4704,6 +4772,93 @@ def go() {
         self.assertIn("plain characters", str(caught.exception))
 
 
+class IndexNotation(unittest.TestCase):
+    """y.i = sum(a.i.j * x.j for j), as physics writes it: a count before the line, in a fixed order, so the same bits as the loop by hand"""
+    SOURCE = """
+memory {
+    a = 2 by 3 float
+    b = 3 by 2 float
+    c = 2 by 2 float
+    x = 3 float
+    y = 2 float
+    w = 3 double
+    g = 3 double
+    one = 5 float
+    by_hand = 2 float
+    whole = int
+    all = float
+    cubed = float
+    slope = float
+    close = float
+}
+def cube(float v) -> float = sum(v * as_float(j) * v for j below 4)
+def energy(many double q) -> double = sum(q.j * q.j * as_double(j + 1) for j below 3)
+def fill() {
+    a.i.j = as_float(i * 3 + j) + 0.1
+    b.i.j = as_float(i - j) * 0.3
+    x.i = as_float(i) + 0.5
+    w.i = as_double(i) + as_double(1)
+}
+def start() {
+    fill()
+    y.i = sum(a.i.j * x.j for j)
+    c.i.k = sum(a.i.j * b.j.k for j)
+    count i below 2 {
+        total = 0.0
+        count j below 3 { total = total + a.i.j * x.j }
+        by_hand.i = total
+    }
+    whole = sum(i * i for i from 1 to 4)
+    all = sum(sum(a.i.j for j) for i)
+    cubed = cube(2)
+    slope = d cube(2.0) / d v
+    g.k = d energy(w) / d q.k
+    k = 1
+    one.k = 7.0
+    close = sum(a.1.j for j below 3) + sum(x.j for j)
+}
+"""
+
+    def found(self, source):
+        import vm
+        from compiler import middle, understand
+        machine = vm.Machine(middle.lower(understand({"main": source})))
+        machine.call("start")
+        floats = lambda name: [struct.unpack("f", struct.pack("I", word & 0xffffffff))[0] for word in machine.raw(name)]
+        return machine, floats
+
+    def test_as_physics_writes_it(self):
+        machine, floats = self.found(self.SOURCE)
+        self.assertEqual([round(v, 4) for v in floats("y")], [6.95, 20.45])
+        self.assertEqual([round(v, 4) for v in floats("c")], [1.59, 0.6, 4.29, 0.6])
+        self.assertEqual(floats("y"), floats("by_hand"))            # the same bits as the count by hand
+        self.assertEqual(machine.raw("whole"), [30])
+        self.assertAlmostEqual(floats("all")[0], 15.6, places=4)
+        self.assertEqual(floats("cubed"), [24.0])
+        self.assertEqual(floats("slope"), [24.0])                  # 12 v, the slope goes through the sum
+        self.assertEqual(floats("one"), [0, 7, 0, 0, 0])            # k was there already, so this is one place and not every k
+        self.assertAlmostEqual(floats("close")[0], 16.8, places=4)
+        raw = machine.raw("g")                                      # a double is two words
+        doubles = [struct.unpack("<d", struct.pack("<II", raw[2 * i] & 0xffffffff, raw[2 * i + 1] & 0xffffffff))[0] for i in range(3)]
+        self.assertEqual(doubles, [2.0, 8.0, 18.0])                # d energy / d q.k = 2 q.k (k + 1)
+
+    def test_said_wrong(self):
+        from compiler import understand
+        memory = "memory {\n    a = 2 by 3 float\n    x = 3 float\n    z = 5 float\n    t = float\n}\n"
+        for source, says in (("def f(many float v) -> float { return sum(v.j for j) }", "how far does j go? Say it: sum(... for j below n)"),
+                             ("def f() -> float { return sum(a.0.j * z.j for j) }", "j goes to 3 in 'a', but to 5 in 'z'. Say how far: for j below n"),
+                             ("def g() {\n    i = 0\n    when i < 2 and sum(x.j for j) > 0 { t = 1 }\n}", "also behind 'and' or 'or'"),
+                             ("def g() {\n    repeat until sum(x.j for j) > 3 { x.0 = x.0 + 1 }\n}", "asked again and again"),
+                             ("def g() {\n    choose {\n        when t > 1 { t = 0 }\n        when sum(x.j for j) > 0 { t = 1 }\n    }\n}", "a sum in a when of a choose"),
+                             ("def f() -> float { return sum(for j below 3) }", "a sum of what?"),
+                             ("def f() -> float { return sum(x.j for j below) }", "a sum is said like this: sum(a.i.j * x.j for j below n)"),
+                             ("def f() -> vec3 { return sum(vec3(1, 2, 3) for j below 3) }", "a sum with for adds up int, float or double")):
+            with self.subTest(source=source):
+                with self.assertRaises(CompileError) as caught:
+                    understand({"main": memory + source})
+                self.assertIn(says, str(caught.exception))
+
+
 class Errors(unittest.TestCase):
     CASES = {
         "def f(int health) -> int { return things.health.n }": "both a field and a variable",
@@ -4758,6 +4913,83 @@ class Errors(unittest.TestCase):
                 compile_text(BASE.replace("PACKING", "item") + code, "t")
             self.assertIn(message, str(caught.exception))
 
+
+# What people bring from other languages. Each is said where it cannot be Plexi, and both compilers say the same (test_selfhost.py)
+HABITS_BEFORE = "memory { out = room for 100 byte\n    xs = room for 10 int }\ndef start() {\n    x = 1\n"
+HABITS = [
+    ('if x > 2 { x = 1 }', 'line 5: Plexi says `when`, not `if`: when speed > 3 { ... }'),
+    ('if (x > 2) { x = 1 }', 'line 5: Plexi says `when`, not `if`: when speed > 3 { ... }'),
+    ('when x > 0 { x = 2 } otherwise { x = 3 }', 'line 5: Plexi says `otherwise` inside a choose: choose { when speed > 3 { ... } otherwise { ... } }'),
+    ('when x > 0 { x = 2 }\n    otherwise { x = 3 }', 'line 6: Plexi says `otherwise` inside a choose: choose { when speed > 3 { ... } otherwise { ... } }'),
+    ('when x > 0 { x = 2 } else { x = 3 }', 'line 5: Plexi says `otherwise` inside a choose: choose { when speed > 3 { ... } otherwise { ... } }'),
+    ('for i in range(10) { x = i }', 'line 5: Plexi says `count`, not `for`: count i below 10 { ... } goes from 0 to 9'),
+    ('for v in xs { x = v }', 'line 5: Plexi says `in order`, not `for`: in order xs as x { ... }'),
+    ('while x < 10 { x = x + 1 }', 'line 5: Plexi says `repeat until`, not `while`, and says when to stop: repeat until t >= 10 { ... }'),
+    ('switch x { }', 'line 5: Plexi says `choose`, not `switch`: choose { when x == 1 { ... } otherwise { ... } }'),
+    ('x++', 'line 5: Plexi has no ++ or +=: write i = i + 1'),
+    ('x += 1', 'line 5: Plexi has no ++ or +=: write i = i + 1'),
+    ('x -= 1', 'line 5: Plexi has no ++ or +=: write i = i + 1'),
+    ('int n = 3', 'line 5: Plexi needs no type here: n = 3. The value says what it is'),
+    ('x = xs[1]', 'line 5: Plexi says a.i, not a[i]: a.3, a.i, or a.(i + 1) for maths'),
+    ('ys = []', 'line 5: Plexi has no [ ]: say how many there can be, xs = room for 10 int in memory, then add 3 to xs'),
+    ('when x > 0 && x < 3 { x = 1 }', 'line 5: Plexi says `and`, not &&: when a > 0 and b > 0 { ... }'),
+    ('when x > 0 || x < 3 { x = 1 }', 'line 5: Plexi says `or`, not ||: when a > 0 or b > 0 { ... }'),
+    ('when !(x > 0) { x = 1 }', 'line 5: Plexi says `not`, not !: when not done { ... }. Different is !='),
+    ('x = 7 % 2', 'line 5: Plexi says rest(a, b), not a % b: rest(7, 2) is 1'),
+    ('x = x ** 2', 'line 5: Plexi has no ^ or **: write x * x, or pow(x, y) with use maths'),
+    ('x = x ^ 2', 'line 5: Plexi has no ^ or **: write x * x, or pow(x, y) with use maths'),
+    ('y = sqrt(2.0)', "line 5: there is no function called 'sqrt'. Plexi says root(x)"),
+    ('y = len(xs)', "line 5: there is no function called 'len'. Plexi says count(xs)"),
+    ('y = null', "line 5: unknown name 'null'. There is no nothing in Plexi: use 0, or find ... otherwise { ... } for what may not be there"),
+    ('y = None', "line 5: unknown name 'None'. There is no nothing in Plexi: use 0, or find ... otherwise { ... } for what may not be there"),
+    ('y = True', "line 5: unknown name 'True'. Plexi writes true and false in small letters"),
+    ('xs.append(3)', "line 5: there is no function 'append' that begins with a int. Plexi says add 3 to xs"),
+    ('y = x.append(3)', "line 5: there is no function 'append' that begins with a int. Plexi says add 3 to xs"),
+    ('when x = 3 { x = 1 }', 'line 5: a question compares with ==, not =: when x == 3 { ... }'),
+    ('repeat until x = 3 { x = x + 1 }', 'line 5: a question compares with ==, not =: when x == 3 { ... }'),
+    ('x == 3', 'line 5: == asks if two are the same. To give a value, write one =: n = 3'),
+    ('return', 'line 5: return gives something back: return x. A function without -> just ends at its }'),
+    ('x = 3;', 'line 5: a line ends by itself in Plexi, so it needs no ;'),
+    ('when x > 3: x = 1', 'line 5: Plexi puts a block in { }, not behind a colon: def start() { ... }'),
+]
+# Before def start(), at the top of a file
+HABITS_ON_TOP = [
+    ('function twice(n) { return n }', 'line 2: Plexi says def for a function: def twice(int n) -> int { return n * 2 }'),
+    ('void start() { }', 'line 2: Plexi says def for a function: def twice(int n) -> int { return n * 2 }'),
+    ('int twice(int n) { return n }', 'line 2: Plexi says def for a function: def twice(int n) -> int { return n * 2 }'),
+]
+# The four that our own compiler said in vaguer words (docs/review-jan1/teaching.md)
+VAGUER = [
+    ("memory { out = room for 100 byte }\ndef start() {\n    speed = 3\n    add as_byte(speeed) to out\n}\n", "line 4: unknown name 'speeed'"),
+    ("memory { out = room for 100 byte }\ndef twice(int n) -> int {\n    x = n * 2\n}\ndef start() { add as_byte(twice(2)) to out }\n", "line 2: 'twice' must end with a return"),
+    ("memory { out = room for 100 byte }\ndef fact(int n) -> int {\n    m = 1\n    when n > 1 { m = n * fact(n - 1) }\n    return m\n}\ndef start() { add as_byte(fact(3)) to out }\n",
+     "line 4: 'fact' ends up calling itself, which is not allowed yet"),
+    ("memory { out = room for 100 byte }\ndef half(int n) -> float { return n / 2 }\ndef start() { x = half(3) }\n", "line 2: expected float but this is int"),
+]
+
+
+def habit_sources():
+    """(program, what is said) for every row"""
+    for code, said in HABITS:
+        yield HABITS_BEFORE + "    " + code + "\n    add as_byte(x) to out\n}\n", said
+    for code, said in HABITS_ON_TOP:
+        yield "memory { out = room for 100 byte }\n" + code + "\ndef start() { add 1 to out }\n", said
+    yield from VAGUER
+
+
+class OtherLanguages(unittest.TestCase):
+    """if, for, while, ++, a[i], &&, %, sqrt, null: each says what Plexi writes instead, at the line where it is"""
+    def test_every_row(self):
+        for source, said in habit_sources():
+            with self.subTest(source=source), self.assertRaises(CompileError) as caught:
+                understand(source)
+            self.assertEqual(str(caught.exception).splitlines()[0], said)
+
+    def test_the_same_words_as_names(self):
+        """A variable called range, append, while, if or len is still a variable, and a function called sqrt is yours"""
+        source = (HABITS_BEFORE + "    range = 3\n    append = range + 1\n    while = append\n    if = while\n    len = if\n    x = len + sqrt(2)\n"
+                  "    add as_byte(x) to out\n}\ndef sqrt(int n) -> int { return n * 2 }\n")
+        understand(source)
 
 if __name__ == "__main__":
     unittest.main()

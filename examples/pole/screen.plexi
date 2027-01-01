@@ -7,6 +7,7 @@ constant wide   = 960
 constant high   = 640
 constant meter  = 150.0                     // dots
 constant middle = 480.0
+constant arrow  = 0.053333333 m/N          // a push of 1 N is drawn 8 dots long
 constant rail   = 270.0
 constant map_left = 250.0
 constant map_top  = 350.0
@@ -50,7 +51,7 @@ def draw_cart(pole_cart now) {
     top = foot + vec3(worlds.sine(now.lean), 0 - worlds.cosine(now.lean), 0) * (worlds.half * 2 * meter)
     raylib.line(foot, top, 9, wood)
     raylib.circle(foot, 6, paper)
-    when now.push > 0.3 or now.push < -0.3 { raylib.line(vec3(x, rail - 23, 0), vec3(x + now.push * 8, rail - 23, 0), 5, good) }
+    when now.push > 0.3 or now.push < -0.3 { raylib.line(vec3(x, rail - 23, 0), vec3(x + now.push * arrow * meter, rail - 23, 0), 5, good) }
 }
 
 // Bright: it stands still. Dark: it fell

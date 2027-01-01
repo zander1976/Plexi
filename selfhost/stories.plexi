@@ -616,7 +616,7 @@ def move_stories() {
         g = one.group
         when functions.f.file == my.file {
             note_use(g, true)
-            when my.mode == alone { add call_made(my.function, f) to calls }
+            when my.mode == alone { called_now(f) }
             row = my.steps + 1
             many = my.steps + 2
             kept = my.steps + 3

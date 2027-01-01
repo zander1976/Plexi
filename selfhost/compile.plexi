@@ -316,6 +316,9 @@ memory {
     functions = room for 3000 known_function
     params    = room for 9000 param
     calls     = room for 20000 call_made
+    call_lines = room for 20000 int         // at which line each of calls is
+    on_way    = room for 5000 int           // the functions that call each other, when one ends up calling itself
+    path_word = int                         // the token a path begins with
     asked_of_others = room for 20000 call_made      // which function of another file, and which word that is
     asked_from      = room for 20000 int            // and the file that asks
     news      = room for 1000 kept_new
@@ -550,6 +553,12 @@ def next_named(int g, int row) {
 
 def begin_row() { say("    ") }
 
+def called_now(int f) {
+    add call_made(my.function, f) to calls
+    t = my.at
+    add tokens.t.line to call_lines
+}
+
 
 // When something is wrong. Only the first thing is told, and then it goes to the end at once, so everything stops by itself.
 
@@ -578,6 +587,151 @@ def wrong_named(text before, int t, text after) {
         add part(source, tokens.t.start, tokens.t.length) to complaint
         add after to complaint
         my.trouble_line = line
+    }
+}
+
+// What people bring from other languages, and what Plexi says instead: python/compiler/habits.py has the same words
+constant habit_if        = 1
+constant habit_else      = 2
+constant habit_for_range = 3
+constant habit_for_in    = 4
+constant habit_while     = 5
+constant habit_switch    = 6
+constant habit_step      = 7
+constant habit_declare   = 8
+constant habit_index     = 9
+constant habit_list      = 10
+constant habit_and       = 11
+constant habit_or        = 12
+constant habit_not       = 13
+constant habit_rest      = 14
+constant habit_power     = 15
+constant habit_semicolon = 16
+constant habit_colon     = 17
+constant habit_same      = 18
+constant habit_ask       = 19
+constant habit_return    = 20
+constant habit_def       = 21
+
+def habit_words(int which) {
+    choose {
+        when which == habit_if { add "Plexi says `when`, not `if`: when speed > 3 { ... }" to complaint }
+        when which == habit_else { add "Plexi says `otherwise` inside a choose: choose { when speed > 3 { ... } otherwise { ... } }" to complaint }
+        when which == habit_for_range { add "Plexi says `count`, not `for`: count i below 10 { ... } goes from 0 to 9" to complaint }
+        when which == habit_for_in { add "Plexi says `in order`, not `for`: in order xs as x { ... }" to complaint }
+        when which == habit_while { add "Plexi says `repeat until`, not `while`, and says when to stop: repeat until t >= 10 { ... }" to complaint }
+        when which == habit_switch { add "Plexi says `choose`, not `switch`: choose { when x == 1 { ... } otherwise { ... } }" to complaint }
+        when which == habit_step { add "Plexi has no ++ or +=: write i = i + 1" to complaint }
+        when which == habit_declare { add "Plexi needs no type here: n = 3. The value says what it is" to complaint }
+        when which == habit_index { add "Plexi says a.i, not a[i]: a.3, a.i, or a.(i + 1) for maths" to complaint }
+        when which == habit_list { add "Plexi has no [ ]: say how many there can be, xs = room for 10 int in memory, then add 3 to xs" to complaint }
+        when which == habit_and { add "Plexi says `and`, not &&: when a > 0 and b > 0 { ... }" to complaint }
+        when which == habit_or { add "Plexi says `or`, not ||: when a > 0 or b > 0 { ... }" to complaint }
+        when which == habit_not { add "Plexi says `not`, not !: when not done { ... }. Different is !=" to complaint }
+        when which == habit_rest { add "Plexi says rest(a, b), not a % b: rest(7, 2) is 1" to complaint }
+        when which == habit_power { add "Plexi has no ^ or **: write x * x, or pow(x, y) with use maths" to complaint }
+        when which == habit_semicolon { add "a line ends by itself in Plexi, so it needs no ;" to complaint }
+        when which == habit_colon { add "Plexi puts a block in { }, not behind a colon: def start() { ... }" to complaint }
+        when which == habit_same { add "== asks if two are the same. To give a value, write one =: n = 3" to complaint }
+        when which == habit_ask { add "a question compares with ==, not =: when x == 3 { ... }" to complaint }
+        when which == habit_return { add "return gives something back: return x. A function without -> just ends at its }" to complaint }
+        otherwise { add "Plexi says def for a function: def twice(int n) -> int { return n * 2 }" to complaint }
+    }
+}
+
+// The habit, at the line of token t
+def wrong_habit(int which, int t) {
+    when count(complaint) == 0 {
+        habit_words(which)
+        my.trouble_line = tokens.t.line
+    }
+    my.at = count(tokens) - 1
+    my.goes_on = false
+}
+
+// A letter the lexer could not read: [, &, %, ^ and the others are another language. Also i++ and i += 1
+def letter_words(int at) {
+    letter = source.at
+    after = at + 1
+    following = as_byte(0)
+    when after < count(source) { following = source.after }
+    choose {
+        when letter == "*" and following == "*" { habit_words(habit_power) }
+        when (letter == "+" or letter == "-" or letter == "*" or letter == "/") and following == "=" or letter == "+" and following == "+" { habit_words(habit_step) }
+        when letter == "[" and following == "]" { habit_words(habit_list) }
+        when letter == "[" or letter == "]" { habit_words(habit_index) }
+        when letter == "&" { habit_words(habit_and) }
+        when letter == "|" { habit_words(habit_or) }
+        when letter == "!" { habit_words(habit_not) }
+        when letter == "%" { habit_words(habit_rest) }
+        when letter == "^" { habit_words(habit_power) }
+        when letter == ";" { habit_words(habit_semicolon) }
+        when letter == ":" { habit_words(habit_colon) }
+        otherwise {
+            add "unexpected character '" to complaint
+            add letter to complaint
+            repeat until after >= count(source) or as_int(source.after) < 128 or as_int(source.after) >= 192 {     // the rest of a letter in UTF-8
+                add source.after to complaint
+                after = after + 1
+            }
+            add "'" to complaint
+        }
+    }
+}
+
+def lexer_words() {
+    choose {
+        when now.trouble == text_open { add "this text has no closing quote" to complaint }
+        when now.trouble == text_strange { add "text can only hold plain characters for now" to complaint }
+        when now.trouble == bad_name {
+            last = count(tokens) - 1
+            add "'" to complaint
+            add part(source, tokens.last.start, tokens.last.length) to complaint
+            add "': names cannot end with an underscore" to complaint
+        }
+        otherwise { letter_words(now.place) }
+    }
+}
+
+def name_habit(int t) {
+    when is_word_at(t, "null") or is_word_at(t, "None") or is_word_at(t, "nil") or is_word_at(t, "NULL") or is_word_at(t, "undefined") or is_word_at(t, "nullptr") {
+        add ". There is no nothing in Plexi: use 0, or find ... otherwise { ... } for what may not be there" to complaint
+    }
+    when is_word_at(t, "True") or is_word_at(t, "False") or is_word_at(t, "TRUE") or is_word_at(t, "FALSE") { add ". Plexi writes true and false in small letters" to complaint }
+}
+
+def function_habit(int t) {
+    when is_word_at(t, "sqrt") { add ". Plexi says root(x)" to complaint }
+    when is_word_at(t, "len") or is_word_at(t, "length") { add ". Plexi says count(xs)" to complaint }
+    when is_word_at(t, "append") or is_word_at(t, "push") or is_word_at(t, "push_back") { add ". Plexi says add 3 to xs" to complaint }
+}
+
+def add_type_words(int type) {
+    choose {
+        when type == type_none { add "nothing" to complaint }
+        when type == type_int { add "int" to complaint }
+        when type == type_float { add "float" to complaint }
+        when type == type_bool { add "bool" to complaint }
+        when type == type_byte { add "byte" to complaint }
+        when type == type_text { add "text" to complaint }
+        when type == type_double { add "double" to complaint }
+        when type == type_int64 { add "int64" to complaint }
+        when type >= first_shape {
+            i = type - first_shape
+            add part(source, shapes.i.start, shapes.i.length) to complaint
+        }
+        otherwise { }
+    }
+}
+
+// expected float but this is int, as checker.py says it
+def wrong_types(int wanted, int given) {
+    fresh = count(complaint) == 0
+    wrong("expected ")
+    when fresh {
+        add_type_words(wanted)
+        add " but this is " to complaint
+        add_type_words(given)
     }
 }
 
@@ -1125,7 +1279,7 @@ def fit(int v, int wanted) {
         values.v = value(in_steps, my.steps + 1, 0, 0, 0, type_text)
         my.steps = my.steps + 2
     }
-    when values.v.type != wanted { wrong("this is another type than what is wanted here") }
+    when values.v.type != wanted { wrong_types(wanted, values.v.type) }
 }
 
 // 0.1 written down, as a double: decimal 0 1 1 is (0 * 1000000000 + 1) / 10 ** 1. Its digits have to be below 2 ** 53, so that this is the closest double.
@@ -1610,6 +1764,12 @@ def begin_dotted() {
             when file >= 0 { f = taking(file, type) }
         }
     }
+    when f < 0 and count(complaint) == 0 {
+        name_t = my.at
+        wrong_named("there is no function '", name_t, "' that begins with a ")
+        add_type_words(type)
+        function_habit(name_t)
+    }
     when f < 0 { wrong("there is no function with this name that begins with this") }
     when f >= 0 {
         note_reach(functions.f.file, my.at)
@@ -1757,6 +1917,7 @@ def read_path() {
         forward()
     }
     t = my.at
+    path_word = t
     start = tokens.t.start
     length = tokens.t.length
     here = path(to_nothing, -1, row_only, start, length, 0, 0, type_none, 0, 0, 0)
@@ -2197,6 +2358,10 @@ def push_path() {
             }
             push(in_steps, first, 0, 0, 0, here.type)
         }
+        when here.leads == to_nothing and count(complaint) == 0 {
+            wrong_named("unknown name '", path_word, "'")
+            name_habit(path_word)
+        }
         otherwise { wrong("nobody knows this name, or it needs a row") }
     }
 }
@@ -2369,7 +2534,13 @@ def take_value() {
                 when made >= first_shape { begin_paren(wait_make, made) }
                 when called >= 0 { begin_paren(wait_call, called) }
                 when given > 0 { begin_paren(wait_given, given) }
-                otherwise { wrong("there is no function with this name") }
+                otherwise {
+                    when count(complaint) == 0 {
+                        wrong_named("there is no function called '", t, "'")
+                        function_habit(t)
+                    }
+                    wrong("there is no function with this name")
+                }
             }
         }
         when takes_a_group() {
@@ -2887,7 +3058,7 @@ def close_paren() {
                     when not is_begun {
                         when returns == type_none { may_change() }
                         when my.mode == alone {
-                            add call_made(my.function, a) to calls
+                            called_now(a)
                             note_call(a)
                         }
                         when my.reading > 0 { add call_in_loop(a, my.reading - 1, my.at) to calls_while_reading }
@@ -3933,7 +4104,7 @@ def next_on_tour(int g, int row, int tour) {
     find_touch("touch_step_", g)
     f = my.touch
     when f >= 0 {
-        when my.mode == alone { add call_made(my.function, f) to calls }
+        when my.mode == alone { called_now(f) }
         say("    %")
         say_number(row)
         say(" %")
@@ -4062,13 +4233,42 @@ def change_part() {
     aim.column = 0
 }
 
+// summed_1 = zero_of_sum(j, (what), 0), from selfhost/areas.plexi: the 0 as the type of what is added up, with j an int (and the j of a sum in it).
+// What is added up is read to know its type, and what was written for it is taken back
+def zero_of_sum() {
+    forward()
+    forward()
+    kept_out = count(out)
+    kept_row = row_begun
+    kept_locals = my.locals
+    repeat until not is_name_token(my.at) or not is_next(",") or count(complaint) > 0 {
+        j = my.at
+        new_local(tokens.j.start, tokens.j.length, type_int)
+        forward()
+        expect(",")
+    }
+    expression()
+    type = values.0.type
+    expect(",")
+    repeat until count(out) <= kept_out { take last of out as letter { } }
+    row_begun = kept_row
+    my.locals = kept_locals
+    expression()
+    expect(")")
+    when type != type_int and type != type_float and type != type_double and type != type_int64 { wrong("a sum with for adds up int, float or double") }
+    fit(0, type)
+}
+
 def assign_one() {
     when my.lone >= 0 {
         f = my.function
         when functions.f.returns != type_none { lone_memory("a function that gives something back cannot change memory. A variable needs another name") }
         when my.each_group >= 0 { lone_memory("inside each only the row itself can change. A variable needs another name") }
     }
-    expression()
+    choose {
+        when is_here("zero_of_sum") and is_next("(") and aim.leads == to_nothing { zero_of_sum() }
+        otherwise { expression() }
+    }
     fine_before = count(complaint) == 0
     when aim.leads != to_nothing { fit(0, aim.type) }
     when my.lone >= 0 and fine_before and count(complaint) > 0 {
@@ -4340,7 +4540,7 @@ def do_touch(text job, int g) {
     when f >= 0 {
         w = touches_of(g)
         when w >= 0 { will_resize(w) }
-        when my.mode == alone { add call_made(my.function, f) to calls }
+        when my.mode == alone { called_now(f) }
         say("    call ")
         say_function(f)
         end_row()
@@ -4371,7 +4571,7 @@ def ask_touch(text job, int g, int answer, int row, int k, int other) {
     find_touch(job, g)
     f = my.touch
     when f >= 0 {
-        when my.mode == alone { add call_made(my.function, f) to calls }
+        when my.mode == alone { called_now(f) }
         say_register(answer)
         say("call ")
         say_function(f)
@@ -5496,7 +5696,7 @@ def do_together() {
                 in order turns as one at i where one == f and i >= first { wrong("a file cannot run together with itself") }
                 add f to turns
             }
-            when my.mode == alone { add call_made(my.function, f) to calls }
+            when my.mode == alone { called_now(f) }
             say("    call ")
             say_part(functions.f.start, functions.f.length)
             when not my.is_trial { say("_turn_") }
@@ -6013,7 +6213,15 @@ def close_block() {
     when kind == block_def and tale.which >= 0 { end_story() }
     when kind == block_def {
         f = my.function
-        when not my.has_returned and functions.f.returns != type_none { wrong("this function must return something at the end") }
+        when not my.has_returned and functions.f.returns != type_none {
+            fresh = count(complaint) == 0
+            wrong("'")
+            when fresh {
+                add part(source, functions.f.start, functions.f.length) to complaint
+                add "' must end with a return" to complaint
+                my.trouble_line = functions.f.line
+            }
+        }
         when not my.has_returned and count(promised) > 0 { ask_promises(type_none) }
         when not my.has_returned { say("    ret")
             end_row() }
@@ -6121,7 +6329,58 @@ def kept_nothing() {
     } }
 }
 
+def is_plain_name(int t) -> bool { return is_name_token(t) and not is_taken_word(part(source, tokens.t.start, tokens.t.length)) }
+
+def is_declared_word(int t) -> bool {
+    return (is_word_at(t, "int") or is_word_at(t, "float") or is_word_at(t, "double") or is_word_at(t, "int64") or is_word_at(t, "bool") or
+            is_word_at(t, "byte") or is_word_at(t, "text") or is_word_at(t, "vec3") or is_word_at(t, "vec4") or is_word_at(t, "let") or
+            is_word_at(t, "var") or is_word_at(t, "auto") or is_word_at(t, "string") or is_word_at(t, "char") or is_word_at(t, "long"))
+}
+
+// function twice(n), void start() or int twice(int n)
+def is_function_habit(int t) -> bool {
+    a = t + 1
+    b = t + 2
+    is_word = is_word_at(t, "function") or is_word_at(t, "fn") or is_word_at(t, "func") or is_word_at(t, "fun") or is_word_at(t, "void")
+    return tokens.t.kind == kind_name and is_plain_name(a) and (is_word or is_declared_word(t) and is_token(b, "("))
+}
+
+// A line that begins the way another language does, or 0. Where it can be Plexi, it is not: if = 3 is a variable called if
+def other_language() -> int {
+    t = my.at
+    a = t + 1
+    found = 0
+    given = is_token(a, "=") or is_token(a, ".")
+    plain = tokens.t.kind == kind_name
+    when is_plain_name(t) and is_token(a, "==") { found = habit_same }          // the last one that fits is said, as checker.py asks them the other way round
+    when is_here("return") and (tokens.a.kind == kind_newline or tokens.a.kind == kind_end or is_token(a, "}")) { found = habit_return }
+    when is_function_habit(t) { found = habit_def }
+    when plain and is_declared_word(t) and is_plain_name(a) and is_token(t + 2, "=") { found = habit_declare }
+    when plain and is_here("if") and not given { found = habit_if }
+    when plain and is_here("while") and not given { found = habit_while }
+    when plain and is_here("switch") and not given { found = habit_switch }
+    when is_here("for") and is_plain_name(a) {
+        found = habit_for_in
+        when is_token(t + 3, "range") { found = habit_for_range }
+    }
+    when is_here("otherwise") and tokens.t.kind == kind_keyword and not is_in_choose() or plain and is_here("elif") and not given or plain and is_here("else") and (is_token(a, "{") or is_token(a, "if")) { found = habit_else }
+    return found
+}
+
+// when x = 3 {: from here to the { of this line
+def asks_with_one() {
+    when is_here("when") or is_here("repeat") and is_next("until") {
+        t = my.at
+        repeat until tokens.t.kind == kind_newline or tokens.t.kind == kind_end or is_token(t, "{") or count(complaint) > 0 {
+            when tokens.t.kind == kind_symbol and is_token(t, "=") { wrong_habit(habit_ask, t) }
+            t = t + 1
+        }
+    }
+}
+
 def statement() {
+    when other_language() > 0 { wrong_habit(other_language(), my.at) }
+    asks_with_one()
     say_line()
     b = my.blocks - 1
     when my.has_returned and (not is_here("}") or blocks.b.kind != block_def) { wrong("return must be the last line of a function") }
@@ -7578,7 +7837,10 @@ def go_through(int turn) {
                 when turn < 3 { read_table(turn == 1) }
                 when turn == 3 { skip_block() }
             }
-            otherwise { wrong_named("expected constant, layout, memory, def or when but found '", my.at, "'") }
+            otherwise {
+                when is_function_habit(my.at) { wrong_habit(habit_def, my.at) }
+                wrong_named("expected constant, layout, memory, def or when but found '", my.at, "'")
+            }
         }
         when turn == 1 and kind_here() != kind_newline and not is_at_end() { wrong_named("expected the line to end but found '", my.at, "'") }      // layout a { int x } memory { }
         skip_lines()
@@ -7656,10 +7918,48 @@ def nobody_calls_himself() {
             }
         }
     }
-    in order functions as one where not one.is_done {
-        when count(complaint) == 0 {
-            wrong("this function ends up calling itself")
-            my.trouble_line = one.line
+    in order functions as one at f where not one.is_done {
+        when count(complaint) == 0 { around(f) }
+    }
+}
+
+// As checker.py finds it: from f along the calls to others that are not done, until one comes again. That one is said, at the line of that call
+def around(int f) {
+    clear on_way
+    add f to on_way
+    at_f = f
+    found = false
+    repeat until found {
+        ahead = -1
+        line = 0
+        in order calls as call at c {
+            other = call.to
+            when ahead < 0 and call.from == at_f and not functions.other.is_done {
+                ahead = other
+                line = call_lines.c
+            }
+        }
+        choose {
+            when ahead < 0 or count(on_way) >= 5000 {
+                found = true
+                wrong("this function ends up calling itself")
+                my.trouble_line = functions.f.line
+            }
+            otherwise {
+                in order on_way as w { when w == ahead { found = true } }
+                choose {
+                    when found {
+                        wrong("'")
+                        add part(source, functions.ahead.start, functions.ahead.length) to complaint
+                        add "' ends up calling itself, which is not allowed yet" to complaint
+                        my.trouble_line = line
+                    }
+                    otherwise {
+                        add ahead to on_way
+                        at_f = ahead
+                    }
+                }
+            }
         }
     }
 }
@@ -7667,7 +7967,7 @@ def nobody_calls_himself() {
 def compile(text from, text into) {
     read(from)
     when now.state == failed {
-        add "this cannot be read" to complaint
+        lexer_words()
         my.trouble_line = now.line
     }
     when now.state != failed { no_file_lines() }
@@ -7684,6 +7984,7 @@ def compile(text from, text into) {
     add_points()
     add_bits()
     add_areas()
+    add_sums()
     add_blames()
     add_slopes()
     add_rates()

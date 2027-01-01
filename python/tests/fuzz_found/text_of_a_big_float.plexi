@@ -1,0 +1,8 @@
+// The same on every way, but wrong: "${y, 2}" of y = 2.5e25 writes 2305843010287435776.47 (about 2^61)
+memory { out = room for 100 byte }
+def start() {
+    x = 3.0e10
+    y = 2.5e25
+    add "${x, 2} ${y, 2}", newline to out
+    save out to "out" otherwise { stop "cannot save" }
+}

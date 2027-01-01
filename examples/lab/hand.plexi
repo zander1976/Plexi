@@ -6,6 +6,6 @@ memory { now = 4096 deed }
 def act() {
     each now as me at i {
         c = world.all.i
-        push = 80 * c.lean + 20 * c.going + 6 * c.place + 8 * c.speed
+        push = 80 N/rad * c.lean + 20 N*s/rad * c.going + 6 N/m * c.place + 8 N*s/m * c.speed
     }
 }

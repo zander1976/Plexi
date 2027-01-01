@@ -1,0 +1,22 @@
+// NOT RUNNABLE: proposed syntax (word columns, subsets with names, show). Neither compiler has it.
+use table
+use stats
+use fit
+
+layout patient { int id, word group, float dose, float age, float bp }
+
+memory { trial = room for 1000 patient, packed by field }
+
+def start() {
+    table.read("trial.csv", patient, into trial)
+    drug = trial where group == "drug"                  // a name for a subset: a view, no copy
+    placebo = trial where group == "placebo"
+    it = welch(drug.bp, placebo.bp)
+    show "Welch two-sample t test: bp by group"
+    show "  drug     n ${count(drug)}  mean ${mean(drug.bp), 2}  sd ${sd(drug.bp), 2}"
+    show "  placebo  n ${count(placebo)}  mean ${mean(placebo.bp), 2}  sd ${sd(placebo.bp), 2}"
+    show "  t = ${it.t, 3}, df = ${it.df, 2}, p = ${it.p, 2 sig}"
+    show "  95% CI of the difference: ${it.low, 2} to ${it.high, 2}"
+    show fit(bp ~ dose + age, trial)                    // R's table of coefficients, as the layout says it is shown
+    show "mean bp per group: ${mean(trial.bp per group), 2}"
+}

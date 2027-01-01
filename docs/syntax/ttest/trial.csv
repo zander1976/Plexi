@@ -1,0 +1,17 @@
+id,group,dose,age,bp
+1,drug,10,54,128
+2,drug,20,61,121
+3,drug,10,47,131
+4,drug,30,58,117
+5,drug,20,66,124
+6,drug,30,52,115
+7,drug,10,59,133
+8,drug,20,49,119
+9,placebo,0,55,138
+10,placebo,0,63,142
+11,placebo,0,48,135
+12,placebo,0,57,140
+13,placebo,0,60,137
+14,placebo,0,51,133
+15,placebo,0,64,145
+16,placebo,0,53,136

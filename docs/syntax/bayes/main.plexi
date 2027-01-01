@@ -1,0 +1,38 @@
+// How fast is the car? A belief of 20 give or take 2 m/s, then 12 readings of a radar. Once with the noise known (a formula),
+// once with the noise unknown too (a walk, Metropolis). Today's Plexi.
+use bayes
+use numbers
+use page
+
+constant readings = 12
+constant seed = 41
+
+table begin_at of float { 20, 0 }
+
+memory {
+    seen = room for 12 float
+    out  = room for 2000 byte
+}
+
+def log_height(many float x) -> float {            // x.0 the speed, x.1 the log of the noise
+    total = normal(20, 2).log_height(x.0) + normal(0, 1).log_height(x.1)
+    count i below readings { total = total + normal(x.0, numbers.grown(x.1)).log_height(seen.i) }
+    return total
+}
+
+def start() {
+    count i below readings { add 23.0 + 1.5 * numbers.bell(seed, i) to seen }
+    known = normal(20, 2).after_measures(seen, 1.5)
+    inside = known.between(0.95)
+    add "noise known:   speed ${known.mean(), 3} give or take ${known.spread(), 3}, 95% from ${inside.low, 2} to ${inside.high, 2}", newline to out
+    bayes.walk(log_height, begin_at, 0.3, 40000, 4000, seed)
+    bayes.pick(0)
+    speed = bayes.column_mean()
+    speed_spread = bayes.column_spread()
+    between = bayes.column_between(0.95)
+    add "noise unknown: speed ${speed, 3} give or take ${speed_spread, 3}, 95% from ${between.low, 2} to ${between.high, 2}", newline to out
+    bayes.pick(1)
+    add "               noise about ${numbers.grown(bayes.column_mean()), 3} (made with 1.5), the walk took ${as_float(bayes.taken) / 40000 * 100, 1} % of its steps", newline to out
+    page.piece(out, 0, count(out))
+    page.show()
+}

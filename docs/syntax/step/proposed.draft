@@ -1,0 +1,19 @@
+// NOT RUNNABLE: proposed syntax (matrix literals, transfer functions, show). Neither compiler has it.
+use control
+
+constant mass = 1 kg
+constant damping = 1 N*s/m
+constant stiffness = 10 N/m
+constant goal = 1 cm
+
+def start() {
+    A = [0, 1; -stiffness / mass, -damping / mass]
+    B = [0; 1 / mass]
+    C = [1, 0]
+    K = lqr(A, B, [10000, 0; 0, 1], 0.01)
+    show "LQR: K = ${K, 2}"
+    show step(closed(A, B, C, K)) * goal                // stepinfo: ends, overshoot, rise, settling
+    G = 1 / (mass * s^2 + damping * s + stiffness)      // s is Laplace's, so 12 * s, never 12 s (that is seconds)
+    pid = 300 N/m + 500 N/m/s / s + 30 N*s/m * s
+    show step(feedback(pid * G, 1)) * goal
+}

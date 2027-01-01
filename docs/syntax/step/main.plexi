@@ -1,0 +1,85 @@
+// A mass on a spring with a damper: m x'' + c x' + k x = u. Step to 1 cm, with LQR and with PID.
+use state
+use page
+
+constant mass = 1 kg
+constant damping = 1 N*s/m
+constant stiffness = 10 N/m
+constant goal = 0.01 m
+constant tick = 0.001 s
+constant ticks = 5000
+
+layout cart {
+    float place m
+    float speed m/s
+    float summed m*s                // of the error, for the I of PID
+}
+
+memory {
+    carts = room for 1 cart
+    trace = room for 5001 float
+    out   = room for 4000 byte
+}
+
+def start() {
+    lqr_step()
+    pid_step()
+    page.piece(out, 0, count(out))
+    page.show()
+}
+
+// ---------------------------------------------------------------- LQR, with packages/state
+def lqr_step() {
+    state.begin(2, 1, 1)
+    state.put_a(0, 1, as_double(1))
+    state.put_a(1, 0, as_double(0 - stiffness / mass))
+    state.put_a(1, 1, as_double(0 - damping / mass))
+    state.put_b(1, 0, as_double(1 / mass))
+    state.put_c(0, 0, as_double(1))
+    state.put_q(0, 0, as_double(10000))
+    state.put_q(1, 1, as_double(1))
+    state.put_r(0, 0, as_double(0.01))
+    state.lqr()
+    k0 = state.gain.0.0
+    k1 = state.gain.0.1
+    // the loop: A - B K, and N so that it ends at the goal. state.closed_loop saved 4 lines here (A - B K and N by hand, and which entries of A they touch)
+    state.closed_loop()
+    state.step(0, as_double(5))
+    clear trace
+    count k below state.taken { add as_float(state.seen.k.0) * goal to trace }
+    add "LQR: K = [${as_float(k0), 2}, ${as_float(k1), 2}]", newline to out
+    tell_step(as_float(state.times.1 - state.times.0))
+}
+
+// ---------------------------------------------------------------- PID, the plant stepped by the language
+constant kp = 300 N/m
+constant ki = 500 N/m/s
+constant kd = 30 N*s/m
+
+def push(cart it) -> float N {
+    error = goal - it.place
+    return kp * error + ki * it.summed - kd * it.speed
+}
+
+def pid_step() {
+    clear carts
+    add cart(0 m, 0 m/s, 0 m*s) to carts
+    clear trace
+    add 0 to trace
+    count k below ticks {
+        each carts as it for tick {
+            d place / dt = it.speed
+            d speed / dt = (push(it) - stiffness * it.place - damping * it.speed) / mass
+            d summed / dt = goal - it.place
+        }
+        add carts.0.place to trace
+    }
+    add "PID: kp ${kp}, ki ${ki}, kd ${kd}", newline to out
+    tell_step(tick)
+}
+
+// MATLAB's stepinfo, as one answer. state.step_info_of saved 10 lines here (the loop for the peak and the last time outside 2 %), and gives the rise time too
+def tell_step(float gap) {
+    it = state.step_info_of(trace, gap)
+    add "  ends at ${it.final * 1000, 3} mm, overshoot ${it.overshoot, 1} %, rises in ${it.rise, 3} s, settles in ${it.settling, 3} s", newline to out
+}

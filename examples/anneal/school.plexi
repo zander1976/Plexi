@@ -44,7 +44,7 @@ def cost_of(int c) -> int {
 }
 
 def begin(int seed, int used) {
-    each together as n at a, b { n = 0 }
+    each together as n { n = 0 }
     count s below students {
         who = chance.stream(seed + 2, s)
         count k below papers_each {

@@ -1,0 +1,51 @@
+== ttest
+Welch two-sample t test: bp by group
+  drug     n 8  mean 123.50  sd 6.63
+  placebo  n 8  mean 138.25  sd 3.92
+  t = -5.415, df = 11.36, p = 0.00019
+  95% CI of the difference: -20.72 to -8.78
+lm(bp ~ dose + age), n = 16
+  term          estimate   std.error    t        p
+  (intercept)   118.829    6.211    19.13    0.0000
+  dose          -0.779    0.057    -13.56    0.0000
+  age           0.345    0.110    3.14    0.0078
+  R2 = 0.937, residual se = 2.499
+== step
+LQR: K = [990.05, 44.62]
+  ends at 10.000 mm, overshoot 3.8 %, rises in 0.069 s, settles in 0.190 s
+PID: kp 300, ki 500, kd 30
+  ends at 10.000 mm, overshoot 11.1 %, rises in 0.135 s, settles in 1.252 s
+== attention
+step 1: loss 0.11907
+step 200: loss 0.00037
+step 400: loss 0.00000
+step 600: loss 0.00000
+weight of token 0 seen from token 3: 0.250 (1/4 is 0.250)
+== jepa
+step 1: miss 0.1062, spread 0.221 0.338 0.343
+step 500: miss 0.0248, spread 0.893 0.922 0.926
+step 1000: miss 0.0371, spread 0.946 0.941 0.977
+step 1500: miss 0.0334, spread 0.951 0.947 0.994
+new shapes: miss 0.0282, if nothing moved 0.3115
+== kalman
+after 5 s: GPS off by 2.043 m, the filter by 0.309 m
+it thinks the speed is 10.278 m/s give or take 0.264 (it is 10.342), and the gain is [0.068, 0.024]
+== particles
+frame 0: energy per ball 617.69, below 10 m 93, touching pairs 76
+frame 60: energy per ball 616.89, below 10 m 141, touching pairs 26
+frame 120: energy per ball 616.09, below 10 m 230, touching pairs 28
+frame 180: energy per ball 615.29, below 10 m 353, touching pairs 85
+frame 240: energy per ball 614.48, below 10 m 449, touching pairs 195
+frame 299: energy per ball 613.70, below 10 m 375, touching pairs 120
+== orbit
+energy -0.280000 at the start
+after 200 turns: Runge-Kutta -0.0025692, leapfrog 0.0031863
+after 400 turns: Runge-Kutta -0.0051530, leapfrog 0.0031538
+after 600 turns: Runge-Kutta -0.0077569, leapfrog 0.0031550
+after 800 turns: Runge-Kutta -0.0103958, leapfrog 0.0031847
+Runge-Kutta: ends -0.01039583 off, at worst 0.01039588
+leapfrog:    ends 0.00318471 off, at worst 0.00320297
+== bayes
+noise known:   speed 23.027 give or take 0.423, 95% from 22.20 to 23.86
+noise unknown: speed 22.987 give or take 0.486, 95% from 21.96 to 23.92
+               noise about 1.621 (made with 1.5), the walk took 29.9 % of its steps

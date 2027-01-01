@@ -5,7 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from compiler import CompileError, compile_text
+from compiler import CompileError, compile_text, habits
 from compiler.lexer import KEYWORDS, SYMBOLS, lex
 
 HERE = Path(__file__).resolve().parent.parent.parent
@@ -31,7 +31,8 @@ def from_python(source):
     try:
         tokens = lex(source)
     except CompileError as error:
-        code = next(i for i, text in enumerate(TROUBLES, start=1) if text in str(error))
+        other_language = [value for name, value in vars(habits).items() if name.isupper() and isinstance(value, str)]
+        code = 1 if str(error).split(": ", 1)[-1] in other_language else next(i for i, text in enumerate(TROUBLES, start=1) if text in str(error))
         return f"trouble {code} {error.line}\n"
     lines = []
     for token in tokens:

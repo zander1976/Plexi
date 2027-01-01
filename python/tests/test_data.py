@@ -320,7 +320,8 @@ class Assignment(unittest.TestCase):
             self.assertAlmostEqual(f1, 2 * p * r / (p + r) if p + r else 0, delta=0.0015)
         test = float(next(line for line in lines if line.startswith("right ")).split()[1])
         self.assertGreater(test, 0.85)
-        self.assertIn("seconds a round:", lines[-1])
+        self.assertTrue(any("seconds a round:" in line for line in lines[-3:]), lines[-3:])
+        self.assertTrue(any("weights hash" in line for line in lines[-3:]), lines[-3:])       # page.hash_line: the bits of all weights
         for name in ("loss", "right", "confusion", "digits"):
             self.assertTrue((self.HERE / f"{name}.svg").read_text().startswith("<svg"), name)
 

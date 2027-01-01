@@ -1,0 +1,80 @@
+// 1000 balls in a 2-D box: they fly, bounce off the walls and off each other. No window: a few frames' numbers.
+use page
+
+constant many = 1000
+constant wide = 200.0
+constant high = 120.0
+constant radius = 0.5
+constant gravity = vec3(0, -9.81, 0)
+constant frame = 0.016666667
+
+layout ball {
+    vec3  place                         // z is always 0
+    vec3  speed
+    vec3  half                          // for touching: the box around it
+    int   hits                          // in this frame
+}
+
+memory {
+    balls = room for 1000 ball, packed by field, touching by place and half
+    out   = room for 10000 byte
+}
+
+def start() {
+    count i below many {
+        who = i * 7 + 1
+        p = vec3(luck(who, 0) * wide, luck(who, 1) * high, 0)
+        v = vec3(luck(who, 2) * 20 - 10, luck(who, 3) * 20 - 10, 0)
+        add ball(p, v, vec3(radius, radius, 0), 0) to balls
+    }
+    count f below 300 {
+        step()
+        when rest(f, 60) == 0 or f == 299 { tell_frame(f) }
+    }
+    page.piece(out, 0, count(out))
+    page.show()
+}
+
+// What the other ball does to me: push me out along the line between us, and swap the speed along that line (equal masses, elastic)
+def shove(ball me, ball other) -> vec3 {
+    gap = me.place - other.place
+    far = root(gap.x * gap.x + gap.y * gap.y)
+    kick = vec3(0, 0, 0)
+    when far < 2 * radius and far > 0 {
+        n = gap * (1 / far)
+        closing = (me.speed.x - other.speed.x) * n.x + (me.speed.y - other.speed.y) * n.y
+        when closing < 0 { kick = n * (0 - closing) }
+    }
+    return kick
+}
+
+def step() {
+    balls.hits = count(touching balls)
+    in order touching balls as a at i and b at j {
+        kick = shove(a, b)
+        balls.i.speed = a.speed + kick
+        balls.j.speed = b.speed - kick
+    }
+    each balls as b {
+        speed = speed + gravity * frame
+        place = place + speed * frame
+        when place.x < radius and speed.x < 0 { speed.x = 0 - speed.x }
+        when place.x > wide - radius and speed.x > 0 { speed.x = 0 - speed.x }
+        when place.y < radius and speed.y < 0 { speed.y = 0 - speed.y }
+        when place.y > high - radius and speed.y > 0 { speed.y = 0 - speed.y }
+    }
+}
+
+def energy(ball b) -> float { return 0.5 * (b.speed.x * b.speed.x + b.speed.y * b.speed.y) + 9.81 * b.place.y }
+
+def tell_frame(int f) {
+    e = 0.0
+    low = 0.0
+    touching_now = 0
+    in order balls as b {
+        e = e + energy(b)
+        when b.place.y < 10 { low = low + 1 }
+        touching_now = touching_now + b.hits
+    }
+    add "frame ${f}: energy per ball ${e / many, 2}, below 10 m ${low}, touching pairs ${touching_now / 2}", newline to out
+}

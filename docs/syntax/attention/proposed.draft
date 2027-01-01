@@ -1,0 +1,34 @@
+// NOT RUNNABLE: proposed syntax (named axes, index notation, a layer with its own weights, learn, show).
+use nets
+
+constant batch = 16
+constant token = 8
+constant feature = 8
+
+layer head {                                             // a function with its own weights; slopes go through it
+    weights { wq = feature by feature, wk = feature by feature, wv = feature by feature }
+    def of(x = batch by token by feature) -> batch by token by feature {
+        q.b.t.f = sum(x.b.t.j * wq.j.f for j)
+        k.b.t.f = sum(x.b.t.j * wk.j.f for j)
+        v.b.t.f = sum(x.b.t.j * wv.j.f for j)
+        a.b.t.s = softmax(sum(q.b.t.f * k.b.s.f for f) / root(feature) for s where s <= t)
+        return sum(a.b.t.s * v.b.s.f for s)
+    }
+}
+
+memory {
+    x    = batch by token by feature float
+    want = batch by token by feature float
+    one  = head
+}
+
+def start() {
+    x.b.t.f = luck((b * token + t) * feature + f, 3) * 2 - 1
+    want.b.t.f = mean(x.b.s.f for s where s <= t)
+    one.wq.i.j = (luck(i * feature + j, 4) - 0.5) * 0.5
+    one.wk.i.j = (luck(i * feature + j, 5) - 0.5) * 0.5
+    one.wv.i.j = (luck(i * feature + j, 6) - 0.5) * 0.5
+    learn one to lower mean((one.of(x) - want)^2) by adam(rate 0.01) for 600 steps {
+        every 200 steps { show "step ${step}: loss ${loss, 5}" }
+    }
+}

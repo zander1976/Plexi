@@ -37,11 +37,13 @@ layout un_function {
 layout un_param {
     int name
     int dim
+    int shape                               // cart it: the layout, so that it.place has the unit of place. Or -1
 }
 layout un_local {
     int name
     int dim
     int deep
+    int shape                               // a cart that is given, or c = carts.0: its layout, or -1
 }
 layout un_loop {
     int item
@@ -72,6 +74,7 @@ layout un_now {
     int function                            // in un_functions, or -1
     bool gave_up
     int ends                                // where what was read ends
+    int shape                               // the layout a name with dots ends in, or -1: carts.0 is a cart
     int dim
     bool is_sum
     bool may_be_int
@@ -386,6 +389,16 @@ def un_say_unit(int dim) {
         when dim == un_dim_of_word(15) { un_say("ohm") }
         when dim == un_dim_of_word(16) { un_say("F") }
         when dim == un_dim_of_word(17) { un_say("T") }
+        when un_power(dim, 1) != 0 and un_word_and_seconds(dim) > 0 {          // N/s, not m*kg/s3: a word and a power of s, where there is a mass
+            w = un_word_and_seconds(dim)
+            p = (dim - un_dim_of_word(w)) / 256
+            un_say_shown(w)
+            choose {
+                when p > 0 { un_say("*s") }
+                otherwise { un_say("/s") }
+            }
+            when p == 2 or p == -2 { un_say("2") }
+        }
         otherwise {
             any_above = false
             count i below 7 {
@@ -408,6 +421,32 @@ def un_say_unit(int dim) {
             }
         }
     }
+}
+
+def un_word_and_seconds(int dim) -> int {   // the first of N J W Pa C V ohm F T that is dim, times s, /s, s2 or /s2. Or 0
+    found = 0
+    count w from 8 to 17 {
+        count j below 4 {
+            p = -1
+            when j == 1 { p = 1 }
+            when j == 2 { p = -2 }
+            when j == 3 { p = 2 }
+            when found == 0 and w != 12 and un_dim_of_word(w) + 256 * p == dim { found = w }
+        }
+    }
+    return found
+}
+
+def un_say_shown(int w) {
+    when w == 8 { un_say("N") }
+    when w == 9 { un_say("J") }
+    when w == 10 { un_say("W") }
+    when w == 11 { un_say("Pa") }
+    when w == 13 { un_say("C") }
+    when w == 14 { un_say("V") }
+    when w == 15 { un_say("ohm") }
+    when w == 16 { un_say("F") }
+    when w == 17 { un_say("T") }
 }
 
 def un_say_base(int i) {
@@ -1104,10 +1143,14 @@ def un_find_function(int fid, int name) {
         choose {
             when un_declares(k) {
                 un_say_if_too_high(k)
-                add un_param(k - 1, un_declared(k)) to un_params
+                add un_param(k - 1, un_declared(k), -1) to un_params
                 k = un_unit_ends(k) - 1
             }
-            when un_is_word(k) and k + 1 < count(tokens) and (is_token(k + 1, ",") or is_token(k + 1, ")")) and not un_is_type(k) { add un_param(k, un_unknown) to un_params }
+            when un_is_word(k) and k + 1 < count(tokens) and (is_token(k + 1, ",") or is_token(k + 1, ")")) and not un_is_type(k) {
+                shape = -1
+                when un_is_layout(k - 1) { shape = k - 1 }
+                add un_param(k, un_unknown, shape) to un_params
+            }
             otherwise { }
         }
         k = k + 1
@@ -1208,7 +1251,7 @@ def un_begin_function(int name) {
         f = un_functions.g
         count i below f.many {
             p = f.first + i
-            add un_local(un_params.p.name, un_params.p.dim, 1) to un_locals
+            add un_local(un_params.p.name, un_params.p.dim, 1, un_params.p.shape) to un_locals
         }
     }
 }
@@ -1340,7 +1383,10 @@ def un_gives(int k, int at, int ends, int deep) {
                                 un_meets(sized, un.dim)
                                 when un.dim >= 0 and unit >= 0 and un.dim != unit { un_say_gives(unit, un.dim, k) }
                             }
-                            otherwise { add un_local(k, unit, deep) to un_locals }
+                            otherwise {
+                                un_shape_given(at + 1, ends)
+                                add un_local(k, unit, deep, un.shape) to un_locals
+                            }
                         }
                     }
                 }
@@ -1352,6 +1398,15 @@ def un_gives(int k, int at, int ends, int deep) {
             }
         }
     }
+}
+
+def un_shape_given(int k, int ends) {      // c = carts.0, c = it, c = me: the layout of what c gets into un.shape, or -1
+    shape = -1
+    when k < ends and un_is_word(k) {
+        un_name_at(k)
+        when un.ends == ends { shape = un.shape }
+    }
+    un.shape = shape
 }
 
 def un_say_gives(int unit, int was, int k) {
@@ -1381,6 +1436,10 @@ def un_name_at(int k) {
     made = un_kind_of(5, fid, k)
     con = un_kind_of(2, fid, k)
     choose {
+        when l >= 0 and un_locals.l.shape >= 0 {
+            shape = un_locals.l.shape
+            found = true
+        }
         when l >= 0 {
             unit = un_locals.l.dim
             found = true
@@ -1443,6 +1502,7 @@ def un_name_at(int k) {
             }
         }
     }
+    un.shape = shape                        // what is left, when the name is a cart and not a number
     when shape >= 0 { unit = un_unknown }
     un.dim = unit
     un.ends = k_end

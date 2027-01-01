@@ -212,7 +212,7 @@ def is_cut(int k) -> bool {                 // a small change does nothing in th
         otherwise {
             answer = is_token(k, "as_int") or is_token(k, "as_byte") or is_token(k, "as_bits") or is_token(k, "from_bits") or is_token(k, "luck") or
                 is_token(k, "rest") or is_token(k, "bit") or is_token(k, "shifted") or is_token(k, "both_bits") or is_token(k, "different_bits") or is_token(k, "count") or
-                is_token(k, "sum") or is_token(k, "part")
+                is_token(k, "sum") or is_token(k, "part") or is_token(k, "zero_of_sum")
         }
     }
     return answer

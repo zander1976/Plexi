@@ -22,6 +22,7 @@ rad is no unit at all, and deg is rad times pi / 180.
 Where a unit is written, it is checked, and where it is not, nothing is:
     layout cart { float place m }        memory { shove = float N }        def push(float force N) -> float m/s2 { }        constant fence = 2.6 m
 A variable has the unit of what it got first. + - and comparing need the same unit on both sides, * and / make a new one, root halves it.
+A field has its unit wherever it is read, as a variable has: it.place of a cart that is given, carts.0.place, place in each, c.place after c = carts.0.
 A number without a unit fits any unit (place + 0.5), and in * and / it is only a number. Something without a known unit (luck, a function or
 package without units) is not checked. `mass in g` is the number that mass is in grams, 2500 for 2.5 kg, for who wants to show it.
 place' (d place / dt, after leibniz.py) is in the unit of place per second, and the step of an each ... for 0.01 s must be a time.
@@ -219,6 +220,11 @@ def name_of(dim):
         if packed(WORDS[word][1]) == dim:
             return word
     powers = powers_of(dim)
+    if powers[1] != 0:                              # N/s, not m*kg/s3: a word and a power of s, where there is a mass
+        for word, _ in SHOWN:
+            for p in (-1, 1, -2, 2):
+                if packed(WORDS[word][1]) + 256 * p == dim:
+                    return word + ("*s" if p > 0 else "/s") + ("2" if abs(p) == 2 else "")
     above = [BASE[i] + (str(p) if p > 1 else "") for i, p in enumerate(powers) if p > 0]
     below = [BASE[i] + (str(-p) if p < -1 else "") for i, p in enumerate(powers) if p < 0]
     return ("*".join(above) or "1") + ("/" + "/".join(below) if below else "")
@@ -448,10 +454,11 @@ class Found:
         name, params, result, k = tokens[k].text, [], UNKNOWN, k + 2
         while k < len(tokens) and not is_(tokens[k], ")") and tokens[k].kind != "newline":
             if declares_unit(tokens, k):
-                params.append((tokens[k - 1].text, declared(tokens, k)))
+                params.append((tokens[k - 1].text, declared(tokens, k), None))
                 k = read_unit(tokens, k).ends - 1
             elif is_word(tokens[k]) and k + 1 < len(tokens) and (is_(tokens[k + 1], ",") or is_(tokens[k + 1], ")")) and tokens[k].text not in TYPES:
-                params.append((tokens[k].text, UNKNOWN))
+                shape = tokens[k - 1].text if is_word(tokens[k - 1]) and tokens[k - 1].text in self.layouts else None      # cart it: its fields have their units
+                params.append((tokens[k].text, UNKNOWN, shape))
             k += 1
         while k < len(tokens) and not is_(tokens[k], "{") and tokens[k].kind != "newline":
             if declares_unit(tokens, k):
@@ -474,7 +481,7 @@ class GiveUp(Exception):
 class Checker:
     def __init__(self, file, tokens, found):
         self.file, self.tokens, self.found = file, tokens, found
-        self.locals = []                    # (name, unit, depth)
+        self.locals = []                    # (name, unit, depth, layout or None): a cart that is given, or c = carts.0
         self.loops = []                     # (item, layout, depth)
         self.function = None
 
@@ -506,7 +513,7 @@ class Checker:
         name = self.tokens[k].text
         self.function = (self.file, name)
         params, _ = self.found.functions.get(self.function, ([], UNKNOWN))
-        self.locals = [(p, unit, 1) for p, unit in params]
+        self.locals = [(p, unit, 1, shape) for p, unit, shape in params]
         self.loops = []
 
     def ends(self, k):
@@ -609,7 +616,7 @@ class Checker:
                     there = self.locals[i][1]
                     self.meets(sized, there)
                     if there == ANY:
-                        self.locals[i] = (name, unit, self.locals[i][2])
+                        self.locals[i] = (name, unit, *self.locals[i][2:])
                     elif known(there) and known(unit) and there != unit:
                         wrong(tokens[k].line, f"this gives {name_of(unit)} to something in {name_of(there)}")
                     return
@@ -619,13 +626,20 @@ class Checker:
                 if known(there) and known(unit) and there != unit:
                     wrong(tokens[k].line, f"this gives {name_of(unit)} to something in {name_of(there)}")
                 return
-            self.locals.append((name, unit, depth))
+            self.locals.append((name, unit, depth, self.shape_given(at + 1, end)))
             return
         there, found = self.path(k, at)
         if found:
             self.meets(sized, there)
         if found and known(there) and known(unit) and there != unit:
             wrong(tokens[k].line, f"this gives {name_of(unit)} to something in {name_of(there)}")
+
+    def shape_given(self, k, end):
+        """c = carts.0, c = it, c = me: the layout of what c gets, so that c.place has the unit of place. None if it is no layout"""
+        if k >= end or self.tokens[k].kind not in ("name", "keyword"):
+            return None
+        _, ends, _ = self.name(k)
+        return self.layout if ends == end else None
 
     def meets(self, sized, unit):
         """4.7u next to something in m: that is nearly always a unit that is missing"""
@@ -654,7 +668,9 @@ class Checker:
         local = [one for one in self.locals if one[0] == first]
         loop = [one for one in self.loops if one[0] == first]
         own = [one for one in self.loops if one[3] and (one[1], first) in self.found.fields]
-        if local:
+        if local and local[-1][3] is not None:
+            layout, found = local[-1][3], True
+        elif local:
             unit, found = local[-1][1], True
         elif first == "me" and self.loops:
             layout, found = self.loops[-1][1], True
@@ -683,6 +699,7 @@ class Checker:
                 layout = self.found.shapes[("layout " + layout, part)]
             elif layout is not None and (layout, part) in self.found.fields:
                 unit, layout = self.found.fields[(layout, part)], None
+        self.layout = layout                        # what is left, when the name is a cart and not a number
         if layout is not None:
             unit = UNKNOWN
         return unit, k_end, found
@@ -879,7 +896,7 @@ class Checker:
                 if len(params) != 1:
                     return UNKNOWN
                 one = params[0][0]
-            wanted = [u for p, u in params if p == one]
+            wanted = [u for p, u, _ in params if p == one]
             if not wanted or not known(wanted[0]):
                 return UNKNOWN
             unit = divided(unit, wanted[0], line)

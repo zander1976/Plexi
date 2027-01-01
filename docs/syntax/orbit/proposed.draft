@@ -1,0 +1,24 @@
+// NOT RUNNABLE: proposed syntax (vec2 with length, physics by default, a promise over time, show).
+constant tick = 0.2
+constant ticks = 60000
+
+layout body { vec2 place, vec2 speed }
+
+memory { planet = room for 1 body }
+
+contract { energy(planet.0) stays within 0.5 % }      // checked every step while you play
+
+def pull(vec2 at) -> vec2 = -at / length(at)^3
+def energy(body b) -> float = length(b.speed)^2 / 2 - 1 / length(b.place)
+
+def start() {
+    add body(vec2(1, 0), vec2(0, 1.2)) to planet
+    first = energy(planet.0)
+    count k below ticks {
+        each planet for tick {                          // speed' by place alone: the compiler picks leapfrog, and says so. "by rk4" overrides
+            place' = speed
+            speed' = pull(place)
+        }
+        every 15000 ticks { show "after ${(k + 1) / 75} turns: energy ${energy(planet.0) - first, 7} off" }
+    }
+}

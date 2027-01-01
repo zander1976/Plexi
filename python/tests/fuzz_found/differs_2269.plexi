@@ -1,0 +1,39 @@
+// seed 2269: py-vm and wasm save different things
+// ways that agree: [['py-vm', 'py-c1', 'py-cores', 'own-vm', 'own-c1', 'own-cores', 'py-metal'], ['wasm']]
+// made small in 69 tries: {"py-vm": "saved ef1eaf26cea9", "py-c1": "saved ef1eaf26cea9", "py-cores": "saved ef1eaf26cea9", "own-vm": "saved ef1eaf26cea9", "own-c1": "saved ef1eaf26cea9", "own-cores": "saved ef1eaf26cea9", "wasm": "saved 93bb65ad7330", "py-metal": "saved ef1eaf26cea9"}
+// said: {}
+use maths
+layout pt {
+    float a
+    float b
+    int n
+}
+memory {
+    out = room for 200000 byte
+    xs = 1000 float
+    ys = 1000 float
+    ns = 1000 int
+    ps = 1000 pt, on gpu
+    ds = 4 double
+}
+def wi(int n) { add n as int to out }
+def wf(float x) {
+    n = as_bits(x)
+    when x != x { n = 2143289344 }
+    when x > -1.17549435e-38 and x < 1.17549435e-38 { n = 0 }
+    wi(n)
+}
+def wd(double d) {
+    f = as_float(d)
+    wf(f)
+    wf(as_float(d - as_double(f)))
+}
+def f1(float x) -> float { return root((ps.825.a * maths.exp(x))) }
+def start() {
+    each ps as p at i { a = as_float(i) * 0.5
+        b = 1.0 - as_float(i) * 0.125
+        n = i * i }
+    s3 = d f1(as_float((2 - 100))) / d x
+    wf(s3)
+    save out to "out" otherwise { stop "cannot save" }
+}

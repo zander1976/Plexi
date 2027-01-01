@@ -2084,6 +2084,24 @@ functions of its own, and what is called is known before the program runs.
   ```
 
   `room for` grows, so it has only one count. A function that takes `many float` gets the long row.
+- **Sums as physics writes them** (index notation, Einstein 1916). The same product as above, without the loop:
+
+  ```
+  def times() {
+      c.i.k = sum(a.i.j * b.j.k for j)           every i and k: an each of c
+      y.i = sum(a.i.j * x.j for j)               line i of a times x
+      total = sum(p.(row * pw + j) * s.(j * sw + col) for j below inner)
+  }
+  ```
+
+  - `sum(what for j below n)` adds up `what` for j = 0, 1 ... n - 1, in that order, and `for j from 1 to n` is said as in a count. It is a count
+    just before its line (`./plexi layout` shows it), so it is the same bits as the loop by hand, on every core and on the GPU, and a slope goes
+    through it: `d energy(w) / d q.k` of `def energy(many double q) -> double = sum(q.j * q.j for j below 3)`.
+  - `for j` alone: j goes as far as the tables where it is a place. In `a.i.j` with `a = 4 by 3 float` that is 3, and all of them must agree.
+  - `y.i = ...` with an i that is not there yet is about every i: an `each` of y at i. With an i that is there, it is one place, as before.
+  - It adds up an int, a float or a double. A sum is worked out before its line, so not behind `and`/`or`, in a `repeat until` or a `where`, or in a
+    `when` of a `choose`: there it says to put it in a variable first.
+  - Both compilers. Ours takes `for j` alone only with a table of its own file, and `y.i = ...` for every i only for tables of numbers.
 - **A count can come from constants:** `cells = most * games cell`, `grid = most by games + 1 float`, `kept = room for longest - 2 float`, and from another
   file: `pics = room for model.size float`. Whole numbers and int constants with `*`, `+` and `-`, and `*` goes first. A name is the file's own constant,
   or else the only one there is. It is worked out while compiling, so what runs is the same as `cells = 36 int`.

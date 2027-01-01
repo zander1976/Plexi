@@ -40,7 +40,7 @@ def begin(int seed, int used) {
     each xs as x at i { x = luck(chance.stream(seed, i), 0) }
     each ys as y at i { y = luck(chance.stream(seed, i), 1) }
     each far as d at a, b { d = root((xs.a - xs.b) * (xs.a - xs.b) + (ys.a - ys.b) * (ys.a - ys.b)) }
-    each order as city at c, k { city = k }
+    each order as city at i { city = rest(i, cities) }
     each chains as w at c where c < used {
         length = length_of(c)
         is_taken = false

@@ -1,0 +1,8 @@
+// Both compilers refuse: "1000000000000000.0 has more digits than a double can hold exactly: at most 15 or 16".
+// But 1e15 (also 1e20, 1e30) is a double exactly. Written out in full (1000000000000000.0) it is refused too
+memory { out = room for 100 byte }
+def start() {
+    d = as_double(1.0e15)
+    add as_bits(as_float(d)) as int to out
+    save out to "out" otherwise { stop "cannot save" }
+}

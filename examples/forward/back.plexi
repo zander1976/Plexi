@@ -70,7 +70,7 @@ def fill(bool is_test) {
         count j below digits.dots { total = total + seen.r.j * seen.r.j }
         l = root(total / as_float(digits.dots) + 0.000001)
     }
-    each seen as x at r, j { x = x / length.r }
+    each seen as x at i { x = x / length.(i / 784) }      // at r, _ once a place can be skipped (LESSONS)
 }
 
 def pick(data_part p, int step) {

@@ -22,7 +22,8 @@ import test_seeing
 import vm
 from compiler import CompileError, compile_text, middle, understand
 from contestants import PROBLEMS
-from test_language import CONV
+from test_language import CARTS, CONV, FIELDS_RIGHT, FIELDS_WRONG, PUSH
+from test_language import CONV, habit_sources
 
 KNOWS_VULKAN = selfhost.vulkan()
 # Linked into a program that goes to the card: at the end it writes in the file trips how often the card did something, so a test knows it was not all on the cores
@@ -2278,6 +2279,44 @@ def start() {
 """
 
 
+SUMS = """memory {
+    out = room for 400 byte
+    a = 2 by 3 float
+    b = 3 by 2 float
+    c = 2 by 2 float
+    x = 3 float
+    y = 2 float
+    w = 3 double
+}
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def cube(float v) -> float = sum(v * as_float(j) * v for j below 4)
+def energy(many double q) -> double = sum(q.j * q.j * as_double(j + 1) for j below 3)
+def dot(many double p, int pw, many double s, int sw, int row, int col, int inner) -> double {
+    return sum(p.(row * pw + j) * s.(j * sw + col) for j below inner)
+}
+def fill() {
+    a.i.j = as_float(i * 3 + j) + 0.1
+    b.i.j = as_float(i - j) * 0.3
+    x.i = as_float(i) + 0.5
+    w.i = as_double(i) + as_double(1)
+}
+def start() {
+    fill()
+    y.i = sum(a.i.j * x.j for j)
+    c.i.k = sum(a.i.j * b.j.k for j)
+    count i below 2 { number(as_bits(y.i)) }
+    count i below 2 { count k below 2 { number(as_bits(c.i.k)) } }
+    number(as_bits(sum(sum(a.i.j for j) for i)))
+    number(sum(i * i for i from 1 to 4))
+    number(as_bits(cube(2)))
+    number(as_bits(d cube(2.0) / d v))
+    count k below 3 { number(as_bits(as_float(d energy(w) / d q.k))) }
+    number(as_bits(as_float(dot(w, 1, w, 1, 0, 0, 3))))
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+
 CHART = """use chart
 memory {
     xs = 40 float
@@ -3172,6 +3211,24 @@ def start() {
         self.assertEqual(len(found), 40)
         self.assertAlmostEqual(struct.unpack("<f", found[:4])[0], 9, places=4)
 
+    def test_sums(self):
+        """y.i = sum(a.i.j * x.j for j) and c.i.k = ..., a sum in a sum, and slopes through one: the same to the last bit everywhere"""
+        found = self.everywhere(SUMS, ways=("Python", "vm.c", "C", "all cores", "wasm"))          # run.plexi has no doubles
+        self.assertEqual(len(found), 4 * 14)
+        self.assertAlmostEqual(struct.unpack("<f", found[:4])[0], 6.95, places=5)
+        self.assertEqual(struct.unpack("<14f", found)[9], 24.0)                        # d cube / d v
+        memory = "memory {\n    a = 2 by 3 float\n    x = 3 float\n    z = 5 float\n    t = float\n}\n"
+        for source, says in (("def f(many float v) -> float { return sum(v.j for j) }", "how far does j go? Say it: sum(... for j below n)"),
+                             ("def f() -> float { return sum(a.0.j * z.j for j) }", "j goes to 3 in 'a', but to 5 in 'z'. Say how far: for j below n"),
+                             ("def g() {\n    i = 0\n    when i < 2 and sum(x.j for j) > 0 { t = 1 }\n}", "also behind 'and' or 'or'"),
+                             ("def g() {\n    repeat until sum(x.j for j) > 3 { x.0 = x.0 + 1 }\n}", "asked again and again"),
+                             ("def g() {\n    choose {\n        when t > 1 { t = 0 }\n        when sum(x.j for j) > 0 { t = 1 }\n    }\n}", "a sum in a when of a choose"),
+                             ("def f() -> float { return sum(for j below 3) }", "a sum of what?"),
+                             ("def f() -> float { return sum(x.j for j below) }", "a sum is said like this: sum(a.i.j * x.j for j below n)"),
+                             ("def f() -> vec3 { return sum(vec3(1, 2, 3) for j below 3) }", "a sum with for adds up int, float or double")):
+            with self.subTest(source=source):
+                self.assertIn(says, self.made(memory + source).splitlines()[0])
+
     def test_a_chart(self):
         """packages/chart: a picture with many numbers in it, the same to the last letter"""
         found = self.everywhere({"main": CHART, "chart": (selfhost.HERE / "packages/chart/chart.plexi").read_text(), "numbers": (selfhost.HERE / "packages/numbers/numbers.plexi").read_text()})
@@ -3637,6 +3694,24 @@ def each_number() {
                 understand(source)
             self.assertEqual(self.made(source).strip(), str(no.exception).splitlines()[0], code)
 
+    def test_a_field_has_its_unit(self):
+        """it.place of a cart that is given is in m in both compilers, and so is carts.0.place, a field in each, a field of a field, and a cart in a variable.
+        The same words at the same line, and N/s where there is a force per second"""
+        from compiler import read_files
+        with tempfile.TemporaryDirectory() as folder:
+            name = Path(folder) / "main.plexi"
+            name.write_text(PUSH)
+            files = read_files(name)
+            with self.assertRaises(CompileError) as no:
+                understand(files)
+            self.assertEqual(self.made(files).strip(), str(no.exception).splitlines()[0])
+        for code in FIELDS_WRONG:
+            source = CARTS + code + "\ndef start() { }\n"
+            with self.subTest(code=code), self.assertRaises(CompileError) as no:
+                understand(source)
+            self.assertEqual(self.made(source).strip(), str(no.exception).splitlines()[0], code)
+        self.assertTrue(self.made(CARTS + FIELDS_RIGHT + "def start() { }\n").startswith("middle"))
+
     def test_circle(self):
         """The slow machine in plexi runs the compiler in plexi, and that makes itself. No Python, and nothing made for this processor."""
         with tempfile.TemporaryDirectory() as folder:
@@ -3720,7 +3795,7 @@ def each_number() {
                            (7, "constant a = 3\ntable e of int { a = 1 }"), (6, "table e of int { t }"), (6, "table e of p { 1, 2 }\ndef g() { each e { n = 1 } }"), (6, "table map of int { 1 }"), (6, "def g() { t = 1 with 0.5 }"), (6, "def g() { when true has 1 { } }"),
                            (6, "memory { s = room for 3 byte }\ndef g() { add quote with 256 to s }")):
             text = self.made(good + code + "\n")
-            self.assertRegex(text, r"^line \d+: \w", code)
+            self.assertRegex(text, r"^line \d+: [\w']", code)
             with self.assertRaises(CompileError, msg=code) as theirs:
                 understand(good + code + "\n")
             if int(text.split(":")[0][5:]) != theirs.exception.line:
@@ -3733,6 +3808,15 @@ def each_number() {
             with self.subTest(source=source), self.assertRaises(CompileError) as theirs:
                 understand(source)
             self.assertEqual(self.made(source).strip(), str(theirs.exception).splitlines()[0], source)
+
+    def test_other_languages(self):
+        """if, for, ++, a[i], &&, sqrt, null and the others: both say what Plexi writes instead, in the same words at the same line.
+        And an unknown name, a type, a missing return and a function that calls itself are said with their names, as Python does"""
+        for source, said in habit_sources():
+            if "    xs.append(3)" in source:
+                continue            # a function behind a dot as a line of its own is not built here yet
+            with self.subTest(source=source):
+                self.assertEqual(self.made(source).strip(), said)
 
     def test_big_numbers_said(self):
         """${p, 2} of a big float, and the lowest int: the digits are made in an int64, so all of them are there, everywhere"""

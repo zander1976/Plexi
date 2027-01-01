@@ -207,21 +207,15 @@ def sign_of(double v) -> double {           // 1 for 0 too
 
 // Line r of x times column k of y, over `inner`, for tables that are xw and yw wide
 def dot(many double p, int pw, many double s, int sw, int row, int col, int inner) -> double {
-    total = as_double(0)
-    count j below inner { total = total + p.(row * pw + j) * s.(j * sw + col) }
-    return total
+    return sum(p.(row * pw + j) * s.(j * sw + col) for j below inner)
 }
 // The same with the first one turned around: column `row` of p
 def turned_dot(many double p, int pw, many double s, int sw, int row, int col, int inner) -> double {
-    total = as_double(0)
-    count j below inner { total = total + p.(j * pw + row) * s.(j * sw + col) }
-    return total
+    return sum(p.(j * pw + row) * s.(j * sw + col) for j below inner)
 }
 // And with the second one turned around: line `col` of s
 def dot_turned(many double p, int pw, many double s, int sw, int row, int col, int inner) -> double {
-    total = as_double(0)
-    count j below inner { total = total + p.(row * pw + j) * s.(col * sw + j) }
-    return total
+    return sum(p.(row * pw + j) * s.(col * sw + j) for j below inner)
 }
 
 // ---- The model
@@ -684,16 +678,8 @@ def poles_with_both() {
     }
     eigen_of(2 * n)
 }
-def bk(int i, int j) -> double {
-    total = as_double(0)
-    count k below inputs { total = total + b.i.k * gain.k.j }
-    return total
-}
-def lc(int i, int j) -> double {
-    total = as_double(0)
-    count k below outputs { total = total + observer.i.k * c.k.j }
-    return total
-}
+def bk(int i, int j) -> double = sum(b.i.k * gain.k.j for k below inputs)          // (B K).i.j
+def lc(int i, int j) -> double = sum(observer.i.k * c.k.j for k below outputs)     // (L C).i.j
 
 // The eigenvalues of the m by m table in h, into poles
 def eigen_of(int m) {

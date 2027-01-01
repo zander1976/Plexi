@@ -1,0 +1,22 @@
+// NOT RUNNABLE: proposed syntax (~ inside a model, ask ... given, show).
+use bayes
+use numbers
+
+constant readings = 12
+
+memory { seen = room for 12 float }
+
+model radar {                                          // each ~ adds a log height: the same as today's log_height, said as a book says it
+    speed ~ normal(20, 2)
+    noise ~ lognormal(0, 1)
+    seen.i ~ normal(speed, noise)
+}
+
+def start() {
+    count i below readings { add 23.0 + 1.5 * numbers.bell(41, i) to seen }
+    known = ask radar.speed given seen, noise = 1.5                 // "a formula: normal after normal"
+    show "noise known:   speed ${known.mean, 3} give or take ${known.spread, 3}, 95% ${known.between(0.95), 2}"
+    it = ask radar.speed, radar.noise given seen by walk(seed 41)   // "no formula: a walk of 40,000"
+    show "noise unknown: speed ${it.speed.mean, 3} give or take ${it.speed.spread, 3}, 95% ${it.speed.between(0.95), 2}"
+    show "               noise about ${it.noise.mean, 3}"
+}

@@ -1,0 +1,64 @@
+// Blood pressure in a small trial: drug against placebo, then bp by dose and age.
+use table
+use page
+use stats
+use fit
+
+layout patient {
+    int   id
+    int   group                     // a word in the file: the first word seen is 0 ("drug"), the next 1 ("placebo")
+    float dose
+    float age
+    float bp
+}
+
+memory {
+    trial = room for 1000 patient, packed by field
+    out   = room for 4000 byte
+}
+
+def start() {
+    table.read("trial.csv", patient, into trial)
+    compare()
+    regress()
+    page.piece(out, 0, count(out))
+    page.show()
+}
+
+// Welch two-sample t test, and a 95% interval for the difference of the means: R's t.test, as one answer.
+// stats.welch saved 8 lines here (the two means and variances, se, df and the interval, and chance.t_at, by hand).
+def compare() {
+    n_a = as_float(count(trial where group == 0))
+    n_b = as_float(count(trial where group == 1))
+    m_a = stats.mean(trial.bp where group == 0)
+    m_b = stats.mean(trial.bp where group == 1)
+    it = stats.welch(trial.bp where group == 0, trial.bp where group == 1)
+    sd_a = stats.spread(trial.bp where group == 0)
+    sd_b = stats.spread(trial.bp where group == 1)
+    add "Welch two-sample t test: bp by group", newline to out
+    add "  drug     n ${n_a}  mean ${m_a, 2}  sd ${sd_a, 2}", newline to out
+    add "  placebo  n ${n_b}  mean ${m_b, 2}  sd ${sd_b, 2}", newline to out
+    add "  t = ${it.t, 3}, df = ${it.df, 2}, p = ${it.p, 5}", newline to out
+    add "  95% CI of the difference: ${it.low, 2} to ${it.high, 2}", newline, newline to out
+}
+
+// bp = b0 + b1 dose + b2 age, with standard errors. The intercept has its standard error and p now too (fit.start_is), which could not be written before
+def regress() {
+    fit.begin(2)
+    in order trial as it {
+        fit.put(0, it.dose)
+        fit.put(1, it.age)
+        fit.row(it.bp)
+    }
+    fit.solve()
+    add "lm(bp ~ dose + age), n = ${fit.rows}", newline to out
+    add "  term          estimate   std.error    t        p", newline to out
+    row("(intercept)", fit.start_is)
+    row("dose       ", fit.columns.0)
+    row("age        ", fit.columns.1)
+    add "  R2 = ${fit.explains, 3}, residual se = ${fit.off_by, 3}", newline to out
+}
+
+def row(text name, finding it) {
+    add "  ", name, "   ${it.slope, 3}    ${it.unsure, 3}    ${it.t, 2}    ${it.chance, 4}", newline to out
+}

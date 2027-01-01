@@ -29,7 +29,7 @@
   ./plexi selfhost                    the compiler that is written in plexi compiles itself
   ./plexi test                        the quick tests. ./plexi test all, ./plexi test timing, or ./plexi test NAME
 
-Also there: choices contest evolve improve lessons machine measure read package. With only a name they say how they work.
+Also there: choices contest evolve fuzz improve lessons machine measure read package. With only a name they say how they work.
 """
 import runpy
 import subprocess
@@ -42,7 +42,7 @@ PYTHON = HERE / "python"
 TESTS = PYTHON / "tests"
 QUICK = ["cli", "stats", "package", "tape", "physics"]            # a few seconds each
 TIMING = ["report", "machine", "evolve", "contest", "gpu", "live", "net", "game"]       # they need the computer for themselves, or look at the clock
-AS_IT_IS = {"tidy", "server", "editor", "layout", "contest", "evolve", "improve", "lessons", "machine", "measure", "prove", "read", "report", "see", "selfhost", "vm", "web", "contract", "package"}
+AS_IT_IS = {"fuzz", "tidy", "server", "editor", "layout", "contest", "evolve", "improve", "lessons", "machine", "measure", "prove", "read", "report", "see", "selfhost", "vm", "web", "contract", "package"}
 
 START = """// Move with the arrows. Change something in here while you play, and save it.
 
@@ -167,6 +167,34 @@ def check(path):
     return int(bool(wrong))
 
 
+def shown(path, error):
+    """As ./plexi check says it: the file, the line, and a ^ under the place, where that is known"""
+    file = getattr(error.line, "file", None) or error.file
+    if path.is_dir():
+        at = path / f"{'main' if file in (None, 'main') else Path(str(file)).stem}.plexi"
+    else:
+        at = path if file in (None, "main") else Path(str(file))
+    if not at.exists():
+        return f"{path}, {error}"
+    said = f"{at.name}, line {int(error.line)}: {error.message}{meant(path, at, error)}"
+    lines = at.read_text().split("\n")
+    if not 1 <= int(error.line) <= len(lines):
+        return said
+    text, column = lines[int(error.line) - 1], getattr(error.line, "column", None)
+    under = f"\n    {' ' * column}{'^' * max(1, error.line.length)}" if column is not None and column < len(text) else ""
+    return f"{said}\n\n    {text}{under}\n"
+
+
+def meant(path, at, error):
+    """Did you mean 'speed'?, as ./plexi check says it"""
+    import names
+    if not error.message.startswith(("unknown name", "unknown type", "there is no function called", "there is no layout called")):
+        return ""
+    known = names.look(path / "main.plexi" if path.is_dir() else path)
+    return next((one.message[len(error.message):] for one in known.mistakes
+                 if Path(one.path).resolve() == at.resolve() and one.line == int(error.line) and one.message.startswith(error.message)), "")
+
+
 def packages():
     import tomllib
     for folder in sorted((HERE / "packages").iterdir()):
@@ -213,7 +241,7 @@ def main():
             print(error.message)
             return 1
         except CompileError as error:
-            print(f"{args[0]}, {error}")
+            print(shown(Path(args[0]).absolute(), error))
             return 1
     if what == "release" and len(args) == 1:
         return run("play", args[0], "release")

@@ -1,0 +1,8 @@
+// Python's compiler breaks (ValueError: invalid literal for int() with base 10: '10e30'); ours takes it.
+// Outside "${ }" both refuse as_double(1.0e30) instead, see refused_1e15_next_to_a_double.plexi
+memory { out = room for 100 byte }
+def start() {
+    d = as_double(2.0)
+    add "${as_float(d / as_double(1.0e30)), 2}", newline to out
+    save out to "out" otherwise { stop "cannot save" }
+}

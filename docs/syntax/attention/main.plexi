@@ -1,0 +1,102 @@
+// One head of causal self-attention learns to average the tokens so far. Today's Plexi.
+use maths
+use nets
+use page
+
+constant batch = 16
+constant tokens = 8
+constant features = 8
+constant rate = 0.01
+
+layout weight { float is, float matters, float m, float v }
+
+memory {
+    x     = batch by tokens by features float
+    want  = batch by tokens by features float
+    wq    = features by features weight
+    wk    = features by features weight
+    wv    = features by features weight
+    q     = batch by tokens by features float
+    k     = batch by tokens by features float
+    v     = batch by tokens by features float
+    e     = batch by tokens by tokens float
+    z     = batch by tokens float
+    y     = batch by tokens by features float
+    loss  = float
+    out   = room for 2000 byte
+}
+
+def make_data() {
+    each x as a at b, t, f { a = luck((b * tokens + t) * features + f, 3) * 2 - 1 }
+    each want as w at b, t, f {
+        total = 0.0
+        count s below tokens { when s <= t { total = total + x.b.s.f } }
+        w = total / as_float(t + 1)
+    }
+    each wq as w at i, j { is = (luck(i * features + j, 4) - 0.5) * 0.5 }
+    each wk as w at i, j { is = (luck(i * features + j, 5) - 0.5) * 0.5 }
+    each wv as w at i, j { is = (luck(i * features + j, 6) - 0.5) * 0.5 }
+}
+
+def think() {
+    each q as a at b, t, f {
+        total = 0.0
+        count j below features { total = total + x.b.t.j * wq.j.f.is }
+        a = total
+    }
+    each k as a at b, t, f {
+        total = 0.0
+        count j below features { total = total + x.b.t.j * wk.j.f.is }
+        a = total
+    }
+    each v as a at b, t, f {
+        total = 0.0
+        count j below features { total = total + x.b.t.j * wv.j.f.is }
+        a = total
+    }
+    each e as a at b, t, s {
+        total = 0.0
+        count f below features { total = total + q.b.t.f * k.b.s.f }
+        a = 0.0
+        when s <= t { a = maths.exp(total / root(as_float(features))) }
+    }
+    each z as a at b, t {
+        total = 0.0
+        count s below tokens { total = total + e.b.t.s }
+        a = total
+    }
+    each y as a at b, t, f {
+        total = 0.0
+        count s below tokens { total = total + e.b.t.s / z.b.t * v.b.s.f }
+        a = total
+    }
+    total = 0.0
+    count b below batch {
+        count t below tokens {
+            count f below features {
+                miss = y.b.t.f - want.b.t.f
+                total = total + miss * miss
+            }
+        }
+    }
+    loss = total / as_float(batch * tokens * features)
+}
+
+def start() {
+    make_data()
+    count step from 1 to 600 {
+        wq.matters = d loss / d wq.is after think()
+        wk.matters = d loss / d wk.is after think()
+        wv.matters = d loss / d wv.is after think()
+        nets.adam(weight, into wq, step, rate)
+        nets.adam(weight, into wk, step, rate)
+        nets.adam(weight, into wv, step, rate)
+        when step == 1 or rest(step, 200) == 0 {
+            think()
+            add "step ${step}: loss ${loss, 5}", newline to out
+        }
+    }
+    add "weight of token 0 seen from token 3: ${e.0.3.0 / z.0.3, 3} (1/4 is 0.250)", newline to out
+    page.piece(out, 0, count(out))
+    page.show()
+}

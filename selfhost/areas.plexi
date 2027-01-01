@@ -312,3 +312,589 @@ def add_areas() {
         now.state = state
     }
 }
+
+// ---- Index notation, as physics writes it:   y.i = sum(a.i.j * x.j for j)
+// The same job as python/compiler/sums.py. A sum with for becomes a count just before its line, that adds up in a fixed order, j = 0, 1, 2 ...
+// So it is the same bits on every core and on the GPU. It begins at zero_of_sum(j, (what), 0): the 0 as the type of what is added up, which
+// compile.plexi finds out without working it out. A sum in a sum is done from the outside in. What ours cannot do yet, it says:
+// for j alone only with a table of this file, and y.i = ... for every i only for tables of numbers.
+
+layout sum_now {
+    int  at                                 // the word sum
+    int  closes                             // its )
+    int  split                              // its for
+    int  starts                             // where its line begins
+    int  size                               // for j alone: how far j goes. -1: the words of the count are there
+    int  made
+    bool found
+}
+
+memory {
+    summing  = sum_now
+    sum_fors = room for 100 int             // a sum in what is added up: the for of each one that is being copied
+    sum_ends = room for 100 int             // and its )
+}
+
+def sum_closing(int opens) -> int {
+    deep = 0
+    j = opens
+    is_there = false
+    repeat until is_there {
+        choose {
+            when tokens.j.kind == kind_end { is_there = true }
+            otherwise {
+                when is_token(j, "(") { deep = deep + 1 }
+                when is_token(j, ")") { deep = deep - 1 }
+                choose {
+                    when deep == 0 { is_there = true }
+                    otherwise { j = j + 1 }
+                }
+            }
+        }
+    }
+    return j
+}
+
+// The for of a sum, outside all ( ), from a up to b. -1: none
+def sum_for_in(int a, int b) -> int {
+    found = -1
+    deep = 0
+    count m from a to b - 1 {
+        when is_token(m, "(") { deep = deep + 1 }
+        when is_token(m, ")") { deep = deep - 1 }
+        when found < 0 and deep == 0 and tokens.m.kind == kind_keyword and is_token(m, "for") and m + 1 < b {
+            when (m == a or not is_token(m - 1, ".")) and tokens.(m + 1).kind == kind_name and (m + 2 == b or is_token(m + 2, "below") or is_token(m + 2, "from")) { found = m }
+        }
+    }
+    return found
+}
+
+def is_sum_word(int k) -> bool {
+    answer = is_name_token(k) and is_token(k, "sum") and is_token(k + 1, "(")
+    when answer and k > 0 { answer = not is_token(k - 1, ".") }
+    return answer
+}
+
+def sum_somewhere() -> bool {
+    seen = false
+    count k below count(tokens) - 1 { when not seen and is_sum_word(k) { seen = sum_for_in(k + 2, sum_closing(k + 1)) >= 0 } }
+    return seen
+}
+
+// The first sum with for: the outermost
+def find_sum() {
+    summing.found = false
+    k = 0
+    words_long = count(tokens) - 1
+    repeat until summing.found or k >= words_long {
+        when is_sum_word(k) {
+            c = sum_closing(k + 1)
+            f = sum_for_in(k + 2, c)
+            when f >= 0 {
+                summing.found = true
+                summing.at = k
+                summing.closes = c
+                summing.split = f
+            }
+        }
+        k = k + 1
+    }
+}
+
+// Where the line of the sum begins, and what cannot go before it
+def find_sum_line() {
+    a = summing.at
+    line = tokens.a.line
+    k = a
+    repeat until k == 0 or tokens.(k - 1).kind == kind_newline or is_token(k - 1, "{") or is_token(k - 1, "}") { k = k - 1 }
+    summing.starts = k
+    is_again = false
+    is_behind = false
+    count m from k to a - 1 {
+        when tokens.m.kind == kind_keyword and (is_token(m, "repeat") or is_token(m, "where") or is_token(m, "until")) { is_again = true }
+        when tokens.m.kind == kind_keyword and (is_token(m, "and") or is_token(m, "or")) { is_behind = true }
+    }
+    when is_again { bad("this sum would be asked again and again, so it cannot go before the line: put it in a variable first", line) }
+    when is_behind { bad("a sum is worked out before its line, also behind 'and' or 'or': put it in a variable first, or in a when of its own", line) }
+    when k < a and (is_token(k, "when") or is_token(k, "otherwise")) {
+        deep = 0
+        b = k - 1
+        is_open = false
+        repeat until b < 0 or is_open {
+            when is_token(b, "}") { deep = deep + 1 }
+            when is_token(b, "{") {
+                choose {
+                    when deep == 0 { is_open = true }
+                    otherwise { deep = deep - 1 }
+                }
+            }
+            when not is_open { b = b - 1 }
+        }
+        when b > 0 { when is_token(b - 1, "choose") { bad("a sum in a when of a choose: put it in a variable before the choose", line) } }
+    }
+    has_def = false
+    count m below k { when tokens.m.kind == kind_keyword and is_token(m, "def") { has_def = true } }
+    when not has_def { bad("a sum with for goes in a function", line) }
+}
+
+def sum_digits(int t) -> int {
+    n = 0
+    count i below tokens.t.length { n = n * 10 + as_int(source.(tokens.t.start + i)) - 48 }
+    return n
+}
+
+// How many in place `place` (0 is the first) of the memory of this file that is named like word m. -1: it is no table with plain numbers
+def sum_table_size(int m, int place) -> int {
+    found = -1
+    first = 0
+    when area.mark >= 0 { first = area.mark }
+    deep = 0
+    is_inside = false
+    count k from first to area.ends - 1 {
+        choose {
+            when is_token(k, "{") or is_token(k, "}") {
+                choose {
+                    when is_token(k, "{") { deep = deep + 1 }
+                    otherwise { deep = deep - 1 }
+                }
+                is_inside = is_inside and deep > 0
+            }
+            when deep == 0 and tokens.k.kind == kind_keyword and is_token(k, "memory") { is_inside = true }
+            when is_inside and deep == 1 and is_name_token(k) and is_token(k + 1, "=") and same_word(k, m) {
+                j = k + 2
+                p = 0
+                is_done = false
+                repeat until is_done {
+                    choose {
+                        when tokens.j.kind != kind_int { is_done = true }
+                        otherwise {
+                            when p == place and is_name_token(j + 1) { found = sum_digits(j) }
+                            p = p + 1
+                            j = j + 1
+                            choose {
+                                when is_token(j, "by") { j = j + 1 }
+                                otherwise { is_done = true }
+                            }
+                        }
+                    }
+                }
+            }
+            otherwise { }
+        }
+    }
+    return found
+}
+
+// for j alone: the size of the tables of this file where j is a place
+def sum_how_far() {
+    a = summing.at
+    sp = summing.split
+    by = sp + 1
+    summing.size = -1
+    first_at = -1
+    other_at = -1
+    other = -1
+    count m from a + 2 to sp - 1 {
+        is_start = tokens.m.kind == kind_name and not is_token(m - 1, ".") and is_token(m + 1, ".")
+        when is_start {
+            k = m + 1
+            place = 0
+            is_done = false
+            repeat until is_done or k + 1 >= sp {
+                choose {
+                    when not is_token(k, ".") { is_done = true }
+                    when is_token(k + 1, "(") {
+                        k = sum_closing(k + 1) + 1
+                        place = place + 1
+                    }
+                    otherwise {
+                        when tokens.(k + 1).kind == kind_name and same_word(k + 1, by) {
+                            size = sum_table_size(m, place)
+                            when size >= 0 {
+                                choose {
+                                    when first_at < 0 {
+                                        summing.size = size
+                                        first_at = m
+                                    }
+                                    when size != summing.size and other_at < 0 {
+                                        other_at = m
+                                        other = size
+                                    }
+                                    otherwise { }
+                                }
+                            }
+                        }
+                        k = k + 2
+                        place = place + 1
+                    }
+                }
+            }
+        }
+    }
+    when first_at < 0 and count(bad_shape) == 0 {
+        add "how far does " to bad_shape
+        add part(source, tokens.by.start, tokens.by.length) to bad_shape
+        add " go? Say it: sum(... for " to bad_shape
+        add part(source, tokens.by.start, tokens.by.length) to bad_shape
+        add " below n). Alone it needs a table with " to bad_shape
+        add part(source, tokens.by.start, tokens.by.length) to bad_shape
+        add " as a place, like a.i." to bad_shape
+        add part(source, tokens.by.start, tokens.by.length) to bad_shape
+        bad_line = tokens.by.line
+    }
+    when other_at >= 0 and count(bad_shape) == 0 {
+        put_token(by)
+        put(" goes to ")
+        put_number(summing.size)
+        put(" in '")
+        put_token(first_at)
+        put("', but to ")
+        put_number(other)
+        put(" in '")
+        put_token(other_at)
+        put("'. Say how far: for ")
+        put_token(by)
+        put(" below n")
+        add part(unfolded, 0, count(unfolded)) to bad_shape
+        clear unfolded
+        bad_line = tokens.by.line
+    }
+}
+
+// for, below or from, as python/compiler/sums.py reads them
+def read_sum() {
+    a = summing.at
+    c = summing.closes
+    sp = summing.split
+    line = tokens.a.line
+    summing.size = -1
+    choose {
+        when sp == a + 2 { bad("a sum of what? a sum is said like this: sum(a.i.j * x.j for j below n)", line) }
+        when sp + 1 >= c or tokens.(sp + 1).kind != kind_name { bad("a sum is said like this: sum(a.i.j * x.j for j below n)", line) }
+        when sp + 2 == c { sum_how_far() }
+        when not (is_token(sp + 2, "below") or is_token(sp + 2, "from")) or sp + 3 == c { bad("a sum is said like this: sum(a.i.j * x.j for j below n)", line) }
+        otherwise { }
+    }
+}
+
+def put_sum_name() {
+    put("summed_")
+    put_number(summing.made)
+}
+
+// The j of each sum in what is added up, once each: zero_of_sum needs them too
+def put_sum_names(int a, int b) {
+    clear sum_fors
+    count k from a to b - 1 {
+        when is_sum_word(k) {
+            f = sum_for_in(k + 2, sum_closing(k + 1))
+            when f >= 0 {
+                is_new = true
+                in order sum_fors as one { when same_word(one, f + 1) { is_new = false } }
+                when is_new {
+                    add f + 1 to sum_fors
+                    put_token(f + 1)
+                    put(", ")
+                }
+            }
+        }
+    }
+}
+
+// What is added up, for the type only: a sum in it is its own ( )
+def copy_sum_zero(int a, int b, int line) {
+    clear sum_fors
+    clear sum_ends
+    k = a
+    repeat until k >= b {
+        is_end = false
+        when count(sum_fors) > 0 { is_end = sum_fors.(count(sum_fors) - 1) == k }
+        choose {
+            when is_end {
+                put(")")
+                put_words(line)
+                k = sum_ends.(count(sum_ends) - 1) + 1
+                take last of sum_fors as gone { }
+                take last of sum_ends as gone { }
+            }
+            when is_sum_word(k) and sum_for_in(k + 2, sum_closing(k + 1)) >= 0 {
+                c = sum_closing(k + 1)
+                add sum_for_in(k + 2, c) to sum_fors
+                add c to sum_ends
+                put("(")
+                put_words(line)
+                k = k + 2
+            }
+            otherwise {
+                add tokens.k to later
+                k = k + 1
+            }
+        }
+    }
+}
+
+def write_sum() {
+    a = summing.at
+    c = summing.closes
+    sp = summing.split
+    st = summing.starts
+    line = tokens.a.line
+    summing.made = summing.made + 1
+    clear later
+    copy_area_words(0, st)
+    put_sum_name()
+    put(" = zero_of_sum(")
+    put_token(sp + 1)
+    put(", ")
+    put_sum_names(a + 2, sp)
+    put("(")
+    put_words(line)
+    copy_sum_zero(a + 2, sp, line)
+    put_row("), 0)")
+    put("count ")
+    put_token(sp + 1)
+    put(" ")
+    when summing.size >= 0 {
+        put("below ")
+        put_number(summing.size)
+    }
+    put_words(line)
+    when summing.size < 0 { copy_area_words(sp + 2, c) }
+    put(" { ")
+    put_sum_name()
+    put(" = ")
+    put_sum_name()
+    put(" + (")
+    put_words(line)
+    copy_area_words(a + 2, sp)
+    put_row(") }")
+    put_words(line)
+    copy_area_words(st, a)
+    put_sum_name()
+    put_words(line)
+    copy_area_words(c + 1, count(tokens))
+    clear tokens
+    in order later as one { add one to tokens }
+}
+
+def add_sums() {
+    summing.made = 0
+    clear sum_sites
+    add_whole_tables()
+    when now.state != failed and count(bad_shape) == 0 and sum_somewhere() {
+        state = now.state
+        clear unfolded
+        is_done = false
+        repeat until is_done or count(bad_shape) > 0 {
+            find_sum()
+            choose {
+                when not summing.found { is_done = true }
+                otherwise {
+                    area.at = summing.at
+                    find_area_file()
+                    read_sum()
+                    when count(bad_shape) == 0 { find_sum_line() }
+                    when count(bad_shape) == 0 { write_sum() }
+                }
+            }
+        }
+        now.state = state
+    }
+}
+
+// ---- y.i = ... with an i that is not there yet: every i, as an each of y. And c.i.k = ..., at i and k
+// As python/compiler/sums.py does it, for tables of numbers. One walk to find the tables, one to find the lines, and the words are written once
+
+layout sum_table {
+    int name                                // the word of the memory
+    int mark                                // the file mark of its file, -1 for main
+    int places                              // 4 by 3 is 2
+}
+
+layout sum_site {
+    int at                                  // the word of the table
+    int equals                              // its =
+    int ends                                // the end of what goes in
+}
+
+memory {
+    sum_tables = room for 4000 sum_table
+    sum_kept   = room for 20000 sum_table   // memory and constants, of each file
+    sum_sites  = room for 2000 sum_site
+    sum_seen   = room for 20000 int         // the names of this function so far
+    sum_levels = room for 20000 int         // in how many { } each one is
+}
+
+def is_number_type(int t) -> bool {
+    return is_token(t, "float") or is_token(t, "double") or is_token(t, "int") or is_token(t, "int64") or is_token(t, "byte") or is_token(t, "short") or is_token(t, "ushort") or is_token(t, "bool")
+}
+
+def find_sum_tables() {
+    clear sum_tables
+    clear sum_kept
+    mark = -1
+    deep = 0
+    is_inside = false
+    count k below count(tokens) - 1 {
+        choose {
+            when is_token(k, "{") or is_token(k, "}") {
+                choose {
+                    when is_token(k, "{") { deep = deep + 1 }
+                    otherwise { deep = deep - 1 }
+                }
+                is_inside = is_inside and deep > 0
+            }
+            when deep == 0 and is_area_mark(k) { mark = k }
+            when deep == 0 and tokens.k.kind == kind_keyword and is_token(k, "memory") { is_inside = true }
+            when deep == 0 and tokens.k.kind == kind_keyword and is_token(k, "constant") and is_name_token(k + 1) { add sum_table(k + 1, mark, 0) to sum_kept }
+            when is_inside and deep == 1 and is_name_token(k) and is_token(k + 1, "=") {
+                add sum_table(k, mark, 0) to sum_kept
+                j = k + 2
+                places = 0
+                is_done = false
+                repeat until is_done {
+                    choose {
+                        when tokens.j.kind != kind_int { is_done = true }
+                        otherwise {
+                            places = places + 1
+                            j = j + 1
+                            choose {
+                                when is_token(j, "by") { j = j + 1 }
+                                otherwise { is_done = true }
+                            }
+                        }
+                    }
+                }
+                when places > 0 and is_number_type(j) { add sum_table(k, mark, places) to sum_tables }
+            }
+            otherwise { }
+        }
+    }
+}
+
+def sum_places_of(int k, int mark) -> int {
+    found = 0
+    in order sum_tables as one where one.mark == mark { when same_word(one.name, k) { found = one.places } }
+    return found
+}
+
+def is_sum_fresh(int k, int mark) -> bool {
+    fresh = true
+    in order sum_seen as one { when same_word(one, k) { fresh = false } }
+    when fresh { in order sum_kept as one { when same_word(one.name, k) { fresh = false } } }
+    when fresh { fresh = not is_file_name(k) }
+    return fresh
+}
+
+def find_sum_sites() {
+    clear sum_sites
+    clear sum_seen
+    clear sum_levels
+    mark = -1
+    deep = 0
+    header = 0                              // where the words of this line begin in sum_seen
+    is_in_def = false
+    skip_to = 0
+    count k below count(tokens) - 1 {
+        starts = k > 0 and (tokens.(k - 1).kind == kind_newline or is_token(k - 1, "{") or is_token(k - 1, "}"))
+        when is_in_def and deep > 0 and starts and tokens.k.kind == kind_name and is_token(k + 1, ".") {
+            places = sum_places_of(k, mark)
+            when places > 0 {
+                n = 0
+                j = k + 1
+                repeat until not is_token(j, ".") or tokens.(j + 1).kind != kind_name {
+                    n = n + 1
+                    j = j + 2
+                }
+                is_site = n == places and is_token(j, "=")
+                when is_site {
+                    count p below n {
+                        when not is_sum_fresh(k + 2 + 2 * p, mark) { is_site = false }
+                        count q below p { when same_word(k + 2 + 2 * p, k + 2 + 2 * q) { is_site = false } }
+                    }
+                }
+                when is_site {
+                    e = j + 1
+                    d = 0
+                    repeat until d == 0 and (tokens.e.kind == kind_newline or tokens.e.kind == kind_end or is_token(e, "}")) {
+                        when is_token(e, "(") or is_token(e, "{") { d = d + 1 }
+                        when is_token(e, ")") or is_token(e, "}") { d = d - 1 }
+                        e = e + 1
+                    }
+                    add sum_site(k, j, e) to sum_sites
+                    skip_to = e             // its i is of the each, not of the function
+                }
+            }
+        }
+        choose {
+            when deep == 0 and is_area_mark(k) { mark = k }
+            when deep == 0 and tokens.k.kind == kind_keyword and is_token(k, "def") {
+                is_in_def = true
+                clear sum_seen
+                clear sum_levels
+                header = 0
+            }
+            when is_token(k, "{") {
+                count h from header to count(sum_levels) - 1 { sum_levels.h = deep + 1 }
+                deep = deep + 1
+                header = count(sum_seen)
+            }
+            when is_token(k, "}") {
+                repeat until count(sum_levels) == 0 or sum_levels.(count(sum_levels) - 1) < deep {
+                    take last of sum_levels as gone { }
+                    take last of sum_seen as gone { }
+                }
+                deep = deep - 1
+                when deep == 0 { is_in_def = false }
+                header = count(sum_seen)
+            }
+            when tokens.k.kind == kind_newline { header = count(sum_seen) }
+            when is_in_def and is_name_token(k) and k >= skip_to {
+                add k to sum_seen
+                add deep to sum_levels
+            }
+            otherwise { }
+        }
+    }
+}
+
+def write_sum_sites() {
+    clear later
+    from = 0
+    in order sum_sites as one {
+        line = tokens.(one.at).line
+        copy_area_words(from, one.at)
+        summing.made = summing.made + 1
+        put("each ")
+        put_token(one.at)
+        put(" as sum_row_")
+        put_number(summing.made)
+        put(" at ")
+        count p below (one.equals - one.at) / 2 {
+            when p > 0 { put(", ") }
+            put_token(one.at + 2 + 2 * p)
+        }
+        put(" { sum_row_")
+        put_number(summing.made)
+        put(" = ")
+        put_words(line)
+        copy_area_words(one.equals + 1, one.ends)
+        put(" }")
+        put_words(line)
+        from = one.ends
+    }
+    copy_area_words(from, count(tokens))
+    clear tokens
+    in order later as one { add one to tokens }
+}
+
+def add_whole_tables() {
+    when now.state != failed and count(bad_shape) == 0 {
+        state = now.state
+        clear unfolded
+        find_sum_tables()
+        when count(sum_tables) > 0 { find_sum_sites() }
+        when count(sum_sites) > 0 { write_sum_sites() }
+        now.state = state
+    }
+}

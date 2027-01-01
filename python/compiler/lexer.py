@@ -2,6 +2,7 @@
 import re
 from dataclasses import dataclass
 
+from . import habits
 from .errors import CompileError
 
 KEYWORDS = {"layout", "memory", "def", "return", "remove", "where", "sum", "packed", "by",
@@ -114,8 +115,10 @@ def read_token(text, at, line, before):
         return Token("int" if number.group().isdigit() else "float", number.group(), line)
     for symbol in SYMBOLS:
         if text.startswith(symbol, at):
+            if len(symbol) == 1 and habits.symbols(text, at):
+                raise CompileError(line, habits.symbols(text, at))
             return Token("symbol", symbol, line)
-    raise CompileError(line, f"unexpected character '{text[at]}'")
+    raise CompileError(line, habits.character(text, at) or f"unexpected character '{text[at]}'")
 
 
 def read_text(text, start, line):

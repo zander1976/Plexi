@@ -402,7 +402,7 @@ class Blames:
             if reads:
                 raise CompileError(self.line, f"'{name}' reads {reads} itself, and the blame cannot go into a function yet. Write that part in think(), "
                                               f"or give it what it needs as a number")
-            return name not in INTS and name not in ("luck", "from_bits") and any(self.moves(a, scope) for a in node[2])      # as_float of a float is the same number
+            return name not in INTS and name not in ("luck", "from_bits", "zero_of_sum") and any(self.moves(a, scope) for a in node[2])      # as_float of a float is the same number
         return False
 
     def reads_key(self, node, key, scope):

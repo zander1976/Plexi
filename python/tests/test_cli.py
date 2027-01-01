@@ -34,6 +34,14 @@ class FrontDoor(unittest.TestCase):
             done = self.plexi("run", program, "hello", "two words")
             self.assertEqual((done.returncode, done.stderr), (1, "line 6: hello\ntwo words\n\n"))
 
+    def test_run_says_where(self):
+        """./plexi run says it as ./plexi check does: the file, the line, and a ^ under the place"""
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "main.plexi").write_text("def start() {\n    speed = 3\n    if speed > 2 { speed = 1 }\n}\n")
+            done = self.plexi("run", folder)
+            self.assertEqual(done.returncode, 1)
+            self.assertEqual(done.stdout, "main.plexi, line 3: Plexi says `when`, not `if`: when speed > 3 { ... }\n\n        if speed > 2 { speed = 1 }\n        ^^\n\n")
+
     def test_names_of_the_system(self):
         """A program in a folder called time or stdio: its time.h must not stand in for the system's"""
         with tempfile.TemporaryDirectory() as folder:

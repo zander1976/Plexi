@@ -1,0 +1,61 @@
+// A car on a straight road, seen by a GPS that is 2 m off. A Kalman filter of place and speed, written out. Today's Plexi.
+use numbers
+use page
+
+constant ticks = 200
+constant tick = 0.1
+constant gps = 2.0                  // how far the GPS is off, m
+constant shaken = 0.5               // how much the speed changes by itself, m/s2
+
+memory {
+    truth  = room for 200 float
+    guess  = room for 200 float
+    told   = room for 200 float
+    out    = room for 2000 byte
+}
+
+def start() {
+    place = 0.0
+    speed = 10.0
+    count t below ticks {
+        speed = speed + shaken * tick * numbers.bell(1, t)
+        place = place + speed * tick
+        add place to truth
+        add place + gps * numbers.bell(2, t) to told
+    }
+    x0 = 0.0                          // the guess: place and speed
+    x1 = 0.0
+    p00 = 100.0                       // how unsure it is: P, 2 by 2
+    p01 = 0.0
+    p11 = 100.0
+    q = shaken * shaken
+    r = gps * gps
+    k0 = 0.0
+    k1 = 0.0
+    count t below ticks {
+        x0 = x0 + tick * x1                                   // predict: x = F x, P = F P F' + Q
+        n00 = p00 + tick * (p01 + p01) + tick * tick * p11 + q * tick * tick * tick * tick / 4
+        n01 = p01 + tick * p11 + q * tick * tick * tick / 2
+        n11 = p11 + q * tick * tick
+        s = n00 + r                                          // correct: K = P H' / (H P H' + R)
+        k0 = n00 / s
+        k1 = n01 / s
+        miss = told.t - x0
+        x0 = x0 + k0 * miss
+        x1 = x1 + k1 * miss
+        p00 = (1 - k0) * n00
+        p01 = (1 - k0) * n01
+        p11 = n11 - k1 * n01
+        add x0 to guess
+    }
+    gps_off = 0.0
+    filter_off = 0.0
+    count t from 50 to ticks - 1 {
+        gps_off = gps_off + (told.t - truth.t) * (told.t - truth.t)
+        filter_off = filter_off + (guess.t - truth.t) * (guess.t - truth.t)
+    }
+    add "after 5 s: GPS off by ${root(gps_off / 150), 3} m, the filter by ${root(filter_off / 150), 3} m", newline to out
+    add "it thinks the speed is ${x1, 3} m/s give or take ${root(p11), 3} (it is ${speed, 3}), and the gain is [${k0, 3}, ${k1, 3}]", newline to out
+    page.piece(out, 0, count(out))
+    page.show()
+}

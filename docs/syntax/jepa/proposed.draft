@@ -1,0 +1,38 @@
+// NOT RUNNABLE: proposed syntax (layers, named axes, without slope, follows, learn, show).
+use nets
+
+constant batch = 64
+constant cell = 16
+constant wide = 8
+
+layer encoder {
+    weights { w = cell by wide }
+    def of(frame = cell) -> wide = tanh(sum(frame.c * w.c.f for c))
+}
+layer predictor {
+    weights { p = 2 by wide by wide }
+    def of(h = 2 by wide) -> wide = sum(h.k.j * p.k.j.f for k, j)
+}
+
+memory {
+    frames  = batch by 3 by cell float                  // frame 0 and 1 are seen, frame 2 is hidden
+    student = encoder
+    teacher = encoder                                   // the same layer, its own weights
+    guesser = predictor
+}
+
+def mistake() -> float {
+    h.b.k = student.of(frames.b.k) for k below 2
+    target.b = without slope teacher.of(frames.b.2)    // SimSiam would write student here: then the word matters
+    spread.f = root(variance(h.b.1.f for b) + 0.0001)
+    return mean((guesser.of(h.b) - target.b)^2) + mean(relu(1 - spread.f) for f)
+}
+
+def start() {
+    teacher = student
+    learn student, guesser to lower mistake() by adam(rate 0.003) for 1500 steps {
+        before { frames = moving_bumps(step) }
+        after { teacher follows student by 0.99 }
+        every 500 steps { show "step ${step}: miss ${loss, 4}" }
+    }
+}

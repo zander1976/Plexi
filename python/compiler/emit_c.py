@@ -260,6 +260,7 @@ class Emitter:
         self.near = {n.memory for n in find_all(module.functions, (meaning.Find, meaning.InOrder)) if self.uses_near(n)}
         self.promising = {f.name for f in module.functions if f.promises}
         self.searched = {n.memory for n in find_all(module.functions, meaning.InPairs)}
+        self.ahead = {n.memory for n in find_all(module.functions, meaning.Ahead)}       # load ... meanwhile: two halves, and the other one is read into
         self.searched |= {n.group for n in find_all(module.functions, meaning.Sum) if n.group}
         self.gpu, self.travelers = None, {}
         if any(group.on_gpu for group in module.groups.values()):
@@ -322,7 +323,7 @@ class Emitter:
                "#include <string.h>", SUPPORT]
         # The code of the functions comes first, to know what it needs.
         functions = [line for function in self.module.functions for line in FunctionEmitter(self, function).lines()]
-        files = list(find_all(self.module.functions, (meaning.Load, meaning.Save)))
+        files = list(find_all(self.module.functions, (meaning.Load, meaning.Save, meaning.Ahead)))
         needs_everything = self.is_live or any(n.memory == EVERYTHING for n in files)
         everything = self.everything() if needs_everything else []
         self.uses_threads = bool(self.searched) or any("each_row_(" in line or "each_row_later_(" in line or "run_together_(" in line for line in functions)
@@ -438,12 +439,30 @@ class Emitter:
     def page(self, name):
         return f"{name}_page_"
 
+    def halves(self, name, kind, count, start):
+        """load ... after ... meanwhile: the file comes into one half while the program looks at the other. Then they swap, and nothing is copied.
+        Only who reads and changes it is written here: name_items_ is the half that the program sees, and name_other_ the one that is read into."""
+        items = f"{{ [0 ... {count - 1}] = {self.constant(start)} }}" if start else ""
+        if self.gpu and name in self.gpu.memories:          # each half begins at a page of its own, for the GPU
+            begins = f" = {{ [0 ... 1] = {{ .items = {items} }} }}" if start else ""
+            out = [f"static struct {name}_half_ {{ _Alignas(GPU_PAGE_) {kind} items[{count}]; }} {name}_halves_[2]{begins};",
+                   f"static struct {name}_half_ *{name}_now_ = &{name}_halves_[0];",
+                   f"#define {self.page(name)} (*{name}_now_)", f"#define {name}_items_ {self.page(name)}.items"]
+        else:
+            begins = f" = {{ [0 ... 1] = {items} }}" if start else ""
+            out = [f"static _Alignas(64) {kind} {name}_halves_[2][{count}]{begins};",
+                   f"static {kind} (*{name}_now_)[{count}] = &{name}_halves_[0];", f"#define {name}_items_ (*{name}_now_)"]
+        return out + [f"#define {name}_other_ ({name}_now_ == &{name}_halves_[0] ? &{name}_halves_[1] : &{name}_halves_[0])", f"static ahead_ {name}_ahead_;"]
+
     def memory_map(self):
         """Tells host/memory.c which field is where. Only used if that is built too."""
         rows = []
         for name, group in self.module.groups.items():
             shown = self.module.shown[name].replace(" ", "_") + ("_as_it_was" if name.endswith("_past_") else "")
             kind = kept_type(group.type)
+            if name in self.ahead:              # the half that was there first
+                rows.append(f'{{"{shown}", &{name}_halves_[0], sizeof {name}_items_, sizeof({kind}), 0, sizeof({kind})}}')
+                continue
             if group.type not in self.module.layouts or group.type == "vec3":
                 rows.append(f'{{"{shown}", {name}_items_, sizeof {name}_items_, sizeof({kind}), 0, sizeof({kind})}}')
                 continue
@@ -540,7 +559,9 @@ class Emitter:
         filled = "" if not group.rows else " = {" + ", ".join(
             f".{f.name} = {{{', '.join(self.fixed(row[i]) for row in group.rows)}}}" for i, f in enumerate(self.module.layouts[group.type])) + "}" if self.by_field(name) else \
             " = {" + ", ".join(map(self.fixed, group.rows)) + "}"
-        if self.gpu and name in self.gpu.memories:
+        if name in self.ahead:
+            out = self.halves(name, kind, count, start)
+        elif self.gpu and name in self.gpu.memories:
             columns = " ".join(f"{kept_type(f.type)} {f.name}[{count}];" for f in self.module.layouts[group.type]) if self.by_field(name) else \
                 f"{kind} items[{count}];"
             begins = f" = {{ .items = {{ [0 ... {count - 1}] = {self.constant(start)} }} }}" if start else filled if self.by_field(name) or not filled else f" = {{.items{filled}}}"
@@ -1001,6 +1022,10 @@ class FunctionEmitter:
                        f"{node.memory}_filled_ += {words}.count;")
         elif isinstance(node, meaning.Load):
             self.load(node)
+        elif isinstance(node, meaning.Ahead):
+            self.ahead(node)
+        elif isinstance(node, meaning.Landed):
+            self.landed(node)
         elif isinstance(node, meaning.Save):
             self.save(node)
         elif isinstance(node, meaning.Stop):
@@ -1369,6 +1394,21 @@ class FunctionEmitter:
                    f"        memcpy(&{item}, {items} + (size_t)row_ * sizeof {item}, sizeof {item});",
                    *["        " + line for line in self.emitter.write_item(name, "row_", item)],
                    "    }", f"    free({items});", *["    " + line for line in self.emitter.moved(name)], "} else {")
+        self.block(node.otherwise)
+        self.write("}")
+
+    def ahead(self, node):
+        """The file begins to come into the other half, on a thread of its own. See ahead_start_ in files.c"""
+        name, group = node.memory, self.emitter.module.groups[node.memory]
+        after = self.temp()
+        self.write(f"const {c_type(node.after.type)} {after} = {self.value(node.after)};",
+                   f"ahead_start_(&{name}_ahead_, {self.file_name(node)}, {after}, {name}_other_, sizeof({kept_type(group.type)}), {group.count or 1});")
+
+    def landed(self, node):
+        """Here it has come. Then the halves swap: what was read is what the program sees, and the other half is free for the next one"""
+        name = node.memory
+        self.write(f"if (ahead_landed_(&{name}_ahead_, &{name}_filled_)) {{", f"    {name}_now_ = {name}_other_;",
+                   *["    " + line for line in self.emitter.moved(name)], "} else {")
         self.block(node.otherwise)
         self.write("}")
 

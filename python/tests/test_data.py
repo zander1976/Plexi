@@ -228,6 +228,51 @@ class Digits(unittest.TestCase):
         self.assertGreater(int(last.split()[-1]), 9300)
 
 
+class Ticks(unittest.TestCase):
+    def test_in_time_or_late(self):
+        """page.tick, look and tock: a tick with all the time in the world ends in time, and one that may take less than nothing is late at once"""
+        main = """def start() {
+            page.tick(1000000000)
+            page.look()
+            say(as_float(page.tick_left))
+            page.tock()
+            when page.in_time() { say(1) }
+            page.tick(-1)
+            page.look()
+            when not page.in_time() { say(2) }
+            page.tock()
+            say(as_float(page.ticks))
+            say(as_float(page.ticks_late))
+            when page.tick_worst >= page.tick_took and page.tick_took >= 0 { say(3) }
+        }"""
+        got = numbers(main)
+        self.assertGreater(got[0], 999000000)
+        self.assertEqual(got[1:], [1, 2, 2, 1, 3])
+
+
+class Pieces(unittest.TestCase):
+    HERE = Path(__file__).resolve().parent.parent.parent / "examples/pieces"
+
+    @unittest.skipUnless((HERE.parent / "five/mnist/train-images-idx3").exists(), "no digits yet: sh examples/five/get.sh")
+    def test_the_same_as_all_at_once(self):
+        """examples/pieces, one round: room for 1,000 pictures and the next 1,000 on their way, the same read only when they are needed (-DPLEXI_AHEAD=0),
+        and all 60,000 at once. The same answers, and all weights added up the same to the last digit"""
+        said = {}
+        for way, flags, piece in (("meanwhile", [], 1000), ("when needed", ["-DPLEXI_AHEAD=0"], 1000), ("at once", [], 60000)):
+            with tempfile.TemporaryDirectory() as folder:
+                files = read_files(self.HERE)
+                files["main"] = files["main"].replace("constant rounds   = 3", "constant rounds   = 1").replace("constant piece    = 1000", f"constant piece    = {piece}").replace("room for 784000 byte", f"room for {piece * 784} byte")
+                program = play.build_plain(files, "pieces", Path(folder), self.HERE, flags)
+                done = subprocess.run([program], cwd=self.HERE, capture_output=True, text=True)
+            self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)
+            lines = done.stdout.strip().splitlines()
+            said[way] = [lines[0].split(":")[-1], lines[1], lines[-1]]
+            self.assertIn("right of 10,000", lines[1])
+            self.assertGreater(int(lines[1].split()[-1]), 9000)
+        self.assertEqual(said["meanwhile"], said["when needed"])
+        self.assertEqual(said["meanwhile"], said["at once"])
+
+
 class Tune(unittest.TestCase):
     HERE = Path(__file__).resolve().parent.parent.parent / "examples/tune"
 

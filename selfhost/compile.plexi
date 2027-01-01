@@ -60,6 +60,7 @@ constant block_pairs  = 12
 constant block_near   = 13
 constant block_take   = 14
 constant block_slow   = 15           // of a story: something waits inside
+constant block_ahead  = 16           // load ... after ... meanwhile { }: the file comes in while this happens
 
 // What a path leads to
 constant to_nothing  = 0
@@ -299,6 +300,7 @@ layout progress_here {
     bool is_trial                   // it is only written to find out who looks at what
     int first_mail                  // the group that is the first kind of message
     int lone                        // -1, or the word of a memory that is all there is left of =, like out = 1 - p
+    int reading                     // in load ... meanwhile { }: 1 + the memory that the file comes into. 0 if not
 }
 
 memory {
@@ -883,6 +885,8 @@ def is_whole_of_group(int start, int length) -> bool {
 // This function of ours, seen from the function that is being written
 def note_use(int g, bool is_change) {
     f = my.function
+    when is_change and g >= 0 and g == my.reading - 1 { changes_what_is_read(g) }
+    when is_change and g >= 0 and (my.is_trial or not my.has_trial) { note_change(g) }
     note_look(g, is_change)
     when is_change and f < count(functions) { functions.f.changes = true }
     when my.is_trial and g >= 0 {
@@ -2848,6 +2852,7 @@ def close_paren() {
                             add call_made(my.function, a) to calls
                             note_call(a)
                         }
+                        when my.reading > 0 { add call_in_loop(a, my.reading - 1, my.at) to calls_while_reading }
                         choose {
                             when returns == type_none { begin_row() }
                             otherwise { begin_step(width(returns)) }
@@ -5123,8 +5128,11 @@ def begin_file(bool is_load) {
         when groups.g.is_room { will_resize(g) }
     }
     when is_all and is_load { count i below count(groups) { will_resize(i) } }
+    when is_all and is_load and my.reading > 0 { changes_what_is_read(my.reading - 1) }
     note_reach(reach_disk, reach_message)
     when my.is_trial and not is_load { add awkward(my.function, tokens.item.line, true) to awkwards }
+    when not is_load and (my.is_trial or not my.has_trial) { add my.function to savers }
+    when not is_load and my.reading > 0 { wrong("nothing can be saved in meanwhile, because a file is being read. Save after the otherwise") }
     choose {
         when is_load { expect("from") }
         otherwise { expect("to") }
@@ -5165,6 +5173,13 @@ def begin_file(bool is_load) {
         when is_bytes { is_bytes = groups.g.type == type_byte or groups.g.type == type_int or groups.g.type == type_float }
         when not is_bytes { wrong("only bytes, ints or floats can be loaded with after, because they come as they are in the file") }
     }
+    choose {
+        when is_load and is_here("meanwhile") and is_next("{") { begin_ahead(g, has_after) }
+        otherwise { end_file(g, is_load, is_bytes, has_after) }
+    }
+}
+
+def end_file(int g, bool is_load, bool is_bytes, bool has_after) {
     when is_load and not is_bytes { need_keeper(g, true) }
     begin_step(1)
     when is_load { say("load ") }
@@ -5196,6 +5211,54 @@ def begin_file(bool is_load) {
     when not is_here("otherwise") { wrong("files can go wrong, so say what happens then: otherwise { ... }") }
     expect("otherwise")
     expect("{")
+}
+
+// load pictures from "train" after next meanwhile { learn } otherwise { }: the file comes into the other half of pictures while this happens, and
+// here pictures is still as it was. So nothing in here may change it, also not through what it calls, and nothing may be saved. See selfhost/checks.plexi
+def begin_ahead(int g, bool has_after) {
+    is_room = g >= 0 and has_after
+    when is_room { is_room = groups.g.is_room }
+    when not is_room { wrong("meanwhile goes with load ... after, into a room for bytes, ints or floats") }
+    not_while_reading()
+    say("    ahead ")
+    say_group(g)
+    say_all(0)
+    end_row()
+    my.values = 0
+    forward()
+    expect("{")
+    open(block_ahead, 0, 0, 0, 0)
+    b = my.blocks - 1
+    blocks.b.n2 = g
+    my.reading = g + 1
+}
+
+// Here it is there
+def end_ahead(int g) {
+    my.reading = 0
+    my.values = 0
+    begin_step(1)
+    say("landed ")
+    say_group(g)
+    end_step(1, type_bool)
+    new_labels(1)
+    jump("if", my.labels)
+    open(block_file, 0, my.labels, 0, 0)
+    when not is_here("otherwise") { wrong("files can go wrong, so say what happens then: otherwise { ... }") }
+    expect("otherwise")
+    expect("{")
+}
+
+def not_while_reading() {
+    when my.reading > 0 { wrong("this cannot happen in meanwhile, because a file is being read. Do it after the otherwise") }
+}
+
+def changes_what_is_read(int g) {
+    when count(complaint) == 0 {
+        wrong("'")
+        add part(source, groups.g.start, groups.g.length) to complaint
+        add "' is being read into, so nothing in meanwhile can change it" to complaint
+    }
 }
 
 // spill 1 into ground.here: this much more in one int. Inside each everybody can do that at once
@@ -5919,6 +5982,7 @@ def close_block() {
         end_row()
     }
     when kind == block_when or kind == block_file { put_label(after) }
+    when kind == block_ahead { end_ahead(blocks.b.n2) }
     when kind == block_last {
         choose {
             when is_here("otherwise") {

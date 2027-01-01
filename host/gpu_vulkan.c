@@ -39,6 +39,8 @@ static VkDeviceSize page;           /* 0: this card cannot look at memory of the
 static PFN_vkGetMemoryHostPointerPropertiesEXT ask_pointer;
 static place_ wrong, given, shared[MOST_SHARED];
 static gpu_memory_ shares[MOST_SHARED];
+static place_ other_half[MOST_SHARED];          /* load ... meanwhile: memory with two halves that swap. The card knows both, and is told which one it sees */
+static void *other_start[MOST_SHARED];
 static int shared_count;
 static struct { char name[16]; VkPipeline pipeline; } kernels[MOST_KERNELS];
 static int kernel_count;
@@ -318,6 +320,37 @@ static void make_list(const gpu_work_ *work)
     vkUpdateDescriptorSets(device, (uint32_t)shared_count + 2, writes, 0, NULL);
 }
 
+/* A half that swapped since the last trip: from now on the card looks at that one. Copies go to and from it, or the card sees it where it is */
+static void follow_halves(const gpu_work_ *work)
+{
+    for (int i = 0; i < shared_count && i < work->count; i++) {
+        gpu_memory_ memory = work->memories[i];
+        if (memory.start == shares[i].start) {
+            continue;
+        }
+        if (page) {
+            place_ was = shared[i];
+            void *was_start = shares[i].start;
+            shared[i] = other_half[i];
+            other_half[i] = was;
+            if (other_start[i] != memory.start) {
+                if (shared[i].buffer) {
+                    drop_place(&shared[i]);
+                }
+                if (!make_place(&shared[i], memory.start, (memory.size + page - 1) / page * page)) {
+                    give_up("the other half cannot be seen");
+                }
+            }
+            other_start[i] = was_start;
+            VkDescriptorBufferInfo where = {shared[i].buffer, 0, VK_WHOLE_SIZE};
+            VkWriteDescriptorSet write = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = list, .dstBinding = (uint32_t)i + 2, .descriptorCount = 1,
+                                          .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &where};
+            vkUpdateDescriptorSets(device, 1, &write, 0, NULL);
+        }
+        shares[i] = memory;
+    }
+}
+
 /* One trip at a time: files that run together wait for each other here */
 void gpu_begin_(void)
 {
@@ -339,6 +372,7 @@ void gpu_add_(const char *code, const gpu_work_ *work)
         if (!shared_count) {
             make_list(work);
         }
+        follow_halves(work);
         VkCommandBufferBeginInfo begin = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
         vkBeginCommandBuffer(commands, &begin);
         vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &list, 0, NULL);

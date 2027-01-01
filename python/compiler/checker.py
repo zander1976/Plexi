@@ -828,6 +828,13 @@ def byte_from(value):
     return None
 
 
+CHANGES = (meaning.Remove, meaning.Clear, meaning.DropLast, meaning.Spill, meaning.Reset, meaning.Add, meaning.AddText, meaning.Load, meaning.Each, meaning.Landed)
+
+
+def flat(checked):
+    return checked if isinstance(checked, list) else [checked]
+
+
 def find_all(value, kind):
     """Every node of this kind inside value, however deep."""
     if isinstance(value, kind):
@@ -892,6 +899,7 @@ class FunctionChecker:
         self.births = {}            # where each of the locals begins, for who asks what a name is
         self.is_asking = False      # in anything a function expects or promises
         self.in_promise = False     # before( ) only means something there
+        self.reading = None         # in load ... meanwhile { }: the memory that the file comes into
 
     def run(self):
         for param in self.source.params:
@@ -906,7 +914,7 @@ class FunctionChecker:
         first = None
         for statement in self.source.body:
             try:
-                self.result.body.append(self.statement(statement))
+                self.result.body += flat(self.statement(statement))
             except CompileError as error:
                 if self.module.errors is None:
                     raise
@@ -983,7 +991,8 @@ class FunctionChecker:
 
     def statement(self, node):
         checked = self.any_statement(node)
-        checked.line = node.line        # so the report can say which line takes long
+        for one in checked if isinstance(checked, list) else [checked]:
+            one.line = getattr(one, "line", None) or node.line      # so the report can say which line takes long
         return checked
 
     def any_statement(self, node):
@@ -1133,6 +1142,7 @@ class FunctionChecker:
         return step
 
     def wait(self, node):
+        self.not_while_reading(node.line)
         self.changes_memory(node.line)
         if node.until is not None:
             return meaning.Wait(None, self.one(node.until, "bool", node.line), None, None, None, node.words)
@@ -1142,6 +1152,7 @@ class FunctionChecker:
         return meaning.Wait(self.one(node.seconds, "float", node.line), None, None, None, self.step(node.line), node.words)
 
     def take(self, node):
+        self.not_while_reading(node.line)
         self.changes_memory(node.line)
         seconds, before = self.one(node.seconds, "float", node.line), dict(self.locals)
         self.new_local(node.name, "float", node.line, "number")
@@ -1154,7 +1165,7 @@ class FunctionChecker:
     def block(self, statements):
         """A variable first set inside { } is gone after the }."""
         before = dict(self.locals)
-        checked = [self.statement(one) for s in statements for one in self.whole_item(s)]
+        checked = [one for s in statements for item in self.whole_item(s) for one in flat(self.statement(item))]
         self.locals = before
         return checked
 
@@ -1272,7 +1283,48 @@ class FunctionChecker:
             after = self.module.fit(after, "int64" if after.type == "int64" else "int", node.line)
             if after.group is not None:
                 raise CompileError(node.line, "expected one value but this is many")
+        if node.meanwhile is not None:
+            return self.meanwhile(node, name, path, after)
         return meaning.Load(name, path, self.block(node.otherwise), node.line, after)
+
+    def meanwhile(self, node, name, path, after):
+        """load pictures from "train" after next meanwhile { learn } otherwise { }: the file comes into the other half of pictures while this happens.
+        Here pictures is still as it was. So nothing in here may change it, also not through what it calls, and nothing may be saved"""
+        if after is None or name == EVERYTHING or not self.module.groups[name].is_room:
+            raise CompileError(node.line, "meanwhile goes with load ... after, into a room for bytes, ints or floats")
+        self.not_while_reading(node.line)
+        self.reading = name
+        try:
+            body = self.block(node.meanwhile)
+        finally:
+            self.reading = None
+        self.nothing_changes(body, name, {})
+        return [meaning.Ahead(name, path, after, node.line), *body, meaning.Landed(name, self.block(node.otherwise), node.line)]
+
+    def not_while_reading(self, line):
+        if self.reading is not None:
+            raise CompileError(line, "this cannot happen in meanwhile, because a file is being read. Do it after the otherwise")
+
+    def nothing_changes(self, nodes, name, seen, line=0, called=False):
+        """What happens in meanwhile, also in what it calls, does not change the memory that is being read into, and saves nothing"""
+        for node in nodes if isinstance(nodes, list) else [nodes]:
+            if not is_dataclass(node):
+                if isinstance(node, (list, tuple)):
+                    self.nothing_changes(list(node), name, seen, line, called)
+                continue
+            here = line if called else getattr(node, "line", None) or line
+            if isinstance(node, meaning.Save):
+                raise CompileError(here, "nothing can be saved in meanwhile, because a file is being read. Save after the otherwise")
+            target = node.target.memory if isinstance(node, meaning.SetPlace) else getattr(node, "memory", None) if isinstance(node, CHANGES) else None
+            if target == name or target == EVERYTHING and isinstance(node, meaning.Load):
+                raise CompileError(here, f"'{self.module.shown[name]}' is being read into, so nothing in meanwhile can change it")
+            inner = [node.name] if isinstance(node, meaning.Call) else node.turns if isinstance(node, meaning.Together) else []
+            for f in inner:
+                if f not in seen and f in self.module.done:
+                    seen[f] = True
+                    self.nothing_changes(self.module.done[f].body, name, seen, here, True)
+            for part in parts_of(node):
+                self.nothing_changes(getattr(node, part.name), name, seen, here, called)
 
     def save(self, node):
         if self.source.returns:

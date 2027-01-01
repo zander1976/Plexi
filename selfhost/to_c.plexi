@@ -113,6 +113,7 @@ memory {
     lane_body_sets = room for 20000 word    // what gets a value in the count
     outsides = room for 1000 known_outside
     kinds    = room for 5000 word
+    read_ahead = 3000 bool                  // load ... meanwhile reads into it: it has two halves
 }
 
 def read_outside() {
@@ -363,10 +364,66 @@ def write_shared(int m) {
 
 def write_memory(int m) {
     choose {
+        when read_ahead.m { write_halves(m) }
         when shared.m >= 0 { write_shared(m) }
         otherwise { write_columns(m) }
     }
     write_count(m)
+}
+
+// load ... after ... meanwhile: the file comes into one half while the program looks at the other, and then they swap. m$ is the half that it sees,
+// o$ the other one. A room of numbers, so one column. For the card each half begins at a page
+def write_halves(int m) {
+    first = memories.m.first
+    say("static struct s$")
+    say_name(m)
+    choose {
+        when shared.m >= 0 { say(" { _Alignas(16384) ") }
+        otherwise { say(" { _Alignas(64) ") }
+    }
+    say_kind(first)
+    say("i[")
+    say_part(memories.m.room_start, memories.m.room_length)
+    say("]; } h$")
+    say_name(m)
+    say("[2];")
+    end_row()
+    say("static struct s$")
+    say_name(m)
+    say(" *w$")
+    say_name(m)
+    say(" = &h$")
+    say_name(m)
+    say("[0];")
+    end_row()
+    say("#define m$")
+    say_name(m)
+    say(" (w$")
+    say_name(m)
+    say("->i)")
+    end_row()
+    say("#define o$")
+    say_name(m)
+    say(" (w$")
+    say_name(m)
+    say(" == &h$")
+    say_name(m)
+    say("[0] ? &h$")
+    say_name(m)
+    say("[1] : &h$")
+    say_name(m)
+    say("[0])")
+    end_row()
+    say("static ahead_ a$")
+    say_name(m)
+    say(";")
+    end_row()
+    say("#define ")
+    say_place(m, first)
+    say("i) m$")
+    say_name(m)
+    say("[i]")
+    end_row()
 }
 
 def write_columns(int m) {
@@ -908,6 +965,58 @@ def write_step() {
                 otherwise { say(", 0);") }
             }
         }
+        when is_word(o, "ahead") {                  // ahead pictures %5: the name is ready, and it begins to come into the other half
+            say("ahead(&a$")
+            say_word(a)
+            say(", ")
+            choose {
+                when b + 1 < count(words) {
+                    say("L(")
+                    say_value(b)
+                    say(", ")
+                    say_value(b + 1)
+                    say(")")
+                }
+                otherwise { say_value(b) }
+            }
+            m = memory_at(a)
+            choose {
+                when starts_with_bytes(m) { say(", 1, ") }
+                otherwise { say(", 4, ") }
+            }
+            say("(uint8_t *)o$")
+            say_word(a)
+            say("->i, room$")
+            say_word(a)
+            say(");")
+        }
+        when is_word(o, "landed") {                 // %6 = landed pictures: it waits for it, and then the halves swap
+            m = memory_at(a)
+            say_value(0)
+            say(" = landed(&a$")
+            say_word(a)
+            say(", &n$")
+            say_word(a)
+            say("); if (")
+            say_value(0)
+            say(") { w$")
+            say_word(a)
+            say(" = o$")
+            say_word(a)
+            say("; }")
+            when shared.m >= 0 {
+                end_row()
+                say("#ifdef PLEXI_GPU_HERE")
+                end_row()
+                say("    shared$[")
+                say_number(shared.m)
+                say("].start = m$")
+                say_word(a)
+                say(";")
+                end_row()
+                say("#endif")
+            }
+        }
         when is_word(o, "save") {
             say_value(0)
             say(" = save(m$")
@@ -1094,13 +1203,29 @@ def write_shares() {
     when count(shares) > 0 {
         say("#ifdef PLEXI_GPU_HERE")
         end_row()
-        say("static const gpu_memory_ shared$[] = {")
+        is_still = true                         // the halves of what is read ahead swap, so then it says where they are now
+        in order shares as m { when read_ahead.m { is_still = false } }
+        choose {
+            when is_still { say("static const gpu_memory_ shared$[] = {") }
+            otherwise { say("static gpu_memory_ shared$[] = {") }
+        }
         in order shares as m {
-            say("{m$")
-            say_name(m)
-            say(", sizeof m$")
-            say_name(m)
-            say("}, ")
+            choose {
+                when read_ahead.m {
+                    say("{h$")
+                    say_name(m)
+                    say("[0].i, sizeof h$")
+                    say_name(m)
+                    say("[0]}, ")
+                }
+                otherwise {
+                    say("{m$")
+                    say_name(m)
+                    say(", sizeof m$")
+                    say_name(m)
+                    say("}, ")
+                }
+            }
         }
         say("};")
         end_row()
@@ -2039,6 +2164,10 @@ def start() {
         read_line()
         when is_word(0, "outside") and first_letter(1) != quote { read_outside() }
         when is_word(0, "memory") { read_memory() }
+        when is_word(0, "ahead") {
+            m = memory_at(1)
+            when m >= 0 { read_ahead.m = true }
+        }
         when is_word(0, "middle") and count(words) > 2 { small_is_zero = true }
         when is_word(0, "def") {
             when is_word(1, "update") { has_update = is_word(3, "(dt)") }

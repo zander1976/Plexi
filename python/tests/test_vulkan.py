@@ -76,6 +76,23 @@ class Vulkan(unittest.TestCase):
         for packing in ("item", "field"):
             self.same(self.run_all((THINGS + MOVES).replace("PACKING", packing), "f$start(); for (int turn = 0; turn < 12; turn++) f$step(turn);"), 12 * 15)
 
+    def test_read_while_it_works(self):
+        """load ... meanwhile on memory that the card sees: the halves swap, and the card is told where the one is that it has to look at"""
+        source = """memory { raw = room for 65536 byte
+                part = room for 4096 float, on gpu
+                sums = 4096 float, on gpu }
+            def start() {
+                count k below 16384 { add as_float(k) * 0.5 as float to raw }
+                save raw to "/tmp/plexi_vulkan_ahead" otherwise { }
+                load part from "/tmp/plexi_vulkan_ahead" after 0 otherwise { }
+            }
+            def step(int p) {
+                load part from "/tmp/plexi_vulkan_ahead" after rest(p + 1, 4) * 16384 meanwhile {
+                    each sums as s at i { s = s * 0.5 + part.i * 3 }
+                } otherwise { }
+            }"""
+        self.same(self.run_all(source, "f$start(); for (int p = 0; p < 8; p++) f$step(p);"), 16)
+
     def test_what_goes_wrong(self):
         begin = "layout dot { float x\n int n }\nmemory { all = 1000 dot, packed by field, on gpu\n few = 10 int }\n" \
                 "def sure(int n) -> int {\n expects n < 700\n return n }\ndef step() { "

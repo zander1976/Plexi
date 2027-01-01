@@ -646,8 +646,30 @@ weight, backward once for every mistake. A language that knows what a memory is 
 - `data.find_lines(text)` finds the lines of a file with one thing on each, like JSON lines: `data.lines` has where they begin and how long they are, for `json.open_part`.
 - PNG and JPEG are read by `packages/pictures`, see [Files](#files). Not yet: data that is bigger than memory, and idx files of other numbers than bytes, because their highest byte comes first.
 
+- Data that is bigger than memory comes in parts, and the next part is read while the cores or the GPU learn from this one: `load ... meanwhile`, see *Files*.
+- Not yet: idx files of other numbers than bytes, because their highest byte comes first.
+
 `examples/digits` learns the digits with it: 784 dots, 64 cells, 10 answers, three rounds of 2 seconds on the cores, and 9,443 of 10,000 right at the end. Only how it answers
 is written down: the compiler writes how it learns.
+
+`examples/pieces` is the same net, with room for 1,000 of the 60,000 pictures (784 KB of a file of 47 MB). While it learns from these 1,000, the next 1,000 come in:
+
+    load pictures from "../five/mnist/train-images-idx3" after data.after + (first + piece) * net.dots meanwhile {
+        ... learn from pictures, the 1,000 that came before ...
+    } otherwise { stop "the pictures cannot be read" }
+
+One run on an M4 Max, with other programs busy too, three rounds:
+
+| | a round | waited for the disk, a round | right of 10,000 | all weights added up |
+|---|---|---|---|---|
+| room for 1,000, the next one on its way | 0.52 s | 0.2 to 0.3 ms | 9,463 | 106.563962010 |
+| room for 1,000, read when it is needed (`-DPLEXI_AHEAD=0`) | 0.52 s | 3.7 to 4.0 ms | 9,463 | 106.563962010 |
+| all 60,000 at once (`piece = 60000`, room for 47,040,000 bytes) | 0.52 s | | 9,463 | 106.563962010 |
+
+So the same weights, to the last digit, with room for 1/60 of the pictures: two halves of 784 KB (`./plexi layout` shows them). What reading costs here is small, because the file is in the cache of the system and learning takes 10 ms a part:
+meanwhile hides 3.5 ms of a round, under 1 percent. It is worth more when the disk is slow, the file is not in the cache, or the GPU learns faster than the disk reads. The order of
+a round is mixed inside every 1,000 pictures of the file, so it does not depend on how big a part is. `page.tick` and `page.tock` say how long the slowest part took (10 ms), and
+how many took longer than the 60 ms that they may.
 
 ## Teaching it one more thing, small
 
@@ -874,6 +896,17 @@ x = npu.part(0)                     // the first number of the first answer
 - `examples/chip` does the same network on everything there is. On an M4 Max, 8 layers of 512 for 256 questions: Plexi itself 3.5 ms, Core ML on the cores 1.8, on the GPU 1.0, on the NPU 0.33.
 
 *What to take with you:* the model is written byte by byte in `npu.plexi`, 300 lines without any library. What others call *protocol buffers* is only: which field, how long, and then what is in it.
+
+## A tick that ends in time
+
+    page.tick(16667)            // a tick begins, and it may take this many microseconds: 60 a second
+    page.look()                 // page.tick_left: how many it has now. Below 0 it is late already
+    page.tock()                 // it ends: page.tick_took, page.tick_left, page.ticks, page.ticks_late, page.tick_worst
+
+- `page.microseconds()` is the clock. It goes round after 35 minutes, but a difference of two that are close is always right, because ints go round too.
+- `page.in_time()` after `look` or `tock`: it had time left. `examples/pieces` gives every part of 1,000 pictures 60 ms, and says how many took longer.
+- A function with `->` cannot ask the clock, because its answer would be different every time. So `look` writes it down, and the others read that.
+- Not yet: a tick that is proven to end in time. That needs to know how long every step takes on this machine, see `./plexi vm`.
 
 ## At the same time
 
@@ -1489,6 +1522,24 @@ A file that somebody else made does not have to fit in memory of its own first:
 - An `int64` after `after` can be a place behind 2 GB. Only that part of the file is read, also by the slow machine.
 - Only for bytes, ints and floats. A room gets as many items as came. Other memory keeps what was in the rest.
 - `after 0` takes the first part of a file that is too big. That is how `examples/talker` reads the list in front of a language model of 0.7 GB, and then the model in 0.06 seconds.
+
+The next part of a file can come in while the program works on this one:
+
+    load pictures from "train" after next meanwhile {
+        learn()                     // pictures is still the part that came before
+    } otherwise { stop "the pictures cannot be read" }
+    // and here it is the new part
+
+- The name and `after` are worked out first, and then the file begins to come in, on a thread of its own. Behind the `}` it is there, or `otherwise` runs and the memory has
+  not changed, as for any `load`.
+- In `meanwhile` the memory is as it was. So the compiler gives it two halves of the same size: the program sees one, the file comes into the other, and at the `}` they swap.
+  Nothing is copied. A GPU that looks at it is told where the half is that it sees now. `./plexi layout` says which memory has two.
+- That only works if nobody else touches the other half. The compiler knows who reads and changes every memory, also through what is called, and says no to:
+  a change of that memory in `meanwhile` (`'pictures' is being read into, so nothing in meanwhile can change it`), saving anything (it could be that file), a `meanwhile` in a
+  `meanwhile`, and a story that waits in there. Reading it is fine, and so is loading other memory.
+- Only for a `room for` bytes, ints or floats, with `after`. `count(pictures)` is how many came last time, until the `}`.
+- Every machine gives the same: the slow machines, WebAssembly and `-DPLEXI_AHEAD=0` read the file at the `}`, which is the same, because nothing in between could change it.
+  A tape does that too, so it keeps the file.
 
 Pictures that somebody else made, PNG or JPEG, with `packages/pictures`:
 

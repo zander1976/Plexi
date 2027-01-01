@@ -2995,6 +2995,44 @@ def start() {
                     understand(source)
                 self.assertTrue(str(caught.exception).startswith(words), str(caught.exception))
 
+    def test_load_meanwhile(self):
+        """load ... after ... meanwhile: the next piece comes into the other half while the program works on this one. Everywhere the same as reading it after,
+        also with an int64 after, a piece that is not whole, one that is not there, and one in a function that is called in between"""
+        source = """memory { raw = room for 1000 byte
+                piece = room for 10 int
+                small = room for 7 byte
+                total = room for 10 int
+                out = room for 1000 byte }
+            def say(int n) { add n as int to out }
+            def other(int from) {                       // a file of its own while the other one comes in
+                load small from "raw" after from meanwhile { say(count(small)) } otherwise { say(-7) }
+                in order small as b { say(as_int(b)) }
+            }
+            def start() {
+                count k below 37 { add k * 1000 - 7 as int to raw }
+                save raw to "raw" otherwise { say(-100) }
+                load piece from "raw" after 0 otherwise { say(-1) }
+                at = 1
+                repeat until at > 4 {
+                    load piece from "r", "aw" after as_int64(at) * 40 meanwhile {
+                        say(count(piece))
+                        each total as t at i where i < count(piece) { t = t + piece.i }
+                        in order piece as p { say(p) }
+                        other(at * 3)
+                        at = at + 1
+                    } otherwise { say(-2) }
+                }
+                load piece from "raw" after 100000 meanwhile { say(count(piece)) } otherwise { say(-3) }
+                say(count(piece))
+                in order total as t { say(t) }
+                save out to "out" otherwise { }
+            }"""
+        out = self.everywhere(source.replace("total = room for 10 int", "total = 10 int"))
+        numbers = struct.unpack(f"<{len(out) // 4}i", out)
+        self.assertEqual(numbers[:11], (10, *[k * 1000 - 7 for k in range(10)]))
+        self.assertIn(-3, numbers)
+        self.assertEqual(numbers[-10:], tuple(sum((p * 10 + k) * 1000 - 7 for p in range(4) if p * 10 + k < 37) for k in range(10)))
+
     def test_file_layouts_that_are_wrong(self):
         for line, words in (("h = read nobody from out at 0", "there is no file layout with"), ("add h as nobody to out", "there is no file layout with")):
             with self.subTest(line=line):

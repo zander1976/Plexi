@@ -135,6 +135,16 @@ constant do_no_doubles = 59         // a step with doubles: it stops only when i
 constant do_stop_with = 60
 constant do_int64 = 61              // a step for an int64: two registers each. The next step says which one, and where the high half goes
 constant do_int64_more = 62
+constant do_ahead = 63              // load ... meanwhile: the name and where it begins are kept, and it is read at landed. Nothing in between can change that memory
+constant do_landed = 64
+
+memory {
+    ahead_names = room for 100000 byte              // the names of the files that are on their way, behind each other
+    ahead_from  = 3000 int                          // of each memory: where its name is in there, and how long
+    ahead_long  = 3000 int
+    ahead_after = 3000 int64
+    ahead_busy  = int                               // how many are on their way
+}
 
 
 // Reading the program
@@ -612,6 +622,18 @@ def read_step(int f) {
             }
             write_op(do_load, to, m, b, is_after, d, 1)
         }
+        when is_word(o, "ahead") {
+            is_after = 1
+            find_register(o + 2)
+            b = vm.found
+            when count(words) > o + 3 {
+                find_register(o + 3)
+                d = vm.found
+                is_after = 2
+            }
+            write_op(do_ahead, 0, m, b, is_after, d, 1)
+        }
+        when is_word(o, "landed") { write_op(do_landed, to, m, 0, 0, 0, 1) }
         when is_word(o, "save") { write_op(do_save, to, m, 0, 0, 0, 1) }
         when is_word(o, "stopwith") { write_op(do_stop_with, 0, m, 0, 0, 0, 1) }
         when is_word(o, "inside") {
@@ -970,6 +992,24 @@ def rare_step(int s) {
             when c == 2 { load_behind(a, to, joined(b, registers.d)) }
             when c == 1 { load_behind(a, to, as_int64(b)) }
             when c == 0 { load_it(a, to) }
+        }
+        when one.op == do_ahead {
+            b = registers.b
+            d = one.d
+            ahead_after.a = as_int64(b)
+            when c == 2 { ahead_after.a = joined(b, registers.d) }
+            ahead_from.a = count(ahead_names)
+            ahead_long.a = count(path)
+            add part(path, 0, count(path)) to ahead_names
+            clear path
+            ahead_busy = ahead_busy + 1
+        }
+        when one.op == do_landed {
+            clear path
+            add part(ahead_names, ahead_from.a, ahead_long.a) to path
+            ahead_busy = ahead_busy - 1
+            when ahead_busy == 0 { clear ahead_names }
+            load_behind(a, to, ahead_after.a)
         }
         when one.op == do_int64 { int64_step(s) }
         when one.op == do_save { save_it(a, to) }

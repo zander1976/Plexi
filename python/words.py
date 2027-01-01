@@ -58,6 +58,7 @@ WORDS = {
     "wait": ("wait 2", "In a story: seconds, or `wait until` something is true, or another story like `wait sing(7)`."),
     "after": ("load numbers from \"model\" after 8 otherwise { ... }", "Without the first 8 bytes, and then the numbers as they are in the file: as many as there are, or as fit."),
     "load": ("load source from \"levels/\", 3, \".txt\" otherwise { ... }", "A file into memory. If that goes wrong, memory has not changed, and `otherwise` runs."),
+    "meanwhile": ("load pictures from \"train\" after next meanwhile { ... } otherwise { ... }", "The file comes into the other half of the memory while this happens. In here it is still as it was, and nothing may change it or save anything."),
     "save": ("save bodies to \"saved/bodies\" otherwise { ... }", "Memory into a file. It only gets its name when it is complete."),
     "arguments": ("load given from arguments otherwise { ... }", "The words the program was started with, each with a newline behind it. They can only be read."),
     "everything": ("save everything to \"saved/quick\" otherwise { ... }", "All memory of all files. Load it, and the same things happen again."),

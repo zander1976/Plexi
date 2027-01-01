@@ -131,10 +131,17 @@ MAYBE static uint8_t *load_(const piece_ *pieces, int count, const char *shape, 
 
 /* load numbers from "model" after 8: the bytes behind the first 8 go straight into memory, as they are. As many as there are, or as fit.
  * Nothing changes if there is no such file, or if it is not that long. */
+MAYBE static bool load_from_(const char *name, int64_t after, void *into, size_t each, int32_t most, bool is_room, int32_t *found);
+
 MAYBE static bool load_after_(const piece_ *pieces, int count, int64_t after, void *into, size_t each, int32_t most, bool is_room, int32_t *found)
 {
     char name[LONGEST_NAME_];
-    FILE *file = file_name_(name, pieces, count) ? fopen(name, "rb") : NULL;
+    return file_name_(name, pieces, count) && load_from_(name, after, into, each, most, is_room, found);
+}
+
+MAYBE static bool load_from_(const char *name, int64_t after, void *into, size_t each, int32_t most, bool is_room, int32_t *found)
+{
+    FILE *file = fopen(name, "rb");
     off_t size = file && fseeko(file, 0, SEEK_END) == 0 ? ftello(file) : -1, many = 0;
     bool good = after >= 0 && size >= after && fseeko(file, after, SEEK_SET) == 0;
     if (good) {
@@ -165,6 +172,68 @@ MAYBE static bool load_after_(const piece_ *pieces, int count, int64_t after, vo
         *found = (int32_t)many;
     }
     return good;
+}
+
+/* load pictures from "train" after next meanwhile { ... } otherwise { }: the file comes into the other half of the memory on a thread of its own,
+ * while the program goes on with the half that it has. ahead_landed_ waits for it. The compiler has made sure that nobody touches that other half
+ * in between, and that nothing is saved. -DPLEXI_AHEAD=0 reads it only when it is needed, to compare. A tape reads it then too, to keep it */
+#ifndef PLEXI_AHEAD
+#if defined(PLEXI_TAPE_) || defined(__wasm__)
+#define PLEXI_AHEAD 0
+#else
+#define PLEXI_AHEAD 1
+#endif
+#endif
+#if PLEXI_AHEAD
+#include <pthread.h>
+#endif
+
+typedef struct {
+    char name[LONGEST_NAME_];
+    bool is_named, is_good, is_busy;
+    int64_t after;
+    void *into;
+    size_t each;
+    int32_t most, found;
+#if PLEXI_AHEAD
+    pthread_t thread;
+#endif
+} ahead_;
+
+static void *ahead_read_(void *job)
+{
+    ahead_ *it = job;
+    it->is_good = it->is_named && load_from_(it->name, it->after, it->into, it->each, it->most, true, &it->found);
+    return NULL;
+}
+
+MAYBE static void ahead_start_(ahead_ *it, const piece_ *pieces, int count, int64_t after, void *into, size_t each, int32_t most)
+{
+    it->is_named = file_name_(it->name, pieces, count);
+    it->after = after;
+    it->into = into;
+    it->each = each;
+    it->most = most;
+    it->found = 0;
+    it->is_busy = false;
+#if PLEXI_AHEAD
+    it->is_busy = pthread_create(&it->thread, NULL, ahead_read_, it) == 0;
+#endif
+}
+
+MAYBE static bool ahead_landed_(ahead_ *it, int32_t *found)
+{
+#if PLEXI_AHEAD
+    if (it->is_busy) {
+        pthread_join(it->thread, NULL);
+    } else
+#endif
+    ahead_read_(it);
+    it->is_busy = false;
+    if (it->is_good) {
+        *found = it->found;
+    }
+    return it->is_good;
 }
 
 /* Everything goes in a new file first, that takes the name of the old one when it is complete.

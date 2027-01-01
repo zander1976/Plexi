@@ -571,7 +571,7 @@ class Teach(unittest.TestCase):
         header, source = compile_text(files, "c")
         (home / "c.h").write_text(header)
         (home / "c.c").write_text(source)
-        (home / "page.c").write_text("#include <stdint.h>\nvoid page_print(const void *p, int32_t n) { (void)p; (void)n; }\nint32_t page_next_letter(void) { return -1; }\nint32_t page_milliseconds(void) { return 0; }\n")
+        (home / "page.c").write_text("#include <stdint.h>\nvoid page_print(const void *p, int32_t n) { (void)p; (void)n; }\nint32_t page_next_letter(void) { return -1; }\nint32_t page_milliseconds(void) { return 0; }\nint32_t page_microseconds(void) { return 0; }\n")
         subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-shared", "-fPIC", "-pthread", f"-I{home}", str(home / "c.c"), str(home / "page.c"), "-o", str(home / "c.so")], check=True)
         cls.made = ctypes.CDLL(str(home / "c.so"))
 

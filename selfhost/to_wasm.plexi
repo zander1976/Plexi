@@ -55,6 +55,7 @@ memory {
     spans     = room for 60000 span
     opens     = 5000 open_span
     places    = room for 9000 address           // of each column
+    ahead_place = 3000 int                      // load ... meanwhile: where the name of the file waits until landed, and then its size and where it begins. 0 if not
     body      = room for 16000000 byte
     code      = room for 16000000 byte
     there     = progress_there
@@ -222,6 +223,10 @@ def look_first() {
     repeat until now.at >= count(source) {
         read_line()
         when is_word(0, "memory") { read_memory() }
+        when is_word(0, "ahead") {
+            m = memory_at(1)
+            when m >= 0 { ahead_place.m = 1 }
+        }
         when is_word(0, "def") { read_head() }
         when now.equals > 0 {
             o = now.equals + 1
@@ -254,6 +259,12 @@ def give_places() {
             inside = inside + size
         }
         top = (top + item * room) / 16 * 16 + 16
+    }
+    count m below count(memories) {
+        when ahead_place.m > 0 {
+            ahead_place.m = top
+            top = top + 4016
+        }
     }
     there.top = top
     global = 1 + count(memories)
@@ -786,19 +797,21 @@ def write_number(int o, int a) {
                 when is_after { call_it(3) }                    // as many as there are, or as fit
                 otherwise { call_it(0) }
             }
-            set_local(there.each_local)
-            get_local(there.each_local)                         // how many bytes came, or -1
-            constant_of(0)
-            op(78)
-            set_local(there.each_local + 1)
-            get_local(there.each_local + 1)
-            begin_if()
-            when memories.m.is_room or not is_after {
-                get_local(there.each_local)
-                set_global(1 + m)
-            }
-            close_if()
-            get_local(there.each_local + 1)
+            has_come(m, is_after)
+        }
+        when is_word(o, "landed") {                             // what ahead kept: the name, how long it is, and where it begins
+            m = memory_at(a)
+            p = ahead_place.m
+            f = memories.m.first
+            constant_of(p)
+            load_word(p + 4000)
+            constant_of(places.f.at)
+            constant_of(digits_at(memories.m.room_start, memories.m.room_length))
+            load_word(p + 4004)
+            load_word(p + 4008)
+            constant_of(width_of(f))
+            call_it(3)
+            has_come(m, true)
         }
         when is_word(o, "save") {
             m = memory_at(a)
@@ -815,6 +828,67 @@ def write_number(int o, int a) {
     }
 }
 
+// After load: how many came, or -1. Then 1 if it came
+def has_come(int m, bool is_after) {
+    set_local(there.each_local)
+    get_local(there.each_local)                         // how many bytes came, or -1
+    constant_of(0)
+    op(78)
+    set_local(there.each_local + 1)
+    get_local(there.each_local + 1)
+    begin_if()
+    when memories.m.is_room or not is_after {
+        get_local(there.each_local)
+        set_global(1 + m)
+    }
+    close_if()
+    get_local(there.each_local + 1)
+}
+
+def load_word(int at) {
+    constant_of(at)
+    op(40)
+    op(2)
+    unsigned(0)
+}
+
+def store_word(int at) {            // the value is on top, and below it the address
+    op(54)
+    op(2)
+    unsigned(0)
+}
+
+// ahead pictures %5: the name of the file and where it begins are kept, and it is read at landed. Nothing in between can change pictures
+def keep_ahead(int a) {
+    m = memory_at(a)
+    p = ahead_place.m
+    constant_of(p)
+    constant_of(1024)
+    get_global(0)
+    op(252)                         // memory.copy
+    op(10)
+    op(0)
+    op(0)
+    constant_of(p + 4000)
+    get_global(0)
+    store_word(p + 4000)
+    constant_of(p + 4004)
+    value(a + 1)
+    store_word(p + 4004)
+    constant_of(p + 4008)
+    choose {
+        when a + 2 < count(words) { value(a + 2) }
+        otherwise {
+            value(a + 1)
+            constant_of(31)
+            op(117)
+        }
+    }
+    store_word(p + 4008)
+    constant_of(0)
+    set_global(0)
+}
+
 def write_step(int f, int step) {
     o = now.equals + 1
     a = o + 1
@@ -822,6 +896,7 @@ def write_step(int f, int step) {
     d = o + 3
     choose {
         when count(words) == 1 and first_letter(0) == "L" { }
+        when is_word(o, "ahead") { keep_ahead(a) }
         when is_word(o, "spill") {
             c = column_at(a)
             row_of(c, b)

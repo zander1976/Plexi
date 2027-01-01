@@ -15,6 +15,9 @@ memory {
     size_changes = room for 20000 size_change
     shrinkings = room for 20000 size_change
     calls_in_loops = room for 20000 call_in_loop
+    memory_changes = room for 60000 size_change    // this function changes this memory
+    savers = room for 5000 int                      // these functions save something
+    calls_while_reading = room for 2000 call_in_loop    // called in load ... meanwhile { }, while a file comes into this memory
     asked_for_all = room for 5000 call_made         // value = f(value): which function, and which word that is
     looked_at  = room for 5000 int                  // in this each
     spilled_in = room for 1000 int
@@ -331,12 +334,50 @@ def may_wait() {
         when kind == block_order or kind == block_pairs or kind == block_near or kind == block_last or kind == block_each { wrong("a story cannot wait while it goes through a group. Let each of them have a story of its own") }
         when kind == block_take { wrong("inside take everything happens every step, so it cannot wait there") }
     }
+    not_while_reading()
+}
+
+def note_change(int g) {
+    last = count(memory_changes) - 1
+    is_new = true
+    when last >= 0 { is_new = memory_changes.last.function != my.function or memory_changes.last.group != g }
+    when is_new { add size_change(my.function, g) to memory_changes }
+}
+
+// What is called in load ... meanwhile { } does not change the memory that the file comes into, also not through others, and saves nothing
+def nobody_changes_what_is_read() {
+    in order calls_while_reading as one where count(complaint) == 0 {
+        functions.mark = false
+        in order memory_changes as it where it.group == one.group {
+            f = it.function
+            functions.f.mark = true
+        }
+        mark_callers()
+        f = one.function
+        word = one.word
+        when functions.f.mark {
+            changes_what_is_read(one.group)
+            my.trouble_line = tokens.word.line
+        }
+    }
+    in order calls_while_reading as one where count(complaint) == 0 {
+        functions.mark = false
+        in order savers as f { functions.f.mark = true }
+        mark_callers()
+        f = one.function
+        word = one.word
+        when functions.f.mark {
+            wrong("nothing can be saved in meanwhile, because a file is being read. Save after the otherwise")
+            my.trouble_line = tokens.word.line
+        }
+    }
 }
 
 def check_all() {
     nobody_resizes_in_loops()
     stories_stay_while_they_move()
     when count(complaint) == 0 { nobody_looks_for_all() }
+    when count(complaint) == 0 and count(calls_while_reading) > 0 { nobody_changes_what_is_read() }
     when count(complaint) == 0 and count(contracts) > 0 { contracts_are_true() }
 }
 

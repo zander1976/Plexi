@@ -291,6 +291,7 @@ class Load:             # load source from "levels/", number, ".txt" otherwise {
     otherwise: list
     line: int
     after: object = None        # load numbers from "model" after 8: what is there, without the first 8 bytes
+    meanwhile: list = None      # load ... after ... meanwhile { this } otherwise { }: this happens while it reads, and sees it as it was
 
 
 @dataclass

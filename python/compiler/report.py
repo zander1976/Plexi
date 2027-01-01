@@ -66,8 +66,11 @@ def trips_begin(module):
 
 
 def report(module):
+    from . import meaning
+    from .checker import find_all
     out = []
     copied = []
+    ahead = {n.memory for n in find_all(module.functions, meaning.Ahead)}
     for name, group in module.groups.items():
         if name in module.hidden:
             if name.endswith("_past_"):
@@ -75,7 +78,8 @@ def report(module):
             continue
         count, each = group.count or 1, size_of(group.type, module.layouts)
         out.append(f"{module.shown[name]}: {'inbox for ' if group.is_inbox else 'room for ' if group.is_room else ''}{count:,} {group.type}, {each} bytes each, {count * each:,} bytes, "
-                   f"packed by {group.packing}{', on gpu' * group.on_gpu}")
+                   f"packed by {group.packing}{', on gpu' * group.on_gpu}"
+                   f"{f', twice: load ... meanwhile reads into the other half, so {2 * count * each:,} bytes' * (name in ahead)}")
         start = 0
         for item in module.layouts.get(group.type, []):
             size = size_of(item.type, module.layouts)

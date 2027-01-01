@@ -179,6 +179,29 @@ class Gpu(unittest.TestCase):
                              {"one core": 0, "all cores": 0, "the GPU": 12 * 8, "no GPU": 0})
             self.assertNotIn("stays on the cores", report(understand(source)))
 
+    def test_read_while_it_works(self):
+        """load ... meanwhile on memory that the GPU looks at: the next part comes into the other half while the GPU works on this one, and the halves swap.
+        The same bits everywhere, also when it is read only when it is needed"""
+        source = """memory { raw = room for 65536 byte
+                part = room for 4096 float, on gpu
+                sums = 4096 float, on gpu }
+            def start() {
+                count k below 16384 { add as_float(k) * 0.5 as float to raw }
+                save raw to "/tmp/plexi_gpu_ahead" otherwise { }
+                load part from "/tmp/plexi_gpu_ahead" after 0 otherwise { }
+            }
+            def step(int p) {
+                load part from "/tmp/plexi_gpu_ahead" after rest(p + 1, 4) * 16384 meanwhile {
+                    each sums as s at i { s = s * 0.5 + part.i * 3 }
+                } otherwise { }
+            }"""
+        body = f"t_start(); for (int p = 0; p < 8; p++) {{ t_step(p); {seen('sums', 'float')} }}"
+        found = run_all(source, body)
+        self.assertEqual({wrong for _, wrong, _ in found.values()}, {""})
+        self.assertEqual(len({out for out, _, _ in found.values()}), 1, found)
+        self.assertEqual(found["the GPU"][2], 8)
+        self.assertEqual(run_all(source, body, ["the GPU"], ["-DPLEXI_AHEAD=0"])["the GPU"][0], found["one core"][0])
+
     def test_functions(self):
         """sin, exp, log, atan2, pow, erf... of packages/maths in an each on the GPU: the same bits as on the cores. Metal has its own sin, and that is not used"""
         source = {"main": """use maths

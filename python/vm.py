@@ -311,8 +311,10 @@ class Machine:
                     add(op, 0, reg(args[1]), reg(args[2]) if len(args) > 2 else 0, len(args) - 1)
                 elif op == "addtext":
                     add(op, 0, self.memory(args[0]), reg(args[1]), reg(args[2]))
-                elif op in ("load", "save"):
-                    add(op, to[0], self.memory(args[0]), reg(args[1]) if args[1:] else 0, len(args) - 1)
+                elif op == "landed":
+                    add(op, to[0], self.memory(args[0]))
+                elif op in ("load", "save", "ahead"):
+                    add(op, to[0] if to else 0, self.memory(args[0]), reg(args[1]) if args[1:] else 0, len(args) - 1)
                     if len(args) > 2:                               # after an int64: its high half
                         add("more", 0, reg(args[2]))
                 elif op == "broken":
@@ -396,6 +398,7 @@ class Machine:
         habits = (c.c_int64 * (2 << 14))()
         self.keep = [habits, timings, ready, memories, data, columns, steps, answers, more, turns, starts, sizes]
         self.c_memories = memories
+        self.ahead = {}                 # load ... meanwhile: memory -> (name, after), until it has landed
         p = lambda thing: c.cast(thing, c.c_void_p)
         self.m = MachineC(p(steps), p(columns), p(memories), p(self.of_line), p(self.of_column), p(self.of_memory), p(data), p(self.values), p(turns),
                           self.world.at, p(self.asked), p(answers), p(starts), p(sizes), p(self.log), p(timings), p(ready), SpeedsC(*SPEEDS), p(habits), len(self.lines), len(self.columns), len(self.memories),
@@ -439,6 +442,17 @@ class Machine:
             start, count = piece.values[0], piece.values[1]
             name += str(number(start, "int")).encode() if piece.kind == 1 else c.string_at(self.m.data + start, count)
         op, to, index, after, is_after, *_ = self.steps[self.m.at]
+        if is_after:
+            after = number(self.current()[after], "int")
+            if is_after == 2:                           # an int64: the high half is in the next step
+                after = (after & 0xffffffff) + number(self.current()[self.steps[self.m.at + 1][2]], "int") * 2 ** 32
+        if op == OPS["ahead"]:                          # load ... meanwhile: nothing in between can change this memory, so it is read at landed
+            self.ahead[index] = name, after
+            self.m.told_count, self.m.status = 0, RUNNING
+            self.m.at += 1 + (is_after == 2)
+            return
+        if op == OPS["landed"]:
+            (name, after), is_after = self.ahead.pop(index), 1
         memory, file = self.c_memories[index], self.home / name.decode()
         if op == OPS["save"]:
             good = bool(name)                           # an empty name is the arguments, and they are only read
@@ -454,9 +468,6 @@ class Machine:
             self.m.at += 1
             return
         if is_after and (file.is_file() if name else True):     # as many as there are, or as fit. Only that part is read, so a file can be bigger than memory
-            after = number(self.current()[after], "int")
-            if is_after == 2:                           # an int64: the high half is in the next step
-                after = (after & 0xffffffff) + number(self.current()[self.steps[self.m.at + 1][2]], "int") * 2 ** 32
             each = 1 if next(m for i, _, m in self.memories.values() if i == index).fields[0][1] == "byte" else 4
             size = file.stat().st_size if name else len(self.arguments)
             many = min(memory.room, (size - after) // each) if 0 <= after <= size else -1

@@ -222,6 +222,21 @@ class Load:
 
 
 @dataclass
+class Ahead:            # load ... after ... meanwhile: the file begins to come into the other half of this memory now
+    memory: str
+    path: list
+    after: object
+    line: int
+
+
+@dataclass
+class Landed:           # and here it is there. What came between saw the memory as it was. If it went wrong, memory has not changed
+    memory: str
+    otherwise: list
+    line: int
+
+
+@dataclass
 class Save:
     memory: str
     path: list

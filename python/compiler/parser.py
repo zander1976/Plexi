@@ -568,9 +568,15 @@ class Parser:
         if kind is tree.Load and self.now.text == "after":
             self.next()
             after = [self.expression()]
+        meanwhile = None
+        if kind is tree.Load and self.now.text == "meanwhile" and self.after.text == "{":       # load ... after ... meanwhile { this, while it reads } otherwise { }
+            self.next()
+            meanwhile = self.block(self.statement)
         if self.now.text != "otherwise":
             raise CompileError(line, "files can go wrong, so say what happens then: otherwise { ... }")
         self.expect("otherwise")
+        if meanwhile is not None:
+            return kind(group, path, self.block(self.statement), line, after[0] if after else None, meanwhile)
         return kind(group, path, self.block(self.statement), line, *after)
 
     def in_order(self, line):

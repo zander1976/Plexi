@@ -1058,6 +1058,41 @@ class Answers(unittest.TestCase):
         with self.assertRaisesRegex(CompileError, "only bytes, ints or floats"):
             compile_text("layout dot { int x }\nmemory { all = room for 3 dot }\ndef go() { load all from \"a\" after 3 otherwise { } }", "t")
 
+    def test_load_meanwhile(self):
+        """load ... after ... meanwhile: the next part comes into the other half while this happens. In here it is still as it was, after it the new part"""
+        self.check("""memory { part = room for 3 int, on gpu
+                sums = 3 int, on gpu
+                seen = room for 20 int }
+            def go(int from) {
+                load part from "/tmp/plexi_ahead" after from meanwhile {
+                    add count(part) to seen
+                    each sums as s at i where i < count(part) { s = s + part.i }
+                } otherwise { add -1 to seen }
+            }
+            def first() { load part from "/tmp/plexi_ahead" after 0 otherwise { } }""", """
+            FILE *f = fopen("/tmp/plexi_ahead", "wb"); int32_t n[5] = {10, 20, 30, 40, 50}; fwrite(n, 4, 5, f); fclose(f);
+            t_first(); t_go(12); t_go(16); t_go(40);
+            printf("%d %d %d %d %d %d %d %d", t_seen_get(0), t_seen_get(1), t_seen_get(2), t_seen_get(3), t_part_count(), t_part_get(0), t_sums_get(0), t_sums_get(2));""",
+                   "3 2 1 -1 1 50 100 30")
+        memory = "memory { part = room for 3 int\n    few = 3 int\n    other = room for 3 int\n    out = room for 9 byte }\n"
+        helpers = "def change() { add 1 to part }\ndef deeper() { change() }\ndef keep() { save out to \"o\" otherwise { } }\ndef fill(many int all) { each all as a { a = 1 } }\n"
+        for body, wanted in (("load few from \"f\" after 0 meanwhile { } otherwise { }", "line 10: meanwhile goes with load ... after, into a room"),
+                             ("load part from \"f\" meanwhile { } otherwise { }", "line 10: meanwhile goes with load ... after, into a room"),
+                             ("load part from \"f\" after 0 meanwhile {\n    add 1 to other\n    add 2 to part\n} otherwise { }", "line 12: 'part' is being read into"),
+                             ("load part from \"f\" after 0 meanwhile {\n    when count(other) > 0 {\n        part.0 = 1\n    }\n} otherwise { }", "line 12: 'part' is being read into"),
+                             ("load part from \"f\" after 0 meanwhile {\n    each part as p { p = 1 }\n} otherwise { }", "line 11: 'part' is being read into"),
+                             ("load part from \"f\" after 0 meanwhile {\n    clear part\n} otherwise { }", "line 11: 'part' is being read into"),
+                             ("load part from \"f\" after 0 meanwhile {\n    add 1 to other\n    deeper()\n} otherwise { }", "line 12: 'part' is being read into"),
+                             ("load part from \"f\" after 0 meanwhile {\n    fill(into part)\n} otherwise { }", "line 11: 'part' is being read into"),
+                             ("load part from \"f\" after 0 meanwhile {\n    save out to \"x\" otherwise { }\n} otherwise { }", "line 11: nothing can be saved in meanwhile"),
+                             ("load part from \"f\" after 0 meanwhile {\n    keep()\n} otherwise { }", "line 11: nothing can be saved in meanwhile"),
+                             ("load part from \"f\" after 0 meanwhile {\n    load other from \"g\" after 0 meanwhile { } otherwise { }\n} otherwise { }", "line 11: this cannot happen in meanwhile"),
+                             ("load part from \"f\" after 0 meanwhile {\n    load part from \"g\" after 0 otherwise { }\n} otherwise { }", "line 11: 'part' is being read into")):
+            with self.subTest(body=body), self.assertRaisesRegex(CompileError, wanted):
+                compile_text(memory + helpers + "def go() {\n" + body + "\n}", "t")
+        right = "def go() {\n    load part from \"f\" after 0 meanwhile {\n        fill(into other)\n        load other from \"g\" after 4 otherwise { }\n    } otherwise { clear part }\n}"
+        compile_text(memory + helpers + right, "t")
+
     def test_a_layout_can_have_a_name_that_c_has(self):
         for word in ("link", "read", "time", "wait", "free", "div"):
             with self.subTest(word=word):

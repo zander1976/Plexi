@@ -32,7 +32,7 @@ from vm import COUNTS, OPS, Machine, Wrong, calls_of, in_ns, load, source_line
 
 NAMES = {i: n for n, i in OPS.items()}
 READS = {"get"}
-WRITES = {"put", "spill", "append", "setcount", "reset", "copy", "addtext", "load"}
+WRITES = {"put", "spill", "append", "setcount", "reset", "copy", "addtext", "load", "landed"}
 
 
 class Seer:

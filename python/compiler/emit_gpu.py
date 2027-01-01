@@ -27,7 +27,7 @@ GPU_WORDS = re.compile(r"\b(alignas|and|array|as_type|bitand|bitor|catch|class|c
                        r"uchar|ushort|ulong|using|vec|vertex|virtual|visible|xor|bfloat|matrix|packed|"
                        r"(?:bool|char|short|int|long|uchar|ushort|uint|ulong|half|float|bfloat)[2-4](?:x[2-4])?)\b(?! const memory_)")
 
-NO = {meaning.Add: "adds or tells something", meaning.AddText: "adds text", meaning.Load: "loads a file", meaning.Save: "saves a file", meaning.Stop: "can stop the program",
+NO = {meaning.Add: "adds or tells something", meaning.AddText: "adds text", meaning.Load: "loads a file", meaning.Ahead: "loads a file", meaning.Landed: "loads a file", meaning.Save: "saves a file", meaning.Stop: "can stop the program",
       meaning.Outside: "calls C code", meaning.Text: "uses text", meaning.Part: "uses text", meaning.WholeGroup: "calls C code",
       meaning.InPairs: "goes through pairs", meaning.Remove: "removes something", meaning.Clear: "clears memory", meaning.DropLast: "takes the last one", meaning.Spill: "spills into other memory", meaning.Reset: "clears memory"}
 

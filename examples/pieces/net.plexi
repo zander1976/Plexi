@@ -1,0 +1,170 @@
+// The net of examples/digits: 784 dots, 64 cells, 10 answers. Only which pictures a batch has is new here: they come from the part of the file that is
+// in memory, and `spot` says where in that part. Which rows of the file those are does not depend on how big that part is.
+
+constant dots  = 784
+constant side  = 28
+constant wide  = 64
+constant kinds = 10
+constant batch = 100
+constant block = 1000                       // the order is mixed inside each 1,000 pictures of the file, another way every round
+
+layout cell {
+    float sum
+    float out
+}
+
+layout weight {
+    float is
+    float matters
+    float went
+    float size
+}
+
+memory {
+    seen     = 78400 float                  // batch * dots, from 0 to 1
+    name     = 100 int
+    picked   = 100 int                      // which rows of the data
+    spot     = 100 int                      // where they are in the part of the file that is in memory
+    across   = 100 int                      // and how far they are moved
+    down     = 100 int
+    first    = 6400 cell, packed by field   // batch * wide
+    last     = 1000 cell, packed by field   // batch * kinds
+    to_first = 50240 weight, packed by field     // wide * (dots + 1). The last one is for something that is always 1
+    to_last  = 650 weight, packed by field       // kinds * (wide + 1)
+    mistake  = float
+    steps    = int
+}
+
+def begin() {
+    each to_first as me at i {
+        is = (luck(i, 1) - 0.5) * 0.1
+        went = 0
+        size = 0
+    }
+    each to_last as me at i {
+        is = (luck(i, 2) - 0.5) * 0.3
+        went = 0
+        size = 0
+    }
+    steps = 0
+}
+
+// Batch b of a block of the file in this round, moved by up to one dot. `begins` is the row of the file that the part in memory begins with
+def pick(int round, int which, int b, int begins) {
+    each picked as r at i { r = which * block + data.mixed(b * batch + i, block, round * 1000 + which) }
+    each across as x at i { x = data.jiggle(picked.i, round, 1, 0) }
+    each down as x at i { x = data.jiggle(picked.i, round, 1, 1) }
+    each spot as h at i { h = picked.i - begins }
+}
+// The rows from `from` on, as they are in the file
+def pick_in_order(int from, int begins) {
+    each picked as r at i { r = from + i }
+    each across as x { x = 0 }
+    each down as x { x = 0 }
+    each spot as h at i { h = picked.i - begins }
+}
+// The pictures of those rows, as the first layer sees them
+def fill(many byte pictures, many byte names) {
+    each name as x at i {
+        r = picked.i
+        x = as_int(names.r)
+    }
+    each seen as x at i {
+        k = i / dots
+        x = data.moved(pictures, spot.k, rest(i, dots), side, side, 1, across.k, down.k, false)
+    }
+}
+
+def bent(float x) -> float {
+    size = x
+    when size < 0 { size = -size }
+    return x / (1 + size)
+}
+
+def answer() {
+    each first as me at i {
+        from = i / wide * dots
+        weight_at = rest(i, wide) * (dots + 1)
+        always = weight_at + dots
+        total = to_first.always.is
+        count j below dots {
+            a = from + j
+            w = weight_at + j
+            total = total + seen.a * to_first.w.is
+        }
+        sum = total
+        out = bent(total)
+    }
+    each last as me at i {
+        from = i / kinds * wide
+        weight_at = rest(i, kinds) * (wide + 1)
+        always = weight_at + wide
+        total = to_last.always.is
+        count j below wide {
+            a = from + j
+            w = weight_at + j
+            total = total + first.a.out * to_last.w.is
+        }
+        sum = total
+        out = total
+    }
+}
+
+// How far the ten answers are from 1 for the right one and 0 for the others
+def measure() {
+    total = 0.0
+    in order last as it at i {
+        row = i / kinds
+        wanted = 0.0
+        when rest(i, kinds) == name.row { wanted = 1 }
+        gap = it.out - wanted
+        total = total + gap * gap
+    }
+    mistake = total / as_float(batch)
+}
+
+def think() {
+    answer()
+    measure()
+}
+
+def better(weight w, float how_much) -> weight {
+    w.went = w.went * 0.9 + w.matters * 0.1
+    w.size = w.size * 0.999 + w.matters * w.matters * 0.001
+    w.is = w.is - how_much * w.went / (root(w.size) + 0.00001)
+    return w
+}
+
+def learn(int round) {
+    steps = steps + 1
+    to_first.matters = mistake'to_first.is after think()
+    to_last.matters = mistake'to_last.is after think()
+    speed = 0.001
+    when steps < 100 { speed = 0.001 * as_float(steps) / 100 }
+    when round > 0 { speed = 0.0004 }
+    when round > 1 { speed = 0.0001 }
+    to_first = better(to_first, speed)
+    to_last = better(to_last, speed)
+}
+
+// Of the first `many` in the batch, how many have the biggest answer at the right digit
+def right(int many) -> int {
+    n = 0
+    count r below batch {
+        best = r * kinds
+        count k below kinds {
+            a = r * kinds + k
+            when last.a.out > last.best.out { best = a }
+        }
+        when r < many and best - r * kinds == name.r { n = n + 1 }
+    }
+    return n
+}
+
+// All weights added up, as a double: if two ways of learning give the same here, to the last digit, they found the same weights
+def total() -> double {
+    t = as_double(0)
+    count k below wide * (dots + 1) { t = t + as_double(to_first.k.is) }
+    count k below kinds * (wide + 1) { t = t + as_double(to_last.k.is) }
+    return t
+}

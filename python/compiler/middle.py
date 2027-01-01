@@ -48,6 +48,7 @@ STEPS = {
     "search": ("", "m"), "touching": ("r", "mrr"),                                          # the k-th that touches this row, or -1
     "begin": ("", "w"), "give": ("", "wrr"), "sort": ("", "w"), "turn": ("r", "wr"),        # in order ... nearest: who comes first
     "piece": ("", "w*"), "load": ("r", "m*"), "save": ("r", "m"),                                               # a file name, piece by piece. Then 1 if it was read
+    "ahead": ("", "m*"), "landed": ("r", "m"),          # load ... meanwhile: the name and where it begins are known here, and the memory has it at landed
     "inside": ("", "rrs"), "stop": ("", "s"), "stopwith": ("", "m"), "tell": ("", "ws*"), "broken": ("", "ws"), "outside": ("*", "s*"), "cannot": ("", "s"),
 }
 # Nobody notices if these did not happen, as long as nobody uses what comes out.
@@ -372,6 +373,18 @@ class Lower:
             self.step("cannot", ["load anything but bytes"])
             return
         self.file(node, "load", [] if node.after is None else self.value(node.after))
+
+    def do_ahead(self, node):
+        """What happens in between cannot change this memory, so a machine of one core may also read it at landed"""
+        for part in node.path:
+            self.step("piece", ["text" if part.type == "text" else "int", *self.value(part)])
+        self.step("ahead", [node.memory, *self.value(node.after)])
+
+    def do_landed(self, node):
+        good = self.label()
+        self.step("if", [self.one("landed", node.memory), good])
+        self.block(node.otherwise)
+        self.put_label(good)
 
     def file(self, node, what, after=()):
         for part in node.path:
@@ -1024,7 +1037,7 @@ def once(steps):
             known = {k: v for k, v in known.items() if not (k[0] == "get" and k[1] == s.args[0])}
         elif op in ("call", "core", "done", "each"):
             known = {k: v for k, v in known.items() if k[0] not in ("get", "count", "check", "sametext")}
-        elif op in ("append", "addtext", "setcount", "reset", "copy", "mail", "load"):
+        elif op in ("append", "addtext", "setcount", "reset", "copy", "mail", "load", "landed"):
             touched = {memory, *s.args[:2]}
             known = {k: v for k, v in known.items() if not (k[0] in ("get", "count", "check") and k[1].split(".")[0] in touched or k[0] == "sametext")}
         for name in s.to:

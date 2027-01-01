@@ -14,7 +14,7 @@
 #define OPS(X) X(halt) X(mov) X(add) X(sub) X(mul) X(div) X(rest) X(both) X(either) X(differ) X(shift) X(addf) X(subf) X(mulf) X(divf) X(negf) X(root) X(lt) X(le) X(eq) X(ne) \
     X(ltf) X(lef) X(eqf) X(nef) X(not) X(and) X(or) X(choose) X(luck) X(float) X(int) X(byte) X(wide) X(get) X(put) X(spill) X(count) X(setcount) X(check) \
     X(append) X(reset) X(copy) X(mail) X(samecount) X(sametext) X(words) X(part) X(go) X(if) X(unless) X(call) X(ret) X(each) X(done) \
-    X(core) X(search) X(touching) X(begin) X(give) X(sort) X(turn) X(inside) X(stop) X(stopwith) X(tell) X(broken) X(outside) X(cannot) X(piece) X(load) X(save) X(addtext) X(more)
+    X(core) X(search) X(touching) X(begin) X(give) X(sort) X(turn) X(inside) X(stop) X(stopwith) X(tell) X(broken) X(outside) X(cannot) X(piece) X(load) X(save) X(addtext) X(more) X(ahead) X(landed)
 enum {
 #define X(name) OP_##name,
     OPS(X)
@@ -1098,6 +1098,8 @@ int32_t vm_run(machine *m, int64_t most)
             m->at++;
             break;
         case OP_load:
+        case OP_ahead:                                          /* load ... meanwhile: vm.py keeps the name, and reads it at landed */
+        case OP_landed:
         case OP_save: m->status = ASKS; break;
         case OP_addtext: {
             memory *to = &m->memories[it->a];

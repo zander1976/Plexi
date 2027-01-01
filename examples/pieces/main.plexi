@@ -1,0 +1,134 @@
+// Learn the digits from a file that is bigger than the memory for it: 47 MB of pictures, and room for 1,000 of them (784 KB). While the cores learn
+// from these 1,000, the next 1,000 come in from the disk:
+//
+//     load pictures from "train" after next meanwhile { learn from pictures } otherwise { ... }
+//
+// In meanwhile `pictures` is still the part that came before. The compiler knows who reads and changes it, so it makes two halves: the program sees one,
+// the file comes into the other, and at the } they swap. It said no if anything in there could change pictures, or save a file.
+//
+//     sh examples/five/get.sh              brings 70,000 digits that people wrote (MNIST)
+//     ./plexi run examples/pieces
+//
+// The same as reading all of it at once, to the last bit: make `piece` 60000 (and pictures 47040000) and the weights and answers are the same. -DPLEXI_AHEAD=0 reads each part
+// only when it is needed, to see what the waiting costs. page.tick and page.tock say how long a part took, and how many took longer than they may.
+
+use data
+use page
+
+constant rounds   = 3
+constant piece    = 1000                    // pictures in memory at once. A number of whole blocks of net.block
+constant learning = 55000                   // the first ones of the file, to learn from. The 5,000 behind them are to check
+constant may_take = 60000                   // microseconds for a part of 1,000
+
+memory {
+    pictures   = room for 784000 byte       // piece * 784 dots
+    names      = room for 60000 byte
+    test_names = room for 10000 byte
+    known      = int
+    waited     = int                        // microseconds that the program waited for the disk, this round
+}
+
+def look(text file) {
+    data.look(file)
+    when data.rows < 1 { stop "there are no digits yet: sh examples/five/get.sh" }
+}
+
+def open() {
+    look("../five/mnist/train-labels-idx1")
+    load names from "../five/mnist/train-labels-idx1" after data.after otherwise { stop "there are no digits yet: sh examples/five/get.sh" }
+    look("../five/mnist/t10k-labels-idx1")
+    load test_names from "../five/mnist/t10k-labels-idx1" after data.after otherwise { stop "there are no digits yet: sh examples/five/get.sh" }
+    look("../five/mnist/train-images-idx3")
+}
+
+// The first part of what is learned from. Then every part learns while the next one comes in. The last one brings the first of the 5,000 to check
+def learn(int round) {
+    waited = 0
+    load pictures from "../five/mnist/train-images-idx3" after data.after otherwise { stop "the pictures cannot be read" }
+    count p below (learning + piece - 1) / piece {
+        first = p * piece
+        page.tick(may_take * (piece / 1000))
+        done = 0
+        load pictures from "../five/mnist/train-images-idx3" after data.after + less(first + piece, data.rows) * net.dots meanwhile {
+            count k below less(piece, learning - first) / net.block {
+                which = first / net.block + k
+                count b below net.block / net.batch {
+                    net.pick(round, which, b, first)
+                    net.fill(pictures, names)
+                    net.learn(round)
+                }
+            }
+            done = page.microseconds()
+        } otherwise { stop "the pictures cannot be read" }
+        waited = waited + page.microseconds() - done
+        page.tock()
+    }
+}
+
+// How many of `many` rows from `from` on it knows. Also in parts, and also with the next one on its way
+def ask(text file, int from, int many, many byte the_names) {
+    data.look(file)
+    n = 0
+    load pictures from file after data.after + from * net.dots otherwise { stop "the pictures cannot be read" }
+    count p below (many + piece - 1) / piece {
+        first = from + p * piece
+        load pictures from file after data.after + less(first + piece, data.rows) * net.dots meanwhile {
+            count b below (count(pictures) / net.dots + net.batch - 1) / net.batch {
+                at = first + b * net.batch
+                when at < from + many {
+                    net.pick_in_order(at, first)
+                    net.fill(pictures, the_names)
+                    net.answer()
+                    n = n + net.right(from + many - at)
+                }
+            }
+        } otherwise { stop "the pictures cannot be read" }
+    }
+    known = n
+}
+
+def less(int a, int b) -> int {
+    out_of = a
+    when b < a { out_of = b }
+    return out_of
+}
+
+def start() {
+    open()
+    net.begin()
+    all = 0
+    count round below rounds {
+        begin = page.milliseconds()
+        learn(round)
+        took = page.milliseconds() - begin
+        all = all + took
+        page.words("round ")
+        page.number(as_float(round + 1), 0, 7)
+        page.number(as_float(took) / 1000, 2, 14)
+        page.words(" s, waited")
+        page.number(as_float(waited) / 1000, 1, 32)
+        page.words(" ms, slowest part")
+        page.number(as_float(page.tick_worst) / 1000, 1, 55)
+        page.words(" ms, too slow")
+        page.number(as_float(page.ticks_late), 0, 72)
+        ask("../five/mnist/train-images-idx3", learning, 5000, names)
+        page.words(", right of 5,000:")
+        page.number(as_float(known), 0, 95)
+        page.next()
+        page.show()
+    }
+    ask("../five/mnist/t10k-images-idx3", 0, 10000, test_names)
+    page.words("right of 10,000 at the end:")
+    page.number(as_float(known), 0, 50)
+    page.next()
+    page.words("learned in")
+    page.number(as_float(all) / 1000, 2, 50)
+    page.words(" s, with room for ")
+    page.number(as_float(piece), 0, 0)
+    page.words(" of 60,000 pictures")
+    page.next()
+    page.words("all weights added up:")
+    page.precise(net.total(), 9, 50)
+    page.next()
+    page.show()
+}

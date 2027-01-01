@@ -345,10 +345,17 @@ static int32_t load(uint8_t *memory, int32_t *count, int32_t room, int is_room)
 }
 
 /* load numbers from "model" after 8: the bytes behind the first 8, as they are. As many as there are, or as fit. */
+static int32_t load_after_from_(const char *name, int64_t after, int32_t each, uint8_t *memory, int32_t *count, int32_t room, int is_room);
+
 static int32_t load_after(int64_t after, int32_t each, uint8_t *memory, int32_t *count, int32_t room, int is_room)
 {
     name_size_ = 0;
-    FILE *file = fopen(name_, "rb");
+    return load_after_from_(name_, after, each, memory, count, room, is_room);
+}
+
+static int32_t load_after_from_(const char *name, int64_t after, int32_t each, uint8_t *memory, int32_t *count, int32_t room, int is_room)
+{
+    FILE *file = fopen(name, "rb");
     off_t size = file && fseeko(file, 0, SEEK_END) == 0 ? ftello(file) : -1, many = 0;
     int32_t good = after >= 0 && size >= after && fseeko(file, after, SEEK_SET) == 0;
     if (good) {
@@ -363,6 +370,61 @@ static int32_t load_after(int64_t after, int32_t each, uint8_t *memory, int32_t 
         *count = (int32_t)many;
     }
     return good;
+}
+
+/* load pictures from "train" after next meanwhile { } otherwise { }: the file comes into the other half on a thread of its own, and landed waits for it.
+ * Nobody touches that half in between, the compiler made sure. -DPLEXI_AHEAD=0 reads it at landed, to compare */
+#ifndef PLEXI_AHEAD
+#define PLEXI_AHEAD 1
+#endif
+#if PLEXI_AHEAD
+#include <pthread.h>
+#endif
+typedef struct {
+    char name[sizeof name_];
+    int64_t after;
+    uint8_t *into;
+    int32_t each, room, found, good, busy;
+#if PLEXI_AHEAD
+    pthread_t thread;
+#endif
+} ahead_;
+
+static void *ahead_read_(void *job)
+{
+    ahead_ *it = job;
+    it->good = load_after_from_(it->name, it->after, it->each, it->into, &it->found, it->room, 1);
+    return NULL;
+}
+
+static void ahead(ahead_ *it, int64_t after, int32_t each, uint8_t *into, int32_t room)
+{
+    memcpy(it->name, name_, sizeof name_);
+    name_size_ = 0;
+    it->after = after;
+    it->each = each;
+    it->into = into;
+    it->room = room;
+    it->found = 0;
+    it->busy = 0;
+#if PLEXI_AHEAD
+    it->busy = pthread_create(&it->thread, NULL, ahead_read_, it) == 0;
+#endif
+}
+
+static int32_t landed(ahead_ *it, int32_t *count)
+{
+#if PLEXI_AHEAD
+    if (it->busy) {
+        pthread_join(it->thread, NULL);
+    } else
+#endif
+    ahead_read_(it);
+    it->busy = 0;
+    if (it->good) {
+        *count = it->found;
+    }
+    return it->good;
 }
 
 /* First a new file, that takes the name of the old one when it is complete. */

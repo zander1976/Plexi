@@ -414,7 +414,7 @@ class Follower:
                     variables.add(node.item)
                 elif isinstance(node, meaning.SetPlace):
                     groups.add(node.target.memory)
-                elif isinstance(node, (meaning.Add, meaning.AddText, meaning.Remove, meaning.Clear, meaning.DropLast, meaning.Spill, meaning.Reset, meaning.Load, meaning.Each)):
+                elif isinstance(node, (meaning.Add, meaning.AddText, meaning.Remove, meaning.Clear, meaning.DropLast, meaning.Spill, meaning.Reset, meaning.Load, meaning.Landed, meaning.Each)):
                     groups.add(node.memory)
                 elif isinstance(node, meaning.Call) and node.name not in seen:
                     seen.add(node.name)
@@ -499,7 +499,7 @@ class Follower:
         works, other = self.new("bool", "the disk works"), dict(names)
         self.statements(node.otherwise, other, z3.And(here, z3.Not(works)), function)
         one = dict(names)
-        if isinstance(node, meaning.Load):
+        if isinstance(node, (meaning.Load, meaning.Landed)):
             for name in [node.memory] if node.memory in self.module.groups else self.module.groups:
                 if GROUP + name in one:
                     one[GROUP + name] = self.anything(name, self.module.shown[name])
@@ -539,8 +539,10 @@ class Follower:
                 names[GROUP + node.memory] = {**names[GROUP + node.memory], "count": names[GROUP + node.memory]["count"] - 1}
             elif isinstance(node, meaning.Reset):
                 names[GROUP + node.memory] = self.at_first(node.memory)
-            elif isinstance(node, (meaning.Load, meaning.Save)):
+            elif isinstance(node, (meaning.Load, meaning.Save, meaning.Landed)):
                 self.file(node, names, here, function)
+            elif isinstance(node, meaning.Ahead):
+                pass                                            # the file comes in at Landed
             elif type(node) in self.WAYS:
                 self.WAYS[type(node)](self, node, names, here, function)
             else:

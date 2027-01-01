@@ -4,6 +4,12 @@
 //     page.number(average, 1, 40)          one digit behind the dot, and it ends at column 40
 //     page.next()
 //     page.show()
+//
+// A tick that has to end in time, like a frame of 60 a second, or a step of learning while the next part of a file comes in:
+//
+//     page.tick(16667)                     it may take this many microseconds
+//     page.look()                          page.tick_left: how many it has now. Below 0 it is too late already
+//     page.tock()                          it ends: page.tick_took, page.tick_left, page.ticks, page.ticks_late and page.tick_worst
 
 outside page {
     def print(many byte all)
@@ -17,7 +23,30 @@ memory {
     begins  = int                           // where this line begins
     asked   = room for 100000 byte          // after ask(): what somebody typed, up to the end of the line
     is_over = bool                          // and there will be no more
+    tick_from  = int                        // when this tick began, in microseconds
+    tick_most  = int                        // how long it may take
+    tick_left  = int                        // after look() and tock(): how long it still had. Below 0: it ended too late
+    tick_took  = int                        // after tock(): how long it took
+    tick_worst = int                        // the longest tick so far
+    ticks      = int                        // how many ended
+    ticks_late = int                        // and how many of those too late
 }
+
+// The clock goes round after 35 minutes, but a difference of two that are close is always right, because ints go round too
+def tick(int most) {
+    tick_most = most
+    tick_from = microseconds()
+    tick_left = most
+}
+def look() { tick_left = tick_most - (microseconds() - tick_from) }
+def tock() {
+    tick_took = microseconds() - tick_from
+    tick_left = tick_most - tick_took
+    ticks = ticks + 1
+    when tick_left < 0 { ticks_late = ticks_late + 1 }
+    when tick_took > tick_worst { tick_worst = tick_took }
+}
+def in_time() -> bool { return tick_left >= 0 }
 
 def words(text it) { add it to letters }
 

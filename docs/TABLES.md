@@ -1,0 +1,82 @@
+# Tables that know their sides, and matrices in one line
+
+A plan. No code is changed yet. It is for NEXT 2 and 7, and PLAN 50c, 80, 88 and 92.
+**[V]** was read in the code at 5bdfd0a. **[A]** is assumed, and nothing was run.
+
+## Today: where the sides are lost
+
+- `a = 12 by 12 double` has its sides in memory (packages/state/state.plexi:101). [V]
+- `dot(many double p, int pw, ...)` gets memory by name. For each memory the checker makes a copy of the function (checker.py:2075, `with_memory`). There is no pointer. [V]
+- In that copy `p` becomes `a`. many.py:116 then marks the first place as `is_long`: one long row. checker.py:2270 skips the sides when it sees that mark. **This is where they are lost.** [V]
+- selfhost/compile.plexi:2094 does the same: "in a function that takes many float it is the long row". [V]
+
+So the sides are not gone. The copy names the real memory, and the sides are known before anything runs. We need no hidden ints. That differs from NEXT 2, which says the sides are passed along.
+
+## The choice: words in, words out, in givens
+
+givens.py already copies a function for each `def`, `file` or `layout` it is given, and writes the name in (givens.py:21, 90, 239). selfhost/givens.plexi:86 has the same three kinds. [V] `table` becomes the fourth:
+
+```plexi
+def dot(table double p, table double s, int row, int col, int inner) -> double {
+    return sum(p.row.j * s.j.col for j below inner)
+}
+x = dot(a, t1, i, k, n)        // the copy says a.row.j * t1.j.col
+```
+
+Why there and not in the checker:
+
+- givens runs before sums, blames and slopes (picks.py:61, 67, 68, 69). [V] So they see an ordinary table. `sum(... for j)` alone finds its end (sums.py:219).
+- Sizes are whole numbers by then: `sizes_from_constants` runs before `pick` (__init__.py:80, 83). [V]
+- The checker then checks types, places and who may read, as for any memory. [A]
+
+`many` stays as it is: one long row. Nothing old changes.
+
+What the pass must add: read `table TYPE name` (three words; KINDS expects two, givens.py:62), look up memory and its sides, and say clearly what is wrong: not memory, one side only, or another type.
+
+## What it does to the rest
+
+| Part | Effect |
+|---|---|
+| Slopes, forward | slopes.py:72 knows `many` and plain inputs. It never sees `table`, because the copy has none. Reading memory in a slope works as it does now. [A] |
+| Slopes, back | blames.py:906 refuses a `many` input. A copy with the table written in has only its int, float and bool inputs left, so that refusal goes away. [V for the refusal, A for the rest] Doubles are still refused there. |
+| GPU | No new kind of input reaches emit_gpu.py or to_spirv.plexi. Each copy reads named memory. The limit "looks at too many different memories" (emit_gpu.py:340) stays. [V] |
+| `part(...)` | It works on bytes only (checker.py:1774), and many.py:87 refuses it on one field. [V] First step: refuse `part` on a `table`. Use `many byte` for that. |
+
+## `[`, `]` and `;`
+
+- They are free in both lexers. They are not in SYMBOLS (lexer.py:17) or `is_symbol` (examples/lexer.plexi:81). [V]
+- habits.py:41 catches them for people from other languages: `a[i]` gets "Plexi says a.i", `[]` gets "Plexi has no [ ]", `;` gets "a line ends by itself". selfhost/compile.plexi:662 says the same for `[`. [V]
+- These messages are good, so keep them. `[` is a matrix only right behind `=`, and `;` only inside it. Everywhere else the old message stays.
+- The lexers must let a line break pass inside `[ ]`, as inside `( )` (lexer.py:93).
+
+`A = [0, 1; -k / m, -c / m]` is also words in, words out. It becomes one line per number. First all values go into variables, then into `A`. Without that, `A = [A.1.0, 0; A.0.0, 0]` would read what it just wrote. The sides must equal those of `A`.
+
+## The order of steps
+
+Each step is done in both compilers, and ends with the same words from both. Names of new tests are proposals.
+
+1. **`table` inputs that are only read.** Also through another function that takes a `table`. Test: `p.i.j` in a 3 by 4 and a 4 by 2 gives the same bits as the hand-written `many` version, and each wrong gift gives the same message in both.
+2. **Move packages/state** `dot`, `turned_dot` and `dot_turned` (state.plexi:198-208). `pw` and `sw` go; `inner` stays. Test: the state tests give the same bits as before.
+3. **`lines(p)` and `columns(p)`**, written in as numbers. Test: both sides of a 3 by 4, in a count and in a `sum`.
+4. **Slopes and GPU.** Test: the blame through a helper with a `table` equals the one written by hand; CPU and GPU give the same bits.
+5. **`into` for a `table`**, so a helper can fill one. Test: without `into` a change is refused, as many.py:106 does now.
+6. **Matrix in one line**, for memory of the same file. Test: 2 by 2 with maths, a line break inside, a swap that reads `A`, wrong sides, and `a[i]` still giving the old message.
+7. **The same for a package**, after question 2. Then examples/control.
+8. Named sides (PLAN 92) come later, on top of 1.
+
+Step 1 is useful alone: new helpers need no widths and no `row * pw + j`.
+
+## Risks
+
+- **Room is not size.** state keeps `12 by 12` but uses `n by n`. `columns(p)` says 12, not `n`. The NEXT 2 example (`below columns(p)`) would add old numbers past `n`, or do more work. So state keeps `inner`.
+- **Names that meet.** A copy writes `a` where `p` was. If the function has its own variable `a`, the meaning changes. many.py:71 renames variables for this; givens does not. Step 1 must rename or refuse. This is the easiest thing to get wrong.
+- **More copies.** One for each set of tables, as `many` does now. 25 lines in state name `dot(`, so the C may grow a little. [A]
+- **Names of copies.** givens makes `dot_with_a_t1`. Two different sets must never give one name.
+- **`table` is a word already**: `table ... { }` in a file (parser.py:135). It only means an input inside the `( )` of a `def`, in front of a type and a name.
+- **Numbers next to a double.** `0` and `-k / m` must fit a double table by the rules of today. A float `k` into a double stays an error. [A]
+
+## Questions for the owner
+
+1. **Is the word `table`?** Or should `many double p` keep its sides by itself? Recommended: `table`. Old code reads `p.(row * pw + j)` from a `many`, and would break.
+2. **How does main set a matrix of a package?** `state.a = [...]` breaks "only the file changes its memory", and skips checks like "A is n by n" (state.plexi:257). Recommended: memory marked `given`, as NEXT 7 says, with the package's check run after it is set.
+3. **`[0, 1; 2, 3]` or the `rows` block of NEXT 7?** NEXT 7 says no `[ ]` and no `;`; PLAN 88 is later and uses them. Recommended: `[ ]` only. One way to say it, and it is what people write on paper and in MATLAB.

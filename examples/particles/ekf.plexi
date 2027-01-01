@@ -1,0 +1,64 @@
+// The extended Kalman filter: one bell around one place. The walk and the beams are bent into straight lines where it thinks it is,
+// and the slopes of the beams are the compiler's: d plan.far(x, y, heading, k) / d x, by y and by heading. Nobody writes a Jacobian.
+//
+// P is the same turned around, so it is kept as its six numbers, with names: xx is how unsure x is squared, xy how x and y are unsure together.
+
+use maths
+
+layout belief {
+    float x
+    float y
+    float heading
+    float xx
+    float xy
+    float xh
+    float yy
+    float yh
+    float hh
+}
+
+memory {
+    beliefs = room for 2 belief             // 0 starts near the truth, 1 starts lost
+}
+
+def begin(float x, float y, float heading, float spread, float turned) {
+    add belief(x, y, heading, spread * spread, 0, 0, spread * spread, 0, turned * turned) to beliefs
+}
+
+// The walk: stride along the heading, then turn. F is 1 on the slope, and the heading moves x and y
+def walk(int f, float stride, float turn, float q_stride, float q_turn) {
+    b = beliefs.f
+    u = 0 - stride * maths.sin(b.heading)
+    v = stride * maths.cos(b.heading)
+    beliefs.f.x = b.x + v
+    beliefs.f.y = b.y - u
+    beliefs.f.heading = b.heading + turn
+    beliefs.f.xx = b.xx + 2 * u * b.xh + u * u * b.hh + q_stride * q_stride
+    beliefs.f.xy = b.xy + u * b.yh + v * b.xh + u * v * b.hh
+    beliefs.f.xh = b.xh + u * b.hh
+    beliefs.f.yy = b.yy + 2 * v * b.yh + v * v * b.hh + q_stride * q_stride
+    beliefs.f.yh = b.yh + v * b.hh
+    beliefs.f.hh = b.hh + q_turn * q_turn
+}
+
+// One beam at a time: R is the same for each and they do not go together, so eight small steps are one big one, and S is one number
+def saw(int f, int k, float z, float noise) {
+    b = beliefs.f
+    a = d plan.far(b.x, b.y, b.heading, k) / d x
+    c = d plan.far(b.x, b.y, b.heading, k) / d y
+    e = d plan.far(b.x, b.y, b.heading, k) / d heading
+    miss = z - plan.far(b.x, b.y, b.heading, k)
+    gx = b.xx * a + b.xy * c + b.xh * e             // P H'
+    gy = b.xy * a + b.yy * c + b.yh * e
+    gh = b.xh * a + b.yh * c + b.hh * e
+    s = a * gx + c * gy + e * gh + noise * noise
+    beliefs.f.x = b.x + gx / s * miss
+    beliefs.f.y = b.y + gy / s * miss
+    beliefs.f.heading = b.heading + gh / s * miss
+    beliefs.f.xx = b.xx - gx * gx / s
+    beliefs.f.xy = b.xy - gx * gy / s
+    beliefs.f.xh = b.xh - gx * gh / s
+    beliefs.f.yy = b.yy - gy * gy / s
+    beliefs.f.yh = b.yh - gy * gh / s
+    beliefs.f.hh = b.hh - gh * gh / s
+}

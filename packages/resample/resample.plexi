@@ -1,0 +1,282 @@
+// Resample: how sure is a number, by drawing the data again. Efron's bootstrap, the jackknife, and a permutation test.
+//
+// Your statistic is a function of one line: a line is a sample, and resample.row(line, k) says which row of your data is number k in it.
+// For the usual ones there are helpers, so it is one line:
+//
+//     def middle(int line) -> float = resample.middle_of(waits, line)                    the median of a sample of waits
+//     def r(int line) -> float = resample.goes_with_of(lsat, gpa, line)                  a correlation: both columns go with the same rows
+//
+//     resample.bootstrap(middle, count(waits), 4000, seed)    4000 samples, each as many as there are, some rows twice. All at once, a row of an each each,
+//                                                             with its own luck from (seed, number of the sample). resample.seen is the statistic of the data,
+//                                                             resample.again has the 4000 others
+//     resample.spread()                                       how far they go round it (others say: the bootstrap standard error). resample.bias() too
+//     resample.between(0.95)                                  the middle 95 of 100 of them (others say: the percentile interval). A chance_range
+//     resample.bca(0.95)                                      the same, moved for bias and for a spread that changes with the number (Efron's BCa)
+//
+//     resample.jackknife(middle, count(waits))                each row left out once: resample.left_out. Then jack_spread() and jack_bias() (Quenouille, Tukey)
+//
+//     resample.shuffle_test(treated, control, 10000, seed)    could the difference of the means be luck? Deal the rows again at random over the two groups,
+//                                                             10000 times: resample.differences, and resample.by_chance is how often one was as big (two sided)
+//
+// Other statistics: count k below resample.size(line) { x = waits.(resample.row(line, k)) ... }
+
+use chance
+use stats
+use numbers
+
+memory {
+    picks       = room for 4000000 int          // the rows of every line, line after line: the data itself, the n with one left out, then the samples
+    values      = room for 110001 float         // the statistic of every line
+    again       = room for 100000 float         // bootstrap(): the statistic of each sample
+    left_out    = room for 10000 float          // jackknife() and bootstrap(): the statistic without row i
+    differences = room for 100000 float         // shuffle_test(): the difference of the means after each deal
+    seen        = float                         // the statistic of the data as it is
+    difference_seen = float                     // shuffle_test(): the difference of the means as it is
+    by_chance   = float                         // shuffle_test(): how often luck alone gave one as big, with the one seen counted too
+    rows_in     = int                           // how many rows the data has
+}
+
+
+// Lines: 0 is the data as it is, 1 to n leave row 0 to n - 1 out, then the samples
+
+def size(int line) -> int {
+    out = rows_in
+    when line >= 1 and line <= rows_in { out = rows_in - 1 }
+    return out
+}
+
+def start_of(int line) -> int {
+    n = rows_in
+    out = 0
+    choose {
+        when line == 0 { out = 0 }
+        when line <= n { out = n + (line - 1) * (n - 1) }
+        otherwise { out = n + n * (n - 1) + (line - n - 1) * n }
+    }
+    return out
+}
+
+// Which row of your data is number k of this line
+def row(int line, int k) -> int { return picks.(start_of(line) + k) }
+
+// What goes in place i of picks, for n rows
+def picked(int i, int n, int seed) -> int {
+    out = i
+    jack = n * (n - 1)
+    choose {
+        when i < n { out = i }
+        when i < n + jack {
+            j = i - n
+            gone = j / (n - 1)
+            out = rest(j, n - 1)
+            when out >= gone { out = out + 1 }
+        }
+        otherwise {
+            j = i - n - jack
+            out = chance.pick(chance.stream(seed, j / n), rest(j, n), n)       // the same draws as chance.bootstrap
+        }
+    }
+    return out
+}
+
+def fill(def stat, int n, int rounds, int seed) {
+    expects n > 1 and n <= 10000 and rounds >= 0 and rounds <= 100000
+    expects n + n * (n - 1) + rounds * n <= 4000000
+    rows_in = n
+    clear picks
+    count i below n + n * (n - 1) + rounds * n { add 0 to picks }
+    each picks as p at i { p = picked(i, n, seed) }
+    clear values
+    count line below 1 + n + rounds { add 0 to values }
+    each values as v at line { v = stat(line) }
+    seen = values.0
+    clear left_out
+    count i below n { add values.(1 + i) to left_out }
+    clear again
+    count r below rounds { add values.(1 + n + r) to again }
+}
+
+
+// The bootstrap
+
+def bootstrap(def stat, int n, int rounds, int seed) {
+    expects rounds > 1
+    fill(stat, n, rounds, seed)
+}
+
+def spread() -> float {
+    expects count(again) > 1
+    return stats.spread(again)
+}
+
+def bias() -> float {
+    expects count(again) > 0
+    return stats.mean(again) - seen
+}
+
+// Without the (1 - sure) / 2 lowest and highest
+def between(float sure) -> chance_range {
+    expects count(again) > 1 and sure > 0 and sure < 1
+    return chance_range(stats.at_part(again, (1 - sure) / 2), stats.at_part(again, 1 - (1 - sure) / 2))
+}
+
+// How far the middle of the samples is from the statistic, as a z: from the share below it, the ones that are the same counting half (as scipy does)
+def z_of_bias() -> float {
+    below = 0.0
+    in order again as a {
+        when a < seen { below = below + 1 }
+        when a == seen { below = below + 0.5 }
+    }
+    rounds = as_float(count(again))
+    share = numbers.most(numbers.least(below / rounds, 1 - 0.5 / rounds), 0.5 / rounds)
+    return chance.bell_at(share)
+}
+
+// How fast the spread changes with the number, from the jackknife (Efron's acceleration)
+def acceleration() -> float {
+    expects count(left_out) > 1
+    middle = stats.mean(left_out)
+    cubes = 0.0
+    squares = 0.0
+    in order left_out as t {
+        away = middle - t
+        squares = squares + away * away
+        cubes = cubes + away * away * away
+    }
+    out = 0.0
+    when squares > 0 { out = cubes / (6 * squares * root(squares)) }
+    return out
+}
+
+// Which share of the samples to take instead of p
+def bca_share(float p, float z0, float a) -> float {
+    z = z0 + chance.bell_at(p)
+    return stats.bell_below(z0 + z / (1 - a * z), 0, 1)
+}
+
+// Bias corrected and accelerated (Efron 1987): the same samples, other places among them
+def bca(float sure) -> chance_range {
+    expects count(again) > 1 and count(left_out) > 1 and sure > 0 and sure < 1
+    z0 = z_of_bias()
+    a = acceleration()
+    return chance_range(stats.at_part(again, bca_share((1 - sure) / 2, z0, a)), stats.at_part(again, bca_share(1 - (1 - sure) / 2, z0, a)))
+}
+
+
+// The jackknife: each row left out once
+
+def jackknife(def stat, int n) { fill(stat, n, 0, 0) }
+
+def jack_spread() -> float {
+    expects count(left_out) > 1
+    n = as_float(count(left_out))
+    middle = stats.mean(left_out)
+    squares = 0.0
+    in order left_out as t { squares = squares + (t - middle) * (t - middle) }
+    return root((n - 1) / n * squares)
+}
+
+def jack_bias() -> float {
+    expects count(left_out) > 1
+    return as_float(count(left_out) - 1) * (stats.mean(left_out) - seen)
+}
+
+
+// Helpers for a statistic of a line
+
+def mean_of(many float x, int line) -> float {
+    expects size(line) > 0
+    m = size(line)
+    total = 0.0
+    count k below m { total = total + x.(row(line, k)) }
+    return total / as_float(m)
+}
+
+// The one with this many below it in the line, 0 the smallest. Without sorting: it counts, for each, how many are smaller
+def in_place_of(many float x, int line, int wanted) -> float {
+    expects wanted >= 0 and wanted < size(line)
+    m = size(line)
+    out = 0.0
+    count k below m {
+        v = x.(row(line, k))
+        below = 0
+        same = 0
+        count j below m {
+            u = x.(row(line, j))
+            when u < v { below = below + 1 }
+            when u == v { same = same + 1 }
+        }
+        when below <= wanted and wanted < below + same { out = v }
+    }
+    return out
+}
+
+// Others say: the median
+def middle_of(many float x, int line) -> float {
+    m = size(line)
+    out = in_place_of(x, line, (m - 1) / 2)
+    when rest(m, 2) == 0 { out = (out + in_place_of(x, line, m / 2)) / 2 }
+    return out
+}
+
+// Others say: the correlation of a and b over the rows of the line
+def goes_with_of(many float a, many float b, int line) -> float {
+    expects size(line) > 1
+    m = size(line)
+    middle_a = mean_of(a, line)
+    middle_b = mean_of(b, line)
+    both = 0.0
+    only_a = 0.0
+    only_b = 0.0
+    count k below m {
+        i = row(line, k)
+        away_a = a.i - middle_a
+        away_b = b.i - middle_b
+        both = both + away_a * away_b
+        only_a = only_a + away_a * away_a
+        only_b = only_b + away_b * away_b
+    }
+    out = 0.0
+    when only_a > 0 and only_b > 0 { out = both / root(only_a) / root(only_b) }
+    return out
+}
+
+
+// A permutation test: if the groups do not matter, any deal of the rows over them is as likely as the one seen
+
+// Deal number r: walk along all rows and take each in the first group as often as places are left there (Knuth's selection), so every deal is as likely
+def dealt_difference(many float a, many float b, int seed, int r) -> float {
+    who = chance.stream(seed, r)
+    na = count(a)
+    n = na + count(b)
+    wanted = na
+    first = 0.0
+    second = 0.0
+    count k below n {
+        x = 0.0
+        choose {
+            when k < na { x = a.k }
+            otherwise { x = b.(k - na) }
+        }
+        choose {
+            when luck(who, k) * as_float(n - k) < as_float(wanted) {
+                first = first + x
+                wanted = wanted - 1
+            }
+            otherwise { second = second + x }
+        }
+    }
+    return first / as_float(na) - second / as_float(n - na)
+}
+
+def shuffle_test(many float a, many float b, int rounds, int seed) {
+    expects count(a) > 0 and count(b) > 0 and rounds > 0 and rounds <= 100000
+    difference_seen = stats.mean(a) - stats.mean(b)
+    clear differences
+    count r below rounds { add 0 to differences }
+    each differences as d at r { d = dealt_difference(a, b, seed, r) }
+    big = numbers.without_sign(difference_seen) * 0.99999           // the same difference, added in another order, may be a last bit smaller
+    as_big = 1
+    in order differences as d { when numbers.without_sign(d) >= big { as_big = as_big + 1 } }
+    by_chance = as_float(as_big) / as_float(rounds + 1)
+}

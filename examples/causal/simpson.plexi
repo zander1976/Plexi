@@ -1,0 +1,94 @@
+// 3. Simpson's paradox: kidney stones, 700 patients (Charig and others, 1986). A is open surgery, B goes in through a small cut (PCNL).
+//
+//                 small stones     large stones     all
+//        A        81 of 87         192 of 263       273 of 350
+//        B        234 of 270       55 of 80         289 of 350
+//
+//    A is better for small stones and for large ones, and B is better for all. Doctors gave A to the hard cases: the large stones,
+//    which go well less often whatever is done. The size is a back door (size -> treatment, size -> well), so the answer is to count
+//    within each size and weigh the sizes as all patients have them. Nothing is hidden here, so the back door can be shut.
+//
+//    Then a world with exactly these chances: a size, a treatment that the size picks as the doctors did, and well as the table says.
+//    Its true effect comes from the equations, and 700,000 made-up patients say the same as the 700 real ones.
+
+use chance
+use page
+
+// small A, small B, large A, large B
+table well_of of int { 81, 234, 192, 55 }
+table treated of int { 87, 270, 263, 80 }
+
+constant made_up = 700000
+
+layout stone_patient {
+    bool large
+    bool a                              // open surgery, not B
+    bool well
+    bool well_a                         // the same patient, if given A: do(a = yes)
+    bool well_b
+}
+
+memory {
+    stones = made_up stone_patient
+}
+
+def rate(int k) -> float { return doors.share(well_of.k, treated.k) }
+
+// How often the stone is large, of all 700
+def large_share() -> float { return doors.share(treated.2 + treated.3, treated.0 + treated.1 + treated.2 + treated.3) }
+
+// The same table as doors.plexi: a file can only print through page from its own functions
+def said(text what, float estimate, float truth) {
+    page.words(what)
+    page.number(estimate, 3, 76)
+    page.number(estimate - truth, 3, 88)
+    page.next()
+}
+
+def heading(text what) {
+    page.next()
+    page.words(what)
+    page.next()
+    page.ends_at("effect", 76)
+    page.ends_at("off by", 88)
+    page.next()
+}
+
+def show() {
+    heading("3. Kidney stones. How much more often does A go well than B?")
+    big_share = large_share()
+    truth = (1 - big_share) * (rate(0) - rate(1)) + big_share * (rate(2) - rate(3))
+    small_a = doors.share(treated.0, treated.0 + treated.1)          // how often the doctors gave A to a small stone
+    large_a = doors.share(treated.2, treated.2 + treated.3)
+    each stones as p at i {
+        who = chance.stream(1986 + 2, i)
+        large = luck(who, 0) < large_share()
+        given_a = small_a
+        on_a = rate(0)
+        on_b = rate(1)
+        when large {
+            given_a = large_a
+            on_a = rate(2)
+            on_b = rate(3)
+        }
+        a = luck(who, 1) < given_a
+        well_a = luck(who, 2) < on_a
+        well_b = luck(who, 2) < on_b
+        well = (a and well_a) or (not a and well_b)
+    }
+    all_a = doors.share(well_of.0 + well_of.2, treated.0 + treated.2)
+    all_b = doors.share(well_of.1 + well_of.3, treated.1 + treated.3)
+    said("   the truth, from the equations of a world with these chances", truth, truth)
+    said("   the truth, by doing: 700,000 made up, each with A and with B", doors.share(count(stones where well_a), made_up) - doors.share(count(stones where well_b), made_up), truth)
+    said("   the 700: A for small stones, less B", rate(0) - rate(1), truth)
+    said("            A for large stones, less B", rate(2) - rate(3), truth)
+    said("            A for all, less B: B looks better", all_a - all_b, truth)
+    said("            by size, weighed as all have them (adjusted)", truth, truth)
+    made_a = doors.share(count(stones where a and well), count(stones where a))
+    made_b = doors.share(count(stones where not a and well), count(stones where not a))
+    said("   the 700,000: A for all, less B", made_a - made_b, truth)
+    large_made = doors.share(count(stones where large), made_up)
+    small = doors.share(count(stones where not large and a and well), count(stones where not large and a)) - doors.share(count(stones where not large and not a and well), count(stones where not large and not a))
+    big = doors.share(count(stones where large and a and well), count(stones where large and a)) - doors.share(count(stones where large and not a and well), count(stones where large and not a))
+    said("                by size, weighed (adjusted)", (1 - large_made) * small + large_made * big, truth)
+}

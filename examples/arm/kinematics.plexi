@@ -1,0 +1,123 @@
+// Where the hand of an arm is, from its joints, written as Denavit and Hartenberg did (1955): one row for each joint, four numbers.
+//
+//     a        how long the link is, along the new x
+//     alpha    how much the next joint's axis is turned against this one, around that x
+//     d        how far the next joint is along this joint's axis
+//     offset   what the joint angle is when the motor says 0
+//
+// From one joint to the next: turn by the angle around z, go d along z, go a along the new x, turn by alpha around that x. As a table:
+//
+//     [ cos t   -sin t cos alpha    sin t sin alpha    a cos t ]
+//     [ sin t    cos t cos alpha   -cos t sin alpha    a sin t ]
+//     [   0        sin alpha           cos alpha          d    ]
+//
+// frame() multiplies those from the base out and says one number of where you are after `upto` joints: 0, 1, 2 the place, 3 to 11 the way it
+// stands (R, line by line). Nothing here is kept: all of it is worked out from q, so the compiler can take its slopes by q.j. Angles in rad.
+
+use maths
+
+layout joint {
+    double a
+    double alpha
+    double d
+    double offset
+}
+
+def frame(many joint arm, many double q, int upto, int which) -> double {
+    r00 = as_double(1)
+    r01 = as_double(0)
+    r02 = as_double(0)
+    r10 = as_double(0)
+    r11 = as_double(1)
+    r12 = as_double(0)
+    r20 = as_double(0)
+    r21 = as_double(0)
+    r22 = as_double(1)
+    px = as_double(0)
+    py = as_double(0)
+    pz = as_double(0)
+    count k below upto {
+        t = q.k + arm.k.offset
+        ct = maths.cos(t)
+        st = maths.sin(t)
+        ca = maths.cos(arm.k.alpha)
+        sa = maths.sin(arm.k.alpha)
+        a = arm.k.a
+        d = arm.k.d
+        // the place first, with the R from before: p + R (a cos t, a sin t, d)
+        px = px + r00 * a * ct + r01 * a * st + r02 * d
+        py = py + r10 * a * ct + r11 * a * st + r12 * d
+        pz = pz + r20 * a * ct + r21 * a * st + r22 * d
+        // then R times the turn of this joint, line by line
+        n00 = r00 * ct + r01 * st
+        n01 = 0.0 - r00 * st * ca + r01 * ct * ca + r02 * sa
+        n02 = r00 * st * sa - r01 * ct * sa + r02 * ca
+        n10 = r10 * ct + r11 * st
+        n11 = 0.0 - r10 * st * ca + r11 * ct * ca + r12 * sa
+        n12 = r10 * st * sa - r11 * ct * sa + r12 * ca
+        n20 = r20 * ct + r21 * st
+        n21 = 0.0 - r20 * st * ca + r21 * ct * ca + r22 * sa
+        n22 = r20 * st * sa - r21 * ct * sa + r22 * ca
+        r00 = n00
+        r01 = n01
+        r02 = n02
+        r10 = n10
+        r11 = n11
+        r12 = n12
+        r20 = n20
+        r21 = n21
+        r22 = n22
+    }
+    out = px
+    when which == 1 { out = py }
+    when which == 2 { out = pz }
+    when which == 3 { out = r00 }
+    when which == 4 { out = r01 }
+    when which == 5 { out = r02 }
+    when which == 6 { out = r10 }
+    when which == 7 { out = r11 }
+    when which == 8 { out = r12 }
+    when which == 9 { out = r20 }
+    when which == 10 { out = r21 }
+    when which == 11 { out = r22 }
+    return out
+}
+
+// The hand: after all n joints
+def hand(many joint arm, many double q, int n, int which) -> double = frame(arm, q, n, which)
+
+// How fast the hand turns, when q.j moves: R(q) times R(now) turned around, where `now` holds R at the q it is asked at (9 numbers, line by line).
+// Its slope by q.j at that q is [w]x, a table that is turning: w.x is its (2, 1), w.y its (0, 2), w.z its (1, 0).
+def turning(many joint arm, many double q, int n, many double now, int axis) -> double {
+    i = 2
+    j = 1
+    when axis == 1 {
+        i = 0
+        j = 2
+    }
+    when axis == 2 {
+        i = 1
+        j = 0
+    }
+    out = as_double(0)
+    count k below 3 { out = out + frame(arm, q, n, 3 + i * 3 + k) * now.(j * 3 + k) }
+    return out
+}
+
+// The Jacobian as a book writes it, for joints that turn: column j is z_j x (hand - p_j) for the place, and z_j for the turn. z_j is the axis of
+// joint j, the third column of R after j joints. Line r (0 to 5) and column j
+def geometric(many joint arm, many double q, int n, int r, int j) -> double {
+    zx = frame(arm, q, j, 5)
+    zy = frame(arm, q, j, 8)
+    zz = frame(arm, q, j, 11)
+    ex = frame(arm, q, n, 0) - frame(arm, q, j, 0)
+    ey = frame(arm, q, n, 1) - frame(arm, q, j, 1)
+    ez = frame(arm, q, n, 2) - frame(arm, q, j, 2)
+    out = zy * ez - zz * ey
+    when r == 1 { out = zz * ex - zx * ez }
+    when r == 2 { out = zx * ey - zy * ex }
+    when r == 3 { out = zx }
+    when r == 4 { out = zy }
+    when r == 5 { out = zz }
+    return out
+}

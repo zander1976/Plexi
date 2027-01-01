@@ -1,0 +1,109 @@
+// Two links that hang in the wind of gravity, as Lagrange wrote it (1788): say the energy, and how it moves follows.
+//
+//     kinetic(q, w)       what the moving costs: each link's mass at the speed of its middle, and its turning
+//     potential(q)        how high the masses are
+//
+// With L = kinetic - potential, Lagrange says for each joint i:   d/dt (d L / d w_i) - d L / d q_i = torque_i. Worked out, that is
+//
+//     M(q) a + h(q, w) + g(q) = torque
+//
+//     M_ij    = d kinetic(q, e_j) / d w_i                  kinetic is w'Mw/2, so its slope by w_i at the speeds e_j is M_ij
+//     (M v)_i = d kinetic(q, v) / d w_i                    and at any speeds v it is line i of M v
+//     h_i     = sum over k of d2 kinetic / d q_k d w_i * w_k  -  d kinetic / d q_i          what the turning pushes: Coriolis and the pull outward
+//     g_i     = d potential(q) / d q_i
+//
+// Nobody writes M, the Christoffel numbers or g by hand: the compiler takes them from the two energies. mass_by_book() is M as the books have it,
+// to check. `load` is a mass at the hand, in kg: something the arm has picked up.
+
+use maths
+
+def long_1() -> double { return as_double(1) }               // m
+def long_2() -> double { return as_double(8) / 10.0 }
+def mass_1() -> double { return as_double(2) }               // kg
+def mass_2() -> double { return as_double(15) / 10.0 }
+
+def gravity() -> double { return as_double(981) / 100.0 }
+def half_1() -> double { return long_1() / as_double(2) }
+def half_2() -> double { return long_2() / as_double(2) }
+def turn_1() -> double { return mass_1() * long_1() * long_1() / as_double(12) }       // a rod around its middle
+def turn_2() -> double { return mass_2() * long_2() * long_2() / as_double(12) }
+
+// Joint 0 at the base, q0 from the floor; joint 1 at the end of link 1, q1 against link 1. w0 and w1 how fast they turn
+def kinetic(double q0, double q1, double w0, double w1, double load) -> double {
+    both = q0 + q1
+    wb = w0 + w1
+    // the middle of link 1 goes round the base
+    v1 = half_1() * w0
+    // the middle of link 2, and the hand: where they are, and that moved
+    x2 = 0.0 - long_1() * maths.sin(q0) * w0 - half_2() * maths.sin(both) * wb
+    y2 = long_1() * maths.cos(q0) * w0 + half_2() * maths.cos(both) * wb
+    xh = 0.0 - long_1() * maths.sin(q0) * w0 - long_2() * maths.sin(both) * wb
+    yh = long_1() * maths.cos(q0) * w0 + long_2() * maths.cos(both) * wb
+    return 0.5 * (mass_1() * v1 * v1 + turn_1() * w0 * w0 + mass_2() * (x2 * x2 + y2 * y2) + turn_2() * wb * wb + load * (xh * xh + yh * yh))
+}
+
+def potential(double q0, double q1, double load) -> double {
+    both = q0 + q1
+    y1 = half_1() * maths.sin(q0)
+    y2 = long_1() * maths.sin(q0) + half_2() * maths.sin(both)
+    yh = long_1() * maths.sin(q0) + long_2() * maths.sin(both)
+    return gravity() * (mass_1() * y1 + mass_2() * y2 + load * yh)
+}
+
+// M_ij, from the energy
+def mass(double q0, double q1, int i, int j, double load) -> double {
+    e0 = as_double(1)
+    e1 = as_double(0)
+    when j == 1 {
+        e0 = as_double(0)
+        e1 = as_double(1)
+    }
+    out = d kinetic(q0, q1, e0, e1, load) / d w0
+    when i == 1 { out = d kinetic(q0, q1, e0, e1, load) / d w1 }
+    return out
+}
+
+// Line i of M v
+def mass_times(double q0, double q1, double v0, double v1, int i, double load) -> double {
+    out = d kinetic(q0, q1, v0, v1, load) / d w0
+    when i == 1 { out = d kinetic(q0, q1, v0, v1, load) / d w1 }
+    return out
+}
+
+// What turning pushes: h_i
+def turning_push(double q0, double q1, double w0, double w1, int i, double load) -> double {
+    out = d2 kinetic(q0, q1, w0, w1, load) / d q0 d w0 * w0 + d2 kinetic(q0, q1, w0, w1, load) / d q1 d w0 * w1 - d kinetic(q0, q1, w0, w1, load) / d q0
+    when i == 1 {
+        out = d2 kinetic(q0, q1, w0, w1, load) / d q0 d w1 * w0 + d2 kinetic(q0, q1, w0, w1, load) / d q1 d w1 * w1 - d kinetic(q0, q1, w0, w1, load) / d q1
+    }
+    return out
+}
+
+def pull(double q0, double q1, int i, double load) -> double {
+    out = d potential(q0, q1, load) / d q0
+    when i == 1 { out = d potential(q0, q1, load) / d q1 }
+    return out
+}
+
+// The book (Spong, Hutchinson and Vidyasagar, 2006), without a load
+def mass_by_book(double q1, int i, int j) -> double {
+    c = maths.cos(q1)
+    m22 = mass_2() * half_2() * half_2() + turn_2()
+    m12 = m22 + mass_2() * long_1() * half_2() * c
+    out = mass_1() * half_1() * half_1() + turn_1() + mass_2() * (long_1() * long_1() + half_2() * half_2() + 2.0 * long_1() * half_2() * c) + turn_2()
+    when i + j == 1 { out = m12 }
+    when i == 1 and j == 1 { out = m22 }
+    return out
+}
+
+// M a = f, for a: two lines, by Cramer
+def solved(double q0, double q1, double f0, double f1, int i, double load) -> double {
+    m00 = mass(q0, q1, 0, 0, load)
+    m01 = mass(q0, q1, 0, 1, load)
+    m10 = mass(q0, q1, 1, 0, load)
+    m11 = mass(q0, q1, 1, 1, load)
+    det = m00 * m11 - m01 * m10
+    out = (m11 * f0 - m01 * f1) / det
+    when i == 1 { out = (m00 * f1 - m10 * f0) / det }
+    return out
+}

@@ -1,0 +1,2 @@
+about = "Resample: how sure a number is, by drawing the data again. Bootstrap (percentile and BCa), jackknife, permutation test"
+version = "1"

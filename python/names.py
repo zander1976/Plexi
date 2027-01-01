@@ -363,11 +363,19 @@ def keep(known, checker, notes, texts):
 
 def whole_groups(function, text):
     """Of a function that takes a whole group only versions are made, see many.py. So what the group is called there we look up ourselves."""
-    names, notes, depth, before = {p.name: p for p in function.params if p.is_many}, [], 0, None
+    names, notes, depth, before, opens, one_line = {p.name: p for p in function.params if p.is_many}, [], 0, None, 0, None
     for param in names.values():
         notes.append(Note(param.name, "given", param.name, f"many {param.type}", True))
     for token in lex(text, function.name.file):
         if token.line < function.name.place:
+            continue
+        if one_line is not None and int(token.line) > one_line:      # -> double = frame(arm, q): the body is the rest of the line
+            break
+        if token.kind == "symbol" and token.text in "()":
+            opens += 1 if token.text == "(" else -1
+        if not depth and not opens and one_line is None and token.text == "=" and before not in (None, "def"):
+            one_line, depth = int(token.line), 1
+            before = token.text
             continue
         if token.kind == "symbol" and token.text in "{}":
             depth += 1 if token.text == "{" else -1

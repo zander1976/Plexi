@@ -1,0 +1,256 @@
+// A robot in a room with a map finds out where it is, from eight beams that say how far the walls are, with noise.
+//
+//     ./plexi run examples/particles
+//
+// It starts lost: somebody carried it off (the kidnapped robot), so it could be anywhere, looking any way. Three ways to follow it:
+//
+//   particles      10,000 guesses, each a place and a heading, as rows of an `each` on the GPU. Each step every guess walks as the robot says it walked,
+//                  with luck of its own (seed, row), and gets a weight for how well its beams fit what the robot saw. Then they are drawn again by
+//                  weight: the good ones often, the bad ones not (systematic resampling). Starts all over the room
+//   EKF, near      one bell, bent straight where it thinks it is (plan.far's slopes, from the compiler). Starts 0.3 m from the truth
+//   EKF, lost      the same, started lost: in the cut-off corner, outside the walls, looking the wrong way, give or take 3 m and 3 rad. It never finds the room, and walks off
+//
+// Drawing again needs the weights added up, row after row (a prefix sum). Floats added in another order give other bits, so it has a fixed order:
+// 100 blocks of 100 rows, each block added up by itself in order (an `each`), the blocks one after the other, and then each row adds its own block
+// up to itself. The same bits on one core, all cores and the GPU.
+//
+// It prints how far each one is from the truth, and how many of the 10,000 guesses really count (the effective sample size, 1 / sum of w^2).
+// particles.svg: how far off, step by step.
+
+use maths
+use chance
+use page
+use chart
+
+constant n = 10000                          // guesses
+constant blocks = 100
+constant wide = 100                         // rows in a block
+constant steps = 60
+constant seed = 1993                        // the year of Gordon, Salmond and Smith's bootstrap filter
+constant stride = 0.2                       // m a step
+constant turn = 0.08                        // rad a step: a circle of 2.5 m around the table
+constant sensor = 0.1                       // m: how far off a beam is, really
+constant trust = 0.4                        // m: how far off the particles think a beam is. Wider, so one bad beam does not kill a good guess
+constant slips = 0.02                       // m and rad: how far the walk is off, really
+constant slips_thought = 0.05               // and as the filters think
+
+layout guess {
+    float x
+    float y
+    float heading
+    float weight                            // first the log of how well it fits, then the weight
+}
+
+layout block {                              // what the rows of one block add up to
+    float most                              // the highest log weight
+    float w
+    float wx
+    float wy
+    float wc                                // cos and sin of the heading, for the mean heading
+    float ws
+    float ww
+}
+
+memory {
+    cloud  = 10000 guess, packed by field, on gpu
+    drawn  = 10000 guess, packed by field, on gpu
+    sums   = 100 block, packed by field, on gpu
+    below  = 10000 float, on gpu           // all weights up to and with this row: the prefix sum
+    before = 101 float                      // all weights of the blocks before
+    seen   = 8 float                        // what the beams say now
+    robot  = guess                          // where it really is
+    top    = float
+    total  = float
+
+    times  = room for 60 float              // for the chart
+    off_p  = room for 60 float
+    off_n  = room for 60 float
+    off_l  = room for 60 float
+    line   = room for 400 byte
+}
+
+// A number from a bell with a spread of 1 (Box and Muller), from luck k and k + 1
+def bell(int who, int k) -> float { return root(-2 * maths.log(1 - luck(who, k))) * maths.cos(6.2831855 * luck(who, k + 1)) }
+
+// Lost: anywhere in the room, looking any way
+def lost(int i) -> guess {
+    who = chance.stream(seed, i)
+    return guess(10 * luck(who, 0), 8 * luck(who, 1), 6.2831855 * luck(who, 2), 0)
+}
+
+// The walk, as the robot says it walked, with luck of its own for every guess and step
+def walked(guess g, int i, int t) -> guess {
+    who = chance.stream(seed + 1 + t, i)
+    step = stride + slips_thought * bell(who, 0)
+    x = g.x + step * maths.cos(g.heading)
+    y = g.y + step * maths.sin(g.heading)
+    return guess(x, y, g.heading + turn + slips_thought * bell(who, 2), 0)
+}
+
+// How well guess g fits what the robot saw, as a log: the beams are bells of trust around what the map says from there
+def fits(guess g) -> float {
+    out = 0.0
+    count k below plan.beams {
+        miss = (seen.k - plan.far(g.x, g.y, g.heading, k)) / trust
+        out = out - 0.5 * miss * miss
+    }
+    return out
+}
+
+def highest(int b) -> float {
+    out = cloud.(b * wide).weight
+    count r below wide { out = higher(out, cloud.(b * wide + r).weight) }
+    return out
+}
+
+def added(int b) -> block {
+    w = 0.0
+    wx = 0.0
+    wy = 0.0
+    wc = 0.0
+    ws = 0.0
+    ww = 0.0
+    count r below wide {
+        g = cloud.(b * wide + r)
+        w = w + g.weight
+        wx = wx + g.weight * g.x
+        wy = wy + g.weight * g.y
+        wc = wc + g.weight * maths.cos(g.heading)
+        ws = ws + g.weight * maths.sin(g.heading)
+        ww = ww + g.weight * g.weight
+    }
+    return block(sums.b.most, w, wx, wy, wc, ws, ww)
+}
+
+// The weights up to and with row i: its block's start, and then its own block in the same order as added()
+def up_to(int i) -> float {
+    b = i / wide
+    inside = 0.0
+    count r below rest(i, wide) + 1 { inside = inside + cloud.(b * wide + r).weight }
+    return before.b + inside
+}
+
+// The first row whose sum up to it is past where this draw falls. Halves until it is one (2^14 > 10,000)
+def found(float at) -> int {
+    low = 0
+    high = n - 1
+    count k below 14 {
+        middle = (low + high) / 2
+        choose {
+            when below.middle > at { high = middle }
+            otherwise { low = middle + 1 }
+        }
+    }
+    when low > n - 1 { low = n - 1 }
+    return low
+}
+
+def higher(float a, float b) -> float {
+    out = a
+    when b > a { out = b }
+    return out
+}
+
+def away(float a) -> float {
+    out = a
+    when a < 0 { out = 0 - a }
+    return out
+}
+
+// The heading, from -pi to pi
+def around(float h) -> float { return maths.atan2(maths.sin(h), maths.cos(h)) }
+
+// The robot walks, and its beams say how far
+def robot_walks(int t) {
+    who = chance.stream(seed + 100000, t)
+    step = stride + slips * bell(who, 0)
+    robot = guess(robot.x + step * maths.cos(robot.heading), robot.y + step * maths.sin(robot.heading), robot.heading + turn + slips * bell(who, 2), 0)
+    count k below plan.beams { seen.k = plan.far(robot.x, robot.y, robot.heading, k) + sensor * bell(who, 4 + 2 * k) }
+}
+
+// One step of the particles: walk, weigh, add up in a fixed order, say how far off, draw again
+def particles_step(int t) {
+    each cloud as g at i { g = walked(drawn.i, i, t) }
+    each cloud as g at i { weight = fits(g) }
+    each sums as s at b { most = highest(b) }
+    top = sums.0.most
+    count b below blocks { top = higher(top, sums.b.most) }
+    each cloud as g at i { weight = maths.exp(weight - main.top) }        // the best is 1, so nothing is lost below the smallest float
+    each sums as s at b { s = added(b) }
+    before.0 = 0
+    count b below blocks {
+        a = b + 1
+        before.a = before.b + sums.b.w
+    }
+    total = before.blocks
+    each below as c at i { c = up_to(i) }
+
+    wx = 0.0
+    wy = 0.0
+    wc = 0.0
+    ws = 0.0
+    ww = 0.0
+    count b below blocks {
+        wx = wx + sums.b.wx
+        wy = wy + sums.b.wy
+        wc = wc + sums.b.wc
+        ws = ws + sums.b.ws
+        ww = ww + sums.b.ww
+    }
+    mean_x = wx / total
+    mean_y = wy / total
+    off = root((mean_x - robot.x) * (mean_x - robot.x) + (mean_y - robot.y) * (mean_y - robot.y))
+    turned = away(around(maths.atan2(ws, wc) - robot.heading))
+    counting = total * total / ww
+    add off to off_p
+
+    first = luck(chance.stream(seed + 200000, t), 0)
+    each drawn as g at j { g = cloud.(found((first + as_float(j)) / as_float(n) * main.total)) }
+    add "${t + 1}" to line
+    page.piece(line, 0, count(line))
+    clear line
+    page.number(off, 2, 18)
+    page.number(turned, 2, 26)
+    page.number(counting, 0, 36)
+}
+
+def ekf_step(int f) {
+    ekf.walk(f, stride, turn, slips_thought, slips_thought)
+    count k below plan.beams { ekf.saw(f, k, seen.k, sensor) }
+    b = ekf.beliefs.f
+    off = root((b.x - robot.x) * (b.x - robot.x) + (b.y - robot.y) * (b.y - robot.y))
+    when f == 0 { add off to off_n }
+    when f == 1 { add off to off_l }
+    page.number(off, 2, 48 + 12 * f)
+}
+
+def start() {
+    plan.begin()
+    robot = guess(5, 1.5, 0, 0)             // at the bottom of the circle, looking right
+    ekf.begin(5.2, 1.3, 0.05, 0.3, 0.1)
+    ekf.begin(8.5, 7, 4, 3, 3)               // lost: a guess far away, looking back, and very unsure
+    each drawn as g at i { g = lost(i) }
+
+    page.words("step")
+    page.ends_at("particles, m", 18)
+    page.ends_at("rad", 26)
+    page.ends_at("count", 36)
+    page.ends_at("EKF near", 48)
+    page.ends_at("EKF lost", 60)
+    page.next()
+    count t below steps {
+        robot_walks(t)
+        particles_step(t)
+        ekf_step(0)
+        ekf_step(1)
+        page.next()
+        add as_float(t + 1) to times
+    }
+
+    chart.begin("Where is the robot?", "step", "m off")
+    chart.line("particles, started lost", times, off_p)
+    chart.line("EKF, started near", times, off_n)
+    chart.line("EKF, started lost", times, off_l)
+    chart.keep("particles.svg")
+    page.show()
+}

@@ -1,0 +1,372 @@
+// Robot arms: where the hand is, how it moves when the joints do, how to bring it somewhere, and how to make it follow a path with its real weight.
+//
+//     ./plexi run examples/arm
+//
+// 1. Two arms, each a few rows of Denavit and Hartenberg (kinematics.plexi): a flat arm of 3 links, and one of 6 joints that is built like a UR5.
+//    Forward: from the joints to the hand.
+// 2. The Jacobian, how fast the hand moves for each joint, from the compiler's slopes: d kinematics.frame(arm, q, n, r) / d q.j. How fast it turns is
+//    the slope of R(q) R(now)'. Checked against the Jacobian of the books, z_j x (hand - p_j), at many places.
+// 3. Bringing the hand somewhere (inverse kinematics) by damped least squares: step = J' (J J' + damping^2 I)^-1 off. Without damping this is
+//    Gauss-Newton, and near a place where the arm cannot move some way (stretched out, a singularity) J J' can hardly be undone: the steps get huge.
+//    How much room the arm has to move is its manipulability, root(det(J J')), Yoshikawa 1985. 0 is stuck.
+// 4. The 2-link arm with its real weight (dynamics.plexi): M, the turning pushes and gravity from the energy by Lagrange, and the controller that
+//    undoes them (computed torque): torque = M (a_wanted + kp e + kd e') + h + g. Against PD with only gravity undone, and against the same controller
+//    when the arm has picked up 0.5 kg that the controller does not know of. arm.svg shows how far joint 0 is off.
+
+use linear
+use ode
+use maths
+use page
+use chart
+
+constant most_rounds = 200
+constant ticks = 3000                           // of 1 ms: 3 seconds
+constant every = 10                             // a point for the chart every 10 ms
+
+memory {
+    flat   = room for 3 joint
+    six    = room for 6 joint
+
+    q      = 6 double
+    goal   = 12 double                          // the place, and R line by line
+    now    = 9 double                           // R where it is now
+    jac    = 36 double                          // line r, column j: r * n + j
+    book   = 36 double
+    square = 36 double                          // J J', and then with the damping
+    off    = 6 double                           // how far the hand is from the goal: place, then turn
+    moved  = 6 double
+
+    rounds_taken = int
+    is_there   = bool
+    stuck      = int                            // rounds where J J' could not be undone at all
+    least_room = double                         // the smallest manipulability on the way
+    biggest_step = double                       // rad, of one joint in one round
+    far        = double                         // how far the place is off, at the end
+    turned_off = double                         // how far the turn is off, at the end, rad
+
+    controller = int                            // 0: PD and gravity. 1: computed torque. 2: computed torque, and a load it does not know
+    real_load  = double
+    believed_load = double
+    start_of   = room for 4 double
+    times      = room for 301 float
+    off_pd     = room for 301 float
+    off_torque = room for 301 float
+    off_loaded = room for 301 float
+}
+
+def pi() -> double { return as_double(4) * maths.atan(as_double(1)) }
+def size_of(double x) -> double { return linear.size_of(x) }
+
+// 1. The arms
+def build_arms() {
+    add joint(1.0, 0.0, 0.0, 0.0) to flat
+    add joint(0.8, 0.0, 0.0, 0.0) to flat
+    add joint(0.5, 0.0, 0.0, 0.0) to flat
+    half = pi() / 2.0
+    add joint(0.0, half, 0.089159, 0.0) to six
+    add joint(-0.425, 0.0, 0.0, 0.0) to six
+    add joint(-0.39225, 0.0, 0.0, 0.0) to six
+    add joint(0.0, half, 0.10915, 0.0) to six
+    add joint(0.0, 0.0 - half, 0.09465, 0.0) to six
+    add joint(0.0, 0.0, 0.0823, 0.0) to six
+}
+
+// Joints for trial k of n: spread over the way, the same every run
+def joint_at(int k, int j) -> double = maths.sin(as_double(k * 7 + j * 13) * 0.37) * 2.5
+
+// 2. Both Jacobians at q, of n joints, with `lines` lines: 2 for the flat arm (x and y), 6 for the other
+def slopes(many joint arm, int n, int lines) {
+    each now as x at k { x = kinematics.frame(arm, q, n, 3 + k) }
+    each jac as x at k where k < 3 * n and k < lines * n { x = d kinematics.frame(arm, q, n, k / n) / d q.(rest(k, n)) }
+    each jac as x at k where k >= 3 * n and k < lines * n { x = d kinematics.turning(arm, q, n, now, k / n - 3) / d q.(rest(k, n)) }
+    each book as x at k where k < lines * n { x = kinematics.geometric(arm, q, n, k / n, rest(k, n)) }
+}
+
+def most_apart(int n, int lines) -> double {
+    worst = as_double(0)
+    count k below lines * n { worst = linear.most_of(worst, size_of(jac.k - book.k)) }
+    return worst
+}
+
+// 3. One round of damped least squares
+def off_now(many joint arm, int n, int lines) {
+    count r below 3 { off.r = goal.r - kinematics.hand(arm, q, n, r) }
+    // the turn that brings R to the goal, small: half the sum of each column of R across the same column of the goal
+    count r below 3 { off.(r + 3) = as_double(0) }
+    count c below 3 {
+        ax = now.c
+        ay = now.(3 + c)
+        az = now.(6 + c)
+        bx = goal.(3 + c)
+        by = goal.(6 + c)
+        bz = goal.(9 + c)
+        off.3 = off.3 + 0.5 * (ay * bz - az * by)
+        off.4 = off.4 + 0.5 * (az * bx - ax * bz)
+        off.5 = off.5 + 0.5 * (ax * by - ay * bx)
+    }
+    far = root(off.0 * off.0 + off.1 * off.1 + off.2 * off.2)
+    turned_off = as_double(0)
+    when lines > 3 { turned_off = root(off.3 * off.3 + off.4 * off.4 + off.5 * off.5) }
+}
+
+def reach(many joint arm, int n, int lines, double damping) {
+    rounds_taken = 0
+    is_there = false
+    stuck = 0
+    least_room = as_double(-1)
+    biggest_step = as_double(0)
+    count round below most_rounds {
+        when not is_there {
+            slopes(arm, n, lines)
+            off_now(arm, n, lines)
+            choose {
+                when far + turned_off < 0.000000001 { is_there = true }
+                otherwise {
+                    rounds_taken = rounds_taken + 1
+                    each square as x at k where k < lines * lines {
+                        x = as_double(0)
+                        count j below n { x = x + jac.(k / lines * n + j) * jac.(rest(k, lines) * n + j) }
+                    }
+                    linear.lu(square, lines)
+                    room = root(size_of(linear.determinant()))
+                    when least_room < 0 or room < least_room { least_room = room }
+                    count r below lines { square.(r * lines + r) = square.(r * lines + r) + damping * damping }
+                    linear.lu(square, lines)
+                    choose {
+                        when not linear.is_one { stuck = stuck + 1 }
+                        otherwise {
+                            linear.solve(off)
+                            each moved as x at j where j < n {
+                                x = as_double(0)
+                                count r below lines { x = x + jac.(r * n + j) * linear.answer.r }
+                            }
+                            count j below n {
+                                q.j = q.j + moved.j
+                                biggest_step = linear.most_of(biggest_step, size_of(moved.j))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    slopes(arm, n, lines)
+    off_now(arm, n, lines)
+}
+
+def goal_from(many joint arm, int n) {
+    count k below 12 { goal.k = kinematics.hand(arm, q, n, k) }
+}
+
+def tell_reach(text name, double damping) {
+    page.words(name)
+    page.precise(damping, 2, 30)
+    page.whole(rounds_taken, 38)
+    page.precise(far * 1000.0, 3, 52)
+    page.precise(turned_off, 6, 64)
+    page.precise(least_room, 6, 76)
+    page.precise(biggest_step, 3, 88)
+    page.whole(stuck, 96)
+    page.next()
+}
+
+def reach_table() {
+    page.words("reaching                  damping  rounds  off by, mm  turn, rad  least room   step, rad  stuck")
+    page.next()
+    page.line(96)
+    // the flat arm, somewhere easy, and then too far (2.55 m away, it is 2.3 long): it has to stretch out, where it cannot move along itself
+    count k below 3 {
+        damping = as_double(0)
+        when k == 1 { damping = as_double(5) / 100.0 }
+        when k == 2 { damping = as_double(2) / 10.0 }
+        count j below 3 { q.j = as_double(5) / 10.0 }
+        goal.0 = as_double(12) / 10.0
+        goal.1 = as_double(1)
+        goal.2 = as_double(0)
+        reach(flat, 3, 2, damping)
+        tell_reach("flat, to (1.2, 1.0)", damping)
+    }
+    count k below 3 {
+        damping = as_double(0)
+        when k == 1 { damping = as_double(5) / 100.0 }
+        when k == 2 { damping = as_double(2) / 10.0 }
+        count j below 3 { q.j = as_double(5) / 10.0 }
+        goal.0 = as_double(25) / 10.0
+        goal.1 = as_double(5) / 10.0
+        goal.2 = as_double(0)
+        reach(flat, 3, 2, damping)
+        tell_reach("flat, too far (2.5, 0.5)", damping)
+    }
+    page.words("  the closest it can come is 2.5495 - 2.3 m:")
+    page.precise((root(as_double(65) / 10.0) - 2.3) * 1000.0, 3, 52)
+    page.next()
+    // the six, to poses that it can have: made by its own joints, from a start far from them. Trial 3 has the wrist straight (q4 near 0)
+    count k below 4 {
+        count j below 6 { q.j = joint_at(k + 20, j) }
+        when k == 3 { q.4 = as_double(1) / 100.0 }
+        goal_from(six, 6)
+        count j below 6 { q.j = as_double(0) }
+        q.1 = as_double(-12) / 10.0
+        q.2 = as_double(14) / 10.0
+        q.3 = as_double(-16) / 10.0
+        q.4 = as_double(-15) / 10.0
+        q.5 = as_double(3) / 10.0
+        reach(six, 6, 6, as_double(1) / 100.0)
+        tell_reach("six, to a pose", as_double(1) / 100.0)
+    }
+    page.next()
+}
+
+def check_slopes() {
+    worst_flat = as_double(0)
+    worst_six = as_double(0)
+    count k below 20 {
+        count j below 6 { q.j = joint_at(k, j) }
+        slopes(flat, 3, 2)
+        worst_flat = linear.most_of(worst_flat, most_apart(3, 2))
+        slopes(six, 6, 6)
+        worst_six = linear.most_of(worst_six, most_apart(6, 6))
+    }
+    page.words("the Jacobian from the slopes, against the book's, at 20 places, most apart:")
+    page.next()
+    page.words("  flat arm, 2 by 3")
+    page.precise(worst_flat * 1000000000000.0, 6, 56)
+    page.words(" e-12")
+    page.next()
+    page.words("  six joints, 6 by 6 (place and turn)")
+    page.precise(worst_six * 1000000000000.0, 6, 56)
+    page.words(" e-12")
+    page.next()
+    page.next()
+}
+
+def forward() {
+    count j below 6 { q.j = as_double(0) }
+    page.words("forward: all joints at 0, the hand of the flat arm is at")
+    page.precise(kinematics.hand(flat, q, 3, 0), 6, 70)
+    page.precise(kinematics.hand(flat, q, 3, 1), 6, 82)
+    page.next()
+    page.words("         and of the six (m)")
+    page.precise(kinematics.hand(six, q, 6, 0), 6, 70)
+    page.precise(kinematics.hand(six, q, 6, 1), 6, 82)
+    page.precise(kinematics.hand(six, q, 6, 2), 6, 94)
+    page.next()
+    page.next()
+}
+
+// 4. The path each joint should follow, and its slopes are the speed and the push it needs
+def wanted(double t, int i) -> double {
+    out = as_double(-1) + 0.8 * maths.sin(2.0 * t)
+    when i == 1 { out = as_double(12) / 10.0 + 0.6 * maths.sin(3.0 * t) }
+    return out
+}
+
+def kp() -> double { return as_double(100) }
+def kd() -> double { return as_double(20) }
+
+def torque(many double y, double t, int i) -> double {
+    e0 = wanted(t, 0) - y.0
+    e1 = wanted(t, 1) - y.1
+    s0 = d wanted(t, 0) / dt - y.2
+    s1 = d wanted(t, 1) / dt - y.3
+    v0 = d2 wanted(t, 0) / dt2 + kp() * e0 + kd() * s0
+    v1 = d2 wanted(t, 1) / dt2 + kp() * e1 + kd() * s1
+    load = believed_load
+    out = dynamics.mass_times(y.0, y.1, v0, v1, i, load) + dynamics.turning_push(y.0, y.1, y.2, y.3, i, load) + dynamics.pull(y.0, y.1, i, load)
+    when controller == 0 {
+        out = kp() * e0 + kd() * s0 + dynamics.pull(y.0, y.1, 0, load)
+        when i == 1 { out = kp() * e1 + kd() * s1 + dynamics.pull(y.0, y.1, 1, load) }
+    }
+    return out
+}
+
+// The real arm: y = (q0, q1, w0, w1)
+def rates(many double y, double t, int i) -> double {
+    out = y.2
+    when i == 1 { out = y.3 }
+    when i >= 2 {
+        f0 = torque(y, t, 0) - dynamics.turning_push(y.0, y.1, y.2, y.3, 0, real_load) - dynamics.pull(y.0, y.1, 0, real_load)
+        f1 = torque(y, t, 1) - dynamics.turning_push(y.0, y.1, y.2, y.3, 1, real_load) - dynamics.pull(y.0, y.1, 1, real_load)
+        out = dynamics.solved(y.0, y.1, f0, f1, i - 2, real_load)
+    }
+    return out
+}
+
+def follow(text name, int which, double load, double thinks) {
+    controller = which
+    real_load = load
+    believed_load = thinks
+    clear start_of
+    zero = as_double(0)
+    add wanted(zero, 0) + 0.1 to start_of                  // it starts 0.1 rad off on both
+    add wanted(zero, 1) - 0.1 to start_of
+    add d wanted(zero, 0) / dt to start_of
+    add d wanted(zero, 1) / dt to start_of
+    ode.begin(start_of, zero)
+    worst = as_double(0)
+    sum = as_double(0)
+    most_torque = as_double(0)
+    count s from 1 to ticks {
+        ode.rk4(rates, as_double(1) / 1000.0, 1)
+        e0 = wanted(ode.t, 0) - ode.y.0
+        e1 = wanted(ode.t, 1) - ode.y.1
+        e = linear.most_of(size_of(e0), size_of(e1))
+        when s > 1000 {
+            worst = linear.most_of(worst, e)
+            sum = sum + e0 * e0 + e1 * e1
+        }
+        most_torque = linear.most_of(most_torque, linear.most_of(size_of(torque(ode.y, ode.t, 0)), size_of(torque(ode.y, ode.t, 1))))
+        when rest(s, every) == 0 {
+            when which == 0 { add as_float(e0 * 180.0 / pi()) to off_pd }
+            when which == 1 { add as_float(e0 * 180.0 / pi()) to off_torque }
+            when which == 2 { add as_float(e0 * 180.0 / pi()) to off_loaded }
+        }
+    }
+    page.words(name)
+    page.precise(worst * 180.0 / pi(), 6, 50)
+    page.precise(root(sum / as_double(2 * (ticks - 1000))) * 180.0 / pi(), 6, 64)
+    page.precise(most_torque, 2, 78)
+    page.next()
+}
+
+def dynamics_table() {
+    // M from Lagrange, against the book, at 20 places
+    worst = as_double(0)
+    count k below 20 {
+        a = joint_at(k, 0)
+        b = joint_at(k, 1)
+        count i below 2 {
+            count j below 2 { worst = linear.most_of(worst, size_of(dynamics.mass(a, b, i, j, as_double(0)) - dynamics.mass_by_book(b, i, j))) }
+        }
+    }
+    page.words("M from the energy, against the book, most apart (kg m2)")
+    page.precise(worst * 1000000000000.0, 6, 70)
+    page.words(" e-12")
+    page.next()
+    page.next()
+    page.words("following a path, 2 links                   worst, deg    rms, deg  most torque, N m")
+    page.next()
+    page.words("                                   from 1 s on")
+    page.next()
+    page.line(78)
+    clear times
+    count s from 1 to ticks / every { add as_float(s * every) / 1000.0 to times }
+    follow("PD, and gravity undone", 0, as_double(0), as_double(0))
+    follow("computed torque", 1, as_double(0), as_double(0))
+    follow("computed torque, 0.5 kg it does not know", 2, as_double(5) / 10.0, as_double(0))
+    page.next()
+}
+
+def start() {
+    build_arms()
+    forward()
+    check_slopes()
+    reach_table()
+    dynamics_table()
+    page.show()
+    chart.begin("How far joint 0 is off", "s", "deg")
+    chart.line("PD and gravity", times, off_pd)
+    chart.line("computed torque", times, off_torque)
+    chart.line("computed torque, unknown load", times, off_loaded)
+    chart.keep("arm.svg")
+}

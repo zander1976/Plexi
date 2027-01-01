@@ -1,0 +1,25 @@
+// Cause, not just correlation (Judea Pearl). Does the pill help? Does smoking give cancer? Counting who did what is not enough,
+// because what made them do it can also make the outcome. Here every world is made up from equations we know, so the true effect is known,
+// and each way to estimate it is put next to it.
+//
+//     ./plexi run examples/causal
+//
+// doors.plexi        1. a pill, and how ill people are, which decides who takes it and who gets well. Counting says the pill helps, it hurts.
+//                       The back door: count within each group of how ill, then weigh the groups as the whole town has them.
+//                    2. smoking, tar and cancer, with a gene we cannot see that makes people smoke and get cancer. No back door is open to us,
+//                       but smoking works only through the tar: the front door.
+// simpson.plexi      3. the kidney stones of 1986 (Simpson's paradox): one treatment is better for small stones and for large ones, and worse for all.
+// instrument.plexi   4. a lottery that gives some people a voucher for the gym: it moves how much they train, and nothing else. An instrument.
+//
+// In each world the true effect is worked out twice: from the equations, and by doing it, the same people once with and once without
+// (Pearl's do: the arrow into the cause is cut, everything else stays). All luck is from a seed, so the numbers are the same every time.
+
+use page
+
+def start() {
+    doors.show_back()
+    doors.show_front()
+    simpson.show()
+    instrument.show()
+    page.show()
+}

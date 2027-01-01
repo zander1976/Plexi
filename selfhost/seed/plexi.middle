@@ -61289,28 +61289,34 @@ def made_at "made_at" (file name) -> (int) in main
     %64 = eq %63 3
     %65 = mov %64
     if %65 go L23
-    %66 = mov is_room
-    unless %66 go L24
     check tokens many
-    %67 = get tokens.kind many
-    %68 = eq %67 1
-    %66 = mov %68
+    %66 = get tokens.kind many
+    %67 = eq %66 1
+    %68 = mov %67
+    unless %68 go L24
+    %69 = mov is_room
+    if %69 go L25
+    %70 = add many 1
+    %71 = call is_name_token %70
+    %69 = mov %71
+    L25:
+    %68 = mov %69
     L24:
-    %65 = mov %66
+    %65 = mov %68
     L23:
     %62 = mov %65
     L22:
-    unless %62 go L25
+    unless %62 go L26
     found = mov i
-    L25:
+    L26:
   @14667
     L19:
   @14668
     L2:
     %2 = add %2 1
-    %69 = count tokens
-    %70 = lt %2 %69
-    if %70 go L1
+    %72 = count tokens
+    %73 = lt %2 %72
+    if %73 go L1
     L3:
   @14669
     ret found

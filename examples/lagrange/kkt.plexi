@@ -1,0 +1,93 @@
+// Where all slopes of a Lagrangian are 0: Newton on (x, lambda) together.
+//
+//     def slope(many double z, int i) -> double { return d lagrangian(z) / d z.i }       what the one who asks writes, one line
+//
+//     kkt.begin(start)                     x first, then one lambda for each constraint
+//     kkt.newton(slope, 0.000000000001, 60)    until every slope is that small, or after so many rounds
+//     kkt.z.i, kkt.rounds, kkt.off, kkt.is_done
+//
+// The bend is d slope(z, i) / d z.j: the compiler's slope of its own slope, for every i and j at once with each. That is the matrix of the
+// KKT system (Karush 1939, Kuhn and Tucker 1951), [H  -J'; -J  0], and nobody writes it. Newton solves bend * step = -slope (linear.lu).
+// The bend is not a bowl (it is a saddle: down in x, up in lambda), so a step is judged by how small all the slopes are together, and halved
+// until that gets smaller (Armijo on |slope|^2; the Newton step always goes down on it).
+
+use linear
+
+constant most = 128
+
+memory {
+    z        = 128 double
+    n        = int
+    rounds   = int
+    off      = double                       // the biggest slope at the end
+    is_done  = bool
+    slopes   = 128 double
+    bend     = 16384 double                 // line i is d slope(z, i) / d z.j
+    minus    = 128 double
+    tried    = 128 double
+    was      = 128 double
+}
+
+def begin(many double start) {
+    when count(start) < 1 or count(start) > most { stop "kkt takes 1 to 128 numbers: x and the lambdas" }
+    n = count(start)
+    each z as v at i {
+        v = as_double(0)
+        when i < n { v = start.i }
+    }
+    rounds = 0
+    is_done = false
+}
+
+def size_of(double v) -> double {
+    out = v
+    when v < 0 { out = -v }
+    return out
+}
+
+def squares(many double a) -> double {
+    total = as_double(0)
+    count i below n { total = total + a.i * a.i }
+    return total
+}
+
+def newton(def slope, double sure, int longest) {
+    rounds = 0
+    is_done = false
+    is_stuck = false
+    each slopes as s at i where i < n { s = slope(z, i) }
+    repeat until is_done or is_stuck or rounds >= longest {
+        off = as_double(0)
+        count i below n { when size_of(slopes.i) > off { off = size_of(slopes.i) } }
+        is_done = off <= sure
+        when not is_done {
+            each bend as b at k where k < n * n { b = d slope(z, k / n) / d z.(rest(k, n)) }
+            linear.lu(bend, n)
+            when not linear.is_one { stop "kkt: the bend has no inverse here: a constraint says what another says, or x is free in a flat way" }
+            each minus as v at i where i < n { v = 0 - slopes.i }
+            linear.solve(minus)
+            before = squares(slopes)
+            each was as v at i where i < n { v = z.i }
+            step = as_double(1)
+            halves = 0
+            is_better = false
+            repeat until is_better or halves >= 40 {
+                each z as v at i where i < n { v = was.i + step * linear.answer.i }
+                each slopes as s at i where i < n { s = slope(z, i) }
+                choose {
+                    when squares(slopes) <= (1.0 - 0.0001 * step) * before { is_better = true }
+                    otherwise {
+                        step = step * 0.5
+                        halves = halves + 1
+                    }
+                }
+            }
+            when not is_better {
+                each z as v at i where i < n { v = was.i }
+                each slopes as s at i where i < n { s = slope(z, i) }
+                is_stuck = true
+            }
+            rounds = rounds + 1
+        }
+    }
+}

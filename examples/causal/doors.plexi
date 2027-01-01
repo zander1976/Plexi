@@ -1,0 +1,140 @@
+// 1. The back door. A pill, and 200,000 people. The equations of the world:
+//
+//        young   = luck < 0.5
+//        pill    = luck < 0.2, or 0.8 if young            the young take it more
+//        well    = luck < 0.3 - 0.1 pill + 0.5 young       the pill takes 0.1 off the chance to get well: it hurts
+//
+//    young -> pill -> well, and young -> well: a back door from pill to well. Counting the ones with the pill against the ones without
+//    says the pill helps, because the young are there. Shut the door by looking within the young and within the old, and weigh the two as
+//    the town has them:  P(well | do(pill)) = sum over young of P(well | pill, young) P(young).
+//
+// 2. The front door. Smoking, tar in the lungs, and cancer, with a gene that nobody can see:
+//
+//        gene    = luck < 0.5                              hidden
+//        smokes  = luck < 0.2 + 0.6 gene
+//        tar     = luck < 0.1 + 0.8 smokes
+//        cancer  = luck < 0.1 + 0.3 tar + 0.4 gene         smoking works only through the tar: 0.8 * 0.3 = 0.24
+//
+//    The back door goes through the gene, and we cannot count within it. But smoking reaches cancer only by the tar, and nothing hidden
+//    moves the tar. So: what smoking does to tar (no back door into smokes -> tar), times what tar does to cancer (its back door goes through
+//    smokes, which we see):  P(cancer | do(smokes)) = sum over tar of P(tar | smokes) sum over s of P(cancer | tar, s) P(s).
+
+use chance
+use page
+
+constant seed = 1986
+constant people = 200000
+
+layout patient {
+    bool young
+    bool pill
+    bool well
+    bool well_with                      // the same person, if given the pill: do(pill = yes)
+    bool well_without                   // and if not: do(pill = no)
+}
+
+layout smoker {
+    bool gene
+    bool smokes
+    bool tar
+    bool cancer
+    bool cancer_with                    // do(smokes = yes): the tar and the cancer follow again, with the same luck
+    bool cancer_without
+}
+
+memory {
+    town    = people patient
+    smokers = people smoker
+}
+
+def one_if(bool yes) -> float { return as_float(as_int(yes)) }
+
+def share(int part, int whole) -> float { return as_float(part) / as_float(whole) }
+
+// A line of the table: what was estimated, and how far it is from the truth
+def said(text what, float estimate, float truth) {
+    page.words(what)
+    page.number(estimate, 3, 76)
+    page.number(estimate - truth, 3, 88)
+    page.next()
+}
+
+def heading(text what) {
+    page.next()
+    page.words(what)
+    page.next()
+    page.ends_at("effect", 76)
+    page.ends_at("off by", 88)
+    page.next()
+}
+
+def make_town() {
+    each town as p at i {
+        who = chance.stream(seed, i)
+        young = luck(who, 0) < 0.5
+        pill = luck(who, 1) < 0.2 + 0.6 * one_if(young)
+        chance_well = 0.3 + 0.5 * one_if(young)
+        well = luck(who, 2) < chance_well - 0.1 * one_if(pill)
+        well_with = luck(who, 2) < chance_well - 0.1
+        well_without = luck(who, 2) < chance_well
+    }
+}
+
+def show_back() {
+    make_town()
+    truth = 0 - 0.1                                                   // from the equations
+    done = share(count(town where well_with), people) - share(count(town where well_without), people)
+    with_pill = share(count(town where pill and well), count(town where pill))
+    without = share(count(town where not pill and well), count(town where not pill))
+    young_share = share(count(town where young), people)
+    young_with = share(count(town where young and pill and well), count(town where young and pill))
+    young_without = share(count(town where young and not pill and well), count(town where young and not pill))
+    old_with = share(count(town where not young and pill and well), count(town where not young and pill))
+    old_without = share(count(town where not young and not pill and well), count(town where not young and not pill))
+    heading("1. A pill that the young take more. What does it do to the chance to get well?")
+    said("   the truth, from the equations", truth, truth)
+    said("   the truth, by doing: each person with and without the pill", done, truth)
+    said("   counted: well with the pill, less well without (correlation)", with_pill - without, truth)
+    said("   the back door shut: within the young", young_with - young_without, truth)
+    said("                       within the old", old_with - old_without, truth)
+    said("                       weighed as the town is (adjusted)", young_share * (young_with - young_without) + (1 - young_share) * (old_with - old_without), truth)
+}
+
+def make_smokers() {
+    each smokers as p at i {
+        who = chance.stream(seed + 1, i)
+        gene = luck(who, 0) < 0.5
+        smokes = luck(who, 1) < 0.2 + 0.6 * one_if(gene)
+        tar = luck(who, 2) < 0.1 + 0.8 * one_if(smokes)
+        cancer = luck(who, 3) < 0.1 + 0.3 * one_if(tar) + 0.4 * one_if(gene)
+        tar_with = luck(who, 2) < 0.9
+        tar_without = luck(who, 2) < 0.1
+        cancer_with = luck(who, 3) < 0.1 + 0.3 * one_if(tar_with) + 0.4 * one_if(gene)
+        cancer_without = luck(who, 3) < 0.1 + 0.3 * one_if(tar_without) + 0.4 * one_if(gene)
+    }
+}
+
+def show_front() {
+    make_smokers()
+    truth = 0.8 * 0.3
+    done = share(count(smokers where cancer_with), people) - share(count(smokers where cancer_without), people)
+    counted = share(count(smokers where smokes and cancer), count(smokers where smokes)) - share(count(smokers where not smokes and cancer), count(smokers where not smokes))
+    // if the gene could be seen: the back door
+    gene_share = share(count(smokers where gene), people)
+    gene_yes = share(count(smokers where gene and smokes and cancer), count(smokers where gene and smokes)) - share(count(smokers where gene and not smokes and cancer), count(smokers where gene and not smokes))
+    gene_no = share(count(smokers where not gene and smokes and cancer), count(smokers where not gene and smokes)) - share(count(smokers where not gene and not smokes and cancer), count(smokers where not gene and not smokes))
+    // the front door: smoking -> tar, then tar -> cancer with smokes held the way the town has it
+    tar_if = share(count(smokers where smokes and tar), count(smokers where smokes)) - share(count(smokers where not smokes and tar), count(smokers where not smokes))
+    smoking = share(count(smokers where smokes), people)
+    tar_smoker = share(count(smokers where tar and smokes and cancer), count(smokers where tar and smokes)) - share(count(smokers where not tar and smokes and cancer), count(smokers where not tar and smokes))
+    tar_other = share(count(smokers where tar and not smokes and cancer), count(smokers where tar and not smokes)) - share(count(smokers where not tar and not smokes and cancer), count(smokers where not tar and not smokes))
+    tar_does = smoking * tar_smoker + (1 - smoking) * tar_other
+    heading("2. Smoking and cancer, with a gene nobody sees. What does smoking do to the chance of cancer?")
+    said("   the truth, from the equations", truth, truth)
+    said("   the truth, by doing: each person smoking and not", done, truth)
+    said("   counted: cancer of smokers, less of the others (correlation)", counted, truth)
+    said("   the back door, if we could see the gene", gene_share * gene_yes + (1 - gene_share) * gene_no, truth)
+    said("   the front door: what smoking does to the tar", tar_if, 0.8)
+    said("                   what the tar does to cancer, smoking held", tar_does, 0.3)
+    said("                   the two together", tar_if * tar_does, truth)
+}

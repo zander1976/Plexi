@@ -1,0 +1,60 @@
+// The plan of the room (a file cannot be called room: that is a word of the language): walls are lines from a to b. And how far a beam goes from a place before it meets one.
+//
+// 10 m by 8 m, with a corner cut off at the top right, a table in the middle and a pillar near the bottom left, so no two places look alike.
+
+use maths
+
+layout wall {
+    float ax
+    float ay
+    float bx
+    float by
+}
+
+constant beams = 8                          // all around, one every eighth of a turn
+constant farthest = 20.0                    // m: what a beam says that meets nothing (only from outside the room)
+
+memory {
+    walls = room for 32 wall
+}
+
+def begin() {
+    clear walls
+    add wall(0, 0, 10, 0) to walls          // the room
+    add wall(10, 0, 10, 6) to walls
+    add wall(10, 6, 8, 6) to walls
+    add wall(8, 6, 8, 8) to walls
+    add wall(8, 8, 0, 8) to walls
+    add wall(0, 8, 0, 0) to walls
+    add wall(4, 3.3, 5.5, 3.3) to walls     // the table
+    add wall(5.5, 3.3, 5.5, 4.5) to walls
+    add wall(5.5, 4.5, 4, 4.5) to walls
+    add wall(4, 4.5, 4, 3.3) to walls
+    add wall(1, 1, 1.6, 1) to walls         // the pillar
+    add wall(1.6, 1, 1.6, 1.6) to walls
+    add wall(1.6, 1.6, 1, 1.6) to walls
+    add wall(1, 1.6, 1, 1) to walls
+}
+
+// How far beam k goes from (x, y), looking along heading, before it meets a wall. Where the beam is x + t d and the wall a + s e,
+// they meet where t d - s e = a - x: cross both sides with e for t, and with d for s
+def far(float x, float y, float heading, int k) -> float {
+    angle = heading + 0.7853982 * as_float(k)
+    dx = maths.cos(angle)
+    dy = maths.sin(angle)
+    best = farthest
+    count w below count(walls) {
+        it = walls.w
+        ex = it.bx - it.ax
+        ey = it.by - it.ay
+        under = dx * ey - dy * ex
+        when under != 0 {
+            fx = it.ax - x
+            fy = it.ay - y
+            t = (fx * ey - fy * ex) / under             // along the beam
+            s = (fx * dy - fy * dx) / under             // along the wall, from 0 to 1
+            when t > 0 and s >= 0 and s <= 1 and t < best { best = t }
+        }
+    }
+    return best
+}

@@ -1,0 +1,370 @@
+// Lagrange, 1788 (Mécanique analytique) and 1797: to find the best x where g(x) = 0, add a lambda for each constraint and look for the place where
+// every slope of
+//
+//     L(x, lambda) = f(x) - lambda g(x)
+//
+// is 0: by x that is grad f = lambda grad g (the level lines touch), and by lambda it is g = 0. We write f and g, and L, as on paper. The slopes of
+// L are the compiler's, and so is the bend, the slope of the slope (d slope(z, i) / d z.j): that is the KKT system, and kkt.newton walks to where
+// all of it is 0, x and lambda together.
+//
+//     ./plexi run examples/lagrange
+//
+// And lambda means something: it is how much the best f changes when the constraint is moved by one, d f* / d c. Each case says what.
+//
+// 1. The biggest box from a card of 24 square units: the cube, and lambda is the volume one more unit of card would give.
+// 2. A portfolio of 4: the least variance for a wanted return. Lambda is the price of return, in variance, and along the frontier it is its slope.
+// 3. A hanging chain of many links: the least energy, each link its length. Each lambda is the pull in its link, and the chain is compared with cosh.
+// 4. Limits that need not hold with =: the same portfolio with no selling short, by an augmented Lagrangian (Hestenes and Powell, 1969) around
+//    lowest.lbfgs. A limit that does not press has a lambda of 0; one that presses says how much it costs. Checked against Newton with it held as =.
+
+
+use lowest
+use maths
+use page
+
+constant most_links = 32
+
+memory {
+    first    = room for 128 double
+    surface  = double                       // of the card
+    mu       = 4 double                     // expected return of each
+    risk     = 16 double                    // covariance, lines of 4
+    wanted   = double                       // the return asked for
+    links    = int                          // of the chain
+    span     = double                       // from one hook to the other
+    length   = double                       // of the whole chain
+    best     = 128 double                   // a copy of kkt.z
+    held     = 8 double                     // 4: after Newton with w.0 held at 0
+
+    // the augmented Lagrangian: w >= 0 for all 4, and the two = of the portfolio
+    price    = 2 double                     // lambda of return and of the budget
+    pushes   = 4 double                     // lambda of w.i >= 0
+    rho      = double                       // how hard a broken constraint is punished
+    w        = 4 double
+    spread   = room for 4 double
+    goes     = room for 16 double
+}
+
+// 1. The box: x.0, x.1, x.2 its sides, z.3 the lambda of the card
+def volume(many double z) -> double { return z.0 * z.1 * z.2 }
+def card(many double z) -> double { return 2.0 * (z.0 * z.1 + z.1 * z.2 + z.0 * z.2) - surface }
+def box_l(many double z) -> double { return volume(z) - z.3 * card(z) }
+def box_slope(many double z, int i) -> double { return d box_l(z) / d z.i }
+
+// 2. The portfolio: z.0 to z.3 how much of each, z.4 the lambda of the return, z.5 of the budget (all of it, 1)
+def variance(many double z) -> double {
+    total = as_double(0)
+    count i below 4 { count j below 4 { total = total + z.i * risk.(i * 4 + j) * z.j } }
+    return total
+}
+def gives(many double z) -> double {
+    total = as_double(0)
+    count i below 4 { total = total + mu.i * z.i }
+    return total - wanted
+}
+def spends(many double z) -> double { return z.0 + z.1 + z.2 + z.3 - 1.0 }
+def money_l(many double z) -> double { return variance(z) - z.4 * gives(z) - z.5 * spends(z) }
+def money_slope(many double z, int i) -> double { return d money_l(z) / d z.i }
+// the same, and w.0 held at 0 by its own lambda z.6
+def held_l(many double z) -> double { return money_l(z) - z.6 * z.0 }
+def held_slope(many double z, int i) -> double { return d held_l(z) / d z.i }
+
+// 3. The chain: joint j from 1 to links - 1 has x at z.(j - 1) and y at z.(links - 1 + j - 1); the ends hang on hooks at (0, 0) and (span, 0).
+// Then the lambda of link i (from joint i to joint i + 1) is z.(2 * (links - 1) + i)
+def joint_x(many double z, int j) -> double {
+    out = span
+    when j == 0 { out = as_double(0) }
+    when j > 0 and j < links { out = z.(j - 1) }
+    return out
+}
+def joint_y(many double z, int j) -> double {
+    out = as_double(0)
+    when j > 0 and j < links { out = z.(links - 1 + j - 1) }
+    return out
+}
+def link() -> double { return length / as_double(links) }
+def energy(many double z) -> double {                   // each link weighs its length and hangs at its middle: g = 1
+    total = as_double(0)
+    count i below links { total = total + link() * (joint_y(z, i) + joint_y(z, i + 1)) / 2.0 }
+    return total
+}
+def stretch(many double z, int i) -> double {           // 0 when link i is as long as it is
+    dx = joint_x(z, i + 1) - joint_x(z, i)
+    dy = joint_y(z, i + 1) - joint_y(z, i)
+    return root(dx * dx + dy * dy) - link()
+}
+def chain_l(many double z) -> double {
+    total = energy(z)
+    count i below links { total = total - z.(2 * (links - 1) + i) * stretch(z, i) }
+    return total
+}
+def chain_slope(many double z, int i) -> double { return d chain_l(z) / d z.i }
+
+// The continuous chain: y = a cosh((x - span / 2) / a) - a cosh(span / (2 a)), with 2 a sinh(span / (2 a)) = length
+def too_long(double a) -> double { return 2.0 * a * maths.sinh(span / (2.0 * a)) - length }
+def catenary_a() -> double {
+    a = as_double(0.3) * span
+    count k below 60 { a = a - too_long(a) / (d too_long(a) / d a) }
+    return a
+}
+def catenary(double a, double x) -> double { return a * maths.cosh((x - span / 2.0) / a) - a * maths.cosh(span / (2.0 * a)) }
+
+def size_of(double v) -> double {
+    out = v
+    when v < 0 { out = -v }
+    return out
+}
+def least_of(double a, double b) -> double {
+    out = a
+    when b < a { out = b }
+    return out
+}
+
+// 4. The augmented Lagrangian of the portfolio with w >= 0: lbfgs finds the x where this is least, then the lambdas learn from what is broken
+def most_of(double a, double b) -> double {
+    out = a
+    when b > a { out = b }
+    return out
+}
+def al_cost(many double x) -> double {
+    total = variance(x)
+    e = gives(x)
+    total = total - price.0 * e + rho / 2.0 * e * e
+    e = spends(x)
+    total = total - price.1 * e + rho / 2.0 * e * e
+    count i below 4 {
+        over = most_of(as_double(0), pushes.i - rho * x.i)
+        total = total + (over * over - pushes.i * pushes.i) / (2.0 * rho)
+    }
+    return total
+}
+
+def say(text what, double x, int digits) {
+    page.words(what)
+    page.precise(x, digits, 44)
+    page.next()
+}
+
+def box() {
+    surface = as_double(24)
+    clear first
+    add as_double(1) to first
+    add as_double(2) to first
+    add as_double(3) to first
+    add as_double(0.3) to first
+    kkt.begin(first)
+    kkt.newton(box_slope, 0.000000000001, 60)
+    page.words("1. The biggest box from a card of 24")
+    page.next()
+    say("sides", kkt.z.0, 9)
+    say("", kkt.z.1, 9)
+    say("", kkt.z.2, 9)
+    say("volume", volume(kkt.z), 9)
+    say("lambda of the card", kkt.z.3, 9)
+    page.words("   one more unit of card gives this much more volume: dV / dS = side / 4")
+    page.next()
+    page.words("rounds of Newton")
+    page.whole(kkt.rounds, 44)
+    page.next()
+    page.next()
+}
+
+def portfolio(double r) {
+    wanted = r
+    clear first
+    count i below 4 { add as_double(0.25) to first }
+    add as_double(0) to first
+    add as_double(0) to first
+    kkt.begin(first)
+    kkt.newton(money_slope, 0.000000000000001, 20)
+    each best as v at i where i < 6 { v = kkt.z.i }
+}
+
+def money() {
+    clear spread
+    clear goes
+    mu.0 = 0.05
+    mu.1 = 0.08
+    mu.2 = 0.12
+    mu.3 = 0.15
+
+    add as_double(0.10) to spread
+    add as_double(0.15) to spread
+    add as_double(0.22) to spread
+    add as_double(0.30) to spread
+
+    add as_double(1) to goes
+    add as_double(0.3) to goes
+    add as_double(0.2) to goes
+    add as_double(0.1) to goes
+    add as_double(0.3) to goes
+    add as_double(1) to goes
+    add as_double(0.5) to goes
+    add as_double(0.3) to goes
+    add as_double(0.2) to goes
+    add as_double(0.5) to goes
+    add as_double(1) to goes
+    add as_double(0.6) to goes
+    add as_double(0.1) to goes
+    add as_double(0.3) to goes
+    add as_double(0.6) to goes
+    add as_double(1) to goes
+    each risk as v at k { v = goes.k * spread.(k / 4) * spread.(rest(k, 4)) }
+
+    portfolio(as_double(0.10))
+    page.words("2. The least variance for a return of 10%, of 4 that give 5, 8, 12 and 15%")
+    page.next()
+    count i below 4 {
+        page.words("how much of")
+        page.whole(i + 1, 13)
+        page.precise(best.i, 9, 44)
+        page.next()
+    }
+    say("variance", variance(best), 9)
+    say("lambda of the return", best.4, 9)
+    page.words("   the price of return: 1% more return costs lambda / 100 more variance. It is the slope of the frontier")
+    page.next()
+    say("lambda of the budget", best.5, 9)
+    page.words("   what one more unit of money to spread would change the variance by")
+    page.next()
+    page.words("return     variance           lambda        spread")
+    page.next()
+    count k below 5 {
+        r = as_double(0.06) + 0.02 * as_double(k)
+        portfolio(r)
+        page.precise(r, 2, 6)
+        page.precise(variance(best), 9, 22)
+        page.precise(best.4, 9, 36)
+        page.precise(root(variance(best)), 9, 50)
+        page.next()
+    }
+    page.next()
+}
+
+def chain(int n) {
+    links = n
+    a = catenary_a()
+    clear first
+    count j from 1 to n - 1 { add span * as_double(j) / as_double(n) to first }
+    count j from 1 to n - 1 {
+        t = as_double(j) / as_double(n)
+        add as_double(-2) * a * t * (1.0 - t) * 4.0 * (maths.cosh(span / (2.0 * a)) - 1.0) / 2.0 to first
+    }
+    count i below n { add 0.0 - a * 1.5 to first }
+    kkt.begin(first)
+    kkt.newton(chain_slope, 0.000000000001, 100)
+    each best as v at i where i < 3 * n - 2 { v = kkt.z.i }
+
+    gap = as_double(0)
+    count j from 1 to n - 1 { gap = most_of(gap, size_of(joint_y(best, j) - catenary(a, joint_x(best, j)))) }
+    low = as_double(1000000)
+    high = as_double(0)
+    count i below n {
+        pull = 0.0 - best.(2 * (n - 1) + i)
+        flat = pull * (joint_x(best, i + 1) - joint_x(best, i)) / link()
+        low = least_of(low, flat)
+        high = most_of(high, flat)
+    }
+    page.whole(n, 6)
+    page.precise(gap, 9, 22)
+    page.precise(low, 9, 36)
+    page.precise(high, 9, 50)
+    page.precise(a, 9, 64)
+    page.precise(0.0 - best.(2 * (n - 1)), 9, 78)
+    page.precise(0.0 - best.(2 * (n - 1) + n / 2), 9, 92)
+    page.whole(kkt.rounds, 100)
+    page.next()
+}
+
+def chains() {
+    span = as_double(1)
+    length = as_double(1.5)
+    page.words("3. A chain of 1.5 between hooks 1 apart, each link its length, the least energy")
+    page.next()
+    page.words("   lambda of a link is how much lower the chain would hang if that link were 1 longer: it is minus the pull in it")
+    page.next()
+    page.words("links   most off cosh   sideways pull, least  most      a of cosh     pull at the top  at the bottom  rounds")
+    page.next()
+    chain(8)
+    chain(16)
+    chain(32)
+    page.words("   the sideways pull is the same in every link (nothing pulls sideways but the links), and it is a: the cosh of the book")
+    page.next()
+    page.next()
+}
+
+def limits() {
+    wanted = as_double(0.13)
+    rho = as_double(100)
+    clear first
+    count i below 4 { add as_double(0.25) to first }
+    price.0 = 0
+    price.1 = 0
+    count i below 4 { pushes.i = 0 }
+    lowest.begin(first)
+    inner = 0
+    count round below 40 {
+        lowest.lbfgs(al_cost, 0.0000000000001, 1000)
+        inner = inner + lowest.rounds
+        each w as v at i { v = lowest.x.i }
+        price.0 = price.0 - rho * gives(w)
+        price.1 = price.1 - rho * spends(w)
+        each pushes as p at i { p = most_of(as_double(0), p - rho * w.i) }
+        clear first
+        count i below 4 { add w.i to first }
+        lowest.begin(first)
+    }
+
+    clear first
+    count i below 4 { add as_double(0.25) to first }
+    add as_double(0) to first
+    add as_double(0) to first
+    add as_double(0) to first
+    kkt.begin(first)
+    kkt.newton(held_slope, 0.000000000000001, 20)
+    each held as v at i where i < 7 { v = kkt.z.i }
+
+    page.words("4. A return of 13% with no selling short: w >= 0, by an augmented Lagrangian, and by Newton with the first held at 0")
+    page.next()
+    page.words("                                  augmented     Newton, held")
+    page.next()
+    count i below 4 {
+        page.words("how much of")
+        page.whole(i + 1, 13)
+        page.precise(w.i, 9, 44)
+        page.precise(held.i, 9, 60)
+        page.next()
+    }
+    page.words("variance")
+    page.precise(variance(w), 9, 44)
+    page.precise(variance(held), 9, 60)
+    page.next()
+    page.words("lambda of the return")
+    page.precise(price.0, 9, 44)
+    page.precise(held.4, 9, 60)
+    page.next()
+    page.words("lambda of the budget")
+    page.precise(price.1, 9, 44)
+    page.precise(held.5, 9, 60)
+    page.next()
+    count i below 4 {
+        page.words("lambda of w >= 0, of")
+        page.whole(i + 1, 22)
+        page.precise(pushes.i, 9, 44)
+        when i == 0 { page.precise(held.6, 9, 60) }
+        page.next()
+    }
+    page.words("   0: that limit does not press. More than 0: the variance it costs, for each unit it could go under 0")
+    page.next()
+    page.words("rounds: 40 of the lambdas, and of lbfgs in all")
+    page.whole(inner, 60)
+    page.next()
+}
+
+def start() {
+    box()
+    money()
+    chains()
+    limits()
+    page.show()
+}

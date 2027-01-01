@@ -1,0 +1,75 @@
+// 4. An instrument. Does an hour more at the gym a week make you fitter, and by how much? 200,000 people:
+//
+//        keen     = bell                                   hidden: nobody can measure how keen someone is
+//        voucher  = luck < 0.5                             a lottery: half get a voucher for the gym
+//        hours    = 2 + 1.5 voucher + keen + 0.5 bell      the keen go more, and so do those with a voucher
+//        fitness  = 0.5 hours + 2 keen + bell              an hour a week gives 0.5: the true effect
+//
+//    keen -> hours and keen -> fitness: a back door through something hidden, and no tar in between for a front door. But the lottery moves
+//    the hours and nothing else, and nothing moves the lottery. So what the voucher does to fitness, over what it does to the hours, is what
+//    an hour does (Wald, 1940; with one instrument this is two-stage least squares):
+//
+//        effect = (fitness with voucher - fitness without) / (hours with voucher - hours without)
+
+use chance
+use numbers
+use stats
+use fit
+use page
+
+constant gym_people = 200000
+
+layout gym_goer {
+    bool voucher
+    float keen
+    float hours
+    float fitness
+}
+
+memory {
+    gym = gym_people gym_goer
+}
+
+// The same table as doors.plexi: a file can only print through page from its own functions
+def said(text what, float estimate, float truth) {
+    page.words(what)
+    page.number(estimate, 3, 76)
+    page.number(estimate - truth, 3, 88)
+    page.next()
+}
+
+def heading(text what) {
+    page.next()
+    page.words(what)
+    page.next()
+    page.ends_at("effect", 76)
+    page.ends_at("off by", 88)
+    page.next()
+}
+
+def show() {
+    each gym as p at i {
+        who = chance.stream(1986 + 3, i)
+        keen = numbers.bell(who, 0)
+        voucher = luck(who, 1) < 0.5
+        hours = 2 + 1.5 * doors.one_if(voucher) + keen + 0.5 * numbers.bell(who, 2)
+        fitness = 0.5 * hours + 2 * keen + numbers.bell(who, 3)
+    }
+    truth = 0.5
+    heading("4. A lottery for gym vouchers. What does an hour a week more do to fitness?")
+    said("   the truth, from the equations", truth, truth)
+    said("   the line through hours and fitness (regression)", stats.slope(gym.hours, gym.fitness), truth)
+    fit.begin(2)
+    in order gym as g {
+        fit.put(0, g.hours)
+        fit.put(1, g.keen)
+        fit.row(g.fitness)
+    }
+    fit.solve()
+    said("   the back door, if we could see how keen", fit.columns.0.slope, truth)
+    more_fit = stats.mean(gym.fitness where voucher) - stats.mean(gym.fitness where not voucher)
+    more_hours = stats.mean(gym.hours where voucher) - stats.mean(gym.hours where not voucher)
+    said("   the voucher: what it does to fitness", more_fit, truth * 1.5)
+    said("                what it does to the hours", more_hours, 1.5)
+    said("                the one over the other (instrument)", more_fit / more_hours, truth)
+}

@@ -6,6 +6,7 @@ Every example is a test of the language, not only of the code. When Plexi code c
 
 | Seen in | What it showed |
 |---|---|
+| examples/causal | Pearl needed no new syntax: `count(town where young and pill and well)` over `count(town where young and pill)` is P(well given pill, young), and the do of a made-up world is one more bool per row with the same `luck(who, 2)`. Awkward: a file cannot call a printing helper of another file (it changes that file), so `said` and `heading` are copied into three files; a field and a variable of the same name (`young`) inside a `where` is refused, so the shares are `young_share`; and the graph itself lives only in comments (PLAN 66) |
 | examples/fireworks | `place' = speed` and `speed' = gravity - drag` inside `each ... for main.step` is the physics as a book writes it, and the compiler runs it on the GPU, stepped by Runge-Kutta, 100,000 stars at 1.2 ms a frame |
 | packages/bayes | No new syntax was needed: layouts, overloading by type and the dot made `beta(1, 1).after(7, 3)` read well, and a beta cannot go where a normal is wanted |
 | packages/teach | One word picks the optimizer (`teach.learn_by(teach.muon)`): the best choice is the easiest one |
@@ -16,7 +17,13 @@ Every example is a test of the language, not only of the code. When Plexi code c
 | everything | The same bits on one core, all cores, the GPU, WebAssembly and our own compiler made every comparison fair (optimizers, detectors, samplers) |
 | packages/fit, curves | A function given to a function, and the compiler's `d model(x, i, j) / d x` of it, made Gauss-Newton a page: nobody writes a Jacobian, and Rosenbrock, Michaelis-Menten, a decay and a sine all just work |
 | packages/fit, beliefs | A prior is one more row, so weights, ridge and Bayes needed nothing new: the same Givens triangle, and the same QR for curves |
+| examples/circuits | `i' = (battery - it.r * it.i - it.v) / coil` and `v' = it.i / small_cap` in one `each ... for` is Kirchhoff, and the units check it: V over ohm*s is A/s. Four RLCs are four rows, and Heaviside's expansion theorem agrees with the stepped ODE to 5 uV in floats and 6 nV in doubles |
+
+| examples/particles | The EKF's Jacobian is `d plan.far(b.x, b.y, b.heading, k) / d heading`: the slope of a ray cast through 14 walls and a `when`, with nobody writing it. 10,000 particles, a fixed-order prefix sum (100 blocks as an `each`, then each row adds its own block) and systematic resampling as a binary search per row are five `each` lines, all on the GPU |
 | examples/brake | The model adds up its own integral over `calculus.nodes`, and the slopes go straight through the sum: physics as an integral, fitted, with no derivative by hand and no special case for no air |
+| examples/lagrange | `d slope(z, i) / d z.j` of `slope = d box_l(z) / d z.i` is the compiler's slope of its own slope: the KKT matrix of Newton on (x, lambda), also of a 32-link chain, and nobody writes it. Worked the first time |
+
+| examples/arm | M, Coriolis and gravity from two energies by Lagrange: `d kinetic(q0, q1, e0, e1, load) / d w0` is M, `d2 kinetic / d q1 d w0` the turning pushes; the DH Jacobian is `d kinematics.frame(arm, q, n, r) / d q.j`, equal to the book's to 1e-15 |
 
 ## What was awkward
 
@@ -49,10 +56,14 @@ Every example is a test of the language, not only of the code. When Plexi code c
 | packages/state | the memory names x, u, y, a, b, c, d, q, r are the package's names inside too, so the QR of the eigenvalues says `pp`, `qq`, `xx`; no `break` either, so hqr is `repeat until is_found` | names that belong to a file's memory only after a dot; a way out of a loop |
 | examples/control | a slope by a double through `maths.sin` is refused: the float version keeps the slope. The model is floats | slopes for each version of a function |
 | examples/control | `model.rate'at(top, 0.0, i, j)` and `d rate(top, 0.0, i) / d wanted`: five numbers a call. In Leibniz it reads `A = d rate / d at` and `B = d rate / d wanted`, at `top`, all of it at once | the move to `d y / d x` (docs/REVIEW.md), and a Jacobian as one value |
+
+| examples/control | `model.rate'at(top, 0.0, i, j)` and `rate'wanted(top, 0.0, i)`: five numbers a call. In Leibniz it reads `A = d rate / d at` and `B = d rate / d wanted`, at `top`, all of it at once | the move to `d y / d x` (docs/REVIEW.md), and a Jacobian as one value |
+| examples/circuits | No henry, siemens or ohm sign (`10 mohm*s` is 10 mH, `10 mH` is an error); the law is `C dv/dt = i` but only `v' = i / C` can be written; a function that does an LU cannot give back H(jw), so it is left in `answered.0`; complex numbers are floats only, so a `phasor` layout of doubles with `times_of`, `over_of` by hand; no dB; `ode` has no units | H, S, Wb and Ω; a law with its factor on the left; complex doubles with + - * /; docs/PLAN 65 |
 | our own compiler | broken C for `part(names, taken.c.name.from, ...)` inside `add`; a memory named `bit` refused | the two compilers must agree |
 | our own compiler | broken C for `part(names, taken.c.name.from, ...)` inside `add`; a memory named `bit` refused | the two compilers must agree. Looked again 1 Jan: a memory `bit`, and `add part(names, taken.c.name.from, taken.c.name.long), "!" to words` in a `count`, build and give the same in both. If it comes back, keep the program that did it |
 | examples/pole | `./plexi run` of a game said nothing at all, because run only does `start()` | fixed: it says that it is a game and to `./plexi play` it (or release). R starts the carts again, and the screen says what the green boxes are |
 | games, tests | a function that reads the clock cannot give back a value (`-> float`), so it is `score(...)` and then `x = scored`, two lines | not changed, on purpose, see below |
+| examples/causal, examples/arm, examples/bootstrap | Three things the tools got wrong on new code: our own compiler took `town = 1000 patient` as many rows but not `town = people patient` (a constant), so it refused `count(town where well)` that Python took; the editor lost the names in a one-line body `-> double = frame(arm, q)`; and `resample.jackknife` was never called, so the editor could not read it. The last one also taught something: the jackknife of a median says 0.47 where the bootstrap says 5.38 (Efron 1982) | fixed in selfhost/picks.plexi and python/names.py; every function of a package is called by an example |
 
 ## Why a function with `->` cannot read the clock
 
@@ -74,8 +85,11 @@ until the owner says yes.
 | packages/quantum | `room for most complex` with a constant `most` stops with "65536complex: a letter on a number is its size": the constant is put in as if glued to the layout name. `room for most * 1 complex` works | constants in a count must not be read as a number with a unit |
 | packages/quantum | inside `each amps as a`, a bare `y` is the field `a.y` of complex, so a local called `y` (the work register) is "expected float but this is int"; and `bit` is a type, so a mask cannot be called that | names inside `each` that say which is a field |
 | packages/quantum | complex has no `+` and `*`, so a gate is `complex((a.x + other.x) * half_root, ...)` by hand; a measurement cannot give back what it saw, so it is `quantum.measure(q, seed, k)` then `quantum.measured` | operators for layouts; impure functions that give back a value |
+
+| packages/resample | A row of an `each` has no scratch memory and a function cannot take a slice of a group, so a sample cannot be handed to `stats.middle`: the statistic is a function of a line number, reading rows through `resample.row(line, k)`, and the median of a sample is counted out in n² | slices of a group as values (`waits.(rows)`), scratch memory for a row |
 | examples/brake, packages/fit | `maths.exp'(x)` of a double was an error ("expected float"): only the float one had a slope, so a decay could not be fitted in doubles | done: a version for doubles with the same names gets its slope too, in both compilers |
 | examples/brake | `100.0 / 3.6` is a float, so `as_double(100) / 3.6`; 1e24 is "more digits than a double can hold" and becomes `as_double(1000000000000.0) * 1000000000000.0` | numbers that become doubles by themselves, and a way to write 1e24 |
+| examples/arm | a constant is a float, so a link 0.8 m long is `def long_2() -> double`; a `->` function has no table of its own, so a 3 by 4 DH frame is 12 variables and 12 `when which ==` lines, and every number of it works the whole chain out again; no `break`, so IK is `when not is_there` in a count | double constants; small tables as values (docs/NOTATION.md); a function that gives back a layout |
 | examples/brake | a memory called `start` meets `def start()`: memory and functions share one list of names | names that know what they are |
 | packages/calculus | `area_of(many double ...)` cannot stand next to `area_of(many float ...)` ("already taken"), so it is `area_of_doubles` | overloading by the kind of a group |
 | packages/calculus | a function that gives something back cannot keep anything, so Gauss's points are not kept "on first use": `area_by_gauss` works them out each time (cheap), or `calculus.gauss(n)` fills them first | a value that is worked out once, at compile time or the first time it is asked |
@@ -88,6 +102,10 @@ until the owner says yes.
 | docs/review-slopes.md | five kinds of wrong slope gave a number and no error: `as_float` of a float cut it, `g(x, x > 1)` lost the `x`, by one of many through `in order` and `sum` gave 0, an int memory was blamed as 0, `g = g + x` twice in a row of an `each` sent the blame back 2 and 4 times, and maths was wrong far away and at its special points (erf at 0, pow at x = 1, atan2 on the lines). Fixed in both compilers and in maths, with the value kept to the bit (`y / x` is 0 on the line, but has the slope) | a slope that cannot be right is refused, never 0; every slope rule checked against a finite difference |
 
 | the same bits, checked harder (23) | a test of the same bits has to ask the card as well, raw bytes and not a sum of 32 bits. Once it did, Metal was not there at all for a program that uses `packages/system`: a layout with doubles that no kernel touches went into the Metal source, Metal refused all of it, and the cores did everything while the answer looked right. And MoltenVK with `MVK_CONFIG_FAST_MATH_ENABLED=1` gave other bits in 6 of 10 random programs | a test that says where it ran (trips on the card); the host says what the card may do (fast math never, by `VK_EXT_layer_settings`), and the C says it too (`#pragma STDC FP_CONTRACT OFF`), not only the flags |
+
+| examples/lagrange | no slope through a function that is given functions (`lagrangian(def f, def g, z)`: "no function called 'lagrangian'"), so each case writes its own L and a one-line slope; a memory called `start` hides `def start()` with "this has no start()"; `use kkt` of a file in the folder is refused, it is there without | slopes through given functions; one list of names that says which clash |
+
+| examples/particles | a file called `room` breaks every `room.far(...)` with "expected the line to end but found 'room'" (`room for` is a word of the language); a variable `x` in a function clashes with the field `x` of an `each` further down, and the error points at the `each` | words of the language that may still be names after a dot; the clash shown where the variable is made |
 
 ## What the owner asked for, in his words
 

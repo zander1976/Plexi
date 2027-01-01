@@ -98,7 +98,7 @@ def made_at(int file, int name) -> int {
             many = i + 2
             is_room = is_token(many, "room") or is_token(many, "inbox")
             when is_room { many = many + 2 }
-            when same_word(i, name) and (tokens.many.kind == kind_int or is_room and tokens.many.kind == kind_name) { found = i }      // room for most_sales sale: a constant
+            when same_word(i, name) and (tokens.many.kind == kind_int or tokens.many.kind == kind_name and (is_room or is_name_token(many + 1))) { found = i }      // 1000 patient, people patient, room for most_sales sale
         }
     }
     return found

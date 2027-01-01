@@ -220,7 +220,13 @@ class Everything(unittest.TestCase):
         for path in OURS:
             known = next((k for k in looked.values() if k.file_of(path) and server.Server.belongs(path, k.places["main"][0])), None) or looked.setdefault(path, names.look(path))
             self.assertEqual([one.message for one in known.mistakes if not one.is_doubt], [], path)
+            before = None
             for token in lex(path.read_text(), path):
+                glued = before is not None and before.kind in ("int", "float") and token.text in ("f", "p", "n", "u", "k", "M", "G") and \
+                    int(before.line) == int(token.line) and before.line.column + len(before.text) == token.line.column      # 1k ohm, 100u F: a size
+                before = token
+                if glued:
+                    continue
                 if token.kind == "name" and token.text not in fine and token.text not in ("net", "raylib", "page", "npu"):       # outside net { }
                     seen += 1
                     place = int(token.line), token.line.column

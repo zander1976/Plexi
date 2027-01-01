@@ -1,0 +1,87 @@
+// How sure is a number, when there is no formula for it? Draw the data again (Efron 1979).
+//
+//     ./plexi run examples/bootstrap
+//
+// 1. The law schools: 15 American law schools in 1973, the mean LSAT of their students and the mean grades (GPA). How strongly do they go together?
+//    The correlation, its bootstrap standard error, the percentile and BCa intervals, and the jackknife. Efron and Tibshirani's book has 0.776 and about 0.13.
+// 2. The median of 31 incomes, most small and a few large: no formula says how sure a median is, the bootstrap does.
+// 3. Mice after an operation, days they lived, 7 treated and 9 not (the same book, chapter 2). Is the treatment better, or was it luck?
+//    A permutation test with 20,000 deals, next to Welch's t test.
+
+use resample
+use chance
+use stats
+use numbers
+use page
+
+constant seed = 1979
+constant rounds = 4000
+
+table lsat of float { 576, 635, 558, 578, 666, 580, 555, 661, 651, 605, 653, 575, 545, 572, 594 }
+table gpa of float { 3.39, 3.30, 2.81, 3.03, 3.44, 3.07, 3.00, 3.43, 3.36, 3.13, 3.12, 2.74, 2.76, 2.88, 2.96 }
+table treated of float { 94, 197, 16, 38, 99, 141, 23 }
+table control of float { 52, 104, 146, 10, 51, 30, 40, 27, 46 }
+
+memory {
+    incomes = room for 31 float                  // thousands a year
+}
+
+def r(int line) -> float = resample.goes_with_of(lsat, gpa, line)
+def middle(int line) -> float = resample.middle_of(incomes, line)
+
+def line_of(text name, float x, int digits) {
+    page.words(name)
+    page.number(x, digits, 52)
+    page.next()
+}
+
+def range_of(text name, chance_range it, int digits) {
+    page.words(name)
+    page.number(it.low, digits, 52)
+    page.words("  to")
+    page.number(it.high, digits, 64)
+    page.next()
+}
+
+def start() {
+    // 1. Law schools
+    page.words("1. law schools, n = 15: correlation of LSAT and GPA")
+    page.next()
+    resample.bootstrap(r, count(lsat), rounds, seed)
+    line_of("   r", resample.seen, 3)
+    line_of("   bootstrap standard error (4000)", resample.spread(), 3)
+    line_of("   bootstrap bias", resample.bias(), 4)
+    range_of("   95% percentile interval", resample.between(0.95), 3)
+    range_of("   95% BCa interval", resample.bca(0.95), 3)
+    line_of("   jackknife standard error", resample.jack_spread(), 3)
+    line_of("   jackknife bias", resample.jack_bias(), 4)
+    line_of("   p of r by chance (t, n - 2)", stats.line_by_chance(lsat, gpa), 5)
+
+    // 2. The median of a skewed sample
+    count i below 31 { add 30 * numbers.grown(0.8 * numbers.bell(chance.stream(seed, 100), i)) to incomes }
+    page.next()
+    page.words("2. 31 incomes, thousands: most small, a few large")
+    page.next()
+    line_of("   mean", stats.mean(incomes), 2)
+    resample.bootstrap(middle, count(incomes), rounds, seed)
+    line_of("   median", resample.seen, 2)
+    line_of("   bootstrap standard error of the median", resample.spread(), 2)
+    range_of("   95% percentile interval", resample.between(0.95), 2)
+    range_of("   95% BCa interval", resample.bca(0.95), 2)
+    resample.jackknife(middle, count(incomes))          // the jackknife is known to go wrong for a median (Efron 1982): it moves in jumps
+    line_of("   jackknife error of the median", resample.jack_spread(), 2)
+    range_of("   95% interval of the mean, t", chance.mean_between(incomes, 0.95), 2)
+
+    // 3. Mice: a permutation test and a t test
+    page.next()
+    page.words("3. mice, days lived: 7 treated, 9 control")
+    page.next()
+    line_of("   mean treated", stats.mean(treated), 2)
+    line_of("   mean control", stats.mean(control), 2)
+    resample.shuffle_test(treated, control, 20000, seed)
+    line_of("   difference", resample.difference_seen, 2)
+    line_of("   permutation test, 20000 deals: p", resample.by_chance, 4)
+    line_of("   Welch t", stats.t_of(treated, control), 3)
+    line_of("   Welch t test: p", stats.different_by_chance(treated, control), 4)
+    page.show()
+}

@@ -1,6 +1,23 @@
 // A made-up lidar: scans of 720 rays in a ring of 32, and what it says compared with what is really there.
 //
 //     ./plexi run examples/lidar
+//
+// What was awkward to say (PLAN 106). First what we wanted to write, then what we had to write:
+// 1. A ring.           `stamps = ring of 32 stamp`, `add`, `stamps.newest`
+//                      `written`, `rest(number, slots)`, `newest()`, and `where i < written` in every question, or empty slots answer too.
+// 2. A scan is one thing, with its rays in it.     `layout scan { int time  ranges = 720 float }`
+//                      two memories, `stamps` and `ranges`, that only go together because we give both the same slot.
+// 3. One line of a table.     `each ranges.slot as r at ray { }`
+//                      `each ranges as r at i where i / rays == slot`, and `ray = rest(i, rays)`. It asks all 32 lines for one.
+// 4. Nearest in time.  `find stamps as s nearest to time`, with an int
+//                      `nearest as_float(maths.abs(s.time - time))`: after `nearest` only a float. Above 16,777,216 (16.8 s in microseconds)
+//                      a float is not exact, so `nearest as_float(s.time)` could give the wrong order. We order by number.
+// 5. All since a time, oldest first.     `in order stamps since 9500000`
+//                      a `where` and `nearest as_float(s.number)`: it sorts what the ring has in order already.
+// 6. Time.             `9.5 s`, kept exactly
+//                      an int of microseconds, which is full after 35 minutes. Longer needs an int64, and we did not try that here.
+// 7. The least of a sum over rows.     `least(real_range(x, y, angle_of(ray)) for ray in sector)`
+//                      a variable that begins at 1000 and a `count`.
 
 use chance
 use numbers
@@ -38,11 +55,11 @@ layout sector {
 }
 
 memory {
-    stamps  = 32 stamp
-    ranges  = 32 by 720 float                   // one line for each slot of the ring
+    stamps  = slots stamp
+    ranges  = slots by rays float                 // one line for each slot of the ring
     written = int                               // scans so far, also those that are gone
-    points  = 720 point
-    nearby  = 8 sector
+    points  = rays point
+    nearby  = sectors sector
 }
 
 def angle_of(int ray) -> float { return as_float(ray) * 6.2831853 / as_float(rays) }

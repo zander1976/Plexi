@@ -2150,6 +2150,14 @@ def write_doors(bool has_start) {
 
 def start() {
     load source from "program.middle" otherwise { stop "there is no program.middle" }
+    say("#ifdef __clang__")                 // a * b + c stays two steps, each rounded, also when this C is built without -ffp-contract=off
+    end_row()
+    say("#pragma STDC FP_CONTRACT OFF")
+    end_row()
+    say("#pragma clang fp contract(off)")
+    end_row()
+    say("#endif")
+    end_row()
     say("#include ")
     add quote to out
     say("runtime.h")

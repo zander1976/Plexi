@@ -76,6 +76,8 @@ until the owner says yes.
 | examples/brake | a function cannot be made on the spot, so an integrand that depends on the unknowns cannot go to `area_by_gauss`; the model writes the 8-point sum itself | functions that take what is around them (closures), or `area(...)` in doubles |
 | packages/fit, curves | unknowns are `x.0`, `x.1`, `x.2`: what they mean is only in a comment, and the results are `fit.best.1` | unknowns with names, like the fields of a layout, and units on them |
 
+| the same bits, checked harder (23) | a test of the same bits has to ask the card as well, raw bytes and not a sum of 32 bits. Once it did, Metal was not there at all for a program that uses `packages/system`: a layout with doubles that no kernel touches went into the Metal source, Metal refused all of it, and the cores did everything while the answer looked right. And MoltenVK with `MVK_CONFIG_FAST_MATH_ENABLED=1` gave other bits in 6 of 10 random programs | a test that says where it ran (trips on the card); the host says what the card may do (fast math never, by `VK_EXT_layer_settings`), and the C says it too (`#pragma STDC FP_CONTRACT OFF`), not only the flags |
+
 ## What the owner asked for, in his words
 
 - "Make it so the best choice is the easiest choice."

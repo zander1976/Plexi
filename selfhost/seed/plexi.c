@@ -1,3 +1,7 @@
+#ifdef __clang__
+#pragma STDC FP_CONTRACT OFF
+#pragma clang fp contract(off)
+#endif
 #include "runtime.h"
 #include "cores.h"
 static int32_t f$is_letter(int32_t v$letter);

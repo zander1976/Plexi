@@ -63,13 +63,16 @@ class Lab(unittest.TestCase):
         self.assertLessEqual(learned_after(said, "road "), 30)
 
     def test_the_same_every_time(self):
-        """Luck has a key, so two runs are the same to the last digit. And on one core the same as on all"""
+        """Luck has a key, so two runs are the same to the last digit. And on one core the same as on all. PLEXI_THREADS=0 never uses more
+        than one core, =1 always uses all of them (python/compiler/threads.c), and without it plexi picks"""
         first, _ = run(read_files(LAB), LAB)
         again, _ = run(read_files(LAB), LAB)
-        alone, _ = run(read_files(LAB), LAB, ["-DPLEXI_THREADS=1"])
+        alone, _ = run(read_files(LAB), LAB, ["-DPLEXI_THREADS=0"])
+        all_cores, _ = run(read_files(LAB), LAB, ["-DPLEXI_THREADS=1"])
         clean = lambda said: [line for line in said.split("\n") if " ms" not in line]
         self.assertEqual(clean(first), clean(again))
         self.assertEqual(clean(first), clean(alone))
+        self.assertEqual(clean(first), clean(all_cores))
 
     def test_a_group_with_an_each(self):
         """A function that takes a whole group, with an `each` inside that writes fields without a dot. Its names stay as they are"""

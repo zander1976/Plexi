@@ -62,7 +62,8 @@ def start() {
     count k below wide * high {
         a = on_cores.k.light
         b = on_gpu.k.light
-        when a.x != b.x or a.y != b.y or a.z != b.z or on_cores.k.rays != on_gpu.k.rays { differ = differ + 1 }
+        // by their bits: as floats -0 and 0 are the same, and a number that is not one is not even the same as itself
+        when as_bits(a.x) != as_bits(b.x) or as_bits(a.y) != as_bits(b.y) or as_bits(a.z) != as_bits(b.z) or on_cores.k.rays != on_gpu.k.rays { differ = differ + 1 }
         most_off = scene.higher(most_off, scene.higher(scene.higher(away(a.x - b.x), away(a.y - b.y)), away(a.z - b.z)))
     }
     rays = 0
@@ -92,6 +93,7 @@ def start() {
     choose {
         when count(given) > 0 {
             pictures.keep("small.png", colors, wide, high)
+            save on_gpu to "small.dots" otherwise { stop "cannot save small.dots" }      // every bit of the light, for the tests: a PNG has only 8 of them
             add "small.png" to line
         }
         otherwise {

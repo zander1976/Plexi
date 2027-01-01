@@ -349,8 +349,13 @@ class Kernels:
     # The text
 
     def layouts(self):
+        """Every layout, but not those with a double inside: Metal has no doubles, and does not build at all if it sees one. No kernel uses them (see CannotGo)"""
+        layouts = self.emitter.module.layouts
+
+        def has_double(name, seen=()):
+            return any(f.type == "double" or (f.type in layouts and f.type not in seen and has_double(f.type, (*seen, name))) for f in layouts.get(name, ()))
         return [f"typedef struct {{ {' '.join(f'{kept_type(f.type)} {f.name};' for f in fields)} }} {name};"
-                for name, fields in self.emitter.module.layouts.items()]
+                for name, fields in layouts.items() if not has_double(name)]
 
     def shape(self, name):
         """What this memory looks like. The same as in C, see Emitter.group."""

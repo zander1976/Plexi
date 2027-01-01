@@ -22,7 +22,7 @@ from play import HERE, has_own_window, home, what_is_outside, write_c
 
 WEB = HERE / "host/web"
 BUILT = HERE / "build/web"
-FLAGS = ["--target=wasm32-unknown-unknown", "-nostdlib", "-ffreestanding", "-fno-math-errno", "-mbulk-memory", "-O3", "-w", "-DPLEXI_THREADS=0",
+FLAGS = ["--target=wasm32-unknown-unknown", "-nostdlib", "-ffreestanding", "-fno-math-errno", "-mbulk-memory", "-O3", "-ffp-contract=off", "-w", "-DPLEXI_THREADS=0",
          "-isystem", str(WEB / "include")]
 LEFT_OUT = {".plexi", ".py", ".toml", ".md"}
 

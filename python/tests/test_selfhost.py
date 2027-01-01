@@ -10,17 +10,41 @@ import struct
 from fractions import Fraction
 import shutil
 import subprocess
+import sys
 import struct
 import tempfile
 import unittest
 from pathlib import Path
 
+import play
 import selfhost
 import test_seeing
 import vm
 from compiler import CompileError, compile_text, middle, understand
 from contestants import PROBLEMS
 from test_language import CONV
+
+KNOWS_VULKAN = selfhost.vulkan()
+# Linked into a program that goes to the card: at the end it writes in the file trips how often the card did something, so a test knows it was not all on the cores
+TRIPS = """#include <stdatomic.h>
+#include <stdio.h>
+extern atomic_int gpu_trips_;
+__attribute__((destructor)) static void trips_told_(void) { FILE *f = fopen("trips", "w"); if (f) { fprintf(f, "%d", (int)gpu_trips_); fclose(f); } }
+"""
+
+
+def on_card(source, *names):
+    """The same program with these memories `on gpu`: "name" in main, or "file.name" in another file"""
+    source = dict(source) if isinstance(source, dict) else {"main": source}
+    for name in names:
+        file, name = name.split(".") if "." in name else ("main", name)
+        text = source[file]
+        begin = text.index("memory {")
+        end = text.index("}", begin + 8) + 1                  # memory has no other {
+        part, n = re.subn(rf"^(\s*(memory \{{\s*)?{name}\s*=[^\n}}]*?)\s*(//[^\n]*)?(\s*\}})?$", r"\1, on gpu\4", text[begin:end], count=1, flags=re.M)
+        assert n == 1, name
+        source[file] = text[:begin] + part + text[end:]
+    return source
 
 
 def expression(luck, kind, depth):
@@ -2423,6 +2447,73 @@ for name in ("chance", "stats", "numbers", "space"):
     LIGHT[name] = (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text()
 
 
+# Runge-Kutta in floats, so it can go to the card: Van der Pol, planets around a sun, and heat on a plate. Memory `on gpu`
+RK4_FLOATS = """layout swing { float x
+ float v
+ float strength
+ float energy }
+layout planet { vec3 q
+ vec3 p }
+memory { out = room for 90000 byte
+    swings = 2048 swing, on gpu
+    planets = 2048 planet, on gpu
+    plate = 1024 float, on gpu
+    next = 1024 float, on gpu }
+def write(float x) { add as_bits(x) as int to out }
+def orbit(vec3 q, vec3 p) -> float { return (p.x * p.x + p.y * p.y + p.z * p.z) / 2 - 1 / root(q.x * q.x + q.y * q.y + q.z * q.z) }
+def around(int i) -> float {
+    total = -4 * plate.i
+    when rest(i, 32) > 0 { total = total + plate.(i - 1) }
+    when rest(i, 32) < 31 { total = total + plate.(i + 1) }
+    when i >= 32 { total = total + plate.(i - 32) }
+    when i < 992 { total = total + plate.(i + 32) }
+    return total
+}
+def start() {
+    each swings as s at i {
+        x = luck(i, 1) * 4 - 2
+        v = luck(i, 2) - 0.5
+        strength = luck(i, 3) * 3
+    }
+    each planets as it at i {
+        q = vec3(1 + luck(i, 4) * 0.5, 0, luck(i, 5) * 0.1)
+        p = vec3(0, 0.7 + luck(i, 6) * 0.3, 0)
+    }
+    each plate as u at i { u = luck(i, 7) * 100 }
+    count k below 300 {
+        each swings as s for 0.01 {
+            x' = s.v
+            v' = s.strength * (1 - s.x * s.x) * s.v - s.x
+        }
+        each planets as it for 0.02 {
+            q' = d orbit(it.q, it.p) / d p
+            p' = vec3(0, 0, 0) - d orbit(it.q, it.p) / d q
+        }
+        each next as u at i { u = plate.i + 0.2 * around(i) }
+        each plate as u at i { u = next.i }
+    }
+    each swings as s { energy = s.x * s.x + s.v * s.v }
+    in order swings as s {
+        write(s.x)
+        write(s.v)
+        write(s.strength)
+        write(s.energy)
+    }
+    in order planets as it {
+        write(it.q.x)
+        write(it.q.y)
+        write(it.q.z)
+        write(it.p.x)
+        write(it.p.y)
+        write(it.p.z)
+    }
+    in order plate as u { write(u) }
+    save out to "out" otherwise { stop "cannot save" }
+}
+"""
+# Where a program with memory `on gpu` is run to compare: the Python compiler's C on one core and all, in its slow machine, and on the card both ways
+ON_CARD = ("Python", "C", "all cores", "Metal", "Vulkan")
+
 class SelfHost(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -2523,10 +2614,12 @@ class SelfHost(unittest.TestCase):
 
     def everywhere(self, source, ways=("Python", "vm.c", "C", "all cores", "wasm", "run.plexi"), arguments=(), files=None):
         """What a program saves in out: compiled by Python, and by plexi in plexi as C on one core and on all, as WebAssembly and in both slow machines.
+        With memory `on gpu` also "Metal" (the Python compiler's kernels) and "Vulkan" (SPIR-V of ours, on a Mac through MoltenVK), when they are here.
         arguments: what it was started with, for load given from arguments. files: {name: bytes} that are in its folder"""
         text, to_c, to_wasm = self.made(source), selfhost.c_writer(self.b), selfhost.wasm_writer(self.b)
         self.assertTrue(text.startswith("middle"), text)
         found = {}
+        ways = [way for way in ways if (way != "Metal" or sys.platform == "darwin") and (way != "Vulkan" or KNOWS_VULKAN)]
         for way in ways:
             with tempfile.TemporaryDirectory() as folder:
                 folder, said = Path(folder), ""
@@ -2539,13 +2632,26 @@ class SelfHost(unittest.TestCase):
                     (folder / "p.c").write_text(selfhost.as_c(to_c, text))
                     subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-w", *looks_for, f"-I{selfhost.HERE / 'selfhost'}", str(folder / "p.c"), "-o", str(folder / "p")], check=True)
                     said = subprocess.run([folder / "p", *arguments], cwd=folder, capture_output=True, text=True).stderr
+                elif way in ("Metal", "Vulkan"):                   # memory `on gpu` goes to the card: Metal from the Python compiler, SPIR-V from ours
+                    (folder / "trips.c").write_text(TRIPS)
+                    if way == "Metal":
+                        program = play.build_plain(source, "p", folder / "built", extra=["-O2", "-DPLEXI_GPU=1", str(folder / "trips.c")])
+                    else:
+                        (folder / "p.c").write_text(selfhost.as_c(to_c, text))
+                        (folder / "program_spirv.h").write_bytes(selfhost.written(selfhost.spirv_writer(self.b), text, "program_spirv.h"))
+                        program = folder / "p"
+                        subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-w", "-DPLEXI_GPU_HERE", "-DPLEXI_GPU=1", f"-I{folder}", f"-I{selfhost.HERE / 'selfhost'}",
+                                        f"-I{selfhost.HERE / 'host'}", str(folder / "p.c"), str(selfhost.HERE / "host/gpu_vulkan.c"), str(folder / "trips.c"), *KNOWS_VULKAN,
+                                        "-lm", "-o", str(program)], check=True)
+                    said = subprocess.run([program, *arguments], cwd=folder, capture_output=True, text=True, env={**os.environ, "MVK_CONFIG_LOG_LEVEL": "1"}).stderr
+                    self.assertGreater(int((folder / "trips").read_text()), 0, f"{way}: nothing went to the card")
                 else:
                     (folder / "p.wasm").write_bytes(selfhost.as_wasm(to_wasm, text if way == "wasm" else self.made(selfhost.part("run"))))
                     (folder / "run.middle").write_text(text)
                     said = selfhost.run_wasm(folder / "p.wasm", folder, arguments)
                 self.assertEqual(said, "", way)
                 found[way] = (folder / "out").read_bytes()
-        self.assertEqual(len(set(found.values())), 1, found)
+        self.assertEqual(len(set(found.values())), 1, {way: hashlib.sha256(out).hexdigest()[:16] for way, out in found.items()})
         return found["C"]
 
     def test_lanes(self):
@@ -2620,6 +2726,47 @@ def start() {
         out = self.everywhere(CHANCE)
         self.assertGreater(len(out), 4 * (64 + 40 + 300 + 32 + 900))
 
+    def test_a_conv_net_on_the_card(self):
+        """The conv net and its blames with the layers `on gpu`: Metal (kernels of the Python compiler) and Vulkan (SPIR-V of ours) give the same bits as the cores"""
+        self.assertEqual(self.everywhere(on_card(CONV_NET, "conv", "pool", "logits", "losses"), ON_CARD), self.everywhere(CONV_NET, ("C",)))
+
+    def test_learning_on_the_card(self):
+        """The conv net of test_language learns a few steps with its layers and weights `on gpu`: the same bits on the card as on the cores"""
+        source = CONV.replace("    mistake  = float\n", "    mistake  = float\n    out      = room for 2000 byte\n") + """
+def number(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def start() {
+    fill()
+    count n below 3 {
+        learn()
+        better()
+    }
+    learn()
+    in order w1 as me { number(as_bits(me.matters)) }
+    in order w3 as me { number(as_bits(me.matters)) }
+    number(as_bits(mistake))
+    save out to "out" otherwise { stop "no" }
+}
+"""
+        self.everywhere(on_card(source, "conv2", "outs", "w1", "w3"), ON_CARD)
+
+    def test_chance_on_the_card(self):
+        """Luck for each row from a seed, with the rows and the walkers `on gpu`: the same bits on the card"""
+        self.assertEqual(self.everywhere(on_card(CHANCE, "rows", "chance.ends"), ON_CARD), self.everywhere(CHANCE, ("C",)))
+
+    def test_maths_on_the_card(self):
+        """Hamilton's slopes by Runge-Kutta and by leaps `on gpu`, with waves and the rest on the cores: the same bits on the card"""
+        source = on_card(MATHS, "tried", "leapt")                # 1024 of the same planet, so the card has something to do, and the first is what is kept
+        for name in ("tried", "leapt"):
+            source["main"] = source["main"].replace(f"room for 1 planet", "room for 1024 planet").replace(
+                f"    add planet(vec3(1, 0, 0), vec3(0, 0.8, 0)) to {name}\n", f"    count k below 1024 {{ add planet(vec3(1, 0, 0), vec3(0, 0.8, 0)) to {name} }}\n")
+        self.assertEqual(self.everywhere(source, ON_CARD), self.everywhere(MATHS, ("C",)))
+
+    def test_rk4_on_the_card(self):
+        """2048 Van der Pol oscillators and 2048 planets, stepped by Runge-Kutta (each ... for) in floats, and heat on a plate: the same bits on the card"""
+        out = self.everywhere(RK4_FLOATS, ON_CARD)
+        self.assertEqual(len(out), 4 * (2048 * 4 + 2048 * 6 + 1024))
+        self.assertEqual(len(set(struct.unpack(f"<{len(out) // 4}f", out))) > 4000, True)
+
     def test_solvers(self):
         """packages/linear, ode and lowest, and heat on a plate: LU, QR, Cholesky, Jacobi, the SVD, conjugate gradients, RK4, RK45, BDF2 with Newton and
         the slopes of the compiler, L-BFGS and Nelder and Mead. The same bits everywhere. run.plexi has no doubles yet"""
@@ -2645,6 +2792,10 @@ def start() {
         self.assertGreater(min(light), 0)                       # every dot sees some light
         self.assertTrue(all(2 <= r <= 2 * 2 * 7 for r in rays))     # 2 paths of up to 7 rays, and a ray to the light after each
         self.assertEqual(struct.unpack("<f", out[-4:])[0], 16)  # 40 balls, 4 in a leaf: 16 leaves
+
+    def test_light_on_the_card(self):
+        """examples/light with its dots `on gpu`: the tree, and paths with luck from a seed, on Metal and on Vulkan, the same picture to the last bit as on the cores"""
+        self.assertEqual(self.everywhere(on_card(LIGHT, "dots", "rays"), ON_CARD), self.everywhere(LIGHT, ("C",)))
 
     def test_functions(self):
         """sin, cos, tan, atan2, exp, log, pow, tanh, erf... in Plexi (packages/maths), with maths. in front or without: the same bits everywhere, and close to the C library"""
@@ -2893,6 +3044,13 @@ def start() {
         gray = test_seeing.gray_of(b)
         self.assertEqual(list(struct.unpack(f"<{n}i", found[jpeg:jpeg + 4 * n])), gray)
         self.assertEqual(list(struct.unpack(f"<{n}i", found[jpeg + 4 * n:jpeg + 8 * n])), test_seeing.blur(gray))
+
+    def test_seeing_on_the_card(self):
+        """packages/seeing has its pictures `on gpu`: blur, Sobel, the histogram, Lucas-Kanade and resize on Metal and on Vulkan, the same bytes as on the cores"""
+        a, b = test_seeing.pictures(random.Random(7))
+        files = {"in.jpg": (test_seeing.HERE / "colors_420.jpg").read_bytes(), "a.png": test_seeing.as_png(a), "b.png": test_seeing.as_png(b)}
+        self.everywhere({"main": SEEING, "pictures": (selfhost.HERE / "packages/pictures/pictures.plexi").read_text(),
+                         "seeing": (selfhost.HERE / "packages/seeing/seeing.plexi").read_text()}, ("C", "all cores", "Metal", "Vulkan"), files=files)
 
     def test_texts(self):
         """packages/texts: UTF-8, kinds of letters, cutting, numbers and a pattern, the same to the last letter everywhere. Numbers are read with doubles, which run.plexi has not yet"""

@@ -240,6 +240,13 @@ def c_type(name):
     return C_TYPES.get(name, name)
 
 
+# a * b + c stays two steps, each rounded, as everywhere else: also when this C is built without -ffp-contract=off. GCC knows only the flag
+NOT_FUSED = """#ifdef __clang__
+#pragma STDC FP_CONTRACT OFF
+#pragma clang fp contract(off)
+#endif"""
+
+
 def kept_type(name):
     """In memory a yes or no is as wide as an int, so there are never gaps between fields."""
     return "int32_t" if name == "bool" else c_type(name)
@@ -319,7 +326,7 @@ class Emitter:
         return "\n".join(out + ["", "#endif", ""])
 
     def source(self):
-        out = [f'#include "{self.name}.h"', "#include <stdio.h>", "#include <stdlib.h>",
+        out = [NOT_FUSED, f'#include "{self.name}.h"', "#include <stdio.h>", "#include <stdlib.h>",
                "#include <string.h>", SUPPORT]
         # The code of the functions comes first, to know what it needs.
         functions = [line for function in self.module.functions for line in FunctionEmitter(self, function).lines()]

@@ -10423,361 +10423,381 @@ def start "start" () -> () in main
     stop "there is no program.middle"
     L1:
   @2821
-    %4 %5 = words "#include "
+    %4 %5 = words "#ifdef __clang__"
     call say %4 %5
   @2822
-    append out 34
+    call end_row
   @2823
-    %6 %7 = words "runtime.h"
+    %6 %7 = words "#pragma STDC FP_CONTRACT OFF"
     call say %6 %7
   @2824
-    append out 34
-  @2825
     call end_row
+  @2825
+    %8 %9 = words "#pragma clang fp contract(off)"
+    call say %8 %9
   @2826
-    has_start = mov 0
+    call end_row
   @2827
-    has_update = mov 0
+    %10 %11 = words "#endif"
+    call say %10 %11
   @2828
-    needs_cores = mov 0
+    call end_row
   @2829
-    small_is_zero = mov 0
+    %12 %13 = words "#include "
+    call say %12 %13
   @2830
-    put there.kernel 0 -1
+    append out 34
   @2831
-    L2:
-    %8 = get now.at 0
-    %9 = count source
-    %10 = le %9 %8
-    if %10 go L3
+    %14 %15 = words "runtime.h"
+    call say %14 %15
   @2832
-    call read_line
+    append out 34
   @2833
-    %11 %12 = words "outside"
-    %13 = call is_word 0 %11 %12
-    %14 = mov %13
-    unless %14 go L4
-    %15 = call first_letter 1
-    %16 = ne %15 34
-    %14 = mov %16
+    call end_row
+  @2834
+    has_start = mov 0
+  @2835
+    has_update = mov 0
+  @2836
+    needs_cores = mov 0
+  @2837
+    small_is_zero = mov 0
+  @2838
+    put there.kernel 0 -1
+  @2839
+    L2:
+    %16 = get now.at 0
+    %17 = count source
+    %18 = le %17 %16
+    if %18 go L3
+  @2840
+    call read_line
+  @2841
+    %19 %20 = words "outside"
+    %21 = call is_word 0 %19 %20
+    %22 = mov %21
+    unless %22 go L4
+    %23 = call first_letter 1
+    %24 = ne %23 34
+    %22 = mov %24
     L4:
-    unless %14 go L5
+    unless %22 go L5
     call read_outside
     L5:
-  @2834
-    %17 %18 = words "memory"
-    %19 = call is_word 0 %17 %18
-    unless %19 go L6
+  @2842
+    %25 %26 = words "memory"
+    %27 = call is_word 0 %25 %26
+    unless %27 go L6
     call read_memory
     L6:
-  @2835
-    %20 %21 = words "ahead"
-    %22 = call is_word 0 %20 %21
-    unless %22 go L7
-  @2836
-    %23 = call memory_at 1
-    m = mov %23
-  @2837
-    %24 = le 0 m
-    unless %24 go L8
+  @2843
+    %28 %29 = words "ahead"
+    %30 = call is_word 0 %28 %29
+    unless %30 go L7
+  @2844
+    %31 = call memory_at 1
+    m = mov %31
+  @2845
+    %32 = le 0 m
+    unless %32 go L8
     check read_ahead m
     put read_ahead m 1
     L8:
-  @2838
+  @2846
     L7:
-  @2839
-    %25 %26 = words "middle"
-    %27 = call is_word 0 %25 %26
-    %28 = mov %27
-    unless %28 go L9
-    %29 = count words
-    %30 = lt 2 %29
-    %28 = mov %30
+  @2847
+    %33 %34 = words "middle"
+    %35 = call is_word 0 %33 %34
+    %36 = mov %35
+    unless %36 go L9
+    %37 = count words
+    %38 = lt 2 %37
+    %36 = mov %38
     L9:
-    unless %28 go L10
+    unless %36 go L10
     small_is_zero = mov 1
     L10:
-  @2840
-    %31 %32 = words "def"
-    %33 = call is_word 0 %31 %32
-    unless %33 go L11
-  @2841
-    %34 %35 = words "update"
-    %36 = call is_word 1 %34 %35
-    unless %36 go L12
-    %37 %38 = words "(dt)"
-    %39 = call is_word 3 %37 %38
-    has_update = mov %39
+  @2848
+    %39 %40 = words "def"
+    %41 = call is_word 0 %39 %40
+    unless %41 go L11
+  @2849
+    %42 %43 = words "update"
+    %44 = call is_word 1 %42 %43
+    unless %44 go L12
+    %45 %46 = words "(dt)"
+    %47 = call is_word 3 %45 %46
+    has_update = mov %47
     L12:
-  @2842
-    %40 %41 = words "start"
-    %42 = call is_word 1 %40 %41
-    unless %42 go L13
+  @2850
+    %48 %49 = words "start"
+    %50 = call is_word 1 %48 %49
+    unless %50 go L13
     has_start = mov 1
     L13:
-  @2843
+  @2851
     L11:
-  @2844
-    %43 = call is_turn 1
-    unless %43 go L14
+  @2852
+    %51 = call is_turn 1
+    unless %51 go L14
     needs_cores = mov 1
     L14:
-  @2845
+  @2853
     go L2
     L3:
-  @2846
+  @2854
     call write_outsides
-  @2847
+  @2855
     call find_kernels
-  @2848
+  @2856
     call find_joins
-  @2849
-    %44 = mov 0
-    %46 = count units
-    %45 = mov %46
-    %47 = lt %44 %45
-    unless %47 go L16
+  @2857
+    %52 = mov 0
+    %54 = count units
+    %53 = mov %54
+    %55 = lt %52 %53
+    unless %55 go L16
     L15:
-    u = mov %44
-    %48 = call can_split u
-    unless %48 go L17
+    u = mov %52
+    %56 = call can_split u
+    unless %56 go L17
     needs_cores = mov 1
     L17:
-    %44 = add %44 1
-    %49 = lt %44 %45
-    if %49 go L15
+    %52 = add %52 1
+    %57 = lt %52 %53
+    if %57 go L15
     L16:
-  @2850
-    unless needs_cores go L18
-  @2851
-    unless small_is_zero go L19
-  @2852
-    %50 %51 = words "#define SMALL_IS_ZERO_"
-    call say %50 %51
-  @2853
-    call end_row
-  @2854
-    L19:
-  @2855
-    %52 %53 = words "#include "
-    call say %52 %53
-  @2856
-    append out 34
-  @2857
-    %54 %55 = words "cores.h"
-    call say %54 %55
   @2858
-    append out 34
+    unless needs_cores go L18
   @2859
-    call end_row
+    unless small_is_zero go L19
   @2860
-    L18:
+    %58 %59 = words "#define SMALL_IS_ZERO_"
+    call say %58 %59
   @2861
-    put now.at 0 0
+    call end_row
   @2862
-    L20:
-    %56 = get now.at 0
-    %57 = count source
-    %58 = le %57 %56
-    if %58 go L21
+    L19:
   @2863
-    call read_line
+    %60 %61 = words "#include "
+    call say %60 %61
   @2864
-    %59 %60 = words "def"
-    %61 = call is_word 0 %59 %60
-    unless %61 go L22
+    append out 34
+  @2865
+    %62 %63 = words "cores.h"
+    call say %62 %63
+  @2866
+    append out 34
+  @2867
+    call end_row
+  @2868
+    L18:
+  @2869
+    put now.at 0 0
+  @2870
+    L20:
+    %64 = get now.at 0
+    %65 = count source
+    %66 = le %65 %64
+    if %66 go L21
+  @2871
+    call read_line
+  @2872
+    %67 %68 = words "def"
+    %69 = call is_word 0 %67 %68
+    unless %69 go L22
     call say_head 1
     L22:
-  @2865
+  @2873
     go L20
     L21:
-  @2866
-    %62 = count shares
-    %63 = lt 0 %62
-    unless %63 go L23
-  @2867
-    %64 %65 = words "#include "
-    call say %64 %65
-  @2868
-    append out 34
-  @2869
-    %66 %67 = words "trips.h"
-    call say %66 %67
-  @2870
-    append out 34
-  @2871
-    call end_row
-  @2872
-    L23:
-  @2873
-    %68 = mov 0
-    %70 = count memories
-    %69 = mov %70
-    %71 = lt %68 %69
-    unless %71 go L25
-    L24:
-    m = mov %68
-    call write_memory m
-    %68 = add %68 1
-    %72 = lt %68 %69
-    if %72 go L24
-    L25:
   @2874
-    call write_shares
+    %70 = count shares
+    %71 = lt 0 %70
+    unless %71 go L23
   @2875
-    put now.at 0 0
+    %72 %73 = words "#include "
+    call say %72 %73
   @2876
-    L26:
-    %73 = get now.at 0
-    %74 = count source
-    %75 = le %74 %73
-    if %75 go L27
+    append out 34
   @2877
-    call read_line
+    %74 %75 = words "trips.h"
+    call say %74 %75
   @2878
-    %76 %77 = words "def"
-    %78 = call is_word 0 %76 %77
-    unless %78 go L28
+    append out 34
+  @2879
+    call end_row
+  @2880
+    L23:
+  @2881
+    %76 = mov 0
+    %78 = count memories
+    %77 = mov %78
+    %79 = lt %76 %77
+    unless %79 go L25
+    L24:
+    m = mov %76
+    call write_memory m
+    %76 = add %76 1
+    %80 = lt %76 %77
+    if %80 go L24
+    L25:
+  @2882
+    call write_shares
+  @2883
+    put now.at 0 0
+  @2884
+    L26:
+    %81 = get now.at 0
+    %82 = count source
+    %83 = le %82 %81
+    if %83 go L27
+  @2885
+    call read_line
+  @2886
+    %84 %85 = words "def"
+    %86 = call is_word 0 %84 %85
+    unless %86 go L28
     call write_function
     L28:
-  @2879
+  @2887
     go L26
     L27:
-  @2880
-    %79 %80 = words "static void begin_all(void)"
-    call say %79 %80
-  @2881
-    call end_row
-  @2882
-    %81 %82 = words "{"
-    call say %81 %82
-  @2883
-    call end_row
-  @2884
-    unless small_is_zero go L29
-  @2885
-    %83 %84 = words "    small_is_zero();"
-    call say %83 %84
-  @2886
-    call end_row
-  @2887
-    L29:
   @2888
-    %85 = mov 0
-    %86 = count memories
-    %87 = lt %85 %86
-    unless %87 go L32
-    L30:
-    one.start = get memories.start %85
-    one.length = get memories.length %85
-    one.first = get memories.first %85
-    one.columns = get memories.columns %85
-    one.room_start = get memories.room_start %85
-    one.room_length = get memories.room_length %85
-    one.by_field = get memories.by_field %85
-    one.is_room = get memories.is_room %85
-    one.begins = get memories.begins %85
-    one.begins_length = get memories.begins_length %85
-    one.given = get memories.given %85
-    one.given_many = get memories.given_many %85
-    one.is_gpu = get memories.is_gpu %85
-    m = mov %85
-    %88 = le 0 one.begins
-    unless %88 go L31
+    %87 %88 = words "static void begin_all(void)"
+    call say %87 %88
   @2889
-    %89 %90 = words "    begin$"
-    call say %89 %90
+    call end_row
   @2890
-    call say_name m
+    %89 %90 = words "{"
+    call say %89 %90
   @2891
-    %91 %92 = words "();"
-    call say %91 %92
+    call end_row
   @2892
-    call end_row
+    unless small_is_zero go L29
   @2893
-    L31:
-    %85 = add %85 1
-    %93 = count memories
-    %94 = lt %85 %93
-    if %94 go L30
-    L32:
+    %91 %92 = words "    small_is_zero();"
+    call say %91 %92
   @2894
-    %95 %96 = words "}"
-    call say %95 %96
-  @2895
     call end_row
+  @2895
+    L29:
+  @2896
+    %93 = mov 0
+    %94 = count memories
+    %95 = lt %93 %94
+    unless %95 go L32
+    L30:
+    one.start = get memories.start %93
+    one.length = get memories.length %93
+    one.first = get memories.first %93
+    one.columns = get memories.columns %93
+    one.room_start = get memories.room_start %93
+    one.room_length = get memories.room_length %93
+    one.by_field = get memories.by_field %93
+    one.is_room = get memories.is_room %93
+    one.begins = get memories.begins %93
+    one.begins_length = get memories.begins_length %93
+    one.given = get memories.given %93
+    one.given_many = get memories.given_many %93
+    one.is_gpu = get memories.is_gpu %93
+    m = mov %93
+    %96 = le 0 one.begins
+    unless %96 go L31
   @2897
-    %97 %98 = words "static const char *file_name(int file) { return "
+    %97 %98 = words "    begin$"
     call say %97 %98
   @2898
-    %99 = mov 0
-    %100 = count file_names
-    %101 = lt %99 %100
-    unless %101 go L35
-    L33:
-    one.start = get file_names.start %99
-    one.length = get file_names.length %99
-    i = mov %99
-    %102 = lt 0 i
-    unless %102 go L34
+    call say_name m
   @2899
-    %103 %104 = words "file == "
-    call say %103 %104
+    %99 %100 = words "();"
+    call say %99 %100
   @2900
-    call say_number i
-  @2901
-    %105 %106 = words " ? "
-    call say %105 %106
-  @2902
-    append out 34
-  @2903
-    call say_part one.start one.length
-  @2904
-    append out 34
-  @2905
-    %107 %108 = words " : "
-    call say %107 %108
-  @2906
-    L34:
-    %99 = add %99 1
-    %109 = count file_names
-    %110 = lt %99 %109
-    if %110 go L33
-    L35:
-  @2907
-    append out 34
-  @2908
-    append out 34
-  @2909
-    %111 %112 = words "; }"
-    call say %111 %112
-  @2910
     call end_row
+  @2901
+    L31:
+    %93 = add %93 1
+    %101 = count memories
+    %102 = lt %93 %101
+    if %102 go L30
+    L32:
+  @2902
+    %103 %104 = words "}"
+    call say %103 %104
+  @2903
+    call end_row
+  @2905
+    %105 %106 = words "static const char *file_name(int file) { return "
+    call say %105 %106
+  @2906
+    %107 = mov 0
+    %108 = count file_names
+    %109 = lt %107 %108
+    unless %109 go L35
+    L33:
+    one.start = get file_names.start %107
+    one.length = get file_names.length %107
+    i = mov %107
+    %110 = lt 0 i
+    unless %110 go L34
+  @2907
+    %111 %112 = words "file == "
+    call say %111 %112
+  @2908
+    call say_number i
+  @2909
+    %113 %114 = words " ? "
+    call say %113 %114
+  @2910
+    append out 34
   @2911
+    call say_part one.start one.length
+  @2912
+    append out 34
+  @2913
+    %115 %116 = words " : "
+    call say %115 %116
+  @2914
+    L34:
+    %107 = add %107 1
+    %117 = count file_names
+    %118 = lt %107 %117
+    if %118 go L33
+    L35:
+  @2915
+    append out 34
+  @2916
+    append out 34
+  @2917
+    %119 %120 = words "; }"
+    call say %119 %120
+  @2918
+    call end_row
+  @2919
     unless has_update go L36
     call write_doors has_start
     L36:
-  @2912
-    %113 = mov has_start
-    unless %113 go L37
-    %114 = not has_update
-    %113 = mov %114
+  @2920
+    %121 = mov has_start
+    unless %121 go L37
+    %122 = not has_update
+    %121 = mov %122
     L37:
-    unless %113 go L38
-  @2913
-    %115 %116 = words "int main(int count, char **words) { arguments_count_ = count; arguments_ = words; begin_all(); f$start(); return 0; }"
-    call say %115 %116
-  @2914
+    unless %121 go L38
+  @2921
+    %123 %124 = words "int main(int count, char **words) { arguments_count_ = count; arguments_ = words; begin_all(); f$start(); return 0; }"
+    call say %123 %124
+  @2922
     call end_row
-  @2915
+  @2923
     L38:
-  @2916
-    %117 %118 = words "program.c"
-    piece text %117 %118
-    %119 = save out
-    if %119 go L39
+  @2924
+    %125 %126 = words "program.c"
+    piece text %125 %126
+    %127 = save out
+    if %127 go L39
     stop "cannot write program.c"
     L39:
-  @2917
+  @2925
     ret
 

@@ -61,10 +61,10 @@ class Writer(unittest.TestCase):
             main.write_text("""#include "writer.h"
 #include <stdio.h>
 #include <string.h>
-int main(void) { unsigned sum = 0; writer_book_start(); writer_brain_start(); for (int i = 0; i < 4; i++) writer_learn();
-#define SEE(name) for (int i = 0; i < writer_brain_##name##_count(); i++) { weight w = writer_brain_##name##_get(i); unsigned u; memcpy(&u, &w.is, 4); sum = (sum ^ u) * 16777619u; }
+int main(void) { unsigned long long sum = 14695981039346656037ull; writer_book_start(); writer_brain_start(); for (int i = 0; i < 4; i++) writer_learn();
+#define SEE(name) for (int i = 0; i < writer_brain_##name##_count(); i++) { weight w = writer_brain_##name##_get(i); unsigned u; memcpy(&u, &w.is, 4); sum = (sum ^ u) * 1099511628211ull; }
 SEE(letters) SEE(order) SEE(to_ask) SEE(to_have) SEE(to_give) SEE(to_seen) SEE(to_idea) SEE(to_know) SEE(to_say)
-printf("%08x\\n", sum); }""")
+printf("%016llx\\n", sum); }""")
             said = set()
             for flags in (["-DPLEXI_GPU=0"], ["-DPLEXI_GPU=1"]):
                 done = subprocess.run([self.build(Path(place), main, flags)], cwd=HERE / "examples/writer", capture_output=True, text=True)

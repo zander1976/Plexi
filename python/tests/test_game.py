@@ -1,6 +1,8 @@
 """./plexi test game     whole games must play out exactly the same in both packings
 
     ./plexi test game 720     also try pong with its files in every possible order, not just 20 of them
+
+Each check is a test of unittest too, so a runner of tests finds them: python -m unittest test_game, or test_game.Game.test_heap
 """
 import random
 import re
@@ -8,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unittest
 from itertools import permutations
 from pathlib import Path
 
@@ -171,23 +174,38 @@ def it_learns():
     return len(said) == 1 and next(iter(said))[0]
 
 
-def main():
-    same = [plays_the_same(HERE / "examples" / game) for game in GAMES]
-    print("Same game in both packings:", "yes" if all(same) else "NO")
-    heap = heap_is_safe()
-    print("Same heap every way:", "yes" if heap else "NO")
-    each = each_is_safe()
-    print("Same fireflies every way:", "yes" if each else "NO")
-    travel = time_travel()
-    print("Same future after going back, also in a new run with another packing:", "yes" if travel else "NO")
-    maps = maps_are_kept()
-    print("A painted map is kept:", "yes" if maps else "NO")
-    learns = it_learns()
-    print("It learns, and the same every way:", "yes" if learns else "NO")
-    tries = int(sys.argv[1]) if len(sys.argv) > 1 else 20
-    orders = all([together_is_safe(game, tries) for game in ("pong", "orcs", "jam", "keg", "village", "meadow")])
-    return 0 if all(same) and heap and each and travel and maps and learns and orders else 1
+TRIES = [20]       # how many orders of the files together_is_safe tries
+
+
+class Game(unittest.TestCase):
+    """Every check is a test, so that a failure is a failure of unittest and not only a NO that is printed"""
+    def test_both_packings(self):
+        for game in GAMES:
+            with self.subTest(game=game):
+                self.assertTrue(plays_the_same(HERE / "examples" / game))
+
+    def test_heap(self):
+        self.assertTrue(heap_is_safe())
+
+    def test_each(self):
+        self.assertTrue(each_is_safe())
+
+    def test_time_travel(self):
+        self.assertTrue(time_travel())
+
+    def test_maps_are_kept(self):
+        self.assertTrue(maps_are_kept())
+
+    def test_it_learns(self):
+        self.assertTrue(it_learns())
+
+    def test_files_together(self):
+        for game in ("pong", "orcs", "jam", "keg", "village", "meadow"):
+            with self.subTest(game=game):
+                self.assertTrue(together_is_safe(game, TRIES[0]))
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    if len(sys.argv) > 1 and sys.argv[1].isdigit():         # ./plexi test game 720
+        TRIES[0] = int(sys.argv.pop(1))
+    unittest.main()

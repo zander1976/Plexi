@@ -113,8 +113,22 @@ static const char *find_card(void)
     if (any) {
         names[used++] = "VK_KHR_portability_enumeration";
     }
+    /* MoltenVK can build the kernels for Metal with fast math (MVK_CONFIG_FAST_MATH_ENABLED): a / b, roots, -0 and what is not a number change, and the card
+     * has other bits than the cores. So never. VK_EXT_layer_settings wins over the environment, also over MVK_CONFIG_FAST_MATH_ENABLED=1 (test_vulkan tries
+     * that). The environment is only for a MoltenVK that reads it late: 1.4 reads it when it is loaded */
+    setenv("MVK_CONFIG_FAST_MATH_ENABLED", "0", 1);
     VkApplicationInfo about = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pEngineName = "plexi", .apiVersion = VK_API_VERSION_1_1};
     VkInstanceCreateInfo info = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .flags = any ? 1 : 0, .pApplicationInfo = &about, .enabledExtensionCount = used, .ppEnabledExtensionNames = names};
+#ifdef VK_EXT_layer_settings
+    const int32_t never = 0;
+    VkLayerSettingEXT no_fast_math = {.pLayerName = "MoltenVK", .pSettingName = "MVK_CONFIG_FAST_MATH_ENABLED", .type = VK_LAYER_SETTING_TYPE_INT32_EXT, .valueCount = 1, .pValues = &never};
+    VkLayerSettingsCreateInfoEXT settings = {.sType = VK_STRUCTURE_TYPE_LAYER_SETTINGS_CREATE_INFO_EXT, .settingCount = 1, .pSettings = &no_fast_math};
+    if (has_name(has, count, VK_EXT_LAYER_SETTINGS_EXTENSION_NAME)) {
+        names[used++] = VK_EXT_LAYER_SETTINGS_EXTENSION_NAME;
+        info.enabledExtensionCount = used;
+        info.pNext = &settings;
+    }
+#endif
     if (vkCreateInstance(&info, NULL, &instance) != VK_SUCCESS) {
         return "Vulkan does not start";
     }

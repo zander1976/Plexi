@@ -23,16 +23,17 @@ int main(void)
 {
     begin_all();
     CALLS
-    unsigned sum = 2166136261u;             /* what is not a number can have different bits, and nobody can see that in plexi */
+    unsigned long long sum = 14695981039346656037ull;     /* FNV-1a of 64 bits. what is not a number can have different bits, and nobody can see that in plexi */
     for (size_t m = 0; m < sizeof shared$ / sizeof *shared$; m++) for (size_t i = 0; i < shared$[m].size / 4; i++) {
         unsigned it; memcpy(&it, (char *)shared$[m].start + i * 4, 4);
-        sum = (sum ^ ((it & 0x7fffffff) > 0x7f800000 ? 0x7fc00000 : it)) * 16777619u;
+        sum = (sum ^ ((it & 0x7fffffff) > 0x7f800000 ? 0x7fc00000 : it)) * 1099511628211ull;
     }
-    printf("%08x %d %d\\n", sum, (int)gpu_trips_, (int)gpu_journeys_);
+    printf("%016llx %d %d\\n", sum, (int)gpu_trips_, (int)gpu_journeys_);
     return 0;
 }
 """
-WAYS = {"cores": ("0", {}), "Vulkan": ("1", {}), "Vulkan, and everything is copied": ("1", {"PLEXI_GPU_COPIES": "1"})}
+WAYS = {"cores": ("0", {}), "Vulkan": ("1", {}), "Vulkan, and everything is copied": ("1", {"PLEXI_GPU_COPIES": "1"}),
+        "Vulkan, asked for fast math": ("1", {"MVK_CONFIG_FAST_MATH_ENABLED": "1"})}      # host/gpu_vulkan.c says never, and that has to win
 
 
 @unittest.skipUnless(KNOWS, "there is no Vulkan here. On a Mac: VULKAN_SDK=folder of MoltenVK")
@@ -124,7 +125,7 @@ def step() { each all as me at i { found = 0
         self.same(self.run_all(source, "f$start(); f$step(); f$step();"), 6)
 
     def test_any_program(self):
-        """Sums that nobody would write. The same ones as in test_gpu, for the same reason."""
+        """Sums that nobody would write. The same ones as in test_gpu, for the same reason. Also when MoltenVK is asked for fast math: with it 6 of these 10 are not the same"""
         for seed in range(100, 110):
             luck = random.Random(seed)
 
@@ -148,7 +149,7 @@ def step() { each all as me at i { found = 0
                 "def start() { each all as me at i { a = luck(i, 1) - 0.5\n b = luck(i, 2) * 100000\n n = i * 71919 } }\n" \
                 "def step() { each all as me at i { x = 0.5\n n = 1\n " + "\n ".join(lines) + "\n a = x\n b = me.b * 0.5 + x } }"
             with self.subTest(seed=seed):
-                self.same(self.run_all(source, "f$start(); for (int i = 0; i < 3; i++) f$step();", ["cores", "Vulkan"]), 8)
+                self.same(self.run_all(source, "f$start(); for (int i = 0; i < 3; i++) f$step();", ["cores", "Vulkan", "Vulkan, asked for fast math"]), 8)
 
     def test_quake(self):
         """All nine levels: every wall, every monster and every shadow is worked out on the card, and it is the same picture."""

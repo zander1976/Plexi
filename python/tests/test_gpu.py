@@ -21,11 +21,11 @@ MAIN = """#include "t.h"
 #else
 static int gpu_trips_;
 #endif
-static unsigned sum = 2166136261u;
+static unsigned long long sum = 14695981039346656037ull;     /* FNV-1a of 64 bits: two different memories that give the same sum are one in 2^64 */
 /* what is not a number can have different bits, and nobody can see that in plexi */
 static void see(const void *at, size_t size) { for (size_t i = 0; i < size; i += 4) { unsigned u; memcpy(&u, (const char *)at + i, 4);
-    if ((u & 0x7fffffff) > 0x7f800000) u = 0x7fc00000; sum = (sum ^ u) * 16777619u; } }
-int main(void) { BODY; printf("%08x %d\\n", sum, (int)gpu_trips_); return 0; }
+    if ((u & 0x7fffffff) > 0x7f800000) u = 0x7fc00000; sum = (sum ^ u) * 1099511628211ull; } }
+int main(void) { BODY; printf("%016llx %d\\n", sum, (int)gpu_trips_); return 0; }
 """
 
 

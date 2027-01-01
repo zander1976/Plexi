@@ -10,10 +10,26 @@
 //     stats.tries_exactly(3, 10, 0.5)        the chance of 3 heads in 10 throws of a coin. tries_up_to: 3 or fewer (binomial)
 //     stats.times_exactly(2, 4.5)            the chance that something that happens 4.5 times on average happens 2 times. times_up_to (Poisson)
 //     stats.bell_luck(who, time, 0, 1), tries_luck, times_luck      numbers by these chances, the same each time for the same who and time
+//
+// Whole answers, as R gives them, in a layout:
+//
+//     it = stats.welch(drug, placebo)        R's t.test(a, b): it.t, it.df, it.p, it.difference (of the means), it.low and it.high (95% of the time in there)
+//     stats.student(a, b)                    t.test(a, b, var.equal = TRUE): one spread for both (pooled)
+//     stats.paired(before, after)            t.test(a, b, paired = TRUE): number i of one and of the other belong together
+//     stats.welch_sure(a, b, 0.99)           and student_sure, paired_sure: with another than 95 of 100
 // "By chance" is always the same question: if there is nothing going on, how often do you still see something as big as this?
 // 0.01 is one in a hundred.
 
 use numbers
+
+layout t_test {                                 // R's t.test, as one answer
+    float t
+    float df                                    // how many are left over to say how unsure (Welch-Satterthwaite for welch)
+    float p                                     // by chance: on both sides
+    float difference                            // of the means, a less b
+    float low                                   // where the real difference is, 95 times in 100 (or sure)
+    float high
+}
 
 memory {
     counted = room for 10000 int                // what count_in() found
@@ -190,6 +206,77 @@ def different_by_chance(many float a, many float b) -> float {
     out = 1.0
     when under > 0 { out = chance_t(t_of(a, b), (part_a + part_b) * (part_a + part_b) / under) }
     return out
+}
+
+
+// The whole t test, as R's t.test gives it
+
+// Where t with so many left has 1 - sure above it, on both sides together: 2.262 for 0.95 and 9 left. Halves where it can be, until it is one float
+def t_both_sides(float sure, float left) -> float {
+    expects sure > 0 and sure < 1 and left > 0
+    low = 0.0
+    high = 1000000.0
+    count k below 80 {
+        middle = (low + high) / 2
+        choose {
+            when chance_t(middle, left) > 1 - sure { low = middle }
+            otherwise { high = middle }
+        }
+    }
+    return (low + high) / 2
+}
+
+def t_test_of(float difference, float unsure, float left, float sure) -> t_test {
+    t = 0.0
+    p = 1.0
+    when unsure > 0 {
+        t = difference / unsure
+        p = chance_t(t, left)
+    }
+    half = t_both_sides(sure, left) * unsure
+    return t_test(t, left, p, difference, difference - half, difference + half)
+}
+
+def welch(many float a, many float b) -> t_test { return welch_sure(a, b, 0.95) }
+
+def welch_sure(many float a, many float b, float sure) -> t_test {
+    expects count(a) > 1 and count(b) > 1
+    part_a = variance(a) / as_float(count(a))
+    part_b = variance(b) / as_float(count(b))
+    under = part_a * part_a / as_float(count(a) - 1) + part_b * part_b / as_float(count(b) - 1)
+    left = as_float(count(a) + count(b) - 2)
+    when under > 0 { left = (part_a + part_b) * (part_a + part_b) / under }
+    return t_test_of(difference(a, b), root(part_a + part_b), left, sure)
+}
+
+def student(many float a, many float b) -> t_test { return student_sure(a, b, 0.95) }
+
+// One spread for both groups: each variance counts by how many it was made of
+def student_sure(many float a, many float b, float sure) -> t_test {
+    expects count(a) > 1 and count(b) > 1
+    n_a = as_float(count(a))
+    n_b = as_float(count(b))
+    left = n_a + n_b - 2
+    both = ((n_a - 1) * variance(a) + (n_b - 1) * variance(b)) / left
+    return t_test_of(difference(a, b), root(both * (1 / n_a + 1 / n_b)), left, sure)
+}
+
+def paired(many float a, many float b) -> t_test { return paired_sure(a, b, 0.95) }
+
+// Number i of a less number i of b, and then: is the mean of those 0?
+def paired_sure(many float a, many float b, float sure) -> t_test {
+    expects count(a) == count(b) and count(a) > 1
+    n = as_float(count(a))
+    first = a.0 - b.0
+    total = 0.0
+    in order a as x at i { total = total + (x - b.i - first) }
+    middle = total / n
+    squares = 0.0
+    in order a as x at i {
+        away = x - b.i - first - middle
+        squares = squares + away * away
+    }
+    return t_test_of(first + middle, root(squares / (n - 1) / n), n - 1, sure)
 }
 
 

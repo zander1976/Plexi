@@ -170,5 +170,61 @@ class Stats(unittest.TestCase):
                 self.assertEqual(got[13], sum(0 <= x < 1 for x in a))
 
 
+
+TESTS = """use stats
+memory { a = room for 100 float
+    b = room for 100 float
+    found = 18 float }
+def put(float x, float y) { add x to a
+    add y to b }
+def keep(int at, t_test it) {
+    found.at = it.t
+    found.(at + 1) = it.df
+    found.(at + 2) = it.p
+    found.(at + 3) = it.difference
+    found.(at + 4) = it.low
+    found.(at + 5) = it.high
+}
+def ask() {
+    keep(0, stats.welch(a, b))
+    keep(6, stats.student(a, b))
+    keep(12, stats.paired_sure(a, b, 0.95))
+}
+"""
+
+
+class WholeTests(unittest.TestCase):
+    """R's t.test on its own sleep data (Student, 1908), as R prints it"""
+
+    def test_sleep(self):
+        one = [0.7, -1.6, -0.2, -1.2, -0.1, 3.4, 3.7, 0.8, 0.0, 2.0]
+        two = [1.9, 0.8, 1.1, 0.1, -0.1, 4.4, 5.5, 1.6, 4.6, 3.4]
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            (home / "main.plexi").write_text(TESTS)
+            header, code = compile_text(read_files(home), "w")
+            (home / "w.h").write_text(header)
+            (home / "w.c").write_text(code)
+            subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-shared", "-fPIC", str(home / "w.c"), "-o", str(home / "w.so")], check=True)
+            made = ctypes.CDLL(str(home / "w.so"))
+            made.w_put.argtypes = [ctypes.c_float, ctypes.c_float]
+            for x, y in zip(one, two):
+                made.w_put(x, y)
+            made.w_ask()
+            get = made.w_found_get
+            get.restype, get.argtypes = ctypes.c_float, [ctypes.c_int32]
+            got = [get(i) for i in range(18)]
+        welch = [-1.860813, 17.77647, 0.07939414, -1.58, -3.3654832, 0.2054832]            # t.test(extra ~ group, data = sleep)
+        student = [-1.860813, 18, 0.07918671, -1.58, -3.363874, 0.203874]                  # var.equal = TRUE
+        paired = [-4.062128, 9, 0.002832890, -1.58, -2.4598858, -0.7001142]                 # paired = TRUE
+        for mine, right in zip(got, welch + student + paired):
+            self.assertLessEqual(abs(mine - right), max(abs(right) * 2e-4, 2e-5), (got, mine, right))
+        # and the way a book writes them, in Python
+        va, vb = statistics.variance(one) / 10, statistics.variance(two) / 10
+        self.assertAlmostEqual(got[1], (va + vb) ** 2 / (va ** 2 / 9 + vb ** 2 / 9), 3)
+        d = [x - y for x, y in zip(one, two)]
+        self.assertAlmostEqual(got[12], statistics.fmean(d) / (statistics.stdev(d) / math.sqrt(10)), 4)
+
+
 if __name__ == "__main__":
     unittest.main()

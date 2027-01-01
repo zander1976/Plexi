@@ -79,6 +79,15 @@ constant most_out = 4                       // outputs
 constant points = 1000                      // that step() writes down
 constant longest = 4000                     // steps of simulate()
 
+layout state_step {                         // MATLAB's stepinfo, as one answer
+    float overshoot                         // in percent of the way from the start to the end
+    float rise                              // seconds from 10 to 90 of 100 of the way
+    float settling                          // seconds until it stays within 2 of 100 of the way around the end
+    float peak                              // the furthest it went
+    float peak_time
+    float final                             // where it ends
+}
+
 layout state_pole {
     double x                                // forward: how fast it grows (below 0: it dies away)
     double y                                // to the side: how fast it swings, in rad/s
@@ -99,6 +108,7 @@ memory {
     qn       = 12 by 12 double              // what kalman() expects: noise on the state, and on the sensors
     rn       = 4 by 4 double
     gain     = 4 by 12 double               // K: u = -K x
+    reference = 4 by 4 double               // N of closed_loop(): u = -K x + N r, so that y ends at r
     observer = 12 by 4 double               // L
     current  = 12 by 4 double               // M, of a discrete kalman(): the gain after a look
     riccati  = 12 by 12 double              // P of the last lqr() or kalman()
@@ -231,6 +241,7 @@ def begin(int states, int ins, int outs) {
     each qn as v { v = zero() }
     each rn as v { v = zero() }
     each gain as v { v = zero() }
+    each reference as v { v = zero() }
     each observer as v { v = zero() }
     each current as v { v = zero() }
     each riccati as v { v = zero() }
@@ -489,6 +500,128 @@ def answers_of(int k) {
     clear answers
     count t from 0 to taken { add as_float(seen.t.k) to answers }
 }
+// stepinfo: how a step went, from state.answers and state.times (of step(), or simulate(), or answers_of(k) after it)
+def step_info() -> state_step {
+    when count(answers) < 2 { stop "state.step_info: step() first" }
+    return step_info_of(answers, times.1 - times.0)
+}
+
+// The same for a step of yours, one number every `gap` seconds from time 0
+def step_info_of(many float ys, float gap) -> state_step {
+    expects count(ys) > 1 and gap > 0
+    begins = ys.0
+    ends = ys.(count(ys) - 1)
+    way = ends - begins
+    goes = 1.0
+    when way < 0 { goes = -1.0 }
+    top = begins
+    top_at = 0.0
+    ten = -1.0
+    ninety = -1.0
+    settled = 0.0
+    before = begins
+    in order ys as v at k {
+        along = (v - begins) * goes
+        when along > (top - begins) * goes {
+            top = v
+            top_at = as_float(k) * gap
+        }
+        when k > 0 and ten < 0 and along >= 0.1 * way * goes { ten = (as_float(k - 1) + part_of(before, v, begins + 0.1 * way)) * gap }
+        when k > 0 and ninety < 0 and along >= 0.9 * way * goes { ninety = (as_float(k - 1) + part_of(before, v, begins + 0.9 * way)) * gap }
+        off = (v - ends) * goes
+        when off < 0 { off = 0 - off }
+        when off > 0.02 * way * goes { settled = as_float(k + 1) * gap }
+        before = v
+    }
+    beyond = 0.0
+    when way != 0 and (top - ends) * goes > 0 { beyond = (top - ends) / way * 100 }
+    rise = 0.0
+    when ten >= 0 and ninety >= 0 { rise = ninety - ten }
+    return state_step(beyond, rise, settled, top, top_at, ends)
+}
+
+// Where between two samples the line from before to after passes wanted, from 0 to 1
+def part_of(float before, float after, float level) -> float {
+    out = 1.0
+    when after != before { out = (level - before) / (after - before) }
+    return out
+}
+
+// After lqr() or place(): the loop u = -K x + N r, as the model. A - B K, C - D K, and B N and D N, with N so that y ends at r when r stands still:
+// N is one over what the loop gives for 1 at the end, (C - D K) (-(A - B K))^-1 B + D, or (I - (A - B K))^-1 if it is discrete. It needs as many
+// inputs as outputs. N into state.reference, and K becomes 0: it is in A now, so poles_with_gain() is not done twice
+def closed_loop() {
+    when inputs != outputs { stop "state.closed_loop: N needs as many inputs as outputs" }
+    each t1 as v at i, j {
+        v = zero()
+        when i < n and j < n { v = a.i.j - bk(i, j) }
+    }
+    each a as v at i, j { when i < n and j < n { v = t1.i.j } }
+    each t1 as v at i, j {
+        v = zero()
+        when i < outputs and j < n {
+            total = c.i.j
+            count k below inputs { total = total - d.i.k * gain.k.j }
+            v = total
+        }
+    }
+    each c as v at i, j { when i < outputs and j < n { v = t1.i.j } }
+    // M X = B, with M = -(A - B K), or I - (A - B K)
+    each packed as v at i {
+        v = zero()
+        when i < n * n {
+            v = zero() - a.(i / n).(rest(i, n))
+            when dt > 0 and i / n == rest(i, n) { v = v + one() }
+        }
+    }
+    linear.lu(packed, n)
+    when not linear.is_one { stop "state.closed_loop: the loop has a pole at 0 (or at 1, discrete), so it does not end anywhere" }
+    count j below inputs {
+        each column as v at i {
+            v = zero()
+            when i < n { v = b.i.j }
+        }
+        linear.solve(column)
+        count i below n { t2.i.j = linear.answer.i }
+    }
+    each packed as v at i {
+        v = zero()
+        when i < outputs * inputs {
+            o = i / inputs
+            j = rest(i, inputs)
+            total = d.o.j
+            count l below n { total = total + c.o.l * t2.l.j }
+            v = total
+        }
+    }
+    linear.lu(packed, inputs)
+    when not linear.is_one { stop "state.closed_loop: an output does not follow the inputs at the end, so no N makes it end where it should" }
+    linear.invert()
+    each reference as v at i, j {
+        v = zero()
+        when i < inputs and j < inputs { v = linear.inverse.(i * inputs + j) }
+    }
+    each t1 as v at i, j {
+        v = zero()
+        when i < n and j < inputs {
+            total = zero()
+            count k below inputs { total = total + b.i.k * reference.k.j }
+            v = total
+        }
+    }
+    each b as v at i, j { when i < n and j < inputs { v = t1.i.j } }
+    each t1 as v at i, j {
+        v = zero()
+        when i < outputs and j < inputs {
+            total = zero()
+            count k below inputs { total = total + d.i.k * reference.k.j }
+            v = total
+        }
+    }
+    each d as v at i, j { when i < outputs and j < inputs { v = t1.i.j } }
+    each gain as v { v = zero() }
+}
+
 // State i of it
 def answers_of_state(int i) {
     clear answers

@@ -624,6 +624,14 @@ fit.believe(column, guess, spread)          before the data: this slope is about
 fit.ridge(strength)                         every slope about 0: least squares plus strength times the slopes squared (Ridge, weight decay)
 ```
 
+After `fit.solve()`, each `fit.columns.c` has `slope`, `unsure` (standard error), `t` and `chance` (Pr(>|t|)), and `fit.start_is` is the same for the
+intercept: R's table of coefficients. One line through points is one answer, all of R's `summary(lm(y ~ x))`:
+
+```
+it = fit.line(cars.speed, cars.distance)    it.start, it.start_unsure, it.start_t, it.start_chance, the same of it.slope, it.explains (R²), it.off_by
+                                            (residual standard error) and it.n. R's cars: -17.579 (6.758), 3.932 (0.416), R² 0.6511, 15.38
+```
+
 A belief is not something new for Gauss: it is one more row, with only that column, that says `guess`, with a weight of 1 / spread^2. So what comes out is what Bayes
 says you should think after the data, and a ridge is a bell around 0 on every slope. The rows are still turned into a triangle one by one (Givens), so nothing is kept.
 It was compared with fractions that minimize the sum of weight times miss squared, plus the beliefs.
@@ -752,6 +760,9 @@ state.wanted_pole(-2, 1)            -2 ± 1i. Then state.place(): K in state.gai
 state.put_q(2, 2, 100.0)            the weights, and put_r. Then state.lqr(): K, and P in state.riccati
 state.put_qn(i, i, 0.001)           the noise, and put_rn. Then state.kalman(): L, and for a discrete model also M in state.current
 state.poles_with_gain()             eig(A - B K). poles_with_observer(): eig(A - L C). poles_with_both(): the 2n poles of LQG
+state.closed_loop()                 the loop u = -K x + N r as the model: A - B K, B N, C - D K, D N, with N (state.reference) so that y ends at r. K is 0 then
+it = state.step_info()              stepinfo of the last step: it.overshoot (%), it.rise (10 to 90 %), it.settling (2 %), it.peak, it.peak_time, it.final.
+                                    state.step_info_of(trace, 0.001) for floats of yours, one every 0.001 s
 ```
 
 Each tick of a discrete controller: `state.measured(i, y)` for each sensor, `state.correct()` (the look: x̂ = x̂⁻ + M (y - C x̂⁻ - D u)), `state.control()`
@@ -1387,6 +1398,16 @@ and not in an `each`. A function that gives something back cannot do it either, 
 
 With this, `packages/stats` can say what R and SPSS say: `mean`, `middle`, `spread`, `at_part`, `goes_with` (correlation), `slope`, `different_by_chance` (t test), `kinds_by_chance` (anova).
 It was compared with Python for groups of 3 to 5,000.
+
+A t test gives a whole answer, as R's `t.test` does: a layout `t_test` with `t`, `df`, `p`, `difference` (of the means), and `low` and `high`, where the real
+difference is 95 times in 100.
+
+    it = stats.welch(trial.bp where group == 0, trial.bp where group == 1)     t.test(a, b): Welch, df by Welch-Satterthwaite
+    stats.student(a, b)                                                         t.test(a, b, var.equal = TRUE): one pooled spread
+    stats.paired(before, after)                                                 t.test(a, b, paired = TRUE)
+    stats.welch_sure(a, b, 0.99)                                                and student_sure, paired_sure: another level than 95 of 100
+
+Checked against what R prints for its own `sleep` data (Student, 1908): Welch t = -1.8608, df = 17.776, p = 0.07939, -3.3655 to 0.2055.
 It also counts how many fall in each piece (`stats.count_in(ages, 0, 100, 10)`, into `stats.counted`: a histogram), and knows four kinds of chance, each with how high the curve is, how much is below, and luck by it
 that is the same for the same question: a bell (`bell_height`, `bell_below`, `bell_luck`: normal), all as likely (`even_...`: uniform), so many yes in n throws (`tries_exactly`, `tries_up_to`, `tries_luck`: binomial) and
 so many times something happens (`times_...`: Poisson). Compared with scipy.

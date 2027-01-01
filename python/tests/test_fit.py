@@ -98,5 +98,68 @@ class Fit(unittest.TestCase):
                 self.assertIn("says nothing new", build(Path(folder), rows).stderr)
 
 
+SPEED = [4, 4, 7, 7, 8, 9, 10, 10, 10, 11, 11, 12, 12, 12, 12, 13, 13, 13, 13, 14, 14, 14, 14, 15, 15, 15, 16, 16, 17, 17, 17, 18, 18, 18, 18, 19, 19, 19, 20, 20, 20, 20, 20,
+         22, 23, 24, 24, 24, 24, 25]
+DISTANCE = [2, 10, 4, 22, 16, 10, 18, 26, 34, 17, 28, 14, 20, 24, 28, 26, 34, 34, 46, 26, 36, 60, 80, 20, 26, 54, 32, 40, 32, 40, 50, 42, 56, 76, 84, 36, 46, 68, 32, 48, 52,
+            56, 64, 66, 54, 70, 92, 93, 120, 85]
+LINE = """use fit
+memory { xs = room for 100 float
+    ys = room for 100 float
+    out = 20 float }
+def put(float x, float y) { add x to xs
+    add y to ys }
+def ask() {
+    it = fit.line(xs, ys)
+    out.0 = it.start
+    out.1 = it.start_unsure
+    out.2 = it.start_t
+    out.3 = it.start_chance
+    out.4 = it.slope
+    out.5 = it.slope_unsure
+    out.6 = it.slope_t
+    out.7 = it.slope_chance
+    out.8 = it.explains
+    out.9 = it.off_by
+    out.10 = as_float(it.n)
+    fit.begin(1)
+    in order xs as x at i {
+        fit.put(0, x)
+        fit.row(ys.i)
+    }
+    fit.solve()
+    out.11 = fit.start_is.slope
+    out.12 = fit.start_is.unsure
+    out.13 = fit.start_is.t
+    out.14 = fit.start_is.chance
+    out.15 = fit.columns.0.t
+}"""
+
+
+class Line(unittest.TestCase):
+    def test_cars(self):
+        """R's summary(lm(dist ~ speed, data = cars)), as R prints it"""
+        import ctypes
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            (home / "main.plexi").write_text(LINE)
+            header, code = compile_text(read_files(home), "l")
+            (home / "l.h").write_text(header)
+            (home / "l.c").write_text(code)
+            subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-shared", "-fPIC", str(home / "l.c"), "-o", str(home / "l.so")], check=True)
+            made = ctypes.CDLL(str(home / "l.so"))
+            made.l_put.argtypes = [ctypes.c_float, ctypes.c_float]
+            for x, y in zip(SPEED, DISTANCE):
+                made.l_put(x, y)
+            made.l_ask()
+            get = made.l_out_get
+            get.restype, get.argtypes = ctypes.c_float, [ctypes.c_int32]
+            got = [get(i) for i in range(16)]
+        right = [-17.5791, 6.7584, -2.601, 0.0123, 3.9324, 0.4155, 9.464, 1.49e-12, 0.6511, 15.38, 50]
+        for mine, r in zip(got, right):
+            self.assertLessEqual(abs(mine - r), abs(r) * 2e-3, (got, mine, r))
+        for mine, r in zip(got[11:], [-17.5791, 6.7584, -2.601, 0.0123, 9.464]):          # the start of fit.solve() too
+            self.assertLessEqual(abs(mine - r), abs(r) * 2e-3, (got, mine, r))
+
+
 if __name__ == "__main__":
     unittest.main()

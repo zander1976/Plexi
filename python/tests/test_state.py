@@ -111,6 +111,19 @@ def through_system(double seconds) {
     system.pushed(1, as_float(seconds))
 }
 def system_answer(int k) -> float { return system.answers.k }
+def put_gain(int j, int i, double v) { state.put_gain(j, i, v) }
+def closed_loop() { state.closed_loop() }
+def reference(int i, int j) -> double { return state.reference.i.j }
+def step_info(int k) -> float {
+    it = state.step_info()
+    out = it.overshoot
+    when k == 1 { out = it.rise }
+    when k == 2 { out = it.settling }
+    when k == 3 { out = it.peak }
+    when k == 4 { out = it.peak_time }
+    when k == 5 { out = it.final }
+    return out
+}
 """
 
 D, I32, B, F = ctypes.c_double, ctypes.c_int32, ctypes.c_bool, ctypes.c_float
@@ -521,6 +534,50 @@ class State(unittest.TestCase):
         self.call("by_ode", 2, 0.001, 6000)
         self.assertAlmostEqual(self.number("ode_y", 0), self.number("path", 1000, 0), delta=1e-10)
         self.assertAlmostEqual(self.number("ode_y", 1), self.number("path", 1000, 1), delta=1e-10)
+
+    def test_step_info(self):
+        """stepinfo of the same kind of spring, ω = 2, ζ = 0.5, against the book: overshoot e^(-ζπ/√(1-ζ²)) = 16.3 %, peak at π / ωd, and the rise
+        (10 to 90 %) and 2 % settling of the formula, found by halving in Python"""
+        w, zeta = 2.0, 0.5
+        self.model([[0, 1], [-w * w, -2 * zeta * w]], [[0], [w * w]])
+        self.call("step", 0, 20.0)
+        wd = w * math.sqrt(1 - zeta * zeta)
+        y = lambda t: 1 - math.exp(-zeta * w * t) * (math.cos(wd * t) + zeta / math.sqrt(1 - zeta * zeta) * math.sin(wd * t))
+
+        def first(level, low=0.0, high=1.5):
+            for _ in range(60):
+                low, high = (low, (low + high) / 2) if y((low + high) / 2) >= level else ((low + high) / 2, high)
+            return low
+        rise = first(0.9) - first(0.1)
+        last_out = max(k * 0.001 for k in range(20000) if abs(y(k * 0.001) - 1) > 0.02)
+        info = [self.f("step_info", (I32,), F)(k) for k in range(6)]
+        self.assertAlmostEqual(info[0], 100 * math.exp(-zeta * math.pi / math.sqrt(1 - zeta * zeta)), delta=0.01)      # 16.303 %
+        self.assertAlmostEqual(info[1], rise, delta=1e-3)                  # a line between samples 0.02 s apart
+        self.assertAlmostEqual(info[2], last_out, delta=0.021)                  # one sample of 0.02 s
+        self.assertAlmostEqual(info[3], 1 + math.exp(-zeta * math.pi / math.sqrt(1 - zeta * zeta)), delta=1e-4)
+        self.assertAlmostEqual(info[4], math.pi / wd, delta=0.011)
+        self.assertAlmostEqual(info[5], 1, delta=1e-6)
+
+    def test_closed_loop(self):
+        """A mass on a spring, m 1, c 1, k 10, with K = [990.05, 44.62]: A - B K = [0 1; -1000.05 -45.62], N = k + K0 = 1000.05, and the step ends at 1.
+        Discrete too: N from (I - (A - B K))^-1"""
+        self.model([[0, 1], [-10, -1]], [[0], [1]])
+        self.call("put_gain", 0, 0, 990.05)
+        self.call("put_gain", 0, 1, 44.62)
+        self.call("closed_loop")
+        self.close(self.table("a", 2, 2), [[0, 1], [-1000.05, -45.62]], 1e-12)
+        self.close(self.table("b", 2, 1), [[0], [1000.05]], 1e-12)
+        self.assertAlmostEqual(self.number("reference", 0, 0), 1000.05, delta=1e-9)
+        self.close(self.table("gain", 1, 2), [[0, 0]], 0)
+        self.call("step", 0, 2.0)
+        self.assertAlmostEqual(self.number("seen", 1000, 0), 1, delta=1e-9)
+        self.model([[0, 1], [0, 0]], [[0], [1]])                                # the double integrator, discrete, with dlqr
+        self.call("to_discrete", 0.1)
+        self.weights(eye(2), [[1]])
+        self.call("lqr")
+        self.call("closed_loop")
+        self.call("step", 0, 30.0)
+        self.assertAlmostEqual(self.number("seen", self.whole("taken"), 0), 1, delta=1e-9)
 
     def test_c2d_and_simulate(self):
         """c2d against e^M in Python, for random systems; lsim against the same steps by hand"""

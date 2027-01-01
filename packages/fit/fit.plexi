@@ -11,8 +11,12 @@
 //
 //     fit.columns.1.slope                  one beer more is so much mood
 //     fit.columns.1.chance                 how often you see that when beer does nothing at all
-//     fit.start                            the mood with 0 everywhere
+//     fit.start                            the mood with 0 everywhere. fit.start_is.unsure, .t and .chance say how sure that is
+//     fit.columns.1.t                      slope by unsure: R's t value
 //     fit.explains                         from 0, it says nothing, to 1, it says everything
+//
+//     it = fit.line(people.beers, people.mood)      one line, all of R's summary(lm(mood ~ beers)) in one answer: it.slope, it.slope_unsure, it.slope_t,
+//                                          it.slope_chance, it.start and its _unsure, _t and _chance, it.explains (R²), it.off_by (residual standard error), it.n
 //
 //     fit.weighted(it.mood, 1 / (noise * noise))     a row that counts more or less: weighted least squares
 //     fit.believe(1, 0.5, 0.2)             before the data: beer gives about 0.5, give or take 0.2. A bell-shaped belief, which is one row more
@@ -36,10 +40,26 @@ layout finding {
     float slope
     float unsure                            // how far the slope can easily be off. Others say: standard error
     float chance
+    float t                                 // slope by unsure: R's t value
+}
+
+layout line_fit {                           // R's summary(lm(y ~ x)), as one answer
+    float start                             // where the line is at x = 0 (the intercept)
+    float start_unsure                      // its standard error
+    float start_t
+    float start_chance                      // Pr(>|t|)
+    float slope
+    float slope_unsure
+    float slope_t
+    float slope_chance
+    float explains                          // R²
+    float off_by                            // how far a point is from the line, most of the time (residual standard error)
+    int n
 }
 memory {
     columns  = 40 finding
     start    = float
+    start_is = finding                      // the start, as a column: slope is the start, with how unsure, t and chance
     explains = float
     off_by   = float                        // how far a row is from the line, most of the time
     rows     = int
@@ -171,10 +191,82 @@ def solve() {
         slope = slope_of(i)
         spread = off_by * root(length_of(i))
         chance = 0.0
-        when spread > 0 { chance = stats.chance_t(slope / spread, free) }
-        columns.c = finding(slope, spread, chance)
+        t = 0.0
+        when spread > 0 {
+            t = slope / spread
+            chance = stats.chance_t(t, free)
+        }
+        columns.c = finding(slope, spread, chance, t)
         start = start - slope * first.i
     }
+    // start = first_answer + slope_of(0) - the sum of slope_of(i) first.i, so how unsure it is comes from the same triangle turned around
+    squares = 0.0
+    count j below many {
+        along = back.0.j
+        count i from 1 to j { along = along - first.i * back.i.j }
+        squares = squares + along * along
+    }
+    spread = off_by * root(squares)
+    t = 0.0
+    chance = 0.0
+    when spread > 0 {
+        t = start / spread
+        chance = stats.chance_t(t, free)
+    }
+    start_is = finding(start, spread, chance, t)
+}
+
+// One line through points, all of R's summary(lm(y ~ x)) at once:
+//
+//     it = fit.line(rows.dose, rows.bp)        it.slope, it.slope_unsure, it.slope_t, it.slope_chance, the same of it.start, it.explains, it.off_by, it.n
+//
+// Seen from the means, so numbers around 1000 keep their digits
+def line(many float x, many float y) -> line_fit {
+    expects count(x) == count(y) and count(x) > 2
+    n = count(x)
+    middle_x = stats.mean(x)
+    middle_y = stats.mean(y)
+    xx = 0.0
+    xy = 0.0
+    yy = 0.0
+    in order x as a at i {
+        away_x = a - middle_x
+        away_y = y.i - middle_y
+        xx = xx + away_x * away_x
+        xy = xy + away_x * away_y
+        yy = yy + away_y * away_y
+    }
+    sloped = 0.0
+    when xx > 0 { sloped = xy / xx }
+    at_zero = middle_y - sloped * middle_x
+    missed = 0.0
+    in order x as a at i {
+        miss = y.i - middle_y - sloped * (a - middle_x)
+        missed = missed + miss * miss
+    }
+    free = as_float(n - 2)
+    away = root(missed / free)
+    slope_u = 0.0
+    at_zero_unsure = away / root(as_float(n))
+    when xx > 0 {
+        slope_u = away / root(xx)
+        at_zero_unsure = away * root(1 / as_float(n) + middle_x * middle_x / xx)
+    }
+    says = 0.0
+    when yy > 0 { says = 1 - missed / yy }
+    slope_tt = 0.0
+    slope_p = 1.0
+    when slope_u > 0 {
+        slope_tt = sloped / slope_u
+        slope_p = stats.chance_t(slope_tt, free)
+    }
+    at_zero_t = 0.0
+    at_zero_chance = 1.0
+    when at_zero_unsure > 0 {
+        at_zero_t = at_zero / at_zero_unsure
+        at_zero_chance = stats.chance_t(at_zero_t, free)
+    }
+    return line_fit(at_zero, at_zero_unsure, at_zero_t, at_zero_chance, sloped, slope_u, slope_tt, slope_p, says, away, n)
 }
 
 // What times the triangle gives 1 on the slope and 0 elsewhere

@@ -23,7 +23,7 @@ PARTS = ("to_c", "to_wasm", "to_spirv", "run")
 BEFORE = {"to_c": ("middle", "kernels"), "to_spirv": ("middle", "kernels")}       # what goes in front of it. The others only need middle.plexi
 
 
-BEHIND_EACH_OTHER = [("examples/lexer.plexi", "selfhost/in_files.plexi", "selfhost/leibniz.plexi", "selfhost/givens.plexi", "selfhost/touching.plexi", "selfhost/units.plexi", "selfhost/colors.plexi", "selfhost/worked_out.plexi", "selfhost/blocks.plexi", "selfhost/points.plexi", "selfhost/bits.plexi", "selfhost/areas.plexi", "selfhost/blames.plexi", "selfhost/pulls.plexi", "selfhost/slopes.plexi", "selfhost/rates.plexi", "selfhost/picks.plexi", "selfhost/said.plexi", "selfhost/clock.plexi", "selfhost/compile.plexi", "selfhost/stories.plexi", "selfhost/checks.plexi", "selfhost/keep.plexi"),
+BEHIND_EACH_OTHER = [("examples/lexer.plexi", "selfhost/in_files.plexi", "selfhost/leibniz.plexi", "selfhost/givens.plexi", "selfhost/touching.plexi", "selfhost/units.plexi", "selfhost/colors.plexi", "selfhost/worked_out.plexi", "selfhost/answers.plexi", "selfhost/blocks.plexi", "selfhost/points.plexi", "selfhost/bits.plexi", "selfhost/areas.plexi", "selfhost/blames.plexi", "selfhost/pulls.plexi", "selfhost/slopes.plexi", "selfhost/rates.plexi", "selfhost/picks.plexi", "selfhost/said.plexi", "selfhost/clock.plexi", "selfhost/compile.plexi", "selfhost/stories.plexi", "selfhost/checks.plexi", "selfhost/keep.plexi"),
                      *[tuple(f"selfhost/{file}.plexi" for file in (*BEFORE.get(name, ("middle",)), name)) for name in PARTS]]     # of each row, all together are one program
 
 

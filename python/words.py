@@ -12,6 +12,7 @@ WORDS = {
     "d": ("d cost(3) / d damper", "A slope, as on paper: how fast cost changes at 3 when its input damper does. `d place / dt = speed` in an `each ... for` is how fast place changes in time (short: `place' = speed`), `d rates(y, t) / d y.j` is by one number of many, and `d mistake / d w.is after think()` says how much each weight matters. `d` alone is a name like any other."),
     "d2": ("d2 cost(3) / d damper2", "The slope of the slope: d2 on top, and a 2 behind the name at the bottom. `d2 rosen(x, y) / d x d y` is by y, and that by x."),
     "def": ("def hurt(orc it, int much) -> int { ... }", "A function. With `->` it gives a value and cannot change memory. Without, it can."),
+    "changes": ("def take_bits(int n) changes -> int { ... }", "This function changes memory and gives something back too. So its call is the whole right side of a line: `n = take_bits(3)`."),
     "story": ("story drink(int who) { wait 2 }", "A function that takes time. It moves once each step, and is one item in a group with its name: no thread, no hidden stack."),
     "contract": ("contract { shows all }", "What this file is to the others. The compiler makes sure that it is exactly true."),
     "shows": ("shows all, near", "In a contract: what other files may use."),

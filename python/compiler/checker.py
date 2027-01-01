@@ -643,7 +643,7 @@ class Checker:
         """What this file really does: {word: names}."""
         program = self.programs[file]
         others = {self.name_in_file(full) for reached in self.reached.values() for full in reached if self.owners[full] == file}
-        mine = [name[len(self.full_name(file, "")):] for name in self.groups if self.owners[name] == file and name.endswith("_")]
+        mine = [name[len(self.full_name(file, "")):] for name in self.groups if self.owners[name] == file and name.endswith("_") and not name.endswith("_gives_")]
         everything = [program.functions, program.listeners, program.stories, program.meetings]
         uses = {self.owners[full] for full in self.reached.get(file, {})}
         uses |= {"disk"} if any(contains(everything, kind) for kind in (tree.Load, tree.Save)) else set()
@@ -701,7 +701,7 @@ class Checker:
         if update is None or update.params or update.returns:
             raise CompileError(lines[0], "a file that listens, announces, has stories or says what happens when two things meet needs a 'def update() { }', which is its turn")
         before, after = [], []
-        for name in [g for g in self.groups if self.owners[g] == file and g.endswith("_")]:
+        for name in [g for g in self.groups if self.owners[g] == file and g.endswith("_") and not g.endswith("_gives_")]:
             clear = tree.Clear(name if file == "main" else name[len(file) + 1:], update.line)
             (after if self.groups[name].is_inbox else before).append(clear)
         for node in program.listeners:
@@ -1689,7 +1689,7 @@ class FunctionChecker:
         try:
             value = self.module.fit(value, matrix.INSIDE[more[-1][1]] if more else target.type, node.line)
         except CompileError:
-            if not lone:
+            if not lone or node.target.parts[0].endswith("_gives_"):           # what a function with changes -> gives back, see answers.py
                 raise
             raise CompileError(node.line, f"{self.lone_memory(node)}what goes in is another type. A variable needs another name") from None
         self.no_list(value, node.line)

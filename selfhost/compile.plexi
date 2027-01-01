@@ -4397,7 +4397,7 @@ def assign_one() {
     }
     fine_before = count(complaint) == 0
     when aim.leads != to_nothing { fit(0, aim.type) }
-    when my.lone >= 0 and fine_before and count(complaint) > 0 {
+    when my.lone >= 0 and fine_before and count(complaint) > 0 and not an_gives(my.lone) {
         line = my.trouble_line
         clear complaint
         lone_memory("what goes in is another type. A variable needs another name")
@@ -8156,6 +8156,7 @@ def compile(text from, text into) {
     when now.state != failed and count(bad_shape) == 0 { set_from_main() }
     add_worked_out()
     add_leibniz()
+    add_answers()
     add_givens()
     add_fields()
     add_units()

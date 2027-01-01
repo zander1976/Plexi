@@ -2973,6 +2973,104 @@ def start() {
         for i in range(40):
             self.assertAlmostEqual(numbers[46 + i], 1000 * sum(0.1 * ((j * 40 + i) * 7 % 13) for j in range(i + 1)), delta=2)
 
+    ANSWERS = {"main": """layout spot { int x, int y }
+memory { bits = 4 int
+ at_bit = int
+ tens = 10 int
+ row = int
+ spots = 3 spot
+ speed = float
+ stack = room for 30 int
+ out = room for 2000 byte }
+
+// The next n bits
+def take_bits(int n) changes -> int {
+    expects n > 0
+    promises result >= 0 and at_bit == before(at_bit) + n
+    v = both_bits(shifted(bits.0, -at_bit), shifted(1, n) - 1)
+    at_bit = at_bit + n
+    return v
+}
+def next_row() changes -> int {
+    row = row + 1
+    return row - 1
+}
+def twice() changes -> int {
+    a = take_bits(1)
+    b = take_bits(
+        2)
+    return a * 10 + b
+}
+def moved(float by) changes -> float m/s {
+    speed = speed + by
+    return speed
+}
+def a_spot(int x) changes -> spot {
+    row = 0
+    return spot(x, x * 2)
+}
+def is_done() changes -> bool { at_bit = 0
+ return at_bit == 0 }
+def fill(many int all, int with) changes -> int {
+    count i below count(all) { all.i = with + i }
+    return count(all)
+}
+def last_of() changes -> int {
+    n = 0
+    take last of stack as one { n = one } otherwise { n = -1 }
+    return n
+}
+def start() {
+    bits.0 = 46387
+    n = take_bits(3)
+    add "${n} " to out
+    count i below 2 { n = take_bits(2) }
+    add "${n} ${at_bit} " to out
+    row = 5
+    tens.(row) = next_row()
+    tens.row = next_row()
+    m = twice()
+    add "${m} ${at_bit} " to out
+    v = moved(1.5)
+    v = moved(2)
+    add "${v} " to out
+    spots.1 = a_spot(7)
+    spots.2.y = take_bits(1)
+    one = spot(1, 2)
+    one.x = next_row()
+    add "${spots.1.y} ${spots.2.y} ${one.x} " to out
+    when n > 0 { ok = is_done()
+        when ok { add "yes " to out } }
+    k = fill(into tens, 30)
+    add "${k} " to out
+    k = fill(into bits, 3)
+    in order tens as t { add "${t} " to out }
+    in order bits as t { add "${t} " to out }
+    count i below 20 { add i * i to stack }
+    t = 0
+    count j below 9 {
+        t = t + stack.j
+        m = last_of()
+        t = t * 3 + m
+    }
+    add "${t} ${count(stack)} ${reader.far}" to out
+    k = reader.skip(4)
+    k = reader.skip(k)
+    add " ${k} ${reader.far}" to out
+    save out to "out" otherwise { stop "no" }
+}
+""", "reader": """memory { far = int }
+def skip(int n) changes -> int {
+    far = far + n
+    return far * 2
+}
+"""}
+
+    def test_answers(self):
+        """def take_bits(int n) changes -> int, and n = take_bits(3): a function that changes memory gives something back, the same everywhere"""
+        out = self.everywhere(self.ANSWERS)
+        self.assertEqual(out.decode(), "3 1 7 1 10 3 14 1 0 yes 10 30 31 32 33 34 35 36 37 38 39 3 4 5 6 3404977 11 0 24 12")
+
     def test_lanes(self):
         """Eight rows of an each at once in C: the same bits as everywhere else, and when a place is outside in the middle of eight, the same words as the slow machine"""
         out = self.everywhere(LANES.replace("FAR", "0"))

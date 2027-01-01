@@ -1,0 +1,341 @@
+// A function that changes memory may give something back, if it says so:   def take_bits(int n) changes -> int { ... return v }     n = take_bits(3)
+// Words in, words out, right behind selfhost/leibniz.plexi. The same job as python/compiler/answers.py, and the same words come out. What it is for is
+// written there: what it gives back goes through memory of its own file, take_bits_gives_, and its call is a line of its own before the line that wants it.
+
+layout an_answer {
+    int file                                // the word that is the name of the file, or -1 for main
+    int name
+    int from                                // the words of what it gives back
+    int ends
+}
+layout an_state {
+    int file                                // where we are
+    int begins                              // where this line begins: in tokens, and in later
+    int came
+    int body                                // which answer this function gives, or -1
+    int returns                             // where its last line begins
+    int who                                 // which answer is called, or -1
+}
+
+memory {
+    an_known  = room for 5000 an_answer
+    an_plain  = room for 100000 an_answer   // functions that do not say it, only if somebody does
+    an_made   = room for 5000 int           // the answers that have their memory
+    an_blocks = room for 1000 int           // the first word of each block that we are in
+    an_now = an_state
+}
+
+def an_sign(int t, text word) -> bool { return t >= 0 and is_token(t, word) and tokens.t.kind == kind_symbol }
+def an_wrong(text before, int name, text behind, int line) {
+    when count(bad_shape) == 0 {
+        add before to bad_shape
+        lz_say(name)
+        lz_wrong(behind, line)
+    }
+}
+
+def an_alone(int name) {
+    when count(bad_shape) == 0 {
+        add "'" to bad_shape
+        lz_say(name)
+        add "' changes memory and gives something back, so its call is the whole right side of a line of its own: n = " to bad_shape
+        lz_say(name)
+        lz_wrong("(...). Never in more maths, a where, an each, a promise, a slope, a sum or another call", tokens.name.line)
+    }
+}
+
+// The ) or } of what opens at k, or the last token
+def an_closing(int k) -> int {
+    is_round = is_token(k, "(")
+    deep = 0
+    e = k
+    is_there = false
+    repeat until is_there {
+        when is_round {
+            when an_sign(e, "(") { deep = deep + 1 }
+            when an_sign(e, ")") { deep = deep - 1 }
+        }
+        when not is_round {
+            when an_sign(e, "{") { deep = deep + 1 }
+            when an_sign(e, "}") { deep = deep - 1 }
+        }
+        is_there = deep == 0 or tokens.e.kind == kind_end
+        when not is_there { e = e + 1 }
+    }
+    return e
+}
+
+def an_same_file(int a, int b) -> bool {
+    same = a < 0 and b < 0
+    when a >= 0 and b >= 0 { same = same_word(a, b) }
+    return same
+}
+def an_same_kind(an_answer a, an_answer b) -> bool {
+    same = a.ends - a.from == b.ends - b.from
+    when same { count i below a.ends - a.from { when not same_word(a.from + i, b.from + i) { same = false } } }
+    return same
+}
+
+// def name( at k, or not
+def an_is_def(int k) -> bool { return k + 3 < count(tokens) and is_token(k, "def") and is_name_token(k + 1) and an_sign(k + 2, "(") }
+def an_says(int closes) -> bool { return is_name_token(closes + 1) and is_token(closes + 1, "changes") and an_sign(closes + 2, "->") }
+
+def an_line_or(int from, text word) -> int {            // the first of these words, or the end of the line
+    t = from
+    repeat until tokens.t.kind == kind_newline or tokens.t.kind == kind_end or an_sign(t, word) { t = t + 1 }
+    return t
+}
+
+def an_declared() {
+    clear an_known
+    clear an_plain
+    file = -1
+    count k below count(tokens) {
+        when count(bad_shape) == 0 and gv_is_file_mark(k) { file = k + 1 }
+        when count(bad_shape) == 0 and an_is_def(k) {
+            name = k + 1
+            line = tokens.k.line
+            closes = an_closing(k + 2)
+            choose {
+                when an_says(closes) {
+                    opens = an_line_or(closes + 3, "{")
+                    me = an_answer(file, name, closes + 3, opens)
+                    choose {
+                        when not an_sign(opens, "{") or opens == closes + 3 { an_wrong("'", name, "' says changes ->, and then comes what it gives back and a {", line) }
+                        when is_token(closes + 3, "text") { bad("returning text is not built yet", line) }
+                        otherwise {
+                            in order an_known as one where same_word(one.name, name) {
+                                when an_same_file(one.file, file) { when not an_same_kind(one, me) {
+                                    an_wrong("there are two '", name, "' that say changes ->, and they give back different things. Give one of them another name", line)
+                                } }
+                            }
+                            in order an_plain as one where same_word(one.name, name) { when an_same_file(one.file, file) { an_two(name, line) } }
+                            when count(bad_shape) == 0 { add me to an_known }
+                        }
+                    }
+                }
+                otherwise {
+                    in order an_known as one where same_word(one.name, name) { when an_same_file(one.file, file) { an_two(name, line) } }
+                    add an_answer(file, name, 0, 0) to an_plain
+                }
+            }
+        }
+    }
+}
+def an_two(int name, int line) { an_wrong("there are two '", name, "', and only one says changes ->. Give one of them another name", line) }
+
+def an_find(int file, int name) -> int {
+    found = -1
+    in order an_known as one at i where found < 0 { when same_word(one.name, name) { when an_same_file(one.file, file) { found = i } } }
+    return found
+}
+def an_is_file(int t) -> bool {
+    is_it = is_token(t, "main")
+    when not is_it { in order tokens as one at i where one.kind == kind_keyword or one.kind == kind_name { when not is_it and gv_is_file_mark(i) { is_it = same_word(i + 1, t) } } }
+    return is_it
+}
+
+// Which answer the word at k asks for: a call of such a function, or its slope. -1 if it is none
+def an_called(int k, int file) -> int {
+    found = -1
+    when is_name_token(k) { when an_sign(k + 1, "(") or an_sign(k + 1, "'") {
+        is_known = false
+        in order an_known as one where not is_known { is_known = same_word(one.name, k) }
+        when is_known {
+            is_dotted = k > 1 and an_sign(k - 1, ".")
+            is_other = false
+            when is_dotted { is_other = an_is_file(k - 2) }
+            choose {
+                when is_other and not (k > 2 and an_sign(k - 3, ".")) {
+                    home = k - 2
+                    when is_token(home, "main") { home = -1 }
+                    found = an_find(home, k)
+                }
+                when is_other or is_token(k - 1, "def") or is_token(k - 1, "announce") or is_token(k - 2, "tell") { }
+                otherwise { found = an_find(file, k) }
+            }
+        }
+    } }
+    return found
+}
+
+// n, orcs.i.health or by_size.(4 + k)
+def an_is_place(int from, int ends) -> bool {
+    fine = from < ends and is_name_token(from)
+    k = from + 1
+    repeat until k >= ends or not fine {
+        fine = an_sign(k, ".") and k + 1 < ends
+        choose {
+            when fine and an_sign(k + 1, "(") { k = an_closing(k + 1) + 1 }
+            otherwise { k = k + 2 }
+        }
+    }
+    return fine
+}
+
+def an_last_line(int opens) -> int {        // where the last line of this block begins
+    found = opens + 1
+    deep = 0
+    is_new = true
+    count k from opens + 1 to an_closing(opens) - 1 {
+        choose {
+            when tokens.k.kind == kind_newline { when deep == 0 { is_new = true } }
+            otherwise {
+                when is_new and deep == 0 {
+                    found = k
+                    is_new = false
+                }
+                when an_sign(k, "{") or an_sign(k, "(") { deep = deep + 1 }
+                when an_sign(k, "}") or an_sign(k, ")") { deep = deep - 1 }
+            }
+        }
+    }
+    return found
+}
+
+// take_bits_gives_: nobody can write a name that ends with _
+def an_put_name(int which, int line) {
+    name = an_known.which.name
+    begin = count(source)
+    add part(source, tokens.name.start, tokens.name.length) to source
+    add "_gives_" to source
+    add token(kind_name, begin, count(source) - begin, line) to later
+}
+def an_gives(int t) -> bool {               // is this word such a name?
+    from = tokens.t.start + tokens.t.length - 7
+    return tokens.t.length > 7 and part(source, from, 7) == "_gives_"
+}
+def an_put(text what, int line) {
+    put(what)
+    put_words(line)
+}
+def an_put_end(int line) { add token(kind_newline, count(source), 0, line) to later }
+
+def an_may_stand() -> bool {
+    fine = count(an_blocks) > 0
+    in order an_blocks as t { when is_token(t, "each") or is_token(t, "memory") or is_token(t, "layout") or is_token(t, "outside") { fine = false } }
+    return fine
+}
+
+// The call at k, of an_now.who. Gives back where the line goes on
+def an_call(int k) {
+    line = tokens.k.line
+    first = k
+    when k > an_now.begins and an_sign(k - 1, ".") { first = k - 2 }
+    ends = count(tokens)
+    when an_sign(k + 1, "(") { ends = an_closing(k + 1) + 1 }
+    fine = ends < count(tokens) and first > an_now.begins and an_may_stand()
+    when fine { fine = (tokens.ends.kind == kind_newline or tokens.ends.kind == kind_end or an_sign(ends, "}")) and an_sign(first - 1, "=") }
+    when fine { fine = an_is_place(an_now.begins, first - 1) }
+    when fine { count i from an_now.begins to ends - 1 { when i < first or i > k { when an_called(i, an_now.file) >= 0 { fine = false } } } }
+    choose {
+        when fine {
+            repeat until count(later) <= an_now.came { take last of later as gone { } }
+            lz_copy(first, ends)
+            an_put_end(line)
+            lz_copy(an_now.begins, first)
+            lz_copy(first, k)
+            an_put_name(an_now.who, line)
+        }
+        otherwise { an_alone(k) }
+    }
+}
+
+// def take_bits(int n) changes -> int {     and in front of it the memory for what it gives back
+def an_def(int k) {
+    line = tokens.k.line
+    which = an_find(an_now.file, k + 1)
+    closes = an_closing(k + 2)
+    is_made = false
+    in order an_made as one { when one == which { is_made = true } }
+    when not is_made {
+        add which to an_made
+        an_put("memory {", line)
+        an_put_name(which, line)
+        an_put("=", line)
+        lz_copy(closes + 3, an_line_or(closes + 3, "{"))
+        an_put("}", line)
+        an_put_end(line)
+    }
+    opens = an_line_or(closes + 3, "{")
+    an_now.body = which
+    an_now.returns = an_last_line(opens)
+    when not is_token(an_now.returns, "return") { an_wrong("'", k + 1, "' must end with a return", line) }
+    lz_copy(k, closes + 1)
+    add tokens.opens to later
+    add k to an_blocks
+    an_now.begins = opens + 1
+    an_now.came = count(later)
+}
+
+def an_rewrite() {
+    clear later
+    clear an_blocks
+    clear an_made
+    an_now = an_state
+    an_now.file = -1
+    an_now.body = -1
+    deep = 0
+    k = 0
+    repeat until k >= count(tokens) or count(bad_shape) > 0 {
+        when gv_is_file_mark(k) { an_now.file = k + 1 }
+        line = tokens.k.line
+        an_now.who = an_called(k, an_now.file)
+        is_answer = false
+        when an_now.who < 0 and count(an_blocks) == 0 and k == an_now.begins and an_is_def(k) { is_answer = an_says(an_closing(k + 2)) }
+        choose {
+            when an_now.who >= 0 {
+                an_call(k)
+                when an_sign(k + 1, "(") { k = an_closing(k + 1) + 1 }
+            }
+            when is_answer {
+                an_def(k)
+                k = an_now.begins
+            }
+            when an_now.body >= 0 and k == an_now.begins and is_token(k, "return") {
+                when k != an_now.returns { bad("return must be the last line", line) }
+                an_put_name(an_now.body, line)
+                an_put("=", line)
+                k = k + 1
+            }
+            when an_now.body >= 0 and is_token(k, "result") and is_token(an_now.begins, "promises") and not an_sign(k - 1, ".") {
+                an_put_name(an_now.body, line)
+                k = k + 1
+            }
+            otherwise {
+                add tokens.k to later
+                when an_sign(k, "(") { deep = deep + 1 }
+                when an_sign(k, ")") { deep = deep - 1 }
+                is_open = an_sign(k, "{")
+                is_close = an_sign(k, "}")
+                is_end = tokens.k.kind == kind_newline or is_open or is_close
+                k = k + 1
+                when deep <= 0 and is_end {
+                    when is_open { add an_now.begins to an_blocks }
+                    when is_close {
+                        take last of an_blocks as gone { }
+                        when count(an_blocks) == 0 { an_now.body = -1 }
+                    }
+                    an_now.begins = k
+                    an_now.came = count(later)
+                }
+            }
+        }
+    }
+}
+
+def add_answers() {
+    any = false
+    in order tokens as one at k where one.kind == kind_name { when is_token(k, "changes") and an_sign(k + 1, "->") { any = true } }
+    when any and now.state != failed and count(bad_shape) == 0 {
+        state = now.state
+        clear unfolded
+        an_declared()
+        when count(bad_shape) == 0 { an_rewrite() }
+        now.state = state
+        when count(bad_shape) == 0 {
+            clear tokens
+            in order later as one { add one to tokens }
+        }
+    }
+}

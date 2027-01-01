@@ -2172,6 +2172,83 @@ constant step = 3
         refuses(self, {"def f() { leave }": "here is none to leave", "memory { a = 3 int }\ndef f() { each a as x { leave } }": "here is none to leave",
                        "def f() { count i below 3 {\n leave\n b = 1\n } }": "must be the last line"})
 
+    def test_changes_and_answers(self):
+        """def take(int n) changes -> int: its call is the whole right side of a line of its own. What is refused, in both compilers and in the same words. test_selfhost runs it everywhere"""
+        import selfhost
+        from compiler import middle, understand
+        mine = "memory { at = int\n xs = 4 int\n out = room for 50 byte }\ndef take(int n) changes -> int {\n    at = at + n\n    return at\n}\n"
+        before = mine + "def plain(int n) -> int { return n }\n"
+        alone = "its call is the whole right side of a line of its own"
+        both = {"def go() { n = take(3) + 1 }": alone, "def go() { n = -take(3) }": alone, "def go() { n = (take(3)) }": alone, "def go() { take(3) }": alone,
+                "def go() { xs = 1 where take(3) > 2 }": alone, "def go() { in order xs as x where x > take(1) { at = x } }": alone,
+                "def go() { each xs as x { x = take(3) } }": alone, "def go() { each xs as x {\n when x > 1 {\n n = take(3)\n x = n } } }": alone,
+                "def go() {\n promises take(3) > 1\n at = 1 }": alone, "def go() {\n expects take(3) > 1\n at = 1 }": alone, "def go() { n = d take(3) / d n }": alone,
+                "def go() { n = sum(take(3)) }": alone, "def go() { n = sum over j below 4 of take(j) }": alone, "def go() { n = plain(take(3)) }": alone,
+                "def go() { n = take(take(3)) }": alone, "def go() { xs.(take(1)) = take(2) }": alone, "def go() { xs.(take(1)) = 2 }": alone,
+                "def go() changes -> int { return take(3) }": alone, "def go() -> int { return take(3) }": alone, "def go() { when take(3) > 1 { at = 2 } }": alone,
+                "def go() { repeat until take(3) > 1 { at = 2 } }": alone, "def go() { count i below take(3) { at = 2 } }": alone, "def go() { xs = take(3) where xs > 1 }": alone,
+                "def f() changes -> int { at = 1 }": "'f' must end with a return", "def f() changes -> int {\n when at > 1 { return 2 }\n return 1 }": "return must be the last line",
+                "def f() changes -> text { return \"a\" }": "returning text is not built yet", "def f() changes -> int { return 1.5 }": "expected int but this is float",
+                "def f() changes -> int": "and then comes what it gives back", "def take(float x) -> float { return x }": "only one says changes ->",
+                "def take(float x) changes -> float { return x }": "give back different things", "def f() changes -> int {\n n = f()\n return n }": "ends up calling itself",
+                "def f(text w) changes -> int {\n at = count(w)\n return at }\ndef go() { n = f(part(out, 0, 1)) }": "a part can only go to a function that returns a value"}
+        theirs = {  # who may change memory: the words of the two are not the same there
+            "a function with -> never changes memory": before + "def go() -> int {\n n = take(3)\n return n }",
+            "a file that does not say use": {"main": "def go() { b.go() }\n", "a": mine, "b": "def go() { n = a.take(3) }\n"},
+            "files that run together": {"main": "def go() { together {\n a.update()\n b.update() } }\n", "a": mine + "def update() { n = take(1) }\n",
+                                        "b": "use a\nmemory { seen = int }\ndef update() {\n seen = 1\n n = a.take(3) }\n"},
+            "another file, in more maths": {"main": "def go() { n = a.take(3) * 2 }\n", "a": mine}}
+        fine = ["def changes(int changes) -> int { return changes }", {"main": "def go() { b.go() }\n", "a": mine, "b": "use a\ndef go() { n = a.take(3) }\n"},
+                "outside lib { def now() -> int }\n" + mine + "def took() changes -> int { return now() }\ndef go() { n = took() }",
+                {"main": "def take(int n) -> int { return n * 2 }\ndef go() {\n n = a.take(3)\n m = take(2) + n }\n", "a": "contract { shows take }\n" + mine},
+                {"main": "def start() { together {\n a.update()\n b.update() } }\n", "a": mine + "def update() {\n n = take(1)\n at = at + n }\n", "b": "memory { seen = int }\ndef update() { seen = a.at }\n"}]
+        ours = middle.lower(understand(selfhost.source())).text()
+        for code, message in both.items():
+            with self.subTest(code=code):
+                with self.assertRaises(CompileError) as caught:
+                    compile_text(before + code, "t")
+                self.assertIn(message, str(caught.exception))
+                self.assertEqual(selfhost.compiled(ours, before + code)[0].strip(), str(caught.exception))
+        for what, source in theirs.items():
+            with self.subTest(what=what):
+                with self.assertRaises(CompileError):
+                    compile_text(source, "t")
+                self.assertFalse(selfhost.compiled(ours, source)[0].startswith("middle"))
+        for source in fine:
+            with self.subTest(fine=source):
+                compile_text(source, "t")
+                self.assertTrue(selfhost.compiled(ours, source)[0].startswith("middle"))
+
+    def test_a_story_waits_for_an_answer(self):
+        """n = got(3) in a story, which goes on after a wait, in a file that also clears its news each turn"""
+        import selfhost
+        import vm
+        from compiler import middle, understand
+        source = {"main": "constant step = 0.1\ndef start() { s.go() }\n", "s": """memory { at = int
+            seen = int
+            turns = int }
+            def got(int n) changes -> int {
+                at = at + n
+                return at
+            }
+            story adds() {
+                wait 1
+                count i below 3 {
+                    n = got(3 + i)
+                    wait 1
+                    seen = seen * 100 + n
+                }
+            }
+            def go() { adds() }
+            def update() { turns = turns + 1 }"""}
+        ours = middle.lower(understand(selfhost.source())).text()
+        for text in (middle.lower(understand(source)), selfhost.compiled(ours, source)[0]):
+            machine = vm.Machine(text, home="/dev/null")
+            machine.call("start")
+            for _ in range(60):
+                machine.call("update", 0.1)
+            self.assertEqual(list(machine.raw(next(n for n in machine.memories if n.endswith("seen")))), [30712])
+
     def test_a_constant_bool(self):
         """constant varied = false: a switch at the top of a file, in a when, in an each, from another file and as a value"""
         source = {"main": """constant varied = false

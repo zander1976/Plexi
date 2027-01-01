@@ -12,6 +12,7 @@ becomes
 
 Without a field it is about the numbers themselves:   stats.mean(prices where prices > 10)
 That is a copy, and you can see it in ./plexi layout. selfhost/picks.plexi does the same job in plexi itself."""
+from .answers import take_answers
 from .areas import take_areas
 from .sums import take_sums
 from .bits import as_bools, pack
@@ -58,7 +59,7 @@ def look_around(files):
 
 def pick(files, same=None, slow=None):
     """files: {name: tokens}. In same come pairs of words that are the same memory, for who wants to know what every word means (an editor)"""
-    files = take_fields(take_givens(take_leibniz(files), same))
+    files = take_fields(take_givens(take_answers(take_leibniz(files)), same))
     files = with_units(files)
     files = with_blocks(files)
     files = with_points(files, same)

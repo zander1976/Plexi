@@ -164,6 +164,10 @@ A program is one file, or a folder with a `main.plexi`. `examples/pong` shows ho
 - A function with `->` can be called from anywhere. One that changes memory can be called from its own file, from main,
   and from a file that says `use` for it: `tensors` says `use json`, and lets `json` read the list in front of the weights.
   While files run `together`, each turn still changes only its own memory, so there that is not allowed, and the compiler says so.
+- A function that changes memory can give something back too, if it says so: `def take_bits(int n) changes -> int { ... }`. Its call is the whole right side of a line of its own:
+  `n = take_bits(3)`, `row.x = take_bits(8)`. Everywhere else it is refused: in more maths, a `where`, an `each`, a promise, a slope, a sum, in another call, behind `return`, or alone.
+  So a function with only `->` still never changes memory. Who may call it is the same as for any function that changes memory, and it may ask what is outside, like a clock.
+  What it gives back goes through memory of its file, which `./plexi layout` shows as `take_bits_gives_`. Two of one name have to give back the same type. Both compilers.
 - Layouts are shared by all files. A constant belongs to its file, like memory: `size` is the one of this file, or else the only one there is. If two other files have one, say which: `level.size`.
 - A constant can also be a color or a point made of plain numbers: `constant sky = vec3(0.1, 0.1, 0.2)`, or `vec4`. `sky.z` is one of them.
 - A constant can be worked out from numbers and the constants above it in its file, with `+ - * /` and `( )`: `constant step = 1.0 / 60`, `constant small_step = step / 4`,

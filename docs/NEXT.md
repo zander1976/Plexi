@@ -131,6 +131,10 @@ n = take_bits(5)                     // pictures: no second line to forget
 
 **Cost: small to medium.** `python/compiler/checker.py` (purity rules), `clock.py`, `middle.py` (a call with a result and effects), `emit_c.py`. `selfhost/checks.plexi`, `compile.plexi`, `middle.plexi`, `run.plexi`, `to_c.plexi`, `to_wasm.plexi`.
 
+**Done, both compilers:** `def take_bits(int n) changes -> int`, and `n = take_bits(3)`. It became words in, words out (`answers.py`, `answers.plexi`): a line that calls and a line that reads
+its answer from memory, so all rules for a function that changes memory hold by themselves. `packages/pictures` reads its bits with it. **Left:** `score` in examples/mend, the colors of tree-sitter,
+and a call in a text (`"${take_bits(3)}"`) is refused with other words.
+
 **PLAN:** 318 (designed, "so it waits"), 300, 283.
 
 ---

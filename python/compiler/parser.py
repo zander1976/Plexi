@@ -597,7 +597,7 @@ class Parser:
         for token in self.tokens[start:self.at]:
             if token.kind == "newline":
                 continue
-            text = f'"{token.text}"' if token.kind == "text" else token.text
+            text = f'"{token.text}"' if token.kind == "text" else "result" if token.text.endswith("_gives_") else token.text
             is_tight = text in (")", ",", ".") or out.endswith(("(", ".")) or out == "" or \
                 (text == "(" and out[-1].isalnum() and out.split()[-1] not in ("and", "or", "not"))
             out += text if is_tight else " " + text

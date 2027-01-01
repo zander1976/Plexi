@@ -990,6 +990,33 @@ class FunctionEmitter:
         self.known = self.known if outside is None else outside         # the names that it gave are gone after it
 
     def any_statement(self, node):
+        """A loop knows what leave has to do in it: break, or a goto when something else than a question stands in between"""
+        if isinstance(node, meaning.Leave):
+            around = self.around[-1]
+            if around[0]:
+                self.write("break;")
+            else:
+                self.write(f"goto {self.way_out()};")
+            return
+        if not isinstance(node, (meaning.CountUp, meaning.Repeat, meaning.InOrder, meaning.Find, meaning.Load, meaning.Save, meaning.Each, meaning.InPairs)):
+            self.one_statement(node)
+            return
+        kept = self.around
+        mine = [isinstance(node, (meaning.CountUp, meaning.Repeat, meaning.InOrder)), None]
+        self.around = [*kept, mine]
+        self.one_statement(node)
+        self.around = kept
+        if mine[1]:
+            self.write(f"{mine[1]}:;")
+
+    around = ()
+
+    def way_out(self):
+        loop = next(one for one in reversed(self.around) if one[0])
+        loop[1] = loop[1] or self.temp()
+        return loop[1]
+
+    def one_statement(self, node):
         if isinstance(node, meaning.Return):
             self.write(f"return {self.value(node.value)};")
         elif isinstance(node, meaning.Run):

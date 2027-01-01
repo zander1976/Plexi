@@ -903,6 +903,7 @@ class FunctionChecker:
         self.said_in_where = set()  # fields written as it.field in the where that is being read
         self.said_through = set()   # the fields that are written as item.field in there
         self.mine = None            # inside "each", bare names are fields of this item, and it can change those
+        self.loops = []             # the loops around this line, for leave
         self.kept = None            # in a story: variable -> (type, line)
         self.births = {}            # where each of the locals begins, for who asks what a name is
         self.is_asking = False      # in anything a function expects or promises
@@ -1006,6 +1007,24 @@ class FunctionChecker:
         return checked
 
     def any_statement(self, node):
+        if isinstance(node, tree.Leave):
+            return self.leave(node)
+        if not isinstance(node, (tree.CountUp, tree.Repeat, tree.InOrder, tree.InPairs, tree.Each)):
+            return self.one_statement(node)
+        self.loops.append(type(node))
+        try:
+            return self.one_statement(node)
+        finally:
+            self.loops.pop()
+
+    def leave(self, node):
+        if self.kept is not None:
+            raise CompileError(node.line, "a story cannot leave a loop yet")
+        if not self.loops or self.loops[-1] in (tree.Each, tree.InPairs):
+            raise CompileError(node.line, "leave goes out of a count, a repeat or an in order, and here is none to leave")
+        return meaning.Leave(node.line)
+
+    def one_statement(self, node):
         if isinstance(node, tree.Promise):
             raise CompileError(node.line, "what a function expects and promises comes first, before anything it does")
         if isinstance(node, tree.Return):
@@ -1175,6 +1194,9 @@ class FunctionChecker:
     def block(self, statements):
         """A variable first set inside { } is gone after the }."""
         before = dict(self.locals)
+        for s in statements[:-1]:
+            if isinstance(s, tree.Leave):
+                raise CompileError(s.line, "leave must be the last line before the }, because nothing after it ever happens")
         checked = [one for s in statements for item in self.whole_item(s) for one in flat(self.statement(item))]
         self.locals = before
         return checked

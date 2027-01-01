@@ -543,6 +543,8 @@ class Follower:
                 self.file(node, names, here, function)
             elif isinstance(node, meaning.Ahead):
                 pass                                            # the file comes in at Landed
+            elif isinstance(node, meaning.Leave):
+                raise CannotFollow("it leaves a loop")
             elif type(node) in self.WAYS:
                 self.WAYS[type(node)](self, node, names, here, function)
             else:

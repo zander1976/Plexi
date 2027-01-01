@@ -426,11 +426,20 @@ class Lower:
         for outbox, mailbox in node.mail:
             self.step("mail", [outbox, mailbox])
 
+    def inside(self, end, work):
+        """In this loop, leave goes to end"""
+        self.ends = [*getattr(self, "ends", []), end]
+        work()
+        self.ends = self.ends[:-1]
+
+    def do_leave(self, node):
+        self.step("go", [self.ends[-1]])
+
     def do_repeat(self, node):
         top, end = self.label(), self.label()
         self.put_label(top)
         self.step("if", [self.value(node.until)[0], end])
-        self.block(node.body)
+        self.inside(end, lambda: self.block(node.body))
         self.step("go", [top])
         self.put_label(end)
 
@@ -444,7 +453,7 @@ class Lower:
         self.put_label(top)
         outside = dict(self.scope)
         self.move(self.new(node.name, "int"), [at])
-        self.statements(node.body)
+        self.inside(end, lambda: self.statements(node.body))
         self.scope = outside
         if node.is_below:
             self.step("add", [at, "1"], [at])
@@ -498,15 +507,17 @@ class Lower:
         outside = dict(self.scope)
         self.equally_long(node)
         if node.nearest:
-            self.in_turns(node)
+            end = self.label()
+            self.inside(end, lambda: self.in_turns(node))
+            self.put_label(end)
         else:
             row = self.new(node.place, "int")[0] if node.place else self.temp()
 
-            def body(after, _):
+            def body(after, end):
                 self.items(node, row)
                 if node.where:
                     self.step("unless", [self.value(node.where)[0], after])
-                self.block(node.body)
+                self.inside(end, lambda: self.block(node.body))
             self.loop(node.memory, row, body)
         self.scope = outside
 

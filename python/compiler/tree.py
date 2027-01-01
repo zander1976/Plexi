@@ -303,6 +303,11 @@ class Save:             # save source to path otherwise { ... }
 
 
 @dataclass
+class Leave:             # out of the count, repeat or in order that it stands in
+    line: int
+
+
+@dataclass
 class Stop:
     message: str
     line: int

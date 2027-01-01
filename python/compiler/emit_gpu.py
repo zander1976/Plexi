@@ -177,6 +177,9 @@ class Row(FunctionEmitter):
             return name
         return super().value(node, inside_loop)
 
+    def way_out(self):
+        raise CannotGo("leaves a loop from inside a find")
+
     def any_statement(self, node):
         if isinstance(node, tuple(NO)):
             raise CannotGo(NO[type(node)])

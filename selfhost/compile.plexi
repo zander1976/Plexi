@@ -6504,6 +6504,33 @@ def asks_with_one() {
     }
 }
 
+// leave, alone on its line. Elsewhere it is a name like any other
+def is_leave() -> bool {
+    n = my.at + 1
+    return is_here("leave") and n < count(tokens) and (tokens.n.kind == kind_newline or tokens.n.kind == kind_end or is_token(n, "}"))
+}
+
+// Out of the count, repeat or in order that it stands in. A when, a find and a file in between do not matter
+def do_leave() {
+    when tale.which >= 0 { wrong("a story cannot leave a loop yet") }
+    b = my.blocks - 1
+    repeat until b < 0 or is_loop_block(b) or blocks.b.kind == block_each or blocks.b.kind == block_pairs { b = b - 1 }
+    is_good = false
+    when b >= 0 { is_good = is_loop_block(b) }
+    choose {
+        when is_good { go(blocks.b.end) }
+        otherwise { wrong("leave goes out of a count, a repeat or an in order, and here is none to leave") }
+    }
+    forward()
+    skip_lines()
+    when not is_here("}") { wrong("leave must be the last line before the }, because nothing after it ever happens") }
+}
+
+def is_loop_block(int b) -> bool {
+    kind = blocks.b.kind
+    return kind == block_repeat or kind == block_count or kind == block_order or kind == block_near and not blocks.b.is_below
+}
+
 def statement() {
     when other_language() > 0 { wrong_habit(other_language(), my.at) }
     asks_with_one()
@@ -6537,6 +6564,7 @@ def statement() {
         when tale.which >= 0 and is_here("wait") and not is_next("=") and not is_next(".") { do_wait() }
         when tale.which >= 0 and is_here("take") and not is_next("=") and not is_next(".") and not is_next("last") { begin_take() }
         when is_slow_one() { begin_slow() }
+        when is_leave() { do_leave() }
         when is_call_elsewhere() { kept_nothing() }
         when can_be_name() and (is_next("=") or is_next(".")) { assign() }
         when can_be_name() and is_next("(") and not (is_here("return") or is_here("when") or is_here("add")) { kept_nothing() }

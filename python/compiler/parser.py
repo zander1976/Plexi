@@ -488,6 +488,9 @@ class Parser:
             return self.file(tree.Load, "from", line)
         if self.accept("save"):
             return self.file(tree.Save, "to", line)
+        if self.now.text == "leave" and self.now.kind == "name" and (self.after.kind in ("newline", "end") or self.after.text == "}"):      # alone on its line. Elsewhere it is a name
+            self.next()
+            return tree.Leave(line)
         if self.accept("stop"):
             if self.now.kind == "name":                                  # stop why: what is in a text memory
                 return tree.Stop(None, line, self.memory_name())

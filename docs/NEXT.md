@@ -61,7 +61,8 @@ track.make(first, 128, drag, noise, seed, varied)
 
 **Cost: small.** `python/compiler/parser.py:219` (the rule), `checker.py` (the kind of a constant), `emit_c.py`, `emit_gpu.py`. `selfhost/compile.plexi:6194`, `to_c.plexi`, `to_wasm.plexi`, `to_spirv.plexi`. A text constant is a `table of byte` the compiler already knows how to make.
 
-**Done so far, both compilers:** `true` and `false`, and an int64 (`constant far = 3000000000`, also below 0). A number with a point already keeps all its digits next to a double, so `double` behind it may not be needed. Also worked out: `constant step = 1.0 / 60`, `constant small_step = step / 4`. **Left:** text.
+**Done so far, both compilers:** `true` and `false`, and an int64 (`constant far = 3000000000`, also below 0). A number with a point already keeps all its digits next to a double, so `double` behind it may not be needed. Also worked out: `constant step = 1.0 / 60`, `constant small_step = step / 4`. And text: `constant dog = "dog"`, words in, words out (`text_constants.py`,
+`text_constants.plexi`). **Left:** nothing. A text made of other texts (`dog + "s"`) is not planned.
 
 **PLAN:** none.
 

@@ -180,6 +180,9 @@ A program is one file, or a folder with a `main.plexi`. `examples/pong` shows ho
   unit or a size letter (`2.6 m`, `100k`), and `constant pictures.most_dots = ...` in main for one that is worked out. Both compilers.
 - `leave`, alone on its line, goes out of the `count`, `repeat` or `in order` that it stands in: `when xs.i == 9 { leave }`. It is the last line before its `}`. A `when` or a `find` in between does not matter.
   Not in an `each` itself (all rows go at once), not in `in order touching`, and not yet in a story or in what a net learns from. Everywhere else `leave` is a name like any other. Both compilers.
+- A constant can be a text: `constant dog = "dog"`, and `constant pet = dog` below it. It works wherever a text in quotes works: given to a function, compared, in a table, `add dog to out`,
+  `add "a ", dog, "!" to out`, `save out to dog`, `load xs from dog`, `stop dog`, and from another file as `names.dog`. A `${ }` is for numbers, so `"${dog}"` is refused, and so is a `${ }` in the
+  constant itself. When something in this file, or a field of any layout, is called `dog` too, a `dog` of another file needs its file in front. Both compilers.
 - A constant can be `true` or `false`: `constant varied = false` is a switch at the top of a file, for `when varied { ... }`. Both compilers.
 
 ## Files run by themselves

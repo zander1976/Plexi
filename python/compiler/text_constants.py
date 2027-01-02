@@ -1,13 +1,12 @@
 """A constant may be a text:   constant dog = "dog"     constant pet = dog
 
 Words in, words out, before anything else: where a text in quotes can stand, `dog` and `names.dog` become "dog", so the rest of the compiler only
-ever sees the text. Also alone in a text made of values: add "a ${dog}!" to out is add "a ", "dog", "!" to out. The line of the constant itself
-stays, so the checker knows that the name is taken. A name of this file comes first, or else the only one there is, and then not when something in
+ever sees the text. A ${ } is for numbers, so it stays as it is: add "a ", dog, "!" to out. The line of the constant itself stays, so the checker
+knows that the name is taken. A name of this file comes first, or else the only one there is, and then not when something in
 this file is called that too. Such a name stays as it is, and the checker says what to write. selfhost/text_constants.plexi takes the same steps.
 """
 from .errors import CompileError
-from .lexer import Place, Token, Word
-from .said import statement_at
+from .lexer import Token
 
 WORDS = ("name", "keyword")
 BEFORE = {"and", "or", "not", "return", "when", "until", "where", "stop", "add", "from", "to", "expects", "promises"}       # words with a text behind them
@@ -23,7 +22,7 @@ def is_sign(token, signs):
 
 
 def is_constant(tokens, k):
-    return (tokens[k].kind == "keyword" and tokens[k].text == "constant" and (k == 0 or tokens[k - 1].kind == "newline") and k + 3 < len(tokens)
+    return (tokens[k].kind == "keyword" and tokens[k].text == "constant" and (k == 0 or tokens[k - 1].kind == "newline") and k + 4 < len(tokens)
             and tokens[k + 1].kind in WORDS and is_sign(tokens[k + 2], "="))
 
 
@@ -110,31 +109,6 @@ class TextConstants:
         if self.found is not None:
             self.found.append((owner, parts))
 
-    def in_text(self, file, token, item, line):
-        """a ${dog}! as its pieces: "a ", "dog", "!". A ${ } with something else in it stays in its piece"""
-        out, plain, k, text = [], "", 0, token.text
-        while k < len(text):
-            end = text.find("}", k) if text.startswith("${", k) else -1
-            inside = text[k + 2:end] if end >= 0 else ""
-            parts = inside.strip(" ").split(".")
-            owner = self.owner_of(file, parts, item) if len(parts) <= 2 and all(parts) else None
-            if owner is None:
-                plain, k = plain + text[k:max(end, k) + 1], max(end, k) + 1
-                continue
-            if plain:
-                out.append(Token("text", plain, token.line))
-            out.append(Token("text", self.texts[owner, parts[-1]], token.line))
-            if getattr(token.line, "file", None):
-                at, known = token.line.column + 1 + k + 2 + len(inside) - len(inside.lstrip(" ")), []
-                for part in parts:
-                    known.append(Word(part, token.line.file, Place(int(token.line), at, len(part), token.line.file)))
-                    at += len(part) + 1
-                self.note(known, owner)
-            plain, k = "", end + 1
-        if plain or not out:
-            out.append(Token("text", plain, token.line))
-        return [one for n, piece in enumerate(out) for one in ([Token("symbol", ",", line)] if n else []) + [piece]]
-
     def file(self, file):
         tokens, out = self.words[file], []
         for a, b in self.items[file]:
@@ -145,15 +119,10 @@ class TextConstants:
                 if is_other:
                     self.note([value.text], file)
                 continue
-            k, alone = a, set()
+            k = a
             while k < b:
                 t = tokens[k]
-                if t.kind == "keyword" and t.text == "add":
-                    added = statement_at(tokens, k)
-                    alone |= {id(piece[0]) for piece in added[0] if len(piece) == 1} if added else set()
-                if t.kind == "text" and id(t) in alone and "${" in t.text:
-                    out += self.in_text(file, t, (a, b), t.line)
-                elif t.kind in WORDS and not (k > 0 and is_sign(tokens[k - 1], ".")):
+                if t.kind in WORDS and not (k > 0 and is_sign(tokens[k - 1], ".")):
                     parts = [t.text]
                     if k + 2 < b and is_sign(tokens[k + 1], ".") and tokens[k + 2].kind in WORDS:
                         parts.append(tokens[k + 2].text)

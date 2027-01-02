@@ -2456,12 +2456,29 @@ def check_row() {
     }
 }
 
+// add_text_constants() left it: no text can stand here, or something else has this name too
+def wrong_constant_text() {
+    when count(complaint) == 0 {
+        t = path_word
+        my.trouble_line = tokens.t.line
+        wrong("'")
+        when is_token(t - 1, ".") {
+            b = t - 2
+            add part(source, tokens.b.start, tokens.b.length) to complaint
+            add "." to complaint
+        }
+        add part(source, tokens.t.start, tokens.t.length) to complaint
+        add "' is a constant text, and it cannot stand here. If something else here is called that too, write its file in front of it" to complaint
+    }
+}
+
 // Reads what the path leads to
 def push_path() {
     choose {
         when here.leads == to_local { push(in_name, here.row_start, here.row_length, here.field, here.field_length, here.type) }
         when here.leads == to_constant {
             c = here.which
+            when constants.c.type == type_text { wrong_constant_text() }
             choose {
                 when constants.c.from < 0 { push(as_number, constants.c.size, 0, 0, 0, constants.c.type) }         // made with bit( ), or true and false
                 otherwise { push(in_source, constants.c.from, constants.c.size, constants.c.minus, 0, constants.c.type) }
@@ -6651,6 +6668,11 @@ def read_constant() {
             add known_constant(my.file, tokens.t.start, tokens.t.length, -1, push_word(), 0, type_bool) to constants
             forward()
         }
+        when kind_here() == kind_text {                        // constant dog = "dog": add_text_constants() has put it where it is used
+            n = my.at
+            add known_constant(my.file, tokens.t.start, tokens.t.length, tokens.n.start, tokens.n.length, 0, type_text) to constants
+            forward()
+        }
         otherwise { read_number(t) }
     }
 }
@@ -6685,7 +6707,7 @@ def read_number(int t) {
         when is_too_big_64(n) { wrong("this does not fit in an int64") }
         when minus == 0 or not is_token(n, "2147483648") { type = type_int64 }      // the lowest int still is one
     } }
-    when kind_here() != kind_int and kind_here() != kind_float { wrong("a constant must be a plain number, true or false, or a vec3 or vec4 of plain numbers") }
+    when kind_here() != kind_int and kind_here() != kind_float { wrong("a constant must be a plain number, true or false, a text in quotes, or a vec3 or vec4 of plain numbers") }
     add known_constant(my.file, tokens.t.start, tokens.t.length, tokens.n.start, tokens.n.length, minus, type) to constants
     forward()
 }
@@ -8172,6 +8194,7 @@ def compile(text from, text into) {
     my.version = -1
     my.bound = -1
     add_homes()
+    add_text_constants()
     unfold_files()
     when now.state != failed and count(bad_shape) == 0 { set_from_main() }
     add_worked_out()

@@ -202,8 +202,8 @@ def without_settings(tokens):
 def sizes_from_constants(words, same=None, said=None):
     """words: {file: tokens}. The same, with every size in memory made of constants as one whole number. same and said are for an editor: the words
     that became another name, and the names that became a text"""
-    words = settings_from_main(take_homes(words, same))                 # main first: what is worked out from its number comes out right too
-    words = with_constants_worked_out(with_text_constants(words, said))
+    words = with_text_constants(take_homes(words, same), said)
+    words = with_constants_worked_out(settings_from_main(words))        # main first: what is worked out from its number comes out right too
     constants = constants_of(words)
     made = {}
     for file, tokens in words.items():

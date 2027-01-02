@@ -3648,6 +3648,101 @@ def start() {
         rows = [int.from_bytes(found[3 * k:3 * k + 3], "little") for k in range(3000)]
         self.assertEqual(sorted(rows[:2500]), sorted(set(rows[:2500])))
 
+    TEXTS = {"main": r"""use names
+constant dog = "dog"
+constant pet = dog
+constant saved = "out"
+constant input = "in.txt"
+constant magic = "PLEX"
+constant deg = "25°C, \n"
+layout animal { int legs, int cat }
+file layout top_of_file {
+    4 byte a = magic
+    byte   b = names.letter
+    byte   c
+}
+table kinds of byte {
+    pet, " ",
+    names.dog,
+    names.mouse }
+memory {
+    out = room for 2000 byte
+    given = room for 100 byte
+    animals = 3 animal
+}
+def says(text what, bool loud) -> bool {
+    return what == dog
+}
+def mixed(text mouse, int horse) {          // of this function, not the ones of names
+    add mouse to out
+    add "${horse}" to out
+}
+def start() {
+    n = 7
+    load given from input otherwise { stop dog }
+    add part(given, 0, count(given)) to out
+    top = read top_of_file from given at 0
+    add as_byte(top.c) to out
+    add dog to out
+    add pet to out
+    add deg to out
+    add mouse to out
+    when says(dog, true) and says(pet, true) and not says(names.dog, true) { add "yes ${n} ", dog, " ", names.dog, "${n, 2}", mouse, "!" to out }
+    add letter to out
+    when out.4 == letter { add letter to out }
+    mixed(dog, 12)
+    mixed("x", 3)
+    count k below count(kinds) { add kinds.k to out }
+    when part(out, 0, 4) == magic { add " starts " to out }
+    each animals as a { cat = 4 }
+    count i below 3 { when animals.i.cat == 4 and n == 7 { add "4" to out } }
+    add names.both to out
+    save out to saved otherwise { stop pet }
+    when n == 8 { stop mouse }
+}
+""", "names": """constant dog = "DOG"
+constant mouse = "mouse"
+constant horse = "horse"
+constant cat = "cat"
+constant letter = "i"
+constant both = mouse
+"""}
+
+    def test_a_constant_text(self):
+        """constant dog = "dog": wherever a text in quotes can stand, from another file too, and the same everywhere. What is wrong is refused by both"""
+        self.assertEqual(self.everywhere(self.TEXTS, files={"in.txt": b"PLEXi2 in the file "}).decode(),
+                         "PLEXi2 in the file 2dogdog25°C, \\nmouseyes 7 dog DOG7.00mouse!iidog12x3dog DOGmouse starts 444mouse")
+        for source, *others in (
+                ('constant dog = "dog"\ndef start() { x = dog + 1 }',),
+                 ('constant dog = "dog"\ndef start() { dog = 1 }',),
+                 ('constant dog = "dog"\nconstant dog = "cat"\ndef start() { }',),
+                 ('constant dog = "dog"\nmemory { dog = int }\ndef start() { }',),
+                 ('constant dog = "dog"\nmemory { x = dog float }\ndef start() { }',),
+                 ('constant dog = "dog"\nmemory { x = room for dog float }\ndef start() { }',),
+                 ('constant dog = "dog"\nmemory { x = 3 int }\ndef start() { x.dog = 1 }',),
+                 ('constant dog = "dog"\nmemory { x = room for 9 byte }\ndef start() { add "${dog}" to x }',),
+                 ('constant dog = "dog"\nmemory { x = room for 9 byte }\ndef start() { add "a ${dog, 2}" to x }',),
+                 ('constant dog = "a ${b}"\ndef start() { }',),
+                 ('constant dog = "dog" + "cat"\ndef start() { }',),
+                 ('constant dog = "dog"\nconstant x = dog * 2\ndef start() { }',),
+                 ('constant x = dog\nconstant dog = "dog"\ndef start() { }',),
+                 ('constant dog = "dog"\ndef start() { when dog { } }',),
+                 ('constant dog = "dog"\ndef f(int a) { }\ndef start() { f(dog) }',),
+                 ('constant dog = "dog"\nmemory { x = int }\ndef start() { x = dog }',),
+                 ('constant dog = "dog"\ndef start() { count i below dog { } }',),
+                 ('constant dog = "dog"\ndef f(int dog) { }\ndef start() { f(1) }',),
+                 ('def start() { stop a }', ('b', 'constant a = "x"'), ('c', 'constant a = "y"')),
+                 ('def start() { stop b.a }', ('b', 'constant c = "x"')),
+                 ('memory { n = int }\ndef f(text t) { n = 1 }\ndef start() { a = 3\n f(a)\n }', ('b', 'constant a = "x"')),
+                 ('memory { n = int }\ndef f(text t) { n = 1 }\ndef start() { a = 3\n n = b.a * 2\n }', ('b', 'constant a = "x"')),
+                 ('constant b.a = "z"\ndef start() { stop b.a }', ('b', 'constant a = "x"')),
+                 ('constant dog = "dog\ndef start() { }',)):
+            files = {"main": source, **dict(others)}
+            with self.subTest(source=source):
+                with self.assertRaises(CompileError):
+                    understand(files)
+                self.assertFalse(self.made(files).startswith("middle"))
+
     def test_constants_set_by_main(self):
         """constant model.size = 3 * 4 + 1: the constant of the other file, also in its memory. What is wrong is said in the same words by both"""
         model = "constant size = 12\nconstant other = 2\nmemory {\n    x = size int\n}\ndef go() { x.0 = 1 }\n"

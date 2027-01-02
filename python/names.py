@@ -272,6 +272,21 @@ def look(path, now=None, leave_out=None):
             at = int(name.line), name.line.column
             if t.kind == "name" and t.text in places and dot.text == "." and at in known.names[path] and known.names[path][at].what == "layout":
                 known.names[path].setdefault((int(t.line), t.line.column), Note(Word(t.text, path, t.line), "file", t.text, "", False))
+    for paths in places.values():                   # lines(p) and columns(p) of a table that is given: a number before the compiler looks
+        for path in paths:
+            try:
+                tokens = tokens_of(path, mended[path])
+            except CompileError:
+                continue
+            found, made = known.names.setdefault(path, {}), {}
+            for i, t in enumerate(tokens):
+                if t.kind == "keyword" and t.text == "def":
+                    made = {}
+                note = found.get((int(t.line), t.line.column)) if t.kind == "name" else None
+                if note:
+                    made.setdefault(str(t.text), note)
+                elif t.kind == "name" and i > 1 and tokens[i - 1].text == "(" and tokens[i - 2].text in ("lines", "columns") and str(t.text) in made:
+                    found[int(t.line), t.line.column] = replace(made[str(t.text)], word=Word(t.text, path, t.line), is_made=False)
     for path in places.get("main", []):             # constant pictures.most_dots = 1920 * 1080: gone before the compiler looks too
         try:
             tokens = tokens_of(path, mended[path])

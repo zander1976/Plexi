@@ -259,6 +259,7 @@ Our tools were written in Python (the editor server, the fuzzer, `./plexi` itsel
 - [ ] 107. The car without ROS 2: messages, topics, frames, record and replay, parameters, launch, drivers. First a bridge (26j), then one node at a time.
 - [ ] 108. The tree-sitter grammar (and vim, bat, VS Code) reads every example, and a test says so.
 - [ ] 109. A scorecard for each job: lines, time, memory and what was ugly, for every version of the language.
+- [ ] 110. One command for other people's graphics cards: which card, did Vulkan really run, were the bits the same. And the README asks for it. Not tried on anything but Apple yet.
 
 ## Look again
 - [x] An int has 32 bits, so `load ... after` cannot reach past 2 GB: the last tables of Qwen3 4B (2.26 GB) begin behind that. Now `after` takes an `int64` too (30c), and C and the slow machine read only that part of the file

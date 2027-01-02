@@ -28,6 +28,8 @@ assembly of a line (`machine`), `evolve` and `improve`. What is missing is that 
 
 ## The order
 
+*Ben, 1 Jan 2027: 1, 2, 3, then 5 (the maths). 4 (time, many machines) and 6 (the car) wait. Real robots are a source of ideas for examples (an extended Kalman filter, messages between programs). We write our own, and take no code from them.*
+
 ### 1. What every job trips over
 - [x] Constants of 64 bits, and worked out: `constant step = 1.0 / 60` (NEXT 1, PLAN 88)
 - [ ] Constants of text (NEXT 1)
@@ -49,6 +51,7 @@ assembly of a line (`machine`), `evolve` and `improve`. What is missing is that 
 - [ ] Cores, GPU and NPU chosen, not written (29), and the order and packing with it (31h, 35)
 - [ ] The VM tells all of it in one report a person or an AI can read: steps, waits, memory, C and assembly (16). It now takes `see`, `machine` and `report`
 - [ ] Save, and it runs (15). Change a constant while it runs, and play any run again (96)
+- [ ] 110. One command that others can run on their card, and send us what it says: which card, did Vulkan really run, were the bits the same. Today the test skips Vulkan without a word when it is not there. Then ask for it in the README
 - [ ] A scorecard for each job in the table above: lines, time, memory, what was ugly. Each version of the language is measured against the last one (109)
 
 ### 4. Time, and many at once

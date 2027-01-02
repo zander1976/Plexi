@@ -306,7 +306,7 @@ def calls_changed(file, tokens, files, generic, known, made, more, links, within
                 got = tokens[slice(*parts[place])] if place < len(parts) else []
                 at_home, what, sides, is_into = table_given(file, line, words_around, scope, got, name, kind[6:], word, memories)
                 words[word] = kind, at_home, what, sides, is_into
-                gifts[word] = [t for t in got if is_name(t)]
+                gifts[word] = [t for t in got[is_into:] if is_name(t)]
                 names.append((what if at_home == home else f"{at_home}_{what}") + "_into" * is_into)
                 continue
             example = {"def": "spring", "file": "world", "layout": "enemy"}[kind]

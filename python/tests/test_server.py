@@ -235,6 +235,91 @@ class Homes(unittest.TestCase):
             editor.close()
 
 
+GIVEN = {"main": """// Things that are given
+layout orc { float hp }
+memory {
+    a = 2 by 3 double
+    b = 3 by 2 double
+    orcs = 3 orc
+    out = double
+}
+def first(table double p, int i) -> double { return p.i.0 * as_double(columns(p)) }
+def wide(table double q) -> int { return columns(q) }
+def twice(table double p) -> double { return first(p, 0) + first(p, 1) }
+def fill(table double p) { each p as x { x = as_double(wide(p)) } }
+def bob(float q) -> float { return q * q }
+def slope(def energy, float q) -> float { return energy(q) + d energy(q) / d q }
+def start() {
+    n = wide(a)
+    fill(into a)
+    lab.turn(into b)
+    out = first(a, 1) + first(b, n - 1) + twice(a)
+    y = slope(bob, 2.0) + lab.look(main) + lab.most(orc, orcs)
+    out = out + as_double(a.0.0) * 2
+    when y > 3 { out = b.0.0 }
+}
+""", "lab": """def turn(table double p) { p = [p.0.1, p.0.0; 1, 2; as_double(lines(p)), 4] }
+def look(file world) -> float { return world.orcs.0.hp }
+def most(layout thing, many thing all) -> float {
+    best = thing
+    count i below count(all) { when all.i.hp > best.hp { best = all.i } }
+    return best.hp
+}
+"""}
+
+
+class Givens(unittest.TestCase):
+    def test_renames(self):
+        """What a function is given is an input of it, and not what one call gives: each is renamed alone, and the program is still good for ./plexi check"""
+        def words_changed(text, word, lines):
+            """This word, with no dot in front of it, in these lines"""
+            rows = text.split("\n")
+            for row in lines:
+                rows[row - 1] = re.sub(rf"(?<![\w.]){word}\b", "fresh", rows[row - 1])
+            return "\n".join(rows)
+        row = lambda text, start: next(k for k, line in enumerate(text.split("\n"), 1) if line.strip().startswith(start))
+        main, lab = GIVEN["main"], GIVEN["lab"]
+        at = lambda *starts: [row(main, start) for start in starts]
+        uses_a = at("a = 2", "n = wide", "fill(into", "out = first", "out = out")
+        cases = [                                                   # (where it is asked, in which file, the word, its lines in main, its lines in lab)
+            ("def first(table double |p", "main", "p", at("def first"), []), ("return |p.i.0", "main", "p", at("def first"), []), ("as_double(columns(|p))", "main", "p", at("def first"), []),
+            ("def wide(table double |q", "main", "q", at("def wide"), []), ("return columns(|q)", "main", "q", at("def wide"), []), ("each |p as x", "main", "p", at("def fill"), []),
+            ("return first(|p, 0)", "main", "p", at("def twice"), []), ("    |a = 2 by 3", "main", "a", uses_a, []), ("n = wide(|a)", "main", "a", uses_a, []), ("fill(into |a)", "main", "a", uses_a, []),
+            ("lab.turn(into |b)", "main", "b", at("b = 3", "lab.turn", "out = first", "when y"), []),
+            ("def fir|st(", "main", "first", at("def first", "def twice", "out = first"), []), ("out = fir|st(a", "main", "first", at("def first", "def twice", "out = first"), []),
+            ("n = wi|de(a)", "main", "wide", at("def wide", "def fill", "n = wide"), []), ("def sl|ope(", "main", "slope", at("def slope", "y = slope"), []),
+            ("def slope(def ene|rgy", "main", "energy", at("def slope"), []), ("d ene|rgy(q) /", "main", "energy", at("def slope"), []),
+            ("slope(b|ob, 2.0)", "main", "bob", at("def bob", "y = slope"), []), ("def b|ob(", "main", "bob", at("def bob", "y = slope"), []),
+            ("def turn(table double |p", "lab", "p", [], [1]), ("as_double(lines(|p))", "lab", "p", [], [1]),
+            ("look(file wor|ld", "lab", "world", [], [2]), ("return wor|ld.orcs", "lab", "world", [], [2]), ("most(layout thi|ng", "lab", "thing", [], [3, 4]), ("best = thi|ng", "lab", "thing", [], [3, 4])]
+        with tempfile.TemporaryDirectory() as home:
+            folder = Path(home).resolve()
+            for name, text in GIVEN.items():
+                (folder / f"{name}.plexi").write_text(text)
+            editor = Editor(folder)
+            self.addCleanup(editor.close)                # also when something is wrong
+            for name, text in GIVEN.items():
+                editor.open(name, text)
+            self.assertEqual(editor.mistakes(), [])
+            for spot, file, word, in_main, in_lab in cases:
+                with self.subTest(spot=spot):
+                    found = editor.about("rename", file, GIVEN[file], spot, newName="fresh")
+                    self.assertIsNotNone(found, editor.no)
+                    now = dict(GIVEN)
+                    for uri, edits in found["changes"].items():
+                        rows = now[Path(uri).stem].split("\n")
+                        for edit in sorted((e for e in edits), key=lambda e: -e["range"]["start"]["character"]):
+                            line, begin, end = edit["range"]["start"]["line"], edit["range"]["start"]["character"], edit["range"]["end"]["character"]
+                            rows[line] = rows[line][:begin] + edit["newText"] + rows[line][end:]
+                        now[Path(uri).stem] = "\n".join(rows)
+                    self.assertEqual(now, {"main": words_changed(main, word, in_main), "lab": words_changed(lab, word, in_lab)})
+                    with tempfile.TemporaryDirectory() as other:
+                        for name, text in now.items():
+                            (Path(other) / f"{name}.plexi").write_text(text)
+                        done = subprocess.run([HERE / "plexi", "check", other], capture_output=True, text=True)
+                        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+
 class Everything(unittest.TestCase):
     def test_every_name_is_known(self):
         """In all that we have. What is left are words of plexi itself, and promises"""

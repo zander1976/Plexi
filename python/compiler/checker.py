@@ -163,6 +163,12 @@ class Checker:
         return self.constants.get(name if name in VALUES else self.full_name(file, name))
 
     def constant(self, file, name, line):
+        known = self.any_constant(file, name, line)
+        if isinstance(known, meaning.Text):         # text_constants.py left it: no text can stand here, or something else has this name too
+            raise CompileError(line, f"'{name}' is a constant text, and it cannot stand here. If something else here is called that too, write its file in front of it")
+        return known
+
+    def any_constant(self, file, name, line):
         """step is the one of this file, and else the only one there is. level.size says which one is meant. None if there is none."""
         other, dot, rest_of_name = name.partition(".")
         if dot:
@@ -299,6 +305,8 @@ class Checker:
             self.constants[full] = meaning.Make(constant.value.name, [self.fit(p, "float", constant.line) for p in parts], None)
         elif isinstance(constant.value, tree.Path):          # true or false
             self.constants[full] = meaning.Const(constant.value.parts[0], "bool")
+        elif isinstance(constant.value, tree.Text):
+            self.constants[full] = meaning.Text(constant.value.text)
         else:
             self.constants[full] = self.number(constant.value)      # far = 3000000000 is an int64 by itself, as anywhere else
         self.note(constant.name, "constant", full, self.constants[full].type, True)

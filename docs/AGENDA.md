@@ -28,7 +28,7 @@ assembly of a line (`machine`), `evolve` and `improve`. What is missing is that 
 
 ## The order
 
-*Ben, 1 Jan 2027: 1, 2, 3, then 5 (the maths). 4 (time, many machines) and 6 (the car) wait. Real robots are a source of ideas for examples (an extended Kalman filter, messages between programs). We write our own, and take no code from them.*
+*Ben, 1 Jan 2027: 1, 2, 3, then 5 (the maths). 4 (time, many machines) and 6 (the car) wait. Real robots are a source of ideas for examples (an extended Kalman filter, messages between programs).*
 
 ### 1. What every job trips over
 - [x] Constants of 64 bits, and worked out: `constant step = 1.0 / 60` (NEXT 1, PLAN 88)

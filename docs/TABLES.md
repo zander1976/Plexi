@@ -24,7 +24,7 @@ What we know now about the questions marked [A]: a slope sees an ordinary table,
   word nobody can write: `def times_with_main_a_main_b_main_c_into() into_ main.c { }`. The tests are `test_filled_tables` and `test_what_filling_refuses`.
 
 - packages/state has `state.model(A, B, C)`: main fills tables of its own, and the package takes them over. Their sides say how many states, inputs and outputs there are, so `begin` and its numbers go too.
-  examples/control uses it. Run to its end in the slow machine with `put_a` and with this, all 2,408,359 numbers in memory are the same bits.
+  examples/lqr uses it. Run to its end in the slow machine with `put_a` and with this, all 2,408,359 numbers in memory are the same bits.
 
 Not built: memory marked `given` (7). It is not small, and `state.model(A, B, C)` gives most of it with the rules of today. What is in the way:
 
@@ -93,7 +93,7 @@ Each step is done in both compilers, and ends with the same words from both. Nam
 4. **Slopes and GPU.** Test: the blame through a helper with a `table` equals the one written by hand; CPU and GPU give the same bits.
 5. **`into` for a `table`**, so a helper can fill one. Test: without `into` a change is refused, as many.py:106 does now.
 6. **Matrix in one line**, for memory of the same file. Test: 2 by 2 with maths, a line break inside, a swap that reads `A`, wrong sides, and `a[i]` still giving the old message.
-7. **The same for a package**, after question 2. Then examples/control.
+7. **The same for a package**, after question 2. Then examples/lqr.
 8. Named sides (PLAN 92) come later, on top of 1.
 
 Step 1 is useful alone: new helpers need no widths and no `row * pw + j`.

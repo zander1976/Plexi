@@ -17,7 +17,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi play examples/writer        a small language model learns to write plexi, and you look in its head
     ./plexi play examples/ride          a car on a bad road, and 120 dampers that try to be the best
     ./plexi play examples/pole          a pole on a cart, a controller that keeps it up, and a map of all the others
-    ./plexi run examples/control        the same pole the engineer's way: a model from the compiler's slopes, LQR, and a Kalman filter through noisy sensors
+    ./plexi run examples/lqr            the same pole the engineer's way: a model from the compiler's slopes, LQR, and a Kalman filter through noisy sensors
     ./plexi run examples/lab            4096 poles on carts and 4096 cars on a road learn by playing, with the compiler's slopes
     ./plexi play examples/flag          a flag in the wind: 960 points that pull each other
     ./plexi play examples/galaxy        twenty thousand stars that all pull each other, on the GPU
@@ -796,7 +796,7 @@ poles 0, -0.1428, -5.6041 and 5.5651 and the gains -1.0000 -1.6567 18.6854 3.459
 K = [199 55 8]; the DC motor of the tutorials, 2 / (s^2 + 12 s + 20.02); a mass on a spring, whose step is the book's formula to 1e-13; a random walk, whose Kalman gain is
 (q + √(q² + 4 q r)) / 2; and dlqr and kalman against the Riccati equation stepped by hand until it stands still.
 
-`examples/control` keeps the pole of examples/pole up the engineer's way. Its model is the cart of packages/worlds, and A and B are the compiler's slopes of
+`examples/lqr` keeps the pole of examples/pole up the engineer's way. Its model is the cart of packages/worlds, and A and B are the compiler's slopes of
 those lines where the pole stands up (`d model.rate(top, 0.0, i) / d at.j`): nobody linearises by hand. One pole is 3.74, so it falls with e^(3.74 t). LQR at
 100 ticks a second, and a Kalman filter that sees the place to 1 cm and the lean to 0.01 rad, finds the speeds that nobody measures, and does not know at first
 that the pole leans 0.2 rad. On the real cart (`worlds.pole_step`, with sin, cos and a motor that stops at 25 N) it leans less after a shove of 15 N than the

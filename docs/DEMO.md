@@ -100,7 +100,7 @@ Core ML, NPU                  0.37           0.00099           0       0      34
 
 | command | what it shows | time |
 |---|---|---|
-| `./plexi run examples/control` | a pole on a cart: LQR and a Kalman filter, the engineer's way | about 3 s |
+| `./plexi run examples/lqr` | a pole on a cart: LQR and a Kalman filter, the engineer's way | about 3 s |
 | `./plexi run examples/bayes` | a coin, a test, naive Bayes, a line with how sure it is | about 2 s |
 | `sh selfhost/build.sh` | Plexi builds itself with only a C compiler | longer |
 | `./plexi play examples/galaxy` | a window: 20,000 stars on the GPU | a window |

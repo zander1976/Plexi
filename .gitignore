@@ -11,7 +11,7 @@ examples/search/vectors.of
 examples/curb/*.svg
 examples/tictactoe/*.svg
 examples/lab/*.svg
-examples/control/*.svg
+examples/lqr/*.svg
 examples/five/mnist/
 examples/writer/brain.safetensors
 examples/detector/model.onnx

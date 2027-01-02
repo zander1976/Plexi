@@ -4150,7 +4150,7 @@ def each_number() {
         What they say and the files they write are the same as with the Python compiler. Times are left out"""
         import play
         from compiler import read_files
-        plain, games = ("lab", "odds", "bayes", "filters", "raft", "survey", "control"), ("cellar", "crates")
+        plain, games = ("lab", "odds", "bayes", "filters", "raft", "survey", "lqr"), ("cellar", "crates")
         if not shutil.which("sdl2-config"):
             games = ("cellar",)
             needs.left_out("crates: SDL is not here")

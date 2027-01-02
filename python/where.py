@@ -8,7 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 EXAMPLES = Path(os.environ.get("PLEXI_EXAMPLES") or HERE / "examples").absolute()       # a test has made-up ones somewhere else
 
-NEW_NAMES = {"pong.plexi": "pong", "motion": "orbits", "tones": "filters"}      # {old name: new name}
+NEW_NAMES = {"pong.plexi": "pong", "motion": "orbits", "tones": "filters", "control": "lqr"}      # {old name: new name}
 GONE = {"steps": "Now: ./plexi from onnx MODEL.onnx --steps"}               # what has another command now: {old name: what to do}
 
 

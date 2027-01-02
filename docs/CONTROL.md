@@ -1,6 +1,6 @@
 # Control in plain words
 
-What `packages/state` and `examples/control` are about, for someone who had it in class long ago, or never.
+What `packages/state` and `examples/lqr` are about, for someone who had it in class long ago, or never.
 
 ## State space
 
@@ -15,7 +15,7 @@ What you do is u (the push), what you see is y (the sensors). Near one point (th
 A transfer function (packages/system) says the same from the outside: push in, answer out. State space also says what goes on inside, and it works just
 as well with four pushes and four sensors. `state.from_transfer` and `state.to_transfer` go from one to the other.
 
-Where do A and B come from? From the equations of the book, made straight at the top. In `examples/control` nobody does that by hand: the compiler
+Where do A and B come from? From the equations of the book, made straight at the top. In `examples/lqr` nobody does that by hand: the compiler
 takes the slopes of the physics (`model.rate'at`), which is what "linearising" means.
 
 ## Poles
@@ -58,7 +58,7 @@ turned around (duality), and `packages/state` solves both with the same lines.
 ## LQG
 
 LQR on the guess of the Kalman filter: u = -K x̂. The two can be designed apart (separation): the loop has the poles of LQR and the poles of the filter, 2n
-of them. `state.poles_with_both()` shows them. In `examples/control` the pole on the real cart, with sin, cos, a motor that is late and stops at 25 N, and noisy
+of them. `state.poles_with_both()` shows them. In `examples/lqr` the pole on the real cart, with sin, cos, a motor that is late and stops at 25 N, and noisy
 sensors, stays up, and after a shove it leans less than the controller of `examples/pole` that is told the true state.
 
 ## The same idea three times

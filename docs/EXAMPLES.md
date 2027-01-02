@@ -1,10 +1,20 @@
 # The examples, by field
 
-*A plan for PLAN 48, 1 January 2027. Nothing has moved yet. Dropping is a proposal: Ben decides.*
+*A plan for PLAN 48, 1 January 2027. Ben agreed to the drop, the three joins and the name `lqr`, and those are done (see "Decided"). The folders of the fields wait until the compiler branches are merged.*
 
 81 folders and 4 loose files. "No test" means: `check` is run on it, and nothing looks at what it says. **[C]** means: this rewrite was made in a copy and `./plexi check` took it. It was not run, so the numbers still have to be compared.
 
 **In short:** 11 folders, one for each field. 14 examples to rewrite, 3 to join with another one, 1 to drop, and `lexer.plexi` goes to `selfhost/`, where it belongs. The rest stays as it is.
+
+## Decided, and done
+
+- **Found by name.** `./plexi run curb`, `examples/curb` and `examples/control/curb` are the same, wherever it sits, for every command that takes a program. Old names work too, and it says what the new one is. If two match, it names them. All of it is in `python/where.py`.
+- **Dropped:** pong.plexi. Its name leads to pong.
+- **Joined:** motion is `orbits/motion.plexi`, tones is `filters/tones.plexi`, and steps is `./plexi from onnx MODEL.onnx --steps`. Their numbers and pictures are the same as before, and now they are tested.
+- **New name:** control is lqr. `survey2` keeps its name for now, and no example was rewritten.
+- **Tests do not skip in silence.** `./plexi test` says how many were skipped, and why. A test skips only for what is not in this project, and `python/tests/needs.py` is where it asks. When an example is gone, its test fails.
+
+The table below is how it was before this.
 
 ## The table
 
@@ -128,6 +138,8 @@
 Two names are in the way: `examples/control` is an example and would be a field too, so it becomes `lqr` first. And the field is `machines`, because `many` is taken. Names stay unique over all fields: programs are built by their last name.
 
 ## Small steps, each green
+
+*Done: 1, 4 (without `trial`) and the drop and the joins of 8. Of 2: cli.py, the loops, and the tests that can skip. Left of 2: the other tests, two in bench/, and .gitignore.*
 
 Before step 1, write down how many tests are skipped. After each step that number has to be the same.
 

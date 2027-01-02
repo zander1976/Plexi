@@ -12,6 +12,7 @@ from compiler import CompileError, find_files, tree
 from compiler.checker import Checker, Note, find_all
 from compiler.clock import add_clock
 from compiler.c_names import give_c_names
+from compiler.givens import end_of, given_functions, is_name, is_symbol, opens_call, pieces
 from compiler.in_files import spell_out
 from compiler.said import said
 from compiler.sizes import constants_of, sizes_in
@@ -272,21 +273,6 @@ def look(path, now=None, leave_out=None):
             at = int(name.line), name.line.column
             if t.kind == "name" and t.text in places and dot.text == "." and at in known.names[path] and known.names[path][at].what == "layout":
                 known.names[path].setdefault((int(t.line), t.line.column), Note(Word(t.text, path, t.line), "file", t.text, "", False))
-    for paths in places.values():                   # lines(p) and columns(p) of a table that is given: a number before the compiler looks
-        for path in paths:
-            try:
-                tokens = tokens_of(path, mended[path])
-            except CompileError:
-                continue
-            found, made = known.names.setdefault(path, {}), {}
-            for i, t in enumerate(tokens):
-                if t.kind == "keyword" and t.text == "def":
-                    made = {}
-                note = found.get((int(t.line), t.line.column)) if t.kind == "name" else None
-                if note:
-                    made.setdefault(str(t.text), note)
-                elif t.kind == "name" and i > 1 and tokens[i - 1].text == "(" and tokens[i - 2].text in ("lines", "columns") and str(t.text) in made:
-                    found[int(t.line), t.line.column] = replace(made[str(t.text)], word=Word(t.text, path, t.line), is_made=False)
     for path in places.get("main", []):             # constant pictures.most_dots = 1920 * 1080: gone before the compiler looks too
         try:
             tokens = tokens_of(path, mended[path])
@@ -381,11 +367,68 @@ def keep(known, checker, notes, texts, same=()):
         if note.what in LOCAL and not isinstance(note.of, Word):
             continue
         known.names.setdefault(note.word.file, {})[int(note.word.place), note.word.place.column] = note
+    for note in given_names(known.places, texts, checker):
+        known.names.setdefault(note.word.file, {})[int(note.word.place), note.word.place.column] = note
     for rows in known.names.values():
         for note in rows.values():
             known.used.setdefault(which(note), []).append(note)
             if note.is_made:
                 known.made.setdefault(which(note), []).append(note)
+
+
+def given_names(places, texts, checker):
+    """Of a function that is given something (def leap(def energy, ...), def dot(table double p, ...)) the compiler only sees copies, see givens.py: leap_with_bob, and
+    bob where energy was. Here each word is what somebody wrote: energy is an input of leap, everywhere in it, leap is leap, and bob in leap(bob, ...) is the function bob"""
+    notes, all_tokens, generic = [], [], {}
+    for file, paths in places.items():
+        for path in paths:
+            tokens = tokens_or_none(path, texts[path])
+            try:
+                found = given_functions({file: tokens})
+            except CompileError:                    # half a file
+                found = {}
+            generic.update(found)
+            all_tokens.append((file, tokens, found))
+    if not generic:
+        return []
+    for file, tokens, found in all_tokens:
+        inputs = {}                                 # {where a given word is: its note}
+        for (_, name), (at, opens, givens) in found.items():
+            closes = end_of(tokens, opens, "(", ")")
+            parts = pieces(tokens, opens, closes)
+            notes.append(Note(tokens[at + 1].text, "function", checker.full_name(file, name), "", True))
+            words = {word: (tokens[parts[place][1] - 1].text, kind) for place, kind, word in givens}
+            for k in range(opens + 1, end_of(tokens, closes, "{", "}")):
+                if is_name(tokens[k]) and str(tokens[k].text) in words and not is_symbol(tokens[k - 1], "."):
+                    first, kind = words[str(tokens[k].text)]
+                    inputs[k] = Note(tokens[k].text, "given", first, kind, tokens[k].text is first)
+        notes += inputs.values()
+        for k, token in enumerate(tokens):
+            opens = None if k in inputs else opens_call(tokens, k)
+            home = str(tokens[k - 2].text) if opens and k > 1 and is_symbol(tokens[k - 1], ".") else file
+            if not opens or (home, str(token.text)) not in generic:
+                continue
+            notes.append(Note(token.text, "function", checker.full_name(home, str(token.text)), "", False))
+            if home != file and k - 2 not in inputs:
+                notes.append(Note(tokens[k - 2].text, "file", home, "", False))
+            parts = pieces(tokens, opens, end_of(tokens, opens, "(", ")"))
+            for place, kind, _ in generic[home, str(token.text)][2]:
+                a, b = parts[place] if place < len(parts) else (0, 0)
+                if b - a > 1 and tokens[a].text == "into":
+                    a += 1
+                if b - a not in (1, 3) or a in inputs or not is_name(tokens[b - 1]):
+                    continue                        # an input that is given on is an input here
+                what, owner = str(tokens[b - 1].text), str(tokens[a].text) if b - a == 3 else file
+                if b - a == 3:
+                    notes.append(Note(tokens[a].text, "file", owner, "", False))
+                full = checker.function_named(file, what if owner == file else f"{owner}.{what}") if kind == "def" else checker.full_name(owner, what)
+                if kind == "def" and full in checker.sources:
+                    notes.append(Note(tokens[b - 1].text, "function", full, "", False))
+                elif kind.startswith("table") and full in checker.groups:
+                    notes.append(Note(tokens[b - 1].text, "memory", full, checker.groups[full].type, False))
+                elif kind == "file" and what in places:
+                    notes.append(Note(tokens[b - 1].text, "file", what, "", False))
+    return [note for note in notes if isinstance(note.word, Word) and note.word.file]
 
 
 def whole_groups(function, text):

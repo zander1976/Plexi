@@ -23,7 +23,16 @@ What we know now about the questions marked [A]: a slope sees an ordinary table,
 - `into` for a table (step 5): `lab.times(a, b, into c)`, with the rules of `into` for a `many`. The copy writes to the memory itself. If that is of another file, its head says so to the checker with a
   word nobody can write: `def times_with_main_a_main_b_main_c_into() into_ main.c { }`. The tests are `test_filled_tables` and `test_what_filling_refuses`.
 
-Left: the matrix for a package (7), through memory marked `given`. The owner decided: the word is `table`, and a matrix is `[0, 1; 2, 3]`.
+- packages/state has `state.model(A, B, C)`: main fills tables of its own, and the package takes them over. Their sides say how many states, inputs and outputs there are, so `begin` and its numbers go too.
+  examples/control uses it. Run to its end in the slow machine with `put_a` and with this, all 2,408,359 numbers in memory are the same bits.
+
+Not built: memory marked `given` (7). It is not small, and `state.model(A, B, C)` gives most of it with the rules of today. What is in the way:
+
+- "Only the file changes its memory" is asked in both compilers at every change, and by what runs files together (the past of a memory is kept for memory that others read). A hole for main needs an answer there too.
+- When does the check of the package run? After each matrix is too early for A and B, whose sides depend on each other, and after the last one nobody says that it was the last.
+- The sides of `state.a` are 12 by 12, and a model of 2 states is 2 by 2. So the sides would have to be *at most* those of the memory, and `n` has to come from somewhere. A `table` that is given knows it.
+
+The owner decided: the word is `table`, and a matrix is `[0, 1; 2, 3]`.
 Not tried: Vulkan on a real card. The SPIR-V is written, but there was no MoltenVK on this Mac.
 
 ## Today: where the sides are lost

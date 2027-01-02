@@ -760,6 +760,7 @@ use state
 
 state.begin(2, 1, 1)                2 states, 1 input, 1 output, all 0 and continuous. state.begin_discrete(2, 1, 1, 0.01) is ss(A, B, C, D, Ts)
 state.put_a(0, 1, 1.0)              A.0.1 = 1. And put_b, put_c, put_d
+state.model(A, B, C)                instead of both, from tables of your own: A = [0, 1; 0, 0], and the sides say how many
 state.from_transfer(tops, lows)     tf2ss, the highest power first, in MATLAB's own form. to_transfer(0, 0) and back: state.over and state.under
 state.to_discrete(0.01)             c2d with a zero-order hold, by e^(A T). state.dt is 0.01 from then on, and lqr and kalman are discrete too
 state.step(0, 5)                    step: state.times, state.seen.k.i (output i), state.path.k.i (state i). answers_of(1) gives output 1 as floats for a chart

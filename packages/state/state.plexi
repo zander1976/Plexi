@@ -9,6 +9,9 @@
 //     state.put_b(1, 0, 1.0)           the push changes the speed
 //     state.put_c(0, 0, 1.0)           the sensor sees the place
 //
+//     A = [0, 1; 0, 0]                 or all at once, from tables of your own: A = 2 by 2 double, B = 2 by 1 double and C = 1 by 2 double in memory,
+//     state.model(A, B, C)             and their sides say how many states, inputs and outputs
+//
 //     state.from_transfer(tops, lows)  or from a transfer function, highest power first (tf2ss). state.to_transfer(0, 0) and back (ss2tf), into
 //                                      state.over and state.under. system.take(state.over, state.under) gives it to packages/system
 //     state.to_discrete(0.01)          c2d with a zero-order hold: the push is held for 0.01 s. e^(A T) by the matrix exponential. state.dt is 0.01 then
@@ -242,6 +245,17 @@ def begin_discrete(int states, int ins, int outs, double seconds) {
     when seconds <= 0 { stop "state.begin_discrete needs a step of more than 0 seconds" }
     begin(states, ins, outs)
     dt = seconds
+}
+
+// The whole model at once, continuous and with D = 0. The sides of the tables say how many states, inputs and outputs there are
+def model(table double from_a, table double from_b, table double from_c) {
+    when columns(from_a) != lines(from_a) or lines(from_b) != lines(from_a) or columns(from_c) != lines(from_a) { stop "state.model: A is n by n, B is n by inputs and C is outputs by n" }
+    begin(lines(from_a), columns(from_b), lines(from_c))
+    count i below n {
+        count j below n { a.i.j = from_a.i.j }
+        count j below inputs { b.i.j = from_b.i.j }
+        count k below outputs { c.k.i = from_c.k.i }
+    }
 }
 
 // Nothing moves, nobody pushes, and the guess is 0 too

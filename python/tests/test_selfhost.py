@@ -3743,6 +3743,70 @@ constant both = mouse
                     understand(files)
                 self.assertFalse(self.made(files).startswith("middle"))
 
+    WRITTEN = """constant half = 0.5
+constant three = 3
+layout pair { double a, double b }
+memory { A = 2 by 2 double
+    xs = 40 double
+    out = room for 2000 byte }
+def same(double v) -> double { return v }
+def third() -> double { return 1.0 / 3 }
+def which(int v) -> double { return 1 }
+def which(double v) -> double { return v }
+def keep(double v) {                    // its 64 bits, by three floats that are it together
+    a = as_float(v)
+    b = as_float(v - as_double(a))
+    c = as_float(v - as_double(a) - as_double(b))
+    each_byte(as_bits(a))
+    each_byte(as_bits(b))
+    each_byte(as_bits(c))
+}
+def each_byte(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def start() {
+    x = as_double(3) / 7
+    A = [0, 1; -2.0 / 4, half]
+    keep(A.1.0)
+    keep(A.1.1)
+    keep(0.0 - x)
+    keep(1.0 / 3)
+    keep(x * (1.0 / 3))
+    keep(1.0 / 3 * x)
+    keep(1.0 / 3 + x - 2 * 3)
+    keep(-(1.0 / 3))
+    keep((1.0 + 2) * (three - 0.1) / 7)
+    keep(-((1.0 / 3) / 3) / 3 - 1)
+    keep(same(2000000000 * 2))
+    keep(third() + as_double(half / 3))
+    keep(which(0.1 * 3))
+    keep(pair(0.1 + 0.2, -(2 * 3)).a)
+    t = x
+    t = 1e-5 / 3
+    keep(t)
+    each xs as one at i { one = 2.0 / 3 * as_double(i) }
+    keep(xs.39)
+    f = 1.0 / 3                         // a float, and it stays one
+    keep(as_double(f))
+    when x > 1.0 / 7 * 3.5 or x == 3.0 / 7 { keep(7) }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+    def test_written_numbers_are_doubles(self):
+        """1.0 / 3 where a double is wanted is worked out in doubles, the same everywhere. A float in a variable, and a / between whole numbers, never become one by themselves"""
+        x, third = 3 / 7, 1 / 3
+        out = self.everywhere(self.WRITTEN, ("Python", "vm.c", "C", "all cores", "wasm"))         # run.plexi has no doubles yet
+        floats = struct.unpack(f"<{len(out) // 4}f", out)
+        self.assertEqual([a + b + c for a, b, c in zip(floats[::3], floats[1::3], floats[2::3])],
+                         [-0.5, 0.5, 0.0 - x, third, x * third, third * x, third + x - 6, -third, 3.0 * (3 - 0.1) / 7, -(third / 3) / 3 - 1, 4e9, third + 0.5 / 3, 0.1 * 3, 0.1 + 0.2, 1e-5 / 3,
+                          2 / 3 * 39, struct.unpack("<f", struct.pack("<f", third))[0], 7.0])
+        start = "memory { d = double\n f = float }\ndef go() {\n    x = as_double(3)\n    y = 0.5\n    "
+        for line in ("d = y", "d = y / 3", "d = 1.0 / 3 * y", "d = y + 1.0 / 3", "d = x * y", "d = x + (1.0 / 3 - y)", "d = 1 / 3", "d = x * (1 / 3)", "f = x * (1.0 / 3)", "d = f", "d = as_double(1 / 3)",
+                     "z = 1.0 / 3\n    d = z", "d = 12345678901234567.0 / 3"):
+            with self.subTest(line=line):
+                with self.assertRaises(CompileError):
+                    understand(start + line + "\n}\n")
+                self.assertFalse(self.made(start + line + "\n}\n").startswith("middle"))
+
     def test_constants_set_by_main(self):
         """constant model.size = 3 * 4 + 1: the constant of the other file, also in its memory. What is wrong is said in the same words by both"""
         model = "constant size = 12\nconstant other = 2\nmemory {\n    x = size int\n}\ndef go() { x.0 = 1 }\n"

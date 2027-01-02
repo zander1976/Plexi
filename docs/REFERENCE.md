@@ -2349,6 +2349,10 @@ functions of its own, and what is called is known before the program runs.
   }
   ```
 
+  Numbers written together are done in doubles where a double is wanted: `x = 1.0 / 3` into a double, `x * (1.0 / 3)`, `turn(1.0 / 3)` to a function that takes one, `as_double(1.0 / 3)`, and
+  `A = [0, 1; -2.0 / 4, half]` with a constant `half`. That is for `+ - * /` and a `-` in front, when all of it is written numbers and constants. `1 / 3` between whole numbers is refused there,
+  because it would be 0: write `1.0 / 3`. And `t = 1.0 / 3` by itself is a float, so after that `x * t` is refused.
+
   `as_double(x)` makes one of an int or a float, and `as_float(d)`, `as_int(d)` and `root(d)` take one. `+ - * /` and `< <= == != > >=` work between two doubles.
   `d + x` with a float `x` is an error, and so is `sum` of doubles. A `vec3` stays three floats. `page.precise(d, 15, 40)` writes one with up to 15 digits behind the
   dot. A number written down has at most 15 or 16 digits, so that every compiler finds the same closest double, and a double in memory begins at 0. Tables of doubles work

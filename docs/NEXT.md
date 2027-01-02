@@ -166,6 +166,10 @@ The rule: a *written* number takes the kind of what it meets, in the whole expre
 
 **Cost: small to medium.** `python/compiler/lexer.py` (`1e24`), `checker.py` (the kind of a written number, from the outside in), `units.py`. `selfhost/compile.plexi`, `units.plexi`.
 
+**Done so far, both compilers:** `0.0 - x` and `0 - x` with a double `x`, and numbers written together, `1.0 / 3` or `-2.0 / 4`, are done in doubles where a double is wanted (`is_written` in
+`checker.py`, `of_numbers` in `compile.plexi`). **Left:** `1e24` (more digits than a double can hold exactly), `total = 0 double`, `100 / 3.6 * f` where a float variable `f` meets a double (refused,
+as it should), and `1 / 3` into a double (refused: write `1.0 / 3`).
+
 **PLAN:** 241 (Look again), 30c.
 
 ---

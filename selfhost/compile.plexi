@@ -231,6 +231,14 @@ layout value { int form
     int n4
     int type
 }
+layout sum_of_numbers {                     // what came of two written numbers: 1.0 / 3. When a double is wanted it is done again, in doubles
+    int   step                              // where it is, as a float or an int
+    int   sign                              // 1 to 4: + - * /    5: a - in front of a    0: only a, made a float
+    value a
+    value b
+    bool  is_needed
+    int   doubled                           // the step where it is a double
+}
 layout waiting { int kind
     int n1
     int n2
@@ -345,6 +353,7 @@ memory {
     awkwards  = room for 1000 awkward
     locals    = 1000 named_type
     values    = 500 value
+    of_numbers = room for 2000 sum_of_numbers       // of this statement, in the order of their steps
     waits     = 500 waiting
     befores   = room for 100 named_type     // before(count(bodies)) in a promise: which word, and what it was. The name is before_ and that number
     promised  = room for 100 int            // of this function: which word each one begins with
@@ -1262,15 +1271,18 @@ def fit(int v, int wanted) {
         values.v.type = type_float
     }
     when values.v.form == as_number and wanted == type_float and values.v.type == type_int {
+        was = values.v
         begin_step(1)
         say("float ")
         say_number(values.v.n1)
         end_row()
         values.v = value(in_steps, my.steps + 1, 0, 0, 0, type_float)
         my.steps = my.steps + 1
+        note_numbers(0, was, was)
     }
     when wanted == type_double and values.v.form == in_source and (values.v.type == type_int or values.v.type == type_float) { fit_double(v) }
     when wanted == type_double and values.v.form == as_number and values.v.type == type_int { double_in_place(v, "dint") }
+    when wanted == type_double and values.v.form == in_steps { when of_numbers_at(v) >= 0 { double_again(v) } }     // 1.0 / 3
     when wanted == type_int64 and values.v.form == in_source and values.v.type == type_int { values.v.type = type_int64 }       // 5 next to an int64 is one too
     when wanted == type_int64 and values.v.form == as_number and values.v.type == type_int { double_in_place(v, "lint") }
     when values.v.form == as_words and wanted == type_text {
@@ -1282,6 +1294,77 @@ def fit(int v, int wanted) {
         my.steps = my.steps + 2
     }
     when values.v.type != wanted { wrong_types(wanted, values.v.type) }
+}
+
+// What was made of written numbers alone: where it is in of_numbers, or -1
+def of_numbers_at(int v) -> int {
+    found = -1
+    when values.v.form == in_steps and (values.v.type == type_float or values.v.type == type_int) {
+        i = count(of_numbers) - 1
+        repeat until i < 0 {
+            when of_numbers.i.step == values.v.n1 { found = i }
+            when of_numbers.i.step <= values.v.n1 { leave }
+            i = i - 1
+        }
+    }
+    return found
+}
+
+// A number in the source, or made of those with + - * / alone. A / between whole numbers is not one: it rounds down
+def is_written(int v) -> bool {
+    is_one = (values.v.form == in_source or values.v.form == as_number) and (values.v.type == type_float or values.v.type == type_int)
+    return is_one or of_numbers_at(v) >= 0
+}
+
+def note_numbers(int sign, value a, value b) {     // what the last step made
+    when count(of_numbers) < 2000 and count(complaint) == 0 { add sum_of_numbers(my.steps, sign, a, b, false, 0) to of_numbers }
+}
+
+// One side of it as a double, on top
+def push_doubled(value one) {
+    v = my.values
+    push(one.form, one.n1, one.n2, one.n3, one.n4, one.type)
+    i = of_numbers_at(v)
+    choose {
+        when i >= 0 { values.v = value(in_steps, of_numbers.i.doubled, 0, 0, 0, type_double) }
+        when one.form == in_source { fit_double(v) }
+        otherwise { double_in_place(v, "dint") }
+    }
+}
+
+// 1.0 / 3 where a double is wanted: the same once more, in doubles. What it is made of stands before it in of_numbers
+def double_again(int v) {
+    last = of_numbers_at(v)
+    count i below last + 1 { of_numbers.i.is_needed = i == last }
+    i = last
+    repeat until i < 0 {
+        when of_numbers.i.is_needed {
+            top = my.values
+            one = of_numbers.i
+            push(one.a.form, one.a.n1, one.a.n2, one.a.n3, one.a.n4, one.a.type)
+            push(one.b.form, one.b.n1, one.b.n2, one.b.n3, one.b.n4, one.b.type)
+            from_a = of_numbers_at(top)
+            from_b = of_numbers_at(top + 1)
+            when from_a >= 0 { of_numbers.from_a.is_needed = true }
+            when from_b >= 0 and one.sign >= 1 and one.sign <= 4 { of_numbers.from_b.is_needed = true }
+            my.values = top
+        }
+        i = i - 1
+    }
+    count k below last + 1 { when of_numbers.k.is_needed {
+        top = my.values
+        sign = of_numbers.k.sign
+        push_doubled(of_numbers.k.a)
+        when sign >= 1 and sign <= 4 { push_doubled(of_numbers.k.b) }
+        when sign == 1 { two_doubles("addd", 2, type_double, false) }
+        when sign == 2 { two_doubles("subd", 2, type_double, false) }
+        when sign == 3 { two_doubles("muld", 2, type_double, false) }
+        when sign == 4 { two_doubles("divd", 2, type_double, false) }
+        when sign == 5 { wide_step("negd", 1, 2, type_double) }
+        of_numbers.k.doubled = values.top.n1
+        my.values = top
+    } }
+    values.v = value(in_steps, of_numbers.last.doubled, 0, 0, 0, type_double)
 }
 
 // 0.1 written down, as a double: decimal 0 1 1 is (0 * 1000000000 + 1) / 10 ** 1. Its digits have to be below 2 ** 53, so that this is the closest double.
@@ -1633,11 +1716,11 @@ def do_plain_sign(int sign) {
     // the one that is still open becomes what the other is
     when values.a.form == as_words { fit(a, values.b.type) }
     when values.b.form == as_words { fit(b, values.a.type) }
+    when values.a.type == type_double and is_written(b) { fit(b, type_double) }        // 0.1 next to a double is one too, and so is 1.0 / 3
+    when values.b.type == type_double and is_written(a) { fit(a, type_double) }
     when sign <= 10 and (is_mixed(a, b) or is_mixed(b, a)) { wrong_mixed(sign, a, b) }
     when values.a.type == type_float and values.b.type == type_int { fit(b, type_float) }
     when values.b.type == type_float and values.a.type == type_int { fit(a, type_float) }
-    when values.a.type == type_double and (values.b.form == in_source or values.b.form == as_number) { fit(b, type_double) }        // 0.1 next to a double is one too
-    when values.b.type == type_double and (values.a.form == in_source or values.a.form == as_number) { fit(a, type_double) }
     when sign == 4 and values.a.type == type_int64 { when is_nothing(b) { wrong("nothing can be divided by 0") } }
     when values.a.type == type_int64 and values.b.type == type_int and (values.b.form == in_source or values.b.form == as_number) { fit(b, type_int64) }
     when values.b.type == type_int64 and values.a.type == type_int and (values.a.form == in_source or values.a.form == as_number) { fit(a, type_int64) }
@@ -1647,6 +1730,9 @@ def do_plain_sign(int sign) {
     when sign == 4 and type == type_int { when is_nothing(b) { wrong("nothing can be divided by 0") } }
     when sign >= 5 and sign <= 8 and type == type_bool { wrong("a bool is true or false, and none of them is smaller") }
     when type != values.b.type { wrong("these two are different types") }
+    is_noted = sign <= 4 and (type == type_float or type == type_int and sign != 4) and is_written(a) and is_written(b)
+    left_side = values.a
+    right_side = values.b
     choose {
         when type == type_text {
             begin_step(1)
@@ -1714,6 +1800,7 @@ def do_plain_sign(int sign) {
         }
         otherwise { wrong("this cannot be done with this type") }
     }
+    when is_noted { note_numbers(sign, left_side, right_side) }
 }
 
 // group == "drug": a word column is an int, so the word is asked for its number, table.code("drug"). Never by the order first seen.
@@ -1931,7 +2018,12 @@ def finish_value() {
                 one_to_one("not", type_bool)
             }
             when values.v.form == in_source { values.v.n3 = 1 - values.v.n3 }
-            when values.v.type == type_float { one_to_one("negf", type_float) }
+            when values.v.type == type_float {
+                was = values.v
+                is_noted = is_written(v)
+                one_to_one("negf", type_float)
+                when is_noted { note_numbers(5, was, was) }
+            }
             when values.v.type == type_double { wide_step("negd", 1, 2, type_double) }
             when values.v.type == type_int64 { wide_step("negl", 1, 2, type_int64) }
             when is_vector(v) {
@@ -1950,11 +2042,14 @@ def finish_value() {
             }
             otherwise {
                 fit(v, type_int)
+                was = values.v
+                is_noted = is_written(v)
                 begin_step(1)
                 say("sub 0 ")
                 say_value(v, 0)
                 my.values = my.values - 1
                 end_step(1, type_int)
+                when is_noted { note_numbers(5, was, was) }
             }
         }
     }
@@ -2893,7 +2988,7 @@ def do_given(int given) {
         when type == type_float and given == 4 { one_to_one("mov", type_float) }
         when given == 13 {                      // as_double(x): the same number, with room for twice the digits
             choose {
-                when values.v.form == in_source { fit(v, type_double) }
+                when is_written(v) { fit(v, type_double) }
                 when type == type_int { wide_step("dint", 1, 2, type_double) }
                 when type == type_float { wide_step("dfloat", 1, 2, type_double) }
                 when type == type_double { }            // itself, so a program may not know which it has
@@ -3065,7 +3160,7 @@ def that_fits(int f, int base) -> int {
                 p = one.first + k
                 v = base + k
                 is_number = values.v.form == in_source and (values.v.type == type_int and (params.p.type == type_float or params.p.type == type_double or params.p.type == type_int64) or
-                    values.v.type == type_float and params.p.type == type_double)          // 2 could be a float or a double, and 2.5 a double
+                    values.v.type == type_float and params.p.type == type_double) or params.p.type == type_double and of_numbers_at(v) >= 0     // 2 could be a float or a double, and 2.5 or 1.0 / 3 a double
                 when params.p.type != values.v.type { exact = false }
                 when params.p.type != values.v.type and not is_number { good = false }
                 when (values.v.form == as_group) != params.p.is_many { good = false }
@@ -6568,6 +6663,7 @@ def is_loop_block(int b) -> bool {
 }
 
 def statement() {
+    clear of_numbers
     when other_language() > 0 { wrong_habit(other_language(), my.at) }
     asks_with_one()
     say_line()
@@ -7903,6 +7999,7 @@ def write_function() {
     when my.version >= 0 { f = my.version }
     my.function = f
     my.steps = 0
+    clear of_numbers
     my.divided = 0
     my.labels = 0
     my.locals = 0

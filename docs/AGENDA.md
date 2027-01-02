@@ -48,7 +48,7 @@ assembly of a line (`machine`), `evolve` and `improve`. What is missing is that 
 - [x] Constants of 64 bits, and worked out: `constant step = 1.0 / 60` (NEXT 1, PLAN 88)
 - [x] Constants of text: `constant dog = "dog"` (NEXT 1)
 - [x] `leave`: a way out of a loop (NEXT 6). Left: stories, and the way back of a net
-- [ ] Numbers that fit where they stand: `0.0 - x` with a double (NEXT 4)
+- [ ] *Begun: `0.0 - x` and `x * (1.0 / 3)` with a double `x`, in both compilers. Left: `1e24`, `total = 0 double`.* Numbers that fit where they stand (NEXT 4)
 - [ ] *Begun: `table double p` knows its sides, in both compilers. Left: `into`, `[0, 1; 2, 3]` and `given` memory.* **Tables that know their sides, and `A = [0, 1; -k / m, -c / m]`** (the plan: [TABLES.md](TABLES.md); NEXT 2 and 7, PLAN 88, 50c). The biggest one: control, physics, statistics and learning all wait for it
 - [x] A function that changes memory may answer: `def take_bits(int n) changes -> int`, and `n = take_bits(3)` on a line of its own (NEXT 3)
 - [ ] Names that belong to their file, then two copies of a package (NEXT 5, 14). Two models, two filters, two robots

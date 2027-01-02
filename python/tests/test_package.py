@@ -231,6 +231,107 @@ class Adding(unittest.TestCase):
             self.assertEqual(package.reaches(text), wanted)
 
 
+RANDOM = """use random
+memory { got = random_four }
+def philox(int a, int b, int c, int d, int key, int key2) { got = random.philox(a, b, c, d, key, key2) }
+def one(int which) -> int { return random.one_of(got, which) }
+def high(int a, int b) -> int { return random.high(a, b) }
+def bits(int seed, int row, int k) -> int { return random.bits(seed, row, k) }
+def even(int seed, int row, int k) -> float { return random.even(seed, row, k) }
+def even_double(int seed, int row, int k) -> double { return random.even_double(seed, row, k) }
+def even_double_in(int seed, int part, int row, int k) -> double { return random.even_double_in(seed, part, row, k) }
+def bell(int seed, int row, int k) -> float { return random.bell(seed, row, k) }
+def bell_double(int seed, int row, int k) -> double { return random.bell_double(seed, row, k) }
+def pick(int seed, int row, int k, int n) -> int { return random.pick(seed, row, k, n) }
+def as_bell(int a, int b) -> float { return random.as_bell(a, b) }
+"""
+# philox4x32 with 10 rounds: counter, key, answer. From tests/kat_vectors of the authors' own code, github.com/DEShawResearch/random123
+PHILOX = """00000000 00000000 00000000 00000000 00000000 00000000 6627e8d5 e169c58d bc57ac4c 9b00dbd8
+ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff 408f276d 41c83b0e a20bc7c6 6d5451fd
+243f6a88 85a308d3 13198a2e 03707344 a4093822 299f31d0 d16cfe09 94fdcceb 5001e420 24126ea1"""
+
+
+class Random(unittest.TestCase):
+    """packages/random: Philox4x32-10 next to the known answers of its authors, and next to the same written in Python"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        home = Path(cls.folder.name)
+        header, source = compile_text({"main": RANDOM, **{name: (HERE / f"packages/{name}/{name}.plexi").read_text() for name in ("random", "maths")}}, "r")
+        (home / "r.h").write_text(header)
+        (home / "r.c").write_text(source)
+        subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-fwrapv", "-shared", "-fPIC", "-pthread", f"-I{home}", str(home / "r.c"), "-o", str(home / "r.so")], check=True)
+        cls.made = ctypes.CDLL(str(home / "r.so"))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.folder.cleanup()
+
+    def f(self, name, many, back):
+        one = getattr(self.made, "r_" + name)
+        one.argtypes, one.restype = [ctypes.c_int32] * many, back
+        return one
+
+    @staticmethod
+    def philox(a, b, c, d, key, key2):
+        for _ in range(10):
+            p, q = a * 0xD2511F53, c * 0xCD9E8D57
+            a, b, c, d = q >> 32 ^ b ^ key, q & 0xFFFFFFFF, p >> 32 ^ d ^ key2, p & 0xFFFFFFFF
+            key, key2 = (key + 0x9E3779B9) & 0xFFFFFFFF, (key2 + 0xBB67AE85) & 0xFFFFFFFF
+        return [a, b, c, d]
+
+    def test_known_answers(self):
+        run, one = self.f("philox", 6, None), self.f("one", 1, ctypes.c_uint32)
+        for line in PHILOX.splitlines():
+            numbers = [int(x, 16) for x in line.split()]
+            run(*numbers[:6])
+            self.assertEqual([one(k) for k in range(4)], numbers[6:])
+            self.assertEqual(self.philox(*numbers[:6]), numbers[6:])
+        high, some = self.f("high", 2, ctypes.c_uint32), [0, 1, 0xFFFF, 0x10000, 0x7FFFFFFF, 0x80000000, 0xFFFF0001, 0xFFFFFFFF, 0xD2511F53]
+        for a in some:
+            for b in some:
+                self.assertEqual(high(a, b), a * b >> 32)
+
+    def test_questions(self):
+        """Each question asks Philox what the package says it does: (block, row, part, kind), and the seed as the key"""
+        C, M = ctypes, 0xFFFFFFFF
+        bits, even, double = self.f("bits", 3, C.c_uint32), self.f("even", 3, C.c_float), self.f("even_double", 3, C.c_double)
+        apart, bell, bell_double = self.f("even_double_in", 4, C.c_double), self.f("bell", 3, C.c_float), self.f("bell_double", 3, C.c_double)
+        for seed in (0, 1, -5, 2027):
+            for row in (0, 1, -1, 999999):
+                for k in (0, 1, 2, 3, 4, 7, 1001, -1, -2147483648):
+                    ask = lambda kind, block, part=0: self.philox(block, row & M, part, kind, seed & M, 0)
+                    u = k & M
+                    self.assertEqual(bits(seed, row, k), ask(0, u >> 2)[u & 3])
+                    self.assertEqual(even(seed, row, k), (ask(1, u >> 2)[u & 3] >> 8) / 2 ** 24)
+                    for part, found in ((0, double(seed, row, k)), (9, apart(seed, 9, row, k))):
+                        a, b = ask(2, u >> 1, part)[u % 2 * 2:][:2]
+                        self.assertEqual(found, ((a >> 5) * 2 ** 26 + (b >> 6)) / 2 ** 53)
+                    a, b = ask(3, u >> 1)[u % 2 * 2:][:2]
+                    self.assertAlmostEqual(bell(seed, row, k), math.sqrt(-2 * math.log((a + 0.5) / 2 ** 32)) * math.cos(2 * math.pi * (b >> 8) / 2 ** 24), delta=3e-6)
+                    a, b, c, d = ask(4, u)
+                    far, turn = 1 - ((a >> 5) * 2 ** 26 + (b >> 6)) / 2 ** 53, ((c >> 5) * 2 ** 26 + (d >> 6)) / 2 ** 53
+                    self.assertAlmostEqual(bell_double(seed, row, k), math.sqrt(-2 * math.log(far)) * math.cos(2 * math.pi * turn), delta=1e-14)
+        as_bell = self.f("as_bell", 2, C.c_float)
+        self.assertAlmostEqual(as_bell(0, 0), 6.7637, delta=1e-4)
+        self.assertEqual(as_bell(-1, 0), 0)
+
+    def test_shape(self):
+        """100,000 of each: the mean, the spread and the fourth power of a bell, and every number of a pick about as often. Each bound is 5 spreads wide"""
+        n = 100000
+        for name, back in (("bell", ctypes.c_float), ("bell_double", ctypes.c_double)):
+            f = self.f(name, 3, back)
+            xs = [f(7, i, 0) for i in range(n)]
+            for power, mean, spread in ((1, 0, 1), (2, 1, 2 ** 0.5), (4, 3, 96 ** 0.5)):
+                self.assertAlmostEqual(sum(x ** power for x in xs) / n, mean, delta=5 * spread / n ** 0.5, msg=f"{name} {power}")
+        pick, seen = self.f("pick", 4, ctypes.c_int32), [0] * 7
+        for i in range(n):
+            seen[pick(7, 3, i, 7)] += 1
+        self.assertLess(sum((s - n / 7) ** 2 / (n / 7) for s in seen), 35)        # chi-square with 6 left: more than 35 about 4 times in a million
+        self.assertEqual({pick(1, 1, i, 1) for i in range(20)}, {0})
+
+
 CHANCE = """use chance
 use stats
 use numbers

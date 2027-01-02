@@ -8,7 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 EXAMPLES = Path(os.environ.get("PLEXI_EXAMPLES") or HERE / "examples").absolute()       # a test has made-up ones somewhere else
 
-NEW_NAMES = {}
+NEW_NAMES = {"pong.plexi": "pong"}      # {old name: new name}
 GONE = {}               # what has another command now: {old name: what to do}
 
 

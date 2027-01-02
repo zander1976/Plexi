@@ -125,7 +125,7 @@ def listen() { place = raylib.mouse()
     def test_every_example(self):
         """Every game reads as a story. A program that is not a game says so, and points to ./plexi run"""
         for path in needs.examples():
-            if path.is_dir() or path.name in ("swarm.plexi", "pong.plexi"):
+            if path.is_dir() or path.name == "swarm.plexi":
                 with self.subTest(game=path.name):
                     try:
                         story = read(path, 3)

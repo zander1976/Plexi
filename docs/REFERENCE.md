@@ -25,7 +25,6 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi play examples/crates        ten thousand crates, a plough, and space to blast them
     ./plexi play examples/fireworks     a show that counts to midnight: shells, stars and smoke with real physics, and our dog. T: midnight in 90 s
     ./plexi play examples/pong          play pong, with crates and levels, in nine small files
-    ./plexi play examples/pong.plexi     an earlier pong, all in one file
     ./plexi run examples/chip           one network on the cores, the GPU and the NPU
     ./plexi run examples/five           one network in five ways: 32 bits, 16, 8, only -1/0/1, and only gates
     ./plexi run examples/tune           a network learns the digits, then only two thin tables (LoRA) learn them turned
@@ -138,7 +137,7 @@ A game never calls the screen or keyboard. It owns `controls`, `boxes` and `scor
 `start()` and `update(float dt)`. `host/sdl.c` fills `controls` before each update and draws `boxes`
 after it. So a game can run without a window, and a test can replay it exactly.
 
-Things tell each other what happened by leaving messages in memory. In `pong.plexi`, physics moves every
+Things tell each other what happened by leaving messages in memory. In `examples/pong`, physics moves every
 body and writes `touches`: who I am, who I met, what it does to me. Then each rule goes through `touches`
 and reacts to what it cares about. A new rule never means changing physics or another rule.
 

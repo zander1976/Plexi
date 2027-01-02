@@ -3,7 +3,7 @@
 # word: (how it is written, what it does)
 WORDS = {
     # What a file is made of
-    "layout": ("layout orc { vec3 place, int health }", "What one thing is made of. All files know it."),
+    "layout": ("layout orc { vec3 place, int health }", "What one thing is made of. All files know it: if another file has one with this name too, that one is `other.orc`."),
     "file": ("file layout head { 4 byte magic = \"PACK\", int version = 29 }", "How something looks in a file, byte for byte. Read it with `read head from bytes at 0`. What `=` says is checked."),
     "skip": ("skip 12", "In a file layout: so many bytes here are not for us."),
     "memory": ("memory { orcs = room for 500 orc }", "Everything this file remembers. Everyone can read it, only this file can change it. `memory level { }` is gone with `clear level`, and `memory step { }` is empty again each turn."),
@@ -12,6 +12,7 @@ WORDS = {
     "d": ("d cost(3) / d damper", "A slope, as on paper: how fast cost changes at 3 when its input damper does. `d place / dt = speed` in an `each ... for` is how fast place changes in time (short: `place' = speed`), `d rates(y, t) / d y.j` is by one number of many, and `d mistake / d w.is after think()` says how much each weight matters. `d` alone is a name like any other."),
     "d2": ("d2 cost(3) / d damper2", "The slope of the slope: d2 on top, and a 2 behind the name at the bottom. `d2 rosen(x, y) / d x d y` is by y, and that by x."),
     "def": ("def hurt(orc it, int much) -> int { ... }", "A function. With `->` it gives a value and cannot change memory. Without, it can."),
+    "changes": ("def take_bits(int n) changes -> int { ... }", "This function changes memory and gives something back too. So its call is the whole right side of a line: `n = take_bits(3)`."),
     "story": ("story drink(int who) { wait 2 }", "A function that takes time. It moves once each step, and is one item in a group with its name: no thread, no hidden stack."),
     "contract": ("contract { shows all }", "What this file is to the others. The compiler makes sure that it is exactly true."),
     "shows": ("shows all, near", "In a contract: what other files may use."),

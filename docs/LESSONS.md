@@ -118,6 +118,9 @@ It may read outside and change its own memory, and it can only be called as the 
 followed by reading its answer, so nothing it promises changes. That is a new word, a check in both compilers and a line in the middle language, so it waits
 until the owner says yes.
 
+1 Jan: done, with one word for both, `def took() changes -> int`. Such a function is one without `->` for the compiler, with its answer in memory (python/compiler/answers.py), so it may
+read the clock, and a function with only `->` still cannot.
+
 | examples/brake, packages/fit | `d maths.exp(x) / d x` of a double was an error ("expected float"): only the float one had a slope, so a decay could not be fitted in doubles | done: a version for doubles with the same names gets its slope too, in both compilers |
 
 | packages/quantum | `room for most complex` with a constant `most` stops with "65536complex: a letter on a number is its size": the constant is put in as if glued to the layout name. `room for most * 1 complex` works | constants in a count must not be read as a number with a unit |

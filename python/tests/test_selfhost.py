@@ -22,7 +22,7 @@ import test_seeing
 import vm
 from compiler import CompileError, compile_text, middle, understand
 from contestants import PROBLEMS
-from test_language import CARTS, CONV, FIELDS_RIGHT, FIELDS_WRONG, PUSH
+from test_language import CARTS, CONV, FIELDS_RIGHT, FIELDS_WRONG, FILLED, FILLED_LAB, FILLED_SAY, FILLED_WRONG, GIVEN_TABLES, PUSH, GIVEN_TABLES_LAB, GIVEN_TABLES_SAY, GIVEN_TABLES_WRONG, MATRICES, MATRICES_MOON, MATRICES_SAY, MATRICES_WRONG
 from test_language import CONV, habit_sources
 
 KNOWS_VULKAN = selfhost.vulkan()
@@ -2972,6 +2972,279 @@ def start() {
         self.assertEqual(numbers[:46], [3, 10, 7, 6, 14, 3] + [until(i) for i in range(40)])
         for i in range(40):
             self.assertAlmostEqual(numbers[46 + i], 1000 * sum(0.1 * ((j * 40 + i) * 7 % 13) for j in range(i + 1)), delta=2)
+
+    ANSWERS = {"main": """layout spot { int x, int y }
+memory { bits = 4 int
+ at_bit = int
+ tens = 10 int
+ row = int
+ spots = 3 spot
+ speed = float
+ stack = room for 30 int
+ out = room for 2000 byte }
+
+// The next n bits
+def take_bits(int n) changes -> int {
+    expects n > 0
+    promises result >= 0 and at_bit == before(at_bit) + n
+    v = both_bits(shifted(bits.0, -at_bit), shifted(1, n) - 1)
+    at_bit = at_bit + n
+    return v
+}
+def next_row() changes -> int {
+    row = row + 1
+    return row - 1
+}
+def twice() changes -> int {
+    a = take_bits(1)
+    b = take_bits(
+        2)
+    return a * 10 + b
+}
+def moved(float by) changes -> float m/s {
+    speed = speed + by
+    return speed
+}
+def a_spot(int x) changes -> spot {
+    row = 0
+    return spot(x, x * 2)
+}
+def is_done() changes -> bool { at_bit = 0
+ return at_bit == 0 }
+def fill(many int all, int with) changes -> int {
+    count i below count(all) { all.i = with + i }
+    return count(all)
+}
+def last_of() changes -> int {
+    n = 0
+    take last of stack as one { n = one } otherwise { n = -1 }
+    return n
+}
+def start() {
+    bits.0 = 46387
+    n = take_bits(3)
+    add "${n} " to out
+    count i below 2 { n = take_bits(2) }
+    add "${n} ${at_bit} " to out
+    row = 5
+    tens.(row) = next_row()
+    tens.row = next_row()
+    m = twice()
+    add "${m} ${at_bit} " to out
+    v = moved(1.5)
+    v = moved(2)
+    add "${v} " to out
+    spots.1 = a_spot(7)
+    spots.2.y = take_bits(1)
+    one = spot(1, 2)
+    one.x = next_row()
+    add "${spots.1.y} ${spots.2.y} ${one.x} " to out
+    when n > 0 { ok = is_done()
+        when ok { add "yes " to out } }
+    k = fill(into tens, 30)
+    add "${k} " to out
+    k = fill(into bits, 3)
+    in order tens as t { add "${t} " to out }
+    in order bits as t { add "${t} " to out }
+    count i below 20 { add i * i to stack }
+    t = 0
+    count j below 9 {
+        t = t + stack.j
+        m = last_of()
+        t = t * 3 + m
+    }
+    add "${t} ${count(stack)} ${reader.far}" to out
+    k = reader.skip(4)
+    k = reader.skip(k)
+    add " ${k} ${reader.far}" to out
+    save out to "out" otherwise { stop "no" }
+}
+""", "reader": """memory { far = int }
+def skip(int n) changes -> int {
+    far = far + n
+    return far * 2
+}
+"""}
+
+    def test_answers(self):
+        """def take_bits(int n) changes -> int, and n = take_bits(3): a function that changes memory gives something back, the same everywhere"""
+        out = self.everywhere(self.ANSWERS)
+        self.assertEqual(out.decode(), "3 1 7 1 10 3 14 1 0 yes 10 30 31 32 33 34 35 36 37 38 39 3 4 5 6 3404977 11 0 24 12")
+
+    TABLES_ON_CARD = """memory {
+    a = 3 by 4 float, on gpu
+    b = 4 by 3 float, on gpu
+    c = 3 by 3 float, on gpu
+    k = 3 by 4 int, on gpu
+    most = 3 int, on gpu
+    w = 2 by 3 float
+    x = 4 by 3 float
+    mistake = float
+    blames = 2 by 3 float
+    out = room for 4000 byte
+}
+def dot(table float p, table float s, int row, int col) -> float {
+    t = 0.0
+    count j below columns(p) { t = t + p.row.j * s.j.col }
+    return t
+}
+def biggest(table int p, int row) -> int {
+    best = p.row.0
+    count j below columns(p) { when p.row.j > best { best = p.row.j } }
+    return best
+}
+def line_of(table float p, table float s, int row, int at) -> float { return sum(p.row.j * s.at.j for j) }
+def one_of(table float s, float m, int at, int j) -> float { return m * s.at.j * as_float(columns(s)) }
+def think() {
+    mistake = 0
+    count n below 4 { count r below 2 {
+        y = one_of(x, w.r.0, n, 0) + one_of(x, w.r.1, n, 1) + one_of(x, w.r.2, n, 2) - 1.0
+        mistake = mistake + y * y
+    } }
+}
+def start() {
+    each a as v at i, j { v = as_float(i * 4 + j) * 0.3 }
+    each b as v at i, j { v = as_float(i - j * 2) + 0.7 }
+    each k as v at i, j { v = rest(i * 5 + j * 7, 11) }
+    each w as v at i, j { v = as_float(i + j) * 0.25 }
+    each x as v at i, j { v = as_float(i * j) - 0.5 }
+    each c as v at i, j { v = dot(a, b, i, j) }
+    each most as v at i { v = biggest(k, i) }
+    count i below 3 {
+        count j below 3 { add "${as_bits(c.i.j)} " to out }
+        add "${most.i} " to out
+    }
+    blames = d mistake / d w after think()
+    bits = as_bits(line_of(w, x, 1, 2))
+    add "${bits} " to out
+    count i below 2 { count j below 3 { add "${as_bits(blames.i.j)} " to out } }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+    def test_given_tables(self):
+        """def dot(table double p, ...): the same everywhere, through slopes, on the card, and with names that meet"""
+        self.assertEqual(self.everywhere({"main": GIVEN_TABLES, "lab": GIVEN_TABLES_LAB}, ("Python", "vm.c", "C", "all cores", "wasm")).decode(), GIVEN_TABLES_SAY)
+        self.everywhere(self.TABLES_ON_CARD, ("Python", "vm.c", "C", "all cores", "wasm", "run.plexi", "Metal", "Vulkan"))
+        self.assertGreater(len(selfhost.written(selfhost.spirv_writer(self.b), self.made(self.TABLES_ON_CARD), "program_spirv.h")), 1000)
+
+    FILLED_ON_CARD = """memory {
+    w = 30 by 40 float, on gpu
+    v = 40 by 30 float, on gpu
+    sums = 30 by 30 float, on gpu
+    out = room for 20000 byte
+}
+def fill(table float p, float by) { each p as x at i, j { x = as_float(i * 2 - j) * by } }
+def times(table float p, table float s, table float made) {
+    each made as x at i, j {
+        x = 0
+        count k below columns(p) { x = x + p.i.k * s.k.j }
+    }
+}
+def start() {
+    fill(into w, 0.3)
+    fill(into v, 0.7)
+    times(w, v, into sums)
+    in order sums as x { add "${as_bits(x)} " to out }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+    def test_filled_tables(self):
+        """lab.times(a, b, into c): the same everywhere, in a table of another file, a slope reads what was filled, and the card fills one too"""
+        self.assertEqual(self.everywhere({"main": FILLED, "lab": FILLED_LAB}, ("Python", "vm.c", "C", "all cores", "wasm")).decode(), FILLED_SAY)        # run.plexi has no doubles
+        out = self.everywhere(self.FILLED_ON_CARD, ("Python", "vm.c", "C", "all cores", "wasm", "run.plexi", "Metal", "Vulkan"))
+        self.assertEqual(len(out.split()), 900)
+
+    def test_what_filling_refuses(self):
+        for source, message in FILLED_WRONG:
+            with self.subTest(source=source):
+                self.assertIn(message or "middle", self.made(source))
+
+    MATRIX_ON_CARD = """memory {
+    w = 2 by 2 float, on gpu
+    xs = 64 vec3, on gpu
+    out = room for 4000 byte
+}
+def start() {
+    c = 0.8
+    each xs as x at i { x = vec3(as_float(i), 1, 0) }
+    w = [c, -0.6; 0.6, c]
+    w = [w.1.1, w.1.0; w.0.1, w.0.0]
+    each xs as x { x = vec3(w.0.0 * x.x + w.0.1 * x.y, w.1.0 * x.x + w.1.1 * x.y, 1) }
+    in order xs as x { add "${as_bits(x.x)} ${as_bits(x.y)} " to out }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+    def test_matrices(self):
+        """A = [0, 1; -k / m, -c / m]: the same everywhere, a slope reads it, and so does the card"""
+        self.assertEqual(self.everywhere({"main": MATRICES, "moon": MATRICES_MOON}, ("Python", "vm.c", "C", "all cores", "wasm")).decode(), MATRICES_SAY)        # run.plexi has no doubles
+        self.everywhere(self.MATRIX_ON_CARD, ("Python", "vm.c", "C", "all cores", "wasm", "run.plexi", "Metal", "Vulkan"))
+
+    def test_what_matrices_refuse(self):
+        for source, message in MATRICES_WRONG:
+            with self.subTest(source=source):
+                self.assertIn(message, self.made(source))
+
+    def test_what_tables_refuse(self):
+        for source, message in GIVEN_TABLES_WRONG:
+            with self.subTest(source=source):
+                self.assertIn(message, self.made(source))
+
+    HOMES = {"main": """layout spring { int n }
+layout bag { physics.spring far, spring near }
+table firm of physics.spring {
+    1.5
+    2.5
+}
+memory {
+    b = 20 spring
+    c = room for 30 physics.spring, packed by field
+    t = bag
+    beam = int
+    out = room for 2000 byte
+}
+def made(physics.spring s, spring m) -> physics.spring { return physics.spring(s.k + as_float(m.n)) }
+def one(layout thing) -> thing { return thing(3) }
+def all_of(many physics.spring all) -> float { return sum(all.k) }
+def start() {
+    each b as x at i { x = spring(i * 2) }
+    b.1 = spring(3)
+    s = made(physics.make(1.5), b.1)
+    add s to c
+    add physics.spring(2) to c
+    add firm.1 to c
+    t = bag(s, spring(4))
+    t.near = spring
+    none = spring
+    here = one(spring)
+    there = one(physics.spring)
+    each c as x at i { x = made(x, b.i) }
+    k = 0
+    each field of physics.spring as f at j { k = k + j + 1 }
+    beam = 7
+    other = physics.beam(5)
+    add "${s.k * 2} ${all_of(c) * 2} ${physics.stiff(s) * 2} ${t.far.k * 2} ${t.near.n} ${none.n} ${here.n} ${there.k * 2} ${k} ${beam} ${other.wide} " to out
+    tell physics physics.hit(2.5)
+    physics.update()
+    add "${physics.felt * 2}" to out
+    save out to "out" otherwise { stop "no" }
+}
+""", "physics": """layout spring { float k }
+layout beam { int wide }
+layout hit { float hard }
+memory { felt = float }
+when told hit as it { felt = felt + it.hard }
+def stiff(spring s) -> float { return s.k }
+def make(float k) -> spring { return spring(k) }
+def update() { }
+"""}
+
+    def test_layouts_of_their_file(self):
+        """main has a layout spring and memory called beam, and physics layouts with those names: physics.spring as a type everywhere, the same on every way"""
+        out = self.everywhere(self.HOMES)
+        self.assertEqual(out.decode(), "9 32 9 9 0 0 3 6 1 7 5 5")
 
     def test_lanes(self):
         """Eight rows of an each at once in C: the same bits as everywhere else, and when a place is outside in the middle of eight, the same words as the slow machine"""

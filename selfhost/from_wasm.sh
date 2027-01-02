@@ -39,7 +39,7 @@ to_program() {
     ${CC:-cc} -std=gnu11 -O2 -ffp-contract=off -w "-I$here" "$1" -lm -o "$2"
 }
 
-cat "$root/examples/lexer.plexi" "$here/in_files.plexi" "$here/leibniz.plexi" "$here/givens.plexi" "$here/touching.plexi" "$here/units.plexi" "$here/colors.plexi" "$here/worked_out.plexi" "$here/blocks.plexi" "$here/points.plexi" "$here/bits.plexi" "$here/areas.plexi" "$here/blames.plexi" "$here/pulls.plexi" "$here/slopes.plexi" "$here/rates.plexi" "$here/picks.plexi" "$here/said.plexi" "$here/clock.plexi" "$here/compile.plexi" "$here/stories.plexi" "$here/checks.plexi" "$here/keep.plexi" > "$work/program.plexi"
+cat "$root/examples/lexer.plexi" "$here/in_files.plexi" "$here/leibniz.plexi" "$here/givens.plexi" "$here/matrices.plexi" "$here/touching.plexi" "$here/units.plexi" "$here/colors.plexi" "$here/worked_out.plexi" "$here/answers.plexi" "$here/homes.plexi" "$here/blocks.plexi" "$here/points.plexi" "$here/bits.plexi" "$here/areas.plexi" "$here/blames.plexi" "$here/pulls.plexi" "$here/slopes.plexi" "$here/rates.plexi" "$here/picks.plexi" "$here/said.plexi" "$here/clock.plexi" "$here/compile.plexi" "$here/stories.plexi" "$here/checks.plexi" "$here/keep.plexi" > "$work/program.plexi"
 slowly "$here/seed/plexi.middle"
 cp "$work/program.middle" "$work/plexi.middle"
 slowly "$here/seed/to_c.middle"

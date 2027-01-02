@@ -380,9 +380,13 @@ class Parser:
 
     def function(self):
         name, params, returns = self.promised()
+        may_change = []
+        while self.now.text == "into_":             # only givens.py writes that
+            self.next()
+            may_change.append(self.memory_name())
         body = self.block(self.statement)
         first = next((i for i, one in enumerate(body) if not isinstance(one, tree.Promise)), len(body))
-        return tree.Function(name.text, params, returns, body[first:], name.line, body[:first])
+        return tree.Function(name.text, params, returns, body[first:], name.line, body[:first], may_change)
 
     def promised(self, is_outside=False):
         """name(int a, int b) -> int"""
@@ -599,7 +603,7 @@ class Parser:
         for token in self.tokens[start:self.at]:
             if token.kind == "newline":
                 continue
-            text = f'"{token.text}"' if token.kind == "text" else token.text
+            text = f'"{token.text}"' if token.kind == "text" else "result" if token.text.endswith("_gives_") else token.text
             is_tight = text in (")", ",", ".") or out.endswith(("(", ".")) or out == "" or \
                 (text == "(" and out[-1].isalnum() and out.split()[-1] not in ("and", "or", "not"))
             out += text if is_tight else " " + text

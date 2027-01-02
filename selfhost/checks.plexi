@@ -504,7 +504,7 @@ def is_turn_name(int t) -> bool {
 def contracts_are_true() {
     in order reaches as one where one.word >= 0 and count(complaint) == 0 {
         word = one.word
-        when has_contract(one.owner) and not is_turn_name(word) {
+        when has_contract(one.owner) and not is_turn_name(word) and not an_gives(word) {
             when not is_said(one.owner, says_shows, tokens.word.start, tokens.word.length) {
                 wrong("the contract of that file does not show this, so only that file can use it")
                 my.trouble_line = tokens.word.line

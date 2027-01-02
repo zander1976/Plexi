@@ -135,6 +135,11 @@ def low_bits_at(int at, int n) -> int {
     v = coded_at(k) + coded_at(k + 1) * 256 + coded_at(k + 2) * 65536
     return both_bits(shifted(v, -rest(at, 8)), shifted(1, n) - 1)
 }
+def take_bits(int n) changes -> int {       // the next n of them, and then we read behind them
+    v = low_bits_at(at_bit, n)
+    at_bit = at_bit + n
+    return v
+}
 
 // The 32 bits from bit `at` on, the first bit the highest: how JPEG writes them. The top bit makes it below 0, which is fine,
 // because shifted() lets zeros come in. Before the codes are read, work has the 4 bytes from each byte on as one int, and
@@ -301,14 +306,14 @@ def inflate() {
     at_bit = 16
     is_last = false
     repeat until is_last {
-        is_last = low_bits_at(at_bit, 1) == 1
-        how = low_bits_at(at_bit + 1, 2)
-        at_bit = at_bit + 3
+        last = take_bits(1)
+        is_last = last == 1
+        how = take_bits(2)
         choose {
             when how == 0 {
                 at_bit = (at_bit + 7) / 8 * 8
-                long = low_bits_at(at_bit, 16)
-                at_bit = at_bit + 32
+                long = take_bits(16)
+                at_bit = at_bit + 16        // the same number again, turned around
                 when at_bit / 8 + long > count(coded) { stop "this PNG ends too early" }
                 add part(coded, at_bit / 8, long) to raw
                 at_bit = at_bit + long * 8
@@ -339,15 +344,16 @@ def inflate() {
 
 // The lengths of the codes, written with codes of their own
 def read_lengths() {
-    letters = low_bits_at(at_bit, 5) + 257
-    far = low_bits_at(at_bit + 5, 5) + 1
-    small = low_bits_at(at_bit + 10, 4) + 4
-    at_bit = at_bit + 14
+    letters = take_bits(5)
+    letters = letters + 257
+    far = take_bits(5)
+    far = far + 1
+    small = take_bits(4)
+    small = small + 4
     count k below 340 { lens.k = 0 }
     count k below small {
         j = 320 + length_order.k
-        lens.j = low_bits_at(at_bit, 3)
-        at_bit = at_bit + 3
+        lens.j = take_bits(3)
     }
     make_table(320, 19, 65536, 7)
     got = 0
@@ -364,19 +370,19 @@ def read_lengths() {
             when what < 16 { before = what }
             when what == 16 {
                 when got == 0 { stop "this PNG is broken: a length to repeat before the first" }
-                again = 3 + low_bits_at(at_bit, 2)
-                at_bit = at_bit + 2
+                again = take_bits(2)
+                again = again + 3
                 value = before
             }
             when what == 17 {
-                again = 3 + low_bits_at(at_bit, 3)
-                at_bit = at_bit + 3
+                again = take_bits(3)
+                again = again + 3
                 value = 0
                 before = 0
             }
             otherwise {
-                again = 11 + low_bits_at(at_bit, 7)
-                at_bit = at_bit + 7
+                again = take_bits(7)
+                again = again + 11
                 value = 0
                 before = 0
             }
@@ -483,17 +489,16 @@ def read_block() {
             when s == 256 { is_done = true }
             otherwise {
                 when s > 285 { stop "this PNG is broken: a length that does not exist" }
-                long = length_of(s) + low_bits_at(at_bit, length_more(s))
-                at_bit = at_bit + length_more(s)
+                more = take_bits(length_more(s))
+                long = length_of(s) + more
                 q = 32768 + low_bits_at(at_bit, 15)
                 f = codes.q
                 when f == 0 { stop "this PNG is broken: a distance that does not exist" }
                 at_bit = at_bit + f / 512
                 d = rest(f, 512)
                 when d > 29 { stop "this PNG is broken: a distance that does not exist" }
-                back = far_of(d) + low_bits_at(at_bit, far_more(d))
-                at_bit = at_bit + far_more(d)
-                from = count(raw) - back
+                more = take_bits(far_more(d))
+                from = count(raw) - far_of(d) - more
                 when from < 0 { stop "this PNG is broken: it looks back before the beginning" }
                 count k below long {
                     j = from + k

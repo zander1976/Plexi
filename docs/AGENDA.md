@@ -16,8 +16,22 @@ Every job has one program that tests it. Where that program comes out ugly, the 
 | Games | quake, jam | collisions in the right order, save and it runs |
 | Language tools | selfhost, from_onnx | text as a value, maps, files, running a program |
 | Small computers | none yet | a proven tick, devices, interrupts |
-| Many machines | raft, many | memory on another machine, overlap, no leader |
+| Many machines | raft, many | memory on another machine, overlap |
 | Robot car, drone | mpc, mend, detector | streams from sensors, time stamps, poses, drivers |
+
+## What everybody takes for granted
+
+The first question for each thing we build is not how others do it, but what they take for granted, and if it has to be so. Then a test or a number says if ours is better. If the usual way is better, we take it.
+
+| Taken for granted | Does it have to be? | How we find out |
+|---|---|---|
+| Parallel programs give slightly other answers each time | No: the same bits on cores and GPU | tested; what it costs is measured, other cards still to do |
+| You write where things run | Maybe not: it can be chosen, because the answer cannot change | 29 and 105: chosen against picked by hand |
+| Slopes need a library, or maths by hand | No: `d cost / d w` is a line of the language | tested; through time is still open (85) |
+| The fastest way alone is the best way | No: a team took 3 cores and not 18 | contest/TEAM.md; in the language with 105 |
+| A matrix is a thing of its own, with its own rules | Maybe not: it is memory with sides | the same control problem in MATLAB and in Plexi, lines and mistakes |
+| Text needs a heap, and memory that grows | Open | 98 and 99: the fuzzer and the editor server without one |
+| A robot needs programs that send each other messages through something in the middle | Open | 106 and 107, later |
 
 ## The circle
 
@@ -28,13 +42,15 @@ assembly of a line (`machine`), `evolve` and `improve`. What is missing is that 
 
 ## The order
 
+*Ben, 1 Jan 2027: 1, 2, 3, then 5 (the maths). 4 (time, many machines) and 6 (the car) wait. Real robots are a source of ideas for examples (an extended Kalman filter, messages between programs).*
+
 ### 1. What every job trips over
 - [x] Constants of 64 bits, and worked out: `constant step = 1.0 / 60` (NEXT 1, PLAN 88)
 - [ ] Constants of text (NEXT 1)
 - [x] `leave`: a way out of a loop (NEXT 6). Left: stories, and the way back of a net
 - [ ] Numbers that fit where they stand: `0.0 - x` with a double (NEXT 4)
-- [ ] **Tables that know their sides, and `A = [0, 1; -k / m, -c / m]`** (the plan: [TABLES.md](TABLES.md); NEXT 2 and 7, PLAN 88, 50c). The biggest one: control, physics, statistics and learning all wait for it
-- [ ] A function that changes memory may answer: `n = take_bits(3)` (NEXT 3)
+- [ ] *Begun: `table double p` knows its sides, in both compilers. Left: `into`, `[0, 1; 2, 3]` and `given` memory.* **Tables that know their sides, and `A = [0, 1; -k / m, -c / m]`** (the plan: [TABLES.md](TABLES.md); NEXT 2 and 7, PLAN 88, 50c). The biggest one: control, physics, statistics and learning all wait for it
+- [x] A function that changes memory may answer: `def take_bits(int n) changes -> int`, and `n = take_bits(3)` on a line of its own (NEXT 3)
 - [ ] Names that belong to their file, then two copies of a package (NEXT 5, 14). Two models, two filters, two robots
 
 ### 2. Text and data, so that Plexi can make its own tools
@@ -49,13 +65,14 @@ assembly of a line (`machine`), `evolve` and `improve`. What is missing is that 
 - [ ] Cores, GPU and NPU chosen, not written (29), and the order and packing with it (31h, 35)
 - [ ] The VM tells all of it in one report a person or an AI can read: steps, waits, memory, C and assembly (16). It now takes `see`, `machine` and `report`
 - [ ] Save, and it runs (15). Change a constant while it runs, and play any run again (96)
+- [ ] 110. One command that others can run on their card, and send us what it says: which card, did Vulkan really run, were the bits the same. Today the test skips Vulkan without a word when it is not there. Then ask for it in the README
 - [ ] A scorecard for each job in the table above: lines, time, memory, what was ugly. Each version of the language is measured against the last one (109)
 
 ### 4. Time, and many at once
 - [ ] A clock, deadlines, priorities, work that overlaps (30e). `every 1 ms within 400 us`
 - [ ] A tick proven to end in time, on a small computer without an operating system (26c, 45)
 - [ ] Ranges and units in one pass (81), intervals (84): what the proofs stand on
-- [ ] Memory on another machine, as `on gpu` is today (30f, 49), and knowledge that machines share without a leader
+- [ ] Memory on another machine, as `on gpu` is today (30f, 49)
 
 ### 5. The maths that is left
 - [ ] Complex, quaternions and poses as kinds of number (93, 41, 64)

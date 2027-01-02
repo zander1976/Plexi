@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from compiler import CompileError, read_files, understand
+from compiler.errors import ITS_OWN
 
 WORDS = ("shows", "told", "announces", "uses")
 
@@ -35,7 +36,7 @@ def written(module, file):
     lines += [f"//     {line}" for name in real["shows"] for line in signature(module, file, name)]
     lines += [f"//     {word} {name}({', '.join(f'{f.type} {f.name}' for f in module.layouts[name])})"
               for word in ("told", "announces") for name in real[word]]
-    return "\n".join(lines)
+    return "\n".join(lines).replace(ITS_OWN, ".")
 
 
 def main():

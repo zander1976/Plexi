@@ -164,7 +164,15 @@ A program is one file, or a folder with a `main.plexi`. `examples/pong` shows ho
 - A function with `->` can be called from anywhere. One that changes memory can be called from its own file, from main,
   and from a file that says `use` for it: `tensors` says `use json`, and lets `json` read the list in front of the weights.
   While files run `together`, each turn still changes only its own memory, so there that is not allowed, and the compiler says so.
-- Layouts are shared by all files. A constant belongs to its file, like memory: `size` is the one of this file, or else the only one there is. If two other files have one, say which: `level.size`.
+- A function that changes memory can give something back too, if it says so: `def take_bits(int n) changes -> int { ... }`. Its call is the whole right side of a line of its own:
+  `n = take_bits(3)`, `row.x = take_bits(8)`. Everywhere else it is refused: in more maths, a `where`, an `each`, a promise, a slope, a sum, in another call, behind `return`, or alone.
+  So a function with only `->` still never changes memory. Who may call it is the same as for any function that changes memory, and it may ask what is outside, like a clock.
+  What it gives back goes through memory of its file, which `./plexi layout` shows as `take_bits_gives_`. Two of one name have to give back the same type. Both compilers.
+- A file's own layout comes first, and `physics.spring` is the one of another file, also as a type: `bends = 20 physics.spring`, `def force(physics.spring it) -> physics.spring`,
+  `physics.spring(2)`. If only one file has a `spring`, its bare name is enough everywhere. If two other files have one, a bare `spring` is refused, and the message says to write which.
+  So main can have a layout, function or memory `spring` next to the layout of `packages/physics`. Not with a dot yet: `physics.spring` alone as one where all is 0, and two file layouts with one name.
+  A layout that goes to C, in `outside`, keeps its name, so two files cannot both give a `spring` to C. Both compilers.
+- A constant belongs to its file, like memory: `size` is the one of this file, or else the only one there is. If two other files have one, say which: `level.size`.
 - A constant can also be a color or a point made of plain numbers: `constant sky = vec3(0.1, 0.1, 0.2)`, or `vec4`. `sky.z` is one of them.
 - A constant can be worked out from numbers and the constants above it in its file, with `+ - * /` and `( )`: `constant step = 1.0 / 60`, `constant small_step = step / 4`,
   `constant dots = 1920 * 1080`. It is done exactly, so `1.0 / 3 * 3` is 1.0, and what comes out is written with 15 digits that count: the nearest float, and next to a double the
@@ -756,6 +764,7 @@ use state
 
 state.begin(2, 1, 1)                2 states, 1 input, 1 output, all 0 and continuous. state.begin_discrete(2, 1, 1, 0.01) is ss(A, B, C, D, Ts)
 state.put_a(0, 1, 1.0)              A.0.1 = 1. And put_b, put_c, put_d
+state.model(A, B, C)                instead of both, from tables of your own: A = [0, 1; 0, 0], and the sides say how many
 state.from_transfer(tops, lows)     tf2ss, the highest power first, in MATLAB's own form. to_transfer(0, 0) and back: state.over and state.under
 state.to_discrete(0.01)             c2d with a zero-order hold, by e^(A T). state.dt is 0.01 from then on, and lqr and kalman are discrete too
 state.step(0, 5)                    step: state.times, state.seen.k.i (output i), state.path.k.i (state i). answers_of(1) gives output 1 as floats for a chart
@@ -1741,9 +1750,20 @@ back views, where something begins and how many bytes it has, as `part` does. So
 - **`load given from arguments`** has the words the program was started with, each with a newline behind it: `./plexi run prog.plexi a b`, `./prog a b` for the C of
   `selfhost/build.sh`, or behind the folder for WebAssembly. None is fine too, and then `given` is empty. If they do not fit, `otherwise` runs. They can only be read.
 
+## A matrix in one line
+
+Memory with rows and columns can be filled as it is written on paper, rows by `;` and numbers by `,`:
+
+    memory { A = 2 by 2 double }
+    def start() { A = [0, 1; -k / m, -c / m] }
+
+Each place has maths in it, and a line may break inside the `[ ]`. Every number is worked out before the first one is written, so `A = [A.1.0, A.1.1; A.0.0, A.0.1]` swaps the rows. The sides
+have to be those of `A`, and the numbers fit by the same rules as `A.0.0 = ...`: a plain `0` is fine in a double, a float in a variable is not, and a unit inside is not checked. Only for `double`,
+`float` and `int`, memory with two sides, and a file fills only its own. Anywhere else a `[` is still not Plexi: it is `a.i`, not `a[i]`.
+
 ## Something given to a function
 
-A function, a file or a layout can be given by its name. The function says what it wants with `def`, `file` or `layout`:
+A function, a file, a layout or a table can be given by its name. The function says what it wants with `def`, `file`, `layout` or `table`:
 
     def leap(def energy, float q, float p, float dt) -> vec3 { ... d energy(q, p) / d q ... energy(there, pushed) }
     def score(file world) -> float { return sum(world.scores) }
@@ -1758,6 +1778,25 @@ call goes to that copy. That happens before anything else, so the copy is ordina
 on, and every check sees who reads and writes what, as if the lines were written there. Nothing is a pointer, and nothing is decided while
 it runs. A function that is given something and that nobody calls is not there at all, so it is not checked either, and an editor only knows its words where a program calls it.
 
+- **A table that knows its sides.** `table double p` (also `float` and `int`) is memory with rows and columns, like `a = 3 by 4 double`, of this file or another one:
+
+      def dot(table double p, table double s, int row, int col) -> double {
+          return sum(p.row.j * s.j.col for j)
+      }
+      x = dot(a, b, 1, 2)                     instead of dot(a, 4, b, 3, 1, 2, 4)
+
+  In the function `p.i.j` is one number, `lines(p)` and `columns(p)` are its two sides as whole numbers, and `p` can be given on, also to a `many`. The sides are those memory was made with, so a
+  function for a smaller part takes how much of it counts as an `int`. It is only looked at, unless the call says `into`; memory with one or three sides or of
+  another type is refused. A slope goes through it, `d cost(w, x) / d x`, but blame (`after think()`) does not go into a function that reads the weight itself, as always. `many` stays one long row. A call in `${ }` is not
+  seen: put it in a variable first. `table kinds of ball { }` in a file is something else, and stays what it was.
+- **A function that fills a table.** The call says it, as for a `many`, and only the file that has the memory can (or a function that got it with `into` itself):
+
+      def times(table double p, table double s, table double made) {
+          count i below lines(made) { count j below columns(made) { made.i.j = sum(p.i.k * s.k.j for k) } }
+      }
+      lab.times(a, b, into c)
+
+  It changes it with `made.i.j = ...`, `made = [1, 0; 0, 1]` or `each made as x at i, j { x = ... }`, or gives it on with `into`. Do not give `c` also as `a` here: then it reads what it just wrote.
 - `packages/sorting`: `sorting.sort(cheaper, prices, into order)` and `sorting.sort_rows(enemy, weaker, enemies, into order)`. A heap, in order
   itself: n log n, nothing more is needed, and two that are as good as each other keep the order they had. By one column it is easier: `sorting.up(prices, into order)`, `sorting.down(...)`.
 - **Each field of a layout.** In a function that is given a layout, or anywhere, `each field of thing as f at k { }` is written out once for every field before anything else, in its own `{ }`.

@@ -212,10 +212,33 @@ class Asks(unittest.TestCase):
         self.assertEqual(ask("formatting", options={})[0]["newText"], MAIN)
 
 
+class Homes(unittest.TestCase):
+    def test_layouts_of_their_file(self):
+        """spring of main and physics.spring are two things: each is found and renamed alone, and the file in front of the dot is a file"""
+        sources = {"main": "layout spring { int n }\nmemory {\n    a = spring\n    b = 3 physics.spring\n}\ndef go(physics.spring it) -> physics.spring {\n    some = spring(2)\n    none = spring\n"
+                           "    return physics.spring(it.k + as_float(none.n + some.n))\n}\n",
+                   "physics": "layout spring { float k }\ndef make(float k) -> spring { return spring(k) }\n"}
+        with tempfile.TemporaryDirectory() as home:
+            folder = Path(home).resolve()
+            for name, text in sources.items():
+                (folder / f"{name}.plexi").write_text(text)
+            known = names.look(folder / "main.plexi")
+            self.assertEqual(known.mistakes, [])
+            self.assertEqual((known.at(folder / "main.plexi", 4, 11).what, known.at(folder / "main.plexi", 4, 11).word), ("file", "physics"))
+            editor = Editor(folder)
+            editor.open("main", sources["main"])
+            self.assertEqual(editor.mistakes(), [])
+            renamed = lambda spot: {Path(path).stem: len(edits) for path, edits in editor.about("rename", "main", sources["main"], spot, newName="coil")["changes"].items()}
+            self.assertEqual(renamed("    some = spr|ing"), {"main": 4})
+            self.assertEqual(renamed("3 physics.spr|ing"), {"main": 4, "physics": 3})
+            self.assertIn("layout physics.spring {", editor.about("hover", "main", sources["main"], "3 physics.spr|ing")["contents"]["value"])
+            editor.close()
+
+
 class Everything(unittest.TestCase):
     def test_every_name_is_known(self):
         """In all that we have. What is left are words of plexi itself, and promises"""
-        fine = set(words.WORDS) | set(words.KINDS) | set(words.BUILT_IN) | {"item", "field", "number", "of", "on", "level", "step", "last", "arguments"}
+        fine = set(words.WORDS) | set(words.KINDS) | set(words.BUILT_IN) | {"item", "field", "number", "of", "on", "level", "step", "last", "arguments", "lines", "columns"}        # lines(p) of a table that is given
         looked, seen = {}, 0
         for path in OURS:
             known = next((k for k in looked.values() if k.file_of(path) and server.Server.belongs(path, k.places["main"][0])), None) or looked.setdefault(path, names.look(path))

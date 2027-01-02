@@ -1,0 +1,240 @@
+// A matrix in one line, as it is written on paper:   A = [0, 1; -k / m, -c / m]     Rows by ; and numbers by ,
+// The same job as python/compiler/matrices.py, and the same words come out. It goes right behind selfhost/givens.plexi, so a table that was given is memory here.
+//
+// Every number is worked out before the first one is written, so A = [A.1.0, A.0.1; 0, 1] reads what A was:
+//
+//     matrix_1_1 = as_it_is_double(0)        ... and then        A.0.0 = matrix_1_1
+//
+// as_it_is_double gives back what it gets, so a 0 is a double there, by the same rules as in A.0.0 = 0. Who may change A is asked of those lines, as always.
+
+layout mx_number {
+    int row
+    int column
+    int a                                   // its words, from a up to b
+    int b
+}
+layout mx_state {
+    int  made                               // how many so far
+    int  rows
+    bool has_double                         // which as_it_is_ this file needs
+    bool has_float
+    bool has_int
+}
+memory {
+    mx_numbers = room for 10000 mx_number
+    mx_wides   = room for 10000 int         // how many numbers each row has
+    mx         = mx_state
+}
+
+def mx_closes(int opens) -> int {           // there is no [ in a [
+    k = opens
+    repeat until is_token(k, "]") or k >= count(tokens) - 1 { k = k + 1 }
+    return k
+}
+
+def mx_bad_place(int line) { bad("a matrix goes into memory with rows and columns, in a function: a = 2 by 2 double in memory, and then a = [1, 0; 0, 1]", line) }
+
+def mx_cut(int opens, int closes) {
+    clear mx_numbers
+    clear mx_wides
+    begins = opens + 1
+    deep = 0
+    wide = 0
+    count k from opens + 1 to closes {
+        when is_token(k, "(") { deep = deep + 1 }
+        when is_token(k, ")") { deep = deep - 1 }
+        when k == closes or deep == 0 and (is_token(k, ",") or is_token(k, ";")) {
+            when k == begins { bad("a matrix has a number in each place, like [0, 1; 2, 3]", tokens.k.line) }
+            add mx_number(count(mx_wides), wide, begins, k) to mx_numbers
+            wide = wide + 1
+            begins = k + 1
+            when k == closes or is_token(k, ";") {
+                add wide to mx_wides
+                wide = 0
+            }
+        }
+    }
+}
+
+// The sides of gv_side have to be those of what is in the [ ]
+def mx_check(int name, int line) {
+    wide = mx_wides.0
+    in order mx_wides as one at i {
+        when one != wide and count(bad_shape) == 0 {
+            put("each row of a matrix has as many numbers: the first has ")
+            put_number(wide)
+            put(", and row ")
+            put_number(i + 1)
+            put(" has ")
+            put_number(one)
+            mx_say(line)
+        }
+    }
+    when (count(mx_wides) != gv_side.rows or wide != gv_side.columns) and count(bad_shape) == 0 {
+        put("'")
+        put_token(name)
+        put("' is ")
+        put_number(gv_side.rows)
+        put(" by ")
+        put_number(gv_side.columns)
+        put(", and this matrix is ")
+        put_number(count(mx_wides))
+        put(" by ")
+        put_number(wide)
+        mx_say(line)
+    }
+}
+
+def mx_say(int line) {
+    add part(unfolded, 0, count(unfolded)) to bad_shape
+    clear unfolded
+    bad_line = line
+}
+
+def mx_put_name(int number) {
+    put("matrix_")
+    put_number(mx.made)
+    put("_")
+    put_number(number)
+}
+
+// The matrix with its [ at opens, behind what is in later. Its name is in there already
+def mx_write(int opens, token home) {
+    line = tokens.opens.line
+    closes = mx_closes(opens)
+    name = opens - 2
+    starts = name
+    in_home = home
+    when is_token(opens - 3, ".") {
+        starts = opens - 4
+        in_home = gv_home_of(starts)
+    }
+    gv_look_around(opens)
+    before = starts - 1
+    begins = gv_side.begins
+    good = is_token(begins, "def") and opens < gv_side.ends and is_name_token(name) and is_name_token(starts)
+    when good { good = tokens.before.kind == kind_newline or is_token(before, "{") or is_token(before, "}") }
+    m = -1
+    when good { m = gv_memory_at(in_home, word_at(name)) }
+    when m >= 0 { when gv_has_own(begins, gv_side.ends, word_at(starts)) { m = -1 } }
+    when m >= 0 {
+        gv_read_sides(in_home, m)
+        when gv_side.many != 2 { m = -1 }
+    }
+    choose {
+        when m < 0 { mx_bad_place(line) }
+        when not (is_token(gv_side.type, "double") or is_token(gv_side.type, "float") or is_token(gv_side.type, "int")) {
+            put("a matrix has double, float or int in it, and '")
+            put_token(name)
+            put("' holds ")
+            put_token(gv_side.type)
+            when count(bad_shape) == 0 { mx_say(line) }
+        }
+        when tokens.(closes + 1).kind != kind_newline and tokens.(closes + 1).kind != kind_end and not is_token(closes + 1, "}") {
+            bad("a matrix is the whole right side of its line, so nothing comes behind its ]", line)
+        }
+        when closes == opens + 1 { bad("Plexi has no [ ]: say how many there can be, xs = room for 10 int in memory, then add 3 to xs", line) }
+        otherwise {
+            mx_cut(opens, closes)
+            when count(bad_shape) == 0 { mx_check(name, line) }
+            when count(bad_shape) == 0 { mx_put_lines(starts, opens, line) }
+        }
+    }
+}
+
+def mx_put_lines(int starts, int opens, int line) {
+    count k below opens - starts { take last of later as gone { } }
+    mx.made = mx.made + 1
+    type = gv_side.type
+    when is_token(type, "double") { mx.has_double = true }
+    when is_token(type, "float") { mx.has_float = true }
+    when is_token(type, "int") { mx.has_int = true }
+    in order mx_numbers as one at i {
+        mx_put_name(i + 1)
+        put(" = as_it_is_")
+        put_token(type)
+        put("(")
+        put_words(line)
+        count k from one.a to one.b - 1 { add tokens.k to later }
+        put(")")
+        add newline to unfolded
+        put_words(line)
+    }
+    in order mx_numbers as one at i {
+        when i > 0 {
+            add newline to unfolded
+            put_words(line)
+        }
+        count k from starts to opens - 2 { add tokens.k to later }
+        fresh_word(".", kind_symbol, line)              // 0.0 would be a number
+        mx_put_digits(one.row, line)
+        fresh_word(".", kind_symbol, line)
+        mx_put_digits(one.column, line)
+        put(" = ")
+        mx_put_name(i + 1)
+        put_words(line)
+    }
+}
+
+def mx_put_digits(int n, int line) {
+    put_number(n)
+    put_words(line)
+}
+
+// Where a file ends: the as_it_is_ that it needs
+def mx_put_helpers(int line) {
+    when mx.has_double { mx_put_helper("double", line) }
+    when mx.has_float { mx_put_helper("float", line) }
+    when mx.has_int { mx_put_helper("int", line) }
+    mx.has_double = false
+    mx.has_float = false
+    mx.has_int = false
+}
+
+def mx_put_helper(text type, int line) {
+    put("def as_it_is_")
+    put(type)
+    put("(")
+    put(type)
+    put(" it) -> ")
+    put(type)
+    put(" { return it }")
+    add newline to unfolded
+    put_words(line)
+}
+
+def add_matrices() {
+    any = false
+    in order tokens as one at k where one.kind == kind_symbol and not any { any = is_token(k, "[") }
+    when any and now.state != failed and count(bad_shape) == 0 {
+        state = now.state
+        clear unfolded
+        clear later
+        home = gv_main_home()
+        mx.made = 0
+        mx.has_double = false
+        mx.has_float = false
+        mx.has_int = false
+        k = 0
+        repeat until k >= count(tokens) or count(bad_shape) > 0 {
+            line = tokens.k.line
+            when gv_is_file_mark(k) or tokens.k.kind == kind_end { mx_put_helpers(line) }
+            when gv_is_file_mark(k) { home = gv_home_of(k + 1) }
+            choose {
+                when is_token(k, "[") {
+                    mx_write(k, home)
+                    k = mx_closes(k) + 1
+                }
+                otherwise {
+                    add tokens.k to later
+                    k = k + 1
+                }
+            }
+        }
+        now.state = state
+        when count(bad_shape) == 0 {
+            clear tokens
+            in order later as one { add one to tokens }
+        }
+    }
+}

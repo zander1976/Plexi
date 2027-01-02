@@ -1,7 +1,39 @@
 # Tables that know their sides, and matrices in one line
 
-A plan. No code is changed yet. It is for NEXT 2 and 7, and PLAN 50c, 80, 88 and 92.
-**[V]** was read in the code at 5bdfd0a. **[A]** is assumed, and nothing was run.
+The plan, and what is done of it. It is for NEXT 2 and 7, and PLAN 50c, 80, 88 and 92.
+**[V]** was read in the code at 5bdfd0a. **[A]** was assumed before anything was built.
+
+## Done
+
+Steps 1, 3 and 4 below, and one helper of step 2. In python/compiler/givens.py and selfhost/givens.plexi:
+
+- `table double p`, `table float p` and `table int p`: only looked at, with `lines(p)` and `columns(p)`, and given on to other functions. The tests are `test_given_tables` and `test_what_tables_refuse`, for both compilers.
+- Names that meet. A variable cannot have the name of memory of its own file, so that was refused already. What was left: memory of *another* file is written `moon.a` in the copy, and a
+  variable, an input or a field `moon` would be in the way. That is refused, and the message says which name. Where the call is, an input `a` is never taken for the memory `a`.
+- Two different gifts never share a copy: `a_b` with `c` and `a` with `b_c` both said `f_with_a_b_c`, and now the second one is `f_with_a_b_c_2`. That was wrong for `def` and `file` too.
+- A given function in the `( )` of another one, `f(a, f(b, 1))`, and the slope of one, `d f(a, x) / d x`, work now, for `def` too. Ours also finds the end of `for j` in a table of another file, or with a constant as its size.
+- packages/state: `dot_turned` takes two tables. The 12,040 numbers that the tests of state and smoother read are the same to the last bit. `dot` and `turned_dot` stay: they also get one long row, `column`, and `linear.inverse`.
+
+- `A = [0, 1; 2, 3]` (step 6), in python/compiler/matrices.py and selfhost/matrices.plexi, right behind the givens. Each number goes through a small function `as_it_is_double` into a variable, so a `0` is a
+  double by the rules of today, and then all of them into `A`. The price: a unit in a place is not checked against the unit of `A`. Memory with one side is refused. A `[` only gets through the lexers right
+  behind a `=`, so `a[i]`, `[]` and `;` say what they always said. The tests are `test_matrices` and `test_what_matrices_refuse`, and the two lexers agree on random text with `[`, `]` and `;` in it.
+
+What we know now about the questions marked [A]: a slope sees an ordinary table, as hoped. Blame does not go into a function that reads the weight itself, and a table changes nothing about that.
+
+- `into` for a table (step 5): `lab.times(a, b, into c)`, with the rules of `into` for a `many`. The copy writes to the memory itself. If that is of another file, its head says so to the checker with a
+  word nobody can write: `def times_with_main_a_main_b_main_c_into() into_ main.c { }`. The tests are `test_filled_tables` and `test_what_filling_refuses`.
+
+- packages/state has `state.model(A, B, C)`: main fills tables of its own, and the package takes them over. Their sides say how many states, inputs and outputs there are, so `begin` and its numbers go too.
+  examples/control uses it. Run to its end in the slow machine with `put_a` and with this, all 2,408,359 numbers in memory are the same bits.
+
+Not built: memory marked `given` (7). It is not small, and `state.model(A, B, C)` gives most of it with the rules of today. What is in the way:
+
+- "Only the file changes its memory" is asked in both compilers at every change, and by what runs files together (the past of a memory is kept for memory that others read). A hole for main needs an answer there too.
+- When does the check of the package run? After each matrix is too early for A and B, whose sides depend on each other, and after the last one nobody says that it was the last.
+- The sides of `state.a` are 12 by 12, and a model of 2 states is 2 by 2. So the sides would have to be *at most* those of the memory, and `n` has to come from somewhere. A `table` that is given knows it.
+
+The owner decided: the word is `table`, and a matrix is `[0, 1; 2, 3]`.
+Not tried: Vulkan on a real card. The SPIR-V is written, but there was no MoltenVK on this Mac.
 
 ## Today: where the sides are lost
 

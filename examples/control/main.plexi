@@ -32,6 +32,9 @@ memory {
     shove = float N
     goal  = float m
     top   = 5 float                         // the state where the model is made straight: all 0, the pole up
+    A     = 5 by 5 double
+    B     = 5 by 1 double
+    C     = 2 by 5 double
 
     times      = room for 1201 float
     leans      = room for 1201 float
@@ -82,13 +85,13 @@ def show_gain(text name) {
 // 1. A.i.j is how fast number i changes when number j is a little more, and B.i how fast when the motor is told a little more. The compiler says both
 def make_model() {
     count i below 5 { top.i = 0 }
-    state.begin(5, 1, 2)
     count i below 5 {
-        count j below 5 { state.put_a(i, j, as_double(d model.rate(top, 0.0, i) / d at.j)) }
-        state.put_b(i, 0, as_double(d model.rate(top, 0.0, i) / d wanted))
+        count j below 5 { A.i.j = as_double(d model.rate(top, 0.0, i) / d at.j) }
+        B.i.0 = as_double(d model.rate(top, 0.0, i) / d wanted)
     }
-    state.put_c(0, 0, 1.0)                                  // the sensors: the place, and the lean
-    state.put_c(1, 2, 1.0)
+    C = [1, 0, 0, 0, 0;                                     // the sensors: the place,
+    0, 0, 1, 0, 0]                                     // and the lean
+    state.model(A, B, C)
 }
 
 def weights() {

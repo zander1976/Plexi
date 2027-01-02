@@ -3,7 +3,7 @@ from dataclasses import fields as parts_of
 from dataclasses import dataclass, is_dataclass, replace
 
 from . import habits, many, matrix, meaning, says, story, tree
-from .errors import CompileError
+from .errors import ITS_OWN, CompileError
 from .lexer import ALWAYS, LIKE_CALLS, Word, dotted, place_of, words_of
 
 NUMBERS = ("int", "float", "double", "int64")
@@ -469,6 +469,17 @@ class Checker:
             update.touches_memory = update.changes = True
             update.announces |= move.announces
 
+    def layout_meant(self, file, name, line):
+        """The layout that a bare name means here, or None. Its own one first, see homes.py"""
+        if name in self.layouts and self.homes.get(str(name)) in (None, file):
+            return name
+        found = ([name] if name in self.layouts else []) + [one for one in self.layouts if one.endswith(f"{ITS_OWN}{name}")]
+        own = f"{file}{ITS_OWN}{name}"
+        if own not in found and len(found) > 1:
+            homes = [self.homes[one] for one in found]
+            raise CompileError(line, f"{' and '.join(homes)} each have a layout '{name}', so write which one: {' or '.join(f'{one}.{name}' for one in homes)}")
+        return own if own in found else found[0] if found else None
+
     def add_layouts(self):
         """A layout can use one from another file, so take whichever is ready first."""
         waiting = [(file, layout) for file, program in self.programs.items() for layout in program.layouts]
@@ -651,7 +662,7 @@ class Checker:
         """What this file really does: {word: names}."""
         program = self.programs[file]
         others = {self.name_in_file(full) for reached in self.reached.values() for full in reached if self.owners[full] == file}
-        mine = [name[len(self.full_name(file, "")):] for name in self.groups if self.owners[name] == file and name.endswith("_")]
+        mine = [name[len(self.full_name(file, "")):] for name in self.groups if self.owners[name] == file and name.endswith("_") and not name.endswith("_gives_")]
         everything = [program.functions, program.listeners, program.stories, program.meetings]
         uses = {self.owners[full] for full in self.reached.get(file, {})}
         uses |= {"disk"} if any(contains(everything, kind) for kind in (tree.Load, tree.Save)) else set()
@@ -709,7 +720,7 @@ class Checker:
         if update is None or update.params or update.returns:
             raise CompileError(lines[0], "a file that listens, announces, has stories or says what happens when two things meet needs a 'def update() { }', which is its turn")
         before, after = [], []
-        for name in [g for g in self.groups if self.owners[g] == file and g.endswith("_")]:
+        for name in [g for g in self.groups if self.owners[g] == file and g.endswith("_") and not g.endswith("_gives_")]:
             clear = tree.Clear(name if file == "main" else name[len(file) + 1:], update.line)
             (after if self.groups[name].is_inbox else before).append(clear)
         for node in program.listeners:
@@ -1243,6 +1254,8 @@ class FunctionChecker:
             raise CompileError(line, f"'{self.module.shown.get(full, full)}' is a table, and a table never changes")
         if full in getattr(self.source, "fills", ()):
             return
+        if full in [self.module.find(self.file, name) for name in self.source.may_change]:
+            return
         if full in getattr(self.source, "looks", ()):
             shown = self.module.shown.get(full, full)
             raise CompileError(line, f"'{self.source.name}' was given '{shown}' to look at. If it may change it, the call says so: {self.source.name}(into {shown})")
@@ -1697,7 +1710,7 @@ class FunctionChecker:
         try:
             value = self.module.fit(value, matrix.INSIDE[more[-1][1]] if more else target.type, node.line)
         except CompileError:
-            if not lone:
+            if not lone or node.target.parts[0].endswith("_gives_"):           # what a function with changes -> gives back, see answers.py
                 raise
             raise CompileError(node.line, f"{self.lone_memory(node)}what goes in is another type. A variable needs another name") from None
         self.no_list(value, node.line)
@@ -2276,9 +2289,10 @@ class FunctionChecker:
             return known
         if first in self.module.programs and len(node.parts) > 1:
             raise CompileError(node.line, f"{first} has no memory called '{node.parts[1]}'")
-        if first in self.module.layouts and first not in self.module.stories and len(node.parts) == 1:
-            self.module.note_type(first)
-            return self.module.zero(first)              # entity, without anything behind it, is one where everything is 0
+        kind = self.module.layout_meant(self.file, first, node.line) if len(node.parts) == 1 and first not in self.module.stories else None
+        if kind:
+            self.module.note(first, "layout", str(kind))
+            return self.module.zero(kind)              # entity, without anything behind it, is one where everything is 0
         raise CompileError(node.line, f"unknown name '{first}'{habits.name_habit(first)}")
 
     def own_number(self, name):

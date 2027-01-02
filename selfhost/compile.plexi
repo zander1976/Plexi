@@ -684,6 +684,7 @@ def lexer_words() {
     choose {
         when now.trouble == text_open { add "this text has no closing quote" to complaint }
         when now.trouble == text_strange { add "text can only hold plain characters for now" to complaint }
+        when now.trouble == square_open { add "this [ has no ]" to complaint }
         when now.trouble == bad_name {
             last = count(tokens) - 1
             add "'" to complaint
@@ -2519,7 +2520,8 @@ def is_empty_one() -> bool {
     t = my.at
     start = tokens.t.start
     length = tokens.t.length
-    return can_be_name() and type_here() >= first_shape and type_here() != type_double and type_here() != type_int64 and (not is_next(".") or is_token(my.at + 3, "(")) and local_at(start, length) < 0 and group_at(start, length) < 0 and
+    type = ho_zero_type()
+    return can_be_name() and (type >= first_shape or type == ho_two) and type != type_double and type != type_int64 and (not is_next(".") or is_token(my.at + 3, "(")) and local_at(start, length) < 0 and group_at(start, length) < 0 and
            constant_at(start, length) < 0 and not is_field_of_item(start, length)
 }
 
@@ -2720,7 +2722,8 @@ def take_value() {
             got_value()
         }
         when is_empty_one() {                   // hero, and not hero( ): one with nothing in it
-            type = type_here()
+            type = ho_zero_type()
+            when type == ho_two { ho_which_shape(my.at) }
             first = my.steps + 1
             count k below width(type) {
                 my.steps = my.steps + 1
@@ -3385,9 +3388,25 @@ def will_change(int g) {
         when groups.g.is_table { wrong("this is a table, and a table never changes") }
         given = given_as(g)
         when given == 0 { wrong("this function was given this memory to look at. If it may change it, the call says so: into") }
-        when given < 0 and groups.g.file != my.file { wrong("this belongs to another file, so only that one can change it") }
+        when given < 0 and groups.g.file != my.file and not was_given_into(g) { wrong("this belongs to another file, so only that one can change it") }
         when my.mode == in_past { wrong("while files run together, a file changes only its own memory, and this belongs to another one. Do it before or after together") }
     }
+}
+
+// Does the head of this function say into_ other.a? Only selfhost/givens.plexi writes that, for a table that was given with into
+def was_given_into(int g) -> bool {
+    found = false
+    f = my.function
+    k = functions.f.at
+    repeat until is_token(k, "{") or k >= count(tokens) - 1 {
+        when is_token(k, "into_") {
+            n = k + 3
+            in_file = k + 1
+            when file_called(tokens.in_file.start, tokens.in_file.length) == groups.g.file and same(groups.g.short, groups.g.short_length, tokens.n.start, tokens.n.length) { found = true }
+        }
+        k = k + 1
+    }
+    return found
 }
 
 // In a version of a function that takes memory: -1 if this memory was not given, 0 if it was to look at, 1 if the call said into
@@ -4397,7 +4416,7 @@ def assign_one() {
     }
     fine_before = count(complaint) == 0
     when aim.leads != to_nothing { fit(0, aim.type) }
-    when my.lone >= 0 and fine_before and count(complaint) > 0 {
+    when my.lone >= 0 and fine_before and count(complaint) > 0 and not an_gives(my.lone) {
         line = my.trouble_line
         clear complaint
         lone_memory("what goes in is another type. A variable needs another name")
@@ -8152,12 +8171,15 @@ def compile(text from, text into) {
     when now.state != failed { no_file_lines() }
     my.version = -1
     my.bound = -1
+    add_homes()
     unfold_files()
     when now.state != failed and count(bad_shape) == 0 { set_from_main() }
     add_worked_out()
     add_leibniz()
+    add_answers()
     add_givens()
     add_fields()
+    add_matrices()
     add_units()
     add_colors()
     add_blocks()
@@ -8271,6 +8293,6 @@ def find_file(int line) {
     in order files as one at i { when one.line < line { my.file = i } }
 }
 
-def say_trouble() { add part(complaint, 0, count(complaint)) to out }
+def say_trouble() { ho_say(0, count(complaint)) }
 
 def start() { compile("program.plexi", "program.middle") }

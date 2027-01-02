@@ -21,6 +21,7 @@ from urllib.parse import unquote, urlparse
 import names
 import words
 from compiler import PACKAGES, CompileError
+from compiler.errors import ITS_OWN
 from compiler.lexer import ALWAYS, KEYWORDS, lex
 from compiler.report import size_of
 
@@ -110,7 +111,7 @@ class Server:
     # Talking
 
     def send(self, **message):
-        body = json.dumps({"jsonrpc": "2.0", **message}).encode()
+        body = json.dumps({"jsonrpc": "2.0", **message}).replace(ITS_OWN, ".").encode()        # physics.spring, see compiler/homes.py
         self.out.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
         self.out.flush()
 

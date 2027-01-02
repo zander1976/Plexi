@@ -20,7 +20,10 @@ Steps 1, 3 and 4 below, and one helper of step 2. In python/compiler/givens.py a
 
 What we know now about the questions marked [A]: a slope sees an ordinary table, as hoped. Blame does not go into a function that reads the weight itself, and a table changes nothing about that.
 
-Left: `into` for a table (5), and the matrix for a package (7). The owner decided: the word is `table`, and a matrix is `[0, 1; 2, 3]`.
+- `into` for a table (step 5): `lab.times(a, b, into c)`, with the rules of `into` for a `many`. The copy writes to the memory itself. If that is of another file, its head says so to the checker with a
+  word nobody can write: `def times_with_main_a_main_b_main_c_into() into_ main.c { }`. The tests are `test_filled_tables` and `test_what_filling_refuses`.
+
+Left: the matrix for a package (7), through memory marked `given`. The owner decided: the word is `table`, and a matrix is `[0, 1; 2, 3]`.
 Not tried: Vulkan on a real card. The SPIR-V is written, but there was no MoltenVK on this Mac.
 
 ## Today: where the sides are lost

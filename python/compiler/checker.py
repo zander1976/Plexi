@@ -1235,6 +1235,8 @@ class FunctionChecker:
             raise CompileError(line, f"'{self.module.shown.get(full, full)}' is a table, and a table never changes")
         if full in getattr(self.source, "fills", ()):
             return
+        if full in [self.module.find(self.file, name) for name in self.source.may_change]:
+            return
         if full in getattr(self.source, "looks", ()):
             shown = self.module.shown.get(full, full)
             raise CompileError(line, f"'{self.source.name}' was given '{shown}' to look at. If it may change it, the call says so: {self.source.name}(into {shown})")

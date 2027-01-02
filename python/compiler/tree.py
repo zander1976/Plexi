@@ -98,6 +98,7 @@ class Function:
     body: list
     line: int
     promises: list = field(default_factory=list)    # of Promise, also what it expects
+    may_change: list = field(default_factory=list)  # memory of other files, that it was given with into. Only givens.py says so
 
 
 @dataclass

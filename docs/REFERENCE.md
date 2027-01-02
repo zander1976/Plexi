@@ -1781,9 +1781,17 @@ it runs. A function that is given something and that nobody calls is not there a
       x = dot(a, b, 1, 2)                     instead of dot(a, 4, b, 3, 1, 2, 4)
 
   In the function `p.i.j` is one number, `lines(p)` and `columns(p)` are its two sides as whole numbers, and `p` can be given on, also to a `many`. The sides are those memory was made with, so a
-  function for a smaller part takes how much of it counts as an `int`. It is only looked at: `p.i.j = 1`, `clear p` and `into p` are refused, and so is memory with one or three sides or of another
-  type. A slope goes through it, `d cost(w, x) / d x`, but blame (`after think()`) does not go into a function that reads the weight itself, as always. `many` stays one long row. A call in `${ }` is not
+  function for a smaller part takes how much of it counts as an `int`. It is only looked at, unless the call says `into`; memory with one or three sides or of
+  another type is refused. A slope goes through it, `d cost(w, x) / d x`, but blame (`after think()`) does not go into a function that reads the weight itself, as always. `many` stays one long row. A call in `${ }` is not
   seen: put it in a variable first. `table kinds of ball { }` in a file is something else, and stays what it was.
+- **A function that fills a table.** The call says it, as for a `many`, and only the file that has the memory can (or a function that got it with `into` itself):
+
+      def times(table double p, table double s, table double made) {
+          count i below lines(made) { count j below columns(made) { made.i.j = sum(p.i.k * s.k.j for k) } }
+      }
+      lab.times(a, b, into c)
+
+  It changes it with `made.i.j = ...`, `made = [1, 0; 0, 1]` or `each made as x at i, j { x = ... }`, or gives it on with `into`. Do not give `c` also as `a` here: then it reads what it just wrote.
 - `packages/sorting`: `sorting.sort(cheaper, prices, into order)` and `sorting.sort_rows(enemy, weaker, enemies, into order)`. A heap, in order
   itself: n log n, nothing more is needed, and two that are as good as each other keep the order they had. By one column it is easier: `sorting.up(prices, into order)`, `sorting.down(...)`.
 - **Each field of a layout.** In a function that is given a layout, or anywhere, `each field of thing as f at k { }` is written out once for every field before anything else, in its own `{ }`.

@@ -16,7 +16,7 @@ Every job has one program that tests it. Where that program comes out ugly, the 
 | Games | quake, jam | collisions in the right order, save and it runs |
 | Language tools | selfhost, from_onnx | text as a value, maps, files, running a program |
 | Small computers | none yet | a proven tick, devices, interrupts |
-| Many machines | raft, many | memory on another machine, overlap, no leader |
+| Many machines | raft, many | memory on another machine, overlap |
 | Robot car, drone | mpc, mend, detector | streams from sensors, time stamps, poses, drivers |
 
 ## The circle
@@ -58,7 +58,7 @@ assembly of a line (`machine`), `evolve` and `improve`. What is missing is that 
 - [ ] A clock, deadlines, priorities, work that overlaps (30e). `every 1 ms within 400 us`
 - [ ] A tick proven to end in time, on a small computer without an operating system (26c, 45)
 - [ ] Ranges and units in one pass (81), intervals (84): what the proofs stand on
-- [ ] Memory on another machine, as `on gpu` is today (30f, 49), and knowledge that machines share without a leader
+- [ ] Memory on another machine, as `on gpu` is today (30f, 49)
 
 ### 5. The maths that is left
 - [ ] Complex, quaternions and poses as kinds of number (93, 41, 64)

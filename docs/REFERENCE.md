@@ -2185,6 +2185,31 @@ time: a level, a menu, a step. So memory can say for how long it is.
 `clear level` empties all rooms in it and makes the rest what it was in the beginning, so `lives` is 3 again. Nothing has to be given
 back, nothing can be forgotten, and nothing can be used after it is gone, because there are no pointers to it.
 
+### Big memories
+
+Say the most there can be, and do not worry. A memory of 6 GB costs what is touched of it, a few MB if little is in it:
+
+    memory { rows = room for 800000000 row }        // 6.4 GB on paper
+
+- **More than 16 MB is big.** The program asks the system for it when it starts (`mmap`), and the system gives a page when somebody touches it. It never moves. What is small is
+  in the program itself, as before. Why 16 MB: all small ones together have to fit in 2 GB, and now 128 always do. And what is bigger does not fit in the cache near a core, so
+  looking up where it begins should be nothing next to reading it. That last part was not measured yet.
+- You write nothing for it, and the answers are the same. Both compilers, one core and all of them.
+- If the system says no, the program stops when it starts: `there is no room for rows: it wants 5.96 GB, and the system does not give that`. But a system can promise more than it has. Then it gets
+  slow when all of it is used, and Linux may end the program.
+- A number that it begins with, `big = 50000000 int(7)`, has to be put everywhere, so that touches all of it at the start. So does `each` over a memory that is not a room.
+- `clear` empties a room, and its pages stay with the program.
+- A count is an int, so one memory has at most 2,147,483,647 rows.
+- `save everything` works up to 2 GB on paper, and above that the compiler says no: `everything together is more than 2 GB, and that is too big to save at once`. So it does for
+  `./plexi live`, that keeps everything when the program changes. Save the memories one by one: only what is in them goes in the file.
+- A tape looks at what is in a room. A memory of 2 GB or more that is not a room is always full, and then the compiler says no when you ask for a tape.
+- `on gpu`: a Mac sees all of it where it is, up to the most for one buffer there. Is it more, the program says so and stops. Compiled by Plexi's own compiler for Vulkan, an `each` that looks at
+  a memory of more than 2 GB is for the cores.
+- With Plexi's own compiler all big memories that the program takes texts from (`part`) can be 2 GB together, because there a text knows where it begins in 32 bits. More, and it says so at the start.
+  And of a memory of more than 2 GB it can save what is in it up to 1.5 GB.
+- WebAssembly and the slow machines keep all memory in one row, as before. For `./plexi web` the C compiler says `array is too large`. Plexi's own compiler for WebAssembly says it when that is more than 2 GB, and so does `selfhost/run.plexi` when it has no room.
+- On Windows there is no `mmap`, and it takes `calloc`. Nobody has tried that.
+
 ## A dot before a function
 
 `here.length()` is `length(here)`, and `v.scaled(2).scaled(3).x` works too. The function is looked for in this file, in the file where

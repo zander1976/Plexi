@@ -234,6 +234,7 @@ def place_memory() {
                 otherwise { item_cells = item_cells + 1 }
             }
         }
+        when item_cells > 0 { when room > (count(cells) - cell) / item_cells { stop "this program has more memory than selfhost/run.plexi has room for" } }
         inside = 0
         inside_cells = 0
         inside_bytes = 0
@@ -259,7 +260,6 @@ def place_memory() {
             when size == 4 { inside_cells = inside_cells + 1 }
         }
         cell = cell + item_cells * room
-        when cell > count(cells) { stop "this program has more memory than selfhost/run.plexi has room for" }
         count k below item_bytes * room { add as_byte(0) to bytes }
         real = (real + item * room + 127) / 128 * 128
         when one.begins >= 0 { begin_again(m) }

@@ -114,6 +114,19 @@ memory {
     outsides = room for 1000 known_outside
     kinds    = room for 5000 word
     read_ahead = 3000 bool                  // load ... meanwhile reads into it: it has two halves
+    is_big   = 3000 bool                    // it comes from the system when the program starts, see big.h
+    has_texts = 3000 bool                   // the program takes parts of it as text
+}
+
+// More bytes than this, and a memory comes from the system. python/compiler/emit_c.py says why it is this many
+constant big_from = 16777216
+
+def find_big() {
+    in order memories as one at m {
+        each_item = bytes_of_item(m)
+        when read_ahead.m { each_item = each_item * 2 }
+        is_big.m = one.given_many == 0 and digits_at(one.room_start, one.room_length) > big_from / each_item
+    }
 }
 
 def read_outside() {
@@ -320,22 +333,110 @@ def say_given(int m, int from, int step) {
     }
 }
 
-// Memory that the card can see begins at a page, and it is one row of numbers
+// BIG_(b$map, "map", struct { ... }, 0)     The names are the same as for a small memory, but behind them is a struct that begins at a pointer
+def begin_big(int m) {
+    say("BIG_")
+    when has_texts.m { say("TEXT_") }
+    say("(b$")
+    say_name(m)
+    say(", ")
+    add quote to out
+    say_name(m)
+    add quote to out
+    say(", struct { ")
+}
+def end_big() {
+    say(" }, 0)")
+    end_row()
+}
+// #define m$map (b$map->i)
+def say_big_name(int m) {
+    say("#define m$")
+    say_name(m)
+    say(" (b$")
+    say_name(m)
+    say("->i)")
+    end_row()
+}
+
+def write_big_columns(int m) {
+    first = memories.m.first
+    is_plain = columns.first.length == 0
+    is_apart = is_plain or memories.m.by_field
+    begin_big(m)
+    when not is_apart { say("struct { ") }
+    count k below memories.m.columns {
+        c = first + k
+        when is_apart { say("_Alignas(64) ") }
+        say_kind(c)
+        choose {
+            when is_plain { say("i") }
+            otherwise {
+                say("f$")
+                say_with_dollars(columns.c.start, columns.c.length)
+            }
+        }
+        when is_apart {
+            say("[")
+            say_part(memories.m.room_start, memories.m.room_length)
+            say("]")
+        }
+        say("; ")
+    }
+    when not is_apart {
+        say("} i[")
+        say_part(memories.m.room_start, memories.m.room_length)
+        say("];")
+    }
+    end_big()
+    when is_plain or not is_apart { say_big_name(m) }
+    when is_apart and not is_plain {
+        count k below memories.m.columns {
+            c = first + k
+            say("#define m$")
+            say_name(m)
+            say("$")
+            say_with_dollars(columns.c.start, columns.c.length)
+            say(" (b$")
+            say_name(m)
+            say("->f$")
+            say_with_dollars(columns.c.start, columns.c.length)
+            say(")")
+            end_row()
+        }
+    }
+}
+
+// Memory that the card can see begins at a page, and it is one row of numbers. Of a big one there can be more than fit in an int
 def write_shared(int m) {
     first = memories.m.first
     is_plain = columns.first.length == 0
-    say("static _Alignas(16384) ")
-    say_kind(first)
-    say("m$")
-    say_name(m)
-    say("[")
+    choose {
+        when is_big.m {
+            begin_big(m)
+            say("_Alignas(16384) ")
+            say_kind(first)
+            say("i[(size_t)")
+        }
+        otherwise {
+            say("static _Alignas(16384) ")
+            say_kind(first)
+            say("m$")
+            say_name(m)
+            say("[")
+        }
+    }
     say_number(memories.m.columns)
     say(" * ")
     say_part(memories.m.room_start, memories.m.room_length)
     say("]")
     say_given(m, 0, 1)
     say(";")
-    end_row()
+    when is_big.m {
+        end_big()
+        say_big_name(m)
+    }
+    when not is_big.m { end_row() }
     count k below memories.m.columns {
         say("#define ")
         say_place(m, first + k)
@@ -345,13 +446,16 @@ def write_shared(int m) {
             when is_plain { say("[i]") }
             when memories.m.by_field {
                 say("[")
+                when is_big.m { say("(size_t)") }
                 say_number(k)
                 say(" * ")
                 say_part(memories.m.room_start, memories.m.room_length)
                 say(" + (i)]")
             }
             otherwise {
-                say("[(i) * ")
+                say("[")
+                when is_big.m { say("(size_t)") }
+                say("(i) * ")
                 say_number(memories.m.columns)
                 say(" + ")
                 say_number(k)
@@ -375,7 +479,9 @@ def write_memory(int m) {
 // o$ the other one. A room of numbers, so one column. For the card each half begins at a page
 def write_halves(int m) {
     first = memories.m.first
-    say("static struct s$")
+    when is_big.m { begin_big(m) }
+    when not is_big.m { say("static ") }
+    say("struct s$")
     say_name(m)
     choose {
         when shared.m >= 0 { say(" { _Alignas(16384) ") }
@@ -384,17 +490,40 @@ def write_halves(int m) {
     say_kind(first)
     say("i[")
     say_part(memories.m.room_start, memories.m.room_length)
-    say("]; } h$")
-    say_name(m)
-    say("[2];")
-    end_row()
-    say("static struct s$")
-    say_name(m)
-    say(" *w$")
-    say_name(m)
-    say(" = &h$")
-    say_name(m)
-    say("[0];")
+    choose {
+        when is_big.m {
+            say("]; } h[2];")
+            end_big()
+            say("#define h$")
+            say_name(m)
+            say(" (b$")
+            say_name(m)
+            say("->h)")
+            end_row()
+            say("BIG_BEGINS_(struct s$")
+            say_name(m)
+            say(", w$")
+            say_name(m)
+            say(", &h$")
+            say_name(m)
+            say("[0], b$")
+            say_name(m)
+            say(")")
+        }
+        otherwise {
+            say("]; } h$")
+            say_name(m)
+            say("[2];")
+            end_row()
+            say("static struct s$")
+            say_name(m)
+            say(" *w$")
+            say_name(m)
+            say(" = &h$")
+            say_name(m)
+            say("[0];")
+        }
+    }
     end_row()
     say("#define m$")
     say_name(m)
@@ -429,8 +558,9 @@ def write_halves(int m) {
 def write_columns(int m) {
     first = memories.m.first
     is_plain = columns.first.length == 0
-    when not is_plain and not memories.m.by_field { say("static struct { ") }
-    count k below memories.m.columns {
+    when is_big.m { write_big_columns(m) }
+    when not is_big.m and not is_plain and not memories.m.by_field { say("static struct { ") }
+    when not is_big.m { count k below memories.m.columns {
         c = first + k
         choose {
             when is_plain or memories.m.by_field {
@@ -456,8 +586,8 @@ def write_columns(int m) {
                 say("; ")
             }
         }
-    }
-    when not is_plain and not memories.m.by_field {
+    } }
+    when not is_big.m and not is_plain and not memories.m.by_field {
         say("} m$")
         say_name(m)
         say("[")
@@ -1204,7 +1334,7 @@ def write_shares() {
         say("#ifdef PLEXI_GPU_HERE")
         end_row()
         is_still = true                         // the halves of what is read ahead swap, so then it says where they are now
-        in order shares as m { when read_ahead.m { is_still = false } }
+        in order shares as m { when read_ahead.m or is_big.m { is_still = false } }
         choose {
             when is_still { say("static const gpu_memory_ shared$[] = {") }
             otherwise { say("static gpu_memory_ shared$[] = {") }
@@ -1212,15 +1342,26 @@ def write_shares() {
         in order shares as m {
             choose {
                 when read_ahead.m {
-                    say("{h$")
-                    say_name(m)
-                    say("[0].i, sizeof h$")
+                    choose {
+                        when is_big.m { say("{0") }
+                        otherwise {
+                            say("{h$")
+                            say_name(m)
+                            say("[0].i")
+                        }
+                    }
+                    say(", sizeof h$")
                     say_name(m)
                     say("[0]}, ")
                 }
                 otherwise {
-                    say("{m$")
-                    say_name(m)
+                    choose {
+                        when is_big.m { say("{0") }
+                        otherwise {
+                            say("{m$")
+                            say_name(m)
+                        }
+                    }
                     say(", sizeof m$")
                     say_name(m)
                     say("}, ")
@@ -1229,6 +1370,18 @@ def write_shares() {
         }
         say("};")
         end_row()
+        in order shares as m at k where is_big.m {          // where a big one begins is only known when the program runs
+            say("static __attribute__((constructor)) void shared_")
+            say_number(k)
+            say("_(void) { b$")
+            say_name(m)
+            say("ask_(); shared$[")
+            say_number(k)
+            say("].start = m$")
+            say_name(m)
+            say("; }")
+            end_row()
+        }
         say("#endif")
         end_row()
     }
@@ -2158,11 +2311,6 @@ def start() {
     end_row()
     say("#endif")
     end_row()
-    say("#include ")
-    add quote to out
-    say("runtime.h")
-    add quote to out
-    end_row()
     has_start = false
     has_update = false
     needs_cores = false
@@ -2182,6 +2330,33 @@ def start() {
             when is_word(1, "start") { has_start = true }
         }
         when is_turn(1) { needs_cores = true }
+        when now.equals > 0 and is_word(now.equals + 1, "part") {
+            m = memory_at(now.equals + 2)
+            when m >= 0 { has_texts.m = true }
+        }
+    }
+    find_big()
+    needs_big = false
+    needs_far = false
+    in order memories as one at m where is_big.m {
+        needs_big = true
+        when has_texts.m { needs_far = true }
+    }
+    when needs_far {
+        say("#define BIG_TEXTS_")
+        end_row()
+    }
+    say("#include ")
+    add quote to out
+    say("runtime.h")
+    add quote to out
+    end_row()
+    when needs_big {
+        say("#include ")
+        add quote to out
+        say("big.h")
+        add quote to out
+        end_row()
     }
     write_outsides()
     find_kernels()

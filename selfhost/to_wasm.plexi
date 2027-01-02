@@ -249,6 +249,7 @@ def give_places() {
         room = digits_at(one.room_start, one.room_length)
         item = 0
         count k below one.columns { item = item + width_of(one.first + k) }
+        when room > (2147480000 - top) / item { stop "all memory together is more than 2 GB, and that is too big for WebAssembly" }
         inside = 0
         count k below one.columns {
             size = width_of(one.first + k)

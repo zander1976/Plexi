@@ -249,8 +249,31 @@ typedef struct { vec3 right; float right_w; vec3 up; float up_w; vec3 back; floa
 
 /* Text is where it begins and how long it is. Where, is how far from this byte, because that fits in a register. */
 static uint8_t here_;
+#ifndef BIG_TEXTS_
 static inline int32_t place(const void *at) { return (int32_t)((intptr_t)at - (intptr_t)&here_); }
 static inline const uint8_t *at_place(int32_t place) { return (const uint8_t *)((intptr_t)&here_ + place); }
+#else
+/* This program takes parts of a memory that came from the system, see big.h, and that is too far from here. All of those are behind each other, from texts_ on,
+ * and a place below 0 is how far from there. So they can be 2 GB together. The rest is how far from here, and has to be within 1 GB. */
+static uint8_t *texts_;
+static inline int32_t place(const void *at)
+{
+    uintptr_t far = (uintptr_t)at - (uintptr_t)texts_;
+    if (far <= INT32_MAX) {
+        return (int32_t)((uint32_t)far | 0x80000000u);
+    }
+    intptr_t near = (intptr_t)at - (intptr_t)&here_ + (1 << 30);
+    if (near < 0 || near > INT32_MAX) {
+        fprintf(stderr, "a text is too far away: all small memories together are more than 1 GB\n");
+        exit(1);
+    }
+    return (int32_t)near;
+}
+static inline const uint8_t *at_place(int32_t place)
+{
+    return place < 0 ? texts_ + (place & INT32_MAX) : (const uint8_t *)((intptr_t)&here_ + place - (1 << 30));
+}
+#endif
 
 /* Text in C ends with a zero, and a part of memory does not. So C gets a copy. */
 enum { longest_words = 1000 };

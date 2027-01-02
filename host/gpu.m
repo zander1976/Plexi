@@ -84,6 +84,11 @@ static id<MTLBuffer> buffer_for(gpu_memory_ memory)
     id<MTLBuffer> found = buffers[key];
     if (!found) {
         found = [device newBufferWithBytesNoCopy:memory.start length:memory.size options:MTLResourceStorageModeShared deallocator:nil];
+        if (!found) {
+            fprintf(stderr, "the GPU cannot look at a memory of %.2f GB, the most here is %.2f GB. With PLEXI_GPU=0 the cores do it\n",
+                    (double)memory.size / 1073741824, (double)device.maxBufferLength / 1073741824);
+            exit(1);
+        }
         buffers[key] = found;
     }
     pthread_mutex_unlock(&lock);

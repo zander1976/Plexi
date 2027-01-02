@@ -53,6 +53,7 @@ was 25,925,856 steps, 6,284 times the big cache and 3,700 times memory, and `hos
 | `selfhost/to_wasm.plexi` | our language in the middle to WebAssembly, the bytes themselves | about 1,580 |
 | `selfhost/run.plexi` | the slow machine | about 1,080 |
 | `selfhost/runtime.h` | the only C that a person wrote: one small function for each step | 304 |
+| `selfhost/big.h` | big memories, that the system gives when the program starts. The rest of it is `python/compiler/big.c`, the same C for both compilers | 29 |
 | `selfhost/window.h` | for the two games without a package for their window: how `controls` and `boxes` get in and out | 50 |
 | `selfhost/outside.c` | what `host/outside.h` promises the C of a package, for a program that is not a game | 6 |
 | `selfhost/host.js` | the outside world for WebAssembly | 59 |

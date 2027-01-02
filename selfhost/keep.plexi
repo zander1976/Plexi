@@ -352,12 +352,31 @@ def write_load(int g) {
     row("    ret 0")
 }
 
+// Is this one saved or loaded, by itself or with everything?
+def is_in_file(int g, bool needs_all) -> bool {
+    found = needs_all
+    in order keepers as one where one.group == g { found = true }
+    return found and is_kept(g)
+}
+
 def write_keepers() {
     when count(keepers) > 0 {
         needs_all = false
         size = 200
+        is_too_much = false                     // more than 2 GB, and then it does not fit in an int
         in order keepers as one { when one.group < 0 { needs_all = true } }
-        count g below count(groups) { when is_kept(g) { size = size + most_of(g) * bytes_each(g) + 4 + groups.g.length + 24 + 64 * width(groups.g.type) } }
+        count g below count(groups) { when is_in_file(g, needs_all) and not is_too_much {
+            more = 4 + groups.g.length + 24 + 64 * width(groups.g.type)
+            is_too_much = most_of(g) > (2147483647 - size - more) / bytes_each(g)
+            when not is_too_much { size = size + most_of(g) * bytes_each(g) + more }
+        } }
+        when is_too_much {                      // one memory can have room for more than there is in it, so then the program says it when it saves
+            size = 1500000000
+            when needs_all and count(complaint) == 0 {
+                my.trouble_line = files.0.line + 1
+                add "everything together is more than 2 GB, and that is too big to save at once" to complaint
+            }
+        }
         say("memory file_bytes_ ")
         add quote to out
         say("what goes in a file")

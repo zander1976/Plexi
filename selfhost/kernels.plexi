@@ -22,6 +22,7 @@ layout unit {                   // a function, or what is inside an each
     int  trip                   // kernels right behind each other go in one trip. This is the first of them
     int  place                  // how many there are before it in that trip
     int  follows                // of an each: the each right before it, with nothing in between, or -1
+    bool is_too_big             // it looks at a memory that is too big for the card. The cores still share it
 }
 layout pair {
     int from
@@ -256,6 +257,10 @@ def pass_on() {
                 units.a.stays = true
                 changed = true
             }
+            when units.b.is_too_big and not units.a.is_too_big {
+                units.a.is_too_big = true
+                changed = true
+            }
             when units.b.fails and not units.a.fails {
                 units.a.fails = true
                 changed = true
@@ -267,10 +272,30 @@ def pass_on() {
 // Rows that do not wait for each other can also go to many cores
 def can_split(int u) -> bool { return units.u.is_each and not units.u.stays }
 
+// How many bytes an item is
+def bytes_of_item(int m) -> int {
+    size = 0
+    count k below memories.m.columns {
+        c = memories.m.first + k
+        size = size + 4
+        when columns.c.is_byte { size = size - 3 }
+    }
+    return size
+}
+
+// Vulkan promises nothing about a memory of more than 2 GB, and where a number is in it has to fit in an int. So then it is for the cores
+def find_too_big() {
+    in order looks as one {
+        u = one.from
+        m = one.to
+        when digits_at(memories.m.room_start, memories.m.room_length) > 2147483647 / bytes_of_item(m) { units.u.is_too_big = true }
+    }
+}
+
 def is_kernel(int u) -> bool {
     m = units.u.rows_of
     goes = false
-    when units.u.is_each { goes = not units.u.stays and memories.m.is_gpu }
+    when units.u.is_each { goes = not units.u.stays and not units.u.is_too_big and memories.m.is_gpu }
     return goes
 }
 
@@ -332,6 +357,7 @@ def kernel_at(int at) -> int {
 // All memory has to be known already
 def find_kernels() {
     find_units()
+    find_too_big()
     pass_on()
     find_wanted()
     cut_trips()

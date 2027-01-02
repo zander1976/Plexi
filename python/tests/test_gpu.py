@@ -8,7 +8,8 @@ import unittest
 from pathlib import Path
 
 from compiler import CompileError, compile_text, report, understand
-from play import FLAGS, GPU
+from play import FLAGS, GPU, build_plain
+from test_language import BIG_ANSWERS, BIG_ON_CARD, ran
 
 WAYS = {"one core": ["-DPLEXI_GPU=0", "-DPLEXI_THREADS=0"], "all cores": ["-DPLEXI_GPU=0", "-DPLEXI_THREADS=1"], "the GPU": ["-DPLEXI_GPU=1"],
         "plexi picks": [], "no GPU": None}
@@ -178,6 +179,19 @@ class Gpu(unittest.TestCase):
             self.assertEqual({way: trips for way, (_, _, trips) in found.items() if way != "plexi picks"},
                              {"one core": 0, "all cores": 0, "the GPU": 12 * 8, "no GPU": 0})
             self.assertNotIn("stays on the cores", report(understand(source)))
+
+    def test_big_memory(self):
+        """Memory that the system gave when the program started, 6 GB and more, and the same with two halves. Nothing is copied, and only what is touched is there"""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            (folder / "trips.c").write_text("""#include <stdatomic.h>
+                #include <stdio.h>
+                extern atomic_int gpu_trips_;
+                __attribute__((destructor)) static void told_(void) { fprintf(stderr, "%d", (int)gpu_trips_); }""")
+            answer, said, used = ran(build_plain(BIG_ON_CARD, "t", folder, extra=["-DPLEXI_GPU=1", "-x", "c", str(folder / "trips.c"), "-x", "none"]), folder)
+        self.assertEqual(answer, BIG_ANSWERS[BIG_ON_CARD])
+        self.assertEqual(said, "80")
+        self.assertLess(used, 200)
 
     def test_read_while_it_works(self):
         """load ... meanwhile on memory that the GPU looks at: the next part comes into the other half while the GPU works on this one, and the halves swap.

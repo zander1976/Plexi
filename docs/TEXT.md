@@ -196,7 +196,7 @@ So a fixed size hurts less than we thought. `texts.cuts` could say 100 million, 
 
 **I recommend c, and not b or d.** The words do not change: a room has a name and a most, and the most can be big. a can come later, for files that are bigger than any guess.
 
-**First step:** the C of both compilers asks the system for big memories when the program starts (`mmap`), and does not put them in the one block of C. Small ones stay, so their places stay plain numbers.
+**First step (built, 1 January 2027, see "Big memories" in REFERENCE.md; if old programs are as fast as before is not measured yet):** the C of both compilers asks the system for big memories when the program starts (`mmap`), and does not put them in the one block of C. Small ones stay, so their places stay plain numbers.
 Test: a program with 6 GB builds, takes a few MB, and gives the same bits; and the old programs are not slower (to measure when it is quiet). That also opens Qwen3 8B (4.6 GB). **Then:** `clear` of a big room gives its memory back,
 `load` reads straight into the room, and the sizes in `packages` and `selfhost` go up.
 

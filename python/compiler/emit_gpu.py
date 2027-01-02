@@ -513,7 +513,11 @@ class Kernel:
         room = self.emitter.module.groups[self.memory].count or 1
         out = [f"typedef struct {self.given_struct()} {self.name}given_;"]
         if self.is_apart:
-            out.append(f"static struct {{ _Alignas(GPU_PAGE_) struct {{ {' '.join(f'{t} {f};' for f, t in self.fields)} }} rows[{room}]; }} {self.name}new_;")
+            inside = f"_Alignas(GPU_PAGE_) struct {{ {' '.join(f'{t} {f};' for f, t in self.fields)} }} rows[{room}];"
+            if self.emitter.is_big(self.memory):
+                out += [self.emitter.ask(f"{self.name}new_big_", inside, self.emitter.module.shown[self.memory]), f"#define {self.name}new_ (*{self.name}new_big_)"]
+            else:
+                out.append(f"static struct {{ {inside} }} {self.name}new_;")
         return out
 
     def setup(self, writer, along=False):

@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from compiler import CompileError
 from play import build, frames_on, with_tape
 
 DICE = """#include <stdlib.h>
@@ -105,6 +106,20 @@ class Tape(unittest.TestCase):
         self.record()
         self.write(more, body.replace("by item", "by field") + MAIN)
         self.assertEqual(self.replay(), "tape: 401 frames, all the same")
+
+    def test_a_big_memory(self):
+        """Of a room of 6 GB the tape only looks at what is in it. A big memory that is always full it would read in every frame, so that it refuses"""
+        body = "layout spot { int a\n float b }\nmemory { spots = room for 800000000 spot }\n"
+        main = body + MAIN.replace('save everything to "saved/quick"', 'save spots to "saved/quick"').replace('load everything from "saved/quick"', 'load spots from "saved/quick"')
+        more = "add spot(dice.roll(9), dt) to spots"
+        self.write(more, main)
+        self.record()
+        self.assertEqual(self.replay(), "tape: 401 frames, all the same")
+        self.write(more.replace("roll(9)", "roll(9) + turn / 300"), main)
+        self.assertIn("different", self.replay())
+        self.write("spots.7.a = turn", main.replace("room for 800000000", "800000000"))
+        with self.assertRaisesRegex(CompileError, "a tape looks at all memory in every frame, and 'spots' is 6.0 GB"):
+            self.record()
 
     def test_a_game_that_stops(self):
         """The tape of a game that fell over makes it fall over again, at the same place."""

@@ -237,8 +237,8 @@ def check_known_row(int g, int start, int length, bool is_minus) {
     many = groups.g.rows
     when groups.g.many_length > 0 and not groups.g.is_room and not groups.g.is_single { many = digits_from(groups.g.many_start, groups.g.many_length) }
     when many > 0 {
-        when is_minus or length > 9 { wrong("there is no such row") }
-        when count(complaint) == 0 { when digits_from(start, length) >= many { wrong("there are not so many of these. The first one is 0") } }
+        when is_minus or length > 18 { wrong("there is no such row") }
+        when count(complaint) == 0 { when as_int(int64_written(start, length)) >= many { wrong("there are not so many of these. The first one is 0") } }
     }
 }
 

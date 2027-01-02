@@ -11,7 +11,7 @@ typedef struct {
     size_t offset, width;       /* where the field is in an item */
 } memory_field;
 
-extern const memory_field memory_map[];
+extern memory_field memory_map[];      /* a big memory gets its start when the program starts */
 extern const int memory_map_count;
 void memory_watch(bool on);
 void memory_report(void);

@@ -11,7 +11,7 @@ def goes_outside(module):
 def size_of(kind, layouts):
     if kind in layouts:
         return sum(size_of(f.type, layouts) for f in layouts[kind])
-    return {"int": 4, "float": 4, "bool": 4, "byte": 1}[kind]
+    return {"int": 4, "float": 4, "bool": 4, "byte": 1, "double": 8, "int64": 8}[kind]
 
 
 # To find things quickly there are notes next to a group. How big those are is known before the program runs, so they are

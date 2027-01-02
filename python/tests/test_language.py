@@ -5,12 +5,14 @@ import random
 import re
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+import play
 import vm
-from compiler import CompileError, compile_text, middle, understand
+from compiler import CompileError, compile_text, emit, middle, understand
 
 BASE = """
 layout inner { float x
@@ -5693,6 +5695,236 @@ class OtherLanguages(unittest.TestCase):
         source = (HABITS_BEFORE + "    range = 3\n    append = range + 1\n    while = append\n    if = while\n    len = if\n    x = len + sqrt(2)\n"
                   "    add as_byte(x) to out\n}\ndef sqrt(int n) -> int { return n * 2 }\n")
         understand(source)
+
+# Big memories, see compiler/big.c: more than 16 MB, and the system gives it when the program starts. test_selfhost.py builds the same programs with our own compiler
+BIG_ROWS = """layout thing {
+    int a
+    float b
+}
+memory {
+    far = 1600000000 int
+    rows = room for 100000000 thing, packed by field
+    items = room for 100000000 thing
+    words = room for 1000000000 byte
+    more = room for 30000000 byte
+    small = room for 1000 byte
+    out = room for 100000 byte
+    sevens = 5000000 int(7)
+    wide = 4000000 double
+}
+def digit(int n) { add as_byte(48 + rest(n, 10)) to out }
+def start() {
+    far.1599999999 = 3
+    far.0 = 4
+    far.800000000 = far.0 + far.1599999999
+    digit(far.800000000)
+    digit(far.5)
+    count k below 1000 {
+        add thing(k, 0.5) to rows
+        add thing(k, 1.5) to items
+    }
+    each rows as r { a = r.a + 1 }
+    each items as r { b = r.b + 1 }
+    total = 0
+    in order rows as r { total = total + r.a }
+    digit(total / 100000)
+    digit(total / 100)
+    add "hello" to words
+    add "hello" to more
+    add "hello" to small
+    when part(words, 0, 5) == part(more, 0, 5) and part(small, 1, 4) == part(more, 1, 4) { add "same" to out }
+    when part(words, 1, 4) == "ello" { add "ok" to out }
+    add part(more, 2, 2) to out
+    wide.3999999 = 5.0
+    digit(as_int(wide.3999999))
+    digit(sevens.4999999)
+    digit(as_int(items.999.b * 2))
+    save out to "answer" otherwise { stop "no" }
+}
+"""
+BIG_EVERYTHING = """layout thing {
+    int a
+    float b
+}
+memory {
+    rows = room for 10000000 thing, packed by field
+    items = room for 10000000 thing
+    flags = 5000000 int(7)
+    words = room for 30000000 byte
+    out = room for 1000 byte
+}
+def digit(int n) { add as_byte(48 + rest(n, 10)) to out }
+def start() {
+    count k below 1000 {
+        add thing(k, 0.5) to rows
+        add thing(k, 1.5) to items
+    }
+    add "hello" to words
+    flags.9 = 4
+    save everything to "all" otherwise { stop "no" }
+    clear rows
+    clear words
+    flags.9 = 5
+    items.7.a = 0
+    load everything from "all" otherwise { stop "not back" }
+    digit(items.7.a)
+    digit(rows.8.a)
+    digit(count(rows) / 1000)
+    digit(flags.9)
+    digit(flags.4999999)
+    when part(words, 0, 5) == "hello" { add "same" to out }
+    save rows to "rows" otherwise { stop "no" }
+    clear rows
+    load rows from "rows" otherwise { stop "rows not back" }
+    digit(rows.9.a)
+    save out to "answer" otherwise { stop "no" }
+}
+"""
+BIG_FINDS = """layout thing {
+    vec3 place
+    vec3 size
+    int kind
+    int id
+    int hits
+}
+memory {
+    crates = room for 3000000 thing, touching by place and size, named by id, near by place and kind, packed by field
+    out = room for 1000 byte
+}
+def digit(int n) { add as_byte(48 + rest(n, 10)) to out }
+def start() {
+    count k below 300 { add thing(vec3(as_float(k) * 1.5, 0, 0), vec3(1, 1, 1), rest(k, 3), k + 7, 0) to crates }
+    hits = 0
+    in order touching crates as a at i and b at j { hits = hits + 1 }
+    digit(hits)
+    digit(hits / 100)
+    find crates as it named 207 { digit(it.kind) } otherwise { stop "none" }
+    find crates as it where kind == 1 nearest to vec3(30.2, 0, 0) within 20 { digit(it.id) } otherwise { stop "none near" }
+    save out to "answer" otherwise { stop "no" }
+}
+"""
+BIG_ON_CARD = """layout thing {
+    int a
+    float b
+}
+memory {
+    rows = room for 800000000 thing, packed by field, on gpu
+    mid = room for 30000000 thing, on gpu
+    part = room for 5000000 int, on gpu
+    small = room for 1000 int, on gpu
+    sums = 1 int
+    out = room for 1000 byte
+}
+def digit(int n) { add as_byte(48 + rest(n, 10)) to out }
+def start() {
+    count k below 1000 {
+        add thing(k, 0.5) to rows
+        add thing(k, 1.5) to mid
+        add k to small
+        add k to part
+    }
+    save part to "numbers" otherwise { stop "no" }
+    count turn below 20 {
+        each rows as r at i { a = r.a + small.i }
+        each mid as r at i { b = r.b + as_float(rows.i.a) * 0.5 }
+        each rows as r at i { b = rows.(rest(i + 1, 1000)).b + 1 }
+        load part from "numbers" after turn * 4 meanwhile { each small as s at i { s = s + part.(i / 2) - part.(i / 2) } } otherwise { stop "no file" }
+        sums.0 = sums.0 + part.0 + count(part)
+    }
+    total = 0.0
+    in order mid as r { total = total + r.b }
+    in order rows as r { total = total + r.b }
+    sums.0 = sums.0 + as_int(total)
+    left = sums.0
+    count k below 10 {
+        digit(left)
+        left = left / 10
+    }
+    save out to "answer" otherwise { stop "no" }
+}
+"""
+BIG_ANSWERS = {BIG_ROWS: b"7055sameokll575", BIG_EVERYTHING: b"78147same9", BIG_FINDS: b"9226", BIG_ON_CARD: b"6330313591"}
+# 6.4 GB in which 1,000 things are: too big to save everything, but one memory can be saved, because only what is in it goes in the file
+TOO_BIG = BIG_EVERYTHING.replace("room for 10000000 thing\n", "room for 800000000 thing\n")
+TOO_BIG_SAID = "line 1: everything together is more than 2 GB, and that is too big to save at once"
+BIG_SAVE = TOO_BIG.replace('    save everything to "all" otherwise { stop "no" }\n', "").replace('    load everything from "all" otherwise { stop "not back" }\n', "").replace(
+    "    clear rows\n    clear words\n    flags.9 = 5\n    items.7.a = 0\n", "").replace("save rows", "save items").replace("clear rows", "clear items").replace(
+    "load rows", "load items").replace("rows.9.a", "items.9.a")
+BIG_ANSWERS[BIG_SAVE] = b"78147same9"
+NO_MMAP = """#include <errno.h>
+#include <stddef.h>
+#include <sys/types.h>
+void *no_mmap(void *at, size_t size, int may, int how, int file, off_t from) { errno = ENOMEM; return (void *)-1; }
+"""
+
+
+def ran(program, folder):
+    """(the file answer, what it said, how many MB it really used at most)"""
+    with open(folder / "said", "w") as said:
+        running = subprocess.Popen([program], cwd=folder, stderr=said)
+        _, status, used = os.wait4(running.pid, 0)
+        running.returncode = os.waitstatus_to_exitcode(status)
+    answer = folder / "answer"
+    return answer.read_bytes() if answer.exists() else None, (folder / "said").read_text(), used.ru_maxrss / (1e6 if sys.platform == "darwin" else 1e3)
+
+
+class Big(unittest.TestCase):
+    """A memory of 6 GB costs what is touched of it, and everything works with it as with a small one"""
+    def built(self, source, folder, *flags):
+        (folder / "answer").unlink(missing_ok=True)
+        return ran(play.build_plain(source, "t", folder, extra=["-Werror", *flags]), folder)
+
+    def test_answers(self):
+        for number, (source, wanted) in enumerate(BIG_ANSWERS.items()):
+            with self.subTest(number=number), tempfile.TemporaryDirectory() as folder:
+                answer, said, used = self.built(source, Path(folder))
+                self.assertEqual((answer, said), (wanted, ""))
+                self.assertLess(used, 100)
+                self.assertEqual(self.built(source, Path(folder), "-fsanitize=address,undefined", "-DPLEXI_GPU=0")[:2], (wanted, ""))
+
+    def test_small_stays(self):
+        """16 MB is small: its place is a plain number in the C, and nothing is asked. A byte more is big"""
+        source = "memory { all = room for %d byte }\ndef go() { add 1 to all }\n"
+        self.assertNotIn("BIG_(", compile_text(source % 16777216, "t")[1])
+        self.assertIn('BIG_(all_big_, "all"', compile_text(source % 16777217, "t")[1])
+
+    def test_no_room(self):
+        """The system says no: the program stops when it starts, and says which memory it was"""
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "no.c").write_text(NO_MMAP)
+            answer, said, _ = self.built(BIG_ROWS, Path(folder), "-Dmmap=no_mmap", str(Path(folder) / "no.c"))
+        self.assertEqual((answer, said), (None, "there is no room for far: it wants 5.96 GB, and the system does not give that\n"))
+
+    def test_too_big_to_save(self):
+        with self.assertRaises(CompileError) as caught:
+            emit(understand(TOO_BIG), "t")
+        self.assertEqual(str(caught.exception), TOO_BIG_SAID)
+
+    def test_live_and_watched(self):
+        """A live program gives its big memories back when a new version takes over, and host/memory.c knows where they are"""
+        source = BIG_EVERYTHING[:BIG_EVERYTHING.index("def digit")] + "def go(int n) { add thing(n, 0.5) to rows\n flags.3 = n }\n"
+        header, code = emit(understand(source), "t", is_live=True, knows_lines=True)
+        main = """#include "t.h"
+            #include "memory.h"
+            #include <stdio.h>
+            int main(void) {
+                t_go(5);
+                if (!t_live_keep_("kept")) return 1;
+                t_go(6);
+                if (!t_live_back_("kept")) return 2;
+                for (int i = 0; i < memory_map_count; i++) if (!memory_map[i].start) return 3;
+                printf("%d %d %d %d ", t_rows_count(), t_flags_get(3), t_flags_get(4), *(const int *)memory_map[0].start);
+                t_live_stop_();
+                return 0; }"""
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            for file, text in (("t.h", header), ("t.c", code), ("main.c", main)):
+                (folder / file).write_text(text)
+            subprocess.run(["cc", *play.FLAGS, "-O2", "-fsanitize=address,undefined", "-DGAME_WATCHES_MEMORY", f"-I{folder}", f"-I{play.HERE / 'host'}", str(folder / "t.c"), str(folder / "main.c"),
+                            "-o", str(folder / "t")], check=True)
+            done = subprocess.run([folder / "t"], cwd=folder, capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "1 5 7 5 ", ""))
+
 
 if __name__ == "__main__":
     unittest.main()

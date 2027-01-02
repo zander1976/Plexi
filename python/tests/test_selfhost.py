@@ -25,6 +25,7 @@ from compiler import CompileError, compile_text, middle, understand
 from contestants import PROBLEMS
 from test_language import CARTS, CONV, FIELDS_RIGHT, FIELDS_WRONG, FILLED, FILLED_LAB, FILLED_SAY, FILLED_WRONG, GIVEN_TABLES, PUSH, GIVEN_TABLES_LAB, GIVEN_TABLES_SAY, GIVEN_TABLES_WRONG, MATRICES, MATRICES_MOON, MATRICES_SAY, MATRICES_WRONG
 from test_language import CONV, habit_sources
+from test_language import BIG_ANSWERS, BIG_ON_CARD, BIG_ROWS, NO_MMAP, TOO_BIG, TOO_BIG_SAID, ran
 
 KNOWS_VULKAN = selfhost.vulkan()
 # Linked into a program that goes to the card: at the end it writes in the file trips how often the card did something, so a test knows it was not all on the cores
@@ -3589,6 +3590,72 @@ def start() {
         self.assertEqual(self.everywhere(source, arguments=("one", "two words", "3")), b"3 words, 16 bytes: one\ntwo words\n3\n")
         self.assertEqual(self.everywhere(source), b"0 words, 0 bytes: ")
         self.assertIn("the arguments can only be read", self.made(source.replace('save out to "out"', "save out to arguments")))
+
+    def big(self, source, folder, *flags):
+        text = self.made(source)
+        self.assertTrue(text.startswith("middle"), text)
+        (folder / "p.c").write_text(selfhost.as_c(selfhost.c_writer(self.b), text))
+        (folder / "answer").unlink(missing_ok=True)
+        subprocess.run(["cc", "-std=gnu11", "-O2", "-ffp-contract=off", "-pthread", "-w", f"-I{selfhost.HERE / 'selfhost'}", *flags, str(folder / "p.c"), "-lm", "-o", str(folder / "p")], check=True)
+        return ran(folder / "p", folder)
+
+    def test_big_memories(self):
+        """More than 16 MB: the system gives it when the program starts, see python/compiler/big.c. 6 GB costs what is touched, and the answers are those of Python's compiler"""
+        for number, (source, wanted) in enumerate(BIG_ANSWERS.items()):
+            with self.subTest(number=number), tempfile.TemporaryDirectory() as folder:
+                answer, said, used = self.big(source, Path(folder))
+                self.assertEqual((answer, said), (wanted, ""))
+                self.assertLess(used, 100)
+                self.assertEqual(self.big(source, Path(folder), "-fsanitize=address,undefined")[:2], (wanted, ""))
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "no.c").write_text(NO_MMAP)
+            answer, said, _ = self.big(BIG_ROWS, Path(folder), "-Dmmap=no_mmap", str(Path(folder) / "no.c"))
+        self.assertEqual((answer, said), (None, "there is no room for far: it wants 5.96 GB, and the system does not give that\n"))
+        self.assertEqual(self.made(TOO_BIG).strip(), TOO_BIG_SAID)
+
+    def test_big_stays_small(self):
+        """16 MB is still small, a byte more is big. Texts know where they begin in 32 bits, so the big memories they are in can be 2 GB together"""
+        source = "memory { all = room for %d byte }\ndef start() { add 1 to all }\n"
+        for many, is_big in ((16777216, False), (16777217, True)):
+            self.assertEqual("BIG_(" in selfhost.as_c(selfhost.c_writer(self.b), self.made(source % many)), is_big)
+        source = """memory { one = room for 1500000000 byte
+            two = room for 1500000000 byte }
+            def start() { add "a" to one
+                add "a" to two
+                when part(one, 0, 1) == part(two, 0, 1) { stop "the same" } }"""
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(self.big(source, Path(folder))[1], "there is no room for two: all big memories that this program takes texts from can be 2 GB together\n")
+            self.assertEqual(self.big(source.replace("1500000000", "1000000000"), Path(folder))[1], "line 5: the same\n")
+            said = []                                       # the slow machines keep what they have, and say no
+            for writer in (selfhost.wasm_writer, lambda b: selfhost.compiled(b, selfhost.part("run"))[0]):
+                with self.assertRaises(vm.Wrong) as wrong:
+                    selfhost.written(writer(self.b), self.made(BIG_ROWS), "program.wasm")
+                said.append(str(wrong.exception))
+        self.assertIn("all memory together is more than 2 GB, and that is too big for WebAssembly", said[0])
+
+    def test_big_on_card(self):
+        """What a card gets to see of a big memory: where it begins, at a page. Here the card is a few lines of C that do nothing, so the cores do all of it.
+        What is more than 2 GB does not go to a card at all"""
+        card = """#include "gpu.h"
+            #include <stdio.h>
+            #include <stdlib.h>
+            atomic_int gpu_trips_, gpu_journeys_;
+            bool gpu_ready_(const char *code, bool waits) { return true; }
+            void gpu_begin_(void) { }
+            void gpu_add_(const char *code, const gpu_work_ *work) {
+                gpu_trips_++;
+                for (int i = 0; i < work->count; i++) if (!work->memories[i].start || (uintptr_t)work->memories[i].start % 16384 || work->memories[i].size >> 31) exit(3);
+            }
+            int32_t gpu_end_(void) { return 0; }
+            void gpu_stop_(void) { }
+            """ + TRIPS
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "card.c").write_text(card)
+            (folder / "program_spirv.h").write_text("")
+            answer, said, _ = self.big(BIG_ON_CARD, folder, "-DPLEXI_GPU_HERE", "-DPLEXI_GPU=1", f"-I{folder}", f"-I{selfhost.HERE / 'host'}", str(folder / "card.c"))
+            self.assertEqual((answer, said), (BIG_ANSWERS[BIG_ON_CARD], ""))
+            self.assertGreater(int((folder / "trips").read_text()), 0)
 
     def test_stop_with(self):
         """stop why: it says what is in a memory of bytes, the same words in every way"""

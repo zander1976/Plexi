@@ -218,6 +218,11 @@ EACH = (Path(__file__).parent / "each.c").read_text()
 FIND_TOUCHING = (Path(__file__).parent / "touching.c").read_text()
 TAPE = (Path(__file__).parent / "tape.c").read_text()
 GPU = (Path(__file__).parent / "gpu.c").read_text()
+BIG = (Path(__file__).parent / "big.c").read_text()
+# More bytes than this, and a memory comes from the system when the program starts, see big.c. selfhost/to_c.plexi has the same number.
+# Why this one: all small ones together have to fit in the 2 GB of a program, and now 128 always do. And what is bigger does not fit in the cache near a core,
+# so looking up once where it begins is nothing next to reading it. What is small stays at a place that the C compiler knows.
+BIG_FROM = 16 * 1024 * 1024
 SMALL_IS_ZERO = """
 #define SMALL_IS_ZERO_
 enum { GPU_PAGE_ = 16384 };                 /* a GPU shares whole pages of memory with the processor */
@@ -260,6 +265,7 @@ class Emitter:
         self.knows_lines = knows_lines      # every line of C says which line of plexi it is for
         self.module = module
         self.name = name
+        self.has_big = False
         self.joined = []            # (file, [(line, way) of each]): eaches that the cores do together, see FunctionEmitter.in_runs
         self.named = {n.memory for n in find_all(module.functions, meaning.Find) if n.names}
         self.named |= {n.target.memory for n in find_all(module.functions, meaning.SetPlace) if n.names}
@@ -328,6 +334,7 @@ class Emitter:
     def source(self):
         out = [NOT_FUSED, f'#include "{self.name}.h"', "#include <stdio.h>", "#include <stdlib.h>",
                "#include <string.h>", SUPPORT]
+        after_support = len(out)
         # The code of the functions comes first, to know what it needs.
         functions = [line for function in self.module.functions for line in FunctionEmitter(self, function).lines()]
         files = list(find_all(self.module.functions, (meaning.Load, meaning.Save, meaning.Ahead)))
@@ -379,6 +386,8 @@ class Emitter:
             out += self.telling()
         out += [self.signature(f) + ";" for f in self.module.functions if f.name in self.module.hidden]
         out += [self.signature(f, "asked_") + ";" for f in self.module.functions if f.promises]
+        if self.has_big:
+            out.insert(after_support, self.from_file(BIG, "big.c"))
         return "\n".join(out + functions + (self.live_doors() if self.is_live else [])
                          + (self.memory_map() if self.knows_lines else []))
 
@@ -446,6 +455,47 @@ class Emitter:
     def page(self, name):
         return f"{name}_page_"
 
+    def ask(self, name, inside, shown, begins="0"):
+        """The line of C that asks the system for a struct with this inside, when the program starts. (*name) is that struct"""
+        self.has_big = True
+        return f'BIG_({name}, "{shown}", struct {{ {inside} }}, {begins})'
+
+    def is_big(self, name):
+        group = self.module.groups[name]
+        return not group.rows and (group.count or 1) * size_of(group.type, self.module.layouts) * (1 + (name in self.ahead)) > BIG_FROM
+
+    def big_group(self, name, kind, count, start):
+        """The same names as for a small one, but what is behind them begins at a pointer"""
+        group, big, shown = self.module.groups[name], f"{name}_big_", self.module.shown[name]
+        on_page = self.gpu and name in self.gpu.memories
+        align = "_Alignas(GPU_PAGE_)" if on_page else "_Alignas(64)"
+        each = f"{{ .items = {{ [0 ... {count - 1}] = {self.constant(start)} }} }}" if start else "0"
+        if name in self.ahead:
+            begins = f"{{ .halves = {{ [0 ... 1] = {each} }} }}" if start else "0"
+            out = [self.ask(big, f"struct {name}_half_ {{ {align} {kind} items[{count}]; }} halves[2];", shown, begins),
+                   f"#define {name}_halves_ (*{big}).halves", f"BIG_BEGINS_(struct {name}_half_, {name}_now_, &{name}_halves_[0], {big})",
+                   f"#define {self.page(name)} (*{name}_now_)", f"#define {name}_items_ {self.page(name)}.items", *self.other_half(name)]
+            places = [f"{name}_halves_[{half}].items" for half in (0, 1)]
+        else:
+            columns = " ".join(f"{kept_type(f.type)} {f.name}[{count}];" for f in self.module.layouts[group.type]) if self.by_field(name) else \
+                f"{kind} items[{count}];"
+            out = [self.ask(big, f"{align} {columns}", shown, each), f"#define {self.page(name)} (*{big})",
+                   f"#define {name}_items_ (*{big}){'' if self.by_field(name) else '.items'}"]
+            places = [f"{name}_items_"]
+        if start:
+            out += ["#ifndef __wasm__", f"static __attribute__((constructor)) void {name}_fill_(void)", "{", f"    {big}ask_();", f"    for (int32_t row_ = 0; row_ < {count}; row_++) {{",
+                    *[f"        {place}[row_] = {self.constant(start)};" for place in places], "    }", "}", "#endif"]
+        return out
+
+    def other_half(self, name):
+        return [f"#define {name}_other_ ({name}_now_ == &{name}_halves_[0] ? &{name}_halves_[1] : &{name}_halves_[0])", f"static ahead_ {name}_ahead_;"]
+
+    def notes(self, name, size, shown):
+        """Bytes that help to find things. They are as many as the memory has room for, so they can be big too"""
+        if size <= BIG_FROM:
+            return [f"static _Alignas(64) uint8_t {name}[{size}];"]
+        return [self.ask(f"{name}big_", f"_Alignas(64) uint8_t bytes[{size}];", shown), f"#define {name} (*{name}big_).bytes"]
+
     def halves(self, name, kind, count, start):
         """load ... after ... meanwhile: the file comes into one half while the program looks at the other. Then they swap, and nothing is copied.
         Only who reads and changes it is written here: name_items_ is the half that the program sees, and name_other_ the one that is read into."""
@@ -459,27 +509,34 @@ class Emitter:
             begins = f" = {{ [0 ... 1] = {items} }}" if start else ""
             out = [f"static _Alignas(64) {kind} {name}_halves_[2][{count}]{begins};",
                    f"static {kind} (*{name}_now_)[{count}] = &{name}_halves_[0];", f"#define {name}_items_ (*{name}_now_)"]
-        return out + [f"#define {name}_other_ ({name}_now_ == &{name}_halves_[0] ? &{name}_halves_[1] : &{name}_halves_[0])", f"static ahead_ {name}_ahead_;"]
+        return out + self.other_half(name)
 
     def memory_map(self):
         """Tells host/memory.c which field is where. Only used if that is built too."""
-        rows = []
+        rows, later = [], []                    # where a big one begins is only known when the program runs
         for name, group in self.module.groups.items():
             shown = self.module.shown[name].replace(" ", "_") + ("_as_it_was" if name.endswith("_past_") else "")
             kind = kept_type(group.type)
             if name in self.ahead:              # the half that was there first
-                rows.append(f'{{"{shown}", &{name}_halves_[0], sizeof {name}_items_, sizeof({kind}), 0, sizeof({kind})}}')
+                start = "NULL" if self.is_big(name) else f"&{name}_halves_[0]"
+                later += [f"    {name}_big_ask_(); memory_map[{len(rows)}].start = &{name}_halves_[0];"] * self.is_big(name)
+                rows.append(f'{{"{shown}", {start}, sizeof {name}_items_, sizeof({kind}), 0, sizeof({kind})}}')
                 continue
             if group.type not in self.module.layouts or group.type == "vec3":
-                rows.append(f'{{"{shown}", {name}_items_, sizeof {name}_items_, sizeof({kind}), 0, sizeof({kind})}}')
+                start = "NULL" if self.is_big(name) else f"{name}_items_"
+                later += [f"    {name}_big_ask_(); memory_map[{len(rows)}].start = {name}_items_;"] * self.is_big(name)
+                rows.append(f'{{"{shown}", {start}, sizeof {name}_items_, sizeof({kind}), 0, sizeof({kind})}}')
                 continue
             for field in self.module.layouts[group.type]:
                 where = f"{name}_items_.{field.name}" if self.by_field(name) else f"{name}_items_"
+                start = "NULL" if self.is_big(name) else where
+                later += [f"    {name}_big_ask_(); memory_map[{len(rows)}].start = {where};"] * self.is_big(name)
                 each = kept_type(field.type) if self.by_field(name) else kind
                 offset = "0" if self.by_field(name) else f"offsetof({kind}, {field.name})"
-                rows.append(f'{{"{shown}.{field.name}", {where}, sizeof {where}, sizeof({each}), {offset}, sizeof({kept_type(field.type)})}}')
-        return ["#ifdef GAME_WATCHES_MEMORY", "#include <stddef.h>", '#include "memory.h"', "const memory_field memory_map[] = {",
-                *[f"    {row}," for row in rows], "};", f"const int memory_map_count = {len(rows)};", "#endif", ""]
+                rows.append(f'{{"{shown}.{field.name}", {start}, sizeof {where}, sizeof({each}), {offset}, sizeof({kept_type(field.type)})}}')
+        return ["#ifdef GAME_WATCHES_MEMORY", "#include <stddef.h>", '#include "memory.h"', "memory_field memory_map[] = {",
+                *[f"    {row}," for row in rows], "};", f"const int memory_map_count = {len(rows)};",
+                *(["static __attribute__((constructor)) void memory_map_begins_(void)", "{", *later, "}"] if later else []), "#endif", ""]
 
     def everything(self):
         """Functions that turn all memory into one row of bytes and back: for each group how many, then the items.
@@ -530,6 +587,10 @@ class Emitter:
         for name, group in self.module.groups.items():
             if name in self.module.hidden or group.rows:
                 continue
+            size = (group.count or 1) * size_of(group.type, self.module.layouts)
+            if size >= 2**31 and not group.is_room:         # of a room only what is in it
+                raise CompileError(group.line, f"a tape looks at all memory in every frame, and '{self.module.shown[name]}' is {size / 2**30:.1f} GB. "
+                                               "As a room it would only look at what is in it")
             kind = kept_type(group.type)
             hash_all = [f"    hash = tape_mix_(hash, {name}_items_, (size_t){name}_filled_ * sizeof({kind}));"] if not self.by_field(name) else [
                 f"    for (int32_t row_ = 0; row_ < {name}_filled_; row_++) {{", f"        {kind} item = {self.whole_item(name, 'row_')};",
@@ -545,6 +606,8 @@ class Emitter:
         stop = "    stop_threads_();" if self.uses_threads else "    /* there are no threads */"
         if self.gpu and self.gpu.kernels:
             stop += "\n#ifdef PLEXI_GPU_HERE\n    gpu_stop_();\n#endif"
+        if self.has_big:
+            stop += "\n    give_back_();"
         return [f"bool {self.name}_live_keep_(const char *path)", "{",
                 "    const piece_ pieces[] = {{.words = {(const uint8_t *)path, (int32_t)strlen(path)}}};",
                 "    char name[LONGEST_NAME_];",
@@ -566,7 +629,9 @@ class Emitter:
         filled = "" if not group.rows else " = {" + ", ".join(
             f".{f.name} = {{{', '.join(self.fixed(row[i]) for row in group.rows)}}}" for i, f in enumerate(self.module.layouts[group.type])) + "}" if self.by_field(name) else \
             " = {" + ", ".join(map(self.fixed, group.rows)) + "}"
-        if name in self.ahead:
+        if self.is_big(name):
+            out = self.big_group(name, kind, count, start)
+        elif name in self.ahead:
             out = self.halves(name, kind, count, start)
         elif self.gpu and name in self.gpu.memories:
             columns = " ".join(f"{kept_type(f.type)} {f.name}[{count}];" for f in self.module.layouts[group.type]) if self.by_field(name) else \
@@ -585,16 +650,16 @@ class Emitter:
         out += [f"static int32_t {name}_filled_ = {0 if group.is_room else count};"]
         if name in self.searched:
             out += [f"static near_ {name}_near_;",
-                    f"static _Alignas(64) uint8_t {name}_near_notes_[{notes_for_touching(count, size_of(group.type, self.module.layouts))}];"]
+                    *self.notes(f"{name}_near_notes_", notes_for_touching(count, size_of(group.type, self.module.layouts)), self.module.shown[name])]
         if name in self.near:
             place, kind_field = (group.near + [None])[:2]
-            out += [f"static near_by_ {name}_by_;", self.near_notes(name, count), f"static vec3 {name}_place_(int32_t row)", "{",
+            out += [f"static near_by_ {name}_by_;", *self.near_notes(name, count), f"static vec3 {name}_place_(int32_t row)", "{",
                     f"    return {self.location(name, 'row', [place])};", "}"]
             if kind_field:
                 out += [f"static int32_t {name}_kind_(int32_t row)", "{", f"    return {self.location(name, 'row', [kind_field])};", "}"]
         if name in self.named:
             parts = [self.location(name, "row", [f]) for f in group.names] + ["0", "0"]
-            out += [f"static names_ {name}_names_;", f"static _Alignas(64) uint8_t {name}_names_notes_[{notes_for_names(count)}];", f"static uint32_t {name}_mixed_(int32_t row)", "{",
+            out += [f"static names_ {name}_names_;", *self.notes(f"{name}_names_notes_", notes_for_names(count), self.module.shown[name]), f"static uint32_t {name}_mixed_(int32_t row)", "{",
                     f"    return mix_name_({', '.join(parts[:3])});", "}"]
         out += [""]
         read, write, size = self.door_signatures(name)
@@ -612,10 +677,13 @@ class Emitter:
         return f"{{{', '.join(map(self.fixed, value))}}}" if isinstance(value, list) else self.constant(value)
 
     def near_notes(self, name, count):
-        if self.gpu and name in self.gpu.near:
-            return f"static struct {{ _Alignas(GPU_PAGE_) uint8_t bytes[{notes_for_near(count)}]; }} {name}_by_notes_page_;\n" \
-                   f"#define {name}_by_notes_ {name}_by_notes_page_.bytes"
-        return f"static _Alignas(64) uint8_t {name}_by_notes_[{notes_for_near(count)}];"
+        size, shown = notes_for_near(count), self.module.shown[name]
+        if not (self.gpu and name in self.gpu.near):
+            return self.notes(f"{name}_by_notes_", size, shown)
+        inside, notes = f"_Alignas(GPU_PAGE_) uint8_t bytes[{size}];", f"#define {name}_by_notes_ {name}_by_notes_page_.bytes"
+        if size <= BIG_FROM:
+            return [f"static struct {{ {inside} }} {name}_by_notes_page_;", notes]
+        return [self.ask(f"{name}_by_notes_big_", inside, shown), f"#define {name}_by_notes_page_ (*{name}_by_notes_big_)", notes]
 
     def door_signatures(self, name):
         """How C code reads and writes items without knowing the packing."""
@@ -1242,7 +1310,11 @@ class FunctionEmitter:
             made.append(f"static int32_t {worker}{box}[MOST_PIECES_][{room}];\nstatic atomic_int {worker}{box}used;")
         if is_apart:
             types = {"": kept_type(node.type)} | {f.name: kept_type(f.type) for f in emitter.module.layouts.get(node.type, [])}
-            made.append(f"static struct {{ {' '.join(f'{types[f]} {f or "all_"};' for f in fields)} }} {worker}new_[{emitter.module.groups[name].count}];")
+            inside, room = " ".join(f'{types[f]} {f or "all_"};' for f in fields), emitter.module.groups[name].count
+            if emitter.is_big(name):
+                made += [emitter.ask(f"{worker}new_big_", f"struct {{ {inside} }} rows[{room}];", emitter.module.shown[name]), f"#define {worker}new_ (*{worker}new_big_).rows"]
+            else:
+                made.append(f"static struct {{ {inside} }} {worker}new_[{room}];")
         if given:
             made.append(f"typedef struct {{ {' '.join(f'{known[v]} {v};' for v in given)} }} {worker}given;")
         taken = [f"    MAYBE const {known[v]} {v} = ((const {worker}given *)given_)->{v};" for v in given]

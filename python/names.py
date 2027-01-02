@@ -236,8 +236,7 @@ def look(path, now=None, leave_out=None):
             if not errors and stage is None:    # with a mistake in it, what comes after can be anything. Without one it is a mistake of ours
                 raise
         if checker:
-            notes += [replace(note, word=again) for again, first in same for note in notes if note.word is first or is_copy_of(note.word, first)]
-            keep(known, checker, notes, mended)
+            keep(known, checker, notes, mended, same)
         if errors and stage in (None, now_at) and (stage is None or stage == "reading"):
             known.mistakes += [mistake(error, places, texts) for error in errors]
         stage = stage or now_at
@@ -353,7 +352,7 @@ def size_notes(checker, sizes):
     return notes
 
 
-def keep(known, checker, notes, texts):
+def keep(known, checker, notes, texts, same=()):
     known.checker = checker
     known.names, known.made, known.used = {}, {}, {}
     for name, program in checker.programs.items():
@@ -362,6 +361,7 @@ def keep(known, checker, notes, texts):
         for function in program.functions:
             if isinstance(function.name, Word) and any(p.is_many for p in function.params):
                 notes = notes + whole_groups(function, texts[function.name.file])
+    notes = notes + [replace(note, word=again) for again, first in same for note in notes if note.word is first or is_copy_of(note.word, first)]
     for note in notes:
         if note.what in LOCAL and not isinstance(note.of, Word):
             continue

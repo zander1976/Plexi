@@ -11,6 +11,8 @@
   ./plexi watch GAME my.tape          the same again
   ./plexi replay GAME my.tape         the same without a window: is everything still the same?
 
+  An example may be written by its name, wherever it is: ./plexi run survey, or examples/survey
+
   ./plexi add GAME PACKAGE [VERSION]  use a package, from this folder, another one, or git
   ./plexi get GAME                    bring back exactly the packages in packages/lock.toml
   ./plexi update GAME                 take the newest of what came from git
@@ -37,12 +39,18 @@ import sys
 import unittest
 from pathlib import Path
 
+import where
+
 HERE = Path(__file__).resolve().parent.parent
 PYTHON = HERE / "python"
 TESTS = PYTHON / "tests"
 QUICK = ["cli", "stats", "package", "tape", "physics"]            # a few seconds each
 TIMING = ["report", "machine", "evolve", "contest", "gpu", "live", "net", "game"]       # they need the computer for themselves, or look at the clock
 AS_IT_IS = {"fuzz", "tidy", "server", "editor", "layout", "contest", "evolve", "improve", "lessons", "machine", "measure", "prove", "read", "report", "see", "selfhost", "vm", "web", "contract", "package"}
+
+# What has a program behind it. That may be the name of an example, wherever that is (where.py)
+PROGRAMS = {"play", "run", "release", "web", "record", "watch", "replay", "add", "get", "update", "check", "layout", "contract", "prove", "report", "vm", "see", "evolve", "machine", "read"}
+PROGRAMS_BEHIND = {("selfhost", "play"), ("package", "add"), ("package", "check"), ("package", "get"), ("package", "update"), ("tidy", "slopes")}        # two words first, and then the program
 
 START = """// Move with the arrows. Change something in here while you play, and save it.
 
@@ -84,7 +92,7 @@ def onnx_converter():
     """examples/from_onnx, built: the program that makes a Plexi program of a model"""
     from compiler import read_files
     from play import build_plain
-    source = HERE / "examples" / "from_onnx"
+    source = where.example("from_onnx")
     return build_plain(read_files(source), "from_onnx", HERE / "build" / "programs", source)
 
 
@@ -230,6 +238,14 @@ def test(names):
 def main():
     sys.path.insert(0, str(PYTHON))
     what, args = sys.argv[1] if len(sys.argv) > 1 else "", sys.argv[2:]
+    first = 0 if what in PROGRAMS else 1 if (what, *args[:1]) in PROGRAMS_BEHIND else len(args)
+    at = next((i for i in range(first, len(args)) if args[i] and not args[i].startswith("-") and not args[i].isdigit()), None)       # see --cores 6 PROGRAM
+    if at is not None:
+        try:
+            args[at] = where.program(args[at])
+        except where.NotFound as error:
+            print(error)
+            return 1
     if what == "play" and args:
         return run("play", *args)
     if what == "run" and args:

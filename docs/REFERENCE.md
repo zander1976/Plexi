@@ -1604,14 +1604,14 @@ Up to 300 equations at once (`A \ b`) go in with `matrix.put` and `matrix.wants`
 `packages/waves` says which waves a sound is made of: the Fourier transform, `fft` of MATLAB and numpy. `waves.take(sound)`, maybe `waves.hann()`, then `waves.split()`, and `waves.out.k` is the wave that goes round k times in the
 row, `waves.power.k` how loud it is. `waves.loudest(44100)` is the main frequency, also between two k, `waves.loudest_ones(44100, 3)` the three loudest, and `waves.back()` makes the sound again. A row is 2 to 65,536 long,
 a power of 2, and `waves.slow()` does any length, one question for each frequency. Every round of the trick is an `each` (Stockham's way: each number of the next round looks at two of the one before), so it is
-ordinary Plexi on all cores. A row without a side is done as one half as long, with a side. 65,536 numbers take 0.9 ms on one core, numpy takes 0.26. See `examples/tones`: three notes in noise, found to 0.04 times a second.
+ordinary Plexi on all cores. A row without a side is done as one half as long, with a side. 65,536 numbers take 0.9 ms on one core, numpy takes 0.26. See `examples/filters`: three notes in noise, found to 0.04 times a second.
 Filters, for sound that comes in pieces: `waves.low_pass(44100, 1000, 0.7071)`, `waves.high_pass(...)` or `waves.band_pass(44100, 659, 8)` (the rate, where, and how sharp: 0.7071 is as flat as it goes,
 more rings at the edge), then `waves.filter(piece)`, and `waves.filtered` has it. The next piece goes on where this one stopped, so pieces of 1024 give exactly what all at once gives; `waves.quiet()` begins again.
 `waves.gain(440, 44100)` says how much of a wave of 440 comes through. They are the biquads of the Audio EQ Cookbook, one number after the other, and compared with it in doubles: with a bend
 far below the rate, like 60 of 44100, a float has too few digits and it is 1 in 1000 off. See `examples/filters`: a low, a high and a band pass each keep one of the three notes.
 
 **Hamilton's way** needs nothing new: write how much energy something has, and the slopes say how it moves. `d q / dt = d energy(it.q, it.p) / d p` and `d p / dt = -d energy(it.q, it.p) / d q` in an `each ... for dt`, or a step by leaps
-(half a push, a whole move, half a push), which keeps the energy over a long time. `examples/motion` has a spring, a pendulum and a planet, three lines each. After 1,000 rounds of the planet, steps of 0.1 by tries
+(half a push, a whole move, half a push), which keeps the energy over a long time. `examples/orbits` has a spring, a pendulum and a planet, three lines each. After 1,000 rounds of the planet, steps of 0.1 by tries
 have lost 74 percent of its energy, and by leaps 0.04.
 
 `packages/chart` makes a picture of numbers, as an SVG file. A browser shows it, and it has a set of colors for a dark screen:
@@ -1985,7 +1985,7 @@ Most programs that learn can give a model away as ONNX: PyTorch, TensorFlow, Rob
 - With `--as`, the file has `begin()`, `take_input(picture)` (one for each input, by its name) and `think()`, and the memories of what comes out have their names: `model.labels.7`.
 - `--time` runs it 5 times and says how long, `--gpu` puts all memory on the GPU, and `--dump` saves every step, to compare with somebody else.
 - The sizes have to be known in the model. Most steps of ONNX are there, not all of them: it says which one is missing.
-- `packages/onnx` reads the same file in Plexi: `onnx.open("model.onnx")`, then `onnx.nodes`, `onnx.weights`, and `onnx.float_of(t, i)`. `examples/steps` says what is in one.
+- `packages/onnx` reads the same file in Plexi: `onnx.open("model.onnx")`, then `onnx.nodes`, `onnx.weights`, and `onnx.float_of(t, i)`. `./plexi from onnx model.onnx --steps` says what is in one.
 - `./plexi from onnx` is itself a program in Plexi, `examples/from_onnx`: it is built, and runs in a folder of its own where `model.onnx` is the model and `wishes.txt`
   says the rest. It writes the same program as `python/from_onnx.py`, to the letter, and that one stays to compare with: `./plexi from onnx ... --python`.
   `examples/from_onnx/shortest.plexi` writes a float as Python's `repr` does, with the fewest digits, exactly, with whole numbers of 300 digits.

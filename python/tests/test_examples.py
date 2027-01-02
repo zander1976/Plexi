@@ -1,5 +1,7 @@
 """./plexi test examples     an example is found by its name, wherever it is, and under its old name too (python/where.py)"""
 import os
+import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -95,13 +97,30 @@ class Ours(unittest.TestCase):
     def test_no_two_have_one_name(self):
         names = [path.name for path in where.every()]
         self.assertEqual(sorted(names), sorted(set(names)))
-        self.assertGreaterEqual(len(names), 80)
+        self.assertGreaterEqual(len(names), 78)
 
     def test_new_names(self):
         """Every old name leads to one that is there"""
         for old in where.NEW_NAMES:
             self.assertTrue(where.is_program(where.example(old)), old)
             self.assertNotIn(old, [path.name for path in where.every()])
+
+
+class Filters(unittest.TestCase):
+    def test_the_notes(self):
+        """examples/filters: the three notes in the noise (tones.plexi), and each filter keeps its own"""
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder) / "filters"
+            shutil.copytree(where.example("filters"), home)
+            done = subprocess.run([HERE / "plexi", "run", home], capture_output=True, text=True)
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            self.assertTrue((home / "tones.svg").exists() and (home / "filters.svg").exists())
+        notes = [float(line) for line in done.stdout.splitlines() if re.fullmatch(r" +[\d.]+", line)]
+        kept = [float(x) for x in re.findall(r"^(?:low|high|band) pass.* ([\d.]+) +0\.0000000$", done.stdout, re.M)]
+        for found, right in ((notes, (440, 659.26, 1046.5)), (kept, (440, 1046.5, 659.26))):
+            self.assertEqual(len(found), 3, done.stdout)
+            for a, b in zip(found, right):
+                self.assertAlmostEqual(a, b, delta=0.1)
 
 
 if __name__ == "__main__":

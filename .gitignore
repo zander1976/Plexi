@@ -18,7 +18,6 @@ examples/detector/model.onnx
 examples/detector/model.plexi
 examples/detector/folded.f32
 examples/detector/*.bmp
-examples/steps/model.onnx
 examples/writer/thin.safetensors
 *.safetensors.ours
 examples/tune/*.svg

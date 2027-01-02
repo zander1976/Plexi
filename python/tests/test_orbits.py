@@ -22,7 +22,7 @@ class Orbits(unittest.TestCase):
         program = play.build_plain(read_files(home), "orbits", folder / "built", home, flags)
         done = subprocess.run([program], cwd=home, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
-        return done.stdout
+        return done.stdout, (home / "motion.svg").read_bytes()
 
     def rows(self, said):
         """{(table, way): [numbers]}, table 0 the planet, 1 the Sun and its planets"""
@@ -45,9 +45,10 @@ class Orbits(unittest.TestCase):
             done = subprocess.run(["/bin/sh", str(HERE / "selfhost/build.sh"), str(ours), str(folder / "ours.program")], capture_output=True, text=True)
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
             said = subprocess.run([folder / "ours.program"], cwd=ours, capture_output=True, text=True)
-            self.assertEqual(said.stdout, alone)
-        rows = self.rows(alone)
-        self.assertEqual(len(rows), 6, alone)
+            self.assertEqual((said.stdout, (ours / "motion.svg").read_bytes()), alone)
+        said, picture = alone
+        rows = self.rows(said)
+        self.assertEqual(len(rows), 6, said)
         for table in (0, 1):
             rk4, leap, yoshida = rows[table, "RK4"], rows[table, "leapfrog"], rows[table, "Yoshida"]
             _, early, worst, end, turning = rk4[:5]
@@ -60,6 +61,13 @@ class Orbits(unittest.TestCase):
             self.assertLess(yoshida[2], worst)
         for way in ("RK4", "leapfrog", "Yoshida"):
             self.assertLess(rows[1, way][5], 1e-10)                 # every one keeps a sum: the momentum
+        # motion.plexi: 40,000 big steps in floats. By tries the planet loses most of its energy, by leaps nobody does
+        off = {name: (float(tries), float(leaps)) for name, tries, leaps in re.findall(r"^(springs|pendulums|the planet)\s+(-?[\d.]+) %\s+(-?[\d.]+) %$", said, re.M)}
+        self.assertEqual(len(off), 3, said)
+        self.assertLess(off["the planet"][0], -70)
+        for name, (tries, leaps) in off.items():
+            self.assertLess(abs(leaps), 2, name)
+        self.assertEqual(picture.count(b"<polyline") or picture.count(b"<path"), 2)
 
 
 if __name__ == "__main__":

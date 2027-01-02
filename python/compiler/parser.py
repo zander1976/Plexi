@@ -219,9 +219,11 @@ class Parser:
             return tree.Constant(name.text, made, name.line)
         if self.now.text in ("true", "false") and self.now.kind == "name":      # constant varied = false
             return tree.Constant(name.text, self.atom(), name.line)
+        if self.now.kind == "text":                                 # constant dog = "dog": text_constants.py has put it where it is used
+            return tree.Constant(name.text, self.atom(), name.line)
         sign = "-" if self.accept("-") else ""
         if self.now.kind not in ("int", "float"):
-            raise CompileError(self.now.line, "a constant must be a plain number, true or false, or a vec3 or vec4 of plain numbers")
+            raise CompileError(self.now.line, "a constant must be a plain number, true or false, a text in quotes, or a vec3 or vec4 of plain numbers")
         number = self.atom()
         number.text = sign + number.text
         return tree.Constant(name.text, number, name.line)

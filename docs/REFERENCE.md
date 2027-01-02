@@ -180,6 +180,9 @@ A program is one file, or a folder with a `main.plexi`. `examples/pong` shows ho
   unit or a size letter (`2.6 m`, `100k`), and `constant pictures.most_dots = ...` in main for one that is worked out. Both compilers.
 - `leave`, alone on its line, goes out of the `count`, `repeat` or `in order` that it stands in: `when xs.i == 9 { leave }`. It is the last line before its `}`. A `when` or a `find` in between does not matter.
   Not in an `each` itself (all rows go at once), not in `in order touching`, and not yet in a story or in what a net learns from. Everywhere else `leave` is a name like any other. Both compilers.
+- A constant can be a text: `constant dog = "dog"`, and `constant pet = dog` below it. It works wherever a text in quotes works: given to a function, compared, in a table, `add dog to out`,
+  `add "a ", dog, "!" to out`, `save out to dog`, `load xs from dog`, `stop dog`, and from another file as `names.dog`. A `${ }` is for numbers, so `"${dog}"` is refused, and so is a `${ }` in the
+  constant itself. When something in this file, or a field of any layout, is called `dog` too, a `dog` of another file needs its file in front. Both compilers.
 - A constant can be `true` or `false`: `constant varied = false` is a switch at the top of a file, for `when varied { ... }`. Both compilers.
 
 ## Files run by themselves
@@ -2354,6 +2357,10 @@ functions of its own, and what is called is known before the program runs.
       return as_float(root(d) / 3)
   }
   ```
+
+  Numbers written together are done in doubles where a double is wanted: `x = 1.0 / 3` into a double, `x * (1.0 / 3)`, `turn(1.0 / 3)` to a function that takes one, `as_double(1.0 / 3)`, and
+  `A = [0, 1; -2.0 / 4, half]` with a constant `half`. That is for `+ - * /` and a `-` in front, when all of it is written numbers and constants. `1 / 3` between whole numbers is refused there,
+  because it would be 0: write `1.0 / 3`. And `t = 1.0 / 3` by itself is a float, so after that `x * t` is refused.
 
   `as_double(x)` makes one of an int or a float, and `as_float(d)`, `as_int(d)` and `root(d)` take one. `+ - * /` and `< <= == != > >=` work between two doubles.
   `d + x` with a float `x` is an error, and so is `sum` of doubles. A `vec3` stays three floats. `page.precise(d, 15, 40)` writes one with up to 15 digits behind the

@@ -234,6 +234,25 @@ class Homes(unittest.TestCase):
             self.assertIn("layout physics.spring {", editor.about("hover", "main", sources["main"], "3 physics.spr|ing")["contents"]["value"])
             editor.close()
 
+    def test_a_constant_text(self):
+        """constant dog = "dog" is a text before the compiler looks, and the editor still finds each place where its name was"""
+        sources = {"main": "constant cat = \"cat\"\nconstant pet = cat\nmemory { out = room for 99 byte }\ndef go() {\n    add cat, \" \", names.dog to out\n    when part(out, 0, 3) == dog { stop cat }\n}\n",
+                   "names": "constant dog = \"dog\"\ndef stops() { stop dog }\n"}
+        with tempfile.TemporaryDirectory() as home:
+            folder = Path(home).resolve()
+            for name, text in sources.items():
+                (folder / f"{name}.plexi").write_text(text)
+            known = names.look(folder / "main.plexi")
+            self.assertEqual(known.mistakes, [])
+            self.assertEqual((known.at(folder / "main.plexi", 5, 19).what, known.at(folder / "main.plexi", 5, 19).word), ("file", "names"))
+            editor = Editor(folder)
+            editor.open("main", sources["main"])
+            self.assertEqual(editor.mistakes(), [])
+            renamed = lambda spot: {Path(path).stem: len(edits) for path, edits in editor.about("rename", "main", sources["main"], spot, newName="horse")["changes"].items()}
+            self.assertEqual(renamed("add ca|t,"), {"main": 4})
+            self.assertEqual(renamed("names.do|g"), {"main": 2, "names": 2})
+            editor.close()
+
 
 GIVEN = {"main": """// Things that are given
 layout orc { float hp }
@@ -323,7 +342,7 @@ class Givens(unittest.TestCase):
 class Everything(unittest.TestCase):
     def test_every_name_is_known(self):
         """In all that we have. What is left are words of plexi itself, and promises"""
-        fine = set(words.WORDS) | set(words.KINDS) | set(words.BUILT_IN) | {"item", "field", "number", "of", "on", "level", "step", "last", "arguments", "lines", "columns"}        # lines(p) of a table that is given
+        fine = set(words.WORDS) | set(words.KINDS) | set(words.BUILT_IN) | {"item", "field", "number", "of", "on", "level", "step", "last", "arguments", "lines", "columns", "leave"}        # lines(p) of a table that is given, and leave alone on its line
         looked, seen = {}, 0
         for path in OURS:
             known = next((k for k in looked.values() if k.file_of(path) and server.Server.belongs(path, k.places["main"][0])), None) or looked.setdefault(path, names.look(path))

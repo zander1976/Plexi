@@ -3695,6 +3695,165 @@ def start() {
         rows = [int.from_bytes(found[3 * k:3 * k + 3], "little") for k in range(3000)]
         self.assertEqual(sorted(rows[:2500]), sorted(set(rows[:2500])))
 
+    TEXTS = {"main": r"""use names
+constant dog = "dog"
+constant pet = dog
+constant saved = "out"
+constant input = "in.txt"
+constant magic = "PLEX"
+constant deg = "25°C, \n"
+layout animal { int legs, int cat }
+file layout top_of_file {
+    4 byte a = magic
+    byte   b = names.letter
+    byte   c
+}
+table kinds of byte {
+    pet, " ",
+    names.dog,
+    names.mouse }
+memory {
+    out = room for 2000 byte
+    given = room for 100 byte
+    animals = 3 animal
+}
+def says(text what, bool loud) -> bool {
+    return what == dog
+}
+def mixed(text mouse, int horse) {          // of this function, not the ones of names
+    add mouse to out
+    add "${horse}" to out
+}
+def start() {
+    n = 7
+    load given from input otherwise { stop dog }
+    add part(given, 0, count(given)) to out
+    top = read top_of_file from given at 0
+    add as_byte(top.c) to out
+    add dog to out
+    add pet to out
+    add deg to out
+    add mouse to out
+    when says(dog, true) and says(pet, true) and not says(names.dog, true) { add "yes ${n} ", dog, " ", names.dog, "${n, 2}", mouse, "!" to out }
+    add letter to out
+    when out.4 == letter { add letter to out }
+    mixed(dog, 12)
+    mixed("x", 3)
+    count k below count(kinds) { add kinds.k to out }
+    when part(out, 0, 4) == magic { add " starts " to out }
+    each animals as a { cat = 4 }
+    count i below 3 { when animals.i.cat == 4 and n == 7 { add "4" to out } }
+    add names.both to out
+    save out to saved otherwise { stop pet }
+    when n == 8 { stop mouse }
+}
+""", "names": """constant dog = "DOG"
+constant mouse = "mouse"
+constant horse = "horse"
+constant cat = "cat"
+constant letter = "i"
+constant both = mouse
+"""}
+
+    def test_a_constant_text(self):
+        """constant dog = "dog": wherever a text in quotes can stand, from another file too, and the same everywhere. What is wrong is refused by both"""
+        self.assertEqual(self.everywhere(self.TEXTS, files={"in.txt": b"PLEXi2 in the file "}).decode(),
+                         "PLEXi2 in the file 2dogdog25°C, \\nmouseyes 7 dog DOG7.00mouse!iidog12x3dog DOGmouse starts 444mouse")
+        for source, *others in (
+                ('constant dog = "dog"\ndef start() { x = dog + 1 }',),
+                 ('constant dog = "dog"\ndef start() { dog = 1 }',),
+                 ('constant dog = "dog"\nconstant dog = "cat"\ndef start() { }',),
+                 ('constant dog = "dog"\nmemory { dog = int }\ndef start() { }',),
+                 ('constant dog = "dog"\nmemory { x = dog float }\ndef start() { }',),
+                 ('constant dog = "dog"\nmemory { x = room for dog float }\ndef start() { }',),
+                 ('constant dog = "dog"\nmemory { x = 3 int }\ndef start() { x.dog = 1 }',),
+                 ('constant dog = "dog"\nmemory { x = room for 9 byte }\ndef start() { add "${dog}" to x }',),
+                 ('constant dog = "dog"\nmemory { x = room for 9 byte }\ndef start() { add "a ${dog, 2}" to x }',),
+                 ('constant dog = "a ${b}"\ndef start() { }',),
+                 ('constant dog = "dog" + "cat"\ndef start() { }',),
+                 ('constant dog = "dog"\nconstant x = dog * 2\ndef start() { }',),
+                 ('constant x = dog\nconstant dog = "dog"\ndef start() { }',),
+                 ('constant dog = "dog"\ndef start() { when dog { } }',),
+                 ('constant dog = "dog"\ndef f(int a) { }\ndef start() { f(dog) }',),
+                 ('constant dog = "dog"\nmemory { x = int }\ndef start() { x = dog }',),
+                 ('constant dog = "dog"\ndef start() { count i below dog { } }',),
+                 ('constant dog = "dog"\ndef f(int dog) { }\ndef start() { f(1) }',),
+                 ('def start() { stop a }', ('b', 'constant a = "x"'), ('c', 'constant a = "y"')),
+                 ('def start() { stop b.a }', ('b', 'constant c = "x"')),
+                 ('memory { n = int }\ndef f(text t) { n = 1 }\ndef start() { a = 3\n f(a)\n }', ('b', 'constant a = "x"')),
+                 ('memory { n = int }\ndef f(text t) { n = 1 }\ndef start() { a = 3\n n = b.a * 2\n }', ('b', 'constant a = "x"')),
+                 ('constant b.a = "z"\ndef start() { stop b.a }', ('b', 'constant a = "x"')),
+                 ('constant dog = "dog\ndef start() { }',)):
+            files = {"main": source, **dict(others)}
+            with self.subTest(source=source):
+                with self.assertRaises(CompileError):
+                    understand(files)
+                self.assertFalse(self.made(files).startswith("middle"))
+
+    WRITTEN = """constant half = 0.5
+constant three = 3
+layout pair { double a, double b }
+memory { A = 2 by 2 double
+    xs = 40 double
+    out = room for 2000 byte }
+def same(double v) -> double { return v }
+def third() -> double { return 1.0 / 3 }
+def which(int v) -> double { return 1 }
+def which(double v) -> double { return v }
+def keep(double v) {                    // its 64 bits, by three floats that are it together
+    a = as_float(v)
+    b = as_float(v - as_double(a))
+    c = as_float(v - as_double(a) - as_double(b))
+    each_byte(as_bits(a))
+    each_byte(as_bits(b))
+    each_byte(as_bits(c))
+}
+def each_byte(int n) { count k below 4 { add as_byte(both_bits(shifted(n, -8 * k), 255)) to out } }
+def start() {
+    x = as_double(3) / 7
+    A = [0, 1; -2.0 / 4, half]
+    keep(A.1.0)
+    keep(A.1.1)
+    keep(0.0 - x)
+    keep(1.0 / 3)
+    keep(x * (1.0 / 3))
+    keep(1.0 / 3 * x)
+    keep(1.0 / 3 + x - 2 * 3)
+    keep(-(1.0 / 3))
+    keep((1.0 + 2) * (three - 0.1) / 7)
+    keep(-((1.0 / 3) / 3) / 3 - 1)
+    keep(same(2000000000 * 2))
+    keep(third() + as_double(half / 3))
+    keep(which(0.1 * 3))
+    keep(pair(0.1 + 0.2, -(2 * 3)).a)
+    t = x
+    t = 1e-5 / 3
+    keep(t)
+    each xs as one at i { one = 2.0 / 3 * as_double(i) }
+    keep(xs.39)
+    f = 1.0 / 3                         // a float, and it stays one
+    keep(as_double(f))
+    when x > 1.0 / 7 * 3.5 or x == 3.0 / 7 { keep(7) }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+    def test_written_numbers_are_doubles(self):
+        """1.0 / 3 where a double is wanted is worked out in doubles, the same everywhere. A float in a variable, and a / between whole numbers, never become one by themselves"""
+        x, third = 3 / 7, 1 / 3
+        out = self.everywhere(self.WRITTEN, ("Python", "vm.c", "C", "all cores", "wasm"))         # run.plexi has no doubles yet
+        floats = struct.unpack(f"<{len(out) // 4}f", out)
+        self.assertEqual([a + b + c for a, b, c in zip(floats[::3], floats[1::3], floats[2::3])],
+                         [-0.5, 0.5, 0.0 - x, third, x * third, third * x, third + x - 6, -third, 3.0 * (3 - 0.1) / 7, -(third / 3) / 3 - 1, 4e9, third + 0.5 / 3, 0.1 * 3, 0.1 + 0.2, 1e-5 / 3,
+                          2 / 3 * 39, struct.unpack("<f", struct.pack("<f", third))[0], 7.0])
+        start = "memory { d = double\n f = float }\ndef go() {\n    x = as_double(3)\n    y = 0.5\n    "
+        for line in ("d = y", "d = y / 3", "d = 1.0 / 3 * y", "d = y + 1.0 / 3", "d = x * y", "d = x + (1.0 / 3 - y)", "d = 1 / 3", "d = x * (1 / 3)", "f = x * (1.0 / 3)", "d = f", "d = as_double(1 / 3)",
+                     "z = 1.0 / 3\n    d = z", "d = 12345678901234567.0 / 3"):
+            with self.subTest(line=line):
+                with self.assertRaises(CompileError):
+                    understand(start + line + "\n}\n")
+                self.assertFalse(self.made(start + line + "\n}\n").startswith("middle"))
+
     def test_constants_set_by_main(self):
         """constant model.size = 3 * 4 + 1: the constant of the other file, also in its memory. What is wrong is said in the same words by both"""
         model = "constant size = 12\nconstant other = 2\nmemory {\n    x = size int\n}\ndef go() { x.0 = 1 }\n"

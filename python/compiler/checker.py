@@ -163,6 +163,12 @@ class Checker:
         return self.constants.get(name if name in VALUES else self.full_name(file, name))
 
     def constant(self, file, name, line):
+        known = self.any_constant(file, name, line)
+        if isinstance(known, meaning.Text):         # text_constants.py left it: no text can stand here, or something else has this name too
+            raise CompileError(line, f"'{name}' is a constant text, and it cannot stand here. If something else here is called that too, write its file in front of it")
+        return known
+
+    def any_constant(self, file, name, line):
         """step is the one of this file, and else the only one there is. level.size says which one is meant. None if there is none."""
         other, dot, rest_of_name = name.partition(".")
         if dot:
@@ -299,6 +305,8 @@ class Checker:
             self.constants[full] = meaning.Make(constant.value.name, [self.fit(p, "float", constant.line) for p in parts], None)
         elif isinstance(constant.value, tree.Path):          # true or false
             self.constants[full] = meaning.Const(constant.value.parts[0], "bool")
+        elif isinstance(constant.value, tree.Text):
+            self.constants[full] = meaning.Text(constant.value.text)
         else:
             self.constants[full] = self.number(constant.value)      # far = 3000000000 is an int64 by itself, as anywhere else
         self.note(constant.name, "constant", full, self.constants[full].type, True)
@@ -361,7 +369,7 @@ class Checker:
             if wanted == [a.type for a in args]:
                 return one
             if len(wanted) == len(args) and all(a.type == w or w in ("float", "double") and a.type == "int" and isinstance(a, meaning.Const) or w in ("double", "int64") and a.type == ("float" if w == "double" else "int") and isinstance(a, meaning.Const)
-                                                for a, w in zip(args, wanted)):
+                                                or w == "double" and is_written(a) for a, w in zip(args, wanted)):
                 fits.append(one)
         if len(fits) == 1:
             return fits[0]
@@ -819,8 +827,8 @@ class Checker:
             return value
         if wanted == "float" and isinstance(value, meaning.Const) and value.type == "int":
             return meaning.Const(value.text + ".0", "float")
-        if wanted == "double" and isinstance(value, meaning.Const) and value.type in ("int", "float"):
-            return meaning.Const(exact_double(value.text, line), "double")         # 0.1 written in the source is 0.1 with all its digits
+        if wanted == "double" and is_written(value):
+            return written_as_double(value, line)         # 0.1 written in the source is 0.1 with all its digits, and so is 1.0 / 3
         if wanted == "int64" and isinstance(value, meaning.Const) and value.type == "int":
             return meaning.Const(value.text, "int64")
         if wanted in ("int", "byte") and isinstance(value, meaning.Const) and value.type == "int64":
@@ -830,6 +838,24 @@ class Checker:
             if as_byte is not None:
                 return as_byte
         raise CompileError(line, f"expected {wanted} but this is {value.type or 'nothing'}")
+
+
+def is_written(value):
+    """A number in the source, or made of those with + - * / alone: 1.0 / 3. A / between whole numbers is not one (it is a Basic): it rounds down"""
+    if value.type not in ("int", "float"):
+        return False
+    if isinstance(value, meaning.Binary):
+        return is_written(value.left) and is_written(value.right)
+    return isinstance(value, meaning.Const) or isinstance(value, meaning.Unary) and is_written(value.value)
+
+
+def written_as_double(value, line):
+    """The same, done in doubles from the start. A float in a variable never comes here"""
+    if isinstance(value, meaning.Const):
+        return meaning.Const(exact_double(value.text, line), "double")
+    if isinstance(value, meaning.Unary):
+        return meaning.Unary(value.op, written_as_double(value.value, line), "double", value.group)
+    return meaning.Binary(value.op, written_as_double(value.left, line), written_as_double(value.right, line), "double", value.group)
 
 
 def whole_division(name):
@@ -1927,7 +1953,7 @@ class FunctionChecker:
             return args[0]
         if args[0].type == "int64":
             return meaning.Basic("int64_as_double", args, "double", group)
-        if isinstance(args[0], meaning.Const):
+        if is_written(args[0]):
             return self.as_double(args[0], node.line)
         return meaning.Basic("as_double", args, "double", group)
 
@@ -1956,10 +1982,8 @@ class FunctionChecker:
 
     @staticmethod
     def as_double(value, line=0):
-        """A number written in the source next to a double is one too, with all its digits"""
-        if isinstance(value, meaning.Const) and value.type in ("int", "float"):
-            return meaning.Const(exact_double(value.text, line), "double")
-        return value
+        """A number written in the source next to a double is one too, with all its digits, and so is what is worked out from those alone"""
+        return written_as_double(value, line) if is_written(value) else value
 
     @staticmethod
     def as_int64(value):

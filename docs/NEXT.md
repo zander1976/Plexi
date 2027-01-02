@@ -61,7 +61,8 @@ track.make(first, 128, drag, noise, seed, varied)
 
 **Cost: small.** `python/compiler/parser.py:219` (the rule), `checker.py` (the kind of a constant), `emit_c.py`, `emit_gpu.py`. `selfhost/compile.plexi:6194`, `to_c.plexi`, `to_wasm.plexi`, `to_spirv.plexi`. A text constant is a `table of byte` the compiler already knows how to make.
 
-**Done so far, both compilers:** `true` and `false`, and an int64 (`constant far = 3000000000`, also below 0). A number with a point already keeps all its digits next to a double, so `double` behind it may not be needed. Also worked out: `constant step = 1.0 / 60`, `constant small_step = step / 4`. **Left:** text.
+**Done so far, both compilers:** `true` and `false`, and an int64 (`constant far = 3000000000`, also below 0). A number with a point already keeps all its digits next to a double, so `double` behind it may not be needed. Also worked out: `constant step = 1.0 / 60`, `constant small_step = step / 4`. And text: `constant dog = "dog"`, words in, words out (`text_constants.py`,
+`text_constants.plexi`). **Left:** nothing. A text made of other texts (`dog + "s"`) is not planned.
 
 **PLAN:** none.
 
@@ -164,6 +165,10 @@ exact = 1 / (2 * road.drag) * log(1 + road.drag * v0 * v0 / (road.grip * g))
 The rule: a *written* number takes the kind of what it meets, in the whole expression, not only next to it. A float or int *in a variable* still never becomes a double by itself. That rule from REFERENCE stays. `1e24` and `1e-9` are written numbers.
 
 **Cost: small to medium.** `python/compiler/lexer.py` (`1e24`), `checker.py` (the kind of a written number, from the outside in), `units.py`. `selfhost/compile.plexi`, `units.plexi`.
+
+**Done so far, both compilers:** `0.0 - x` and `0 - x` with a double `x`, and numbers written together, `1.0 / 3` or `-2.0 / 4`, are done in doubles where a double is wanted (`is_written` in
+`checker.py`, `of_numbers` in `compile.plexi`). **Left:** `1e24` (more digits than a double can hold exactly), `total = 0 double`, `100 / 3.6 * f` where a float variable `f` meets a double (refused,
+as it should), and `1 / 3` into a double (refused: write `1.0 / 3`).
 
 **PLAN:** 241 (Look again), 30c.
 

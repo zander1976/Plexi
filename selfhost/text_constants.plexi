@@ -1,0 +1,213 @@
+// A constant may be a text:   constant dog = "dog"     constant pet = dog
+// Words in, words out, before anything else: where a text in quotes can stand, `dog` and `names.dog` become that text. python/compiler/text_constants.py
+// takes the same steps, and what it is for is written there. The line of the constant stays, so read_constant() knows that the name is taken.
+
+layout tc_text {
+    int file                                // the word that is the name of the file, or -1: main
+    int name
+    int value                               // the text in quotes, or -1: this constant is something else
+}
+layout tc_state {
+    int file                                // where we are, and where that file begins
+    int from
+    int item                                // the first word of what we are in: a def, memory, a constant
+    int deep
+    int found                               // in tc_texts, or -1
+}
+
+memory {
+    tc_texts  = room for 20000 tc_text      // all constants, of all files
+    tc_fields = room for 50000 int          // the names of layouts and their fields, in all files
+    tc = tc_state
+}
+
+def tc_is_word(int k) -> bool { return tokens.k.kind == kind_name or tokens.k.kind == kind_keyword }
+def tc_is_key(int k, text word) -> bool { return tokens.k.kind == kind_keyword and is_token(k, word) }
+def tc_is_last(int k) -> bool { return tokens.k.kind == kind_newline or tokens.k.kind == kind_end }
+def tc_begins(int k) -> bool { return k == 0 or tokens.(k - 1).kind == kind_newline }
+
+def tc_is_constant(int k) -> bool {         // constant name = something
+    fine = tc_is_key(k, "constant") and k + 4 < count(tokens)
+    when fine { fine = tc_begins(k) and tc_is_word(k + 1) and an_sign(k + 2, "=") }
+    return fine
+}
+
+def tc_begin() {
+    tc = tc_state
+    tc.file = -1
+}
+def tc_step(int k) {                        // before we look at the word k
+    when tc.deep == 0 and tc_begins(k) and tokens.k.kind != kind_newline {
+        tc.item = k
+        when gv_is_file_mark(k) {
+            tc.file = k + 1
+            tc.from = k
+        }
+    }
+    when an_sign(k, "{") { tc.deep = tc.deep + 1 }
+    when an_sign(k, "}") { tc.deep = tc.deep - 1 }
+}
+
+// Does something get its name here: dog = 3, float dog, as dog, count dog below 9
+def tc_is_made(int k) -> bool {
+    made = an_sign(k + 1, "=")
+    when k > 0 and not made {
+        b = k - 1
+        made = tokens.b.kind == kind_name or tc_is_key(b, "as") or tc_is_key(b, "at") or tc_is_key(b, "count") or tc_is_key(b, "def") or tc_is_key(b, "layout")
+    }
+    return made
+}
+
+def tc_find(int file, int name) -> int {    // the constant text of this very file
+    found = -1
+    in order tc_texts as one at i { when found < 0 and one.value >= 0 and is_same_file(one.file, file) { when same_word(one.name, name) { found = i } } }
+    return found
+}
+
+// Is something else called this, in this function or in the whole file?
+def tc_is_taken(int name) -> bool {
+    taken = false
+    in order tc_fields as one { when same_word(one, name) { taken = true } }
+    item = tc.from
+    deep = 0
+    k = tc.from
+    repeat until taken or k >= count(tokens) {
+        when deep == 0 and tc_begins(k) and tokens.k.kind != kind_newline {
+            item = k
+            when k > tc.from and gv_is_file_mark(k) { leave }
+        }
+        when an_sign(k, "{") { deep = deep + 1 }
+        when an_sign(k, "}") { deep = deep - 1 }
+        when tc_is_word(k) { when same_word(k, name) {
+            when k == item + 1 and is_token(item, "def") { taken = true }
+            when item == tc.item or is_token(item, "memory") or is_token(item, "constant") or is_token(item, "table") { when tc_is_made(k) { taken = true } }
+        } }
+        k = k + 1
+    }
+    return taken
+}
+
+// Which constant text is meant with the word k, or with k.name? Into tc.found
+def tc_look(int k, bool is_dotted) {
+    tc.found = -1
+    choose {
+        when is_dotted {
+            in order tc_texts as one at i { when tc.found < 0 and one.value >= 0 {
+                is_it = is_token(k, "main")
+                when one.file >= 0 { is_it = same_word(one.file, k) }
+                when is_it { when same_word(one.name, k + 2) { tc.found = i } }
+            } }
+            when tc.found >= 0 { when tc_is_taken(k) { tc.found = -1 } }
+        }
+        otherwise {
+            tc.found = tc_find(tc.file, k)
+            when tc.found < 0 {
+                other = -1
+                is_one = true
+                in order tc_texts as one at i { when same_word(one.name, k) {
+                    when other >= 0 { when not is_same_file(tc_texts.other.file, one.file) { is_one = false } }
+                    when other < 0 or one.value >= 0 { other = i }
+                } }
+                when other >= 0 and is_one { when tc_texts.other.value >= 0 { when not tc_is_taken(k) { tc.found = other } } }
+            }
+        }
+    }
+}
+
+// Could a text in quotes stand here, from k up to behind?
+def tc_can_stand(int k, int behind) -> bool {
+    b = k - 1
+    repeat until b < 0 {
+        when tokens.b.kind != kind_newline { leave }
+        b = b - 1
+    }
+    fits = false
+    fine = false
+    when b >= 0 {
+        fits = an_sign(b, "(") or an_sign(b, ",") or an_sign(b, "=") or an_sign(b, "==") or an_sign(b, "!=") or tc_is_key(b, "and") or tc_is_key(b, "or") or
+            tc_is_key(b, "not") or tc_is_key(b, "return") or tc_is_key(b, "when") or tc_is_key(b, "until") or tc_is_key(b, "where") or tc_is_key(b, "stop") or
+            tc_is_key(b, "add") or tc_is_key(b, "from") or tc_is_key(b, "to") or tc_is_key(b, "expects") or tc_is_key(b, "promises")
+        choose {
+            when fits {
+                fine = tc_is_last(behind) or an_sign(behind, "{") or an_sign(behind, "}") or an_sign(behind, ")") or an_sign(behind, ",") or an_sign(behind, "==") or
+                    an_sign(behind, "!=") or tokens.behind.kind == kind_keyword or tokens.behind.kind == kind_name and (is_token(behind, "after") or is_token(behind, "meanwhile"))
+            }
+            otherwise {                     // the first in a row of a table
+                fine = (b < k - 1 or an_sign(b, "{")) and (tc_is_last(behind) or an_sign(behind, ",") or an_sign(behind, "}"))
+            }
+        }
+    }
+    return fine
+}
+
+def tc_read_all() {
+    clear tc_texts
+    clear tc_fields
+    tc_begin()
+    count k below count(tokens) {
+        tc_step(k)
+        when is_token(tc.item, "layout") and tc_is_word(k) { when tc_is_made(k) { add k to tc_fields } }
+        when tc_is_constant(k) {
+            name = k + 1
+            from = k + 3
+            value = -1
+            when tc_is_last(k + 4) {
+                when tokens.from.kind == kind_text { value = from }
+                when tc_is_word(from) {     // the same as one above it
+                    f = tc_find(tc.file, from)
+                    when f >= 0 { value = tc_texts.f.value }
+                }
+            }
+            when value == from { when has_braces(value) { bad("a constant text is the same everywhere, so it cannot have a ${ } in it", tokens.from.line) } }
+            add tc_text(tc.file, name, value) to tc_texts
+        }
+    }
+}
+
+def add_text_constants() {
+    any = false
+    in order tokens as one at k where one.kind == kind_keyword { when not any { when tc_is_constant(k) { any = tokens.(k + 3).kind == kind_text } } }
+    when any and now.state != failed and count(bad_shape) == 0 {
+        tc_read_all()
+        when count(bad_shape) == 0 { tc_put_all() }
+    }
+}
+
+def tc_put_all() {
+    clear later
+    tc_begin()
+    skip = 0                                // these words became a text
+    count k below count(tokens) {
+        tc_step(k)
+        choose {
+            when skip > 0 { skip = skip - 1 }
+            otherwise {
+                new = tokens.k
+                tc.found = -1
+                when tc_is_word(k) and not (k > 0 and an_sign(k - 1, ".")) {
+                    is_value = false
+                    when k >= 3 { is_value = tc_is_constant(k - 3) }
+                    is_dotted = k + 2 < count(tokens) and an_sign(k + 1, ".")
+                    when is_dotted { is_dotted = tc_is_word(k + 2) }
+                    behind = k + 1
+                    when is_dotted { behind = k + 3 }
+                    choose {
+                        when is_value { tc.found = tc_find(tc.file, k - 2) }         // constant pet = dog: what tc_read_all() found
+                        when tc_is_constant(tc.item) { }
+                        when behind < count(tokens) { when tc_can_stand(k, behind) { tc_look(k, is_dotted) } }
+                    }
+                    when tc.found >= 0 { skip = behind - k - 1 }
+                }
+                f = tc.found
+                when f >= 0 {
+                    value = tc_texts.f.value
+                    new = tokens.value
+                    new.line = tokens.k.line
+                }
+                add new to later
+            }
+        }
+    }
+    clear tokens
+    in order later as one { add one to tokens }
+}

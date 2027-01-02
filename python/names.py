@@ -124,9 +124,9 @@ def parsed(places, texts, same):
         words[name] = []
         for path in places[name]:
             words[name] = words[name][:-1] + tokens_of(path, texts[path])
-    sized = size_names(words)
+    sized, said_texts = size_names(words), []
     try:
-        words = pick(sizes_from_constants(words, same), same)            # sizes of constants, and what main sets of another file
+        words = pick(sizes_from_constants(words, same, said_texts), same)            # sizes of constants, and what main sets of another file
     except CompileError as error:
         error.file = error.file or "main"
         raise
@@ -136,7 +136,7 @@ def parsed(places, texts, same):
         except CompileError as error:
             error.file = name
             raise
-    return programs, sized
+    return programs, sized, said_texts
 
 
 def field_loop_names(places, texts):
@@ -222,12 +222,15 @@ def look(path, now=None, leave_out=None):
     for _ in range(TRIES):
         notes, errors, same, now_at, checker = [], [], [], "reading", None
         try:
-            programs, sized = parsed(places, mended, same)
+            programs, sized, said_texts = parsed(places, mended, same)
             now_at = "checking"
             notes += in_file_names(programs)
             checker = Checker(spell_out(add_clock(programs)), notes, errors)
             module = checker.run()
             notes += [Note(token.text, "constant", checker.full_name(file, str(token.text)), "int", False) for file, token in sized if isinstance(token.text, Word)]
+            for owner, (*file, word) in said_texts:             # constant dog = "dog": a text before the compiler looks
+                notes += [Note(one, "file", str(one), "", False) for one in file if isinstance(one, Word)]
+                notes += [Note(word, "constant", checker.full_name(owner, str(word)), "text", False)] if isinstance(word, Word) else []
             notes += field_loop_names(places, mended)
             if not errors:
                 give_c_names(arrange(module))

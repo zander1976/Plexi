@@ -129,7 +129,7 @@ def matrices_wrong():
         ('when a = [1, 2, 3; 4, 5, 6] { }', goes),
         ('u = [1, 2; 3, 4]', "and 'u' holds vec3"),
         ('g = [x, 1; 2, 3]', 'expected float but this is double'),
-        ('a = [1, 2, 3; 4, 5, 6.5 + 1]', 'expected double but this is float'),
+        ('a = [1, 2, 3; 4, 5, g.0.0 + 1]', 'expected double but this is float'),
         ('a = [1, , 3; 4, 5, 6]', 'a matrix has a number in each place'),
         ('a = [1, 2, 3; 4, 5, 6;]', 'a matrix has a number in each place'),
         ('a = [ ]', 'Plexi has no [ ]'),

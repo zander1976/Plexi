@@ -14,14 +14,15 @@ different gift there is a copy of the function, with the name written in where t
     next = physics.leap_with_main_spring(q, p, 0.1)
 
 After that it is ordinary Plexi, so every check sees what it always sees: who reads and writes what, slopes, `->`. The function with the words
-itself is not there any more: only its copies are. A table is memory with rows and columns, and it can only be looked at: in the copy for a, p.row.j is
-a.row.j, and lines(p) and columns(p) are its two sides, as numbers. Others call this a template, or monomorphisation. Words in, words out.
+itself is not there any more: only its copies are. A table is memory with rows and columns, and it can be looked at: in the copy for a, p.row.j is
+a.row.j, and lines(p) and columns(p) are its two sides, as numbers. With fill(into a) the function may change it too. Others call this a template, or monomorphisation. Words in, words out.
 selfhost/givens.plexi does the same job in plexi itself."""
 from .errors import CompileError
 from .lexer import Token, in_place_of
 
 KINDS = ("def", "file", "layout")
 TABLE_TYPES = ("double", "float", "int")
+MAY_CHANGE = "into_"            # nobody can write a name that ends with _. The checker knows by it that this function may change memory of another file
 ROUNDS = 20                     # a copy that calls itself with something new each time would go on for ever
 
 
@@ -137,7 +138,7 @@ def has_own(tokens, begins, ends, word):
         if k < closes:
             if is_name(before) and (k + 1 == closes or is_symbol(after, ",")):
                 return True
-        elif is_symbol(after, "=") or is_name(before) and before.text in ("as", "at", "count", "for") and not is_symbol(after, "."):
+        elif is_symbol(after, "=") and not is_symbol(tokens[k + 2], "[") or is_name(before) and before.text in ("as", "at", "count", "for") and not is_symbol(after, "."):
             return True
         elif deep == 0 and is_symbol(before, ",") and not is_symbol(after, "."):        # each cells as c at y, x
             return True
@@ -145,9 +146,9 @@ def has_own(tokens, begins, ends, word):
 
 
 def table_given(file, line, tokens, scope, got, name, type_, word, memories):
-    """(the file, the name, (rows, columns)) of the memory that is given for `table double p`"""
-    if len(got) > 1 and is_name(got[0]) and got[0].text == "into" and is_name(got[1]):
-        raise wrong(file, line, f"'{name}' only looks at {word}, so give it without into")
+    """(the file, the name, (rows, columns), may the function change it) of the memory that is given for `table double p`: a, other.a or into a"""
+    is_into = len(got) > 1 and is_name(got[0]) and got[0].text == "into" and is_name(got[1])
+    got = got[1:] if is_into else got
     at_home = what = None
     if len(got) == 1 and is_name(got[0]):
         at_home, what = file, str(got[0].text)
@@ -160,17 +161,29 @@ def table_given(file, line, tokens, scope, got, name, type_, word, memories):
         raise wrong(file, line, f"'{name}' wants rows and columns for {word}, so two sides like 3 by 4 {type_}, and '{what}' has {len(sides)}")
     if holds != type_:
         raise wrong(file, line, f"'{name}' wants a table of {type_} for {word}, and '{what}' holds {holds}")
-    return at_home, what, sides
+    if is_into and at_home != file and (at_home, what) not in fills_of(tokens, scope[0]):
+        raise wrong(file, line, f"'{at_home}.{what}' belongs to {at_home}, so only {at_home} can let another function change it")
+    return at_home, what, sides, is_into
 
 
-def only_looked_at(file, tokens, known, name, words, fields):
-    """A table that is given is only read, and its file is no name in this function"""
+def fills_of(tokens, begins):
+    """What this function was given with into, of another file: def fill_with_main_a_into(int n) into_ main.a { }"""
+    k, found = end_of(tokens, begins, "(", ")") + 1, set()
+    while k + 3 < len(tokens) and is_name(tokens[k]) and tokens[k].text == MAY_CHANGE:
+        found.add((str(tokens[k + 1].text), str(tokens[k + 3].text)))
+        k += 4
+    return found
+
+
+def well_used(file, tokens, known, name, words, fields):
+    """A table that is given is only read, or also filled if the call said into. And its file is no name in this function"""
     at, opens, _ = known
     closes = end_of(tokens, opens, "(", ")")
     ends = end_of(tokens, closes, "{", "}")
-    for word, (kind, home, *_) in words.items():
+    for word, (kind, home, *more) in words.items():
         if not kind.startswith("table"):
             continue
+        is_into = more[2]
         has_rows = any(is_name(t) and t.text in ("each", "where") for t in tokens[closes:ends])
         if home != file and (has_own(tokens, at, ends, home) or has_rows and home in fields):
             raise wrong(file, tokens[at].line, f"'{name}' has a name '{home}' of its own, or a field, and {word} comes from the file {home}: give one of them another name")
@@ -178,12 +191,18 @@ def only_looked_at(file, tokens, known, name, words, fields):
             t, before, after = tokens[k], tokens[k - 1], tokens[k + 1]
             if not is_name(t) or t.text != word or is_symbol(before, "."):
                 continue
+            is_line = before.kind == "newline" or is_symbol(before, "{") or is_symbol(before, "}")
             if is_symbol(after, "."):
-                good = before.kind != "newline" and not is_symbol(before, "{") and not is_symbol(before, "}") and not (is_name(before) and before.text in ("clear", "into"))
+                good = (is_into or not is_line) and not (is_name(before) and before.text in ("clear", "into"))
             else:                               # count(p), or given on
                 good = (is_symbol(before, "(") or is_symbol(before, ",")) and (is_symbol(after, ")") or is_symbol(after, ","))
+                if is_into:
+                    good = good or is_name(before) and (before.text == "into" and (is_symbol(after, ")") or is_symbol(after, ",")) or before.text == "each" and after.text == "as") \
+                        or is_line and is_symbol(after, "=") and is_symbol(tokens[k + 2], "[")
+            if not good and is_into:
+                raise wrong(file, t.line, f"'{name}' can read the table {word}, and change it with {word}.i.j = 1, {word} = [1, 0; 0, 1], each {word} as x {{ x = 1 }}, or give it on with into")
             if not good:
-                raise wrong(file, t.line, f"'{name}' can only look at the table {word}: {word}.i.j, lines({word}) and columns({word}), or give it on to another function")
+                raise wrong(file, t.line, f"'{name}' can only look at the table {word}: {word}.i.j, lines({word}) and columns({word}), or give it on to another function. If it may change it, the call says so: {name}(into ...)")
 
 
 def opens_call(tokens, k):
@@ -285,10 +304,10 @@ def calls_changed(file, tokens, files, generic, known, made, more, links, within
         for place, kind, word in givens:
             if kind.startswith("table"):
                 got = tokens[slice(*parts[place])] if place < len(parts) else []
-                at_home, what, sides = table_given(file, line, words_around, scope, got, name, kind[6:], word, memories)
-                words[word] = kind, at_home, what, sides
+                at_home, what, sides, is_into = table_given(file, line, words_around, scope, got, name, kind[6:], word, memories)
+                words[word] = kind, at_home, what, sides, is_into
                 gifts[word] = [t for t in got if is_name(t)]
-                names.append(what if at_home == home else f"{at_home}_{what}")
+                names.append((what if at_home == home else f"{at_home}_{what}") + "_into" * is_into)
                 continue
             example = {"def": "spring", "file": "world", "layout": "enemy"}[kind]
             why = f"'{name}' wants a {('function', 'file', 'layout')[KINDS.index(kind)]} for {word}: give the name of one, {'without ( ), ' if kind == 'def' else ''}like {name}({example}, ...)"
@@ -328,7 +347,7 @@ def calls_changed(file, tokens, files, generic, known, made, more, links, within
         out.append(tokens[closes])
         if (home, copy) not in made:
             made[home, copy] = (name, words), {}
-            only_looked_at(home, files[home], generic[home, name], name, words, fields)
+            well_used(home, files[home], generic[home, name], name, words, fields)
             more[home] += copied(files[home], generic[home, name], copy, words, home, made[home, copy][1], links)
             functions.setdefault(home, set()).add(copy)
         if links is not None:                   # what was given is what came in its place
@@ -353,7 +372,12 @@ def copied(tokens, known, copy, words, home, firsts, links):
         if i:
             out.append(Token("symbol", ",", tokens[a].line))
         out += written_in(tokens, a, b - 1, words, home, firsts)
-    out += written_in(tokens, closes, ends, words, home, firsts)
+    out.append(tokens[closes])
+    if not is_symbol(tokens[closes + 1], "->"):      # with -> it changes nothing
+        for given in words.values():
+            if given[0].startswith("table") and given[4] and given[1] != home:
+                out += [Token("name", MAY_CHANGE, tokens[at].line), Token("name", given[1], tokens[at].line), Token("symbol", ".", tokens[at].line), Token("name", given[2], tokens[at].line)]
+    out += written_in(tokens, closes + 1, ends, words, home, firsts)
     if links is not None:                       # the words in ( ) are what came in their place
         for k in range(opens + 1, closes):
             if tokens[k].text in KINDS and is_name(tokens[k + 1]):

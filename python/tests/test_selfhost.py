@@ -22,7 +22,7 @@ import test_seeing
 import vm
 from compiler import CompileError, compile_text, middle, understand
 from contestants import PROBLEMS
-from test_language import CARTS, CONV, FIELDS_RIGHT, FIELDS_WRONG, GIVEN_TABLES, PUSH, GIVEN_TABLES_LAB, GIVEN_TABLES_SAY, GIVEN_TABLES_WRONG
+from test_language import CARTS, CONV, FIELDS_RIGHT, FIELDS_WRONG, FILLED, FILLED_LAB, FILLED_SAY, FILLED_WRONG, GIVEN_TABLES, PUSH, GIVEN_TABLES_LAB, GIVEN_TABLES_SAY, GIVEN_TABLES_WRONG, MATRICES, MATRICES_MOON, MATRICES_SAY, MATRICES_WRONG
 from test_language import CONV, habit_sources
 
 KNOWS_VULKAN = selfhost.vulkan()
@@ -3127,6 +3127,65 @@ def start() {
         self.assertEqual(self.everywhere({"main": GIVEN_TABLES, "lab": GIVEN_TABLES_LAB}, ("Python", "vm.c", "C", "all cores", "wasm")).decode(), GIVEN_TABLES_SAY)
         self.everywhere(self.TABLES_ON_CARD, ("Python", "vm.c", "C", "all cores", "wasm", "run.plexi", "Metal", "Vulkan"))
         self.assertGreater(len(selfhost.written(selfhost.spirv_writer(self.b), self.made(self.TABLES_ON_CARD), "program_spirv.h")), 1000)
+
+    FILLED_ON_CARD = """memory {
+    w = 30 by 40 float, on gpu
+    v = 40 by 30 float, on gpu
+    sums = 30 by 30 float, on gpu
+    out = room for 20000 byte
+}
+def fill(table float p, float by) { each p as x at i, j { x = as_float(i * 2 - j) * by } }
+def times(table float p, table float s, table float made) {
+    each made as x at i, j {
+        x = 0
+        count k below columns(p) { x = x + p.i.k * s.k.j }
+    }
+}
+def start() {
+    fill(into w, 0.3)
+    fill(into v, 0.7)
+    times(w, v, into sums)
+    in order sums as x { add "${as_bits(x)} " to out }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+    def test_filled_tables(self):
+        """lab.times(a, b, into c): the same everywhere, in a table of another file, a slope reads what was filled, and the card fills one too"""
+        self.assertEqual(self.everywhere({"main": FILLED, "lab": FILLED_LAB}, ("Python", "vm.c", "C", "all cores", "wasm")).decode(), FILLED_SAY)        # run.plexi has no doubles
+        out = self.everywhere(self.FILLED_ON_CARD, ("Python", "vm.c", "C", "all cores", "wasm", "run.plexi", "Metal", "Vulkan"))
+        self.assertEqual(len(out.split()), 900)
+
+    def test_what_filling_refuses(self):
+        for source, message in FILLED_WRONG:
+            with self.subTest(source=source):
+                self.assertIn(message or "middle", self.made(source))
+
+    MATRIX_ON_CARD = """memory {
+    w = 2 by 2 float, on gpu
+    xs = 64 vec3, on gpu
+    out = room for 4000 byte
+}
+def start() {
+    c = 0.8
+    each xs as x at i { x = vec3(as_float(i), 1, 0) }
+    w = [c, -0.6; 0.6, c]
+    w = [w.1.1, w.1.0; w.0.1, w.0.0]
+    each xs as x { x = vec3(w.0.0 * x.x + w.0.1 * x.y, w.1.0 * x.x + w.1.1 * x.y, 1) }
+    in order xs as x { add "${as_bits(x.x)} ${as_bits(x.y)} " to out }
+    save out to "out" otherwise { stop "no" }
+}
+"""
+
+    def test_matrices(self):
+        """A = [0, 1; -k / m, -c / m]: the same everywhere, a slope reads it, and so does the card"""
+        self.assertEqual(self.everywhere({"main": MATRICES, "moon": MATRICES_MOON}, ("Python", "vm.c", "C", "all cores", "wasm")).decode(), MATRICES_SAY)        # run.plexi has no doubles
+        self.everywhere(self.MATRIX_ON_CARD, ("Python", "vm.c", "C", "all cores", "wasm", "run.plexi", "Metal", "Vulkan"))
+
+    def test_what_matrices_refuse(self):
+        for source, message in MATRICES_WRONG:
+            with self.subTest(source=source):
+                self.assertIn(message, self.made(source))
 
     def test_what_tables_refuse(self):
         for source, message in GIVEN_TABLES_WRONG:

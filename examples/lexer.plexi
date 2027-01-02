@@ -32,6 +32,7 @@ constant bad_letter   = 1
 constant bad_name     = 2
 constant text_open    = 3
 constant text_strange = 4
+constant square_open  = 5
 
 layout token {
     int kind
@@ -46,6 +47,8 @@ layout progress {
     int depth
     int trouble
     int place       // where the letter is that cannot be read
+    int square      // how deep we are in the [ of a matrix, A = [0, 1; 2, 3]. Anywhere else a [ is another language
+    int square_line // where that [ is. 0: we are in none
 }
 
 memory {
@@ -127,6 +130,15 @@ def is_other_language(byte letter, int place) -> bool {
 }
 
 
+// The [ right behind a =, but not []
+def begins_matrix(byte letter, int place) -> bool {
+    good = letter == "[" and now.square_line == 0 and last_is("=")
+    after = place + 1
+    when good and after < count(source) { good = source.after != "]" }
+    return good
+}
+
+
 // Building tokens
 
 def start_token(int kind, int start, int length) {
@@ -141,6 +153,11 @@ def grow_token(int amount) {
 def fail(int trouble) {
     now.state = failed
     now.trouble = trouble
+}
+
+def matrix_is_open() {
+    now.line = now.square_line
+    fail(square_open)
 }
 
 def finish_word() {
@@ -215,6 +232,20 @@ def begin(byte letter, int place) {
             fail(bad_letter)
         }
         when joins_last(letter, place) { grow_token(1) }
+        when begins_matrix(letter, place) {
+            now.depth = now.depth + 1
+            now.square = now.depth
+            now.square_line = now.line
+            start_token(kind_symbol, place, 1)
+        }
+        when (letter == "]" or letter == ";") and now.square_line > 0 and now.depth == now.square {
+            when letter == "]" {
+                now.depth = now.depth - 1
+                now.square_line = 0
+            }
+            start_token(kind_symbol, place, 1)
+        }
+        when (letter == "{" or letter == "}") and now.square_line > 0 { matrix_is_open() }
         when is_symbol(letter) {
             when letter == "(" { now.depth = now.depth + 1 }
             when letter == ")" { now.depth = now.depth - 1 }
@@ -279,6 +310,7 @@ def finish_file() {
     size = count(source)
     last = size - 1
     finish(size)
+    when now.state == between and now.square_line > 0 { matrix_is_open() }
     when now.state == between {
         when size > 0 and not (source.last == newline) { end_line(size) }
         start_token(kind_end, size, 0)
@@ -288,6 +320,7 @@ def finish_file() {
 def read(text path) {
     load source from path otherwise { stop "cannot read the source file" }
     now.line = 1
+    now.square_line = 0
     in order source as letter at place {
         take(letter, place)
     }

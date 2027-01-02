@@ -66,6 +66,203 @@ def fill() {
 """
 
 
+# A matrix in one line, for both compilers
+MATRICES_MOON = """memory { m = 2 by 2 double
+    fits = 1 by 2 double }
+def begin() { m = [0, 1; 5, 6] }
+"""
+MATRICES = """use moon
+constant half = 0.5
+memory {
+    A = 2 by 2 double
+    B = 2 by 1 double
+    w = 2 by 3 float
+    k = 2 by 2 int
+    out = room for 4000 byte
+}
+def say(double x) { add "${as_float(x), 4} " to out }
+def drop(float x, float at) -> float = x * x * at
+def both(table double p) -> double { return p.0.0 * p.1.1 - p.0.1 * p.1.0 }
+def cost(table float p, float x) -> float { return p.0.0 * x * x + p.1.2 * x }
+def show() { count i below 2 { count j below 2 { say(A.i.j) } } }
+def start() {
+    mass = as_double(2)
+    stiff = as_double(3)
+    A = [0, 1; -stiff / mass, half]
+    show()
+    A = [A.1.0, A.0.0;                  // the old A
+         A.1.1, -A.0.1
+        ]
+    show()
+    when both(A) > 0 { A = [1, 2; 3, 4] }
+    say(both(A))
+    B = [1; both(A)]
+    say(B.0.0)
+    say(B.1.0)
+    x = 1.5
+    w = [1, 2.5, x; d drop(x, 2.0) / d x, drop(2.0, 0.25), 1e-3]
+    say(as_double(d cost(w, x) / d x))
+    say(as_double(w.1.0))
+    i = 4
+    k = [i, i + 1; k.0.0, -7]
+    say(as_double(k.0.0 * 1000 + k.0.1 * 100 + k.1.0 * 10 - k.1.1))
+    moon.begin()
+    say(moon.m.1.0)
+    save out to "out" otherwise { stop "no" }
+}
+"""
+MATRICES_SAY = "0.0000 1.0000 -1.5000 0.5000 -1.5000 0.0000 0.5000 -1.0000 -2.0000 1.0000 -2.0000 3.0010 6.0000 4507.0000 5.0000 "       # worked out by hand
+
+
+def matrices_wrong():
+    """[(a program, what both compilers say about it)]"""
+    memory = "memory { a = 2 by 3 double\n v = 6 double\n one = double\n u = 2 by 2 vec3\n g = 2 by 2 float\n out = double }\n"
+    goes = "a matrix goes into memory with rows and columns, in a function"
+    out = [(memory + "def start() {\n x = as_double(3)\n " + line + "\n}\n", message) for line, message in (
+        ('a = [1, 2; 3, 4]', "'a' is 2 by 3, and this matrix is 2 by 2"),
+        ('a = [1, 2, 3; 4, 5]', 'each row of a matrix has as many numbers: the first has 3, and row 2 has 2'),
+        ('a = [1, 2, 3]', "'a' is 2 by 3, and this matrix is 1 by 3"),
+        ('v = [1, 2, 3]', goes),
+        ('one = [1]', goes),
+        ('y = [1, 2, 3]', goes),
+        ('a.0 = [1, 2, 3]', goes),
+        ('when a = [1, 2, 3; 4, 5, 6] { }', goes),
+        ('u = [1, 2; 3, 4]', "and 'u' holds vec3"),
+        ('g = [x, 1; 2, 3]', 'expected float but this is double'),
+        ('a = [1, 2, 3; 4, 5, 6.5 + 1]', 'expected double but this is float'),
+        ('a = [1, , 3; 4, 5, 6]', 'a matrix has a number in each place'),
+        ('a = [1, 2, 3; 4, 5, 6;]', 'a matrix has a number in each place'),
+        ('a = [ ]', 'Plexi has no [ ]'),
+        ('a = []', 'Plexi has no [ ]'),
+        ('y = a[1]', 'Plexi says a.i, not a[i]'),
+        ('a = [1, 2, 3; 4, 5, v[2]]', 'Plexi says a.i, not a[i]'),
+        ('x = x + [1, 2]', 'Plexi says a.i, not a[i]'),
+        ('a = [1, 2, 3; 4, 5, 6] * 2', 'nothing comes behind its ]'),
+        ('a = [1, 2, 3\n when x > 1 { }', 'this [ has no ]'),
+        ('a = [1, 2, 3; 4, 5, 6', 'this [ has no ]'),
+        ('x = 3;', 'a line ends by itself'),
+        ('a = [1, (2; 3), 4; 1, 2, 3]', 'a line ends by itself'),
+        ('each a as q { a = [1, 2, 3; 4, 5, 6] }', 'inside each, '),
+    )]
+    for name, message in (("m", "so only "), ("nothing", goes)):            # memory of another file
+        out.append(({"main": f"use moon\n{memory}def start() {{ moon.{name} = [1, 2; 3, 4] }}\n", "moon": MATRICES_MOON}, message))
+    return out + [(memory + "def f(many double a) { a = [1, 2, 3; 4, 5, 6] }\ndef start() { f(into v) }\n", goes),                # this a is no table
+                  (memory + "def f() -> int { a = [1, 2, 3; 4, 5, 6]\n return 3 }\ndef start() { x = f() }\n", "cannot change memory"),
+                  ("constant c = [1, 2]\ndef start() { }\n", goes), ("memory { c = [1, 2] }\ndef start() { }\n", goes),
+                  (memory + "def f(table double p) { p = [1, 2, 3; 4, 5, 6] }\ndef start() { f(a) }\n", "'f' can only look at the table p")]
+
+
+MATRICES_WRONG = matrices_wrong()
+
+
+# Tables that a function may fill, for both compilers. None: nothing is wrong
+FILLED_LAB = """memory { seed = 2 by 2 double
+    asked = int }
+def times(table double p, table double s, table double made) {
+    count i below lines(made) { count j below columns(made) { made.i.j = sum(p.i.k * s.k.j for k) } }
+}
+def unit(table double p) { each p as x at i, j {
+    x = as_double(0)
+    when i == j { x = as_double(1) }
+} }
+def turn(table double p, double c, double s) { p = [c, -s; s, c] }
+def zero(many double all) { count i below count(all) { all.i = as_double(0) } }
+def again(table double p, table double spare, int n) {
+    unit(into seed)
+    times(p, seed, into spare)
+    zero(into p)
+    count i below n { p.i.0 = spare.i.1 * 2 }
+}
+def fill(table float p, float by) {
+    each p as x at i, j { x = as_float(i * 2 + j) * by }
+}
+def smallest(table int p) changes -> int {
+    asked = asked + 1
+    least = p.0.0
+    count i below lines(p) { count j below columns(p) { when p.i.j < least { least = p.i.j } } }
+    p.0.0 = least
+    return least
+}
+def own() -> double { return seed.1.1 }
+def begin() { unit(into seed) }
+"""
+FILLED = """use lab
+memory {
+    a = 2 by 3 double
+    b = 3 by 2 double
+    c = 2 by 2 double
+    d = 2 by 2 double
+    w = 2 by 2 float
+    k = 2 by 3 int
+    out = room for 4000 byte
+}
+def say(double x) { add "${as_float(x), 4} " to out }
+def show(table double p) { count i below lines(p) { count j below columns(p) { say(p.i.j) } } }
+def cost(table float p, float x) -> float { return p.1.1 * x * x + p.0.1 * x }
+def copy(table double p, table double made) { each made as x at i, j { x = p.i.j } }
+def start() {
+    a = [1, 2, 3; 4, 5, 6]
+    b = [1, 0; 0, 1; 1, 1]
+    lab.times(a, b, into c)
+    show(c)
+    lab.turn(into d, as_double(0.5), as_double(2))
+    show(d)
+    copy(c, into d)
+    lab.again(into d, into c, 2)
+    show(d)
+    lab.fill(into w, 0.5)
+    say(as_double(d cost(w, 2.0) / d x))
+    k = [5, 4, 3; 9, 2, 8]
+    n = lab.smallest(into k)
+    say(as_double(n * 10 + k.0.0))
+    lab.begin()
+    say(lab.own())
+    save out to "out" otherwise { stop "no" }
+}
+"""
+FILLED_SAY = "4.0000 5.0000 10.0000 11.0000 0.5000 -2.0000 2.0000 0.5000 10.0000 0.0000 22.0000 0.0000 6.5000 22.0000 1.0000 "       # worked out by hand
+FILLED_WRONG = [
+    ('memory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef f(table double p) { p.0.0 = as_double(1) }\ndef start() { f(a) }',
+     "'f' can only look at the table p: p.i.j, lines(p) and columns(p), or give it on to another function. If it may change it, the call says so: f(into ...)"),
+    ('memory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef f(table double p) { p.0.0 = as_double(1) }\ndef start() { f(into v) }',
+     "and 'v' has 1"),
+    ('memory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef f(table double p) { p.0.0 = as_double(1) }\ndef start() { f(into nothing) }',
+     "'f' wants a table of double for p"),
+    ('memory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef f(table double p) { p.0.0 = as_double(1) }\ndef start() { f(into into a) }',
+     "'f' wants a table of double for p"),
+    ('memory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef f(table double p) { p.0.0 = as_double(1) }\ndef g(table double q) { f(into q) }\ndef start() { g(a) }',
+     "'g' can only look at the table q"),
+    ('memory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef f(table double p) { p.0.0 = as_double(1) }\ndef g(table double q) { f(q) }\ndef start() { g(into a) }',
+     "'f' can only look at the table p"),
+    ({'main': 'use moon\nmemory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef f(table double p) { p.0.0 = as_double(1) }\ndef start() { f(into moon.m) }', 'moon': 'memory { m = 2 by 3 double }\n'},
+     "'moon.m' belongs to moon, so only moon can let another function change it"),
+    ({'main': 'use moon\nuse lab\nmemory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef start() { lab.f(into moon.m) }', 'moon': 'memory { m = 2 by 3 double }\n', 'lab': 'def f(table double p) { p.0.0 = as_double(1) }\n'},
+     "'moon.m' belongs to moon, so only moon can let another function change it"),
+    ({'main': 'use moon\nuse lab\nmemory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef start() { moon.go() }', 'moon': 'use lab\nmemory { m = 2 by 3 double }\ndef go() { lab.g(into m) }\n', 'lab': 'def f(table double p) { p.0.0 = as_double(1) }\ndef g(table double q) { f(into q)\n q = [1, 2, 3; 4, 5, 6] }\n'},
+     None),
+    ({'main': 'use moon\nuse lab\nmemory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef start() { moon.go() }', 'moon': 'memory { m = 2 by 3 double }\ndef go() { lab.f(into m) }\n', 'lab': 'def f(table double p) { p.0.0 = as_double(1) }\n'},
+     'so only '),
+    ('memory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef f(table double p) { clear p }\ndef start() { f(into a) }',
+     "'f' can read the table p, and change it with p.i.j = 1"),
+    ('memory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef f(table double p) { p = 3 }\ndef start() { f(into a) }',
+     "'f' can read the table p, and change it with"),
+    ('memory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef f(table double p) { p = [1, 2; 3, 4] }\ndef start() { f(into a) }',
+     "'a' is 2 by 3, and this matrix is 2 by 2"),
+    ('memory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef f(table double p) -> double { p.0.0 = as_double(1)\n return p.0.0 }\ndef start() { out = f(into a) }',
+     'cannot change memory'),
+    ('memory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef f(table double p) -> double { return p.0.0 }\ndef start() { out = f(into a) }',
+     None),
+    ('memory { a = 2 by 3 double\n v = 6 double\n out = double }\nmemory { rows = 3 float }\ndef f(table double p) { p.0.0 = as_double(1) }\ndef start() { each rows as r { f(into a) } }',
+     'inside each, '),
+    ('memory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef f(int n) into_ a { }\ndef start() { f(3) }',
+     'names cannot end with an underscore'),
+    ({'main': 'use lab\nmemory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef start() { lab.f(into a, 1) }', 'lab': 'def f(table double p, int main) { p.0.0 = as_double(main) }\n'},
+     "'f' has a name 'main' of its own"),
+    ({'main': 'use lab\nmemory { a = 2 by 3 double\n v = 6 double\n out = double }\ndef start() { lab.f(into a)\n lab.h() }', 'lab': 'def f(table double p) { p.0.0 = as_double(1) }\ndef h() { main.a.0.0 = as_double(3) }\n'},
+     'so only '),
+]
+
+
 # Tables that are given, for both compilers. test_selfhost.py uses them too
 GIVEN_TABLES_LAB = """def dot(table double p, table double s, int row, int col) -> double {
     return sum(p.row.j * s.j.col for j)
@@ -141,8 +338,7 @@ def tables_wrong():
         "has a name 'moon' of its own, or a field, and p comes from the file moon"
     out = [(first + f"def start() {{ out = f({gift}) }}", message) for gift, message in (
         ("v, 0", "two sides like 3 by 4 double, and 'v' has 1"), ("one, 0", "and 'one' has 0"), ("box, 0", "and 'box' has 3"), ("r, 0", "and 'r' has 1"),
-        ("g, 0", "'f' wants a table of double for p, and 'g' holds float"), ("nothing, 0", wants), ("3, 0", wants), ("", wants), ("a.0, 0", wants),
-        ("into a, 0", "'f' only looks at p, so give it without into"))]
+        ("g, 0", "'f' wants a table of double for p, and 'g' holds float"), ("nothing, 0", wants), ("3, 0", wants), ("", wants), ("a.0, 0", wants))]
     out.append((first + "def h(many double a) -> double { return f(a, 0) }\ndef start() { out = h(v) }", wants))        # a is not the memory a here
     out += [(memory + "def fill(many double x) { x.0 = as_double(1) }\n" + f"def w(table double p) {{ {body} }}\ndef start() {{ w(a) }}", looks) for body in (
         "p.0.0 = as_double(1)", "when true { p.0.0 = as_double(1) }", "clear p", "each p as x { x = as_double(1) }", "fill(into p)", "p = 3", "count p below 2 { }")]
@@ -2951,6 +3147,34 @@ def never(def f) -> float { return f(1.0) }
             with self.subTest(source=source), self.assertRaises(CompileError) as caught:
                 understand(source)
             self.assertIn(message, str(caught.exception))
+
+    def test_matrices(self):
+        """A = [0, 1; 2, 3]: each number is worked out before the first is written. selfhost's test_matrices runs it everywhere"""
+        with tempfile.TemporaryDirectory() as folder:
+            vm.Machine(middle.lower(understand({"main": MATRICES, "moon": MATRICES_MOON})), home=folder, saves=True).call("start")
+            self.assertEqual((Path(folder) / "out").read_text(), MATRICES_SAY)
+
+    def test_what_matrices_refuse(self):
+        for source, message in MATRICES_WRONG:
+            with self.subTest(source=source), self.assertRaises(CompileError) as caught:
+                understand(source)
+            self.assertIn(message, str(caught.exception))
+
+    def test_filled_tables(self):
+        """lab.times(a, b, into c): a function fills a table, also one of another file. selfhost's test_filled_tables runs it everywhere"""
+        with tempfile.TemporaryDirectory() as folder:
+            vm.Machine(middle.lower(understand({"main": FILLED, "lab": FILLED_LAB})), home=folder, saves=True).call("start")
+            self.assertEqual((Path(folder) / "out").read_text(), FILLED_SAY)
+
+    def test_what_filling_refuses(self):
+        for source, message in FILLED_WRONG:
+            with self.subTest(source=source):
+                if message is None:
+                    understand(source)
+                    continue
+                with self.assertRaises(CompileError) as caught:
+                    understand(source)
+                self.assertIn(message, str(caught.exception))
 
     def test_only_copies_go_on(self):
         """A function that is given something, and that nobody calls, is not there, and is not checked either"""

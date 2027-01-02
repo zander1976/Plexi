@@ -6,7 +6,8 @@
 // Plexi, and every check sees what it always sees. The function with the words itself goes away: only its copies stay.
 //
 // A table is memory with rows and columns:   def dot(table double p, ...) -> double. It is only looked at. In the copy for a, p.i.j is a.i.j, and lines(p)
-// and columns(p) are its two sides, as numbers.
+// and columns(p) are its two sides, as numbers. With fill(into a) the function may change it too. If a is of another file, the copy says so to
+// selfhost/compile.plexi, with a name that nobody can write:   def fill_with_main_a_into() into_ main.a { }
 
 constant gv_function = 0
 constant gv_file     = 1
@@ -35,6 +36,7 @@ layout gv_bind {
     token what
     int   rows                              // the sides of a table
     int   columns
+    bool  is_into                           // the function may change it
 }
 layout gv_copy {
     int   generic
@@ -383,9 +385,20 @@ def gv_has_own(int begins, int ends, token name) -> bool {
             is_sign = is_token(k - 1, "as") or is_token(k - 1, "at") or is_token(k - 1, "count") or is_token(k - 1, "for") or deep == 0 and is_token(k - 1, ",")
             choose {
                 when k < closes { when is_name_token(k - 1) and (k + 1 == closes or is_token(k + 1, ",")) { found = true } }
-                otherwise { when is_token(k + 1, "=") or is_sign and not is_token(k + 1, ".") { found = true } }
+                otherwise { when is_token(k + 1, "=") and not is_token(k + 2, "[") or is_sign and not is_token(k + 1, ".") { found = true } }
             }
         }
+    }
+    return found
+}
+
+// Was this memory of another file given to the function at begins with into?
+def gv_may_change(int begins, token in_home, token name) -> bool {
+    found = false
+    k = after_all(begins + 2)
+    repeat until not is_token(k, "into_") {
+        when gv_same_home(gv_home_of(k + 1), in_home) and same_text_as(name, k + 3) { found = true }
+        k = k + 4
     }
     return found
 }
@@ -399,9 +412,11 @@ def gv_look_around(int at) {
 }
 
 // The words from a to b are given for a table. What is wrong goes to bad_shape
-def gv_read_table(token name, gv_want want, int a, int b, int line) {
+def gv_read_table(token name, gv_want want, int from, int b, int line) {
+    gives_into = b - from > 1 and is_token(from, "into") and is_name_token(from + 1)
+    a = from
+    when gives_into { a = from + 1 }
     long = b - a
-    gives_into = long > 1 and is_token(a, "into") and is_name_token(a + 1)
     w = -1
     in_home = gv.home
     when long == 1 and is_name_token(a) { w = a }
@@ -425,11 +440,6 @@ def gv_read_table(token name, gv_want want, int a, int b, int line) {
         add "'" to bad_shape
         gv_say(name)
         choose {
-            when gives_into {
-                add "' only looks at " to bad_shape
-                gv_say(want.word)
-                add ", so give it without into" to bad_shape
-            }
             when m < 0 {
                 add "' wants a table of " to bad_shape
                 gv_say(want.type)
@@ -463,7 +473,21 @@ def gv_read_table(token name, gv_want want, int a, int b, int line) {
         }
         bad_line = line
     }
-    add gv_bind(want.word, gv_table, in_home, what, gv_side.rows, gv_side.columns) to gv_now
+    when gives_into and count(bad_shape) == 0 and not gv_same_home(in_home, gv.home) {
+        when not gv_may_change(gv_side.begins, in_home, what) {         // then a and m are of the file in_home, and a is its word
+            add "'" to bad_shape
+            gv_say(word_at(a))
+            add "." to bad_shape
+            gv_say(what)
+            add "' belongs to " to bad_shape
+            gv_say(word_at(a))
+            add ", so only " to bad_shape
+            gv_say(word_at(a))
+            add " can let another function change it" to bad_shape
+            bad_line = line
+        }
+    }
+    add gv_bind(want.word, gv_table, in_home, what, gv_side.rows, gv_side.columns, gives_into) to gv_now
 }
 
 def gv_has_field(token name) -> bool {       // has any layout a field with this name?
@@ -485,8 +509,8 @@ def gv_has_field(token name) -> bool {       // has any layout a field with this
     return found
 }
 
-// A table that is given is only read, and its file is no name in this function
-def gv_only_looked_at(int copy) {
+// A table that is given is only read, or also filled if the call said into. And its file is no name in this function
+def gv_well_used(int copy) {
     c = gv_copies.copy
     gi = c.generic
     g = gv_generics.gi
@@ -525,7 +549,26 @@ def gv_only_looked_at(int copy) {
                     before = k - 1
                     begins_line = tokens.before.kind == kind_newline or is_token(before, "{") or is_token(before, "}")
                     is_good = (is_token(before, "(") or is_token(before, ",")) and (is_token(k + 1, ")") or is_token(k + 1, ","))      // count(p), or given on
-                    when is_token(k + 1, ".") { is_good = not begins_line and not is_token(before, "clear") and not is_token(before, "into") }
+                    when is_token(k + 1, ".") { is_good = (bind.is_into or not begins_line) and not is_token(before, "clear") and not is_token(before, "into") }
+                    when bind.is_into and not is_token(k + 1, ".") {
+                        when is_token(before, "into") and (is_token(k + 1, ")") or is_token(k + 1, ",")) { is_good = true }
+                        when is_token(before, "each") and is_token(k + 1, "as") { is_good = true }
+                        when begins_line and is_token(k + 1, "=") and is_token(k + 2, "[") { is_good = true }
+                    }
+                    when not is_good and bind.is_into and count(bad_shape) == 0 {
+                        add "'" to bad_shape
+                        gv_say(g.name)
+                        add "' can read the table " to bad_shape
+                        gv_say(bind.word)
+                        add ", and change it with " to bad_shape
+                        gv_say(bind.word)
+                        add ".i.j = 1, " to bad_shape
+                        gv_say(bind.word)
+                        add " = [1, 0; 0, 1], each " to bad_shape
+                        gv_say(bind.word)
+                        add " as x { x = 1 }, or give it on with into" to bad_shape
+                        bad_line = tokens.k.line
+                    }
                     when not is_good and count(bad_shape) == 0 {
                         add "'" to bad_shape
                         gv_say(g.name)
@@ -537,7 +580,9 @@ def gv_only_looked_at(int copy) {
                         gv_say(bind.word)
                         add ") and columns(" to bad_shape
                         gv_say(bind.word)
-                        add "), or give it on to another function" to bad_shape
+                        add "), or give it on to another function. If it may change it, the call says so: " to bad_shape
+                        gv_say(g.name)
+                        add "(into ...)" to bad_shape
                         bad_line = tokens.k.line
                     }
                 }
@@ -591,7 +636,7 @@ def gv_read_call(int generic, int opens, int closes, int line) {
         }
         choose {
             when want.kind == gv_table { }
-            when is_good { add gv_bind(want.word, want.kind, in_home, what, 0, 0) to gv_now }
+            when is_good { add gv_bind(want.word, want.kind, in_home, what, 0, 0, false) to gv_now }
             otherwise { gv_wrong(g.name, want.kind, want.word, line) }
         }
     }
@@ -610,6 +655,7 @@ def gv_put_name(int generic, int number, int line) {
             put("_")
         }
         gv_put_text(b.what)
+        when b.is_into { put("_into") }
     }
     when number > 1 {
         put("_")
@@ -625,7 +671,7 @@ def gv_same_gifts(int copy) -> bool {       // is what gv_now has what this copy
         n = c.first + i
         a = gv_now.i
         b = gv_binds.n
-        same = gv_same_home(a.home, b.home) and is_same_text(a.what, b.what)
+        same = gv_same_home(a.home, b.home) and is_same_text(a.what, b.what) and a.is_into == b.is_into
     } }
     return same
 }
@@ -808,7 +854,7 @@ def gv_make(int copy) {
     c = gv_copies.copy
     gi = c.generic
     g = gv_generics.gi
-    gv_only_looked_at(copy)
+    gv_well_used(copy)
     clear later
     closes = after_all(g.opens) - 1
     ends = gv_body_ends(g.opens)
@@ -832,7 +878,21 @@ def gv_make(int copy) {
             gv_written_in(copy, piece.a, piece.b - 1)
         }
     }
-    gv_written_in(copy, closes, ends)
+    add tokens.closes to later
+    when not is_token(closes + 1, "->") {                   // with -> it changes nothing
+        count i below c.binds {
+            n = c.first + i
+            bind = gv_binds.n
+            when bind.kind == gv_table and bind.is_into and not gv_same_home(bind.home, g.home) {
+                fresh_word("into_", kind_name, name.line)
+                gv_put_home(bind.home)
+                put(".")
+                gv_put_text(bind.what)
+                put_words(name.line)
+            }
+        }
+    }
+    gv_written_in(copy, closes + 1, ends)
     add newline to unfolded
     put_words(tokens.ends.line)
     gv_put_in_file(g.home)

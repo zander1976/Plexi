@@ -760,6 +760,7 @@ use state
 
 state.begin(2, 1, 1)                2 states, 1 input, 1 output, all 0 and continuous. state.begin_discrete(2, 1, 1, 0.01) is ss(A, B, C, D, Ts)
 state.put_a(0, 1, 1.0)              A.0.1 = 1. And put_b, put_c, put_d
+state.model(A, B, C)                instead of both, from tables of your own: A = [0, 1; 0, 0], and the sides say how many
 state.from_transfer(tops, lows)     tf2ss, the highest power first, in MATLAB's own form. to_transfer(0, 0) and back: state.over and state.under
 state.to_discrete(0.01)             c2d with a zero-order hold, by e^(A T). state.dt is 0.01 from then on, and lqr and kalman are discrete too
 state.step(0, 5)                    step: state.times, state.seen.k.i (output i), state.path.k.i (state i). answers_of(1) gives output 1 as floats for a chart
@@ -1745,6 +1746,17 @@ back views, where something begins and how many bytes it has, as `part` does. So
 - **`load given from arguments`** has the words the program was started with, each with a newline behind it: `./plexi run prog.plexi a b`, `./prog a b` for the C of
   `selfhost/build.sh`, or behind the folder for WebAssembly. None is fine too, and then `given` is empty. If they do not fit, `otherwise` runs. They can only be read.
 
+## A matrix in one line
+
+Memory with rows and columns can be filled as it is written on paper, rows by `;` and numbers by `,`:
+
+    memory { A = 2 by 2 double }
+    def start() { A = [0, 1; -k / m, -c / m] }
+
+Each place has maths in it, and a line may break inside the `[ ]`. Every number is worked out before the first one is written, so `A = [A.1.0, A.1.1; A.0.0, A.0.1]` swaps the rows. The sides
+have to be those of `A`, and the numbers fit by the same rules as `A.0.0 = ...`: a plain `0` is fine in a double, a float in a variable is not, and a unit inside is not checked. Only for `double`,
+`float` and `int`, memory with two sides, and a file fills only its own. Anywhere else a `[` is still not Plexi: it is `a.i`, not `a[i]`.
+
 ## Something given to a function
 
 A function, a file, a layout or a table can be given by its name. The function says what it wants with `def`, `file`, `layout` or `table`:
@@ -1770,9 +1782,17 @@ it runs. A function that is given something and that nobody calls is not there a
       x = dot(a, b, 1, 2)                     instead of dot(a, 4, b, 3, 1, 2, 4)
 
   In the function `p.i.j` is one number, `lines(p)` and `columns(p)` are its two sides as whole numbers, and `p` can be given on, also to a `many`. The sides are those memory was made with, so a
-  function for a smaller part takes how much of it counts as an `int`. It is only looked at: `p.i.j = 1`, `clear p` and `into p` are refused, and so is memory with one or three sides or of another
-  type. A slope goes through it, `d cost(w, x) / d x`, but blame (`after think()`) does not go into a function that reads the weight itself, as always. `many` stays one long row. A call in `${ }` is not
+  function for a smaller part takes how much of it counts as an `int`. It is only looked at, unless the call says `into`; memory with one or three sides or of
+  another type is refused. A slope goes through it, `d cost(w, x) / d x`, but blame (`after think()`) does not go into a function that reads the weight itself, as always. `many` stays one long row. A call in `${ }` is not
   seen: put it in a variable first. `table kinds of ball { }` in a file is something else, and stays what it was.
+- **A function that fills a table.** The call says it, as for a `many`, and only the file that has the memory can (or a function that got it with `into` itself):
+
+      def times(table double p, table double s, table double made) {
+          count i below lines(made) { count j below columns(made) { made.i.j = sum(p.i.k * s.k.j for k) } }
+      }
+      lab.times(a, b, into c)
+
+  It changes it with `made.i.j = ...`, `made = [1, 0; 0, 1]` or `each made as x at i, j { x = ... }`, or gives it on with `into`. Do not give `c` also as `a` here: then it reads what it just wrote.
 - `packages/sorting`: `sorting.sort(cheaper, prices, into order)` and `sorting.sort_rows(enemy, weaker, enemies, into order)`. A heap, in order
   itself: n log n, nothing more is needed, and two that are as good as each other keep the order they had. By one column it is easier: `sorting.up(prices, into order)`, `sorting.down(...)`.
 - **Each field of a layout.** In a function that is given a layout, or anywhere, `each field of thing as f at k { }` is written out once for every field before anything else, in its own `{ }`.

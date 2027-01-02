@@ -684,6 +684,7 @@ def lexer_words() {
     choose {
         when now.trouble == text_open { add "this text has no closing quote" to complaint }
         when now.trouble == text_strange { add "text can only hold plain characters for now" to complaint }
+        when now.trouble == square_open { add "this [ has no ]" to complaint }
         when now.trouble == bad_name {
             last = count(tokens) - 1
             add "'" to complaint
@@ -3385,9 +3386,25 @@ def will_change(int g) {
         when groups.g.is_table { wrong("this is a table, and a table never changes") }
         given = given_as(g)
         when given == 0 { wrong("this function was given this memory to look at. If it may change it, the call says so: into") }
-        when given < 0 and groups.g.file != my.file { wrong("this belongs to another file, so only that one can change it") }
+        when given < 0 and groups.g.file != my.file and not was_given_into(g) { wrong("this belongs to another file, so only that one can change it") }
         when my.mode == in_past { wrong("while files run together, a file changes only its own memory, and this belongs to another one. Do it before or after together") }
     }
+}
+
+// Does the head of this function say into_ other.a? Only selfhost/givens.plexi writes that, for a table that was given with into
+def was_given_into(int g) -> bool {
+    found = false
+    f = my.function
+    k = functions.f.at
+    repeat until is_token(k, "{") or k >= count(tokens) - 1 {
+        when is_token(k, "into_") {
+            n = k + 3
+            in_file = k + 1
+            when file_called(tokens.in_file.start, tokens.in_file.length) == groups.g.file and same(groups.g.short, groups.g.short_length, tokens.n.start, tokens.n.length) { found = true }
+        }
+        k = k + 1
+    }
+    return found
 }
 
 // In a version of a function that takes memory: -1 if this memory was not given, 0 if it was to look at, 1 if the call said into
@@ -8159,6 +8176,7 @@ def compile(text from, text into) {
     add_answers()
     add_givens()
     add_fields()
+    add_matrices()
     add_units()
     add_colors()
     add_blocks()

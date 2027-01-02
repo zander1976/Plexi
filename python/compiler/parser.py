@@ -378,9 +378,13 @@ class Parser:
 
     def function(self):
         name, params, returns = self.promised()
+        may_change = []
+        while self.now.text == "into_":             # only givens.py writes that
+            self.next()
+            may_change.append(self.memory_name())
         body = self.block(self.statement)
         first = next((i for i, one in enumerate(body) if not isinstance(one, tree.Promise)), len(body))
-        return tree.Function(name.text, params, returns, body[first:], name.line, body[:first])
+        return tree.Function(name.text, params, returns, body[first:], name.line, body[:first], may_change)
 
     def promised(self, is_outside=False):
         """name(int a, int b) -> int"""

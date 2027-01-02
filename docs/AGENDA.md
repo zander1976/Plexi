@@ -19,6 +19,20 @@ Every job has one program that tests it. Where that program comes out ugly, the 
 | Many machines | raft, many | memory on another machine, overlap |
 | Robot car, drone | mpc, mend, detector | streams from sensors, time stamps, poses, drivers |
 
+## What everybody takes for granted
+
+The first question for each thing we build is not how others do it, but what they take for granted, and if it has to be so. Then a test or a number says if ours is better. If the usual way is better, we take it.
+
+| Taken for granted | Does it have to be? | How we find out |
+|---|---|---|
+| Parallel programs give slightly other answers each time | No: the same bits on cores and GPU | tested; what it costs is measured, other cards still to do |
+| You write where things run | Maybe not: it can be chosen, because the answer cannot change | 29 and 105: chosen against picked by hand |
+| Slopes need a library, or maths by hand | No: `d cost / d w` is a line of the language | tested; through time is still open (85) |
+| The fastest way alone is the best way | No: a team took 3 cores and not 18 | contest/TEAM.md; in the language with 105 |
+| A matrix is a thing of its own, with its own rules | Maybe not: it is memory with sides | the same control problem in MATLAB and in Plexi, lines and mistakes |
+| Text needs a heap, and memory that grows | Open | 98 and 99: the fuzzer and the editor server without one |
+| A robot needs programs that send each other messages through something in the middle | Open | 106 and 107, later |
+
 ## The circle
 
     write a job  ->  run it in the VM  ->  see why it is slow or ugly  ->  change the way, or the language  ->  same bits? keep it  ->  again

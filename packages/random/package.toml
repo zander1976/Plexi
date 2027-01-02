@@ -1,0 +1,2 @@
+about = "Random numbers from Philox4x32-10: a function of the seed, the row and k, with no state. Floats, doubles, whole numbers and a bell"
+version = "1"

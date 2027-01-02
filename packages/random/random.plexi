@@ -1,0 +1,143 @@
+// Random numbers that are a function of (seed, row, k), as luck( ) is, but from 128 bits instead of 32: Philox4x32-10 of Salmon, Moraes, Dror and
+// Shaw, "Parallel random numbers: as easy as 1, 2, 3" (SC 2011). There is no state, so every row of an `each` can ask on its own, in any order.
+//
+//     random.even(seed, row, k)                  from 0 up to 1, a float with 24 bits. Number k of this row
+//     random.even_double(seed, row, k)           the same as a double, with 53 bits
+//     random.bell(seed, row, k)                  a bell: 0 on average, with a spread of 1 (others say a normal). At most 6.8 from 0
+//     random.bell_double(seed, row, k)           the same as a double. At most 8.6 from 0
+//     random.pick(seed, row, k, n)               a whole number from 0 up to n
+//     random.bits(seed, row, k)                  all 32 bits, as an int
+//
+// Two different questions never share a place to draw from: not two seeds, not two rows, not two k, and not even( ) and bell( ) with the same k.
+// For one number more, a round or a picture, there is a part: random.even_in(seed, part, row, k), and the same for the others.
+// Each call works out four numbers and gives one or two of them. Who wants all four asks random.four(seed, part, row, block).
+
+use maths
+
+layout random_four {                        // what Philox gives at once: 4 times 32 bits
+    int a
+    int b
+    int c
+    int d
+}
+
+// Each kind of question has draws of its own
+constant for_bits = 0
+constant for_even = 1
+constant for_double = 2
+constant for_bell = 3
+constant for_bell_double = 4
+constant for_pick = 5
+constant for_four = 6
+
+
+// Philox
+
+// The high 32 bits of a * b, both without a sign. In halves of 16 bits, so it needs no int64 and runs on a GPU
+def high(int a, int b) -> int {
+    a_low = both_bits(a, 65535)
+    a_high = shifted(a, -16)
+    b_low = both_bits(b, 65535)
+    b_high = shifted(b, -16)
+    one = a_high * b_low + shifted(a_low * b_low, -16)          // fits: (2^16 - 1)^2 + 2^16 - 1 is less than 2^32
+    two = a_low * b_high + both_bits(one, 65535)
+    return a_high * b_high + shifted(one, -16) + shifted(two, -16)
+}
+
+// Ten rounds. a to d are the counter, and key and key2 the key, in the order of the authors' own code (Random123)
+def philox(int a, int b, int c, int d, int key, int key2) -> random_four {
+    count round below 10 {
+        high_a = high(a, -766435501)                            // 0xD2511F53
+        high_c = high(c, -845247145)                            // 0xCD9E8D57
+        low_a = a * -766435501
+        low_c = c * -845247145
+        a = different_bits(different_bits(high_c, b), key)
+        b = low_c
+        c = different_bits(different_bits(high_a, d), key2)
+        d = low_a
+        key = key - 1640531527                                  // 0x9E3779B9, the golden ratio
+        key2 = key2 - 1150833019                                // 0xBB67AE85, root(3) - 1
+    }
+    return random_four(a, b, c, d)
+}
+
+def one_of(random_four all, int which) -> int {
+    out = all.a
+    when which == 1 { out = all.b }
+    when which == 2 { out = all.c }
+    when which == 3 { out = all.d }
+    return out
+}
+
+def four(int seed, int part, int row, int block) -> random_four { return philox(block, row, part, for_four, seed, 0) }
+
+def word(int seed, int part, int row, int k, int kind) -> int {
+    return one_of(philox(shifted(k, -2), row, part, kind, seed, 0), both_bits(k, 3))
+}
+
+
+// From bits to numbers
+
+def as_even(int bits) -> float { return as_float(shifted(bits, -8)) * 0.000000059604644775390625 }         // the 24 highest, / 2^24
+
+def as_even_double(int a, int b) -> double {                    // 27 bits and 26 bits, / 2^53
+    return (as_double(shifted(a, -5)) * 67108864.0 + as_double(shifted(b, -6))) * 0.00000095367431640625 * 0.00000095367431640625 * 0.0001220703125
+}
+
+// Box and Muller. All 32 bits go in the distance, and never 0, so the far ends are there too
+def as_bell(int a, int b) -> float {
+    far = as_even(a) + (as_float(both_bits(a, 255)) + 0.5) * 0.00000000023283064365386962890625                     // / 2^32
+    return root(-2 * maths.log(far)) * maths.cos(6.2831853 * as_even(b))
+}
+
+def as_bell_double(int a, int b, int c, int d) -> double {
+    far = 1.0 - as_even_double(a, b)
+    return root(-2.0 * maths.log(far)) * maths.cos(as_even_double(c, d) * 6.283185307179586)
+}
+
+
+// The questions
+
+def bits_in(int seed, int part, int row, int k) -> int { return word(seed, part, row, k, for_bits) }
+
+def even_in(int seed, int part, int row, int k) -> float { return as_even(word(seed, part, row, k, for_even)) }
+
+def even_double_in(int seed, int part, int row, int k) -> double {
+    all = philox(shifted(k, -1), row, part, for_double, seed, 0)
+    a = all.a
+    b = all.b
+    when both_bits(k, 1) == 1 {
+        a = all.c
+        b = all.d
+    }
+    return as_even_double(a, b)
+}
+
+def bell_in(int seed, int part, int row, int k) -> float {
+    all = philox(shifted(k, -1), row, part, for_bell, seed, 0)
+    a = all.a
+    b = all.b
+    when both_bits(k, 1) == 1 {
+        a = all.c
+        b = all.d
+    }
+    return as_bell(a, b)
+}
+
+def bell_double_in(int seed, int part, int row, int k) -> double {
+    all = philox(k, row, part, for_bell_double, seed, 0)
+    return as_bell_double(all.a, all.b, all.c, all.d)
+}
+
+// The high half of n times 32 bits: no number is more likely than another by more than n in 2^32
+def pick_in(int seed, int part, int row, int k, int n) -> int {
+    expects n > 0
+    return high(word(seed, part, row, k, for_pick), n)
+}
+
+def bits(int seed, int row, int k) -> int { return bits_in(seed, 0, row, k) }
+def even(int seed, int row, int k) -> float { return even_in(seed, 0, row, k) }
+def even_double(int seed, int row, int k) -> double { return even_double_in(seed, 0, row, k) }
+def bell(int seed, int row, int k) -> float { return bell_in(seed, 0, row, k) }
+def bell_double(int seed, int row, int k) -> double { return bell_double_in(seed, 0, row, k) }
+def pick(int seed, int row, int k, int n) -> int { return pick_in(seed, 0, row, k, n) }

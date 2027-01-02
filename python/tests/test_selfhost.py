@@ -1451,6 +1451,45 @@ for name in ("waves", "system", "stats", "judge", "space", "numbers", "maths"):
 SEEING = test_seeing.PROGRAM.replace('    pictures.open("a.png")', '    pictures.open("in.jpg")\n    add part(pictures.dots, 0, pictures.wide * pictures.high * 3) to out\n    pictures.open("a.png")')
 
 
+# packages/random: Philox, the same everywhere. Floats and ints in one each, that can go to a card, and doubles in another, that stay on the cores
+RANDOM = {"main": """use random
+layout asked { int bits, float even, float bell, int pick, int fourth }
+memory { rows = 512 asked
+    exact = 256 double
+    bells = 256 double
+    out = room for 16000 byte }
+def write(int x) { count k below 4 { add as_byte(both_bits(shifted(x, -8 * k), 255)) to out } }
+def write_double(double x) {                    // its 53 bits, in two ints: x is from -16 up to 16
+    top = as_int(x * 67108864.0)
+    write(top)
+    write(as_int((x * 67108864.0 - as_double(top)) * 1073741824.0))
+}
+def start() {
+    each rows as r at i {
+        bits = random.bits(2027, i, i * 77 - 9000)
+        even = random.even(-3, i, 5)
+        bell = random.bell_in(1, i / 7, i, i)
+        pick = random.pick(i, 4, 1, 1000)
+        all = random.four(8, 1, i, 2)
+        fourth = all.d
+    }
+    each exact as x at i { x = random.even_double(5, i, i) }
+    each bells as x at i { x = random.bell_double(5, i, i) }
+    in order rows as r {
+        write(r.bits)
+        write(as_bits(r.even))
+        write(as_bits(r.bell))
+        write(r.pick)
+        write(r.fourth)
+    }
+    in order exact as x { write_double(x) }
+    in order bells as x { write_double(x) }
+    save out to "out" otherwise { stop "cannot save" }
+}
+"""}
+for name in ("random", "maths"):
+    RANDOM[name] = (selfhost.HERE / f"packages/{name}/{name}.plexi").read_text()
+
 # packages/chance: luck with a seed for each row, how sure, Bayes, walks. And the filters of waves
 CHANCE = {"main": """use chance
 use stats
@@ -3330,6 +3369,14 @@ def start() {
         """packages/chance and the filters of waves: luck for each row from a seed, how sure, Bayes and walks, the same to the last bit everywhere"""
         out = self.everywhere(CHANCE)
         self.assertGreater(len(out), 4 * (64 + 40 + 300 + 32 + 900))
+
+    def test_random(self):
+        """packages/random: Philox in ints, floats, a bell and doubles, the same to the last bit everywhere, and with the rows `on gpu` too"""
+        out = self.everywhere(RANDOM, ("Python", "vm.c", "C", "all cores", "wasm"))           # run.plexi cannot make an int of a double yet
+        self.assertEqual(len(out), 512 * 20 + 512 * 8)
+        self.assertEqual(self.everywhere(on_card(RANDOM, "rows"), ON_CARD), out)
+        floats = dict(RANDOM, main="\n".join(line for line in RANDOM["main"].splitlines() if "exact" not in line and "bells" not in line))
+        self.assertEqual(self.everywhere(floats), out[:512 * 20])
 
     def test_a_conv_net_on_the_card(self):
         """The conv net and its blames with the layers `on gpu`: Metal (kernels of the Python compiler) and Vulkan (SPIR-V of ours) give the same bits as the cores"""

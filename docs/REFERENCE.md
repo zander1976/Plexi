@@ -1550,6 +1550,15 @@ so many times something happens (`times_...`: Poisson). Compared with scipy.
 a line for each kind and the averages, as `classification_report` does: `page.piece(judge.words, 0, count(judge.words))`.
 With a score for each, `judge.curves(truth, score)` walks from the surest down: `judge.false_alarms` against `judge.found` is the ROC curve, `judge.area` the area under it, and `judge.found` against `judge.exact`
 the precision-recall curve, with `judge.exact_area` (average precision). It needs no sorting of its own: `in order score as s at i nearest 0 - s` visits the highest first. See `examples/guesses`, where 15 of 100 are yes.
+`packages/random` is luck from 128 bits instead of 32: Philox4x32-10 (Salmon, Moraes, Dror and Shaw, 2011), in Plexi, the same bits on the cores, on Metal and in WebAssembly. It is a function of the seed, the row and k, without a state:
+
+    random.even(seed, row, k)        from 0 up to 1, and random.even_double with 53 bits        random.pick(seed, row, k, n)     from 0 up to n
+    random.bell(seed, row, k)        0 on average, spread 1, and random.bell_double             random.bits(seed, row, k)        all 32 bits
+    random.even_in(seed, part, row, k)        one number more, for a round or a picture. Also bell_in, pick_in, bits_in, even_double_in, bell_double_in
+
+Two seeds, parts, rows or k never ask the same question, and neither do `even` and `bell` with the same k. With `chance.stream` they can: a seed and a row become one int, so two seeds that are not
+neighbours may have rows in common (of 100 seeds at random with 1,000,000 rows each, about 2 pairs do), and `numbers.bell(who, k)` uses `luck(who, 2 * k)` and the one after it. `luck` has 24 bits, so its
+bell ends at 5.8 from 0, and that of `random` at 6.8, or 8.6 in doubles. `luck` is a much shorter sum, and fine for games, first weights and small trials. Doubles stay on the cores. `bench/luck.py` has the tests of both.
 `packages/chance` is for how sure an answer is. Luck with a seed: `who = chance.stream(seed, i)` gives row i a who of its own, and `luck(who, 0)`, `luck(who, 1)` ... are its numbers.
 So a Monte Carlo is an `each`, every row on its own, on all cores, and the same seed gives the same answer, to the last bit, also on one core and in the slow machines:
 

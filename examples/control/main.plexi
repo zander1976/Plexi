@@ -90,7 +90,7 @@ def make_model() {
         B.i.0 = as_double(d model.rate(top, 0.0, i) / d wanted)
     }
     C = [1, 0, 0, 0, 0;                                     // the sensors: the place,
-         0, 0, 1, 0, 0]                                     // and the lean
+    0, 0, 1, 0, 0]                                     // and the lean
     state.model(A, B, C)
 }
 

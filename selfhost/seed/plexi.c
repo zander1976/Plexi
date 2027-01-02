@@ -3,6 +3,7 @@
 #pragma clang fp contract(off)
 #endif
 #include "runtime.h"
+#include "big.h"
 #include "cores.h"
 static int32_t f$is_letter(int32_t v$letter);
 static int32_t f$is_digit(int32_t v$letter);
@@ -1268,13 +1269,15 @@ static void f$write_rows(int32_t v$g);
 static void f$say_whole(int32_t v$g);
 static void f$write_save(int32_t v$g);
 static void f$write_load(int32_t v$g);
+static int32_t f$is_in_file(int32_t v$g, int32_t v$needs_all);
 static void f$write_keepers(void);
 static uint8_t m$source[4000000];
 #define at$source(i) m$source[i]
 enum { room$source = 4000000 };
 static int32_t n$source = 0;
 static void begin$source(void) { for (int32_t i = 0; i < room$source; i++) { at$source(i) = 0; } }
-static struct { int32_t f$kind; int32_t f$start; int32_t f$length; int32_t f$line; } m$tokens[2000000];
+BIG_(b$tokens, "tokens", struct { struct { int32_t f$kind; int32_t f$start; int32_t f$length; int32_t f$line; } i[2000000]; }, 0)
+#define m$tokens (b$tokens->i)
 #define at$tokens$kind(i) m$tokens[i].f$kind
 #define at$tokens$start(i) m$tokens[i].f$start
 #define at$tokens$length(i) m$tokens[i].f$length
@@ -3062,7 +3065,8 @@ static struct { int32_t f$many; int32_t f$is_own; int32_t f$def_at; } m$rates[1]
 enum { room$rates = 1 };
 static int32_t n$rates = room$rates;
 static void begin$rates(void) { for (int32_t i = 0; i < room$rates; i++) { at$rates$many(i) = 0; at$rates$is_own(i) = 0; at$rates$def_at(i) = 0; } }
-static struct { int32_t f$kind; int32_t f$start; int32_t f$length; int32_t f$line; } m$later[2000000];
+BIG_(b$later, "later", struct { struct { int32_t f$kind; int32_t f$start; int32_t f$length; int32_t f$line; } i[2000000]; }, 0)
+#define m$later (b$later->i)
 #define at$later$kind(i) m$later[i].f$kind
 #define at$later$start(i) m$later[i].f$start
 #define at$later$length(i) m$later[i].f$length
@@ -49260,7 +49264,7 @@ static void f$add_points(void)
     return ;
 }
 
-static void w$1253(int32_t from$, int32_t to$, const void *all$)
+static void w$1254(int32_t from$, int32_t to$, const void *all$)
 {
     const int32_t *given$ = all$; (void)given$;
     int32_t v$inside = given$[0];
@@ -49338,7 +49342,7 @@ static void w$1253(int32_t from$, int32_t to$, const void *all$)
     at$new1_$can_change($49) = v$one$can_change;
     }
 }
-static void w$1254(int32_t from$, int32_t to$, const void *all$)
+static void w$1255(int32_t from$, int32_t to$, const void *all$)
 {
     const int32_t *given$ = all$; (void)given$;
     int32_t $1 = 0;
@@ -49611,9 +49615,9 @@ static void f$read_points(void)
     $47 = do_add(v$inside, (1));
     v$inside = do_mov($47);
     $48 = n$point_items;
-    { static int64_t took$; const int32_t given$[] = {v$inside, 0}; each_row_later_(w$1253, given$, sizeof given$, 0, n$point_items, 1, &took$, 1); }
+    { static int64_t took$; const int32_t given$[] = {v$inside, 0}; each_row_later_(w$1254, given$, sizeof given$, 0, n$point_items, 1, &took$, 1); }
     
-    { static int64_t took$; const int32_t given$[] = {0}; each_row_later_(w$1254, given$, sizeof given$, 0, n$point_items, 1, &took$, 2); } each_rows_now_();
+    { static int64_t took$; const int32_t given$[] = {0}; each_row_later_(w$1255, given$, sizeof given$, 0, n$point_items, 1, &took$, 2); } each_rows_now_();
     
     L17:;
     $53 = place("}"); $54 = (int32_t)sizeof "}" - 1;
@@ -144460,7 +144464,7 @@ static void f$mark_callers(void)
     return ;
 }
 
-static void w$1255(int32_t from$, int32_t to$, const void *all$)
+static void w$1256(int32_t from$, int32_t to$, const void *all$)
 {
     const int32_t *given$ = all$; (void)given$;
     for (int32_t i$ = from$; i$ < to$; i$++) { const int32_t $6 = i$;
@@ -144510,7 +144514,7 @@ static void f$stories_stay_while_they_move(void)
     $4 = n$complaint;
     $5 = do_eq($4, (0));
     if (!$5) goto L2;
-    { static int64_t took$; const int32_t given$[] = {0}; each_row_(w$1255, given$, n$functions, 1, &took$); }
+    { static int64_t took$; const int32_t given$[] = {0}; each_row_(w$1256, given$, n$functions, 1, &took$); }
     
     $7 = do_mov((0));
     $8 = n$shrinkings;
@@ -144553,7 +144557,7 @@ static void f$stories_stay_while_they_move(void)
     return ;
 }
 
-static void w$1256(int32_t from$, int32_t to$, const void *all$)
+static void w$1257(int32_t from$, int32_t to$, const void *all$)
 {
     const int32_t *given$ = all$; (void)given$;
     for (int32_t i$ = from$; i$ < to$; i$++) { const int32_t $18 = i$;
@@ -144655,7 +144659,7 @@ static void f$nobody_resizes_in_loops(void)
     $17 = do_mov(v$changed);
     L9:;
     if (!$17) goto L10;
-    { static int64_t took$; const int32_t given$[] = {0}; each_row_(w$1256, given$, n$functions, 1, &took$); }
+    { static int64_t took$; const int32_t given$[] = {0}; each_row_(w$1257, given$, n$functions, 1, &took$); }
     
     $19 = do_mov((0));
     $20 = n$size_changes;
@@ -144717,7 +144721,7 @@ static void f$nobody_resizes_in_loops(void)
     return ;
 }
 
-static void w$1257(int32_t from$, int32_t to$, const void *all$)
+static void w$1258(int32_t from$, int32_t to$, const void *all$)
 {
     const int32_t *given$ = all$; (void)given$;
     for (int32_t i$ = from$; i$ < to$; i$++) { const int32_t $3 = i$;
@@ -144752,7 +144756,7 @@ static void f$nobody_looks_for_all(void)
     $1 = n$asked_for_all;
     $2 = do_lt((0), $1);
     if (!$2) goto L1;
-    { static int64_t took$; const int32_t given$[] = {0}; each_row_(w$1257, given$, n$functions, 1, &took$); }
+    { static int64_t took$; const int32_t given$[] = {0}; each_row_(w$1258, given$, n$functions, 1, &took$); }
     
     $4 = do_mov((0));
     $5 = n$looks;
@@ -145221,6 +145225,8 @@ static void f$check_known_row(int32_t v$g, int32_t v$start, int32_t v$length, in
     int32_t $21 = 0;
     int32_t $22 = 0;
     int32_t $23 = 0;
+    int32_t $24 = 0;
+    int32_t $25 = 0;
     int32_t v$many = 0;
     check(v$g, n$groups, "groups", 27836);
     $1 = at$groups$rows(v$g);
@@ -145254,7 +145260,7 @@ static void f$check_known_row(int32_t v$g, int32_t v$start, int32_t v$length, in
     if (!$13) goto L4;
     $14 = do_mov(v$is_minus);
     if ($14) goto L5;
-    $15 = do_lt((9), v$length);
+    $15 = do_lt((18), v$length);
     $14 = do_mov($15);
     L5:;
     if (!$14) goto L6;
@@ -145264,11 +145270,12 @@ static void f$check_known_row(int32_t v$g, int32_t v$start, int32_t v$length, in
     $18 = n$complaint;
     $19 = do_eq($18, (0));
     if (!$19) goto L7;
-    $20 = f$digits_from(v$start, v$length);
-    $21 = do_le(v$many, $20);
-    if (!$21) goto L8;
-    $22 = place("there are not so many of these. The first one is 0"); $23 = (int32_t)sizeof "there are not so many of these. The first one is 0" - 1;
-    f$wrong($22, $23);
+    { const r$int64_written it$ = f$int64_written(v$start, v$length); $20 = it$.a[0]; $21 = it$.a[1]; }
+    $22 = do_intl($20, $21);
+    $23 = do_le(v$many, $22);
+    if (!$23) goto L8;
+    $24 = place("there are not so many of these. The first one is 0"); $25 = (int32_t)sizeof "there are not so many of these. The first one is 0" - 1;
+    f$wrong($24, $25);
     L8:;
     L7:;
     L4:;
@@ -146112,14 +146119,14 @@ static void f$note_change(int32_t v$g)
     return ;
 }
 
-static void w$1258(int32_t from$, int32_t to$, const void *all$)
+static void w$1259(int32_t from$, int32_t to$, const void *all$)
 {
     const int32_t *given$ = all$; (void)given$;
     for (int32_t i$ = from$; i$ < to$; i$++) { const int32_t $6 = i$;
     at$functions$mark($6) = (0);
     }
 }
-static void w$1259(int32_t from$, int32_t to$, const void *all$)
+static void w$1260(int32_t from$, int32_t to$, const void *all$)
 {
     const int32_t *given$ = all$; (void)given$;
     for (int32_t i$ = from$; i$ < to$; i$++) { const int32_t $22 = i$;
@@ -146179,7 +146186,7 @@ static void f$nobody_changes_what_is_read(void)
     $4 = n$complaint;
     $5 = do_eq($4, (0));
     if (!$5) goto L2;
-    { static int64_t took$; const int32_t given$[] = {0}; each_row_(w$1258, given$, n$functions, 1, &took$); }
+    { static int64_t took$; const int32_t given$[] = {0}; each_row_(w$1259, given$, n$functions, 1, &took$); }
     
     $7 = do_mov((0));
     $8 = n$memory_changes;
@@ -146227,7 +146234,7 @@ static void f$nobody_changes_what_is_read(void)
     $20 = n$complaint;
     $21 = do_eq($20, (0));
     if (!$21) goto L10;
-    { static int64_t took$; const int32_t given$[] = {0}; each_row_(w$1259, given$, n$functions, 1, &took$); }
+    { static int64_t took$; const int32_t given$[] = {0}; each_row_(w$1260, given$, n$functions, 1, &took$); }
     
     $23 = do_mov((0));
     $24 = n$savers;
@@ -148635,6 +148642,44 @@ static void f$write_load(int32_t v$g)
     return ;
 }
 
+static int32_t f$is_in_file(int32_t v$g, int32_t v$needs_all)
+{
+    int32_t $1 = 0;
+    int32_t $2 = 0;
+    int32_t $3 = 0;
+    int32_t $4 = 0;
+    int32_t $5 = 0;
+    int32_t $6 = 0;
+    int32_t $7 = 0;
+    int32_t $8 = 0;
+    int32_t v$found = 0;
+    int32_t v$one$group = 0;
+    int32_t v$one$is_load = 0;
+    v$found = do_mov(v$needs_all);
+    $1 = do_mov((0));
+    $2 = n$keepers;
+    $3 = do_lt($1, $2);
+    if (!$3) goto L3;
+    L1:;
+    v$one$group = at$keepers$group($1);
+    v$one$is_load = at$keepers$is_load($1);
+    $4 = do_eq(v$one$group, v$g);
+    if (!$4) goto L2;
+    v$found = do_mov((1));
+    L2:;
+    $1 = do_add($1, (1));
+    $5 = n$keepers;
+    $6 = do_lt($1, $5);
+    if ($6) goto L1;
+    L3:;
+    $7 = do_mov(v$found);
+    if (!$7) goto L4;
+    $8 = f$is_kept(v$g);
+    $7 = do_mov($8);
+    L4:;
+    return $7;
+}
+
 static void f$write_keepers(void)
 {
     int32_t $1 = 0;
@@ -148735,11 +148780,29 @@ static void f$write_keepers(void)
     int32_t $96 = 0;
     int32_t $97 = 0;
     int32_t $98 = 0;
+    int32_t $99 = 0;
+    int32_t $100 = 0;
+    int32_t $101 = 0;
+    int32_t $102 = 0;
+    int32_t $103 = 0;
+    int32_t $104 = 0;
+    int32_t $105 = 0;
+    int32_t $106 = 0;
+    int32_t $107 = 0;
+    int32_t $108 = 0;
+    int32_t $109 = 0;
+    int32_t $110 = 0;
+    int32_t $111 = 0;
+    int32_t $112 = 0;
+    int32_t $113 = 0;
+    int32_t $114 = 0;
     int32_t v$needs_all = 0;
     int32_t v$size = 0;
+    int32_t v$is_too_much = 0;
     int32_t v$one$group = 0;
     int32_t v$one$is_load = 0;
     int32_t v$g = 0;
+    int32_t v$more = 0;
     int32_t v$k = 0;
     int32_t v$is_needed = 0;
     $1 = n$keepers;
@@ -148747,6 +148810,7 @@ static void f$write_keepers(void)
     if (!$2) goto L1;
     v$needs_all = do_mov((0));
     v$size = do_mov((200));
+    v$is_too_much = do_mov((0));
     $3 = do_mov((0));
     $4 = n$keepers;
     $5 = do_lt($3, $4);
@@ -148771,164 +148835,197 @@ static void f$write_keepers(void)
     if (!$12) goto L7;
     L6:;
     v$g = do_mov($9);
-    $13 = f$is_kept(v$g);
-    if (!$13) goto L8;
-    $14 = f$most_of(v$g);
-    $15 = f$bytes_each(v$g);
-    $16 = do_mul($14, $15);
-    $17 = do_add(v$size, $16);
-    $18 = do_add($17, (4));
-    check(v$g, n$groups, "groups", 28566);
-    $19 = at$groups$length(v$g);
-    $20 = do_add($18, $19);
-    $21 = do_add($20, (24));
-    check(v$g, n$groups, "groups", 28566);
-    $22 = at$groups$type(v$g);
-    $23 = f$width($22);
-    $24 = do_mul((64), $23);
-    $25 = do_add($21, $24);
-    v$size = do_mov($25);
+    $13 = f$is_in_file(v$g, v$needs_all);
+    $14 = do_mov($13);
+    if (!$14) goto L8;
+    $15 = do_not(v$is_too_much);
+    $14 = do_mov($15);
     L8:;
-    $9 = do_add($9, (1));
-    $26 = do_lt($9, $10);
-    if ($26) goto L6;
-    L7:;
-    $27 = place("memory file_bytes_ "); $28 = (int32_t)sizeof "memory file_bytes_ " - 1;
-    f$say($27, $28);
-    full(1, n$out, room$out, "out", 28568); at$out(n$out) = (34); n$out++;
-    $29 = place("what goes in a file"); $30 = (int32_t)sizeof "what goes in a file" - 1;
-    f$say($29, $30);
-    full(1, n$out, room$out, "out", 28570); at$out(n$out) = (34); n$out++;
-    $31 = place(" of main = "); $32 = (int32_t)sizeof " of main = " - 1;
-    f$say($31, $32);
-    f$say_number(v$size);
-    $33 = place(" by item room"); $34 = (int32_t)sizeof " by item room" - 1;
-    f$row($33, $34);
-    $35 = place("    byte"); $36 = (int32_t)sizeof "    byte" - 1;
-    f$row($35, $36);
-    f$end_row();
-    $37 = place("def keep_number_ "); $38 = (int32_t)sizeof "def keep_number_ " - 1;
-    f$say($37, $38);
-    full(1, n$out, room$out, "out", 28577); at$out(n$out) = (34); n$out++;
-    $39 = place("keep_number"); $40 = (int32_t)sizeof "keep_number" - 1;
-    f$say($39, $40);
-    full(1, n$out, room$out, "out", 28579); at$out(n$out) = (34); n$out++;
-    $41 = place(" (n) -> () in main"); $42 = (int32_t)sizeof " (n) -> () in main" - 1;
-    f$row($41, $42);
-    $43 = do_mov((0));
-    $44 = do_mov((4));
-    $45 = do_lt($43, $44);
-    if (!$45) goto L10;
-    L9:;
-    v$k = do_mov($43);
-    $46 = place("    %1 = shift n "); $47 = (int32_t)sizeof "    %1 = shift n " - 1;
-    f$say($46, $47);
-    $48 = do_mul(v$k, (8));
-    $49 = do_sub((0), $48);
-    f$say_number($49);
-    f$end_row();
-    $50 = place("    %2 = both %1 255"); $51 = (int32_t)sizeof "    %2 = both %1 255" - 1;
-    f$row($50, $51);
-    $52 = place("    append file_bytes_ %2"); $53 = (int32_t)sizeof "    append file_bytes_ %2" - 1;
-    f$row($52, $53);
-    $43 = do_add($43, (1));
-    $54 = do_lt($43, $44);
-    if ($54) goto L9;
+    if (!$14) goto L9;
+    check(v$g, n$groups, "groups", 28575);
+    $16 = at$groups$length(v$g);
+    $17 = do_add((4), $16);
+    $18 = do_add($17, (24));
+    check(v$g, n$groups, "groups", 28575);
+    $19 = at$groups$type(v$g);
+    $20 = f$width($19);
+    $21 = do_mul((64), $20);
+    $22 = do_add($18, $21);
+    v$more = do_mov($22);
+    $23 = f$most_of(v$g);
+    $24 = do_sub((2147483647), v$size);
+    $25 = do_sub($24, v$more);
+    $26 = f$bytes_each(v$g);
+    $27 = do_div($25, $26, 28576);
+    $28 = do_lt($27, $23);
+    v$is_too_much = do_mov($28);
+    $29 = do_not(v$is_too_much);
+    if (!$29) goto L10;
+    $30 = f$most_of(v$g);
+    $31 = f$bytes_each(v$g);
+    $32 = do_mul($30, $31);
+    $33 = do_add(v$size, $32);
+    $34 = do_add($33, v$more);
+    v$size = do_mov($34);
     L10:;
-    $55 = place("    ret"); $56 = (int32_t)sizeof "    ret" - 1;
-    f$row($55, $56);
-    f$end_row();
-    $57 = place("def keep_number_at_ "); $58 = (int32_t)sizeof "def keep_number_at_ " - 1;
-    f$say($57, $58);
-    full(1, n$out, room$out, "out", 28591); at$out(n$out) = (34); n$out++;
-    $59 = place("keep_number_at"); $60 = (int32_t)sizeof "keep_number_at" - 1;
-    f$say($59, $60);
-    full(1, n$out, room$out, "out", 28593); at$out(n$out) = (34); n$out++;
-    $61 = place(" (at) -> (int) in main"); $62 = (int32_t)sizeof " (at) -> (int) in main" - 1;
-    f$row($61, $62);
-    $63 = place("    n = mov 0"); $64 = (int32_t)sizeof "    n = mov 0" - 1;
-    f$row($63, $64);
-    $65 = do_mov((0));
-    $66 = do_mov((4));
-    $67 = do_lt($65, $66);
-    if (!$67) goto L12;
+    L9:;
+    $9 = do_add($9, (1));
+    $35 = do_lt($9, $10);
+    if ($35) goto L6;
+    L7:;
+    if (!v$is_too_much) goto L11;
+    v$size = do_mov((1500000000));
+    $36 = do_mov(v$needs_all);
+    if (!$36) goto L12;
+    $37 = n$complaint;
+    $38 = do_eq($37, (0));
+    $36 = do_mov($38);
+    L12:;
+    if (!$36) goto L13;
+    check((0), n$files, "files", 28582);
+    $39 = at$files$line((0));
+    $40 = do_add($39, (1));
+    at$my$trouble_line((0)) = $40;
+    $41 = place("everything together is more than 2 GB, and that is too big to save at once"); $42 = (int32_t)sizeof "everything together is more than 2 GB, and that is too big to save at once" - 1;
+    full($42, n$complaint, room$complaint, "complaint", 28583); memmove(m$complaint + n$complaint, at_place($41), (size_t)$42); n$complaint += $42;
+    L13:;
     L11:;
-    v$k = do_mov($65);
-    $68 = place("    %1 = add at "); $69 = (int32_t)sizeof "    %1 = add at " - 1;
-    f$say($68, $69);
+    $43 = place("memory file_bytes_ "); $44 = (int32_t)sizeof "memory file_bytes_ " - 1;
+    f$say($43, $44);
+    full(1, n$out, room$out, "out", 28587); at$out(n$out) = (34); n$out++;
+    $45 = place("what goes in a file"); $46 = (int32_t)sizeof "what goes in a file" - 1;
+    f$say($45, $46);
+    full(1, n$out, room$out, "out", 28589); at$out(n$out) = (34); n$out++;
+    $47 = place(" of main = "); $48 = (int32_t)sizeof " of main = " - 1;
+    f$say($47, $48);
+    f$say_number(v$size);
+    $49 = place(" by item room"); $50 = (int32_t)sizeof " by item room" - 1;
+    f$row($49, $50);
+    $51 = place("    byte"); $52 = (int32_t)sizeof "    byte" - 1;
+    f$row($51, $52);
+    f$end_row();
+    $53 = place("def keep_number_ "); $54 = (int32_t)sizeof "def keep_number_ " - 1;
+    f$say($53, $54);
+    full(1, n$out, room$out, "out", 28596); at$out(n$out) = (34); n$out++;
+    $55 = place("keep_number"); $56 = (int32_t)sizeof "keep_number" - 1;
+    f$say($55, $56);
+    full(1, n$out, room$out, "out", 28598); at$out(n$out) = (34); n$out++;
+    $57 = place(" (n) -> () in main"); $58 = (int32_t)sizeof " (n) -> () in main" - 1;
+    f$row($57, $58);
+    $59 = do_mov((0));
+    $60 = do_mov((4));
+    $61 = do_lt($59, $60);
+    if (!$61) goto L15;
+    L14:;
+    v$k = do_mov($59);
+    $62 = place("    %1 = shift n "); $63 = (int32_t)sizeof "    %1 = shift n " - 1;
+    f$say($62, $63);
+    $64 = do_mul(v$k, (8));
+    $65 = do_sub((0), $64);
+    f$say_number($65);
+    f$end_row();
+    $66 = place("    %2 = both %1 255"); $67 = (int32_t)sizeof "    %2 = both %1 255" - 1;
+    f$row($66, $67);
+    $68 = place("    append file_bytes_ %2"); $69 = (int32_t)sizeof "    append file_bytes_ %2" - 1;
+    f$row($68, $69);
+    $59 = do_add($59, (1));
+    $70 = do_lt($59, $60);
+    if ($70) goto L14;
+    L15:;
+    $71 = place("    ret"); $72 = (int32_t)sizeof "    ret" - 1;
+    f$row($71, $72);
+    f$end_row();
+    $73 = place("def keep_number_at_ "); $74 = (int32_t)sizeof "def keep_number_at_ " - 1;
+    f$say($73, $74);
+    full(1, n$out, room$out, "out", 28610); at$out(n$out) = (34); n$out++;
+    $75 = place("keep_number_at"); $76 = (int32_t)sizeof "keep_number_at" - 1;
+    f$say($75, $76);
+    full(1, n$out, room$out, "out", 28612); at$out(n$out) = (34); n$out++;
+    $77 = place(" (at) -> (int) in main"); $78 = (int32_t)sizeof " (at) -> (int) in main" - 1;
+    f$row($77, $78);
+    $79 = place("    n = mov 0"); $80 = (int32_t)sizeof "    n = mov 0" - 1;
+    f$row($79, $80);
+    $81 = do_mov((0));
+    $82 = do_mov((4));
+    $83 = do_lt($81, $82);
+    if (!$83) goto L17;
+    L16:;
+    v$k = do_mov($81);
+    $84 = place("    %1 = add at "); $85 = (int32_t)sizeof "    %1 = add at " - 1;
+    f$say($84, $85);
     f$say_number(v$k);
     f$end_row();
-    $70 = place("    %2 = get file_bytes_ %1"); $71 = (int32_t)sizeof "    %2 = get file_bytes_ %1" - 1;
-    f$row($70, $71);
-    $72 = place("    %3 = shift %2 "); $73 = (int32_t)sizeof "    %3 = shift %2 " - 1;
-    f$say($72, $73);
-    $74 = do_mul(v$k, (8));
-    f$say_number($74);
+    $86 = place("    %2 = get file_bytes_ %1"); $87 = (int32_t)sizeof "    %2 = get file_bytes_ %1" - 1;
+    f$row($86, $87);
+    $88 = place("    %3 = shift %2 "); $89 = (int32_t)sizeof "    %3 = shift %2 " - 1;
+    f$say($88, $89);
+    $90 = do_mul(v$k, (8));
+    f$say_number($90);
     f$end_row();
-    $75 = place("    n = add n %3"); $76 = (int32_t)sizeof "    n = add n %3" - 1;
-    f$row($75, $76);
-    $65 = do_add($65, (1));
-    $77 = do_lt($65, $66);
-    if ($77) goto L11;
-    L12:;
-    $78 = place("    ret n"); $79 = (int32_t)sizeof "    ret n" - 1;
-    f$row($78, $79);
-    $80 = do_mov((0));
-    $82 = n$groups;
-    $81 = do_mov($82);
-    $83 = do_lt($80, $81);
-    if (!$83) goto L14;
-    L13:;
-    v$g = do_mov($80);
-    $84 = do_mov(v$needs_all);
-    if (!$84) goto L15;
-    $85 = f$is_kept(v$g);
-    $84 = do_mov($85);
-    L15:;
-    v$is_needed = do_mov($84);
-    $86 = do_mov((0));
-    $87 = n$keepers;
-    $88 = do_lt($86, $87);
-    if (!$88) goto L18;
-    L16:;
-    v$one$group = at$keepers$group($86);
-    v$one$is_load = at$keepers$is_load($86);
-    $89 = do_eq(v$one$group, v$g);
-    if (!$89) goto L17;
-    v$is_needed = do_mov((1));
+    $91 = place("    n = add n %3"); $92 = (int32_t)sizeof "    n = add n %3" - 1;
+    f$row($91, $92);
+    $81 = do_add($81, (1));
+    $93 = do_lt($81, $82);
+    if ($93) goto L16;
     L17:;
-    $86 = do_add($86, (1));
-    $90 = n$keepers;
-    $91 = do_lt($86, $90);
-    if ($91) goto L16;
+    $94 = place("    ret n"); $95 = (int32_t)sizeof "    ret n" - 1;
+    f$row($94, $95);
+    $96 = do_mov((0));
+    $98 = n$groups;
+    $97 = do_mov($98);
+    $99 = do_lt($96, $97);
+    if (!$99) goto L19;
     L18:;
-    if (!v$is_needed) goto L19;
-    f$write_rows(v$g);
-    L19:;
-    $80 = do_add($80, (1));
-    $92 = do_lt($80, $81);
-    if ($92) goto L13;
-    L14:;
-    $93 = do_mov((0));
-    $94 = n$keepers;
-    $95 = do_lt($93, $94);
-    if (!$95) goto L22;
+    v$g = do_mov($96);
+    $100 = do_mov(v$needs_all);
+    if (!$100) goto L20;
+    $101 = f$is_kept(v$g);
+    $100 = do_mov($101);
     L20:;
-    v$one$group = at$keepers$group($93);
-    v$one$is_load = at$keepers$is_load($93);
-    if (!v$one$is_load) goto L23;
-    f$write_load(v$one$group);
-    L23:;
-    $96 = do_not(v$one$is_load);
-    if (!$96) goto L24;
-    f$write_save(v$one$group);
-    L24:;
+    v$is_needed = do_mov($100);
+    $102 = do_mov((0));
+    $103 = n$keepers;
+    $104 = do_lt($102, $103);
+    if (!$104) goto L23;
     L21:;
-    $93 = do_add($93, (1));
-    $97 = n$keepers;
-    $98 = do_lt($93, $97);
-    if ($98) goto L20;
+    v$one$group = at$keepers$group($102);
+    v$one$is_load = at$keepers$is_load($102);
+    $105 = do_eq(v$one$group, v$g);
+    if (!$105) goto L22;
+    v$is_needed = do_mov((1));
     L22:;
+    $102 = do_add($102, (1));
+    $106 = n$keepers;
+    $107 = do_lt($102, $106);
+    if ($107) goto L21;
+    L23:;
+    if (!v$is_needed) goto L24;
+    f$write_rows(v$g);
+    L24:;
+    $96 = do_add($96, (1));
+    $108 = do_lt($96, $97);
+    if ($108) goto L18;
+    L19:;
+    $109 = do_mov((0));
+    $110 = n$keepers;
+    $111 = do_lt($109, $110);
+    if (!$111) goto L27;
+    L25:;
+    v$one$group = at$keepers$group($109);
+    v$one$is_load = at$keepers$is_load($109);
+    if (!v$one$is_load) goto L28;
+    f$write_load(v$one$group);
+    L28:;
+    $112 = do_not(v$one$is_load);
+    if (!$112) goto L29;
+    f$write_save(v$one$group);
+    L29:;
+    L26:;
+    $109 = do_add($109, (1));
+    $113 = n$keepers;
+    $114 = do_lt($109, $113);
+    if ($114) goto L25;
+    L27:;
     L1:;
     return ;
 }

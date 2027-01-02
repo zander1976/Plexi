@@ -114854,7 +114854,7 @@ def check_known_row "check_known_row" (g start length is_minus) -> () in main
   @27839
     %14 = mov is_minus
     if %14 go L5
-    %15 = lt 9 length
+    %15 = lt 18 length
     %14 = mov %15
     L5:
     unless %14 go L6
@@ -114865,11 +114865,12 @@ def check_known_row "check_known_row" (g start length is_minus) -> () in main
     %18 = count complaint
     %19 = eq %18 0
     unless %19 go L7
-    %20 = call digits_from start length
-    %21 = le many %20
-    unless %21 go L8
-    %22 %23 = words "there are not so many of these. The first one is 0"
-    call wrong %22 %23
+    %20 %21 = call int64_written start length
+    %22 = intl %20 %21
+    %23 = le many %22
+    unless %23 go L8
+    %24 %25 = words "there are not so many of these. The first one is 0"
+    call wrong %24 %25
     L8:
     L7:
   @27841
@@ -117609,16 +117610,47 @@ def write_load "write_load" (g) -> () in main
   @28559
     ret
 
+def is_in_file "is_in_file" (g needs_all) -> (bool) in main
+  @28563
+    found = mov needs_all
+  @28564
+    %1 = mov 0
+    %2 = count keepers
+    %3 = lt %1 %2
+    unless %3 go L3
+    L1:
+    one.group = get keepers.group %1
+    one.is_load = get keepers.is_load %1
+    %4 = eq one.group g
+    unless %4 go L2
+    found = mov 1
+    L2:
+    %1 = add %1 1
+    %5 = count keepers
+    %6 = lt %1 %5
+    if %6 go L1
+    L3:
+  @28565
+    %7 = mov found
+    unless %7 go L4
+    %8 = call is_kept g
+    %7 = mov %8
+    L4:
+    ret %7
+  @28566
+
 def write_keepers "write_keepers" () -> () in main
-  @28562
+  @28569
     %1 = count keepers
     %2 = lt 0 %1
     unless %2 go L1
-  @28563
+  @28570
     needs_all = mov 0
-  @28564
+  @28571
     size = mov 200
-  @28565
+  @28572
+    is_too_much = mov 0
+  @28573
     %3 = mov 0
     %4 = count keepers
     %5 = lt %3 %4
@@ -117636,7 +117668,7 @@ def write_keepers "write_keepers" () -> () in main
     %8 = lt %3 %7
     if %8 go L2
     L4:
-  @28566
+  @28574
     %9 = mov 0
     %11 = count groups
     %10 = mov %11
@@ -117644,216 +117676,260 @@ def write_keepers "write_keepers" () -> () in main
     unless %12 go L7
     L6:
     g = mov %9
-    %13 = call is_kept g
-    unless %13 go L8
-    %14 = call most_of g
-    %15 = call bytes_each g
-    %16 = mul %14 %15
-    %17 = add size %16
-    %18 = add %17 4
-    check groups g
-    %19 = get groups.length g
-    %20 = add %18 %19
-    %21 = add %20 24
-    check groups g
-    %22 = get groups.type g
-    %23 = call width %22
-    %24 = mul 64 %23
-    %25 = add %21 %24
-    size = mov %25
+    %13 = call is_in_file g needs_all
+    %14 = mov %13
+    unless %14 go L8
+    %15 = not is_too_much
+    %14 = mov %15
     L8:
-    %9 = add %9 1
-    %26 = lt %9 %10
-    if %26 go L6
-    L7:
-  @28567
-    %27 %28 = words "memory file_bytes_ "
-    call say %27 %28
-  @28568
-    append out 34
-  @28569
-    %29 %30 = words "what goes in a file"
-    call say %29 %30
-  @28570
-    append out 34
-  @28571
-    %31 %32 = words " of main = "
-    call say %31 %32
-  @28572
-    call say_number size
-  @28573
-    %33 %34 = words " by item room"
-    call row %33 %34
-  @28574
-    %35 %36 = words "    byte"
-    call row %35 %36
+    unless %14 go L9
   @28575
-    call end_row
+    check groups g
+    %16 = get groups.length g
+    %17 = add 4 %16
+    %18 = add %17 24
+    check groups g
+    %19 = get groups.type g
+    %20 = call width %19
+    %21 = mul 64 %20
+    %22 = add %18 %21
+    more = mov %22
   @28576
-    %37 %38 = words "def keep_number_ "
-    call say %37 %38
+    %23 = call most_of g
+    %24 = sub 2147483647 size
+    %25 = sub %24 more
+    %26 = call bytes_each g
+    %27 = div %25 %26
+    %28 = lt %27 %23
+    is_too_much = mov %28
   @28577
-    append out 34
-  @28578
-    %39 %40 = words "keep_number"
-    call say %39 %40
-  @28579
-    append out 34
-  @28580
-    %41 %42 = words " (n) -> () in main"
-    call row %41 %42
-  @28581
-    %43 = mov 0
-    %44 = mov 4
-    %45 = lt %43 %44
-    unless %45 go L10
-    L9:
-    k = mov %43
-  @28582
-    %46 %47 = words "    %1 = shift n "
-    call say %46 %47
-  @28583
-    %48 = mul k 8
-    %49 = sub 0 %48
-    call say_number %49
-  @28584
-    call end_row
-  @28585
-    %50 %51 = words "    %2 = both %1 255"
-    call row %50 %51
-  @28586
-    %52 %53 = words "    append file_bytes_ %2"
-    call row %52 %53
-  @28587
-    %43 = add %43 1
-    %54 = lt %43 %44
-    if %54 go L9
+    %29 = not is_too_much
+    unless %29 go L10
+    %30 = call most_of g
+    %31 = call bytes_each g
+    %32 = mul %30 %31
+    %33 = add size %32
+    %34 = add %33 more
+    size = mov %34
     L10:
-  @28588
-    %55 %56 = words "    ret"
-    call row %55 %56
-  @28589
-    call end_row
-  @28590
-    %57 %58 = words "def keep_number_at_ "
-    call say %57 %58
-  @28591
-    append out 34
-  @28592
-    %59 %60 = words "keep_number_at"
-    call say %59 %60
-  @28593
-    append out 34
-  @28594
-    %61 %62 = words " (at) -> (int) in main"
-    call row %61 %62
-  @28595
-    %63 %64 = words "    n = mov 0"
-    call row %63 %64
-  @28596
-    %65 = mov 0
-    %66 = mov 4
-    %67 = lt %65 %66
-    unless %67 go L12
+  @28578
+    L9:
+    %9 = add %9 1
+    %35 = lt %9 %10
+    if %35 go L6
+    L7:
+  @28579
+    unless is_too_much go L11
+  @28580
+    size = mov 1500000000
+  @28581
+    %36 = mov needs_all
+    unless %36 go L12
+    %37 = count complaint
+    %38 = eq %37 0
+    %36 = mov %38
+    L12:
+    unless %36 go L13
+  @28582
+    check files 0
+    %39 = get files.line 0
+    %40 = add %39 1
+    put my.trouble_line 0 %40
+  @28583
+    %41 %42 = words "everything together is more than 2 GB, and that is too big to save at once"
+    addtext complaint %41 %42
+  @28584
+    L13:
+  @28585
     L11:
-    k = mov %65
-  @28597
-    %68 %69 = words "    %1 = add at "
-    call say %68 %69
-  @28598
-    call say_number k
-  @28599
+  @28586
+    %43 %44 = words "memory file_bytes_ "
+    call say %43 %44
+  @28587
+    append out 34
+  @28588
+    %45 %46 = words "what goes in a file"
+    call say %45 %46
+  @28589
+    append out 34
+  @28590
+    %47 %48 = words " of main = "
+    call say %47 %48
+  @28591
+    call say_number size
+  @28592
+    %49 %50 = words " by item room"
+    call row %49 %50
+  @28593
+    %51 %52 = words "    byte"
+    call row %51 %52
+  @28594
     call end_row
+  @28595
+    %53 %54 = words "def keep_number_ "
+    call say %53 %54
+  @28596
+    append out 34
+  @28597
+    %55 %56 = words "keep_number"
+    call say %55 %56
+  @28598
+    append out 34
+  @28599
+    %57 %58 = words " (n) -> () in main"
+    call row %57 %58
   @28600
-    %70 %71 = words "    %2 = get file_bytes_ %1"
-    call row %70 %71
+    %59 = mov 0
+    %60 = mov 4
+    %61 = lt %59 %60
+    unless %61 go L15
+    L14:
+    k = mov %59
   @28601
-    %72 %73 = words "    %3 = shift %2 "
-    call say %72 %73
+    %62 %63 = words "    %1 = shift n "
+    call say %62 %63
   @28602
-    %74 = mul k 8
-    call say_number %74
+    %64 = mul k 8
+    %65 = sub 0 %64
+    call say_number %65
   @28603
     call end_row
   @28604
-    %75 %76 = words "    n = add n %3"
-    call row %75 %76
+    %66 %67 = words "    %2 = both %1 255"
+    call row %66 %67
   @28605
-    %65 = add %65 1
-    %77 = lt %65 %66
-    if %77 go L11
-    L12:
+    %68 %69 = words "    append file_bytes_ %2"
+    call row %68 %69
   @28606
-    %78 %79 = words "    ret n"
-    call row %78 %79
-  @28607
-    %80 = mov 0
-    %82 = count groups
-    %81 = mov %82
-    %83 = lt %80 %81
-    unless %83 go L14
-    L13:
-    g = mov %80
-  @28608
-    %84 = mov needs_all
-    unless %84 go L15
-    %85 = call is_kept g
-    %84 = mov %85
+    %59 = add %59 1
+    %70 = lt %59 %60
+    if %70 go L14
     L15:
-    is_needed = mov %84
+  @28607
+    %71 %72 = words "    ret"
+    call row %71 %72
+  @28608
+    call end_row
   @28609
-    %86 = mov 0
-    %87 = count keepers
-    %88 = lt %86 %87
-    unless %88 go L18
-    L16:
-    one.group = get keepers.group %86
-    one.is_load = get keepers.is_load %86
-    %89 = eq one.group g
-    unless %89 go L17
-    is_needed = mov 1
-    L17:
-    %86 = add %86 1
-    %90 = count keepers
-    %91 = lt %86 %90
-    if %91 go L16
-    L18:
+    %73 %74 = words "def keep_number_at_ "
+    call say %73 %74
   @28610
-    unless is_needed go L19
-    call write_rows g
-    L19:
+    append out 34
   @28611
-    %80 = add %80 1
-    %92 = lt %80 %81
-    if %92 go L13
-    L14:
+    %75 %76 = words "keep_number_at"
+    call say %75 %76
   @28612
-    %93 = mov 0
-    %94 = count keepers
-    %95 = lt %93 %94
-    unless %95 go L22
-    L20:
-    one.group = get keepers.group %93
-    one.is_load = get keepers.is_load %93
+    append out 34
   @28613
-    unless one.is_load go L23
-    call write_load one.group
-    L23:
+    %77 %78 = words " (at) -> (int) in main"
+    call row %77 %78
   @28614
-    %96 = not one.is_load
-    unless %96 go L24
-    call write_save one.group
-    L24:
+    %79 %80 = words "    n = mov 0"
+    call row %79 %80
   @28615
-    L21:
-    %93 = add %93 1
-    %97 = count keepers
-    %98 = lt %93 %97
-    if %98 go L20
-    L22:
+    %81 = mov 0
+    %82 = mov 4
+    %83 = lt %81 %82
+    unless %83 go L17
+    L16:
+    k = mov %81
   @28616
-    L1:
+    %84 %85 = words "    %1 = add at "
+    call say %84 %85
   @28617
+    call say_number k
+  @28618
+    call end_row
+  @28619
+    %86 %87 = words "    %2 = get file_bytes_ %1"
+    call row %86 %87
+  @28620
+    %88 %89 = words "    %3 = shift %2 "
+    call say %88 %89
+  @28621
+    %90 = mul k 8
+    call say_number %90
+  @28622
+    call end_row
+  @28623
+    %91 %92 = words "    n = add n %3"
+    call row %91 %92
+  @28624
+    %81 = add %81 1
+    %93 = lt %81 %82
+    if %93 go L16
+    L17:
+  @28625
+    %94 %95 = words "    ret n"
+    call row %94 %95
+  @28626
+    %96 = mov 0
+    %98 = count groups
+    %97 = mov %98
+    %99 = lt %96 %97
+    unless %99 go L19
+    L18:
+    g = mov %96
+  @28627
+    %100 = mov needs_all
+    unless %100 go L20
+    %101 = call is_kept g
+    %100 = mov %101
+    L20:
+    is_needed = mov %100
+  @28628
+    %102 = mov 0
+    %103 = count keepers
+    %104 = lt %102 %103
+    unless %104 go L23
+    L21:
+    one.group = get keepers.group %102
+    one.is_load = get keepers.is_load %102
+    %105 = eq one.group g
+    unless %105 go L22
+    is_needed = mov 1
+    L22:
+    %102 = add %102 1
+    %106 = count keepers
+    %107 = lt %102 %106
+    if %107 go L21
+    L23:
+  @28629
+    unless is_needed go L24
+    call write_rows g
+    L24:
+  @28630
+    %96 = add %96 1
+    %108 = lt %96 %97
+    if %108 go L18
+    L19:
+  @28631
+    %109 = mov 0
+    %110 = count keepers
+    %111 = lt %109 %110
+    unless %111 go L27
+    L25:
+    one.group = get keepers.group %109
+    one.is_load = get keepers.is_load %109
+  @28632
+    unless one.is_load go L28
+    call write_load one.group
+    L28:
+  @28633
+    %112 = not one.is_load
+    unless %112 go L29
+    call write_save one.group
+    L29:
+  @28634
+    L26:
+    %109 = add %109 1
+    %113 = count keepers
+    %114 = lt %109 %113
+    if %114 go L25
+    L27:
+  @28635
+    L1:
+  @28636
     ret
 
 memory new1_ "point_items, new" of main = 200 by item

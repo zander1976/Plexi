@@ -13,11 +13,12 @@ import unittest
 from pathlib import Path
 
 import minilm
+import where
 import play
 from compiler import read_files
 
 HERE = Path(__file__).resolve().parents[2]
-SEARCH = HERE / "examples/search"
+SEARCH = where.example("search")
 SHORT = ["Hello, world!", "Plexi has no pointers, and every `each` runs on all cores.",
          "Ça va? Naïve café — Ωμέγα 中文 😀 x² 한국어 İstanbul\u00adx", "unaffable tokenization"]
 BOOK = """# Animals

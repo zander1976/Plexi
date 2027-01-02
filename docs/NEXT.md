@@ -253,7 +253,7 @@ count round below 30 {
 - packages/state: "a model is `put_a(i, j, v)` number by number, because only the package may change its memory; engineers write `A = [0 1; 0 0]`".
 - PLAN 294: "the gain on the goal is read from `state.gain.0.0` by hand".
 
-**Before** (examples/control/main.plexi)
+**Before** (examples/lqr/main.plexi)
 ```plexi
 state.put_q(0, 0, 10.0)
 state.put_q(1, 1, 1.0)
@@ -372,7 +372,7 @@ first = word.0                                  // a letter of a text you were g
 Covers "one float return" too.
 
 **The pain.**
-- examples/control: "`model.rate'at(top, 0.0, i, j)` ... five numbers a call. In Leibniz it reads `A = d rate / d at` ... all of it at once".
+- examples/lqr: "`model.rate'at(top, 0.0, i, j)` ... five numbers a call. In Leibniz it reads `A = d rate / d at` ... all of it at once".
 - examples/mend: "A `->` function gives back one float, so the filter cannot be a `step` that gives back its state ... (T² steps)".
 - PLAN 311: "Every slope of a function is its own call".
 

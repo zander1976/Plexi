@@ -704,11 +704,11 @@ def number_after(text, words):
 
 class Example(unittest.TestCase):
     def test_the_pole_stays_up(self):
-        """examples/control: the cart of examples/pole, its model from the compiler's slopes, LQR and Kalman, on the real cart with noisy sensors"""
+        """examples/lqr: the cart of examples/pole, its model from the compiler's slopes, LQR and Kalman, on the real cart with noisy sensors"""
         with tempfile.TemporaryDirectory() as folder:
-            home = Path(folder) / "control"
-            shutil.copytree(HERE / "examples/control", home, ignore=shutil.ignore_patterns("*.svg"))
-            program = play.build_plain(read_files(home), "control", home / "built", home)
+            home = Path(folder) / "lqr"
+            shutil.copytree(HERE / "examples/lqr", home, ignore=shutil.ignore_patterns("*.svg"))
+            program = play.build_plain(read_files(home), "lqr", home / "built", home)
             said = subprocess.run([program], cwd=home, capture_output=True, text=True, check=True).stdout
             for name in ("pole.svg", "both.svg", "cart.svg", "push.svg"):
                 self.assertTrue((home / name).exists(), name)

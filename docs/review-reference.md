@@ -37,7 +37,7 @@ The samples were put in small programs in `build/refcheck/` and run with `./plex
 
 ## What I could not decide
 
-- **360 and 465: the old `'` is not always refused.** `model.rate'at(top, 0.0, i, j)`, a slope by name of a function in *another file*, is still taken by both compilers and gives the right number (build/refcheck/q1). examples/control/main.plexi line 92 still uses it. The reference says "A `'` means nothing else", and that is what the language wants. So this is a compiler gap, not a mistake in the text.
+- **360 and 465: the old `'` is not always refused.** `model.rate'at(top, 0.0, i, j)`, a slope by name of a function in *another file*, is still taken by both compilers and gives the right number (build/refcheck/q1). examples/lqr/main.plexi line 92 still uses it. The reference says "A `'` means nothing else", and that is what the language wants. So this is a compiler gap, not a mistake in the text.
 - **710: the form in packages/bayes.** The package writes `d log_height(tried, j) / d x`, one number more than the function takes. It works, and gives the same as `d log_height(x) / d x.j` (build/refcheck/m2), but the reference does not describe it. Is it meant to stay?
 - **799-801 against 474-475.** The way back says "the float one has the slope" where a function has a float and a double version. The forward slope says both have one now. Not tested; maybe still true only for the way back.
 - **463:** the claim is right, but both messages do not say "make it a function". Maybe the compilers should.

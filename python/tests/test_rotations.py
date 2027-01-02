@@ -142,11 +142,9 @@ class Attitude(unittest.TestCase):
             ours = folder / "ours"
             shutil.copytree(HERE / "examples/attitude", ours)
             done = subprocess.run(["/bin/sh", str(HERE / "selfhost/build.sh"), str(ours), str(folder / "ours.program")], capture_output=True, text=True)
-            if done.returncode == 0:
-                said = subprocess.run([folder / "ours.program"], cwd=ours, capture_output=True, text=True)
-                self.assertEqual(said.stdout, alone)
-            else:
-                print("selfhost/build.sh did not build examples/attitude:", (done.stdout + done.stderr)[-2000:])
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            said = subprocess.run([folder / "ours.program"], cwd=ours, capture_output=True, text=True)
+            self.assertEqual(said.stdout, alone)
         rows = {}
         for name in ("the handle", "across the face", "square to the face"):
             line = next(line for line in alone.splitlines() if line.startswith(name))

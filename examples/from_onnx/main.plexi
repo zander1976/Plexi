@@ -3,9 +3,10 @@
 //
 //     ./plexi from onnx model.onnx folder              folder/main.plexi, and folder/folded.f32 with numbers that were worked out here
 //     ./plexi from onnx model.onnx folder --as model   folder/model.plexi, a file of a bigger program
+//     ./plexi from onnx model.onnx --steps             no program: only what is inside the model (steps.plexi)
 //
 // It runs in a folder with model.onnx in it, and wishes.txt says the rest, one on each line: `file NAME` (what the model is called),
-// `as NAME`, `time`, `gpu` and `dump`. It makes made.plexi, folded.f32 and said.txt there, and ./plexi puts them where they belong.
+// `as NAME`, `time`, `gpu`, `dump` and `steps`. It makes made.plexi, folded.f32 and said.txt there, and ./plexi puts them where they belong.
 // The program it writes is the same, to the letter, as what python/from_onnx.py writes. That one stays, to compare with.
 //
 // All sizes have to be known. What only depends on those, like Shape, Gather of a shape, Concat of it and the rest, is worked out
@@ -17,6 +18,7 @@
 //   sizes, fold      how big what comes out of a step is, and what can be worked out here already
 //   a step as Plexi  its lines, without those nobody needs
 //   the program      all of it behind each other
+//   steps.plexi      what is inside a model: which steps, how many of each, and how many numbers
 //   shortest.plexi   a float as Python writes it, with the fewest digits
 
 use onnx
@@ -142,6 +144,7 @@ memory {
     timed     = bool
     on_gpu    = bool
     dump      = bool
+    only_steps = bool
     names_made = int
     steps_made = int
 }
@@ -766,6 +769,7 @@ def read_wishes() {
         when is_line(at, long, "time") { timed = true }
         when is_line(at, long, "gpu") { on_gpu = true }
         when is_line(at, long, "dump") { dump = true }
+        when is_line(at, long, "steps") { only_steps = true }
         when starts_line(at, long, "as ") { as_part = true }
         when starts_line(at, long, "file ") {
             file_at = count(whys)
@@ -785,10 +789,15 @@ def read_wishes() {
 def start() {
     read_wishes()
     onnx.open("model.onnx")
-    find_graph()
-    make()
-    write_program()
-    save_out()
+    choose {
+        when only_steps { steps.show() }
+        otherwise {
+            find_graph()
+            make()
+            write_program()
+            save_out()
+        }
+    }
 }
 
 def save_out() {

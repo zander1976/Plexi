@@ -166,7 +166,7 @@ Paper has three ways. Newton's dot (ẋ) is for time. Lagrange's prime (f′(x))
 
 **Why this choice.** `'` gets exactly one meaning, the one engineers already type for ẋ, and only where time goes by. Every slope by a name says by what, in the form of the book, and `car.barrier's(...)` (examples/mpc/plan.plexi:176), which reads as "the barrier's", goes. The price: one thing, a change in time, has two spellings. That is the one place where a short form earns it: 27 lines like `lean' = it.going` in a row (packages/worlds/worlds.plexi:51-55) stay short. The docs show `d place / dt` first and say that `place'` is the same.
 
-Hamilton, as it stands in the book (examples/motion):
+Hamilton, as it stands in the book (examples/orbits/motion.plexi):
 
     d q / dt = d energy(it.q, it.p) / d p                  // dq/dt = ∂H/∂p
     d p / dt = 0 - d energy(it.q, it.p) / d q              // dp/dt = -∂H/∂q

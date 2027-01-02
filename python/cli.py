@@ -11,6 +11,8 @@
   ./plexi watch GAME my.tape          the same again
   ./plexi replay GAME my.tape         the same without a window: is everything still the same?
 
+  An example may be written by its name, wherever it is: ./plexi run survey, or examples/survey
+
   ./plexi add GAME PACKAGE [VERSION]  use a package, from this folder, another one, or git
   ./plexi get GAME                    bring back exactly the packages in packages/lock.toml
   ./plexi update GAME                 take the newest of what came from git
@@ -23,6 +25,7 @@
   ./plexi prove GAME                  do functions keep what they promise?
   ./plexi report GAME                 where the time goes, on your processor
   ./plexi from onnx MODEL.onnx FOLDER a model of PyTorch and others, as a Plexi program. Written in Plexi; --python for the old one
+  ./plexi from onnx MODEL.onnx --steps   what is inside it: which steps, how many of each, and how many numbers
 
   ./plexi vm PROGRAM "go()"           run it on the slow machine, that shows what every line waits for
   ./plexi see PROGRAM "go()"          the same, for a model that looks: the order of steps, cores, waits, and what to rethink
@@ -31,11 +34,14 @@
 
 Also there: choices contest evolve fuzz improve lessons machine measure read package. With only a name they say how they work.
 """
+import re
 import runpy
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+
+import where
 
 HERE = Path(__file__).resolve().parent.parent
 PYTHON = HERE / "python"
@@ -43,6 +49,10 @@ TESTS = PYTHON / "tests"
 QUICK = ["cli", "stats", "package", "tape", "physics"]            # a few seconds each
 TIMING = ["report", "machine", "evolve", "contest", "gpu", "live", "net", "game"]       # they need the computer for themselves, or look at the clock
 AS_IT_IS = {"fuzz", "tidy", "server", "editor", "layout", "contest", "evolve", "improve", "lessons", "machine", "measure", "prove", "read", "report", "see", "selfhost", "vm", "web", "contract", "package"}
+
+# What has a program behind it. That may be the name of an example, wherever that is (where.py)
+PROGRAMS = {"play", "run", "release", "web", "record", "watch", "replay", "add", "get", "update", "check", "layout", "contract", "prove", "report", "vm", "see", "evolve", "machine", "read"}
+PROGRAMS_BEHIND = {("selfhost", "play"), ("package", "add"), ("package", "check"), ("package", "get"), ("package", "update"), ("tidy", "slopes")}        # two words first, and then the program
 
 START = """// Move with the arrows. Change something in here while you play, and save it.
 
@@ -84,26 +94,28 @@ def onnx_converter():
     """examples/from_onnx, built: the program that makes a Plexi program of a model"""
     from compiler import read_files
     from play import build_plain
-    source = HERE / "examples" / "from_onnx"
+    source = where.example("from_onnx")
     return build_plain(read_files(source), "from_onnx", HERE / "build" / "programs", source)
 
 
 def from_onnx(args, program=None):
-    """./plexi from onnx MODEL FOLDER [--as NAME] [--time] [--gpu] [--dump]: examples/from_onnx does it, a program in Plexi.
+    """./plexi from onnx MODEL FOLDER [--as NAME] [--time] [--gpu] [--dump], or MODEL --steps: examples/from_onnx does it, a program in Plexi.
 
     A program is not given words when it starts, so they go in wishes.txt, in a folder of its own where model.onnx is the model."""
     import shutil
     import tempfile
     from compiler import CompileError
-    if len(args) < 2:
-        print("./plexi from onnx MODEL.onnx FOLDER [--as NAME] [--time] [--gpu] [--dump]")
+    only_steps = "--steps" in args
+    args = [word for word in args if word != "--steps"]
+    if len(args) < 2 and not (only_steps and args):
+        print("./plexi from onnx MODEL.onnx FOLDER [--as NAME] [--time] [--gpu] [--dump]\n./plexi from onnx MODEL.onnx --steps")
         return 1
-    model, folder = Path(args[0]).absolute(), Path(args[1])
+    model, folder = Path(args[0]).absolute(), None if only_steps else Path(args[1])
     if not model.exists():
         print(f"{args[0]} is not there")
         return 1
     part = args[args.index("--as") + 1] if "--as" in args else None
-    wishes = [f"file {model.name}"] + ([f"as {part}"] if part else []) + [w[2:] for w in ("--time", "--gpu", "--dump") if w in args]
+    wishes = [f"file {model.name}"] + ([f"as {part}"] if part else []) + [w[2:] for w in ("--time", "--gpu", "--dump") if w in args] + ["steps"] * only_steps
     if program is None:
         try:
             program = onnx_converter()
@@ -118,7 +130,7 @@ def from_onnx(args, program=None):
         said = work / "said.txt"
         if said.exists():
             print(said.read_text(), end="")
-        if done.returncode != 0:
+        if done.returncode != 0 or only_steps:
             return done.returncode
         folder.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(work / "made.plexi", folder / f"{part or 'main'}.plexi")
@@ -208,7 +220,7 @@ def test(names):
     every = sorted(p.stem[5:] for p in TESTS.glob("test_*.py"))
     names = names or ["quick"]
     wanted = {"quick": QUICK, "timing": TIMING, "all": every, "calm": [n for n in every if n not in TIMING]}.get(names[0], names)
-    bad = []
+    bad, total, empty = [], 0, []
     for name in wanted:
         if name not in every:
             print(f"there is no test {name}. There are: {', '.join(every)}")
@@ -217,19 +229,42 @@ def test(names):
         extra = names[1:] if names[0] == name else []
         if extra:
             wanted[1:] = []
-        done = subprocess.run([sys.executable, str(TESTS / f"test_{name}.py"), *extra], capture_output=True, text=True, cwd=HERE, env={**__import__("os").environ, "PYTHONPATH": str(PYTHON)})
-        print("good" if done.returncode == 0 else "NOT GOOD")
+        done = subprocess.run([sys.executable, str(PYTHON / "testing.py"), str(TESTS / f"test_{name}.py"), *extra], capture_output=True, text=True, cwd=HERE, env={**__import__("os").environ, "PYTHONPATH": str(PYTHON)})
+        skipped, notes = not_tested(done.stderr)
+        ran = re.search(r"^Ran (\d+) tests? in ", done.stderr, re.M)
+        nothing = ran and skipped >= int(ran.group(1))
+        total += skipped
+        empty += [name] * bool(nothing)
+        print("NOT GOOD" if done.returncode else "NOTHING WAS TESTED, all of it was skipped" if nothing else f"good, but {skipped} skipped" if skipped else "good")
+        print("".join(f"           {note}\n" for note in notes), end="")
         if done.returncode:
             bad.append(name)
             print(done.stdout[-3000:] + done.stderr[-3000:])
         if extra:
             break
+    if total:
+        print(f"\n{total} {'test was' if total == 1 else 'tests were'} skipped, for the reasons above." + (f" Nothing at all was tested of: {', '.join(empty)}" if empty else ""))
     return len(bad)
+
+
+def not_tested(said):
+    """(how many tests were skipped, [what was not tested and why]), from what testing.py and tests/needs.py say"""
+    skips = re.findall(r"^skipped: (\d+) (.*)$", said, re.M)
+    left = dict.fromkeys(re.findall(r"^left out: (.*)$", said, re.M))
+    return sum(int(n) for n, _ in skips), [f"skipped {n}: {why}" for n, why in skips] + [f"left out of a test: {why}" for why in left]
 
 
 def main():
     sys.path.insert(0, str(PYTHON))
     what, args = sys.argv[1] if len(sys.argv) > 1 else "", sys.argv[2:]
+    first = 0 if what in PROGRAMS else 1 if (what, *args[:1]) in PROGRAMS_BEHIND else len(args)
+    at = next((i for i in range(first, len(args)) if args[i] and not args[i].startswith("-") and not args[i].isdigit()), None)       # see --cores 6 PROGRAM
+    if at is not None:
+        try:
+            args[at] = where.program(args[at])
+        except where.NotFound as error:
+            print(error)
+            return 1
     if what == "play" and args:
         return run("play", *args)
     if what == "run" and args:

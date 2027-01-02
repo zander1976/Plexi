@@ -238,7 +238,7 @@ class Both(unittest.TestCase):
     @unittest.skipUnless(shutil.which("sdl2-config"), "SDL is not here")
     def test_games_without_a_package_for_the_window(self):
         """host/sdl.c draws the boxes of these. No window here, only made-up input. The checksum is about every box that was drawn"""
-        for name in ("pong.plexi", "swarm.plexi", "crates"):
+        for name in ("swarm.plexi", "pong", "crates"):
             with self.subTest(game=name), tempfile.TemporaryDirectory() as folder:
                 path, folder = HERE / "examples" / name, Path(folder)
                 files, home = read_files(path), play.home(path)

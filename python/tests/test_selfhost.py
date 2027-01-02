@@ -16,6 +16,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import needs
 import play
 import selfhost
 import test_seeing
@@ -2909,7 +2910,7 @@ class SelfHost(unittest.TestCase):
         text, to_c, to_wasm = self.made(source), selfhost.c_writer(self.b), selfhost.wasm_writer(self.b)
         self.assertTrue(text.startswith("middle"), text)
         found = {}
-        ways = [way for way in ways if (way != "Metal" or sys.platform == "darwin") and (way != "Vulkan" or KNOWS_VULKAN)]
+        ways = [way for way in ways if (way != "Metal" or needs.gpu()) and (way != "Vulkan" or KNOWS_VULKAN or needs.left_out("Vulkan: it is not here, see test_vulkan.py"))]
         for way in ways:
             with tempfile.TemporaryDirectory() as folder:
                 folder, said = Path(folder), ""
@@ -4355,9 +4356,10 @@ def each_number() {
         What they say and the files they write are the same as with the Python compiler. Times are left out"""
         import play
         from compiler import read_files
-        plain, games = ("lab", "odds", "bayes", "filters", "raft", "survey", "control"), ("cellar", "crates")
+        plain, games = ("lab", "odds", "bayes", "filters", "raft", "survey", "lqr"), ("cellar", "crates")
         if not shutil.which("sdl2-config"):
             games = ("cellar",)
+            needs.left_out("crates: SDL is not here")
         without_times = lambda text: re.sub(r"\s*[\d.]+ ms\b", "", text)
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)

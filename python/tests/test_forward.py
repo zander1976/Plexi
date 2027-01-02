@@ -7,12 +7,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import needs
+import where
 import play
 from compiler import read_files
 
 HERE = Path(__file__).resolve().parent.parent.parent
-EXAMPLE = HERE / "examples/forward"
-HAS_DIGITS = (HERE / "examples/five/mnist/train-images-idx3").exists()
+EXAMPLE = where.example("forward")
 
 
 def without_times(text):
@@ -33,8 +34,8 @@ class Forward(unittest.TestCase):
         if not home.exists():
             shutil.copytree(EXAMPLE, home)
             (folder / "five").mkdir()
-            if HAS_DIGITS:
-                (folder / "five/mnist").symlink_to(HERE / "examples/five/mnist")
+            if needs.HAS_DIGITS:
+                (folder / "five/mnist").symlink_to(needs.FIVE / "mnist")
         program = play.build_plain(read_files(home), "forward", folder / ("built" + "".join(extra)), home, list(extra))
         done = subprocess.run([program, *words], cwd=home, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
@@ -52,7 +53,7 @@ class Forward(unittest.TestCase):
         self.assertGreater(got["forward-forward"], 0.8, alone)
         self.assertGreater(got["backprop"], 0.8, alone)
 
-    @unittest.skipUnless(HAS_DIGITS, "no digits yet: sh examples/five/get.sh")
+    @needs.digits
     def test_real_digits(self):
         """10,000 real digits, one round: forward-forward knows most of 1,000 others, and backprop of the same size knows more"""
         with tempfile.TemporaryDirectory() as folder:
@@ -72,8 +73,7 @@ class Forward(unittest.TestCase):
             shutil.copytree(EXAMPLE, ours)
             (folder / "ours/five").mkdir()
             done = subprocess.run(["/bin/sh", str(HERE / "selfhost/build.sh"), str(ours), str(folder / "ours.program")], capture_output=True, text=True)
-            if done.returncode:
-                self.skipTest("our own compiler does not build it yet: " + (done.stdout + done.stderr)[-400:])
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
             own = subprocess.run([folder / "ours.program", "made", "quick"], cwd=ours, capture_output=True, text=True)
             self.assertEqual(own.returncode, 0, own.stderr)
             self.assertEqual(without_times(own.stdout), without_times(said))

@@ -53,6 +53,7 @@ def from_plexi(program, folder, source):
 def compare(program, folder, rounds):
     """Return (sources tried, how many were errors, first source that disagrees)."""
     sources = [p.read_text() for p in sorted((HERE / "examples").rglob("*.plexi"))]
+    assert len(sources) > 200, f"only {len(sources)} files in examples/"
     sources += ["", "\n", "x", "(\n", "1.", "/", '"', "x_", '"."1.5', "a.1.5"]
     rng = random.Random(1)
     for _ in range(rounds):

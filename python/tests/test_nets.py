@@ -5,11 +5,11 @@ import math
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+import needs
 import play
 from compiler import read_files
 
@@ -233,7 +233,7 @@ class Nets(unittest.TestCase):
             folder = Path(folder)
             alone = self.run_it(folder / "one", SAME, ["-DPLEXI_THREADS=0", "-DPLEXI_GPU=0"])
             self.assertEqual(self.run_it(folder / "all", SAME, ["-DPLEXI_THREADS=1", "-DPLEXI_GPU=0"]), alone)
-            if sys.platform == "darwin":
+            if needs.gpu():
                 self.assertEqual(self.run_it(folder / "gpu", SAME, ["-DPLEXI_GPU=1"]), alone)
         self.assertNotRegex(alone.lower(), r"nan|inf")
 

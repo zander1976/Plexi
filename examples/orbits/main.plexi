@@ -19,6 +19,8 @@
 // Noether: every symmetry gives something that stays the same. The same laws tomorrow: the energy. The same in every direction: the angular momentum,
 // q × p. The same in every place: the momentum, the sum of p. A pull along the line between two bodies keeps the last two in every push and every
 // move, so leapfrog and Yoshida keep them to the last digits. RK4 keeps the momentum too (every Runge-Kutta keeps a sum), but not q × p.
+//
+// motion.plexi does it small, and with a picture (motion.svg): springs, pendulums and a planet, by tries and by leaps. Three lines for each.
 
 use maths
 use page
@@ -298,5 +300,7 @@ def start() {
     page.next()
     page.words("q × p is the same in every direction (Noether): the two that push along the line between bodies keep it to the last digits, RK4 does not.")
     page.next()
+    page.next()
+    motion.show()
     page.show()
 }

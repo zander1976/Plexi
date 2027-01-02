@@ -6,11 +6,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import where
 import play
 from compiler import read_files
 
 HERE = Path(__file__).parents[2]
-TALKER = HERE / "examples/talker"
+TALKER = where.example("talker")
 # What mlx-lm says to the same with the same file, when it always takes the best word
 ASKED = "Why is the sky blue? Answer in two sentences."
 ANSWER = ("The sky appears blue because of a phenomenon called scattering, where sunlight is broken into its individual colors "

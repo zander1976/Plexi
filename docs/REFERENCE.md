@@ -17,7 +17,7 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi play examples/writer        a small language model learns to write plexi, and you look in its head
     ./plexi play examples/ride          a car on a bad road, and 120 dampers that try to be the best
     ./plexi play examples/pole          a pole on a cart, a controller that keeps it up, and a map of all the others
-    ./plexi run examples/control        the same pole the engineer's way: a model from the compiler's slopes, LQR, and a Kalman filter through noisy sensors
+    ./plexi run examples/lqr            the same pole the engineer's way: a model from the compiler's slopes, LQR, and a Kalman filter through noisy sensors
     ./plexi run examples/lab            4096 poles on carts and 4096 cars on a road learn by playing, with the compiler's slopes
     ./plexi play examples/flag          a flag in the wind: 960 points that pull each other
     ./plexi play examples/galaxy        twenty thousand stars that all pull each other, on the GPU
@@ -25,7 +25,6 @@ declaration says *where*, and changing *where* cannot change the answer.
     ./plexi play examples/crates        ten thousand crates, a plough, and space to blast them
     ./plexi play examples/fireworks     a show that counts to midnight: shells, stars and smoke with real physics, and our dog. T: midnight in 90 s
     ./plexi play examples/pong          play pong, with crates and levels, in nine small files
-    ./plexi play examples/pong.plexi     an earlier pong, all in one file
     ./plexi run examples/chip           one network on the cores, the GPU and the NPU
     ./plexi run examples/five           one network in five ways: 32 bits, 16, 8, only -1/0/1, and only gates
     ./plexi run examples/tune           a network learns the digits, then only two thin tables (LoRA) learn them turned
@@ -138,7 +137,7 @@ A game never calls the screen or keyboard. It owns `controls`, `boxes` and `scor
 `start()` and `update(float dt)`. `host/sdl.c` fills `controls` before each update and draws `boxes`
 after it. So a game can run without a window, and a test can replay it exactly.
 
-Things tell each other what happened by leaving messages in memory. In `pong.plexi`, physics moves every
+Things tell each other what happened by leaving messages in memory. In `examples/pong`, physics moves every
 body and writes `touches`: who I am, who I met, what it does to me. Then each rule goes through `touches`
 and reacts to what it cares about. A new rule never means changing physics or another rule.
 
@@ -800,7 +799,7 @@ poles 0, -0.1428, -5.6041 and 5.5651 and the gains -1.0000 -1.6567 18.6854 3.459
 K = [199 55 8]; the DC motor of the tutorials, 2 / (s^2 + 12 s + 20.02); a mass on a spring, whose step is the book's formula to 1e-13; a random walk, whose Kalman gain is
 (q + √(q² + 4 q r)) / 2; and dlqr and kalman against the Riccati equation stepped by hand until it stands still.
 
-`examples/control` keeps the pole of examples/pole up the engineer's way. Its model is the cart of packages/worlds, and A and B are the compiler's slopes of
+`examples/lqr` keeps the pole of examples/pole up the engineer's way. Its model is the cart of packages/worlds, and A and B are the compiler's slopes of
 those lines where the pole stands up (`d model.rate(top, 0.0, i) / d at.j`): nobody linearises by hand. One pole is 3.74, so it falls with e^(3.74 t). LQR at
 100 ticks a second, and a Kalman filter that sees the place to 1 cm and the lean to 0.01 rad, finds the speeds that nobody measures, and does not know at first
 that the pole leans 0.2 rad. On the real cart (`worlds.pole_step`, with sin, cos and a motor that stops at 25 N) it leans less after a shove of 15 N than the
@@ -1617,14 +1616,14 @@ Up to 300 equations at once (`A \ b`) go in with `matrix.put` and `matrix.wants`
 `packages/waves` says which waves a sound is made of: the Fourier transform, `fft` of MATLAB and numpy. `waves.take(sound)`, maybe `waves.hann()`, then `waves.split()`, and `waves.out.k` is the wave that goes round k times in the
 row, `waves.power.k` how loud it is. `waves.loudest(44100)` is the main frequency, also between two k, `waves.loudest_ones(44100, 3)` the three loudest, and `waves.back()` makes the sound again. A row is 2 to 65,536 long,
 a power of 2, and `waves.slow()` does any length, one question for each frequency. Every round of the trick is an `each` (Stockham's way: each number of the next round looks at two of the one before), so it is
-ordinary Plexi on all cores. A row without a side is done as one half as long, with a side. 65,536 numbers take 0.9 ms on one core, numpy takes 0.26. See `examples/tones`: three notes in noise, found to 0.04 times a second.
+ordinary Plexi on all cores. A row without a side is done as one half as long, with a side. 65,536 numbers take 0.9 ms on one core, numpy takes 0.26. See `examples/filters`: three notes in noise, found to 0.04 times a second.
 Filters, for sound that comes in pieces: `waves.low_pass(44100, 1000, 0.7071)`, `waves.high_pass(...)` or `waves.band_pass(44100, 659, 8)` (the rate, where, and how sharp: 0.7071 is as flat as it goes,
 more rings at the edge), then `waves.filter(piece)`, and `waves.filtered` has it. The next piece goes on where this one stopped, so pieces of 1024 give exactly what all at once gives; `waves.quiet()` begins again.
 `waves.gain(440, 44100)` says how much of a wave of 440 comes through. They are the biquads of the Audio EQ Cookbook, one number after the other, and compared with it in doubles: with a bend
 far below the rate, like 60 of 44100, a float has too few digits and it is 1 in 1000 off. See `examples/filters`: a low, a high and a band pass each keep one of the three notes.
 
 **Hamilton's way** needs nothing new: write how much energy something has, and the slopes say how it moves. `d q / dt = d energy(it.q, it.p) / d p` and `d p / dt = -d energy(it.q, it.p) / d q` in an `each ... for dt`, or a step by leaps
-(half a push, a whole move, half a push), which keeps the energy over a long time. `examples/motion` has a spring, a pendulum and a planet, three lines each. After 1,000 rounds of the planet, steps of 0.1 by tries
+(half a push, a whole move, half a push), which keeps the energy over a long time. `examples/orbits` has a spring, a pendulum and a planet, three lines each. After 1,000 rounds of the planet, steps of 0.1 by tries
 have lost 74 percent of its energy, and by leaps 0.04.
 
 `packages/chart` makes a picture of numbers, as an SVG file. A browser shows it, and it has a set of colors for a dark screen:
@@ -1998,7 +1997,7 @@ Most programs that learn can give a model away as ONNX: PyTorch, TensorFlow, Rob
 - With `--as`, the file has `begin()`, `take_input(picture)` (one for each input, by its name) and `think()`, and the memories of what comes out have their names: `model.labels.7`.
 - `--time` runs it 5 times and says how long, `--gpu` puts all memory on the GPU, and `--dump` saves every step, to compare with somebody else.
 - The sizes have to be known in the model. Most steps of ONNX are there, not all of them: it says which one is missing.
-- `packages/onnx` reads the same file in Plexi: `onnx.open("model.onnx")`, then `onnx.nodes`, `onnx.weights`, and `onnx.float_of(t, i)`. `examples/steps` says what is in one.
+- `packages/onnx` reads the same file in Plexi: `onnx.open("model.onnx")`, then `onnx.nodes`, `onnx.weights`, and `onnx.float_of(t, i)`. `./plexi from onnx model.onnx --steps` says what is in one.
 - `./plexi from onnx` is itself a program in Plexi, `examples/from_onnx`: it is built, and runs in a folder of its own where `model.onnx` is the model and `wishes.txt`
   says the rest. It writes the same program as `python/from_onnx.py`, to the letter, and that one stays to compare with: `./plexi from onnx ... --python`.
   `examples/from_onnx/shortest.plexi` writes a float as Python's `repr` does, with the fewest digits, exactly, with whole numbers of 300 digits.

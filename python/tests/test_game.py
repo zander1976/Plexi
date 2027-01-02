@@ -19,7 +19,7 @@ from compiler import clock
 from play import HERE, build, build_outside, home
 
 FRAMES = "3000"
-GAMES = ["swarm.plexi", "pong.plexi", "pong", "orcs", "jam", "keg", "village", "meadow", "ride", "pole", "flag"]
+GAMES = ["swarm.plexi", "pong", "orcs", "jam", "keg", "village", "meadow", "ride", "pole", "flag"]
 
 
 def plays_the_same(path):

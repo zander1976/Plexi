@@ -206,8 +206,7 @@ class Resample(unittest.TestCase):
             shutil.copytree(EXAMPLE, home)
             done = subprocess.run(["/bin/sh", str(HERE / "selfhost/build.sh"), str(home), str(home / "ours")], capture_output=True, text=True,
                                   env={**os.environ, "PLEXI_SILENT": "1"})
-            if done.returncode != 0:
-                self.skipTest("selfhost/build.sh does not build it yet: " + (done.stdout + done.stderr)[-400:])
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
             ours = subprocess.run([home / "ours"], cwd=home, capture_output=True, text=True, check=True).stdout
         self.assertEqual(ours, self.alone)
 

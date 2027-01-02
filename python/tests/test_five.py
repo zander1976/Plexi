@@ -2,18 +2,17 @@
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+import needs
 import play
 import selfhost
 import vm
 from compiler import middle, read_files, understand
 
-FIVE = selfhost.HERE / "examples/five"
-HAS_DIGITS = (FIVE / "mnist/train-images-idx3").exists()
+FIVE = needs.FIVE
 
 
 class Five(unittest.TestCase):
@@ -26,7 +25,7 @@ class Five(unittest.TestCase):
             for a, b in ((0, 0), (0, 1), (1, 0), (1, 1)):
                 self.assertEqual(bool(machine.call("one_gate", a, b, t)), bool(t >> (a * 2 + b) & 1), (a, b, t))
 
-    @unittest.skipUnless(HAS_DIGITS, "sh examples/five/get.sh")
+    @needs.digits
     def test_it_knows_digits(self):
         """On the cores and on the GPU. What is only whole numbers after learning, may not lose more than a little"""
         found = {}
@@ -39,7 +38,7 @@ class Five(unittest.TestCase):
                 self.assertEqual(main.count(old), 1)
                 main = main.replace(old, new)
             (home / "main.plexi").write_text(main)
-            for way in (0, 1) if sys.platform == "darwin" else (0,):
+            for way in (0, 1) if needs.gpu() else (0,):
                 program = play.build_plain(read_files(home), "five", home / f"built{way}", home, [f"-DPLEXI_GPU={way}"])
                 done = subprocess.run([program], cwd=home, capture_output=True, text=True)
                 found[way] = re.findall(r"^(\S.*?)  +[\d.]+ +[\d.]+ +(\d+) +\d+$", done.stdout, re.M)

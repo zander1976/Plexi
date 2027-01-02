@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 from statistics import median
 
+import where
 from compiler import compile_text
 
 HERE = Path(__file__).resolve().parent.parent
@@ -24,7 +25,7 @@ CACHE = ["--D1=49152,12,64", "--LL=2097152,16,64"]     # a fixed simulated cache
 
 
 def build(count):
-    source = (HERE / "examples/enemy.plexi").read_text()
+    source = where.example("enemy.plexi").read_text()
     programs = {}
     for writer, packing in VERSIONS:
         folder = HERE / "build" / f"{count}_{writer}_{packing}"

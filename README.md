@@ -74,7 +74,7 @@ You need a C compiler and Python 3.11 or newer. A Mac needs nothing else.
 ./plexi run examples/brake      a stopping distance found by Gauss-Newton from 40 stops, with error bars. About 2 s
 ```
 
-More: `examples/control` (LQR and a Kalman filter), `examples/bayes`, `examples/chip` (one network on the cores, the GPU and the NPU).
+More: `examples/lqr` (LQR and a Kalman filter), `examples/bayes`, `examples/chip` (one network on the cores, the GPU and the NPU).
 Games with a window: `./plexi play examples/village`, `examples/fireworks`, `examples/galaxy`.
 A 5-minute demo script is in [docs/DEMO.md](docs/DEMO.md).
 

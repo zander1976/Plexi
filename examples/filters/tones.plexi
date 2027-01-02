@@ -1,43 +1,29 @@
 // Three notes at once, and some noise. Which notes are they?
 //
-//     ./plexi run examples/tones
-//
-// A sound card hears 44,100 numbers in a second. Here three notes are made of those, with noise on top, as a microphone would hear them: an A of 440 times a second,
+// A sound card hears 44,100 numbers in a second. Main made three notes of those, with noise on top, as a microphone would hear them: an A of 440 times a second,
 // an E of 659.26, and a high C of 1046.5. waves.split() says which waves the sound is made of, and the loudest three are the notes.
 // One wave goes round k times in the 16,384 numbers, so it is k * 44100 / 16384 times a second: steps of 2.7. Between two of those, the three loudest k around it say where it is.
 //
 // The picture is in tones.svg: how loud each frequency is.
 
 use waves
-use space
 use numbers
 use page
 use chart
 
-constant rate = 44100.0
-constant long = 16384
-
 memory {
-    sound = room for 16384 float
     often = room for 600 float                  // the frequencies of the picture, up to 1600 times a second
     loud  = room for 600 float
 }
 
-def start() {
-    count i below long {
-        t = as_float(i) / rate
-        a = space.sine(440 * t)
-        e = 0.5 * space.sine(659.26 * t + 0.3)
-        c = 0.25 * space.sine(1046.5 * t + 0.7)
-        noise = 0.1 * numbers.bell(i, 1)
-        add a + e + c + noise to sound
-    }
-    waves.take(sound)
+// Which notes are in the sound of main
+def show() {
+    waves.take(main.sound)
     waves.hann()
     waves.split()
-    waves.loudest_ones(rate, 3)
+    waves.loudest_ones(main.rate, 3)
     page.words("the main one is")
-    page.number(waves.loudest(rate), 2, 26)
+    page.number(waves.loudest(main.rate), 2, 26)
     page.next()
     page.words("the three loudest")
     page.next()
@@ -46,13 +32,12 @@ def start() {
         page.next()
     }
     count k below 600 {
-        when as_float(k) * rate / as_float(long) < 1600 and k > 0 {
-            add as_float(k) * rate / as_float(long) to often
+        when as_float(k) * main.rate / as_float(main.long) < 1600 and k > 0 {
+            add as_float(k) * main.rate / as_float(main.long) to often
             add numbers.log(waves.power.k) / numbers.log(10) to loud
         }
     }
     chart.begin("Three notes and some noise", "times in a second", "how loud, in tens")
     chart.line("the sound", often, loud)
     chart.keep("tones.svg")
-    page.show()
 }

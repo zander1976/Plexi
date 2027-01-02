@@ -10,12 +10,12 @@ import math
 import random
 import struct
 import subprocess
-import sys
 import tempfile
 import unittest
 import zlib
 from pathlib import Path
 
+import needs
 import play
 from compiler import CompileError, understand, read_files
 from test_pictures import png, resized
@@ -137,7 +137,7 @@ class Seeing(unittest.TestCase):
         (cls.folder / "b.png").write_bytes(as_png(cls.b))
         cls.said, cls.outs = {}, {}
         ways = {"as it chooses": [], "one core": ["-DPLEXI_GPU=0", "-DPLEXI_THREADS=0"], "all cores": ["-DPLEXI_GPU=0", "-DPLEXI_THREADS=1"]}
-        if sys.platform == "darwin":
+        if needs.gpu():
             ways["the GPU"] = ["-DPLEXI_GPU=1"]
         for way, flags in ways.items():
             program = play.build_plain(read_files(cls.folder), "it", cls.folder / way.replace(" ", "_"), cls.folder, flags)

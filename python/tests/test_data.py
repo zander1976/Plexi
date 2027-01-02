@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import needs
+import where
 import play
 from compiler import read_files
 
@@ -214,9 +216,9 @@ def start() {{
 
 
 class Digits(unittest.TestCase):
-    HERE = Path(__file__).resolve().parent.parent.parent / "examples/digits"
+    HERE = where.example("digits")
 
-    @unittest.skipUnless((HERE.parent / "five/mnist/train-images-idx3").exists(), "no digits yet: sh examples/five/get.sh")
+    @needs.digits
     def test_it_learns(self):
         """examples/digits: three rounds, and more than 93 of 100 digits that it never saw"""
         with tempfile.TemporaryDirectory() as folder:
@@ -251,9 +253,9 @@ class Ticks(unittest.TestCase):
 
 
 class Pieces(unittest.TestCase):
-    HERE = Path(__file__).resolve().parent.parent.parent / "examples/pieces"
+    HERE = where.example("pieces")
 
-    @unittest.skipUnless((HERE.parent / "five/mnist/train-images-idx3").exists(), "no digits yet: sh examples/five/get.sh")
+    @needs.digits
     def test_the_same_as_all_at_once(self):
         """examples/pieces, one round: room for 1,000 pictures and the next 1,000 on their way, the same read only when they are needed (-DPLEXI_AHEAD=0),
         and all 60,000 at once. The same answers, and all weights added up the same to the last digit"""
@@ -274,9 +276,9 @@ class Pieces(unittest.TestCase):
 
 
 class Tune(unittest.TestCase):
-    HERE = Path(__file__).resolve().parent.parent.parent / "examples/tune"
+    HERE = where.example("tune")
 
-    @unittest.skipUnless((HERE.parent / "five/mnist/train-images-idx3").exists(), "no digits yet: sh examples/five/get.sh")
+    @needs.digits
     def test_only_thin_tables_learn(self):
         """examples/tune (LoRA): learned upright, then only a and b learn the turned digits. The network keeps every bit, the change knows most
         turned digits, and without it the network answers as before"""
@@ -297,9 +299,9 @@ class Tune(unittest.TestCase):
 
 
 class Assignment(unittest.TestCase):
-    HERE = Path(__file__).resolve().parent.parent.parent / "examples/assignment"
+    HERE = where.example("assignment")
 
-    @unittest.skipUnless((HERE.parent / "five/mnist/train-images-idx3").exists(), "no digits yet: sh examples/five/get.sh")
+    @needs.digits
     def test_a_short_run(self):
         """examples/assignment, short (any word behind it): a conv net with pooling learns 3 rounds of 40 batches of moved and turned digits, checks itself
         after each, and the report has every digit, the averages, and four charts"""

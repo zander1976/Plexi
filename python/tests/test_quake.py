@@ -5,16 +5,17 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+import needs
+import where
 import selfhost
 from compiler import read_files
 from play import HERE, build
 
-QUAKE = HERE / "examples/quake"
+QUAKE = where.example("quake")
 ROAMS = """def visit(vec3 goal) {
     place = goal
     speed = vec3(0, 0, 0)
@@ -480,7 +481,7 @@ def bright_as() -> int {
             if name == "bare":
                 self.change("glow", "constant close         = 900.0", "constant close         = 0.0")
             found[name] = int(self.run_it("shadows", 3, "-DPLEXI_GPU=0")[0])
-            if sys.platform == "darwin":
+            if needs.gpu():
                 self.assertEqual(int(self.run_it("shadows_too", 3, "-DPLEXI_GPU=1")[0]), found[name], name)
             if name in ("rain", "flat"):
                 (self.home / f"{file}.plexi").write_text(kept)
@@ -492,7 +493,7 @@ def bright_as() -> int {
     def test_every_way_the_same(self):
         self.roam(20)
         ways = {"cores": ["-DPLEXI_GPU=0"], "one_core": ["-DPLEXI_GPU=0", "-DPLEXI_THREADS=0"], "careful": ["-DPLEXI_GPU=0", "-fsanitize=address,undefined"]}
-        if sys.platform == "darwin":
+        if needs.gpu():
             ways["graphics"] = ["-DPLEXI_GPU=1"]
         found = {way: self.run_it(way, 180, *flags) for way, flags in ways.items()}
         self.assertEqual(set(found.values()), {found["cores"]}, found)

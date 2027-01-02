@@ -33,11 +33,9 @@ class Arm(unittest.TestCase):
             ours = folder / "ours"
             shutil.copytree(ARM, ours)
             built = subprocess.run(["/bin/sh", str(HERE / "selfhost/build.sh"), str(ours), str(folder / "ours.program")], capture_output=True, text=True)
-            if built.returncode == 0:
-                said = subprocess.run([folder / "ours.program"], cwd=ours, capture_output=True, text=True)
-                self.assertEqual((said.stdout, (ours / "arm.svg").read_bytes()), alone)
-            else:
-                print("our own compiler does not build examples/arm yet:", (built.stdout + built.stderr)[-400:])
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            said = subprocess.run([folder / "ours.program"], cwd=ours, capture_output=True, text=True)
+            self.assertEqual((said.stdout, (ours / "arm.svg").read_bytes()), alone)
         said = alone[0]
         lines = said.splitlines()
         numbers = lambda start: [[float(x) for x in re.findall(r"-?\d+\.\d+|\b\d+\b", line[len(start):])] for line in lines if line.startswith(start)]

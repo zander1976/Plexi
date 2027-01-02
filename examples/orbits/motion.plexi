@@ -1,6 +1,5 @@
-// Say how much energy something has, and Plexi knows how it moves. Others call it Hamilton's way (1833).
-//
-//     ./plexi run examples/motion
+// The same idea, smaller: say how much energy something has, and Plexi knows how it moves. Springs, pendulums and a planet, with floats and big steps,
+// and a picture of how the energy leaks.
 //
 // A thing is at q and has p: how much push it carries (its mass times its speed). Its energy H(q, p) is all you need to write. How it moves follows:
 //
@@ -50,7 +49,7 @@ def spring(float q, float p) -> float { return p * p / 2 + q * q / 2 }
 def pendulum(float q, float p) -> float { return p * p / 2 - space.cosine(q / 6.2831853) }        // q in radians, the cosine wants turns
 def orbit(vec3 q, vec3 p) -> float { return space.along(p, p) / 2 - 1 / space.length(q) }         // a sun that weighs 1, very far from moving
 
-def start() {
+def show() {
     count k below 8 {
         q = 0.3 + 0.35 * as_float(k)                                    // from a small swing to almost upside down
         add swing(q, 0) to springs_tried
@@ -86,7 +85,6 @@ def start() {
     say("springs", spring_total(springs_tried) - spring_first, spring_total(springs_leapt) - spring_first, spring_first)
     say("pendulums", pendulum_total(pendulums_tried) - pendulum_first, pendulum_total(pendulums_leapt) - pendulum_first, pendulum_first)
     say("the planet", orbit(planets_tried.0.q, planets_tried.0.p) - first, orbit(planets_leapt.0.q, planets_leapt.0.p) - first, -first)
-    page.show()
     chart.begin("A planet, 1,000 rounds", "rounds", "energy, against where it began")
     chart.line("by tries", times, tried)
     chart.line("by leaps", times, leapt)

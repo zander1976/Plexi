@@ -1,7 +1,6 @@
 // What is inside a model of ONNX: which steps, how many of each, and how many weights.
 //
-//     ln -s ~/somewhere/model.onnx examples/steps/model.onnx
-//     ./plexi run examples/steps
+//     ./plexi from onnx model.onnx --steps
 
 use onnx
 use page
@@ -30,8 +29,8 @@ def count_kinds() {
     }
 }
 
-def start() {
-    onnx.open("model.onnx")
+// Main has opened the model
+def show() {
     count_kinds()
     numbers = 0
     count t below count(onnx.weights) { numbers = numbers + onnx.many(t) }

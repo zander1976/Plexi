@@ -309,6 +309,19 @@ class InPlexi(unittest.TestCase):
             for flags in [(), ("--as", "small"), ("--time",), ("--gpu", "--dump"), ("--as", "x", "--dump")]:
                 self.same(model, *flags)
 
+    def test_what_is_inside(self):
+        """./plexi from onnx MODEL --steps: which steps, the most first, and how many numbers"""
+        nodes = [node("Relu", ["x"], ["a"]), node("Add", ["a", "b"], ["c"]), node("Relu", ["c"], ["d"]), node("Add", ["d", "b"], ["e"]), node("Relu", ["e"], ["y"])]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "small.onnx"
+            path.write_bytes(model(nodes, [table("b", [2, 3], [0.5] * 6)], [("x", [2, 3])], [("y", [2, 3])]))
+            done = subprocess.run([HERE / "plexi", "from", "onnx", path, "--steps"], capture_output=True, text=True)
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            first, *rest = [line.split() for line in done.stdout.splitlines()]
+            self.assertEqual(first[2:], ["steps", "5,", "tables", "1,", "numbers", "in", "them", "6"])
+            self.assertEqual(rest, [["in:", "x"], ["out:", "y"], ["Relu", "3"], ["Add", "2"]])
+            self.assertEqual([p.name for p in Path(folder).iterdir()], ["small.onnx"])
+
     def test_what_it_cannot_do_it_says(self):
         data = model([node("Hardmax", ["x"], ["y"])], [], [("x", [1, 4])], [("y", [1, 4])])
         with tempfile.TemporaryDirectory() as folder:
